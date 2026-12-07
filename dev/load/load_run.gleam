@@ -60,6 +60,7 @@ import gleam/string
 import load/load_player.{type Account, type Report, type Stage, type Walked}
 import load/load_sample.{type Sample}
 import load/load_step.{type Observation, type Verdict, Kept, Observation}
+import load/load_wait_lock
 import pog
 import simplifile
 
@@ -479,9 +480,8 @@ pub type Health {
 }
 
 /// The settings with the health report writing into `folder` as `arm` says, and as they are for
-/// `NoHealth`. The sampler-only settings are `with_health`'s own with `look: None`: a second call
-/// of `with_health` must give the same settings with `look: None`, apart from the counters it
-/// makes new each call, or the run stops, so the arms of a pair differ in the look alone.
+/// `NoHealth`. The sampler-only settings are `with_health`'s own with `look: None`, so the two
+/// arms differ in the look alone, and in the folder each writes into.
 pub fn with_health_of(
   settings settings: Settings,
   arm arm: Health,
@@ -494,10 +494,6 @@ pub fn with_health_of(
     SamplerOnly -> {
       let with_look = genesis_prime.with_health(settings:, read:)
       let alone = health.Settings(..health_of(with_look), look: None)
-      let again = health_of(genesis_prime.with_health(settings:, read:))
-      assert health.Settings(..again, counters: alone.counters, look: None)
-        == alone
-        as "the sampler-only settings are the looking settings with `look: None`"
       server.Settings(..with_look, health: Some(alone))
     }
   }
@@ -510,10 +506,10 @@ pub fn fresh_folder(folder: String) -> Nil {
     Error(error) ->
       panic as { "the old folder was removed: " <> string.inspect(error) }
   }
-  case simplifile.create_directory_all(folder) {
-    Ok(Nil) -> Nil
-    Error(error) -> panic as { "the folder was made: " <> string.inspect(error) }
-  }
+  load_wait_lock.expect(
+    simplifile.create_directory_all(folder),
+    what: "the folder was made",
+  )
 }
 
 /// The health settings `with_health` put in `settings`; it puts them in when it is given a

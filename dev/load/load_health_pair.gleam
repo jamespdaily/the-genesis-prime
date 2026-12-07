@@ -377,10 +377,19 @@ fn measure(
   let cpu_after = load_run.in_peer(peer, cpu_ms)
   let reports = option.map(report_poller, finish_poller) |> option.unwrap([])
   let looks = option.map(look_poller, finish_poller) |> option.unwrap([])
-  let asked_spawns = option.map(spawns_asked, finish_ask)
-  load_run.stop_peer(peer)
   let observation = outcome.observation
   let finished = list.length(outcome.stage_times)
+  let ran_whole =
+    observation.failures == 0
+    && observation.unconnected == 0
+    && finished == context.players
+  // A run that did not finish its players is stopped below with its own cause; the ask is awaited
+  // only for a run that passes those conditions, so it cannot hide the cause behind its own wait.
+  let asked_spawns = case ran_whole {
+    True -> option.map(spawns_asked, finish_ask)
+    False -> None
+  }
+  load_run.stop_peer(peer)
   assert observation.failures == 0 && observation.unconnected == 0
     as { label <> ": a player failed or found no local port" }
   assert finished == context.players
@@ -590,22 +599,20 @@ fn judge_look(
       <> int.to_string(at_least)
     }
   let hold_reports = in_hold(reports)
-  let units = active_in(hold_reports, tree.Units)
+  let units =
+    load_wait_lock.expect(
+      active_in(hold_reports, tree.Units),
+      what: label <> ": the last report of the hold gives no units.active",
+    )
   let creatures = active_in(hold_reports, tree.Creatures)
-  case units {
-    Ok(units) -> {
-      assert units == totals.players
-        as {
-          label
-          <> ": the look holds "
-          <> int.to_string(totals.players)
-          <> " players and the report's units.active is "
-          <> int.to_string(units)
-        }
-      Nil
+  assert units == totals.players
+    as {
+      label
+      <> ": the look holds "
+      <> int.to_string(totals.players)
+      <> " players and the report's units.active is "
+      <> int.to_string(units)
     }
-    Error(Nil) -> Nil
-  }
   let known = fn(count: Result(Int, Nil)) {
     result.map(count, int.to_string) |> result.unwrap("unknown")
   }
@@ -614,7 +621,7 @@ fn judge_look(
     <> " look: players "
     <> int.to_string(totals.players)
     <> " (every player in the running maps, walkers included) and units.active "
-    <> known(units)
+    <> int.to_string(units)
     <> " (the unit supervisor's children, one for each real-protocol player); spawns "
     <> int.to_string(totals.spawns)
     <> " (the running maps' spawns that are not dormant; their own answer "

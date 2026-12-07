@@ -49,8 +49,8 @@
 //// With the word `sampler`, the server starts with the health report's sampler and no looker; with
 //// `look`, with the sampler and the looker, as `genesis_prime.with_health` gives them
 //// (`load_run.with_health_of`, into a folder emptied for the run); at most one of the two. The run
-//// then fails unless the report file decodes after it, and unless the look file decodes (and
-//// holds the players) when there is a looker and is absent when there is none. The baseline a
+//// then fails unless the report file decodes after it, and unless the look file decodes and its
+//// last look has maps answering when there is a looker and is absent when there is none. The baseline a
 //// `look` run is given is the 99th percentile of a `sampler` run, so the delay guard judges what
 //// the look adds to the delay.
 ////
@@ -157,7 +157,7 @@ type Run {
 }
 
 /// The health report the words ask for: none, `sampler` or `look`, and not both.
-fn health_of(words: List(String)) -> load_run.Health {
+fn health_of_words(words: List(String)) -> load_run.Health {
   case list.contains(words, "sampler"), list.contains(words, "look") {
     False, False -> load_run.NoHealth
     True, False -> load_run.SamplerOnly
@@ -187,7 +187,7 @@ fn run_of(arguments: List(String)) -> Run {
             True -> load_player.DropFrames
             False -> load_player.ReadFrames
           },
-          health: health_of(words),
+          health: health_of_words(words),
           baseline_p99_us: None,
         )
       case
@@ -261,14 +261,11 @@ fn judge_health_files(
             Error(Nil) ->
               Condition(held: False, said: "the look file holds a whole look")
           }
-        load_run.SamplerAndLook, Error(error) ->
-          Condition(
-            held: False,
-            said: "the look file was read: " <> simplifile.describe_error(error),
-          )
-        _, Error(simplifile.Enoent) ->
+        load_run.NoHealth, Error(simplifile.Enoent)
+        | load_run.SamplerOnly, Error(simplifile.Enoent)
+        ->
           Condition(held: True, said: "a run with no looker wrote no look file")
-        _, Ok(_) ->
+        load_run.NoHealth, Ok(_) | load_run.SamplerOnly, Ok(_) ->
           Condition(
             held: False,
             said: "a run with no looker wrote no look file, and this one wrote one",
