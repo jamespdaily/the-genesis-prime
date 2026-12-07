@@ -598,17 +598,6 @@ fn coverage_rules(style_css: String) -> List(Rule) {
   })
 }
 
-/// The role named by each `var(--role)` in a value.
-fn roles_in(value: String) -> List(String) {
-  case string.split(value, "var(") {
-    [] -> []
-    [_, ..pieces] ->
-      list.filter_map(pieces, fn(piece) {
-        string.split_once(piece, ")") |> result.map(fn(split) { split.0 })
-      })
-  }
-}
-
 /// What is wrong with the Coverage page's rules, one line each: a value that
 /// names a raw colour, a role the palette does not give as a light and a dark
 /// value (a font is not a colour), an animation or a transition, and a text
@@ -634,7 +623,7 @@ fn coverage_problems(style_css: String, palette_css: String) -> List(String) {
         // A font is a variable of the stylesheet, not a colour with two sides.
         let roles = case string.starts_with(declaration.property, "font") {
           True -> []
-          False -> roles_in(declaration.value)
+          False -> support.roles_used(declaration.value)
         }
         let without_pair =
           list.filter_map(roles, fn(role) {

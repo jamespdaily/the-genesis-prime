@@ -122,10 +122,6 @@ fn ran(text: String, status: Int, ended_ms: Int) -> Kept {
   Kept(key: rig.key_a(), outcome: Ran(text:, cut: None, status:, ended_ms:))
 }
 
-fn held_kept(kept: Kept) -> Held {
-  Held(running: None, kept: Some(kept), note: None)
-}
-
 // ---------------------------------------------------------------------------
 // The view
 
@@ -139,7 +135,7 @@ pub fn the_page_shows_the_tools_text_whole_as_text_in_one_block_and_markup_in_it
     "first line\n<script>alert(\"1\")</script>\n"
     <> long_line
     <> "\nlast line with & and 'quotes'\n"
-  let html = shown(Some(held_kept(ran(text, 0, 1000))), 6000)
+  let html = shown(Some(rig.only_kept(kept: ran(text, 0, 1000))), 6000)
 
   assert block_text(html) == Some(text)
   // The markup is text: no script element opens, and the long line is not cut.
@@ -220,7 +216,7 @@ pub fn the_head_line_names_the_key_the_changes_word_the_status_in_words_and_the_
     let #(what, key, status, ended_ms, now_ms, lines, status_class) = row
     let kept =
       Kept(key:, outcome: Ran(text: "text", cut: None, status:, ended_ms:))
-    let html = shown(Some(held_kept(kept)), now_ms)
+    let html = shown(Some(rig.only_kept(kept: kept)), now_ms)
     assert head_lines(html) == lines as what
     // The status line is its own paragraph, and its class is the colour's role:
     // the words carry the meaning, the colour never carries it alone.
@@ -294,7 +290,8 @@ pub fn a_failed_run_says_why_in_words_with_its_key_and_no_text_and_a_key_that_co
     "the coverage worker ended before it answered: killed",
   ]
   list.each(reasons, fn(reason) {
-    let held = held_kept(Kept(key: rig.key_a(), outcome: Failed(reason:)))
+    let held =
+      rig.only_kept(kept: Kept(key: rig.key_a(), outcome: Failed(reason:)))
     let html = shown(Some(held), 6000)
     assert head_lines(html) == [kept_line, "The run failed: " <> reason]
       as reason
@@ -333,7 +330,7 @@ pub fn a_kept_text_that_was_cut_says_the_cap_and_the_size_in_bytes_above_the_blo
         ended_ms: 1000,
       ),
     )
-  let html = shown(Some(held_kept(kept)), 6000)
+  let html = shown(Some(rig.only_kept(kept: kept)), 6000)
   let sentence =
     "The text is cut: the first 1000000 bytes of 1500000 bytes are shown."
   assert head_lines(html)
@@ -368,7 +365,7 @@ pub fn the_coverage_page_holds_no_button_form_input_or_link_in_its_body_in_any_s
     #("nothing told", None),
     #("nothing held", Some(rig.nothing_held())),
     #("a run in flight", Some(rig.running_for(key: rig.key_b()))),
-    #("a kept run", Some(held_kept(ran("text", 0, 0)))),
+    #("a kept run", Some(rig.only_kept(kept: ran("text", 0, 0)))),
     #(
       "a newer run beside a kept run",
       Some(Held(
@@ -379,10 +376,12 @@ pub fn the_coverage_page_holds_no_button_form_input_or_link_in_its_body_in_any_s
     ),
     #(
       "a failed run",
-      Some(held_kept(Kept(key: rig.key_a(), outcome: Failed("killed")))),
+      Some(
+        rig.only_kept(kept: Kept(key: rig.key_a(), outcome: Failed("killed"))),
+      ),
     ),
     #("a note", Some(Held(running: None, kept: None, note: Some("refused")))),
-    #("a cut text", Some(held_kept(cut))),
+    #("a cut text", Some(rig.only_kept(kept: cut))),
   ]
   list.each(states, fn(state) {
     let #(what, held) = state
@@ -418,7 +417,7 @@ pub fn begin_joins_the_runner_and_arms_the_first_tick_and_a_tick_reads_the_clock
 
   // A tick sets the clock the page read and arms the next one; what the runner
   // told is not touched.
-  let kept = held_kept(ran("text", 0, 1000))
+  let kept = rig.only_kept(kept: ran("text", 0, 1000))
   let #(told, _) = coverage.decide(model:, message: coverage.Told(held: kept))
   let #(ticked, actions) =
     coverage.decide(model: told, message: coverage.Ticked(at_ms: 11_000))
@@ -456,7 +455,7 @@ pub fn what_the_runner_tells_replaces_what_the_page_holds_and_a_later_tell_repla
 
   // A later tell replaces it, whole: the run that ended is kept and no longer
   // runs, and a tell of nothing held empties what the page showed.
-  let second = held_kept(ran("text", 0, 5000))
+  let second = rig.only_kept(kept: ran("text", 0, 5000))
   let #(after_second, actions) =
     coverage.decide(model: after_first, message: coverage.Told(held: second))
   assert after_second.held == Some(second)
