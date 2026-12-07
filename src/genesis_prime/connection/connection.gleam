@@ -645,7 +645,8 @@ fn character_intent(
     intent_character.Inventory(..)
     | intent_character.Purchase(..)
     | intent_character.BuyBack(..)
-    | intent_character.Sale(..) ->
+    | intent_character.Sale(..)
+    | intent_character.TradeskillLearn(..) ->
       connection_link_host.taken(
         session:,
         now:,
