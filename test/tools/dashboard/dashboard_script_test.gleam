@@ -21,6 +21,7 @@ import gleam/list
 import gleam/result
 import gleam/string
 import scripts/workflow/play_service/play_service_support as support
+import shellout
 import simplifile
 import tools/dashboard/script
 import tools/dashboard_support
@@ -60,19 +61,18 @@ pub fn run_to_end_waits_for_a_script_that_outlives_every_run_with_deadline_and_s
   assert simplifile.read(home <> "/started") == Ok("started\n")
 }
 
-/// The deadline of the planted scripts that never stop. It is long enough for
-/// `bash` to start and record its process id on a loaded machine (a 300 ms
-/// deadline passed before the first line of the script ran, load average 16.8,
-/// and the pid file was never written), and short beside the two end waits.
+/// The deadline of the planted scripts that never stop. It is short beside the
+/// two end waits. No test reads a file the script writes to learn that it ran:
+/// on a loaded machine the deadline can pass before the first line of the script
+/// (a 300 ms deadline did, load average 16.8), so "the script is gone" is asked
+/// of the operating system by the script's planted path (`running_from`).
 const deadline_ms = 2000
 
 /// The line the printing scripts print without stopping.
 const line = "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
 
-/// A script that obeys the end signal and prints without stopping, after it
-/// records its process id.
+/// A script that obeys the end signal and prints without stopping.
 const printing = "#!/bin/bash
-echo $$ > \"$GENESIS_HOME/pid\"
 while :; do echo " <> line <> "; done
 "
 
@@ -81,7 +81,6 @@ while :; do echo " <> line <> "; done
 /// never sends KILL ends the test with that proof instead of never.
 const ignoring = "#!/bin/bash
 trap '' TERM
-echo $$ > \"$GENESIS_HOME/pid\"
 while [ \"$SECONDS\" -lt 20 ]; do echo " <> line <> "; done
 echo ended > \"$GENESIS_HOME/ended-by-itself\"
 "
@@ -90,7 +89,6 @@ echo ended > \"$GENESIS_HOME/ended-by-itself\"
 /// five minutes, and waits for it.
 const parent_of_a_sleeper =
   "#!/bin/bash
-echo $$ > \"$GENESIS_HOME/pid\"
 sleep 300 &
 echo $! > \"$GENESIS_HOME/child\"
 wait
@@ -108,12 +106,37 @@ fn plant_script(
   path
 }
 
-/// The process id a planted script wrote to the file `name` of the home.
-fn recorded_pid(home home: String, name name: String) -> Int {
-  let assert Ok(text) = simplifile.read(home <> "/" <> name)
-    as { "the script recorded its process id in " <> name }
-  let assert Ok(pid) = int.parse(string.trim(text))
-  pid
+/// The ids of the processes whose command line holds the planted script's
+/// path, as `pgrep -f` finds them (it never lists itself); none when no process
+/// does. The path is unique to the test's home, and the script need write
+/// nothing for this to answer, however late it starts.
+fn running_from(path path: String) -> List(Int) {
+  case shellout.command(run: "pgrep", with: ["-f", path], in: ".", opt: []) {
+    Ok(output) ->
+      string.split(string.trim(output), "\n") |> list.filter_map(int.parse)
+    // `pgrep` exits with 1 when no process matches.
+    Error(#(1, _)) -> []
+    Error(#(status, text)) ->
+      panic as { "pgrep exited with " <> int.to_string(status) <> ": " <> text }
+  }
+}
+
+/// Ends the child a planted script recorded in the file `child` of the home, if
+/// the script got far enough to record it. A script ended before that line has
+/// started no child.
+fn end_recorded_child(home home: String) -> Nil {
+  case simplifile.read(home <> "/child") {
+    Ok(text) -> {
+      let assert Ok(pid) = int.parse(string.trim(text))
+        as "the child's process id"
+      support.end_process(pid:)
+    }
+    Error(simplifile.Enoent) -> Nil
+    Error(error) ->
+      panic as {
+        "the file child could not be read: " <> simplifile.describe_error(error)
+      }
+  }
 }
 
 pub fn run_with_ends_a_script_that_prints_without_stopping_at_its_deadline_and_returns_deadline_reached_with_no_text_and_the_script_gone_test() -> Nil {
@@ -132,8 +155,7 @@ pub fn run_with_ends_a_script_that_prints_without_stopping_at_its_deadline_and_r
   // The deadline gives no text and no status, whatever the script printed
   // before it, and the script's process is gone when the call returns.
   assert result == Error(script.DeadlineReached(deadline_ms:))
-  let pid = recorded_pid(home:, name: "pid")
-  assert !dashboard_support.os_process_alive(pid)
+  assert running_from(path:) == []
     as "the script is still running after run_with returned"
 }
 
@@ -156,8 +178,7 @@ pub fn run_with_kills_a_script_that_ignores_the_end_signal_and_keeps_printing_wi
   assert result == Error(script.DeadlineReached(deadline_ms:))
   assert result.is_error(simplifile.read(home <> "/ended-by-itself"))
     as "the script ended by itself: the runner never killed it"
-  let pid = recorded_pid(home:, name: "pid")
-  assert !dashboard_support.os_process_alive(pid)
+  assert running_from(path:) == []
     as "the script is still running after run_with returned"
 }
 
@@ -176,14 +197,13 @@ pub fn run_with_returns_deadline_reached_when_a_child_of_the_script_keeps_the_ou
 
   // A child of the script is the script's to end (the doc of `script`), so the
   // test ends its own, before it asserts, so that a failure leaves none behind.
-  support.end_process(pid: recorded_pid(home:, name: "child"))
+  end_recorded_child(home:)
 
   // The child holds the output open, so the port reports no end of the
   // script's process: the call still returns after the two waits counted from
   // the deadline.
   assert result == Error(script.DeadlineReached(deadline_ms:))
-  let pid = recorded_pid(home:, name: "pid")
-  assert !dashboard_support.os_process_alive(pid)
+  assert running_from(path:) == []
     as "the script itself is still running after run_with returned"
 }
 

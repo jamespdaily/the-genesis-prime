@@ -24,8 +24,9 @@
 #   - its standard input reaches the end (status 143): the owner of the port that runs it is
 #     gone, which closes the pipe, and no signal reaches the script then, or
 #   - the tool ends by itself, to sweep what it left running (its own status is the script's).
-# The script ends only when the group is empty (for up to two seconds), so a caller that waits
-# for the script has nothing left behind. A script run with standard input at the end already
+# The script ends only when the group is empty (for up to 1.5 seconds after the TERM), so a
+# caller that waits for the script has nothing left behind. A process of the group that is still
+# there after that is left running. A script run with standard input at the end already
 # (`< /dev/null`) ends the tool at once.
 #
 # Gaps: the key holds the commit and the hash of `git diff HEAD` only, so an untracked file, the
@@ -61,7 +62,7 @@ key() {
 }
 
 # end_tool: ends every process of the tool's group: SIGTERM, then SIGKILL one second later, and
-# waits until the group is empty (at most 1.5 seconds after the SIGKILL).
+# waits until the group is empty (at most 1.5 seconds after the SIGTERM, then gives up).
 end_tool() {
   local tries=0
   [ -n "$tool" ] || return 0
@@ -88,7 +89,7 @@ finish() {
 }
 
 run() {
-  local status=0 main=$$
+  local status=0 main=$$ pending=
   read_environment_file
   if [ -z "${GENESIS_PLAY_PGPASSWORD:-}" ]; then
     echo "coverage.sh: set GENESIS_PLAY_PGPASSWORD (the password of the play Postgres) in $home/env.sh; scripts/workflow/play_service/install.sh makes it" >&2
@@ -99,9 +100,12 @@ run() {
   # The tool is a background job under job control, so it is the leader of a group of its own,
   # which `kill -- -PID` reaches whole. Its standard input is empty: the script's own is the
   # lifeline, read by the watcher.
-  trap 'finish 143' TERM
-  trap 'finish 130' INT
-  trap 'finish 129' HUP
+  # While the tool and the watcher are started there is no process id to end yet, so a signal is
+  # recorded, and acted on once both exist (`trap ''` would be inherited: the tool would ignore
+  # the group's TERM).
+  trap 'pending=143' TERM
+  trap 'pending=130' INT
+  trap 'pending=129' HUP
   exec 3<&0
   cd "$checkout"
   set -m
@@ -120,6 +124,10 @@ run() {
   ) <&3 &
   watcher=$!
   exec 3<&-
+  trap 'finish 143' TERM
+  trap 'finish 130' INT
+  trap 'finish 129' HUP
+  [ -z "$pending" ] || finish "$pending"
 
   { wait "$tool"; } 2>/dev/null || status=$?
   finish "$status"

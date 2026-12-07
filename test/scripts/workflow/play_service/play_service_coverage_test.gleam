@@ -9,7 +9,7 @@
 //// to `$FAKE_DIR/calls` (`support.calls`), so the tool is never run. A `run`
 //// that reads a result is started as the dashboard's runner starts a script (the real
 //// `script.run_with`, whose port gives the script an open standard input); the
-//// two that signal the script or close its input start it in a shell that
+//// three that signal or kill the script or close its input start it in a shell that
 //// holds a fifo for its input. No value of the real `env.sh` is read: the
 //// password is planted in the scene's own `env.sh`.
 
@@ -204,11 +204,16 @@ fn run_as_the_dashboard_does(
 /// that shell and waits for the script to end (thirty seconds at most: a script
 /// that never ends fails the test, it does not hang it). Gives the process ids
 /// of the tool, its child and its `sleep` that were still alive when the script
-/// ended; any it finds it ends, so a failure leaves none behind.
+/// ended; any it finds it ends, so a failure leaves none behind. With `settling`
+/// False they must be gone when the script is: the script ends them itself. With
+/// it True the shell waits for them (ten seconds at most) after the script has
+/// ended, for an ending that kills the script, whose group is then ended by the
+/// watcher it started, and that acts after the script is gone.
 fn survivors_after(
   scene scene: Scene,
   checkout checkout: String,
   ending ending: String,
+  settling settling: Bool,
 ) -> List(Int) {
   plant_password(scene:)
   plant_tool(scene:, text: waiting_tool)
@@ -230,6 +235,11 @@ fn survivors_after(
         "if kill -0 \"$script\" 2>/dev/null; then echo \"script did not end in 30 s\"; kill -KILL \"$script\"; fi",
         "wait \"$script\"",
         "echo \"script ended with status $?\"",
+        case settling {
+          True ->
+            "for pid in $(cat \"$FAKE_DIR/gleam.pids\"); do waited=0; while kill -0 \"$pid\" 2>/dev/null && [ \"$waited\" -lt 100 ]; do sleep 0.1; waited=$((waited + 1)); done; done"
+          False -> ":"
+        },
       ],
       "\n",
     )
@@ -394,7 +404,12 @@ pub fn coverage_sh_run_ends_the_tool_and_everything_the_tool_started_when_the_sc
   let checkout = plant_checkout(scene:, repository: True)
 
   // The shell holds the script's input open and sends TERM to the script only.
-  assert survivors_after(scene:, checkout:, ending: "kill -TERM \"$script\"")
+  assert survivors_after(
+      scene:,
+      checkout:,
+      ending: "kill -TERM \"$script\"",
+      settling: False,
+    )
     == []
 }
 
@@ -406,5 +421,28 @@ pub fn coverage_sh_run_ends_the_tool_when_its_standard_input_closes_test() -> Ni
   // The shell closes the script's input and signals nothing: the owner's death
   // closes a port's pipes the same way. The tool never ends by itself, so the
   // script ends only by ending it.
-  assert survivors_after(scene:, checkout:, ending: "exec 9>&-") == []
+  assert survivors_after(
+      scene:,
+      checkout:,
+      ending: "exec 9>&-",
+      settling: False,
+    )
+    == []
+}
+
+pub fn coverage_sh_run_ends_the_tool_and_everything_the_tool_started_through_its_watcher_when_the_script_is_killed_and_its_standard_input_closes_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use scene <- support.with_scene
+  let checkout = plant_checkout(scene:, repository: True)
+
+  // KILL gives the script no chance to clean up: the end of the tool is the
+  // watcher's, when the shell then closes the script's input. The dashboard's
+  // runner reaches this when the script's own cleanup outlasts its wait.
+  assert survivors_after(
+      scene:,
+      checkout:,
+      ending: "kill -KILL \"$script\"; exec 9>&-",
+      settling: True,
+    )
+    == []
 }
