@@ -729,6 +729,50 @@ pub fn entry_with_reward_tracks(
   list.append(before_the_map, effects)
 }
 
+/// The play of a character the store holds these tradeskills and these TradeskillSchematic2 ids
+/// for: the entry's effects, in order, and the character the entry builds.
+pub fn entry_with_tradeskills(
+  tables tables: table_store.Tables,
+  character character: Character,
+  tradeskills tradeskills: List(store.HeldTradeskill),
+  schematics schematics: List(Int),
+) -> #(List(world_entry.Effect), character.State) {
+  let #(_, loaded) =
+    loaded_with_unset_schematics_and_tradeskills(
+      tables:,
+      character:,
+      held: novice_items(character:),
+      unset: [],
+      schematics:,
+      tradeskills:,
+    )
+  let Played(character: played, effects:, ..) =
+    played_in(joined_after_the_load(tables:, character:, loaded:))
+  #(effects, played)
+}
+
+/// The play that follows the store's own answer to a load of the character (the rows a real
+/// store gave, not rows a test built): the entry's effects, in order, and the character the
+/// entry builds.
+pub fn entry_after_the_stored_load(
+  tables tables: table_store.Tables,
+  answer answer: store.WorldAnswer,
+) -> #(List(world_entry.Effect), character.State) {
+  let assert store.CharacterLoaded(character:, ..) = answer
+    as "the account's character loads"
+  let #(state, _asks) =
+    world_entry.take(
+      account_id: AccountId(7),
+      request: PlayCharacter(character_id: 42),
+      now_unix_ms: connection_rule_support.unix_ms_of_filetime(filetime:),
+    )
+  let assert Ok(loaded) = answered(state:, answer:, tables:)
+    as "the store's answer is the one world entry asked for"
+  let Played(character: played, effects:, ..) =
+    played_in(joined_after_the_load(tables:, character:, loaded:))
+  #(effects, played)
+}
+
 /// `entry_at` for a character the store holds this BindPoint id for (0 for none): the load's
 /// warnings and the entry's effects, in order, and the character the entry builds.
 pub fn entry_with_bind_point(

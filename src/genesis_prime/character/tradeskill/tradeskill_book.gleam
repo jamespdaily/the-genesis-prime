@@ -37,6 +37,7 @@ import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
 import gleam/result
+import gleam/set.{type Set}
 import gleam/string
 
 /// What a learn of one tradeskill comes to.
@@ -274,6 +275,17 @@ pub fn frame(entry entry: store.HeldTradeskill) -> Frame {
       tradeskill_update.encode,
     ),
   )
+}
+
+/// The client's login list (0x0856) for a character that holds `book` and has learned the
+/// TradeskillSchematic2 ids `learned`, or no frame when there is nothing to list. Stub: it
+/// lists nothing yet.
+pub fn login_list(
+  book _book: List(store.HeldTradeskill),
+  learned _learned: Set(Int),
+  tables _tables: table_store.Tables,
+) -> List(Frame) {
+  []
 }
 
 /// Whether the book holds the tradeskill as an active entry.
