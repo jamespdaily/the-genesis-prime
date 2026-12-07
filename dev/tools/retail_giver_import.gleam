@@ -43,6 +43,7 @@ import genesis_prime/data/table/world
 import genesis_prime/data/table/world_zone
 import genesis_prime/data/world/terrain.{type Ground}
 import genesis_prime/platform/digest
+import genesis_prime/root/content/creature_names
 import genesis_prime/root/content/terrain as content_terrain
 import genesis_prime/shared/creature/creature_faction.{type Factions}
 import genesis_prime/shared/creature/spawn.{type Looks, type Row}
@@ -148,12 +149,6 @@ pub fn read_context(
   language_file language_path: String,
   folder folder: String,
 ) -> Result(Context, ContextFailure) {
-  use language <- result.try(
-    language_file.read_file(file: language_path)
-    |> result.map_error(fn(failure) {
-      ContextFailure(language_file.describe_failure(failure:))
-    }),
-  )
   use is_folder <- result.try(
     simplifile.is_directory(folder)
     |> result.map_error(fn(error) {
@@ -176,12 +171,24 @@ pub fn read_context(
   let creatures =
     list.map(creature2.all(tables), fn(creature) { #(creature.id, creature) })
     |> dict.from_list
-  use names <- result.try(texts_of(
-    language:,
-    text_ids: list.map(dict.to_list(creatures), fn(entry) {
-      #(entry.0, { entry.1 }.localized_text_id_name)
+  use names <- result.try(
+    creature_names.names_in(
+      file: language_path,
+      ids: dict.map_values(creatures, fn(_, creature) {
+        creature.localized_text_id_name
+      }),
+    )
+    |> result.map(fn(found) { found.named })
+    |> result.map_error(fn(failure) {
+      ContextFailure(creature_names.describe(failure:))
     }),
-  ))
+  )
+  use language <- result.try(
+    language_file.read_file(file: language_path)
+    |> result.map_error(fn(failure) {
+      ContextFailure(language_file.describe_failure(failure:))
+    }),
+  )
   use zone_names <- result.map(texts_of(
     language:,
     text_ids: list.map(world_zone.all(tables), fn(zone) {
@@ -208,8 +215,8 @@ pub fn read_context(
   )
 }
 
-/// The text each id has in the language file: empty for an id with none, which no page's name
-/// matches. The pairs are an id of the caller's and a text id.
+/// The text each WorldZone id has in the language file: empty for a zone with none, which no
+/// page's map matches. The pairs are a zone id and its name text id.
 fn texts_of(
   language language: language_file.LanguageFile,
   text_ids text_ids: List(#(Int, Int)),
@@ -425,17 +432,7 @@ fn write(
       * dev_database.default_timeout_ms,
     work: fn(tx) { in_transaction(tx:, incoming:, input_sha256:, mode:) },
   )
-  |> result.map_error(fn(failure) {
-    case failure {
-      dev_database.Undone(failure) -> failure
-      dev_database.NoConnection -> Database(dev_database.DatabaseDown)
-      dev_database.Failed(error) -> stopped(error)
-      dev_database.NotAPool ->
-        Database(dev_database.NotChanged(
-          "the import needs a pool of connections, not one connection",
-        ))
-    }
-  })
+  |> result.map_error(dev_database.error_of(_, wrap: Database))
 }
 
 /// The transaction's work: compares, checks the size of the read and, unless it is a dry
@@ -535,9 +532,11 @@ fn stopped(error: pog.QueryError) -> Failure {
 /// Refuses a read that writes fewer rows than `read_size.smallest_read_percent` of the active
 /// rows; a table with no active row passes.
 fn read_is_large_enough(counts counts: Counts) -> Result(Nil, Failure) {
-  read_size.check(
-    active: counts.changed + counts.retired + counts.unchanged,
-    writing: counts.inserted + counts.changed + counts.unchanged,
+  read_size.check_comparison(
+    inserted: counts.inserted,
+    changed: counts.changed,
+    retired: counts.retired,
+    unchanged: counts.unchanged,
   )
   |> result.map_error(fn(sizes) {
     ReadTooSmall(writing: sizes.0, active: sizes.1)

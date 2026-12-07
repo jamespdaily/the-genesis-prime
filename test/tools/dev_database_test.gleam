@@ -16,7 +16,10 @@ import gleam/result
 import pog
 import support/content_support
 import support/database_support
-import tools/dev_database.{Failed, NotAPool}
+import tools/dev_database.{
+  DatabaseDown, Failed, NoConnection, NotAPool, NotChanged, Refused, TimedOut,
+  Undone,
+}
 import tools/owned_test
 
 /// A database of the test's own and a pool on it.
@@ -84,4 +87,22 @@ pub fn a_transaction_on_a_single_connection_is_refused_test() -> Nil {
       )
     })
   assert result == Ok(Error(NotAPool)) as "refused by its name, not a crash"
+}
+
+pub fn a_transaction_that_did_not_commit_is_the_works_error_or_a_database_failure_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The tool's own error type is the database failure itself, so each cause shows as the
+  // failure `error_of` makes of it.
+  let made = fn(failure) {
+    dev_database.error_of(failure:, wrap: fn(failure) { failure })
+  }
+  assert made(Undone(Refused("a_constraint"))) == Refused("a_constraint")
+    as "the work's own error is kept"
+  assert made(NoConnection) == DatabaseDown
+    as "no connection is a database down"
+  assert made(Failed(pog.QueryTimeout)) == TimedOut
+    as "a failed begin or commit is the failure of its query error"
+  assert made(NotAPool)
+    == NotChanged("the import needs a pool of connections, not one connection")
+    as "a single connection is refused by its name"
 }

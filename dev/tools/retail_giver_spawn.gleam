@@ -38,7 +38,7 @@
 
 import genesis_prime/data/table/creature2.{type Creature2}
 import genesis_prime/data/world/spawn_id.{SpawnId}
-import genesis_prime/data/world/start_place
+import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/data/world/terrain.{type Ground}
 import genesis_prime/shared/creature/creature_faction.{type Factions}
 import genesis_prime/shared/creature/creature_quest
@@ -123,15 +123,16 @@ pub type Plan {
 /// near a creature of the giver's name must stand to be a namesake: 25 units.
 const near = 25.0
 
-/// A page that joins a giver: the giver creature, the page and the place it gives.
+/// A page that joins a giver: the giver creature with its Creature2 row, the page and the place
+/// it gives.
 type Hit {
-  Hit(creature_id: Int, page: Page, location: Location)
+  Hit(creature_id: Int, creature: Creature2, page: Page, location: Location)
 }
 
 /// A quest whose giver stands: the quest, the hit its giver joined, the world its map is tied to
-/// and the ground's height at the place.
+/// and the place there, at the ground's height.
 type Candidate {
-  Candidate(quest: Quest, hit: Hit, world_id: Int, height: Float)
+  Candidate(quest: Quest, hit: Hit, world_id: Int, place: Place)
 }
 
 /// The worlds the stands of these inputs may be in, which are the worlds a map is tied to: the
@@ -169,7 +170,12 @@ pub fn plan(inputs inputs: Inputs) -> Plan {
     list.filter_map(judged, fn(held) { held.1 })
     |> list.sort(compare_places)
     |> list.chunk(place_of)
-    |> list.map(fn(group) { stand_of(inputs:, group:) })
+    |> list.filter_map(fn(group) {
+      case group {
+        [first, ..] -> Ok(stand_of(inputs:, first:, group:))
+        [] -> Error(Nil)
+      }
+    })
   Plan(outcomes:, stands:)
 }
 
@@ -193,13 +199,10 @@ fn normal(text: String) -> String {
 /// The name of a creature as the join compares it: empty for a creature with no Creature2 row
 /// or no name text, which no page's name matches.
 fn name_of(inputs inputs: Inputs, creature_id creature_id: Int) -> String {
-  case dict.has_key(inputs.creatures, creature_id) {
-    False -> ""
-    True ->
-      dict.get(inputs.names, creature_id)
-      |> result.map(normal)
-      |> result.unwrap("")
-  }
+  use <- bool.guard(!dict.has_key(inputs.creatures, creature_id), "")
+  dict.get(inputs.names, creature_id)
+  |> result.map(normal)
+  |> result.unwrap("")
 }
 
 /// Whether two places of one world are within `near` units of each other in x and z.
@@ -303,7 +306,7 @@ fn judge(
   use world_id <- result.try(
     dict.get(ties, zone) |> result.replace_error(MapNotTiedToOneWorld),
   )
-  use height <- result.map(
+  use height <- result.try(
     dict.get(inputs.grounds, world_id)
     |> result.try(fn(ground) {
       terrain.height_at(ground:, x: first.location.x, z: first.location.z)
@@ -311,7 +314,18 @@ fn judge(
     })
     |> result.replace_error(NoGroundRead),
   )
-  Candidate(quest:, hit: first, world_id:, height:)
+  use place <- result.map(
+    start_place.place(
+      world_id:,
+      world_zone_id: quest.zone_id,
+      x: first.location.x,
+      y: height,
+      z: first.location.z,
+      facing: start_place.unturned,
+    )
+    |> result.replace_error(MapNotTiedToOneWorld),
+  )
+  Candidate(quest:, hit: first, world_id:, place:)
 }
 
 /// Whether the values are one value, however often it is listed.
@@ -328,16 +342,27 @@ fn hits(
   zone zone: String,
 ) -> List(Hit) {
   list.flat_map(quest.givers, fn(creature_id) {
-    let pages =
-      dict.get(by_name, name_of(inputs:, creature_id:))
-      |> result.unwrap([])
-    list.filter_map(pages, fn(page) {
-      use location <- result.try(jabbithole_location.position(page:))
-      case normal(location.map) == zone {
-        True -> Ok(Hit(creature_id:, page:, location:))
-        False -> Error(Nil)
-      }
-    })
+    dict.get(inputs.creatures, creature_id)
+    |> result.map(hits_of(inputs:, by_name:, creature: _, zone:))
+    |> result.unwrap([])
+  })
+}
+
+/// The pages of the creature's name whose place is on the map the zone names.
+fn hits_of(
+  inputs inputs: Inputs,
+  by_name by_name: Dict(String, List(Page)),
+  creature creature: Creature2,
+  zone zone: String,
+) -> List(Hit) {
+  dict.get(by_name, name_of(inputs:, creature_id: creature.id))
+  |> result.unwrap([])
+  |> list.filter_map(fn(page) {
+    use location <- result.try(jabbithole_location.position(page:))
+    case normal(location.map) == zone {
+      True -> Ok(Hit(creature_id: creature.id, creature:, page:, location:))
+      False -> Error(Nil)
+    }
   })
 }
 
@@ -360,23 +385,14 @@ fn compare_places(one: Candidate, other: Candidate) -> order.Order {
   |> order.break_tie(float.compare(one_z, other_z))
 }
 
-/// The stand of the candidates that share a creature, world and place, in quest order: the row of
-/// the creature at the place, in the zone of the first quest, at the ground's height, facing
-/// yaw 0.
-fn stand_of(inputs inputs: Inputs, group group: List(Candidate)) -> Stand {
-  let assert [first, ..] = group as "a chunk of candidates is not empty"
-  let assert Ok(creature) = dict.get(inputs.creatures, first.hit.creature_id)
-    as "a hit names a creature with a Creature2 row"
-  let assert Ok(place) =
-    start_place.place(
-      world_id: first.world_id,
-      world_zone_id: first.quest.zone_id,
-      x: first.hit.location.x,
-      y: first.height,
-      z: first.hit.location.z,
-      facing: start_place.unturned,
-    )
-    as "a tied world is never 0"
+/// The stand of the candidates that share a creature, world and place, in quest order, `first`
+/// being the group's first: the row of the creature at the place, in the zone of the first
+/// quest, at the ground's height, facing yaw 0.
+fn stand_of(
+  inputs inputs: Inputs,
+  first first: Candidate,
+  group group: List(Candidate),
+) -> Stand {
   Stand(
     quests: list.map(group, fn(candidate) { candidate.quest.id }),
     page: first.hit.page,
@@ -386,8 +402,8 @@ fn stand_of(inputs inputs: Inputs, group group: List(Candidate)) -> Stand {
       looks: inputs.looks,
       factions: inputs.factions,
       id: SpawnId(0),
-      creature:,
-      place:,
+      creature: first.hit.creature,
+      place: first.place,
       level: None,
     ),
   )
