@@ -48,9 +48,11 @@ import support/planted_table.{type Cell, Integer}
 import tools/jabbithole_page.{type Page, Ability, Page}
 import tools/owned_test
 import tools/retail_creature_spell.{
-  type Outcome, Auto, AutoAttack, Client, DeprecatedAutoAttack, Matched,
-  NotAnAutoAttack, OtherAutoAttackKept, Refused, ServerChoice, Spawned, Special,
-  SpellLeftOut,
+  type Held, type Outcome, type Spawned, Auto, AutoAttack, Client,
+  DeprecatedAutoAttack, Held, HoldsAutoAttackOfAnotherSource, ListsNoAutoAttack,
+  Matched, NoNameInTheClient, NoPageByName, NotAnAutoAttack, NotInTheClientTable,
+  OtherAutoAttackKept, PagesDisagree, Refused, ServerChoice, Spawned, Special,
+  SpecialOfAnotherSourceKept, SpellLeftOut, Unmatched,
 }
 import unitest
 
@@ -133,6 +135,16 @@ fn spell(id id: Int) -> spell4.Spell4 {
 
 /// A page of the planted zone listing the spells in order, each at tier 1.
 fn page(name name: String, url url: String, spells spells: List(Int)) -> Page {
+  page_in(zone:, name:, url:, spells:)
+}
+
+/// A page of the given zone listing the spells in order, each at tier 1.
+fn page_in(
+  zone zone: Int,
+  name name: String,
+  url url: String,
+  spells spells: List(Int),
+) -> Page {
   Page(
     zone:,
     name:,
@@ -164,6 +176,51 @@ fn outcome_of(
     )
   let assert [outcome] = outcomes as "one creature gives one outcome"
   outcome
+}
+
+/// Humanoid Shared Unarmed Auto Attack #1 and #2 (Spell4 5649, 5652), listed by the pages
+/// that several creatures share.
+const unarmed_one = 5649
+
+const unarmed_two = 5652
+
+/// A zone no MapZoneWorldJoin row joins to a world: a creature no spawn places has no world
+/// to find its page by.
+const unjoined_zone = 9001
+
+/// The outcomes of planning by name over the fixture's tables: each creature is given as
+/// its id and the text of its name, the others hold no text. No creature holds a row of
+/// another source unless `held` says so.
+fn planned_by_name(
+  tables tables: store.Tables,
+  names names: List(#(Int, String)),
+  pages pages: List(Page),
+  named named: List(Int),
+  spawned spawned: List(Spawned),
+  held held: Held,
+) -> List(Outcome) {
+  let texts =
+    list.map(names, fn(entry) {
+      let assert Ok(creature) = creature2.get(tables:, id: Creature2Id(entry.0))
+        as "the fixture holds the creature"
+      #(creature.localized_text_id_name, entry.1)
+    })
+    |> dict.from_list
+  retail_creature_spell.plan_by_name(
+    inputs: retail_creature_spell.Inputs(
+      tables:,
+      texts:,
+      pages:,
+      kind_creature_ids: set.new(),
+    ),
+    named: set.from_list(named),
+    spawned:,
+    held:,
+  )
+}
+
+fn holds_nothing() -> Held {
+  Held(autos: set.new(), specials: set.new())
 }
 
 fn matched(outcome: Outcome) -> retail_creature_spell.Outcome {
@@ -511,4 +568,471 @@ pub fn every_spell_row_gives_its_cooldown_and_the_mark_of_the_rule_that_gave_it_
         <> int.to_string(row.spell_cool_down)
       }
   })
+}
+
+pub fn a_creature_with_no_stored_spawn_takes_the_autos_of_its_one_page_by_name_in_the_order_of_their_descriptions_test() -> Nil {
+  use <- owned_test.run(5000)
+  use tables <- on_tables
+  // the page lists Auto Attack #2 (44263) before #1 (44262), in a zone no world joins
+  let url = "http://www.jabbithole.com/npcs/mistymurk-guard-7"
+  let outcomes =
+    planned_by_name(
+      tables:,
+      names: [#(mistymurk_guard, "Mistymurk Guard")],
+      pages: [
+        page_in(zone: unjoined_zone, name: "Mistymurk Guard", url:, spells: [
+          savage_tear,
+          savage_rip,
+        ]),
+      ],
+      named: [mistymurk_guard],
+      spawned: [],
+      held: holds_nothing(),
+    )
+  let assert [
+    Matched(creature_id:, spawns:, name:, pages:, autos:, specials:, left_out:),
+  ] = outcomes
+  assert creature_id == mistymurk_guard
+    && spawns == 0
+    && name == "Mistymurk Guard"
+    as "the creature has no spawn and its page's name"
+  assert list.map(pages, fn(page) { page.url }) == [url]
+    as "the row's source is the one page, whatever its zone"
+  assert autos
+    == [
+      Auto(creature_id: mistymurk_guard, spell4_id: savage_rip, order_index: 0),
+      Auto(creature_id: mistymurk_guard, spell4_id: savage_tear, order_index: 1),
+    ]
+    as "the numbers #1 then #2, as for a creature with a spawn"
+  assert specials == [] && left_out == [] as "the page lists nothing else"
+}
+
+pub fn the_pages_of_one_name_in_several_zones_that_list_the_same_spells_in_another_order_are_one_set_and_every_zone_counts_test() -> Nil {
+  use <- owned_test.run(5000)
+  use tables <- on_tables
+  let name = "Groundswell Sapper"
+  let sixteen =
+    page_in(zone: 16, name:, url: "page/groundswell-sapper-16", spells: [
+      unarmed_two,
+      unarmed_one,
+    ])
+  let four_oh_one =
+    page_in(zone: 401, name:, url: "page/groundswell-sapper-401", spells: [
+      unarmed_one,
+      unarmed_two,
+    ])
+  let plan = fn(pages) {
+    planned_by_name(
+      tables:,
+      names: [#(wayward_guardian, name)],
+      pages:,
+      named: [wayward_guardian],
+      spawned: [],
+      held: holds_nothing(),
+    )
+  }
+  let assert [Matched(pages:, autos:, ..)] = plan([sixteen, four_oh_one])
+  assert list.map(pages, fn(page) { page.zone }) == [16, 401]
+    as "both zones' pages are the creature's pages"
+  assert autos
+    == [
+      Auto(
+        creature_id: wayward_guardian,
+        spell4_id: unarmed_one,
+        order_index: 0,
+      ),
+      Auto(
+        creature_id: wayward_guardian,
+        spell4_id: unarmed_two,
+        order_index: 1,
+      ),
+    ]
+    as "the same two spells in either listing order, in the order of their numbers"
+  // a third page in a zone no world joins, listing another spell, counts as well
+  let third =
+    page_in(
+      zone: unjoined_zone,
+      name:,
+      url: "page/groundswell-sapper-9001",
+      spells: [
+        unarmed_one,
+        5960,
+      ],
+    )
+  assert plan([sixteen, four_oh_one, third])
+    == [
+      Unmatched(
+        creature_id: wayward_guardian,
+        spawns: 0,
+        why: PagesDisagree(urls: [
+          "page/groundswell-sapper-16",
+          "page/groundswell-sapper-401",
+          "page/groundswell-sapper-9001",
+        ]),
+      ),
+    ]
+    as "a zone no world joins still holds a page of the name"
+}
+
+pub fn pages_of_one_name_that_differ_in_one_spell_or_one_tier_or_only_beyond_the_autos_give_nothing_and_name_their_addresses_in_order_test() -> Nil {
+  use <- owned_test.run(5000)
+  use tables <- on_tables
+  // Augmented Brawler: one entry apart, the later zone first in the file
+  let brawler = [
+    page_in(
+      zone: 41,
+      name: "Augmented Brawler",
+      url: "page/augmented-brawler-41",
+      spells: [
+        unarmed_one,
+        unarmed_two,
+      ],
+    ),
+    page_in(
+      zone: 203,
+      name: "Augmented Brawler",
+      url: "page/augmented-brawler-203",
+      spells: [
+        unarmed_one,
+        unarmed_two,
+        5960,
+      ],
+    ),
+  ]
+  // the same two spells, one at another tier
+  let tiered = [
+    Page(zone: 5, name: "Tier Twin", url: "page/tier-twin-5", abilities: [
+      Ability(spell4_id: unarmed_one, tier: 1),
+      Ability(spell4_id: unarmed_two, tier: 1),
+    ]),
+    Page(zone: 6, name: "Tier Twin", url: "page/tier-twin-6", abilities: [
+      Ability(spell4_id: unarmed_one, tier: 1),
+      Ability(spell4_id: unarmed_two, tier: 2),
+    ]),
+  ]
+  // Ravenous Freak: the autos agree, one page lists a special and a spell besides
+  let freak = [
+    page_in(
+      zone: 14,
+      name: "Ravenous Freak",
+      url: "page/ravenous-freak-14",
+      spells: [
+        unarmed_one,
+        unarmed_two,
+      ],
+    ),
+    page_in(
+      zone: 5,
+      name: "Ravenous Freak",
+      url: "page/ravenous-freak-5",
+      spells: [
+        unarmed_one,
+        unarmed_two,
+        roar,
+        5960,
+        54_838,
+      ],
+    ),
+  ]
+  let outcomes =
+    planned_by_name(
+      tables:,
+      names: [
+        #(corporal_bridgewater, "Ravenous Freak"),
+        #(mistymurk_guard, "Tier Twin"),
+        #(wayward_guardian, "Augmented Brawler"),
+      ],
+      pages: list.flatten([brawler, tiered, freak]),
+      named: [wayward_guardian, mistymurk_guard, corporal_bridgewater],
+      spawned: [],
+      held: holds_nothing(),
+    )
+  assert outcomes
+    == [
+      Unmatched(
+        creature_id: corporal_bridgewater,
+        spawns: 0,
+        why: PagesDisagree(urls: [
+          "page/ravenous-freak-14",
+          "page/ravenous-freak-5",
+        ]),
+      ),
+      Unmatched(
+        creature_id: mistymurk_guard,
+        spawns: 0,
+        why: PagesDisagree(urls: ["page/tier-twin-5", "page/tier-twin-6"]),
+      ),
+      Unmatched(
+        creature_id: wayward_guardian,
+        spawns: 0,
+        why: PagesDisagree(urls: [
+          "page/augmented-brawler-203",
+          "page/augmented-brawler-41",
+        ]),
+      ),
+    ]
+    as "each creature gets nothing, and the addresses in the sorted order of their text"
+}
+
+pub fn a_page_that_lists_no_auto_attack_gives_no_row_and_says_so_and_a_page_with_a_special_only_writes_the_special_test() -> Nil {
+  use <- owned_test.run(5000)
+  use tables <- on_tables
+  let grond_url = "page/grond-the-corpsemaker"
+  let watcher_url = "page/dreadwatcher"
+  let outcomes =
+    planned_by_name(
+      tables:,
+      names: [
+        #(mistymurk_guard, "Grond the Corpsemaker"),
+        #(wayward_guardian, "Dreadwatcher"),
+      ],
+      pages: [
+        // spells no Spell4 row of the client holds: nothing the import takes
+        page_in(
+          zone: unjoined_zone,
+          name: "Grond the Corpsemaker",
+          url: grond_url,
+          spells: [1, 2],
+        ),
+        // one special the load takes (Roar, no cooldown in its row) and no auto-attack
+        page_in(
+          zone: unjoined_zone,
+          name: "Dreadwatcher",
+          url: watcher_url,
+          spells: [
+            roar,
+          ],
+        ),
+      ],
+      named: [mistymurk_guard, wayward_guardian],
+      spawned: [],
+      held: holds_nothing(),
+    )
+  let assert [first, second] = outcomes
+  assert first
+    == Unmatched(
+      creature_id: mistymurk_guard,
+      spawns: 0,
+      why: ListsNoAutoAttack(urls: [grond_url]),
+    )
+    as "nothing is written, and the addresses say which page lists no auto-attack"
+  let assert Matched(autos:, specials:, left_out:, ..) = second
+  assert autos == [] as "the page lists no auto-attack"
+  assert specials
+    == [
+      Special(
+        creature_id: wayward_guardian,
+        spell4_id: roar,
+        order_index: 0,
+        cooldown_ms: 10_000,
+        cooldown_source: ServerChoice,
+      ),
+    ]
+    as "the special is written all the same"
+  assert left_out == [] as "nothing else is listed"
+}
+
+pub fn a_creature_the_client_gives_no_name_or_whose_name_no_plain_page_holds_gets_no_page_and_a_plural_mark_is_stripped_before_the_match_test() -> Nil {
+  use <- owned_test.run(5000)
+  use tables <- on_tables
+  let url = "page/rootbrute-grimspore"
+  // the texts hold no name for Corporal Bridgewater, and no row is 999999999
+  let outcomes =
+    planned_by_name(
+      tables:,
+      names: [
+        #(hungry_thermock_citizen, "[STUB] Durv"),
+        #(radiant_sharpshot, "Eunos Babin"),
+        #(rootbrute_grimspore, "Rootbrute Grimspore{p:Rootbrute Grimspores}"),
+      ],
+      pages: [
+        page_in(zone: unjoined_zone, name: "Rootbrute Grimspore", url:, spells: [
+          33_247,
+          33_248,
+        ]),
+        // a page of another name does not stand in for the names without a page
+        page_in(zone: unjoined_zone, name: "Durv", url: "page/durv", spells: [
+          33_247,
+        ]),
+      ],
+      named: [
+        corporal_bridgewater,
+        hungry_thermock_citizen,
+        radiant_sharpshot,
+        rootbrute_grimspore,
+        999_999_999,
+      ],
+      spawned: [],
+      held: holds_nothing(),
+    )
+  let assert [plural, unnamed, durv, eunos, absent] = outcomes
+  let assert Matched(creature_id:, name:, pages:, autos:, ..) = plural
+  assert creature_id == rootbrute_grimspore && name == "Rootbrute Grimspore"
+    as "the plural mark is stripped, and the name then matches its page"
+  assert list.map(pages, fn(page) { page.url }) == [url]
+  assert list.length(autos) == 2 as "both of the page's auto-attacks are taken"
+  assert unnamed
+    == Unmatched(
+      creature_id: corporal_bridgewater,
+      spawns: 0,
+      why: NoNameInTheClient,
+    )
+    as "no text for the name, so no page"
+  assert durv
+    == Unmatched(
+      creature_id: hungry_thermock_citizen,
+      spawns: 0,
+      why: NoPageByName,
+    )
+    as "the stub name's text is not the name Durv"
+  assert eunos
+    == Unmatched(creature_id: radiant_sharpshot, spawns: 0, why: NoPageByName)
+    as "no page holds the name"
+  assert absent
+    == Unmatched(creature_id: 999_999_999, spawns: 0, why: NotInTheClientTable)
+    as "a named creature the client's Creature2 table does not hold"
+}
+
+pub fn the_creatures_planned_by_name_are_the_named_creatures_no_stored_spawn_places_and_no_row_of_another_source_holds_test() -> Nil {
+  use <- owned_test.run(5000)
+  use tables <- on_tables
+  let page_of = fn(name, spells) {
+    page_in(zone: unjoined_zone, name:, url: "page/" <> name, spells:)
+  }
+  let planned = fn(held) {
+    planned_by_name(
+      tables:,
+      names: [
+        #(wayward_guardian, "Wayward Guardian"),
+        #(mistymurk_guard, "Mistymurk Guard"),
+        #(corporal_bridgewater, "Corporal Bridgewater"),
+        #(yeti_snowstalker, "Yeti Snowstalker"),
+        #(rootbrute_grimspore, "Rootbrute Grimspore"),
+      ],
+      pages: [
+        page_of("Wayward Guardian", [slice, dice]),
+        page_of("Mistymurk Guard", [savage_rip, savage_tear]),
+        page_of("Corporal Bridgewater", [quick_shot]),
+        page_of("Yeti Snowstalker", [33_251, 33_252]),
+        page_of("Rootbrute Grimspore", [33_247, 33_248, roar]),
+      ],
+      // Corporal Bridgewater is not named, so it is left alone
+      named: [
+        wayward_guardian,
+        mistymurk_guard,
+        yeti_snowstalker,
+        rootbrute_grimspore,
+      ],
+      // Mistymurk Guard has a stored spawn: the name-and-world rule plans it
+      spawned: [
+        Spawned(
+          creature_id: mistymurk_guard,
+          world_id: world,
+          area_id: 0,
+          spawns: 3,
+        ),
+      ],
+      held:,
+    )
+  }
+  let ids = fn(outcomes: List(Outcome)) {
+    list.map(outcomes, fn(outcome) { outcome.creature_id })
+  }
+  let free = planned(holds_nothing())
+  assert ids(free) == [rootbrute_grimspore, wayward_guardian, yeti_snowstalker]
+    as "the named creatures with no spawn, in id order, and no other"
+  // Yeti Snowstalker holds migrated autos, Rootbrute Grimspore a migrated special
+  let held =
+    Held(
+      autos: set.from_list([yeti_snowstalker]),
+      specials: set.from_list([rootbrute_grimspore]),
+    )
+  let assert [grimspore, guardian, yeti] = planned(held)
+  assert yeti
+    == Unmatched(
+      creature_id: yeti_snowstalker,
+      spawns: 0,
+      why: HoldsAutoAttackOfAnotherSource,
+    )
+    as "a creature that holds autos of another source keeps them alone"
+  let assert Matched(autos:, specials:, left_out:, ..) = grimspore
+  assert list.map(autos, fn(row) { row.spell4_id }) == [33_247, 33_248]
+    as "a creature that holds a special only still gets its autos"
+  assert specials == [] as "and its special is not written"
+  assert left_out == [SpellLeftOut(roar, SpecialOfAnotherSourceKept)]
+    as "the special is left out with its reason"
+  let assert Matched(creature_id: 38_641, ..) = guardian
+  Nil
+}
+
+/// Yeti Snowstalker, whose migrated retail-record rows are Spell4 33251 and 33252.
+const yeti_snowstalker = 51_126
+
+pub fn a_by_name_row_of_a_creature_no_player_can_attack_or_that_takes_no_part_in_combat_starts_no_fight_test() -> Nil {
+  use <- owned_test.run(5000)
+  use tables <- on_tables
+  // Hungry Thermock Citizen is drawn dead (uiFlags 32 here, 256 edited in below) and
+  // Radiant Sharpshot is untargetable (flags bit 0)
+  let outcomes =
+    planned_by_name(
+      tables:,
+      names: [
+        #(hungry_thermock_citizen, "Hungry Thermock Citizen"),
+        #(radiant_sharpshot, "Radiant Sharpshot"),
+      ],
+      pages: [
+        page_in(
+          zone: unjoined_zone,
+          name: "Hungry Thermock Citizen",
+          url: "page/h",
+          spells: [
+            2605,
+          ],
+        ),
+        page_in(
+          zone: unjoined_zone,
+          name: "Radiant Sharpshot",
+          url: "page/r",
+          spells: [
+            2764,
+          ],
+        ),
+      ],
+      named: [hungry_thermock_citizen, radiant_sharpshot],
+      spawned: [],
+      held: holds_nothing(),
+    )
+  let assert [
+    Matched(autos: citizen_autos, ..),
+    Matched(autos: sharpshot_autos, ..),
+  ] = outcomes
+  assert citizen_autos != [] && sharpshot_autos != []
+    as "both creatures get a by-name row"
+  let fights = fn(creature, has_attack_row, no_strike) {
+    combatant.fights(
+      kill_named: set.new(),
+      has_attack_row:,
+      no_strike:,
+      gives_or_receives_quest: False,
+      creature:,
+    )
+  }
+  let assert Ok(sharpshot) =
+    creature2.get(tables:, id: Creature2Id(radiant_sharpshot))
+  assert !fights(sharpshot, False, False)
+    as "untargetable with no row, it does not fight"
+  assert !fights(sharpshot, sharpshot_autos != [], True)
+    as "a creature that takes no part in combat (no_strike) does not fight with a row"
+  // as a stored row of any source does, the row wakes an untargetable creature: the
+  // fight rule reads `has_attack_row` and not the source
+  assert fights(sharpshot, sharpshot_autos != [], False)
+    as "an untargetable creature fights once it holds a row, whatever the row's source"
+  let assert Ok(citizen) =
+    creature2.get(tables:, id: Creature2Id(hungry_thermock_citizen))
+  // uiFlags bit 8 draws the body dead (combatant.area_pickable): a row does not wake it
+  let dead = creature2.Creature2(..citizen, ui_flags: 256)
+  assert !fights(dead, citizen_autos != [], False)
+    as "a creature drawn as a lying body does not fight with a row"
+  assert !fights(dead, citizen_autos != [], True)
+    as "nor does one that is drawn dead and takes no part in combat"
 }
