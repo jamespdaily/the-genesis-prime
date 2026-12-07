@@ -18,7 +18,8 @@
 //// - Quest 5444: objective 8010 (slot 1) is type 5 with the pane 2451, a type 11 union of
 ////   2452 (Creature2 9633, 9634, 15756, 23427, 23588) and 9152 (61532); the edit makes it a
 ////   type 32 slot to show that a pane listed through a sub-group counts.
-//// - TargetGroup 959 is type 9 and 847 type 3: they list no creature.
+//// - TargetGroup 959 is type 9, 847 type 3 and 1160 type 11 (a union of the type 9 groups 1159
+////   and 959): they list no creature.
 //// - Spell4Effects 89873 is an effectType 42 row (`dataBits00` a quest, `dataBits01` an
 ////   objective index): the edit points it at quest 3486 index 1, as `objective_action` reads it.
 //// - Item2 `quest2IdActivationRequired` and `questObjectiveActivationRequired` name an
@@ -117,6 +118,14 @@ pub fn an_unlinked_type_32_slot_counts_by_its_pane_only_where_every_such_slot_of
     Scene(
       name: "the pane is a type 9 test, which lists no creature",
       edits: [pane_of(objective: 4485, group: 959)],
+      standing: [crystal_guardian],
+      quest_id: 3486,
+      objective_id: 4485,
+      class: Ok(Stopped(PaneListsNoCreature)),
+    ),
+    Scene(
+      name: "the pane is a type 11 union of type 9 tests, which lists no creature",
+      edits: [pane_of(objective: 4485, group: 1160)],
       standing: [crystal_guardian],
       quest_id: 3486,
       objective_id: 4485,

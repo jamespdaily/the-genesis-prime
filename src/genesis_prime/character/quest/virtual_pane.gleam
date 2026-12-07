@@ -28,6 +28,7 @@
 import genesis_prime/character/quest/kill_objective
 import genesis_prime/character/quest/objective_action
 import genesis_prime/character/quest/quest_log
+import genesis_prime/data/gap
 import genesis_prime/data/kind/objective_kind
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/target_group
@@ -210,4 +211,22 @@ pub fn label(stop stop: Stop) -> String {
     QuestHasAStoppedSlot ->
       "another unlinked virtual-item slot of its quest is stopped, so the quest would never complete"
   }
+}
+
+/// What the rule leaves undone, for the coverage measure.
+pub fn gaps() -> List(gap.Entry) {
+  [
+    gap.Entry(
+      area: "Virtual-item objectives",
+      missing: "what feeds a virtual-item objective that no creature links: the client's tables and code name no event for it, so the server counts a kill of a creature of the objective's reward pane, its own guess",
+    ),
+    gap.Entry(
+      area: "Virtual-item objectives",
+      missing: "a quest with a virtual-item objective that no creature links and that the server stops (no reward pane, a pane that lists no creature, no pane creature with a stored spawn, none of those that stand fought by the server, or a spell effect that advances it): its other such objectives stop with it, so the quest cannot be finished here (the coverage measure counts each stop)",
+    ),
+    gap.Entry(
+      area: "Virtual-item objectives",
+      missing: "a quest with a virtual-item objective that a spell effect advances beside one that would count: the second stops too, although the cast can finish the first",
+    ),
+  ]
 }

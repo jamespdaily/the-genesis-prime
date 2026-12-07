@@ -23,9 +23,10 @@ import genesis_prime/character/quest/virtual_pane.{
 }
 import genesis_prime/data/kind/objective_kind
 import genesis_prime/data/table/creature2
-import genesis_prime/data/table/id.{Creature2Id}
+import genesis_prime/data/table/id.{Creature2Id, TargetGroupId}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/quest2
+import genesis_prime/data/table/target_group as target_group_table
 import genesis_prime/data/world/target_group
 import genesis_prime/shared/quest/objective_link
 import genesis_prime/shared/quest/quest_row
@@ -43,8 +44,8 @@ type Found {
   Found(quest_id: Int, index: Int, objective_id: Int, pane: Int)
 }
 
-/// Every type 32 slot of the quests' objectives that no Creature2 row links.
-fn unlinked(tables tables: table_store.Tables) -> List(Found) {
+/// Every type 32 slot of the quests' objectives, each with whether a Creature2 row links it.
+fn type_32_slots(tables tables: table_store.Tables) -> List(#(Found, Bool)) {
   quest2.all(tables)
   |> list.flat_map(fn(quest) {
     let assert Ok(read) =
@@ -55,18 +56,28 @@ fn unlinked(tables tables: table_store.Tables) -> List(Found) {
   })
   |> list.filter_map(fn(found) {
     let #(quest, index, objective) = found
-    case
-      objective.kind,
-      objective_link.is_linked(tables:, quest_id: quest.id, index:)
-    {
-      objective_kind.CollectVirtualItem(_), False ->
-        Ok(Found(
-          quest_id: quest.id,
-          index:,
-          objective_id: objective.objective_id,
-          pane: objective.reward_pane,
+    case objective.kind {
+      objective_kind.CollectVirtualItem(_) ->
+        Ok(#(
+          Found(
+            quest_id: quest.id,
+            index:,
+            objective_id: objective.objective_id,
+            pane: objective.reward_pane,
+          ),
+          objective_link.is_linked(tables:, quest_id: quest.id, index:),
         ))
-      _, _ -> Error(Nil)
+      _ -> Error(Nil)
+    }
+  })
+}
+
+/// Every type 32 slot of the quests' objectives that no Creature2 row links.
+fn unlinked(tables tables: table_store.Tables) -> List(Found) {
+  list.filter_map(type_32_slots(tables:), fn(slot) {
+    case slot.1 {
+      False -> Ok(slot.0)
+      True -> Error(Nil)
     }
   })
 }
@@ -91,6 +102,11 @@ pub fn the_clients_unlinked_type_32_slots_fall_into_the_gates_classes_by_their_t
   use <- owned_test.run(600_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.every_table()
+  let every_slot = list.map(type_32_slots(tables:), fn(slot) { slot.0 })
+  assert list.length(every_slot) == 677
+    as "677 type 32 slots in the quests' objectives"
+  assert quests_of(found: every_slot) == 522
+    as "those 677 slots are in 522 quests"
   let slots = unlinked(tables:)
   assert list.length(slots) == 380
     as "380 type 32 slots in the quests' objectives have no creature linking them"
@@ -110,6 +126,18 @@ pub fn the_clients_unlinked_type_32_slots_fall_into_the_gates_classes_by_their_t
     })
   assert list.length(lists_none) == 11
     as "11 slots have a pane that lists no creature"
+  let lists_none_of_type = fn(type_number) {
+    list.count(lists_none, fn(slot) {
+      let assert Ok(row) =
+        target_group_table.get(tables:, id: TargetGroupId(slot.pane))
+        as "a slot's pane group has a TargetGroup row"
+      row.type_ == type_number
+    })
+  }
+  assert lists_none_of_type(9) == 7
+    as "7 of the slots whose pane lists no creature have a type 9 pane"
+  assert lists_none_of_type(11) == 3 as "3 of them have a type 11 pane"
+  assert lists_none_of_type(3) == 1 as "1 of them has a type 3 pane"
   let lists_some =
     list.filter(slots, fn(slot) {
       slot.pane != 0

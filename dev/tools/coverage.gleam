@@ -81,6 +81,7 @@
 
 import genesis_prime/character/quest/click_objective
 import genesis_prime/character/quest/kill_objective
+import genesis_prime/character/quest/virtual_pane
 import genesis_prime/data/content/refusal
 import genesis_prime/data/table/id.{Spell4BaseId, Spell4Id}
 import genesis_prime/data/table/loader/store
@@ -753,7 +754,7 @@ fn collect_placement_coverage(tables tables: store.Tables) -> String {
 /// have a stored spawn row in the play database, or why it cannot be measured.
 fn virtual_pane_coverage(tables tables: store.Tables) -> String {
   use rows <- over_stored_spawns(what: "virtual-item measure")
-  virtual_class.render(report: virtual_class.measure(
+  virtual_class.render(slots: virtual_pane.counted(
     tables:,
     standing: content_spawn.standing(rows),
   ))
