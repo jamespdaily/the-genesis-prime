@@ -922,31 +922,33 @@ pub fn a_creature_that_gains_a_stored_spawn_gives_up_its_by_name_rows_for_its_na
       sql: "select count(*) from retail_record_import",
     )
   // The creature now has a stored spawn: the name-and-world plan writes its two autos and its
-  // special at the same places and the by-name plan no longer has it.
+  // special at the same places and the by-name plan no longer has it. The plans come in the
+  // importer's order, the name-and-world plan first, so a write that retired and inserted
+  // plan by plan would meet the live by-name rows on the unique index.
   let counts =
     write(database:, plans: [
-      import_retail_record.Plan(
-        source: import_retail_record.RetailPageByName,
-        autos: [],
-        specials: [],
-      ),
       import_retail_record.Plan(
         source: import_retail_record.RetailRecord,
         autos: by_name_autos(creature_id: by_name_creature),
         specials: [by_name_special(creature_id: by_name_creature)],
       ),
+      import_retail_record.Plan(
+        source: import_retail_record.RetailPageByName,
+        autos: [],
+        specials: [],
+      ),
     ])
   assert counts
     == [
       import_retail_record.Counted(
-        source: import_retail_record.RetailPageByName,
-        autos: counted(inserted: 0, retired: 2, unchanged: 0),
-        specials: counted(inserted: 0, retired: 1, unchanged: 0),
-      ),
-      import_retail_record.Counted(
         source: import_retail_record.RetailRecord,
         autos: counted(inserted: 2, retired: migrated_autos, unchanged: 0),
         specials: counted(inserted: 1, retired: migrated_specials, unchanged: 0),
+      ),
+      import_retail_record.Counted(
+        source: import_retail_record.RetailPageByName,
+        autos: counted(inserted: 0, retired: 2, unchanged: 0),
+        specials: counted(inserted: 0, retired: 1, unchanged: 0),
       ),
     ]
     as "each source is counted on its own"

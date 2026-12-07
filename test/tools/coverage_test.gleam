@@ -1071,8 +1071,16 @@ pub fn the_coverage_lines_split_the_special_only_and_the_kill_named_guesses_by_b
       && string.ends_with(line, counts(creatures, spawns))
     })
   }
-  assert reason_line(creature_attack_guess.HasRow, 1, 1)
-    as "the kill-named creature with an attack row of its own stays on its line"
+  assert list.contains(
+    lines,
+    "attack guess, "
+      <> creature_attack_guess.describe_reason(
+      reason: creature_attack_guess.HasRow,
+    )
+      <> ": "
+      <> counts(1, 1),
+  )
+    as "the kill-named creature with an attack row of its own stays on its line, apart from the punch lines"
   assert reason_line(NoRetailGroupMate, 2, 2)
     as "the creature with only a special row that punches counts with the other for the same reason, 11061 with 1 spawn and 11710 with 1"
   // Creatures that never strike are split by whether a kill objective names them: 1 and 2 are
@@ -1380,11 +1388,22 @@ pub fn the_coverage_line_counts_punching_creatures_by_reason_with_and_without_a_
     line_of(creature_attack_guess.Summoned, none, 1, 0),
   )
     as "a summoned creature is counted by its reason, with no stored spawn"
-  assert list.contains(lines, line_of(creature_attack_guess.HasRow, "", 1, 2))
-    && list.contains(lines, line_of(creature_attack_guess.HasRow, none, 1, 0))
-    as "a creature with an attack row of its own is counted on both lines"
-  assert list.length(list.filter(lines, reason_punch_line)) == 5
-    as "each reason has a line with spawns and a line with none, and no line is empty"
+  let row_line_of = fn(suffix, creatures, spawns) {
+    "attack guess, "
+    <> creature_attack_guess.describe_reason(
+      reason: creature_attack_guess.HasRow,
+    )
+    <> suffix
+    <> ": creatures "
+    <> int.to_string(creatures)
+    <> ", spawns "
+    <> int.to_string(spawns)
+  }
+  assert list.contains(lines, row_line_of("", 1, 2))
+    && list.contains(lines, row_line_of(none, 1, 0))
+    as "a creature with an attack row of its own is counted on both lines, none of them a punch line"
+  assert list.length(list.filter(lines, reason_punch_line)) == 3
+    as "each reason that punches has a line with spawns and a line with none, and no line is empty"
   // Creatures that never strike are counted the same way, and the punch counts do not hold them.
   let never = fn(id, class, spawns) {
     Punch(
@@ -2063,20 +2082,14 @@ pub fn the_coverage_run_lists_the_bind_creatures_test() -> Nil {
 }
 
 /// The creatures a report counts as still punching with no stored spawn: the lines of the
-/// reasons, with the line of the creatures that hold a row of their own left out (the
-/// creature's row is its attack, so it does not punch).
+/// reasons (the creatures that hold a row of their own are on a line apart, since the row is
+/// their attack).
 fn punching_with_no_spawn(lines: List(String)) -> Int {
   lines
   |> list.filter(fn(line) {
     string.starts_with(line, "attack guess, still punching, ")
     && !string.starts_with(line, "attack guess, still punching, class ")
     && string.contains(line, ", with no stored spawn: ")
-    && !string.contains(
-      line,
-      creature_attack_guess.describe_reason(
-        reason: creature_attack_guess.HasRow,
-      ),
-    )
   })
   |> list.map(content_support.creatures_counted_in(line: _))
   |> list.fold(0, int.add)
@@ -2138,6 +2151,16 @@ pub fn the_coverage_counts_the_creatures_that_hold_a_by_name_row_apart_and_the_p
     as "before, no creature holds a by-name row"
   assert list.contains(after, by_name_support.line(creatures: 1, spawns: 0))
     as "after, one creature holds a by-name row, counted apart with its spawns"
+  assert list.contains(
+    after,
+    "attack guess, "
+      <> creature_attack_guess.describe_reason(
+      reason: creature_attack_guess.HasRow,
+    )
+      <> ", with no stored spawn: "
+      <> creature_attack_guess.counts(creatures: 1, spawns: 0),
+  )
+    as "and it is on the line of the creatures that hold a row of their own, which the by-name line splits, not on a punch line"
   let guessed = fn(lines: List(String)) {
     list.filter(lines, string.starts_with(_, "attack guess, guessed"))
   }

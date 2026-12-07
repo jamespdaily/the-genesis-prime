@@ -1334,7 +1334,13 @@ pub fn report(
         | NoStrike(..) -> False
       }
     })
-  let punching = by_reason(still_punching, "attack guess, still punching, ")
+  // A creature with a row of its own strikes with that row, so it is no punch: its lines are
+  // apart from the punch lines.
+  let #(holding_a_row, punching_for_want_of_a_row) =
+    list.partition(still_punching, fn(punch) { punch.reason == HasRow })
+  let punching =
+    by_reason(punching_for_want_of_a_row, "attack guess, still punching, ")
+  let holding_a_row_lines = by_reason(holding_a_row, "attack guess, ")
   let never_punching = by_reason(unarmed, "attack guess, never punches, ")
   let never = by_reason(derived.no_strike, "attack guess, no strike, ")
   // A kill objective names some of them: a player must be able to target and kill those, so
@@ -1493,6 +1499,7 @@ pub fn report(
     turret_lines,
     no_spawn_lines,
     punching,
+    holding_a_row_lines,
     class_lines,
     never_punching,
     never,
@@ -1511,7 +1518,8 @@ pub fn report(
 
 /// The coverage line for the creatures with no stored spawn that hold an attack row taken
 /// from a retail page by name (`by_name` holds their ids): they are judged `HasRow`, so the
-/// punch and guess lines leave them out.
+/// punch and guess lines leave them out, and this line is a split of the line of the
+/// creatures that hold a row of their own.
 pub fn by_name_report(
   derived derived: Derived,
   by_name by_name: Set(Int),
@@ -1521,7 +1529,7 @@ pub fn by_name_report(
       punch.reason == HasRow && set.contains(by_name, punch.creature_id)
     })
   [
-    "attack guess, holds an attack row taken from its retail page by name (a marked row of the retail pages): "
+    "attack guess, of the creatures that hold an attack row of their own, the ones taken from their retail page by name (a marked row of the retail pages): "
     <> counts(
       creatures: list.length(held),
       spawns: list.fold(held, 0, fn(sum, punch) { sum + punch.spawns }),

@@ -65,6 +65,6 @@ pub fn planned(
 
 /// The coverage line of the creatures that hold a row of their retail page by name.
 pub fn line(creatures creatures: Int, spawns spawns: Int) -> String {
-  "attack guess, holds an attack row taken from its retail page by name (a marked row of the retail pages): "
+  "attack guess, of the creatures that hold an attack row of their own, the ones taken from their retail page by name (a marked row of the retail pages): "
   <> creature_attack_guess.counts(creatures:, spawns:)
 }

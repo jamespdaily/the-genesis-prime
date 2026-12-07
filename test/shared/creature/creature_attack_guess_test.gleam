@@ -1975,7 +1975,7 @@ pub fn the_report_counts_creatures_set_aside_for_a_worthless_row_apart_by_their_
     as "the two are not under the creatures that hold only a special row"
   let has_row = describe_has_row()
   let has_row_line = fn(creatures, spawns) {
-    "attack guess, still punching, "
+    "attack guess, "
     <> has_row
     <> ": "
     <> creature_attack_guess.counts(creatures:, spawns:)
