@@ -21,9 +21,10 @@
 //// - **It owns the rows its runs wrote, and deletes none.** A row the rule no longer produces
 ////   is retired: its `retired_by_import` is the run's id, and the content load reads only rows
 ////   no run has retired. A row is found by its creature, world and place; it is kept when its
-////   area, look, factions, height, page address and capture stamp are what the rule gives now
-////   and its facing is still a guess, and a changed row is retired and written again. Rows of
-////   any other source, and `retail_record` rows no run wrote, are never counted or touched.
+////   area, unit type, look, factions, height, page address and capture stamp are what the rule
+////   gives now and its facing is still a guess, and a changed row is retired and written again.
+////   Rows of any other source, and `retail_record` rows no run wrote, are never counted or
+////   touched.
 //// - **It refuses a page file that changed size during the run:** the text it read and the
 ////   file's size when the write starts must have the same number of bytes.
 //// - **It refuses a read that is empty or much smaller:** no stored spawn row, or fewer rows to

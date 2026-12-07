@@ -514,8 +514,9 @@ pub type Stacked {
   Stacked(places: Int, crowd: Crowd, standings: List(Standing))
 }
 
-/// The creatures whose stand a player may see twice, in three classes. Two name texts are the
-/// same when they are equal trimmed and lower-cased, as the join compares them.
+/// The creatures whose stand a player may see twice, in three classes and the list that vets
+/// them. Two name texts are the same when they are equal trimmed and lower-cased, as the join
+/// compares them.
 /// - `stored`: the plan's stands within 25 units in x and z of a stored row, of any unit type, of
 ///   another creature of the same name in the same world.
 /// - `same_name`: the plan's stands at one place (a world, an x and a z) of two or more creatures
