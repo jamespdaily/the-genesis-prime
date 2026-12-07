@@ -1,5 +1,5 @@
 -module(mailbox_support_ffi).
--export([taken_or_ended/1, queued/1, kept_off_heap/1, call_waiting_from/2, monitored/1, monitored_by/1, linked/1, waiting/1, tagged/2, tagged_by_reference/1]).
+-export([taken_or_ended/1, queued/1, kept_off_heap/1, call_waiting_from/2, in_a_receive/1, monitored/1, monitored_by/1, linked/1, waiting/1, tagged/2, tagged_by_reference/1]).
 
 %% Waits until Pid answers sys:suspend, which a process does after taking every
 %% message that was in its mailbox before the request, and then lets it go on
@@ -67,6 +67,16 @@ call_waiting_from(Pid, Caller) ->
                       end, Messages);
         undefined ->
             false
+    end.
+
+%% Whether the process has stopped in a receive for a message that has not come
+%% (process status waiting), whatever it waits on: a call to a held server, or a
+%% reply from a process that does not answer. A process blocked in a native call
+%% reports running, and a process that has ended is not in a receive.
+in_a_receive(Pid) ->
+    case process_info(Pid, status) of
+        {status, waiting} -> true;
+        _ -> false
     end.
 
 %% The processes a process holds a monitor on, one entry for each monitor.
