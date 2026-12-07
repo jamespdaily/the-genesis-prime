@@ -6,12 +6,17 @@
 ////   stands; the measure counts one quest once.
 //// - The counts below are planted, one distinct number for each outcome, to tell each line from
 ////   the others; the counts of the real record are asserted by the import's tests.
+//// - The mark (issue decision): a stand at the first of the N locations its page lists, N two or
+////   more, is a server guess "location 1 of N"; a stand of a page of one location carries none.
 
 import gleam/int
 import gleam/list
+import gleam/option.{None, Some}
 import gleam/string
+import support/retail_giver_support as support
 import tools/coverage/giver_class
 import tools/owned_test
+import tools/retail_giver_import
 import tools/retail_giver_spawn.{
   Counts, Crowd, LeftOut, MapNotTiedToOneWorld, Namesakes, NoGroundRead,
   NoPageOnTheMap, NoZoneName, Stacked, Standing, Stands, TwoGiverCreatures,
@@ -58,9 +63,9 @@ pub fn the_coverage_run_lists_the_giver_counts_by_reason_test() -> Nil {
       no_ground_read: 3,
     )
     as "each outcome is counted once, under its reason"
-  let rendered = giver_class.render(counts:)
+  let rendered = giver_class.render(counts:, stands: [])
   let expected = [
-    #(giver_class.standing_label, 2),
+    #(giver_class.standing_label(mark: None), 2),
     #(giver_class.reason_label(why: NoZoneName), 1),
     #(giver_class.reason_label(why: NoPageOnTheMap), 2),
     #(giver_class.reason_label(why: TwoGiverCreatures), 1),
@@ -97,6 +102,7 @@ fn planted_namesakes() -> retail_giver_spawn.Namesakes {
           x: 300.0,
           z: 400.0,
           quests: [5, 6],
+          locations: 4,
         ),
         Standing(
           creature_id: 21,
@@ -105,6 +111,7 @@ fn planted_namesakes() -> retail_giver_spawn.Namesakes {
           x: 300.0,
           z: 400.0,
           quests: [7],
+          locations: 1,
         ),
       ],
     ),
@@ -164,4 +171,78 @@ pub fn the_coverage_run_prints_the_namesake_classes_and_each_stacked_creature_wi
     "- Hollow Warden (creature 21) at world 7, x 300.0, z 400.0: quests 7",
   )
     as "one for each creature"
+}
+
+pub fn the_list_prints_location_1_of_n_after_a_marked_quest_and_stand_and_nothing_after_a_one_position_one_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let plain = "the giver stands at the retail page's position"
+  assert giver_class.standing_label(mark: None) == plain
+    as "a quest of a one-position page has the plain label"
+  assert giver_class.standing_label(mark: Some(4))
+    == plain <> " [server guess: location 1 of 4]"
+    as "a quest of a page of four locations names the guess and the count"
+  // each same-name creature's line of the stands the list prints
+  let listed =
+    giver_class.render_namesakes(namesakes: planted_namesakes(), list_all: True)
+  assert string.contains(
+    listed,
+    "- Hollow Warden (creature 20) at world 7, x 300.0, z 400.0: quests 5, 6 [server guess: location 1 of 4]\n",
+  )
+    as "a stand of a page of four locations ends with its mark"
+  assert string.ends_with(
+    listed,
+    "- Hollow Warden (creature 21) at world 7, x 300.0, z 400.0: quests 7",
+  )
+    as "a stand of a page of one location ends with its quests and no mark"
+  // each quest's line of the import's list, over the scene where two stands are marked (the
+  // page of four locations) and one is not
+  let report =
+    retail_giver_import.report(
+      done: support.done_of(inputs: support.mixed()),
+      list_all: True,
+      dry_run: True,
+    )
+  let lines = string.split(report, "\n")
+  list.each(
+    [
+      #(support.quest_id, support.giver, Some(4)),
+      #(support.second_quest_id, support.namesake, Some(4)),
+      #(support.third_quest_id, support.second_anchor, None),
+      #(support.fourth_quest_id, support.giver, Some(4)),
+      #(support.fifth_quest_id, support.second_anchor, None),
+    ],
+    fn(quest) {
+      let line =
+        "quest "
+        <> int.to_string(quest.0)
+        <> ": "
+        <> giver_class.standing_label(mark: quest.2)
+        <> " (creature "
+        <> int.to_string(quest.1)
+        <> ")"
+      assert list.contains(lines, line) as { "the list has the line " <> line }
+    },
+  )
+  assert list.count(lines, string.contains(_, "[server guess: location 1 of 4]"))
+    == 3 + 2
+    as "the marks are on the 3 marked quests' lines and the 2 marked stands' lines, and on no other"
+}
+
+pub fn the_coverage_run_counts_marked_and_unmarked_stands_in_its_giver_line_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // two stands are marked (3 quests) and one is not (2 quests), over the scene of one page of
+  // four locations and one of one
+  let done = support.done_of(inputs: support.mixed())
+  let rendered =
+    giver_class.render(
+      counts: retail_giver_spawn.counts(outcomes: done.plan.outcomes),
+      stands: done.plan.stands,
+    )
+  assert string.contains(
+    rendered,
+    "- the giver stands at the retail page's position: 5 quests\n  - marked (a server guess, location 1 of N): 3 quests, 2 stands\n  - unmarked (the page lists one location): 2 quests, 1 stands\n",
+  )
+    as "the standing quests are counted, then split into the marked stands' and the unmarked stands'"
+  assert string.contains(rendered, "5 quests a creature gives")
+    as "and the total counts each quest once"
 }

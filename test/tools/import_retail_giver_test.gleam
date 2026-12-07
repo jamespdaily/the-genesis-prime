@@ -33,6 +33,7 @@ import genesis_prime/root/content/terrain as content_terrain
 import genesis_prime/shared/creature/spawn
 import gleam/dict
 import gleam/float
+import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/result
@@ -206,6 +207,7 @@ pub fn a_giver_name_matching_two_giver_creatures_in_the_zone_is_left_out_test() 
           x: support.page_x,
           z: support.page_z,
           quests: [support.quest_id],
+          locations: 1,
         ),
         Standing(
           creature_id: support.namesake,
@@ -214,6 +216,7 @@ pub fn a_giver_name_matching_two_giver_creatures_in_the_zone_is_left_out_test() 
           x: support.page_x,
           z: support.page_z,
           quests: [support.second_quest_id],
+          locations: 1,
         ),
       ],
     )
@@ -388,6 +391,142 @@ pub fn a_written_row_takes_display_outfit_and_faction_from_the_creature_row_test
     as "the row is what any creature the server stands is"
 }
 
+pub fn the_location_mark_of_a_stand_is_the_count_of_its_pages_locations_when_it_lists_more_than_one_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // the mark of a count: none for one location, the count from two
+  list.each(
+    [#(1, None), #(2, Some(2)), #(4, Some(4)), #(82, Some(82))],
+    fn(row) {
+      assert retail_giver_spawn.location_mark(locations: row.0) == row.1
+        as { "a page of " <> int.to_string(row.0) <> " locations" }
+    },
+  )
+  let scene = support.inputs()
+  let with_pages = fn(pages) {
+    Inputs(..scene, pages: [support.anchor_page(), ..pages])
+  }
+  let two_quests =
+    Inputs(..with_pages([support.giver_page_of(locations: 3)]), quests: [
+      support.quest(),
+      Quest(..support.quest(), id: support.second_quest_id),
+    ])
+  let apart =
+    Page(..support.giver_second_page_of(locations: 3), locations: [
+      Location(map: "ALDERWOOD", x: 350.0, z: 420.0),
+      Location(map: "ALDERWOOD", x: 360.0, z: 420.0),
+      Location(map: "ALDERWOOD", x: 370.0, z: 420.0),
+    ])
+  // each row: the inputs, then each stand's world, quests, the locations its page lists and its mark
+  let rows = [
+    #(
+      "a page of one location gives no mark",
+      with_pages([support.giver_page_of(locations: 1)]),
+      [#(support.world, [support.quest_id], 1, None)],
+    ),
+    #(
+      "a page of two locations, the least a mark takes, gives mark 2",
+      with_pages([support.giver_page_of(locations: 2)]),
+      [#(support.world, [support.quest_id], 2, Some(2))],
+    ),
+    #(
+      "a page of three locations gives mark 3",
+      with_pages([support.giver_page_of(locations: 3)]),
+      [#(support.world, [support.quest_id], 3, Some(3))],
+    ),
+    #("two quests at one place are one stand with one mark", two_quests, [
+      #(support.world, [support.quest_id, support.second_quest_id], 3, Some(3)),
+    ]),
+    #(
+      "a creature on two maps has a mark for each stand",
+      support.two_maps(first: 3, second: 2),
+      [
+        #(support.world, [support.quest_id], 3, Some(3)),
+        #(support.second_world, [support.second_quest_id], 2, Some(2)),
+      ],
+    ),
+    #(
+      "a creature on two maps has no mark on the stand of its one-location page",
+      support.two_maps(first: 1, second: 4),
+      [
+        #(support.world, [support.quest_id], 1, None),
+        #(support.second_world, [support.second_quest_id], 4, Some(4)),
+      ],
+    ),
+    #(
+      "two pages at one place with different counts give the first in the file's count",
+      with_pages([
+        support.giver_page_of(locations: 3),
+        support.giver_second_page_of(locations: 5),
+      ]),
+      [#(support.world, [support.quest_id], 3, Some(3))],
+    ),
+    #(
+      "and the other order gives the other count",
+      with_pages([
+        support.giver_second_page_of(locations: 5),
+        support.giver_page_of(locations: 3),
+      ]),
+      [#(support.world, [support.quest_id], 5, Some(5))],
+    ),
+    #(
+      "two pages at two places stand no one and mark none",
+      with_pages([support.giver_page_of(locations: 3), apart]),
+      [],
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let plan = plan_of(inputs: row.1)
+    let found =
+      list.map(plan.stands, fn(stand) {
+        #(
+          stand.row.world_id,
+          list.sort(stand.quests, by: int.compare),
+          stand.locations,
+          retail_giver_spawn.location_mark(locations: stand.locations),
+        )
+      })
+      |> list.sort(by: fn(a, b) { int.compare(a.0, b.0) })
+    assert found == row.2 as row.0
+    list.each(row.2, fn(expected) {
+      list.each(expected.1, fn(quest_id) {
+        assert retail_giver_spawn.quest_mark(stands: plan.stands, quest_id:)
+          == expected.3
+          as { row.0 <> ": the mark of quest " <> int.to_string(quest_id) }
+      })
+    })
+  })
+  // the quest of the two places is left out, with no stand to mark
+  let left =
+    plan_of(inputs: with_pages([support.giver_page_of(locations: 3), apart]))
+  assert left.outcomes
+    == [LeftOut(quest_id: support.quest_id, why: TwoPositions)]
+    as "the left-out quest has the reason and no stand"
+  assert retail_giver_spawn.quest_mark(
+      stands: left.stands,
+      quest_id: support.quest_id,
+    )
+    == None
+    as "and no mark"
+}
+
+pub fn the_import_report_counts_the_marked_and_the_unmarked_stands_of_a_done_run_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let stands_line = fn(done) {
+    let assert Ok(line) =
+      retail_giver_import.report(done:, list_all: False, dry_run: False)
+      |> string.split("\n")
+      |> list.find(string.starts_with(_, "Stands: "))
+      as "the report has its stands line"
+    line
+  }
+  assert stands_line(support.done_of(inputs: support.mixed()))
+    == "Stands: 3 rows of 3 creatures, each at the first location its page lists; 2 stands marked (a server guess, location 1 of N), 1 stands unmarked (the page lists one location)"
+    as "two stands of a page of four locations are marked and the stand of a page of one is not"
+  assert stands_line(support.done_of(inputs: support.inputs()))
+    == "Stands: 1 rows of 1 creatures, each at the first location its page lists; 0 stands marked (a server guess, location 1 of N), 1 stands unmarked (the page lists one location)"
+    as "the scene's one-location page gives no marked stand"
+}
+
 // ---------------------------------------------------------------- the writer
 
 pub fn a_written_row_states_source_retail_record_the_page_url_the_capture_and_the_guessed_facing_test() -> Nil {
@@ -421,10 +560,10 @@ pub fn a_written_row_states_source_retail_record_the_page_url_the_capture_and_th
     as "the row names the page's address and the capture's stamp, and says its facing is a guess"
   assert content_support.count(
       database:,
-      sql: "select count(*) from spawn where source = 'retail_record' and source_row is null and creature_id = 9611 and world_id = 7 and area_id = 700 and rotation_x = 0 and rotation_y = 0 and rotation_z = 0 and x = 300 and z = 400",
+      sql: "select count(*) from spawn where source = 'retail_record' and source_row is null and creature_id = 9611 and world_id = 7 and area_id = 700 and rotation_x = 0 and rotation_y = 0 and rotation_z = 0 and x = 300 and z = 400 and location_guess_of is null",
     )
     == 1
-    as "the row has no source row, the tied world, the quest's zone, the page's place and yaw 0"
+    as "the row has no source row, the tied world, the quest's zone, the page's place, yaw 0 and, its page listing one location, no mark"
 }
 
 pub fn a_second_run_replaces_the_rows_it_wrote_and_leaves_world_database_rows_test() -> Nil {
@@ -611,6 +750,161 @@ fn world_database_rows(database database: String) -> Int {
   )
 }
 
+/// A run of the writer over this scene's pages and context on the database.
+fn run_on(
+  database database: String,
+  scene scene: Inputs,
+  mode mode: retail_giver_import.Mode,
+) -> Result(retail_giver_import.Done, retail_giver_import.Failure) {
+  let text = support.file(pages: scene.pages)
+  retail_giver_import.run(
+    db: content_support.connect(database:),
+    text:,
+    file: support.page_file,
+    file_size: support.size_reader(text:),
+    context: support.context(inputs: scene),
+    mode:,
+  )
+}
+
+/// The active rows of the import that hold this mark (`none` for no mark).
+fn active_rows_marked(database database: String, mark mark: String) -> Int {
+  content_support.count(
+    database:,
+    sql: "select count(*) from spawn where source = 'retail_record' and retired_by_import is null and coalesce(location_guess_of::text, 'none') = '"
+      <> mark
+      <> "'",
+  )
+}
+
+pub fn a_written_row_of_a_many_position_page_stores_its_location_count_and_a_one_position_row_stores_none_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let database = support.planted()
+  let assert Ok(done) =
+    run_on(
+      database:,
+      scene: support.mixed(),
+      mode: Write(accept_smaller: False),
+    )
+    as "the run finishes"
+  assert done.counts
+    == Counts(inserted: 3, changed: 0, retired: 0, unchanged: 0)
+    as "it writes the three stands"
+  assert content_support.count(
+      database:,
+      sql: "select count(*) from spawn where source = 'retail_record' and creature_id in (9611, 9612) and location_guess_of = 4",
+    )
+    == 2
+    as "the two rows of the page of four locations hold 4"
+  assert content_support.count(
+      database:,
+      sql: "select count(*) from spawn where source = 'retail_record' and creature_id = 4148 and location_guess_of is null",
+    )
+    == 1
+    as "the row of the page of one location holds none"
+  assert content_support.count(
+      database:,
+      sql: "select count(*) from spawn where location_guess_of is not null",
+    )
+    == 2
+    as "no other row holds a mark"
+}
+
+pub fn a_second_run_with_the_same_pages_leaves_every_marked_row_unchanged_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let database = support.planted()
+  let scene = support.mixed()
+  let assert Ok(_) =
+    run_on(database:, scene:, mode: Write(accept_smaller: False))
+    as "the first run finishes"
+  assert active_rows_marked(database:, mark: "4") == 2
+    as "the first run stored the mark of the two rows"
+  let assert Ok(second) =
+    run_on(database:, scene:, mode: Write(accept_smaller: False))
+    as "the second run finishes: the read-size check counts the unchanged rows"
+  assert second.counts
+    == Counts(inserted: 0, changed: 0, retired: 0, unchanged: 3)
+    as "the same pages write and retire nothing"
+  assert active_rows_marked(database:, mark: "4") == 2
+    && active_rows_marked(database:, mark: "none") == 1
+    as "so the marked rows are as they were"
+  assert retail_rows(database:) == 3 as "and no row was added"
+}
+
+pub fn a_changed_location_count_replaces_the_row_on_a_rerun_test() -> Nil {
+  use <- owned_test.run(120_000)
+  // each row: what it says, the locations the page lists in the first run and the second, whether
+  // an earlier import's row is made to hold no mark between them, and the mark the active row
+  // holds after
+  let rows = [
+    #("one location to three", 1, 3, False, "3"),
+    #("three locations to one", 3, 1, False, "none"),
+    #("three locations to five", 3, 5, False, "5"),
+    #(
+      "a row an earlier import left with no mark on a page of three",
+      3,
+      3,
+      True,
+      "3",
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let database = support.planted()
+    let scene = fn(locations) {
+      Inputs(..support.inputs(), pages: [
+        support.anchor_page(),
+        support.giver_page_of(locations:),
+      ])
+    }
+    let assert Ok(first) =
+      run_on(database:, scene: scene(row.1), mode: Write(accept_smaller: False))
+      as { row.0 <> ": the first run finishes" }
+    assert first.counts
+      == Counts(inserted: 1, changed: 0, retired: 0, unchanged: 0)
+      as { row.0 <> ": the first run writes the row" }
+    case row.3 {
+      True ->
+        content_support.change(
+          database:,
+          sql: "update spawn set location_guess_of = null where source = 'retail_record'",
+        )
+      False -> Nil
+    }
+    let assert Ok(second) =
+      run_on(database:, scene: scene(row.2), mode: Write(accept_smaller: False))
+      as { row.0 <> ": the second run finishes" }
+    assert second.counts
+      == Counts(inserted: 0, changed: 1, retired: 0, unchanged: 0)
+      as { row.0 <> ": the row is replaced" }
+    assert retail_rows(database:) == 2
+      as { row.0 <> ": the old row stays, retired, beside the new one" }
+    assert active_rows_marked(database:, mark: row.4) == 1
+      as { row.0 <> ": the active row holds " <> row.4 }
+  })
+}
+
+pub fn a_dry_run_writes_no_row_and_no_mark_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let database = support.planted()
+  let before = retail_rows(database:)
+  let assert Ok(done) = run_on(database:, scene: support.mixed(), mode: DryRun)
+    as "the dry run finishes"
+  assert done.counts
+    == Counts(inserted: 3, changed: 0, retired: 0, unchanged: 0)
+    && done.run == None
+    as "it counts the rows it would write and records no run"
+  let #(marked, _) = retail_giver_spawn.by_mark(stands: done.plan.stands)
+  assert list.length(done.plan.stands) == 3 && list.length(marked) == 2
+    as "two of the three stands are marked"
+  assert retail_rows(database:) == before as "it writes no row"
+  assert content_support.count(
+      database:,
+      sql: "select count(*) from spawn where location_guess_of is not null",
+    )
+    == 0
+    as "so no row holds a mark"
+}
+
 // ---------------------------------------------------------------- the real record
 
 pub fn the_join_reproduces_152_quests_and_82_giver_creatures_test() -> Nil {
@@ -753,4 +1047,101 @@ pub fn every_written_position_has_a_ground_chunk_and_its_square_is_read_by_the_l
 fn square_in_world(row row: spawn.Row) -> Result(#(Int, #(Int, Int)), Nil) {
   terrain.square_of(x: row.x, z: row.z)
   |> result.map(fn(square) { #(row.world_id, square) })
+}
+
+pub fn the_real_record_marks_103_quests_and_leaves_49_unmarked_test() -> Nil {
+  use <- owned_test.run(600_000)
+  use <- unitest.tag("world_data")
+  use <- unitest.guard(client_tables.present())
+  use <- unitest.guard(world_content_support.present())
+  use <- unitest.guard(support.jabbithole_present())
+  let real = support.real()
+  let standing =
+    list.filter_map(real.plan.outcomes, fn(outcome) {
+      case outcome {
+        Stands(quest_id:, creature_id:) ->
+          Ok(#(
+            creature_id,
+            retail_giver_spawn.quest_mark(stands: real.plan.stands, quest_id:),
+          ))
+        LeftOut(..) -> Error(Nil)
+      }
+    })
+  let #(marked, unmarked) =
+    list.partition(standing, fn(quest) { quest.1 != None })
+  assert list.length(marked) == support.first_position_marked_quests
+    as "the quests whose giver's page lists two or more locations are marked"
+  assert list.length(unmarked) == support.first_position_unmarked_quests
+    as "the quests whose giver's page lists one are not"
+  let creatures_of = fn(quests: List(#(Int, option.Option(Int)))) {
+    set.from_list(list.map(quests, fn(quest) { quest.0 }))
+  }
+  assert set.size(creatures_of(marked))
+    == support.first_position_marked_creatures
+    as "the marked quests have the counted giver creatures"
+  assert set.size(creatures_of(unmarked))
+    == support.first_position_unmarked_creatures
+    as "the unmarked quests have the counted creatures"
+  assert set.size(set.union(creatures_of(marked), creatures_of(unmarked)))
+    == support.first_position_creatures
+    as "which together are the counted 82, a creature standing on two maps in both"
+  let #(marked_stands, unmarked_stands) =
+    retail_giver_spawn.by_mark(stands: real.plan.stands)
+  assert list.length(marked_stands) == support.first_position_marked_stands
+    && list.length(unmarked_stands) == support.first_position_unmarked_stands
+    as "the counted stands are marked and the rest are not"
+  let counts =
+    list.filter_map(marked_stands, fn(stand) {
+      option.to_result(
+        retail_giver_spawn.location_mark(locations: stand.locations),
+        Nil,
+      )
+    })
+    |> list.sort(by: int.compare)
+  assert list.first(counts) == Ok(support.first_position_least_locations)
+    && list.last(counts) == Ok(support.first_position_most_locations)
+    as "a mark counts from the least to the most locations of a page"
+  let middle = list.length(counts) / 2
+  assert list.take(list.drop(counts, middle - 1), 2)
+    == [
+      support.first_position_median_locations,
+      support.first_position_median_locations,
+    ]
+    as "and the median of the 58 marks is the counted one"
+}
+
+pub fn every_marked_stand_of_the_real_record_carries_its_pages_location_count_test() -> Nil {
+  use <- owned_test.run(600_000)
+  use <- unitest.tag("world_data")
+  use <- unitest.guard(client_tables.present())
+  use <- unitest.guard(world_content_support.present())
+  use <- unitest.guard(support.jabbithole_present())
+  let real = support.real()
+  let database = support.real_written()
+  let rows =
+    content_support.psql(
+      database:,
+      sql: "select page_url || '|' || coalesce(location_guess_of::text, '') from spawn where source = 'retail_record' and retired_by_import is null order by id",
+    )
+    |> string.split("\n")
+    |> list.filter(fn(line) { line != "" })
+  assert list.length(rows) == support.first_position_stands
+    as "the real import wrote the counted stands"
+  list.each(rows, fn(row) {
+    let assert [url, stored] = string.split(row, "|") as "the row has two parts"
+    let assert Ok(page) =
+      list.find(real.inputs.pages, fn(page) { page.url == url })
+      as { "the row's page " <> url <> " is in the record" }
+    let wanted = case
+      retail_giver_spawn.location_mark(locations: list.length(page.locations))
+    {
+      Some(count) -> int.to_string(count)
+      None -> ""
+    }
+    assert stored == wanted
+      as { "the row of " <> url <> " holds its page's location count" }
+  })
+  assert list.count(rows, fn(row) { !string.ends_with(row, "|") })
+    == support.first_position_marked_stands
+    as "and the counted rows hold a mark"
 }

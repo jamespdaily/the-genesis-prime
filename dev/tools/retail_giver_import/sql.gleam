@@ -5,6 +5,7 @@
 ////
 
 import gleam/dynamic/decode
+import gleam/option.{type Option}
 import pog
 
 /// A row you get from running the `active_rows` query
@@ -30,6 +31,7 @@ pub type ActiveRowsRow {
     page_url: String,
     captured: String,
     facing_guess: Bool,
+    location_guess_of: Option(Int),
   )
 }
 
@@ -59,6 +61,7 @@ pub fn active_rows(
     use page_url <- decode.field(12, decode.string)
     use captured <- decode.field(13, decode.string)
     use facing_guess <- decode.field(14, decode.bool)
+    use location_guess_of <- decode.field(15, decode.optional(decode.int))
     decode.success(ActiveRowsRow(
       id:,
       creature_id:,
@@ -75,6 +78,7 @@ pub fn active_rows(
       page_url:,
       captured:,
       facing_guess:,
+      location_guess_of:,
     ))
   }
 
@@ -96,7 +100,8 @@ select
   base_faction_id,
   coalesce(page_url, '') as page_url,
   coalesce(captured, '') as captured,
-  facing_guess
+  facing_guess,
+  location_guess_of
 from spawn
 where import_id is not null and retired_by_import is null
 order by creature_id, world_id, x, z;
@@ -107,8 +112,10 @@ order by creature_id, world_id, x, z;
 }
 
 /// Writes one row that the run `import_id` stands, with no source row; the page's address and
-/// capture stamp are the retail page's, and `facing_guess` says whether the facing is the import's
-/// own. The table's checks refuse a source other than `retail_record` for a row of a run.
+/// capture stamp are the retail page's, `facing_guess` says whether the facing is the import's
+/// own and `location_guess_of` is how many locations the page lists when the row stands at the
+/// first of several (`$22` is 0 for a page of one, which the row stores as none). The table's
+/// checks refuse a source other than `retail_record` for a row of a run.
 ///
 /// > 🐿️ This function was generated automatically using v4.7.0 of
 /// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
@@ -136,21 +143,26 @@ pub fn insert_row(
   arg_19: String,
   arg_20: String,
   arg_21: Bool,
+  arg_22: Int,
 ) -> Result(pog.Returned(Nil), pog.QueryError) {
   let decoder = decode.map(decode.dynamic, fn(_) { Nil })
 
   "-- Writes one row that the run `import_id` stands, with no source row; the page's address and
--- capture stamp are the retail page's, and `facing_guess` says whether the facing is the import's
--- own. The table's checks refuse a source other than `retail_record` for a row of a run.
+-- capture stamp are the retail page's, `facing_guess` says whether the facing is the import's
+-- own and `location_guess_of` is how many locations the page lists when the row stands at the
+-- first of several (`$22` is 0 for a page of one, which the row stores as none). The table's
+-- checks refuse a source other than `retail_record` for a row of a run.
 insert into spawn (
   source, import_id, entity_type, creature_id, world_id, area_id, x, y, z,
   rotation_x, rotation_y, rotation_z, display_info_id, outfit_info_id, faction_id,
-  base_faction_id, active_prop_id, world_socket_id, page_url, captured, facing_guess
+  base_faction_id, active_prop_id, world_socket_id, page_url, captured, facing_guess,
+  location_guess_of
 )
 values (
   $1, $2, $3, $4, $5, $6, $7, $8, $9,
   $10, $11, $12, $13, $14, $15,
-  $16, $17, $18, $19, $20, $21
+  $16, $17, $18, $19, $20, $21,
+  nullif($22, 0)
 );
 "
   |> pog.query
@@ -175,6 +187,7 @@ values (
   |> pog.parameter(pog.text(arg_19))
   |> pog.parameter(pog.text(arg_20))
   |> pog.parameter(pog.bool(arg_21))
+  |> pog.parameter(pog.int(arg_22))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }
