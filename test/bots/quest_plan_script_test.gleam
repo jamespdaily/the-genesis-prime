@@ -13,7 +13,9 @@
 ////   7874: Creature2 26436) are click scripts.
 //// - Quests 6803 slot 0, 6837 slot 0, 10127 slot 0 and 10130 slots 0 and 1 are held
 ////   (`held_objective`): no player action completes them.
-//// - Quest 1805 slot 1 (6807) is of type 32 and no creature links it.
+//// - Quest 1805 slot 1 (6807) is of type 32, no creature links it and its reward pane is 0
+////   (`table_rows -- QuestObjective 6807`). Quest 3486 slot 1 (4485) is of type 32 with the
+////   reward pane 4985 of Creature2 11924 and 11925, which the server counts by a kill.
 //// - Quest 6142 has no objective; quest 10518 slots 1 to 3 are linked by a creature.
 //// - Quest 3769 slot 0 (4849, marker WorldLocation2 48831) is a named action: Spell4Effects
 ////   89873 (effectType 42) names the quest and the index.
@@ -22,9 +24,10 @@
 //// lists no creature, and a marker the server cannot place a unit at.
 
 import bots/quest_plan.{
-  type Action, type Sources, AwaitUpdate, HeldObjective, Scripts, Slay, Sources,
-  StandIn, Stop, TurnIn, UnhandledObjective, Visit,
+  type Action, type Sources, AwaitUpdate, HeldObjective, NoVirtualWay, Scripts,
+  Slay, Sources, StandIn, Stop, TurnIn, UnhandledObjective, Visit,
 }
+import genesis_prime/character/quest/virtual_pane
 import gleam/set
 import support/fixture_tables
 import support/planted_table.{Integer}
@@ -67,8 +70,15 @@ pub fn a_type_5_or_32_slot_gets_the_action_its_script_class_has_on_the_server_te
     as "a click script is done by activating a creature of its reward pane"
   assert quest_plan_support.used_creature(at(5918, 1)) == Ok(#(5918, 1, 26_436))
   assert at(1805, 1)
-    == Stop(UnhandledObjective(quest_id: 1805, slot: 1, type_number: 32))
-    as "a type 32 slot no creature links has no action: a stop naming type 32"
+    == Stop(NoVirtualWay(quest_id: 1805, slot: 1, class: virtual_pane.NoPane))
+    as "a type 32 slot no creature links and no pane lists is a stop naming its virtual-pane reason: it has no reward pane"
+  assert plan_at(
+      sources: quest_plan_support.counting(sources:, panes: [4485]),
+      quest: 3486,
+      slot: 1,
+    )
+    == Slay(quest_id: 3486, slot: 1, creatures: [11_924, 11_925])
+    as "a type 32 slot the server counts by its pane is a kill of a creature of the pane"
 
   // A held slot is a stop naming it, never a wait.
   list_held(sources:)

@@ -8,17 +8,273 @@
 //// - A fixed Quest2Reward row of type 4 names a TradeskillTier row in `objectId`. At a turn-in the
 ////   client refuses the row when its list holds no active entry of the tradeskill that tier row
 ////   names (`0x140557000`), and goes on when the tier row is missing.
+//// - A learn follows the client's trainer window (`TradeskillTrainer.lua`): at most two active
+////   tradeskills (`knMaxTradeskills = 2`, lines 64 to 87 count the active entries that are not
+////   hobbies), Learn offered only below the most, Swap only at the most, an active entry shown as
+////   known. The Tradeskill row's flags say which tradeskills a trainer can teach: the bits 1
+////   (hobby) and 16 (learned at once) mark the ones no trainer teaches.
+//// - The tier of an entry is the number of leading TradeskillTier rows whose requiredXp is at
+////   most its experience, with no cap, for an entry whose active word is not 0 (`0x1405e52f0`,
+////   `0x1405e4cd0`, `0x14049f0f0`); an inactive entry, or an id with no tier row, measures 0.
+//// - Marked guesses, none of them read in the client's code or tables: a swap keeps the dropped
+////   entry's experience, and a relearn of it gives that experience back; a swap tells the dropped
+////   entry first and the learned one second (the client handles each 0x0860 alone, so either order
+////   ends in the same list); and a swap costs no fee and waits no time.
 
 import genesis_prime/character/quest/quest_reward_kind
 import genesis_prime/data/gap
-import genesis_prime/data/table/id.{TradeskillTierId}
+import genesis_prime/data/message/bit_stream
+import genesis_prime/data/message/tradeskill_update.{TradeskillUpdate}
+import genesis_prime/data/table/id.{TradeskillId, TradeskillTierId}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/quest2_reward.{type Quest2Reward}
+import genesis_prime/data/table/tradeskill
 import genesis_prime/data/table/tradeskill_tier
+import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/store/store
 import gleam/bool
+import gleam/dict.{type Dict}
+import gleam/int
 import gleam/list
 import gleam/result
+import gleam/string
+
+/// What a learn of one tradeskill comes to.
+pub type Learn {
+  /// The book takes the tradeskill: `book` is the book after the learn, and `changes` the entries
+  /// the store is asked to save and the client is told, in the order of the frames (a swap: the
+  /// replaced entry off first, then the learned one on).
+  Learned(book: List(store.HeldTradeskill), changes: List(store.HeldTradeskill))
+  /// The book holds the tradeskill as an active entry: nothing changes and the client is told
+  /// nothing, since the client sends no learn for an entry it shows active.
+  AlreadyActive
+  /// The learn is none the client's window offers, so it is not taken.
+  Refused(reason: Refusal)
+}
+
+/// Why a learn is not taken.
+pub type Refusal {
+  /// The Tradeskill table has no row for the id.
+  NoTradeskillRow
+  /// The row is a hobby or an auto-learn tradeskill, which no trainer teaches.
+  NotTrainable
+  /// The character holds the most tradeskills at once and named none to drop.
+  AtMax
+  /// A drop was named below the most: the window sends a swap only at the most.
+  SwapBelowMax
+  /// The tradeskill named to drop is not an active entry of the book.
+  ReplacedNotActive
+  /// The tradeskill named to drop is one no trainer teaches, so the window never offers it.
+  ReplacedNotTrainable
+  /// The tradeskill named to drop is the one to learn.
+  CannotReplaceItself
+}
+
+/// Why a learn is not taken, in a line: the learn's log text goes after "is refused: ".
+pub fn refusal_text(reason reason: Refusal) -> String {
+  case reason {
+    NoTradeskillRow -> "the Tradeskill table has no row for it"
+    NotTrainable -> "no trainer teaches it: it is a hobby or is learned at once"
+    AtMax -> "the character holds the most tradeskills and named none to drop"
+    SwapBelowMax ->
+      "the character holds fewer than the most tradeskills, so the window offers no swap"
+    ReplacedNotActive ->
+      "the tradeskill named to drop is not an active entry of the character"
+    ReplacedNotTrainable ->
+      "the tradeskill named to drop is one no trainer teaches"
+    CannotReplaceItself -> "the tradeskill named to drop is the one to learn"
+  }
+}
+
+/// The key a refusal is logged under: one for each reason, so the first of a reason warns and
+/// the rest of it are debug lines.
+pub fn refusal_key(reason reason: Refusal) -> String {
+  case reason {
+    NoTradeskillRow -> "tradeskill learn: no row"
+    NotTrainable -> "tradeskill learn: not trainable"
+    AtMax -> "tradeskill learn: at most"
+    SwapBelowMax -> "tradeskill learn: swap below most"
+    ReplacedNotActive -> "tradeskill learn: replaced not active"
+    ReplacedNotTrainable -> "tradeskill learn: replaced not trainable"
+    CannotReplaceItself -> "tradeskill learn: replaces itself"
+  }
+}
+
+/// The save of the entries `changes` in a line, by their tradeskill ids in the order of the
+/// changes.
+pub fn save_named(changes changes: List(store.HeldTradeskill)) -> String {
+  "the save of the tradeskills "
+  <> string.join(
+    list.map(changes, fn(entry) { int.to_string(entry.tradeskill_id) }),
+    ", ",
+  )
+}
+
+/// How many tradeskills a character holds at once: `knMaxTradeskills` of the trainer window. It
+/// counts the active entries a trainer can teach, so a hobby or an auto-learn one is not counted.
+const most_tradeskills = 2
+
+/// The Tradeskill row's flags bit of a hobby (Cooking, Fishing, Farmer) and the bit of a
+/// tradeskill learned at once (Runecrafting): the tradeskills no trainer teaches.
+const never_taught_flags = 17
+
+/// What a learn of `tradeskill_id` comes to for a character whose book is `book`, naming
+/// `replaced_id` to drop (0 for none). The order follows the window: the row, whether a trainer
+/// teaches it, whether the book already holds it, then the drop and the count.
+pub fn learn(
+  book book: List(store.HeldTradeskill),
+  tables tables: table_store.Tables,
+  tradeskill_id tradeskill_id: Int,
+  replaced_id replaced_id: Int,
+) -> Learn {
+  case taught(tables:, tradeskill_id:) {
+    Error(refusal) -> Refused(reason: refusal)
+    Ok(Nil) ->
+      case holds(book:, tradeskill_id:) {
+        True -> AlreadyActive
+        False ->
+          learn_below_or_swap(book:, tables:, tradeskill_id:, replaced_id:)
+      }
+  }
+}
+
+/// Whether a trainer teaches the tradeskill: its Tradeskill row has neither of the flags that
+/// mark a tradeskill no trainer teaches.
+fn taught(
+  tables tables: table_store.Tables,
+  tradeskill_id tradeskill_id: Int,
+) -> Result(Nil, Refusal) {
+  case tradeskill.get(tables:, id: TradeskillId(tradeskill_id)) {
+    Error(Nil) -> Error(NoTradeskillRow)
+    Ok(row) ->
+      case int.bitwise_and(row.flags, never_taught_flags) {
+        0 -> Ok(Nil)
+        _ -> Error(NotTrainable)
+      }
+  }
+}
+
+fn learn_below_or_swap(
+  book book: List(store.HeldTradeskill),
+  tables tables: table_store.Tables,
+  tradeskill_id tradeskill_id: Int,
+  replaced_id replaced_id: Int,
+) -> Learn {
+  let counted =
+    list.count(book, fn(entry) {
+      entry.active
+      && result.is_ok(taught(tables:, tradeskill_id: entry.tradeskill_id))
+    })
+  let learned = learned_entry(book:, tradeskill_id:)
+  case replaced_id, counted >= most_tradeskills {
+    0, False ->
+      Learned(book: applied(book:, changes: [learned]), changes: [learned])
+    0, True -> Refused(reason: AtMax)
+    _, False -> Refused(reason: SwapBelowMax)
+    _, True ->
+      case dropped_entry(book:, tables:, tradeskill_id:, replaced_id:) {
+        Error(refusal) -> Refused(reason: refusal)
+        Ok(dropped) ->
+          Learned(book: applied(book:, changes: [dropped, learned]), changes: [
+            dropped,
+            learned,
+          ])
+      }
+  }
+}
+
+/// The entry a learn writes: active, with the experience a dropped entry of it kept, or none.
+fn learned_entry(
+  book book: List(store.HeldTradeskill),
+  tradeskill_id tradeskill_id: Int,
+) -> store.HeldTradeskill {
+  let kept =
+    list.find(book, fn(entry) { entry.tradeskill_id == tradeskill_id })
+    |> result.map(fn(entry) { entry.experience })
+    |> result.unwrap(0)
+  store.HeldTradeskill(tradeskill_id:, experience: kept, active: True)
+}
+
+/// The entry a swap drops: the one named, inactive, with the experience it keeps, or why the
+/// window never sends the name.
+fn dropped_entry(
+  book book: List(store.HeldTradeskill),
+  tables tables: table_store.Tables,
+  tradeskill_id tradeskill_id: Int,
+  replaced_id replaced_id: Int,
+) -> Result(store.HeldTradeskill, Refusal) {
+  use <- bool.guard(
+    when: replaced_id == tradeskill_id,
+    return: Error(CannotReplaceItself),
+  )
+  case
+    list.find(book, fn(entry) {
+      entry.tradeskill_id == replaced_id && entry.active
+    })
+  {
+    Error(Nil) -> Error(ReplacedNotActive)
+    Ok(entry) ->
+      case taught(tables:, tradeskill_id: replaced_id) {
+        Error(_) -> Error(ReplacedNotTrainable)
+        Ok(Nil) -> Ok(store.HeldTradeskill(..entry, active: False))
+      }
+  }
+}
+
+/// The book after the entries `changes` are written, each in place of the entry of its tradeskill
+/// and the whole in the order of the tradeskill ids as a load gives it.
+pub fn applied(
+  book book: List(store.HeldTradeskill),
+  changes changes: List(store.HeldTradeskill),
+) -> List(store.HeldTradeskill) {
+  list.fold(changes, book, fn(book, entry) {
+    [
+      entry,
+      ..list.filter(book, fn(held) { held.tradeskill_id != entry.tradeskill_id })
+    ]
+  })
+  |> list.sort(fn(a, b) { int.compare(a.tradeskill_id, b.tradeskill_id) })
+}
+
+/// The tier the client measures for each active entry of the book, by tradeskill id: the
+/// number of leading TradeskillTier rows of the tradeskill whose requiredXp is at most the
+/// entry's experience, so 0 for an id with no tier row. An entry that is not active is not in
+/// it (the client reads a tradeskill with no active entry as 0).
+pub fn tiers(
+  book book: List(store.HeldTradeskill),
+  tables tables: table_store.Tables,
+) -> Dict(Int, Int) {
+  let rows = tradeskill_tier.all(tables)
+  list.filter(book, fn(entry) { entry.active })
+  |> list.map(fn(entry) {
+    let reached =
+      list.filter(rows, fn(row) { row.trade_skill_id == entry.tradeskill_id })
+      |> list.take_while(fn(row) { row.required_xp <= entry.experience })
+    #(entry.tradeskill_id, list.length(reached))
+  })
+  |> dict.from_list
+}
+
+/// 0x0860 for an entry: its experience and whether it is active, the open words 0.
+pub fn frame(entry entry: store.HeldTradeskill) -> Frame {
+  Frame(
+    message_id: tradeskill_update.message_id,
+    body: bit_stream.must(
+      TradeskillUpdate(
+        tradeskill_id: entry.tradeskill_id,
+        experience: entry.experience,
+        active: case entry.active {
+          True -> 1
+          False -> 0
+        },
+        field_4: 0,
+        field_5: 0,
+        field_6: <<0:size(320)>>,
+      ),
+      tradeskill_update.encode,
+    ),
+  )
+}
 
 /// Whether the book holds the tradeskill as an active entry.
 pub fn holds(
@@ -49,11 +305,27 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Tradeskills",
-      missing: "a code path that writes a tradeskill row: no character holds a tradeskill, so a fixed tradeskill experience reward is refused for every player in play",
+      missing: "a code path that raises a tradeskill entry's experience: a first learn writes 0 experience (tier 1), and a fixed tradeskill experience reward is left out at the turn-in, so no entry grows",
     ),
     gap.Entry(
       area: "Tradeskills",
-      missing: "the tradeskill tier a quest's prerequisite needs: the client counts its tier from the experience as the number of leading tiers whose required experience is at most the experience, and the server's accept check still reads no tier",
+      missing: "the trainer a learn needs: the client sends its learn from a trainer's window, and the server takes the learn from a character with no trainer in reach, as it takes no other fact of the unit",
+    ),
+    gap.Entry(
+      area: "Tradeskills",
+      missing: "the cost of a swap: the server charges no fee and sets no wait for a swap, a marked guess",
+    ),
+    gap.Entry(
+      area: "Tradeskills",
+      missing: "the experience a swapped-out tradeskill keeps: a swap keeps the dropped entry's experience and a relearn gives it back, a marked guess that no client code or table settles",
+    ),
+    gap.Entry(
+      area: "Tradeskills",
+      missing: "the recipes the client learns when a 0x0860 raises a tradeskill's tier: the client learns every TradeskillSchematic2 row of the tradeskill with flags bit 0 and a tier at most the new one (0x1405e52f0), the server holds none of them, so a later 0x085f for one adds a second copy on the client",
+    ),
+    gap.Entry(
+      area: "Tradeskills",
+      missing: "the tier of a tradeskill whose TradeskillTier rows have tier numbers that are not 1, 2, 3 and on (Fishing: 1 and 7): the client fills its tier map by the tier column (0x1405bcf90) and the server counts the leading rows, so the two can differ",
     ),
     gap.Entry(
       area: "Tradeskills",
@@ -61,7 +333,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Tradeskills",
-      missing: "the refusal's need of a row in the client's Tradeskill table: the server does not read that table, so a tradeskill with no row there is not told apart from one with a row",
+      missing: "the turn-in refusal's need of a row in the client's Tradeskill table: the refusal reads the active entry alone, so a tier row whose tradeskill has no Tradeskill row is not told apart from one with a row",
     ),
     gap.Entry(
       area: "Tradeskills",

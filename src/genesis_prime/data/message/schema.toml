@@ -3773,6 +3773,21 @@ fields = [
 ]
 
 [[message]]
+id = 0x0860
+name = "tradeskill_update"
+direction = "server_to_client"
+evidence = "opcode.0x860"
+summary = "one tradeskill's state for the character: the client finds its entry for the tradeskill id (or makes one at 0 experience, not active) and overwrites the id, the experience, the active flag (bit 0 of the word) and the twelve words after them; it measures the tier itself from the experience (0x1405e52f0), writes the chat line \"Profession learned\" or \"Profession dropped\" when the active flag changes, and does nothing and raises no event for an id with no Tradeskill row; after login this is the only message that sets a tradeskill's experience or active flag"
+fields = [
+  { name = "tradeskill_id", kind = "unsigned", bits = 32, evidence = "opcode.0x860", named_by = "opcode.0x860" },
+  { name = "experience", kind = "unsigned", bits = 32, evidence = "opcode.0x860", named_by = "opcode.0x860" },
+  { name = "active", kind = "unsigned", bits = 32, evidence = "opcode.0x860", named_by = "opcode.0x860" },
+  { name = "field_4", kind = "unsigned", bits = 32, evidence = "opcode.0x860", open = "What is the record's fourth 32-bit word for in the client (a talent screen, a tier display)? The reader 0x1400a3850 reads it and 0x1405e52f0 stores it with the entry; no use of it was traced, and whether a 0 hides or refuses a learned entry is not known. The server writes 0." },
+  { name = "field_5", kind = "unsigned", bits = 32, evidence = "opcode.0x860", open = "What is the record's fifth 32-bit word for in the client? Read and stored with the fourth (see field_4); no use of it was traced. The server writes 0." },
+  { name = "field_6", kind = "raw_bytes", count = 40, evidence = "opcode.0x860", open = "What are the record's last 40 bytes (ten 32-bit words) for in the client? The reader takes them raw and 0x1405e52f0 stores them after the fifth word; no use of them was traced. The server writes 0 in every byte." },
+]
+
+[[message]]
 id = 0x03BE
 name = "friendship_list"
 direction = "server_to_client"

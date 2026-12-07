@@ -139,6 +139,7 @@ import genesis_prime/character/quest/kill_objective
 import genesis_prime/character/quest/objective_units
 import genesis_prime/character/quest/place_objective
 import genesis_prime/character/quest/tutorial
+import genesis_prime/character/quest/virtual_pane
 import genesis_prime/character/vendor/vendor
 import genesis_prime/data/content/manifest.{Manifest}
 import genesis_prime/data/content/refusal.{type Refusal}
@@ -753,6 +754,13 @@ fn read(
           spawn_counts: content_spawn.counts(rows),
           placed_counts: content_spawn.counts(objective_spawn.rows_of(placed)),
         ),
+      )
+      content_spawn.put_virtual_pane_objectives(
+        key:,
+        objectives: virtual_pane.objectives(slots: virtual_pane.counted(
+          tables:,
+          standing: content_spawn.standing(rows),
+        )),
       )
       let assert Ok(kinds_of_summons) = kinds_for_spawns
         as "no kinds were taken, which refuses the kind rows, so the load has refusals and does not reach here"

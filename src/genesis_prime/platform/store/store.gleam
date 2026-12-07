@@ -472,8 +472,8 @@ pub type NewCharacter {
 
 /// What a rule asks the store, grouped by who asks: the STS login's request,
 /// character select's, world entry's, the player's movement's, the player's
-/// items', the player's learned recipes' and the player's bind point's, so a rule names only
-/// the groups it does not ask as a mismatch.
+/// items', the player's learned recipes', the player's tradeskills' and the player's bind point's,
+/// so a rule names only the groups it does not ask as a mismatch.
 pub type Request {
   Login(request: LoginRequest)
   Select(request: SelectRequest)
@@ -481,7 +481,23 @@ pub type Request {
   Move(request: MoveRequest)
   Items(request: ItemsRequest)
   Schematics(request: SchematicsRequest)
+  Tradeskills(request: TradeskillsRequest)
   Bind(request: BindRequest)
+}
+
+/// What the player's tradeskills ask the store.
+pub type TradeskillsRequest {
+  /// Stores the character's tradeskill entries `changes` (an entry is one `character_tradeskill`
+  /// row, written whole): one statement, in the transaction that holds the character's row lock,
+  /// that changes the rows, all or none, only while the character's `session_epoch` is still
+  /// `session_epoch`, the one the login was told. An entry the row already holds changes
+  /// nothing, so a retry is safe. Answered by `ForTradeskills`.
+  SaveTradeskills(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    changes: List(HeldTradeskill),
+  )
 }
 
 /// What the player's bind point asks the store.
@@ -825,7 +841,25 @@ pub type Answer {
   ForMove(answer: MoveAnswer)
   ForItems(answer: ItemsAnswer)
   ForSchematics(answer: SchematicsAnswer)
+  ForTradeskills(answer: TradeskillsAnswer)
   ForBind(answer: BindAnswer)
+}
+
+/// What the store answers a `SaveTradeskills`.
+pub type TradeskillsAnswer {
+  /// The entries are stored: the character's `session_epoch` was the request's and at least one
+  /// entry differed from its row.
+  TradeskillsSaved
+  /// The character's `session_epoch` was the request's and every entry already held its values,
+  /// by an earlier save whose answer was not seen.
+  TradeskillsAlreadyStored
+  /// Nothing was stored: a later login raised the character's `session_epoch` past the
+  /// request's, or the account has no such character.
+  TradeskillsNotHeld
+  /// The database refused an entry for the check constraint of this name
+  /// (`character_tradeskill_id_is_positive` or `character_tradeskill_experience_in_range`),
+  /// which no entry of the rule's breaks: a bug of the server's, so nothing was stored.
+  TradeskillsRefused(constraint: String)
 }
 
 /// What the store answers a `SaveBindPoint`.

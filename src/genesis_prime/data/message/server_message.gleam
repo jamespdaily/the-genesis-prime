@@ -126,6 +126,7 @@ import genesis_prime/data/message/spell_threshold_opened.{
   type SpellThresholdOpened,
 }
 import genesis_prime/data/message/spell_update.{type SpellUpdate}
+import genesis_prime/data/message/tradeskill_update.{type TradeskillUpdate}
 import genesis_prime/data/message/unit_cc_state_applied.{type UnitCcStateApplied}
 import genesis_prime/data/message/unit_cc_state_ended.{type UnitCcStateEnded}
 import genesis_prime/data/message/unit_combat_state.{type UnitCombatState}
@@ -279,6 +280,7 @@ pub type ServerMessage {
   CurrencyGained(message: CurrencyGained)
   BindPoint(message: BindPoint)
   SchematicLearned(message: SchematicLearned)
+  TradeskillUpdate(message: TradeskillUpdate)
   FriendshipList(message: FriendshipList)
   FriendshipStatus(message: FriendshipStatus)
   RewardTracksReload(message: RewardTracksReload)
@@ -588,6 +590,8 @@ pub fn decode(
     0x016D -> decoded(body, message_id, bind_point.decode, BindPoint)
     0x085F ->
       decoded(body, message_id, schematic_learned.decode, SchematicLearned)
+    0x0860 ->
+      decoded(body, message_id, tradeskill_update.decode, TradeskillUpdate)
     0x03BE -> decoded(body, message_id, friendship_list.decode, FriendshipList)
     0x03A6 ->
       decoded(body, message_id, friendship_status.decode, FriendshipStatus)
@@ -711,6 +715,7 @@ pub fn name(message: ServerMessage) -> String {
     CurrencyGained(..) -> "currency_gained"
     BindPoint(..) -> "bind_point"
     SchematicLearned(..) -> "schematic_learned"
+    TradeskillUpdate(..) -> "tradeskill_update"
     FriendshipList(..) -> "friendship_list"
     FriendshipStatus(..) -> "friendship_status"
     RewardTracksReload(..) -> "reward_tracks_reload"

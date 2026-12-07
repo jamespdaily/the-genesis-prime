@@ -433,8 +433,9 @@ pub const in_duel = False
 /// server sends none, so the state is 0.
 pub const healthy_gaming_state = 0
 
-/// The tier the client holds in each tradeskill (type 19): none, until the server sends the
-/// tradeskill list (0x856 and 0x860, which it does not), so every tradeskill measures 0.
+/// The tier a check holds in each tradeskill (type 19) when it has no tradeskill book to read:
+/// none, so every tradeskill measures 0. The character's quest checks read the tiers of its book
+/// (`tradeskill_book.tiers`); the unit's checks, which hold no copy of the book, use this.
 pub fn no_tradeskill_tiers() -> Dict(Int, Int) {
   dict.new()
 }
@@ -2865,7 +2866,7 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Prerequisites",
-      missing: "the tier a player holds in each tradeskill (type 19): the server sends the client no tradeskill list (0x856, 0x860), so every tradeskill measures tier 0 and a condition that needs a tier of 1 or more fails; the 650 quests with a type 19 condition are never offered or accepted while this holds",
+      missing: "the tier a unit holds in each tradeskill (type 19) for a check the unit makes: the unit holds no copy of the character's tradeskill book, so every tradeskill measures tier 0 there; the quest accept reads the tiers from the character's book",
     ),
     gap.Entry(
       area: "Prerequisites",
