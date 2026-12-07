@@ -26,7 +26,9 @@ import genesis_prime/character/quest/kill_objective
 import genesis_prime/character/quest/tool_objective
 import genesis_prime/data/content/refusal.{type Refusal}
 import genesis_prime/data/table/loader/store.{type Key}
+import genesis_prime/map/objective_spawn
 import genesis_prime/root/content/sql
+import genesis_prime/shared/creature/spawn.{type Row}
 import genesis_prime/unit/spell/shortcut_spell
 import gleam/dict.{type Dict}
 import gleam/list
@@ -157,6 +159,23 @@ pub fn refusals(checked checked: Checked) -> List(Refusal) {
 /// creatures for the table's objectives (and stops on the refusal) places none.
 pub fn accepted(checked checked: Checked, table table: String) -> Set(Int) {
   result.unwrap(dict.get(checked.accepted, table), or: set.new())
+}
+
+/// The Creature2 ids the accepted kill, click, collect and talk objectives name
+/// (`objective_spawn.named_creatures`, with the `stored` spawn rows whose worlds a receiver
+/// needs), whether or not a spawn stands them: the creatures the load's attack guess, the
+/// importer's by-name plan and the coverage run all judge.
+pub fn named_creatures(
+  checked checked: Checked,
+  tables tables: store.Tables,
+  stored stored: List(Row),
+) -> Set(Int) {
+  objective_spawn.named_creatures(
+    tables:,
+    kills: accepted(checked:, table: kill_objective.table),
+    clicks: accepted(checked:, table: click_objective.table),
+    stored:,
+  )
 }
 
 /// Writes the QuestObjective ids each accepted table holds under the key, once. A table whose

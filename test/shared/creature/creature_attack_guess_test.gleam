@@ -42,6 +42,7 @@ import gleam/list
 import gleam/option.{None, Some}
 import gleam/set
 import gleam/string
+import shared/creature/by_name_support
 import shared/creature/spawn_support
 import support/fixture_tables
 import support/planted_table.{Integer}
@@ -1186,17 +1187,13 @@ fn planned_named(
   rows rows: List(creature_auto_attack.Row),
   factions factions: creature_faction.Factions,
 ) -> creature_attack_guess.Derived {
-  creature_attack_guess.plan(
-    names: dict.new(),
+  by_name_support.plan_named(
     tables:,
-    kill_named: set.from_list(named),
-    named: set.from_list(named),
-    summoned: set.new(),
-    kind_rows: [],
-    special_rows: [],
-    auto_attack_rows: rows,
-    retail_rows: rows,
+    named:,
     spawns:,
+    table_rows: rows,
+    retail_rows: rows,
+    names: dict.new(),
     factions:,
   )
 }
@@ -1978,7 +1975,7 @@ pub fn the_report_counts_creatures_set_aside_for_a_worthless_row_apart_by_their_
     as "the two are not under the creatures that hold only a special row"
   let has_row = describe_has_row()
   let has_row_line = fn(creatures, spawns) {
-    "attack guess, still punching, "
+    "attack guess, "
     <> has_row
     <> ": "
     <> creature_attack_guess.counts(creatures:, spawns:)
@@ -2460,4 +2457,92 @@ pub fn a_turret_spawn_row_reaches_no_name_test() -> Nil {
     as "the NonPlayer spawn's creature is reached, with its text id"
   assert dict.has_key(ids, 24_066) == False
     as "the Turret row's creature is not"
+}
+
+pub fn a_no_spawn_creature_with_a_by_name_row_keeps_it_over_a_weapon_look_share_or_species_guess_and_is_counted_as_having_a_row_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = fixture_tables.shared()
+  // The look group's two retail creatures hold the claws, as in the look-share cases.
+  let mates =
+    list.flat_map([12_487, 12_537], fn(creature_id) {
+      creature_attack_guess.rows_of(creature_id:, spells: claws)
+    })
+  let page_row = fn(creature_id) {
+    creature_attack_guess.rows_of(creature_id:, spells: [5652])
+  }
+  let no_names = dict.new()
+  let vind = dict.from_list([#(look_candidate, "Singed Vind")])
+  // Each creature is first planned with no by-name row: its guess is the one named. Then with
+  // the row: it holds a row of its own, no guess is made, and the row is the attack.
+  let cases = [
+    #("the held weapon", claws_holder, [], no_names),
+    #("the look share", look_candidate, mates, no_names),
+    #("the species word", look_candidate, [], vind),
+  ]
+  list.each(cases, fn(case_) {
+    let #(basis, creature_id, retail, names) = case_
+    let before =
+      by_name_support.planned(
+        named: [creature_id],
+        faction: hostile_faction,
+        retail:,
+        by_name: [],
+        names:,
+      )
+    assert list.map(before.guesses, fn(guess) { guess.creature_id })
+      == [creature_id]
+      as { "with no row the creature is guessed by " <> basis }
+    let rows = page_row(creature_id)
+    let after =
+      by_name_support.planned(
+        named: [creature_id],
+        faction: hostile_faction,
+        retail:,
+        by_name: rows,
+        names:,
+      )
+    assert after
+      == creature_attack_guess.Derived(
+        guesses: [],
+        punching: [Punch(creature_id:, reason: HasRow, spawns: 0)],
+        no_strike: [],
+      )
+      as {
+        "with a by-name row it is not guessed by " <> basis <> ", and has a row"
+      }
+    assert creature_attack_guess.attack_rows(
+        stored: list.append(retail, rows),
+        derived: after,
+        tables:,
+      )
+      == list.append(retail, rows)
+      as {
+        "the attack the load selects is the page's row, not the guess by "
+        <> basis
+      }
+  })
+  // One plan of three creatures: two with a by-name row, one with none that is still guessed.
+  let derived =
+    by_name_support.planned(
+      named: [look_candidate, claws_holder, staff_holder],
+      faction: hostile_faction,
+      retail: mates,
+      by_name: list.append(page_row(look_candidate), page_row(claws_holder)),
+      names: no_names,
+    )
+  assert list.map(derived.guesses, fn(guess) { guess.creature_id })
+    == [staff_holder]
+    as "the creature with no row still gets its guess"
+  assert creature_attack_guess.by_name_report(
+      derived:,
+      by_name: set.from_list([look_candidate, claws_holder]),
+    )
+    == [by_name_support.line(creatures: 2, spawns: 0)]
+    as "the two that hold a by-name row are counted apart, with no spawn"
+  assert creature_attack_guess.by_name_report(
+      derived:,
+      by_name: set.from_list([staff_holder]),
+    )
+    == [by_name_support.line(creatures: 0, spawns: 0)]
+    as "a creature in the set that holds no row judged HasRow is not counted"
 }

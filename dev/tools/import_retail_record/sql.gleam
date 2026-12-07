@@ -17,10 +17,10 @@ pub type CountAutoAttacksRow {
   CountAutoAttacksRow(inserted: Int, retired: Int, changed: Int, unchanged: Int)
 }
 
-/// Compares the retail-record rows of `creature_auto_attack` with the rows the import
-/// would write (`$1` to the last parameter are the columns of those rows, in the
-/// order of the table's columns): how many of the rows are new, how many are the
-/// same row of a creature and spell with another order, how many are the same, and
+/// Compares the rows of one source of `creature_auto_attack` with the rows the import
+/// would write for it (`$1` is the source, `$2` to the last parameter are the columns of
+/// those rows, in the order of the table's columns): how many of the rows are new, how many
+/// are the same row of a creature and spell with another order, how many are the same, and
 /// how many rows of the table the import would no longer write, which a run retires.
 /// A row is the same when its creature, spell and order are. Rows of any other
 /// source and rows a run has retired are not counted.
@@ -30,9 +30,10 @@ pub type CountAutoAttacksRow {
 ///
 pub fn count_auto_attacks(
   db: pog.Connection,
-  arg_1: List(Int),
+  source: String,
   arg_2: List(Int),
   arg_3: List(Int),
+  arg_4: List(Int),
 ) -> Result(pog.Returned(CountAutoAttacksRow), pog.QueryError) {
   let decoder = {
     use inserted <- decode.field(0, decode.int)
@@ -47,21 +48,21 @@ pub fn count_auto_attacks(
     ))
   }
 
-  "-- Compares the retail-record rows of `creature_auto_attack` with the rows the import
--- would write (`$1` to the last parameter are the columns of those rows, in the
--- order of the table's columns): how many of the rows are new, how many are the
--- same row of a creature and spell with another order, how many are the same, and
+  "-- Compares the rows of one source of `creature_auto_attack` with the rows the import
+-- would write for it (`$1` is the source, `$2` to the last parameter are the columns of
+-- those rows, in the order of the table's columns): how many of the rows are new, how many
+-- are the same row of a creature and spell with another order, how many are the same, and
 -- how many rows of the table the import would no longer write, which a run retires.
 -- A row is the same when its creature, spell and order are. Rows of any other
 -- source and rows a run has retired are not counted.
 with incoming as (
-  select * from unnest($1::int[], $2::int[], $3::smallint[])
+  select * from unnest($2::int[], $3::int[], $4::smallint[])
     as t (creature_id, spell4_id, order_index)
 ),
 existing as (
   select creature_id, spell4_id, order_index
   from creature_auto_attack
-  where source = 'retail_record' and retired_by_import is null
+  where source = $1 and retired_by_import is null
 )
 select
   (count(*) filter (where existing.creature_id is null))::int as inserted,
@@ -82,9 +83,10 @@ full join existing
   and existing.spell4_id = incoming.spell4_id;
 "
   |> pog.query
-  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_1))
+  |> pog.parameter(pog.text(source))
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_2))
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_3))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_4))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }
@@ -99,9 +101,9 @@ pub type CountSpecialsRow {
   CountSpecialsRow(inserted: Int, retired: Int, changed: Int, unchanged: Int)
 }
 
-/// Compares the retail-record rows of `creature_special` with the rows the import
-/// would write (`$1` to the last parameter are the columns of those rows, in the
-/// order of the table's columns): how many of the rows are new, how many are the
+/// Compares the rows of one source of `creature_special` with the rows the import
+/// would write for it (`$1` is the source, `$2` to the last parameter are the columns of
+/// those rows, in the order of the table's columns): how many of the rows are new, how many are the
 /// same row of a creature and spell with another order, cooldown or cooldown source, how many
 /// are the same, and how many rows of the table the import would no longer write, which a run
 /// retires. A row is the same when its creature, spell, order, cooldown and cooldown source are
@@ -113,11 +115,12 @@ pub type CountSpecialsRow {
 ///
 pub fn count_specials(
   db: pog.Connection,
-  arg_1: List(Int),
+  source: String,
   arg_2: List(Int),
   arg_3: List(Int),
   arg_4: List(Int),
-  arg_5: List(String),
+  arg_5: List(Int),
+  arg_6: List(String),
 ) -> Result(pog.Returned(CountSpecialsRow), pog.QueryError) {
   let decoder = {
     use inserted <- decode.field(0, decode.int)
@@ -127,22 +130,22 @@ pub fn count_specials(
     decode.success(CountSpecialsRow(inserted:, retired:, changed:, unchanged:))
   }
 
-  "-- Compares the retail-record rows of `creature_special` with the rows the import
--- would write (`$1` to the last parameter are the columns of those rows, in the
--- order of the table's columns): how many of the rows are new, how many are the
+  "-- Compares the rows of one source of `creature_special` with the rows the import
+-- would write for it (`$1` is the source, `$2` to the last parameter are the columns of
+-- those rows, in the order of the table's columns): how many of the rows are new, how many are the
 -- same row of a creature and spell with another order, cooldown or cooldown source, how many
 -- are the same, and how many rows of the table the import would no longer write, which a run
 -- retires. A row is the same when its creature, spell, order, cooldown and cooldown source are
 -- (a cooldown of 10000 ms the client's own and one the server guessed are two rows). Rows of any
 -- other source and rows a run has retired are not counted.
 with incoming as (
-  select * from unnest($1::int[], $2::int[], $3::smallint[], $4::int[], $5::text[])
+  select * from unnest($2::int[], $3::int[], $4::smallint[], $5::int[], $6::text[])
     as t (creature_id, spell4_id, order_index, cooldown_ms, cooldown_source)
 ),
 existing as (
   select creature_id, spell4_id, order_index, cooldown_ms, cooldown_source
   from creature_special
-  where source = 'retail_record' and retired_by_import is null
+  where source = $1 and retired_by_import is null
 )
 select
   (count(*) filter (where existing.creature_id is null))::int as inserted,
@@ -165,96 +168,7 @@ full join existing
   and existing.spell4_id = incoming.spell4_id;
 "
   |> pog.query
-  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_1))
-  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_2))
-  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_3))
-  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_4))
-  |> pog.parameter(pog.array(fn(value) { pog.text(value) }, arg_5))
-  |> pog.returning(decoder)
-  |> pog.execute(db)
-}
-
-/// Writes the rows the import wants (`$1` is the run that writes them, `$2` to the last
-/// parameter their columns) that the table has no unretired retail-record row for, as
-/// retail-record rows with no source row. A row of another source with the same creature and
-/// spell, or the same place in the creature's list, is refused by the table's own keys.
-///
-/// > 🐿️ This function was generated automatically using v4.7.0 of
-/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
-///
-pub fn insert_new_auto_attacks(
-  db: pog.Connection,
-  arg_1: Int,
-  arg_2: List(Int),
-  arg_3: List(Int),
-  arg_4: List(Int),
-) -> Result(pog.Returned(Nil), pog.QueryError) {
-  let decoder = decode.map(decode.dynamic, fn(_) { Nil })
-
-  "-- Writes the rows the import wants (`$1` is the run that writes them, `$2` to the last
--- parameter their columns) that the table has no unretired retail-record row for, as
--- retail-record rows with no source row. A row of another source with the same creature and
--- spell, or the same place in the creature's list, is refused by the table's own keys.
-insert into creature_auto_attack (creature_id, spell4_id, order_index, source, import_id)
-select creature_id, spell4_id, order_index, 'retail_record', $1
-from unnest($2::int[], $3::int[], $4::smallint[])
-  as incoming (creature_id, spell4_id, order_index)
-where not exists (
-  select 1
-  from creature_auto_attack as existing
-  where existing.creature_id = incoming.creature_id
-    and existing.spell4_id = incoming.spell4_id
-    and existing.source = 'retail_record'
-    and existing.retired_by_import is null
-);
-"
-  |> pog.query
-  |> pog.parameter(pog.int(arg_1))
-  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_2))
-  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_3))
-  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_4))
-  |> pog.returning(decoder)
-  |> pog.execute(db)
-}
-
-/// Writes the rows the import wants (`$1` is the run that writes them, `$2` to the last
-/// parameter their columns) that the table has no unretired retail-record row for, as
-/// retail-record rows with no source row. A row of another source with the same creature and
-/// spell, or the same place in the creature's list, is refused by the table's own keys.
-///
-/// > 🐿️ This function was generated automatically using v4.7.0 of
-/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
-///
-pub fn insert_new_specials(
-  db: pog.Connection,
-  arg_1: Int,
-  arg_2: List(Int),
-  arg_3: List(Int),
-  arg_4: List(Int),
-  arg_5: List(Int),
-  arg_6: List(String),
-) -> Result(pog.Returned(Nil), pog.QueryError) {
-  let decoder = decode.map(decode.dynamic, fn(_) { Nil })
-
-  "-- Writes the rows the import wants (`$1` is the run that writes them, `$2` to the last
--- parameter their columns) that the table has no unretired retail-record row for, as
--- retail-record rows with no source row. A row of another source with the same creature and
--- spell, or the same place in the creature's list, is refused by the table's own keys.
-insert into creature_special (creature_id, spell4_id, order_index, cooldown_ms, cooldown_source, source, import_id)
-select creature_id, spell4_id, order_index, cooldown_ms, cooldown_source, 'retail_record', $1
-from unnest($2::int[], $3::int[], $4::smallint[], $5::int[], $6::text[])
-  as incoming (creature_id, spell4_id, order_index, cooldown_ms, cooldown_source)
-where not exists (
-  select 1
-  from creature_special as existing
-  where existing.creature_id = incoming.creature_id
-    and existing.spell4_id = incoming.spell4_id
-    and existing.source = 'retail_record'
-    and existing.retired_by_import is null
-);
-"
-  |> pog.query
-  |> pog.parameter(pog.int(arg_1))
+  |> pog.parameter(pog.text(source))
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_2))
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_3))
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_4))
@@ -264,10 +178,194 @@ where not exists (
   |> pog.execute(db)
 }
 
-/// Retires the retail-record rows of `creature_auto_attack` that no run has retired and that
-/// are not one of the rows the import would write, whole (`$1` is the run that retires them;
-/// `$2` to the last parameter are the columns of the rows to write). Rows of any other
-/// source are left alone.
+/// A row you get from running the `held_auto_attacks` query
+/// defined in `./dev/tools/import_retail_record/sql/held_auto_attacks.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type HeldAutoAttacksRow {
+  HeldAutoAttacksRow(creature_id: Int)
+}
+
+/// The creatures that hold an auto-attack row no run has retired of a source other than
+/// `retail_record` and `retail_page_by_name`: the world database, the server's own choice or
+/// a game master. A creature planned by name leaves these rows alone. The retail-record rows
+/// are not here: the same run retires those of a creature that no stored spawn places, so a
+/// creature planned by name holds none after it.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn held_auto_attacks(
+  db: pog.Connection,
+) -> Result(pog.Returned(HeldAutoAttacksRow), pog.QueryError) {
+  let decoder = {
+    use creature_id <- decode.field(0, decode.int)
+    decode.success(HeldAutoAttacksRow(creature_id:))
+  }
+
+  "-- The creatures that hold an auto-attack row no run has retired of a source other than
+-- `retail_record` and `retail_page_by_name`: the world database, the server's own choice or
+-- a game master. A creature planned by name leaves these rows alone. The retail-record rows
+-- are not here: the same run retires those of a creature that no stored spawn places, so a
+-- creature planned by name holds none after it.
+select distinct creature_id
+from creature_auto_attack
+where retired_by_import is null
+  and source not in ('retail_record', 'retail_page_by_name')
+order by creature_id;
+"
+  |> pog.query
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `held_specials` query
+/// defined in `./dev/tools/import_retail_record/sql/held_specials.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type HeldSpecialsRow {
+  HeldSpecialsRow(creature_id: Int)
+}
+
+/// The creatures that hold a special row no run has retired of a source other than
+/// `retail_record` and `retail_page_by_name`: the world database, the server's own choice or
+/// a game master. A creature planned by name leaves these rows alone. The retail-record rows
+/// are not here: the same run retires those of a creature that no stored spawn places, so a
+/// creature planned by name holds none after it.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn held_specials(
+  db: pog.Connection,
+) -> Result(pog.Returned(HeldSpecialsRow), pog.QueryError) {
+  let decoder = {
+    use creature_id <- decode.field(0, decode.int)
+    decode.success(HeldSpecialsRow(creature_id:))
+  }
+
+  "-- The creatures that hold a special row no run has retired of a source other than
+-- `retail_record` and `retail_page_by_name`: the world database, the server's own choice or
+-- a game master. A creature planned by name leaves these rows alone. The retail-record rows
+-- are not here: the same run retires those of a creature that no stored spawn places, so a
+-- creature planned by name holds none after it.
+select distinct creature_id
+from creature_special
+where retired_by_import is null
+  and source not in ('retail_record', 'retail_page_by_name')
+order by creature_id;
+"
+  |> pog.query
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// Writes the rows the import wants (`$1` is the run that writes them, `$2` their source,
+/// `$3` to the last parameter their columns) that the table has no unretired row of that
+/// source for, as rows of that source with no source row. A row of another source with the
+/// same creature and spell, or the same place in the creature's list, is refused by the
+/// table's own keys.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn insert_new_auto_attacks(
+  db: pog.Connection,
+  arg_1: Int,
+  existing_source: String,
+  arg_3: List(Int),
+  arg_4: List(Int),
+  arg_5: List(Int),
+) -> Result(pog.Returned(Nil), pog.QueryError) {
+  let decoder = decode.map(decode.dynamic, fn(_) { Nil })
+
+  "-- Writes the rows the import wants (`$1` is the run that writes them, `$2` their source,
+-- `$3` to the last parameter their columns) that the table has no unretired row of that
+-- source for, as rows of that source with no source row. A row of another source with the
+-- same creature and spell, or the same place in the creature's list, is refused by the
+-- table's own keys.
+insert into creature_auto_attack (creature_id, spell4_id, order_index, source, import_id)
+select creature_id, spell4_id, order_index, $2, $1
+from unnest($3::int[], $4::int[], $5::smallint[])
+  as incoming (creature_id, spell4_id, order_index)
+where not exists (
+  select 1
+  from creature_auto_attack as existing
+  where existing.creature_id = incoming.creature_id
+    and existing.spell4_id = incoming.spell4_id
+    and existing.source = $2
+    and existing.retired_by_import is null
+);
+"
+  |> pog.query
+  |> pog.parameter(pog.int(arg_1))
+  |> pog.parameter(pog.text(existing_source))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_3))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_4))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_5))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// Writes the rows the import wants (`$1` is the run that writes them, `$2` their source,
+/// `$3` to the last parameter their columns) that the table has no unretired row of that
+/// source for, as rows of that source with no source row. A row of another source with the
+/// same creature and spell, or the same place in the creature's list, is refused by the
+/// table's own keys.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn insert_new_specials(
+  db: pog.Connection,
+  arg_1: Int,
+  existing_source: String,
+  arg_3: List(Int),
+  arg_4: List(Int),
+  arg_5: List(Int),
+  arg_6: List(Int),
+  arg_7: List(String),
+) -> Result(pog.Returned(Nil), pog.QueryError) {
+  let decoder = decode.map(decode.dynamic, fn(_) { Nil })
+
+  "-- Writes the rows the import wants (`$1` is the run that writes them, `$2` their source,
+-- `$3` to the last parameter their columns) that the table has no unretired row of that
+-- source for, as rows of that source with no source row. A row of another source with the
+-- same creature and spell, or the same place in the creature's list, is refused by the
+-- table's own keys.
+insert into creature_special (creature_id, spell4_id, order_index, cooldown_ms, cooldown_source, source, import_id)
+select creature_id, spell4_id, order_index, cooldown_ms, cooldown_source, $2, $1
+from unnest($3::int[], $4::int[], $5::smallint[], $6::int[], $7::text[])
+  as incoming (creature_id, spell4_id, order_index, cooldown_ms, cooldown_source)
+where not exists (
+  select 1
+  from creature_special as existing
+  where existing.creature_id = incoming.creature_id
+    and existing.spell4_id = incoming.spell4_id
+    and existing.source = $2
+    and existing.retired_by_import is null
+);
+"
+  |> pog.query
+  |> pog.parameter(pog.int(arg_1))
+  |> pog.parameter(pog.text(existing_source))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_3))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_4))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_5))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_6))
+  |> pog.parameter(pog.array(fn(value) { pog.text(value) }, arg_7))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// Retires the rows of one source of `creature_auto_attack` that no run has retired and that
+/// are not one of the rows the import would write for it, whole (`$1` is the run that
+/// retires them, `$2` the source; `$3` to the last parameter are the columns of the rows to
+/// write). Rows of any other source are left alone.
 ///
 /// > 🐿️ This function was generated automatically using v4.7.0 of
 /// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
@@ -275,23 +373,24 @@ where not exists (
 pub fn retire_stale_auto_attacks(
   db: pog.Connection,
   retired_by_import: Int,
-  arg_2: List(Int),
+  source: String,
   arg_3: List(Int),
   arg_4: List(Int),
+  arg_5: List(Int),
 ) -> Result(pog.Returned(Nil), pog.QueryError) {
   let decoder = decode.map(decode.dynamic, fn(_) { Nil })
 
-  "-- Retires the retail-record rows of `creature_auto_attack` that no run has retired and that
--- are not one of the rows the import would write, whole (`$1` is the run that retires them;
--- `$2` to the last parameter are the columns of the rows to write). Rows of any other
--- source are left alone.
+  "-- Retires the rows of one source of `creature_auto_attack` that no run has retired and that
+-- are not one of the rows the import would write for it, whole (`$1` is the run that
+-- retires them, `$2` the source; `$3` to the last parameter are the columns of the rows to
+-- write). Rows of any other source are left alone.
 update creature_auto_attack
 set retired_by_import = $1
-where source = 'retail_record'
+where source = $2
   and retired_by_import is null
   and not exists (
     select 1
-    from unnest($2::int[], $3::int[], $4::smallint[])
+    from unnest($3::int[], $4::int[], $5::smallint[])
       as incoming (creature_id, spell4_id, order_index)
     where incoming.creature_id = creature_auto_attack.creature_id
       and incoming.spell4_id = creature_auto_attack.spell4_id
@@ -300,17 +399,18 @@ where source = 'retail_record'
 "
   |> pog.query
   |> pog.parameter(pog.int(retired_by_import))
-  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_2))
+  |> pog.parameter(pog.text(source))
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_3))
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_4))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_5))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }
 
-/// Retires the retail-record rows of `creature_special` that no run has retired and that
-/// are not one of the rows the import would write, whole (`$1` is the run that retires them;
-/// `$2` to the last parameter are the columns of the rows to write). Rows of any other
-/// source are left alone.
+/// Retires the rows of one source of `creature_special` that no run has retired and that
+/// are not one of the rows the import would write for it, whole (`$1` is the run that
+/// retires them, `$2` the source; `$3` to the last parameter are the columns of the rows to
+/// write). Rows of any other source are left alone.
 ///
 /// > 🐿️ This function was generated automatically using v4.7.0 of
 /// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
@@ -318,25 +418,26 @@ where source = 'retail_record'
 pub fn retire_stale_specials(
   db: pog.Connection,
   retired_by_import: Int,
-  arg_2: List(Int),
+  source: String,
   arg_3: List(Int),
   arg_4: List(Int),
   arg_5: List(Int),
-  arg_6: List(String),
+  arg_6: List(Int),
+  arg_7: List(String),
 ) -> Result(pog.Returned(Nil), pog.QueryError) {
   let decoder = decode.map(decode.dynamic, fn(_) { Nil })
 
-  "-- Retires the retail-record rows of `creature_special` that no run has retired and that
--- are not one of the rows the import would write, whole (`$1` is the run that retires them;
--- `$2` to the last parameter are the columns of the rows to write). Rows of any other
--- source are left alone.
+  "-- Retires the rows of one source of `creature_special` that no run has retired and that
+-- are not one of the rows the import would write for it, whole (`$1` is the run that
+-- retires them, `$2` the source; `$3` to the last parameter are the columns of the rows to
+-- write). Rows of any other source are left alone.
 update creature_special
 set retired_by_import = $1
-where source = 'retail_record'
+where source = $2
   and retired_by_import is null
   and not exists (
     select 1
-    from unnest($2::int[], $3::int[], $4::smallint[], $5::int[], $6::text[])
+    from unnest($3::int[], $4::int[], $5::smallint[], $6::int[], $7::text[])
       as incoming (creature_id, spell4_id, order_index, cooldown_ms, cooldown_source)
     where incoming.creature_id = creature_special.creature_id
       and incoming.spell4_id = creature_special.spell4_id
@@ -347,11 +448,12 @@ where source = 'retail_record'
 "
   |> pog.query
   |> pog.parameter(pog.int(retired_by_import))
-  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_2))
+  |> pog.parameter(pog.text(source))
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_3))
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_4))
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_5))
-  |> pog.parameter(pog.array(fn(value) { pog.text(value) }, arg_6))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_6))
+  |> pog.parameter(pog.array(fn(value) { pog.text(value) }, arg_7))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }
