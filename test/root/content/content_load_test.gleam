@@ -421,6 +421,7 @@ pub fn the_load_puts_every_term_the_game_listener_reads_at_start_test() -> Nil {
   let _chain = content_tutorial_quest.chain(key:)
   let _landings = content_projector_landing.landings(key:)
   let _reused = content_spawn.reused_unit_objectives(key:)
+  let _virtual = content_spawn.virtual_pane_objectives(key:)
   let _held = objective_set.read(key:, table: held_objective.table)
   let _arrivals = objective_set.read(key:, table: arrival_objective.table)
   let _kills = objective_set.read(key:, table: kill_objective.table)
@@ -448,6 +449,45 @@ pub fn the_load_puts_the_reused_objectives_of_every_type_test() -> Nil {
     as "an objective of each of types 12, 32, 5, 23 and 11 whose world holds none of its units is reused"
   assert !set.contains(reused, 17_932)
     as "an objective of count 1 is never reused"
+}
+
+pub fn the_load_puts_the_virtual_pane_objectives_the_stored_spawns_stand_for_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Quest 3486's objective 4485 is a type 32 slot no creature links (`QuestObjective` 4485:
+  // count 5, reward pane TargetGroup 4985 = Creature2 11924 and 11925). A stored row of
+  // Creature2 11925 makes a pane creature stand (the migrated database holds rows of no quest
+  // creature but the Virtual Defense Daguns of World 3460), so the load puts the objective in
+  // the term; the row removed, the next load of the same database does not.
+  let database = database_support.new_database(on: database_support.shared())
+  let #(bare, bare_key) = content_support.load(database:)
+  assert bare == Ok(Nil)
+  assert !set.contains(
+    content_spawn.virtual_pane_objectives(key: bare_key),
+    4485,
+  )
+    as "no pane creature of objective 4485 stands in the migrated database"
+  content_support.change(
+    database:,
+    sql: row_showing(world: 22, row: 1, creature: 11_925, display: 22_936),
+  )
+  let #(standing, standing_key) = content_support.load(database:)
+  assert standing == Ok(Nil)
+  assert set.contains(
+    content_spawn.virtual_pane_objectives(key: standing_key),
+    4485,
+  )
+    as "a stored row of Creature2 11925 puts objective 4485 in the term"
+  content_support.change(
+    database:,
+    sql: "delete from spawn where creature_id = 11925",
+  )
+  let #(removed, removed_key) = content_support.load(database:)
+  assert removed == Ok(Nil)
+  assert !set.contains(
+    content_spawn.virtual_pane_objectives(key: removed_key),
+    4485,
+  )
+    as "with the row removed the next load does not put objective 4485"
 }
 
 pub fn the_servers_settings_run_over_a_real_load_test() -> Nil {

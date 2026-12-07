@@ -858,14 +858,20 @@ pub fn reset_due(
 /// (`0x1405510d0`, kQuestMaxObjective).
 const max_objectives = 6
 
+/// Every quest of the Quest2 table as the log reads it. A quest whose row cannot be read is
+/// left out.
+pub fn quests(tables tables: table_store.Tables) -> List(Quest) {
+  quest2.all(tables)
+  |> list.filter_map(fn(row) { quest_row.quest_of(tables:, id: row.id) })
+}
+
 /// The places each QuestObjective is listed at, by its id: for each quest that lists it,
 /// the quest as the log reads it, the objective's index there and the objective. A quest
 /// whose row cannot be read is left out.
 pub fn listed_objectives(
   tables tables: table_store.Tables,
 ) -> Dict(Int, List(#(Quest, Int, Objective))) {
-  quest2.all(tables)
-  |> list.filter_map(fn(row) { quest_row.quest_of(tables:, id: row.id) })
+  quests(tables)
   |> list.fold(dict.new(), fn(listed, quest) {
     list.index_fold(quest.objectives, listed, fn(listed, objective, index) {
       dict.upsert(listed, objective.objective_id, fn(places) {
