@@ -4,6 +4,7 @@
 //// TargetGroup, Quest2), the migrations 0029 to 0032, and the client's addresses named at
 //// each test.
 
+import bots/aside_kind
 import bots/quest_plan.{
   type Action, type Aside, type ChecklistClass, Accept, Accepted, Achieved,
   Aside, AwaitUpdate, Completed, Depart, DestroyTurret, Exhausted, Finished,
@@ -1486,14 +1487,14 @@ fn after_the_passes(
 ) -> #(List(Aside), Action) {
   assert budget > 0 as "the plan passed over more quests than the tables hold"
   case quest_plan.next(sources:, log:) {
-    Pass(quest_id:, slot:, reason:) as pass -> {
+    Pass(quest_id:, slot:, kind:, reason:) as pass -> {
       let #(passed, action) =
         after_the_passes(
           sources:,
           log: quest_plan.sent(log:, action: pass),
           budget: budget - 1,
         )
-      #([Aside(quest_id:, slot:, reason:), ..passed], action)
+      #([Aside(quest_id:, slot:, kind:, reason:), ..passed], action)
     }
     action -> #([], action)
   }
@@ -1511,6 +1512,7 @@ pub fn a_quest_set_aside_is_neither_worked_on_nor_offered_again_test() -> Nil {
     Pass(
       3667,
       Some(0),
+      aside_kind.UnhandledObjective,
       "quest 3667 slot 0 is an objective of type 11, which the bot has no action for",
     )
   fixture_tables.changed(
@@ -1598,7 +1600,7 @@ pub fn an_unplayable_quest_is_passed_over_for_the_next_offered_one_and_none_left
           spawned: quest_plan_support.everyone_spawned(tables:),
         )
       let log = engineer_after_3480()
-      let assert Pass(quest_id: 3667, slot: Some(0), reason:) =
+      let assert Pass(quest_id: 3667, slot: Some(0), reason:, ..) =
         quest_plan.next(sources:, log:)
         as "the lowest offered quest has a slot no action fits: it is passed over, not a stop"
       assert reason
@@ -1629,7 +1631,12 @@ pub fn an_unplayable_quest_is_passed_over_for_the_next_offered_one_and_none_left
         list.fold(offered_in_order, log, fn(log, quest_id) {
           quest_plan.sent(
             log:,
-            action: Pass(quest_id, None, "set aside by the test"),
+            action: Pass(
+              quest_id,
+              None,
+              aside_kind.NoGiver,
+              "set aside by the test",
+            ),
           )
         })
       assert quest_plan.next(sources:, log: everyone_aside) == Finished
@@ -1662,16 +1669,33 @@ pub fn an_unplayable_quest_is_passed_over_for_the_next_offered_one_and_none_left
 pub fn the_aside_list_keeps_quest_slot_and_words_once_in_the_order_set_aside_test() -> Nil {
   // deadline: 5 s measured
   use <- owned_test.run(60_000)
-  let first = Pass(3667, Some(0), "quest 3667 slot 0 is an objective of type 5")
-  let second = Pass(5868, None, "no spawn row of Creature2 26072")
+  let first =
+    Pass(
+      3667,
+      Some(0),
+      aside_kind.HeldObjective,
+      "quest 3667 slot 0 is an objective of type 5",
+    )
+  let second =
+    Pass(5868, None, aside_kind.NoSpawnRow, "no spawn row of Creature2 26072")
   let log =
     quest_plan_support.heard(frames: [])
     |> quest_plan.sent(action: first)
     |> quest_plan.sent(action: second)
   assert quest_plan.aside(log:)
     == [
-      Aside(3667, Some(0), "quest 3667 slot 0 is an objective of type 5"),
-      Aside(5868, None, "no spawn row of Creature2 26072"),
+      Aside(
+        3667,
+        Some(0),
+        aside_kind.HeldObjective,
+        "quest 3667 slot 0 is an objective of type 5",
+      ),
+      Aside(
+        5868,
+        None,
+        aside_kind.NoSpawnRow,
+        "no spawn row of Creature2 26072",
+      ),
     ]
     as "each quest once, in the order set aside, a halt that names no slot holding none"
   // The same quest again keeps the first entry and its words, and the order.
@@ -1680,6 +1704,7 @@ pub fn the_aside_list_keeps_quest_slot_and_words_once_in_the_order_set_aside_tes
     |> quest_plan.sent(action: Pass(
       3667,
       Some(1),
+      aside_kind.UnhandledObjective,
       "another reason for the same quest",
     ))
     |> quest_plan.sent(action: second)
@@ -2337,6 +2362,7 @@ pub fn a_flagged_quest_no_creature_receives_is_set_aside_naming_why_test() -> Ni
         == Pass(
           3712,
           None,
+          aside_kind.NoReceiver,
           "quest 3712 completes without being taken and no creature receives it",
         )
         as "the quest is passed over with the words of its stop"
@@ -2361,6 +2387,7 @@ pub fn a_quest_none_of_whose_receivers_has_a_spawn_is_set_aside_before_it_is_tak
     == Pass(
       5868,
       None,
+      aside_kind.NoSpawnRow,
       "no spawn row of Creature2 26072 or 26199 or 26200 or 30240",
     )
     as "a quest no one stands to receive is set aside, not accepted"
@@ -2525,4 +2552,115 @@ pub fn no_quest_with_the_flag_in_the_fixture_is_ever_accepted_test() -> Nil {
     )
     == Stop(NoReceiverStands(3712, [12_677]))
     as "a flagged quest with no receiver standing is a stop, not a turn-in"
+}
+
+pub fn a_passed_reason_gives_the_aside_kind_of_its_variant_test() -> Nil {
+  use <- owned_test.run(5000)
+  // Past the landing a reason that names a quest becomes the pass that sets it aside, with the
+  // kind its variant names: the kind says what the quest lacked, one kind for each variant of
+  // what the plan stops on, except that a receiver with no spawn row and a creature with no
+  // spawn row are one kind (`NoSpawnRow`), as the bot's own stop of a creature with none is.
+  // A reason that names no quest stays the stop that ends the plan.
+  let pass = fn(quest_id, slot, kind, reason) {
+    Pass(quest_id:, slot:, kind:, reason: quest_plan.describe(reason:))
+  }
+  let cases = [
+    #(
+      NoGiver(3667),
+      pass(3667, None, aside_kind.NoGiver, NoGiver(3667)),
+      "a quest no creature gives",
+    ),
+    #(
+      UnhandledObjective(3487, 0, 10),
+      pass(
+        3487,
+        Some(0),
+        aside_kind.UnhandledObjective,
+        UnhandledObjective(3487, 0, 10),
+      ),
+      "a slot of a type with no action",
+    ),
+    #(
+      NoCollectSource(3500, 1, "no source"),
+      pass(
+        3500,
+        Some(1),
+        aside_kind.NoCollectSource,
+        NoCollectSource(3500, 1, "no source"),
+      ),
+      "a collect slot with no source",
+    ),
+    #(
+      NoChecklistWay(3673, 0, NoCreatureInGroup),
+      pass(
+        3673,
+        Some(0),
+        aside_kind.NoChecklistWay,
+        NoChecklistWay(3673, 0, NoCreatureInGroup),
+      ),
+      "a checklist slot whose group lists no creature",
+    ),
+    #(
+      NoVirtualWay(3741, 0, virtual_pane.NotFought),
+      pass(
+        3741,
+        Some(0),
+        aside_kind.NoVirtualWay,
+        NoVirtualWay(3741, 0, virtual_pane.NotFought),
+      ),
+      "a type 32 slot no creature links",
+    ),
+    #(
+      quest_plan.HeldObjective(5001, 2),
+      pass(
+        5001,
+        Some(2),
+        aside_kind.HeldObjective,
+        quest_plan.HeldObjective(5001, 2),
+      ),
+      "a slot the server holds open",
+    ),
+    #(
+      NoToolUnit(5002, 1),
+      pass(5002, Some(1), aside_kind.NoToolUnit, NoToolUnit(5002, 1)),
+      "a tool slot with no unit to aim at",
+    ),
+    #(
+      quest_plan.UnknownQuest(5003),
+      pass(5003, None, aside_kind.UnknownQuest, quest_plan.UnknownQuest(5003)),
+      "a quest the tables hold no row of",
+    ),
+    #(
+      NoTerminal(5004),
+      pass(5004, None, aside_kind.NoTerminal, NoTerminal(5004)),
+      "no terminal lands at the landing",
+    ),
+    #(
+      NoReceiver(3712),
+      pass(3712, None, aside_kind.NoReceiver, NoReceiver(3712)),
+      "a quest no creature receives",
+    ),
+    #(
+      NoReceiverStands(5868, [26_072, 26_199]),
+      pass(
+        5868,
+        None,
+        aside_kind.NoSpawnRow,
+        NoReceiverStands(5868, [26_072, 26_199]),
+      ),
+      "receivers with no spawn in the landing world are the kind of a creature with no spawn row",
+    ),
+    #(NoNextQuest, Stop(NoNextQuest), "nothing left to take names no quest"),
+    #(
+      quest_plan.UnreadableCheck("no Quest2 row"),
+      Stop(quest_plan.UnreadableCheck("no Quest2 row")),
+      "an accept check that cannot be made names no quest",
+    ),
+  ]
+  assert list.length(cases) == 13 as "one row for each of the 13 reasons"
+  list.each(cases, fn(row) {
+    let #(reason, expected, why) = row
+    assert quest_plan.passing_a_stop(log: quest_plan.new(), reason:) == expected
+      as why
+  })
 }

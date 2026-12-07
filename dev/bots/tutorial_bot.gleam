@@ -29,6 +29,7 @@
 //// Past the landing, a bot whose unit dies answers the server's offer (`death_answer`) and
 //// plays the step again; its third death on one quest ends the run (`death_limit`).
 
+import bots/aside_kind
 import bots/bot_frames
 import bots/death_answer
 import bots/fight_bot
@@ -220,15 +221,17 @@ fn struck_by(killer killer: Option(Killer)) -> String {
   }
 }
 
-/// Whether a halt of this stop, past the landing, sets its quest aside and lets the run go on
-/// (the stop names what a quest needs), or ends the run (the stop names the bot's unit, loadout
-/// or fight).
-pub fn sets_quest_aside(stop stop: Stop) -> Bool {
+/// The kind a halt of this stop, past the landing, sets its quest aside under, so the run goes
+/// on (the stop names what a quest needs); none for a stop that ends the run (it names the
+/// bot's unit, loadout or fight), and for a plan's stop that names no quest. A plan's stop has
+/// the kind of its own reason (`quest_plan.set_aside_kind`); a creature with no spawn row is the
+/// kind of a receiver with none, which is the same symptom.
+pub fn sets_quest_aside(stop stop: Stop) -> Option(aside_kind.Kind) {
   case stop {
-    MissingSpawn(..)
-    | NoUnitStands(..)
-    | StuckAfterTheLanding(..)
-    | Unplayable(..) -> True
+    MissingSpawn(..) -> Some(aside_kind.NoSpawnRow)
+    NoUnitStands(..) -> Some(aside_kind.NoUnitStands)
+    StuckAfterTheLanding(..) -> Some(aside_kind.StuckAfterTheLanding)
+    Unplayable(reason:) -> quest_plan.set_aside_kind(reason:)
     QuestGranted(..)
     | NoFightingAbility(..)
     | PressRefused(..)
@@ -236,7 +239,7 @@ pub fn sets_quest_aside(stop stop: Stop) -> Bool {
     | RepeatedDeath(..)
     | NoChoiceOffered(..)
     | ChoiceRefused(..)
-    | ChargeNotBroken(..) -> False
+    | ChargeNotBroken(..) -> None
   }
 }
 
@@ -655,21 +658,14 @@ fn carry_out_or_set_aside(
   use <- bool.lazy_guard(when: is_dead(bot: halted), return: fn() {
     answer_the_death(bot: halted, action:, halt:)
   })
-  let named = case halt {
-    Blocked(bot: blocked, reason:) ->
-      Some(#(
-        blocked,
-        describe(stop: StuckAfterTheLanding(step: name_of(action:), reason:)),
-      ))
-    Stopped(bot: stopped, stop:) ->
-      case sets_quest_aside(stop:) {
-        True -> Some(#(stopped, describe(stop:)))
-        False -> None
-      }
+  let stop = case halt {
+    Blocked(reason:, ..) ->
+      StuckAfterTheLanding(step: name_of(action:), reason:)
+    Stopped(stop:, ..) -> stop
   }
-  case named {
-    Some(#(halted, reason)) ->
-      case quest_plan.passing(action:, reason:) {
+  case sets_quest_aside(stop:) {
+    Some(kind) ->
+      case quest_plan.passing(action:, kind:, reason: describe(stop:)) {
         Some(pass) ->
           Ok(Bot(..halted, log: quest_plan.sent(log: halted.log, action: pass)))
         None -> Error(halt)
