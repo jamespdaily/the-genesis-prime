@@ -7,6 +7,8 @@
 //// gleam run -m load/load_moves -- 100 casting      100 players that also cast
 //// gleam run -m load/load_moves -- 100 34.7         the paired main run's delay 99th, ms
 //// gleam run -m load/load_moves -- 200 unread       200 players that open no frame
+//// gleam run -m load/load_moves -- 200 sampler      200 players, the health report's sampler on
+//// gleam run -m load/load_moves -- 200 look 34.7    200 players, the sampler and the looker on
 //// ```
 ////
 //// The environment, the two nodes and the step are the load run's
@@ -44,6 +46,14 @@
 //// reading a removal, so an unread run fails the condition that a removal was read: it
 //// measures the map's queue and the delay, and is not a gate.
 ////
+//// With the word `sampler`, the server starts with the health report's sampler and no looker; with
+//// `look`, with the sampler and the looker, as `genesis_prime.with_health` gives them
+//// (`load_run.with_health_of`, into a folder emptied for the run); at most one of the two. The run
+//// then fails unless the report file decodes after it, and unless the look file decodes and its
+//// last look has maps answering when there is a looker and is absent when there is none. The baseline a
+//// `look` run is given is the 99th percentile of a `sampler` run, so the delay guard judges what
+//// the look adds to the delay.
+////
 //// Beside the walkers, `probes` clients of the real protocol join the map and send
 //// tagged moves (`load/load_move_delay`); the run prints the delay from a
 //// probe's send to each other probe's receipt, as its mean and 99th percentile.
@@ -71,6 +81,8 @@
 
 import argv
 import genesis_prime
+import genesis_prime/platform/health/look
+import genesis_prime/platform/health/report
 import genesis_prime/platform/step/runtime
 import gleam/dict
 import gleam/erlang/process
@@ -81,7 +93,7 @@ import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/set
-import load/load_judged.{Judged}
+import load/load_judged.{type Condition, Condition, Judged}
 import load/load_move_delay
 import load/load_player
 import load/load_queue.{type Probe}
@@ -90,6 +102,7 @@ import load/load_sample
 import load/load_sight
 import load/load_step
 import pog
+import simplifile
 
 /// How many players walk on the one map when the run is given no number.
 const default_players = 50
@@ -127,15 +140,30 @@ pub fn start_probe(supervisor: process_name) -> Nil
 @external(erlang, "load_moves_ffi", "stop_probe")
 pub fn stop_probe() -> Probe
 
+/// The folder the health report writes into when the run asks for it, emptied at its start.
+const health_folder = "build/load_moves/health"
+
 /// What the command line asks for: the walkers, whether they cast, whether they open the
-/// frames they are written, and the paired main run's delay 99th percentile in microseconds.
+/// frames they are written, what of the health report the server starts with, and the paired
+/// run's delay 99th percentile in microseconds.
 type Run {
   Run(
     players: Int,
     casting: Bool,
     reading: load_player.Reading,
+    health: load_run.Health,
     baseline_p99_us: Option(Int),
   )
+}
+
+/// The health report the words ask for: none, `sampler` or `look`, and not both.
+fn health_of_words(words: List(String)) -> load_run.Health {
+  case list.contains(words, "sampler"), list.contains(words, "look") {
+    False, False -> load_run.NoHealth
+    True, False -> load_run.SamplerOnly
+    False, True -> load_run.SamplerAndLook
+    True, True -> panic as "the run takes `sampler` or `look`, not both"
+  }
 }
 
 fn run_of(arguments: List(String)) -> Run {
@@ -145,6 +173,7 @@ fn run_of(arguments: List(String)) -> Run {
         players: default_players,
         casting: False,
         reading: load_player.ReadFrames,
+        health: load_run.NoHealth,
         baseline_p99_us: None,
       )
     [number, ..words] -> {
@@ -158,10 +187,13 @@ fn run_of(arguments: List(String)) -> Run {
             True -> load_player.DropFrames
             False -> load_player.ReadFrames
           },
+          health: health_of_words(words),
           baseline_p99_us: None,
         )
       case
-        list.filter(words, fn(word) { word != "casting" && word != "unread" })
+        list.filter(words, fn(word) {
+          !list.contains(["casting", "unread", "sampler", "look"], word)
+        })
       {
         [] -> run
         [baseline] ->
@@ -175,20 +207,98 @@ fn run_of(arguments: List(String)) -> Run {
             )),
           )
         [_, ..] ->
-          panic as "the run takes a number, `casting`, `unread` and a baseline"
+          panic as "the run takes a number, `casting`, `unread`, `sampler` or `look` and a baseline"
       }
     }
   }
 }
 
+/// The conditions on the report's files after the run, for the report the server started with:
+/// the health file decodes when there is a sampler, the look file decodes when there is a looker
+/// and is absent when there is none, so a run is known to be the arm its name says.
+fn judge_health_files(
+  health health: load_run.Health,
+  players players: Int,
+) -> List(Condition) {
+  let health_file = health_folder <> "/health.rec"
+  let look_file = health_folder <> "/look.rec"
+  case health {
+    load_run.NoHealth -> []
+    load_run.SamplerOnly | load_run.SamplerAndLook -> [
+      case simplifile.read(health_file) {
+        Ok(text) ->
+          Condition(
+            held: option.is_some(report.latest(text)),
+            said: "the health file holds a report",
+          )
+        Error(error) ->
+          Condition(
+            held: False,
+            said: "the health file was read: "
+              <> simplifile.describe_error(error),
+          )
+      },
+      case health, simplifile.read(look_file) {
+        load_run.SamplerAndLook, Ok(text) ->
+          case look.decode(text) {
+            Ok(last) ->
+              Condition(
+                held: last.totals.answered > 0,
+                said: "the last look in the look file, number "
+                  <> int.to_string(last.seq)
+                  <> ", answers from "
+                  <> int.to_string(last.totals.answered)
+                  <> " maps, holds "
+                  <> int.to_string(last.totals.players)
+                  <> " of the "
+                  <> int.to_string(players)
+                  <> " walkers' players and "
+                  <> int.to_string(last.totals.spawns)
+                  <> " spawns, and took "
+                  <> int.to_string(last.took_ms)
+                  <> " ms",
+              )
+            Error(Nil) ->
+              Condition(held: False, said: "the look file holds a whole look")
+          }
+        load_run.NoHealth, Error(simplifile.Enoent)
+        | load_run.SamplerOnly, Error(simplifile.Enoent)
+        ->
+          Condition(held: True, said: "a run with no looker wrote no look file")
+        load_run.NoHealth, Ok(_) | load_run.SamplerOnly, Ok(_) ->
+          Condition(
+            held: False,
+            said: "a run with no looker wrote no look file, and this one wrote one",
+          )
+        _, Error(error) ->
+          Condition(
+            held: False,
+            said: "the look file was read: " <> simplifile.describe_error(error),
+          )
+      },
+    ]
+  }
+}
+
 pub fn main() -> Nil {
-  let Run(players:, casting:, reading:, baseline_p99_us:) =
+  let Run(players:, casting:, reading:, health:, baseline_p99_us:) =
     run_of(argv.load().arguments)
   load_run.start_clients()
   let peer = load_run.start_peer()
+  case health {
+    load_run.NoHealth -> Nil
+    load_run.SamplerOnly | load_run.SamplerAndLook ->
+      load_run.fresh_folder(health_folder)
+  }
   let settings =
     load_run.in_peer(peer, fn() {
-      load_run.start_server_with(change: load_run.on_free_ports)
+      load_run.start_server_with(change: fn(settings) {
+        load_run.with_health_of(
+          settings: load_run.on_free_ports(settings),
+          arm: health,
+          folder: health_folder,
+        )
+      })
     })
   let assert Ok(started) = pog.start(genesis_prime.pool())
     as "the pool for the accounts started"
@@ -235,6 +345,7 @@ pub fn main() -> Nil {
     )
   let probe = load_run.in_peer(peer, stop_probe)
   load_run.stop_peer(peer)
+  let files_judged = judge_health_files(health:, players:)
   let step_verdict = load_step.judge(outcome.observation)
   io.println(load_run.describe(
     players:,
@@ -465,6 +576,7 @@ pub fn main() -> Nil {
           ),
         ),
         load_judged.step_verdict(verdict: step_verdict),
+        ..files_judged
       ],
     )
   list.each(judged.lines, io.println)
