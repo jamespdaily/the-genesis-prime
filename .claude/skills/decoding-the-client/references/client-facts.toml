@@ -12432,7 +12432,7 @@ name = "PrerequisiteQuestStateIs"
 statement = "Prerequisite type 7 ('Achievement', text 78733): whether the player has completed achievement objectId (an Achievement id): 1 when its entry in the player's achievement list has a nonzero completion word, else 0, compared with the value: comparison 1 equal, 2 different; any other comparison fails. The units are not read. Start content: 36 condition(s) in 24 row(s); (comparison, value): (1, 1) 22, (1, 0) 10, (2, 1) 4; objectIds: 1151, 1172, 1249, 1270, 1273, 1296, 1470, 1523, 1531, 1724 ...."
 proof = "Saved C 0x1404a2100.c (hash 2580df99bb1ce2aa): case 7 dispatches to 0x14049f770, slot 0x428 of the prerequisite class 0x140b67740 (bytes at 0x140b67b68). Saved C 0x14049f770.c (hash 8eb22adb6de47956): the achievement tree at word 0x70 of 0x140c65c28, searched by objectId; entry word 0x28's record word 0x20 nonzero gives 1. Counts: start_prereqs.py (scratch) over `gleam run -m tools/table_rows -- <T>` dumps of Quest2, Prerequisite, Creature2, Tutorial, QuestObjective, WorldLocation2, WorldZone and the play database's spawn rows of worlds 3460, 426, 990, 1387 and 870. `gleam run -m tools/table_rows -- PrerequisiteType 7`."
 grade = "fairly sure"
-gap = "Which message fills the achievement list and that word 0x20 is the completion date are not read."
+gap = "Not run live. A character holding the achievement, tested by a quest with this prerequisite, would show the result."
 
 ["0x14049f770"]
 statement = "Prerequisite type 7's test. See Prerequisite.prerequisiteTypeId.7."
@@ -12893,7 +12893,7 @@ name = "PrerequisiteUnitRace"
 statement = "Prerequisite type 201 ('Achievement object', text 428132): whether checklist item value (bit 0 to 63) of the player's achievement objectId is done: comparison 1 passes when set, 2 when clear; an achievement not in the list counts as clear. The units are not read. Start content: 3 condition(s) in 3 row(s); (comparison, value): (1, 0) 1, (1, 1) 1, (1, 2) 1; objectIds: 3362."
 proof = "Saved C 0x1404a2100.c (hash 2580df99bb1ce2aa): case 201 dispatches to 0x14049f810, slot 0x430 of the prerequisite class 0x140b67740 (bytes at 0x140b67b70). Saved C 0x14049f810.c (hash 8eb22adb6de47956): 0x14049f810: the achievement tree at word 0x70 of 0x140c65c28 by objectId; 0x140642a00(entry word 0x28, value): bit value of words 0x14 (bits 0-31) and 0x18 (bits 32-63); 64 or more asserts and gives 0. Counts: start_prereqs.py (scratch) over `gleam run -m tools/table_rows -- <T>` dumps of Quest2, Prerequisite, Creature2, Tutorial, QuestObjective, WorldLocation2, WorldZone and the play database's spawn rows of worlds 3460, 426, 990, 1387 and 870. `gleam run -m tools/table_rows -- PrerequisiteType 201`."
 grade = "fairly sure"
-gap = "Which message sets the checklist words is not read."
+gap = "Not run live. Message 0xaf with a checklist word set, then a quest with this prerequisite, would show the result."
 
 ["0x14049f810"]
 statement = "Prerequisite type 201's test. See Prerequisite.prerequisiteTypeId.201."
@@ -19835,3 +19835,89 @@ proof = "Saved C 0x1405e2530.c (FindGameFormulaRow 0x140200220 with 0x345; the e
 grade = "fairly sure"
 gap = "Row 837's value is not read. Not every one of the 371 FindGameFormulaRow callers was read."
 name = "CapSuggestedFriends"
+
+# Achievements
+
+["opcode.0xae"]
+statement = "Message 0xae, world server to client: the player's achievement list. Body: a 32-bit count, then per entry the achievement id (15 bits), word A (32 bits: counter progress, or checklist bits 0-31), word B (32 bits: checklist bits 32-63) and the completion time (64 bits, a Windows FILETIME; 0 means not complete). The client writes each entry and adds the points of completed ones, but raises no Lua event, shows no toast and removes no existing entry."
+proof = "Registered in 0x14006c290.c (hash c46bd29540ae9b90) line 433, record 16 bytes; reader 0x14008c4d0.c and entry reader 0x14008c450.c (hash 8eb22adb6de47956). HandleWorldMessage 0x1403ec6a0.c (hash 1c1b132802264211): jump table 0x1403f1344 entry 174-97 is case 0x1403ecc20, which calls 0x140643f00(mgr, id, A, B, time, 1, 0) per entry."
+grade = "fairly sure"
+gap = "Whether the server must send it before or after the 0x25e seeding is not read; the seeding makes empty entries, and 0xae overwrites them."
+
+["opcode.0xaf"]
+statement = "Message 0xaf, world server to client: achievement updates. Body: 1 bit remove, a 32-bit count, then entries laid out as in opcode.0xae. Per entry the client sets or (remove 1) deletes the entry; a nonzero completion time shows the AlertAchievement toast, starts tutorial 0x48 and raises AchievementGranted; each entry then raises AchievementUpdated (ProfessionAchievementUpdated for category roots 5 and 46). An id with no Achievement row ends the handler, and the rest of the list is skipped. A completed entry sent again shows the toast and adds the points again."
+proof = "Reader 0x14008c590.c (hash 8eb22adb6de47956). HandleWorldMessage 0x1403ec6a0.c (hash 1c1b132802264211) case 0x1403eed64 calls handler 0x140611f20.c (hash 2580df99bb1ce2aa), which calls 0x140643f00 (hash e9b6b6af37d00314) with list 0 and the remove bit. grep of '+ 0x7f74)' over the saved C: only 0x140643f00, 0x14074fe60 and 0x14074feb0."
+grade = "fairly sure"
+gap = "Eldan's names for both messages are not checked."
+
+["0x140643f00"]
+statement = "SetAchievementEntry(mgr, id, wordA, wordB, time, isList, remove): writes one achievement entry. Remove deletes it silently. A new entry is made only when the Achievement row exists. With isList 0: time 0 raises TradeskillAchievementUpdate for a category root 5 achievement that is not class 5; a nonzero time with flags&2 clear and title text gives the toast, tutorial 0x48, TradeskillAchievementComplete (root 5) and AchievementGranted. Points: achievementPointEnum 1 = 10, 2 = 25, 3 = 50, added to the player's achievement points, or to the guild's when flags bit 4 is set; flags bit 2 gives a non-guild row 0 points. It does not test whether the entry was already complete."
+proof = "Saved C 0x140643f00.c (hash e9b6b6af37d00314). Callers: case 0x1403ecc20 (opcode.0xae) and 0x140611f20 (opcode.0xaf)."
+grade = "fairly sure"
+gap = "Completed entries go into the recent list at manager +0x100, whose reader is not read."
+name = "SetAchievementEntry"
+
+["0x1406428d0"]
+statement = "ClassifyAchievementType: maps Achievement.achievementTypeId to a class. 1: 5, 6, 7, 8, 9, 16, 28, 80, 101, 104, 121, 140, 141. 2: 99. 3: 22. 4: 37, 42, 53, 55, 65, 66, 69, 70, 73, 74, 82, 96, 106, 107, 108, 109, 114, 134, 157. 5: 13, 38, 39, 40, 44, 47, 49, 51. 7: 45, 52, 76, 77, 117. 8: 54, 64, 94, 102, 111, 112, 118, 138, 139. 9: 116. 0: every other type. Classes 1, 3 and 5 are checklists."
+proof = "Saved C 0x1406428d0.c (hash 8eb22adb6de47956), switch on row word 4. IsChecklist 0x140694940.c tests classes 1, 3, 5."
+grade = "fairly sure"
+gap = "What classes 2, 4, 7, 8 and 9 change apart from checklist handling is not read. The client has no type names or type enum."
+name = "ClassifyAchievementType"
+
+["0x14048c320"]
+statement = "Achievement GetNumNeeded: for a checklist class (1, 3, 5) the count of named checklist slots 0-31 (0x14048c100); type 42, the reputation threshold of level objectIdAlt (0x1407a2950); any other type, Achievement.value."
+proof = "Saved C 0x14048c320.c (hash 8eb22adb6de47956); 0x14048c349 mov ecx,[rax+0x28]. Threshold table read in 0x1407a2950.c: levels 0-4 -32000, -16000, -8000, -4000, -2000; levels 6-10 2000, 4000, 8000, 16000, 32000."
+grade = "fairly sure"
+gap = "Not run live. A live entry of an achievement of each class would show the needed count in the window."
+name = "AchievementGetNumNeeded"
+
+["0x14048c3d0"]
+statement = "Achievement GetNumCompleted: for a checklist class the number of set bits among named slots, from entry word A (bits 0-31) and word B (bits 32-63); type 42, the player's reputation with Faction objectId (read through 0x1403cac00); type 54, the player's level; otherwise entry word A. When the count is 0 and the row has a parent tier, the parent's progress is used."
+proof = "Saved C 0x14048c3d0.c, 0x140642a00.c, 0x140642b30.c (popcount of both words) and 0x1403cac00.c (hash 8eb22adb6de47956)."
+grade = "fairly sure"
+gap = "Not run live. A live entry of an achievement of each class would show the progress count in the window."
+name = "AchievementGetNumCompleted"
+
+["0x14048c100"]
+statement = "Names checklist slot i from AchievementChecklist.objectId by type: 5, 16, 104 Creature2; 6 Quest2; 7 Achievement; 8 WorldZone; 9, 38, 40, 80, 141 Item2; 13 AchievementText; 44 TradeskillSchematic2; 101 TaxiNode; 121 a tree at DAT_140c65948 built by 0x14048c810; 140 HousingPlugItem. Other types name no slot."
+proof = "Saved C 0x14048c100.c (hash 49fd5a78aaad3411); Item2 lookup 0x1402096e0 gated by 0x140444550."
+grade = "fairly sure"
+gap = "The table behind DAT_140c65948 (type 121) is not read; titles suggest challenges."
+name = "NameAchievementChecklistSlot"
+
+["0x1406431b0"]
+statement = "Builds the achievement records: each AchievementChecklist row goes to its achievement's 32-slot array at slot = bit. A row is dropped when no Achievement row matches, when objectId is 0 and the class is not 5, when bit > 31, or when the slot is already taken. Column achievementIdParentTier links parent and child. Type 37 rows go to the manager's tradeskill list, which 0x140644e10 searches for a TradeskillTier with given tradeSkillId and tier."
+proof = "Saved C 0x1406431b0.c and 0x140644e10.c (hash 8eb22adb6de47956). Counts over the extracted tables: 159 rows name no Achievement row, 6 have objectId 0 outside class 5; 614 kept rows fall in classes 7 and 0, which are never shown."
+grade = "fairly sure"
+gap = "The caller of 0x140644e10, 0x140599010, is not read beyond its call."
+name = "BuildAchievementRecords"
+
+["Achievement.flags.4"]
+statement = "Achievement flags bit value 4: a guild achievement. Its points go to the guild's total, the 0x25e seeding skips it, and 0x14057b140 seeds it instead. 296 rows."
+proof = "IsGuildAchievement in the Game.Achievement Lua table 0x140c5d0a0; 0x140643f00.c (hash e9b6b6af37d00314); 0x1403b5f80.c (hash 1c1b132802264211); 0x14057b140.c (hash 8eb22adb6de47956)."
+grade = "fairly sure"
+gap = "Not run live. How the guild window lists these rows is not read."
+
+["Achievement.flags.2"]
+statement = "Achievement flags bit value 2: completion shows no toast and raises no update event, and a non-guild row gives 0 points. 777 rows."
+proof = "Saved C 0x140643f00.c (hash e9b6b6af37d00314)."
+grade = "fairly sure"
+gap = "Whether these are hidden achievements is not read."
+
+["Achievement.achievementPointEnum"]
+statement = "Points per completed achievement: 1 = 10, 2 = 25, 3 = 50, 0 = none. Rows: 0 in 2,701, 1 in 1,915, 2 in 238, 3 in 89."
+proof = "Saved C 0x140643f00.c (hash e9b6b6af37d00314); GetAchievementPoints reads player +0x7f74."
+grade = "fairly sure"
+gap = "Not run live. Where the window shows the points total is not read."
+
+["Achievement.percCompletionToShow"]
+statement = "Achievement column percCompletionToShow: the 0x25e handler makes an empty achievement entry (0, 0, 0) for each Achievement row with flags bit 4 clear and percCompletionToShow at 0 or below (3,999 rows), before message 0xae fills real values. The same test seeds the entries made by 0x14048c540 and 0x1403e3350. 660 rows have it above 0."
+proof = "Saved C 0x1403b5f80.c (hash 1c1b132802264211): the loop over the Achievement table in the 0x25e handler. 0x14048c540 and 0x1403e3350 test the same column. Counts: `gleam run -m tools/table_rows -- Achievement`."
+grade = "fairly sure"
+gap = "Which rows the client shows in its window only when they have progress, and the effect of 0x14048c540 and 0x1403e3350, are not read."
+
+["lua.Game.Achievement"]
+statement = "Lua method table of an achievement (29 entries): __eq, __gc, GetId, GetName, GetDescription, GetProgressText, GetCategory, GetCategoryFullName, GetCategoryId, GetGroup, GetSubGroupId, GetSubGroup, GetTradeskillLayout, IsComplete (completion time nonzero), GetDateCompleted (FILETIME), GetPoints, GetParentTier, GetChildTier, GetWorldZoneId, IsGuildAchievement, GetNumCompleted, GetNumNeeded, IsChecklist, GetChecklistItems, GetRewards (strTitle from characterTitleId only), GetTradeskillRewards, GetTradeskillSchematicsRequired, IsCurrencyShown and GetCurrencySystem (type 75, objectId). None of AchievementsLib's 13 functions sends a message."
+proof = "Table at 0x140c5d0a0; AchievementsLib at 0x140b754c0. Saved C 0x140694370.c, 0x140694400.c, 0x140694940.c, 0x140694a00.c, 0x140694ee0.c (hash 8eb22adb6de47956). grep for 'send' over the 13 AchievementsLib functions found nothing."
+grade = "fairly sure"
+gap = "The functions in the proof are read; the other methods are taken from the table's names and not read one by one."
