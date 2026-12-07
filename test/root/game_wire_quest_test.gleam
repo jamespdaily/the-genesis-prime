@@ -574,15 +574,15 @@ pub fn twelve_bots_on_fresh_servers_match_the_baseline_and_the_medic_reaches_the
       }
     })
   let refused = bot_measure.refused_by(accounts)
-  case refused {
-    Ok(refused) ->
-      list.each(bot_measure.refused_table(refused), fn(line) {
-        assert line != "" && !string.contains(line, "\n")
-          as { "a refused line is one line: " <> string.inspect(line) }
-        io.println("bot_measure refused\t" <> line)
-      })
-    Error(_) -> Nil
-  }
+  // A refusal whose code names no kind prints no lines; the test fails on it after the baseline.
+  refused
+  |> result.map(bot_measure.refused_table)
+  |> result.unwrap(or: [])
+  |> list.each(fn(line) {
+    assert line != "" && !string.contains(line, "\n")
+      as { "a refused line is one line: " <> string.inspect(line) }
+    io.println("bot_measure refused\t" <> line)
+  })
   let assert Ok(text) = simplifile.read(baseline_file)
     as "the committed baseline is readable"
   let assert Ok(baseline) = bot_measure.parse_baseline(text)
