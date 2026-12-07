@@ -17,6 +17,8 @@ import genesis_prime/platform/step/step
 import gleam/dynamic.{type Dynamic}
 import gleam/erlang/atom.{type Atom}
 import gleam/erlang/process.{type Name, type Pid, type Subject}
+import gleam/option.{type Option}
+import gleam/otp/supervision.{type ChildSpecification}
 
 /// The counters the handler adds to and the sampler reads: warning, error, critical or worse,
 /// the report's sequence number, the sampler's generation and the latch `lost`.
@@ -53,6 +55,22 @@ pub type Settings {
     supervisors: List(Watched),
     /// How long one count call may wait for its supervisor.
     count_bound_ms: Int,
+    /// The looker, which the status supervisor starts beside the sampler; none when there is no
+    /// look file to write.
+    look: Option(LookChild),
+  )
+}
+
+/// The looker as `Settings` holds it, with the type of what the registry lists erased (`Settings`
+/// is not generic): what a reader of the settings can see of it, and how the status supervisor
+/// starts it as a permanent child with the shutdown time it is given (`looker.child`).
+pub type LookChild {
+  LookChild(
+    file: String,
+    period_ms: Int,
+    registry_bound_ms: Int,
+    ask_bound_ms: Int,
+    supervised: fn(Int) -> ChildSpecification(Subject(Tick)),
   )
 }
 

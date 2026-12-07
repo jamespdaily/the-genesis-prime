@@ -165,6 +165,7 @@ pub fn with_health(
             health.watch(tree.Maps, settings.world.map_supervisor),
           ],
           count_bound_ms: 200,
+          look: None,
         )),
       )
   }
