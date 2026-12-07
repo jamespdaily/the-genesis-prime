@@ -815,18 +815,14 @@ pub fn entry_with_tradeskills(
   tradeskills tradeskills: List(store.HeldTradeskill),
   schematics schematics: List(Int),
 ) -> #(List(world_entry.Effect), character.State) {
-  let #(_, loaded) =
-    loaded_with_unset_schematics_and_tradeskills(
+  let #(effects, played, _) =
+    entry_with_stored_rows(
       tables:,
       character:,
-      held: novice_items(character:),
-      unset: [],
-      schematics:,
       tradeskills:,
+      schematics:,
       achievements: [],
     )
-  let Played(character: played, effects:, ..) =
-    played_in(joined_after_the_load(tables:, character:, loaded:))
   #(effects, played)
 }
 
@@ -837,14 +833,33 @@ pub fn entry_with_achievements(
   character character: Character,
   achievements achievements: List(store.HeldAchievement),
 ) -> #(List(world_entry.Effect), character.State, unit_state.State) {
+  entry_with_stored_rows(
+    tables:,
+    character:,
+    tradeskills: [],
+    schematics: [],
+    achievements:,
+  )
+}
+
+/// The play of a character the store holds the novice items and these tradeskills, recipes and
+/// achievement rows for: the entry's effects, in order, the character the entry builds and the
+/// unit it starts.
+fn entry_with_stored_rows(
+  tables tables: table_store.Tables,
+  character character: Character,
+  tradeskills tradeskills: List(store.HeldTradeskill),
+  schematics schematics: List(Int),
+  achievements achievements: List(store.HeldAchievement),
+) -> #(List(world_entry.Effect), character.State, unit_state.State) {
   let #(_, loaded) =
     loaded_with_unset_schematics_and_tradeskills(
       tables:,
       character:,
       held: novice_items(character:),
       unset: [],
-      schematics: [],
-      tradeskills: [],
+      schematics:,
+      tradeskills:,
       achievements:,
     )
   let Played(character: played, unit:, effects:, ..) =
