@@ -258,7 +258,7 @@ fn settings_from_environment() -> Result(Settings, SettingsError) {
     coverage_script: "scripts/workflow/play_service/coverage.sh",
     // The four limits that follow are guesses, not measured (a run took 304 s
     // once, with the compile; a key read is a few git calls; the tool printed
-    // 162,420 and 200,259 bytes):
+    // 162,420 and 184,191 bytes):
     coverage_key_deadline_ms: 10_000,
     coverage_run_deadline_ms: 900_000,
     coverage_interval_ms: 60_000,

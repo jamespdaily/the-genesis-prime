@@ -29,10 +29,14 @@
 //// Gaps: a run starts only while a page is open, so the first open after a new
 //// commit waits for a run of unmeasured length; a restart of the runner or the
 //// dashboard keeps nothing, and the tool runs again, which costs minutes on the
-//// developer's Mac and changes no page text; the text is cut at the cap, and a
-//// password in a form `redaction` does not hide would be kept; the status is raw
-//// (0, 1, 2 and 137 are numbers here), its words and the age are the Coverage
-//// page's.
+//// developer's Mac and changes no page text; a run is kept under the key read
+//// before it, so a checkout that changes while the tool compiles is measured
+//// under the older key until the next tick reads the new key and runs again,
+//// and one that changes and changes back stays kept so until a restart; the
+//// whole output is collected before the text is cut at the cap, so the cap
+//// limits what is kept, not what is read; a password in a form `redaction` does
+//// not hide would be kept; the status is raw (0, 1, 2 and 137 are numbers
+//// here), its words and the age are the Coverage page's.
 
 import gleam/bit_array
 import gleam/int
@@ -154,7 +158,8 @@ pub fn held(state state: State) -> Held {
 pub fn rule(state state: State, event event: Event) -> #(State, List(Effect)) {
   case event {
     PageJoined(first:) -> page_joined(state:, first:)
-    PageLeft(last:) -> #(State(..state, page: !last), [])
+    PageLeft(last: True) -> #(State(..state, page: False), [])
+    PageLeft(last: False) -> #(state, [])
     Ticked ->
       case state.activity, state.page {
         Idle, True -> start_read(state:)
@@ -425,10 +430,10 @@ fn field_of(line line: String, name name: String) -> String {
   |> result.unwrap("")
 }
 
-/// Whether the text is git's name of a commit: 40 hex digits.
+/// Whether the text is git's name of a commit: 40 lower-case hex digits.
 fn is_a_commit(text text: String) -> Bool {
   string.length(text) == 40
   && list.all(string.to_graphemes(text), fn(digit) {
-    string.contains("0123456789abcdefABCDEF", digit)
+    string.contains("0123456789abcdef", digit)
   })
 }

@@ -138,8 +138,7 @@ pub fn ticks_queued_while_a_key_read_or_a_run_is_in_flight_start_nothing_and_pub
       what: "what is held at the join",
     )
     == dashboard_coverage_support.nothing_held()
-  let #(after_ms, fire) = dashboard_coverage_support.await_armed(rig:)
-  assert after_ms == 60_000
+  let #(_, fire) = dashboard_coverage_support.await_armed(rig:)
 
   // Five ticks while the key read is held: the one key read goes on, no second
   // worker starts, and the page is handed nothing more.

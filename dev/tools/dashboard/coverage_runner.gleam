@@ -22,8 +22,9 @@
 //// - A run's worker has the script's port open, and the script ends the tool and
 ////   its group when that port closes (`coverage.sh`), so the end of the worker
 ////   ends the tool. The runner, the factory and the dashboard are rebuilt in one
-////   subtree, the runner first: the runner's end ends the factory, its worker and
-////   the tool before the replacement starts, and the replacement keeps nothing.
+////   subtree, the runner first: the runner's end ends the factory and its worker
+////   before the replacement starts, the script then ends the tool, and the
+////   replacement keeps nothing.
 //// - The runner holds no password: `coverage.sh` reads the play database's from
 ////   `env.sh`, as `control.sh` does.
 ////

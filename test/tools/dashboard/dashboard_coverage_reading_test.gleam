@@ -662,6 +662,19 @@ pub fn coverage_reading_gives_each_event_in_each_state_its_new_state_and_effects
       activity: ReadingKey(id: 0),
       held: dashboard_coverage_support.nothing_held(),
     ))
+
+  // Row 29a: a departure that leaves other pages changes nothing, even when the
+  // runner counts no page (a monitor's end that matched none).
+  check_unchanged(
+    "a page leaves and others stay, with a page counted",
+    from: reading(),
+    event: PageLeft(last: False),
+  )
+  check_unchanged(
+    "a page leaves and others stay, with no page counted",
+    from: fresh(),
+    event: PageLeft(last: False),
+  )
   Nil
 }
 
@@ -714,6 +727,16 @@ pub fn a_key_line_is_read_into_a_key_and_output_that_holds_none_is_refused_with_
       "a commit that is not 40 hex digits",
       finished(text: a_key_line(commit: "abc123", changes: "none"), status: 0),
       Error("the key line's commit is not 40 hex digits: abc123"),
+    ),
+    #(
+      "a commit in upper case, which git does not print",
+      finished(
+        text: a_key_line(commit: string.repeat("A", 40), changes: "none"),
+        status: 0,
+      ),
+      Error(
+        "the key line's commit is not 40 hex digits: " <> string.repeat("A", 40),
+      ),
     ),
     #(
       "a commit of 40 characters that are not all hex digits",
