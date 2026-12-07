@@ -28,6 +28,7 @@ import genesis_prime/character/quest/quest
 import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/character/quest/rotation_essence_reward
 import genesis_prime/character/quest/tool_objective
+import genesis_prime/character/quest/virtual_pane
 import genesis_prime/character/reward/contract_track
 import genesis_prime/character/tradeskill/schematic_book
 import genesis_prime/character/tradeskill/tradeskill_book
@@ -161,6 +162,7 @@ pub fn registry() -> List(Entry) {
     kill_objective.gaps(),
     held_objective.gaps(),
     collect_source.gaps(),
+    virtual_pane.gaps(),
     class_resource.gaps(),
     dash.gaps(),
     sprint.gaps(),

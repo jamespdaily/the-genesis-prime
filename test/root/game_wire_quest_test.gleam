@@ -532,8 +532,10 @@ pub fn twelve_bots_on_fresh_servers_match_the_baseline_and_the_medic_reaches_the
   // QuestObjective 4770, a place script) and 4526 (slot 0, a place script, then a stand-in) as
   // played. It sets aside 3781 (slot 0, a stand-in alone) before it is accepted, since its
   // receivers (Creature2 12959 and 16622) have no spawn row in this world data. It sets
-  // aside 3673, a checklist whose group lists no creature, and 3486, whose slot 1 is a type
-  // 32 objective no creature links. Each Dominion row sets aside quest 5868 before it is
+  // aside 3673, a checklist whose group lists no creature. It plays 3486, whose slot 1 is a
+  // type 32 objective no creature links: the slot counts by the creatures of its reward pane
+  // (`virtual_pane`), and then sets aside 3668 before it is accepted, since its receiver
+  // (Creature2 12737) has no spawn row in this world data. Each Dominion row sets aside quest 5868 before it is
   // accepted, since its receivers (Creature2 26072, 26199, 26200 and 30240) have no spawn,
   // naming all of them, finishes the run instead of stopping there, and finishes at least 3
   // quests after the landing; its only other aside is quest 5867, whose slot 0 is a type 22
@@ -601,14 +603,10 @@ pub fn twelve_bots_on_fresh_servers_match_the_baseline_and_the_medic_reaches_the
             <> " sets aside 3781 before it is accepted, naming Creature2 12959: "
             <> past_the_stand_in.reason
           }
-        let assert [type_32] = sets_aside(3486)
-          as { row.key <> " sets aside quest 3486 once" }
-        assert type_32.slot == Some(1)
-          && string.contains(type_32.reason, "type 32")
+        assert sets_aside(3486) == []
           as {
             row.key
-            <> " stops at the type 32 slot 1 of quest 3486: "
-            <> type_32.reason
+            <> " plays quest 3486: its type 32 slot 1 counts by the creatures of its reward pane, so the bot no longer sets it aside"
           }
         let assert [aside] = sets_aside(3673)
           as { row.key <> " still sets aside the checklist 3673 once" }

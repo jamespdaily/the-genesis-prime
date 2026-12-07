@@ -456,6 +456,19 @@ pub fn alive(pid pid: Int) -> Bool {
   )
 }
 
+/// Ends the process with this id at once, as a test's own cleanup does; a
+/// process that is already gone is no error, so nothing is reported.
+pub fn end_process(pid pid: Int) -> Nil {
+  shellout.command(
+    run: "kill",
+    with: ["-KILL", int.to_string(pid)],
+    in: ".",
+    opt: [],
+  )
+  |> result.replace(Nil)
+  |> result.unwrap(Nil)
+}
+
 /// The text `ps` gives for when process `pid` started, as the lock's owner
 /// record keeps it (blanks collapsed); empty when no such process exists.
 pub fn started_text(pid pid: Int) -> String {
@@ -633,7 +646,7 @@ pub fn calls_with_update_lock_owner(scene: Scene) -> List(#(String, String)) {
 
 /// The lines of a file the fake tool writes one line to for each call, so line n answers
 /// call n.
-fn lines_of(scene: Scene, file: String) -> List(String) {
+pub fn lines_of(scene: Scene, file: String) -> List(String) {
   result.unwrap(simplifile.read(scene.fakes <> "/" <> file), "")
   |> string.split("\n")
   |> list.filter(fn(line) { line != "" })
