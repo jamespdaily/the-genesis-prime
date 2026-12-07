@@ -16,7 +16,8 @@ select
   base_faction_id,
   coalesce(page_url, '') as page_url,
   coalesce(captured, '') as captured,
-  facing_guess
+  facing_guess,
+  location_guess_of
 from spawn
 where import_id is not null and retired_by_import is null
 order by creature_id, world_id, x, z;

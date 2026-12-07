@@ -3825,6 +3825,56 @@ pub fn the_report_deadline_is_per_pull_and_a_superseded_pulls_deadline_fires_for
   Nil
 }
 
+/// What an out of a save is to the shell, in one word: a cancel, a deadline start, a tell to the
+/// unit, an ask, a log, or the end of the save (`SaveDone`, with which an end of the connection
+/// goes on); `other` is an out that ends a step in a way the end's save has no use for.
+fn a_save_out_word(out: Out) -> String {
+  case out {
+    character_rule.CancelsReportDeadline(..) -> "cancel"
+    character_rule.StartsReportDeadline(..) -> "deadline"
+    ToUnit(unit_message.ReportNow(..)) -> "tell"
+    Ask(..) -> "ask"
+    Log(..) -> "log"
+    SaveDone(then: after_save.Leaving(..)) -> "end"
+    _ -> "other"
+  }
+}
+
+pub fn a_save_of_an_end_returns_only_effects_the_shell_carries_out_in_every_state_of_the_pull_test() -> Nil {
+  use <- owned_test.run(20_000)
+  // `pull` and `final` give the outs of `Save(Leaving)`; the shell (`connection/state.saving`)
+  // carries them out in the order given.
+  let #(entered, rules) = driver.a_player_with(quests: [])
+  let #(pulling, _) =
+    driver.steps(state: entered.character, rules:, messages: [periodic_save])
+  let ended = State(..entered.character, unit_ended: True)
+  let rows = [
+    #("no pull out", entered.character, ["deadline", "tell"], [1]),
+    #("a pull out", pulling, ["cancel", "deadline", "tell"], [2]),
+    #("the unit ended with a report held", ended, ["ask"], []),
+    #(
+      "the unit ended with none (a state the shell does not reach: the entry holds one)",
+      State(..ended, report: None),
+      ["log", "end"],
+      [],
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let #(name, state, words, pulls) = row
+    let #(_, outs) =
+      driver.steps(state:, rules:, messages: [
+        character_message.Save(then: after_save.Leaving(notice: None)),
+      ])
+    assert list.map(outs, a_save_out_word) == words
+      as {
+        name
+        <> ": a cancel, a deadline start, a tell, an ask or a log, in the order the pull gives"
+      }
+    assert pulls_of(outs:) == pulls
+      as { name <> ": the pull is numbered by the character's own count" }
+  })
+}
+
 pub fn a_pull_starts_the_report_deadline_and_an_answer_cancels_it_test() -> Nil {
   use <- owned_test.run(20_000)
   let #(entered, rules) = driver.a_player_with(quests: [])

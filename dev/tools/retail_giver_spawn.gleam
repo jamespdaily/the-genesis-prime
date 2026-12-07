@@ -48,7 +48,7 @@ import gleam/dict.{type Dict}
 import gleam/float
 import gleam/int
 import gleam/list
-import gleam/option.{None}
+import gleam/option.{type Option, None, Some}
 import gleam/order
 import gleam/result
 import gleam/set
@@ -415,6 +415,32 @@ fn stand_of(
   )
 }
 
+/// The mark of a stand whose page lists this many locations: the count when it is two or more,
+/// else none. A page of several locations has no place of its own, so the stand at the first is
+/// a guess, "location 1 of N".
+pub fn location_mark(locations locations: Int) -> Option(Int) {
+  use <- bool.guard(locations < 2, None)
+  Some(locations)
+}
+
+/// The mark of the stand that serves this quest: none when no stand does.
+pub fn quest_mark(
+  stands stands: List(Stand),
+  quest_id quest_id: Int,
+) -> Option(Int) {
+  case list.find(stands, fn(stand) { list.contains(stand.quests, quest_id) }) {
+    Ok(stand) -> location_mark(locations: stand.locations)
+    Error(Nil) -> None
+  }
+}
+
+/// The stands that carry a mark and the stands that do not.
+pub fn by_mark(stands stands: List(Stand)) -> #(List(Stand), List(Stand)) {
+  list.partition(stands, fn(stand) {
+    location_mark(locations: stand.locations) != None
+  })
+}
+
 /// The quests of the client's tables that a creature gives, with their zones' names: each
 /// Quest2 row some Creature2 row lists in `questIdGiven00` to 24. `zone_ids` holds each Quest2
 /// row's WorldZone id (0 when it names none) by quest id and `zone_names` the WorldZone name
@@ -496,7 +522,8 @@ pub type Crowd {
 }
 
 /// One creature the plan stands at a place that another creature of the plan stands at too: its
-/// name text (trimmed), the world and place, and the quests it serves there.
+/// name text (trimmed), the world and place, the quests it serves there and how many locations
+/// its page lists.
 pub type Standing {
   Standing(
     creature_id: Int,
@@ -505,6 +532,7 @@ pub type Standing {
     x: Float,
     z: Float,
     quests: List(Int),
+    locations: Int,
   )
 }
 
@@ -630,6 +658,7 @@ fn stacked(inputs inputs: Inputs, places places: List(List(Stand))) -> Stacked {
         x: stand.row.x,
         z: stand.row.z,
         quests: stand.quests,
+        locations: stand.locations,
       )
     })
       |> list.sort(by: compare_standings),

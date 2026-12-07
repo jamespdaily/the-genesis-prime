@@ -516,9 +516,26 @@ pub fn twelve_bots_on_fresh_servers_match_the_baseline_and_the_medic_reaches_the
       measured
     })
   // The check's summary prints each line that starts with `bot_measure `.
-  list.each(string.split(bot_measure.table(measured), "\n"), fn(line) {
+  let assert Ok(table) = bot_measure.table(measured)
+    as "no quest set aside holds words the table cannot print"
+  list.each(string.split(table, "\n"), fn(line) {
     io.println("bot_measure table\t" <> line)
   })
+  // What blocks the bots follows the table: a line for each kind of quest set aside, most rows
+  // blocked first. Each line is one line, so the prefix the check looks for starts it. Both are
+  // printed before the baseline is read, so a baseline that does not parse still has the lines
+  // to record it from.
+  let blocked_lines =
+    bot_measure.blocked_table(bot_measure.blocked_by(measured))
+  list.each(blocked_lines, fn(line) {
+    assert line != "" && !string.contains(line, "\n")
+      as { "a blocked line is one line: " <> string.inspect(line) }
+    io.println("bot_measure blocked\t" <> line)
+  })
+  let assert Ok(text) = simplifile.read(baseline_file)
+    as "the committed baseline is readable"
+  let assert Ok(baseline) = bot_measure.parse_baseline(text)
+    as "the committed baseline parses"
   list.each(["Medic Exile", "Medic Dominion"], fn(key) {
     assert list.any(measured, fn(row) {
       row.key == key
@@ -662,10 +679,6 @@ pub fn twelve_bots_on_fresh_servers_match_the_baseline_and_the_medic_reaches_the
   // unit dead and no choice sent, and each of the five rows below, whose unit dies to a
   // level-3 creature, finishes more than 1 quest after the landing or ends with the stop of
   // a unit that died three times on one quest.
-  let assert Ok(text) = simplifile.read(baseline_file)
-    as "the committed baseline is readable"
-  let assert Ok(baseline) = bot_measure.parse_baseline(text)
-    as "the committed baseline parses"
   let death_rows = [
     "Warrior Exile",
     "ESPer Exile",
@@ -722,4 +735,9 @@ pub fn twelve_bots_on_fresh_servers_match_the_baseline_and_the_medic_reaches_the
   // The baseline last: the checks above name the cause of a difference before this one lists it.
   let failures = bot_measure.compare(baseline:, measured:, rows:)
   assert failures == [] as { string.join(failures, "\n") }
+  // What blocks the bots is what the baseline's rows block, kinds, rows and stops alike; the
+  // gate above decides pass or fail, so a difference in the lines is named there first.
+  assert blocked_lines
+    == bot_measure.blocked_table(bot_measure.blocked_by(baseline))
+    as "the blocked lines hold the baseline's kinds, rows blocked and stops, most rows first"
 }
