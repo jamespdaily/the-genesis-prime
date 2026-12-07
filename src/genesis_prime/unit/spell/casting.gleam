@@ -461,6 +461,7 @@ fn world_cast(
         race_id: entered.identity.race_id,
         faction:,
         place: movement.place(state: entered.movement),
+        level: unit_state.level_of(entered:),
       ),
       now_ms: now.monotonic_ms,
       link_of: link_of(

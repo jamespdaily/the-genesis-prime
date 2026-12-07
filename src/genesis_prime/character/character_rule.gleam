@@ -121,7 +121,9 @@ import genesis_prime/data/message/vendor_buyback
 import genesis_prime/data/message/vendor_purchase as vendor_purchase_message
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/currency_type
-import genesis_prime/data/table/id.{type Item2Id, CurrencyTypeId, Item2Id}
+import genesis_prime/data/table/id.{
+  type Item2Id, type TradeskillId, CurrencyTypeId, Item2Id,
+}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/game_number.{type GameNumbers}
 import genesis_prime/data/world/start_place.{type Place}
@@ -1255,8 +1257,8 @@ fn forwarded(
     intent_character.BuyBack(back:) ->
       bought_back(state:, rules:, now:, seq:, facts:, back:)
     intent_character.Sale(asked:) -> sold(state:, rules:, seq:, facts:, asked:)
-    intent_character.TradeskillLearn(learn_id:, replaced_id:) ->
-      tradeskill_taken(state:, rules:, seq:, learn_id:, replaced_id:)
+    intent_character.TradeskillLearn(learn:, replaced:) ->
+      tradeskill_taken(state:, rules:, seq:, learn:, replaced:)
     intent_character.Chat(..) ->
       panic as "the chat is the character's own and is not forwarded by the unit"
   }
@@ -1938,7 +1940,12 @@ fn standing_of(
   let assert Ok(faction) =
     player_faction.faction_of(faction_id: state.loaded.faction_id)
     as "a character's faction is Exile or Dominion (start_place)"
-  interaction_player.Player(race_id: state.loaded.race_id, faction:, place:)
+  interaction_player.Player(
+    race_id: state.loaded.race_id,
+    faction:,
+    place:,
+    level: state.loaded.level,
+  )
 }
 
 /// The log lines and the frames of a trade rule's effects, in order: a 0x106 for a refusal.
@@ -1963,8 +1970,10 @@ fn trade_effects(
   )
 }
 
-/// A request to talk to a unit: the dialog or the vendor's window opens, and a talk to a creature
-/// an objective names is counted, after the dialog is opened.
+/// A request to talk to a unit: the dialog or the vendor's window opens (a tradeskill trainer's window
+/// is the client's own, so the server sends nothing), and a talk to a creature an objective names
+/// is counted, after the dialog is opened. The result sets both windows, so a vendor's and a
+/// trainer's are never open together.
 fn talked(
   state state: State,
   rules rules: Rules,
@@ -1991,12 +2000,13 @@ fn talked(
       talk_targets: objective.talk_targets(log: state.quests, tables:),
       logged: state.logged,
     )
-  let state =
-    State(..state, logged: taken.logged, vendor: case taken.window {
-      interaction.Opens(opened:) -> Some(opened)
-      interaction.Closes -> None
-      interaction.Keeps -> state.vendor
-    })
+  let #(vendor, trainer) = case taken.window {
+    interaction.Opens(opened:) -> #(Some(opened), None)
+    interaction.OpensTrainer(opened:) -> #(None, Some(opened))
+    interaction.Closes -> #(None, None)
+    interaction.Keeps -> #(state.vendor, state.trainer)
+  }
+  let state = State(..state, logged: taken.logged, vendor:, trainer:)
   let #(state, logs, frames, told) =
     list.fold(taken.effects, #(state, [], [], quiet), fn(so_far, effect) {
       let #(state, logs, frames, told) = so_far
@@ -3088,16 +3098,17 @@ fn tradeskill_taken(
   state state: State,
   rules rules: Rules,
   seq seq: Int,
-  learn_id learn_id: Int,
-  replaced_id replaced_id: Int,
+  learn learn: TradeskillId,
+  replaced replaced: Option(TradeskillId),
 ) -> #(State, List(Out)) {
-  let named = "the learn of the tradeskill " <> int.to_string(learn_id)
+  let named = "the learn of the tradeskill " <> int.to_string(learn.value)
   case
     tradeskill_book.learn(
       book: state.tradeskills,
       tables: rules.tables,
-      tradeskill_id: learn_id,
-      replaced_id:,
+      tradeskill_id: learn.value,
+      replaced_id: option.map(replaced, fn(id) { id.value })
+        |> option.unwrap(0),
     )
   {
     tradeskill_book.Learned(changes:, ..) ->

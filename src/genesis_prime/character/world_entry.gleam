@@ -1281,6 +1281,7 @@ pub fn joined(
               standings:,
               account_currencies:,
               vendor: None,
+              trainer: None,
               buyback:,
               experience:,
               quests:,

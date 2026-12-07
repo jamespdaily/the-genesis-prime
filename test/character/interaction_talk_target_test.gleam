@@ -155,6 +155,7 @@ fn taken_in(
       race_id: id.RaceId(3),
       faction: player_faction.Exile,
       place: connection_support.entry_place(),
+      level: 1,
     ),
     facts: facts_support.at(picture:, now_ms: 0),
     tables:,

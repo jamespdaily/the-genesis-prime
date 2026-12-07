@@ -9,9 +9,9 @@ import genesis_prime/platform/login/guid
 import genesis_prime/platform/service/service.{ToWorker}
 import genesis_prime/platform/store/store.{
   type AccountId, AccountId, BuyFromVendor, CharacterCreated, CharacterLoaded,
-  CreateCharacter, Created, DeleteItem, ForSelect, ForWorld, LoadCharacter,
-  LookEntry, MergeItems, MoveItems, NewCharacter, Select, SellToVendor,
-  SetCurrency, SpendItem, SplitItem, TurnInQuest, World,
+  CreateCharacter, Created, DeleteItem, ForSelect, ForWorld, HeldTradeskill,
+  LoadCharacter, LookEntry, MergeItems, MoveItems, NewCharacter, Select,
+  SellToVendor, SetCurrency, SpendItem, SplitItem, TurnInQuest, World,
 }
 import genesis_prime/platform/store/worker
 import gleam/dynamic/decode
@@ -368,6 +368,28 @@ pub fn recipes_of(
 ) -> List(Int) {
   let assert Ok(returned) = recipes_read(pool:, character_id:)
     as "the recipe rows were read"
+  returned.rows
+}
+
+/// The tradeskill rows the character holds, in tradeskill id order, read straight from the
+/// database.
+pub fn tradeskills_of(
+  pool pool: pog.Connection,
+  character_id character_id: Int,
+) -> List(store.HeldTradeskill) {
+  let assert Ok(returned) =
+    pog.query(
+      "select tradeskill_id, experience, active from character_tradeskill where character_id = $1 order by 1",
+    )
+    |> pog.parameter(pog.int(character_id))
+    |> pog.returning({
+      use tradeskill_id <- decode.field(0, decode.int)
+      use experience <- decode.field(1, decode.int)
+      use active <- decode.field(2, decode.bool)
+      decode.success(HeldTradeskill(tradeskill_id:, experience:, active:))
+    })
+    |> pog.execute(pool)
+    as "the tradeskill rows were read"
   returned.rows
 }
 

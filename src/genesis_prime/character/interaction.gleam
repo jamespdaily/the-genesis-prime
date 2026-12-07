@@ -63,6 +63,7 @@
 //// - **A log line** is a warning the first time its reason is met on the connection
 ////   and a debug line after, so a client that repeats a click is not a flood.
 
+import genesis_prime/character/tradeskill/tradeskill_trainer
 import genesis_prime/character/vendor/vendor.{type Vendor, type Vendors}
 import genesis_prime/data/gap
 import genesis_prime/data/message/dialog_responses_shown.{
@@ -113,12 +114,16 @@ pub type Effect {
   RefuseVendor(unit_id: Int, code: Int)
 }
 
-/// What a message does to the vendor window the player has open, which a purchase
-/// is made from (genesis_prime/character/vendor/vendor_purchase).
+/// What a message does to the window the player has open: a vendor's, which a purchase
+/// is made from (genesis_prime/character/vendor/vendor_purchase), or a tradeskill
+/// trainer's, which a learn is taken from (genesis_prime/character/tradeskill/tradeskill_trainer).
+/// The client has one interaction at a time, so one result sets both.
 pub type Window {
   /// The vendor's window is open on this unit.
   Opens(opened: vendor.Opened)
-  /// The player has no vendor window open.
+  /// The tradeskill trainer's window is open on this unit.
+  OpensTrainer(opened: tradeskill_trainer.Opened)
+  /// The player has no window open.
   Closes
   /// The window is as it was.
   Keeps
