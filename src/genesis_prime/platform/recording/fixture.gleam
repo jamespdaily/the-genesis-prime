@@ -9,7 +9,9 @@
 ////   characters and the items, currencies, quests and action slots those
 ////   characters hold, never the rest of the database, and every column of the six
 ////   tables but
-////   `created_at`, which no flow reads. The ability tiers and the AMPs a character holds
+////   `created_at`, which no flow reads, and a character's `last_saved_at`, which a
+////   replay would start at the apply of the fixture and not at the recording, so
+////   a character would enter with away time that was never lived. The ability tiers and the AMPs a character holds
 ////   (`character_ability_tier`, `character_action_amp`) are not kept (a gap, listed in `gaps`). The ids and an item's guid are identity
 ////   columns, so each insert overrides its own. A statement after the rows of each table sets its
 ////   sequence to where the live database's stood (its last value and whether it
@@ -307,7 +309,7 @@ fn character_statement(row: sql.CharactersOfAccountsNamedRow) -> String {
       "gender", "race_id", "class_id", "faction_id", "level", "path", "world_id",
       "world_zone_id", "position_x", "position_y", "position_z", "rotation_yaw",
       "rotation_pitch", "rotation_roll", "look_labels", "look_values", "bones",
-      "needs_rename", "health", "experience", "bind_point_id",
+      "needs_rename", "health", "experience", "bind_point_id", "rest_experience",
     ],
     values: [
       int.to_string(row.character_id),
@@ -336,6 +338,7 @@ fn character_statement(row: sql.CharactersOfAccountsNamedRow) -> String {
       nullable(row.health, int.to_string),
       nullable(row.experience, int.to_string),
       int.to_string(row.bind_point_id),
+      int.to_string(row.rest_experience),
     ],
   )
 }
