@@ -2,7 +2,9 @@
 //// come from the measurements on issue 1805 (comment "Design", "Failures of the write
 //// itself"): with the file server held, `read_file_info`, `filelib:ensure_path` and
 //// `file:rename` blocked while a raw write did not, and `simplifile_erl.erl` makes `write`
-//// the one raw call. Each case is planted once in a made-up file.
+//// the one raw call; and from this step's measurement on OTP 29.1.3, that `prim_file:rename/2`
+//// returned with the server held (`look_file_test`). Each case is planted once in a made-up
+//// file.
 
 import code_rule/health_file_server
 import code_rule/planted
@@ -136,6 +138,47 @@ pub fn no_health_module_calls_the_file_server_or_renames_a_file_test() -> Nil {
     ])
   assert planted.lines(health_file_server.breaches(erlang)) == [5, 6, 7, 11]
     as "a call or fun reference of file, filelib or prim_file is a breach; a comment, a string and another module are not"
+
+  let renames =
+    planted.file(health <> ".erl", [
+      "-module(planted_health_ffi).",
+      "-export([go/2, twice/2, referred/0, other/1, stops/1]).",
+      "",
+      "go(From, To) ->",
+      "    prim_file:rename(From, To).",
+      "",
+      "twice(From, To) -> prim_file:rename(From, To), prim_file:delete(From).",
+      "",
+      "referred() ->",
+      "    fun prim_file:rename/2.",
+      "",
+      "other(From) ->",
+      "    file:rename(From, \"b\"),",
+      "    prim_file:rename(From, \"c\").",
+    ])
+  assert planted.lines(health_file_server.breaches(renames)) == [7, 13]
+    as "prim_file:rename is allowed, called or referred to; another call on its line, and file:rename, are not"
+
+  let stops =
+    planted.file(health <> ".erl", [
+      "-module(planted_health_ffi).",
+      "go(From, To) ->",
+      "    prim_file:rename(From, To),",
+      "    \"never closed.",
+    ])
+  assert planted.lines(health_file_server.breaches(stops)) != []
+    as "text that does not scan is a breach, whatever it calls"
+
+  let renamed_in_gleam =
+    planted.file(health <> ".gleam", [
+      "@external(erlang, \"prim_file\", \"rename\")",
+      "fn rename(from: String, to: String) -> Nil",
+      "",
+      "@external(erlang, \"prim_file\", \"delete\")",
+      "fn delete(path: String) -> Nil",
+    ])
+  assert list.length(health_file_server.breaches(renamed_in_gleam)) == 2
+    as "a Gleam external to prim_file is a breach, rename too: its result is no Gleam value"
 
   // The real folder holds Gleam and Erlang files, so the rule cannot pass by finding nothing.
   let gleam_files =

@@ -14,6 +14,7 @@ import gleam/erlang/atom.{type Atom}
 import gleam/erlang/process.{type Pid}
 import gleam/otp/system
 import gleam/string
+import root/ask_support
 import simplifile
 import support/already_there
 import support/event_wait
@@ -181,22 +182,6 @@ pub fn a_stale_sibling_from_a_killed_write_is_replaced_by_the_next_write_test() 
 @external(erlang, "erlang", "whereis")
 fn registered(name: Atom) -> Pid
 
-/// Resumes `server` when `owner` ends, so a test that ends with the hold still on cannot leave
-/// the node's file server suspended for the tests that run after it.
-fn resume_when_owner_ends(server: Pid, owner: Pid) -> Nil {
-  let _guardian =
-    process.spawn_unlinked(fn() {
-      let _down =
-        process.new_selector()
-        |> process.select_specific_monitor(process.monitor(owner), fn(down) {
-          down
-        })
-        |> process.selector_receive_forever
-      system.resume(server)
-    })
-  Nil
-}
-
 /// Source: measured on OTP 29.1.3 (issue 1805's "Failures of the write itself" and this step's
 /// own measurement): with `file_server_2` suspended, a raw write and `prim_file:rename/2`
 /// return, and `file:rename/2` and `file:read_file_info/1` wait for the server (`file.erl`
@@ -205,10 +190,10 @@ fn resume_when_owner_ends(server: Pid, owner: Pid) -> Nil {
 /// The test holds this node's file server only between the hold and the resume below, and
 /// ends the hold at the first of two events: the write has ended, or its call waits in the
 /// held server's mailbox. So no wait in it is open on the write, and a write that needs the
-/// server fails at once instead of waiting. A guardian resumes the server if the test process
-/// ends first. The control is a probe's file call, which must wait in the held server, so the
-/// write cannot pass by the hold being no hold. The helpers run once before the hold, so no
-/// module is loaded from disk while it lasts.
+/// server fails at once instead of waiting. A guardian (`ask_support.guard_with`) resumes the
+/// server if the test process ends first. The control is a probe's file call, which must wait
+/// in the held server, so the write cannot pass by the hold being no hold. The helpers run
+/// once before the hold, so no module is loaded from disk while it lasts.
 pub fn a_write_completes_while_the_nodes_file_server_is_held_test() -> Nil {
   use <- owned_test.run(30_000)
   recording_support.in_folder(fn(folder) {
@@ -229,7 +214,7 @@ pub fn a_write_completes_while_the_nodes_file_server_is_held_test() -> Nil {
     )
 
     let server = registered(atom.create("file_server_2"))
-    resume_when_owner_ends(server, process.self())
+    ask_support.guard_with(server, fn() { system.resume(server) })
     system.suspend(server)
 
     let probe_done = process.new_subject()

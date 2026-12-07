@@ -6,8 +6,12 @@
 ////
 //// ```
 //// write(file, text) ─▶ simplifile.write(file <> ".tmp", text) ─▶ rename(file <> ".tmp", file)
+////                      (a raw write, in the caller)               (`prim_file`, in the caller)
 //// ```
 ////
+//// - Neither call asks the node's file server, so a mount that hangs holds this process and
+////   never the node's other file calls (measured: `look_file_test`, "a write completes while
+////   the node's file server is held"; `simplifile.rename` is `file:rename`, which waits for it).
 //// - The sibling's name is fixed, so a write killed in the middle leaves a file that the next
 ////   write opens with truncation and replaces, and the folder never holds more than the file
 ////   and its sibling.
@@ -23,5 +27,10 @@ import simplifile.{type FileError}
 pub fn write(file file: String, text text: String) -> Result(Nil, FileError) {
   let sibling = file <> ".tmp"
   use Nil <- result.try(simplifile.write(sibling, text))
-  simplifile.rename(sibling, file)
+  rename(from: sibling, to: file)
 }
+
+/// Moves the file at `from` onto the name `to` in one step, as `simplifile.rename` does and
+/// with the errors it gives, without the node's file server.
+@external(erlang, "genesis_prime_health_ffi", "rename")
+fn rename(from from: String, to to: String) -> Result(Nil, FileError)
