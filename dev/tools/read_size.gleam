@@ -2,6 +2,8 @@
 //// rows than half of the active ones is a changed input or an unread record, not a
 //// changed record.
 
+import gleam/bool
+
 /// A read that gives fewer rows than this share of the active rows, in percent, is
 /// refused.
 pub const smallest_read_percent = 50
@@ -12,8 +14,24 @@ pub fn check(
   active active: Int,
   writing writing: Int,
 ) -> Result(Nil, #(Int, Int)) {
-  case active > 0 && writing * 100 < active * smallest_read_percent {
-    True -> Error(#(writing, active))
-    False -> Ok(Nil)
-  }
+  use <- bool.guard(
+    active <= 0 || writing * 100 >= active * smallest_read_percent,
+    Ok(Nil),
+  )
+  Error(#(writing, active))
+}
+
+/// `check` over what a comparison of the active rows with the incoming ones counted: the active
+/// rows are those that changed, went or stayed, and the rows to write are those that are new,
+/// changed or stayed.
+pub fn check_comparison(
+  inserted inserted: Int,
+  changed changed: Int,
+  retired retired: Int,
+  unchanged unchanged: Int,
+) -> Result(Nil, #(Int, Int)) {
+  check(
+    active: changed + retired + unchanged,
+    writing: inserted + changed + unchanged,
+  )
 }

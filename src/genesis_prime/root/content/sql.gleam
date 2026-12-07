@@ -676,6 +676,7 @@ pub type LoadSpawnPageRow {
 /// One page of the spawn table, with each row's health (stat 0) and level (stat 10)
 /// when the row has them: at most $3 rows, in world and id order, that follow the key
 /// ($1 world id, $2 id) in that order (0 and 0 for the first page, as no row has either).
+/// A row a run of the quest giver import retired is not read.
 /// The load reads the table page by page (genesis_prime/root/content/spawn), so no query's
 /// time grows with the table. The selection of which rows start runs on the rows, not in SQL.
 ///
@@ -734,6 +735,7 @@ pub fn load_spawn_page(
   "-- One page of the spawn table, with each row's health (stat 0) and level (stat 10)
 -- when the row has them: at most $3 rows, in world and id order, that follow the key
 -- ($1 world id, $2 id) in that order (0 and 0 for the first page, as no row has either).
+-- A row a run of the quest giver import retired is not read.
 -- The load reads the table page by page (genesis_prime/root/content/spawn), so no query's
 -- time grows with the table. The selection of which rows start runs on the rows, not in SQL.
 select
@@ -762,6 +764,7 @@ left join spawn_stat as health
 left join spawn_stat as level
   on level.spawn_id = spawn.id and level.stat = 10
 where (spawn.world_id, spawn.id) > ($1::int, $2::int)
+  and spawn.retired_by_import is null
 order by spawn.world_id, spawn.id
 limit $3::int;
 "
@@ -835,6 +838,7 @@ select
   spawn_route.offset_z
 from spawn_route
 join spawn on spawn.id = spawn_route.spawn_id
+where spawn.retired_by_import is null
 order by spawn_route.spawn_id;
 "
   |> pog.query

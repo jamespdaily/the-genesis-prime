@@ -254,17 +254,7 @@ fn write(
     deadline_ms: statements * dev_database.default_timeout_ms,
     work: fn(tx) { in_transaction(tx:, incoming:, input_sha256:, mode:) },
   )
-  |> result.map_error(fn(failure) {
-    case failure {
-      dev_database.Undone(failure) -> failure
-      dev_database.NoConnection -> Database(dev_database.DatabaseDown)
-      dev_database.Failed(error) -> stopped(error)
-      dev_database.NotAPool ->
-        Database(dev_database.NotChanged(
-          "the import needs a pool of connections, not one connection",
-        ))
-    }
-  })
+  |> result.map_error(dev_database.error_of(_, wrap: Database))
 }
 
 /// The transaction's work: compares, checks the size of the read and, unless it is a dry
@@ -362,9 +352,11 @@ fn stopped(error: pog.QueryError) -> Failure {
 /// Refuses a read that writes fewer lists than `read_size.smallest_read_percent` of the active
 /// lists; a table with no active list passes.
 fn read_is_large_enough(counts counts: Counts) -> Result(Nil, Failure) {
-  read_size.check(
-    active: counts.changed + counts.retired + counts.unchanged,
-    writing: counts.inserted + counts.changed + counts.unchanged,
+  read_size.check_comparison(
+    inserted: counts.inserted,
+    changed: counts.changed,
+    retired: counts.retired,
+    unchanged: counts.unchanged,
   )
   |> result.map_error(fn(sizes) {
     ReadTooSmall(writing: sizes.0, active: sizes.1)

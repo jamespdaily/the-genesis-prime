@@ -15,5 +15,6 @@ select
     where l.creature_id = s.creature_id and l.retired_by_import is null and l.rank_guess
   ) as has_guess
 from spawn as s
+where s.retired_by_import is null
 group by s.creature_id, s.entity_type
 order by s.creature_id, s.entity_type;
