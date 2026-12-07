@@ -16,6 +16,8 @@ import genesis_prime/data/message/action_set_save.{type ActionSetSave}
 import genesis_prime/data/message/quest_turn_in.{type QuestTurnIn}
 import genesis_prime/data/message/vendor_buyback.{type VendorBuyback}
 import genesis_prime/data/message/vendor_purchase.{type VendorPurchase}
+import genesis_prime/data/table/id.{type TradeskillId}
+import gleam/option.{type Option}
 
 /// A message the character takes, with what it says.
 pub type Intent {
@@ -37,6 +39,7 @@ pub type Intent {
   BuyBack(back: VendorBuyback)
   /// 0x0166 or 0x0167, the sale to the open vendor.
   Sale(asked: vendor_sale.Asked)
-  /// 0x0857, the learn of the tradeskill `learn_id`, dropping `replaced_id` (0 for none).
-  TradeskillLearn(learn_id: Int, replaced_id: Int)
+  /// 0x0857, the learn of the tradeskill `learn`, dropping `replaced` (none when the client
+  /// sent 0).
+  TradeskillLearn(learn: TradeskillId, replaced: Option(TradeskillId))
 }

@@ -125,7 +125,6 @@ pub fn the_login_list_gaps_are_listed_with_their_reason_test() -> Nil {
     #("path log", "PathEpisode"),
     #("collectibles", "the client waits for no message"),
     #("costume", "decompile of it failed"),
-    #("professions", "a tradeskill step owns it"),
     #("display name", "no account name"),
   ]
   list.each(rows, fn(row) {

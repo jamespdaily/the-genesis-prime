@@ -89,6 +89,7 @@ import genesis_prime/data/message/statistic_event.{type StatisticEvent}
 import genesis_prime/data/message/stuck_recall.{type StuckRecall}
 import genesis_prime/data/message/terrain_loaded.{type TerrainLoaded}
 import genesis_prime/data/message/trade_cancel.{type TradeCancel}
+import genesis_prime/data/message/tradeskill_learn.{type TradeskillLearn}
 import genesis_prime/data/message/vendor_buyback.{type VendorBuyback}
 import genesis_prime/data/message/vendor_purchase.{type VendorPurchase}
 import genesis_prime/data/message/vendor_sale.{type VendorSale}
@@ -173,6 +174,7 @@ pub type ClientMessage {
   VendorSale(message: VendorSale)
   VendorBuyback(message: VendorBuyback)
   VendorSellJunk(message: VendorSellJunk)
+  TradeskillLearn(message: TradeskillLearn)
 }
 
 /// Why a body is not a message the client sends.
@@ -331,6 +333,8 @@ pub fn decode(
     0x0166 -> decoded(body, message_id, vendor_sale.decode, VendorSale)
     0x00BB -> decoded(body, message_id, vendor_buyback.decode, VendorBuyback)
     0x0167 -> decoded(body, message_id, vendor_sell_junk.decode, VendorSellJunk)
+    0x0857 ->
+      decoded(body, message_id, tradeskill_learn.decode, TradeskillLearn)
     _ -> Error(UnknownMessage(message_id:))
   }
 }
@@ -413,6 +417,7 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     VendorSale(message:) -> vendor_sale.encode(message)
     VendorBuyback(message:) -> vendor_buyback.encode(message)
     VendorSellJunk(message:) -> vendor_sell_junk.encode(message)
+    TradeskillLearn(message:) -> tradeskill_learn.encode(message)
   }
 }
 
@@ -492,6 +497,7 @@ pub fn message_id(message: ClientMessage) -> Int {
     VendorSale(..) -> vendor_sale.message_id
     VendorBuyback(..) -> vendor_buyback.message_id
     VendorSellJunk(..) -> vendor_sell_junk.message_id
+    TradeskillLearn(..) -> tradeskill_learn.message_id
   }
 }
 
@@ -571,6 +577,7 @@ pub fn name(message: ClientMessage) -> String {
     VendorSale(..) -> "vendor_sale"
     VendorBuyback(..) -> "vendor_buyback"
     VendorSellJunk(..) -> "vendor_sell_junk"
+    TradeskillLearn(..) -> "tradeskill_learn"
   }
 }
 

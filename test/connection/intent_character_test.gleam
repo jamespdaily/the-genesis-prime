@@ -38,13 +38,16 @@ import genesis_prime/data/message/quest_track.{QuestTrack}
 import genesis_prime/data/message/quest_turn_in.{QuestTurnIn}
 import genesis_prime/data/message/send_chat_line.{SendChatLine}
 import genesis_prime/data/message/send_whisper.{SendWhisper}
+import genesis_prime/data/message/tradeskill_learn.{TradeskillLearn}
 import genesis_prime/data/message/vendor_buyback.{VendorBuyback}
 import genesis_prime/data/message/vendor_purchase.{VendorPurchase}
 import genesis_prime/data/message/vendor_sale.{VendorSale} as vendor_sale_message
 import genesis_prime/data/message/vendor_sell_junk.{VendorSellJunk}
+import genesis_prime/data/table/id.{TradeskillId}
 import genesis_prime/link/routing.{InsideWorldMessage}
 import gleam/int
 import gleam/list
+import gleam/option.{None, Some}
 import gleam/result
 import tools/owned_test
 
@@ -272,6 +275,19 @@ fn rows() -> List(Row) {
       NothingToCut,
       "0x0167, sell junk: the body is empty",
     ),
+    Row(
+      0x0857,
+      bit_stream.must(
+        TradeskillLearn(learn_id: 13, replaced_id: 12),
+        tradeskill_learn.encode,
+      ),
+      character.TradeskillLearn(
+        learn: TradeskillId(13),
+        replaced: Some(TradeskillId(12)),
+      ),
+      Refused,
+      "0x0857, learn tradeskill 13 and drop 12",
+    ),
   ]
 }
 
@@ -296,6 +312,16 @@ pub fn every_row_of_the_routing_table_the_character_owns_decodes_to_its_intent_o
       }
     }
   })
+  // A dropped id of 0 is none.
+  assert intent.for_character(
+      message_id: 0x0857,
+      body: bit_stream.must(
+        TradeskillLearn(learn_id: 13, replaced_id: 0),
+        tradeskill_learn.encode,
+      ),
+    )
+    == Ok(character.TradeskillLearn(learn: TradeskillId(13), replaced: None))
+    as "0x0857 with a dropped id of 0 names no tradeskill to drop"
   // The rows are the table's rows of the character, no more and no fewer.
   let owned =
     routing.message_ids(arrival: InsideWorldMessage)

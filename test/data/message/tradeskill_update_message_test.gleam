@@ -13,11 +13,13 @@
 ////   names them `property_proficiency_flags`, `talent_points` and `tradeskill_talent_tier_ids`
 ////   times ten; the client does not confirm the names.
 ////
-//// Gap: no vector is a client's or a recording's bytes: the client's reader was not run in an
-//// emulator to make one, so none exists. The live sitting of this step shows the client taking the
-//// 0x860.
+//// Gap: no vector holds a 0x860 body on its own. The client's run of the 0x856 reader
+//// (`vector.opcode.0x856.body`) calls the same record reader 0x1400a3850 on two records, and
+//// `professions_list_message_test` checks that record's fields against this message's. The live
+//// sitting of this step shows the client taking the 0x860.
 
 import genesis_prime/character/tradeskill/tradeskill_book
+import genesis_prime/data/message/profession_entry.{ProfessionEntry}
 import genesis_prime/data/message/tradeskill_update.{TradeskillUpdate}
 import genesis_prime/platform/socket/frame.{Frame}
 import genesis_prime/platform/store/store.{HeldTradeskill}
@@ -67,14 +69,14 @@ pub fn tradeskill_update_0x860_round_trips_test() -> Nil {
   message_support.assert_codec(
     name: "0x860 (opcode.0x860)",
     body:,
-    value: TradeskillUpdate(
+    value: TradeskillUpdate(entry: ProfessionEntry(
       tradeskill_id: 1,
       experience: 300,
       active: 1,
       field_4: 0,
       field_5: 0,
       field_6: zero_words,
-    ),
+    )),
     encode: tradeskill_update.encode,
     decode: tradeskill_update.decode,
   )
@@ -102,7 +104,12 @@ pub fn tradeskill_update_0x860_round_trips_test() -> Nil {
   let assert [message] =
     list.filter(schema.messages, fn(message) { message.id == 0x0860 })
     as "the schema holds 0x860 once"
-  let open_fields = list.drop(message.fields, 3)
+  assert list.map(message.fields, fn(field) { field.name }) == ["entry"]
+    as "the message is the one record the login list's professions hold too"
+  let assert [record] =
+    list.filter(schema.records, fn(record) { record.name == "profession_entry" })
+    as "the schema holds the profession entry record once"
+  let open_fields = list.drop(record.fields, 3)
   assert list.map(open_fields, fn(field) { field.name })
     == ["field_4", "field_5", "field_6"]
     as "words 4 and 5 and the ten raw words are the fields after the three the client's code uses"
@@ -123,14 +130,14 @@ pub fn tradeskill_update_0x860_round_trips_test() -> Nil {
   message_support.assert_codec(
     name: "0x860 over any id, any experience and either active word",
     body: body_of(id: tradeskill_id, experience:, active:),
-    value: TradeskillUpdate(
+    value: TradeskillUpdate(entry: ProfessionEntry(
       tradeskill_id:,
       experience:,
       active:,
       field_4: 0,
       field_5: 0,
       field_6: zero_words,
-    ),
+    )),
     encode: tradeskill_update.encode,
     decode: tradeskill_update.decode,
   )

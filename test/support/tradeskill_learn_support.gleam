@@ -8,12 +8,44 @@ import genesis_prime/character/character_ask.{Answered}
 import genesis_prime/character/character_rule.{type Out, type Rules}
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/message as character_message
-import genesis_prime/platform/store/store.{ForTradeskills, TradeskillsSaved}
+import genesis_prime/character/tradeskill/tradeskill_trainer
+import genesis_prime/data/table/id.{TradeskillId}
+import genesis_prime/platform/store/store.{
+  type HeldTradeskill, ForTradeskills, HeldTradeskill, TradeskillsSaved,
+}
+import gleam/option.{None, Some}
 import support/facts_support
 
 /// The client's learn of `learn_id` (dropping `replaced_id`, 0 for none), as the link hands it
-/// to the character with its intent number.
+/// to the character with its intent number, from a trainer window that lists `learn_id`: the
+/// learn rule's own refusals are what the caller's rows reach, and the window's gate has rows
+/// of its own (`tradeskill_trainer_gate_test`).
 pub fn clicked(
+  state state: State,
+  rules rules: Rules,
+  seq seq: Int,
+  learn_id learn_id: Int,
+  replaced_id replaced_id: Int,
+) -> #(State, List(Out)) {
+  clicked_from(
+    state: character.State(
+      ..state,
+      trainer: Some(
+        tradeskill_trainer.Opened(unit_id: 0, listed: [
+          TradeskillId(learn_id),
+        ]),
+      ),
+    ),
+    rules:,
+    seq:,
+    learn_id:,
+    replaced_id:,
+  )
+}
+
+/// The client's learn of `learn_id` (dropping `replaced_id`, 0 for none), judged with the window
+/// `state` holds.
+pub fn clicked_from(
   state state: State,
   rules rules: Rules,
   seq seq: Int,
@@ -26,7 +58,13 @@ pub fn clicked(
     now: world_entry_support.now(),
     message: character_message.Forwarded(
       seq:,
-      intent: intent_character.TradeskillLearn(learn_id:, replaced_id:),
+      intent: intent_character.TradeskillLearn(
+        learn: TradeskillId(learn_id),
+        replaced: case replaced_id {
+          0 -> None
+          id -> Some(TradeskillId(id))
+        },
+      ),
       facts: facts_support.none(),
     ),
   )
@@ -61,4 +99,14 @@ pub fn learned(
       outcome: Answered(ForTradeskills(TradeskillsSaved)),
     )
   after
+}
+
+/// A book entry of tradeskill `id` with `experience` that is active.
+pub fn held_active(id: Int, experience: Int) -> HeldTradeskill {
+  HeldTradeskill(tradeskill_id: id, experience:, active: True)
+}
+
+/// A book entry of tradeskill `id` with `experience` that is not active.
+pub fn held_inactive(id: Int, experience: Int) -> HeldTradeskill {
+  HeldTradeskill(tradeskill_id: id, experience:, active: False)
 }

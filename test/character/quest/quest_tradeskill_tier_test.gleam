@@ -10,13 +10,14 @@
 ////   the client stops at a 0x0860 and raises no event (`0x1405e52f0`).
 //// The rows come from the client's whole tables: the first quest whose own Prerequisite row holds
 //// one type 19 condition on a tier of a tradeskill that a trainer teaches, and whose giver the
-//// tables name, that the rule accepts when the character holds the tier. No quest or tradeskill
-//// id is written here.
+//// tables name. The rows pick it, and the rule is then asserted to accept it when the character
+//// holds the tier. No quest or tradeskill id is written here.
 
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_rule.{type Rules}
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/message as character_message
+import genesis_prime/character/quest/quest as quest_rules
 import genesis_prime/character/quest/quest_log
 import genesis_prime/character/tradeskill/tradeskill_book.{Learned}
 import genesis_prime/data/message/quest_accept
@@ -32,6 +33,7 @@ import genesis_prime/data/table/tradeskill_tier
 import genesis_prime/platform/store/store.{HeldTradeskill}
 import genesis_prime/shared/creature/creature_quest
 import genesis_prime/shared/quest/prerequisite
+import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
@@ -96,7 +98,8 @@ fn trainable(tables tables: table_store.Tables) -> List(Int) {
 }
 
 /// The quests whose own Prerequisite row holds exactly one condition, a type 19 on a tier row of
-/// this tier of a trainable tradeskill with one of these comparisons, and that a creature gives.
+/// this tier of a trainable tradeskill with one of these comparisons, that a creature gives and
+/// whose `questPlayerFactionEnum` lets the player's faction take it.
 fn behind_tier(
   tables tables: table_store.Tables,
   tier tier: Int,
@@ -106,6 +109,13 @@ fn behind_tier(
   let trainable = trainable(tables:)
   list.filter_map(quest2.all(tables), fn(target) {
     let quest_id = quest2.id(target).value
+    use <- bool.guard(
+      !list.contains(
+        quest_rules.allowed_factions(quest: target),
+        driver.player_faction,
+      ),
+      Error(Nil),
+    )
     use row <- result.try(prerequisite_table.get(
       tables:,
       id: PrerequisiteId(target.prerequisite_id),
@@ -216,7 +226,8 @@ pub fn a_quest_behind_a_tradeskill_tier_is_offered_once_the_character_holds_that
   })
   let #(player, rules) = driver.a_player_in(tables:, level: 50, quests: [])
   let none = player.character
-  // Tier 1: the first quest the rule accepts for a character that learned its tradeskill.
+  // Tier 1: the first quest the tables put behind tier 1 of a tradeskill a trainer teaches, picked
+  // by the rows alone, not by what the rule answers.
   let learned_for = fn(candidate: Candidate) {
     learning.learned(
       state: none,
@@ -225,15 +236,9 @@ pub fn a_quest_behind_a_tradeskill_tier_is_offered_once_the_character_holds_that
       replaced_id: 0,
     )
   }
-  let assert Ok(first) =
-    list.find(
-      behind_tier(tables:, tier: 1, comparisons: [equal, at_least]),
-      fn(candidate) {
-        accepts(state: learned_for(candidate), rules:, candidate:)
-        == #(True, [])
-      },
-    )
-    as "a quest behind tier 1 is offered to a character who learned its tradeskill"
+  let assert [first, ..] =
+    behind_tier(tables:, tier: 1, comparisons: [equal, at_least])
+    as "the tables hold a quest behind tier 1 of a tradeskill a trainer teaches"
   assert refused_by_the_prerequisite(accepted: accepts(
     state: none,
     rules:,
@@ -254,7 +259,8 @@ pub fn a_quest_behind_a_tradeskill_tier_is_offered_once_the_character_holds_that
     candidate: first,
   ))
     as "after a swap that drops the tradeskill, the tier 1 quest is refused again"
-  // Tier 2 with "at least": the experience of the tier 2 row holds it, a learn alone does not.
+  // Tier 2 with "at least": the first such quest by the rows. The experience of the tier 2 row
+  // holds it, a learn alone does not.
   let held_at = fn(candidate: Candidate) {
     State(..none, tradeskills: [
       HeldTradeskill(
@@ -264,14 +270,9 @@ pub fn a_quest_behind_a_tradeskill_tier_is_offered_once_the_character_holds_that
       ),
     ])
   }
-  let assert Ok(second) =
-    list.find(
-      behind_tier(tables:, tier: 2, comparisons: [at_least]),
-      fn(candidate) {
-        accepts(state: held_at(candidate), rules:, candidate:) == #(True, [])
-      },
-    )
-    as "a quest behind tier 2 is offered to a character whose experience reaches it"
+  let assert [second, ..] =
+    behind_tier(tables:, tier: 2, comparisons: [at_least])
+    as "the tables hold a quest behind tier 2 of a tradeskill a trainer teaches"
   assert refused_by_the_prerequisite(accepted: accepts(
     state: none,
     rules:,

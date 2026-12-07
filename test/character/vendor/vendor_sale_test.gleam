@@ -207,6 +207,7 @@ fn taken(scene scene: Scene) -> Result(Taken, vendor_trade.Refusal) {
       race_id: id.RaceId(1),
       faction: player_faction.Dominion,
       place: connection_support.entry_place(),
+      level: 1,
     ),
     facts: facts_support.at(picture: scene.picture, now_ms: 0),
     tables: scene.tables,
