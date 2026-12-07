@@ -55,6 +55,7 @@ import genesis_prime/link/hello_reply
 import genesis_prime/link/routing
 import genesis_prime/map/objective_spawn
 import genesis_prime/platform/health/look as look_record
+import genesis_prime/platform/health/looker
 import genesis_prime/platform/recording/fixture as wire_recording_fixture
 import genesis_prime/shared/combat/cooldown
 import genesis_prime/shared/combat/forced_move
@@ -179,6 +180,7 @@ pub fn registry() -> List(Entry) {
     objective_spawn.gaps(),
     wire_recording_fixture.gaps(),
     look_record.gaps(),
+    looker.gaps(),
   ])
 }
 

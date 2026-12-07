@@ -20,7 +20,12 @@
 //// - A list that does not come within the registry's bound, or whose asker has ended, gives a
 ////   record whose maps are not listed, and no map is asked in that tick.
 //// - The record's times are read on the settings' clock: `began_ms` before the list is asked for,
-////   `ended_ms` after the gather. The bounds are real waits on the node's monotonic clock.
+////   `ended_ms` after the gather.
+//// - A wait ends when its answers have all come or its `Deadline` does: the looker asks the
+////   settings for the deadline when the wait begins, and one that comes when its wait has ended
+////   ends nothing. What is already waiting in the mailbox when the deadline comes is taken first.
+//// - A map's answer is made into a record in the looker, never in the map: the map's process
+////   hands over a function and the looker calls it for an answer it keeps.
 ////
 //// Evidence: the sampler (`sampler.gleam`), whose tick this follows: the sequence number is taken
 //// each tick, a failed write is one warning and a write that works again is one line, and the
@@ -31,13 +36,23 @@
 ////   not know a stuck map from a slow one.
 //// - The ask table holds one entry for each ask not yet ended, so a map that never answers and
 ////   never ends holds its entry and its monitor until it does one of them.
+//// - A player's place in the record is the last move the connection told the map: it is behind
+////   the player by at most one period, one collection and one connection tick.
+//// - A restarted looker loses its ask table, Maps' ask included: it sends at most the restart
+////   intensity in extra looks to each map that is blocked, in each period, and one more ask for
+////   the list.
 //// - `seq` and `generation` come from the counters in the settings, which outlive the looker, so
 ////   a restarted looker goes on from where the last one stopped.
 //// - `say` repeats the shape of `sampler.say` with the look record's own words.
+////
+//// The two gaps about players' places and about a restart reach the coverage measure through
+//// `gaps`.
 
+import genesis_prime/data/gap
 import genesis_prime/platform/address/map_id.{type MapId}
 import genesis_prime/platform/health/health.{
-  type LookSettings, type Target, type Tick, Tick,
+  type Deadline, type LookSettings, type Target, type Tick, Deadline, ForAnswers,
+  ForListing, Tick,
 }
 import genesis_prime/platform/health/look.{
   type MapEntry, type Outcome, EndedBeforeAnswer, MapEntry, NotAnswering,
@@ -51,7 +66,6 @@ import genesis_prime/platform/step/step
 import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/erlang/process.{type Monitor, type Selector, type Subject}
-import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/otp/actor
@@ -71,16 +85,18 @@ type Ask {
 }
 
 /// What a map said, with the key and the tick it was asked for, so that a reply to an ask that
-/// has ended is told from the reply to the ask now outstanding.
+/// has ended is told from the reply to the ask now outstanding. `answer` makes the `Outcome` of
+/// what the map said, and the looker calls it for an answer it keeps.
 type Reply {
-  Reply(key: Key, tick: Int, outcome: Outcome)
+  Reply(key: Key, tick: Int, answer: fn() -> Outcome)
 }
 
-/// What reaches the looker from the processes it asks.
+/// What reaches the looker from the processes it asks, and from its own deadlines.
 type Incoming(running) {
   Listed(List(running))
   Replied(Reply)
   Down(process.Down)
+  Expired(Deadline)
 }
 
 type Message(running) {
@@ -88,16 +104,18 @@ type Message(running) {
   Incoming(Incoming(running))
 }
 
-/// What an ask came to within the tick it was asked in.
+/// What an ask came to within the tick it was asked in. `GotOutcome` holds the function that
+/// makes what a map said into an `Outcome`, so that it runs once, in the looker, for an answer
+/// the record holds.
 type Got(running) {
   GotList(List(running))
-  GotOutcome(Outcome)
+  GotOutcome(fn() -> Outcome)
   GotDown
 }
 
 /// What the looker holds between ticks: its settings, its generation, the subjects it is told
-/// on, the selector for what the processes it asks send, whether its last write failed and the
-/// asks not yet ended.
+/// on, the selector for what the processes it asks and its own deadlines send, whether its last
+/// write failed and the asks not yet ended.
 type State(running) {
   State(
     settings: LookSettings(running),
@@ -105,8 +123,12 @@ type State(running) {
     ticks: Subject(Tick),
     listings: Subject(List(running)),
     replies: Subject(Reply),
+    deadlines: Subject(Deadline),
     incoming: Selector(Incoming(running)),
     streak: Streak,
+    /// The asks not yet ended. A restarted looker loses them, Maps' ask included: each blocked
+    /// map is sent at most the restart intensity in extra looks in a period, and Maps one more
+    /// ask for the list.
     asks: Dict(Key, Ask),
   )
 }
@@ -125,10 +147,12 @@ pub fn start(
     let ticks = process.new_subject()
     let listings = process.new_subject()
     let replies = process.new_subject()
+    let deadlines = process.new_subject()
     let incoming =
       process.new_selector()
       |> process.select_map(listings, Listed)
       |> process.select_map(replies, Replied)
+      |> process.select_map(deadlines, Expired)
       |> process.select_monitors(Down)
     let idle =
       process.new_selector()
@@ -143,6 +167,7 @@ pub fn start(
         ticks:,
         listings:,
         replies:,
+        deadlines:,
         incoming:,
         streak: Writing,
         asks: dict.new(),
@@ -156,7 +181,7 @@ pub fn start(
 }
 
 /// A tick, or what a process asked in an earlier tick sends between ticks: the latter is late,
-/// so its ask ends and its data is dropped.
+/// so its ask ends and its data is dropped, and a deadline between ticks is late too.
 fn handle(
   state: State(running),
   message: Message(running),
@@ -207,7 +232,7 @@ fn tick(state: State(running)) -> State(running) {
   State(..state, streak:)
 }
 
-/// The running maps, or an error when Maps gives no list within the registry's bound, ends
+/// The running maps, or an error when Maps gives no list before the registry's deadline, ends
 /// before it gives one, is not there, or still holds the ask of an earlier tick. In the last case
 /// nothing is asked, so the registry's queue holds one ask whatever its delay.
 fn list_maps(
@@ -220,12 +245,12 @@ fn list_maps(
     False ->
       case settings.ask_running(state.listings) {
         Error(Nil) -> #(state, Error(Nil))
-        Ok(maps) -> {
-          let state = ask_made(state, Listing, maps, seq)
+        Ok(registry) -> {
+          let state = ask_made(state, Listing, registry, seq)
           let #(state, got) =
             gather(
               state,
-              seq,
+              Deadline(tick: seq, wait: ForListing),
               [Listing],
               settings.registry_bound_ms,
               dict.new(),
@@ -253,7 +278,7 @@ fn look_at(
   let known =
     list.fold(placed, dict.new(), fn(got, one) {
       case one.known {
-        Some(outcome) -> dict.insert(got, one.key, GotOutcome(outcome))
+        Some(outcome) -> dict.insert(got, one.key, GotOutcome(fn() { outcome }))
         None -> got
       }
     })
@@ -265,7 +290,13 @@ fn look_at(
       }
     })
   let #(state, got) =
-    gather(state, seq, asked, state.settings.ask_bound_ms, known)
+    gather(
+      state,
+      Deadline(tick: seq, wait: ForAnswers),
+      asked,
+      state.settings.ask_bound_ms,
+      known,
+    )
   let entries =
     list.map(placed, fn(one) {
       MapEntry(map: one.map, outcome: outcome_of(got, one.key))
@@ -287,8 +318,8 @@ fn ask_map(
     True -> #(state, placed(Some(NotAnswering)))
     False ->
       case
-        target.ask(fn(outcome) {
-          process.send(state.replies, Reply(key:, tick: seq, outcome:))
+        target.ask(fn(answer) {
+          process.send(state.replies, Reply(key:, tick: seq, answer:))
         })
       {
         Error(Nil) -> #(state, placed(Some(EndedBeforeAnswer)))
@@ -308,52 +339,74 @@ fn ask_made(
   State(..state, asks: dict.insert(state.asks, key, ask))
 }
 
-/// What a map's entry says: what it answered, ended before answering, or not answering when
-/// nothing came by the deadline.
+/// What a map's entry says: what it answered (made into an `Outcome` here, in the looker), ended
+/// before answering, or not answering when nothing came by the deadline.
 fn outcome_of(got: Dict(Key, Got(running)), key: Key) -> Outcome {
   case dict.get(got, key) {
-    Ok(GotOutcome(outcome)) -> outcome
+    Ok(GotOutcome(make)) -> make()
     Ok(GotDown) -> EndedBeforeAnswer
     Ok(GotList(_)) | Error(Nil) -> NotAnswering
   }
 }
 
 /// Takes what the asked processes send until every key in `asked` has come to something or
-/// `bound_ms` has passed since the call, whichever is first. A message already waiting is
-/// taken even after the bound.
+/// `deadline` has come, whichever is first; `bound_ms` is how long after the call the settings
+/// are asked to send it. A message already waiting when the deadline comes is taken too. Nothing
+/// is asked for when every key has come to something already.
 fn gather(
   state: State(running),
-  tick: Int,
+  deadline: Deadline,
   asked: List(Key),
   bound_ms: Int,
   got: Dict(Key, Got(running)),
 ) -> #(State(running), Dict(Key, Got(running))) {
-  let deadline_ms = runtime.monotonic_ms() + bound_ms
-  gather_until(state, tick, asked, deadline_ms, got)
+  use <- bool.guard(when: all_in(asked, got), return: #(state, got))
+  state.settings.deadline(state.deadlines, deadline, bound_ms)
+  gather_until(state, deadline, asked, got)
+}
+
+/// Whether every key in `asked` has come to something.
+fn all_in(asked: List(Key), got: Dict(Key, Got(running))) -> Bool {
+  list.all(asked, dict.has_key(got, _))
 }
 
 fn gather_until(
   state: State(running),
-  tick: Int,
+  deadline: Deadline,
   asked: List(Key),
-  deadline_ms: Int,
   got: Dict(Key, Got(running)),
 ) -> #(State(running), Dict(Key, Got(running))) {
-  let done = list.all(asked, dict.has_key(got, _))
-  use <- bool.guard(when: done, return: #(state, got))
-  let wait_ms = int.max(0, deadline_ms - runtime.monotonic_ms())
-  case process.selector_receive(from: state.incoming, within: wait_ms) {
+  use <- bool.guard(when: all_in(asked, got), return: #(state, got))
+  let incoming = process.selector_receive_forever(state.incoming)
+  case incoming {
+    Expired(coming) if coming == deadline ->
+      take_waiting(state, deadline.tick, got)
+    Listed(_) | Replied(_) | Down(_) | Expired(_) -> {
+      let #(state, got) = take(state, deadline.tick, incoming, got)
+      gather_until(state, deadline, asked, got)
+    }
+  }
+}
+
+/// Takes what is waiting in the mailbox now and nothing that has not come.
+fn take_waiting(
+  state: State(running),
+  tick: Int,
+  got: Dict(Key, Got(running)),
+) -> #(State(running), Dict(Key, Got(running))) {
+  case process.selector_receive(from: state.incoming, within: 0) {
     Error(Nil) -> #(state, got)
     Ok(incoming) -> {
       let #(state, got) = take(state, tick, incoming, got)
-      gather_until(state, tick, asked, deadline_ms, got)
+      take_waiting(state, tick, got)
     }
   }
 }
 
 /// Takes one message from an asked process. The ask it answers ends and its monitor is removed.
 /// What it says is kept in `got` when the ask was made in `tick`, and dropped when the ask is
-/// of an earlier tick. A reply to an ask that has already ended changes nothing.
+/// of an earlier tick. A reply to an ask that has already ended changes nothing, and nor does a
+/// deadline that is not the one the looker waits for.
 fn take(
   state: State(running),
   tick: Int,
@@ -362,10 +415,10 @@ fn take(
 ) -> #(State(running), Dict(Key, Got(running))) {
   case incoming {
     Listed(maps) -> end_ask(state, tick, Listing, GotList(maps), got)
-    Replied(Reply(key:, tick: asked_in, outcome:)) ->
+    Replied(Reply(key:, tick: asked_in, answer:)) ->
       case dict.get(state.asks, key) {
         Ok(Ask(tick: held, ..)) if held == asked_in ->
-          end_ask(state, tick, key, GotOutcome(outcome), got)
+          end_ask(state, tick, key, GotOutcome(answer), got)
         Ok(_) | Error(Nil) -> #(state, got)
       }
     Down(down) ->
@@ -373,6 +426,7 @@ fn take(
         Ok(key) -> end_ask(state, tick, key, GotDown, got)
         Error(Nil) -> #(state, got)
       }
+    Expired(_) -> #(state, got)
   }
 }
 
@@ -427,4 +481,18 @@ fn say(notice: Notice, file: String, written: Result(Nil, FileError)) -> Nil {
       )
     FirstFailure, Ok(Nil) | NoNotice, _ -> Nil
   }
+}
+
+/// What the looker leaves undone, for the coverage measure.
+pub fn gaps() -> List(gap.Entry) {
+  [
+    gap.Entry(
+      area: "Look file",
+      missing: "where a player stands: a player's place in the look is the last move the connection told the map, behind the player by at most one period, one collection and one connection tick",
+    ),
+    gap.Entry(
+      area: "Look file",
+      missing: "the asks a restarted looker had out: it forgets them, Maps' ask included, so each map that is blocked is sent at most the restart intensity in extra looks in a period, and Maps one more ask for its list",
+    ),
+  ]
 }

@@ -1,17 +1,19 @@
 //// What the looker's tests share: stand-in maps (real processes that take a `Look` as a map's
 //// service does and answer it from the test's data), a listing the test sets, a clock the test
-//// moves, and the looker's settings with the two seams a test drives by hand. A stand-in stands
-//// for a process, not for the client's behaviour: what a map answers is tested in
-//// `map_look_test`, and the real Maps and a real map are used in `looker_world_test`.
+//// moves, and the looker's settings with the three seams a test drives by hand: the next tick,
+//// the clock, and the deadline of a wait. A stand-in stands for a process, not for the client's
+//// behaviour: what a map answers is tested in `map_look_test`, and the real Maps and a real map
+//// are used in `looker_world_test`.
 ////
 //// The platform level may not name a map's messages (`health.Target`), so the translation from
 //// a map's answer to the looker's `Outcome` lives here, for the stand-ins and for the registry's
-//// `RunningMap`.
+//// `RunningMap`. The map's process hands over a function that makes it, and the looker calls it.
 ////
 //// ```
 //// test ── list ──▶ feed ◀── ask_running (the looker's seam, in the looker)
 //// test ── Tick ──▶ looker ── Look ──▶ stand-in ── reply (in the stand-in) ──▶ looker
 //// looker ── schedule seam ──▶ test (the next tick is asked for after the write)
+//// looker ── deadline seam ──▶ test ── fire ──▶ looker (a wait ends only when the test says)
 //// ```
 
 import genesis_prime/data/world/spawn_id.{SpawnId}
@@ -25,8 +27,8 @@ import genesis_prime/map/registry.{type RunningMap}
 import genesis_prime/platform/address/map_id.{type MapId}
 import genesis_prime/platform/address/unit_address
 import genesis_prime/platform/health/health.{
-  type Counters, type LookSettings, type Target, type Tick, LookSettings, Target,
-  Tick,
+  type Counters, type Deadline, type LookSettings, type Target, type Tick,
+  LookSettings, Target, Tick,
 }
 import genesis_prime/platform/health/look.{type Look, type Outcome}
 import genesis_prime/platform/health/looker
@@ -40,6 +42,8 @@ import gleam/string
 import root/ask_support
 import simplifile
 import support/already_there
+import support/event_wait
+import support/mailbox_support
 import support/number_support
 import support/place_support
 import tools/open_wait
@@ -65,6 +69,27 @@ pub type Standin {
 /// of it), so two answers of one stand-in differ, and every state's word is carried. It ends
 /// with the test, and a test may kill it.
 pub fn standin(map map: MapId, incarnation incarnation: Int) -> Standin {
+  started_standin(map:, incarnation:, answering: fn(nth) {
+    map_message.Looked(map_look(map:, incarnation:, nth:))
+  })
+}
+
+/// A stand-in as `standin` is, that answers each `Look` with something that is no look, as a map
+/// that does not do what it was asked.
+pub fn confused_standin(
+  map map: MapId,
+  incarnation incarnation: Int,
+) -> Standin {
+  started_standin(map:, incarnation:, answering: fn(_nth) {
+    map_message.Summoned(unit_id: 1)
+  })
+}
+
+fn started_standin(
+  map map: MapId,
+  incarnation incarnation: Int,
+  answering answering: fn(Int) -> map_message.Outgoing,
+) -> Standin {
   let seen = process.new_subject()
   let assert Ok(started) =
     actor.new(0)
@@ -73,7 +98,7 @@ pub fn standin(map map: MapId, incarnation incarnation: Int) -> Standin {
         service.Call(message: map_message.Look, reply:) -> {
           let nth = taken + 1
           process.send(seen, nth)
-          reply(map_message.Looked(map_look(map:, incarnation:, nth:)))
+          reply(answering(nth))
           actor.continue(nth)
         }
         _ -> actor.continue(taken)
@@ -199,12 +224,7 @@ fn asking(
     service.call_subject(
       subject:,
       message: map_message.Look,
-      reply: fn(outgoing) {
-        case outgoing {
-          map_message.Looked(map_look) -> reply(outcome_of(map_look))
-          _other -> panic as "a Look was answered with something that is no look"
-        }
-      },
+      reply: fn(outgoing) { reply(fn() { outcome_of_answer(outgoing) }) },
     )
     |> result.try(fn(sent) {
       case sent {
@@ -213,6 +233,17 @@ fn asking(
       }
     })
   })
+}
+
+/// What the adapter panics with when a `Look` is answered with something that is no look.
+pub const no_look_panic = "a Look was answered with something that is no look"
+
+/// The looker's `Outcome` of a map's answer to a `Look`, made in the looker.
+fn outcome_of_answer(outgoing: map_message.Outgoing) -> Outcome {
+  case outgoing {
+    map_message.Looked(map_look) -> outcome_of(map_look)
+    _other -> panic as no_look_panic
+  }
 }
 
 fn outcome_of(map_look: MapLook) -> Outcome {
@@ -334,23 +365,18 @@ pub fn set_clock(rig: Rig, to now: Int) -> Nil {
   process.send(rig.clock.subject, Set(now))
 }
 
-/// The rig with the node's own uptime as its clock, for a test that measures what the looker's
-/// bounds took.
-pub fn on_the_nodes_clock(rig: Rig) -> Rig {
-  Rig(
-    ..rig,
-    settings: LookSettings(..rig.settings, clock: fn() {
-      let #(uptime_ms, _memory, _processes) = health.vm()
-      uptime_ms
-    }),
-  )
-}
-
 // ── The rig ─────────────────────────────────────────────────────────────────
+
+/// A deadline the looker asked its settings for: where to send it, which wait of which tick it
+/// ends, and how long after the ask the settings were asked to send it.
+pub type Armed {
+  Armed(subject: Subject(Deadline), deadline: Deadline, bound_ms: Int)
+}
 
 /// The rig of the looker tests: a folder and the file in it, a feed of listings, a clock, the
 /// counters, and the looker's settings. `schedule` sends the looker's own subject to the test,
-/// which sends the next `Tick` itself, so no test names a period.
+/// which sends the next `Tick` itself, so no test names a period; `deadline` sends the test what
+/// the looker asked for, and no deadline comes until the test fires it.
 pub type Rig {
   Rig(
     folder: String,
@@ -359,19 +385,22 @@ pub type Rig {
     clock: Clock,
     /// The looker's subject arrives here, once for each tick that ended.
     ticks: Subject(Subject(Tick)),
+    /// The looker's request for a deadline arrives here, once for each wait it began.
+    armed: Subject(Armed),
     counters: Counters,
     settings: LookSettings(Standin),
   )
 }
 
 /// A rig over a folder: the file is `look.rec` in it, the listing is no map, every bound is
-/// far beyond a test (`ask_support.beyond_the_test_ms`) so a map's answer is never taken for
-/// late by a slow machine, and the clock stands at `clock_starts_at` and moves
+/// far beyond a test (`ask_support.beyond_the_test_ms`) and is only handed to the deadline seam,
+/// which sends no deadline by itself, and the clock stands at `clock_starts_at` and moves
 /// `listing_takes` at each listing.
 pub fn rig(folder folder: String) -> Rig {
   let feed = new_feed()
   let clock = new_clock()
   let ticks = process.new_subject()
+  let armed = process.new_subject()
   let counters = health.new_counters()
   Rig(
     folder:,
@@ -379,6 +408,7 @@ pub fn rig(folder folder: String) -> Rig {
     feed:,
     clock:,
     ticks:,
+    armed:,
     counters:,
     settings: LookSettings(
       file: folder <> "/look.rec",
@@ -388,6 +418,9 @@ pub fn rig(folder folder: String) -> Rig {
       ask_bound_ms: ask_support.beyond_the_test_ms,
       ask_running: fn(reply) { list_from(feed, clock, reply) },
       target_of:,
+      deadline: fn(subject, deadline, bound_ms) {
+        process.send(armed, Armed(subject:, deadline:, bound_ms:))
+      },
       schedule: fn(looker, _delay_ms) { process.send(ticks, looker) },
       clock: fn() { read(clock) },
     ),
@@ -410,7 +443,7 @@ pub fn with_bounds(
   )
 }
 
-/// The rig's settings for the real Maps: the same file, counters, bounds, schedule and clock,
+/// The rig's settings for the real Maps: the same file, counters, bounds, deadline, schedule and clock,
 /// the listing asked of `maps` and each running map asked through its own subject.
 pub fn world_settings(
   rig: Rig,
@@ -424,6 +457,7 @@ pub fn world_settings(
     ask_bound_ms: rig.settings.ask_bound_ms,
     ask_running: fn(reply) { registry.ask_running(maps:, reply:) },
     target_of: target_of_running,
+    deadline: rig.settings.deadline,
     schedule: rig.settings.schedule,
     clock: rig.settings.clock,
   )
@@ -488,7 +522,48 @@ pub fn start(rig: Rig) -> #(Pid, Subject(Tick)) {
 
 /// Sends a tick and waits until it has ended.
 pub fn tick(rig: Rig, looker: Subject(Tick)) -> Subject(Tick) {
+  send_tick(looker)
+  await_tick(rig)
+}
+
+/// Sends a tick and returns without waiting for it, for a tick whose wait the test ends.
+pub fn send_tick(looker: Subject(Tick)) -> Nil {
   process.send(looker, Tick)
+}
+
+// ── Ending a wait ───────────────────────────────────────────────────────────
+
+/// The request for `deadline` that the looker made of its settings, as it made it; a request
+/// for another deadline that comes before it is taken and left.
+pub fn deadline_asked(rig: Rig, deadline: Deadline) -> Armed {
+  let asked =
+    open_wait.received(rig.armed, "the looker's request for a deadline")
+  case asked.deadline == deadline {
+    True -> asked
+    False -> deadline_asked(rig, deadline)
+  }
+}
+
+/// Sends the looker the deadline it asked for, as the settings' timer would when the delay it
+/// was asked for had passed.
+pub fn fire(armed: Armed) -> Nil {
+  process.send(armed.subject, armed.deadline)
+}
+
+/// Ends the wait the looker asked `asked` for: waits until the looker holds a monitor on `held`
+/// and on nothing else, so every ask but the ones that never end has ended, then fires the
+/// deadline and waits until the tick has ended; returns the looker's subject.
+pub fn run_out(
+  rig: Rig,
+  asked asked: Armed,
+  looker looker: Pid,
+  held held: List(Pid),
+) -> Subject(Tick) {
+  event_wait.until(
+    "the looker holds a monitor on the asks that never end and on nothing else",
+    fn() { mailbox_support.monitored(looker) == held },
+  )
+  fire(asked)
   await_tick(rig)
 }
 

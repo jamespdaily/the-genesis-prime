@@ -1,8 +1,9 @@
 //// The looker (`genesis_prime/platform/health/looker`): what one tick asks of the maps it is
 //// listed, what it writes of their answers, and what it keeps between ticks (one outstanding ask
-//// for each map run, a monitor for each, nothing of a late answer). The ticks are driven by hand
-//// (`look_support`), so no test names a period, and every wait is for an event, with a deadline a
-//// passing test never reaches. The stand-in maps are processes that take a `Look` as a map does
+//// for each map run, a monitor for each, nothing of a late answer). The ticks and the deadlines of
+//// the looker's waits are driven by hand (`look_support`), so no test names a period or a bound
+//// that is waited out, and every wait is for an event, with a test deadline a passing test never
+//// reaches. The stand-in maps are processes that take a `Look` as a map does
 //// and answer it from the test's data; what a real map answers is tested in `map_look_test`, and
 //// the real Maps in `looker_world_test`. Expected values come from these places.
 //// - The record's own rules (`genesis_prime/platform/health/look`): a map is listed answered,
@@ -18,7 +19,9 @@
 //// - A late answer's data is never written into a later record (the parent issue's decision).
 
 import genesis_prime/platform/address/map_id.{MapId}
-import genesis_prime/platform/health/health.{LookSettings}
+import genesis_prime/platform/health/health.{
+  Deadline, ForAnswers, ForListing, LookSettings,
+}
 import genesis_prime/platform/health/look.{
   EndedBeforeAnswer, MapEntry, NotAnswering, Totals,
 }
@@ -43,21 +46,8 @@ const ship = MapId(world_id: 3460, instance: 0)
 
 const other = MapId(world_id: 426, instance: 0)
 
-/// How long a test lets the looker wait for a stand-in that is held, in milliseconds: the stand-in
-/// cannot answer while it is suspended, so the wait ends by this bound whatever the machine's
-/// speed.
-const held_ask_bound_ms = 300
-
 const no_totals =
   Totals(players: 0, spawns: 0, answered: 0, not_answering: 0, ended: 0)
-
-fn held_rig(folder: String) -> look_support.Rig {
-  look_support.rig(folder:)
-  |> look_support.with_bounds(
-    registry_ms: ask_support.beyond_the_test_ms,
-    ask_ms: held_ask_bound_ms,
-  )
-}
 
 /// Waits until the stand-in, which a test holds suspended, has been sent one `Look` (a `Look`
 /// is a message that came by a subject).
@@ -169,19 +159,36 @@ pub fn a_map_that_gives_no_answer_by_the_ask_bound_is_not_answering_and_the_othe
   use <- owned_test.run(30_000)
   recording_support.in_folder(fn(folder) {
     let registry_ms = 500
-    let ask_ms = 500
+    let ask_ms = 700
     let rig =
       look_support.rig(folder:)
       |> look_support.with_bounds(registry_ms:, ask_ms:)
-      |> look_support.on_the_nodes_clock
     let answering = look_support.standin(map: other, incarnation: 1)
     let held = look_support.standin(map: ship, incarnation: 1)
-    let written =
+    let #(listing_asked, answers_asked, written) =
       ask_support.while_suspended(process: held.pid, body: fn() {
         look_support.give_listing(rig, [answering, held])
-        let #(_looker, _ticks) = look_support.start(rig)
-        look_support.record(rig, seq: 1, generation: 1)
+        let looker = look_support.begin(rig.settings)
+        let listing_asked =
+          look_support.deadline_asked(rig, Deadline(tick: 1, wait: ForListing))
+        let answers_asked =
+          look_support.deadline_asked(rig, Deadline(tick: 1, wait: ForAnswers))
+        // The stand-in cannot answer while it is suspended, so the wait for it ends when the
+        // test fires the deadline, once the other answer has been taken.
+        let _ticks =
+          look_support.run_out(rig, asked: answers_asked, looker:, held: [
+            held.pid,
+          ])
+        #(
+          listing_asked,
+          answers_asked,
+          look_support.record(rig, seq: 1, generation: 1),
+        )
       })
+    assert listing_asked.bound_ms == registry_ms
+      as "the wait for the list was begun with the registry's bound"
+    assert answers_asked.bound_ms == ask_ms
+      as "the wait for the answers was begun with the ask bound"
     assert written.maps
       == Some([
         MapEntry(
@@ -200,11 +207,8 @@ pub fn a_map_that_gives_no_answer_by_the_ask_bound_is_not_answering_and_the_othe
         ended: 0,
       )
       as "the held map adds no player and no spawn"
-    // The stand-in cannot answer while it is suspended, so the tick ended by its bound. A tick
-    // that waited past the bounds would hold the looker's next ticks back as well; the slack is
-    // for a machine that is slow, and a looker that never gives up fails the test's deadline.
-    assert written.took_ms <= registry_ms + ask_ms + 1000
-      as "the tick took no longer than the registry bound plus the ask bound, with a second's slack for the machine"
+    assert written.took_ms == look_support.listing_takes
+      as "the times are the settings' clock's, which the listing moved and the waits did not"
   })
 }
 
@@ -249,17 +253,32 @@ pub fn a_map_that_ends_after_the_look_was_sent_or_before_it_is_ended_before_answ
 pub fn a_map_that_holds_its_look_across_three_periods_is_asked_once_and_listed_not_answering_each_period_test() -> Nil {
   use <- owned_test.run(30_000)
   recording_support.in_folder(fn(folder) {
-    let rig = held_rig(folder)
+    let rig = look_support.rig(folder:)
     let held = look_support.standin(map: ship, incarnation: 1)
     let #(first, second, third) =
       ask_support.while_suspended(process: held.pid, body: fn() {
         look_support.give_listing(rig, [held])
-        let #(_looker, looker) = look_support.start(rig)
+        let looker = look_support.begin(rig.settings)
+        let asked =
+          look_support.deadline_asked(rig, Deadline(tick: 1, wait: ForAnswers))
+        let ticks = look_support.run_out(rig, asked:, looker:, held: [held.pid])
         let first = look_support.record(rig, seq: 1, generation: 1)
-        let looker = look_support.tick(rig, looker)
+        let ticks = look_support.tick(rig, ticks)
         let second = look_support.record(rig, seq: 2, generation: 1)
-        let _looker = look_support.tick(rig, looker)
+        let _ticks = look_support.tick(rig, ticks)
         let third = look_support.record(rig, seq: 3, generation: 1)
+        assert list.map(
+            already_there.drained(
+              from: rig.armed,
+              because: "the looker asks for each deadline when its wait begins, before the tick ends",
+            ),
+            fn(asked) { asked.deadline },
+          )
+          == [
+            Deadline(tick: 2, wait: ForListing),
+            Deadline(tick: 3, wait: ForListing),
+          ]
+          as "the held map's ask is outstanding from the first tick, so the second and the third tick wait for the list and for no answer"
         // The three ticks have ended, so every Look they sent is in the stand-in's mailbox; a
         // second one would make the count 2, and the wait would end by its deadline, naming this.
         holds_one_look(held)
@@ -277,12 +296,16 @@ pub fn a_map_that_holds_its_look_across_three_periods_is_asked_once_and_listed_n
 pub fn a_late_answer_is_taken_off_the_loopers_mailbox_and_its_data_is_never_written_and_the_map_is_asked_again_test() -> Nil {
   use <- owned_test.run(30_000)
   recording_support.in_folder(fn(folder) {
-    let rig = held_rig(folder)
+    let rig = look_support.rig(folder:)
     let held = look_support.standin(map: ship, incarnation: 1)
     let #(looker_pid, looker) =
       ask_support.while_suspended(process: held.pid, body: fn() {
         look_support.give_listing(rig, [held])
-        let #(looker_pid, looker) = look_support.start(rig)
+        let looker_pid = look_support.begin(rig.settings)
+        let asked =
+          look_support.deadline_asked(rig, Deadline(tick: 1, wait: ForAnswers))
+        let looker =
+          look_support.run_out(rig, asked:, looker: looker_pid, held: [held.pid])
         let blocked = look_support.record(rig, seq: 1, generation: 1)
         assert blocked.maps
           == Some([MapEntry(map: ship, outcome: NotAnswering)])
@@ -315,40 +338,49 @@ pub fn a_late_answer_is_taken_off_the_loopers_mailbox_and_its_data_is_never_writ
 pub fn a_map_that_restarts_with_a_new_incarnation_is_asked_at_once_and_the_dead_runs_ask_is_gone_test() -> Nil {
   use <- owned_test.run(30_000)
   recording_support.in_folder(fn(folder) {
-    let rig = held_rig(folder)
+    let rig = look_support.rig(folder:)
     let before = look_support.standin(map: ship, incarnation: 1)
     let assert True = ask_support.suspend_process(before.pid)
       as "the first run is held, so it takes no Look"
     look_support.give_listing(rig, [before])
-    let #(looker_pid, looker) = look_support.start(rig)
+    let looker_pid = look_support.begin(rig.settings)
+    let asked =
+      look_support.deadline_asked(rig, Deadline(tick: 1, wait: ForAnswers))
+    let looker =
+      look_support.run_out(rig, asked:, looker: looker_pid, held: [before.pid])
     let held = look_support.record(rig, seq: 1, generation: 1)
     assert held.maps == Some([MapEntry(map: ship, outcome: NotAnswering)])
-      as "the first run holds its Look by the bound, so its ask is outstanding when the tick ends"
-    process.kill(before.pid)
-    event_wait.until("the looker holds no monitor of the dead run", fn() {
-      mailbox_support.monitored(looker_pid) == []
-    })
+      as "the first run holds its Look until its deadline, so its ask is outstanding when the tick ends"
 
+    // The first run is still alive and held when the listing gives the map's new run.
     let after = look_support.standin(map: ship, incarnation: 2)
     look_support.give_listing(rig, [after])
     let _looker = look_support.tick(rig, looker)
-    let asked = look_support.record(rig, seq: 2, generation: 1)
-    assert asked.maps
+    let listed = look_support.record(rig, seq: 2, generation: 1)
+    assert listed.maps
       == Some([
         MapEntry(
           map: ship,
           outcome: look_support.answer(incarnation: 2, nth: 1),
         ),
       ])
-      as "the new run of the same map was asked in the next tick and answered"
+      as "the new run of the same map was asked in the next tick and answered, though the first run's ask is outstanding"
     assert look_support.looks_taken(after) == [1] as "the new run took one Look"
+    assert mailbox_support.monitored(mailbox_support.settled(looker_pid))
+      == [before.pid]
+      as "the first run's ask is its own: the looker still holds its monitor"
+
+    process.kill(before.pid)
+    event_wait.until("the looker holds no monitor of the dead run", fn() {
+      mailbox_support.monitored(looker_pid) == []
+    })
   })
 }
 
 pub fn the_looker_holds_a_monitor_only_for_an_ask_that_is_outstanding_test() -> Nil {
   use <- owned_test.run(30_000)
   recording_support.in_folder(fn(folder) {
-    let rig = held_rig(folder)
+    let rig = look_support.rig(folder:)
     let answering = look_support.standin(map: other, incarnation: 1)
     let held = look_support.standin(map: ship, incarnation: 1)
     look_support.give_listing(rig, [answering])
@@ -360,7 +392,11 @@ pub fn the_looker_holds_a_monitor_only_for_an_ask_that_is_outstanding_test() -> 
     let assert True = ask_support.suspend_process(held.pid)
       as "the stand-in is held, so it takes no Look"
     look_support.give_listing(rig, [answering, held])
-    let _looker = look_support.tick(rig, looker)
+    look_support.send_tick(looker)
+    let asked =
+      look_support.deadline_asked(rig, Deadline(tick: 2, wait: ForAnswers))
+    let _looker =
+      look_support.run_out(rig, asked:, looker: looker_pid, held: [held.pid])
     let outstanding = look_support.record(rig, seq: 2, generation: 1)
     assert outstanding.maps
       == Some([
@@ -379,6 +415,96 @@ pub fn the_looker_holds_a_monitor_only_for_an_ask_that_is_outstanding_test() -> 
     event_wait.until("the looker holds no monitor of the ended map", fn() {
       mailbox_support.monitored(looker_pid) == []
     })
+  })
+}
+
+pub fn a_deadline_that_is_not_the_one_a_wait_is_for_ends_no_wait_and_is_taken_off_the_mailbox_test() -> Nil {
+  use <- owned_test.run(30_000)
+  recording_support.in_folder(fn(folder) {
+    let rig = look_support.rig(folder:)
+    let answering = look_support.standin(map: other, incarnation: 1)
+    let held = look_support.standin(map: ship, incarnation: 1)
+    look_support.give_listing(rig, [answering])
+    let #(looker_pid, ticks) = look_support.start(rig)
+    // Every wait of the first tick ended by its answer, so no deadline of it was fired.
+    let listing_1 =
+      look_support.deadline_asked(rig, Deadline(tick: 1, wait: ForListing))
+    let answers_1 =
+      look_support.deadline_asked(rig, Deadline(tick: 1, wait: ForAnswers))
+    let _first = look_support.record(rig, seq: 1, generation: 1)
+
+    // The second tick waits for a stand-in that answers once the test releases it, after the
+    // three deadlines that are not the one it waits for: those of the tick before, and the one
+    // of its own wait for the list, which has ended.
+    let answers_2 =
+      ask_support.while_suspended(process: held.pid, body: fn() {
+        look_support.give_listing(rig, [held])
+        look_support.send_tick(ticks)
+        let listing_2 =
+          look_support.deadline_asked(rig, Deadline(tick: 2, wait: ForListing))
+        let answers_2 =
+          look_support.deadline_asked(rig, Deadline(tick: 2, wait: ForAnswers))
+        list.each([listing_1, answers_1, listing_2], look_support.fire)
+        answers_2
+      })
+    let ticks = look_support.await_tick(rig)
+    let written = look_support.record(rig, seq: 2, generation: 1)
+    assert written.maps
+      == Some([
+        MapEntry(
+          map: ship,
+          outcome: look_support.answer(incarnation: 1, nth: 1),
+        ),
+      ])
+      as "the wait went on past the three deadlines and took the answer that came after them"
+    assert look_support.looks_taken(held) == [1]
+      as "the stand-in took the one Look of the tick"
+
+    // The wait has ended, so its own deadline and the first tick's come to an idle looker.
+    look_support.fire(answers_2)
+    look_support.fire(answers_1)
+    assert mailbox_support.queued(mailbox_support.settled(looker_pid)) == 0
+      as "a deadline that comes between ticks was taken off the looker's mailbox"
+    let _ticks = look_support.tick(rig, ticks)
+    let third = look_support.record(rig, seq: 3, generation: 1)
+    assert third.maps
+      == Some([
+        MapEntry(
+          map: ship,
+          outcome: look_support.answer(incarnation: 1, nth: 2),
+        ),
+      ])
+      as "the next tick asks again and takes its own answer"
+  })
+}
+
+// ── An answer that is no look ───────────────────────────────────────────────
+
+pub fn an_answer_that_is_no_look_ends_the_looker_and_not_the_map_that_gave_it_test() -> Nil {
+  use <- owned_test.run(30_000)
+  recording_support.in_folder(fn(folder) {
+    let rig = look_support.rig(folder:)
+    let confused = look_support.confused_standin(map: ship, incarnation: 1)
+    let watched =
+      ask_support.while_suspended(process: confused.pid, body: fn() {
+        look_support.give_listing(rig, [confused])
+        let looker_pid = look_support.begin(rig.settings)
+        // The looker ends with a panic by design; the link would take the test with it.
+        process.unlink(looker_pid)
+        let watched = process.monitor(looker_pid)
+        holds_one_look(confused)
+        watched
+      })
+    let ended =
+      ask_support.ended(
+        watched:,
+        what: "the looker to end on an answer that is no look",
+      )
+    assert ask_support.panic_message(ask_support.raised(ended))
+      == look_support.no_look_panic
+      as "the looker ended with the panic of the answer that is no look"
+    assert process.is_alive(mailbox_support.settled(confused.pid))
+      as "the map that gave the answer goes on: the panic is the looker's, not the map's"
   })
 }
 
@@ -401,7 +527,7 @@ pub fn the_next_tick_is_asked_for_only_after_the_write_has_ended_so_a_slow_colle
       holds_one_look(held)
       already_there.nothing(
         on: reads,
-        because: "the looker is inside its first tick: the stand-in holds its Look and the ask bound is an hour, so the collection has not ended and no tick is asked for",
+        because: "the looker is inside its first tick: the stand-in holds its Look and no deadline was fired, so the collection has not ended and no tick is asked for",
       )
     })
     // The stand-in is resumed and answers; the collection ends, the record is written and only
@@ -433,8 +559,8 @@ pub fn the_record_carries_when_its_collection_began_and_ended_on_the_clock_the_s
       look_support.give_listing(rig, [held])
       let _looker = look_support.begin(rig.settings)
       holds_one_look(held)
-      // The looker waits for the stand-in's answer, an hour at most, so it has read its clock
-      // for the start of the collection, and not yet for its end.
+      // The looker waits for the stand-in's answer, which the held stand-in does not give, so it
+      // has read its clock for the start of the collection and not for its end.
       look_support.set_clock(rig, to: 5000)
     })
     let looker = look_support.await_tick(rig)

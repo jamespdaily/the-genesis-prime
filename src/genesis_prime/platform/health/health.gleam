@@ -65,10 +65,27 @@ pub type Target {
     incarnation: Int,
     /// Sends the map one `Look` and gives the pid the looker monitors until the answer comes
     /// (`service.call_subject`'s `ToService`), or an error when nothing was sent. `reply` is
-    /// called once, in the map's process, with what the map said, and never when the map ends
-    /// first.
-    ask: fn(fn(Outcome) -> Nil) -> Result(Pid, Nil),
+    /// called once, in the map's process, with a function that makes the `Outcome` of what the
+    /// map said, and never when the map ends first. The map's process only hands that function
+    /// over; the looker calls it, in its own process, so the walk over the answer is the
+    /// looker's time and a failure in it ends the looker, not the map.
+    ask: fn(fn(fn() -> Outcome) -> Nil) -> Result(Pid, Nil),
   )
+}
+
+/// Which of the looker's two waits in a tick a `Deadline` ends.
+pub type Wait {
+  /// The wait for the registry's list.
+  ForListing
+  /// The wait for the maps' answers, all asked at once.
+  ForAnswers
+}
+
+/// The end of one wait of one tick: the looker asks for it when the wait begins and it comes
+/// back as a message after the bound. One that comes when its wait has ended, or in a later
+/// wait, ends nothing.
+pub type Deadline {
+  Deadline(tick: Int, wait: Wait)
 }
 
 /// What the looker is started with: the one file it writes, the time between the end of one
@@ -95,6 +112,10 @@ pub type LookSettings(running) {
     /// owns, and gives the registry's pid, or an error when nothing is running there.
     ask_running: fn(Subject(List(running))) -> Result(Pid, Nil),
     target_of: fn(running) -> Target,
+    /// Asks for `deadline` to be sent to `subject` after the bound in milliseconds: a timer in
+    /// production (`production_deadline`), the test's own hand in a test, as `schedule` is. A
+    /// wait ends when its deadline comes, so no wait of the looker runs on a clock of its own.
+    deadline: fn(Subject(Deadline), Deadline, Int) -> Nil,
     /// Asks for the next `Tick` after `period_ms`: a timer in production, the test's own hand
     /// in a test, as `Settings.schedule` does.
     schedule: fn(Subject(Tick), Int) -> Nil,
@@ -166,6 +187,16 @@ pub fn production_sample() -> Reading
 /// Asks the timer for a `Tick` to `subject` after `delay_ms`.
 pub fn production_schedule(subject: Subject(Tick), delay_ms: Int) -> Nil {
   let _timer = process.send_after(subject, delay_ms, Tick)
+  Nil
+}
+
+/// Asks the timer for `deadline` to `subject` after `delay_ms`.
+pub fn production_deadline(
+  subject: Subject(Deadline),
+  deadline: Deadline,
+  delay_ms: Int,
+) -> Nil {
+  let _timer = process.send_after(subject, delay_ms, deadline)
   Nil
 }
 

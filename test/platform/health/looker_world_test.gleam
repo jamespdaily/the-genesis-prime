@@ -12,6 +12,7 @@
 ////   sent to it queues in the order sent, so the looker's `Running` and Maps' own monitor message
 ////   of the map's exit stay in that order.
 
+import genesis_prime/platform/health/health.{Deadline, ForListing}
 import genesis_prime/platform/health/look.{
   Answered, EndedBeforeAnswer, MapEntry, Totals,
 }
@@ -19,6 +20,7 @@ import gleam/erlang/process
 import gleam/list
 import gleam/option.{None, Some}
 import root/ask_support
+import support/already_there
 import support/driven_time
 import support/event_wait
 import support/look_support
@@ -27,10 +29,6 @@ import support/recording_support
 import support/world_support.{type World}
 import support/world_watch_support
 import tools/owned_test
-
-/// How long the looker waits for a listing from a Maps that is held, in milliseconds: Maps cannot
-/// answer while it is suspended, so the wait ends by this bound whatever the machine's speed.
-const held_listing_bound_ms = 200
 
 /// A world with no spawn on the driven clock, whose Maps runs the ship's map once the test has
 /// found it.
@@ -50,26 +48,27 @@ pub fn maps_that_does_not_answer_gives_a_record_of_no_list_and_one_running_ask_a
     let world = driven_world()
     let run = world_watch_support.started(world)
     let assert Ok(maps) = process.named(world.maps) as "Maps runs"
-    let rig =
-      look_support.rig(folder:)
-      |> look_support.with_bounds(
-        registry_ms: held_listing_bound_ms,
-        ask_ms: ask_support.beyond_the_test_ms,
-      )
+    let rig = look_support.rig(folder:)
     let waiting = mailbox_support.queued(mailbox_support.settled(maps))
 
-    // Maps is held across three ticks: each ends by the listing bound, and no tick sends a
-    // second `Running` while the first has no answer.
+    // Maps is held across three ticks: the first ends when the test fires its deadline for the
+    // list, and no tick sends a second `Running` while the first has no answer.
     let #(looker, ticks, records) =
       ask_support.while_suspended(maps, fn() {
         let looker =
           look_support.begin(look_support.world_settings(rig, maps: world.maps))
-        let ticks = look_support.await_tick(rig)
+        let asked =
+          look_support.deadline_asked(rig, Deadline(tick: 1, wait: ForListing))
+        let ticks = look_support.run_out(rig, asked:, looker:, held: [maps])
         let first = look_support.record(rig, seq: 1, generation: 1)
         let ticks = look_support.tick(rig, ticks)
         let second = look_support.record(rig, seq: 2, generation: 1)
         let ticks = look_support.tick(rig, ticks)
         let third = look_support.record(rig, seq: 3, generation: 1)
+        already_there.nothing(
+          on: rig.armed,
+          because: "Maps' ask is outstanding from the first tick, so the second and the third send no Running and begin no wait",
+        )
         // The three ticks have ended, so every `Running` they sent is in Maps' mailbox; a second
         // one would make the count one more, and the wait would end by its deadline, naming this.
         event_wait.until(
@@ -131,8 +130,7 @@ pub fn a_map_that_ends_between_the_listing_and_the_look_is_listed_ended_before_a
     let world = driven_world()
     let run = world_watch_support.started(world)
     let assert Ok(maps) = process.named(world.maps) as "Maps runs"
-    // Every bound is beyond the test, so the only thing that can end the wait for the map is
-    // its death.
+    // No deadline is fired, so the only thing that can end the wait for the map is its death.
     let rig = look_support.rig(folder:)
     let waiting = mailbox_support.queued(mailbox_support.settled(maps))
 
