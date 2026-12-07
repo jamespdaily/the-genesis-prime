@@ -52,3 +52,12 @@ pub fn retail_rows(db db: pog.Connection) -> Result(List(Row), pog.QueryError) {
     })
   })
 }
+
+/// The rows of the table that came from a creature's retail page by name and no import has
+/// retired, in creature id and turn order, or why the query failed.
+pub fn by_name_rows(
+  db db: pog.Connection,
+) -> Result(List(Row), pog.QueryError) {
+  let _ = db
+  Ok([])
+}

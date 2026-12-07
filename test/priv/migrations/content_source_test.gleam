@@ -244,3 +244,91 @@ pub fn a_creature_special_names_the_rule_that_gave_its_cooldown_test() -> Nil {
     == 2
     as "client and server_choice are each stored"
 }
+
+pub fn retail_page_by_name_is_a_content_source_and_both_creature_spell_tables_let_only_it_and_retail_record_carry_a_run_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let database = database_support.new_database(on: database_support.shared())
+  assert content_support.count(
+      database:,
+      sql: "select count(*) from content_source where name = 'retail_page_by_name'",
+    )
+    == 1
+    as "the retail page by name is a content source"
+  // The tables whose rows may carry a run are found from the schema: each holds a check
+  // whose name says a row has a run.
+  let tables =
+    content_support.psql(
+      database:,
+      sql: "select distinct conrelid::regclass::text from pg_constraint where contype = 'c' and conname like '%\\_has\\_a\\_run' order by 1",
+    )
+    |> string.split("\n")
+  assert tables == ["creature_auto_attack", "creature_special"]
+    as "the two creature spell tables are the ones whose rows carry a run"
+  // A row of a source with a run, in the table's own columns (a creature with no other row).
+  let with_run = fn(table: String, source: String, cooldown_source: String) {
+    let run =
+      "with run as (insert into retail_record_import (input_sha256, auto_attacks_added, auto_attacks_retired, auto_attacks_kept, specials_added, specials_retired, specials_kept) values (repeat('a', 64), 0, 0, 0, 0, 0, 0) returning id) "
+    case table {
+      "creature_auto_attack" ->
+        run
+        <> "insert into creature_auto_attack (creature_id, spell4_id, order_index, source, import_id) select 1, 2, 0, '"
+        <> source
+        <> "', run.id from run"
+      "creature_special" ->
+        run
+        <> "insert into creature_special (creature_id, spell4_id, order_index, cooldown_ms, cooldown_source, source, import_id) select 1, 2, 0, 10000, '"
+        <> cooldown_source
+        <> "', '"
+        <> source
+        <> "', run.id from run"
+      _ -> panic as { "the test has no row for the table " <> table }
+    }
+  }
+  list.each(tables, fn(table) {
+    let before =
+      content_support.count(database:, sql: "select count(*) from " <> table)
+    content_support.change(
+      database:,
+      sql: with_run(table, "retail_page_by_name", "client"),
+    )
+    assert content_support.count(
+        database:,
+        sql: "select count(*) from " <> table,
+      )
+      == before + 1
+      as { table <> ": a row of the retail page by name with a run is stored" }
+    list.each(["world_database", "server_choice"], fn(source) {
+      let refusal =
+        content_support.refused(
+          database:,
+          statement: with_run(table, source, "server_choice"),
+        )
+      assert string.contains(refusal, "has_a_run\"")
+        as {
+          table
+          <> ": a row of "
+          <> source
+          <> " with a run is refused by the check on runs; Postgres said: "
+          <> refusal
+        }
+    })
+  })
+  // The by-name rule gives a special no new cooldown source.
+  let cooldown =
+    content_support.refused(
+      database:,
+      statement: with_run(
+        "creature_special",
+        "retail_page_by_name",
+        "retail_page_by_name",
+      ),
+    )
+  assert string.contains(
+    cooldown,
+    "\"creature_special_cooldown_source_is_client_or_server_choice\"",
+  )
+    as {
+      "a special's cooldown source stays client or server_choice; Postgres said: "
+      <> cooldown
+    }
+}

@@ -49,6 +49,7 @@ import gleam/option.{None, Some}
 import gleam/result
 import gleam/set
 import gleam/string
+import shared/creature/by_name_support
 import shared/creature/spawn_support
 import support/client_tables
 import support/content_support
@@ -2059,4 +2060,130 @@ pub fn the_coverage_run_lists_the_bind_creatures_test() -> Nil {
     as "55 bind creatures, 44 with a spawn and 11 with none"
   assert list.count(lines, string.starts_with(_, "no spawn: Creature2 ")) == 11
     as "one line for each of the 11 without a spawn row"
+}
+
+/// The creatures a report counts as still punching with no stored spawn: the lines of the
+/// reasons, with the line of the creatures that hold a row of their own left out (the
+/// creature's row is its attack, so it does not punch).
+fn punching_with_no_spawn(lines: List(String)) -> Int {
+  lines
+  |> list.filter(fn(line) {
+    string.starts_with(line, "attack guess, still punching, ")
+    && !string.starts_with(line, "attack guess, still punching, class ")
+    && string.contains(line, ", with no stored spawn: ")
+    && !string.contains(
+      line,
+      creature_attack_guess.describe_reason(
+        reason: creature_attack_guess.HasRow,
+      ),
+    )
+  })
+  |> list.map(creatures_on)
+  |> list.fold(0, int.add)
+}
+
+/// The creatures the lines of the class count, with no stored spawn.
+fn class_punching_with_no_spawn(lines: List(String)) -> Int {
+  lines
+  |> list.filter(fn(line) {
+    string.starts_with(line, "attack guess, still punching, class ")
+    && string.contains(line, ", with no stored spawn: ")
+  })
+  |> list.map(creatures_on)
+  |> list.fold(0, int.add)
+}
+
+/// The creatures a line counts, from its `creatures N, spawns M` end.
+fn creatures_on(line: String) -> Int {
+  let assert Ok(#(_, counted)) = string.split_once(line, ": creatures ")
+    as { "the line counts creatures: " <> line }
+  let assert Ok(#(creatures, _)) = string.split_once(counted, ",")
+    as { "the count has creatures and spawns: " <> line }
+  let assert Ok(creatures) = int.parse(creatures)
+    as { "the creatures are a number: " <> line }
+  creatures
+}
+
+pub fn the_coverage_counts_the_creatures_that_hold_a_by_name_row_apart_and_the_punching_total_falls_by_them_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("coverage")
+  // Fixture creatures with no stored spawn, each at the hostile faction 248: 11710 and 12487
+  // share look group 28300, which no retail row names, so both punch; 27669 holds a staff and
+  // is guessed.
+  let named = [11_710, 12_487, 27_669]
+  let report = fn(by_name_rows: List(creature_auto_attack.Row)) {
+    let derived =
+      by_name_support.planned(
+        named:,
+        faction: 248,
+        retail: [],
+        by_name: by_name_rows,
+        names: dict.new(),
+      )
+    list.append(
+      creature_attack_guess.report(
+        derived:,
+        kill_named: set.new(),
+        class_of: struck_only,
+      ),
+      creature_attack_guess.by_name_report(
+        derived:,
+        by_name: set.from_list(
+          list.map(by_name_rows, fn(row) { row.creature_id }),
+        ),
+      ),
+    )
+  }
+  let before = report([])
+  let after =
+    report(creature_attack_guess.rows_of(creature_id: 11_710, spells: [5652]))
+  assert punching_with_no_spawn(before) == 2
+    as "with no by-name row both creatures of the look group punch"
+  assert punching_with_no_spawn(after) == 1
+    as "the creature with a by-name row no longer counts as punching, the other still does"
+  assert class_punching_with_no_spawn(before) == 2
+    as "the class lines count both creatures before"
+  assert class_punching_with_no_spawn(after) == 1
+    as "and the one that holds a row leaves them"
+  assert list.contains(before, by_name_support.line(creatures: 0, spawns: 0))
+    as "before, no creature holds a by-name row"
+  assert list.contains(after, by_name_support.line(creatures: 1, spawns: 0))
+    as "after, one creature holds a by-name row, counted apart with its spawns"
+  let guessed = fn(lines: List(String)) {
+    list.filter(lines, string.starts_with(_, "attack guess, guessed"))
+  }
+  assert guessed(before) == guessed(after)
+    as "the creature that is guessed keeps its guess line whatever the others hold"
+  assert list.contains(
+    guessed(after),
+    "attack guess, guessed from the held weapon (a marked guess): "
+      <> creature_attack_guess.counts(creatures: 1, spawns: 0),
+  )
+    as "and its weapon line counts it"
+}
+
+pub fn the_gaps_text_says_a_page_by_name_whose_pages_disagree_or_list_no_auto_attack_leaves_the_creature_punching_or_guessed_test() -> Nil {
+  use <- owned_test.run(10_000)
+  use <- unitest.tag("gaps")
+  let text =
+    creature_attack_guess.gaps()
+    |> list.map(fn(entry) { entry.area <> " " <> entry.missing })
+    |> string.join(" ")
+    |> string.lowercase
+  list.each(
+    [
+      "retail_page_by_name",
+      "retail page by name",
+      "every page of the name lists the same spells",
+      "pages of the name list different spells",
+      "pages of the name list no auto attack",
+      "no page holds the name",
+      "the client gives the creature no name",
+      "keeps its guess or the punch",
+    ],
+    fn(part) {
+      assert string.contains(text, part)
+        as { "the gap names the by-name rule's '" <> part <> "'" }
+    },
+  )
 }

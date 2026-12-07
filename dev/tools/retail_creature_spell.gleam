@@ -119,6 +119,9 @@ pub type Refusal {
   OtherTierKept
   /// The content load's own check of the row refuses the spell: its sentence.
   Refused(sentence: String)
+  /// A creature planned by name holds a special row of another source, which it keeps
+  /// alone: the page's specials are left out and its auto-attacks are still planned.
+  SpecialOfAnotherSourceKept
 }
 
 /// A listed spell that is not written, with the rule that left it out.
@@ -135,6 +138,12 @@ pub type Why {
   /// The pages of the creature's worlds list different spells even after the zone holding
   /// a spawn's area is taken: their addresses.
   PagesDisagree(urls: List(String))
+  /// The pages of a creature's name agree, and none of their spells is an auto-attack or a
+  /// special the load takes: nothing is written. Their addresses.
+  ListsNoAutoAttack(urls: List(String))
+  /// A creature planned by name holds an auto-attack row of another source in the same
+  /// table, which it keeps alone: nothing is written.
+  HoldsAutoAttackOfAnotherSource
 }
 
 /// What the rule did with one spawned creature.
@@ -160,6 +169,13 @@ pub type Inputs {
     pages: List(Page),
     kind_creature_ids: Set(Int),
   )
+}
+
+/// The creatures that already hold a row of another source in each table, which a plan by
+/// name leaves alone: the table's keys refuse a second row for the same creature and spell,
+/// or the same place in its list.
+pub type Held {
+  Held(autos: Set(Int), specials: Set(Int))
 }
 
 /// What `plan` builds once for all the creatures.
@@ -222,6 +238,18 @@ pub fn plan(
   |> dict.to_list
   |> list.sort(fn(first, second) { int.compare(first.0, second.0) })
   |> list.map(fn(entry) { of_creature(context:, spawned: entry.1) })
+}
+
+/// The outcome for each creature of `named` that no spawn of `spawned` places, in creature
+/// id order: the pages of its name in any zone, when all of them list the same spells.
+pub fn plan_by_name(
+  inputs inputs: Inputs,
+  named named: Set(Int),
+  spawned spawned: List(Spawned),
+  held held: Held,
+) -> List(Outcome) {
+  let _ = #(inputs, named, spawned, held)
+  []
 }
 
 /// What a creature's pages are: its name and the pages it takes spells from.
@@ -595,6 +623,8 @@ pub fn describe(refusal refusal: Refusal) -> String {
     OtherTierKept ->
       "another tier of its Spell4Base is listed, and the lowest tier is the one kept"
     Refused(sentence:) -> sentence
+    SpecialOfAnotherSourceKept ->
+      "the creature holds a special row of another source, which it keeps alone"
   }
 }
 

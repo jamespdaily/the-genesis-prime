@@ -1509,6 +1509,17 @@ pub fn report(
   ])
 }
 
+/// The coverage line for the creatures with no stored spawn that hold an attack row taken
+/// from a retail page by name (`by_name` holds their ids): they are judged `HasRow`, so the
+/// punch and guess lines leave them out.
+pub fn by_name_report(
+  derived derived: Derived,
+  by_name by_name: Set(Int),
+) -> List(String) {
+  let _ = #(derived, by_name)
+  []
+}
+
 /// What the rule leaves undone, for the coverage measure.
 pub fn gaps() -> List(gap.Entry) {
   [

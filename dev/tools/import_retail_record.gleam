@@ -82,13 +82,13 @@ import tools/retail_creature_spell.{
 }
 import tools/table_folder
 
-/// How a table's retail-record rows stood against the import's rows.
-type Counts {
+/// How a table's rows of one source stood against the import's rows.
+pub type Counts {
   Counts(inserted: Int, changed: Int, retired: Int, unchanged: Int)
 }
 
 /// Why an import did not finish.
-type Failure {
+pub type Failure {
   /// `GENESIS_JABBITHOLE_DIR` is not set.
   NoRecord
   /// A file could not be read.
@@ -114,20 +114,43 @@ type Failure {
   Database(failure: dev_database.Failure)
 }
 
-/// What a run did, for the report.
-type Done {
+/// What a run did, for the report: the creatures with a stored spawn (`outcomes`, written
+/// as `retail_record` rows) and the creatures no stored spawn places (`by_name`, written as
+/// `retail_page_by_name` rows), each with how its rows stood.
+pub type Done {
   Done(
     outcomes: List(Outcome),
     names: Dict(Int, String),
     autos: Counts,
     specials: Counts,
+    by_name: List(Outcome),
+    by_name_autos: Counts,
+    by_name_specials: Counts,
     list_all: Bool,
     dry_run: Bool,
   )
 }
 
+/// Where a row of the two tables comes from: the `content_source` its `source` holds.
+pub type Source {
+  /// A creature with a stored spawn, matched to a page by name and world.
+  RetailRecord
+  /// A creature no stored spawn places, matched to the pages of its name in any zone.
+  RetailPageByName
+}
+
+/// The rows of one source the import writes.
+pub type Plan {
+  Plan(source: Source, autos: List(Auto), specials: List(Special))
+}
+
+/// How the rows of one source stood before the run.
+pub type Counted {
+  Counted(source: Source, autos: Counts, specials: Counts)
+}
+
 /// What the run does with the rows it counted.
-type Mode {
+pub type Mode {
   /// Writes, but refuses a read under `read_size.smallest_read_percent` of the active rows unless
   /// `accept_smaller` is true.
   Write(accept_smaller: Bool)
@@ -197,6 +220,9 @@ fn run() -> Result(String, Failure) {
     names: names_of(texts:, tables:, outcomes:),
     autos: auto_counts,
     specials: special_counts,
+    by_name: [],
+    by_name_autos: Counts(inserted: 0, changed: 0, retired: 0, unchanged: 0),
+    by_name_specials: Counts(inserted: 0, changed: 0, retired: 0, unchanged: 0),
     list_all:,
     dry_run:,
   ))
@@ -315,6 +341,28 @@ fn specials_of(outcome: Outcome) -> List(Special) {
     Matched(specials:, ..) -> specials
     Unmatched(..) -> []
   }
+}
+
+/// The `content_source` name a source's rows hold in their `source` column.
+pub fn source_name(source source: Source) -> String {
+  case source {
+    RetailRecord -> "retail_record"
+    RetailPageByName -> "retail_page_by_name"
+  }
+}
+
+/// Counts each plan's rows against the table's rows of its source in one transaction,
+/// refuses a read that is empty or much smaller, and, unless it is a dry run, records the
+/// run, retires the rows of every plan's source that the plans no longer produce, then
+/// writes the rest. Gives how each plan's source stood before.
+pub fn write_plans(
+  db db: pog.Connection,
+  plans plans: List(Plan),
+  input_sha256 input_sha256: String,
+  mode mode: Mode,
+) -> Result(List(Counted), Failure) {
+  let _ = #(db, plans, input_sha256, mode)
+  Ok([])
 }
 
 /// Why the transaction's work stopped before its commit.
@@ -601,7 +649,8 @@ fn describe(failure failure: Failure) -> String {
 
 // ---------------------------------------------------------------- the report
 
-fn report(done: Done) -> String {
+/// The report's text of a finished run.
+pub fn report(done: Done) -> String {
   let matched =
     list.filter_map(done.outcomes, fn(outcome) {
       case outcome {
@@ -717,6 +766,11 @@ fn why_of(why: retail_creature_spell.Why) -> String {
     retail_creature_spell.PagesDisagree(urls:) ->
       "pages that list different spells, even by the zone of a spawn's area: "
       <> string.join(urls, " and ")
+    retail_creature_spell.ListsNoAutoAttack(urls:) ->
+      "the pages of its name list no auto-attack or special the load takes: "
+      <> string.join(urls, " and ")
+    retail_creature_spell.HoldsAutoAttackOfAnotherSource ->
+      "the creature holds an auto-attack row of another source, which it keeps alone"
   }
 }
 

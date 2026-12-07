@@ -38,6 +38,7 @@ import genesis_prime/platform/readiness
 import genesis_prime/platform/socket/frame.{Frame}
 import genesis_prime/root/content/class_resource as content_class_resource
 import genesis_prime/root/content/content
+import genesis_prime/root/content/creature_auto_attack as content_creature_auto_attack
 import genesis_prime/root/content/creature_kind as content_creature_kind
 import genesis_prime/root/content/creature_names
 import genesis_prime/root/content/game_number as content_game_number
@@ -51,6 +52,7 @@ import genesis_prime/root/content/tutorial_quest as content_tutorial_quest
 import genesis_prime/root/content/vendor as content_vendor
 import genesis_prime/root/content/zone_welcome as content_zone_welcome
 import genesis_prime/shared/creature/creature_attack_guess
+import genesis_prime/shared/creature/creature_auto_attack.{type Row, Row}
 import genesis_prime/shared/creature/creature_kind
 import genesis_prime/shared/creature/creature_route_book.{SpawnRoute}
 import genesis_prime/shared/creature/creature_spawn
@@ -1512,13 +1514,35 @@ fn insert_retail_row(
   order order: Int,
   retired retired: Bool,
 ) -> Nil {
+  insert_import_row(
+    database:,
+    creature:,
+    spell4:,
+    order:,
+    source: "retail_record",
+    retired:,
+  )
+}
+
+/// One row of the creature_auto_attack table that an import wrote, of the source: a live
+/// one, or one a later run retired.
+fn insert_import_row(
+  database database: String,
+  creature creature: Int,
+  spell4 spell4: Int,
+  order order: Int,
+  source source: String,
+  retired retired: Bool,
+) -> Nil {
   let values =
     int.to_string(creature)
     <> ", "
     <> int.to_string(spell4)
     <> ", "
     <> int.to_string(order)
-    <> ", 'retail_record'"
+    <> ", '"
+    <> source
+    <> "'"
   content_support.change(database:, sql: case retired {
     False ->
       "insert into creature_auto_attack (creature_id, spell4_id, order_index, source) values ("
@@ -2056,4 +2080,59 @@ pub fn a_refused_language_file_stops_the_load_with_the_reason_test() -> Nil {
   let assert Error(error) = loaded as "the load failed"
   assert string.contains(content.describe(error:), "does not start with XETL")
     as "the start's message says why"
+}
+
+pub fn the_attack_load_reads_a_by_name_row_and_the_look_share_reader_does_not_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Creature2 11710, 12487 and 12537 hold no row of any kind in a migrated database. 11710
+  // holds a live by-name row, 12487 a live retail record row and 12537 a by-name row an
+  // import retired.
+  let database = database_support.new_database(on: database_support.shared())
+  insert_import_row(
+    database:,
+    creature: 11_710,
+    spell4: 2605,
+    order: 0,
+    source: "retail_page_by_name",
+    retired: False,
+  )
+  insert_import_row(
+    database:,
+    creature: 12_487,
+    spell4: 2607,
+    order: 0,
+    source: "retail_record",
+    retired: False,
+  )
+  insert_import_row(
+    database:,
+    creature: 12_537,
+    spell4: 2605,
+    order: 0,
+    source: "retail_page_by_name",
+    retired: True,
+  )
+  let connection = content_support.connect(database:)
+  let of_the_three = fn(read: Result(List(Row), _)) {
+    let assert Ok(rows) = read as "the query ran"
+    list.filter(rows, fn(row) {
+      list.contains([11_710, 12_487, 12_537], row.creature_id)
+    })
+  }
+  assert of_the_three(content_creature_auto_attack.rows(db: connection))
+    == [
+      Row(creature_id: 11_710, spell4_id: 2605, order_index: 0),
+      Row(creature_id: 12_487, spell4_id: 2607, order_index: 0),
+    ]
+    as "the attack load reads the by-name row and the retail row, and not the retired one"
+  assert of_the_three(content_creature_auto_attack.retail_rows(db: connection))
+    == [Row(creature_id: 12_487, spell4_id: 2607, order_index: 0)]
+    as "the look share reads the retail record's row alone"
+  assert of_the_three(content_creature_auto_attack.by_name_rows(db: connection))
+    == [Row(creature_id: 11_710, spell4_id: 2605, order_index: 0)]
+    as "the by-name reader holds the live by-name row alone"
+  let #(loaded, key) = content_support.load(database:)
+  assert loaded == Ok(Nil) as "a database with a by-name row loads"
+  assert spells_of_load(key:, creature: 11_710) == [2605]
+    as "the creature the by-name row names strikes with it, as with a stored row"
 }
