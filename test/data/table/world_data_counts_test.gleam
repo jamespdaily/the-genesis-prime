@@ -445,7 +445,8 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
         + 27
         + 3
         + class_started_in(51),
-      407 + 20 + placed_started_in(426) + stands_started_in(426) + 3,
+      // + 1: the Coldburrow Xenobreeder, which migration 0072 stores in World 426
+      407 + 20 + placed_started_in(426) + stands_started_in(426) + 3 + 1,
       702 + placed_started_in(870) + stands_started_in(870),
       799 + placed_started_in(990) + stands_started_in(990),
       13_508 + 38 + placed_started_in(1061) + stands_started_in(1061) + 39,

@@ -489,12 +489,12 @@ pub fn the_creatures_the_ground_rule_leaves_in_the_air_or_under_it_are_counted_t
       )
     })
   let count = fn(wanted) { list.count(standings, fn(each) { each == wanted }) }
-  assert list.length(standings) == 42_450
-    as "the stored creature rows the load starts (the placed creatures of the objectives are not rows)"
+  assert list.length(standings) == 42_451
+    as "the stored creature rows the load starts (the placed creatures of the objectives are not rows): the world database's 42,450 and the Coldburrow Xenobreeder's, which migration 0072 writes"
   assert count(spawn_ground.FarAbove) == 5395
     as "creatures more than 2 above their ground"
-  assert count(spawn_ground.FarBelow) == 3485
-    as "creatures more than 2 below their ground"
+  assert count(spawn_ground.FarBelow) == 3486
+    as "creatures more than 2 below their ground: the world database's 3,485 and the Xenobreeder, whose stored height (-713.39, the cavern's) is 320 below the hill the ground file reads"
   assert count(spawn_ground.NoGroundHere) == 185
     as "creatures with no ground under them"
   assert list.count(real.started, fn(started) {

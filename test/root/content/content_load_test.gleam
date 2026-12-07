@@ -797,12 +797,13 @@ pub fn a_stored_row_of_another_source_wins_over_a_computed_receiver_stand_test()
 
 pub fn the_load_puts_every_stored_and_placed_spawn_id_in_the_ids_term_test() -> Nil {
   use <- owned_test.run(10_000)
-  // The migrated database holds the 27 Virtual Defense Daguns of World 3460; the load places
-  // the creatures of the quest markers there that no stored row serves, and every placed row
-  // there starts (`a_database_that_answers_late_is_waited_for_and_loaded_from_test` counts the
-  // 16 started). The ids term holds every stored row's id and every placed row's, started or
-  // not, so a quest's used objects of either are kept; because every placed row here starts,
-  // the term's ids from the first placed id up equal the started ones.
+  // The migrated database holds the 27 Virtual Defense Daguns of World 3460 and the Coldburrow
+  // Xenobreeder of World 426; the load places the creatures of the quest markers in those two
+  // worlds that no stored row serves, and every placed row there starts
+  // (`a_database_that_answers_late_is_waited_for_and_loaded_from_test` counts the started).
+  // The ids term holds every stored row's id and every placed row's, started or not, so a
+  // quest's used objects of either are kept; because every placed row here starts, the term's
+  // ids from the first placed id up equal the started ones.
   let database = database_support.new_database(on: database_support.shared())
   let #(loaded, key) = content_support.load(database:)
   assert loaded == Ok(Nil)
@@ -811,10 +812,13 @@ pub fn the_load_puts_every_stored_and_placed_spawn_id_in_the_ids_term_test() -> 
   assert stored != []
   assert list.all(stored, fn(row) { set.contains(ids, row.id) })
     as "every stored row's id is in the term"
-  let world = content_spawn.world(key:, world_id: 3460)
-  let started = list.append(dict.keys(world.by_id), dict.keys(world.objects))
+  let started =
+    list.flat_map([426, 3460], fn(world_id) {
+      let world = content_spawn.world(key:, world_id:)
+      list.append(dict.keys(world.by_id), dict.keys(world.objects))
+    })
   assert list.all(started, fn(id) { set.contains(ids, id) })
-    as "every spawn and object of the world's term has its id in the ids term"
+    as "every spawn and object of the two worlds' terms has its id in the ids term"
   let above_the_stored = fn(ids: List(spawn_id.SpawnId)) {
     list.filter(ids, fn(id) {
       let SpawnId(number) = id
@@ -827,9 +831,9 @@ pub fn the_load_puts_every_stored_and_placed_spawn_id_in_the_ids_term_test() -> 
     })
   }
   assert above_the_stored(set.to_list(ids)) == above_the_stored(started)
-    as "an id from 1,000,000,000 up in the term is one of the placed rows the world's term holds, and each of them is there, since every placed row of this world starts"
+    as "an id from 1,000,000,000 up in the term is one of the placed rows the two worlds' terms hold, and each of them is there, since every placed row of these worlds starts"
   assert above_the_stored(started) != []
-    as "the load places rows in the migrated database's world"
+    as "the load places rows in the migrated database's worlds"
 }
 
 pub fn a_query_that_fails_stops_the_load_with_the_databases_reason_test() -> Nil {
@@ -1322,7 +1326,7 @@ pub fn the_load_starts_the_written_rows_and_the_ids_grow_by_85_less_the_38_recei
   let written =
     content_support.psql(
       database: after.database,
-      sql: "select id from spawn where source = 'retail_record' order by id",
+      sql: "select id from spawn where source = 'retail_record' and import_id is not null order by id",
     )
     |> string.split("\n")
     |> list.filter(fn(line) { line != "" })
@@ -1364,12 +1368,12 @@ pub fn the_real_world_database_loaded_over_the_clients_whole_tables_gives_world_
   let content = world_content_support.world_content()
   let key = content.key
   let world = content_spawn.world(key:, world_id: 426)
-  assert dict.size(world.by_id) == 470
-    as "the creatures standing in World 426: 534 spawn rows of type 0, of which the selection starts 464, and the 6 receivers placed at their circles"
+  assert dict.size(world.by_id) == 471
+    as "the creatures standing in World 426: 534 spawn rows of type 0 of the world database, of which the selection starts 464, the Xenobreeder of migration 0072, and the 6 receivers placed at their circles"
   assert dict.size(world.objects) == 209
     as "the static objects standing in World 426: the 206 of the click objectives, the one creature of a collect objective placed there, and the 2 receivers placed at their circles as static types"
-  assert set.size(content_spawn.loaded_spawns(key:).ids) == 80_168
-    as "the stored and placed spawns of every world: 79,896 before the Dominion places, the 6 more are the placed Dominion creatures, the 15 more are the creatures of the collect objectives a creature row links that no stored row serves, in a world that holds a stored row, the one fewer is Pyrius Octavian's click row, which the kill row of the same quest serves, and the 252 more are the receivers placed at their circles outside World 3460, one for each world, creature and circle, but none at a circle that lies within one circle's radius of another the creature stands at"
+  assert set.size(content_spawn.loaded_spawns(key:).ids) == 80_169
+    as "the stored and placed spawns of every world: 79,896 before the Dominion places, the one more is the Xenobreeder, the 6 more are the placed Dominion creatures, the 15 more are the creatures of the collect objectives a creature row links that no stored row serves, in a world that holds a stored row, the one fewer is Pyrius Octavian's click row, which the kill row of the same quest serves, and the 252 more are the receivers placed at their circles outside World 3460, one for each world, creature and circle, but none at a circle that lies within one circle's radius of another the creature stands at"
   assert set.size(content_spawn.reused_unit_objectives(key:)) == 894
     as "the objectives whose unit counts again: 864 of the unit objectives (types 5, 32, 12 and 23), and the 30 collect objectives of a count above 1 whose linked creatures are stored or placed fewer times than the count"
   let Manifest(spawn_sha256:, spawn_rows:, ..) = content.manifest

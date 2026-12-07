@@ -604,7 +604,7 @@ pub fn a_second_run_replaces_the_rows_it_wrote_and_leaves_world_database_rows_te
     as "the old row stays, retired, beside the new one"
   assert content_support.count(
       database:,
-      sql: "select count(*) from spawn where source = 'retail_record' and retired_by_import is null",
+      sql: "select count(*) from spawn where source = 'retail_record' and import_id is not null and retired_by_import is null",
     )
     == 1
     as "one active row"
@@ -739,7 +739,7 @@ fn result_error(
 fn retail_rows(database database: String) -> Int {
   content_support.count(
     database:,
-    sql: "select count(*) from spawn where source = 'retail_record'",
+    sql: "select count(*) from spawn where source = 'retail_record' and import_id is not null",
   )
 }
 
@@ -771,7 +771,7 @@ fn run_on(
 fn active_rows_marked(database database: String, mark mark: String) -> Int {
   content_support.count(
     database:,
-    sql: "select count(*) from spawn where source = 'retail_record' and retired_by_import is null and coalesce(location_guess_of::text, 'none') = '"
+    sql: "select count(*) from spawn where source = 'retail_record' and import_id is not null and retired_by_import is null and coalesce(location_guess_of::text, 'none') = '"
       <> mark
       <> "'",
   )
@@ -1121,7 +1121,7 @@ pub fn every_marked_stand_of_the_real_record_carries_its_pages_location_count_te
   let rows =
     content_support.psql(
       database:,
-      sql: "select page_url || '|' || coalesce(location_guess_of::text, '') from spawn where source = 'retail_record' and retired_by_import is null order by id",
+      sql: "select page_url || '|' || coalesce(location_guess_of::text, '') from spawn where source = 'retail_record' and import_id is not null and retired_by_import is null order by id",
     )
     |> string.split("\n")
     |> list.filter(fn(line) { line != "" })
