@@ -21,8 +21,10 @@
 //// - **It owns the rows its runs wrote, and deletes none.** A row the rule no longer produces
 ////   is retired: its `retired_by_import` is the run's id, and the content load reads only rows
 ////   no run has retired. A row is found by its creature, world and place; it is kept when its
-////   area, unit type, look, factions, height, page address and capture stamp are what the rule
-////   gives now and its facing is still a guess, and a changed row is retired and written again.
+////   area, unit type, look, factions, height, page address, capture stamp and location mark are
+////   what the rule gives now and its facing is still a guess, and a changed row is retired and
+////   written again. A stand at the first of several locations its page lists holds that count
+////   (`location_guess_of`), a server guess "location 1 of N"; a stand of a page of one holds none.
 ////   Rows of any other source, and `retail_record` rows no run wrote, are never counted or
 ////   touched.
 //// - **It refuses a page file that changed size during the run:** the text it read and the
@@ -139,9 +141,15 @@ const source = "retail_record"
 /// the same place: the table holds `real` (32-bit) values, a page's place is read as a double.
 const same_place = 0.01
 
-/// A row to write: the spawn row of a stand, with the page it was read from.
+/// A row to write: the spawn row of a stand, with the page it was read from and the mark of a
+/// stand at the first of several locations (`location_guess_of`: how many the page lists).
 type Incoming {
-  Incoming(row: Row, page_url: String, captured: String)
+  Incoming(
+    row: Row,
+    page_url: String,
+    captured: String,
+    location_guess_of: Option(Int),
+  )
 }
 
 /// The context over the client's tables: the quests with a creature giver, the names the
@@ -354,12 +362,15 @@ fn incoming_of(stand: Stand) -> Incoming {
     row: stand.row,
     page_url: stand.page.url,
     captured: stand.page.captured,
+    location_guess_of: retail_giver_spawn.location_mark(
+      locations: stand.locations,
+    ),
   )
 }
 
 /// Whether the active row says what the incoming one would: the same creature, world, area,
-/// unit type, look, factions, height, page and capture, and a facing that is a guess. The place matches
-/// within the table's 32-bit precision (`compare` finds the row by it).
+/// unit type, look, factions, height, page, capture and location mark, and a facing that is a
+/// guess. The place matches within the table's 32-bit precision (`compare` finds the row by it).
 fn is_same(row row: sql.ActiveRowsRow, incoming incoming: Incoming) -> Bool {
   let wanted = incoming.row
   row.area_id == wanted.area_id
@@ -371,6 +382,7 @@ fn is_same(row row: sql.ActiveRowsRow, incoming incoming: Incoming) -> Bool {
   && is_near(row.y, wanted.y)
   && row.page_url == incoming.page_url
   && row.captured == incoming.captured
+  && row.location_guess_of == incoming.location_guess_of
   && row.facing_guess
 }
 
@@ -496,7 +508,8 @@ fn start_run(
   }
 }
 
-/// Writes one row of the run: the stand's row with its page, the facing a guess.
+/// Writes one row of the run: the stand's row with its page, the facing a guess and the mark
+/// (0 for none, which the query stores as none).
 fn insert(
   tx tx: pog.Connection,
   run run: Int,
@@ -526,6 +539,7 @@ fn insert(
     item.page_url,
     item.captured,
     True,
+    option.unwrap(item.location_guess_of, 0),
   )
   |> result.map(fn(_) { Nil })
   |> result.map_error(stopped)
@@ -589,6 +603,7 @@ pub fn report(
   dry_run dry_run: Bool,
 ) -> String {
   let stands = done.plan.stands
+  let #(marked, unmarked) = retail_giver_spawn.by_mark(stands:)
   let counts = done.counts
   let rows = [
     giver_class.render(
@@ -605,10 +620,10 @@ pub fn report(
       ),
     )
       <> " creatures, each at the first location its page lists; "
-      <> int.to_string(
-      list.length(list.filter(stands, fn(stand) { stand.locations > 1 })),
-    )
-      <> " of the pages list more than one",
+      <> int.to_string(list.length(marked))
+      <> " stands marked (a server guess, location 1 of N), "
+      <> int.to_string(list.length(unmarked))
+      <> " stands unmarked (the page lists one location)",
     giver_class.render_namesakes(namesakes: done.namesakes, list_all:),
     case dry_run {
       True -> "A dry run: nothing was written. The rows would be:"

@@ -48,7 +48,7 @@ import gleam/dict.{type Dict}
 import gleam/float
 import gleam/int
 import gleam/list
-import gleam/option.{type Option, None}
+import gleam/option.{type Option, None, Some}
 import gleam/order
 import gleam/result
 import gleam/set
@@ -418,8 +418,9 @@ fn stand_of(
 /// The mark of a stand whose page lists this many locations: the count when it is two or more,
 /// else none. A page of several locations has no place of its own, so the stand at the first is
 /// a guess, "location 1 of N".
-pub fn location_mark(locations _locations: Int) -> Option(Int) {
-  None
+pub fn location_mark(locations locations: Int) -> Option(Int) {
+  use <- bool.guard(locations < 2, None)
+  Some(locations)
 }
 
 /// The mark of the stand that serves this quest: none when no stand does.

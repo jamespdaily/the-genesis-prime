@@ -31,7 +31,7 @@ import support/content_support
 import support/database_support
 import support/world_content_support
 import tools/import_world_data
-import tools/jabbithole_location.{type Page, Location, Page}
+import tools/jabbithole_location.{type Location, type Page, Location, Page}
 import tools/retail_giver_import
 import tools/retail_giver_spawn.{
   type Inputs, type Quest, type Stored, Inputs, Quest, Stored,
@@ -139,14 +139,20 @@ pub fn giver_page() -> Page {
 pub fn giver_page_of(locations count: Int) -> Page {
   Page(
     ..giver_page(),
-    locations: list.index_map(list.repeat(Nil, count), fn(_, index) {
-      Location(
-        map: "ALDERWOOD",
-        x: page_x +. int.to_float(index) *. 10.0,
-        z: page_z,
-      )
-    }),
+    locations: spread(map: "ALDERWOOD", x: page_x, z: page_z, count:),
   )
+}
+
+/// This many locations on a map: the first at the place and each next 10 units further along x.
+fn spread(
+  map map: String,
+  x x: Float,
+  z z: Float,
+  count count: Int,
+) -> List(Location) {
+  list.index_map(list.repeat(Nil, count), fn(_, index) {
+    Location(map:, x: x +. int.to_float(index) *. 10.0, z:)
+  })
 }
 
 /// A second page of the giver's name, at the same first location as `giver_page_of`, with this
@@ -164,13 +170,12 @@ pub fn giver_page_on_the_second_map(locations count: Int) -> Page {
   Page(
     ..giver_page(),
     url: "http://www.jabbithole.com/npcs/hollow-warden-700",
-    locations: list.index_map(list.repeat(Nil, count), fn(_, index) {
-      Location(
-        map: "THORNMERE",
-        x: second_page_x +. int.to_float(index) *. 10.0,
-        z: second_page_z,
-      )
-    }),
+    locations: spread(
+      map: "THORNMERE",
+      x: second_page_x,
+      z: second_page_z,
+      count:,
+    ),
   )
 }
 

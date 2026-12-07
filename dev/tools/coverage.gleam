@@ -55,7 +55,8 @@
 ////
 //// It then counts the quests a creature gives that no stored spawn row serves by what the
 //// retail quest giver import's rule does for each (tools/coverage/giver_class): the quests whose
-//// giver stands at its page's first listed location, and the rest by the first reason that holds.
+//// giver stands at its page's first listed location (split by whether the page lists several, a
+//// server guess), and the rest by the first reason that holds.
 //// It is a dry run over the play database and Jabbithole's local record
 //// (`GENESIS_JABBITHOLE_DIR`), and says what it lacks when either cannot be read.
 ////

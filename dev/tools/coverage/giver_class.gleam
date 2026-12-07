@@ -13,12 +13,14 @@
 //// ```
 ////
 //// The measure asks the import's rule (`retail_giver_spawn.plan`), so it cannot disagree with
-//// what the import writes.
+//// what the import writes. The standing quests are split by the stands' marks: a stand at the
+//// first of the several locations its page lists is a server guess, "location 1 of N", and a
+//// stand of a page of one location carries none.
 
 import gleam/float
 import gleam/int
 import gleam/list
-import gleam/option.{type Option}
+import gleam/option.{type Option, None, Some}
 import gleam/string
 import tools/retail_giver_spawn.{
   type Counts, type Crowd, type Namesakes, type Stacked, type Stand,
@@ -28,8 +30,17 @@ import tools/retail_giver_spawn.{
 
 /// The label of the quests whose giver stands at the retail position, with the guess a mark
 /// names when the page lists several.
-pub fn standing_label(mark _mark: Option(Int)) -> String {
-  "the giver stands at the retail page's position"
+pub fn standing_label(mark mark: Option(Int)) -> String {
+  "the giver stands at the retail page's position" <> mark_suffix(mark:)
+}
+
+/// The words a mark adds to a line: the guess and the count of locations, nothing for no mark.
+fn mark_suffix(mark mark: Option(Int)) -> String {
+  case mark {
+    Some(locations) ->
+      " [server guess: location 1 of " <> int.to_string(locations) <> "]"
+    None -> ""
+  }
 }
 
 /// The plain name of a reason, as the coverage prints it.
@@ -46,10 +57,10 @@ pub fn reason_label(why why: Why) -> String {
 }
 
 /// The counts as the coverage output prints them, the standing quests split by the stands'
-/// marks.
-pub fn render(counts counts: Counts, stands _stands: List(Stand)) -> String {
-  let lines = [
-    #(standing_label(mark: option.None), counts.standing),
+/// marks: the stands marked a server guess (the page lists several locations) and the stands
+/// that are not.
+pub fn render(counts counts: Counts, stands stands: List(Stand)) -> String {
+  let reasons = [
     #(reason_label(why: NoZoneName), counts.no_zone_name),
     #(reason_label(why: NoPageOnTheMap), counts.no_page_on_the_map),
     #(reason_label(why: TwoGiverCreatures), counts.two_giver_creatures),
@@ -57,18 +68,43 @@ pub fn render(counts counts: Counts, stands _stands: List(Stand)) -> String {
     #(reason_label(why: MapNotTiedToOneWorld), counts.map_not_tied),
     #(reason_label(why: NoGroundRead), counts.no_ground_read),
   ]
+  let standing = #(standing_label(mark: None), counts.standing)
+  let lines = [standing, ..reasons]
   let total = list.fold(lines, 0, fn(sum, line) { sum + line.1 })
+  let counted = fn(line: #(String, Int)) {
+    "- " <> line.0 <> ": " <> int.to_string(line.1) <> " quests"
+  }
   string.join(
-    [
-      "Quest givers: "
-        <> int.to_string(total)
-        <> " quests a creature gives that no stored spawn row serves, by what the retail giver import does for each:",
-      ..list.map(lines, fn(line) {
-        "- " <> line.0 <> ": " <> int.to_string(line.1) <> " quests"
-      })
-    ],
+    list.flatten([
+      [
+        "Quest givers: "
+          <> int.to_string(total)
+          <> " quests a creature gives that no stored spawn row serves, by what the retail giver import does for each:",
+        counted(standing),
+      ],
+      mark_lines(stands:),
+      list.map(reasons, counted),
+    ]),
     "\n",
   )
+}
+
+/// The two lines under the standing quests: the quests and stands of the marked stands, then of
+/// the unmarked ones.
+fn mark_lines(stands stands: List(Stand)) -> List(String) {
+  let #(marked, unmarked) = retail_giver_spawn.by_mark(stands:)
+  let counted = fn(of: List(Stand)) {
+    let quests =
+      list.fold(of, 0, fn(sum, stand) { sum + list.length(stand.quests) })
+    int.to_string(quests)
+    <> " quests, "
+    <> int.to_string(list.length(of))
+    <> " stands"
+  }
+  [
+    "  - marked (a server guess, location 1 of N): " <> counted(marked),
+    "  - unmarked (the page lists one location): " <> counted(unmarked),
+  ]
 }
 
 /// The namesake classes as the import's report and the coverage print them: the counts of each,
@@ -127,4 +163,7 @@ fn standing_line(standing: Standing) -> String {
   <> float.to_string(standing.z)
   <> ": quests "
   <> string.join(list.map(standing.quests, int.to_string), ", ")
+  <> mark_suffix(mark: retail_giver_spawn.location_mark(
+    locations: standing.locations,
+  ))
 }
