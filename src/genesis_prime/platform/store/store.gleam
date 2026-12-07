@@ -598,6 +598,7 @@ pub type MoveRequest {
     place: Place,
     health: Option(Int),
     experience: Int,
+    rest_experience: Int,
     level: Int,
     quests: List(QuestRow),
     action_sets: ActionSets,
@@ -746,6 +747,7 @@ pub type ItemsRequest {
     place: Place,
     health: Option(Int),
     experience: Int,
+    rest_experience: Int,
     level: Int,
     quests: List(QuestRow),
     action_sets: ActionSets,
@@ -914,7 +916,9 @@ pub type WorldAnswer {
   /// that never bound) and the totals its account holds of each account currency
   /// (`account_currencies`, by AccountCurrencyType id; none for an account that earned none)
   /// and the tradeskills it knows (`tradeskills`, by tradeskill id; none for a character
-  /// that knows none).
+  /// that knows none) and the rested experience its last save kept (`rest_experience`, 0 for
+  /// a character that never rested) and the seconds the database's clock counts since that
+  /// save (`seconds_since_save`), read in the same statement as the pool.
   /// Asking again takes the
   /// character again and raises it again.
   CharacterLoaded(
@@ -933,6 +937,8 @@ pub type WorldAnswer {
     bind_point_id: Int,
     account_currencies: List(HeldAccountCurrency),
     tradeskills: List(HeldTradeskill),
+    rest_experience: Int,
+    seconds_since_save: Int,
   )
   /// The account has no character with the id.
   NotTheAccounts

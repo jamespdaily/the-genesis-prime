@@ -171,7 +171,11 @@ pub fn taken(scene scene: Scene, tables tables: table_store.Tables) -> Taken {
       level: 1,
     ),
     facts: facts_support.at(picture: scene.picture, now_ms: 0),
-    progress: Progress(experience: scene.experience, level: scene.level),
+    progress: Progress(
+      experience: scene.experience,
+      level: scene.level,
+      rest_experience: 0,
+    ),
     currencies: held_currencies(scene:),
     standings: reputation_standing.from_held(held: scene.reputations),
     tradeskills: scene.tradeskills,
@@ -286,7 +290,11 @@ pub fn server_taken(
   quest_turn_in.completed_by_server(
     quest_id: scene.quest_id,
     asker: asker(scene:),
-    progress: Progress(experience: scene.experience, level: scene.level),
+    progress: Progress(
+      experience: scene.experience,
+      level: scene.level,
+      rest_experience: 0,
+    ),
     currencies: held_currencies(scene:),
     standings: reputation_standing.from_held(held: scene.reputations),
     tradeskills: scene.tradeskills,

@@ -110,6 +110,7 @@ pub fn buyback_list_frame(
 /// unit that gave it (`opcode.0x1ac`, `opcode.0x1ac.fields`, `opcode.0x1ac.kinds`).
 pub fn experience_gained_frame(
   gain gain: Int,
+  rest _rest: Int,
   kind kind: Int,
   unit_id unit_id: Int,
 ) -> Frame {

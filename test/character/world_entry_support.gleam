@@ -452,6 +452,8 @@ fn loaded_answer(
         bind_point_id:,
         account_currencies:,
         tradeskills:,
+        rest_experience: 0,
+        seconds_since_save: 0,
       ),
       connection: ConnectionId(1),
       tables:,

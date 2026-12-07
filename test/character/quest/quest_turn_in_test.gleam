@@ -737,17 +737,23 @@ pub fn quest_experience_is_override_or_formula_test() -> Nil {
     turn_in.credited
   }
   assert gain(support.scene(quest_id: tutorial_quest))
-    == experience.Credited(Progress(experience: 1055, level: 2), [
-      GainSent(gain: 1055, kind: 3, unit_id: 0),
-      LevelRose(level: 2),
-    ])
+    == experience.Credited(
+      Progress(experience: 1055, level: 2, rest_experience: 0),
+      [
+        GainSent(gain: 1055, rest: 0, kind: 3, unit_id: 0),
+        LevelRose(level: 2),
+      ],
+    )
     as "the override 1055, not scaled"
   let at_level_4 =
     support.Scene(..support.scene(quest_id: 5859), level: 4, experience: 2860)
   assert gain(at_level_4)
-    == experience.Credited(Progress(experience: 3012, level: 4), [
-      GainSent(gain: 152, kind: 3, unit_id: 0),
-    ])
+    == experience.Credited(
+      Progress(experience: 3012, level: 4, rest_experience: 0),
+      [
+        GainSent(gain: 152, rest: 0, kind: 3, unit_id: 0),
+      ],
+    )
     as "difficulty 3: 152 (XpPerLevel 4) times 1.0 times 1.0"
   assert gain(
       support.Scene(
@@ -756,9 +762,12 @@ pub fn quest_experience_is_override_or_formula_test() -> Nil {
         experience: 43_830,
       ),
     )
-    == experience.Credited(Progress(experience: 44_072, level: 12), [
-      GainSent(gain: 242, kind: 3, unit_id: 0),
-    ])
+    == experience.Credited(
+      Progress(experience: 44_072, level: 12, rest_experience: 0),
+      [
+        GainSent(gain: 242, rest: 0, kind: 3, unit_id: 0),
+      ],
+    )
     as "difficulty 1: 968 (XpPerLevel 12) times 0.25"
   difficulty_six_without_an_override_gives_no_experience()
   experience_follows_the_level_difference()
@@ -771,7 +780,10 @@ fn difficulty_six_without_an_override_gives_no_experience() -> Nil {
   let #(turn_in, _) =
     support.asked(scene: support.scene(quest_id: tutorial_quest), tables:)
   assert turn_in.credited
-    == experience.Credited(Progress(experience: 0, level: 1), [])
+    == experience.Credited(
+      Progress(experience: 0, level: 1, rest_experience: 0),
+      [],
+    )
     as "difficulty 6 has xpMultiplier 0: no gain and no 0x1ac"
 }
 
@@ -852,10 +864,13 @@ pub fn quest_experience_raises_the_level_test() -> Nil {
   let #(turn_in, _) =
     support.asked(scene: support.scene(quest_id: tutorial_quest), tables:)
   assert turn_in.credited
-    == experience.Credited(Progress(experience: 655, level: 2), [
-      GainSent(gain: 655, kind: 3, unit_id: 0),
-      LevelRose(level: 2),
-    ])
+    == experience.Credited(
+      Progress(experience: 655, level: 2, rest_experience: 0),
+      [
+        GainSent(gain: 655, rest: 0, kind: 3, unit_id: 0),
+        LevelRose(level: 2),
+      ],
+    )
     as "655 from 0 is the least experience of level 2: the level rises"
   // Level 50's least experience is 26,360,090 (XpPerLevel 50); it is the highest level.
   let top =
@@ -867,7 +882,10 @@ pub fn quest_experience_raises_the_level_test() -> Nil {
   let #(at_top, _) =
     support.asked(scene: top, tables: character_tables.shared())
   assert at_top.credited
-    == experience.Credited(Progress(experience: 26_360_090, level: 50), [])
+    == experience.Credited(
+      Progress(experience: 26_360_090, level: 50, rest_experience: 0),
+      [],
+    )
     as "at the highest level a gain adds nothing and nothing is sent"
 }
 

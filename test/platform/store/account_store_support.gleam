@@ -419,18 +419,80 @@ pub fn bind_point_and_sequence_of(
   pool pool: pog.Connection,
   character_id character_id: Int,
 ) -> #(Int, Int) {
+  int_pair_of(pool:, character_id:, select: "bind_point_id, save_sequence")
+}
+
+/// The rest experience the character's row holds and the whole seconds from its last save to the
+/// database's own clock, as a pair, read straight from the database.
+pub fn rest_row_of(
+  pool pool: pog.Connection,
+  character_id character_id: Int,
+) -> #(Int, Int) {
+  int_pair_of(
+    pool:,
+    character_id:,
+    select: "rest_experience, floor(extract(epoch from now() - last_saved_at))::int",
+  )
+}
+
+/// Two integers of the character's row, as a pair, read straight from the database: `select`
+/// names the two columns or expressions.
+fn int_pair_of(
+  pool pool: pog.Connection,
+  character_id character_id: Int,
+  select select: String,
+) -> #(Int, Int) {
   let assert Ok(returned) =
-    pog.query(
-      "select bind_point_id, save_sequence from character where character_id = $1",
-    )
+    pog.query("select " <> select <> " from character where character_id = $1")
     |> pog.parameter(pog.int(character_id))
     |> pog.returning({
-      use bind_point_id <- decode.field(0, decode.int)
-      use save_sequence <- decode.field(1, decode.int)
-      decode.success(#(bind_point_id, save_sequence))
+      use first <- decode.field(0, decode.int)
+      use second <- decode.field(1, decode.int)
+      decode.success(#(first, second))
     })
     |> pog.execute(pool)
-    as "the bind point row was read"
+    as "the character's row was read"
   let assert [row] = returned.rows as "the character exists"
+  row
+}
+
+/// Sets the character's last save back, `seconds` before the database's own clock: the time a
+/// character that has been away has, without waiting for it.
+pub fn set_saved_back(
+  pool pool: pog.Connection,
+  character_id character_id: Int,
+  seconds seconds: Int,
+) -> Nil {
+  let assert Ok(_) =
+    pog.query(
+      "update character set last_saved_at = now() - $2::int * interval '1 second' where character_id = $1",
+    )
+    |> pog.parameter(pog.int(character_id))
+    |> pog.parameter(pog.int(seconds))
+    |> pog.execute(pool)
+    as "the last save was set back"
+  Nil
+}
+
+/// The default the database gives the column of the character table, and whether it may be
+/// null (`NO` or `YES`), as a pair, read from the information schema: what a row made before
+/// the column took.
+pub fn column_default_of(
+  pool pool: pog.Connection,
+  column column: String,
+) -> #(String, String) {
+  let assert Ok(returned) =
+    pog.query(
+      "select column_default, is_nullable from information_schema.columns where table_schema = current_schema() and table_name = 'character' and column_name = $1",
+    )
+    |> pog.parameter(pog.text(column))
+    |> pog.returning({
+      use column_default <- decode.field(0, decode.string)
+      use is_nullable <- decode.field(1, decode.string)
+      decode.success(#(column_default, is_nullable))
+    })
+    |> pog.execute(pool)
+    as "the column's default was read"
+  let assert [row] = returned.rows as "the character table has the column"
   row
 }

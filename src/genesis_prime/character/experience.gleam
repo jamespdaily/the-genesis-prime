@@ -53,9 +53,10 @@ import gleam/option.{type Option, None, Some}
 import gleam/order
 import gleam/result
 
-/// A player's experience and the level it makes.
+/// A player's experience, the level it makes and the rested experience pool beside it,
+/// which a kill's rest part is taken from.
 pub type Progress {
-  Progress(experience: Int, level: Int)
+  Progress(experience: Int, level: Int, rest_experience: Int)
 }
 
 /// The source kind a kill's 0x1ac carries, KillCreature (`CombatFloater.CodeEnumExpReason`).
@@ -71,8 +72,9 @@ const cheat_kind = 1
 /// What a gain asks the connection to do.
 pub type Effect {
   /// 0x1ac of the source `kind` for a gain above 0, naming the unit that gave it (a
-  /// creature's for a kill, 0 for a quest).
-  GainSent(gain: Int, kind: Int, unit_id: Int)
+  /// creature's for a kill, 0 for a quest): `gain` is the experience added in all, the rest
+  /// part included, and `rest` is the part of it taken from the rested pool.
+  GainSent(gain: Int, rest: Int, kind: Int, unit_id: Int)
   /// The player's level rose to `level`: 0x938 of stat 10 to its client and a `Level` news
   /// to each viewer, and every holder of the level changes with it.
   LevelRose(level: Int)
@@ -97,6 +99,17 @@ pub fn entering(
     Some(experience) -> experience
     None -> row.min_xp_for_level
   }
+}
+
+/// The rested pool a character of `level` enters with, holding `pool` when it left and having
+/// been offline `offline_seconds`.
+pub fn accrued(
+  tables _tables: table_store.Tables,
+  level _level: Int,
+  pool pool: Int,
+  offline_seconds _offline_seconds: Int,
+) -> Int {
+  pool
 }
 
 /// The experience a kill of the creature gives a player of `player_level`: the formula
@@ -200,10 +213,13 @@ fn added_to(
     True -> [LevelRose(level: reached)]
     False -> []
   }
-  Credited(progress: Progress(experience:, level: reached), effects: [
-    GainSent(gain: experience - progress.experience, kind:, unit_id:),
-    ..rise
-  ])
+  Credited(
+    progress: Progress(..progress, experience:, level: reached),
+    effects: [
+      GainSent(gain: experience - progress.experience, rest: 0, kind:, unit_id:),
+      ..rise
+    ],
+  )
 }
 
 /// What `raised` is asked to reach.

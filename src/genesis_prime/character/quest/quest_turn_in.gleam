@@ -1246,6 +1246,7 @@ pub fn request(
     place:,
     health:,
     experience: turn_in.credited.progress.experience,
+    rest_experience: turn_in.credited.progress.rest_experience,
     level: turn_in.credited.progress.level,
     quests:,
     action_sets:,

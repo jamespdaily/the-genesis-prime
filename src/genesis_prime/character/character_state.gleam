@@ -86,6 +86,7 @@ pub fn frame(
   tables tables: table_store.Tables,
   character character: Character,
   experience experience: Int,
+  rest_experience _rest_experience: Int,
   currencies currencies: Currencies,
   standings standings: Standings,
   bind_point bind_point: Int,

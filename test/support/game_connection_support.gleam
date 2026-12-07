@@ -719,31 +719,61 @@ pub fn joining_holding_currencies(
   action_sets action_sets: store.ActionSets,
   reputations reputations: List(store.HeldReputation),
 ) -> #(game_connection.State, ConnectionStep(Request)) {
+  joining_holding_rested(
+    in_character_select:,
+    character:,
+    saved_health:,
+    saved_experience:,
+    quests:,
+    items:,
+    currencies:,
+    action_sets:,
+    reputations:,
+    rest_experience: 0,
+    seconds_since_save: 0,
+  )
+}
+
+/// `joining_holding_currencies` for a character whose store holds this rested pool and
+/// answers this many seconds since its last save.
+pub fn joining_holding_rested(
+  in_character_select in_character_select: game_connection.State,
+  character character: store.Character,
+  saved_health saved_health: Option(Int),
+  saved_experience saved_experience: Option(Int),
+  quests quests: List(store.QuestRow),
+  items items: List(store.HeldItem),
+  currencies currencies: List(store.HeldCurrency),
+  action_sets action_sets: store.ActionSets,
+  reputations reputations: List(store.HeldReputation),
+  rest_experience rest_experience: Int,
+  seconds_since_save seconds_since_save: Int,
+) -> #(game_connection.State, ConnectionStep(Request)) {
   let #(state, taken) = playing_from(in_character_select:, character_id: 42)
   answer(
     state:,
     taken:,
     outcome: step.Answer(
       FromStore(
-        ForWorld(
-          CharacterLoaded(
-            character,
-            character_support.epoch(1),
-            saved_health,
-            saved_experience,
-            items,
-            [],
-            quests,
-            currencies,
-            action_sets,
-            reputations,
-            [],
-            reward_tracks: [],
-            bind_point_id: 0,
-            account_currencies: [],
-            tradeskills: [],
-          ),
-        ),
+        ForWorld(CharacterLoaded(
+          character,
+          character_support.epoch(1),
+          saved_health,
+          saved_experience,
+          items,
+          [],
+          quests,
+          currencies,
+          action_sets,
+          reputations,
+          [],
+          reward_tracks: [],
+          bind_point_id: 0,
+          account_currencies: [],
+          tradeskills: [],
+          rest_experience:,
+          seconds_since_save:,
+        )),
       ),
     ),
   )
@@ -938,6 +968,32 @@ fn entered_holding_in(
       quests: [],
     )
   let answer_of = mapped(map_state:, taken:).1
+  answer(state:, taken:, outcome: step.Answer(FromGame(FromMap(answer_of))))
+}
+
+/// `in_character_select` after the store gave `character` holding this rested pool and
+/// answering this many seconds since its last save, and the map took it: the burst is written.
+pub fn entered_after_rest(
+  in_character_select in_character_select: game_connection.State,
+  character character: store.Character,
+  rest_experience rest_experience: Int,
+  seconds_since_save seconds_since_save: Int,
+) -> #(game_connection.State, ConnectionStep(Request)) {
+  let #(state, taken) =
+    joining_holding_rested(
+      in_character_select:,
+      character:,
+      saved_health: None,
+      saved_experience: None,
+      quests: [],
+      items: world_entry_support.novice_items(character:),
+      currencies: [],
+      action_sets: no_action_sets(),
+      reputations: [],
+      rest_experience:,
+      seconds_since_save:,
+    )
+  let answer_of = mapped(map_state: map_with_four_players(), taken:).1
   answer(state:, taken:, outcome: step.Answer(FromGame(FromMap(answer_of))))
 }
 
@@ -1215,25 +1271,25 @@ pub fn entered_stocking_with_quests(
       taken:,
       outcome: step.Answer(
         FromStore(
-          ForWorld(
-            CharacterLoaded(
-              character,
-              character_support.epoch(1),
-              None,
-              None,
-              list.append(world_entry_support.novice_items(character:), items),
-              [],
-              quests,
-              [HeldCurrency(currency_type_id: 1, amount: credits)],
-              limited_action_set.rows(saved: limited_action_set.none()),
-              [],
-              [],
-              reward_tracks: [],
-              bind_point_id: 0,
-              account_currencies: [],
-              tradeskills: [],
-            ),
-          ),
+          ForWorld(CharacterLoaded(
+            character,
+            character_support.epoch(1),
+            None,
+            None,
+            list.append(world_entry_support.novice_items(character:), items),
+            [],
+            quests,
+            [HeldCurrency(currency_type_id: 1, amount: credits)],
+            limited_action_set.rows(saved: limited_action_set.none()),
+            [],
+            [],
+            reward_tracks: [],
+            bind_point_id: 0,
+            account_currencies: [],
+            tradeskills: [],
+            rest_experience: 0,
+            seconds_since_save: 0,
+          )),
         ),
       ),
     )
@@ -1415,6 +1471,7 @@ pub fn save_asked_keeping(
       place:,
       health:,
       experience: 0,
+      rest_experience: 0,
       level: 1,
       quests: [],
       action_sets: limited_action_set.rows(saved: limited_action_set.none()),
@@ -2567,28 +2624,28 @@ pub fn entered_with_dev_commands(
       taken:,
       outcome: step.Answer(
         FromStore(
-          ForWorld(
-            CharacterLoaded(
-              character,
-              character_support.epoch(1),
-              None,
-              None,
-              list.append(world_entry_support.novice_items(character:), items),
-              [],
-              quests,
-              case credits {
-                0 -> []
-                _ -> [HeldCurrency(currency_type_id: 1, amount: credits)]
-              },
-              limited_action_set.rows(saved: limited_action_set.none()),
-              [],
-              [],
-              reward_tracks: [],
-              bind_point_id: 0,
-              account_currencies: [],
-              tradeskills: [],
-            ),
-          ),
+          ForWorld(CharacterLoaded(
+            character,
+            character_support.epoch(1),
+            None,
+            None,
+            list.append(world_entry_support.novice_items(character:), items),
+            [],
+            quests,
+            case credits {
+              0 -> []
+              _ -> [HeldCurrency(currency_type_id: 1, amount: credits)]
+            },
+            limited_action_set.rows(saved: limited_action_set.none()),
+            [],
+            [],
+            reward_tracks: [],
+            bind_point_id: 0,
+            account_currencies: [],
+            tradeskills: [],
+            rest_experience: 0,
+            seconds_since_save: 0,
+          )),
         ),
       ),
     )

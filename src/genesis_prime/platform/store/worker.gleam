@@ -614,6 +614,7 @@ fn items(
       place:,
       health:,
       experience:,
+      rest_experience:,
       level:,
       quests:,
       action_sets:,
@@ -633,6 +634,7 @@ fn items(
         place:,
         health:,
         experience:,
+        rest_experience:,
         level:,
         quests:,
         action_sets:,
@@ -665,6 +667,7 @@ fn turn_in_quest(
   place place: Place,
   health health: Option(Int),
   experience experience: Int,
+  rest_experience rest_experience: Int,
   level level: Int,
   quests quests: List(store.QuestRow),
   action_sets action_sets: store.ActionSets,
@@ -684,6 +687,7 @@ fn turn_in_quest(
       place:,
       health:,
       experience:,
+      rest_experience:,
       level:,
       quests:,
       action_sets:,
@@ -1410,6 +1414,7 @@ fn save_place(
     place:,
     health:,
     experience:,
+    rest_experience: _,
     level:,
     quests:,
     action_sets:,
@@ -1708,6 +1713,8 @@ fn load_character(
             active: row.active,
           )
         }),
+        rest_experience: 0,
+        seconds_since_save: 0,
       )
     }
     [] -> NotTheAccounts
