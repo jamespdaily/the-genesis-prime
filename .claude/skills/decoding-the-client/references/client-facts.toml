@@ -18177,10 +18177,10 @@ gap = "The enum's Lua registration was not read. Review of 2026-12-03: all 30 na
 # Social: group, friends, neighbours and duel messages; the trade check; the mailbox; whisper input (2026-12-02)
 
 ["opcode.0x3b4"]
-statement = "Message 0x3b4 (948), client to world server: add a character to the friendship lists by name. Body in wire order: the target's name (wide text), the target's realm name (wide text, empty for the player's own realm), the friendship type (4 bits, FriendshipLib.CharacterFriendshipType: 0 Friend, 1 Ignore, 3 Rival, 8 Account) and a note (wide text). It is sent with the wrapper value 0x0b. The only sender is FriendshipLib.AddByName(type, name, realm, note), realm and note defaulting to empty texts; before sending it checks the note against text rule 12 and, when the note fails, raises FriendshipResult with result 10 and sends nothing. The player context menu's Add Friend, Add Rival and Ignore entries call AddByName with types Friend, Rival and Ignore and only the name; the Friends list's add dialog passes all four. The client has no reader for it: the answer is the server's FriendshipResult and friend-list messages."
+statement = "Message 0x3b4 (948), client to world server: add a character to the friendship lists by name. Body in wire order: the target's name (wide text), the target's realm name (wide text, empty for the player's own realm), the friendship type (4 bits, FriendshipLib.CharacterFriendshipType: 0 Friend, 1 Ignore, 3 Rival, 8 Account) and a note (wide text). It is sent with the wrapper value 0x0b. It is sent by FriendshipLib.AddByName(type, name, realm, note), realm and note defaulting to empty texts, and by the slash add 0x1405e3030 (see FriendshipLib.AddByName.callers); before sending it checks the note against text rule 12 and, when the note fails, raises FriendshipResult with result 10 and sends nothing. The player context menu's Add Friend, Add Rival and Ignore entries call AddByName with types Friend, Rival and Ignore and only the name; the Friends list's add dialog passes all four. The client has no reader for it: the answer is the server's FriendshipResult and friend-list messages."
 proof = "Registration in 0x14006c290 (saved C line 830): id 0x3b4, record 0x20, sizer 0x14009b210, writer 0x14009b2e0, no reader. Writer 0x14009b2e0 (saved C): WriteWideText of record words 0 and 1, 0x1400a73c0 (4 bits) of the 32-bit word at record 0x10, WriteWideText of record word 3. Sender 0x1405de4d0: instructions 0x1405de4ef mov edx, 0xc; 0x1405de4fd call CheckTextRule on the stack argument (the note); failure 0x1405de525 mov dword [rsp+local_38], 0xa then RaiseUiEvent 'FriendshipResult'; success 0x1405de554 to 0x1405de563 store name (rdx), realm (r8), note (stack) and type (r9d) into the record; 0x1405de53b mov edx, 0x3b4; 0x1405de567 call SendWorldMessageKind0B. Lua: 0x14070d1f0 is named 'AddByName' by the pair at 0x140b73600 (bytes at 0x140b735f8: name pointer 0x140b44d38 'AddByName') in FriendshipLib's table 0x140b735f0 (registration FUN_140057020 'FriendshipLib'); it reads argument 1 as a number into edi (0x14070d20a call 0x140056d60, 0x14070d219 mov edi, eax), arguments 2 to 4 as texts, then 0x14070d2fa mov r9d, edi and 0x14070d30d call 0x1405de4d0. Enum values from the saved C of 0x14070f700. UI/ContextMenuPlayer/ContextMenuPlayer.lua lines 757-762 (Rival, Ignore, Friend) and UI/FriendsList/FriendsList.lua line 1363."
 grade = "fairly sure"
-gap = "The Friendship enum has other entries (2, 4 to 7) not read; the other caller 0x1405e3030 (a slash command, three call sites) is not read; what the server answers with is not read."
+gap = "The Friendship enum has other entries (2, 4 to 7) not read; what the server answers with is not read (see opcode.0x3c4.no_type for the texts)."
 
 ["opcode.0x416"]
 statement = "Message 0x416 (1046), client to world server: invite a character to the player's group. Body in wire order: the invitee's name (wide text) and realm name (wide text, empty for the player's own realm). Sent with the wrapper value 3, and only when the name is not empty. Senders: GroupLib.Invite(name, realm) (the player context menu's Invite to Group, the arena team list); a unit's InviteToGroup method, which sends the unit's name and an empty realm; and the slash commands /invite and /i, which split the typed text as a whisper target ('First Last', realm after '@', '-' or '.') and, with no name typed, use the current target's name when the target is a player. The client has no reader for it."
@@ -18782,9 +18782,8 @@ name = "ReadMessage03BEBody"
 
 ["0x14009bd70"]
 statement = "Reads one entry of message 0x3be: a 64-bit value, a 14-bit value, a 64-bit value, a wide text and a 4-bit value."
-proof = "Decompiled: 0x14006c120 at entry 0; 0x14006c090 width 0xe at 8; 0x14006c120 at 0x10; 0x140336a40 at 0x18; 0x14006c090 width 4 at 0x20. Only the empty list was run on the emulator (vector.opcode.0x3be.body)."
-grade = "fairly sure"
-gap = "What each value of an entry is was not traced: the list handler 0x1405dfab0 keys its entries on the first value, and no Lua name was found for the others. The server sends no entry."
+proof = "Decompiled: 0x14006c120 at entry 0; 0x14006c090 width 0xe at 8; 0x14006c120 at 0x10; 0x140336a40 at 0x18; 0x14006c090 width 4 at 0x20. Only the empty list was run on the emulator (vector.opcode.0x3be.body). Machine code confirms the widths: 0x14009bda5, 0x14009bdc3/0x14009bdcf, 0x14009bddf, 0x14009bdf2 and 0x14009be08. What each value is: 0x1405dfab0.fields."
+grade = "sure"
 name = "ReadFriendshipEntry"
 
 ["0x14009c7a0"]
@@ -19482,3 +19481,357 @@ proof = "Saved C 0x1405fcd70.c (hash 776a25ae867a892f): the first loop reads the
 grade = "fairly sure"
 gap = "Read from the decompile, not run. The second loop's early stop on objective flag 0x800 for a quest not in state 3 is not read in detail."
 name = "BuildVirtualItemList"
+
+["0x1405b19b0"]
+statement = "HousingResidencesReady, CheckWorldLoaded's stage-3 test for World types 2, 5, 7 and 8 (mask 0x1a4). It returns 1 (not ready, loading stays) when the client's residence list is empty, or when any residence has: decor messages remaining not 0; no parts array; part count 0; the first part's build state 0; or any part whose state is not 0, 4 or 5 (test `s != 0 && 1 < s-4`). It checks every residence in the list, not only the current world's."
+proof = "Saved C 0x1405b19b0.c (8eb22adb6de47956) and 0x1403e8000.c (8eb22adb6de47956), the stage-3 call under mask 0x1a4. Offsets: residence list 0x140c7dfc0..0x140c7dfc8; decor messages remaining at entry offset 0x1f4; parts array 0xe8 (null test); part count 0x110; part build state 0xb8."
+grade = "fairly sure"
+gap = "Read from the decompile, not run. That an empty list counts as not ready rests on my earlier read; a recording of a Skyplot entry would settle it."
+
+["0x140c7dfb0"]
+statement = "The client's residence store. a vector of residence-entry pointers, the player's own residence, the community residence, and a hash keyed by HousingPropertyInfo.worldZoneId. The housing manager points here. An entry (0x1f8 bytes, built by 0x1405a9f40) holds a copy of the 0xb0-byte 0x4df record, the house plot (the property's HousingPlotInfo with housingPropertyPlotIndex 0 and plotType 42, 52 or 54), the parts (0xc0 bytes each), the ownership state and the decor messages remaining. 0x1405a9f40 zeroes the ownership state and the decor count. Only the 0x4df remove flag (0x1405b0f50) and teardown 0x140012c10 (slot 6 of game class 0x140b55100) empty the list, so it survives 0xad and world loads."
+proof = "Saved C 0x1405a9f40.c (8eb22adb6de47956) line 56 `param_1[0x3e] = 0` (8-byte slots, so 0x1f0..0x1f7) and line 148 (mask); 0x1405b0f50.c (2580df99bb1ce2aa); 0x140012c10.c (8eb22adb6de47956). Offsets: vector at store 0x10/0x18/0x20 (begin 0x140c7dfc0, end 0x140c7dfc8); own residence 0x28; community residence 0x30; hash 0x38..0x58; the manager DAT_140c659f0+0x338 points here; in an entry: record copy at 8, house plot 0xb8 (plot-type mask 0x50040000000000), parts 0xe8, part count 0x110, ownership state 0x1f0, decor remaining 0x1f4; 0x1405a9f40 zeroes 0x1f0..0x1f7."
+grade = "fairly sure"
+gap = "A search of the saved C for writers of 0x140c7dfc0 found only these two emptying paths; functions not yet saved are not covered."
+
+["0x1405b1510"]
+statement = "CurrentResidence: the community residence if set; else the residence matching the controlled unit's zone (via 0x1405b16c0) or socket (via 0x1405b15c0, which matches part HousingPlotInfo.worldSocketId); else the player's own residence, unless a residence of type 5 exists."
+proof = "Saved C 0x1405b1510.c, 0x1405b15c0.c (8eb22adb6de47956). Offsets: community residence at store 0x30, own at 0x28; unit zone at 0x17e8, socket at 0x17ec; entry type at 0x30."
+grade = "fairly sure"
+gap = "unit+0x17e8 and +0x17ec are not traced to the message that sets them."
+name = "CurrentResidence"
+
+["opcode.0x4df"]
+statement = "Message 0x4df (1247), world server to client: residences. A 32-bit count (no upper bound in the reader), then count records of 0xb0 bytes, in wire order: realm 14 bits; residence id 64; neighbourhood id 64; owner character id 64; community owner id 64; type 14 (5 is tested by CurrentResidence); tile 32; name, wide text; HousingPropertyInfo id 32; then eleven 32-bit values (bezgelor's names: residence info, wallpaper, entryway, roof, door, sky, music, ground, flags, harvest split, garden split); 64 raw bytes (ReadBytesAsBits 0x40); remove flag 1 bit. Handler 0x1404ba930 calls 0x1405b0f50 for each record, then raises HousingPropertiesRecieved."
+proof = "Registered at saved C 0x14006c290.c (c46bd29540ae9b90) line 904: id 0x4df, record 0x10, reader 0x14009e3d0. Readers 0x14009e3d0.c and 0x14009ccc0.c (8eb22adb6de47956). Case 0x1403efef5 maps to 1247 via jump table 0x1403f1344 (scratch world_cases.py, case_of.py). Handler 0x1404ba930.c (2580df99bb1ce2aa). Offsets: the eleven 32-bit values are at record 0x3c..0x64."
+grade = "fairly sure"
+gap = "The names of rec+0x10 and rec+0x3c..0x64 and the 64 bytes are bezgelor's, not confirmed by a client reader."
+
+["0x1405b0f50"]
+statement = "ApplyResidenceRecord. A record whose HousingPropertyInfo row is missing is ignored. Mine = the record's owner id equals the player's character id and its realm equals the player's realm; this makes it the player's own residence, sets its ownership state to 2 and raises HousingOwnershipRecieved. Community = the type-3 community id equals the record's community owner id. Remove flag 0: update the existing entry, or create one (alloc 0x1f8, 0x1405a9f40, push). For mine or community it also stores the property's worldZoneId (game 0x74f4) and the house plot's socket (game 0x74f8), fills the zone hash, and raises HousingPlotsRecieved. Remove flag 1: drop the entry; for mine or community, clear game 0x7508/0x7510/0x7518; raise HousingPrivacyUpdated."
+proof = "Saved C 0x1405b0f50.c (2580df99bb1ce2aa). Offsets: record 0 realm, 0x18 owner, 0x20 community owner, 0x38 HousingPropertyInfo id; character id DAT_140c635f0+0x16a0, realm 0x1680; own residence store 0x28; ownership state entry 0x1f0."
+grade = "fairly sure"
+gap = "Read from the saved C, not run against a live client."
+name = "ApplyResidenceRecord"
+
+["opcode.0x4e1"]
+statement = "Message 0x4e1 (1249), world server to client: plots of one residence. Realm 14 bits, residence id 64, a 32-bit count, then count plots of 0x50 bytes, in wire order: index 32; plug item id 32; plug facing 32; HousingPlotInfo id 32; 20 raw bytes (5 × 32, contributions per bezgelor); 20 raw bytes (5 × 32, decay per bezgelor); upkeep charges 32; upkeep time float (passed to FileTimeFromDays); build state 3 bits; build stage 32 (an index into the HousingBuild row's model array); build bonus float; build start time float. Handler 0x1404baf60: no residence with that realm and id means nothing but the HousingPlotsRecieved event. On first fill, parts are allocated in message order (0x1405ada30, state 0) holding the plot index, the plot info's worldSocketId, the plot info id and the plug; then each part gets 0x1405a9a00(part, build stage, state == 4). Later fills update plugs through 0x1405ad890 and 0x1405a9a00. A count of 0 on first fill leaves 0 parts, so the residence is never ready."
+proof = "Saved C 0x14006c290.c (c46bd29540ae9b90) line 905: id 0x4e1, record 0x20, reader 0x14009e6a0. Readers 0x14009e6a0.c, 0x14009e5e0.c, 0x14009e4a0.c (8eb22adb6de47956). Case 0x1403eff04 is 1249 (scratch world_cases.py). Handler 0x1404baf60.c (2580df99bb1ce2aa). Build-stage use: 0x1405a9a00.c lines 42/70/91 `*(int *)(build + 0x44 + stage*4)`. Offsets: part 0 index, 4 socket, 8 plot info id, 0xc plug; model array at HousingBuild row 0x44."
+grade = "fairly sure"
+gap = "The facing, contributions, decay, upkeep and bonus fields are read and stored but their display is not traced."
+
+["0x1405a9a00"]
+statement = "SetPlotBuildState(part, stage, built). Does nothing unless the residence is found by the part's socket, the HousingPlugItem for the part's plug exists and its HousingBuild exists. built false: the part's build state becomes 3 (building), the construction model for the stage is shown, HousingBuildStarted is raised. built true: the build state becomes 4 if the part is the residence's house plot, and the residence is refreshed (0x1405abf80); otherwise 5. So a plot with plug 0, or a plug with no build row, stays at 0."
+proof = "Saved C 0x1405a9a00.c (2580df99bb1ce2aa); FUN_140206c60 (HousingPlugItem), FUN_140206820 (HousingBuild). Offsets: part socket 4, plug 0xc, build state 0xb8; HousingBuild id in the plug row 0x7c; house plot at entry 0xb8."
+grade = "fairly sure"
+gap = "Read from the saved C, not run against a live client."
+name = "SetPlotBuildState"
+
+["opcode.0x53b"]
+statement = "Message 0x53b, world server to client: one plot's build state. Realm 14, residence id 64, plot index 32, build stage 32, build state 3 bits. Handler 0x1404bb2f0 ignores residence id 0, state 0, or an index at or above the part count; otherwise it calls 0x1405a9a00(part[index], stage, state == 4). This moves a building plot (3) to built (4 or 5)."
+proof = "Saved C 0x14006c290.c (c46bd29540ae9b90) line 908: id 0x53b, record 0x20, reader 0x14009e8a0. Reader 0x14009e8a0.c and handler 0x1404bb2f0.c (8eb22adb6de47956). Case 0x1403eff5d (scratch world_cases.py)."
+grade = "fairly sure"
+gap = "Read from the saved C, not run against a live client."
+
+["opcode.0x4de"]
+statement = "Message 0x4de (1246), world server to client: decor. Count 32, messages remaining 32, then count decor of 0x68 bytes (decor type mapped 0→8, 2→7, 3→4, 4→5, 6→9, 7→6, 8→10; decor info id, 0 means remove). Handler 0x1404baad0 reads the first decor's realm and residence id with no count check, to find the residence, then stores messages remaining in the residence entry and refreshes each part (0x1404c9930). A residence with no decor needs no 0x4de: the stored count starts at 0. A 0x4de with remaining > 0 holds the loading screen until a later 0x4de brings it to 0. Count 0 must not be sent: the reader asks AllocateMessageSpace for 0 bytes and fails the message if it returns null; if not null, the handler reads an empty array."
+proof = "Saved C 0x14006c290.c (c46bd29540ae9b90) line 906; reader 0x14009e720.c and handler 0x1404baad0.c line 17 (8eb22adb6de47956). Readiness: 0x1405b19b0. Offsets: decor type 0x18, decor info id 0x4c; messages remaining at entry 0x1f4."
+grade = "fairly sure"
+gap = "What AllocateMessageSpace returns for 0 bytes is not read; that settles whether count 0 is refused or reads garbage. The 0x68-byte decor layout (reader 0x14009d350) is not decoded."
+
+["opcode.0x10e"]
+statement = "Message 0x10e, world server to client: housing basics. Residence id 64, a second 64-bit id (community residence per bezgelor), privacy 32. Handler 0x1403cd6d0 stores game 0x7508, 0x7510 and 0x7518. A change in privacy bit 0 raises HousingPrivacyUpdated; it always raises HousingBasicsUpdated. It is not read by the stage-3 test. Game 0x7508 != 0 is HousingLib.IsResidenceOwner (0x140731aa0), which gates RecallFrame's House entry (RecallFrame.lua 104, 197, 241). The House shortcut refresh 0x14077f8d0 also clears its spell when 0x7508 is 0."
+proof = "Saved C 0x14006c290.c (c46bd29540ae9b90) line 504: id 0x10e, record 0x18, reader 0x14008e610 (8eb22adb6de47956). Handler 0x1403cd6d0.c (2580df99bb1ce2aa), case 0x1403ef89a. 0x140731aa0.c (8eb22adb6de47956). ~/.genesis-prime/client-files/UI/RecallFrame/RecallFrame.lua."
+grade = "fairly sure"
+gap = "The second 64-bit value's meaning is bezgelor's name only."
+
+["0x14077f8d0"]
+statement = "RefreshHouseRecallShortcut, the House (19) sibling of RefreshRecallShortcut. With no player (game 0x78 is 0) or no residence (game 0x7508 is 0) it clears the shortcut's spell (0xf0 = 0, 0xd0/0xd8 defaults) and stops. Otherwise, when the shortcut holds no spell, it sets GameFormula 778's dataint0, Spell4 38408 (base 22919, cast time 10000 ms, cooldown 169, global cooldown 100, prerequisite 37806, tag 6), then refreshes the usable state. Spell 38408 holds Spell4Effects 82307 (type 22, HousingTeleport) and 201794 (type 17). Pressing it casts through the ability bag as for the bind recall (lua.RecallFrame.RecallActionBtn): the client sends 0x4db or 0x9a and waits for 0x7fd."
+proof = "Saved C 0x14077f8d0.c (90c9bd90a6f6a3c3) lines 14-30: FUN_140200220(0x30a), FUN_1405c7960. `table_rows -- GameFormula 778`: dataint0 38408. `table_rows -- Spell4 38408`. `table_rows -- Spell4Effects spellId=38408`: rows 82307 (type 22) and 201794 (type 17)."
+grade = "fairly sure"
+gap = "That 0x14077f8d0 is the shortcut for GCBar 19 is inferred from its 0x7508 test and its place beside 0x14077f830; the table that holds its pointer was not read. Effect type 17's client behaviour is not read. It is not checked whether an ability bag item with base 22919 is required, as it is for base 7575."
+name = "RefreshHouseRecallShortcut"
+
+["opcode.0x52e"]
+statement = "Message 0x52e, client to world server: take me home, with an empty body (size 1, SizeEmptyBody/WriteEmptyBody). Sent only by HousingLib.RequestTakeMeHome (0x140736370), and only when the controlled unit's type is 20 (player). In the stock UI its only caller is HousingRemodel:OnTeleportHomeBtn (the Remodel panel's Teleport Home button, HousingRemodel.xml:580). The client has no world case for 0x52e and waits for no reply; the move is all the server's (0xad)."
+proof = "Saved C 0x14006c290.c (c46bd29540ae9b90) line 914: `(puVar1,0x52e,1,SizeEmptyBody,WriteEmptyBody,0,0)`. 0x140736370.c (8eb22adb6de47956). Unit type 20: record 0x1403d9340. ~/.genesis-prime/client-files/UI/Housing/HousingRemodel.lua:2398-2399. No case for 0x52e in jump table 0x1403f1344 (scratch world_cases.py). Unit type at offset 0x80."
+grade = "fairly sure"
+gap = "Read from the saved C, not run against a live client."
+
+["HousingLib.IsHousingWorld"]
+statement = "HousingLib.IsHousingWorld is true for World types 2, 5 and 7 only (mask 0xa4 for type 7 or less). Type 8 is a housing world for the stage-3 test (mask 0x1a4) but not for this Lua call."
+proof = "Saved C 0x140731a20.c (8eb22adb6de47956); 0x1403e8000.c for 0x1a4. Registration table 0x140b747a0 (scratch lua_table.py, housinglib.txt)."
+grade = "fairly sure"
+gap = "Read from the saved C, not run against a live client."
+
+["lua.FriendshipLib.CharacterFriendshipType"]
+statement = "FriendshipLib.CharacterFriendshipType_*: 0 Friend, 1 Ignore, 3 Rival, 8 Account. No name for 2, 4 to 7. The friend-table builder and handlers also treat 4 as Friend and Rival together."
+proof = "Saved C 0x14070f700.c (hash 8eb22adb6de47956): each name registered after its value is pushed as a double. Builder 0x1405dab80: type 4 sets bFriend and bRival."
+grade = "fairly sure"
+gap = "Read from the saved C and the client files; no instruction or bytes are quoted, so the grade stays below sure."
+
+["lua.FriendshipLib.FriendshipResult"]
+statement = "FriendshipLib.FriendshipResult_*: 0 PlayerNotFound, 1 RealmNotFound, 2 RequestDenied, 3 PlayerAlreadyFriend, 4 PlayerOffline, 5 FriendshipNotFound, 6 InvalidType, 7 RequestNotFound, 8 RequestTimedOut, 9 Busy, 10 InvalidNote, 11 MaxFriends, 12 MaxRivals, 13 MaxIgnored, 14 UnableToProcess, 15 PlayerNotFriend, 16 PlayerConsideringOtherFriend, 17 RequestSent, 18 PlayerAlreadyRival, 19 PlayerAlreadyNeighbor, 20 PlayerAlreadyIgnored, 21 PlayerOnIgnored, 22 PlayerNotRival, 23 PlayerNotIgnored, 24 PlayerNotNeighbor, 25 PlayerNotOfThisRealm, 26 FriendsBlocked, 28 LocationsBusy, 29 CannotInviteSelf, 30 ThrottledRequest, 31 ContainsProfanity, 32 InvalidPublicNote, 33 InvalidPublicDisplayName, 34 InvalidEmail, 35 InvalidInviteNote, 36 BlockedForStrangers, 37 InvalidAutoResponse, 38 MissingEntitlement, 39 NameUnavailable, 40 PrivilegeRestricted. 27 has no name."
+proof = "Saved C 0x14070f700.c (hash 8eb22adb6de47956): doubles 0x4020=8, 0x4022=9 … 0x403a=26, then 0x403c=28, 0x403d=29 … 0x4044=40."
+grade = "fairly sure"
+gap = "Read from the saved C and the client files; no instruction or bytes are quoted, so the grade stays below sure."
+
+["lua.FriendshipLib.FriendshipResponse"]
+statement = "FriendshipLib.FriendshipResponse_*: 0 Mutual, 1 Accept, 2 Decline, 3 Ignore. The FriendsList invite buttons send them through RespondToInvite."
+proof = "Saved C 0x14070f700.c (hash 8eb22adb6de47956). FriendsList.lua lines 2091-2109."
+grade = "fairly sure"
+gap = "Read from the saved C and the client files; no instruction or bytes are quoted, so the grade stays below sure."
+
+["FriendsList.ktFriendshipResult"]
+statement = "FriendsList prints a FriendshipResult as a System channel line (OnFriendshipResult, which fires GenericEvent_SystemChannelMessage). Texts by result: 0 and 15: 450946 'Invite canceled: No such player.'; 1: 451050 'Invite canceled: No such realm.'; 2: 451051 'Request denied. They sure didn't look very friendly!'; 3: 451053 'Invite canceled: You're already Friends. You must really like them.'; 4: 451052 'Player Offline.'; 5: 451054 'Not found.'; 6: 451055 'Invalid Type.'; 7: 451056 'Request not found.'; 8: 451058 'Request Timed Out'; 9: 451059 'Busy. Try again in a bit.'; 10: 451060 'Invalid Note.'; 11: 451061 'Max Friend Count. Somebody's popular!'; 12: 451062 'Max Rival Count. Somebody's got issues!'; 13: 451063 'Max Ignored Count'; 14: 451064 'Unable to Process.'; 16: 451066 'Player considering other friendships. Try again in a bit.'; 17: 451067 'Friend invited.'; 18: 450930 'Already a Rival.'; 19: 451078 'Player Already a Neighbor.'; 20: 451086 'Player already ignored. They're that bad, huh?'; 21: 451089 'Player Ignored.'; 22: 451094 'Player not a Rival'; 23: 451100 'Player not Ignored'; 24: 451102 'Player not a Neighbor'; 25: 451106 'Player is not member of this realm.'; 26: 451111 'Player is blocking Friend Requests. Mean, right?'; 29: 633634 'You can't ignore or add yourself as a Friend or Rival.'; 30: 475464 'Please try again, and slow down!'; 31: 476902 'The text contains profanity.'; 32: 476903 'Invalid public note'; 33 and 34: 476904 'Invalid display name'; 36: 495185 'Request is blocked for strangers'; 37: 553715 'Invalid auto-response'; 38: 620452 'Trial accounts can't add other players to their Friends list.'; 39: 612604 'That name is unavailable.'; 40: 626526 'Your friend invite privileges have temporarily been restricted.' 28, 35 and any unmapped value print 451128 'Unknown friendship result: $1c'."
+proof = "FriendsList.lua lines 123-162 (ktFriendshipResult) and 2032-2035 (OnFriendshipResult). Names resolved through LocalizedEnum and texts by client_files.py text; scratch lists /Users/jimd/.genesis-prime/scratch/friends-layout-decoder/name_ids.txt and texts.txt."
+grade = "fairly sure"
+gap = "Read from the saved C and the client files; no instruction or bytes are quoted, so the grade stays below sure."
+
+["opcode.0x3c4"]
+statement = "Message 0x3c4, world server to client: a friendship result. Body: name (wide text), then result (6 bits, a FriendshipResult). The client raises FriendshipResult(name, result). For result 30 (ThrottledRequest) it first calls 0x1405df720, which re-sends the presence by 0x3a7 or arms a timer of 800 (unit not read). The client ties no entry type to a result: the only listener, FriendsList.lua:2032-2035, prints ktFriendshipResult[eResult] (lines 123-162) to the System channel and ignores the name (opcode.0x3c4.no_type)."
+proof = "Registered in 0x14006c290 (saved C line 860): record 0x10 bytes, reader 0x14009c290 (ReadWideText, then ReadBits32 of 6 bits at +8). HandleWorldMessage case 0x1403f098f (saved C 0x1403ec6a0, hash 1c1b132802264211, lines 2894-2902), event format DAT_1409ea994."
+grade = "fairly sure"
+gap = "0x1405df720's timer unit is not read."
+
+["FriendshipLib.client_raised_results"]
+statement = "Results the client raises itself, sending nothing: 0 for an unknown friend id or unit (Remove, SetNote, SetType, AddByUnit) and for a bad group index (AddByGroupIndex); 0 with no name from the slash command 0x1405e3030 when no name is typed and there is no target; 7 from RespondToInvite for an unknown invite; 10 when a note fails text rule 12 (0x3b4, 0x3b3, 0x3c7). Before sending, the client does not check self, faction, list size or the name."
+proof = "Lua methods at table 0x140b735f0 (read with /Users/jimd/.genesis-prime/scratch/friends-layout-decoder/lua_table.py): Remove 0x14070da00, SetNote 0x14070dad0, SetType 0x14070db90, AddByUnit 0x14070d360, AddByGroupIndex 0x14070d480, RespondToInvite 0x14070d1a0. Senders 0x1405de4d0, 0x1405de590, 0x1405de700, 0x1405de7a0. FriendsList.lua line 1363 calls AddByName with no checks."
+grade = "fairly sure"
+gap = "That no other check exists is read from the senders and the Lua wrappers only."
+
+["opcode.0x3b3"]
+statement = "Message 0x3b3, client to world server: add by identity. Body: realm (14 bits), character id (64 bits), type (4 bits), note (wide text). Sent by AddByUnit, AddByGroupIndex, AddBySuggested, SetType (the friend's identity with the new type) and the friendship slash command when a target is used."
+proof = "Registered in 0x14006c290 (lines 830-849), writer 0x14009b390 (identity writer 0x140085170, then 4 bits, then wide text). Sender 0x1405de590 checks text rule 12."
+grade = "fairly sure"
+gap = "Layout read from the registration, reader or writer and handler, not checked against a client capture."
+
+["opcode.0x3c1"]
+statement = "Message 0x3c1, client to world server: remove. Body: identity (realm 14 bits, character id 64 bits), then type (4 bits). This is Lua Remove(nId, type); FriendsList passes the type of the tab shown."
+proof = "Writer 0x14009b550. Lua Remove 0x14070da00. FriendsList.lua line 1595; ContextMenuPlayer.lua line 775 (unignore with type 1)."
+grade = "fairly sure"
+gap = "Layout read from the registration, reader or writer and handler, not checked against a client capture."
+
+["opcode.0x3c7"]
+statement = "Message 0x3c7, client to world server: set note. Body: identity (14 + 64 bits), then note (wide text). Sender 0x1405de700 checks text rule 12 and raises result 10 on failure."
+proof = "Writer 0x140086850 (identity, then wide text). Lua SetNote 0x14070dad0; FriendsList.lua line 1481."
+grade = "fairly sure"
+gap = "Layout read from the registration, reader or writer and handler, not checked against a client capture."
+
+["opcode.0x3bc"]
+statement = "Message 0x3bc, client to world server: answer to a friend invite. Body: invite id (64 bits, the invite object's id), then response (3 bits, FriendshipResponse: 0 Mutual, 1 Accept, 2 Decline, 3 Ignore). Accept, decline and ignore all travel here."
+proof = "Writer 0x14009b750. Sender 0x1405de7a0 (raises 7 for an unknown invite). Callers: Lua RespondToInvite and 0x1405e3340, 0x1405e34c0, 0x1405e3640, 0x1405e37c0. Invite id at invite object offset 0x10."
+grade = "fairly sure"
+gap = "The four callers are probably slash commands; not read."
+
+["0x1405dfab0.fields"]
+statement = "How the 0x3be handler stores each entry field (object 0x118 bytes, constructor 0x1405da9f0). The friendship id is the key for 0x3c3, 0x3c9, 0x3cb and 0x3c0; an id already held is skipped. The realm and character id are the identity key for 0x3c6, 0x3ca and chat. The Lua nId is a client counter, not a wire value. Wire field 5 (the 4-bit type) is stored as the entry's type; wire field 4 (the note) is copied to a new buffer, or left empty when the note pointer is null. For each new entry it queues a 0x597 lookup (kind 2 for type 0 or 4, 3 for type 3, 1 otherwise), asks the realm name, marks the realm-name request, then raises FriendshipLoaded."
+proof = "Saved C 0x1405dfab0.c (hash 2580df99bb1ce2aa); 0x1403f8660 and 0x1403f87b0 called with callbacks 0x1405e2a30 and 0x1405e2c10. Offsets: friendship id 0, Lua nId 8 (counter at manager 0x288), realm 0xb8, character id 0xc0, type 0xd0, note 0xd8, realm-name mark 0x100. Machine code of 0x1405da9f0: 0x1405daa05/0x1405daa0e rec +0x8 -> +0xb8; 0x1405daa15/0x1405daa1b rec +0x10 -> +0xc0; 0x1405daa22 mov eax, [rdx+0x20] / 0x1405daa2a mov [rcx+0xd0], eax; 0x1405daa30 mov r14, [rdx+0x18], copy through 0x14018b280 and 0x1407db590, 0x1405daaa0 mov [rsi+0xd8], rdi (rsi = rcx at 0x1405daa37); null note 0x1405daa3d -> 0x1405daaae mov [rcx+0xd8], rbp (rbp = 0 at 0x1405daa19). Reader 0x14009bd70: 0x14009bde8 lea r8, [rbx+0x18] / 0x14009bdf2 ReadWideText; 0x14009bdff mov r8d, 0x4 / 0x14009be08 ReadBits32 at +0x20."
+grade = "sure"
+
+
+["0x1405dab80"]
+statement = "Builds the Lua friend table. Always: nId, strNote, nFactionId. When set: strCharacterName, strRealmName. bTemporary is true when the friendship id is below 2^48. For types 0, 3 and 4 with the online flag set: nClassId, nPathId. For types 0 and 4, whatever the online flag says: strWorldZone, nLevel and fLastOnline; fLastOnline is 0 when the offline flag is 0; otherwise it is the days since the last-online time, 0 when that time is 0, and 1e-6 when that time is not in the past. Flags: type 0 bFriend, 1 bIgnore, 3 bRival, 4 bFriend and bRival; other types get no flag. FriendsList treats fLastOnline == 0 as online and shows strWorldZone, else 'Online'; bTemporary shows the name as 588173 '(Temporary) $1n'."
+proof = "Saved C 0x1405dab80.c (hash 8eb22adb6de47956): `uVar13 < 0x1000000000000`; branch on param_1[0x1f] (+0xf8) == 0 pushing 0 for fLastOnline; else DaysFromNow of param_1[0x19] (+0xc8). FriendsList.lua lines 788-789 and 962-970. Offsets: online flag 0xf4, offline flag 0xf8, last-online time 0xc8. Machine code: 0x1405dad24 cmpl r15d, [rbp+0xf4]; in the saved C the online block (lines 76-102) holds only nClassId and nPathId, and the type 0 and 4 block (lines 103-210) holds fLastOnline, strWorldZone (+0xec) and nLevel. 0x1405dae27 jae -> 0x1405dae32 movss xmm6, [0x140b79cc0] (f32 1e-6)."
+grade = "fairly sure"
+gap = "Read from the saved C and the instructions; not run against a live client."
+name = "BuildFriendTable"
+
+["0x1405e2a30"]
+statement = "Name callback for a friend entry's 0x597 lookup. Not found: the name becomes text 108 'Unknown' (at most 33 characters) and the online flag and the offline flag are both cleared, so the entry reads as online. Found: it copies name, faction, online flag, offline flag, path, last online, class and level from the info record. It then raises FriendshipUpdate(nId), and FriendshipUpdateOnline(nId) when a 0x3ca marked the entry."
+proof = "Listing: 0x1405e2b3e mov edx, 0x6c / 0x1405e2b43 call GetLocalizedText 0x14034bdd0 (binary search of the text table, so text id 108 'Unknown'); 0x1405e2b92 mov qword [rbx+0xf4], rdi; 0x1405e2af5..0x1405e2b36 the copies. Saved C hash 2580df99bb1ce2aa. Offsets: faction 0xf0, online 0xf4, offline flag 0xf8, path 0xe4, last online 0xc8, class 0xe0, level 0xe8, 0x3ca mark 0xfc."
+grade = "fairly sure"
+name = "FriendInfoCallback"
+gap = "Read from the saved C, not run against a live client."
+
+["opcode.0x597"]
+statement = "Message 0x597, client to world server: character info request. Body: kind (4 bits), realm (14 bits), character id (64 bits). Friend entries use kind 2 (types 0 and 4), kind 3 (type 3) and kind 1 (other types). Requests asked before the world loads are queued. When CheckWorldLoaded passes stage 5, 0x1403f8940 sends one 0x597 per queued identity, then marks requests as open (game state 0x7b48, bit 0x10); later requests go out at once."
+proof = "Registered (0x14006c290 line 1004): record 0x18 bytes, writer 0x1400a2990. 0x1403f8660 sends when bit 0x10 is set. 0x1403f8940 (saved C, hash 8eb22adb6de47956) loops over the queues at game +0x6808 and +0x6810 with SendWorldMessageKind0B(0x597). CheckWorldLoaded 0x1403e8000 calls it (saved C line 171) just before 0x1403e8493 or dword [rbx+0x7b48], 0x10."
+grade = "fairly sure"
+gap = "Read from the saved C, not run against a live client."
+
+["opcode.0x598"]
+statement = "Message 0x598, world server to client: short character info. Body: result (3 bits; 0 = found), realm (14 bits), character id (64 bits), name (16-bit count, then that many UTF-16 characters; buffer of 32 characters), faction (14 bits). Result 0 stores the name (KeepCharacterName). It answers the name lookups and the info lookups of kinds 0, 1, 5 and 8 for that identity, giving online 0, path 4, class 0, level 0 and no last-online time. It does not answer kinds 2 and 3, so it never resolves a friend or rival. A result other than 0 hands the callbacks no record (not found)."
+proof = "Registered (line 1010): record 0x60 bytes, reader 0x1400a2eb0. Handler 0x1403f3b50 (case 0x1403ec793): queue +0x6808 for every kind; queue +0x6810 only when kind < 9 and (0x123 >> kind) & 1. Info builder 0x140400f50: +0x18 from +0x5c, +0x1c = 0, +0x20 = 4, +0x28 = 0, +0x30 = -1."
+grade = "fairly sure"
+gap = "Result values 1 to 7: see opcode.0x598.result."
+
+["opcode.0x599"]
+statement = "Message 0x599, world server to client: full character info. Body: 0x598's body, then online (1 bit), path (3 bits), class (14 bits), level (32 bits), offline flag (1 bit) and a last-online float. The client first runs the 0x598 handler on it, then answers every info lookup for the identity, of every kind. Friend use: online gates class and path only; offline flag 0 makes fLastOnline 0 (shown online); a float of 0 or more leaves the last-online time 0; a negative float is days back from now (record opcode.0x599.last_online)."
+proof = "Registered (line 1011): record 0x78 bytes, reader 0x1400a2f90. Handler 0x1403f3d30 (case 0x1403ec7a5) calls 0x1403f3b50, then 0x140400e10: +0x18 from +0x5c, +0x1c from +0x60, +0x20 from +0x64, +0x24 from +0x68, +0x28 from +0x6c, +0x2c from +0x70; `if (0.0 <= *(float *)(param_2 + 0x74)) param_1[6] = 0; else FileTimeFromDays()`."
+grade = "fairly sure"
+gap = "Read from the saved C; the float's meaning is settled in opcode.0x599.last_online."
+
+["opcode.0x59d"]
+statement = "Message 0x59d, world server to client: realm name. Body: realm id (14 bits), name (wide text). The client stores the name and answers the realm-name lookups queued by 0x59c for that realm, which fills a friend's strRealmName. A realm id of 0, or one in the client's realm list, never needs it."
+proof = "Registered (line 1012): record 0x10 bytes, reader 0x14007a6c0 (ReadBits32 14 bits, ReadWideText at +8). Handler 0x1403f3e60 at HandleWorldMessage case 0x1403ec7b7 walks queue game +0x6818, the queue 0x1403f87b0 fills and 0x1403f8940 sends as 0x59c. Jump table at 0x1403f1344: entry 0x59d is case 0x1403ec7b7."
+grade = "fairly sure"
+gap = "Read from the saved C and the jump table, not run against a live client."
+
+["opcode.0x3b5"]
+statement = "Message 0x3b5, world server to client: one friend entry added, in the 0x3be entry layout. The client makes the entry, queues its 0x597 and realm lookups, raises FriendshipAdd(nId) and removes the identity from the suggested list. FriendsList's added lines ('$1n added to Friends' 627262, '$1n added to Rivals' 621737, '$1n added to your Ignore List' 621755) come on the following FriendshipUpdate, once the name is known."
+proof = "Reader LAB_14009bf00 jumps to ReadFriendshipEntry 0x14009bd70 (listing). Handler 0x1405dfe00 (saved C hash 2580df99bb1ce2aa). FriendsList.lua lines 494-573."
+grade = "fairly sure"
+gap = "Layout read from the registration, reader or writer and handler, not checked against a client capture."
+
+["opcode.0x3c3"]
+statement = "Message 0x3c3, world server to client: friend removed. Body: friendship id (64 bits). It raises FriendshipRemove(nId), deletes the entry, then raises FriendshipPostRemove."
+proof = "Reader seed_1400806f0 (ReadUint64), record 8 bytes. Handler 0x1405e04b0."
+grade = "fairly sure"
+gap = "Layout read from the registration, reader or writer and handler, not checked against a client capture."
+
+["opcode.0x3cb"]
+statement = "Message 0x3cb, world server to client: friend type changed. Body: friendship id (64 bits), type (4 bits). It stores the type, raises FriendshipUpdate(nId), queues a 0x597 of the new kind, and for types 0, 1 and 4 removes the identity from the suggested list."
+proof = "Reader 0x140084570 (ReadUint64, ReadBits32 4 bits). Handler 0x1405e0080."
+grade = "fairly sure"
+gap = "Layout read from the registration, reader or writer and handler, not checked against a client capture."
+
+["opcode.0x3c9"]
+statement = "Message 0x3c9, world server to client: friend note changed. Body: friendship id (64 bits), note (wide text). It stores strNote and raises FriendshipUpdate(nId)."
+proof = "Reader 0x14009bf70. Handler 0x1405e0360."
+grade = "fairly sure"
+gap = "Layout read from the registration, reader or writer and handler, not checked against a client capture."
+
+["opcode.0x3c6"]
+statement = "Message 0x3c6, world server to client: friend level changed. Body: realm (14 bits), character id (64 bits), level (32 bits, kept as nLevel). It raises FriendshipUpdate(nId)."
+proof = "Reader 0x140086e70. Handler 0x1405e02a0 (identity hash at manager +0xa8). Builder reads nLevel from +0xe8."
+grade = "fairly sure"
+gap = "Read from the saved C, not run against a live client."
+
+["opcode.0x3ca"]
+statement = "Message 0x3ca, world server to client: a friend came online or went offline. Body: realm (14 bits), character id (64 bits), float (0.0 clears the last-online time; any other value sets it through FileTimeFromDays). It marks the entry (0xfc) and queues a fresh 0x597. The answer then raises FriendshipUpdate and FriendshipUpdateOnline. For a bFriend entry with a name, FriendsList prints '$1n has come online.' (580277) when fLastOnline is 0, else '$1n has gone offline.' (580278), and plays the friend alert sound."
+proof = "Reader 0x14009bf10. Handler 0x1405e01d0 (saved C hash 8eb22adb6de47956): +0xfc = 1, 0x1405df4e0 (0x1403f8660 with callback 0x1405e2a30). FriendsList.lua lines 575-602."
+grade = "fairly sure"
+gap = "The online state shown comes from the 0x599 answer, not from this float. That 0x597 is queued only when none is pending for the identity is read from 0x1403f8660."
+
+["opcode.0x3c0"]
+statement = "Message 0x3c0, world server to client: friend zones, the answer to 0x3bf (GetLocations). Body: count (8 bits), that many friendship ids (64 bits each), then that many zone ids (32 bits each). Each zone id is stored and named as strWorldZone through WorldZone (walking to a parent zone when the name is empty)."
+proof = "Reader 0x14009c1d0 (ReadBits8, ReadBytesAsBits count*8 bytes and count*4 bytes). Handler 0x1405e09e0. Name helper 0x1405da960. Zone id stored at entry offset 0xec."
+grade = "fairly sure"
+gap = "The event the handler raises afterwards is not read."
+
+["opcode.0x3ba"]
+statement = "Message 0x3ba, world server to client: friend invites received (FriendshipInvitesRecieved). Body: count (16 bits), then entries of 0x40 bytes: invite id (64 bits), realm (14 bits), character id (64 bits), 3 bits, float, wide text, wide text, 14 bits, 3 bits, 8 bits."
+proof = "Reader 0x14009c100 with entry reader 0x14009bfd0 (widths confirmed from its machine code). Handler 0x1405e05d0."
+grade = "guess"
+gap = "Meaning of the fields after the identity: reading the handler 0x1405e05d0 and the GetInviteList builder settles it."
+
+["0x140402f20.ignore_table"]
+statement = "The ignore test in HandleServerChat uses the friendship manager's identity table: a 0x1c8 chat line whose sender identity is on the friend list with type 1 is dropped before ChatMessage is raised. This covers every channel, whispers included. The client filters ignored players' chat itself. The lookup compares the realm as well as the character id (equality 0x1404bc740), so an ignore entry's realm must equal the sender realm in the 0x1c8 record."
+proof = "HandleWorldMessage passes game +0x6838 as the friendship manager (saved C 0x1403ec6a0 line 2868). Its identity table is at manager +0xa8 (count), +0xb0 (buckets), +0xb8 (hash), +0xc0 (equality), used by handlers 0x1405e02a0 and 0x1405e01d0. Game +0x6838 + 0xa8 = +0x68e0, the table HandleServerChat tests with the entry's +0xd0 (type) == 1. Instructions: 0x140402f50 mov rsi, [0x140c65898]; 0x140402f5a call [rsi+0x68f0] (hash); 0x140402f6c div [rsi+0x68e0]; 0x140402f8c call [rsi+0x68f8] (equality); 0x140402fad cmpl $1, [rax+0xd0]; 0x140402fb4 je 0x140403315 (xor eax, eax; return, so the line is dropped). These are the manager's +0xa8, +0xb0, +0xb8, +0xc0, the offsets the 0x3ca handler uses at 0x1405e01ed..0x1405e021c. The lookup is keyed on the sender realm and character id of the 0x1c8 record; the table is built by 0x1405e4100 with hash 0x1404bc720 and equality 0x1404bc740."
+grade = "sure"
+
+["lua.ChatSystemLib.ChatChannelResult.unnamed"]
+statement = "ChatChannelResult 7 and 22 have no name in the client: the registration goes from 6 (Throttled) to 8 (NotInGroup), and from 21 (GMMuted) to 23 (TooManyCustomChannels)."
+proof = "Saved C 0x14072fae0.c: doubles 0x4018 (6), then 0x4020 (8); 0x4035 (21), then the next name is TooManyCustomChannels."
+grade = "fairly sure"
+gap = "Read from the saved C and the client files; no instruction or bytes are quoted, so the grade stays below sure."
+
+
+["opcode.0x599.last_online"]
+statement = "0x599's last-online float is signed days from now: -N means last online N days ago. The client makes the time now + float only when the float is below 0; a float of 0 or more leaves the time 0. The friend table then gives fLastOnline = N (positive), or 1e-6 if the time is not in the past. With offline flag 1 and a time of 0 (float >= 0), fLastOnline is 0 and FriendsList shows the friend online. FriendsList draws N as years, months, weeks, days, hours or minutes, and anything under 1 minute as 1 minute."
+proof = "0x140400f17 movss xmm1, [r14+0x74]; 0x140400f22 comiss xmm1, xmm0 (0.0); 0x140400f25 jae 0x140400f40 (mov [rsi+0x30], r12: time 0); 0x140400f27 lea rcx, [rsi+0x30]; 0x140400f30 call FileTimeFromDays 0x1401e82f0 (saved C, hash 8eb22adb6de47956: now + days * 864000000000). DaysFromNow 0x1401e83a0: past -> * f32 at 0x140b7a23c = -1.0, else 0x140b79ed0 = +1.0 (image bytes 000080bf, 0000803f). Builder 0x1405dab80: 0x1405dadea cmpl r15d, [rbp+0xf8]; 0x1405dadf7 mov rdx, [rbp+0xc8]; 0x1405dae0f je (time 0 -> 0.0); 0x1405dae16 call DaysFromNow; 0x1405dae27 jae -> 0x1405dae32 movss xmm6, [0x140b79cc0] (f32 1e-6); else 0x1405dae29 xorps xmm6, [0x140b7b530] (sign mask 0x80000000). FriendsList.lua 962-989, HelperConvertToTime 1150-1193."
+grade = "fairly sure"
+gap = "Instructions read; the round trip is not run on a live client."
+
+["opcode.0x597.kinds"]
+statement = "The client sends 0x597 kinds 0, 4, 5, 8, 9 and 10 for name lookups, and kinds 1, 2, 3 and 4 for info lookups. No caller sends 6, 7 or 11 to 15; the wire's 4 bits would carry 0 to 15. Kind 4 info lookups come from the housing-neighbour handlers of 0x507 and 0x519, with callback 0x1404bc210. A name lookup sends only when given a callback."
+proof = "Every direct call of 0x1403f82f0 and 0x1403f8660 in the llvm-objdump listing of .text (31 sites), each with the edx immediate or lea before it. Kind 4: 0x1404ba894, 0x1404bb8ac, 0x1404bba41 (mov edx, 4; lea rax, 0x1404bc210). Kind 5 without a callback: 0x1406ff175 (r12 in both callback slots). Message ids from the jump table at 0x1403f1344: 0x507 -> 0x1403efe93 (0x1404ba660), 0x519 -> 0x1403efec8 (0x1404bb790). Writer 0x1400a2990: uVar1 & 0xf, 4 bits."
+grade = "fairly sure"
+gap = "Calls through registers or tables are not followed."
+
+["opcode.0x598.result"]
+statement = "Results 1 to 7 of 0x598 and 0x599 have no name in the client, and every callback treats them alike, as not found. Name callbacks get the value and test it against 0. Info callbacks get no record. Friend and neighbour entries then show text 108 'Unknown' with both flags cleared (shown online). Mail (RefreshMail) and the guild log (GuildEventLogChange) do nothing."
+proof = "Handler 0x1403f3b50 (saved C, hash 6138ae64aa54c93d): name callbacks get *param_2 (the result); info callbacks get the record only when the result is 0. 0x14062a080: if (param_2 == 0). 0x140581230: test edx, edx; jne. 0x1405e2a30 and 0x1404bc210 read only param_5; 0x1404bc31e mov edx, 0x6c. No ...InfoResult enum in the saved C or the UI folder."
+grade = "fairly sure"
+gap = "Callbacks 0x14057ae00, 0x1405b0b60, 0x1405c27e0 and 0x1405efb00 read only their first instructions."
+
+["opcode.0x597.no_answer"]
+statement = "The client never re-asks a 0x597 that gets no answer: there is no timer. The request stays queued. A repeat ask for the same identity (and, for info lookups, the same kind) is queued but not sent. The queue is re-sent once, with duplicates removed, when the next world load passes stage 5. Pending requests are dropped only when the game object is destroyed. Until an answer comes, a friend entry has no name, and a 0x3ca for that friend sends no new 0x597."
+proof = "0x1403f8660 sends only when no pending entry matches (realm, id, kind). LoadWorld 0x1403e70d0 (saved C, hash 90c9bd90a6f6a3c3, line 394) sets game +0x7b48 = 0. CheckWorldLoaded 0x1403e8000 line 171 calls 0x1403f8940, which re-sends both queues. Only 0x1403f82f0, 0x1403f8660, 0x1403f8940, 0x1403f3b50, 0x1403f3d30, constructor 0x1403e1400 and destructor 0x1403e3350 (from deleting destructor 0x1403e3310) touch +0x6808 or +0x6810; 0x1403e4669..0x1403e4706 free the entries without calling back."
+grade = "fairly sure"
+gap = "Lua add-ons are not searched for a retry of their own."
+
+["0x1405df720.timer"]
+statement = "Presence re-send after result 30: 0x3a7 goes out only when at least 800 ms have passed since the last one. Otherwise the client raises FriendshipResult(30) and arms a one-shot timer of 800 that calls 0x1405df720 again."
+proof = "0x1405df7c0 (saved C, hash 2580df99bb1ce2aa): (last - DAT_140c636a8) + 800 < 1; DAT_140c636a8 is set from ReadClientClock (the millisecond clock, record 0x14018cdf0) by 0x14018cd50. 0x1405df720: FUN_140195960(+0x2f8, 800, callback 0x1405df720, 4)."
+grade = "fairly sure"
+gap = "That 0x140195960's delay is in ms is read from AddPendingChatLine's use; the timer manager clock at 0x140c63728 + 0xe8 is not traced."
+
+["opcode.0x3c4.no_type"]
+statement = "The client ties no entry type to a FriendshipResult: 0x3c4 carries only a name and a result, and the only listener prints ktFriendshipResult[result] to the System channel, ignoring the name. For a remove of an entry not listed the texts suit 22 'Player not a Rival', 23 'Player not Ignored' and 5 'Not found.' (Friend); 15 prints 'Invite canceled: No such player.', which is worded for an invite. For a realm name the texts leave open: 1 reads 'Invite canceled: No such realm.' and 25 reads 'Player is not member of this realm.'; the client has no realm check."
+proof = "Reader 0x14009c290 (wide text, 6 bits). HandleWorldMessage case 0x1403f098f raises FriendshipResult(name, result) only. FriendsList.lua:255 is the only listener; OnFriendshipResult lines 2032-2035; ktFriendshipResult lines 123-162."
+grade = "sure"
+
+["0x1405e04b0.unknown_id"]
+statement = "The 0x3c3 handler looks the friendship id up in the manager's id table and returns 0 with no event when it is not found, so 0x3c3 for an entry the client does not hold shows the player nothing; the answer to a remove of an entry not listed must be a 0x3c4 result."
+proof = "Saved C 0x1405e04b0.c (hash 2580df99bb1ce2aa). Machine code: 0x1405e04d3 call qword ptr [r14 + 0x90] (hash), 0x1405e04e6 div qword ptr [r14 + 0x80], 0x1405e04ed mov rbx, qword ptr [rbx + 8*rdx] (bucket from +0x88), 0x1405e050c call qword ptr [r14 + 0x98] (equality). Not found: an empty bucket takes 0x1405e04f4 je 0x1405e05ab and the end of the chain takes 0x1405e0520 jmp 0x1405e05ab, both landing at 0x1405e05bf xor eax, eax / 0x1405e05c7 ret, passing neither 0x1405e054a lea rdx, [rip + 0x51da5f] (0x140afdfb0, 'FriendshipRemove') nor 0x1405e0551 call 0x1400ea3e0 (RaiseUiEvent)."
+grade = "sure"
+
+["opcode.0x3c2"]
+statement = "Message 0x3c2, client to world server: remove a friendship entry by name. Body: name (wide text), realm (wide text), type (4 bits). Sent by the /unfriend, /unignore and /unrival slash commands when a name is typed, with no check that the entry is listed."
+proof = "Registered in 0x14006c290 (saved C line 833), record 0x18, writer 0x14009b500 (WriteWideText, WriteWideText, 0x1400a73c0 4 bits). Sender 0x1405e3190 at 0x1405e31d2 (mov edx, 0x3c2), name from [rsp+0x68], realm from [rsp+0x88] after SplitWhisperTarget 0x14040b680."
+grade = "sure"
+
+["opcode.0x3c8"]
+statement = "Message 0x3c8, client to world server: set a friend's note by name. Body: name, realm, note (three wide texts). Sent only by /friendNote <name> <note>, after the note passes text rule 12; on failure the client raises FriendshipResult 10 and sends nothing."
+proof = "Registered in 0x14006c290 (saved C line 835), record 0x18, writer 0x14009b700. Sender 0x1405de650 (CheckTextRule(note, 0xc)); its only caller is 0x1405e3940, which calls it at 0x1405e3975 with rdx = name [rsp+0x48], r8 = realm [rsp+0x68], r9 = note [rsp+0x88], only when a name is given (je 0x1405e397a)."
+grade = "sure"
+
+["0x1405ddf70"]
+statement = "Registers the friendship slash commands: friend/unfriend (type 0), ignore/unignore (1), rival/unrival (3), friendAccount (8, add only), and friendAccept, friendDecline, friendAcceptOneWay, friendDeclineIgnore, friendNote and friendBlock. The adds go to 0x1405e3030, the removes to 0x1405e3190."
+proof = "Machine code of 0x1405ddf70: text ids 0x59d75/0x59d76/0x59d79/0x59d7a/0x59d7b/0x59d7c/0x6c192 with handlers 0x1405e32e0..0x1405e3330 and 0x1405e3a60, each loading r8d with the type before jumping; 0x59d7d/0x59d7e/0x5a788/0x5a78a/0x5b630/0x5b67a to 0x1405e3340/0x1405e3640/0x1405e34c0/0x1405e37c0/0x1405e3940/0x1405e39e0."
+grade = "sure"
+name = "RegisterFriendshipSlashCommands"
+
+["0x1405e3030"]
+statement = "Slash add for a friendship type: with a typed name, sends 0x3b4 (name, realm, type) by 0x1405de4d0; with no name, uses the target unit and sends 0x3b3 by 0x1405de590; with neither, raises FriendshipResult 0."
+proof = "Machine code: SplitWhisperTarget 0x14040b680, then mov r9d, ebp (ebp = r8d type) at 0x1405e3071/0x1405e307c before the call to 0x1405de4d0."
+grade = "sure"
+name = "AddFriendshipSlashCommand"
+
+["0x1405e3190"]
+statement = "Slash remove for a friendship type: with a typed name sends 0x3c2 (name, realm, type); with no name and a target unit sends 0x3c1 (the unit's identity, then the type); with neither sends nothing. It never checks the friend list, so the server must answer a remove of an entry not listed."
+proof = "Saved C 0x1405e3190.c (hash 13906f95d07bb7f9); machine code 0x1405e31d2 mov edx, 0x3c2 and 0x1405e326d mov edx, 0x3c1, both sent through 0x1403d90d0; the identity is read from unit +0x1a0 and +0x1a8."
+grade = "sure"
+name = "RemoveFriendshipSlashCommand"
+
+["FriendshipLib.AddByName.callers"]
+statement = "Lua callers of FriendshipLib.AddByName: ContextMenuPlayer.lua:757 (Rival), 760 (Ignore), 762 (Friend); PlayerTicket.lua:238 (Ignore); PublicEventStats.lua:643 (Rival); FriendsList.lua:1363 (Friend, Rival or Ignore with realm nil, or Account 8 with a realm). The slash add 0x1405e3030 also sends 0x3b4 (types 0, 1, 3 and 8). No client path sends type 4. The Lua binding passes any type number through, so the server refuses a type the client never sends."
+proof = "UI files under client-files/UI; ReportPlayer.lua:262 is commented out. C callers of 0x1405de4d0 (Ghidra refs_to): 0x14070d1f0 and 0x1405e3030 only; 0x1405e3030 mov r9d, ebp (ebp = the r8d type set by the command stubs registered in 0x1405ddf70) at 0x1405e3071/0x1405e307c."
+grade = "sure"
+
+["GameLib.CodeEnumUserText"]
+statement = "Text rule numbers: CharacterName 0, ScientistScanbotName 1, GuildName 2, GuildRankName 4, GuildBankTabName 5, HousingResidenceName 6, Chat 7, MailSubject 8, MailBody 9, ChatCustomChannelName 10, ReadyCheck 11, FriendshipNote 12, ChatCustomChannelPassword 13, GuildMessageOfTheDay 14, GuildMemberNote 15, GuildRecruitDescription 16, GuildInfoMessage 17, FriendshipAccountName 18, FriendshipAccountPrivateNote 19, FriendshipAccountPublicNote 20, FriendshipAccountEmail 21, FriendshipInviteNote 22, PlayerTicketText 24, PlayerTicketSubject 26."
+proof = "Enum registration in 0x140709460: FriendshipNote = 12 at 0x14070b70a lea r8, [rip + 0x438a47] (0x140b44158, 'FriendshipNote') / 0x14070b711 mov r9d, 0xc / 0x14070b71a call 0x1400eff50; cross-check ChatCustomChannelName = 10 at 0x14070b6e0 lea r8, [rip + 0x438a91] (0x140b44178, 'ChatCustomChannelName') / 0x14070b6e7 mov r9d, 0xa / 0x14070b6f0 call 0x1400eff50."
+grade = "sure"
+
+["0x1403e0b60.rule_12"]
+statement = "Text rule 12 is GameLib.CodeEnumUserText.FriendshipNote: 0 to 32 characters, empty allowed (flag 0x80), no line breaks (flag 0x40 not set). The 0x3b3, 0x3b4, 0x3c7 and 0x3c8 senders check the note against it and raise FriendshipResult 10 on failure."
+proof = "InitTextRules 0x1403e0b60, rule slot 0x140c89850: 0x1403e0f77 flags 0x80, 0x1403e0f81 least 0 (xor ebx, ebx at 0x1403e0cce), 0x1403e0f88 bound 0x21. Enum registered in 0x140709460 at 0x14070b70a (r9d 0xc). Senders: 0x1405de5a5 mov edx, 0xc / 0x1405de5d8 result 0xa / 0x1405de5fc 0x3b3; 0x1405de710 / 0x1405de740 / 0x1405de75f 0x3c7; 0x1405de4ef / 0x1405de525 (0x3b4); 0x1405de650 (0x3c8). FriendsList.lua:359 and 1457."
+grade = "sure"
+
+["0x1405e4100"]
+statement = "Builds the friendship manager's identity table: 600 buckets, hash 0x1404bc720, equality 0x1404bc740."
+proof = "Saved C 0x1405e4100.c; called from the manager constructor 0x1405dd5a0 on manager +0xa0 (constructed from 0x1403e1400 line 316 at game +0x6838)."
+grade = "sure"
+name = "BuildFriendshipIdentityTable"
+
+["0x1404bc720"]
+statement = "Hash of a (realm, character id) key: (realm << 48) | (character id & 0xffffff)."
+proof = "Saved C 0x1404bc720.c. Machine code: 0x1404bc720 mov eax, dword ptr [rcx + 0x8] (character id, low 32 bits), 0x1404bc723 mov ecx, dword ptr [rcx] (realm), 0x1404bc725 shl rcx, 0x30, 0x1404bc729 and eax, 0xffffff, 0x1404bc72e or rax, rcx."
+grade = "sure"
+name = "HashRealmCharacterId"
+
+["0x1404bc740"]
+statement = "Equality of two (realm, character id) keys: the 32-bit realm and the 64-bit character id must both match."
+proof = "Saved C 0x1404bc740.c. Machine code: realm, 32 bits: 0x1404bc740 mov eax, dword ptr [rdx] / 0x1404bc742 cmp dword ptr [rcx], eax / 0x1404bc744 jne 0x1404bc756; character id, 64 bits: 0x1404bc746 mov rax, qword ptr [rdx + 0x8] / 0x1404bc74a cmp qword ptr [rcx + 0x8], rax / 0x1404bc74e jne 0x1404bc756; a match returns 1 (0x1404bc750 mov al, 0x1), a mismatch 0 (0x1404bc756 xor eax, eax)."
+grade = "sure"
+name = "RealmCharacterIdEqual"
+
+["0x1405e2530"]
+statement = "Caps the suggested-friends list at GameFormula 837 dataint0 (50 when the row is missing); past the cap it raises FriendshipSuggestedRemove and drops the entry. This is the only friendship code that reads a GameFormula row; no table holds a friend, rival or ignore limit: the client only prints results 11, 12 and 13 ('Max Friend Count', 'Max Rival Count', 'Max Ignored Count'), so the limit is the server's."
+proof = "Saved C 0x1405e2530.c (FindGameFormulaRow 0x140200220 with 0x345; the entry dropped is at manager +0x270). Search: FindGameFormulaRow callers in 0x1405d9000-0x1405e5000, 0x14070c000-0x140710000 and 0x140402000-0x140405000 (six found; only 0x1405e2530 is friendship); the 384 table names in ~/.genesis-prime/tables searched for friend, rival, ignor, social, contact, limit and max (only HousingDecorLimitCategory, unrelated); no maximum in the FriendsList, ContextMenuPlayer or ChatLog Lua; the text search 'ignore list full' found 0 texts."
+grade = "fairly sure"
+gap = "Row 837's value is not read. Not every one of the 371 FindGameFormulaRow callers was read."
+name = "CapSuggestedFriends"
