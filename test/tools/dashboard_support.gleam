@@ -440,8 +440,10 @@ pub fn with_home(body body: fn(String) -> a) -> a {
 /// worlds and no language file, and no picture's wait or figures' wait is ended
 /// by its deadline (a day). The Controls page's `control.sh` is not there
 /// (`home`'s `no-control`), so no test runs a real stop or start; a test that
-/// runs one plants its own. The dashboard reads the real monotonic clock; a test
-/// that moves time passes its own `clock_ms`.
+/// runs one plants its own. The coverage script is not there either (`home`'s
+/// `no-coverage`), so no test runs the real coverage tool; a test that needs a
+/// run plants its own script. The dashboard reads the real monotonic clock; a
+/// test that moves time passes its own `clock_ms`.
 pub fn settings(home home: String) -> dashboard.Settings {
   dashboard.Settings(
     port: free_port(),
@@ -462,6 +464,11 @@ pub fn settings(home home: String) -> dashboard.Settings {
     podman_path: home <> "/no-podman",
     container_interval_ms: 86_400_000,
     container_call_deadline_ms: 86_400_000,
+    coverage_script: home <> "/no-coverage",
+    coverage_key_deadline_ms: 86_400_000,
+    coverage_run_deadline_ms: 86_400_000,
+    coverage_interval_ms: 86_400_000,
+    coverage_text_max_bytes: 1_000_000,
   )
 }
 

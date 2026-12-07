@@ -97,6 +97,7 @@ import tools/dashboard/container_follow
 import tools/dashboard/container_log
 import tools/dashboard/control
 import tools/dashboard/controls
+import tools/dashboard/coverage_runner
 import tools/dashboard/developer
 import tools/dashboard/follow
 import tools/dashboard/ground_cache
@@ -149,6 +150,11 @@ pub type Settings {
     podman_path: String,
     container_interval_ms: Int,
     container_call_deadline_ms: Int,
+    coverage_script: String,
+    coverage_key_deadline_ms: Int,
+    coverage_run_deadline_ms: Int,
+    coverage_interval_ms: Int,
+    coverage_text_max_bytes: Int,
   )
 }
 
@@ -174,6 +180,10 @@ pub type Running {
     database_log: Subject(container_follow.Message),
     ground_cache: process.Name(ground_cache.Message),
     map_runtimes: socket.Runtimes(map.Start, map.Message),
+    coverage_runner: process.Name(coverage_runner.Message),
+    coverage_workers: process.Name(
+      factory_supervisor.Message(coverage_runner.Job, Nil),
+    ),
     zones: List(Zone),
   )
 }
@@ -235,6 +245,14 @@ fn settings_from_environment() -> Result(Settings, SettingsError) {
     podman_path: result.unwrap(script.find_on_path("podman"), "podman"),
     container_interval_ms: container_follow.interval_ms,
     container_call_deadline_ms: container_follow.call_deadline_ms,
+    coverage_script: "scripts/workflow/play_service/coverage.sh",
+    // The four limits that follow are guesses, not measured (a run took 304 s
+    // once, with the compile; a key read is a few git calls; the tool printed
+    // 162,420 and 200,259 bytes):
+    coverage_key_deadline_ms: 10_000,
+    coverage_run_deadline_ms: 900_000,
+    coverage_interval_ms: 60_000,
+    coverage_text_max_bytes: 1_000_000,
   ))
 }
 
@@ -336,6 +354,8 @@ pub fn start(settings settings: Settings) -> Result(Running, StartError) {
   let log_runtimes_name = process.new_name("dashboard_log_runtimes")
   let ground_cache_name = process.new_name("dashboard_ground_cache")
   let map_runtimes_name = process.new_name("dashboard_map_runtimes")
+  let coverage_runner_name = process.new_name("dashboard_coverage_runner")
+  let coverage_workers_name = process.new_name("dashboard_coverage_workers")
   let zones = zones_of(settings)
   let updater_name = process.new_name("dashboard_updater_log")
   let launchd_name = process.new_name("dashboard_launchd_log")
@@ -534,6 +554,8 @@ pub fn start(settings settings: Settings) -> Result(Running, StartError) {
             database_log: followers.database,
             ground_cache: ground_cache_name,
             map_runtimes: factory_supervisor.get_by_name(map_runtimes_name),
+            coverage_runner: coverage_runner_name,
+            coverage_workers: coverage_workers_name,
             zones:,
           ))
         Error(reason) -> {
