@@ -5,9 +5,9 @@
 //// behaviour: what a map answers is tested in `map_look_test`, and the real Maps and a real map
 //// are used in `looker_world_test`.
 ////
-//// The platform level may not name a map's messages (`health.Target`), so the translation from
-//// a map's answer to the looker's `Outcome` lives here, for the stand-ins and for the registry's
-//// `RunningMap`. The map's process hands over a function that makes it, and the looker calls it.
+//// The translation from a map's answer to the looker's `Outcome` is the server's own
+//// (`genesis_prime.asking`): a stand-in is given to it as a running map is, so its answer is
+//// made into an `Outcome` as a map's is.
 ////
 //// ```
 //// test ── list ──▶ feed ◀── ask_running (the looker's seam, in the looker)
@@ -194,7 +194,7 @@ const states = [
   #(6, SpawnFailed, look.Failed),
 ]
 
-// ── The translation from a map's answer ─────────────────────────────────────
+// ── A stand-in as a running map ─────────────────────────────────────────────
 
 /// A stand-in as the looker is given a running map: through the server's own adapter
 /// (`genesis_prime.asking`), so a stand-in's answer is made into an `Outcome` as a map's is.

@@ -7,14 +7,12 @@
 
 import genesis_prime/platform/health/health.{Tick}
 import genesis_prime/platform/health/report
-import genesis_prime/platform/health/status
 import genesis_prime/platform/health/tree
 import gleam/bit_array
 import gleam/dict
 import gleam/erlang/atom
 import gleam/erlang/process
 import gleam/option.{Some}
-import gleam/otp/actor
 import gleam/otp/static_supervisor as supervisor
 import gleam/string
 import root/ask_support
@@ -140,16 +138,7 @@ pub fn stopping_the_status_supervisor_while_the_sampler_is_blocked_in_a_write_en
     let rig = health_support.rig(folder:)
     health_support.feed(rig, health_support.reading(active: 10, total: 100))
     // The supervisor's parent is a process of its own, so the test can end it.
-    let started = process.new_subject()
-    let parent =
-      process.spawn_unlinked(fn() {
-        let assert Ok(actor.Started(pid: status, ..)) =
-          status.start(rig.settings)
-          as "the status supervisor starts"
-        process.send(started, status)
-        open_wait.received(process.new_subject(), "the end of the test")
-      })
-    let _status = open_wait.received(started, "the status supervisor's start")
+    let #(parent, _status) = health_support.start_under_own_parent(rig)
     let sampler = health_support.await_tick(rig)
     // The monitor is in place while the sampler is idle, before anything is sent that ends it.
     let blocked = health_support.pid_of(sampler)
@@ -194,16 +183,7 @@ pub fn stopping_the_status_supervisor_while_the_sampler_is_blocked_in_a_write_en
         bound_ms: 60_000,
       )
     health_support.feed(rig, health_support.reading(active: 10, total: 100))
-    let started = process.new_subject()
-    let parent =
-      process.spawn_unlinked(fn() {
-        let assert Ok(actor.Started(pid: status, ..)) =
-          status.start(rig.settings)
-          as "the status supervisor starts"
-        process.send(started, status)
-        open_wait.received(process.new_subject(), "the end of the test")
-      })
-    let _status = open_wait.received(started, "the status supervisor's start")
+    let #(parent, _status) = health_support.start_under_own_parent(rig)
     let sampler = health_support.await_tick(rig)
     let blocked = health_support.pid_of(sampler)
     let monitor = mailbox_support.monitor_in_place(blocked)

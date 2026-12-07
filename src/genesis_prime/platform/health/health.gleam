@@ -265,6 +265,10 @@ pub fn set_lost(counters: Counters) -> Nil
 @external(erlang, "genesis_prime_health_ffi", "read_logger")
 pub fn read_logger(handler: Atom, counters: Counters) -> LoggerView
 
+/// The runtime's uptime in milliseconds.
+@external(erlang, "genesis_prime_health_ffi", "uptime_ms")
+pub fn uptime_ms() -> Int
+
 /// The runtime's uptime in milliseconds, the memory in use in bytes and the
 /// number of processes.
 @external(erlang, "genesis_prime_health_ffi", "vm")

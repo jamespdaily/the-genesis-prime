@@ -148,8 +148,7 @@ pub fn with_sitting(
 /// which is 4 % of the 5 s period; the sampler waits for the five counts one after another, so a
 /// tick that finds all five silent takes 1 s (this project's guess). The looker's period of 2
 /// seconds and its two bounds of 200 ms, one for Maps' list and one for the maps' answers, are
-/// this project's guesses until a load run sets them. It asks the Maps the settings' world
-/// names.
+/// this project's guesses. It asks the Maps the settings' world names.
 pub fn with_health(
   settings settings: server.Settings,
   read read: fn(String) -> Result(String, Nil),
@@ -194,18 +193,12 @@ pub fn with_health(
               target_of: target_of_running,
               deadline: health.production_deadline,
               schedule: health.production_schedule,
-              clock: uptime_ms,
+              clock: health.uptime_ms,
             )),
           ),
         )),
       )
   }
-}
-
-/// The node's uptime in milliseconds, the clock of the looker's record.
-fn uptime_ms() -> Int {
-  let #(uptime, _memory, _processes) = health.vm()
-  uptime
 }
 
 /// A running map of the registry as the looker is given it: its map and run, and how to ask it

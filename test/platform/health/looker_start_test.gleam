@@ -85,7 +85,7 @@ pub fn the_servers_settings_give_the_looker_maps_name_a_file_in_the_sitting_fold
 
     // The looker is started alone, as the status supervisor starts it, with the settings' own
     // seams: its first tick sends Maps' name one `Running`, which the holder keeps.
-    let _tree =
+    let tree =
       ask_support.start_tree(
         look.supervised(1000) |> supervision.map_data(fn(_ticks) { Nil }),
       )
@@ -93,5 +93,8 @@ pub fn the_servers_settings_give_the_looker_maps_name_a_file_in_the_sitting_fold
       "Maps' name holds the looker's one Running, the first tick's",
       fn() { mailbox_support.queued(maps) == 1 },
     )
+    // The looker ends before the folder is removed, so no tick writes into a removed folder.
+    let _reason = ask_support.stop_tree(tree)
+    Nil
   })
 }

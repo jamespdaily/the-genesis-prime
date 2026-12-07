@@ -374,8 +374,10 @@ pub fn a_bot_that_cannot_go_on_names_its_last_step_test() -> Nil {
 /// private) and `genesis_prime_step_runtime_ffi.erl:13-40` (the real server's two primary
 /// filters, `progress_reports` and `crash_report_mailboxes`, and the primary level info). A
 /// report whose `log` is not null is one whose coverage check held over those filters, so a
-/// rename of `without_mailboxes` or a changed argument fails here. The dashboard is a
-/// development tool, so the client has no say.
+/// rename of `without_mailboxes` or a changed argument fails here. The server's start also gives
+/// the status supervisor a looker (`genesis_prime.with_health`, `status.builder`), so the same
+/// folder holds a whole `look.rec` too. The dashboard is a development tool, so the client has
+/// no say.
 pub fn the_real_server_with_a_record_directory_writes_health_reports_that_count_through_its_registered_handler_test() -> Nil {
   use <- owned_test.run(120_000)
   use <- unitest.tag("real_start")
@@ -418,6 +420,9 @@ pub fn the_real_server_with_a_record_directory_writes_health_reports_that_count_
   assert first.processes > 0 as "the node runs processes"
   assert first.memory_bytes > 0 as "the node holds memory"
   assert first.uptime_ms >= 0 as "the uptime is a number"
+  event_wait.until("the node's first whole look file", fn() {
+    option.is_some(look_of(file: folder <> "/look.rec"))
+  })
   assert case first.busy_share {
     option.None -> True
     option.Some(share) -> share >=. 0.0 && share <=. 1.0
@@ -458,11 +463,17 @@ pub fn the_real_server_with_a_record_directory_writes_health_reports_that_count_
     as "SIGTERM ends the node with status 0"
 }
 
+/// The look the file holds now when it is one whole record, none while the file is missing or
+/// is cut.
+fn look_of(file file: String) -> option.Option(Look) {
+  option.from_result(simplifile.read(file))
+  |> option.then(fn(text) { option.from_result(look.decode(text)) })
+}
+
 /// The look the file holds now when it is one whole record of one map that answered, none while
 /// the file is missing, is cut, lists no map or holds a map that did not answer.
 fn look_of_an_answering_map(file file: String) -> option.Option(Look) {
-  option.from_result(simplifile.read(file))
-  |> option.then(fn(text) { option.from_result(look.decode(text)) })
+  look_of(file:)
   |> option.then(fn(written) {
     case written.maps {
       option.Some([look.MapEntry(outcome: look.Answered(..), ..)]) ->
@@ -481,7 +492,7 @@ fn look_of_an_answering_map(file file: String) -> option.Option(Look) {
 /// adapter the server gives it. The test starts the looker as the server's settings give it over
 /// a world it runs itself: the node of the tests above cannot be asked a direct `Look`, and the
 /// players of a real map need stand-in connections (`world_support`).
-pub fn a_started_server_writes_a_look_file_whose_players_and_spawns_are_what_a_direct_look_of_the_same_map_gives_test() -> Nil {
+pub fn the_looker_the_servers_settings_give_writes_a_look_file_whose_players_and_spawns_are_what_a_direct_look_of_the_same_map_gives_test() -> Nil {
   use <- owned_test.run(30_000)
   use folder <- recording_support.in_folder
   let first = spawn_support.battle_beast(number: 1, x: 0.0)
@@ -521,7 +532,7 @@ pub fn a_started_server_writes_a_look_file_whose_players_and_spawns_are_what_a_d
   let assert option.Some(health.Settings(look: option.Some(child), ..)) =
     set.health
     as "a record folder gives the health settings, and they hold a look"
-  let _tree =
+  let tree =
     ask_support.start_tree(
       child.supervised(1000) |> supervision.map_data(fn(_ticks) { Nil }),
     )
@@ -541,6 +552,8 @@ pub fn a_started_server_writes_a_look_file_whose_players_and_spawns_are_what_a_d
       because: "the wait above sends the look in this process before it ends",
     )
     as "the look the wait found"
+  // The looker ends before the folder is removed, so no tick writes into a removed folder.
+  let _reason = ask_support.stop_tree(tree)
   let assert option.Some([
     look.MapEntry(map:, outcome: look.Answered(incarnation:, players:, spawns:)),
   ]) = written.maps
