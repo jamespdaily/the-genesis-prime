@@ -1803,14 +1803,19 @@ fn load_logging(
   #(loaded, key, logged)
 }
 
-/// How many creatures the load's lines count as punching for this reason with no stored
-/// spawn: 0 when no line does.
+/// How many creatures the load's lines count for this reason with no stored spawn (as
+/// punching, except a creature that has an attack row of its own, which the report lists
+/// apart from the punches): 0 when no line does.
 fn punching_with_no_spawn(
   lines lines: List(String),
   reason reason: creature_attack_guess.Reason,
 ) -> Int {
+  let start = case reason {
+    creature_attack_guess.HasRow -> "attack guess, "
+    _ -> "attack guess, still punching, "
+  }
   let wanted =
-    "attack guess, still punching, "
+    start
     <> creature_attack_guess.describe_reason(reason:)
     <> ", with no stored spawn: "
   case list.find(lines, string.starts_with(_, wanted)) {
