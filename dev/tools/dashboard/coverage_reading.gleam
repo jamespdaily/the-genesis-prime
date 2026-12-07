@@ -34,8 +34,13 @@
 //// (0, 1, 2 and 137 are numbers here), its words and the age are the Coverage
 //// page's.
 
-import gleam/erlang/process
+import gleam/bit_array
+import gleam/int
+import gleam/list
 import gleam/option.{type Option, None, Some}
+import gleam/result
+import gleam/string
+import tools/dashboard/redaction
 import tools/dashboard/script
 
 /// What a checkout is: its commit and the hash of its tracked changes, `None`
@@ -144,18 +149,286 @@ pub fn held(state state: State) -> Held {
   )
 }
 
-/// What the event does to the state, and what is carried out.
-pub fn rule(
-  state _state: State,
-  event _event: Event,
+/// What the event does to the state, and what is carried out. An answer of an
+/// id other than the one the runner waits for changes nothing.
+pub fn rule(state state: State, event event: Event) -> #(State, List(Effect)) {
+  case event {
+    PageJoined(first:) -> page_joined(state:, first:)
+    PageLeft(last:) -> #(State(..state, page: !last), [])
+    Ticked ->
+      case state.activity, state.page {
+        Idle, True -> start_read(state:)
+        _, _ -> #(state, [])
+      }
+    KeyRead(id:, key:) ->
+      case state.activity {
+        ReadingKey(id: waited) if waited == id -> key_read(state:, key:)
+        _ -> #(state, [])
+      }
+    RunEnded(id:, result:, at_ms:) ->
+      case state.activity {
+        Running(key:, id: waited) if waited == id ->
+          keep(state:, key:, outcome: outcome_of(state:, result:, at_ms:))
+        _ -> #(state, [])
+      }
+    WorkerNotStarted(id:, reason:) ->
+      worker_ended(
+        state:,
+        id:,
+        reason: "the coverage worker was not started: " <> reason,
+      )
+    WorkerDown(id:, reason:) ->
+      worker_ended(
+        state:,
+        id:,
+        reason: "the coverage worker ended before it answered: " <> reason,
+      )
+  }
+}
+
+/// The state and effects after a change: every page is told what is held when
+/// the change made it differ from `before`.
+fn settle(
+  before before: State,
+  after after: State,
+  effects effects: List(Effect),
 ) -> #(State, List(Effect)) {
-  let _stub_breach = process.self()
-  panic as "the coverage rule is not built"
+  case held(state: before) == held(state: after) {
+    True -> #(after, effects)
+    False -> #(after, list.append(effects, [Publish]))
+  }
+}
+
+/// A read of the key, under the next id.
+fn start_read(state state: State) -> #(State, List(Effect)) {
+  let id = state.next_id
+  #(State(..state, activity: ReadingKey(id:), next_id: id + 1), [ReadKey(id:)])
+}
+
+/// A page joins: it is handed what is held, and the first page, when nothing is
+/// going on, starts a read.
+fn page_joined(
+  state state: State,
+  first first: Bool,
+) -> #(State, List(Effect)) {
+  let there = State(..state, page: True)
+  case first, there.activity {
+    True, Idle -> {
+      let #(reading, effects) = start_read(state: there)
+      #(reading, list.append(effects, [HandHeld]))
+    }
+    _, _ -> #(there, [HandHeld])
+  }
+}
+
+/// The key the read waited for came: a read that worked clears the note, and a
+/// run starts when a page is there and the key is not the kept run's.
+fn key_read(
+  state state: State,
+  key key: Result(Key, KeyRefused),
+) -> #(State, List(Effect)) {
+  let idle = State(..state, activity: Idle)
+  case key {
+    Error(KeyRefused(reason:)) ->
+      settle(
+        before: state,
+        after: State(..idle, note: Some(reason)),
+        effects: [],
+      )
+    Ok(key) -> {
+      let kept_key = option.map(state.kept, fn(kept) { kept.key })
+      let cleared = State(..idle, note: None)
+      case state.page && kept_key != Some(key) {
+        True -> {
+          let id = state.next_id
+          settle(
+            before: state,
+            after: State(
+              ..cleared,
+              activity: Running(key:, id:),
+              next_id: id + 1,
+            ),
+            effects: [StartRun(key:, id:)],
+          )
+        }
+        False -> settle(before: state, after: cleared, effects: [])
+      }
+    }
+  }
+}
+
+/// The run of `key` ended: what it came to is kept, and nothing is going on.
+fn keep(
+  state state: State,
+  key key: Key,
+  outcome outcome: Outcome,
+) -> #(State, List(Effect)) {
+  settle(
+    before: state,
+    after: State(..state, activity: Idle, kept: Some(Kept(key:, outcome:))),
+    effects: [],
+  )
+}
+
+/// A worker did not start or ended before it answered: a read is a note, a run
+/// is a failure kept for its key.
+fn worker_ended(
+  state state: State,
+  id id: Int,
+  reason reason: String,
+) -> #(State, List(Effect)) {
+  case state.activity {
+    ReadingKey(id: waited) if waited == id ->
+      settle(
+        before: state,
+        after: State(..state, activity: Idle, note: Some(reason)),
+        effects: [],
+      )
+    Running(key:, id: waited) if waited == id ->
+      keep(state:, key:, outcome: Failed(reason:))
+    _ -> #(state, [])
+  }
+}
+
+/// How a run came to an end: its text with passwords hidden and cut at the cap,
+/// its raw status and `at_ms`, or why it gave none.
+fn outcome_of(
+  state state: State,
+  result result: Result(script.Finished, script.Failure),
+  at_ms at_ms: Int,
+) -> Outcome {
+  case result {
+    Error(failure) ->
+      Failed(reason: script.describe_failure(
+        failure:,
+        script: "the coverage run",
+      ))
+    Ok(script.Finished(output:, status:)) ->
+      case bit_array.to_string(output) {
+        Error(Nil) -> Failed(reason: "the output is not text")
+        Ok(text) -> {
+          let #(text, cut) =
+            cut_at(
+              text: redaction.hide_passwords(text),
+              cap_bytes: state.cap_bytes,
+            )
+          Ran(text:, cut:, status:, ended_ms: at_ms)
+        }
+      }
+  }
+}
+
+/// The text up to `cap_bytes` bytes, less the bytes of a character the cap falls
+/// across, and the cut when the text was longer.
+fn cut_at(
+  text text: String,
+  cap_bytes cap_bytes: Int,
+) -> #(String, Option(Cut)) {
+  let bytes = <<text:utf8>>
+  let size_bytes = bit_array.byte_size(bytes)
+  case size_bytes <= cap_bytes {
+    True -> #(text, None)
+    False -> #(
+      prefix_of(bytes:, length: cap_bytes),
+      Some(Cut(cap_bytes:, size_bytes:)),
+    )
+  }
+}
+
+/// The longest start of `bytes`, no longer than `length`, that is whole
+/// characters.
+fn prefix_of(bytes bytes: BitArray, length length: Int) -> String {
+  case length <= 0 {
+    True -> ""
+    False ->
+      case
+        bit_array.slice(bytes, 0, length) |> result.try(bit_array.to_string)
+      {
+        Ok(text) -> text
+        Error(Nil) -> prefix_of(bytes:, length: length - 1)
+      }
+  }
 }
 
 /// The key a run of `coverage.sh key` printed, or why it gave none.
 pub fn key_from(
-  result _result: Result(script.Finished, script.Failure),
+  result result: Result(script.Finished, script.Failure),
 ) -> Result(Key, KeyRefused) {
-  panic as "the key line is not read"
+  case result {
+    Error(failure) ->
+      Error(
+        KeyRefused(reason: script.describe_failure(
+          failure:,
+          script: "the key script",
+        )),
+      )
+    Ok(script.Finished(output:, status:)) ->
+      case bit_array.to_string(output) {
+        Error(Nil) ->
+          Error(KeyRefused(reason: "the key script's output is not text"))
+        Ok(text) ->
+          case status {
+            0 -> read_key_line(text:)
+            _ -> Error(KeyRefused(reason: exit_reason(text:, status:)))
+          }
+      }
+  }
+}
+
+/// The key script ended with a status other than 0: the status, and the first
+/// line of what it printed, when it printed one.
+fn exit_reason(text text: String, status status: Int) -> String {
+  let stated = "the key script exited with status " <> int.to_string(status)
+  case string.split(string.trim(text), "\n") {
+    [first, ..] if first != "" ->
+      stated <> ": " <> redaction.hide_passwords(string.trim(first))
+    _ -> stated
+  }
+}
+
+/// The key of the first line that reads `commit=COMMIT changes=none` or
+/// `changes=HASH`.
+fn read_key_line(text text: String) -> Result(Key, KeyRefused) {
+  case list.find(string.split(text, "\n"), string.starts_with(_, "commit=")) {
+    Error(Nil) ->
+      Error(KeyRefused(reason: "the key script printed no key line"))
+    Ok(line) -> {
+      let commit = field_of(line:, name: "commit")
+      case is_a_commit(commit) {
+        False ->
+          Error(KeyRefused(
+            reason: "the key line's commit is not 40 hex digits: " <> commit,
+          ))
+        True ->
+          case field_of(line:, name: "changes") {
+            "" ->
+              Error(KeyRefused(
+                reason: "the key line has no value after changes=",
+              ))
+            "none" -> Ok(Key(commit:, changes: None))
+            hash -> Ok(Key(commit:, changes: Some(hash)))
+          }
+      }
+    }
+  }
+}
+
+/// The value after `name=` in a line of words, empty when there is none.
+fn field_of(line line: String, name name: String) -> String {
+  string.split(line, " ")
+  |> list.find_map(fn(word) {
+    case string.split_once(word, "=") {
+      Ok(#(found, value)) if found == name -> Ok(string.trim(value))
+      _ -> Error(Nil)
+    }
+  })
+  |> result.unwrap("")
+}
+
+/// Whether the text is git's name of a commit: 40 hex digits.
+fn is_a_commit(text text: String) -> Bool {
+  string.length(text) == 40
+  && list.all(string.to_graphemes(text), fn(digit) {
+    string.contains("0123456789abcdefABCDEF", digit)
+  })
 }

@@ -21,6 +21,9 @@
 ////                         ├── (rebuilt together, the cache first)
 ////                         │     ground cache (named) ──► Map runtimes' figures, ground pictures
 ////                         │     factory of the Map page's runtimes (one per tab)
+////                         ├── (rebuilt together, the runner first)
+////                         │     coverage runner (named) ──► reads the checkout's key and runs the coverage tool for it while a page is open
+////                         │     factory of the runner's workers (one per read, one per run)
 ////                         └── mist on 127.0.0.1:PORT ── web.handle ──► answer
 ////                                                           │ upgrade of a page
 ////                                                  websocket ── a runtime of that page, its own
@@ -64,6 +67,13 @@
 //// - A cache that dies is rebuilt together with the Map page's runtimes, whose
 ////   sockets then close, so a page does not keep a picture's figures the new cache
 ////   has not made.
+//// - The coverage runner runs `scripts/workflow/play_service/coverage.sh` of the
+////   worktree, with `GENESIS_HOME` set to the settings' home, through a worker of
+////   its factory: `key` while a page is subscribed and `run` for a key it has not
+////   run (`coverage_runner`, `coverage_reading`). A runner that dies is rebuilt
+////   with its factory, which ends the worker and, through the script, the tool;
+////   what it kept is gone and the tool runs again for the next page. A factory
+////   that dies leaves the runner and its kept run as they are.
 //// - A websocket's runtime is started only after the gate allows the upgrade,
 ////   so a refused handshake costs nothing; the runtime is stopped when the
 ////   socket closes.
@@ -459,6 +469,18 @@ pub fn start(settings settings: Settings) -> Result(Running, StartError) {
       arm: subscribers.send_after,
     )
   }
+  let coverage_settings =
+    coverage_runner.Settings(
+      script: settings.coverage_script,
+      environment: [#("GENESIS_HOME", settings.genesis_home)],
+      key_deadline_ms: settings.coverage_key_deadline_ms,
+      run_deadline_ms: settings.coverage_run_deadline_ms,
+      interval_ms: settings.coverage_interval_ms,
+      text_max_bytes: settings.coverage_text_max_bytes,
+      now_ms: settings.clock_ms,
+      arm: subscribers.send_after,
+      workers: coverage_workers_name,
+    )
   let start_tree = fn() {
     static_supervisor.new(static_supervisor.OneForOne)
     |> static_supervisor.restart_tolerance(intensity: 3, period: 5)
@@ -522,6 +544,18 @@ pub fn start(settings settings: Settings) -> Result(Running, StartError) {
         name: ground_cache_name,
       ))
       |> static_supervisor.add(page_factory(map.app(), map_runtimes_name))
+      |> static_supervisor.supervised,
+    )
+    |> static_supervisor.add(
+      static_supervisor.new(static_supervisor.RestForOne)
+      |> static_supervisor.restart_tolerance(intensity: 3, period: 5)
+      |> static_supervisor.add(coverage_runner.supervised(
+        settings: coverage_settings,
+        name: coverage_runner_name,
+      ))
+      |> static_supervisor.add(coverage_runner.worker_factory(
+        name: coverage_workers_name,
+      ))
       |> static_supervisor.supervised,
     )
     |> static_supervisor.add(mist.supervised(server))

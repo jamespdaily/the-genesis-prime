@@ -490,12 +490,22 @@ pub fn a_worker_killed_during_a_run_is_held_as_a_failure_for_its_key_and_the_key
       ),
     ))
 
-  // Ticks read key B again and start no run for it.
+  // Ticks read key B again and start no run for it. A tick that comes while a
+  // read is in flight starts nothing (SH2), so each tick is fired once the read
+  // before it has ended.
   dashboard_coverage_support.release(stand_in:, call: RunCall)
-  fire_times(fire:, times: 3)
-  assert coverage_runner.subscriber_count(runner: rig.runner) == 1
-  event_wait.until("the key reads' workers to end", fn() {
-    dashboard_coverage_support.workers_running(workers: rig.workers) == []
+  list.each([1, 2, 3], fn(reads) {
+    fire()
+    dashboard_coverage_support.await_calls(
+      stand_in:,
+      expected: list.append(
+        ["key", "run", "key", "run"],
+        list.repeat("key", reads),
+      ),
+    )
+    event_wait.until("the key read's worker to end", fn() {
+      dashboard_coverage_support.workers_running(workers: rig.workers) == []
+    })
   })
   assert coverage_runner.subscriber_count(runner: rig.runner) == 1
   assert dashboard_coverage_support.calls(stand_in:)
