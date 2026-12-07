@@ -5,9 +5,9 @@
 //// behaviour: what a map answers is tested in `map_look_test`, and the real Maps and a real map
 //// are used in `looker_world_test`.
 ////
-//// The platform level may not name a map's messages (`health.Target`), so the translation from
-//// a map's answer to the looker's `Outcome` lives here, for the stand-ins and for the registry's
-//// `RunningMap`. The map's process hands over a function that makes it, and the looker calls it.
+//// The translation from a map's answer to the looker's `Outcome` is the server's own
+//// (`genesis_prime.asking`): a stand-in is given to it as a running map is, so its answer is
+//// made into an `Outcome` as a map's is.
 ////
 //// ```
 //// test ── list ──▶ feed ◀── ask_running (the looker's seam, in the looker)
@@ -16,19 +16,19 @@
 //// looker ── deadline seam ──▶ test ── fire ──▶ looker (a wait ends only when the test says)
 //// ```
 
+import genesis_prime
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message.{
-  type MapLook, type SpawnLookState, MapLook, PlayerLook, SpawnFailed, SpawnLive,
-  SpawnLook, SpawnReleasing, SpawnRespawning, SpawnRetiring,
-  SpawnWaitingForRestart,
+  type MapLook, MapLook, PlayerLook, SpawnFailed, SpawnLive, SpawnLook,
+  SpawnReleasing, SpawnRespawning, SpawnRetiring, SpawnWaitingForRestart,
 } as map_message
 import genesis_prime/map/registry.{type RunningMap}
 import genesis_prime/platform/address/map_id.{type MapId}
 import genesis_prime/platform/address/unit_address
 import genesis_prime/platform/health/health.{
   type Counters, type Deadline, type LookSettings, type Target, type Tick,
-  LookSettings, Target, Tick,
+  LookSettings, Tick,
 }
 import genesis_prime/platform/health/look.{type Look, type Outcome}
 import genesis_prime/platform/health/looker
@@ -37,7 +37,6 @@ import gleam/erlang/process.{type Name, type Pid, type Subject}
 import gleam/int
 import gleam/list
 import gleam/otp/actor
-import gleam/result
 import gleam/string
 import root/ask_support
 import simplifile
@@ -195,94 +194,20 @@ const states = [
   #(6, SpawnFailed, look.Failed),
 ]
 
-// ── The translation from a map's answer ─────────────────────────────────────
+// ── A stand-in as a running map ─────────────────────────────────────────────
 
-/// A stand-in as the looker is given a running map.
+/// A stand-in as the looker is given a running map: through the server's own adapter
+/// (`genesis_prime.asking`), so a stand-in's answer is made into an `Outcome` as a map's is.
 pub fn target_of(standin: Standin) -> Target {
-  asking(
+  genesis_prime.asking(
     map: standin.map,
     incarnation: standin.incarnation,
     subject: standin.subject,
   )
 }
 
-/// A running map of the registry as the looker is given it.
-pub fn target_of_running(running: RunningMap) -> Target {
-  asking(
-    map: running.map,
-    incarnation: running.process.incarnation,
-    subject: running.process.subject,
-  )
-}
-
-fn asking(
-  map map: MapId,
-  incarnation incarnation: Int,
-  subject subject: Subject(Call(map_message.Message, map_message.Outgoing)),
-) -> Target {
-  Target(map:, incarnation:, ask: fn(reply) {
-    service.call_subject(
-      subject:,
-      message: map_message.Look,
-      reply: fn(outgoing) { reply(fn() { outcome_of_answer(outgoing) }) },
-    )
-    |> result.try(fn(sent) {
-      case sent {
-        service.ToService(pid:) | service.ToWorker(pid:) -> Ok(pid)
-        service.NoReplyInTime -> Error(Nil)
-      }
-    })
-  })
-}
-
 /// What the adapter panics with when a `Look` is answered with something that is no look.
-pub const no_look_panic = "a Look was answered with something that is no look"
-
-/// The looker's `Outcome` of a map's answer to a `Look`, made in the looker.
-fn outcome_of_answer(outgoing: map_message.Outgoing) -> Outcome {
-  case outgoing {
-    map_message.Looked(map_look) -> outcome_of(map_look)
-    _other -> panic as no_look_panic
-  }
-}
-
-fn outcome_of(map_look: MapLook) -> Outcome {
-  look.Answered(
-    incarnation: map_look.incarnation,
-    players: list.map(map_look.players, fn(player) {
-      look.Player(
-        number: unit_address.number(player.address),
-        rank: unit_address.rank(player.address),
-        zone: start_place.world_zone_id(player.place),
-        x: start_place.x(player.place),
-        y: start_place.y(player.place),
-        z: start_place.z(player.place),
-      )
-    }),
-    spawns: list.map(map_look.spawns, fn(spawn) {
-      let SpawnId(id) = spawn.spawn
-      look.Spawn(
-        id:,
-        zone: start_place.world_zone_id(spawn.place),
-        x: start_place.x(spawn.place),
-        y: start_place.y(spawn.place),
-        z: start_place.z(spawn.place),
-        state: spawn_state_of(spawn.state),
-      )
-    }),
-  )
-}
-
-fn spawn_state_of(state: SpawnLookState) -> look.SpawnState {
-  case state {
-    SpawnLive -> look.Live
-    SpawnRetiring -> look.Retiring
-    SpawnRespawning -> look.Respawning
-    SpawnReleasing -> look.Releasing
-    SpawnWaitingForRestart -> look.WaitingForRestart
-    SpawnFailed -> look.Failed
-  }
-}
+pub const no_look_panic = genesis_prime.no_look_panic
 
 // ── The listing and the clock ───────────────────────────────────────────────
 
@@ -456,7 +381,7 @@ pub fn world_settings(
     registry_bound_ms: rig.settings.registry_bound_ms,
     ask_bound_ms: rig.settings.ask_bound_ms,
     ask_running: fn(reply) { registry.ask_running(maps:, reply:) },
-    target_of: target_of_running,
+    target_of: genesis_prime.target_of_running,
     deadline: rig.settings.deadline,
     schedule: rig.settings.schedule,
     clock: rig.settings.clock,
@@ -573,9 +498,7 @@ pub fn run_out(
 /// folder that holds nothing but the record: the tick that wrote it has ended, so its sibling
 /// is renamed onto it.
 pub fn record(rig: Rig, seq seq: Int, generation generation: Int) -> Look {
-  let assert Ok(text) = simplifile.read(rig.file) as "the look file is read"
-  let assert Ok(written) = look.decode(text)
-    as "the file holds one whole record, not a cut, a doubled or an inconsistent one"
+  let written = read_look(rig.file)
   assert written.seq == seq as "the file holds the record of the tick asked for"
   assert written.generation == generation
     as "the record is of this run of the looker"
@@ -583,6 +506,15 @@ pub fn record(rig: Rig, seq seq: Int, generation generation: Int) -> Look {
     as "the folder is read"
   assert list.sort(names, string.compare) == ["look.rec"]
     as "the folder holds the record and nothing else, so no sibling is left behind"
+  written
+}
+
+/// The look the file holds, which must be one whole record, not a cut, a doubled or an
+/// inconsistent one. It reads whatever the folder holds beside it.
+pub fn read_look(file: String) -> Look {
+  let assert Ok(text) = simplifile.read(file) as "the look file is read"
+  let assert Ok(written) = look.decode(text)
+    as "the file holds one whole record, not a cut, a doubled or an inconsistent one"
   written
 }
 

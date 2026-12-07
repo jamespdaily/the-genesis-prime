@@ -2,14 +2,17 @@
 //// sampler's settings with the two seams a test drives by hand. `schedule` sends the sampler's
 //// own subject to the test, which sends the next `Tick` itself, so no test names a clock; `sample`
 //// takes the reading the test put in the feed. The status supervisor is started as a child of
-//// the test's process, which owns it.
+//// the test's process, which owns it. A test of the looker beside the sampler takes a second rig,
+//// the looker's (`look_support`), over a folder of its own, since `look_support.record` allows
+//// only `look.rec` in its folder (`with_both`).
 
 import genesis_prime/platform/health/coverage.{
   HandlerView, Known, LoggerView, PrimaryView,
 }
 import genesis_prime/platform/health/health.{
-  type Counters, type Settings, type Tick, Settings, Tick,
+  type Counters, type LookSettings, type Settings, type Tick, Settings, Tick,
 }
+import genesis_prime/platform/health/looker
 import genesis_prime/platform/health/report.{
   type Reading, type Report, Reading, Report,
 }
@@ -23,11 +26,15 @@ import gleam/json
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/otp/actor
+import gleam/otp/supervision
 import gleam/string
+import root/ask_support
 import simplifile
 import support/event_wait
 import support/health_logger_support.{type Names}
+import support/look_support
 import support/reading_feed.{type Feed}
+import support/recording_support
 import support/supervisor_children
 import tools/open_wait
 
@@ -76,6 +83,7 @@ pub fn rig(folder folder: String) -> Rig {
       known: Known(primary: [], handler: []),
       supervisors: [],
       count_bound_ms: 200,
+      look: None,
     ),
   )
 }
@@ -119,9 +127,15 @@ pub fn feed(rig: Rig, reading: Reading) -> Nil {
 /// when it starts, has ended. The test feeds that tick's reading first. Returns the supervisor's
 /// process and the sampler's subject.
 pub fn start(rig: Rig) -> #(Pid, Subject(Tick)) {
+  let status = started_status(rig)
+  #(status, await_tick(rig))
+}
+
+/// Starts the status supervisor, without waiting for a tick, and returns its process.
+pub fn started_status(rig: Rig) -> Pid {
   let assert Ok(actor.Started(pid: status, ..)) = status.start(rig.settings)
     as "the status supervisor starts"
-  #(status, await_tick(rig))
+  status
 }
 
 /// The sampler the status supervisor runs once it is not the process `killed`: waits until the
@@ -256,4 +270,99 @@ pub fn tree_of(rig: Rig) -> Option(Tree) {
   let assert Some(Report(tree:, ..)) = latest(rig)
     as "the file holds one whole report"
   tree
+}
+
+// ── The looker beside the sampler ───────────────────────────────────────────
+
+/// The rig whose status supervisor also runs the looker of `look`'s settings, as its second
+/// child.
+pub fn with_look(rig: Rig, look: LookSettings(running)) -> Rig {
+  Rig(..rig, settings: Settings(..rig.settings, look: Some(looker.child(look))))
+}
+
+/// Runs `body` with a rig and a looker's rig, each over a folder of its own, the status
+/// supervisor's settings holding the looker.
+pub fn with_both(body: fn(Rig, look_support.Rig) -> a) -> a {
+  recording_support.in_folder(fn(health_folder) {
+    recording_support.in_folder(fn(look_folder) {
+      let look = look_support.rig(folder: look_folder)
+      body(rig(folder: health_folder) |> with_look(look.settings), look)
+    })
+  })
+}
+
+/// The sampler and the looker the status supervisor runs, in the order it started them. Both must
+/// run: a supervisor that runs the sampler only fails here.
+pub fn sampler_and_looker(status: Pid) -> #(Pid, Pid) {
+  let assert [sampler, looker] = supervisor_children.in_start_order(status)
+    as "the status supervisor runs the sampler, then the looker"
+  #(sampler, looker)
+}
+
+/// Starts the status supervisor and returns it with its sampler and its looker, without waiting
+/// for a tick of either.
+pub fn start_children(rig: Rig) -> #(Pid, Pid, Pid) {
+  let status = started_status(rig)
+  let #(sampler, looker) = sampler_and_looker(status)
+  #(status, sampler, looker)
+}
+
+/// Starts the status supervisor and waits until the first tick of the sampler and of the looker
+/// has ended. The test feeds the sampler's reading and gives the looker's listing first. Returns
+/// the supervisor and the two subjects, the sampler's first.
+pub fn start_both(
+  rig: Rig,
+  look: look_support.Rig,
+) -> #(Pid, Subject(Tick), Subject(Tick)) {
+  let #(status, _sampler, _looker) = start_children(rig)
+  #(status, await_tick(rig), look_support.await_tick(look))
+}
+
+/// The sampler and the looker the status supervisor runs once it has started both again and
+/// neither is the process `killed`: the replacement may still be inside its first tick.
+pub fn restarted(status: Pid, killed killed: Pid) -> #(Pid, Pid) {
+  event_wait.until(
+    "the status supervisor runs a sampler and a looker, and neither is the killed process",
+    fn() {
+      case supervisor_children.in_start_order(status) {
+        [sampler, looker] -> sampler != killed && looker != killed
+        _ -> False
+      }
+    },
+  )
+  sampler_and_looker(status)
+}
+
+/// Starts the status supervisor as the child of a process of its own, which the test can end
+/// (the test's own process ends with the test, which also ends the parent). Returns that parent
+/// and the supervisor.
+pub fn start_under_own_parent(rig: Rig) -> #(Pid, Pid) {
+  let started = process.new_subject()
+  let parent =
+    process.spawn_unlinked(fn() {
+      process.send(started, started_status(rig))
+      open_wait.received(process.new_subject(), "the end of the test")
+    })
+  ask_support.guard_with(parent, fn() { process.kill(parent) })
+  #(parent, open_wait.received(started, "the status supervisor's start"))
+}
+
+/// A child that does nothing and tells the test its process id each time it starts, for the
+/// sibling of a status supervisor under a parent of its own.
+pub fn sibling(
+  started: Subject(Pid),
+) -> supervision.ChildSpecification(Subject(Nil)) {
+  supervision.worker(fn() {
+    let result =
+      actor.new(Nil)
+      |> actor.on_message(fn(state, _message: Nil) { actor.continue(state) })
+      |> actor.start
+    case result {
+      Ok(running) -> {
+        process.send(started, running.pid)
+        Ok(running)
+      }
+      Error(reason) -> Error(reason)
+    }
+  })
 }

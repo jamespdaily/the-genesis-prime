@@ -24,10 +24,20 @@
 
 import data/world/terrain_support
 import envoy
+import genesis_prime
 import genesis_prime/data/table/loader/store
+import genesis_prime/data/world/spawn_id.{SpawnId}
+import genesis_prime/data/world/start_place
+import genesis_prime/map/message as map_message
+import genesis_prime/platform/address/unit_address
+import genesis_prime/platform/health/health
+import genesis_prime/platform/health/look.{type Look}
 import genesis_prime/platform/health/report.{type Report}
 import genesis_prime/platform/health/tree.{type Counted}
+import genesis_prime/platform/service/service
+import genesis_prime/root/server
 import genesis_prime/root/table_loader/server_table
+import genesis_prime/shared/creature/creature_spawn
 import genesis_prime/shared/creature/spawn.{type Row}
 import gleam/bool
 import gleam/dict
@@ -35,20 +45,27 @@ import gleam/erlang/process
 import gleam/int
 import gleam/list
 import gleam/option
+import gleam/otp/supervision
 import gleam/result
 import gleam/string
 import load/load_player.{Account}
 import pog
+import root/ask_support
 import root/real_start_node
 import root/serving_node.{type Node}
+import shared/creature/spawn_support
 import simplifile
 import support/already_there
 import support/client_tables
 import support/content_support
 import support/database_support
+import support/driven_time
 import support/event_wait
 import support/fixed_seed
+import support/login_support
 import support/recording_support
+import support/world_support
+import support/world_watch_support
 import tools/import_world_data
 import tools/owned_test
 import tools/table_folder
@@ -357,8 +374,10 @@ pub fn a_bot_that_cannot_go_on_names_its_last_step_test() -> Nil {
 /// private) and `genesis_prime_step_runtime_ffi.erl:13-40` (the real server's two primary
 /// filters, `progress_reports` and `crash_report_mailboxes`, and the primary level info). A
 /// report whose `log` is not null is one whose coverage check held over those filters, so a
-/// rename of `without_mailboxes` or a changed argument fails here. The dashboard is a
-/// development tool, so the client has no say.
+/// rename of `without_mailboxes` or a changed argument fails here. The server's start also gives
+/// the status supervisor a looker (`genesis_prime.with_health`, `status.builder`), so the same
+/// folder holds a whole `look.rec` too. The dashboard is a development tool, so the client has
+/// no say.
 pub fn the_real_server_with_a_record_directory_writes_health_reports_that_count_through_its_registered_handler_test() -> Nil {
   use <- owned_test.run(120_000)
   use <- unitest.tag("real_start")
@@ -401,6 +420,9 @@ pub fn the_real_server_with_a_record_directory_writes_health_reports_that_count_
   assert first.processes > 0 as "the node runs processes"
   assert first.memory_bytes > 0 as "the node holds memory"
   assert first.uptime_ms >= 0 as "the uptime is a number"
+  event_wait.until("the node's first whole look file", fn() {
+    option.is_some(look_of(file: folder <> "/look.rec"))
+  })
   assert case first.busy_share {
     option.None -> True
     option.Some(share) -> share >=. 0.0 && share <=. 1.0
@@ -439,4 +461,198 @@ pub fn the_real_server_with_a_record_directory_writes_health_reports_that_count_
   serving_node.terminate(node)
   assert serving_node.await_exit(node) == 0
     as "SIGTERM ends the node with status 0"
+}
+
+/// The look the file holds now when it is one whole record, none while the file is missing or
+/// is cut.
+fn look_of(file file: String) -> option.Option(Look) {
+  option.from_result(simplifile.read(file))
+  |> option.then(fn(text) { option.from_result(look.decode(text)) })
+}
+
+/// The look the file holds now when it is one whole record of one map that answered, none while
+/// the file is missing, is cut, lists no map or holds a map that did not answer.
+fn look_of_an_answering_map(file file: String) -> option.Option(Look) {
+  look_of(file:)
+  |> option.then(fn(written) {
+    case written.maps {
+      option.Some([look.MapEntry(outcome: look.Answered(..), ..)]) ->
+        option.Some(written)
+      _ -> option.None
+    }
+  })
+}
+
+/// Source: `genesis_prime.with_health` (the looker's settings of the server's own start, over
+/// the registry the settings name) and the map's own answer to a `Look` (`map.gleam:1262-1314`,
+/// `message.gleam:392-432`: its players with the place each stands at, and each spawn whose
+/// creature stands, at its stored `Spawn.place`, with the state word of `message.SpawnLookState`;
+/// a spawn no player has seen is dormant and not listed). The map's content is tested in
+/// `map_look_test`, so this proves the looker carries a real map's answer whole, through the
+/// adapter the server gives it. The test starts the looker as the server's settings give it over
+/// a world it runs itself: the node of the tests above cannot be asked a direct `Look`, and the
+/// players of a real map need stand-in connections (`world_support`).
+pub fn the_looker_the_servers_settings_give_writes_a_look_file_whose_players_and_spawns_are_what_a_direct_look_of_the_same_map_gives_test() -> Nil {
+  use <- owned_test.run(30_000)
+  use folder <- recording_support.in_folder
+  let first = spawn_support.battle_beast(number: 1, x: 0.0)
+  let second = spawn_support.battle_beast(number: 2, x: 10.0)
+  let world =
+    world_support.start(
+      time: driven_time.new(),
+      spawns: [first, second],
+      respawn_ms: 1000,
+      idle_stop_ms: 60_000,
+      sweep_ms: world_watch_support.sweep_ms,
+    )
+  let run = world_watch_support.started(world)
+  let seen = world_support.connection(world:, id: 1)
+  let _other = world_support.connection(world:, id: 2)
+  let _first_player = world_watch_support.join(run:, connection: 1)
+  let _second_player = world_watch_support.join(run:, connection: 2)
+  // A spawn is live once its creature has appeared to a player: both stand before the look.
+  list.each([first, second], fn(_spawn) {
+    let _appeared =
+      world_watch_support.next(
+        received: seen,
+        what: "a creature's 0x262",
+        wanted: world_watch_support.appearance,
+      )
+    Nil
+  })
+
+  // The settings the server's own start makes, with the registry's name the world's own.
+  let settings = login_support.servers_settings_on(time: world.time)
+  let settings =
+    server.Settings(
+      ..settings,
+      world: server.World(..settings.world, maps: world.maps),
+    )
+  let set = genesis_prime.with_health(settings:, read: fn(_name) { Ok(folder) })
+  let assert option.Some(health.Settings(look: option.Some(child), ..)) =
+    set.health
+    as "a record folder gives the health settings, and they hold a look"
+  let tree =
+    ask_support.start_tree(
+      child.supervised(1000) |> supervision.map_data(fn(_ticks) { Nil }),
+    )
+  let found = process.new_subject()
+  event_wait.until("a look.rec that lists the map answering", fn() {
+    case look_of_an_answering_map(file: folder <> "/look.rec") {
+      option.Some(written) -> {
+        process.send(found, written)
+        True
+      }
+      option.None -> False
+    }
+  })
+  let assert Ok(written) =
+    already_there.look(
+      found,
+      because: "the wait above sends the look in this process before it ends",
+    )
+    as "the look the wait found"
+  // The looker ends before the folder is removed, so no tick writes into a removed folder.
+  let _reason = ask_support.stop_tree(tree)
+  let assert option.Some([
+    look.MapEntry(map:, outcome: look.Answered(incarnation:, players:, spawns:)),
+  ]) = written.maps
+    as "the look lists the one running map, answering"
+
+  // The map's own answer, asked directly: the same run, the same players, the same places.
+  let #(_, answer) =
+    ask_support.ask_and_wait(send: fn(reply) {
+      service.call_subject(run.subject, map_message.Look, reply)
+    })
+  let assert map_message.Looked(direct) = answer
+    as "the map answered the direct Look"
+  assert map == world_watch_support.ship as "the entry names the ship's map"
+  assert incarnation == direct.incarnation && incarnation == run.incarnation
+    as "the entry names the run the map answered for"
+
+  let in_player_order = fn(players: List(#(Int, Int, Int, Float, Float, Float))) {
+    list.sort(players, fn(a, b) { int.compare(a.0, b.0) })
+  }
+  let recorded_players =
+    list.map(players, fn(player) {
+      #(player.number, player.rank, player.zone, player.x, player.y, player.z)
+    })
+    |> in_player_order
+  let direct_players =
+    list.map(direct.players, fn(player) {
+      #(
+        unit_address.number(player.address),
+        unit_address.rank(player.address),
+        start_place.world_zone_id(player.place),
+        start_place.x(player.place),
+        start_place.y(player.place),
+        start_place.z(player.place),
+      )
+    })
+    |> in_player_order
+  assert list.length(recorded_players) == 2
+    as "the two joined players are in the record"
+  assert recorded_players == direct_players
+    as "the record's players, their places and their numbers are the map's own answer"
+  let joined_at = world_watch_support.sight_place()
+  assert list.all(recorded_players, fn(player) {
+    player.2 == start_place.world_zone_id(joined_at)
+    && player.3 == start_place.x(joined_at)
+    && player.4 == start_place.y(joined_at)
+    && player.5 == start_place.z(joined_at)
+  })
+    as "each player stands where it joined"
+
+  let in_spawn_order = fn(spawns: List(#(Int, Int, Float, Float, Float, Bool))) {
+    list.sort(spawns, fn(a, b) { int.compare(a.0, b.0) })
+  }
+  let recorded_spawns =
+    list.map(spawns, fn(spawn) {
+      #(
+        spawn.id,
+        spawn.zone,
+        spawn.x,
+        spawn.y,
+        spawn.z,
+        spawn.state == look.Live,
+      )
+    })
+    |> in_spawn_order
+  let direct_spawns =
+    list.map(direct.spawns, fn(spawn) {
+      let SpawnId(id) = spawn.spawn
+      #(
+        id,
+        start_place.world_zone_id(spawn.place),
+        start_place.x(spawn.place),
+        start_place.y(spawn.place),
+        start_place.z(spawn.place),
+        spawn.state == map_message.SpawnLive,
+      )
+    })
+    |> in_spawn_order
+  let stored = fn(spawn: creature_spawn.Spawn, id: Int) {
+    #(
+      id,
+      start_place.world_zone_id(spawn.place),
+      start_place.x(spawn.place),
+      start_place.y(spawn.place),
+      start_place.z(spawn.place),
+      True,
+    )
+  }
+  assert recorded_spawns == [stored(first, 1), stored(second, 2)]
+    as "each spawn is in the record at its stored place, live"
+  assert recorded_spawns == direct_spawns
+    as "the record's spawns, their places and their states are the map's own answer"
+  assert written.totals
+    == look.Totals(
+      players: 2,
+      spawns: 2,
+      answered: 1,
+      not_answering: 0,
+      ended: 0,
+    )
+    as "the totals count the two players, the two spawns and the one answered map"
+  world_support.stop(world:)
 }

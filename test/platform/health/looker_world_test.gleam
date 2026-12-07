@@ -21,31 +21,18 @@ import gleam/list
 import gleam/option.{None, Some}
 import root/ask_support
 import support/already_there
-import support/driven_time
 import support/event_wait
 import support/look_support
 import support/mailbox_support
 import support/recording_support
-import support/world_support.{type World}
+import support/world_support
 import support/world_watch_support
 import tools/owned_test
-
-/// A world with no spawn on the driven clock, whose Maps runs the ship's map once the test has
-/// found it.
-fn driven_world() -> World {
-  world_support.start(
-    time: driven_time.new(),
-    spawns: [],
-    respawn_ms: 1000,
-    idle_stop_ms: world_watch_support.idle_stop_ms,
-    sweep_ms: world_watch_support.sweep_ms,
-  )
-}
 
 pub fn maps_that_does_not_answer_gives_a_record_of_no_list_and_one_running_ask_and_its_late_reply_leaves_nothing_in_the_looker_test() -> Nil {
   use <- owned_test.run(30_000)
   recording_support.in_folder(fn(folder) {
-    let world = driven_world()
+    let world = world_watch_support.driven_world()
     let run = world_watch_support.started(world)
     let assert Ok(maps) = process.named(world.maps) as "Maps runs"
     let rig = look_support.rig(folder:)
@@ -127,7 +114,7 @@ pub fn maps_that_does_not_answer_gives_a_record_of_no_list_and_one_running_ask_a
 pub fn a_map_that_ends_between_the_listing_and_the_look_is_listed_ended_before_answer_test() -> Nil {
   use <- owned_test.run(30_000)
   recording_support.in_folder(fn(folder) {
-    let world = driven_world()
+    let world = world_watch_support.driven_world()
     let run = world_watch_support.started(world)
     let assert Ok(maps) = process.named(world.maps) as "Maps runs"
     // No deadline is fired, so the only thing that can end the wait for the map is its death.
