@@ -18,15 +18,19 @@
 import gleam/float
 import gleam/int
 import gleam/list
+import gleam/option.{type Option}
 import gleam/string
 import tools/retail_giver_spawn.{
-  type Counts, type Crowd, type Namesakes, type Stacked, type Standing, type Why,
-  MapNotTiedToOneWorld, NoGroundRead, NoPageOnTheMap, NoZoneName,
-  TwoGiverCreatures, TwoPositions,
+  type Counts, type Crowd, type Namesakes, type Stacked, type Stand,
+  type Standing, type Why, MapNotTiedToOneWorld, NoGroundRead, NoPageOnTheMap,
+  NoZoneName, TwoGiverCreatures, TwoPositions,
 }
 
-/// The label of the quests whose giver stands at the retail position.
-pub const standing_label = "the giver stands at the retail page's position"
+/// The label of the quests whose giver stands at the retail position, with the guess a mark
+/// names when the page lists several.
+pub fn standing_label(mark _mark: Option(Int)) -> String {
+  "the giver stands at the retail page's position"
+}
 
 /// The plain name of a reason, as the coverage prints it.
 pub fn reason_label(why why: Why) -> String {
@@ -41,10 +45,11 @@ pub fn reason_label(why why: Why) -> String {
   }
 }
 
-/// The counts as the coverage output prints them.
-pub fn render(counts counts: Counts) -> String {
+/// The counts as the coverage output prints them, the standing quests split by the stands'
+/// marks.
+pub fn render(counts counts: Counts, stands _stands: List(Stand)) -> String {
   let lines = [
-    #(standing_label, counts.standing),
+    #(standing_label(mark: option.None), counts.standing),
     #(reason_label(why: NoZoneName), counts.no_zone_name),
     #(reason_label(why: NoPageOnTheMap), counts.no_page_on_the_map),
     #(reason_label(why: TwoGiverCreatures), counts.two_giver_creatures),

@@ -591,9 +591,10 @@ pub fn report(
   let stands = done.plan.stands
   let counts = done.counts
   let rows = [
-    giver_class.render(counts: retail_giver_spawn.counts(
-      outcomes: done.plan.outcomes,
-    )),
+    giver_class.render(
+      counts: retail_giver_spawn.counts(outcomes: done.plan.outcomes),
+      stands:,
+    ),
     "",
     "Stands: "
       <> int.to_string(list.length(stands))
@@ -632,7 +633,10 @@ pub fn report(
             "quest "
             <> int.to_string(quest_id)
             <> ": "
-            <> giver_class.standing_label
+            <> giver_class.standing_label(mark: retail_giver_spawn.quest_mark(
+              stands:,
+              quest_id:,
+            ))
             <> " (creature "
             <> int.to_string(creature_id)
             <> ")"

@@ -30,6 +30,7 @@ import support/client_tables
 import support/content_support
 import support/database_support
 import support/world_content_support
+import tools/import_world_data
 import tools/jabbithole_location.{type Page, Location, Page}
 import tools/retail_giver_import
 import tools/retail_giver_spawn.{
@@ -65,6 +66,23 @@ pub const quest_id = 3170
 pub const second_quest_id = 3171
 
 pub const third_quest_id = 3172
+
+/// Two more, for the scene where a creature gives several quests at one place.
+pub const fourth_quest_id = 3173
+
+pub const fifth_quest_id = 3174
+
+/// The scene's second WorldZone and its name, on the map the second world's creature ties.
+pub const second_zone = 702
+
+pub const second_zone_name = "Thornmere"
+
+/// Where a giver's page puts it on the second map, and the height of the ground there.
+pub const second_page_x = 700.0
+
+pub const second_page_z = 800.0
+
+pub const second_ground_height = 150.0
 
 /// The stamp of the capture the scene's pages carry.
 pub const captured = "20170902095552"
@@ -116,6 +134,46 @@ pub fn giver_page() -> Page {
   page(name: "HOLLOW WARDEN", map: "ALDERWOOD", x: page_x, z: page_z)
 }
 
+/// The giver's page with this many locations (one or more): the first at the giver's place and
+/// each next 10 units further along x on the same map.
+pub fn giver_page_of(locations count: Int) -> Page {
+  Page(
+    ..giver_page(),
+    locations: list.index_map(list.repeat(Nil, count), fn(_, index) {
+      Location(
+        map: "ALDERWOOD",
+        x: page_x +. int.to_float(index) *. 10.0,
+        z: page_z,
+      )
+    }),
+  )
+}
+
+/// A second page of the giver's name, at the same first location as `giver_page_of`, with this
+/// many locations and an address of its own.
+pub fn giver_second_page_of(locations count: Int) -> Page {
+  Page(
+    ..giver_page_of(locations: count),
+    url: "http://www.jabbithole.com/npcs/hollow-warden-again-300",
+  )
+}
+
+/// The page of the giver's name on the second map, with this many locations: the first at the
+/// giver's place there and each next 10 units further along x.
+pub fn giver_page_on_the_second_map(locations count: Int) -> Page {
+  Page(
+    ..giver_page(),
+    url: "http://www.jabbithole.com/npcs/hollow-warden-700",
+    locations: list.index_map(list.repeat(Nil, count), fn(_, index) {
+      Location(
+        map: "THORNMERE",
+        x: second_page_x +. int.to_float(index) *. 10.0,
+        z: second_page_z,
+      )
+    }),
+  )
+}
+
 /// The scene's quest, given by the giver.
 pub fn quest() -> Quest {
   Quest(id: quest_id, zone_id: zone, zone_name:, givers: [giver])
@@ -145,6 +203,85 @@ pub fn inputs() -> Inputs {
     grounds: dict.from_list([#(world, ground())]),
     looks: spawn.looks(tables:),
     factions: creature_faction.none(),
+  )
+}
+
+/// The scene where the giver also gives a quest on a second map, tied to the second world by
+/// the stored creature "Second Man" there, with the giver's pages on the two maps.
+pub fn two_maps(first first: Int, second second: Int) -> Inputs {
+  let scene = inputs()
+  Inputs(
+    ..scene,
+    quests: [
+      quest(),
+      Quest(
+        id: second_quest_id,
+        zone_id: second_zone,
+        zone_name: second_zone_name,
+        givers: [giver],
+      ),
+    ],
+    stored: [
+      Stored(second_anchor, 0, second_world, 200.0, 200.0),
+      ..scene.stored
+    ],
+    pages: [
+      page(name: "Second Man", map: second_zone_name, x: 205.0, z: 200.0),
+      anchor_page(),
+      giver_page_of(locations: first),
+      giver_page_on_the_second_map(locations: second),
+    ],
+    grounds: dict.insert(
+      scene.grounds,
+      second_world,
+      terrain_support.ground_with_chunks([
+        #(
+          second_page_x,
+          second_page_z,
+          terrain_support.raw_of(height: second_ground_height),
+        ),
+      ]),
+    ),
+  )
+}
+
+/// The scene where two stands are marked and one is not: the giver gives two quests at its
+/// place and the namesake one, from a page of four locations, and "Second Man" gives two quests
+/// from a page of one location at the same place.
+pub fn mixed() -> Inputs {
+  let scene = inputs()
+  let of = fn(id, givers) { Quest(id:, zone_id: zone, zone_name:, givers:) }
+  Inputs(
+    ..scene,
+    quests: [
+      of(quest_id, [giver]),
+      of(second_quest_id, [namesake]),
+      of(third_quest_id, [second_anchor]),
+      of(fourth_quest_id, [giver]),
+      of(fifth_quest_id, [second_anchor]),
+    ],
+    pages: [
+      anchor_page(),
+      giver_page_of(locations: 4),
+      page(name: "Second Man", map: zone_name, x: page_x, z: page_z),
+    ],
+  )
+}
+
+/// What a run of the writer over these inputs would have done and printed: the plan, its
+/// namesakes and no row counted.
+pub fn done_of(inputs inputs: Inputs) -> retail_giver_import.Done {
+  let plan = retail_giver_spawn.plan(inputs:)
+  retail_giver_import.Done(
+    plan:,
+    namesakes: retail_giver_spawn.namesakes(inputs:, plan:),
+    counts: retail_giver_import.Counts(
+      inserted: 0,
+      changed: 0,
+      retired: 0,
+      unchanged: 0,
+    ),
+    run: None,
   )
 }
 
@@ -338,6 +475,29 @@ pub const first_position_vetting_creatures = 38
 
 pub const first_position_vetting_quests = 70
 
+/// Of the 152 standing quests, the ones whose stand is marked (a page that lists two or more
+/// locations) and the ones that are not (a page of one), the giver creatures of each (the
+/// creature 37872 stands at both kinds, so the two counts add to 83 for 82 creatures), and the
+/// least, the most and the median of the locations of the marked stands (the median of 58
+/// counts is the 29th and 30th, both 4).
+pub const first_position_marked_quests = 103
+
+pub const first_position_unmarked_quests = 49
+
+pub const first_position_marked_creatures = 58
+
+pub const first_position_unmarked_creatures = 25
+
+pub const first_position_marked_stands = 58
+
+pub const first_position_unmarked_stands = 27
+
+pub const first_position_least_locations = 2
+
+pub const first_position_most_locations = 82
+
+pub const first_position_median_locations = 4
+
 /// What the rule made of the real record over the client's tables and the world database's
 /// stored rows.
 pub type Real {
@@ -393,4 +553,30 @@ pub fn real() -> Real {
       )
     Real(inputs:, plan: retail_giver_spawn.plan(inputs:))
   })
+}
+
+/// A database of the test's own where the world database's spawn rows are imported and the giver
+/// import has written the real record's rows over them.
+pub fn real_written() -> String {
+  let assert Ok(world_data) = envoy.get("GENESIS_WORLD_DATA")
+    as "the guard saw GENESIS_WORLD_DATA"
+  let database = database_support.new_database(on: database_support.shared())
+  let assert Ok(_) =
+    import_world_data.import_spawns(
+      db: content_support.connect(database:),
+      folder: world_data,
+    )
+    as "the world database imports"
+  let text = jabbithole_text()
+  let assert Ok(_) =
+    retail_giver_import.run(
+      db: content_support.connect(database:),
+      text:,
+      file: page_file,
+      file_size: size_reader(text:),
+      context: real_context(),
+      mode: retail_giver_import.Write(accept_smaller: False),
+    )
+    as "the giver import runs over the world database's rows"
+  database
 }

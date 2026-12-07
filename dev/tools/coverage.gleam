@@ -830,9 +830,10 @@ fn giver_standing_coverage(tables tables: store.Tables) -> String {
     )
     string.join(
       [
-        giver_class.render(counts: retail_giver_spawn.counts(
-          outcomes: done.plan.outcomes,
-        )),
+        giver_class.render(
+          counts: retail_giver_spawn.counts(outcomes: done.plan.outcomes),
+          stands: done.plan.stands,
+        ),
         giver_class.render_namesakes(namesakes: done.namesakes, list_all: False),
       ],
       "\n",
