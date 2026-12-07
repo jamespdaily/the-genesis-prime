@@ -40,6 +40,7 @@ import gleam/string
 import root/ask_support
 import simplifile
 import support/already_there
+import support/number_support
 import support/place_support
 import tools/open_wait
 
@@ -94,7 +95,7 @@ fn map_look(
   MapLook(
     map:,
     incarnation:,
-    players: list.map(numbers(nth), fn(number) {
+    players: list.map(number_support.counting(from: 1, count: nth), fn(number) {
       PlayerLook(
         address: unit_address.issue(map:, incarnation:, number:, rank: number),
         place: place(map:, x: player_x(number), y: player_y, z: 0.0),
@@ -120,7 +121,7 @@ fn place(map map: MapId, x x: Float, y y: Float, z z: Float) -> Place {
 pub fn answer(incarnation incarnation: Int, nth nth: Int) -> Outcome {
   look.Answered(
     incarnation:,
-    players: list.map(numbers(nth), fn(number) {
+    players: list.map(number_support.counting(from: 1, count: nth), fn(number) {
       look.Player(
         number:,
         rank: number,
@@ -157,10 +158,6 @@ fn player_x(number: Int) -> Float {
 
 fn spawn_x(number: Int) -> Float {
   100.0 *. int.to_float(number)
-}
-
-fn numbers(count: Int) -> List(Int) {
-  int.range(from: count, to: 0, with: [], run: list.prepend)
 }
 
 /// The six states of a spawn the map's look carries and the word the look file gives each.

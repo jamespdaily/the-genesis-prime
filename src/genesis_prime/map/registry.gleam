@@ -246,10 +246,10 @@ pub fn running(
 /// mailbox, where the caller takes it off; `running` makes its subject inside the call, so a
 /// late answer stays in the caller's mailbox for good.
 pub fn ask_running(
-  maps _maps: Name(Message),
-  reply _reply: Subject(List(RunningMap)),
+  maps maps: Name(Message),
+  reply reply: Subject(List(RunningMap)),
 ) -> Result(Pid, Nil) {
-  panic as "not built"
+  service.send_by_name(maps, Running(reply:))
 }
 
 /// Serves a connection's ask of the run of a map: the message is sent to the
