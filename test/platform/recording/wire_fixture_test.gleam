@@ -6,12 +6,14 @@
 //// - The rows the tests insert, and the tables' columns in
 ////   `priv/migrations/0001_account_and_character.sql` through
 ////   `priv/migrations/0004_character_needs_rename.sql` and its bind point in
-////   `priv/migrations/0061_character_bind_point.sql`, and of the character's
+////   `priv/migrations/0061_character_bind_point.sql` and its rested experience in
+////   `priv/migrations/0071_character_rest_experience.sql`, and of the character's
 ////   quests and currencies in `priv/migrations/0021_character_quest.sql` and
 ////   `priv/migrations/0024_character_currency.sql`, and of the character's action
 ////   slots in `priv/migrations/0049_character_action_slot.sql`.
 //// - The fixture's own contract in its module doc: the named accounts and their
-////   characters only, every column but `created_at`, ids kept as they were (they
+////   characters only, every column but `created_at`, a character's `last_saved_at` to the
+////   millisecond, ids kept as they were (they
 ////   are identity columns, so the inserts override them), each id sequence set
 ////   to where the live one stood (its last value and whether it had given one),
 ////   accounts before the characters that reference them, one transaction when
@@ -23,11 +25,15 @@
 import genesis_prime/platform/recording/fixture.{
   FileFailed, NoSuchAccount, StatementFailed,
 }
+import genesis_prime/platform/store/store.{
+  AccountId, CharacterLoaded, ForWorld, LoadCharacter, World,
+}
 import gleam/dynamic/decode
 import gleam/erlang/process
 import gleam/int
 import gleam/list
 import gleam/string
+import platform/store/account_store_support
 import pog
 import simplifile
 import support/database_support
@@ -38,8 +44,12 @@ import unitest
 
 /// A pool on a migrated database of the test's own.
 fn pool() -> pog.Connection {
+  pool_on(database_support.new_database(on: database_support.shared()))
+}
+
+/// A pool on the migrated database `database`.
+fn pool_on(database: String) -> pog.Connection {
   let shared = database_support.shared()
-  let database = database_support.new_database(on: shared)
   let assert Ok(started) =
     pog.start(database_support.config(
       for: shared.settings,
@@ -71,7 +81,7 @@ fn insert_rows(pool: pog.Connection) -> Nil {
   )
   run(
     pool,
-    "insert into character (character_id, account_id, session_epoch, save_sequence, name, gender, race_id, class_id, faction_id, level, path, world_id, world_zone_id, position_x, position_y, position_z, rotation_yaw, rotation_pitch, rotation_roll, look_labels, look_values, bones, needs_rename, health, experience, bind_point_id) overriding system value values (1, 1, 3, 4, 'Tess Renamed', 1, 1, 1, 167, 3, 0, 426, 648, 4110.7099609375, -658.6248779296875, -5145.47998046875, 1.5, -0.25, 0.5, '{}', '{}', '{}', false, 512, 2000, 25)",
+    "insert into character (character_id, account_id, session_epoch, save_sequence, name, gender, race_id, class_id, faction_id, level, path, world_id, world_zone_id, position_x, position_y, position_z, rotation_yaw, rotation_pitch, rotation_roll, look_labels, look_values, bones, needs_rename, health, experience, bind_point_id, rest_experience) overriding system value values (1, 1, 3, 4, 'Tess Renamed', 1, 1, 1, 167, 3, 0, 426, 648, 4110.7099609375, -658.6248779296875, -5145.47998046875, 1.5, -0.25, 0.5, '{}', '{}', '{}', false, 512, 2000, 25, 300)",
   )
   run(
     pool,
@@ -98,7 +108,7 @@ fn rows(pool: pog.Connection) -> List(String) {
   let characters =
     query_texts(
       pool,
-      "select concat_ws('|', character_id, account_id, session_epoch, save_sequence, name, gender, race_id, class_id, faction_id, level, path, world_id, world_zone_id, position_x::text, position_y::text, position_z::text, rotation_yaw::text, rotation_pitch::text, rotation_roll::text, look_labels::text, look_values::text, bones::text, needs_rename::text, coalesce(health::text, 'null'), coalesce(experience::text, 'null'), bind_point_id) from character order by character_id",
+      "select concat_ws('|', character_id, account_id, session_epoch, save_sequence, name, gender, race_id, class_id, faction_id, level, path, world_id, world_zone_id, position_x::text, position_y::text, position_z::text, rotation_yaw::text, rotation_pitch::text, rotation_roll::text, look_labels::text, look_values::text, bones::text, needs_rename::text, coalesce(health::text, 'null'), coalesce(experience::text, 'null'), bind_point_id, rest_experience) from character order by character_id",
     )
   let items =
     query_texts(
@@ -135,9 +145,9 @@ pub fn the_rows_of_the_named_accounts_written_and_applied_to_a_new_database_are_
     == [
       "1|genesis|00005c27ff|0a0d5c|01234567-89ab-cdef-0123-456789abcdef",
       "4|o'brien|01|02|fedcba98-7654-3210-fedc-ba9876543210",
-      "1|1|3|4|Tess Renamed|1|1|1|167|3|0|426|648|4110.71|-658.6249|-5145.48|1.5|-0.25|0.5|{}|{}|{}|false|512|2000|25",
-      "2|1|0|0|Nova Entry|0|1|1|167|1|0|3460|6009|29.1286|-853.8716|-560.188|0|0|0|{2,4,7}|{1,2,10}|{0,1065353216}|true|null|null|0",
-      "6|4|0|0|Oneil Entry|0|1|1|167|1|0|3460|6009|29.1286|-853.8716|-560.188|0|0|0|{2,4,7}|{1,2,10}|{0,1065353216}|true|null|null|0",
+      "1|1|3|4|Tess Renamed|1|1|1|167|3|0|426|648|4110.71|-658.6249|-5145.48|1.5|-0.25|0.5|{}|{}|{}|false|512|2000|25|300",
+      "2|1|0|0|Nova Entry|0|1|1|167|1|0|3460|6009|29.1286|-853.8716|-560.188|0|0|0|{2,4,7}|{1,2,10}|{0,1065353216}|true|null|null|0|0",
+      "6|4|0|0|Oneil Entry|0|1|1|167|1|0|3460|6009|29.1286|-853.8716|-560.188|0|0|0|{2,4,7}|{1,2,10}|{0,1065353216}|true|null|null|0|0",
       "7|1|81359|0|0|1",
       "11|1|8534|0|15|2",
       "12|2|81344|0|1|1",
@@ -148,7 +158,7 @@ pub fn the_rows_of_the_named_accounts_written_and_applied_to_a_new_database_are_
     as "and the same as the database the fixture was written from"
 }
 
-pub fn the_fixtures_columns_are_the_tables_columns_but_created_at_test() -> Nil {
+pub fn the_fixtures_columns_are_the_tables_columns_but_the_time_of_creation_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("registry")
   use folder <- recording_support.in_folder
@@ -343,8 +353,8 @@ pub fn the_fixture_holds_only_the_named_accounts_and_their_characters_test() -> 
   assert rows(target)
     == [
       "1|genesis|00005c27ff|0a0d5c|01234567-89ab-cdef-0123-456789abcdef",
-      "1|1|3|4|Tess Renamed|1|1|1|167|3|0|426|648|4110.71|-658.6249|-5145.48|1.5|-0.25|0.5|{}|{}|{}|false|512|2000|25",
-      "2|1|0|0|Nova Entry|0|1|1|167|1|0|3460|6009|29.1286|-853.8716|-560.188|0|0|0|{2,4,7}|{1,2,10}|{0,1065353216}|true|null|null|0",
+      "1|1|3|4|Tess Renamed|1|1|1|167|3|0|426|648|4110.71|-658.6249|-5145.48|1.5|-0.25|0.5|{}|{}|{}|false|512|2000|25|300",
+      "2|1|0|0|Nova Entry|0|1|1|167|1|0|3460|6009|29.1286|-853.8716|-560.188|0|0|0|{2,4,7}|{1,2,10}|{0,1065353216}|true|null|null|0|0",
       "7|1|81359|0|0|1",
       "11|1|8534|0|15|2",
       "12|2|81344|0|1|1",
@@ -568,7 +578,7 @@ pub fn the_sequences_of_other_accounts_rows_still_count_after_the_fixture_test()
   assert rows(target)
     == [
       "1|genesis|01|02|01234567-89ab-cdef-0123-456789abcdef",
-      "1|1|0|0|Mine Ab|0|1|1|167|1|0|0|0|0|0|0|0|0|0|{}|{}|{}|false|null|null|0",
+      "1|1|0|0|Mine Ab|0|1|1|167|1|0|0|0|0|0|0|0|0|0|{}|{}|{}|false|null|null|0|0",
     ]
     as "only the named account's rows"
   assert next_character_id(target) == "3"
@@ -612,4 +622,53 @@ pub fn a_fixture_is_never_overwritten_and_a_missing_one_is_a_file_failure_test()
     fixture.apply(source, folder <> "/none.sql")
     as "a fixture that is not there cannot be applied"
   assert missing == folder <> "/none.sql"
+}
+
+/// The time of each character's last save in Unix milliseconds, as the load reads it
+/// (`load_character.sql`), in character id order.
+fn saved_times(pool: pog.Connection) -> List(String) {
+  query_texts(
+    pool,
+    "select floor(extract(epoch from last_saved_at) * 1000)::bigint::text from character order by character_id",
+  )
+}
+
+pub fn the_fixture_keeps_the_saved_time_so_a_replay_counts_the_same_time_away_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use folder <- recording_support.in_folder
+  let source = pool()
+  insert_rows(source)
+  // The first character was saved at a time with a millisecond part, the second at one with
+  // microseconds past it, which the load's millisecond does not see; the third keeps the time
+  // its insert gave it. The first two are fixed times that the moment the replay applies the
+  // fixture cannot equal, and the third is the source's insert moment, which is earlier than the
+  // apply's.
+  run(
+    source,
+    "update character set last_saved_at = 'epoch'::timestamptz + '1800000123457 milliseconds'::interval where character_id = 1",
+  )
+  run(
+    source,
+    "update character set last_saved_at = 'epoch'::timestamptz + '1800000000002999 microseconds'::interval where character_id = 2",
+  )
+  let recorded = saved_times(source)
+  assert list.take(recorded, 2) == ["1800000123457", "1800000000002"]
+    as "the source holds the times the test set, to the millisecond"
+  let path = path_in(folder)
+  assert fixture.write(source, path, ["genesis", "o'brien"]) == Ok(Nil)
+  let database = database_support.new_database(on: database_support.shared())
+  let target = pool_on(database)
+  assert fixture.apply(target, path) == Ok(Nil)
+  assert saved_times(target) == recorded
+    as "the replay's database holds each character's recorded time, not the moment it applied the fixture"
+  let store = account_store_support.start_store_in(database:, pool_size: 2)
+  let assert ForWorld(CharacterLoaded(saved_at_unix_ms:, ..)) =
+    account_store_support.ask(
+      store:,
+      request: World(LoadCharacter(AccountId(1), store.character_id(1), 0)),
+    )
+    as "the load finds the character the fixture applied"
+  assert saved_at_unix_ms == 1_800_000_123_457
+    as "and answers the recorded time, which a replay counts its time away from"
+  account_store_support.stop(store)
 }

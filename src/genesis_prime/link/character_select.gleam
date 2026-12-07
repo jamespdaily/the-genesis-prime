@@ -71,6 +71,7 @@ import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/start_place
 import genesis_prime/platform/game_settings
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
+import genesis_prime/platform/step/step.{type Now}
 import genesis_prime/platform/store/store.{
   type AccountId, type CharacterId, type ListedCharacter, NameStands,
   NeedsRename,
@@ -154,6 +155,7 @@ pub fn create_requested(
   tables tables: table_store.Tables,
   character_slots character_slots: Int,
   starting_credits starting_credits: Int,
+  now now: Now,
 ) -> #(State, List(Effect)) {
   case character_creation.check(tables:, request:, starting_credits:) {
     Ok(character) -> #(Creating, [
@@ -161,6 +163,7 @@ pub fn create_requested(
         account_id:,
         character:,
         character_slots:,
+        saved_at_unix_ms: step.unix_milliseconds(now:),
       )),
     ])
     Error(refusal) -> #(Resting, [

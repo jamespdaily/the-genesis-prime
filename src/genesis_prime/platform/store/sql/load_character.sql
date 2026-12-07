@@ -1,7 +1,12 @@
 -- The account's character with this id, as the world's entry needs it: the
 -- same columns as the list, with the saved place and the saved health and
 -- experience (NULL when none was saved) and the bind point (0 when none was set, migration
--- 0061), and the character taken by
+-- 0061), the rested pool and the time of the last save in Unix milliseconds
+-- (`saved_at_unix_ms`, the whole milliseconds of `last_saved_at`, which the create
+-- and a save write from the time they are given: the entry works out the time away
+-- from its own recorded clock and this time, so the database's clock enters it only
+-- for a character that existed before migration 0071; the load does not move
+-- `last_saved_at`), and the character taken by
 -- this login: `session_epoch` is raised by one in the same statement, with
 -- `save_sequence` back to 0 for the new login, and the new epoch returned, so
 -- the login that read the character is the one that holds that epoch, and a
@@ -36,4 +41,6 @@ returning
   needs_rename,
   health,
   experience,
-  bind_point_id;
+  bind_point_id,
+  rest_experience,
+  floor(extract(epoch from last_saved_at) * 1000)::bigint as saved_at_unix_ms;

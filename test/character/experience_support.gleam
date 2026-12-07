@@ -2,6 +2,9 @@
 //// the credit of a kill told to it, and what a step writes of the credit. The
 //// expected values are in the tests, each from the client's rows.
 
+import genesis_prime/character/experience.{
+  type Credited, type Progress, GainSent,
+}
 import genesis_prime/connection/connection as game_connection
 import genesis_prime/data/message/experience_gained.{type ExperienceGained}
 import genesis_prime/data/message/unit_stat_change
@@ -17,10 +20,38 @@ import genesis_prime/shared/combat/kill_credit.{Credit}
 import genesis_prime/unit/exchange.{type Request, FromMap, SentByKill}
 import gleam/list
 import gleam/option.{type Option}
+import shared/creature/spawn_support
+import support/character_tables
 import support/game_connection_support as support
 
 /// The unit id of the creature the credits name.
 pub const creature_unit_id = 7
+
+/// What the rule credits a player holding this progress for a kill of a creature of this Creature2
+/// row and level, the creature with no faction (Faction2 0), which no experience rule reads.
+pub fn credited_by_rule(
+  progress progress: Progress,
+  creature_id creature_id: Int,
+  creature_level creature_level: Int,
+) -> Credited {
+  experience.credited(
+    progress:,
+    credit: Credit(
+      unit_id: creature_unit_id,
+      creature_id: Creature2Id(creature_id),
+      faction_id: Faction2Id(0),
+      level: creature_level,
+    ),
+    tables: character_tables.shared(),
+    numbers: spawn_support.numbers,
+  )
+}
+
+/// The 0x1ac effect of a kill: `gain` in all, `rest` of it taken from the pool, kind 2 (a kill)
+/// and the creature's unit as the source.
+pub fn kill_effect(gain gain: Int, rest rest: Int) -> experience.Effect {
+  GainSent(gain:, rest:, kind: 2, unit_id: creature_unit_id)
+}
 
 /// The tests' player as a character of this level, in the world with the
 /// experience its last save kept (`None` for none: the least of its level).
@@ -84,12 +115,21 @@ pub fn credited(
 pub fn camped(
   state state: game_connection.State,
 ) -> #(game_connection.State, Int, Int) {
+  let #(state, request) = camped_saving(state:)
+  let store.SavePlace(experience:, level:, ..) = request
+  #(state, experience, level)
+}
+
+/// The player camping out of the world: the state in character select, and the move
+/// the camp's end asks the store to make.
+pub fn camped_saving(
+  state state: game_connection.State,
+) -> #(game_connection.State, store.MoveRequest) {
   let #(state, _) =
     support.read(state:, bytes: support.camp_request_message(True))
   let #(state, taken) =
     support.read(state:, bytes: support.camp_finished_message())
-  let assert AskStore(store.Move(store.SavePlace(experience:, level:, ..))) =
-    support.ask_request(taken)
+  let assert AskStore(store.Move(request)) = support.ask_request(taken)
     as "the camp's end asks the store to save the place"
   let #(state, taken) =
     support.answer(state:, taken:, outcome: support.place_saved())
@@ -99,7 +139,7 @@ pub fn camped(
       taken:,
       outcome: step.Answer(FromGame(FromMap(Left))),
     )
-  #(state, experience, level)
+  #(state, request)
 }
 
 /// The 0x1ac messages a step writes to the player's client, in order.

@@ -16,6 +16,7 @@
 //// - XpPerLevel.minXpForLevel: level 2 from 655 experience, level 50 from 26,360,090; GameFormula
 ////   145 makes 50 the highest level, and a gain stops at its minimum.
 
+import character/experience_support
 import character/quest/quest_turn_in_support
 import character/world_entry_support
 import genesis_prime/character/character.{type State, State}
@@ -24,7 +25,7 @@ import genesis_prime/character/character_rule.{
   type Out, type Rules, Ask, Draw, ToLink, ToUnit,
 }
 import genesis_prime/character/experience.{
-  type Credited, Credited, GainSent, LevelRose, Progress,
+  type Credited, Credited, LevelRose, Progress,
 }
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/message as character_message
@@ -73,7 +74,6 @@ import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/string
-import shared/creature/spawn_support
 import shared/item/item_charge_support
 import shared/item/item_expiry_support
 import support/character_intent_support
@@ -100,21 +100,15 @@ fn credited(
   creature_id creature_id: Int,
   creature_level creature_level: Int,
 ) -> Credited {
-  experience.credited(
-    progress: Progress(experience:, level:),
-    credit: Credit(
-      unit_id: 7,
-      creature_id: Creature2Id(creature_id),
-      faction_id: Faction2Id(0),
-      level: creature_level,
-    ),
-    tables: character_tables.shared(),
-    numbers: spawn_support.numbers,
+  experience_support.credited_by_rule(
+    progress: Progress(experience:, level:, rest_experience: 0),
+    creature_id:,
+    creature_level:,
   )
 }
 
 fn kill_of(gain gain: Int) -> experience.Effect {
-  GainSent(gain:, kind: 2, unit_id: 7)
+  experience_support.kill_effect(gain:, rest: 0)
 }
 
 pub fn the_experience_rows_test() -> Nil {
@@ -174,7 +168,11 @@ pub fn the_experience_rows_test() -> Nil {
       0 -> {
         assert taken
           == Credited(
-            progress: Progress(experience: held, level: player_level),
+            progress: Progress(
+              experience: held,
+              level: player_level,
+              rest_experience: 0,
+            ),
             effects: [],
           )
           as {
@@ -198,17 +196,23 @@ pub fn a_gain_across_a_levels_minimum_rises_the_level_and_the_next_gain_weighs_i
   let below =
     credited(level: 1, experience: 649, creature_id: 73_464, creature_level: 1)
   assert below
-    == Credited(progress: Progress(experience: 654, level: 1), effects: [
-      kill_of(gain: 5),
-    ])
+    == Credited(
+      progress: Progress(experience: 654, level: 1, rest_experience: 0),
+      effects: [
+        kill_of(gain: 5),
+      ],
+    )
     as "654 is still level 1: no level rises"
   let across =
     credited(level: 1, experience: 650, creature_id: 73_464, creature_level: 1)
   assert across
-    == Credited(progress: Progress(experience: 655, level: 2), effects: [
-      kill_of(gain: 5),
-      LevelRose(level: 2),
-    ])
+    == Credited(
+      progress: Progress(experience: 655, level: 2, rest_experience: 0),
+      effects: [
+        kill_of(gain: 5),
+        LevelRose(level: 2),
+      ],
+    )
     as "655 is level 2: the gain, then the level it made"
   let next =
     credited(
@@ -233,7 +237,7 @@ pub fn the_highest_level_gains_nothing_and_a_gain_into_it_stops_at_its_minimum_t
     )
   assert top
     == Credited(
-      progress: Progress(experience: 26_360_090, level: 50),
+      progress: Progress(experience: 26_360_090, level: 50, rest_experience: 0),
       effects: [],
     )
     as "the highest level (GameFormula 145) gains nothing, and nothing is sent"
@@ -248,10 +252,13 @@ pub fn the_highest_level_gains_nothing_and_a_gain_into_it_stops_at_its_minimum_t
       creature_level: 60,
     )
   assert into
-    == Credited(progress: Progress(experience: 26_360_090, level: 50), effects: [
-      kill_of(gain: 90),
-      LevelRose(level: 50),
-    ])
+    == Credited(
+      progress: Progress(experience: 26_360_090, level: 50, rest_experience: 0),
+      effects: [
+        kill_of(gain: 90),
+        LevelRose(level: 50),
+      ],
+    )
     as "the gain sent is what was added, so the client's experience is the server's; the stop is below the 2147483647 of the rows above"
   let again =
     credited(
