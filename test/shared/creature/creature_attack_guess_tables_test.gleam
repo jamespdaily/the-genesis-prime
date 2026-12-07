@@ -314,6 +314,7 @@ pub fn the_named_creatures_set_matches_the_client_tables_test() -> Nil {
       tables:,
       kills: content_support.objective_ids(table: kill_objective.table),
       clicks: content_support.objective_ids(table: "click_objective"),
+      stored: [],
     )
   let unnamed =
     set.to_list(kill_named)
