@@ -27,6 +27,13 @@
 # The script ends only when the group is empty (for up to two seconds), so a caller that waits
 # for the script has nothing left behind. A script run with standard input at the end already
 # (`< /dev/null`) ends the tool at once.
+#
+# Gaps: the key holds the commit and the hash of `git diff HEAD` only, so an untracked file, the
+# client's tables folder and the play database's rows are in no key. A process the tool starts in
+# a group of its own (a new session) is not in the tool's group, and stays alive when the group is
+# ended. A script ended by SIGKILL cannot clean up; the watcher it started ends the tool's group
+# when the input closes (the same SIGTERM, then SIGKILL), unless the owner of the input holds it
+# open for good.
 set -euo pipefail
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -103,11 +110,13 @@ run() {
   set +m
 
   # A background command gets /dev/null for input unless it is redirected (bash 3.2), so the
-  # watcher reads the saved copy. At the end of the input it ends the tool's group and the script.
+  # watcher reads the saved copy. At the end of the input it signals the script first, so that
+  # the script ends with status 143, not with the tool's, then ends the tool's group itself
+  # (the script may be gone, killed with SIGKILL).
   (
     while read -r _; do :; done
-    kill -TERM -- "-$tool" 2>/dev/null || true
     kill -TERM "$main" 2>/dev/null || true
+    end_tool
   ) <&3 &
   watcher=$!
   exec 3<&-
