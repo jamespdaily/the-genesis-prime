@@ -7,10 +7,11 @@
 //// content.load ─▶ rows(db) ─▶ creature_kind.select(kind_rows, special_rows, auto_attack_rows, tables) ─▶ Kind.attack_spell4_id, Kind.alternate_spell4_ids
 //// ```
 ////
-//// - **The queries** are `sql/load_creature_auto_attacks.sql` and, for the look share of
-////   genesis_prime/shared/creature/creature_attack_guess, `sql/load_retail_record_auto_attacks.sql`
-////   (the rows of the retail record alone), run by the load's own pool before the tree starts;
-////   nothing queries the table during play.
+//// - **The queries** are `sql/load_creature_auto_attacks.sql` and, for the rows of one source
+////   alone, `sql/load_creature_auto_attacks_of_source.sql`: the retail record's, which the look
+////   share of genesis_prime/shared/creature/creature_attack_guess reads, and the retail page by
+////   name's, which the coverage run counts. The load's own pool runs them before the tree
+////   starts; nothing queries the table during play.
 //// - **No term of its own**: the auto-attacks live in the kinds
 ////   (genesis_prime/root/content/creature_kind `put`).
 
@@ -41,7 +42,22 @@ pub fn rows(db db: pog.Connection) -> Result(List(Row), pog.QueryError) {
 /// The rows of the table that came from the retail record and no import has retired, in
 /// creature id and turn order, or why the query failed: the rows the look share reads.
 pub fn retail_rows(db db: pog.Connection) -> Result(List(Row), pog.QueryError) {
-  sql.load_retail_record_auto_attacks(db)
+  rows_of(db:, source: "retail_record")
+}
+
+/// The rows of the table that came from a creature's retail page by name and no import has
+/// retired, in creature id and turn order, or why the query failed.
+pub fn by_name_rows(
+  db db: pog.Connection,
+) -> Result(List(Row), pog.QueryError) {
+  rows_of(db:, source: "retail_page_by_name")
+}
+
+fn rows_of(
+  db db: pog.Connection,
+  source source: String,
+) -> Result(List(Row), pog.QueryError) {
+  sql.load_creature_auto_attacks_of_source(db, source)
   |> result.map(fn(returned) {
     list.map(returned.rows, fn(row) {
       Row(
@@ -51,13 +67,4 @@ pub fn retail_rows(db db: pog.Connection) -> Result(List(Row), pog.QueryError) {
       )
     })
   })
-}
-
-/// The rows of the table that came from a creature's retail page by name and no import has
-/// retired, in creature id and turn order, or why the query failed.
-pub fn by_name_rows(
-  db db: pog.Connection,
-) -> Result(List(Row), pog.QueryError) {
-  let _ = db
-  Ok([])
 }

@@ -1664,7 +1664,7 @@ pub fn the_load_writes_no_look_share_guess_to_the_database_test() -> Nil {
 
 pub fn a_retail_row_retired_by_an_import_does_not_feed_the_look_share_test() -> Nil {
   use <- owned_test.run(60_000)
-  // `load_retail_record_auto_attacks.sql` leaves out the rows an import retired, so a retired
+  // `load_creature_auto_attacks_of_source.sql` leaves out the rows an import retired, so a retired
   // row is never one a creature's look-mates hold (the real databases hold none, so only a test
   // shows the path).
   let all_retired = database_support.new_database(on: database_support.shared())
@@ -1770,18 +1770,9 @@ fn punching_with_no_spawn(
     <> creature_attack_guess.describe_reason(reason:)
     <> ", with no stored spawn: "
   case list.find(lines, string.starts_with(_, wanted)) {
-    Ok(line) -> creatures_counted_in(line:)
+    Ok(line) -> content_support.creatures_counted_in(line:)
     Error(Nil) -> 0
   }
-}
-
-/// The creature count of one of the load's lines, which counts creatures, then spawns.
-fn creatures_counted_in(line line: String) -> Int {
-  let assert Ok(#(_, counted)) = string.split_once(line, "creatures ")
-  let assert Ok(#(creatures, _)) = string.split_once(counted, ",")
-    as "the line counts creatures, then spawns"
-  let assert Ok(count) = int.parse(creatures)
-  count
 }
 
 /// A stored spawn in world 22, the world of the kill objective 10256 whose marker is 40836
@@ -1821,7 +1812,7 @@ pub fn a_kill_placed_creature_with_a_family_weapon_loads_with_the_guess_test() -
 /// line does.
 fn never_striking_in(lines lines: List(String)) -> Int {
   list.filter(lines, string.starts_with(_, "attack guess, no strike"))
-  |> list.map(creatures_counted_in(line: _))
+  |> list.map(content_support.creatures_counted_in(line: _))
   |> int.sum
 }
 

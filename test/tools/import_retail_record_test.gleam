@@ -157,7 +157,13 @@ fn run_import(
       work: fn(tx) {
         use counted <- result.try(case table {
           Autos ->
-            sql.count_auto_attacks(tx, creature_ids, spell4_ids, order_indexes)
+            sql.count_auto_attacks(
+              tx,
+              "retail_record",
+              creature_ids,
+              spell4_ids,
+              order_indexes,
+            )
             |> result.map(fn(returned) {
               list.map(returned.rows, fn(row) {
                 Counts(row.inserted, row.retired, row.changed, row.unchanged)
@@ -166,6 +172,7 @@ fn run_import(
           Specials ->
             sql.count_specials(
               tx,
+              "retail_record",
               creature_ids,
               spell4_ids,
               order_indexes,
@@ -196,6 +203,7 @@ fn run_import(
             sql.retire_stale_auto_attacks(
               tx,
               run,
+              "retail_record",
               creature_ids,
               spell4_ids,
               order_indexes,
@@ -204,6 +212,7 @@ fn run_import(
             sql.retire_stale_specials(
               tx,
               run,
+              "retail_record",
               creature_ids,
               spell4_ids,
               order_indexes,
@@ -216,6 +225,7 @@ fn run_import(
             sql.insert_new_auto_attacks(
               tx,
               run,
+              "retail_record",
               creature_ids,
               spell4_ids,
               order_indexes,
@@ -224,6 +234,7 @@ fn run_import(
             sql.insert_new_specials(
               tx,
               run,
+              "retail_record",
               creature_ids,
               spell4_ids,
               order_indexes,
@@ -786,7 +797,7 @@ pub fn a_by_name_row_written_again_is_kept_one_no_longer_produced_is_retired_and
     active(database:, table: Autos, source: "retail_record"),
     active(database:, table: Specials, source: "retail_record"),
   )
-  let _ = write(database:, plans: [both])
+  let _first_write = write(database:, plans: [both])
   // The same plan again: every row is kept, and the run writes and retires none.
   let again = write(database:, plans: [both])
   assert again
@@ -864,7 +875,7 @@ pub fn a_by_name_row_written_again_is_kept_one_no_longer_produced_is_retired_and
     active(database:, table: Autos, source: "retail_page_by_name"),
     active(database:, table: Specials, source: "retail_page_by_name"),
   )
-  let _ =
+  let _name_and_world_write =
     write(database:, plans: [
       import_retail_record.Plan(
         source: import_retail_record.RetailRecord,
@@ -903,7 +914,8 @@ pub fn a_creature_that_gains_a_stored_spawn_gives_up_its_by_name_rows_for_its_na
   let migrated_autos = active(database:, table: Autos, source: "retail_record")
   let migrated_specials =
     active(database:, table: Specials, source: "retail_record")
-  let _ = write(database:, plans: [by_name_plan(creatures: [by_name_creature])])
+  let _by_name_write =
+    write(database:, plans: [by_name_plan(creatures: [by_name_creature])])
   let runs =
     content_support.count(
       database:,

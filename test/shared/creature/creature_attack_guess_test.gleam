@@ -1187,17 +1187,13 @@ fn planned_named(
   rows rows: List(creature_auto_attack.Row),
   factions factions: creature_faction.Factions,
 ) -> creature_attack_guess.Derived {
-  creature_attack_guess.plan(
-    names: dict.new(),
+  by_name_support.plan_named(
     tables:,
-    kill_named: set.from_list(named),
-    named: set.from_list(named),
-    summoned: set.new(),
-    kind_rows: [],
-    special_rows: [],
-    auto_attack_rows: rows,
-    retail_rows: rows,
+    named:,
     spawns:,
+    table_rows: rows,
+    retail_rows: rows,
+    names: dict.new(),
     factions:,
   )
 }

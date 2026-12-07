@@ -254,12 +254,12 @@ pub fn retail_page_by_name_is_a_content_source_and_both_creature_spell_tables_le
     )
     == 1
     as "the retail page by name is a content source"
-  // The tables whose rows may carry a run are found from the schema: each holds a check
-  // whose name says a row has a run.
+  // The creature spell tables whose rows may carry a run are found from the schema: each holds
+  // a check whose name says a row has a run (the drop list's check says a record has one).
   let tables =
     content_support.psql(
       database:,
-      sql: "select distinct conrelid::regclass::text from pg_constraint where contype = 'c' and conname like '%\\_has\\_a\\_run' order by 1",
+      sql: "select distinct conrelid::regclass::text from pg_constraint where contype = 'c' and conname like '%\\_row\\_has\\_a\\_run' order by 1",
     )
     |> string.split("\n")
   assert tables == ["creature_auto_attack", "creature_special"]

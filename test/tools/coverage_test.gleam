@@ -2078,7 +2078,7 @@ fn punching_with_no_spawn(lines: List(String)) -> Int {
       ),
     )
   })
-  |> list.map(creatures_on)
+  |> list.map(content_support.creatures_counted_in(line: _))
   |> list.fold(0, int.add)
 }
 
@@ -2089,19 +2089,8 @@ fn class_punching_with_no_spawn(lines: List(String)) -> Int {
     string.starts_with(line, "attack guess, still punching, class ")
     && string.contains(line, ", with no stored spawn: ")
   })
-  |> list.map(creatures_on)
+  |> list.map(content_support.creatures_counted_in(line: _))
   |> list.fold(0, int.add)
-}
-
-/// The creatures a line counts, from its `creatures N, spawns M` end.
-fn creatures_on(line: String) -> Int {
-  let assert Ok(#(_, counted)) = string.split_once(line, ": creatures ")
-    as { "the line counts creatures: " <> line }
-  let assert Ok(#(creatures, _)) = string.split_once(counted, ",")
-    as { "the count has creatures and spawns: " <> line }
-  let assert Ok(creatures) = int.parse(creatures)
-    as { "the creatures are a number: " <> line }
-  creatures
 }
 
 pub fn the_coverage_counts_the_creatures_that_hold_a_by_name_row_apart_and_the_punching_total_falls_by_them_test() -> Nil {

@@ -1,19 +1,19 @@
--- Compares the retail-record rows of `creature_special` with the rows the import
--- would write (`$1` to the last parameter are the columns of those rows, in the
--- order of the table's columns): how many of the rows are new, how many are the
+-- Compares the rows of one source of `creature_special` with the rows the import
+-- would write for it (`$1` is the source, `$2` to the last parameter are the columns of
+-- those rows, in the order of the table's columns): how many of the rows are new, how many are the
 -- same row of a creature and spell with another order, cooldown or cooldown source, how many
 -- are the same, and how many rows of the table the import would no longer write, which a run
 -- retires. A row is the same when its creature, spell, order, cooldown and cooldown source are
 -- (a cooldown of 10000 ms the client's own and one the server guessed are two rows). Rows of any
 -- other source and rows a run has retired are not counted.
 with incoming as (
-  select * from unnest($1::int[], $2::int[], $3::smallint[], $4::int[], $5::text[])
+  select * from unnest($2::int[], $3::int[], $4::smallint[], $5::int[], $6::text[])
     as t (creature_id, spell4_id, order_index, cooldown_ms, cooldown_source)
 ),
 existing as (
   select creature_id, spell4_id, order_index, cooldown_ms, cooldown_source
   from creature_special
-  where source = 'retail_record' and retired_by_import is null
+  where source = $1 and retired_by_import is null
 )
 select
   (count(*) filter (where existing.creature_id is null))::int as inserted,

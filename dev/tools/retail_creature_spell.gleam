@@ -1,13 +1,15 @@
-//// Which spells of the retail record's pages a spawned creature gets as its own
-//// auto-attacks and specials: the rule of the retail-record import
-//// (`tools/import_retail_record`), pure, so the import's database and file
-//// work stays apart from its decisions.
+//// Which spells of the retail record's pages a creature gets as its own auto-attacks and
+//// specials: the rule of the retail-record import (`tools/import_retail_record`), pure, so
+//// the import's database and file work stays apart from its decisions.
 ////
 //// ```
 //// spawned creature ─▶ its client name ({p:..} plural marks stripped)
 ////     ─▶ the pages of that name with a spawn in a world of the page's zone
 ////     ─▶ pages that differ: the zone holding a spawn's area, else refused
 ////     ─▶ each listed spell: an auto-attack, a special, or left out with its rule
+//// creature no stored spawn places, named by an objective (`plan_by_name`)
+////     ─▶ its client name ─▶ every page of that name, in any zone
+////     ─▶ all of them list the same spells, else refused ─▶ each listed spell, as above
 //// ```
 ////
 //// - **Name and world match a page to a creature,** the server's choice (no client table
@@ -16,6 +18,12 @@
 ////   table, and 296 of those carry the client's own text of the name); the client's
 ////   MapZoneWorldJoin maps a zone to its worlds. A name alone matches a creature of another
 ////   zone with the same name.
+//// - **A creature no stored spawn places takes the pages of its name in any zone, but only
+////   when every one lists the same spells** at the same tiers: with no spawn there is no
+////   world or area to tell pages apart, so pages that differ, even one tier apart, give the
+////   creature nothing and it keeps its guess or the punch. The same holds when the pages
+////   list no spell the load takes, when no page holds the name and when the client gives the
+////   creature no name. This is the server's choice, as the name-and-world match is.
 //// - **The zone holding a spawn's area settles pages that differ.** A spawn's area is a
 ////   WorldZone id, and a MapZone names a WorldZone (`MapZone.worldZoneId`) that is the area
 ////   or one of its parents (`WorldZone.parentZoneId`).
@@ -173,22 +181,30 @@ pub type Inputs {
 
 /// The creatures that already hold a row of another source in each table, which a plan by
 /// name leaves alone: the table's keys refuse a second row for the same creature and spell,
-/// or the same place in its list.
+/// or the same place in its list. The importer's rows of the name-and-world rule are not
+/// here: the same run retires those of a creature no stored spawn places.
 pub type Held {
   Held(autos: Set(Int), specials: Set(Int))
 }
 
-/// What `plan` builds once for all the creatures.
+/// What both plans build once for all the creatures.
 type Context {
   Context(
     tables: table_store.Tables,
     sources: spell_plan.Sources,
     texts: Dict(Int, String),
     pages_by_name: Dict(String, List(Page)),
-    zone_worlds: Dict(Int, Set(Int)),
-    zone_world_zone: Dict(Int, Int),
-    parents: Dict(Int, Int),
     kind_creature_ids: Set(Int),
+  )
+}
+
+/// The client's zone tables, which only the plan by name and world reads: a page's zone
+/// against the worlds and areas of a creature's spawns.
+type Zones {
+  Zones(
+    worlds: Dict(Int, Set(Int)),
+    world_zone: Dict(Int, Int),
+    parents: Dict(Int, Int),
   )
 }
 
@@ -210,34 +226,12 @@ pub fn plan(
   inputs inputs: Inputs,
   spawned spawned: List(Spawned),
 ) -> List(Outcome) {
-  let context =
-    Context(
-      tables: inputs.tables,
-      sources: spell_plan.sources_of(inputs.tables),
-      texts: inputs.texts,
-      pages_by_name: list.group(inputs.pages, fn(page) { page.name })
-        |> dict.map_values(fn(_, pages) { list.reverse(pages) }),
-      zone_worlds: list.fold(
-        map_zone_world_join.all(inputs.tables),
-        dict.new(),
-        fn(zones, row) {
-          dict.upsert(zones, row.map_zone_id, fn(worlds) {
-            set.insert(option.unwrap(worlds, set.new()), row.world_id)
-          })
-        },
-      ),
-      zone_world_zone: map_zone.all(inputs.tables)
-        |> list.map(fn(row) { #(row.id, row.world_zone_id) })
-        |> dict.from_list,
-      parents: world_zone.all(inputs.tables)
-        |> list.map(fn(row) { #(row.id, row.parent_zone_id) })
-        |> dict.from_list,
-      kind_creature_ids: inputs.kind_creature_ids,
-    )
+  let context = context_of(inputs:)
+  let zones = zones_of(tables: inputs.tables)
   list.group(spawned, fn(row) { row.creature_id })
   |> dict.to_list
   |> list.sort(fn(first, second) { int.compare(first.0, second.0) })
-  |> list.map(fn(entry) { of_creature(context:, spawned: entry.1) })
+  |> list.map(fn(entry) { of_creature(context:, zones:, spawned: entry.1) })
 }
 
 /// The outcome for each creature of `named` that no spawn of `spawned` places, in creature
@@ -248,8 +242,43 @@ pub fn plan_by_name(
   spawned spawned: List(Spawned),
   held held: Held,
 ) -> List(Outcome) {
-  let _ = #(inputs, named, spawned, held)
-  []
+  let context = context_of(inputs:)
+  let placed = set.from_list(list.map(spawned, fn(row) { row.creature_id }))
+  set.difference(named, placed)
+  |> set.to_list
+  |> list.sort(int.compare)
+  |> list.map(fn(creature_id) { of_name(context:, creature_id:, held:) })
+}
+
+fn context_of(inputs inputs: Inputs) -> Context {
+  Context(
+    tables: inputs.tables,
+    sources: spell_plan.sources_of(inputs.tables),
+    texts: inputs.texts,
+    pages_by_name: list.group(inputs.pages, fn(page) { page.name })
+      |> dict.map_values(fn(_, pages) { list.reverse(pages) }),
+    kind_creature_ids: inputs.kind_creature_ids,
+  )
+}
+
+fn zones_of(tables tables: table_store.Tables) -> Zones {
+  Zones(
+    worlds: list.fold(
+      map_zone_world_join.all(tables),
+      dict.new(),
+      fn(zones, row) {
+        dict.upsert(zones, row.map_zone_id, fn(worlds) {
+          set.insert(option.unwrap(worlds, set.new()), row.world_id)
+        })
+      },
+    ),
+    world_zone: map_zone.all(tables)
+      |> list.map(fn(row) { #(row.id, row.world_zone_id) })
+      |> dict.from_list,
+    parents: world_zone.all(tables)
+      |> list.map(fn(row) { #(row.id, row.parent_zone_id) })
+      |> dict.from_list,
+  )
 }
 
 /// What a creature's pages are: its name and the pages it takes spells from.
@@ -259,12 +288,13 @@ type Found {
 
 fn of_creature(
   context context: Context,
+  zones zones: Zones,
   spawned spawned: List(Spawned),
 ) -> Outcome {
   let assert [first, ..] = spawned as "a group holds a row"
   let creature_id = first.creature_id
   let spawns = list.fold(spawned, 0, fn(total, row) { total + row.spawns })
-  case found_for(context:, creature_id:, spawned:) {
+  case found_for(context:, zones:, creature_id:, spawned:) {
     Error(why) -> Unmatched(creature_id:, spawns:, why:)
     Ok(Found(name:, pages:)) ->
       matched(context:, creature_id:, name:, spawns:, pages:)
@@ -273,8 +303,23 @@ fn of_creature(
 
 fn found_for(
   context context: Context,
+  zones zones: Zones,
   creature_id creature_id: Int,
   spawned spawned: List(Spawned),
+) -> Result(Found, Why) {
+  use Found(name:, pages: named) <- result.try(pages_named(
+    context:,
+    creature_id:,
+  ))
+  use pages <- result.map(pages_of(zones:, spawned:, named:))
+  Found(name:, pages:)
+}
+
+/// The creature's name as the client shows it and every page of the record that holds it,
+/// in the record's order.
+fn pages_named(
+  context context: Context,
+  creature_id creature_id: Int,
 ) -> Result(Found, Why) {
   use creature <- result.try(
     creature2.get(tables: context.tables, id: Creature2Id(creature_id))
@@ -285,26 +330,100 @@ fn found_for(
     |> result.replace_error(NoNameInTheClient),
   )
   let name = without_plural_marks(text:)
-  use named <- result.try(
+  use pages <- result.map(
     dict.get(context.pages_by_name, name)
     |> result.replace_error(NoPageByName),
   )
-  use pages <- result.map(pages_of(context:, spawned:, named:))
   Found(name:, pages:)
+}
+
+/// A creature no stored spawn places: all the pages of its name when they list the same
+/// spells, whatever their zone. A creature that holds an auto-attack row of another source
+/// gets nothing, and one that holds a special row of another source gets no special.
+fn of_name(
+  context context: Context,
+  creature_id creature_id: Int,
+  held held: Held,
+) -> Outcome {
+  let unmatched = fn(why) { Unmatched(creature_id:, spawns: 0, why:) }
+  use <- bool.guard(
+    when: set.contains(held.autos, creature_id),
+    return: unmatched(HoldsAutoAttackOfAnotherSource),
+  )
+  case pages_named(context:, creature_id:) {
+    Error(why) -> unmatched(why)
+    Ok(Found(name:, pages:)) -> {
+      let urls =
+        list.map(pages, fn(page) { page.url }) |> list.sort(string.compare)
+      use <- bool.guard(
+        when: !agree(pages),
+        return: unmatched(PagesDisagree(urls:)),
+      )
+      by_name_outcome(
+        outcome: matched(context:, creature_id:, name:, spawns: 0, pages:),
+        held:,
+        urls:,
+      )
+    }
+  }
+}
+
+/// A match of a creature planned by name, less the specials it holds of another source:
+/// nothing is written when that leaves no row.
+fn by_name_outcome(
+  outcome outcome: Outcome,
+  held held: Held,
+  urls urls: List(String),
+) -> Outcome {
+  case outcome {
+    Unmatched(..) -> outcome
+    Matched(creature_id:, autos:, specials:, left_out:, ..) -> {
+      let #(specials, left_out) =
+        specials_kept(held:, creature_id:, specials:, left_out:)
+      case autos, specials {
+        [], [] ->
+          Unmatched(creature_id:, spawns: 0, why: ListsNoAutoAttack(urls:))
+        _, _ -> Matched(..outcome, specials:, left_out:)
+      }
+    }
+  }
+}
+
+/// The specials a creature planned by name gets: none when it holds a special row of
+/// another source, whose planned specials then count among the spells left out.
+fn specials_kept(
+  held held: Held,
+  creature_id creature_id: Int,
+  specials specials: List(Special),
+  left_out left_out: List(SpellLeftOut),
+) -> #(List(Special), List(SpellLeftOut)) {
+  use <- bool.guard(when: !set.contains(held.specials, creature_id), return: #(
+    specials,
+    left_out,
+  ))
+  #(
+    [],
+    list.append(
+      left_out,
+      list.map(specials, fn(special) {
+        SpellLeftOut(special.spell4_id, SpecialOfAnotherSourceKept)
+      }),
+    ),
+  )
 }
 
 /// The pages the creature takes its spells from: those of its name with a spawn of its in
 /// a world of their zone, and when they list different spells, those whose zone holds a
 /// spawn's area.
 fn pages_of(
-  context context: Context,
+  zones zones: Zones,
   spawned spawned: List(Spawned),
   named named: List(Page),
 ) -> Result(List(Page), Why) {
   let worlds = set.from_list(list.map(spawned, fn(row) { row.world_id }))
   let in_worlds =
     list.filter(named, fn(page) {
-      case dict.get(context.zone_worlds, page.zone) {
+      case dict.get(zones.worlds, page.zone) {
         Ok(zone_worlds) -> !set.is_empty(set.intersection(zone_worlds, worlds))
         Error(Nil) -> False
       }
@@ -314,10 +433,10 @@ fn pages_of(
     return: Error(NoPageInTheCreatureWorlds),
   )
   use <- bool.guard(when: agree(in_worlds), return: Ok(in_worlds))
-  let areas = areas_of(context:, spawned:)
+  let areas = areas_of(zones:, spawned:)
   let in_areas =
     list.filter(in_worlds, fn(page) {
-      case dict.get(context.zone_world_zone, page.zone) {
+      case dict.get(zones.world_zone, page.zone) {
         Ok(world_zone_id) -> set.contains(areas, world_zone_id)
         Error(Nil) -> False
       }
@@ -355,12 +474,9 @@ fn listed(page: Page) -> List(#(Int, Int)) {
 }
 
 /// Every WorldZone a spawn's area is or sits inside.
-fn areas_of(
-  context context: Context,
-  spawned spawned: List(Spawned),
-) -> Set(Int) {
+fn areas_of(zones zones: Zones, spawned spawned: List(Spawned)) -> Set(Int) {
   list.fold(spawned, set.new(), fn(areas, row) {
-    inside(parents: context.parents, area: row.area_id, areas:, steps: 32)
+    inside(parents: zones.parents, area: row.area_id, areas:, steps: 32)
   })
 }
 
