@@ -13,6 +13,7 @@ import genesis_prime/root/content/spawn as content_spawn
 import genesis_prime/root/content/terrain as content_terrain
 import genesis_prime/shared/creature/spawn.{type Row}
 import gleam/erlang/process
+import gleam/function
 import gleam/int
 import gleam/list
 import gleam/result
@@ -26,6 +27,7 @@ import support/event_wait
 import support/language_file_support
 import support/owned_key
 import tools/dev_database
+import tools/open_wait
 
 /// The folder that holds the planted file of the world database
 /// (`test/fixture/world_data/spawn.tsv`): the header and the 27 rows of the
@@ -53,15 +55,10 @@ pub fn connect_with(config config: pog.Config) -> pog.Connection {
   started.data
 }
 
-/// Every row of the spawn table of the database, read by the load's own query
-/// (`content_spawn.rows`) on a checkout that lasts as long as the test does.
-/// A query on its own is dropped after pgo's 5,000 ms for a checkout, the whole
-/// read included. The read of the whole world database (77,794 rows) takes 63
-/// to 96 ms in Postgres and 0.5 to 0.7 s on a Mac, also with four reads at once,
-/// most of it the pool's and pog's decoding on the BEAM's schedulers. CI's
-/// world-data part, which imports the same file and reads it in four tests at
-/// once, took 154 to 268 s where a Mac takes 12 s, 13 to 22 times as long, which
-/// puts the read past 5,000 ms (`query_timeout`). The test's own deadline
+/// Every row of the spawn table of the database, read by the load's own page queries
+/// (`content_spawn.rows`) on one checkout that lasts as long as the test does. A query on its own
+/// is given pgo's 5,000 ms counted from the start of its checkout, so the wait for the connection
+/// is in it, and a generated query takes no timeout of its own. The test's own deadline
 /// (`owned_test.run`) is the limit that applies, as for `database_support.execute`.
 pub fn stored_spawns(database database: String) -> List(Row) {
   let assert Ok(rows) =
@@ -128,6 +125,7 @@ pub fn load_asking(
     terrain: terrain_support.flat_reader(),
     tables: character_tables.content_tables(),
     language_file: Texts([]),
+    pool_settings: function.identity,
   )
 }
 
@@ -143,6 +141,7 @@ pub fn load_terrain(
     terrain:,
     tables: character_tables.content_tables(),
     language_file: Texts([]),
+    pool_settings: function.identity,
   )
 }
 
@@ -160,6 +159,7 @@ pub fn load_over(
     terrain: terrain_support.flat_reader(),
     tables:,
     language_file: Texts([]),
+    pool_settings: function.identity,
   )
 }
 
@@ -185,6 +185,7 @@ pub fn load_named(
     terrain: terrain_support.flat_reader(),
     tables:,
     language_file: Texts(texts),
+    pool_settings: function.identity,
   )
 }
 
@@ -200,7 +201,84 @@ pub fn load_language(
     terrain: terrain_support.flat_reader(),
     tables: character_tables.content_tables(),
     language_file: Path(language_file),
+    pool_settings: function.identity,
   )
+}
+
+/// A connection of a pool held by a transaction of another process, until `release` gets a
+/// message; `ended` gets one when the transaction has ended.
+pub type Held {
+  Held(release: process.Subject(Nil), ended: process.Subject(Nil))
+}
+
+/// Holds one connection of `db` in a transaction that runs `under` on it, and returns once `under`
+/// has run. The transaction's checkout lasts as long as the test does (`dev_database.transaction`;
+/// `pog.transaction`'s is dropped after 5,000 ms). The holder makes the subject it waits on and
+/// hands it over, because a subject's messages go to the process that made it.
+pub fn hold(
+  db db: pog.Connection,
+  under under: fn(pog.Connection) -> Nil,
+) -> Held {
+  let ready = process.new_subject()
+  let ended = process.new_subject()
+  let _holder =
+    process.spawn(fn() {
+      let assert Ok(Nil) =
+        dev_database.transaction(
+          db:,
+          deadline_ms: ask_support.beyond_the_test_ms,
+          work: fn(connection) {
+            under(connection)
+            let release = process.new_subject()
+            process.send(ready, release)
+            Ok(open_wait.received(
+              from: release,
+              what: "the test to let the held connection go",
+            ))
+          },
+        )
+        as "the transaction that holds the connection ended"
+      process.send(ended, Nil)
+    })
+  let release =
+    open_wait.received(from: ready, what: "the connection to be held")
+  Held(release:, ended:)
+}
+
+/// Lets go of a held connection and returns once its transaction has ended.
+pub fn let_go(held held: Held) -> Nil {
+  process.send(held.release, Nil)
+  open_wait.received(from: held.ended, what: "the held connection to end")
+}
+
+/// The load over the database while another connection holds `table` locked, with the load's
+/// own pool waiting at most 1 ms for a lock (Postgres's `lock_timeout`), so the first query that
+/// reads the table fails after about 1 ms, whatever the machine's speed, and a query of another
+/// table is not delayed. The lock is let go when the load has answered.
+pub fn load_while_locked(
+  database database: String,
+  table table: String,
+) -> Result(Nil, content.LoadError) {
+  let held =
+    hold(db: connect(database:), under: fn(connection) {
+      let assert Ok(_) =
+        pog.query("lock table " <> table <> " in access exclusive mode")
+        |> pog.execute(connection)
+        as "the table was locked"
+      Nil
+    })
+  let #(loaded, _key) =
+    load_with(
+      database:,
+      ask: asking(),
+      probe: content.pool_probe,
+      terrain: terrain_support.flat_reader(),
+      tables: character_tables.content_tables(),
+      language_file: Texts([]),
+      pool_settings: pog.connection_parameter(_, "lock_timeout", "1"),
+    )
+  let_go(held)
+  loaded
 }
 
 /// The language file a load reads: one planted from these texts by text id, or one at a path.
@@ -216,6 +294,7 @@ fn load_with(
   terrain terrain: content_terrain.Reader,
   tables tables: table_store.Tables,
   language_file language_file: Language,
+  pool_settings pool_settings: fn(pog.Config) -> pog.Config,
 ) -> #(Result(Nil, content.LoadError), table_store.Key) {
   let key = owned_key.new_fixture_key()
   let pool =
@@ -225,6 +304,7 @@ fn load_with(
       pool_name: process.new_name("content_load_pool"),
       pool_size: 1,
     )
+    |> pool_settings
   let load = fn(file) {
     content.load(
       tables:,

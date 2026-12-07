@@ -72,8 +72,10 @@ import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/order
+import gleam/result
 import gleam/set
 import gleam/string
+import pog
 import shared/creature/spawn_support
 import shared/spell/server_proxy_support
 import support/already_there
@@ -92,6 +94,7 @@ import support/route_world_data
 import support/spell_tables
 import support/world_content_support
 import tools/log_capture
+import tools/open_wait
 import tools/owned_test
 import tools/retail_giver_import
 import unitest
@@ -844,6 +847,96 @@ pub fn a_query_that_fails_stops_the_load_with_the_databases_reason_test() -> Nil
     as "a failed query stops the load"
   assert string.contains(reason, "undefined_column")
     as { "the database's reason is named: " <> reason }
+}
+
+/// The spawn table is read in pages, and the page that ran out of time must be told from the
+/// import record's read: a log that says only "the query timed out" does not tell a read of the
+/// first page from a read of the 40th, nor a 1 ms wait from a 5,000 ms one (the world-data part's
+/// failure that no log could place). The wait is cut to 1 ms by Postgres's `lock_timeout` on the
+/// load's own pool, with the table locked by another connection, because the query the load runs
+/// is generated and takes no timeout of its own. Evidence: the failing job's log (a page of the
+/// spawn table gave "the query timed out") and `content_spawn.rows`, which reads page after page.
+/// Only page 1 is tested: no seam makes page 2 fail and page 1 not, so the page number's step from
+/// one page to the next is read in `content_spawn.rows`, not tested here.
+pub fn spawn_load_error_names_the_query_and_the_page_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let database = database_support.new_database(on: database_support.shared())
+  let assert Error(content.QueryFailed(table: "spawn", reason: page_reason)) =
+    content_support.load_while_locked(database:, table: "spawn")
+    as "a page that waits past the limit stops the load"
+  assert string.starts_with(page_reason, "page 1 after world 0 spawn 0 took ")
+    as {
+      "the reason names the page and the key it starts after: " <> page_reason
+    }
+  let #(elapsed_ms, database_reason) = elapsed_in(page_reason)
+  assert elapsed_ms >= 1
+    as { "the page waited the 1 ms before it failed: " <> page_reason }
+  assert string.contains(database_reason, "lock_not_available")
+    as { "the database's reason follows: " <> page_reason }
+  let assert Error(content.QueryFailed(table: "spawn", reason: import_reason)) =
+    content_support.load_while_locked(database:, table: "content_import")
+    as "an import record that waits past the limit stops the load"
+  assert string.starts_with(import_reason, "the import record took ")
+    as { "the reason names the import record: " <> import_reason }
+  assert !string.contains(import_reason, "page")
+    as { "the import record is not named as a page: " <> import_reason }
+  let #(import_ms, _) = elapsed_in(import_reason)
+  assert import_ms >= 1
+    as {
+      "the import record waited the 1 ms before it failed: " <> import_reason
+    }
+}
+
+/// The milliseconds a reason says its query took, in "... took N ms: REASON", and what follows.
+fn elapsed_in(reason: String) -> #(Int, String) {
+  let assert Ok(#(_, after)) = string.split_once(reason, " took ")
+    as { "the reason says how long the query took: " <> reason }
+  let assert Ok(#(milliseconds, database_reason)) =
+    string.split_once(after, " ms: ")
+    as { "the time is in milliseconds, then the database's reason: " <> reason }
+  let assert Ok(elapsed) = int.parse(milliseconds)
+    as { "the time is a number: " <> reason }
+  #(elapsed, database_reason)
+}
+
+/// Pins what pgo's deadline counts, which decides what "the query timed out" means: the time from
+/// the start of the connection checkout, the wait for the connection included. A query of 2,000
+/// ms is answered inside a deadline of 3,000 ms when the connection is free; the same query,
+/// behind a holder that keeps the only connection for 2,000 ms, is cut off at 3,000 ms with
+/// `QueryTimeout`, after 1,000 ms of running; had the wait not counted, it would have finished at
+/// 4,000 ms. Each side of the deadline is 1,000 ms away, so a slow machine's scheduling does not
+/// move the query across it. A reader of the failing job's log would otherwise take the error for
+/// a slow query. Evidence: `pgo_pool.erl` (`checkout` reads the clock and `abs_timeout` adds the
+/// timeout to it, before the queue is entered; `start_deadline` arms the holder's timer to that
+/// time, and `handle_info` closes the connection when it fires, which pog reports as
+/// `QueryTimeout`) and pog's `execute`, which passes the query's timeout as the checkout's. A
+/// wait that outlasts the deadline is another error, `ConnectionUnavailable`, from the queue; the
+/// pool's queue interval (`database_support.config`) is far longer than this wait, so the queue
+/// does not give up first.
+pub fn page_deadline_counts_the_wait_for_the_connection_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let database = database_support.new_database(on: database_support.shared())
+  let db = content_support.connect(database:)
+  let deadline_ms = 3000
+  let wait_ms = 2000
+  let ask = fn() {
+    pog.query("select 1 from pg_sleep(2)")
+    |> pog.timeout(deadline_ms)
+    |> pog.execute(db)
+    |> result.replace(Nil)
+  }
+  assert ask() == Ok(Nil)
+    as "a query of 2,000 ms is answered inside a deadline of 3,000 ms when the connection is free"
+  let held = content_support.hold(db:, under: fn(_connection) { Nil })
+  let _timer =
+    process.spawn(fn() {
+      process.sleep(wait_ms)
+      process.send(held.release, Nil)
+    })
+  let refused = ask()
+  open_wait.received(from: held.ended, what: "the connection to be let go")
+  assert refused == Error(pog.QueryTimeout)
+    as "the same query is cut off when the wait for the connection has used part of its deadline"
 }
 
 pub fn a_missing_and_an_unknown_game_number_stop_the_load_each_named_test() -> Nil {
