@@ -12,12 +12,11 @@ import genesis_prime/platform/health/tree
 import gleam/bit_array
 import gleam/dict
 import gleam/erlang/atom
-import gleam/erlang/process.{type Pid, type Subject}
+import gleam/erlang/process.{type Subject}
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/otp/actor
 import gleam/otp/static_supervisor as supervisor
-import gleam/otp/supervision
 import gleam/string
 import simplifile
 import support/already_there
@@ -450,7 +449,7 @@ pub fn a_sampler_that_runs_out_of_restarts_ends_its_status_supervisor_and_the_pa
       supervisor.new(supervisor.OneForOne)
       |> supervisor.restart_tolerance(intensity: 3, period: 60)
       |> supervisor.add(status.supervised(rig.settings))
-      |> supervisor.add(sibling(siblings))
+      |> supervisor.add(health_support.sibling(siblings))
       |> supervisor.start
       as "the parent starts"
     let sampler = health_support.await_tick(rig)
@@ -490,25 +489,6 @@ pub fn a_sampler_that_runs_out_of_restarts_ends_its_status_supervisor_and_the_pa
       as "the parent survives three crashes of its sibling"
     assert supervisor_children.in_start_order(parent) == [last]
       as "the status supervisor is still not restarted"
-  })
-}
-
-/// A child that does nothing and tells the test its process id each time it starts.
-fn sibling(
-  started: Subject(Pid),
-) -> supervision.ChildSpecification(Subject(Nil)) {
-  supervision.worker(fn() {
-    let result =
-      actor.new(Nil)
-      |> actor.on_message(fn(state, _message: Nil) { actor.continue(state) })
-      |> actor.start
-    case result {
-      Ok(running) -> {
-        process.send(started, running.pid)
-        Ok(running)
-      }
-      Error(reason) -> Error(reason)
-    }
   })
 }
 
