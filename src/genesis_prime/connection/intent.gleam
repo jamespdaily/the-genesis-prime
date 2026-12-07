@@ -259,6 +259,7 @@ fn taken(message message: ClientMessage) -> Taken {
     | client_message.RealmSelectStart(..)
     | client_message.ClientWrapper(..)
     | client_message.CreateCharacter(..)
-    | client_message.ChooseRealm(..) -> Outside
+    | client_message.ChooseRealm(..)
+    | client_message.CharacterInfoRequest(..) -> Outside
   }
 }

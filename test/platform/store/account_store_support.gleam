@@ -16,10 +16,12 @@ import genesis_prime/platform/store/store.{
 import genesis_prime/platform/store/worker
 import gleam/dynamic/decode
 import gleam/erlang/process
+import gleam/int
 import gleam/list
 import gleam/otp/factory_supervisor
 import gleam/otp/static_supervisor as supervisor
 import gleam/string
+import gleam/time/timestamp
 import platform/readiness_support
 import pog
 import root/ask_support
@@ -61,7 +63,7 @@ pub fn a_new_character(name: String) -> store.NewCharacter {
   )
 }
 
-/// A create of the character that starts with these items.
+/// A create of the character that starts with these items, first saved at the machine's clock.
 pub fn create_holding(
   store store: Store,
   account account: AccountId,
@@ -69,13 +71,31 @@ pub fn create_holding(
   slots slots: Int,
   items items: List(store.NewItem),
 ) -> store.CreateAnswer {
+  create_saved_at(
+    store:,
+    account:,
+    character: NewCharacter(..a_new_character(name), starting_items: items),
+    slots:,
+    saved_at_unix_ms: machine_unix_ms(),
+  )
+}
+
+/// A create of `character` whose first saved time is `saved_at_unix_ms`.
+pub fn create_saved_at(
+  store store: Store,
+  account account: AccountId,
+  character character: store.NewCharacter,
+  slots slots: Int,
+  saved_at_unix_ms saved_at_unix_ms: Int,
+) -> store.CreateAnswer {
   let assert ForSelect(Created(answer)) =
     ask(
       store:,
       request: Select(CreateCharacter(
         account_id: account,
-        character: NewCharacter(..a_new_character(name), starting_items: items),
+        character:,
         character_slots: slots,
+        saved_at_unix_ms:,
       )),
     )
     as "a create is answered with a create's answer"
@@ -276,18 +296,17 @@ fn stored_on(
   starting_credits starting_credits: Int,
 ) -> Stored {
   let account = insert_account(store:, login_name: "login-1")
-  let assert ForSelect(Created(CharacterCreated(character_id:))) =
-    ask(
+  let assert CharacterCreated(character_id:) =
+    create_saved_at(
       store:,
-      request: Select(CreateCharacter(
-        account_id: account,
-        character: NewCharacter(
-          ..a_new_character("Ab Cd"),
-          starting_items: list.append(worn, items),
-          starting_credits:,
-        ),
-        character_slots: 1,
-      )),
+      account:,
+      character: NewCharacter(
+        ..a_new_character("Ab Cd"),
+        starting_items: list.append(worn, items),
+        starting_credits:,
+      ),
+      slots: 1,
+      saved_at_unix_ms: machine_unix_ms(),
     )
     as "a character holding the worn items and the bag items"
   Stored(store:, account:, character_id:)
@@ -432,5 +451,74 @@ pub fn bind_point_and_sequence_of(
     |> pog.execute(pool)
     as "the bind point row was read"
   let assert [row] = returned.rows as "the character exists"
+  row
+}
+
+/// The machine's clock now, in Unix milliseconds: the clock a test compares a time the database
+/// answers with, when the test can state it only to within the seconds a slow machine takes.
+pub fn machine_unix_ms() -> Int {
+  let #(seconds, nanoseconds) =
+    timestamp.to_unix_seconds_and_nanoseconds(timestamp.system_time())
+  seconds * 1000 + nanoseconds / 1_000_000
+}
+
+/// A load's answer with the time of its last save set to 0, after checking that time is within
+/// `limit` seconds of the machine's clock: the row of a test is made a moment before its load, with
+/// the machine's clock at that moment as its time (`create_saved_at`), a time no test can state
+/// exactly, so a whole-answer equality compares the rest and the bound checks this one. Any other
+/// answer is returned as it is.
+pub fn with_saved_time_near_now(
+  answer answer: store.Answer,
+  limit limit: Int,
+) -> store.Answer {
+  case answer {
+    ForWorld(CharacterLoaded(saved_at_unix_ms:, ..) as loaded) -> {
+      assert int.absolute_value(machine_unix_ms() - saved_at_unix_ms)
+        < limit * 1000
+        as "the character was made a moment before its load, so its last save is a few seconds from the machine's clock"
+      ForWorld(CharacterLoaded(..loaded, saved_at_unix_ms: 0))
+    }
+    other -> other
+  }
+}
+
+/// Sets the character's last save back, `seconds` before the database's own clock: the time a
+/// character that has been away has, without waiting for it.
+pub fn set_saved_back(
+  pool pool: pog.Connection,
+  character_id character_id: Int,
+  seconds seconds: Int,
+) -> Nil {
+  let assert Ok(_) =
+    pog.query(
+      "update character set last_saved_at = now() - $2::int * interval '1 second' where character_id = $1",
+    )
+    |> pog.parameter(pog.int(character_id))
+    |> pog.parameter(pog.int(seconds))
+    |> pog.execute(pool)
+    as "the last save was set back"
+  Nil
+}
+
+/// The default the database gives the column of the character table, and whether it may be
+/// null (`NO` or `YES`), as a pair, read from the information schema: what a row made before
+/// the column took.
+pub fn column_default_of(
+  pool pool: pog.Connection,
+  column column: String,
+) -> #(String, String) {
+  let assert Ok(returned) =
+    pog.query(
+      "select column_default, is_nullable from information_schema.columns where table_schema = current_schema() and table_name = 'character' and column_name = $1",
+    )
+    |> pog.parameter(pog.text(column))
+    |> pog.returning({
+      use column_default <- decode.field(0, decode.string)
+      use is_nullable <- decode.field(1, decode.string)
+      decode.success(#(column_default, is_nullable))
+    })
+    |> pog.execute(pool)
+    as "the column's default was read"
+  let assert [row] = returned.rows as "the character table has the column"
   row
 }

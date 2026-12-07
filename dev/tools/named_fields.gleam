@@ -66,6 +66,7 @@ fn form_of(kind: Kind) -> Form {
     | message_schema.WideText
     | message_schema.WideUnits
     | message_schema.CountedWideText(..)
+    | message_schema.CountedWideTextWithoutTerminator(..)
     | message_schema.Guid
     | message_schema.Endpoint
     | message_schema.RawBytes(..)

@@ -206,6 +206,7 @@ pub fn the_turn_in_request_carries_each_currencys_held_and_after_amounts_test() 
       character_id: store.character_id(number: 1),
       session_epoch: character_support.epoch(number: 1),
       save_sequence: 1,
+      saved_at_unix_ms: 0,
       place: connection_support.entry_place(),
       health: None,
       quests: [],

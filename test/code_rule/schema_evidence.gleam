@@ -33,10 +33,10 @@ import gleam/string
 import tools/message_schema.{
   type Direction, type Field, type Record, type Schema, type Union,
   ArrayOfFloat32, ArrayOfRecord, ArrayOfRecordCountedBy, ArrayOfUnsigned,
-  ArrayOfWideText, ClientToServer, Constant, CountedWideText, Endpoint, Float32,
-  Guid, HalfFloatAtLeast, OneRecord, RawBytes, ServerToClient, Unsigned,
-  UnsignedArrayCountedBy, UnsignedArrayCountedByField, UnsignedBelow, WholeFrame,
-  WideText, WideUnits,
+  ArrayOfWideText, ClientToServer, Constant, CountedWideText,
+  CountedWideTextWithoutTerminator, Endpoint, Float32, Guid, HalfFloatAtLeast,
+  OneRecord, RawBytes, ServerToClient, Unsigned, UnsignedArrayCountedBy,
+  UnsignedArrayCountedByField, UnsignedBelow, WholeFrame, WideText, WideUnits,
 }
 
 /// Each field, message or record of the schema that names no evidence or
@@ -112,6 +112,7 @@ fn held_record(field: Field) -> Option(String) {
     | WideText
     | WideUnits
     | CountedWideText(..)
+    | CountedWideTextWithoutTerminator(..)
     | Guid
     | Endpoint
     | RawBytes(..)

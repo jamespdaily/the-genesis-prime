@@ -21,7 +21,9 @@
 ////   (ReadFloat 0x14006c1c0).
 //// - A wide text counts its UTF-16 units in 7 bits, or in 15 when it has more
 ////   than 127 (WriteWideText 0x140336040), a counted text in 16 bits with a
-////   zero after the units (WriteCountedWideText 0x1400c2f70).
+////   zero after the units (WriteCountedWideText 0x1400c2f70), and the name of
+////   0x598 in 16 bits with no zero after its units (its reader 0x1400a2eb0, record
+////   `opcode.0x598`).
 //// - A list whose items start with a kind that picks their layout, as the
 ////   movement commands of message 0x637 do (0x140c1f070, 0x1400af930): the
 ////   kind is read without moving on, so the layout's reader takes it as its
@@ -55,6 +57,7 @@ type Field {
   WideText(text: String)
   WideUnits(units: List(Int))
   CountedWideText(max_units: Int, text: String)
+  CountedTextWithoutTerminator(max_units: Int, text: String)
   Guid(bytes: BitArray)
   Endpoint(endpoint: bit_stream.Endpoint)
   RawBytes(bytes: BitArray)
@@ -166,6 +169,63 @@ pub fn a_unit_wider_than_16_bits_is_not_written_test() -> Nil {
 pub fn a_counted_wide_text_reads_back_as_written_test() -> Nil {
   use <- owned_test.run(60_000)
   reads_back(counted_wide_text_field())
+}
+
+pub fn counted_text_without_terminator_round_trips_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The field ends with its last unit: `reads_back` fails a body that holds
+  // a terminator the reader does not take, and one cut by its last byte.
+  reads_back(counted_text_without_terminator_field())
+  use max_units <- qcheck.given(qcheck.bounded_int(from: 1, to: 250))
+  let at_limit = string.repeat("x", max_units)
+  let assert Ok(body) =
+    written(bit_stream.write_counted_wide_text_without_terminator(
+      _,
+      "text",
+      at_limit,
+      max_units,
+    ))
+    as "a text of max_units units is within its limit"
+  assert bit_array.byte_size(body) == 2 + 2 * max_units
+    as "a 16-bit count and 16 bits for each unit: no terminator unit follows"
+  assert result.map(
+      bit_stream.read_counted_wide_text_without_terminator(
+        bit_stream.new_reader(body),
+        max_units,
+      ),
+      fn(found) { found.0 },
+    )
+    == Ok(at_limit)
+    as "the text at its limit reads back"
+  assert written(bit_stream.write_counted_wide_text_without_terminator(
+      _,
+      "text",
+      string.repeat("x", max_units + 1),
+      max_units,
+    ))
+    == Error(bit_stream.TextTooLong(
+      field: "text",
+      units: max_units + 1,
+      limit: max_units,
+    ))
+    as "a text of one unit more is refused"
+  let assert Ok(over) =
+    written(bit_stream.write_counted_wide_text_without_terminator(
+      _,
+      "text",
+      string.repeat("x", max_units + 1),
+      max_units + 1,
+    ))
+    as "a text of max_units + 1 units is within a limit one higher"
+  assert result.replace(
+      bit_stream.read_counted_wide_text_without_terminator(
+        bit_stream.new_reader(over),
+        max_units,
+      ),
+      Nil,
+    )
+    == Error(bit_stream.InvalidCountedText)
+    as "a count of one unit more than the limit is refused when read"
 }
 
 pub fn a_guid_reads_back_as_written_test() -> Nil {
@@ -674,6 +734,13 @@ fn write(writer: bit_stream.Writer, field: Field) -> bit_stream.Writer {
     WideUnits(units:) -> bit_stream.write_wide_units(writer, "f", units)
     CountedWideText(max_units:, text:) ->
       bit_stream.write_counted_wide_text(writer, "f", text, max_units)
+    CountedTextWithoutTerminator(max_units:, text:) ->
+      bit_stream.write_counted_wide_text_without_terminator(
+        writer,
+        "f",
+        text,
+        max_units,
+      )
     Guid(bytes:) -> bit_stream.write_guid(writer, "f", bytes)
     Endpoint(endpoint:) -> bit_stream.write_endpoint(writer, "f", endpoint)
     RawBytes(bytes:) ->
@@ -803,6 +870,9 @@ fn read(
     CountedWideText(max_units:, ..) ->
       bit_stream.read_counted_wide_text(reader, max_units)
       |> map_field(CountedWideText(max_units:, text: _))
+    CountedTextWithoutTerminator(max_units:, ..) ->
+      bit_stream.read_counted_wide_text_without_terminator(reader, max_units)
+      |> map_field(CountedTextWithoutTerminator(max_units:, text: _))
     Guid(..) -> bit_stream.read_guid(reader) |> map_field(Guid(bytes: _))
     Endpoint(..) ->
       bit_stream.read_endpoint(reader) |> map_field(Endpoint(endpoint: _))
@@ -864,6 +934,7 @@ fn any_field() -> Generator(Field) {
     wide_text_field(),
     wide_units_field(),
     counted_wide_text_field(),
+    counted_text_without_terminator_field(),
     guid_field(),
     endpoint_field(),
     raw_bytes_field(),
@@ -1030,13 +1101,26 @@ fn wide_units_field() -> Generator(Field) {
   )
 }
 
-fn counted_wide_text_field() -> Generator(Field) {
-  use max_units <- qcheck.bind(qcheck.bounded_int(from: 2, to: 250))
+/// A limit of `least_limit` to 250 units and a text of at most half that many
+/// characters, so its UTF-16 units (at most two for a character) fit the limit.
+fn limit_and_text(least_limit least_limit: Int) -> Generator(#(Int, String)) {
+  use max_units <- qcheck.bind(qcheck.bounded_int(from: least_limit, to: 250))
   use text <- qcheck.map(qcheck.generic_string(
     character(zero: False),
     qcheck.bounded_int(from: 0, to: max_units / 2),
   ))
+  #(max_units, text)
+}
+
+fn counted_wide_text_field() -> Generator(Field) {
+  use #(max_units, text) <- qcheck.map(limit_and_text(least_limit: 2))
   CountedWideText(max_units:, text:)
+}
+
+/// A text of 0 to `max_units` UTF-16 units, the empty text included.
+fn counted_text_without_terminator_field() -> Generator(Field) {
+  use #(max_units, text) <- qcheck.map(limit_and_text(least_limit: 1))
+  CountedTextWithoutTerminator(max_units:, text:)
 }
 
 fn guid_field() -> Generator(Field) {

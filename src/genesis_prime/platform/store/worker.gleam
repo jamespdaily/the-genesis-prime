@@ -31,8 +31,8 @@
 ////   ids and raises `session_epoch` under the row lock, so the item and quest
 ////   reads on the same connection see the row as taken.
 //// - **A save is one statement** (save_place.sql) naming the account,
-////   character, epoch and sequence, writing the health, experience, level
-////   and place with the quest log (character_quest) and the action sets
+////   character, epoch and sequence, writing the health, experience, level, rested
+////   pool, the time of the save and the place with the quest log (character_quest) and the action sets
 ////   (character_action_slot, character_ability_tier, character_action_amp).
 //// - **A learned recipe is one statement** (learn_character_schematic.sql) after the character's
 ////   row lock, fenced by the epoch; the load reads the character's recipes
@@ -40,6 +40,11 @@
 //// - **A bind is one statement** (save_bind_point.sql) after the character's row lock, fenced by
 ////   the epoch and the sequence as a save is; the load reads the bind point with the character
 ////   (load_character.sql).
+//// - **The time of a create and of a save is the caller's**: each writes the Unix milliseconds
+////   it is given into `last_saved_at` (create_character.sql, save_place.sql) and the load
+////   answers them (`saved_at_unix_ms`), without moving them, so the entry counts the time away
+////   on its own recorded clock. The database's clock set `last_saved_at` only for a character
+////   that existed before migration 0071.
 //// - **A delete and a rename are one statement each**, naming the account; a
 ////   rename also clears the character's mark, with the create's index and check.
 //// - **The probe** (genesis_prime/platform/readiness) runs `select 1`, then reads
@@ -109,6 +114,12 @@ const character_health_is_not_negative = "character_health_is_not_negative"
 const character_experience_is_not_negative =
   "character_experience_is_not_negative"
 
+/// The table's check that a saved rested pool is not below 0 (migration 0071). The
+/// rule never asks for less, so a save it refuses answers `PlaceRefused` with this
+/// name.
+const character_rest_experience_is_not_negative =
+  "character_rest_experience_is_not_negative"
+
 /// The checks of the character_quest table (migrations 0021, 0026, 0028 and 0052), one for each limit of
 /// the client's a quest row can break. A save one of them refuses answers
 /// `QuestLogRefused` with the check's own name. The table's primary key and its
@@ -177,6 +188,7 @@ pub fn mapped_constraints() -> List(String) {
     character_name_follows_rule_0,
     character_health_is_not_negative,
     character_experience_is_not_negative,
+    character_rest_experience_is_not_negative,
     character_schematic_id_is_positive,
     character_tradeskill_id_is_positive,
     character_tradeskill_experience_in_range,
@@ -611,9 +623,11 @@ fn items(
       character_id:,
       session_epoch:,
       save_sequence:,
+      saved_at_unix_ms:,
       place:,
       health:,
       experience:,
+      rest_experience:,
       level:,
       quests:,
       action_sets:,
@@ -630,9 +644,11 @@ fn items(
         character_id:,
         session_epoch:,
         save_sequence:,
+        saved_at_unix_ms:,
         place:,
         health:,
         experience:,
+        rest_experience:,
         level:,
         quests:,
         action_sets:,
@@ -662,9 +678,11 @@ fn turn_in_quest(
   character_id character_id: store.CharacterId,
   session_epoch session_epoch: store.SessionEpoch,
   save_sequence save_sequence: Int,
+  saved_at_unix_ms saved_at_unix_ms: Int,
   place place: Place,
   health health: Option(Int),
   experience experience: Int,
+  rest_experience rest_experience: Int,
   level level: Int,
   quests quests: List(store.QuestRow),
   action_sets action_sets: store.ActionSets,
@@ -681,9 +699,11 @@ fn turn_in_quest(
       character_id:,
       session_epoch:,
       save_sequence:,
+      saved_at_unix_ms:,
       place:,
       health:,
       experience:,
+      rest_experience:,
       level:,
       quests:,
       action_sets:,
@@ -1273,8 +1293,19 @@ fn select(
       ))
       Listed(characters:, account_currencies:)
     }
-    CreateCharacter(account_id:, character:, character_slots:) ->
-      create_character(pool:, account_id:, character:, character_slots:)
+    CreateCharacter(
+      account_id:,
+      character:,
+      character_slots:,
+      saved_at_unix_ms:,
+    ) ->
+      create_character(
+        pool:,
+        account_id:,
+        character:,
+        character_slots:,
+        saved_at_unix_ms:,
+      )
       |> result.map(Created)
     DeleteCharacter(account_id:, character_id:) ->
       delete_character(pool:, account_id:, character_id:)
@@ -1407,9 +1438,11 @@ fn save_place(
     character_id:,
     session_epoch:,
     save_sequence:,
+    saved_at_unix_ms:,
     place:,
     health:,
     experience:,
+    rest_experience:,
     level:,
     quests:,
     action_sets:,
@@ -1461,6 +1494,8 @@ fn save_place(
         #("eldan_augmentation_id", json.int(amp.eldan_augmentation_id)),
       ]
     }),
+    rest_experience,
+    saved_at_unix_ms,
   )
 }
 
@@ -1708,6 +1743,8 @@ fn load_character(
             active: row.active,
           )
         }),
+        rest_experience: row.rest_experience,
+        saved_at_unix_ms: row.saved_at_unix_ms,
       )
     }
     [] -> NotTheAccounts
@@ -2070,6 +2107,7 @@ fn create_character(
   account_id account_id: AccountId,
   character character: NewCharacter,
   character_slots character_slots: Int,
+  saved_at_unix_ms saved_at_unix_ms: Int,
 ) -> Result(CreateAnswer, Nil) {
   let AccountId(account_id) = account_id
   let transaction = fn() {
@@ -2103,6 +2141,7 @@ fn create_character(
         start_place.facing(character.place).roll,
         character.experience,
         character.starting_credits,
+        saved_at_unix_ms,
       ))
       use Nil <- result.map(case made.rows {
         [row] ->
