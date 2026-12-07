@@ -1350,14 +1350,14 @@ pub fn settle_counts_a_variant_schematic_by_its_own_output_test() -> Nil {
 /// QuestObjective 19381 (schematic 5707, output Item2 81494 with stack size 1, count 6),
 /// one of the 1,440 armor work orders: six single items held in different places add up.
 /// The count is the server's own guess (the held count of the output), and the rows hold
-/// no quest. The fixture holds the schematic and the item as the client's tables give them.
+/// no quest. The fixture holds neither the schematic nor the item, so both are added.
 pub fn settle_counts_six_single_items_for_a_stack_one_output_test() -> Nil {
   use <- owned_test.run(60_000)
   use tables <- work_order_with_schematics(
     schematic_id: 5707,
     count: 6,
-    added: [],
-    items_added: [],
+    added: [#(5707, 81_494, 0)],
+    items_added: [81_494],
   )
   let log =
     quest_support.log_of(rows: [

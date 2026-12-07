@@ -30,7 +30,9 @@
 import genesis_prime/character/quest/quest_reward_kind
 import genesis_prime/data/gap
 import genesis_prime/data/message/bit_stream
-import genesis_prime/data/message/profession_entry.{ProfessionEntry}
+import genesis_prime/data/message/profession_entry.{
+  type ProfessionEntry, ProfessionEntry,
+}
 import genesis_prime/data/message/professions_list.{ProfessionsList}
 import genesis_prime/data/message/tradeskill_update.{TradeskillUpdate}
 import genesis_prime/data/table/id.{
@@ -305,19 +307,25 @@ fn active_word(entry entry: store.HeldTradeskill) -> Int {
   }
 }
 
-/// 0x0860 for an entry: its experience and whether it is active, the open words 0.
+/// The record 0x0856 and 0x0860 both carry for an entry: its experience and whether it is active,
+/// the open words 0.
+fn profession_record(entry entry: store.HeldTradeskill) -> ProfessionEntry {
+  ProfessionEntry(
+    tradeskill_id: entry.tradeskill_id,
+    experience: entry.experience,
+    active: active_word(entry:),
+    field_4: 0,
+    field_5: 0,
+    field_6: <<0:size(320)>>,
+  )
+}
+
+/// 0x0860 for an entry.
 pub fn frame(entry entry: store.HeldTradeskill) -> Frame {
   Frame(
     message_id: tradeskill_update.message_id,
     body: bit_stream.must(
-      TradeskillUpdate(
-        tradeskill_id: entry.tradeskill_id,
-        experience: entry.experience,
-        active: active_word(entry:),
-        field_4: 0,
-        field_5: 0,
-        field_6: <<0:size(320)>>,
-      ),
+      TradeskillUpdate(entry: profession_record(entry:)),
       tradeskill_update.encode,
     ),
   )
@@ -361,16 +369,7 @@ pub fn login_list(
       message_id: professions_list.message_id,
       body: bit_stream.must(
         ProfessionsList(
-          professions: list.map(book, fn(entry) {
-            ProfessionEntry(
-              tradeskill_id: entry.tradeskill_id,
-              experience: entry.experience,
-              active: active_word(entry:),
-              field_4: 0,
-              field_5: 0,
-              field_6: <<0:size(320)>>,
-            )
-          }),
+          professions: list.map(book, fn(entry) { profession_record(entry:) }),
           learned_schematic2_ids: listed,
           discovered: [],
           flag_words: list.repeat(0, { list.length(listed) + 31 } / 32),

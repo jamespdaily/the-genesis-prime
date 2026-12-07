@@ -64,7 +64,15 @@ pub fn a_learned_tradeskill_is_in_the_login_list_after_a_relog_test() -> Nil {
   let assert [update] = told as "the client is told the entry in one 0x0860"
   let assert Ok(update) = tradeskill_update.decode(update.body)
     as "the 0x0860 is a body the codec reads"
-  assert #(update.tradeskill_id, update.experience, update.active) == #(1, 0, 1)
+  assert update.entry
+    == ProfessionEntry(
+      tradeskill_id: 1,
+      experience: 0,
+      active: 1,
+      field_4: 0,
+      field_5: 0,
+      field_6: <<0:size(320)>>,
+    )
     as "the client is told tradeskill 1, no experience, active"
   // The relog: the next login's load gives the row back, and the play sends it in a 0x856.
   assert store_support.tradeskills_found(stored:)
@@ -83,17 +91,7 @@ pub fn a_learned_tradeskill_is_in_the_login_list_after_a_relog_test() -> Nil {
       effects:,
     ))
     as "the play sends one 0x856"
-  assert listing.professions
-    == [
-      ProfessionEntry(
-        tradeskill_id: 1,
-        experience: 0,
-        active: 1,
-        field_4: 0,
-        field_5: 0,
-        field_6: <<0:size(320)>>,
-      ),
-    ]
+  assert listing.professions == [update.entry]
     as "the list holds the entry active with its experience, as the 0x0860 told it"
   account_store_support.stop(stored.store)
 }

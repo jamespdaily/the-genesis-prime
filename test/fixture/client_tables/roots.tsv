@@ -1668,12 +1668,11 @@ Item2	49348	a recipe item with maxCharges 0 (flags 1) whose Spell4 77545 teaches
 TradeskillSchematic2	982	the base schematic Spell4 36956 teaches (vectors 0, 0)	shortcut_spell_test, game_connection_recipe_item_test
 TradeskillSchematic2	1256	a variant schematic (vectorX 6, vectorY 2)	character_schematic_rule_test
 TradeskillSchematic2	3296	the schematic Spell4 77545 teaches	item_spend_rule_test
-TradeskillSchematic2	5599	a tradeskill 1 recipe of tier 1 with flags bit 0 set, which the client learns itself	tradeskill_login_list_test
-TradeskillSchematic2	5605	a tradeskill 1 recipe of tier 1 with flags 0	tradeskill_login_list_test
-TradeskillSchematic2	5606	a second tradeskill 1 recipe of tier 1 with flags 0	tradeskill_login_list_test
-TradeskillSchematic2	5617	a tradeskill 1 recipe of tier 2 with flags bit 0 set	tradeskill_login_list_test
-TradeskillSchematic2	5623	a tradeskill 1 recipe of tier 2 with flags 0	tradeskill_login_list_test
-TradeskillSchematic2	5707	a tradeskill 12 recipe of tier 1 with flags bit 0 set	tradeskill_login_list_test
+TradeskillSchematic2	270	a tradeskill 16 recipe of tier 1 with flags 9 (bit 0 set), which the client learns itself	tradeskill_login_list_test
+TradeskillSchematic2	2955	a tradeskill 16 recipe of tier 1 with flags 0	tradeskill_login_list_test
+TradeskillSchematic2	277	a tradeskill 16 recipe of tier 2 with flags 0	tradeskill_login_list_test
+TradeskillSchematic2	2966	a tradeskill 16 recipe of tier 2 with flags 1	tradeskill_login_list_test
+TradeskillSchematic2	374	a tradeskill 17 recipe of tier 1 with flags 1, of a tradeskill the book of the login-list test does not hold	tradeskill_login_list_test
 Item2	30510	DEP (the one non-proxy item that unlocks an AMP)	item_use_test
 Item2	18767	an item that teaches a recipe with no TradeskillSchematic2 row and is no proxy	cast_item_use_test
 Quest2	3479	a quest of the Exile or Dominion starting zone, or one that the departure quest opens or excludes: the bot plays them past the landing	quest_plan_test, game_wire_quest_test

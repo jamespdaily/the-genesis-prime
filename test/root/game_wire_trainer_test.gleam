@@ -33,6 +33,7 @@ import support/driven_time
 import support/game_wire_support.{await_settled, read_settled, send_play}
 import support/login_support
 import tools/owned_test
+import unit/cast/cast_support
 
 const folder = "test/fixture/world_data_trainer"
 
@@ -61,10 +62,6 @@ type Visitor {
     trainer: Int,
     have: BitArray,
   )
-}
-
-fn ids(frames frames: List(Frame)) -> List(Int) {
-  list.map(frames, fn(frame) { frame.message_id })
 }
 
 /// The server over the planted world data of Thorpe's spawn, on the driven clock `time`.
@@ -112,7 +109,7 @@ fn visit(
   send_play(game:, character_id: character)
   let #(entry, have) =
     game_client.read_until(game:, have: <<>>, found: fn(frames) {
-      list.contains(ids(frames:), 0x01BC)
+      list.contains(cast_support.ids(frames:), 0x01BC)
     })
   let #(settled, have) = read_settled(time:, game:, have:)
   let assert [trainer, ..] =
@@ -190,7 +187,9 @@ fn settled_with_learned(
       have: visitor.have,
       what: "the learn's 0x0860",
       found: fn(frames) {
-        list.count(ids(frames:), fn(id) { id == tradeskill_update.message_id })
+        list.count(cast_support.ids(frames:), fn(id) {
+          id == tradeskill_update.message_id
+        })
         >= count
       },
     )
@@ -206,7 +205,13 @@ fn entries(frames frames: List(Frame)) -> List(#(Int, Int, Int)) {
       tradeskill_update.message_id,
       tradeskill_update.decode,
     ),
-    fn(update) { #(update.tradeskill_id, update.experience, update.active) },
+    fn(update) {
+      #(
+        update.entry.tradeskill_id,
+        update.entry.experience,
+        update.entry.active,
+      )
+    },
   )
 }
 
@@ -289,7 +294,10 @@ pub fn a_trainer_click_then_a_learn_saves_the_row_and_writes_0x860_test() -> Nil
   click(visitor: hostile, unit_id: hostile.trainer, kind: trainer_kind)
   learn(visitor: hostile, learn_id: 13, replaced_id: 0)
   let #(unwelcome, hostile) = settled(time:, visitor: hostile)
-  assert !list.contains(ids(frames: unwelcome), tradeskill_update.message_id)
+  assert !list.contains(
+    cast_support.ids(frames: unwelcome),
+    tradeskill_update.message_id,
+  )
     as "a Hostile trainer's click is refused, and the learn after it writes no 0x0860"
   assert account_store_support.tradeskills_of(
       pool:,
@@ -350,7 +358,10 @@ pub fn two_learns_in_one_buffered_input_are_taken_one_after_the_other_test() -> 
   // refused.
   learn(visitor: first, learn_id: 15, replaced_id: 0)
   let #(refused, first) = settled(time:, visitor: first)
-  assert !list.contains(ids(frames: refused), tradeskill_update.message_id)
+  assert !list.contains(
+    cast_support.ids(frames: refused),
+    tradeskill_update.message_id,
+  )
     as "a third tradeskill writes no 0x0860"
   assert account_store_support.tradeskills_of(
       pool:,

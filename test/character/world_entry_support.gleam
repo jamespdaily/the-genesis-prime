@@ -401,6 +401,18 @@ pub fn loaded_with_action_sets(
   )
 }
 
+/// The entry state after the client asks account 7 to play character 42: the load is asked and
+/// waits for the store's answer.
+fn asked_to_play() -> world_entry.State {
+  let #(state, _asks) =
+    world_entry.take(
+      account_id: AccountId(7),
+      request: PlayCharacter(character_id: 42),
+      now_unix_ms: connection_rule_support.unix_ms_of_filetime(filetime:),
+    )
+  state
+}
+
 fn loaded_answer(
   tables tables: table_store.Tables,
   character character: Character,
@@ -420,12 +432,7 @@ fn loaded_answer(
   account_currencies account_currencies: List(store.HeldAccountCurrency),
   tradeskills tradeskills: List(store.HeldTradeskill),
 ) -> #(world_entry.State, world_entry.Loaded) {
-  let #(state, _asks) =
-    world_entry.take(
-      account_id: AccountId(7),
-      request: PlayCharacter(character_id: 42),
-      now_unix_ms: connection_rule_support.unix_ms_of_filetime(filetime:),
-    )
+  let state = asked_to_play()
   let assert Ok(loaded) =
     world_entry.loaded(
       state:,
@@ -761,12 +768,7 @@ pub fn entry_after_the_stored_load(
 ) -> #(List(world_entry.Effect), character.State) {
   let assert store.CharacterLoaded(character:, ..) = answer
     as "the account's character loads"
-  let #(state, _asks) =
-    world_entry.take(
-      account_id: AccountId(7),
-      request: PlayCharacter(character_id: 42),
-      now_unix_ms: connection_rule_support.unix_ms_of_filetime(filetime:),
-    )
+  let state = asked_to_play()
   let assert Ok(loaded) = answered(state:, answer:, tables:)
     as "the store's answer is the one world entry asked for"
   let Played(character: played, effects:, ..) =
