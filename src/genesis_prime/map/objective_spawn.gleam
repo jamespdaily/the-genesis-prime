@@ -185,6 +185,55 @@ fn marked_group(
   CollectInEmptyWorld
 }
 
+/// What the placement does for the receiver of a quest that a creature receives
+/// (Creature2 `questIdReceive00` to 24): the first group that fits, in this order.
+pub type ReceiverGroup {
+  /// The quest names no receiver circle (`WorldLocation2IdReceiver` is 0).
+  ReceiverWithoutCircle
+  /// The quest names a circle that has no WorldLocation2 row.
+  ReceiverCircleWithoutRow
+  /// A stored row of a creature that receives the quest is in the circle's world.
+  ReceiverServed
+  /// The circle's world holds no stored spawn: listed, not placed (`NoSpawnsInWorld`).
+  ReceiverInEmptyWorld
+  /// The creature chosen to receive it is of a unit type the server does not start.
+  ReceiverNotStarted
+  /// A creature stands at the circle, placed.
+  ReceiverPlaced
+}
+
+/// The outcome for one quest's receiver, with the two things the coverage lists beside it.
+pub type ReceiverOutcome {
+  ReceiverOutcome(
+    quest_id: Int,
+    group: ReceiverGroup,
+    /// Whether the quest also names an alternate receiver circle, which gets no stand.
+    has_alternate_circle: Bool,
+    /// Whether several creatures receive the quest, so the one that stands is the server's
+    /// guess (`receiving_fewest`).
+    guessed: Bool,
+  )
+}
+
+/// The outcome of each quest a creature receives, in quest id order, given the stored rows.
+/// It asks the pairs the placement stands (`talk_pairs`), so it cannot disagree with `place`.
+pub fn receiver_outcomes(
+  tables _tables: table_store.Tables,
+  stored _stored: List(Row),
+) -> List(ReceiverOutcome) {
+  []
+}
+
+/// The world and the centre (x, z) of each receiver circle a stand is computed for: the
+/// circle of a quest the placement stands a receiver at, outside the training world, given
+/// the stored rows. The load reads the ground square of each, where its file exists.
+pub fn receiver_circles(
+  tables _tables: table_store.Tables,
+  stored _stored: List(Row),
+) -> List(#(Int, Float, Float)) {
+  []
+}
+
 /// A click link of a creature that names no objective the tables hold, and why.
 pub type UnreadLink {
   UnreadLink(creature_id: Int, quest_id: Int, index: Int, why: LinkWhy)

@@ -32,11 +32,13 @@ import genesis_prime/platform/store/store.{
 }
 import genesis_prime/unit/exchange
 import gleam/list
-import gleam/option.{None}
+import gleam/option.{None, Some}
 import support/character_tables
+import support/collect_placement_support as collect
 import support/connection_rule_support as support
 import support/game_connection_support
 import support/message_support
+import support/place_support
 import support/quest_walker_support
 import tools/owned_test
 
@@ -336,4 +338,56 @@ pub fn a_refused_save_sends_no_change_and_keeps_the_quest_achieved_test() -> Nil
       assert again_quests == first_quests
     },
   )
+}
+
+pub fn a_hand_in_at_a_newly_stood_receiver_completes_the_quest_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Quest2 4961 is received by Creature2 17946 alone, and its circle (WorldLocation2 13029) is
+  // in World 51, where the server stands the creature once a stored row holds the world. The
+  // client's turn-in (`opcode.0x35d`, the one `quest_turn_in` reads) names a creature's reach and
+  // its Creature2 row and has no check against the circle, so a player 1.0 from the stood
+  // creature's edge, with the quest Achieved, completes it.
+  let tables = character_tables.content_tables()
+  let placed = collect.placed_in(tables:, worlds: [3460, 51])
+  let assert [stand] =
+    list.filter(placed.stand_rows, fn(row) {
+      row.creature_id == 17_946 && row.world_id == 51
+    })
+    as "the receiver stands once in World 51"
+  let standing_at = fn(gap: Float) {
+    place_support.at(
+      world_id: 51,
+      world_zone_id: stand.area_id,
+      x: stand.x,
+      y: stand.y,
+      z: stand.z +. gap,
+    )
+  }
+  // The gap between the two edges is 1.0: the player's hit radius 1.2 and the creature's 1.1
+  // lie in between, as `quest_walker_support.creature` has it.
+  let player =
+    Character(
+      ..game_connection_support.world_character(),
+      place: Some(standing_at(3.3)),
+    )
+  let state =
+    quest_walker_support.in_world_as(
+      tables:,
+      quests: [quest_turn_in_support.achieved(quest_id: 4961)],
+      character: player,
+    )
+  let state =
+    game_connection_support.feed(
+      state:,
+      event: quest_walker_support.creature_appears_at(
+        creature_id: 17_946,
+        place: standing_at(0.0),
+      ),
+    ).0
+  let #(_, taken) =
+    game_connection_support.read(state:, bytes: turn_in_of(quest_id: 4961))
+  let assert TurnInQuest(quests:, ..) = asked_turn_in(taken:)
+    as "the hand-in at the stood receiver is accepted and the store is asked"
+  assert list.contains(quests, CompletedRow(quest_id: 4961, at: unix_seconds))
+    as "the log is saved with quest 4961 Completed"
 }

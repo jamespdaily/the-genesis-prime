@@ -65,6 +65,7 @@ import genesis_prime/unit/movement/projector
 import gleam/dict
 import gleam/erlang/atom
 import gleam/erlang/process
+import gleam/float
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
@@ -705,6 +706,49 @@ pub fn the_load_places_a_collect_creature_in_a_world_that_holds_a_stored_row_tes
     number >= 1_000_000_000
   })
     as "a placed id is in the term"
+}
+
+/// The spawns of World 51 the load holds when the migrated database also holds these rows.
+fn world_51_after(
+  sql sql: String,
+) -> dict.Dict(spawn_id.SpawnId, creature_spawn.Spawn) {
+  let database = database_support.new_database(on: database_support.shared())
+  content_support.change(database:, sql:)
+  let #(loaded, key) = content_support.load(database:)
+  assert loaded == Ok(Nil) as "the database loads"
+  content_spawn.world(key:, world_id: 51).by_id
+}
+
+pub fn a_stored_row_of_another_source_wins_over_a_computed_receiver_stand_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Quest2 4961's receiver is Creature2 17946, and its circle (WorldLocation2 13029) is in
+  // World 51 at (5211.09961, -884.20428, -2336.36914). The migrated database holds no row of
+  // World 51: one row of a creature that serves no quest there makes the world a held one, and
+  // the load computes the receiver's stand at the circle. A row of the receiver itself, whose
+  // source is a retail record and not the world database, serves it, and the load computes no
+  // stand beside it.
+  let holding = row_in(world: 51, row: 1, creature: 73_464)
+  let retail =
+    "insert into spawn (source, reason, entity_type, creature_id, world_id, area_id, x, y, z, rotation_x, rotation_y, rotation_z, display_info_id, outfit_info_id, faction_id, base_faction_id, active_prop_id, world_socket_id) values ('retail_record', 'a retail capture of the creature', 0, 17946, 51, 0, 0, 0, 0, 0, 0, 0, 27877, 0, 1441, 1441, 0, 0)"
+  let computed = world_51_after(sql: holding)
+  let assert [stand] =
+    list.filter(dict.values(computed), fn(one) {
+      one.creature_id == Creature2Id(17_946)
+    })
+    as "with no row of it the receiver stands once in World 51"
+  assert float.absolute_value(start_place.x(stand.place) -. 5211.09961) <. 0.01
+    as "at its circle's centre, x"
+  assert float.absolute_value(start_place.z(stand.place) -. -2336.36914) <. 0.01
+    as "at its circle's centre, z"
+  let served = world_51_after(sql: holding <> "; " <> retail)
+  let assert [stored] =
+    list.filter(dict.values(served), fn(one) {
+      one.creature_id == Creature2Id(17_946)
+    })
+    as "with a retail row of it the receiver stands once, and only once, in World 51"
+  assert start_place.x(stored.place) == 0.0
+    && start_place.z(stored.place) == 0.0
+    as "at the retail row's place, not at the circle"
 }
 
 pub fn the_load_puts_every_stored_and_placed_spawn_id_in_the_ids_term_test() -> Nil {

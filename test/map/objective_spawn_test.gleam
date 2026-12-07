@@ -74,6 +74,7 @@ import gleam/float
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
+import gleam/order
 import gleam/result
 import gleam/set.{type Set}
 import gleam/string
@@ -3488,26 +3489,523 @@ pub fn the_new_stands_leave_every_placed_id_where_it_was_test() -> Nil {
     == ids
 }
 
-pub fn a_marker_outside_the_training_world_gets_no_stand_test() -> Nil {
+// A receiver outside the training world stands at the circle Quest2 names as the quest's
+// receiver (WorldLocation2IdReceiver) in every world the server holds stored spawns for. Evidence,
+// read from the fixture's tables (`table_rows -- Quest2 <id>`, `-- WorldLocation2 <id>`,
+// `-- Creature2 <id>`): the quests, circles and creatures named in each test.
+
+/// The rows placed as stands of the creature in the world.
+fn stood_in(
+  placed placed: Placed,
+  creature creature: Int,
+  world_id world_id: Int,
+) -> List(Row) {
+  list.filter(stood(placed:, creature:), fn(row: Row) {
+    row.world_id == world_id
+  })
+}
+
+/// Whether the row is in the circle's world and within the circle's radius of its centre, in
+/// (x, z): a lone unit stands at the centre, units that share a circle on the ring of half its
+/// radius.
+fn inside(row row: Row, circle circle: world_location2.WorldLocation2) -> Bool {
+  let dx = row.x -. circle.position0
+  let dz = row.z -. circle.position2
+  row.world_id == circle.world_id
+  && dx *. dx +. dz *. dz <=. circle.radius *. circle.radius +. 0.000001
+}
+
+/// How many quests the creature receives: the distinct ids in Creature2 `questIdReceive00` to 24.
+fn received_by(tables tables: store.Tables, creature creature: Int) -> Int {
+  let assert Ok(row) = creature2.get(tables, Creature2Id(creature))
+    as "the fixture holds the creature"
+  list.length(creature_quest.distinct_received_quest_ids(row))
+}
+
+/// The key a stand has whatever else is stored: its world, creature and place.
+fn stand_key(row row: Row) -> #(Int, Int, Float, Float) {
+  #(row.world_id, row.creature_id, row.x, row.z)
+}
+
+pub fn a_receiver_whose_circle_world_holds_stored_spawns_stands_there_test() -> Nil {
   use <- owned_test.run(60_000)
   let tables = character_tables.content_tables()
-  // QuestObjective 4470 is type 12 of Creature2 11070 at WorldLocation2 12155, in
-  // world 426, which holds a stored row here: no stored spawn of 11070 is in it, and
-  // the stands are placed only in the training world 3460.
-  let placed =
+  // Quest2 4961's WorldLocation2IdReceiver is 13029: world 51, zone 1121, (5211.09961,
+  // -884.20428, -2336.36914), radius 1, facing (0, 0, 0, 1). Creature2 17946 is the one creature
+  // whose questIdReceive holds 4961, and 4961 is the only one of its three quest ids that
+  // Quest2 has a row of. QuestObjective 4470 is type 12 of Creature2 11070 at WorldLocation2
+  // 12155 in world 426: a use objective, which stays in the training world.
+  let placed = collect.placed_in(tables:, worlds: [world, 426, 51])
+  let circle = the_marker_of(tables:, marker_id: 13_029)
+  let assert [row] = stood_in(placed:, creature: 17_946, world_id: 51)
+    as "the receiver stands once in world 51, where the circle is"
+  assert stands_at(
+    row,
+    x: circle.position0,
+    y: circle.position1,
+    z: circle.position2,
+  )
+    as "at the circle's centre"
+  assert row.area_id == 1121 as "in the circle's zone"
+  assert close(
+    row.rotation_x,
+    2.0 *. maths.atan2(circle.facing1, circle.facing3),
+  )
+    as "facing as the circle's quaternion"
+  assert stood(placed:, creature: 11_070) == []
+    as "a use objective outside the training world still has no stand"
+  assert list.all(placed.stand_rows, fn(row: Row) {
+    row.world_id == world || received_by(tables:, creature: row.creature_id) > 0
+  })
+    as "every stand outside World 3460 is a creature that receives a quest"
+}
+
+pub fn a_receiver_whose_circle_world_holds_no_stored_spawn_is_reported_not_placed_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = character_tables.content_tables()
+  // Quest2 4961's circle 13029 is in world 51. With only World 3460 stored, the server holds
+  // no spawn of world 51, so the creature has nowhere to be placed in it.
+  let skip =
+    objective_spawn.Skipped(
+      objective_id: 4961,
+      why: objective_spawn.NoSpawnsInWorld(marker_id: 13_029, world_id: 51),
+    )
+  let without = collect.placed_in(tables:, worlds: [world])
+  assert stood(placed: without, creature: 17_946) == []
+    as "no stand in a world the server holds no stored spawn of"
+  assert list.contains(without.stand_skipped, skip)
+    as "the report names the quest, the circle and the world"
+  let held = collect.placed_in(tables:, worlds: [world, 51])
+  assert !list.contains(held.stand_skipped, skip)
+    as "the same quest is not reported when its world is held"
+  assert list.length(stood_in(placed: held, creature: 17_946, world_id: 51))
+    == 1
+    as "and it stands"
+}
+
+pub fn a_receiver_with_a_stored_row_of_any_type_in_the_circles_world_stands_none_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = character_tables.content_tables()
+  // Creature2 26071 is the one creature that receives Quest2 5860, 5959, 5960 and 6789, whose
+  // circles are in world 1387. A stored row of it in the world serves all four whatever its
+  // unit type or place: the placed stand repeats nothing a stored row holds.
+  let in_1387 = fn(planted: List(Row)) {
     placed_by_the_load(
       tables:,
       stored: [
-        stored(tables:, id: 1, creature_id: filler, world_id: world),
-        stored(tables:, id: 2, creature_id: filler, world_id: 426),
+        stored(tables:, id: 1, creature_id: filler, world_id: 1387),
+        ..planted
       ],
       factions: creature_faction.none(),
     )
-  assert stood(placed:, creature: 11_070) == []
-    as "no stand in a world other than the training world"
-  assert placed.stand_rows != [] as "the training world's own stands are placed"
-  assert list.all(placed.stand_rows, fn(row: Row) { row.world_id == world })
-    as "every stand is in World 3460"
+  }
+  let control = in_1387([])
+  assert stood_in(placed: control, creature: 26_071, world_id: 1387) != []
+    as "with no stored row of the creature it stands"
+  list.each([10, 32], fn(entity_type) {
+    let row =
+      spawn.Row(
+        ..stored(tables:, id: 2, creature_id: 26_071, world_id: 1387),
+        entity_type:,
+      )
+    assert stood(placed: in_1387([row]), creature: 26_071) == []
+      as {
+        "a stored row of unit type "
+        <> int.to_string(entity_type)
+        <> " serves it"
+      }
+  })
+  let elsewhere = stored(tables:, id: 2, creature_id: 26_071, world_id: 22)
+  assert stood_in(
+      placed: in_1387([elsewhere]),
+      creature: 26_071,
+      world_id: 1387,
+    )
+    != []
+    as "a stored row in another world serves nothing in world 1387"
+  // Quest2 5861 (circle 19615) is received by 26072, 26199, 26200 and 30240, and the one that
+  // receives the fewest stands (26072): a stored row of any of the four holds it.
+  let by_another = stored(tables:, id: 2, creature_id: 26_199, world_id: 1387)
+  assert stood_in(placed: control, creature: 26_072, world_id: 1387) != []
+    as "26072 stands at 19615 when no row serves the quest"
+  assert stood(placed: in_1387([by_another]), creature: 26_072) == []
+    as "a stored row of another creature that receives the quest serves it"
+}
+
+pub fn a_quest_of_several_receivers_stands_the_one_that_receives_fewest_in_every_world_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = character_tables.content_tables()
+  let placed =
+    collect.placed_in(tables:, worlds: [world, 22, 51, 426, 990, 1387])
+  // #(quest, circle, the creature that stands, the others that receive it). Each receives its
+  // quests by Creature2 questIdReceive; the fewest quests stands, the lowest id on a tie:
+  // - 10502 (world 22): 73057 and 74958 to 74961 each receive 6, so 73057.
+  // - 5861 and 8826 (world 1387, circle 19615): 26072 (2), 26199 (6), 26200 (6), 30240 (4)
+  //   and, for 8826, 50949 (2), so 26072 stands for 5861 and 50949 for 8826.
+  // - 3487 (world 426): 12959 (7) and 16622 (16).
+  // - 7540 (world 990): 36247 and 72021 each receive 2.
+  // - 4294 (world 51): 17364 and 34936 each receive 1.
+  let cases = [
+    #(10_502, 51_457, 73_057, [74_958, 74_959, 74_960, 74_961]),
+    #(5861, 19_615, 26_072, [26_199, 26_200, 30_240]),
+    #(8826, 19_615, 50_949, [26_199, 26_200, 30_240]),
+    #(3487, 29_526, 12_959, [16_622]),
+    #(7540, 40_355, 36_247, [72_021]),
+    #(4294, 12_817, 17_364, [34_936]),
+  ]
+  list.each(cases, fn(entry) {
+    let #(quest_id, circle_id, chosen, others) = entry
+    let circle = the_marker_of(tables:, marker_id: circle_id)
+    let at_the_circle = fn(creature) {
+      list.filter(
+        stood_in(placed:, creature:, world_id: circle.world_id),
+        fn(row) { inside(row:, circle:) },
+      )
+    }
+    let why = "quest " <> int.to_string(quest_id)
+    assert list.length(at_the_circle(chosen)) == 1
+      as { why <> ": the creature that receives the fewest stands once" }
+    list.each(others, fn(other) {
+      assert at_the_circle(other) == []
+        as { why <> ": creature " <> int.to_string(other) <> " does not stand" }
+      let fewer = received_by(tables:, creature: chosen)
+      let more = received_by(tables:, creature: other)
+      assert fewer < more || fewer == more && chosen < other
+        as {
+          why
+          <> ": the chosen receives fewer quests, or the same and has the lower id"
+        }
+    })
+  })
+}
+
+pub fn a_receiver_with_two_circles_stands_once_at_each_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = character_tables.content_tables()
+  // Creature2 26071 is the only creature that receives Quest2 5860 and 5960 (circle 19614),
+  // 5959 (circle 19369) and 6789 (circle 38571), all in world 1387. 19614 and 19369 are 0.008 and
+  // 0.014 apart, so each is a circle of its own and a stand of its own.
+  let placed = collect.placed_in(tables:, worlds: [world, 1387])
+  let rows = stood_in(placed:, creature: 26_071, world_id: 1387)
+  assert list.length(rows) == 3 as "one stand for each of the three circles"
+  list.each([19_614, 19_369, 38_571], fn(circle_id) {
+    let circle = the_marker_of(tables:, marker_id: circle_id)
+    assert list.count(rows, fn(row) {
+        stands_at(
+          row,
+          x: circle.position0,
+          y: circle.position1,
+          z: circle.position2,
+        )
+      })
+      == 1
+      as { "once at circle " <> int.to_string(circle_id) }
+  })
+  assert list.length(list.unique(numbers_of(rows))) == 3
+    as "each stand has an id of its own"
+}
+
+pub fn an_alternate_receiver_circle_gets_no_stand_and_is_a_stated_gap_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("gaps")
+  let tables = character_tables.content_tables()
+  // Quest2 3487 and 3670 have WorldLocation2IdReceiver 29526 (world 426) and
+  // worldLocation2IdAltReceiver00 12354 (world 51), which the client offers beside it. Creature2
+  // 12959 stands for both, at 29526 only.
+  let placed = collect.placed_in(tables:, worlds: [world, 426, 51])
+  let main = the_marker_of(tables:, marker_id: 29_526)
+  let alternate = the_marker_of(tables:, marker_id: 12_354)
+  assert alternate.world_id == 51 && main.world_id == 426
+    as "the two circles are in two worlds"
+  assert list.count(stood_in(placed:, creature: 12_959, world_id: 426), fn(row) {
+      inside(row:, circle: main)
+    })
+    == 1
+    as "12959 stands once at the receiver circle"
+  assert stood_in(placed:, creature: 12_959, world_id: 51) == []
+    as "and nowhere in the world of the alternate circle"
+  assert list.any(objective_spawn.gaps(), fn(entry) {
+    string.contains(entry.missing, "alternate receiver circle")
+  })
+    as "the gaps name the alternate receiver circle"
+}
+
+pub fn a_lone_receiver_stands_at_the_circle_centre_facing_as_the_circle_in_a_second_world_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = character_tables.content_tables()
+  // WorldLocation2 19614: world 1387, zone 2599, (-2703.21411, -1326.28528, -5989.8125), radius
+  // 1, facing (0, 0.984744, 0, 0.174007). Only Creature2 26071 stands at it.
+  let placed = collect.placed_in(tables:, worlds: [world, 1387])
+  let circle = the_marker_of(tables:, marker_id: 19_614)
+  assert circle.world_id == 1387 && circle.world_zone_id == 2599
+  let assert [row] =
+    list.filter(stood_in(placed:, creature: 26_071, world_id: 1387), fn(row) {
+      stands_at(row, x: -2703.21411, y: -1326.28528, z: -5989.8125)
+    })
+    as "one stand at the centre of 19614"
+  assert row.area_id == 2599 as "in the circle's zone"
+  assert close(row.rotation_x, 2.0 *. maths.atan2(0.984744, 0.174007))
+    as "facing as the circle's quaternion"
+  assert row.world_id == 1387
+}
+
+pub fn a_receiver_stands_on_the_ground_within_reach_and_at_the_circles_height_when_no_ground_is_read_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = character_tables.content_tables()
+  // The lone receiver 17946 at circle 13029 (world 51): (5211.09961, -884.20428, -2336.36914).
+  // A unit is lifted at most 2 off the ground it stands on (`unit.ground_lift`); a raw step
+  // is 0.125 of height.
+  let circle = the_marker_of(tables:, marker_id: 13_029)
+  let at = fn(steps: Int) {
+    terrain_support.raw_of(height: circle.position1) + steps
+  }
+  let cases = [
+    #(
+      "the ground at the circle's height: stands on the read",
+      Some(at(0)),
+      True,
+    ),
+    #("the circle 1.5 above the read stands on it", Some(at(-12)), True),
+    #("the circle 1.5 below the read stands on it", Some(at(12)), True),
+    #(
+      "the circle 2.5 above the read keeps its own height",
+      Some(at(-20)),
+      False,
+    ),
+    #("the circle 2.5 below the read keeps its own height", Some(at(20)), False),
+    #("no read at the place keeps the circle's height", None, False),
+  ]
+  list.each(cases, fn(entry) {
+    let #(why, raw, on_ground) = entry
+    let grounds = case raw {
+      Some(raw) ->
+        dict.from_list([
+          #(
+            51,
+            terrain_support.ground_with_chunks(chunks: [
+              #(circle.position0, circle.position2, raw),
+            ]),
+          ),
+        ])
+      None -> dict.new()
+    }
+    let placed =
+      placed_over(
+        tables:,
+        stored: collect.holding_spawns_in(tables:, worlds: [world, 51]),
+        grounds:,
+      )
+    let assert [row] = stood_in(placed:, creature: 17_946, world_id: 51) as why
+    let expected = case raw, on_ground {
+      Some(raw), True -> terrain_support.height(raw:)
+      _, _ -> circle.position1
+    }
+    assert close(row.y, expected) as why
+    assert close(row.x, circle.position0) && close(row.z, circle.position2)
+      as "the unit stays at the centre"
+  })
+}
+
+pub fn the_receiver_block_follows_the_collects_and_no_placed_id_moves_test() -> Nil {
+  use <- owned_test.run(120_000)
+  let tables = character_tables.content_tables()
+  let worlds = [world, 22, 51, 426, 790, 825, 860, 990, 1061, 1064, 1387]
+  let mines = [21_287, 21_340, 21_318, 21_313, 21_314, 21_315]
+  let place = fn(held: List(Row)) {
+    placed_with_tables(
+      tables:,
+      stored: held,
+      factions: creature_faction.none(),
+      kills: set.from_list([21_290]),
+      clicks: set.from_list(mines),
+    )
+  }
+  let before = place(collect.holding_spawns_in(tables:, worlds: [world]))
+  let after = place(collect.holding_spawns_in(tables:, worlds:))
+  let outside = fn(placed: Placed) {
+    list.filter(placed.stand_rows, fn(row: Row) { row.world_id != world })
+  }
+  let receivers = numbers_of(outside(after))
+  assert receivers != [] as "the receivers outside World 3460 are placed"
+  let earlier =
+    list.flatten([
+      numbers_of(after.rows),
+      numbers_of(after.click_rows),
+      numbers_of(
+        list.filter(after.stand_rows, fn(row: Row) { row.world_id == world }),
+      ),
+    ])
+  assert list.all(receivers, fn(number) {
+    number >= first_placed_id
+    && number <= int4_largest
+    && !spawn_source.is_run_only_id(SpawnId(number))
+    && list.all(earlier, fn(other) { number > other })
+  })
+    as "each receiver id is above every kill, click, collect and training-world stand id"
+  assert list.length(list.unique(receivers)) == list.length(receivers)
+    as "each id is once"
+  let in_world = fn(rows: List(Row)) {
+    numbers_of(list.filter(rows, fn(row: Row) { row.world_id == world }))
+  }
+  assert numbers_of(before.rows) == in_world(after.rows)
+    && numbers_of(before.click_rows) == in_world(after.click_rows)
+    && numbers_of(before.stand_rows) == in_world(after.stand_rows)
+    as "no kill, click or stand row of World 3460 takes another id for the receivers"
+  // A receiver's id is the client tables' alone: holding fewer worlds, or a stored row of one
+  // receiver, leaves every other receiver's id where it was.
+  let ids_of = fn(placed: Placed) {
+    outside(placed)
+    |> list.map(fn(row) { #(stand_key(row:), number_of(row)) })
+    |> dict.from_list
+  }
+  let all_ids = ids_of(after)
+  let some =
+    place(collect.holding_spawns_in(tables:, worlds: [world, 22, 51, 1387]))
+  let held_back = ids_of(some)
+  assert dict.size(held_back) > 0 && dict.size(held_back) < dict.size(all_ids)
+    as "fewer worlds place fewer receivers"
+  assert list.all(dict.to_list(held_back), fn(entry) {
+    dict.get(all_ids, entry.0) == Ok(entry.1)
+  })
+    as "the receivers of the worlds both hold keep their ids"
+  let served =
+    place([
+      stored(tables:, id: 100, creature_id: 17_946, world_id: 51),
+      ..collect.holding_spawns_in(tables:, worlds:)
+    ])
+  assert stood_in(placed: served, creature: 17_946, world_id: 51) == []
+    as "a stored row of a receiver serves it"
+  assert list.all(dict.to_list(ids_of(served)), fn(entry) {
+    dict.get(all_ids, entry.0) == Ok(entry.1)
+  })
+    as "and moves no other receiver's id"
+}
+
+pub fn the_416_quests_of_the_scope_each_have_a_stand_or_a_named_skip_test() -> Nil {
+  use <- owned_test.run(600_000)
+  use <- unitest.tag("world_data")
+  use <- unitest.tag("real_tables")
+  use <- unitest.guard(client_tables.present())
+  use <- unitest.guard(envoy.get("GENESIS_WORLD_DATA") != Error(Nil))
+  let stored = stored_by_the_world_database()
+  let tables = client_tables.with_content_tables()
+  let placed =
+    placed_by_the_load(
+      tables:,
+      stored:,
+      factions: spawn_support.the_boss_is_given_233(tables:),
+    )
+  let held_worlds =
+    list.map(stored, fn(row: Row) { row.world_id }) |> set.from_list
+  let held =
+    list.map(stored, fn(row: Row) { #(row.world_id, row.creature_id) })
+    |> set.from_list
+  // The creatures that receive each quest (Creature2 questIdReceive).
+  let receivers =
+    list.fold(creature2.all(tables), dict.new(), fn(by_quest, creature) {
+      list.fold(
+        creature_quest.distinct_received_quest_ids(creature),
+        by_quest,
+        fn(by_quest, quest_id) {
+          dict.upsert(by_quest, quest_id, fn(held) {
+            [creature, ..option.unwrap(held, [])]
+          })
+        },
+      )
+    })
+  // The scope: a quest with a receiver circle (a WorldLocation2 row) in a world the server
+  // holds stored spawns for, that a creature receives and no stored row of any of them serves.
+  let scope =
+    list.filter_map(quest2.all(tables), fn(quest) {
+      use circle <- result.try(world_location2.get(
+        tables:,
+        id: WorldLocation2Id(quest.world_location2_id_receiver),
+      ))
+      use candidates <- result.try(dict.get(receivers, quest.id))
+      case
+        set.contains(held_worlds, circle.world_id)
+        && !list.any(candidates, fn(candidate) {
+          set.contains(held, #(circle.world_id, candidate.id))
+        })
+      {
+        True -> Ok(#(quest, circle, candidates))
+        False -> Error(Nil)
+      }
+    })
+  assert list.length(scope) == 416
+    as "416 quests have a receiver circle in a world with stored spawns and no stored receiver"
+  assert list.count(scope, fn(entry) {
+      let #(_, circle, _) = entry
+      circle.world_id != world
+    })
+    == 414
+    as "414 of them are beyond the training world"
+  list.each(scope, fn(entry) {
+    let #(quest, circle, candidates) = entry
+    let assert Ok(chosen) =
+      list.sort(candidates, fn(a, b) {
+        int.compare(
+          list.length(creature_quest.distinct_received_quest_ids(a)),
+          list.length(creature_quest.distinct_received_quest_ids(b)),
+        )
+        |> order.break_tie(int.compare(a.id, b.id))
+      })
+      |> list.first
+    let stands =
+      list.any(placed.stand_rows, fn(row: Row) {
+        row.creature_id == chosen.id && inside(row:, circle:)
+      })
+    let named_skip =
+      list.any(placed.stand_skipped, fn(skip) {
+        skip.objective_id == quest.id
+        && case skip.why {
+          objective_spawn.NotStarted(creature_id:, ..) ->
+            creature_id == chosen.id
+          _ -> False
+        }
+      })
+    assert stands || named_skip
+      as {
+        "quest "
+        <> int.to_string(quest.id)
+        <> " has no stand of creature "
+        <> int.to_string(chosen.id)
+        <> " in its circle "
+        <> int.to_string(circle.id)
+        <> " and no skip that names it"
+      }
+  })
+  let computed =
+    list.filter(placed.stand_rows, fn(row: Row) { row.world_id != world })
+  assert list.length(computed) == 255
+    as "255 stands (world, creature, circle) outside World 3460"
+}
+
+pub fn no_computed_stand_duplicates_a_creature_a_stored_row_serves_in_its_world_test() -> Nil {
+  use <- owned_test.run(600_000)
+  use <- unitest.tag("world_data")
+  use <- unitest.tag("real_tables")
+  use <- unitest.guard(client_tables.present())
+  use <- unitest.guard(envoy.get("GENESIS_WORLD_DATA") != Error(Nil))
+  let stored = stored_by_the_world_database()
+  let tables = client_tables.with_content_tables()
+  let placed =
+    placed_by_the_load(
+      tables:,
+      stored:,
+      factions: spawn_support.the_boss_is_given_233(tables:),
+    )
+  let held =
+    list.map(stored, fn(row: Row) { #(row.world_id, row.creature_id) })
+    |> set.from_list
+  assert list.any(placed.stand_rows, fn(row: Row) { row.world_id != world })
+    as "stands are computed beyond the training world, so the check is not empty"
+  let repeats =
+    list.filter(placed.stand_rows, fn(row: Row) {
+      set.contains(held, #(row.world_id, row.creature_id))
+    })
+  assert repeats == []
+    as "no computed stand repeats a creature a stored row holds in the stand's world"
 }
 
 pub fn a_stand_whose_creature_has_no_creature2_row_is_reported_not_placed_test() -> Nil {
@@ -3566,7 +4064,7 @@ pub fn every_creature_the_training_simulations_objectives_and_receivers_name_is_
     |> list.map(fn(row: Row) { row.creature_id })
     |> set.from_list
   assert list.all(placed.stand_rows, fn(row: Row) {
-    !set.contains(stored_here, row.creature_id)
+    row.world_id != world || !set.contains(stored_here, row.creature_id)
   })
     as "no stand repeats a creature a stored row holds in the world: the Exile side stands as the world database holds it"
   let in_the_world = fn(marker_id) {
@@ -3932,7 +4430,9 @@ pub fn collect_placement_ids_follow_every_kill_click_and_stand_id_test() -> Nil 
       numbers_of(
         list.filter(after.click_rows, fn(row: Row) { !is_collect(row) }),
       ),
-      numbers_of(after.stand_rows),
+      numbers_of(
+        list.filter(after.stand_rows, fn(row: Row) { row.world_id == world }),
+      ),
     ])
   assert list.all(collect_ids, fn(number) {
     number >= first_placed_id
@@ -3940,7 +4440,7 @@ pub fn collect_placement_ids_follow_every_kill_click_and_stand_id_test() -> Nil 
     && !spawn_source.is_run_only_id(SpawnId(number))
     && list.all(others, fn(other) { number > other })
   })
-    as "each collect id is above every kill, click and stand id"
+    as "each collect id is above every kill, click and training-world stand id"
   assert list.sort(collect_ids, int.compare) == collect_ids
     && list.unique(collect_ids) == collect_ids
     as "the collect rows come in id order, each id once"
