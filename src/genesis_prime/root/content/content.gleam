@@ -759,7 +759,7 @@ fn read(
         key:,
         objectives: virtual_pane.objectives(slots: virtual_pane.counted(
           tables:,
-          standing: set.from_list(dict.keys(content_spawn.counts(rows))),
+          standing: content_spawn.standing(rows),
         )),
       )
       let assert Ok(kinds_of_summons) = kinds_for_spawns

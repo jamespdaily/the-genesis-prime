@@ -239,6 +239,11 @@ pub fn counts(rows rows: List(Row)) -> Dict(Int, Int) {
   })
 }
 
+/// The Creature2 ids that stand: those with a spawn row in any world.
+pub fn standing(rows rows: List(Row)) -> Set(Int) {
+  set.from_list(list.map(rows, fn(row) { row.creature_id }))
+}
+
 /// The table name of the reused unit objectives in a term.
 const reused_unit_objectives_table = "spawn_reused_unit_objectives"
 

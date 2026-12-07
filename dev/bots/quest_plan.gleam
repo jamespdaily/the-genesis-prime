@@ -1244,7 +1244,7 @@ pub fn slot_action(
     objective_kind.Scripted ->
       scripted_action(sources:, quest_id:, slot:, row: objective, unhandled:)
     objective_kind.CollectVirtualItem(..) ->
-      linked_use(tables:, quest_id:, slot:, unhandled:)
+      virtual_item(sources:, quest_id:, slot:, objective:, unhandled:)
     objective_kind.TalkTo(creature2_id:) ->
       Talk(quest_id:, slot:, creatures: [creature2_id.value])
     objective_kind.ChecklistTalk(target_group_id:) ->
@@ -1288,6 +1288,46 @@ pub fn slot_action(
     | objective_kind.ObtainSchematic(..)
     | objective_kind.KillByDifficulty(..)
     | objective_kind.Unread(..) -> unhandled
+  }
+}
+
+/// The action of a type 32 slot: the use of the creature that links it; for a slot no
+/// creature links, the kill of a creature of its reward pane when the server counts that
+/// (`ScriptRows.virtual_panes`), else the stop that names why it does not.
+fn virtual_item(
+  sources sources: Sources,
+  quest_id quest_id: Int,
+  slot slot: Int,
+  objective objective: quest_row.Objective,
+  unhandled unhandled: Action,
+) -> Action {
+  let tables = sources.tables
+  case objective_link.is_linked(tables:, quest_id:, index: slot) {
+    True -> linked_use(tables:, quest_id:, slot:, unhandled:)
+    False -> {
+      let no_way =
+        Stop(NoVirtualWay(
+          quest_id:,
+          slot:,
+          class: virtual_pane.stop_of(tables:, quest_id:, index: slot),
+        ))
+      case
+        set.contains(sources.scripts.rows.virtual_panes, objective.objective_id)
+      {
+        True ->
+          kill(
+            sources:,
+            quest_id:,
+            slot:,
+            creatures: target_group.listed_creatures(
+              tables:,
+              group: objective.reward_pane,
+            ),
+            unhandled: no_way,
+          )
+        False -> no_way
+      }
+    }
   }
 }
 

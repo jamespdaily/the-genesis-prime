@@ -32,6 +32,9 @@
 ////   arrival one is done at its marker (`arrivals`), a named-action one by a cast that counts
 ////   for it (`objective_action`), and a stand-in on accept or with the quest
 ////   (`stand_in_scripts`, a server choice); a held one stays open.
+//// - A type 32 objective (a virtual item) that no creature links is done by a kill of a
+////   creature of its reward pane where `ScriptRows.virtual_panes` holds it (`killed_in_pane`,
+////   a server choice: the client counts no virtual item).
 //// - A type 11 objective (`QuestObjective.type.11`) is a cast of the spell in its data: the
 ////   client holds a button for it while it is open (a 0x176 shortcut of kind 2), and the
 ////   server counts one for each cast of the spell at its go (`buttons`, `button_changes`).
@@ -585,8 +588,12 @@ pub fn counts(
 }
 
 /// Whether a kill of the unit counts for the objective by its reward pane
-/// (`0x140550c50`): a kill objective (`objective_kind.is_kill`) or a kill script, a type 5
-/// objective of the kill table (`ScriptRows.kills`), whose pane lists the unit.
+/// (`0x140550c50`): a kill objective (`objective_kind.is_kill`), a kill script (a type 5
+/// objective of the kill table, `ScriptRows.kills`) or a type 32 objective that no creature
+/// links and that is in `ScriptRows.virtual_panes`, whose pane lists the unit. The client
+/// counts a unit of the pane for an objective of any type but counts no virtual item, so a
+/// kill as the event of a type 32 objective is the server's choice, marked as a guess
+/// (genesis_prime/character/quest/virtual_pane).
 fn killed_in_pane(
   tables tables: table_store.Tables,
   objective objective: quest_row.Objective,
@@ -596,7 +603,17 @@ fn killed_in_pane(
   let kills =
     objective_kind.is_kill(objective.kind)
     || in_script_rows(objective:, rows: scripts.kills)
+    || in_virtual_panes(objective:, rows: scripts.virtual_panes)
   kills && in_listed_pane(tables:, objective:, unit: target)
+}
+
+/// Whether the objective is a type 32 one a kill of a creature of its pane counts.
+fn in_virtual_panes(
+  objective objective: quest_row.Objective,
+  rows rows: Set(Int),
+) -> Bool {
+  objective_kind.is_virtual_item(objective.kind)
+  && set.contains(rows, objective.objective_id)
 }
 
 /// Whether the objective names a reward pane and the unit is in it: a script row counts no

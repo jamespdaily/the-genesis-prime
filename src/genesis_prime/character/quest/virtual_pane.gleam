@@ -25,8 +25,16 @@
 ////   slot does not stop it: using such an item does nothing in the client
 ////   (`Item2.questObjectiveActivationRequired.type_32`).
 
+import genesis_prime/character/quest/kill_objective
+import genesis_prime/character/quest/objective_action
+import genesis_prime/character/quest/quest_log
+import genesis_prime/data/kind/objective_kind
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/world/target_group
+import genesis_prime/shared/quest/objective_link
+import genesis_prime/shared/quest/quest_row
 import gleam/list
+import gleam/result
 import gleam/set.{type Set}
 
 /// Why a slot is not counted.
@@ -64,10 +72,93 @@ pub type Slot {
 /// The class of each type 32 slot of the quests that no creature links (`objective_link`), where
 /// `standing` holds the Creature2 ids that have a stored spawn row.
 pub fn counted(
-  tables _tables: table_store.Tables,
-  standing _standing: Set(Int),
+  tables tables: table_store.Tables,
+  standing standing: Set(Int),
 ) -> List(Slot) {
-  []
+  quest_log.quests(tables:)
+  |> list.flat_map(
+    slots_of(tables:, quest: _, stands: set.contains(standing, _)),
+  )
+}
+
+/// The unlinked type 32 slots of one quest with their classes: each has its own stop, or is
+/// Counted; where one of them is stopped, the others that would count stop with the quest.
+fn slots_of(
+  tables tables: table_store.Tables,
+  quest quest: quest_row.Quest,
+  stands stands: fn(Int) -> Bool,
+) -> List(Slot) {
+  let own =
+    list.index_map(quest.objectives, fn(objective, index) {
+      #(index, objective)
+    })
+    |> list.filter_map(fn(slot) {
+      let #(index, objective) = slot
+      case
+        objective_kind.is_virtual_item(objective.kind)
+        && !objective_link.is_linked(tables:, quest_id: quest.id, index:)
+      {
+        True ->
+          Ok(Slot(
+            quest_id: quest.id,
+            index:,
+            objective_id: objective.objective_id,
+            class: own_class(
+              tables:,
+              quest_id: quest.id,
+              index:,
+              pane: objective.reward_pane,
+              stands:,
+            ),
+          ))
+        False -> Error(Nil)
+      }
+    })
+  let every_slot_counts = list.all(own, fn(slot) { slot.class == Counted })
+  case every_slot_counts {
+    True -> own
+    False ->
+      list.map(own, fn(slot) {
+        case slot.class {
+          Counted -> Slot(..slot, class: Stopped(QuestHasAStoppedSlot))
+          Stopped(..) -> slot
+        }
+      })
+  }
+}
+
+/// What the slot alone allows: the first stop that holds, or Counted. A slot a spell effect
+/// advances is stopped before its pane is read, so a cast counts it and a kill never does; an
+/// item that names the slot does not stop it.
+fn own_class(
+  tables tables: table_store.Tables,
+  quest_id quest_id: Int,
+  index index: Int,
+  pane pane: Int,
+  stands stands: fn(Int) -> Bool,
+) -> Class {
+  let listed = target_group.listed_creatures(tables:, group: pane)
+  let standing = list.filter(listed, stands)
+  case
+    objective_action.by_effect(tables:, quest_id:, index:),
+    pane,
+    listed,
+    standing
+  {
+    True, _, _, _ -> Stopped(NamedByCast)
+    False, 0, _, _ -> Stopped(NoPane)
+    False, _, [], _ -> Stopped(PaneListsNoCreature)
+    False, _, _, [] -> Stopped(NoPaneCreatureStands)
+    False, _, _, _ ->
+      case
+        list.any(standing, fn(creature_id) {
+          kill_objective.fights(tables:, creature_id:)
+        })
+      {
+        True -> Counted
+        False -> Stopped(NotFought)
+      }
+  }
 }
 
 /// The QuestObjective ids of the slots that are Counted.
@@ -84,13 +175,24 @@ pub fn objectives(slots slots: List(Slot)) -> Set(Int) {
 
 /// Why the slot is stopped from the tables alone, taking every creature to stand: the stop a
 /// reader without the stored spawns (the bot's plan) can name. A slot the tables alone leave
-/// counted is reported as `NoPaneCreatureStands`, the one stop only the spawns decide.
+/// counted is reported as `NoPaneCreatureStands`, the one stop only the spawns decide, and so
+/// is a slot the rule does not list (a linked one, or one that is not type 32).
 pub fn stop_of(
-  tables _tables: table_store.Tables,
-  quest_id _quest_id: Int,
-  index _index: Int,
+  tables tables: table_store.Tables,
+  quest_id quest_id: Int,
+  index index: Int,
 ) -> Stop {
-  NoPane
+  let found = {
+    use quest <- result.try(
+      quest_row.quest_of(tables:, id: quest_id) |> result.replace_error(Nil),
+    )
+    slots_of(tables:, quest:, stands: fn(_) { True })
+    |> list.find(fn(slot) { slot.index == index })
+  }
+  case found {
+    Ok(Slot(class: Stopped(reason), ..)) -> reason
+    Ok(Slot(class: Counted, ..)) | Error(Nil) -> NoPaneCreatureStands
+  }
 }
 
 /// What a stop says, in the words the bot's plan and the coverage measure print.

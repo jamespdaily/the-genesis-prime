@@ -103,7 +103,8 @@ pub fn the_clients_unlinked_type_32_slots_fall_into_the_gates_classes_by_their_t
   assert quests_of(found: slots) == 306 as "those 380 slots are in 306 quests"
   // Every creature stands, so no slot stops for want of a standing creature: each slot's class
   // follows from its pane and from whether a spell effect advances it.
-  let given = virtual_pane.counted(tables:, standing: every_creature(tables:))
+  let everyone = every_creature(tables:)
+  let given = virtual_pane.counted(tables:, standing: everyone)
   assert list.length(given) == 380
     as "the rule classes each of the 380 slots, no more and no fewer"
   let no_pane = list.filter(slots, fn(slot) { slot.pane == 0 })
@@ -152,13 +153,28 @@ pub fn the_clients_unlinked_type_32_slots_fall_into_the_gates_classes_by_their_t
   list.each(lists_some, fn(slot) {
     let assert Ok(class) = class_in(slots: given, found: slot)
       as "the rule lists a slot whose pane lists a creature"
-    assert class != Stopped(NoPane)
-      && class != Stopped(PaneListsNoCreature)
-      && class != Stopped(NoPaneCreatureStands)
-      as "a pane that lists a creature, all of which stand, stops for none of those"
+    // A creature the Creature2 table lacks has no stored spawn row, so it never stands: the one
+    // such pane is quest 5748's slot 0 (objective 8584), whose pane 3230 lists Creature2 25151.
+    let none_has_a_row =
+      list.all(
+        target_group.listed_creatures(tables:, group: slot.pane),
+        fn(creature) { !set.contains(everyone, creature) },
+      )
+    assert class != Stopped(NoPane) && class != Stopped(PaneListsNoCreature)
+      as "a pane that lists a creature stops for neither of those"
+    assert { class == Stopped(NoPaneCreatureStands) }
+      == { none_has_a_row && !named(slot) }
+      as "a pane stops for want of a standing creature only where none of its creatures has a Creature2 row"
     assert { class == Stopped(NamedByCast) } == named(slot)
       as "a slot stops for the cast exactly where a spell effect advances it"
   })
+  let without_a_row =
+    list.filter(given, fn(slot) { slot.class == Stopped(NoPaneCreatureStands) })
+  assert list.map(without_a_row, fn(slot) {
+      #(slot.quest_id, slot.objective_id)
+    })
+    == [#(5748, 8584)]
+    as "with every Creature2 row standing, one slot stops for want of a standing creature: quest 5748's, whose pane 3230 lists only Creature2 25151, which the table lacks"
 }
 
 pub fn quest_3486_slot_1_is_counted_when_a_crystal_guardian_stands_and_stopped_when_none_does_test() -> Nil {

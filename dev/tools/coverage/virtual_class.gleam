@@ -33,9 +33,7 @@ pub fn counted_slots(report report: Report) -> Int {
 
 /// How many quests hold a slot the server counts.
 pub fn counted_quests(report report: Report) -> Int {
-  list.map(counted(report:), fn(slot) { slot.quest_id })
-  |> list.unique
-  |> list.length
+  quests_of(slots: counted(report:))
 }
 
 /// How many slots are stopped for this reason.
@@ -68,4 +66,36 @@ pub fn render(report report: Report) -> String {
     ],
     "\n",
   )
+}
+
+/// The slots the stored rows count that the spawns the load starts would not: a stored row of a
+/// pane creature stands for the load's counted set, but a row `spawn.select` leaves out puts
+/// no creature in the world to kill.
+pub fn render_difference(
+  tables tables: store.Tables,
+  stored stored: Set(Int),
+  started started: Set(Int),
+) -> String {
+  let by_rows = counted(report: measure(tables:, standing: stored))
+  let by_starts =
+    virtual_pane.objectives(
+      slots: counted(report: measure(tables:, standing: started)),
+    )
+  let only_stored =
+    list.filter(by_rows, fn(slot) {
+      !set.contains(by_starts, slot.objective_id)
+    })
+  "Virtual-item slots a stored row counts that no spawn the load starts stands for: "
+  <> int.to_string(list.length(only_stored))
+  <> " of the "
+  <> int.to_string(list.length(by_rows))
+  <> " slots, in "
+  <> int.to_string(quests_of(slots: only_stored))
+  <> " quests"
+}
+
+fn quests_of(slots slots: List(Slot)) -> Int {
+  list.map(slots, fn(slot) { slot.quest_id })
+  |> list.unique
+  |> list.length
 }

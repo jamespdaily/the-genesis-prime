@@ -1379,7 +1379,10 @@ pub fn a_virtual_item_slot_is_a_use_of_its_linked_creature_test() -> Nil {
     )
     == Ok(#(5857, 1, 26_132))
     as "5857's slot 1 is a use of Creature2 26132"
-  // With no creature linked, the slot has no action and the stop names the type.
+  // With no creature linked, the slot has no use. The server counts no kill for it either, so
+  // the stop names why: its pane 4372 lists only Creature2 12919, which has creation type 8
+  // (`table_rows -- TargetGroup 4372`, `table_rows -- Creature2 12919`), a creature the
+  // server does not fight.
   fixture_tables.changed(
     table: "Creature2",
     id: 12_919,
@@ -1391,8 +1394,8 @@ pub fn a_virtual_item_slot_is_a_use_of_its_linked_creature_test() -> Nil {
             frames: quest_plan_support.holding(quest: 3741, credits: []),
           ),
         )
-        == Stop(UnhandledObjective(3741, 0, 32))
-        as "a type 32 slot no creature links is a stop with its type number"
+        == Stop(NoVirtualWay(3741, 0, virtual_pane.NotFought))
+        as "a type 32 slot no creature links and no kill counts is a stop that names why"
     },
   )
 }
