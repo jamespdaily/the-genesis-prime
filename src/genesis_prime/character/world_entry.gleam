@@ -14,7 +14,7 @@
 //// Loaded(character)          ─▶ loaded         ─▶ Ask map MapId(world, 0): Join(joiner, character, place, alive, hidden)
 ////                                                 (or Refused, for a level with no XpPerLevel row too: the rule hands back to select)
 //// Joined(unit record, loadout, run)
-////                            ─▶ joined         ─▶ the block: 0x92C, 0x169, 0x25E (a play only), 0x35F, 0x176, 0x111 x 10
+////                            ─▶ joined         ─▶ the block: 0x92C, 0x169, 0x25E (a play only), 0x856 (a play only), 0x35F, 0x176, 0x111 x 10
 ////                                                 (x 11 with an innate), 0x1A0, 0x19D, 0x19F (with an innate), 0x6BC;
 ////                                                 the unit's start (`UnitStart`) and the character it attaches to the unit
 ////                                                 the unit then writes 0xAD, 0x262, 0x19B, the block, 0x636, 0xF1, 0x61
@@ -167,6 +167,7 @@ import genesis_prime/character/reputation_standing.{type Standings}
 import genesis_prime/character/reward/contract_track.{TrackOwner}
 import genesis_prime/character/reward/good_contract
 import genesis_prime/character/tradeskill/schematic_book
+import genesis_prime/character/tradeskill/tradeskill_book
 import genesis_prime/data/gap
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/float32
@@ -1230,8 +1231,8 @@ pub fn joined(
               origin:,
             )
           // The block the client is sent between the unit's 0x19B and its 0x636, built at this
-          // answer's time: 0x92C, the points, the AMP lists, 0x25E at a play, the quest log, the
-          // items, the loadout and the path.
+          // answer's time: 0x92C, the points, the AMP lists, 0x25E at a play, the friendship lists
+          // and 0x856 at a play, the quest log, the items, the loadout and the path.
           let block =
             list.flatten([
               [
@@ -1257,6 +1258,7 @@ pub fn joined(
               amp_lists_sent(action_sets:),
               character_state_sent(entry:),
               login_lists_sent(entry:),
+              professions_sent(entry:, tradeskills:, schematics:, tables:),
               quest_effects,
               contracts_sent(entry:, tables:, quests:),
               items_sent(items:, now_unix_ms: step.unix_milliseconds(now:)),
@@ -1682,6 +1684,30 @@ fn login_lists_sent(entry entry: Entry) -> List(Effect) {
   }
 }
 
+/// 0x856 for a play, and nothing for a join from inside the world. The client keeps the
+/// profession list in its game object, and the in-world 0xAD, which the Holocrypt's join is,
+/// calls nothing that clears it, so the join keeps the list the play filled
+/// (`0x1405e4980.profession_list_lifetime`). Its handler clears the list before it fills it
+/// (`0x1405e4aa0`) and reads only the tables and the game object (`0x1405e4cd0`), so the frame's
+/// place after the friendship lists and before the quest log is the server's.
+fn professions_sent(
+  entry entry: Entry,
+  tradeskills tradeskills: List(store.HeldTradeskill),
+  schematics schematics: Set(Int),
+  tables tables: table_store.Tables,
+) -> List(Effect) {
+  case entry {
+    PlayEntry(..) ->
+      tradeskill_book.login_list(
+        book: tradeskills,
+        learned: schematics,
+        tables:,
+      )
+      |> list.map(Send)
+    InWorldEntry(..) -> []
+  }
+}
+
 /// The player has left its map for another place in the game (the Holocrypt, a
 /// departures terminal's landing): the map of `place`'s world is asked to take it
 /// there, with the earlier stay's movement placed at `place`
@@ -1976,10 +2002,6 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "World entry",
       missing: "the costume list (0xD9): its handler was not read, since the decompile of it failed",
-    ),
-    gap.Entry(
-      area: "World entry",
-      missing: "the professions list (0x856): it was not read to the field, and a tradeskill step owns it",
     ),
     gap.Entry(
       area: "World entry",

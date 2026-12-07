@@ -32,6 +32,7 @@ import gleam/int
 import gleam/list
 import gleam/result
 import support/character_tables
+import support/tradeskill_learn_support as learning
 import tools/owned_test
 
 pub fn an_entry_counts_only_while_it_is_active_test() -> Nil {
@@ -125,14 +126,6 @@ pub fn a_fixed_tradeskill_experience_row_needs_the_tradeskill_of_its_tier_row_te
   )
 }
 
-fn on(tradeskill_id: Int, experience: Int) -> HeldTradeskill {
-  HeldTradeskill(tradeskill_id:, experience:, active: True)
-}
-
-fn off(tradeskill_id: Int, experience: Int) -> HeldTradeskill {
-  HeldTradeskill(tradeskill_id:, experience:, active: False)
-}
-
 /// A learn with the book of its `Learned` answer in the order of the tradeskill ids, so that a
 /// row does not pin where the book keeps an entry.
 fn learned_by_id(
@@ -187,63 +180,75 @@ pub fn a_learn_follows_the_trainer_windows_count_and_swap_rule_test() -> Nil {
       [],
       1,
       0,
-      Learned(book: [on(1, 0)], changes: [on(1, 0)]),
+      Learned(book: [learning.held_active(1, 0)], changes: [
+        learning.held_active(1, 0),
+      ]),
       "an empty book learns the tradeskill, active, with no experience",
     ),
     LearnRow(
-      [on(12, 0)],
+      [learning.held_active(12, 0)],
       1,
       0,
-      Learned(book: [on(1, 0), on(12, 0)], changes: [on(1, 0)]),
+      Learned(
+        book: [learning.held_active(1, 0), learning.held_active(12, 0)],
+        changes: [learning.held_active(1, 0)],
+      ),
       "one active tradeskill leaves room for a second",
     ),
     LearnRow(
-      [on(12, 0), on(13, 0)],
+      [learning.held_active(12, 0), learning.held_active(13, 0)],
       1,
       0,
       Refused(reason: AtMax),
       "two active: the window offers Swap at the most, never Learn",
     ),
     LearnRow(
-      [on(12, 300), on(13, 700)],
+      [learning.held_active(12, 300), learning.held_active(13, 700)],
       1,
       13,
-      Learned(book: [on(1, 0), on(12, 300), off(13, 700)], changes: [
-        off(13, 700),
-        on(1, 0),
-      ]),
+      Learned(
+        book: [
+          learning.held_active(1, 0),
+          learning.held_active(12, 300),
+          learning.held_inactive(13, 700),
+        ],
+        changes: [
+          learning.held_inactive(13, 700),
+          learning.held_active(1, 0),
+        ],
+      ),
       "a swap drops the replaced one first, keeping its experience, then learns",
     ),
     LearnRow(
-      [on(12, 0), on(13, 0)],
+      [learning.held_active(12, 0), learning.held_active(13, 0)],
       1,
       15,
       Refused(reason: ReplacedNotActive),
       "the replaced tradeskill must be an active entry of the book",
     ),
     LearnRow(
-      [on(12, 0), on(13, 0)],
+      [learning.held_active(12, 0), learning.held_active(13, 0)],
       1,
       1,
       Refused(reason: CannotReplaceItself),
       "a tradeskill cannot replace itself",
     ),
     LearnRow(
-      [on(12, 0)],
+      [learning.held_active(12, 0)],
       1,
       12,
       Refused(reason: SwapBelowMax),
       "the window sends a replaced id only at the most",
     ),
     LearnRow(
-      [on(1, 0)],
+      [learning.held_active(1, 0)],
       1,
       0,
       AlreadyActive,
       "an active entry is shown as known: the client sends no learn for it",
     ),
     LearnRow(
-      [on(12, 0), on(13, 0)],
+      [learning.held_active(12, 0), learning.held_active(13, 0)],
       13,
       12,
       AlreadyActive,
@@ -256,19 +261,38 @@ pub fn a_hobby_or_auto_learn_tradeskill_is_neither_counted_nor_learned_test() ->
   use <- owned_test.run(10_000)
   assert_learns([
     LearnRow(
-      [on(12, 0), on(2, 0), on(19, 0)],
+      [
+        learning.held_active(12, 0),
+        learning.held_active(2, 0),
+        learning.held_active(19, 0),
+      ],
       1,
       0,
-      Learned(book: [on(1, 0), on(2, 0), on(12, 0), on(19, 0)], changes: [
-        on(1, 0),
-      ]),
+      Learned(
+        book: [
+          learning.held_active(1, 0),
+          learning.held_active(2, 0),
+          learning.held_active(12, 0),
+          learning.held_active(19, 0),
+        ],
+        changes: [
+          learning.held_active(1, 0),
+        ],
+      ),
       "active hobbies 2 and 19 are not counted: a second tradeskill is learned",
     ),
     LearnRow(
-      [on(12, 0), on(22, 0)],
+      [learning.held_active(12, 0), learning.held_active(22, 0)],
       1,
       0,
-      Learned(book: [on(1, 0), on(12, 0), on(22, 0)], changes: [on(1, 0)]),
+      Learned(
+        book: [
+          learning.held_active(1, 0),
+          learning.held_active(12, 0),
+          learning.held_active(22, 0),
+        ],
+        changes: [learning.held_active(1, 0)],
+      ),
       "the auto-learn tradeskill 22 is not counted",
     ),
     LearnRow(
@@ -300,7 +324,11 @@ pub fn a_hobby_or_auto_learn_tradeskill_is_neither_counted_nor_learned_test() ->
       "Runecrafting (flags 16) is learned at once, no trainer teaches it",
     ),
     LearnRow(
-      [on(12, 0), on(13, 0), on(2, 0)],
+      [
+        learning.held_active(12, 0),
+        learning.held_active(13, 0),
+        learning.held_active(2, 0),
+      ],
       1,
       2,
       Refused(reason: ReplacedNotTrainable),
@@ -330,10 +358,12 @@ pub fn a_relearn_of_a_dropped_tradeskill_keeps_its_experience_test() -> Nil {
   use <- owned_test.run(10_000)
   assert_learns([
     LearnRow(
-      [off(1, 500)],
+      [learning.held_inactive(1, 500)],
       1,
       0,
-      Learned(book: [on(1, 500)], changes: [on(1, 500)]),
+      Learned(book: [learning.held_active(1, 500)], changes: [
+        learning.held_active(1, 500),
+      ]),
       "a relearn sets the entry active and keeps its experience",
     ),
   ])
@@ -355,13 +385,24 @@ pub fn a_swap_charges_nothing_and_starts_no_wait_test() -> Nil {
     as "the tier the incoming entry reaches has a relearn cost the client shows"
   assert_learns([
     LearnRow(
-      [on(12, 0), on(13, 0), off(1, 28_206)],
+      [
+        learning.held_active(12, 0),
+        learning.held_active(13, 0),
+        learning.held_inactive(1, 28_206),
+      ],
       1,
       13,
-      Learned(book: [on(1, 28_206), on(12, 0), off(13, 0)], changes: [
-        off(13, 0),
-        on(1, 28_206),
-      ]),
+      Learned(
+        book: [
+          learning.held_active(1, 28_206),
+          learning.held_active(12, 0),
+          learning.held_inactive(13, 0),
+        ],
+        changes: [
+          learning.held_inactive(13, 0),
+          learning.held_active(1, 28_206),
+        ],
+      ),
       "the swap writes the two entries and nothing else",
     ),
   ])
@@ -373,7 +414,7 @@ pub fn a_third_tradeskill_is_refused_even_at_a_trainer_that_lists_one_tradeskill
   use <- owned_test.run(10_000)
   assert_learns([
     LearnRow(
-      [on(12, 0), on(13, 0)],
+      [learning.held_active(12, 0), learning.held_active(13, 0)],
       17,
       0,
       Refused(reason: AtMax),
@@ -401,20 +442,45 @@ pub fn a_book_measures_the_tier_its_experience_reaches_test() -> Nil {
   list.each(
     [
       #([], 1, 0, "no entry measures nothing"),
-      #([on(1, 0)], 1, 1, "0 experience is the first tier"),
-      #([on(1, 269)], 1, 1, "269 is one below the second tier"),
-      #([on(1, 270)], 1, 2, "270 reaches the second tier"),
-      #([on(1, 28_206)], 1, 5, "28206 reaches the fifth tier"),
-      #([on(1, 100_205)], 1, 5, "100205 is one below the sixth tier"),
-      #([on(1, 100_206)], 1, 6, "100206 reaches the sixth tier"),
+      #([learning.held_active(1, 0)], 1, 1, "0 experience is the first tier"),
       #(
-        [on(1, 4_294_967_295)],
+        [learning.held_active(1, 269)],
+        1,
+        1,
+        "269 is one below the second tier",
+      ),
+      #([learning.held_active(1, 270)], 1, 2, "270 reaches the second tier"),
+      #([learning.held_active(1, 28_206)], 1, 5, "28206 reaches the fifth tier"),
+      #(
+        [learning.held_active(1, 100_205)],
+        1,
+        5,
+        "100205 is one below the sixth tier",
+      ),
+      #(
+        [learning.held_active(1, 100_206)],
+        1,
+        6,
+        "100206 reaches the sixth tier",
+      ),
+      #(
+        [learning.held_active(1, 4_294_967_295)],
         1,
         6,
         "the count stops at the top row: the client does not cap it",
       ),
-      #([off(1, 28_206)], 1, 0, "an entry that is not active measures 0"),
-      #([on(99, 0)], 99, 0, "an id with no tier row measures 0"),
+      #(
+        [learning.held_inactive(1, 28_206)],
+        1,
+        0,
+        "an entry that is not active measures 0",
+      ),
+      #(
+        [learning.held_active(99, 0)],
+        99,
+        0,
+        "an id with no tier row measures 0",
+      ),
     ],
     fn(row) {
       let #(book, tradeskill_id, tier, why) = row

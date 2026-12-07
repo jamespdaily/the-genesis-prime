@@ -84,8 +84,8 @@ pub fn through_the_store(
   account_store_support.ask(store: stored.store, request: own)
 }
 
-/// What the stored character's next login finds.
-fn found(stored stored: Stored) -> store.WorldAnswer {
+/// What the stored character's next login finds, whole.
+pub fn found(stored stored: Stored) -> store.WorldAnswer {
   let assert ForWorld(answer) =
     account_store_support.ask(
       store: stored.store,
@@ -102,6 +102,13 @@ pub fn currencies_found(stored stored: Stored) -> List(store.HeldCurrency) {
   list.sort(currencies, fn(a, b) {
     int.compare(a.currency_type_id, b.currency_type_id)
   })
+}
+
+/// The tradeskill entries the stored character's next login finds, in tradeskill id order.
+pub fn tradeskills_found(stored stored: Stored) -> List(store.HeldTradeskill) {
+  let assert CharacterLoaded(tradeskills:, ..) = found(stored:)
+    as "the account's character loads"
+  tradeskills
 }
 
 /// The recipe ids the stored character's next login finds, in id order.

@@ -1,6 +1,7 @@
 %% What the health report reads from the runtime and no Gleam library gives: the counters, the
 %% logger handler's callback, the logger's own settings, the schedulers' wall time and the VM's
-%% memory, process count and uptime.
+%% memory, process count and uptime; and the look file's rename, which no library does without
+%% the node's file server (`rename/2`).
 %%
 %% The counters are one OTP `counters` reference of six slots that no process owns: every logging
 %% process adds to the first three, the sampler reads them and owns the other three.
@@ -16,7 +17,7 @@
 
 -export([new_counters/0, handler_id/0, log/2, counts/1, next_seq/1, next_generation/1,
          is_lost/1, set_lost/1, read_logger/2, install_handler/2, boot_error_text/2,
-         read_schedulers/0, enable_wall_time/0, vm/0, children/2]).
+         read_schedulers/0, enable_wall_time/0, vm/0, children/2, rename/2]).
 
 -define(WARNING, 1).
 -define(ERROR, 2).
@@ -215,4 +216,35 @@ children(Pid, BoundMs) ->
         _ -> {error, nil}
     catch
         exit:_ -> {error, nil}
+    end.
+
+%% The posix errors that simplifile's `FileError` has a constructor for, as atoms (the constructor
+%% `Eisdir` is the atom `eisdir`). Another error is `{unknown, Upper}`, as simplifile gives it
+%% (`simplifile_erl.erl`, `posix_result/1`, where this list is a private macro).
+-define(POSIX_ERRORS,
+        [eacces, eagain, ebadf, ebadmsg, ebusy, edeadlk, edeadlock, edquot, eexist, efault,
+         efbig, eftype, eintr, einval, eio, eisdir, eloop, emfile, emlink, emultihop,
+         enametoolong, enfile, enobufs, enodev, enolck, enolink, enoent, enomem, enospc, enosr,
+         enostr, enosys, enotblk, enotdir, enotsup, enxio, eopnotsupp, eoverflow, eperm, epipe,
+         erange, erofs, espipe, esrch, estale, etxtbsy, exdev]).
+
+%% Moves the file at `From` onto the name `To` in one step, and gives `{ok, nil}` or
+%% `{error, FileError}`. `simplifile:rename_file/2` calls `file:rename/2`, which asks the node's
+%% file server, so a mount that hangs would hold every file call of the node behind it; a raw
+%% write does not. `prim_file:rename/2` runs in the caller on a dirty IO thread, as a raw write
+%% does: measured on OTP 29.1.3 with `file_server_2` suspended, it returned while `file:rename/2`
+%% waited (`look_file_test`, "a write completes while the node's file server is held"). It is
+%% OTP's own module: the server's handler calls it (`file_server.erl:120-121`) after
+%% `file:rename/2` has asked the server (`file.erl:571-572`). It gives `ok` or `{error, Reason}`
+%% with an atom, which a path no string could hold (a NUL byte) also gives as `badarg`.
+rename(From, To) ->
+    case prim_file:rename(From, To) of
+        ok -> {ok, nil};
+        {error, Reason} when is_atom(Reason) -> {error, file_error(Reason)}
+    end.
+
+file_error(Reason) ->
+    case lists:member(Reason, ?POSIX_ERRORS) of
+        true -> Reason;
+        false -> {unknown, string:uppercase(atom_to_binary(Reason))}
     end.

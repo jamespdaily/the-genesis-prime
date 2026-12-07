@@ -16,6 +16,7 @@ import genesis_prime/data/message/item_flags_changed.{ItemFlagsChanged}
 import genesis_prime/data/message/movement_kind_4
 import genesis_prime/data/message/movement_path
 import genesis_prime/data/message/movement_timed_path
+import genesis_prime/data/message/professions_list
 import genesis_prime/data/message/quest_log
 import genesis_prime/data/message/replay_level_up.{ReplayLevelUp}
 import genesis_prime/data/message/reward_property_integer
@@ -168,6 +169,7 @@ pub fn the_schema_generates_one_module_for_each_message_and_record_and_the_clien
       "src/genesis_prime/data/message/dialog_responses_shown.gleam",
       "src/genesis_prime/data/message/disconnect_notice.gleam",
       "src/genesis_prime/data/message/disconnect_reason.gleam",
+      "src/genesis_prime/data/message/discovered_schematic.gleam",
       "src/genesis_prime/data/message/enter_world.gleam",
       "src/genesis_prime/data/message/experience_gained.gleam",
       "src/genesis_prime/data/message/fell_below_floor.gleam",
@@ -261,6 +263,8 @@ pub fn the_schema_generates_one_module_for_each_message_and_record_and_the_clien
       "src/genesis_prime/data/message/pong.gleam",
       "src/genesis_prime/data/message/pre_game_activity.gleam",
       "src/genesis_prime/data/message/premium_tier.gleam",
+      "src/genesis_prime/data/message/profession_entry.gleam",
+      "src/genesis_prime/data/message/professions_list.gleam",
       "src/genesis_prime/data/message/quest_abandon.gleam",
       "src/genesis_prime/data/message/quest_accept.gleam",
       "src/genesis_prime/data/message/quest_active.gleam",
@@ -631,6 +635,7 @@ fn generated_gaps() -> List(#(String, List(gap.Entry))) {
     #("movement_kind_4", movement_kind_4.gaps()),
     #("movement_path", movement_path.gaps()),
     #("movement_timed_path", movement_timed_path.gaps()),
+    #("professions_list", professions_list.gaps()),
     #("quest_log", quest_log.gaps()),
     #("reward_property_integer", reward_property_integer.gaps()),
     #("shared_item", shared_item.gaps()),
