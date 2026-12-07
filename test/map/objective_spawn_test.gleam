@@ -88,7 +88,7 @@ import support/collect_placement_support as collect
 import support/content_support
 import support/database_support
 import support/fixture_tables
-import support/planted_table.{Integer}
+import support/planted_table.{Float, Integer}
 import support/quest_support
 import tools/import_world_data
 import tools/owned_test
@@ -3683,12 +3683,15 @@ pub fn a_receiver_with_two_circles_stands_once_at_each_test() -> Nil {
   use <- owned_test.run(60_000)
   let tables = character_tables.content_tables()
   // Creature2 26071 is the only creature that receives Quest2 5860 and 5960 (circle 19614),
-  // 5959 (circle 19369) and 6789 (circle 38571), all in world 1387. 19614 and 19369 are 0.008 and
-  // 0.014 apart, so each is a circle of its own and a stand of its own.
+  // 5959 (circle 19369) and 6789 (circle 38571), all in world 1387. 19369 and 19614 are 0.008 m
+  // along x and 0.014 m along z apart, 0.016 m in all, each of radius 1 m: the creature that
+  // stands at 19369 stands inside 19614 too, so those two circles get one stand, at the lower
+  // id's centre. 38571 is 34.65 m from 19369, so it gets a stand of its own.
   let placed = collect.placed_in(tables:, worlds: [world, 1387])
   let rows = stood_in(placed:, creature: 26_071, world_id: 1387)
-  assert list.length(rows) == 3 as "one stand for each of the three circles"
-  list.each([19_614, 19_369, 38_571], fn(circle_id) {
+  assert list.length(rows) == 2
+    as "one stand for the two circles that lie within a radius of each other, one for the circle apart"
+  list.each([19_369, 38_571], fn(circle_id) {
     let circle = the_marker_of(tables:, marker_id: circle_id)
     assert list.count(rows, fn(row) {
         stands_at(
@@ -3701,8 +3704,59 @@ pub fn a_receiver_with_two_circles_stands_once_at_each_test() -> Nil {
       == 1
       as { "once at circle " <> int.to_string(circle_id) }
   })
-  assert list.length(list.unique(numbers_of(rows))) == 3
+  let near = the_marker_of(tables:, marker_id: 19_614)
+  assert list.all(rows, fn(row) {
+    !stands_at(row, x: near.position0, y: near.position1, z: near.position2)
+  })
+    as "no stand at circle 19614's own centre"
+  assert list.any(rows, fn(row) { inside(row:, circle: near) })
+    as "the stand of 19369 is inside circle 19614, which Quest2 5860 and 5960 name"
+  assert list.length(list.unique(numbers_of(rows))) == 2
     as "each stand has an id of its own"
+}
+
+pub fn a_receiver_stands_once_for_circles_within_the_later_circles_radius_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = character_tables.content_tables()
+  // WorldLocation2 19614 (radius 1) is moved along x from 19369's centre by a gap, with the
+  // same z; Creature2 26071's stands in world 1387 are then counted. A gap of exactly the
+  // radius puts 19369's centre on the edge of circle 19614, which is inside it; a gap a
+  // millimetre beyond (rounded to the 32-bit float a position is) is outside it.
+  let first = the_marker_of(tables:, marker_id: 19_369)
+  let second = the_marker_of(tables:, marker_id: 19_614)
+  let stands_when_apart_by = fn(gap: Float) {
+    use changed <- fixture_tables.changed(
+      table: "WorldLocation2",
+      id: 19_614,
+      with: [
+        #("position0", Float(first.position0 +. gap)),
+        #("position2", Float(first.position2)),
+      ],
+    )
+    let tables = character_tables.content_over(tables: changed)
+    let placed = collect.placed_in(tables:, worlds: [world, 1387])
+    stood_in(placed:, creature: 26_071, world_id: 1387)
+  }
+  let moved = fn(rows: List(Row), gap: Float) {
+    list.count(rows, fn(row) {
+      stands_at(
+        row,
+        x: first.position0 +. gap,
+        y: second.position1,
+        z: first.position2,
+      )
+    })
+  }
+  let on_the_edge = stands_when_apart_by(second.radius)
+  assert list.length(on_the_edge) == 2
+    as "a circle whose centre is a radius from the first stands no creature of its own"
+  assert moved(on_the_edge, second.radius) == 0
+    as "none at the moved circle's centre"
+  let beyond = stands_when_apart_by(second.radius +. 0.001)
+  assert list.length(beyond) == 3
+    as "a circle a millimetre farther than its radius stands one"
+  assert moved(beyond, second.radius +. 0.001) == 1
+    as "at the moved circle's centre"
 }
 
 pub fn an_alternate_receiver_circle_gets_no_stand_and_is_a_stated_gap_test() -> Nil {
@@ -3733,18 +3787,18 @@ pub fn an_alternate_receiver_circle_gets_no_stand_and_is_a_stated_gap_test() -> 
 pub fn a_lone_receiver_stands_at_the_circle_centre_facing_as_the_circle_in_a_second_world_test() -> Nil {
   use <- owned_test.run(60_000)
   let tables = character_tables.content_tables()
-  // WorldLocation2 19614: world 1387, zone 2599, (-2703.21411, -1326.28528, -5989.8125), radius
-  // 1, facing (0, 0.984744, 0, 0.174007). Only Creature2 26071 stands at it.
+  // WorldLocation2 19369: world 1387, zone 2599, (-2703.20605, -1326.28528, -5989.82666), radius
+  // 1, facing (0, 0.993351, 0, 0.115122). Only Creature2 26071 stands at it.
   let placed = collect.placed_in(tables:, worlds: [world, 1387])
-  let circle = the_marker_of(tables:, marker_id: 19_614)
+  let circle = the_marker_of(tables:, marker_id: 19_369)
   assert circle.world_id == 1387 && circle.world_zone_id == 2599
   let assert [row] =
     list.filter(stood_in(placed:, creature: 26_071, world_id: 1387), fn(row) {
-      stands_at(row, x: -2703.21411, y: -1326.28528, z: -5989.8125)
+      stands_at(row, x: -2703.20605, y: -1326.28528, z: -5989.82666)
     })
-    as "one stand at the centre of 19614"
+    as "one stand at the centre of 19369"
   assert row.area_id == 2599 as "in the circle's zone"
-  assert close(row.rotation_x, 2.0 *. maths.atan2(0.984744, 0.174007))
+  assert close(row.rotation_x, 2.0 *. maths.atan2(0.993351, 0.115122))
     as "facing as the circle's quaternion"
   assert row.world_id == 1387
 }
@@ -3951,10 +4005,23 @@ pub fn the_416_quests_of_the_scope_each_have_a_stand_or_a_named_skip_test() -> N
         |> order.break_tie(int.compare(a.id, b.id))
       })
       |> list.first
-    let stands =
-      list.any(placed.stand_rows, fn(row: Row) {
+    let stands_in_the_circle =
+      list.count(placed.stand_rows, fn(row: Row) {
         row.creature_id == chosen.id && inside(row:, circle:)
       })
+    assert stands_in_the_circle <= 1
+      as {
+        "quest "
+        <> int.to_string(quest.id)
+        <> " has "
+        <> int.to_string(stands_in_the_circle)
+        <> " stands of creature "
+        <> int.to_string(chosen.id)
+        <> " in its circle "
+        <> int.to_string(circle.id)
+        <> ", not one"
+      }
+    let stands = stands_in_the_circle == 1
     let named_skip =
       list.any(placed.stand_skipped, fn(skip) {
         skip.objective_id == quest.id
@@ -3977,8 +4044,8 @@ pub fn the_416_quests_of_the_scope_each_have_a_stand_or_a_named_skip_test() -> N
   })
   let computed =
     list.filter(placed.stand_rows, fn(row: Row) { row.world_id != world })
-  assert list.length(computed) == 255
-    as "255 stands (world, creature, circle) outside World 3460"
+  assert list.length(computed) == 253
+    as "253 stands (world, creature, circle) outside World 3460, the circles within a radius of an earlier one of the creature left out"
 }
 
 pub fn no_computed_stand_duplicates_a_creature_a_stored_row_serves_in_its_world_test() -> Nil {
@@ -4538,19 +4605,20 @@ pub fn a_collect_marker_with_no_worldlocation2_row_is_skipped_and_reported_test(
 }
 
 /// The creatures the tests below name by objective kind, over the content tables
-/// (`table_rows -- QuestObjective 21296 21290 1892 4202 8866 4570 21347 4511`): the type 2
+/// (`table_rows -- QuestObjective 21296 21290 1892 4202 4570 21347 4511`): the type 2
 /// objective 21296 names the boss 73499; the type 8 objective 21290 the group 14356's 73492 and
-/// 73567; the type 16 objective 1892 the group 307's 5006 and 5007; the type 5 objectives 4202
-/// and 8866, when the kill table holds them, their reward panes' groups 7873 (9612) and 5256
-/// (26037); the type 3 talk 21347
+/// 73567; the type 16 objective 1892 the group 307's 5006 and 5007; the type 5 objective 4202,
+/// when the kill table holds it, its reward pane's group 7873 (9612); the type 3 talk 21347
 /// Creature2 74778; Creature2 73463 links the click objective 4813 and Creature2 11277 the
-/// collect objective 4511; the type 15 objective 4570 names 10709 and 1890 names 4976.
+/// collect objective 4511; the type 15 objective 4570 names 10709 and 1890 names 4976. The
+/// receivers it names are those of the worlds the `stored` rows are in.
 fn named_over(
   tables tables: store.Tables,
   kills kills: Set(Int),
   clicks clicks: Set(Int),
+  stored stored: List(Row),
 ) -> Set(Int) {
-  objective_spawn.named_creatures(tables:, kills:, clicks:)
+  objective_spawn.named_creatures(tables:, kills:, clicks:, stored:)
 }
 
 pub fn named_creatures_lists_what_each_objective_kind_names_test() -> Nil {
@@ -4559,8 +4627,9 @@ pub fn named_creatures_lists_what_each_objective_kind_names_test() -> Nil {
   let named =
     named_over(
       tables:,
-      kills: set.from_list([4202, 8866]),
+      kills: set.from_list([4202]),
       clicks: set.from_list([16_170]),
+      stored: [],
     )
   let missing = fn(creatures) {
     list.filter(creatures, fn(creature) { !set.contains(named, creature) })
@@ -4569,7 +4638,7 @@ pub fn named_creatures_lists_what_each_objective_kind_names_test() -> Nil {
     as "a type 2 objective names its creature and a type 8 objective its group's"
   assert missing([5006, 5007]) == []
     as "a type 16 objective names its group's creatures"
-  assert missing([9612, 26_037]) == []
+  assert missing([9612]) == []
     as "a type 5 objective of the kill table names its reward pane group's creatures"
   assert missing([juro]) == [] as "a talk objective names its creature"
   assert missing([mine]) == []
@@ -4579,13 +4648,38 @@ pub fn named_creatures_lists_what_each_objective_kind_names_test() -> Nil {
   assert missing([51_440]) == []
     as "the creature of the click objective 16170 and of the kill 10256 is named"
   let without_the_table =
-    named_over(tables:, kills: set.new(), clicks: set.new())
-  // 9612 receives quests, so a receiver names it whether or not the table holds 4202; the pane
-  // of 8866 (group 5256, creature 26037) has no receiver.
-  assert !set.contains(without_the_table, 26_037)
+    named_over(tables:, kills: set.new(), clicks: set.new(), stored: [])
+  assert !set.contains(without_the_table, 9612)
     as "the kill table's objective names its pane's group only when the table holds it"
   assert !set.contains(named, 4976) && !set.contains(named, 10_709)
     as "types 15 and 46 set the kill result in the client, but placement reads neither, so neither names a creature here"
+}
+
+/// Quest2 4294's receiver circle (WorldLocation2 12817) is in World 51, and Creature2 17364 and
+/// 34936 each receive one quest, so 17364 is the receiver the placement stands there. The
+/// creature is named only when a stored spawn is in World 51: a receiver in a world with none
+/// never stands, so nothing reads its name or guesses its attack.
+pub fn a_receiver_is_named_only_in_a_world_that_holds_a_stored_spawn_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = character_tables.content_tables()
+  let named_with = fn(worlds: List(Int)) {
+    named_over(
+      tables:,
+      kills: set.new(),
+      clicks: set.new(),
+      stored: list.index_map(worlds, fn(world_id, index) {
+        stored(tables:, id: index + 1, creature_id: filler, world_id:)
+      }),
+    )
+  }
+  assert set.contains(named_with([22, 51]), 17_364)
+    as "a receiver of a world that holds a stored spawn is named"
+  assert !set.contains(named_with([22]), 17_364)
+    as "a receiver of a world with no stored spawn is not named"
+  assert !set.contains(named_with([]), 17_364)
+    as "with no stored spawn in any world no receiver is named"
+  assert !set.contains(named_with([22, 51]), 34_936)
+    as "the other creature that receives the quest is not named: the placement stands one receiver for it"
 }
 
 pub fn placement_and_the_guess_read_the_same_named_creatures_test() -> Nil {
@@ -4593,19 +4687,20 @@ pub fn placement_and_the_guess_read_the_same_named_creatures_test() -> Nil {
   let tables = character_tables.content_tables()
   let kills = set.from_list([4202])
   let clicks = set.from_list([16_170])
+  let stored = [
+    stored(tables:, id: 1, creature_id: filler, world_id: world),
+    stored(tables:, id: 2, creature_id: filler, world_id: 22),
+    stored(tables:, id: 3, creature_id: filler, world_id: 426),
+  ]
   let placed =
     placed_with_tables(
       tables:,
-      stored: [
-        stored(tables:, id: 1, creature_id: filler, world_id: world),
-        stored(tables:, id: 2, creature_id: filler, world_id: 22),
-        stored(tables:, id: 3, creature_id: filler, world_id: 426),
-      ],
+      stored:,
       factions: creature_faction.none(),
       kills:,
       clicks:,
     )
-  let named = named_over(tables:, kills:, clicks:)
+  let named = named_over(tables:, kills:, clicks:, stored:)
   let creatures = fn(rows: List(Row)) {
     list.map(rows, fn(row) { row.creature_id })
   }

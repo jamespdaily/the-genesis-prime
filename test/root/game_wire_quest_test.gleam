@@ -539,16 +539,14 @@ pub fn twelve_bots_on_fresh_servers_match_the_baseline_and_the_medic_reaches_the
   // stand-in alone) before it is accepted: Quest2 3781 names no receiver circle, only an
   // alternate one (WorldLocation2 12354), which gets no stand, so its receivers (Creature2
   // 12959 and 16622) stand in this world only at the receiver circle of quest 3487, and no
-  // unit of them stands within sight of the bot at 3781. Each Dominion row plays quest 5868
-  // now that its receivers stand at its receiver circle (Creature2 26072, 26199, 26200 and
-  // 30240 had no spawn row before), finishes the run, and finishes at least 3 quests after
-  // the landing. Its only aside is quest 5856, set aside before it is accepted: Creature2 26025, its receiver, has the
+  // unit of them stands within sight of the bot at 3781. Each Dominion row plays quest 5868,
+  // whose receivers (Creature2 26072, 26199, 26200 and 30240) stand at its receiver circle,
+  // finishes the run, and finishes at least 3 quests after the landing. Its only aside is
+  // quest 5856, set aside before it is accepted: Creature2 26025, its receiver, has the
   // visibility prerequisite 9208 (types 68 and 6 on quest 5868, each comparison 2 "not
   // found", values 0 and 3), which holds while objective 0 of 5868 is not done, and the
   // plan plays 5868 first, so 26025 leaves the bot's sight once the bot has pressed 5868's
-  // first objective (the map's `UnitUnseen` for the unit, right after the press). Before the
-  // receivers stood, 5868 was set aside up front and the bot played 5856 and 5857 while 26025
-  // was in sight, which is why the Warrior and the Stalker end at level 3 instead of 4.
+  // first objective (the map's `UnitUnseen` for the unit, right after the press).
   // Quest 8967 completes without being taken (Quest2 flags bit 0) and Creature2 51101
   // ("Suspicious Pile of Rocks - Quest Giver Q8967 - Levian Bay - KLW") gives and receives it:
   // the bot turns it in at once, and does not set it aside. A quest the server
@@ -570,7 +568,7 @@ pub fn twelve_bots_on_fresh_servers_match_the_baseline_and_the_medic_reaches_the
         assert sets_aside(5868) == []
           as {
             row.key
-            <> " plays quest 5868: its receivers stand at its receiver circle, so the bot no longer sets it aside"
+            <> " plays quest 5868: its receivers stand at its receiver circle, so the bot does not set it aside"
           }
         assert sets_aside(8967) == []
           as { row.key <> " does not set aside quest 8967" }

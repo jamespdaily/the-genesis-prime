@@ -701,7 +701,12 @@ pub fn kinds_of_rows(
       auto_attack_rows:,
       retail_rows:,
       spawn_rows:,
-      named: objective_spawn.named_creatures(tables:, kills:, clicks:),
+      named: objective_spawn.named_creatures(
+        tables:,
+        kills:,
+        clicks:,
+        stored: spawn_rows,
+      ),
       factions:,
     )
   #(
@@ -845,6 +850,7 @@ fn spawn_coverage_kinds(
         checked: objectives,
         table: click_objective.table,
       ),
+      stored: rows,
     )
   case
     creature_names.read(

@@ -716,6 +716,7 @@ pub fn named_creatures(
   tables tables: table_store.Tables,
   kills kills: Set(Int),
   clicks clicks: Set(Int),
+  stored _stored: List(Row),
 ) -> Set(Int) {
   let killed = combatant.kill_named(tables:, kills:)
   let clicked =

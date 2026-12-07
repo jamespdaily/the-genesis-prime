@@ -246,10 +246,11 @@ pub fn every_receiver_circle_that_stands_has_its_ground_square_read_or_a_stated_
   use <- unitest.tag("gaps")
   let tables = character_tables.content_tables()
   // The circles Quest2's WorldLocation2IdReceiver gives the receivers that stand outside World
-  // 3460 in the fixture: 13029 and 12817 (world 51), 51457 (world 22), 19614, 19369 and 38571
-  // (world 1387), 29526 (world 426) and 40355 (world 990). Each world holds one stored row at
-  // (0, 0), whose own square is the only one a stored row needs.
-  let circles = [13_029, 12_817, 51_457, 19_614, 19_369, 38_571, 29_526, 40_355]
+  // 3460 in the fixture: 13029 and 12817 (world 51), 51457 (world 22), 19369 and 38571 (world
+  // 1387), 29526 (world 426) and 40355 (world 990); 19614 (world 1387) lies within a radius of
+  // 19369, so its receiver stands at 19369 and its own square is not asked for. Each world holds
+  // one stored row at (0, 0), whose own square is the only one a stored row needs.
+  let circles = [13_029, 12_817, 51_457, 19_369, 38_571, 29_526, 40_355]
   let rows =
     collect.holding_spawns_in(tables:, worlds: [3460, 51, 22, 1387, 426, 990])
   let square_of = fn(circle_id) {
@@ -287,7 +288,7 @@ pub fn every_receiver_circle_that_stands_has_its_ground_square_read_or_a_stated_
     )
     as "a circle's missing ground file does not refuse the load"
   assert !has_square(without, 13_029) as "the circle with no file has no square"
-  assert has_square(without, 19_614) as "the other circles keep theirs"
+  assert has_square(without, 19_369) as "the other circles keep theirs"
   assert list.any(objective_spawn.gaps(), fn(entry) {
     string.contains(entry.missing, "no ground file")
   })

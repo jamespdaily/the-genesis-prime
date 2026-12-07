@@ -346,22 +346,31 @@ pub fn a_hand_in_at_a_newly_stood_receiver_completes_the_quest_test() -> Nil {
   use <- owned_test.run(60_000)
   // Quest2 5860 is received by Creature2 26071 alone and gives no reward choice, and its circle
   // (WorldLocation2 19614) is in World 1387, where the server stands the creature once a stored
-  // row holds the world. The client's turn-in (`opcode.0x35d`, the one `quest_turn_in` reads)
-  // names a creature's reach and its Creature2 row and has no check against the circle, so a
-  // player 1.0 from the stood creature's edge, with the quest Achieved, completes it.
+  // row holds the world. WorldLocation2 19369, 0.016 m from 19614's centre and of radius 1 m
+  // too, comes first, so the creature stands at 19369's centre, inside 19614. The client's
+  // turn-in (`opcode.0x35d`, the one `quest_turn_in` reads) names a creature's reach and its
+  // Creature2 row and has no check against the circle, so a player 1.0 from the stood creature's
+  // edge, with the quest Achieved, completes it.
   let tables = character_tables.content_tables()
   let placed = collect.placed_in(tables:, worlds: [3460, 1387])
-  let assert Ok(circle) =
+  let assert Ok(stands_for) =
+    world_location2.get(tables:, id: WorldLocation2Id(19_369))
+    as "the fixture holds the circle the creature stands at"
+  let assert Ok(named) =
     world_location2.get(tables:, id: WorldLocation2Id(19_614))
-    as "the fixture holds the circle"
+    as "the fixture holds the circle Quest2 5860 names"
   let assert [stand] =
     list.filter(placed.stand_rows, fn(row) {
       row.creature_id == 26_071
       && row.world_id == 1387
-      && float.absolute_value(row.x -. circle.position0) <. 0.01
-      && float.absolute_value(row.z -. circle.position2) <. 0.01
+      && float.absolute_value(row.x -. stands_for.position0) <. 0.001
+      && float.absolute_value(row.z -. stands_for.position2) <. 0.001
     })
-    as "the receiver stands once at the circle's centre in World 1387"
+    as "the receiver stands once at the centre of circle 19369 in World 1387"
+  let across = stand.x -. named.position0
+  let down = stand.z -. named.position2
+  assert across *. across +. down *. down <=. named.radius *. named.radius
+    as "the stand is inside the circle the quest names"
   let standing_at = fn(gap: Float) {
     place_support.at(
       world_id: 1387,

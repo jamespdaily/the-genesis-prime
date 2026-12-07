@@ -535,6 +535,7 @@ fn read(
         checked: objectives,
         table: click_objective.table,
       ),
+      stored: rows,
     )
   use names <- result.try(
     creature_names.read(
