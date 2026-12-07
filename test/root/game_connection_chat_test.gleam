@@ -3,6 +3,7 @@
 //// client's messages built by `game_client`. These tests cover chat: the
 //// speaker, the zone and the whisper.
 
+import character/world_entry_support
 import genesis_prime/character/ability/limited_action_set
 import genesis_prime/connection/connection as game_connection
 import genesis_prime/connection/state as connection_state
@@ -484,25 +485,25 @@ pub fn the_whisper_numbers_count_for_the_connections_life_across_a_camp_and_a_ne
       taken:,
       outcome: step.Answer(
         FromStore(
-          ForWorld(
-            CharacterLoaded(
-              game_connection_support.world_character(),
-              character_support.epoch(1),
-              None,
-              None,
-              [],
-              [],
-              [],
-              [],
-              limited_action_set.rows(saved: limited_action_set.none()),
-              [],
-              [],
-              reward_tracks: [],
-              bind_point_id: 0,
-              account_currencies: [],
-              tradeskills: [],
-            ),
-          ),
+          ForWorld(CharacterLoaded(
+            game_connection_support.world_character(),
+            character_support.epoch(1),
+            None,
+            None,
+            [],
+            [],
+            [],
+            [],
+            limited_action_set.rows(saved: limited_action_set.none()),
+            [],
+            [],
+            reward_tracks: [],
+            bind_point_id: 0,
+            account_currencies: [],
+            tradeskills: [],
+            rest_experience: 0,
+            saved_at_unix_ms: world_entry_support.saved_at_entry(),
+          )),
         ),
       ),
     )

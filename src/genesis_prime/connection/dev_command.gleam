@@ -504,6 +504,7 @@ fn raised(
         Progress(
           experience: character.experience,
           level: character.loaded.level,
+          rest_experience: character.rest_experience,
         )
       case
         experience.raised(

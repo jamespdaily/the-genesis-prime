@@ -270,10 +270,13 @@ pub fn quest_log_rows_1_test() -> Nil {
 fn credited_to(level level: Int, rose rose: Bool) -> character_message.Message {
   character_message.Credited(
     credited: Credited(
-      progress: Progress(experience: 3000, level:),
+      progress: Progress(experience: 3000, level:, rest_experience: 0),
       effects: case rose {
-        True -> [GainSent(gain: 5, kind: 2, unit_id: 7), LevelRose(level:)]
-        False -> [GainSent(gain: 5, kind: 2, unit_id: 7)]
+        True -> [
+          GainSent(gain: 5, rest: 0, kind: 2, unit_id: 7),
+          LevelRose(level:),
+        ]
+        False -> [GainSent(gain: 5, rest: 0, kind: 2, unit_id: 7)]
       },
     ),
   )
@@ -517,9 +520,9 @@ pub fn experience_flow_rows_1_test() -> Nil {
         0,
         character_message.Credited(
           credited: Credited(
-            progress: Progress(experience: 655, level: 2),
+            progress: Progress(experience: 655, level: 2, rest_experience: 0),
             effects: [
-              GainSent(gain: 5, kind: 2, unit_id: 7),
+              GainSent(gain: 5, rest: 0, kind: 2, unit_id: 7),
               LevelRose(level: 2),
             ],
           ),
@@ -603,9 +606,9 @@ fn properties_of_a_rise(
         0,
         character_message.Credited(
           credited: Credited(
-            progress: Progress(experience: 3000, level: to),
+            progress: Progress(experience: 3000, level: to, rest_experience: 0),
             effects: [
-              GainSent(gain: 5, kind: 2, unit_id: 7),
+              GainSent(gain: 5, rest: 0, kind: 2, unit_id: 7),
               LevelRose(level: to),
             ],
           ),

@@ -676,6 +676,7 @@ pub fn entry_answered(
           visibility: session.settings.visibility,
           spawns: session.settings.loaded_spawns,
           origin: origin_of(session:, now:),
+          now:,
         )
       {
         Ok(world_entry.Join(state:, effects:))

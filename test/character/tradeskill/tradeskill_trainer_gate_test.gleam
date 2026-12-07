@@ -117,7 +117,7 @@ pub fn a_trainer_click_after_the_level_rises_to_10_opens_the_window_test() -> Ni
       now: world_entry_support.now(),
       message: character_message.Credited(
         credited: Credited(
-          progress: Progress(experience: ten, level: 10),
+          progress: Progress(experience: ten, level: 10, rest_experience: 0),
           effects: [LevelRose(level: 10)],
         ),
       ),

@@ -78,6 +78,9 @@ pub type State {
     trainer: Option(tradeskill_trainer.Opened),
     buyback: Buyback,
     experience: Int,
+    /// The rested experience pool the character holds: the accrual at entry, less what kills took
+    /// (genesis_prime/character/experience).
+    rest_experience: Int,
     quests: QuestLog,
     action_sets: limited_action_set.Saved,
     /// The crafting recipes the character has learned, TradeskillSchematic2 ids
@@ -252,9 +255,11 @@ pub fn save(
   saves saves: Saves,
   account_id account_id: AccountId,
   character_id character_id: CharacterId,
+  saved_at_unix_ms saved_at_unix_ms: Int,
   place place: Place,
   health health: Option(Int),
   experience experience: Int,
+  rest_experience rest_experience: Int,
   level level: Int,
   quests quests: List(QuestRow),
   action_sets action_sets: ActionSets,
@@ -267,9 +272,11 @@ pub fn save(
       character_id:,
       session_epoch: saves.session_epoch,
       save_sequence:,
+      saved_at_unix_ms:,
       place:,
       health:,
       experience:,
+      rest_experience:,
       level:,
       quests:,
       action_sets:,

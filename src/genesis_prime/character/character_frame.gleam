@@ -106,10 +106,13 @@ pub fn buyback_list_frame(
 }
 
 /// 0x1ac of the source `kind` (2 a kill, 3 a quest): the client adds `gain` to its
-/// experience, with no rest experience used and nothing of the third amount, and names the
-/// unit that gave it (`opcode.0x1ac`, `opcode.0x1ac.fields`, `opcode.0x1ac.kinds`).
+/// experience, which is the base experience and the `rest` part in all, takes `rest` from the
+/// rest pool it keeps, and reads nothing of the third value (the Signature part, 0 until
+/// signature bonuses are served); it names the unit that gave it (`opcode.0x1ac`,
+/// `opcode.0x1ac.fields`, `opcode.0x1ac.kinds`).
 pub fn experience_gained_frame(
   gain gain: Int,
+  rest rest: Int,
   kind kind: Int,
   unit_id unit_id: Int,
 ) -> Frame {
@@ -117,7 +120,7 @@ pub fn experience_gained_frame(
     bit_stream.must(
       ExperienceGained(
         experience: gain,
-        rest_experience_used: 0,
+        rest_experience_used: rest,
         bonus_experience: 0,
         source_kind: kind,
         source_unit_id: unit_id,
