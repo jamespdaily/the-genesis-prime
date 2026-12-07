@@ -342,6 +342,16 @@ pub fn change(database database: String, sql sql: String) -> Nil {
   Nil
 }
 
+/// The SQL text that reads the id of the creature's one drop list, for a statement that names a
+/// list (`creature_drop.list_id`). A migrated database holds lists of its own (the Coldburrow
+/// Xenobreeder's), so the list a test inserts does not take id 1; a creature with two lists
+/// fails the statement.
+pub fn list_of(creature creature: Int) -> String {
+  "(select id from creature_drop_list where creature_id = "
+  <> int.to_string(creature)
+  <> ")"
+}
+
 /// The text Postgres refused the statement with, or fails the test when it ran.
 pub fn refused(
   database database: String,

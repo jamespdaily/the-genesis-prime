@@ -60,6 +60,22 @@ fn a_list(
   <> ")"
 }
 
+/// An insert of a row of creature 101's list: the arguments are SQL text, kills, source, item and
+/// drops. The list is read by its creature, since a migrated database holds a list of its own.
+fn a_drop(
+  kills: String,
+  source: String,
+  item: String,
+  drops: String,
+) -> String {
+  "insert into creature_drop (list_id, kills, source, item2_id, drops) values ("
+  <> string.join(
+    [content_support.list_of(creature: 101), kills, source, item, drops],
+    ", ",
+  )
+  <> ")"
+}
+
 pub fn the_drop_tables_refuse_what_their_checks_name_test() -> Nil {
   use <- owned_test.run(60_000)
   let database = database_support.new_database(on: database_support.shared())
@@ -73,7 +89,7 @@ pub fn the_drop_tables_refuse_what_their_checks_name_test() -> Nil {
   )
   content_support.change(
     database:,
-    sql: "insert into creature_drop (list_id, kills, source, item2_id, drops) values (1, 10, 'server_choice', 5001, 3)",
+    sql: a_drop("10", "'server_choice'", "5001", "3"),
   )
   let lists = [
     #(
@@ -216,31 +232,28 @@ pub fn the_drop_tables_refuse_what_their_checks_name_test() -> Nil {
   let rows = [
     #(
       "creature_drop_drops_is_within_kills",
-      "insert into creature_drop (list_id, kills, source, item2_id, drops) values (1, 10, 'server_choice', 5002, 0)",
+      a_drop("10", "'server_choice'", "5002", "0"),
     ),
     #(
       "creature_drop_drops_is_within_kills",
-      "insert into creature_drop (list_id, kills, source, item2_id, drops) values (1, 10, 'server_choice', 5002, 11)",
+      a_drop("10", "'server_choice'", "5002", "11"),
     ),
     #(
       "creature_drop_list_has_this_kills_and_source",
-      "insert into creature_drop (list_id, kills, source, item2_id, drops) values (1, 9, 'server_choice', 5002, 3)",
+      a_drop("9", "'server_choice'", "5002", "3"),
     ),
-    #(
-      "creature_drop_pkey",
-      "insert into creature_drop (list_id, kills, source, item2_id, drops) values (1, 10, 'server_choice', 5001, 3)",
-    ),
+    #("creature_drop_pkey", a_drop("10", "'server_choice'", "5001", "3")),
     #(
       "creature_drop_item2_id_is_positive",
-      "insert into creature_drop (list_id, kills, source, item2_id, drops) values (1, 10, 'server_choice', 0, 3)",
+      a_drop("10", "'server_choice'", "0", "3"),
     ),
     #(
       "creature_drop_list_has_this_kills_and_source",
-      "insert into creature_drop (list_id, kills, source, item2_id, drops) values (1, 10, 'retail_record', 5002, 3)",
+      a_drop("10", "'retail_record'", "5002", "3"),
     ),
     #(
       "creature_drop_source_is_a_content_source",
-      "insert into creature_drop (list_id, kills, source, item2_id, drops) values (1, 10, 'nowhere', 5002, 3)",
+      a_drop("10", "'nowhere'", "5002", "3"),
     ),
   ]
   let runs = [
@@ -358,7 +371,20 @@ pub fn the_load_query_reads_unretired_lists_in_creature_and_item_order_test() ->
       as "the load's query ran"
     rows
   }
-  assert read() == [] as "an empty table reads as no lists"
+  // the migrated database holds the Xenobreeder's list (migration 0072), the table's list 1, and
+  // the lists below take the ids 2 to 5
+  let xenobreeder = [
+    creature_drop.Row(36_884, 1, 126, False, Some(6954), Some(83)),
+    creature_drop.Row(36_884, 1, 126, False, Some(8195), Some(12)),
+    creature_drop.Row(36_884, 1, 126, False, Some(14_516), Some(23)),
+    creature_drop.Row(36_884, 1, 126, False, Some(50_806), Some(4)),
+    creature_drop.Row(36_884, 1, 126, False, Some(50_848), Some(1)),
+    creature_drop.Row(36_884, 1, 126, False, Some(50_867), Some(1)),
+    creature_drop.Row(36_884, 1, 126, False, Some(50_882), Some(1)),
+    creature_drop.Row(36_884, 1, 126, False, Some(51_172), Some(1)),
+  ]
+  assert read() == xenobreeder
+    as "a database no test has added to reads the Xenobreeder's list and no other"
   content_support.change(
     database:,
     sql: "insert into retail_drop_import (input_sha256, lists_added, lists_retired, lists_kept) values (repeat('a', 64), 1, 0, 0)",
@@ -368,19 +394,20 @@ pub fn the_load_query_reads_unretired_lists_in_creature_and_item_order_test() ->
   content_support.change(
     database:,
     sql: "insert into creature_drop_list (creature_id, kills, page_url, captured, source, import_id, retired_by_import) values (200, 10, 'old', '20170902095552', 'retail_record', 1, 1);
-insert into creature_drop (list_id, kills, source, item2_id, drops) values (1, 10, 'retail_record', 7, 1);
+insert into creature_drop (list_id, kills, source, item2_id, drops) values (currval(pg_get_serial_sequence('creature_drop_list', 'id')), 10, 'retail_record', 7, 1);
 insert into creature_drop_list (creature_id, kills, page_url, captured, source) values (200, 20, 'new', '20170902095552', 'server_choice');
-insert into creature_drop (list_id, kills, source, item2_id, drops) values (2, 20, 'server_choice', 9, 5);
+insert into creature_drop (list_id, kills, source, item2_id, drops) values (currval(pg_get_serial_sequence('creature_drop_list', 'id')), 20, 'server_choice', 9, 5);
 insert into creature_drop_list (creature_id, kills, page_url, captured, source) values (100, 10, 'u', '20170902095552', 'server_choice');
-insert into creature_drop (list_id, kills, source, item2_id, drops) values (3, 10, 'server_choice', 8, 2), (3, 10, 'server_choice', 6, 4);
+insert into creature_drop (list_id, kills, source, item2_id, drops) values (currval(pg_get_serial_sequence('creature_drop_list', 'id')), 10, 'server_choice', 8, 2), (currval(pg_get_serial_sequence('creature_drop_list', 'id')), 10, 'server_choice', 6, 4);
 insert into creature_drop_list (creature_id, kills, page_url, captured, source) values (150, 10, 'u', '20170902095552', 'server_choice');",
   )
   assert read()
     == [
-      creature_drop.Row(100, 3, 10, False, Some(6), Some(4)),
-      creature_drop.Row(100, 3, 10, False, Some(8), Some(2)),
-      creature_drop.Row(150, 4, 10, False, None, None),
-      creature_drop.Row(200, 2, 20, False, Some(9), Some(5)),
+      creature_drop.Row(100, 4, 10, False, Some(6), Some(4)),
+      creature_drop.Row(100, 4, 10, False, Some(8), Some(2)),
+      creature_drop.Row(150, 5, 10, False, None, None),
+      creature_drop.Row(200, 3, 20, False, Some(9), Some(5)),
+      ..xenobreeder
     ]
-    as "creature then item order; the retired list's row is not read; a list with no row comes back with no item"
+    as "creature then item order, the Xenobreeder's rows last; the retired list's row is not read; a list with no row comes back with no item"
 }

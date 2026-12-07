@@ -114,9 +114,21 @@ fn load() -> WorldContent {
   load_with(fn(_database) { Nil })
 }
 
-fn load_with(after_import: fn(String) -> Nil) -> WorldContent {
+/// A database of its own, not shared, with the world database's spawn file imported.
+pub fn imported_database() -> String {
   let assert Ok(world_data) = envoy.get("GENESIS_WORLD_DATA")
     as "the guard saw GENESIS_WORLD_DATA"
+  let database = database_support.new_database(on: database_support.shared())
+  let assert Ok(_) =
+    import_world_data.import_spawns(
+      db: content_support.connect(database:),
+      folder: world_data,
+    )
+    as "the world database imports"
+  database
+}
+
+fn load_with(after_import: fn(String) -> Nil) -> WorldContent {
   let terrain = terrain_support.real_folder()
   // The client's tables are built on the first call of the run (`database_support.once`), minutes
   // on a slow machine, and are no part of the import or of the load, so their time is its own. It
@@ -125,13 +137,7 @@ fn load_with(after_import: fn(String) -> Nil) -> WorldContent {
   let build_started = owned_test.monotonic_milliseconds()
   let tables = client_tables.every_table()
   let started = owned_test.monotonic_milliseconds()
-  let database = database_support.new_database(on: database_support.shared())
-  let assert Ok(_) =
-    import_world_data.import_spawns(
-      db: content_support.connect(database:),
-      folder: world_data,
-    )
-    as "the world database imports"
+  let database = imported_database()
   after_import(database)
   let imported = owned_test.monotonic_milliseconds()
   let key = owned_key.new_shared_key()

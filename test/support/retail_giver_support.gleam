@@ -30,7 +30,6 @@ import support/client_tables
 import support/content_support
 import support/database_support
 import support/world_content_support
-import tools/import_world_data
 import tools/jabbithole_location.{type Location, type Page, Location, Page}
 import tools/retail_giver_import
 import tools/retail_giver_spawn.{
@@ -560,18 +559,9 @@ pub fn real() -> Real {
   })
 }
 
-/// A database of the test's own where the world database's spawn rows are imported and the giver
-/// import has written the real record's rows over them.
-pub fn real_written() -> String {
-  let assert Ok(world_data) = envoy.get("GENESIS_WORLD_DATA")
-    as "the guard saw GENESIS_WORLD_DATA"
-  let database = database_support.new_database(on: database_support.shared())
-  let assert Ok(_) =
-    import_world_data.import_spawns(
-      db: content_support.connect(database:),
-      folder: world_data,
-    )
-    as "the world database imports"
+/// The giver import's write of the real record's rows over this database, which holds the
+/// world database's spawn rows.
+pub fn write_the_real_record(database database: String) -> Nil {
   let text = jabbithole_text()
   let assert Ok(_) =
     retail_giver_import.run(
@@ -583,5 +573,13 @@ pub fn real_written() -> String {
       mode: retail_giver_import.Write(accept_smaller: False),
     )
     as "the giver import runs over the world database's rows"
+  Nil
+}
+
+/// A database of the test's own where the world database's spawn rows are imported and the giver
+/// import has written the real record's rows over them.
+pub fn real_written() -> String {
+  let database = world_content_support.imported_database()
+  write_the_real_record(database:)
   database
 }
