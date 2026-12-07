@@ -536,12 +536,13 @@ pub fn twelve_bots_on_fresh_servers_match_the_baseline_and_the_medic_reaches_the
   // the quest's receiver circle, so the bot accepts 3668 and sets it aside at slot 0, whose
   // creature (Creature2 12484) has no spawn row in this world data. It sets aside 3487 at
   // slot 0, an objective of type 10 the bot has no action for. It sets aside 3781 (slot 0, a
-  // stand-in alone) before it is accepted: its receivers (Creature2 12959 and 16622) have a
-  // stored row only at the receiver circle of 3487, and no unit of them stands within sight
-  // of the bot at 3781. Each Dominion row plays quest 5868 now that its receivers stand at
-  // its receiver circle (Creature2 26072, 26199, 26200 and 30240 had no spawn row before),
-  // finishes the run, and finishes at least 3 quests after the landing. Its only aside is
-  // quest 5856, set aside before it is accepted: Creature2 26025, its receiver, has the
+  // stand-in alone) before it is accepted: Quest2 3781 names no receiver circle, only an
+  // alternate one (WorldLocation2 12354), which gets no stand, so its receivers (Creature2
+  // 12959 and 16622) stand in this world only at the receiver circle of quest 3487, and no
+  // unit of them stands within sight of the bot at 3781. Each Dominion row plays quest 5868
+  // now that its receivers stand at its receiver circle (Creature2 26072, 26199, 26200 and
+  // 30240 had no spawn row before), finishes the run, and finishes at least 3 quests after
+  // the landing. Its only aside is quest 5856, set aside before it is accepted: Creature2 26025, its receiver, has the
   // visibility prerequisite 9208 (types 68 and 6 on quest 5868, each comparison 2 "not
   // found", values 0 and 3), which holds while objective 0 of 5868 is not done, and the
   // plan plays 5868 first, so 26025 leaves the bot's sight once the bot has pressed 5868's
