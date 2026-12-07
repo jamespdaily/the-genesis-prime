@@ -30,17 +30,26 @@ import genesis_prime/connection/state as connection_state
 import genesis_prime/data/content/manifest.{type Manifest}
 import genesis_prime/data/message/bit_stream.{Endpoint}
 import genesis_prime/data/table/loader/store
+import genesis_prime/data/world/spawn_id.{SpawnId}
+import genesis_prime/data/world/start_place
+import genesis_prime/map/message as map_message
+import genesis_prime/map/registry as world_map_registry
+import genesis_prime/platform/address/map_id.{type MapId}
+import genesis_prime/platform/address/unit_address
 import genesis_prime/platform/client_archive
 import genesis_prime/platform/client_connection.{type Bucket}
 import genesis_prime/platform/digest
 import genesis_prime/platform/game_settings
 import genesis_prime/platform/group_registry
-import genesis_prime/platform/health/health
+import genesis_prime/platform/health/health.{type Target, LookSettings, Target}
+import genesis_prime/platform/health/look
+import genesis_prime/platform/health/looker
 import genesis_prime/platform/health/tree
 import genesis_prime/platform/login/auth_connection
 import genesis_prime/platform/login/sts_connection
 import genesis_prime/platform/migration
 import genesis_prime/platform/readiness
+import genesis_prime/platform/service/service
 import genesis_prime/platform/service/shell as service_shell
 import genesis_prime/platform/socket/registry
 import genesis_prime/platform/socket/script
@@ -69,7 +78,7 @@ import genesis_prime/unit/registry as unit_registry
 import gleam/erlang/application as erlang_application
 import gleam/erlang/atom.{type Atom}
 import gleam/erlang/charlist.{type Charlist}
-import gleam/erlang/process
+import gleam/erlang/process.{type Subject}
 import gleam/function
 import gleam/int
 import gleam/io
@@ -128,15 +137,18 @@ pub fn with_sitting(
   recorded
 }
 
-/// The settings, with the health report's sampler when `read` gives GENESIS_RECORD_DIR: it
-/// writes `health.rec` into that folder, and writes nothing when the folder is unset or empty.
-/// The period of 5 seconds, the restart limit of 3 in 60 seconds and the shutdown allowance of
-/// 1 second are this project's guesses (issue 1805, "Start arguments"). The report counts the five
-/// factory supervisors the settings name: the store, the writers, the creatures, the units and the
-/// maps. The tree's root, status, world, login and game supervisors are not listed, because
-/// `gleam_otp` 1.3.0's `static_supervisor` has no `named`, so no name finds them. A count gets 200
-/// ms to answer, which is 4 % of the 5 s period; the sampler waits for the five counts one after
-/// another, so a tick that finds all five silent takes 1 s (this project's guess).
+/// The settings, with the health report's sampler and the looker when `read` gives
+/// GENESIS_RECORD_DIR: the sampler writes `health.rec` and the looker writes `look.rec` into that
+/// folder, and nothing is written when the folder is unset or empty. The sampler's period of 5
+/// seconds, the restart limit of 3 in 60 seconds and the shutdown allowance of 1 second, shared
+/// by both children, are this project's guesses. The report counts the five factory supervisors
+/// the settings name: the store, the writers, the creatures, the units and the maps. The tree's
+/// root, status, world, login and game supervisors are not listed, because `gleam_otp` 1.3.0's
+/// `static_supervisor` has no `named`, so no name finds them. A count gets 200 ms to answer,
+/// which is 4 % of the 5 s period; the sampler waits for the five counts one after another, so a
+/// tick that finds all five silent takes 1 s (this project's guess). The looker's period of 2
+/// seconds and its two bounds of 200 ms, one for Maps' list and one for the maps' answers, are
+/// this project's guesses. It asks the Maps the settings' world names.
 pub fn with_health(
   settings settings: server.Settings,
   read read: fn(String) -> Result(String, Nil),
@@ -165,8 +177,129 @@ pub fn with_health(
             health.watch(tree.Maps, settings.world.map_supervisor),
           ],
           count_bound_ms: 200,
+          look: Some(
+            looker.child(LookSettings(
+              file: folder <> "/look.rec",
+              counters: health.new_counters(),
+              period_ms: 2000,
+              registry_bound_ms: 200,
+              ask_bound_ms: 200,
+              ask_running: fn(reply) {
+                world_map_registry.ask_running(
+                  maps: settings.world.maps,
+                  reply:,
+                )
+              },
+              target_of: target_of_running,
+              deadline: health.production_deadline,
+              schedule: health.production_schedule,
+              clock: health.uptime_ms,
+            )),
+          ),
         )),
       )
+  }
+}
+
+/// A running map of the registry as the looker is given it: its map and run, and how to ask it
+/// for its look.
+pub fn target_of_running(running: world_map_registry.RunningMap) -> Target {
+  asking(
+    map: running.map,
+    incarnation: running.process.incarnation,
+    subject: running.process.subject,
+  )
+}
+
+/// The target of the map run served through `subject`: its ask sends the map one `Look` and
+/// gives the pid the looker monitors until the answer comes, or an error when nothing was sent.
+/// The map's process only hands the looker a function; the looker calls it, in its own process,
+/// to make the `Outcome` of the answer.
+pub fn asking(
+  map map: MapId,
+  incarnation incarnation: Int,
+  subject subject: Subject(
+    service.Call(map_message.Message, map_message.Outgoing),
+  ),
+) -> Target {
+  Target(map:, incarnation:, ask: fn(reply) {
+    service.call_subject(
+      subject:,
+      message: map_message.Look,
+      reply: fn(outgoing) { reply(fn() { outcome_of_answer(outgoing) }) },
+    )
+    |> result.try(fn(sent) {
+      case sent {
+        service.ToService(pid:) | service.ToWorker(pid:) -> Ok(pid)
+        service.NoReplyInTime -> Error(Nil)
+      }
+    })
+  })
+}
+
+/// What the looker crashes with when a map answers a `Look` with something that is no look: the
+/// map's reply type holds other answers, and only `Looked` answers a `Look`.
+pub const no_look_panic = "a Look was answered with something that is no look"
+
+/// The looker's `Outcome` of a map's answer to a `Look`.
+fn outcome_of_answer(outgoing: map_message.Outgoing) -> look.Outcome {
+  case outgoing {
+    map_message.Looked(map_look) -> outcome_of(map_look)
+    map_message.Joined(..)
+    | map_message.NotJoined(..)
+    | map_message.Summoned(..)
+    | map_message.NotSummoned(..)
+    | map_message.Left
+    | map_message.UnitFailedToStart(..)
+    | map_message.StartsUnit(..)
+    | map_message.Noticed(..)
+    | map_message.Seen(..)
+    | map_message.Unseen(..)
+    | map_message.Relayed(..)
+    | map_message.Retire
+    | map_message.Approached(..)
+    | map_message.Withdrew(..)
+    | map_message.PlayerDied(..)
+    | map_message.ToldCreature(..)
+    | map_message.CasterGone(..) -> panic as no_look_panic
+  }
+}
+
+fn outcome_of(map_look: map_message.MapLook) -> look.Outcome {
+  look.Answered(
+    incarnation: map_look.incarnation,
+    players: list.map(map_look.players, fn(player) {
+      look.Player(
+        number: unit_address.number(player.address),
+        rank: unit_address.rank(player.address),
+        zone: start_place.world_zone_id(player.place),
+        x: start_place.x(player.place),
+        y: start_place.y(player.place),
+        z: start_place.z(player.place),
+      )
+    }),
+    spawns: list.map(map_look.spawns, fn(spawn) {
+      let SpawnId(id) = spawn.spawn
+      look.Spawn(
+        id:,
+        zone: start_place.world_zone_id(spawn.place),
+        x: start_place.x(spawn.place),
+        y: start_place.y(spawn.place),
+        z: start_place.z(spawn.place),
+        state: spawn_state_of(spawn.state),
+      )
+    }),
+  )
+}
+
+fn spawn_state_of(state: map_message.SpawnLookState) -> look.SpawnState {
+  case state {
+    map_message.SpawnLive -> look.Live
+    map_message.SpawnRetiring -> look.Retiring
+    map_message.SpawnRespawning -> look.Respawning
+    map_message.SpawnReleasing -> look.Releasing
+    map_message.SpawnWaitingForRestart -> look.WaitingForRestart
+    map_message.SpawnFailed -> look.Failed
   }
 }
 

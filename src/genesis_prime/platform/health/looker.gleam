@@ -51,8 +51,8 @@
 import genesis_prime/data/gap
 import genesis_prime/platform/address/map_id.{type MapId}
 import genesis_prime/platform/health/health.{
-  type Deadline, type LookSettings, type Target, type Tick, Deadline, ForAnswers,
-  ForListing, Tick,
+  type Deadline, type LookChild, type LookSettings, type Target, type Tick,
+  Deadline, ForAnswers, ForListing, LookChild, Tick,
 }
 import genesis_prime/platform/health/look.{
   type MapEntry, type Outcome, EndedBeforeAnswer, MapEntry, NotAnswering,
@@ -69,6 +69,7 @@ import gleam/erlang/process.{type Monitor, type Selector, type Subject}
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/otp/actor
+import gleam/otp/supervision.{type ChildSpecification}
 import gleam/result
 import gleam/string
 import simplifile.{type FileError}
@@ -137,6 +138,29 @@ type State(running) {
 /// asked in this tick. A map not asked has its outcome already.
 type Placed {
   Placed(map: MapId, key: Key, known: Option(Outcome))
+}
+
+/// The looker as `Settings` holds it: the settings' file, period and bounds, and the child
+/// specification the status supervisor starts it by.
+pub fn child(settings: LookSettings(running)) -> LookChild {
+  LookChild(
+    file: settings.file,
+    period_ms: settings.period_ms,
+    registry_bound_ms: settings.registry_bound_ms,
+    ask_bound_ms: settings.ask_bound_ms,
+    supervised: supervised(settings, _),
+  )
+}
+
+/// The looker as a permanent child of the status supervisor, with the shutdown time given: the
+/// status supervisor gives both its children the one time the settings name.
+pub fn supervised(
+  settings: LookSettings(running),
+  shutdown_ms: Int,
+) -> ChildSpecification(Subject(Tick)) {
+  supervision.worker(fn() { start(settings) })
+  |> supervision.restart(supervision.Permanent)
+  |> supervision.timeout(ms: shutdown_ms)
 }
 
 /// Starts the looker. It sends itself its first tick, and gives the subject a tick is sent to.

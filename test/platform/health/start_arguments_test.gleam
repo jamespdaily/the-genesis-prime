@@ -1,6 +1,7 @@
 //// What the server's start gives the health report: nothing when `GENESIS_RECORD_DIR` is unset
 //// or empty, and the folder's one file with the sampler's guessed period and shutdown allowance
-//// when it is set. The lookup is planted here, since the environment is shared by every test.
+//// when it is set (and the looker's file beside it: `looker_start_test` holds the rest). The
+//// lookup is planted here, since the environment is shared by every test.
 //// The dashboard is a development tool, so the client has no say: the evidence is
 //// `sitting.record_folder` (which reads the variable) and the design on issue 1805 ("Start
 //// arguments", "Publication").
@@ -47,6 +48,7 @@ pub fn the_health_setting_is_none_when_the_record_directory_is_unset_or_empty_an
     schedule:,
     supervisors:,
     count_bound_ms:,
+    look:,
     ..,
   )) = set.health
     as "a folder gives the health report's settings"
@@ -63,6 +65,19 @@ pub fn the_health_setting_is_none_when_the_record_directory_is_unset_or_empty_an
   assert genesis_prime.with_health(settings:, read: list.key_find([], _)).health
     == None
     as "the server's own settings carry no health report"
+
+  // The row of the looker: the folder gives it its file beside the health file, and with no
+  // folder the settings hold no health report at all, so neither child is started.
+  let assert Some(health.LookChild(file: look_file, ..)) = look
+    as "a folder gives the settings a look"
+  assert look_file == "/sittings/one/look.rec"
+    as "the look file is look.rec in the same folder"
+  assert genesis_prime.with_health(settings:, read: list.key_find(
+      [#("GENESIS_RECORD_DIR", "")],
+      _,
+    )).health
+    == None
+    as "an empty folder gives no health report, so no look either"
 
   // The row of the watched supervisors: the five report keys in the report's order, each leading
   // to the process that holds the setting's own name. A process holds each name (of whatever

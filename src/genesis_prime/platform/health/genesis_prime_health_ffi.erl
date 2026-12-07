@@ -17,7 +17,7 @@
 
 -export([new_counters/0, handler_id/0, log/2, counts/1, next_seq/1, next_generation/1,
          is_lost/1, set_lost/1, read_logger/2, install_handler/2, boot_error_text/2,
-         read_schedulers/0, enable_wall_time/0, vm/0, children/2, rename/2]).
+         read_schedulers/0, enable_wall_time/0, uptime_ms/0, vm/0, children/2, rename/2]).
 
 -define(WARNING, 1).
 -define(ERROR, 2).
@@ -194,10 +194,14 @@ enable_wall_time() ->
     _ = erlang:system_flag(scheduler_wall_time, true),
     nil.
 
+%% The VM's uptime in milliseconds.
+uptime_ms() ->
+    {UptimeMs, _SinceLast} = erlang:statistics(wall_clock),
+    UptimeMs.
+
 %% The VM's uptime in milliseconds, its memory in use in bytes and its process count.
 vm() ->
-    {UptimeMs, _SinceLast} = erlang:statistics(wall_clock),
-    {UptimeMs, erlang:memory(total), erlang:system_info(process_count)}.
+    {uptime_ms(), erlang:memory(total), erlang:system_info(process_count)}.
 
 %% The number of active children of the supervisor at `Pid`: the `active` entry of its answer to
 %% `count_children`, the request `supervisor:count_children/1` makes. That function calls with

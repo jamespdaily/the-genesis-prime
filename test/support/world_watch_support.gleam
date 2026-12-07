@@ -350,6 +350,17 @@ pub fn one_beast_timed(
   )
 }
 
+/// A world with no spawn on the driven clock, whose Maps runs a map once the test has found it.
+pub fn driven_world() -> World {
+  world_support.start(
+    time: driven_time.new(),
+    spawns: [],
+    respawn_ms: 1000,
+    idle_stop_ms:,
+    sweep_ms:,
+  )
+}
+
 /// The connection is told the creature it saw is out of its sight (0x355). The map
 /// sends it in the step that took the player's move, so the map has by then taken
 /// the move and read the clock for it.
