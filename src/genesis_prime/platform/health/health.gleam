@@ -5,9 +5,11 @@
 //// reads them, so they are an OTP `counters` reference that outlives every sampler (the one
 //// exception to one owner for each piece of state, which Jim approved on 2026-12-05).
 
+import genesis_prime/platform/address/map_id.{type MapId}
 import genesis_prime/platform/health/coverage.{
   type Known, type LoggerView, Filter, Known,
 }
+import genesis_prime/platform/health/look.{type Outcome}
 import genesis_prime/platform/health/report.{type Counts, type Reading}
 import genesis_prime/platform/health/tree.{type Key}
 import genesis_prime/platform/step/runtime
@@ -51,6 +53,54 @@ pub type Settings {
     supervisors: List(Watched),
     /// How long one count call may wait for its supervisor.
     count_bound_ms: Int,
+  )
+}
+
+/// What the looker is given of one running map: which map and which run it is, and how to ask
+/// it for its look. The platform level may not name a map's messages, so the asker's side
+/// holds the ask as a function.
+pub type Target {
+  Target(
+    map: MapId,
+    incarnation: Int,
+    /// Sends the map one `Look` and gives the pid the looker monitors until the answer comes
+    /// (`service.call_subject`'s `ToService`), or an error when nothing was sent. `reply` is
+    /// called once, in the map's process, with what the map said, and never when the map ends
+    /// first.
+    ask: fn(fn(Outcome) -> Nil) -> Result(Pid, Nil),
+  )
+}
+
+/// What the looker is started with: the one file it writes, the time between the end of one
+/// write and the next tick, the bounds on its two kinds of ask, and the seams a test drives by
+/// hand. `running` is what the listing gives for each map (the registry's `RunningMap` in the
+/// server), which `target_of` turns into a `Target`.
+pub type LookSettings(running) {
+  LookSettings(
+    /// The one file the looker writes (`look_file.write`).
+    file: String,
+    /// The counters `seq` and `generation` are taken from; the looker's own, since the sampler
+    /// takes from its own.
+    counters: Counters,
+    /// The time between the end of one write and the next tick. A guess until the paired load
+    /// run sets it: 2000 ms in the server.
+    period_ms: Int,
+    /// How long the looker waits for the registry's list. A guess until the paired load run
+    /// sets it: 200 ms in the server.
+    registry_bound_ms: Int,
+    /// How long the looker waits for the maps' answers, all asked at once. A guess until the
+    /// paired load run sets it: 200 ms in the server.
+    ask_bound_ms: Int,
+    /// Asks the registry for the running maps with `reply` as the reply subject the looker
+    /// owns, and gives the registry's pid, or an error when nothing is running there.
+    ask_running: fn(Subject(List(running))) -> Result(Pid, Nil),
+    target_of: fn(running) -> Target,
+    /// Asks for the next `Tick` after `period_ms`: a timer in production, the test's own hand
+    /// in a test, as `Settings.schedule` does.
+    schedule: fn(Subject(Tick), Int) -> Nil,
+    /// The node's uptime in milliseconds: `vm`'s first value in production, the test's own in a
+    /// test.
+    clock: fn() -> Int,
   )
 }
 

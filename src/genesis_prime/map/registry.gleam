@@ -240,6 +240,18 @@ pub fn running(
   |> result.replace_error(Nil)
 }
 
+/// Sends Maps the ask for the maps that run, with a reply subject the caller owns, and gives
+/// Maps' pid for the caller to monitor: `Error(Nil)` when no process holds the name. Nothing
+/// waits here, so an answer that comes after the caller gave up reaches the caller's own
+/// mailbox, where the caller takes it off; `running` makes its subject inside the call, so a
+/// late answer stays in the caller's mailbox for good.
+pub fn ask_running(
+  maps _maps: Name(Message),
+  reply _reply: Subject(List(RunningMap)),
+) -> Result(Pid, Nil) {
+  panic as "not built"
+}
+
 /// Serves a connection's ask of the run of a map: the message is sent to the
 /// run `find` finds, which is never started, and its answer goes to `reply`.
 /// `Error(Nil)` when the map is not running (the asker's shell gives its rule
