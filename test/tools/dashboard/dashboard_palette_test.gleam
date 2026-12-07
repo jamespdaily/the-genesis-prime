@@ -589,3 +589,174 @@ pub fn every_animation_in_the_stylesheet_is_switched_off_under_reduced_motion_te
 }"
   assert support.animations_left_running(still_moving) == [".dot"]
 }
+
+/// The rules of the Coverage page: each rule whose selector begins with its
+/// `.coverage` class.
+fn coverage_rules(style_css: String) -> List(Rule) {
+  list.filter(support.rules(style_css), fn(rule) {
+    string.starts_with(rule.selector, ".coverage")
+  })
+}
+
+/// The role named by each `var(--role)` in a value.
+fn roles_in(value: String) -> List(String) {
+  case string.split(value, "var(") {
+    [] -> []
+    [_, ..pieces] ->
+      list.filter_map(pieces, fn(piece) {
+        string.split_once(piece, ")") |> result.map(fn(split) { split.0 })
+      })
+  }
+}
+
+/// What is wrong with the Coverage page's rules, one line each: a value that
+/// names a raw colour, a role the palette does not give as a light and a dark
+/// value, an animation or a transition, and a text block that does not scroll
+/// sideways inside itself (`overflow-x` of `auto` or `scroll`, `white-space` of
+/// `pre` so that a line is not wrapped, and `max-width` of `100%` so that the
+/// block is never wider than the page).
+fn coverage_problems(style_css: String, palette_css: String) -> List(String) {
+  let given = support.palette_roles(palette_css)
+  let rules = coverage_rules(style_css)
+  let colours =
+    list.flat_map(rules, fn(rule) {
+      list.flat_map(rule.declarations, fn(declaration) {
+        let where = rule.selector <> ": " <> declaration.property
+        let raw = case
+          list.any(["#", "rgb", "hsl", "light-dark("], string.contains(
+            declaration.value,
+            _,
+          ))
+        {
+          True -> [where <> " names a raw colour: " <> declaration.value]
+          False -> []
+        }
+        let without_pair =
+          list.filter_map(roles_in(declaration.value), fn(role) {
+            let pair =
+              support.value_of(given, role)
+              |> result.replace_error(Nil)
+              |> result.try(fn(value) {
+                support.light_dark_sides(value) |> result.replace_error(Nil)
+              })
+            case pair {
+              Ok(_) -> Error(Nil)
+              Error(Nil) ->
+                Ok(
+                  where
+                  <> " names "
+                  <> role
+                  <> ", which has no light and dark value",
+                )
+            }
+          })
+        list.append(raw, without_pair)
+      })
+    })
+  let moving =
+    list.flat_map(rules, fn(rule) {
+      list.filter_map(rule.declarations, fn(declaration) {
+        case
+          string.starts_with(declaration.property, "animation")
+          || string.starts_with(declaration.property, "transition")
+        {
+          True -> Ok(rule.selector <> " sets " <> declaration.property)
+          False -> Error(Nil)
+        }
+      })
+    })
+  list.flatten([colours, moving, coverage_scroll_problems(rules)])
+}
+
+/// What is wrong with the text block's rule: it is missing, or it does not
+/// scroll sideways inside itself.
+fn coverage_scroll_problems(rules: List(Rule)) -> List(String) {
+  case support.declarations_of(rules, ".coverage-text") {
+    Error(Nil) -> [".coverage-text has no rule"]
+    Ok(declarations) -> {
+      let scrolls =
+        list.any(["overflow-x", "overflow"], fn(property) {
+          case support.value_of(declarations, property) {
+            Ok("auto") | Ok("scroll") -> True
+            _ -> False
+          }
+        })
+      let unscrolled = case scrolls {
+        True -> []
+        False -> [".coverage-text does not set overflow-x to auto or scroll"]
+      }
+      let unset =
+        list.filter_map(
+          [#("white-space", "pre"), #("max-width", "100%")],
+          fn(want) {
+            case support.value_of(declarations, want.0) == Ok(want.1) {
+              True -> Error(Nil)
+              False ->
+                Ok(".coverage-text does not set " <> want.0 <> " to " <> want.1)
+            }
+          },
+        )
+      list.append(unscrolled, unset)
+    }
+  }
+}
+
+pub fn the_coverage_stylesheet_uses_palette_roles_only_has_a_light_and_a_dark_value_has_no_animation_and_scrolls_the_block_inside_itself_test() -> Nil {
+  use <- owned_test.run(5000)
+
+  // The page's rules take their colours from palette roles that have a light
+  // and a dark value, move nothing, and scroll the block's long lines inside the
+  // block (a line of 10,000 characters is as wide as the tool printed it, and
+  // the page itself does not scroll sideways).
+  let style = source.read(support.style_path)
+  let palette = source.read(support.palette_path)
+  assert coverage_problems(style, palette) == []
+
+  // The check can fail. A block that scrolls, as the rules read it:
+  let block =
+    ".coverage-text { overflow-x: auto; white-space: pre; max-width: 100%; }\n"
+  assert coverage_problems(block, palette) == []
+  // no rule for the block; a block that wraps, or has no scroll or no limit;
+  assert coverage_problems("", palette) == [".coverage-text has no rule"]
+  assert coverage_problems(".coverage-text { white-space: pre-wrap; }", palette)
+    == [
+      ".coverage-text does not set overflow-x to auto or scroll",
+      ".coverage-text does not set white-space to pre",
+      ".coverage-text does not set max-width to 100%",
+    ]
+  // a raw colour and a role the palette does not name;
+  assert coverage_problems(block <> ".coverage-head { color: #fff; }", palette)
+    == [".coverage-head: color names a raw colour: #fff"]
+  assert coverage_problems(
+      block <> ".coverage-head { color: var(--acent); }",
+      palette,
+    )
+    == [
+      ".coverage-head: color names --acent, which has no light and dark value",
+    ]
+  // a role that has one value for both themes;
+  let one_value =
+    string.replace(
+      palette,
+      "--data: light-dark(#376b1a, #9bd35a);",
+      "--data: #9bd35a;",
+    )
+  assert one_value != palette as "the planted edit applied"
+  assert coverage_problems(
+      block <> ".coverage-clean { color: var(--data); }",
+      one_value,
+    )
+    == [
+      ".coverage-clean: color names --data, which has no light and dark value",
+    ]
+  // an animation and a transition; and a rule of another page is not read.
+  assert coverage_problems(
+      block <> ".coverage-status { animation: glow 1s; transition: color 1s; }",
+      palette,
+    )
+    == [
+      ".coverage-status sets animation",
+      ".coverage-status sets transition",
+    ]
+  assert coverage_problems(block <> ".zone { color: #fff; }", palette) == []
+}

@@ -107,6 +107,7 @@ import tools/dashboard/container_follow
 import tools/dashboard/container_log
 import tools/dashboard/control
 import tools/dashboard/controls
+import tools/dashboard/coverage
 import tools/dashboard/coverage_runner
 import tools/dashboard/developer
 import tools/dashboard/follow
@@ -190,6 +191,7 @@ pub type Running {
     database_log: Subject(container_follow.Message),
     ground_cache: process.Name(ground_cache.Message),
     map_runtimes: socket.Runtimes(map.Start, map.Message),
+    coverage_runtimes: socket.Runtimes(coverage.Start, coverage.Message),
     coverage_runner: process.Name(coverage_runner.Message),
     coverage_workers: process.Name(
       factory_supervisor.Message(coverage_runner.Job, Nil),
@@ -364,6 +366,7 @@ pub fn start(settings settings: Settings) -> Result(Running, StartError) {
   let log_runtimes_name = process.new_name("dashboard_log_runtimes")
   let ground_cache_name = process.new_name("dashboard_ground_cache")
   let map_runtimes_name = process.new_name("dashboard_map_runtimes")
+  let coverage_runtimes_name = process.new_name("dashboard_coverage_runtimes")
   let coverage_runner_name = process.new_name("dashboard_coverage_runner")
   let coverage_workers_name = process.new_name("dashboard_coverage_workers")
   let zones = zones_of(settings)
@@ -588,6 +591,9 @@ pub fn start(settings settings: Settings) -> Result(Running, StartError) {
             database_log: followers.database,
             ground_cache: ground_cache_name,
             map_runtimes: factory_supervisor.get_by_name(map_runtimes_name),
+            coverage_runtimes: factory_supervisor.get_by_name(
+              coverage_runtimes_name,
+            ),
             coverage_runner: coverage_runner_name,
             coverage_workers: coverage_workers_name,
             zones:,
@@ -778,6 +784,8 @@ fn respond(
             argument: served.controls_start,
             request:,
           )
+        page.CoverageKey ->
+          panic as "the Coverage page's runtimes are not served yet"
       }
   }
 }
