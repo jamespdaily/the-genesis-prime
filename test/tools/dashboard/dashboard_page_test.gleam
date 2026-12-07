@@ -140,30 +140,6 @@ fn is_colourless_token(token: String) -> Bool {
   )
 }
 
-/// The text between each `start` in `text` and the next `stop`, or to the end of
-/// the text when no `stop` follows.
-fn between(
-  text: String,
-  start start: String,
-  stop stop: String,
-) -> List(String) {
-  case string.split(text, start) {
-    [] -> []
-    [_, ..pieces] ->
-      list.map(pieces, fn(piece) {
-        case string.split_once(piece, stop) {
-          Ok(#(inside, _)) -> inside
-          Error(Nil) -> piece
-        }
-      })
-  }
-}
-
-/// The role named by each `var(--role)` in `text`.
-fn roles_used(text: String) -> List(String) {
-  between(text, start: "var(", stop: ")")
-}
-
 /// The custom properties the views set themselves and the stylesheet reads with
 /// `var(--name)`: layout, not colour, so the palette gives them no value.
 const layout_variables: List(String) = ["--dx"]
@@ -171,7 +147,7 @@ const layout_variables: List(String) = ["--dx"]
 /// The names in `text`'s `var(--name)` that are neither a role the palette gives
 /// nor one of the views' layout variables.
 fn unnamed_roles(text: String, given: List(String)) -> List(String) {
-  list.filter(roles_used(text), fn(role) {
+  list.filter(support.roles_used(text), fn(role) {
     !list.contains(given, role) && !list.contains(layout_variables, role)
   })
 }
@@ -510,7 +486,7 @@ type Look {
 
 /// The classes of the elements of `markup`: each word of each `class="..."`.
 fn class_names(markup: String) -> List(String) {
-  between(markup, start: "class=\"", stop: "\"")
+  support.between(markup, start: "class=\"", stop: "\"")
   |> list.flat_map(string.split(_, " "))
 }
 

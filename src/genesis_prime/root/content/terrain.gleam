@@ -5,6 +5,7 @@
 ////
 //// ```
 //// content.load ─▶ spawn rows ─▶ terrain.square_of ─▶ the squares each World row needs
+////              ─▶ + the squares of the receiver circles the placement stands a creature at
 ////              ─▶ read(asset, squares) once per asset ─▶ Ground (every file of the asset)
 ////              ─▶ each needed square has its file, or a refusal ─▶ put(key, grounds)
 //// a map's start ─▶ world(key, its world id) ─▶ Ground: no copy of the files
@@ -16,7 +17,10 @@
 ////   folder cannot read ends the read; a file not ending `.heights` is not read.
 //// - **The squares.** Every row of the `spawn` table needs the file of its square; a
 ////   neighbour's file is read when the folder holds it and is not needed. A World row
-////   with no spawn needs none and holds an empty ground.
+////   with no spawn needs none and holds an empty ground. The square of a receiver circle
+////   the placement stands a creature at (`objective_spawn.receiver_circles`) is asked of
+////   the reader too, in a world that holds a spawn, but is not needed: a circle whose file
+////   does not exist is no refusal, and its creature stands at the circle's own height.
 //// - **The term.** One `Ground` for each row of the client's World table, as the spawns'
 ////   terms are, so a reader of a world with no term is a bug and crashes. Worlds that
 ////   share an asset share its files' binaries, which live off the heap: a term holds
@@ -26,6 +30,7 @@ import genesis_prime/data/content/refusal.{type Refusal, Refusal, RowId}
 import genesis_prime/data/table/loader/store.{type Key}
 import genesis_prime/data/table/world.{type World}
 import genesis_prime/data/world/terrain.{type Ground, Ground}
+import genesis_prime/map/objective_spawn
 import genesis_prime/shared/creature/spawn.{type Row}
 import gleam/bit_array
 import gleam/bool
@@ -146,6 +151,7 @@ pub fn grounds(
   read read: Reader,
 ) -> Result(Dict(Int, Ground), List(Refusal)) {
   let needed = squares_needed(rows)
+  let circles = receiver_squares(tables:, rows:)
   let worlds = world.all(tables)
   let by_asset =
     list.fold(worlds, dict.new(), fn(by_asset, world) {
@@ -153,6 +159,7 @@ pub fn grounds(
         Ok(squares) ->
           dict.upsert(by_asset, asset(world:), fn(held) {
             set.union(option.unwrap(held, set.new()), squares)
+            |> set.union(result.unwrap(dict.get(circles, world.id), set.new()))
           })
         Error(Nil) -> by_asset
       }
@@ -184,13 +191,30 @@ pub fn grounds(
 /// The squares each world's spawns stand in; a spawn outside the world is the spawn
 /// selection's refusal, not the ground's.
 fn squares_needed(rows: List(Row)) -> Dict(Int, Set(#(Int, Int))) {
-  list.fold(rows, dict.new(), fn(needed, row) {
-    case terrain.square_of(x: row.x, z: row.z) {
+  squares_of(list.map(rows, fn(row) { #(row.world_id, row.x, row.z) }))
+}
+
+/// The squares of the receiver circles the placement stands a creature at, by world: asked of
+/// the reader, never needed.
+fn receiver_squares(
+  tables tables: store.Tables,
+  rows rows: List(Row),
+) -> Dict(Int, Set(#(Int, Int))) {
+  squares_of(objective_spawn.receiver_circles(tables:, stored: rows))
+}
+
+/// The squares of these places (world, x, z), by world; a place outside the world has none.
+fn squares_of(
+  places: List(#(Int, Float, Float)),
+) -> Dict(Int, Set(#(Int, Int))) {
+  list.fold(places, dict.new(), fn(squares, place) {
+    let #(world_id, x, z) = place
+    case terrain.square_of(x:, z:) {
       Ok(square) ->
-        dict.upsert(needed, row.world_id, fn(held) {
+        dict.upsert(squares, world_id, fn(held) {
           set.insert(option.unwrap(held, set.new()), square)
         })
-      Error(Nil) -> needed
+      Error(Nil) -> squares
     }
   })
 }

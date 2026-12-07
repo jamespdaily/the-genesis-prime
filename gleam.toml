@@ -81,6 +81,7 @@ effectful_modules = [
   { module = "genesis_prime/root/server", reason = "starts the supervision tree" },
   { module = "genesis_prime/platform/health/health", reason = "holds the counters the logger's handler adds to, adds that handler to the logger and reads the runtime and the logger for the health report" },
   { module = "genesis_prime/platform/health/sampler", reason = "the actor that reads the runtime every few seconds and writes the health report's file" },
+  { module = "genesis_prime/platform/health/looker", reason = "the actor that asks each running map for its look every few seconds and writes the look record's file" },
   { module = "genesis_prime/platform/health/look_file", reason = "writes the look record's file: a temporary sibling, then a rename onto the fixed name that does not ask the node's file server" },
   { module = "genesis_prime/platform/health/status", reason = "starts the supervisor that owns the health report's sampler" },
   { module = "genesis_prime/platform/socket/closer", reason = "closes every listener to new sockets when the server stops" },

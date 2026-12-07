@@ -528,7 +528,7 @@ fn read(
   // the kinds as auto-attack rows after the table's and never stored. A stored row that gives
   // every caster nothing is left out of the kinds' rows, and its creature is guessed the same.
   let named_creatures =
-    objective_set.named_creatures(checked: objectives, tables:)
+    objective_set.named_creatures(checked: objectives, tables:, stored: rows)
   use names <- result.try(
     creature_names.read(
       file: language_file,

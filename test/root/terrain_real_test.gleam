@@ -90,6 +90,7 @@ pub fn the_real_ground_answers_the_retail_spawns_of_every_served_world_test() ->
 type RealPlacement {
   RealPlacement(
     rows: List(Row),
+    stands: List(Row),
     markers: List(world_location2.WorldLocation2),
     grounds: Dict(Int, Ground),
     stored: List(Row),
@@ -134,6 +135,7 @@ fn placed_over_the_real_ground() -> RealPlacement {
     })
   RealPlacement(
     rows: objective_spawn.rows_of(placed),
+    stands: placed.stand_rows,
     markers:,
     grounds:,
     stored:,
@@ -258,8 +260,8 @@ fn centre_rows_of(
 
 /// A marker whose centre is within 2 m of the ground read (the lift the client gives a unit)
 /// stands every unit that stands at its centre on the ground read there; the ring's slots are
-/// the band test's. Over the real tables, ground files and world database: today 48 centre
-/// rows on 48 markers stand off it (32 above, 16 below), of 2,096 placed rows.
+/// the band test's. A marker whose centre is more than 2 m off the ground read, or has none, is
+/// not asked to. Over the real tables, ground files and world database.
 pub fn every_placed_unit_of_a_marker_on_the_ground_stands_on_the_ground_read_test() -> Nil {
   use <- owned_test.run(600_000)
   use <- unitest.tag("world_data")
@@ -291,10 +293,60 @@ pub fn every_placed_unit_of_a_marker_on_the_ground_stands_on_the_ground_read_tes
     as "a unit at the centre of a marker that stands on the ground stands on the ground read there"
 }
 
+/// The ground read at a placed row's place, over the real tables, ground files and world
+/// database: the rows with no read there (a hole cell, a chunk with no layer) are the counts the
+/// gaps name (`objective_spawn.gaps`): of every placed row, and of the receiver stands outside
+/// World 3460 by world.
+pub fn the_placed_rows_with_no_ground_read_at_their_place_are_the_counts_the_gaps_name_test() -> Nil {
+  use <- owned_test.run(600_000)
+  use <- unitest.tag("world_data")
+  use <- unitest.guard(client_tables.present())
+  use <- unitest.guard(envoy.get("GENESIS_WORLD_DATA") != Error(Nil))
+  use <- unitest.guard(terrain_support.real_folder_present())
+  let RealPlacement(rows:, stands:, grounds:, ..) =
+    placed_over_the_real_ground()
+  let has_no_read = fn(row: Row) {
+    let assert Ok(ground) = dict.get(grounds, row.world_id)
+      as "a placed row's world has a ground"
+    result.is_error(terrain.height_at(ground:, x: row.x, z: row.z))
+  }
+  let receivers = list.filter(stands, fn(row: Row) { row.world_id != 3460 })
+  let receivers_without_read_in = fn(world_id) {
+    list.count(receivers, fn(row: Row) {
+      row.world_id == world_id && has_no_read(row)
+    })
+  }
+  let has_no_file = fn(row: Row) {
+    let assert Ok(ground) = dict.get(grounds, row.world_id)
+      as "a placed row's world has a ground"
+    let assert Ok(square) = terrain.square_of(x: row.x, z: row.z)
+      as "a placed row is in a ground square"
+    !dict.has_key(ground.areas, square.0 * 128 + square.1)
+  }
+  let receivers_without_file_in = fn(world_id) {
+    list.count(receivers, fn(row: Row) {
+      row.world_id == world_id && has_no_file(row)
+    })
+  }
+  assert [
+      list.length(rows),
+      list.count(rows, has_no_read),
+      list.length(receivers),
+      list.count(receivers, has_no_read),
+      receivers_without_read_in(51),
+      receivers_without_read_in(1061),
+      receivers_without_file_in(51),
+      receivers_without_file_in(1061),
+    ]
+    == [2347, 167, 252, 12, 9, 3, 9, 0]
+    as "placed rows, those with no read at their place, receiver stands outside World 3460, those with no read, in World 51 and in World 1061, and those whose ground square has no file, in World 51 and in World 1061"
+}
+
 /// The 1 m two units of one creature keep apart is the server's marked guess: 260 of the 15,671
-/// stored retail rows (1.7 percent) have a same-creature sibling within 1 m. Today 47 of
-/// 2,096 placed rows have a same-creature placed row within 1 m (36 within 0.5 m). The
-/// tolerance is the 32-bit float a position is.
+/// stored retail rows (1.7 percent) have a same-creature sibling within 1 m. No two placed rows
+/// of one creature in one world stand closer, the receivers included: a receiver does not stand
+/// at a circle that lies within the circle's radius of another it stands at. The tolerance is
+/// the 32-bit float a position is.
 pub fn no_two_placed_units_of_one_creature_stand_within_a_metre_test() -> Nil {
   use <- owned_test.run(600_000)
   use <- unitest.tag("world_data")
@@ -328,8 +380,9 @@ pub fn no_two_placed_units_of_one_creature_stand_within_a_metre_test() -> Nil {
 /// creature it stands: Jim approved only that units of one creature stand 1 m apart. The
 /// five radius-1 markers of today's tables that stand a crowd, each with its slots, the most
 /// units of one creature there and the radius that creature needs (ring radius, then rows
-/// on it): 32779 34 slots, 2, 0.5; 38258 16, 2, 0.5; 33429 18, 4, 0.7071; 18112 10, 10, 1.618;
-/// 44702 10, 10, 1.618.
+/// on it): 32779 34 slots, 2, 0.5; 38258 16, 2, 0.5; 33429 21, 4, 0.7071; 18112 10, 10, 1.618;
+/// 44702 10, 10, 1.618. The 21 slots of 33429 are its 18 and the 3 receivers of Quest2 8156
+/// to 8164, one unit of three creatures, which stand on the ring and widen nothing.
 pub fn the_ring_of_a_radius_one_marker_widens_for_one_creatures_units_only_test() -> Nil {
   use <- owned_test.run(600_000)
   use <- unitest.tag("world_data")
@@ -340,7 +393,7 @@ pub fn the_ring_of_a_radius_one_marker_widens_for_one_creatures_units_only_test(
   let cases = [
     #(32_779, 34, 0.5),
     #(38_258, 16, 0.5),
-    #(33_429, 18, 1.0 /. { 2.0 *. maths.sin(maths.pi() /. 4.0) }),
+    #(33_429, 21, 1.0 /. { 2.0 *. maths.sin(maths.pi() /. 4.0) }),
     #(18_112, 10, 1.0 /. { 2.0 *. maths.sin(maths.pi() /. 10.0) }),
     #(44_702, 10, 1.0 /. { 2.0 *. maths.sin(maths.pi() /. 10.0) }),
   ]

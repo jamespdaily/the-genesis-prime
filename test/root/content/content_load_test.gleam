@@ -67,6 +67,7 @@ import genesis_prime/unit/movement/projector
 import gleam/dict
 import gleam/erlang/atom
 import gleam/erlang/process
+import gleam/float
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
@@ -749,6 +750,49 @@ pub fn the_load_places_a_collect_creature_in_a_world_that_holds_a_stored_row_tes
     as "a placed id is in the term"
 }
 
+/// The spawns of World 51 the load holds when the migrated database also holds these rows.
+fn world_51_after(
+  sql sql: String,
+) -> dict.Dict(spawn_id.SpawnId, creature_spawn.Spawn) {
+  let database = database_support.new_database(on: database_support.shared())
+  content_support.change(database:, sql:)
+  let #(loaded, key) = content_support.load(database:)
+  assert loaded == Ok(Nil) as "the database loads"
+  content_spawn.world(key:, world_id: 51).by_id
+}
+
+pub fn a_stored_row_of_another_source_wins_over_a_computed_receiver_stand_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Quest2 4961's receiver is Creature2 17946, and its circle (WorldLocation2 13029) is in
+  // World 51 at (5211.09961, -884.20428, -2336.36914). The migrated database holds no row of
+  // World 51: one row of a creature that serves no quest there makes the world a held one, and
+  // the load computes the receiver's stand at the circle. A row of the receiver itself, whose
+  // source is a retail record and not the world database, serves it, and the load computes no
+  // stand beside it.
+  let holding = row_in(world: 51, row: 1, creature: 73_464)
+  let retail =
+    "insert into spawn (source, entity_type, creature_id, world_id, area_id, x, y, z, rotation_x, rotation_y, rotation_z, display_info_id, outfit_info_id, faction_id, base_faction_id, active_prop_id, world_socket_id) values ('retail_record', 0, 17946, 51, 0, 0, 0, 0, 0, 0, 0, 27877, 0, 1441, 1441, 0, 0)"
+  let computed = world_51_after(sql: holding)
+  let assert [stand] =
+    list.filter(dict.values(computed), fn(one) {
+      one.creature_id == Creature2Id(17_946)
+    })
+    as "with no row of it the receiver stands once in World 51"
+  assert float.absolute_value(start_place.x(stand.place) -. 5211.09961) <. 0.01
+    as "at its circle's centre, x"
+  assert float.absolute_value(start_place.z(stand.place) -. -2336.36914) <. 0.01
+    as "at its circle's centre, z"
+  let served = world_51_after(sql: holding <> "; " <> retail)
+  let assert [stored] =
+    list.filter(dict.values(served), fn(one) {
+      one.creature_id == Creature2Id(17_946)
+    })
+    as "with a retail row of it the receiver stands once, and only once, in World 51"
+  assert start_place.x(stored.place) == 0.0
+    && start_place.z(stored.place) == 0.0
+    as "at the retail row's place, not at the circle"
+}
+
 pub fn the_load_puts_every_stored_and_placed_spawn_id_in_the_ids_term_test() -> Nil {
   use <- owned_test.run(10_000)
   // The migrated database holds the 27 Virtual Defense Daguns of World 3460; the load places
@@ -1258,12 +1302,12 @@ pub fn the_real_world_database_loaded_over_the_clients_whole_tables_gives_world_
   let content = world_content_support.world_content()
   let key = content.key
   let world = content_spawn.world(key:, world_id: 426)
-  assert dict.size(world.by_id) == 464
-    as "the creatures standing in World 426: 534 spawn rows of type 0, of which the selection starts 464"
-  assert dict.size(world.objects) == 207
-    as "the static objects standing in World 426: the 206 of the click objectives, and the one creature of a collect objective placed there"
-  assert set.size(content_spawn.loaded_spawns(key:).ids) == 79_916
-    as "the stored and placed spawns of every world: 79,896 before the Dominion places, the 6 more are the placed Dominion creatures, the 15 more are the creatures of the collect objectives a creature row links that no stored row serves, in a world that holds a stored row, and the one fewer is Pyrius Octavian's click row, which the kill row of the same quest serves"
+  assert dict.size(world.by_id) == 470
+    as "the creatures standing in World 426: 534 spawn rows of type 0, of which the selection starts 464, and the 6 receivers placed at their circles"
+  assert dict.size(world.objects) == 209
+    as "the static objects standing in World 426: the 206 of the click objectives, the one creature of a collect objective placed there, and the 2 receivers placed at their circles as static types"
+  assert set.size(content_spawn.loaded_spawns(key:).ids) == 80_168
+    as "the stored and placed spawns of every world: 79,896 before the Dominion places, the 6 more are the placed Dominion creatures, the 15 more are the creatures of the collect objectives a creature row links that no stored row serves, in a world that holds a stored row, the one fewer is Pyrius Octavian's click row, which the kill row of the same quest serves, and the 252 more are the receivers placed at their circles outside World 3460, one for each world, creature and circle, but none at a circle that lies within one circle's radius of another the creature stands at"
   assert set.size(content_spawn.reused_unit_objectives(key:)) == 894
     as "the objectives whose unit counts again: 864 of the unit objectives (types 5, 32, 12 and 23), and the 30 collect objectives of a count above 1 whose linked creatures are stored or placed fewer times than the count"
   let Manifest(spawn_sha256:, spawn_rows:, ..) = content.manifest

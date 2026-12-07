@@ -28,6 +28,7 @@ pub type Key {
   MapKey
   DeveloperKey
   ControlsKey
+  CoverageKey
 }
 
 /// One page of the dashboard: its key, the title its link shows and the path

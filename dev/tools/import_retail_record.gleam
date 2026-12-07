@@ -75,6 +75,7 @@ import genesis_prime/data/table/loader/store
 import genesis_prime/platform/digest
 import genesis_prime/root/content/creature_kind as content_creature_kind
 import genesis_prime/root/content/objective_set
+import genesis_prime/root/content/spawn as content_spawn
 import genesis_prime/root/table_loader/table
 import genesis_prime/shared/creature/creature_unit_type
 import gleam/bit_array
@@ -220,7 +221,12 @@ fn run() -> Result(String, Failure) {
     [] -> Ok(Nil)
     refusals -> Error(ObjectiveRowsRefused(refusals:))
   })
-  let named = objective_set.named_creatures(checked: objectives, tables:)
+  use stored <- result.try(
+    content_spawn.rows(db)
+    |> result.map_error(fn(error) { Database(dev_database.failure_of(error:)) }),
+  )
+  let named =
+    objective_set.named_creatures(checked: objectives, tables:, stored:)
   use held <- result.try(read_held(db:))
   use texts <- result.try(texts_of(
     language:,

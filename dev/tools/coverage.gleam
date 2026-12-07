@@ -133,6 +133,7 @@ import tools/coverage/item_use
 import tools/coverage/loot
 import tools/coverage/measurement.{type Measurement, Measured}
 import tools/coverage/named_unreached
+import tools/coverage/receiver_class
 import tools/coverage/route
 import tools/coverage/standing_root
 import tools/coverage/starting_ability
@@ -165,6 +166,7 @@ pub fn main() -> Nil {
       let named = named_by_tooltips(tables:)
       let spawns = spawn_coverage(tables:)
       let collect_placement = collect_placement_coverage(tables:)
+      let receiver_placement = receiver_placement_coverage(tables:)
       let virtual_coverage = virtual_pane_coverage(tables:)
       io.println(checklist.totals(measurements))
       io.println("")
@@ -194,6 +196,8 @@ pub fn main() -> Nil {
       io.println(collect_class.render(report: collect_class.measure(tables:)))
       io.println("")
       io.println(collect_placement)
+      io.println("")
+      io.println(receiver_placement)
       io.println("")
       io.println(virtual_coverage)
       io.println("")
@@ -697,7 +701,12 @@ pub fn kinds_of_rows(
       auto_attack_rows:,
       retail_rows:,
       spawn_rows:,
-      named: objective_spawn.named_creatures(tables:, kills:, clicks:),
+      named: objective_spawn.named_creatures(
+        tables:,
+        kills:,
+        clicks:,
+        stored: spawn_rows,
+      ),
       factions:,
     )
   #(
@@ -738,6 +747,16 @@ fn over_stored_spawns(
         Ok(rows) -> render(rows)
       }
   }
+}
+
+/// What the placement does for the receivers of the quests, over the play database's spawns,
+/// or why it cannot be measured.
+fn receiver_placement_coverage(tables tables: store.Tables) -> String {
+  use rows <- over_stored_spawns(what: "receiver placement")
+  receiver_class.render_placement(placement: receiver_class.placement(
+    tables:,
+    stored: rows,
+  ))
 }
 
 /// What the placement does for the collect objectives a creature row links, over the play
@@ -823,7 +842,8 @@ fn spawn_coverage_kinds(
 ) -> String {
   let kills =
     objective_set.accepted(checked: objectives, table: kill_objective.table)
-  let named = objective_set.named_creatures(checked: objectives, tables:)
+  let named =
+    objective_set.named_creatures(checked: objectives, tables:, stored: rows)
   case
     creature_names.read(
       file: table_folder.language_path(),
