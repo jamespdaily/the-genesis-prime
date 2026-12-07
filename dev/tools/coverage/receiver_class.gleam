@@ -43,15 +43,24 @@ const placement_order = [
   objective_spawn.ReceiverWithoutCircle,
 ]
 
-/// The placement's outcome for each quest a creature receives, given the stored rows.
+/// The placement's outcome for each quest a creature receives, given the stored rows: asks
+/// `objective_spawn.receiver_outcomes`, so it cannot disagree with the placement.
 pub fn placement(
-  tables _tables: store.Tables,
-  stored _stored: List(Row),
+  tables tables: store.Tables,
+  stored stored: List(Row),
 ) -> Placement {
+  let outcomes = objective_spawn.receiver_outcomes(tables:, stored:)
+  let quests_where = fn(keep: fn(objective_spawn.ReceiverOutcome) -> Bool) {
+    list.filter(outcomes, keep)
+    |> list.map(fn(outcome) { outcome.quest_id })
+    |> list.sort(int.compare)
+  }
   Placement(
-    groups: list.map(placement_order, fn(group) { #(group, []) }),
-    alternates: [],
-    guessed: [],
+    groups: list.map(placement_order, fn(group) {
+      #(group, quests_where(fn(outcome) { outcome.group == group }))
+    }),
+    alternates: quests_where(fn(outcome) { outcome.has_alternate_circle }),
+    guessed: quests_where(fn(outcome) { outcome.guessed }),
   )
 }
 

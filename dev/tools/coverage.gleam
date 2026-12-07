@@ -132,6 +132,7 @@ import tools/coverage/item_use
 import tools/coverage/loot
 import tools/coverage/measurement.{type Measurement, Measured}
 import tools/coverage/named_unreached
+import tools/coverage/receiver_class
 import tools/coverage/route
 import tools/coverage/standing_root
 import tools/coverage/starting_ability
@@ -163,6 +164,7 @@ pub fn main() -> Nil {
       let named = named_by_tooltips(tables:)
       let spawns = spawn_coverage(tables:)
       let collect_placement = collect_placement_coverage(tables:)
+      let receiver_placement = receiver_placement_coverage(tables:)
       io.println(checklist.totals(measurements))
       io.println("")
       io.println(case named {
@@ -191,6 +193,8 @@ pub fn main() -> Nil {
       io.println(collect_class.render(report: collect_class.measure(tables:)))
       io.println("")
       io.println(collect_placement)
+      io.println("")
+      io.println(receiver_placement)
       io.println("")
       io.println(case named {
         Ok(#(_, named_list)) -> named_list
@@ -725,6 +729,27 @@ fn collect_placement_coverage(tables tables: store.Tables) -> String {
           <> worker.describe_query_error(error)
         Ok(rows) ->
           collect_class.render_placement(placement: collect_class.placement(
+            tables:,
+            stored: rows,
+          ))
+      }
+  }
+}
+
+/// What the placement does for the receivers of the quests, over the play database's spawns,
+/// or why it cannot be measured.
+fn receiver_placement_coverage(tables tables: store.Tables) -> String {
+  case dev_database.connect() {
+    Error(failure) ->
+      "The receiver placement needs the play database: "
+      <> dev_database.describe(failure, "read the spawns")
+    Ok(db) ->
+      case content_spawn.rows(db) {
+        Error(error) ->
+          "The receiver placement needs the spawn table: "
+          <> worker.describe_query_error(error)
+        Ok(rows) ->
+          receiver_class.render_placement(placement: receiver_class.placement(
             tables:,
             stored: rows,
           ))

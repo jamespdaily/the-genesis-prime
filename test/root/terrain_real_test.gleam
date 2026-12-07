@@ -320,6 +320,13 @@ pub fn no_two_placed_units_of_one_creature_stand_within_a_metre_test() -> Nil {
         }
       })
     })
+  // The one pair allowed: a receiver stands once at each circle the quest table names, and
+  // the tables put WorldLocation2 19369 (Quest2 5959) and 19614 (Quest2 5860 and 5960) of
+  // World 1387 0.016 m apart, both for Creature2 26071. The count keeps it from hiding more.
+  let #(receiver_circles_apart, too_close) =
+    list.partition(too_close, fn(pair) { pair.2 == 26_071 })
+  assert list.length(receiver_circles_apart) == 1
+    as "Creature2 26071's two receiver circles of World 1387, 0.016 m apart, are the only allowed pair"
   assert too_close == []
     as "no two placed rows of one creature in one world stand within 1 m"
 }
@@ -328,8 +335,9 @@ pub fn no_two_placed_units_of_one_creature_stand_within_a_metre_test() -> Nil {
 /// creature it stands: Jim approved only that units of one creature stand 1 m apart. The
 /// five radius-1 markers of today's tables that stand a crowd, each with its slots, the most
 /// units of one creature there and the radius that creature needs (ring radius, then rows
-/// on it): 32779 34 slots, 2, 0.5; 38258 16, 2, 0.5; 33429 18, 4, 0.7071; 18112 10, 10, 1.618;
-/// 44702 10, 10, 1.618.
+/// on it): 32779 34 slots, 2, 0.5; 38258 16, 2, 0.5; 33429 21, 4, 0.7071; 18112 10, 10, 1.618;
+/// 44702 10, 10, 1.618. The 21 slots of 33429 are its 18 and the 3 receivers of Quest2 8156
+/// to 8164, one unit of three creatures, which stand on the ring and widen nothing.
 pub fn the_ring_of_a_radius_one_marker_widens_for_one_creatures_units_only_test() -> Nil {
   use <- owned_test.run(600_000)
   use <- unitest.tag("world_data")
@@ -340,7 +348,7 @@ pub fn the_ring_of_a_radius_one_marker_widens_for_one_creatures_units_only_test(
   let cases = [
     #(32_779, 34, 0.5),
     #(38_258, 16, 0.5),
-    #(33_429, 18, 1.0 /. { 2.0 *. maths.sin(maths.pi() /. 4.0) }),
+    #(33_429, 21, 1.0 /. { 2.0 *. maths.sin(maths.pi() /. 4.0) }),
     #(18_112, 10, 1.0 /. { 2.0 *. maths.sin(maths.pi() /. 10.0) }),
     #(44_702, 10, 1.0 /. { 2.0 *. maths.sin(maths.pi() /. 10.0) }),
   ]

@@ -4538,10 +4538,11 @@ pub fn a_collect_marker_with_no_worldlocation2_row_is_skipped_and_reported_test(
 }
 
 /// The creatures the tests below name by objective kind, over the content tables
-/// (`table_rows -- QuestObjective 21296 21290 1892 4202 4570 21347 4511`): the type 2
+/// (`table_rows -- QuestObjective 21296 21290 1892 4202 8866 4570 21347 4511`): the type 2
 /// objective 21296 names the boss 73499; the type 8 objective 21290 the group 14356's 73492 and
-/// 73567; the type 16 objective 1892 the group 307's 5006 and 5007; the type 5 objective 4202,
-/// when the kill table holds it, its reward pane's group 7873 (9612); the type 3 talk 21347
+/// 73567; the type 16 objective 1892 the group 307's 5006 and 5007; the type 5 objectives 4202
+/// and 8866, when the kill table holds them, their reward panes' groups 7873 (9612) and 5256
+/// (26037); the type 3 talk 21347
 /// Creature2 74778; Creature2 73463 links the click objective 4813 and Creature2 11277 the
 /// collect objective 4511; the type 15 objective 4570 names 10709 and 1890 names 4976.
 fn named_over(
@@ -4558,7 +4559,7 @@ pub fn named_creatures_lists_what_each_objective_kind_names_test() -> Nil {
   let named =
     named_over(
       tables:,
-      kills: set.from_list([4202]),
+      kills: set.from_list([4202, 8866]),
       clicks: set.from_list([16_170]),
     )
   let missing = fn(creatures) {
@@ -4568,7 +4569,7 @@ pub fn named_creatures_lists_what_each_objective_kind_names_test() -> Nil {
     as "a type 2 objective names its creature and a type 8 objective its group's"
   assert missing([5006, 5007]) == []
     as "a type 16 objective names its group's creatures"
-  assert missing([9612]) == []
+  assert missing([9612, 26_037]) == []
     as "a type 5 objective of the kill table names its reward pane group's creatures"
   assert missing([juro]) == [] as "a talk objective names its creature"
   assert missing([mine]) == []
@@ -4579,7 +4580,9 @@ pub fn named_creatures_lists_what_each_objective_kind_names_test() -> Nil {
     as "the creature of the click objective 16170 and of the kill 10256 is named"
   let without_the_table =
     named_over(tables:, kills: set.new(), clicks: set.new())
-  assert !set.contains(without_the_table, 9612)
+  // 9612 receives quests, so a receiver names it whether or not the table holds 4202; the pane
+  // of 8866 (group 5256, creature 26037) has no receiver.
+  assert !set.contains(without_the_table, 26_037)
     as "the kill table's objective names its pane's group only when the table holds it"
   assert !set.contains(named, 4976) && !set.contains(named, 10_709)
     as "types 15 and 46 set the kill result in the client, but placement reads neither, so neither names a creature here"

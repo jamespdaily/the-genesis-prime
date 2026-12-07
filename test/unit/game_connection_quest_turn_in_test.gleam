@@ -22,8 +22,9 @@ import genesis_prime/data/message/player_character_state
 import genesis_prime/data/message/quest_state.{QuestState}
 import genesis_prime/data/message/reputation.{Reputation}
 import genesis_prime/data/message/reputation_list.{ReputationList}
-import genesis_prime/data/table/id.{ClassId}
+import genesis_prime/data/table/id.{ClassId, WorldLocation2Id}
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/world_location2
 import genesis_prime/platform/socket/exchange.{AskStore, FromStore} as connection_exchange
 import genesis_prime/platform/step/step
 import genesis_prime/platform/store/store.{
@@ -31,6 +32,7 @@ import genesis_prime/platform/store/store.{
   SavePlace, TurnInQuest, TurnedIn,
 }
 import genesis_prime/unit/exchange
+import gleam/float
 import gleam/list
 import gleam/option.{None, Some}
 import support/character_tables
@@ -342,21 +344,27 @@ pub fn a_refused_save_sends_no_change_and_keeps_the_quest_achieved_test() -> Nil
 
 pub fn a_hand_in_at_a_newly_stood_receiver_completes_the_quest_test() -> Nil {
   use <- owned_test.run(60_000)
-  // Quest2 4961 is received by Creature2 17946 alone, and its circle (WorldLocation2 13029) is
-  // in World 51, where the server stands the creature once a stored row holds the world. The
-  // client's turn-in (`opcode.0x35d`, the one `quest_turn_in` reads) names a creature's reach and
-  // its Creature2 row and has no check against the circle, so a player 1.0 from the stood
-  // creature's edge, with the quest Achieved, completes it.
+  // Quest2 5860 is received by Creature2 26071 alone and gives no reward choice, and its circle
+  // (WorldLocation2 19614) is in World 1387, where the server stands the creature once a stored
+  // row holds the world. The client's turn-in (`opcode.0x35d`, the one `quest_turn_in` reads)
+  // names a creature's reach and its Creature2 row and has no check against the circle, so a
+  // player 1.0 from the stood creature's edge, with the quest Achieved, completes it.
   let tables = character_tables.content_tables()
-  let placed = collect.placed_in(tables:, worlds: [3460, 51])
+  let placed = collect.placed_in(tables:, worlds: [3460, 1387])
+  let assert Ok(circle) =
+    world_location2.get(tables:, id: WorldLocation2Id(19_614))
+    as "the fixture holds the circle"
   let assert [stand] =
     list.filter(placed.stand_rows, fn(row) {
-      row.creature_id == 17_946 && row.world_id == 51
+      row.creature_id == 26_071
+      && row.world_id == 1387
+      && float.absolute_value(row.x -. circle.position0) <. 0.01
+      && float.absolute_value(row.z -. circle.position2) <. 0.01
     })
-    as "the receiver stands once in World 51"
+    as "the receiver stands once at the circle's centre in World 1387"
   let standing_at = fn(gap: Float) {
     place_support.at(
-      world_id: 51,
+      world_id: 1387,
       world_zone_id: stand.area_id,
       x: stand.x,
       y: stand.y,
@@ -373,21 +381,21 @@ pub fn a_hand_in_at_a_newly_stood_receiver_completes_the_quest_test() -> Nil {
   let state =
     quest_walker_support.in_world_as(
       tables:,
-      quests: [quest_turn_in_support.achieved(quest_id: 4961)],
+      quests: [quest_turn_in_support.achieved(quest_id: 5860)],
       character: player,
     )
   let state =
     game_connection_support.feed(
       state:,
       event: quest_walker_support.creature_appears_at(
-        creature_id: 17_946,
+        creature_id: 26_071,
         place: standing_at(0.0),
       ),
     ).0
   let #(_, taken) =
-    game_connection_support.read(state:, bytes: turn_in_of(quest_id: 4961))
+    game_connection_support.read(state:, bytes: turn_in_of(quest_id: 5860))
   let assert TurnInQuest(quests:, ..) = asked_turn_in(taken:)
     as "the hand-in at the stood receiver is accepted and the store is asked"
-  assert list.contains(quests, CompletedRow(quest_id: 4961, at: unix_seconds))
-    as "the log is saved with quest 4961 Completed"
+  assert list.contains(quests, CompletedRow(quest_id: 5860, at: unix_seconds))
+    as "the log is saved with quest 5860 Completed"
 }
