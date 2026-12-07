@@ -395,7 +395,7 @@ pub type Outgoing {
 /// What a map says of itself to a `Look`: which run it is, so a page can tell a map
 /// that restarted, each player in it and each of its spawns that is not dormant. The
 /// players are in the order of their addresses (`unit_address.compare`), the spawns in
-/// the order of their ids.
+/// the order the map holds them, which is no order a reader may rely on.
 pub type MapLook {
   MapLook(
     map: MapId,
