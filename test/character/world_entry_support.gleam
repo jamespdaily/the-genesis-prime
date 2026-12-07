@@ -11,6 +11,7 @@ import genesis_prime/character/character_rule.{
 import genesis_prime/character/quest/objective
 import genesis_prime/character/vendor/vendor
 import genesis_prime/character/world_entry
+import genesis_prime/data/message/achievement_list
 import genesis_prime/data/message/item_added
 import genesis_prime/data/message/play_character.{PlayCharacter}
 import genesis_prime/data/message/professions_list.{type ProfessionsList}
@@ -183,6 +184,7 @@ pub fn loaded_seeing(
     bind_point_id: 0,
     account_currencies: [],
     tradeskills: [],
+    achievements: [],
   )
 }
 
@@ -214,6 +216,7 @@ pub fn loaded_with_spawns(
     bind_point_id: 0,
     account_currencies: [],
     tradeskills: [],
+    achievements: [],
   )
 }
 
@@ -324,6 +327,7 @@ pub fn loaded_with_tradeskills(
     unset:,
     schematics: [],
     tradeskills:,
+    achievements: [],
   )
 }
 
@@ -344,6 +348,7 @@ pub fn loaded_with_unset_and_schematics(
     unset:,
     schematics:,
     tradeskills: [],
+    achievements: [],
   )
 }
 
@@ -356,6 +361,7 @@ fn loaded_with_unset_schematics_and_tradeskills(
   unset unset: List(UnsetItem),
   schematics schematics: List(Int),
   tradeskills tradeskills: List(store.HeldTradeskill),
+  achievements achievements: List(store.HeldAchievement),
 ) -> #(world_entry.State, world_entry.Loaded) {
   loaded_answer(
     tables:,
@@ -375,6 +381,7 @@ fn loaded_with_unset_schematics_and_tradeskills(
     bind_point_id: 0,
     account_currencies: [],
     tradeskills:,
+    achievements:,
   )
 }
 
@@ -404,6 +411,7 @@ pub fn loaded_with_action_sets(
     bind_point_id: 0,
     account_currencies: [],
     tradeskills: [],
+    achievements: [],
   )
 }
 
@@ -437,6 +445,7 @@ fn loaded_answer(
   bind_point_id bind_point_id: Int,
   account_currencies account_currencies: List(store.HeldAccountCurrency),
   tradeskills tradeskills: List(store.HeldTradeskill),
+  achievements achievements: List(store.HeldAchievement),
 ) -> #(world_entry.State, world_entry.Loaded) {
   loaded_after_rest(
     tables:,
@@ -456,6 +465,7 @@ fn loaded_answer(
     bind_point_id:,
     account_currencies:,
     tradeskills:,
+    achievements:,
     rest_experience: 0,
     saved_at_unix_ms: saved_at_entry(),
     now: now(),
@@ -482,6 +492,7 @@ fn loaded_after_rest(
   bind_point_id bind_point_id: Int,
   account_currencies account_currencies: List(store.HeldAccountCurrency),
   tradeskills tradeskills: List(store.HeldTradeskill),
+  achievements achievements: List(store.HeldAchievement),
   rest_experience rest_experience: Int,
   saved_at_unix_ms saved_at_unix_ms: Int,
   now now: Now,
@@ -506,6 +517,7 @@ fn loaded_after_rest(
         bind_point_id:,
         account_currencies:,
         tradeskills:,
+        achievements:,
         rest_experience:,
         saved_at_unix_ms:,
       ),
@@ -811,10 +823,33 @@ pub fn entry_with_tradeskills(
       unset: [],
       schematics:,
       tradeskills:,
+      achievements: [],
     )
   let Played(character: played, effects:, ..) =
     played_in(joined_after_the_load(tables:, character:, loaded:))
   #(effects, played)
+}
+
+/// The play of a character the store holds these achievement rows for: the entry's effects, in
+/// order, the character the entry builds and the unit it starts (a rejoin of the stay takes both).
+pub fn entry_with_achievements(
+  tables tables: table_store.Tables,
+  character character: Character,
+  achievements achievements: List(store.HeldAchievement),
+) -> #(List(world_entry.Effect), character.State, unit_state.State) {
+  let #(_, loaded) =
+    loaded_with_unset_schematics_and_tradeskills(
+      tables:,
+      character:,
+      held: novice_items(character:),
+      unset: [],
+      schematics: [],
+      tradeskills: [],
+      achievements:,
+    )
+  let Played(character: played, unit:, effects:, ..) =
+    played_in(joined_after_the_load(tables:, character:, loaded:))
+  #(effects, played, unit)
 }
 
 /// The play that follows the store's own answer to a load of the character (the rows a real
@@ -1018,6 +1053,7 @@ fn answered_holding_warned(
       bind_point_id:,
       account_currencies:,
       tradeskills: [],
+      achievements: [],
     )
     as "the store holds the character, its place and its level's row"
   #(
@@ -1168,6 +1204,7 @@ pub fn pool_on_entry(
       bind_point_id: 0,
       account_currencies: [],
       tradeskills: [],
+      achievements: [],
       rest_experience: saved_pool,
       saved_at_unix_ms:,
       now:,
@@ -1253,6 +1290,20 @@ pub fn professions_lists(frames frames: List(Frame)) -> List(ProfessionsList) {
   |> list.map(fn(frame) {
     let assert Ok(listing) = professions_list.decode(frame.body)
       as "a professions_list decodes"
+    listing
+  })
+}
+
+/// The `achievement_list` (0x00AE) messages among the frames, decoded, in order.
+pub fn achievement_lists(
+  frames frames: List(Frame),
+) -> List(achievement_list.AchievementList) {
+  list.filter(frames, fn(frame) {
+    frame.message_id == achievement_list.message_id
+  })
+  |> list.map(fn(frame) {
+    let assert Ok(listing) = achievement_list.decode(frame.body)
+      as "an achievement_list decodes"
     listing
   })
 }

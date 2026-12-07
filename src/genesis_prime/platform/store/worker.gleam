@@ -60,33 +60,35 @@ import genesis_prime/platform/migration.{
 import genesis_prime/platform/service/service.{type Sent, ToWorker}
 import genesis_prime/platform/store/sql
 import genesis_prime/platform/store/store.{
-  type AccountId, type ActiveQuest, type Answer, type BindAnswer,
-  type BindRequest, type Character, type CharacterId, type CreateAnswer,
-  type DeleteAnswer, type FindAccountAnswer, type HeldItem, type ItemFill,
-  type ItemWords, type ItemsAnswer, type ItemsRequest, type ListedCharacter,
-  type MoveAnswer, type MoveRequest, type Naming, type NewCharacter,
-  type NewItem, type QuestRow, type RenameAnswer, type Request,
-  type SchematicsAnswer, type SchematicsRequest, type SelectAnswer,
-  type SelectRequest, type TradeskillsAnswer, type TradeskillsRequest,
-  type UnsetItem, type UsedSpawn, type WorldAnswer, type WorldRequest,
-  AbilityTierRow, Account, AccountFound, AccountId, ActionSetRefused,
-  ActionSlotRow, ActiveQuest, Added, AlreadyStored, AmpRow, Bind, BindNotHeld,
-  BindRefused, BindSaved, Bought, BuyFromVendor, Character, CharacterCreated,
+  type AccountId, type AchievementsAnswer, type AchievementsRequest,
+  type ActiveQuest, type Answer, type BindAnswer, type BindRequest,
+  type Character, type CharacterId, type CreateAnswer, type DeleteAnswer,
+  type FindAccountAnswer, type HeldItem, type ItemFill, type ItemWords,
+  type ItemsAnswer, type ItemsRequest, type ListedCharacter, type MoveAnswer,
+  type MoveRequest, type Naming, type NewCharacter, type NewItem, type QuestRow,
+  type RenameAnswer, type Request, type SchematicsAnswer, type SchematicsRequest,
+  type SelectAnswer, type SelectRequest, type TradeskillsAnswer,
+  type TradeskillsRequest, type UnsetItem, type UsedSpawn, type WorldAnswer,
+  type WorldRequest, AbilityTierRow, Account, AccountFound, AccountId,
+  Achievements, AchievementsNotHeld, ActionSetRefused, ActionSlotRow,
+  ActiveQuest, Added, AlreadyStored, AmpRow, Bind, BindNotHeld, BindRefused,
+  BindSaved, Bought, BuyFromVendor, Character, CharacterCreated,
   CharacterDeleted, CharacterLoaded, CharacterRenamed, ChargesFilled,
   CreateCharacter, CreateForNoSuchAccount, Created, CurrencySet, DeleteCharacter,
-  DeleteItem, Deleted, ExperienceRefused, FillCharges, FindAccount, ForBind,
-  ForItems, ForLogin, ForMove, ForSchematics, ForSelect, ForTradeskills,
-  ForWorld, HealthRefused, HeldCurrency, HeldItem, ItemMade, ItemWords, Items,
-  ItemsNotSaved, ItemsSaved, LearnSchematic, ListCharacters, Listed,
-  ListedCharacter, LoadCharacter, Login, MergeItems, Move, MoveItems,
-  NameBreaksRule, NameStands, NameTaken, NeedsRename, NewNameBreaksRule,
-  NewNameTaken, NoFreeSlot, NoSuchAccount, NoSuchCharacter, NotHeld,
-  NotTheAccounts, NothingSaved, PlaceRefused, PlaceSaved, QuestLogRefused,
-  RenameCharacter, Renamed, SaveBindPoint, SavePlace, SaveRefused,
-  SaveTradeskills, SchematicRefused, Schematics, Select, SellToVendor,
-  SetCurrency, SpendItem, SplitItem, Tradeskills, TradeskillsAlreadyStored,
-  TradeskillsNotHeld, TradeskillsRefused, TradeskillsSaved, TurnInQuest,
-  TurnedIn, Unavailable, UnsetItem, UsedSpawn, World,
+  DeleteItem, Deleted, ExperienceRefused, FillCharges, FindAccount,
+  ForAchievements, ForBind, ForItems, ForLogin, ForMove, ForSchematics,
+  ForSelect, ForTradeskills, ForWorld, HealthRefused, HeldCurrency, HeldItem,
+  ItemMade, ItemWords, Items, ItemsNotSaved, ItemsSaved, LearnSchematic,
+  ListCharacters, Listed, ListedCharacter, LoadCharacter, Login, MergeItems,
+  Move, MoveItems, NameBreaksRule, NameStands, NameTaken, NeedsRename,
+  NewNameBreaksRule, NewNameTaken, NoFreeSlot, NoSuchAccount, NoSuchCharacter,
+  NotHeld, NotTheAccounts, NothingSaved, PlaceRefused, PlaceSaved,
+  QuestLogRefused, RenameCharacter, Renamed, SaveBindPoint, SavePlace,
+  SaveRefused, SaveTradeskills, SchematicRefused, Schematics, Select,
+  SellToVendor, SetCurrency, SpendItem, SplitItem, Tradeskills,
+  TradeskillsAlreadyStored, TradeskillsNotHeld, TradeskillsRefused,
+  TradeskillsSaved, TurnInQuest, TurnedIn, Unavailable, UnsetItem, UsedSpawn,
+  World,
 }
 import gleam/bool
 import gleam/erlang/process.{type Name}
@@ -361,6 +363,9 @@ fn run_request(request: Request, pool: pog.Connection) -> Answer {
     Tradeskills(request:) ->
       tradeskills(pool, request)
       |> result.map(ForTradeskills)
+    Achievements(request:) ->
+      achievements(pool, request)
+      |> result.map(ForAchievements)
     Bind(request:) ->
       bind(pool, request)
       |> result.map(ForBind)
@@ -443,6 +448,15 @@ fn tradeskills(
     Error(Refused(constraint:, ..)) -> Ok(TradeskillsRefused(constraint:))
     Error(Unexpected(error:)) -> exit_with(error)
   }
+}
+
+/// STUB: the save of the player's achievement entries; it stores nothing and answers that the
+/// account's character is not held.
+fn achievements(
+  _pool: pog.Connection,
+  _request: AchievementsRequest,
+) -> Result(AchievementsAnswer, Nil) {
+  Ok(AchievementsNotHeld)
 }
 
 /// Runs the player's bind point's request: one transaction, the character's row lock
@@ -1743,6 +1757,7 @@ fn load_character(
             active: row.active,
           )
         }),
+        achievements: [],
         rest_experience: row.rest_experience,
         saved_at_unix_ms: row.saved_at_unix_ms,
       )

@@ -798,6 +798,7 @@ fn select_answered(
     | step.Answer(FromStore(store.ForItems(..)))
     | step.Answer(FromStore(store.ForSchematics(..)))
     | step.Answer(FromStore(store.ForTradeskills(..)))
+    | step.Answer(FromStore(store.ForAchievements(..)))
     | step.Answer(FromStore(store.ForBind(..))) ->
       select_taken(state:, holder:, taken: Error(Nil))
     step.Answer(FromHandOff(..)) ->

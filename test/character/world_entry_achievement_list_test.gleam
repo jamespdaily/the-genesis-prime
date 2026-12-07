@@ -1,0 +1,144 @@
+//// The list of the character's achievement entries that a play sends the client (0x00AE,
+//// `achievement_book.list`). Expected values come from these places.
+//// - `opcode.0xae`, reader `0x14008c4d0`: the message holds a count and that many entries
+////   (an Achievement id, two 32-bit words and a 64-bit completion time), and the client writes each
+////   one. It reads the count whatever it is, so a character with no entry is sent a list of count 0.
+//// - `0x140643f00`, which the 0xAE handler calls for each entry, makes an entry only when the
+////   Achievement table has the id's row, so an entry of an id with no row is not worth sending.
+//// - `opcode.0x25e`: the 0x25E seeds the client's empty entries, and 0xAE overwrites them (the fact's
+////   gap: whether 0xAE goes before or after the seeding is not read). Marked choices of the
+////   server: the list is sent right after the 0x25E, so the entries it overwrites exist; a play
+////   only, as the 0x25E and the 0x856 are (a Holocrypt join in the same game object sends no
+////   second copy); and in achievement id order, the order the store loads, which the client
+////   does not need.
+//// - The committed rows (`table_rows -- Achievement`): 342 is a counter (type 12, value 1), 1059 a
+////   checklist (type 6) and 7203 the highest id (type 9). The table holds no row for the ids 1, 2,
+////   3 and 7204.
+
+import character/world_entry_support as support
+import genesis_prime/character/character
+import genesis_prime/character/world_entry
+import genesis_prime/data/message/achievement_entry.{AchievementEntry}
+import genesis_prime/data/message/achievement_list.{AchievementList}
+import genesis_prime/data/table/achievement
+import genesis_prime/data/table/id.{AchievementId}
+import genesis_prime/platform/store/store.{HeldAchievement}
+import genesis_prime/unit/state as unit_state
+import gleam/list
+import support/character_tables
+import tools/owned_test
+
+const message_0x00ae = 0x00AE
+
+const message_0x025e = 0x025E
+
+/// A filetime of late 2026, past 2^32.
+const completed_at = 134_410_736_000_000_000
+
+/// The effects of a play of a level 3 Medic whom the store holds these entries for, in order, and
+/// the player and unit the play builds.
+fn play(
+  held held: List(store.HeldAchievement),
+) -> #(List(world_entry.Effect), character.State, unit_state.State) {
+  support.entry_with_achievements(
+    tables: character_tables.shared(),
+    character: support.character(class: 4, faction: 166, level: 3),
+    achievements: held,
+  )
+}
+
+pub fn the_achievements_list_follows_the_player_stats_frame_in_a_play_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(effects, _, _) = play(held: [HeldAchievement(342, 3, 0, 0)])
+  let frames = support.frames_of(effects:)
+  assert list.length(support.achievement_lists(frames:)) == 1
+    as "a play sends one 0xAE"
+  let ids = list.map(frames, fn(frame) { frame.message_id })
+  assert list.drop_while(ids, fn(id) { id != message_0x025e }) |> list.take(2)
+    == [message_0x025e, message_0x00ae]
+    as "the list is the frame right after the 0x25E, which seeds the entries the list overwrites"
+}
+
+pub fn a_rejoin_sends_no_achievements_list_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(effects, played, entered) = play(held: [HeldAchievement(342, 3, 0, 0)])
+  assert list.length(
+      support.achievement_lists(frames: support.frames_of(effects:)),
+    )
+    == 1
+    as "the play of the same character sends its list, so the rejoin's none is the rule's"
+  let rejoin = support.rejoining_from(character: played, entered:)
+  assert support.achievement_lists(frames: rejoin) == []
+    as "a join from inside the world, on the same game object, keeps the entries the client holds"
+}
+
+pub fn a_character_with_no_rows_gets_a_list_with_count_zero_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(effects, _, _) = play(held: [])
+  let frames = support.frames_of(effects:)
+  assert support.only_frame(frames:, message_id: message_0x00ae).body
+    == <<0:size(32)>>
+    as "the body is the 32-bit count 0 and no entry"
+  assert support.achievement_lists(frames:) == [AchievementList(entries: [])]
+    as "the codec reads it as an empty list"
+}
+
+pub fn saved_rows_with_an_id_not_in_the_table_are_left_out_of_the_list_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = character_tables.shared()
+  let absent = [1, 2, 3, 7204]
+  list.each(absent, fn(absent_id) {
+    assert achievement.get(tables:, id: AchievementId(absent_id)) == Error(Nil)
+      as "the table names no row for the ids the test saves beside the real ones"
+  })
+  let held = [
+    HeldAchievement(1, 1, 0, 0),
+    HeldAchievement(342, 3, 0, 0),
+    HeldAchievement(2, 0, 0, completed_at),
+    HeldAchievement(7204, 9, 9, 0),
+    HeldAchievement(1059, 5, 0, 0),
+    HeldAchievement(3, 0, 1, 0),
+  ]
+  let #(effects, _, _) = play(held:)
+  let assert [listing] =
+    support.achievement_lists(frames: support.frames_of(effects:))
+    as "the play sends one 0xAE"
+  assert list.map(listing.entries, fn(entry) { entry.achievement_id })
+    == [342, 1059]
+    as "only the two ids with a row in the Achievement table are listed"
+}
+
+pub fn entries_are_sent_in_achievement_id_order_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let held = [
+    HeldAchievement(7203, 1, 0, completed_at),
+    HeldAchievement(1059, 0xFFFFFFFF, 0x80000000, 0),
+    HeldAchievement(342, 3, 0, 0),
+  ]
+  let #(effects, _, _) = play(held:)
+  let assert [listing] =
+    support.achievement_lists(frames: support.frames_of(effects:))
+    as "the play sends one 0xAE"
+  assert listing.entries
+    == [
+      AchievementEntry(
+        achievement_id: 342,
+        word_a: 3,
+        word_b: 0,
+        completed_filetime: 0,
+      ),
+      AchievementEntry(
+        achievement_id: 1059,
+        word_a: 0xFFFFFFFF,
+        word_b: 0x80000000,
+        completed_filetime: 0,
+      ),
+      AchievementEntry(
+        achievement_id: 7203,
+        word_a: 1,
+        word_b: 0,
+        completed_filetime: completed_at,
+      ),
+    ]
+    as "the entries are in id order, each with its words and time as saved"
+}

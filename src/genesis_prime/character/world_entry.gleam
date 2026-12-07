@@ -683,6 +683,7 @@ pub fn loaded(
         bind_point_id:,
         account_currencies: held_account_currencies,
         tradeskills:,
+        achievements: _,
         rest_experience: saved_rest_experience,
         saved_at_unix_ms:,
       )

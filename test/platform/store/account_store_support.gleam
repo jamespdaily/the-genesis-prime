@@ -412,6 +412,34 @@ pub fn tradeskills_of(
   returned.rows
 }
 
+/// The achievement rows the character holds, in achievement id order, read straight from the
+/// database.
+pub fn achievements_of(
+  pool pool: pog.Connection,
+  character_id character_id: Int,
+) -> List(store.HeldAchievement) {
+  let assert Ok(returned) =
+    pog.query(
+      "select achievement_id, word_a, word_b, completed_filetime from character_achievement where character_id = $1 order by 1",
+    )
+    |> pog.parameter(pog.int(character_id))
+    |> pog.returning({
+      use achievement_id <- decode.field(0, decode.int)
+      use word_a <- decode.field(1, decode.int)
+      use word_b <- decode.field(2, decode.int)
+      use completed_filetime <- decode.field(3, decode.int)
+      decode.success(store.HeldAchievement(
+        achievement_id:,
+        word_a:,
+        word_b:,
+        completed_filetime:,
+      ))
+    })
+    |> pog.execute(pool)
+    as "the achievement rows were read"
+  returned.rows
+}
+
 /// `recipes_of` for a pool that holds a connection a test ended (`read_after_termination`).
 pub fn recipes_after_termination(
   pool pool: pog.Connection,
