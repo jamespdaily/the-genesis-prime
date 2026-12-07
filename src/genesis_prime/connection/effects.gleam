@@ -19,7 +19,7 @@ import genesis_prime/platform/step/step.{
 }
 import genesis_prime/platform/store/store
 import genesis_prime/shared/deadline_timer
-import genesis_prime/shared/player/after_save.{Camped, Playing}
+import genesis_prime/shared/player/after_save.{Camped}
 import genesis_prime/shared/player/place_save
 import genesis_prime/unit/exchange.{type Request, AskMap}
 import gleam/list
@@ -43,9 +43,6 @@ pub type Decided {
   /// running quest's time runs out, `item_expiry_timer` when the earliest held timed item
   /// runs out.
   MovesDeadlineTimer(timer: TimerId, move: deadline_timer.DeadlineTimer)
-  /// Save the player's place and the quest log, which ends the step; the player goes
-  /// on playing once the store answers.
-  SavesPlace
   /// What the chat decided: writes, tells, watches and group joins.
   Chats(effects: List(chat.Effect))
   /// The player leaves the world for character select: the save timer is
@@ -111,26 +108,6 @@ pub fn carry_out(
         connection_state.deadline_timer_move(timer:, move:),
         ..written
       ])
-    [SavesPlace, ..] ->
-      case connection_state.holds_a_player(session.status) {
-        Some(#(holder, character, entered)) ->
-          connection_state.saving(
-            session:,
-            now:,
-            holder:,
-            character:,
-            entered:,
-            then: Playing,
-            before: list.reverse(written),
-            within_ms: session.settings.ask_deadline_ms,
-          )
-        None ->
-          connection_state.end_for(
-            session:,
-            now:,
-            text: "a feature saved the place with no player in it",
-          )
-      }
     [LeavesWorld, ..] ->
       case connection_state.holds_a_player(session.status) {
         Some(_) ->
