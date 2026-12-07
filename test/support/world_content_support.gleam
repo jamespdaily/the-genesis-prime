@@ -103,7 +103,18 @@ pub fn selection() -> spawn.Selection {
   })
 }
 
+/// The content of a load over a database of its own, not shared: the world database's spawn
+/// file is imported, `after_import` changes the database, and the server's load runs over the result.
+/// A test that needs rows beyond the world database's loads its own.
+pub fn world_content_after(after_import: fn(String) -> Nil) -> WorldContent {
+  load_with(after_import)
+}
+
 fn load() -> WorldContent {
+  load_with(fn(_database) { Nil })
+}
+
+fn load_with(after_import: fn(String) -> Nil) -> WorldContent {
   let assert Ok(world_data) = envoy.get("GENESIS_WORLD_DATA")
     as "the guard saw GENESIS_WORLD_DATA"
   let terrain = terrain_support.real_folder()
@@ -115,6 +126,7 @@ fn load() -> WorldContent {
       folder: world_data,
     )
     as "the world database imports"
+  after_import(database)
   let imported = owned_test.monotonic_milliseconds()
   let key = owned_key.new_shared_key()
   let pool =
