@@ -288,6 +288,18 @@ pub fn write_counted_wide_text(
   |> put(value: 0, bits: 16)
 }
 
+/// Writes a counted wide text with no terminator: the count of units in 16
+/// bits, then the units in 16 bits each (the writer of 0x598, 0x1400a2eb0's
+/// reader reads them so). `max_units` is the most units the message allows.
+pub fn write_counted_wide_text_without_terminator(
+  writer _writer: Writer,
+  field _field: String,
+  text _text: String,
+  max_units _max_units: Int,
+) -> Writer {
+  panic as "write_counted_wide_text_without_terminator is not written yet"
+}
+
 /// Writes a GUID: 16 bytes in their order (WriteGuid 0x1400a8780).
 pub fn write_guid(
   writer writer: Writer,
@@ -581,6 +593,15 @@ pub fn read_counted_wide_text(
   use #(units, reader) <- result.try(read_units(reader:, count:))
   use text <- result.try(from_counted_units(units))
   Ok(#(text, reader))
+}
+
+/// Reads a counted wide text with no terminator: the count of units in 16
+/// bits, then that many units, at most `max_units`.
+pub fn read_counted_wide_text_without_terminator(
+  reader _reader: Reader,
+  max_units _max_units: Int,
+) -> Result(#(String, Reader), DecodeError) {
+  panic as "read_counted_wide_text_without_terminator is not written yet"
 }
 
 /// Reads a GUID: 16 bytes in order.

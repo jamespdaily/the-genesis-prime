@@ -37,10 +37,12 @@ import genesis_prime/data/message/unit_create_tail
 import genesis_prime/data/message/vendor_items
 import gleam/int
 import gleam/list
+import gleam/option.{Some}
 import gleam/result
 import gleam/string
 import qcheck
 import simplifile
+import support/fact_file
 import support/game_connection_support
 import support/message_support
 import tools/message_generator.{
@@ -406,6 +408,60 @@ pub fn the_committed_codec_is_what_the_schema_generates_test() -> Nil {
   use <- owned_test.run(10_000)
   assert message_generator.mismatches(generated(), committed()) == []
     as "CLAUDE.md: the codec is generated and never edited by hand; run `gleam run -m tools/generate_messages`"
+}
+
+pub fn generated_codecs_are_current_and_fact_records_name_the_three_messages_test() -> Nil {
+  use <- owned_test.run(10_000)
+  assert message_generator.mismatches(generated(), committed()) == []
+    as "CLAUDE.md: the codec is generated and never edited by hand; run `gleam run -m tools/generate_messages`"
+  let assert Ok(text) = simplifile.read(message_generator.schema_path)
+    as "the schema file reads"
+  let assert Ok(schema) = message_schema.parse(text)
+    as "the schema file is a schema"
+  list.each(
+    [
+      #(0x0597, "character_info_request", message_schema.ClientToServer),
+      #(0x0598, "character_info_short_answer", message_schema.ServerToClient),
+      #(0x0599, "character_info_full_answer", message_schema.ServerToClient),
+    ],
+    fn(expected) {
+      let #(id, name, direction) = expected
+      let label = name <> " (0x" <> int.to_base16(id) <> ")"
+      let assert Ok(message) =
+        list.find(schema.messages, fn(message) { message.id == id })
+        as { "the schema holds an entry for " <> label }
+      assert message.name == name as { label <> " has this name" }
+      assert message.direction == direction
+        as { label <> " travels the way the client's code shows" }
+      assert fact_file.statement(record: message.evidence)
+        |> result.is_ok
+        as { label <> ": its evidence key is a record of the fact file" }
+      assert message.fields != [] as { label <> " has fields" }
+      list.each(message.fields, fn(field) {
+        let field_label = label <> " field " <> field.name
+        let assert Some(evidence) = field.evidence
+          as { field_label <> " names its evidence" }
+        assert fact_file.statement(record: evidence) |> result.is_ok
+          as {
+            field_label <> ": its evidence key is a record of the fact file"
+          }
+        let assert Some(named_by) = field.named_by
+          as { field_label <> " names the record that says what it is" }
+        assert fact_file.statement(record: named_by) |> result.is_ok
+          as {
+            field_label <> ": its named_by key is a record of the fact file"
+          }
+      })
+      let generated_file = file_named(generated(), name <> ".gleam")
+      assert file_named(committed(), name <> ".gleam") == generated_file
+        as { label <> ": the committed codec is the generator's output" }
+      assert string.starts_with(
+        generated_file.text,
+        message_generator.generated_marker,
+      )
+        as { label <> ": the codec carries the generated marker" }
+    },
+  )
 }
 
 pub fn a_planted_hand_edit_to_a_generated_file_is_a_mismatch_test() -> Nil {
