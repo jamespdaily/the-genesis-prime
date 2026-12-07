@@ -1082,15 +1082,7 @@ fn wanted(
   quests quests: Dict(Int, List(Int)),
   kill_units kill_units: Set(#(Int, Int, Int)),
 ) -> Wanted {
-  let #(wants, marker_skips) =
-    list.map(pairs, fn(pair) {
-      let #(objective_id, creature, marker_id) = pair
-      case marker_of(tables:, worlds:, marker_id:) {
-        Ok(marker) -> Ok(Want(objective_id:, creature:, marker_id:, marker:))
-        Error(why) -> Error(Skipped(objective_id, why))
-      }
-    })
-    |> partitioned
+  let #(wants, marker_skips) = wants_at_markers(tables:, worlds:, pairs:)
   let served = served_by(stored:, wants:)
   let unserved =
     list.filter(wants, fn(want) {
@@ -1104,6 +1096,23 @@ fn wanted(
     stands:,
     skipped: list.unique(list.append(marker_skips, not_started)),
   )
+}
+
+/// The wants of (objective, creature, marker) pairs whose marker can hold a creature
+/// (`marker_of`), and the pairs whose marker cannot, as skips.
+fn wants_at_markers(
+  tables tables: table_store.Tables,
+  worlds worlds: Set(Int),
+  pairs pairs: List(#(Int, Creature2, Int)),
+) -> #(List(Want), List(Skipped)) {
+  list.map(pairs, fn(pair) {
+    let #(objective_id, creature, marker_id) = pair
+    case marker_of(tables:, worlds:, marker_id:) {
+      Ok(marker) -> Ok(Want(objective_id:, creature:, marker_id:, marker:))
+      Error(why) -> Error(Skipped(objective_id, why))
+    }
+  })
+  |> partitioned
 }
 
 /// The stands of the creatures `objective_link.links` ties to a collect objective (type 4,
@@ -1214,19 +1223,13 @@ fn pair_stands(
   pairs pairs: List(TalkPair),
 ) -> #(List(ClickStand), List(Skipped)) {
   let #(wants, marker_skips) =
-    list.map(pairs, fn(pair) {
-      case marker_of(tables:, worlds:, marker_id: pair.marker_id) {
-        Ok(marker) ->
-          Ok(Want(
-            objective_id: pair.source_id,
-            creature: pair.creature,
-            marker_id: pair.marker_id,
-            marker:,
-          ))
-        Error(why) -> Error(Skipped(pair.source_id, why))
-      }
-    })
-    |> partitioned
+    wants_at_markers(
+      tables:,
+      worlds:,
+      pairs: list.map(pairs, fn(pair) {
+        #(pair.source_id, pair.creature, pair.marker_id)
+      }),
+    )
   let unserved =
     list.filter(wants, fn(want) {
       !set.contains(stored, #(want.marker.row.world_id, want.creature.id))

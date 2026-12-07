@@ -191,15 +191,7 @@ pub fn grounds(
 /// The squares each world's spawns stand in; a spawn outside the world is the spawn
 /// selection's refusal, not the ground's.
 fn squares_needed(rows: List(Row)) -> Dict(Int, Set(#(Int, Int))) {
-  list.fold(rows, dict.new(), fn(needed, row) {
-    case terrain.square_of(x: row.x, z: row.z) {
-      Ok(square) ->
-        dict.upsert(needed, row.world_id, fn(held) {
-          set.insert(option.unwrap(held, set.new()), square)
-        })
-      Error(Nil) -> needed
-    }
-  })
+  squares_of(list.map(rows, fn(row) { #(row.world_id, row.x, row.z) }))
 }
 
 /// The squares of the receiver circles the placement stands a creature at, by world: asked of
@@ -208,9 +200,15 @@ fn receiver_squares(
   tables tables: store.Tables,
   rows rows: List(Row),
 ) -> Dict(Int, Set(#(Int, Int))) {
-  objective_spawn.receiver_circles(tables:, stored: rows)
-  |> list.fold(dict.new(), fn(squares, circle) {
-    let #(world_id, x, z) = circle
+  squares_of(objective_spawn.receiver_circles(tables:, stored: rows))
+}
+
+/// The squares of these places (world, x, z), by world; a place outside the world has none.
+fn squares_of(
+  places: List(#(Int, Float, Float)),
+) -> Dict(Int, Set(#(Int, Int))) {
+  list.fold(places, dict.new(), fn(squares, place) {
+    let #(world_id, x, z) = place
     case terrain.square_of(x:, z:) {
       Ok(square) ->
         dict.upsert(squares, world_id, fn(held) {
