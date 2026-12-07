@@ -10,12 +10,14 @@
 //// that built this); here a class that holds none fails, so no claim below is empty.
 
 import bots/quest_plan.{
-  AwaitUpdate, DestroyTurret, HeldObjective, NoToolUnit, Press, Slay, StandIn,
-  Stop, UnhandledObjective, UseTool, UseUnit, Visit,
+  AwaitUpdate, DestroyTurret, HeldObjective, NoToolUnit, NoVirtualWay, Press,
+  Slay, StandIn, Stop, UnhandledObjective, UseTool, UseUnit, Visit,
 }
 import bots/tutorial_bot
 import genesis_prime/character/quest/objective
+import genesis_prime/character/quest/objective_action
 import genesis_prime/character/quest/place_objective
+import genesis_prime/character/quest/virtual_pane
 import genesis_prime/data/kind/objective_kind
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/creature2_display_group_entry
@@ -286,7 +288,7 @@ pub fn every_type_5_and_32_slot_the_planner_plays_is_one_the_server_counts_and_e
 
   // A stop names its quest and slot and says why: the server holds the slot open, or the
   // slot has no action (no creature in its pane, no marker the server can place a unit at,
-  // no creature that links it, or a named action).
+  // no creature that links it, a named action, or a virtual item no pane creature counts).
   let misnamed =
     list.filter(stops, fn(stop) {
       let #(slot, reason) = stop
@@ -301,6 +303,21 @@ pub fn every_type_5_and_32_slot_the_planner_plays_is_one_the_server_counts_and_e
         NoToolUnit(quest_id:, slot: index) ->
           #(quest_id, index) != named(slot)
           || !set.contains(scripts.rows.tools, slot.objective.objective_id)
+        NoVirtualWay(quest_id:, slot: index, class:) ->
+          #(quest_id, index) != named(slot)
+          || !objective_kind.is_virtual_item(slot.objective.kind)
+          || objective_link.is_linked(
+            tables:,
+            quest_id: slot.quest.id,
+            index: slot.index,
+          )
+          || set.contains(scripts.held, slot.objective.objective_id)
+          || set.contains(scripts.rows.tools, slot.objective.objective_id)
+          || set.contains(
+            scripts.rows.virtual_panes,
+            slot.objective.objective_id,
+          )
+          || !virtual_stop_holds(tables:, slot:, class:)
         _ -> True
       }
     })
@@ -319,6 +336,13 @@ pub fn every_type_5_and_32_slot_the_planner_plays_is_one_the_server_counts_and_e
     }
   })
     as "some slot is one the server holds open"
+  assert list.any(stops, fn(stop) {
+    case stop.1 {
+      NoVirtualWay(..) -> True
+      _ -> False
+    }
+  })
+    as "some slot is a virtual item no creature links that the server does not count"
 
   // Every held slot is a stop, never a wait or a work the server would not count.
   let held_but_played =
@@ -353,6 +377,43 @@ pub fn every_type_5_and_32_slot_the_planner_plays_is_one_the_server_counts_and_e
       <> string.inspect(stopped_with_a_way)
     }
   Nil
+}
+
+/// Whether the stop a type 32 slot that no creature links is planned with is one its rows
+/// allow. It is read from the reward pane, the creatures the pane lists, the spell effects
+/// that name the slot and the quest's other such slots, and not from the rule that decides it
+/// (`virtual_pane`): the stored spawns that rule also reads are not in the tables, so a stop
+/// they decide is held only to what each such stop needs, a pane that lists a creature.
+fn virtual_stop_holds(
+  tables tables: table_store.Tables,
+  slot slot: Slot,
+  class class: virtual_pane.Stop,
+) -> Bool {
+  let pane_set = slot.objective.reward_pane != 0
+  let lists_creature =
+    target_group.listed_creatures(tables:, group: slot.objective.reward_pane)
+    != []
+  let cast =
+    objective_action.by_effect(
+      tables:,
+      quest_id: slot.quest.id,
+      index: slot.index,
+    )
+  let sibling =
+    list.index_map(slot.quest.objectives, fn(objective, index) {
+      index != slot.index
+      && objective_kind.is_virtual_item(objective.kind)
+      && !objective_link.is_linked(tables:, quest_id: slot.quest.id, index:)
+    })
+    |> list.any(fn(is_sibling) { is_sibling })
+  case class {
+    virtual_pane.NamedByCast -> cast
+    virtual_pane.NoPane -> !cast && !pane_set
+    virtual_pane.PaneListsNoCreature -> !cast && pane_set && !lists_creature
+    virtual_pane.NoPaneCreatureStands | virtual_pane.NotFought ->
+      !cast && lists_creature
+    virtual_pane.QuestHasAStoppedSlot -> !cast && lists_creature && sibling
+  }
 }
 
 /// Whether the slot has a way the server counts, by the rows alone: a stand-in the settles
