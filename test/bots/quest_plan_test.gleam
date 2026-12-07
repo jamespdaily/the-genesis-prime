@@ -1240,15 +1240,7 @@ fn offered(
   log log: quest_plan.Log,
   quest quest: Int,
 ) -> Result(Nil, quest_plan.Refusal) {
-  let tables = fixture_tables.shared()
-  quest_plan.offered(
-    sources: quest_plan_support.zone_sources_over(
-      tables:,
-      spawned: quest_plan_support.everyone_spawned(tables:),
-    ),
-    log:,
-    quest_id: quest,
-  )
+  quest_plan.offered(sources: zone_sources(), log:, quest_id: quest)
 }
 
 pub fn a_quest_with_the_any_flag_is_taken_when_one_prerequisite_is_completed_test() -> Nil {
@@ -1428,14 +1420,7 @@ pub fn the_plan_goes_on_past_the_departure_when_it_has_a_zone_family_test() -> N
   assert list.contains(receivers, 53_532)
   // Completed, it takes the zone's first quest (the lowest level, then id) once the wait for
   // the grant is out.
-  let done =
-    quest_plan.hear(log:, frames: [
-      quest_plan_support.told(quest: 10_528, state: 3),
-    ])
-    |> after_quiet_reads(
-      action: AwaitUpdate(Grant),
-      reads: quest_plan.awaiting_reads + 1,
-    )
+  let done = waiting_for_the_next_quest()
   let assert Accept(quest_id: 3480, ..) =
     quest_plan.next(sources: family, log: done)
     as "the zone's lowest quest that is level 1 with a giver is next (3479 has a Prerequisite that never holds)"

@@ -1016,7 +1016,7 @@ fn played(bot: Bot) -> Played {
     frames: frames_of(bot),
     stopped: None,
     aside: quest_plan.aside(log: bot.log),
-    refusals: Ok(quest_plan.no_refusals),
+    refusals: quest_plan.refused(sources: bot.env.sources, log: bot.log),
   )
 }
 

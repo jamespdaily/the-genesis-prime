@@ -99,6 +99,22 @@ pub fn name(kind kind: Kind) -> String {
 /// The kind of a client code of `CanAcceptQuest`, or none for a number the client does not
 /// give.
 pub fn of_code(code code: Int) -> Result(Kind, Nil) {
-  let _ = code
-  Error(Nil)
+  case code {
+    2 -> Ok(AlreadyHeld)
+    3 -> Ok(LevelLow)
+    4 -> Ok(WrongRace)
+    5 -> Ok(WrongClass)
+    6 -> Ok(ReputationWrong)
+    7 -> Ok(ItemMissing)
+    8 -> Ok(PrerequisiteQuestsMissing)
+    9 -> Ok(Excluded)
+    10 -> Ok(EpisodeHoldsBack)
+    11 -> Ok(NotMentioned)
+    12 -> Ok(PrerequisiteUnmet)
+    13 -> Ok(WrongPath)
+    14 -> Ok(WrongFaction)
+    15 -> Ok(LogFull)
+    16 -> Ok(PeriodicRefused)
+    _ -> Error(Nil)
+  }
 }

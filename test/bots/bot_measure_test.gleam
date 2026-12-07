@@ -1072,23 +1072,30 @@ fn kind_blocked(
   rows rows: Int,
   quests quests: List(Int),
 ) -> bot_measure.KindBlocked {
-  bot_measure.KindBlocked(
-    kind:,
-    rows: list.index_map(list.repeat(Nil, rows), fn(_, index) {
-      "Row " <> int.to_string(index + 1)
-    }),
-    quests:,
-  )
+  bot_measure.KindBlocked(kind:, rows: row_names(count: rows), quests:)
 }
 
-/// The kind each line of the table is for, in the order printed.
-fn kinds_printed(blocked: bot_measure.Blocked) -> List(String) {
-  bot_measure.blocked_table(blocked)
-  |> list.filter(fn(line) { !string.starts_with(line, "stopped\t") })
+/// The names of this many rows, for the ranking tests: `Row 1`, `Row 2` and so on.
+fn row_names(count count: Int) -> List(String) {
+  list.index_map(list.repeat(Nil, count), fn(_, index) {
+    "Row " <> int.to_string(index + 1)
+  })
+}
+
+/// The kind each ranking line is for, in the order printed: the first field of each line but
+/// those of the other kind of line, which start with `apart`.
+fn kinds_of(lines lines: List(String), apart apart: String) -> List(String) {
+  lines
+  |> list.filter(fn(line) { !string.starts_with(line, apart <> "\t") })
   |> list.map(fn(line) {
     let assert [kind, ..] = string.split(line, "\t")
     kind
   })
+}
+
+/// The kind each line of the table is for, in the order printed.
+fn kinds_printed(blocked: bot_measure.Blocked) -> List(String) {
+  kinds_of(lines: bot_measure.blocked_table(blocked), apart: "stopped")
 }
 
 pub fn the_blocked_table_orders_kinds_by_rows_blocked_then_quests_then_kind_name_test() -> Nil {
@@ -1355,23 +1362,12 @@ fn kind_refused(
   rows rows: Int,
   quests quests: List(Int),
 ) -> bot_measure.KindRefused {
-  bot_measure.KindRefused(
-    kind:,
-    rows: list.index_map(list.repeat(Nil, rows), fn(_, index) {
-      "Row " <> int.to_string(index + 1)
-    }),
-    quests:,
-  )
+  bot_measure.KindRefused(kind:, rows: row_names(count: rows), quests:)
 }
 
 /// The kind each kind line of the refused table is for, in the order printed.
 fn refusal_kinds_printed(refused: bot_measure.Refused) -> List(String) {
-  bot_measure.refused_table(refused)
-  |> list.filter(fn(line) { !string.starts_with(line, "outside\t") })
-  |> list.map(fn(line) {
-    let assert [kind, ..] = string.split(line, "\t")
-    kind
-  })
+  kinds_of(lines: bot_measure.refused_table(refused), apart: "outside")
 }
 
 pub fn every_code_the_server_returns_lands_under_exactly_one_refusal_kind_test() -> Nil {
@@ -1456,18 +1452,16 @@ pub fn every_code_the_server_returns_lands_under_exactly_one_refusal_kind_test()
     )
     as "no giver standing is its own kind"
   // A number the client does not give names no kind, and the table does not guess one: it is
-  // the error, with the quest and the code.
+  // the error, with the refusal (the quest and the code).
   list.each([0, 1, 17, 99, -1], fn(code) {
     assert refusal_kind.of_code(code:) == Error(Nil)
       as { "code " <> int.to_string(code) <> " is not the client's" }
   })
-  let assert Error(why) =
-    bot_measure.refused_by([
+  assert bot_measure.refused_by([
       #("Row", refusals_with(refused: [quest_plan.Declined(100, 99)])),
     ])
-    as "an unknown code is an error"
-  assert string.contains(why, "100") && string.contains(why, "99")
-    as { "the error names the quest and the code: " <> why }
+    == Error(bot_measure.NoKind(refusal: quest_plan.Declined(100, 99)))
+    as "an unknown code is an error that names the quest and the code"
 }
 
 pub fn the_refusal_table_orders_kinds_by_rows_blocked_then_quests_then_kind_name_test() -> Nil {
