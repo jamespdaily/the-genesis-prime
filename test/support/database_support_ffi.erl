@@ -1,6 +1,10 @@
 -module(database_support_ffi).
 -export([once/2, lock_waiters/1, run_identifier/0, run_command/3, open_watcher/3, environment/1]).
 
+%% A build shorter than this prints nothing: the print is for the builds a reader of a slow run
+%% looks for, and some tests build a table each. The number is a cutoff for noise, not a measure.
+-define(SLOW_BUILD_MS, 1000).
+
 %% Runs Create once in this VM, whichever test asks first, and gives every
 %% later caller the same value. The value lives in a persistent term, written
 %% once per key, and every caller, the first too, gets the stored value itself:
@@ -13,8 +17,8 @@
 %% owns the calling process (open_wait_ffi:reported/3), so its deadline
 %% does not count that time. A Create that crashes leaves no value, so the
 %% next caller builds again; the crash is kept in a persistent term of its own
-%% and that caller logs the key and the crash it follows, because a second
-%% build of the same key in one run is time and work the log has to account for.
+%% and that caller logs the key and the crash it follows (kept as bounded text), because a
+%% second build of the same key in one run is time and work the log has to account for.
 once(Key, Create) ->
     Slot = {?MODULE, Key},
     case persistent_term:get(Slot, none) of
@@ -43,13 +47,24 @@ once(Key, Create) ->
             )
     end.
 
-%% Runs Create; a crash is kept for the next build of Key and then raised as it was.
+%% Runs Create. A build over the print's cutoff says its key and time when it ends, whichever
+%% test asked first, since the test that waits for it can be any of them and the waiter's own
+%% clock reads 0 ms once another test built it. A crash is kept as bounded text for the next
+%% build of Key, and then raised as it was.
 create(Key, Create) ->
-    try
-        Create()
+    Started = erlang:monotonic_time(millisecond),
+    try Create() of
+        Value ->
+            Took = erlang:monotonic_time(millisecond) - Started,
+            case Took >= ?SLOW_BUILD_MS of
+                true -> logger:notice("the build of ~ts took ~w ms", [Key, Took]);
+                false -> ok
+            end,
+            Value
     catch
         Class:Reason:Stacktrace ->
-            persistent_term:put({?MODULE, {failed, Key}}, {Class, Reason}),
+            Text = unicode:characters_to_binary(io_lib:format("~0tP", [{Class, Reason}, 20])),
+            persistent_term:put({?MODULE, {failed, Key}}, Text),
             erlang:raise(Class, Reason, Stacktrace)
     end.
 
@@ -60,8 +75,8 @@ say_it_builds_again(Key) ->
             ok;
         Crash ->
             logger:warning(
-                "the build of ~ts runs again: the build before it crashed with ~0tP",
-                [Key, Crash, 20]
+                "the build of ~ts runs again: the build before it crashed with ~ts",
+                [Key, Crash]
             )
     end.
 

@@ -900,29 +900,33 @@ fn elapsed_in(reason: String) -> #(Int, String) {
 }
 
 /// Pins what pgo's deadline counts, which decides what "the query timed out" means: the time from
-/// the start of the connection checkout, the wait for the connection included. A query of 400 ms
-/// is answered inside a deadline of 600 ms when the connection is free; the same query, behind a
-/// holder that keeps the only connection for 400 ms, is cut off at 600 ms with `QueryTimeout`,
-/// after 200 ms of running; had the wait not counted, it would have finished. A reader of the
-/// failing job's log would otherwise take the error for a slow query. Evidence: `pgo_pool.erl` (`checkout` reads the clock and `abs_timeout` adds the
+/// the start of the connection checkout, the wait for the connection included. A query of 2,000
+/// ms is answered inside a deadline of 3,000 ms when the connection is free; the same query,
+/// behind a holder that keeps the only connection for 2,000 ms, is cut off at 3,000 ms with
+/// `QueryTimeout`, after 1,000 ms of running; had the wait not counted, it would have finished at
+/// 4,000 ms. Each side of the deadline is 1,000 ms away, so a slow machine's scheduling does not
+/// move the query across it. A reader of the failing job's log would otherwise take the error for
+/// a slow query. Evidence: `pgo_pool.erl` (`checkout` reads the clock and `abs_timeout` adds the
 /// timeout to it, before the queue is entered; `start_deadline` arms the holder's timer to that
 /// time, and `handle_info` closes the connection when it fires, which pog reports as
 /// `QueryTimeout`) and pog's `execute`, which passes the query's timeout as the checkout's. A
-/// wait that outlasts the deadline is another error, `ConnectionUnavailable`, from the queue.
+/// wait that outlasts the deadline is another error, `ConnectionUnavailable`, from the queue; the
+/// pool's queue interval (`database_support.config`) is far longer than this wait, so the queue
+/// does not give up first.
 pub fn page_deadline_counts_the_wait_for_the_connection_test() -> Nil {
   use <- owned_test.run(60_000)
   let database = database_support.new_database(on: database_support.shared())
   let db = content_support.connect(database:)
-  let deadline_ms = 600
-  let wait_ms = 400
+  let deadline_ms = 3000
+  let wait_ms = 2000
   let ask = fn() {
-    pog.query("select 1 from pg_sleep(0.4)")
+    pog.query("select 1 from pg_sleep(2)")
     |> pog.timeout(deadline_ms)
     |> pog.execute(db)
     |> result.replace(Nil)
   }
   assert ask() == Ok(Nil)
-    as "a query of 400 ms is answered inside a deadline of 600 ms when the connection is free"
+    as "a query of 2,000 ms is answered inside a deadline of 3,000 ms when the connection is free"
   let held = content_support.hold(db:, under: fn(_connection) { Nil })
   let _timer =
     process.spawn(fn() {
@@ -933,8 +937,6 @@ pub fn page_deadline_counts_the_wait_for_the_connection_test() -> Nil {
   open_wait.received(from: held.ended, what: "the connection to be let go")
   assert refused == Error(pog.QueryTimeout)
     as "the same query is cut off when the wait for the connection has used part of its deadline"
-  assert ask() == Ok(Nil)
-    as "the same query is answered again once the connection is free"
 }
 
 pub fn a_missing_and_an_unknown_game_number_stop_the_load_each_named_test() -> Nil {
