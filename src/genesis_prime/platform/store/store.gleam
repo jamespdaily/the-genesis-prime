@@ -808,11 +808,15 @@ pub type SelectRequest {
   /// `character_slots` characters, and stores its `starting_items` in the same
   /// transaction, so a refused create leaves no item. The name must be a full
   /// name by the client's text rule 0 and unique ignoring case, and the
-  /// account's creates run one at a time, all held by the database.
+  /// account's creates run one at a time, all held by the database. The character's
+  /// first saved time is `saved_at_unix_ms`, in Unix milliseconds (the creating
+  /// connection's recorded clock, never the database's), which a save writes the same
+  /// way and the load answers back.
   CreateCharacter(
     account_id: AccountId,
     character: NewCharacter,
     character_slots: Int,
+    saved_at_unix_ms: Int,
   )
   /// Deletes the account's character. The account's id is in the delete, so
   /// no other account's character can be touched.

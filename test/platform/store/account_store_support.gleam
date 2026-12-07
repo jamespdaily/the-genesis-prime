@@ -63,7 +63,7 @@ pub fn a_new_character(name: String) -> store.NewCharacter {
   )
 }
 
-/// A create of the character that starts with these items.
+/// A create of the character that starts with these items, first saved at the machine's clock.
 pub fn create_holding(
   store store: Store,
   account account: AccountId,
@@ -71,13 +71,31 @@ pub fn create_holding(
   slots slots: Int,
   items items: List(store.NewItem),
 ) -> store.CreateAnswer {
+  create_saved_at(
+    store:,
+    account:,
+    character: NewCharacter(..a_new_character(name), starting_items: items),
+    slots:,
+    saved_at_unix_ms: machine_unix_ms(),
+  )
+}
+
+/// A create of `character` whose first saved time is `saved_at_unix_ms`.
+pub fn create_saved_at(
+  store store: Store,
+  account account: AccountId,
+  character character: store.NewCharacter,
+  slots slots: Int,
+  saved_at_unix_ms saved_at_unix_ms: Int,
+) -> store.CreateAnswer {
   let assert ForSelect(Created(answer)) =
     ask(
       store:,
       request: Select(CreateCharacter(
         account_id: account,
-        character: NewCharacter(..a_new_character(name), starting_items: items),
+        character:,
         character_slots: slots,
+        saved_at_unix_ms:,
       )),
     )
     as "a create is answered with a create's answer"
@@ -278,18 +296,17 @@ fn stored_on(
   starting_credits starting_credits: Int,
 ) -> Stored {
   let account = insert_account(store:, login_name: "login-1")
-  let assert ForSelect(Created(CharacterCreated(character_id:))) =
-    ask(
+  let assert CharacterCreated(character_id:) =
+    create_saved_at(
       store:,
-      request: Select(CreateCharacter(
-        account_id: account,
-        character: NewCharacter(
-          ..a_new_character("Ab Cd"),
-          starting_items: list.append(worn, items),
-          starting_credits:,
-        ),
-        character_slots: 1,
-      )),
+      account:,
+      character: NewCharacter(
+        ..a_new_character("Ab Cd"),
+        starting_items: list.append(worn, items),
+        starting_credits:,
+      ),
+      slots: 1,
+      saved_at_unix_ms: machine_unix_ms(),
     )
     as "a character holding the worn items and the bag items"
   Stored(store:, account:, character_id:)

@@ -1292,7 +1292,7 @@ fn select(
       ))
       Listed(characters:, account_currencies:)
     }
-    CreateCharacter(account_id:, character:, character_slots:) ->
+    CreateCharacter(account_id:, character:, character_slots:, ..) ->
       create_character(pool:, account_id:, character:, character_slots:)
       |> result.map(Created)
     DeleteCharacter(account_id:, character_id:) ->

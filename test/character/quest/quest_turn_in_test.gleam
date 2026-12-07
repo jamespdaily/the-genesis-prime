@@ -25,6 +25,7 @@
 ////   2471 and a fixed item), 9578 (level 12, difficulty 1; a currency 6 row and an item).
 
 import character/quest/quest_turn_in_support as support
+import genesis_prime/character/ability/limited_action_set
 import genesis_prime/character/experience.{GainSent, LevelRose, Progress}
 import genesis_prime/character/quest/quest
 import genesis_prime/character/quest/quest_log.{type QuestLog}
@@ -51,7 +52,9 @@ import gleam/list
 import gleam/option.{None}
 import gleam/set
 import gleam/string
+import support/character_support
 import support/character_tables
+import support/game_connection_support as connection_support
 import support/planted_table.{Float, Integer}
 import support/quest_support
 import support/quest_walker_support
@@ -120,6 +123,40 @@ pub fn achieved_quest_at_its_receiver_is_turned_in_test() -> Nil {
     support.asked(scene: done, tables: character_tables.shared())
   assert rows_of(log: from_done.log) == rows_of(log: turn_in.log)
     as "an Accepted entry with every objective done is turned in as an Achieved one"
+}
+
+pub fn a_quest_turn_in_carries_the_pool_the_character_holds_into_its_save_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // The pool is saved as it stands (a marked guess of the project): the client's pool word
+  // changes only by 0x25E and 0x1ac, so a turn-in, which sends neither, leaves it as it was,
+  // and the save the turn-in rides on must write that pool, not 0.
+  let scene =
+    support.Scene(
+      ..support.scene(quest_id: tutorial_quest),
+      rest_experience: 500,
+    )
+  let #(turn_in, _) = support.asked(scene:, tables: character_tables.shared())
+  assert turn_in.credited.progress.rest_experience == 500
+    as "the credit keeps the pool the character holds"
+  assert turn_in.credited.progress.experience == 1055
+    as "and the quest's experience is its own, 1055, apart from the pool"
+  let assert store.Items(store.TurnInQuest(rest_experience:, experience:, ..)) =
+    quest_turn_in.request(
+      turn_in:,
+      account_id: store.AccountId(1),
+      character_id: store.character_id(number: 1),
+      session_epoch: character_support.epoch(number: 1),
+      save_sequence: 1,
+      saved_at_unix_ms: 0,
+      place: connection_support.entry_place(),
+      health: None,
+      quests: [],
+      action_sets: limited_action_set.rows(saved: limited_action_set.none()),
+    )
+    as "the request is a turn-in"
+  assert rest_experience == 500
+    as "the save writes the pool the character holds"
+  assert experience == 1055 as "beside the experience the quest gave"
 }
 
 pub fn turn_in_of_a_quest_not_achieved_is_refused_test() -> Nil {

@@ -37,17 +37,16 @@ import genesis_prime/platform/store/store.{
   type AccountId, type ActionSlotRow, type ActiveQuest, type QuestRow, Abandoned,
   Accepted, Account, AccountFound, AccountId, ActionSetRefused, ActionSlotRow,
   ActiveQuest, ActiveRow, Botched, Character, CharacterCreated, CharacterDeleted,
-  CharacterLoaded, CharacterRenamed, CompletedRow, CreateCharacter,
-  CreateForNoSuchAccount, Created, DeleteCharacter, DeleteItem, Deleted,
-  ExperienceRefused, FindAccount, ForItems, ForLogin, ForMove, ForSelect,
-  ForWorld, HealthRefused, HeldItem, ItemMade, ItemMove, ItemPlace, Items,
-  ItemsNotSaved, ItemsSaved, KnownRow, ListCharacters, Listed, LoadCharacter,
-  Login, LookEntry, MergeItems, Move, MoveItems, NameBreaksRule, NameStands,
-  NameTaken, NeedsRename, NewCharacter, NewItem, NewNameBreaksRule, NewNameTaken,
-  NoFreeSlot, NoSuchAccount, NoSuchCharacter, NotRenamable, NotTheAccounts,
-  NothingSaved, PlaceRefused, PlaceSaved, QuestLogRefused, RenameCharacter,
-  Renamed, SavePlace, SaveRefused, Select, SpendItem, SplitItem, Unavailable,
-  UsedSpawn, World,
+  CharacterLoaded, CharacterRenamed, CompletedRow, CreateForNoSuchAccount,
+  DeleteCharacter, DeleteItem, Deleted, ExperienceRefused, FindAccount, ForItems,
+  ForLogin, ForMove, ForSelect, ForWorld, HealthRefused, HeldItem, ItemMade,
+  ItemMove, ItemPlace, Items, ItemsNotSaved, ItemsSaved, KnownRow,
+  ListCharacters, Listed, LoadCharacter, Login, LookEntry, MergeItems, Move,
+  MoveItems, NameBreaksRule, NameStands, NameTaken, NeedsRename, NewCharacter,
+  NewItem, NewNameBreaksRule, NewNameTaken, NoFreeSlot, NoSuchAccount,
+  NoSuchCharacter, NotRenamable, NotTheAccounts, NothingSaved, PlaceRefused,
+  PlaceSaved, QuestLogRefused, RenameCharacter, Renamed, SavePlace, SaveRefused,
+  Select, SpendItem, SplitItem, Unavailable, UsedSpawn, World,
 }
 import genesis_prime/platform/store/worker
 import gleam/bool
@@ -5398,17 +5397,16 @@ pub fn a_new_character_starts_with_the_starting_credits_test() -> Nil {
   let assert CharacterCreated(character_id: first) =
     create(store:, account:, name: "Ab Cd", slots: 2)
     as "a create with the starting credits of the tests"
-  let assert ForSelect(Created(CharacterCreated(character_id: second))) =
-    account_store_support.ask(
+  let assert CharacterCreated(character_id: second) =
+    account_store_support.create_saved_at(
       store:,
-      request: Select(CreateCharacter(
-        account_id: account,
-        character: NewCharacter(
-          ..account_store_support.a_new_character("Ef Gh"),
-          starting_credits: 250,
-        ),
-        character_slots: 2,
-      )),
+      account:,
+      character: NewCharacter(
+        ..account_store_support.a_new_character("Ef Gh"),
+        starting_credits: 250,
+      ),
+      slots: 2,
+      saved_at_unix_ms: account_store_support.machine_unix_ms(),
     )
     as "a create with other starting credits"
   assert bought_state(store:, account:, character_id: first).0 == 1000

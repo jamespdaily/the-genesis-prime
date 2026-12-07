@@ -516,6 +516,7 @@ fn creating(name: String) -> character_select.State {
     tables: connection_support.settings().tables,
     character_slots: 3,
     starting_credits: connection_support.settings().numbers.starting_credits,
+    now: now(),
   ).0
 }
 
@@ -656,6 +657,7 @@ pub fn select_rows_3_test() -> Nil {
       tables:,
       character_slots: 3,
       starting_credits: 1000,
+      now: now(),
     )
   assert !character_select.waiting(state) as "nothing is stored"
   let assert [character_select.Warn(text:), character_select.Send(frame:)] =

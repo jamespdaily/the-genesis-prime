@@ -288,7 +288,7 @@ pub fn step(
   input input: Input,
 ) -> #(State, List(Out)) {
   case input {
-    ClientSent(inner:) -> client_sent(state:, inner:)
+    ClientSent(inner:) -> client_sent(state:, now:, inner:)
     AskAnswered(outcome:) -> answered(state:, now:, outcome:)
     SessionsSent(message:) -> sessions_sent(state:, message:)
     WatchEnded(watch:) -> watch_ended(state:, watch:)
@@ -317,7 +317,11 @@ const not_here_text = "the link took an input at a stage that does not take it"
 /// taken; while an ask is out (the store's too, in character select), the claim waits or the
 /// character ends the connection, no frame is taken; in character select with no ask out
 /// the routing table says which owner takes it.
-fn client_sent(state state: State, inner inner: Frame) -> #(State, List(Out)) {
+fn client_sent(
+  state state: State,
+  now now: Now,
+  inner inner: Frame,
+) -> #(State, List(Out)) {
   case state.stage {
     AwaitingHelloReply -> hello_awaited(state:, inner:)
     TakingSessionKey(..) | ClaimingSession(..) ->
@@ -330,7 +334,7 @@ fn client_sent(state state: State, inner inner: Frame) -> #(State, List(Out)) {
     InCharacterSelect(holder:, select:) ->
       case character_select.waiting(select) {
         True -> end_for(state:, text: "a frame was taken while an ask was out")
-        False -> selected(state:, holder:, inner:)
+        False -> selected(state:, now:, holder:, inner:)
       }
     Playing(..) -> end_for(state:, text: not_here_text)
     Ending(..) ->
@@ -342,6 +346,7 @@ fn client_sent(state state: State, inner inner: Frame) -> #(State, List(Out)) {
 /// as unhandled when it has no row there.
 fn selected(
   state state: State,
+  now now: Now,
   holder holder: Holder,
   inner inner: Frame,
 ) -> #(State, List(Out)) {
@@ -356,7 +361,7 @@ fn selected(
       case intent.for_link(message_id: inner.message_id, body: inner.body) {
         Error(refusal) ->
           end_for(state:, text: intent_reader.describe(refusal:))
-        Ok(intent) -> select_intent(state:, holder:, intent:)
+        Ok(intent) -> select_intent(state:, now:, holder:, intent:)
       }
     Ok(routing.Routed(..)) -> end_for(state:, text: misrouted_text(inner:))
     Error(Nil) -> unhandled(state:, message_id: inner.message_id)
@@ -366,6 +371,7 @@ fn selected(
 /// What the link does with what the client asked of it in character select.
 fn select_intent(
   state state: State,
+  now now: Now,
   holder holder: Holder,
   intent intent: intent_link.Intent,
 ) -> #(State, List(Out)) {
@@ -387,6 +393,7 @@ fn select_intent(
           tables: settings.tables,
           character_slots: settings.character_slots,
           starting_credits: settings.starting_credits,
+          now:,
         ),
       )
     intent_link.CharacterDeleteAsked(request:) ->

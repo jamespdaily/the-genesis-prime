@@ -17,8 +17,8 @@
 
 import genesis_prime/character/ability/limited_action_set
 import genesis_prime/platform/store/store.{
-  type AccountId, type SessionEpoch, ForMove, ForWorld, LoadCharacter, Move,
-  NothingSaved, PlaceSaved, SavePlace, World,
+  type AccountId, type SessionEpoch, CharacterCreated, ForMove, ForWorld,
+  LoadCharacter, Move, NothingSaved, PlaceSaved, SavePlace, World,
 }
 import gleam/option.{None}
 import platform/store/account_store_support.{type Store}
@@ -34,6 +34,10 @@ const given_time = 1_800_000_123_457
 
 /// The time of a save a fence refuses, which no load may answer.
 const refused_time = 1_900_000_000_000
+
+/// The time a second create of a test is given, in Unix milliseconds, earlier than `given_time`
+/// and with its own millisecond part.
+const second_time = 1_700_000_000_999
 
 /// What a load of the character gave: the epoch it raised, the pool and the time of the last
 /// save in Unix milliseconds.
@@ -212,5 +216,35 @@ pub fn the_load_returns_the_time_of_the_last_save_as_the_save_was_given_it_test(
     as "the load answers the time the one stored save was given, to the millisecond, and no refused save moved it"
   assert last.rest_experience == 100
     as "and the pool beside it, which no refused save changed"
+  account_store_support.stop(store)
+}
+
+pub fn a_character_is_created_with_the_saved_time_it_is_given_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let store = account_store_support.start_store(pool_size: 2)
+  let account =
+    account_store_support.insert_account(store:, login_name: "login-1")
+  let created = fn(name: String, saved_at_unix_ms: Int) -> Int {
+    let assert CharacterCreated(character_id:) =
+      account_store_support.create_saved_at(
+        store:,
+        account:,
+        character: account_store_support.a_new_character(name),
+        slots: 2,
+        saved_at_unix_ms:,
+      )
+      as "a create with a free slot is stored"
+    store.character_id_number(character_id)
+  }
+  let first = created("Ab Cd", given_time)
+  let second = created("Ef Gh", second_time)
+  assert loaded(store:, account:, character_id: first).saved_at_unix_ms
+    == given_time
+    as "a character created with a time loads with that time, to the millisecond, not the database's own"
+  assert loaded(store:, account:, character_id: second).saved_at_unix_ms
+    == second_time
+    as "a second create with another time loads with its own"
+  assert loaded(store:, account:, character_id: first).rest_experience == 0
+    as "a created character holds an empty pool, as the column's default gives"
   account_store_support.stop(store)
 }
