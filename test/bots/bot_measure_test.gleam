@@ -12,7 +12,9 @@ import bots/aside_kind
 import bots/bot_measure.{Entered, Finished, Landed, Measured, Row, Stopped}
 import bots/game_client
 import bots/quest_plan.{Aside}
+import bots/refusal_kind
 import bots/tutorial_bot
+import genesis_prime/character/quest/quest as quest_rule
 import genesis_prime/data/table/character_creation as creation_table
 import genesis_prime/platform/socket/frame.{Frame}
 import gleam/int
@@ -22,6 +24,7 @@ import gleam/string
 import simplifile
 import support/fixture_tables
 import support/game_wire_support
+import support/number_support
 import support/quest_plan_support
 import support/tutorial_bot_support
 import tools/owned_test
@@ -1069,29 +1072,36 @@ fn kind_blocked(
   rows rows: Int,
   quests quests: List(Int),
 ) -> bot_measure.KindBlocked {
-  bot_measure.KindBlocked(
-    kind:,
-    rows: list.index_map(list.repeat(Nil, rows), fn(_, index) {
-      "Row " <> int.to_string(index + 1)
-    }),
-    quests:,
-  )
+  bot_measure.KindBlocked(kind:, rows: row_names(count: rows), quests:)
 }
 
-/// The kind each line of the table is for, in the order printed.
-fn kinds_printed(blocked: bot_measure.Blocked) -> List(String) {
-  bot_measure.blocked_table(blocked)
-  |> list.filter(fn(line) { !string.starts_with(line, "stopped\t") })
+/// The names of this many rows, for the ranking tests: `Row 1`, `Row 2` and so on.
+fn row_names(count count: Int) -> List(String) {
+  list.index_map(list.repeat(Nil, count), fn(_, index) {
+    "Row " <> int.to_string(index + 1)
+  })
+}
+
+/// The kind each ranking line is for, in the order printed: the first field of each line but
+/// those of the other kind of line, which start with `apart`.
+fn kinds_of(lines lines: List(String), apart apart: String) -> List(String) {
+  lines
+  |> list.filter(fn(line) { !string.starts_with(line, apart <> "\t") })
   |> list.map(fn(line) {
     let assert [kind, ..] = string.split(line, "\t")
     kind
   })
 }
 
+/// The kind each line of the table is for, in the order printed.
+fn kinds_printed(blocked: bot_measure.Blocked) -> List(String) {
+  kinds_of(lines: bot_measure.blocked_table(blocked), apart: "stopped")
+}
+
 pub fn the_blocked_table_orders_kinds_by_rows_blocked_then_quests_then_kind_name_test() -> Nil {
   use <- owned_test.run(5000)
-  // The order is the project's own choice (the issue's decision of 2026-12-07): most rows
-  // blocked first, then most quests, then the kind's name, so the print is the same on every run.
+  // The order is the project's own choice: most rows blocked first, then most quests, then the
+  // kind's name, so the print is the same on every run.
   // The kinds are planted in an order that is neither the right one nor the order of the
   // kinds' declaration.
   let cases = [
@@ -1336,4 +1346,266 @@ pub fn rows_that_ended_in_a_stop_are_counted_apart_with_their_words_and_an_empty
     as "the eleven rows that finished are counted of the twelve"
   assert bot_measure.blocked_table(bot_measure.blocked_by([])) == []
     as "an empty set prints no kinds"
+}
+
+/// The account of a run's final log that holds only these refusals.
+fn refusals_with(
+  refused refused: List(quest_plan.Refusal),
+) -> quest_plan.Refusals {
+  quest_plan.Refusals(..quest_plan.no_refusals, refused:)
+}
+
+/// A kind of quests refused in this many rows, for the ranking tests: the rows are named by
+/// number, the quests are these.
+fn kind_refused(
+  kind kind: refusal_kind.Kind,
+  rows rows: Int,
+  quests quests: List(Int),
+) -> bot_measure.KindRefused {
+  bot_measure.KindRefused(kind:, rows: row_names(count: rows), quests:)
+}
+
+/// The kind each kind line of the refused table is for, in the order printed.
+fn refusal_kinds_printed(refused: bot_measure.Refused) -> List(String) {
+  kinds_of(lines: bot_measure.refused_table(refused), apart: "outside")
+}
+
+pub fn every_code_the_server_returns_lands_under_exactly_one_refusal_kind_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The client's `CanAcceptQuest` (0x140552550) answers the codes 2 to 16, and the server's
+  // names for them are the constants of `quest.gleam`. Each code is the kind of the
+  // client's own refusal, and no two codes share a kind.
+  let cases = [
+    #(2, refusal_kind.AlreadyHeld),
+    #(3, refusal_kind.LevelLow),
+    #(4, refusal_kind.WrongRace),
+    #(5, refusal_kind.WrongClass),
+    #(6, refusal_kind.ReputationWrong),
+    #(7, refusal_kind.ItemMissing),
+    #(8, refusal_kind.PrerequisiteQuestsMissing),
+    #(9, refusal_kind.Excluded),
+    #(10, refusal_kind.EpisodeHoldsBack),
+    #(11, refusal_kind.NotMentioned),
+    #(12, refusal_kind.PrerequisiteUnmet),
+    #(13, refusal_kind.WrongPath),
+    #(14, refusal_kind.WrongFaction),
+    #(15, refusal_kind.LogFull),
+    #(16, refusal_kind.PeriodicRefused),
+  ]
+  assert list.length(cases) == 15 as "the codes 2 to 16"
+  list.each(cases, fn(row) {
+    let #(code, kind) = row
+    let why = "code " <> int.to_string(code)
+    assert refusal_kind.of_code(code:) == Ok(kind) as why
+    // The table ranks a quest refused with the code under that kind alone.
+    assert bot_measure.refused_by([
+        #("Row", refusals_with(refused: [quest_plan.Declined(100, code)])),
+      ])
+      == Ok(
+        bot_measure.Refused(rows_measured: 1, outside: [#("Row", 0)], kinds: [
+          bot_measure.KindRefused(kind:, rows: ["Row"], quests: [100]),
+        ]),
+      )
+      as why
+  })
+  assert list.length(list.unique(list.map(cases, fn(row) { row.1 }))) == 15
+    as "no two codes share a kind"
+  // The two other ways a quest is not offered have a kind of their own, and every kind is
+  // reached once: a run refused one quest for each of them.
+  let everything =
+    list.append(
+      list.map(cases, fn(row) { quest_plan.Declined(row.0 + 1000, row.0) }),
+      [
+        quest_plan.NotRead(2001, quest_rule.Contract),
+        quest_plan.GiverNotSpawned(2002, [7]),
+      ],
+    )
+  let assert Ok(refused) =
+    bot_measure.refused_by([#("Row", refusals_with(refused: everything))])
+  assert list.map(refused.kinds, fn(kind_refused) { kind_refused.kind })
+    == refusal_kind.all()
+    as "each kind once, in the order the kinds are declared"
+  assert list.all(refused.kinds, fn(kind_refused) {
+    list.length(kind_refused.quests) == 1
+  })
+    as "one quest in each"
+  assert list.find(refused.kinds, fn(kind_refused) {
+      kind_refused.kind == refusal_kind.CheckNotRead
+    })
+    == Ok(
+      bot_measure.KindRefused(
+        kind: refusal_kind.CheckNotRead,
+        rows: ["Row"],
+        quests: [2001],
+      ),
+    )
+    as "a gap is the check not read"
+  assert list.find(refused.kinds, fn(kind_refused) {
+      kind_refused.kind == refusal_kind.NoGiverSpawn
+    })
+    == Ok(
+      bot_measure.KindRefused(
+        kind: refusal_kind.NoGiverSpawn,
+        rows: ["Row"],
+        quests: [2002],
+      ),
+    )
+    as "no giver standing is its own kind"
+  // A number the table has no kind for is the error, with the refusal (the quest and the code),
+  // and the table does not guess a kind: 1 (no player) cannot reach a bot, 17 (a contract the
+  // client's manager does not hold) is read by the server as a gap, and the others are no code
+  // of the client.
+  list.each([0, 1, 17, 99, -1], fn(code) {
+    assert refusal_kind.of_code(code:) == Error(Nil)
+      as { "code " <> int.to_string(code) <> " names no kind" }
+  })
+  assert bot_measure.refused_by([
+      #("Row", refusals_with(refused: [quest_plan.Declined(100, 99)])),
+    ])
+    == Error(bot_measure.NoKind(refusal: quest_plan.Declined(100, 99)))
+    as "an unknown code is an error that names the quest and the code"
+}
+
+pub fn the_refusal_table_orders_kinds_by_rows_blocked_then_quests_then_kind_name_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The order is the set-aside ranking's: most rows blocked first, then most quests, then the
+  // kind's name. The kinds are planted in an order that is neither the right one nor the order
+  // of the kinds' declaration.
+  let cases = [
+    #(
+      [
+        kind_refused(refusal_kind.LevelLow, rows: 3, quests: [1]),
+        kind_refused(refusal_kind.PrerequisiteQuestsMissing, rows: 12, quests: [
+          2,
+        ]),
+        kind_refused(refusal_kind.WrongPath, rows: 6, quests: [3]),
+      ],
+      ["prerequisite_quests_missing", "wrong_path", "level_low"],
+      "unequal rows blocked: the most first",
+    ),
+    #(
+      [
+        kind_refused(refusal_kind.ItemMissing, rows: 3, quests: [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+        ]),
+        kind_refused(refusal_kind.WrongPath, rows: 6, quests: [8]),
+      ],
+      ["wrong_path", "item_missing"],
+      "more quests do not outrank more rows",
+    ),
+    #(
+      [
+        kind_refused(refusal_kind.Excluded, rows: 6, quests: [1]),
+        kind_refused(refusal_kind.PrerequisiteUnmet, rows: 6, quests: [1, 2, 3]),
+        kind_refused(refusal_kind.EpisodeHoldsBack, rows: 6, quests: [1, 2]),
+      ],
+      ["prerequisite_unmet", "episode_holds_back", "excluded"],
+      "equal rows blocked: the most quests first",
+    ),
+    #(
+      [
+        kind_refused(refusal_kind.WrongPath, rows: 6, quests: [1]),
+        kind_refused(refusal_kind.PrerequisiteUnmet, rows: 6, quests: [2]),
+        kind_refused(refusal_kind.ItemMissing, rows: 6, quests: [3]),
+        kind_refused(refusal_kind.Excluded, rows: 6, quests: [4]),
+      ],
+      ["excluded", "item_missing", "prerequisite_unmet", "wrong_path"],
+      "equal on both: the kind's name breaks the tie",
+    ),
+  ]
+  list.each(cases, fn(row) {
+    let #(kinds, expected, why) = row
+    assert refusal_kinds_printed(bot_measure.Refused(
+        rows_measured: 12,
+        outside: [],
+        kinds:,
+      ))
+      == expected
+      as why
+  })
+  // A kind's line holds the kind, the rows blocked of the rows measured, the quests and the
+  // rows; the quests outside the family follow, one line for each row, in the order given.
+  assert bot_measure.refused_table(
+      bot_measure.Refused(
+        rows_measured: 12,
+        outside: [#("Medic Exile", 485), #("Medic Dominion", 481)],
+        kinds: [
+          bot_measure.KindRefused(
+            kind: refusal_kind.ItemMissing,
+            rows: ["Medic Exile", "Warrior Exile"],
+            quests: [3783, 5856],
+          ),
+        ],
+      ),
+    )
+    == [
+      "item_missing\trows 2 of 12\tquests 2: 3783, 5856\tMedic Exile, Warrior Exile",
+      "outside\tMedic Exile\t485",
+      "outside\tMedic Dominion\t481",
+    ]
+    as "a kind's line, then each row's outside count"
+}
+
+pub fn a_row_counts_once_for_a_refusal_kind_however_many_quests_it_has_test() -> Nil {
+  use <- owned_test.run(5000)
+  // A Dominion row ends with 13 quests refused with code 8 (the prerequisite quests missing):
+  // the row is one row of that kind, the quests are the 13. A quest refused in two rows is one
+  // quest of the kind; a row with no refusal is in no kind; a row of two kinds is in each.
+  let missing = fn(quest_id) { quest_plan.Declined(quest_id, 8) }
+  let thirteen = number_support.counting(from: 5801, count: 13)
+  let measured = [
+    #(
+      "Medic Dominion",
+      quest_plan.Refusals(
+        outside: number_support.counting(from: 1, count: 481),
+        held: [],
+        refused: [quest_plan.Declined(5900, 13), ..list.map(thirteen, missing)],
+        offered: [],
+      ),
+    ),
+    #(
+      "Warrior Dominion",
+      quest_plan.Refusals(
+        outside: number_support.counting(from: 1, count: 481),
+        held: [],
+        refused: [missing(5801), missing(5802)],
+        offered: [],
+      ),
+    ),
+    #("Engineer Dominion", quest_plan.no_refusals),
+  ]
+  let assert Ok(refused) = bot_measure.refused_by(measured)
+  assert refused.rows_measured == 3 as "the rows measured are all three"
+  assert refused.outside
+    == [
+      #("Medic Dominion", 481),
+      #("Warrior Dominion", 481),
+      #("Engineer Dominion", 0),
+    ]
+    as "each row's outside count, the row with no account counting none"
+  assert list.sort(refused.kinds, by: fn(left, right) {
+      string.compare(
+        refusal_kind.name(kind: left.kind),
+        refusal_kind.name(kind: right.kind),
+      )
+    })
+    == [
+      bot_measure.KindRefused(
+        kind: refusal_kind.PrerequisiteQuestsMissing,
+        rows: ["Medic Dominion", "Warrior Dominion"],
+        quests: thirteen,
+      ),
+      bot_measure.KindRefused(
+        kind: refusal_kind.WrongPath,
+        rows: ["Medic Dominion"],
+        quests: [5900],
+      ),
+    ]
+    as "the Medic's 13 quests of one kind are one row of it; the Warrior's two are among the 13; a row with none is in no kind; a row of two kinds is in each"
 }

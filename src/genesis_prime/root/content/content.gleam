@@ -282,10 +282,10 @@ fn read(
   use _ready <- result.try(
     wait(db:, migrations:, ask:, probe:) |> result.map_error(MigrationsDiffer),
   )
-  let spawn_failed = fn(error) {
+  let spawn_failed = fn(failure) {
     QueryFailed(
       table: content_spawn.table,
-      reason: worker.describe_query_error(error),
+      reason: content_spawn.describe_failure(failure),
     )
   }
   // The spawn file's import record is read before and after the rows, and an import that

@@ -6,8 +6,9 @@
 ////   stands; the measure counts one quest once.
 //// - The counts below are planted, one distinct number for each outcome, to tell each line from
 ////   the others; the counts of the real record are asserted by the import's tests.
-//// - The mark (issue decision): a stand at the first of the N locations its page lists, N two or
-////   more, is a server guess "location 1 of N"; a stand of a page of one location carries none.
+//// - The mark (`retail_giver_spawn.location_mark`, written to the spawn table's
+////   `location_guess_of`): a stand at the first of the N locations its page lists, N two or more,
+////   is a server guess "location 1 of N"; a stand of a page of one location carries none.
 
 import gleam/int
 import gleam/list
@@ -63,7 +64,10 @@ pub fn the_coverage_run_lists_the_giver_counts_by_reason_test() -> Nil {
       no_ground_read: 3,
     )
     as "each outcome is counted once, under its reason"
-  let rendered = giver_class.render(counts:, stands: [])
+  let rendered =
+    giver_class.render(
+      plan: retail_giver_spawn.Plan(outcomes: outcomes(), stands: []),
+    )
   let expected = [
     #(giver_class.standing_label(mark: None), 2),
     #(giver_class.reason_label(why: NoZoneName), 1),
@@ -102,7 +106,7 @@ fn planted_namesakes() -> retail_giver_spawn.Namesakes {
           x: 300.0,
           z: 400.0,
           quests: [5, 6],
-          locations: 4,
+          mark: Some(4),
         ),
         Standing(
           creature_id: 21,
@@ -111,7 +115,7 @@ fn planted_namesakes() -> retail_giver_spawn.Namesakes {
           x: 300.0,
           z: 400.0,
           quests: [7],
-          locations: 1,
+          mark: None,
         ),
       ],
     ),
@@ -233,11 +237,7 @@ pub fn the_coverage_run_counts_marked_and_unmarked_stands_in_its_giver_line_test
   // two stands are marked (3 quests) and one is not (2 quests), over the scene of one page of
   // four locations and one of one
   let done = support.done_of(inputs: support.mixed())
-  let rendered =
-    giver_class.render(
-      counts: retail_giver_spawn.counts(outcomes: done.plan.outcomes),
-      stands: done.plan.stands,
-    )
+  let rendered = giver_class.render(plan: done.plan)
   assert string.contains(
     rendered,
     "- the giver stands at the retail page's position: 5 quests\n  - marked (a server guess, location 1 of N): 3 quests, 2 stands\n  - unmarked (the page lists one location): 2 quests, 1 stands\n",

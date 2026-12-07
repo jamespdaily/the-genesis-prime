@@ -2,7 +2,6 @@
 //// creature, and the placement the content load makes over the fixture's tables with one stored
 //// row of a creature no objective names in each world a test holds spawns for.
 
-import envoy
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{Creature2Id}
 import genesis_prime/data/table/loader/store
@@ -16,9 +15,8 @@ import gleam/option.{None}
 import gleam/set
 import shared/creature/spawn_support
 import support/content_support
-import support/database_support
 import support/place_support
-import tools/import_world_data
+import support/world_content_support
 
 /// A creature that no objective names (Creature2 4064), which a test stores in a world so that
 /// the world is one the server holds spawns for.
@@ -106,14 +104,7 @@ pub fn placed_id_of(
 /// (with the migrations' seeded rows). A test that calls it holds the `world_data` tag and a
 /// guard on `GENESIS_WORLD_DATA`.
 pub fn stored_by_the_world_database() -> List(Row) {
-  let assert Ok(folder) = envoy.get("GENESIS_WORLD_DATA")
-    as "the guard saw the variable"
-  let database = database_support.new_database(on: database_support.shared())
-  let assert Ok(_) =
-    import_world_data.import_spawns(
-      db: content_support.connect(database:),
-      folder:,
-    )
-    as "the world database imports"
-  content_support.stored_spawns(database:)
+  content_support.stored_spawns(
+    database: world_content_support.imported_database(),
+  )
 }

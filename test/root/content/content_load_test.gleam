@@ -72,8 +72,10 @@ import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/order
+import gleam/result
 import gleam/set
 import gleam/string
+import pog
 import shared/creature/spawn_support
 import shared/spell/server_proxy_support
 import support/already_there
@@ -92,8 +94,8 @@ import support/route_world_data
 import support/spell_tables
 import support/world_content_support
 import tools/log_capture
+import tools/open_wait
 import tools/owned_test
-import tools/retail_giver_import
 import unitest
 
 /// A spawn row of a creature the client has no row for, as the world database's
@@ -797,12 +799,13 @@ pub fn a_stored_row_of_another_source_wins_over_a_computed_receiver_stand_test()
 
 pub fn the_load_puts_every_stored_and_placed_spawn_id_in_the_ids_term_test() -> Nil {
   use <- owned_test.run(10_000)
-  // The migrated database holds the 27 Virtual Defense Daguns of World 3460; the load places
-  // the creatures of the quest markers there that no stored row serves, and every placed row
-  // there starts (`a_database_that_answers_late_is_waited_for_and_loaded_from_test` counts the
-  // 16 started). The ids term holds every stored row's id and every placed row's, started or
-  // not, so a quest's used objects of either are kept; because every placed row here starts,
-  // the term's ids from the first placed id up equal the started ones.
+  // The migrated database holds the 27 Virtual Defense Daguns of World 3460 and the Coldburrow
+  // Xenobreeder of World 426; the load places the creatures of the quest markers in those two
+  // worlds that no stored row serves, and every placed row there starts
+  // (`a_database_that_answers_late_is_waited_for_and_loaded_from_test` counts the started).
+  // The ids term holds every stored row's id and every placed row's, started or not, so a
+  // quest's used objects of either are kept; because every placed row here starts, the term's
+  // ids from the first placed id up equal the started ones.
   let database = database_support.new_database(on: database_support.shared())
   let #(loaded, key) = content_support.load(database:)
   assert loaded == Ok(Nil)
@@ -811,10 +814,13 @@ pub fn the_load_puts_every_stored_and_placed_spawn_id_in_the_ids_term_test() -> 
   assert stored != []
   assert list.all(stored, fn(row) { set.contains(ids, row.id) })
     as "every stored row's id is in the term"
-  let world = content_spawn.world(key:, world_id: 3460)
-  let started = list.append(dict.keys(world.by_id), dict.keys(world.objects))
+  let started =
+    list.flat_map([426, 3460], fn(world_id) {
+      let world = content_spawn.world(key:, world_id:)
+      list.append(dict.keys(world.by_id), dict.keys(world.objects))
+    })
   assert list.all(started, fn(id) { set.contains(ids, id) })
-    as "every spawn and object of the world's term has its id in the ids term"
+    as "every spawn and object of the two worlds' terms has its id in the ids term"
   let above_the_stored = fn(ids: List(spawn_id.SpawnId)) {
     list.filter(ids, fn(id) {
       let SpawnId(number) = id
@@ -827,9 +833,9 @@ pub fn the_load_puts_every_stored_and_placed_spawn_id_in_the_ids_term_test() -> 
     })
   }
   assert above_the_stored(set.to_list(ids)) == above_the_stored(started)
-    as "an id from 1,000,000,000 up in the term is one of the placed rows the world's term holds, and each of them is there, since every placed row of this world starts"
+    as "an id from 1,000,000,000 up in the term is one of the placed rows the two worlds' terms hold, and each of them is there, since every placed row of these worlds starts"
   assert above_the_stored(started) != []
-    as "the load places rows in the migrated database's world"
+    as "the load places rows in the migrated database's worlds"
 }
 
 pub fn a_query_that_fails_stops_the_load_with_the_databases_reason_test() -> Nil {
@@ -844,6 +850,96 @@ pub fn a_query_that_fails_stops_the_load_with_the_databases_reason_test() -> Nil
     as "a failed query stops the load"
   assert string.contains(reason, "undefined_column")
     as { "the database's reason is named: " <> reason }
+}
+
+/// The spawn table is read in pages, and the page that ran out of time must be told from the
+/// import record's read: a log that says only "the query timed out" does not tell a read of the
+/// first page from a read of the 40th, nor a 1 ms wait from a 5,000 ms one (the world-data part's
+/// failure that no log could place). The wait is cut to 1 ms by Postgres's `lock_timeout` on the
+/// load's own pool, with the table locked by another connection, because the query the load runs
+/// is generated and takes no timeout of its own. Evidence: the failing job's log (a page of the
+/// spawn table gave "the query timed out") and `content_spawn.rows`, which reads page after page.
+/// Only page 1 is tested: no seam makes page 2 fail and page 1 not, so the page number's step from
+/// one page to the next is read in `content_spawn.rows`, not tested here.
+pub fn spawn_load_error_names_the_query_and_the_page_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let database = database_support.new_database(on: database_support.shared())
+  let assert Error(content.QueryFailed(table: "spawn", reason: page_reason)) =
+    content_support.load_while_locked(database:, table: "spawn")
+    as "a page that waits past the limit stops the load"
+  assert string.starts_with(page_reason, "page 1 after world 0 spawn 0 took ")
+    as {
+      "the reason names the page and the key it starts after: " <> page_reason
+    }
+  let #(elapsed_ms, database_reason) = elapsed_in(page_reason)
+  assert elapsed_ms >= 1
+    as { "the page waited the 1 ms before it failed: " <> page_reason }
+  assert string.contains(database_reason, "lock_not_available")
+    as { "the database's reason follows: " <> page_reason }
+  let assert Error(content.QueryFailed(table: "spawn", reason: import_reason)) =
+    content_support.load_while_locked(database:, table: "content_import")
+    as "an import record that waits past the limit stops the load"
+  assert string.starts_with(import_reason, "the import record took ")
+    as { "the reason names the import record: " <> import_reason }
+  assert !string.contains(import_reason, "page")
+    as { "the import record is not named as a page: " <> import_reason }
+  let #(import_ms, _) = elapsed_in(import_reason)
+  assert import_ms >= 1
+    as {
+      "the import record waited the 1 ms before it failed: " <> import_reason
+    }
+}
+
+/// The milliseconds a reason says its query took, in "... took N ms: REASON", and what follows.
+fn elapsed_in(reason: String) -> #(Int, String) {
+  let assert Ok(#(_, after)) = string.split_once(reason, " took ")
+    as { "the reason says how long the query took: " <> reason }
+  let assert Ok(#(milliseconds, database_reason)) =
+    string.split_once(after, " ms: ")
+    as { "the time is in milliseconds, then the database's reason: " <> reason }
+  let assert Ok(elapsed) = int.parse(milliseconds)
+    as { "the time is a number: " <> reason }
+  #(elapsed, database_reason)
+}
+
+/// Pins what pgo's deadline counts, which decides what "the query timed out" means: the time from
+/// the start of the connection checkout, the wait for the connection included. A query of 2,000
+/// ms is answered inside a deadline of 3,000 ms when the connection is free; the same query,
+/// behind a holder that keeps the only connection for 2,000 ms, is cut off at 3,000 ms with
+/// `QueryTimeout`, after 1,000 ms of running; had the wait not counted, it would have finished at
+/// 4,000 ms. Each side of the deadline is 1,000 ms away, so a slow machine's scheduling does not
+/// move the query across it. A reader of the failing job's log would otherwise take the error for
+/// a slow query. Evidence: `pgo_pool.erl` (`checkout` reads the clock and `abs_timeout` adds the
+/// timeout to it, before the queue is entered; `start_deadline` arms the holder's timer to that
+/// time, and `handle_info` closes the connection when it fires, which pog reports as
+/// `QueryTimeout`) and pog's `execute`, which passes the query's timeout as the checkout's. A
+/// wait that outlasts the deadline is another error, `ConnectionUnavailable`, from the queue; the
+/// pool's queue interval (`database_support.config`) is far longer than this wait, so the queue
+/// does not give up first.
+pub fn page_deadline_counts_the_wait_for_the_connection_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let database = database_support.new_database(on: database_support.shared())
+  let db = content_support.connect(database:)
+  let deadline_ms = 3000
+  let wait_ms = 2000
+  let ask = fn() {
+    pog.query("select 1 from pg_sleep(2)")
+    |> pog.timeout(deadline_ms)
+    |> pog.execute(db)
+    |> result.replace(Nil)
+  }
+  assert ask() == Ok(Nil)
+    as "a query of 2,000 ms is answered inside a deadline of 3,000 ms when the connection is free"
+  let held = content_support.hold(db:, under: fn(_connection) { Nil })
+  let _timer =
+    process.spawn(fn() {
+      process.sleep(wait_ms)
+      process.send(held.release, Nil)
+    })
+  let refused = ask()
+  open_wait.received(from: held.ended, what: "the connection to be let go")
+  assert refused == Error(pog.QueryTimeout)
+    as "the same query is cut off when the wait for the connection has used part of its deadline"
 }
 
 pub fn a_missing_and_an_unknown_game_number_stop_the_load_each_named_test() -> Nil {
@@ -1304,25 +1400,14 @@ pub fn the_load_starts_the_written_rows_and_the_ids_grow_by_85_less_the_38_recei
   let ids_before = content_spawn.loaded_spawns(key: before.key).ids
   // The load over the same world database after the giver import has written its rows: the
   // counted stands (`retail_giver_support.first_position_stands`).
-  let text = retail_giver_support.jabbithole_text()
   let after =
-    world_content_support.world_content_after(fn(database) {
-      let assert Ok(_) =
-        retail_giver_import.run(
-          db: content_support.connect(database:),
-          text:,
-          file: retail_giver_support.page_file,
-          file_size: retail_giver_support.size_reader(text:),
-          context: retail_giver_support.real_context(),
-          mode: retail_giver_import.Write(accept_smaller: False),
-        )
-        as "the giver import runs over the world database's rows"
-      Nil
-    })
+    world_content_support.world_content_after(
+      retail_giver_support.write_the_real_record,
+    )
   let written =
     content_support.psql(
       database: after.database,
-      sql: "select id from spawn where source = 'retail_record' order by id",
+      sql: "select id from spawn where source = 'retail_record' and import_id is not null order by id",
     )
     |> string.split("\n")
     |> list.filter(fn(line) { line != "" })
@@ -1364,12 +1449,12 @@ pub fn the_real_world_database_loaded_over_the_clients_whole_tables_gives_world_
   let content = world_content_support.world_content()
   let key = content.key
   let world = content_spawn.world(key:, world_id: 426)
-  assert dict.size(world.by_id) == 470
-    as "the creatures standing in World 426: 534 spawn rows of type 0, of which the selection starts 464, and the 6 receivers placed at their circles"
+  assert dict.size(world.by_id) == 471
+    as "the creatures standing in World 426: 534 spawn rows of type 0 of the world database, of which the selection starts 464, the Xenobreeder of migration 0072, and the 6 receivers placed at their circles"
   assert dict.size(world.objects) == 209
     as "the static objects standing in World 426: the 206 of the click objectives, the one creature of a collect objective placed there, and the 2 receivers placed at their circles as static types"
-  assert set.size(content_spawn.loaded_spawns(key:).ids) == 80_168
-    as "the stored and placed spawns of every world: 79,896 before the Dominion places, the 6 more are the placed Dominion creatures, the 15 more are the creatures of the collect objectives a creature row links that no stored row serves, in a world that holds a stored row, the one fewer is Pyrius Octavian's click row, which the kill row of the same quest serves, and the 252 more are the receivers placed at their circles outside World 3460, one for each world, creature and circle, but none at a circle that lies within one circle's radius of another the creature stands at"
+  assert set.size(content_spawn.loaded_spawns(key:).ids) == 80_169
+    as "the stored and placed spawns of every world: 79,896 before the Dominion places, the one more is the Xenobreeder, the 6 more are the placed Dominion creatures, the 15 more are the creatures of the collect objectives a creature row links that no stored row serves, in a world that holds a stored row, the one fewer is Pyrius Octavian's click row, which the kill row of the same quest serves, and the 252 more are the receivers placed at their circles outside World 3460, one for each world, creature and circle, but none at a circle that lies within one circle's radius of another the creature stands at"
   assert set.size(content_spawn.reused_unit_objectives(key:)) == 894
     as "the objectives whose unit counts again: 864 of the unit objectives (types 5, 32, 12 and 23), and the 30 collect objectives of a count above 1 whose linked creatures are stored or placed fewer times than the count"
   let Manifest(spawn_sha256:, spawn_rows:, ..) = content.manifest

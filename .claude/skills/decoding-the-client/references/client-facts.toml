@@ -19652,7 +19652,7 @@ gap = "Read from the saved C, not run against a live client."
 
 ["opcode.0x598"]
 statement = "Message 0x598, world server to client: short character info. Body: result (3 bits; 0 = found), realm (14 bits), character id (64 bits), name (16-bit count, then that many UTF-16 characters; buffer of 32 characters), faction (14 bits). Result 0 stores the name (KeepCharacterName). It answers the name lookups and the info lookups of kinds 0, 1, 5 and 8 for that identity, giving online 0, path 4, class 0, level 0 and no last-online time. It does not answer kinds 2 and 3, so it never resolves a friend or rival. A result other than 0 hands the callbacks no record (not found)."
-proof = "Registered (line 1010): record 0x60 bytes, reader 0x1400a2eb0. Handler 0x1403f3b50 (case 0x1403ec793): queue +0x6808 for every kind; queue +0x6810 only when kind < 9 and (0x123 >> kind) & 1. Info builder 0x140400f50: +0x18 from +0x5c, +0x1c = 0, +0x20 = 4, +0x28 = 0, +0x30 = -1."
+proof = "Registered (line 1010): record 0x60 bytes, reader 0x1400a2eb0. Handler 0x1403f3b50 (case 0x1403ec793): queue +0x6808 for every kind; queue +0x6810 only when kind < 9 and (0x123 >> kind) & 1. Info builder 0x140400f50: +0x18 from +0x5c, +0x1c = 0, +0x20 = 4, +0x28 = 0, +0x30 = -1. Reader 0x1400a2eb0 reads the 16-bit count, then count * 2 bytes into the record at +0x18 with no check of the count, then writes a zero unit at +0x58 (the 33rd unit) and reads the faction at +0x5c; the record is 0x60 bytes, so a count of 33 to 36 reads over the zero unit and faction slots and the name is cut at 32 units, and a count of 37 or more writes past the record. KeepCharacterName 0x1403f8590 copies up to the first zero unit."
 grade = "fairly sure"
 gap = "Result values 1 to 7: see opcode.0x598.result."
 

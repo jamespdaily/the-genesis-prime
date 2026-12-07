@@ -170,6 +170,9 @@ pub type Kind {
   /// A wide text with a 16-bit count and a terminating zero, of at most
   /// `max_units` units.
   CountedWideText(max_units: Int)
+  /// A wide text with a 16-bit count of its units and no terminator, of at
+  /// most `max_units` units: the name of message 0x598.
+  CountedWideTextWithoutTerminator(max_units: Int)
   /// A 16-byte GUID.
   Guid
   /// An IPv4 address in 32 bits and a port in 16.
@@ -681,6 +684,7 @@ fn check_counted_by_loop(
         | WideText
         | WideUnits
         | CountedWideText(..)
+        | CountedWideTextWithoutTerminator(..)
         | Guid
         | Endpoint
         | RawBytes(..)
@@ -771,6 +775,7 @@ fn parse_field(
     | WideText
     | WideUnits
     | CountedWideText(..)
+    | CountedWideTextWithoutTerminator(..)
     | Guid
     | Endpoint
     | RawBytes(..)
@@ -806,6 +811,7 @@ pub fn named_values(field field: Field) -> Option(NamedValues) {
     | WideText
     | WideUnits
     | CountedWideText(..)
+    | CountedWideTextWithoutTerminator(..)
     | Guid
     | Endpoint
     | RawBytes(..)
@@ -978,14 +984,12 @@ fn parse_kind(
     "wide_text" -> Ok(WideText)
     "wide_units" -> Ok(WideUnits)
     "counted_wide_text" -> {
-      use max_units <- result.try(int_in(
-        table:,
-        owner: field,
-        key: "max_units",
-        least: 1,
-        most: 65_534,
-      ))
+      use max_units <- result.try(max_units_of(table:, field:))
       Ok(CountedWideText(max_units:))
+    }
+    "counted_wide_text_without_terminator" -> {
+      use max_units <- result.try(max_units_of(table:, field:))
+      Ok(CountedWideTextWithoutTerminator(max_units:))
     }
     "guid" -> Ok(Guid)
     "endpoint" -> Ok(Endpoint)
@@ -1137,6 +1141,15 @@ fn int_of(
     Error(tom.NotFound(_)) -> Error(MissingKey(owner, key))
     Error(tom.WrongType(..)) -> Error(WrongTypeOfKey(owner, key))
   }
+}
+
+/// The `max_units` of a counted text kind: its 16-bit count, plus one when the
+/// kind writes a terminator, must fit.
+fn max_units_of(
+  table table: Dict(String, Toml),
+  field field: String,
+) -> Result(Int, SchemaError) {
+  int_in(table:, owner: field, key: "max_units", least: 1, most: 65_534)
 }
 
 fn int_in(

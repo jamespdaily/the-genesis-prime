@@ -61,6 +61,7 @@ import genesis_prime/data/message/unit_target.{UnitTarget}
 import genesis_prime/data/message/world_zone_changed.{WorldZoneChanged}
 import genesis_prime/data/table/id.{Spell4Id}
 import genesis_prime/data/table/loader/store
+import genesis_prime/data/table/quest2
 import genesis_prime/data/world/start_place
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/unit/cast/frame as cast_frame
@@ -383,6 +384,7 @@ pub fn a_run_that_stopped_is_an_error_for_the_real_start_node_test() -> Nil {
       frames: [],
       stopped: Some(tutorial_bot.PressRefused(client_cast_id: 3, results: [4])),
       aside: [],
+      refusals: Ok(quest_plan.no_refusals),
     )
   assert tutorial_bot.require_no_stop(played: stopped)
     == Error(
@@ -391,7 +393,13 @@ pub fn a_run_that_stopped_is_an_error_for_the_real_start_node_test() -> Nil {
       ),
     )
     as "a run that stopped is refused with its stop"
-  let finished = tutorial_bot.Played(frames: [], stopped: None, aside: [])
+  let finished =
+    tutorial_bot.Played(
+      frames: [],
+      stopped: None,
+      aside: [],
+      refusals: Ok(quest_plan.no_refusals),
+    )
   assert tutorial_bot.require_no_stop(played: finished) == Ok(finished)
     as "a run that reached its landing is the played run"
 }
@@ -1591,6 +1599,30 @@ pub fn a_stuck_step_past_the_landing_is_set_aside_and_one_before_it_fails_test()
     as { "the entry names the step: " <> first.reason }
   assert string.contains(first.reason, "gave no quest state")
     as { "and the reason: " <> first.reason }
+}
+
+pub fn a_played_run_carries_the_refusals_of_its_final_log_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The run past the Exile's landing (`run_past_the_exile_landing`) ends with 3480 set aside:
+  // its accept at 11061 is never answered. The run holds where each Quest2 quest stands to its
+  // final log: 3480 is offered although it is set aside, 3479 (whose Prerequisite row never
+  // holds) is refused with code 12, 3487 (level 2) with code 3, and 5855, a quest of the
+  // Dominion's zone, is outside the family.
+  let run = run_past_the_exile_landing()
+  let assert Ok(played) = run.ended
+    as "the run goes on to its end, not a failure"
+  let assert Ok(refusals) = played.refusals
+    as "the final log's checks are all readable"
+  assert list.map(played.aside, fn(aside) { aside.quest_id }) != []
+    as "the run set quests aside"
+  assert list.contains(refusals.offered, 3480)
+    as "3480 is offered, though the bot set it aside"
+  assert list.contains(refusals.refused, quest_plan.Declined(3479, 12))
+  assert list.contains(refusals.refused, quest_plan.Declined(3487, 3))
+  assert list.contains(refusals.outside, 5855)
+  assert quest_plan.counted(refusals:)
+    == list.length(quest2.all(fixture_tables.shared()))
+    as "each Quest2 row is in one group"
 }
 
 pub fn the_turret_fight_consumes_its_guard_data_test() -> Nil {

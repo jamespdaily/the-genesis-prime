@@ -27,6 +27,12 @@ import genesis_prime/data/message/buyback_added.{type BuybackAdded}
 import genesis_prime/data/message/buyback_list.{type BuybackList}
 import genesis_prime/data/message/buyback_removed.{type BuybackRemoved}
 import genesis_prime/data/message/camp_countdown.{type CampCountdown}
+import genesis_prime/data/message/character_info_full_answer.{
+  type CharacterInfoFullAnswer,
+}
+import genesis_prime/data/message/character_info_short_answer.{
+  type CharacterInfoShortAnswer,
+}
 import genesis_prime/data/message/character_list.{type CharacterList}
 import genesis_prime/data/message/chat_channel_joined.{type ChatChannelJoined}
 import genesis_prime/data/message/chat_line.{type ChatLine}
@@ -289,6 +295,8 @@ pub type ServerMessage {
   FriendshipStatus(message: FriendshipStatus)
   RewardTracksReload(message: RewardTracksReload)
   GoodContracts(message: GoodContracts)
+  CharacterInfoShortAnswer(message: CharacterInfoShortAnswer)
+  CharacterInfoFullAnswer(message: CharacterInfoFullAnswer)
 }
 
 /// Why a body is not a message the server sends.
@@ -606,6 +614,20 @@ pub fn decode(
     0x07D3 ->
       decoded(body, message_id, reward_tracks_reload.decode, RewardTracksReload)
     0x0252 -> decoded(body, message_id, good_contracts.decode, GoodContracts)
+    0x0598 ->
+      decoded(
+        body,
+        message_id,
+        character_info_short_answer.decode,
+        CharacterInfoShortAnswer,
+      )
+    0x0599 ->
+      decoded(
+        body,
+        message_id,
+        character_info_full_answer.decode,
+        CharacterInfoFullAnswer,
+      )
     _ -> Error(UnknownMessage(message_id:))
   }
 }
@@ -730,6 +752,8 @@ pub fn name(message: ServerMessage) -> String {
     FriendshipStatus(..) -> "friendship_status"
     RewardTracksReload(..) -> "reward_tracks_reload"
     GoodContracts(..) -> "good_contracts"
+    CharacterInfoShortAnswer(..) -> "character_info_short_answer"
+    CharacterInfoFullAnswer(..) -> "character_info_full_answer"
   }
 }
 

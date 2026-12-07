@@ -7,6 +7,7 @@
 ////   names a frame or a row of the script's limit.
 
 import bots/game_client.{type Game}
+import bots/quest_plan
 import bots/socket_read
 import bots/tutorial_bot
 import gleam/erlang/process
@@ -85,13 +86,12 @@ pub fn a_search_for_a_spawned_creature_that_runs_out_crashes_and_never_stops_tes
     )
   }
   assert search(Some(set.from_list([73_735])))
-    == Ok(
-      tutorial_bot.Played(
-        frames: entry,
-        stopped: Some(tutorial_bot.MissingSpawn(creature_id: 73_419)),
-        aside: [],
-      ),
-    )
+    == Ok(tutorial_bot.Played(
+      frames: entry,
+      stopped: Some(tutorial_bot.MissingSpawn(creature_id: 73_419)),
+      aside: [],
+      refusals: Ok(quest_plan.no_refusals),
+    ))
     as "positive control: a creature with no loaded spawn row is a stop at the search"
   let ended =
     ask_support.ended_running(fn() {

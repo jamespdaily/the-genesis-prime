@@ -150,7 +150,6 @@ import tools/coverage/virtual_class
 import tools/dev_database
 import tools/dev_exit
 import tools/retail_giver_import.{DryRun}
-import tools/retail_giver_spawn
 import tools/table_folder
 import tools/tooltip_token
 
@@ -753,11 +752,11 @@ fn over_stored_spawns(
       <> dev_database.describe(failure, "read the spawns")
     Ok(db) ->
       case content_spawn.rows(db) {
-        Error(error) ->
+        Error(failure) ->
           "The "
           <> what
           <> " needs the spawn table: "
-          <> worker.describe_query_error(error)
+          <> content_spawn.describe_failure(failure)
         Ok(rows) -> render(rows)
       }
   }
@@ -831,10 +830,7 @@ fn giver_standing_coverage(tables tables: store.Tables) -> String {
     )
     string.join(
       [
-        giver_class.render(
-          counts: retail_giver_spawn.counts(outcomes: done.plan.outcomes),
-          stands: done.plan.stands,
-        ),
+        giver_class.render(plan: done.plan),
         giver_class.render_namesakes(namesakes: done.namesakes, list_all: False),
       ],
       "\n",
@@ -866,9 +862,9 @@ fn spawn_coverage(tables tables: store.Tables) -> String {
       <> dev_database.describe(failure, "read the spawns")
     Ok(db) ->
       case content_spawn.rows(db) {
-        Error(error) ->
+        Error(failure) ->
           "The spawn coverage needs the spawn table (run the migrations and the import on the play database): "
-          <> worker.describe_query_error(error)
+          <> content_spawn.describe_failure(failure)
         Ok(rows) ->
           case
             rating.build(tables:),
