@@ -11,7 +11,10 @@
 %% files and literals: the keys are literals, and some are made per source file
 %% or per label count. A call that has to build or wait is open to the test that
 %% owns the calling process (open_wait_ffi:reported/3), so its deadline
-%% does not count that time.
+%% does not count that time. A Create that crashes leaves no value, so the
+%% next caller builds again; the crash is kept in a persistent term of its own
+%% and that caller logs the key and the crash it follows, because a second
+%% build of the same key in one run is time and work the log has to account for.
 once(Key, Create) ->
     Slot = {?MODULE, Key},
     case persistent_term:get(Slot, none) of
@@ -29,13 +32,36 @@ once(Key, Create) ->
                                 {value, Value} ->
                                     Value;
                                 none ->
-                                    persistent_term:put(Slot, {value, Create()}),
+                                    say_it_builds_again(Key),
+                                    persistent_term:put(Slot, {value, create(Key, Create)}),
                                     {value, Stored} = persistent_term:get(Slot),
                                     Stored
                             end
                         end
                     )
                 end
+            )
+    end.
+
+%% Runs Create; a crash is kept for the next build of Key and then raised as it was.
+create(Key, Create) ->
+    try
+        Create()
+    catch
+        Class:Reason:Stacktrace ->
+            persistent_term:put({?MODULE, {failed, Key}}, {Class, Reason}),
+            erlang:raise(Class, Reason, Stacktrace)
+    end.
+
+%% Logs, when an earlier build of Key crashed, that this one runs again, with the crash.
+say_it_builds_again(Key) ->
+    case persistent_term:get({?MODULE, {failed, Key}}, none) of
+        none ->
+            ok;
+        Crash ->
+            logger:warning(
+                "the build of ~ts runs again: the build before it crashed with ~0tP",
+                [Key, Crash, 20]
             )
     end.
 

@@ -41,6 +41,8 @@ import genesis_prime/data/table/loader/store.{type Key}
 import genesis_prime/data/world/spawn_id.{type LoadedSpawns, SpawnId}
 import genesis_prime/data/world/start_place
 import genesis_prime/platform/digest
+import genesis_prime/platform/step/runtime
+import genesis_prime/platform/store/worker
 import genesis_prime/root/content/sql
 import genesis_prime/shared/creature/spawn.{
   type Row, type SummonChecks, type WorldSpawns, Row,
@@ -59,8 +61,51 @@ import pog
 /// The table's name in the log and in a term.
 pub const table = "spawn"
 
-/// Every row of the spawn table, in world and id order, or why the query failed.
-pub fn rows(db db: pog.Connection) -> Result(List(Row), pog.QueryError) {
+/// One read of the spawn table.
+pub type Read {
+  /// The spawn file's import record.
+  ImportRecord
+  /// The page `number` (the first is 1): the rows after the key `after` (world id, id).
+  Page(number: Int, after: #(Int, Int))
+}
+
+/// A read that failed: which one, the milliseconds from the start of its call to its failure (the
+/// wait for the connection included, as pgo's deadline counts it), and what pog said.
+pub type ReadFailure {
+  ReadFailure(read: Read, elapsed_ms: Int, error: pog.QueryError)
+}
+
+/// The failure as a sentence for the log: the read, its time and the database's reason.
+pub fn describe_failure(failure failure: ReadFailure) -> String {
+  let read = case failure.read {
+    ImportRecord -> "the import record"
+    Page(number:, after:) ->
+      "page "
+      <> int.to_string(number)
+      <> " after world "
+      <> int.to_string(after.0)
+      <> " spawn "
+      <> int.to_string(after.1)
+  }
+  read
+  <> " took "
+  <> int.to_string(failure.elapsed_ms)
+  <> " ms: "
+  <> worker.describe_query_error(failure.error)
+}
+
+/// Runs the query of `read`; a failure says which read it was and how long the call took.
+fn timed(
+  read read: Read,
+  query query: fn() -> Result(value, pog.QueryError),
+) -> Result(value, ReadFailure) {
+  let started = runtime.monotonic_ms()
+  use error <- result.map_error(query())
+  ReadFailure(read:, elapsed_ms: runtime.monotonic_ms() - started, error:)
+}
+
+/// Every row of the spawn table, in world and id order, or the read that failed.
+pub fn rows(db db: pog.Connection) -> Result(List(Row), ReadFailure) {
   pages(db:, page_size:) |> result.map(list.flatten)
 }
 
@@ -72,7 +117,7 @@ pub const page_size = 5000
 pub fn pages(
   db db: pog.Connection,
   page_size page_size: Int,
-) -> Result(List(List(Row)), pog.QueryError) {
+) -> Result(List(List(Row)), ReadFailure) {
   next_pages(db:, page_size:, after: #(0, 0), read: [])
 }
 
@@ -82,13 +127,12 @@ fn next_pages(
   page_size page_size: Int,
   after after: #(Int, Int),
   read read: List(List(Row)),
-) -> Result(List(List(Row)), pog.QueryError) {
-  use returned <- result.try(sql.load_spawn_page(
-    db,
-    after.0,
-    after.1,
-    page_size,
-  ))
+) -> Result(List(List(Row)), ReadFailure) {
+  use returned <- result.try(
+    timed(Page(number: list.length(read) + 1, after:), fn() {
+      sql.load_spawn_page(db, after.0, after.1, page_size)
+    }),
+  )
   let page = list.map(returned.rows, row_of)
   case list.last(page) {
     Error(Nil) -> Ok(list.reverse(read))
@@ -139,8 +183,8 @@ pub type Import {
 /// The import record of `spawn.tsv`, or `None` when the database holds none.
 pub fn import_row(
   db db: pog.Connection,
-) -> Result(option.Option(Import), pog.QueryError) {
-  sql.load_spawn_import(db)
+) -> Result(option.Option(Import), ReadFailure) {
+  timed(ImportRecord, fn() { sql.load_spawn_import(db) })
   |> result.map(fn(returned) {
     case returned.rows {
       [row] -> option.Some(Import(sha256: row.sha256, rows: row.rows))

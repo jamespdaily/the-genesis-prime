@@ -55,15 +55,10 @@ pub fn connect_with(config config: pog.Config) -> pog.Connection {
   started.data
 }
 
-/// Every row of the spawn table of the database, read by the load's own query
-/// (`content_spawn.rows`) on a checkout that lasts as long as the test does.
-/// A query on its own is dropped after pgo's 5,000 ms for a checkout, the whole
-/// read included. The read of the whole world database (77,794 rows) takes 63
-/// to 96 ms in Postgres and 0.5 to 0.7 s on a Mac, also with four reads at once,
-/// most of it the pool's and pog's decoding on the BEAM's schedulers. CI's
-/// world-data part, which imports the same file and reads it in four tests at
-/// once, took 154 to 268 s where a Mac takes 12 s, 13 to 22 times as long, which
-/// puts the read past 5,000 ms (`query_timeout`). The test's own deadline
+/// Every row of the spawn table of the database, read by the load's own page queries
+/// (`content_spawn.rows`) on one checkout that lasts as long as the test does. A query on its own
+/// is given pgo's 5,000 ms counted from the start of its checkout, so the wait for the connection
+/// is in it, and a generated query takes no timeout of its own. The test's own deadline
 /// (`owned_test.run`) is the limit that applies, as for `database_support.execute`.
 pub fn stored_spawns(database database: String) -> List(Row) {
   let assert Ok(rows) =

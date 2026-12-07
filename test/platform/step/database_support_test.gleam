@@ -9,6 +9,7 @@ import gleam/erlang/process.{type Pid}
 import gleam/int
 import gleam/list
 import gleam/string
+import support/already_there
 import support/database_support
 import support/event_wait
 import tools/log_capture
@@ -109,7 +110,8 @@ pub fn a_waiter_loads_for_itself_when_the_holder_crashes_test() -> Nil {
 /// the key and what the first run crashed with. The world-data part's cold build of the client's
 /// tables takes over 120 s, so a second build in one run is time the log must account for; a
 /// caller after a build that worked, or the first caller of a key, logs nothing. Evidence: the
-/// failing job's log, which printed a second load after the first crashed and named neither.
+/// failing job's log, where a second load of the same build ran after the first test crashed and
+/// nothing said it was a retry.
 pub fn a_retried_once_build_says_so_test() -> Nil {
   use <- owned_test.run(10_000)
   let key = "database_support_test a retried build"
@@ -139,7 +141,11 @@ pub fn a_retried_once_build_says_so_test() -> Nil {
   assert database_support.once(clean_key, fn() { 7 }) == 7
   assert database_support.once(clean_key, fn() { 8 }) == 7
   log_capture.stop(capture)
-  let logged = logged_lines(lines, [])
+  let logged =
+    already_there.drained(
+      from: lines,
+      because: "the lines were logged by this process, which the capture reads as they are written",
+    )
   let told = list.filter(logged, fn(line) { string.contains(line.1, key) })
   assert list.length(told) == 1
     as "one line names the key, the second caller's, and none the third's"
@@ -149,18 +155,6 @@ pub fn a_retried_once_build_says_so_test() -> Nil {
     as { "the line names what the first build crashed with: " <> text }
   assert !list.any(logged, fn(line) { string.contains(line.1, clean_key) })
     as "a key whose first build worked is not logged"
-}
-
-/// What the capture holds now, in order: every line was sent while the test's own process logged
-/// (the handler runs in the process that logs), so none is on its way.
-fn logged_lines(
-  lines: process.Subject(#(String, String)),
-  held: List(#(String, String)),
-) -> List(#(String, String)) {
-  case process.receive(lines, 0) {
-    Ok(line) -> logged_lines(lines, [line, ..held])
-    Error(Nil) -> list.reverse(held)
-  }
 }
 
 /// The processes waiting for the lock on `key`.

@@ -118,6 +118,10 @@ fn load_with(after_import: fn(String) -> Nil) -> WorldContent {
   let assert Ok(world_data) = envoy.get("GENESIS_WORLD_DATA")
     as "the guard saw GENESIS_WORLD_DATA"
   let terrain = terrain_support.real_folder()
+  // The client's tables are built on the first call of the run (`database_support.once`), minutes
+  // on a slow machine, and are no part of the import or of the load, so their time is its own.
+  let build_started = owned_test.monotonic_milliseconds()
+  let tables = client_tables.every_table()
   let started = owned_test.monotonic_milliseconds()
   let database = database_support.new_database(on: database_support.shared())
   let assert Ok(_) =
@@ -139,7 +143,7 @@ fn load_with(after_import: fn(String) -> Nil) -> WorldContent {
   let loaded =
     client_tables.with_language_file(fn(file) {
       content.load(
-        tables: client_tables.every_table(),
+        tables:,
         migrations: genesis_prime.load_migrations(),
         pool:,
         ask: content_support.asking(),
@@ -151,7 +155,9 @@ fn load_with(after_import: fn(String) -> Nil) -> WorldContent {
     })
   let loaded_at = owned_test.monotonic_milliseconds()
   io.println(
-    "world content: the import took "
+    "world content: the client's tables took "
+    <> int.to_string(started - build_started)
+    <> " ms, the import "
     <> int.to_string(imported - started)
     <> " ms, the load "
     <> int.to_string(loaded_at - imported)

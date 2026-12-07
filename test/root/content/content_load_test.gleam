@@ -858,6 +858,8 @@ pub fn a_query_that_fails_stops_the_load_with_the_databases_reason_test() -> Nil
 /// load's own pool, with the table locked by another connection, because the query the load runs
 /// is generated and takes no timeout of its own. Evidence: the failing job's log (a page of the
 /// spawn table gave "the query timed out") and `content_spawn.rows`, which reads page after page.
+/// Only page 1 is tested: no seam makes page 2 fail and page 1 not, so the page number's step from
+/// one page to the next is read in `content_spawn.rows`, not tested here.
 pub fn spawn_load_error_names_the_query_and_the_page_test() -> Nil {
   use <- owned_test.run(60_000)
   let database = database_support.new_database(on: database_support.shared())
@@ -903,7 +905,7 @@ fn elapsed_in(reason: String) -> #(Int, String) {
 /// the start of the connection checkout, the wait for the connection included. A query of 400 ms
 /// is answered inside a deadline of 600 ms when the connection is free; the same query, behind a
 /// holder that keeps the only connection for 400 ms, is cut off at 600 ms with `QueryTimeout`,
-/// after 200 ms of running. A reader of the failing job's log would otherwise take the error for
+/// after 200 ms of running; had the wait not counted, it would have finished. A reader of the failing job's log would otherwise take the error for
 /// a slow query. Evidence: `pgo_pool.erl` (`checkout` reads the clock and `abs_timeout` adds the
 /// timeout to it, before the queue is entered; `start_deadline` arms the holder's timer to that
 /// time, and `handle_info` closes the connection when it fires, which pog reports as
@@ -914,7 +916,6 @@ pub fn page_deadline_counts_the_wait_for_the_connection_test() -> Nil {
   let database = database_support.new_database(on: database_support.shared())
   let db = content_support.connect(database:)
   let deadline_ms = 600
-  let query_ms = 400
   let wait_ms = 400
   let ask = fn() {
     pog.query("select 1 from pg_sleep(0.4)")
@@ -953,14 +954,10 @@ pub fn page_deadline_counts_the_wait_for_the_connection_test() -> Nil {
       process.sleep(wait_ms)
       process.send(release, Nil)
     })
-  let started = owned_test.monotonic_milliseconds()
   let refused = ask()
-  let elapsed = owned_test.monotonic_milliseconds() - started
   open_wait.received(from: ended, what: "the connection to be let go")
   assert refused == Error(pog.QueryTimeout)
     as "the same query is cut off when the wait for the connection has used part of its deadline"
-  assert elapsed < wait_ms + query_ms
-    as "it was cut off at the deadline, 200 ms into its run, not after its 400 ms"
   assert ask() == Ok(Nil)
     as "the same query is answered again once the connection is free"
 }
