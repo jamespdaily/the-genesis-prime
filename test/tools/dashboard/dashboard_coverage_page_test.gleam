@@ -1,6 +1,6 @@
 //// The Coverage page, read as the rule it follows, the HTML text its view
 //// draws, and a runtime on a real coverage runner. Expected values are the
-//// page's contract: the head names the key the tool measured, the status in
+//// page's contract: the head names the key the run is kept under, the status in
 //// words (0, 1 with both of its meanings, any other number as a number) and the
 //// run's age on the clock the runner stamped it with; the tool's text is one
 //// block, whole, as text and never as markup; a state with no text (nothing
@@ -19,6 +19,7 @@ import lustre/server_component
 import root/ask_support
 import support/event_wait
 import support/login_clock
+import support/mailbox_support
 import tools/dashboard
 import tools/dashboard/access
 import tools/dashboard/coverage
@@ -520,6 +521,70 @@ pub fn a_coverage_runtime_joins_the_runner_is_handed_what_it_holds_at_once_and_l
   lustre.send(to: runtime, message: lustre.shutdown())
   event_wait.until("the runner to drop the ended runtime", fn() {
     coverage_runner.subscriber_count(runner: started.runner) == 0
+  })
+}
+
+pub fn a_coverage_runtime_shows_the_age_its_timer_read_from_the_clock_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use stand_in <- rig.with_stand_in
+  let started = rig.started(script: stand_in.script, cap_bytes: 1_000_000)
+
+  // The runner keeps "run text", stamped with the clock at 0.
+  let seen = process.new_subject()
+  let tab = rig.another_page_joined(runner: started.runner, seen:)
+  let _kept = await_kept(seen)
+  process.kill(tab)
+  event_wait.until("the runner to drop the closed tab", fn() {
+    coverage_runner.subscriber_count(runner: started.runner) == 0
+  })
+
+  // A runtime with a short period starts with the clock at 0 and says the run
+  // ended 0 s ago. The clock then moves three minutes, and nothing is sent to the
+  // runtime but its own timer's reading: the page shows the age of that reading.
+  let start =
+    coverage.Start(
+      runner: started.runner,
+      clock_ms: fn() { login_clock.read(started.clock) },
+      tick_ms: 20,
+    )
+  let assert Ok(runtime) = lustre.start_server_component(coverage.app(), start)
+    as "the Coverage page's runtime started"
+  let client = process.new_subject()
+  lustre.send(to: runtime, message: server_component.register_subject(client))
+  let first = dashboard_page_support.read_through(client, "run text")
+  assert string.contains(string.join(first, "\n"), "Ended 0 s ago.")
+  login_clock.set(started.clock, 180_000)
+  let _later = dashboard_page_support.read_through(client, "Ended 3 min ago.")
+  lustre.send(to: runtime, message: lustre.shutdown())
+}
+
+pub fn the_timer_of_a_coverage_runtime_ends_with_the_runtime_when_the_tab_ends_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use stand_in <- rig.with_stand_in
+  let started = rig.started(script: stand_in.script, cap_bytes: 1_000_000)
+
+  // The period is longer than the test, so the timer is still waiting when the
+  // tab ends. The process linked to the runtime, besides the test that started
+  // it, is that timer. A tab that ends stops the runtime with a normal exit,
+  // which a linked process that does not watch for it outlives.
+  let start =
+    coverage.Start(
+      runner: started.runner,
+      clock_ms: fn() { login_clock.read(started.clock) },
+      tick_ms: ask_support.beyond_the_test_ms,
+    )
+  let assert Ok(runtime) = lustre.start_server_component(coverage.app(), start)
+    as "the Coverage page's runtime started"
+  let assert [timer] =
+    list.filter(
+      mailbox_support.linked(server_component.pid(runtime)),
+      fn(linked) { linked != process.self() },
+    )
+    as "one process besides the test is linked to the runtime: its timer"
+  assert process.is_alive(timer)
+  lustre.send(to: runtime, message: lustre.shutdown())
+  event_wait.until("the timer to end with its runtime", fn() {
+    !process.is_alive(timer)
   })
 }
 

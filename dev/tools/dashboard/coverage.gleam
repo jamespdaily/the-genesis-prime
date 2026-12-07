@@ -18,9 +18,11 @@
 ////   and says how long ago the run ended on that clock.
 //// - The timer is a process that waits one period, reads the clock and sends the
 ////   reading to the runtime, and the next is armed when that one is handled. It
-////   is linked to the runtime, so it ends with it. A selector handler for each
-////   period would stay for the runtime's life (lustre 5.7.1 has no call that
-////   drops one), about 0.8 MB a day for an open tab.
+////   is linked to the runtime, so a crash of the runtime ends it, and it
+////   watches the runtime, so a runtime stopped the usual way (reason `normal`,
+////   which a link does not carry) ends it at once. A selector handler
+////   for each period would stay for the runtime's life (lustre 5.7.1 has no
+////   call that drops one), about 0.8 MB a day for an open tab.
 //// - The status is the script's raw number. 0 is no breach and 1 is the tool's
 ////   breach or the script's missing password (`coverage.sh run`), the text says
 ////   which; any other number is shown as a number, with no word guessed for it.
@@ -150,17 +152,40 @@ fn carry_out(start: Start, actions: List(Action)) -> Effect(Message) {
           )
         Join(join:) -> subscription.joined(join:)
         ArmTick ->
+          // The effect runs in the runtime's own process, so `self` is the
+          // runtime the sleeper watches.
           effect.from(fn(dispatch) {
+            let runtime = process.self()
             let _sleeper =
               process.spawn(fn() {
-                process.sleep(start.tick_ms)
-                dispatch(Ticked(at_ms: start.clock_ms()))
+                wait_one_period(start:, runtime:, dispatch:)
               })
             Nil
           })
       }
     }),
   )
+}
+
+/// What the timer's process does: wait one period for the runtime to end, and
+/// if it has not, send the runtime the clock as it reads it now. The link
+/// carries a crash of the runtime to the timer, but a runtime that is stopped
+/// the usual way ends with the reason `normal`, which a linked process that
+/// does not trap exits ignores, so the timer watches the runtime too.
+fn wait_one_period(
+  start start: Start,
+  runtime runtime: process.Pid,
+  dispatch dispatch: fn(Message) -> Nil,
+) -> Nil {
+  let runtime_ended =
+    process.new_selector()
+    |> process.select_specific_monitor(process.monitor(runtime), fn(_down) {
+      Nil
+    })
+  case process.selector_receive(from: runtime_ended, within: start.tick_ms) {
+    Ok(Nil) -> Nil
+    Error(Nil) -> dispatch(Ticked(at_ms: start.clock_ms()))
+  }
 }
 
 // THE VIEW --------------------------------------------------------------------
