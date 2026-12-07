@@ -16,8 +16,14 @@
 ////   a file that is missing or not executable is refused before anything runs.
 //// - The arguments are handed to the program whole, one each, with no shell
 ////   between: a space, a quote or a leading dash in one stays in it.
-//// - The deadline ends the script's own process; a program the script started
-////   is the script's to end.
+//// - The deadline is absolute, counted from the start, for the collection and
+////   the cleanup together: output that keeps coming gives no extra time and is
+////   dropped once it has passed. The script's own process is ended with SIGTERM
+////   at the deadline and SIGKILL if it is still there one end wait (2 s) later;
+////   the call returns at the latest one more end wait after that (4 s after the
+////   deadline), whatever the script printed or ignored. A program the script
+////   started is the script's to end: it may still hold the output open when the
+////   call returns.
 //// - `run_to_end` has no deadline and sends no signal: the runner of
 ////   `control.sh`, whose lock a signal would free while its call goes on.
 
@@ -38,7 +44,8 @@ pub type Failure {
 
 /// Runs the script at `path` with `environment` added to this program's, and
 /// waits for it to end or for `deadline_ms` milliseconds to pass. A script
-/// still running at the deadline is ended and gone when this returns.
+/// still running at the deadline is ended and gone when this returns, and what
+/// it printed is discarded: the result has no output and no status.
 pub fn run(
   path path: String,
   environment environment: List(#(String, String)),

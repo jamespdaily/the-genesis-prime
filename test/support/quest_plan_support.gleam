@@ -126,9 +126,26 @@ pub fn scripts() -> Scripts {
         kills: content_support.objective_ids(table: kill_objective.table),
         clicks: content_support.objective_ids(table: click_objective.table),
         tools: content_support.objective_ids(table: tool_objective.table),
+        virtual_panes: set.new(),
       ),
     )
   })
+}
+
+/// The sources with these type 32 objectives (QuestObjective ids) in the set the server counts
+/// by a kill of a creature of their reward pane (`virtual_pane.objectives`): the set is built
+/// from the stored spawns at the load, which the plan's tests do not have.
+pub fn counting(sources sources: Sources, panes panes: List(Int)) -> Sources {
+  Sources(
+    ..sources,
+    scripts: Scripts(
+      ..sources.scripts,
+      rows: objective.ScriptRows(
+        ..sources.scripts.rows,
+        virtual_panes: set.from_list(panes),
+      ),
+    ),
+  )
 }
 
 /// The Exile's Faction2 id, as the CharacterCreation rows hold it.

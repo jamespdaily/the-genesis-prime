@@ -62,6 +62,7 @@ import genesis_prime/character/quest/place_objective
 import genesis_prime/character/quest/quest as quest_rule
 import genesis_prime/character/quest/quest_log
 import genesis_prime/character/quest/quest_turn_in
+import genesis_prime/character/quest/virtual_pane
 import genesis_prime/character/reputation_standing
 import genesis_prime/data/kind/objective_kind
 import genesis_prime/data/message/enter_world
@@ -409,6 +410,9 @@ pub type Reason {
   /// A checklist slot has no creature the bot can press for the server to count (`class` says
   /// why).
   NoChecklistWay(quest_id: Int, slot: Int, class: ChecklistClass)
+  /// A type 32 slot no creature links that a kill of a pane creature does not count (`class`
+  /// says why, as the coverage measure names it).
+  NoVirtualWay(quest_id: Int, slot: Int, class: virtual_pane.Stop)
   /// A type 5 slot the server holds open (`held_objective`): only an instance run or a PvP
   /// match could finish it, so no action of the bot does.
   HeldObjective(quest_id: Int, slot: Int)
@@ -774,6 +778,7 @@ fn passing_a_stop(log log: Log, reason reason: Reason) -> Action {
     | HeldObjective(quest_id:, slot:)
     | NoToolUnit(quest_id:, slot:)
     | NoCollectSource(quest_id:, slot:, ..)
+    | NoVirtualWay(quest_id:, slot:, ..)
     | NoChecklistWay(quest_id:, slot:, ..) -> Some(#(quest_id, Some(slot)))
     NoNextQuest | UnreadableCheck(..) -> None
   }
@@ -858,6 +863,13 @@ pub fn describe(reason reason: Reason) -> String {
       <> int.to_string(slot)
       <> " collects an item the server gives no source for: "
       <> class
+    NoVirtualWay(quest_id:, slot:, class:) ->
+      "quest "
+      <> int.to_string(quest_id)
+      <> " slot "
+      <> int.to_string(slot)
+      <> " is a type 32 objective no creature links, and "
+      <> virtual_pane.label(stop: class)
     UnknownQuest(quest_id:) ->
       "the tables hold no row of quest "
       <> int.to_string(quest_id)
@@ -1232,7 +1244,7 @@ pub fn slot_action(
     objective_kind.Scripted ->
       scripted_action(sources:, quest_id:, slot:, row: objective, unhandled:)
     objective_kind.CollectVirtualItem(..) ->
-      linked_use(tables:, quest_id:, slot:, unhandled:)
+      virtual_item(sources:, quest_id:, slot:, objective:, unhandled:)
     objective_kind.TalkTo(creature2_id:) ->
       Talk(quest_id:, slot:, creatures: [creature2_id.value])
     objective_kind.ChecklistTalk(target_group_id:) ->
@@ -1276,6 +1288,46 @@ pub fn slot_action(
     | objective_kind.ObtainSchematic(..)
     | objective_kind.KillByDifficulty(..)
     | objective_kind.Unread(..) -> unhandled
+  }
+}
+
+/// The action of a type 32 slot: the use of the creature that links it; for a slot no
+/// creature links, the kill of a creature of its reward pane when the server counts that
+/// (`ScriptRows.virtual_panes`), else the stop that names why it does not.
+fn virtual_item(
+  sources sources: Sources,
+  quest_id quest_id: Int,
+  slot slot: Int,
+  objective objective: quest_row.Objective,
+  unhandled unhandled: Action,
+) -> Action {
+  let tables = sources.tables
+  case objective_link.is_linked(tables:, quest_id:, index: slot) {
+    True -> linked_use(tables:, quest_id:, slot:, unhandled:)
+    False -> {
+      let no_way =
+        Stop(NoVirtualWay(
+          quest_id:,
+          slot:,
+          class: virtual_pane.stop_of(tables:, quest_id:, index: slot),
+        ))
+      case
+        set.contains(sources.scripts.rows.virtual_panes, objective.objective_id)
+      {
+        True ->
+          kill(
+            sources:,
+            quest_id:,
+            slot:,
+            creatures: target_group.listed_creatures(
+              tables:,
+              group: objective.reward_pane,
+            ),
+            unhandled: no_way,
+          )
+        False -> no_way
+      }
+    }
   }
 }
 

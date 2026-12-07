@@ -1,8 +1,13 @@
 %% Runs a script as an operating-system process through a port and returns what
 %% `tools/dashboard/script` describes: `{ok, {finished, Output, Status}}`
 %% or `{error, Failure}`. The port merges the script's standard error into its
-%% output. A script still running at the deadline gets SIGTERM, and SIGKILL if
-%% it has not ended `?end_wait_ms` later, and this returns once it has ended.
+%% output. `run`'s deadline is absolute, counted once from the start, for the
+%% collection and for the cleanup together: the clock is read before every
+%% message, so output that keeps coming gives no extra time and is dropped once
+%% the deadline has passed. A script still running then gets SIGTERM, and SIGKILL
+%% if it has not ended `?end_wait_ms` after the deadline; this returns once it has
+%% ended, or `?end_wait_ms` after the KILL, even when a program the script
+%% started still holds the output open (that program is the script's to end).
 %% `run_to_end` has no deadline and sends no signal.
 -module(dashboard_script_ffi).
 -export([run/4, run_to_end/3, find_on_path/1]).
@@ -71,46 +76,76 @@ collect_to_end(Port, Output) ->
     end.
 
 collect(Port, Deadline, DeadlineMs, Output) ->
-    Remaining = max(0, Deadline - erlang:monotonic_time(millisecond)),
-    receive
-        {Port, {data, Data}} ->
-            collect(Port, Deadline, DeadlineMs, [Output, Data]);
-        {Port, {exit_status, Status}} ->
-            {ok, {finished, iolist_to_binary(Output), Status}}
-    after Remaining ->
-        end_script(Port),
-        {error, {deadline_reached, DeadlineMs}}
+    case Deadline - erlang:monotonic_time(millisecond) of
+        Remaining when Remaining > 0 ->
+            receive
+                {Port, {data, Data}} ->
+                    collect(Port, Deadline, DeadlineMs, [Output, Data]);
+                {Port, {exit_status, Status}} ->
+                    {ok, {finished, iolist_to_binary(Output), Status}}
+            after Remaining ->
+                end_script(Port, Deadline),
+                {error, {deadline_reached, DeadlineMs}}
+            end;
+        _ ->
+            end_script(Port, Deadline),
+            {error, {deadline_reached, DeadlineMs}}
     end.
 
-%% Ends the script's own process and waits until the port reports that it has
-%% ended; the output it printed meanwhile is dropped.
-end_script(Port) ->
+%% Ends the script's own process after the deadline: SIGTERM, then SIGKILL if the
+%% port has not reported its end by `Deadline + ?end_wait_ms`, then one more wait
+%% that ends at `Deadline + 2 * ?end_wait_ms`. The output printed meanwhile is
+%% dropped, the clock is read before every message, and the messages of the port
+%% are gone from this process's mailbox when this returns.
+end_script(Port, Deadline) ->
     case erlang:port_info(Port, os_pid) of
         {os_pid, OsPid} ->
             signal("TERM", OsPid),
-            case wait_for_end(Port) of
+            TermBy = Deadline + ?end_wait_ms,
+            case wait_for_end(Port, TermBy) of
                 ended ->
                     ok;
                 still_running ->
                     signal("KILL", OsPid),
-                    wait_for_end(Port)
+                    wait_for_end(Port, TermBy + ?end_wait_ms)
             end;
         undefined ->
             ok
     end,
-    catch port_close(Port),
-    ok.
+    close(Port),
+    flush(Port).
 
 signal(Name, OsPid) ->
     os:cmd("kill -" ++ Name ++ " " ++ integer_to_list(OsPid) ++ " 2>/dev/null"),
     ok.
 
-wait_for_end(Port) ->
+%% Waits until the port reports that the script has ended, or until `Until` (a
+%% monotonic time in milliseconds); the data that comes is dropped.
+wait_for_end(Port, Until) ->
+    case Until - erlang:monotonic_time(millisecond) of
+        Remaining when Remaining > 0 ->
+            receive
+                {Port, {data, _}} -> wait_for_end(Port, Until);
+                {Port, {exit_status, _}} -> ended
+            after Remaining ->
+                still_running
+            end;
+        _ ->
+            still_running
+    end.
+
+close(Port) ->
+    try
+        port_close(Port)
+    catch
+        error:badarg -> ok
+    end.
+
+flush(Port) ->
     receive
-        {Port, {data, _}} -> wait_for_end(Port);
-        {Port, {exit_status, _}} -> ended
-    after ?end_wait_ms ->
-        still_running
+        {Port, _} -> flush(Port)
+    after 0 ->
+        ok
     end.
 
 %% The path of the executable `Name` on this VM's search path, as the shell would
