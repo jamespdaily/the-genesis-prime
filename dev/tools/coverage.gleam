@@ -715,46 +715,48 @@ pub fn kinds_of_rows(
   )
 }
 
-/// What the placement does for the collect objectives a creature row links, over the play
-/// database's spawns, or why it cannot be measured.
-fn collect_placement_coverage(tables tables: store.Tables) -> String {
+/// The text `render` makes of the play database's stored spawn rows, or why `what` cannot be
+/// measured.
+fn over_stored_spawns(
+  what what: String,
+  render render: fn(List(spawn.Row)) -> String,
+) -> String {
   case dev_database.connect() {
     Error(failure) ->
-      "The collect placement needs the play database: "
+      "The "
+      <> what
+      <> " needs the play database: "
       <> dev_database.describe(failure, "read the spawns")
     Ok(db) ->
       case content_spawn.rows(db) {
         Error(error) ->
-          "The collect placement needs the spawn table: "
+          "The "
+          <> what
+          <> " needs the spawn table: "
           <> worker.describe_query_error(error)
-        Ok(rows) ->
-          collect_class.render_placement(placement: collect_class.placement(
-            tables:,
-            stored: rows,
-          ))
+        Ok(rows) -> render(rows)
       }
   }
+}
+
+/// What the placement does for the collect objectives a creature row links, over the play
+/// database's spawns, or why it cannot be measured.
+fn collect_placement_coverage(tables tables: store.Tables) -> String {
+  use rows <- over_stored_spawns(what: "collect placement")
+  collect_class.render_placement(placement: collect_class.placement(
+    tables:,
+    stored: rows,
+  ))
 }
 
 /// What the server counts of the type 32 objectives no creature links, over the creatures that
 /// have a stored spawn row in the play database, or why it cannot be measured.
 fn virtual_pane_coverage(tables tables: store.Tables) -> String {
-  case dev_database.connect() {
-    Error(failure) ->
-      "The virtual-item measure needs the play database: "
-      <> dev_database.describe(failure, "read the spawns")
-    Ok(db) ->
-      case content_spawn.rows(db) {
-        Error(error) ->
-          "The virtual-item measure needs the spawn table: "
-          <> worker.describe_query_error(error)
-        Ok(rows) ->
-          virtual_class.render(report: virtual_class.measure(
-            tables:,
-            standing: content_spawn.standing(rows),
-          ))
-      }
-  }
+  use rows <- over_stored_spawns(what: "virtual-item measure")
+  virtual_class.render(report: virtual_class.measure(
+    tables:,
+    standing: content_spawn.standing(rows),
+  ))
 }
 
 /// The coverage of the play database's spawns, a line for each world, or why it
