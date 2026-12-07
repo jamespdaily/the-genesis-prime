@@ -980,6 +980,7 @@ pub fn a_reason_holding_a_separator_a_tab_or_a_newline_is_refused_when_the_entry
     #("the step failed | then it stood", "the entry separator"),
     #("the step\tfailed", "a tab"),
     #("the step\nfailed", "a newline"),
+    #("a step |", "words ending in the separator's bar"),
   ]
   list.each(cases, fn(row) {
     let #(words, why) = row
@@ -1004,6 +1005,25 @@ pub fn a_reason_holding_a_separator_a_tab_or_a_newline_is_refused_when_the_entry
       == expected
       as { why <> ": the table refuses it" }
   })
+  // The words of the stop a run ends in stand in the ending's field, so a tab or a newline in
+  // them parts the line's fields or its lines the same way, and the baseline line and the table
+  // refuse them. ` | ` parts no field there, so it is no case.
+  list.each(
+    [
+      #("the step\tfailed", "a tab in a stop"),
+      #("the step\nfailed", "a newline in a stop"),
+    ],
+    fn(row) {
+      let #(words, why) = row
+      let stopped =
+        Measured(..medic_setting_aside([clean]), ended: Stopped(reason: words))
+      let expected = Error(bot_measure.UnwritableEnding(words:))
+      assert bot_measure.baseline_line(stopped) == expected
+        as { why <> ": the baseline line refuses it" }
+      assert bot_measure.table([stopped]) == expected
+        as { why <> ": the table refuses it" }
+    },
+  )
   // Only ` | ` parts entries: a bar with no space beside it is words, and writes and reads back.
   let bar =
     medic_setting_aside([

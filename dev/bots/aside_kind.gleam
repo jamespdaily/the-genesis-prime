@@ -7,9 +7,8 @@
 //// ```
 ////
 //// - A kind names the symptom, not a cause the evidence has not settled: a creature none of
-////   whose units stands in sight (`NoUnitStands`) has two causes in the fixture's world data
-////   (no spawn rows for the receivers of one quest, a visibility prerequisite for another),
-////   and both are one kind.
+////   whose units stands in sight (`NoUnitStands`) may have more than one cause, and all are
+////   one kind.
 //// - A kind has one name, which the baseline writes and reads back (`name`, `named`).
 
 import gleam/list

@@ -14,7 +14,6 @@
 //// Every wait is for bytes the server writes, with a deadline a passing test never
 //// reaches. The tree, the logins and the players come from `game_wire_support`.
 
-import bots/aside_kind
 import bots/bot_frames
 import bots/bot_measure
 import bots/game_client
@@ -49,7 +48,6 @@ import gleam/int
 import gleam/io
 import gleam/list
 import gleam/option.{None, Some}
-import gleam/order
 import gleam/set.{type Set}
 import gleam/string
 import gleam/time/duration
@@ -538,48 +536,6 @@ pub fn twelve_bots_on_fresh_servers_match_the_baseline_and_the_medic_reaches_the
     as "the committed baseline is readable"
   let assert Ok(baseline) = bot_measure.parse_baseline(text)
     as "the committed baseline parses"
-  // The kinds and rows blocked are the baseline's, recounted from its entries.
-  let baseline_pairs =
-    list.flat_map(baseline, fn(run) {
-      list.map(run.set_aside, fn(aside) { #(aside.kind, run.key) })
-    })
-    |> list.unique
-  let baseline_counts =
-    list.map(
-      list.unique(list.map(baseline_pairs, fn(pair) { pair.0 })),
-      fn(kind) {
-        #(
-          aside_kind.name(kind:),
-          list.count(baseline_pairs, fn(pair) { pair.0 == kind }),
-        )
-      },
-    )
-    |> list.sort(by: fn(left, right) {
-      order.break_tie(
-        int.compare(right.1, left.1),
-        string.compare(left.0, right.0),
-      )
-    })
-  let printed_counts =
-    list.map(blocked_lines, fn(line) {
-      let assert [kind, rows, ..] = string.split(line, "\t")
-        as { "a blocked line holds its kind and its rows: " <> line }
-      let assert ["rows", blocked, "of", measured_rows] =
-        string.split(rows, " ")
-        as { "the second column is `rows N of M`: " <> line }
-      assert measured_rows == int.to_string(list.length(measured))
-        as { "the rows measured are the twelve: " <> line }
-      let assert Ok(blocked) = int.parse(blocked)
-        as { "the rows blocked is a number: " <> line }
-      #(kind, blocked)
-    })
-  assert printed_counts == baseline_counts
-    as {
-      "the blocked lines hold the baseline's kinds and rows blocked, most rows first: "
-      <> string.inspect(printed_counts)
-      <> " against "
-      <> string.inspect(baseline_counts)
-    }
   list.each(["Medic Exile", "Medic Dominion"], fn(key) {
     assert list.any(measured, fn(row) {
       row.key == key
@@ -779,4 +735,9 @@ pub fn twelve_bots_on_fresh_servers_match_the_baseline_and_the_medic_reaches_the
   // The baseline last: the checks above name the cause of a difference before this one lists it.
   let failures = bot_measure.compare(baseline:, measured:, rows:)
   assert failures == [] as { string.join(failures, "\n") }
+  // What blocks the bots is what the baseline's rows block, kinds, rows and stops alike; the
+  // gate above decides pass or fail, so a difference in the lines is named there first.
+  assert blocked_lines
+    == bot_measure.blocked_table(bot_measure.blocked_by(baseline))
+    as "the blocked lines hold the baseline's kinds, rows blocked and stops, most rows first"
 }

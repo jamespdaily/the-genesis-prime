@@ -384,13 +384,14 @@ fn route_named(name name: String) -> List(Checkpoint) {
 pub fn baseline_line(
   measured measured: Measured,
 ) -> Result(String, WriteError) {
+  use ending <- result.try(describe_ending(measured.ended))
   use set_aside <- result.map(describe_aside(measured.set_aside))
   string.join(
     [
       measured.key,
       measured.route,
       int.to_string(measured.reached),
-      describe_ending(measured.ended),
+      ending,
       int.to_string(measured.level),
       int.to_string(measured.last_quest),
       int.to_string(measured.after_landing),
@@ -406,19 +407,30 @@ pub type WriteError {
   /// The words of a quest set aside hold ` | `, a tab or a newline, which the line's format
   /// parts its entries and fields by.
   UnwritableWords(quest_id: Int, words: String)
+  /// The words of the stop a run ended in hold a tab or a newline, which the line's format
+  /// parts its fields and lines by.
+  UnwritableEnding(words: String)
 }
 
 /// The words of a write error, for a failure text.
 pub fn describe_write_error(error error: WriteError) -> String {
-  let UnwritableWords(quest_id:, words:) = error
-  let shown =
-    words
-    |> string.replace(each: "\t", with: "\\t")
-    |> string.replace(each: "\n", with: "\\n")
-  "the words of quest "
-  <> int.to_string(quest_id)
-  <> " hold a separator, a tab or a newline: "
-  <> shown
+  case error {
+    UnwritableWords(quest_id:, words:) ->
+      "the words of quest "
+      <> int.to_string(quest_id)
+      <> " hold a separator, a tab or a newline: "
+      <> shown(words)
+    UnwritableEnding(words:) ->
+      "the words of the stop the run ended in hold a tab or a newline: "
+      <> shown(words)
+  }
+}
+
+/// Words with their tabs and newlines spelled out, to be read in one line of a failure text.
+fn shown(words: String) -> String {
+  words
+  |> string.replace(each: "\t", with: "\\t")
+  |> string.replace(each: "\n", with: "\\n")
 }
 
 /// The words the quests set aside are printed in: `none` for no quest, else each as
@@ -458,11 +470,19 @@ fn describe_entry(aside: quest_plan.Aside) -> Result(String, WriteError) {
 
 const aside_separator = " | "
 
-/// Whether words hold what the baseline's format parts its entries, fields and lines by.
+/// Whether words hold what the baseline's format parts its entries, fields and lines by: the
+/// entry separator, or a tab or a newline. Words ending in the separator's bar are refused too:
+/// the next entry's separator would follow them, and the split would take the bar for that
+/// entry's start.
 fn holds_a_separator(words: String) -> Bool {
   string.contains(words, aside_separator)
-  || string.contains(words, "\t")
-  || string.contains(words, "\n")
+  || string.ends_with(words, string.trim_end(aside_separator))
+  || holds_a_field_break(words)
+}
+
+/// Whether words hold a tab, which parts a line's fields, or a newline, which parts its lines.
+fn holds_a_field_break(words: String) -> Bool {
+  string.contains(words, "\t") || string.contains(words, "\n")
 }
 
 /// The quests set aside as `describe_aside` prints them, or none for words it did not print. The
@@ -487,10 +507,27 @@ fn parse_entry(entry: String) -> Result(quest_plan.Aside, Nil) {
   quest_plan.Aside(quest_id:, slot:, kind:, reason:)
 }
 
-fn describe_ending(ended: Ended) -> String {
+/// The words a run's ending is printed in, or the stop's words when they hold a tab or a
+/// newline.
+fn describe_ending(ended: Ended) -> Result(String, WriteError) {
+  case ended {
+    Finished -> Ok(described_ending(ended))
+    Stopped(reason:) -> {
+      use <- bool.guard(
+        when: holds_a_field_break(reason),
+        return: Error(UnwritableEnding(words: reason)),
+      )
+      Ok(described_ending(ended))
+    }
+  }
+}
+
+/// The ending in words for a failure text, whether or not it can be written: a stop's tabs and
+/// newlines are spelled out.
+fn described_ending(ended: Ended) -> String {
   case ended {
     Finished -> "finished"
-    Stopped(reason:) -> "stopped: " <> reason
+    Stopped(reason:) -> "stopped: " <> shown(reason)
   }
 }
 
@@ -568,6 +605,7 @@ pub fn table(measured measured: List(Measured)) -> Result(String, WriteError) {
     "row\troute\treached\tof\tending\tlevel\tlast quest\tquests played after the landing\tquests stood in\tquests set aside"
   use lines <- result.map(
     list.try_map(measured, fn(run) {
+      use ending <- result.try(describe_ending(run.ended))
       use set_aside <- result.map(describe_aside(run.set_aside))
       string.join(
         [
@@ -575,7 +613,7 @@ pub fn table(measured measured: List(Measured)) -> Result(String, WriteError) {
           run.route,
           int.to_string(run.reached),
           int.to_string(list.length(route_named(run.route))),
-          describe_ending(run.ended),
+          ending,
           int.to_string(run.level),
           int.to_string(run.last_quest),
           int.to_string(run.after_landing),
@@ -638,13 +676,13 @@ pub fn describe_mismatch(mismatch mismatch: Mismatch) -> String {
     Changed(baseline:, measured:) ->
       measured.key
       <> ": at the same checkpoints and quests after the landing it ended "
-      <> describe_ending(measured.ended)
+      <> described_ending(measured.ended)
       <> " at level "
       <> int.to_string(measured.level)
       <> " with last quest "
       <> int.to_string(measured.last_quest)
       <> " where the baseline holds "
-      <> describe_ending(baseline.ended)
+      <> described_ending(baseline.ended)
       <> " at level "
       <> int.to_string(baseline.level)
       <> " with last quest "
