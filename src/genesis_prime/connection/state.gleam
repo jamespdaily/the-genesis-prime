@@ -621,7 +621,7 @@ pub fn asking_map(
 /// `reported`, `ReportLate`); a pull the periodic save left out is cancelled first. A unit that
 /// has sent its last message answers nothing: the character saves the report that message
 /// carried. `notice` is written to the client when the connection ends.
-pub fn saving(
+fn saving(
   session session: Session,
   now now: Now,
   holder holder: Holder,
