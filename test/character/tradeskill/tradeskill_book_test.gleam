@@ -393,9 +393,9 @@ fn measured(
 }
 
 /// The committed TradeskillTier rows of tradeskill 1 start at 0, 270, 1710, 7470, 28206 and
-/// 100206 experience (rows 1 to 5 and 77), and those of tradeskill 19 at 0 and 2560 (rows 52
-/// and 80, whose tier numbers are 1 and 7): the measured value counts the leading rows, not the
-/// tier number.
+/// 100206 experience (rows 1 to 5 and 77): the measured value counts the leading rows. No row
+/// pins Fishing (tradeskill 19, tier numbers 1 and 7): the client's measure of it is a stated
+/// gap of the book.
 pub fn a_book_measures_the_tier_its_experience_reaches_test() -> Nil {
   use <- owned_test.run(10_000)
   list.each(
@@ -412,12 +412,6 @@ pub fn a_book_measures_the_tier_its_experience_reaches_test() -> Nil {
         1,
         6,
         "the count stops at the top row: the client does not cap it",
-      ),
-      #(
-        [on(19, 2560)],
-        19,
-        2,
-        "Fishing's two rows are ids 52 and 80: the count is 2, not the tier number 7",
       ),
       #([off(1, 28_206)], 1, 0, "an entry that is not active measures 0"),
       #([on(99, 0)], 99, 0, "an id with no tier row measures 0"),

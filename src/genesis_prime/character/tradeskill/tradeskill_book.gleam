@@ -19,7 +19,7 @@
 //// - Marked guesses, none of them read in the client's code or tables: a swap keeps the dropped
 ////   entry's experience, and a relearn of it gives that experience back; a swap tells the dropped
 ////   entry first and the learned one second (the client handles each 0x0860 alone, so either order
-////   ends in the same list); and a swap costs no fee and waits no time (decided 2026-12-06).
+////   ends in the same list); and a swap costs no fee and waits no time.
 
 import genesis_prime/character/quest/quest_reward_kind
 import genesis_prime/data/gap
@@ -305,7 +305,7 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Tradeskills",
-      missing: "a code path that raises a tradeskill entry's experience: a learn writes 0 experience (tier 1), and a fixed tradeskill experience reward is left out at the turn-in, so no entry grows",
+      missing: "a code path that raises a tradeskill entry's experience: a first learn writes 0 experience (tier 1), and a fixed tradeskill experience reward is left out at the turn-in, so no entry grows",
     ),
     gap.Entry(
       area: "Tradeskills",
@@ -313,7 +313,19 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Tradeskills",
-      missing: "the cost of a swap: the server charges no fee and sets no wait for a swap, a marked guess decided on 2026-12-06",
+      missing: "the cost of a swap: the server charges no fee and sets no wait for a swap, a marked guess",
+    ),
+    gap.Entry(
+      area: "Tradeskills",
+      missing: "the experience a swapped-out tradeskill keeps: a swap keeps the dropped entry's experience and a relearn gives it back, a marked guess that no client code or table settles",
+    ),
+    gap.Entry(
+      area: "Tradeskills",
+      missing: "the recipes the client learns when a 0x0860 raises a tradeskill's tier: the client learns every TradeskillSchematic2 row of the tradeskill with flags bit 0 and a tier at most the new one (0x1405e52f0), the server holds none of them, so a later 0x085f for one adds a second copy on the client",
+    ),
+    gap.Entry(
+      area: "Tradeskills",
+      missing: "the tier of a tradeskill whose TradeskillTier rows have tier numbers that are not 1, 2, 3 and on (Fishing: 1 and 7): the client fills its tier map by the tier column (0x1405bcf90) and the server counts the leading rows, so the two can differ",
     ),
     gap.Entry(
       area: "Tradeskills",
