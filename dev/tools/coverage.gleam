@@ -828,9 +828,15 @@ fn giver_standing_coverage(tables tables: store.Tables) -> String {
         "could not run: " <> retail_giver_import.describe(failure:)
       }),
     )
-    giver_class.render(counts: retail_giver_spawn.counts(
-      outcomes: done.plan.outcomes,
-    ))
+    string.join(
+      [
+        giver_class.render(counts: retail_giver_spawn.counts(
+          outcomes: done.plan.outcomes,
+        )),
+        giver_class.render_namesakes(namesakes: done.namesakes, list_all: False),
+      ],
+      "\n",
+    )
   }
   case measured {
     Ok(rendered) -> rendered

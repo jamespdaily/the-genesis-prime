@@ -15,12 +15,14 @@
 //// The measure asks the import's rule (`retail_giver_spawn.plan`), so it cannot disagree with
 //// what the import writes.
 
+import gleam/float
 import gleam/int
 import gleam/list
 import gleam/string
 import tools/retail_giver_spawn.{
-  type Counts, type Namesakes, type Why, MapNotTiedToOneWorld, NoGroundRead,
-  NoPageOnTheMap, NoZoneName, TwoGiverCreatures, TwoPositions,
+  type Counts, type Crowd, type Namesakes, type Stacked, type Standing, type Why,
+  MapNotTiedToOneWorld, NoGroundRead, NoPageOnTheMap, NoZoneName,
+  TwoGiverCreatures, TwoPositions,
 }
 
 /// The label of the quests whose giver stands at the retail position.
@@ -64,13 +66,60 @@ pub fn render(counts counts: Counts) -> String {
   )
 }
 
-/// The namesake classes as the import's report and the coverage print them: counts, and with
-/// `list_all` one line per creature of the same-name stack.
+/// The namesake classes as the import's report and the coverage print them: the counts of each,
+/// the vetting list's counts and, with `list_all`, a line for each creature of the same-name
+/// stack (the other-name stack is counted only).
 pub fn render_namesakes(
   namesakes namesakes: Namesakes,
   list_all list_all: Bool,
 ) -> String {
-  let _ = namesakes
-  let _ = list_all
-  ""
+  let stack = fn(stacked: Stacked) {
+    "places "
+    <> int.to_string(stacked.places)
+    <> ", creatures "
+    <> int.to_string(list.length(stacked.crowd.creatures))
+    <> ", quests "
+    <> int.to_string(list.length(stacked.crowd.quests))
+  }
+  let lines = [
+    "Namesakes: "
+      <> crowd_counts(namesakes.stored)
+      <> " stand within 25 units of a stored row of a creature of the same name",
+    "Stacked, same name: "
+      <> stack(namesakes.same_name)
+      <> ": each stands at a place with another creature of its name that the import also writes",
+    "Stacked, other names: "
+      <> stack(namesakes.other_names)
+      <> ": each stands at a place with a creature of another name that the import also writes",
+    "Vetting list: "
+      <> crowd_counts(namesakes.vetting)
+      <> ", the stored namesakes and the creatures stacked with one of their name",
+  ]
+  let each = case list_all {
+    False -> []
+    True -> list.map(namesakes.same_name.standings, standing_line)
+  }
+  string.join(list.append(lines, each), "\n")
+}
+
+fn crowd_counts(crowd: Crowd) -> String {
+  int.to_string(list.length(crowd.creatures))
+  <> " creatures and "
+  <> int.to_string(list.length(crowd.quests))
+  <> " quests"
+}
+
+fn standing_line(standing: Standing) -> String {
+  "- "
+  <> standing.name
+  <> " (creature "
+  <> int.to_string(standing.creature_id)
+  <> ") at world "
+  <> int.to_string(standing.world_id)
+  <> ", x "
+  <> float.to_string(standing.x)
+  <> ", z "
+  <> float.to_string(standing.z)
+  <> ": quests "
+  <> string.join(list.map(standing.quests, int.to_string), ", ")
 }

@@ -377,12 +377,18 @@ fn place_of(candidate: Candidate) -> #(Int, Int, Float, Float) {
 }
 
 fn compare_places(one: Candidate, other: Candidate) -> order.Order {
-  let #(one_creature, one_world, one_x, one_z) = place_of(one)
-  let #(other_creature, other_world, other_x, other_z) = place_of(other)
-  int.compare(one_creature, other_creature)
-  |> order.break_tie(int.compare(one_world, other_world))
-  |> order.break_tie(float.compare(one_x, other_x))
-  |> order.break_tie(float.compare(one_z, other_z))
+  compare_keys(place_of(one), place_of(other))
+}
+
+/// Creature, then world, then x, then z.
+fn compare_keys(
+  one: #(Int, Int, Float, Float),
+  other: #(Int, Int, Float, Float),
+) -> order.Order {
+  int.compare(one.0, other.0)
+  |> order.break_tie(int.compare(one.1, other.1))
+  |> order.break_tie(float.compare(one.2, other.2))
+  |> order.break_tie(float.compare(one.3, other.3))
 }
 
 /// The stand of the candidates that share a creature, world and place, in quest order, `first`
@@ -508,15 +514,16 @@ pub type Stacked {
   Stacked(places: Int, crowd: Crowd, standings: List(Standing))
 }
 
-/// The creatures whose stand a player may see twice, in three classes.
-/// - `stored`: a plan stand within 25 units in x and z of a stored row, of any unit type, of
-///   another creature of the same name text in the same world.
-/// - `same_name`: stands of the plan at one place (a world, an x and a z) of two or more
-///   creatures of one name text.
-/// - `other_names`: stands of the plan at one place of two or more creatures of different name
-///   texts.
+/// The creatures whose stand a player may see twice, in three classes. Two name texts are the
+/// same when they are equal trimmed and lower-cased, as the join compares them.
+/// - `stored`: the plan's stands within 25 units in x and z of a stored row, of any unit type, of
+///   another creature of the same name in the same world.
+/// - `same_name`: the plan's stands at one place (a world, an x and a z) of two or more creatures
+///   of one name.
+/// - `other_names`: the plan's stands at one place of creatures of two or more names, every
+///   creature there.
 /// - `vetting`: the creatures and quests the live check looks at for a visible twin, the stored
-///   namesakes and the stacked creatures of one name.
+///   namesakes and the stacked creatures of one name, once each.
 pub type Namesakes {
   Namesakes(
     stored: Crowd,
@@ -528,41 +535,111 @@ pub type Namesakes {
 
 /// The namesakes of the plan's stands over the inputs' stored rows.
 pub fn namesakes(inputs inputs: Inputs, plan plan: Plan) -> Namesakes {
+  let stored = stored_namesakes(inputs:, plan:)
+  let at_places =
+    list.group(plan.stands, fn(stand) {
+      #(stand.row.world_id, stand.row.x, stand.row.z)
+    })
+    |> dict.values
+  let by_name = fn(stands: List(Stand)) {
+    list.group(stands, fn(stand) {
+      name_of(inputs:, creature_id: stand.row.creature_id)
+    })
+    |> dict.values
+  }
+  let same_name =
+    list.filter_map(at_places, fn(stands) {
+      case list.filter(by_name(stands), fn(group) { list.length(group) > 1 }) {
+        [] -> Error(Nil)
+        crowded -> Ok(list.flatten(crowded))
+      }
+    })
+  let other_names =
+    list.filter(at_places, fn(stands) { list.length(by_name(stands)) > 1 })
+  Namesakes(
+    stored:,
+    same_name: stacked(inputs:, places: same_name),
+    other_names: stacked(inputs:, places: other_names),
+    vetting: union(stored, crowd_of(list.flatten(same_name))),
+  )
+}
+
+/// The plan's stands within `near` units of a stored row of another creature of their name, in
+/// their world, whatever that creature gives or receives.
+fn stored_namesakes(inputs inputs: Inputs, plan plan: Plan) -> Crowd {
   let rows_of = list.group(inputs.stored, fn(stored) { stored.creature_id })
   let named =
     dict.keys(inputs.names)
     |> list.filter(fn(creature_id) { name_of(inputs:, creature_id:) != "" })
     |> list.group(fn(creature_id) { name_of(inputs:, creature_id:) })
-  let crowded =
-    list.filter(plan.stands, fn(stand) {
-      let creature_id = stand.row.creature_id
-      let twins =
-        dict.get(named, name_of(inputs:, creature_id:))
-        |> result.unwrap([])
-        |> list.filter(fn(other) {
-          other != creature_id
-          && dict.get(inputs.creatures, other)
-          |> result.map(creature_quest.gives_or_receives_quest)
-          |> result.unwrap(False)
-        })
-      list.any(twins, fn(other) {
-        dict.get(rows_of, other)
-        |> result.unwrap([])
-        |> list.any(fn(row) {
-          row.world_id == stand.row.world_id
-          && is_near(x: stand.row.x, z: stand.row.z, of: row)
-        })
+  list.filter(plan.stands, fn(stand) {
+    let creature_id = stand.row.creature_id
+    dict.get(named, name_of(inputs:, creature_id:))
+    |> result.unwrap([])
+    |> list.any(fn(other) {
+      other != creature_id
+      && dict.get(rows_of, other)
+      |> result.unwrap([])
+      |> list.any(fn(row) {
+        row.world_id == stand.row.world_id
+        && is_near(x: stand.row.x, z: stand.row.z, of: row)
       })
     })
-  let stored =
-    Crowd(
-      creatures: list.map(crowded, fn(stand) { stand.row.creature_id })
-        |> list.unique
-        |> list.sort(int.compare),
-      quests: list.flat_map(crowded, fn(stand) { stand.quests })
-        |> list.unique
-        |> list.sort(int.compare),
-    )
-  let none = Stacked(places: 0, crowd: Crowd([], []), standings: [])
-  Namesakes(stored:, same_name: none, other_names: none, vetting: stored)
+  })
+  |> crowd_of
+}
+
+/// The creatures of the stands and the quests they serve, each in id order, once.
+fn crowd_of(stands: List(Stand)) -> Crowd {
+  Crowd(
+    creatures: list.map(stands, fn(stand) { stand.row.creature_id })
+      |> list.unique
+      |> list.sort(int.compare),
+    quests: list.flat_map(stands, fn(stand) { stand.quests })
+      |> list.unique
+      |> list.sort(int.compare),
+  )
+}
+
+/// The creatures and quests of both crowds, each in id order, once.
+fn union(one: Crowd, other: Crowd) -> Crowd {
+  Crowd(
+    creatures: list.append(one.creatures, other.creatures)
+      |> list.unique
+      |> list.sort(int.compare),
+    quests: list.append(one.quests, other.quests)
+      |> list.unique
+      |> list.sort(int.compare),
+  )
+}
+
+/// The places given, each the stands there that count in the class, as one class of stacks.
+fn stacked(inputs inputs: Inputs, places places: List(List(Stand))) -> Stacked {
+  let stands = list.flatten(places)
+  Stacked(
+    places: list.length(places),
+    crowd: crowd_of(stands),
+    standings: list.map(stands, fn(stand) {
+      Standing(
+        creature_id: stand.row.creature_id,
+        name: dict.get(inputs.names, stand.row.creature_id)
+          |> result.map(string.trim)
+          |> result.unwrap(""),
+        world_id: stand.row.world_id,
+        x: stand.row.x,
+        z: stand.row.z,
+        quests: stand.quests,
+      )
+    })
+      |> list.sort(by: compare_standings),
+  )
+}
+
+fn compare_standings(one: Standing, other: Standing) -> order.Order {
+  compare_keys(#(one.creature_id, one.world_id, one.x, one.z), #(
+    other.creature_id,
+    other.world_id,
+    other.x,
+    other.z,
+  ))
 }

@@ -308,7 +308,10 @@ pub fn run(
   let plan = retail_giver_spawn.plan(inputs:)
   let namesakes = retail_giver_spawn.namesakes(inputs:, plan:)
   let read = bit_array.byte_size(bit_array.from_string(text))
-  let now = file_size(file) |> result.unwrap(0)
+  use now <- result.try(
+    file_size(file)
+    |> result.map_error(fn(error) { PageFileUnreadable(file:, error:) }),
+  )
   use <- bool.guard(now != read, Error(PageFileChanged(read:, now:)))
   use #(counts, run) <- result.map(write(
     db:,
@@ -354,11 +357,12 @@ fn incoming_of(stand: Stand) -> Incoming {
 }
 
 /// Whether the active row says what the incoming one would: the same creature, world, area,
-/// look, factions, height, page and capture, and a facing that is a guess. The place matches
+/// unit type, look, factions, height, page and capture, and a facing that is a guess. The place matches
 /// within the table's 32-bit precision (`compare` finds the row by it).
 fn is_same(row row: sql.ActiveRowsRow, incoming incoming: Incoming) -> Bool {
   let wanted = incoming.row
   row.area_id == wanted.area_id
+  && row.entity_type == wanted.entity_type
   && row.display_info_id == wanted.display_info_id
   && row.outfit_info_id == wanted.outfit_info_id
   && row.faction_id == wanted.faction_id
@@ -603,11 +607,7 @@ pub fn report(
       list.length(list.filter(stands, fn(stand) { stand.locations > 1 })),
     )
       <> " of the pages list more than one",
-    "Namesakes: "
-      <> int.to_string(list.length(done.namesakes.stored.creatures))
-      <> " creatures and "
-      <> int.to_string(list.length(done.namesakes.stored.quests))
-      <> " quests stand within 25 units of a stored row of a creature of the same name that gives or receives a quest",
+    giver_class.render_namesakes(namesakes: done.namesakes, list_all:),
     case dry_run {
       True -> "A dry run: nothing was written. The rows would be:"
       False -> "The rows of the import:"

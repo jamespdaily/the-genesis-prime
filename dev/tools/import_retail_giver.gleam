@@ -16,7 +16,8 @@
 ////   `tools/import_world_data` first) and the rows it owns.
 ////
 //// What it writes, retires and refuses is `tools/retail_giver_import`'s header. `--list` prints,
-//// after the counts, each quest with what became of it; `--dry-run` writes nothing;
+//// with the namesake counts, a line for each creature written at a place with another creature
+//// of its name, and after the counts each quest with what became of it; `--dry-run` writes nothing;
 //// `--accept-smaller-read` lets a read under half of the active rows through. It never runs on a
 //// database it is not pointed at: point PGDATABASE at the database to change.
 

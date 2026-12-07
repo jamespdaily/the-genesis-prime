@@ -4,6 +4,7 @@
 select
   id,
   creature_id,
+  entity_type,
   world_id,
   area_id,
   x,

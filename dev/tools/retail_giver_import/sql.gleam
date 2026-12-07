@@ -17,6 +17,7 @@ pub type ActiveRowsRow {
   ActiveRowsRow(
     id: Int,
     creature_id: Int,
+    entity_type: Int,
     world_id: Int,
     area_id: Int,
     x: Float,
@@ -45,21 +46,23 @@ pub fn active_rows(
   let decoder = {
     use id <- decode.field(0, decode.int)
     use creature_id <- decode.field(1, decode.int)
-    use world_id <- decode.field(2, decode.int)
-    use area_id <- decode.field(3, decode.int)
-    use x <- decode.field(4, decode.float)
-    use y <- decode.field(5, decode.float)
-    use z <- decode.field(6, decode.float)
-    use display_info_id <- decode.field(7, decode.int)
-    use outfit_info_id <- decode.field(8, decode.int)
-    use faction_id <- decode.field(9, decode.int)
-    use base_faction_id <- decode.field(10, decode.int)
-    use page_url <- decode.field(11, decode.string)
-    use captured <- decode.field(12, decode.string)
-    use facing_guess <- decode.field(13, decode.bool)
+    use entity_type <- decode.field(2, decode.int)
+    use world_id <- decode.field(3, decode.int)
+    use area_id <- decode.field(4, decode.int)
+    use x <- decode.field(5, decode.float)
+    use y <- decode.field(6, decode.float)
+    use z <- decode.field(7, decode.float)
+    use display_info_id <- decode.field(8, decode.int)
+    use outfit_info_id <- decode.field(9, decode.int)
+    use faction_id <- decode.field(10, decode.int)
+    use base_faction_id <- decode.field(11, decode.int)
+    use page_url <- decode.field(12, decode.string)
+    use captured <- decode.field(13, decode.string)
+    use facing_guess <- decode.field(14, decode.bool)
     decode.success(ActiveRowsRow(
       id:,
       creature_id:,
+      entity_type:,
       world_id:,
       area_id:,
       x:,
@@ -81,6 +84,7 @@ pub fn active_rows(
 select
   id,
   creature_id,
+  entity_type,
   world_id,
   area_id,
   x,
