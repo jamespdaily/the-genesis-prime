@@ -240,10 +240,21 @@ pub fn login(
   account account: AccountId,
   character_id character_id: store.CharacterId,
 ) -> #(Int, List(store.HeldItem)) {
-  let assert ForWorld(CharacterLoaded(session_epoch:, items:, ..)) =
+  let assert CharacterLoaded(session_epoch:, items:, ..) =
+    load_character(store:, account:, character_id:)
+  #(store.session_epoch_number(session_epoch), items)
+}
+
+/// The store's answer to a load of the account's character, whole.
+pub fn load_character(
+  store store: Store,
+  account account: AccountId,
+  character_id character_id: store.CharacterId,
+) -> store.WorldAnswer {
+  let assert ForWorld(loaded) =
     ask(store:, request: World(LoadCharacter(account, character_id, 0)))
     as "the account's character loads"
-  #(store.session_epoch_number(session_epoch), items)
+  loaded
 }
 
 /// The session epoch of a login of the character, as a value a request takes.

@@ -20,8 +20,7 @@
 import genesis_prime/platform/store/store.{
   type AccountId, AccountId, Achievements, AchievementsAlreadyStored,
   AchievementsNotHeld, AchievementsRefused, AchievementsSaved, CharacterLoaded,
-  ForAchievements, ForWorld, HeldAchievement, LoadCharacter, SaveAchievements,
-  World,
+  ForAchievements, HeldAchievement, SaveAchievements,
 }
 import genesis_prime/platform/store/worker
 import gleam/list
@@ -67,12 +66,12 @@ fn loaded(
   account account: AccountId,
   character_id character_id: Int,
 ) -> List(store.HeldAchievement) {
-  let assert ForWorld(CharacterLoaded(achievements:, ..)) =
-    account_store_support.ask(
+  let assert CharacterLoaded(achievements:, ..) =
+    account_store_support.load_character(
       store:,
-      request: World(LoadCharacter(account, store.character_id(character_id), 0)),
+      account:,
+      character_id: store.character_id(character_id),
     )
-    as "the account has the character"
   achievements
 }
 
