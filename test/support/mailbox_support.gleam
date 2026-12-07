@@ -47,6 +47,14 @@ pub fn kept_off_heap(pid: Pid) -> Bool
 @external(erlang, "mailbox_support_ffi", "call_waiting_from")
 pub fn call_waiting_from(pid pid: Pid, caller caller: Pid) -> Bool
 
+/// Whether the process has stopped in a `receive` for a message that has not come,
+/// whatever it waits on (a call to a held server, a reply from a process that does not
+/// answer). A process blocked in a native call is not: it runs. A process that has
+/// ended is not. Tests wait on it with `event_wait.until`, beside a check that the
+/// process has ended.
+@external(erlang, "mailbox_support_ffi", "in_a_receive")
+pub fn in_a_receive(pid: Pid) -> Bool
+
 /// How many messages waiting in the process's mailbox are tuples whose first
 /// element is the atom `tag`. A mailbox's length is no measure of what a
 /// process has taken: one that writes to a socket holds the port's reply to its
