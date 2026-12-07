@@ -432,10 +432,10 @@ fn row_of(
   row
 }
 
-/// The tradeskill trainer's window the player may open: the unit is a shown creature that is
-/// alive, not Hostile to the player, whose row holds a trainer column, for a player of at least
-/// the level the client marks a trainer from, within reach. The window lists what the unit's
-/// column says (`tradeskill_trainer.listed`).
+/// The tradeskill trainer's window the player may open: the unit is a shown creature or static
+/// object that is alive, not Hostile to the player, whose row holds a trainer column, for a
+/// player of at least the level the client marks a trainer from, within reach. The window lists
+/// what the unit's column says (`tradeskill_trainer.listed`).
 fn trainer_opened(
   unit_id unit_id: Int,
   player player: interaction_player.Player,

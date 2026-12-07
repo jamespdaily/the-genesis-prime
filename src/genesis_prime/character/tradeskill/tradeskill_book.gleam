@@ -21,8 +21,9 @@
 ////   record's tradeskill with flags bit 0 and a tier at most the tier it measures from the
 ////   experience alone, with no test for a duplicate (`0x1405e4cd0`), so the list leaves those
 ////   out, and the ids no row names.
-//// - A server choice, which no client code or table settles: a swap keeps the dropped entry's
-////   experience, and a relearn of it gives that experience back.
+//// - A server choice, led by the tier table's `relearnCost` (nonzero in 43 of its 56 rows, so the
+////   client prices a relearn) but settled by no client code or table: a swap keeps the dropped
+////   entry's experience, and a relearn of it gives that experience back.
 //// - Marked guesses, none of them read in the client's code or tables: a swap tells the dropped
 ////   entry first and the learned one second (the client handles each 0x0860 alone, so either order
 ////   ends in the same list); a swap costs no fee and waits no time; and a book that holds no entry
@@ -439,7 +440,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Tradeskills",
-      missing: "the experience a swapped-out tradeskill keeps: a swap keeps the dropped entry's experience and a relearn gives it back, a server choice that no client code or table settles",
+      missing: "the experience a swapped-out tradeskill keeps: a swap keeps the dropped entry's experience and a relearn gives it back, a server choice led by the tier table's relearnCost (nonzero in 43 of its 56 rows) and settled by no client code or table",
     ),
     gap.Entry(
       area: "Tradeskills",
