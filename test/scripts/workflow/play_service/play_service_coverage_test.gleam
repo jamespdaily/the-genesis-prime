@@ -212,10 +212,11 @@ fn run_as_the_dashboard_does(
 
 /// Runs `coverage.sh run` with the waiting tool in the background of a shell
 /// that holds the script's standard input (a fifo) open, waits until the tool
-/// has recorded its process ids, then runs `ending` in that shell and waits for
-/// the script to end. Gives the process ids of the tool, its child and its
-/// `sleep` that were still alive when the script ended; any it finds it ends,
-/// so a failure leaves none behind.
+/// has recorded its process ids (thirty seconds at most), then runs `ending` in
+/// that shell and waits for the script to end (thirty seconds at most: a script
+/// that never ends fails the test, it does not hang it). Gives the process ids
+/// of the tool, its child and its `sleep` that were still alive when the script
+/// ended; any it finds it ends, so a failure leaves none behind.
 fn survivors_after(
   scene scene: Scene,
   checkout checkout: String,
@@ -233,8 +234,12 @@ fn survivors_after(
           <> "' run < \"$fifo\" > \"$FAKE_DIR/script.out\" 2>&1 &",
         "script=$!",
         "exec 9> \"$fifo\"",
-        "until [ -s \"$FAKE_DIR/gleam.pids\" ] || ! kill -0 \"$script\" 2>/dev/null; do sleep 0.05; done",
+        "waited=0",
+        "until [ -s \"$FAKE_DIR/gleam.pids\" ] || ! kill -0 \"$script\" 2>/dev/null || [ \"$waited\" -ge 300 ]; do sleep 0.1; waited=$((waited + 1)); done",
         ending,
+        "waited=0",
+        "while kill -0 \"$script\" 2>/dev/null && [ \"$waited\" -lt 300 ]; do sleep 0.1; waited=$((waited + 1)); done",
+        "if kill -0 \"$script\" 2>/dev/null; then echo \"script did not end in 30 s\"; kill -KILL \"$script\"; fi",
         "wait \"$script\"",
         "echo \"script ended with status $?\"",
       ],
@@ -249,7 +254,6 @@ fn survivors_after(
       <> "; the shell printed: "
       <> ran.output
     }
-  assert string.contains(ran.output, "script ended with status") as ran.output
   let pids =
     string.split(string.trim(recorded), " ")
     |> list.map(fn(word) {
@@ -260,6 +264,8 @@ fn survivors_after(
   assert list.length(pids) == 3 as recorded
   let alive = list.filter(pids, fn(pid) { support.alive(pid:) })
   list.each(alive, fn(pid) { support.end_process(pid:) })
+  assert string.contains(ran.output, "script ended with status") as ran.output
+  assert !string.contains(ran.output, "did not end") as ran.output
   alive
 }
 
