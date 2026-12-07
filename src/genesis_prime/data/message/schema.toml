@@ -3905,3 +3905,49 @@ fields = [
   { name = "pvp_quest_id", kind = "unsigned", bits = 32, evidence = "opcode.0x252", named_by = "opcode.0x252" },
   { name = "pve_quest_id", kind = "unsigned", bits = 32, evidence = "opcode.0x252", named_by = "opcode.0x252" },
 ]
+
+[[message]]
+id = 0x0597
+name = "character_info_request"
+direction = "client_to_server"
+evidence = "opcode.0x597"
+summary = "the client asks for the info of the character with this realm and id: the kind says which lookup the answer feeds (opcode.0x597.kinds: kinds 0, 4, 5, 8, 9 and 10 look up a name, kinds 1 to 4 an info record, and a friend entry asks with kind 2, 3 or 1), and the world server answers with 0x0598 or 0x0599; the client's writer masks the kind to 4 bits, so every kind of 0 to 15 is a valid value; the client never asks again when no answer comes (opcode.0x597.no_answer)"
+fields = [
+  { name = "kind", kind = "unsigned", bits = 4, evidence = "opcode.0x597", named_by = "opcode.0x597.kinds" },
+  { name = "realm", kind = "unsigned", bits = 14, evidence = "opcode.0x597", named_by = "opcode.0x597" },
+  { name = "character_id", kind = "unsigned", bits = 64, evidence = "opcode.0x597", named_by = "opcode.0x597" },
+]
+
+[[message]]
+id = 0x0598
+name = "character_info_short_answer"
+direction = "server_to_client"
+evidence = "opcode.0x598"
+summary = "the short answer to a 0x0597: the result (0 is found; 1 to 7 have no name in the client and every callback treats them as not found, opcode.0x598.result), the realm and character id asked, the character's name and its faction; the name has a 16-bit count of UTF-16 units and no terminator, and at most 32 units, the client's name buffer: its reader takes any count, and the terminator it writes after the 32nd unit ends the name there (reader 0x1400a2eb0, KeepCharacterName 0x1403f8590); a found result stores the name and answers the name lookups and the info lookups of kinds 0, 1, 5 and 8, and the answer never resolves a friend or rival (kinds 2 and 3)"
+fields = [
+  { name = "result", kind = "unsigned", bits = 3, evidence = "opcode.0x598", named_by = "opcode.0x598.result" },
+  { name = "realm", kind = "unsigned", bits = 14, evidence = "opcode.0x598", named_by = "opcode.0x598" },
+  { name = "character_id", kind = "unsigned", bits = 64, evidence = "opcode.0x598", named_by = "opcode.0x598" },
+  { name = "name", kind = "counted_wide_text_without_terminator", max_units = 32, evidence = "opcode.0x598", named_by = "opcode.0x598" },
+  { name = "faction", kind = "unsigned", bits = 14, evidence = "opcode.0x598", named_by = "opcode.0x598" },
+]
+
+[[message]]
+id = 0x0599
+name = "character_info_full_answer"
+direction = "server_to_client"
+evidence = "opcode.0x599"
+summary = "the full answer to a 0x0597: the body of 0x0598, then whether the character is online, its path, class and level, the offline flag and the time last online; the client first runs the 0x0598 handler on it, then answers every info lookup for the character, of every kind (opcode.0x599); the last field is a float of signed days from now kept as its 32 bits: below 0 it is that many days ago, 0 or more leaves the last-online time 0 (opcode.0x599.last_online); a result other than 0 is not found, and the body keeps its full length"
+fields = [
+  { name = "result", kind = "unsigned", bits = 3, evidence = "opcode.0x599", named_by = "opcode.0x598.result" },
+  { name = "realm", kind = "unsigned", bits = 14, evidence = "opcode.0x599", named_by = "opcode.0x599" },
+  { name = "character_id", kind = "unsigned", bits = 64, evidence = "opcode.0x599", named_by = "opcode.0x599" },
+  { name = "name", kind = "counted_wide_text_without_terminator", max_units = 32, evidence = "opcode.0x599", named_by = "opcode.0x598" },
+  { name = "faction", kind = "unsigned", bits = 14, evidence = "opcode.0x599", named_by = "opcode.0x599" },
+  { name = "online", kind = "unsigned", bits = 1, evidence = "opcode.0x599", named_by = "opcode.0x599" },
+  { name = "path", kind = "unsigned", bits = 3, evidence = "opcode.0x599", named_by = "opcode.0x599" },
+  { name = "class", kind = "unsigned", bits = 14, evidence = "opcode.0x599", named_by = "opcode.0x599" },
+  { name = "level", kind = "unsigned", bits = 32, evidence = "opcode.0x599", named_by = "opcode.0x599" },
+  { name = "offline_flag", kind = "unsigned", bits = 1, evidence = "opcode.0x599", named_by = "opcode.0x599" },
+  { name = "last_online_days", kind = "float32", evidence = "opcode.0x599", named_by = "opcode.0x599.last_online" },
+]

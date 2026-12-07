@@ -56,6 +56,7 @@
 
 import bots/aside_kind
 import bots/bot_frames
+import bots/refusal_kind
 import genesis_prime/character/item/equip_requirement.{Wearer}
 import genesis_prime/character/quest/collect_source
 import genesis_prime/character/quest/objective
@@ -167,6 +168,30 @@ pub type Refusal {
   GiverNotSpawned(quest_id: Int, givers: List(Int))
 }
 
+/// How the server's check stands to every Quest2 quest for one log, each in one group, in the
+/// table's order: outside the starting zone's family, held by the log (client code 2), refused
+/// (`Refusal`), and offered (a quest the plan may take, whether or not it was set aside).
+pub type Refusals {
+  Refusals(
+    outside: List(Int),
+    held: List(Int),
+    refused: List(Refusal),
+    offered: List(Int),
+  )
+}
+
+/// The quests in the four groups: each Quest2 row is in exactly one, so this is the table's size
+/// for a log the plan went on past the landing with.
+pub fn counted(refusals refusals: Refusals) -> Int {
+  list.length(refusals.outside)
+  + list.length(refusals.held)
+  + list.length(refusals.refused)
+  + list.length(refusals.offered)
+}
+
+/// A log the plan has not gone on past the landing with: no quest in any group.
+pub const no_refusals = Refusals(outside: [], held: [], refused: [], offered: [])
+
 /// Whether the plan past the landing may take the quest: it is in the starting zone's family,
 /// the server's own `CanAcceptQuest` (`quest.can_accept`) accepts it for the bot's level,
 /// log and factions with every check but the ones for a full log and a mention (the bot holds the items
@@ -236,28 +261,68 @@ fn offered_to(
   }
 }
 
-/// The quests of the family the log is offered, or the stop for the first check that could
-/// not be made (a missing row): the asker is built once from the whole log.
-fn offered_rows(
+/// Where each Quest2 quest stands to the log as it is, or the stop for the first check that
+/// could not be made. A log the plan has not gone on past the landing with, or sources with no
+/// zone family, has none: the plan reads no offer.
+pub fn refused(
+  sources sources: Sources,
+  log log: Log,
+) -> Result(Refusals, Reason) {
+  case sources.zone_family {
+    Some(family) if log.departed -> refusals_over(sources:, family:, log:)
+    Some(_) | None -> Ok(no_refusals)
+  }
+}
+
+/// Each Quest2 quest in the group `offered_to` puts it in for the log, or the stop for the first
+/// check that could not be made (a missing row): the asker is built once from the whole log.
+fn refusals_over(
   sources sources: Sources,
   family family: Family,
   log log: Log,
-) -> Result(List(quest2.Quest2), Reason) {
+) -> Result(Refusals, Reason) {
   use asker <- result.try(
     asker_of(sources:, family:, log:)
     |> result.map_error(fn(refused) {
       UnreadableCheck(why: quest_log.describe(refused:))
     }),
   )
-  list.try_fold(quest2.all(sources.tables), [], fn(found, row) {
-    case offered_to(sources:, family:, log:, asker:, quest_id: row.id) {
-      Ok(Nil) -> Ok([row, ..found])
-      Error(ChecksUnreadable(why:)) -> Error(UnreadableCheck(why:))
-      Error(OutsideFamily(..))
-      | Error(Declined(..))
-      | Error(NotRead(..))
-      | Error(GiverNotSpawned(..)) -> Ok(found)
-    }
+  use found <- result.map(
+    list.try_fold(quest2.all(sources.tables), no_refusals, fn(found, row) {
+      case offered_to(sources:, family:, log:, asker:, quest_id: row.id) {
+        Ok(Nil) -> Ok(Refusals(..found, offered: [row.id, ..found.offered]))
+        Error(OutsideFamily(..)) ->
+          Ok(Refusals(..found, outside: [row.id, ..found.outside]))
+        Error(Declined(code:, ..) as refusal) ->
+          case refusal_kind.of_code(code:) == Ok(refusal_kind.AlreadyHeld) {
+            True -> Ok(Refusals(..found, held: [row.id, ..found.held]))
+            False -> Ok(Refusals(..found, refused: [refusal, ..found.refused]))
+          }
+        Error(ChecksUnreadable(why:)) -> Error(UnreadableCheck(why:))
+        Error(refusal) ->
+          Ok(Refusals(..found, refused: [refusal, ..found.refused]))
+      }
+    }),
+  )
+  Refusals(
+    outside: list.reverse(found.outside),
+    held: list.reverse(found.held),
+    refused: list.reverse(found.refused),
+    offered: list.reverse(found.offered),
+  )
+}
+
+/// The quests of the family the log is offered, or the stop for the first check that could
+/// not be made (a missing row).
+fn offered_rows(
+  sources sources: Sources,
+  family family: Family,
+  log log: Log,
+) -> Result(List(quest2.Quest2), Reason) {
+  use found <- result.map(refusals_over(sources:, family:, log:))
+  let offered = set.from_list(found.offered)
+  list.filter(quest2.all(sources.tables), fn(row) {
+    set.contains(offered, row.id)
   })
 }
 

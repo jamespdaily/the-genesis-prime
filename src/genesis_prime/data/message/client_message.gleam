@@ -19,6 +19,9 @@ import genesis_prime/data/message/cast_bind_point.{type CastBindPoint}
 import genesis_prime/data/message/cast_objective_ability.{
   type CastObjectiveAbility,
 }
+import genesis_prime/data/message/character_info_request.{
+  type CharacterInfoRequest,
+}
 import genesis_prime/data/message/character_select_start.{
   type CharacterSelectStart,
 }
@@ -175,6 +178,7 @@ pub type ClientMessage {
   VendorBuyback(message: VendorBuyback)
   VendorSellJunk(message: VendorSellJunk)
   TradeskillLearn(message: TradeskillLearn)
+  CharacterInfoRequest(message: CharacterInfoRequest)
 }
 
 /// Why a body is not a message the client sends.
@@ -335,6 +339,13 @@ pub fn decode(
     0x0167 -> decoded(body, message_id, vendor_sell_junk.decode, VendorSellJunk)
     0x0857 ->
       decoded(body, message_id, tradeskill_learn.decode, TradeskillLearn)
+    0x0597 ->
+      decoded(
+        body,
+        message_id,
+        character_info_request.decode,
+        CharacterInfoRequest,
+      )
     _ -> Error(UnknownMessage(message_id:))
   }
 }
@@ -418,6 +429,7 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     VendorBuyback(message:) -> vendor_buyback.encode(message)
     VendorSellJunk(message:) -> vendor_sell_junk.encode(message)
     TradeskillLearn(message:) -> tradeskill_learn.encode(message)
+    CharacterInfoRequest(message:) -> character_info_request.encode(message)
   }
 }
 
@@ -498,6 +510,7 @@ pub fn message_id(message: ClientMessage) -> Int {
     VendorBuyback(..) -> vendor_buyback.message_id
     VendorSellJunk(..) -> vendor_sell_junk.message_id
     TradeskillLearn(..) -> tradeskill_learn.message_id
+    CharacterInfoRequest(..) -> character_info_request.message_id
   }
 }
 
@@ -578,6 +591,7 @@ pub fn name(message: ClientMessage) -> String {
     VendorBuyback(..) -> "vendor_buyback"
     VendorSellJunk(..) -> "vendor_sell_junk"
     TradeskillLearn(..) -> "tradeskill_learn"
+    CharacterInfoRequest(..) -> "character_info_request"
   }
 }
 

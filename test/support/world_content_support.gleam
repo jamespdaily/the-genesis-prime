@@ -130,6 +130,12 @@ pub fn imported_database() -> String {
 
 fn load_with(after_import: fn(String) -> Nil) -> WorldContent {
   let terrain = terrain_support.real_folder()
+  // The client's tables are built on the first call of the run (`database_support.once`), minutes
+  // on a slow machine, and are no part of the import or of the load, so their time is its own. It
+  // is the time this test waited: another test may have built them already (0 ms) or be building
+  // them now, and the build says its own time when it ends (`database_support_ffi:create/2`).
+  let build_started = owned_test.monotonic_milliseconds()
+  let tables = client_tables.every_table()
   let started = owned_test.monotonic_milliseconds()
   let database = imported_database()
   after_import(database)
@@ -145,7 +151,7 @@ fn load_with(after_import: fn(String) -> Nil) -> WorldContent {
   let loaded =
     client_tables.with_language_file(fn(file) {
       content.load(
-        tables: client_tables.every_table(),
+        tables:,
         migrations: genesis_prime.load_migrations(),
         pool:,
         ask: content_support.asking(),
@@ -157,7 +163,9 @@ fn load_with(after_import: fn(String) -> Nil) -> WorldContent {
     })
   let loaded_at = owned_test.monotonic_milliseconds()
   io.println(
-    "world content: the import took "
+    "world content: waited "
+    <> int.to_string(started - build_started)
+    <> " ms for the client's tables, the import "
     <> int.to_string(imported - started)
     <> " ms, the load "
     <> int.to_string(loaded_at - imported)

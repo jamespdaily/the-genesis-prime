@@ -592,7 +592,7 @@ pub fn genuine_real_time() -> List(Exception) {
     ),
     Exception(
       "test/root/content/content_load_test.gleam",
-      "checks that the content load asks again after a window with no answer passes, a real wait of the readiness ask",
+      "checks that the content load asks again after a window with no answer passes, a real wait of the readiness ask, and what pgo's query deadline counts, a real wait of a holder that keeps the only connection for a time",
     ),
     Exception(
       "test/tools/owned_test.gleam",
