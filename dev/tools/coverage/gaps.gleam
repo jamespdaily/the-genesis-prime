@@ -37,6 +37,7 @@ import genesis_prime/character/vendor/vendor_purchase
 import genesis_prime/character/vendor/vendor_sale
 import genesis_prime/character/world_entry
 import genesis_prime/data/gap.{type Entry}
+import genesis_prime/data/message/achievement_list
 import genesis_prime/data/message/movement_kind_4
 import genesis_prime/data/message/movement_path
 import genesis_prime/data/message/movement_timed_path
@@ -143,6 +144,7 @@ pub fn registry() -> List(Entry) {
     creature_route.gaps(),
     spawn_ground.gaps(),
     movement.gaps(),
+    achievement_list.gaps(),
     movement_kind_4.gaps(),
     movement_path.gaps(),
     movement_timed_path.gaps(),

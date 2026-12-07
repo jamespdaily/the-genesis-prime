@@ -486,6 +486,7 @@ pub fn the_loadout_comes_after_0x19b_and_before_0x61_with_the_equipped_items_fir
       0x092C,
       0x0169,
       0x025E,
+      0x00AE,
       0x03BE,
       0x03A6,
       0x035F,
