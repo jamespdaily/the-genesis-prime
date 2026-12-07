@@ -517,10 +517,6 @@ pub fn twelve_bots_on_fresh_servers_match_the_baseline_and_the_medic_reaches_the
       )
       measured
     })
-  let assert Ok(text) = simplifile.read(baseline_file)
-    as "the committed baseline is readable"
-  let assert Ok(baseline) = bot_measure.parse_baseline(text)
-    as "the committed baseline parses"
   // The check's summary prints each line that starts with `bot_measure `.
   let assert Ok(table) = bot_measure.table(measured)
     as "no quest set aside holds words the table cannot print"
@@ -528,8 +524,9 @@ pub fn twelve_bots_on_fresh_servers_match_the_baseline_and_the_medic_reaches_the
     io.println("bot_measure table\t" <> line)
   })
   // What blocks the bots follows the table: a line for each kind of quest set aside, most rows
-  // blocked first. Each line is one line, so the prefix the check looks for starts it, and
-  // the kinds and rows blocked are the baseline's, recounted here from its entries.
+  // blocked first. Each line is one line, so the prefix the check looks for starts it. Both are
+  // printed before the baseline is read, so a baseline that does not parse still has the lines
+  // to record it from.
   let blocked_lines =
     bot_measure.blocked_table(bot_measure.blocked_by(measured))
   list.each(blocked_lines, fn(line) {
@@ -537,6 +534,11 @@ pub fn twelve_bots_on_fresh_servers_match_the_baseline_and_the_medic_reaches_the
       as { "a blocked line is one line: " <> string.inspect(line) }
     io.println("bot_measure blocked\t" <> line)
   })
+  let assert Ok(text) = simplifile.read(baseline_file)
+    as "the committed baseline is readable"
+  let assert Ok(baseline) = bot_measure.parse_baseline(text)
+    as "the committed baseline parses"
+  // The kinds and rows blocked are the baseline's, recounted from its entries.
   let baseline_pairs =
     list.flat_map(baseline, fn(run) {
       list.map(run.set_aside, fn(aside) { #(aside.kind, run.key) })

@@ -787,19 +787,24 @@ fn set_aside_at(
   reason reason: Reason,
 ) -> Option(#(Int, Option(Int), aside_kind.Kind)) {
   case reason {
-    NoGiver(quest_id:)
-    | UnknownQuest(quest_id:)
-    | NoTerminal(quest_id:)
-    | NoReceiver(quest_id:)
-    | NoReceiverStands(quest_id:, ..) ->
-      Some(#(quest_id, None, aside_kind.NoGiver))
-    UnhandledObjective(quest_id:, slot:, ..)
-    | HeldObjective(quest_id:, slot:)
-    | NoToolUnit(quest_id:, slot:)
-    | NoCollectSource(quest_id:, slot:, ..)
-    | NoVirtualWay(quest_id:, slot:, ..)
-    | NoChecklistWay(quest_id:, slot:, ..) ->
-      Some(#(quest_id, Some(slot), aside_kind.NoGiver))
+    NoGiver(quest_id:) -> Some(#(quest_id, None, aside_kind.NoGiver))
+    UnknownQuest(quest_id:) -> Some(#(quest_id, None, aside_kind.UnknownQuest))
+    NoTerminal(quest_id:) -> Some(#(quest_id, None, aside_kind.NoTerminal))
+    NoReceiver(quest_id:) -> Some(#(quest_id, None, aside_kind.NoReceiver))
+    NoReceiverStands(quest_id:, ..) ->
+      Some(#(quest_id, None, aside_kind.NoSpawnRow))
+    UnhandledObjective(quest_id:, slot:, ..) ->
+      Some(#(quest_id, Some(slot), aside_kind.UnhandledObjective))
+    HeldObjective(quest_id:, slot:) ->
+      Some(#(quest_id, Some(slot), aside_kind.HeldObjective))
+    NoToolUnit(quest_id:, slot:) ->
+      Some(#(quest_id, Some(slot), aside_kind.NoToolUnit))
+    NoCollectSource(quest_id:, slot:, ..) ->
+      Some(#(quest_id, Some(slot), aside_kind.NoCollectSource))
+    NoVirtualWay(quest_id:, slot:, ..) ->
+      Some(#(quest_id, Some(slot), aside_kind.NoVirtualWay))
+    NoChecklistWay(quest_id:, slot:, ..) ->
+      Some(#(quest_id, Some(slot), aside_kind.NoChecklistWay))
     NoNextQuest | UnreadableCheck(..) -> None
   }
 }

@@ -16,6 +16,10 @@
 ////   quests played after the landing, is a regression; more is a gain whose baseline line
 ////   the failure prints; and the same progress with another level, last quest, number of
 ////   quests stood in, set-aside list or way of ending is a change (`compare_row`).
+//// - The quests a run set aside are baseline entries of quest, slot, kind and words, and the
+////   kind is held to the baseline as the words are (`compare_row`). The kinds of the finished
+////   rows are ranked by the rows each blocks (`blocked_by`, `blocked_table`), so what to fix
+////   first shows beside the table; a row that ended in a stop is listed apart with its words.
 //// - The rows are the enabled CharacterCreation rows of start 4 (PreTutorial), race 1, sex 1:
 ////   each class of `Class.enumName` once for each faction, 166 the Dominion and 167 the Exile
 ////   (`start_place`).
@@ -418,49 +422,69 @@ pub fn describe_write_error(error error: WriteError) -> String {
 }
 
 /// The words the quests set aside are printed in: `none` for no quest, else each as
-/// `quest:slot:reason` (a dash for a quest set aside at no slot), in the order set aside,
-/// joined by ` | `.
+/// `quest:slot:kind:words` (a dash for a quest set aside at no slot, the kind's name from
+/// `aside_kind.name`), in the order set aside, joined by ` | `; or the first entry whose words
+/// hold what parts the line.
 fn describe_aside(
   set_aside: List(quest_plan.Aside),
 ) -> Result(String, WriteError) {
   case set_aside {
     [] -> Ok("none")
     _ ->
-      list.try_map(set_aside, fn(aside) {
-        Ok(
-          int.to_string(aside.quest_id)
-          <> ":"
-          <> case aside.slot {
-            Some(slot) -> int.to_string(slot)
-            None -> "-"
-          }
-          <> ":"
-          <> aside.reason,
-        )
-      })
+      list.try_map(set_aside, describe_entry)
       |> result.map(string.join(_, aside_separator))
   }
 }
 
+fn describe_entry(aside: quest_plan.Aside) -> Result(String, WriteError) {
+  use <- bool.guard(
+    when: holds_a_separator(aside.reason),
+    return: Error(UnwritableWords(quest_id: aside.quest_id, words: aside.reason)),
+  )
+  let slot = case aside.slot {
+    Some(slot) -> int.to_string(slot)
+    None -> "-"
+  }
+  Ok(string.join(
+    [
+      int.to_string(aside.quest_id),
+      slot,
+      aside_kind.name(kind: aside.kind),
+      aside.reason,
+    ],
+    ":",
+  ))
+}
+
 const aside_separator = " | "
 
-/// The quests set aside as `describe_aside` prints them, or none for words it did not print.
+/// Whether words hold what the baseline's format parts its entries, fields and lines by.
+fn holds_a_separator(words: String) -> Bool {
+  string.contains(words, aside_separator)
+  || string.contains(words, "\t")
+  || string.contains(words, "\n")
+}
+
+/// The quests set aside as `describe_aside` prints them, or none for words it did not print. The
+/// words are what follows the third colon, so they may hold colons.
 fn parse_aside(text: String) -> Result(List(quest_plan.Aside), Nil) {
   case text {
     "none" -> Ok([])
-    _ ->
-      string.split(text, aside_separator)
-      |> list.try_map(fn(entry) {
-        use #(quest, rest) <- result.try(string.split_once(entry, ":"))
-        use #(slot, reason) <- result.try(string.split_once(rest, ":"))
-        use quest_id <- result.try(int.parse(quest))
-        use slot <- result.try(case slot {
-          "-" -> Ok(None)
-          _ -> result.map(int.parse(slot), Some)
-        })
-        Ok(quest_plan.Aside(quest_id:, slot:, kind: aside_kind.NoGiver, reason:))
-      })
+    _ -> string.split(text, aside_separator) |> list.try_map(parse_entry)
   }
+}
+
+fn parse_entry(entry: String) -> Result(quest_plan.Aside, Nil) {
+  use #(quest, rest) <- result.try(string.split_once(entry, ":"))
+  use #(slot, rest) <- result.try(string.split_once(rest, ":"))
+  use #(kind, reason) <- result.try(string.split_once(rest, ":"))
+  use quest_id <- result.try(int.parse(quest))
+  use slot <- result.try(case slot {
+    "-" -> Ok(None)
+    _ -> result.map(int.parse(slot), Some)
+  })
+  use kind <- result.map(aside_kind.named(name: kind))
+  quest_plan.Aside(quest_id:, slot:, kind:, reason:)
 }
 
 fn describe_ending(ended: Ended) -> String {
@@ -473,7 +497,8 @@ fn describe_ending(ended: Ended) -> String {
 /// Why a baseline file does not parse.
 pub type BaselineError {
   /// A line has not the nine tab-separated fields of a baseline line, or its last field is
-  /// neither `none` nor quests set aside as `quest:slot:reason`.
+  /// neither `none` nor quests set aside as `quest:slot:kind:words`, with a kind of
+  /// `aside_kind`.
   BadLine(line: String)
   /// A number of this row (checkpoints, level, last quest, quests played after the landing or
   /// quests stood in) is no number.
@@ -574,7 +599,8 @@ pub type Mismatch {
   /// the baseline is to be raised in the same change.
   Gain(baseline: Measured, measured: Measured)
   /// The run went as far and ended another way, or at another level or last quest, or stood
-  /// in another number of quests, or set other quests aside.
+  /// in another number of quests, or set other quests aside, or the same quests under other kinds
+  /// or in other words.
   Changed(baseline: Measured, measured: Measured)
 }
 
@@ -664,8 +690,6 @@ pub fn compare_row(
   )
   let by_checkpoints = int.compare(measured.reached, baseline.reached)
   let by_quests = int.compare(measured.after_landing, baseline.after_landing)
-  let same_set_aside =
-    without_kinds(baseline.set_aside) == without_kinds(measured.set_aside)
   case order.break_tie(by_checkpoints, by_quests) {
     order.Lt -> Error(Regression(baseline:, measured:))
     order.Gt -> Error(Gain(baseline:, measured:))
@@ -674,16 +698,10 @@ pub fn compare_row(
       && baseline.level == measured.level
       && baseline.last_quest == measured.last_quest
       && baseline.stood_in == measured.stood_in
-      && same_set_aside
+      && baseline.set_aside == measured.set_aside
     -> Ok(Nil)
     order.Eq -> Error(Changed(baseline:, measured:))
   }
-}
-
-fn without_kinds(
-  set_aside: List(quest_plan.Aside),
-) -> List(#(Int, Option(Int), String)) {
-  list.map(set_aside, fn(aside) { #(aside.quest_id, aside.slot, aside.reason) })
 }
 
 /// The failures of a whole run against the baseline: none when each row of `rows` is held
@@ -729,8 +747,9 @@ pub fn compare(
   list.append(unknown, each_row)
 }
 
-/// The quests the finished runs set aside, counted by kind, and the rows that ended in a stop,
-/// counted apart.
+/// The quests the finished rows set aside, by kind, and the rows that ended in a stop, listed
+/// apart: the stop is what blocked such a row, so its quests are in no kind. The rows measured
+/// are all of them, stopped rows too, so a kind's rows are of the whole set.
 pub type Blocked {
   Blocked(
     rows_measured: Int,
@@ -749,13 +768,85 @@ pub type StoppedRow {
   StoppedRow(key: String, words: String)
 }
 
-/// The kinds of the quests the finished rows set aside, with the rows and quests of each.
-pub fn blocked_by(measured _measured: List(Measured)) -> Blocked {
-  Blocked(rows_measured: 0, kinds: [], stopped: [])
+/// The kinds of the quests the finished rows set aside, in the order the kinds are declared,
+/// each with the rows that set one aside, in the order measured, and the quests set aside of it
+/// in them, lowest first; and the rows that ended in a stop.
+pub fn blocked_by(measured measured: List(Measured)) -> Blocked {
+  let finished = list.filter(measured, fn(run) { run.ended == Finished })
+  let kinds =
+    list.filter_map(aside_kind.all(), fn(kind) {
+      let setting_aside =
+        list.filter(finished, fn(run) { !list.is_empty(asides_of(run, kind:)) })
+      case setting_aside {
+        [] -> Error(Nil)
+        _ ->
+          Ok(KindBlocked(
+            kind:,
+            rows: list.map(setting_aside, fn(run) { run.key }),
+            quests: setting_aside
+              |> list.flat_map(asides_of(_, kind:))
+              |> list.map(fn(aside) { aside.quest_id })
+              |> list.unique
+              |> list.sort(int.compare),
+          ))
+      }
+    })
+  let stopped =
+    list.filter_map(measured, fn(run) {
+      case run.ended {
+        Stopped(reason:) -> Ok(StoppedRow(key: run.key, words: reason))
+        Finished -> Error(Nil)
+      }
+    })
+  Blocked(rows_measured: list.length(measured), kinds:, stopped:)
+}
+
+/// The quests a run set aside under a kind.
+fn asides_of(
+  run: Measured,
+  kind kind: aside_kind.Kind,
+) -> List(quest_plan.Aside) {
+  list.filter(run.set_aside, fn(aside) { aside.kind == kind })
 }
 
 /// The lines that print what blocks the bots: a line for each kind, most rows blocked first, then
-/// most quests, then the kind's name, and a line for each row that ended in a stop.
-pub fn blocked_table(blocked _blocked: Blocked) -> List(String) {
-  []
+/// most quests, then the kind's name, as the kind's name, `rows N of M`, `quests Q: ids` and the
+/// rows, each after a tab; then a line for each row that ended in a stop, as `stopped`, the row
+/// and the stop's words.
+pub fn blocked_table(blocked blocked: Blocked) -> List(String) {
+  let kinds =
+    list.sort(blocked.kinds, fn(left, right) {
+      int.compare(list.length(right.rows), list.length(left.rows))
+      |> order.break_tie(int.compare(
+        list.length(right.quests),
+        list.length(left.quests),
+      ))
+      |> order.break_tie(string.compare(
+        aside_kind.name(kind: left.kind),
+        aside_kind.name(kind: right.kind),
+      ))
+    })
+  let kind_lines =
+    list.map(kinds, fn(kind_blocked) {
+      string.join(
+        [
+          aside_kind.name(kind: kind_blocked.kind),
+          "rows "
+            <> int.to_string(list.length(kind_blocked.rows))
+            <> " of "
+            <> int.to_string(blocked.rows_measured),
+          "quests "
+            <> int.to_string(list.length(kind_blocked.quests))
+            <> ": "
+            <> string.join(list.map(kind_blocked.quests, int.to_string), ", "),
+          string.join(kind_blocked.rows, ", "),
+        ],
+        "\t",
+      )
+    })
+  let stopped_lines =
+    list.map(blocked.stopped, fn(row) {
+      string.join(["stopped", row.key, row.words], "\t")
+    })
+  list.append(kind_lines, stopped_lines)
 }

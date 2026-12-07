@@ -223,13 +223,15 @@ fn struck_by(killer killer: Option(Killer)) -> String {
 
 /// The kind a halt of this stop, past the landing, sets its quest aside under, so the run goes
 /// on (the stop names what a quest needs); none for a stop that ends the run (it names the
-/// bot's unit, loadout or fight), and for a plan's stop that names no quest.
+/// bot's unit, loadout or fight), and for a plan's stop that names no quest. A plan's stop has
+/// the kind of its own reason (`quest_plan.set_aside_kind`); a creature with no spawn row is the
+/// kind of a receiver with none, which is the same symptom.
 pub fn sets_quest_aside(stop stop: Stop) -> Option(aside_kind.Kind) {
   case stop {
-    MissingSpawn(..)
-    | NoUnitStands(..)
-    | StuckAfterTheLanding(..)
-    | Unplayable(..) -> Some(aside_kind.NoGiver)
+    MissingSpawn(..) -> Some(aside_kind.NoSpawnRow)
+    NoUnitStands(..) -> Some(aside_kind.NoUnitStands)
+    StuckAfterTheLanding(..) -> Some(aside_kind.StuckAfterTheLanding)
+    Unplayable(reason:) -> quest_plan.set_aside_kind(reason:)
     QuestGranted(..)
     | NoFightingAbility(..)
     | PressRefused(..)
