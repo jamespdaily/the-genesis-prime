@@ -112,6 +112,12 @@ pub fn now() -> Now {
   Now(monotonic_ms: 0, filetime:)
 }
 
+/// The time a character the store saved at the moment of the tests' entries was saved, in Unix
+/// milliseconds: the entry finds no time away, so no rest accrues.
+pub fn saved_at_entry() -> Int {
+  connection_rule_support.unix_ms_of_filetime(filetime:)
+}
+
 /// What the store's answer to a play of the character leads to on these tables,
 /// when it holds these items: the map is asked, or the play is refused.
 pub fn loaded(
@@ -432,6 +438,54 @@ fn loaded_answer(
   account_currencies account_currencies: List(store.HeldAccountCurrency),
   tradeskills tradeskills: List(store.HeldTradeskill),
 ) -> #(world_entry.State, world_entry.Loaded) {
+  loaded_after_rest(
+    tables:,
+    character:,
+    items:,
+    currencies:,
+    reputations:,
+    unset:,
+    saved_health:,
+    saved_experience:,
+    quests:,
+    action_sets:,
+    schematics:,
+    visibility:,
+    spawns:,
+    reward_tracks:,
+    bind_point_id:,
+    account_currencies:,
+    tradeskills:,
+    rest_experience: 0,
+    saved_at_unix_ms: saved_at_entry(),
+    now: now(),
+  )
+}
+
+/// `loaded_answer` for a store that holds this rested pool, saved at `saved_at_unix_ms`, and an
+/// entry made at `now`.
+fn loaded_after_rest(
+  tables tables: table_store.Tables,
+  character character: Character,
+  items items: List(HeldItem),
+  currencies currencies: List(store.HeldCurrency),
+  reputations reputations: List(store.HeldReputation),
+  unset unset: List(UnsetItem),
+  saved_health saved_health: Option(Int),
+  saved_experience saved_experience: Option(Int),
+  quests quests: List(QuestRow),
+  action_sets action_sets: store.ActionSets,
+  schematics schematics: List(Int),
+  visibility visibility: Dict(Int, List(Prerequisite)),
+  spawns spawns: LoadedSpawns,
+  reward_tracks reward_tracks: List(store.HeldRewardTrack),
+  bind_point_id bind_point_id: Int,
+  account_currencies account_currencies: List(store.HeldAccountCurrency),
+  tradeskills tradeskills: List(store.HeldTradeskill),
+  rest_experience rest_experience: Int,
+  saved_at_unix_ms saved_at_unix_ms: Int,
+  now now: Now,
+) -> #(world_entry.State, world_entry.Loaded) {
   let state = asked_to_play()
   let assert Ok(loaded) =
     world_entry.loaded(
@@ -452,12 +506,15 @@ fn loaded_answer(
         bind_point_id:,
         account_currencies:,
         tradeskills:,
+        rest_experience:,
+        saved_at_unix_ms:,
       ),
       connection: ConnectionId(1),
       tables:,
       visibility:,
       spawns:,
       origin: origin(),
+      now:,
     )
     as "the store's answer is the one world entry asked for"
   #(state, loaded)
@@ -492,6 +549,7 @@ pub fn answered(
     visibility: dict.new(),
     spawns: spawn_id.LoadedSpawns(ids: set.new()),
     origin: origin(),
+    now: now(),
   )
 }
 
@@ -1078,6 +1136,48 @@ pub fn joined_state_at(
     )
     as "the map's answer to the join is the one world entry asked for"
   joined
+}
+
+/// The rested pool a character of the level holds in the world when the store answers its play
+/// with the pool `saved_pool`, saved at `saved_at_unix_ms`, and the map takes it, the entry
+/// made at `now`.
+pub fn pool_on_entry(
+  level level: Int,
+  saved_pool saved_pool: Int,
+  saved_at_unix_ms saved_at_unix_ms: Int,
+  now now: Now,
+) -> Int {
+  let tables = character_tables.shared()
+  let character = character(class: 1, faction: 166, level:)
+  let #(_, loaded) =
+    loaded_after_rest(
+      tables:,
+      character:,
+      items: novice_items(character:),
+      currencies: [],
+      reputations: [],
+      unset: [],
+      saved_health: None,
+      saved_experience: None,
+      quests: [],
+      action_sets: limited_action_set.rows(saved: limited_action_set.none()),
+      schematics: [],
+      visibility: dict.new(),
+      spawns: spawn_id.LoadedSpawns(ids: set.new()),
+      reward_tracks: [],
+      bind_point_id: 0,
+      account_currencies: [],
+      tradeskills: [],
+      rest_experience: saved_pool,
+      saved_at_unix_ms:,
+      now:,
+    )
+  let assert world_entry.Join(state:, ..) = loaded
+    as "the store's answer leads to the join of a character with no unset item"
+  let assert world_entry.InTheWorld(character: entered, ..) =
+    joined_state(state:, tables:, character:, place: join_place(), now:)
+    as "the map takes the character"
+  entered.rest_experience
 }
 
 /// The frames among an entry's effects, in order.

@@ -47,6 +47,7 @@ import genesis_prime/data/table/id.{
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/link/character_select.{Ask, Send, Warn}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
+import genesis_prime/platform/step/step.{Now}
 import genesis_prime/platform/store/store.{
   type Character, AccountId, Character, CharacterCreated, CharacterDeleted,
   CharacterRenamed, CreateCharacter as StoreCreate, CreateForNoSuchAccount,
@@ -148,8 +149,20 @@ fn a_request(name: String) -> create_character.CreateCharacter {
   )
 }
 
+/// The clock of the creates the tests make: 134,411,457,408,620,000 FILETIME ticks, which is
+/// 1,796,672,140,862 Unix ms. A FILETIME counts 100-nanosecond intervals from 1601 and Unix ms
+/// from 1970, 116,444,736,000,000,000 ticks apart (opcode.0x117's time is the FILETIME form).
+const created_at = Now(monotonic_ms: 5000, filetime: 134_411_457_408_620_000)
+
 fn create(
   request: create_character.CreateCharacter,
+) -> #(character_select.State, List(character_select.Effect)) {
+  create_at(request, now: created_at)
+}
+
+fn create_at(
+  request: create_character.CreateCharacter,
+  now now: step.Now,
 ) -> #(character_select.State, List(character_select.Effect)) {
   character_select.create_requested(
     account_id: AccountId(7),
@@ -157,6 +170,7 @@ fn create(
     tables: character_tables.shared(),
     character_slots: 2,
     starting_credits: 1000,
+    now:,
   )
 }
 
@@ -526,10 +540,31 @@ pub fn a_valid_request_asks_the_store_to_make_the_character_with_the_slot_count_
           starting_credits: 1000,
         ),
         character_slots: 2,
+        saved_at_unix_ms: 1_796_672_140_862,
       )),
     ]
     as "CharacterCreation row 466 gives class 1, race 1, sex 1 and faction 167, and its PreTutorial start WorldLocation2 row 51596 (World 3460, zone 6009 and its position); the request gives the name, path, look and bones; the slot count is the account's (lua.CharacterSelection.OnLoadFromCharacter: 2 without an entitlement)"
   assert character_select.waiting(state) as "the store's answer is awaited"
+}
+
+pub fn a_create_asks_the_store_to_save_the_recorded_time_with_the_character_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The first saved time is the step's recorded clock, the one a replay of the recording holds,
+  // in Unix ms. 134,411,457,408,620,000 FILETIME ticks are 1,796,672,140,862 ms and
+  // 135,444,736,009,990,000 are 1,900,000,000,999 ms, each less 116,444,736,000,000,000 ticks
+  // and divided by 10,000; the monotonic clock differs in each, so it is not the time.
+  let asked_at = fn(now: step.Now) {
+    let #(_, effects) = create_at(a_request("Ab Cd"), now:)
+    let assert [Ask(request: StoreCreate(saved_at_unix_ms:, ..))] = effects
+      as "a valid request asks the store to make the character"
+    saved_at_unix_ms
+  }
+  assert asked_at(Now(monotonic_ms: 5000, filetime: 134_411_457_408_620_000))
+    == 1_796_672_140_862
+    as "the ask carries the recorded time in Unix ms"
+  assert asked_at(Now(monotonic_ms: 9000, filetime: 135_444_736_009_990_000))
+    == 1_900_000_000_999
+    as "another recorded time is carried as it is, to the millisecond"
 }
 
 pub fn the_stores_answer_to_a_create_becomes_the_result_the_client_shows_test() -> Nil {

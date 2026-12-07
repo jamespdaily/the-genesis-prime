@@ -709,7 +709,7 @@ pub fn the_level_message_carries_the_characters_frames_in_the_clients_order_test
   let #(entered, rules) = driver.a_medic_at(level: 3)
   let gain = fn(effects, level) {
     character_message.Credited(credited: Credited(
-      progress: Progress(experience: 3000, level:),
+      progress: Progress(experience: 3000, level:, rest_experience: 0),
       effects:,
     ))
   }
@@ -719,7 +719,7 @@ pub fn the_level_message_carries_the_characters_frames_in_the_clients_order_test
       state: entered.character,
       rules:,
       now: world_entry_support.now(),
-      message: gain([GainSent(gain: 5, kind: 2, unit_id: 7)], 3),
+      message: gain([GainSent(gain: 5, rest: 0, kind: 2, unit_id: 7)], 3),
     )
   let assert [ToLink(link_message.Frames(frames))] = outs
     as "a gain with no rise is the character's frame alone, and no copy"
@@ -733,7 +733,7 @@ pub fn the_level_message_carries_the_characters_frames_in_the_clients_order_test
       rules:,
       now: world_entry_support.now(),
       message: gain(
-        [GainSent(gain: 5, kind: 2, unit_id: 7), LevelRose(level: 4)],
+        [GainSent(gain: 5, rest: 0, kind: 2, unit_id: 7), LevelRose(level: 4)],
         4,
       ),
     )
@@ -763,7 +763,7 @@ pub fn the_level_message_carries_the_characters_frames_in_the_clients_order_test
       rules: rules_ten,
       now: world_entry_support.now(),
       message: gain(
-        [GainSent(gain: 5, kind: 3, unit_id: 0), LevelRose(level: 10)],
+        [GainSent(gain: 5, rest: 0, kind: 3, unit_id: 0), LevelRose(level: 10)],
         10,
       ),
     )
@@ -781,7 +781,7 @@ pub fn the_level_message_carries_the_characters_frames_in_the_clients_order_test
       rules:,
       now: world_entry_support.now(),
       message: gain(
-        [GainSent(gain: 5, kind: 2, unit_id: 7), LevelRose(level: 4)],
+        [GainSent(gain: 5, rest: 0, kind: 2, unit_id: 7), LevelRose(level: 4)],
         4,
       ),
     )
@@ -791,7 +791,7 @@ pub fn the_level_message_carries_the_characters_frames_in_the_clients_order_test
       rules:,
       now: world_entry_support.now(),
       message: gain(
-        [GainSent(gain: 5, kind: 2, unit_id: 7), LevelRose(level: 5)],
+        [GainSent(gain: 5, rest: 0, kind: 2, unit_id: 7), LevelRose(level: 5)],
         5,
       ),
     )
@@ -806,7 +806,10 @@ pub fn the_level_message_carries_the_characters_frames_in_the_clients_order_test
       rules:,
       now: world_entry_support.now(),
       message: gain(
-        [GainSent(gain: 1000, kind: 6, unit_id: 0), LevelRose(level: 4)],
+        [
+          GainSent(gain: 1000, rest: 0, kind: 6, unit_id: 0),
+          LevelRose(level: 4),
+        ],
         4,
       ),
     )
@@ -1289,7 +1292,10 @@ fn item_asks() -> List(#(String, character_ask.Kind)) {
 pub fn each_character_ask_ends_by_its_row_for_each_outcome_test() -> Nil {
   use <- owned_test.run(10_000)
   let credited =
-    Credited(progress: Progress(experience: 0, level: 1), effects: [])
+    Credited(
+      progress: Progress(experience: 0, level: 1, rest_experience: 0),
+      effects: [],
+    )
   let assert Ok(log) =
     quest_log.from_rows(rows: [], tables: character_tables.shared())
   let turn_in =

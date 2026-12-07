@@ -1056,6 +1056,7 @@ pub fn the_frames_of_character_select_rows_test() -> Nil {
       tables: connection_support.settings().tables,
       character_slots: 3,
       starting_credits: connection_support.settings().numbers.starting_credits,
+      now: now(),
     )
   let deleting =
     character_select.delete_requested(

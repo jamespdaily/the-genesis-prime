@@ -1359,8 +1359,13 @@ fn gained(
   let gains =
     list.filter_map(effects, fn(effect) {
       case effect {
-        GainSent(gain:, kind:, unit_id:) ->
-          Ok(character_frame.experience_gained_frame(gain:, kind:, unit_id:))
+        GainSent(gain:, rest:, kind:, unit_id:) ->
+          Ok(character_frame.experience_gained_frame(
+            gain:,
+            rest:,
+            kind:,
+            unit_id:,
+          ))
         LevelRose(..) -> Error(Nil)
       }
     })
@@ -1371,6 +1376,7 @@ fn gained(
     State(
       ..state,
       experience: progress.experience,
+      rest_experience: progress.rest_experience,
       loaded: store.Character(..state.loaded, level: progress.level),
     )
   let #(state, written) = case rose {
@@ -1573,6 +1579,7 @@ fn event_taken(
           progress: Progress(
             experience: state.experience,
             level: state.loaded.level,
+            rest_experience: state.rest_experience,
           ),
           credit:,
           tables: rules.tables,
@@ -2145,6 +2152,7 @@ fn turn_in_asked(
       progress: Progress(
         experience: state.experience,
         level: state.loaded.level,
+        rest_experience: state.rest_experience,
       ),
       currencies: state.currencies,
       standings: state.standings,
@@ -2205,6 +2213,7 @@ fn completing(
           progress: Progress(
             experience: state.experience,
             level: state.loaded.level,
+            rest_experience: state.rest_experience,
           ),
           currencies: state.currencies,
           standings: state.standings,
@@ -2495,6 +2504,7 @@ fn ask_turn_in(
       character_id: state.character_id,
       session_epoch: state.saves.session_epoch,
       save_sequence:,
+      saved_at_unix_ms: step.unix_milliseconds(now:),
       place: facts.place,
       health:,
       quests: quest_log.rows(log: turn_in.log, now_ms: now.monotonic_ms),
@@ -4430,9 +4440,11 @@ fn save_report(
       saves: state.saves,
       account_id: rules.account_id,
       character_id: state.character_id,
+      saved_at_unix_ms: step.unix_milliseconds(now:),
       place: report.place,
       health: report.health,
       experience: state.experience,
+      rest_experience: state.rest_experience,
       level: state.loaded.level,
       quests: quest_log.rows(log: state.quests, now_ms: now.monotonic_ms),
       action_sets: limited_action_set.rows(saved: state.action_sets),
