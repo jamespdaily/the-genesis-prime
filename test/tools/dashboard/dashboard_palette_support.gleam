@@ -181,6 +181,30 @@ pub fn without_comments(css: String) -> String {
   }
 }
 
+/// The text between each `start` in `text` and the next `stop`, or to the end of
+/// the text when no `stop` follows.
+pub fn between(
+  text: String,
+  start start: String,
+  stop stop: String,
+) -> List(String) {
+  case string.split(text, start) {
+    [] -> []
+    [_, ..pieces] ->
+      list.map(pieces, fn(piece) {
+        case string.split_once(piece, stop) {
+          Ok(#(inside, _)) -> inside
+          Error(Nil) -> piece
+        }
+      })
+  }
+}
+
+/// The role named by each `var(--role)` in `text`.
+pub fn roles_used(text: String) -> List(String) {
+  between(text, start: "var(", stop: ")")
+}
+
 /// The declarations of the first rule at the top level with this selector.
 pub fn declarations_of(
   rules rules: List(Rule),
@@ -540,7 +564,7 @@ pub fn pairs() -> List(Pair) {
       ".zone",
       ".controls button",
     ]),
-    text("--text", "--log-ground", [".line"]),
+    text("--text", "--log-ground", [".line", ".coverage-text"]),
     text("--text-dim", "--ground", [".tabs a", "h2", ".theme-toggle"]),
     text("--text-dim", "--surface", [
       ".empty",
@@ -556,7 +580,8 @@ pub fn pairs() -> List(Pair) {
     ]),
     text("--text-faint", "--log-ground", [".line .cut"]),
     text("--accent", "--log-ground", [".mark"]),
-    text("--accent", "--ground", [".subtitle"]),
+    text("--accent", "--ground", [".subtitle", ".coverage-breach"]),
+    text("--data", "--ground", [".coverage-clean"]),
     Pair(
       foreground: "--accent",
       background: "--ground",
