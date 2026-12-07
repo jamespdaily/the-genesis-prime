@@ -10,6 +10,11 @@
 ////   its set of (item, drops) are the same; lists of another source are never counted or
 ////   touched, and the table's unique index on an unretired creature refuses a second list.
 //// - A refused file or a failed write leaves the tables as they were: one transaction.
+//// - The migrated database holds the Xenobreeder's list, of source `server_choice` and no run
+////   (`priv/migrations/0072_coldburrow_xenobreeder.sql`): the importer's queries
+////   (`retire_lists.sql`, `active_lists.sql`) own only `retail_record` lists, and the table's
+////   check `creature_drop_list_only_a_retail_record_has_a_run` keeps a list of another source
+////   free of a run.
 
 import gleam/int
 import gleam/list
@@ -63,14 +68,29 @@ fn number(database database: String, sql sql: String) -> Int {
   content_support.count(database:, sql:)
 }
 
+/// The lists the importer owns: those of source `retail_record`. A migrated database also holds
+/// the hand-written list of the Coldburrow Xenobreeder (source `server_choice`), which no run
+/// counts or touches.
 fn lists(database database: String) -> Int {
-  number(database:, sql: "select count(*) from creature_drop_list")
+  number(
+    database:,
+    sql: "select count(*) from creature_drop_list where source = 'retail_record'",
+  )
 }
 
 fn active(database database: String) -> Int {
   number(
     database:,
-    sql: "select count(*) from creature_drop_list where retired_by_import is null",
+    sql: "select count(*) from creature_drop_list where source = 'retail_record' and retired_by_import is null",
+  )
+}
+
+/// How many lists of the Xenobreeder (Creature2 36884) the migration wrote that no run has
+/// retired and no run wrote.
+fn xenobreeder_lists(database database: String) -> Int {
+  number(
+    database:,
+    sql: "select count(*) from creature_drop_list where creature_id = 36884 and source = 'server_choice' and import_id is null and retired_by_import is null",
   )
 }
 
@@ -199,8 +219,8 @@ pub fn the_import_writes_retires_and_keeps_lists_test() -> Nil {
   let assert Ok(_) =
     run(database:, pages: only_bee, mode: Write(accept_smaller: True))
     as "the smaller read is accepted"
-  assert active(database:) == 2
-    as "the Bee list stays, the Ant and Cat lists are retired, the other source's list is untouched"
+  assert active(database:) == 1
+    as "the Bee list stays and the Ant and Cat lists are retired"
   assert number(
       database:,
       sql: "select count(*) from creature_drop_list where source = 'server_choice' and retired_by_import is null",
@@ -225,6 +245,43 @@ pub fn the_import_writes_retires_and_keeps_lists_test() -> Nil {
     as "no spawn row of a fighting type refuses the run"
   assert lists(database: bare) == 0 && runs(database: bare) == 0
     as "nothing was written"
+}
+
+pub fn a_drop_import_run_leaves_the_xenobreeders_hand_written_list_active_and_uncounted_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let database = planted()
+  assert xenobreeder_lists(database:) == 1
+    as "the migrated database holds the Xenobreeder's list before any run"
+  let write = Write(accept_smaller: False)
+  let both = [
+    support.listed_page(name: "Ant", url: "page/ant", drops: 4),
+    support.listed_page(name: "Bee", url: "page/bee", drops: 3),
+    support.listed_page(name: "Cat", url: "page/cat", drops: 2),
+  ]
+  let assert Ok(first) = run(database:, pages: both, mode: write)
+    as "the first run finishes"
+  assert counts_of(first)
+    == Counts(inserted: 3, changed: 0, retired: 0, unchanged: 0)
+    as "the run writes its three lists and counts the Xenobreeder's among none of them"
+  assert xenobreeder_lists(database:) == 1
+    as "the Xenobreeder's list is still active after the run"
+  // a read of one list against three active ones is refused: the Xenobreeder's list is not
+  // one of the active lists the refusal compares with
+  let only_bee = [support.listed_page(name: "Bee", url: "page/bee", drops: 3)]
+  let assert Error(retail_drop_import.ReadTooSmall(writing: 1, active: 3)) =
+    run(database:, pages: only_bee, mode: write)
+    as "writing 1 against 3 active retail_record lists, with the Xenobreeder's list not counted"
+  assert xenobreeder_lists(database:) == 1
+    as "the refused read left the Xenobreeder's list active"
+  // an accepted smaller read retires the Ant and Cat lists and not the Xenobreeder's
+  let assert Ok(smaller) =
+    run(database:, pages: only_bee, mode: Write(accept_smaller: True))
+    as "the smaller read is accepted"
+  assert counts_of(smaller)
+    == Counts(inserted: 0, changed: 0, retired: 2, unchanged: 1)
+    as "the run retires the two lists it no longer produces and keeps Bee's"
+  assert active(database:) == 1 && xenobreeder_lists(database:) == 1
+    as "one retail_record list is active, and the Xenobreeder's is still active"
 }
 
 pub fn the_import_marks_exactly_the_rank_guess_lists_test() -> Nil {

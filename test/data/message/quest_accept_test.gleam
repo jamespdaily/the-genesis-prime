@@ -1295,6 +1295,27 @@ pub fn accept_from_an_item_needs_the_item_that_starts_the_quest_test() -> Nil {
   )
 }
 
+pub fn the_head_held_starts_quest_3783_and_no_head_starts_nothing_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let body =
+    quest_request_support.accept_body(location: 1, bag_index: 0, quest_id: 3783)
+  let started = fn(asker) {
+    took(message_id: quest_accept.message_id, body:, asker:)
+  }
+  let holding = fn(item2_id, bag_index) {
+    quest_support.with_items(quest_request_support.asker(log: []), items: [
+      item(item2_id:, location: 1, bag_index:),
+    ])
+  }
+  assert started(holding(6954, 0)).effects
+    == [quest.SendState(quest_id: 3783, state: 1, objective_id: 0)]
+    as "Item2 6954, Xenobreeder's Head, starts quest 3783 (quest2IdActivation) and is held at the place named"
+  assert_declined(started(quest_request_support.asker(log: [])), quest: 3783)
+  // Item2 1039 starts no quest.
+  assert_declined(started(holding(1039, 0)), quest: 3783)
+  assert_declined(started(holding(6954, 1)), quest: 3783)
+}
+
 /// A request that is answered with nothing: one warning line, the log as it was.
 fn assert_declined(taken: Taken, quest quest_id: Int) -> Nil {
   let assert [quest.Log(level: LogWarning, text:)] = taken.effects

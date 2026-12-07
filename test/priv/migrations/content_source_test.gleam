@@ -145,7 +145,9 @@ pub fn a_server_choice_row_is_stored_with_only_its_source_test() -> Nil {
     ),
     Row(
       "creature_drop",
-      "insert into creature_drop (list_id, kills, source, item2_id, drops) values (1, 10, 'server_choice', 5, 3)",
+      "insert into creature_drop (list_id, kills, source, item2_id, drops) values ("
+        <> content_support.list_of(creature: 1)
+        <> ", 10, 'server_choice', 5, 3)",
     ),
   ]
   assert list.sort(list.map(rows, fn(row) { row.table }), string.compare)

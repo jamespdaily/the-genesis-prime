@@ -37,7 +37,11 @@ pub fn the_server_starts_with_the_drop_records_loaded_and_the_coverage_counts_th
   content_support.change(
     database:,
     sql: "insert into creature_drop_list (creature_id, kills, page_url, captured, source) values (28739, 20, 'u', '20170902095552', 'server_choice');
-insert into creature_drop (list_id, kills, source, item2_id, drops) values (1, 20, 'server_choice', 14838, 3), (1, 20, 'server_choice', 12078, 5);",
+insert into creature_drop (list_id, kills, source, item2_id, drops) values ("
+      <> content_support.list_of(creature: 28_739)
+      <> ", 20, 'server_choice', 14838, 3), ("
+      <> content_support.list_of(creature: 28_739)
+      <> ", 20, 'server_choice', 12078, 5);",
   )
   let #(loaded, key) = content_support.load(database:)
   assert loaded == Ok(Nil) as "a database with a good list loads"
@@ -59,7 +63,9 @@ insert into creature_drop (list_id, kills, source, item2_id, drops) values (1, 2
     database: guessed,
     sql: "insert into retail_drop_import (input_sha256, lists_added, lists_retired, lists_kept) values (repeat('a', 64), 1, 0, 0);
 insert into creature_drop_list (creature_id, kills, page_url, captured, source, import_id, rank_guess) values (28739, 20, 'u', '20170902095552', 'retail_record', 1, true);
-insert into creature_drop (list_id, kills, source, item2_id, drops) values (1, 20, 'retail_record', 12078, 5);",
+insert into creature_drop (list_id, kills, source, item2_id, drops) values ("
+      <> content_support.list_of(creature: 28_739)
+      <> ", 20, 'retail_record', 12078, 5);",
   )
   let #(guess_loaded, guess_key) = content_support.load(database: guessed)
   assert guess_loaded == Ok(Nil) as "a database with a guessed list loads"
@@ -75,7 +81,9 @@ insert into creature_drop (list_id, kills, source, item2_id, drops) values (1, 2
   content_support.change(
     database: bad,
     sql: "insert into creature_drop_list (creature_id, kills, page_url, captured, source) values (200001, 20, 'u', '20170902095552', 'server_choice');
-insert into creature_drop (list_id, kills, source, item2_id, drops) values (1, 20, 'server_choice', 12078, 5);",
+insert into creature_drop (list_id, kills, source, item2_id, drops) values ("
+      <> content_support.list_of(creature: 200_001)
+      <> ", 20, 'server_choice', 12078, 5);",
   )
   let #(refused, _key) = content_support.load(database: bad)
   let assert Error(content.Refused(refusals:)) = refused
@@ -164,11 +172,15 @@ pub fn the_quest_items_on_the_lists_are_counted_by_class_test() -> Nil {
     sql: "insert into retail_drop_import (input_sha256, lists_added, lists_retired, lists_kept) values (repeat('a', 64), 0, 0, 0);
 insert into creature_drop_list (creature_id, kills, page_url, captured, source) values (28739, 10, 'u', '20170902095552', 'server_choice'), (10125, 10, 'u', '20170902095552', 'server_choice'), (11705, 10, 'u', '20170902095552', 'server_choice');
 insert into creature_drop_list (creature_id, kills, page_url, captured, source, import_id, retired_by_import) values (12737, 10, 'u', '20170902095552', 'retail_record', 1, 1);
-insert into creature_drop (list_id, kills, source, item2_id, drops) values
-  (1, 10, 'server_choice', 14838, 3), (1, 10, 'server_choice', 16136, 2), (1, 10, 'server_choice', 4861, 1),
-  (2, 10, 'server_choice', 16136, 2), (2, 10, 'server_choice', 18062, 1),
-  (3, 10, 'server_choice', 14838, 3), (3, 10, 'server_choice', 12078, 1),
-  (4, 10, 'retail_record', 4861, 1), (4, 10, 'retail_record', 16136, 1);",
+insert into creature_drop (list_id, kills, source, item2_id, drops)
+select list.id, 10, item.source, item.item2_id, item.drops
+from creature_drop_list as list
+join (values
+  (28739, 'server_choice', 14838, 3), (28739, 'server_choice', 16136, 2), (28739, 'server_choice', 4861, 1),
+  (10125, 'server_choice', 16136, 2), (10125, 'server_choice', 18062, 1),
+  (11705, 'server_choice', 14838, 3), (11705, 'server_choice', 12078, 1),
+  (12737, 'retail_record', 4861, 1), (12737, 'retail_record', 16136, 1)
+) as item (creature_id, source, item2_id, drops) on item.creature_id = list.creature_id;",
   )
   let assert Ok(text) =
     loot.row(
@@ -186,7 +198,9 @@ insert into creature_drop (list_id, kills, source, item2_id, drops) values
   content_support.change(
     database: plain,
     sql: "insert into creature_drop_list (creature_id, kills, page_url, captured, source) values (28739, 10, 'u', '20170902095552', 'server_choice');
-insert into creature_drop (list_id, kills, source, item2_id, drops) values (1, 10, 'server_choice', 14838, 3);",
+insert into creature_drop (list_id, kills, source, item2_id, drops) values ("
+      <> content_support.list_of(creature: 28_739)
+      <> ", 10, 'server_choice', 14838, 3);",
   )
   let assert Ok(none) =
     loot.row(
