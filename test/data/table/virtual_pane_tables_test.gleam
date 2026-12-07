@@ -31,8 +31,9 @@ import genesis_prime/shared/quest/objective_link
 import genesis_prime/shared/quest/quest_row
 import gleam/int
 import gleam/list
-import gleam/set.{type Set}
+import gleam/set
 import support/client_tables
+import support/quest_plan_support
 import tools/owned_test
 import unitest
 
@@ -74,13 +75,6 @@ fn quests_of(found found: List(Found)) -> Int {
   list.map(found, fn(slot) { slot.quest_id }) |> list.unique |> list.length
 }
 
-/// Every Creature2 id the tables hold.
-fn every_creature(tables tables: table_store.Tables) -> Set(Int) {
-  creature2.all(tables)
-  |> list.map(fn(row) { creature2.id(row).value })
-  |> set.from_list
-}
-
 /// The class the rule gave the slot found, or Error(Nil) when it left it out.
 fn class_in(slots slots: List(Slot), found found: Found) -> Result(Class, Nil) {
   case
@@ -103,7 +97,7 @@ pub fn the_clients_unlinked_type_32_slots_fall_into_the_gates_classes_by_their_t
   assert quests_of(found: slots) == 306 as "those 380 slots are in 306 quests"
   // Every creature stands, so no slot stops for want of a standing creature: each slot's class
   // follows from its pane and from whether a spell effect advances it.
-  let everyone = every_creature(tables:)
+  let everyone = quest_plan_support.everyone_spawned(tables:)
   let given = virtual_pane.counted(tables:, standing: everyone)
   assert list.length(given) == 380
     as "the rule classes each of the 380 slots, no more and no fewer"
