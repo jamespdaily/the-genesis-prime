@@ -916,9 +916,10 @@ pub type AchievementsAnswer {
   /// request's, or the account has no such character.
   AchievementsNotHeld
   /// The database refused an entry for the check constraint of this name
-  /// (`character_achievement_word_a_in_range` or `character_achievement_word_b_in_range`: a word
-  /// is the client's 32 bits, 0 to 4294967295), which no entry of the rule's breaks: a bug of the
-  /// server's, so nothing was stored.
+  /// (`character_achievement_id_is_positive`, `character_achievement_word_a_in_range` or
+  /// `character_achievement_word_b_in_range`: a word is the client's 32 bits, 0 to 4294967295,
+  /// or `character_achievement_completed_filetime_is_not_negative`), which no entry of the rule's
+  /// breaks: a bug of the server's, so nothing was stored.
   AchievementsRefused(constraint: String)
 }
 

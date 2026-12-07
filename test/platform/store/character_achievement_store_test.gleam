@@ -31,6 +31,10 @@ const word_a_check = "character_achievement_word_a_in_range"
 
 const word_b_check = "character_achievement_word_b_in_range"
 
+const filetime_check = "character_achievement_completed_filetime_is_not_negative"
+
+const id_check = "character_achievement_id_is_positive"
+
 fn save(
   store store: Store,
   account account: AccountId,
@@ -271,6 +275,10 @@ pub fn a_word_below_0_or_above_4294967295_is_refused_by_the_table_test() -> Nil 
     as "the worker maps the word A check by its name"
   assert list.contains(worker.mapped_constraints(), word_b_check)
     as "and the word B check"
+  assert list.contains(worker.mapped_constraints(), filetime_check)
+    as "and the completion time check"
+  assert list.contains(worker.mapped_constraints(), id_check)
+    as "and the id check"
   let store = account_store_support.start_store(pool_size: 2)
   let #(account, mine, _) =
     account_store_support.two_characters(store:, class_id: 1)
@@ -304,6 +312,16 @@ pub fn a_word_below_0_or_above_4294967295_is_refused_by_the_table_test() -> Nil 
     HeldAchievement(342, 0, 4_294_967_296, 0),
     word_b_check,
     "word B past the client's 32-bit word is refused by its check",
+  )
+  refused(
+    HeldAchievement(342, 0, 0, -1),
+    filetime_check,
+    "a completion time below 0 is refused by its check, the encoder never meets one",
+  )
+  refused(
+    HeldAchievement(0, 0, 0, 0),
+    id_check,
+    "an achievement id of 0 is refused by its check",
   )
   assert save(store:, account:, character_id: mine, epoch:, changes: [
       counter(id: 346, progress: 1),
