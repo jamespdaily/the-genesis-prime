@@ -90,8 +90,10 @@ import support/database_support
 import support/fixture_tables
 import support/planted_table.{Float, Integer}
 import support/quest_support
+import support/retail_giver_support as giver_support
 import tools/import_world_data
 import tools/owned_test
+import tools/retail_giver_spawn
 import unitest
 
 const world = 3460
@@ -3630,6 +3632,48 @@ pub fn a_receiver_with_a_stored_row_of_any_type_in_the_circles_world_stands_none
     as "26072 stands at 19615 when no row serves the quest"
   assert stood(placed: in_1387([by_another]), creature: 26_072) == []
     as "a stored row of another creature that receives the quest serves it"
+}
+
+pub fn a_receiver_stand_that_a_written_row_serves_is_not_placed_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = character_tables.content_tables()
+  // Creature2 26071 receives Quest2 5860, 5959, 5960 and 6789, whose circles are in world 1387
+  // (see the test of a stored row of any type above). It also gives a quest of the planted scene
+  // of the retail giver import, which stands it in world 1387 at its retail page's place; the row
+  // the import's rule makes is stored as the load reads a `retail_record` row, and serves the
+  // receiver's quests as any stored row of the creature does.
+  let scene = giver_support.inputs()
+  let inputs =
+    retail_giver_spawn.Inputs(
+      ..scene,
+      names: dict.insert(scene.names, 26_071, "Hollow Warden "),
+      quests: [
+        retail_giver_spawn.Quest(..giver_support.quest(), givers: [26_071]),
+      ],
+      stored: [
+        retail_giver_spawn.Stored(giver_support.anchor, 0, 1387, 100.0, 100.0),
+      ],
+      grounds: dict.from_list([#(1387, giver_support.ground())]),
+    )
+  let assert [stand] = retail_giver_spawn.plan(inputs:).stands
+    as "the giver stands in world 1387"
+  assert stand.row.creature_id == 26_071 && stand.row.world_id == 1387
+    as "the row is the receiver's, in the circles' world"
+  let written = spawn.Row(..stand.row, id: SpawnId(2))
+  let in_1387 = fn(planted: List(Row)) {
+    placed_by_the_load(
+      tables:,
+      stored: [
+        stored(tables:, id: 1, creature_id: filler, world_id: 1387),
+        ..planted
+      ],
+      factions: creature_faction.none(),
+    )
+  }
+  assert stood_in(placed: in_1387([]), creature: 26_071, world_id: 1387) != []
+    as "with no stored row of the creature it stands at its circles"
+  assert stood(placed: in_1387([written]), creature: 26_071) == []
+    as "a written row of the creature in the world serves all four quests: no receiver stand is placed"
 }
 
 pub fn a_quest_of_several_receivers_stands_the_one_that_receives_fewest_in_every_world_test() -> Nil {

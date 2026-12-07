@@ -612,20 +612,22 @@ pub fn asking_map(
   )
 }
 
-/// Saves where the player stands, after the effects `before`, with `within_ms` to be answered:
-/// the character pulls the unit's report and numbers the save. With a report held the connection
-/// asks the store and waits in `Waiting(Asked)`; with a pull out the unit is told `ReportNow`
-/// and the report deadline starts, the connection goes on taking what the unit sends, and the
-/// save is asked when the unit's report or the deadline comes (`character_rule` `reported`,
-/// `ReportLate`). A unit that has sent its last message answers nothing: the character saves the
-/// report that message carried.
-pub fn saving(
+/// Saves where the player stands for the end of the connection, after the effects `before`,
+/// with `within_ms` to be answered: the character pulls the unit's report and numbers the save,
+/// and its outs are carried out in the order it gave them (`carried_save`). With a report held
+/// the connection asks the store and waits in `Waiting(Asked)`. With a pull out, the unit is
+/// told `ReportNow` and a report deadline starts, the connection goes on taking what the unit
+/// sends, and the save is asked when the unit's report or the deadline comes (`character_rule`
+/// `reported`, `ReportLate`); a pull the periodic save left out is cancelled first. A unit that
+/// has sent its last message answers nothing: the character saves the report that message
+/// carried. `notice` is written to the client when the connection ends.
+fn saving(
   session session: Session,
   now now: Now,
   holder holder: Holder,
   character character: character.State,
   entered entered: unit_handle.Unit,
-  then then: AfterSave,
+  notice notice: Option(DisconnectReason),
   before before: List(Effect(ConnectionEffect(Request))),
   within_ms within_ms: Int,
 ) -> exchange.Handled(Session) {
@@ -635,43 +637,114 @@ pub fn saving(
       state: character,
       rules:,
       now:,
-      message: character_message.Save(then:),
+      message: character_message.Save(then: after_save.Leaving(notice:)),
     )
-  case pulled {
-    [character_rule.Ask(request: asked, ..)] ->
-      asking_character(
-        session:,
-        now:,
-        holder:,
-        character: state,
-        entered:,
-        request: asked,
-        before:,
-        within_ms:,
-      )
-    [
-      character_rule.StartsReportDeadline(request:),
-      character_rule.ToUnit(message: unit_message.ReportNow(..) as pull),
-    ] ->
+  carried_save(
+    session:,
+    now:,
+    holder:,
+    character: state,
+    entered:,
+    outs: pulled,
+    carried: before,
+    within_ms:,
+  )
+}
+
+/// The outs of a save's step carried out in the order the rule gave them, after the effects
+/// `carried`: a deadline cancelled or started (the new one with `within_ms`, the time the end
+/// has), the unit told, a line logged. The ask or the end of the save is the last out, as in
+/// `connection/character.gleam` `carried_out`; an out of any other kind is not one a save of an
+/// end gives.
+fn carried_save(
+  session session: Session,
+  now now: Now,
+  holder holder: Holder,
+  character character: character.State,
+  entered entered: unit_handle.Unit,
+  outs outs: List(character_rule.Out),
+  carried carried: List(Effect(ConnectionEffect(Request))),
+  within_ms within_ms: Int,
+) -> exchange.Handled(Session) {
+  case outs {
+    [] ->
       Continue(
-        Session(
-          ..session,
-          status: InWorld(holder:, character: state, unit: entered),
-        ),
-        list.append(before, [
-          OwnEffect(StartTimer(
-            timer: report_deadline_timer(request:),
-            after_ms: within_ms,
-          )),
-          unit_handle.tells(
-            unit: entered,
-            told: unit_message.FromCharacterTold(message: pull),
-            now:,
-          ),
-        ]),
+        Session(..session, status: InWorld(holder:, character:, unit: entered)),
+        carried,
       )
-    _ ->
-      panic as "a save asks the unit for its report or saves the one its last message carried"
+    [out, ..rest] -> {
+      let carry = fn(effect) {
+        carried_save(
+          session:,
+          now:,
+          holder:,
+          character:,
+          entered:,
+          outs: rest,
+          carried: list.append(carried, [effect]),
+          within_ms:,
+        )
+      }
+      case out {
+        character_rule.CancelsReportDeadline(request:) ->
+          carry(OwnEffect(CancelTimer(timer: report_deadline_timer(request:))))
+        character_rule.StartsReportDeadline(request:) ->
+          carry(
+            OwnEffect(StartTimer(
+              timer: report_deadline_timer(request:),
+              after_ms: within_ms,
+            )),
+          )
+        character_rule.ToUnit(message:) ->
+          carry(unit_handle.tells(
+            unit: entered,
+            told: unit_message.FromCharacterTold(message:),
+            now:,
+          ))
+        character_rule.Log(level:, text:) -> carry(log(session:, level:, text:))
+        character_rule.Ask(request: asked, ..) ->
+          case rest {
+            [_, ..] -> panic as "the character decided outputs after its ask"
+            [] ->
+              asking_character(
+                session:,
+                now:,
+                holder:,
+                character:,
+                entered:,
+                request: asked,
+                before: carried,
+                within_ms:,
+              )
+          }
+        character_rule.SaveDone(then: after_save.Leaving(notice:)) ->
+          case rest {
+            [_, ..] ->
+              panic as "the character decided outputs after the end of its save"
+            [] -> left(session:, lines: carried, notice:)
+          }
+        character_rule.SaveDone(then: after_save.Playing)
+        | character_rule.SaveDone(then: after_save.Camped)
+        | character_rule.ToLink(..)
+        | character_rule.Draw(..)
+        | character_rule.Ends(..)
+        | character_rule.StopsWaiting
+        | character_rule.WaitsForTheStop
+        | character_rule.AskMap(..)
+        | character_rule.Joins(..)
+        | character_rule.CancelsStayTimers
+        | character_rule.StartsSaveTimer
+        | character_rule.StartsQuestResetTimer(..)
+        | character_rule.MovesQuestDeadline(..)
+        | character_rule.Chatted(..)
+        | character_rule.RunCommand(..)
+        | character_rule.Goes(..)
+        | character_rule.MovesItemExpiry(..)
+        | character_rule.Fails(..)
+        | character_rule.Breaks(..) ->
+          panic as "a save of an end gives a cancel, a deadline, a tell to the unit, a line, then its ask or its end"
+      }
+    }
   }
 }
 
@@ -735,7 +808,7 @@ pub fn end_with(
         holder:,
         character:,
         entered:,
-        then: after_save.Leaving(notice: ending.notice),
+        notice: ending.notice,
         before: reason_line,
         within_ms:,
       )

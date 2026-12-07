@@ -8,5 +8,6 @@ select
   area_id,
   count(*)::int as spawns
 from spawn
+where retired_by_import is null
 group by entity_type, creature_id, world_id, area_id
 order by creature_id, world_id, area_id, entity_type;

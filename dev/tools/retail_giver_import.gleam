@@ -1,0 +1,667 @@
+//// The quest giver import's run over a database (`tools/import_retail_giver` is its command):
+//// reads the record's text, plans each quest giver's stand (`tools/retail_giver_spawn`) and
+//// writes the stands into `spawn` as rows of source `retail_record` in one transaction.
+////
+//// ```
+//// text ─▶ pages with locations (tools/jabbithole_location)
+//// spawn rows not written by an import ─▶ the stored creatures
+//// the client's tables ─▶ quests with a creature giver, creatures, names, looks, factions
+//// the worlds a map is tied to ─▶ their ground (the `grounds` callback)
+//// all of it ─▶ rule (tools/retail_giver_spawn): an outcome per quest, a stand per creature
+//// stands ─▶ writer, one transaction:
+////                the page file still has the size the run read
+////                read the active rows an import wrote and compare them with the incoming ones
+////                refuse a read under `read_size.smallest_read_percent` of them
+////                record the run in retail_giver_import
+////                retire the active rows the import no longer produces or has changed
+////                insert the rows the table lacks, each of source retail_record
+////          ─▶ report: counts by reason, and each quest's outcome with `--list`
+//// ```
+////
+//// - **It owns the rows its runs wrote, and deletes none.** A row the rule no longer produces
+////   is retired: its `retired_by_import` is the run's id, and the content load reads only rows
+////   no run has retired. A row is found by its creature, world and place; it is kept when its
+////   area, unit type, look, factions, height, page address, capture stamp and location mark are
+////   what the rule gives now and its facing is still a guess, and a changed row is retired and
+////   written again. A stand at the first of several locations its page lists holds that count
+////   (`location_guess_of`), a server guess "location 1 of N"; a stand of a page of one holds none.
+////   Rows of any other source, and `retail_record` rows no run wrote, are never counted or
+////   touched.
+//// - **It refuses a page file that changed size during the run:** the text it read and the
+////   file's size when the write starts must have the same number of bytes.
+//// - **It refuses a read that is empty or much smaller:** no stored spawn row, or fewer rows to
+////   write than `read_size.smallest_read_percent` of the active rows. `accept_smaller` lets a
+////   smaller one through.
+//// - **A dry run** counts and writes nothing, and records no run.
+//// - **It is idempotent.** A second run of the same input retires and writes nothing; it
+////   still records itself in `retail_giver_import`.
+//// - **A refused file writes nothing:** a line that is not JSON, lacks a field or fails the
+////   reader's checks.
+
+import genesis_prime/data/language_file
+import genesis_prime/data/table/creature2.{type Creature2}
+import genesis_prime/data/table/loader/store
+import genesis_prime/data/table/quest2
+import genesis_prime/data/table/world
+import genesis_prime/data/table/world_zone
+import genesis_prime/data/world/terrain.{type Ground}
+import genesis_prime/platform/digest
+import genesis_prime/root/content/creature_names
+import genesis_prime/root/content/terrain as content_terrain
+import genesis_prime/shared/creature/creature_faction.{type Factions}
+import genesis_prime/shared/creature/spawn.{type Looks, type Row}
+import gleam/bit_array
+import gleam/bool
+import gleam/dict.{type Dict}
+import gleam/float
+import gleam/int
+import gleam/list
+import gleam/option.{type Option, None, Some}
+import gleam/result
+import gleam/set
+import gleam/string
+import pog
+import simplifile
+import tools/coverage/giver_class
+import tools/dev_database
+import tools/jabbithole_location.{type Page}
+import tools/jabbithole_page
+import tools/read_size
+import tools/retail_giver_import/sql
+import tools/retail_giver_spawn.{
+  type Inputs, type Namesakes, type Plan, type Quest, type Stand, type Stored,
+  Inputs,
+}
+
+/// What the run does with the rows it counted.
+pub type Mode {
+  /// Writes, but refuses a read under `read_size.smallest_read_percent` of the active rows unless
+  /// `accept_smaller` is true.
+  Write(accept_smaller: Bool)
+  /// Counts and writes nothing.
+  DryRun
+}
+
+/// What the run reads of the client's tables and the ground: the quests with a creature giver,
+/// every Creature2 row with its name text, the looks and chosen factions, and the ground of the
+/// worlds given (`grounds` is asked once, with the worlds a stand may be in).
+pub type Context {
+  Context(
+    quests: List(Quest),
+    creatures: Dict(Int, Creature2),
+    names: Dict(Int, String),
+    looks: Looks,
+    factions: Factions,
+    grounds: fn(List(Int)) -> Dict(Int, Ground),
+  )
+}
+
+/// How the active rows of the import stood against the incoming ones.
+pub type Counts {
+  Counts(inserted: Int, changed: Int, retired: Int, unchanged: Int)
+}
+
+/// What a run did: the plan, the namesakes of its stands, how the rows stood and the run's id
+/// (none for a dry run).
+pub type Done {
+  Done(plan: Plan, namesakes: Namesakes, counts: Counts, run: Option(Int))
+}
+
+/// Why a run did not finish; nothing was written.
+pub type Failure {
+  /// The file was refused.
+  RecordRefused(refusal: jabbithole_page.Refusal)
+  /// The page file had `read` bytes when the run read it and `now` when the write started.
+  PageFileChanged(read: Int, now: Int)
+  /// The page file's size could not be read when the write started.
+  PageFileUnreadable(file: String, error: simplifile.FileError)
+  /// The spawn table gave no stored row, so no map could be tied to a world.
+  NoStoredSpawns
+  /// The import would write fewer rows than `read_size.smallest_read_percent` of the active rows.
+  ReadTooSmall(writing: Int, active: Int)
+  /// The database refused a row, naming the constraint (`dev_database.Refused`), or failed
+  /// in another way.
+  Database(failure: dev_database.Failure)
+}
+
+/// Why the context could not be read: the sentence of what could not be.
+pub type ContextFailure {
+  ContextFailure(reason: String)
+}
+
+/// The statements the transaction runs besides one insert per row: the read of the active
+/// rows, the record of the run, the retire, and the transaction's own begin and commit. Each is
+/// allowed pog's own query timeout.
+const statements = 5
+
+/// The source the import's rows state.
+const source = "retail_record"
+
+/// How near, in each of x and z, an active row's place must be to an incoming one for them to be
+/// the same place: the table holds `real` (32-bit) values, a page's place is read as a double.
+const same_place = 0.01
+
+/// A row to write: the spawn row of a stand, with the page it was read from and the mark of a
+/// stand at the first of several locations (`location_guess_of`: how many the page lists).
+type Incoming {
+  Incoming(
+    row: Row,
+    page_url: String,
+    captured: String,
+    location_guess_of: Option(Int),
+  )
+}
+
+/// The context over the client's tables: the quests with a creature giver, the names the
+/// client's text file `language_file` gives, and the ground each world's asset holds in the
+/// terrain `folder`, or the failure that says what could not be read.
+pub fn read_context(
+  tables tables: store.Tables,
+  language_file language_path: String,
+  folder folder: String,
+) -> Result(Context, ContextFailure) {
+  use is_folder <- result.try(
+    simplifile.is_directory(folder)
+    |> result.map_error(fn(error) {
+      ContextFailure(
+        "the terrain folder "
+        <> folder
+        <> " could not be read: "
+        <> simplifile.describe_error(error),
+      )
+    }),
+  )
+  use <- bool.guard(
+    !is_folder,
+    Error(ContextFailure(
+      "the terrain folder "
+      <> folder
+      <> " is not a folder: the client's ground files are not extracted there",
+    )),
+  )
+  let creatures =
+    list.map(creature2.all(tables), fn(creature) { #(creature.id, creature) })
+    |> dict.from_list
+  use names <- result.try(
+    creature_names.names_in(
+      file: language_path,
+      ids: dict.map_values(creatures, fn(_, creature) {
+        creature.localized_text_id_name
+      }),
+    )
+    |> result.map(fn(found) { found.named })
+    |> result.map_error(fn(failure) {
+      ContextFailure(creature_names.describe(failure:))
+    }),
+  )
+  use language <- result.try(
+    language_file.read_file(file: language_path)
+    |> result.map_error(fn(failure) {
+      ContextFailure(language_file.describe_failure(failure:))
+    }),
+  )
+  use zone_names <- result.map(texts_of(
+    language:,
+    text_ids: list.map(world_zone.all(tables), fn(zone) {
+      #(zone.id, zone.localized_text_id_name)
+    }),
+  ))
+  Context(
+    quests: retail_giver_spawn.quests_of(
+      creatures:,
+      zone_ids: dict.from_list(
+        list.map(quest2.all(tables), fn(quest) {
+          #(quest.id, quest.world_zone_id)
+        }),
+      ),
+      zone_names:,
+    ),
+    creatures:,
+    names:,
+    looks: spawn.looks(tables:),
+    // The load applies the table's chosen faction over a stored row's, so a stored row
+    // holds its Creature2 row's own.
+    factions: creature_faction.none(),
+    grounds: grounds_of(tables:, folder:),
+  )
+}
+
+/// The text each WorldZone id has in the language file: empty for a zone with none, which no
+/// page's map matches. The pairs are a zone id and its name text id.
+fn texts_of(
+  language language: language_file.LanguageFile,
+  text_ids text_ids: List(#(Int, Int)),
+) -> Result(Dict(Int, String), ContextFailure) {
+  list.try_fold(text_ids, dict.new(), fn(texts, entry) {
+    use found <- result.map(
+      language_file.text(file: language, text_id: entry.1)
+      |> result.map_error(fn(refusal) {
+        ContextFailure(language_file.describe(refusal:))
+      }),
+    )
+    dict.insert(texts, entry.0, option.unwrap(found, ""))
+  })
+}
+
+/// The ground of each world asked for, read from the terrain `folder`: every ground file of the
+/// world's asset, once for each asset. A world whose asset cannot be read has no ground, so no
+/// quest in it stands.
+fn grounds_of(
+  tables tables: store.Tables,
+  folder folder: String,
+) -> fn(List(Int)) -> Dict(Int, Ground) {
+  let read = content_terrain.folder_reader(folder)
+  fn(world_ids) {
+    let worlds =
+      list.filter(world.all(tables), fn(row) {
+        list.contains(world_ids, row.id)
+        && content_terrain.asset(world: row) != ""
+      })
+    let reads =
+      list.fold(worlds, dict.new(), fn(reads, row) {
+        let asset = content_terrain.asset(world: row)
+        case dict.has_key(reads, asset) {
+          True -> reads
+          False -> dict.insert(reads, asset, read(asset, []))
+        }
+      })
+    list.filter_map(worlds, fn(row) {
+      case dict.get(reads, content_terrain.asset(world: row)) {
+        Ok(Ok(ground)) -> Ok(#(row.id, ground))
+        Ok(Error(_)) | Error(Nil) -> Error(Nil)
+      }
+    })
+    |> dict.from_list
+  }
+}
+
+/// The rule's inputs over a context, the stored rows and the pages: the ground is read of the
+/// worlds the rule says a stand may be in.
+pub fn inputs(
+  context context: Context,
+  stored stored: List(Stored),
+  pages pages: List(Page),
+) -> Inputs {
+  let bare =
+    Inputs(
+      quests: context.quests,
+      creatures: context.creatures,
+      names: context.names,
+      stored:,
+      pages:,
+      grounds: dict.new(),
+      looks: context.looks,
+      factions: context.factions,
+    )
+  Inputs(
+    ..bare,
+    grounds: context.grounds(retail_giver_spawn.worlds(inputs: bare)),
+  )
+}
+
+/// Runs the import of the text of the page `file` over the client's `context`. `file_size` gives
+/// the file's size in bytes, or why it could not be read, when the write starts.
+pub fn run(
+  db db: pog.Connection,
+  text text: String,
+  file file: String,
+  file_size file_size: fn(String) -> Result(Int, simplifile.FileError),
+  context context: Context,
+  mode mode: Mode,
+) -> Result(Done, Failure) {
+  use pages <- result.try(
+    jabbithole_location.read(text:) |> result.map_error(RecordRefused),
+  )
+  use stored <- result.try(read_stored(db:))
+  let inputs = inputs(context:, stored:, pages:)
+  let plan = retail_giver_spawn.plan(inputs:)
+  let namesakes = retail_giver_spawn.namesakes(inputs:, plan:)
+  let read = bit_array.byte_size(bit_array.from_string(text))
+  use now <- result.try(
+    file_size(file)
+    |> result.map_error(fn(error) { PageFileUnreadable(file:, error:) }),
+  )
+  use <- bool.guard(now != read, Error(PageFileChanged(read:, now:)))
+  use #(counts, run) <- result.map(write(
+    db:,
+    incoming: list.map(plan.stands, incoming_of),
+    input_sha256: digest.sha256(bit_array.from_string(text)),
+    mode:,
+  ))
+  Done(plan:, namesakes:, counts:, run:)
+}
+
+/// The size of the page file in bytes now, or why it cannot be read.
+pub fn size_of(file file: String) -> Result(Int, simplifile.FileError) {
+  simplifile.file_info(file)
+  |> result.map(fn(info) { info.size })
+}
+
+/// The rows no import wrote, as the rule reads them, or `NoStoredSpawns`.
+fn read_stored(db db: pog.Connection) -> Result(List(Stored), Failure) {
+  use returned <- result.try(sql.stored_rows(db) |> result.map_error(stopped))
+  case returned.rows {
+    [] -> Error(NoStoredSpawns)
+    rows ->
+      Ok(
+        list.map(rows, fn(row) {
+          retail_giver_spawn.Stored(
+            creature_id: row.creature_id,
+            entity_type: row.entity_type,
+            world_id: row.world_id,
+            x: row.x,
+            z: row.z,
+          )
+        }),
+      )
+  }
+}
+
+fn incoming_of(stand: Stand) -> Incoming {
+  Incoming(
+    row: stand.row,
+    page_url: stand.page.url,
+    captured: stand.page.captured,
+    location_guess_of: retail_giver_spawn.location_mark(
+      locations: stand.locations,
+    ),
+  )
+}
+
+/// Whether the active row says what the incoming one would: the same creature, world, area,
+/// unit type, look, factions, height, page, capture and location mark, and a facing that is a
+/// guess. The place matches within the table's 32-bit precision (`compare` finds the row by it).
+fn is_same(row row: sql.ActiveRowsRow, incoming incoming: Incoming) -> Bool {
+  let wanted = incoming.row
+  row.area_id == wanted.area_id
+  && row.entity_type == wanted.entity_type
+  && row.display_info_id == wanted.display_info_id
+  && row.outfit_info_id == wanted.outfit_info_id
+  && row.faction_id == wanted.faction_id
+  && row.base_faction_id == wanted.base_faction_id
+  && is_near(row.y, wanted.y)
+  && row.page_url == incoming.page_url
+  && row.captured == incoming.captured
+  && row.location_guess_of == incoming.location_guess_of
+  && row.facing_guess
+}
+
+/// Whether two coordinates are the same place, as the table's 32-bit values go.
+fn is_near(one: Float, other: Float) -> Bool {
+  float.absolute_value(one -. other) <. same_place
+}
+
+/// Compares the active rows with the incoming ones: the ids to retire, the incoming rows to
+/// write and the counts. A row is found by its creature, world and place; one that is found and
+/// is the same is kept, one that is found and differs is retired and written again, an active
+/// row no incoming row names is retired, and an incoming row no active row holds is written.
+fn compare(
+  active active: List(sql.ActiveRowsRow),
+  incoming incoming: List(Incoming),
+) -> #(List(Int), List(Incoming), Counts) {
+  let found = fn(row: sql.ActiveRowsRow, item: Incoming) {
+    row.creature_id == item.row.creature_id
+    && row.world_id == item.row.world_id
+    && is_near(row.x, item.row.x)
+    && is_near(row.z, item.row.z)
+  }
+  let #(kept, changed, new) =
+    list.fold(incoming, #([], [], []), fn(state, item) {
+      case list.find(active, found(_, item)) {
+        Ok(row) ->
+          case is_same(row:, incoming: item) {
+            True -> #([row.id, ..state.0], state.1, state.2)
+            False -> #(state.0, [#(row.id, item), ..state.1], state.2)
+          }
+        Error(Nil) -> #(state.0, state.1, [item, ..state.2])
+      }
+    })
+  let named =
+    set.from_list(list.append(kept, list.map(changed, fn(entry) { entry.0 })))
+  let gone = list.filter(active, fn(row) { !set.contains(named, row.id) })
+  let changed = list.reverse(changed)
+  let new = list.reverse(new)
+  #(
+    list.append(
+      list.map(gone, fn(row) { row.id }),
+      list.map(changed, fn(entry) { entry.0 }),
+    ),
+    list.append(list.map(changed, fn(entry) { entry.1 }), new),
+    Counts(
+      inserted: list.length(new),
+      changed: list.length(changed),
+      retired: list.length(gone),
+      unchanged: list.length(kept),
+    ),
+  )
+}
+
+/// Compares and writes in one transaction. Gives how the rows stood and the run's id
+/// (none for a dry run).
+fn write(
+  db db: pog.Connection,
+  incoming incoming: List(Incoming),
+  input_sha256 input_sha256: String,
+  mode mode: Mode,
+) -> Result(#(Counts, Option(Int)), Failure) {
+  dev_database.transaction(
+    db:,
+    deadline_ms: { statements + list.length(incoming) }
+      * dev_database.default_timeout_ms,
+    work: fn(tx) { in_transaction(tx:, incoming:, input_sha256:, mode:) },
+  )
+  |> result.map_error(dev_database.error_of(_, wrap: Database))
+}
+
+/// The transaction's work: compares, checks the size of the read and, unless it is a dry
+/// run, records the run, retires the rows to retire and writes the rows to write.
+fn in_transaction(
+  tx tx: pog.Connection,
+  incoming incoming: List(Incoming),
+  input_sha256 input_sha256: String,
+  mode mode: Mode,
+) -> Result(#(Counts, Option(Int)), Failure) {
+  use returned <- result.try(sql.active_rows(tx) |> result.map_error(stopped))
+  let #(retire_ids, to_write, counts) =
+    compare(active: returned.rows, incoming:)
+  use _checked <- result.try(case mode {
+    Write(accept_smaller: False) -> read_is_large_enough(counts:)
+    Write(accept_smaller: True) | DryRun -> Ok(Nil)
+  })
+  case mode {
+    DryRun -> Ok(#(counts, None))
+    Write(..) -> {
+      use run <- result.try(start_run(tx:, input_sha256:, counts:))
+      use _retired <- result.try(
+        sql.retire_rows(tx, run, retire_ids) |> result.map_error(stopped),
+      )
+      use _written <- result.map(
+        list.try_each(to_write, fn(item) { insert(tx:, run:, item:) }),
+      )
+      #(counts, Some(run))
+    }
+  }
+}
+
+/// Records the run with its counts and gives its id.
+fn start_run(
+  tx tx: pog.Connection,
+  input_sha256 input_sha256: String,
+  counts counts: Counts,
+) -> Result(Int, Failure) {
+  use started <- result.try(
+    sql.start_import(
+      tx,
+      input_sha256,
+      counts.inserted + counts.changed,
+      counts.retired + counts.changed,
+      counts.unchanged,
+    )
+    |> result.map_error(stopped),
+  )
+  case started.rows {
+    [sql.StartImportRow(id:)] -> Ok(id)
+    _ ->
+      Error(
+        Database(dev_database.NotChanged("the insert of the run gave no id")),
+      )
+  }
+}
+
+/// Writes one row of the run: the stand's row with its page, the facing a guess and the mark
+/// (0 for none, which the query stores as none).
+fn insert(
+  tx tx: pog.Connection,
+  run run: Int,
+  item item: Incoming,
+) -> Result(Nil, Failure) {
+  let row = item.row
+  sql.insert_row(
+    tx,
+    source,
+    run,
+    row.entity_type,
+    row.creature_id,
+    row.world_id,
+    row.area_id,
+    row.x,
+    row.y,
+    row.z,
+    row.rotation_x,
+    row.rotation_y,
+    row.rotation_z,
+    row.display_info_id,
+    row.outfit_info_id,
+    row.faction_id,
+    row.base_faction_id,
+    row.world_object_id,
+    row.world_socket_id,
+    item.page_url,
+    item.captured,
+    True,
+    option.unwrap(item.location_guess_of, 0),
+  )
+  |> result.map(fn(_) { Nil })
+  |> result.map_error(stopped)
+}
+
+fn stopped(error: pog.QueryError) -> Failure {
+  Database(dev_database.failure_of(error:))
+}
+
+/// Refuses a read that writes fewer rows than `read_size.smallest_read_percent` of the active
+/// rows; a table with no active row passes.
+fn read_is_large_enough(counts counts: Counts) -> Result(Nil, Failure) {
+  read_size.check_comparison(
+    inserted: counts.inserted,
+    changed: counts.changed,
+    retired: counts.retired,
+    unchanged: counts.unchanged,
+  )
+  |> result.map_error(fn(sizes) {
+    ReadTooSmall(writing: sizes.0, active: sizes.1)
+  })
+}
+
+/// The sentence for a failure.
+pub fn describe(failure failure: Failure) -> String {
+  case failure {
+    RecordRefused(refusal:) ->
+      jabbithole_page.describe(refusal:) <> ": nothing was written"
+    PageFileChanged(read:, now:) ->
+      "the page file had "
+      <> int.to_string(read)
+      <> " bytes when the run read it and "
+      <> int.to_string(now)
+      <> " when the write started: it changed during the run, so nothing was written"
+    PageFileUnreadable(file:, error:) ->
+      "the page file "
+      <> file
+      <> " could not be read when the write started: "
+      <> simplifile.describe_error(error)
+      <> ": nothing was written"
+    NoStoredSpawns ->
+      "the spawn table holds no row the import did not write, so no map can be tied to a world: run tools/import_world_data first; nothing was written"
+    ReadTooSmall(writing:, active:) ->
+      "the import would write "
+      <> int.to_string(writing)
+      <> " rows, under "
+      <> int.to_string(read_size.smallest_read_percent)
+      <> "% of the "
+      <> int.to_string(active)
+      <> " active rows of the quest giver import: nothing was written; pass --accept-smaller-read if the smaller read is right"
+    Database(failure:) ->
+      dev_database.describe(failure, "import the retail record's quest givers")
+  }
+}
+
+/// What a run printed: the outcomes by reason, the stands, the rows' counts, the namesakes and,
+/// with `list_all`, each quest's line.
+pub fn report(
+  done done: Done,
+  list_all list_all: Bool,
+  dry_run dry_run: Bool,
+) -> String {
+  let stands = done.plan.stands
+  let #(marked, unmarked) = retail_giver_spawn.by_mark(stands:)
+  let counts = done.counts
+  let rows = [
+    giver_class.render(
+      counts: retail_giver_spawn.counts(outcomes: done.plan.outcomes),
+      stands:,
+    ),
+    "",
+    "Stands: "
+      <> int.to_string(list.length(stands))
+      <> " rows of "
+      <> int.to_string(
+      list.length(
+        list.unique(list.map(stands, fn(stand) { stand.row.creature_id })),
+      ),
+    )
+      <> " creatures, each at the first location its page lists; "
+      <> int.to_string(list.length(marked))
+      <> " stands marked (a server guess, location 1 of N), "
+      <> int.to_string(list.length(unmarked))
+      <> " stands unmarked (the page lists one location)",
+    giver_class.render_namesakes(namesakes: done.namesakes, list_all:),
+    case dry_run {
+      True -> "A dry run: nothing was written. The rows would be:"
+      False -> "The rows of the import:"
+    }
+      <> " "
+      <> int.to_string(counts.inserted)
+      <> " inserted, "
+      <> int.to_string(counts.changed)
+      <> " changed, "
+      <> int.to_string(counts.retired)
+      <> " retired, "
+      <> int.to_string(counts.unchanged)
+      <> " unchanged",
+  ]
+  let each = case list_all {
+    False -> []
+    True ->
+      list.map(done.plan.outcomes, fn(outcome) {
+        case outcome {
+          retail_giver_spawn.Stands(quest_id:, creature_id:) ->
+            "quest "
+            <> int.to_string(quest_id)
+            <> ": "
+            <> giver_class.standing_label(mark: retail_giver_spawn.quest_mark(
+              stands:,
+              quest_id:,
+            ))
+            <> " (creature "
+            <> int.to_string(creature_id)
+            <> ")"
+          retail_giver_spawn.LeftOut(quest_id:, why:) ->
+            "quest "
+            <> int.to_string(quest_id)
+            <> ": left out, "
+            <> giver_class.reason_label(why:)
+        }
+      })
+  }
+  string.join(list.flatten([rows, each]), "\n")
+}

@@ -53,6 +53,13 @@
 //// gives the item for, and, apart, the objectives whose item has no Item2 row, a harvest node,
 //// a salvage result, another quest's reward, a retail record or no source at all.
 ////
+//// It then counts the quests a creature gives that no stored spawn row serves by what the
+//// retail quest giver import's rule does for each (tools/coverage/giver_class): the quests whose
+//// giver stands at its page's first listed location (split by whether the page lists several, a
+//// server guess), and the rest by the first reason that holds.
+//// It is a dry run over the play database and Jabbithole's local record
+//// (`GENESIS_JABBITHOLE_DIR`), and says what it lacks when either cannot be read.
+////
 //// It then lists the spells the reached spells' tooltips name that no row reaches, with the
 //// server's Proxies (the play database's server_proxy table) planted into the trees, and a
 //// count line under the totals (tools/coverage/named_unreached). A play database,
@@ -79,6 +86,7 @@
 //// tables and are not part of `./check`: whoever changes the measure runs them
 //// with `gleam test -- --tag coverage`.
 
+import envoy
 import genesis_prime/character/quest/click_objective
 import genesis_prime/character/quest/kill_objective
 import genesis_prime/character/quest/virtual_pane
@@ -129,6 +137,7 @@ import tools/coverage/collect_class
 import tools/coverage/creature_set_reach
 import tools/coverage/engine
 import tools/coverage/gaps
+import tools/coverage/giver_class
 import tools/coverage/item_use
 import tools/coverage/loot
 import tools/coverage/measurement.{type Measurement, Measured}
@@ -140,6 +149,8 @@ import tools/coverage/starting_ability
 import tools/coverage/virtual_class
 import tools/dev_database
 import tools/dev_exit
+import tools/retail_giver_import.{DryRun}
+import tools/retail_giver_spawn
 import tools/table_folder
 import tools/tooltip_token
 
@@ -168,6 +179,7 @@ pub fn main() -> Nil {
       let collect_placement = collect_placement_coverage(tables:)
       let receiver_placement = receiver_placement_coverage(tables:)
       let virtual_coverage = virtual_pane_coverage(tables:)
+      let giver_standing = giver_standing_coverage(tables:)
       io.println(checklist.totals(measurements))
       io.println("")
       io.println(case named {
@@ -198,6 +210,8 @@ pub fn main() -> Nil {
       io.println(collect_placement)
       io.println("")
       io.println(receiver_placement)
+      io.println("")
+      io.println(giver_standing)
       io.println("")
       io.println(virtual_coverage)
       io.println("")
@@ -767,6 +781,69 @@ fn collect_placement_coverage(tables tables: store.Tables) -> String {
     tables:,
     stored: rows,
   ))
+}
+
+/// What the retail giver import's rule does for each quest a creature gives that no stored spawn
+/// row serves: the counts of a dry run over the play database and the record in
+/// `$GENESIS_JABBITHOLE_DIR`, or why it cannot be measured.
+fn giver_standing_coverage(tables tables: store.Tables) -> String {
+  let measured = {
+    use folder <- result.try(
+      envoy.get("GENESIS_JABBITHOLE_DIR")
+      |> result.replace_error(
+        "needs GENESIS_JABBITHOLE_DIR, the folder of Jabbithole's npcs.jsonl",
+      ),
+    )
+    let file = folder <> "/npcs.jsonl"
+    use text <- result.try(
+      simplifile.read(file)
+      |> result.map_error(fn(error) {
+        "could not read " <> file <> ": " <> simplifile.describe_error(error)
+      }),
+    )
+    use db <- result.try(
+      dev_database.connect()
+      |> result.map_error(fn(failure) {
+        "needs the play database: "
+        <> dev_database.describe(failure, "read the spawns")
+      }),
+    )
+    use context <- result.try(
+      retail_giver_import.read_context(
+        tables:,
+        language_file: table_folder.language_path(),
+        folder: table_folder.terrain_path(),
+      )
+      |> result.map_error(fn(failure) { "could not run: " <> failure.reason }),
+    )
+    use done <- result.map(
+      retail_giver_import.run(
+        db:,
+        text:,
+        file:,
+        file_size: retail_giver_import.size_of,
+        context:,
+        mode: DryRun,
+      )
+      |> result.map_error(fn(failure) {
+        "could not run: " <> retail_giver_import.describe(failure:)
+      }),
+    )
+    string.join(
+      [
+        giver_class.render(
+          counts: retail_giver_spawn.counts(outcomes: done.plan.outcomes),
+          stands: done.plan.stands,
+        ),
+        giver_class.render_namesakes(namesakes: done.namesakes, list_all: False),
+      ],
+      "\n",
+    )
+  }
+  case measured {
+    Ok(rendered) -> rendered
+    Error(why) -> "The quest giver measure " <> why
+  }
 }
 
 /// What the server counts of the type 32 objectives no creature links, over the creatures that

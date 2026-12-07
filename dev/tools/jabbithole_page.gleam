@@ -38,13 +38,22 @@ pub fn describe(refusal refusal: Refusal) -> String {
   "npcs.jsonl line " <> int.to_string(refusal.line) <> ": " <> refusal.why
 }
 
-/// A line as parsed: its page and whether it is a variant of the creature.
-type Parsed {
-  Parsed(page: Page, variant: Option(String))
-}
-
 /// Parses the file's text, giving the plain pages that list spells.
 pub fn read(text text: String) -> Result(List(Page), Refusal) {
+  read_pages(text:, decoder: parsed_decoder(), wanted: fn(page: Page) {
+    page.abilities != []
+  })
+}
+
+/// Parses the file's text with `decoder`, which gives a line's page and whether the line is a
+/// variant of the creature, and keeps the pages of the plain version for which `wanted` holds.
+/// A line that is not JSON, or lacks a field `decoder` needs, refuses the whole file naming its
+/// line.
+pub fn read_pages(
+  text text: String,
+  decoder decoder: decode.Decoder(#(page, Option(String))),
+  wanted wanted: fn(page) -> Bool,
+) -> Result(List(page), Refusal) {
   string.split(text, "\n")
   |> list.index_map(fn(line, index) { #(index + 1, line) })
   |> list.try_fold([], fn(pages, numbered) {
@@ -52,14 +61,14 @@ pub fn read(text text: String) -> Result(List(Page), Refusal) {
     case string.trim(line) {
       "" -> Ok(pages)
       line ->
-        case json.parse(line, parsed_decoder()) {
+        case json.parse(line, decoder) {
           Error(error) -> Error(Refusal(line: number, why: why(error)))
-          Ok(Parsed(page:, variant: None)) ->
-            case page.abilities {
-              [] -> Ok(pages)
-              [_, ..] -> Ok([page, ..pages])
+          Ok(#(page, None)) ->
+            case wanted(page) {
+              True -> Ok([page, ..pages])
+              False -> Ok(pages)
             }
-          Ok(Parsed(variant: Some(_), ..)) -> Ok(pages)
+          Ok(#(_, Some(_))) -> Ok(pages)
         }
     }
   })
@@ -89,7 +98,7 @@ pub fn why(error: json.DecodeError) -> String {
   }
 }
 
-fn parsed_decoder() -> decode.Decoder(Parsed) {
+fn parsed_decoder() -> decode.Decoder(#(Page, Option(String))) {
   use zone <- decode.field("zone", decode.int)
   use variant <- decode.field("variant", decode.optional(decode.string))
   use name <- decode.field("name", decode.string)
@@ -99,9 +108,9 @@ fn parsed_decoder() -> decode.Decoder(Parsed) {
     [],
     decode.list(rows_decoder()),
   ))
-  decode.success(Parsed(
-    page: Page(zone:, name:, url:, abilities: list.flatten(tables)),
-    variant:,
+  decode.success(#(
+    Page(zone:, name:, url:, abilities: list.flatten(tables)),
+    variant,
   ))
 }
 

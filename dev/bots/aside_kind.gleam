@@ -1,0 +1,88 @@
+//// Why the bot set a quest aside, as a closed value: the baseline records it beside the words,
+//// and the bot measure ranks the kinds by the rows each blocks.
+////
+//// ```
+//// quest_plan.Reason ─▶ kind ─┐
+//// tutorial_bot.Stop ─▶ kind ─┴▶ quest_plan.Aside ─▶ baseline entry ─▶ bot_measure.blocked_by
+//// ```
+////
+//// - A kind names the symptom, not a cause the evidence has not settled: a creature none of
+////   whose units stands in sight (`NoUnitStands`) may have more than one cause, and all are
+////   one kind.
+//// - A kind has one name, which the baseline writes and reads back (`name`, `named`).
+
+import gleam/list
+
+/// What kept a quest from being played.
+pub type Kind {
+  /// No creature gives the quest.
+  NoGiver
+  /// A slot's objective is of a type the bot has no action for.
+  UnhandledObjective
+  /// A collect slot's item has no source the server gives.
+  NoCollectSource
+  /// A checklist slot has no creature the bot can press for the server to count.
+  NoChecklistWay
+  /// A type 32 slot no creature links, and no kill of a creature of its pane counts.
+  NoVirtualWay
+  /// A type 5 slot the server holds open, which no action of the bot finishes.
+  HeldObjective
+  /// A tool slot whose reward pane lists no creature the bot can name a unit of.
+  NoToolUnit
+  /// The client's tables hold no row of the quest, or of one of its objectives.
+  UnknownQuest
+  /// No terminal of the departure's group lands where the bot's receiver is.
+  NoTerminal
+  /// A quest that completes without being taken has no creature that receives it.
+  NoReceiver
+  /// A creature the quest needs has no spawn row in the landing world's data.
+  NoSpawnRow
+  /// No unit of a creature the quest needs stands within sight of its spawn rows' places the
+  /// bot went to.
+  NoUnitStands
+  /// A step past the landing could not go on and names no evidence.
+  StuckAfterTheLanding
+}
+
+/// Every kind, once.
+pub fn all() -> List(Kind) {
+  [
+    NoGiver,
+    UnhandledObjective,
+    NoCollectSource,
+    NoChecklistWay,
+    NoVirtualWay,
+    HeldObjective,
+    NoToolUnit,
+    UnknownQuest,
+    NoTerminal,
+    NoReceiver,
+    NoSpawnRow,
+    NoUnitStands,
+    StuckAfterTheLanding,
+  ]
+}
+
+/// The kind's name, as a baseline entry and a ranking line print it.
+pub fn name(kind kind: Kind) -> String {
+  case kind {
+    NoGiver -> "no_giver"
+    UnhandledObjective -> "unhandled_objective"
+    NoCollectSource -> "no_collect_source"
+    NoChecklistWay -> "no_checklist_way"
+    NoVirtualWay -> "no_virtual_way"
+    HeldObjective -> "held_objective"
+    NoToolUnit -> "no_tool_unit"
+    UnknownQuest -> "unknown_quest"
+    NoTerminal -> "no_terminal"
+    NoReceiver -> "no_receiver"
+    NoSpawnRow -> "no_spawn_row"
+    NoUnitStands -> "no_unit_stands"
+    StuckAfterTheLanding -> "stuck_after_the_landing"
+  }
+}
+
+/// The kind of this name, or none for a name no kind has.
+pub fn named(name text: String) -> Result(Kind, Nil) {
+  list.find(all(), fn(kind) { name(kind:) == text })
+}

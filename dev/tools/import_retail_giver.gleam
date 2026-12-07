@@ -1,0 +1,118 @@
+//// Stands the quest givers the world database does not place at the retail record's position, as
+//// rows of the spawn table of source `retail_record` (`tools/retail_giver_spawn` is the rule,
+//// `tools/retail_giver_import` the writer).
+////
+//// `gleam run -m tools/import_retail_giver -- [--list] [--dry-run] [--accept-smaller-read]`
+////
+//// It reads
+//// - `npcs.jsonl` in `$GENESIS_JABBITHOLE_DIR` (Jabbithole's local record, never
+////   committed; the tool refuses to run with the variable unset);
+//// - the client's tables (`$GENESIS_TABLE_DIR`, else `GENESIS_HOME`/tables, else
+////   `~/.genesis-prime/tables`), `en-US.bin` (`$GENESIS_CLIENT_FILES_DIR`, else
+////   `GENESIS_HOME`/client-files, else `~/.genesis-prime/client-files`) and the ground files
+////   (`$GENESIS_TERRAIN_DIR`, else `GENESIS_HOME`/terrain, else `~/.genesis-prime/terrain`);
+//// - from the database the server uses (PGHOST, PGPORT, PGUSER, PGPASSWORD and
+////   PGDATABASE): the spawn rows the import of the world database wrote (run
+////   `tools/import_world_data` first) and the rows it owns.
+////
+//// What it writes, retires and refuses is `tools/retail_giver_import`'s header. `--list` prints,
+//// with the namesake counts, a line for each creature written at a place with another creature
+//// of its name, and after the counts each quest with what became of it; `--dry-run` writes nothing;
+//// `--accept-smaller-read` lets a read under half of the active rows through. It never runs on a
+//// database it is not pointed at: point PGDATABASE at the database to change.
+
+import argv
+import envoy
+import genesis_prime/data/table/loader/store
+import genesis_prime/root/table_loader/table
+import gleam/list
+import gleam/result
+import simplifile
+import tools/dev_database
+import tools/retail_giver_import.{DryRun, Write}
+import tools/table_folder
+
+/// Why the command did not finish.
+type Failure {
+  /// `GENESIS_JABBITHOLE_DIR` is not set.
+  NoRecord
+  /// A file could not be read.
+  Unreadable(file: String, reason: String)
+  /// The client's tables did not load.
+  TablesUnreadable(error: store.LoadError)
+  /// The client's text or ground could not be read.
+  ContextUnreadable(failure: retail_giver_import.ContextFailure)
+  /// The run did not finish.
+  Run(failure: retail_giver_import.Failure)
+  /// The database could not be reached.
+  Database(failure: dev_database.Failure)
+}
+
+pub fn main() -> Nil {
+  dev_database.finish(result: run(), describe:)
+}
+
+fn run() -> Result(String, Failure) {
+  let arguments = argv.load().arguments
+  let list_all = list.contains(arguments, "--list")
+  let dry_run = list.contains(arguments, "--dry-run")
+  let mode = case dry_run {
+    True -> DryRun
+    False ->
+      Write(accept_smaller: list.contains(arguments, "--accept-smaller-read"))
+  }
+  use folder <- result.try(
+    envoy.get("GENESIS_JABBITHOLE_DIR") |> result.replace_error(NoRecord),
+  )
+  let file = folder <> "/npcs.jsonl"
+  use text <- result.try(
+    simplifile.read(file)
+    |> result.map_error(fn(error) {
+      Unreadable(file:, reason: simplifile.describe_error(error))
+    }),
+  )
+  use db <- result.try(dev_database.connect() |> result.map_error(Database))
+  use tables <- result.try(
+    table.read(from: table_folder.path()) |> result.map_error(TablesUnreadable),
+  )
+  use context <- result.try(
+    retail_giver_import.read_context(
+      tables:,
+      language_file: table_folder.language_path(),
+      folder: table_folder.terrain_path(),
+    )
+    |> result.map_error(ContextUnreadable),
+  )
+  use done <- result.map(
+    retail_giver_import.run(
+      db:,
+      text:,
+      file:,
+      file_size: retail_giver_import.size_of,
+      context:,
+      mode:,
+    )
+    |> result.map_error(Run),
+  )
+  retail_giver_import.report(done:, list_all:, dry_run:)
+}
+
+fn describe(failure failure: Failure) -> String {
+  case failure {
+    NoRecord ->
+      "GENESIS_JABBITHOLE_DIR is not set: it names the folder that holds Jabbithole's npcs.jsonl"
+    Unreadable(file:, reason:) ->
+      "the file " <> file <> " could not be read: " <> reason
+    TablesUnreadable(error:) ->
+      "the client's tables did not load from "
+      <> table_folder.path()
+      <> ": "
+      <> store.describe(error)
+      <> "; run python3.13 -I scripts/setup/extract_tables.py"
+    ContextUnreadable(failure:) ->
+      failure.reason
+      <> ": nothing was written; the ground files come from python3.13 -I scripts/data/terrain_extract.py"
+    Run(failure:) -> retail_giver_import.describe(failure:)
+    Database(failure:) -> dev_database.describe(failure, "read the spawn rows")
+  }
+}

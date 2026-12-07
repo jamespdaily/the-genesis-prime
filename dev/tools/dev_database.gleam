@@ -96,6 +96,24 @@ pub fn transaction(
   work work: fn(pog.Connection) -> Result(value, error),
 ) -> Result(value, TransactionFailure(error))
 
+/// The error a transaction that did not commit is, for a tool whose error type has a case that
+/// holds a database failure (`wrap`): the work's own error as it is, and each of the other
+/// causes as the database failure it is.
+pub fn error_of(
+  failure failure: TransactionFailure(error),
+  wrap wrap: fn(Failure) -> error,
+) -> error {
+  case failure {
+    Undone(error:) -> error
+    NoConnection -> wrap(DatabaseDown)
+    Failed(error:) -> wrap(failure_of(error:))
+    NotAPool ->
+      wrap(NotChanged(
+        "the import needs a pool of connections, not one connection",
+      ))
+  }
+}
+
 /// A sentence that says why a query failed; `change` is what the tool tried,
 /// as in "add the account".
 pub fn describe(failure failure: Failure, change change: String) -> String {

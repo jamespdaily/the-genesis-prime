@@ -5,6 +5,9 @@
 ////   are 14 bits; a stat index is 5 bits; a position and a rotation are 32-bit
 ////   floats the client places the unit by, so NaN and the infinities are refused
 ////   (as migration 0007 refuses them for a character's place).
+//// - The location mark (migration 0070): a quest giver import stands a creature at the first of
+////   the N locations its retail page lists and records N when it is two or more; only a row a
+////   run wrote may hold it.
 //// - The design of the world spawns (the Design artifact of issue 375, section
 ////   0): a row of the world database names its row in the file and any other row
 ////   has a source that is a content source; a source row is in the table once;
@@ -181,4 +184,65 @@ pub fn the_daguns_of_migration_0008_are_27_server_choices_test() -> Nil {
     as "the query ran"
   assert string.trim(output) == "27|73465|73465|1442|26578"
     as "27 Virtual Defense Daguns (Creature2 73465), faction 1442 (Creature2.factionId), display 26578 (Creature2DisplayGroupEntry 27216)"
+}
+
+/// The statement that plants a run of the quest giver import, the row a run's spawn row names.
+const planted_run =
+  "insert into retail_giver_import (input_sha256, rows_added, rows_retired, rows_kept) values (repeat('a', 64), 1, 0, 0)"
+
+/// The columns of a row a run wrote, as the quest giver import writes it, with this location
+/// count.
+fn run_row_with(count count: String) -> String {
+  insert_with([
+    #("source", "'retail_record'"),
+    #("source_row", "null"),
+    #("import_id", "(select max(id) from retail_giver_import)"),
+    #("page_url", "'http://www.jabbithole.com/npcs/hollow-warden-300'"),
+    #("captured", "'20170902095552'"),
+    #("location_guess_of", count),
+  ])
+}
+
+pub fn a_location_count_of_one_zero_or_below_is_refused_by_its_check_test() -> Nil {
+  use <- owned_test.run(120_000)
+  list.each(["1", "0", "-3"], fn(count) {
+    assert_refused_by(
+      statement: planted_run <> "; " <> run_row_with(count:),
+      constraint: "spawn_a_location_guess_is_two_or_more",
+    )
+  })
+  // a count of two is the least a page of several locations gives, and is kept
+  let database = database_support.new_database(on: database_support.shared())
+  content_support.change(
+    database:,
+    sql: planted_run <> "; " <> run_row_with(count: "2"),
+  )
+  assert content_support.count(
+      database:,
+      sql: "select count(*) from spawn where location_guess_of = 2",
+    )
+    == 1
+    as "a row of a run with the count 2 is accepted"
+}
+
+pub fn a_location_count_on_a_row_no_run_wrote_is_refused_by_its_own_check_test() -> Nil {
+  use <- owned_test.run(120_000)
+  list.each(
+    [
+      // a row of the world database
+      [#("location_guess_of", "3")],
+      // a row written by hand
+      [
+        #("source", "'server_choice'"),
+        #("source_row", "null"),
+        #("location_guess_of", "3"),
+      ],
+    ],
+    fn(changes) {
+      assert_refused_by(
+        statement: insert_with(changes),
+        constraint: "spawn_only_a_run_row_has_a_location_guess",
+      )
+    },
+  )
 }
