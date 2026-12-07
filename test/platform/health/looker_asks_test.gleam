@@ -23,7 +23,7 @@ import genesis_prime/platform/health/health.{
   Deadline, ForAnswers, ForListing, LookSettings,
 }
 import genesis_prime/platform/health/look.{
-  EndedBeforeAnswer, MapEntry, NotAnswering, Totals,
+  Answered, EndedBeforeAnswer, MapEntry, NotAnswering, Totals,
 }
 import gleam/erlang/atom
 import gleam/erlang/process
@@ -93,6 +93,41 @@ pub fn a_tick_asks_each_listed_map_once_through_the_subject_the_listing_gave_and
       as "the first stand-in took exactly one Look"
     assert look_support.looks_taken(second) == [1]
       as "the second stand-in took exactly one Look"
+  })
+}
+
+pub fn a_tick_writes_the_spawns_of_an_answer_in_the_order_of_their_ids_when_the_map_answers_in_another_order_test() -> Nil {
+  use <- owned_test.run(30_000)
+  recording_support.in_folder(fn(folder) {
+    let rig = look_support.rig(folder:)
+    let standin =
+      look_support.standin_with_spawns(map: ship, incarnation: 2, spawn_ids: [
+        30,
+        5,
+        12,
+        1,
+        99,
+        7,
+      ])
+    look_support.give_listing(rig, [standin])
+    let #(_looker, _ticks) = look_support.start(rig)
+    let written = look_support.record(rig, seq: 1, generation: 1)
+    let assert Some([MapEntry(map: _, outcome: Answered(spawns:, ..))]) =
+      written.maps
+      as "the one listed map answered"
+    assert list.map(spawns, fn(spawn) { #(spawn.id, spawn.x) })
+      == [
+        #(1, 100.0),
+        #(5, 500.0),
+        #(7, 700.0),
+        #(12, 1200.0),
+        #(30, 3000.0),
+        #(99, 9900.0),
+      ]
+      as "the file lists the six spawns in ascending order of their ids, each at the place its own id gave it, though the map answered 30, 5, 12, 1, 99, 7"
+    assert written.totals.spawns == 6 as "the totals count the six spawns once"
+    assert look_support.looks_taken(standin) == [1]
+      as "the stand-in took the one Look of the tick"
   })
 }
 

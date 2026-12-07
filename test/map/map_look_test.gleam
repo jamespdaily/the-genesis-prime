@@ -10,6 +10,10 @@
 //// - The doc comment of `unit_address.compare`: addresses are ordered by their rank, the
 ////   number of the connection that joined, so the player of connection 2 comes before the
 ////   player of connection 5 whichever joined first.
+//// - The issue that moved the order of the spawns out of the map: the map gives its spawns in
+////   the order it holds them, and the looker orders them for the look file
+////   (`look.assemble`). Sorting them in the map cost 4,952 us of the 7,160 us the rule takes
+////   for one look of 26,977 spawns.
 //// - The inputs of each test: the places the joins and moves carry, the spawns the map is
 ////   made with (`spawn_support.battle_beast`) and the incarnation the map is run as.
 
@@ -22,12 +26,15 @@ import genesis_prime/map/message.{
 import genesis_prime/platform/step/step.{
   type QuietServiceStep, Asked, CallerId, OwnEvent,
 }
+import gleam/dict
 import gleam/int
 import gleam/list
+import gleam/set
 import map/map_support
 import shared/creature/spawn_support
 import support/connection_rule_support as support
 import support/map_spawn_support as spawns
+import support/number_support
 import tools/owned_test
 
 /// The caller of every look in these tests.
@@ -185,4 +192,28 @@ pub fn a_look_of_forty_players_lists_forty_and_none_twice_test() -> Nil {
     )
     == 40
     as "no address twice"
+}
+
+pub fn a_look_of_a_hundred_spawns_lists_each_one_that_has_a_creature_once_and_does_not_sort_them_by_id_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let numbers = number_support.counting(from: 1, count: 100)
+  let ids = list.map(numbers, SpawnId)
+  let state =
+    spawns.started_with_spawns(
+      spawns: list.map(numbers, fn(number) {
+        spawn_support.battle_beast(number:, x: 0.0)
+      }),
+    )
+  let #(state, _) = spawns.join(state:, at_ms: 6000, connection: 1, x: 0.0)
+  let held_order =
+    dict.keys(dict.from_list(list.map(ids, fn(id) { #(id, Nil) })))
+  assert held_order != ids
+    as "control: a Dict of 100 ids lists them in the order of their hashes, which is not the order of the ids, so a look in the order of the ids was sorted"
+  let #(_, taken) = look(state)
+  let listed = list.map(the_look(taken).spawns, fn(spawn) { spawn.spawn })
+  assert list.length(listed) == 100
+    && set.from_list(listed) == set.from_list(ids)
+    as "each of the 100 spawns that has a creature is in the look once"
+  assert listed == held_order
+    as "the map gives its spawns in the order it holds them, and sorts none: the order of the file is made outside the map"
 }

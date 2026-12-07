@@ -17,11 +17,15 @@
 ////   answer into these.
 //// - No player name is in the look. A map that did not answer, or ended, carries no players
 ////   and no spawns, and its JSON object has no `players` or `spawns` key at all.
+//// - The spawns of each answered map are in ascending order of their ids, whatever order the map
+////   gave them in: `assemble` puts them in order, so the file is the same on every run and the
+////   map does no sorting for it. `decode` does not check the order.
 
 import genesis_prime/data/gap
 import genesis_prime/platform/address/map_id.{type MapId, MapId}
 import genesis_prime/platform/health/report
 import gleam/dynamic/decode
+import gleam/int
 import gleam/json.{type Json}
 import gleam/list
 import gleam/option.{type Option}
@@ -61,8 +65,9 @@ pub type MapEntry {
 
 /// How a map took the look.
 pub type Outcome {
-  /// The map answered: which run it is, each player in it (walkers included) and each of its
-  /// spawns that is not dormant.
+  /// The map answered: which run it is, each player in it (walkers included, in the order the
+  /// map gave them) and each of its spawns that is not dormant (in ascending order of their ids
+  /// once assembled).
   Answered(incarnation: Int, players: List(Player), spawns: List(Spawn))
   /// The map did not answer by the deadline, or answered late, and its late answer was dropped.
   NotAnswering
@@ -107,7 +112,9 @@ pub type Totals {
   )
 }
 
-/// The look of one collection: the listing is `Error(Nil)` when the registry gave no list.
+/// The look of one collection: the listing is `Error(Nil)` when the registry gave no list. The
+/// spawns of each answered map are put in ascending order of their ids; the players, the order of
+/// the maps and the maps that did not answer are as given.
 pub fn assemble(
   seq seq: Int,
   generation generation: Int,
@@ -115,7 +122,9 @@ pub fn assemble(
   ended_ms ended_ms: Int,
   listing listing: Result(List(MapEntry), Nil),
 ) -> Look {
-  let maps = option.from_result(listing)
+  let maps =
+    option.from_result(listing)
+    |> option.map(list.map(_, with_spawns_in_order))
   Look(
     seq:,
     generation:,
@@ -125,6 +134,25 @@ pub fn assemble(
     maps:,
     totals: totals_of(option.unwrap(maps, [])),
   )
+}
+
+/// The entry with the spawns of an answered map in ascending order of their ids; an entry of a map
+/// that did not answer as it is.
+fn with_spawns_in_order(entry: MapEntry) -> MapEntry {
+  case entry.outcome {
+    Answered(incarnation:, players:, spawns:) ->
+      MapEntry(
+        ..entry,
+        outcome: Answered(
+          incarnation:,
+          players:,
+          spawns: list.sort(spawns, fn(first, second) {
+            int.compare(first.id, second.id)
+          }),
+        ),
+      )
+    NotAnswering | EndedBeforeAnswer -> entry
+  }
 }
 
 /// The totals of the maps: a map that did not answer counts once, as what it was, and adds no

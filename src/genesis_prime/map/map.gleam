@@ -1258,7 +1258,8 @@ pub fn step(
 
 /// A look: the map and the run it is, each player at the place its last move gave it, in the
 /// order of their addresses, and each spawn that is not dormant at its home place with the word for
-/// its state, in the order of the ids. A read: no creature is asked and the state is as it was.
+/// its state, in the order the map holds them (the order of the look file is made where the look
+/// is assembled, outside the map). A read: no creature is asked and the state is as it was.
 fn looked(
   state state: State,
   caller caller: CallerId,
@@ -1269,7 +1270,6 @@ fn looked(
     })
   let spawns =
     dict.to_list(state.spawns)
-    |> list.sort(fn(first, second) { compare_spawns(first.0, second.0) })
     |> list.map(fn(entry) {
       SpawnLook(
         spawn: entry.0,
