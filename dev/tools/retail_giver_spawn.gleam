@@ -18,14 +18,15 @@
 //// ```
 ////
 //// - **A name and a map join a giver to a page.** The giver's name text, trimmed and lower-cased,
-////   equals a plain page's name, and the page's first location is on the map named as the
-////   quest's zone. A page lists several locations when the creature stands in several places;
-////   the first is the one taken and the stand says "location 1 of N".
+////   equals a plain page's name, and the page's place (`jabbithole_location.position`, the first
+////   location a page lists) is on the map named as the quest's zone. A page lists several
+////   locations when the creature stands in several places; the stand holds how many the page
+////   lists.
 //// - **A map is tied to a world by creatures the world database stands.** A creature with a
 ////   stored row of unit type 0 whose name has exactly one page, of exactly one location, ties the
 ////   page's map to the world of its nearest stored row when that row is within 25 units of the
-////   page's position in x and z. A map every such creature ties to the one world is tied; a map
-////   two worlds claim, or none does, is not.
+////   page's position in the x-z plane. A map every such creature ties to the one world is tied;
+////   a map two worlds claim, or none does, is not.
 //// - **The height is the ground's, the facing a guess.** The page has no y and no facing, so the
 ////   row stands at the terrain's height at the place (building floors are not read) and faces
 ////   yaw 0, which the row marks a guess (`facing_guess`). A place with no ground read leaves the
@@ -36,10 +37,22 @@
 ////   at one place are one row.
 
 import genesis_prime/data/table/creature2.{type Creature2}
+import genesis_prime/data/world/spawn_id.{SpawnId}
+import genesis_prime/data/world/start_place
 import genesis_prime/data/world/terrain.{type Ground}
 import genesis_prime/shared/creature/creature_faction.{type Factions}
+import genesis_prime/shared/creature/creature_quest
 import genesis_prime/shared/creature/spawn.{type Looks, type Row}
+import gleam/bool
 import gleam/dict.{type Dict}
+import gleam/float
+import gleam/int
+import gleam/list
+import gleam/option.{None}
+import gleam/order
+import gleam/result
+import gleam/set
+import gleam/string
 import tools/jabbithole_location.{type Location, type Page}
 
 /// A quest a creature gives: its Quest2 id, the WorldZone it is in (0 when it names none) with
@@ -106,26 +119,319 @@ pub type Plan {
   Plan(outcomes: List(Outcome), stands: List(Stand))
 }
 
+/// How near, in the x-z plane, a stored row must be to a page's position to confirm it, and how
+/// near a creature of the giver's name must stand to be a namesake: 25 units.
+const near = 25.0
+
+/// A page that joins a giver: the giver creature, the page and the place it gives.
+type Hit {
+  Hit(creature_id: Int, page: Page, location: Location)
+}
+
+/// A quest whose giver stands: the quest, the hit its giver joined, the world its map is tied to
+/// and the ground's height at the place.
+type Candidate {
+  Candidate(quest: Quest, hit: Hit, world_id: Int, height: Float)
+}
+
 /// The worlds the stands of these inputs may be in, which are the worlds a map is tied to: the
 /// grounds the shell reads.
-pub fn worlds(inputs _inputs: Inputs) -> List(Int) {
-  []
+pub fn worlds(inputs inputs: Inputs) -> List(Int) {
+  ties(inputs:, by_name: pages_by_name(pages: inputs.pages))
+  |> dict.values
+  |> list.unique
+  |> list.sort(int.compare)
 }
 
 /// The plan for these inputs.
-pub fn plan(inputs _inputs: Inputs) -> Plan {
-  Plan(outcomes: [], stands: [])
+pub fn plan(inputs inputs: Inputs) -> Plan {
+  let by_name = pages_by_name(pages: inputs.pages)
+  let ties = ties(inputs:, by_name:)
+  let served =
+    set.from_list(list.map(inputs.stored, fn(stored) { stored.creature_id }))
+  let judged =
+    list.sort(inputs.quests, fn(one, other) { int.compare(one.id, other.id) })
+    |> list.filter(fn(quest) {
+      !list.any(quest.givers, fn(creature_id) {
+        set.contains(served, creature_id)
+      })
+    })
+    |> list.map(fn(quest) { #(quest, judge(inputs:, by_name:, ties:, quest:)) })
+  let outcomes =
+    list.map(judged, fn(held) {
+      case held.1 {
+        Ok(candidate) ->
+          Stands(quest_id: held.0.id, creature_id: candidate.hit.creature_id)
+        Error(why) -> LeftOut(quest_id: held.0.id, why:)
+      }
+    })
+  let stands =
+    list.filter_map(judged, fn(held) { held.1 })
+    |> list.sort(compare_places)
+    |> list.chunk(place_of)
+    |> list.map(fn(group) { stand_of(inputs:, group:) })
+  Plan(outcomes:, stands:)
+}
+
+/// The plain pages by their name, trimmed and lower-cased, in the order of the file. A page with
+/// no name text is not indexed: no creature's name is empty.
+fn pages_by_name(pages pages: List(Page)) -> Dict(String, List(Page)) {
+  list.fold(list.reverse(pages), dict.new(), fn(index, page) {
+    case normal(page.name) {
+      "" -> index
+      name ->
+        dict.upsert(index, name, fn(held) { [page, ..option.unwrap(held, [])] })
+    }
+  })
+}
+
+/// A name as the join compares it: trimmed and lower-cased.
+fn normal(text: String) -> String {
+  string.trim(text) |> string.lowercase
+}
+
+/// The name of a creature as the join compares it: empty for a creature with no Creature2 row
+/// or no name text, which no page's name matches.
+fn name_of(inputs inputs: Inputs, creature_id creature_id: Int) -> String {
+  case dict.has_key(inputs.creatures, creature_id) {
+    False -> ""
+    True ->
+      dict.get(inputs.names, creature_id)
+      |> result.map(normal)
+      |> result.unwrap("")
+  }
+}
+
+/// Whether two places of one world are within `near` units of each other in x and z.
+fn is_near(x x: Float, z z: Float, of other: Stored) -> Bool {
+  let across = x -. other.x
+  let down = z -. other.z
+  across *. across +. down *. down <=. near *. near
+}
+
+/// The map names tied to a world, by the map name trimmed and lower-cased. A creature with a
+/// stored row of unit type 0 whose name has exactly one page, of exactly one location, ties
+/// that location's map to the world of its nearest stored row when the row is within `near`
+/// units of the location. A map claimed by one world only is tied.
+fn ties(
+  inputs inputs: Inputs,
+  by_name by_name: Dict(String, List(Page)),
+) -> Dict(String, Int) {
+  let claims =
+    list.filter(inputs.stored, fn(stored) {
+      stored.entity_type == 0 && stored.world_id != 0
+    })
+    |> list.group(fn(stored) { stored.creature_id })
+    |> dict.to_list
+    |> list.filter_map(fn(entry) {
+      let #(creature_id, rows) = entry
+      case dict.get(by_name, name_of(inputs:, creature_id:)) {
+        Ok([jabbithole_location.Page(locations: [location], ..)]) ->
+          nearest(rows:, location:)
+          |> result.map(fn(row) { #(normal(location.map), row.world_id) })
+        _ -> Error(Nil)
+      }
+    })
+  list.fold(claims, dict.new(), fn(held, claim) {
+    dict.upsert(held, claim.0, fn(worlds) {
+      set.insert(option.unwrap(worlds, set.new()), claim.1)
+    })
+  })
+  |> dict.to_list
+  |> list.filter_map(fn(entry) {
+    case set.to_list(entry.1) {
+      [world_id] -> Ok(#(entry.0, world_id))
+      _ -> Error(Nil)
+    }
+  })
+  |> dict.from_list
+}
+
+/// The stored row nearest the location, when it is within `near` units of it.
+fn nearest(
+  rows rows: List(Stored),
+  location location: Location,
+) -> Result(Stored, Nil) {
+  list.reduce(rows, fn(best, row) {
+    case
+      float.compare(
+        squared_distance(row:, location:),
+        squared_distance(row: best, location:),
+      )
+    {
+      order.Lt -> row
+      _ -> best
+    }
+  })
+  |> result.try(fn(row) {
+    case is_near(x: location.x, z: location.z, of: row) {
+      True -> Ok(row)
+      False -> Error(Nil)
+    }
+  })
+}
+
+fn squared_distance(row row: Stored, location location: Location) -> Float {
+  let across = location.x -. row.x
+  let down = location.z -. row.z
+  across *. across +. down *. down
+}
+
+/// What the rule makes of one quest no stored row serves: the candidate, or the first reason
+/// that holds.
+fn judge(
+  inputs inputs: Inputs,
+  by_name by_name: Dict(String, List(Page)),
+  ties ties: Dict(String, Int),
+  quest quest: Quest,
+) -> Result(Candidate, Why) {
+  let zone = normal(quest.zone_name)
+  use <- bool.guard(zone == "", Error(NoZoneName))
+  let hits = hits(inputs:, by_name:, quest:, zone:)
+  use first <- result.try(
+    list.first(hits) |> result.replace_error(NoPageOnTheMap),
+  )
+  use <- bool.guard(
+    one_of(list.map(hits, fn(hit) { hit.creature_id })) |> bool.negate,
+    Error(TwoGiverCreatures),
+  )
+  use <- bool.guard(
+    one_of(list.map(hits, fn(hit) { #(hit.location.x, hit.location.z) }))
+      |> bool.negate,
+    Error(TwoPositions),
+  )
+  use world_id <- result.try(
+    dict.get(ties, zone) |> result.replace_error(MapNotTiedToOneWorld),
+  )
+  use height <- result.map(
+    dict.get(inputs.grounds, world_id)
+    |> result.try(fn(ground) {
+      terrain.height_at(ground:, x: first.location.x, z: first.location.z)
+      |> result.replace_error(Nil)
+    })
+    |> result.replace_error(NoGroundRead),
+  )
+  Candidate(quest:, hit: first, world_id:, height:)
+}
+
+/// Whether the values are one value, however often it is listed.
+fn one_of(values: List(a)) -> Bool {
+  list.length(list.unique(values)) == 1
+}
+
+/// The pages of the quest's givers whose place is on the map the zone names, in the order of
+/// the givers and of the file.
+fn hits(
+  inputs inputs: Inputs,
+  by_name by_name: Dict(String, List(Page)),
+  quest quest: Quest,
+  zone zone: String,
+) -> List(Hit) {
+  list.flat_map(quest.givers, fn(creature_id) {
+    let pages =
+      dict.get(by_name, name_of(inputs:, creature_id:))
+      |> result.unwrap([])
+    list.filter_map(pages, fn(page) {
+      use location <- result.try(jabbithole_location.position(page:))
+      case normal(location.map) == zone {
+        True -> Ok(Hit(creature_id:, page:, location:))
+        False -> Error(Nil)
+      }
+    })
+  })
+}
+
+/// The creature, world and place a candidate stands at.
+fn place_of(candidate: Candidate) -> #(Int, Int, Float, Float) {
+  #(
+    candidate.hit.creature_id,
+    candidate.world_id,
+    candidate.hit.location.x,
+    candidate.hit.location.z,
+  )
+}
+
+fn compare_places(one: Candidate, other: Candidate) -> order.Order {
+  let #(one_creature, one_world, one_x, one_z) = place_of(one)
+  let #(other_creature, other_world, other_x, other_z) = place_of(other)
+  int.compare(one_creature, other_creature)
+  |> order.break_tie(int.compare(one_world, other_world))
+  |> order.break_tie(float.compare(one_x, other_x))
+  |> order.break_tie(float.compare(one_z, other_z))
+}
+
+/// The stand of the candidates that share a creature, world and place, in quest order: the row of
+/// the creature at the place, in the zone of the first quest, at the ground's height, facing
+/// yaw 0.
+fn stand_of(inputs inputs: Inputs, group group: List(Candidate)) -> Stand {
+  let assert [first, ..] = group as "a chunk of candidates is not empty"
+  let assert Ok(creature) = dict.get(inputs.creatures, first.hit.creature_id)
+    as "a hit names a creature with a Creature2 row"
+  let assert Ok(place) =
+    start_place.place(
+      world_id: first.world_id,
+      world_zone_id: first.quest.zone_id,
+      x: first.hit.location.x,
+      y: first.height,
+      z: first.hit.location.z,
+      facing: start_place.unturned,
+    )
+    as "a tied world is never 0"
+  Stand(
+    quests: list.map(group, fn(candidate) { candidate.quest.id }),
+    page: first.hit.page,
+    location: first.hit.location,
+    locations: list.length(first.hit.page.locations),
+    row: spawn.creature_row(
+      looks: inputs.looks,
+      factions: inputs.factions,
+      id: SpawnId(0),
+      creature:,
+      place:,
+      level: None,
+    ),
+  )
 }
 
 /// The quests of the client's tables that a creature gives, with their zones' names: each
-/// Quest2 row some Creature2 row lists in `questIdGiven00` to 24. `zone_names` holds the WorldZone
-/// name texts by zone id.
+/// Quest2 row some Creature2 row lists in `questIdGiven00` to 24. `zone_ids` holds each Quest2
+/// row's WorldZone id (0 when it names none) by quest id and `zone_names` the WorldZone name
+/// texts by zone id; the givers of a quest are in creature id order.
 pub fn quests_of(
-  creatures _creatures: Dict(Int, Creature2),
-  zone_ids _zone_ids: Dict(Int, Int),
-  zone_names _zone_names: Dict(Int, String),
+  creatures creatures: Dict(Int, Creature2),
+  zone_ids zone_ids: Dict(Int, Int),
+  zone_names zone_names: Dict(Int, String),
 ) -> List(Quest) {
-  []
+  let givers =
+    dict.values(creatures)
+    |> list.sort(fn(one, other) { int.compare(one.id, other.id) })
+    |> list.fold(dict.new(), fn(givers, creature) {
+      list.fold(
+        creature_quest.given_quest_ids(creature),
+        givers,
+        fn(givers, quest_id) {
+          case quest_id {
+            0 -> givers
+            _ ->
+              dict.upsert(givers, quest_id, fn(held) {
+                list.append(option.unwrap(held, []), [creature.id])
+              })
+          }
+        },
+      )
+    })
+  dict.to_list(zone_ids)
+  |> list.sort(fn(one, other) { int.compare(one.0, other.0) })
+  |> list.filter_map(fn(entry) {
+    let #(id, zone_id) = entry
+    use givers <- result.map(dict.get(givers, id))
+    Quest(
+      id:,
+      zone_id:,
+      zone_name: dict.get(zone_names, zone_id) |> result.unwrap(""),
+      givers:,
+    )
+  })
 }
 
 /// How many quests were left out for each reason, and how many stand.
@@ -142,18 +448,69 @@ pub type Counts {
 }
 
 /// The counts of these outcomes.
-pub fn counts(outcomes _outcomes: List(Outcome)) -> Counts {
-  Counts(0, 0, 0, 0, 0, 0, 0)
+pub fn counts(outcomes outcomes: List(Outcome)) -> Counts {
+  list.fold(outcomes, Counts(0, 0, 0, 0, 0, 0, 0), fn(counts, outcome) {
+    case outcome {
+      Stands(..) -> Counts(..counts, standing: counts.standing + 1)
+      LeftOut(why: NoZoneName, ..) ->
+        Counts(..counts, no_zone_name: counts.no_zone_name + 1)
+      LeftOut(why: NoPageOnTheMap, ..) ->
+        Counts(..counts, no_page_on_the_map: counts.no_page_on_the_map + 1)
+      LeftOut(why: TwoGiverCreatures, ..) ->
+        Counts(..counts, two_giver_creatures: counts.two_giver_creatures + 1)
+      LeftOut(why: TwoPositions, ..) ->
+        Counts(..counts, two_positions: counts.two_positions + 1)
+      LeftOut(why: MapNotTiedToOneWorld, ..) ->
+        Counts(..counts, map_not_tied: counts.map_not_tied + 1)
+      LeftOut(why: NoGroundRead, ..) ->
+        Counts(..counts, no_ground_read: counts.no_ground_read + 1)
+    }
+  })
 }
 
 /// The creatures a plan's stands have a namesake of: a creature of another id and the same name
-/// text that stands within 25 units in x and z of the stand in the same world, in any stored row
-/// or in another stand, with the quests of the stands.
+/// text that gives or receives a quest and has a stored row, of any unit type, in the same world
+/// within 25 units in x and z of the stand, with the quests of the stands. The player sees two of
+/// them for one quest person.
 pub type Namesakes {
   Namesakes(creatures: List(Int), quests: List(Int))
 }
 
-/// The namesakes of the plan's stands over the inputs' stored rows.
-pub fn namesakes(inputs _inputs: Inputs, plan _plan: Plan) -> Namesakes {
-  Namesakes(creatures: [], quests: [])
+/// The namesakes of the plan's stands over the inputs' stored rows: the creatures and quests in
+/// id order.
+pub fn namesakes(inputs inputs: Inputs, plan plan: Plan) -> Namesakes {
+  let rows_of = list.group(inputs.stored, fn(stored) { stored.creature_id })
+  let named =
+    dict.keys(inputs.names)
+    |> list.filter(fn(creature_id) { name_of(inputs:, creature_id:) != "" })
+    |> list.group(fn(creature_id) { name_of(inputs:, creature_id:) })
+  let crowded =
+    list.filter(plan.stands, fn(stand) {
+      let creature_id = stand.row.creature_id
+      let twins =
+        dict.get(named, name_of(inputs:, creature_id:))
+        |> result.unwrap([])
+        |> list.filter(fn(other) {
+          other != creature_id
+          && dict.get(inputs.creatures, other)
+          |> result.map(creature_quest.gives_or_receives_quest)
+          |> result.unwrap(False)
+        })
+      list.any(twins, fn(other) {
+        dict.get(rows_of, other)
+        |> result.unwrap([])
+        |> list.any(fn(row) {
+          row.world_id == stand.row.world_id
+          && is_near(x: stand.row.x, z: stand.row.z, of: row)
+        })
+      })
+    })
+  Namesakes(
+    creatures: list.map(crowded, fn(stand) { stand.row.creature_id })
+      |> list.unique
+      |> list.sort(int.compare),
+    quests: list.flat_map(crowded, fn(stand) { stand.quests })
+      |> list.unique
+      |> list.sort(int.compare),
+  )
 }

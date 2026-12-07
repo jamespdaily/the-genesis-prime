@@ -6,5 +6,6 @@ select
   count(r.spawn_id)::int as routes
 from spawn as s
 left join spawn_route as r on r.spawn_id = s.id
+where s.retired_by_import is null
 group by s.entity_type
 order by s.entity_type;

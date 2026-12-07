@@ -11,4 +11,5 @@ select
   spawn_route.offset_z
 from spawn_route
 join spawn on spawn.id = spawn_route.spawn_id
+where spawn.retired_by_import is null
 order by spawn_route.spawn_id;
