@@ -401,7 +401,7 @@ pub fn a_record_of_another_version_and_a_health_report_are_no_look_and_a_look_is
   use <- owned_test.run(30_000)
   let look = look_of(Ok(two_answers()))
   let json = json_of(look)
-  let later = string.replace(json, "\"v\":1", "\"v\":" <> "2")
+  let later = string.replace(json, "\"v\":1", "\"v\":2")
   assert later != json as "control: the version is in the text as v:1"
   assert look.version == 1
   assert look.decode(look.encode(look)) == Ok(look)
