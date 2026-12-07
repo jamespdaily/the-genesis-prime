@@ -85,6 +85,30 @@ pub fn confused_standin(
   })
 }
 
+/// A stand-in as `standin` is, that answers each `Look` with no player and the spawns
+/// `spawn_ids` names, in that order and each live, so a test can have a map answer in an order
+/// of its own. A spawn of number `n` stands at x `100.0 * n`, as in the answers of `standin`.
+pub fn standin_with_spawns(
+  map map: MapId,
+  incarnation incarnation: Int,
+  spawn_ids spawn_ids: List(Int),
+) -> Standin {
+  started_standin(map:, incarnation:, answering: fn(_nth) {
+    map_message.Looked(MapLook(
+      map:,
+      incarnation:,
+      players: [],
+      spawns: list.map(spawn_ids, fn(number) {
+        SpawnLook(
+          spawn: SpawnId(number),
+          place: place(map:, x: spawn_x(number), y: spawn_y, z: 0.0),
+          state: SpawnLive,
+        )
+      }),
+    ))
+  })
+}
+
 fn started_standin(
   map map: MapId,
   incarnation incarnation: Int,

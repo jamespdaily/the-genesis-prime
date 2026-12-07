@@ -14,12 +14,14 @@ import genesis_prime/platform/health/report.{Counts, Report}
 import gleam/dict.{type Dict}
 import gleam/dynamic.{type Dynamic}
 import gleam/dynamic/decode
+import gleam/int
 import gleam/json
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/string
 import qcheck
+import support/number_support
 import tools/owned_test
 
 /// A player in the zone 6009 of a world, at a point.
@@ -73,6 +75,42 @@ fn two_answers() -> List(MapEntry) {
       ),
     ),
   ]
+}
+
+/// The same ids in the order a `Dict` of them lists them: the order of their hashes, which is
+/// not the order of their values once a `Dict` holds more than 32 keys, as a map holds its spawns.
+fn a_hundred_ids_in_hash_order(first: Int) -> List(Int) {
+  dict.keys(
+    dict.from_list(
+      list.map(number_support.counting(from: first, count: 100), fn(id) {
+        #(id, Nil)
+      }),
+    ),
+  )
+}
+
+/// The spawn of an id: a place that is its own and a state that alternates, so a spawn moved
+/// without its place or its state is told from one moved whole.
+fn spawn_of(id: Int) -> Spawn {
+  spawn(id, int.to_float(id), 20.5, 30.5, case id % 2 {
+    0 -> Live
+    _ -> Failed
+  })
+}
+
+/// The spawns of the one map that answered with `given`, as a look assembles them.
+fn spawns_after(given: List(Spawn)) -> List(Spawn) {
+  let assert Some([MapEntry(outcome: Answered(spawns:, ..), ..)]) =
+    look_of(
+      Ok([
+        MapEntry(
+          map: MapId(world_id: 3460, instance: 1),
+          outcome: Answered(incarnation: 1, players: [], spawns: given),
+        ),
+      ]),
+    ).maps
+    as "the one map answered"
+  spawns
 }
 
 /// A look of the listing, with fixed counters and times.
@@ -489,6 +527,94 @@ pub fn a_record_whose_totals_are_not_the_sums_of_its_maps_is_no_look_test() -> N
     fn(row) {
       assert look.decode(look.encode(Look(..made, totals: row.1))) == Error(Nil)
         as { "a record with the wrong " <> row.0 <> " total is no look" }
+    },
+  )
+}
+
+// ── The order of the spawns ─────────────────────────────────────────────────
+
+/// Source: the order the look file had when the map sorted its spawns by id (`looked` with
+/// `compare_spawns`, `map.gleam:1271-1272`): the spawns of each answered map are in ascending
+/// order of their ids, whatever order the map answered in. A player's order is the map's
+/// (`unit_address.compare`) and a map that did not answer holds no spawn, so the assembling
+/// changes neither.
+pub fn a_look_gives_the_spawns_of_each_answered_map_in_the_order_of_their_ids_and_leaves_the_players_and_the_other_outcomes_as_they_came_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let first_ids = number_support.counting(from: 1, count: 100)
+  let second_ids = number_support.counting(from: 1001, count: 100)
+  assert a_hundred_ids_in_hash_order(1) != first_ids
+    && a_hundred_ids_in_hash_order(1001) != second_ids
+    as "control: the hash order of each hundred ids is not the order of the ids"
+  let players = [
+    player(1, 5, 10.5, 20.5, 30.5),
+    player(2, 2, 11.5, 21.5, 31.5),
+  ]
+  let first = MapId(world_id: 3460, instance: 1)
+  let second = MapId(world_id: 51, instance: 0)
+  let silent =
+    MapEntry(map: MapId(world_id: 3460, instance: 2), outcome: NotAnswering)
+  let ended =
+    MapEntry(map: MapId(world_id: 51, instance: 1), outcome: EndedBeforeAnswer)
+  let made =
+    look_of(
+      Ok([
+        MapEntry(
+          map: first,
+          outcome: Answered(
+            incarnation: 7,
+            players:,
+            spawns: list.map(a_hundred_ids_in_hash_order(1), spawn_of),
+          ),
+        ),
+        silent,
+        MapEntry(
+          map: second,
+          outcome: Answered(
+            incarnation: 3,
+            players:,
+            spawns: list.map(a_hundred_ids_in_hash_order(1001), spawn_of),
+          ),
+        ),
+        ended,
+      ]),
+    )
+  assert made.maps
+    == Some([
+      MapEntry(
+        map: first,
+        outcome: Answered(
+          incarnation: 7,
+          players:,
+          spawns: list.map(first_ids, spawn_of),
+        ),
+      ),
+      silent,
+      MapEntry(
+        map: second,
+        outcome: Answered(
+          incarnation: 3,
+          players:,
+          spawns: list.map(second_ids, spawn_of),
+        ),
+      ),
+      ended,
+    ])
+    as "each answered map lists its hundred spawns whole in ascending order of their ids; its players (rank 5 then 2), the order of the maps and the two maps that did not answer are as they came"
+  assert look.decode(look.encode(made)) == Ok(made)
+    as "the ordered look survives the round trip"
+
+  list.each(
+    [
+      #([], [], "a map with no spawn stays with none"),
+      #([7], [7], "a map with one spawn stays with one"),
+      #([1, 2, 3, 4, 5, 6], [1, 2, 3, 4, 5, 6], "a list in order stays whole"),
+      #([3, 1, 2], [1, 2, 3], "a short list in another order is put in order"),
+    ],
+    fn(row) {
+      let #(given, expected, reason) = row
+      assert spawns_after(list.map(given, spawn_of))
+        == list.map(expected, spawn_of)
+        as reason
     },
   )
 }
