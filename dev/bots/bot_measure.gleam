@@ -28,6 +28,7 @@ import bots/aside_kind
 import bots/bot_frames
 import bots/game_client
 import bots/quest_plan
+import bots/refusal_kind
 import genesis_prime/data/message/enter_world
 import genesis_prime/data/message/quest_objective_progress
 import genesis_prime/data/message/quest_state
@@ -887,4 +888,37 @@ pub fn blocked_table(blocked blocked: Blocked) -> List(String) {
       string.join(["stopped", row.key, row.words], "\t")
     })
   list.append(kind_lines, stopped_lines)
+}
+
+/// The quests the zone's check refuses the finished runs' final logs, by kind, and the quests
+/// outside the starting zone's family, which no kind ranks: one count for each run that has an
+/// account of its quests.
+pub type Refused {
+  Refused(
+    rows_measured: Int,
+    outside: List(#(String, Int)),
+    kinds: List(KindRefused),
+  )
+}
+
+/// The rows whose final log a kind refused a quest in, and the quests it refused.
+pub type KindRefused {
+  KindRefused(kind: refusal_kind.Kind, rows: List(String), quests: List(Int))
+}
+
+/// The refusals of the runs' final logs by kind, each run with its row's key. A refusal whose
+/// client code names no kind is the error, with the quest and the code.
+pub fn refused_by(
+  runs runs: List(#(String, quest_plan.Refusals)),
+) -> Result(Refused, String) {
+  let _ = runs
+  Ok(Refused(rows_measured: 0, outside: [], kinds: []))
+}
+
+/// The lines that print why the zone's other quests are not offered: a line for each kind, most
+/// rows first, then most quests, then the kind's name; then one line of the quests outside the
+/// family for each row.
+pub fn refused_table(refused refused: Refused) -> List(String) {
+  let _ = refused
+  []
 }

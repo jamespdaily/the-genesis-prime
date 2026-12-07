@@ -32,6 +32,7 @@ import genesis_prime/data/table/character_creation as creation_table
 import genesis_prime/data/table/id.{
   type Creature2Id, CharacterCreationId, ClassId,
 }
+import genesis_prime/data/table/quest2
 import genesis_prime/data/world/start_place
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store.{AccountId}
@@ -198,8 +199,11 @@ fn spawn_places(
 }
 
 /// Runs one row's bot on a server of its own and a clock of its own, and gives what it
-/// measured. A step the bot cannot tell from a stop fails the test.
-fn run_row(row row: bot_measure.Row) -> bot_measure.Measured {
+/// measured and where each Quest2 quest stands to its final log. A step the bot cannot tell from
+/// a stop fails the test, and so does a final log whose checks cannot be made.
+fn run_row(
+  row row: bot_measure.Row,
+) -> #(bot_measure.Measured, quest_plan.Refusals) {
   use tables <- on_rows_with_turrets_that_never_deflect()
   let time = driven_time.new()
   let started = world_on(folder: world_folder, tables:, time:, tutorial: True)
@@ -286,6 +290,15 @@ fn run_row(row row: bot_measure.Row) -> bot_measure.Measured {
         <> tutorial_bot.describe_stuck(stuck:)
       }
   }
+  let refusals = case played.refusals {
+    Ok(refusals) -> refusals
+    Error(reason) ->
+      panic as {
+        row.key
+        <> ": the checks of the final log could not be made: "
+        <> quest_plan.describe(reason:)
+      }
+  }
   let reached =
     bot_measure.reached(faction_id: row.faction_id, frames: played.frames)
   let assert Ok(ended) =
@@ -333,7 +346,7 @@ fn run_row(row row: bot_measure.Row) -> bot_measure.Measured {
   }
   game_client.close(game:)
   login_support.stop(started)
-  measured
+  #(measured, refusals)
 }
 
 /// Where a Medic's run ends, by faction: the chain it completes in order, the departure's
@@ -495,14 +508,101 @@ fn faction_of(key key: String) -> Int {
   }
 }
 
+/// Each row's outside, held, refused and offered quests add up to the Quest2 table, whose
+/// rows the final log's check puts in one group each.
+fn the_groups_hold_every_quest_once(
+  accounts: List(#(String, quest_plan.Refusals)),
+) -> Nil {
+  let table_rows = list.length(quest2.all(fixture_tables.shared()))
+  assert table_rows == 515 as "the Quest2 fixture has 515 rows"
+  list.each(accounts, fn(account) {
+    let #(key, refusals) = account
+    assert list.length(refusals.outside)
+      + list.length(refusals.held)
+      + list.length(refusals.refused)
+      + list.length(refusals.offered)
+      == table_rows
+      as {
+        key
+        <> ": its outside, held, refused and offered quests are the 515 rows"
+      }
+  })
+}
+
+/// The quests a row's final log refuses with this client code.
+fn refused_with_code(
+  refusals refusals: quest_plan.Refusals,
+  code code: Int,
+) -> List(Int) {
+  list.filter_map(refusals.refused, fn(refusal) {
+    case refusal {
+      quest_plan.Declined(quest_id:, code: refused_code)
+        if refused_code == code
+      -> Ok(quest_id)
+      _ -> Error(Nil)
+    }
+  })
+}
+
+/// A Dominion row that ends at level 3 (Warrior and Stalker, where the others end at 4) is
+/// refused one quest with code 3, the level too low, which the other four Dominion rows are
+/// refused with code 12, the prerequisite unmet: the check list runs the level check (0x42)
+/// before the prerequisite check (0x400). No Exile row, which ends at level 4 or more, is
+/// refused any quest for its level.
+fn the_level_decides_the_dominion_refusal(
+  runs: List(#(bot_measure.Measured, quest_plan.Refusals)),
+) -> Nil {
+  let level_low = fn(run: #(bot_measure.Measured, quest_plan.Refusals)) {
+    refused_with_code(refusals: run.1, code: 3)
+  }
+  let #(dominion, exile) =
+    list.partition(runs, fn(run) {
+      string.ends_with({ run.0 }.key, " Dominion")
+    })
+  list.each(exile, fn(run) {
+    assert level_low(run) == []
+      as {
+        { run.0 }.key
+        <> " ends at level "
+        <> int.to_string({ run.0 }.level)
+        <> ": no quest is refused for its level"
+      }
+  })
+  let #(at_level_3, higher) =
+    list.partition(dominion, fn(run) { { run.0 }.level == 3 })
+  assert list.map(at_level_3, fn(run) { { run.0 }.key })
+    == ["Warrior Dominion", "Stalker Dominion"]
+    as "Warrior and Stalker Dominion are the Dominion rows that end at level 3"
+  let assert Ok(quests) =
+    list.try_map(at_level_3, fn(run) {
+      case level_low(run) {
+        [quest] -> Ok(quest)
+        _ -> Error(Nil)
+      }
+    })
+    as "each level 3 Dominion row is refused one quest with code 3"
+  let assert [quest, other] = quests
+  assert quest == other as "the same quest in both"
+  assert list.length(higher) == 4 as "four Dominion rows end higher"
+  list.each(higher, fn(run) {
+    assert level_low(run) == []
+      as { { run.0 }.key <> ": no quest is refused for its level" }
+    assert list.contains(refused_with_code(refusals: run.1, code: 12), quest)
+      as {
+        { run.0 }.key
+        <> ": the quest the level 3 rows are refused for their level is refused with code 12"
+      }
+  })
+}
+
 pub fn twelve_bots_on_fresh_servers_match_the_baseline_and_the_medic_reaches_the_landing_test() -> Nil {
   use <- owned_test.run(900_000)
   use <- unitest.tag("bot_measure")
   let rows = bot_measure.rows(creation_table.all(fixture_tables.shared()))
-  let measured =
+  let runs =
     list.map(rows, fn(row) {
       let began = timestamp.system_time()
-      let measured = run_row(row)
+      let run = run_row(row)
       let seconds =
         timestamp.difference(began, timestamp.system_time())
         |> duration.to_seconds
@@ -513,8 +613,9 @@ pub fn twelve_bots_on_fresh_servers_match_the_baseline_and_the_medic_reaches_the
         <> float.to_string(float.to_precision(seconds, 1))
         <> " s",
       )
-      measured
+      run
     })
+  let measured = list.map(runs, fn(run) { run.0 })
   // The check's summary prints each line that starts with `bot_measure `.
   let assert Ok(table) = bot_measure.table(measured)
     as "no quest set aside holds words the table cannot print"
@@ -532,6 +633,19 @@ pub fn twelve_bots_on_fresh_servers_match_the_baseline_and_the_medic_reaches_the
       as { "a blocked line is one line: " <> string.inspect(line) }
     io.println("bot_measure blocked\t" <> line)
   })
+  // Why the zone's other quests are not offered follows: a line for each kind of refusal of the
+  // final logs, most rows first, then each row's count of the quests outside the starting
+  // zone's family.
+  let accounts = list.map(runs, fn(run) { #({ run.0 }.key, run.1) })
+  let assert Ok(refused) = bot_measure.refused_by(accounts)
+    as "every refusal's client code names a kind"
+  list.each(bot_measure.refused_table(refused), fn(line) {
+    assert line != "" && !string.contains(line, "\n")
+      as { "a refused line is one line: " <> string.inspect(line) }
+    io.println("bot_measure refused\t" <> line)
+  })
+  the_groups_hold_every_quest_once(accounts)
+  the_level_decides_the_dominion_refusal(runs)
   let assert Ok(text) = simplifile.read(baseline_file)
     as "the committed baseline is readable"
   let assert Ok(baseline) = bot_measure.parse_baseline(text)

@@ -167,6 +167,21 @@ pub type Refusal {
   GiverNotSpawned(quest_id: Int, givers: List(Int))
 }
 
+/// How the server's check stands to every Quest2 quest for one log, each in one group: outside
+/// the starting zone's family, held by the log (client code 2), refused (`Refusal`), and offered
+/// (a quest the plan may take, whether or not it was set aside).
+pub type Refusals {
+  Refusals(
+    outside: List(Int),
+    held: List(Int),
+    refused: List(Refusal),
+    offered: List(Int),
+  )
+}
+
+/// A log the plan has not gone on past the landing with: no quest in any group.
+pub const no_refusals = Refusals(outside: [], held: [], refused: [], offered: [])
+
 /// Whether the plan past the landing may take the quest: it is in the starting zone's family,
 /// the server's own `CanAcceptQuest` (`quest.can_accept`) accepts it for the bot's level,
 /// log and factions with every check but the ones for a full log and a mention (the bot holds the items
@@ -234,6 +249,17 @@ fn offered_to(
     True -> Ok(Nil)
     False -> Error(GiverNotSpawned(quest_id:, givers:))
   }
+}
+
+/// Where each Quest2 quest stands to the log as it is, or the stop for the first check that
+/// could not be made, as `offered_rows` gives it.
+pub fn refused(
+  sources sources: Sources,
+  log log: Log,
+) -> Result(Refusals, Reason) {
+  let _ = sources
+  let _ = log
+  Ok(no_refusals)
 }
 
 /// The quests of the family the log is offered, or the stop for the first check that could

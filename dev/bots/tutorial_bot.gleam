@@ -90,13 +90,15 @@ pub type Env {
 }
 
 /// The path played to its end: every frame the server wrote, in the order read,
-/// beginning with the entry's, the stop that ended it (none for a plan that finished) and
-/// the quests the bot set aside on the way.
+/// beginning with the entry's, the stop that ended it (none for a plan that finished), the
+/// quests the bot set aside on the way, and where each Quest2 quest stands to the final log (the
+/// stop of the check that could not be made, when the final log's checks cannot be).
 pub type Played {
   Played(
     frames: List(Frame),
     stopped: Option(Stop),
     aside: List(quest_plan.Aside),
+    refusals: Result(quest_plan.Refusals, quest_plan.Reason),
   )
 }
 
@@ -1014,6 +1016,7 @@ fn played(bot: Bot) -> Played {
     frames: frames_of(bot),
     stopped: None,
     aside: quest_plan.aside(log: bot.log),
+    refusals: Ok(quest_plan.no_refusals),
   )
 }
 

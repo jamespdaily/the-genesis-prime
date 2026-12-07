@@ -2664,3 +2664,403 @@ pub fn a_passed_reason_gives_the_aside_kind_of_its_variant_test() -> Nil {
       as why
   })
 }
+
+// Where every Quest2 quest stands to the final log of a bot past the landing: outside the
+// zone's family, held by the log, refused by the server's check, or offered.
+
+/// The family's sources over the fixture tables with every creature spawned.
+fn zone_sources() -> quest_plan.Sources {
+  let tables = fixture_tables.shared()
+  quest_plan_support.zone_sources_over(
+    tables:,
+    spawned: quest_plan_support.everyone_spawned(tables:),
+  )
+}
+
+/// Where each quest stands to the log, over `zone_sources`.
+fn refusals_of(log log: quest_plan.Log) -> quest_plan.Refusals {
+  let assert Ok(refusals) = quest_plan.refused(sources: zone_sources(), log:)
+    as "every check the zone's quests need is readable"
+  refusals
+}
+
+/// The quests of a group, as ids.
+fn declined_ids(refusals refusals: quest_plan.Refusals) -> List(Int) {
+  list.filter_map(refusals.refused, fn(refusal) {
+    case refusal {
+      quest_plan.Declined(quest_id:, ..) -> Ok(quest_id)
+      quest_plan.NotRead(quest_id:, ..)
+      | quest_plan.GiverNotSpawned(quest_id:, ..) -> Ok(quest_id)
+      quest_plan.OutsideFamily(..) | quest_plan.ChecksUnreadable(..) ->
+        Error(Nil)
+    }
+  })
+}
+
+pub fn a_declined_quest_is_kept_with_its_client_code_test() -> Nil {
+  // deadline: 10 s measured: the check over every Quest2 row
+  use <- owned_test.run(60_000)
+  // The codes are the server's own answers for the quests the offered tests above name
+  // (`table_rows -- Quest2 3487 3667 3479 3783`): 3487 holds preq_level 2, 3667 names the
+  // prerequisite quests 3479 and 3480, 3479's Prerequisite row never holds, and 3783 names item
+  // 6954. Each is kept as `Declined` with the code `offered` gives it.
+  let refusals = refusals_of(log: departed_from_10528())
+  list.each(
+    [
+      #(3487, 3, "level 2 at level 1: code 3"),
+      #(3667, 8, "the prerequisite quests are not completed: code 8"),
+      #(3479, 12, "the prerequisite row never holds: code 12"),
+      #(3783, 7, "the item is not held: code 7"),
+    ],
+    fn(row) {
+      let #(quest_id, code, why) = row
+      assert list.contains(
+        refusals.refused,
+        quest_plan.Declined(quest_id:, code:),
+      )
+        as why
+    },
+  )
+  assert list.contains(refusals.offered, 3480)
+    as "3480, which nothing refuses, is offered and in no refusal"
+  assert !list.contains(declined_ids(refusals:), 3480)
+}
+
+pub fn a_quest_the_log_holds_is_not_a_refusal_test() -> Nil {
+  // deadline: 10 s measured: the check over every Quest2 row
+  use <- owned_test.run(60_000)
+  // The server answers code 2 for a quest the log holds, accepted or completed
+  // (`quest.not_held`). The bot's check is not a refusal of such a quest: the log has it.
+  let completed = refusals_of(log: engineer_after_3480())
+  assert list.contains(completed.held, 3480) as "3480, completed, is held"
+  let accepted =
+    refusals_of(
+      log: quest_plan.hear(log: departed_from_10528(), frames: [
+        quest_plan_support.told(quest: 3480, state: 1),
+      ]),
+    )
+  assert list.contains(accepted.held, 3480) as "3480, accepted, is held"
+  list.each([completed, accepted], fn(refusals) {
+    assert !list.contains(declined_ids(refusals:), 3480)
+      as "a held quest is in no refusal"
+    assert !list.contains(refusals.offered, 3480)
+      as "a held quest is not offered again"
+    assert !list.contains(refusals.outside, 3480)
+    assert list.all(refusals.refused, fn(refusal) {
+      case refusal {
+        quest_plan.Declined(code: 2, ..) -> False
+        _ -> True
+      }
+    })
+      as "no refusal carries code 2"
+  })
+}
+
+pub fn a_quest_outside_the_family_is_counted_apart_not_ranked_test() -> Nil {
+  // deadline: 10 s measured: the check over every Quest2 row
+  use <- owned_test.run(60_000)
+  // Quest2 5855 is of WorldZone 1304, the Dominion's zone chain, outside the Exile's family
+  // (648 and 35); 3480 is of 35 (`table_rows -- Quest2 5855 3480`). A quest outside is in
+  // `outside` and in no refusal: it carries no code to rank.
+  let tables = fixture_tables.shared()
+  let refusals = refusals_of(log: departed_from_10528())
+  assert list.contains(refusals.outside, 5855)
+    as "5855 is outside the Exile's family"
+  assert !list.contains(refusals.outside, 3480) as "3480 is in it"
+  assert list.all(refusals.refused, fn(refusal) {
+    case refusal {
+      quest_plan.OutsideFamily(..) -> False
+      _ -> True
+    }
+  })
+    as "no refusal is an outside quest"
+  let in_family = fn(quest_id) {
+    list.contains([648, 35], row_of(tables:, quest: quest_id).world_zone_id)
+  }
+  assert list.all(refusals.outside, fn(quest_id) { !in_family(quest_id) })
+    as "each outside quest is of a zone outside the family"
+  assert list.all(
+    list.flatten([
+      refusals.held,
+      declined_ids(refusals:),
+      refusals.offered,
+    ]),
+    in_family,
+  )
+    as "each other quest is of a zone in it"
+  // The Dominion's family is the other way round.
+  let assert Ok(dominion) =
+    quest_plan.refused(
+      sources: quest_plan_support.dominion_zone_sources_over(
+        tables:,
+        spawned: quest_plan_support.everyone_spawned(tables:),
+      ),
+      log: dominion_after_the_landing(completed: []),
+    )
+  assert list.contains(dominion.outside, 3480)
+    as "3480 is outside the Dominion's family"
+  assert !list.contains(dominion.outside, 5855) as "5855 is in it"
+  // A bot that has not gone on past the landing, or whose sources hold no family, has no
+  // account: its plan reads no offer.
+  assert quest_plan.refused(
+      sources: zone_sources(),
+      log: completed_after_the_first(quests: []),
+    )
+    == Ok(quest_plan.no_refusals)
+    as "before the departure's arrival"
+  assert quest_plan.refused(
+      sources: quest_plan_support.sources(),
+      log: departed_from_10528(),
+    )
+    == Ok(quest_plan.no_refusals)
+    as "with no zone family"
+}
+
+pub fn a_not_read_quest_is_kept_with_its_gap_test() -> Nil {
+  // deadline: 10 s measured: an edited row over the fixture tables
+  use <- owned_test.run(60_000)
+  // No Quest2 row of the 12 rows' zones is one the server cannot decide, so 3480 (flags 4,
+  // nothing else refuses it) is edited to hold the contract flag 0x80000, which the server
+  // does not read (`quest.contract`, `Gap` `Contract`).
+  fixture_tables.changed(
+    table: "Quest2",
+    id: 3480,
+    with: [#("flags", Integer(4 + quest_rule.contract_flag))],
+    body: fn(tables) {
+      let sources =
+        quest_plan_support.zone_sources_over(
+          tables:,
+          spawned: quest_plan_support.everyone_spawned(tables:),
+        )
+      let assert Ok(refusals) =
+        quest_plan.refused(sources:, log: departed_from_10528())
+        as "the contract flag is a gap, not a missing row"
+      assert list.contains(
+        refusals.refused,
+        quest_plan.NotRead(quest_id: 3480, gap: quest_rule.Contract),
+      )
+        as "3480 is kept with the gap it hit"
+      assert !list.contains(refusals.offered, 3480)
+        as "a quest the check cannot decide is not offered"
+    },
+  )
+}
+
+pub fn a_quest_with_no_giver_spawn_is_kept_test() -> Nil {
+  // deadline: 10 s measured: the check over every Quest2 row
+  use <- owned_test.run(60_000)
+  // With no creature spawned in the landing world the check passes 3480 (nothing refuses it)
+  // and its giver has no spawn: `offered` gives `GiverNotSpawned` with the givers.
+  let tables = fixture_tables.shared()
+  let sources =
+    quest_plan_support.zone_sources_over(tables:, spawned: set.new())
+  let log = departed_from_10528()
+  let assert Error(quest_plan.GiverNotSpawned(quest_id: 3480, givers:)) =
+    quest_plan.offered(sources:, log:, quest_id: 3480)
+    as "3480 is refused for its giver alone"
+  assert givers != [] as "it has givers"
+  let assert Ok(refusals) = quest_plan.refused(sources:, log:)
+  assert list.contains(
+    refusals.refused,
+    quest_plan.GiverNotSpawned(quest_id: 3480, givers:),
+  )
+    as "the refusal keeps the quest and its givers"
+  assert !list.contains(refusals.offered, 3480)
+    as "a quest no giver of stands for is not offered"
+}
+
+pub fn a_set_aside_quest_is_not_among_the_refusals_test() -> Nil {
+  // deadline: 10 s measured: the check over every Quest2 row
+  use <- owned_test.run(60_000)
+  // Each Exile row ends with 3673 and 3487 set aside (the whole-server test): the server's
+  // check offers both, and the plan then sets them aside. 3673 needs 3886 completed (Quest2
+  // preq_quest0, `table_rows -- Quest2 3673`). A quest set aside is still an offered one,
+  // never a refusal.
+  let log =
+    engineer_after_3480()
+    |> quest_plan.with_level(level: 4)
+    |> quest_plan.hear(frames: [
+      quest_plan_support.told(quest: 3886, state: 1),
+      quest_plan_support.told(quest: 3886, state: 3),
+    ])
+    |> quest_plan.sent(action: Pass(
+      3673,
+      None,
+      aside_kind.NoChecklistWay,
+      "a checklist with no creature to press",
+    ))
+    |> quest_plan.sent(action: Pass(
+      3487,
+      Some(0),
+      aside_kind.UnhandledObjective,
+      "quest 3487 slot 0 is an objective of type 10",
+    ))
+  assert list.length(quest_plan.aside(log:)) == 2 as "both are set aside"
+  let refusals = refusals_of(log:)
+  list.each([3673, 3487], fn(quest_id) {
+    assert list.contains(refusals.offered, quest_id)
+      as { int.to_string(quest_id) <> " is offered although it is set aside" }
+    assert !list.contains(declined_ids(refusals:), quest_id)
+      as { int.to_string(quest_id) <> " is in no refusal" }
+  })
+}
+
+pub fn a_refusal_that_changed_is_kept_as_it_stands_at_the_end_test() -> Nil {
+  // deadline: 10 s measured: the check over every Quest2 row
+  use <- owned_test.run(60_000)
+  // The code a quest answers changes as the log does: 3479 answers 12 until 3480 is held and
+  // then 9 (the exclusion check comes before the prerequisite row); 8944 (Quest2 preq_level 4)
+  // answers 3 at level 3 and 12 at level 4; 5855 in the Dominion answers 12 until 6780, which
+  // it names as an exclusion, is completed, then 9 (`table_rows -- Quest2 3479 8944 5855`).
+  // The account of a log is the answer for that log alone.
+  let declined = fn(refusals: quest_plan.Refusals, quest_id, code) {
+    list.contains(refusals.refused, quest_plan.Declined(quest_id:, code:))
+  }
+  let before = departed_from_10528()
+  let after = engineer_after_3480()
+  assert declined(refusals_of(log: before), 3479, 12)
+    as "3479 before 3480 is held: the prerequisite row"
+  assert declined(refusals_of(log: after), 3479, 9)
+    as "3479 once 3480 is held: the exclusion"
+  assert !declined(refusals_of(log: after), 3479, 12)
+    as "the earlier code is not kept beside the final one"
+  assert declined(refusals_of(log: after), 8944, 3) as "8944 at level 3"
+  assert declined(
+    refusals_of(log: quest_plan.with_level(log: after, level: 4)),
+    8944,
+    12,
+  )
+    as "8944 at level 4"
+  let tables = fixture_tables.shared()
+  let dominion = fn(completed) {
+    let assert Ok(refusals) =
+      quest_plan.refused(
+        sources: quest_plan_support.dominion_zone_sources_over(
+          tables:,
+          spawned: quest_plan_support.everyone_spawned(tables:),
+        ),
+        log: dominion_after_the_landing(completed:),
+      )
+    refusals
+  }
+  assert declined(dominion([]), 5855, 12) as "5855 before 6780 is completed"
+  assert declined(dominion([6780]), 5855, 9) as "5855 after it"
+}
+
+pub fn the_outside_held_refused_and_offered_quests_add_up_to_the_table_test() -> Nil {
+  // deadline: 10 s measured: the check over every Quest2 row
+  use <- owned_test.run(60_000)
+  // The four groups hold every Quest2 row once, in the table's order, and each quest is in
+  // the group `offered` puts it in, for the Exile's family and the Dominion's.
+  let tables = fixture_tables.shared()
+  let ids = list.map(quest2.all(tables), fn(row) { row.id })
+  assert list.length(ids) == 515 as "the Quest2 fixture has 515 rows"
+  let account = fn(sources, log) {
+    let #(outside, held, refused, offered) =
+      list.fold(ids, #([], [], [], []), fn(found, quest_id) {
+        let #(outside, held, refused, offered) = found
+        case quest_plan.offered(sources:, log:, quest_id:) {
+          Ok(Nil) -> #(outside, held, refused, [quest_id, ..offered])
+          Error(quest_plan.OutsideFamily(..)) -> #(
+            [quest_id, ..outside],
+            held,
+            refused,
+            offered,
+          )
+          Error(quest_plan.Declined(code: 2, ..)) -> #(
+            outside,
+            [quest_id, ..held],
+            refused,
+            offered,
+          )
+          Error(quest_plan.ChecksUnreadable(why:)) ->
+            panic as { "a check that cannot be made: " <> why }
+          Error(refusal) -> #(outside, held, [refusal, ..refused], offered)
+        }
+      })
+    quest_plan.Refusals(
+      outside: list.reverse(outside),
+      held: list.reverse(held),
+      refused: list.reverse(refused),
+      offered: list.reverse(offered),
+    )
+  }
+  let everyone = quest_plan_support.everyone_spawned(tables:)
+  list.each(
+    [
+      #(
+        "Exile",
+        quest_plan_support.zone_sources_over(tables:, spawned: everyone),
+        engineer_after_3480(),
+      ),
+      #(
+        "Dominion",
+        quest_plan_support.dominion_zone_sources_over(
+          tables:,
+          spawned: everyone,
+        ),
+        dominion_after_the_landing(completed: [5857, 5867]),
+      ),
+    ],
+    fn(row) {
+      let #(faction, sources, log) = row
+      let assert Ok(refusals) = quest_plan.refused(sources:, log:)
+      assert refusals == account(sources, log)
+        as { faction <> ": each quest is in the group `offered` gives it" }
+      assert list.length(refusals.outside)
+        + list.length(refusals.held)
+        + list.length(refusals.refused)
+        + list.length(refusals.offered)
+        == 515
+        as { faction <> ": the four groups add up to the table" }
+    },
+  )
+}
+
+/// The log of the Exile that departed from 10528 and completed it, its wait for the next grant
+/// out: the plan takes the zone's first quest next.
+fn waiting_for_the_next_quest() -> quest_plan.Log {
+  departed_from_10528()
+  |> quest_plan.hear(frames: [quest_plan_support.told(quest: 10_528, state: 3)])
+  |> after_quiet_reads(
+    action: AwaitUpdate(Grant),
+    reads: quest_plan.awaiting_reads + 1,
+  )
+}
+
+pub fn a_run_stopped_on_an_unreadable_check_has_no_refusals_and_keeps_its_stop_test() -> Nil {
+  // deadline: 10 s measured: an edited row over the fixture tables
+  use <- owned_test.run(60_000)
+  // A Prerequisite row that nests itself cannot be loaded (a row the tables lack fails the
+  // check with code 12 instead). 3480 is edited to name 4106, and 4106 to nest itself, so the
+  // check of 3480 cannot be made: the plan stops with the check's words, and the account of the
+  // log is that same stop, not a partial count (`ChecksUnreadable`).
+  fixture_tables.changes(
+    edits: [
+      #("Quest2", 3480, [#("prerequisiteId", Integer(4106))]),
+      #("Prerequisite", 4106, [
+        #("prerequisiteTypeId0", Integer(11)),
+        #("prerequisiteComparisonId0", Integer(1)),
+        #("objectId0", Integer(4106)),
+        #("prerequisiteTypeId1", Integer(0)),
+      ]),
+    ],
+    body: fn(tables) {
+      let sources =
+        quest_plan_support.zone_sources_over(
+          tables:,
+          spawned: quest_plan_support.everyone_spawned(tables:),
+        )
+      let log = waiting_for_the_next_quest()
+      let assert Stop(reason: quest_plan.UnreadableCheck(why:) as reason) =
+        quest_plan.next(sources:, log:)
+        as "the plan stops on the check that cannot be made"
+      assert string.contains(why, "4106")
+        as {
+          "the stop names the Prerequisite row that cannot be loaded: " <> why
+        }
+      assert quest_plan.refused(sources:, log:) == Error(reason)
+        as "the account is the same stop, with no groups"
+    },
+  )
+}
