@@ -127,9 +127,15 @@ pub fn feed(rig: Rig, reading: Reading) -> Nil {
 /// when it starts, has ended. The test feeds that tick's reading first. Returns the supervisor's
 /// process and the sampler's subject.
 pub fn start(rig: Rig) -> #(Pid, Subject(Tick)) {
+  let status = started_status(rig)
+  #(status, await_tick(rig))
+}
+
+/// Starts the status supervisor, without waiting for a tick, and returns its process.
+pub fn started_status(rig: Rig) -> Pid {
   let assert Ok(actor.Started(pid: status, ..)) = status.start(rig.settings)
     as "the status supervisor starts"
-  #(status, await_tick(rig))
+  status
 }
 
 /// The sampler the status supervisor runs once it is not the process `killed`: waits until the
@@ -296,8 +302,7 @@ pub fn sampler_and_looker(status: Pid) -> #(Pid, Pid) {
 /// Starts the status supervisor and returns it with its sampler and its looker, without waiting
 /// for a tick of either.
 pub fn start_children(rig: Rig) -> #(Pid, Pid, Pid) {
-  let assert Ok(actor.Started(pid: status, ..)) = status.start(rig.settings)
-    as "the status supervisor starts"
+  let status = started_status(rig)
   let #(sampler, looker) = sampler_and_looker(status)
   #(status, sampler, looker)
 }
@@ -335,9 +340,7 @@ pub fn start_under_own_parent(rig: Rig) -> #(Pid, Pid) {
   let started = process.new_subject()
   let parent =
     process.spawn_unlinked(fn() {
-      let assert Ok(actor.Started(pid: status, ..)) = status.start(rig.settings)
-        as "the status supervisor starts"
-      process.send(started, status)
+      process.send(started, started_status(rig))
       open_wait.received(process.new_subject(), "the end of the test")
     })
   ask_support.guard_with(parent, fn() { process.kill(parent) })

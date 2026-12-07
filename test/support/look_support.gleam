@@ -498,9 +498,7 @@ pub fn run_out(
 /// folder that holds nothing but the record: the tick that wrote it has ended, so its sibling
 /// is renamed onto it.
 pub fn record(rig: Rig, seq seq: Int, generation generation: Int) -> Look {
-  let assert Ok(text) = simplifile.read(rig.file) as "the look file is read"
-  let assert Ok(written) = look.decode(text)
-    as "the file holds one whole record, not a cut, a doubled or an inconsistent one"
+  let written = read_look(rig.file)
   assert written.seq == seq as "the file holds the record of the tick asked for"
   assert written.generation == generation
     as "the record is of this run of the looker"
@@ -508,6 +506,15 @@ pub fn record(rig: Rig, seq seq: Int, generation generation: Int) -> Look {
     as "the folder is read"
   assert list.sort(names, string.compare) == ["look.rec"]
     as "the folder holds the record and nothing else, so no sibling is left behind"
+  written
+}
+
+/// The look the file holds, which must be one whole record, not a cut, a doubled or an
+/// inconsistent one. It reads whatever the folder holds beside it.
+pub fn read_look(file: String) -> Look {
+  let assert Ok(text) = simplifile.read(file) as "the look file is read"
+  let assert Ok(written) = look.decode(text)
+    as "the file holds one whole record, not a cut, a doubled or an inconsistent one"
   written
 }
 

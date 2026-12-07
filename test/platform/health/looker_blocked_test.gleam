@@ -13,26 +13,17 @@ import gleam/bit_array
 import gleam/erlang/process
 import root/ask_support
 import simplifile
-import support/driven_time
 import support/event_wait
 import support/health_support
 import support/look_support
 import support/mailbox_support
 import support/slot_pipe
-import support/world_support.{type World}
+import support/world_support
 import support/world_watch_support
 import tools/owned_test
 
 /// The map of World 3460 (the ship).
 const ship = MapId(world_id: 3460, instance: 0)
-
-/// The look the file holds, which must be one whole record.
-fn look_at(file: String) -> look.Look {
-  let assert Ok(text) = simplifile.read(file) as "the look file is read"
-  let assert Ok(found) = look.decode(text)
-    as "the file holds one whole record, not a cut one"
-  found
-}
 
 /// The text a released pipe gave, as the one whole look it must be.
 fn look_of(bytes: BitArray) -> look.Look {
@@ -41,18 +32,6 @@ fn look_of(bytes: BitArray) -> look.Look {
   let assert Ok(found) = look.decode(text)
     as "the pipe holds exactly one whole record"
   found
-}
-
-/// A world with no spawn on the driven clock, whose Maps runs the ship's map once the test has
-/// found it.
-fn driven_world() -> World {
-  world_support.start(
-    time: driven_time.new(),
-    spawns: [],
-    respawn_ms: 1000,
-    idle_stop_ms: world_watch_support.idle_stop_ms,
-    sweep_ms: world_watch_support.sweep_ms,
-  )
 }
 
 /// Source: measured for the sampler in `blocked_test.gleam` (a killed process ends, its thread
@@ -72,7 +51,7 @@ pub fn a_looker_killed_in_the_middle_of_a_write_leaves_the_last_whole_record_and
     let pipe = slot_pipe.swap(file: look.file <> ".tmp")
     look_support.send_tick(looker)
     slot_pipe.wait_until_inside_the_call(killed)
-    assert look_at(look.file).seq == 1
+    assert look_support.read_look(look.file).seq == 1
       as "while the write waits in the open of the sibling, look.rec holds the last whole record"
 
     process.kill(killed)
@@ -80,7 +59,7 @@ pub fn a_looker_killed_in_the_middle_of_a_write_leaves_the_last_whole_record_and
       health_support.restarted(status, killed: killed)
     // The replacement's first tick begins at once and blocks the same way.
     slot_pipe.wait_until_inside_the_call(replacement)
-    assert look_at(look.file).seq == 1
+    assert look_support.read_look(look.file).seq == 1
       as "the replacement, blocked in its first write, has not touched look.rec either"
 
     let reader = slot_pipe.open_reader(pipe)
@@ -172,7 +151,7 @@ pub fn stopping_the_status_supervisor_while_the_looker_waits_for_a_map_or_for_ma
 
   health_support.with_both(fn(rig, look) {
     // Maps: the first tick asks the real Maps for the list and waits for it.
-    let world = driven_world()
+    let world = world_watch_support.driven_world()
     let _run = world_watch_support.started(world)
     let assert Ok(maps) = process.named(world.maps) as "Maps runs"
     let look =
