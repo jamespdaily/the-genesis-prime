@@ -14,6 +14,7 @@
 //// Every wait is for bytes the server writes, with a deadline a passing test never
 //// reaches. The tree, the logins and the players come from `game_wire_support`.
 
+import bots/aside_kind
 import bots/bot_frames
 import bots/bot_measure
 import bots/game_client
@@ -48,6 +49,7 @@ import gleam/int
 import gleam/io
 import gleam/list
 import gleam/option.{None, Some}
+import gleam/order
 import gleam/set.{type Set}
 import gleam/string
 import gleam/time/duration
@@ -515,10 +517,67 @@ pub fn twelve_bots_on_fresh_servers_match_the_baseline_and_the_medic_reaches_the
       )
       measured
     })
+  let assert Ok(text) = simplifile.read(baseline_file)
+    as "the committed baseline is readable"
+  let assert Ok(baseline) = bot_measure.parse_baseline(text)
+    as "the committed baseline parses"
   // The check's summary prints each line that starts with `bot_measure `.
-  list.each(string.split(bot_measure.table(measured), "\n"), fn(line) {
+  let assert Ok(table) = bot_measure.table(measured)
+    as "no quest set aside holds words the table cannot print"
+  list.each(string.split(table, "\n"), fn(line) {
     io.println("bot_measure table\t" <> line)
   })
+  // What blocks the bots follows the table: a line for each kind of quest set aside, most rows
+  // blocked first. Each line is one line, so the prefix the check looks for starts it, and
+  // the kinds and rows blocked are the baseline's, recounted here from its entries.
+  let blocked_lines =
+    bot_measure.blocked_table(bot_measure.blocked_by(measured))
+  list.each(blocked_lines, fn(line) {
+    assert line != "" && !string.contains(line, "\n")
+      as { "a blocked line is one line: " <> string.inspect(line) }
+    io.println("bot_measure blocked\t" <> line)
+  })
+  let baseline_pairs =
+    list.flat_map(baseline, fn(run) {
+      list.map(run.set_aside, fn(aside) { #(aside.kind, run.key) })
+    })
+    |> list.unique
+  let baseline_counts =
+    list.map(
+      list.unique(list.map(baseline_pairs, fn(pair) { pair.0 })),
+      fn(kind) {
+        #(
+          aside_kind.name(kind:),
+          list.count(baseline_pairs, fn(pair) { pair.0 == kind }),
+        )
+      },
+    )
+    |> list.sort(by: fn(left, right) {
+      order.break_tie(
+        int.compare(right.1, left.1),
+        string.compare(left.0, right.0),
+      )
+    })
+  let printed_counts =
+    list.map(blocked_lines, fn(line) {
+      let assert [kind, rows, ..] = string.split(line, "\t")
+        as { "a blocked line holds its kind and its rows: " <> line }
+      let assert ["rows", blocked, "of", measured_rows] =
+        string.split(rows, " ")
+        as { "the second column is `rows N of M`: " <> line }
+      assert measured_rows == int.to_string(list.length(measured))
+        as { "the rows measured are the twelve: " <> line }
+      let assert Ok(blocked) = int.parse(blocked)
+        as { "the rows blocked is a number: " <> line }
+      #(kind, blocked)
+    })
+  assert printed_counts == baseline_counts
+    as {
+      "the blocked lines hold the baseline's kinds and rows blocked, most rows first: "
+      <> string.inspect(printed_counts)
+      <> " against "
+      <> string.inspect(baseline_counts)
+    }
   list.each(["Medic Exile", "Medic Dominion"], fn(key) {
     assert list.any(measured, fn(row) {
       row.key == key
@@ -662,10 +721,6 @@ pub fn twelve_bots_on_fresh_servers_match_the_baseline_and_the_medic_reaches_the
   // unit dead and no choice sent, and each of the five rows below, whose unit dies to a
   // level-3 creature, finishes more than 1 quest after the landing or ends with the stop of
   // a unit that died three times on one quest.
-  let assert Ok(text) = simplifile.read(baseline_file)
-    as "the committed baseline is readable"
-  let assert Ok(baseline) = bot_measure.parse_baseline(text)
-    as "the committed baseline parses"
   let death_rows = [
     "Warrior Exile",
     "ESPer Exile",

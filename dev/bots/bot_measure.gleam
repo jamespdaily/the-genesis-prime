@@ -20,6 +20,7 @@
 ////   each class of `Class.enumName` once for each faction, 166 the Dominion and 167 the Exile
 ////   (`start_place`).
 
+import bots/aside_kind
 import bots/bot_frames
 import bots/game_client
 import bots/quest_plan
@@ -375,8 +376,11 @@ fn route_named(name name: String) -> List(Checkpoint) {
 
 /// The baseline line of a run: its key, route, checkpoints reached, way of ending, level, last
 /// quest, quests played to the end after the landing, quests stood in and quests set aside,
-/// each after a tab.
-pub fn baseline_line(measured measured: Measured) -> String {
+/// each after a tab; or why the run cannot be written.
+pub fn baseline_line(
+  measured measured: Measured,
+) -> Result(String, WriteError) {
+  use set_aside <- result.map(describe_aside(measured.set_aside))
   string.join(
     [
       measured.key,
@@ -387,30 +391,54 @@ pub fn baseline_line(measured measured: Measured) -> String {
       int.to_string(measured.last_quest),
       int.to_string(measured.after_landing),
       int.to_string(measured.stood_in),
-      describe_aside(measured.set_aside),
+      set_aside,
     ],
     "\t",
   )
 }
 
+/// Why a run cannot be written as a baseline line or a table row.
+pub type WriteError {
+  /// The words of a quest set aside hold ` | `, a tab or a newline, which the line's format
+  /// parts its entries and fields by.
+  UnwritableWords(quest_id: Int, words: String)
+}
+
+/// The words of a write error, for a failure text.
+pub fn describe_write_error(error error: WriteError) -> String {
+  let UnwritableWords(quest_id:, words:) = error
+  let shown =
+    words
+    |> string.replace(each: "\t", with: "\\t")
+    |> string.replace(each: "\n", with: "\\n")
+  "the words of quest "
+  <> int.to_string(quest_id)
+  <> " hold a separator, a tab or a newline: "
+  <> shown
+}
+
 /// The words the quests set aside are printed in: `none` for no quest, else each as
 /// `quest:slot:reason` (a dash for a quest set aside at no slot), in the order set aside,
 /// joined by ` | `.
-fn describe_aside(set_aside: List(quest_plan.Aside)) -> String {
+fn describe_aside(
+  set_aside: List(quest_plan.Aside),
+) -> Result(String, WriteError) {
   case set_aside {
-    [] -> "none"
+    [] -> Ok("none")
     _ ->
-      list.map(set_aside, fn(aside) {
-        int.to_string(aside.quest_id)
-        <> ":"
-        <> case aside.slot {
-          Some(slot) -> int.to_string(slot)
-          None -> "-"
-        }
-        <> ":"
-        <> aside.reason
+      list.try_map(set_aside, fn(aside) {
+        Ok(
+          int.to_string(aside.quest_id)
+          <> ":"
+          <> case aside.slot {
+            Some(slot) -> int.to_string(slot)
+            None -> "-"
+          }
+          <> ":"
+          <> aside.reason,
+        )
       })
-      |> string.join(aside_separator)
+      |> result.map(string.join(_, aside_separator))
   }
 }
 
@@ -430,7 +458,7 @@ fn parse_aside(text: String) -> Result(List(quest_plan.Aside), Nil) {
           "-" -> Ok(None)
           _ -> result.map(int.parse(slot), Some)
         })
-        Ok(quest_plan.Aside(quest_id:, slot:, reason:))
+        Ok(quest_plan.Aside(quest_id:, slot:, kind: aside_kind.NoGiver, reason:))
       })
   }
 }
@@ -510,11 +538,12 @@ fn parse_line(line: String) -> Result(Measured, BaselineError) {
 
 /// The table printed for a set of runs: a line for each, with the checkpoints of the route and
 /// the columns past the landing.
-pub fn table(measured measured: List(Measured)) -> String {
+pub fn table(measured measured: List(Measured)) -> Result(String, WriteError) {
   let header =
     "row\troute\treached\tof\tending\tlevel\tlast quest\tquests played after the landing\tquests stood in\tquests set aside"
-  let lines =
-    list.map(measured, fn(run) {
+  use lines <- result.map(
+    list.try_map(measured, fn(run) {
+      use set_aside <- result.map(describe_aside(run.set_aside))
       string.join(
         [
           run.key,
@@ -526,11 +555,12 @@ pub fn table(measured measured: List(Measured)) -> String {
           int.to_string(run.last_quest),
           int.to_string(run.after_landing),
           int.to_string(run.stood_in),
-          describe_aside(run.set_aside),
+          set_aside,
         ],
         "\t",
       )
-    })
+    }),
+  )
   string.join([header, ..lines], "\n")
 }
 
@@ -552,7 +582,11 @@ pub type Mismatch {
 /// record.
 pub fn describe_mismatch(mismatch mismatch: Mismatch) -> String {
   let record = fn(measured: Measured) {
-    "; record it in the baseline: " <> baseline_line(measured)
+    case baseline_line(measured) {
+      Ok(line) -> "; record it in the baseline: " <> line
+      Error(error) ->
+        "; it cannot be recorded: " <> describe_write_error(error:)
+    }
   }
   case mismatch {
     NotComparable(baseline:, measured:) ->
@@ -594,11 +628,22 @@ pub fn describe_mismatch(mismatch mismatch: Mismatch) -> String {
       <> " quests where the baseline holds "
       <> int.to_string(baseline.stood_in)
       <> "; it set aside "
-      <> describe_aside(measured.set_aside)
+      <> described_aside(measured.set_aside)
       <> " where the baseline holds "
-      <> describe_aside(baseline.set_aside)
+      <> described_aside(baseline.set_aside)
       <> record(measured)
   }
+}
+
+/// The set-aside quests in words for a failure text, whether or not they can be written.
+fn described_aside(set_aside: List(quest_plan.Aside)) -> String {
+  result.unwrap(
+    describe_aside(set_aside),
+    or: string.join(
+      list.map(set_aside, fn(aside) { int.to_string(aside.quest_id) }),
+      ", ",
+    ),
+  )
 }
 
 fn progress_of(run: Measured) -> String {
@@ -619,6 +664,8 @@ pub fn compare_row(
   )
   let by_checkpoints = int.compare(measured.reached, baseline.reached)
   let by_quests = int.compare(measured.after_landing, baseline.after_landing)
+  let same_set_aside =
+    without_kinds(baseline.set_aside) == without_kinds(measured.set_aside)
   case order.break_tie(by_checkpoints, by_quests) {
     order.Lt -> Error(Regression(baseline:, measured:))
     order.Gt -> Error(Gain(baseline:, measured:))
@@ -627,10 +674,16 @@ pub fn compare_row(
       && baseline.level == measured.level
       && baseline.last_quest == measured.last_quest
       && baseline.stood_in == measured.stood_in
-      && baseline.set_aside == measured.set_aside
+      && same_set_aside
     -> Ok(Nil)
     order.Eq -> Error(Changed(baseline:, measured:))
   }
+}
+
+fn without_kinds(
+  set_aside: List(quest_plan.Aside),
+) -> List(#(Int, Option(Int), String)) {
+  list.map(set_aside, fn(aside) { #(aside.quest_id, aside.slot, aside.reason) })
 }
 
 /// The failures of a whole run against the baseline: none when each row of `rows` is held
@@ -660,7 +713,13 @@ pub fn compare(
             Error(mismatch) -> [describe_mismatch(mismatch)]
           }
         [], [run] -> [
-          key <> ": the baseline has no row; record it: " <> baseline_line(run),
+          key
+          <> ": the baseline has no row; "
+          <> case baseline_line(run) {
+            Ok(line) -> "record it: " <> line
+            Error(error) ->
+              "it cannot be recorded: " <> describe_write_error(error:)
+          },
         ]
         _, [] -> [key <> ": the run measured no row"]
         [_, _, ..], _ -> [key <> ": the baseline holds the row more than once"]
@@ -668,4 +727,35 @@ pub fn compare(
       }
     })
   list.append(unknown, each_row)
+}
+
+/// The quests the finished runs set aside, counted by kind, and the rows that ended in a stop,
+/// counted apart.
+pub type Blocked {
+  Blocked(
+    rows_measured: Int,
+    kinds: List(KindBlocked),
+    stopped: List(StoppedRow),
+  )
+}
+
+/// The rows a kind blocked and the quests it set aside in them.
+pub type KindBlocked {
+  KindBlocked(kind: aside_kind.Kind, rows: List(String), quests: List(Int))
+}
+
+/// A row that ended in a stop, with the stop's words.
+pub type StoppedRow {
+  StoppedRow(key: String, words: String)
+}
+
+/// The kinds of the quests the finished rows set aside, with the rows and quests of each.
+pub fn blocked_by(measured _measured: List(Measured)) -> Blocked {
+  Blocked(rows_measured: 0, kinds: [], stopped: [])
+}
+
+/// The lines that print what blocks the bots: a line for each kind, most rows blocked first, then
+/// most quests, then the kind's name, and a line for each row that ended in a stop.
+pub fn blocked_table(blocked _blocked: Blocked) -> List(String) {
+  []
 }

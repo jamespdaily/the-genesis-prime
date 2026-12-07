@@ -8,6 +8,7 @@
 ////   gain to record, fewer is a regression, and the same count with another way of ending
 ////   is a change; a route of another name is not comparable.
 
+import bots/aside_kind
 import bots/bot_measure.{Entered, Finished, Landed, Measured, Row, Stopped}
 import bots/game_client
 import bots/quest_plan.{Aside}
@@ -16,7 +17,7 @@ import genesis_prime/data/table/character_creation as creation_table
 import genesis_prime/platform/socket/frame.{Frame}
 import gleam/int
 import gleam/list
-import gleam/option.{None, Some}
+import gleam/option.{type Option, None, Some}
 import gleam/string
 import simplifile
 import support/fixture_tables
@@ -149,20 +150,31 @@ pub fn a_gain_over_the_baseline_fails_with_the_line_to_record_test() -> Nil {
   let more_quests =
     bot_measure.describe_mismatch(bot_measure.Gain(
       baseline: dominion(3, 9, [
-        Aside(quest_id: 8967, slot: None, reason: "no unit of Creature2 51101"),
+        Aside(
+          quest_id: 8967,
+          slot: None,
+          kind: aside_kind.NoUnitStands,
+          reason: "no unit of Creature2 51101",
+        ),
       ]),
       measured: dominion(4, 12, [
         Aside(
           quest_id: 5868,
           slot: None,
+          kind: aside_kind.NoSpawnRow,
           reason: "no spawn row of Creature2 26072 or 26199",
         ),
-        Aside(quest_id: 5867, slot: Some(0), reason: "type 22"),
+        Aside(
+          quest_id: 5867,
+          slot: Some(0),
+          kind: aside_kind.UnhandledObjective,
+          reason: "type 22",
+        ),
       ]),
     ))
   assert string.contains(
     more_quests,
-    "Warrior Dominion\tdominion_tutorial_script\t56\tfinished\t4\t8964\t12\t0\t5868:-:no spawn row of Creature2 26072 or 26199 | 5867:0:type 22",
+    "Warrior Dominion\tdominion_tutorial_script\t56\tfinished\t4\t8964\t12\t0\t5868:-:no_spawn_row:no spawn row of Creature2 26072 or 26199 | 5867:0:unhandled_objective:type 22",
   )
     as {
       "the line records the level, the quests played and the asides: "
@@ -244,10 +256,20 @@ pub fn a_stop_at_the_same_checkpoint_with_another_reason_fails_test() -> Nil {
   // bot could not play are part of what the baseline holds, so the run is changed, and the
   // failure shows both lists as the baseline line holds them.
   let before = [
-    Aside(quest_id: 3667, slot: Some(0), reason: "a step with no action"),
+    Aside(
+      quest_id: 3667,
+      slot: Some(0),
+      kind: aside_kind.UnhandledObjective,
+      reason: "a step with no action",
+    ),
   ]
   let after = [
-    Aside(quest_id: 5868, slot: None, reason: "no spawn row of Creature2 26072"),
+    Aside(
+      quest_id: 5868,
+      slot: None,
+      kind: aside_kind.NoSpawnRow,
+      reason: "no spawn row of Creature2 26072",
+    ),
   ]
   let baseline = Measured(..baseline, set_aside: before)
   let measured = Measured(..baseline, set_aside: after)
@@ -256,8 +278,14 @@ pub fn a_stop_at_the_same_checkpoint_with_another_reason_fails_test() -> Nil {
     as "another list of quests set aside fails"
   let text =
     bot_measure.describe_mismatch(bot_measure.Changed(baseline:, measured:))
-  assert string.contains(text, "3667:0:a step with no action")
-    && string.contains(text, "5868:-:no spawn row of Creature2 26072")
+  assert string.contains(
+      text,
+      "3667:0:unhandled_objective:a step with no action",
+    )
+    && string.contains(
+      text,
+      "5868:-:no_spawn_row:no spawn row of Creature2 26072",
+    )
     as { "the failure shows both lists: " <> text }
   assert bot_measure.compare_row(baseline:, measured: baseline) == Ok(Nil)
     as "the same list passes"
@@ -401,6 +429,15 @@ fn past_the_landing(
   Measured(..medic(reached: 56), level:, last_quest:, after_landing:, ended:)
 }
 
+/// A run written as its baseline line and read back.
+fn read_back(run: bot_measure.Measured) -> List(bot_measure.Measured) {
+  let assert Ok(line) = bot_measure.baseline_line(run)
+    as "the run's words can be written"
+  let assert Ok(runs) = bot_measure.parse_baseline(line <> "\n")
+    as { "the line reads back: " <> line }
+  runs
+}
+
 pub fn a_run_is_less_far_by_checkpoints_then_quests_finished_after_the_landing_test() -> Nil {
   use <- owned_test.run(5000)
   // Decision 2026-12-02: once the checkpoints are equal, a quest finished after the landing
@@ -505,11 +542,13 @@ pub fn the_baseline_lines_hold_level_last_quest_and_the_stop_test() -> Nil {
         Aside(
           quest_id: 3667,
           slot: Some(0),
+          kind: aside_kind.UnhandledObjective,
           reason: "quest 3667 slot 0 is an objective of type 5, which the bot has no action for",
         ),
         Aside(
           quest_id: 5868,
           slot: None,
+          kind: aside_kind.NoSpawnRow,
           reason: "no spawn row of Creature2 26072",
         ),
       ],
@@ -520,15 +559,13 @@ pub fn the_baseline_lines_hold_level_last_quest_and_the_stop_test() -> Nil {
       ended: Stopped(reason: "10528: turn in at 53532 or 53533"),
       set_aside: [],
     )
-  let text =
-    bot_measure.baseline_line(finished)
-    <> "\n"
-    <> bot_measure.baseline_line(stopped)
-    <> "\n"
-  assert bot_measure.baseline_line(finished)
-    == "Medic Exile\ttutorial_script\t56\tfinished\t3\t3741\t5\t2\t3667:0:quest 3667 slot 0 is an objective of type 5, which the bot has no action for | 5868:-:no spawn row of Creature2 26072"
-    as "the nine columns come after the ending, in order: level, last quest, quests played after the landing, quests stood in, the quests set aside as quest, slot (a dash for none) and reason"
-  assert string.ends_with(bot_measure.baseline_line(stopped), "\t5\t2\tnone")
+  let assert Ok(finished_line) = bot_measure.baseline_line(finished)
+  let assert Ok(stopped_line) = bot_measure.baseline_line(stopped)
+  let text = finished_line <> "\n" <> stopped_line <> "\n"
+  assert finished_line
+    == "Medic Exile\ttutorial_script\t56\tfinished\t3\t3741\t5\t2\t3667:0:unhandled_objective:quest 3667 slot 0 is an objective of type 5, which the bot has no action for | 5868:-:no_spawn_row:no spawn row of Creature2 26072"
+    as "the nine columns come after the ending, in order: level, last quest, quests played after the landing, quests stood in, the quests set aside as quest, slot (a dash for none), kind and reason"
+  assert string.ends_with(stopped_line, "\t5\t2\tnone")
     as "a run that set nothing aside holds the word none"
   assert bot_measure.parse_baseline(text) == Ok([finished, stopped])
     as "the lines round-trip"
@@ -542,8 +579,18 @@ pub fn the_baseline_lines_hold_level_last_quest_and_the_stop_test() -> Nil {
 pub fn a_run_that_set_quests_aside_prints_them_in_its_baseline_line_and_compares_by_quests_finished_test() -> Nil {
   use <- owned_test.run(5000)
   let aside = [
-    Aside(quest_id: 3667, slot: Some(0), reason: "a step with no action"),
-    Aside(quest_id: 5868, slot: None, reason: "no spawn row of Creature2 26072"),
+    Aside(
+      quest_id: 3667,
+      slot: Some(0),
+      kind: aside_kind.UnhandledObjective,
+      reason: "a step with no action",
+    ),
+    Aside(
+      quest_id: 5868,
+      slot: None,
+      kind: aside_kind.NoSpawnRow,
+      reason: "no spawn row of Creature2 26072",
+    ),
   ]
   let baseline =
     Measured(
@@ -557,13 +604,10 @@ pub fn a_run_that_set_quests_aside_prints_them_in_its_baseline_line_and_compares
       set_aside: aside,
     )
   // The line holds the list in the ninth column and reads back as it was written, in order.
-  assert bot_measure.parse_baseline(bot_measure.baseline_line(baseline) <> "\n")
-    == Ok([baseline])
-    as "the ninth column round-trips, quest, slot and reason of each, in order"
+  assert read_back(baseline) == [baseline]
+    as "the ninth column round-trips, quest, slot, kind and reason of each, in order"
   let reversed = Measured(..baseline, set_aside: list.reverse(aside))
-  assert bot_measure.parse_baseline(bot_measure.baseline_line(reversed) <> "\n")
-    == Ok([reversed])
-    as "the order is kept"
+  assert read_back(reversed) == [reversed] as "the order is kept"
   assert bot_measure.parse_baseline(
       "Medic Exile\ttutorial_script\t56\tfinished\t3\t3741\t5\n",
     )
@@ -590,12 +634,22 @@ pub fn a_run_that_set_quests_aside_prints_them_in_its_baseline_line_and_compares
     ),
     #(
       Measured(..baseline, set_aside: [
-        Aside(quest_id: 3480, slot: None, reason: "stuck"),
+        Aside(
+          quest_id: 3480,
+          slot: None,
+          kind: aside_kind.StuckAfterTheLanding,
+          reason: "stuck",
+        ),
       ]),
       Error(bot_measure.Changed(
         baseline:,
         measured: Measured(..baseline, set_aside: [
-          Aside(quest_id: 3480, slot: None, reason: "stuck"),
+          Aside(
+            quest_id: 3480,
+            slot: None,
+            kind: aside_kind.StuckAfterTheLanding,
+            reason: "stuck",
+          ),
         ]),
       )),
       "the same checkpoints and quests with another list",
@@ -643,7 +697,7 @@ pub fn a_run_that_set_quests_aside_prints_them_in_its_baseline_line_and_compares
     bot_measure.describe_mismatch(bot_measure.Gain(baseline:, measured: gain))
   assert string.contains(
     text,
-    "\t3\t3741\t6\t2\t3667:0:a step with no action | 5868:-:no spawn row of Creature2 26072",
+    "\t3\t3741\t6\t2\t3667:0:unhandled_objective:a step with no action | 5868:-:no_spawn_row:no spawn row of Creature2 26072",
   )
     as { "the line to record holds the new column: " <> text }
 }
@@ -665,16 +719,13 @@ pub fn the_baseline_line_keeps_the_death_count_and_compares_by_quests_finished_t
       after_landing: 2,
       ended: Stopped(reason:),
     )
+  let assert Ok(line) = bot_measure.baseline_line(baseline)
   assert string.contains(
-    bot_measure.baseline_line(baseline),
+    line,
     "the bot's unit died 3 times on quest 3480, last struck by unit 584 of Creature2 51126",
   )
-    as {
-      "the line keeps the count, the quest and the killer: "
-      <> bot_measure.baseline_line(baseline)
-    }
-  assert bot_measure.parse_baseline(bot_measure.baseline_line(baseline) <> "\n")
-    == Ok([baseline])
+    as { "the line keeps the count, the quest and the killer: " <> line }
+  assert read_back(baseline) == [baseline]
     as "the line round-trips with the stop that names the death count"
   // Fewer quests finished after the landing is less far whatever the stop; more is a gain.
   let other_stop = Stopped(reason: "no spawn row of Creature2 12737")
@@ -800,4 +851,469 @@ pub fn a_run_counts_a_quest_of_stand_in_slots_alone_in_the_stood_in_column_and_n
     assert bot_measure.finished_after_landing(frames:, stood_in:) == expected
       as why
   })
+}
+
+/// A quest set aside, for the baseline entries these tests write and read.
+fn aside(
+  quest_id quest_id: Int,
+  slot slot: Option(Int),
+  kind kind: aside_kind.Kind,
+  reason reason: String,
+) -> quest_plan.Aside {
+  Aside(quest_id:, slot:, kind:, reason:)
+}
+
+/// A run of the Medic Exile row that finished, with these quests set aside.
+fn medic_setting_aside(
+  set_aside: List(quest_plan.Aside),
+) -> bot_measure.Measured {
+  Measured(..medic(reached: 56), set_aside:)
+}
+
+/// A baseline line of the nine fields, with this last field.
+fn baseline_line_with(entry entry: String) -> String {
+  "Medic Exile\ttutorial_script\t56\tfinished\t3\t3741\t5\t2\t" <> entry
+}
+
+fn committed_baseline() -> List(bot_measure.Measured) {
+  let assert Ok(text) = simplifile.read("test/fixture/bot_measure/baseline.tsv")
+    as "the committed baseline is readable"
+  let assert Ok(baseline) = bot_measure.parse_baseline(text)
+    as "the committed baseline parses"
+  baseline
+}
+
+pub fn a_baseline_entry_with_its_kind_reads_back_as_written_test() -> Nil {
+  use <- owned_test.run(5000)
+  // An entry is `quest:slot:kind:words`, the slot a dash for none. The words may hold a colon,
+  // so the reader takes the kind between the third and the fourth colon and the rest as words.
+  let slot_of = fn(index) {
+    case int.is_even(index) {
+      True -> Some(index)
+      False -> None
+    }
+  }
+  let words_of = fn(kind) {
+    "words of " <> aside_kind.name(kind:) <> ": and a colon"
+  }
+  let entries =
+    list.index_map(aside_kind.all(), fn(kind, index) {
+      aside(
+        quest_id: 7000 + index,
+        slot: slot_of(index),
+        kind:,
+        reason: words_of(kind),
+      )
+    })
+  let run = medic_setting_aside(entries)
+  let assert Ok(line) = bot_measure.baseline_line(run)
+  let written =
+    list.index_map(aside_kind.all(), fn(kind, index) {
+      int.to_string(7000 + index)
+      <> ":"
+      <> option.unwrap(option.map(slot_of(index), int.to_string), or: "-")
+      <> ":"
+      <> aside_kind.name(kind:)
+      <> ":"
+      <> words_of(kind)
+    })
+  assert string.ends_with(line, "\t" <> string.join(written, " | "))
+    as { "the line holds each entry as quest, slot, kind and words: " <> line }
+  assert list.take(written, 2)
+    == [
+      "7000:0:no_giver:words of no_giver: and a colon",
+      "7001:-:unhandled_objective:words of unhandled_objective: and a colon",
+    ]
+    as "an entry is quest, slot, kind and words, the slot a dash for none"
+  assert read_back(run) == [run]
+    as "each of the kinds, and words with a colon, read back as written"
+  list.each(aside_kind.all(), fn(kind) {
+    assert aside_kind.named(name: aside_kind.name(kind:)) == Ok(kind)
+      as { "the name of " <> aside_kind.name(kind:) <> " reads back" }
+  })
+}
+
+pub fn a_baseline_entry_with_an_unknown_kind_or_a_missing_field_is_a_baseline_error_test() -> Nil {
+  use <- owned_test.run(5000)
+  let cases = [
+    #("3667:0:no_such_kind:words", "a kind that is none of the kinds"),
+    #("3667:0:NO_GIVER:words", "a kind name in another case"),
+    #(
+      "3667:0:a step with no action",
+      "an entry of the old format, quest, slot and words with no kind",
+    ),
+    #("3667:0:no_giver", "an entry with a kind and no words field"),
+    #("3667:0", "an entry with a quest and a slot only"),
+    #("3667", "an entry with a quest only"),
+    #("", "an entry with nothing"),
+    #("abc:0:no_giver:words", "a quest that is no number"),
+    #("3667:x:no_giver:words", "a slot that is neither a number nor a dash"),
+    #(
+      "3667:0:no_giver:words | 5868:-:no_spawn_row",
+      "a second entry with no words field",
+    ),
+    #(
+      "3667:0:no_giver:words | 5868:-:no_such_kind:words",
+      "a second entry with an unknown kind",
+    ),
+  ]
+  list.each(cases, fn(row) {
+    let #(entry, why) = row
+    assert bot_measure.parse_baseline(baseline_line_with(entry) <> "\n")
+      == Error(bot_measure.BadLine(baseline_line_with(entry)))
+      as why
+  })
+}
+
+pub fn a_reason_holding_a_separator_a_tab_or_a_newline_is_refused_when_the_entry_is_written_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The line's entries are parted by ` | ` and its fields by a tab, and its lines by a newline,
+  // so words holding one would read back as another entry, field or line.
+  let clean =
+    aside(
+      quest_id: 3480,
+      slot: None,
+      kind: aside_kind.StuckAfterTheLanding,
+      reason: "stuck",
+    )
+  let cases = [
+    #("the step failed | then it stood", "the entry separator"),
+    #("the step\tfailed", "a tab"),
+    #("the step\nfailed", "a newline"),
+  ]
+  list.each(cases, fn(row) {
+    let #(words, why) = row
+    let unwritable =
+      aside(
+        quest_id: 3667,
+        slot: Some(0),
+        kind: aside_kind.UnhandledObjective,
+        reason: words,
+      )
+    // The refused words are named wherever they stand in the list, and the table refuses them
+    // as the baseline line does.
+    let expected =
+      Error(bot_measure.UnwritableWords(quest_id: 3667, words: words))
+    assert bot_measure.baseline_line(medic_setting_aside([unwritable]))
+      == expected
+      as { why <> ": the baseline line refuses it" }
+    assert bot_measure.baseline_line(medic_setting_aside([clean, unwritable]))
+      == expected
+      as { why <> ": a later entry is refused too" }
+    assert bot_measure.table([medic_setting_aside([clean, unwritable])])
+      == expected
+      as { why <> ": the table refuses it" }
+  })
+  // Only ` | ` parts entries: a bar with no space beside it is words, and writes and reads back.
+  let bar =
+    medic_setting_aside([
+      aside(
+        quest_id: 3667,
+        slot: Some(0),
+        kind: aside_kind.UnhandledObjective,
+        reason: "a|b and c |d",
+      ),
+    ])
+  assert read_back(bar) == [bar] as "a bar with no spaces around it is words"
+}
+
+pub fn the_same_words_under_another_kind_compare_as_changed_test() -> Nil {
+  use <- owned_test.run(5000)
+  let held = fn(kind) {
+    medic_setting_aside([
+      aside(
+        quest_id: 5868,
+        slot: None,
+        kind:,
+        reason: "no spawn row of Creature2 26072",
+      ),
+    ])
+  }
+  let baseline = held(aside_kind.NoSpawnRow)
+  let measured = held(aside_kind.NoUnitStands)
+  assert bot_measure.compare_row(baseline:, measured:)
+    == Error(bot_measure.Changed(baseline:, measured:))
+    as "the same quest, slot and words under another kind is a change"
+  assert bot_measure.compare_row(
+      baseline:,
+      measured: held(aside_kind.NoSpawnRow),
+    )
+    == Ok(Nil)
+    as "the same kind passes"
+}
+
+/// A kind of quests set aside in this many rows, for the ranking tests: the rows are named
+/// by number, the quests are these.
+fn kind_blocked(
+  kind kind: aside_kind.Kind,
+  rows rows: Int,
+  quests quests: List(Int),
+) -> bot_measure.KindBlocked {
+  bot_measure.KindBlocked(
+    kind:,
+    rows: list.index_map(list.repeat(Nil, rows), fn(_, index) {
+      "Row " <> int.to_string(index + 1)
+    }),
+    quests:,
+  )
+}
+
+/// The kind each line of the table is for, in the order printed.
+fn kinds_printed(blocked: bot_measure.Blocked) -> List(String) {
+  bot_measure.blocked_table(blocked)
+  |> list.filter(fn(line) { !string.starts_with(line, "stopped\t") })
+  |> list.map(fn(line) {
+    let assert [kind, ..] = string.split(line, "\t")
+    kind
+  })
+}
+
+pub fn the_blocked_table_orders_kinds_by_rows_blocked_then_quests_then_kind_name_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The order is the project's own choice (the issue's decision of 2026-12-07): most rows
+  // blocked first, then most quests, then the kind's name, so the print is the same on every run.
+  // The kinds are planted in an order that is neither the right one nor the order of the
+  // kinds' declaration.
+  let cases = [
+    #(
+      [
+        kind_blocked(aside_kind.NoGiver, rows: 3, quests: [1]),
+        kind_blocked(aside_kind.NoSpawnRow, rows: 12, quests: [2]),
+        kind_blocked(aside_kind.NoTerminal, rows: 6, quests: [3]),
+      ],
+      ["no_spawn_row", "no_terminal", "no_giver"],
+      "unequal rows blocked: the most first",
+    ),
+    #(
+      [
+        kind_blocked(aside_kind.NoGiver, rows: 3, quests: [1, 2, 3, 4, 5, 6, 7]),
+        kind_blocked(aside_kind.NoSpawnRow, rows: 6, quests: [8]),
+      ],
+      ["no_spawn_row", "no_giver"],
+      "more quests do not outrank more rows",
+    ),
+    #(
+      [
+        kind_blocked(aside_kind.NoGiver, rows: 6, quests: [1]),
+        kind_blocked(aside_kind.NoTerminal, rows: 6, quests: [1, 2, 3]),
+        kind_blocked(aside_kind.NoSpawnRow, rows: 6, quests: [1, 2]),
+      ],
+      ["no_terminal", "no_spawn_row", "no_giver"],
+      "equal rows blocked: the most quests first",
+    ),
+    #(
+      [
+        kind_blocked(aside_kind.NoTerminal, rows: 6, quests: [1]),
+        kind_blocked(aside_kind.NoSpawnRow, rows: 6, quests: [2]),
+        kind_blocked(aside_kind.NoReceiver, rows: 6, quests: [3]),
+        kind_blocked(aside_kind.NoGiver, rows: 6, quests: [4]),
+      ],
+      ["no_giver", "no_receiver", "no_spawn_row", "no_terminal"],
+      "equal on both: the kind's name breaks the tie",
+    ),
+  ]
+  list.each(cases, fn(row) {
+    let #(kinds, expected, why) = row
+    assert kinds_printed(
+        bot_measure.Blocked(rows_measured: 12, kinds:, stopped: []),
+      )
+      == expected
+      as why
+  })
+  // A line holds the kind, the rows blocked of the rows measured, the quests and the rows.
+  assert bot_measure.blocked_table(
+      bot_measure.Blocked(
+        rows_measured: 12,
+        kinds: [
+          bot_measure.KindBlocked(
+            kind: aside_kind.NoUnitStands,
+            rows: ["Medic Exile", "Warrior Exile"],
+            quests: [3781, 5856],
+          ),
+        ],
+        stopped: [],
+      ),
+    )
+    == [
+      "no_unit_stands\trows 2 of 12\tquests 2: 3781, 5856\tMedic Exile, Warrior Exile",
+    ]
+    as "a kind's line"
+}
+
+pub fn a_row_counts_once_for_a_kind_however_many_quests_it_sets_aside_for_it_test() -> Nil {
+  use <- owned_test.run(5000)
+  let spawnless = fn(quest_id) {
+    aside(
+      quest_id:,
+      slot: None,
+      kind: aside_kind.NoSpawnRow,
+      reason: "no spawn row of Creature2 " <> int.to_string(quest_id),
+    )
+  }
+  let stands =
+    aside(
+      quest_id: 3781,
+      slot: None,
+      kind: aside_kind.NoUnitStands,
+      reason: "no unit stands",
+    )
+  let measured = [
+    Measured(..medic(reached: 56), key: "Medic Exile", set_aside: [
+      spawnless(3668),
+      spawnless(3669),
+      stands,
+    ]),
+    Measured(..medic(reached: 56), key: "Warrior Exile", set_aside: [
+      spawnless(3668),
+    ]),
+    Measured(..medic(reached: 56), key: "Engineer Exile", set_aside: []),
+  ]
+  let blocked = bot_measure.blocked_by(measured)
+  assert blocked.rows_measured == 3 as "the rows measured are all three"
+  assert blocked.stopped == [] as "no row ended in a stop"
+  assert list.sort(blocked.kinds, by: fn(left, right) {
+      string.compare(
+        aside_kind.name(kind: left.kind),
+        aside_kind.name(kind: right.kind),
+      )
+    })
+    == [
+      bot_measure.KindBlocked(
+        kind: aside_kind.NoSpawnRow,
+        rows: ["Medic Exile", "Warrior Exile"],
+        quests: [3668, 3669],
+      ),
+      bot_measure.KindBlocked(
+        kind: aside_kind.NoUnitStands,
+        rows: ["Medic Exile"],
+        quests: [3781],
+      ),
+    ]
+    as "the Medic's two quests of one kind are one row of it; a quest in two rows is one quest; a row with none is in no kind; a row of two kinds is in each"
+}
+
+pub fn every_entry_of_the_committed_baseline_lands_under_exactly_one_kind_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // The baseline's 30 entries: each of the 6 Exile rows sets aside 4 quests and each of the 6
+  // Dominion rows 1. The kind of each quest is its symptom, as the issue's table names them:
+  // 3781 and 5856 have no unit standing within sight of their spawn rows (the kind lumps two
+  // causes: 3781's receivers have no fixture spawn rows, 5856's receiver is hidden by
+  // prerequisite 9208), 3668's creature (Creature2 12484) has no spawn row, 3673's checklist
+  // group lists no creature, and 3487 is an objective of type 10 the bot has no action for.
+  let baseline = committed_baseline()
+  let entries =
+    list.flat_map(baseline, fn(run) {
+      list.map(run.set_aside, fn(entry) { #(run.key, entry) })
+    })
+  assert list.length(entries) == 30
+    as "6 Exile rows x 4 and 6 Dominion rows x 1"
+  let expected = [
+    #(3781, aside_kind.NoUnitStands),
+    #(5856, aside_kind.NoUnitStands),
+    #(3668, aside_kind.NoSpawnRow),
+    #(3673, aside_kind.NoChecklistWay),
+    #(3487, aside_kind.UnhandledObjective),
+  ]
+  list.each(entries, fn(entry) {
+    let #(key, aside) = entry
+    let assert Ok(#(_, kind)) =
+      list.find(expected, fn(pair) { pair.0 == aside.quest_id })
+      as { key <> " sets aside quest " <> int.to_string(aside.quest_id) }
+    assert aside.kind == kind
+      as {
+        key
+        <> ": quest "
+        <> int.to_string(aside.quest_id)
+        <> " is recorded under "
+        <> aside_kind.name(kind: aside.kind)
+        <> ", not "
+        <> aside_kind.name(kind:)
+      }
+  })
+  let blocked = bot_measure.blocked_by(baseline)
+  assert blocked.rows_measured == 12 as "the twelve rows"
+  assert blocked.stopped == [] as "all twelve ended finished"
+  // Each entry's quest is in exactly one kind, and its row is among that kind's rows.
+  list.each(entries, fn(entry) {
+    let #(key, aside) = entry
+    let holding =
+      list.filter(blocked.kinds, fn(kind_blocked) {
+        list.contains(kind_blocked.quests, aside.quest_id)
+      })
+    assert list.map(holding, fn(kind_blocked) { kind_blocked.kind })
+      == [aside.kind]
+      as {
+        "quest "
+        <> int.to_string(aside.quest_id)
+        <> " is under exactly one kind"
+      }
+    assert list.all(holding, fn(kind_blocked) {
+      list.contains(kind_blocked.rows, key)
+    })
+      as { key <> " is among the rows its kind blocks" }
+  })
+  assert list.sort(
+      list.map(blocked.kinds, fn(kind_blocked) {
+        list.length(kind_blocked.rows)
+      }),
+      by: fn(left, right) { int.compare(right, left) },
+    )
+    == [12, 6, 6, 6]
+    as "the four kinds block 12, 6, 6 and 6 of the 12 rows"
+}
+
+pub fn rows_that_ended_in_a_stop_are_counted_apart_with_their_words_and_an_empty_set_prints_no_kinds_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // A row that ended in a stop is listed with its words, after the kinds, and its quests set
+  // aside are not counted in a kind: the stop is what blocked it. The rows measured are all
+  // of them, so a kind's rows are of the twelve.
+  let baseline = committed_baseline()
+  let words = "the bot's unit died 3 times on quest 3480"
+  let one_stopped =
+    list.map(baseline, fn(run) {
+      case run.key == "Warrior Exile" {
+        True -> Measured(..run, ended: Stopped(reason: words))
+        False -> run
+      }
+    })
+  let cases = [
+    #(baseline, 12, [], 4, "today: none of the twelve ended in a stop"),
+    #(
+      one_stopped,
+      12,
+      [bot_measure.StoppedRow(key: "Warrior Exile", words:)],
+      4,
+      "one row ended in a stop",
+    ),
+    #([], 0, [], 0, "an empty set"),
+  ]
+  list.each(cases, fn(row) {
+    let #(measured, rows_measured, stopped, kinds, why) = row
+    let blocked = bot_measure.blocked_by(measured)
+    assert blocked.rows_measured == rows_measured
+      as { why <> ": the rows measured" }
+    assert blocked.stopped == stopped as { why <> ": the stopped rows" }
+    let lines = bot_measure.blocked_table(blocked)
+    assert list.length(lines) == kinds + list.length(stopped)
+      as { why <> ": a line for each kind and each stopped row" }
+    assert list.filter(lines, string.starts_with(_, "stopped\t"))
+      == list.map(stopped, fn(row) {
+        "stopped\t" <> row.key <> "\t" <> row.words
+      })
+      as { why <> ": the stopped rows with their words" }
+  })
+  // The stopped row is not in the kinds: the Exile rows other than the Warrior's block 5.
+  let lines = bot_measure.blocked_table(bot_measure.blocked_by(one_stopped))
+  assert list.any(lines, string.starts_with(
+    _,
+    "no_spawn_row\trows 5 of 12\tquests 1: 3668\t",
+  ))
+    as "the Warrior Exile's quests are not counted under a kind"
+  assert list.any(lines, string.starts_with(
+    _,
+    "no_unit_stands\trows 11 of 12\tquests 2: 3781, 5856\t",
+  ))
+    as "the eleven rows that finished are counted of the twelve"
+  assert bot_measure.blocked_table(bot_measure.blocked_by([])) == []
+    as "an empty set prints no kinds"
 }

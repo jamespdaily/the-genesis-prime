@@ -54,6 +54,7 @@
 //// departure with no terminal is a `Stop`; the spawns a creature stands at are the bot's
 //// to check.
 
+import bots/aside_kind
 import bots/bot_frames
 import genesis_prime/character/item/equip_requirement.{Wearer}
 import genesis_prime/character/quest/collect_source
@@ -378,9 +379,9 @@ pub opaque type Log {
 }
 
 /// A quest the bot set aside: the slot it could not play (none when the reason names no
-/// slot) and the reason in words.
+/// slot), the kind of the reason and the reason in words.
 pub type Aside {
-  Aside(quest_id: Int, slot: Option(Int), reason: String)
+  Aside(quest_id: Int, slot: Option(Int), kind: aside_kind.Kind, reason: String)
 }
 
 type Held {
@@ -500,7 +501,7 @@ pub type Action {
   AwaitUpdate(awaiting: Awaiting)
   /// Set the quest aside: it is neither worked on nor offered again, and the plan goes on to
   /// the next quest it is offered.
-  Pass(quest_id: Int, slot: Option(Int), reason: String)
+  Pass(quest_id: Int, slot: Option(Int), kind: aside_kind.Kind, reason: String)
   /// The run is over: the departure arrived.
   Finished
   /// The run cannot go on.
@@ -647,10 +648,11 @@ pub fn sent(log log: Log, action action: Action) -> Log {
     },
     departure_sent: log.departure_sent || is_departure(action:),
     aside: case action {
-      Pass(quest_id:, slot:, reason:) ->
+      Pass(quest_id:, slot:, kind:, reason:) ->
         case is_set_aside(log:, quest_id:) {
           True -> log.aside
-          False -> list.append(log.aside, [Aside(quest_id:, slot:, reason:)])
+          False ->
+            list.append(log.aside, [Aside(quest_id:, slot:, kind:, reason:)])
         }
       _ -> log.aside
     },
@@ -765,31 +767,47 @@ fn open_quest(
 }
 
 /// Past the landing, a stop that names a quest and a slot or none is the pass that sets that
-/// quest aside, with the stop's words, so the plan goes on to the next quest it is offered.
-/// A stop that names no quest, or one already set aside (which would pass it again), stands.
-fn passing_a_stop(log log: Log, reason reason: Reason) -> Action {
-  let named = case reason {
+/// quest aside, with the stop's kind and words, so the plan goes on to the next quest it is
+/// offered. A stop that names no quest, or one already set aside (which would pass it again),
+/// stands.
+pub fn passing_a_stop(log log: Log, reason reason: Reason) -> Action {
+  case set_aside_at(reason:) {
+    Some(#(quest_id, slot, kind)) ->
+      case is_set_aside(log:, quest_id:) {
+        True -> Stop(reason)
+        False -> Pass(quest_id:, slot:, kind:, reason: describe(reason:))
+      }
+    None -> Stop(reason)
+  }
+}
+
+/// The quest, the slot (none when the reason names none) and the kind a pass records for the
+/// quest the reason sets aside; none for a reason that names no quest.
+fn set_aside_at(
+  reason reason: Reason,
+) -> Option(#(Int, Option(Int), aside_kind.Kind)) {
+  case reason {
     NoGiver(quest_id:)
     | UnknownQuest(quest_id:)
     | NoTerminal(quest_id:)
     | NoReceiver(quest_id:)
-    | NoReceiverStands(quest_id:, ..) -> Some(#(quest_id, None))
+    | NoReceiverStands(quest_id:, ..) ->
+      Some(#(quest_id, None, aside_kind.NoGiver))
     UnhandledObjective(quest_id:, slot:, ..)
     | HeldObjective(quest_id:, slot:)
     | NoToolUnit(quest_id:, slot:)
     | NoCollectSource(quest_id:, slot:, ..)
     | NoVirtualWay(quest_id:, slot:, ..)
-    | NoChecklistWay(quest_id:, slot:, ..) -> Some(#(quest_id, Some(slot)))
+    | NoChecklistWay(quest_id:, slot:, ..) ->
+      Some(#(quest_id, Some(slot), aside_kind.NoGiver))
     NoNextQuest | UnreadableCheck(..) -> None
   }
-  case named {
-    Some(#(quest_id, slot)) ->
-      case is_set_aside(log:, quest_id:) {
-        True -> Stop(reason)
-        False -> Pass(quest_id:, slot:, reason: describe(reason:))
-      }
-    None -> Stop(reason)
-  }
+}
+
+/// The kind a pass records for the quest the reason sets aside; none for a reason that names
+/// no quest, which stays a stop.
+pub fn set_aside_kind(reason reason: Reason) -> Option(aside_kind.Kind) {
+  option.map(set_aside_at(reason:), fn(at) { at.2 })
 }
 
 /// The quest an action works on and the slot it works at (none for an action on the quest as
@@ -815,11 +833,15 @@ pub fn named(action action: Action) -> Option(#(Int, Option(Int))) {
   }
 }
 
-/// The pass that sets the action's quest aside for these words, at the action's slot; none for
-/// an action that names no quest.
-pub fn passing(action action: Action, reason reason: String) -> Option(Action) {
+/// The pass that sets the action's quest aside for this kind and these words, at the action's
+/// slot; none for an action that names no quest.
+pub fn passing(
+  action action: Action,
+  kind kind: aside_kind.Kind,
+  reason reason: String,
+) -> Option(Action) {
   option.map(named(action:), fn(at) {
-    Pass(quest_id: at.0, slot: at.1, reason:)
+    Pass(quest_id: at.0, slot: at.1, kind:, reason:)
   })
 }
 

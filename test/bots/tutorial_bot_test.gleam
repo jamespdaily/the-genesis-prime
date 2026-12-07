@@ -16,6 +16,7 @@
 //// - A press the server refuses is answered with a 0x7fc that names the client's cast id
 ////   (`opcode.0x7fc`); a bot's read that finds nothing is no answer.
 
+import bots/aside_kind
 import bots/bot_measure
 import bots/fight_plan
 import bots/game_client.{type Game}
@@ -1407,60 +1408,111 @@ pub fn the_bot_enters_the_landing_like_the_first_world_test() -> Nil {
     as "a run that ends at the departure answers only the entry's 0x636 and loads only the entry's terrain"
 }
 
-pub fn a_halt_that_names_its_quest_is_set_aside_and_one_that_names_the_bot_ends_the_run_test() -> Nil {
+pub fn a_stop_that_names_a_quest_sets_it_aside_with_a_kind_and_one_that_names_the_bot_ends_the_run_with_none_test() -> Nil {
   use <- owned_test.run(5000)
   // Each stop is the end of a halt. The first four are about what a quest needs (a creature
   // with no spawn, none standing at its spawns, a step the quest's own objective cannot
-  // carry out, a quest or slot the tables give no action for): the quest is set aside and the
-  // run goes on. The rest are about the bot's unit, loadout or fight, which every later quest
-  // would meet again: a death refuses every press after it, so setting a quest aside for it
-  // would set every later quest aside, and the same holds for a unit that dies again and again
-  // or that no choice of the server's offer brings back. The case is exhaustive, so a new stop
-  // must be placed.
-  let names_its_quest = fn(stop: tutorial_bot.Stop) -> Bool {
-    case stop {
-      tutorial_bot.MissingSpawn(..)
-      | tutorial_bot.NoUnitStands(..)
-      | tutorial_bot.StuckAfterTheLanding(..)
-      | tutorial_bot.Unplayable(..) -> True
-      tutorial_bot.QuestGranted(..)
-      | tutorial_bot.NoFightingAbility(..)
-      | tutorial_bot.PressRefused(..)
-      | tutorial_bot.PressRefusedDead(..)
-      | tutorial_bot.RepeatedDeath(..)
-      | tutorial_bot.NoChoiceOffered(..)
-      | tutorial_bot.ChoiceRefused(..)
-      | tutorial_bot.ChargeNotBroken(..) -> False
-    }
-  }
-  let stops = [
-    tutorial_bot.MissingSpawn(creature_id: 26_072),
-    tutorial_bot.NoUnitStands(creature_ids: [26_072, 26_199]),
-    tutorial_bot.StuckAfterTheLanding(
-      step: "3480: accept from 11061",
-      reason: "the accept of quest 3480 gave no quest state",
+  // carry out, a quest or slot the tables give no action for): the quest is set aside under
+  // the kind of the stop, and a plan's stop carries the kind of its own reason, as
+  // `quest_plan.passing_a_stop` gives it. The rest are about the bot's unit, loadout or fight,
+  // which every later quest would meet again: a death refuses every press after it, so setting
+  // a quest aside for it would set every later quest aside, and the same holds for a unit that
+  // dies again and again or that no choice of the server's offer brings back. A plan's stop that
+  // names no quest (nothing left to take, an accept check that cannot be made) ends the run.
+  let killer =
+    Some(tutorial_bot.Killer(unit_id: 584, creature_id: Some(51_126)))
+  let rows = [
+    #(
+      tutorial_bot.MissingSpawn(creature_id: 26_072),
+      Some(aside_kind.NoSpawnRow),
+      "a creature with no spawn row",
     ),
-    tutorial_bot.Unplayable(reason: quest_plan.NoGiver(quest_id: 3667)),
-    tutorial_bot.PressRefusedDead(
-      client_cast_id: 3,
-      results: [57],
-      killer: Some(tutorial_bot.Killer(unit_id: 584, creature_id: Some(51_126))),
+    #(
+      tutorial_bot.NoUnitStands(creature_ids: [26_072, 26_199]),
+      Some(aside_kind.NoUnitStands),
+      "no unit of the creatures stands in sight",
     ),
-    tutorial_bot.RepeatedDeath(
-      quest_id: Some(3480),
-      deaths: 3,
-      killer: Some(tutorial_bot.Killer(unit_id: 584, creature_id: Some(51_126))),
+    #(
+      tutorial_bot.StuckAfterTheLanding(
+        step: "3480: accept from 11061",
+        reason: "the accept of quest 3480 gave no quest state",
+      ),
+      Some(aside_kind.StuckAfterTheLanding),
+      "a step that could not go on and names no evidence",
     ),
-    tutorial_bot.NoChoiceOffered(choices: 4),
-    tutorial_bot.ChoiceRefused(choice: 1, offered: 3, frame_count: 2),
-    tutorial_bot.PressRefused(client_cast_id: 3, results: [14]),
-    tutorial_bot.NoFightingAbility(error: fight_plan.NoKiller(bag: [#(0, 1)])),
-    tutorial_bot.QuestGranted(quest_id: 10_521),
-    tutorial_bot.ChargeNotBroken(client_cast_id: 4, struck: [0x3001]),
+    #(
+      tutorial_bot.Unplayable(reason: quest_plan.NoGiver(quest_id: 3667)),
+      Some(aside_kind.NoGiver),
+      "a plan's stop carries its reason's kind: a quest with no giver",
+    ),
+    #(
+      tutorial_bot.Unplayable(reason: quest_plan.UnhandledObjective(
+        quest_id: 3487,
+        slot: 0,
+        type_number: 10,
+      )),
+      Some(aside_kind.UnhandledObjective),
+      "a plan's stop carries its reason's kind: a slot of type 10",
+    ),
+    #(
+      tutorial_bot.Unplayable(reason: quest_plan.NoNextQuest),
+      None,
+      "a plan's stop that names no quest ends the run",
+    ),
+    #(
+      tutorial_bot.Unplayable(reason: quest_plan.UnreadableCheck(
+        why: "no Quest2 row",
+      )),
+      None,
+      "a plan's stop that names no quest ends the run",
+    ),
+    #(
+      tutorial_bot.PressRefusedDead(client_cast_id: 3, results: [57], killer:),
+      None,
+      "the bot's unit was dead",
+    ),
+    #(
+      tutorial_bot.RepeatedDeath(quest_id: Some(3480), deaths: 3, killer:),
+      None,
+      "the bot's unit died again and again",
+    ),
+    #(
+      tutorial_bot.NoChoiceOffered(choices: 4),
+      None,
+      "no choice of the server's offer brings the unit back",
+    ),
+    #(
+      tutorial_bot.ChoiceRefused(choice: 1, offered: 3, frame_count: 2),
+      None,
+      "the unit stayed dead after a choice",
+    ),
+    #(
+      tutorial_bot.PressRefused(client_cast_id: 3, results: [14]),
+      None,
+      "a press the server refused",
+    ),
+    #(
+      tutorial_bot.NoFightingAbility(error: fight_plan.NoKiller(bag: [#(0, 1)])),
+      None,
+      "the loadout holds no ability to kill with",
+    ),
+    #(
+      tutorial_bot.QuestGranted(quest_id: 10_521),
+      None,
+      "the entry granted the other faction's quest",
+    ),
+    #(
+      tutorial_bot.ChargeNotBroken(client_cast_id: 4, struck: [0x3001]),
+      None,
+      "the turret's charge was not broken",
+    ),
   ]
-  list.each(stops, fn(stop) {
-    assert tutorial_bot.sets_quest_aside(stop:) == names_its_quest(stop)
-      as { "the halt of: " <> tutorial_bot.describe(stop:) }
+  list.each(rows, fn(row) {
+    let #(stop, expected, why) = row
+    assert tutorial_bot.sets_quest_aside(stop:) == expected
+      as {
+        "the halt of: " <> tutorial_bot.describe(stop:) <> " (" <> why <> ")"
+      }
   })
 }
 
@@ -1492,6 +1544,7 @@ pub fn a_turn_in_with_no_spawned_receiver_sets_the_quest_aside_and_the_run_goes_
     == quest_plan.Aside(
       quest_id: 5868,
       slot: None,
+      kind: aside_kind.NoSpawnRow,
       reason: tutorial_bot.describe(stop: tutorial_bot.MissingSpawn(
         creature_id: 26_072,
       )),
@@ -3589,6 +3642,7 @@ pub fn a_checklist_with_fewer_units_than_its_count_stops_with_no_unit_after_pres
         == Ok(quest_plan.Aside(
           quest_id: 3480,
           slot: Some(0),
+          kind: aside_kind.NoUnitStands,
           reason: tutorial_bot.describe(
             stop: tutorial_bot.NoUnitStands(creature_ids: [13_623]),
           ),
