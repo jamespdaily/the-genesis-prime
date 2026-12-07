@@ -8,7 +8,9 @@ import genesis_prime/character/character_ask.{Answered}
 import genesis_prime/character/character_rule.{type Out, type Rules}
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/message as character_message
-import genesis_prime/platform/store/store.{ForTradeskills, TradeskillsSaved}
+import genesis_prime/platform/store/store.{
+  type HeldTradeskill, ForTradeskills, HeldTradeskill, TradeskillsSaved,
+}
 import support/facts_support
 
 /// The client's learn of `learn_id` (dropping `replaced_id`, 0 for none), as the link hands it
@@ -61,4 +63,14 @@ pub fn learned(
       outcome: Answered(ForTradeskills(TradeskillsSaved)),
     )
   after
+}
+
+/// A book entry of tradeskill `id` with `experience` that is active.
+pub fn held_active(id: Int, experience: Int) -> HeldTradeskill {
+  HeldTradeskill(tradeskill_id: id, experience:, active: True)
+}
+
+/// A book entry of tradeskill `id` with `experience` that is not active.
+pub fn held_inactive(id: Int, experience: Int) -> HeldTradeskill {
+  HeldTradeskill(tradeskill_id: id, experience:, active: False)
 }

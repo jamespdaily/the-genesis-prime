@@ -12,11 +12,12 @@
 //// - **The set** is the TradeskillSchematic2 ids the character learned, kept as the store holds them
 ////   (character_schematic) and added to once the store has saved them.
 //// - **A recipe is told when the set lacks it, whether or not the store held it**: the client's
-////   learned list holds only what a 0x085F told it in this login, because the server sends no login
-////   list (0x856), so a recipe the set lacks is one the client lacks (`opcode.0x85f`, 0x1405e4cd0).
+////   learned list holds what the login list (0x856) names and what a 0x085F told it in this
+////   login, so a recipe the set lacks is one the client lacks (`opcode.0x85f`, 0x1405e4cd0).
 ////   A recipe the set holds is told nothing: the set holds only recipes this login told the client
-////   or the entry loaded, and the client's list appends with no check for a duplicate
-////   (0x140003460), so a second frame would double its entry.
+////   or the entry loaded, which `tradeskill_book.login_list` names to the client or the client
+////   learns for itself at the login (`0x1405e4cd0`), and the client's list appends with no check
+////   for a duplicate (0x140003460), so a second frame would double its entry.
 //// - **The frame** is 0x085F with the row's tradeSkillId, the recipe and the row's vectorX and
 ////   vectorY: the client's own Lua documentation of a schematic names them its position on the
 ////   crafting map, and the table holds non-zero values on the 507 variant rows and 0.0 on the
@@ -150,10 +151,6 @@ pub fn frame(message message: SchematicLearned) -> Frame {
 /// What the server leaves undone about learned recipes.
 pub fn gaps() -> List(gap.Entry) {
   [
-    gap.Entry(
-      area: "Crafting recipes",
-      missing: "the client's login list of learned recipes (0x856): a recipe learned in an earlier login is not shown in the client's tradeskill window until the list is sent",
-    ),
     gap.Entry(
       area: "Crafting recipes",
       missing: "what the client does with the two floats of the learned-recipe message (0x85F): the server writes the schematic row's vectorX and vectorY, and no reader of the floats was traced",
