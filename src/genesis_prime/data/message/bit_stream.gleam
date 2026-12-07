@@ -269,6 +269,32 @@ pub fn write_counted_wide_text(
   text text: String,
   max_units max_units: Int,
 ) -> Writer {
+  write_counted_units(writer:, field:, text:, max_units:, terminator: True)
+}
+
+/// Writes a counted wide text with no terminator: the count of units in 16
+/// bits, then the units in 16 bits each, as the reader of 0x598 takes its name
+/// (0x1400a2eb0: the count, then count * 2 bytes, then the next field).
+/// `max_units` is the most units the message allows.
+pub fn write_counted_wide_text_without_terminator(
+  writer writer: Writer,
+  field field: String,
+  text text: String,
+  max_units max_units: Int,
+) -> Writer {
+  write_counted_units(writer:, field:, text:, max_units:, terminator: False)
+}
+
+/// A counted wide text's units with the count in 16 bits, and a zero after
+/// them when `terminator` says so, in which case the count includes it. A text
+/// holding a zero unit or more than `max_units` units is refused.
+fn write_counted_units(
+  writer writer: Writer,
+  field field: String,
+  text text: String,
+  max_units max_units: Int,
+  terminator terminator: Bool,
+) -> Writer {
   let units = utf16_units(text)
   let count = list.length(units)
   use <- bool.guard(
@@ -282,22 +308,17 @@ pub fn write_counted_wide_text(
       error: TextTooLong(field:, units: count, limit: max_units),
     ),
   )
-  writer
-  |> put(value: count + 1, bits: 16)
-  |> put_units(units:)
-  |> put(value: 0, bits: 16)
-}
-
-/// Writes a counted wide text with no terminator: the count of units in 16
-/// bits, then the units in 16 bits each (the writer of 0x598, 0x1400a2eb0's
-/// reader reads them so). `max_units` is the most units the message allows.
-pub fn write_counted_wide_text_without_terminator(
-  writer _writer: Writer,
-  field _field: String,
-  text _text: String,
-  max_units _max_units: Int,
-) -> Writer {
-  panic as "write_counted_wide_text_without_terminator is not written yet"
+  case terminator {
+    True ->
+      writer
+      |> put(value: count + 1, bits: 16)
+      |> put_units(units:)
+      |> put(value: 0, bits: 16)
+    False ->
+      writer
+      |> put(value: count, bits: 16)
+      |> put_units(units:)
+  }
 }
 
 /// Writes a GUID: 16 bytes in their order (WriteGuid 0x1400a8780).
@@ -596,12 +617,21 @@ pub fn read_counted_wide_text(
 }
 
 /// Reads a counted wide text with no terminator: the count of units in 16
-/// bits, then that many units, at most `max_units`.
+/// bits, then that many units. A count above `max_units`, or a zero unit in the
+/// text, is refused.
 pub fn read_counted_wide_text_without_terminator(
-  reader _reader: Reader,
-  max_units _max_units: Int,
+  reader reader: Reader,
+  max_units max_units: Int,
 ) -> Result(#(String, Reader), DecodeError) {
-  panic as "read_counted_wide_text_without_terminator is not written yet"
+  use #(count, reader) <- result.try(read_unsigned(reader:, bits: 16))
+  use <- bool.guard(when: count > max_units, return: Error(InvalidCountedText))
+  use #(units, reader) <- result.try(read_units(reader:, count:))
+  use <- bool.guard(
+    when: list.contains(units, 0),
+    return: Error(InvalidCountedText),
+  )
+  use text <- result.try(from_utf16(units))
+  Ok(#(text, reader))
 }
 
 /// Reads a GUID: 16 bytes in order.

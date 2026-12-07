@@ -1101,22 +1101,25 @@ fn wide_units_field() -> Generator(Field) {
   )
 }
 
-fn counted_wide_text_field() -> Generator(Field) {
-  use max_units <- qcheck.bind(qcheck.bounded_int(from: 2, to: 250))
+/// A limit of `least_limit` to 250 units and a text of at most half that many
+/// characters, so its UTF-16 units (at most two for a character) fit the limit.
+fn limit_and_text(least_limit least_limit: Int) -> Generator(#(Int, String)) {
+  use max_units <- qcheck.bind(qcheck.bounded_int(from: least_limit, to: 250))
   use text <- qcheck.map(qcheck.generic_string(
     character(zero: False),
     qcheck.bounded_int(from: 0, to: max_units / 2),
   ))
+  #(max_units, text)
+}
+
+fn counted_wide_text_field() -> Generator(Field) {
+  use #(max_units, text) <- qcheck.map(limit_and_text(least_limit: 2))
   CountedWideText(max_units:, text:)
 }
 
 /// A text of 0 to `max_units` UTF-16 units, the empty text included.
 fn counted_text_without_terminator_field() -> Generator(Field) {
-  use max_units <- qcheck.bind(qcheck.bounded_int(from: 1, to: 250))
-  use text <- qcheck.map(qcheck.generic_string(
-    character(zero: False),
-    qcheck.bounded_int(from: 0, to: max_units / 2),
-  ))
+  use #(max_units, text) <- qcheck.map(limit_and_text(least_limit: 1))
   CountedTextWithoutTerminator(max_units:, text:)
 }
 
