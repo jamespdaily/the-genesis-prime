@@ -106,6 +106,7 @@ import genesis_prime/character/reputation_standing
 import genesis_prime/character/reward/good_contract
 import genesis_prime/character/tradeskill/schematic_book
 import genesis_prime/character/tradeskill/tradeskill_book
+import genesis_prime/character/tradeskill/tradeskill_trainer
 import genesis_prime/character/vendor/vendor.{type Vendors}
 import genesis_prime/character/vendor/vendor_purchase
 import genesis_prime/character/vendor/vendor_sale
@@ -3090,7 +3091,8 @@ fn learn_answered(
   }
 }
 
-/// The client's 0x0857: a learn the window never offers, or of an entry the book holds active,
+/// The client's 0x0857: a learn from no open trainer window or for a tradeskill the window does
+/// not list, a learn the client's window never offers, or of an entry the book holds active,
 /// settles the intent at once with no frame; an accepted learn or swap asks the store to save its
 /// entries. The book, the client's 0x0860 and the intent wait for the answer, so a second click is
 /// judged against the book that answer leaves (`tradeskill_answered`).
@@ -3102,64 +3104,79 @@ fn tradeskill_taken(
   replaced replaced: Option(TradeskillId),
 ) -> #(State, List(Out)) {
   let named = "the learn of the tradeskill " <> int.to_string(learn.value)
-  case
-    tradeskill_book.learn(
-      book: state.tradeskills,
-      tables: rules.tables,
-      tradeskill_id: learn.value,
-      replaced_id: option.map(replaced, fn(id) { id.value })
-        |> option.unwrap(0),
-    )
-  {
-    tradeskill_book.Learned(changes:, ..) ->
-      asks_items(
-        state:,
-        request: store.Tradeskills(store.SaveTradeskills(
-          account_id: rules.account_id,
-          character_id: state.character_id,
-          session_epoch: state.saves.session_epoch,
-          changes:,
-        )),
-        kind: character_ask.Tradeskilling(changes:, seq:),
-      )
-    tradeskill_book.AlreadyActive ->
-      intent_settled(
+  case tradeskill_trainer.admits(opened: state.trainer, learn:) {
+    Error(not_taken) ->
+      tradeskill_refused(
         state:,
         seq:,
-        before: [
-          Log(
-            level: LogDebug,
-            text: named
-              <> " changed nothing: the character holds it as an active entry",
-          ),
-        ],
-        frames: [],
-        told: quiet,
-        copied: [],
+        named:,
+        words: tradeskill_trainer.refusal_words(reason: not_taken),
       )
-    tradeskill_book.Refused(reason:) -> {
-      let #(level, logged) =
-        interaction.log_level(
-          key: tradeskill_book.refusal_key(reason:),
-          logged: state.logged,
+    Ok(Nil) ->
+      case
+        tradeskill_book.learn(
+          book: state.tradeskills,
+          tables: rules.tables,
+          tradeskill_id: learn.value,
+          replaced_id: option.map(replaced, fn(id) { id.value })
+            |> option.unwrap(0),
         )
-      intent_settled(
-        state: State(..state, logged:),
-        seq:,
-        before: [
-          Log(
-            level:,
-            text: named
-              <> " is refused: "
-              <> tradeskill_book.refusal_text(reason:),
-          ),
-        ],
-        frames: [],
-        told: quiet,
-        copied: [],
-      )
-    }
+      {
+        tradeskill_book.Learned(changes:, ..) ->
+          asks_items(
+            state:,
+            request: store.Tradeskills(store.SaveTradeskills(
+              account_id: rules.account_id,
+              character_id: state.character_id,
+              session_epoch: state.saves.session_epoch,
+              changes:,
+            )),
+            kind: character_ask.Tradeskilling(changes:, seq:),
+          )
+        tradeskill_book.AlreadyActive ->
+          intent_settled(
+            state:,
+            seq:,
+            before: [
+              Log(
+                level: LogDebug,
+                text: named
+                  <> " changed nothing: the character holds it as an active entry",
+              ),
+            ],
+            frames: [],
+            told: quiet,
+            copied: [],
+          )
+        tradeskill_book.Refused(reason:) ->
+          tradeskill_refused(
+            state:,
+            seq:,
+            named:,
+            words: tradeskill_book.refusal_words(reason:),
+          )
+      }
   }
+}
+
+/// A learn that is not taken: one log line (a warning the first time its key is met on the
+/// connection, a debug line after), and the intent settles at once with no frame.
+fn tradeskill_refused(
+  state state: State,
+  seq seq: Int,
+  named named: String,
+  words words: tradeskill_book.RefusalWords,
+) -> #(State, List(Out)) {
+  let #(level, logged) =
+    interaction.log_level(key: words.key, logged: state.logged)
+  intent_settled(
+    state: State(..state, logged:),
+    seq:,
+    before: [Log(level:, text: named <> " is refused: " <> words.text)],
+    frames: [],
+    told: quiet,
+    copied: [],
+  )
 }
 
 /// The store answered a tradeskill save: entries stored, or already stored, are written to the

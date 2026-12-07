@@ -11,6 +11,10 @@
 //// 0x7EA {unit, 0x31}             ─▶ a shown, alive creature of the vendor table, within reach and not
 ////                                   Hostile: OpenVendor(unit, vendor)
 ////                                ─▶ any other: RefuseVendor(unit, the client's code) and a log line
+//// 0x7EA {unit, 43}               ─▶ a shown, alive creature whose row holds a tradeskill trainer column, for a
+////                                   player of level 10 or more, within reach and not Hostile: the trainer's
+////                                   window is held on the unit and nothing is written (the client opens its own)
+////                                ─▶ any other: a log line, nothing written
 //// 0x7EA {0, 0x65}                ─▶ nothing: the client's own end of an interaction
 //// 0x356 {}                       ─▶ nothing: the client shows a dialog with more than one response
 //// ```
@@ -58,7 +62,17 @@
 ////   it sends any 0x07EA, its own end (unit 0, kind 0x65) among them, and it sends 0x00BE only
 ////   while its kind is 0x31 (`opcode.0x7ea`, `opcode.0xbe`). Each result of `take` says whether the
 ////   window opens, closes or stays: 0x0356 keeps it, and a refused or unhandled 0x07EA closes it.
-//// - **A kind no step takes** is logged, not answered: any kind but 37 and 0x31 waits for a
+//// - **A trainer's click** (kind 43) is answered with nothing: the client opens its own window
+////   inside the click (`0x1403a71f0`), so the server holds the window on the unit with the
+////   tradeskills it lists (genesis_prime/character/tradeskill/tradeskill_trainer), which a
+////   learn (0x0857) is taken from. The client marks a unit with kind 43 only when its Creature2
+////   `tradeSkillIdTrainer` is not 0 and the player's level is at least 10
+////   (`0x140479560.trainer_kinds`), and sends no click for a unit that is gone, dead, not a
+////   creature, Hostile to the player or beyond the reach (`0x1403add00`,
+////   `0x1403e85d0.interaction_check`), so the server refuses each as a value the client would
+////   not send. The reach is the quest kinds' 6.0 plus the 3.0 a request may add
+////   (`0x140c48150.43`), as for the vendor's.
+//// - **A kind no step takes** is logged, not answered: any kind but 37, 0x31 and 43 waits for a
 ////   step of its own.
 //// - **A log line** is a warning the first time its reason is met on the connection
 ////   and a debug line after, so a client that repeats a click is not a flood.
@@ -162,6 +176,8 @@ type Declined {
     cause: String,
   )
   TooFar(unit_id: Int)
+  NotATrainer(unit_id: Int, creature_id: Creature2Id)
+  BelowTrainerLevel(unit_id: Int, level: Int)
   KindNotTaken(kind: Int)
 }
 
@@ -207,6 +223,13 @@ const talk_to = 37
 
 /// The kind of a request to open a vendor's window (`opcode.0x7ea`).
 const vendor_kind = 0x31
+
+/// The kind of a request to open a tradeskill trainer's window (`0x1403a71f0`).
+const trainer_kind = 43
+
+/// The lowest level at which the client marks a unit with the trainer kind
+/// (`0x140479560.trainer_kinds`).
+const trainer_level = 10
 
 /// The kind, with unit 0, that ends an interaction (`opcode.0x7ea`).
 const end = 0x65
@@ -289,6 +312,14 @@ pub fn take(
               )
             Error(refusal) -> vendor_refused_with(refusal:, logged:)
           }
+        kind, _ if kind == trainer_kind ->
+          case
+            trainer_opened(unit_id: request.unit_id, player:, facts:, tables:)
+          {
+            Ok(opened) ->
+              Taken(effects: [], window: OpensTrainer(opened:), logged:)
+            Error(declined) -> declined_with(declined:, logged:)
+          }
         kind, 0 if kind == end -> Taken(effects: [], window: Closes, logged:)
         kind, _ -> declined_with(declined: KindNotTaken(kind:), logged:)
       }
@@ -326,30 +357,16 @@ fn talked_to(
   offers offers: fn(Creature2) -> Offer,
   talk_targets talk_targets: fn(Unit, Int) -> Bool,
 ) -> Result(Talked, Declined) {
-  use fact <- result.try(
-    dict.get(facts.units, unit_id) |> result.replace_error(NotShown(unit_id:)),
-  )
-  use talkable <- result.try(case fact {
-    unit_facts.Creature(talkable:) | unit_facts.Object(talkable:) ->
-      Ok(talkable)
-    unit_facts.AnotherPlayer -> Error(NotACreature(unit_id:))
-  })
+  use talkable <- result.try(clickable(unit_id:, player:, facts:))
   let unit_facts.Talkable(
     creature_id:,
     faction_id:,
     checklist_index:,
     place:,
     hit_radius: unit_radius,
-    alive:,
-    hostile_to:,
+    ..,
   ) = talkable
-  use <- bool.guard(when: !alive, return: Error(Dead(unit_id:)))
-  use <- bool.guard(
-    when: interaction_player.hostile_to(player:, hostile_to:),
-    return: Error(HostileToPlayer(unit_id:)),
-  )
-  let assert Ok(row) = creature2.get(tables, creature_id)
-    as "a shown unit's Creature2 row is in the tables its spawn was loaded from"
+  let row = row_of(tables:, creature_id:)
   let unit =
     Unit(
       creature_id:,
@@ -377,6 +394,74 @@ fn talked_to(
     Undecided(quest_id:, cause:) ->
       Error(OfferUndecided(unit_id:, creature_id:, quest_id:, cause:))
   }
+}
+
+/// The shown creature or static object the player may click: alive and not Hostile to the
+/// player, the checks the client's click makes before any kind's own (`0x1403e85d0.interaction_check`).
+fn clickable(
+  unit_id unit_id: Int,
+  player player: interaction_player.Player,
+  facts facts: Facts,
+) -> Result(unit_facts.Talkable, Declined) {
+  use fact <- result.try(
+    dict.get(facts.units, unit_id) |> result.replace_error(NotShown(unit_id:)),
+  )
+  use talkable <- result.try(case fact {
+    unit_facts.Creature(talkable:) | unit_facts.Object(talkable:) ->
+      Ok(talkable)
+    unit_facts.AnotherPlayer -> Error(NotACreature(unit_id:))
+  })
+  use <- bool.guard(when: !talkable.alive, return: Error(Dead(unit_id:)))
+  use <- bool.guard(
+    when: interaction_player.hostile_to(
+      player:,
+      hostile_to: talkable.hostile_to,
+    ),
+    return: Error(HostileToPlayer(unit_id:)),
+  )
+  Ok(talkable)
+}
+
+/// The Creature2 row of a shown unit, which is in the tables its spawn was loaded from.
+fn row_of(
+  tables tables: table_store.Tables,
+  creature_id creature_id: Creature2Id,
+) -> Creature2 {
+  let assert Ok(row) = creature2.get(tables, creature_id)
+    as "a shown unit's Creature2 row is in the tables its spawn was loaded from"
+  row
+}
+
+/// The tradeskill trainer's window the player may open: the unit is a shown creature that is
+/// alive, not Hostile to the player, whose row holds a trainer column, for a player of at least
+/// the level the client marks a trainer from, within reach. The window lists what the unit's
+/// column says (`tradeskill_trainer.listed`).
+fn trainer_opened(
+  unit_id unit_id: Int,
+  player player: interaction_player.Player,
+  facts facts: Facts,
+  tables tables: table_store.Tables,
+) -> Result(tradeskill_trainer.Opened, Declined) {
+  use talkable <- result.try(clickable(unit_id:, player:, facts:))
+  let unit_facts.Talkable(creature_id:, place:, hit_radius: unit_radius, ..) =
+    talkable
+  let column = row_of(tables:, creature_id:).trade_skill_id_trainer
+  use <- bool.guard(
+    when: column == 0,
+    return: Error(NotATrainer(unit_id:, creature_id:)),
+  )
+  use <- bool.guard(
+    when: player.level < trainer_level,
+    return: Error(BelowTrainerLevel(unit_id:, level: player.level)),
+  )
+  use <- bool.guard(
+    when: !within_reach(player:, tables:, place:, unit_radius:),
+    return: Error(TooFar(unit_id:)),
+  )
+  Ok(tradeskill_trainer.Opened(
+    unit_id:,
+    listed: tradeskill_trainer.listed(tables:, trainer_column: column),
+  ))
 }
 
 /// Whether the unit, standing at `place`, is within reach of the player: the distance
@@ -569,6 +654,8 @@ fn reason_of(declined declined: Declined) -> String {
     NothingOffered(..) -> "nothing offered"
     OfferUndecided(..) -> "offer undecided"
     TooFar(..) -> "too far"
+    NotATrainer(..) -> "not a trainer"
+    BelowTrainerLevel(..) -> "below trainer level"
     KindNotTaken(kind:) -> "kind " <> int.to_string(kind)
   }
 }
@@ -583,7 +670,7 @@ fn describe(declined declined: Declined) -> String {
     NotACreature(unit_id:) ->
       "0x07EA names unit "
       <> int.to_string(unit_id)
-      <> ", which is not a creature: only a creature opens a quest dialog"
+      <> ", which is not a creature: the client sends no request for it"
     Dead(unit_id:) ->
       "0x07EA names unit "
       <> int.to_string(unit_id)
@@ -620,6 +707,21 @@ fn describe(declined declined: Declined) -> String {
       <> ", too far from the player: the client's reach is "
       <> float.to_string(reach)
       <> " between the two edges"
+    NotATrainer(unit_id:, creature_id:) ->
+      "0x07EA kind 43 names unit "
+      <> int.to_string(unit_id)
+      <> ", whose Creature2 row "
+      <> int.to_string(creature_id.value)
+      <> " is not a tradeskill trainer: the client marks no such unit with kind 43"
+    BelowTrainerLevel(unit_id:, level:) ->
+      "0x07EA kind 43 names unit "
+      <> int.to_string(unit_id)
+      <> ", but the player is below level "
+      <> int.to_string(trainer_level)
+      <> " (level "
+      <> int.to_string(level)
+      <> "): the client marks a trainer with kind 43 only from level "
+      <> int.to_string(trainer_level)
     KindNotTaken(kind:) ->
       "0x07EA kind "
       <> int.to_string(kind)
@@ -640,7 +742,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Trainer window",
-      missing: "a click on a trainer unit (a creature that trains a class or a tradeskill) is not answered, and the interaction kind the client sends for it is not recorded: the unit stands in the world, the request is logged and the window does not open",
+      missing: "a click on a class trainer (a creature whose trainerClassIdMask is not 0) is not answered, and the interaction kind the client sends for it is not recorded: the request is logged and no window opens",
     ),
   ]
 }

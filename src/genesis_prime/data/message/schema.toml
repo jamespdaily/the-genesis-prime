@@ -3760,6 +3760,17 @@ fields = [
 ]
 
 [[message]]
+id = 0x0857
+name = "tradeskill_learn"
+direction = "client_to_server"
+evidence = "opcode.0x857"
+summary = "the client asks to learn a tradeskill from the trainer's window: the id of the tradeskill to learn and the id of the tradeskill it replaces, 0 when the caller gives none (Lua CraftingLib.LearnTradeskill, which tests no trainer, slot count or cost)"
+fields = [
+  { name = "learn_id", kind = "unsigned", bits = 32, evidence = "opcode.0x857", named_by = "opcode.0x857" },
+  { name = "replaced_id", kind = "unsigned", bits = 32, evidence = "opcode.0x857", named_by = "opcode.0x857" },
+]
+
+[[message]]
 id = 0x085F
 name = "schematic_learned"
 direction = "server_to_client"

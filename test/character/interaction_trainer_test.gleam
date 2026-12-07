@@ -125,12 +125,22 @@ pub fn a_trainer_click_by_a_player_below_level_10_is_declined_test() -> Nil {
 
 pub fn a_trainer_click_on_a_unit_with_no_trainer_column_is_declined_test() -> Nil {
   use <- owned_test.run(10_000)
-  // Dorian Walker (a vendor and a quest giver) and the Virtual Battle Beast (a creature with
-  // a quest) have the column 0: the client marks neither with kind 43.
-  list.each([74_812, 73_464], fn(creature_id) {
-    assert !trainers.hostile_to(faction_id: trainers.faction_of(creature_id:)).exile
-      as "precondition: the unit is not Hostile to an Exile, so the column is the reason"
-    assert_declined(click(creature_id:, gap: 1.0, faction: Exile, level: 10), [
+  // Dorian Walker (a vendor and a quest giver, faction 171) and the Dominion Battle Beast (a
+  // creature with a quest, faction 1441, Hostile to an Exile by Faction2Relationship 2943) have
+  // the column 0: the client marks neither with kind 43. Each is clicked by the player it is not
+  // Hostile to, so the column is the only reason.
+  list.each([#(74_812, Exile), #(73_464, Dominion)], fn(row) {
+    let #(creature_id, faction) = row
+    let hostile =
+      trainers.hostile_to(faction_id: trainers.faction_of(creature_id:))
+    assert !{
+      case faction {
+        Exile -> hostile.exile
+        Dominion -> hostile.dominion
+      }
+    }
+      as "precondition: the unit is not Hostile to the clicking player, so the column is the reason"
+    assert_declined(click(creature_id:, gap: 1.0, faction:, level: 10), [
       "not a tradeskill trainer",
     ])
   })

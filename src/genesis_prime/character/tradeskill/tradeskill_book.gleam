@@ -82,33 +82,50 @@ pub type Refusal {
   CannotReplaceItself
 }
 
-/// Why a learn is not taken, in a line: the learn's log text goes after "is refused: ".
-pub fn refusal_text(reason reason: Refusal) -> String {
-  case reason {
-    NoTradeskillRow -> "the Tradeskill table has no row for it"
-    NotTrainable -> "no trainer teaches it: it is a hobby or is learned at once"
-    AtMax -> "the character holds the most tradeskills and named none to drop"
-    SwapBelowMax ->
-      "the character holds fewer than the most tradeskills, so the window offers no swap"
-    ReplacedNotActive ->
-      "the tradeskill named to drop is not an active entry of the character"
-    ReplacedNotTrainable ->
-      "the tradeskill named to drop is one no trainer teaches"
-    CannotReplaceItself -> "the tradeskill named to drop is the one to learn"
-  }
+/// How a refused learn is logged: the key the first of a reason warns under (the rest of it are
+/// debug lines) and the text that goes after "is refused: ".
+pub type RefusalWords {
+  RefusalWords(key: String, text: String)
 }
 
-/// The key a refusal is logged under: one for each reason, so the first of a reason warns and
-/// the rest of it are debug lines.
-pub fn refusal_key(reason reason: Refusal) -> String {
+/// The words a refusal is logged with, one key and one text for each reason.
+pub fn refusal_words(reason reason: Refusal) -> RefusalWords {
   case reason {
-    NoTradeskillRow -> "tradeskill learn: no row"
-    NotTrainable -> "tradeskill learn: not trainable"
-    AtMax -> "tradeskill learn: at most"
-    SwapBelowMax -> "tradeskill learn: swap below most"
-    ReplacedNotActive -> "tradeskill learn: replaced not active"
-    ReplacedNotTrainable -> "tradeskill learn: replaced not trainable"
-    CannotReplaceItself -> "tradeskill learn: replaces itself"
+    NoTradeskillRow ->
+      RefusalWords(
+        key: "tradeskill learn: no row",
+        text: "the Tradeskill table has no row for it",
+      )
+    NotTrainable ->
+      RefusalWords(
+        key: "tradeskill learn: not trainable",
+        text: "no trainer teaches it: it is a hobby or is learned at once",
+      )
+    AtMax ->
+      RefusalWords(
+        key: "tradeskill learn: at most",
+        text: "the character holds the most tradeskills and named none to drop",
+      )
+    SwapBelowMax ->
+      RefusalWords(
+        key: "tradeskill learn: swap below most",
+        text: "the character holds fewer than the most tradeskills, so the window offers no swap",
+      )
+    ReplacedNotActive ->
+      RefusalWords(
+        key: "tradeskill learn: replaced not active",
+        text: "the tradeskill named to drop is not an active entry of the character",
+      )
+    ReplacedNotTrainable ->
+      RefusalWords(
+        key: "tradeskill learn: replaced not trainable",
+        text: "the tradeskill named to drop is one no trainer teaches",
+      )
+    CannotReplaceItself ->
+      RefusalWords(
+        key: "tradeskill learn: replaces itself",
+        text: "the tradeskill named to drop is the one to learn",
+      )
   }
 }
 
@@ -159,11 +176,17 @@ fn taught(
   case tradeskill.get(tables:, id: TradeskillId(tradeskill_id)) {
     Error(Nil) -> Error(NoTradeskillRow)
     Ok(row) ->
-      case int.bitwise_and(row.flags, never_taught_flags) {
-        0 -> Ok(Nil)
-        _ -> Error(NotTrainable)
+      case trainable(row:) {
+        True -> Ok(Nil)
+        False -> Error(NotTrainable)
       }
   }
+}
+
+/// Whether the row has neither of the flags that mark a tradeskill no trainer teaches: the
+/// client's list of a trainer's tradeskills skips both (`0x14065efc0`).
+pub fn trainable(row row: tradeskill.Tradeskill) -> Bool {
+  int.bitwise_and(row.flags, never_taught_flags) == 0
 }
 
 fn learn_below_or_swap(
@@ -408,7 +431,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Tradeskills",
-      missing: "the trainer a learn needs: the client sends its learn from a trainer's window, and the server takes the learn from a character with no trainer in reach, as it takes no other fact of the unit",
+      missing: "the trainer's reach at a learn: the server judges a learn (0x0857) by the window the character holds, which it opened in reach, and not by the distance to the trainer at the learn, as the client's sender names no unit",
     ),
     gap.Entry(
       area: "Tradeskills",

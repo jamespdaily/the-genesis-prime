@@ -343,6 +343,7 @@ pub fn the_schema_generates_one_module_for_each_message_and_record_and_the_clien
       "src/genesis_prime/data/message/terrain_loaded.gleam",
       "src/genesis_prime/data/message/text_group.gleam",
       "src/genesis_prime/data/message/trade_cancel.gleam",
+      "src/genesis_prime/data/message/tradeskill_learn.gleam",
       "src/genesis_prime/data/message/tradeskill_update.gleam",
       "src/genesis_prime/data/message/unit_cc_state_applied.gleam",
       "src/genesis_prime/data/message/unit_cc_state_ended.gleam",
