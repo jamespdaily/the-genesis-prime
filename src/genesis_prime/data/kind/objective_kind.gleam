@@ -642,6 +642,36 @@ pub fn is_kill(kind: Kind) -> Bool {
   }
 }
 
+/// Whether the objective is type 32, a virtual item (`QuestObjective.type.32`): its data is a
+/// virtual item id, which the client's own counting never reads.
+pub fn is_virtual_item(kind: Kind) -> Bool {
+  case kind {
+    CollectVirtualItem(_) -> True
+    Unconditional
+    | KillCreature(_)
+    | TalkTo(_)
+    | CollectItem(_)
+    | Scripted
+    | KillGroup(_)
+    | ServerChecklist
+    | CastSpell(_)
+    | UseCreature(_)
+    | ChecklistUse(_)
+    | KillByCluster(_)
+    | VisitZone(_)
+    | ChecklistTalk(_)
+    | ReachPlace
+    | UseGroup(_)
+    | FinishQuest(_)
+    | ChecklistActivate(_)
+    | Placeholder
+    | CraftItem(_)
+    | ObtainSchematic(_)
+    | KillByDifficulty(_)
+    | Unread(_) -> False
+  }
+}
+
 /// Whether the objective counts its progress as bits (`0x1405517a0`): types 10, 13, 14
 /// and 18, and types 27 and 28 whose PathSoldierActivate row (named by the data) has
 /// soldierActivateModeEnum 1 or 2; no such row means not a checklist.

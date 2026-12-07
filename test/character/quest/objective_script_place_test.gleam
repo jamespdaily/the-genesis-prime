@@ -941,6 +941,7 @@ fn script_rows() -> objective.ScriptRows {
     kills: content_support.objective_ids(table: kill_objective.table),
     clicks: content_support.objective_ids(table: click_objective.table),
     tools: content_support.objective_ids(table: tool_objective.table),
+    virtual_panes: set.new(),
   )
 }
 

@@ -81,6 +81,7 @@
 
 import genesis_prime/character/quest/click_objective
 import genesis_prime/character/quest/kill_objective
+import genesis_prime/character/quest/virtual_pane
 import genesis_prime/data/content/refusal
 import genesis_prime/data/table/id.{Spell4BaseId, Spell4Id}
 import genesis_prime/data/table/loader/store
@@ -135,6 +136,7 @@ import tools/coverage/named_unreached
 import tools/coverage/route
 import tools/coverage/standing_root
 import tools/coverage/starting_ability
+import tools/coverage/virtual_class
 import tools/dev_database
 import tools/dev_exit
 import tools/table_folder
@@ -163,6 +165,7 @@ pub fn main() -> Nil {
       let named = named_by_tooltips(tables:)
       let spawns = spawn_coverage(tables:)
       let collect_placement = collect_placement_coverage(tables:)
+      let virtual_coverage = virtual_pane_coverage(tables:)
       io.println(checklist.totals(measurements))
       io.println("")
       io.println(case named {
@@ -191,6 +194,8 @@ pub fn main() -> Nil {
       io.println(collect_class.render(report: collect_class.measure(tables:)))
       io.println("")
       io.println(collect_placement)
+      io.println("")
+      io.println(virtual_coverage)
       io.println("")
       io.println(case named {
         Ok(#(_, named_list)) -> named_list
@@ -711,25 +716,48 @@ pub fn kinds_of_rows(
   )
 }
 
-/// What the placement does for the collect objectives a creature row links, over the play
-/// database's spawns, or why it cannot be measured.
-fn collect_placement_coverage(tables tables: store.Tables) -> String {
+/// The text `render` makes of the play database's stored spawn rows, or why `what` cannot be
+/// measured.
+fn over_stored_spawns(
+  what what: String,
+  render render: fn(List(spawn.Row)) -> String,
+) -> String {
   case dev_database.connect() {
     Error(failure) ->
-      "The collect placement needs the play database: "
+      "The "
+      <> what
+      <> " needs the play database: "
       <> dev_database.describe(failure, "read the spawns")
     Ok(db) ->
       case content_spawn.rows(db) {
         Error(error) ->
-          "The collect placement needs the spawn table: "
+          "The "
+          <> what
+          <> " needs the spawn table: "
           <> worker.describe_query_error(error)
-        Ok(rows) ->
-          collect_class.render_placement(placement: collect_class.placement(
-            tables:,
-            stored: rows,
-          ))
+        Ok(rows) -> render(rows)
       }
   }
+}
+
+/// What the placement does for the collect objectives a creature row links, over the play
+/// database's spawns, or why it cannot be measured.
+fn collect_placement_coverage(tables tables: store.Tables) -> String {
+  use rows <- over_stored_spawns(what: "collect placement")
+  collect_class.render_placement(placement: collect_class.placement(
+    tables:,
+    stored: rows,
+  ))
+}
+
+/// What the server counts of the type 32 objectives no creature links, over the creatures that
+/// have a stored spawn row in the play database, or why it cannot be measured.
+fn virtual_pane_coverage(tables tables: store.Tables) -> String {
+  use rows <- over_stored_spawns(what: "virtual-item measure")
+  virtual_class.render(slots: virtual_pane.counted(
+    tables:,
+    standing: content_spawn.standing(rows),
+  ))
 }
 
 /// The coverage of the play database's spawns, a line for each world, or why it
@@ -848,6 +876,14 @@ fn spawn_coverage_kinds(
   }
 }
 
+/// The Creature2 ids of the creatures the selection starts, in any world.
+fn started_creatures(selection selection: spawn.Selection) -> Set(Int) {
+  dict.values(selection.worlds)
+  |> list.flat_map(fn(world) { dict.values(world.by_id) })
+  |> list.map(fn(started) { started.creature_id.value })
+  |> set.from_list
+}
+
 /// The coverage run's lines for the bind creatures: how many have a spawn row and how many
 /// have none, each one without, the gap the service-link left-out reason states and each row
 /// an activate cast leaves out by its Spell4Effects id (the bind spell holds one).
@@ -879,7 +915,7 @@ fn spawn_coverage_text(
   strikers strikers: List(String),
   lacking lacking: List(#(Int, Int)),
 ) -> String {
-  let started =
+  let selection =
     spawn.select(
       rows:,
       tables:,
@@ -888,13 +924,22 @@ fn spawn_coverage_text(
       kinds:,
       factions:,
       vendor_creatures: set.new(),
-    ).coverage
+    )
+  let started = selection.coverage
   string.join(
     list.flatten([
       ["Spawns that start, by world:"],
       list.map(started, fn(coverage) {
         "- " <> spawn.describe_coverage(coverage:)
       }),
+      [
+        "",
+        virtual_class.render_difference(
+          tables:,
+          stored: content_spawn.standing(rows),
+          started: started_creatures(selection:),
+        ),
+      ],
       ["", "Bind creatures and the service-link gap:"],
       list.map(bind_creature_lines(tables:, rows:), fn(line) { "- " <> line }),
       ["", "Creatures that fight on sight:"],
