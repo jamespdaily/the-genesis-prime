@@ -640,7 +640,10 @@ pub fn awaiting(state state: State) -> Awaiting {
 /// no entry goes on with charges the database does not hold. With no read asked for, it is
 /// none this module asked for and gives an `Error`. The objects the saved quest log remembers
 /// as used whose spawn the loaded world's `stored` spawns lost are dropped, and the entry's
-/// effects begin with one warning that lists them (`quest_log.without_lost_spawns`).
+/// effects begin with one warning that lists them (`quest_log.without_lost_spawns`). The
+/// rested pool the character enters with is its saved pool and the time away `now` counts since
+/// the saved time of the load (`experience.accrued`), never a clock this machine or the database
+/// reads for it.
 pub fn loaded(
   state state: State,
   answer answer: store.WorldAnswer,
@@ -649,7 +652,7 @@ pub fn loaded(
   visibility visibility: Dict(Int, List(Prerequisite)),
   spawns spawns: LoadedSpawns,
   origin origin: Origin,
-  now _now: Now,
+  now now: Now,
 ) -> Result(Loaded, Nil) {
   case state, answer {
     Loading(character_id:, ..), store.NotTheAccounts -> {
@@ -679,16 +682,18 @@ pub fn loaded(
         account_currencies: held_account_currencies,
         tradeskills:,
         rest_experience: saved_rest_experience,
-        seconds_since_save:,
-        saved_at_unix_ms: _,
+        saved_at_unix_ms:,
       )
     -> {
+      // The time away is counted on the recorded clock the caller holds: a saved time after
+      // it gives a negative number, which is under the grace and earns nothing.
       let rest_experience =
         experience.accrued(
           tables:,
           level: character.level,
           pool: saved_rest_experience,
-          offline_seconds: seconds_since_save,
+          offline_seconds: { step.unix_milliseconds(now:) - saved_at_unix_ms }
+            / 1000,
         )
       Ok(case character.place {
         None ->

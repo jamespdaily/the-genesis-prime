@@ -463,8 +463,7 @@ fn loaded_answer(
 }
 
 /// `loaded_answer` for a store that holds this rested pool, saved at `saved_at_unix_ms`, and an
-/// entry made at `now`. The load's seconds since the last save are 0, as a replay's database
-/// answers them: it applied the recorded rows a moment ago.
+/// entry made at `now`.
 fn loaded_after_rest(
   tables tables: table_store.Tables,
   character character: Character,
@@ -508,7 +507,6 @@ fn loaded_after_rest(
         account_currencies:,
         tradeskills:,
         rest_experience:,
-        seconds_since_save: 0,
         saved_at_unix_ms:,
       ),
       connection: ConnectionId(1),

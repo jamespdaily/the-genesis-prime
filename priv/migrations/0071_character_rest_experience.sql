@@ -4,15 +4,23 @@
 -- rest_experience is the pool the client's experience bar shows (0x25E,
 -- opcode.0x25e) and a kill spends part of (0x1ac). A character saved before this
 -- column has none, so the default 0 needs no backfill. A saved pool is not
--- negative, and an integer holds at most 2^31 - 1, so the database refuses the
--- value the client's 0x25E breaks on (2^31 or more, opcode.0x25e.safe_body). The
--- cap the pool lies under is the client's XpPerLevel table's, which the migration
--- cannot read, so the rule holds that bound.
+-- negative (the check below). An integer holds at most 2^31 - 1, and the client's
+-- 0x25E breaks on 2^31 or more (opcode.0x25e.safe_body). The column never holds a
+-- value of 2^31 or more: the store's driver sends the low 32 bits of a larger
+-- number, so a pool from 2^31 to 2^32 - 1 reaches the column negative and the check
+-- above refuses it (`PlaceRefused`), and one of 2^32 or more reaches it as a smaller
+-- number and is stored as that (measured on a database of this migration). No pool
+-- reaches either: the most a pool holds is the cap of the widest level span of the
+-- client's XpPerLevel table, 3,747,120 (1.5 of level 49's 2,498,080), which the
+-- rule holds, since the migration cannot read the table.
 --
--- last_saved_at is the database clock at the last save (save_place.sql sets it),
--- so a worker's own clock never enters the away time: load_character.sql answers
--- the seconds from it to the load's own now(). A character that exists before this
--- column starts its away time at the migration, which is the least it was away.
+-- last_saved_at is the time of the last save, which save_place.sql sets from the
+-- Unix milliseconds the saving connection gives (its recorded clock), and
+-- load_character.sql answers back to the millisecond: the entry counts the time
+-- away on its own recorded clock, so neither the database's clock nor a worker's
+-- enters it, and a replay of a recording counts the time it counted live. A
+-- character that exists before this column starts its time at the migration, the
+-- default, which is the least it was away.
 alter table character
   add column rest_experience integer not null default 0,
   add column last_saved_at timestamptz not null default now(),

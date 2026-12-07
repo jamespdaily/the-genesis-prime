@@ -40,9 +40,10 @@
 //// - **A bind is one statement** (save_bind_point.sql) after the character's row lock, fenced by
 ////   the epoch and the sequence as a save is; the load reads the bind point with the character
 ////   (load_character.sql).
-//// - **The time away is the database's**: the save sets `last_saved_at` to the database's
-////   clock and the load answers the whole seconds since it (`seconds_since_save`), without
-////   moving it, so the rule never reads a clock of this machine for it.
+//// - **The time of a save is the caller's**: the save writes the Unix milliseconds it is given
+////   into `last_saved_at` and the load answers them (`saved_at_unix_ms`), without moving
+////   them, so the database's clock never enters the time away, which the entry counts from
+////   its own recorded clock.
 //// - **A delete and a rename are one statement each**, naming the account; a
 ////   rename also clears the character's mark, with the create's index and check.
 //// - **The probe** (genesis_prime/platform/readiness) runs `select 1`, then reads
@@ -1425,7 +1426,7 @@ fn save_place(
     character_id:,
     session_epoch:,
     save_sequence:,
-    saved_at_unix_ms: _,
+    saved_at_unix_ms:,
     place:,
     health:,
     experience:,
@@ -1482,6 +1483,7 @@ fn save_place(
       ]
     }),
     rest_experience,
+    saved_at_unix_ms,
   )
 }
 
@@ -1730,8 +1732,7 @@ fn load_character(
           )
         }),
         rest_experience: row.rest_experience,
-        seconds_since_save: row.seconds_since_save,
-        saved_at_unix_ms: 0,
+        saved_at_unix_ms: row.saved_at_unix_ms,
       )
     }
     [] -> NotTheAccounts

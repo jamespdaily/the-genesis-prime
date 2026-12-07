@@ -453,11 +453,11 @@ pub fn machine_unix_ms() -> Int {
   seconds * 1000 + nanoseconds / 1_000_000
 }
 
-/// A load's answer with the time of its last save set to 0 (and its seconds since that save), after
-/// checking that time is within `limit` seconds of the machine's clock: the row of a test is made a
-/// moment before its load, and the database's clock (`last_saved_at` defaults to the insert's
-/// time) makes that moment a time no test can state exactly, so a whole-answer equality compares
-/// the rest and the bound checks this one. Any other answer is returned as it is.
+/// A load's answer with the time of its last save set to 0, after checking that time is within
+/// `limit` seconds of the machine's clock: the row of a test is made a moment before its load, and
+/// the database's clock (`last_saved_at` defaults to the insert's time) makes that moment a time no
+/// test can state exactly, so a whole-answer equality compares the rest and the bound checks this
+/// one. Any other answer is returned as it is.
 pub fn with_saved_time_near_now(
   answer answer: store.Answer,
   limit limit: Int,
@@ -467,9 +467,7 @@ pub fn with_saved_time_near_now(
       assert int.absolute_value(machine_unix_ms() - saved_at_unix_ms)
         < limit * 1000
         as "the character was made a moment before its load, so its last save is a few seconds from the machine's clock"
-      ForWorld(
-        CharacterLoaded(..loaded, saved_at_unix_ms: 0, seconds_since_save: 0),
-      )
+      ForWorld(CharacterLoaded(..loaded, saved_at_unix_ms: 0))
     }
     other -> other
   }

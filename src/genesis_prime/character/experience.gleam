@@ -14,7 +14,7 @@
 ////   else rest = the pool's share of it: min(pool, round(f × gain)), f = GameFormula 341 datafloat0
 ////        experience' = experience + gain + rest, at most the highest level's minXpForLevel
 ////        level'      = level.for_experience(experience')
-////        pool'       = pool − rest, at most the new level's cap when the level rose
+////        pool'       = pool − rest, whatever level it makes
 ////        ─▶ GainSent(experience' − experience, rest, unit)   0x1ac {added, rest, 0, 2, unit}: the
 ////           amount added, rest part included, so the client's experience stays the server's at
 ////           the stop
@@ -47,8 +47,9 @@
 ////   whole time away earns 5% of the level's span an hour, the pool at most 1.5 spans. These
 ////   are bezgelor's designed numbers, taken as this project's marked guess; so are that the
 ////   highest level earns nothing (it has no span), that only kills spend the pool (a quest and
-////   a development command do not), and that a level rise leaves the pool at most the new level's
-////   cap.
+////   a development command do not). A level rise leaves the pool as it is: the client's pool
+////   word changes only by 0x25E and 0x1ac, so a cut at the new level's cap would leave the
+////   server and the client holding two pools until the next entry; the cap holds at an entry.
 //// - **The level** is `genesis_prime/shared/player/level.for_experience`: the highest XpPerLevel id up
 ////   to GameFormula 145 (50) whose minXpForLevel is at most the experience
 ////   (`0x140029820`). At the highest level a credit gives nothing, and a gain that crosses
@@ -138,10 +139,7 @@ pub fn derivation() -> table_store.Derivation {
       |> list.index_map(fn(pair, index) {
         #(index + 1, pair.1.min_xp_for_level - pair.0.min_xp_for_level)
       })
-    Rested(
-      fraction: formula.datafloat0,
-      spans: dict.from_list([#(highest, 0), ..passed]),
-    )
+    Rested(fraction: formula.datafloat0, spans: dict.from_list(passed))
   })
 }
 
@@ -206,12 +204,13 @@ pub fn accrued(
   offline_seconds offline_seconds: Int,
 ) -> Int {
   use <- bool.guard(when: offline_seconds <= grace_seconds, return: pool)
+  let span = span(tables:, level: character_level)
   let earned =
-    span(tables:, level: character_level)
+    span
     * earned_percent_per_hour
     * offline_seconds
     / { 100 * seconds_in_an_hour }
-  int.min(pool + earned, cap(tables:, level: character_level))
+  int.min(pool + earned, cap(span:))
 }
 
 /// The experience a level takes to pass: its next level's minXpForLevel less its own, 0 for the
@@ -222,11 +221,10 @@ fn span(tables tables: table_store.Tables, level character_level: Int) -> Int {
   |> result.unwrap(or: 0)
 }
 
-/// The most a pool holds at a level: 1.5 of its spans, 0 at the highest level.
-fn cap(tables tables: table_store.Tables, level character_level: Int) -> Int {
-  span(tables:, level: character_level)
-  * cap_spans_numerator
-  / cap_spans_denominator
+/// The most a pool holds at an entry to a level of this `span`: 1.5 of its spans, 0 at the
+/// highest level.
+fn cap(span span: Int) -> Int {
+  span * cap_spans_numerator / cap_spans_denominator
 }
 
 /// The part of a kill's `base` experience the pool gives: f times it, rounded to the nearest
@@ -359,8 +357,8 @@ fn gained_with_rest(
 }
 
 /// The progress once `experience` is more than it was: the gain sent is the difference, of which
-/// `rest` came from the pool, and the level rises when the experience reaches a higher one, the
-/// pool then stopping at that level's cap.
+/// `rest` came from the pool, and the level rises when the experience reaches a higher one; the
+/// pool is lowered by the rest part and by nothing else, at the new level too.
 fn added_to(
   progress progress: Progress,
   experience experience: Int,
@@ -373,14 +371,12 @@ fn added_to(
     as "an experience up to the highest level's minimum has a level"
   let reached = int.max(made, progress.level)
   let rested = progress.rest_experience - rest
-  let #(pool, rise) = case reached > progress.level {
-    True -> #(int.min(rested, cap(tables:, level: reached)), [
-      LevelRose(level: reached),
-    ])
-    False -> #(rested, [])
+  let rise = case reached > progress.level {
+    True -> [LevelRose(level: reached)]
+    False -> []
   }
   Credited(
-    progress: Progress(experience:, level: reached, rest_experience: pool),
+    progress: Progress(experience:, level: reached, rest_experience: rested),
     effects: [
       GainSent(gain: experience - progress.experience, rest:, kind:, unit_id:),
       ..rise

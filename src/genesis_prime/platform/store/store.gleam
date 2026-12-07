@@ -589,7 +589,10 @@ pub type MoveRequest {
   /// statement also deletes the rows it leaves out. A slot, tier or AMP a check of
   /// the character_action_slot, character_ability_tier or character_action_amp
   /// table refuses, or an ability twice in one set, is `ActionSetRefused`, which
-  /// nothing the rule keeps breaks.
+  /// nothing the rule keeps breaks. The character's `rest_experience` is the rested pool,
+  /// written by the same statement, and `saved_at_unix_ms` is the time of the save in
+  /// Unix milliseconds (the saving connection's recorded clock, never the database's),
+  /// which the load answers back and the next entry counts its time away from.
   SavePlace(
     account_id: AccountId,
     character_id: CharacterId,
@@ -919,8 +922,9 @@ pub type WorldAnswer {
   /// (`account_currencies`, by AccountCurrencyType id; none for an account that earned none)
   /// and the tradeskills it knows (`tradeskills`, by tradeskill id; none for a character
   /// that knows none) and the rested experience its last save kept (`rest_experience`, 0 for
-  /// a character that never rested) and the seconds the database's clock counts since that
-  /// save (`seconds_since_save`), read in the same statement as the pool.
+  /// a character that never rested) and the time of its last save in Unix milliseconds
+  /// (`saved_at_unix_ms`, as the save was given it, to the millisecond), read in the same
+  /// statement as the pool.
   /// Asking again takes the
   /// character again and raises it again.
   CharacterLoaded(
@@ -940,7 +944,6 @@ pub type WorldAnswer {
     account_currencies: List(HeldAccountCurrency),
     tradeskills: List(HeldTradeskill),
     rest_experience: Int,
-    seconds_since_save: Int,
     saved_at_unix_ms: Int,
   )
   /// The account has no character with the id.
