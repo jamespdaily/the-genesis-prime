@@ -12,9 +12,12 @@
 ////   8195 x12, Cache of Corroded Coins 50806 x4, and Warrior's Dynafiber Trompers 50848,
 ////   Esper's Magnite Technopants 50882, Stalker's Exanweave Uniform 50867 and Herald's Ultrathread
 ////   Shield 51172, once each.
-//// - The server's own picks, which the migration's comment marks: area 597 (the area of the nearest
-////   of the world database's rows of the creatures that name `[NW-CBC]`, 66 units from the point),
-////   rotation 0, and a height that is the ground read at the place in three decimals.
+//// - The picks the page does not give, which the migration's comment marks: area 597 (the area
+////   of the nearest of the world database's rows of the creatures that name `[NW-CBC]`, 66
+////   units from the point), rotation 0, and the height -713.39, bezgelor's y for the creature
+////   (bezgelor marks it as its own guess). The ground read at the place, -393.074, is the hill
+////   over the cavern: the terrain files hold no cave floor, and the world database's six
+////   nearest rows of area 597 (66 to 95 units away) stand at y -706 to -719.
 //// - `creature_drop.pick`'s own text: the first 32-bit word falls at the point
 ////   `word x total_weight / 2^32` of the weights laid end to end in item-id order, so with the
 ////   weights 83, 12, 23, 4, 1, 1, 1, 1 for the items 6954, 8195, 14516, 50806, 50848, 50867,
@@ -34,12 +37,15 @@ import genesis_prime/shared/creature/creature_combat.{Attackable, Hostile}
 import genesis_prime/shared/creature/creature_drop.{Drop, DropList}
 import gleam/dict
 import gleam/float
+import gleam/int
 import gleam/list
 import gleam/result
+import gleam/string
 import support/character_tables
 import support/client_tables
 import support/content_support
 import support/database_support
+import support/world_content_support
 import tools/owned_test
 import unitest
 
@@ -84,17 +90,56 @@ pub fn the_migrated_database_holds_one_xenobreeder_row_at_its_retail_spot_marked
     as "no stat row: its level and health come from the creature's Creature2 row"
 }
 
-pub fn the_xenobreeders_height_is_the_ground_read_at_its_place_in_three_decimals_test() -> Nil {
-  use <- owned_test.run(120_000)
+/// How far from the row, in units, the world database's rows count as its neighbours in the height
+/// test. A guess of this test: the nearest six rows of area 597 stand 66 to 95 units away.
+const neighbourhood_units = 150.0
+
+/// How far, in units, the stored height may lie from the median height of its neighbours. A guess
+/// of this test: the six nearest rows stand within 12 of -713.39 (y -706 to -719).
+const neighbour_tolerance = 15.0
+
+pub fn the_xenobreeders_height_is_the_retail_guess_and_near_its_cavern_neighbours_test() -> Nil {
+  use <- owned_test.run(600_000)
   use <- unitest.tag("world_data")
   use <- unitest.guard(client_tables.present())
-  use <- unitest.guard(terrain_support.real_folder_present())
+  use <- unitest.guard(world_content_support.present())
   let database = database_support.new_database(on: database_support.shared())
   let assert [row] =
     list.filter(content_support.stored_spawns(database:), fn(row) {
       row.creature_id == xenobreeder
     })
     as "the migrated database holds one row of the Xenobreeder"
+  assert float.loosely_equals(row.y, -713.39, tolerating: 0.001)
+    as "the stored height is bezgelor's y for the creature, which bezgelor marks as its own guess"
+  // The world database's own rows of the row's world and area near its place; the content
+  // database of the world data holds them as the world database records them.
+  let neighbours =
+    content_support.psql(
+      database: world_content_support.world_content().database,
+      sql: "select to_char(y, 'FM999999990.0000') from spawn where source = 'world_database' and world_id = "
+        <> int.to_string(row.world_id)
+        <> " and area_id = "
+        <> int.to_string(row.area_id)
+        <> " and (x - ("
+        <> float.to_string(row.x)
+        <> "))^2 + (z - ("
+        <> float.to_string(row.z)
+        <> "))^2 <= "
+        <> float.to_string(neighbourhood_units *. neighbourhood_units)
+        <> " order by y",
+    )
+    |> string.split("\n")
+    |> list.map(fn(text) {
+      let assert Ok(height) = float.parse(text) as "a neighbour's height reads"
+      height
+    })
+  assert list.length(neighbours) >= 3
+    as "at least the three nearest world-database rows of the area stand within the neighbourhood"
+  assert float.absolute_value(row.y -. median(of: neighbours))
+    <=. neighbour_tolerance
+    as "the stored height is within the tolerance of the median height of its neighbours in the cavern"
+  // The ground read at the place is the hill over the cavern, far above the row: the stored
+  // height is kept (`spawn_ground` keeps a stored creature that is more than 2 off the ground).
   let assert Ok(grounds) =
     content_terrain.grounds(
       tables: client_tables.with_content_tables(),
@@ -106,10 +151,25 @@ pub fn the_xenobreeders_height_is_the_ground_read_at_its_place_in_three_decimals
     as "the row's world has a ground"
   let assert Ok(read) = terrain.height_at(ground:, x: row.x, z: row.z)
     as "the ground has a height at the row's place"
-  assert float.to_precision(row.y, 3) == float.to_precision(read, 3)
-    as "the stored height is the ground read at the place, in three decimals"
-  assert float.absolute_value(row.y -. read) <. 2.0
-    as "and lies within the 2 the client lifts a stored creature by, so the server stands it on the ground"
+  assert float.to_precision(read, 3) == -393.074
+    as "the ground read at the place is -393.074, the hill over the cavern"
+  assert read >. row.y +. 2.0
+    as "it lies more than 2 above the row's height, so the server keeps the row's height"
+}
+
+/// The median of heights in ascending order: the middle one, or the mean of the two middle ones.
+fn median(of heights: List(Float)) -> Float {
+  let count = list.length(heights)
+  let assert Ok(upper) = list.first(list.drop(heights, count / 2))
+    as "a median needs a height"
+  case count % 2 {
+    1 -> upper
+    _ -> {
+      let assert Ok(lower) = list.first(list.drop(heights, count / 2 - 1))
+        as "an even count has a lower middle"
+      { lower +. upper } /. 2.0
+    }
+  }
 }
 
 pub fn the_migrated_database_holds_the_xenobreeders_drop_list_of_the_drop_5_page_test() -> Nil {
