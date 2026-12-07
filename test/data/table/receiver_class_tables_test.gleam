@@ -61,6 +61,17 @@ pub fn the_coverage_run_lists_the_receiver_gaps_with_their_counts_test() -> Nil 
     as "22 quests name an alternate receiver circle, which gets no stand"
   assert list.length(placement.guessed) == 77
     as "77 quests have several receivers, and the one that receives the fewest stands"
+  let guessed_in = fn(group) {
+    let ids = receiver_class.placement_ids(placement:, group:)
+    list.count(placement.guessed, fn(quest) { list.contains(ids, quest) })
+  }
+  assert [
+      guessed_in(objective_spawn.ReceiverPlaced),
+      guessed_in(objective_spawn.ReceiverNotStarted),
+      guessed_in(objective_spawn.ReceiverInEmptyWorld),
+    ]
+    == [36, 0, 41]
+    as "of the 77 quests with several receivers, those placed, those not started and those in a world with no stored spawn"
   let rendered = receiver_class.render_placement(placement:)
   list.each(expected, fn(entry) {
     assert string.contains(

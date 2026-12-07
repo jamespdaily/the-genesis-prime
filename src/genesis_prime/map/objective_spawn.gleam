@@ -46,6 +46,9 @@
 ////   quest (Creature2 `questIdReceive`) stands once at the centre of the quest's Quest2
 ////   `WorldLocation2IdReceiver` circle, unless a stored row of any creature that receives the
 ////   quest, of any unit type, is in the circle's world. Its rank block follows the collects'.
+//// - A creature stands once for the circles of one world that lie within one circle's radius
+////   of each other, at the smaller circle's centre, the lowest marker id on a tie
+////   (`without_near_copies`).
 //// - Of the creatures that receive one quest the one that receives the fewest quests stands,
 ////   the lowest id on a tie: the client has no rule for which stands, so this is the server's
 ////   marked guess (the Exile twin, Quest2 10520's row 51693, stands only 74812, which receives
@@ -200,7 +203,8 @@ pub type ReceiverGroup {
   ReceiverInEmptyWorld
   /// The creature chosen to receive it is of a unit type the server does not start.
   ReceiverNotStarted
-  /// A creature stands at the circle, placed.
+  /// A creature stands at the circle, or at another circle of the same creature in the world
+  /// that lies within one circle's radius of this one (`without_near_copies`): placed.
   ReceiverPlaced
 }
 
@@ -275,9 +279,9 @@ pub fn receiver_outcomes(
   |> list.sort(fn(a, b) { int.compare(a.quest_id, b.quest_id) })
 }
 
-/// The world and the centre (x, z) of each receiver circle a stand is computed for: the
-/// circle of a quest the placement stands a receiver at, outside the training world, given
-/// the stored rows. The load reads the ground square of each, where its file exists.
+/// The world and the centre (x, z) of the circle of each receiver stand the placement makes
+/// outside the training world (`receiver_stands`), given the stored rows. The load reads the
+/// ground square of each, where its file exists.
 pub fn receiver_circles(
   tables tables: table_store.Tables,
   stored stored: List(Row),
@@ -710,14 +714,16 @@ fn slots_taken(
 /// stored spawn or a marker lets the server place them: the creatures `planned_jobs`,
 /// `click_pairs`, `pane_pairs`, the collect links, `objective_pairs` and `receiver_pairs` read,
 /// which the attack guess judges when no stored spawn stands them. Ids with no Creature2 row
-/// are in it too. A receiver pair names the receiver a quest would have with no stored row,
-/// whichever stands, in every world.
+/// are in it too. A receiver pair names the receiver a quest would have with no stored row of
+/// its own, in the worlds the `stored` rows are in: a receiver in a world with no stored spawn
+/// never stands (`NoSpawnsInWorld`), so nothing reads its name or guesses its attack.
 pub fn named_creatures(
   tables tables: table_store.Tables,
   kills kills: Set(Int),
   clicks clicks: Set(Int),
-  stored _stored: List(Row),
+  stored stored: List(Row),
 ) -> Set(Int) {
+  let worlds = set.from_list(list.map(stored, fn(row) { row.world_id }))
   let killed = combatant.kill_named(tables:, kills:)
   let clicked =
     list.append(click_pairs(tables:).0, pane_pairs(tables:, clicks:))
@@ -728,7 +734,9 @@ pub fn named_creatures(
   let talked =
     list.append(
       objective_pairs(tables:).0,
-      receiver_pairs(tables:, stored: set.new(), circle_in: fn(_) { True }),
+      receiver_pairs(tables:, stored: set.new(), circle_in: fn(world_id) {
+        set.contains(worlds, world_id)
+      }),
     )
     |> list.map(fn(pair) { pair.creature.id })
   set.union(killed, set.from_list(list.flatten([clicked, collected, talked])))
@@ -856,10 +864,11 @@ fn rank_space(tables tables: table_store.Tables) -> RankSpace {
   let #(collects, collect_ranks) =
     blocks_from(sizes: collect_sizes, start: stand_ranks)
   // The receivers beyond the training world, as every circle the tables name in any world with
-  // no stored row to hold its creature: a block of one each, after the collects', so that no id
-  // of an earlier kind moves.
+  // no stored row to hold its creature, whichever circle another stand of the creature leaves
+  // out (a stored row may serve that one's quest instead): a block of one each, after the
+  // collects', so that no id of an earlier kind moves.
   let receiver_sizes =
-    receiver_stands(tables:, worlds:, stored: set.new()).0
+    receiver_circle_stands(tables:, worlds:, stored: set.new()).0
     |> list.flat_map(fn(stand) {
       list.map(stand.wants, fn(want) {
         #(#(stand.marker.row.id, want.creature.id), 1)
@@ -1196,10 +1205,22 @@ fn talk_stands(
 }
 
 /// The receiver stands of every world but the training world: each creature of
-/// `receiver_pairs` whose circle is there stands once at the circle (`pair_stands`), and the
-/// quests whose circle's world holds no stored spawn, or whose creature is of a unit type the
-/// server does not start, are skipped.
+/// `receiver_pairs` whose circle is there stands once at the circle, except at a circle that
+/// lies within one circle's radius of another the creature stands at in the world
+/// (`without_near_copies`), and the quests whose circle's world holds no stored spawn, or whose
+/// creature is of a unit type the server does not start, are skipped.
 fn receiver_stands(
+  tables tables: table_store.Tables,
+  worlds worlds: Set(Int),
+  stored stored: Set(#(Int, Int)),
+) -> #(List(ClickStand), List(Skipped)) {
+  let #(stands, skipped) = receiver_circle_stands(tables:, worlds:, stored:)
+  #(without_near_copies(stands:), skipped)
+}
+
+/// The stand of each receiver pair at its own circle (`pair_stands`), with no circle left out
+/// for another's nearness: every circle a receiver can stand at, which is the rank space's.
+fn receiver_circle_stands(
   tables tables: table_store.Tables,
   worlds worlds: Set(Int),
   stored stored: Set(#(Int, Int)),
@@ -1210,6 +1231,62 @@ fn receiver_stands(
     })
   let #(stands, skipped) = pair_stands(tables:, worlds:, stored:, pairs:)
   #(stands, list.unique(skipped))
+}
+
+/// The stands, in marker id order, with one stand of a creature for the circles of one world
+/// that lie within one circle's radius of each other: the circles are taken from the smallest
+/// radius up, the lowest marker id first on a tie, and a creature's stand at a circle is left
+/// out when the centre of a circle it already stands at in the world (`<=`, in x and z) is
+/// within this circle's radius, so the centre it stands at is inside every circle it was left
+/// out of. Radii are ordered to the millimetre, so that radii which differ by the rounding of
+/// a 32-bit float tie (WorldLocation2 19369's radius is 1.0000002 m, 19614's is 1 m). The
+/// comparison is by circle centre, not by where the stand is: a creature on a ring stands at
+/// half its circle's radius from the centre.
+fn without_near_copies(stands stands: List(ClickStand)) -> List(ClickStand) {
+  let to_the_millimetre = fn(stand: ClickStand) {
+    float.to_precision(stand.marker.row.radius, 3)
+  }
+  let smallest_first =
+    list.sort(stands, fn(a, b) {
+      float.compare(to_the_millimetre(a), to_the_millimetre(b))
+      |> order.break_tie(int.compare(a.marker.row.id, b.marker.row.id))
+    })
+  let #(_, kept) =
+    list.fold(smallest_first, #(dict.new(), dict.new()), fn(state, stand) {
+      let #(centres, kept) = state
+      let here = #(
+        start_place.x(stand.marker.place),
+        start_place.z(stand.marker.place),
+      )
+      let radius = stand.marker.row.radius
+      let wants =
+        list.filter(stand.wants, fn(want) {
+          let key = #(stand.marker.row.world_id, want.creature.id)
+          !list.any(
+            result.unwrap(dict.get(centres, key), []),
+            fn(centre: #(Float, Float)) {
+              let dx = centre.0 -. here.0
+              let dz = centre.1 -. here.1
+              dx *. dx +. dz *. dz <=. radius *. radius
+            },
+          )
+        })
+      let centres =
+        list.fold(wants, centres, fn(centres, want) {
+          dict.upsert(
+            centres,
+            #(stand.marker.row.world_id, want.creature.id),
+            fn(held) { [here, ..option.unwrap(held, [])] },
+          )
+        })
+      #(centres, dict.insert(kept, stand.marker.row.id, wants))
+    })
+  list.filter_map(stands, fn(stand) {
+    case dict.get(kept, stand.marker.row.id) {
+      Ok([_, ..] as wants) -> Ok(ClickStand(..stand, wants:))
+      _ -> Error(Nil)
+    }
+  })
 }
 
 /// The stands of these pairs: each pair whose marker can hold a creature (`marker_of`) and
@@ -2000,7 +2077,7 @@ pub fn report(placed placed: Placed) -> List(String) {
     ],
     list.map(placed.stand_skipped, fn(skipped) {
       describe(
-        noun: "talk, use, choice or receiver stand of objective or quest",
+        noun: "talk, use or choice (QuestObjective) or receiver (Quest2) stand",
         skipped:,
       )
     }),
@@ -2082,11 +2159,11 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Objective creature placement",
-      missing: "which of the creatures that receive one quest stands at its receiver circle when no stored row of any of them is in the circle's world (77 quests): the client names them all and has no rule, so the one that receives the fewest quests stands, the lowest id on a tie (a guess, Quest2 10523's 74863 over 74861)",
+      missing: "which of the creatures that receive one quest stands at its receiver circle when no stored row of any of them is in the circle's world (77 quests, 36 of them placed and the other 41 in a world that holds no stored spawn): the client names them all and has no rule, so the one that receives the fewest quests stands, the lowest id on a tie (a guess, Quest2 10523's 74863 over 74861)",
     ),
     gap.Entry(
       area: "Objective creature placement",
-      missing: "the ground under a receiver whose circle has no ground file (9 receiver circles in World 51): the receiver stands at the circle's own height, which may be off the ground the client draws",
+      missing: "the ground under a receiver whose circle has no ground file (9 of the 252 receiver stands outside World 3460, all in World 51): the receiver stands at the circle's own height, which may be off the ground the client draws",
     ),
     gap.Entry(
       area: "Objective creature placement",
@@ -2098,11 +2175,11 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Objective creature placement",
-      missing: "the ground under the ring of a marker whose centre is not on the ground (more than the client's 2 m lift off the ground read: an interior, a cave, a prop) or has no ground read: its creatures stand at the marker's height, which may be off the ground the client draws (of the 604 markers with a stand, 89 are more than 2 m above the read, 58 more than 2 m below and 36 have no read; 155 of the 2,095 placed rows have no read at their place; of the 255 receiver stands outside World 3460, 12 have no read at their place: 9 in World 51 and 3 in World 1061)",
+      missing: "the ground under the ring of a marker whose centre is not on the ground (more than the client's 2 m lift off the ground read: an interior, a cave, a prop) or has no ground read: its creatures stand at the marker's height, which may be off the ground the client draws (167 of the 2,347 placed rows have no read at their place; of the 252 receiver stands outside World 3460, 12 have no read at their place: 9 in World 51 and 3 in World 1061)",
     ),
     gap.Entry(
       area: "Objective creature placement",
-      missing: "the least gap of 1 m between units of one creature (`least_gap`): the client has no rule, and retail has same-creature siblings within 1 m (260 of 15,671 stored rows, 5th percentile gap 1.7 m); a creature stands once at each receiver circle, so the two circles of Creature2 26071 in World 1387 that are 0.016 m apart (WorldLocation2 19369 and 19614) stand it twice, closer than that; the ring widens for the most units of one creature only, and it outgrows its circle at two radius-1 markers, each with 10 units of one creature (WorldLocation2 18112 and 44702, ring radius 1.62 m); of the other three radius-1 markers that stand a crowd, 32779 and 38258 keep the half-radius ring and 33429 widens to 0.71 m, inside its circle",
+      missing: "the least gap of 1 m between units of one creature (`least_gap`): the client has no rule, and retail has same-creature siblings within 1 m (260 of 15,671 stored rows, 5th percentile gap 1.7 m); a creature stands once for the receiver circles of one world that lie within one circle's radius of each other, at the smaller circle's centre, so the two circles of Creature2 26071 in World 1387 that are 0.016 m apart (WorldLocation2 19369 and 19614) stand it once, and no two placed rows of one creature in one world stand within 1 m; the ring widens for the most units of one creature only, and it outgrows its circle at two radius-1 markers, each with 10 units of one creature (WorldLocation2 18112 and 44702, ring radius 1.62 m); of the other three radius-1 markers that stand a crowd, 32779 and 38258 keep the half-radius ring and 33429 widens to 0.71 m, inside its circle",
     ),
     gap.Entry(
       area: "Objective creature placement",

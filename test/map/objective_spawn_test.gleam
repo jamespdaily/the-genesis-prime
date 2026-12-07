@@ -3684,13 +3684,14 @@ pub fn a_receiver_with_two_circles_stands_once_at_each_test() -> Nil {
   let tables = character_tables.content_tables()
   // Creature2 26071 is the only creature that receives Quest2 5860 and 5960 (circle 19614),
   // 5959 (circle 19369) and 6789 (circle 38571), all in world 1387. 19369 and 19614 are 0.008 m
-  // along x and 0.014 m along z apart, 0.016 m in all, each of radius 1 m: the creature that
-  // stands at 19369 stands inside 19614 too, so those two circles get one stand, at the lower
-  // id's centre. 38571 is 34.65 m from 19369, so it gets a stand of its own.
+  // along x and 0.014 m along z apart, 0.016 m in all, each of radius 1 m to the millimetre: the
+  // creature that stands at 19369 stands inside 19614 too, so those two circles get one stand,
+  // at the lower id's centre, as their radii tie. 38571 is 34.65 m from 19369, so it gets a
+  // stand of its own.
   let placed = collect.placed_in(tables:, worlds: [world, 1387])
   let rows = stood_in(placed:, creature: 26_071, world_id: 1387)
   assert list.length(rows) == 2
-    as "one stand for the two circles that lie within a radius of each other, one for the circle apart"
+    as "one stand for the two circles that lie within one circle's radius of each other, one for the circle apart"
   list.each([19_369, 38_571], fn(circle_id) {
     let circle = the_marker_of(tables:, marker_id: circle_id)
     assert list.count(rows, fn(row) {
@@ -3715,12 +3716,12 @@ pub fn a_receiver_with_two_circles_stands_once_at_each_test() -> Nil {
     as "each stand has an id of its own"
 }
 
-pub fn a_receiver_stands_once_for_circles_within_the_later_circles_radius_test() -> Nil {
+pub fn a_receiver_stands_once_for_circles_within_one_circles_radius_test() -> Nil {
   use <- owned_test.run(60_000)
   let tables = character_tables.content_tables()
-  // WorldLocation2 19614 (radius 1) is moved along x from 19369's centre by a gap, with the
-  // same z; Creature2 26071's stands in world 1387 are then counted. A gap of exactly the
-  // radius puts 19369's centre on the edge of circle 19614, which is inside it; a gap a
+  // WorldLocation2 19614 (radius 1) is moved along x from 19369's centre (radius 1) by a gap,
+  // with the same z; Creature2 26071's stands in world 1387 are then counted. A gap of exactly
+  // the radius puts 19369's centre on the edge of circle 19614, which is inside it; a gap a
   // millimetre beyond (rounded to the 32-bit float a position is) is outside it.
   let first = the_marker_of(tables:, marker_id: 19_369)
   let second = the_marker_of(tables:, marker_id: 19_614)
@@ -3757,6 +3758,43 @@ pub fn a_receiver_stands_once_for_circles_within_the_later_circles_radius_test()
     as "a circle a millimetre farther than its radius stands one"
   assert moved(beyond, second.radius +. 0.001) == 1
     as "at the moved circle's centre"
+}
+
+pub fn a_receiver_of_two_circles_of_unequal_radius_stands_at_the_smaller_one_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = character_tables.content_tables()
+  // WorldLocation2 19369 is given radius 4 and 19614 (radius 1) is moved 3 m along x from its
+  // centre, with the same z, so that the circle of the lower id is the larger and holds the
+  // other's centre. Creature2 26071 stands once for the two, at the smaller circle's centre
+  // (19614's): the stand is inside the larger circle, and 19369's centre has none.
+  let first = the_marker_of(tables:, marker_id: 19_369)
+  let second = the_marker_of(tables:, marker_id: 19_614)
+  use changed <- fixture_tables.changes(edits: [
+    #("WorldLocation2", 19_369, [#("radius", Float(4.0))]),
+    #("WorldLocation2", 19_614, [
+      #("position0", Float(first.position0 +. 3.0)),
+      #("position2", Float(first.position2)),
+    ]),
+  ])
+  let tables = character_tables.content_over(tables: changed)
+  let placed = collect.placed_in(tables:, worlds: [world, 1387])
+  let rows = stood_in(placed:, creature: 26_071, world_id: 1387)
+  assert list.length(rows) == 2
+    as "one stand for the two circles, one for circle 38571 apart"
+  assert list.count(rows, fn(row) {
+      stands_at(
+        row,
+        x: first.position0 +. 3.0,
+        y: second.position1,
+        z: first.position2,
+      )
+    })
+    == 1
+    as "at the smaller circle's centre"
+  assert list.all(rows, fn(row) {
+    !stands_at(row, x: first.position0, y: first.position1, z: first.position2)
+  })
+    as "none at the larger circle's own centre"
 }
 
 pub fn an_alternate_receiver_circle_gets_no_stand_and_is_a_stated_gap_test() -> Nil {
@@ -4044,8 +4082,8 @@ pub fn the_416_quests_of_the_scope_each_have_a_stand_or_a_named_skip_test() -> N
   })
   let computed =
     list.filter(placed.stand_rows, fn(row: Row) { row.world_id != world })
-  assert list.length(computed) == 253
-    as "253 stands (world, creature, circle) outside World 3460, the circles within a radius of an earlier one of the creature left out"
+  assert list.length(computed) == 252
+    as "252 stands (world, creature, circle) outside World 3460, the circles that lie within one circle's radius of another of the creature left out"
 }
 
 pub fn no_computed_stand_duplicates_a_creature_a_stored_row_serves_in_its_world_test() -> Nil {

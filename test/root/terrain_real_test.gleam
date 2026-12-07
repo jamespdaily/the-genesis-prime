@@ -316,6 +316,18 @@ pub fn the_placed_rows_with_no_ground_read_at_their_place_are_the_counts_the_gap
       row.world_id == world_id && has_no_read(row)
     })
   }
+  let has_no_file = fn(row: Row) {
+    let assert Ok(ground) = dict.get(grounds, row.world_id)
+      as "a placed row's world has a ground"
+    let assert Ok(square) = terrain.square_of(x: row.x, z: row.z)
+      as "a placed row is in a ground square"
+    !dict.has_key(ground.areas, square.0 * 128 + square.1)
+  }
+  let receivers_without_file_in = fn(world_id) {
+    list.count(receivers, fn(row: Row) {
+      row.world_id == world_id && has_no_file(row)
+    })
+  }
   assert [
       list.length(rows),
       list.count(rows, has_no_read),
@@ -323,9 +335,11 @@ pub fn the_placed_rows_with_no_ground_read_at_their_place_are_the_counts_the_gap
       list.count(receivers, has_no_read),
       receivers_without_read_in(51),
       receivers_without_read_in(1061),
+      receivers_without_file_in(51),
+      receivers_without_file_in(1061),
     ]
-    == [2348, 167, 253, 12, 9, 3]
-    as "placed rows, those with no read at their place, receiver stands outside World 3460, those with no read, in World 51 and in World 1061"
+    == [2347, 167, 252, 12, 9, 3, 9, 0]
+    as "placed rows, those with no read at their place, receiver stands outside World 3460, those with no read, in World 51 and in World 1061, and those whose ground square has no file, in World 51 and in World 1061"
 }
 
 /// The 1 m two units of one creature keep apart is the server's marked guess: 260 of the 15,671
