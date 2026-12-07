@@ -4,9 +4,7 @@
 //// up to seconds after the load ended when they slept between tries.
 //// `database_support.sweep`: a run drops the databases of runs that ended.
 
-import genesis_prime/platform/step/runtime
 import gleam/erlang/process.{type Pid}
-import gleam/int
 import gleam/list
 import gleam/string
 import support/already_there
@@ -227,7 +225,15 @@ pub fn names_that_are_not_a_runs_are_never_swept_test() -> Nil {
 pub fn the_sweep_drops_a_dead_runs_database_and_keeps_the_rest_test() -> Nil {
   use <- owned_test.run(60_000)
   let shared = database_support.shared()
-  let suffix = int.to_string(runtime.unique_id())
+  // The run word of this VM (os pid and start time) is in every name, so a VM
+  // that runs this test at the same time makes none of the same names; the
+  // unique number alone counts from 1 in each VM.
+  let suffix =
+    string.replace(
+      database_support.unused_name(on: shared),
+      "genesis_test_",
+      "",
+    )
   let dead = "genesis_test_" <> ended_pid() <> "_1_" <> suffix
   let alive = "genesis_test_1_1_" <> suffix
   let foreign = "genesis_swept_elsewhere_" <> suffix
