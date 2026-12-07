@@ -168,6 +168,7 @@ pub fn taken(scene scene: Scene, tables tables: table_store.Tables) -> Taken {
       race_id: RaceId(3),
       faction: player_faction.Exile,
       place: connection_support.entry_place(),
+      level: 1,
     ),
     facts: facts_support.at(picture: scene.picture, now_ms: 0),
     progress: Progress(experience: scene.experience, level: scene.level),

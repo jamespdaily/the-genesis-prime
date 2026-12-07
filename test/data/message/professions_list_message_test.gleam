@@ -143,21 +143,20 @@ pub fn the_professions_list_0x856_round_trips_test() -> Nil {
   assert professions_list.decode(<<vector:bits, 0>>)
     == Error(bit_stream.TrailingBytes(1))
     as "a byte after the time is left unread"
-  // The record is the record of 0x860 (reader 0x1400a3850 serves both), field for field.
+  // The record is the whole body of 0x860 (reader 0x1400a3850 serves both): the schema gives that
+  // message the one record field, so the two layouts cannot differ.
   let assert Ok(text) = simplifile.read(schema_path)
     as "the schema is committed"
   let assert Ok(schema) = message_schema.parse(text) as "the schema parses"
-  let assert [record] =
+  let assert [_] =
     list.filter(schema.records, fn(record) { record.name == "profession_entry" })
     as "the schema holds the profession record once"
   let assert [update] =
     list.filter(schema.messages, fn(message) { message.id == 0x0860 })
     as "the schema holds 0x860 once"
-  let layout = fn(fields: List(message_schema.Field)) {
-    list.map(fields, fn(field) { #(field.name, field.kind) })
-  }
-  assert layout(record.fields) == layout(update.fields)
-    as "the profession record has the fields, widths and order of 0x860's body"
+  assert list.map(update.fields, fn(field) { #(field.name, field.kind) })
+    == [#("entry", message_schema.OneRecord(record: "profession_entry"))]
+    as "0x860's body is the profession record and nothing else"
   // Any counts and any words, in the client's order, read back as written.
   let word = fn() { qcheck.bounded_int(from: 0, to: largest_32_bit_value) }
   let record_generator =

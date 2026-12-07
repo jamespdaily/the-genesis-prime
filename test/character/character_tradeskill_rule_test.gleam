@@ -90,7 +90,7 @@ fn told(frames frames: List(Frame)) -> List(#(Int, Int, Int)) {
       as "a frame the learn writes is a 0x0860"
     let assert Ok(update) = tradeskill_update.decode(frame.body)
       as "the frame is a body the codec reads"
-    #(update.tradeskill_id, update.experience, update.active)
+    #(update.entry.tradeskill_id, update.entry.experience, update.entry.active)
   })
 }
 

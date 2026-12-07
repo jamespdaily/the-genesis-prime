@@ -31,6 +31,8 @@
 ////   3,000,000,000 - 2^32 = -1,294,967,296 signed. A column whose every value
 ////   has bit 31 clear reads the same either way.
 
+import genesis_prime/data/table/creature2
+import genesis_prime/data/table/id.{Creature2Id}
 import genesis_prime/data/table/loader/tbl_file.{type Schema, Column, Schema}
 import gleam/dict
 import gleam/list
@@ -38,6 +40,7 @@ import gleam/option.{Some}
 import gleam/result
 import gleam/string
 import simplifile
+import support/character_tables
 import support/client_tables
 import support/planted_table.{Integer}
 import tools/owned_test
@@ -812,6 +815,28 @@ pub fn the_column_a_rule_reads_with_a_signed_client_reader_is_listed_signed_test
     column: "minXpForLevel",
   )
     as "a signed column is read as a signed number"
+}
+
+pub fn the_trainer_column_is_no_longer_unread_and_names_its_reader_test() -> Nil {
+  use <- owned_test.run(5000)
+  let assert Ok(listed) =
+    list.find(column_sign.all(), fn(sign) {
+      sign.table == "Creature2" && sign.column == "tradeSkillIdTrainer"
+    })
+    as "Creature2.tradeSkillIdTrainer, which the trainer's window reads, is listed"
+  assert listed.sign != column_sign.Unread
+    as "a rule reads the column, so its sign is the one its reader gives"
+  assert string.contains(listed.evidence, "0x14065efc0")
+    as "the evidence names the client's function that lists a trainer's tradeskills"
+  // The rows the trainer window's tests stand on read as the client's list reads them.
+  let tables = character_tables.shared()
+  let assert Ok(thorpe) = creature2.get(tables:, id: Creature2Id(19_938))
+    as "the fixture holds Crafting Trainer Thorpe"
+  assert thorpe.trade_skill_id_trainer == -1
+    as "Thorpe's column is -1, a signed value, so the column is read signed"
+  let assert Ok(archie) = creature2.get(tables:, id: Creature2Id(31_898))
+    as "the fixture holds Archie the Architect"
+  assert archie.trade_skill_id_trainer == 17 as "Archie's column is 17"
 }
 
 pub fn the_sign_list_names_each_column_once_with_its_evidence_test() -> Nil {

@@ -21,8 +21,10 @@
 ////   record's tradeskill with flags bit 0 and a tier at most the tier it measures from the
 ////   experience alone, with no test for a duplicate (`0x1405e4cd0`), so the list leaves those
 ////   out, and the ids no row names.
-//// - Marked guesses, none of them read in the client's code or tables: a swap keeps the dropped
-////   entry's experience, and a relearn of it gives that experience back; a swap tells the dropped
+//// - A server choice, led by the tier table's `relearnCost` (nonzero in 43 of its 56 rows, so the
+////   client prices a relearn) but settled by no client code or table: a swap keeps the dropped
+////   entry's experience, and a relearn of it gives that experience back.
+//// - Marked guesses, none of them read in the client's code or tables: a swap tells the dropped
 ////   entry first and the learned one second (the client handles each 0x0860 alone, so either order
 ////   ends in the same list); a swap costs no fee and waits no time; and a book that holds no entry
 ////   and no id to list sends no 0x856 (no UI script listens for the event it raises).
@@ -30,7 +32,9 @@
 import genesis_prime/character/quest/quest_reward_kind
 import genesis_prime/data/gap
 import genesis_prime/data/message/bit_stream
-import genesis_prime/data/message/profession_entry.{ProfessionEntry}
+import genesis_prime/data/message/profession_entry.{
+  type ProfessionEntry, ProfessionEntry,
+}
 import genesis_prime/data/message/professions_list.{ProfessionsList}
 import genesis_prime/data/message/tradeskill_update.{TradeskillUpdate}
 import genesis_prime/data/table/id.{
@@ -82,33 +86,50 @@ pub type Refusal {
   CannotReplaceItself
 }
 
-/// Why a learn is not taken, in a line: the learn's log text goes after "is refused: ".
-pub fn refusal_text(reason reason: Refusal) -> String {
-  case reason {
-    NoTradeskillRow -> "the Tradeskill table has no row for it"
-    NotTrainable -> "no trainer teaches it: it is a hobby or is learned at once"
-    AtMax -> "the character holds the most tradeskills and named none to drop"
-    SwapBelowMax ->
-      "the character holds fewer than the most tradeskills, so the window offers no swap"
-    ReplacedNotActive ->
-      "the tradeskill named to drop is not an active entry of the character"
-    ReplacedNotTrainable ->
-      "the tradeskill named to drop is one no trainer teaches"
-    CannotReplaceItself -> "the tradeskill named to drop is the one to learn"
-  }
+/// How a refused learn is logged: the key the first of a reason warns under (the rest of it are
+/// debug lines) and the text that goes after "is refused: ".
+pub type RefusalWords {
+  RefusalWords(key: String, text: String)
 }
 
-/// The key a refusal is logged under: one for each reason, so the first of a reason warns and
-/// the rest of it are debug lines.
-pub fn refusal_key(reason reason: Refusal) -> String {
+/// The words a refusal is logged with, one key and one text for each reason.
+pub fn refusal_words(reason reason: Refusal) -> RefusalWords {
   case reason {
-    NoTradeskillRow -> "tradeskill learn: no row"
-    NotTrainable -> "tradeskill learn: not trainable"
-    AtMax -> "tradeskill learn: at most"
-    SwapBelowMax -> "tradeskill learn: swap below most"
-    ReplacedNotActive -> "tradeskill learn: replaced not active"
-    ReplacedNotTrainable -> "tradeskill learn: replaced not trainable"
-    CannotReplaceItself -> "tradeskill learn: replaces itself"
+    NoTradeskillRow ->
+      RefusalWords(
+        key: "tradeskill learn: no row",
+        text: "the Tradeskill table has no row for it",
+      )
+    NotTrainable ->
+      RefusalWords(
+        key: "tradeskill learn: not trainable",
+        text: "no trainer teaches it: it is a hobby or is learned at once",
+      )
+    AtMax ->
+      RefusalWords(
+        key: "tradeskill learn: at most",
+        text: "the character holds the most tradeskills and named none to drop",
+      )
+    SwapBelowMax ->
+      RefusalWords(
+        key: "tradeskill learn: swap below most",
+        text: "the character holds fewer than the most tradeskills, so the window offers no swap",
+      )
+    ReplacedNotActive ->
+      RefusalWords(
+        key: "tradeskill learn: replaced not active",
+        text: "the tradeskill named to drop is not an active entry of the character",
+      )
+    ReplacedNotTrainable ->
+      RefusalWords(
+        key: "tradeskill learn: replaced not trainable",
+        text: "the tradeskill named to drop is one no trainer teaches",
+      )
+    CannotReplaceItself ->
+      RefusalWords(
+        key: "tradeskill learn: replaces itself",
+        text: "the tradeskill named to drop is the one to learn",
+      )
   }
 }
 
@@ -159,11 +180,17 @@ fn taught(
   case tradeskill.get(tables:, id: TradeskillId(tradeskill_id)) {
     Error(Nil) -> Error(NoTradeskillRow)
     Ok(row) ->
-      case int.bitwise_and(row.flags, never_taught_flags) {
-        0 -> Ok(Nil)
-        _ -> Error(NotTrainable)
+      case trainable(row:) {
+        True -> Ok(Nil)
+        False -> Error(NotTrainable)
       }
   }
+}
+
+/// Whether the row has neither of the flags that mark a tradeskill no trainer teaches: the
+/// client's list of a trainer's tradeskills skips both (`0x14065efc0`).
+pub fn trainable(row row: tradeskill.Tradeskill) -> Bool {
+  int.bitwise_and(row.flags, never_taught_flags) == 0
 }
 
 fn learn_below_or_swap(
@@ -282,19 +309,25 @@ fn active_word(entry entry: store.HeldTradeskill) -> Int {
   }
 }
 
-/// 0x0860 for an entry: its experience and whether it is active, the open words 0.
+/// The record 0x0856 and 0x0860 both carry for an entry: its experience and whether it is active,
+/// the open words 0.
+fn profession_record(entry entry: store.HeldTradeskill) -> ProfessionEntry {
+  ProfessionEntry(
+    tradeskill_id: entry.tradeskill_id,
+    experience: entry.experience,
+    active: active_word(entry:),
+    field_4: 0,
+    field_5: 0,
+    field_6: <<0:size(320)>>,
+  )
+}
+
+/// 0x0860 for an entry.
 pub fn frame(entry entry: store.HeldTradeskill) -> Frame {
   Frame(
     message_id: tradeskill_update.message_id,
     body: bit_stream.must(
-      TradeskillUpdate(
-        tradeskill_id: entry.tradeskill_id,
-        experience: entry.experience,
-        active: active_word(entry:),
-        field_4: 0,
-        field_5: 0,
-        field_6: <<0:size(320)>>,
-      ),
+      TradeskillUpdate(entry: profession_record(entry:)),
       tradeskill_update.encode,
     ),
   )
@@ -338,16 +371,7 @@ pub fn login_list(
       message_id: professions_list.message_id,
       body: bit_stream.must(
         ProfessionsList(
-          professions: list.map(book, fn(entry) {
-            ProfessionEntry(
-              tradeskill_id: entry.tradeskill_id,
-              experience: entry.experience,
-              active: active_word(entry:),
-              field_4: 0,
-              field_5: 0,
-              field_6: <<0:size(320)>>,
-            )
-          }),
+          professions: list.map(book, fn(entry) { profession_record(entry:) }),
           learned_schematic2_ids: listed,
           discovered: [],
           flag_words: list.repeat(0, { list.length(listed) + 31 } / 32),
@@ -408,7 +432,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Tradeskills",
-      missing: "the trainer a learn needs: the client sends its learn from a trainer's window, and the server takes the learn from a character with no trainer in reach, as it takes no other fact of the unit",
+      missing: "the trainer's reach at a learn: the server judges a learn (0x0857) by the window the character holds, which it opened in reach, and not by the distance to the trainer at the learn, as the client's sender names no unit",
     ),
     gap.Entry(
       area: "Tradeskills",
@@ -416,7 +440,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Tradeskills",
-      missing: "the experience a swapped-out tradeskill keeps: a swap keeps the dropped entry's experience and a relearn gives it back, a marked guess that no client code or table settles",
+      missing: "the experience a swapped-out tradeskill keeps: a swap keeps the dropped entry's experience and a relearn gives it back, a server choice led by the tier table's relearnCost (nonzero in 43 of its 56 rows) and settled by no client code or table",
     ),
     gap.Entry(
       area: "Tradeskills",

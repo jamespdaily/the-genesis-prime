@@ -27,6 +27,7 @@ import genesis_prime/character/quest/objective
 import genesis_prime/character/quest/quest_log.{type QuestLog}
 import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/character/reputation_standing.{type Standings}
+import genesis_prime/character/tradeskill/tradeskill_trainer
 import genesis_prime/character/vendor/vendor
 import genesis_prime/character/vendor/vendor_purchase
 import genesis_prime/data/table/id.{type Item2Id}
@@ -72,6 +73,9 @@ pub type State {
     /// (genesis_prime/character/account_currency).
     account_currencies: AccountCurrencies,
     vendor: Option(vendor.Opened),
+    /// The trainer window the character holds open, beside the vendor's: one interaction result
+    /// sets both, so the two are never open together.
+    trainer: Option(tradeskill_trainer.Opened),
     buyback: Buyback,
     experience: Int,
     quests: QuestLog,
