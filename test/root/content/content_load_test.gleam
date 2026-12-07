@@ -1288,7 +1288,7 @@ create view content_import as select file, rows, imported_at, case when nextval(
   assert content_support.terms(key) == [] as "a refused load puts no term"
 }
 
-pub fn the_load_starts_the_written_rows_and_the_ids_grow_by_82_less_the_receiver_stands_they_serve_test() -> Nil {
+pub fn the_load_starts_the_written_rows_and_the_ids_grow_by_85_less_the_38_receiver_stands_they_serve_test() -> Nil {
   // deadline: the shared load takes about 20 s and this test's own load as long, with the import
   use <- owned_test.run(600_000)
   use <- unitest.tag("world_data")
@@ -1340,10 +1340,12 @@ pub fn the_load_starts_the_written_rows_and_the_ids_grow_by_82_less_the_receiver
     set.size(set.filter(ids, fn(id) { spawn_id.is_placed(id:) }))
   }
   let served = placed(ids_before) - placed(ids_after)
-  assert served >= 0 as "a written row places nothing that was not placed"
+  assert served == retail_giver_support.first_position_served_receiver_stands
+    as "the written rows serve the counted receiver stands, which are no longer placed"
   assert set.size(ids_after) - set.size(ids_before)
-    == retail_giver_support.first_position_stands - served
-    as "the ids grow by the written rows less the receiver stands they serve"
+    == retail_giver_support.first_position_stands
+    - retail_giver_support.first_position_served_receiver_stands
+    as "so the ids grow by the written rows less those"
 }
 
 pub fn the_real_world_database_loaded_over_the_clients_whole_tables_gives_world_426_the_spikes_exact_terms_test() -> Nil {

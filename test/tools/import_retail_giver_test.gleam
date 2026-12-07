@@ -35,6 +35,7 @@ import gleam/dict
 import gleam/float
 import gleam/list
 import gleam/option.{None, Some}
+import gleam/result
 import gleam/set
 import gleam/string
 import simplifile
@@ -730,4 +731,26 @@ pub fn every_written_position_has_a_ground_chunk_and_its_square_is_read_by_the_l
       as "and the row holds its height"
   })
   assert list.all(rows, fn(row) { row.y != 0.0 }) as "no row is at height 0"
+  // the squares the load already read before the import: those of the world database's rows
+  let read_before =
+    world_content_support.stored_rows()
+    |> list.filter_map(fn(row) { square_in_world(row:) })
+    |> set.from_list
+  let #(in_read, in_added) =
+    list.partition(rows, fn(row) {
+      case square_in_world(row:) {
+        Ok(square) -> set.contains(read_before, square)
+        Error(Nil) -> False
+      }
+    })
+  assert list.length(in_read) == support.first_position_stands_in_read_squares
+    as "the counted stands are in squares the load already reads"
+  assert list.length(in_added) == support.first_position_stands_in_added_squares
+    as "and the counted stands are in squares only the written rows stand in, whose ground files the load now reads too"
+}
+
+/// The world and area square (row and column) a spawn row stands in.
+fn square_in_world(row row: spawn.Row) -> Result(#(Int, #(Int, Int)), Nil) {
+  terrain.square_of(x: row.x, z: row.z)
+  |> result.map(fn(square) { #(row.world_id, square) })
 }

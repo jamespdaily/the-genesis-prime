@@ -298,6 +298,18 @@ pub const first_position_creatures = 82
 /// each.
 pub const first_position_stands = 85
 
+/// Of those stands, the ones in an area square (a world and a 512-unit square) some stored row of
+/// the world database already stands in, which the load reads the ground of without them, and the
+/// ones in a square only they stand in.
+pub const first_position_stands_in_read_squares = 73
+
+pub const first_position_stands_in_added_squares = 12
+
+/// The receiver stands (placed units, `spawn_id.is_placed`) the load places before the import
+/// and no longer after it, counted over the pinned spawn file: a written row serves the quests
+/// of a receiver stand, so the load stands the row and not the stand.
+pub const first_position_served_receiver_stands = 38
+
 /// The giver creatures that stand within 25 units of a stored row of a creature of their name,
 /// and the quests they give.
 pub const first_position_namesake_creatures = 16
