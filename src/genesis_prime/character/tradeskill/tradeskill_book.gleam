@@ -16,16 +16,16 @@
 //// - The tier of an entry is the number of leading TradeskillTier rows whose requiredXp is at
 ////   most its experience, with no cap, for an entry whose active word is not 0 (`0x1405e52f0`,
 ////   `0x1405e4cd0`, `0x14049f0f0`); an inactive entry, or an id with no tier row, measures 0.
-//// - **The login list** (0x856) is sent at a play, after the friendship lists: every book entry,
-////   then the learned recipe ids the client does not learn for itself. At each record the client
-////   adds every recipe of the record's tradeskill with flags bit 0 and a tier at most the tier it
-////   measures from the experience alone, with no test for a duplicate (`0x1405e4cd0`), so the
-////   list leaves those out, and the ids no row names. A book that holds no entry and no id to
-////   list sends no frame, a marked guess.
+//// - **The login list** (0x856) is sent at a play: every book entry, then the learned recipe ids
+////   the client does not learn for itself. At each record the client adds every recipe of the
+////   record's tradeskill with flags bit 0 and a tier at most the tier it measures from the
+////   experience alone, with no test for a duplicate (`0x1405e4cd0`), so the list leaves those
+////   out, and the ids no row names.
 //// - Marked guesses, none of them read in the client's code or tables: a swap keeps the dropped
 ////   entry's experience, and a relearn of it gives that experience back; a swap tells the dropped
 ////   entry first and the learned one second (the client handles each 0x0860 alone, so either order
-////   ends in the same list); and a swap costs no fee and waits no time.
+////   ends in the same list); a swap costs no fee and waits no time; and a book that holds no entry
+////   and no id to list sends no 0x856 (no UI script listens for the event it raises).
 
 import genesis_prime/character/quest/quest_reward_kind
 import genesis_prime/data/gap

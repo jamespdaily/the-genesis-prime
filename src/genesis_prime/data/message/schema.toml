@@ -3818,14 +3818,14 @@ evidence = "opcode.0x856"
 summary = "the character's tradeskills at login, replacing the whole list the client held: for each profession record the client makes an entry (id, experience, the active flag, and the tier it measures from the experience, 0x1405e4cd0) and learns for itself every recipe of that tradeskill with flags bit 0 and a tier up to the measured one, active or not; it then appends each listed learned id (an id with no TradeskillSchematic2 row is skipped, and an id it already learned is listed twice), takes the discovered entries and the bit array, and sets its relearn timer to the last value in seconds, or clears it at 0"
 gaps = [
   { area = "Tradeskill login list", missing = "the discovered entries and the relearn time: the server sends no discovered entry and a time of 0, since the store holds neither" },
-  { area = "Tradeskill login list", missing = "the bit array: the client reads one word of it for each listed learned id with no check of its length, and what a set bit means is not read, so the server sends a zero word for every 32 listed ids" },
+  { area = "Tradeskill login list", missing = "the bit array: what a set bit marks for the player is not read; the client reads one word of it for each 32 listed learned ids with no check of its length (0x1405e4cd0.flag_words), so the server sends ceil(m / 32) zero words for m listed ids" },
   { area = "Tradeskill login list", missing = "the client's failure on a body shorter than its reader expects: its own run of the reader, which read the 164-byte body back to every value, had 72 zero bytes after the stream and never reached that path" },
 ]
 fields = [
   { name = "professions", kind = "array", count_bits = 32, element = "profession_entry", evidence = "opcode.0x856", named_by = "opcode.0x856" },
   { name = "learned_schematic2_ids", kind = "array", count_bits = 32, element = "unsigned", element_bits = 32, evidence = "opcode.0x856", named_by = "opcode.0x856" },
   { name = "discovered", kind = "array", count_bits = 32, element = "discovered_schematic", evidence = "opcode.0x856", named_by = "opcode.0x856" },
-  { name = "flag_words", kind = "array", count_bits = 32, element = "unsigned", element_bits = 32, evidence = "opcode.0x856", open = "What index does the client's bit test use for a listed learned id, and what does it do when the array is shorter than that index? The reader keeps the words raw and the vector (vector.opcode.0x856.body) does not run the test; the server sends a zero word for every 32 listed ids." },
+  { name = "flag_words", kind = "array", count_bits = 32, element = "unsigned", element_bits = 32, evidence = "0x1405e4cd0.flag_words", open = "What does a set bit mark for the player? The client tests bit i & 31 of word i >> 5 for the learned id at position i and sets a bit in the entry's list at +0x78, and it never compares the position with the array's length, so the server sends ceil(m / 32) zero words for m listed ids." },
   { name = "relearn_seconds", kind = "unsigned", bits = 32, evidence = "opcode.0x856", named_by = "opcode.0x856" },
 ]
 

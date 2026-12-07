@@ -15,9 +15,9 @@
 ////   learned list holds what the login list (0x856) names and what a 0x085F told it in this
 ////   login, so a recipe the set lacks is one the client lacks (`opcode.0x85f`, 0x1405e4cd0).
 ////   A recipe the set holds is told nothing: the set holds only recipes this login told the client
-////   or the entry loaded, which `tradeskill_book.login_list` names to the client, and the
-////   client's list appends with no check for a duplicate (0x140003460), so a second frame would
-////   double its entry.
+////   or the entry loaded, which `tradeskill_book.login_list` names to the client or the client
+////   learns for itself at the login (`0x1405e4cd0`), and the client's list appends with no check
+////   for a duplicate (0x140003460), so a second frame would double its entry.
 //// - **The frame** is 0x085F with the row's tradeSkillId, the recipe and the row's vectorX and
 ////   vectorY: the client's own Lua documentation of a schematic names them its position on the
 ////   crafting map, and the table holds non-zero values on the 507 variant rows and 0.0 on the

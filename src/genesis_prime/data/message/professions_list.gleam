@@ -30,10 +30,10 @@ pub type ProfessionsList {
     professions: List(ProfessionEntry),
     learned_schematic2_ids: List(Int),
     discovered: List(DiscoveredSchematic),
-    /// Open: What index does the client's bit test use for a listed learned id,
-    /// and what does it do when the array is shorter than that index? The
-    /// reader keeps the words raw and the vector (vector.opcode.0x856.body)
-    /// does not run the test; the server sends a zero word for every 32 listed
+    /// Open: What does a set bit mark for the player? The client tests bit i &
+    /// 31 of word i >> 5 for the learned id at position i and sets a bit in the
+    /// entry's list at +0x78, and it never compares the position with the
+    /// array's length, so the server sends ceil(m / 32) zero words for m listed
     /// ids.
     flag_words: List(Int),
     relearn_seconds: Int,
@@ -111,7 +111,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Tradeskill login list",
-      missing: "the bit array: the client reads one word of it for each listed learned id with no check of its length, and what a set bit means is not read, so the server sends a zero word for every 32 listed ids",
+      missing: "the bit array: what a set bit marks for the player is not read; the client reads one word of it for each 32 listed learned ids with no check of its length (0x1405e4cd0.flag_words), so the server sends ceil(m / 32) zero words for m listed ids",
     ),
     gap.Entry(
       area: "Tradeskill login list",
