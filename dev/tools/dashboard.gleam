@@ -24,6 +24,7 @@
 ////                         ├── (rebuilt together, the runner first)
 ////                         │     coverage runner (named) ──► reads the checkout's key and runs the coverage tool for it while a page is open
 ////                         │     factory of the runner's workers (one per read, one per run)
+////                         │     factory of the Coverage page's runtimes (one per tab) ──► joins the runner
 ////                         └── mist on 127.0.0.1:PORT ── web.handle ──► answer
 ////                                                           │ upgrade of a page
 ////                                                  websocket ── a runtime of that page, its own
@@ -73,7 +74,11 @@
 ////   run (`coverage_runner`, `coverage_reading`). A runner that dies is rebuilt
 ////   with its factory, which ends the worker and, through the script, the tool;
 ////   what it kept is gone and the tool runs again for the next page. A factory
-////   that dies leaves the runner and its kept run as they are.
+////   that dies leaves the runner and its kept run as they are, and closes the
+////   Coverage page's sockets, so each open tab connects again and is told what
+////   the runner holds. The Coverage page's runtimes are rebuilt with the runner
+////   as the Map page's are with the cache, and a page that is open when the
+////   runner is rebuilt reconnects the same way.
 //// - A websocket's runtime is started only after the gate allows the upgrade,
 ////   so a refused handshake costs nothing; the runtime is stopped when the
 ////   socket closes.
@@ -220,6 +225,10 @@ pub type Report {
 /// The port the dashboard listens on when nothing sets it.
 const default_port = 7700
 
+/// How often a Coverage page reads the clock to say how old the kept run is: a
+/// display choice, as the age is shown in seconds, minutes or hours.
+const coverage_tick_ms = 10_000
+
 /// The pages of the dashboard, in the order of the navigation.
 pub fn pages() -> List(Page) {
   [
@@ -228,6 +237,7 @@ pub fn pages() -> List(Page) {
     map.page(),
     developer.page(),
     controls.page(),
+    coverage.page(),
   ]
 }
 
@@ -412,6 +422,12 @@ pub fn start(settings settings: Settings) -> Result(Running, StartError) {
         cache: ground_cache_name,
         deadline_ms: settings.figures_deadline_ms,
       ),
+      coverage_runtimes_name:,
+      coverage_start: coverage.Start(
+        runner: coverage_runner_name,
+        clock_ms: settings.clock_ms,
+        tick_ms: coverage_tick_ms,
+      ),
     )
   let server =
     mist.new(fn(request) { respond(context:, served:, request:) })
@@ -559,6 +575,10 @@ pub fn start(settings settings: Settings) -> Result(Running, StartError) {
       |> static_supervisor.add(coverage_runner.worker_factory(
         name: coverage_workers_name,
       ))
+      |> static_supervisor.add(page_factory(
+        coverage.app(),
+        coverage_runtimes_name,
+      ))
       |> static_supervisor.supervised,
     )
     |> static_supervisor.add(mist.supervised(server))
@@ -685,13 +705,15 @@ pub fn runtime_count(running running: Running) -> Int {
   + factory_supervisor.count_children(running.controls_runtimes)
   + factory_supervisor.count_children(running.log_runtimes)
   + factory_supervisor.count_children(running.map_runtimes)
+  + factory_supervisor.count_children(running.coverage_runtimes)
 }
 
 /// What the pages' runtimes are started with and where their factories are
 /// named: the Overview's and the Developer page's by the poller, the Controls
 /// page's by the poller and the commander, the Logs page's by the log followers,
-/// the Map page's by the zones and the cache; and what a request for a ground
-/// picture asks the cache with.
+/// the Map page's by the zones and the cache, the Coverage page's by the runner
+/// and the runner's clock; and what a request for a ground picture asks the
+/// cache with.
 type Served {
   Served(
     runtimes_name: process.Name(
@@ -730,6 +752,13 @@ type Served {
       ),
     ),
     map_start: map.Start,
+    coverage_runtimes_name: process.Name(
+      factory_supervisor.Message(
+        coverage.Start,
+        Subject(lustre.RuntimeMessage(coverage.Message)),
+      ),
+    ),
+    coverage_start: coverage.Start,
   )
 }
 
@@ -785,7 +814,11 @@ fn respond(
             request:,
           )
         page.CoverageKey ->
-          panic as "the Coverage page's runtimes are not served yet"
+          upgraded(
+            runtimes_name: served.coverage_runtimes_name,
+            argument: served.coverage_start,
+            request:,
+          )
       }
   }
 }

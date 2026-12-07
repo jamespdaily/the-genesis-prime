@@ -540,7 +540,7 @@ pub fn pairs() -> List(Pair) {
       ".zone",
       ".controls button",
     ]),
-    text("--text", "--log-ground", [".line"]),
+    text("--text", "--log-ground", [".line", ".coverage-text"]),
     text("--text-dim", "--ground", [".tabs a", "h2", ".theme-toggle"]),
     text("--text-dim", "--surface", [
       ".empty",
@@ -556,7 +556,8 @@ pub fn pairs() -> List(Pair) {
     ]),
     text("--text-faint", "--log-ground", [".line .cut"]),
     text("--accent", "--log-ground", [".mark"]),
-    text("--accent", "--ground", [".subtitle"]),
+    text("--accent", "--ground", [".subtitle", ".coverage-breach"]),
+    text("--data", "--ground", [".coverage-clean"]),
     Pair(
       foreground: "--accent",
       background: "--ground",

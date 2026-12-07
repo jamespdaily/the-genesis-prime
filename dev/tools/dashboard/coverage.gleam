@@ -3,17 +3,48 @@
 //// runner says instead (nothing told, nothing kept, a run in flight, a failed
 //// run, a key that could not be read).
 ////
-//// This is the first commit's stub: the page's types and its entry in the page
-//// list exist, and the rule, the shell and the view stop where the next commit
-//// writes them.
+//// ```text
+////                          ┌──────── rule: begin, decide (pure) ────────┐
+//// the runner's word ──────►│ Told ─► held                               │
+//// a join ─────────────────►│ Joining ─► [Join]                          ├─► shell: init, update
+//// the page's timer ───────►│ Ticked ─► now, [ArmTick]                   │     Subscribe ─► subscription.open ─► coverage_runner.subscribe
+////                          └────────────────────────────────────────────┘     ArmTick ─► a sleeper that reads the clock
+//// ```
+////
+//// - The page holds what the runner last told it. The runner tells a page what
+////   it holds when the page joins and again at each change, never between two
+////   changes, so a run's age is not read from the runner: the page reads the
+////   clock itself, the runner's own (`Start.clock_ms`), every `Start.tick_ms`,
+////   and says how long ago the run ended on that clock.
+//// - The timer is a process that waits one period, reads the clock and sends the
+////   reading to the runtime, and the next is armed when that one is handled. It
+////   is linked to the runtime, so it ends with it. A selector handler for each
+////   period would stay for the runtime's life (lustre 5.7.1 has no call that
+////   drops one), about 0.8 MB a day for an open tab.
+//// - The status is the script's raw number. 0 is no breach and 1 is the tool's
+////   breach or the script's missing password (`coverage.sh run`), the text says
+////   which; any other number is shown as a number, with no word guessed for it.
+//// - The text of the run is one block, as text (the view escapes it, so markup
+////   in it stays text), drawn only for a run that ended with text. A text the
+////   runner cut says the cap and the size in bytes above the block.
+//// - The page holds no button, form, input or link: the runner starts the runs.
 
 import gleam/erlang/process.{type Name}
-import gleam/option.{type Option}
+import gleam/int
+import gleam/list
+import gleam/option.{type Option, None, Some}
 import lustre
+import lustre/attribute
 import lustre/effect.{type Effect}
 import lustre/element.{type Element}
+import lustre/element/html
+import tools/dashboard/coverage_reading.{
+  type Cut, type Held, type Kept, type Key, Failed, Held, Kept, Ran,
+}
 import tools/dashboard/coverage_runner
+import tools/dashboard/fact_view
 import tools/dashboard/page.{type Page, CoverageKey, Page}
+import tools/dashboard/subscription
 
 /// What a Coverage runtime starts with: the runner it joins, the clock that
 /// stamps the runs' ends (the runner's own, so ages are measured on one clock)
@@ -60,32 +91,194 @@ pub fn app() -> lustre.App(Start, Model, Message) {
   lustre.application(init, update, view)
 }
 
+// THE RULE --------------------------------------------------------------------
+
 /// The model a runtime starts with, the clock as it was read at the start, and
-/// what its shell is to do first.
-pub fn begin(
-  start _start: Start,
-  now_ms _now_ms: Int,
-) -> #(Model, List(Action)) {
-  panic as "the Coverage page's rule is not written yet"
+/// what its shell is to do first: join the runner and arm the timer.
+pub fn begin(start start: Start, now_ms now_ms: Int) -> #(Model, List(Action)) {
+  #(Model(start:, held: None, now_ms:), [Subscribe, ArmTick])
 }
 
-/// The model after a message and what the shell is to do.
+/// The model after a message and what the shell is to do. What the runner tells
+/// replaces what was held and leaves the clock as it was read; a reading of the
+/// clock leaves what was held and arms the next.
 pub fn decide(
-  model _model: Model,
-  message _message: Message,
+  model model: Model,
+  message message: Message,
 ) -> #(Model, List(Action)) {
-  panic as "the Coverage page's rule is not written yet"
+  case message {
+    Told(held:) -> #(Model(..model, held: Some(held)), [])
+    Joining(join:) -> #(model, [Join(join:)])
+    Ticked(at_ms:) -> #(Model(..model, now_ms: at_ms), [ArmTick])
+  }
 }
 
-fn init(_start: Start) -> #(Model, Effect(Message)) {
-  panic as "the Coverage page's shell is not written yet"
+// THE SHELL -------------------------------------------------------------------
+
+fn init(start: Start) -> #(Model, Effect(Message)) {
+  let #(model, actions) = begin(start:, now_ms: start.clock_ms())
+  #(model, carry_out(start, actions))
 }
 
-fn update(_model: Model, _message: Message) -> #(Model, Effect(Message)) {
-  panic as "the Coverage page's shell is not written yet"
+fn update(model: Model, message: Message) -> #(Model, Effect(Message)) {
+  let #(model, actions) = decide(model:, message:)
+  #(model, carry_out(model.start, actions))
 }
 
-/// The Coverage page's content.
-pub fn view(model _model: Model) -> Element(Message) {
-  panic as "the Coverage page's view is not written yet"
+/// The effects of the rule's actions, in order.
+fn carry_out(start: Start, actions: List(Action)) -> Effect(Message) {
+  effect.batch(
+    list.map(actions, fn(action) {
+      case action {
+        Subscribe ->
+          subscription.open(
+            join: fn(subject) {
+              // A runner that is away tells nothing; the supervisor that
+              // restarts it restarts this page after it (`dashboard`), and the
+              // tab connects again.
+              case
+                coverage_runner.subscribe(
+                  runner: start.runner,
+                  subscriber: subject,
+                )
+              {
+                Ok(Nil) | Error(coverage_runner.NotRunning) -> Nil
+              }
+            },
+            received: Told,
+            joining: Joining,
+          )
+        Join(join:) -> subscription.joined(join:)
+        ArmTick ->
+          effect.from(fn(dispatch) {
+            let _sleeper =
+              process.spawn(fn() {
+                process.sleep(start.tick_ms)
+                dispatch(Ticked(at_ms: start.clock_ms()))
+              })
+            Nil
+          })
+      }
+    }),
+  )
+}
+
+// THE VIEW --------------------------------------------------------------------
+
+/// The Coverage page's content: what the runner holds in a few lines, and the
+/// kept run's text in one block when there is text to show.
+pub fn view(model model: Model) -> Element(Message) {
+  let #(lines, text) = case model.held {
+    None -> #([line("The runner has not told this page anything yet.")], None)
+    Some(held) -> held_lines(held:, now_ms: model.now_ms)
+  }
+  let block = case text {
+    Some(text) -> [
+      html.pre([attribute.class("coverage-text")], [html.text(text)]),
+    ]
+    None -> []
+  }
+  html.section([attribute.class("coverage")], [
+    html.h2([], [html.text("Coverage")]),
+    html.div([attribute.class("coverage-head")], lines),
+    ..block
+  ])
+}
+
+/// What the runner holds, as the lines of the head and the text of the block
+/// when there is one: the note first, then the run in flight, then the kept run.
+fn held_lines(
+  held held: Held,
+  now_ms now_ms: Int,
+) -> #(List(Element(Message)), Option(String)) {
+  let Held(running:, kept:, note:) = held
+  let note_lines = case note {
+    Some(note) -> [line("The runner reports a problem: " <> note)]
+    None -> []
+  }
+  let running_lines = case running, kept {
+    Some(key), Some(_) -> [
+      line("A newer run is in flight: " <> key_words(key) <> "."),
+    ]
+    Some(key), None -> [line("A run is in flight: " <> key_words(key) <> ".")]
+    None, _ -> []
+  }
+  let #(kept_lines, text) = case kept, running {
+    Some(kept), _ -> kept_lines(kept:, now_ms:)
+    None, Some(_) -> #([line("No run is kept yet.")], None)
+    None, None -> #([line("No run is kept and none is running.")], None)
+  }
+  #(list.flatten([note_lines, running_lines, kept_lines]), text)
+}
+
+/// The kept run's lines and its text: the key, then the status, the age and the
+/// cut for a run that ended, or the reason for one that failed.
+fn kept_lines(
+  kept kept: Kept,
+  now_ms now_ms: Int,
+) -> #(List(Element(Message)), Option(String)) {
+  let Kept(key:, outcome:) = kept
+  let key_line = line("Kept run: " <> key_words(key) <> ".")
+  case outcome {
+    Failed(reason:) -> #([key_line, line("The run failed: " <> reason)], None)
+    Ran(text:, cut:, status:, ended_ms:) -> #(
+      list.flatten([
+        [
+          key_line,
+          status_line(status:),
+          line(
+            "Ended "
+            <> fact_view.duration_words(ms: now_ms - ended_ms)
+            <> " ago.",
+          ),
+        ],
+        case cut {
+          Some(cut) -> [cut_line(cut:)]
+          None -> []
+        },
+      ]),
+      Some(text),
+    )
+  }
+}
+
+fn line(text: String) -> Element(Message) {
+  html.p([], [html.text(text)])
+}
+
+/// The key as the checkout it names: the commit, and the hash of the tracked
+/// changes or the words that there are none.
+fn key_words(key: Key) -> String {
+  "commit "
+  <> key.commit
+  <> case key.changes {
+    Some(hash) -> ", tracked changes " <> hash
+    None -> ", no tracked changes"
+  }
+}
+
+/// The status in words, as its own paragraph. Its class is the colour's role,
+/// and the words carry the meaning on their own.
+fn status_line(status status: Int) -> Element(Message) {
+  let #(class, words) = case status {
+    0 -> #("coverage-status coverage-clean", "the tool found no breach.")
+    1 -> #(
+      "coverage-status coverage-breach",
+      "the tool found a breach, or the script found the password missing in env.sh. The text below says which.",
+    )
+    _ -> #("coverage-status", "this page has no word for it.")
+  }
+  html.p([attribute.class(class)], [
+    html.text("Status " <> int.to_string(status) <> ": " <> words),
+  ])
+}
+
+fn cut_line(cut cut: Cut) -> Element(Message) {
+  line(
+    "The text is cut: the first "
+    <> int.to_string(cut.cap_bytes)
+    <> " bytes of "
+    <> int.to_string(cut.size_bytes)
+    <> " bytes are shown.",
+  )
 }

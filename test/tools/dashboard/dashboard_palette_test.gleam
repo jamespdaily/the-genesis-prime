@@ -611,10 +611,10 @@ fn roles_in(value: String) -> List(String) {
 
 /// What is wrong with the Coverage page's rules, one line each: a value that
 /// names a raw colour, a role the palette does not give as a light and a dark
-/// value, an animation or a transition, and a text block that does not scroll
-/// sideways inside itself (`overflow-x` of `auto` or `scroll`, `white-space` of
-/// `pre` so that a line is not wrapped, and `max-width` of `100%` so that the
-/// block is never wider than the page).
+/// value (a font is not a colour), an animation or a transition, and a text
+/// block that does not scroll sideways inside itself (`overflow-x` of `auto` or
+/// `scroll`, `white-space` of `pre` so that a line is not wrapped, and
+/// `max-width` of `100%` so that the block is never wider than the page).
 fn coverage_problems(style_css: String, palette_css: String) -> List(String) {
   let given = support.palette_roles(palette_css)
   let rules = coverage_rules(style_css)
@@ -631,8 +631,13 @@ fn coverage_problems(style_css: String, palette_css: String) -> List(String) {
           True -> [where <> " names a raw colour: " <> declaration.value]
           False -> []
         }
+        // A font is a variable of the stylesheet, not a colour with two sides.
+        let roles = case string.starts_with(declaration.property, "font") {
+          True -> []
+          False -> roles_in(declaration.value)
+        }
         let without_pair =
-          list.filter_map(roles_in(declaration.value), fn(role) {
+          list.filter_map(roles, fn(role) {
             let pair =
               support.value_of(given, role)
               |> result.replace_error(Nil)
@@ -759,4 +764,10 @@ pub fn the_coverage_stylesheet_uses_palette_roles_only_has_a_light_and_a_dark_va
       ".coverage-status sets transition",
     ]
   assert coverage_problems(block <> ".zone { color: #fff; }", palette) == []
+  // and a font is not read as a colour.
+  assert coverage_problems(
+      block <> ".coverage-head { font: 12px/1.5 var(--font-code); }",
+      palette,
+    )
+    == []
 }
