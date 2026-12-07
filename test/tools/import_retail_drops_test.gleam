@@ -223,10 +223,12 @@ pub fn the_import_writes_retires_and_keeps_lists_test() -> Nil {
     as "the Bee list stays and the Ant and Cat lists are retired"
   assert number(
       database:,
-      sql: "select count(*) from creature_drop_list where source = 'server_choice' and retired_by_import is null",
+      sql: "select count(*) from creature_drop_list where creature_id = "
+        <> int.to_string(dog)
+        <> " and source = 'server_choice' and retired_by_import is null",
     )
     == 1
-    as "the list of another source is still active"
+    as "the dog's list of another source is still active (the migrated Xenobreeder list is another creature's)"
   // --dry-run writes nothing
   let lists_before = lists(database:)
   let runs_before = runs(database:)
