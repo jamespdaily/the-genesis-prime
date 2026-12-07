@@ -76,7 +76,6 @@ import gleam/result
 import gleam/set
 import gleam/string
 import pog
-import root/ask_support
 import shared/creature/spawn_support
 import shared/spell/server_proxy_support
 import support/already_there
@@ -94,7 +93,6 @@ import support/retail_giver_support
 import support/route_world_data
 import support/spell_tables
 import support/world_content_support
-import tools/dev_database
 import tools/log_capture
 import tools/open_wait
 import tools/owned_test
@@ -905,8 +903,8 @@ fn elapsed_in(reason: String) -> #(Int, String) {
 /// the start of the connection checkout, the wait for the connection included. A query of 400 ms
 /// is answered inside a deadline of 600 ms when the connection is free; the same query, behind a
 /// holder that keeps the only connection for 400 ms, is cut off at 600 ms with `QueryTimeout`,
-/// after 200 ms of running; had the wait not counted, it would have finished. A reader of the failing job's log would otherwise take the error for
-/// a slow query. Evidence: `pgo_pool.erl` (`checkout` reads the clock and `abs_timeout` adds the
+/// after 200 ms of running; had the wait not counted, it would have finished. A reader of the
+/// failing job's log would otherwise take the error for a slow query. Evidence: `pgo_pool.erl` (`checkout` reads the clock and `abs_timeout` adds the
 /// timeout to it, before the queue is entered; `start_deadline` arms the holder's timer to that
 /// time, and `handle_info` closes the connection when it fires, which pog reports as
 /// `QueryTimeout`) and pog's `execute`, which passes the query's timeout as the checkout's. A
@@ -925,37 +923,14 @@ pub fn page_deadline_counts_the_wait_for_the_connection_test() -> Nil {
   }
   assert ask() == Ok(Nil)
     as "a query of 400 ms is answered inside a deadline of 600 ms when the connection is free"
-  let held = process.new_subject()
-  let ended = process.new_subject()
-  let _holder =
-    process.spawn(fn() {
-      let assert Ok(Nil) =
-        dev_database.transaction(
-          db:,
-          deadline_ms: ask_support.beyond_the_test_ms,
-          work: fn(_connection) {
-            // A subject's messages go to the process that made it, so the holder makes the one
-            // it waits on and hands it over.
-            let release = process.new_subject()
-            process.send(held, release)
-            Ok(open_wait.received(
-              from: release,
-              what: "the wait of 400 ms to pass, so the connection is let go",
-            ))
-          },
-        )
-        as "the transaction that holds the connection ended"
-      process.send(ended, Nil)
-    })
-  let release =
-    open_wait.received(from: held, what: "the only connection to be held")
+  let held = content_support.hold(db:, under: fn(_connection) { Nil })
   let _timer =
     process.spawn(fn() {
       process.sleep(wait_ms)
-      process.send(release, Nil)
+      process.send(held.release, Nil)
     })
   let refused = ask()
-  open_wait.received(from: ended, what: "the connection to be let go")
+  open_wait.received(from: held.ended, what: "the connection to be let go")
   assert refused == Error(pog.QueryTimeout)
     as "the same query is cut off when the wait for the connection has used part of its deadline"
   assert ask() == Ok(Nil)

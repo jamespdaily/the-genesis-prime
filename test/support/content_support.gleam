@@ -205,6 +205,52 @@ pub fn load_language(
   )
 }
 
+/// A connection of a pool held by a transaction of another process, until `release` gets a
+/// message; `ended` gets one when the transaction has ended.
+pub type Held {
+  Held(release: process.Subject(Nil), ended: process.Subject(Nil))
+}
+
+/// Holds one connection of `db` in a transaction that runs `under` on it, and returns once `under`
+/// has run. The transaction's checkout lasts as long as the test does (`dev_database.transaction`;
+/// `pog.transaction`'s is dropped after 5,000 ms). The holder makes the subject it waits on and
+/// hands it over, because a subject's messages go to the process that made it.
+pub fn hold(
+  db db: pog.Connection,
+  under under: fn(pog.Connection) -> Nil,
+) -> Held {
+  let ready = process.new_subject()
+  let ended = process.new_subject()
+  let _holder =
+    process.spawn(fn() {
+      let assert Ok(Nil) =
+        dev_database.transaction(
+          db:,
+          deadline_ms: ask_support.beyond_the_test_ms,
+          work: fn(connection) {
+            under(connection)
+            let release = process.new_subject()
+            process.send(ready, release)
+            Ok(open_wait.received(
+              from: release,
+              what: "the test to let the held connection go",
+            ))
+          },
+        )
+        as "the transaction that holds the connection ended"
+      process.send(ended, Nil)
+    })
+  let release =
+    open_wait.received(from: ready, what: "the connection to be held")
+  Held(release:, ended:)
+}
+
+/// Lets go of a held connection and returns once its transaction has ended.
+pub fn let_go(held held: Held) -> Nil {
+  process.send(held.release, Nil)
+  open_wait.received(from: held.ended, what: "the held connection to end")
+}
+
 /// The load over the database while another connection holds `table` locked, with the load's
 /// own pool waiting at most 1 ms for a lock (Postgres's `lock_timeout`), so the first query that
 /// reads the table fails after about 1 ms, whatever the machine's speed, and a query of another
@@ -213,34 +259,14 @@ pub fn load_while_locked(
   database database: String,
   table table: String,
 ) -> Result(Nil, content.LoadError) {
-  let holder_pool = connect(database:)
-  let locked = process.new_subject()
-  let ended = process.new_subject()
-  let _holder =
-    process.spawn(fn() {
-      let assert Ok(Nil) =
-        dev_database.transaction(
-          db: holder_pool,
-          deadline_ms: ask_support.beyond_the_test_ms,
-          work: fn(connection) {
-            let assert Ok(_) =
-              pog.query("lock table " <> table <> " in access exclusive mode")
-              |> pog.execute(connection)
-              as "the table was locked"
-            // A subject's messages go to the process that made it, so the holder makes the one
-            // it waits on and hands it over.
-            let release = process.new_subject()
-            process.send(locked, release)
-            Ok(open_wait.received(
-              from: release,
-              what: "the load to answer, so the lock is let go",
-            ))
-          },
-        )
-        as "the lock's transaction ended"
-      process.send(ended, Nil)
+  let held =
+    hold(db: connect(database:), under: fn(connection) {
+      let assert Ok(_) =
+        pog.query("lock table " <> table <> " in access exclusive mode")
+        |> pog.execute(connection)
+        as "the table was locked"
+      Nil
     })
-  let release = open_wait.received(from: locked, what: "the table to be locked")
   let #(loaded, _key) =
     load_with(
       database:,
@@ -251,8 +277,7 @@ pub fn load_while_locked(
       language_file: Texts([]),
       pool_settings: pog.connection_parameter(_, "lock_timeout", "1"),
     )
-  process.send(release, Nil)
-  open_wait.received(from: ended, what: "the lock to be let go")
+  let_go(held)
   loaded
 }
 
