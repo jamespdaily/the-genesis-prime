@@ -1,0 +1,530 @@
+//// How the character's learn of a tradeskill is asked of the store and ends, by what the store or
+//// the shell answers (`character_ask` `Tradeskilling`, `character_rule`). Expected values come
+//// from these places.
+//// - 0x0860 is written once for each entry a learn changes, in the order of the learn's changes:
+////   the dropped entry first, then the learned one (a marked guess: the client handles each
+////   frame alone, `0x1405e52f0`, so either order ends in the same list). It is the only message
+////   after login that sets an entry's experience or active flag (`opcode.0x860`), so the client
+////   holds only what a 0x0860 told it in this login, and an entry the store already held is told
+////   again.
+//// - The client sends one 0x0857 for each click and the link takes no client frame while an intent
+////   is unsettled, so a learn's ask carries the intent's number and the intent settles with the
+////   answer, in `Settled(seq, frames)`: the 0x0860 frames ride in it, and the next learn is
+////   judged against the book this answer left (`link.intent_taken`, the ask of a move).
+//// - An unanswered write may or may not have committed, so the book and the client are not told:
+////   the connection ends with reason 8 and the next login loads the rows the table holds; a
+////   stopping server ends the wait with no frame.
+//// - The unit holds no copy of the book: the quest accept reads the tiers from the character's
+////   book (`asker_of`), so no answer asks the unit for a copy.
+
+import genesis_prime/character/character.{type State, State}
+import genesis_prime/character/character_ask.{
+  Answered, EndedBeforeAnswer, NoAnswerInTime, NotRunning, StoppedWaiting,
+  Tradeskilling,
+}
+import genesis_prime/character/character_rule.{
+  type Out, type Rules, Ask, Ends, Log, StopsWaiting, ToLink,
+}
+import genesis_prime/character/chat/dev_command
+import genesis_prime/data/message/schematic_learned.{SchematicLearned}
+import genesis_prime/data/message/tradeskill_update
+import genesis_prime/data/table/id.{Creature2Id}
+import genesis_prime/link/message as link_message
+import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/platform/step/step.{LogDebug, LogError, LogWarning}
+import genesis_prime/platform/store/store.{
+  type HeldTradeskill, Added, BindSaved, ForBind, ForItems, ForMove,
+  ForSchematics, ForTradeskills, HeldTradeskill, ItemsNotSaved, ItemsSaved,
+  PlaceSaved, TradeskillsAlreadyStored, TradeskillsNotHeld, TradeskillsRefused,
+  TradeskillsSaved,
+}
+import genesis_prime/shared/player/after_save
+import gleam/int
+import gleam/list
+import gleam/option.{None, Some}
+import support/character_rule_driver_support as driver
+import support/tradeskill_learn_support as learning
+import tools/owned_test
+
+const seq = 7
+
+const frame_0x860 = 0x0860
+
+fn on(id: Int, experience: Int) -> HeldTradeskill {
+  HeldTradeskill(tradeskill_id: id, experience:, active: True)
+}
+
+fn off(id: Int, experience: Int) -> HeldTradeskill {
+  HeldTradeskill(tradeskill_id: id, experience:, active: False)
+}
+
+fn by_id(book: List(HeldTradeskill)) -> List(HeldTradeskill) {
+  list.sort(book, fn(a, b) { int.compare(a.tradeskill_id, b.tradeskill_id) })
+}
+
+/// The request and the kind of the ask a learn makes: the store is asked to save exactly the
+/// entries `changes`, under the login's epoch.
+fn asking_for(
+  state state: State,
+  rules rules: Rules,
+  changes changes: List(HeldTradeskill),
+  seq seq: Int,
+) -> Out {
+  Ask(
+    request: store.Tradeskills(store.SaveTradeskills(
+      account_id: rules.account_id,
+      character_id: state.character_id,
+      session_epoch: state.saves.session_epoch,
+      changes:,
+    )),
+    kind: Tradeskilling(changes:, seq:),
+  )
+}
+
+/// The intents the outs settle, each with the 0x0860 frames it carries as (tradeskill id,
+/// experience, active word).
+fn settled(outs outs: List(Out)) -> List(#(Int, List(#(Int, Int, Int)))) {
+  list.filter_map(outs, fn(out) {
+    case out {
+      ToLink(link_message.Settled(seq:, frames:)) -> Ok(#(seq, told(frames:)))
+      _ -> Error(Nil)
+    }
+  })
+}
+
+fn told(frames frames: List(Frame)) -> List(#(Int, Int, Int)) {
+  list.map(frames, fn(frame) {
+    assert frame.message_id == frame_0x860
+      as "a frame the learn writes is a 0x0860"
+    let assert Ok(update) = tradeskill_update.decode(frame.body)
+      as "the frame is a body the codec reads"
+    #(update.tradeskill_id, update.experience, update.active)
+  })
+}
+
+/// The outs that are neither frames for the link nor the settling of the intent.
+fn others(outs outs: List(Out)) -> List(Out) {
+  list.filter(outs, fn(out) {
+    case out {
+      ToLink(..) -> False
+      _ -> True
+    }
+  })
+}
+
+type Row {
+  Row(
+    book: List(HeldTradeskill),
+    learn_id: Int,
+    replaced_id: Int,
+    asked: List(HeldTradeskill),
+    logged: List(Out),
+    why: String,
+  )
+}
+
+const at_max_text =
+  "the learn of the tradeskill 17 is refused: the character holds the most tradeskills and named none to drop"
+
+pub fn a_learn_asks_the_store_only_when_the_rule_allows_it_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let #(player, rules) = driver.a_medic_at(level: 3)
+  list.each(
+    [
+      Row(
+        book: [],
+        learn_id: 1,
+        replaced_id: 0,
+        asked: [on(1, 0)],
+        logged: [],
+        why: "a learn on an empty book asks for the one entry {1, 0, active}",
+      ),
+      Row(
+        book: [on(12, 300), on(13, 700)],
+        learn_id: 1,
+        replaced_id: 13,
+        asked: [off(13, 700), on(1, 0)],
+        logged: [],
+        why: "a swap at two active asks for both entries, the dropped one first, with its experience",
+      ),
+      Row(
+        book: [on(12, 0), on(13, 0)],
+        learn_id: 17,
+        replaced_id: 0,
+        asked: [],
+        logged: [Log(level: LogWarning, text: at_max_text)],
+        why: "a third tradeskill is refused: no ask, a warning the first time",
+      ),
+      Row(
+        book: [],
+        learn_id: 99,
+        replaced_id: 0,
+        asked: [],
+        logged: [
+          Log(
+            level: LogWarning,
+            text: "the learn of the tradeskill 99 is refused: the Tradeskill table has no row for it",
+          ),
+        ],
+        why: "an id with no row is refused: no ask, a warning of its own reason",
+      ),
+      Row(
+        book: [on(1, 0)],
+        learn_id: 1,
+        replaced_id: 0,
+        asked: [],
+        logged: [
+          Log(
+            level: LogDebug,
+            text: "the learn of the tradeskill 1 changed nothing: the character holds it as an active entry",
+          ),
+        ],
+        why: "an active entry learned again: no ask, a debug line",
+      ),
+    ],
+    fn(row) {
+      let state = State(..player.character, tradeskills: row.book)
+      let #(after, outs) =
+        learning.clicked(
+          state:,
+          rules:,
+          seq:,
+          learn_id: row.learn_id,
+          replaced_id: row.replaced_id,
+        )
+      assert after.tradeskills == row.book
+        as { row.why <> ": the book changes only at the answer" }
+      assert driver.written_ids(outs) == []
+        as { row.why <> ": no frame goes out at the ask or the refusal" }
+      case row.asked {
+        [] -> {
+          assert after.asking == None as { row.why <> ": no ask is out" }
+          assert outs
+            == list.append(row.logged, [
+              ToLink(link_message.Settled(seq:, frames: [])),
+            ])
+            as { row.why <> ": the intent settles at once with no frame" }
+        }
+        changes -> {
+          assert after.asking == Some(Tradeskilling(changes:, seq:))
+            as { row.why <> ": the ask is held" }
+          assert outs == [asking_for(state:, rules:, changes:, seq:)]
+            as {
+              row.why
+              <> ": one ask and nothing else, so the intent is not settled yet"
+            }
+        }
+      }
+    },
+  )
+  // A reason is a warning the first time it is met on the connection and a debug line after.
+  let full = State(..player.character, tradeskills: [on(12, 0), on(13, 0)])
+  let #(once, outs) =
+    learning.clicked(state: full, rules:, seq:, learn_id: 17, replaced_id: 0)
+  assert others(outs) == [Log(level: LogWarning, text: at_max_text)]
+    as "the first refusal of the reason warns"
+  let #(_, outs) =
+    learning.clicked(state: once, rules:, seq:, learn_id: 17, replaced_id: 0)
+  assert outs
+    == [
+      Log(level: LogDebug, text: at_max_text),
+      ToLink(link_message.Settled(seq:, frames: [])),
+    ]
+    as "the same reason a second time is a debug line"
+  let #(_, outs) =
+    learning.clicked(state: once, rules:, seq:, learn_id: 99, replaced_id: 0)
+  assert driver.warnings(outs)
+    == [
+      "the learn of the tradeskill 99 is refused: the Tradeskill table has no row for it",
+    ]
+    as "another reason still warns the first time it is met"
+}
+
+type Outcome {
+  Outcome(
+    outcome: character_ask.Outcome,
+    held: Bool,
+    settled: List(#(Int, List(#(Int, Int, Int)))),
+    others: List(Out),
+    why: String,
+  )
+}
+
+const kept = 300
+
+pub fn a_tradeskill_ask_resolves_by_outcome_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let #(player, rules) = driver.a_medic_at(level: 3)
+  let book = [on(12, kept)]
+  let changes = [on(1, 0)]
+  let asking =
+    State(
+      ..player.character,
+      tradeskills: book,
+      asking: Some(Tradeskilling(changes:, seq:)),
+    )
+  let ends = fn(why) {
+    [
+      Ends(
+        level: LogError,
+        text: "the save of the tradeskills 1: the store " <> why,
+      ),
+    ]
+  }
+  let learned = [#(seq, [#(1, 0, 1)])]
+  let nothing_told = [#(seq, [])]
+  list.each(
+    [
+      Outcome(
+        Answered(ForTradeskills(TradeskillsSaved)),
+        True,
+        learned,
+        [],
+        "Saved: the book holds the entry active, one 0x0860 {1, 0, 1} settles the intent, and the unit is asked for no copy",
+      ),
+      Outcome(
+        Answered(ForTradeskills(TradeskillsAlreadyStored)),
+        True,
+        learned,
+        [
+          Log(
+            level: LogDebug,
+            text: "the save of the tradeskills 1 was already stored: an earlier save whose answer was not seen wrote it; the client may not hold it, so it is told",
+          ),
+        ],
+        "AlreadyStored: the book and the client are told, because the client holds only what this login told it",
+      ),
+      Outcome(
+        Answered(ForTradeskills(TradeskillsNotHeld)),
+        False,
+        nothing_told,
+        [
+          Log(
+            level: LogWarning,
+            text: "the save of the tradeskills 1 changed nothing: a later login holds the character",
+          ),
+        ],
+        "NotHeld: a warning, the book unchanged, no frame, the intent settled",
+      ),
+      Outcome(
+        Answered(ForTradeskills(TradeskillsRefused(constraint: "a_check"))),
+        False,
+        nothing_told,
+        [
+          Log(
+            level: LogError,
+            text: "the database refused the save of the tradeskills 1 by the constraint a_check; nothing was saved",
+          ),
+        ],
+        "Refused: an error line, nothing told, play goes on",
+      ),
+      Outcome(
+        Answered(store.Unavailable),
+        False,
+        [],
+        ends("is unavailable"),
+        "Unavailable: reason 8, the book unchanged, no frame",
+      ),
+      Outcome(
+        NotRunning,
+        False,
+        [],
+        ends("was not running"),
+        "NotRunning: reason 8, the book unchanged, no frame",
+      ),
+      Outcome(
+        EndedBeforeAnswer,
+        False,
+        [],
+        ends("ended before it answered"),
+        "EndedBeforeAnswer: as NotRunning (the write may have committed; the next login loads the rows)",
+      ),
+      Outcome(
+        NoAnswerInTime,
+        False,
+        [],
+        ends("gave no answer in time"),
+        "NoAnswerInTime: as NotRunning",
+      ),
+      Outcome(
+        StoppedWaiting,
+        False,
+        [],
+        [StopsWaiting],
+        "StoppedWaiting: the character stops waiting, nothing is told",
+      ),
+    ],
+    fn(row) {
+      let #(after, outs) =
+        learning.answered(state: asking, rules:, outcome: row.outcome)
+      assert after.asking == None as { row.why <> ": the ask is over" }
+      assert by_id(after.tradeskills)
+        == case row.held {
+          True -> [on(1, 0), on(12, kept)]
+          False -> book
+        }
+        as { row.why <> ": the book" }
+      assert settled(outs) == row.settled as row.why
+      assert others(outs) == row.others as row.why
+    },
+  )
+}
+
+pub fn the_two_0x860_frames_of_a_swap_go_dropped_first_then_learned_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let #(player, rules) = driver.a_medic_at(level: 3)
+  let state = State(..player.character, tradeskills: [on(12, 300), on(13, 700)])
+  let #(asking, _) =
+    learning.clicked(state:, rules:, seq:, learn_id: 1, replaced_id: 13)
+  let #(after, outs) =
+    learning.answered(
+      state: asking,
+      rules:,
+      outcome: Answered(ForTradeskills(TradeskillsSaved)),
+    )
+  assert settled(outs) == [#(seq, [#(13, 700, 0), #(1, 0, 1)])]
+    as "the dropped entry keeps its experience and goes first, inactive; the learned one follows, active"
+  assert by_id(after.tradeskills) == [on(1, 0), on(12, 300), off(13, 700)]
+    as "the book holds the learned entry active and the dropped one inactive with its experience"
+  assert driver.written_ids(outs) == []
+    as "the frames ride in the settled intent, not as frames of their own"
+}
+
+pub fn a_second_learn_is_decided_against_the_book_the_first_answer_left_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let #(player, rules) = driver.a_medic_at(level: 3)
+  let state = State(..player.character, tradeskills: [on(12, 0)])
+  // Message 1: the ask goes out and the intent is not settled.
+  let #(asking, outs) =
+    learning.clicked(state:, rules:, seq: 1, learn_id: 1, replaced_id: 0)
+  assert outs == [asking_for(state:, rules:, changes: [on(1, 0)], seq: 1)]
+    as "the first learn asks the store and settles nothing"
+  assert settled(outs) == []
+    as "the intent stays unsettled while its ask is out"
+  assert asking.tradeskills == [on(12, 0)]
+    as "the book is the one before the answer"
+  // The answer settles it, with the frame.
+  let #(after, outs) =
+    learning.answered(
+      state: asking,
+      rules:,
+      outcome: Answered(ForTradeskills(TradeskillsSaved)),
+    )
+  assert settled(outs) == [#(1, [#(1, 0, 1)])]
+    as "the first intent settles with the answer, carrying its 0x0860"
+  assert by_id(after.tradeskills) == [on(1, 0), on(12, 0)]
+    as "the answer leaves the book with the learned entry"
+  // Message 2 is judged against that book: the same tradeskill is already held.
+  let #(same, outs) =
+    learning.clicked(state: after, rules:, seq: 2, learn_id: 1, replaced_id: 0)
+  assert same.asking == None as "a repeat asks nothing"
+  assert outs
+    == [
+      Log(
+        level: LogDebug,
+        text: "the learn of the tradeskill 1 changed nothing: the character holds it as an active entry",
+      ),
+      ToLink(link_message.Settled(seq: 2, frames: [])),
+    ]
+    as "a repeat of the learned tradeskill is already active: settled with no frame"
+  // A third tradeskill is refused: the two held are the most.
+  let #(third, outs) =
+    learning.clicked(state: after, rules:, seq: 2, learn_id: 17, replaced_id: 0)
+  assert third.asking == None as "a third tradeskill asks nothing"
+  assert outs
+    == [
+      Log(level: LogWarning, text: at_max_text),
+      ToLink(link_message.Settled(seq: 2, frames: [])),
+    ]
+    as "a third tradeskill is refused against the book the first answer left"
+  assert by_id(third.tradeskills) == [on(1, 0), on(12, 0)]
+    as "no race lets the character hold three"
+}
+
+pub fn a_tradeskill_ask_meets_only_its_own_answer_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let tradeskilling = Tradeskilling(changes: [on(1, 0)], seq: 3)
+  let not_its_own =
+    character_ask.NotAsked(
+      text: "the save of the tradeskills 1: the answer is none a tradeskill save asked for",
+    )
+  // The new kind meeting the answer of every other family of the store.
+  list.each(
+    [
+      #("an items answer", ForItems(ItemsSaved)),
+      #("an items answer the store did not save", ForItems(ItemsNotSaved)),
+      #("a schematics answer", ForSchematics(Added)),
+      #("a bind answer", ForBind(BindSaved)),
+      #("a move answer", ForMove(PlaceSaved)),
+    ],
+    fn(row) {
+      let #(name, answer) = row
+      assert character_ask.next(kind: tradeskilling, outcome: Answered(answer))
+        == not_its_own
+        as { "the tradeskill save met by " <> name <> " is not asked for" }
+    },
+  )
+  // Its own answers are read.
+  list.each(
+    [
+      TradeskillsSaved,
+      TradeskillsAlreadyStored,
+      TradeskillsNotHeld,
+      TradeskillsRefused(constraint: "a_check"),
+    ],
+    fn(answer) {
+      assert character_ask.next(
+          kind: tradeskilling,
+          outcome: Answered(ForTradeskills(answer)),
+        )
+        == character_ask.ReadTradeskills(answer:)
+        as "the tradeskill save reads the answer of the tradeskills"
+    },
+  )
+  // Every other kind meeting the tradeskill answer is not asked for. The kinds that hold a
+  // whole turn-in, move or purchase are left out: their arms are a match the compiler lists, and
+  // only the `ForItems` wildcard escapes it.
+  list.each(
+    [
+      #(
+        character_ask.SavingPlace(then: after_save.Playing),
+        "the answer is none a save of the player's place asked for",
+      ),
+      #(
+        character_ask.Granting(grant: dev_command.Grant(
+          currency_type_id: 1,
+          held: 5,
+        )),
+        "dev command !currency 1: the answer is none a currency set asked for",
+      ),
+      #(
+        character_ask.Learning(message: SchematicLearned(
+          tradeskill_id: 17,
+          tradeskill_schematic2_id: 374,
+          field_3: 0,
+          field_4: 0,
+        )),
+        "the learn of the recipe 374: the answer is none a learn asked for",
+      ),
+      #(
+        character_ask.Binding(bind_point_id: 3),
+        "the bind at the bind point 3: the answer is none a bind asked for",
+      ),
+      #(
+        character_ask.Summoning(creature2_id: Creature2Id(1), level: None),
+        "the answer is none a summon asked for",
+      ),
+      #(character_ask.Loading, "the answer is none world entry asked for"),
+      #(character_ask.Joining, "the answer is none world entry asked for"),
+    ],
+    fn(row) {
+      let #(kind, text) = row
+      assert character_ask.next(
+          kind:,
+          outcome: Answered(ForTradeskills(TradeskillsSaved)),
+        )
+        == character_ask.NotAsked(text:)
+        as { "a kind that asked for none of the tradeskills: " <> text }
+    },
+  )
+}

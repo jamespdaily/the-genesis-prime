@@ -62,14 +62,15 @@ import genesis_prime/platform/store/store.{
   type MoveAnswer, type MoveRequest, type Naming, type NewCharacter,
   type NewItem, type QuestRow, type RenameAnswer, type Request,
   type SchematicsAnswer, type SchematicsRequest, type SelectAnswer,
-  type SelectRequest, type UnsetItem, type UsedSpawn, type WorldAnswer,
-  type WorldRequest, AbilityTierRow, Account, AccountFound, AccountId,
-  ActionSetRefused, ActionSlotRow, ActiveQuest, Added, AlreadyStored, AmpRow,
-  Bind, BindNotHeld, BindRefused, BindSaved, Bought, BuyFromVendor, Character,
-  CharacterCreated, CharacterDeleted, CharacterLoaded, CharacterRenamed,
-  ChargesFilled, CreateCharacter, CreateForNoSuchAccount, Created, CurrencySet,
-  DeleteCharacter, DeleteItem, Deleted, ExperienceRefused, FillCharges,
-  FindAccount, ForBind, ForItems, ForLogin, ForMove, ForSchematics, ForSelect,
+  type SelectRequest, type TradeskillsAnswer, type TradeskillsRequest,
+  type UnsetItem, type UsedSpawn, type WorldAnswer, type WorldRequest,
+  AbilityTierRow, Account, AccountFound, AccountId, ActionSetRefused,
+  ActionSlotRow, ActiveQuest, Added, AlreadyStored, AmpRow, Bind, BindNotHeld,
+  BindRefused, BindSaved, Bought, BuyFromVendor, Character, CharacterCreated,
+  CharacterDeleted, CharacterLoaded, CharacterRenamed, ChargesFilled,
+  CreateCharacter, CreateForNoSuchAccount, Created, CurrencySet, DeleteCharacter,
+  DeleteItem, Deleted, ExperienceRefused, FillCharges, FindAccount, ForBind,
+  ForItems, ForLogin, ForMove, ForSchematics, ForSelect, ForTradeskills,
   ForWorld, HealthRefused, HeldCurrency, HeldItem, ItemMade, ItemWords, Items,
   ItemsNotSaved, ItemsSaved, LearnSchematic, ListCharacters, Listed,
   ListedCharacter, LoadCharacter, Login, MergeItems, Move, MoveItems,
@@ -77,8 +78,10 @@ import genesis_prime/platform/store/store.{
   NewNameTaken, NoFreeSlot, NoSuchAccount, NoSuchCharacter, NotHeld,
   NotTheAccounts, NothingSaved, PlaceRefused, PlaceSaved, QuestLogRefused,
   RenameCharacter, Renamed, SaveBindPoint, SavePlace, SaveRefused,
-  SchematicRefused, Schematics, Select, SellToVendor, SetCurrency, SpendItem,
-  SplitItem, TurnInQuest, TurnedIn, Unavailable, UnsetItem, UsedSpawn, World,
+  SaveTradeskills, SchematicRefused, Schematics, Select, SellToVendor,
+  SetCurrency, SpendItem, SplitItem, Tradeskills, TradeskillsAlreadyStored,
+  TradeskillsNotHeld, TradeskillsRefused, TradeskillsSaved, TurnInQuest,
+  TurnedIn, Unavailable, UnsetItem, UsedSpawn, World,
 }
 import gleam/bool
 import gleam/erlang/process.{type Name}
@@ -154,6 +157,14 @@ const action_set_checks = [
 /// which a learn refused answers `SchematicRefused` with.
 const character_schematic_id_is_positive = "character_schematic_id_is_positive"
 
+/// The checks of the character_tradeskill table (migration 0065): a tradeskill's id is above 0
+/// and its experience is one 32-bit word. A save either refuses answers `TradeskillsRefused`
+/// with its name.
+const character_tradeskill_id_is_positive = "character_tradeskill_id_is_positive"
+
+const character_tradeskill_experience_in_range =
+  "character_tradeskill_experience_in_range"
+
 /// The check of the character table (migration 0061) that a bind point's id fits 16 bits, which
 /// a bind refused answers `BindRefused` with.
 const character_bind_point_id_is_16_bits = "character_bind_point_id_is_16_bits"
@@ -167,6 +178,8 @@ pub fn mapped_constraints() -> List(String) {
     character_health_is_not_negative,
     character_experience_is_not_negative,
     character_schematic_id_is_positive,
+    character_tradeskill_id_is_positive,
+    character_tradeskill_experience_in_range,
     character_bind_point_id_is_16_bits,
     ..list.append(quest_checks, action_set_checks)
   ]
@@ -333,6 +346,9 @@ fn run_request(request: Request, pool: pog.Connection) -> Answer {
     Schematics(request:) ->
       schematics(pool, request)
       |> result.map(ForSchematics)
+    Tradeskills(request:) ->
+      tradeskills(pool, request)
+      |> result.map(ForTradeskills)
     Bind(request:) ->
       bind(pool, request)
       |> result.map(ForBind)
@@ -374,6 +390,45 @@ fn schematics(
     Ok(_) -> panic as "the statement returns exactly one row"
     Error(Unreachable) -> Error(Nil)
     Error(Refused(constraint:, ..)) -> Ok(SchematicRefused(constraint:))
+    Error(Unexpected(error:)) -> exit_with(error)
+  }
+}
+
+/// Runs the player's tradeskill save: one transaction, the character's row lock
+/// (lock_character_for_save.sql) and then save_character_tradeskills.sql, which names the
+/// account, the character, the epoch and the entries. Entries stored are `TradeskillsSaved`,
+/// entries every row already holds `TradeskillsAlreadyStored`, a character another login holds
+/// `TradeskillsNotHeld`, and a refusal of a check `TradeskillsRefused` (the transaction rolled
+/// back, so no entry of the save is stored); `Error(Nil)` when the database is away.
+fn tradeskills(
+  pool: pog.Connection,
+  request: TradeskillsRequest,
+) -> Result(TradeskillsAnswer, Nil) {
+  let SaveTradeskills(account_id:, character_id:, session_epoch:, changes:) =
+    request
+  let AccountId(account_id) = account_id
+  let character_id = store.character_id_number(character_id)
+  let attempted =
+    locked(pool:, account_id:, character_id:, statement: fn(connection) {
+      sql.save_character_tradeskills(
+        connection,
+        character_id,
+        account_id,
+        store.session_epoch_number(session_epoch),
+        list.map(changes, fn(entry) { entry.tradeskill_id }),
+        list.map(changes, fn(entry) { entry.experience }),
+        list.map(changes, fn(entry) { entry.active }),
+      )
+    })
+  case attempted {
+    Ok([sql.SaveCharacterTradeskillsRow(held: 0, ..)]) -> Ok(TradeskillsNotHeld)
+    Ok([sql.SaveCharacterTradeskillsRow(held: _, stored: 0)]) ->
+      Ok(TradeskillsAlreadyStored)
+    Ok([sql.SaveCharacterTradeskillsRow(held: _, stored: _)]) ->
+      Ok(TradeskillsSaved)
+    Ok(_) -> panic as "the statement returns exactly one row"
+    Error(Unreachable) -> Error(Nil)
+    Error(Refused(constraint:, ..)) -> Ok(TradeskillsRefused(constraint:))
     Error(Unexpected(error:)) -> exit_with(error)
   }
 }
