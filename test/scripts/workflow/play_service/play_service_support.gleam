@@ -646,7 +646,7 @@ pub fn calls_with_update_lock_owner(scene: Scene) -> List(#(String, String)) {
 
 /// The lines of a file the fake tool writes one line to for each call, so line n answers
 /// call n.
-fn lines_of(scene: Scene, file: String) -> List(String) {
+pub fn lines_of(scene: Scene, file: String) -> List(String) {
   result.unwrap(simplifile.read(scene.fakes <> "/" <> file), "")
   |> string.split("\n")
   |> list.filter(fn(line) { line != "" })

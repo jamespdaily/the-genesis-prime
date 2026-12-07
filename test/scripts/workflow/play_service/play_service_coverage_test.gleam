@@ -6,8 +6,8 @@
 //// of `coverage.sh` and `lib.sh` at their own relative paths, because the
 //// script finds its checkout from its own place, as `control.sh` does. A
 //// stand-in `gleam` stands first on the scene's `PATH` and records every call
-//// to `$FAKE_DIR/gleam.calls`, so the tool is never run. A `run` that reads a
-//// result is started as the dashboard's runner starts a script (the real
+//// to `$FAKE_DIR/calls` (`support.calls`), so the tool is never run. A `run`
+//// that reads a result is started as the dashboard's runner starts a script (the real
 //// `script.run_with`, whose port gives the script an open standard input); the
 //// two that signal the script or close its input start it in a shell that
 //// holds a fifo for its input. No value of the real `env.sh` is read: the
@@ -33,7 +33,7 @@ const password = "planted-coverage-password-5f3a"
 /// what, and ends with the status the test planted in `gleam.status`.
 const reporting_tool =
   "#!/bin/bash
-echo \"gleam $*\" >> \"$FAKE_DIR/gleam.calls\"
+echo \"gleam $*\" >> \"$FAKE_DIR/calls\"
 pwd -P >> \"$FAKE_DIR/gleam.dirs\"
 echo \"the tool's report\"
 echo \"the tool's complaint\" >&2
@@ -44,7 +44,7 @@ exit \"$(cat \"$FAKE_DIR/gleam.status\")\"
 /// prints a line of its own that holds none of them.
 const recording_tool =
   "#!/bin/bash
-echo \"gleam $*\" >> \"$FAKE_DIR/gleam.calls\"
+echo \"gleam $*\" >> \"$FAKE_DIR/calls\"
 for name in PGHOST PGPORT PGUSER PGDATABASE PGPASSWORD; do
   echo \"$name=${!name}\"
 done > \"$FAKE_DIR/gleam.env\"
@@ -55,7 +55,7 @@ echo \"the tool's report\"
 /// second and a `sleep`, records the process ids of the three and waits.
 const waiting_tool =
   "#!/bin/bash
-echo \"gleam $*\" >> \"$FAKE_DIR/gleam.calls\"
+echo \"gleam $*\" >> \"$FAKE_DIR/calls\"
 ( while :; do echo tick; sleep 1; done ) &
 printer=$!
 sleep 300 &
@@ -157,18 +157,6 @@ fn plant_password(scene scene: Scene) -> Nil {
 /// Plants the stand-in `gleam`.
 fn plant_tool(scene scene: Scene, text text: String) -> Nil {
   support.write_executable(scene.fakes <> "/gleam", text)
-}
-
-/// The non-empty lines of a file; none when the file is not there.
-fn lines_of(path path: String) -> List(String) {
-  result.unwrap(simplifile.read(path), "")
-  |> string.split("\n")
-  |> list.filter(fn(line) { line != "" })
-}
-
-/// The calls the stand-in recorded.
-fn calls_of(scene scene: Scene) -> List(String) {
-  lines_of(scene.fakes <> "/gleam.calls")
 }
 
 /// The folder as `pwd -P` prints it, with its symbolic links resolved.
@@ -339,8 +327,8 @@ pub fn coverage_sh_run_prints_what_the_tool_prints_standard_error_included_and_e
   })
 
   // Each run called `gleam run -m tools/coverage` in the checkout.
-  assert calls_of(scene:) == list.repeat("gleam run -m tools/coverage", 3)
-  assert lines_of(scene.fakes <> "/gleam.dirs")
+  assert support.calls(scene) == list.repeat("gleam run -m tools/coverage", 3)
+  assert support.lines_of(scene, "gleam.dirs")
     == list.repeat(physical(path: checkout), 3)
 }
 
@@ -397,7 +385,7 @@ pub fn coverage_sh_run_refuses_with_a_reason_naming_env_sh_when_the_password_is_
   plant_env_sh(scene:, lines: ["GENESIS_PLAY_PGPASSWORD="])
   refused()
 
-  assert calls_of(scene:) == []
+  assert support.calls(scene) == []
 }
 
 pub fn coverage_sh_run_ends_the_tool_and_everything_the_tool_started_when_the_script_is_signalled_test() -> Nil {
