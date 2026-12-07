@@ -181,7 +181,7 @@ pub fn a_stale_sibling_from_a_killed_write_is_replaced_by_the_next_write_test() 
 fn registered(name: Atom) -> Pid
 
 /// Source: measured on OTP 29.1.3 (the write's failures, measured on the folder's mount, and
-/// this step's own measurement): with `file_server_2` suspended, a raw write and
+/// the hold below): with `file_server_2` suspended, a raw write and
 /// `prim_file:rename/2` return, and `file:rename/2` and `file:read_file_info/1` wait for the
 /// server (`file.erl` asks the server for a rename; `file_server.erl` answers it with
 /// `prim_file:rename`), so a write that renamed through `file:` would hold the node's file
