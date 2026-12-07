@@ -533,11 +533,11 @@ pub fn a_record_whose_totals_are_not_the_sums_of_its_maps_is_no_look_test() -> N
 
 // ── The order of the spawns ─────────────────────────────────────────────────
 
-/// Source: the order the look file had when the map sorted its spawns by id (`looked` with
-/// `compare_spawns`, `map.gleam:1271-1272`): the spawns of each answered map are in ascending
-/// order of their ids, whatever order the map answered in. A player's order is the map's
-/// (`unit_address.compare`) and a map that did not answer holds no spawn, so the assembling
-/// changes neither.
+/// Source: the order the look file had when the map sorted its spawns by id, which the file keeps
+/// so that it is the same on every run (the map no longer sorts): the spawns of each answered map
+/// are in ascending order of their ids, whatever order the map answered in. A player's order is
+/// the map's (`unit_address.compare`) and a map that did not answer holds no spawn, so the
+/// assembling changes neither.
 pub fn a_look_gives_the_spawns_of_each_answered_map_in_the_order_of_their_ids_and_leaves_the_players_and_the_other_outcomes_as_they_came_test() -> Nil {
   use <- owned_test.run(30_000)
   let first_ids = number_support.counting(from: 1, count: 100)
