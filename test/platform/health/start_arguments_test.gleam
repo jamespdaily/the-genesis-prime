@@ -1,6 +1,7 @@
 //// What the server's start gives the health report: nothing when `GENESIS_RECORD_DIR` is unset
 //// or empty, and the folder's one file with the sampler's guessed period and shutdown allowance
-//// when it is set (and the looker's file beside it: `looker_start_test` holds the rest). The lookup is planted here, since the environment is shared by every test.
+//// when it is set (and the looker's file beside it: `looker_start_test` holds the rest). The
+//// lookup is planted here, since the environment is shared by every test.
 //// The dashboard is a development tool, so the client has no say: the evidence is
 //// `sitting.record_folder` (which reads the variable) and the design on issue 1805 ("Start
 //// arguments", "Publication").

@@ -16,19 +16,19 @@
 //// looker ── deadline seam ──▶ test ── fire ──▶ looker (a wait ends only when the test says)
 //// ```
 
+import genesis_prime
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message.{
-  type MapLook, type SpawnLookState, MapLook, PlayerLook, SpawnFailed, SpawnLive,
-  SpawnLook, SpawnReleasing, SpawnRespawning, SpawnRetiring,
-  SpawnWaitingForRestart,
+  type MapLook, MapLook, PlayerLook, SpawnFailed, SpawnLive, SpawnLook,
+  SpawnReleasing, SpawnRespawning, SpawnRetiring, SpawnWaitingForRestart,
 } as map_message
 import genesis_prime/map/registry.{type RunningMap}
 import genesis_prime/platform/address/map_id.{type MapId}
 import genesis_prime/platform/address/unit_address
 import genesis_prime/platform/health/health.{
   type Counters, type Deadline, type LookSettings, type Target, type Tick,
-  LookSettings, Target, Tick,
+  LookSettings, Tick,
 }
 import genesis_prime/platform/health/look.{type Look, type Outcome}
 import genesis_prime/platform/health/looker
@@ -37,7 +37,6 @@ import gleam/erlang/process.{type Name, type Pid, type Subject}
 import gleam/int
 import gleam/list
 import gleam/otp/actor
-import gleam/result
 import gleam/string
 import root/ask_support
 import simplifile
@@ -197,92 +196,18 @@ const states = [
 
 // ── The translation from a map's answer ─────────────────────────────────────
 
-/// A stand-in as the looker is given a running map.
+/// A stand-in as the looker is given a running map: through the server's own adapter
+/// (`genesis_prime.asking`), so a stand-in's answer is made into an `Outcome` as a map's is.
 pub fn target_of(standin: Standin) -> Target {
-  asking(
+  genesis_prime.asking(
     map: standin.map,
     incarnation: standin.incarnation,
     subject: standin.subject,
   )
 }
 
-/// A running map of the registry as the looker is given it.
-pub fn target_of_running(running: RunningMap) -> Target {
-  asking(
-    map: running.map,
-    incarnation: running.process.incarnation,
-    subject: running.process.subject,
-  )
-}
-
-fn asking(
-  map map: MapId,
-  incarnation incarnation: Int,
-  subject subject: Subject(Call(map_message.Message, map_message.Outgoing)),
-) -> Target {
-  Target(map:, incarnation:, ask: fn(reply) {
-    service.call_subject(
-      subject:,
-      message: map_message.Look,
-      reply: fn(outgoing) { reply(fn() { outcome_of_answer(outgoing) }) },
-    )
-    |> result.try(fn(sent) {
-      case sent {
-        service.ToService(pid:) | service.ToWorker(pid:) -> Ok(pid)
-        service.NoReplyInTime -> Error(Nil)
-      }
-    })
-  })
-}
-
 /// What the adapter panics with when a `Look` is answered with something that is no look.
-pub const no_look_panic = "a Look was answered with something that is no look"
-
-/// The looker's `Outcome` of a map's answer to a `Look`, made in the looker.
-fn outcome_of_answer(outgoing: map_message.Outgoing) -> Outcome {
-  case outgoing {
-    map_message.Looked(map_look) -> outcome_of(map_look)
-    _other -> panic as no_look_panic
-  }
-}
-
-fn outcome_of(map_look: MapLook) -> Outcome {
-  look.Answered(
-    incarnation: map_look.incarnation,
-    players: list.map(map_look.players, fn(player) {
-      look.Player(
-        number: unit_address.number(player.address),
-        rank: unit_address.rank(player.address),
-        zone: start_place.world_zone_id(player.place),
-        x: start_place.x(player.place),
-        y: start_place.y(player.place),
-        z: start_place.z(player.place),
-      )
-    }),
-    spawns: list.map(map_look.spawns, fn(spawn) {
-      let SpawnId(id) = spawn.spawn
-      look.Spawn(
-        id:,
-        zone: start_place.world_zone_id(spawn.place),
-        x: start_place.x(spawn.place),
-        y: start_place.y(spawn.place),
-        z: start_place.z(spawn.place),
-        state: spawn_state_of(spawn.state),
-      )
-    }),
-  )
-}
-
-fn spawn_state_of(state: SpawnLookState) -> look.SpawnState {
-  case state {
-    SpawnLive -> look.Live
-    SpawnRetiring -> look.Retiring
-    SpawnRespawning -> look.Respawning
-    SpawnReleasing -> look.Releasing
-    SpawnWaitingForRestart -> look.WaitingForRestart
-    SpawnFailed -> look.Failed
-  }
-}
+pub const no_look_panic = genesis_prime.no_look_panic
 
 // ── The listing and the clock ───────────────────────────────────────────────
 
@@ -456,7 +381,7 @@ pub fn world_settings(
     registry_bound_ms: rig.settings.registry_bound_ms,
     ask_bound_ms: rig.settings.ask_bound_ms,
     ask_running: fn(reply) { registry.ask_running(maps:, reply:) },
-    target_of: target_of_running,
+    target_of: genesis_prime.target_of_running,
     deadline: rig.settings.deadline,
     schedule: rig.settings.schedule,
     clock: rig.settings.clock,

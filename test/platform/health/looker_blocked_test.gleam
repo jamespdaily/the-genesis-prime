@@ -3,8 +3,8 @@
 //// the looker writes `look.rec.tmp` first, so the pipe takes that path), and its waits for Maps
 //// and for a map held by suspending the process. The tests wait by event, never for a time. The
 //// dashboard is a development tool, so the client has no say: the evidence is OTP's file and
-//// supervisor behaviour, POSIX `rename`, and the measurements on issue 1805 (the sampler's
-//// version of each case, `blocked_test.gleam`), named in each test.
+//// supervisor behaviour, POSIX `rename`, and the measurements of the sampler's version of each
+//// case (`blocked_test.gleam`), named in each test.
 
 import genesis_prime/platform/address/map_id.{MapId}
 import genesis_prime/platform/health/health.{Deadline, ForAnswers, ForListing}
@@ -55,9 +55,9 @@ fn driven_world() -> World {
   )
 }
 
-/// Source: measured on issue 1805 (a killed process ends, its thread stays until the OS returns
-/// it; a writer blocked in `open_nif`, killed, released, wrote nothing); `look_file.gleam` (the
-/// record goes to `look.rec.tmp` and is renamed onto `look.rec`, so a write killed in the open
+/// Source: measured for the sampler in `blocked_test.gleam` (a killed process ends, its thread
+/// stays until the OS returns it; a writer blocked in `open_nif`, killed, released, wrote
+/// nothing); `look_file.gleam` (the record goes to `look.rec.tmp` and is renamed onto `look.rec`, so a write killed in the open
 /// leaves `look.rec` as it was); `looker.gleam`, "Gaps" (the counters outlive the looker, so the
 /// replacement's attempt is the next `seq` after the killed one, which took its number before it
 /// wrote).
@@ -100,11 +100,11 @@ pub fn a_looker_killed_in_the_middle_of_a_write_leaves_the_last_whole_record_and
 }
 
 /// Source: OTP `supervisor.erl` (a supervisor that ends sends each child `exit(Pid, shutdown)`
-/// and waits for its shutdown time before it kills); measured on issue 1805 (a process blocked in
-/// a raw write ended within 300 ms of `exit(shutdown)`). The shutdown time passed through the
-/// settings is the rig's 60,000 ms, so no race with the production 1000 ms is possible. The wait
-/// has no limit of its own, so an exit the looker ignores shows as the test's deadline, never as a
-/// pass. No clock is read.
+/// and waits for its shutdown time before it kills); measured for the sampler in
+/// `blocked_test.gleam` (a process blocked in a raw write ended within 300 ms of
+/// `exit(shutdown)`). The shutdown time passed through the settings is the rig's 60,000 ms, so
+/// no race with the production 1000 ms is possible. The wait has no limit of its own, so an exit
+/// the looker ignores shows as the test's deadline, never as a pass. No clock is read.
 pub fn stopping_the_status_supervisor_while_the_looker_is_blocked_in_a_write_ends_it_with_the_reason_shutdown_test() -> Nil {
   use <- owned_test.run(60_000)
   health_support.with_both(fn(rig, look) {

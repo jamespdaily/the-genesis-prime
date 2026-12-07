@@ -3,8 +3,7 @@
 //// The lookup is planted here, since the environment is shared by every test. The dashboard is a
 //// development tool, so the client has no say: the evidence is `sitting.record_folder` (which
 //// reads the variable) and `genesis_prime.with_health`; the period and the bounds are this
-//// project's own marked guesses (issue 1919 reads the longest collection as the 200 ms bound of
-//// the registry's list, the 200 ms bound of a map's answer, then the 2,000 ms period).
+//// project's own marked guesses, until a load run sets them.
 
 import genesis_prime
 import genesis_prime/platform/health/health
@@ -25,7 +24,7 @@ import tools/owned_test
 /// Source: `genesis_prime.with_health` (the folder is `GENESIS_RECORD_DIR`; unset and empty are no
 /// folder, `sitting.record_folder`); the file is `look.rec` (`look_file.gleam`: the file holds one
 /// whole record, not lines of a log, so its name does not end in `.jsonl`); the period of 2,000 ms
-/// and the two bounds of 200 ms are marked guesses (issue 1919). The looker the settings give asks
+/// and the two bounds of 200 ms are marked guesses. The looker the settings give asks
 /// Maps' own name, which the test shows by a process that holds the name and takes the looker's
 /// ask; the five supervisors the sampler watches are as they were.
 pub fn the_servers_settings_give_the_looker_maps_name_a_file_in_the_sitting_folder_and_guessed_period_and_bounds_and_no_look_when_there_is_no_folder_test() -> Nil {

@@ -152,12 +152,15 @@ pub fn child(settings: LookSettings(running)) -> LookChild {
   )
 }
 
-/// The looker as a permanent child of the status supervisor, with the shutdown time given.
+/// The looker as a permanent child of the status supervisor, with the shutdown time given: the
+/// status supervisor gives both its children the one time the settings name.
 pub fn supervised(
-  _settings: LookSettings(running),
-  _shutdown_ms: Int,
+  settings: LookSettings(running),
+  shutdown_ms: Int,
 ) -> ChildSpecification(Subject(Tick)) {
-  panic as "the looker is not a supervised child yet"
+  supervision.worker(fn() { start(settings) })
+  |> supervision.restart(supervision.Permanent)
+  |> supervision.timeout(ms: shutdown_ms)
 }
 
 /// Starts the looker. It sends itself its first tick, and gives the subject a tick is sent to.
