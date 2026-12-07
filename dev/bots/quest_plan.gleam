@@ -180,6 +180,15 @@ pub type Refusals {
   )
 }
 
+/// The quests in the four groups: each Quest2 row is in exactly one, so this is the table's size
+/// for a log the plan went on past the landing with.
+pub fn counted(refusals refusals: Refusals) -> Int {
+  list.length(refusals.outside)
+  + list.length(refusals.held)
+  + list.length(refusals.refused)
+  + list.length(refusals.offered)
+}
+
 /// A log the plan has not gone on past the landing with: no quest in any group.
 pub const no_refusals = Refusals(outside: [], held: [], refused: [], offered: [])
 

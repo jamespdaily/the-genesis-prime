@@ -2670,7 +2670,7 @@ fn refusals_of(log log: quest_plan.Log) -> quest_plan.Refusals {
 }
 
 /// The quests of a group, as ids.
-fn declined_ids(refusals refusals: quest_plan.Refusals) -> List(Int) {
+fn refused_ids(refusals refusals: quest_plan.Refusals) -> List(Int) {
   list.filter_map(refusals.refused, fn(refusal) {
     case refusal {
       quest_plan.Declined(quest_id:, ..) -> Ok(quest_id)
@@ -2708,7 +2708,7 @@ pub fn a_declined_quest_is_kept_with_its_client_code_test() -> Nil {
   )
   assert list.contains(refusals.offered, 3480)
     as "3480, which nothing refuses, is offered and in no refusal"
-  assert !list.contains(declined_ids(refusals:), 3480)
+  assert !list.contains(refused_ids(refusals:), 3480)
 }
 
 pub fn a_quest_the_log_holds_is_not_a_refusal_test() -> Nil {
@@ -2726,7 +2726,7 @@ pub fn a_quest_the_log_holds_is_not_a_refusal_test() -> Nil {
     )
   assert list.contains(accepted.held, 3480) as "3480, accepted, is held"
   list.each([completed, accepted], fn(refusals) {
-    assert !list.contains(declined_ids(refusals:), 3480)
+    assert !list.contains(refused_ids(refusals:), 3480)
       as "a held quest is in no refusal"
     assert !list.contains(refusals.offered, 3480)
       as "a held quest is not offered again"
@@ -2767,7 +2767,7 @@ pub fn a_quest_outside_the_family_is_counted_apart_not_ranked_test() -> Nil {
   assert list.all(
     list.flatten([
       refusals.held,
-      declined_ids(refusals:),
+      refused_ids(refusals:),
       refusals.offered,
     ]),
     in_family,
@@ -2885,7 +2885,7 @@ pub fn a_set_aside_quest_is_not_among_the_refusals_test() -> Nil {
   list.each([3673, 3487], fn(quest_id) {
     assert list.contains(refusals.offered, quest_id)
       as { int.to_string(quest_id) <> " is offered although it is set aside" }
-    assert !list.contains(declined_ids(refusals:), quest_id)
+    assert !list.contains(refused_ids(refusals:), quest_id)
       as { int.to_string(quest_id) <> " is in no refusal" }
   })
 }
@@ -2992,11 +2992,7 @@ pub fn the_outside_held_refused_and_offered_quests_add_up_to_the_table_test() ->
       let assert Ok(refusals) = quest_plan.refused(sources:, log:)
       assert refusals == account(sources, log)
         as { faction <> ": each quest is in the group `offered` gives it" }
-      assert list.length(refusals.outside)
-        + list.length(refusals.held)
-        + list.length(refusals.refused)
-        + list.length(refusals.offered)
-        == 515
+      assert quest_plan.counted(refusals:) == 515
         as { faction <> ": the four groups add up to the table" }
     },
   )

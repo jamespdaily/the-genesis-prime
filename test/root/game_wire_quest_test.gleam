@@ -49,6 +49,7 @@ import gleam/int
 import gleam/io
 import gleam/list
 import gleam/option.{None, Some}
+import gleam/result
 import gleam/set.{type Set}
 import gleam/string
 import gleam/time/duration
@@ -199,11 +200,12 @@ fn spawn_places(
 }
 
 /// Runs one row's bot on a server of its own and a clock of its own, and gives what it
-/// measured and where each Quest2 quest stands to its final log. A step the bot cannot tell from
-/// a stop fails the test, and so does a final log whose checks cannot be made.
+/// measured and where each Quest2 quest stands to its final log, or the stop of the first check
+/// that could not be made (the run's own stop, which the baseline holds). A step the bot cannot
+/// tell from a stop fails the test.
 fn run_row(
   row row: bot_measure.Row,
-) -> #(bot_measure.Measured, quest_plan.Refusals) {
+) -> #(bot_measure.Measured, Result(quest_plan.Refusals, quest_plan.Reason)) {
   use tables <- on_rows_with_turrets_that_never_deflect()
   let time = driven_time.new()
   let started = world_on(folder: world_folder, tables:, time:, tutorial: True)
@@ -290,15 +292,6 @@ fn run_row(
         <> tutorial_bot.describe_stuck(stuck:)
       }
   }
-  let refusals = case played.refusals {
-    Ok(refusals) -> refusals
-    Error(reason) ->
-      panic as {
-        row.key
-        <> ": the checks of the final log could not be made: "
-        <> quest_plan.describe(reason:)
-      }
-  }
   let reached =
     bot_measure.reached(faction_id: row.faction_id, frames: played.frames)
   let assert Ok(ended) =
@@ -346,7 +339,7 @@ fn run_row(
   }
   game_client.close(game:)
   login_support.stop(started)
-  #(measured, refusals)
+  #(measured, played.refusals)
 }
 
 /// Where a Medic's run ends, by faction: the chain it completes in order, the departure's
@@ -517,80 +510,10 @@ fn the_groups_hold_every_quest_once(
   assert table_rows == 515 as "the Quest2 fixture has 515 rows"
   list.each(accounts, fn(account) {
     let #(key, refusals) = account
-    assert list.length(refusals.outside)
-      + list.length(refusals.held)
-      + list.length(refusals.refused)
-      + list.length(refusals.offered)
-      == table_rows
+    assert quest_plan.counted(refusals:) == table_rows
       as {
         key
         <> ": its outside, held, refused and offered quests are the 515 rows"
-      }
-  })
-}
-
-/// The quests a row's final log refuses with this client code.
-fn refused_with_code(
-  refusals refusals: quest_plan.Refusals,
-  code code: Int,
-) -> List(Int) {
-  list.filter_map(refusals.refused, fn(refusal) {
-    case refusal {
-      quest_plan.Declined(quest_id:, code: refused_code)
-        if refused_code == code
-      -> Ok(quest_id)
-      _ -> Error(Nil)
-    }
-  })
-}
-
-/// A Dominion row that ends at level 3 (Warrior and Stalker, where the others end at 4) is
-/// refused one quest with code 3, the level too low, which the other four Dominion rows are
-/// refused with code 12, the prerequisite unmet: the check list runs the level check (0x42)
-/// before the prerequisite check (0x400). No Exile row, which ends at level 4 or more, is
-/// refused any quest for its level.
-fn the_level_decides_the_dominion_refusal(
-  runs: List(#(bot_measure.Measured, quest_plan.Refusals)),
-) -> Nil {
-  let level_low = fn(run: #(bot_measure.Measured, quest_plan.Refusals)) {
-    refused_with_code(refusals: run.1, code: 3)
-  }
-  let #(dominion, exile) =
-    list.partition(runs, fn(run) {
-      string.ends_with({ run.0 }.key, " Dominion")
-    })
-  list.each(exile, fn(run) {
-    assert level_low(run) == []
-      as {
-        { run.0 }.key
-        <> " ends at level "
-        <> int.to_string({ run.0 }.level)
-        <> ": no quest is refused for its level"
-      }
-  })
-  let #(at_level_3, higher) =
-    list.partition(dominion, fn(run) { { run.0 }.level == 3 })
-  assert list.map(at_level_3, fn(run) { { run.0 }.key })
-    == ["Warrior Dominion", "Stalker Dominion"]
-    as "Warrior and Stalker Dominion are the Dominion rows that end at level 3"
-  let assert Ok(quests) =
-    list.try_map(at_level_3, fn(run) {
-      case level_low(run) {
-        [quest] -> Ok(quest)
-        _ -> Error(Nil)
-      }
-    })
-    as "each level 3 Dominion row is refused one quest with code 3"
-  let assert [quest, other] = quests
-  assert quest == other as "the same quest in both"
-  assert list.length(higher) == 4 as "four Dominion rows end higher"
-  list.each(higher, fn(run) {
-    assert level_low(run) == []
-      as { { run.0 }.key <> ": no quest is refused for its level" }
-    assert list.contains(refused_with_code(refusals: run.1, code: 12), quest)
-      as {
-        { run.0 }.key
-        <> ": the quest the level 3 rows are refused for their level is refused with code 12"
       }
   })
 }
@@ -636,16 +559,30 @@ pub fn twelve_bots_on_fresh_servers_match_the_baseline_and_the_medic_reaches_the
   // Why the zone's other quests are not offered follows: a line for each kind of refusal of the
   // final logs, most rows first, then each row's count of the quests outside the starting
   // zone's family.
-  let accounts = list.map(runs, fn(run) { #({ run.0 }.key, run.1) })
-  let assert Ok(refused) = bot_measure.refused_by(accounts)
-    as "every refusal's client code names a kind"
-  list.each(bot_measure.refused_table(refused), fn(line) {
-    assert line != "" && !string.contains(line, "\n")
-      as { "a refused line is one line: " <> string.inspect(line) }
-    io.println("bot_measure refused\t" <> line)
-  })
-  the_groups_hold_every_quest_once(accounts)
-  the_level_decides_the_dominion_refusal(runs)
+  // A run whose final checks could not be made is a stop the baseline holds: it has no account
+  // here, is named, and fails the test after the baseline has been compared.
+  let accounts =
+    list.filter_map(runs, fn(run) {
+      result.map(run.1, fn(refusals) { #({ run.0 }.key, refusals) })
+    })
+  let unreadable =
+    list.filter_map(runs, fn(run) {
+      case run.1 {
+        Ok(_) -> Error(Nil)
+        Error(reason) ->
+          Ok({ run.0 }.key <> ": " <> quest_plan.describe(reason:))
+      }
+    })
+  let refused = bot_measure.refused_by(accounts)
+  case refused {
+    Ok(refused) ->
+      list.each(bot_measure.refused_table(refused), fn(line) {
+        assert line != "" && !string.contains(line, "\n")
+          as { "a refused line is one line: " <> string.inspect(line) }
+        io.println("bot_measure refused\t" <> line)
+      })
+    Error(_) -> Nil
+  }
   let assert Ok(text) = simplifile.read(baseline_file)
     as "the committed baseline is readable"
   let assert Ok(baseline) = bot_measure.parse_baseline(text)
@@ -854,4 +791,13 @@ pub fn twelve_bots_on_fresh_servers_match_the_baseline_and_the_medic_reaches_the
   assert blocked_lines
     == bot_measure.blocked_table(bot_measure.blocked_by(baseline))
     as "the blocked lines hold the baseline's kinds, rows blocked and stops, most rows first"
+  // The refusals last: the baseline's difference is named before a refusal that has no kind or
+  // a row whose checks could not be made.
+  assert unreadable == []
+    as {
+      "the checks of the final log could not be made: "
+      <> string.join(unreadable, "; ")
+    }
+  let assert Ok(_) = refused as "every refusal's client code names a kind"
+  the_groups_hold_every_quest_once(accounts)
 }

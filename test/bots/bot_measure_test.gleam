@@ -1100,8 +1100,8 @@ fn kinds_printed(blocked: bot_measure.Blocked) -> List(String) {
 
 pub fn the_blocked_table_orders_kinds_by_rows_blocked_then_quests_then_kind_name_test() -> Nil {
   use <- owned_test.run(5000)
-  // The order is the project's own choice (the issue's decision of 2026-12-07): most rows
-  // blocked first, then most quests, then the kind's name, so the print is the same on every run.
+  // The order is the project's own choice: most rows blocked first, then most quests, then the
+  // kind's name, so the print is the same on every run.
   // The kinds are planted in an order that is neither the right one nor the order of the
   // kinds' declaration.
   let cases = [
@@ -1373,7 +1373,7 @@ fn refusal_kinds_printed(refused: bot_measure.Refused) -> List(String) {
 pub fn every_code_the_server_returns_lands_under_exactly_one_refusal_kind_test() -> Nil {
   use <- owned_test.run(5000)
   // The client's `CanAcceptQuest` (0x140552550) answers the codes 2 to 16, and the server's
-  // names for them are the constants of `quest.gleam` (231-260). Each code is the kind of the
+  // names for them are the constants of `quest.gleam`. Each code is the kind of the
   // client's own refusal, and no two codes share a kind.
   let cases = [
     #(2, refusal_kind.AlreadyHeld),
@@ -1451,11 +1451,13 @@ pub fn every_code_the_server_returns_lands_under_exactly_one_refusal_kind_test()
       ),
     )
     as "no giver standing is its own kind"
-  // A number the client does not give names no kind, and the table does not guess one: it is
-  // the error, with the refusal (the quest and the code).
+  // A number the table has no kind for is the error, with the refusal (the quest and the code),
+  // and the table does not guess a kind: 1 (no player) cannot reach a bot, 17 (a contract the
+  // client's manager does not hold) is read by the server as a gap, and the others are no code
+  // of the client.
   list.each([0, 1, 17, 99, -1], fn(code) {
     assert refusal_kind.of_code(code:) == Error(Nil)
-      as { "code " <> int.to_string(code) <> " is not the client's" }
+      as { "code " <> int.to_string(code) <> " names no kind" }
   })
   assert bot_measure.refused_by([
       #("Row", refusals_with(refused: [quest_plan.Declined(100, 99)])),
@@ -1466,9 +1468,9 @@ pub fn every_code_the_server_returns_lands_under_exactly_one_refusal_kind_test()
 
 pub fn the_refusal_table_orders_kinds_by_rows_blocked_then_quests_then_kind_name_test() -> Nil {
   use <- owned_test.run(5000)
-  // The order is the set-aside ranking's (the issue's decision of 2026-12-07): most rows
-  // blocked first, then most quests, then the kind's name. The kinds are planted in an order
-  // that is neither the right one nor the order of the kinds' declaration.
+  // The order is the set-aside ranking's: most rows blocked first, then most quests, then the
+  // kind's name. The kinds are planted in an order that is neither the right one nor the order
+  // of the kinds' declaration.
   let cases = [
     #(
       [

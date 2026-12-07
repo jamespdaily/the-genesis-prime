@@ -1,12 +1,16 @@
 //// Why the server's own check refuses a quest to the bot, as a closed value: one kind for each
-//// client code of `CanAcceptQuest` (`0x140552550`), and one for each check the server cannot
-//// decide. The bot measure ranks the kinds by the rows each blocks.
+//// client code of `CanAcceptQuest` (`0x140552550`) the server returns (codes 2 to 16), and one
+//// for each check the server cannot decide. Code 1 (no player) cannot reach a bot. Code 17 (a
+//// contract the client's manager does not hold) has no kind: the server reports a contract as a
+//// check it does not read (`CheckNotRead`). The bot measure ranks the kinds by the rows each
+//// blocks.
 ////
 //// ```
 //// quest_rule.can_accept ─▶ Declined(code) ─ of_code ─▶ kind ─▶ bot_measure.refused_by
 //// ```
 ////
-//// - A kind names the client's own refusal, never a cause the evidence has not settled.
+//// - A kind names the client's own refusal, never a cause the evidence has not settled; where the
+////   server reads a check more narrowly than the client, the kind's doc says so.
 //// - A kind has one name, which a ranking line prints (`name`).
 //// - Code 2, a quest the log already holds, is a kind of its own: the bot counts it as held,
 ////   not as a refusal.
@@ -28,21 +32,27 @@ pub type Kind {
   /// Code 8: the quests the quest names as prerequisites are not completed (all, or any one with
   /// the any flag).
   PrerequisiteQuestsMissing
-  /// Code 9: the log holds or completed a quest this one names as an exclusion.
+  /// Code 9: the log holds or completed a quest this one names as an exclusion (with the flag
+  /// 0x20 the client refuses only when every named exclusion is taken).
   Excluded
-  /// Code 10: the quest's episode does not let it through yet.
+  /// Code 10: the quest's first episode does not let the quest through.
   EpisodeHoldsBack
-  /// Code 11: the quest needs a mention the log does not hold.
+  /// Code 11: the quest's flags hold 0x400, the log holds no Botched, Mentioned, Abandoned or
+  /// Ignored state for it, and it is not a completed repeatable quest.
   NotMentioned
-  /// Code 12: the quest's Prerequisite row does not hold for the bot, or has no row.
+  /// Code 12: the quest's Prerequisite row does not hold for the bot. The server also gives this
+  /// code to a quest whose row is missing; that is the server's choice, and the client's own
+  /// Prerequisite evaluator is not read.
   PrerequisiteUnmet
   /// Code 13: the quest is of a path, and it is not the bot's.
   WrongPath
-  /// Code 14: the quest is for the other faction.
+  /// Code 14: the quest's player faction is not the bot's (the client also refuses every faction
+  /// value of 3 or more for both factions).
   WrongFaction
   /// Code 15: the bot's log has no room for the quest.
   LogFull
-  /// Code 16: a periodic quest of weight 0, which joins no group.
+  /// Code 16: a periodic quest the client refuses: one not in its group's offered set, or whose
+  /// group is at its maximum. The server's only trigger is a weight of 0, which joins no group.
   PeriodicRefused
   /// The server does not read a check the quest needs: not decided.
   CheckNotRead
@@ -96,8 +106,9 @@ pub fn name(kind kind: Kind) -> String {
   }
 }
 
-/// The kind of a client code of `CanAcceptQuest`, or none for a number the client does not
-/// give.
+/// The kind of a client code of `CanAcceptQuest` the server returns, or none for another number:
+/// 1 (no player) and 17 (a contract) are the client's, and the server does not return them to a
+/// bot.
 pub fn of_code(code code: Int) -> Result(Kind, Nil) {
   case code {
     2 -> Ok(AlreadyHeld)

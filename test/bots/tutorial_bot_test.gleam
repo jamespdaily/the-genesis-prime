@@ -1620,10 +1620,7 @@ pub fn a_played_run_carries_the_refusals_of_its_final_log_test() -> Nil {
   assert list.contains(refusals.refused, quest_plan.Declined(3479, 12))
   assert list.contains(refusals.refused, quest_plan.Declined(3487, 3))
   assert list.contains(refusals.outside, 5855)
-  assert list.length(refusals.outside)
-    + list.length(refusals.held)
-    + list.length(refusals.refused)
-    + list.length(refusals.offered)
+  assert quest_plan.counted(refusals:)
     == list.length(quest2.all(fixture_tables.shared()))
     as "each Quest2 row is in one group"
 }

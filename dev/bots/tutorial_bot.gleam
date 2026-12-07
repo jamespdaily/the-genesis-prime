@@ -621,7 +621,7 @@ fn go(
   bot bot: Bot,
   until until: fn(quest_plan.Log) -> Bool,
 ) -> Result(Played, Stuck) {
-  use <- bool.guard(when: until(bot.log), return: Ok(played(bot)))
+  use <- bool.lazy_guard(when: until(bot.log), return: fn() { Ok(played(bot)) })
   case quest_plan.next(sources: bot.env.sources, log: bot.log) {
     quest_plan.Finished -> Ok(played(bot))
     quest_plan.Stop(reason:) -> Ok(played_at(bot:, stop: Unplayable(reason:)))
