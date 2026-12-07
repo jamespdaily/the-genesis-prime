@@ -709,7 +709,8 @@ fn role_of(message: ClientMessage) -> Role {
     | client_message.VendorBuyback(..)
     | client_message.VendorSale(..)
     | client_message.VendorSellJunk(..)
-    | client_message.TradeskillLearn(..) -> Plain
+    | client_message.TradeskillLearn(..)
+    | client_message.CharacterInfoRequest(..) -> Plain
   }
 }
 

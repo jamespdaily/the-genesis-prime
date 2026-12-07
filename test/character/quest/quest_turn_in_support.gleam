@@ -45,7 +45,7 @@ pub const unix_seconds = 1_700_000_000
 pub const walker_unit = 40
 
 /// Everything a turn-in reads, with Dorian Walker in reach, the player at level 1 with no
-/// experience, no credits and no tradeskill, a race 3, class 5 Exile in World 870 and zone
+/// experience and no rested pool, no credits and no tradeskill, a race 3, class 5 Exile in World 870 and zone
 /// 1411 under 1305 under 1304, alive, and quest 10520 Achieved; each test changes what it is
 /// about.
 pub type Scene {
@@ -57,6 +57,7 @@ pub type Scene {
     items: List(HeldItem),
     level: Int,
     experience: Int,
+    rest_experience: Int,
     credits: Int,
     other_currencies: List(store.HeldCurrency),
     reputations: List(store.HeldReputation),
@@ -83,6 +84,7 @@ pub fn scene(quest_id quest_id: Int) -> Scene {
     items: [],
     level: 1,
     experience: 0,
+    rest_experience: 0,
     credits: 0,
     other_currencies: [],
     reputations: [],
@@ -171,7 +173,11 @@ pub fn taken(scene scene: Scene, tables tables: table_store.Tables) -> Taken {
       level: 1,
     ),
     facts: facts_support.at(picture: scene.picture, now_ms: 0),
-    progress: Progress(experience: scene.experience, level: scene.level),
+    progress: Progress(
+      experience: scene.experience,
+      level: scene.level,
+      rest_experience: scene.rest_experience,
+    ),
     currencies: held_currencies(scene:),
     standings: reputation_standing.from_held(held: scene.reputations),
     tradeskills: scene.tradeskills,
@@ -286,7 +292,11 @@ pub fn server_taken(
   quest_turn_in.completed_by_server(
     quest_id: scene.quest_id,
     asker: asker(scene:),
-    progress: Progress(experience: scene.experience, level: scene.level),
+    progress: Progress(
+      experience: scene.experience,
+      level: scene.level,
+      rest_experience: scene.rest_experience,
+    ),
     currencies: held_currencies(scene:),
     standings: reputation_standing.from_held(held: scene.reputations),
     tradeskills: scene.tradeskills,

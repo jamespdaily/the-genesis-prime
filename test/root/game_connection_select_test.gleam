@@ -87,9 +87,10 @@ pub fn message_0x025c_with_a_valid_0x025b_asks_the_store_to_make_the_character_a
           starting_credits: 1000,
         ),
         character_slots: 3,
+        saved_at_unix_ms: 1_745_526_400_000,
       )),
     )
-    as "opcode.0x25b, CharacterCreation row 466; its PreTutorial start is WorldLocation2 row 51596 (World 3460, zone 6009 and its position); the slot count is the settings'"
+    as "opcode.0x25b, CharacterCreation row 466; its PreTutorial start is WorldLocation2 row 51596 (World 3460, zone 6009 and its position); the slot count is the settings'; the first saved time is the step's recorded clock, 133,900,000,000,000,000 FILETIME ticks, which is 1,745,526,400,000 Unix ms"
   assert support.writes(taken) == []
     as "nothing is written before the store answers"
   let #(_, taken) =

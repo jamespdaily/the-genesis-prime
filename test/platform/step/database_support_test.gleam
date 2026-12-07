@@ -4,13 +4,13 @@
 //// up to seconds after the load ended when they slept between tries.
 //// `database_support.sweep`: a run drops the databases of runs that ended.
 
-import genesis_prime/platform/step/runtime
 import gleam/erlang/process.{type Pid}
-import gleam/int
 import gleam/list
 import gleam/string
+import support/already_there
 import support/database_support
 import support/event_wait
+import tools/log_capture
 import tools/open_wait
 import tools/owned_test
 
@@ -104,6 +104,57 @@ pub fn a_waiter_loads_for_itself_when_the_holder_crashes_test() -> Nil {
   assert database_support.once(key, fn() { panic as "loaded again" }) == 42
 }
 
+/// A build that crashed is built again by the next caller, and that caller says so: the log names
+/// the key and what the first run crashed with. The world-data part's cold build of the client's
+/// tables takes over 120 s, so a second build in one run is time the log must account for; a
+/// caller after a build that worked, or the first caller of a key, logs nothing. Evidence: the
+/// failing job's log, where a second load of the same build ran after the first test crashed and
+/// nothing said it was a retry.
+pub fn a_retried_once_build_says_so_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let key = "database_support_test a retried build"
+  let first =
+    process.spawn_unlinked(fn() {
+      let _never =
+        database_support.once(key, fn() {
+          panic as "the first build crashed on this"
+        })
+      Nil
+    })
+  let selector =
+    process.new_selector()
+    |> process.select_specific_monitor(process.monitor(first), fn(_down) { Nil })
+  let Nil =
+    open_wait.selected(
+      selector:,
+      what: "the first caller to end with its crash",
+    )
+  let lines = process.new_subject()
+  let capture = log_capture.start(from: process.self(), into: lines)
+  let second = database_support.once(key, fn() { 42 })
+  assert second == 42 as "the second caller built for itself"
+  let third = database_support.once(key, fn() { panic as "built a third time" })
+  assert third == 42 as "the third caller got the second's value"
+  let clean_key = "database_support_test a build that worked"
+  assert database_support.once(clean_key, fn() { 7 }) == 7
+  assert database_support.once(clean_key, fn() { 8 }) == 7
+  log_capture.stop(capture)
+  let logged =
+    already_there.drained(
+      from: lines,
+      because: "the lines were logged by this process, which the capture reads as they are written",
+    )
+  let told = list.filter(logged, fn(line) { string.contains(line.1, key) })
+  assert list.length(told) == 1
+    as "one line names the key, the second caller's, and none the third's"
+  let assert [#(level, text)] = told
+  assert level == "warning" as "the line is a warning"
+  assert string.contains(text, "the first build crashed on this")
+    as { "the line names what the first build crashed with: " <> text }
+  assert !list.any(logged, fn(line) { string.contains(line.1, clean_key) })
+    as "a key whose first build worked is not logged"
+}
+
 /// The processes waiting for the lock on `key`.
 @external(erlang, "database_support_ffi", "lock_waiters")
 fn lock_waiters(key: String) -> List(Pid)
@@ -174,7 +225,15 @@ pub fn names_that_are_not_a_runs_are_never_swept_test() -> Nil {
 pub fn the_sweep_drops_a_dead_runs_database_and_keeps_the_rest_test() -> Nil {
   use <- owned_test.run(60_000)
   let shared = database_support.shared()
-  let suffix = int.to_string(runtime.unique_id())
+  // The run word of this VM (os pid and start time) is in every name, so a VM
+  // that runs this test at the same time makes none of the same names; the
+  // unique number alone counts from 1 in each VM.
+  let suffix =
+    string.replace(
+      database_support.unused_name(on: shared),
+      "genesis_test_",
+      "",
+    )
   let dead = "genesis_test_" <> ended_pid() <> "_1_" <> suffix
   let alive = "genesis_test_1_1_" <> suffix
   let foreign = "genesis_swept_elsewhere_" <> suffix

@@ -37,17 +37,16 @@ import genesis_prime/platform/store/store.{
   type AccountId, type ActionSlotRow, type ActiveQuest, type QuestRow, Abandoned,
   Accepted, Account, AccountFound, AccountId, ActionSetRefused, ActionSlotRow,
   ActiveQuest, ActiveRow, Botched, Character, CharacterCreated, CharacterDeleted,
-  CharacterLoaded, CharacterRenamed, CompletedRow, CreateCharacter,
-  CreateForNoSuchAccount, Created, DeleteCharacter, DeleteItem, Deleted,
-  ExperienceRefused, FindAccount, ForItems, ForLogin, ForMove, ForSelect,
-  ForWorld, HealthRefused, HeldItem, ItemMade, ItemMove, ItemPlace, Items,
-  ItemsNotSaved, ItemsSaved, KnownRow, ListCharacters, Listed, LoadCharacter,
-  Login, LookEntry, MergeItems, Move, MoveItems, NameBreaksRule, NameStands,
-  NameTaken, NeedsRename, NewCharacter, NewItem, NewNameBreaksRule, NewNameTaken,
-  NoFreeSlot, NoSuchAccount, NoSuchCharacter, NotRenamable, NotTheAccounts,
-  NothingSaved, PlaceRefused, PlaceSaved, QuestLogRefused, RenameCharacter,
-  Renamed, SavePlace, SaveRefused, Select, SpendItem, SplitItem, Unavailable,
-  UsedSpawn, World,
+  CharacterLoaded, CharacterRenamed, CompletedRow, CreateForNoSuchAccount,
+  DeleteCharacter, DeleteItem, Deleted, ExperienceRefused, FindAccount, ForItems,
+  ForLogin, ForMove, ForSelect, ForWorld, HealthRefused, HeldItem, ItemMade,
+  ItemMove, ItemPlace, Items, ItemsNotSaved, ItemsSaved, KnownRow,
+  ListCharacters, Listed, LoadCharacter, Login, LookEntry, MergeItems, Move,
+  MoveItems, NameBreaksRule, NameStands, NameTaken, NeedsRename, NewCharacter,
+  NewItem, NewNameBreaksRule, NewNameTaken, NoFreeSlot, NoSuchAccount,
+  NoSuchCharacter, NotRenamable, NotTheAccounts, NothingSaved, PlaceRefused,
+  PlaceSaved, QuestLogRefused, RenameCharacter, Renamed, SavePlace, SaveRefused,
+  Select, SpendItem, SplitItem, Unavailable, UsedSpawn, World,
 }
 import genesis_prime/platform/store/worker
 import gleam/bool
@@ -1085,29 +1084,36 @@ pub fn a_stored_character_with_world_0_loads_as_no_place_test() -> Nil {
     )
     == ForSelect(Listed(character_support.unequipped([character]), []))
     as "world 0 is no World row, which 0xAD needs (opcode.0xad), so the list reads no place"
-  assert account_store_support.ask(
-      store:,
-      request: World(LoadCharacter(account, store.character_id(character_id), 0)),
-    )
-    == ForWorld(
-      CharacterLoaded(
-        character,
-        character_support.epoch(1),
-        None,
-        None,
-        [],
-        [],
-        [],
-        [],
-        limited_action_set.rows(saved: limited_action_set.none()),
-        [],
-        [],
-        reward_tracks: [],
-        bind_point_id: 0,
-        account_currencies: [],
-        tradeskills: [],
+  assert account_store_support.with_saved_time_near_now(
+      answer: account_store_support.ask(
+        store:,
+        request: World(LoadCharacter(
+          account,
+          store.character_id(character_id),
+          0,
+        )),
       ),
+      limit: 600,
     )
+    == ForWorld(CharacterLoaded(
+      character,
+      character_support.epoch(1),
+      None,
+      None,
+      [],
+      [],
+      [],
+      [],
+      limited_action_set.rows(saved: limited_action_set.none()),
+      [],
+      [],
+      reward_tracks: [],
+      bind_point_id: 0,
+      account_currencies: [],
+      tradeskills: [],
+      rest_experience: 0,
+      saved_at_unix_ms: 0,
+    ))
     as "the load reads the same row the same way, and raises the epoch of a character made at 0 to 1"
   account_store_support.stop(store)
 }
@@ -1176,48 +1182,51 @@ pub fn a_load_gives_the_accounts_character_with_its_saved_place_and_not_another_
       class_id: 12,
       path: 2,
     )
-  assert account_store_support.ask(
-      store:,
-      request: World(LoadCharacter(account, store.character_id(mine), 0)),
-    )
-    == ForWorld(
-      CharacterLoaded(
-        Character(
-          character_id: store.character_id(mine),
-          name: "Zed Qu",
-          gender: 1,
-          race_id: RaceId(3),
-          class_id: ClassId(12),
-          faction_id: 166,
-          level: 9,
-          path: 2,
-          place: Some(place_support.at(
-            world_id: 1387,
-            world_zone_id: 1100,
-            x: 1.5,
-            y: 2.5,
-            z: 3.5,
-          )),
-          look: [],
-          bones: [],
-          naming: NameStands,
-        ),
-        character_support.epoch(1),
-        None,
-        None,
-        [],
-        [],
-        [],
-        [],
-        limited_action_set.rows(saved: limited_action_set.none()),
-        [],
-        [],
-        reward_tracks: [],
-        bind_point_id: 0,
-        account_currencies: [],
-        tradeskills: [],
+  assert account_store_support.with_saved_time_near_now(
+      answer: account_store_support.ask(
+        store:,
+        request: World(LoadCharacter(account, store.character_id(mine), 0)),
       ),
+      limit: 600,
     )
+    == ForWorld(CharacterLoaded(
+      Character(
+        character_id: store.character_id(mine),
+        name: "Zed Qu",
+        gender: 1,
+        race_id: RaceId(3),
+        class_id: ClassId(12),
+        faction_id: 166,
+        level: 9,
+        path: 2,
+        place: Some(place_support.at(
+          world_id: 1387,
+          world_zone_id: 1100,
+          x: 1.5,
+          y: 2.5,
+          z: 3.5,
+        )),
+        look: [],
+        bones: [],
+        naming: NameStands,
+      ),
+      character_support.epoch(1),
+      None,
+      None,
+      [],
+      [],
+      [],
+      [],
+      limited_action_set.rows(saved: limited_action_set.none()),
+      [],
+      [],
+      reward_tracks: [],
+      bind_point_id: 0,
+      account_currencies: [],
+      tradeskills: [],
+      rest_experience: 0,
+      saved_at_unix_ms: 0,
+    ))
     as "the row as character_support inserted it: the saved world, zone and position come with it, the epoch the load raised from 0 to 1, and no saved health: a character never saved enters at full health"
   assert account_store_support.ask(
       store:,
@@ -1501,9 +1510,11 @@ fn save_progress(
       character_id: store.character_id(character_id),
       session_epoch: character_support.epoch(epoch),
       save_sequence: sequence,
+      saved_at_unix_ms: 0,
       place:,
       health:,
       experience:,
+      rest_experience: 0,
       level:,
       quests: [],
       action_sets: limited_action_set.rows(saved: limited_action_set.none()),
@@ -3272,6 +3283,7 @@ fn save_log(
       character_id: store.character_id(character_id),
       session_epoch: character_support.epoch(epoch),
       save_sequence: sequence,
+      saved_at_unix_ms: 0,
       place: place_facing(
         x: 10.0,
         y: 20.0,
@@ -3282,6 +3294,7 @@ fn save_log(
       ),
       health: None,
       experience: 0,
+      rest_experience: 0,
       level: 1,
       quests:,
       action_sets: limited_action_set.rows(saved: limited_action_set.none()),
@@ -5384,17 +5397,16 @@ pub fn a_new_character_starts_with_the_starting_credits_test() -> Nil {
   let assert CharacterCreated(character_id: first) =
     create(store:, account:, name: "Ab Cd", slots: 2)
     as "a create with the starting credits of the tests"
-  let assert ForSelect(Created(CharacterCreated(character_id: second))) =
-    account_store_support.ask(
+  let assert CharacterCreated(character_id: second) =
+    account_store_support.create_saved_at(
       store:,
-      request: Select(CreateCharacter(
-        account_id: account,
-        character: NewCharacter(
-          ..account_store_support.a_new_character("Ef Gh"),
-          starting_credits: 250,
-        ),
-        character_slots: 2,
-      )),
+      account:,
+      character: NewCharacter(
+        ..account_store_support.a_new_character("Ef Gh"),
+        starting_credits: 250,
+      ),
+      slots: 2,
+      saved_at_unix_ms: account_store_support.machine_unix_ms(),
     )
     as "a create with other starting credits"
   assert bought_state(store:, account:, character_id: first).0 == 1000
@@ -5459,6 +5471,7 @@ fn turn_in_saving(
       character_id:,
       session_epoch: character_support.epoch(epoch),
       save_sequence: sequence,
+      saved_at_unix_ms: 0,
       place: place_facing(
         x: 10.0,
         y: 20.0,
@@ -5469,6 +5482,7 @@ fn turn_in_saving(
       ),
       health: None,
       experience: 300,
+      rest_experience: 0,
       level: 2,
       quests:,
       action_sets:,
@@ -7690,9 +7704,11 @@ fn save_sets_and_quests(
       character_id: store.character_id(character_id),
       session_epoch: character_support.epoch(epoch),
       save_sequence: sequence,
+      saved_at_unix_ms: 0,
       place:,
       health: None,
       experience: 0,
+      rest_experience: 0,
       level: 1,
       quests:,
       action_sets:,

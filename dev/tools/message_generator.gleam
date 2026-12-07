@@ -1082,7 +1082,9 @@ fn kind_type(kind: Kind) -> String {
     | message_schema.UnsignedBelow(..)
     | message_schema.HalfFloatAtLeast(..)
     | message_schema.Float32 -> "Int"
-    message_schema.WideText | message_schema.CountedWideText(..) -> "String"
+    message_schema.WideText
+    | message_schema.CountedWideText(..)
+    | message_schema.CountedWideTextWithoutTerminator(..) -> "String"
     message_schema.WideUnits -> "List(Int)"
     message_schema.Guid
     | message_schema.RawBytes(..)
@@ -1148,6 +1150,10 @@ fn write_step(
       value,
       int.to_string(max_units),
     ])
+    message_schema.CountedWideTextWithoutTerminator(max_units:) -> #(
+      "write_counted_wide_text_without_terminator",
+      [name, value, int.to_string(max_units)],
+    )
     message_schema.Guid -> #("write_guid", [name, value])
     message_schema.Endpoint -> #("write_endpoint", [name, value])
     message_schema.RawBytes(count:) -> #("write_raw_bytes", [
@@ -1227,6 +1233,10 @@ fn read_step(field: Field) -> List(String) {
       "reader",
       int.to_string(max_units),
     ])
+    message_schema.CountedWideTextWithoutTerminator(max_units:) -> #(
+      "read_counted_wide_text_without_terminator",
+      ["reader", int.to_string(max_units)],
+    )
     message_schema.Guid -> #("read_guid", ["reader"])
     message_schema.Endpoint -> #("read_endpoint", ["reader"])
     message_schema.RawBytes(count:) -> #("read_raw_bytes", [

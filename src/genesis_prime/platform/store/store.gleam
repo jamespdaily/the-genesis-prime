@@ -589,15 +589,20 @@ pub type MoveRequest {
   /// statement also deletes the rows it leaves out. A slot, tier or AMP a check of
   /// the character_action_slot, character_ability_tier or character_action_amp
   /// table refuses, or an ability twice in one set, is `ActionSetRefused`, which
-  /// nothing the rule keeps breaks.
+  /// nothing the rule keeps breaks. The character's `rest_experience` is the rested pool,
+  /// written by the same statement, and `saved_at_unix_ms` is the time of the save in
+  /// Unix milliseconds (the saving connection's recorded clock, never the database's),
+  /// which the load answers back and the next entry counts its time away from.
   SavePlace(
     account_id: AccountId,
     character_id: CharacterId,
     session_epoch: SessionEpoch,
     save_sequence: Int,
+    saved_at_unix_ms: Int,
     place: Place,
     health: Option(Int),
     experience: Int,
+    rest_experience: Int,
     level: Int,
     quests: List(QuestRow),
     action_sets: ActionSets,
@@ -743,9 +748,11 @@ pub type ItemsRequest {
     character_id: CharacterId,
     session_epoch: SessionEpoch,
     save_sequence: Int,
+    saved_at_unix_ms: Int,
     place: Place,
     health: Option(Int),
     experience: Int,
+    rest_experience: Int,
     level: Int,
     quests: List(QuestRow),
     action_sets: ActionSets,
@@ -801,11 +808,15 @@ pub type SelectRequest {
   /// `character_slots` characters, and stores its `starting_items` in the same
   /// transaction, so a refused create leaves no item. The name must be a full
   /// name by the client's text rule 0 and unique ignoring case, and the
-  /// account's creates run one at a time, all held by the database.
+  /// account's creates run one at a time, all held by the database. The character's
+  /// first saved time is `saved_at_unix_ms`, in Unix milliseconds (the creating
+  /// connection's recorded clock, never the database's), which a save writes the same
+  /// way and the load answers back.
   CreateCharacter(
     account_id: AccountId,
     character: NewCharacter,
     character_slots: Int,
+    saved_at_unix_ms: Int,
   )
   /// Deletes the account's character. The account's id is in the delete, so
   /// no other account's character can be touched.
@@ -914,7 +925,10 @@ pub type WorldAnswer {
   /// that never bound) and the totals its account holds of each account currency
   /// (`account_currencies`, by AccountCurrencyType id; none for an account that earned none)
   /// and the tradeskills it knows (`tradeskills`, by tradeskill id; none for a character
-  /// that knows none).
+  /// that knows none) and the rested experience its last save kept (`rest_experience`, 0 for
+  /// a character that never rested) and the time of its last save in Unix milliseconds
+  /// (`saved_at_unix_ms`, as the save was given it, to the millisecond), read in the same
+  /// statement as the pool.
   /// Asking again takes the
   /// character again and raises it again.
   CharacterLoaded(
@@ -933,6 +947,8 @@ pub type WorldAnswer {
     bind_point_id: Int,
     account_currencies: List(HeldAccountCurrency),
     tradeskills: List(HeldTradeskill),
+    rest_experience: Int,
+    saved_at_unix_ms: Int,
   )
   /// The account has no character with the id.
   NotTheAccounts

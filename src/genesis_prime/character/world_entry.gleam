@@ -251,6 +251,9 @@ pub opaque type State {
     session_epoch: store.SessionEpoch,
     saved_health: Option(Int),
     saved_experience: Option(Int),
+    /// The rested pool the character enters with: its saved pool and what its time offline
+    /// added (`experience.accrued`).
+    rest_experience: Int,
     items: List(store.HeldItem),
     currencies: Currencies,
     standings: Standings,
@@ -300,6 +303,7 @@ pub opaque type State {
     previous: Option(#(CharacterAddress, Barrier)),
     saved_health: Option(Int),
     experience: Int,
+    rest_experience: Int,
     items: List(store.HeldItem),
     currencies: Currencies,
     standings: Standings,
@@ -636,7 +640,12 @@ pub fn awaiting(state state: State) -> Awaiting {
 /// no entry goes on with charges the database does not hold. With no read asked for, it is
 /// none this module asked for and gives an `Error`. The objects the saved quest log remembers
 /// as used whose spawn the loaded world's `stored` spawns lost are dropped, and the entry's
-/// effects begin with one warning that lists them (`quest_log.without_lost_spawns`).
+/// effects begin with one warning that lists them (`quest_log.without_lost_spawns`). The
+/// rested pool the character enters with is its saved pool and the time away `now` counts since
+/// the saved time of the load (`experience.accrued`), never a clock this machine reads for it.
+/// The saved time was written from a recorded clock by the create and by each save; only a
+/// character that existed before migration 0071 holds a time the database's clock set (the
+/// migration's moment, the least it was away).
 pub fn loaded(
   state state: State,
   answer answer: store.WorldAnswer,
@@ -645,6 +654,7 @@ pub fn loaded(
   visibility visibility: Dict(Int, List(Prerequisite)),
   spawns spawns: LoadedSpawns,
   origin origin: Origin,
+  now now: Now,
 ) -> Result(Loaded, Nil) {
   case state, answer {
     Loading(character_id:, ..), store.NotTheAccounts -> {
@@ -673,8 +683,20 @@ pub fn loaded(
         bind_point_id:,
         account_currencies: held_account_currencies,
         tradeskills:,
+        rest_experience: saved_rest_experience,
+        saved_at_unix_ms:,
       )
-    ->
+    -> {
+      // The time away is counted on the recorded clock the caller holds: a saved time after
+      // it gives a negative number, which is under the grace and earns nothing.
+      let rest_experience =
+        experience.accrued(
+          tables:,
+          level: character.level,
+          pool: saved_rest_experience,
+          offline_seconds: { step.unix_milliseconds(now:) - saved_at_unix_ms }
+            / 1000,
+        )
       Ok(case character.place {
         None ->
           Refused(
@@ -704,6 +726,7 @@ pub fn loaded(
                     session_epoch:,
                     saved_health:,
                     saved_experience:,
+                    rest_experience:,
                     items:,
                     currencies: currency.from_held(held: currencies),
                     standings: reputation_standing.from_held(held: reputations),
@@ -730,6 +753,7 @@ pub fn loaded(
                     session_epoch:,
                     saved_health:,
                     saved_experience:,
+                    rest_experience:,
                     items:,
                     unset:,
                     currencies: currency.from_held(held: currencies),
@@ -749,12 +773,14 @@ pub fn loaded(
               }
           }
       })
+    }
     Filling(
       character:,
       place:,
       session_epoch:,
       saved_health:,
       saved_experience:,
+      rest_experience:,
       items:,
       currencies:,
       standings:,
@@ -778,6 +804,7 @@ pub fn loaded(
             session_epoch:,
             saved_health:,
             saved_experience:,
+            rest_experience:,
             items:,
             currencies:,
             standings:,
@@ -849,6 +876,7 @@ fn charges_asked(
   session_epoch session_epoch: store.SessionEpoch,
   saved_health saved_health: Option(Int),
   saved_experience saved_experience: Option(Int),
+  rest_experience rest_experience: Int,
   items items: List(store.HeldItem),
   unset unset: List(store.UnsetItem),
   currencies currencies: Currencies,
@@ -885,6 +913,7 @@ fn charges_asked(
           session_epoch:,
           saved_health:,
           saved_experience:,
+          rest_experience:,
           items: list.append(items, filled) |> in_sending_order,
           currencies:,
           standings:,
@@ -958,6 +987,7 @@ fn joining_a_play(
   session_epoch session_epoch: store.SessionEpoch,
   saved_health saved_health: Option(Int),
   saved_experience saved_experience: Option(Int),
+  rest_experience rest_experience: Int,
   items items: List(store.HeldItem),
   currencies currencies: Currencies,
   standings standings: Standings,
@@ -1007,6 +1037,7 @@ fn joining_a_play(
           tables:,
           character:,
           experience:,
+          rest_experience:,
           currencies:,
           standings:,
           bind_point: bind_point.held,
@@ -1042,6 +1073,7 @@ fn joining_a_play(
               previous: None,
               saved_health:,
               experience:,
+              rest_experience:,
               items:,
               currencies:,
               standings:,
@@ -1138,6 +1170,7 @@ pub fn joined(
       previous:,
       saved_health:,
       experience:,
+      rest_experience:,
       items:,
       currencies:,
       standings:,
@@ -1284,6 +1317,7 @@ pub fn joined(
               trainer: None,
               buyback:,
               experience:,
+              rest_experience:,
               quests:,
               action_sets:,
               schematics:,
@@ -1734,6 +1768,7 @@ pub fn rejoining(
     previous: Some(#(character.address, character.barrier)),
     saved_health: health,
     experience: character.experience,
+    rest_experience: character.rest_experience,
     items: character.items,
     currencies: character.currencies,
     standings: character.standings,
@@ -1764,6 +1799,7 @@ fn joining(
   previous previous: Option(#(CharacterAddress, Barrier)),
   saved_health saved_health: Option(Int),
   experience experience: Int,
+  rest_experience rest_experience: Int,
   items items: List(store.HeldItem),
   currencies currencies: Currencies,
   standings standings: Standings,
@@ -1800,6 +1836,7 @@ fn joining(
       previous:,
       saved_health:,
       experience:,
+      rest_experience:,
       items:,
       currencies:,
       standings:,

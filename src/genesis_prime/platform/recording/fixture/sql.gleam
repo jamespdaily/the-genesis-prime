@@ -291,6 +291,8 @@ pub type CharactersOfAccountsNamedRow {
     health: Option(Int),
     experience: Option(Int),
     bind_point_id: Int,
+    rest_experience: Int,
+    last_saved_at_unix_ms: Int,
   )
 }
 
@@ -300,7 +302,12 @@ pub type CharactersOfAccountsNamedRow {
 /// session epoch that fences a stale save and the number of the last save of that
 /// login, what the character list shows, where it stands and which way it faces,
 /// its look and bones, its rename mark, the health and the experience it was
-/// saved with (NULL when none was) and its bind point (0 when it never bound).
+/// saved with (NULL when none was), its bind point (0 when it never bound), its
+/// rested experience pool and the time of its last save (`last_saved_at_unix_ms`,
+/// in whole Unix milliseconds, the precision load_character.sql answers it at: a
+/// replay applies the fixture later than the recording, and the entry counts the
+/// time away from the recorded clock and this saved time, so the fixture keeps the
+/// time and not the moment of the apply).
 /// `created_at` is left out: it is the time a row was made, which no flow reads.
 ///
 /// > 🐿️ This function was generated automatically using v4.7.0 of
@@ -337,6 +344,8 @@ pub fn characters_of_accounts_named(
     use health <- decode.field(23, decode.optional(decode.int))
     use experience <- decode.field(24, decode.optional(decode.int))
     use bind_point_id <- decode.field(25, decode.int)
+    use rest_experience <- decode.field(26, decode.int)
+    use last_saved_at_unix_ms <- decode.field(27, decode.int)
     decode.success(CharactersOfAccountsNamedRow(
       character_id:,
       account_id:,
@@ -364,6 +373,8 @@ pub fn characters_of_accounts_named(
       health:,
       experience:,
       bind_point_id:,
+      rest_experience:,
+      last_saved_at_unix_ms:,
     ))
   }
 
@@ -373,7 +384,12 @@ pub fn characters_of_accounts_named(
 -- session epoch that fences a stale save and the number of the last save of that
 -- login, what the character list shows, where it stands and which way it faces,
 -- its look and bones, its rename mark, the health and the experience it was
--- saved with (NULL when none was) and its bind point (0 when it never bound).
+-- saved with (NULL when none was), its bind point (0 when it never bound), its
+-- rested experience pool and the time of its last save (`last_saved_at_unix_ms`,
+-- in whole Unix milliseconds, the precision load_character.sql answers it at: a
+-- replay applies the fixture later than the recording, and the entry counts the
+-- time away from the recorded clock and this saved time, so the fixture keeps the
+-- time and not the moment of the apply).
 -- `created_at` is left out: it is the time a row was made, which no flow reads.
 select
   character_id,
@@ -401,7 +417,10 @@ select
   needs_rename,
   health,
   experience,
-  bind_point_id
+  bind_point_id,
+  rest_experience,
+  floor(extract(epoch from last_saved_at) * 1000)::bigint
+    as last_saved_at_unix_ms
 from character
 where account_id in (
   select account_id from account where login_name = any($1)

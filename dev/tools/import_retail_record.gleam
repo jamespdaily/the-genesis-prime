@@ -223,7 +223,9 @@ fn run() -> Result(String, Failure) {
   })
   use stored <- result.try(
     content_spawn.rows(db)
-    |> result.map_error(fn(error) { Database(dev_database.failure_of(error:)) }),
+    |> result.map_error(fn(failure) {
+      Database(dev_database.failure_of(error: failure.error))
+    }),
   )
   let named =
     objective_set.named_creatures(checked: objectives, tables:, stored:)

@@ -18,6 +18,7 @@ import genesis_prime/data/message/cast_activate.{CastActivate}
 import genesis_prime/data/message/cast_bind_point.{CastBindPoint}
 import genesis_prime/data/message/cast_objective_ability.{CastObjectiveAbility}
 import genesis_prime/data/message/cast_result
+import genesis_prime/data/message/character_info_request.{CharacterInfoRequest}
 import genesis_prime/data/message/character_select_start.{CharacterSelectStart}
 import genesis_prime/data/message/choose_realm.{ChooseRealm}
 import genesis_prime/data/message/choose_resurrection.{ChooseResurrection}
@@ -266,6 +267,14 @@ pub fn client_samples() -> List(#(Int, client_message.ClientMessage)) {
       )),
     ),
     #(0x07DF, client_message.ChooseRealm(message: ChooseRealm(realm_id: 1))),
+    #(
+      0x0597,
+      client_message.CharacterInfoRequest(message: CharacterInfoRequest(
+        kind: 4,
+        realm: 1,
+        character_id: 7,
+      )),
+    ),
     #(0x07A5, client_message.ReplayLevelUp(message: ReplayLevelUp(level: 4))),
     #(
       0x0635,
