@@ -28,6 +28,7 @@ import bots/aside_kind
 import bots/bot_frames
 import bots/game_client
 import bots/quest_plan
+import bots/refusal_kind
 import genesis_prime/data/message/enter_world
 import genesis_prime/data/message/quest_objective_progress
 import genesis_prime/data/message/quest_state
@@ -852,39 +853,161 @@ fn asides_of(
 /// rows, each after a tab; then a line for each row that ended in a stop, as `stopped`, the row
 /// and the stop's words.
 pub fn blocked_table(blocked blocked: Blocked) -> List(String) {
-  let kinds =
-    list.sort(blocked.kinds, fn(left, right) {
-      int.compare(list.length(right.rows), list.length(left.rows))
-      |> order.break_tie(int.compare(
-        list.length(right.quests),
-        list.length(left.quests),
-      ))
-      |> order.break_tie(string.compare(
-        aside_kind.name(kind: left.kind),
-        aside_kind.name(kind: right.kind),
-      ))
-    })
   let kind_lines =
-    list.map(kinds, fn(kind_blocked) {
-      string.join(
-        [
+    ranked_lines(
+      rows_measured: blocked.rows_measured,
+      kinds: list.map(blocked.kinds, fn(kind_blocked) {
+        #(
           aside_kind.name(kind: kind_blocked.kind),
-          "rows "
-            <> int.to_string(list.length(kind_blocked.rows))
-            <> " of "
-            <> int.to_string(blocked.rows_measured),
-          "quests "
-            <> int.to_string(list.length(kind_blocked.quests))
-            <> ": "
-            <> string.join(list.map(kind_blocked.quests, int.to_string), ", "),
-          string.join(kind_blocked.rows, ", "),
-        ],
-        "\t",
-      )
-    })
+          kind_blocked.rows,
+          kind_blocked.quests,
+        )
+      }),
+    )
   let stopped_lines =
     list.map(blocked.stopped, fn(row) {
       string.join(["stopped", row.key, row.words], "\t")
     })
   list.append(kind_lines, stopped_lines)
+}
+
+/// The line of each kind of a ranking, as the kind's name, `rows N of M`, `quests Q: ids` and
+/// the rows, each after a tab: the kinds given as their name, rows and quests, most rows first,
+/// then most quests, then the kind's name (this project's tie order, so the print is the same on
+/// every run).
+fn ranked_lines(
+  rows_measured rows_measured: Int,
+  kinds kinds: List(#(String, List(String), List(Int))),
+) -> List(String) {
+  kinds
+  |> list.sort(fn(left, right) {
+    int.compare(list.length(right.1), list.length(left.1))
+    |> order.break_tie(int.compare(list.length(right.2), list.length(left.2)))
+    |> order.break_tie(string.compare(left.0, right.0))
+  })
+  |> list.map(fn(kind) {
+    let #(name, rows, quests) = kind
+    string.join(
+      [
+        name,
+        "rows "
+          <> int.to_string(list.length(rows))
+          <> " of "
+          <> int.to_string(rows_measured),
+        "quests "
+          <> int.to_string(list.length(quests))
+          <> ": "
+          <> string.join(list.map(quests, int.to_string), ", "),
+        string.join(rows, ", "),
+      ],
+      "\t",
+    )
+  })
+}
+
+/// The quests the zone's check refuses the runs' final logs, by kind, and the number of quests
+/// outside the starting zone's family for each run, which no kind ranks (none for a run that has
+/// no account of its quests).
+pub type Refused {
+  Refused(
+    rows_measured: Int,
+    outside: List(#(String, Int)),
+    kinds: List(KindRefused),
+  )
+}
+
+/// The rows whose final log a kind refused a quest in, and the quests it refused.
+pub type KindRefused {
+  KindRefused(kind: refusal_kind.Kind, rows: List(String), quests: List(Int))
+}
+
+/// A refusal that no kind ranks: a code the client does not give, a quest outside the family
+/// (counted apart) or a check that could not be made (a stop of the run).
+pub type NoKind {
+  NoKind(refusal: quest_plan.Refusal)
+}
+
+/// The refusals of the runs' final logs by kind, each run with its row's key: the kinds in the
+/// order they are declared, each with the rows that refused a quest for it, in the order given,
+/// and the quests refused for it in them, lowest first. A refusal that names no kind is the
+/// error, with the refusal.
+pub fn refused_by(
+  runs runs: List(#(String, quest_plan.Refusals)),
+) -> Result(Refused, NoKind) {
+  use each_run <- result.map(
+    list.try_map(runs, fn(run) {
+      list.try_map(run.1.refused, kind_of_refusal)
+      |> result.map(fn(kinds) { #(run.0, kinds) })
+    }),
+  )
+  let kinds =
+    list.filter_map(refusal_kind.all(), fn(kind) {
+      let refusing =
+        list.filter_map(each_run, fn(run) {
+          case list.filter(run.1, fn(refused) { refused.0 == kind }) {
+            [] -> Error(Nil)
+            refused -> Ok(#(run.0, list.map(refused, fn(pair) { pair.1 })))
+          }
+        })
+      case refusing {
+        [] -> Error(Nil)
+        _ ->
+          Ok(KindRefused(
+            kind:,
+            rows: list.map(refusing, fn(run) { run.0 }),
+            quests: refusing
+              |> list.flat_map(fn(run) { run.1 })
+              |> list.unique
+              |> list.sort(int.compare),
+          ))
+      }
+    })
+  Refused(
+    rows_measured: list.length(runs),
+    outside: list.map(runs, fn(run) { #(run.0, list.length(run.1.outside)) }),
+    kinds:,
+  )
+}
+
+/// The kind a refusal of the zone's check is, with its quest. A code the client does not give,
+/// and a refusal the groups of `Refusals` keep apart (a quest outside the family, a check that
+/// could not be made), have no kind: none is chosen for them.
+fn kind_of_refusal(
+  refusal refusal: quest_plan.Refusal,
+) -> Result(#(refusal_kind.Kind, Int), NoKind) {
+  case refusal {
+    quest_plan.Declined(quest_id:, code:) ->
+      refusal_kind.of_code(code:)
+      |> result.map(fn(kind) { #(kind, quest_id) })
+      |> result.replace_error(NoKind(refusal:))
+    quest_plan.NotRead(quest_id:, ..) ->
+      Ok(#(refusal_kind.CheckNotRead, quest_id))
+    quest_plan.GiverNotSpawned(quest_id:, ..) ->
+      Ok(#(refusal_kind.NoGiverSpawn, quest_id))
+    quest_plan.OutsideFamily(..) | quest_plan.ChecksUnreadable(..) ->
+      Error(NoKind(refusal:))
+  }
+}
+
+/// The lines that print why the zone's other quests are not offered: a line for each kind, most
+/// rows first, then most quests, then the kind's name, as the kind's name, `rows N of M`,
+/// `quests Q: ids` and the rows, each after a tab; then a line for each row, as `outside`, the
+/// row and the number of its quests outside the family.
+pub fn refused_table(refused refused: Refused) -> List(String) {
+  let kind_lines =
+    ranked_lines(
+      rows_measured: refused.rows_measured,
+      kinds: list.map(refused.kinds, fn(kind_refused) {
+        #(
+          refusal_kind.name(kind: kind_refused.kind),
+          kind_refused.rows,
+          kind_refused.quests,
+        )
+      }),
+    )
+  let outside_lines =
+    list.map(refused.outside, fn(row) {
+      string.join(["outside", row.0, int.to_string(row.1)], "\t")
+    })
+  list.append(kind_lines, outside_lines)
 }

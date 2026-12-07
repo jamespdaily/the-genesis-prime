@@ -32,6 +32,7 @@ import genesis_prime/data/table/character_creation as creation_table
 import genesis_prime/data/table/id.{
   type Creature2Id, CharacterCreationId, ClassId,
 }
+import genesis_prime/data/table/quest2
 import genesis_prime/data/world/start_place
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store.{AccountId}
@@ -48,6 +49,7 @@ import gleam/int
 import gleam/io
 import gleam/list
 import gleam/option.{None, Some}
+import gleam/result
 import gleam/set.{type Set}
 import gleam/string
 import gleam/time/duration
@@ -198,8 +200,12 @@ fn spawn_places(
 }
 
 /// Runs one row's bot on a server of its own and a clock of its own, and gives what it
-/// measured. A step the bot cannot tell from a stop fails the test.
-fn run_row(row row: bot_measure.Row) -> bot_measure.Measured {
+/// measured and where each Quest2 quest stands to its final log, or the stop of the first check
+/// that could not be made (the run's own stop, which the baseline holds). A step the bot cannot
+/// tell from a stop fails the test.
+fn run_row(
+  row row: bot_measure.Row,
+) -> #(bot_measure.Measured, Result(quest_plan.Refusals, quest_plan.Reason)) {
   use tables <- on_rows_with_turrets_that_never_deflect()
   let time = driven_time.new()
   let started = world_on(folder: world_folder, tables:, time:, tutorial: True)
@@ -333,7 +339,7 @@ fn run_row(row row: bot_measure.Row) -> bot_measure.Measured {
   }
   game_client.close(game:)
   login_support.stop(started)
-  measured
+  #(measured, played.refusals)
 }
 
 /// Where a Medic's run ends, by faction: the chain it completes in order, the departure's
@@ -495,14 +501,31 @@ fn faction_of(key key: String) -> Int {
   }
 }
 
+/// Each row's outside, held, refused and offered quests add up to the Quest2 table, whose
+/// rows the final log's check puts in one group each.
+fn the_groups_hold_every_quest_once(
+  accounts: List(#(String, quest_plan.Refusals)),
+) -> Nil {
+  let table_rows = list.length(quest2.all(fixture_tables.shared()))
+  assert table_rows == 515 as "the Quest2 fixture has 515 rows"
+  list.each(accounts, fn(account) {
+    let #(key, refusals) = account
+    assert quest_plan.counted(refusals:) == table_rows
+      as {
+        key
+        <> ": its outside, held, refused and offered quests are the 515 rows"
+      }
+  })
+}
+
 pub fn twelve_bots_on_fresh_servers_match_the_baseline_and_the_medic_reaches_the_landing_test() -> Nil {
   use <- owned_test.run(900_000)
   use <- unitest.tag("bot_measure")
   let rows = bot_measure.rows(creation_table.all(fixture_tables.shared()))
-  let measured =
+  let runs =
     list.map(rows, fn(row) {
       let began = timestamp.system_time()
-      let measured = run_row(row)
+      let run = run_row(row)
       let seconds =
         timestamp.difference(began, timestamp.system_time())
         |> duration.to_seconds
@@ -513,8 +536,9 @@ pub fn twelve_bots_on_fresh_servers_match_the_baseline_and_the_medic_reaches_the
         <> float.to_string(float.to_precision(seconds, 1))
         <> " s",
       )
-      measured
+      run
     })
+  let measured = list.map(runs, fn(run) { run.0 })
   // The check's summary prints each line that starts with `bot_measure `.
   let assert Ok(table) = bot_measure.table(measured)
     as "no quest set aside holds words the table cannot print"
@@ -531,6 +555,33 @@ pub fn twelve_bots_on_fresh_servers_match_the_baseline_and_the_medic_reaches_the
     assert line != "" && !string.contains(line, "\n")
       as { "a blocked line is one line: " <> string.inspect(line) }
     io.println("bot_measure blocked\t" <> line)
+  })
+  // Why the zone's other quests are not offered follows: a line for each kind of refusal of the
+  // final logs, most rows first, then each row's count of the quests outside the starting
+  // zone's family.
+  // A run whose final checks could not be made is a stop the baseline holds: it has no account
+  // here, is named, and fails the test after the baseline has been compared.
+  let accounts =
+    list.filter_map(runs, fn(run) {
+      result.map(run.1, fn(refusals) { #({ run.0 }.key, refusals) })
+    })
+  let unreadable =
+    list.filter_map(runs, fn(run) {
+      case run.1 {
+        Ok(_) -> Error(Nil)
+        Error(reason) ->
+          Ok({ run.0 }.key <> ": " <> quest_plan.describe(reason:))
+      }
+    })
+  let refused = bot_measure.refused_by(accounts)
+  // A refusal whose code names no kind prints no lines; the test fails on it after the baseline.
+  refused
+  |> result.map(bot_measure.refused_table)
+  |> result.unwrap(or: [])
+  |> list.each(fn(line) {
+    assert line != "" && !string.contains(line, "\n")
+      as { "a refused line is one line: " <> string.inspect(line) }
+    io.println("bot_measure refused\t" <> line)
   })
   let assert Ok(text) = simplifile.read(baseline_file)
     as "the committed baseline is readable"
@@ -740,4 +791,13 @@ pub fn twelve_bots_on_fresh_servers_match_the_baseline_and_the_medic_reaches_the
   assert blocked_lines
     == bot_measure.blocked_table(bot_measure.blocked_by(baseline))
     as "the blocked lines hold the baseline's kinds, rows blocked and stops, most rows first"
+  // The refusals last: the baseline's difference is named before a refusal that has no kind or
+  // a row whose checks could not be made.
+  assert unreadable == []
+    as {
+      "the checks of the final log could not be made: "
+      <> string.join(unreadable, "; ")
+    }
+  let assert Ok(_) = refused as "every refusal's client code names a kind"
+  the_groups_hold_every_quest_once(accounts)
 }
