@@ -61,6 +61,11 @@ pub const zone_name = "Alderwood"
 
 pub const quest_id = 3170
 
+/// Two more quests of the scene's zone, for a second creature to give.
+pub const second_quest_id = 3171
+
+pub const third_quest_id = 3172
+
 /// The stamp of the capture the scene's pages carry.
 pub const captured = "20170902095552"
 
@@ -210,9 +215,19 @@ pub fn file(pages pages: List(Page)) -> String {
   string.join(list.map(pages, line(_, None)), "\n") <> "\n"
 }
 
+/// The name the writer is told the page file has.
+pub const page_file = "npcs.jsonl"
+
 /// The number of bytes of a text, the size the writer is told the file has.
 pub fn size_of(text text: String) -> Int {
   bit_array.byte_size(<<text:utf8>>)
+}
+
+/// A reader of the page file's size that finds the text's size.
+pub fn size_reader(
+  text text: String,
+) -> fn(String) -> Result(Int, simplifile.FileError) {
+  fn(_file) { Ok(size_of(text:)) }
 }
 
 // ---------------------------------------------------------------- the database
@@ -283,11 +298,33 @@ pub const first_position_creatures = 82
 /// each.
 pub const first_position_stands = 85
 
-/// The giver creatures that stand within 25 units of a creature of their name, and the quests
-/// they give.
-pub const first_position_namesake_creatures = 15
+/// The giver creatures that stand within 25 units of a stored row of a creature of their name,
+/// and the quests they give.
+pub const first_position_namesake_creatures = 16
 
-pub const first_position_namesake_quests = 22
+pub const first_position_namesake_quests = 23
+
+/// The places where this run writes two or more creatures of one name at one place, those
+/// creatures and the quests they give there.
+pub const first_position_same_name_places = 13
+
+pub const first_position_same_name_creatures = 24
+
+pub const first_position_same_name_quests = 51
+
+/// The places where this run writes two or more creatures of different names at one place, those
+/// creatures and the quests they give there.
+pub const first_position_other_name_places = 3
+
+pub const first_position_other_name_creatures = 6
+
+pub const first_position_other_name_quests = 6
+
+/// The creatures and quests of the vetting list: the stored namesakes and the same-name stacks,
+/// each counted once.
+pub const first_position_vetting_creatures = 38
+
+pub const first_position_vetting_quests = 70
 
 /// What the rule made of the real record over the client's tables and the world database's
 /// stored rows.

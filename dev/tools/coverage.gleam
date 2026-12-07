@@ -819,7 +819,8 @@ fn giver_standing_coverage(tables tables: store.Tables) -> String {
       retail_giver_import.run(
         db:,
         text:,
-        file_size: fn() { retail_giver_import.size_of(file:) },
+        file:,
+        file_size: retail_giver_import.size_of,
         context:,
         mode: DryRun,
       )

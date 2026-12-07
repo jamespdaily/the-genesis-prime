@@ -110,6 +110,8 @@ pub type Failure {
   RecordRefused(refusal: jabbithole_page.Refusal)
   /// The page file had `read` bytes when the run read it and `now` when the write started.
   PageFileChanged(read: Int, now: Int)
+  /// The page file's size could not be read when the write started.
+  PageFileUnreadable(file: String, error: simplifile.FileError)
   /// The spawn table gave no stored row, so no map could be tied to a world.
   NoStoredSpawns
   /// The import would write fewer rows than `read_size.smallest_read_percent` of the active rows.
@@ -288,12 +290,13 @@ pub fn inputs(
   )
 }
 
-/// Runs the import of the file's text over the client's `context`. `file_size` gives the page
-/// file's size in bytes when the write starts.
+/// Runs the import of the text of the page `file` over the client's `context`. `file_size` gives
+/// the file's size in bytes, or why it could not be read, when the write starts.
 pub fn run(
   db db: pog.Connection,
   text text: String,
-  file_size file_size: fn() -> Int,
+  file file: String,
+  file_size file_size: fn(String) -> Result(Int, simplifile.FileError),
   context context: Context,
   mode mode: Mode,
 ) -> Result(Done, Failure) {
@@ -305,7 +308,7 @@ pub fn run(
   let plan = retail_giver_spawn.plan(inputs:)
   let namesakes = retail_giver_spawn.namesakes(inputs:, plan:)
   let read = bit_array.byte_size(bit_array.from_string(text))
-  let now = file_size()
+  let now = file_size(file) |> result.unwrap(0)
   use <- bool.guard(now != read, Error(PageFileChanged(read:, now:)))
   use #(counts, run) <- result.map(write(
     db:,
@@ -316,12 +319,10 @@ pub fn run(
   Done(plan:, namesakes:, counts:, run:)
 }
 
-/// The size of the page file in bytes now; 0 for a file that cannot be read, which `run` refuses
-/// as a changed file.
-pub fn size_of(file file: String) -> Int {
+/// The size of the page file in bytes now, or why it cannot be read.
+pub fn size_of(file file: String) -> Result(Int, simplifile.FileError) {
   simplifile.file_info(file)
   |> result.map(fn(info) { info.size })
-  |> result.unwrap(0)
 }
 
 /// The rows no import wrote, as the rule reads them, or `NoStoredSpawns`.
@@ -554,6 +555,12 @@ pub fn describe(failure failure: Failure) -> String {
       <> " bytes when the run read it and "
       <> int.to_string(now)
       <> " when the write started: it changed during the run, so nothing was written"
+    PageFileUnreadable(file:, error:) ->
+      "the page file "
+      <> file
+      <> " could not be read when the write started: "
+      <> simplifile.describe_error(error)
+      <> ": nothing was written"
     NoStoredSpawns ->
       "the spawn table holds no row the import did not write, so no map can be tied to a world: run tools/import_world_data first; nothing was written"
     ReadTooSmall(writing:, active:) ->
@@ -597,9 +604,9 @@ pub fn report(
     )
       <> " of the pages list more than one",
     "Namesakes: "
-      <> int.to_string(list.length(done.namesakes.creatures))
+      <> int.to_string(list.length(done.namesakes.stored.creatures))
       <> " creatures and "
-      <> int.to_string(list.length(done.namesakes.quests))
+      <> int.to_string(list.length(done.namesakes.stored.quests))
       <> " quests stand within 25 units of a stored row of a creature of the same name that gives or receives a quest",
     case dry_run {
       True -> "A dry run: nothing was written. The rows would be:"

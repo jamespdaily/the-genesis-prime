@@ -37,6 +37,7 @@ import gleam/list
 import gleam/option.{None, Some}
 import gleam/set
 import gleam/string
+import simplifile
 import support/client_tables
 import support/content_support
 import support/retail_giver_support as support
@@ -45,8 +46,8 @@ import tools/jabbithole_location.{Location, Page}
 import tools/owned_test
 import tools/retail_giver_import.{Counts, DryRun, Write}
 import tools/retail_giver_spawn.{
-  type Inputs, Inputs, LeftOut, MapNotTiedToOneWorld, NoGroundRead, Plan, Quest,
-  Stands, Stored, TwoGiverCreatures, TwoPositions,
+  type Inputs, Crowd, Inputs, LeftOut, MapNotTiedToOneWorld, NoGroundRead, Plan,
+  Quest, Stacked, Standing, Stands, Stored, TwoGiverCreatures, TwoPositions,
 }
 import unitest
 
@@ -176,6 +177,82 @@ pub fn a_giver_name_matching_two_giver_creatures_in_the_zone_is_left_out_test() 
     ])
   assert plan_of(inputs: other_name).outcomes == stands_for_the_scene()
     as "a second giver with no page on the map does not leave the quest out"
+  // two quests, one given by each of the two creatures, join the one page and the one place: the
+  // page does not say which creature stands, so both stand there, and the plan lists them as
+  // two creatures of one name written at one place
+  let one_each =
+    Inputs(..scene, quests: [
+      support.quest(),
+      Quest(..support.quest(), id: support.second_quest_id, givers: [
+        support.namesake,
+      ]),
+    ])
+  let both_stand = plan_of(inputs: one_each)
+  assert list.length(both_stand.stands) == 2
+    as "each creature stands at the page's place for its own quest"
+  assert retail_giver_spawn.namesakes(inputs: one_each, plan: both_stand).same_name
+    == Stacked(
+      places: 1,
+      crowd: Crowd(creatures: [support.giver, support.namesake], quests: [
+        support.quest_id,
+        support.second_quest_id,
+      ]),
+      standings: [
+        Standing(
+          creature_id: support.giver,
+          name: "Hollow Warden",
+          world_id: support.world,
+          x: support.page_x,
+          z: support.page_z,
+          quests: [support.quest_id],
+        ),
+        Standing(
+          creature_id: support.namesake,
+          name: "Hollow Warden",
+          world_id: support.world,
+          x: support.page_x,
+          z: support.page_z,
+          quests: [support.second_quest_id],
+        ),
+      ],
+    )
+    as "two creatures of one name at one place are the same-name stack, one standing each"
+  // a creature of another name at the same place is a stack of other names, counted, not listed
+  // with the same name
+  let third =
+    Inputs(
+      ..one_each,
+      quests: [
+        Quest(..support.quest(), id: support.third_quest_id, givers: [
+          support.second_anchor,
+        ]),
+        ..one_each.quests
+      ],
+      pages: [
+        support.page(
+          name: "Second Man",
+          map: support.zone_name,
+          x: support.page_x,
+          z: support.page_z,
+        ),
+        ..one_each.pages
+      ],
+    )
+  let three =
+    retail_giver_spawn.namesakes(inputs: third, plan: plan_of(inputs: third))
+  assert three.other_names.places == 1
+    && three.other_names.crowd
+    == Crowd(
+      creatures: [support.second_anchor, support.giver, support.namesake],
+      quests: [
+        support.quest_id,
+        support.second_quest_id,
+        support.third_quest_id,
+      ],
+    )
+    as "three creatures of two names at one place are one place of other names"
+  assert three.vetting == three.same_name.crowd
+    as "the vetting list holds the stacked creatures of one name, not those of other names"
 }
 
 pub fn a_page_with_two_positions_is_left_out_test() -> Nil {
@@ -322,7 +399,8 @@ pub fn a_written_row_states_source_retail_record_the_page_url_the_capture_and_th
     retail_giver_import.run(
       db: content_support.connect(database:),
       text:,
-      file_size: fn() { support.size_of(text:) },
+      file: support.page_file,
+      file_size: support.size_reader(text:),
       context: support.context(inputs: scene),
       mode: Write(accept_smaller: False),
     )
@@ -357,7 +435,8 @@ pub fn a_second_run_replaces_the_rows_it_wrote_and_leaves_world_database_rows_te
     retail_giver_import.run(
       db: content_support.connect(database:),
       text:,
-      file_size: fn() { support.size_of(text:) },
+      file: support.page_file,
+      file_size: support.size_reader(text:),
       context: support.context(inputs: scene),
       mode: Write(accept_smaller: False),
     )
@@ -393,6 +472,50 @@ pub fn a_second_run_replaces_the_rows_it_wrote_and_leaves_world_database_rows_te
     as "the rows of the world database are as they were"
 }
 
+pub fn a_creature_row_whose_unit_type_changed_is_replaced_on_a_rerun_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let database = support.planted()
+  let scene = support.inputs()
+  let text = support.file(pages: scene.pages)
+  let run = fn(inputs: Inputs) {
+    retail_giver_import.run(
+      db: content_support.connect(database:),
+      text:,
+      file: support.page_file,
+      file_size: support.size_reader(text:),
+      context: support.context(inputs:),
+      mode: Write(accept_smaller: False),
+    )
+  }
+  let assert Ok(first) = run(scene) as "the first run finishes"
+  assert first.counts
+    == Counts(inserted: 1, changed: 0, retired: 0, unchanged: 0)
+    as "the first run writes the giver's row"
+  // the client's table now makes the giver a turret (Creature2 CreationTypeEnum 13): the row a
+  // creature stands as carries unit type 13, and nothing else of it changes
+  let assert Ok(giver) = dict.get(scene.creatures, support.giver)
+    as "the fixture holds the giver"
+  let turret =
+    Inputs(
+      ..scene,
+      creatures: dict.insert(
+        scene.creatures,
+        support.giver,
+        creature2.Creature2(..giver, creation_type_enum: 13),
+      ),
+    )
+  let assert Ok(second) = run(turret) as "the second run finishes"
+  assert second.counts
+    == Counts(inserted: 0, changed: 1, retired: 0, unchanged: 0)
+    as "a changed unit type changes the row, as a changed capture does"
+  assert content_support.count(
+      database:,
+      sql: "select count(*) from spawn where source = 'retail_record' and retired_by_import is null and entity_type = 13",
+    )
+    == 1
+    as "so the active row is the turret's"
+}
+
 pub fn the_writer_refuses_a_page_file_whose_size_is_not_the_one_the_run_read_test() -> Nil {
   use <- owned_test.run(60_000)
   let database = support.planted()
@@ -403,7 +526,8 @@ pub fn the_writer_refuses_a_page_file_whose_size_is_not_the_one_the_run_read_tes
   assert retail_giver_import.run(
       db: content_support.connect(database:),
       text:,
-      file_size: fn() { size + 1 },
+      file: support.page_file,
+      file_size: fn(_) { Ok(size + 1) },
       context: support.context(inputs: scene),
       mode: Write(accept_smaller: False),
     )
@@ -421,12 +545,46 @@ pub fn the_writer_refuses_a_page_file_whose_size_is_not_the_one_the_run_read_tes
     retail_giver_import.run(
       db: content_support.connect(database:),
       text:,
-      file_size: fn() { size },
+      file: support.page_file,
+      file_size: fn(_) { Ok(size) },
       context: support.context(inputs: scene),
       mode: DryRun,
     )
     as "a dry run over the same size is accepted"
   Nil
+}
+
+pub fn a_page_file_that_cannot_be_read_stops_the_run_with_the_read_error_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let database = support.planted()
+  let scene = support.inputs()
+  let text = support.file(pages: scene.pages)
+  let before = retail_rows(database:)
+  assert retail_giver_import.run(
+      db: content_support.connect(database:),
+      text:,
+      file: support.page_file,
+      file_size: fn(_) { Error(simplifile.Enoent) },
+      context: support.context(inputs: scene),
+      mode: Write(accept_smaller: False),
+    )
+    |> result_error
+    == Ok(retail_giver_import.PageFileUnreadable(
+      file: support.page_file,
+      error: simplifile.Enoent,
+    ))
+    as "a file the size cannot be read of stops the run with the read error and the file's name, not as a changed file"
+  assert retail_rows(database:) == before as "and nothing is written"
+  assert string.contains(
+    retail_giver_import.describe(
+      failure: retail_giver_import.PageFileUnreadable(
+        file: support.page_file,
+        error: simplifile.Enoent,
+      ),
+    ),
+    support.page_file,
+  )
+    as "the failure's text names the file"
 }
 
 fn result_error(
@@ -478,7 +636,7 @@ pub fn the_join_reproduces_152_quests_and_82_giver_creatures_test() -> Nil {
     as "which stand at the counted places, a creature that gives quests on two maps standing on each"
 }
 
-pub fn the_namesake_list_counts_15_creatures_and_22_quests_standing_within_25_units_of_a_same_name_creature_test() -> Nil {
+pub fn the_namesake_list_counts_16_creatures_and_23_quests_standing_within_25_units_of_a_same_name_creature_test() -> Nil {
   use <- owned_test.run(600_000)
   use <- unitest.tag("world_data")
   use <- unitest.guard(client_tables.present())
@@ -487,11 +645,62 @@ pub fn the_namesake_list_counts_15_creatures_and_22_quests_standing_within_25_un
   let real = support.real()
   let namesakes =
     retail_giver_spawn.namesakes(inputs: real.inputs, plan: real.plan)
-  assert list.length(namesakes.creatures)
+  assert list.length(namesakes.stored.creatures)
     == support.first_position_namesake_creatures
-    as "the counted giver creatures stand within 25 units of a creature of their name"
-  assert list.length(namesakes.quests) == support.first_position_namesake_quests
+    as "the counted giver creatures stand within 25 units of a stored creature of their name, whether or not that creature gives a quest"
+  assert list.length(namesakes.stored.quests)
+    == support.first_position_namesake_quests
     as "and they give the counted quests"
+  // the two the issue names: creature 48079 stands beside 48069, and 37872 beside a creature of
+  // its name
+  assert list.contains(namesakes.stored.creatures, 48_079)
+    as "creature 48079, whose twin 48069 gives and receives no quest, is listed"
+  assert list.contains(namesakes.stored.creatures, 37_872)
+    as "creature 37872 is listed"
+}
+
+pub fn the_stacks_count_13_places_of_one_name_and_3_places_of_other_names_and_the_vetting_list_holds_38_creatures_test() -> Nil {
+  use <- owned_test.run(600_000)
+  use <- unitest.tag("world_data")
+  use <- unitest.guard(client_tables.present())
+  use <- unitest.guard(world_content_support.present())
+  use <- unitest.guard(support.jabbithole_present())
+  let real = support.real()
+  let namesakes =
+    retail_giver_spawn.namesakes(inputs: real.inputs, plan: real.plan)
+  let same = namesakes.same_name
+  assert same.places == support.first_position_same_name_places
+    as "the import writes the counted places with two or more creatures of one name"
+  assert list.length(same.crowd.creatures)
+    == support.first_position_same_name_creatures
+    as "of the counted creatures"
+  assert list.length(same.crowd.quests)
+    == support.first_position_same_name_quests
+    as "giving the counted quests"
+  assert set.from_list(
+      list.map(same.standings, fn(standing) { standing.creature_id }),
+    )
+    == set.from_list(same.crowd.creatures)
+    as "each of them has a standing line"
+  assert list.all(same.standings, fn(standing) {
+    standing.name != "" && standing.quests != []
+  })
+    as "that names it and the quests it serves there"
+  let other = namesakes.other_names
+  assert other.places == support.first_position_other_name_places
+    as "the import writes the counted places with creatures of different names"
+  assert list.length(other.crowd.creatures)
+    == support.first_position_other_name_creatures
+    as "of the counted creatures"
+  assert list.length(other.crowd.quests)
+    == support.first_position_other_name_quests
+    as "giving the counted quests"
+  assert list.length(namesakes.vetting.creatures)
+    == support.first_position_vetting_creatures
+    as "the vetting list holds the stored namesakes and the stacked creatures of one name, once each"
+  assert list.length(namesakes.vetting.quests)
+    == support.first_position_vetting_quests
+    as "with the counted quests"
 }
 
 pub fn every_written_position_has_a_ground_chunk_and_its_square_is_read_by_the_load_test() -> Nil {

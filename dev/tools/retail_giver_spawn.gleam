@@ -484,16 +484,49 @@ pub fn counts(outcomes outcomes: List(Outcome)) -> Counts {
   })
 }
 
-/// The creatures a plan's stands have a namesake of: a creature of another id and the same name
-/// text that gives or receives a quest and has a stored row, of any unit type, in the same world
-/// within 25 units in x and z of the stand, with the quests of the stands. The player sees two of
-/// them for one quest person.
-pub type Namesakes {
-  Namesakes(creatures: List(Int), quests: List(Int))
+/// Giver creatures and the quests they give, each in id order.
+pub type Crowd {
+  Crowd(creatures: List(Int), quests: List(Int))
 }
 
-/// The namesakes of the plan's stands over the inputs' stored rows: the creatures and quests in
-/// id order.
+/// One creature the plan stands at a place that another creature of the plan stands at too: its
+/// name text (trimmed), the world and place, and the quests it serves there.
+pub type Standing {
+  Standing(
+    creature_id: Int,
+    name: String,
+    world_id: Int,
+    x: Float,
+    z: Float,
+    quests: List(Int),
+  )
+}
+
+/// The places the plan stands two creatures at, as far as one class goes: how many places, the
+/// creatures and quests of the standings, and each standing in creature, world and place order.
+pub type Stacked {
+  Stacked(places: Int, crowd: Crowd, standings: List(Standing))
+}
+
+/// The creatures whose stand a player may see twice, in three classes.
+/// - `stored`: a plan stand within 25 units in x and z of a stored row, of any unit type, of
+///   another creature of the same name text in the same world.
+/// - `same_name`: stands of the plan at one place (a world, an x and a z) of two or more
+///   creatures of one name text.
+/// - `other_names`: stands of the plan at one place of two or more creatures of different name
+///   texts.
+/// - `vetting`: the creatures and quests the live check looks at for a visible twin, the stored
+///   namesakes and the stacked creatures of one name.
+pub type Namesakes {
+  Namesakes(
+    stored: Crowd,
+    same_name: Stacked,
+    other_names: Stacked,
+    vetting: Crowd,
+  )
+}
+
+/// The namesakes of the plan's stands over the inputs' stored rows.
 pub fn namesakes(inputs inputs: Inputs, plan plan: Plan) -> Namesakes {
   let rows_of = list.group(inputs.stored, fn(stored) { stored.creature_id })
   let named =
@@ -521,12 +554,15 @@ pub fn namesakes(inputs inputs: Inputs, plan plan: Plan) -> Namesakes {
         })
       })
     })
-  Namesakes(
-    creatures: list.map(crowded, fn(stand) { stand.row.creature_id })
-      |> list.unique
-      |> list.sort(int.compare),
-    quests: list.flat_map(crowded, fn(stand) { stand.quests })
-      |> list.unique
-      |> list.sort(int.compare),
-  )
+  let stored =
+    Crowd(
+      creatures: list.map(crowded, fn(stand) { stand.row.creature_id })
+        |> list.unique
+        |> list.sort(int.compare),
+      quests: list.flat_map(crowded, fn(stand) { stand.quests })
+        |> list.unique
+        |> list.sort(int.compare),
+    )
+  let none = Stacked(places: 0, crowd: Crowd([], []), standings: [])
+  Namesakes(stored:, same_name: none, other_names: none, vetting: stored)
 }

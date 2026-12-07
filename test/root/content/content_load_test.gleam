@@ -1311,7 +1311,8 @@ pub fn the_load_starts_the_written_rows_and_the_ids_grow_by_82_less_the_receiver
         retail_giver_import.run(
           db: content_support.connect(database:),
           text:,
-          file_size: fn() { retail_giver_support.size_of(text:) },
+          file: retail_giver_support.page_file,
+          file_size: retail_giver_support.size_reader(text:),
           context: retail_giver_support.real_context(),
           mode: retail_giver_import.Write(accept_smaller: False),
         )

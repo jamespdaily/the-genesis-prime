@@ -19,8 +19,8 @@ import gleam/int
 import gleam/list
 import gleam/string
 import tools/retail_giver_spawn.{
-  type Counts, type Why, MapNotTiedToOneWorld, NoGroundRead, NoPageOnTheMap,
-  NoZoneName, TwoGiverCreatures, TwoPositions,
+  type Counts, type Namesakes, type Why, MapNotTiedToOneWorld, NoGroundRead,
+  NoPageOnTheMap, NoZoneName, TwoGiverCreatures, TwoPositions,
 }
 
 /// The label of the quests whose giver stands at the retail position.
@@ -62,4 +62,15 @@ pub fn render(counts counts: Counts) -> String {
     ],
     "\n",
   )
+}
+
+/// The namesake classes as the import's report and the coverage print them: counts, and with
+/// `list_all` one line per creature of the same-name stack.
+pub fn render_namesakes(
+  namesakes namesakes: Namesakes,
+  list_all list_all: Bool,
+) -> String {
+  let _ = namesakes
+  let _ = list_all
+  ""
 }

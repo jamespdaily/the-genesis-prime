@@ -86,7 +86,8 @@ fn run() -> Result(String, Failure) {
     retail_giver_import.run(
       db:,
       text:,
-      file_size: fn() { retail_giver_import.size_of(file:) },
+      file:,
+      file_size: retail_giver_import.size_of,
       context:,
       mode:,
     )
