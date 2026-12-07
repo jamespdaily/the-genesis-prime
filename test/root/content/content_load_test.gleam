@@ -1300,8 +1300,8 @@ pub fn the_load_starts_the_written_rows_and_the_ids_grow_by_82_less_the_receiver
   )
   let before = world_content_support.world_content()
   let ids_before = content_spawn.loaded_spawns(key: before.key).ids
-  // The load over the same world database after the giver import has written its rows: 152
-  // quests, 82 giver creatures, 85 rows (a creature that gives quests on two maps stands on each).
+  // The load over the same world database after the giver import has written its rows: the
+  // counted stands (`retail_giver_support.first_position_stands`).
   let text = retail_giver_support.jabbithole_text()
   let after =
     world_content_support.world_content_after(fn(database) {
@@ -1327,8 +1327,8 @@ pub fn the_load_starts_the_written_rows_and_the_ids_grow_by_82_less_the_receiver
       let assert Ok(id) = int.parse(line) as "a spawn row's id is a number"
       SpawnId(id)
     })
-  assert list.length(written) == 85
-    as "the import wrote the 85 places the 82 giver creatures stand at"
+  assert list.length(written) == retail_giver_support.first_position_stands
+    as "the import wrote the counted places the giver creatures stand at"
   let ids_after = content_spawn.loaded_spawns(key: after.key).ids
   assert list.all(written, fn(id) { set.contains(ids_after, id) })
     as "the load holds every written row, started or not"
@@ -1338,8 +1338,9 @@ pub fn the_load_starts_the_written_rows_and_the_ids_grow_by_82_less_the_receiver
   }
   let served = placed(ids_before) - placed(ids_after)
   assert served >= 0 as "a written row places nothing that was not placed"
-  assert set.size(ids_after) - set.size(ids_before) == 85 - served
-    as "the ids grow by the 85 rows less the receiver stands they serve"
+  assert set.size(ids_after) - set.size(ids_before)
+    == retail_giver_support.first_position_stands - served
+    as "the ids grow by the written rows less the receiver stands they serve"
 }
 
 pub fn the_real_world_database_loaded_over_the_clients_whole_tables_gives_world_426_the_spikes_exact_terms_test() -> Nil {

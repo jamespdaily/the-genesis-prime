@@ -22,6 +22,13 @@ pub type Page {
   Page(name: String, url: String, captured: String, locations: List(Location))
 }
 
+/// The place the server takes a page to stand at: the one function that chooses it. A page that
+/// lists several locations has no single place of its own, so the choice is a guess the stand's
+/// row marks (`facing_guess` marks the facing; the page's address and capture name the page).
+pub fn position(page _page: Page) -> Result(Location, Nil) {
+  Error(Nil)
+}
+
 /// Parses the file's text, giving the plain pages that list at least one location.
 pub fn read(text _text: String) -> Result(List(Page), jabbithole_page.Refusal) {
   Ok([])

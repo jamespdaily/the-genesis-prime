@@ -19,9 +19,8 @@
 ////   the same input retires and writes nothing.
 //// - The real join (tests 11 to 14) is counted over the local Jabbithole record, the client's
 ////   Creature2, Quest2 and WorldZone tables and the world database's spawn rows: 1,538 quests
-////   have a creature giver and no giver with a stored row, of which 152 stand (their 82 giver
-////   creatures at 85 places) and 362, 854, 17, 13 and 140 are left out for the reasons in
-////   `retail_giver_spawn.Why`. CI has the client and the world database but not Jabbithole, so
+////   have a creature giver and no giver with a stored row; the counts of those that stand and of
+////   each reason for leaving one out are named in `retail_giver_support` (`first_position_*`). CI has the client and the world database but not Jabbithole, so
 ////   those tests run only where `GENESIS_JABBITHOLE_DIR` names the record.
 
 import data/world/terrain_support
@@ -74,18 +73,30 @@ pub fn a_page_with_one_location_is_read_with_its_map_name_x_and_z_test() -> Nil 
     support.page(name: "Hollow Warden", map: "Alderwood", x: 5.0, z: 5.0)
   let nowhere =
     Page(..page, url: "http://www.jabbithole.com/npcs/none-0", locations: [])
+  // a creature that stands in several places lists them all, on more than one map, in the
+  // order the page gives them
+  let roamer =
+    Page(
+      ..support.page(name: "Roamer", map: "Alderwood", x: 10.0, z: 20.0),
+      locations: [
+        Location(map: "Alderwood", x: 10.0, z: 20.0),
+        Location(map: "Alderwood", x: 30.0, z: 40.0),
+        Location(map: "Thornmere", x: 50.0, z: 60.0),
+      ],
+    )
   let text =
     string.join(
       [
         support.line(page:, variant: None),
         support.line(page: veteran, variant: Some("veteran")),
         support.line(page: nowhere, variant: None),
+        support.line(page: roamer, variant: None),
       ],
       "\n",
     )
     <> "\n"
-  assert jabbithole_location.read(text:) == Ok([page])
-    as "the plain page with a location is read with its name, address, capture and its map, x and z"
+  assert jabbithole_location.read(text:) == Ok([page, roamer])
+    as "the plain pages with a location are read with their name, address, capture and every location's map, x and z, in the order listed"
   let assert Error(refusal) =
     jabbithole_location.read(
       text: support.file(pages: [page]) <> "{not json}\n",
@@ -130,6 +141,17 @@ pub fn a_page_whose_map_name_is_not_tied_to_one_world_is_left_out_test() -> Nil 
     ])
   assert plan_of(inputs: far) == left_out(why: MapNotTiedToOneWorld)
     as "a page beyond 25 units from the nearest stored row ties nothing"
+  // a creature whose page lists two locations has no one place to compare with its row
+  let roaming =
+    Inputs(..scene, pages: [
+      Page(..support.anchor_page(), locations: [
+        Location(map: support.zone_name, x: 110.0, z: 100.0),
+        Location(map: support.zone_name, x: 900.0, z: 900.0),
+      ]),
+      support.giver_page(),
+    ])
+  assert plan_of(inputs: roaming) == left_out(why: MapNotTiedToOneWorld)
+    as "a page that lists two locations ties no map, whatever the choice of a position for a giver's page"
   assert plan_of(inputs: scene).outcomes == stands_for_the_scene()
     as "the scene's map, tied to world 7 by Anchor Man 10 units from its row, lets the giver stand"
 }
@@ -147,6 +169,13 @@ pub fn a_giver_name_matching_two_giver_creatures_in_the_zone_is_left_out_test() 
     as "two giver creatures of the page's name leave the quest out"
   assert plan_of(inputs: scene).outcomes == stands_for_the_scene()
     as "the one giver of the name stands"
+  // two givers of different names, of which one has a page on the quest's map, are one giver
+  let other_name =
+    Inputs(..scene, quests: [
+      Quest(..support.quest(), givers: [support.giver, support.second_anchor]),
+    ])
+  assert plan_of(inputs: other_name).outcomes == stands_for_the_scene()
+    as "a second giver with no page on the map does not leave the quest out"
 }
 
 pub fn a_page_with_two_positions_is_left_out_test() -> Nil {
@@ -159,6 +188,23 @@ pub fn a_page_with_two_positions_is_left_out_test() -> Nil {
     Inputs(..scene, pages: [support.anchor_page(), support.giver_page(), apart])
   assert plan_of(inputs: two_pages) == left_out(why: TwoPositions)
     as "two pages of the name at two places leave the quest out"
+  // two pages of the name whose first locations are one place are one position
+  let again =
+    Page(
+      ..support.giver_page(),
+      url: "http://www.jabbithole.com/npcs/hollow-warden-again-300",
+    )
+  let same_place =
+    plan_of(
+      inputs: Inputs(..scene, pages: [
+        support.anchor_page(),
+        support.giver_page(),
+        again,
+      ]),
+    )
+  assert same_place.outcomes == stands_for_the_scene()
+    && list.length(same_place.stands) == 1
+    as "two pages of the name at one place give the one stand"
   // one page that lists two locations is one position: the first is the stand
   let first = Location(map: "ALDERWOOD", x: support.page_x, z: support.page_z)
   let listed =
@@ -172,6 +218,8 @@ pub fn a_page_with_two_positions_is_left_out_test() -> Nil {
     as "a page of two locations gives the giver one stand"
   assert stand.location == first && stand.locations == 2
     as "the stand is at the first location of the 2 the page lists"
+  assert jabbithole_location.position(page: listed) == Ok(first)
+    as "the one function that chooses a page's place gives the first location listed"
 }
 
 pub fn a_giver_with_a_stored_row_of_any_type_is_not_written_test() -> Nil {
@@ -414,16 +462,8 @@ pub fn the_join_reproduces_152_quests_and_82_giver_creatures_test() -> Nil {
   use <- unitest.guard(support.jabbithole_present())
   let real = support.real()
   assert retail_giver_spawn.counts(outcomes: real.plan.outcomes)
-    == retail_giver_spawn.Counts(
-      standing: 152,
-      no_zone_name: 362,
-      no_page_on_the_map: 854,
-      two_giver_creatures: 17,
-      two_positions: 13,
-      map_not_tied: 140,
-      no_ground_read: 0,
-    )
-    as "of the 1,538 quests with a creature giver and no giver with a stored row, 152 stand and the rest are left out for the reasons counted"
+    == support.first_position_counts
+    as "of the quests with a creature giver and no giver with a stored row, the counted ones stand and the rest are left out for the reasons counted"
   let creatures =
     list.filter_map(real.plan.outcomes, fn(outcome) {
       case outcome {
@@ -432,9 +472,10 @@ pub fn the_join_reproduces_152_quests_and_82_giver_creatures_test() -> Nil {
       }
     })
     |> set.from_list
-  assert set.size(creatures) == 82 as "the 152 quests have 82 giver creatures"
-  assert list.length(real.plan.stands) == 85
-    as "which stand at 85 places, a creature that gives quests on two maps standing on each"
+  assert set.size(creatures) == support.first_position_creatures
+    as "the standing quests have the counted giver creatures"
+  assert list.length(real.plan.stands) == support.first_position_stands
+    as "which stand at the counted places, a creature that gives quests on two maps standing on each"
 }
 
 pub fn the_namesake_list_counts_15_creatures_and_22_quests_standing_within_25_units_of_a_same_name_creature_test() -> Nil {
@@ -446,9 +487,11 @@ pub fn the_namesake_list_counts_15_creatures_and_22_quests_standing_within_25_un
   let real = support.real()
   let namesakes =
     retail_giver_spawn.namesakes(inputs: real.inputs, plan: real.plan)
-  assert list.length(namesakes.creatures) == 15
-    as "15 of the giver creatures stand within 25 units of a creature of their name"
-  assert list.length(namesakes.quests) == 22 as "and they give 22 of the quests"
+  assert list.length(namesakes.creatures)
+    == support.first_position_namesake_creatures
+    as "the counted giver creatures stand within 25 units of a creature of their name"
+  assert list.length(namesakes.quests) == support.first_position_namesake_quests
+    as "and they give the counted quests"
 }
 
 pub fn every_written_position_has_a_ground_chunk_and_its_square_is_read_by_the_load_test() -> Nil {

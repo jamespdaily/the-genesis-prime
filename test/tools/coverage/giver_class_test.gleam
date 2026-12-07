@@ -4,9 +4,8 @@
 //// join: the join's own cases are tested with the import. Expected values come from these places.
 //// - The rule's header: a quest is left out for the first of six reasons that holds, or its giver
 ////   stands; the measure counts one quest once.
-//// - The counts below are those the join gives over the real record (1,538 quests of which 152
-////   stand and 362, 854, 17, 13 and 140 are left out); the number left out for want of ground is
-////   a planted 3, to tell its line from the others.
+//// - The counts below are planted, one distinct number for each outcome, to tell each line from
+////   the others; the counts of the real record are asserted by the import's tests.
 
 import gleam/int
 import gleam/list

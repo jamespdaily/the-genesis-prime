@@ -259,6 +259,36 @@ pub fn planted() -> String {
 
 // ---------------------------------------------------------------- the real record
 
+// What the join counts over the real record while a page's place is its first listed location
+// (`jabbithole_location.position`): the one place these numbers live, so a change of that choice
+// is a change here and in `position`. The quests with a creature giver and no giver with a stored
+// row are the sum of the counts, 1,538.
+
+/// The quests of each outcome: how many stand and how many are left out for each reason.
+pub const first_position_counts =
+  retail_giver_spawn.Counts(
+    standing: 152,
+    no_zone_name: 362,
+    no_page_on_the_map: 854,
+    two_giver_creatures: 17,
+    two_positions: 13,
+    map_not_tied: 140,
+    no_ground_read: 0,
+  )
+
+/// The giver creatures of the standing quests.
+pub const first_position_creatures = 82
+
+/// The places the standing creatures stand at: a creature that gives quests on two maps stands on
+/// each.
+pub const first_position_stands = 85
+
+/// The giver creatures that stand within 25 units of a creature of their name, and the quests
+/// they give.
+pub const first_position_namesake_creatures = 15
+
+pub const first_position_namesake_quests = 22
+
 /// What the rule made of the real record over the client's tables and the world database's
 /// stored rows.
 pub type Real {
