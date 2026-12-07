@@ -41,6 +41,7 @@
 
 import bots/login_client.{type Ports, Ports}
 import genesis_prime
+import genesis_prime/platform/health/health
 import genesis_prime/platform/readiness
 import genesis_prime/platform/socket/listener
 import genesis_prime/platform/step/runtime
@@ -59,7 +60,9 @@ import gleam/string
 import load/load_player.{type Account, type Report, type Stage, type Walked}
 import load/load_sample.{type Sample}
 import load/load_step.{type Observation, type Verdict, Kept, Observation}
+import load/load_wait_lock
 import pog
+import simplifile
 
 /// A player that did not finish its path: the stage it was at, or none when it
 /// failed while pinging, and what stopped it.
@@ -464,6 +467,59 @@ pub fn on_free_ports(settings: Settings) -> Settings {
     ),
     game: server.Served(..settings.game, port: 0),
   )
+}
+
+/// What of the server's health report a run starts it with.
+pub type Health {
+  /// No report: the server as the harness starts it.
+  NoHealth
+  /// The report's sampler alone, with no looker.
+  SamplerOnly
+  /// The sampler and the looker, as `genesis_prime.with_health` gives them.
+  SamplerAndLook
+}
+
+/// The settings with the health report writing into `folder` as `arm` says, and as they are for
+/// `NoHealth`. The sampler-only settings are `with_health`'s own with `look: None`, so the two
+/// arms differ in the look alone, and in the folder each writes into.
+pub fn with_health_of(
+  settings settings: Settings,
+  arm arm: Health,
+  folder folder: String,
+) -> Settings {
+  let read = fn(_name) { Ok(folder) }
+  case arm {
+    NoHealth -> settings
+    SamplerAndLook -> genesis_prime.with_health(settings:, read:)
+    SamplerOnly -> {
+      let with_look = genesis_prime.with_health(settings:, read:)
+      let alone = health.Settings(..health_of(with_look), look: None)
+      server.Settings(..with_look, health: Some(alone))
+    }
+  }
+}
+
+/// An empty folder at `folder`: a report an old run left in it would be read as the new run's own.
+pub fn fresh_folder(folder: String) -> Nil {
+  case simplifile.delete(folder) {
+    Ok(Nil) | Error(simplifile.Enoent) -> Nil
+    Error(error) ->
+      panic as { "the old folder was removed: " <> string.inspect(error) }
+  }
+  load_wait_lock.expect(
+    simplifile.create_directory_all(folder),
+    what: "the folder was made",
+  )
+}
+
+/// The health settings `with_health` put in `settings`; it puts them in when it is given a
+/// folder, and the tool always gives one.
+fn health_of(settings: Settings) -> health.Settings {
+  case settings.health {
+    Some(health) -> health
+    None ->
+      panic as "with_health gives the health settings when it is given a folder"
+  }
 }
 
 /// The ports the settings' listeners listen on, as the listeners bound them. Run in the
