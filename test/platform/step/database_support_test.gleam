@@ -11,6 +11,7 @@ import gleam/list
 import gleam/string
 import support/database_support
 import support/event_wait
+import tools/log_capture
 import tools/open_wait
 import tools/owned_test
 
@@ -102,6 +103,64 @@ pub fn a_waiter_loads_for_itself_when_the_holder_crashes_test() -> Nil {
       what: "the waiter to load for itself after the holder crashed",
     )
   assert database_support.once(key, fn() { panic as "loaded again" }) == 42
+}
+
+/// A build that crashed is built again by the next caller, and that caller says so: the log names
+/// the key and what the first run crashed with. The world-data part's cold build of the client's
+/// tables takes over 120 s, so a second build in one run is time the log must account for; a
+/// caller after a build that worked, or the first caller of a key, logs nothing. Evidence: the
+/// failing job's log, which printed a second load after the first crashed and named neither.
+pub fn a_retried_once_build_says_so_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let key = "database_support_test a retried build"
+  let first =
+    process.spawn_unlinked(fn() {
+      let _never =
+        database_support.once(key, fn() {
+          panic as "the first build crashed on this"
+        })
+      Nil
+    })
+  let selector =
+    process.new_selector()
+    |> process.select_specific_monitor(process.monitor(first), fn(_down) { Nil })
+  let Nil =
+    open_wait.selected(
+      selector:,
+      what: "the first caller to end with its crash",
+    )
+  let lines = process.new_subject()
+  let capture = log_capture.start(from: process.self(), into: lines)
+  let second = database_support.once(key, fn() { 42 })
+  assert second == 42 as "the second caller built for itself"
+  let third = database_support.once(key, fn() { panic as "built a third time" })
+  assert third == 42 as "the third caller got the second's value"
+  let clean_key = "database_support_test a build that worked"
+  assert database_support.once(clean_key, fn() { 7 }) == 7
+  assert database_support.once(clean_key, fn() { 8 }) == 7
+  log_capture.stop(capture)
+  let logged = logged_lines(lines, [])
+  let told = list.filter(logged, fn(line) { string.contains(line.1, key) })
+  assert list.length(told) == 1
+    as "one line names the key, the second caller's, and none the third's"
+  let assert [#(level, text)] = told
+  assert level == "warning" as "the line is a warning"
+  assert string.contains(text, "the first build crashed on this")
+    as { "the line names what the first build crashed with: " <> text }
+  assert !list.any(logged, fn(line) { string.contains(line.1, clean_key) })
+    as "a key whose first build worked is not logged"
+}
+
+/// What the capture holds now, in order: every line was sent while the test's own process logged
+/// (the handler runs in the process that logs), so none is on its way.
+fn logged_lines(
+  lines: process.Subject(#(String, String)),
+  held: List(#(String, String)),
+) -> List(#(String, String)) {
+  case process.receive(lines, 0) {
+    Ok(line) -> logged_lines(lines, [line, ..held])
+    Error(Nil) -> list.reverse(held)
+  }
 }
 
 /// The processes waiting for the lock on `key`.

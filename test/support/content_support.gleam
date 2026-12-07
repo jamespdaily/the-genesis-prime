@@ -13,6 +13,7 @@ import genesis_prime/root/content/spawn as content_spawn
 import genesis_prime/root/content/terrain as content_terrain
 import genesis_prime/shared/creature/spawn.{type Row}
 import gleam/erlang/process
+import gleam/function
 import gleam/int
 import gleam/list
 import gleam/result
@@ -26,6 +27,7 @@ import support/event_wait
 import support/language_file_support
 import support/owned_key
 import tools/dev_database
+import tools/open_wait
 
 /// The folder that holds the planted file of the world database
 /// (`test/fixture/world_data/spawn.tsv`): the header and the 27 rows of the
@@ -128,6 +130,7 @@ pub fn load_asking(
     terrain: terrain_support.flat_reader(),
     tables: character_tables.content_tables(),
     language_file: Texts([]),
+    pool_settings: function.identity,
   )
 }
 
@@ -143,6 +146,7 @@ pub fn load_terrain(
     terrain:,
     tables: character_tables.content_tables(),
     language_file: Texts([]),
+    pool_settings: function.identity,
   )
 }
 
@@ -160,6 +164,7 @@ pub fn load_over(
     terrain: terrain_support.flat_reader(),
     tables:,
     language_file: Texts([]),
+    pool_settings: function.identity,
   )
 }
 
@@ -185,6 +190,7 @@ pub fn load_named(
     terrain: terrain_support.flat_reader(),
     tables:,
     language_file: Texts(texts),
+    pool_settings: function.identity,
   )
 }
 
@@ -200,7 +206,59 @@ pub fn load_language(
     terrain: terrain_support.flat_reader(),
     tables: character_tables.content_tables(),
     language_file: Path(language_file),
+    pool_settings: function.identity,
   )
+}
+
+/// The load over the database while another connection holds `table` locked, with the load's
+/// own pool waiting at most 1 ms for a lock (Postgres's `lock_timeout`), so the first query that
+/// reads the table fails after about 1 ms, whatever the machine's speed, and a query of another
+/// table is not delayed. The lock is let go when the load has answered.
+pub fn load_while_locked(
+  database database: String,
+  table table: String,
+) -> Result(Nil, content.LoadError) {
+  let holder_pool = connect(database:)
+  let locked = process.new_subject()
+  let ended = process.new_subject()
+  let _holder =
+    process.spawn(fn() {
+      let assert Ok(Nil) =
+        dev_database.transaction(
+          db: holder_pool,
+          deadline_ms: ask_support.beyond_the_test_ms,
+          work: fn(connection) {
+            let assert Ok(_) =
+              pog.query("lock table " <> table <> " in access exclusive mode")
+              |> pog.execute(connection)
+              as "the table was locked"
+            // A subject's messages go to the process that made it, so the holder makes the one
+            // it waits on and hands it over.
+            let release = process.new_subject()
+            process.send(locked, release)
+            Ok(open_wait.received(
+              from: release,
+              what: "the load to answer, so the lock is let go",
+            ))
+          },
+        )
+        as "the lock's transaction ended"
+      process.send(ended, Nil)
+    })
+  let release = open_wait.received(from: locked, what: "the table to be locked")
+  let #(loaded, _key) =
+    load_with(
+      database:,
+      ask: asking(),
+      probe: content.pool_probe,
+      terrain: terrain_support.flat_reader(),
+      tables: character_tables.content_tables(),
+      language_file: Texts([]),
+      pool_settings: pog.connection_parameter(_, "lock_timeout", "1"),
+    )
+  process.send(release, Nil)
+  open_wait.received(from: ended, what: "the lock to be let go")
+  loaded
 }
 
 /// The language file a load reads: one planted from these texts by text id, or one at a path.
@@ -216,6 +274,7 @@ fn load_with(
   terrain terrain: content_terrain.Reader,
   tables tables: table_store.Tables,
   language_file language_file: Language,
+  pool_settings pool_settings: fn(pog.Config) -> pog.Config,
 ) -> #(Result(Nil, content.LoadError), table_store.Key) {
   let key = owned_key.new_fixture_key()
   let pool =
@@ -225,6 +284,7 @@ fn load_with(
       pool_name: process.new_name("content_load_pool"),
       pool_size: 1,
     )
+    |> pool_settings
   let load = fn(file) {
     content.load(
       tables:,
