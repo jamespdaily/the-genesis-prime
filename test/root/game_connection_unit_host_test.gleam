@@ -190,13 +190,25 @@ pub fn the_host_watches_the_unit_and_the_unit_watches_the_host_and_its_map_test(
     as "the host's watch on the unit is open before it tells the unit to begin"
 }
 
-/// The tell of the save's pull in `effects`: the request number it carries, or none.
-fn the_pull_in(
+/// What a save's pull does at the shell, in the order the connection gives it: a timer
+/// cancelled, a timer started with its delay, or the unit told to report.
+type PullStep {
+  TimerCancelled(timer: step.TimerId)
+  TimerStarted(timer: step.TimerId, after_ms: Int)
+  UnitTold(request: Int)
+}
+
+/// The cancels, starts and pull tells of `effects` that concern the unit at `address`, in the
+/// order the connection gives them: a tell is the pull of the request number it carries.
+fn the_pull_steps_in(
   effects effects: List(step.Effect(step.ConnectionEffect(exchange.Request))),
   address address: UnitAddress,
-) -> List(Int) {
+) -> List(PullStep) {
   list.filter_map(effects, fn(effect) {
     case effect {
+      OwnEffect(step.CancelTimer(timer:)) -> Ok(TimerCancelled(timer:))
+      OwnEffect(step.StartTimer(timer:, after_ms:)) ->
+        Ok(TimerStarted(timer:, after_ms:))
       OwnEffect(step.Tell(
         to: step.Unit(address: to),
         request: connection_exchange.AskGame(exchange.TellUnit(
@@ -208,9 +220,22 @@ fn the_pull_in(
         )),
       ))
         if to == address
-      -> Ok(request)
+      -> Ok(UnitTold(request:))
       OwnEffect(..) | Watch(..) | step.Unwatch(..) | step.Log(..) | step.Stop ->
         Error(Nil)
+    }
+  })
+}
+
+/// The tell of the save's pull in `effects`: the request number it carries, or none.
+fn the_pull_in(
+  effects effects: List(step.Effect(step.ConnectionEffect(exchange.Request))),
+  address address: UnitAddress,
+) -> List(Int) {
+  list.filter_map(the_pull_steps_in(effects:, address:), fn(pull_step) {
+    case pull_step {
+      UnitTold(request:) -> Ok(request)
+      TimerCancelled(..) | TimerStarted(..) -> Error(Nil)
     }
   })
 }
@@ -1089,4 +1114,322 @@ pub fn a_unit_killed_before_its_left_leaves_the_leave_answered_and_the_camp_fini
     )
     == LostUserServer
     as "the client is told reason 8"
+}
+
+// ---- an end while the periodic save's pull is out (#1944) ----
+
+/// The connection in the world with the periodic save's pull out: the save timer fired, the unit
+/// was told to report (request 1), its deadline runs and the unit has not answered.
+fn with_the_periodic_pull_out() -> #(game_connection.State, UnitAddress) {
+  let #(state, address) = in_the_world()
+  let #(state, pulled) =
+    game_connection.step(
+      state,
+      Input(now: now(), event: OwnEvent(step.TimerFired(step.TimerId(2)))),
+    )
+  assert the_pull_in(support.effects_of(pulled), address) == [1]
+    as "the periodic save pulls the unit's report, request 1"
+  #(state, address)
+}
+
+/// The connection after an end that found the periodic pull out and superseded it: the peer
+/// closed, so the save of the end has 4,000 ms (`ask_deadline_ms`) and its pull, request 2, is out.
+fn with_the_second_pull_out() -> #(game_connection.State, UnitAddress) {
+  let #(state, address) = with_the_periodic_pull_out()
+  let #(state, ended) =
+    game_connection.step(
+      state,
+      Input(now: now(), event: OwnEvent(step.PeerClosed)),
+    )
+  assert the_pull_in(support.effects_of(ended), address) == [2]
+    as "the end's save pulls again, request 2"
+  #(state, address)
+}
+
+/// The unit's report of `the_last_report`, answering the pull `request`, as the connection takes it.
+fn the_report_of(
+  address address: UnitAddress,
+  request request: Int,
+) -> step.Input(step.ConnectionEvent(exchange.Message, exchange.Answer)) {
+  Input(
+    now: now(),
+    event: OwnEvent(
+      Woken(message: SentToCharacter(
+        stamp: now(),
+        from: address,
+        message: character_message.Reported(
+          from: address,
+          request:,
+          report: the_last_report(),
+        ),
+      )),
+    ),
+  )
+}
+
+/// The store's answer to the ask of the step `taken`: the place is saved.
+fn the_save_answered(
+  taken taken: step.ConnectionStep(exchange.Request),
+) -> step.Input(step.ConnectionEvent(exchange.Message, exchange.Answer)) {
+  let assert Some(ask) = support.asked(taken) as "the step asks the store"
+  Input(
+    now: now(),
+    event: OwnEvent(step.Answered(
+      ask: ask.ask,
+      outcome: game_connection_support.place_saved(),
+    )),
+  )
+}
+
+pub fn an_end_while_the_periodic_pull_is_out_supersedes_the_pull_and_saves_without_a_panic_test() -> Nil {
+  use <- owned_test.run(20_000)
+  // The soak's two crashes (#1944): the save timer fired and the peer closed 0.71 ms later
+  // (recording `genesis_prime.game.connection-1593931.jsonl`, `timer_fired` at sequence 1754829,
+  // `peer_closed` at 1754832) or 1.86 ms later (`genesis_prime.game.connection-755906.jsonl`, 933342
+  // and 933345), with no report between. The end's save supersedes the pull that is out
+  // (`character_rule.pull`: the old deadline is cancelled, the new one starts, the unit is told
+  // again) and the connection waits for the new report.
+  let ends = [
+    #("the peer closing", OwnEvent(step.PeerClosed)),
+    #(
+      "the server's stop, which the link hands the character as its `Stop`",
+      step.Stopping(deadline_ms: support.now_ms + 9000),
+    ),
+  ]
+  list.each(ends, fn(row) {
+    let #(name, event) = row
+    let #(state, address) = with_the_periodic_pull_out()
+    let #(_, ended) = game_connection.step(state, Input(now: now(), event:))
+    assert the_pull_steps_in(support.effects_of(ended), address)
+      == [
+        TimerCancelled(connection_state.report_deadline_timer(request: 1)),
+        TimerStarted(
+          connection_state.report_deadline_timer(request: 2),
+          after_ms: game_connection_support.settings().ask_deadline_ms,
+        ),
+        UnitTold(request: 2),
+      ]
+      as {
+        name
+        <> ": the deadline of request 1 is cancelled, the deadline of request 2 starts within the end's 4,000 ms, and the unit is told to report request 2, in this order"
+      }
+    assert support.asked(ended) == None && !support.stops(ended)
+      as { name <> ": the save waits for the new pull's report" }
+  })
+}
+
+pub fn a_late_report_of_the_superseded_pull_is_dropped_after_the_end_test() -> Nil {
+  use <- owned_test.run(20_000)
+  // `character_rule.reported` drops a report for a request the character does not wait for: the
+  // unit answers request 1 after the end's save superseded it with request 2.
+  let #(state, address) = with_the_second_pull_out()
+  let #(after, late) =
+    game_connection.step(state, the_report_of(address:, request: 1))
+  assert support.asked(late) == None && !support.stops(late)
+    as "a report for request 1 saves nothing and ends nothing: the connection waits for request 2"
+  assert the_pull_in(support.effects_of(late), address) == []
+    as "and the unit is not told again"
+  assert list.all(support.logs(late), fn(line) { line.level == step.LogDebug })
+    as "at most a debug line says it was dropped"
+  assert after == state as "the connection is as it was"
+}
+
+pub fn the_report_of_the_new_pull_asks_the_store_and_the_answer_ends_the_connection_test() -> Nil {
+  use <- owned_test.run(20_000)
+  // The report of request 2 is the one the character waits for: its save is asked, and the store's
+  // answer ends the connection (`world.save_answered`).
+  let #(state, address) = with_the_second_pull_out()
+  let report = the_last_report()
+  let #(saving, saved) =
+    game_connection.step(state, the_report_of(address:, request: 2))
+  let assert Some(save) = support.asked(saved)
+    as "the unit's report of request 2 is what the store is asked to save"
+  assert save.request
+    == game_connection_support.save_asked_keeping(
+      sequence: 1,
+      place: report.place,
+      health: report.health,
+    )
+    as "the save carries the place and health the unit reported"
+  assert list.contains(
+    support.timers_cancelled(saved),
+    connection_state.report_deadline_timer(request: 2),
+  )
+    as "the answered pull's deadline is cancelled"
+  let #(_, ended) =
+    game_connection.step(saving, the_save_answered(taken: saved))
+  assert support.stops(ended) && support.asked(ended) == None
+    as "the store's answer ends the connection"
+}
+
+pub fn an_end_while_an_ask_and_the_periodic_pull_are_both_out_saves_and_ends_test() -> Nil {
+  use <- owned_test.run(20_000)
+  // Derived from the code, not seen in a recording: the periodic pull is out when the unit
+  // teaches a recipe and the character asks the store to save it (`character_ask.Learning`, a kind
+  // for which `end_saves` is true), and the peer closes while that ask is out. The end saves in
+  // that state too, as it does with no pull out (`game_connection_inventory_test`), by the pull of
+  // the end that supersedes the periodic one.
+  let #(state, address) = with_the_periodic_pull_out()
+  let #(waiting, learning) =
+    game_connection.step(
+      state,
+      Input(
+        now: now(),
+        event: OwnEvent(
+          Woken(message: SentToCharacter(
+            stamp: now(),
+            from: address,
+            message: character_message.Learn(
+              from: address,
+              tradeskill_schematic2_id: 374,
+            ),
+          )),
+        ),
+      ),
+    )
+  assert support.asked(learning) != None as "the recipe asks the store"
+  let #(pulling, ended) =
+    game_connection.step(
+      waiting,
+      Input(now: now(), event: OwnEvent(step.PeerClosed)),
+    )
+  assert the_pull_steps_in(support.effects_of(ended), address)
+    == [
+      TimerCancelled(connection_state.report_deadline_timer(request: 1)),
+      TimerStarted(
+        connection_state.report_deadline_timer(request: 2),
+        after_ms: game_connection_support.settings().ask_deadline_ms,
+      ),
+      UnitTold(request: 2),
+    ]
+    as "the end supersedes the periodic pull while the recipe's ask is out"
+  let report = the_last_report()
+  let #(saving, saved) =
+    game_connection.step(pulling, the_report_of(address:, request: 2))
+  let assert Some(save) = support.asked(saved)
+    as "the unit's report of request 2 is what the store is asked to save"
+  assert save.request
+    == game_connection_support.save_asked_keeping(
+      sequence: 1,
+      place: report.place,
+      health: report.health,
+    )
+    as "the save carries the place and health the unit reported"
+  let #(_, done) = game_connection.step(saving, the_save_answered(taken: saved))
+  assert support.stops(done) && support.asked(done) == None
+    as "the store's answer ends the connection"
+}
+
+pub fn a_unit_lost_while_the_second_pull_is_out_saves_the_held_report_test() -> Nil {
+  use <- owned_test.run(20_000)
+  // The unit's watch ends while request 2 is out: no report can come, so the connection saves the
+  // report it holds (the entry's) and says so with one warning, then ends with the answer.
+  let #(state, _) = with_the_second_pull_out()
+  let #(saving, lost) =
+    game_connection.step(
+      state,
+      Input(now: now(), event: WatchEnded(connection_state.unit_watch)),
+    )
+  assert game_connection_support.ask_request(lost)
+    == game_connection_support.save_asked(
+      sequence: 1,
+      place: game_connection_support.entry_place(),
+    )
+    as "the save is of the last report the connection holds, the entry's"
+  let assert [line] = support.logs_of(step: lost, level: step.LogWarning)
+    as "one warning says so"
+  assert support.says(line, "the unit stopped with no last message")
+  let #(_, ended) = game_connection.step(saving, the_save_answered(taken: lost))
+  assert support.stops(ended) && support.asked(ended) == None
+    as "the store's answer ends the connection"
+}
+
+pub fn the_deadline_of_the_second_pull_gives_a_late_report_and_the_save_uses_the_held_report_test() -> Nil {
+  use <- owned_test.run(20_000)
+  // `character_rule.report_late`: the deadline of request 2 fires with no report, and the report the
+  // character holds is saved with a warning.
+  let #(state, _) = with_the_second_pull_out()
+  let #(saving, late) =
+    game_connection.step(
+      state,
+      Input(
+        now: now(),
+        event: OwnEvent(
+          step.TimerFired(connection_state.report_deadline_timer(request: 2)),
+        ),
+      ),
+    )
+  assert game_connection_support.ask_request(late)
+    == game_connection_support.save_asked(
+      sequence: 1,
+      place: game_connection_support.entry_place(),
+    )
+    as "the save is of the report the connection holds, the entry's"
+  let assert [line] = support.logs_of(step: late, level: step.LogWarning)
+    as "one warning says the report was late"
+  assert support.says(line, "the unit's report was late")
+  let #(_, ended) = game_connection.step(saving, the_save_answered(taken: late))
+  assert support.stops(ended) && support.asked(ended) == None
+    as "the store's answer ends the connection"
+}
+
+pub fn an_end_with_no_time_left_ends_with_no_timer_left_behind_when_a_pull_is_out_test() -> Nil {
+  use <- owned_test.run(20_000)
+  // A stop whose deadline has passed leaves no time to save (`end_with`: `within_ms` of 0 or
+  // less): the connection does not pull again, starts no timer (a deadline of 0 ms or less would
+  // fire for nothing) and ends at once, with the pull of the periodic save still out. The
+  // connection's process ends with the end, and its running timers with it.
+  list.each([support.now_ms, support.now_ms - 500], fn(deadline_ms) {
+    let #(state, address) = with_the_periodic_pull_out()
+    let #(_, ended) =
+      game_connection.step(
+        state,
+        Input(now: now(), event: step.Stopping(deadline_ms:)),
+      )
+    assert the_pull_steps_in(support.effects_of(ended), address) == []
+      as "no pull is made and no timer started or cancelled"
+    assert support.asked(ended) == None
+      as "no time is left to ask: an ask with a deadline that has passed would only be waited for"
+    assert game_connection_support.disconnect(
+        ended,
+        game_connection_support.keyed(),
+      )
+      == LostUserServer
+      as "the connection ends and the client is told reason 8"
+    assert list.length(support.logs_of(step: ended, level: step.LogWarning))
+      == 1
+      as "the place is not saved by this stop, and the warning says so"
+  })
+}
+
+pub fn the_second_pulls_deadline_is_bounded_by_the_ends_deadline_test() -> Nil {
+  use <- owned_test.run(20_000)
+  // The end's save has what the stop leaves when that is less than the 4,000 ms of an ask
+  // (`end_with`: `within_ms`, kept in `ending_by_ms`): the deadline of request 2 starts with it, and
+  // the save asked after the report is bounded by it too.
+  list.each([2500, 100], fn(left_ms) {
+    let #(state, address) = with_the_periodic_pull_out()
+    let #(pulling, ended) =
+      game_connection.step(
+        state,
+        Input(
+          now: now(),
+          event: step.Stopping(deadline_ms: support.now_ms + left_ms),
+        ),
+      )
+    assert list.contains(
+      the_pull_steps_in(support.effects_of(ended), address),
+      TimerStarted(
+        connection_state.report_deadline_timer(request: 2),
+        after_ms: left_ms,
+      ),
+    )
+      as "the deadline of request 2 starts with the time the stop leaves"
+    let #(_, saved) =
+      game_connection.step(pulling, the_report_of(address:, request: 2))
+    let assert Some(save) = support.asked(saved)
+      as "the report of request 2 is saved"
+    assert save.deadline_ms == support.now_ms + left_ms
+      as "the save's own deadline is the stop's: it must be done by then"
+  })
 }
