@@ -133,6 +133,7 @@ import tools/coverage/item_use
 import tools/coverage/loot
 import tools/coverage/measurement.{type Measurement, Measured}
 import tools/coverage/named_unreached
+import tools/coverage/receiver_class
 import tools/coverage/route
 import tools/coverage/standing_root
 import tools/coverage/starting_ability
@@ -165,6 +166,7 @@ pub fn main() -> Nil {
       let named = named_by_tooltips(tables:)
       let spawns = spawn_coverage(tables:)
       let collect_placement = collect_placement_coverage(tables:)
+      let receiver_placement = receiver_placement_coverage(tables:)
       let virtual_coverage = virtual_pane_coverage(tables:)
       io.println(checklist.totals(measurements))
       io.println("")
@@ -194,6 +196,8 @@ pub fn main() -> Nil {
       io.println(collect_class.render(report: collect_class.measure(tables:)))
       io.println("")
       io.println(collect_placement)
+      io.println("")
+      io.println(receiver_placement)
       io.println("")
       io.println(virtual_coverage)
       io.println("")
@@ -614,27 +618,26 @@ fn kinds_selected(
     Result(creature_kind.Kinds, List(refusal.Refusal)),
     creature_attack_guess.Derived,
     List(String),
+    Set(Int),
   ),
   pog.QueryError,
 ) {
   case content_creature_kind.rows(db) {
     Error(content_creature_kind.QueryFailed(reason:)) -> Error(reason)
     Error(content_creature_kind.RowsRefused(refusals:)) ->
-      Ok(
-        #(
-          Error(refusals),
-          creature_attack_guess.Derived(
-            guesses: [],
-            punching: [],
-            no_strike: [],
-          ),
-          [],
-        ),
-      )
+      Ok(#(
+        Error(refusals),
+        creature_attack_guess.Derived(guesses: [], punching: [], no_strike: []),
+        [],
+        set.new(),
+      ))
     Ok(kind_rows) -> {
       use special_rows <- result.try(content_creature_special.rows(db))
       use auto_attack_rows <- result.try(content_creature_auto_attack.rows(db))
       use retail_rows <- result.try(content_creature_auto_attack.retail_rows(db))
+      use by_name_rows <- result.try(content_creature_auto_attack.by_name_rows(
+        db,
+      ))
       let kills =
         objective_set.accepted(checked: objectives, table: kill_objective.table)
       let #(selected, guessed) =
@@ -665,6 +668,7 @@ fn kinds_selected(
           rows: spawn_rows,
           factions:,
         ),
+        set.from_list(list.map(by_name_rows, fn(row) { row.creature_id })),
       ))
     }
   }
@@ -697,7 +701,12 @@ pub fn kinds_of_rows(
       auto_attack_rows:,
       retail_rows:,
       spawn_rows:,
-      named: objective_spawn.named_creatures(tables:, kills:, clicks:),
+      named: objective_spawn.named_creatures(
+        tables:,
+        kills:,
+        clicks:,
+        stored: spawn_rows,
+      ),
       factions:,
     )
   #(
@@ -738,6 +747,16 @@ fn over_stored_spawns(
         Ok(rows) -> render(rows)
       }
   }
+}
+
+/// What the placement does for the receivers of the quests, over the play database's spawns,
+/// or why it cannot be measured.
+fn receiver_placement_coverage(tables tables: store.Tables) -> String {
+  use rows <- over_stored_spawns(what: "receiver placement")
+  receiver_class.render_placement(placement: receiver_class.placement(
+    tables:,
+    stored: rows,
+  ))
 }
 
 /// What the placement does for the collect objectives a creature row links, over the play
@@ -824,14 +843,7 @@ fn spawn_coverage_kinds(
   let kills =
     objective_set.accepted(checked: objectives, table: kill_objective.table)
   let named =
-    objective_spawn.named_creatures(
-      tables:,
-      kills:,
-      clicks: objective_set.accepted(
-        checked: objectives,
-        table: click_objective.table,
-      ),
-    )
+    objective_set.named_creatures(checked: objectives, tables:, stored: rows)
   case
     creature_names.read(
       file: table_folder.language_path(),
@@ -857,10 +869,10 @@ fn spawn_coverage_kinds(
         Error(error) ->
           "The spawn coverage needs the creature_kind and creature_special tables: "
           <> worker.describe_query_error(error)
-        Ok(#(Error(refusals), _, _)) ->
+        Ok(#(Error(refusals), _, _, _)) ->
           "The spawn coverage needs creature kinds the load takes: "
           <> string.join(list.map(refusals, refusal.describe), "; ")
-        Ok(#(Ok(kinds), guessed, strikers)) ->
+        Ok(#(Ok(kinds), guessed, strikers, by_name)) ->
           spawn_coverage_text(
             tables:,
             rows:,
@@ -870,6 +882,7 @@ fn spawn_coverage_kinds(
             factions:,
             guessed:,
             strikers:,
+            by_name:,
             lacking: names.lacking,
           )
       }
@@ -913,6 +926,7 @@ fn spawn_coverage_text(
   factions factions: creature_faction.Factions,
   guessed guessed: creature_attack_guess.Derived,
   strikers strikers: List(String),
+  by_name by_name: Set(Int),
   lacking lacking: List(#(Int, Int)),
 ) -> String {
   let selection =
@@ -964,6 +978,10 @@ fn spawn_coverage_text(
             factions:,
           ),
         ),
+        fn(line) { "- " <> line },
+      ),
+      list.map(
+        creature_attack_guess.by_name_report(derived: guessed, by_name:),
         fn(line) { "- " <> line },
       ),
       [

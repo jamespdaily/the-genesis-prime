@@ -174,6 +174,14 @@ pub fn creature_appears(
   let assert shown.ShownCreature(path: creature_path.Standing(at: place), ..) =
     shown_walker
     as "the walker stands"
+  creature_appears_at(creature_id:, place:)
+}
+
+/// The same news for the creature of this Creature2 id, as unit 40 standing at `place`.
+pub fn creature_appears_at(
+  creature_id creature_id: Int,
+  place place: start_place.Place,
+) -> Event(ConnectionEvent(Message, Answer)) {
   let beast = spawn_support.beast_at(number: 1, place:)
   let spawned =
     Spawn(

@@ -530,19 +530,26 @@ pub fn twelve_bots_on_fresh_servers_match_the_baseline_and_the_medic_reaches_the
   // A quest the bot cannot play is set aside and the next one is played. Each Exile row plays
   // the type 5 quests of its zone by the class of script the server gives them: 3667 (slot 0,
   // QuestObjective 4770, a place script) and 4526 (slot 0, a place script, then a stand-in) as
-  // played. It sets aside 3781 (slot 0, a stand-in alone) before it is accepted, since its
-  // receivers (Creature2 12959 and 16622) have no spawn row in this world data. It sets
-  // aside 3673, a checklist whose group lists no creature. It plays 3486, whose slot 1 is a
-  // type 32 objective no creature links: the slot counts by the creatures of its reward pane
-  // (`virtual_pane`), and then sets aside 3668 before it is accepted, since its receiver
-  // (Creature2 12737) has no spawn row in this world data. Each Dominion row sets aside quest 5868 before it is
-  // accepted, since its receivers (Creature2 26072, 26199, 26200 and 30240) have no spawn,
-  // naming all of them, finishes the run instead of stopping there, and finishes at least 3
-  // quests after the landing; its only other aside is quest 5867, whose slot 0 is a type 22
-  // objective the bot has no action for. Quest 8967 completes without being taken (Quest2
-  // flags bit 0) and Creature2 51101 ("Suspicious Pile of Rocks - Quest Giver Q8967 - Levian
-  // Bay - KLW") gives and receives it: the bot turns it in at once, and neither it nor 5856
-  // is set aside. A quest the server
+  // played. It sets aside 3673, a checklist whose group lists no creature. It plays 3486,
+  // whose slot 1 is a type 32 objective no creature links: the slot counts by the creatures
+  // of its reward pane (`virtual_pane`). Quest 3668's receiver (Creature2 12737) stands at
+  // the quest's receiver circle, so the bot accepts 3668 and sets it aside at slot 0, whose
+  // creature (Creature2 12484) has no spawn row in this world data. It sets aside 3487 at
+  // slot 0, an objective of type 10 the bot has no action for. It sets aside 3781 (slot 0, a
+  // stand-in alone) before it is accepted: Quest2 3781 names no receiver circle, only an
+  // alternate one (WorldLocation2 12354), which gets no stand, so its receivers (Creature2
+  // 12959 and 16622) stand in this world only at the receiver circle of quest 3487, and no
+  // unit of them stands within sight of the bot at 3781. Each Dominion row plays quest 5868,
+  // whose receivers (Creature2 26072, 26199, 26200 and 30240) stand at its receiver circle,
+  // finishes the run, and finishes at least 3 quests after the landing. Its only aside is
+  // quest 5856, set aside before it is accepted: Creature2 26025, its receiver, has the
+  // visibility prerequisite 9208 (types 68 and 6 on quest 5868, each comparison 2 "not
+  // found", values 0 and 3), which holds while objective 0 of 5868 is not done, and the
+  // plan plays 5868 first, so 26025 leaves the bot's sight once the bot has pressed 5868's
+  // first objective (the map's `UnitUnseen` for the unit, right after the press).
+  // Quest 8967 completes without being taken (Quest2 flags bit 0) and Creature2 51101
+  // ("Suspicious Pile of Rocks - Quest Giver Q8967 - Levian Bay - KLW") gives and receives it:
+  // the bot turns it in at once, and does not set it aside. A quest the server
   // stores as Accepted whose required objectives are all done, or that has none (Quest2 6142
   // has all six objective columns 0), is Achieved as the client reads it (`quest_view.state`,
   // `0x1405fbc40`), and the server's own turn-in check reads it so
@@ -558,29 +565,23 @@ pub fn twelve_bots_on_fresh_servers_match_the_baseline_and_the_medic_reaches_the
           as { row.key <> " finishes the run: no stop ends it at 5868" }
         assert row.after_landing >= 3
           as { row.key <> " finishes at least 3 quests after the landing" }
-        let assert [aside] = sets_aside(5868)
-          as { row.key <> " sets aside quest 5868 once" }
-        assert string.contains(aside.reason, "26072")
-          as { row.key <> " names Creature2 26072: " <> aside.reason }
-        list.each([8967, 5856], fn(quest_id) {
-          assert sets_aside(quest_id) == []
-            as {
-              row.key <> " does not set aside quest " <> int.to_string(quest_id)
-            }
-        })
-        list.each(row.set_aside, fn(other) {
-          assert other.quest_id == 5868
-            || other.quest_id == 5867
-            && other.slot == Some(0)
-            && string.contains(other.reason, "type 22")
-            as {
-              row.key
-              <> " sets aside quest "
-              <> int.to_string(other.quest_id)
-              <> " for a reason other than 5868's receivers having no spawn or the type 22 slot 0 of 5867: "
-              <> other.reason
-            }
-        })
+        assert sets_aside(5868) == []
+          as {
+            row.key
+            <> " plays quest 5868: its receivers stand at its receiver circle, so the bot does not set it aside"
+          }
+        assert sets_aside(8967) == []
+          as { row.key <> " does not set aside quest 8967" }
+        let assert [aside] = row.set_aside
+          as { row.key <> " sets aside one quest only" }
+        assert aside.quest_id == 5856
+          && aside.slot == None
+          && string.contains(aside.reason, "26025")
+          as {
+            row.key
+            <> " sets aside 5856 before it is accepted, naming Creature2 26025 (hidden by prerequisite 9208 once 5868's first objective is done): "
+            <> string.inspect(aside)
+          }
       }
       False -> {
         assert row.after_landing >= 3
@@ -602,6 +603,26 @@ pub fn twelve_bots_on_fresh_servers_match_the_baseline_and_the_medic_reaches_the
             row.key
             <> " sets aside 3781 before it is accepted, naming Creature2 12959: "
             <> past_the_stand_in.reason
+          }
+        let assert [no_spawn] = sets_aside(3668)
+          as {
+            row.key <> " sets aside quest 3668 once, past its receiver's stand"
+          }
+        assert no_spawn.slot == Some(0)
+          && string.contains(no_spawn.reason, "12484")
+          as {
+            row.key
+            <> " sets aside 3668 at slot 0, naming Creature2 12484: "
+            <> no_spawn.reason
+          }
+        let assert [type_10] = sets_aside(3487)
+          as { row.key <> " sets aside quest 3487 once" }
+        assert type_10.slot == Some(0)
+          && string.contains(type_10.reason, "type 10")
+          as {
+            row.key
+            <> " sets aside 3487 at slot 0, a type 10 objective: "
+            <> type_10.reason
           }
         assert sets_aside(3486) == []
           as {

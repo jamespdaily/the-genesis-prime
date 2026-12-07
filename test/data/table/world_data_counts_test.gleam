@@ -381,7 +381,8 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
     as "the 11 creatures that fight on sight with no stored spawn"
   assert placed_class == [12_211, 13_714, 19_378]
     as "objective_spawn places 3 of them; the objectives of the other 8 name no marker (4034, 5931, 7882) or a marker in a world with no stored spawn (13100 in 1229, 14018 in 1068)"
-  // The talk, use, choice and receiver stands start beside them, in the training world only.
+  // The talk, use, choice and receiver stands start beside them: the talk, use and choice stands
+  // in the training world, the receivers' in every world that holds a stored spawn.
   let stands_selection =
     spawn.select(
       kills: content_support.objective_ids(table: kill_objective.table),
@@ -399,8 +400,12 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
     |> result.map(fn(world) { world.started })
     |> result.unwrap(0)
   }
-  assert list.all(placement.stand_rows, fn(row) { row.world_id == 3460 })
-    as "the stands are in the training world only"
+  let worlds_with_stored_spawns =
+    set.from_list(list.map(rows, fn(row) { row.world_id }))
+  assert list.all(placement.stand_rows, fn(row) {
+    set.contains(worlds_with_stored_spawns, row.world_id)
+  })
+    as "the stands are in worlds that hold a stored spawn"
   let clicked =
     objective_spawn.place(
       tables:,
@@ -426,13 +431,25 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
       fn(world_id) { dict.size(content_spawn.world(key:, world_id:).by_id) },
     )
     == [
-      11_852 + 214 + placed_started_in(22) + 40 + 1 + class_started_in(22),
-      13_756 + 180 + placed_started_in(51) + 27 + 3 + class_started_in(51),
-      407 + 20 + placed_started_in(426) + 3,
-      702 + placed_started_in(870),
-      799 + placed_started_in(990),
-      13_508 + 38 + placed_started_in(1061) + 39,
-      851 + placed_started_in(1387),
+      11_852
+        + 214
+        + placed_started_in(22)
+        + stands_started_in(22)
+        + 40
+        + 1
+        + class_started_in(22),
+      13_756
+        + 180
+        + placed_started_in(51)
+        + stands_started_in(51)
+        + 27
+        + 3
+        + class_started_in(51),
+      407 + 20 + placed_started_in(426) + stands_started_in(426) + 3,
+      702 + placed_started_in(870) + stands_started_in(870),
+      799 + placed_started_in(990) + stands_started_in(990),
+      13_508 + 38 + placed_started_in(1061) + stands_started_in(1061) + 39,
+      851 + placed_started_in(1387) + stands_started_in(1387),
       66 + 27 + 2 + placed_started_in(3460) + stands_started_in(3460),
       0,
       0,
@@ -588,7 +605,7 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
     == [
       171,
       4380 + 135 + 9,
-      17_904 + 71 + 1 + 6,
+      17_904 + 71 + 1 + 6 + 14,
       491 + 4,
       101,
       239,
@@ -596,7 +613,7 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
       44,
       1178 + 23 + 2,
     ]
-    as "every static spawn of the world database loads, and the click rows placed as static types (135, 71, 4, 2 and 23 of types 8, 10, 11, 14 and 32) and the collect objectives' rows (9 of type 8 and 6 of type 10) and the stands placed as static types (1 of type 10, Juro 74778, and 2 of type 32, the Dominion's two departures terminals 74772 and 74773), by type"
+    as "every static spawn of the world database loads, and the click rows placed as static types (135, 71, 4, 2 and 23 of types 8, 10, 11, 14 and 32) and the collect objectives' rows (9 of type 8 and 6 of type 10) and the stands placed as static types (1 of type 10, Juro 74778, and 2 of type 32, the Dominion's two departures terminals 74772 and 74773) and the receivers placed as static types outside World 3460 (14 of type 10), by type"
   let ship = dict.values(content_spawn.world(key:, world_id: 3460).objects)
   assert list.map(spawn.object_types, of_type(ship, _))
     == [0, 0, 302 + 1, 0, 0, 0, 0, 0, 15 + 3 + 2]

@@ -7,7 +7,10 @@
 import data/world/terrain_support
 import genesis_prime/data/content/manifest
 import genesis_prime/data/content/refusal.{Refusal, RowId}
+import genesis_prime/data/table/id.{WorldLocation2Id}
+import genesis_prime/data/table/world_location2
 import genesis_prime/data/world/terrain
+import genesis_prime/map/objective_spawn
 import genesis_prime/root/content/content
 import genesis_prime/root/content/terrain as content_terrain
 import genesis_prime/shared/creature/spawn.{type Row}
@@ -18,9 +21,11 @@ import gleam/list
 import gleam/string
 import shared/creature/spawn_support
 import support/character_tables
+import support/collect_placement_support as collect
 import support/content_support
 import support/database_support
 import tools/owned_test
+import unitest
 
 /// A spawn of World 3460 (asset NewPlayerExperience) at the place, in the area of
 /// row 0x34 and column 0x47 when it is (3600, -6100): 64 + floor(-6100 / 512) = 52
@@ -234,4 +239,58 @@ pub fn the_load_digests_the_ground_files_it_reads_in_sorted_order_and_a_changed_
       ]),
     )
     as "a change in any one area changes it"
+}
+
+pub fn every_receiver_circle_that_stands_has_its_ground_square_read_or_a_stated_gap_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("gaps")
+  let tables = character_tables.content_tables()
+  // The circles Quest2's WorldLocation2IdReceiver gives the receivers that stand outside World
+  // 3460 in the fixture: 13029 and 12817 (world 51), 51457 (world 22), 19369 and 38571 (world
+  // 1387), 29526 (world 426) and 40355 (world 990); 19614 (world 1387) lies within one circle's
+  // radius of 19369, so its receiver stands at 19369 and its own square is not asked for. Each world holds
+  // one stored row at (0, 0), whose own square is the only one a stored row needs.
+  let circles = [13_029, 12_817, 51_457, 19_369, 38_571, 29_526, 40_355]
+  let rows =
+    collect.holding_spawns_in(tables:, worlds: [3460, 51, 22, 1387, 426, 990])
+  let square_of = fn(circle_id) {
+    let assert Ok(circle) =
+      world_location2.get(tables:, id: WorldLocation2Id(circle_id))
+      as "the fixture holds the circle"
+    let assert Ok(square) =
+      terrain.square_of(x: circle.position0, z: circle.position2)
+      as "the circle is in a ground square"
+    #(circle.world_id, square.0 * 128 + square.1)
+  }
+  let has_square = fn(grounds: dict.Dict(Int, terrain.Ground), circle_id) {
+    let #(world_id, key) = square_of(circle_id)
+    let assert Ok(ground) = dict.get(grounds, world_id)
+      as "the world has a ground"
+    dict.has_key(ground.areas, key)
+  }
+  let assert Ok(grounds) =
+    content_terrain.grounds(tables:, rows:, read: terrain_support.flat_reader())
+    as "the ground reads"
+  list.each(circles, fn(circle_id) {
+    assert has_square(grounds, circle_id)
+      as { "the square of circle " <> int.to_string(circle_id) <> " is read" }
+  })
+  // A circle whose ground file does not exist is no refusal: the receiver stands at the
+  // circle's own height, and the gaps say so.
+  let #(_, dropped) = square_of(13_029)
+  let assert Ok(without) =
+    content_terrain.grounds(
+      tables:,
+      rows:,
+      read: terrain_support.flat_reader_without(dropped: [
+        #(dropped / 128, dropped % 128),
+      ]),
+    )
+    as "a circle's missing ground file does not refuse the load"
+  assert !has_square(without, 13_029) as "the circle with no file has no square"
+  assert has_square(without, 19_369) as "the other circles keep theirs"
+  assert list.any(objective_spawn.gaps(), fn(entry) {
+    string.contains(entry.missing, "no ground file")
+  })
+    as "the gaps name the circles with no ground file"
 }

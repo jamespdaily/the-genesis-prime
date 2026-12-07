@@ -304,3 +304,14 @@ pub fn plant_import(database database: String, sha256 sha256: String) -> Nil {
       <> "', 77794, now()) on conflict (file) do update set sha256 = excluded.sha256",
   )
 }
+
+/// The creature count of one of the load's report lines, which ends `: creatures N, spawns M`.
+pub fn creatures_counted_in(line line: String) -> Int {
+  let assert Ok(#(_, counted)) = string.split_once(line, ": creatures ")
+    as { "the line counts creatures: " <> line }
+  let assert Ok(#(creatures, _)) = string.split_once(counted, ",")
+    as { "the count has creatures and spawns: " <> line }
+  let assert Ok(count) = int.parse(creatures)
+    as { "the creatures are a number: " <> line }
+  count
+}

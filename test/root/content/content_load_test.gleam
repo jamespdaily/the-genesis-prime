@@ -38,6 +38,7 @@ import genesis_prime/platform/readiness
 import genesis_prime/platform/socket/frame.{Frame}
 import genesis_prime/root/content/class_resource as content_class_resource
 import genesis_prime/root/content/content
+import genesis_prime/root/content/creature_auto_attack as content_creature_auto_attack
 import genesis_prime/root/content/creature_kind as content_creature_kind
 import genesis_prime/root/content/creature_names
 import genesis_prime/root/content/game_number as content_game_number
@@ -51,6 +52,7 @@ import genesis_prime/root/content/tutorial_quest as content_tutorial_quest
 import genesis_prime/root/content/vendor as content_vendor
 import genesis_prime/root/content/zone_welcome as content_zone_welcome
 import genesis_prime/shared/creature/creature_attack_guess
+import genesis_prime/shared/creature/creature_auto_attack.{type Row, Row}
 import genesis_prime/shared/creature/creature_kind
 import genesis_prime/shared/creature/creature_route_book.{SpawnRoute}
 import genesis_prime/shared/creature/creature_spawn
@@ -65,6 +67,7 @@ import genesis_prime/unit/movement/projector
 import gleam/dict
 import gleam/erlang/atom
 import gleam/erlang/process
+import gleam/float
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
@@ -747,6 +750,49 @@ pub fn the_load_places_a_collect_creature_in_a_world_that_holds_a_stored_row_tes
     as "a placed id is in the term"
 }
 
+/// The spawns of World 51 the load holds when the migrated database also holds these rows.
+fn world_51_after(
+  sql sql: String,
+) -> dict.Dict(spawn_id.SpawnId, creature_spawn.Spawn) {
+  let database = database_support.new_database(on: database_support.shared())
+  content_support.change(database:, sql:)
+  let #(loaded, key) = content_support.load(database:)
+  assert loaded == Ok(Nil) as "the database loads"
+  content_spawn.world(key:, world_id: 51).by_id
+}
+
+pub fn a_stored_row_of_another_source_wins_over_a_computed_receiver_stand_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Quest2 4961's receiver is Creature2 17946, and its circle (WorldLocation2 13029) is in
+  // World 51 at (5211.09961, -884.20428, -2336.36914). The migrated database holds no row of
+  // World 51: one row of a creature that serves no quest there makes the world a held one, and
+  // the load computes the receiver's stand at the circle. A row of the receiver itself, whose
+  // source is a retail record and not the world database, serves it, and the load computes no
+  // stand beside it.
+  let holding = row_in(world: 51, row: 1, creature: 73_464)
+  let retail =
+    "insert into spawn (source, entity_type, creature_id, world_id, area_id, x, y, z, rotation_x, rotation_y, rotation_z, display_info_id, outfit_info_id, faction_id, base_faction_id, active_prop_id, world_socket_id) values ('retail_record', 0, 17946, 51, 0, 0, 0, 0, 0, 0, 0, 27877, 0, 1441, 1441, 0, 0)"
+  let computed = world_51_after(sql: holding)
+  let assert [stand] =
+    list.filter(dict.values(computed), fn(one) {
+      one.creature_id == Creature2Id(17_946)
+    })
+    as "with no row of it the receiver stands once in World 51"
+  assert float.absolute_value(start_place.x(stand.place) -. 5211.09961) <. 0.01
+    as "at its circle's centre, x"
+  assert float.absolute_value(start_place.z(stand.place) -. -2336.36914) <. 0.01
+    as "at its circle's centre, z"
+  let served = world_51_after(sql: holding <> "; " <> retail)
+  let assert [stored] =
+    list.filter(dict.values(served), fn(one) {
+      one.creature_id == Creature2Id(17_946)
+    })
+    as "with a retail row of it the receiver stands once, and only once, in World 51"
+  assert start_place.x(stored.place) == 0.0
+    && start_place.z(stored.place) == 0.0
+    as "at the retail row's place, not at the circle"
+}
+
 pub fn the_load_puts_every_stored_and_placed_spawn_id_in_the_ids_term_test() -> Nil {
   use <- owned_test.run(10_000)
   // The migrated database holds the 27 Virtual Defense Daguns of World 3460; the load places
@@ -1256,12 +1302,12 @@ pub fn the_real_world_database_loaded_over_the_clients_whole_tables_gives_world_
   let content = world_content_support.world_content()
   let key = content.key
   let world = content_spawn.world(key:, world_id: 426)
-  assert dict.size(world.by_id) == 464
-    as "the creatures standing in World 426: 534 spawn rows of type 0, of which the selection starts 464"
-  assert dict.size(world.objects) == 207
-    as "the static objects standing in World 426: the 206 of the click objectives, and the one creature of a collect objective placed there"
-  assert set.size(content_spawn.loaded_spawns(key:).ids) == 79_916
-    as "the stored and placed spawns of every world: 79,896 before the Dominion places, the 6 more are the placed Dominion creatures, the 15 more are the creatures of the collect objectives a creature row links that no stored row serves, in a world that holds a stored row, and the one fewer is Pyrius Octavian's click row, which the kill row of the same quest serves"
+  assert dict.size(world.by_id) == 470
+    as "the creatures standing in World 426: 534 spawn rows of type 0, of which the selection starts 464, and the 6 receivers placed at their circles"
+  assert dict.size(world.objects) == 209
+    as "the static objects standing in World 426: the 206 of the click objectives, the one creature of a collect objective placed there, and the 2 receivers placed at their circles as static types"
+  assert set.size(content_spawn.loaded_spawns(key:).ids) == 80_168
+    as "the stored and placed spawns of every world: 79,896 before the Dominion places, the 6 more are the placed Dominion creatures, the 15 more are the creatures of the collect objectives a creature row links that no stored row serves, in a world that holds a stored row, the one fewer is Pyrius Octavian's click row, which the kill row of the same quest serves, and the 252 more are the receivers placed at their circles outside World 3460, one for each world, creature and circle, but none at a circle that lies within one circle's radius of another the creature stands at"
   assert set.size(content_spawn.reused_unit_objectives(key:)) == 894
     as "the objectives whose unit counts again: 864 of the unit objectives (types 5, 32, 12 and 23), and the 30 collect objectives of a count above 1 whose linked creatures are stored or placed fewer times than the count"
   let Manifest(spawn_sha256:, spawn_rows:, ..) = content.manifest
@@ -1512,13 +1558,35 @@ fn insert_retail_row(
   order order: Int,
   retired retired: Bool,
 ) -> Nil {
+  insert_import_row(
+    database:,
+    creature:,
+    spell4:,
+    order:,
+    source: "retail_record",
+    retired:,
+  )
+}
+
+/// One row of the creature_auto_attack table that an import wrote, of the source: a live
+/// one, or one a later run retired.
+fn insert_import_row(
+  database database: String,
+  creature creature: Int,
+  spell4 spell4: Int,
+  order order: Int,
+  source source: String,
+  retired retired: Bool,
+) -> Nil {
   let values =
     int.to_string(creature)
     <> ", "
     <> int.to_string(spell4)
     <> ", "
     <> int.to_string(order)
-    <> ", 'retail_record'"
+    <> ", '"
+    <> source
+    <> "'"
   content_support.change(database:, sql: case retired {
     False ->
       "insert into creature_auto_attack (creature_id, spell4_id, order_index, source) values ("
@@ -1640,7 +1708,7 @@ pub fn the_load_writes_no_look_share_guess_to_the_database_test() -> Nil {
 
 pub fn a_retail_row_retired_by_an_import_does_not_feed_the_look_share_test() -> Nil {
   use <- owned_test.run(60_000)
-  // `load_retail_record_auto_attacks.sql` leaves out the rows an import retired, so a retired
+  // `load_creature_auto_attacks_of_source.sql` leaves out the rows an import retired, so a retired
   // row is never one a creature's look-mates hold (the real databases hold none, so only a test
   // shows the path).
   let all_retired = database_support.new_database(on: database_support.shared())
@@ -1735,29 +1803,25 @@ fn load_logging(
   #(loaded, key, logged)
 }
 
-/// How many creatures the load's lines count as punching for this reason with no stored
-/// spawn: 0 when no line does.
+/// How many creatures the load's lines count for this reason with no stored spawn (as
+/// punching, except a creature that has an attack row of its own, which the report lists
+/// apart from the punches): 0 when no line does.
 fn punching_with_no_spawn(
   lines lines: List(String),
   reason reason: creature_attack_guess.Reason,
 ) -> Int {
+  let start = case reason {
+    creature_attack_guess.HasRow -> "attack guess, "
+    _ -> "attack guess, still punching, "
+  }
   let wanted =
-    "attack guess, still punching, "
+    start
     <> creature_attack_guess.describe_reason(reason:)
     <> ", with no stored spawn: "
   case list.find(lines, string.starts_with(_, wanted)) {
-    Ok(line) -> creatures_counted_in(line:)
+    Ok(line) -> content_support.creatures_counted_in(line:)
     Error(Nil) -> 0
   }
-}
-
-/// The creature count of one of the load's lines, which counts creatures, then spawns.
-fn creatures_counted_in(line line: String) -> Int {
-  let assert Ok(#(_, counted)) = string.split_once(line, "creatures ")
-  let assert Ok(#(creatures, _)) = string.split_once(counted, ",")
-    as "the line counts creatures, then spawns"
-  let assert Ok(count) = int.parse(creatures)
-  count
 }
 
 /// A stored spawn in world 22, the world of the kill objective 10256 whose marker is 40836
@@ -1797,7 +1861,7 @@ pub fn a_kill_placed_creature_with_a_family_weapon_loads_with_the_guess_test() -
 /// line does.
 fn never_striking_in(lines lines: List(String)) -> Int {
   list.filter(lines, string.starts_with(_, "attack guess, no strike"))
-  |> list.map(creatures_counted_in(line: _))
+  |> list.map(content_support.creatures_counted_in(line: _))
   |> int.sum
 }
 
@@ -2056,4 +2120,59 @@ pub fn a_refused_language_file_stops_the_load_with_the_reason_test() -> Nil {
   let assert Error(error) = loaded as "the load failed"
   assert string.contains(content.describe(error:), "does not start with XETL")
     as "the start's message says why"
+}
+
+pub fn the_attack_load_reads_a_by_name_row_and_the_look_share_reader_does_not_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Creature2 11710, 12487 and 12537 hold no row of any kind in a migrated database. 11710
+  // holds a live by-name row, 12487 a live retail record row and 12537 a by-name row an
+  // import retired.
+  let database = database_support.new_database(on: database_support.shared())
+  insert_import_row(
+    database:,
+    creature: 11_710,
+    spell4: 2605,
+    order: 0,
+    source: "retail_page_by_name",
+    retired: False,
+  )
+  insert_import_row(
+    database:,
+    creature: 12_487,
+    spell4: 2607,
+    order: 0,
+    source: "retail_record",
+    retired: False,
+  )
+  insert_import_row(
+    database:,
+    creature: 12_537,
+    spell4: 2605,
+    order: 0,
+    source: "retail_page_by_name",
+    retired: True,
+  )
+  let connection = content_support.connect(database:)
+  let of_the_three = fn(read: Result(List(Row), _)) {
+    let assert Ok(rows) = read as "the query ran"
+    list.filter(rows, fn(row) {
+      list.contains([11_710, 12_487, 12_537], row.creature_id)
+    })
+  }
+  assert of_the_three(content_creature_auto_attack.rows(db: connection))
+    == [
+      Row(creature_id: 11_710, spell4_id: 2605, order_index: 0),
+      Row(creature_id: 12_487, spell4_id: 2607, order_index: 0),
+    ]
+    as "the attack load reads the by-name row and the retail row, and not the retired one"
+  assert of_the_three(content_creature_auto_attack.retail_rows(db: connection))
+    == [Row(creature_id: 12_487, spell4_id: 2607, order_index: 0)]
+    as "the look share reads the retail record's row alone"
+  assert of_the_three(content_creature_auto_attack.by_name_rows(db: connection))
+    == [Row(creature_id: 11_710, spell4_id: 2605, order_index: 0)]
+    as "the by-name reader holds the live by-name row alone"
+  let #(loaded, key) = content_support.load(database:)
+  assert loaded == Ok(Nil) as "a database with a by-name row loads"
+  assert spells_of_load(key:, creature: 11_710) == [2605]
+    as "the creature the by-name row names strikes with it, as with a stored row"
 }
