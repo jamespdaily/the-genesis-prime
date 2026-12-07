@@ -157,14 +157,13 @@ pub fn create_requested(
   starting_credits starting_credits: Int,
   now now: Now,
 ) -> #(State, List(Effect)) {
-  let _ = now
   case character_creation.check(tables:, request:, starting_credits:) {
     Ok(character) -> #(Creating, [
       Ask(request: store.CreateCharacter(
         account_id:,
         character:,
         character_slots:,
-        saved_at_unix_ms: 0,
+        saved_at_unix_ms: step.unix_milliseconds(now:),
       )),
     ])
     Error(refusal) -> #(Resting, [

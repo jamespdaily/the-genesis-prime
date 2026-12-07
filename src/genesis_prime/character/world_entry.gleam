@@ -642,8 +642,10 @@ pub fn awaiting(state state: State) -> Awaiting {
 /// as used whose spawn the loaded world's `stored` spawns lost are dropped, and the entry's
 /// effects begin with one warning that lists them (`quest_log.without_lost_spawns`). The
 /// rested pool the character enters with is its saved pool and the time away `now` counts since
-/// the saved time of the load (`experience.accrued`), never a clock this machine or the database
-/// reads for it.
+/// the saved time of the load (`experience.accrued`), never a clock this machine reads for it.
+/// The saved time was written from a recorded clock by the create and by each save; only a
+/// character that existed before migration 0071 holds a time the database's clock set (the
+/// migration's moment, the least it was away).
 pub fn loaded(
   state state: State,
   answer answer: store.WorldAnswer,

@@ -300,6 +300,10 @@ pub type CreateCharacterRow {
 /// the start place the create gave (a world, a zone, a position and a facing),
 /// with the experience the create gave, the credits the create gave (no row when
 /// they are 0, the client's start value) and the values the create request gave.
+/// The character's first saved time ($23, Unix milliseconds) is the one the create was
+/// given, written as a save writes it (save_place.sql), by integer arithmetic from the
+/// epoch and never the column's default of the database's own now(): a recording holds
+/// the clock of the step that made the character, not the database's.
 /// It makes none, and gives no row, when the
 /// account already has as many characters as its slots. A name that another
 /// character holds in any case breaks the unique index on
@@ -332,6 +336,7 @@ pub fn create_character(
   arg_20: Float,
   arg_21: Int,
   arg_22: Int,
+  arg_23: Int,
 ) -> Result(pog.Returned(CreateCharacterRow), pog.QueryError) {
   let decoder = {
     use character_id <- decode.field(0, decode.int)
@@ -342,6 +347,10 @@ pub fn create_character(
 -- the start place the create gave (a world, a zone, a position and a facing),
 -- with the experience the create gave, the credits the create gave (no row when
 -- they are 0, the client's start value) and the values the create request gave.
+-- The character's first saved time ($23, Unix milliseconds) is the one the create was
+-- given, written as a save writes it (save_place.sql), by integer arithmetic from the
+-- epoch and never the column's default of the database's own now(): a recording holds
+-- the clock of the step that made the character, not the database's.
 -- It makes none, and gives no row, when the
 -- account already has as many characters as its slots. A name that another
 -- character holds in any case breaks the unique index on
@@ -351,13 +360,14 @@ with made as (
     account_id, name, gender, race_id, class_id, faction_id, level, path,
     world_id, world_zone_id, position_x, position_y, position_z,
     rotation_yaw, rotation_pitch, rotation_roll,
-    look_labels, look_values, bones, experience
+    look_labels, look_values, bones, experience, last_saved_at
   )
   select
     $1::bigint, $2::text, $3::int, $4::int, $5::int, $6::int, $17::int, $7::int,
     $12::int, $13::int, $14::real, $15::real, $16::real,
     $18::real, $19::real, $20::real,
-    $8::bigint[], $9::bigint[], $10::bigint[], $21::int
+    $8::bigint[], $9::bigint[], $10::bigint[], $21::int,
+    'epoch'::timestamptz + ($23::bigint::text || ' milliseconds')::interval
   where (select count(*) from character where account_id = $1::bigint) < $11::bigint
   returning character_id
 ),
@@ -390,6 +400,7 @@ select character_id from made;
   |> pog.parameter(pog.float(arg_20))
   |> pog.parameter(pog.int(arg_21))
   |> pog.parameter(pog.int(arg_22))
+  |> pog.parameter(pog.int(arg_23))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }
@@ -1133,10 +1144,11 @@ pub type LoadCharacterRow {
 /// same columns as the list, with the saved place and the saved health and
 /// experience (NULL when none was saved) and the bind point (0 when none was set, migration
 /// 0061), the rested pool and the time of the last save in Unix milliseconds
-/// (`saved_at_unix_ms`, the whole milliseconds of `last_saved_at`, which a save
-/// writes from the time it is given: the entry works out the time away from its own
-/// recorded clock and this time, so the database's clock never enters it; the load
-/// does not move `last_saved_at`), and the character taken by
+/// (`saved_at_unix_ms`, the whole milliseconds of `last_saved_at`, which the create
+/// and a save write from the time they are given: the entry works out the time away
+/// from its own recorded clock and this time, so the database's clock enters it only
+/// for a character that existed before migration 0071; the load does not move
+/// `last_saved_at`), and the character taken by
 /// this login: `session_epoch` is raised by one in the same statement, with
 /// `save_sequence` back to 0 for the new login, and the new epoch returned, so
 /// the login that read the character is the one that holds that epoch, and a
@@ -1214,10 +1226,11 @@ pub fn load_character(
 -- same columns as the list, with the saved place and the saved health and
 -- experience (NULL when none was saved) and the bind point (0 when none was set, migration
 -- 0061), the rested pool and the time of the last save in Unix milliseconds
--- (`saved_at_unix_ms`, the whole milliseconds of `last_saved_at`, which a save
--- writes from the time it is given: the entry works out the time away from its own
--- recorded clock and this time, so the database's clock never enters it; the load
--- does not move `last_saved_at`), and the character taken by
+-- (`saved_at_unix_ms`, the whole milliseconds of `last_saved_at`, which the create
+-- and a save write from the time they are given: the entry works out the time away
+-- from its own recorded clock and this time, so the database's clock enters it only
+-- for a character that existed before migration 0071; the load does not move
+-- `last_saved_at`), and the character taken by
 -- this login: `session_epoch` is raised by one in the same statement, with
 -- `save_sequence` back to 0 for the new login, and the new epoch returned, so
 -- the login that read the character is the one that holds that epoch, and a

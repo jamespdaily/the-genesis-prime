@@ -4,9 +4,11 @@
 //// - `priv/migrations/0071_character_rest_experience.sql`: a `rest_experience` column of 0 and a
 ////   `last_saved_at` column of the database's own `now()`, neither null, so a row that is older
 ////   than the columns holds an empty pool and counts its time away from the migration.
-//// - `load_character.sql`, `save_place.sql` and the store's contract in the doc comments of
-////   `CharacterLoaded.saved_at_unix_ms` and `SavePlace` (`genesis_prime/platform/store/store`):
-////   the load answers the time of the last save in Unix milliseconds and does not move it; the one
+//// - `load_character.sql`, `create_character.sql`, `save_place.sql` and the store's contract in
+////   the doc comments of `CharacterLoaded.saved_at_unix_ms`, `CreateCharacter` and `SavePlace`
+////   (`genesis_prime/platform/store/store`): the create writes the time it is given as the
+////   first time of the last save; the load answers the time of the last save in Unix
+////   milliseconds and does not move it; the one
 ////   fenced statement that saves the place writes the pool and the time it is given together, and
 ////   a save the fence refuses (an older login, or a save number not above the stored one) writes
 ////   neither.

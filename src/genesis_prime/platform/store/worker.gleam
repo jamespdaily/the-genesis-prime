@@ -40,10 +40,11 @@
 //// - **A bind is one statement** (save_bind_point.sql) after the character's row lock, fenced by
 ////   the epoch and the sequence as a save is; the load reads the bind point with the character
 ////   (load_character.sql).
-//// - **The time of a save is the caller's**: the save writes the Unix milliseconds it is given
-////   into `last_saved_at` and the load answers them (`saved_at_unix_ms`), without moving
-////   them, so the database's clock never enters the time away, which the entry counts from
-////   its own recorded clock.
+//// - **The time of a create and of a save is the caller's**: each writes the Unix milliseconds
+////   it is given into `last_saved_at` (create_character.sql, save_place.sql) and the load
+////   answers them (`saved_at_unix_ms`), without moving them, so the entry counts the time away
+////   on its own recorded clock. The database's clock set `last_saved_at` only for a character
+////   that existed before migration 0071.
 //// - **A delete and a rename are one statement each**, naming the account; a
 ////   rename also clears the character's mark, with the create's index and check.
 //// - **The probe** (genesis_prime/platform/readiness) runs `select 1`, then reads
@@ -1292,8 +1293,19 @@ fn select(
       ))
       Listed(characters:, account_currencies:)
     }
-    CreateCharacter(account_id:, character:, character_slots:, ..) ->
-      create_character(pool:, account_id:, character:, character_slots:)
+    CreateCharacter(
+      account_id:,
+      character:,
+      character_slots:,
+      saved_at_unix_ms:,
+    ) ->
+      create_character(
+        pool:,
+        account_id:,
+        character:,
+        character_slots:,
+        saved_at_unix_ms:,
+      )
       |> result.map(Created)
     DeleteCharacter(account_id:, character_id:) ->
       delete_character(pool:, account_id:, character_id:)
@@ -2095,6 +2107,7 @@ fn create_character(
   account_id account_id: AccountId,
   character character: NewCharacter,
   character_slots character_slots: Int,
+  saved_at_unix_ms saved_at_unix_ms: Int,
 ) -> Result(CreateAnswer, Nil) {
   let AccountId(account_id) = account_id
   let transaction = fn() {
@@ -2128,6 +2141,7 @@ fn create_character(
         start_place.facing(character.place).roll,
         character.experience,
         character.starting_credits,
+        saved_at_unix_ms,
       ))
       use Nil <- result.map(case made.rows {
         [row] ->

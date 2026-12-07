@@ -438,26 +438,18 @@ pub fn bind_point_and_sequence_of(
   pool pool: pog.Connection,
   character_id character_id: Int,
 ) -> #(Int, Int) {
-  int_pair_of(pool:, character_id:, select: "bind_point_id, save_sequence")
-}
-
-/// Two integers of the character's row, as a pair, read straight from the database: `select`
-/// names the two columns or expressions.
-fn int_pair_of(
-  pool pool: pog.Connection,
-  character_id character_id: Int,
-  select select: String,
-) -> #(Int, Int) {
   let assert Ok(returned) =
-    pog.query("select " <> select <> " from character where character_id = $1")
+    pog.query(
+      "select bind_point_id, save_sequence from character where character_id = $1",
+    )
     |> pog.parameter(pog.int(character_id))
     |> pog.returning({
-      use first <- decode.field(0, decode.int)
-      use second <- decode.field(1, decode.int)
-      decode.success(#(first, second))
+      use bind_point_id <- decode.field(0, decode.int)
+      use save_sequence <- decode.field(1, decode.int)
+      decode.success(#(bind_point_id, save_sequence))
     })
     |> pog.execute(pool)
-    as "the character's row was read"
+    as "the bind point row was read"
   let assert [row] = returned.rows as "the character exists"
   row
 }
@@ -471,10 +463,10 @@ pub fn machine_unix_ms() -> Int {
 }
 
 /// A load's answer with the time of its last save set to 0, after checking that time is within
-/// `limit` seconds of the machine's clock: the row of a test is made a moment before its load, and
-/// the database's clock (`last_saved_at` defaults to the insert's time) makes that moment a time no
-/// test can state exactly, so a whole-answer equality compares the rest and the bound checks this
-/// one. Any other answer is returned as it is.
+/// `limit` seconds of the machine's clock: the row of a test is made a moment before its load, with
+/// the machine's clock at that moment as its time (`create_saved_at`), a time no test can state
+/// exactly, so a whole-answer equality compares the rest and the bound checks this one. Any other
+/// answer is returned as it is.
 pub fn with_saved_time_near_now(
   answer answer: store.Answer,
   limit limit: Int,

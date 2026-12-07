@@ -640,7 +640,9 @@ pub fn the_fixture_keeps_the_saved_time_so_a_replay_counts_the_same_time_away_te
   insert_rows(source)
   // The first character was saved at a time with a millisecond part, the second at one with
   // microseconds past it, which the load's millisecond does not see; the third keeps the time
-  // its insert gave it. All are long before the replay applies the fixture.
+  // its insert gave it. The first two are fixed times that the moment the replay applies the
+  // fixture cannot equal, and the third is the source's insert moment, which is earlier than the
+  // apply's.
   run(
     source,
     "update character set last_saved_at = 'epoch'::timestamptz + '1800000123457 milliseconds'::interval where character_id = 1",

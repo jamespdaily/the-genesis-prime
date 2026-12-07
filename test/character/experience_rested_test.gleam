@@ -310,9 +310,9 @@ fn pool_away(
 
 pub fn an_entry_counts_the_time_away_from_the_recorded_clock_and_the_saved_time_test() -> Nil {
   use <- owned_test.run(60_000)
-  // Level 5's span is 1960 (6280 - 4320). The load answers 0 seconds since the last save, as a
-  // replay's database does (it applied the recorded rows a moment ago), so only the recorded
-  // `Now` and the saved time can give the time away.
+  // Level 5's span is 1960 (6280 - 4320). The rule reads only the recorded `Now` and the saved
+  // time, so those two alone give the time away, whatever clock this machine or the database
+  // holds.
   let now = world_entry_support.now()
   // Each row: the pool saved, the seconds the saved time is before the entry (negative: after
   // it), the pool the character enters with.
