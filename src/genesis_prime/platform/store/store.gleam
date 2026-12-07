@@ -595,6 +595,7 @@ pub type MoveRequest {
     character_id: CharacterId,
     session_epoch: SessionEpoch,
     save_sequence: Int,
+    saved_at_unix_ms: Int,
     place: Place,
     health: Option(Int),
     experience: Int,
@@ -744,6 +745,7 @@ pub type ItemsRequest {
     character_id: CharacterId,
     session_epoch: SessionEpoch,
     save_sequence: Int,
+    saved_at_unix_ms: Int,
     place: Place,
     health: Option(Int),
     experience: Int,
@@ -939,6 +941,7 @@ pub type WorldAnswer {
     tradeskills: List(HeldTradeskill),
     rest_experience: Int,
     seconds_since_save: Int,
+    saved_at_unix_ms: Int,
   )
   /// The account has no character with the id.
   NotTheAccounts

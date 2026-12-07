@@ -12,8 +12,8 @@
 ////   `priv/migrations/0024_character_currency.sql`, and of the character's action
 ////   slots in `priv/migrations/0049_character_action_slot.sql`.
 //// - The fixture's own contract in its module doc: the named accounts and their
-////   characters only, every column but `created_at` and a character's
-////   `last_saved_at`, ids kept as they were (they
+////   characters only, every column but `created_at`, a character's `last_saved_at` to the
+////   millisecond, ids kept as they were (they
 ////   are identity columns, so the inserts override them), each id sequence set
 ////   to where the live one stood (its last value and whether it had given one),
 ////   accounts before the characters that reference them, one transaction when
@@ -25,11 +25,15 @@
 import genesis_prime/platform/recording/fixture.{
   FileFailed, NoSuchAccount, StatementFailed,
 }
+import genesis_prime/platform/store/store.{
+  AccountId, CharacterLoaded, ForWorld, LoadCharacter, World,
+}
 import gleam/dynamic/decode
 import gleam/erlang/process
 import gleam/int
 import gleam/list
 import gleam/string
+import platform/store/account_store_support
 import pog
 import simplifile
 import support/database_support
@@ -40,8 +44,12 @@ import unitest
 
 /// A pool on a migrated database of the test's own.
 fn pool() -> pog.Connection {
+  pool_on(database_support.new_database(on: database_support.shared()))
+}
+
+/// A pool on the migrated database `database`.
+fn pool_on(database: String) -> pog.Connection {
   let shared = database_support.shared()
-  let database = database_support.new_database(on: shared)
   let assert Ok(started) =
     pog.start(database_support.config(
       for: shared.settings,
@@ -150,7 +158,7 @@ pub fn the_rows_of_the_named_accounts_written_and_applied_to_a_new_database_are_
     as "and the same as the database the fixture was written from"
 }
 
-pub fn the_fixtures_columns_are_the_tables_columns_but_the_time_columns_test() -> Nil {
+pub fn the_fixtures_columns_are_the_tables_columns_but_the_time_of_creation_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("registry")
   use folder <- recording_support.in_folder
@@ -186,12 +194,12 @@ pub fn the_fixtures_columns_are_the_tables_columns_but_the_time_columns_test() -
           source,
           "select column_name::text from information_schema.columns where table_schema = 'public' and table_name = '"
             <> table
-            <> "' and column_name not in ('created_at', 'last_saved_at') order by column_name",
+            <> "' and column_name <> 'created_at' order by column_name",
         )
         as {
           "the fixture keeps every column of "
           <> table
-          <> " but created_at and last_saved_at, the contract of its module doc"
+          <> " but created_at, the contract of its module doc"
         }
     },
   )
@@ -614,4 +622,51 @@ pub fn a_fixture_is_never_overwritten_and_a_missing_one_is_a_file_failure_test()
     fixture.apply(source, folder <> "/none.sql")
     as "a fixture that is not there cannot be applied"
   assert missing == folder <> "/none.sql"
+}
+
+/// The time of each character's last save in Unix milliseconds, as the load reads it
+/// (`load_character.sql`), in character id order.
+fn saved_times(pool: pog.Connection) -> List(String) {
+  query_texts(
+    pool,
+    "select floor(extract(epoch from last_saved_at) * 1000)::bigint::text from character order by character_id",
+  )
+}
+
+pub fn the_fixture_keeps_the_saved_time_so_a_replay_counts_the_same_time_away_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use folder <- recording_support.in_folder
+  let source = pool()
+  insert_rows(source)
+  // The first character was saved at a time with a millisecond part, the second at one with
+  // microseconds past it, which the load's millisecond does not see; the third keeps the time
+  // its insert gave it. All are long before the replay applies the fixture.
+  run(
+    source,
+    "update character set last_saved_at = 'epoch'::timestamptz + '1800000123457 milliseconds'::interval where character_id = 1",
+  )
+  run(
+    source,
+    "update character set last_saved_at = 'epoch'::timestamptz + '1800000000002999 microseconds'::interval where character_id = 2",
+  )
+  let recorded = saved_times(source)
+  assert list.take(recorded, 2) == ["1800000123457", "1800000000002"]
+    as "the source holds the times the test set, to the millisecond"
+  let path = path_in(folder)
+  assert fixture.write(source, path, ["genesis", "o'brien"]) == Ok(Nil)
+  let database = database_support.new_database(on: database_support.shared())
+  let target = pool_on(database)
+  assert fixture.apply(target, path) == Ok(Nil)
+  assert saved_times(target) == recorded
+    as "the replay's database holds each character's recorded time, not the moment it applied the fixture"
+  let store = account_store_support.start_store_in(database:, pool_size: 2)
+  let assert ForWorld(CharacterLoaded(saved_at_unix_ms:, ..)) =
+    account_store_support.ask(
+      store:,
+      request: World(LoadCharacter(AccountId(1), store.character_id(1), 0)),
+    )
+    as "the load finds the character the fixture applied"
+  assert saved_at_unix_ms == 1_800_000_123_457
+    as "and answers the recorded time, which a replay counts its time away from"
+  account_store_support.stop(store)
 }

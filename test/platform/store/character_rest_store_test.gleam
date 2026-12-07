@@ -5,15 +5,15 @@
 ////   `last_saved_at` column of the database's own `now()`, neither null, so a row that is older
 ////   than the columns holds an empty pool and counts its time away from the migration.
 //// - `load_character.sql`, `save_place.sql` and the store's contract in the doc comments of
-////   `CharacterLoaded.seconds_since_save` and `SavePlace` (`genesis_prime/platform/store/store`):
-////   the load answers the whole seconds from the last save to the database's own clock and does not
-////   move that time; the one fenced statement that saves the place writes the pool and the time
-////   together, and a save the fence refuses (an older login, or a save number not above the stored
-////   one) writes neither.
+////   `CharacterLoaded.saved_at_unix_ms` and `SavePlace` (`genesis_prime/platform/store/store`):
+////   the load answers the time of the last save in Unix milliseconds and does not move it; the one
+////   fenced statement that saves the place writes the pool and the time it is given together, and
+////   a save the fence refuses (an older login, or a save number not above the stored one) writes
+////   neither.
 //// - The marked guess that the time away is measured from the last save: bezgelor's design, which
-////   the client has no rule for (the issue's decisions).
+////   the client has no rule for.
 //// The bounds below leave room for the seconds a slow machine spends between the statements; a
-//// test never compares a time for equality.
+//// time the database made itself is never compared for equality.
 
 import genesis_prime/character/ability/limited_action_set
 import genesis_prime/platform/store/store.{
@@ -28,10 +28,17 @@ import tools/owned_test
 /// The seconds slower than the time asked for that a step may be, in these tests' bounds.
 const slack = 600
 
-/// What a load of the character gave: the epoch it raised, the pool and the seconds since the
-/// last save.
+/// The time a save of these tests is given, in Unix milliseconds, with a millisecond part that
+/// shows the time is kept to the millisecond.
+const given_time = 1_800_000_123_457
+
+/// The time of a save a fence refuses, which no load may answer.
+const refused_time = 1_900_000_000_000
+
+/// What a load of the character gave: the epoch it raised, the pool and the time of the last
+/// save in Unix milliseconds.
 type Loaded {
-  Loaded(epoch: SessionEpoch, rest_experience: Int, seconds_since_save: Int)
+  Loaded(epoch: SessionEpoch, rest_experience: Int, saved_at_unix_ms: Int)
 }
 
 fn loaded(
@@ -42,7 +49,7 @@ fn loaded(
   let assert ForWorld(store.CharacterLoaded(
     session_epoch:,
     rest_experience:,
-    seconds_since_save:,
+    saved_at_unix_ms:,
     ..,
   )) =
     account_store_support.ask(
@@ -50,17 +57,18 @@ fn loaded(
       request: World(LoadCharacter(account, store.character_id(character_id), 0)),
     )
     as "the account has the character"
-  Loaded(epoch: session_epoch, rest_experience:, seconds_since_save:)
+  Loaded(epoch: session_epoch, rest_experience:, saved_at_unix_ms:)
 }
 
-/// A save of the character holding this pool, under the login `epoch` and the save number
-/// `sequence`.
+/// A save of the character holding this pool, at `saved_at_unix_ms`, under the login `epoch` and
+/// the save number `sequence`.
 fn saved(
   store store: Store,
   account account: AccountId,
   character_id character_id: Int,
   epoch epoch: SessionEpoch,
   sequence sequence: Int,
+  saved_at_unix_ms saved_at_unix_ms: Int,
   rest_experience rest_experience: Int,
 ) -> store.MoveAnswer {
   let assert ForMove(answer) =
@@ -71,6 +79,7 @@ fn saved(
         character_id: store.character_id(character_id),
         session_epoch: epoch,
         save_sequence: sequence,
+        saved_at_unix_ms:,
         place: place_support.at(
           world_id: 3460,
           world_zone_id: 6009,
@@ -90,9 +99,15 @@ fn saved(
   answer
 }
 
-/// Whether `seconds` is at least `least` and less than `least` and the slack.
-fn near(seconds seconds: Int, least least: Int) -> Bool {
-  seconds >= least && seconds < least + slack
+/// Whether the time `saved_at_unix_ms` is `seconds_ago` seconds before the machine's clock, or
+/// up to the slack more.
+fn saved_ago(
+  saved_at_unix_ms saved_at_unix_ms: Int,
+  seconds_ago seconds_ago: Int,
+) -> Bool {
+  let away =
+    { account_store_support.machine_unix_ms() - saved_at_unix_ms } / 1000
+  away >= seconds_ago && away < seconds_ago + slack
 }
 
 pub fn a_character_saved_before_the_pool_existed_loads_with_an_empty_pool_test() -> Nil {
@@ -122,7 +137,7 @@ pub fn a_character_saved_before_the_pool_existed_loads_with_an_empty_pool_test()
   let held = loaded(store:, account:, character_id: mine)
   assert held.rest_experience == 0
     as "a character from before the pool existed loads with an empty pool"
-  assert near(held.seconds_since_save, least: 7200)
+  assert saved_ago(held.saved_at_unix_ms, seconds_ago: 7200)
     as "and its time away counts from the migration's time, two hours back"
   assert saved(
       store:,
@@ -130,6 +145,7 @@ pub fn a_character_saved_before_the_pool_existed_loads_with_an_empty_pool_test()
       character_id: mine,
       epoch: held.epoch,
       sequence: 1,
+      saved_at_unix_ms: given_time,
       rest_experience: 321,
     )
     == PlaceSaved
@@ -139,13 +155,13 @@ pub fn a_character_saved_before_the_pool_existed_loads_with_an_empty_pool_test()
   account_store_support.stop(store)
 }
 
-pub fn the_load_returns_the_seconds_since_the_last_save_from_the_database_clock_test() -> Nil {
+pub fn the_load_returns_the_time_of_the_last_save_as_the_save_was_given_it_test() -> Nil {
   use <- owned_test.run(60_000)
   let store = account_store_support.start_store(pool_size: 2)
   let #(account, mine, _) =
     account_store_support.two_characters(store:, class_id: 4)
   let first = loaded(store:, account:, character_id: mine)
-  assert first.seconds_since_save < slack
+  assert saved_ago(first.saved_at_unix_ms, seconds_ago: 0)
     as "a character made just now was last saved just now"
   account_store_support.set_saved_back(
     pool: store.pool,
@@ -153,39 +169,29 @@ pub fn the_load_returns_the_seconds_since_the_last_save_from_the_database_clock_
     seconds: 3600,
   )
   let again = loaded(store:, account:, character_id: mine)
-  assert near(again.seconds_since_save, least: 3600)
-    as "the load answers the whole seconds from the last save to the database's clock: an hour"
-  assert near(
-    account_store_support.rest_row_of(pool: store.pool, character_id: mine).1,
-    least: 3600,
-  )
+  assert saved_ago(again.saved_at_unix_ms, seconds_ago: 3600)
+    as "the load answers the time of the last save: an hour back"
+  let once_more = loaded(store:, account:, character_id: mine)
+  assert once_more.saved_at_unix_ms == again.saved_at_unix_ms
     as "the load did not move the time"
   assert saved(
       store:,
       account:,
       character_id: mine,
-      epoch: again.epoch,
+      epoch: once_more.epoch,
       sequence: 1,
+      saved_at_unix_ms: given_time,
       rest_experience: 100,
     )
     == PlaceSaved
     as "a save of the held login in the next save number is stored"
-  let #(pool, seconds) =
-    account_store_support.rest_row_of(pool: store.pool, character_id: mine)
-  assert seconds < slack
-    as "a save moves the last save to the database's own now"
-  assert pool == 100 as "and stores the pool beside it"
-  account_store_support.set_saved_back(
-    pool: store.pool,
-    character_id: mine,
-    seconds: 3600,
-  )
   assert saved(
       store:,
       account:,
       character_id: mine,
-      epoch: again.epoch,
+      epoch: once_more.epoch,
       sequence: 1,
+      saved_at_unix_ms: refused_time,
       rest_experience: 999,
     )
     == NothingSaved
@@ -196,14 +202,15 @@ pub fn the_load_returns_the_seconds_since_the_last_save_from_the_database_clock_
       character_id: mine,
       epoch: first.epoch,
       sequence: 2,
+      saved_at_unix_ms: refused_time,
       rest_experience: 999,
     )
     == NothingSaved
     as "a save of an older login is refused by the fence"
-  let #(pool, seconds) =
-    account_store_support.rest_row_of(pool: store.pool, character_id: mine)
-  assert near(seconds, least: 3600)
-    as "a refused save does not move the last save"
-  assert pool == 100 as "and does not change the pool"
+  let last = loaded(store:, account:, character_id: mine)
+  assert last.saved_at_unix_ms == given_time
+    as "the load answers the time the one stored save was given, to the millisecond, and no refused save moved it"
+  assert last.rest_experience == 100
+    as "and the pool beside it, which no refused save changed"
   account_store_support.stop(store)
 }

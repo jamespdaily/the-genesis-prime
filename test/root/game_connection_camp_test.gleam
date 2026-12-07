@@ -232,6 +232,7 @@ pub fn after_a_camp_a_play_request_enters_the_world_again_as_a_new_unit_with_the
             tradeskills: [],
             rest_experience: 0,
             seconds_since_save: 0,
+            saved_at_unix_ms: world_entry_support.saved_at_entry(),
           )),
         ),
       ),

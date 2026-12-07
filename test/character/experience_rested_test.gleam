@@ -20,24 +20,29 @@
 ////   level 1 creature against a level 1 player, 8 for level 3 against level 3, 6 for level 3
 ////   against level 4, and for level 48 (baseQuestXpPerLevel 71423) against level 49 at gap -1
 ////   71423 x 0.25 x 0.2 x 0.75 = 2678.
+//// - The client's pool word (`game+0x1688`) is written only by the entry's 0x25E and a kill's 0x1ac
+////   (`opcode.0x1ac.fields`: it takes the second value off the pool), so a level rise takes
+////   nothing else from the server's pool.
 //// - Guess, this project's own, marked: no pool unless the character was away more than 900
 ////   seconds, then the whole time away earns 5% of the level's span for each hour, at most 1.5
-////   spans (bezgelor's numbers, taken by Jim); the highest level earns nothing (no next level, no
-////   span); an amount rounds down in whole experience, and a rest part rounds to the nearest,
-////   half up, as the kill's own amount does; a level-up leaves the pool at most the new level's
-////   cap.
+////   spans (bezgelor's numbers); the highest level earns nothing (no next level, no span); an
+////   amount rounds down in whole experience, and a rest part rounds to the nearest, half up, as
+////   the kill's own amount does.
 
 import character/experience_support
+import character/world_entry_support
 import genesis_prime/character/character_frame
 import genesis_prime/character/experience.{
   type Credited, type Progress, Credited, LevelRose, Progress,
 }
 import genesis_prime/data/message/experience_gained.{ExperienceGained}
 import genesis_prime/data/message/player_character_state
+import genesis_prime/platform/step/step.{type Now, Now}
 import genesis_prime/platform/store/store
 import gleam/int
 import gleam/list
 import support/character_tables
+import support/connection_rule_support
 import support/game_connection_support as support
 import tools/owned_test
 
@@ -227,7 +232,7 @@ pub fn the_pool_is_saved_and_sent_in_0x25e_at_entry_test() -> Nil {
       in_character_select: support.in_select(),
       character: store.Character(..support.world_character(), level: 5),
       rest_experience: 500,
-      seconds_since_save: 3600,
+      seconds_away: 3600,
     )
   let assert [entered] =
     support.decoded(
@@ -243,8 +248,10 @@ pub fn the_pool_is_saved_and_sent_in_0x25e_at_entry_test() -> Nil {
   assert rest_experience == 598 as "the next save writes the pool back"
 }
 
-pub fn a_level_up_keeps_the_pool_within_the_new_levels_cap_test() -> Nil {
+pub fn a_level_up_spends_only_the_rest_part_of_the_pool_test() -> Nil {
   use <- owned_test.run(60_000)
+  // The client's pool changes only by the entry's 0x25E and the kill's rest part (0x1ac), so a
+  // level rise takes nothing else from the server's pool.
   // A level 49 player 4017 short of level 50's 26360090: a kill of a level 48 creature gives 2678
   // and a rest part of 1339, which together reach it exactly, so the stop at the highest level's
   // minimum does not cut the amount.
@@ -259,10 +266,14 @@ pub fn a_level_up_keeps_the_pool_within_the_new_levels_cap_test() -> Nil {
     )
   assert into_the_highest
     == Credited(
-      progress: Progress(experience: 26_360_090, level: 50, rest_experience: 0),
+      progress: Progress(
+        experience: 26_360_090,
+        level: 50,
+        rest_experience: 1661,
+      ),
       effects: [kill_of(base: 2678, rest: 1339), LevelRose(level: 50)],
     )
-    as "level 50 is the highest, which has no span and so a cap of 0: the 1661 left after the rest part is cut to 0"
+    as "the 1661 left after the rest part stays in the pool at the highest level, whose cap is 0"
   // A level 4 player 9 short of level 5's 4320: a kill of a level 3 creature gives 6 and a rest
   // part of 3, which together reach it. Level 5's cap is 2940, above what is left.
   let into_a_wider_level =
@@ -275,5 +286,110 @@ pub fn a_level_up_keeps_the_pool_within_the_new_levels_cap_test() -> Nil {
       progress: Progress(experience: 4320, level: 5, rest_experience: 997),
       effects: [kill_of(base: 6, rest: 3), LevelRose(level: 5)],
     )
-    as "a pool within the new level's cap keeps what the rest part left"
+    as "a pool under the new level's cap keeps what the rest part left"
+}
+
+/// The pool a level 5 character holding `saved_pool` enters with when its last save was
+/// `seconds_away` seconds before the entry at `now`.
+fn pool_away(
+  now now: Now,
+  saved_pool saved_pool: Int,
+  seconds_away seconds_away: Int,
+) -> Int {
+  world_entry_support.pool_on_entry(
+    level: 5,
+    saved_pool:,
+    saved_at_unix_ms: connection_rule_support.unix_ms_of_filetime(
+      filetime: now.filetime,
+    )
+      - seconds_away
+      * 1000,
+    now:,
+  )
+}
+
+pub fn an_entry_counts_the_time_away_from_the_recorded_clock_and_the_saved_time_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Level 5's span is 1960 (6280 - 4320). The load answers 0 seconds since the last save, as a
+  // replay's database does (it applied the recorded rows a moment ago), so only the recorded
+  // `Now` and the saved time can give the time away.
+  let now = world_entry_support.now()
+  // Each row: the pool saved, the seconds the saved time is before the entry (negative: after
+  // it), the pool the character enters with.
+  let rows = [
+    #(
+      0,
+      3660,
+      99,
+      "3,660 s earn 5% of the span an hour in whole experience: 1960 x 5 x 3660 / (100 x 3600) = 99.6, so 99",
+    ),
+    #(500, 3660, 599, "a pool held keeps what it held and gains the same 99"),
+    #(500, 900, 500, "900 s is the grace itself: the pool as it was"),
+    #(
+      500,
+      -3600,
+      500,
+      "a saved time after the entry is a negative time away, under the grace: the pool is unchanged",
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let #(saved_pool, seconds_away, expected, reason) = row
+    assert pool_away(now:, saved_pool:, seconds_away:) == expected
+      as {
+        "saved "
+        <> int.to_string(seconds_away)
+        <> " seconds before the entry: "
+        <> reason
+      }
+  })
+  // The same time away gives the same pool wherever the recorded clock stands: ten years later by
+  // the recorded clock, with the saved time as far before it as in the first row.
+  let ten_years_later =
+    Now(
+      monotonic_ms: 0,
+      filetime: now.filetime + 10 * 365 * 86_400 * 10_000_000,
+    )
+  assert pool_away(now: ten_years_later, saved_pool: 0, seconds_away: 3660)
+    == 99
+    as "the entry reads the recorded clock and the saved time, and no clock of the machine's"
+}
+
+pub fn a_pool_a_kill_spent_reaches_the_save_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // A level 3 character that left holding 500 and was saved at the moment of the entry enters
+  // with 500. A kill of a level 3 creature of Creature2 73464 gives 8 and a rest part of 4
+  // (the rows of `character_rows_c3_test`; f x 8 with f 0.5).
+  let #(state, taken) =
+    support.entered_after_rest(
+      in_character_select: support.in_select(),
+      character: store.Character(..support.world_character(), level: 3),
+      rest_experience: 500,
+      seconds_away: 0,
+    )
+  let assert [entered] =
+    support.decoded(
+      support.heard(taken, support.keyed()),
+      player_character_state.message_id,
+      player_character_state.decode,
+    )
+    as "the entry writes 0x25E once"
+  assert entered.rest_experience == 500
+    as "the entry sends the saved pool, no time having passed"
+  let #(state, taken) =
+    experience_support.credited(state:, creature_id: 73_464, level: 3)
+  assert experience_support.gains(taken)
+    == [
+      ExperienceGained(
+        experience: 12,
+        rest_experience_used: 4,
+        bonus_experience: 0,
+        source_kind: 2,
+        source_unit_id: experience_support.creature_unit_id,
+      ),
+    ]
+    as "the kill gives 8 and a rest part of 4 in all 12, which names 4 as taken from the pool"
+  let #(_, request) = experience_support.camped_saving(state:)
+  let store.SavePlace(rest_experience:, ..) = request
+  assert rest_experience == 496
+    as "the camp's save writes the pool the kill lowered, not the 500 the character entered with"
 }

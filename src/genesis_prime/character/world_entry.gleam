@@ -649,6 +649,7 @@ pub fn loaded(
   visibility visibility: Dict(Int, List(Prerequisite)),
   spawns spawns: LoadedSpawns,
   origin origin: Origin,
+  now _now: Now,
 ) -> Result(Loaded, Nil) {
   case state, answer {
     Loading(character_id:, ..), store.NotTheAccounts -> {
@@ -679,6 +680,7 @@ pub fn loaded(
         tradeskills:,
         rest_experience: saved_rest_experience,
         seconds_since_save:,
+        saved_at_unix_ms: _,
       )
     -> {
       let rest_experience =

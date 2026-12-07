@@ -16,10 +16,12 @@ import genesis_prime/platform/store/store.{
 import genesis_prime/platform/store/worker
 import gleam/dynamic/decode
 import gleam/erlang/process
+import gleam/int
 import gleam/list
 import gleam/otp/factory_supervisor
 import gleam/otp/static_supervisor as supervisor
 import gleam/string
+import gleam/time/timestamp
 import platform/readiness_support
 import pog
 import root/ask_support
@@ -422,19 +424,6 @@ pub fn bind_point_and_sequence_of(
   int_pair_of(pool:, character_id:, select: "bind_point_id, save_sequence")
 }
 
-/// The rest experience the character's row holds and the whole seconds from its last save to the
-/// database's own clock, as a pair, read straight from the database.
-pub fn rest_row_of(
-  pool pool: pog.Connection,
-  character_id character_id: Int,
-) -> #(Int, Int) {
-  int_pair_of(
-    pool:,
-    character_id:,
-    select: "rest_experience, floor(extract(epoch from now() - last_saved_at))::int",
-  )
-}
-
 /// Two integers of the character's row, as a pair, read straight from the database: `select`
 /// names the two columns or expressions.
 fn int_pair_of(
@@ -456,20 +445,31 @@ fn int_pair_of(
   row
 }
 
-/// A load's answer with its seconds since the last save set to 0, after checking they are
-/// below `limit`: the row of a test is made a moment before its load, and the database's clock
-/// (`last_saved_at` defaults to the insert's time) makes that moment a number of seconds that
-/// no test can state exactly, so a whole-answer equality compares the rest and the bound
-/// checks this one. Any other answer is returned as it is.
-pub fn with_time_away_below(
+/// The machine's clock now, in Unix milliseconds: the clock a test compares a time the database
+/// answers with, when the test can state it only to within the seconds a slow machine takes.
+pub fn machine_unix_ms() -> Int {
+  let #(seconds, nanoseconds) =
+    timestamp.to_unix_seconds_and_nanoseconds(timestamp.system_time())
+  seconds * 1000 + nanoseconds / 1_000_000
+}
+
+/// A load's answer with the time of its last save set to 0 (and its seconds since that save), after
+/// checking that time is within `limit` seconds of the machine's clock: the row of a test is made a
+/// moment before its load, and the database's clock (`last_saved_at` defaults to the insert's
+/// time) makes that moment a time no test can state exactly, so a whole-answer equality compares
+/// the rest and the bound checks this one. Any other answer is returned as it is.
+pub fn with_saved_time_near_now(
   answer answer: store.Answer,
   limit limit: Int,
 ) -> store.Answer {
   case answer {
-    ForWorld(CharacterLoaded(seconds_since_save:, ..) as loaded) -> {
-      assert seconds_since_save >= 0 && seconds_since_save < limit
-        as "the character was made a moment before its load, so the seconds from its last save to the database's clock are few"
-      ForWorld(CharacterLoaded(..loaded, seconds_since_save: 0))
+    ForWorld(CharacterLoaded(saved_at_unix_ms:, ..) as loaded) -> {
+      assert int.absolute_value(machine_unix_ms() - saved_at_unix_ms)
+        < limit * 1000
+        as "the character was made a moment before its load, so its last save is a few seconds from the machine's clock"
+      ForWorld(
+        CharacterLoaded(..loaded, saved_at_unix_ms: 0, seconds_since_save: 0),
+      )
     }
     other -> other
   }

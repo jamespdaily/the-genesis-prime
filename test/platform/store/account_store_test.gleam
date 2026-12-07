@@ -1085,7 +1085,7 @@ pub fn a_stored_character_with_world_0_loads_as_no_place_test() -> Nil {
     )
     == ForSelect(Listed(character_support.unequipped([character]), []))
     as "world 0 is no World row, which 0xAD needs (opcode.0xad), so the list reads no place"
-  assert account_store_support.with_time_away_below(
+  assert account_store_support.with_saved_time_near_now(
       answer: account_store_support.ask(
         store:,
         request: World(LoadCharacter(
@@ -1114,6 +1114,7 @@ pub fn a_stored_character_with_world_0_loads_as_no_place_test() -> Nil {
       tradeskills: [],
       rest_experience: 0,
       seconds_since_save: 0,
+      saved_at_unix_ms: 0,
     ))
     as "the load reads the same row the same way, and raises the epoch of a character made at 0 to 1"
   account_store_support.stop(store)
@@ -1183,7 +1184,7 @@ pub fn a_load_gives_the_accounts_character_with_its_saved_place_and_not_another_
       class_id: 12,
       path: 2,
     )
-  assert account_store_support.with_time_away_below(
+  assert account_store_support.with_saved_time_near_now(
       answer: account_store_support.ask(
         store:,
         request: World(LoadCharacter(account, store.character_id(mine), 0)),
@@ -1227,6 +1228,7 @@ pub fn a_load_gives_the_accounts_character_with_its_saved_place_and_not_another_
       tradeskills: [],
       rest_experience: 0,
       seconds_since_save: 0,
+      saved_at_unix_ms: 0,
     ))
     as "the row as character_support inserted it: the saved world, zone and position come with it, the epoch the load raised from 0 to 1, and no saved health: a character never saved enters at full health"
   assert account_store_support.ask(
@@ -1511,6 +1513,7 @@ fn save_progress(
       character_id: store.character_id(character_id),
       session_epoch: character_support.epoch(epoch),
       save_sequence: sequence,
+      saved_at_unix_ms: 0,
       place:,
       health:,
       experience:,
@@ -3283,6 +3286,7 @@ fn save_log(
       character_id: store.character_id(character_id),
       session_epoch: character_support.epoch(epoch),
       save_sequence: sequence,
+      saved_at_unix_ms: 0,
       place: place_facing(
         x: 10.0,
         y: 20.0,
@@ -5471,6 +5475,7 @@ fn turn_in_saving(
       character_id:,
       session_epoch: character_support.epoch(epoch),
       save_sequence: sequence,
+      saved_at_unix_ms: 0,
       place: place_facing(
         x: 10.0,
         y: 20.0,
@@ -7703,6 +7708,7 @@ fn save_sets_and_quests(
       character_id: store.character_id(character_id),
       session_epoch: character_support.epoch(epoch),
       save_sequence: sequence,
+      saved_at_unix_ms: 0,
       place:,
       health: None,
       experience: 0,

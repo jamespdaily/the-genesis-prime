@@ -621,6 +621,7 @@ fn items(
       character_id:,
       session_epoch:,
       save_sequence:,
+      saved_at_unix_ms:,
       place:,
       health:,
       experience:,
@@ -641,6 +642,7 @@ fn items(
         character_id:,
         session_epoch:,
         save_sequence:,
+        saved_at_unix_ms:,
         place:,
         health:,
         experience:,
@@ -674,6 +676,7 @@ fn turn_in_quest(
   character_id character_id: store.CharacterId,
   session_epoch session_epoch: store.SessionEpoch,
   save_sequence save_sequence: Int,
+  saved_at_unix_ms saved_at_unix_ms: Int,
   place place: Place,
   health health: Option(Int),
   experience experience: Int,
@@ -694,6 +697,7 @@ fn turn_in_quest(
       character_id:,
       session_epoch:,
       save_sequence:,
+      saved_at_unix_ms:,
       place:,
       health:,
       experience:,
@@ -1421,6 +1425,7 @@ fn save_place(
     character_id:,
     session_epoch:,
     save_sequence:,
+    saved_at_unix_ms: _,
     place:,
     health:,
     experience:,
@@ -1726,6 +1731,7 @@ fn load_character(
         }),
         rest_experience: row.rest_experience,
         seconds_since_save: row.seconds_since_save,
+        saved_at_unix_ms: 0,
       )
     }
     [] -> NotTheAccounts
