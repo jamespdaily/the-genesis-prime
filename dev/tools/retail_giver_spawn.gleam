@@ -101,14 +101,15 @@ pub type Outcome {
 }
 
 /// A creature standing in a world at a place a page gives: the quests it serves there, the
-/// page and the location it was read from, how many locations the page lists and the spawn row
-/// (its id 0: the table gives the id). The row's page address and capture are the page's.
+/// page and the location it was read from, the stand's mark (`location_mark` of the count of
+/// locations the page lists, derived once here) and the spawn row (its id 0: the table gives the
+/// id). The row's page address and capture are the page's.
 pub type Stand {
   Stand(
     quests: List(Int),
     page: Page,
     location: Location,
-    locations: Int,
+    mark: Option(Int),
     row: Row,
   )
 }
@@ -403,7 +404,7 @@ fn stand_of(
     quests: list.map(group, fn(candidate) { candidate.quest.id }),
     page: first.hit.page,
     location: first.hit.location,
-    locations: list.length(first.hit.page.locations),
+    mark: location_mark(locations: list.length(first.hit.page.locations)),
     row: spawn.creature_row(
       looks: inputs.looks,
       factions: inputs.factions,
@@ -429,16 +430,14 @@ pub fn quest_mark(
   quest_id quest_id: Int,
 ) -> Option(Int) {
   case list.find(stands, fn(stand) { list.contains(stand.quests, quest_id) }) {
-    Ok(stand) -> location_mark(locations: stand.locations)
+    Ok(stand) -> stand.mark
     Error(Nil) -> None
   }
 }
 
 /// The stands that carry a mark and the stands that do not.
 pub fn by_mark(stands stands: List(Stand)) -> #(List(Stand), List(Stand)) {
-  list.partition(stands, fn(stand) {
-    location_mark(locations: stand.locations) != None
-  })
+  list.partition(stands, fn(stand) { stand.mark != None })
 }
 
 /// The quests of the client's tables that a creature gives, with their zones' names: each
@@ -522,8 +521,7 @@ pub type Crowd {
 }
 
 /// One creature the plan stands at a place that another creature of the plan stands at too: its
-/// name text (trimmed), the world and place, the quests it serves there and how many locations
-/// its page lists.
+/// name text (trimmed), the world and place, the quests it serves there and its stand's mark.
 pub type Standing {
   Standing(
     creature_id: Int,
@@ -532,7 +530,7 @@ pub type Standing {
     x: Float,
     z: Float,
     quests: List(Int),
-    locations: Int,
+    mark: Option(Int),
   )
 }
 
@@ -658,7 +656,7 @@ fn stacked(inputs inputs: Inputs, places places: List(List(Stand))) -> Stacked {
         x: stand.row.x,
         z: stand.row.z,
         quests: stand.quests,
-        locations: stand.locations,
+        mark: stand.mark,
       )
     })
       |> list.sort(by: compare_standings),

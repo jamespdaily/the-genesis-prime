@@ -23,9 +23,9 @@ import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/string
 import tools/retail_giver_spawn.{
-  type Counts, type Crowd, type Namesakes, type Stacked, type Stand,
-  type Standing, type Why, MapNotTiedToOneWorld, NoGroundRead, NoPageOnTheMap,
-  NoZoneName, TwoGiverCreatures, TwoPositions,
+  type Crowd, type Namesakes, type Plan, type Stacked, type Stand, type Standing,
+  type Why, MapNotTiedToOneWorld, NoGroundRead, NoPageOnTheMap, NoZoneName,
+  TwoGiverCreatures, TwoPositions,
 }
 
 /// The label of the quests whose giver stands at the retail position, with the guess a mark
@@ -56,10 +56,11 @@ pub fn reason_label(why why: Why) -> String {
   }
 }
 
-/// The counts as the coverage output prints them, the standing quests split by the stands'
-/// marks: the stands marked a server guess (the page lists several locations) and the stands
-/// that are not.
-pub fn render(counts counts: Counts, stands stands: List(Stand)) -> String {
+/// The plan's counts as the coverage output prints them, the standing quests split by the
+/// stands' marks: the stands marked a server guess (the page lists several locations) and the
+/// stands that are not.
+pub fn render(plan plan: Plan) -> String {
+  let counts = retail_giver_spawn.counts(outcomes: plan.outcomes)
   let reasons = [
     #(reason_label(why: NoZoneName), counts.no_zone_name),
     #(reason_label(why: NoPageOnTheMap), counts.no_page_on_the_map),
@@ -82,7 +83,7 @@ pub fn render(counts counts: Counts, stands stands: List(Stand)) -> String {
           <> " quests a creature gives that no stored spawn row serves, by what the retail giver import does for each:",
         counted(standing),
       ],
-      mark_lines(stands:),
+      mark_lines(stands: plan.stands),
       list.map(reasons, counted),
     ]),
     "\n",
@@ -163,7 +164,5 @@ fn standing_line(standing: Standing) -> String {
   <> float.to_string(standing.z)
   <> ": quests "
   <> string.join(list.map(standing.quests, int.to_string), ", ")
-  <> mark_suffix(mark: retail_giver_spawn.location_mark(
-    locations: standing.locations,
-  ))
+  <> mark_suffix(mark: standing.mark)
 }

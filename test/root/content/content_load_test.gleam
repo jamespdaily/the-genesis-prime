@@ -93,7 +93,6 @@ import support/spell_tables
 import support/world_content_support
 import tools/log_capture
 import tools/owned_test
-import tools/retail_giver_import
 import unitest
 
 /// A spawn row of a creature the client has no row for, as the world database's
@@ -1308,21 +1307,10 @@ pub fn the_load_starts_the_written_rows_and_the_ids_grow_by_85_less_the_38_recei
   let ids_before = content_spawn.loaded_spawns(key: before.key).ids
   // The load over the same world database after the giver import has written its rows: the
   // counted stands (`retail_giver_support.first_position_stands`).
-  let text = retail_giver_support.jabbithole_text()
   let after =
-    world_content_support.world_content_after(fn(database) {
-      let assert Ok(_) =
-        retail_giver_import.run(
-          db: content_support.connect(database:),
-          text:,
-          file: retail_giver_support.page_file,
-          file_size: retail_giver_support.size_reader(text:),
-          context: retail_giver_support.real_context(),
-          mode: retail_giver_import.Write(accept_smaller: False),
-        )
-        as "the giver import runs over the world database's rows"
-      Nil
-    })
+    world_content_support.world_content_after(
+      retail_giver_support.write_the_real_record,
+    )
   let written =
     content_support.psql(
       database: after.database,

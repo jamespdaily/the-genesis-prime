@@ -362,9 +362,7 @@ fn incoming_of(stand: Stand) -> Incoming {
     row: stand.row,
     page_url: stand.page.url,
     captured: stand.page.captured,
-    location_guess_of: retail_giver_spawn.location_mark(
-      locations: stand.locations,
-    ),
+    location_guess_of: stand.mark,
   )
 }
 
@@ -603,13 +601,9 @@ pub fn report(
   dry_run dry_run: Bool,
 ) -> String {
   let stands = done.plan.stands
-  let #(marked, unmarked) = retail_giver_spawn.by_mark(stands:)
   let counts = done.counts
   let rows = [
-    giver_class.render(
-      counts: retail_giver_spawn.counts(outcomes: done.plan.outcomes),
-      stands:,
-    ),
+    giver_class.render(plan: done.plan),
     "",
     "Stands: "
       <> int.to_string(list.length(stands))
@@ -619,11 +613,7 @@ pub fn report(
         list.unique(list.map(stands, fn(stand) { stand.row.creature_id })),
       ),
     )
-      <> " creatures, each at the first location its page lists; "
-      <> int.to_string(list.length(marked))
-      <> " stands marked (a server guess, location 1 of N), "
-      <> int.to_string(list.length(unmarked))
-      <> " stands unmarked (the page lists one location)",
+      <> " creatures, each at the first location its page lists",
     giver_class.render_namesakes(namesakes: done.namesakes, list_all:),
     case dry_run {
       True -> "A dry run: nothing was written. The rows would be:"

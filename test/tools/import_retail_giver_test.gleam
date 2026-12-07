@@ -207,7 +207,7 @@ pub fn a_giver_name_matching_two_giver_creatures_in_the_zone_is_left_out_test() 
           x: support.page_x,
           z: support.page_z,
           quests: [support.quest_id],
-          locations: 1,
+          mark: None,
         ),
         Standing(
           creature_id: support.namesake,
@@ -216,7 +216,7 @@ pub fn a_giver_name_matching_two_giver_creatures_in_the_zone_is_left_out_test() 
           x: support.page_x,
           z: support.page_z,
           quests: [support.second_quest_id],
-          locations: 1,
+          mark: None,
         ),
       ],
     )
@@ -297,8 +297,8 @@ pub fn a_page_with_two_positions_is_left_out_test() -> Nil {
     plan_of(inputs: Inputs(..scene, pages: [support.anchor_page(), listed]))
   let assert [stand] = one_page.stands
     as "a page of two locations gives the giver one stand"
-  assert stand.location == first && stand.locations == 2
-    as "the stand is at the first location of the 2 the page lists"
+  assert stand.location == first && stand.mark == Some(2)
+    as "the stand is at the first location of the 2 the page lists, and is marked 2"
   assert jabbithole_location.position(page: listed) == Ok(first)
     as "the one function that chooses a page's place gives the first location listed"
 }
@@ -416,40 +416,40 @@ pub fn the_location_mark_of_a_stand_is_the_count_of_its_pages_locations_when_it_
       Location(map: "ALDERWOOD", x: 360.0, z: 420.0),
       Location(map: "ALDERWOOD", x: 370.0, z: 420.0),
     ])
-  // each row: the inputs, then each stand's world, quests, the locations its page lists and its mark
+  // each row: the inputs, then each stand's world, quests and mark, stated by hand
   let rows = [
     #(
       "a page of one location gives no mark",
       with_pages([support.giver_page_of(locations: 1)]),
-      [#(support.world, [support.quest_id], 1, None)],
+      [#(support.world, [support.quest_id], None)],
     ),
     #(
       "a page of two locations, the least a mark takes, gives mark 2",
       with_pages([support.giver_page_of(locations: 2)]),
-      [#(support.world, [support.quest_id], 2, Some(2))],
+      [#(support.world, [support.quest_id], Some(2))],
     ),
     #(
       "a page of three locations gives mark 3",
       with_pages([support.giver_page_of(locations: 3)]),
-      [#(support.world, [support.quest_id], 3, Some(3))],
+      [#(support.world, [support.quest_id], Some(3))],
     ),
     #("two quests at one place are one stand with one mark", two_quests, [
-      #(support.world, [support.quest_id, support.second_quest_id], 3, Some(3)),
+      #(support.world, [support.quest_id, support.second_quest_id], Some(3)),
     ]),
     #(
       "a creature on two maps has a mark for each stand",
       support.two_maps(first: 3, second: 2),
       [
-        #(support.world, [support.quest_id], 3, Some(3)),
-        #(support.second_world, [support.second_quest_id], 2, Some(2)),
+        #(support.world, [support.quest_id], Some(3)),
+        #(support.second_world, [support.second_quest_id], Some(2)),
       ],
     ),
     #(
       "a creature on two maps has no mark on the stand of its one-location page",
       support.two_maps(first: 1, second: 4),
       [
-        #(support.world, [support.quest_id], 1, None),
-        #(support.second_world, [support.second_quest_id], 4, Some(4)),
+        #(support.world, [support.quest_id], None),
+        #(support.second_world, [support.second_quest_id], Some(4)),
       ],
     ),
     #(
@@ -458,7 +458,7 @@ pub fn the_location_mark_of_a_stand_is_the_count_of_its_pages_locations_when_it_
         support.giver_page_of(locations: 3),
         support.giver_second_page_of(locations: 5),
       ]),
-      [#(support.world, [support.quest_id], 3, Some(3))],
+      [#(support.world, [support.quest_id], Some(3))],
     ),
     #(
       "and the other order gives the other count",
@@ -466,7 +466,7 @@ pub fn the_location_mark_of_a_stand_is_the_count_of_its_pages_locations_when_it_
         support.giver_second_page_of(locations: 5),
         support.giver_page_of(locations: 3),
       ]),
-      [#(support.world, [support.quest_id], 5, Some(5))],
+      [#(support.world, [support.quest_id], Some(5))],
     ),
     #(
       "two pages at two places stand no one and mark none",
@@ -481,8 +481,7 @@ pub fn the_location_mark_of_a_stand_is_the_count_of_its_pages_locations_when_it_
         #(
           stand.row.world_id,
           list.sort(stand.quests, by: int.compare),
-          stand.locations,
-          retail_giver_spawn.location_mark(locations: stand.locations),
+          stand.mark,
         )
       })
       |> list.sort(by: fn(a, b) { int.compare(a.0, b.0) })
@@ -490,7 +489,7 @@ pub fn the_location_mark_of_a_stand_is_the_count_of_its_pages_locations_when_it_
     list.each(row.2, fn(expected) {
       list.each(expected.1, fn(quest_id) {
         assert retail_giver_spawn.quest_mark(stands: plan.stands, quest_id:)
-          == expected.3
+          == expected.2
           as { row.0 <> ": the mark of quest " <> int.to_string(quest_id) }
       })
     })
@@ -511,20 +510,41 @@ pub fn the_location_mark_of_a_stand_is_the_count_of_its_pages_locations_when_it_
 
 pub fn the_import_report_counts_the_marked_and_the_unmarked_stands_of_a_done_run_test() -> Nil {
   use <- owned_test.run(60_000)
-  let stands_line = fn(done) {
+  let report_of = fn(inputs) {
+    retail_giver_import.report(
+      done: support.done_of(inputs:),
+      list_all: False,
+      dry_run: False,
+    )
+  }
+  let stands_line = fn(report: String) {
     let assert Ok(line) =
-      retail_giver_import.report(done:, list_all: False, dry_run: False)
-      |> string.split("\n")
+      string.split(report, "\n")
       |> list.find(string.starts_with(_, "Stands: "))
       as "the report has its stands line"
     line
   }
-  assert stands_line(support.done_of(inputs: support.mixed()))
-    == "Stands: 3 rows of 3 creatures, each at the first location its page lists; 2 stands marked (a server guess, location 1 of N), 1 stands unmarked (the page lists one location)"
-    as "two stands of a page of four locations are marked and the stand of a page of one is not"
-  assert stands_line(support.done_of(inputs: support.inputs()))
-    == "Stands: 1 rows of 1 creatures, each at the first location its page lists; 0 stands marked (a server guess, location 1 of N), 1 stands unmarked (the page lists one location)"
-    as "the scene's one-location page gives no marked stand"
+  let mixed = report_of(support.mixed())
+  assert stands_line(mixed)
+    == "Stands: 3 rows of 3 creatures, each at the first location its page lists"
+    as "the stands line counts the rows and the creatures, and not the marks"
+  assert string.contains(
+    mixed,
+    "  - marked (a server guess, location 1 of N): 3 quests, 2 stands\n  - unmarked (the page lists one location): 2 quests, 1 stands\n",
+  )
+    as "two stands of a page of four locations are marked and the stand of a page of one is not, in the giver line"
+  assert list.length(string.split(mixed, "(a server guess, location 1 of N)"))
+    == 2
+    as "and the split is printed once"
+  let scene = report_of(support.inputs())
+  assert stands_line(scene)
+    == "Stands: 1 rows of 1 creatures, each at the first location its page lists"
+    as "the scene's one-location page stands one row"
+  assert string.contains(
+    scene,
+    "  - marked (a server guess, location 1 of N): 0 quests, 0 stands\n  - unmarked (the page lists one location): 1 quests, 1 stands\n",
+  )
+    as "and gives no marked stand"
 }
 
 // ---------------------------------------------------------------- the writer
@@ -1092,10 +1112,7 @@ pub fn the_real_record_marks_103_quests_and_leaves_49_unmarked_test() -> Nil {
     as "the counted stands are marked and the rest are not"
   let counts =
     list.filter_map(marked_stands, fn(stand) {
-      option.to_result(
-        retail_giver_spawn.location_mark(locations: stand.locations),
-        Nil,
-      )
+      option.to_result(stand.mark, Nil)
     })
     |> list.sort(by: int.compare)
   assert list.first(counts) == Ok(support.first_position_least_locations)
