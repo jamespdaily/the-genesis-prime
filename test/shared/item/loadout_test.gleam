@@ -830,7 +830,9 @@ fn warrior_167_in(rows rows: fixture_tables.Rows) -> Loadout {
 }
 
 /// The client's rows with these displays added, each a copy of ItemDisplay row
-/// 3838 with an id of its own.
+/// 3838 with an id of its own. The ids the tests give are above every id the client's
+/// ItemDisplay table holds (its highest is 12,275, read from the table's lookup), so a
+/// fixture that gains real rows never holds one.
 fn with_displays(
   rows rows: fixture_tables.Rows,
   displays displays: List(Int),
@@ -843,32 +845,32 @@ fn with_displays(
 pub fn a_changed_item_display_source_entry_changes_the_visual_of_its_item_test() -> Nil {
   use <- owned_test.run(60_000)
   // ItemDisplaySourceEntry 4535 (source 75, type 15, levels 1 to 3) gives the
-  // display 3838; it is edited to 3999, a display of its own.
+  // display 3838; it is edited to 99999, a display of its own.
   let loadout =
     warrior_167_in(
       rows: changed(
-        rows: with_displays(rows: fixture_tables.rows(), displays: [3999]),
+        rows: with_displays(rows: fixture_tables.rows(), displays: [99_999]),
         table: "ItemDisplaySourceEntry",
         id: 4535,
-        with: [#("itemDisplayId", Integer(3999))],
+        with: [#("itemDisplayId", Integer(99_999))],
       ),
     )
   assert worn_of(loadout:)
-    == [#(1, 3999), #(2, 3840), #(4, 530), #(5, 3841), #(6, 3839), #(20, 119)]
-    as "0x140444130: the chest 81359 (source 75, type 15) takes the display of the entry's row, here 3999, and no other piece changes"
+    == [#(1, 99_999), #(2, 3840), #(4, 530), #(5, 3841), #(6, 3839), #(20, 119)]
+    as "0x140444130: the chest 81359 (source 75, type 15) takes the display of the entry's row, here 99999, and no other piece changes"
 }
 
 pub fn the_entry_whose_levels_hold_the_items_power_level_gives_its_display_test() -> Nil {
   use <- owned_test.run(60_000)
   // Entry 4535 holds levels 1 to 3 and the display 3838; it is edited to give
-  // 3998, and an entry 9001 of the same source and type is added with levels 3
+  // 99998, and an entry 9001 of the same source and type is added with levels 3
   // to 5 and the display 3838.
-  let rows = with_displays(rows: fixture_tables.rows(), displays: [3998])
+  let rows = with_displays(rows: fixture_tables.rows(), displays: [99_998])
   let first_holds =
     warrior_167_in(
       rows: rows
       |> changed(table: "ItemDisplaySourceEntry", id: 4535, with: [
-        #("itemDisplayId", Integer(3998)),
+        #("itemDisplayId", Integer(99_998)),
       ])
       |> added(table: "ItemDisplaySourceEntry", copy_of: 4535, id: 9001, with: [
         #("itemMinLevel", Integer(3)),
@@ -876,7 +878,7 @@ pub fn the_entry_whose_levels_hold_the_items_power_level_gives_its_display_test(
         #("itemDisplayId", Integer(3838)),
       ]),
     )
-  assert list.first(worn_of(loadout: first_holds)) == Ok(#(1, 3998))
+  assert list.first(worn_of(loadout: first_holds)) == Ok(#(1, 99_998))
     as "0x140444130: the item's power level is 2, which levels 1 to 3 hold and 3 to 5 do not"
   let second_holds =
     warrior_167_in(
@@ -888,7 +890,7 @@ pub fn the_entry_whose_levels_hold_the_items_power_level_gives_its_display_test(
         with: [],
       )
       |> changed(table: "ItemDisplaySourceEntry", id: 4535, with: [
-        #("itemDisplayId", Integer(3998)),
+        #("itemDisplayId", Integer(99_998)),
         #("itemMinLevel", Integer(3)),
         #("itemMaxLevel", Integer(5)),
       ]),
@@ -899,19 +901,19 @@ pub fn the_entry_whose_levels_hold_the_items_power_level_gives_its_display_test(
 
 pub fn an_item_with_a_display_of_its_own_is_drawn_with_it_test() -> Nil {
   use <- owned_test.run(60_000)
-  // Item2 81359 (the chest) holds the display 0; it is edited to 3996, a display
+  // Item2 81359 (the chest) holds the display 0; it is edited to 99996, a display
   // of its own.
   let loadout =
     warrior_167_in(
       rows: changed(
-        rows: with_displays(rows: fixture_tables.rows(), displays: [3996]),
+        rows: with_displays(rows: fixture_tables.rows(), displays: [99_996]),
         table: "Item2",
         id: 81_359,
-        with: [#("itemDisplayId", Integer(3996))],
+        with: [#("itemDisplayId", Integer(99_996))],
       ),
     )
   assert worn_of(loadout:)
-    == [#(1, 3996), #(2, 3840), #(4, 530), #(5, 3841), #(6, 3839), #(20, 119)]
+    == [#(1, 99_996), #(2, 3840), #(4, 530), #(5, 3841), #(6, 3839), #(20, 119)]
     as "opcode.0x262.worn_visuals: an Item2 itemDisplayId that is not 0 is the display, and the source's entries are not looked at"
 }
 
