@@ -97,8 +97,8 @@ pub fn all() -> List(ColumnSign) {
     ColumnSign(
       table: "Creature2",
       column: "tradeSkillIdTrainer",
-      sign: Unread,
-      evidence: "the spawns read only a creature's level, faction, display group and the ids and multipliers of its Base Health (genesis_prime/shared/creature/spawn); no rule reads tradeSkillIdTrainer, which holds a value with bit 31 set in some rows",
+      sign: Signed,
+      evidence: "0x14065efc0 (the client's list of a trainer's tradeskills) reads the column as a signed int: 0 gives nothing and -1 lists every tradeskill with neither the hobby nor the learned-at-once flag, and a positive value lists that one tradeskill (genesis_prime/character/tradeskill/tradeskill_trainer); the rows with bit 31 set hold -1",
     ),
     ColumnSign(
       table: "Creature2",

@@ -24,6 +24,7 @@ import genesis_prime/data/message/client_message.{type ClientMessage}
 import genesis_prime/data/message/create_character_carrier.{
   type CreateCharacterCarrier,
 }
+import genesis_prime/data/table/id.{TradeskillId}
 import genesis_prime/link/dropped
 import genesis_prime/link/intent/link
 import genesis_prime/link/intent/reader.{
@@ -31,6 +32,7 @@ import genesis_prime/link/intent/reader.{
 }
 import genesis_prime/platform/socket/client_refusal
 import genesis_prime/unit/intent/unit
+import gleam/option.{None, Some}
 import gleam/result
 
 /// What the list makes of a message that decoded.
@@ -240,6 +242,16 @@ fn taken(message message: ClientMessage) -> Taken {
       ByCharacter(character.Sale(vendor_sale.StackAsked(request:)))
     client_message.VendorSellJunk(message: request) ->
       ByCharacter(character.Sale(vendor_sale.JunkAsked(request:)))
+    client_message.TradeskillLearn(message: request) ->
+      ByCharacter(
+        character.TradeskillLearn(
+          learn: TradeskillId(request.learn_id),
+          replaced: case request.replaced_id {
+            0 -> None
+            replaced_id -> Some(TradeskillId(replaced_id))
+          },
+        ),
+      )
     client_message.Ping(..)
     | client_message.Pong(..)
     | client_message.CloseNotice(..)

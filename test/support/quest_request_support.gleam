@@ -33,6 +33,7 @@ pub fn standing() -> interaction_player.Player {
     race_id: RaceId(3),
     faction: player_faction.Exile,
     place: connection_support.entry_place(),
+    level: 1,
   )
 }
 

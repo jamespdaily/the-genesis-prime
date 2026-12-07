@@ -539,6 +539,7 @@ pub const unit_fact_features = [
   #("character/item/inventory", [0x0182, 0x017D, 0x0149]),
   #("character/vendor/vendor_purchase", [0x00BE, 0x00BB]),
   #("character/vendor/vendor_sale", [0x0166, 0x0167]),
+  #("character/tradeskill/tradeskill_trainer", [0x0857]),
   #("character/ability/limited_action_set", [0x00B1]),
 ]
 
@@ -1029,7 +1030,8 @@ pub fn no_decode_modules(owner owner: routing.Owner) -> List(String) {
       "connection/link_host", "connection/entry", "connection/dropped",
     ]
     routing.Character -> [
-      "character/chat/chat", "character/quest/quest", "connection/chat",
+      "character/chat/chat", "character/quest/quest",
+      "character/tradeskill/tradeskill_trainer", "connection/chat",
       "connection/dev_command",
     ]
     routing.CharacterAfterUnit -> [

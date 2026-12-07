@@ -137,6 +137,7 @@ fn window_after(
         race_id: id.RaceId(1),
         faction: player_faction.Dominion,
         place: connection_support.entry_place(),
+        level: 1,
       ),
       facts: facts_support.at(
         picture: vendor_support.picture_with_walker(gap: 1.0),

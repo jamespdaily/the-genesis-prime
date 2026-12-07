@@ -14,11 +14,14 @@
 ////   doubles, so the list names only the others. The table's flags column is at offset 32
 ////   (`TradeskillSchematic2.flags.0.counts`).
 //// - The committed rows (`table_rows -- TradeskillSchematic2` and `-- TradeskillTier`):
-////   TradeskillSchematic2 5599 is tradeskill 1 tier 1 flags 1; 5605 and 5606 are tradeskill 1
-////   tier 1 flags 0; 5617 is tradeskill 1 tier 2 flags 1; 5623 is tradeskill 1 tier 2 flags 0;
-////   5707 is tradeskill 12 tier 1 flags 1. TradeskillTier rows hold requiredXp 0 and 270 for the
-////   first two tiers of tradeskill 1, 0, 270 and 1710 for tradeskill 12, 0, 1200 and 4500 for 13,
-////   0, 25, 150, 640 and 2560 (twice) for 17, and 0 alone for 22; none for 99.
+////   TradeskillSchematic2 270 is tradeskill 16 tier 1 flags 9 (bit 0 and bit 3); 2955 is tradeskill
+////   16 tier 1 flags 0; 277 is tradeskill 16 tier 2 flags 0; 2966 is tradeskill 16 tier 2 flags 1;
+////   374 is tradeskill 17 tier 1 flags 1. These five rows were picked because no item they name
+////   has an item source, so the fixture holds no ItemDisplay row for them. TradeskillTier rows hold
+////   requiredXp 0, 450, 2160, 10800, 57600 and 109134 for tradeskill 16, 0 and 270 for the first
+////   two tiers of tradeskill 1, 0, 270 and 1710 for tradeskill 12, 0, 1200 and 4500 for 13, 0, 25,
+////   150, 640 and 2560 (twice) for 17, 0 at tier 1 and 2560 at tier 7 for 19, and 0 alone for 22;
+////   none for 99.
 //// - Marked guess: a book with no entry and no learned recipe sends no 0x856 (the client's list
 ////   is empty by default, and no retail capture or recording shows the message).
 //// - The bit array of the list is sent with one zero word for every 32 listed ids, since the
@@ -78,20 +81,12 @@ fn play(
   #(support.frames_of(effects:), character.tradeskills)
 }
 
-pub fn the_professions_list_holds_each_stored_entry_in_the_books_order_test() -> Nil {
+pub fn the_professions_list_is_one_frame_between_the_login_lists_and_the_quest_log_test() -> Nil {
   use <- owned_test.run(60_000)
   let book = [learning.held_active(1, 300), learning.held_inactive(12, 700)]
   let #(frames, _) = play(book:, recipes: [])
-  let assert [listing] = support.professions_lists(frames:)
+  assert list.length(support.professions_lists(frames:)) == 1
     as "a book of two entries sends one 0x856"
-  assert listing.professions == [record(1, 300, 1), record(12, 700, 0)]
-    as "both entries, in the book's order, with the experience as stored and the active word 1 and 0"
-  assert listing.learned_schematic2_ids == []
-    as "no recipe is learned, so none is listed"
-  assert listing.discovered == [] as "the discovered list is sent empty"
-  assert listing.flag_words == [] as "no listed id needs a flag word"
-  assert listing.relearn_seconds == 0
-    as "the cooldown word is 0, which clears the timer"
   let ids = list.map(frames, fn(frame) { frame.message_id })
   assert list.drop_while(ids, fn(id) { id != 0x03A6 }) |> list.take(3)
     == [0x03A6, message_0x856, 0x035F]
@@ -99,27 +94,39 @@ pub fn the_professions_list_holds_each_stored_entry_in_the_books_order_test() ->
   let #(frames, _) = play(book: [], recipes: [])
   assert support.professions_lists(frames:) == []
     as "a character with no entry and no recipe is sent no 0x856 (a marked guess)"
-  let #(frames, _) = play(book: [], recipes: [5605])
-  let assert [listing] = support.professions_lists(frames:)
-    as "a recipe with no entry is still listed: the client makes an entry for a listed id"
-  assert listing.professions == []
-  assert listing.learned_schematic2_ids == [5605]
 }
 
-/// The tier the client holds for a record it read from 0x856: the number of leading
-/// TradeskillTier rows of the record's tradeskill whose requiredXp is at most its experience
-/// (`0x1405e4cd0`), read as 0 when the record's active word has bit 0 clear (`0x14049f0f0`).
+/// The tier the client holds for a record it read from 0x856. The client fills a tier map of the
+/// record's tradeskill by the rows' tier column (a tier from 1 to 10 takes its row's requiredXp,
+/// `0x1405bcf90`), so a tier no row names holds 0; its tier is the number of leading tiers, up to
+/// the highest named, whose requiredXp is at most the experience (`0x1405e4cd0`), read as 0 when the
+/// record's active word has bit 0 clear (`0x14049f0f0`).
 fn client_tier(
   record record: ProfessionEntry,
   tables tables: table_store.Tables,
 ) -> Int {
   case int.bitwise_and(record.active, 1) {
     0 -> 0
-    _ ->
-      tradeskill_tier.all(tables)
-      |> list.filter(fn(row) { row.trade_skill_id == record.tradeskill_id })
-      |> list.take_while(fn(row) { row.required_xp <= record.experience })
+    _ -> {
+      let rows =
+        tradeskill_tier.all(tables)
+        |> list.filter(fn(row) {
+          row.trade_skill_id == record.tradeskill_id
+          && row.tier >= 1
+          && row.tier <= 10
+        })
+      let required_xp =
+        list.fold(rows, dict.new(), fn(map, row) {
+          dict.insert(map, row.tier, row.required_xp)
+        })
+      let highest =
+        list.fold(rows, 0, fn(highest, row) { int.max(highest, row.tier) })
+      int.range(from: highest, to: 0, with: [], run: list.prepend)
+      |> list.take_while(fn(tier) {
+        dict.get(required_xp, tier) |> result.unwrap(0) <= record.experience
+      })
       |> list.length
+    }
   }
 }
 
@@ -164,6 +171,21 @@ pub fn a_relog_measures_the_same_tier_in_the_client_and_the_server_test() -> Nil
         <> name
       }
   })
+  // Tradeskill 19 (Fishing) has rows for tier 1 (requiredXp 0) and tier 7 (2560) only, and the
+  // client's tier map holds 0 for tiers 2 to 6: at 0 experience it reads 6, at 2560 it reads 7.
+  // The server counts the leading rows instead (a stated gap of `tradeskill_book.gaps`), so only
+  // the client's reading is asserted.
+  list.each([#(0, 6), #(2560, 7)], fn(pair) {
+    let #(experience, by_hand) = pair
+    assert client_tier(record: record(19, experience, 1), tables:) == by_hand
+      as {
+        "the client reads tier "
+        <> int.to_string(by_hand)
+        <> " for tradeskill 19 at "
+        <> int.to_string(experience)
+        <> " experience"
+      }
+  })
 }
 
 type Row {
@@ -175,24 +197,24 @@ type Row {
   )
 }
 
-/// The ids of the 30 rows the 33-recipe case adds, which no row of the client's table holds.
+/// The ids of the 31 rows the 33-recipe case adds, which no row of the client's table holds.
 fn added_ids() -> List(Int) {
-  int.range(from: 900_030, to: 900_000, with: [], run: list.prepend)
+  int.range(from: 900_031, to: 900_000, with: [], run: list.prepend)
 }
 
-/// The rows with 30 more TradeskillSchematic2 rows, each a copy of 5605 (tradeskill 1, tier 1,
+/// The rows with 31 more TradeskillSchematic2 rows, each a copy of 2955 (tradeskill 16, tier 1,
 /// flags 0) under a new id: the rule reads only the tradeskill, the tier and the flags.
-fn rows_with_thirty_more() -> fixture_tables.Rows {
+fn rows_with_thirty_one_more() -> fixture_tables.Rows {
   list.fold(added_ids(), fixture_tables.rows(), fn(rows, id) {
     let assert Ok(rows) =
       fixture_tables.add(
         rows:,
         table: "TradeskillSchematic2",
-        copy_of: 5605,
+        copy_of: 2955,
         id:,
         with: [],
       )
-      as "the fixture holds row 5605 and no row of the added ids"
+      as "the fixture holds row 2955 and no row of the added ids"
     rows
   })
 }
@@ -227,65 +249,77 @@ fn assert_listed(row row: Row, tables tables: table_store.Tables) -> Nil {
 pub fn the_login_list_names_only_the_learned_recipes_whose_flags_bit_0_is_clear_test() -> Nil {
   use <- owned_test.run(60_000)
   let tables = character_tables.shared()
-  list.each([5599, 5605, 5606, 5617, 5623, 5707], fn(id) {
+  list.each([270, 2955, 277, 2966, 374], fn(id) {
     fixture_tables.root(table: "TradeskillSchematic2", id:)
   })
   list.each(
     [
       Row(
-        book: [learning.held_active(1, 0)],
-        learned: [5606, 5599, 5605],
-        listed: [5605, 5606],
-        why: "5599 has flags 1 and tier 1, at most the measured tier 1: the client adds it, so it is left out; the two with flags 0 are listed, lowest id first",
+        book: [learning.held_active(16, 0)],
+        learned: [2955, 270, 277],
+        listed: [277, 2955],
+        why: "270 has flags 9 (bit 0 set) and tier 1, at most the measured tier 1: the client adds it, so it is left out; the two with flags 0 are listed, lowest id first, whatever their tier",
       ),
       Row(
-        book: [learning.held_active(1, 0)],
-        learned: [5617],
-        listed: [5617],
-        why: "5617 has flags 1 but tier 2, above the measured tier 1: the client does not add it, so it is listed",
+        book: [learning.held_active(16, 0)],
+        learned: [2966],
+        listed: [2966],
+        why: "2966 has flags 1 but tier 2, above the measured tier 1: the client does not add it, so it is listed",
       ),
       Row(
-        book: [learning.held_active(1, 270)],
-        learned: [5617, 5623],
-        listed: [5623],
-        why: "at 270 experience the measured tier is 2: 5617 is added by the client and left out, 5623 has flags 0",
+        book: [learning.held_active(16, 450)],
+        learned: [2966, 277],
+        listed: [277],
+        why: "at 450 experience the measured tier is 2: 2966 is added by the client and left out, 277 has flags 0",
       ),
       Row(
-        book: [learning.held_inactive(1, 0)],
-        learned: [5599, 5605],
-        listed: [5605],
+        book: [learning.held_inactive(16, 0)],
+        learned: [270, 2955],
+        listed: [2955],
         why: "an inactive entry is walked the same way: the client ignores the active word",
       ),
       Row(
-        book: [learning.held_active(1, 0)],
+        book: [learning.held_active(16, 0)],
         learned: [],
         listed: [],
         why: "a character with no learned recipes sends a zero count",
       ),
       Row(
-        book: [learning.held_active(1, 0)],
-        learned: [5707],
-        listed: [5707],
-        why: "5707 has flags 1 but its tradeskill 12 has no entry in the book: the client walks only the tradeskills of the records, so it is listed",
+        book: [learning.held_active(16, 0)],
+        learned: [374],
+        listed: [374],
+        why: "374 has flags 1 but its tradeskill 17 has no entry in the book: the client walks only the tradeskills of the records, so it is listed",
       ),
       Row(
-        book: [learning.held_active(1, 0)],
-        learned: [5605, 99_999_999],
-        listed: [5605],
+        book: [learning.held_active(16, 0)],
+        learned: [2955, 99_999_999],
+        listed: [2955],
         why: "an id with no TradeskillSchematic2 row is skipped by the client, so it is not sent",
+      ),
+      Row(
+        book: [learning.held_active(1, 300), learning.held_inactive(12, 700)],
+        learned: [],
+        listed: [],
+        why: "the records are the book's entries in its order, with the experience as stored and the active word 1 and 0",
+      ),
+      Row(
+        book: [],
+        learned: [2955],
+        listed: [2955],
+        why: "a recipe with no entry is still listed: the client makes an entry for a listed id",
       ),
     ],
     assert_listed(_, tables:),
   )
-  // 33 listed ids need two flag words: the three real rows with flags 0, and 30 copies of 5605.
-  let thirty_three = list.append([5605, 5606, 5623], added_ids())
+  // 33 listed ids need two flag words: the two real rows with flags 0, and 31 copies of 2955.
+  let thirty_three = list.append([2955, 277], added_ids())
   fixture_tables.on_rows(
-    rows: rows_with_thirty_more(),
+    rows: rows_with_thirty_one_more(),
     reaching: [],
     body: fn(tables) {
       assert_listed(
         row: Row(
-          book: [learning.held_active(1, 4_294_967_295)],
+          book: [learning.held_active(16, 4_294_967_295)],
           learned: thirty_three,
           listed: list.sort(thirty_three, int.compare),
           why: "33 recipes with flags 0 are all listed, lowest id first, and need two flag words",

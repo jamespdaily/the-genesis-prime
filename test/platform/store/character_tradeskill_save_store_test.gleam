@@ -12,12 +12,11 @@
 //// A save does not raise the epoch, a load does, so the rows are read straight from the table.
 
 import genesis_prime/platform/store/store.{
-  type AccountId, AccountId, ForTradeskills, HeldTradeskill, SaveTradeskills,
-  Tradeskills, TradeskillsAlreadyStored, TradeskillsNotHeld, TradeskillsRefused,
+  type AccountId, AccountId, ForTradeskills, SaveTradeskills, Tradeskills,
+  TradeskillsAlreadyStored, TradeskillsNotHeld, TradeskillsRefused,
   TradeskillsSaved,
 }
 import genesis_prime/platform/store/worker
-import gleam/dynamic/decode
 import gleam/list
 import platform/store/account_store_support.{type Store}
 import pog
@@ -71,20 +70,7 @@ fn rows_of(
   store store: Store,
   character_id character_id: Int,
 ) -> List(store.HeldTradeskill) {
-  let assert Ok(returned) =
-    pog.query(
-      "select tradeskill_id, experience, active from character_tradeskill where character_id = $1 order by 1",
-    )
-    |> pog.parameter(pog.int(character_id))
-    |> pog.returning({
-      use tradeskill_id <- decode.field(0, decode.int)
-      use experience <- decode.field(1, decode.int)
-      use active <- decode.field(2, decode.bool)
-      decode.success(HeldTradeskill(tradeskill_id:, experience:, active:))
-    })
-    |> pog.execute(store.pool)
-    as "the table is there to read"
-  returned.rows
+  account_store_support.tradeskills_of(pool: store.pool, character_id:)
 }
 
 /// A row planted straight in the table, so a save finds it.

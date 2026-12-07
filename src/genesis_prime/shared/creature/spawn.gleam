@@ -2328,8 +2328,9 @@ fn left_out_for(
 /// Whether the creature is a tradeskill station or links to a taxi or an instance portal:
 /// the columns the client reads for a unit's services, which wait for their own systems.
 /// A creature that trains a class or a tradeskill (`trainerClassIdMask`,
-/// `tradeSkillIdTrainer`) is no service link: it starts, a server choice (approved 2026-12-06),
-/// and a click on it is answered by no step yet (`interaction.gaps`). A bind point is no
+/// `tradeSkillIdTrainer`) is no service link: it starts, a server choice (approved 2026-12-06).
+/// A click on a tradeskill trainer opens its window (`interaction`); a click on a class trainer
+/// is answered by no step yet (`interaction.gaps`). A bind point is no
 /// service link either: a Transmat Terminal is a unit of type 19 with its own cast
 /// (`bind_creature`).
 fn has_service_link(row: Creature2) -> Bool {
