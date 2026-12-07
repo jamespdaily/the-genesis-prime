@@ -82,6 +82,7 @@ import genesis_prime/data/message/player_health.{type PlayerHealth}
 import genesis_prime/data/message/player_path.{type PlayerPath}
 import genesis_prime/data/message/pong.{type Pong}
 import genesis_prime/data/message/premium_tier.{type PremiumTier}
+import genesis_prime/data/message/professions_list.{type ProfessionsList}
 import genesis_prime/data/message/quest_log.{type QuestLog}
 import genesis_prime/data/message/quest_objective_progress.{
   type QuestObjectiveProgress,
@@ -281,6 +282,7 @@ pub type ServerMessage {
   BindPoint(message: BindPoint)
   SchematicLearned(message: SchematicLearned)
   TradeskillUpdate(message: TradeskillUpdate)
+  ProfessionsList(message: ProfessionsList)
   FriendshipList(message: FriendshipList)
   FriendshipStatus(message: FriendshipStatus)
   RewardTracksReload(message: RewardTracksReload)
@@ -592,6 +594,8 @@ pub fn decode(
       decoded(body, message_id, schematic_learned.decode, SchematicLearned)
     0x0860 ->
       decoded(body, message_id, tradeskill_update.decode, TradeskillUpdate)
+    0x0856 ->
+      decoded(body, message_id, professions_list.decode, ProfessionsList)
     0x03BE -> decoded(body, message_id, friendship_list.decode, FriendshipList)
     0x03A6 ->
       decoded(body, message_id, friendship_status.decode, FriendshipStatus)
@@ -716,6 +720,7 @@ pub fn name(message: ServerMessage) -> String {
     BindPoint(..) -> "bind_point"
     SchematicLearned(..) -> "schematic_learned"
     TradeskillUpdate(..) -> "tradeskill_update"
+    ProfessionsList(..) -> "professions_list"
     FriendshipList(..) -> "friendship_list"
     FriendshipStatus(..) -> "friendship_status"
     RewardTracksReload(..) -> "reward_tracks_reload"

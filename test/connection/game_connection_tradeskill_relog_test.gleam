@@ -15,7 +15,6 @@ import connection/game_connection_dev_command_store_support as store_support
 import genesis_prime/character/character_ask.{Answered}
 import genesis_prime/character/character_rule.{Ask, ToLink}
 import genesis_prime/data/message/profession_entry.{ProfessionEntry}
-import genesis_prime/data/message/professions_list
 import genesis_prime/data/message/tradeskill_update
 import genesis_prime/link/message as link_message
 import genesis_prime/platform/store/store.{
@@ -79,13 +78,11 @@ pub fn a_learned_tradeskill_is_in_the_login_list_after_a_relog_test() -> Nil {
   assert character.tradeskills
     == [HeldTradeskill(tradeskill_id: 1, experience: 0, active: True)]
     as "the character holds the stored entry"
-  let lists =
-    list.filter(world_entry_support.frames_of(effects:), fn(frame) {
-      frame.message_id == professions_list.message_id
-    })
-  let assert [frame] = lists as "the play sends one 0x856"
-  let assert Ok(listing) = professions_list.decode(frame.body)
-    as "the 0x856 is a body the codec reads"
+  let assert [listing] =
+    world_entry_support.professions_lists(frames: world_entry_support.frames_of(
+      effects:,
+    ))
+    as "the play sends one 0x856"
   assert listing.professions
     == [
       ProfessionEntry(

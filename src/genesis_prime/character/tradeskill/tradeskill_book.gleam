@@ -16,6 +16,12 @@
 //// - The tier of an entry is the number of leading TradeskillTier rows whose requiredXp is at
 ////   most its experience, with no cap, for an entry whose active word is not 0 (`0x1405e52f0`,
 ////   `0x1405e4cd0`, `0x14049f0f0`); an inactive entry, or an id with no tier row, measures 0.
+//// - **The login list** (0x856) is sent at a play, after the friendship lists: every book entry,
+////   then the learned recipe ids the client does not learn for itself. At each record the client
+////   adds every recipe of the record's tradeskill with flags bit 0 and a tier at most the tier it
+////   measures from the experience alone, with no test for a duplicate (`0x1405e4cd0`), so the
+////   list leaves those out, and the ids no row names. A book that holds no entry and no id to
+////   list sends no frame, a marked guess.
 //// - Marked guesses, none of them read in the client's code or tables: a swap keeps the dropped
 ////   entry's experience, and a relearn of it gives that experience back; a swap tells the dropped
 ////   entry first and the learned one second (the client handles each 0x0860 alone, so either order
@@ -24,11 +30,16 @@
 import genesis_prime/character/quest/quest_reward_kind
 import genesis_prime/data/gap
 import genesis_prime/data/message/bit_stream
+import genesis_prime/data/message/profession_entry.{ProfessionEntry}
+import genesis_prime/data/message/professions_list.{ProfessionsList}
 import genesis_prime/data/message/tradeskill_update.{TradeskillUpdate}
-import genesis_prime/data/table/id.{TradeskillId, TradeskillTierId}
+import genesis_prime/data/table/id.{
+  TradeskillId, TradeskillSchematic2Id, TradeskillTierId,
+}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/quest2_reward.{type Quest2Reward}
 import genesis_prime/data/table/tradeskill
+import genesis_prime/data/table/tradeskill_schematic2
 import genesis_prime/data/table/tradeskill_tier
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/store/store
@@ -247,13 +258,28 @@ pub fn tiers(
 ) -> Dict(Int, Int) {
   let rows = tradeskill_tier.all(tables)
   list.filter(book, fn(entry) { entry.active })
-  |> list.map(fn(entry) {
-    let reached =
-      list.filter(rows, fn(row) { row.trade_skill_id == entry.tradeskill_id })
-      |> list.take_while(fn(row) { row.required_xp <= entry.experience })
-    #(entry.tradeskill_id, list.length(reached))
-  })
+  |> list.map(fn(entry) { #(entry.tradeskill_id, measured(entry:, rows:)) })
   |> dict.from_list
+}
+
+/// The tier the client measures for an entry from its experience alone, active or not: the
+/// number of leading TradeskillTier rows of its tradeskill whose requiredXp is at most the
+/// experience (`0x1405e4cd0`).
+fn measured(
+  entry entry: store.HeldTradeskill,
+  rows rows: List(tradeskill_tier.TradeskillTier),
+) -> Int {
+  list.filter(rows, fn(row) { row.trade_skill_id == entry.tradeskill_id })
+  |> list.take_while(fn(row) { row.required_xp <= entry.experience })
+  |> list.length
+}
+
+/// The active word of an entry's record: 1 for an active entry, 0 for a dropped one.
+fn active_word(entry entry: store.HeldTradeskill) -> Int {
+  case entry.active {
+    True -> 1
+    False -> 0
+  }
 }
 
 /// 0x0860 for an entry: its experience and whether it is active, the open words 0.
@@ -264,10 +290,7 @@ pub fn frame(entry entry: store.HeldTradeskill) -> Frame {
       TradeskillUpdate(
         tradeskill_id: entry.tradeskill_id,
         experience: entry.experience,
-        active: case entry.active {
-          True -> 1
-          False -> 0
-        },
+        active: active_word(entry:),
         field_4: 0,
         field_5: 0,
         field_6: <<0:size(320)>>,
@@ -278,14 +301,78 @@ pub fn frame(entry entry: store.HeldTradeskill) -> Frame {
 }
 
 /// The client's login list (0x0856) for a character that holds `book` and has learned the
-/// TradeskillSchematic2 ids `learned`, or no frame when there is nothing to list. Stub: it
-/// lists nothing yet.
+/// TradeskillSchematic2 ids `learned`, or no frame when the book holds no entry and no id is
+/// listed (a marked guess: the client's list is empty by default).
+///
+/// The client adds for itself, at each record, every recipe of the record's tradeskill with
+/// flags bit 0 and a tier at most the tier it measures from the experience, with no test for a
+/// duplicate (`0x1405e4cd0.auto_learn`), so the list names only the other learned recipes, lowest
+/// id first, and none the table has no row for. The bit array holds a zero word for every 32
+/// listed ids and the discovered list is empty (see `gaps`).
 pub fn login_list(
-  book _book: List(store.HeldTradeskill),
-  learned _learned: Set(Int),
-  tables _tables: table_store.Tables,
+  book book: List(store.HeldTradeskill),
+  learned learned: Set(Int),
+  tables tables: table_store.Tables,
 ) -> List(Frame) {
-  []
+  let rows = tradeskill_tier.all(tables)
+  let measured_by_tradeskill =
+    list.map(book, fn(entry) { #(entry.tradeskill_id, measured(entry:, rows:)) })
+    |> dict.from_list
+  let listed =
+    set.to_list(learned)
+    |> list.sort(int.compare)
+    |> list.filter(fn(schematic_id) {
+      case
+        tradeskill_schematic2.get(
+          tables:,
+          id: TradeskillSchematic2Id(schematic_id),
+        )
+      {
+        Error(Nil) -> False
+        Ok(row) -> !learned_by_the_client(row:, measured_by_tradeskill:)
+      }
+    })
+  use <- bool.guard(when: book == [] && listed == [], return: [])
+  [
+    Frame(
+      message_id: professions_list.message_id,
+      body: bit_stream.must(
+        ProfessionsList(
+          professions: list.map(book, fn(entry) {
+            ProfessionEntry(
+              tradeskill_id: entry.tradeskill_id,
+              experience: entry.experience,
+              active: active_word(entry:),
+              field_4: 0,
+              field_5: 0,
+              field_6: <<0:size(320)>>,
+            )
+          }),
+          learned_schematic2_ids: listed,
+          discovered: [],
+          flag_words: list.repeat(0, { list.length(listed) + 31 } / 32),
+          relearn_seconds: 0,
+        ),
+        professions_list.encode,
+      ),
+    ),
+  ]
+}
+
+/// Whether the client adds the recipe at login without being told: the row has flags bit 0, its
+/// tradeskill has a record, and the row's tier is at most the tier measured for that record
+/// (`0x1405e4cd0.auto_learn`; flags bit 0 is `TradeskillSchematic2.flags.0.counts`).
+fn learned_by_the_client(
+  row row: tradeskill_schematic2.TradeskillSchematic2,
+  measured_by_tradeskill measured_by_tradeskill: Dict(Int, Int),
+) -> Bool {
+  case
+    int.bitwise_and(row.flags, 1),
+    dict.get(measured_by_tradeskill, row.trade_skill_id)
+  {
+    1, Ok(tier) -> row.tier <= tier
+    _, _ -> False
+  }
 }
 
 /// Whether the book holds the tradeskill as an active entry.

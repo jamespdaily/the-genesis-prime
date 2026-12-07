@@ -167,6 +167,7 @@ import genesis_prime/character/reputation_standing.{type Standings}
 import genesis_prime/character/reward/contract_track.{TrackOwner}
 import genesis_prime/character/reward/good_contract
 import genesis_prime/character/tradeskill/schematic_book
+import genesis_prime/character/tradeskill/tradeskill_book
 import genesis_prime/data/gap
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/float32
@@ -1257,6 +1258,7 @@ pub fn joined(
               amp_lists_sent(action_sets:),
               character_state_sent(entry:),
               login_lists_sent(entry:),
+              professions_sent(entry:, tradeskills:, schematics:, tables:),
               quest_effects,
               contracts_sent(entry:, tables:, quests:),
               items_sent(items:, now_unix_ms: step.unix_milliseconds(now:)),
@@ -1682,6 +1684,28 @@ fn login_lists_sent(entry entry: Entry) -> List(Effect) {
   }
 }
 
+/// 0x856 for a play, and nothing for a join from inside the world. The client keeps the
+/// profession list in its game object, which a play makes new and the Holocrypt's join keeps,
+/// and its handler clears the list before it fills it (`opcode.0x856`). It is sent after the
+/// friendship lists and before the quest log.
+fn professions_sent(
+  entry entry: Entry,
+  tradeskills tradeskills: List(store.HeldTradeskill),
+  schematics schematics: Set(Int),
+  tables tables: table_store.Tables,
+) -> List(Effect) {
+  case entry {
+    PlayEntry(..) ->
+      tradeskill_book.login_list(
+        book: tradeskills,
+        learned: schematics,
+        tables:,
+      )
+      |> list.map(Send)
+    InWorldEntry(..) -> []
+  }
+}
+
 /// The player has left its map for another place in the game (the Holocrypt, a
 /// departures terminal's landing): the map of `place`'s world is asked to take it
 /// there, with the earlier stay's movement placed at `place`
@@ -1976,10 +2000,6 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "World entry",
       missing: "the costume list (0xD9): its handler was not read, since the decompile of it failed",
-    ),
-    gap.Entry(
-      area: "World entry",
-      missing: "the professions list (0x856): it was not read to the field, and a tradeskill step owns it",
     ),
     gap.Entry(
       area: "World entry",

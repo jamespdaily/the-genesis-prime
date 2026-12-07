@@ -13,9 +13,10 @@
 ////   names them `property_proficiency_flags`, `talent_points` and `tradeskill_talent_tier_ids`
 ////   times ten; the client does not confirm the names.
 ////
-//// Gap: no vector is a client's or a recording's bytes: the client's reader was not run in an
-//// emulator to make one, so none exists. The live sitting of this step shows the client taking the
-//// 0x860.
+//// Gap: no vector holds a 0x860 body on its own. The client's run of the 0x856 reader
+//// (`vector.opcode.0x856.body`) calls the same record reader 0x1400a3850 on two records, and
+//// `professions_list_message_test` checks that record's fields against this message's. The live
+//// sitting of this step shows the client taking the 0x860.
 
 import genesis_prime/character/tradeskill/tradeskill_book
 import genesis_prime/data/message/tradeskill_update.{TradeskillUpdate}

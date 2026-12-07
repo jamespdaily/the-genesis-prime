@@ -3787,6 +3787,48 @@ fields = [
   { name = "field_6", kind = "raw_bytes", count = 40, evidence = "opcode.0x860", open = "What are the record's last 40 bytes (ten 32-bit words) for in the client? The reader takes them raw and 0x1405e52f0 stores them after the fifth word; no use of them was traced. The server writes 0 in every byte." },
 ]
 
+[[record]]
+name = "profession_entry"
+evidence = "opcode.0x856"
+summary = "one tradeskill's record as 0x0856 and 0x0860 carry it (the client reads both with 0x1400a3850): the tradeskill id, the experience, the active word (bit 0 is the flag), two more 32-bit words and 40 raw bytes; the client keeps the last three after the active word with the entry and the server writes 0 in each"
+fields = [
+  { name = "tradeskill_id", kind = "unsigned", bits = 32, evidence = "opcode.0x860", named_by = "opcode.0x860" },
+  { name = "experience", kind = "unsigned", bits = 32, evidence = "opcode.0x860", named_by = "opcode.0x860" },
+  { name = "active", kind = "unsigned", bits = 32, evidence = "opcode.0x860", named_by = "opcode.0x860" },
+  { name = "field_4", kind = "unsigned", bits = 32, evidence = "opcode.0x860", open = "What is the record's fourth 32-bit word for in the client (a talent screen, a tier display)? The reader 0x1400a3850 reads it and 0x1405e52f0 stores it with the entry; no use of it was traced, and whether a 0 hides or refuses a learned entry is not known. The server writes 0." },
+  { name = "field_5", kind = "unsigned", bits = 32, evidence = "opcode.0x860", open = "What is the record's fifth 32-bit word for in the client? Read and stored with the fourth (see field_4); no use of it was traced. The server writes 0." },
+  { name = "field_6", kind = "raw_bytes", count = 40, evidence = "opcode.0x860", open = "What are the record's last 40 bytes (ten 32-bit words) for in the client? The reader takes them raw and 0x1405e52f0 stores them after the fifth word; no use of them was traced. The server writes 0 in every byte." },
+]
+
+[[record]]
+name = "discovered_schematic"
+evidence = "opcode.0x856"
+summary = "one discovered recipe of the login list 0x0856: a TradeskillSchematic2 id and two floats (read by 0x140081df0); the server sends none"
+fields = [
+  { name = "tradeskill_schematic2_id", kind = "unsigned", bits = 32, evidence = "opcode.0x856", named_by = "opcode.0x856" },
+  { name = "field_2", kind = "float32", evidence = "opcode.0x856", open = "What is the entry's first float for in the client? The reader 0x140081df0 reads it; 0x085F stores the row's vectorX in the same place and no reader of it was traced. The server sends no entry (opcode.0x856).", safe_by = "opcode.0x856" },
+  { name = "field_3", kind = "float32", evidence = "opcode.0x856", open = "What is the entry's second float for in the client? Read and stored with the first (see field_2), no reader traced; 0x085F stores the row's vectorY there. The server sends no entry (opcode.0x856).", safe_by = "opcode.0x856" },
+]
+
+[[message]]
+id = 0x0856
+name = "professions_list"
+direction = "server_to_client"
+evidence = "opcode.0x856"
+summary = "the character's tradeskills at login, replacing the whole list the client held: for each profession record the client makes an entry (id, experience, the active flag, and the tier it measures from the experience, 0x1405e4cd0) and learns for itself every recipe of that tradeskill with flags bit 0 and a tier up to the measured one, active or not; it then appends each listed learned id (an id with no TradeskillSchematic2 row is skipped, and an id it already learned is listed twice), takes the discovered entries and the bit array, and sets its relearn timer to the last value in seconds, or clears it at 0"
+gaps = [
+  { area = "Tradeskill login list", missing = "the discovered entries and the relearn time: the server sends no discovered entry and a time of 0, since the store holds neither" },
+  { area = "Tradeskill login list", missing = "the bit array: the client reads one word of it for each listed learned id with no check of its length, and what a set bit means is not read, so the server sends a zero word for every 32 listed ids" },
+  { area = "Tradeskill login list", missing = "the client's failure on a body shorter than its reader expects: its own run of the reader, which read the 164-byte body back to every value, had 72 zero bytes after the stream and never reached that path" },
+]
+fields = [
+  { name = "professions", kind = "array", count_bits = 32, element = "profession_entry", evidence = "opcode.0x856", named_by = "opcode.0x856" },
+  { name = "learned_schematic2_ids", kind = "array", count_bits = 32, element = "unsigned", element_bits = 32, evidence = "opcode.0x856", named_by = "opcode.0x856" },
+  { name = "discovered", kind = "array", count_bits = 32, element = "discovered_schematic", evidence = "opcode.0x856", named_by = "opcode.0x856" },
+  { name = "flag_words", kind = "array", count_bits = 32, element = "unsigned", element_bits = 32, evidence = "opcode.0x856", open = "What index does the client's bit test use for a listed learned id, and what does it do when the array is shorter than that index? The reader keeps the words raw and the vector (vector.opcode.0x856.body) does not run the test; the server sends a zero word for every 32 listed ids." },
+  { name = "relearn_seconds", kind = "unsigned", bits = 32, evidence = "opcode.0x856", named_by = "opcode.0x856" },
+]
+
 [[message]]
 id = 0x03BE
 name = "friendship_list"

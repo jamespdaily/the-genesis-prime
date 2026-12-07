@@ -30,11 +30,10 @@ import genesis_prime/character/tradeskill/tradeskill_book
 import genesis_prime/data/message/profession_entry.{
   type ProfessionEntry, ProfessionEntry,
 }
-import genesis_prime/data/message/professions_list.{type ProfessionsList}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/tradeskill_tier
 import genesis_prime/platform/socket/frame.{type Frame}
-import genesis_prime/platform/store/store.{type HeldTradeskill, HeldTradeskill}
+import genesis_prime/platform/store/store.{type HeldTradeskill}
 import gleam/dict
 import gleam/int
 import gleam/list
@@ -42,17 +41,10 @@ import gleam/result
 import gleam/set
 import support/character_tables
 import support/fixture_tables
+import support/tradeskill_learn_support as learning
 import tools/owned_test
 
 const message_0x856 = 0x0856
-
-fn on(id: Int, experience: Int) -> HeldTradeskill {
-  HeldTradeskill(tradeskill_id: id, experience:, active: True)
-}
-
-fn off(id: Int, experience: Int) -> HeldTradeskill {
-  HeldTradeskill(tradeskill_id: id, experience:, active: False)
-}
 
 /// A profession record the server writes: the three words it knows and 0 in every open word.
 fn record(
@@ -68,16 +60,6 @@ fn record(
     field_5: 0,
     field_6: <<0:size(320)>>,
   )
-}
-
-/// The 0x856 lists among the frames, read by the codec.
-fn lists_in(frames frames: List(Frame)) -> List(ProfessionsList) {
-  list.filter(frames, fn(frame) { frame.message_id == message_0x856 })
-  |> list.map(fn(frame) {
-    let assert Ok(listing) = professions_list.decode(frame.body)
-      as "a 0x856 the server writes is a body the codec reads"
-    listing
-  })
 }
 
 /// The frames of a play of a level 3 Medic whom the store holds these tradeskills and recipes
@@ -98,9 +80,9 @@ fn play(
 
 pub fn the_professions_list_holds_each_stored_entry_in_the_books_order_test() -> Nil {
   use <- owned_test.run(60_000)
-  let book = [on(1, 300), off(12, 700)]
+  let book = [learning.held_active(1, 300), learning.held_inactive(12, 700)]
   let #(frames, _) = play(book:, recipes: [])
-  let assert [listing] = lists_in(frames:)
+  let assert [listing] = support.professions_lists(frames:)
     as "a book of two entries sends one 0x856"
   assert listing.professions == [record(1, 300, 1), record(12, 700, 0)]
     as "both entries, in the book's order, with the experience as stored and the active word 1 and 0"
@@ -115,10 +97,10 @@ pub fn the_professions_list_holds_each_stored_entry_in_the_books_order_test() ->
     == [0x03A6, message_0x856, 0x035F]
     as "the list follows the login lists (0x3BE, 0x3A6) and precedes the quest log 0x35F"
   let #(frames, _) = play(book: [], recipes: [])
-  assert lists_in(frames:) == []
+  assert support.professions_lists(frames:) == []
     as "a character with no entry and no recipe is sent no 0x856 (a marked guess)"
   let #(frames, _) = play(book: [], recipes: [5605])
-  let assert [listing] = lists_in(frames:)
+  let assert [listing] = support.professions_lists(frames:)
     as "a recipe with no entry is still listed: the client makes an entry for a listed id"
   assert listing.professions == []
   assert listing.learned_schematic2_ids == [5605]
@@ -149,17 +131,18 @@ pub fn a_relog_measures_the_same_tier_in_the_client_and_the_server_test() -> Nil
   // tier 3); 17 at 639 is one short of its fourth row (640), so tier 3; 22 has one row, so 1
   // at any experience; 99 has no row, so 0.
   let rows = [
-    #(on(1, 0), 1),
-    #(on(12, 270), 2),
-    #(off(13, 4500), 0),
-    #(on(17, 639), 3),
-    #(on(22, 4_294_967_295), 1),
-    #(on(99, 7), 0),
+    #(learning.held_active(1, 0), 1),
+    #(learning.held_active(12, 270), 2),
+    #(learning.held_inactive(13, 4500), 0),
+    #(learning.held_active(17, 639), 3),
+    #(learning.held_active(22, 4_294_967_295), 1),
+    #(learning.held_active(99, 7), 0),
   ]
   let book = list.map(rows, fn(row) { row.0 })
   let #(frames, held) = play(book:, recipes: [])
   assert held == book as "the character holds the book the store gave"
-  let assert [listing] = lists_in(frames:) as "the play sends one 0x856"
+  let assert [listing] = support.professions_lists(frames:)
+    as "the play sends one 0x856"
   let server = tradeskill_book.tiers(book: held, tables:)
   assert list.length(listing.professions) == list.length(rows)
   list.each(list.zip(listing.professions, rows), fn(pair) {
@@ -224,7 +207,7 @@ fn assert_listed(row row: Row, tables tables: table_store.Tables) -> Nil {
       tables:,
     )
   assert list.length(frames) == 1 as { row.why <> ": one frame" }
-  let assert [listing] = lists_in(frames:)
+  let assert [listing] = support.professions_lists(frames:)
   assert listing.learned_schematic2_ids == row.listed as row.why
   assert listing.professions
     == list.map(row.book, fn(entry) {
@@ -250,43 +233,43 @@ pub fn the_login_list_names_only_the_learned_recipes_whose_flags_bit_0_is_clear_
   list.each(
     [
       Row(
-        book: [on(1, 0)],
+        book: [learning.held_active(1, 0)],
         learned: [5606, 5599, 5605],
         listed: [5605, 5606],
         why: "5599 has flags 1 and tier 1, at most the measured tier 1: the client adds it, so it is left out; the two with flags 0 are listed, lowest id first",
       ),
       Row(
-        book: [on(1, 0)],
+        book: [learning.held_active(1, 0)],
         learned: [5617],
         listed: [5617],
         why: "5617 has flags 1 but tier 2, above the measured tier 1: the client does not add it, so it is listed",
       ),
       Row(
-        book: [on(1, 270)],
+        book: [learning.held_active(1, 270)],
         learned: [5617, 5623],
         listed: [5623],
         why: "at 270 experience the measured tier is 2: 5617 is added by the client and left out, 5623 has flags 0",
       ),
       Row(
-        book: [off(1, 0)],
+        book: [learning.held_inactive(1, 0)],
         learned: [5599, 5605],
         listed: [5605],
         why: "an inactive entry is walked the same way: the client ignores the active word",
       ),
       Row(
-        book: [on(1, 0)],
+        book: [learning.held_active(1, 0)],
         learned: [],
         listed: [],
         why: "a character with no learned recipes sends a zero count",
       ),
       Row(
-        book: [on(1, 0)],
+        book: [learning.held_active(1, 0)],
         learned: [5707],
         listed: [5707],
         why: "5707 has flags 1 but its tradeskill 12 has no entry in the book: the client walks only the tradeskills of the records, so it is listed",
       ),
       Row(
-        book: [on(1, 0)],
+        book: [learning.held_active(1, 0)],
         learned: [5605, 99_999_999],
         listed: [5605],
         why: "an id with no TradeskillSchematic2 row is skipped by the client, so it is not sent",
@@ -302,7 +285,7 @@ pub fn the_login_list_names_only_the_learned_recipes_whose_flags_bit_0_is_clear_
     body: fn(tables) {
       assert_listed(
         row: Row(
-          book: [on(1, 4_294_967_295)],
+          book: [learning.held_active(1, 4_294_967_295)],
           learned: thirty_three,
           listed: list.sort(thirty_three, int.compare),
           why: "33 recipes with flags 0 are all listed, lowest id first, and need two flag words",

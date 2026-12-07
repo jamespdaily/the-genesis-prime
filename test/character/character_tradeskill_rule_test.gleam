@@ -34,8 +34,8 @@ import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{LogDebug, LogError, LogWarning}
 import genesis_prime/platform/store/store.{
   type HeldTradeskill, Added, BindSaved, ForBind, ForItems, ForMove,
-  ForSchematics, ForTradeskills, HeldTradeskill, ItemsNotSaved, ItemsSaved,
-  PlaceSaved, TradeskillsAlreadyStored, TradeskillsNotHeld, TradeskillsRefused,
+  ForSchematics, ForTradeskills, ItemsNotSaved, ItemsSaved, PlaceSaved,
+  TradeskillsAlreadyStored, TradeskillsNotHeld, TradeskillsRefused,
   TradeskillsSaved,
 }
 import genesis_prime/shared/player/after_save
@@ -49,14 +49,6 @@ import tools/owned_test
 const seq = 7
 
 const frame_0x860 = 0x0860
-
-fn on(id: Int, experience: Int) -> HeldTradeskill {
-  HeldTradeskill(tradeskill_id: id, experience:, active: True)
-}
-
-fn off(id: Int, experience: Int) -> HeldTradeskill {
-  HeldTradeskill(tradeskill_id: id, experience:, active: False)
-}
 
 fn by_id(book: List(HeldTradeskill)) -> List(HeldTradeskill) {
   list.sort(book, fn(a, b) { int.compare(a.tradeskill_id, b.tradeskill_id) })
@@ -135,20 +127,20 @@ pub fn a_learn_asks_the_store_only_when_the_rule_allows_it_test() -> Nil {
         book: [],
         learn_id: 1,
         replaced_id: 0,
-        asked: [on(1, 0)],
+        asked: [learning.held_active(1, 0)],
         logged: [],
         why: "a learn on an empty book asks for the one entry {1, 0, active}",
       ),
       Row(
-        book: [on(12, 300), on(13, 700)],
+        book: [learning.held_active(12, 300), learning.held_active(13, 700)],
         learn_id: 1,
         replaced_id: 13,
-        asked: [off(13, 700), on(1, 0)],
+        asked: [learning.held_inactive(13, 700), learning.held_active(1, 0)],
         logged: [],
         why: "a swap at two active asks for both entries, the dropped one first, with its experience",
       ),
       Row(
-        book: [on(12, 0), on(13, 0)],
+        book: [learning.held_active(12, 0), learning.held_active(13, 0)],
         learn_id: 17,
         replaced_id: 0,
         asked: [],
@@ -169,7 +161,7 @@ pub fn a_learn_asks_the_store_only_when_the_rule_allows_it_test() -> Nil {
         why: "an id with no row is refused: no ask, a warning of its own reason",
       ),
       Row(
-        book: [on(1, 0)],
+        book: [learning.held_active(1, 0)],
         learn_id: 1,
         replaced_id: 0,
         asked: [],
@@ -218,7 +210,11 @@ pub fn a_learn_asks_the_store_only_when_the_rule_allows_it_test() -> Nil {
     },
   )
   // A reason is a warning the first time it is met on the connection and a debug line after.
-  let full = State(..player.character, tradeskills: [on(12, 0), on(13, 0)])
+  let full =
+    State(..player.character, tradeskills: [
+      learning.held_active(12, 0),
+      learning.held_active(13, 0),
+    ])
   let #(once, outs) =
     learning.clicked(state: full, rules:, seq:, learn_id: 17, replaced_id: 0)
   assert others(outs) == [Log(level: LogWarning, text: at_max_text)]
@@ -255,8 +251,8 @@ const kept = 300
 pub fn a_tradeskill_ask_resolves_by_outcome_test() -> Nil {
   use <- owned_test.run(10_000)
   let #(player, rules) = driver.a_medic_at(level: 3)
-  let book = [on(12, kept)]
-  let changes = [on(1, 0)]
+  let book = [learning.held_active(12, kept)]
+  let changes = [learning.held_active(1, 0)]
   let asking =
     State(
       ..player.character,
@@ -360,7 +356,7 @@ pub fn a_tradeskill_ask_resolves_by_outcome_test() -> Nil {
       assert after.asking == None as { row.why <> ": the ask is over" }
       assert by_id(after.tradeskills)
         == case row.held {
-          True -> [on(1, 0), on(12, kept)]
+          True -> [learning.held_active(1, 0), learning.held_active(12, kept)]
           False -> book
         }
         as { row.why <> ": the book" }
@@ -373,7 +369,11 @@ pub fn a_tradeskill_ask_resolves_by_outcome_test() -> Nil {
 pub fn the_two_0x860_frames_of_a_swap_go_dropped_first_then_learned_test() -> Nil {
   use <- owned_test.run(10_000)
   let #(player, rules) = driver.a_medic_at(level: 3)
-  let state = State(..player.character, tradeskills: [on(12, 300), on(13, 700)])
+  let state =
+    State(..player.character, tradeskills: [
+      learning.held_active(12, 300),
+      learning.held_active(13, 700),
+    ])
   let #(asking, _) =
     learning.clicked(state:, rules:, seq:, learn_id: 1, replaced_id: 13)
   let #(after, outs) =
@@ -384,7 +384,12 @@ pub fn the_two_0x860_frames_of_a_swap_go_dropped_first_then_learned_test() -> Ni
     )
   assert settled(outs) == [#(seq, [#(13, 700, 0), #(1, 0, 1)])]
     as "the dropped entry keeps its experience and goes first, inactive; the learned one follows, active"
-  assert by_id(after.tradeskills) == [on(1, 0), on(12, 300), off(13, 700)]
+  assert by_id(after.tradeskills)
+    == [
+      learning.held_active(1, 0),
+      learning.held_active(12, 300),
+      learning.held_inactive(13, 700),
+    ]
     as "the book holds the learned entry active and the dropped one inactive with its experience"
   assert driver.written_ids(outs) == []
     as "the frames ride in the settled intent, not as frames of their own"
@@ -393,15 +398,19 @@ pub fn the_two_0x860_frames_of_a_swap_go_dropped_first_then_learned_test() -> Ni
 pub fn a_second_learn_is_decided_against_the_book_the_first_answer_left_test() -> Nil {
   use <- owned_test.run(10_000)
   let #(player, rules) = driver.a_medic_at(level: 3)
-  let state = State(..player.character, tradeskills: [on(12, 0)])
+  let state =
+    State(..player.character, tradeskills: [learning.held_active(12, 0)])
   // Message 1: the ask goes out and the intent is not settled.
   let #(asking, outs) =
     learning.clicked(state:, rules:, seq: 1, learn_id: 1, replaced_id: 0)
-  assert outs == [asking_for(state:, rules:, changes: [on(1, 0)], seq: 1)]
+  assert outs
+    == [
+      asking_for(state:, rules:, changes: [learning.held_active(1, 0)], seq: 1),
+    ]
     as "the first learn asks the store and settles nothing"
   assert settled(outs) == []
     as "the intent stays unsettled while its ask is out"
-  assert asking.tradeskills == [on(12, 0)]
+  assert asking.tradeskills == [learning.held_active(12, 0)]
     as "the book is the one before the answer"
   // The answer settles it, with the frame.
   let #(after, outs) =
@@ -412,7 +421,8 @@ pub fn a_second_learn_is_decided_against_the_book_the_first_answer_left_test() -
     )
   assert settled(outs) == [#(1, [#(1, 0, 1)])]
     as "the first intent settles with the answer, carrying its 0x0860"
-  assert by_id(after.tradeskills) == [on(1, 0), on(12, 0)]
+  assert by_id(after.tradeskills)
+    == [learning.held_active(1, 0), learning.held_active(12, 0)]
     as "the answer leaves the book with the learned entry"
   // Message 2 is judged against that book: the same tradeskill is already held.
   let #(same, outs) =
@@ -437,13 +447,15 @@ pub fn a_second_learn_is_decided_against_the_book_the_first_answer_left_test() -
       ToLink(link_message.Settled(seq: 2, frames: [])),
     ]
     as "a third tradeskill is refused against the book the first answer left"
-  assert by_id(third.tradeskills) == [on(1, 0), on(12, 0)]
+  assert by_id(third.tradeskills)
+    == [learning.held_active(1, 0), learning.held_active(12, 0)]
     as "no race lets the character hold three"
 }
 
 pub fn a_tradeskill_ask_meets_only_its_own_answer_test() -> Nil {
   use <- owned_test.run(10_000)
-  let tradeskilling = Tradeskilling(changes: [on(1, 0)], seq: 3)
+  let tradeskilling =
+    Tradeskilling(changes: [learning.held_active(1, 0)], seq: 3)
   let not_its_own =
     character_ask.NotAsked(
       text: "the save of the tradeskills 1: the answer is none a tradeskill save asked for",

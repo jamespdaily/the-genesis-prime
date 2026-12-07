@@ -13,6 +13,7 @@ import genesis_prime/character/vendor/vendor
 import genesis_prime/character/world_entry
 import genesis_prime/data/message/item_added
 import genesis_prime/data/message/play_character.{PlayCharacter}
+import genesis_prime/data/message/professions_list.{type ProfessionsList}
 import genesis_prime/data/table/id.{ClassId, Item2Id, RaceId}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/spawn_id.{type LoadedSpawns}
@@ -1139,6 +1140,18 @@ pub fn items_added(frames frames: List(Frame)) -> List(item_added.ItemAdded) {
     let assert Ok(added) = item_added.decode(frame.body)
       as "an item_added decodes"
     added
+  })
+}
+
+/// The `professions_list` (0x0856) messages among the frames, decoded, in order.
+pub fn professions_lists(frames frames: List(Frame)) -> List(ProfessionsList) {
+  list.filter(frames, fn(frame) {
+    frame.message_id == professions_list.message_id
+  })
+  |> list.map(fn(frame) {
+    let assert Ok(listing) = professions_list.decode(frame.body)
+      as "a professions_list decodes"
+    listing
   })
 }
 
