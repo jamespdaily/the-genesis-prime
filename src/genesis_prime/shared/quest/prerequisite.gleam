@@ -1764,7 +1764,7 @@ pub fn prerequisite_type_reading(
     // server's `condition_of` does not decode these types, so `is_read` is False for them and
     // the coverage measure counts them as not read; the record settles the value, the code does not.
     61 | 67 | 117 -> column_reading.Reads
-    7 -> open("Which message fills the achievement list")
+    7 -> open("Not run live. A character holding the achievement")
     12 -> open("What words 0x250 and 0x254 of the unit hold")
     16 ->
       open("That slot 8 of the game's world object is the current world's id")
@@ -1802,7 +1802,7 @@ pub fn prerequisite_type_reading(
     188 -> open("What the global list and the permission word hold")
     191 -> open("Whether the unit's word 0x1600 holds the id FindCast finds")
     196 -> open("Whether a player's unit holds word 0xd0 as a creature's does")
-    201 -> open("Which message sets the checklist words")
+    201 -> open("Not run live. Message 0xaf with a checklist word set")
     215 ->
       open(
         "That slots 0x70 and 0x78 return the shield and its largest value in each unit class",

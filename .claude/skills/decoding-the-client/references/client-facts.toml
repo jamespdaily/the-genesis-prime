@@ -12432,7 +12432,7 @@ name = "PrerequisiteQuestStateIs"
 statement = "Prerequisite type 7 ('Achievement', text 78733): whether the player has completed achievement objectId (an Achievement id): 1 when its entry in the player's achievement list has a nonzero completion word, else 0, compared with the value: comparison 1 equal, 2 different; any other comparison fails. The units are not read. Start content: 36 condition(s) in 24 row(s); (comparison, value): (1, 1) 22, (1, 0) 10, (2, 1) 4; objectIds: 1151, 1172, 1249, 1270, 1273, 1296, 1470, 1523, 1531, 1724 ...."
 proof = "Saved C 0x1404a2100.c (hash 2580df99bb1ce2aa): case 7 dispatches to 0x14049f770, slot 0x428 of the prerequisite class 0x140b67740 (bytes at 0x140b67b68). Saved C 0x14049f770.c (hash 8eb22adb6de47956): the achievement tree at word 0x70 of 0x140c65c28, searched by objectId; entry word 0x28's record word 0x20 nonzero gives 1. Counts: start_prereqs.py (scratch) over `gleam run -m tools/table_rows -- <T>` dumps of Quest2, Prerequisite, Creature2, Tutorial, QuestObjective, WorldLocation2, WorldZone and the play database's spawn rows of worlds 3460, 426, 990, 1387 and 870. `gleam run -m tools/table_rows -- PrerequisiteType 7`."
 grade = "fairly sure"
-gap = "Which message fills the achievement list and that word 0x20 is the completion date are not read."
+gap = "Not run live. A character holding the achievement, tested by a quest with this prerequisite, would show the result."
 
 ["0x14049f770"]
 statement = "Prerequisite type 7's test. See Prerequisite.prerequisiteTypeId.7."
@@ -12893,7 +12893,7 @@ name = "PrerequisiteUnitRace"
 statement = "Prerequisite type 201 ('Achievement object', text 428132): whether checklist item value (bit 0 to 63) of the player's achievement objectId is done: comparison 1 passes when set, 2 when clear; an achievement not in the list counts as clear. The units are not read. Start content: 3 condition(s) in 3 row(s); (comparison, value): (1, 0) 1, (1, 1) 1, (1, 2) 1; objectIds: 3362."
 proof = "Saved C 0x1404a2100.c (hash 2580df99bb1ce2aa): case 201 dispatches to 0x14049f810, slot 0x430 of the prerequisite class 0x140b67740 (bytes at 0x140b67b70). Saved C 0x14049f810.c (hash 8eb22adb6de47956): 0x14049f810: the achievement tree at word 0x70 of 0x140c65c28 by objectId; 0x140642a00(entry word 0x28, value): bit value of words 0x14 (bits 0-31) and 0x18 (bits 32-63); 64 or more asserts and gives 0. Counts: start_prereqs.py (scratch) over `gleam run -m tools/table_rows -- <T>` dumps of Quest2, Prerequisite, Creature2, Tutorial, QuestObjective, WorldLocation2, WorldZone and the play database's spawn rows of worlds 3460, 426, 990, 1387 and 870. `gleam run -m tools/table_rows -- PrerequisiteType 201`."
 grade = "fairly sure"
-gap = "Which message sets the checklist words is not read."
+gap = "Not run live. Message 0xaf with a checklist word set, then a quest with this prerequisite, would show the result."
 
 ["0x14049f810"]
 statement = "Prerequisite type 201's test. See Prerequisite.prerequisiteTypeId.201."
@@ -19835,3 +19835,276 @@ proof = "Saved C 0x1405e2530.c (FindGameFormulaRow 0x140200220 with 0x345; the e
 grade = "fairly sure"
 gap = "Row 837's value is not read. Not every one of the 371 FindGameFormulaRow callers was read."
 name = "CapSuggestedFriends"
+
+# Achievements
+
+["opcode.0xae"]
+statement = "Message 0xae, world server to client: the player's achievement list. Body: a 32-bit count, then per entry the achievement id (15 bits), word A (32 bits: counter progress, or checklist bits 0-31), word B (32 bits: checklist bits 32-63) and the completion time (64 bits, a Windows FILETIME; 0 means not complete). The client writes each entry and adds the points of completed ones, but raises no Lua event, shows no toast and removes no existing entry."
+proof = "Registered in 0x14006c290.c (hash c46bd29540ae9b90) line 433, record 16 bytes; reader 0x14008c4d0.c and entry reader 0x14008c450.c (hash 8eb22adb6de47956). HandleWorldMessage 0x1403ec6a0.c (hash 1c1b132802264211): jump table 0x1403f1344 entry 174-97 is case 0x1403ecc20, which calls 0x140643f00(mgr, id, A, B, time, 1, 0) per entry."
+grade = "fairly sure"
+gap = "Whether the server must send it before or after the 0x25e seeding is not read; the seeding makes empty entries, and 0xae overwrites them."
+
+["opcode.0xaf"]
+statement = "Message 0xaf, world server to client: achievement updates. Body: 1 bit remove, a 32-bit count, then entries laid out as in opcode.0xae. Per entry the client sets or (remove 1) deletes the entry; a nonzero completion time shows the AlertAchievement toast, starts tutorial 0x48 and raises AchievementGranted; each entry then raises AchievementUpdated (ProfessionAchievementUpdated for category roots 5 and 46). An id with no Achievement row ends the handler, and the rest of the list is skipped. A completed entry sent again shows the toast and adds the points again."
+proof = "Reader 0x14008c590.c (hash 8eb22adb6de47956). HandleWorldMessage 0x1403ec6a0.c (hash 1c1b132802264211) case 0x1403eed64 calls handler 0x140611f20.c (hash 2580df99bb1ce2aa), which calls 0x140643f00 (hash e9b6b6af37d00314) with list 0 and the remove bit. grep of '+ 0x7f74)' over the saved C: only 0x140643f00, 0x14074fe60 and 0x14074feb0."
+grade = "fairly sure"
+gap = "Eldan's names for both messages are not checked."
+
+["0x140643f00"]
+statement = "SetAchievementEntry(mgr, id, wordA, wordB, time, isList, remove): writes one achievement entry. Remove deletes it silently. A new entry is made only when the Achievement row exists. With isList 0: time 0 raises TradeskillAchievementUpdate for a category root 5 achievement that is not class 5; a nonzero time with flags&2 clear and title text gives the toast, tutorial 0x48, TradeskillAchievementComplete (root 5) and AchievementGranted. Points: achievementPointEnum 1 = 10, 2 = 25, 3 = 50, added to the player's achievement points, or to the guild's when flags bit 4 is set; flags bit 2 gives a non-guild row 0 points. It does not test whether the entry was already complete."
+proof = "Saved C 0x140643f00.c (hash e9b6b6af37d00314). Callers: case 0x1403ecc20 (opcode.0xae) and 0x140611f20 (opcode.0xaf)."
+grade = "fairly sure"
+gap = "Completed entries go into the recent list at manager +0x100, whose reader is not read."
+name = "SetAchievementEntry"
+
+["0x1406428d0"]
+statement = "ClassifyAchievementType: maps Achievement.achievementTypeId to a class. 1: 5, 6, 7, 8, 9, 16, 28, 80, 101, 104, 121, 140, 141. 2: 99. 3: 22. 4: 37, 42, 53, 55, 65, 66, 69, 70, 73, 74, 82, 96, 106, 107, 108, 109, 114, 134, 157. 5: 13, 38, 39, 40, 44, 47, 49, 51. 7: 45, 52, 76, 77, 117. 8: 54, 64, 94, 102, 111, 112, 118, 138, 139. 9: 116. 0: every other type. Classes 1, 3 and 5 are checklists."
+proof = "Saved C 0x1406428d0.c (hash 8eb22adb6de47956), switch on row word 4. IsChecklist 0x140694940.c tests classes 1, 3, 5."
+grade = "fairly sure"
+gap = "What classes 2, 4, 7, 8 and 9 change apart from checklist handling is not read. The client has no type names or type enum."
+name = "ClassifyAchievementType"
+
+["0x14048c320"]
+statement = "Achievement GetNumNeeded: for a checklist class (1, 3, 5) the count of named checklist slots 0-31 (0x14048c100); type 42, the reputation threshold of level objectIdAlt (0x1407a2950); any other type, Achievement.value."
+proof = "Saved C 0x14048c320.c (hash 8eb22adb6de47956); 0x14048c349 mov ecx,[rax+0x28]. Threshold table read in 0x1407a2950.c: levels 0-4 -32000, -16000, -8000, -4000, -2000; levels 6-10 2000, 4000, 8000, 16000, 32000."
+grade = "fairly sure"
+gap = "Not run live. A live entry of an achievement of each class would show the needed count in the window."
+name = "AchievementGetNumNeeded"
+
+["0x14048c3d0"]
+statement = "Achievement GetNumCompleted: for a checklist class the number of set bits among named slots, from entry word A (bits 0-31) and word B (bits 32-63); type 42, the player's reputation with Faction objectId (read through 0x1403cac00); type 54, the player's level; otherwise entry word A. When the count is 0 and the row has a parent tier, the parent's progress is used."
+proof = "Saved C 0x14048c3d0.c, 0x140642a00.c, 0x140642b30.c (popcount of both words) and 0x1403cac00.c (hash 8eb22adb6de47956)."
+grade = "fairly sure"
+gap = "Not run live. A live entry of an achievement of each class would show the progress count in the window."
+name = "AchievementGetNumCompleted"
+
+["0x14048c100"]
+statement = "Names checklist slot i from AchievementChecklist.objectId by type: 5, 16, 104 Creature2; 6 Quest2; 7 Achievement; 8 WorldZone; 9, 38, 40, 80, 141 Item2; 13 AchievementText; 44 TradeskillSchematic2; 101 TaxiNode; 121 a tree at DAT_140c65948 built by 0x14048c810; 140 HousingPlugItem. Other types name no slot."
+proof = "Saved C 0x14048c100.c (hash 49fd5a78aaad3411); Item2 lookup 0x1402096e0 gated by 0x140444550."
+grade = "fairly sure"
+gap = "The table behind DAT_140c65948 (type 121) is not read; titles suggest challenges."
+name = "NameAchievementChecklistSlot"
+
+["0x1406431b0"]
+statement = "Builds the achievement records: each AchievementChecklist row goes to its achievement's 32-slot array at slot = bit. A row is dropped when no Achievement row matches, when objectId is 0 and the class is not 5, when bit > 31, or when the slot is already taken. Column achievementIdParentTier links parent and child. Type 37 rows go to the manager's tradeskill list, which 0x140644e10 searches for a TradeskillTier with given tradeSkillId and tier."
+proof = "Saved C 0x1406431b0.c and 0x140644e10.c (hash 8eb22adb6de47956). Counts over the extracted tables: 159 rows name no Achievement row, 6 have objectId 0 outside class 5; 614 kept rows fall in classes 7 and 0, which are never shown."
+grade = "fairly sure"
+gap = "The caller of 0x140644e10, 0x140599010, is not read beyond its call."
+name = "BuildAchievementRecords"
+
+["Achievement.flags.4"]
+statement = "Achievement flags bit value 4: a guild achievement. Its points go to the guild's total, the 0x25e seeding skips it, and 0x14057b140 seeds it instead. 296 rows."
+proof = "IsGuildAchievement in the Game.Achievement Lua table 0x140c5d0a0; 0x140643f00.c (hash e9b6b6af37d00314); 0x1403b5f80.c (hash 1c1b132802264211); 0x14057b140.c (hash 8eb22adb6de47956)."
+grade = "fairly sure"
+gap = "Not run live. How the guild window lists these rows is not read."
+
+["Achievement.flags.2"]
+statement = "Achievement flags bit value 2: completion shows no toast and raises no update event, and a non-guild row gives 0 points. 777 rows."
+proof = "Saved C 0x140643f00.c (hash e9b6b6af37d00314)."
+grade = "fairly sure"
+gap = "Whether these are hidden achievements is not read."
+
+["Achievement.achievementPointEnum"]
+statement = "Points per completed achievement: 1 = 10, 2 = 25, 3 = 50, 0 = none. Rows: 0 in 2,701, 1 in 1,915, 2 in 238, 3 in 89."
+proof = "Saved C 0x140643f00.c (hash e9b6b6af37d00314); GetAchievementPoints reads player +0x7f74."
+grade = "fairly sure"
+gap = "Not run live. Where the window shows the points total is not read."
+
+["Achievement.percCompletionToShow"]
+statement = "Achievement column percCompletionToShow: the 0x25e handler makes an empty achievement entry (0, 0, 0) for each Achievement row with flags bit 4 clear and percCompletionToShow at 0 or below (3,999 rows), before message 0xae fills real values. The same test seeds the entries made by 0x14048c540 and 0x1403e3350. 660 rows have it above 0."
+proof = "Saved C 0x1403b5f80.c (hash 1c1b132802264211): the loop over the Achievement table in the 0x25e handler. 0x14048c540 and 0x1403e3350 test the same column. Counts: `gleam run -m tools/table_rows -- Achievement`."
+grade = "fairly sure"
+gap = "Which rows the client shows in its window only when they have progress, and the effect of 0x14048c540 and 0x1403e3350, are not read."
+
+["lua.Game.Achievement"]
+statement = "Lua method table of an achievement (29 entries): __eq, __gc, GetId, GetName, GetDescription, GetProgressText, GetCategory, GetCategoryFullName, GetCategoryId, GetGroup, GetSubGroupId, GetSubGroup, GetTradeskillLayout, IsComplete (completion time nonzero), GetDateCompleted (FILETIME), GetPoints, GetParentTier, GetChildTier, GetWorldZoneId, IsGuildAchievement, GetNumCompleted, GetNumNeeded, IsChecklist, GetChecklistItems, GetRewards (strTitle from characterTitleId only), GetTradeskillRewards, GetTradeskillSchematicsRequired, IsCurrencyShown and GetCurrencySystem (type 75, objectId). None of AchievementsLib's 13 functions sends a message."
+proof = "Table at 0x140c5d0a0; AchievementsLib at 0x140b754c0. Saved C 0x140694370.c, 0x140694400.c, 0x140694940.c, 0x140694a00.c, 0x140694ee0.c (hash 8eb22adb6de47956). grep for 'send' over the 13 AchievementsLib functions found nothing."
+grade = "fairly sure"
+gap = "The functions in the proof are read; the other methods are taken from the table's names and not read one by one."
+
+# Paths and titles: the path log messages, scavenger-hunt clues, the title message and the path tables' readers (2026-12-07)
+
+["opcode.0x6b2"]
+statement = "Message 0x6b2 (1714), client to game server: a request to change the active path. Body: the path (3 bits, PlayerPathLib.PlayerPathType), then one bit that is 1 when the player pays to skip the change cooldown. The client sends it only when the path is unlocked, differs from the current path, and the cooldown has run out or the flag is set and the player holds enough currency; otherwise it reports the refusal locally without sending."
+proof = "Registration 0x14006c290 (made under c46bd29540ae9b90): id 0x6b2, record 8, sizer 0x14008bc50, writer 0x14008bc60 (made under 8eb22adb6de47956): 3 bits from record 0, 1 bit (record[1] != 0). Sender 0x14056f650 (made under 8eb22adb6de47956): returns 0 when the path equals path record 0x140c65970+8; 0xa5 when its bit in +0xc is clear; when the time since +0x30 is below GameFormula 0x93e (2366) dataint0 seconds, 0xa6 if the flag is 0, else 0xa4 if the currency at (0x140c635f0+0x15d0)+0x118 is below dataint01; else sets +0x120 = path, calls SendWorldMessage 0x1403f4900 and returns 0xa7. Caller 0x1405221c0 (made under 8eb22adb6de47956), slot of vtable 0x140b6abf0 built by confirm-button case 0x25 of 0x140526610 (made under 8eb22adb6de47956); PlayerPath.lua lines 1116 and 1123 use GameLib.CodeEnumConfirmButtonType.ChangePath."
+grade = "fairly sure"
+gap = "Where the confirm-button object gets the path (+0x10) and the flag (+0x14) is not read; that case 0x25 is the ChangePath enum value is read from the Lua use, not from the enum table. Read from Ghidra's decompile, not instruction by instruction."
+
+["opcode.0x6bd"]
+statement = "Message 0x6bd (1725), client to game server: a request to unlock a path. Body: the path (3 bits). The client sends it only when the path is not yet unlocked and the player holds the unlock cost; the result comes back in message 0x6be."
+proof = "Registration 0x14006c290 (made under c46bd29540ae9b90): id 0x6bd, record 4, sizer 0x14007ede0, writer 0x14007edf0 (made under 8eb22adb6de47956), 3 bits. Sender 0x14056f550 (made under 8eb22adb6de47956): 1 when path > 4; 0xa2 when already unlocked (+0xc bit); 0xa3 when currency is below GameFormula 0x93d (2365) dataint0; else sends and returns 0xa8. Caller 0x140521e00 (made under 8eb22adb6de47956) requires path < 4, a path record and a player, gives 0x3f when the player's word +0x2ac is nonzero, and raises PathUnlockResult with the code through 0x1400d4040. 0x140521e00 is a slot of vtable 0x140b6aba0, built by case 0x24 of 0x140526610; PlayerPath.lua line 1096 uses CodeEnumConfirmButtonType.UnlockPath."
+grade = "fairly sure"
+gap = "What the player's +0x2ac word means (code 0x3f) is not read. Read from Ghidra's decompile."
+
+["opcode.0x6b3"]
+statement = "Message 0x6b3 (1715), game server to client: the result of a path change request (8 bits, a CodeEnumGenericError value). A nonzero result clears the pending change. The client raises PathChangeResult with it. The handler has no guard for a missing path, so the server must send 0x6bc before it."
+proof = "Registration 0x14006c290 (made under c46bd29540ae9b90): id 0x6b3, record 4, reader 0x14008d560 (jump to ReadBits32 0x14006c090 with 8 bits into record 0; not saved as C). HandleWorldMessage 0x1403ec6a0 (made under 1c1b132802264211) case 0x1403f121d calls 0x14056f800 with no player or path test. 0x14056f800 (made under 2580df99bb1ce2aa): nonzero result writes 4 to 0x140c65970+0x120 with no null check; raises PathChangeResult (format 0x1409eba9c)."
+grade = "fairly sure"
+gap = "The crash without a path record is inferred from the missing null check; it was not run. Which result codes retail sent is not in the client; PlayerPath.lua line 206 maps PathChange_NotUnlocked, PathChange_InsufficientFunds and PathChange_OnCooldown."
+
+["opcode.0x6be"]
+statement = "Message 0x6be (1726), game server to client: the result of a path unlock request (8 bits) and the new unlocked paths (4 bits, bit n for path n). With result 0 the client replaces its unlocked paths. It raises PathUnlockResult with the result. The handler has no guard for a missing path, so the server must send 0x6bc before it."
+proof = "Registration 0x14006c290 (made under c46bd29540ae9b90): id 0x6be, record 8, reader 0x14008d500 (made under 8eb22adb6de47956): ReadBits32 8 into record 0, ReadBits8 4 into record 4. HandleWorldMessage 0x1403ec6a0 (made under 1c1b132802264211) case 0x1403f11df: result 0 stores the 4 bits to 0x140c65970+0xc with no null check; raises 'PathUnlockResult' (0x140afd108, format 0x1409ebb94)."
+grade = "fairly sure"
+gap = "The crash without a path record is inferred, not run."
+
+["opcode.0x6b4"]
+statement = "Message 0x6b4 (1716), game server to client, empty body: drops every path episode and its missions, and clears the scavenger-hunt clue maps. The client then raises PlayerPathRefresh. It is ignored until the world has a player and a path."
+proof = "Registration 0x14006c290 (made under c46bd29540ae9b90): id 0x6b4, record 1, ReadEmptyBody. HandleWorldMessage 0x1403ec6a0 (made under 1c1b132802264211) case 0x1403ecc74 tests [rsi+0x78] and 0x140c65970, else the shared do-nothing case 0x1403ec71b. Handler 0x14056e380 (made under 2580df99bb1ce2aa) calls 0x14056e480, destroys the episode objects, clears maps +0x38, +0x80 and +0xa0, sets game +0x6f98 = 1 and raises PlayerPathRefresh."
+grade = "fairly sure"
+gap = "What 0x14056e480 does beyond the refresh is not read."
+
+["opcode.0x6b5"]
+statement = "Message 0x6b5 (1717), game server to client: one path episode and the progress of its missions. Body: the episode (14 bits, PathEpisode.ID), a mission count (16 bits), then for each mission: the mission (15 bits, PathMission.ID), completed (1 bit) and two 32-bit progress values. It replaces any earlier copy of that episode and raises PlayerPathRefresh. An episode whose path type is 4 or more is refused. A mission id that is unknown or repeated, or a second mission with the same type and object, ends the list at that point. It is ignored until the world has a player and a path."
+proof = "Registration 0x14006c290 (made under c46bd29540ae9b90): id 0x6b5, record 16, reader 0x14008d770 (made under 8eb22adb6de47956): ReadBits32 14, ReadBits16 16, then count entries in 0x6bb's form, 0x10 bytes each. Case 0x1403ecd03 has the player and path gate. Handler 0x14056e520 (made under 8eb22adb6de47956): FUN_140491bd0 (needs PathEpisode.pathTypeEnum, row +0x14, below 4); destroys the old object; builds a new 0x58-byte one with 0x14056da50 (made under 2580df99bb1ce2aa); stores it at 0x140c65970+0x38[id]; raises PlayerPathRefresh. 0x14056da50: FUN_140491c60 must find each mission, and it returns early on a repeated id or a repeated (PathMission.pathMissionTypeEnum +0xc, objectId +0x14) pair. Mission object 0x14056b0f0 (made under 8eb22adb6de47956) stores completed, u32a and u32b."
+grade = "fairly sure"
+gap = "The meaning of the two u32 values depends on the mission type: PathMission:GetNumCompleted 0x14056d0d0 (made under e9b6b6af37d00314) reads them through vtable slots +0x40 and +0x48, and for types 5 and 6 counts bits. Those slots are not read; bezgelor's names (objective completion flags, state flags) are leads only. Whether a mission of the current episode keeps its 0x6ba state after 0x6b5 replaces its episode is not read."
+
+["opcode.0x6bb"]
+statement = "Message 0x6bb (1723), game server to client: one mission's progress. Body: the mission (15 bits), completed (1 bit) and two 32-bit progress values. The mission's episode must already exist on the client (from 0x6b5 or 0x6bf); otherwise the message is refused. When completed goes from 0 to 1, the client raises PlayerPathRewardAvailable if that finishes the episode, else PlayerPathMissionCompleteSound. It then raises PlayerPathMissionUpdate."
+proof = "Registration 0x14006c290 (made under c46bd29540ae9b90): id 0x6bb, record 16, reader 0x14008d580 (made under 8eb22adb6de47956): ReadBits32 15, 1, 32, 32. Case 0x1403eccdb has the player and path gate. Handler 0x14056f150 (made under 8eb22adb6de47956): FUN_14021f3c0 PathMission row; episode by PathMission.pathEpisodeId (row +0x20) in 0x140c65970+0x40; 0x80004005 when either is missing. 0x14056ded0 (made under 5c7a982a369b504f) updates the mission and calls SetObjectiveTrackerValue 0x14079d700. On 0 to 1: 0x140573130 (made under 8eb22adb6de47956) episode done, then TriggerTutorial 0x4c and PlayerPathRewardAvailable, else PlayerPathMissionCompleteSound. 0x14056b530 raises PlayerPathMissionUpdate."
+grade = "fairly sure"
+gap = "As for 0x6b5, the per-type meaning of the two u32 values is not read."
+
+["opcode.0x6ba"]
+statement = "Message 0x6ba (1722), game server to client: activates missions of the current episode. Body: a count (32 bits), then per mission: the mission (15 bits), completed (1 bit), two 32-bit progress values, a 3-bit state and a 32-bit giver unit id. Each mission's episode must be known and must be the current episode (set by 0x6bf); the first entry that fails stops the rest of the message. A mission with no giver is unlocked now and raises PlayerPathMissionUnlocked; one with a giver waits for that unit. Each mission then raises PlayerPathMissionUpdate, and one PlayerPathMissionUnlockedSound follows if any mission was unlocked."
+proof = "Registration 0x14006c290 (made under c46bd29540ae9b90): id 0x6ba, record 16, reader 0x14008d6b0 (made under 8eb22adb6de47956): ReadBits32 count, allocation count*0x18, entry reader 0x14008d600 (made under 8eb22adb6de47956): 15, 1, 32, 32, ReadBits8 3, 32. Case 0x1403ecd53 has the player and path gate. Handler 0x14056ed20 (made under e9b6b6af37d00314): PathMission row or 0x80004005; episode in +0x40 and equal to +0x58 (compared by the episode row's first word); before the first entry TriggerTutorial by path (0: 0x4e, 1: 0x5f, 3: 0x57); 0x14056dce0 adds a new mission; not completed with giver 0: 0x14056f210 (made under 8eb22adb6de47956) raises PlayerPathMissionUnlocked unless type 2 or 14 and vtable +0x58 is false; not completed with a giver: queued by unit id; completed: vtable +0x98; then 0x140570340 and PlayerPathMissionUpdate per mission; PlayerPathMissionUnlockedSound once."
+grade = "fairly sure"
+gap = "The 0x18-byte entry stride is read from the allocation and the handler's index*0x18; the decompile shows the entry reader without its element pointer, and no disassembly check was made. What the 3-bit state means and what releases a queued giver mission (0x14042d9b0) are not read."
+
+["opcode.0x6bf"]
+statement = "Message 0x6bf (1727), game server to client: sets the current path episode. Body: 15 bits the client does not use, then the episode (14 bits). Episode 0 clears the current episode. Another id builds the episode when it is new, makes it current and raises PlayerPathRefresh. It is ignored until the world has a player and a path."
+proof = "Registration 0x14006c290 (made under c46bd29540ae9b90): id 0x6bf, record 8, reader 0x14008d850 (made under 8eb22adb6de47956): ReadBits32 15, ReadBits32 14. Case 0x1403ecd2b has the player and path gate. Handler 0x14056ea80 (made under 2580df99bb1ce2aa): 0x1405728b0, clears +0x58 (0x140572fc0), drops pending entries at 0x140c65920; id 0 calls 0x14056b5a0 and returns; else finds or builds the episode (new raises PlayerPathRefresh), sets +0x58, calls 0x140572f10, runs 0x140570340 per mission, starts a 1000 ms timer 0x1405727e0 when +0xd0 is set, raises PlayerPathRefresh."
+grade = "fairly sure"
+gap = "What the first 15 bits carry is not in the client (the handler does not read them). What the 1000 ms timer does is not read."
+
+["opcode.0x6b9"]
+statement = "Message 0x6b9 (1721), game server to client: adds units to an explorer scavenger-hunt clue. Body: the clue (14 bits), a count (32 bits), then that many 32-bit unit ids. Only clues the client's explorer tables know are kept. No UI event is raised."
+proof = "Registration 0x14006c290 (made under c46bd29540ae9b90): id 0x6b9, record 16, reader 0x14008d8b0 (made under 8eb22adb6de47956): 14, 32, ReadBytesAsBits count*4. Case 0x1403ecd7b has the player and path gate. Handler 0x140571ed0 (made under 8eb22adb6de47956) adds (clue, unit) to multimap 0x140c65970+0x88 when FUN_140722000 finds the clue in the explorer data 0x140c65978 (+0xb0 map, key 0)."
+grade = "fairly sure"
+gap = "That the 14-bit id is a PathScavengerClue id is read from the explorer loader names (0x140720cc0, 0x1407219c0), not tied row by row."
+
+["opcode.0x6b6"]
+statement = "Message 0x6b6 (1718), game server to client: removes one unit from a scavenger-hunt clue. Body: the clue (14 bits) and the unit id (32 bits). No UI event."
+proof = "Registration 0x14006c290 (made under c46bd29540ae9b90): id 0x6b6, record 8, reader 0x14007a220 (made under 8eb22adb6de47956): 14, 32. Case 0x1403ecda3; handler 0x140572030 (made under 8eb22adb6de47956) removes the pair through FUN_140481f20 on +0x80."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile only."
+
+["opcode.0x6b7"]
+statement = "Message 0x6b7 (1719), game server to client: removes a scavenger-hunt clue's units and its world location. Body: the clue (14 bits). No UI event."
+proof = "Registration 0x14006c290 (made under c46bd29540ae9b90): id 0x6b7, record 4, reader 0x14007a530 (made under 8eb22adb6de47956): ReadBits32 14. Case 0x1403ecdcb; handler 0x140572120 (made under 8eb22adb6de47956) calls FUN_140481460 on +0x80 and erases the id from the +0xa0 map."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile only."
+
+["opcode.0x6b8"]
+statement = "Message 0x6b8 (1720), game server to client: sets a scavenger-hunt clue's world location. Body: the location (17 bits) and the clue (14 bits). Only clues the explorer tables know are kept. No UI event."
+proof = "Registration 0x14006c290 (made under c46bd29540ae9b90): id 0x6b8, record 8, reader 0x14008d960 (made under 8eb22adb6de47956): 17, 14. HandleWorldMessage 0x1403ec6a0 (made under 1c1b132802264211) case 0x1403ecdf3: needs the player; with no path record it does nothing; if FUN_140722000(clue) finds it, sets 0x140c65970+0xa0[clue] = the 17-bit value (FUN_140032640)."
+grade = "fairly sure"
+gap = "That the 17-bit value is a WorldLocation2 id is inferred from its width and use; not tied to a table read."
+
+["opcode.0x1aa"]
+statement = "Message 0x1aa (426), game server to client: the new total experience of the player's current path (32 bits). The client stores it, recomputes the path level from PathLevel and raises UpdatePathXp with the gain. When the level rises it raises PathLevelUp. It needs a path (0x6bc) but not a player."
+proof = "Registration 0x14006c290 (made under c46bd29540ae9b90) line 447: id 0x1aa, record 4, ReadMessage0591Body 0x14007ab50 (made under 8eb22adb6de47956; ReadBits32 0x20 into record 0; existing record). HandleWorldMessage 0x1403ec6a0 (made under 1c1b132802264211) case 0x1403eca20 tests 0x140c65970 only. Handler 0x14056e610 (made under e9b6b6af37d00314) reads the old experience and level (record vtable +0x18, +0x10), sets experience[current path], raises UpdatePathXp (format 0x1409ebaf4, text 0x26a7a); on level rise with game +0x6490 set, raises PathLevelUp (format 0x1409ebadc, text 0x26a7c) and runs TriggerTutorial 0x181 when the level's reward (FUN_140491cf0) has word +4 == 0 and +0xc != 0."
+grade = "fairly sure"
+gap = "That the value is a total, not a gain, is read from the store and the delta computation; not run."
+
+["opcode.0x189"]
+statement = "Message 0x189 (393), game server to client: sets the title shown on a unit. Body: the unit id (32 bits) and the title (14 bits, CharacterTitle.ID). An unknown unit is ignored. For the player it raises PlayerTitleChange; for another unit, UnitTitleChanged with the unit id. The client sets its own active title only through this message."
+proof = "Registration 0x14006c290 (made under c46bd29540ae9b90) line 733: id 0x189, record 8, reader 0x14007ad00 (made under 6820137ef04b3fe9): 32, 14. HandleWorldMessage 0x1403ec6a0 (made under 1c1b132802264211) case 0x1403edf1a: FindUnit 0x1403d90d0, 0x14045b790 (made under 2580df99bb1ce2aa) calls SetUnitTitle; raises PlayerTitleChange when the unit is game +0x78 or +0x6490, else UnitTitleChanged (format 0x1409ee06c). The sender of 0x78e (0x1403ca2f0) sets no title locally."
+grade = "fairly sure"
+gap = "That 0x1403ca2f0 has no local set is read from its decompile; not run."
+
+["opcode.0x78e"]
+statement = "Message 0x78e (1934), client to game server: asks to show a title. Body: the title (14 bits; 0 for no title). The client sends a nonzero title only when it is in the player's owned list and held; the Lua call sends 0 for nil, for no player or for an unknown title."
+proof = "Registration 0x14006c290 (made under c46bd29540ae9b90) line 389: id 0x78e, record 4, sizer 0x14007a600, writer 0x14007a610 (made under 8eb22adb6de47956), 14 bits masked 0x3fff. Senders 0x1403ca2f0 (made under 1c1b132802264211; owned tree game +0x6310 and IsOwnedTitleHeld) and 0x14072c8c0 (made under 8eb22adb6de47956), the Game.CharacterTitle Lua method (FUN_1401f1860 title lookup)."
+grade = "fairly sure"
+gap = "The Lua method's name on Game.CharacterTitle was not read from its registration table (bezgelor's lead: SetTitle)."
+
+["0x140490ae0"]
+statement = "Builds the path data's reward lists from PathReward: a row of type 0 attaches to a PathLevel row, type 1 to a mission, type 2 to an episode, by its objectId. A row with a scan-bot profile is also listed under that profile."
+proof = "0x140490ae0 (made under 8eb22adb6de47956) loads PathReward (0x14021f5a0) and reads row +4 (pathRewardTypeEnum): 0 looks up PathLevel by +8 (objectId) and stores the level's +8; 1 appends the row to FUN_140491c60(objectId)+8+0x10 (mission reward list); 2 appends to FUN_140491bd0(objectId)+0x28 (episode list); then row +0x28 (pathScientistScanBotProfileId) nonzero adds it to map param_1[0x26]. PathEpisode:GetRewards 0x140679c10 (made under 8eb22adb6de47956) passes the episode +0x28 list to PushRewardList 0x1406ee640."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile. Which other PathReward columns PushRewardList reads per kind is not tied (its record's gap)."
+name = "BuildPathRewardLists"
+
+["PathReward.pathRewardTypeEnum"]
+statement = "Says what a PathReward row belongs to: 0 a path level, 1 a path mission, 2 a path episode; objectId names that row."
+proof = "0x140490ae0 (made under 8eb22adb6de47956): branches on row +4 (column 1, pathRewardTypeEnum) and passes row +8 (objectId) to the PathLevel, mission and episode lookups."
+grade = "fairly sure"
+gap = "Other values fall through unattached; whether the table holds any is not counted."
+
+["PathMission.localizedTextIdName"]
+statement = "The mission name shown by PathMission:GetName; missions in state 0 or 1 show a fixed text instead."
+proof = "0x14067b840 (made under 8eb22adb6de47956): vtable +0xd0 state < 2 gives text 0x1409f510c; else GetLocalizedText of row +0x18. PathMission columns: localizedTextIdName at byte 24."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile."
+
+["PathMission.localizedTextIdSummary"]
+statement = "The mission summary shown by PathMission:GetSummary, formatted for the player; state 0 or 1 shows a fixed text."
+proof = "0x14067b9c0 (made under 8eb22adb6de47956): GetLocalizedText of row +0x1c (byte 28) through the player formatter 0x1404db7e0; else text 0x1409f50dc."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile."
+
+["PathMission.localizedTextIdUnlock"]
+statement = "The text shown by PathMission:GetUnlockString."
+proof = "0x14067c550 (made under 8eb22adb6de47956): GetLocalizedText of row +0x44 (byte 68)."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile."
+
+["PathMission.localizedTextIdCommunicator"]
+statement = "The text shown by PathMission:GetCompletedString."
+proof = "0x14067c750 (made under 8eb22adb6de47956): GetLocalizedText of row +0x40 (byte 64)."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile."
+
+["0x14067c010"]
+statement = "PathMission:GetRewardXp: every mission past state 1 shows the same experience, GameFormula 378's dataint0, or 50 when that row is missing; others show 0."
+proof = "0x14067c010 (made under 8eb22adb6de47956): vtable +0xd0 > 1, FUN_140200220(0x17a) row +4, default 0x32."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile."
+name = "LuaPathMissionGetRewardXp"
+
+["0x14067c470"]
+statement = "PathMission:GetMissionState: returns the mission's state, with state 1 reported as 0; the path log hides missions in state 0."
+proof = "0x14067c470 (made under 8eb22adb6de47956): vtable +0xd0, 1 mapped to 0. PlayerPath.lua HelperDrawCategoryMissions (line 799) skips PathMissionState_NoMission. 0x14056b410 (made under 8eb22adb6de47956) returns 4 when complete, and for types 2 and 14 (bit 0 of vtable +0x58) 1 or 3."
+grade = "guess"
+gap = "That 0x14056b410 is the +0xd0 slot is bezgelor's lead; the vtable was not read. The state values per mission type are not fully read."
+name = "LuaPathMissionGetMissionState"
+
+["PathEpisode.localizedTextIdName"]
+statement = "The episode name shown by PathEpisode:GetName."
+proof = "0x1406793a0 (made under 8eb22adb6de47956); disassembly 0x1406793e9 mov rax, [rax] / 0x1406793ec mov edx, [rax+0x4] / call 0x14034bdd0 (row +4, column localizedTextIdName)."
+grade = "sure"
+
+["PathEpisode.localizedTextIdSummary"]
+statement = "The episode summary shown by PathEpisode:GetSummary, formatted for the player."
+proof = "0x140679480 (made under 8eb22adb6de47956): GetLocalizedText of row +8 through formatter 0x1404db7e0."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile."
+
+["PathEpisode.worldZoneId"]
+statement = "PathEpisode:GetWorldZone shows the name of this zone."
+proof = "0x140679790 (made under 8eb22adb6de47956): FUN_14024db80(row +0x10) zone lookup, then GetLocalizedText; a missing zone gives text 0x1409f4b64."
+grade = "fairly sure"
+gap = "Which WorldZone column the name comes from is not read."
+
+["0x1406edaa0"]
+statement = "PlayerPathLib.GetEpisodes: lists the path's episodes that the server has sent, the current episode always, and others only when one of their missions is past state 1."
+proof = "0x1406edaa0 (made under 8eb22adb6de47956): path (record +8 or Lua argument) < 4; walks the path's episodes in 0x140c65968; keeps those in 0x140c65970+0x40; pushes when equal to +0x58 or when a mission's vtable +0xd0 > 1."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile."
+name = "LuaPlayerPathLibGetEpisodes"
+
+["0x1406eda40"]
+statement = "PlayerPathLib.GetCurrentEpisode returns the episode set by message 0x6bf, or nil."
+proof = "0x1406eda40 (made under 8eb22adb6de47956): nil without game, player, path record or +0x58; else pushes +0x58's +0x48."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile."
+name = "LuaPlayerPathLibGetCurrentEpisode"
+
+["0x140679a10"]
+statement = "PathEpisode:GetMissions lists the episode's missions that pass a check against the player."
+proof = "0x140679a10 (made under 8eb22adb6de47956): walks the episode's mission tree, pushes each where FUN_1403d7c30(mission, player, 1) is nonzero."
+grade = "fairly sure"
+gap = "What FUN_1403d7c30 checks (possibly PathMission.pathMissionFactionEnum) is not read."
+name = "LuaPathEpisodeGetMissions"
