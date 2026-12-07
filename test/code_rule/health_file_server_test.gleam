@@ -1,10 +1,9 @@
 //// The health-file rule over planted files and over the real health folder. Expected values
-//// come from the measurements on issue 1805 (comment "Design", "Failures of the write
-//// itself"): with the file server held, `read_file_info`, `filelib:ensure_path` and
-//// `file:rename` blocked while a raw write did not, and `simplifile_erl.erl` makes `write`
-//// the one raw call; and from this step's measurement on OTP 29.1.3, that `prim_file:rename/2`
-//// returned with the server held (`look_file_test`). Each case is planted once in a made-up
-//// file.
+//// come from two measurements: with the file server held, `read_file_info`,
+//// `filelib:ensure_path` and `file:rename` blocked while a raw write did not, and
+//// `simplifile_erl.erl` makes `write` the one raw call; and on OTP 29.1.3, that
+//// `prim_file:rename/2` returned with the server held (`look_file_test`). Each case is
+//// planted once in a made-up file.
 
 import code_rule/health_file_server
 import code_rule/planted

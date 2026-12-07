@@ -1,8 +1,8 @@
 //// The look record's pure functions (`genesis_prime/platform/health/look`): the look the maps'
 //// answers make, its one framed line and the way back. The dashboard is a development tool, so
 //// the client has no say: expected values come from the registry's and the map's own contracts
-//// (`registry.running`, `service` and `map/message`), from the health report's frame, and from
-//// the design on the step's issue, named in each test.
+//// (`registry.running`, `service` and `map/message`) and from the health report's frame, each
+//// named in the test.
 
 import genesis_prime/platform/address/map_id.{MapId}
 import genesis_prime/platform/health/look.{
@@ -277,6 +277,8 @@ pub fn a_map_that_is_not_answered_never_shows_players_or_spawns_not_even_empty_l
     let look = look_of(Ok(entries))
     let assert Some(objects) = map_objects(json_of(look))
       as "the maps are listed"
+    assert look.decode(look.encode(look)) == Ok(look)
+      as "any listing survives the round trip"
     assert list.length(objects) == list.length(entries)
       as "one object for each listed map"
     list.each(list.zip(entries, objects), fn(pair) {
@@ -463,6 +465,32 @@ pub fn the_time_a_collection_took_is_its_end_minus_its_start_and_a_record_that_e
     ))
     == Error(Nil)
     as "a text whose time taken is not its end minus its start is no look"
+}
+
+/// Source: the totals' definition (`look.gleam`, `Totals`: the sums over the answered maps, and
+/// the three outcome counts add to the maps listed): a record whose totals are not those sums
+/// is no look, whichever count is wrong.
+pub fn a_record_whose_totals_are_not_the_sums_of_its_maps_is_no_look_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let made = look_of(Ok(two_answers()))
+  assert look.decode(look.encode(made)) == Ok(made)
+    as "control: the totals of the assembled look are the sums"
+  list.each(
+    [
+      #("players", Totals(..made.totals, players: made.totals.players + 1)),
+      #("spawns", Totals(..made.totals, spawns: made.totals.spawns + 1)),
+      #("answered", Totals(..made.totals, answered: made.totals.answered + 1)),
+      #(
+        "not answering",
+        Totals(..made.totals, not_answering: made.totals.not_answering + 1),
+      ),
+      #("ended", Totals(..made.totals, ended: made.totals.ended + 1)),
+    ],
+    fn(row) {
+      assert look.decode(look.encode(Look(..made, totals: row.1))) == Error(Nil)
+        as { "a record with the wrong " <> row.0 <> " total is no look" }
+    },
+  )
 }
 
 // ── The totals ──────────────────────────────────────────────────────────────

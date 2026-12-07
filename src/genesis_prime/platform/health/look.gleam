@@ -315,19 +315,28 @@ fn versioned_decoder() -> decode.Decoder(#(Int, Look)) {
 }
 
 /// The look the whole text of a file holds, or none: the text must be exactly one record whose
-/// checksum matches its JSON, whose JSON is a look of this version, and whose collection ended
-/// no earlier than it began, in the time it says it took. A cut, empty, doubled or
-/// trailing-bytes text is none, and so is a health report.
+/// checksum matches its JSON, whose JSON is a look of this version, whose collection ended no
+/// earlier than it began, in the time it says it took, and whose totals are the sums of the
+/// maps it lists. A cut, empty, doubled or trailing-bytes text is none, and so is a health
+/// report.
 pub fn decode(text: String) -> Result(Look, Nil) {
   use json_text <- result.try(report.unframe(text))
   case json.parse(json_text, versioned_decoder()) {
-    Ok(#(v, look))
-      if v == version
-      && look.ended_ms >= look.began_ms
-      && look.took_ms == look.ended_ms - look.began_ms
-    -> Ok(look)
+    Ok(#(v, look)) if v == version ->
+      case is_consistent(look) {
+        True -> Ok(look)
+        False -> Error(Nil)
+      }
     _ -> Error(Nil)
   }
+}
+
+/// Whether the look's own numbers agree: the collection ended no earlier than it began, in the
+/// time it says it took, and the totals are the sums of the maps listed.
+fn is_consistent(look: Look) -> Bool {
+  look.ended_ms >= look.began_ms
+  && look.took_ms == look.ended_ms - look.began_ms
+  && look.totals == totals_of(option.unwrap(look.maps, []))
 }
 
 /// What the look does not say, for the coverage measure.

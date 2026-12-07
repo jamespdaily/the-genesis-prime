@@ -3,9 +3,8 @@
 //// on the host never sees a cut file. The pipe test holds the write in the open of the sibling
 //// (`slot_pipe`, the model of `blocked_test`); it waits by event, never for a time. The
 //// dashboard is a development tool, so the client has no say: the evidence is POSIX `rename`
-//// (atomic for a reader), the measurements on the step's issue (400 renames on the sitting
-//// folder's own mount: no cut, short, mixed or missing read), and OTP's file calls, named in
-//// each test.
+//// (atomic for a reader), a measurement of 400 renames on the sitting folder's own mount (no
+//// cut, short, mixed or missing read), and OTP's file calls, named in each test.
 
 import genesis_prime/platform/health/look.{type Look}
 import genesis_prime/platform/health/look_file
@@ -76,11 +75,10 @@ pub fn a_second_write_replaces_the_first_whole_and_the_folder_holds_only_the_fil
   })
 }
 
-/// Source: measured on issue 1805 and modelled in `blocked_test.gleam`: a write-only open of a
-/// named pipe waits for a reader, so the write cannot get past the open of the sibling until
-/// the test opens one; Codex finding 4 of the step's issue (a reader must never see the cut
-/// file). The rename moves the pipe itself onto `look.rec`, so the new record is read from
-/// the pipe, and the pipe is removed from `look.rec` after.
+/// Source: modelled in `blocked_test.gleam`: a write-only open of a named pipe waits for a
+/// reader, so the write cannot get past the open of the sibling until the test opens one; a
+/// reader must never see the cut file. The rename moves the pipe itself onto `look.rec`, so
+/// the new record is read from the pipe, and the pipe is removed from `look.rec` after.
 pub fn a_write_that_cannot_finish_leaves_the_last_whole_record_in_look_rec_test() -> Nil {
   use <- owned_test.run(60_000)
   recording_support.in_folder(fn(folder) {
@@ -182,36 +180,27 @@ pub fn a_stale_sibling_from_a_killed_write_is_replaced_by_the_next_write_test() 
 @external(erlang, "erlang", "whereis")
 fn registered(name: Atom) -> Pid
 
-/// Source: measured on OTP 29.1.3 (issue 1805's "Failures of the write itself" and this step's
-/// own measurement): with `file_server_2` suspended, a raw write and `prim_file:rename/2`
-/// return, and `file:rename/2` and `file:read_file_info/1` wait for the server (`file.erl`
-/// asks the server for a rename; `file_server.erl` answers it with `prim_file:rename`), so a
-/// write that renamed through `file:` would hold the node's file server on a hung mount.
-/// The test holds this node's file server only between the hold and the resume below, and
-/// ends the hold at the first of two events: the write has ended, or its call waits in the
-/// held server's mailbox. So no wait in it is open on the write, and a write that needs the
-/// server fails at once instead of waiting. A guardian (`ask_support.guard_with`) resumes the
-/// server if the test process ends first. The control is a probe's file call, which must wait
-/// in the held server, so the write cannot pass by the hold being no hold. The helpers run
-/// once before the hold, so no module is loaded from disk while it lasts.
+/// Source: measured on OTP 29.1.3 (the write's failures, measured on the folder's mount, and
+/// this step's own measurement): with `file_server_2` suspended, a raw write and
+/// `prim_file:rename/2` return, and `file:rename/2` and `file:read_file_info/1` wait for the
+/// server (`file.erl` asks the server for a rename; `file_server.erl` answers it with
+/// `prim_file:rename`), so a write that renamed through `file:` would hold the node's file
+/// server on a hung mount. The server held is this test VM's own `file_server_2`, which every
+/// test running beside this one shares: their file calls wait in its mailbox until the resume
+/// below, so they are delayed and no more. The hold ends at the first of three events: the
+/// write has ended, its call waits in the held server's mailbox, or it has stopped in a
+/// `receive` of any kind. So no wait in it is open on the write, and a write that needs the
+/// server, or any process, fails at once instead of waiting with the server held. A guardian
+/// (`ask_support.guard_with`) resumes the server if the test process ends first. The control
+/// is a probe's file call, which must wait in the held server, so the write cannot pass by the
+/// hold being no hold.
 pub fn a_write_completes_while_the_nodes_file_server_is_held_test() -> Nil {
   use <- owned_test.run(30_000)
   recording_support.in_folder(fn(folder) {
     let file = folder <> "/look.rec"
     let second = look_number(2)
     assert look_file.write(file, look.encode(look_number(1))) == Ok(Nil)
-      as "the first write succeeds before the hold, and loads what a write uses"
-    event_wait.until("the helpers are loaded", fn() {
-      process.is_alive(process.self())
-      && !mailbox_support.call_waiting_from(
-        pid: process.self(),
-        caller: process.self(),
-      )
-    })
-    already_there.nothing(
-      on: process.new_subject(),
-      because: "no one sends to a subject made here",
-    )
+      as "the first write succeeds before the hold, so the held write replaces a record"
 
     let server = registered(atom.create("file_server_2"))
     ask_support.guard_with(server, fn() { system.resume(server) })
@@ -238,10 +227,11 @@ pub fn a_write_completes_while_the_nodes_file_server_is_held_test() -> Nil {
         process.send(write_done, look_file.write(file, look.encode(second)))
       })
     event_wait.until(
-      "the write ends or its call waits in the held server",
+      "the write ends, or its call waits in the held server, or it waits in a receive",
       fn() {
         !process.is_alive(writer)
         || mailbox_support.call_waiting_from(pid: server, caller: writer)
+        || mailbox_support.in_a_receive(writer)
       },
     )
     let write_ended =

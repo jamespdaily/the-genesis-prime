@@ -13,11 +13,12 @@
 ////
 //// `prim_file:rename/2` is the one call of the three Erlang modules that is allowed, in an
 //// Erlang file only: measured on OTP 29.1.3 with `file_server_2` suspended, it returned while
-//// `file:rename/2` (which `simplifile.rename` calls) waited, because the file server's own
-//// handler calls it (`file_server.erl:120-121`). `look_file_test` holds the server in a node of
-//// its own and shows a write that renames completes ("a write completes while the node's file
-//// server is held"). A Gleam external to it is a breach: its result is `ok`, which no Gleam
-//// type holds.
+//// `file:rename/2` (which `simplifile.rename` calls) waited, because it runs in the caller, on
+//// a dirty IO thread, and asks no process (the file server's own handler calls the same
+//// function, `file_server.erl:120-121`). `look_file_test` holds the test VM's own file server
+//// and shows a write that renames completes ("a write completes while the node's file server
+//// is held"). A Gleam external to it is a breach: its result is `ok`, which no Gleam type
+//// holds.
 ////
 //// The Gleam side reads references to `simplifile` however it is imported (its name, an alias,
 //// or an unqualified import under its alias) and `@external(erlang, ...)` attributes to the
