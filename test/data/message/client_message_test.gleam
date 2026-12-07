@@ -87,6 +87,7 @@ import genesis_prime/data/message/statistic_event.{StatisticEvent}
 import genesis_prime/data/message/stuck_recall.{StuckRecall}
 import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
 import genesis_prime/data/message/trade_cancel.{TradeCancel}
+import genesis_prime/data/message/tradeskill_learn.{TradeskillLearn}
 import genesis_prime/data/message/vendor_buyback.{VendorBuyback}
 import genesis_prime/data/message/vendor_purchase.{VendorPurchase}
 import genesis_prime/data/message/vendor_sale.{VendorSale}
@@ -291,6 +292,13 @@ pub fn client_samples() -> List(#(Int, client_message.ClientMessage)) {
       )),
     ),
     #(0x0167, client_message.VendorSellJunk(message: VendorSellJunk)),
+    #(
+      0x0857,
+      client_message.TradeskillLearn(message: TradeskillLearn(
+        learn_id: 13,
+        replaced_id: 12,
+      )),
+    ),
     #(
       0x00BB,
       client_message.VendorBuyback(message: VendorBuyback(buyback_id: 5)),

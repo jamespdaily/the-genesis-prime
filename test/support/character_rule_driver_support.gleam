@@ -38,6 +38,10 @@ import unit/cast/cast_support
 
 const medic = 4
 
+/// The Faction2 id of the player these tests hold: 166, the Dominion (the id `quest.allowed_factions`
+/// gives for a quest's `questPlayerFactionEnum` 1).
+pub const player_faction = 166
+
 /// A player in the world as the character's rule tests hold it: its character and its unit.
 pub type Player {
   Player(character: character.State, unit: unit_state.State)
@@ -76,7 +80,7 @@ pub fn a_player_holding(
 ) -> #(Player, Rules) {
   let tables = character_tables.shared()
   let character =
-    world_entry_support.character(class: 1, faction: 166, level: 3)
+    world_entry_support.character(class: 1, faction: player_faction, level: 3)
   let #(_, _, played, unit) =
     world_entry_support.entry_with_spawns_played(
       tables:,
@@ -98,7 +102,8 @@ pub fn a_player_in(
   level level: Int,
   quests quests: List(store.QuestRow),
 ) -> #(Player, Rules) {
-  let character = world_entry_support.character(class: 1, faction: 166, level:)
+  let character =
+    world_entry_support.character(class: 1, faction: player_faction, level:)
   let #(_, played, unit) =
     world_entry_support.entry_at_played(
       tables:,
@@ -184,7 +189,7 @@ pub fn speaker() -> chat_tell.Speaker {
     realm_id: 1,
     character_id: 42,
     name: "Ab Cd",
-    faction_id: 166,
+    faction_id: player_faction,
     unit_id: 5,
     map: MapId(world_id: 3460, instance: 0),
     incarnation: 77,

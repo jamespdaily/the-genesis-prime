@@ -40,6 +40,7 @@ import genesis_prime/data/gap.{type Entry}
 import genesis_prime/data/message/movement_kind_4
 import genesis_prime/data/message/movement_path
 import genesis_prime/data/message/movement_timed_path
+import genesis_prime/data/message/professions_list
 import genesis_prime/data/message/quest_log
 import genesis_prime/data/message/reward_property_integer
 import genesis_prime/data/message/shared_item
@@ -55,6 +56,7 @@ import genesis_prime/link/hello_reply
 import genesis_prime/link/routing
 import genesis_prime/map/objective_spawn
 import genesis_prime/platform/health/look as look_record
+import genesis_prime/platform/health/looker
 import genesis_prime/platform/recording/fixture as wire_recording_fixture
 import genesis_prime/shared/combat/cooldown
 import genesis_prime/shared/combat/forced_move
@@ -144,6 +146,7 @@ pub fn registry() -> List(Entry) {
     movement_kind_4.gaps(),
     movement_path.gaps(),
     movement_timed_path.gaps(),
+    professions_list.gaps(),
     quest_log.gaps(),
     reward_property_integer.gaps(),
     shared_item.gaps(),
@@ -179,6 +182,7 @@ pub fn registry() -> List(Entry) {
     objective_spawn.gaps(),
     wire_recording_fixture.gaps(),
     look_record.gaps(),
+    looker.gaps(),
   ])
 }
 

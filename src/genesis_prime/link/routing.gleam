@@ -9,7 +9,7 @@
 //// the frame inside 0x038C                    ─▶ route(stage, InsideWorldMessage, id)
 ////                                                 ─▶ Movement, Camp, Chat, Cast,
 ////                                                    Activation, Binding, Recall, Shortcut, UnitActivation, ItemUse, Life, Innate, LevelUp, Dash, DashPress, Sprint, LimitedActionSet, Interaction, Quest,
-////                                                    QuestTurnIn, Inventory, VendorPurchase, VendorBuyback, VendorSale, VendorSellJunk or Dropped
+////                                                    QuestTurnIn, Inventory, VendorPurchase, VendorBuyback, VendorSale, VendorSellJunk, TradeskillLearn or Dropped
 //// a message with no row, or one not taken at the stage ─▶ Error(Nil): the rule logs it as unhandled
 //// ```
 ////
@@ -93,6 +93,7 @@ import genesis_prime/data/message/statistic_event
 import genesis_prime/data/message/stuck_recall
 import genesis_prime/data/message/terrain_loaded
 import genesis_prime/data/message/trade_cancel
+import genesis_prime/data/message/tradeskill_learn as tradeskill_learn_message
 import genesis_prime/data/message/vendor_buyback
 import genesis_prime/data/message/vendor_purchase as vendor_purchase_message
 import genesis_prime/data/message/vendor_sale as vendor_sale_message
@@ -180,6 +181,9 @@ pub type Feature {
   /// The player's sale of all junk to the open vendor, 0x0167
   /// (genesis_prime/character/vendor/vendor_sale).
   VendorSellJunk
+  /// The player's learn of a tradeskill from the open trainer window, 0x0857
+  /// (genesis_prime/character/tradeskill/tradeskill_trainer).
+  TradeskillLearn
   /// A report or request taken and dropped (genesis_prime/link/dropped).
   Dropped
 }
@@ -593,6 +597,14 @@ const table = [
     VendorSellJunk,
     CharacterAfterUnit,
     [PictureFact, LifeFact, PlaceFact],
+    [AtWorld],
+  ),
+  Row(
+    tradeskill_learn_message.message_id,
+    InsideWorldMessage,
+    TradeskillLearn,
+    Character,
+    [],
     [AtWorld],
   ),
   Row(camp_request.message_id, InsideWorldMessage, Camp, Unit, [], [AtWorld]),

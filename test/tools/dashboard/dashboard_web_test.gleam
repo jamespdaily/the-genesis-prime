@@ -14,7 +14,7 @@ import tools/dashboard
 import tools/dashboard/access
 import tools/dashboard/ground_zones.{Zone, ZoneWorld}
 import tools/dashboard/page.{
-  ControlsKey, DeveloperKey, LogsKey, MapKey, OverviewKey,
+  ControlsKey, CoverageKey, DeveloperKey, LogsKey, MapKey, OverviewKey,
 } as dashboard_page
 import tools/dashboard/web
 import tools/dashboard_support
@@ -187,10 +187,18 @@ pub fn every_page_has_its_own_path_and_websocket_path_and_the_tabs_are_in_order_
       #(MapKey, "Map", "/map"),
       #(DeveloperKey, "Developer", "/developer"),
       #(ControlsKey, "Controls", "/controls"),
+      #(CoverageKey, "Coverage", "/coverage"),
     ]
   // The websocket path of each page follows from its path.
   assert list.map(pages, dashboard_page.runtime_path)
-    == ["/ws", "/logs-ws", "/map-ws", "/developer-ws", "/controls-ws"]
+    == [
+      "/ws",
+      "/logs-ws",
+      "/map-ws",
+      "/developer-ws",
+      "/controls-ws",
+      "/coverage-ws",
+    ]
   // No two pages share a path, and no page's websocket path is another's page.
   let every_path =
     list.append(
