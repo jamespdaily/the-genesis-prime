@@ -67,7 +67,6 @@ import genesis_prime/link/routing.{
   AtCharacterSelect, AtWorld, BeforeHelloReply, InsideWorldMessage, OnItsOwn,
 }
 import genesis_prime/map/message as map_message
-import genesis_prime/platform/address/unit_address
 import genesis_prime/platform/client_connection.{type Link, Flow}
 import genesis_prime/platform/socket/exchange.{Asking, Continue, Done}
 import genesis_prime/platform/socket/frame.{type Frame, type FrameError}
@@ -79,8 +78,6 @@ import genesis_prime/platform/store/store.{
   ForMove, NothingSaved, PlaceRefused, PlaceSaved, Unavailable,
 }
 import genesis_prime/shared/player/after_save
-import genesis_prime/shared/spell/sprint as sprint_rule
-import genesis_prime/shared/unit/unit_carried
 import genesis_prime/shared/unit/unit_report
 import genesis_prime/unit/intent/unit as intent_unit
 import genesis_prime/unit/movement/movement
@@ -92,7 +89,6 @@ import gleam/bit_array
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
-import gleam/set
 import gleam/string
 import link/dropped_support.{type Recorded, Recorded}
 import support/character_rule_driver_support as driver
@@ -687,20 +683,6 @@ pub fn a_move_leaves_a_camp_running_and_the_place_a_camp_saves_is_the_last_one_m
 
 // ---- what follows a save or a leave that got no answer, or the wrong one ----
 
-fn unit_ended(from: unit_address.UnitAddress) -> character_message.Message {
-  character_message.UnitEnded(
-    from:,
-    carried: unit_carried.Carried(
-      move_seq: 0,
-      report_seq: 0,
-      unrelayed_logged: set.new(),
-      sprint_setting: sprint_rule.sprint_setting,
-      moving: False,
-    ),
-    report: None,
-  )
-}
-
 pub fn a_save_or_a_leave_that_got_no_answer_or_the_wrong_one_ends_by_its_row_test() -> Nil {
   use <- owned_test.run(20_000)
   let #(entered, rules) = driver.a_player_with(quests: [])
@@ -946,7 +928,7 @@ pub fn a_camp_whose_save_got_no_answer_still_leaves_the_map_and_ends_in_0x594_wi
       let #(_, outs) =
         driver.steps(state: leaving, rules:, messages: [
           answered(character_ask.Mapped(answer: map_message.Left)),
-          unit_ended(unit),
+          driver.unit_ended(unit),
         ])
       assert outs
         == [

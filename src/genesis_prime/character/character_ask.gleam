@@ -32,6 +32,10 @@
 ////             unavailable, not running, ended, no answer in time
 ////                                     ─▶ Lost    reason 8; the connection's end saves the place
 ////                                                (the write may have committed; no frame, the id stays)
+//// Informing   an answer of the info     ─▶ ReadInfo   (InfoFound, InfoNotFound)
+////             unavailable, not running, ended, no answer in time
+////                                     ─▶ Lost    reason 8; the connection's end saves the place
+////                                                (nothing was written; no 0x599 is sent)
 //// Summoning   an answer of the map     ─▶ ReadMap   (Summoned, or NotSummoned with its reason)
 ////             not running, ended, no answer in time
 ////                                     ─▶ NotAnswered   one system line "not summoned", the player goes on
@@ -58,6 +62,9 @@ import genesis_prime/character/quest/quest_turn_in.{type TurnIn}
 import genesis_prime/character/tradeskill/tradeskill_book
 import genesis_prime/character/vendor/vendor_purchase
 import genesis_prime/character/vendor/vendor_sale
+import genesis_prime/data/message/character_info_request.{
+  type CharacterInfoRequest,
+}
 import genesis_prime/data/message/schematic_learned.{type SchematicLearned}
 import genesis_prime/data/table/id.{type Creature2Id}
 import genesis_prime/data/world/start_place.{type Place}
@@ -150,6 +157,9 @@ pub type Kind {
   /// The map is asked to take the character in (`map_message.Join`): a play's, or a map
   /// change's after the old unit's end. The entry's own state is the host's.
   Joining
+  /// The store is asked for the row of the character the client's 0x597 `asked` names, which
+  /// the 0x599 answers: the player stays in the world and nothing is written.
+  Informing(asked: CharacterInfoRequest)
 }
 
 /// How an ask ended, as the shell tells the character.
@@ -182,6 +192,8 @@ pub type Next {
   ReadTradeskills(answer: store.TradeskillsAnswer)
   /// The store's answer of a saved bind point, the ask's own.
   ReadBind(answer: store.BindAnswer)
+  /// The store's answer of a character's row, the ask's own.
+  ReadInfo(answer: store.InfoAnswer)
   /// The store's answer of the character's load, which world entry reads.
   ReadWorld(answer: store.WorldAnswer)
   /// The map's answer, which the rule of the kind reads (`Summoning`, `LeavingMap`, `Joining`).
@@ -225,7 +237,8 @@ pub fn saved_then(kind kind: Kind) -> Option(AfterSave) {
     | Summoning(..)
     | LeavingMap(..)
     | Loading
-    | Joining -> None
+    | Joining
+    | Informing(..) -> None
   }
 }
 
@@ -244,6 +257,7 @@ pub fn end_saves(kind kind: Kind) -> Bool {
     | Learning(..)
     | Tradeskilling(..)
     | Binding(..)
+    | Informing(..)
     | Summoning(..) -> True
   }
 }
@@ -264,7 +278,8 @@ pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
     | Spending(..)
     | Learning(..)
     | Tradeskilling(..)
-    | Binding(..) -> next_of_the_store(kind:, outcome:)
+    | Binding(..)
+    | Informing(..) -> next_of_the_store(kind:, outcome:)
   }
 }
 
@@ -290,6 +305,7 @@ fn next_of_the_store(kind kind: Kind, outcome outcome: Outcome) -> Next {
             | None, Learning(..)
             | None, Tradeskilling(..)
             | None, Binding(..)
+            | None, Informing(..)
             -> not_asked(kind:)
             None, _ -> ReadItems(answer:)
           }
@@ -305,6 +321,7 @@ fn next_of_the_store(kind kind: Kind, outcome outcome: Outcome) -> Next {
             | Spending(..)
             | Tradeskilling(..)
             | Binding(..)
+            | Informing(..)
             | Summoning(..)
             | LeavingMap(..)
             | Loading
@@ -322,6 +339,7 @@ fn next_of_the_store(kind kind: Kind, outcome outcome: Outcome) -> Next {
             | Spending(..)
             | Learning(..)
             | Binding(..)
+            | Informing(..)
             | Summoning(..)
             | LeavingMap(..)
             | Loading
@@ -339,6 +357,25 @@ fn next_of_the_store(kind kind: Kind, outcome outcome: Outcome) -> Next {
             | Spending(..)
             | Learning(..)
             | Tradeskilling(..)
+            | Informing(..)
+            | Summoning(..)
+            | LeavingMap(..)
+            | Loading
+            | Joining -> not_asked(kind:)
+          }
+        store.ForInfo(answer:) ->
+          case kind {
+            Informing(..) -> ReadInfo(answer:)
+            TurningIn(..)
+            | SavingPlace(..)
+            | MovingItem(..)
+            | Buying(..)
+            | Selling(..)
+            | Granting(..)
+            | Spending(..)
+            | Learning(..)
+            | Tradeskilling(..)
+            | Binding(..)
             | Summoning(..)
             | LeavingMap(..)
             | Loading
@@ -439,6 +476,7 @@ fn what(kind kind: Kind) -> String {
     LeavingMap(..) -> "the map's leave"
     Loading -> "the load of the character"
     Joining -> "the map's join"
+    Informing(..) -> "the character info lookup"
   }
 }
 
@@ -473,6 +511,7 @@ fn not_asked(kind kind: Kind) -> Next {
     Learning(..) -> asked_for(kind:, asked: "a learn")
     Tradeskilling(..) -> asked_for(kind:, asked: "a tradeskill save")
     Binding(..) -> asked_for(kind:, asked: "a bind")
+    Informing(..) -> asked_for(kind:, asked: "a character info lookup")
     Summoning(..) -> NotAsked(text: "the answer is none a summon asked for")
     LeavingMap(..) ->
       NotAsked(text: "the answer is none the leave of the map asked for")

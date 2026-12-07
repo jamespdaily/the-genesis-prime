@@ -75,14 +75,14 @@ import genesis_prime/platform/store/store.{
   CharacterDeleted, CharacterLoaded, CharacterRenamed, ChargesFilled,
   CreateCharacter, CreateForNoSuchAccount, Created, CurrencySet, DeleteCharacter,
   DeleteItem, Deleted, ExperienceRefused, FillCharges, FindAccount, ForBind,
-  ForItems, ForLogin, ForMove, ForSchematics, ForSelect, ForTradeskills,
-  ForWorld, HealthRefused, HeldCurrency, HeldItem, ItemMade, ItemWords, Items,
-  ItemsNotSaved, ItemsSaved, LearnSchematic, ListCharacters, Listed,
-  ListedCharacter, LoadCharacter, Login, MergeItems, Move, MoveItems,
+  ForInfo, ForItems, ForLogin, ForMove, ForSchematics, ForSelect, ForTradeskills,
+  ForWorld, HealthRefused, HeldCurrency, HeldItem, Info, InfoNotFound, ItemMade,
+  ItemWords, Items, ItemsNotSaved, ItemsSaved, LearnSchematic, ListCharacters,
+  Listed, ListedCharacter, LoadCharacter, Login, MergeItems, Move, MoveItems,
   NameBreaksRule, NameStands, NameTaken, NeedsRename, NewNameBreaksRule,
   NewNameTaken, NoFreeSlot, NoSuchAccount, NoSuchCharacter, NotHeld,
   NotTheAccounts, NothingSaved, PlaceRefused, PlaceSaved, QuestLogRefused,
-  RenameCharacter, Renamed, SaveBindPoint, SavePlace, SaveRefused,
+  ReadInfo, RenameCharacter, Renamed, SaveBindPoint, SavePlace, SaveRefused,
   SaveTradeskills, SchematicRefused, Schematics, Select, SellToVendor,
   SetCurrency, SpendItem, SplitItem, Tradeskills, TradeskillsAlreadyStored,
   TradeskillsNotHeld, TradeskillsRefused, TradeskillsSaved, TurnInQuest,
@@ -364,6 +364,7 @@ fn run_request(request: Request, pool: pog.Connection) -> Answer {
     Bind(request:) ->
       bind(pool, request)
       |> result.map(ForBind)
+    Info(request: ReadInfo(..)) -> Ok(ForInfo(InfoNotFound))
   }
   result.unwrap(answer, Unavailable)
 }

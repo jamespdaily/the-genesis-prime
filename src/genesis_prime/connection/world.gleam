@@ -127,6 +127,7 @@ fn outside_the_world(
         | option.Some(character_ask.Learning(..))
         | option.Some(character_ask.Tradeskilling(..))
         | option.Some(character_ask.Binding(..))
+        | option.Some(character_ask.Informing(..))
         | option.Some(character_ask.Summoning(..))
         | option.Some(character_ask.Loading)
         | option.Some(character_ask.Joining)
@@ -767,6 +768,7 @@ pub fn entry_answered(
     | step.Answer(FromStore(store.ForSchematics(..)))
     | step.Answer(FromStore(store.ForTradeskills(..)))
     | step.Answer(FromStore(store.ForBind(..)))
+    | step.Answer(FromStore(store.ForInfo(..)))
     | step.Answer(FromHandOff(..))
     | step.Answer(FromSessions(..))
     | step.NotRunning
@@ -833,6 +835,7 @@ fn entry_not_answered(
     | character_ask.ReadSchematics(..)
     | character_ask.ReadTradeskills(..)
     | character_ask.ReadBind(..)
+    | character_ask.ReadInfo(..)
     | character_ask.ReadWorld(..)
     | character_ask.ReadMap(..)
     | character_ask.NoMapHolds

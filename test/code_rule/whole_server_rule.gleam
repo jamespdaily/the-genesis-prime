@@ -87,7 +87,12 @@ import gleam/string
 /// 213 with the real node started with a record directory, a new start flow: `run` fills the health setting in and the private `start` installs the logger handler after the server's two primary filters, which only a whole node reaches, and the first report's `log` shows the coverage rule holds over those filters.
 /// 214 with the rejoin in both orders of the second's sprint, a new entry and rejoin flow: the first player's reads after the second camps out and plays again, with the map's notice of sight held until the rejoined unit has begun and not held, which need the map, the second connection and the first connection under a listener, since the order is between those three and no layer below holds it.
 /// 215 with a trainer click and a learn from its window, a new message in and a new order across the connection, the character and the store: the 0x07EA of kind 43 opens no frame, the 0x0857 writes the 0x0860 once the store has saved the row, the client's end of the interaction closes the window, and a level 9 character or a Hostile trainer is refused, over a real socket and a real database. 216 with the learns held in one buffered input, which the link's unsettled intent, the client connection's `asking` check and the shell's selective wait make, and no layer below shows; it runs on the harness of the 215th.
-pub const ceiling = 216
+/// 221 with the character info request (0x597), five tests that need the connection, the character, the store and the registry under a listener:
+/// the answers to four lookups (own, online, offline and unknown character) read from a bot's socket; the registry, not the stored row, deciding online and offline
+/// as the other player leaves; the lookup's ask deadline passing on the node's time against a read held by a database lock, with nothing written to the client
+/// but the notice of the end; a close behind a hundred-lookup backlog ending after the lookup in flight; and a server stop during a lookup, which saves the place.
+/// No layer below holds the socket's arming, the lock's wait or the registry's removal after a close.
+pub const ceiling = 221
 
 /// A function that starts the server's listener or application.
 pub type Starter {

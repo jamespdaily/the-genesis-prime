@@ -798,7 +798,8 @@ fn select_answered(
     | step.Answer(FromStore(store.ForItems(..)))
     | step.Answer(FromStore(store.ForSchematics(..)))
     | step.Answer(FromStore(store.ForTradeskills(..)))
-    | step.Answer(FromStore(store.ForBind(..))) ->
+    | step.Answer(FromStore(store.ForBind(..)))
+    | step.Answer(FromStore(store.ForInfo(..))) ->
       select_taken(state:, holder:, taken: Error(Nil))
     step.Answer(FromHandOff(..)) ->
       failed(step.LogError, "the hand-off's answer is none a store ask gets")

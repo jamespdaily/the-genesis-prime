@@ -652,6 +652,15 @@ fn character_intent(
         now:,
         input: game_link.IntentTaken(intent:),
       )
+    intent_character.Info(asked:) ->
+      connection_character.taken(
+        session:,
+        now:,
+        message: character_message.Informed(
+          asked:,
+          own_realm: session.settings.realm_id,
+        ),
+      )
   }
 }
 

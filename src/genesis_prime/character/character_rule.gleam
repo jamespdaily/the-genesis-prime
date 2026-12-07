@@ -112,6 +112,7 @@ import genesis_prime/character/vendor/vendor_purchase
 import genesis_prime/character/vendor/vendor_sale
 import genesis_prime/character/vendor/vendor_trade
 import genesis_prime/data/message/action_set_save.{type ActionSetSave}
+import genesis_prime/data/message/character_info_request
 import genesis_prime/data/message/disconnect_reason.{
   type DisconnectReason, LostUserServer,
 }
@@ -270,6 +271,10 @@ pub type Out {
   /// entry's and the camp's. Never a `Send` (a frame goes to the link), a `TellSay` (it goes to
   /// the unit as `Say`) or a `RunCommand` (it is `RunCommand` here).
   Chatted(effect: chat.Effect)
+  /// The host reads whether the character of `row`, of the realm `realm` the client asked in, is
+  /// online (the registry's name lookup) and answers `Presence`: the 0x0599 is written then. It
+  /// ends the step.
+  Online(row: store.CharacterInfo, realm: Int)
   /// A development command line the tables allow, to be run by the host after what came
   /// before it; always the last out of its step.
   RunCommand(command: dev_command.Command)
@@ -349,7 +354,9 @@ fn sent_by(
     | character_message.ReportLate(..)
     | character_message.Save(..)
     | character_message.Chatted(..)
-    | character_message.Told(..) -> None
+    | character_message.Told(..)
+    | character_message.Informed(..)
+    | character_message.Presence(..) -> None
   }
 }
 
@@ -493,6 +500,10 @@ fn taken(
       let #(chat, effects) = chat.told(chat: state.chat, tell:)
       chat_decided(state:, chat:, effects:)
     }
+    character_message.Informed(asked:, own_realm:) ->
+      info_asked(state:, asked:, own_realm:)
+    character_message.Presence(row:, realm:, online:) ->
+      presence_read(state:, row:, realm:, online:)
     character_message.MapChange(from:, move:) ->
       case from == state.unit {
         False -> dropped(state:, what: "a map change")
@@ -754,6 +765,7 @@ fn answered(
         character_ask.ReadTradeskills(answer:) ->
           read_tradeskills(state:, kind:, answer:)
         character_ask.ReadBind(answer:) -> read_bind(state:, kind:, answer:)
+        character_ask.ReadInfo(answer:) -> read_info(state:, kind:, answer:)
         character_ask.ReadWorld(..) ->
           panic as "not built: the character's load is the entry's own"
         character_ask.ReadMap(answer:) -> read_map(state:, kind:, answer:)
@@ -806,6 +818,7 @@ fn read_items(
     | character_ask.Learning(..)
     | character_ask.Tradeskilling(..)
     | character_ask.Binding(..)
+    | character_ask.Informing(..)
     | character_ask.Summoning(..)
     | character_ask.LeavingMap(..)
     | character_ask.Loading
@@ -841,6 +854,7 @@ fn read_move(
     | character_ask.Learning(..)
     | character_ask.Tradeskilling(..)
     | character_ask.Binding(..)
+    | character_ask.Informing(..)
     | character_ask.Summoning(..)
     | character_ask.LeavingMap(..)
     | character_ask.Loading
@@ -867,6 +881,7 @@ fn read_schematics(
     | character_ask.Spending(..)
     | character_ask.Tradeskilling(..)
     | character_ask.Binding(..)
+    | character_ask.Informing(..)
     | character_ask.Summoning(..)
     | character_ask.LeavingMap(..)
     | character_ask.Loading
@@ -893,6 +908,7 @@ fn read_tradeskills(
     | character_ask.Spending(..)
     | character_ask.Learning(..)
     | character_ask.Binding(..)
+    | character_ask.Informing(..)
     | character_ask.Summoning(..)
     | character_ask.LeavingMap(..)
     | character_ask.Loading
@@ -919,12 +935,42 @@ fn read_bind(
     | character_ask.Spending(..)
     | character_ask.Learning(..)
     | character_ask.Tradeskilling(..)
+    | character_ask.Informing(..)
     | character_ask.Summoning(..)
     | character_ask.LeavingMap(..)
     | character_ask.Loading
     | character_ask.Joining ->
       panic as "the table reads an answer of a bind only for a bind"
   }
+}
+
+/// The client asked who the character `asked.character_id` of `asked.realm` is: the store is
+/// asked for its row, and `read_info` writes the answer.
+fn info_asked(
+  state state: State,
+  asked _asked: character_info_request.CharacterInfoRequest,
+  own_realm _own_realm: Int,
+) -> #(State, List(Out)) {
+  #(state, [])
+}
+
+/// The store's answer of a character's row, read for the info request.
+fn read_info(
+  state state: State,
+  kind _kind: character_ask.Kind,
+  answer _answer: store.InfoAnswer,
+) -> #(State, List(Out)) {
+  #(state, [])
+}
+
+/// The shell read whether the character of `row` is online: the 0x0599 is written.
+fn presence_read(
+  state state: State,
+  row _row: store.CharacterInfo,
+  realm _realm: Int,
+  online _online: Bool,
+) -> #(State, List(Out)) {
+  #(state, [])
 }
 
 /// A `!summon` that started no creature: one system line "not summoned: " and the reason, the
@@ -990,6 +1036,7 @@ fn read_map(
     | character_ask.Learning(..)
     | character_ask.Tradeskilling(..)
     | character_ask.Binding(..)
+    | character_ask.Informing(..)
     | character_ask.Loading ->
       panic as "the table reads a map's answer only for a kind that asks the map"
   }
@@ -1038,6 +1085,7 @@ fn ended_without_reading(
     | character_ask.ReadSchematics(..)
     | character_ask.ReadTradeskills(..)
     | character_ask.ReadBind(..)
+    | character_ask.ReadInfo(..)
     | character_ask.ReadWorld(..)
     | character_ask.ReadMap(..)
     | character_ask.NoMapHolds
@@ -1086,6 +1134,7 @@ fn ended_without_a_save(
     | character_ask.ReadSchematics(..)
     | character_ask.ReadTradeskills(..)
     | character_ask.ReadBind(..)
+    | character_ask.ReadInfo(..)
     | character_ask.ReadWorld(..)
     | character_ask.ReadMap(..)
     | character_ask.NoMapHolds
@@ -1262,6 +1311,8 @@ fn forwarded(
       tradeskill_taken(state:, rules:, seq:, learn:, replaced:)
     intent_character.Chat(..) ->
       panic as "the chat is the character's own and is not forwarded by the unit"
+    intent_character.Info(..) ->
+      panic as "the info request is the character's own and is not forwarded by the unit"
   }
 }
 

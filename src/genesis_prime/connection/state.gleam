@@ -737,6 +737,7 @@ fn carried_save(
         | character_rule.StartsQuestResetTimer(..)
         | character_rule.MovesQuestDeadline(..)
         | character_rule.Chatted(..)
+        | character_rule.Online(..)
         | character_rule.RunCommand(..)
         | character_rule.Goes(..)
         | character_rule.MovesItemExpiry(..)

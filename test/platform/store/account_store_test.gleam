@@ -72,6 +72,7 @@ import support/event_wait
 import support/login_support
 import support/number_support
 import support/place_support
+import support/table_lock_support
 import tools/add_character/sql as add_character_sql
 import tools/open_wait
 import tools/owned_test
@@ -199,7 +200,7 @@ pub fn a_query_still_running_at_the_askers_deadline_has_its_worker_ended_and_the
     })
   let client = ask_support.connect(server)
   // A transaction in another connection locks the table, so the query waits.
-  let lock = lock_table(store.pool)
+  let lock = table_lock_support.lock_table(pool: store.pool, table: "account")
   ask_support.command(client, asking_rule.store_command, 1, wait_ms: 300)
   let #(worker_pid, monitored) =
     open_wait.received(from: workers, what: "the worker the ask started")
@@ -215,7 +216,7 @@ pub fn a_query_still_running_at_the_askers_deadline_has_its_worker_ended_and_the
     )
     == ask_support.shutdown()
     as "the asker ended the worker with exit shutdown, the lock still held"
-  release_lock(lock)
+  table_lock_support.release_lock(lock)
   ask_support.stop(server)
   account_store_support.stop(store)
 }
@@ -227,7 +228,10 @@ pub fn a_lock_released_and_the_pool_stopped_at_once_does_not_crash_the_test_test
   use <- owned_test.run(60_000)
   list.each(list.repeat(Nil, 20), fn(_) {
     let store = account_store_support.start_store(pool_size: 2)
-    release_lock(lock_table(store.pool))
+    table_lock_support.release_lock(table_lock_support.lock_table(
+      pool: store.pool,
+      table: "account",
+    ))
     account_store_support.stop(store)
   })
 }
@@ -2272,50 +2276,6 @@ fn a_game_account_id() -> guid.Guid {
 fn execute(pool: pog.Connection, sql: String) -> Nil {
   let assert Ok(_) = pog.query(sql) |> pog.execute(pool) as "the statement ran"
   Nil
-}
-
-/// A lock on the account table held by a transaction of another connection.
-type Lock {
-  Lock(release: process.Subject(Nil), committed: process.Subject(Nil))
-}
-
-/// Locks the account table in a transaction of another connection, until
-/// `release_lock`. Returns once the lock is held.
-fn lock_table(pool: pog.Connection) -> Lock {
-  let locked = process.new_subject()
-  let committed = process.new_subject()
-  let _locker =
-    process.spawn(fn() {
-      let release = process.new_subject()
-      let assert Ok(Nil) =
-        pog.transaction(pool, fn(connection) {
-          let assert Ok(_) =
-            pog.query("lock table account in access exclusive mode")
-            |> pog.execute(connection)
-            as "the table was locked"
-          process.send(locked, release)
-          let Nil =
-            open_wait.received(
-              from: release,
-              what: "the test to release the lock",
-            )
-          Ok(Nil)
-        })
-        as "the locking transaction ran"
-      process.send(committed, Nil)
-    })
-  let release = open_wait.received(from: locked, what: "the table is locked")
-  Lock(release:, committed:)
-}
-
-/// Releases the lock and returns once its transaction has committed, so the
-/// pool the test stops next has no commit still on the wire.
-fn release_lock(lock: Lock) -> Nil {
-  process.send(lock.release, Nil)
-  open_wait.received(
-    from: lock.committed,
-    what: "the locking transaction committed",
-  )
 }
 
 // ---- held items ----
@@ -7886,14 +7846,11 @@ fn constraints_of(
 
 /// The save sequence the character's row holds.
 fn stored_sequence(store store: Store, character_id character_id: Int) -> Int {
-  let assert Ok(returned) =
-    pog.query("select save_sequence from character where character_id = $1")
-    |> pog.parameter(pog.int(character_id))
-    |> pog.returning(decode.at([0], decode.int))
-    |> pog.execute(store.pool)
-    as "the save sequence read"
-  let assert [sequence] = returned.rows as "the character exists"
-  sequence
+  account_store_support.character_int(
+    store:,
+    column: "save_sequence",
+    character_id:,
+  )
 }
 
 pub fn a_saved_set_is_loaded_after_a_login_and_a_save_the_fence_refuses_writes_none_test() -> Nil {

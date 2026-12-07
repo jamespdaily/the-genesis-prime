@@ -13,6 +13,7 @@
 ////   MovesItemExpiry     ─▶ the item expiry timer started or cancelled
 ////   Breaks              ─▶ the connection ends with the error line and nothing written to the client
 ////   Draw(n)             ─▶ n bytes of the connection's stream ─▶ `Drawn`, which ends the step
+////   Online(row)         ─▶ the registry's lookup of the row's name ─▶ `Presence`, which ends the step
 ////   Ask(request, kind)  ─▶ the connection waits for the answer (a status for the kind: TurningIn, SavingPlace, MovingItem, Buying, Selling, Granting, Spending)
 ////   AskMap(message, kind) ─▶ the connection waits for the map's answer (Summoning, LeavingMap)
 ////   CancelsStayTimers   ─▶ the character's four timers cancelled
@@ -470,6 +471,8 @@ fn carried_out(
           )
         }
       }
+    [character_rule.Online(..), ..] ->
+      panic as "not built: the registry's answer of whether a character is online"
     [Ask(request:, ..), ..rest] ->
       case rest, connection_state.holder_of(session.status) {
         [_, ..], _ -> panic as "the character decided outputs after its ask"
