@@ -26,27 +26,11 @@ import genesis_prime/platform/store/store.{
 import genesis_prime/platform/store/worker
 import gleam/list
 import platform/store/account_store_support.{type Store}
-import support/character_support
 import tools/owned_test
 
 const word_a_check = "character_achievement_word_a_in_range"
 
 const word_b_check = "character_achievement_word_b_in_range"
-
-/// The epoch a load of the character raised.
-fn epoch_of(
-  store store: Store,
-  account account: AccountId,
-  character_id character_id: Int,
-) -> store.SessionEpoch {
-  let #(number, _) =
-    account_store_support.login(
-      store:,
-      account:,
-      character_id: store.character_id(character_id),
-    )
-  character_support.epoch(number:)
-}
 
 fn save(
   store store: Store,
@@ -106,7 +90,12 @@ pub fn saved_rows_load_with_their_words_and_completion_time_test() -> Nil {
   let store = account_store_support.start_store(pool_size: 2)
   let #(account, mine, _) =
     account_store_support.two_characters(store:, class_id: 1)
-  let epoch = epoch_of(store:, account:, character_id: mine)
+  let epoch =
+    account_store_support.login_epoch(
+      store:,
+      account:,
+      character_id: store.character_id(mine),
+    )
   // Each case is the words of an entry and its completion time: the ends of the 32-bit range and
   // the bit the client's checklist test reads last (bit 31 of a word), and a FILETIME past 2^32
   // (100 ns ticks since 1601: this value is a day of late 2026) beside 0 for an achievement not done.
@@ -146,7 +135,12 @@ pub fn a_second_save_of_the_same_achievement_replaces_the_first_test() -> Nil {
   let store = account_store_support.start_store(pool_size: 2)
   let #(account, mine, _) =
     account_store_support.two_characters(store:, class_id: 1)
-  let epoch = epoch_of(store:, account:, character_id: mine)
+  let epoch =
+    account_store_support.login_epoch(
+      store:,
+      account:,
+      character_id: store.character_id(mine),
+    )
   assert save(store:, account:, character_id: mine, epoch:, changes: [
       counter(id: 342, progress: 3),
     ])
@@ -184,8 +178,18 @@ pub fn a_save_with_an_old_epoch_is_refused_and_leaves_the_rows_unchanged_test() 
   let store = account_store_support.start_store(pool_size: 2)
   let #(account, mine, _) =
     account_store_support.two_characters(store:, class_id: 1)
-  let first_epoch = epoch_of(store:, account:, character_id: mine)
-  let later_epoch = epoch_of(store:, account:, character_id: mine)
+  let first_epoch =
+    account_store_support.login_epoch(
+      store:,
+      account:,
+      character_id: store.character_id(mine),
+    )
+  let later_epoch =
+    account_store_support.login_epoch(
+      store:,
+      account:,
+      character_id: store.character_id(mine),
+    )
   assert first_epoch != later_epoch as "a later login raised the epoch"
   assert save(
       store:,
@@ -225,8 +229,18 @@ pub fn a_character_loads_only_its_own_rows_test() -> Nil {
   let store = account_store_support.start_store(pool_size: 2)
   let #(account, mine, theirs) =
     account_store_support.two_characters(store:, class_id: 1)
-  let epoch = epoch_of(store:, account:, character_id: mine)
-  let their_epoch = epoch_of(store:, account:, character_id: theirs)
+  let epoch =
+    account_store_support.login_epoch(
+      store:,
+      account:,
+      character_id: store.character_id(mine),
+    )
+  let their_epoch =
+    account_store_support.login_epoch(
+      store:,
+      account:,
+      character_id: store.character_id(theirs),
+    )
   let mine_saved = [
     counter(id: 1059, progress: 7),
     counter(id: 342, progress: 3),
@@ -261,7 +275,12 @@ pub fn a_word_below_0_or_above_4294967295_is_refused_by_the_table_test() -> Nil 
   let store = account_store_support.start_store(pool_size: 2)
   let #(account, mine, _) =
     account_store_support.two_characters(store:, class_id: 1)
-  let epoch = epoch_of(store:, account:, character_id: mine)
+  let epoch =
+    account_store_support.login_epoch(
+      store:,
+      account:,
+      character_id: store.character_id(mine),
+    )
   let refused = fn(entry, check, label) {
     assert save(store:, account:, character_id: mine, epoch:, changes: [entry])
       == AchievementsRefused(constraint: check)

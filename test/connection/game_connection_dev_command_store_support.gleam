@@ -11,7 +11,6 @@ import genesis_prime/unit/exchange
 import gleam/int
 import gleam/list
 import platform/store/account_store_support.{type Stored}
-import support/character_support
 import support/game_connection_support as support
 
 /// The store's answer to the connection's ask, made the stored character's
@@ -91,8 +90,11 @@ pub fn through_the_store(
 
 /// The epoch of a login of the stored character just before (`account_store_support.loaded`).
 fn login_epoch(stored stored: Stored) -> store.SessionEpoch {
-  let #(epoch, _) = account_store_support.loaded(stored:)
-  character_support.epoch(number: epoch)
+  account_store_support.login_epoch(
+    store: stored.store,
+    account: stored.account,
+    character_id: stored.character_id,
+  )
 }
 
 /// What the stored character's next login finds, whole.

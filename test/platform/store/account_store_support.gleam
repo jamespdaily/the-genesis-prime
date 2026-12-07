@@ -246,6 +246,18 @@ pub fn login(
   #(store.session_epoch_number(session_epoch), items)
 }
 
+/// The session epoch of a login of the character, as a value a request takes.
+pub fn login_epoch(
+  store store: Store,
+  account account: AccountId,
+  character_id character_id: store.CharacterId,
+) -> store.SessionEpoch {
+  let #(number, _) = login(store:, account:, character_id:)
+  let assert Ok(epoch) = store.session_epoch(number)
+    as "a login's epoch is 1 or more"
+  epoch
+}
+
 /// A character the real store holds, with its account.
 pub type Stored {
   Stored(store: Store, account: AccountId, character_id: store.CharacterId)
