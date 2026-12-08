@@ -14,7 +14,7 @@
 //// Loaded(character)          ─▶ loaded         ─▶ Ask map MapId(world, 0): Join(joiner, character, place, alive, hidden)
 ////                                                 (or Refused, for a level with no XpPerLevel row too: the rule hands back to select)
 //// Joined(unit record, loadout, run)
-////                            ─▶ joined         ─▶ the block: 0x92C, 0x169, 0x25E (a play only), 0x856 (a play only), 0x35F, 0x176, 0x111 x 10
+////                            ─▶ joined         ─▶ the block: 0x92C, 0x169, 0x25E (a play only), 0xAE (a play only), 0x3BE and 0x3A6 (a play only), 0x856 (a play only), 0x35F, 0x176, 0x111 x 10
 ////                                                 (x 11 with an innate), 0x1A0, 0x19D, 0x19F (with an innate), 0x6BC;
 ////                                                 the unit's start (`UnitStart`) and the character it attaches to the unit
 ////                                                 the unit then writes 0xAD, 0x262, 0x19B, the block, 0x636, 0xF1, 0x61
@@ -69,6 +69,12 @@
 ////   answers, before the map is asked: a character whose level has no XpPerLevel row is
 ////   refused then, so no unit of it reaches the map. The load requires a Class row for
 ////   each playable class (`character_state.requirements`).
+//// - **0xAE** is the list of the character's achievements (genesis_prime/shared/player/achievement_book),
+////   sent right after the 0x25E at a play, a list of none included (a count of 0), since the
+////   0x25E seeds empty entries and the 0xAE overwrites them (`opcode.0xae`). Like the 0x25E it
+////   belongs to the game object, so the Holocrypt's join sends none. The saved entries stay in
+////   the connection's character state, so a join from inside the world carries them on. The entries come from the store's
+////   answer with the character, before the map is asked.
 //// - **0x35F** is the player's quest log (genesis_prime/character/quest/quest_log), sent right
 ////   after the 0x25E at every play, an empty log included, because the 0x25E empties
 ////   what the client holds of it (`opcode.0x35f.entry_order`). The log belongs to the
@@ -169,6 +175,7 @@ import genesis_prime/character/reward/good_contract
 import genesis_prime/character/tradeskill/schematic_book
 import genesis_prime/character/tradeskill/tradeskill_book
 import genesis_prime/data/gap
+import genesis_prime/data/message/achievement_list
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/friendship_list.{FriendshipList}
@@ -197,6 +204,7 @@ import genesis_prime/shared/item/item_frame
 import genesis_prime/shared/item/item_property
 import genesis_prime/shared/item/loadout.{type Loadout}
 import genesis_prime/shared/item/reward_property
+import genesis_prime/shared/player/achievement_book
 import genesis_prime/shared/player/character_address.{
   type CharacterAddress, CharacterAddress,
 }
@@ -267,6 +275,10 @@ pub opaque type State {
     /// The tradeskills the store holds, as it held them, in its order: the character keeps them
     /// whole (an id no table names included) and the quest turn-in's rule reads them.
     tradeskills: List(store.HeldTradeskill),
+    /// The achievement entries the store holds, as it held them, in achievement id order: the
+    /// character keeps them whole (an id the Achievement table lacks included) and a play's list
+    /// to the client is built from them.
+    achievements: List(store.HeldAchievement),
     /// The BindPoint id the store holds, as it held it: the join judges it once
     /// (genesis_prime/character/bind_point_held).
     bind_point_id: Int,
@@ -317,6 +329,9 @@ pub opaque type State {
     /// The tradeskills the character holds, as the store held them; a map change keeps the
     /// stay's own.
     tradeskills: List(store.HeldTradeskill),
+    /// The achievement entries the character holds, as the store held them; a map change keeps
+    /// the stay's own.
+    achievements: List(store.HeldAchievement),
     /// The BindPoint id the character holds and 0x25E told the client, judged at the load
     /// (genesis_prime/character/bind_point_held); a map change keeps the stay's own.
     bind_point_id: Int,
@@ -683,6 +698,7 @@ pub fn loaded(
         bind_point_id:,
         account_currencies: held_account_currencies,
         tradeskills:,
+        achievements:,
         rest_experience: saved_rest_experience,
         saved_at_unix_ms:,
       )
@@ -739,6 +755,7 @@ pub fn loaded(
                     schematics:,
                     reward_tracks:,
                     tradeskills:,
+                    achievements:,
                     bind_point_id:,
                     connection:,
                     tables:,
@@ -767,6 +784,7 @@ pub fn loaded(
                     schematics:,
                     reward_tracks:,
                     tradeskills:,
+                    achievements:,
                     bind_point_id:,
                     tables:,
                   )
@@ -790,6 +808,7 @@ pub fn loaded(
       schematics:,
       reward_tracks:,
       tradeskills:,
+      achievements:,
       bind_point_id:,
       ..,
     ),
@@ -815,6 +834,7 @@ pub fn loaded(
             schematics:,
             reward_tracks:,
             tradeskills:,
+            achievements:,
             bind_point_id:,
             connection:,
             tables:,
@@ -888,6 +908,7 @@ fn charges_asked(
   schematics stored_schematics: List(Int),
   reward_tracks held_reward_tracks: List(store.HeldRewardTrack),
   tradeskills tradeskills: List(store.HeldTradeskill),
+  achievements achievements: List(store.HeldAchievement),
   bind_point_id bind_point_id: Int,
   tables tables: table_store.Tables,
 ) -> Loaded {
@@ -923,6 +944,7 @@ fn charges_asked(
           schematics: stored_schematics,
           reward_tracks: held_reward_tracks,
           tradeskills:,
+          achievements:,
           bind_point_id:,
         ),
         effects: list.append(
@@ -998,6 +1020,7 @@ fn joining_a_play(
   schematics stored_schematics: List(Int),
   reward_tracks held_reward_tracks: List(store.HeldRewardTrack),
   tradeskills tradeskills: List(store.HeldTradeskill),
+  achievements achievements: List(store.HeldAchievement),
   bind_point_id stored_bind_point_id: Int,
   connection connection: ConnectionId,
   tables tables: table_store.Tables,
@@ -1082,6 +1105,7 @@ fn joining_a_play(
               action_sets:,
               schematics: schematics.known,
               tradeskills:,
+              achievements:,
               bind_point_id: bind_point.held,
               buyback: Buyback(next_id: 1, entries: []),
               connection:,
@@ -1179,6 +1203,7 @@ pub fn joined(
       action_sets:,
       schematics:,
       tradeskills:,
+      achievements:,
       bind_point_id:,
       buyback:,
       map:,
@@ -1290,6 +1315,7 @@ pub fn joined(
               // no message, since the client's lists start empty (`0x140034330`).
               amp_lists_sent(action_sets:),
               character_state_sent(entry:),
+              achievements_sent(entry:, achievements:, tables:),
               login_lists_sent(entry:),
               professions_sent(entry:, tradeskills:, schematics:, tables:),
               quest_effects,
@@ -1322,6 +1348,7 @@ pub fn joined(
               action_sets:,
               schematics:,
               tradeskills:,
+              achievements:,
               bind_point_id:,
               buttons:,
               completing:,
@@ -1653,6 +1680,19 @@ fn told_after(entry entry: Entry) -> Option(String) {
   }
 }
 
+/// What `sent` builds for a play, and nothing for a join from inside the world: the client keeps
+/// these lists in its game object, which a play makes new and the Holocrypt's join keeps. The
+/// frames are built only at a play.
+fn at_a_play(
+  entry entry: Entry,
+  sent sent: fn() -> List(Effect),
+) -> List(Effect) {
+  case entry {
+    PlayEntry(..) -> sent()
+    InWorldEntry(..) -> []
+  }
+}
+
 /// 0x25E for a play, and nothing for a join from inside the world.
 fn character_state_sent(entry entry: Entry) -> List(Effect) {
   case entry {
@@ -1693,30 +1733,46 @@ fn contracts_sent(
 /// the friends window keeps the player's own status beside it; what raised the Add Friend
 /// error of the 2026-12-02 sitting is open until a live sitting records its text.
 fn login_lists_sent(entry entry: Entry) -> List(Effect) {
-  case entry {
-    PlayEntry(..) -> [
-      Send(Frame(
-        message_id: friendship_list.message_id,
-        body: bit_stream.must(
-          FriendshipList(entries: []),
-          friendship_list.encode,
+  use <- at_a_play(entry)
+  [
+    Send(Frame(
+      message_id: friendship_list.message_id,
+      body: bit_stream.must(FriendshipList(entries: []), friendship_list.encode),
+    )),
+    Send(Frame(
+      message_id: friendship_status.message_id,
+      body: bit_stream.must(
+        FriendshipStatus(
+          public_note: "",
+          display_name: "",
+          presence: friendship_presence.Available,
+          ignore_stranger_invites: 0,
         ),
-      )),
-      Send(Frame(
-        message_id: friendship_status.message_id,
-        body: bit_stream.must(
-          FriendshipStatus(
-            public_note: "",
-            display_name: "",
-            presence: friendship_presence.Available,
-            ignore_stranger_invites: 0,
-          ),
-          friendship_status.encode,
-        ),
-      )),
-    ]
-    InWorldEntry(..) -> []
-  }
+        friendship_status.encode,
+      ),
+    )),
+  ]
+}
+
+/// The 0x00AE list of the character's achievements for a play, sent even when the character
+/// holds none (a count of 0), and nothing for a join from inside the world: the client keeps its
+/// achievement entries in its game object, which a play makes new and the Holocrypt's join keeps
+/// (`opcode.0xae`).
+fn achievements_sent(
+  entry entry: Entry,
+  achievements achievements: List(store.HeldAchievement),
+  tables tables: table_store.Tables,
+) -> List(Effect) {
+  use <- at_a_play(entry)
+  [
+    Send(Frame(
+      message_id: achievement_list.message_id,
+      body: bit_stream.must(
+        achievement_book.list(tables:, held: achievements),
+        achievement_list.encode,
+      ),
+    )),
+  ]
 }
 
 /// 0x856 for a play, and nothing for a join from inside the world. The client keeps the
@@ -1731,16 +1787,9 @@ fn professions_sent(
   schematics schematics: Set(Int),
   tables tables: table_store.Tables,
 ) -> List(Effect) {
-  case entry {
-    PlayEntry(..) ->
-      tradeskill_book.login_list(
-        book: tradeskills,
-        learned: schematics,
-        tables:,
-      )
-      |> list.map(Send)
-    InWorldEntry(..) -> []
-  }
+  use <- at_a_play(entry)
+  tradeskill_book.login_list(book: tradeskills, learned: schematics, tables:)
+  |> list.map(Send)
 }
 
 /// The player has left its map for another place in the game (the Holocrypt, a
@@ -1777,6 +1826,7 @@ pub fn rejoining(
     action_sets: limited_action_set.rows(saved: character.action_sets),
     schematics: character.schematics,
     tradeskills: character.tradeskills,
+    achievements: character.achievements,
     bind_point_id: character.bind_point_id,
     buyback: character.buyback,
     connection:,
@@ -1808,6 +1858,7 @@ fn joining(
   action_sets action_sets: store.ActionSets,
   schematics schematics: Set(Int),
   tradeskills tradeskills: List(store.HeldTradeskill),
+  achievements achievements: List(store.HeldAchievement),
   bind_point_id bind_point_id: Int,
   buyback buyback: Buyback,
   connection connection: ConnectionId,
@@ -1845,6 +1896,7 @@ fn joining(
       action_sets:,
       schematics:,
       tradeskills:,
+      achievements:,
       bind_point_id:,
       buyback:,
       map:,
@@ -2016,10 +2068,6 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "World entry",
       missing: "the friend invites and the account friends lists (0x3BA, 0x3A3, 0x39F, 0x3A5): the server sends none, since no friend is stored and the client's lists start empty",
-    ),
-    gap.Entry(
-      area: "World entry",
-      missing: "the achievements list (0xAE): an empty list changes nothing in the client, and the server stores no progress to send",
     ),
     gap.Entry(
       area: "World entry",

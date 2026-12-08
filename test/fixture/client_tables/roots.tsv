@@ -2541,6 +2541,9 @@ Creature2	19938	Crafting Trainer Thorpe, a tradeskill trainer of faction 171 (Fr
 Creature2	36167	Adjutant Trixion, a tradeskill trainer of faction 170 whose trainer column is -1	interaction_trainer_test
 Creature2	36465	Adjutant Posca, a tradeskill trainer of faction 170 (Hostile to an Exile) whose trainer column is -1	tradeskill_trainer_whole_server_test
 Creature2	31898	Archie the Architect, the one trainer whose column is a tradeskill id (17) and not -1	interaction_trainer_test, tradeskill_trainer_test
+Achievement	342	A counter achievement (type 12, value 1) whose entry holds a count in word A	world_entry_achievement_list_test
+Achievement	1059	A checklist achievement (type 6) whose entry holds checklist bits in words A and B	world_entry_achievement_list_test, game_connection_achievement_relog_test
+Achievement	7203	The highest Achievement id (type 9, flags 2), a completed entry	world_entry_achievement_list_test
 Creature2	36884	Coldburrow Xenobreeder, a creature of faction 463 (Hostile to both player factions) that migration 0072 stands in world 426 with a drop list	coldburrow_xenobreeder_test, content_spawn_test, import_retail_drops_test, and every content load over a migrated database
 Item2	6954	Xenobreeder's Head, the quest item that starts quest 3783 (quest2IdActivation) and the first of the Xenobreeder's list	quest_accept_test, coldburrow_xenobreeder_test
 Item2	14516	Canvas Cloth, an item of the Xenobreeder's drop list (migration 0072)	every content load over a migrated database

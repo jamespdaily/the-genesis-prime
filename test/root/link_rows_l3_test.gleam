@@ -635,6 +635,7 @@ pub fn select_rows_3_test() -> Nil {
         bind_point_id: 0,
         account_currencies: [],
         tradeskills: [],
+        achievements: [],
         rest_experience: 0,
         saved_at_unix_ms: world_entry_support.saved_at_entry(),
       ),

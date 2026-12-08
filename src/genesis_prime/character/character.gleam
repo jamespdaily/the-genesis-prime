@@ -89,6 +89,10 @@ pub type State {
     /// The tradeskills the character knows, as the store held them at login, by tradeskill id
     /// (genesis_prime/character/tradeskill/tradeskill_book).
     tradeskills: List(store.HeldTradeskill),
+    /// The achievement entries the character holds, as the store held them at login, by
+    /// achievement id; a play's 0xAE list is built from them
+    /// (genesis_prime/shared/player/achievement_book).
+    achievements: List(store.HeldAchievement),
     /// The BindPoint id the character is bound at and the client was told (0x25E at entry,
     /// 0x016D after a bind); 0 when it holds none (the client's `HasBindPoint` finds no row).
     bind_point_id: Int,

@@ -3835,6 +3835,30 @@ fields = [
   { name = "relearn_seconds", kind = "unsigned", bits = 32, evidence = "opcode.0x856", named_by = "opcode.0x856" },
 ]
 
+[[record]]
+name = "achievement_entry"
+evidence = "opcode.0xae"
+summary = "one achievement of the 0x00AE list, as the entry reader 0x14008c450 reads it: the Achievement id (15 bits), two 32-bit words (a counter's progress, or the checklist bits 0 to 31 and 32 to 63) and the completion time as a Windows FILETIME (0 means not complete)"
+fields = [
+  { name = "achievement_id", kind = "unsigned", bits = 15, evidence = "opcode.0xae", named_by = "opcode.0xae" },
+  { name = "word_a", kind = "unsigned", bits = 32, evidence = "opcode.0xae", named_by = "opcode.0xae" },
+  { name = "word_b", kind = "unsigned", bits = 32, evidence = "opcode.0xae", named_by = "opcode.0xae" },
+  { name = "completed_filetime", kind = "unsigned", bits = 64, evidence = "opcode.0xae", named_by = "opcode.0xae" },
+]
+
+[[message]]
+id = 0x00AE
+name = "achievement_list"
+direction = "server_to_client"
+evidence = "opcode.0xae"
+summary = "the character's achievements at login: for each entry the client sets the entry's two words and completion time and adds the points of a completed one, but only for an id that has an Achievement row (0x140643f00); it raises no event, shows no toast and removes no entry it already holds, so it overwrites the empty entries 0x025E made"
+gaps = [
+  { area = "Achievement login list", missing = "the order of the send and of the entries: the client does not read the order of the entries (it sets each by id), and whether the list must follow 0x025E's seeding is not read (opcode.0xae); the server sends it right after 0x025E, with the entries in ascending id order" },
+]
+fields = [
+  { name = "entries", kind = "array", count_bits = 32, element = "achievement_entry", evidence = "opcode.0xae", named_by = "opcode.0xae" },
+]
+
 [[message]]
 id = 0x03BE
 name = "friendship_list"
