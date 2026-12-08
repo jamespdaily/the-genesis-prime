@@ -10,10 +10,15 @@
 ////   alone. A type 5 achievement is the same copy with the type changed, and its slots name
 ////   Creature2 rows the fixture holds, since the client names a type 5 slot only through one
 ////   (`0x14048c100`).
+//// - A type 8 achievement is the same copy whose slots name WorldZone rows, a type 16 achievement
+////   the same copy whose slots name Creature2 rows (`0x14048c100` names a slot of either through
+////   its row). The fixture's WorldZone and Creature2 rows are few, so a test adds the zone or the
+////   creature it needs as a copy of one (`with_listed_and_added`).
 //// - A FILETIME is the Windows tick count of a moment: the 100 ns ticks since 1601, which is
 ////   11,644,473,600,000 ms before the Unix epoch (`opcode.0xae`).
 
 import character/quest/quest_turn_in_support
+import character/world_entry_support
 import genesis_prime/character/quest/quest.{type Asker, Asker}
 import genesis_prime/data/message/achievement_entry.{
   type AchievementEntry, AchievementEntry,
@@ -44,6 +49,19 @@ pub const quest_checklist_type = 6
 
 /// The Achievement type of a checklist of creatures.
 pub const creature_checklist_type = 5
+
+/// The WorldZone row of the fixture each added zone copies: a top zone, whose parent the added
+/// zone replaces.
+const copied_zone = 1220
+
+/// The Creature2 row of the fixture each added creature copies (the Virtual Battle Beast).
+const copied_creature = 73_464
+
+/// The Achievement type of a checklist of world zones.
+pub const zone_checklist_type = 8
+
+/// The Achievement type of a checklist of creatures used.
+pub const use_checklist_type = 16
 
 /// The prerequisite of the Dominion (a faction 166 check, `Prerequisite` 18).
 pub const dominion_only = 18
@@ -95,6 +113,23 @@ pub fn creature_listing(id id: Int, creatures creatures: List(Int)) -> Listed {
   )
 }
 
+/// The same, a type 8 achievement whose slots name these WorldZone rows.
+pub fn zone_listing(id id: Int, zones zones: List(Int)) -> Listed {
+  Listed(
+    ..listing(id:, quests: zones),
+    achievement_type_id: zone_checklist_type,
+  )
+}
+
+/// The same, a type 16 achievement whose slots name these creatures (Creature2 rows), each one
+/// used rather than killed.
+pub fn use_listing(id id: Int, creatures creatures: List(Int)) -> Listed {
+  Listed(
+    ..listing(id:, quests: creatures),
+    achievement_type_id: use_checklist_type,
+  )
+}
+
 /// Runs the body on the fixture's tables with these achievements added, built on the body's
 /// heap; the shared tables are not touched.
 pub fn with_listed(
@@ -121,6 +156,46 @@ pub fn with_listed_after(
     reaching: [],
     body:,
   )
+}
+
+/// A row of the fixture to add besides the achievements: a WorldZone under a parent, or a
+/// Creature2.
+pub type Added {
+  AddedZone(world_zone_id: Int, parent_zone_id: Int)
+  AddedCreature(creature_id: Int)
+}
+
+/// Runs the body on the fixture's tables with these rows added and then these achievements added,
+/// built on the body's heap; the shared tables are not touched. The ids of the added rows are the
+/// client's own where a test reads the live rows' shape, and the rows are copies of the fixture's
+/// (`copied_zone`, `copied_creature`).
+pub fn with_listed_and_added(
+  added added: List(Added),
+  listed listed: List(Listed),
+  body body: fn(table_store.Tables) -> a,
+) -> a {
+  let rows =
+    list.fold(added, fixture_tables.rows(), fn(rows, one) {
+      refused_or(case one {
+        AddedZone(world_zone_id:, parent_zone_id:) ->
+          fixture_tables.add(
+            rows:,
+            table: "WorldZone",
+            copy_of: copied_zone,
+            id: world_zone_id,
+            with: [#("parentZoneId", Integer(parent_zone_id))],
+          )
+        AddedCreature(creature_id:) ->
+          fixture_tables.add(
+            rows:,
+            table: "Creature2",
+            copy_of: copied_creature,
+            id: creature_id,
+            with: [],
+          )
+      })
+    })
+  fixture_tables.on_rows(rows: listed_rows(rows:, listed:), reaching: [], body:)
 }
 
 /// The rows with these achievements added: each an Achievement row and a checklist row to a slot,
@@ -216,6 +291,13 @@ pub fn held(
 /// The entry of a checklist whose slots at these bits are set, not complete.
 pub fn ticked(id id: Int, word_a word_a: Int) -> HeldAchievement {
   held(id:, word_a:, completed: 0)
+}
+
+/// The entry of an achievement of one slot once that slot is met, completed at the clock of the
+/// character and connection tests (`world_entry_support.filetime`, which the connection's
+/// `filetime` is).
+pub fn met(id id: Int) -> HeldAchievement {
+  held(id:, word_a: 1, completed: world_entry_support.filetime)
 }
 
 /// The entry of a checklist whose slots at these bits are set and which the moment of the test

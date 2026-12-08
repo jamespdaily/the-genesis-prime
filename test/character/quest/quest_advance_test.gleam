@@ -32,9 +32,7 @@ import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/quest2
 import genesis_prime/platform/store/store.{type QuestRow}
 import genesis_prime/shared/quest/objective_advance.{type Advance, Advance}
-import genesis_prime/shared/quest/objective_event.{
-  type Event, Cast, CastTarget, Used,
-}
+import genesis_prime/shared/quest/objective_event.{type Event, Cast, CastTarget}
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -319,15 +317,6 @@ pub fn a_spell_advance_changes_nothing_for_an_objective_that_takes_no_progress_t
   )
 }
 
-fn used(creature creature: Int, by_item by_item: Bool) -> Option(Event) {
-  Some(Used(
-    target: quest_support.unit_of(creature:),
-    checklist_index: 0,
-    unit: quest_support.unit_ref(unit_id: creature),
-    by_item:,
-  ))
-}
-
 type EventCase {
   EventCase(
     why: String,
@@ -346,28 +335,44 @@ pub fn a_spell_advance_skips_the_objective_its_own_cast_event_counts_test() -> N
         "a use of the creature a type 5 objective links counts it (Creature2 19308 links quest 4982's objective 0), so the row skips it",
         4982,
         0,
-        used(creature: 19_308, by_item: False),
+        Some(quest_support.a_use_event(
+          creature: 19_308,
+          spawn: 19_308,
+          by_item: False,
+        )),
         [],
       ),
       EventCase(
         "the same use by an item counts no linked objective, so the row counts it",
         4982,
         0,
-        used(creature: 19_308, by_item: True),
+        Some(quest_support.a_use_event(
+          creature: 19_308,
+          spawn: 19_308,
+          by_item: True,
+        )),
         [1],
       ),
       EventCase(
         "a use of the creature a type 12 objective names counts it: quest 9207's data is Creature2 58487",
         9207,
         0,
-        used(creature: 58_487, by_item: False),
+        Some(quest_support.a_use_event(
+          creature: 58_487,
+          spawn: 58_487,
+          by_item: False,
+        )),
         [],
       ),
       EventCase(
         "a use of another creature counts no type 12 objective of that data, so the row counts it",
         9207,
         0,
-        used(creature: 12_484, by_item: False),
+        Some(quest_support.a_use_event(
+          creature: 12_484,
+          spawn: 12_484,
+          by_item: False,
+        )),
         [1],
       ),
       EventCase(
@@ -388,7 +393,11 @@ pub fn a_spell_advance_skips_the_objective_its_own_cast_event_counts_test() -> N
         "a use counts no kill objective (type 8), so the row advances quest 3785's objective by a fifth",
         3785,
         0,
-        used(creature: 19_308, by_item: False),
+        Some(quest_support.a_use_event(
+          creature: 19_308,
+          spawn: 19_308,
+          by_item: False,
+        )),
         [200],
       ),
       EventCase(

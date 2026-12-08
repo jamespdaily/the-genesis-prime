@@ -88,15 +88,6 @@ fn pair_entry(word_a word_a: Int) -> HeldAchievement {
   }
 }
 
-/// The entry of an achievement of one creature once the creature is killed, at the tests' clock.
-fn once_killed(id id: Int) -> HeldAchievement {
-  achievement_support.held(
-    id:,
-    word_a: 1,
-    completed: world_entry_support.filetime,
-  )
-}
-
 /// The facts of a picture in which the player is dead.
 fn dead() -> unit_facts.Facts {
   unit_facts.Facts(
@@ -105,64 +96,9 @@ fn dead() -> unit_facts.Facts {
   )
 }
 
-/// A level 10 Dominion character holding these achievement entries, and the rules over the tables.
-fn player(
-  tables tables: table_store.Tables,
-  held held: List(HeldAchievement),
-) -> #(driver.Player, State, Rules) {
-  let #(entered, rules) = driver.a_player_in(tables:, level: 10, quests: [])
-  #(entered, State(..entered.character, achievements: held), rules)
-}
-
 /// The end of an input.
 fn end_of_input() -> character_message.Message {
   loot.end_of_input()
-}
-
-/// An answer of the store to the save of the achievements.
-fn answer_of(
-  answer answer: store.AchievementsAnswer,
-) -> character_message.Message {
-  character_message.Answered(
-    outcome: Answered(answer: store.ForAchievements(answer:)),
-  )
-}
-
-/// The ask the character makes for these changes.
-fn asking_for(
-  state state: State,
-  rules rules: Rules,
-  changes changes: List(HeldAchievement),
-) -> Out {
-  Ask(
-    request: store.Achievements(store.SaveAchievements(
-      account_id: rules.account_id,
-      character_id: state.character_id,
-      session_epoch: state.saves.session_epoch,
-      changes:,
-    )),
-    kind: SavingAchievements(changes:),
-  )
-}
-
-/// The asks of a step's outs that save achievements.
-fn saves_of(outs outs: List(Out)) -> List(Out) {
-  list.filter(outs, fn(out) {
-    case out {
-      Ask(kind: SavingAchievements(..), ..) -> True
-      _ -> False
-    }
-  })
-}
-
-/// Whether the outs ask or end the connection, which a unit's event may not do.
-fn asks_or_ends(outs outs: List(Out)) -> Bool {
-  list.any(outs, fn(out) {
-    case out {
-      Ask(..) | Ends(..) -> True
-      _ -> False
-    }
-  })
 }
 
 /// A character that killed these creatures and whose input ended, up to the ask of the store: the
@@ -183,7 +119,8 @@ fn asked(
   creatures creatures: List(Int),
   now now: step.Now,
 ) -> Asked {
-  let #(entered, state, rules) = player(tables:, held:)
+  let #(entered, state, rules) =
+    driver.a_player_holding_achievements(tables:, held:)
   let #(killed, _) =
     driver.steps(
       state:,
@@ -199,7 +136,7 @@ fn asked(
       request: store.Achievements(store.SaveAchievements(changes:, ..)),
       kind: SavingAchievements(..),
     ),
-  ] = saves_of(outs:)
+  ] = driver.achievement_saves(outs:)
     as "the end of the input asks the store once to save the achievements"
   Asked(state: waiting, rules:, unit: entered.unit.address, changes:)
 }
@@ -220,7 +157,8 @@ fn updates_of(outs outs: List(Out)) -> List(AchievementUpdate) {
 pub fn a_kill_owes_the_credit_and_asks_nothing_in_the_event_test() -> Nil {
   use <- owned_test.run(60_000)
   use tables <- achievement_support.with_listed(listed: [pair()])
-  let #(entered, state, rules) = player(tables:, held: [])
+  let #(entered, state, rules) =
+    driver.a_player_holding_achievements(tables:, held: [])
   list.each(
     [
       #("the killer alive", facts_support.none()),
@@ -239,7 +177,7 @@ pub fn a_kill_owes_the_credit_and_asks_nothing_in_the_event_test() -> Nil {
         ])
       assert killed.achievements_owed == [achievement_earn.Creature(beast)]
         as { when <> ": the kill owes the creature's subject" }
-      assert !asks_or_ends(outs)
+      assert !driver.asks_or_ends(outs)
         as { when <> ": a unit's event asks nothing and ends nothing" }
       assert killed.asking == None as { when <> ": no ask is open" }
       assert killed.achievements == []
@@ -259,7 +197,8 @@ pub fn a_kill_owes_the_credit_and_asks_nothing_in_the_event_test() -> Nil {
 pub fn a_kill_of_a_creature_no_slot_names_is_not_owed_test() -> Nil {
   use <- owned_test.run(60_000)
   use tables <- achievement_support.with_listed(listed: [pair()])
-  let #(entered, state, rules) = player(tables:, held: [])
+  let #(entered, state, rules) =
+    driver.a_player_holding_achievements(tables:, held: [])
   let #(killed, outs) =
     driver.steps(state:, rules:, messages: [
       driver.a_kill_of(creature: bruiser, from: entered.unit.address),
@@ -274,7 +213,8 @@ pub fn a_kill_of_a_creature_no_slot_names_is_not_owed_test() -> Nil {
 pub fn an_owed_credit_that_ticks_nothing_empties_the_queue_without_an_ask_test() -> Nil {
   use <- owned_test.run(60_000)
   use tables <- achievement_support.with_listed(listed: [pair()])
-  let #(entered, state, rules) = player(tables:, held: [pair_entry(word_a: 3)])
+  let #(entered, state, rules) =
+    driver.a_player_holding_achievements(tables:, held: [pair_entry(word_a: 3)])
   let #(killed, _) =
     driver.steps(state:, rules:, messages: [
       driver.a_kill_of(creature: beast, from: entered.unit.address),
@@ -303,13 +243,14 @@ pub fn the_end_of_the_input_asks_once_for_one_or_two_kills_test() -> Nil {
       ]),
       #("two kills on two achievements", [pair(), single()], [beast, bot], [
         pair_entry(word_a: 1),
-        once_killed(id: 20_002),
+        achievement_support.met(id: 20_002),
       ]),
     ],
     fn(row) {
       let #(when, listed, creatures, changes) = row
       use tables <- achievement_support.with_listed(listed:)
-      let #(entered, state, rules) = player(tables:, held: [])
+      let #(entered, state, rules) =
+        driver.a_player_holding_achievements(tables:, held: [])
       let #(drained, outs) =
         driver.steps(
           state:,
@@ -322,7 +263,7 @@ pub fn the_end_of_the_input_asks_once_for_one_or_two_kills_test() -> Nil {
           ),
         )
       assert list.filter(outs, loot.is_ask)
-        == [asking_for(state:, rules:, changes:)]
+        == [driver.achievement_ask_for(state:, rules:, changes:)]
         as { when <> ": one ask, one change for each achievement ticked" }
       assert drained.asking == Some(SavingAchievements(changes:))
         as { when <> ": the character waits for the answer" }
@@ -366,7 +307,8 @@ fn with_the_drop(rules rules: Rules) -> Rules {
 pub fn the_drain_waits_behind_an_open_ask_or_a_roll_or_a_quest_test() -> Nil {
   use <- owned_test.run(120_000)
   use tables <- achievement_support.with_listed(listed: [pair()])
-  let #(entered, state, rules) = player(tables:, held: [])
+  let #(entered, state, rules) =
+    driver.a_player_holding_achievements(tables:, held: [])
   let owed = [achievement_earn.Creature(beast)]
   list.each(
     [
@@ -398,7 +340,7 @@ pub fn the_drain_waits_behind_an_open_ask_or_a_roll_or_a_quest_test() -> Nil {
         as { when <> ": a kill taken meanwhile is owed, not lost" }
       let #(waiting, outs) =
         driver.steps(state: killed, rules:, messages: [end_of_input()])
-      assert saves_of(outs:) == []
+      assert driver.achievement_saves(outs:) == []
         as { when <> ": the end of the input asks nothing yet" }
       assert waiting.achievements_owed == owed
         as { when <> ": and the kill stays owed" }
@@ -408,9 +350,11 @@ pub fn the_drain_waits_behind_an_open_ask_or_a_roll_or_a_quest_test() -> Nil {
           rules:,
           messages: [end_of_input()],
         )
-      assert saves_of(outs:)
+      assert driver.achievement_saves(outs:)
         == [
-          asking_for(state:, rules:, changes: [pair_entry(word_a: 1)]),
+          driver.achievement_ask_for(state:, rules:, changes: [
+            pair_entry(word_a: 1),
+          ]),
         ]
         as { when <> ": once it is over the next end of input asks" }
     },
@@ -426,8 +370,12 @@ pub fn the_drain_waits_behind_an_open_ask_or_a_roll_or_a_quest_test() -> Nil {
       driver.a_kill_of(creature: beast, from: entered.unit.address),
       end_of_input(),
     ])
-  assert saves_of(outs:)
-    == [asking_for(state:, rules:, changes: [pair_entry(word_a: 1)])]
+  assert driver.achievement_saves(outs:)
+    == [
+      driver.achievement_ask_for(state:, rules:, changes: [
+        pair_entry(word_a: 1),
+      ]),
+    ]
     as "a pull out: the drain asks"
   // The quests the server owes are taken first: the batch waits for the turn-in's answer.
   use quest_tables <- with_the_quest_and_the_beast
@@ -449,7 +397,7 @@ pub fn the_drain_waits_behind_an_open_ask_or_a_roll_or_a_quest_test() -> Nil {
       ])
     _ -> #(waiting, outs)
   }
-  assert saves_of(outs:) == []
+  assert driver.achievement_saves(outs:) == []
     as "a quest is owed: its completion is asked first, not the batch"
   assert list.any(outs, loot.is_ask) as "the quest's turn-in asks the store"
   assert waiting.achievements_owed == owed
@@ -479,7 +427,7 @@ pub fn the_drain_reads_the_held_list_after_the_open_asks_answer_test() -> Nil {
       driver.a_kill_of(creature: beast, from: entered.unit.address),
       character_message.Completing(facts:),
     ])
-  assert saves_of(outs:) == []
+  assert driver.achievement_saves(outs:) == []
     as "the turn-in's ask is open: the batch is not asked"
   assert killed.achievements_owed == [achievement_earn.Creature(beast)]
     as "the kill waits behind it"
@@ -504,9 +452,11 @@ pub fn the_drain_reads_the_held_list_after_the_open_asks_answer_test() -> Nil {
     driver.steps(state: answered, rules:, messages: [
       character_message.Completing(facts:),
     ])
-  assert saves_of(outs:)
+  assert driver.achievement_saves(outs:)
     == [
-      asking_for(state: answered, rules:, changes: [once_killed(id: 20_002)]),
+      driver.achievement_ask_for(state: answered, rules:, changes: [
+        achievement_support.met(id: 20_002),
+      ]),
     ]
     as "the batch is asked once the turn-in is answered, its change on top of the tick"
   // A kill that arrives while the batch is out is drained on the held list the answer leaves.
@@ -523,15 +473,15 @@ pub fn the_drain_reads_the_held_list_after_the_open_asks_answer_test() -> Nil {
     as "the second kill is owed while the first batch is out"
   let #(saved, _) =
     driver.steps(state: meanwhile, rules: first.rules, messages: [
-      answer_of(answer: store.AchievementsSaved),
+      driver.an_achievements_answer(answer: store.AchievementsSaved),
     ])
   assert saved.achievements == [pair_entry(word_a: 1)]
     as "the answer sets the held list the second drain reads"
   let #(_, outs) =
     driver.steps(state: saved, rules: first.rules, messages: [end_of_input()])
-  assert saves_of(outs:)
+  assert driver.achievement_saves(outs:)
     == [
-      asking_for(state: saved, rules: first.rules, changes: [
+      driver.achievement_ask_for(state: saved, rules: first.rules, changes: [
         pair_entry(word_a: 3),
       ]),
     ]
@@ -564,7 +514,8 @@ pub fn a_saved_answer_sets_the_held_list_and_sends_one_frame_test() -> Nil {
     ],
     fn(row) {
       let #(name, answer, debug) = row
-      let #(state, outs) = after(asked:, message: answer_of(answer:))
+      let #(state, outs) =
+        after(asked:, message: driver.an_achievements_answer(answer:))
       assert state.asking == None as { name <> ": the ask is over" }
       assert state.achievements == [before, ..changes]
         as { name <> ": the other entries, then the changes" }
@@ -617,7 +568,8 @@ pub fn a_not_held_or_refused_answer_changes_nothing_and_sends_nothing_test() -> 
     ],
     fn(row) {
       let #(name, answer, line) = row
-      let #(state, outs) = after(asked:, message: answer_of(answer:))
+      let #(state, outs) =
+        after(asked:, message: driver.an_achievements_answer(answer:))
       assert outs == [line] as { name <> ": the line and nothing else" }
       assert state.achievements == [before]
         as { name <> ": the held list is as it was" }
@@ -639,7 +591,8 @@ pub fn a_row_behind_an_unread_prerequisite_is_logged_once_and_asks_nothing_test(
       Listed(..pair(), prerequisite_id_server: 900_193),
     ])
   use tables <- fixture_tables.on_rows(rows:, reaching: [])
-  let #(entered, state, rules) = player(tables:, held: [])
+  let #(entered, state, rules) =
+    driver.a_player_holding_achievements(tables:, held: [])
   let drained = fn(state) {
     driver.steps(state:, rules:, messages: [
       driver.a_kill_of(creature: beast, from: entered.unit.address),
@@ -723,7 +676,9 @@ pub fn the_batch_is_asked_after_the_quests_and_before_the_loot_test() -> Nil {
     driver.steps(state: answered, rules:, messages: [end_of_input()])
   assert outs
     == [
-      asking_for(state: answered, rules:, changes: [once_killed(id: 20_001)]),
+      driver.achievement_ask_for(state: answered, rules:, changes: [
+        achievement_support.met(id: 20_001),
+      ]),
     ]
     as "after the turn-in's answer the batch is the ask: no draw of the loot"
   assert asking.loot_owed != [] as "and the loot is not started yet"
@@ -733,7 +688,7 @@ pub fn the_batch_is_asked_after_the_quests_and_before_the_loot_test() -> Nil {
   // The batch's answer, then the loot.
   let #(saved, _) =
     driver.steps(state: asking, rules:, messages: [
-      answer_of(answer: store.AchievementsSaved),
+      driver.an_achievements_answer(answer: store.AchievementsSaved),
     ])
   let #(_, outs) =
     driver.steps(state: saved, rules:, messages: [end_of_input()])
