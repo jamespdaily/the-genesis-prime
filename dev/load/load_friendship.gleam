@@ -349,10 +349,18 @@ fn judge_rows(bursts bursts: List(Burst)) -> load_judged.Verdict {
   )
 }
 
-/// How many 0x03B5 answers the judged count takes: those of the connections that were not closed
-/// or disconnected, so a connection that ended drops all its answers from the count.
+/// How many 0x03B5 answers the judged count takes: those of the connections that stayed open. A
+/// connection that was closed or disconnected drops all its answers from the count. One whose
+/// read timed out (a late pong or chat line, with the socket still open) keeps them, and the
+/// count falls short of the asks if an add was not answered.
 pub fn answered_on_open(bursts bursts: List(Burst)) -> Int {
-  let open = list.filter(bursts, fn(burst) { burst.heard.ended == None })
+  let open =
+    list.filter(bursts, fn(burst) {
+      case burst.heard.ended {
+        None | Some(TimedOut(..)) -> True
+        Some(Closed(..)) | Some(Disconnected(..)) -> False
+      }
+    })
   int.sum(list.map(open, fn(burst) { list.length(burst.heard.answers) }))
 }
 
@@ -561,6 +569,10 @@ fn listen(
             })
           listen(game:, have: rest, begin_ms:, asked:, others:, heard:)
         }
+        Error(mug.Timeout) -> #(
+          take(heard:, read: Ended(by: TimedOut(after_ms: listen_ms))),
+          have,
+        )
         Error(error) -> #(
           take(heard:, read: Ended(by: Closed(why: mug.describe_error(error)))),
           have,
