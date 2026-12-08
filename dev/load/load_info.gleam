@@ -51,9 +51,11 @@ import load/load_wait_lock
 import mug
 import pog
 
-/// The most whole requests a connection holds untaken, from the bytes it holds
-/// (`client_connection.held_limit`): one whole frame at the client's limit and one read.
-const held_limit_bytes = 147_454
+/// The most bytes a connection holds untaken (`client_connection.held_limit`): one whole frame
+/// at the client's limit and one read.
+fn held_limit_bytes() -> Int {
+  frame.size_limit + frame.read_limit
+}
 
 /// The rate's burst, in frames (`genesis_prime.gleam`).
 const rate_burst_frames = 6300
@@ -122,14 +124,14 @@ pub fn main() -> Nil {
   let #(game, auth, character_id, kept) = enter(account:, ports:)
   let bytes = frame_bytes(game:, character_id:, realm:)
   let largest =
-    int.min(rate_burst_frames, held_limit_bytes / bit_array.byte_size(bytes))
+    int.min(rate_burst_frames, held_limit_bytes() / bit_array.byte_size(bytes))
   io.println(
     "a request is "
     <> int.to_string(bit_array.byte_size(bytes))
     <> " bytes on the wire; the largest backlog the limits allow is "
     <> int.to_string(largest)
     <> " (the held bytes allow "
-    <> int.to_string(held_limit_bytes / bit_array.byte_size(bytes))
+    <> int.to_string(held_limit_bytes() / bit_array.byte_size(bytes))
     <> ", the rate's burst "
     <> int.to_string(rate_burst_frames)
     <> ")",
