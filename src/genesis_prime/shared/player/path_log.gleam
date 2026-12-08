@@ -1,50 +1,203 @@
-//// A stub: the rule of the path log at world entry replaces this module.
+//// The path log a character is sent at world entry: the path episode of the zone it
+//// stands in, the missions of that episode, and which episode is current. A pure rule over
+//// the client's own tables (the shared load); the shell sends the messages.
+////
+//// ```
+//// path, world, zone ─▶ episode_for_zone ─▶ the episode's id, or none
+////                                              │
+//// faction ───────────▶ missions_of ◀───────────┘
+////                          │
+//// held episodes ─────▶ entry ─▶ 0x6B5 for an episode not held, then 0x6BF, and the held set
+//// ```
+////
+//// - **The episode** is the client's own choice (`0x140491a20`): the zone's WorldZone row,
+////   then the PathEpisode rows keyed at that zone whose worldId is the world and whose
+////   pathTypeEnum is the path, then the parent zone's row, up the chain
+////   (`top_zone.chain`). A zone with no WorldZone row gives none, and so does a parent with
+////   none: an episode keyed at a zone with no row is never chosen. A path above 3 gives none
+////   (the client refuses it, `opcode.0x6b5`). A world of 0 lets the client's game object
+////   decide; the server always has a world.
+//// - **The missions** are the PathMission rows of the episode in id order, as the client lists
+////   them (`opcode.0x6b5`, `0x14056da50`): the faction check (`0x1403d7c30`: faction column 1
+////   needs the player's faction 167, 2 needs 166, 0 allows both, and any other value passes),
+////   then each later mission that repeats the type and object of an earlier one is skipped.
+//// - **The current episode** is the one chosen: the client lists the current episode whether
+////   or not it has a mission (`0x1406edaa0`), so an episode with no mission is sent with a
+////   count of 0.
+//// - **A held episode** is not sent again, but 0x6BF still names it. The client deletes the old
+////   copy of an episode when a new one arrives and raises its refresh while its map still
+////   points at the deleted one (`0x14056e520`), so the caller keeps the held set.
+////
+//// Gaps, each stated where the client's rule is not applied:
+//// - No mission's progress is counted: every mission goes out as not completed with both
+////   values 0, a temporary guess until progress is stored.
+//// - The client's own check of a mission also tests the mission type's path against the
+////   player's path or the unlocked paths, and the prerequisite column (`0x1403d7c30`); neither
+////   is applied here, so the server sends missions of the episode's path that the client may
+////   list differently.
+//// - The key of a repeated mission is the raw objectId. The client maps it through
+////   PathSettlerInfrastructure for type 21 and PathExplorerArea for type 27
+////   (`0x14056da50`), tables the server does not load.
 
-import genesis_prime/data/message/path_current_episode.{type PathCurrentEpisode}
+import genesis_prime/data/gap
+import genesis_prime/data/kind/path_kind
+import genesis_prime/data/message/path_current_episode.{
+  type PathCurrentEpisode, PathCurrentEpisode,
+}
 import genesis_prime/data/message/path_episode_progress.{
-  type PathEpisodeProgress,
+  type PathEpisodeProgress, PathEpisodeProgress,
 }
 import genesis_prime/data/message/path_mission_progress.{
-  type PathMissionProgress,
+  type PathMissionProgress, PathMissionProgress,
 }
 import genesis_prime/data/table/loader/store as table_store
-import gleam/option.{type Option}
+import genesis_prime/data/table/path_episode
+import genesis_prime/data/table/path_mission.{type PathMission}
+import genesis_prime/shared/player/top_zone
+import genesis_prime/shared/unit/faction_level
+import gleam/bool
+import gleam/int
+import gleam/list
+import gleam/option.{type Option, None, Some}
+import gleam/result
 import gleam/set.{type Set}
 
 /// What the entry sends of the path log, and the episodes the client holds after it.
 pub type PathLog {
   PathLog(
+    /// The 0x6B5 messages to send, in order: the episode the zone chose, unless it is held.
     episodes: List(PathEpisodeProgress),
+    /// The 0x6BF message to send, naming the episode the zone chose.
     current: Option(PathCurrentEpisode),
+    /// The episodes the client holds once the messages are sent.
     held: Set(Int),
+    /// Faults to log: a path the client refuses.
     warnings: List(String),
   )
 }
 
+/// The episode of the path at the world and zone, by the client's own choice (`0x140491a20`),
+/// or `Error(Nil)` when no zone of the chain has one or the path is one the client refuses.
 pub fn episode_for_zone(
-  tables _tables: table_store.Tables,
-  path _path: Int,
-  world_id _world_id: Int,
-  world_zone_id _world_zone_id: Int,
+  tables tables: table_store.Tables,
+  path path: Int,
+  world_id world_id: Int,
+  world_zone_id world_zone_id: Int,
 ) -> Result(Int, Nil) {
-  panic as "path_log.episode_for_zone is not written yet"
+  let wanted = path_kind.kind_of(number: path)
+  use <- bool.guard(when: !path_kind.is_read(wanted), return: Error(Nil))
+  let episodes =
+    path_episode.all(tables)
+    |> list.filter(fn(row) {
+      row.world_id == world_id && path_kind.of_episode(row) == wanted
+    })
+  top_zone.chain(tables:, world_zone_id:)
+  |> list.find_map(fn(zone) {
+    list.find(episodes, fn(row) { row.world_zone_id == zone })
+    |> result.map(fn(row) { row.id })
+  })
 }
 
+/// The missions the client lists for the episode and the player's faction, in id order, each
+/// as the rule sends it: not completed, both progress values 0.
 pub fn missions_of(
-  tables _tables: table_store.Tables,
-  path_episode_id _path_episode_id: Int,
-  faction _faction: Int,
+  tables tables: table_store.Tables,
+  path_episode_id path_episode_id: Int,
+  faction faction: Int,
 ) -> List(PathMissionProgress) {
-  panic as "path_log.missions_of is not written yet"
+  path_mission.all(tables)
+  |> list.filter(fn(row) {
+    row.path_episode_id == path_episode_id && faction_passes(row:, faction:)
+  })
+  |> first_of_each_type_and_object
+  |> list.map(fn(row) {
+    PathMissionProgress(
+      path_mission_id: row.id,
+      completed: 0,
+      field_3: 0,
+      field_4: 0,
+    )
+  })
 }
 
+/// The client's check of a mission's faction column (`0x1403d7c30`): 1 needs the Exile faction,
+/// 2 needs the Dominion faction, and 0 or any other value passes.
+fn faction_passes(row row: PathMission, faction faction: Int) -> Bool {
+  case row.path_mission_faction_enum {
+    1 -> faction == faction_level.exile_faction
+    2 -> faction == faction_level.dominion_faction
+    _ -> True
+  }
+}
+
+/// The missions with each later one that repeats the type and object of an earlier one left
+/// out (`0x14056da50`, which ends the client's list there).
+fn first_of_each_type_and_object(rows: List(PathMission)) -> List(PathMission) {
+  let #(kept, _) =
+    list.fold(rows, #([], set.new()), fn(state, row) {
+      let #(kept, seen) = state
+      let pair = #(row.path_mission_type_enum, row.object_id)
+      case set.contains(seen, pair) {
+        True -> state
+        False -> #([row, ..kept], set.insert(seen, pair))
+      }
+    })
+  list.reverse(kept)
+}
+
+/// The path log of a character of the path and faction at the world and zone, which holds the
+/// episodes `held` in its client. A path above 3 gets nothing and a warning; a zone with no
+/// episode gets nothing; an episode already held is not sent again but is still current.
 pub fn entry(
-  tables _tables: table_store.Tables,
-  path _path: Int,
-  world_id _world_id: Int,
-  world_zone_id _world_zone_id: Int,
-  faction _faction: Int,
-  held _held: Set(Int),
+  tables tables: table_store.Tables,
+  path path: Int,
+  world_id world_id: Int,
+  world_zone_id world_zone_id: Int,
+  faction faction: Int,
+  held held: Set(Int),
 ) -> PathLog {
-  panic as "path_log.entry is not written yet"
+  use <- bool.guard(
+    when: !path_kind.is_read(path_kind.kind_of(number: path)),
+    return: PathLog(episodes: [], current: None, held:, warnings: [
+      "a character of path "
+      <> int.to_string(path)
+      <> " gets no path episode: the client refuses one for a path of 4 or more",
+    ]),
+  )
+  case episode_for_zone(tables:, path:, world_id:, world_zone_id:) {
+    Error(Nil) -> PathLog(episodes: [], current: None, held:, warnings: [])
+    Ok(path_episode_id) ->
+      PathLog(
+        episodes: case set.contains(held, path_episode_id) {
+          True -> []
+          False -> [
+            PathEpisodeProgress(
+              path_episode_id:,
+              missions: missions_of(tables:, path_episode_id:, faction:),
+            ),
+          ]
+        },
+        current: Some(PathCurrentEpisode(field_1: 0, path_episode_id:)),
+        held: set.insert(held, path_episode_id),
+        warnings: [],
+      )
+  }
+}
+
+/// What the path log tells that differs from the client's.
+pub fn gaps() -> List(gap.Entry) {
+  [
+    gap.Entry(
+      area: "Path log at entry",
+      missing: "mission progress (0x6B5): the server stores none, so every mission of the zone's episode goes out as not completed with both progress values 0",
+    ),
+    gap.Entry(
+      area: "Path log at entry",
+      missing: "the client's path and prerequisite checks of a mission (0x1403d7c30): the rule applies the faction column only, so it can send a mission that the client's own check leaves out for the player's path or an unmet prerequisite",
+    ),
+    gap.Entry(
+      area: "Path log at entry",
+      missing: "the object key of a repeated mission (0x14056da50): the rule compares the raw objectId, where the client maps it through PathSettlerInfrastructure for type 21 and PathExplorerArea for type 27, tables the server does not load",
+    ),
+  ]
 }
