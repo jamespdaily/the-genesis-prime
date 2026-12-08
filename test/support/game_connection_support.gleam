@@ -383,7 +383,8 @@ pub fn keyed_message(
 }
 
 /// A 0x038C carrying the world message `message_id` with this body, at the kind the client sends
-/// the id through (`game_client.world_message_body`), under the session key.
+/// the id through (`game_client.world_message_body`), under the session key. `world_message` is
+/// the same with the kind fixed at 3, which is not the kind every id goes through.
 pub fn keyed_world_message(
   message_id message_id: Int,
   body body: BitArray,
