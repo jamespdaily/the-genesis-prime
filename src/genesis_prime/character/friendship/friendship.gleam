@@ -1,13 +1,15 @@
 //// The player's ignore and rival entries about other characters: the client's add by name
-//// (0x03B4) is checked, then the store is asked to find the name and to write the entry, and the
-//// answers become the held list and the frames of the friends window (0x03B5 an entry added,
-//// 0x03CB its type changed, 0x03C4 a refusal). A pure rule: the character's rule asks the store
-//// and carries the effects out.
+//// (0x03B4) and its removal by identity (0x03C1) or by name (0x03C2) are checked, then the store
+//// is asked to find the name, to write the entry or to remove its row, and the answers become the
+//// held list and the frames of the friends window (0x03B5 an entry added, 0x03CB its type
+//// changed, 0x03C3 an entry removed, 0x03C4 a refusal). A pure rule: the character's rule asks
+//// the store and carries the effects out.
 ////
 //// ```
 //// 0x03B4 ─▶ plan ─▶ Settled(effects)                      a refusal or a log, no ask
-////                └▶ Find(request) ─ the store finds the name ─▶ found ─▶ Refused(effects)
-////                                                                    └▶ Write(change) ─ the store writes ─▶ listed
+//// 0x03C2 ─▶      └▶ Find(then) ─ the store finds the name ─▶ found ─▶ Refused(effects)
+////                                                                └▶ Write(change) ─ the store writes ─▶ listed
+//// 0x03C1 ─▶      └▶ WriteAtOnce(change) ─ the held entry names the row ─▶ the store removes ─▶ listed
 //// ```
 
 import genesis_prime/character/character_name
@@ -27,11 +29,13 @@ import genesis_prime/data/message/friendship_remove_by_identity.{
 import genesis_prime/data/message/friendship_remove_by_name.{
   type FriendshipRemoveByName,
 }
+import genesis_prime/data/message/friendship_removed.{FriendshipRemoved}
 import genesis_prime/data/message/friendship_result.{FriendshipResult}
 import genesis_prime/data/message/friendship_type_changed.{FriendshipTypeChanged}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/step/step.{type LogLevel, LogError, LogWarning}
 import genesis_prime/platform/store/store
+import gleam/bool
 import gleam/int
 import gleam/list
 
@@ -49,7 +53,7 @@ const other_character_gone = "character_friendship_other_character_exists"
 /// (`GameFormula.friend_list_limit`), so this is the server's own guess.
 const list_limit = 100
 
-/// What the add of an ignore or rival entry leaves of the client's rules.
+/// What the add and the removal of an ignore or rival entry leave of the client's rules.
 pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
@@ -63,6 +67,14 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Ignore and rival by name",
       missing: "a note that holds half of a surrogate pair: the client's text rule passes it, but the decoded note is a string that cannot hold it, so the connection ends at the decode",
+    ),
+    gap.Entry(
+      area: "Ignore and rival removal",
+      missing: "the result for a removal of a pair the character does not hold (no entry, an entry of the other kind, or an identity of another realm): the client raises neither 22 (Player not a Rival) nor 23 (Player not Ignored) and no retail record shows what the real server sent, so the server sends the result of the kind asked, a marked guess, and the result for a realm that is not this one is 1, also a guess",
+    ),
+    gap.Entry(
+      area: "Ignore and rival removal",
+      missing: "a removal of the type 0 (friend) or 8 (account friend), of the types 2, 4 to 7 and 9 to 15, and of an ignore or rival that meets the character's held entry of the type 0, 4 or 8: the server logs it as unhandled and keeps the connection, so the entry stays listed and the client gets no 0x03C3 and no refusal",
     ),
   ]
 }
@@ -118,8 +130,11 @@ pub type Effect {
 pub type Plan {
   /// The request is answered or logged here: nothing is asked.
   Settled(effects: List(Effect))
-  /// The store is asked to find the name.
-  Find(request: Request)
+  /// The store is asked to find the name, and `then` says what the character found leads to.
+  Find(then: Then)
+  /// The held list names the entry, so the store is asked to write this change at once, with no
+  /// find.
+  WriteAtOnce(change: Change)
 }
 
 /// What the rule does with the answer to the find of the name.
@@ -146,6 +161,8 @@ pub type Refusal {
   PlayerAlreadyRival
   PlayerAlreadyIgnored
   PlayerOnIgnored
+  PlayerNotRival
+  PlayerNotIgnored
   CannotInviteSelf
 }
 
@@ -160,6 +177,8 @@ pub fn refusals() -> List(Refusal) {
     PlayerAlreadyRival,
     PlayerAlreadyIgnored,
     PlayerOnIgnored,
+    PlayerNotRival,
+    PlayerNotIgnored,
     CannotInviteSelf,
   ]
 }
@@ -176,6 +195,8 @@ pub fn result_number(refusal refusal: Refusal) -> Int {
     PlayerAlreadyRival -> 18
     PlayerAlreadyIgnored -> 20
     PlayerOnIgnored -> 21
+    PlayerNotRival -> 22
+    PlayerNotIgnored -> 23
     CannotInviteSelf -> 29
   }
 }
@@ -223,64 +244,162 @@ fn refuse(request request: Request, refusal refusal: Refusal) -> List(Effect) {
   [result_frame(request:, refusal:)]
 }
 
-/// What the client's add `asked` leads to, on a server of the realm `own_realm` named
-/// `realm_name`. The type gate comes first, then the checks that need no store, in the order
-/// note, realm, name.
+/// What the client's request `asked` leads to, on a server of the realm `own_realm` named
+/// `realm_name`, for a character holding `held`. The type gate comes first. An add then checks
+/// the note, the realm and the name, in that order; a removal by name, the realm and the name; a
+/// removal by identity, the realm of the identity, and it needs no find: the held entry names the
+/// row.
 pub fn plan(
   asked asked: Asked,
   own_realm own_realm: Int,
   realm_name realm_name: String,
+  held held: List(store.HeldFriendship),
 ) -> Plan {
-  case asked {
-    AddByName(message:) ->
-      case mark_of(number: message.friendship_type) {
-        Error(Nil) ->
-          Settled(effects: [
-            Log(
-              level: LogWarning,
-              text: "the add by name of the type "
-                <> int.to_string(message.friendship_type)
-                <> " is unhandled: the server adds only the types 1 (ignore) and 3 (rival)",
-            ),
-          ])
-        Ok(mark) -> {
-          let request =
-            Request(
-              name: message.target_name,
-              mark:,
-              note: message.note,
-              own_realm:,
-            )
-          checked(request:, message:, realm_name:)
-        }
+  let number = type_number(asked:)
+  case mark_of(number:), asked {
+    Error(Nil), _ -> unhandled(asked:, number:)
+    Ok(mark), AddByName(message:) -> {
+      let request =
+        Request(
+          name: message.target_name,
+          mark:,
+          note: message.note,
+          own_realm:,
+        )
+      let note = bit_stream.utf16_units(message.note)
+      use <- bool.guard(
+        when: list.length(note) > note_units
+          || list.any(note, chat.refused_by_text_rule),
+        return: Settled(effects: refuse(request:, refusal: InvalidNote)),
+      )
+      named(
+        request:,
+        sent_realm: message.realm_name,
+        then: AddAs(request:),
+        realm_name:,
+      )
+    }
+    Ok(mark), RemoveByName(message:) -> {
+      let request = Request(name: message.name, mark:, note: "", own_realm:)
+      named(
+        request:,
+        sent_realm: message.realm_name,
+        then: RemoveAs(request:),
+        realm_name:,
+      )
+    }
+    Ok(mark), RemoveByIdentity(message:) -> {
+      // The client's message names no name and no note: the 0x03C4 of a refusal carries none.
+      let request = Request(name: "", mark:, note: "", own_realm:)
+      use <- bool.guard(
+        when: message.realm_id != own_realm,
+        return: Settled(effects: not_held(request:)),
+      )
+      case held_removal(request:, other: message.character_id, held:) {
+        Ok(change) -> WriteAtOnce(change:)
+        Error(effects) -> Settled(effects:)
       }
-    RemoveByIdentity(..) | RemoveByName(..) -> Settled(effects: [])
+    }
   }
 }
 
-/// The checks of an add that need no store: the note, the realm, the length of the name.
-fn checked(
+/// The client's number for the kind of entry the request names (`opcode.0x3b4.type_values`,
+/// `opcode.0x3c1.senders`): the 4 bits can hold any of 0 to 15.
+fn type_number(asked asked: Asked) -> Int {
+  case asked {
+    AddByName(message:) -> message.friendship_type
+    RemoveByIdentity(message:) -> message.friendship_type
+    RemoveByName(message:) -> message.friendship_type
+  }
+}
+
+/// The request is logged as unhandled and the connection goes on: the type is not one the server
+/// adds or removes.
+fn unhandled(asked asked: Asked, number number: Int) -> Plan {
+  let #(what, verb) = case asked {
+    AddByName(..) -> #("add by name", "adds")
+    RemoveByIdentity(..) -> #("removal by identity", "removes")
+    RemoveByName(..) -> #("removal by name", "removes")
+  }
+  Settled(effects: [
+    Log(
+      level: LogWarning,
+      text: "the "
+        <> what
+        <> " of the type "
+        <> int.to_string(number)
+        <> " is unhandled: the server "
+        <> verb
+        <> " only the types 1 (ignore) and 3 (rival)",
+    ),
+  ])
+}
+
+/// The checks of a request by name that need no store: the realm the client sent, then the length
+/// of the name. A request that passes asks the store to find the name, and `then` says what the
+/// character found leads to.
+fn named(
   request request: Request,
-  message message: FriendshipAddRequest,
+  sent_realm sent_realm: String,
+  then then: Then,
   realm_name realm_name: String,
 ) -> Plan {
-  let note = bit_stream.utf16_units(message.note)
-  case
-    list.length(note) > note_units || list.any(note, chat.refused_by_text_rule)
-  {
-    True -> Settled(effects: refuse(request:, refusal: InvalidNote))
-    False ->
-      case chat.is_this_realm(named: message.realm_name, own: realm_name) {
-        False -> Settled(effects: refuse(request:, refusal: RealmNotFound))
-        True ->
-          case
-            list.length(bit_stream.utf16_units(message.target_name))
-            > name_units
-          {
-            True -> Settled(effects: refuse(request:, refusal: PlayerNotFound))
-            False -> Find(request:)
-          }
+  use <- bool.guard(
+    when: !chat.is_this_realm(named: sent_realm, own: realm_name),
+    return: Settled(effects: refuse(request:, refusal: RealmNotFound)),
+  )
+  use <- bool.guard(
+    when: list.length(bit_stream.utf16_units(request.name)) > name_units,
+    return: Settled(effects: refuse(request:, refusal: PlayerNotFound)),
+  )
+  Find(then:)
+}
+
+/// The change that removes the entry the character holds about `other`, when it is of the kind
+/// `request` names. A pair not held is the result for it; an entry of a type the server does not
+/// remove (0, 4, 8) is logged and stays listed.
+fn held_removal(
+  request request: Request,
+  other other: Int,
+  held held: List(store.HeldFriendship),
+) -> Result(Change, List(Effect)) {
+  case list.find(held, fn(entry) { entry.other_character_id == other }) {
+    Error(Nil) -> Error(not_held(request:))
+    Ok(entry) ->
+      case
+        entry.friendship_type == mark_number(mark: request.mark),
+        mark_of(number: entry.friendship_type)
+      {
+        True, _ -> Ok(Remove(request:, friendship_id: entry.friendship_id))
+        False, Ok(_) -> Error(not_held(request:))
+        False, Error(Nil) ->
+          Error([
+            Log(
+              level: LogWarning,
+              text: "the removal of the type "
+                <> int.to_string(mark_number(mark: request.mark))
+                <> " is unhandled for the character's entry of the type "
+                <> int.to_string(entry.friendship_type)
+                <> ": the server removes only an ignore or rival entry, so it stays listed",
+            ),
+          ])
       }
+  }
+}
+
+/// The result for a removal of a pair the character does not hold: "Player not Ignored" for an
+/// ignore, "Player not a Rival" for a rival (a marked guess: the client raises neither).
+fn not_held(request request: Request) -> List(Effect) {
+  refuse(request:, refusal: case request.mark {
+    Ignore -> PlayerNotIgnored
+    Rival -> PlayerNotRival
+  })
+}
+
+/// The request the find is for.
+pub fn requested(then then: Then) -> Request {
+  case then {
+    AddAs(request:) | RemoveAs(request:) -> request
   }
 }
 
@@ -337,20 +456,34 @@ pub fn found(
   held held: List(store.HeldFriendship),
   answer answer: store.FriendshipsAnswer,
 ) -> Result(Found, Nil) {
-  case then {
-    AddAs(request:) ->
-      case answer {
-        store.CharacterNotFound ->
-          Ok(Refused(effects: refuse(request:, refusal: PlayerNotFound)))
-        store.CharacterFound(character_id: other, ..) ->
-          Ok(after_the_find(request:, own:, other:, held:))
-        store.FriendshipSaved(..)
-        | store.FriendshipAlreadyStored(..)
-        | store.FriendshipMissing
-        | store.FriendshipNotHeld
-        | store.FriendshipRefused(..) -> Error(Nil)
-      }
-    RemoveAs(..) -> Error(Nil)
+  case answer {
+    store.CharacterNotFound ->
+      Ok(
+        Refused(effects: refuse(
+          request: requested(then:),
+          refusal: PlayerNotFound,
+        )),
+      )
+    store.CharacterFound(character_id: other, ..) ->
+      Ok(case then {
+        AddAs(request:) -> after_the_find(request:, own:, other:, held:)
+        RemoveAs(request:) ->
+          case
+            held_removal(
+              request:,
+              other: store.character_id_number(id: other),
+              held:,
+            )
+          {
+            Ok(change) -> Write(change:)
+            Error(effects) -> Refused(effects:)
+          }
+      })
+    store.FriendshipSaved(..)
+    | store.FriendshipAlreadyStored(..)
+    | store.FriendshipMissing
+    | store.FriendshipNotHeld
+    | store.FriendshipRefused(..) -> Error(Nil)
   }
 }
 
@@ -403,7 +536,37 @@ pub fn listed(
   answer answer: store.FriendshipsAnswer,
 ) -> Result(Listed, Nil) {
   case change, answer {
-    Remove(..), _ -> Error(Nil)
+    Remove(friendship_id:, ..), store.FriendshipSaved(..)
+    | Remove(friendship_id:, ..), store.FriendshipMissing
+    ->
+      // The row is gone, deleted now or with the other character: the entry leaves the held list
+      // and the client's window.
+      Ok(
+        Listed(held: without(held:, friendship_id:), effects: [
+          removed_frame(friendship_id:),
+        ]),
+      )
+    Remove(..), store.FriendshipNotHeld ->
+      Ok(
+        Listed(held:, effects: [
+          Log(
+            level: LogWarning,
+            text: "the removal of an entry changed nothing: a later login holds the character",
+          ),
+        ]),
+      )
+    // A removal has no refusal for the client, so every constraint is an error line.
+    Remove(..), store.FriendshipRefused(constraint:) ->
+      Ok(
+        Listed(held:, effects: [
+          Log(
+            level: LogError,
+            text: "the database refused the removal of an entry by the constraint "
+              <> constraint
+              <> "; nothing was removed",
+          ),
+        ]),
+      )
     Add(request:, other:), store.FriendshipSaved(friendship_id:) -> {
       let entry =
         store.HeldFriendship(
@@ -430,11 +593,7 @@ pub fn listed(
           friendship_type:,
           note:,
         )
-      let held =
-        list.append(
-          list.filter(held, fn(entry) { entry.friendship_id != friendship_id }),
-          [stored],
-        )
+      let held = list.append(without(held:, friendship_id:), [stored])
       Ok(
         Listed(held:, effects: [
           added_frame(entry: stored, realm_id: request.own_realm),
@@ -476,13 +635,13 @@ pub fn listed(
     }
     Retype(request:, friendship_id:), store.FriendshipMissing ->
       // The entry is gone from the store (the other character was deleted): it leaves the held
-      // list; the client keeps its own until the next login.
-      Ok(Listed(
-        held: list.filter(held, fn(entry) {
-          entry.friendship_id != friendship_id
-        }),
-        effects: refuse(request:, refusal: PlayerNotFound),
-      ))
+      // list and the client's window, then the request is told as a name no character has.
+      Ok(
+        Listed(held: without(held:, friendship_id:), effects: [
+          removed_frame(friendship_id:),
+          ..refuse(request:, refusal: PlayerNotFound)
+        ]),
+      )
     _, store.FriendshipNotHeld ->
       Ok(
         Listed(held:, effects: [
@@ -510,6 +669,7 @@ pub fn listed(
     | _, store.CharacterNotFound
     | Add(..), store.FriendshipMissing
     | Retype(..), store.FriendshipAlreadyStored(..)
+    | Remove(..), store.FriendshipAlreadyStored(..)
     -> Error(Nil)
   }
 }
@@ -527,6 +687,26 @@ fn request_of(change change: Change) -> Request {
   case change {
     Add(request:, ..) | Retype(request:, ..) | Remove(request:, ..) -> request
   }
+}
+
+/// The held list without the entry `friendship_id`.
+fn without(
+  held held: List(store.HeldFriendship),
+  friendship_id friendship_id: Int,
+) -> List(store.HeldFriendship) {
+  list.filter(held, fn(entry) { entry.friendship_id != friendship_id })
+}
+
+/// The 0x03C3 that tells the client its entry `friendship_id` is removed: the client drops it
+/// from its lists and prints its own line (`opcode.0x3c3`).
+fn removed_frame(friendship_id friendship_id: Int) -> Effect {
+  Send(frame: Frame(
+    message_id: friendship_removed.message_id,
+    body: bit_stream.must(
+      FriendshipRemoved(friendship_id:),
+      friendship_removed.encode,
+    ),
+  ))
 }
 
 /// The 0x03B5 that tells the client of `entry`, of the realm `realm_id`.

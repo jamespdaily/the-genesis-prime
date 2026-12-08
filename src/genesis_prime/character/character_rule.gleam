@@ -900,28 +900,37 @@ fn info_read(
   }
 }
 
-/// The client asked to add a character to its ignore or rival list by name. The rule answers a
-/// request it can judge at once (a refusal, or a type it does not handle) with no ask; any other
-/// asks the store to find the name, and `friendship_found` reads the answer.
+/// The client asked to add a character to its ignore or rival list by name, or to remove one by
+/// identity or by name. The rule answers a request it can judge at once (a refusal, or a type it
+/// does not handle) with no ask, and writes at once a removal whose entry the held list names;
+/// any other asks the store to find the name, and `friendship_found` reads the answer.
 fn friendship_asked(
   state state: State,
   rules rules: Rules,
   asked asked: friendship.Asked,
   own_realm own_realm: Int,
 ) -> #(State, List(Out)) {
-  case friendship.plan(asked:, own_realm:, realm_name: rules.realm_name) {
+  case
+    friendship.plan(
+      asked:,
+      own_realm:,
+      realm_name: rules.realm_name,
+      held: state.friendships,
+    )
+  {
     friendship.Settled(effects:) -> friendship_told(state:, effects:)
-    friendship.Find(request:) ->
+    friendship.Find(then:) ->
       asks_store(
         state:,
-        request: friendship.find_request(request:),
-        kind: character_ask.Finding(then: friendship.AddAs(request:)),
+        request: friendship.find_request(request: friendship.requested(then:)),
+        kind: character_ask.Finding(then:),
       )
+    friendship.WriteAtOnce(change:) -> friendship_write(state:, rules:, change:)
   }
 }
 
 /// The store's answer to the find of a name. The ask ends here: a refusal is told, and a character
-/// found is written, which is the one more ask the add makes (no path asks a third time).
+/// found is written, which is the one more ask the request makes (no path asks a third time).
 fn friendship_found(
   state state: State,
   rules rules: Rules,
@@ -937,17 +946,7 @@ fn friendship_found(
     )
   {
     Ok(friendship.Refused(effects:)) -> friendship_told(state:, effects:)
-    Ok(friendship.Write(change:)) ->
-      asks_store(
-        state:,
-        request: friendship.write_request(
-          change:,
-          account_id: rules.account_id,
-          character_id: state.character_id,
-          session_epoch: state.saves.session_epoch,
-        ),
-        kind: character_ask.Listing(change:),
-      )
+    Ok(friendship.Write(change:)) -> friendship_write(state:, rules:, change:)
     Error(Nil) -> #(state, [
       Ends(
         level: LogError,
@@ -955,6 +954,24 @@ fn friendship_found(
       ),
     ])
   }
+}
+
+/// The store is asked to write `change` for the character, fenced by its login's epoch.
+fn friendship_write(
+  state state: State,
+  rules rules: Rules,
+  change change: friendship.Change,
+) -> #(State, List(Out)) {
+  asks_store(
+    state:,
+    request: friendship.write_request(
+      change:,
+      account_id: rules.account_id,
+      character_id: state.character_id,
+      session_epoch: state.saves.session_epoch,
+    ),
+    kind: character_ask.Listing(change:),
+  )
 }
 
 /// The store's answer to the write of an entry. The ask ends here: the held list and the frames
