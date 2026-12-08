@@ -40,15 +40,15 @@ pub type Plot {
 }
 
 /// The plug of the house plot: HousingPlugItem 531, whose HousingBuild is 3 ("Private 2x2
-/// Generic"). It is bezgelor's choice for a new house plot, a marked source (the issue's
-/// decision, approved).
+/// Generic"). It is bezgelor's choice for a new house plot, a marked source.
 const house_plug_item_id = 531
 
 /// The build state the house plot is sent in: the client's SetPlotBuildState makes a message
 /// state of 4 the plot's state 4 and refreshes it to 5 (`0x1405a9a00`).
 const house_build_state = 4
 
-/// The build stage the house plot is sent in: the first model entry (the issue's decision).
+/// The build stage the house plot is sent in: the first model entry, this project's marked
+/// guess.
 const house_build_stage = 0
 
 /// Why the tables cannot build the plots of a property.

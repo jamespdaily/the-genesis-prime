@@ -432,7 +432,7 @@ fn trimmed_fraction(fraction fraction: String) -> String {
 }
 
 /// The player taken to `place`, in another world: the info log, then the map is asked
-/// to take the player out and, once it has, the map of the place's world to take it
+/// to take the player out and, once it has, the map `residence_map.map_of` gives for `place` to take it
 /// in with the saved health (`world.leaving_to`). The system line comes after the
 /// entry burst and nothing is saved before it. A departures landing still kept is
 /// cleared, so its timer finds nothing.

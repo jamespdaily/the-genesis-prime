@@ -8,13 +8,13 @@
 ////
 //// - The client keeps no map of its own for a residence: a map change is its world change
 ////   (`opcode.0xad`), so the server picks the map. The map registry starts one map per
-////   `MapId`, so the residence id as the instance gives each residence its own map (the issue's
-////   decision).
+////   `MapId`, so the residence id as the instance gives each residence its own map. It is this
+////   project's marked guess: no table or recording names an instance.
 //// - Instance 0, for a place outside the Skyplot or a character with no residence, is the open
 ////   world's one map. It is this project's marked guess: no table or recording names an
 ////   instance.
 //// - The Skyplot's world id is the one `skyplot_property` finds in the tables; a test holds the
-////   two equal, because a joining character has no tables at hand.
+////   two equal.
 
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/address/map_id.{type MapId, MapId}

@@ -5,7 +5,7 @@
 ////   and the privacy bits; for an owner on their own plot they are the 0x04DF residence id, any
 ////   second id (0 is safe) and privacy 0. Game 0x7508 not 0 is `HousingLib.IsResidenceOwner`,
 ////   which gates the recall frame's House entry, so a character that holds a residence is sent
-////   it at every entry (the issue's decision: `!settle` gives the residence after the play).
+////   it at every entry (a marked guess: `!settle` gives the residence after the play).
 //// - `opcode.0x4df`, `0x1405b0f50` (ApplyResidenceRecord): a record is the player's own when
 ////   its owner character id and realm are the player's, and a remove flag of 0 creates the
 ////   entry. A record whose HousingPropertyInfo row is missing is ignored.
@@ -16,7 +16,7 @@
 //// - `0x1405b19b0` (HousingResidencesReady), `0x1405a9a00` (SetPlotBuildState): the readiness
 ////   conditions `ready` below applies to the frames.
 //// - The residence id is the map's instance, from 1; a place outside the Skyplot, or a
-////   character with no residence, joins instance 0 (the issue's decisions).
+////   character with no residence, joins instance 0 (marked guesses).
 //// - The open fields of 0x04DF are 0 and each is a marked guess in the code.
 
 import character/world_entry_support as support
@@ -150,7 +150,7 @@ pub fn a_play_or_a_move_to_the_skyplot_joins_the_map_of_the_residence_test() -> 
     let #(play, move) =
       maps_asked(place: support.skyplot_place(), residence: held(residence_id:))
     assert play == MapId(world_id: 1229, instance: residence_id)
-      as "the issue's decision: the residence id is the instance of a play into World 1229"
+      as "a marked guess: the residence id is the instance of a play into World 1229"
     assert move == MapId(world_id: 1229, instance: residence_id)
       as "and of a move into it"
   })
@@ -280,6 +280,35 @@ pub fn every_entry_of_a_character_with_a_residence_sends_0x10e_test() -> Nil {
     ))
     == basics(5)
     as "a move to another world sends 0x10E"
+  assert support.housing_basics_of(frames: move_frames(
+      place: support.skyplot_place(),
+      residence: None,
+    ))
+    == []
+    as "a move into the Skyplot with no residence sends no 0x10E"
+  assert support.housing_basics_of(frames: move_frames(
+      place: support.landing_place(),
+      residence: None,
+    ))
+    == []
+    as "a move to another world with no residence sends no 0x10E"
+  assert list.all(housing_ids(), fn(id) {
+    !list.contains(
+      cast_support.ids(frames: play_frames(
+        place: support.join_place(),
+        residence: None,
+      )),
+      id,
+    )
+    && !list.contains(
+      cast_support.ids(frames: move_frames(
+        place: support.landing_place(),
+        residence: None,
+      )),
+      id,
+    )
+  })
+    as "outside the Skyplot, a character with no residence is sent no 0x10E, 0x04DF or 0x04E1"
   // A play with no residence, then `!settle`, then a move into the Skyplot.
   let #(effects, played, unit) =
     playing(place: support.join_place(), residence: None, realm_id: 1)

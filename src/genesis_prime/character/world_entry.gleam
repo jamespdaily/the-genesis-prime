@@ -163,7 +163,7 @@
 ////   (genesis_prime/character/residence/residence_map).
 //// - **The housing messages** end the client's loading screen of the Skyplot: it waits until the
 ////   residence list is non-empty and every residence is ready (`housing.entry_order`), and
-////   0x010E gives the recall frame's House entry (genesis_prime/character/residence/skyplot_plots).
+////   0x010E gives the recall frame's House entry (`housing_sent`).
 
 import genesis_prime/character/ability/ability_book_frame
 import genesis_prime/character/ability/ability_points
@@ -1896,8 +1896,8 @@ fn professions_sent(
 }
 
 /// The player has left its map for another place in the game (the Holocrypt, a
-/// departures terminal's landing): the map of `place`'s world is asked to take it
-/// there, with the earlier stay's movement placed at `place`
+/// departures terminal's landing): the map `residence_map.map_of` gives for `place` is
+/// asked to take it there, with the earlier stay's movement placed at `place`
 /// and `health` as its saved health (`None` is a full one, as the Holocrypt's join
 /// gives). The system line `told`, when there is one, is written after the entry
 /// burst. The map's answer comes back to `joined`, as at a play.
@@ -1943,7 +1943,7 @@ pub fn rejoining(
   )
 }
 
-/// The ask of the map of `place`'s world to take the character there, with the
+/// The ask of the map `residence_map.map_of` gives for `place` to take the character there, with the
 /// movement it enters with and the way it comes in (which the readiness its
 /// client starts the stay in follows from): the place the map is given is the
 /// bounded one the client is told.
@@ -2344,6 +2344,26 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "World entry",
       missing: "the display name and the public note of the player's own status (0x3A6): both are sent blank, since the server holds no account name or note to send and the source of the name is not decided",
+    ),
+    gap.Entry(
+      area: "Housing entry",
+      missing: "the 0x04DF residence record's fields no client reader settles (the name, the neighbourhood, the community owner, the tile, the eleven values after the property and the 64 raw bytes): the server sends each as 0 or empty, a marked guess",
+    ),
+    gap.Entry(
+      area: "Housing entry",
+      missing: "the 0x04E1 plot fields no client reader settles (the plug facing, the two 20-byte blocks, the upkeep charges and time, the build bonus and the build start time): the server sends each as 0, a marked guess",
+    ),
+    gap.Entry(
+      area: "Housing entry",
+      missing: "the house plot's own plug, decor and build progress: the server stores none, so every house plot is sent as plug 531, build state 4 and stage 0",
+    ),
+    gap.Entry(
+      area: "Housing entry",
+      missing: "a stored place in the Skyplot with no residence: the character joins instance 0 and is sent no housing message, so the client's loading screen does not end",
+    ),
+    gap.Entry(
+      area: "Housing entry",
+      missing: "the end of a residence map: a map that is started runs until the server stops or the map crashes, and nothing ends one that holds no player",
     ),
   ]
 }
