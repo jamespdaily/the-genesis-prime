@@ -709,6 +709,7 @@ fn items(
       placed:,
       reputations:,
       account_currencies:,
+      achievements: _,
     ) ->
       turn_in_quest(
         pool:,

@@ -257,7 +257,8 @@ const quest_reason = 8
 
 /// A turn-in the store is asked to save: the quest, the log with it Completed, the
 /// experience and level after the gain, the credits held and the credits after the reward
-/// (capped), and where each item goes.
+/// (capped), where each item goes and the achievement entries the completion changes, with
+/// their whole new words.
 pub type TurnIn {
   TurnIn(
     quest_id: Int,
@@ -269,6 +270,7 @@ pub type TurnIn {
     placed: List(store.Placed),
     gains: List(reputation_standing.Gain),
     account_currencies: List(store.AccountCurrencyChange),
+    achievements: List(store.HeldAchievement),
   )
 }
 
@@ -289,6 +291,7 @@ pub type Answered {
     items: List(HeldItem),
     currencies: Currencies,
     account_currencies: AccountCurrencies,
+    achievements: List(store.HeldAchievement),
     rewards: List(Effect),
     then: List(Effect),
   )
@@ -671,6 +674,7 @@ fn rewarded(
       placed:,
       gains: reputation.gains,
       account_currencies: account_currencies.changes,
+      achievements: [],
     ),
     list.append(
       left_out(
@@ -1260,6 +1264,7 @@ pub fn request(
     account_currencies: list.sort(turn_in.account_currencies, fn(a, b) {
       int.compare(a.account_currency_type_id, b.account_currency_type_id)
     }),
+    achievements: [],
   ))
 }
 
@@ -1306,6 +1311,7 @@ pub fn answered(
           )
         }),
         account_currencies:,
+        achievements: [],
         rewards: list.map(
           list.append(
             list.map(made, fn(stack) {

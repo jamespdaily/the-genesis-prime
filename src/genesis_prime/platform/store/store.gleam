@@ -792,6 +792,7 @@ pub type ItemsRequest {
     placed: List(Placed),
     reputations: List(HeldReputation),
     account_currencies: List(AccountCurrencyChange),
+    achievements: List(HeldAchievement),
   )
 }
 

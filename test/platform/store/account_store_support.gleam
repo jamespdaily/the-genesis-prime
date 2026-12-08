@@ -5,6 +5,7 @@
 import genesis_prime/data/table/id.{
   CharacterCustomizationLabelId, ClassId, RaceId,
 }
+import genesis_prime/data/world/start_place.{Facing}
 import genesis_prime/platform/login/guid
 import genesis_prime/platform/service/service.{ToWorker}
 import genesis_prime/platform/store/store.{
@@ -18,6 +19,7 @@ import gleam/dynamic/decode
 import gleam/erlang/process
 import gleam/int
 import gleam/list
+import gleam/option.{None}
 import gleam/otp/factory_supervisor
 import gleam/otp/static_supervisor as supervisor
 import gleam/string
@@ -267,6 +269,56 @@ pub fn login_epoch(
   let assert Ok(epoch) = store.session_epoch(number)
     as "a login's epoch is 1 or more"
   epoch
+}
+
+/// A request to turn a quest in under a login's epoch and save sequence: the place saved at a
+/// fixed spot with the quest log `quests`, the experience 300 at level 2, the credits `credits_held`
+/// set to `credits_after`, and the items `placed` grown and made.
+pub fn turn_in_request(
+  account account: AccountId,
+  character_id character_id: store.CharacterId,
+  epoch epoch: Int,
+  sequence sequence: Int,
+  quests quests: List(store.QuestRow),
+  action_sets action_sets: store.ActionSets,
+  credits_held credits_held: Int,
+  credits_after credits_after: Int,
+  currencies currencies: List(store.CurrencyChange),
+  placed placed: List(store.Placed),
+  reputations reputations: List(store.HeldReputation),
+  account_currencies account_currencies: List(store.AccountCurrencyChange),
+  achievements achievements: List(store.HeldAchievement),
+) -> store.Request {
+  store.Items(TurnInQuest(
+    account_id: account,
+    character_id:,
+    session_epoch: character_support.epoch(epoch),
+    save_sequence: sequence,
+    saved_at_unix_ms: 0,
+    place: start_place.turned(
+      place_support.at(
+        world_id: 3460,
+        world_zone_id: 6009,
+        x: 10.0,
+        y: 20.0,
+        z: 30.0,
+      ),
+      Facing(yaw: 0.0, pitch: 0.0, roll: 0.0),
+    ),
+    health: None,
+    experience: 300,
+    rest_experience: 0,
+    level: 2,
+    quests:,
+    action_sets:,
+    credits_held:,
+    credits_after:,
+    currencies:,
+    placed:,
+    reputations:,
+    account_currencies:,
+    achievements:,
+  ))
 }
 
 /// A character the real store holds, with its account.

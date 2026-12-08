@@ -6,6 +6,7 @@
 //// gives 0x169) and the rows each table names, never from the rule under test.
 
 import character/ability/limited_action_set_support as limited
+import character/quest/dorian_support
 import character/quest/quest_turn_in_support
 import character/world_entry_support
 import genesis_prime/character/barrier.{
@@ -51,7 +52,6 @@ import genesis_prime/platform/store/store.{AccountId}
 import genesis_prime/shared/chat/chat_channel
 import genesis_prime/shared/chat/chat_tell.{type Line, Line, Said, Speaker}
 import genesis_prime/shared/combat/kill_credit.{Credit}
-import genesis_prime/shared/creature/creature_drop
 import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/deadline_timer
 import genesis_prime/shared/item/gear
@@ -71,20 +71,17 @@ import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/movement/movement
 import genesis_prime/unit/player/copies.{type Copies, Applied, Copies, Stale}
 import genesis_prime/unit/sight/shown
-import gleam/dict
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/result
 import gleam/set
 import map/map_support
-import shared/creature/spawn_support
 import support/character_intent_support
 import support/character_rule_driver_support.{type Player, Player, Seen} as driver
 import support/character_tables
 import support/facts_support
 import support/game_connection_support
 import support/quest_support
-import support/quest_walker_support
 import support/worn_item_support
 import tools/owned_test
 import unit/cast/cast_support
@@ -1309,6 +1306,7 @@ pub fn each_character_ask_ends_by_its_row_for_each_outcome_test() -> Nil {
       placed: [],
       gains: [],
       account_currencies: [],
+      achievements: [],
     )
   let turning =
     character_ask.TurningIn(turn_in:, facts: facts_support.none(), seq: Some(3))
@@ -1989,7 +1987,8 @@ pub fn an_event_or_a_timer_during_a_character_ask_is_taken_after_the_answer_in_i
   })
     as "the reset's timer is started again"
   // The same four messages after a turn-in's answer. Source: Design 4.2, 4.9, R3.
-  let #(dorian, dorian_rules, facts) = a_player_at_dorian()
+  let #(dorian, dorian_rules, facts) =
+    dorian_support.a_player_at_dorian(tables: character_tables.shared())
   let #(turning, outs) =
     driver.steps(state: dorian.character, rules: dorian_rules, messages: [
       character_message.Forwarded(
@@ -2001,7 +2000,7 @@ pub fn an_event_or_a_timer_during_a_character_ask_is_taken_after_the_answer_in_i
   let #(turning, _) = case outs {
     [character_rule.Draw(count:)] ->
       driver.steps(state: turning, rules: dorian_rules, messages: [
-        character_message.Drawn(entropy: zeros(count:)),
+        character_message.Drawn(entropy: dorian_support.zeros(count:)),
       ])
     _ -> #(turning, outs)
   }
@@ -2088,7 +2087,7 @@ pub fn an_event_or_a_timer_during_a_character_ask_is_taken_after_the_answer_in_i
   let #(asked, outs) = case outs {
     [character_rule.Draw(count:)] ->
       driver.steps(state: asked, rules:, messages: [
-        character_message.Drawn(entropy: zeros(count:)),
+        character_message.Drawn(entropy: dorian_support.zeros(count:)),
       ])
     _ -> #(asked, outs)
   }
@@ -2300,13 +2299,6 @@ fn items_during_an_ask() -> Nil {
   Nil
 }
 
-/// `count` bytes of entropy, all zero.
-fn zeros(count count: Int) -> BitArray {
-  list.fold(list.repeat(0, count), <<>>, fn(bytes, byte) {
-    <<bytes:bits, byte>>
-  })
-}
-
 /// The ids of the frames the client's intent is settled with once the unit applied each copy the
 /// outs sent: the `Applied` of each is taken, and the `Settled` it releases is read.
 fn settled_ids(
@@ -2409,7 +2401,7 @@ pub fn a_fallback_save_never_writes_a_place_older_than_one_already_saved_test() 
   let #(state, _) = case outs_draw(state:) {
     Some(count) ->
       driver.steps(state:, rules:, messages: [
-        character_message.Drawn(entropy: zeros(count:)),
+        character_message.Drawn(entropy: dorian_support.zeros(count:)),
       ])
     None -> #(state, [])
   }
@@ -2454,52 +2446,10 @@ fn outs_draw(state state: character.State) -> option.Option(Int) {
 
 // ---- a client's turn-in: the intent is settled by the answer, whatever it is ----
 
-/// A player at Dorian Walker (Creature2 74812) holding quest 10520 Achieved, with his facts: the
-/// scene the turn-in tests share (`quest_turn_in_support`).
-fn a_player_at_dorian() -> #(Player, Rules, unit_facts.Facts) {
-  let tables = character_tables.shared()
-  let character =
-    store.Character(
-      ..world_entry_support.character(class: 5, faction: 167, level: 1),
-      race_id: id.RaceId(3),
-    )
-  let #(_, played, unit) =
-    world_entry_support.entry_at_played(
-      tables:,
-      character:,
-      items: world_entry_support.novice_items(character:),
-      quests: [quest_turn_in_support.achieved(quest_id: 10_520)],
-      now: world_entry_support.now(),
-    )
-  let entered = Player(character: played, unit:)
-  let rules =
-    Rules(
-      tables:,
-      numbers: spawn_support.numbers,
-      drops: creature_drop.none(),
-      loadout: entered.unit.loadout,
-      account_id: AccountId(7),
-      quests: world_entry_support.quest_rules(),
-      realm_name: "Test Realm",
-      connection: ConnectionId(1),
-      dev_commands: False,
-      bind_places: dict.new(),
-    )
-  let facts =
-    facts_support.at(
-      picture: quest_walker_support.walker(
-        gap: 1.0,
-        alive: True,
-        hostile: False,
-      ),
-      now_ms: 0,
-    )
-  #(entered, rules, facts)
-}
-
 pub fn a_turn_in_the_client_asked_is_settled_by_its_answer_test() -> Nil {
   use <- owned_test.run(10_000)
-  let #(entered, rules, facts) = a_player_at_dorian()
+  let #(entered, rules, facts) =
+    dorian_support.a_player_at_dorian(tables: character_tables.shared())
   let turn_in =
     character_message.Forwarded(
       seq: 1,
@@ -2512,7 +2462,7 @@ pub fn a_turn_in_the_client_asked_is_settled_by_its_answer_test() -> Nil {
     let #(state, outs) = case outs {
       [character_rule.Draw(count:)] ->
         driver.steps(state:, rules:, messages: [
-          character_message.Drawn(entropy: zeros(count:)),
+          character_message.Drawn(entropy: dorian_support.zeros(count:)),
         ])
       _ -> #(state, outs)
     }
