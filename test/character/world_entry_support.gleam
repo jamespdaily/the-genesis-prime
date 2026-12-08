@@ -20,9 +20,8 @@ import genesis_prime/data/message/housing_residences
 import genesis_prime/data/message/item_added
 import genesis_prime/data/message/play_character.{PlayCharacter}
 import genesis_prime/data/message/professions_list.{type ProfessionsList}
-import genesis_prime/data/table/id.{ClassId, Item2Id, RaceId, WorldLocation2Id}
+import genesis_prime/data/table/id.{ClassId, Item2Id, RaceId}
 import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/data/table/world_location2
 import genesis_prime/data/world/spawn_id.{type LoadedSpawns}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message as map_message
@@ -56,6 +55,7 @@ import support/character_tables
 import support/connection_rule_support
 import support/novice_tables
 import support/place_support
+import support/quest_plan_support
 import support/unit_support
 import unit/cast/class_resource_support
 import unit/movement/projector_support
@@ -691,9 +691,7 @@ pub fn rejoined(
   character played: character.State,
   entered entered: unit_state.State,
 ) -> #(character.State, unit_state.State, List(world_entry.Effect)) {
-  let Played(character: played, unit: entered, effects:, ..) =
-    played_in(rejoined_answer(character: played, entered:))
-  #(played, entered, effects)
+  rejoined_at(character: played, entered:, landing: landing_place())
 }
 
 /// What the rule makes of the map's answer to the Holocrypt's join of this player on the
@@ -702,17 +700,7 @@ pub fn rejoined_answer(
   character played: character.State,
   entered entered: unit_state.State,
 ) -> world_entry.Joined {
-  rejoined_answer_at(
-    character: played,
-    entered:,
-    landing: place_support.at(
-      world_id: 426,
-      world_zone_id: 648,
-      x: 4098.16015625,
-      y: -665.9780883789062,
-      z: -5165.10009765625,
-    ),
-  )
+  rejoined_answer_at(character: played, entered:, landing: landing_place())
 }
 
 /// What the rule makes of the map's answer to a move of this player on the committed rows to
@@ -772,15 +760,19 @@ pub fn rejoined_at(
 /// The place of WorldLocation2 row 17419, in World 1229 (the Skyplot), as the client's rows
 /// give it.
 pub fn skyplot_place() -> Place {
-  let assert Ok(row) =
-    world_location2.get(
-      tables: character_tables.shared(),
-      id: WorldLocation2Id(17_419),
-    )
-    as "the client's WorldLocation2 holds row 17419"
-  let assert Ok(place) = start_place.of_row(row:)
-    as "WorldLocation2 17419 is in World 1229"
-  place
+  quest_plan_support.place_of(location_id: 17_419)
+}
+
+/// The place the tests' Holocrypt move lands at: in World 426, with WorldZone 648, which the
+/// other entry tests move to.
+pub fn landing_place() -> Place {
+  place_support.at(
+    world_id: 426,
+    world_zone_id: 648,
+    x: 4098.16015625,
+    y: -665.9780883789062,
+    z: -5165.10009765625,
+  )
 }
 
 /// What the store's answer to a play of a character saved at `place` that the store holds this

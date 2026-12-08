@@ -16,19 +16,7 @@ import genesis_prime/platform/address/map_id.{type MapId, MapId}
 import genesis_prime/platform/store/store.{HeldResidence}
 import gleam/list
 import gleam/option.{type Option, None, Some}
-import support/place_support
 import tools/owned_test
-
-/// A place in World 426, the world of WorldLocation2 rows the other entry tests move to.
-fn in_world_426() -> Place {
-  place_support.at(
-    world_id: 426,
-    world_zone_id: 648,
-    x: 4098.16015625,
-    y: -665.9780883789062,
-    z: -5165.10009765625,
-  )
-}
 
 type Row {
   Row(
@@ -62,14 +50,14 @@ pub fn a_go_outcome_refuses_the_skyplot_without_a_residence_and_stays_only_in_th
       ),
       Row(
         current: MapId(world_id: 1229, instance: 5),
-        place: in_world_426(),
+        place: support.landing_place(),
         holding: held,
         outcome: Leaves,
         why: "a place in another world is another map",
       ),
       Row(
         current: MapId(world_id: 426, instance: 0),
-        place: in_world_426(),
+        place: support.landing_place(),
         holding: None,
         outcome: Stays,
         why: "outside the Skyplot, with no residence, instance 0 is the map the player is in",

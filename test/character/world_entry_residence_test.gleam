@@ -49,7 +49,6 @@ import gleam/option.{type Option, None, Some}
 import gleam/result
 import support/character_rule_driver_support as driver
 import support/character_tables
-import support/place_support
 import tools/owned_test
 import unit/cast/cast_support
 
@@ -72,17 +71,6 @@ const frame_0x636 = 0x0636
 /// The residence the store holds, on the Skyplot property.
 fn held(residence_id residence_id: Int) -> Option(store.HeldResidence) {
   Some(HeldResidence(residence_id:, housing_property_info_id: the_property))
-}
-
-/// A place in World 426.
-fn in_world_426() -> Place {
-  place_support.at(
-    world_id: 426,
-    world_zone_id: 648,
-    x: 4098.16015625,
-    y: -665.9780883789062,
-    z: -5165.10009765625,
-  )
 }
 
 fn player() -> store.Character {
@@ -179,7 +167,7 @@ pub fn a_place_outside_the_skyplot_or_no_residence_joins_instance_zero_test() ->
         "a holder's place in World 3460 is the open world's map",
       ),
       #(
-        in_world_426(),
+        support.landing_place(),
         held(residence_id: 5),
         MapId(world_id: 426, instance: 0),
         "a holder's move to World 426 is the open world's map",
@@ -287,7 +275,7 @@ pub fn every_entry_of_a_character_with_a_residence_sends_0x10e_test() -> Nil {
     == basics(5)
     as "a move into the Skyplot sends 0x10E again: the client's game keeps it, but the entry does not know that"
   assert support.housing_basics_of(frames: move_frames(
-      place: in_world_426(),
+      place: support.landing_place(),
       residence: held(residence_id: 5),
     ))
     == basics(5)
@@ -613,7 +601,10 @@ pub fn an_entry_outside_the_skyplot_sends_no_0x4df_and_no_0x4e1_test() -> Nil {
         "a play in World 3460",
       ),
       #(
-        move_frames(place: in_world_426(), residence: held(residence_id: 5)),
+        move_frames(
+          place: support.landing_place(),
+          residence: held(residence_id: 5),
+        ),
         "a move to World 426",
       ),
     ],
