@@ -24,7 +24,6 @@ import genesis_prime/platform/store/store.{
   Friendships, HeldFriendship, RemoveFriendship, RetypeFriendship, Select,
   Unavailable,
 }
-import gleam/dynamic/decode
 import gleam/erlang/process
 import gleam/list
 import gleam/string
@@ -171,33 +170,6 @@ fn remove(
   )
 }
 
-/// The rows the table holds for the character, in id order, read without a load.
-fn rows_of(
-  store store: Store,
-  character_id character_id: Int,
-) -> List(store.HeldFriendship) {
-  let assert Ok(returned) =
-    pog.query(
-      "select friendship_id, other_character_id, friendship_type, note from character_friendship where character_id = $1 order by 1",
-    )
-    |> pog.parameter(pog.int(character_id))
-    |> pog.returning({
-      use friendship_id <- decode.field(0, decode.int)
-      use other_character_id <- decode.field(1, decode.int)
-      use friendship_type <- decode.field(2, decode.int)
-      use note <- decode.field(3, decode.string)
-      decode.success(HeldFriendship(
-        friendship_id:,
-        other_character_id:,
-        friendship_type:,
-        note:,
-      ))
-    })
-    |> pog.execute(store.pool)
-    as "the friendship rows were read"
-  returned.rows
-}
-
 /// An add of an entry that the table takes, with the id it was given.
 fn added(
   store store: Store,
@@ -220,13 +192,12 @@ fn delete(
   account account: AccountId,
   character_id character_id: Int,
 ) -> Nil {
-  let assert ForSelect(Deleted(answer)) =
-    account_store_support.ask(
+  assert account_store_support.ask(
       store:,
       request: Select(DeleteCharacter(account, store.character_id(character_id))),
     )
-    as "a delete is answered with a delete's answer"
-  assert answer == CharacterDeleted as "the store deletes the character"
+    == ForSelect(Deleted(CharacterDeleted))
+    as "the store deletes the character"
 }
 
 pub fn friendship_store_find_by_name_test() -> Nil {
@@ -273,7 +244,10 @@ pub fn friendship_store_add_test() -> Nil {
     as "an add stores the entry"
   assert friendship_id >= first_id
     as "the id is at least 2^48, so the client does not draw it as temporary"
-  assert rows_of(store:, character_id: mine)
+  assert account_store_support.friendships_of(
+      pool: store.pool,
+      character_id: mine,
+    )
     == [
       HeldFriendship(
         friendship_id:,
@@ -294,9 +268,17 @@ pub fn friendship_store_add_test() -> Nil {
       note: "",
     )
   assert second > friendship_id as "a later entry has a later id"
-  assert list.length(rows_of(store:, character_id: mine)) == 2
+  assert list.length(account_store_support.friendships_of(
+      pool: store.pool,
+      character_id: mine,
+    ))
+    == 2
     as "an entry about another character is another row"
-  assert rows_of(store:, character_id: theirs) == []
+  assert account_store_support.friendships_of(
+      pool: store.pool,
+      character_id: theirs,
+    )
+    == []
     as "the other character holds nothing of it"
   account_store_support.stop(store)
 }
@@ -351,7 +333,11 @@ pub fn friendship_store_add_again_test() -> Nil {
       note: "first",
     )
     as "an add of another type and note answers the stored type and note, which win"
-  assert rows_of(store:, character_id: mine) == [row]
+  assert account_store_support.friendships_of(
+      pool: store.pool,
+      character_id: mine,
+    )
+    == [row]
     as "no add stored a row or changed the one that was stored"
   account_store_support.stop(store)
 }
@@ -373,7 +359,12 @@ pub fn friendship_store_add_stale_epoch_test() -> Nil {
     )
     == FriendshipNotHeld
     as "an add with the older epoch is not held"
-  assert rows_of(store:, character_id: mine) == [] as "and stores no row"
+  assert account_store_support.friendships_of(
+      pool: store.pool,
+      character_id: mine,
+    )
+    == []
+    as "and stores no row"
   assert add(
       store:,
       account:,
@@ -385,7 +376,11 @@ pub fn friendship_store_add_stale_epoch_test() -> Nil {
     )
     != FriendshipNotHeld
     as "the current login adds"
-  assert list.length(rows_of(store:, character_id: mine)) == 1
+  assert list.length(account_store_support.friendships_of(
+      pool: store.pool,
+      character_id: mine,
+    ))
+    == 1
     as "and its entry is stored"
   account_store_support.stop(store)
 }
@@ -450,7 +445,11 @@ pub fn friendship_store_add_refused_test() -> Nil {
         as why
     },
   )
-  assert rows_of(store:, character_id: mine) == []
+  assert account_store_support.friendships_of(
+      pool: store.pool,
+      character_id: mine,
+    )
+    == []
     as "no refused add left a row"
   assert add(
       store:,
@@ -463,7 +462,11 @@ pub fn friendship_store_add_refused_test() -> Nil {
     )
     != FriendshipNotHeld
     as "the worker went on after the refusals, and a note of 32 characters is stored"
-  assert list.length(rows_of(store:, character_id: mine)) == 1
+  assert list.length(account_store_support.friendships_of(
+      pool: store.pool,
+      character_id: mine,
+    ))
+    == 1
     as "its entry is stored"
   account_store_support.stop(store)
 }
@@ -502,7 +505,10 @@ pub fn friendship_store_retype_test() -> Nil {
     )
     == FriendshipSaved(friendship_id:)
     as "a retype answers the entry's id"
-  assert rows_of(store:, character_id: mine)
+  assert account_store_support.friendships_of(
+      pool: store.pool,
+      character_id: mine,
+    )
     == [
       HeldFriendship(
         friendship_id:,
@@ -532,7 +538,10 @@ pub fn friendship_store_retype_test() -> Nil {
     )
     == FriendshipMissing
     as "another character's entry is missing for this one"
-  assert rows_of(store:, character_id: theirs)
+  assert account_store_support.friendships_of(
+      pool: store.pool,
+      character_id: theirs,
+    )
     == [
       HeldFriendship(
         friendship_id: theirs_id,
@@ -570,9 +579,10 @@ pub fn friendship_store_retype_stale_epoch_test() -> Nil {
     )
     == FriendshipNotHeld
     as "a retype with the older epoch is not held"
-  assert list.map(rows_of(store:, character_id: mine), fn(row) {
-      row.friendship_type
-    })
+  assert list.map(
+      account_store_support.friendships_of(pool: store.pool, character_id: mine),
+      fn(row) { row.friendship_type },
+    )
     == [ignore]
     as "and changes nothing"
   assert retype(
@@ -585,9 +595,10 @@ pub fn friendship_store_retype_stale_epoch_test() -> Nil {
     )
     == FriendshipSaved(friendship_id:)
     as "the current login retypes"
-  assert list.map(rows_of(store:, character_id: mine), fn(row) {
-      row.friendship_type
-    })
+  assert list.map(
+      account_store_support.friendships_of(pool: store.pool, character_id: mine),
+      fn(row) { row.friendship_type },
+    )
     == [rival]
     as "and the type changed"
   account_store_support.stop(store)
@@ -627,13 +638,26 @@ pub fn friendship_store_remove_test() -> Nil {
   assert remove(store:, account:, owner: mine, epoch:, friendship_id: theirs_id)
     == FriendshipMissing
     as "another character's entry is missing for this one"
-  assert rows_of(store:, character_id: theirs) == [theirs_row]
+  assert account_store_support.friendships_of(
+      pool: store.pool,
+      character_id: theirs,
+    )
+    == [theirs_row]
     as "and is not deleted: a remove goes by id and owner"
   assert remove(store:, account:, owner: mine, epoch:, friendship_id:)
     == FriendshipSaved(friendship_id:)
     as "a remove of its own entry answers the id"
-  assert rows_of(store:, character_id: mine) == [] as "and deletes the row"
-  assert rows_of(store:, character_id: theirs) == [theirs_row]
+  assert account_store_support.friendships_of(
+      pool: store.pool,
+      character_id: mine,
+    )
+    == []
+    as "and deletes the row"
+  assert account_store_support.friendships_of(
+      pool: store.pool,
+      character_id: theirs,
+    )
+    == [theirs_row]
     as "the other character's row stays"
   assert remove(store:, account:, owner: mine, epoch:, friendship_id:)
     == FriendshipMissing
@@ -665,7 +689,11 @@ pub fn friendship_store_remove_stale_epoch_test() -> Nil {
     )
     == FriendshipNotHeld
     as "a remove with the older epoch is not held"
-  assert list.length(rows_of(store:, character_id: mine)) == 1
+  assert list.length(account_store_support.friendships_of(
+      pool: store.pool,
+      character_id: mine,
+    ))
+    == 1
     as "and deletes nothing"
   assert remove(
       store:,
@@ -676,7 +704,12 @@ pub fn friendship_store_remove_stale_epoch_test() -> Nil {
     )
     == FriendshipSaved(friendship_id:)
     as "the current login removes"
-  assert rows_of(store:, character_id: mine) == [] as "and the row is gone"
+  assert account_store_support.friendships_of(
+      pool: store.pool,
+      character_id: mine,
+    )
+    == []
+    as "and the row is gone"
   account_store_support.stop(store)
 }
 
@@ -725,9 +758,10 @@ pub fn friendship_store_cascade_test() -> Nil {
     == FriendshipSaved(friendship_id: about_theirs)
     as "the entry is there to change before the character it names is deleted"
   delete(store:, account:, character_id: theirs)
-  assert list.map(rows_of(store:, character_id: mine), fn(row) {
-      row.friendship_id
-    })
+  assert list.map(
+      account_store_support.friendships_of(pool: store.pool, character_id: mine),
+      fn(row) { row.friendship_id },
+    )
     == [mine_about_third]
     as "deleting the character an entry names removes that entry and no other of its owner"
   assert retype(
@@ -750,9 +784,17 @@ pub fn friendship_store_cascade_test() -> Nil {
     == FriendshipMissing
     as "and so is a remove"
   delete(store:, account:, character_id: mine)
-  assert rows_of(store:, character_id: mine) == []
+  assert account_store_support.friendships_of(
+      pool: store.pool,
+      character_id: mine,
+    )
+    == []
     as "deleting the owner removes its entries"
-  assert rows_of(store:, character_id: third) == []
+  assert account_store_support.friendships_of(
+      pool: store.pool,
+      character_id: third,
+    )
+    == []
     as "and the entry another character holds about it"
   assert retype(
       store:,
@@ -794,7 +836,8 @@ pub fn friendship_store_database_away_test() -> Nil {
       friendship_type: ignore,
       note: "Ward",
     )
-  let held = rows_of(store: home, character_id: mine)
+  let held =
+    account_store_support.friendships_of(pool: home.pool, character_id: mine)
   // The same database, reached through a port with nothing listening.
   let assert Ok(away) =
     relay.refusing(to: relay.Target(
@@ -847,7 +890,11 @@ pub fn friendship_store_database_away_test() -> Nil {
     ))
     == Unavailable
     as "a remove is unavailable"
-  assert rows_of(store: home, character_id: mine) == held
+  assert account_store_support.friendships_of(
+      pool: home.pool,
+      character_id: mine,
+    )
+    == held
     as "none of them stored or changed a row"
   account_store_support.stop(cut_off)
   account_store_support.stop(home)
