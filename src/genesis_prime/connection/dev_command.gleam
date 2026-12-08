@@ -132,7 +132,7 @@ pub fn chat_message(
 
 /// Carries out a command, after the effects `written` that come before it (the
 /// 0x1c2 that answers its line).
-fn run(
+pub fn run(
   session session: Session,
   now now: Now,
   written written: List(Effect(ConnectionEffect(Request))),
@@ -161,6 +161,7 @@ fn run(
       currency_type_id: CurrencyTypeId(type_number),
       amount:,
     ) -> granting(session:, now:, written:, type_number:, amount:)
+    dev_command.SetAccountCurrency(..) -> Continue(session, written)
     dev_command.GiveItem(item2_id:, count:) ->
       given(session:, now:, written:, item2_id:, count:)
     dev_command.CompleteQuest(quest2_id:) ->

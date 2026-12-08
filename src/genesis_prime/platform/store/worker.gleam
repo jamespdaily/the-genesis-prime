@@ -100,8 +100,8 @@ import genesis_prime/platform/store/store.{
   QuestLogRefused, ReadInfo, RemoveFriendship, RenameCharacter, Renamed,
   RetypeFriendship, Rival, SaveAchievements, SaveBindPoint, SavePlace,
   SaveRefused, SaveTradeskills, SchematicRefused, Schematics, Select,
-  SellToVendor, SetCurrency, SpendItem, SplitItem, Tradeskills,
-  TradeskillsAlreadyStored, TradeskillsNotHeld, TradeskillsRefused,
+  SellToVendor, SetAccountCurrency, SetCurrency, SpendItem, SplitItem,
+  Tradeskills, TradeskillsAlreadyStored, TradeskillsNotHeld, TradeskillsRefused,
   TradeskillsSaved, TurnInQuest, TurnedIn, Unavailable, UnsetItem, UsedSpawn,
   World,
 }
@@ -970,6 +970,7 @@ fn items(
         after:,
         sold:,
       )
+    SetAccountCurrency(..) -> Ok(ItemsNotSaved)
     SetCurrency(
       account_id:,
       character_id:,

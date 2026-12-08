@@ -52,9 +52,9 @@ import genesis_prime/character/item/currency
 import genesis_prime/data/gap
 import genesis_prime/data/table/currency_type
 import genesis_prime/data/table/id.{
-  type Creature2Id, type CurrencyTypeId, type Item2Id, type Quest2Id,
-  Creature2Id, CurrencyTypeId, Item2Id, Quest2Id, WorldId, WorldLocation2Id,
-  WorldZoneId, XpPerLevelId,
+  type AccountCurrencyTypeId, type Creature2Id, type CurrencyTypeId,
+  type Item2Id, type Quest2Id, Creature2Id, CurrencyTypeId, Item2Id, Quest2Id,
+  WorldId, WorldLocation2Id, WorldZoneId, XpPerLevelId,
 }
 import genesis_prime/data/table/item2
 import genesis_prime/data/table/loader/store as table_store
@@ -90,6 +90,14 @@ pub type Command {
   /// amount, saved at once (genesis_prime/platform/store/store `SetCurrency`), and give the client
   /// the new total (`opcode.0x919`). The total may be lower than the one held.
   SetCurrency(currency_type_id: CurrencyTypeId, amount: Int)
+  /// `!currency account <AccountCurrencyType id> <total>`: set the account's total of that
+  /// account currency to the total, saved at once (genesis_prime/platform/store/store
+  /// `SetAccountCurrency`), and give the client the new total (`opcode.0x967`). The total may
+  /// be lower than the one held.
+  SetAccountCurrency(
+    account_currency_type_id: AccountCurrencyTypeId,
+    total: Int,
+  )
   /// `!go <World id> <WorldZone id> <x> <y> <z>` or `!go <WorldLocation2 id>`:
   /// place the player at once at that place.
   Go(destination: Destination)
@@ -113,6 +121,19 @@ pub type Command {
 /// frames and line are made. The new total is the answer's.
 pub type Grant {
   Grant(currency_type_id: Int, held: Int)
+  /// The same for `!currency account`: the account currency type and the total the
+  /// connection held before it.
+  AccountGrant(account_currency_type_id: Int, held: Int)
+}
+
+/// What a grant is called in a line: `!currency 1` for a character's currency and
+/// `!currency account 9` for an account's.
+pub fn named(grant grant: Grant) -> String {
+  case grant {
+    Grant(currency_type_id:, ..) ->
+      "!currency " <> int.to_string(currency_type_id)
+    AccountGrant(..) -> panic as "the account form of !currency has no name yet"
+  }
 }
 
 /// Where a `!go` places the player.
@@ -160,6 +181,15 @@ pub type Refusal {
   /// The amount is above `highest`, the most the character_currency amount column
   /// (a bigint) holds.
   CurrencyAmountAboveColumn(amount: Int, highest: Int)
+  /// The word is `currency` and its first argument `account`, but what follows is not two
+  /// whole numbers, an account currency type and a total.
+  AccountCurrencyTakesATypeAndATotal
+  /// No AccountCurrencyType row has the number, so the client keeps no such account
+  /// currency; `kept` is the ids of the table's rows, in order.
+  AccountCurrencyTypeIsNotKept(account_currency_type_id: Int, kept: List(Int))
+  /// The total is above `highest`, the most the account_currency amount column (a bigint)
+  /// holds.
+  AccountCurrencyTotalAboveColumn(total: Int, highest: Int)
   /// The word is `go`, but what follows is not a World id, a WorldZone id and
   /// three coordinates, or one WorldLocation2 id.
   GoTakesAPlace
@@ -355,6 +385,7 @@ pub fn checked(
     }
     SetCurrency(currency_type_id:, amount:) ->
       checked_currency(command:, currency_type_id:, amount:, tables:)
+    SetAccountCurrency(..) -> Ok(command)
     Go(destination:) ->
       go_refusal(destination:, tables:)
       |> option.map(Error)
@@ -690,6 +721,10 @@ pub fn describe(refusal refusal: Refusal) -> String {
     SettleTakesNoWords -> "!settle takes no words after it"
     PathExperienceTakesAWholeNumber ->
       "!pathxp takes one whole number, an experience to add, as !pathxp 270"
+    AccountCurrencyTakesATypeAndATotal
+    | AccountCurrencyTypeIsNotKept(..)
+    | AccountCurrencyTotalAboveColumn(..) ->
+      panic as "the account form of !currency has no text yet"
   }
 }
 

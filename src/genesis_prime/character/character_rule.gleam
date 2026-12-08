@@ -362,6 +362,7 @@ fn sent_by(
     | character_message.Expiring(..)
     | character_message.ItemsGiven(..)
     | character_message.CurrencySet(..)
+    | character_message.AccountCurrencySet(..)
     | character_message.Settle
     | character_message.PathExperienceAdd(..)
     | character_message.Credited(..)
@@ -401,6 +402,8 @@ fn taken(
       given(state:, rules:, now:, facts:, item2_id:, count:, logged_as:)
     character_message.CurrencySet(currency_type_id:, amount:) ->
       currency_chosen(state:, rules:, currency_type_id:, amount:)
+    character_message.AccountCurrencySet(account_currency_type_id:, total:) ->
+      account_currency_chosen(state:, rules:, account_currency_type_id:, total:)
     character_message.Settle -> settle_chosen(state:, rules:)
     character_message.PathExperienceAdd(amount:) ->
       path_gain_chosen(state:, rules:, amount:)
@@ -3650,6 +3653,16 @@ fn currency_chosen(
   ])
 }
 
+/// A development command's `!currency account`: the store is asked to set the account's total.
+fn account_currency_chosen(
+  state state: State,
+  rules _rules: Rules,
+  account_currency_type_id _account_currency_type_id: Int,
+  total _total: Int,
+) -> #(State, List(Out)) {
+  #(state, [])
+}
+
 /// A development command's `!settle`: the info line, then the store is asked to settle the
 /// character on the Skyplot property, with the epoch of its login as the fence. The residence is
 /// the character's only at the answer (`settle_answered`).
@@ -4331,7 +4344,7 @@ fn grant_answered(
   grant grant: dev_command.Grant,
   answer answer: store.ItemsAnswer,
 ) -> #(State, List(Out)) {
-  let named = "!currency " <> int.to_string(grant.currency_type_id)
+  let named = dev_command.named(grant:)
   let not_set = fn(level, because) {
     let #(state, written) =
       writing(state:, frames: [
@@ -4343,51 +4356,19 @@ fn grant_answered(
     ])
   }
   case answer {
-    store.CurrencySet(amount:) -> {
-      let state =
-        State(
-          ..state,
-          currencies: currency.with_amount(
-            currencies: state.currencies,
-            currency_type_id: grant.currency_type_id,
-            total: amount,
-          ),
-        )
-      case
-        currency_type.get(
-          tables: rules.tables,
-          id: CurrencyTypeId(grant.currency_type_id),
-        )
-      {
-        // The command's check requires the type's CurrencyType row.
-        Error(Nil) -> #(state, [
-          Ends(
-            level: LogError,
-            text: "dev command "
-              <> named
-              <> ": the CurrencyType row of the type is missing",
-          ),
-        ])
-        Ok(row) ->
-          writing(
+    store.CurrencySet(amount:) ->
+      case grant {
+        dev_command.Grant(currency_type_id:, held:) ->
+          currency_set_answered(
             state:,
-            frames: list.append(
-              currency.total_frames(
-                currency_type_id: grant.currency_type_id,
-                before: grant.held,
-                total: amount,
-              ),
-              [
-                chat.system_line_frame(
-                  text: string.lowercase(row.description)
-                  <> " "
-                  <> int.to_string(amount),
-                ),
-              ],
-            ),
+            rules:,
+            named:,
+            currency_type_id:,
+            held:,
+            amount:,
           )
+        dev_command.AccountGrant(..) -> #(state, [])
       }
-    }
     store.ItemsNotSaved ->
       not_set(
         LogWarning,
@@ -4407,11 +4388,62 @@ fn grant_answered(
     | store.TurnedIn(..) -> #(state, [
       Ends(
         level: LogError,
-        text: "dev command !currency "
-          <> int.to_string(grant.currency_type_id)
+        text: "dev command "
+          <> named
           <> ": the answer is none a currency set asked for",
       ),
     ])
+  }
+}
+
+/// The character currency `currency_type_id` the store set to `amount`: the total held, the
+/// client's frames and one system line.
+fn currency_set_answered(
+  state state: State,
+  rules rules: Rules,
+  named named: String,
+  currency_type_id currency_type_id: Int,
+  held held: Int,
+  amount amount: Int,
+) -> #(State, List(Out)) {
+  let state =
+    State(
+      ..state,
+      currencies: currency.with_amount(
+        currencies: state.currencies,
+        currency_type_id:,
+        total: amount,
+      ),
+    )
+  case
+    currency_type.get(
+      tables: rules.tables,
+      id: CurrencyTypeId(currency_type_id),
+    )
+  {
+    // The command's check requires the type's CurrencyType row.
+    Error(Nil) -> #(state, [
+      Ends(
+        level: LogError,
+        text: "dev command "
+          <> named
+          <> ": the CurrencyType row of the type is missing",
+      ),
+    ])
+    Ok(row) ->
+      writing(
+        state:,
+        frames: list.append(
+          currency.total_frames(currency_type_id:, before: held, total: amount),
+          [
+            chat.system_line_frame(
+              text: string.lowercase(row.description)
+              <> " "
+              <> int.to_string(amount),
+            ),
+          ],
+        ),
+      )
   }
 }
 
