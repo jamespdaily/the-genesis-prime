@@ -18,6 +18,9 @@ import genesis_prime/character/quest/quest.{type Asker, Asker}
 import genesis_prime/data/message/achievement_entry.{
   type AchievementEntry, AchievementEntry,
 }
+import genesis_prime/data/message/achievement_update.{
+  type AchievementUpdate, AchievementUpdate,
+}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/store/store.{type HeldAchievement, HeldAchievement}
 import genesis_prime/shared/player/achievement_book
@@ -290,4 +293,19 @@ pub fn holding(
 /// The ids of the entries, in order.
 pub fn ids(entries entries: List(HeldAchievement)) -> List(Int) {
   list.map(entries, fn(entry) { entry.achievement_id })
+}
+
+/// The update of these entries as the client's reader takes it: remove 0 and each whole entry.
+pub fn update_of(entries entries: List(HeldAchievement)) -> AchievementUpdate {
+  AchievementUpdate(
+    remove: 0,
+    entries: list.map(entries, fn(entry) {
+      AchievementEntry(
+        achievement_id: entry.achievement_id,
+        word_a: entry.word_a,
+        word_b: entry.word_b,
+        completed_filetime: entry.completed_filetime,
+      )
+    }),
+  )
 }

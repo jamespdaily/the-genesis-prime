@@ -18,6 +18,7 @@
 
 import genesis_prime/character/ability/limited_action_set
 import genesis_prime/character/account_currency.{type AccountCurrencies}
+import genesis_prime/character/achievement_earn
 import genesis_prime/character/barrier.{type Barrier}
 import genesis_prime/character/character_ask
 import genesis_prime/character/chat/chat
@@ -169,6 +170,11 @@ pub type State {
     /// ask is out and no draw is being answered (`Completing`), so a kill taken while one is
     /// out is not lost and never overwrites the decision that waits.
     loot_owed: List(Owed),
+    /// The kills' creatures the player is owed type 5 achievement credit for, in the order the
+    /// kills came, that no ask is out for yet. The end of an input takes them as one batch
+    /// when no ask is out and no draw is being answered (`Completing`), after the quests and
+    /// before the loot, so a kill taken while an ask is out is not lost.
+    achievements_owed: List(achievement_earn.Subject),
     /// The reasons a request to talk to a unit or to accept or retry a quest was declined that
     /// are already logged: the first of a reason is a warning, a repeat a debug line
     /// (genesis_prime/character/interaction and genesis_prime/character/quest/quest `Declined`).
@@ -230,6 +236,16 @@ pub type Waiting {
     facts: unit_facts.Facts,
     seq: Option(Int),
   )
+}
+
+/// Whether the end of an input has something to complete for the character: a quest the server
+/// owes, the creatures a kill owes achievement credit for, or an item a kill owes. The
+/// connection fires the completion only when this holds, so the facts are built only then.
+pub fn owes_completion(state state: State) -> Bool {
+  case state.completing, state.achievements_owed, state.loot_owed {
+    [], [], [] -> False
+    _, _, _ -> True
+  }
 }
 
 /// What the unit reads of the quest log, as a copy: the view and the Spell4 ids of the buttons

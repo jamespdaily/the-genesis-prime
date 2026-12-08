@@ -11,9 +11,10 @@ import genesis_prime/character/message as character_message
 import genesis_prime/link/message as link_message
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store
+import genesis_prime/shared/creature/creature_drop.{type DropLists, Row}
 import genesis_prime/unit/message as unit_message
 import gleam/list
-import gleam/option.{None}
+import gleam/option.{None, Some}
 import shared/item/item_expiry_support
 import support/character_rule_driver_support as driver
 import support/character_tables
@@ -131,4 +132,26 @@ pub fn a_player_with_full_bags(
     driver.Player(character: played, unit:),
     world_entry_support.character_rules(character: played, tables:),
   )
+}
+
+/// The list of this creature: each item with its weight, its page having recorded 20 kills.
+pub fn lists_for(
+  creature creature: Int,
+  items items: List(#(Int, Int)),
+) -> DropLists {
+  let rows =
+    list.map(items, fn(item) {
+      Row(
+        creature_id: creature,
+        list_id: 1,
+        kills: 20,
+        rank_guess: False,
+        item2_id: Some(item.0),
+        drops: Some(item.1),
+      )
+    })
+  let assert Ok(lists) =
+    creature_drop.select(rows:, tables: character_tables.shared())
+    as "the list's rows are the tables'"
+  lists
 }

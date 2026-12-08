@@ -3601,7 +3601,7 @@ pub fn a_trigger_that_reads_unit_facts_is_probed_and_taken_with_the_units_facts_
     ),
     #(
       "the end of an input that owes a quest (`character.gleam` `completing`)",
-      character_message.QuestCompletion,
+      character_message.OwedCompletion,
       character_message.Completing(facts:),
     ),
     #(
@@ -3677,7 +3677,7 @@ pub fn a_second_firing_of_a_trigger_while_its_probe_is_out_sends_no_second_probe
   // Another trigger has its own probe.
   let #(both, other) =
     driver.steps(state: once, rules:, messages: [
-      character_message.Fired(trigger: character_message.QuestCompletion),
+      character_message.Fired(trigger: character_message.OwedCompletion),
     ])
   assert list.length(both.probing) == 2
   let assert [ToUnit(unit_message.Probe(probe:, ..))] = other

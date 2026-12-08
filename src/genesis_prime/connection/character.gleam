@@ -864,9 +864,9 @@ pub fn written(
 }
 
 /// What the end of an input leaves for the character to complete: the next quest the server owes
-/// the player or the next drop a kill owes them is taken (`character_rule` `Completing`), only
-/// when the input goes on with the player in the world, and carried out after the input's
-/// effects. The facts are built only when a quest or a drop is owed.
+/// the player, the achievements a kill ticked or the next drop a kill owes them is taken
+/// (`character_rule` `Completing`), only when the input goes on with the player in the world, and
+/// carried out after the input's effects. The facts are built only when one is owed.
 pub fn completing(
   handled handled: Handled(Session),
   now now: Now,
@@ -874,15 +874,15 @@ pub fn completing(
   case handled {
     Continue(session, effects) ->
       case connection_state.standing(session) {
-        connection_state.Present(character:, ..) ->
-          case character.completing, character.loot_owed {
-            [], [] -> handled
-            _, _ ->
+        connection_state.Present(character: player, ..) ->
+          case character.owes_completion(state: player) {
+            False -> handled
+            True ->
               taken(
                 session:,
                 now:,
                 message: character_message.Fired(
-                  trigger: character_message.QuestCompletion,
+                  trigger: character_message.OwedCompletion,
                 ),
               )
               |> client_connection.prepended(effects:)
