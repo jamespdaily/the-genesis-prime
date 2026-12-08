@@ -360,7 +360,7 @@ fn after_the_find(
     Rival, _ if full -> Refused(effects: refuse(request:, refusal: MaxRivals))
     Ignore, Ok(entry) if held_type == 3 ->
       Write(change: Retype(request:, friendship_id: entry.friendship_id))
-    _, _ -> Write(change: Add(request:, other:))
+    Ignore, _ | Rival, _ -> Write(change: Add(request:, other:))
   }
 }
 

@@ -637,10 +637,10 @@ pub fn friendship_rule_already_stored_lists_the_stored_row_test() -> Nil {
         None -> 1
       }
       as { as_well <> ": the other kind is a warning, the same kind a result" }
-    // A second request goes from the held list: an Ignore on the stored Rival retypes it, and a
-    // Rival on the stored Ignore is result 21.
-    case asked_row.mark {
-      friendship.Ignore -> {
+    // A second request goes from the held list. The same kind is refused again, 20 or 18; an
+    // Ignore on the stored Rival retypes it, and a Rival on the stored Ignore is result 21.
+    case asked_row.mark, then {
+      friendship.Ignore, None -> {
         let again =
           retyping(
             state: done,
@@ -651,7 +651,7 @@ pub fn friendship_rule_already_stored_lists_the_stored_row_test() -> Nil {
         assert again.asking != None
           as { as_well <> ": a second request retypes" }
       }
-      friendship.Rival -> {
+      _, _ -> {
         let #(after, second) =
           after_the_find(
             state: done,
@@ -664,7 +664,10 @@ pub fn friendship_rule_already_stored_lists_the_stored_row_test() -> Nil {
           before: done,
           after:,
           outs: second,
-          result: on_ignored,
+          result: case then {
+            Some(result) -> result
+            None -> on_ignored
+          },
           as_well: as_well <> ": a second request",
         )
       }
