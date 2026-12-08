@@ -63,8 +63,8 @@ pub fn answer(
 }
 
 /// The 0x0599 for a request that names no character this realm holds. It echoes the realm and
-/// the id asked and keeps the full length of the body with empty values: the client treats any
-/// result but 0 as not found and reads no more (`opcode.0x598.result`).
+/// the id asked and keeps the full length of the body with empty values: the client's callbacks
+/// get no record when the result is not 0 (`opcode.0x598.result`).
 pub fn not_found(asked asked: CharacterInfoRequest) -> Frame {
   frame_of(CharacterInfoFullAnswer(
     result: not_found_result,
