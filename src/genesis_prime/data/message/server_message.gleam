@@ -18,6 +18,7 @@ import genesis_prime/data/message/account_currency_list.{
 import genesis_prime/data/message/account_currency_set.{type AccountCurrencySet}
 import genesis_prime/data/message/account_entitlements.{type AccountEntitlements}
 import genesis_prime/data/message/achievement_list.{type AchievementList}
+import genesis_prime/data/message/achievement_update.{type AchievementUpdate}
 import genesis_prime/data/message/action_set.{type ActionSet}
 import genesis_prime/data/message/action_set_amps.{type ActionSetAmps}
 import genesis_prime/data/message/action_set_saved.{type ActionSetSaved}
@@ -77,6 +78,11 @@ import genesis_prime/data/message/login_refused.{type LoginRefused}
 import genesis_prime/data/message/max_character_level.{type MaxCharacterLevel}
 import genesis_prime/data/message/movement_send_interval.{
   type MovementSendInterval,
+}
+import genesis_prime/data/message/path_clear.{type PathClear}
+import genesis_prime/data/message/path_current_episode.{type PathCurrentEpisode}
+import genesis_prime/data/message/path_episode_progress.{
+  type PathEpisodeProgress,
 }
 import genesis_prime/data/message/play_character_refused.{
   type PlayCharacterRefused,
@@ -207,6 +213,9 @@ pub type ServerMessage {
   QuestState(message: QuestState)
   QuestObjectiveProgress(message: QuestObjectiveProgress)
   PlayerPath(message: PlayerPath)
+  PathClear(message: PathClear)
+  PathEpisodeProgress(message: PathEpisodeProgress)
+  PathCurrentEpisode(message: PathCurrentEpisode)
   ClientControlGranted(message: ClientControlGranted)
   WorldLoadingScreenShown(message: WorldLoadingScreenShown)
   ClientControlWithdrawn(message: ClientControlWithdrawn)
@@ -291,6 +300,7 @@ pub type ServerMessage {
   TradeskillUpdate(message: TradeskillUpdate)
   ProfessionsList(message: ProfessionsList)
   AchievementList(message: AchievementList)
+  AchievementUpdate(message: AchievementUpdate)
   FriendshipList(message: FriendshipList)
   FriendshipStatus(message: FriendshipStatus)
   RewardTracksReload(message: RewardTracksReload)
@@ -434,6 +444,16 @@ pub fn decode(
         QuestObjectiveProgress,
       )
     0x06BC -> decoded(body, message_id, player_path.decode, PlayerPath)
+    0x06B4 -> decoded(body, message_id, path_clear.decode, PathClear)
+    0x06B5 ->
+      decoded(
+        body,
+        message_id,
+        path_episode_progress.decode,
+        PathEpisodeProgress,
+      )
+    0x06BF ->
+      decoded(body, message_id, path_current_episode.decode, PathCurrentEpisode)
     0x0636 ->
       decoded(
         body,
@@ -608,6 +628,8 @@ pub fn decode(
       decoded(body, message_id, professions_list.decode, ProfessionsList)
     0x00AE ->
       decoded(body, message_id, achievement_list.decode, AchievementList)
+    0x00AF ->
+      decoded(body, message_id, achievement_update.decode, AchievementUpdate)
     0x03BE -> decoded(body, message_id, friendship_list.decode, FriendshipList)
     0x03A6 ->
       decoded(body, message_id, friendship_status.decode, FriendshipStatus)
@@ -664,6 +686,9 @@ pub fn name(message: ServerMessage) -> String {
     QuestState(..) -> "quest_state"
     QuestObjectiveProgress(..) -> "quest_objective_progress"
     PlayerPath(..) -> "player_path"
+    PathClear(..) -> "path_clear"
+    PathEpisodeProgress(..) -> "path_episode_progress"
+    PathCurrentEpisode(..) -> "path_current_episode"
     ClientControlGranted(..) -> "client_control_granted"
     WorldLoadingScreenShown(..) -> "world_loading_screen_shown"
     ClientControlWithdrawn(..) -> "client_control_withdrawn"
@@ -748,6 +773,7 @@ pub fn name(message: ServerMessage) -> String {
     TradeskillUpdate(..) -> "tradeskill_update"
     ProfessionsList(..) -> "professions_list"
     AchievementList(..) -> "achievement_list"
+    AchievementUpdate(..) -> "achievement_update"
     FriendshipList(..) -> "friendship_list"
     FriendshipStatus(..) -> "friendship_status"
     RewardTracksReload(..) -> "reward_tracks_reload"

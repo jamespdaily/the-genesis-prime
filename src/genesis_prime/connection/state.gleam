@@ -823,7 +823,9 @@ pub fn left(
 /// the notice after the answer. A connection with no player, or one whose save
 /// is already out, ends at once, so no end saves twice. When `within_ms` is
 /// 0 or less, as the server's stop can leave it, no ask is made, and a warning
-/// says the place was not saved. The character's rule has no stop of its own, so
+/// says the end made no save: it does not say the place was not saved, for an
+/// earlier save of it that the connection stopped waiting for may have been
+/// committed since. The character's rule has no stop of its own, so
 /// this is the one place where an end saves the place and then writes the notice.
 pub fn end_with(
   session session: Session,
@@ -844,7 +846,7 @@ pub fn end_with(
           log(
             session:,
             level: LogWarning,
-            text: "the place was not saved: no time was left before the stop's deadline",
+            text: "the end made no save of the place: no time was left before the stop's deadline",
           ),
         ]),
         notice: ending.notice,

@@ -51,6 +51,7 @@ import support/event_wait
 import support/game_wire_support
 import support/login_support
 import support/mailbox_support
+import support/stop_save_support
 import support/table_lock_support
 import tools/open_wait
 import tools/owned_test
@@ -512,8 +513,9 @@ pub fn server_stop_during_a_lookup_saves_the_place_test() -> Nil {
 }
 
 /// A player that moved asks about itself while the character table is locked, the tree is
-/// stopped at the point `stop` names, and the lock is released: the connection tells the client
-/// reason 8 once, writes no answer, and the place the client last sent is saved.
+/// stopped at the point `stop` names, and the lock is released after the connection has taken
+/// the stop's exit (its wait for the store's worker goes on past the exit): the connection tells
+/// the client reason 8 once, writes no answer, and the place the client last sent is saved.
 fn stopped_during_a_lookup(stop: Stop) -> Nil {
   let time = driven_time.new()
   let started = case stop {
@@ -549,20 +551,7 @@ fn stopped_during_a_lookup(stop: Stop) -> Nil {
         what: "the save of the place, which the end of the unanswered lookup makes, waits for the lock",
       )
   }
-  let stopping = ask_support.begin_stop_tree(started.tree)
-  case stop {
-    WhileTheReadRuns ->
-      await_waiting(
-        pool: locks,
-        statements: 2,
-        within_ms: reach_bound_ms,
-        what: "the save of the place, which the stop makes, waits for the lock",
-      )
-    WhileTheDeadlineRuns -> Nil
-  }
-  table_lock_support.release_lock(lock)
-  let _reason =
-    ask_support.ended(watched: stopping, what: "the tree to end at its stop")
+  stop_save_support.stop_then_release(started:, lock:)
   let written = written_until_the_close(game: zed, have:)
   assert info_support.answers_in(frames: written) == []
     as "the lookup's answer is not written once the stop or the deadline has ended the connection"

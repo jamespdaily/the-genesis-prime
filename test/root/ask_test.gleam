@@ -14,7 +14,9 @@
 //// that got no reply in time), so that test's script reads the node's time
 //// (`on_the_nodes_time`), and a shell that waited for the deadline first shows in
 //// the outcome's reading. The other at-once outcomes have codes a deadline
-//// cannot give.
+//// cannot give. The test of the stop a wait took gives the connections a shutdown
+//// time of 1,500 ms and a send deadline of 1,000 ms, a stop budget of 500 ms on
+//// the node's clock: a wait on a worker outlasts the server's exit by the budget.
 
 import bots/game_client
 import bots/item_bot
@@ -32,8 +34,10 @@ import genesis_prime/platform/recording/writer.{type Records}
 import genesis_prime/platform/service/service
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/socket/script.{type Scripts, Issued, Script}
+import genesis_prime/platform/socket/shell
 import genesis_prime/platform/step/runtime
 import genesis_prime/platform/step/step.{type Now, Now}
+import genesis_prime/platform/store/store
 import genesis_prime/root/server
 import genesis_prime/shared/combat/kill_credit.{Credit}
 import gleam/dynamic/decode
@@ -389,6 +393,192 @@ pub fn a_stop_during_an_ask_ends_the_wait_at_once_and_stopping_counts_from_the_s
     )
     == ask_support.shutdown()
     as "the tree stopped when the rule had stopped"
+}
+
+/// How the wait on the store worker goes on once the server's exit is in it.
+type Ending {
+  /// The worker answers.
+  Answers
+  /// The worker ends before it answers.
+  Dies
+  /// The worker neither answers nor ends, so the wait ends at its bound.
+  StaysSilent
+}
+
+/// One row of the test of the stop a wait took: how the wait ends, how long the
+/// exit waits in the mailbox before the wait takes it (the shell is held in the
+/// directory), and the outcome's code.
+type StopRow {
+  StopRow(what: String, ending: Ending, held_ms: Int, code: Int)
+}
+
+/// What the test directory tells the test.
+type Reported {
+  /// The shell is in the directory, which goes on when the test sends `go`.
+  Reaching(go: process.Subject(Nil))
+  /// The directory started `worker` and gave it `answer`, the ask's reply.
+  Reached(worker: process.Pid, answer: fn(asking_rule.Answer) -> Nil)
+}
+
+/// The shutdown time and the send deadline of the connections of the test of the
+/// stop a wait took, whose difference is the stop budget.
+const stop_shutdown_ms = 1500
+
+const stop_send_deadline_ms = 1000
+
+const stop_budget_ms = 500
+
+/// A reading of the node's clock may differ by this much from the timeout that
+/// was counted to it, in milliseconds.
+const grain_ms = 2
+
+/// What a loaded machine may add to a wait before the test's read of it, in
+/// milliseconds.
+const slack_ms = 1500
+
+pub fn the_connection_shell_notes_the_stop_whatever_the_wait_ended_with_test() -> Nil {
+  use <- owned_test.run(60_000)
+  assert stop_budget_ms == stop_shutdown_ms - stop_send_deadline_ms
+  [
+    StopRow(
+      what: "the worker answers after the exit",
+      ending: Answers,
+      held_ms: 0,
+      code: asking_rule.code_no_such_account,
+    ),
+    StopRow(
+      what: "the worker ends after the exit",
+      ending: Dies,
+      held_ms: 0,
+      code: asking_rule.code_ended_before_answer,
+    ),
+    StopRow(
+      what: "the bound passes with the worker silent",
+      ending: StaysSilent,
+      held_ms: 0,
+      code: asking_rule.code_no_answer_in_time,
+    ),
+    StopRow(
+      what: "the exit is taken 300 ms after it arrived and the worker answers",
+      ending: Answers,
+      held_ms: 300,
+      code: asking_rule.code_no_such_account,
+    ),
+    StopRow(
+      what: "the exit is taken 300 ms after it arrived and the bound passes",
+      ending: StaysSilent,
+      held_ms: 300,
+      code: asking_rule.code_no_answer_in_time,
+    ),
+  ]
+  |> list.each(a_stop_taken_in_a_wait)
+}
+
+/// Runs one row: the shell is held in the directory while the server's exit
+/// arrives and waits `held_ms`, then the wait takes the exit and the worker
+/// ends the wait as the row says. The rule writes the outcome and then the stop,
+/// whose deadline is the first exit taken plus the stop budget, on the node's
+/// own time.
+fn a_stop_taken_in_a_wait(row: StopRow) -> Nil {
+  let told = process.new_subject()
+  let connection =
+    ask_support.driven_settings(
+      rule: asking_rule.rule(),
+      directory: worker_directory(told),
+      wire_recorder: None,
+      scripts: on_the_nodes_time(ask_support.driven_scripts(driven_time.new())),
+      send_deadline_ms: stop_send_deadline_ms,
+      registry: None,
+      locate: fn(_address) { Error(Nil) },
+      deliver: fn(_address, _request) { Error(Nil) },
+    )
+  let server =
+    ask_support.start_with(
+      connection: shell.Settings(..connection, shutdown_ms: stop_shutdown_ms),
+      with: fn(builder) { builder },
+    )
+  let client = ask_support.connect(server)
+  ask_support.command(
+    client,
+    asking_rule.store_command,
+    1,
+    wait_ms: ask_support.patient,
+  )
+  let _asked = ask_support.read_record(client)
+  let assert Reaching(go:) =
+    open_wait.received(from: told, what: "the shell's ask to the directory")
+  let assert [connection] = ask_support.connections(server)
+    as "one connection process"
+  let stopped = ask_support.begin_stop_tree(server.supervisor)
+  event_wait.until("the connection holds the server's exit", fn() {
+    mailbox_support.tagged(connection, atom.create("EXIT")) == 1
+  })
+  ask_support.let_pass(ms: row.held_ms)
+  let released_ms = ask_support.monotonic_ms()
+  process.send(go, Nil)
+  let assert Reached(worker:, answer:) =
+    open_wait.received(from: told, what: "the worker the directory started")
+  event_wait.until("the wait to take the exit", fn() {
+    mailbox_support.tagged(connection, atom.create("EXIT")) == 0
+  })
+  case row.ending {
+    Answers ->
+      answer(asking_rule.FromStore(store.ForLogin(store.NoSuchAccount)))
+    Dies -> process.kill(worker)
+    StaysSilent -> Nil
+  }
+  let outcome = ask_support.read_record(client)
+  let stopping = ask_support.read_record(client)
+  let read_ms = ask_support.monotonic_ms()
+  assert outcome.letter == asking_rule.outcome && outcome.code == row.code
+    as {
+      row.what <> ": the wait ended as the worker ended it, not at the exit"
+    }
+  assert stopping.letter == asking_rule.stopping
+    as { row.what <> ": the stop is the input after the outcome" }
+  assert stopping.milliseconds >= released_ms + stop_budget_ms
+    && stopping.milliseconds <= read_ms + stop_budget_ms
+    as {
+      row.what
+      <> ": the stop's deadline is the first exit taken plus the stop budget"
+    }
+  case row.ending {
+    StaysSilent -> {
+      assert outcome.milliseconds + grain_ms >= stopping.milliseconds
+        && outcome.milliseconds < stopping.milliseconds + slack_ms
+        as { row.what <> ": the wait lasted to the bound, and not past it" }
+      event_wait.until("the shell ended the silent worker at the bound", fn() {
+        !process.is_alive(worker)
+      })
+    }
+    Answers | Dies -> Nil
+  }
+  assert ask_support.ended(
+      watched: stopped,
+      what: "the server's tree to end after its stop",
+    )
+    == ask_support.shutdown()
+    as { row.what <> ": the tree stopped when the rule had stopped" }
+}
+
+/// A directory that starts a worker for the store's asks and reports it to
+/// `told`; it goes on when the test says so, after it has reported that the shell
+/// is in it. The worker runs until the test ends it. The test answers for it,
+/// with the reply the directory was given.
+fn worker_directory(
+  told: process.Subject(Reported),
+) -> fn(asking_rule.Request, Int, fn(asking_rule.Answer) -> Nil) ->
+  Result(service.Sent, Nil) {
+  fn(request, _deadline_ms, reply) {
+    let assert asking_rule.OfStore(_) = request
+      as "the rule asks the store only"
+    let go = process.new_subject()
+    process.send(told, Reaching(go:))
+    open_wait.received(from: go, what: "the test to let the directory go on")
+    let worker = ask_support.idle_process()
+    process.send(told, Reached(worker:, answer: reply))
+    Ok(service.ToWorker(pid: worker))
+  }
 }
 
 pub fn a_recorded_session_with_asks_replays_to_the_same_bytes_with_no_other_process_test() -> Nil {

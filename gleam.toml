@@ -70,6 +70,10 @@ label_possible = "off"
 # `already_there.nothing` takes a subject of any message type and writes the stray message
 # into its failure text, which is a debug view by purpose.
 "test/support/already_there.gleam" = ["string_inspect"]
+# A property of the picture pass that fails prints the first event and the creature where the new
+# pass and the old one differ, as the debug views of the values drawn: a counterexample is read
+# as the values themselves, and the drawn events have no other text.
+"test/unit/sight/picture_pass_test.gleam" = ["string_inspect"]
 
 # Modules that may have effects; every other module is a pure rule.
 [tools.code_rules]

@@ -870,6 +870,62 @@ pub fn a_stop_during_a_service_ask_ends_the_wait_and_stopping_follows_the_step_w
   Nil
 }
 
+pub fn the_service_shell_still_ends_its_wait_at_the_exit_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let #(gate, tree) = started_gate()
+  let observed = process.new_subject()
+  let workers = process.new_subject()
+  let time = driven_time.new()
+  let setup =
+    service_ask_support.setup(
+      directory: service_ask_support.directory(
+        gate:,
+        peer: None,
+        calls: process.new_subject(),
+        workers:,
+      ),
+      observed:,
+    )
+  let service =
+    service_ask_support.start(setup: service_ask_support.driven(setup:, time:))
+  let pid = pid_of(service)
+  let ended = process.monitor(pid)
+  let _asking =
+    service_ask_support.call(
+      service:,
+      message: Ask(ToAWorkerThatNeverAnswers, patient),
+    )
+  let worker =
+    open_wait.received(from: workers, what: "the worker the ask started")
+  event_wait.until("the service waits for its worker's answer", fn() {
+    mailbox_support.monitored(pid) != []
+  })
+  let sent_ms = ask_support.monotonic_ms()
+  process.send_abnormal_exit(pid, runtime.Shutdown)
+  // The service's wait on a worker is not the connection's: it ends at the exit,
+  // since the service keeps its own shutdown time, which the stop's deadline
+  // counts. A wait that went on past the exit would give the outcome the worker's
+  // silence gives, `NoAnswerInTime`, a shutdown time later.
+  let assert [
+    #(OwnEvent(Started), _),
+    #(OwnEvent(Asked(..)), _),
+    #(OwnEvent(ServiceAnswered(ask: AskId(1), outcome: StoppedWaiting)), _),
+    #(Stopping(deadline_ms:), stopped),
+  ] = drain_when(observed, count: 4)
+    as "the exit ended the wait on the worker, and Stopping is the input after the outcome"
+  assert ask_support.monotonic_ms() - sent_ms < short
+    as "the wait ended at the exit, not after the worker's silence"
+  assert deadline_ms == driven_time.now(time:).monotonic_ms + 1000
+    as "the stop's deadline is the service's shutdown time from the exit's arrival"
+  assert stopped == step.Effects([step.Stop]) as "and the rule stopped"
+  let _reason =
+    ask_support.ended(watched: ended, what: "the service to end after its stop")
+  assert process.is_alive(worker)
+    as "the exit does not end the worker: a worker is ended at a deadline or a bound"
+  let _reason = ask_support.stop_tree(tree)
+  Nil
+}
+
 pub fn a_step_that_ends_in_an_ask_after_a_stop_during_an_earlier_ask_gets_stopped_waiting_and_no_call_to_the_directory_test() -> Nil {
   use <- owned_test.run(10_000)
   let #(gate, tree) = started_gate()

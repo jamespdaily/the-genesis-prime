@@ -79,6 +79,7 @@
 import genesis_prime/character/ability/ability_book_frame
 import genesis_prime/character/ability/ability_points
 import genesis_prime/character/ability/limited_action_set
+import genesis_prime/character/achievement_earn
 import genesis_prime/character/barrier.{type Release, type Wait, Settled, Wait}
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask
@@ -2459,6 +2460,8 @@ fn ask_turn_in(
   entropy entropy: BitArray,
 ) -> #(State, List(Out)) {
   let turn_in = quest_turn_in.rolled(turn_in:, tables: rules.tables, entropy:)
+  let earned = achievements_earned(state:, rules:, now:, turn_in:, facts:)
+  let turn_in = quest_turn_in.TurnIn(..turn_in, achievements: earned.changes)
   let #(saves, save_sequence) = character.next_save(saves: state.saves)
   let health = Some(facts.life.saved_health)
   let request =
@@ -2475,15 +2478,66 @@ fn ask_turn_in(
       action_sets: limited_action_set.rows(saved: state.action_sets),
     )
   let kind = character_ask.TurningIn(turn_in:, facts:, seq:)
+  let #(logs, logged) = achievements_unread(state:, earned:)
   #(
     State(
       ..state,
       saves:,
       asking: Some(kind),
       report: Some(written_report(state:, place: facts.place, health:)),
+      logged:,
     ),
-    [Ask(request:, kind:)],
+    list.append(logs, [Ask(request:, kind:)]),
   )
+}
+
+/// The type 6 achievements the turn-in's completion ticks, for the character as the turn-in
+/// leaves it: the log with the quest Completed and the level the experience reaches, which a
+/// prerequisite of an achievement reads (the character's other facts are those it asked with).
+fn achievements_earned(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  turn_in turn_in: quest_turn_in.TurnIn,
+  facts facts: unit_facts.Facts,
+) -> achievement_earn.Earned {
+  let after =
+    State(
+      ..state,
+      quests: turn_in.log,
+      loaded: store.Character(
+        ..state.loaded,
+        level: turn_in.credited.progress.level,
+      ),
+    )
+  achievement_earn.earned(
+    tables: rules.tables,
+    held: state.achievements,
+    quest_id: turn_in.quest_id,
+    asker: asker_of(state: after, rules:, place: facts.place),
+    now_unix_ms: step.unix_milliseconds(now:),
+  )
+}
+
+/// A log line for each tick the gate held back because it could not read a prerequisite: a
+/// warning the first time its prerequisite is met on the connection, a debug line after.
+fn achievements_unread(
+  state state: State,
+  earned earned: achievement_earn.Earned,
+) -> #(List(Out), Set(String)) {
+  list.fold(earned.unread, #([], state.logged), fn(so_far, unread) {
+    let #(logs, logged) = so_far
+    let #(level, logged) =
+      interaction.log_level(
+        key: "achievement prerequisite "
+          <> int.to_string(unread.prerequisite_id),
+        logged:,
+      )
+    #(
+      list.append(logs, [Log(level:, text: achievement_earn.describe(unread:))]),
+      logged,
+    )
+  })
 }
 
 /// The report a save writes as the newest the character holds: a later fallback never writes a
@@ -2553,6 +2607,10 @@ fn turn_in_answered(
           items:,
           currencies:,
           account_currencies:,
+          achievements: achievement_earn.applied(
+            held: state.achievements,
+            changes: turn_in.achievements,
+          ),
           standings: reputation_standing.gained(
             standings: state.standings,
             gains: turn_in.gains,

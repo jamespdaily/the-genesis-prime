@@ -43,6 +43,7 @@ import support/facts_support
 import support/fixture_tables
 import support/place_support
 import support/player_state_support
+import support/shown_creature_support
 import tools/owned_test
 
 /// The viewer of the pose tests: unit 500, standing at the origin.
@@ -379,37 +380,21 @@ pub fn combat_news_marks_only_a_shown_creature_in_combat_test() -> Nil {
 
 // ---- a creature's pose, for a position condition ----
 
-/// A creature standing at x and z that its 0x262 gave the yaw 0.7 (the kind 14 yaw of its
-/// create message, which nothing turns afterwards: `creature.facing`).
+/// The place of a creature standing at x and z with the yaw 0.7 (the kind 14 yaw of its create
+/// message, which nothing turns afterwards: `creature.facing`).
+fn turned_place(x x: Float, z z: Float) -> start_place.Place {
+  start_place.turned(
+    place: place_support.at(world_id: 3460, world_zone_id: 5967, x:, y: 0.0, z:),
+    facing: start_place.Facing(yaw: 0.7, pitch: 0.0, roll: 0.0),
+  )
+}
+
+/// A creature standing at x and z, with no face and no held yaw.
 fn facing_creature(x x: Float, z z: Float) -> shown.Shown {
-  let place =
-    start_place.turned(
-      place: place_support.at(
-        world_id: 3460,
-        world_zone_id: 5967,
-        x:,
-        y: 0.0,
-        z:,
-      ),
-      facing: start_place.Facing(yaw: 0.7, pitch: 0.0, roll: 0.0),
-    )
-  ShownCreature(
-    spawn_id: SpawnId(1),
-    creature_id: Creature2Id(73_464),
-    faction_id: 0,
-    checklist_index: 0,
-    path: creature_path.Standing(at: place),
-    life: 4,
-    alive: True,
-    hit_radius: 3.0,
-    attackable: both,
-    hostile_to: Hostile(exile: False, dominion: False),
-    in_combat: False,
-    held: [],
-    unit_states: [],
+  shown_creature_support.a_creature(
+    at: turned_place(x:, z:),
     face: option.None,
     faced_yaw: option.None,
-    area_pickable: True,
   )
 }
 
@@ -791,7 +776,12 @@ pub fn a_creature_whose_target_stands_on_it_keeps_the_yaw_it_showed_last_test() 
     )
   }
   let resolved =
-    onto(shown.with_resolved(picture:, now_ms: 0, viewer: a_viewer()))
+    onto(shown.with_resolved_ids(
+      picture:,
+      unit_ids: [1],
+      now_ms: 0,
+      viewer: a_viewer(),
+    ))
   let assert Ok(pose) =
     shown.pose_of(picture: resolved, unit_id: 1, now_ms: 0, viewer: a_viewer())
   assert float.loosely_equals(
@@ -801,7 +791,12 @@ pub fn a_creature_whose_target_stands_on_it_keeps_the_yaw_it_showed_last_test() 
   )
     as "A stands on the creature: it keeps facing where A stood"
   let moved =
-    onto(shown.with_resolved(picture: resolved, now_ms: 0, viewer: a_viewer()))
+    onto(shown.with_resolved_ids(
+      picture: resolved,
+      unit_ids: [1],
+      now_ms: 0,
+      viewer: a_viewer(),
+    ))
   assert shown.pose_of(
       picture: moved,
       unit_id: 1,
@@ -901,6 +896,338 @@ pub fn a_creature_that_faces_a_point_or_a_fixed_way_is_posed_so_and_a_turning_pa
     )
   let assert Ok(ShownCreature(face: cleared, ..)) = dict.get(turned, 1)
   assert cleared == option.None as "a path that turns it replaces the face"
+}
+
+// ---- the yaws of the creatures an event can change, resolved by their ids ----
+
+/// The creature of these tests on the origin, which `facing` gives a face and the held yaw.
+fn on_origin() -> start_place.Place {
+  turned_place(x: 0.0, z: 0.0)
+}
+
+/// The viewer's unit 500, 10 along -x: a quarter turn from a creature on the origin.
+fn viewer_to_the_west() -> shown.Viewer {
+  shown.Viewer(unit_id: 500, place: standing(x: -10.0, z: 0.0))
+}
+
+fn loosely(yaw yaw: option.Option(Float), is expected: Float) -> Bool {
+  case yaw {
+    option.Some(yaw) ->
+      float.loosely_equals(yaw, expected, tolerating: 0.000001)
+    option.None -> False
+  }
+}
+
+pub fn no_creature_with_a_face_comes_back_with_every_entry_unchanged_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The unit ids: 1 a creature that faces the viewer, 2 one turned to a fixed way, 3 a player,
+  // 4 a creature facing the spawn's way, 5 a creature with no face, 6 an object, 7 a creature
+  // that faces a point. Only 1 and 7 are a creature that faces a unit or a point.
+  let way = start_place.Facing(yaw: 2.5, pitch: 0.0, roll: 0.0)
+  let input =
+    dict.from_list([
+      #(
+        1,
+        shown_creature_support.facing(
+          at: on_origin(),
+          face: creature_turn.Unit(unit_id: 500),
+        ),
+      ),
+      #(
+        2,
+        shown_creature_support.facing(
+          at: on_origin(),
+          face: creature_turn.Fixed(facing: way),
+        ),
+      ),
+      #(3, ShownPlayer(state: player_state_support.a_player())),
+      #(
+        4,
+        shown_creature_support.facing(
+          at: on_origin(),
+          face: creature_turn.Home(facing: way),
+        ),
+      ),
+      #(5, facing_creature(x: 0.0, z: 0.0)),
+      #(6, an_object()),
+      #(
+        7,
+        shown_creature_support.facing(
+          at: on_origin(),
+          face: creature_turn.Point(place: standing(x: 0.0, z: -10.0)),
+        ),
+      ),
+    ])
+  let rows = [
+    // #(name, ids, the ids whose entry the pass changes)
+    #("no ids", [], []),
+    #("a player", [3], []),
+    #("an object", [6], []),
+    #("a unit the picture does not show", [99], []),
+    #("a creature turned to a fixed way", [2], []),
+    #("a creature facing the spawn's way", [4], []),
+    #("a creature with no face", [5], []),
+    #(
+      "every id that is no creature with a unit or point face",
+      [2, 3, 4, 5, 6, 99],
+      [],
+    ),
+    #("a creature that faces the viewer", [1], [1]),
+    #("a creature that faces a point", [7], [7]),
+    #("both, among the rest", [1, 2, 3, 4, 5, 6, 7, 99], [1, 7]),
+  ]
+  list.each(rows, fn(row) {
+    let #(name, unit_ids, changed) = row
+    let resolved =
+      shown.with_resolved_ids(
+        picture: input,
+        unit_ids:,
+        now_ms: 0,
+        viewer: viewer_to_the_west(),
+      )
+    list.each(dict.keys(input), fn(unit_id) {
+      let differs = dict.get(resolved, unit_id) != dict.get(input, unit_id)
+      assert differs == list.contains(changed, unit_id)
+        as {
+          name
+          <> ": unit "
+          <> int.to_string(unit_id)
+          <> case differs {
+            True -> " is resolved"
+            False -> " is as it was"
+          }
+        }
+    })
+  })
+}
+
+pub fn a_unit_face_gets_the_bearing_to_the_viewer_and_to_another_player_test() -> Nil {
+  use <- owned_test.run(5000)
+  // #432: the creature on the origin faces the viewer's unit 500, 10 along -x (a quarter
+  // turn), or player 501, which the picture puts 10 along +x once a position command did (minus
+  // a quarter turn); a unit it has no place for leaves the yaw as it was.
+  let input =
+    shown.with_player_at(
+      picture: dict.from_list([
+        #(
+          1,
+          shown_creature_support.facing(
+            at: on_origin(),
+            face: creature_turn.Unit(unit_id: 500),
+          ),
+        ),
+        #(
+          2,
+          shown_creature_support.facing(
+            at: on_origin(),
+            face: creature_turn.Unit(unit_id: 501),
+          ),
+        ),
+        #(
+          3,
+          shown_creature_support.facing(
+            at: on_origin(),
+            face: creature_turn.Unit(unit_id: 500),
+          ),
+        ),
+        #(
+          4,
+          shown_creature_support.facing(
+            at: on_origin(),
+            face: creature_turn.Unit(unit_id: 502),
+          ),
+        ),
+        #(501, ShownPlayer(state: player_state_support.a_player())),
+      ]),
+      unit_id: 501,
+      place: standing(x: 10.0, z: 0.0),
+    )
+  let resolved =
+    shown.with_resolved_ids(
+      picture: input,
+      unit_ids: [1, 2, 4],
+      now_ms: 0,
+      viewer: viewer_to_the_west(),
+    )
+  assert loosely(
+    yaw: shown_creature_support.held_yaw(picture: resolved, unit_id: 1),
+    is: quarter_turn,
+  )
+    as "the creature that faces the viewer holds the bearing to it"
+  assert loosely(
+    yaw: shown_creature_support.held_yaw(picture: resolved, unit_id: 2),
+    is: 0.0 -. quarter_turn,
+  )
+    as "the creature that faces player 501 holds the bearing to where its last position command put it"
+  assert shown_creature_support.held_yaw(picture: resolved, unit_id: 3)
+    == option.Some(shown_creature_support.unresolved)
+    as "a creature whose id is not given keeps what it held, though it faces the viewer"
+  assert shown_creature_support.held_yaw(picture: resolved, unit_id: 4)
+    == option.Some(shown_creature_support.unresolved)
+    as "a creature that faces a unit the picture has no place for keeps what it held"
+  assert shown_creature_support.held_yaw(
+      picture: shown.with_resolved_ids(
+        picture: input,
+        unit_ids: [2],
+        now_ms: 0,
+        viewer: viewer_to_the_west(),
+      ),
+      unit_id: 1,
+    )
+    == option.Some(shown_creature_support.unresolved)
+    as "each creature is resolved on its own id"
+}
+
+pub fn a_point_face_gets_the_bearing_to_the_point_test() -> Nil {
+  use <- owned_test.run(5000)
+  // #432: the creature on the origin faces a point 10 along -z (straight ahead, yaw 0) or 10
+  // along -x (a quarter turn); a point on its own ground point leaves the yaw it held.
+  let input =
+    dict.from_list([
+      #(
+        1,
+        shown_creature_support.facing(
+          at: on_origin(),
+          face: creature_turn.Point(place: standing(x: 0.0, z: -10.0)),
+        ),
+      ),
+      #(
+        2,
+        shown_creature_support.facing(
+          at: on_origin(),
+          face: creature_turn.Point(place: standing(x: -10.0, z: 0.0)),
+        ),
+      ),
+      #(
+        3,
+        shown_creature_support.facing(
+          at: on_origin(),
+          face: creature_turn.Point(place: standing(x: -10.0, z: 0.0)),
+        ),
+      ),
+      #(
+        4,
+        shown_creature_support.facing(
+          at: on_origin(),
+          face: creature_turn.Point(place: standing(x: 0.0, z: 0.0)),
+        ),
+      ),
+    ])
+  let resolved =
+    shown.with_resolved_ids(
+      picture: input,
+      unit_ids: [1, 2, 4],
+      now_ms: 0,
+      viewer: a_viewer(),
+    )
+  assert loosely(
+    yaw: shown_creature_support.held_yaw(picture: resolved, unit_id: 1),
+    is: 0.0,
+  )
+    as "a point straight ahead is yaw 0"
+  assert loosely(
+    yaw: shown_creature_support.held_yaw(picture: resolved, unit_id: 2),
+    is: quarter_turn,
+  )
+    as "a point 10 along -x is a quarter turn"
+  assert shown_creature_support.held_yaw(picture: resolved, unit_id: 3)
+    == option.Some(shown_creature_support.unresolved)
+    as "a creature whose id is not given keeps what it held"
+  assert shown_creature_support.held_yaw(picture: resolved, unit_id: 4)
+    == option.Some(shown_creature_support.unresolved)
+    as "a point on the creature's own ground point leaves the yaw it held (`movement_command.kind_19`)"
+}
+
+pub fn two_creatures_resolved_together_read_the_input_picture_test() -> Nil {
+  use <- owned_test.run(5000)
+  let input =
+    shown.with_player_at(
+      picture: dict.from_list([
+        #(
+          1,
+          shown_creature_support.facing(
+            at: on_origin(),
+            face: creature_turn.Unit(unit_id: 500),
+          ),
+        ),
+        #(
+          2,
+          shown_creature_support.facing(
+            at: on_origin(),
+            face: creature_turn.Unit(unit_id: 501),
+          ),
+        ),
+        #(
+          3,
+          shown_creature_support.facing(
+            at: on_origin(),
+            face: creature_turn.Point(place: standing(x: 0.0, z: -10.0)),
+          ),
+        ),
+        #(
+          4,
+          shown_creature_support.facing(
+            at: on_origin(),
+            face: creature_turn.Unit(unit_id: 500),
+          ),
+        ),
+        #(
+          5,
+          shown_creature_support.facing(
+            at: on_origin(),
+            face: creature_turn.Unit(unit_id: 1),
+          ),
+        ),
+        #(501, ShownPlayer(state: player_state_support.a_player())),
+      ]),
+      unit_id: 501,
+      place: standing(x: 10.0, z: 0.0),
+    )
+  let resolving = fn(unit_ids) {
+    shown.with_resolved_ids(
+      picture: input,
+      unit_ids:,
+      now_ms: 0,
+      viewer: viewer_to_the_west(),
+    )
+  }
+  let together = resolving([1, 2, 3, 5])
+  assert loosely(
+    yaw: shown_creature_support.held_yaw(picture: together, unit_id: 1),
+    is: quarter_turn,
+  )
+    as "the creature that faces the viewer holds the bearing to it"
+  assert loosely(
+    yaw: shown_creature_support.held_yaw(picture: together, unit_id: 2),
+    is: 0.0 -. quarter_turn,
+  )
+    as "the creature that faces player 501 holds the bearing to it"
+  assert loosely(
+    yaw: shown_creature_support.held_yaw(picture: together, unit_id: 3),
+    is: 0.0,
+  )
+    as "the creature that faces a point holds the bearing to it"
+  assert together == resolving([5, 3, 2, 1])
+    as "the order of the ids does not matter"
+  assert together == resolving([2, 1, 2, 3, 1, 5])
+    as "an id given twice is resolved once"
+  let alone = fn(unit_id) {
+    let assert Ok(entry) = dict.get(resolving([unit_id]), unit_id)
+    entry
+  }
+  list.each([1, 2, 3, 5], fn(unit_id) {
+    assert dict.get(together, unit_id) == Ok(alone(unit_id))
+      as {
+        "unit "
+        <> int.to_string(unit_id)
+        <> " is resolved as if it were the only id"
+      }
+  })
+  assert dict.get(together, 4) == dict.get(input, 4)
+    as "the creature whose id is not given is as it was"
+  assert shown_creature_support.held_yaw(picture: together, unit_id: 5)
+    == option.Some(shown_creature_support.unresolved)
+    as "a creature that faces a creature holds its yaw: the faced creature's own yaw is not read"
 }
 
 /// The picture of the player's unit 3 after `change`, which is its state; the creature at 1

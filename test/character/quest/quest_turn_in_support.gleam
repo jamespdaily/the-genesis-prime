@@ -354,3 +354,11 @@ pub fn reward_row(
     flags: 0,
   )
 }
+
+/// The client's 0x035D for quest `quest_id` and no reward choice, read inside the world carrier.
+pub fn turn_in_of(quest_id quest_id: Int) -> BitArray {
+  connection_support.world_message(
+    message_id: 0x035D,
+    body: body(scene: scene(quest_id:)),
+  )
+}

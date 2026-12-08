@@ -32,6 +32,7 @@ ItemRandomStat
 ItemSlot
 ItemStat
 LevelDifferentialAttribute
+PathEpisode
 PathSoldierActivate
 PeriodicQuestGroup
 PositionalRequirement

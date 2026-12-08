@@ -10,7 +10,9 @@
 ////                                                nothing saved (the store may be committing)
 //// SavingPlace an answer of the save    ─▶ ReadSave   (saved: the lines)
 ////             unavailable, not running, ended, no answer in time
-////                                     ─▶ WarnsAndGoesOn   a warning, then `then` goes on
+////                                     ─▶ WarnsAndGoesOn   a warning, then `then` goes on; for no
+////                                                answer in time it says whether the place was saved is
+////                                                unknown, as the store may have committed it
 //// MovingItem, Buying, Selling, Granting, Spending
 ////             an answer of the items  ─▶ ReadMovingItem, ReadBuying, ReadSelling, ReadGranting, ReadSpending
 ////                                        (the kind's rule: saved, not saved, refused)
@@ -351,7 +353,11 @@ fn next_of_the_store(kind kind: Kind, outcome outcome: Outcome) -> Next {
     Answered(answer:) ->
       case answer, expects(kind:) {
         store.Unavailable, _ ->
-          without_answer(kind:, why: "the store is unavailable")
+          without_answer(
+            kind:,
+            why: "the store is unavailable",
+            saved: NotSaved,
+          )
         store.ForItems(answer:), ExpectsItems(read:) ->
           ReadStore(reading: read(answer))
         store.ForMove(answer:), ExpectsMove(read:) ->
@@ -377,11 +383,20 @@ fn next_of_the_store(kind kind: Kind, outcome outcome: Outcome) -> Next {
         -> not_asked(kind:)
       }
     Misdirected -> not_asked(kind:)
-    NotRunning -> without_answer(kind:, why: "the store was not running")
+    NotRunning ->
+      without_answer(kind:, why: "the store was not running", saved: NotSaved)
     EndedBeforeAnswer ->
-      without_answer(kind:, why: "the store ended before it answered")
+      without_answer(
+        kind:,
+        why: "the store ended before it answered",
+        saved: NotSaved,
+      )
     NoAnswerInTime ->
-      without_answer(kind:, why: "the store gave no answer in time")
+      without_answer(
+        kind:,
+        why: "the store gave no answer in time",
+        saved: MaybeSaved,
+      )
   }
 }
 
@@ -512,16 +527,27 @@ fn what(kind kind: Kind) -> String {
   }
 }
 
-/// An ask that ended with no answer: a save goes on with a warning; any other is lost, with the
-/// player's place saved by the connection's end unless the ask's own request saved it (a
-/// turn-in's), for the store may be committing it.
-fn without_answer(kind kind: Kind, why why: String) -> Next {
+/// What a save's log line says of the place when the ask got no answer: the store never took
+/// the request, or took it and may have committed it after the connection stopped waiting.
+type Saved {
+  NotSaved
+  MaybeSaved
+}
+
+/// An ask that ended with no answer: a save goes on with a warning that says whether the place
+/// was saved; any other is lost, with the player's place saved by the connection's end unless
+/// the ask's own request saved it (a turn-in's), for the store may be committing it.
+fn without_answer(
+  kind kind: Kind,
+  why why: String,
+  saved saved: Saved,
+) -> Next {
   case saved_then(kind:) {
     Some(_) ->
-      WarnsAndGoesOn(
-        level: LogWarning,
-        text: "the place was not saved: " <> why,
-      )
+      WarnsAndGoesOn(level: LogWarning, text: case saved {
+        NotSaved -> "the place was not saved: " <> why
+        MaybeSaved -> "whether the place was saved is unknown: " <> why
+      })
     None -> Lost(text: what(kind:) <> ": " <> why)
   }
 }

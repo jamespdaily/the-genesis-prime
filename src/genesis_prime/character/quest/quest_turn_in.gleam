@@ -11,7 +11,8 @@
 ////                                                experience and the level are saved; 0x111, the count changes,
 ////                                                0x1ac, 0x938 with the Level news, 0x919 and 0xDD of the credits and
 ////                                                of each other currency, 0x1A5 for each faction gained, then
-////                                                0x35C {quest, 3, 0}
+////                                                0x35C {quest, 3, 0}, then one 0xAF of the achievement
+////                                                entries it changed (none: no 0xAF)
 ////                       ItemsNotSaved:           Warning, nothing sent, nothing changed (the quest stays Achieved)
 ////                       SaveRefused(c):          Error naming c, nothing sent, nothing changed
 //// a quest Achieved that no creature receives ─▶ completed_by_server(quest, asker, progress, currencies, ...)
@@ -150,6 +151,7 @@ import genesis_prime/shared/creature/creature_quest
 import genesis_prime/shared/item/item_expiry
 import genesis_prime/shared/item/item_frame
 import genesis_prime/shared/item/item_property
+import genesis_prime/shared/player/achievement_book
 import genesis_prime/shared/quest/quest_row
 import genesis_prime/shared/quest/quest_view
 import genesis_prime/shared/unit/unit_facts.{type Facts, type OwnLife}
@@ -257,7 +259,9 @@ const quest_reason = 8
 
 /// A turn-in the store is asked to save: the quest, the log with it Completed, the
 /// experience and level after the gain, the credits held and the credits after the reward
-/// (capped), and where each item goes.
+/// (capped), where each item goes and the achievement entries the completion changes, with
+/// their whole new words. The rule leaves the entries empty: they are made when the store is
+/// asked, once the entropy that rolls the items is drawn.
 pub type TurnIn {
   TurnIn(
     quest_id: Int,
@@ -269,6 +273,7 @@ pub type TurnIn {
     placed: List(store.Placed),
     gains: List(reputation_standing.Gain),
     account_currencies: List(store.AccountCurrencyChange),
+    achievements: List(store.HeldAchievement),
   )
 }
 
@@ -284,7 +289,8 @@ pub type Taken {
 /// What the store's answer leaves.
 pub type Answered {
   /// Saved: the items, currencies and account currencies after it, the effects before the
-  /// experience's (the items) and after it (0x919, 0xDD and 0x35C).
+  /// experience's (the items) and after it (0x919, 0xDD, 0x35C and the 0xAF of the entries the
+  /// turn-in changed).
   Saved(
     items: List(HeldItem),
     currencies: Currencies,
@@ -671,6 +677,7 @@ fn rewarded(
       placed:,
       gains: reputation.gains,
       account_currencies: account_currencies.changes,
+      achievements: [],
     ),
     list.append(
       left_out(
@@ -1260,6 +1267,7 @@ pub fn request(
     account_currencies: list.sort(turn_in.account_currencies, fn(a, b) {
       int.compare(a.account_currency_type_id, b.account_currency_type_id)
     }),
+    achievements: turn_in.achievements,
   ))
 }
 
@@ -1351,7 +1359,10 @@ pub fn answered(
                 state: 3,
                 objective_id: 0,
               ),
-            ]),
+            ])
+            |> list.append(achievement_book.update_frames(
+              changes: turn_in.achievements,
+            )),
           Send,
         ),
       )

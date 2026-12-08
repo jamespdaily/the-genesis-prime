@@ -70,6 +70,15 @@
 ////   ask of 200 ms ends at its deadline. Each asserts only that at least that
 ////   long has passed, or the bytes the outcome gives, against a target that
 ////   never answers.
+//// - A wait of the node's own time on an ask's bound or a stop's bound, through
+////   `ask_support.let_pass`, which polls the node's clock until `ms` have passed
+////   and names no source, so the rule does not see it, and through waits that
+////   end at a bound the shells count: `ask_test`'s stop rows let 300 ms pass
+////   with the exit in the connection's mailbox and then wait the stop's 500 ms
+////   budget, `asking_test`'s deadline and bound tests wait from 200 ms to 3 s of
+////   the node's clock (the second-exit test also lets 1.5 s pass before its
+////   disturbance), and `game_wire_stop_bound_test` waits the stop's real 3 s
+////   budget on the real tree.
 //// - The replay's wait. Every replay takes the bound of its waits as a setting
 ////   (`wire_replay.replay`'s `wait_ms`, a labelled argument, not read here).
 ////   The tests pass `ask_support.beyond_the_test_ms`, which no test reaches, and

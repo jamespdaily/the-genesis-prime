@@ -44,11 +44,6 @@ fn bytes_from(first first: Int, last last: Int) -> BitArray {
   })
 }
 
-/// Zero to three of the items, for the counts the property draws.
-fn few(item: qcheck.Generator(a)) -> qcheck.Generator(List(a)) {
-  qcheck.generic_list(item, qcheck.bounded_int(from: 0, to: 3))
-}
-
 /// Words written as raw bytes, the first word's low byte first.
 fn words_as_bytes(words words: List(Int)) -> BitArray {
   list.fold(words, <<>>, fn(bytes, word) {
@@ -170,10 +165,10 @@ pub fn the_professions_list_0x856_round_trips_test() -> Nil {
     )
   use #(professions, learned, discovered, flag_words, relearn_seconds) <- qcheck.given(
     qcheck.tuple5(
-      few(record_generator),
-      few(word()),
-      few(qcheck.tuple3(word(), word(), word())),
-      few(word()),
+      message_support.few(record_generator),
+      message_support.few(word()),
+      message_support.few(qcheck.tuple3(word(), word(), word())),
+      message_support.few(word()),
       word(),
     ),
   )

@@ -5428,24 +5428,11 @@ fn turn_in_saving(
 ) -> store.Answer {
   account_store_support.ask(
     store:,
-    request: Items(store.TurnInQuest(
-      account_id: account,
+    request: account_store_support.turn_in_request(
+      account:,
       character_id:,
-      session_epoch: character_support.epoch(epoch),
-      save_sequence: sequence,
-      saved_at_unix_ms: 0,
-      place: place_facing(
-        x: 10.0,
-        y: 20.0,
-        z: 30.0,
-        yaw: 0.0,
-        pitch: 0.0,
-        roll: 0.0,
-      ),
-      health: None,
-      experience: 300,
-      rest_experience: 0,
-      level: 2,
+      epoch:,
+      sequence:,
       quests:,
       action_sets:,
       credits_held:,
@@ -5454,7 +5441,8 @@ fn turn_in_saving(
       placed:,
       reputations:,
       account_currencies:,
-    )),
+      achievements: [],
+    ),
   )
 }
 
