@@ -384,15 +384,7 @@ fn create_targets(
 /// taken here, so a burst's count of other frames is its own; no message ends those writes,
 /// so this waits for the time, not an event, and what it waits for is not measured.
 fn enter(account account: Account, ports ports: Ports) -> Player {
-  let #(game, auth) = load_player.log_in(account:, ports:)
-  load_player.list_characters(game)
-  let character_id =
-    load_player.create_character(
-      game:,
-      name: account.character_name,
-      creation_id: load_player.warrior_creation_id,
-    )
-  let #(_entry, kept) = load_player.play_into_world(game:, character_id:)
+  let #(game, auth, _character_id, kept) = load_player.enter(account:, ports:)
   process.sleep(1000)
   let #(_late, have) = game_client.drain(game:, have: kept)
   Player(game:, auth:, have:)
