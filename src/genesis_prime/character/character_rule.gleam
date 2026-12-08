@@ -25,7 +25,7 @@
 ////           ToUnit(Copy(Quests)) when the view or the buttons changed, ToUnit(Release(unit))
 ////   Forwarded(seq, Quest | QuestTurnedIn | Interaction, facts) ─▶ the quest, turn-in or talk rule
 ////   Forwarded(seq, Inventory | Purchase | BuyBack | Sale, facts), Expiring(facts), ItemsGiven,
-////   CurrencySet ─▶ refused: Settled; accepted: Ask(MovingItem | Buying | Selling | Granting);
+////   CurrencySet, AccountCurrencySet ─▶ refused: Settled; accepted: Ask(MovingItem | Buying | Selling | Granting);
 ////        Answered(ItemsSaved ...) ─▶ Copy(Items, before: the answer's frames), the objectives
 ////        the items open, Copy(Gear) when the worn items give other gear, the expiry timer's moves
 ////   Spend(from, ref, item, facts, teaches) ─▶ Ask(Spending) (one store request: the spend and
@@ -3677,10 +3677,7 @@ fn grant_asked(
   amount amount: Int,
   request request: store.ItemsRequest,
 ) -> #(State, List(Out)) {
-  let held = case grant {
-    dev_command.Grant(held:, ..) -> held
-    dev_command.AccountGrant(held:, ..) -> held
-  }
+  let held = grant.held
   let #(state, asked) =
     asks_store(
       state:,
