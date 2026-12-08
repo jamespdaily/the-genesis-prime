@@ -21,6 +21,12 @@ import genesis_prime/data/message/friendship_added.{FriendshipAdded}
 import genesis_prime/data/message/friendship_entry.{
   type FriendshipEntry, FriendshipEntry,
 }
+import genesis_prime/data/message/friendship_remove_by_identity.{
+  type FriendshipRemoveByIdentity,
+}
+import genesis_prime/data/message/friendship_remove_by_name.{
+  type FriendshipRemoveByName,
+}
 import genesis_prime/data/message/friendship_result.{FriendshipResult}
 import genesis_prime/data/message/friendship_type_changed.{FriendshipTypeChanged}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
@@ -65,6 +71,10 @@ pub fn gaps() -> List(gap.Entry) {
 pub type Asked {
   /// The client's 0x03B4: add the character named in the message.
   AddByName(message: FriendshipAddRequest)
+  /// The client's 0x03C1: remove the entry of the character with this realm and id.
+  RemoveByIdentity(message: FriendshipRemoveByIdentity)
+  /// The client's 0x03C2: remove the entry of the character with this name and realm name.
+  RemoveByName(message: FriendshipRemoveByName)
 }
 
 /// The two kinds of entry the server adds: the client's type 1 and type 3.
@@ -84,6 +94,8 @@ pub type Request {
 pub type Then {
   /// The character found is given the mark `request` names.
   AddAs(request: Request)
+  /// The entry held for the character found is removed, when it is of the kind `request` names.
+  RemoveAs(request: Request)
 }
 
 /// The write the store is asked to make for the character found.
@@ -92,6 +104,8 @@ pub type Change {
   Add(request: Request, other: store.CharacterId)
   /// The held entry `friendship_id`, a rival, becomes an ignore.
   Retype(request: Request, friendship_id: Int)
+  /// The held entry `friendship_id` is deleted.
+  Remove(request: Request, friendship_id: Int)
 }
 
 /// What the rule carries out, in order.
@@ -217,27 +231,30 @@ pub fn plan(
   own_realm own_realm: Int,
   realm_name realm_name: String,
 ) -> Plan {
-  let AddByName(message:) = asked
-  case mark_of(number: message.friendship_type) {
-    Error(Nil) ->
-      Settled(effects: [
-        Log(
-          level: LogWarning,
-          text: "the add by name of the type "
-            <> int.to_string(message.friendship_type)
-            <> " is unhandled: the server adds only the types 1 (ignore) and 3 (rival)",
-        ),
-      ])
-    Ok(mark) -> {
-      let request =
-        Request(
-          name: message.target_name,
-          mark:,
-          note: message.note,
-          own_realm:,
-        )
-      checked(request:, message:, realm_name:)
-    }
+  case asked {
+    AddByName(message:) ->
+      case mark_of(number: message.friendship_type) {
+        Error(Nil) ->
+          Settled(effects: [
+            Log(
+              level: LogWarning,
+              text: "the add by name of the type "
+                <> int.to_string(message.friendship_type)
+                <> " is unhandled: the server adds only the types 1 (ignore) and 3 (rival)",
+            ),
+          ])
+        Ok(mark) -> {
+          let request =
+            Request(
+              name: message.target_name,
+              mark:,
+              note: message.note,
+              own_realm:,
+            )
+          checked(request:, message:, realm_name:)
+        }
+      }
+    RemoveByIdentity(..) | RemoveByName(..) -> Settled(effects: [])
   }
 }
 
@@ -302,6 +319,13 @@ pub fn write_request(
         friendship_id:,
         friendship_type: stored_type(mark: request.mark),
       ))
+    Remove(friendship_id:, ..) ->
+      store.Friendships(request: store.RemoveFriendship(
+        account_id:,
+        character_id:,
+        session_epoch:,
+        friendship_id:,
+      ))
   }
 }
 
@@ -313,17 +337,20 @@ pub fn found(
   held held: List(store.HeldFriendship),
   answer answer: store.FriendshipsAnswer,
 ) -> Result(Found, Nil) {
-  let AddAs(request:) = then
-  case answer {
-    store.CharacterNotFound ->
-      Ok(Refused(effects: refuse(request:, refusal: PlayerNotFound)))
-    store.CharacterFound(character_id: other, ..) ->
-      Ok(after_the_find(request:, own:, other:, held:))
-    store.FriendshipSaved(..)
-    | store.FriendshipAlreadyStored(..)
-    | store.FriendshipMissing
-    | store.FriendshipNotHeld
-    | store.FriendshipRefused(..) -> Error(Nil)
+  case then {
+    AddAs(request:) ->
+      case answer {
+        store.CharacterNotFound ->
+          Ok(Refused(effects: refuse(request:, refusal: PlayerNotFound)))
+        store.CharacterFound(character_id: other, ..) ->
+          Ok(after_the_find(request:, own:, other:, held:))
+        store.FriendshipSaved(..)
+        | store.FriendshipAlreadyStored(..)
+        | store.FriendshipMissing
+        | store.FriendshipNotHeld
+        | store.FriendshipRefused(..) -> Error(Nil)
+      }
+    RemoveAs(..) -> Error(Nil)
   }
 }
 
@@ -376,6 +403,7 @@ pub fn listed(
   answer answer: store.FriendshipsAnswer,
 ) -> Result(Listed, Nil) {
   case change, answer {
+    Remove(..), _ -> Error(Nil)
     Add(request:, other:), store.FriendshipSaved(friendship_id:) -> {
       let entry =
         store.HeldFriendship(
@@ -497,7 +525,7 @@ fn already(mark mark: Mark) -> Refusal {
 /// The request a change was made for.
 fn request_of(change change: Change) -> Request {
   case change {
-    Add(request:, ..) | Retype(request:, ..) -> request
+    Add(request:, ..) | Retype(request:, ..) | Remove(request:, ..) -> request
   }
 }
 
