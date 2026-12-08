@@ -21,6 +21,7 @@
 //// (`login_support.settings`), so the bound is the stop's, not the ask's.
 
 import bots/game_client
+import genesis_prime/platform/step/runtime
 import genesis_prime/root/server
 import genesis_prime/shared/player/place_save
 import gleam/bool
@@ -318,14 +319,14 @@ fn watch(
       |> process.select_specific_monitor(one.monitor, fn(down) {
         Ended(
           connection: one.connection,
-          reason: exit_reason(down),
+          reason: runtime.down_reason(down),
           at_ms: ask_support.monotonic_ms(),
         )
       })
       |> process.select_specific_monitor(one.worker, fn(down) {
         WorkerEnded(
           connection: one.connection,
-          reason: exit_reason(down),
+          reason: runtime.down_reason(down),
           at_ms: ask_support.monotonic_ms(),
         )
       })
@@ -354,16 +355,9 @@ fn watch(
   |> list.reverse
 }
 
-fn exit_reason(down: process.Down) -> process.ExitReason {
-  case down {
-    process.ProcessDown(reason:, ..) -> reason
-    process.PortDown(reason:, ..) -> reason
-  }
-}
-
 /// The store worker the connection waits for: the one of the store's running workers that the
-/// connection monitors, once it does. The test's two saves are the only running workers, so
-/// each connection waits for one.
+/// connection monitors, once it does. The test's saves are the only running workers, so each
+/// connection waits for one.
 fn store_worker_of(
   connection connection: process.Pid,
   among workers: List(process.Pid),
