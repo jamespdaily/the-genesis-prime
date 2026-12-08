@@ -592,7 +592,11 @@ fn asked(
 }
 
 /// Waits for the outcome of the ask whose request went to `target`, keeps what the
-/// wait keeps and notes a stop that ended it, then takes the outcome.
+/// wait keeps and notes a stop it took, then takes the outcome. The wait is given no stop
+/// allowance, so it ends at the parent's exit whatever its target is, as `ParentStopping`,
+/// and the outcome's input is read at that time: the stop's deadline is the service's
+/// shutdown time from that reading. The value of `Finished.stop` is not used, since it
+/// would add the node's time between the two reads to a clock a test drives.
 fn waited(
   running running: Running(settings, state, request, message, answer, outgoing),
   ask ask: Ask(request),
@@ -600,7 +604,7 @@ fn waited(
   target target: asking.Target,
   deadline_ms deadline_ms: Int,
 ) -> Running(settings, state, request, message, answer, outgoing) {
-  let asking.Finished(waited:, kept:) =
+  let asking.Finished(waited:, kept:, stop:) =
     asking.wait(
       answers: running.answers,
       tag:,
@@ -608,15 +612,14 @@ fn waited(
       parent: running.parent,
       kept: running.kept,
       deadline_ms:,
+      stop_allowance_ms: 0,
     )
   let outcome = asking.outcome(waited)
   let event = OwnEvent(ServiceAnswered(ask: ask.ask, outcome:))
   let known = clocked(running:, event:)
-  let stopping = case waited {
-    asking.ParentStopping ->
-      Some(known.monotonic_ms + running.settings.shutdown_ms)
-    asking.Replied(..) | asking.TargetEnded | asking.DeadlinePassed ->
-      running.stopping
+  let stopping = case stop {
+    Some(_) -> Some(known.monotonic_ms + running.settings.shutdown_ms)
+    None -> running.stopping
   }
   take(running: Running(..running, kept:, stopping:), now: known, event:)
 }
