@@ -31,6 +31,7 @@ import gleam/list
 import gleam/option.{None, Some}
 import support/character_rule_driver_support as driver
 import support/character_support
+import support/friendship_support
 import tools/owned_test
 
 /// HousingPropertyInfo 35, the client's one Skyplot property.
@@ -45,8 +46,7 @@ fn held() -> store.HeldResidence {
 
 /// A medic in the world, holding no residence.
 fn holding_none() -> #(State, Rules) {
-  let #(player, rules) = driver.a_medic_at(level: 3)
-  #(player.character, rules)
+  friendship_support.a_player()
 }
 
 fn settled_by(state state: State, rules rules: Rules) -> #(State, List(Out)) {

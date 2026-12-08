@@ -66,10 +66,6 @@ const on_ignored = 21
 
 const cannot_invite_self = 29
 
-/// The most entries of one type the character holds: a marked guess, the client holds none
-/// (`GameFormula.friend_list_limit`).
-const list_limit = 100
-
 /// The character after the rule took the add and asked the store to find the name, which the step
 /// must do and nothing else.
 fn finding(
@@ -718,7 +714,10 @@ pub fn friendship_rule_list_full_test() -> Nil {
     let almost =
       support.holding(
         state:,
-        entries: support.entries(count: list_limit - 1, number: row.number),
+        entries: support.entries(
+          count: support.list_limit - 1,
+          number: row.number,
+        ),
       )
     let held =
       writing(state: almost, rules:, row:, note: "", other: other_number)
@@ -727,7 +726,7 @@ pub fn friendship_rule_list_full_test() -> Nil {
     let full =
       support.holding(
         state:,
-        entries: support.entries(count: list_limit, number: row.number),
+        entries: support.entries(count: support.list_limit, number: row.number),
       )
     let #(done, outs) =
       after_the_find(state: full, rules:, row:, note: "", answer: someone)
@@ -744,7 +743,7 @@ pub fn friendship_rule_list_full_test() -> Nil {
   let ignored =
     support.holding(
       state:,
-      entries: support.entries(count: list_limit, number: 1),
+      entries: support.entries(count: support.list_limit, number: 1),
     )
   let held =
     writing(
@@ -766,11 +765,11 @@ pub fn friendship_rule_list_full_test() -> Nil {
   let one_short =
     support.holding(state:, entries: [
       rival,
-      ..support.entries(count: list_limit - 1, number: 1)
+      ..support.entries(count: support.list_limit - 1, number: 1)
       |> list.drop(1)
       |> list.append(support.entries(count: 1, number: 1))
     ])
-  assert list.length(one_short.friendships) == list_limit
+  assert list.length(one_short.friendships) == support.list_limit
     as "the rival and 99 ignored are 100 entries"
   let retyped =
     retyping(
@@ -784,7 +783,7 @@ pub fn friendship_rule_list_full_test() -> Nil {
   let blocked =
     support.holding(state:, entries: [
       rival,
-      ..support.entries(count: list_limit, number: 1)
+      ..support.entries(count: support.list_limit, number: 1)
     ])
   let #(done, outs) =
     after_the_find(
@@ -1121,9 +1120,14 @@ pub fn friendship_rule_every_reply_carries_the_request_test() -> Nil {
     ]),
     #("an entry listed", [ignored], ignore, [someone]),
     #("a rival on an ignored name", [ignored], rival_row, [someone]),
-    #("a full list", support.entries(count: list_limit, number: 1), ignore, [
-      someone,
-    ]),
+    #(
+      "a full list",
+      support.entries(count: support.list_limit, number: 1),
+      ignore,
+      [
+        someone,
+      ],
+    ),
     #("an add of a stored pair", [], ignore, [
       someone,
       store.FriendshipAlreadyStored(

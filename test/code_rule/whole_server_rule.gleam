@@ -96,7 +96,10 @@ import gleam/string
 /// as the other player leaves; the lookup's ask deadline passing on the node's time against a read held by a database lock, with nothing written to the client
 /// but the notice of the end; a close behind a hundred-lookup backlog ending after the lookup in flight; and a server stop during a lookup, which saves the place.
 /// No layer below holds the socket's arming, the lock's wait or the registry's removal after a close.
-pub const ceiling = 230
+/// 232 with a bot's ignore and rival entries over a real socket, two flows that need the cipher, the 0x038C wrapper, the connection, the character and the store together under a listener:
+/// an add by name told by the 0x03B5 and found again in the 0x03BE of the next login after a real drop, and a removal by identity and by name told by the 0x03C3 and gone from the list of the login after.
+/// No layer below holds the drop, the login and the entry burst with the friends list together.
+pub const ceiling = 232
 
 /// A function that starts the server's listener or application.
 pub type Starter {
