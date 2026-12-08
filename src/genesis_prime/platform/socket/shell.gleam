@@ -15,9 +15,11 @@
 ////
 //// - A failed handshake ends the connection quietly: a debug line, nothing recorded (`begin`).
 //// - Reads: buffered up to `frame.read_limit`, active once, re-armed after each step's effects, and
-////   once at the start of each ask's wait (one arm out at a time), so the peer's close reaches
-////   the mailbox while an ask is in flight; a replay's read is reassembled to its recorded byte
-////   count, bound 5 s from the first part.
+////   once at the start of each ask's wait (one arm out at a time): only an armed socket sees the
+////   peer's close, and its port then closes itself (`exit_on_close`), so a connection that holds
+////   many frames ends at the first write that fails as closed; the ask's wait does not select
+////   the `tcp_closed` message, which waits in the mailbox. A replay's read is reassembled to its
+////   recorded byte count, bound 5 s from the first part.
 //// - A message no selector takes is dropped with a warning naming its kind, never its contents.
 //// - Once the socket is held the parent's exit is `Stopping`; another process's is dropped.
 //// - One `Now` per input, one call of the script's clock, none for a dropped message.
@@ -1382,10 +1384,13 @@ fn make_ask(
   }
 }
 
-/// The running with its socket armed for the length of an ask, so the peer's close reaches the
-/// mailbox while the ask is in flight, and a connection that holds many frames from one read
-/// (each asking in turn) learns of it at the first ask and not after the last. The message stays
-/// in the mailbox, which the wait does not select from, until the ask ends; a failed arm is left
+/// The running with its socket armed for the length of an ask. Only an armed socket sees the
+/// peer's close: its port queues `tcp_closed` and closes itself (gen_tcp's `exit_on_close`, on by
+/// default), so the next write fails as closed. The wait selects only the answer, the target's
+/// end and the parent's exit, so the `tcp_closed` message stays in the mailbox until the ask
+/// ends. A connection that holds many frames from one read (each asking in turn) therefore ends
+/// at the first write after the close, not after the last frame; frames that write nothing do not
+/// end it, and the close is taken as input only when the rule waits for it. A failed arm is left
 /// for the next `wait_for_input`, which takes it as the rule's input.
 fn watching_the_socket(
   running: Running(state, request),

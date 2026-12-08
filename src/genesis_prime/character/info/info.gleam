@@ -1,6 +1,7 @@
 //// The answer to the client's character info request (0x0597): the 0x0599 for a character the
 //// store found, with whether it is online, and for one it did not find.
 
+import genesis_prime/data/gap
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/character_info_full_answer.{
   CharacterInfoFullAnswer,
@@ -87,4 +88,14 @@ fn frame_of(
     message_id: character_info_full_answer.message_id,
     body: bit_stream.must(message, character_info_full_answer.encode),
   )
+}
+
+/// What the info answer leaves undone, for the coverage measure.
+pub fn gaps() -> List(gap.Entry) {
+  [
+    gap.Entry(
+      area: "Character info",
+      missing: "a peer close behind held frames that write nothing: it is seen only after those frames, since the wait for an answer does not take the close and only a write that fails as closed ends the connection earlier",
+    ),
+  ]
 }

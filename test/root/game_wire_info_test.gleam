@@ -472,8 +472,9 @@ pub fn close_behind_a_lookup_backlog_ends_after_the_lookup_in_flight_test() -> N
   )
   assert shutdown(zed.socket, atom.create("write")) == atom.create("ok")
     as "the client shut the writing side of its socket"
-  // The close must reach the connection while the first lookup is in flight: the socket is
-  // read again during an ask, or the close waits behind the 99 frames the connection holds.
+  // The close must reach the connection's port while the first lookup is in flight: the socket
+  // is armed again during an ask, or its port sees no close until the 99 frames behind are read.
+  // The ask's wait does not select the `tcp_closed` message; it stays in the mailbox.
   let limit = ask_support.monotonic_ms() + reach_bound_ms
   event_wait.until(
     "the client's close reaches the connection's mailbox while its first lookup is in flight",
@@ -487,9 +488,9 @@ pub fn close_behind_a_lookup_backlog_ends_after_the_lookup_in_flight_test() -> N
   )
   table_lock_support.release_lock(lock)
   let written = written_until_the_close(game: zed, have:)
-  // The socket that read the close closed its port (gen_tcp's exit_on_close, on by default),
-  // so the reply of the lookup in flight may or may not have gone out first; the 99 behind it
-  // are never asked.
+  // The armed socket that saw the close closed its port (gen_tcp's exit_on_close, on by default),
+  // so the connection ends at its first write that fails as closed, the one of the lookup in
+  // flight. The assertion allows that lookup's one reply; the 99 behind it are never asked.
   assert list.length(info_support.answers_in(frames: written)) <= 1
     as "the close ends the connection after the one lookup in flight, not after the 100 (the backlog's 99 are not answered)"
   login_support.stop(started)

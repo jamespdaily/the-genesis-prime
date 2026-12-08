@@ -15,6 +15,7 @@
 
 import genesis_prime/character/ability/limited_action_set
 import genesis_prime/character/chat/dev_command
+import genesis_prime/character/info/info as character_info
 import genesis_prime/character/interaction
 import genesis_prime/character/item/currency
 import genesis_prime/character/item/random_stat
@@ -121,6 +122,7 @@ pub fn registry() -> List(Entry) {
     interaction.gaps(),
     vendor_purchase.gaps(),
     dev_command.gaps(),
+    character_info.gaps(),
     routing.gaps(),
     hello_reply.gaps(),
     dropped.gaps(),
