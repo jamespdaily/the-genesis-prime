@@ -87,12 +87,14 @@ import genesis_prime/data/message/movement_send_interval.{
 }
 import genesis_prime/data/message/owned_title_update.{type OwnedTitleUpdate}
 import genesis_prime/data/message/owned_titles.{type OwnedTitles}
+import genesis_prime/data/message/path_change_result.{type PathChangeResult}
 import genesis_prime/data/message/path_clear.{type PathClear}
 import genesis_prime/data/message/path_current_episode.{type PathCurrentEpisode}
 import genesis_prime/data/message/path_episode_progress.{
   type PathEpisodeProgress,
 }
 import genesis_prime/data/message/path_experience.{type PathExperience}
+import genesis_prime/data/message/path_unlock_result.{type PathUnlockResult}
 import genesis_prime/data/message/play_character_refused.{
   type PlayCharacterRefused,
 }
@@ -226,6 +228,8 @@ pub type ServerMessage {
   PathClear(message: PathClear)
   PathEpisodeProgress(message: PathEpisodeProgress)
   PathCurrentEpisode(message: PathCurrentEpisode)
+  PathChangeResult(message: PathChangeResult)
+  PathUnlockResult(message: PathUnlockResult)
   ClientControlGranted(message: ClientControlGranted)
   WorldLoadingScreenShown(message: WorldLoadingScreenShown)
   ClientControlWithdrawn(message: ClientControlWithdrawn)
@@ -472,6 +476,10 @@ pub fn decode(
       )
     0x06BF ->
       decoded(body, message_id, path_current_episode.decode, PathCurrentEpisode)
+    0x06B3 ->
+      decoded(body, message_id, path_change_result.decode, PathChangeResult)
+    0x06BE ->
+      decoded(body, message_id, path_unlock_result.decode, PathUnlockResult)
     0x0636 ->
       decoded(
         body,
@@ -725,6 +733,8 @@ pub fn name(message: ServerMessage) -> String {
     PathClear(..) -> "path_clear"
     PathEpisodeProgress(..) -> "path_episode_progress"
     PathCurrentEpisode(..) -> "path_current_episode"
+    PathChangeResult(..) -> "path_change_result"
+    PathUnlockResult(..) -> "path_unlock_result"
     ClientControlGranted(..) -> "client_control_granted"
     WorldLoadingScreenShown(..) -> "world_loading_screen_shown"
     ClientControlWithdrawn(..) -> "client_control_withdrawn"

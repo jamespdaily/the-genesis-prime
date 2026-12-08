@@ -268,6 +268,8 @@ fn taken(message message: ClientMessage) -> Taken {
     | client_message.ChooseRealm(..)
     | client_message.FriendshipRemoveByIdentity(..)
     | client_message.FriendshipRemoveByName(..)
-    | client_message.TitleShowRequest(..) -> Outside
+    | client_message.TitleShowRequest(..)
+    | client_message.PathChangeRequest(..)
+    | client_message.PathUnlockRequest(..) -> Outside
   }
 }
