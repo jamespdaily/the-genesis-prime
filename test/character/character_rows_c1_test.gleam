@@ -17,14 +17,18 @@
 
 import character/quest/quest_turn_in_support
 import character/world_entry_support
-import genesis_prime/character/character.{State}
+import genesis_prime/character/account_currency
+import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask
-import genesis_prime/character/character_rule.{type Out, Ask, AskMap, Log, Rules}
+import genesis_prime/character/character_rule.{
+  type Out, type Rules, Ask, AskMap, Log, Rules,
+}
 import genesis_prime/character/chat/chat
 import genesis_prime/character/chat/dev_command
 import genesis_prime/character/item/currency
 import genesis_prime/character/message as character_message
 import genesis_prime/character/quest/quest_log
+import genesis_prime/data/message/account_currency_set.{AccountCurrencySet}
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/chat_line
 import genesis_prime/data/message/item_added
@@ -629,6 +633,293 @@ pub fn dev_command_rows_1_test() -> Nil {
         as { why <> ": the next ask holds the total the answer left" }
     },
   )
+}
+
+/// The state of a player whose account holds `total` of AccountCurrencyType 9 (a total a turn-in
+/// saved or a login loaded; 0 is a row that is not there).
+fn holding_account_total(state state: State, total total: Int) -> State {
+  State(
+    ..state,
+    account_currencies: account_currency.saved(
+      account_currencies: state.account_currencies,
+      totals: [
+        store.HeldAccountCurrency(account_currency_type_id: 9, amount: total),
+      ],
+    ),
+  )
+}
+
+/// The store's ask for a `!currency account 9 <after>` of a player at `state`, holding `held`.
+fn account_currency_ask(
+  state state: State,
+  rules rules: Rules,
+  held held: Int,
+  after after: Int,
+) -> Out {
+  Ask(
+    request: store.Items(store.SetAccountCurrency(
+      account_id: rules.account_id,
+      character_id: state.character_id,
+      session_epoch: state.saves.session_epoch,
+      account_currency_type_id: 9,
+      held:,
+      after:,
+    )),
+    kind: character_ask.Granting(grant: dev_command.AccountGrant(
+      account_currency_type_id: 9,
+      held:,
+    )),
+  )
+}
+
+type AccountRow {
+  AccountRow(
+    why: String,
+    held: Int,
+    after: Int,
+    answer: store.ItemsAnswer,
+    ids: List(Int),
+    lines: List(String),
+    warnings: Int,
+    errors: Int,
+    held_after: Int,
+  )
+}
+
+/// The store's answer to a `!currency account 9 <total>`: the total set writes the 0x0967 and one
+/// line, whatever the total held (higher, lower, equal, 0); an answer that saved nothing logs
+/// and writes one line; and the next ask holds the total the answer left. Expected values come
+/// from these places.
+/// - `opcode.0x967`: the message holds the id, the total and two bonus words; the client
+///   raises its own gain event when the total rises, so no 0xDD (`opcode.0xdd.account_currency`)
+///   and no 0x919 (the character's wallet) goes with it.
+/// - The line is the design's choice: it names the number (the language file is not in the rules).
+pub fn an_account_currency_line_asks_for_the_total_the_connection_holds_and_the_answer_sets_or_refuses_it_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let #(entered, rules) = driver.a_player_with(quests: [])
+  let rules = Rules(..rules, dev_commands: True)
+  let set = fn(total) {
+    character_message.AccountCurrencySet(account_currency_type_id: 9, total:)
+  }
+  list.each(
+    [
+      AccountRow(
+        why: "no total held: the ask holds 0 and the answer sets 60",
+        held: 0,
+        after: 60,
+        answer: store.CurrencySet(amount: 60),
+        ids: [0x0967, 0x01C8],
+        lines: ["account currency 9 is now 60"],
+        warnings: 0,
+        errors: 0,
+        held_after: 60,
+      ),
+      AccountRow(
+        why: "15 held after a turn-in's answer: the ask holds 15",
+        held: 15,
+        after: 60,
+        answer: store.CurrencySet(amount: 60),
+        ids: [0x0967, 0x01C8],
+        lines: ["account currency 9 is now 60"],
+        warnings: 0,
+        errors: 0,
+        held_after: 60,
+      ),
+      AccountRow(
+        why: "a lower total is sent: the client keeps what the 0x0967 says",
+        held: 60,
+        after: 5,
+        answer: store.CurrencySet(amount: 5),
+        ids: [0x0967, 0x01C8],
+        lines: ["account currency 9 is now 5"],
+        warnings: 0,
+        errors: 0,
+        held_after: 5,
+      ),
+      AccountRow(
+        why: "an equal total is sent like any other: one path",
+        held: 60,
+        after: 60,
+        answer: store.CurrencySet(amount: 60),
+        ids: [0x0967, 0x01C8],
+        lines: ["account currency 9 is now 60"],
+        warnings: 0,
+        errors: 0,
+        held_after: 60,
+      ),
+      AccountRow(
+        why: "a total of 0",
+        held: 60,
+        after: 0,
+        answer: store.CurrencySet(amount: 0),
+        ids: [0x0967, 0x01C8],
+        lines: ["account currency 9 is now 0"],
+        warnings: 0,
+        errors: 0,
+        held_after: 0,
+      ),
+      AccountRow(
+        why: "ItemsNotSaved: the warning and the not-set line, the snapshot kept (a second sitting held an older total)",
+        held: 15,
+        after: 60,
+        answer: store.ItemsNotSaved,
+        ids: [0x01C8],
+        lines: ["!currency account 9 was not set"],
+        warnings: 1,
+        errors: 0,
+        held_after: 15,
+      ),
+      AccountRow(
+        why: "SaveRefused: the error and the not-set line, the snapshot kept",
+        held: 15,
+        after: 60,
+        answer: store.SaveRefused(
+          constraint: "account_currency_amount_is_not_negative",
+        ),
+        ids: [0x01C8],
+        lines: ["!currency account 9 was not set"],
+        warnings: 0,
+        errors: 1,
+        held_after: 15,
+      ),
+    ],
+    fn(row) {
+      let state =
+        holding_account_total(state: entered.character, total: row.held)
+      let #(asked, outs) =
+        driver.steps(state:, rules:, messages: [set(row.after)])
+      assert list.last(outs)
+        == Ok(account_currency_ask(
+          state:,
+          rules:,
+          held: row.held,
+          after: row.after,
+        ))
+        as {
+          row.why
+          <> ": the line asks the store with the total the snapshot holds"
+        }
+      assert written(outs) == [] as "nothing is written until the answer"
+      let #(answered, outs) =
+        driver.steps(state: asked, rules:, messages: [
+          character_message.Answered(
+            outcome: character_ask.Answered(answer: store.ForItems(
+              answer: row.answer,
+            )),
+          ),
+        ])
+      assert cast_support.ids(frames: written(outs)) == row.ids as row.why
+      assert lines(written(outs)) == row.lines as row.why
+      assert logged(outs, LogWarning) == row.warnings as row.why
+      assert logged(outs, LogError) == row.errors as row.why
+      assert !list.any(outs, fn(out) {
+        case out {
+          character_rule.Ends(..) | Ask(..) -> True
+          _ -> False
+        }
+      })
+        as "the connection goes on in the world"
+      case row.answer {
+        store.CurrencySet(amount:) -> {
+          let assert [frame] =
+            list.filter(written(outs), fn(frame) {
+              frame.message_id == account_currency_set.message_id
+            })
+            as "one 0x0967"
+          assert account_currency_set.decode(frame.body)
+            == Ok(AccountCurrencySet(
+              account_currency_type_id: 9,
+              total: amount,
+              signature_bonus: 0,
+              field_4: 0,
+            ))
+            as "the id, the total the store answered and both bonus words 0 (the client reads 0 as none)"
+        }
+        _ -> Nil
+      }
+      let #(_, next) = driver.steps(state: answered, rules:, messages: [set(1)])
+      assert list.last(next)
+        == Ok(account_currency_ask(
+          state:,
+          rules:,
+          held: row.held_after,
+          after: 1,
+        ))
+        as { row.why <> ": the next ask holds the total the answer left" }
+    },
+  )
+}
+
+/// A character currency and an account currency of one number are two currencies: AccountCurrencyType
+/// 9 and CurrencyType 9 are both rows of their client tables, each with its own total.
+pub fn a_character_currency_and_an_account_currency_of_one_number_ask_for_different_totals_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let #(entered, rules) = driver.a_player_with(quests: [])
+  let rules = Rules(..rules, dev_commands: True)
+  let state =
+    holding_account_total(
+      state: State(
+        ..entered.character,
+        currencies: currency.with_amount(
+          currencies: entered.character.currencies,
+          currency_type_id: 9,
+          total: 30,
+        ),
+      ),
+      total: 15,
+    )
+  let answered = fn(state, answer) {
+    driver.steps(state:, rules:, messages: [
+      character_message.Answered(
+        outcome: character_ask.Answered(answer: store.ForItems(answer:)),
+      ),
+    ]).0
+  }
+  let totals = fn(state: State) {
+    #(
+      currency.held(currencies: state.currencies, currency_type_id: 9),
+      account_currency.held(
+        account_currencies: state.account_currencies,
+        account_currency_type_id: 9,
+      ),
+    )
+  }
+  assert totals(state) == #(30, 15)
+    as "the player holds 30 and 15 of the number 9"
+  let #(asked, outs) =
+    driver.steps(state:, rules:, messages: [
+      character_message.CurrencySet(currency_type_id: 9, amount: 60),
+    ])
+  assert list.last(outs)
+    == Ok(Ask(
+      request: store.Items(store.SetCurrency(
+        account_id: rules.account_id,
+        character_id: state.character_id,
+        session_epoch: state.saves.session_epoch,
+        currency_type_id: 9,
+        held: 30,
+        after: 60,
+      )),
+      kind: character_ask.Granting(grant: dev_command.Grant(
+        currency_type_id: 9,
+        held: 30,
+      )),
+    ))
+    as "!currency 9 60 asks the character's currency, with the character's total as held"
+  assert totals(answered(asked, store.CurrencySet(amount: 60))) == #(60, 15)
+    as "and changes the character's total only"
+  let #(asked, outs) =
+    driver.steps(state:, rules:, messages: [
+      character_message.AccountCurrencySet(
+        account_currency_type_id: 9,
+        total: 60,
+      ),
+    ])
+  assert list.last(outs)
+    == Ok(account_currency_ask(state:, rules:, held: 15, after: 60))
+    as "!currency account 9 60 asks the account's currency, with the account's total as held"
+  assert totals(answered(asked, store.CurrencySet(amount: 60))) == #(30, 60)
+    as "and changes the account's total only"
 }
 
 // ---- dev_command_rows_2: the store's answer to an `!item` ----
