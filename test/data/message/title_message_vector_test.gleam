@@ -43,27 +43,22 @@ fn entry_bits(
   [#(14, title_id), #(1, revoked), #(1, scheduled), #(32, remaining_time)]
 }
 
-/// The body of 0x18B: the 32-bit count, then each entry's bits.
-fn titles_body(entries entries: List(List(#(Int, Int)))) -> BitArray {
-  message_support.packed([#(32, list.length(entries)), ..list.flatten(entries)])
-}
-
 pub fn owned_titles_match_the_clients_reader_test() -> Nil {
   use <- owned_test.run(5000)
   // The empty set is the count alone: 4 bytes of zero.
   message_support.assert_codec(
     name: "0x18b with no entry",
-    body: titles_body(entries: []),
+    body: message_support.counted(count_bits: 32, entries: []),
     value: OwnedTitles(entries: []),
     encode: owned_titles.encode,
     decode: owned_titles.decode,
   )
-  assert titles_body(entries: []) == <<0, 0, 0, 0>>
+  assert message_support.counted(count_bits: 32, entries: []) == <<0, 0, 0, 0>>
     as "a count of 0 in 32 bits is four zero bytes"
   // One entry: title 7, revoked, not scheduled, 3600 remaining.
   message_support.assert_codec(
     name: "0x18b with one entry",
-    body: titles_body(entries: [
+    body: message_support.counted(count_bits: 32, entries: [
       entry_bits(title_id: 7, revoked: 1, scheduled: 0, remaining_time: 3600),
     ]),
     value: OwnedTitles(entries: [
@@ -80,7 +75,7 @@ pub fn owned_titles_match_the_clients_reader_test() -> Nil {
   // Several entries, in the order of the list, each a different mix of the two bits.
   message_support.assert_codec(
     name: "0x18b with three entries",
-    body: titles_body(entries: [
+    body: message_support.counted(count_bits: 32, entries: [
       entry_bits(title_id: 1, revoked: 0, scheduled: 0, remaining_time: 0),
       entry_bits(title_id: 300, revoked: 1, scheduled: 0, remaining_time: 5),
       entry_bits(title_id: 12_000, revoked: 0, scheduled: 1, remaining_time: 99),
@@ -168,7 +163,7 @@ pub fn owned_title_fields_use_their_full_width_test() -> Nil {
               <> int.to_string(scheduled)
               <> " and the time "
               <> int.to_string(remaining_time),
-            body: titles_body(entries: [
+            body: message_support.counted(count_bits: 32, entries: [
               entry_bits(title_id:, revoked:, scheduled:, remaining_time:),
             ]),
             value: OwnedTitles(entries: [
@@ -222,7 +217,8 @@ pub fn owned_title_fields_use_their_full_width_test() -> Nil {
   use entries <- qcheck.given(message_support.few(entry_generator))
   message_support.assert_codec(
     name: "0x18b over any entries",
-    body: titles_body(
+    body: message_support.counted(
+      count_bits: 32,
       entries: list.map(entries, fn(entry) {
         let #(title_id, revoked, scheduled, remaining_time) = entry
         entry_bits(title_id:, revoked:, scheduled:, remaining_time:)
