@@ -42,6 +42,13 @@ import genesis_prime/data/message/delete_character.{DeleteCharacter}
 import genesis_prime/data/message/dialog_responses_shown.{DialogResponsesShown}
 import genesis_prime/data/message/fell_below_floor.{FellBelowFloor}
 import genesis_prime/data/message/frame_time_report.{FrameTimeReport}
+import genesis_prime/data/message/friendship_add_request.{FriendshipAddRequest}
+import genesis_prime/data/message/friendship_remove_by_identity.{
+  FriendshipRemoveByIdentity,
+}
+import genesis_prime/data/message/friendship_remove_by_name.{
+  FriendshipRemoveByName,
+}
 import genesis_prime/data/message/game_hello_reply.{GameHelloReply}
 import genesis_prime/data/message/graphics_report.{GraphicsReport}
 import genesis_prime/data/message/impact_severity.{ImpactSeverity}
@@ -273,6 +280,33 @@ pub fn client_samples() -> List(#(Int, client_message.ClientMessage)) {
         kind: 4,
         realm: 1,
         character_id: 7,
+      )),
+    ),
+    #(
+      0x03B4,
+      client_message.FriendshipAddRequest(message: FriendshipAddRequest(
+        target_name: "Zed",
+        realm_name: "",
+        friendship_type: 1,
+        note: "Hi",
+      )),
+    ),
+    #(
+      0x03C1,
+      client_message.FriendshipRemoveByIdentity(
+        message: FriendshipRemoveByIdentity(
+          realm_id: 1,
+          character_id: 7,
+          friendship_type: 3,
+        ),
+      ),
+    ),
+    #(
+      0x03C2,
+      client_message.FriendshipRemoveByName(message: FriendshipRemoveByName(
+        name: "Zed",
+        realm_name: "",
+        friendship_type: 0,
       )),
     ),
     #(0x07A5, client_message.ReplayLevelUp(message: ReplayLevelUp(level: 4))),

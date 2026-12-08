@@ -58,8 +58,14 @@ import genesis_prime/data/message/delete_character_result.{
 import genesis_prime/data/message/disconnect_notice.{type DisconnectNotice}
 import genesis_prime/data/message/enter_world.{type EnterWorld}
 import genesis_prime/data/message/experience_gained.{type ExperienceGained}
+import genesis_prime/data/message/friendship_added.{type FriendshipAdded}
 import genesis_prime/data/message/friendship_list.{type FriendshipList}
+import genesis_prime/data/message/friendship_removed.{type FriendshipRemoved}
+import genesis_prime/data/message/friendship_result.{type FriendshipResult}
 import genesis_prime/data/message/friendship_status.{type FriendshipStatus}
+import genesis_prime/data/message/friendship_type_changed.{
+  type FriendshipTypeChanged,
+}
 import genesis_prime/data/message/game_server_handoff.{type GameServerHandoff}
 import genesis_prime/data/message/generic_error.{type GenericError}
 import genesis_prime/data/message/good_contracts.{type GoodContracts}
@@ -303,6 +309,10 @@ pub type ServerMessage {
   AchievementUpdate(message: AchievementUpdate)
   FriendshipList(message: FriendshipList)
   FriendshipStatus(message: FriendshipStatus)
+  FriendshipAdded(message: FriendshipAdded)
+  FriendshipRemoved(message: FriendshipRemoved)
+  FriendshipResult(message: FriendshipResult)
+  FriendshipTypeChanged(message: FriendshipTypeChanged)
   RewardTracksReload(message: RewardTracksReload)
   GoodContracts(message: GoodContracts)
   CharacterInfoShortAnswer(message: CharacterInfoShortAnswer)
@@ -633,6 +643,19 @@ pub fn decode(
     0x03BE -> decoded(body, message_id, friendship_list.decode, FriendshipList)
     0x03A6 ->
       decoded(body, message_id, friendship_status.decode, FriendshipStatus)
+    0x03B5 ->
+      decoded(body, message_id, friendship_added.decode, FriendshipAdded)
+    0x03C3 ->
+      decoded(body, message_id, friendship_removed.decode, FriendshipRemoved)
+    0x03C4 ->
+      decoded(body, message_id, friendship_result.decode, FriendshipResult)
+    0x03CB ->
+      decoded(
+        body,
+        message_id,
+        friendship_type_changed.decode,
+        FriendshipTypeChanged,
+      )
     0x07D3 ->
       decoded(body, message_id, reward_tracks_reload.decode, RewardTracksReload)
     0x0252 -> decoded(body, message_id, good_contracts.decode, GoodContracts)
@@ -776,6 +799,10 @@ pub fn name(message: ServerMessage) -> String {
     AchievementUpdate(..) -> "achievement_update"
     FriendshipList(..) -> "friendship_list"
     FriendshipStatus(..) -> "friendship_status"
+    FriendshipAdded(..) -> "friendship_added"
+    FriendshipRemoved(..) -> "friendship_removed"
+    FriendshipResult(..) -> "friendship_result"
+    FriendshipTypeChanged(..) -> "friendship_type_changed"
     RewardTracksReload(..) -> "reward_tracks_reload"
     GoodContracts(..) -> "good_contracts"
     CharacterInfoShortAnswer(..) -> "character_info_short_answer"
