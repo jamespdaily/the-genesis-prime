@@ -122,11 +122,6 @@ fn entry_bits(
   ])
 }
 
-/// The list's body: the 16-bit count, then each entry's bits.
-fn list_body(entries entries: List(List(#(Int, Int)))) -> BitArray {
-  message_support.packed([#(16, list.length(entries)), ..list.flatten(entries)])
-}
-
 pub fn friendship_list_vector_test() -> Nil {
   use <- owned_test.run(10_000)
   message_support.assert_vector(
@@ -139,7 +134,7 @@ pub fn friendship_list_vector_test() -> Nil {
   // Two entries as the reader takes them: the ids and the type each in their own width, the
   // note a counted wide text. 281474976710657 is 2^48 + 1, 14 bits hold the realm 5.
   let body =
-    list_body(entries: [
+    message_support.counted(count_bits: 16, entries: [
       entry_bits(
         friendship_id: 281_474_976_710_657,
         realm_id: 5,
@@ -234,7 +229,8 @@ pub fn friendship_entry_codec_property_test() -> Nil {
   use entries <- qcheck.given(message_support.few(entry_generator))
   message_support.assert_codec(
     name: "0x3be over any entries",
-    body: list_body(
+    body: message_support.counted(
+      count_bits: 16,
       entries: list.map(entries, fn(entry) {
         let #(friendship_id, realm_id, character_id, note, friendship_type) =
           entry

@@ -265,6 +265,7 @@ fn taken(message message: ClientMessage) -> Taken {
     | client_message.ChooseRealm(..)
     | client_message.FriendshipAddRequest(..)
     | client_message.FriendshipRemoveByIdentity(..)
-    | client_message.FriendshipRemoveByName(..) -> Outside
+    | client_message.FriendshipRemoveByName(..)
+    | client_message.TitleShowRequest(..) -> Outside
   }
 }

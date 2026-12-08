@@ -515,6 +515,34 @@ pub fn achievements_of(
   returned.rows
 }
 
+/// The ignore and rival entries the character holds, in friendship id order, read straight from
+/// the database.
+pub fn friendships_of(
+  pool pool: pog.Connection,
+  character_id character_id: Int,
+) -> List(store.HeldFriendship) {
+  let assert Ok(returned) =
+    pog.query(
+      "select friendship_id, other_character_id, friendship_type, note from character_friendship where character_id = $1 order by 1",
+    )
+    |> pog.parameter(pog.int(character_id))
+    |> pog.returning({
+      use friendship_id <- decode.field(0, decode.int)
+      use other_character_id <- decode.field(1, decode.int)
+      use friendship_type <- decode.field(2, decode.int)
+      use note <- decode.field(3, decode.string)
+      decode.success(store.HeldFriendship(
+        friendship_id:,
+        other_character_id:,
+        friendship_type:,
+        note:,
+      ))
+    })
+    |> pog.execute(pool)
+    as "the friendship rows were read"
+  returned.rows
+}
+
 /// `recipes_of` for a pool that holds a connection a test ended (`read_after_termination`).
 pub fn recipes_after_termination(
   pool pool: pog.Connection,

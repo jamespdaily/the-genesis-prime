@@ -88,9 +88,10 @@ import genesis_prime/platform/step/step.{
   Write,
 }
 import genesis_prime/platform/store/store.{
-  type Account, AccountFound, FindAccount, ForAchievements, ForBind, ForInfo,
-  ForItems, ForLogin, ForMove, ForResidence, ForSchematics, ForSelect,
-  ForTradeskills, ForWorld, Login, NoSuchAccount, Unavailable,
+  type Account, AccountFound, FindAccount, ForAchievements, ForBind,
+  ForFriendships, ForInfo, ForItems, ForLogin, ForMove, ForResidence,
+  ForSchematics, ForSelect, ForTradeskills, ForWorld, Login, NoSuchAccount,
+  Unavailable,
 }
 import gleam/int
 import gleam/option.{type Option, None, Some}
@@ -699,6 +700,11 @@ fn found(
       end_for(
         session,
         "the store answered the ask for the account with an answer for the player's achievements",
+      )
+    step.Answer(FromStore(ForFriendships(..))) ->
+      end_for(
+        session,
+        "the store answered the ask for the account with an answer for the player's ignore and rival entries",
       )
     step.Answer(FromStore(ForInfo(..))) ->
       end_for(

@@ -34,6 +34,15 @@ pub fn packed(values: List(#(Int, Int))) -> BitArray {
   <<number:size({ bytes * 8 })-little>>
 }
 
+/// The bytes of a counted list of entries as a client reader takes it: the count in `count_bits`
+/// bits, then each entry's bits, an entry written as in `packed`.
+pub fn counted(
+  count_bits count_bits: Int,
+  entries entries: List(List(#(Int, Int))),
+) -> BitArray {
+  packed([#(count_bits, list.length(entries)), ..list.flatten(entries)])
+}
+
 /// The bytes 01 02 .. 10, the session key of the fact file's vectors.
 pub fn session_key() -> BitArray {
   <<1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16>>
