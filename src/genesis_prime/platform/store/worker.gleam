@@ -41,6 +41,9 @@
 //// - **A bind is one statement** (save_bind_point.sql) after the character's row lock, fenced by
 ////   the epoch and the sequence as a save is; the load reads the bind point with the character
 ////   (load_character.sql).
+//// - **A settled residence is one statement** (settle_character.sql) after the character's row
+////   lock, fenced by the epoch: it inserts the one residence a character holds, or answers the
+////   one it holds; the load reads it with the character (load_character_residence.sql).
 //// - **The time of a create and of a save is the caller's**: each writes the Unix milliseconds
 ////   it is given into `last_saved_at` (create_character.sql, save_place.sql) and the load
 ////   answers them (`saved_at_unix_ms`), without moving them, so the entry counts the time away
@@ -202,6 +205,10 @@ const character_achievement_completed_filetime_is_not_negative =
 /// a bind refused answers `BindRefused` with.
 const character_bind_point_id_is_16_bits = "character_bind_point_id_is_16_bits"
 
+/// The check of the residence table (migration 0075) that a residence's property id is 1 or more,
+/// which a settle refused answers `ResidenceRefused` with.
+const residence_property_id_is_positive = "residence_property_id_is_positive"
+
 /// Every constraint or unique index the worker answers for by name. The schema
 /// holds each by this name, which a test reads from the catalogue.
 pub fn mapped_constraints() -> List(String) {
@@ -219,6 +226,7 @@ pub fn mapped_constraints() -> List(String) {
     character_achievement_word_b_in_range,
     character_achievement_completed_filetime_is_not_negative,
     character_bind_point_id_is_16_bits,
+    residence_property_id_is_positive,
     ..list.append(quest_checks, action_set_checks)
   ]
 }
@@ -563,12 +571,51 @@ fn bind(pool: pog.Connection, request: BindRequest) -> Result(BindAnswer, Nil) {
   )
 }
 
-/// Runs the player's residence's request.
+/// Runs the player's residence's request: one transaction, the character's row lock
+/// (lock_character_for_save.sql) and then settle_character.sql, which names the account, the
+/// character, the epoch and the property. A residence made is `ResidenceSettled`, the one the
+/// character already held `ResidenceAlreadySettled`, a character another login holds (or none of
+/// the account's) `ResidenceNotHeld`, and a refusal of the property check `ResidenceRefused`;
+/// `Error(Nil)` when the database is away.
 fn residence(
-  _pool: pog.Connection,
-  _request: store.ResidenceRequest,
+  pool: pog.Connection,
+  request: store.ResidenceRequest,
 ) -> Result(store.ResidenceAnswer, Nil) {
-  Ok(store.ResidenceRefused(constraint: "not built"))
+  let store.SettleCharacter(
+    account_id:,
+    character_id:,
+    session_epoch:,
+    housing_property_info_id:,
+  ) = request
+  let AccountId(account_id) = account_id
+  let character_id = store.character_id_number(character_id)
+  let attempted =
+    locked(pool:, account_id:, character_id:, statement: fn(connection) {
+      sql.settle_character(
+        connection,
+        character_id,
+        account_id,
+        store.session_epoch_number(session_epoch),
+        housing_property_info_id,
+      )
+    })
+  one_row_answer(
+    attempted,
+    answer: fn(row) {
+      let residence =
+        store.HeldResidence(
+          residence_id: row.residence_id,
+          housing_property_info_id: row.housing_property_info_id,
+        )
+      case row {
+        sql.SettleCharacterRow(held: 0, ..) -> store.ResidenceNotHeld
+        sql.SettleCharacterRow(added: 0, ..) ->
+          store.ResidenceAlreadySettled(residence)
+        sql.SettleCharacterRow(..) -> store.ResidenceSettled(residence)
+      }
+    },
+    refused: store.ResidenceRefused,
+  )
 }
 
 /// The character a character info lookup names: its row by primary key, read in no transaction
@@ -1824,6 +1871,11 @@ fn load_character(
           sql.load_character_friendships(connection, character_id)
         }),
       )
+      use residence_rows <- result.try(
+        of_the_loaded(characters: loaded.rows, read: fn() {
+          sql.load_character_residence(connection, character_id)
+        }),
+      )
       use account_currency_rows <- result.map(
         of_the_loaded(characters: loaded.rows, read: fn() {
           sql.load_account_currencies(connection, account_id)
@@ -1846,6 +1898,7 @@ fn load_character(
             tradeskills: tradeskill_rows.rows,
             achievements: achievement_rows.rows,
             friendships: friendship_rows.rows,
+            residences: residence_rows.rows,
             account_currencies: account_currency_rows.rows,
           )
         }),
@@ -1869,6 +1922,7 @@ fn load_character(
         tradeskills: tradeskill_rows,
         achievements: achievement_rows,
         friendships: friendship_rows,
+        residences: residence_rows,
         account_currencies: account_currency_rows,
       ),
     ] -> {
@@ -1957,7 +2011,16 @@ fn load_character(
             note: row.note,
           )
         }),
-        residence: None,
+        residence: case residence_rows {
+          [] -> None
+          [row] ->
+            Some(store.HeldResidence(
+              residence_id: row.residence_id,
+              housing_property_info_id: row.housing_property_info_id,
+            ))
+          _ ->
+            panic as "a character's residence is unique, so a read returns at most one"
+        },
         rest_experience: row.rest_experience,
         saved_at_unix_ms: row.saved_at_unix_ms,
       )
@@ -1968,7 +2031,7 @@ fn load_character(
 }
 
 /// The one row a load's transaction gives: the character whose epoch the
-/// update raised, with its items, quest log, currencies, standings, action slots, ability tiers, AMPs, learned recipes, reward tracks, tradeskills, achievements, ignored and rival entries and the account's currency totals.
+/// update raised, with its items, quest log, currencies, standings, action slots, ability tiers, AMPs, learned recipes, reward tracks, tradeskills, achievements, ignored and rival entries, residence and the account's currency totals.
 type LoadRow {
   LoadedRow(
     row: sql.LoadCharacterRow,
@@ -1984,6 +2047,7 @@ type LoadRow {
     tradeskills: List(sql.LoadCharacterTradeskillsRow),
     achievements: List(sql.LoadCharacterAchievementsRow),
     friendships: List(sql.LoadCharacterFriendshipsRow),
+    residences: List(sql.LoadCharacterResidenceRow),
     account_currencies: List(sql.LoadAccountCurrenciesRow),
   )
 }
