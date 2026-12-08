@@ -4190,7 +4190,7 @@ summary = "one residence of the 0x04DF list in the client's wire order: the real
 fields = [
   { name = "realm", kind = "unsigned", bits = 14, evidence = "opcode.0x4df", named_by = "opcode.0x4df" },
   { name = "residence_id", kind = "unsigned", bits = 64, evidence = "opcode.0x4df", named_by = "opcode.0x4df" },
-  { name = "neighbourhood_id", kind = "unsigned", bits = 64, evidence = "opcode.0x4df", open = "What does the client use the neighbourhood id (record offset 0x10) for? Its name is bezgelor's and no client reader confirms it (opcode.0x4df)." },
+  { name = "field_3", kind = "unsigned", bits = 64, evidence = "opcode.0x4df", open = "What does the client use the 64-bit value at record offset 0x10 for? Its name (bezgelor: neighbourhood id) is not confirmed by a client reader (opcode.0x4df)." },
   { name = "owner_character_id", kind = "unsigned", bits = 64, evidence = "opcode.0x4df", named_by = "0x1405b0f50" },
   { name = "community_owner_id", kind = "unsigned", bits = 64, evidence = "opcode.0x4df", named_by = "0x1405b0f50" },
   { name = "residence_type", kind = "unsigned", bits = 14, evidence = "opcode.0x4df", named_by = "opcode.0x4df" },

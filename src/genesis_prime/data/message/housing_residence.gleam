@@ -23,10 +23,10 @@ pub type HousingResidence {
   HousingResidence(
     realm: Int,
     residence_id: Int,
-    /// Open: What does the client use the neighbourhood id (record offset 0x10)
-    /// for? Its name is bezgelor's and no client reader confirms it
-    /// (opcode.0x4df).
-    neighbourhood_id: Int,
+    /// Open: What does the client use the 64-bit value at record offset 0x10
+    /// for? Its name (bezgelor: neighbourhood id) is not confirmed by a client
+    /// reader (opcode.0x4df).
+    field_3: Int,
     owner_character_id: Int,
     community_owner_id: Int,
     residence_type: Int,
@@ -89,7 +89,7 @@ pub fn write(writer writer: Writer, record record: HousingResidence) -> Writer {
   writer
   |> bit_stream.write_unsigned("realm", record.realm, 14)
   |> bit_stream.write_unsigned("residence_id", record.residence_id, 64)
-  |> bit_stream.write_unsigned("neighbourhood_id", record.neighbourhood_id, 64)
+  |> bit_stream.write_unsigned("field_3", record.field_3, 64)
   |> bit_stream.write_unsigned(
     "owner_character_id",
     record.owner_character_id,
@@ -125,10 +125,7 @@ pub fn read(
 ) -> Result(#(HousingResidence, Reader), DecodeError) {
   use #(realm, reader) <- result.try(bit_stream.read_unsigned(reader, 14))
   use #(residence_id, reader) <- result.try(bit_stream.read_unsigned(reader, 64))
-  use #(neighbourhood_id, reader) <- result.try(bit_stream.read_unsigned(
-    reader,
-    64,
-  ))
+  use #(field_3, reader) <- result.try(bit_stream.read_unsigned(reader, 64))
   use #(owner_character_id, reader) <- result.try(bit_stream.read_unsigned(
     reader,
     64,
@@ -164,7 +161,7 @@ pub fn read(
     HousingResidence(
       realm:,
       residence_id:,
-      neighbourhood_id:,
+      field_3:,
       owner_character_id:,
       community_owner_id:,
       residence_type:,

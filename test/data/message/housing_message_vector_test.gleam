@@ -216,7 +216,7 @@ fn residence_of(
   HousingResidence(
     realm: 100 + base,
     residence_id: 0x8000000000000000 + base,
-    neighbourhood_id: 0x2000000000000000 + base,
+    field_3: 0x2000000000000000 + base,
     owner_character_id: 0x3000000000000000 + base,
     community_owner_id: 0x4000000000000000 + base,
     residence_type: 5 + base,
@@ -244,7 +244,7 @@ fn empty_residence() -> HousingResidence {
   HousingResidence(
     realm: 0,
     residence_id: 0,
-    neighbourhood_id: 0,
+    field_3: 0,
     owner_character_id: 0,
     community_owner_id: 0,
     residence_type: 0,
@@ -277,7 +277,7 @@ fn residence_bits_with(
     [
       #(14, residence.realm),
       #(64, residence.residence_id),
-      #(64, residence.neighbourhood_id),
+      #(64, residence.field_3),
       #(64, residence.owner_character_id),
       #(64, residence.community_owner_id),
       #(14, residence.residence_type),
@@ -369,7 +369,7 @@ pub fn housing_residences_matches_the_clients_reader_test() -> Nil {
       78,
       64,
       0x1122334455667788,
-      HousingResidence(..empty, neighbourhood_id: 0x1122334455667788),
+      HousingResidence(..empty, field_3: 0x1122334455667788),
     ),
     #(
       "owner character id",
@@ -597,8 +597,7 @@ fn residence_generator(
   ))
   use raw <- qcheck.bind(qcheck.fixed_size_byte_aligned_bit_array(64))
   use remove <- qcheck.bind(qcheck.bounded_int(from: 0, to: 1))
-  let assert [residence_id, neighbourhood_id, owner_character_id, community_id] =
-    ids
+  let assert [residence_id, field_3, owner_character_id, community_id] = ids
     as "four ids were drawn"
   let assert [
     tile,
@@ -619,7 +618,7 @@ fn residence_generator(
   qcheck.return(HousingResidence(
     realm:,
     residence_id:,
-    neighbourhood_id:,
+    field_3:,
     owner_character_id:,
     community_owner_id: community_id,
     residence_type:,
