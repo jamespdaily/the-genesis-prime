@@ -73,7 +73,8 @@ import genesis_prime/connection/effects.{
 import genesis_prime/connection/entry as connection_entry
 import genesis_prime/connection/state.{
   type EntryFrom, type Session, type Status, Asked, Entering,
-  FromCharacterSelect, FromInWorld, InWorld, NotPlaying, Session, Waiting,
+  FromCharacterSelect, FromInWorld, InWorld, Looking, NotPlaying, Session,
+  Waiting,
 } as connection_state
 import genesis_prime/connection/unit_handle
 import genesis_prime/data/message/disconnect_reason.{LostUserServer}
@@ -96,7 +97,9 @@ import genesis_prime/shared/item/item_expiry
 import genesis_prime/shared/player/after_save.{Camped, Leaving, Playing}
 import genesis_prime/shared/player/top_zone
 import genesis_prime/shared/unit/unit_carried
-import genesis_prime/unit/exchange.{type Answer, type Request, FromMap}
+import genesis_prime/unit/exchange.{
+  type Answer, type Request, FromMap, FromPresence,
+}
 import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/start as unit_start
 import gleam/list
@@ -138,7 +141,10 @@ fn outside_the_world(
             text: "a timer the rule did not start fired",
           )
       }
-    InWorld(..) | NotPlaying | Waiting(on: Entering(..), ..) ->
+    InWorld(..)
+    | NotPlaying
+    | Waiting(on: Entering(..), ..)
+    | Waiting(on: Looking(..), ..) ->
       connection_state.end_for(
         session:,
         now:,
@@ -586,7 +592,61 @@ pub fn ask_answered(
   holder holder: Holder,
   outcome outcome: Outcome(Answer),
 ) -> exchange.Handled(Session) {
-  case connection_character.answered_step(session:, now:, outcome:) {
+  in_world_again(
+    holder:,
+    taken: connection_character.answered_step(session:, now:, outcome:),
+  )
+}
+
+/// The registry's answer of whether the character of `row` is online, for the lookup the player's
+/// character made (`Looking`): the character writes the 0x0599 for `realm` and the player is in
+/// the world again. An outcome that is not the registry's answer ends the connection, the place
+/// saved, as a lookup the store left unanswered does (genesis_prime/character/character_ask
+/// `Informing`): an error line for no answer, the server's stop for the server beginning to stop.
+pub fn looked(
+  session session: Session,
+  now now: Now,
+  holder holder: Holder,
+  row row: store.CharacterInfo,
+  realm realm: Int,
+  outcome outcome: Outcome(Answer),
+) -> exchange.Handled(Session) {
+  case outcome {
+    step.Answer(FromGame(FromPresence(online:))) ->
+      in_world_again(
+        holder:,
+        taken: connection_character.presence_step(
+          session:,
+          now:,
+          row:,
+          realm:,
+          online:,
+        ),
+      )
+    step.Answer(..) ->
+      connection_state.end_for(
+        session:,
+        now:,
+        text: "the registry's lookup was answered by another process",
+      )
+    step.NotRunning | step.NoAnswerInTime | step.EndedBeforeAnswer ->
+      connection_state.told(
+        session:,
+        now:,
+        reason: LostUserServer,
+        level: step.LogError,
+        text: client_connection.without_answer(who: "the registry", outcome:),
+      )
+    step.StoppedWaiting -> connection_state.stopped(session, now)
+  }
+}
+
+/// What the character's step on an answer left, with the player in the world again.
+fn in_world_again(
+  holder holder: Holder,
+  taken taken: connection_chat.Taken,
+) -> exchange.Handled(Session) {
+  case taken {
     connection_chat.Taken(handled: connection_exchange.Asking(..) as asked) ->
       asked
     connection_chat.Taken(handled: Done(..) as ended) -> ended
@@ -771,6 +831,7 @@ pub fn entry_answered(
     | step.Answer(FromStore(store.ForInfo(..)))
     | step.Answer(FromHandOff(..))
     | step.Answer(FromSessions(..))
+    | step.Answer(FromGame(FromPresence(..)))
     | step.NotRunning
     | step.NoAnswerInTime
     | step.EndedBeforeAnswer

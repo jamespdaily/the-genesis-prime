@@ -382,6 +382,9 @@ const owners = [
   #(InsideWorldMessage, 0x035E, Character, []),
   // The learn of a tradeskill reads no unit fact: the character holds the trainer window.
   #(InsideWorldMessage, 0x0857, Character, []),
+  // The request for a character's info reads no unit fact: the character's table and the
+  // directory answer it.
+  #(InsideWorldMessage, 0x0597, Character, []),
   // The character after the unit, reading the picture and the place: the talk to a
   // unit and the accept and retry of a quest.
   #(InsideWorldMessage, 0x07EA, CharacterAfterUnit, [PictureFact, PlaceFact]),

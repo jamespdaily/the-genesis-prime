@@ -707,7 +707,8 @@ pub fn request_name(request request: exchange.Request) -> String {
     | connection_exchange.AskHandOff(..)
     | connection_exchange.AskSessions(..)
     | connection_exchange.AskGame(exchange.AskMap(..))
-    | connection_exchange.AskGame(exchange.AskMapRun(..)) -> "an ask"
+    | connection_exchange.AskGame(exchange.AskMapRun(..))
+    | connection_exchange.AskGame(exchange.AskPresence(..)) -> "an ask"
   }
 }
 

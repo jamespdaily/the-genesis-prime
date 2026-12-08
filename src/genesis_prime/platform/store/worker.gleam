@@ -99,6 +99,9 @@ import gleam/otp/supervision.{type ChildSpecification}
 import gleam/result
 import pog
 
+/// The largest value of a `bigint` column, the character table's key.
+const largest_key = 9_223_372_036_854_775_807
+
 /// The unique index on the ICU-folded lower-cased name (migration 0005), which a
 /// create or a rename refused is a name another character holds.
 const character_name_unique = "character_name_unique"
@@ -364,7 +367,9 @@ fn run_request(request: Request, pool: pog.Connection) -> Answer {
     Bind(request:) ->
       bind(pool, request)
       |> result.map(ForBind)
-    Info(request: ReadInfo(..)) -> Ok(ForInfo(InfoNotFound))
+    Info(request:) ->
+      info(pool, request)
+      |> result.map(ForInfo)
   }
   result.unwrap(answer, Unavailable)
 }
@@ -479,6 +484,39 @@ fn bind(pool: pog.Connection, request: BindRequest) -> Result(BindAnswer, Nil) {
     Error(Unreachable) -> Error(Nil)
     Error(Refused(constraint:, ..)) -> Ok(BindRefused(constraint:))
     Error(Unexpected(error:)) -> exit_with(error)
+  }
+}
+
+/// The character a character info lookup names: its row by primary key, read in no transaction
+/// and with no lock (read_character_info.sql), so a login that holds the character is not
+/// touched. An id the table's `bigint` key cannot hold, which the client's 64 bits can name, is
+/// no character's: it is `InfoNotFound` without a query, as is an id no row holds.
+/// `Error(Nil)` when the database is away.
+fn info(
+  pool: pog.Connection,
+  request: store.InfoRequest,
+) -> Result(store.InfoAnswer, Nil) {
+  let ReadInfo(character_id:) = request
+  let number = store.character_id_number(character_id)
+  case number < 0 || number > largest_key {
+    True -> Ok(InfoNotFound)
+    False ->
+      query(fn() { sql.read_character_info(pool, number) })
+      |> result.map(fn(rows) {
+        case rows {
+          [] -> InfoNotFound
+          [row] ->
+            store.InfoFound(info: store.CharacterInfo(
+              character_id: store.character_id(number: row.character_id),
+              name: row.name,
+              faction_id: row.faction_id,
+              class_id: ClassId(row.class_id),
+              path: row.path,
+              level: row.level,
+            ))
+          _ -> panic as "a primary key names at most one row"
+        }
+      })
   }
 }
 

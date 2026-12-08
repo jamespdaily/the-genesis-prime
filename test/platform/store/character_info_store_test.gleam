@@ -62,6 +62,8 @@ pub fn read_character_info_returns_the_row_fields_test() -> Nil {
     as "the id picks the row: the other character of the account answers with its own name"
   assert read(store:, character_id: 9_999_999) == InfoNotFound
     as "an id no row holds is not found"
+  assert read(store:, character_id: 9_223_372_036_854_775_808) == InfoNotFound
+    as "an id above the bigint range the client's 64 bits can reach is not found, not a query error"
   account_store_support.stop(store)
 }
 

@@ -14,8 +14,10 @@
 //// ```
 ////
 //// - A failed handshake ends the connection quietly: a debug line, nothing recorded (`begin`).
-//// - Reads: buffered up to `frame.read_limit`, active once, re-armed after each step's effects;
-////   a replay's read is reassembled to its recorded byte count, bound 5 s from the first part.
+//// - Reads: buffered up to `frame.read_limit`, active once, re-armed after each step's effects, and
+////   once at the start of each ask's wait (one arm out at a time), so the peer's close reaches
+////   the mailbox while an ask is in flight; a replay's read is reassembled to its recorded byte
+////   count, bound 5 s from the first part.
 //// - A message no selector takes is dropped with a warning naming its kind, never its contents.
 //// - Once the socket is held the parent's exit is `Stopping`; another process's is dropped.
 //// - One `Now` per input, one call of the script's clock, none for a dropped message.
@@ -229,6 +231,10 @@ type Running(state, request) {
     /// player's unit before it ends the connection (its save's report) is not given the same
     /// close again.
     socket_closed: Bool,
+    /// Whether the socket is armed for its next message and the shell has not taken that
+    /// message yet, so an ask that arms it during its wait (to see a close) and the next
+    /// `wait_for_input` do not arm it twice and queue two messages.
+    armed: Bool,
   )
 }
 
@@ -428,13 +434,22 @@ fn handle(
     Open(running:) ->
       case mail {
         Begin -> panic as "a connection takes Begin once"
-        FromSocket(Read(bytes:)) -> read_arrived(connection:, running:, bytes:)
+        FromSocket(Read(bytes:)) ->
+          read_arrived(
+            connection:,
+            running: Running(..running, armed: False),
+            bytes:,
+          )
         FromSocket(ClosedByPeer) ->
-          take_next(connection:, running:, event: OwnEvent(step.PeerClosed))
+          take_next(
+            connection:,
+            running: Running(..running, armed: False),
+            event: OwnEvent(step.PeerClosed),
+          )
         FromSocket(FailedToRead(failure:)) ->
           take_next(
             connection:,
-            running:,
+            running: Running(..running, armed: False),
             event: OwnEvent(step.ReadFailed(failure:)),
           )
         ParentExited -> {
@@ -560,6 +575,7 @@ fn accepted(
       stopping: None,
       closed_by: wire_recording.Server,
       socket_closed: False,
+      armed: False,
     ),
     now:,
     event: OwnEvent(Accepted(
@@ -752,7 +768,11 @@ fn read_arrived(
             None -> start_bound(connection:, running:)
           }
           let running =
-            Running(..running, reading: Reassembling(held:, wanted:, bound:))
+            Running(
+              ..running,
+              reading: Reassembling(held:, wanted:, bound:),
+              armed: True,
+            )
           case bound {
             BoundRunning(reference:, ..) ->
               wait_for_rest(connection:, running:, reference:)
@@ -1287,12 +1307,24 @@ fn wait_for_input(
       case running.socket_closed {
         True -> keep_open(connection:, running:)
         False ->
-          case read_once(running.socket) {
-            Ok(Nil) -> keep_open(connection:, running:)
+          case armed(running) {
+            Ok(running) -> keep_open(connection:, running:)
             Error(failure) ->
               take_next(connection:, running:, event: arm_failed(failure))
           }
       }
+  }
+}
+
+/// The running with its socket armed for the next message, unless an arm is out already.
+fn armed(
+  running: Running(state, request),
+) -> Result(Running(state, request), ArmFailure) {
+  case running.armed {
+    True -> Ok(running)
+    False ->
+      read_once(running.socket)
+      |> result.map(fn(_) { Running(..running, armed: True) })
   }
 }
 
@@ -1350,6 +1382,20 @@ fn make_ask(
   }
 }
 
+/// The running with its socket armed for the length of an ask, so the peer's close reaches the
+/// mailbox while the ask is in flight, and a connection that holds many frames from one read
+/// (each asking in turn) learns of it at the first ask and not after the last. The message stays
+/// in the mailbox, which the wait does not select from, until the ask ends; a failed arm is left
+/// for the next `wait_for_input`, which takes it as the rule's input.
+fn watching_the_socket(
+  running: Running(state, request),
+) -> Running(state, request) {
+  case running.socket_closed {
+    True -> running
+    False -> result.unwrap(armed(running), or: running)
+  }
+}
+
 /// Waits for the ask's outcome until `deadline_ms` on the node's own clock. An ask
 /// that ends without an answer, by its deadline or the server's stop, is kept by
 /// its tag until the target answers or ends.
@@ -1364,6 +1410,7 @@ fn wait_for_answer(
   Connection(settings, state, message, answer, request),
   Mail(message, answer),
 ) {
+  let running = watching_the_socket(running)
   let asking.Finished(waited:, kept:) =
     asking.wait(
       answers: connection.answers,

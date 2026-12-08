@@ -49,8 +49,8 @@ import genesis_prime/connection/dropped as connection_dropped
 import genesis_prime/connection/intent
 import genesis_prime/connection/link_host as connection_link_host
 import genesis_prime/connection/state.{
-  type Session, Asked, Entering, InWorld, NoPlayer, NotPlaying, Present, Session,
-  Waiting,
+  type Session, Asked, Entering, InWorld, Looking, NoPlayer, NotPlaying, Present,
+  Session, Waiting,
 } as connection_state
 import genesis_prime/connection/world as connection_world
 import genesis_prime/data/message/create_character
@@ -720,6 +720,8 @@ fn answered(
         from:,
         outcome:,
       )
+    Waiting(holder:, on: Looking(row:, realm:, ..)) ->
+      connection_world.looked(session:, now:, holder:, row:, realm:, outcome:)
     Waiting(holder:, on: Asked(character:, ..)) ->
       case option.then(character.asking, character_ask.saved_then) {
         Some(_) ->

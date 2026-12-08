@@ -23,6 +23,7 @@ import genesis_prime/connection/intent
 import genesis_prime/data/message/action_set_save.{ActionSetSave}
 import genesis_prime/data/message/action_set_tier_change.{ActionSetTierChange}
 import genesis_prime/data/message/bit_stream
+import genesis_prime/data/message/character_info_request.{CharacterInfoRequest}
 import genesis_prime/data/message/dialog_responses_shown.{DialogResponsesShown}
 import genesis_prime/data/message/interaction_request.{InteractionRequest}
 import genesis_prime/data/message/item_delete.{ItemDelete}
@@ -96,6 +97,7 @@ fn rows() -> List(Row) {
       tier_changes: [ActionSetTierChange(spell4_base_id: 1, tier: 2)],
       amp_ids: [5],
     )
+  let asked = CharacterInfoRequest(kind: 3, realm: 1, character_id: 77)
   [
     Row(
       0x01C3,
@@ -287,6 +289,13 @@ fn rows() -> List(Row) {
       ),
       Refused,
       "0x0857, learn tradeskill 13 and drop 12",
+    ),
+    Row(
+      0x0597,
+      bit_stream.must(asked, character_info_request.encode),
+      character.Info(asked:),
+      Refused,
+      "0x0597, a request for the info of character 77 of realm 1",
     ),
   ]
 }

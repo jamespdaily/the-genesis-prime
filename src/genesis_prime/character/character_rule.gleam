@@ -89,6 +89,7 @@ import genesis_prime/character/chat/dev_command
 import genesis_prime/character/experience.{
   type Credited, Credited, GainSent, LevelRose, Progress,
 }
+import genesis_prime/character/info/info
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/interaction
 import genesis_prime/character/item/currency
@@ -112,6 +113,7 @@ import genesis_prime/character/vendor/vendor_purchase
 import genesis_prime/character/vendor/vendor_sale
 import genesis_prime/character/vendor/vendor_trade
 import genesis_prime/data/message/action_set_save.{type ActionSetSave}
+import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/character_info_request
 import genesis_prime/data/message/disconnect_reason.{
   type DisconnectReason, LostUserServer,
@@ -271,9 +273,9 @@ pub type Out {
   /// entry's and the camp's. Never a `Send` (a frame goes to the link), a `TellSay` (it goes to
   /// the unit as `Say`) or a `RunCommand` (it is `RunCommand` here).
   Chatted(effect: chat.Effect)
-  /// The host reads whether the character of `row`, of the realm `realm` the client asked in, is
-  /// online (the registry's name lookup) and answers `Presence`: the 0x0599 is written then. It
-  /// ends the step.
+  /// The host asks the directory whether the character of `row`, of the realm `realm` the client
+  /// asked in, is online (`AskPresence`: the registry's group of the row's folded name) and takes
+  /// the answer as `Presence`: the 0x0599 is written then. It ends the step.
   Online(row: store.CharacterInfo, realm: Int)
   /// A development command line the tables allow, to be run by the host after what came
   /// before it; always the last out of its step.
@@ -944,33 +946,96 @@ fn read_bind(
   }
 }
 
-/// The client asked who the character `asked.character_id` of `asked.realm` is: the store is
-/// asked for its row, and `read_info` writes the answer.
+/// The client asked who the character `asked.character_id` of `asked.realm` is. A realm that is
+/// not this server's holds no such character here: it is answered not found with no ask. Any
+/// other request asks the store for the row, and `read_info` writes the answer. Every kind is
+/// answered alike (`opcode.0x599`).
 fn info_asked(
   state state: State,
-  asked _asked: character_info_request.CharacterInfoRequest,
-  own_realm _own_realm: Int,
+  asked asked: character_info_request.CharacterInfoRequest,
+  own_realm own_realm: Int,
 ) -> #(State, List(Out)) {
-  #(state, [])
+  case asked.realm == own_realm {
+    False -> writing(state:, frames: [info.not_found(asked:)])
+    True ->
+      asks_items(
+        state:,
+        request: store.Info(
+          request: store.ReadInfo(character_id: store.character_id(
+            number: asked.character_id,
+          )),
+        ),
+        kind: character_ask.Informing(asked:),
+      )
+  }
 }
 
-/// The store's answer of a character's row, read for the info request.
+/// The store's answer of a character's row, read for the info request. The ask ends here. A row
+/// found is looked up in the registry (`Online`), and `presence_read` writes the answer; a row
+/// that is not found is answered not found at once, and a row whose name the answer cannot hold
+/// is not cut: it is answered not found too, and the row is logged.
 fn read_info(
   state state: State,
-  kind _kind: character_ask.Kind,
-  answer _answer: store.InfoAnswer,
+  kind kind: character_ask.Kind,
+  answer answer: store.InfoAnswer,
 ) -> #(State, List(Out)) {
-  #(state, [])
+  case kind {
+    character_ask.Informing(asked:) -> info_read(state:, asked:, answer:)
+    character_ask.TurningIn(..)
+    | character_ask.SavingPlace(..)
+    | character_ask.MovingItem(..)
+    | character_ask.Buying(..)
+    | character_ask.Selling(..)
+    | character_ask.Granting(..)
+    | character_ask.Spending(..)
+    | character_ask.Learning(..)
+    | character_ask.Tradeskilling(..)
+    | character_ask.Binding(..)
+    | character_ask.Summoning(..)
+    | character_ask.LeavingMap(..)
+    | character_ask.Loading
+    | character_ask.Joining ->
+      panic as "the table reads an answer of a lookup only for a lookup"
+  }
+}
+
+/// The store's answer of the lookup of `asked`.
+fn info_read(
+  state state: State,
+  asked asked: character_info_request.CharacterInfoRequest,
+  answer answer: store.InfoAnswer,
+) -> #(State, List(Out)) {
+  case answer {
+    store.InfoNotFound -> writing(state:, frames: [info.not_found(asked:)])
+    store.InfoFound(info: row) ->
+      case list.length(bit_stream.utf16_units(row.name)) > info.name_limit {
+        True -> {
+          let #(state, outs) = writing(state:, frames: [info.not_found(asked:)])
+          #(state, [
+            Log(
+              level: LogWarning,
+              text: "the character info lookup: the name of character "
+                <> int.to_string(store.character_id_number(row.character_id))
+                <> " is over "
+                <> int.to_string(info.name_limit)
+                <> " units and is not sent",
+            ),
+            ..outs
+          ])
+        }
+        False -> #(state, [Online(row:, realm: asked.realm)])
+      }
+  }
 }
 
 /// The shell read whether the character of `row` is online: the 0x0599 is written.
 fn presence_read(
   state state: State,
-  row _row: store.CharacterInfo,
-  realm _realm: Int,
-  online _online: Bool,
+  row row: store.CharacterInfo,
+  realm realm: Int,
+  online online: Bool,
 ) -> #(State, List(Out)) {
-  #(state, [])
+  writing(state:, frames: [info.answer(row:, realm:, online:)])
 }
 
 /// A `!summon` that started no creature: one system line "not summoned: " and the reason, the

@@ -11,10 +11,11 @@ import genesis_prime/platform/socket/exchange.{
 import genesis_prime/platform/step/step.{type Address, type Now}
 import genesis_prime/shared/chat/chat_tell.{type Tell as ChatTell}
 import genesis_prime/unit/exchange.{
-  type Message, type PlayerTell, type Request, Answer, AskMap, AskMapRun, Change,
-  Event, SentByChat, Strike, TellBroadcast, TellChat, TellCreature, TellLanding,
-  TellLifeChanged, TellMove, TellMoved, TellReady, TellReleased, TellSay,
-  TellSnapshot, TellStealthChanged, TellUnit, TellVisibilityChanged,
+  type Message, type PlayerTell, type Request, Answer, AskMap, AskMapRun,
+  AskPresence, Change, Event, SentByChat, Strike, TellBroadcast, TellChat,
+  TellCreature, TellLanding, TellLifeChanged, TellMove, TellMoved, TellReady,
+  TellReleased, TellSay, TellSnapshot, TellStealthChanged, TellUnit,
+  TellVisibilityChanged,
 }
 import genesis_prime/unit/mail.{type Mail}
 import genesis_prime/unit/message.{type HostTold}
@@ -38,6 +39,7 @@ pub fn kind_of(request request: Request) -> RequestKind {
       MapJoinKind(map:, join:)
     AskGame(AskMap(..))
     | AskGame(AskMapRun(..))
+    | AskGame(AskPresence(..))
     | AskGame(TellMove(..))
     | AskGame(TellMoved(..))
     | AskGame(TellReady(..))

@@ -1873,8 +1873,9 @@ pub fn mapped_logging(
     | connection_exchange.AskGame(exchange.TellLanding(..))
     | connection_exchange.AskGame(exchange.TellSay(..))
     | connection_exchange.AskGame(exchange.TellUnit(..))
-    | AskGame(TellChat(..)) ->
-      panic as "the step ends in an ask of the map: a store, hand-off or Sessions ask, or a tell, is none"
+    | AskGame(TellChat(..))
+    | connection_exchange.AskGame(exchange.AskPresence(..)) ->
+      panic as "the step ends in an ask of the map: a store, hand-off or Sessions ask, the registry's presence ask, or a tell, is none"
   }
   let #(map_state, mapped) =
     map_started(

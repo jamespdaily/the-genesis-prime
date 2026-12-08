@@ -9,7 +9,7 @@
 //// the frame inside 0x038C                    ─▶ route(stage, InsideWorldMessage, id)
 ////                                                 ─▶ Movement, Camp, Chat, Cast,
 ////                                                    Activation, Binding, Recall, Shortcut, UnitActivation, ItemUse, Life, Innate, LevelUp, Dash, DashPress, Sprint, LimitedActionSet, Interaction, Quest,
-////                                                    QuestTurnIn, Inventory, VendorPurchase, VendorBuyback, VendorSale, VendorSellJunk, TradeskillLearn or Dropped
+////                                                    QuestTurnIn, Inventory, VendorPurchase, VendorBuyback, VendorSale, VendorSellJunk, TradeskillLearn, Info or Dropped
 //// a message with no row, or one not taken at the stage ─▶ Error(Nil): the rule logs it as unhandled
 //// ```
 ////
@@ -45,6 +45,7 @@ import genesis_prime/data/message/cast_ability
 import genesis_prime/data/message/cast_activate
 import genesis_prime/data/message/cast_bind_point
 import genesis_prime/data/message/cast_objective_ability
+import genesis_prime/data/message/character_info_request
 import genesis_prime/data/message/character_select_start
 import genesis_prime/data/message/choose_resurrection
 import genesis_prime/data/message/client_activate_unit
@@ -184,6 +185,9 @@ pub type Feature {
   /// The player's learn of a tradeskill from the open trainer window, 0x0857
   /// (genesis_prime/character/tradeskill/tradeskill_trainer).
   TradeskillLearn
+  /// The client's request for a character's name, faction, class, path, level and online
+  /// state, 0x0597 (genesis_prime/character/info/info).
+  Info
   /// A report or request taken and dropped (genesis_prime/link/dropped).
   Dropped
 }
@@ -603,6 +607,14 @@ const table = [
     tradeskill_learn_message.message_id,
     InsideWorldMessage,
     TradeskillLearn,
+    Character,
+    [],
+    [AtWorld],
+  ),
+  Row(
+    character_info_request.message_id,
+    InsideWorldMessage,
+    Info,
     Character,
     [],
     [AtWorld],

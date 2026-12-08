@@ -37,7 +37,8 @@
 ////   (genesis_prime/character/chat/dev_command, a server choice).
 //// - A format of type 12 to 15 is unreadable: the connection ends (`0x140085ca0`).
 //// - No timer: every whisper path ends in `Heard`, `NotHeard` or `WatchEnded`.
-//// - No chat flow sends player-info 0x597, 0x598 or 0x599 (`chat.name_lookup`).
+//// - No chat line makes the client ask for a name (`chat.name_lookup`); the 0x597 it sends for a
+////   name is answered by the character info flow (genesis_prime/character/info/info), not here.
 
 import genesis_prime/character/character_name
 import genesis_prime/character/chat/dev_command

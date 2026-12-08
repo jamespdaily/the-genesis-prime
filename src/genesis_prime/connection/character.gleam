@@ -13,7 +13,8 @@
 ////   MovesItemExpiry     ─▶ the item expiry timer started or cancelled
 ////   Breaks              ─▶ the connection ends with the error line and nothing written to the client
 ////   Draw(n)             ─▶ n bytes of the connection's stream ─▶ `Drawn`, which ends the step
-////   Online(row)         ─▶ the registry's lookup of the row's name ─▶ `Presence`, which ends the step
+////   Online(row, realm)  ─▶ the connection waits (`Looking`) while the directory reads whether the row's
+////                          name is in the registry's group (`AskPresence`) ─▶ `Presence`, which ends the step
 ////   Ask(request, kind)  ─▶ the connection waits for the answer (a status for the kind: TurningIn, SavingPlace, MovingItem, Buying, Selling, Granting, Spending)
 ////   AskMap(message, kind) ─▶ the connection waits for the map's answer (Summoning, LeavingMap)
 ////   CancelsStayTimers   ─▶ the character's four timers cancelled
@@ -50,6 +51,7 @@ import genesis_prime/platform/socket/exchange.{Continue, Done} as connection_exc
 import genesis_prime/platform/step/step.{
   type Now, type WatchId, OwnEffect, StartTimer,
 }
+import genesis_prime/platform/store/store
 import genesis_prime/shared/chat/chat_tell
 import genesis_prime/shared/player/place_save
 import genesis_prime/unit/exchange.{type Handled}
@@ -304,7 +306,8 @@ pub fn ask_outcome(
       character_ask.Answered(answer:)
     step.Answer(connection_exchange.FromGame(exchange.FromMap(answer))) ->
       character_ask.Mapped(answer:)
-    step.Answer(connection_exchange.FromHandOff(..))
+    step.Answer(connection_exchange.FromGame(exchange.FromPresence(..)))
+    | step.Answer(connection_exchange.FromHandOff(..))
     | step.Answer(connection_exchange.FromSessions(..)) ->
       character_ask.Misdirected
     step.NotRunning -> character_ask.NotRunning
@@ -321,10 +324,36 @@ pub fn answered_step(
   now now: Now,
   outcome outcome: step.Outcome(exchange.Answer),
 ) -> connection_chat.Taken {
-  // The player is in the world while the character takes the answer, so what the answer changes
-  // reaches the session (`with_entered` leaves an ask's status as it is); an end of the
-  // connection keeps the status of the ask, which saves nothing more.
-  let in_world = case
+  stepped(
+    session: in_world(session:),
+    original: session,
+    now:,
+    message: character_message.Answered(outcome: ask_outcome(outcome:)),
+  )
+}
+
+/// The registry's answer of whether the character of `row` is online, taken by the character
+/// that asked for the lookup (`Presence`): it writes the answer for `realm`.
+pub fn presence_step(
+  session session: Session,
+  now now: Now,
+  row row: store.CharacterInfo,
+  realm realm: Int,
+  online online: Bool,
+) -> connection_chat.Taken {
+  stepped(
+    session: in_world(session:),
+    original: session,
+    now:,
+    message: character_message.Presence(row:, realm:, online:),
+  )
+}
+
+/// The session with the player in the world while the character takes an answer, so what the
+/// answer changes reaches the session (`with_entered` leaves an ask's status as it is); an end of
+/// the connection keeps the status of the ask, which saves nothing more.
+fn in_world(session session: Session) -> Session {
+  case
     option.then(connection_state.holder_of(session.status), fn(holder) {
       connection_state.in_world(session.status, holder:)
     })
@@ -332,12 +361,6 @@ pub fn answered_step(
     Some(status) -> Session(..session, status:)
     None -> session
   }
-  stepped(
-    session: in_world,
-    original: session,
-    now:,
-    message: character_message.Answered(outcome: ask_outcome(outcome:)),
-  )
 }
 
 fn carried_out(
@@ -471,8 +494,32 @@ fn carried_out(
           )
         }
       }
-    [character_rule.Online(..), ..] ->
-      panic as "not built: the registry's answer of whether a character is online"
+    [character_rule.Online(row:, realm:), ..rest] ->
+      case rest, connection_state.holder_of(session.status) {
+        [_, ..], _ -> panic as "the character decided outputs after its lookup"
+        [], None ->
+          panic as "the character looks a character up while the player is in the world"
+        [], Some(holder) ->
+          case
+            connection_state.character_of(session.status),
+            connection_state.entered_of(session.status)
+          {
+            Some(character), Some(entered) ->
+              connection_chat.Taken(connection_state.looking(
+                session:,
+                now:,
+                holder:,
+                character:,
+                entered:,
+                row:,
+                realm:,
+                before: written,
+                within_ms: connection_state.ask_deadline_ms(session:, now:),
+              ))
+            _, _ ->
+              panic as "the character looks a character up while the player is in the world"
+          }
+      }
     [Ask(request:, ..), ..rest] ->
       case rest, connection_state.holder_of(session.status) {
         [_, ..], _ -> panic as "the character decided outputs after its ask"
