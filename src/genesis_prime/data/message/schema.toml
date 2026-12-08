@@ -3901,6 +3901,17 @@ fields = [
 ]
 
 [[message]]
+id = 0x00AF
+name = "achievement_update"
+direction = "server_to_client"
+evidence = "opcode.0xaf"
+summary = "the change of the character's achievement entries: the client sets each entry's two words and completion time whole, or deletes the entry when `remove` is 1; a nonzero completion time raises AchievementGranted and adds the points, each time it is sent, and unlike 0x00AE the handler raises the update events and may show the toast (0x140643f00)"
+fields = [
+  { name = "remove", kind = "unsigned", bits = 1, evidence = "opcode.0xaf", named_by = "opcode.0xaf" },
+  { name = "entries", kind = "array", count_bits = 32, element = "achievement_entry", evidence = "opcode.0xaf", named_by = "opcode.0xaf" },
+]
+
+[[message]]
 id = 0x03BE
 name = "friendship_list"
 direction = "server_to_client"

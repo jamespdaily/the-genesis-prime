@@ -771,8 +771,10 @@ pub type ItemsRequest {
   /// set to its `after` only while the character holds exactly its `held` (as `SetCurrency`
   /// does) and each standing of `reputations` set to its value (the totals after the
   /// turn-in's gains) and each account currency of `account_currencies` raised by its
-  /// amount, once the save and the rewards have changed their rows. Answered by `TurnedIn`
-  /// with the credits held after, the rows made and the account totals after.
+  /// amount, once the save and the rewards have changed their rows, and each entry of
+  /// `achievements` stored whole as `SaveAchievements` stores it (a row that already holds its
+  /// words is left as it is). Answered by `TurnedIn` with the credits held after, the rows made
+  /// and the account totals after.
   TurnInQuest(
     account_id: AccountId,
     character_id: CharacterId,

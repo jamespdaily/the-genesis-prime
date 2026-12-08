@@ -223,6 +223,34 @@ pub fn earned(
   )
 }
 
+/// The entries a character holds once `changes` are saved: each change replaces the entry of its
+/// achievement whole, or joins the others, and the list stays in ascending achievement id.
+pub fn applied(
+  held held: List(store.HeldAchievement),
+  changes changes: List(store.HeldAchievement),
+) -> List(store.HeldAchievement) {
+  let changed = list.map(changes, fn(entry) { entry.achievement_id })
+  list.filter(held, fn(entry) { !list.contains(changed, entry.achievement_id) })
+  |> list.append(changes)
+  |> list.sort(fn(a, b) { int.compare(a.achievement_id, b.achievement_id) })
+}
+
+/// A sentence that says which tick the gate held back because it could not read a prerequisite,
+/// for the log.
+pub fn describe(unread unread: Unread) -> String {
+  let reason = case unread.failure {
+    quest.PrerequisiteUnread(gap:) -> quest.describe_gap(gap:)
+    quest.PrerequisiteBroken(error:) -> quest.describe(error:)
+    quest.PrerequisiteUnmet -> "it is not met"
+  }
+  "the type 6 achievement "
+  <> int.to_string(unread.achievement_id)
+  <> " is not ticked, because its prerequisite "
+  <> int.to_string(unread.prerequisite_id)
+  <> " cannot be read: "
+  <> reason
+}
+
 /// What one achievement's slots that the quest names change, if anything, and the prerequisites
 /// the gate could not read.
 type Ticked {

@@ -18,6 +18,7 @@ import genesis_prime/data/message/account_currency_list.{
 import genesis_prime/data/message/account_currency_set.{type AccountCurrencySet}
 import genesis_prime/data/message/account_entitlements.{type AccountEntitlements}
 import genesis_prime/data/message/achievement_list.{type AchievementList}
+import genesis_prime/data/message/achievement_update.{type AchievementUpdate}
 import genesis_prime/data/message/action_set.{type ActionSet}
 import genesis_prime/data/message/action_set_amps.{type ActionSetAmps}
 import genesis_prime/data/message/action_set_saved.{type ActionSetSaved}
@@ -299,6 +300,7 @@ pub type ServerMessage {
   TradeskillUpdate(message: TradeskillUpdate)
   ProfessionsList(message: ProfessionsList)
   AchievementList(message: AchievementList)
+  AchievementUpdate(message: AchievementUpdate)
   FriendshipList(message: FriendshipList)
   FriendshipStatus(message: FriendshipStatus)
   RewardTracksReload(message: RewardTracksReload)
@@ -626,6 +628,8 @@ pub fn decode(
       decoded(body, message_id, professions_list.decode, ProfessionsList)
     0x00AE ->
       decoded(body, message_id, achievement_list.decode, AchievementList)
+    0x00AF ->
+      decoded(body, message_id, achievement_update.decode, AchievementUpdate)
     0x03BE -> decoded(body, message_id, friendship_list.decode, FriendshipList)
     0x03A6 ->
       decoded(body, message_id, friendship_status.decode, FriendshipStatus)
@@ -769,6 +773,7 @@ pub fn name(message: ServerMessage) -> String {
     TradeskillUpdate(..) -> "tradeskill_update"
     ProfessionsList(..) -> "professions_list"
     AchievementList(..) -> "achievement_list"
+    AchievementUpdate(..) -> "achievement_update"
     FriendshipList(..) -> "friendship_list"
     FriendshipStatus(..) -> "friendship_status"
     RewardTracksReload(..) -> "reward_tracks_reload"
