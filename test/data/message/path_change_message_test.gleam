@@ -9,6 +9,9 @@
 //// - `opcode.0x6bd`, writer 0x14007edf0: the path in 3 bits.
 //// - `opcode.0x6be`, reader 0x14008d500: the result in 8 bits, then the unlocked paths in 4 bits,
 ////   bit n for path n.
+//// No recording holds a vector for any of the four: none of 739 recording folders (738 sittings
+//// of this server and the one folder of test/wire_recording) has a frame of 0x06B2, 0x06B3, 0x06BD
+//// or 0x06BE, so the client's writers and readers above are the only evidence.
 //// The bit stream puts a field from the lowest bit up (`message_support.packed`), so the bodies
 //// below are the widths of the client's code in its order, and a few are written byte by byte, so
 //// their bytes owe nothing to the codec under test.
