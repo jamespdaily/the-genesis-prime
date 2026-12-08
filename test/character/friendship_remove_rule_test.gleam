@@ -86,15 +86,6 @@ fn request_of(via via: Via, row row: support.Row) -> friendship.Request {
   support.request(name: name_of(via:), row:, note: "")
 }
 
-/// The result for a pair not held, a marked guess: "Player not a Rival" for a rival,
-/// "Player not Ignored" for an ignore.
-fn not_held_result(row row: support.Row) -> Int {
-  case row.mark {
-    friendship.Ignore -> not_ignored
-    friendship.Rival -> not_rival
-  }
-}
-
 /// The entries the character holds: an ignore, a rival, a friend, a friend and rival, and an
 /// account friend, each about a character of its own.
 fn held_entries() -> List(store.HeldFriendship) {
@@ -164,22 +155,15 @@ fn finding(
   name name: String,
   realm_name realm_name: String,
 ) -> State {
-  let #(held, outs) =
-    support.taken_asked(
-      state:,
-      rules:,
-      asked: support.remove_by_name(name:, realm_name:, number: row.number),
-      own_realm: support.realm(),
-    )
   let request = support.request(name:, row:, note: "")
-  assert outs == [support.the_removal_find(request:)]
-    as "a removal that passes the checks asks the store to find the name, and nothing else"
-  assert held.asking
-    == Some(character_ask.Finding(then: friendship.RemoveAs(request:)))
-    as "the character holds the find as the ask in flight"
-  assert held.friendships == state.friendships
-    as "nothing is removed before the store answers"
-  held
+  support.asked_to_find(
+    state:,
+    rules:,
+    asked: support.remove_by_name(name:, realm_name:, number: row.number),
+    request:,
+    then: friendship.RemoveAs(request:),
+    what: "a removal",
+  )
 }
 
 /// The character after the rule matched the held `entry` for a removal of `row`'s kind `via`
@@ -215,30 +199,6 @@ fn removing(
   assert held.friendships == state.friendships
     as "the entry stays listed until the store answers"
   held
-}
-
-/// A removal the rule refuses as a pair not held: the result of the kind carrying the name as
-/// the removal names it, no ask, no change to the held list, and the ask in flight ended.
-fn refused_as_not_held(
-  before before: State,
-  after after: State,
-  outs outs: List(Out),
-  via via: Via,
-  row row: support.Row,
-  as_well as_well: String,
-) -> Nil {
-  assert support.results_of(outs:) == [#(name_of(via:), not_held_result(row:))]
-    as {
-      as_well
-      <> ": one 0x03C4 of 22 (rival) or 23 (ignore), a marked guess, with the name as the removal sent it"
-    }
-  assert driver.written_ids(outs:) == [0x03C4]
-    as { as_well <> ": and nothing else is written: no 0x03C3" }
-  assert support.asks_of(outs:) == []
-    as { as_well <> ": nothing is asked of the store" }
-  assert after.asking == None as { as_well <> ": the ask in flight is ended" }
-  assert after.friendships == before.friendships
-    as { as_well <> ": the held list is as it was" }
 }
 
 /// The held list without the entry.
@@ -383,12 +343,12 @@ pub fn friendship_remove_rule_a_pair_not_held_gives_22_or_23_test() -> Nil {
       let #(what, via, other) = each
       let as_well = what <> ", kind " <> int.to_string(row.number)
       let #(done, outs) = matched(state:, rules:, via:, row:, other:)
-      refused_as_not_held(
+      support.refused_with(
         before: state,
         after: done,
         outs:,
-        via:,
-        row:,
+        name: name_of(via:),
+        result: support.by_mark(row:, ignore: not_ignored, rival: not_rival),
         as_well:,
       )
     })
@@ -410,12 +370,12 @@ pub fn friendship_remove_rule_an_entry_of_the_other_kind_is_not_removed_test() -
       let entry = entry_of_type(number: support.other_row(row:).number)
       let #(done, outs) =
         matched(state:, rules:, via:, row:, other: entry.other_character_id)
-      refused_as_not_held(
+      support.refused_with(
         before: state,
         after: done,
         outs:,
-        via:,
-        row:,
+        name: name_of(via:),
+        result: support.by_mark(row:, ignore: not_ignored, rival: not_rival),
         as_well:,
       )
     })

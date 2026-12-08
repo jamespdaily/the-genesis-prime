@@ -382,6 +382,18 @@ pub fn keyed_message(
   game_client.client_bytes(message_id:, body:, cipher: keyed())
 }
 
+/// A 0x038C carrying the world message `message_id` with this body, at the kind the client sends
+/// the id through (`game_client.world_message_body`), under the session key.
+pub fn keyed_world_message(
+  message_id message_id: Int,
+  body body: BitArray,
+) -> BitArray {
+  keyed_message(
+    message_id: 0x038C,
+    body: game_client.world_message_body(message_id:, body:),
+  )
+}
+
 pub fn select_start() -> BitArray {
   keyed_message(message_id: 0x07E0, body: <<>>)
 }

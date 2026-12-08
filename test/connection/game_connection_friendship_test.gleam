@@ -23,7 +23,6 @@
 ////   nothing, ends with reason 8 after the place is saved, and the next login loads the rows
 ////   (`game_connection_schematic_test`).
 
-import bots/game_client
 import character/world_entry_support
 import connection/game_connection_dev_command_store_support as store_support
 import genesis_prime/character/character_name
@@ -401,12 +400,9 @@ pub fn game_connection_friendship_one_at_a_time_test() -> Nil {
 
 /// A 0x038C of kind 11 carrying 0x03B4 with this body, under the session key.
 fn request_with_body(body body: BitArray) -> BitArray {
-  support.keyed_message(
-    message_id: 0x038C,
-    body: game_client.world_message_body(
-      message_id: friendship_add_request.message_id,
-      body:,
-    ),
+  support.keyed_world_message(
+    message_id: friendship_add_request.message_id,
+    body:,
   )
 }
 

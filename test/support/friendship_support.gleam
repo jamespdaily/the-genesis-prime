@@ -9,7 +9,6 @@
 //// from the tests' own choices, which each test names.
 
 import bots/bot_frames
-import bots/game_client
 import character/character_loot_support
 import character/world_entry_support
 import genesis_prime/character/character.{type State}
@@ -39,6 +38,7 @@ import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store
 import gleam/int
 import gleam/list
+import gleam/option.{None, Some}
 import support/character_rule_driver_support as driver
 import support/game_connection_support
 
@@ -127,12 +127,7 @@ pub fn taken(
   message message: FriendshipAddRequest,
   own_realm own_realm: Int,
 ) -> #(State, List(Out)) {
-  taken_asked(
-    state:,
-    rules:,
-    asked: friendship.AddByName(message:),
-    own_realm:,
-  )
+  taken_asked(state:, rules:, asked: friendship.AddByName(message:), own_realm:)
 }
 
 /// The rule's step on the client's request `asked`, on a server of the realm id `own_realm`.
@@ -157,13 +152,11 @@ pub fn remove_by_identity(
   character_id character_id: Int,
   number number: Int,
 ) -> friendship.Asked {
-  friendship.RemoveByIdentity(
-    message: FriendshipRemoveByIdentity(
-      realm_id:,
-      character_id:,
-      friendship_type: number,
-    ),
-  )
+  friendship.RemoveByIdentity(message: FriendshipRemoveByIdentity(
+    realm_id:,
+    character_id:,
+    friendship_type: number,
+  ))
 }
 
 /// The client's 0x03C2 for the entry of the type `number` about the character `name` of the
@@ -173,13 +166,39 @@ pub fn remove_by_name(
   realm_name realm_name: String,
   number number: Int,
 ) -> friendship.Asked {
-  friendship.RemoveByName(
-    message: FriendshipRemoveByName(
-      name:,
-      realm_name:,
-      friendship_type: number,
-    ),
-  )
+  friendship.RemoveByName(message: FriendshipRemoveByName(
+    name:,
+    realm_name:,
+    friendship_type: number,
+  ))
+}
+
+/// The value for the row's kind: `ignore` for an Ignore, `rival` for a Rival.
+pub fn by_mark(row row: Row, ignore ignore: a, rival rival: a) -> a {
+  case row.mark {
+    friendship.Ignore -> ignore
+    friendship.Rival -> rival
+  }
+}
+
+/// A refusal as the character sees it: the result `result` carrying `name` as the client sent
+/// it, no ask, no change to the held list, and the ask in flight ended.
+pub fn refused_with(
+  before before: State,
+  after after: State,
+  outs outs: List(Out),
+  name name: String,
+  result result: Int,
+  as_well as_well: String,
+) -> Nil {
+  assert results_of(outs:) == [#(name, result)]
+    as { as_well <> ": one 0x03C4 with the result and the name as sent" }
+  assert driver.written_ids(outs:) == [0x03C4]
+    as { as_well <> ": and nothing else is written" }
+  assert asks_of(outs:) == [] as { as_well <> ": nothing more is asked" }
+  assert after.asking == None as { as_well <> ": the ask in flight is ended" }
+  assert after.friendships == before.friendships
+    as { as_well <> ": the held list is as it was" }
 }
 
 /// The rule's step on the store's answer of the ask it made.
@@ -208,6 +227,30 @@ pub fn the_find(request request: friendship.Request) -> Out {
 /// `Finding`.
 pub fn the_removal_find(request request: friendship.Request) -> Out {
   find_ask(request:, then: friendship.RemoveAs(request:))
+}
+
+/// The character after the rule took the request `asked` and asked the store to find the name
+/// of `request`, which the step must do and nothing else. `what` names the request in the failure
+/// text.
+pub fn asked_to_find(
+  state state: State,
+  rules rules: Rules,
+  asked asked: friendship.Asked,
+  request request: friendship.Request,
+  then then: friendship.Then,
+  what what: String,
+) -> State {
+  let #(held, outs) = taken_asked(state:, rules:, asked:, own_realm: realm())
+  assert outs == [find_ask(request:, then:)]
+    as {
+      what
+      <> " that passes the checks asks the store to find the name, and nothing else"
+    }
+  assert held.asking == Some(character_ask.Finding(then:))
+    as "the character holds the find as the ask in flight"
+  assert held.friendships == state.friendships
+    as "the held list is as it was until the store answers"
+  held
 }
 
 fn find_ask(
@@ -456,18 +499,9 @@ pub fn listed_as(
 pub fn client_bytes(message message: FriendshipAddRequest) -> BitArray {
   let assert Ok(body) = friendship_add_request.encode(message)
     as "the request encodes"
-  world_bytes(message_id: friendship_add_request.message_id, body:)
-}
-
-/// A 0x038C carrying the world message `message_id` with this body, at the kind the client sends
-/// the id through (`game_client.world_send_kind`), under the session key.
-fn world_bytes(
-  message_id message_id: Int,
-  body body: BitArray,
-) -> BitArray {
-  game_connection_support.keyed_message(
-    message_id: 0x038C,
-    body: game_client.world_message_body(message_id:, body:),
+  game_connection_support.keyed_world_message(
+    message_id: friendship_add_request.message_id,
+    body:,
   )
 }
 
@@ -485,7 +519,10 @@ pub fn remove_by_identity_bytes(
       friendship_type: number,
     ))
     as "the request encodes"
-  world_bytes(message_id: friendship_remove_by_identity.message_id, body:)
+  game_connection_support.keyed_world_message(
+    message_id: friendship_remove_by_identity.message_id,
+    body:,
+  )
 }
 
 /// The bytes the client sends for the removal by name (0x03C2) of the entry of the type `number`
@@ -502,7 +539,10 @@ pub fn remove_by_name_bytes(
       friendship_type: number,
     ))
     as "the request encodes"
-  world_bytes(message_id: friendship_remove_by_name.message_id, body:)
+  game_connection_support.keyed_world_message(
+    message_id: friendship_remove_by_name.message_id,
+    body:,
+  )
 }
 
 /// The add of `name` as the client sends it for a click in the context menu: an empty realm, the

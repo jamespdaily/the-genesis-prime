@@ -70,22 +70,6 @@ const cannot_invite_self = 29
 /// (`GameFormula.friend_list_limit`).
 const list_limit = 100
 
-/// The result for a list that is full of the row's kind.
-fn full_result(row row: support.Row) -> Int {
-  case row.mark {
-    friendship.Ignore -> max_ignored
-    friendship.Rival -> max_rivals
-  }
-}
-
-/// The result for an entry of the row's kind already held.
-fn already_result(row row: support.Row) -> Int {
-  case row.mark {
-    friendship.Ignore -> already_ignored
-    friendship.Rival -> already_rival
-  }
-}
-
 /// The character after the rule took the add and asked the store to find the name, which the step
 /// must do and nothing else.
 fn finding(
@@ -96,22 +80,20 @@ fn finding(
   realm_name realm_name: String,
   note note: String,
 ) -> State {
-  let #(held, outs) =
-    support.taken(
-      state:,
-      rules:,
-      message: support.message(name:, realm_name:, number: row.number, note:),
-      own_realm: support.realm(),
-    )
   let request = support.request(name:, row:, note:)
-  assert outs == [support.the_find(request:)]
-    as "an add that passes the checks asks the store to find the name, and nothing else"
-  assert held.asking
-    == Some(character_ask.Finding(then: friendship.AddAs(request:)))
-    as "the character holds the find as the ask in flight"
-  assert held.friendships == state.friendships
-    as "nothing is listed before the store answers"
-  held
+  support.asked_to_find(
+    state:,
+    rules:,
+    asked: friendship.AddByName(message: support.message(
+      name:,
+      realm_name:,
+      number: row.number,
+      note:,
+    )),
+    request:,
+    then: friendship.AddAs(request:),
+    what: "an add",
+  )
 }
 
 /// The rule's step on the store's answer to the find of the name the client sent in an empty
@@ -185,26 +167,6 @@ fn retyping(
     )
     as "the character holds the retype as the ask in flight"
   held
-}
-
-/// A refusal of the add as the character sees it: the result `result` carrying the name as sent,
-/// no ask, no change to the held list, and the ask in flight ended.
-fn refused_with(
-  before before: State,
-  after after: State,
-  outs outs: List(Out),
-  result result: Int,
-  as_well as_well: String,
-) -> Nil {
-  assert support.results_of(outs:) == [#(sent_name, result)]
-    as { as_well <> ": one 0x03C4 with the result and the name as sent" }
-  assert driver.written_ids(outs:) == [0x03C4]
-    as { as_well <> ": and nothing else is written" }
-  assert support.asks_of(outs:) == []
-    as { as_well <> ": nothing more is asked" }
-  assert after.asking == None as { as_well <> ": the ask in flight is ended" }
-  assert after.friendships == before.friendships
-    as { as_well <> ": the held list is as it was" }
 }
 
 // ---- 1. the find ----
@@ -367,10 +329,11 @@ pub fn friendship_rule_note_past_the_rule_gives_10_test() -> Nil {
           ),
           own_realm: support.realm(),
         )
-      refused_with(
+      support.refused_with(
         before: state,
         after: done,
         outs:,
+        name: sent_name,
         result: invalid_note,
         as_well: what,
       )
@@ -448,10 +411,11 @@ pub fn friendship_rule_foreign_realm_gives_1_test() -> Nil {
           ),
           own_realm: support.realm(),
         )
-      refused_with(
+      support.refused_with(
         before: state,
         after: done,
         outs:,
+        name: sent_name,
         result: unknown_realm,
         as_well: "the realm " <> realm_name,
       )
@@ -640,10 +604,11 @@ pub fn friendship_rule_already_stored_lists_the_stored_row_test() -> Nil {
             note: "",
             answer: support.found(number: other_number, name: stored_name),
           )
-        refused_with(
+        support.refused_with(
           before: done,
           after:,
           outs: second,
+          name: sent_name,
           result: case then {
             Some(result) -> result
             None -> on_ignored
@@ -669,10 +634,11 @@ pub fn friendship_rule_unknown_name_gives_0_test() -> Nil {
         note: "",
         answer: store.CharacterNotFound,
       )
-    refused_with(
+    support.refused_with(
       before: state,
       after: done,
       outs:,
+      name: sent_name,
       result: not_found,
       as_well: "a name no character holds",
     )
@@ -694,10 +660,11 @@ pub fn friendship_rule_self_gives_29_test() -> Nil {
           name: stored_name,
         ),
       )
-    refused_with(
+    support.refused_with(
       before: state,
       after: done,
       outs:,
+      name: sent_name,
       result: cannot_invite_self,
       as_well: "the character's own name",
     )
@@ -725,11 +692,16 @@ pub fn friendship_rule_already_listed_test() -> Nil {
         note: "",
         answer: support.found(number: other_number, name: stored_name),
       )
-    refused_with(
+    support.refused_with(
       before: listed,
       after: done,
       outs:,
-      result: already_result(row:),
+      name: sent_name,
+      result: support.by_mark(
+        row:,
+        ignore: already_ignored,
+        rival: already_rival,
+      ),
       as_well: "an entry of the kind held already",
     )
   })
@@ -759,11 +731,12 @@ pub fn friendship_rule_list_full_test() -> Nil {
       )
     let #(done, outs) =
       after_the_find(state: full, rules:, row:, note: "", answer: someone)
-    refused_with(
+    support.refused_with(
       before: full,
       after: done,
       outs:,
-      result: full_result(row:),
+      name: sent_name,
+      result: support.by_mark(row:, ignore: max_ignored, rival: max_rivals),
       as_well: "100 entries of the kind",
     )
   })
@@ -821,10 +794,11 @@ pub fn friendship_rule_list_full_test() -> Nil {
       note: "",
       answer: someone,
     )
-  refused_with(
+  support.refused_with(
     before: blocked,
     after: done,
     outs:,
+    name: sent_name,
     result: max_ignored,
     as_well: "100 ignored and a listed Rival: the retype would make 101",
   )
@@ -889,10 +863,11 @@ pub fn friendship_rule_rival_on_ignored_gives_21_test() -> Nil {
       note: "",
       answer: support.found(number: other_number, name: stored_name),
     )
-  refused_with(
+  support.refused_with(
     before: listed,
     after: done,
     outs:,
+    name: sent_name,
     result: on_ignored,
     as_well: "a Rival on an ignored name",
   )
@@ -960,10 +935,11 @@ pub fn friendship_rule_refused_other_character_gives_0_test() -> Nil {
           constraint: "character_friendship_other_character_exists",
         ),
       )
-    refused_with(
+    support.refused_with(
       before: held,
       after: done,
       outs:,
+      name: sent_name,
       result: not_found,
       as_well: what <> " of a character that is gone",
     )
