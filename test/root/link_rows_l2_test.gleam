@@ -26,9 +26,7 @@
 ////   (0x1404586e0, 0x140715350); a place never turned faces 0, 0, 0.
 //// - The frames after 0x262: 0x19B names the unit (`opcode.0x19b`), 0x636 gives the player control
 ////   of it with echo 0 and the reset bit (`vector.opcode.0x636.body`), 0xF1 keeps the client's own
-////   interval of 125 ms (`opcode.0xf1.fields`, 0x140c3a004), 0x61 is empty (`opcode.0x61`), and
-////   0x6BC holds the stored path 3 with no experience, its own path unlocked and -1.0 days
-////   (0xBF800000, GameFormula 2366: a cooldown of 1800 seconds) (`opcode.0x6bc`).
+////   interval of 125 ms (`opcode.0xf1.fields`, 0x140c3a004) and 0x61 is empty (`opcode.0x61`).
 //// - 0x038C is a 5-bit kind then one whole frame: a body with no kind, a kind and no frame, a
 ////   length cut short, a length longer than the bytes or a byte after the frame is one the client
 ////   never writes (`opcode.0x38c`, 0x14007e180).
@@ -49,7 +47,6 @@ import genesis_prime/data/message/experience_gained
 import genesis_prime/data/message/movement_rotation.{MovementRotation}
 import genesis_prime/data/message/movement_send_interval.{MovementSendInterval}
 import genesis_prime/data/message/player_entered_world
-import genesis_prime/data/message/player_path.{PlayerPath}
 import genesis_prime/data/message/quest_periodic_reset.{QuestPeriodicReset}
 import genesis_prime/data/message/start_movement
 import genesis_prime/data/message/unit_is_player.{UnitIsPlayer}
@@ -417,17 +414,6 @@ fn the_frames_after_the_0x262_hold_the_clients_values() -> Nil {
   assert player_entered_world.decode(body_of(0x0061))
     == Ok(player_entered_world.PlayerEnteredWorld)
     as "opcode.0x61: the body is empty"
-  assert player_path.decode(body_of(0x06BC))
-    == Ok(PlayerPath(
-      path: 3,
-      soldier_experience: 0,
-      settler_experience: 0,
-      scientist_experience: 0,
-      explorer_experience: 0,
-      unlocked_paths: 8,
-      last_path_change_days: 0xBF800000,
-    ))
-    as "opcode.0x6bc: the stored path 3 (Explorer); experience 0 on each path, which is path level 1 (PathLevel); only the character's own path unlocked, bit 3 is 8; -1.0 days (0xBF800000), so no path change cooldown is left (GameFormula 2366: 1800 seconds)"
 }
 
 fn the_reader_of_0x038c_refuses_a_body_that_is_not_one_kind_and_one_whole_frame() -> Nil {

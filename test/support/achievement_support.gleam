@@ -1,24 +1,29 @@
-//// What the achievement tests share: type 6 achievements added to the fixture's rows, the held
-//// entries a character carries, and the askers of the two factions.
+//// What the achievement tests share: type 6 and type 5 achievements added to the fixture's rows,
+//// the held entries a character carries, and the askers of the two factions.
 ////
 //// - An added achievement is a copy of the fixture's Achievement 1059 (type 6, a quest checklist)
 ////   with the flags and the prerequisites the test names, and each of its slots a copy of the
-////   fixture's AchievementChecklist 641 with the quest, the slot's bit (its place in the list)
+////   fixture's AchievementChecklist 641 with the object, the slot's bit (its place in the list)
 ////   and the slot's own prerequisite. The ids stand in no client row: achievement ids stay below
 ////   32768 (the 15 bits of the 0xAE entry), the checklist ids are above the client's, and the
-////   quests are numbers no Quest2 row holds, so the rule is read against the rows alone.
+////   quests of a type 6 slot are numbers no Quest2 row holds, so the rule is read against the rows
+////   alone. A type 5 achievement is the same copy with the type changed, and its slots name
+////   Creature2 rows the fixture holds, since the client names a type 5 slot only through one
+////   (`0x14048c100`).
 //// - A FILETIME is the Windows tick count of a moment: the 100 ns ticks since 1601, which is
 ////   11,644,473,600,000 ms before the Unix epoch (`opcode.0xae`).
 
 import character/quest/quest_turn_in_support
-import genesis_prime/character/quest/quest.{type Asker}
+import genesis_prime/character/quest/quest.{type Asker, Asker}
 import genesis_prime/data/message/achievement_entry.{
   type AchievementEntry, AchievementEntry,
 }
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/store/store.{type HeldAchievement, HeldAchievement}
-import genesis_prime/shared/quest/prerequisite.{Factions}
+import genesis_prime/shared/player/achievement_book
+import genesis_prime/shared/quest/prerequisite.{Checker, Factions}
 import gleam/list
+import gleam/option.{Some}
 import support/fixture_tables
 import support/planted_table.{type Cell, Integer}
 
@@ -29,7 +34,13 @@ const copied_achievement = 1059
 const copied_checklist = 641
 
 /// The first id of an added checklist row: above every id of the client's table.
-const first_checklist_id = 90_000
+pub const first_checklist_id = 90_000
+
+/// The Achievement type of a checklist of quests.
+pub const quest_checklist_type = 6
+
+/// The Achievement type of a checklist of creatures.
+pub const creature_checklist_type = 5
 
 /// The prerequisite of the Dominion (a faction 166 check, `Prerequisite` 18).
 pub const dominion_only = 18
@@ -37,16 +48,18 @@ pub const dominion_only = 18
 /// The prerequisite of the Exile (a faction 167 check, `Prerequisite` 19).
 pub const exile_only = 19
 
-/// One slot of an added achievement: the quest it names and the slot's own prerequisite.
+/// One slot of an added achievement: the quest or creature it names and the slot's own
+/// prerequisite.
 pub type Slot {
-  Slot(quest_id: Int, prerequisite_id: Int)
+  Slot(object_id: Int, prerequisite_id: Int)
 }
 
-/// An achievement to add: its id, its flags, its value column, its two prerequisite columns and
-/// its slots in order (the slot at index n is the checklist bit n).
+/// An achievement to add: its id, its type, its flags, its value column, its two prerequisite
+/// columns and its slots in order (the slot at index n is the checklist bit n).
 pub type Listed {
   Listed(
     id: Int,
+    achievement_type_id: Int,
     flags: Int,
     value: Int,
     prerequisite_id: Int,
@@ -60,11 +73,22 @@ pub type Listed {
 pub fn listing(id id: Int, quests quests: List(Int)) -> Listed {
   Listed(
     id:,
+    achievement_type_id: quest_checklist_type,
     flags: 0,
     value: 0,
     prerequisite_id: 0,
     prerequisite_id_server: 0,
-    slots: list.map(quests, fn(quest_id) { Slot(quest_id:, prerequisite_id: 0) }),
+    slots: list.map(quests, fn(object_id) {
+      Slot(object_id:, prerequisite_id: 0)
+    }),
+  )
+}
+
+/// The same, a type 5 achievement whose slots name these creatures (Creature2 rows).
+pub fn creature_listing(id id: Int, creatures creatures: List(Int)) -> Listed {
+  Listed(
+    ..listing(id:, quests: creatures),
+    achievement_type_id: creature_checklist_type,
   )
 }
 
@@ -89,8 +113,21 @@ pub fn with_listed_after(
       rows: fixture_tables.rows(),
       edits: changes,
     ))
+  fixture_tables.on_rows(
+    rows: listed_rows(rows: changed, listed:),
+    reaching: [],
+    body:,
+  )
+}
+
+/// The rows with these achievements added: each an Achievement row and a checklist row to a slot,
+/// for a test that edits the rows further before it loads them.
+pub fn listed_rows(
+  rows rows: fixture_tables.Rows,
+  listed listed: List(Listed),
+) -> fixture_tables.Rows {
   let #(rows, _) =
-    list.fold(listed, #(changed, first_checklist_id), fn(held, one) {
+    list.fold(listed, #(rows, first_checklist_id), fn(held, one) {
       let #(rows, next_id) = held
       let with_achievement =
         refused_or(
@@ -100,6 +137,7 @@ pub fn with_listed_after(
             copy_of: copied_achievement,
             id: one.id,
             with: [
+              #("achievementTypeId", Integer(one.achievement_type_id)),
               #("flags", Integer(one.flags)),
               #("value", Integer(one.value)),
               #("prerequisiteId", Integer(one.prerequisite_id)),
@@ -122,7 +160,7 @@ pub fn with_listed_after(
                 with: [
                   #("achievementId", Integer(one.id)),
                   #("bit", Integer(bit)),
-                  #("objectId", Integer(slot.quest_id)),
+                  #("objectId", Integer(slot.object_id)),
                   #("prerequisiteId", Integer(slot.prerequisite_id)),
                 ],
               ),
@@ -132,7 +170,26 @@ pub fn with_listed_after(
         },
       )
     })
-  fixture_tables.on_rows(rows:, reaching: [], body:)
+  rows
+}
+
+/// The rows with one Prerequisite added, a copy of the Dominion's whose first condition has this
+/// type, for a row of the client's tables the server cannot read: types 193 and 290 are the ones a
+/// type 5 achievement names.
+pub fn prerequisite_of_type(
+  rows rows: fixture_tables.Rows,
+  id id: Int,
+  type_id type_id: Int,
+) -> fixture_tables.Rows {
+  refused_or(
+    fixture_tables.add(
+      rows:,
+      table: "Prerequisite",
+      copy_of: dominion_only,
+      id:,
+      with: [#("prerequisiteTypeId0", Integer(type_id))],
+    ),
+  )
 }
 
 fn refused_or(
@@ -158,10 +215,10 @@ pub fn ticked(id id: Int, word_a word_a: Int) -> HeldAchievement {
   held(id:, word_a:, completed: 0)
 }
 
-/// The entry of a checklist whose slots at these bits are set and which the moment of a turn-in
-/// (`now_unix_ms`) completed.
+/// The entry of a checklist whose slots at these bits are set and which the moment of the test
+/// (`now_filetime`) completed.
 pub fn completed(id id: Int, word_a word_a: Int) -> HeldAchievement {
-  held(id:, word_a:, completed: filetime_of(unix_ms: now_unix_ms))
+  held(id:, word_a:, completed: now_filetime)
 }
 
 /// The bit fields of these entries as the client's reader takes them: each Achievement id in 15
@@ -185,14 +242,10 @@ pub fn entry_values(
   })
 }
 
-/// The FILETIME of a Unix moment in milliseconds: the ticks of 100 ns since 1601
-/// (`opcode.0xae`).
-pub fn filetime_of(unix_ms unix_ms: Int) -> Int {
-  { unix_ms + 11_644_473_600_000 } * 10_000
-}
-
-/// A moment of a turn-in, in Unix milliseconds.
-pub const now_unix_ms = 1_700_000_000_000
+/// A moment of a turn-in as the step clock gives it, a Windows FILETIME (ticks of 100 ns since
+/// 1601, `opcode.0xae`): the Unix moment 1,700,000,000,000 ms, which is (ms + 11,644,473,600,000)
+/// * 10,000.
+pub const now_filetime = 133_444_736_000_000_000
 
 /// The asker of an Exile (faction 167) of the level, with an empty quest log.
 pub fn exile(level level: Int) -> Asker {
@@ -212,6 +265,24 @@ fn asker(level level: Int, faction faction: Int) -> Asker {
       log: [],
       level:,
       factions: Factions(current: faction, base: faction),
+    ),
+  )
+}
+
+/// The same asker, whose checker holds these entries as the client's tree holds them after the
+/// 0x00AE list (`opcode.0xae`): the view the list makes of them on these tables
+/// (`achievement_book.view`), so an Achievement not among them, with no row or a guild's row,
+/// measures 0.
+pub fn holding(
+  asker asker: Asker,
+  tables tables: table_store.Tables,
+  held held: List(HeldAchievement),
+) -> Asker {
+  Asker(
+    ..asker,
+    checker: Checker(
+      ..asker.checker,
+      achievements: Some(achievement_book.view(tables:, held:)),
     ),
   )
 }

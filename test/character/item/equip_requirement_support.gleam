@@ -4,6 +4,8 @@
 
 import genesis_prime/character/item/equip_requirement.{type Wearer, Wearer}
 import genesis_prime/shared/quest/prerequisite.{Checker, Player}
+import gleam/option
+import shared/quest/prerequisite_support
 
 /// The Engineer of the tests: race Human (1), class Engineer (2), faction 166,
 /// level 1, gender 0 (male), in world 870, with the item proficiencies 66 (bits
@@ -29,6 +31,7 @@ pub fn engineer() -> Wearer {
       in_duel: False,
       healthy_gaming_state: 0,
       tradeskill_tiers: prerequisite.no_tradeskill_tiers(),
+      achievements: option.None,
     ),
   )
 }
@@ -51,4 +54,19 @@ pub fn of_race(wearer wearer: Wearer, race_id race_id: Int) -> Wearer {
 /// The wearer of the Class.
 pub fn of_class(wearer wearer: Wearer, class_id class_id: Int) -> Wearer {
   Wearer(..wearer, player: Player(..wearer.player, class_id:))
+}
+
+/// The wearer whose client holds these achievement entries (Achievement id, word a, word b,
+/// completion FILETIME) and no others.
+pub fn holding_achievements(
+  wearer wearer: Wearer,
+  entries entries: List(#(Int, Int, Int, Int)),
+) -> Wearer {
+  Wearer(
+    ..wearer,
+    checker: Checker(
+      ..wearer.checker,
+      achievements: prerequisite_support.achievement_checker(entries:).achievements,
+    ),
+  )
 }
