@@ -2,6 +2,7 @@
 //// tables a rule reads, and stores under the tables' key.
 
 import genesis_prime/character/ability/limited_action_set
+import genesis_prime/character/achievement_earn
 import genesis_prime/character/experience
 import genesis_prime/character/quest/collect_source
 import genesis_prime/character/quest/communicator
@@ -93,6 +94,9 @@ import gleam/set.{type Set}
 ///   (genesis_prime/shared/spell/spell_tier).
 /// - The AMP specs: the EldanAugmentation rows with their categories and GameFormula 942's
 ///   power, whose missing or unread rows fail the load (genesis_prime/shared/spell/amp_spec).
+/// - The achievement slots: the slots of the type 6 achievements that name each quest and the
+///   bits of each achievement's slots, which a completed quest ticks
+///   (genesis_prime/character/achievement_earn).
 /// - The quest rewards: each quest's Quest2Reward rows, which a turn-in reads
 ///   (genesis_prime/character/quest/quest_turn_in).
 /// - The rating formulas: the hit rule's GameFormula rows (genesis_prime/shared/combat/rating).
@@ -138,6 +142,7 @@ pub fn all() -> List(store.Derivation) {
     faction_level.derivation(),
     communicator.derivation(),
     quest_turn_in.derivation(),
+    achievement_earn.derivation(),
     rating.derivation(),
     focus.derivation(),
     top_zone.derivation(),
