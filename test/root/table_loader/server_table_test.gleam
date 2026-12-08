@@ -34,7 +34,9 @@
 ////   toward another, `genesis_prime/shared/unit/faction_level`), and TradeskillTier (the tradeskill
 ////   and tier a type 19 prerequisite compares, `genesis_prime/shared/quest/prerequisite`), and
 ////   Tradeskill (the tradeskills a trainer may teach, `genesis_prime/character/tradeskill/tradeskill_book`),
-////   and PathLevel (the path level a total experience reaches, `genesis_prime/character/path_gain`)
+////   and PathLevel (the path level a total experience reaches, `genesis_prime/character/path_gain`),
+////   and HousingPlotInfo, HousingPlugItem and HousingBuild (the plots of the Skyplot property
+////   and the build its house plot's plug gives, `genesis_prime/character/residence/skyplot_plots`)
 ////   are the ones a rule reads today.
 //// - The load: one file for each table of the list and no other is read, the
 ////   rows the rules follow are required, and a missing row fails the load. The
@@ -99,8 +101,11 @@ pub fn the_servers_tables_are_those_its_rules_read_test() -> Nil {
       "Faction2",
       "Faction2Relationship",
       "GameFormula",
+      "HousingBuild",
       "HousingMapInfo",
       "HousingNeighborhoodInfo",
+      "HousingPlotInfo",
+      "HousingPlugItem",
       "HousingPropertyInfo",
       "InstancePortal",
       "Item2",

@@ -28,6 +28,18 @@ ID	assetPath	flags	type	screenPath	screenModelPath	chunkBounds00	chunkBounds01	c
 1319	Map\\ShiphandAsteroidMining	449	1	UI\\Screens\\UI_CRB_WorldID22_LoadScreen.tex	Art\\Prop\\Character_Creation\\Loading\\PRP_Loading_OffWorld_000.m3	976	978	1343	1199	0	766943	0	0	0	15	2	0	19
 1323	Map\\AdventureWhitevale	20	6	UI\\Screens\\UI_CRB_WorldID22_LoadScreen.tex	Art\\Prop\\Character_Creation\\Loading\\PRP_Loading_Dungeon_000.m3	1140	975	1210	1040	0	0	0	0	0	0	0	0	0
 1333	Map\\Datascape	1	9	UI\\Screens\\UI_CRB_WorldID22_LoadScreen.tex	Art\\Prop\\Character_Creation\\Loading\\PRP_Loading_Dungeon_000.m3	0	0	2048	2048	0	439159	0	0	0	0	4	0	0
+1368	Map\\HousingPlugs00	0	4			214	102	217	106	8209	0	0	0	0	0	0	0	0
+1369	Map\\HousingPlugs00	0	4			198	118	201	121	8191	0	0	0	0	0	0	0	0
+1370	Map\\HousingPlugs00	0	4			212	116	220	124	8191	0	0	0	0	0	0	0	0
+1371	Map\\HousingPlugs00	0	4			231	103	233	105	8191	0	0	0	0	0	0	0	0
+1372	Map\\HousingPlugs00	0	4			247	103	249	105	8191	0	0	0	0	0	0	0	0
+1373	Map\\HousingPlugs00	0	4			230	118	233	121	8191	0	0	0	0	0	0	0	0
+1374	Map\\HousingPlugs00	0	4			246	118	249	121	8191	0	0	0	0	0	0	0	0
+1375	Map\\HousingPlugs00	0	4			6	135	9	137	8188	0	0	0	0	0	0	0	0
+1376	Map\\HousingPlugs00	0	4			22	135	25	137	8191	0	0	0	0	0	0	0	0
+1377	Map\\HousingPlugs00	0	4			7	151	8	152	8192	0	0	0	0	0	0	0	0
+1378	Map\\HousingPlugs00	0	4			23	150	25	153	8191	0	0	0	0	0	0	0	0
+1379	Map\\HousingPlugs00	0	4			39	135	41	136	8191	0	0	0	0	0	0	0	0
 1387	Map\\Western	0	0	UI\\Screens\\UI_CRB_GenericLoadScreen.tex	Art\\Prop\\Character_Creation\\Loading\\PRP_Loading_StarterPack_000.m3	890	815	977	883	0	0	0	0	0	0	0	0	0
 1393	Map\\AdventureNorthernWilds	20	6	UI\\Screens\\UI_CRB_WorldID22_LoadScreen.tex	Art\\Prop\\Character_Creation\\Loading\\PRP_Loading_Dungeon_000.m3	1088	784	1215	895	0	0	0	0	0	0	0	0	0
 1421	Map\\Farsidesque	0	0	UI\\Screens\\UI_CRB_WorldID22_LoadScreen.tex	Art\\Prop\\Character_Creation\\Loading\\PRP_Loading_OffWorld_000.m3	1024	630	1380	1024	0	0	0	0	0	0	0	0	0
@@ -37,15 +49,19 @@ ID	assetPath	flags	type	screenPath	screenModelPath	chunkBounds00	chunkBounds01	c
 1454	Map\\StoryMapPrototype	0	0			992	992	1055	1055	0	0	0	0	0	0	0	0	0
 1463	Map\\HalonRingNew	1	1	UI\\Screens\\UI_CRB_WorldID22_LoadScreen.tex	Art\\Prop\\Character_Creation\\Loading\\PRP_Loading_OffWorld_000.m3	550	800	650	900	0	0	0	0	0	0	0	0	0
 1524	Map\\HousingAlgorocNeighborhood	0	2	UI\\Screens\\UI_CRB_WorldID22_LoadScreen.tex	Art\\Prop\\Character_Creation\\Loading\\PRP_Loading_Housing_000.m3	16	16	144	272	0	0	0	0	0	0	0	0	0
+1527	Map\\HousingPlugs00	0	4			23	215	25	217	8178	0	0	0	0	0	0	0	0
+1530	Map\\HousingPlugs00	0	4			39	215	41	217	8191	0	0	0	0	0	0	0	0
 1537	Map\\ExileArkShipTutorial	5	0	UI\\Screens\\UI_CRB_WorldID22_LoadScreen.tex	Art\\Prop\\Character_Creation\\Loading\\PRP_Loading_OffWorld_000.m3	969	955	1200	1100	0	0	0	0	0	0	0	0	0
 1606	Map\\ShiphandVoidHunter	1	1			1008	1008	1039	1039	0	0	0	0	0	0	0	0	0
 1610	Map\\WarplotsMap	0	8	UI\\Screens\\UI_CRB_WorldID22_LoadScreen.tex	Art\\Prop\\Character_Creation\\Loading\\PRP_Loading_PVP_000.m3	984	1079	1067	1127	0	0	0	0	0	0	0	0	0
 1627	Map\\ShiphandRageLogic	449	1	UI\\Screens\\UI_CRB_WorldID22_LoadScreen.tex	Art\\Prop\\Character_Creation\\Loading\\PRP_Loading_OffWorld_000.m3	975	953	1077	1055	0	766944	0	0	0	15	2	0	20
 1629	Map\\PublicEventIsland	0	0			0	0	2048	2048	0	0	0	0	0	0	0	0	0
 1634	Map\\DominionArkShipTutorial	5	0	UI\\Screens\\UI_CRB_WorldID22_LoadScreen.tex	Art\\Prop\\Character_Creation\\Loading\\PRP_Loading_OffWorld_000.m3	944	944	1200	1120	0	0	0	0	0	0	0	0	0
+1635	Map\\HousingPlugs00	0	4			70	134	73	138	8191	0	0	0	0	0	0	0	0
 1658	Map\\PocketCaps	0	0	UI\\Screens\\UI_CRB_WorldID51_LoadScreen.tex	Art\\Prop\\Character_Creation\\Loading\\PRP_Loading_Alizar_000.m3	115	95	160	130	0	0	0	0	0	0	0	0	0
 1833	Map\\Malgrave2ElderCubeMicro	0	10			1000	1006	1041	1044	0	0	0	0	0	0	0	0	0
 1835	Map\\CinematicsHousingAlgorocSky	0	2			0	0	2048	2048	0	0	0	0	0	0	0	0	0
+1877	Map\\HousingPlugs00	0	4			343	23	345	24	8191	0	0	0	0	0	0	0	0
 1892	Map\\HousingDungeonAuroria1	0	1	UI\\Screens\\UI_CRB_WorldID22_LoadScreen.tex	Art\\Prop\\Character_Creation\\Loading\\PRP_Loading_Dungeon_000.m3	1008	1008	1040	1040	0	0	0	0	0	0	0	0	0
 1894	Map\\Housing1x1GenericEldanTestLabDungeon	0	1	UI\\Screens\\UI_CRB_WorldID22_LoadScreen.tex	Art\\Prop\\Character_Creation\\Loading\\PRP_Loading_Dungeon_000.m3	1008	1009	1039	1055	0	0	0	0	0	0	0	0	0
 1895	Map\\Housing1x1DungeonCreeperCave	0	1			1008	1008	1039	1039	0	0	0	0	0	0	0	0	0
@@ -74,6 +90,7 @@ ID	assetPath	flags	type	screenPath	screenModelPath	chunkBounds00	chunkBounds01	c
 3176	Map\\AdventureLevianBay	20	6	UI\\Screens\\UI_CRB_WorldID22_LoadScreen.tex		890	815	977	883	0	0	0	0	0	0	0	0	0
 3180	Map\\ShiphandLevel6	449	1	UI\\Screens\\UI_CRB_WorldID22_LoadScreen.tex	Art\\Prop\\Character_Creation\\Loading\\PRP_Loading_OffWorld_000.m3	1300	800	1360	860	0	766941	0	0	0	15	2	0	24
 3232	Map\\PathTestWorld	0	0			0	0	2048	2048	0	0	0	0	0	0	0	0	0
+3281	Map\\HousingPlugs00	0	4			359	327	361	329	8190	0	0	0	0	0	0	0	0
 3335	Map\\Arcterra	0	0		Art\\Prop\\Character_Creation\\Loading\\PRP_Loading_Arcterra_000.m3	0	0	2048	2048	0	767613	0	0	0	0	0	0	0
 3404	Map\\ShiphandHungerFromtheVoid	449	1	UI\\Screens\\UI_CRB_WorldID22_LoadScreen.tex	Art\\Prop\\Character_Creation\\Loading\\PRP_Loading_OffWorld_000.m3	1008	1008	1039	1039	0	766985	0	0	0	15	2	0	25
 3406	Map\\CombatRolesTraining	1	0	UI\\Screens\\UI_CRB_WorldID22_LoadScreen.tex	Art\\Prop\\Character_Creation\\Loading\\PRP_Loading_Temp_000.m3	970	970	1070	1070	0	0	0	0	0	0	0	0	0

@@ -1003,7 +1003,7 @@ pub fn entered_holding(
 }
 
 /// `entered_holding` for the map `map_state` that takes the character.
-fn entered_holding_in(
+pub fn entered_holding_in(
   map_state map_state: map.State,
   in_character_select in_character_select: game_connection.State,
   character character: store.Character,
@@ -1751,6 +1751,21 @@ pub fn leave_asked() -> Request {
 /// another world than the tests' camp.
 pub fn leave_asked_from(map map: MapId) -> Request {
   AskGame(AskMapRun(map:, incarnation:, message: Leave(unit: own_address())))
+}
+
+/// The ask of the leave of a player the map `map` took when the tests' player joined it itself
+/// (`entered_holding_in`): its address names that map, where `leave_asked_from`'s is the camp's.
+pub fn leave_asked_in(map map: MapId) -> Request {
+  AskGame(AskMapRun(
+    map:,
+    incarnation:,
+    message: Leave(unit: unit_address.issue(
+      map:,
+      incarnation:,
+      number: 5,
+      rank: 1,
+    )),
+  ))
 }
 
 /// The connection after the map answered `Left`: 0x594 is written and the
