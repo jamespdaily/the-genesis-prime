@@ -3,13 +3,19 @@
 
 import character/world_entry_support
 import genesis_prime/connection/connection as game_connection
+import genesis_prime/data/message/account_currency_list
+import genesis_prime/data/message/account_currency_total.{
+  type AccountCurrencyTotal,
+}
 import genesis_prime/data/message/achievement_entry.{type AchievementEntry}
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/link/character_select
 import genesis_prime/platform/socket/exchange as connection_exchange
 import genesis_prime/platform/step/step
 import genesis_prime/platform/store/store.{
-  type HeldAchievement, CharacterLoaded, ForWorld, Items, LoadCharacter, Move,
-  SavePlace, Schematics, World,
+  type HeldAchievement, CharacterLoaded, ForSelect, ForWorld, Items,
+  ListCharacters, Listed, LoadCharacter, Move, SavePlace, Schematics, Select,
+  World,
 }
 import genesis_prime/unit/exchange
 import gleam/int
@@ -17,6 +23,7 @@ import gleam/list
 import gleam/option.{None, Some}
 import platform/store/account_store_support.{type Stored}
 import root/game_connection_dev_command_support as dev_support
+import support/character_tables
 import support/connection_rule_support as rule_support
 import support/game_connection_support as support
 
@@ -171,6 +178,81 @@ pub fn currencies_found(stored stored: Stored) -> List(store.HeldCurrency) {
   list.sort(currencies, fn(a, b) {
     int.compare(a.currency_type_id, b.currency_type_id)
   })
+}
+
+/// The account totals the stored character's next login finds, sorted by type.
+pub fn account_currencies_found(
+  stored stored: Stored,
+) -> List(store.HeldAccountCurrency) {
+  let assert CharacterLoaded(account_currencies:, ..) = found(stored:)
+    as "the account's character loads"
+  list.sort(account_currencies, fn(a, b) {
+    int.compare(a.account_currency_type_id, b.account_currency_type_id)
+  })
+}
+
+/// The totals the 0x0966 carries that the client is sent with the stored account's next
+/// character list, in its order.
+pub fn listed_account_totals(
+  stored stored: Stored,
+) -> List(AccountCurrencyTotal) {
+  let assert ForSelect(Listed(characters:, account_currencies:)) =
+    account_store_support.ask(
+      store: stored.store,
+      request: Select(ListCharacters(stored.account)),
+    )
+    as "the account's characters are listed"
+  let #(asking, _) = character_select.started(stored.account)
+  let assert Ok(#(_, effects)) =
+    character_select.listed(
+      asking,
+      characters,
+      filetime: world_entry_support.now().filetime,
+      realm_id: 1,
+      max_characters: 2,
+      character_slots: 2,
+      account_currencies:,
+      tables: character_tables.shared(),
+    )
+    as "the list is sent"
+  let assert [frame] =
+    list.filter_map(effects, fn(effect) {
+      case effect {
+        character_select.Send(frame:)
+          if frame.message_id == account_currency_list.message_id
+        -> Ok(frame)
+        _ -> Error(Nil)
+      }
+    })
+    as "the list sends one 0x0966"
+  let assert Ok(message) = account_currency_list.decode(frame.body)
+    as "0x0966 decodes"
+  message.entries
+}
+
+/// The store's answer to the account currency ask `taken` ends with, made the stored
+/// character's own under the epoch `told`, which a login since may have raised.
+pub fn stale_account_currency_answer(
+  stored stored: Stored,
+  taken taken: step.ConnectionStep(exchange.Request),
+  told session_epoch: store.SessionEpoch,
+) -> step.Outcome(exchange.Answer) {
+  let assert Items(store.SetAccountCurrency(..) as asked) =
+    store_request(request: support.ask_request(taken))
+    as "the ask is an account currency set"
+  step.Answer(
+    connection_exchange.FromStore(account_store_support.ask(
+      store: stored.store,
+      request: Items(
+        store.SetAccountCurrency(
+          ..asked,
+          account_id: stored.account,
+          character_id: stored.character_id,
+          session_epoch:,
+        ),
+      ),
+    )),
+  )
 }
 
 /// The tradeskill entries the stored character's next login finds, in tradeskill id order.
