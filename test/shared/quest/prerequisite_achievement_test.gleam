@@ -383,3 +383,19 @@ pub fn types_7_and_201_read_as_reads_test() -> Nil {
     == []
     as "a row of type 201 holds no type the server does not read"
 }
+
+pub fn a_check_on_the_unit_side_cannot_decide_types_7_and_201_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The unit holds none of the character's entries, so a gate of either type is a type its side
+  // cannot decide, for a spell's gate and for a press, though the server decodes both.
+  [#(7, 1, 5421, 1), #(201, 1, 5421, 1)]
+  |> list.each(fn(condition) {
+    let #(type_id, _, _, _) = condition
+    let label = "type " <> int.to_string(type_id)
+    let row = support.single(id: 1, condition:)
+    assert prerequisite.unit_unread_types(prerequisite: row) == [type_id]
+      as { label <> " is not decided on the unit side" }
+    assert prerequisite.press_unread_types(prerequisite: row) == [type_id]
+      as { label <> " is not decided for a press" }
+  })
+}
