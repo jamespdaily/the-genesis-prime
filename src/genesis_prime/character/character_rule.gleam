@@ -3625,33 +3625,19 @@ fn currency_chosen(
   amount amount: Int,
 ) -> #(State, List(Out)) {
   let held = currency.held(currencies: state.currencies, currency_type_id:)
-  let kind =
-    character_ask.Granting(grant: dev_command.Grant(currency_type_id:, held:))
-  let #(state, asked) =
-    asks_store(
-      state:,
-      request: store.Items(store.SetCurrency(
-        account_id: rules.account_id,
-        character_id: state.character_id,
-        session_epoch: state.saves.session_epoch,
-        currency_type_id:,
-        held:,
-        after: amount,
-      )),
-      kind:,
-    )
-  #(state, [
-    Log(
-      level: LogInfo,
-      text: "dev command !currency "
-        <> int.to_string(currency_type_id)
-        <> " "
-        <> int.to_string(amount)
-        <> ": held "
-        <> int.to_string(held),
+  grant_asked(
+    state:,
+    grant: dev_command.Grant(currency_type_id:, held:),
+    amount:,
+    request: store.SetCurrency(
+      account_id: rules.account_id,
+      character_id: state.character_id,
+      session_epoch: state.saves.session_epoch,
+      currency_type_id:,
+      held:,
+      after: amount,
     ),
-    ..asked
-  ])
+  )
 }
 
 /// A development command's `!currency account`: the info line, then the store is asked to set
@@ -3668,31 +3654,46 @@ fn account_currency_chosen(
       account_currencies: state.account_currencies,
       account_currency_type_id:,
     )
-  let kind =
-    character_ask.Granting(grant: dev_command.AccountGrant(
+  grant_asked(
+    state:,
+    grant: dev_command.AccountGrant(account_currency_type_id:, held:),
+    amount: total,
+    request: store.SetAccountCurrency(
+      account_id: rules.account_id,
+      character_id: state.character_id,
+      session_epoch: state.saves.session_epoch,
       account_currency_type_id:,
       held:,
-    ))
+      after: total,
+    ),
+  )
+}
+
+/// The ask both currency commands make: the info line with the command's name, the total it
+/// asks for and the total held, then the store is asked with that held total as the fence.
+fn grant_asked(
+  state state: State,
+  grant grant: dev_command.Grant,
+  amount amount: Int,
+  request request: store.ItemsRequest,
+) -> #(State, List(Out)) {
+  let held = case grant {
+    dev_command.Grant(held:, ..) -> held
+    dev_command.AccountGrant(held:, ..) -> held
+  }
   let #(state, asked) =
     asks_store(
       state:,
-      request: store.Items(store.SetAccountCurrency(
-        account_id: rules.account_id,
-        character_id: state.character_id,
-        session_epoch: state.saves.session_epoch,
-        account_currency_type_id:,
-        held:,
-        after: total,
-      )),
-      kind:,
+      request: store.Items(request),
+      kind: character_ask.Granting(grant:),
     )
   #(state, [
     Log(
       level: LogInfo,
-      text: "dev command !currency account "
-        <> int.to_string(account_currency_type_id)
+      text: "dev command "
+        <> dev_command.named(grant:)
         <> " "
-        <> int.to_string(total)
+        <> int.to_string(amount)
         <> ": held "
         <> int.to_string(held),
     ),
