@@ -13,15 +13,18 @@ import genesis_prime/link/character_select
 import genesis_prime/platform/socket/exchange as connection_exchange
 import genesis_prime/platform/step/step
 import genesis_prime/platform/store/store.{
-  CharacterLoaded, ForSelect, ForWorld, Items, ListCharacters, Listed,
-  LoadCharacter, Move, SavePlace, Schematics, Select, World,
+  type HeldAchievement, CharacterLoaded, ForSelect, ForWorld, Items,
+  ListCharacters, Listed, LoadCharacter, Move, SavePlace, Schematics, Select,
+  World,
 }
 import genesis_prime/unit/exchange
 import gleam/int
 import gleam/list
+import gleam/option.{None, Some}
 import platform/store/account_store_support.{type Stored}
 import root/game_connection_dev_command_support as dev_support
 import support/character_tables
+import support/connection_rule_support as rule_support
 import support/game_connection_support as support
 
 /// The store's answer to the connection's ask, made the stored character's
@@ -300,6 +303,22 @@ pub fn store_request(request request: exchange.Request) -> store.Request {
   let assert connection_exchange.AskStore(request) = request
     as "the ask is the store's"
   request
+}
+
+/// The changes of the achievement save the step ends in; none when the step asks nothing, and any
+/// other ask is a mistake of the test.
+pub fn saved_achievements(
+  taken taken: step.ConnectionStep(exchange.Request),
+) -> List(HeldAchievement) {
+  case rule_support.asked(taken) {
+    None -> []
+    Some(ask) -> {
+      let assert store.Achievements(store.SaveAchievements(changes:, ..)) =
+        store_request(request: ask.request)
+        as "the ask is the store's save of achievements"
+      changes
+    }
+  }
 }
 
 /// The character of the stored account as the next login loads it, in the world with the

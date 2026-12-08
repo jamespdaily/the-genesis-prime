@@ -55,15 +55,20 @@
 ////   the rest as copies (genesis_prime/unit/player/copies).
 //// - **Every effect is an `Out` in the order made**; the host carries each out at once and
 ////   takes the unit's `Applied` before the next input.
-//// - **A kill's achievements** are owed here too, and no process waits for them: the creature a
-////   kill's credit names is queued (`State.achievements_owed`), and the end of the input takes
+//// - **The achievements of a kill, a zone and a use** are owed here too, and no process waits
+////   for them: the creature a kill's credit names, the zone a report names with the zones above
+////   it (`top_zone.chain`), and the creature a use of its own counts are queued
+////   (`State.achievements_owed`), each only when a slot names it, and the end of the input takes
 ////   the queue after the quests and before the drops, when no ask is out and no draw is being
-////   answered (`Completing`). The tick is one batch for every creature owed against the entries
+////   answered (`Completing`). The tick is one batch for every subject owed against the entries
 ////   held (`achievement_earn.earned_by`); a batch that changes nothing goes on to the drops, and
 ////   a change asks the store to save the entries (`SavingAchievements`), whose answer sets the
-////   held list and sends one 0x00AF (`achievement_book.update_frames`). A kill earns a type 5
-////   achievement for the player whose blow the credit names only, a marked guess; the
-////   completion's time is the draining input's FILETIME.
+////   held list and sends one 0x00AF (`achievement_book.update_frames`). Marked guesses: a kill
+////   earns a type 5 achievement for the player whose blow the credit names only; a zone report
+////   earns a type 8 one for the zone and each zone above it; a use earns a type 16 one only
+////   when the player's own use of the creature made it, never a use by an item, and never the
+////   quest advance that carries a use. The completion's time is
+////   the draining input's FILETIME.
 //// - **A kill's drop** is decided here, at the character that takes the kill, and no process
 ////   waits for it: a creature with a list owes the killer one pick of it for each item a kill
 ////   drops (`State.loot_owed`), and the end of the input starts the first when nothing else
@@ -1694,7 +1699,10 @@ fn event_taken(
       let #(state, told) = counted_by(state:, rules:, now:, facts:, event:)
       let state = loot_owed_by(state:, rules:, credit:)
       let state = collect_owed_by(state:, rules:, log: before, event:)
-      let state = achievements_owed_by(state:, rules:, credit:)
+      let state =
+        achievements_owed_by(state:, rules:, subjects: [
+          achievement_earn.Creature(credit.creature_id.value),
+        ])
       gained(
         state:,
         rules:,
@@ -1716,6 +1724,12 @@ fn event_taken(
       let #(state, told) =
         counted_by(state:, rules:, now:, facts:, event: counted)
       let state = collect_owed_by(state:, rules:, log: before, event: counted)
+      let state =
+        achievements_owed_by(
+          state:,
+          rules:,
+          subjects: used_creatures(event: counted),
+        )
       event_outs(state:, told:)
     }
     character_message.Advanced(advances:, with:) -> {
@@ -1742,7 +1756,11 @@ fn event_taken(
           world_zone_id:,
           top_zones: top_zone.top_zones(rules.tables),
         )
-      chat_decided(state:, chat:, effects:)
+      chat_decided(
+        state: zones_owed_by(state:, rules:, world_zone_id:),
+        chat:,
+        effects:,
+      )
     }
     character_message.TerrainReady(world_zone_id:) -> {
       let #(chat, effects) =
@@ -1751,7 +1769,11 @@ fn event_taken(
           world_zone_id:,
           top_zones: top_zone.top_zones(rules.tables),
         )
-      chat_decided(state:, chat:, effects:)
+      chat_decided(
+        state: zones_owed_by(state:, rules:, world_zone_id:),
+        chat:,
+        effects:,
+      )
     }
   }
 }
@@ -2558,23 +2580,52 @@ fn collect_owed_by(
   )
 }
 
-/// The creature a kill's credit names, queued behind the subjects owed already when a type 5 slot
-/// names it: the achievements whose slots name it are ticked at the end of the input
-/// (`achievements_started`), as an ask is not the unit's event's to make. A creature no slot names
-/// owes nothing, so its kill fires no completion. Only the player the credit names is owed it.
+/// The subjects an event names, queued behind those owed already, each only when a slot names it:
+/// the achievements whose slots name them are ticked at the end of the input
+/// (`achievements_started`), as an ask is not the unit's event's to make. A subject no slot names
+/// owes nothing, so an event that names only those fires no completion.
 fn achievements_owed_by(
   state state: State,
   rules rules: Rules,
-  credit credit: Credit,
+  subjects subjects: List(achievement_earn.Subject),
 ) -> State {
-  let subject = achievement_earn.Creature(credit.creature_id.value)
-  case achievement_earn.slots_of(tables: rules.tables, subject:) {
-    [] -> state
-    _ ->
-      State(
-        ..state,
-        achievements_owed: list.append(state.achievements_owed, [subject]),
-      )
+  let named =
+    list.filter(subjects, fn(subject) {
+      achievement_earn.slots_of(tables: rules.tables, subject:) != []
+    })
+  State(..state, achievements_owed: list.append(state.achievements_owed, named))
+}
+
+/// The zones a report of the zone owes: the zone and each zone above it, up to its top zone
+/// (`top_zone.chain`), none for a zone the WorldZone table holds no row of, such as zone 0.
+fn zones_owed_by(
+  state state: State,
+  rules rules: Rules,
+  world_zone_id world_zone_id: Int,
+) -> State {
+  achievements_owed_by(
+    state:,
+    rules:,
+    subjects: list.map(
+      top_zone.chain(tables: rules.tables, world_zone_id:),
+      achievement_earn.Zone,
+    ),
+  )
+}
+
+/// The creature a use of the player's own owes: the one the player's own use of it (a click)
+/// made. A use by an item's spell is not the use of the creature, and no other event is one.
+fn used_creatures(
+  event event: objective_event.Event,
+) -> List(achievement_earn.Subject) {
+  case event {
+    objective_event.Used(target:, by_item: False, ..) -> [
+      achievement_earn.UsedCreature(target.creature_id.value),
+    ]
+    objective_event.Used(by_item: True, ..)
+    | objective_event.TalkedTo(..)
+    | objective_event.Killed(..)
+    | objective_event.Cast(..) -> []
   }
 }
 

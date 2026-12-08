@@ -147,7 +147,7 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Achievements",
-      missing: "achievement progress of every type but 5 (a checklist of creatures, ticked by a kill) and 6 (a checklist of quests): no rule earns or saves an entry, so types 8, 16 and 44 are not earned, and every other row of a player's 0xAE list stays as the store holds it",
+      missing: "achievement progress of every type but 5 (a checklist of creatures, ticked by a kill), 6 (a checklist of quests), 8 (a checklist of zones, ticked by a report of the zone or of a zone inside it) and 16 (a checklist of creatures, ticked by the player's own use of one, a click): no rule earns or saves an entry, so type 44 is not earned, and every other row of a player's 0xAE list stays as the store holds it",
     ),
     gap.Entry(
       area: "Achievements",
@@ -155,7 +155,11 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Achievements",
-      missing: "type 5 progress a crash or a lost answer loses: the creatures a kill owes wait for the end of the input, and a save whose answer is not seen ends the connection with the write possibly committed, so the end save holds no achievements and repeats nothing; the next play loads what the store holds",
+      missing: "type 8 and type 16 progress of a group: a zone entry and a use are the character's own, so a group member who did not enter the zone or click the creature gets nothing",
+    ),
+    gap.Entry(
+      area: "Achievements",
+      missing: "progress of types 5, 8 and 16 that a crash or a lost answer loses: the creatures a kill owes, the zones a report owes and the creatures a use owes wait for the end of the input, and a save whose answer is not seen ends the connection with the write possibly committed, so the end save holds no achievements and repeats nothing; the next play loads what the store holds",
     ),
     gap.Entry(
       area: "Achievements",
@@ -164,6 +168,22 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Achievements",
       missing: "type 5 progress in play: 246 of the 428 creatures the type 5 slots name have no spawn row in the world data the server imported (340 of the 539 slots), so a kill of them cannot happen in play",
+    ),
+    gap.Entry(
+      area: "Achievements",
+      missing: "type 16 progress in play: a type 16 slot that names a creature that offers no spell click (datacubes, journals and creatures only a path unlocks, whose use the server does not read for achievements) or that has no spawn row in the world data the server imported is never ticked, and a type 16 achievement all of whose slots are such creatures never completes",
+    ),
+    gap.Entry(
+      area: "Achievements",
+      missing: "type 16 progress of Achievement 2618: its prerequisite 6232 is a unit level less than 1, which no character meets, so no use of its creatures ticks it",
+    ),
+    gap.Entry(
+      area: "Achievements",
+      missing: "the zone the client reports for a type 8 tick: the server trusts it, because it has no zone for a point of the ground, so a modified client can report any listed zone and complete any type 8 achievement",
+    ),
+    gap.Entry(
+      area: "Achievements",
+      missing: "type 8 progress of zones 1301 and 1327: their WorldZone rows have allowAccess false and have no WorldLocation2 row, and no client reader of allowAccess is found, so whether a character can report them in play is open",
     ),
     gap.Entry(
       area: "Achievements",

@@ -26,7 +26,7 @@ import genesis_prime/character/quest/objective.{
 import genesis_prime/character/quest/quest_log
 import genesis_prime/data/table/id.{Creature2DifficultyId}
 import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/shared/quest/objective_event.{Killed, TalkedTo, Used}
+import genesis_prime/shared/quest/objective_event.{Killed, TalkedTo}
 import gleam/list
 import gleam/set
 import support/character_tables
@@ -41,21 +41,6 @@ const the_augmentor = 26_436
 
 /// A creature of no pane of these quests.
 const a_beast = 73_464
-
-/// The activation of a creature as unit `unit_id`, by the creature's own activate spell or by
-/// an item's.
-fn activated(
-  creature creature: Int,
-  unit_id unit_id: Int,
-  by_item by_item: Bool,
-) -> objective_event.Event {
-  Used(
-    target: quest_support.unit_of(creature:),
-    checklist_index: 0,
-    unit: quest_support.unit_ref(unit_id:),
-    by_item:,
-  )
-}
 
 /// The rows of the click table these tests use: every objective they name.
 fn click_rows(objectives objectives: List(Int)) -> objective.ScriptRows {
@@ -187,7 +172,11 @@ pub fn an_activation_of_a_pane_creature_counts_the_click_script_and_nothing_else
       quest_id: 6591,
       index: 1,
       clicks: [16_170],
-      event: activated(creature: pyrius, unit_id: 7, by_item: False),
+      event: quest_support.a_use_event(
+        creature: pyrius,
+        spawn: 7,
+        by_item: False,
+      ),
       counts: True,
     )
   let cases = [
@@ -195,19 +184,31 @@ pub fn an_activation_of_a_pane_creature_counts_the_click_script_and_nothing_else
     CountCase(
       ..base,
       why: "the activation of a creature of no pane",
-      event: activated(creature: a_beast, unit_id: 7, by_item: False),
+      event: quest_support.a_use_event(
+        creature: a_beast,
+        spawn: 7,
+        by_item: False,
+      ),
       counts: False,
     ),
     CountCase(
       ..base,
       why: "the activation of quest 5918's creature, which is of another objective's pane",
-      event: activated(creature: the_augmentor, unit_id: 7, by_item: False),
+      event: quest_support.a_use_event(
+        creature: the_augmentor,
+        spawn: 7,
+        by_item: False,
+      ),
       counts: False,
     ),
     CountCase(
       ..base,
       why: "the use of the creature by an item's spell is not its own activate cast",
-      event: activated(creature: pyrius, unit_id: 7, by_item: True),
+      event: quest_support.a_use_event(
+        creature: pyrius,
+        spawn: 7,
+        by_item: True,
+      ),
       counts: False,
     ),
     CountCase(
@@ -241,7 +242,11 @@ pub fn an_activation_of_a_pane_creature_counts_the_click_script_and_nothing_else
       quest_id: 5918,
       index: 1,
       clicks: [9002],
-      event: activated(creature: the_augmentor, unit_id: 7, by_item: False),
+      event: quest_support.a_use_event(
+        creature: the_augmentor,
+        spawn: 7,
+        by_item: False,
+      ),
     ),
   ]
   list.each(cases, fn(row) {
@@ -269,7 +274,11 @@ pub fn an_activation_of_a_pane_creature_counts_the_click_script_and_nothing_else
     advanced(
       log: open,
       tables:,
-      event: activated(creature: pyrius, unit_id: 7, by_item: False),
+      event: quest_support.a_use_event(
+        creature: pyrius,
+        spawn: 7,
+        by_item: False,
+      ),
       clicks: [16_170],
     )
   assert first.effects
@@ -281,7 +290,11 @@ pub fn an_activation_of_a_pane_creature_counts_the_click_script_and_nothing_else
   assert advanced(
       log: first.log,
       tables:,
-      event: activated(creature: pyrius, unit_id: 7, by_item: False),
+      event: quest_support.a_use_event(
+        creature: pyrius,
+        spawn: 7,
+        by_item: False,
+      ),
       clicks: [16_170],
     )
     == Advanced(log: first.log, effects: [])
@@ -289,7 +302,11 @@ pub fn an_activation_of_a_pane_creature_counts_the_click_script_and_nothing_else
   assert advanced(
       log: first.log,
       tables:,
-      event: activated(creature: pyrius, unit_id: 8, by_item: False),
+      event: quest_support.a_use_event(
+        creature: pyrius,
+        spawn: 8,
+        by_item: False,
+      ),
       clicks: [16_170],
     )
     == Advanced(log: first.log, effects: [])
@@ -317,7 +334,11 @@ pub fn an_activation_of_a_pane_creature_counts_the_click_script_and_nothing_else
   assert advanced(
       log: closed,
       tables:,
-      event: activated(creature: pyrius, unit_id: 7, by_item: False),
+      event: quest_support.a_use_event(
+        creature: pyrius,
+        spawn: 7,
+        by_item: False,
+      ),
       clicks: [16_170],
     )
     == Advanced(log: closed, effects: [])
