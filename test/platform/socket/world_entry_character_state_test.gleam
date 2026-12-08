@@ -95,6 +95,7 @@ pub fn the_entry_writes_0x25e_once_right_after_0x19b_before_the_loadout_for_ever
         0x019D,
         0x019F,
         0x06BC,
+        0x06B4,
         0x0636,
         0x00F1,
         0x0061,
