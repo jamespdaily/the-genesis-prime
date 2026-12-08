@@ -1,7 +1,11 @@
 //// The creatures a unit's picture shows facing each unit: faced unit id to the ids of the
 //// creatures whose face is `Unit` of it (genesis_prime/shared/creature/creature_turn). The
-//// picture's yaw pass reads it to resolve only the creatures an event can change
-//// (genesis_prime/unit/sight/shown `with_resolved_ids`).
+//// picture's yaw pass reads it to resolve the creatures that face a unit when that unit moves
+//// (genesis_prime/unit/sight/shown `with_resolved_ids`), besides the creature of its own news.
+//// Time can also change a pose, and the index does not follow it: a creature that walks its own
+//// path onto the point or unit it faces holds the yaw stamped at its own last news, the bearing
+//// at the start of its walk, until its next face news. The pass that stamped every creature at
+//// every event held the bearing of the leg before the arrival.
 ////
 //// - A creature holds one key at most: the unit its face names. A face that is a point, a fixed
 ////   way, the spawn's facing or none holds no key.

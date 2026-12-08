@@ -9,11 +9,14 @@
 //// - The pass the index replaces: `old_with_resolved` below is the body of
 ////   `shown.with_resolved`, which stamped every creature that faces a unit or a point from the
 ////   picture as it was before each move or news. A move or a news changes the pose of a creature
-////   only when the creature, the unit it faces or the viewer it faces moves, so the creatures
-////   that face the mover are the ones whose stamp can matter.
+////   when the creature, the unit it faces or the viewer it faces moves, so the creatures that
+////   face the mover are the ones whose stamp can matter; time changes it too, when a creature
+////   walks its own path onto the point or unit it faces, which the index does not follow.
 //// - The accepted differences from that pass, which the issue's decisions list: after the faced
 ////   unit is forgotten, the held yaw is the one stamped at the creature's own last event or at
-////   the faced unit's last move, not at the last event of any kind; and a face news stamps the
+////   the faced unit's last move, not at the last event of any kind; a creature that walks its
+////   own path onto its aim holds the bearing stamped at its own last news, the start of its
+////   walk, where the old pass held the bearing of the leg before it; and a face news stamps the
 ////   creature again after it takes the face.
 //// - Unit ids: the viewer is unit 1, players 9, 10 and 11 and creatures 21 to 27 are the tests'
 ////   own.
@@ -49,6 +52,8 @@ import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
+import gleam/set.{type Set}
+import gleam/string
 import qcheck
 import root/unit_take_support
 import support/game_connection_support
@@ -766,6 +771,8 @@ pub fn a_dead_mover_and_a_dead_creature_are_resolved_like_live_ones_test() -> Ni
 type Way {
   Stands(at: Place)
   Walks(from: Place, to: Place)
+  /// A walk of two legs, which a creature that goes round something walks.
+  Routes(from: Place, via: Place, to: Place)
   Turns(at: Place)
 }
 
@@ -776,6 +783,12 @@ fn path_of(way way: Way, now_ms now_ms: Int) -> creature_path.Path {
       creature_path.Timed(
         first: #(now_ms, from),
         rest: [#(now_ms + 1000, to)],
+        turned_to: None,
+      )
+    Routes(from:, via:, to:) ->
+      creature_path.Timed(
+        first: #(now_ms, from),
+        rest: [#(now_ms + 1000, via), #(now_ms + 2000, to)],
         turned_to: None,
       )
     Turns(at:) ->
@@ -991,9 +1004,19 @@ fn step(
 /// The units the model compares.
 const compared = [21, 22, 23, 24]
 
-/// Whether the creature's pose is held by its aim not being found or being on its own point: its
-/// yaw reads the held yaw, which a probe of 99 shows.
-fn held_at(world world: World, unit_id unit_id: Int) -> Bool {
+/// A place no unit of the model is ever near.
+fn far_away() -> Place {
+  at(x: 1_000_000.0, z: 1_000_000.0)
+}
+
+/// Whether the creature's pose reads its held yaw, which a probe of 99 shows; with `standing`
+/// the creature is first put on that place, so a creature that is held only by standing on its
+/// aim is not held there.
+fn reads_held_yaw(
+  world world: World,
+  unit_id unit_id: Int,
+  standing standing: Option(Place),
+) -> Bool {
   case dict.get(world.state.shown, unit_id) {
     Ok(ShownCreature(..) as creature) ->
       case
@@ -1001,7 +1024,14 @@ fn held_at(world world: World, unit_id unit_id: Int) -> Bool {
           picture: dict.insert(
             world.state.shown,
             unit_id,
-            ShownCreature(..creature, faced_yaw: Some(99.0)),
+            ShownCreature(
+              ..creature,
+              faced_yaw: Some(99.0),
+              path: case standing {
+                Some(at) -> creature_path.Standing(at:)
+                None -> creature.path
+              },
+            ),
           ),
           unit_id:,
           now_ms: world.now_ms,
@@ -1030,21 +1060,67 @@ fn view_of(
   )
 }
 
-/// Whether the two worlds show the compared creatures the same: every pose when `strict`, and in
-/// the other case the poses of those that neither world holds by a yaw it kept, and the faces of
-/// all.
-fn same_view(old old: World, new new: World, strict strict: Bool) -> Bool {
-  list.all(compared, fn(unit_id) {
-    case
-      !strict
-      && { held_at(world: old, unit_id:) || held_at(world: new, unit_id:) }
-    {
-      True ->
-        shown.face_of(picture: old.state.shown, unit_id:)
-        == shown.face_of(picture: new.state.shown, unit_id:)
-      False -> view_of(world: old, unit_id:) == view_of(world: new, unit_id:)
+/// Whether the creature faces player 9 or 10 while that player is not placed in the picture
+/// (forgotten, or shown and not yet moved), the first listed difference from the old pass (the
+/// issue's decisions): it holds the yaw stamped at its own last event or the player's last move,
+/// not at the last event of any kind. A creature that faces another unit that is not found (unit
+/// 99, a creature) is not in this case by its face alone.
+fn faced_player_missing(world world: World, unit_id unit_id: Int) -> Bool {
+  case shown.face_of(picture: world.state.shown, unit_id:) {
+    Some(creature_turn.Unit(unit_id: 9))
+    | Some(creature_turn.Unit(unit_id: 10)) ->
+      reads_held_yaw(world:, unit_id:, standing: Some(far_away()))
+    _ -> False
+  }
+}
+
+/// Whether the creature walked its own route onto the point it aims at (a `Point`, or a unit that
+/// stands there), the second listed difference: it holds the bearing stamped at its own last
+/// news, the start of its walk; the old pass held the bearing of the leg before it. It reads the
+/// held yaw only because it stands on its aim.
+fn arrived_on_its_aim(world world: World, unit_id unit_id: Int) -> Bool {
+  case dict.get(world.state.shown, unit_id) {
+    Ok(ShownCreature(path: creature_path.Timed(rest: [_, ..], ..) as path, ..)) ->
+      world.now_ms >= creature_path.arrives_ms(path:, now_ms: world.now_ms)
+      && reads_held_yaw(world:, unit_id:, standing: None)
+      && !reads_held_yaw(world:, unit_id:, standing: Some(far_away()))
+    Ok(_) | Error(Nil) -> False
+  }
+}
+
+/// The creatures after an event whose held yaw may differ from the old pass's by the two listed
+/// differences: those in either case now, and those that were and still read a held yaw, which
+/// they keep until an aim that is found gives them a live bearing (a creature that faces another
+/// unit that is not found, or is placed again on the point it stands on, keeps what it held).
+fn excused_after(world world: World, excused excused: Set(Int)) -> Set(Int) {
+  list.filter(compared, fn(unit_id) {
+    faced_player_missing(world:, unit_id:)
+    || arrived_on_its_aim(world:, unit_id:)
+    || {
+      set.contains(excused, unit_id)
+      && reads_held_yaw(world:, unit_id:, standing: None)
     }
   })
+  |> set.from_list
+}
+
+/// The first compared creature the two worlds show differently: by every pose when `strict`, and
+/// in the other case by the poses of all but the `excused` creatures, and by the faces of all.
+fn differing_creature(
+  old old: World,
+  new new: World,
+  excused excused: Set(Int),
+  strict strict: Bool,
+) -> Option(Int) {
+  list.find(compared, fn(unit_id) {
+    case !strict && set.contains(excused, unit_id) {
+      True ->
+        shown.face_of(picture: old.state.shown, unit_id:)
+        != shown.face_of(picture: new.state.shown, unit_id:)
+      False -> view_of(world: old, unit_id:) != view_of(world: new, unit_id:)
+    }
+  })
+  |> option.from_result
 }
 
 /// The events a frozen clock keeps: no time passes and no player that is faced is forgotten, the
@@ -1061,6 +1137,54 @@ fn kept_when_strict(event event: Event) -> Bool {
   }
 }
 
+/// The first difference between the old pass and `pass` over `events` from `scene`, as a line
+/// naming the event (counted from 1 over the events the strictness keeps), the creature and what
+/// each pass shows of it; `None` when they give the same view after every event.
+fn first_difference(
+  scene scene: unit_state.State,
+  pass pass: Pass,
+  events events: List(Event),
+  strict strict: Bool,
+) -> Option(String) {
+  let events = case strict {
+    True -> list.filter(events, kept_when_strict)
+    False -> events
+  }
+  let start = World(state: scene, now_ms: 0)
+  let #(_, _, _, difference) =
+    list.index_fold(
+      events,
+      #(start, start, set.new(), None),
+      fn(worlds, event, at) {
+        let #(old, new, excused, difference) = worlds
+        let old = step(world: old, engine: Old, event:)
+        let new = step(world: new, engine: New(pass:), event:)
+        let excused = case strict {
+          True -> excused
+          False -> excused_after(world: new, excused:)
+        }
+        #(old, new, excused, case difference {
+          Some(_) -> difference
+          None ->
+            differing_creature(old:, new:, excused:, strict:)
+            |> option.map(fn(unit_id) {
+              "event "
+              <> int.to_string(at + 1)
+              <> " "
+              <> string.inspect(event)
+              <> ", creature "
+              <> int.to_string(unit_id)
+              <> ": old "
+              <> string.inspect(view_of(world: old, unit_id:))
+              <> ", new "
+              <> string.inspect(view_of(world: new, unit_id:))
+            })
+        })
+      },
+    )
+  difference
+}
+
 /// Whether the old pass and `pass` give the same view after every event of `events`.
 fn holds(
   scene scene: unit_state.State,
@@ -1068,19 +1192,7 @@ fn holds(
   events events: List(Event),
   strict strict: Bool,
 ) -> Bool {
-  let events = case strict {
-    True -> list.filter(events, kept_when_strict)
-    False -> events
-  }
-  let start = World(state: scene, now_ms: 0)
-  let #(_, _, agrees) =
-    list.fold(events, #(start, start, True), fn(worlds, event) {
-      let #(old, new, agrees) = worlds
-      let old = step(world: old, engine: Old, event:)
-      let new = step(world: new, engine: New(pass:), event:)
-      #(old, new, agrees && same_view(old:, new:, strict:))
-    })
-  agrees
+  first_difference(scene:, pass:, events:, strict:) == None
 }
 
 fn face_of_draw(draw draw: Int, place place: Place) -> Face {
@@ -1122,7 +1234,19 @@ fn event_of(drawn drawn: #(Int, Int, Int, Int, Int)) -> Event {
     5 -> ViewerMoves(to: place)
     6 -> Forgets(unit: unit_of_draw(draw: who))
     7 -> Appears(unit: unit_of_draw(draw: who))
-    _ -> Waits(ms: 100 * { who + 1 })
+    8 -> Waits(ms: 100 * { who + 1 })
+    _ ->
+      Moves(
+        creature:,
+        way: Routes(
+          from: place,
+          via: at(
+            x: int.to_float({ face - 3 } * 10),
+            z: int.to_float({ x - 1 } * 10),
+          ),
+          to: at(x: 0.0, z: 0.0),
+        ),
+      )
   }
 }
 
@@ -1130,7 +1254,7 @@ fn events() -> qcheck.Generator(List(Event)) {
   qcheck.list_from(
     qcheck.map(
       qcheck.tuple5(
-        qcheck.bounded_int(from: 0, to: 8),
+        qcheck.bounded_int(from: 0, to: 9),
         qcheck.bounded_int(from: 0, to: 5),
         qcheck.bounded_int(from: 0, to: 2),
         qcheck.bounded_int(from: 0, to: 2),
@@ -1149,12 +1273,19 @@ pub fn the_held_case_differs_from_the_old_pass_only_as_listed_test() -> Nil {
   let moved_to = at(x: 0.0, z: 10.0)
   let faced_then = at(x: 0.0, z: -20.0)
   let elsewhere = at(x: -10.0, z: -10.0)
+  // The creature walks home (10, 0) to (10, 10) to the point (0, 10), and an unrelated event
+  // comes while it is on the second leg, 500 ms along it, at (5, 10).
+  let corner = at(x: 10.0, z: 10.0)
+  let on_second_leg = at(x: 5.0, z: 10.0)
+  // The same walk to player 9's place (20, 0), over the corner (10, 10): 500 ms along the second
+  // leg it is at (15, 5).
+  let on_second_leg_to_player = at(x: 15.0, z: 5.0)
   let yaw_in = fn(events: List(Event), engine: Engine) {
     let world =
       list.fold(events, World(state: scene, now_ms: 0), fn(world, event) {
         step(world:, engine:, event:)
       })
-    yaw_of(entered: world.state, unit_id: 21)
+    view_of(world:, unit_id: 21).0 |> result.map(fn(pose) { pose.yaw })
   }
   let new = New(pass: real_pass)
   // #(name, the events, the yaw of creature 21 after them with the new pass, with the old pass)
@@ -1200,6 +1331,45 @@ pub fn the_held_case_differs_from_the_old_pass_only_as_listed_test() -> Nil {
       Ok(bearing(from: home, to: faced_at)),
       Ok(start_place.facing(home).yaw),
     ),
+    // The second difference: the creature's own walk ends on its aim. The new pass stamps it at
+    // its own news, where the walk begins; the old pass stamped it at the unrelated event on the
+    // second leg.
+    #(
+      "a creature walks a route onto the point it faces, with an unrelated event on the way",
+      [
+        Faces(creature: 21, face: creature_turn.Point(place: moved_to)),
+        Moves(creature: 21, way: Routes(from: home, via: corner, to: moved_to)),
+        Waits(ms: 1500),
+        Moves(creature: 22, way: Stands(at: elsewhere)),
+        Waits(ms: 600),
+      ],
+      Ok(bearing(from: home, to: moved_to)),
+      Ok(bearing(from: on_second_leg, to: moved_to)),
+    ),
+    #(
+      "a creature walks a route onto the unit it faces, which stands still",
+      [
+        Faces(creature: 21, face: creature_turn.Unit(unit_id: 9)),
+        Moves(creature: 21, way: Routes(from: home, via: corner, to: faced_at)),
+        Waits(ms: 1500),
+        Moves(creature: 22, way: Stands(at: elsewhere)),
+        Waits(ms: 600),
+      ],
+      Ok(bearing(from: home, to: faced_at)),
+      Ok(bearing(from: on_second_leg_to_player, to: faced_at)),
+    ),
+    // No difference: the creature is not on its aim yet, so both read the live bearing.
+    #(
+      "a creature on the second leg of its route to the point it faces",
+      [
+        Faces(creature: 21, face: creature_turn.Point(place: moved_to)),
+        Moves(creature: 21, way: Routes(from: home, via: corner, to: moved_to)),
+        Waits(ms: 1500),
+        Moves(creature: 22, way: Stands(at: elsewhere)),
+      ],
+      Ok(bearing(from: on_second_leg, to: moved_to)),
+      Ok(bearing(from: on_second_leg, to: moved_to)),
+    ),
   ]
   list.each(rows, fn(row) {
     let #(name, row_events, expected_new, expected_old) = row
@@ -1213,11 +1383,14 @@ pub fn the_held_case_differs_from_the_old_pass_only_as_listed_test() -> Nil {
 pub fn new_pass_matches_old_with_resolved_with_a_frozen_clock_test() -> Nil {
   use <- owned_test.run(60_000)
   let scene = model_scene()
+  let difference = fn(events, strict) {
+    first_difference(scene:, pass: real_pass, events:, strict:)
+  }
   qcheck.given(events(), fn(drawn) {
-    assert holds(scene:, pass: real_pass, events: drawn, strict: True)
+    assert difference(drawn, True) == None
       as "with no time passing and no faced player forgotten, every pose equals the old pass's"
-    assert holds(scene:, pass: real_pass, events: drawn, strict: False)
-      as "with time passing, the creatures neither pass holds by a kept yaw show the same pose"
+    assert difference(drawn, False) == None
+      as "with time passing, every pose equals the old pass's but those of a creature whose faced player was forgotten or that walked its own route onto its aim"
   })
 }
 
@@ -1356,4 +1529,40 @@ pub fn the_property_rejects_planted_wrong_passes_test() -> Nil {
     strict: True,
   )
     as "a pass that leaves out the creatures that face a point is rejected"
+  // The same plants with time passing: the two listed differences excuse only a faced player that
+  // is not placed and a creature that walked its own route onto its aim, not these.
+  let later = fn(events: List(Event)) {
+    case events {
+      [first, ..rest] -> [first, Waits(ms: 500), ..rest]
+      [] -> []
+    }
+  }
+  assert holds(
+    scene:,
+    pass: real_pass,
+    events: later(viewer_walks_onto_it),
+    strict: False,
+  )
+    as "the pass holds when, a while after, the viewer walks onto a creature that faces it"
+  assert holds(
+    scene:,
+    pass: real_pass,
+    events: later(creature_walks_onto_it),
+    strict: False,
+  )
+    as "the pass holds when, a while after, a creature walks onto the point it faces"
+  assert !holds(
+    scene:,
+    pass: skipping_those_facing_the_viewer(real_pass),
+    events: later(viewer_walks_onto_it),
+    strict: False,
+  )
+    as "with time passing, a pass that leaves out the creatures that face the viewer is rejected"
+  assert !holds(
+    scene:,
+    pass: skipping_those_facing_a_point(real_pass),
+    events: later(creature_walks_onto_it),
+    strict: False,
+  )
+    as "with time passing, a pass that leaves out the creatures that face a point is rejected"
 }
