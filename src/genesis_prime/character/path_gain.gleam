@@ -60,8 +60,11 @@ pub fn level_of(
   path path: Int,
   total total: Int,
 ) -> Int {
+  let kind = path_kind.kind_of(number: path)
   path_level.all(tables)
-  |> list.filter(fn(row) { row.path_type_enum == path && row.path_xp <= total })
+  |> list.filter(fn(row) {
+    path_kind.of_level(row) == kind && row.path_xp <= total
+  })
   |> list.fold(1, fn(level, row) { int.max(level, row.path_level) })
   |> int.min(highest_level)
 }
@@ -126,13 +129,23 @@ pub fn requirements() -> List(table_store.Requirement) {
       column: "PathLevel id of a path's level 30",
       to_table: "PathLevel",
       missing: fn(tables) {
-        [0, 1, 2, 3]
-        |> list.filter(fn(path) {
-          !list.any(path_level.all(tables), fn(row) {
-            row.path_type_enum == path && row.path_level == highest_level
-          })
+        [
+          #(path_kind.Soldier, 35),
+          #(path_kind.Settler, 65),
+          #(path_kind.Scientist, 95),
+          #(path_kind.Explorer, 125),
+        ]
+        |> list.filter_map(fn(level_30) {
+          let #(kind, id) = level_30
+          case
+            list.any(path_level.all(tables), fn(row) {
+              path_kind.of_level(row) == kind && row.path_level == highest_level
+            })
+          {
+            True -> Error(Nil)
+            False -> Ok(id)
+          }
         })
-        |> list.map(fn(path) { 35 + 30 * path })
       },
     ),
   ]
