@@ -474,6 +474,43 @@ pub fn generated_codecs_are_current_and_the_0x1aa_entry_cites_fact_records_test(
   ])
 }
 
+pub fn generated_codecs_are_current_and_every_path_field_is_named_test() -> Nil {
+  use <- owned_test.run(10_000)
+  assert_codecs_current_and_facts_named([
+    #(0x06B2, "path_change_request", message_schema.ClientToServer),
+    #(0x06B3, "path_change_result", message_schema.ServerToClient),
+    #(0x06BD, "path_unlock_request", message_schema.ClientToServer),
+    #(0x06BE, "path_unlock_result", message_schema.ServerToClient),
+  ])
+  // Every field of the four is traced by a record: none is open, and each is the one the client's
+  // writer or reader gives, in its order.
+  let assert Ok(text) = simplifile.read(message_generator.schema_path)
+    as "the schema file reads"
+  let assert Ok(schema) = message_schema.parse(text)
+    as "the schema file is a schema"
+  list.each(
+    [
+      #(0x06B2, ["path", "pays_to_skip_cooldown"]),
+      #(0x06B3, ["result"]),
+      #(0x06BD, ["path"]),
+      #(0x06BE, ["result", "unlocked_paths"]),
+    ],
+    fn(expected) {
+      let #(id, names) = expected
+      let assert Ok(message) =
+        list.find(schema.messages, fn(message) { message.id == id })
+        as "the schema holds the message"
+      assert list.map(message.fields, fn(field) { field.name }) == names
+        as { message.name <> " holds the fields of the client's code" }
+      list.each(message.fields, fn(field) {
+        assert field.open == None as { field.name <> " is traced, not open" }
+        assert option.is_some(field.named_by)
+          as { field.name <> " names the record that traces it" }
+      })
+    },
+  )
+}
+
 /// Checks that the committed codec is the generator's output, and that each expected message has
 /// its entry in the schema (its name, the way it travels and its fields) with evidence keys that
 /// are records of the fact file.
