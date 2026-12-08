@@ -9,7 +9,7 @@
 //// the frame inside 0x038C                    ─▶ route(stage, InsideWorldMessage, id)
 ////                                                 ─▶ Movement, Camp, Chat, Cast,
 ////                                                    Activation, Binding, Recall, Shortcut, UnitActivation, ItemUse, Life, Innate, LevelUp, Dash, DashPress, Sprint, LimitedActionSet, Interaction, Quest,
-////                                                    QuestTurnIn, Inventory, VendorPurchase, VendorBuyback, VendorSale, VendorSellJunk, TradeskillLearn, Info or Dropped
+////                                                    QuestTurnIn, Inventory, VendorPurchase, VendorBuyback, VendorSale, VendorSellJunk, TradeskillLearn, Info, Friendship or Dropped
 //// a message with no row, or one not taken at the stage ─▶ Error(Nil): the rule logs it as unhandled
 //// ```
 ////
@@ -60,6 +60,7 @@ import genesis_prime/data/message/delete_character
 import genesis_prime/data/message/dialog_responses_shown
 import genesis_prime/data/message/fell_below_floor
 import genesis_prime/data/message/frame_time_report
+import genesis_prime/data/message/friendship_add_request
 import genesis_prime/data/message/game_hello_reply
 import genesis_prime/data/message/graphics_report
 import genesis_prime/data/message/impact_severity
@@ -618,6 +619,14 @@ const table = [
     character_info_request.message_id,
     InsideWorldMessage,
     Info,
+    Character,
+    [],
+    [AtWorld],
+  ),
+  Row(
+    friendship_add_request.message_id,
+    InsideWorldMessage,
+    Friendship,
     Character,
     [],
     [AtWorld],
