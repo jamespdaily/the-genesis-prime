@@ -1,0 +1,469 @@
+//// The client's add of an ignore or a rival by name (0x03B4) through the connection on the real
+//// store: the store finds the name, writes one row, and the client is told after each answer.
+//// Expected values come from these places.
+//// - `opcode.0x3be`: the client's list holds only what a 0x03BE told it, so a row the store
+////   holds must come back in the next login's list with the id 0x03B5 gave, the other
+////   character, the note and the type (1 Ignore, 3 Rival: `lua.FriendshipLib.CharacterFriendshipType`).
+//// - `CharacterNamed` (`store.FindCharacterByName`): the find reads the character table, so a
+////   target that holds no session is found like any other, and a name no character has is
+////   `CharacterNotFound`, which is result 0 (`lua.FriendshipLib.FriendshipResult`).
+//// - `client_connection.gleam` `drive`: the connection takes a frame at a time and none while an
+////   ask is out, so a second add the client sent meanwhile is held as bytes and taken the moment
+////   the first is answered; it then sees the entry the first wrote, so it is told already ignored
+////   (result 20) or already a rival (result 18) and writes nothing.
+//// - CLAUDE.md, Every change: bytes the client's own reader would refuse end the connection, with
+////   the place saved first; a whole frame the server does not know is logged as unhandled and the
+////   connection goes on.
+//// - A write whose answer is not seen may have committed, so the connection tells the client
+////   nothing, ends with reason 8 after the place is saved, and the next login loads the rows
+////   (`game_connection_schematic_test`).
+
+import bots/game_client
+import character/world_entry_support
+import connection/game_connection_dev_command_store_support as store_support
+import genesis_prime/character/character_name
+import genesis_prime/connection/connection as game_connection
+import genesis_prime/data/message/disconnect_reason.{LostUserServer}
+import genesis_prime/data/message/friendship_add_request
+import genesis_prime/data/message/friendship_entry.{type FriendshipEntry}
+import genesis_prime/data/message/friendship_result.{FriendshipResult}
+import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/platform/step/step.{LogError}
+import genesis_prime/platform/store/store.{type AccountId}
+import gleam/bit_array
+import gleam/list
+import gleam/option.{None, Some}
+import gleam/string
+import platform/store/account_store_support.{type Stored}
+import support/character_support
+import support/character_tables
+import support/connection_rule_support as rule_support
+import support/friendship_support
+import support/game_connection_support as support
+import tools/coverage/sent_message
+import tools/owned_test
+
+/// The result the client names for a name that is already ignored
+/// (`lua.FriendshipLib.FriendshipResult`, PlayerAlreadyIgnored) and for one already a rival.
+const already_ignored = 20
+
+const already_rival = 18
+
+/// The result for a name no character has (PlayerNotFound).
+const not_found = 0
+
+/// An account of its own in the stored account's store, which no connection holds: the owner of
+/// the targets of the adds. (The support gives every login name but the first the same game
+/// account id, so a test makes one such account.)
+fn other_account(stored stored: Stored) -> AccountId {
+  account_store_support.insert_account(
+    store: stored.store,
+    login_name: "login-2",
+  )
+}
+
+/// A character row of the store that no one has logged in, on the account: the target of an add.
+/// Its id is as the store numbered it.
+fn target(
+  stored stored: Stored,
+  account account: AccountId,
+  name name: String,
+) -> store.CharacterId {
+  store.character_id(number: character_support.insert(
+    pool: stored.store.pool,
+    account:,
+    name:,
+    class_id: 1,
+    path: 2,
+  ))
+}
+
+/// The ask of the step as the store's request.
+fn store_asked(taken taken: step.ConnectionStep(_)) -> store.Request {
+  store_support.store_request(request: support.ask_request(taken))
+}
+
+/// The add the client's bytes make, carried out in the order the connection asks: the find of
+/// the name, then the write, each answered by the real store, the client told only after the
+/// write. Gives the connection after it and the frames the write's answer wrote.
+fn added(
+  state state: game_connection.State,
+  stored stored: Stored,
+  bytes bytes: BitArray,
+) -> #(game_connection.State, List(Frame)) {
+  let #(state, finding) = support.read(state:, bytes:)
+  assert support.written_ids(finding) == []
+    as "nothing is written before the find has answered"
+  let assert store.Friendships(store.FindCharacterByName(..)) =
+    store_asked(taken: finding)
+    as "the first ask is the find of the name"
+  let #(state, writing) =
+    support.answer(
+      state:,
+      taken: finding,
+      outcome: store_support.stored_answer(stored:, taken: finding),
+    )
+  assert support.written_ids(writing) == []
+    as "nor before the write has answered"
+  let assert store.Friendships(store.AddFriendship(..)) =
+    store_asked(taken: writing)
+    as "the second ask is the write of the row"
+  let #(state, done) =
+    support.answer(
+      state:,
+      taken: writing,
+      outcome: store_support.stored_answer(stored:, taken: writing),
+    )
+  assert rule_support.asked(done) == None && !rule_support.stops(done)
+    as "the connection is out of asks and goes on"
+  #(state, support.heard(taken: done, cipher: support.keyed()))
+}
+
+/// The one 0x03B5 among the frames, as the entry it names.
+fn the_entry(frames frames: List(Frame)) -> FriendshipEntry {
+  let assert [added] = friendship_support.added_in(frames:)
+    as "one 0x03B5 tells the client of the entry"
+  added.entry
+}
+
+/// A kind of entry with the target the test adds it for and the note it sends.
+type Add {
+  Add(row: friendship_support.Row, name: String, note: String)
+}
+
+fn adds() -> List(Add) {
+  [
+    Add(
+      row: friendship_support.row_of(number: 1),
+      name: "Zed Qu",
+      note: "keeps spamming",
+    ),
+    Add(
+      row: friendship_support.row_of(number: 3),
+      name: "Yan Ro",
+      note: "a rematch",
+    ),
+  ]
+}
+
+pub fn game_connection_friendship_add_relog_test() -> Nil {
+  use <- owned_test.run(120_000)
+  let stored = account_store_support.stored_holding(worn: [], items: [])
+  let account = other_account(stored:)
+  // The client sends the names in lower case and, for the rival, the realm's own name.
+  let #(_, entries) =
+    list.fold(adds(), #(support.in_world(), []), fn(held, add) {
+      let #(state, entries) = held
+      let Add(row:, name:, note:) = add
+      let other = target(stored:, account:, name:)
+      let realm_name = case row.number {
+        1 -> ""
+        _ -> friendship_support.realm_name()
+      }
+      let #(state, frames) =
+        added(
+          state:,
+          stored:,
+          bytes: friendship_support.client_bytes(
+            message: friendship_support.message(
+              name: string.lowercase(name),
+              realm_name:,
+              number: row.number,
+              note:,
+            ),
+          ),
+        )
+      let entry = the_entry(frames:)
+      assert entry.friendship_id >= friendship_support.first_id
+        as "the id is the table's, 2^48 or more: below it the client draws (Temporary)"
+      assert entry.character_id == store.character_id_number(id: other)
+        && entry.note == note
+        && entry.friendship_type == row.number
+        && entry.realm_id == friendship_support.realm()
+        as {
+          name
+          <> ": the entry names the target, the note, the type and the realm"
+        }
+      assert friendship_support.results_in(frames:) == []
+        && friendship_support.changed_in(frames:) == []
+        as "an add that is stored is told by the 0x03B5 alone"
+      #(state, [entry, ..entries])
+    })
+  let told = list.reverse(entries)
+  // The store holds the rows the client was told of.
+  let held = store_support.friendships_found(stored:)
+  assert held
+    == list.map(told, fn(entry) {
+      store.HeldFriendship(
+        friendship_id: entry.friendship_id,
+        other_character_id: entry.character_id,
+        friendship_type: entry.friendship_type,
+        note: entry.note,
+      )
+    })
+    as "the next login's load holds each row with the id the 0x03B5 gave"
+  // The relog: the play sends the rows in one 0x03BE.
+  let #(effects, _) =
+    world_entry_support.entry_after_the_stored_load(
+      tables: character_tables.shared(),
+      answer: store_support.found(stored:),
+    )
+  let assert [listing] =
+    world_entry_support.friendship_lists(frames: world_entry_support.frames_of(
+      effects:,
+    ))
+    as "the play sends one 0x03BE"
+  assert list.map(listing.entries, without_realm)
+    == list.map(told, without_realm)
+    as "the list holds the entries the client was told of: the id, the other character, the note and the type 1 or 3"
+  account_store_support.stop(stored.store)
+}
+
+/// An entry without its realm id: the add is told with the realm the connection serves, and the
+/// load of the world entry tests is built on realm 1.
+fn without_realm(entry entry: FriendshipEntry) -> #(Int, Int, String, Int) {
+  #(entry.friendship_id, entry.character_id, entry.note, entry.friendship_type)
+}
+
+pub fn game_connection_friendship_offline_target_test() -> Nil {
+  use <- owned_test.run(120_000)
+  let stored = account_store_support.stored_holding(worn: [], items: [])
+  // A character of another account that no connection holds: no session of it exists to find.
+  let zed = target(stored:, account: other_account(stored:), name: "Zed Qu")
+  let #(state, frames) =
+    added(
+      state: support.in_world(),
+      stored:,
+      bytes: friendship_support.menu_bytes(name: "ZED qu", number: 1),
+    )
+  let entry = the_entry(frames:)
+  assert entry.character_id == store.character_id_number(id: zed)
+    && entry.friendship_type == 1
+    as "the target is found by its stored row and added, a name in any case"
+  // A name no character has: the find answers not found and nothing is written.
+  let #(state, finding) =
+    support.read(
+      state:,
+      bytes: friendship_support.menu_bytes(name: "Nobody Here", number: 3),
+    )
+  let #(_, answered) =
+    support.answer(
+      state:,
+      taken: finding,
+      outcome: store_support.stored_answer(stored:, taken: finding),
+    )
+  assert rule_support.asked(answered) == None
+    as "no character has the name, so no write is asked"
+  assert friendship_support.results_in(frames: support.heard(
+      taken: answered,
+      cipher: support.keyed(),
+    ))
+    == [FriendshipResult(name: "Nobody Here", result: not_found)]
+    as "the client is told result 0 with the name as it sent it"
+  assert list.length(store_support.friendships_found(stored:)) == 1
+    as "the one row is the first add's"
+  account_store_support.stop(stored.store)
+}
+
+pub fn game_connection_friendship_one_at_a_time_test() -> Nil {
+  use <- owned_test.run(120_000)
+  let stored = account_store_support.stored_holding(worn: [], items: [])
+  let account = other_account(stored:)
+  list.each(adds(), fn(add) {
+    let Add(row:, name:, ..) = add
+    let other = target(stored:, account:, name:)
+    let bytes = friendship_support.menu_bytes(name:, number: row.number)
+    let #(state, first) = support.read(state: support.in_world(), bytes:)
+    let assert store.Friendships(store.FindCharacterByName(..)) =
+      store_asked(taken: first)
+      as { name <> ": the first add asks the store to find the name" }
+    // The same add again, while the first waits for the store.
+    let #(state, held) = support.read(state:, bytes:)
+    assert rule_support.writes(held) == [] && rule_support.asked(held) == None
+      as {
+        name <> ": the second add is held while the first waits for the store"
+      }
+    let #(state, writing) =
+      support.answer(
+        state:,
+        taken: first,
+        outcome: store_support.stored_answer(stored:, taken: first),
+      )
+    let assert store.Friendships(store.AddFriendship(..)) =
+      store_asked(taken: writing)
+      as { name <> ": the first add writes the row" }
+    let #(state, second) =
+      support.answer(
+        state:,
+        taken: writing,
+        outcome: store_support.stored_answer(stored:, taken: writing),
+      )
+    let told =
+      the_entry(frames: support.heard(taken: second, cipher: support.keyed()))
+    assert told.character_id == store.character_id_number(id: other)
+      as { name <> ": the first add is told first" }
+    // The held add is taken now, and finds the entry the first wrote.
+    let assert store.Friendships(store.FindCharacterByName(..)) =
+      store_asked(taken: second)
+      as {
+        name
+        <> ": the held add asks the store to find the name once the first is told"
+      }
+    let #(_, last) =
+      support.answer(
+        state:,
+        taken: second,
+        outcome: store_support.stored_answer(stored:, taken: second),
+      )
+    assert rule_support.asked(last) == None && !rule_support.stops(last)
+      as { name <> ": the second add writes nothing" }
+    let expected = case row.number {
+      1 -> already_ignored
+      _ -> already_rival
+    }
+    assert friendship_support.results_in(frames: support.heard(
+        taken: last,
+        cipher: support.keyed(),
+      ))
+      == [FriendshipResult(name:, result: expected)]
+      as {
+        name
+        <> ": the second add is told already ignored (20) or already a rival (18)"
+      }
+  })
+  assert list.length(store_support.friendships_found(stored:)) == 2
+    as "each name has one row, not two"
+  account_store_support.stop(stored.store)
+}
+
+/// A 0x038C of kind 11 carrying 0x03B4 with this body, under the session key.
+fn request_with_body(body body: BitArray) -> BitArray {
+  support.keyed_message(
+    message_id: 0x038C,
+    body: game_client.world_message_body(
+      message_id: friendship_add_request.message_id,
+      body:,
+    ),
+  )
+}
+
+pub fn game_connection_friendship_bad_bytes_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let message =
+    friendship_support.message(
+      name: "Zed Qu",
+      realm_name: "",
+      number: 1,
+      note: "ab",
+    )
+  let assert Ok(whole) = friendship_add_request.encode(message)
+    as "the request encodes"
+  let assert Ok(cut) = bit_array.slice(whole, 0, bit_array.byte_size(whole) - 1)
+    as "the whole body is more than a byte"
+  let short = [
+    #("an empty body", <<>>),
+    #("one byte", <<1>>),
+    #("the body without its last byte", cut),
+  ]
+  list.each(short, fn(row) {
+    let #(what, body) = row
+    let #(state, taken) =
+      support.read(state: support.in_world(), bytes: request_with_body(body:))
+    assert support.ask_request(taken)
+      == support.save_asked(sequence: 1, place: support.entry_place())
+      as {
+        what
+        <> ": a request the client's reader refuses ends the connection, the player's place saved first"
+      }
+    assert rule_support.writes(taken) == [] && !rule_support.stops(taken)
+    assert list.length(rule_support.logs_of(step: taken, level: LogError)) == 1
+      as "and one error line says what the client did"
+    let #(_, ended) =
+      support.answer(state:, taken:, outcome: support.place_saved())
+    assert rule_support.effects_of(ended) == [step.Stop]
+      as { what <> ": nothing is written to a client that is no client" }
+  })
+  // The control: the same frame whole is a find of the name.
+  let #(_, taken) =
+    support.read(
+      state: support.in_world(),
+      bytes: request_with_body(body: whole),
+    )
+  assert store_asked(taken:)
+    == store.Friendships(
+      store.FindCharacterByName(folded_name: character_name.fold(name: "Zed Qu")),
+    )
+    as "the whole body is accepted: the refusal above is the length, not the frame"
+  // A whole frame the server does not know: logged as unhandled, and the connection goes on.
+  let unknown = 0x0103
+  assert list.contains(sent_message.all(), unknown)
+    && !list.contains(game_connection.taken_message_ids(), unknown)
+    as "0x0103 is a message the client sends and the server takes no row of"
+  let #(state, ignored) =
+    support.read(
+      state: support.in_world(),
+      bytes: support.keyed_message(message_id: unknown, body: <<>>),
+    )
+  assert rule_support.unhandled_ids(ignored) == [Some(#("unhandled", unknown))]
+    as "the frame is logged as unhandled"
+  assert rule_support.asked(ignored) == None
+    && rule_support.writes(ignored) == []
+    && !rule_support.stops(ignored)
+    as "nothing is asked or written, and the connection goes on"
+  let #(_, pinged) = support.read(state:, bytes: rule_support.ping(0))
+  assert rule_support.writes(pinged) == [rule_support.pong(0)]
+    as "the connection still answers a ping"
+}
+
+pub fn game_connection_friendship_store_down_test() -> Nil {
+  use <- owned_test.run(120_000)
+  let stored = account_store_support.stored_holding(worn: [], items: [])
+  let zed = target(stored:, account: other_account(stored:), name: "Zed Qu")
+  let bytes = friendship_support.menu_bytes(name: "Zed Qu", number: 1)
+  // The find has no answer: nothing was written, and the connection ends.
+  let #(state, finding) = support.read(state: support.in_world(), bytes:)
+  let #(state, lost) =
+    support.answer(state:, taken: finding, outcome: step.NoAnswerInTime)
+  assert support.written_ids(lost) == []
+    as "no 0x03B5 or 0x03C4 is written for a find that no answer came to"
+  let #(_, saved) =
+    support.answer(
+      state:,
+      taken: lost,
+      outcome: store_support.stored_answer(stored:, taken: lost),
+    )
+  assert support.disconnect(saved, support.keyed()) == LostUserServer
+    as "the connection ends with reason 8 after the place is saved"
+  assert store_support.friendships_found(stored:) == []
+    as "the find wrote nothing"
+  // The write ran and committed, and its answer is not seen.
+  let #(state, finding) = support.read(state: support.in_world(), bytes:)
+  let #(state, writing) =
+    support.answer(
+      state:,
+      taken: finding,
+      outcome: store_support.stored_answer(stored:, taken: finding),
+    )
+  let assert store.Friendships(store.AddFriendship(..)) =
+    store_asked(taken: writing)
+    as "the second ask is the write"
+  let _committed = store_support.stored_answer(stored:, taken: writing)
+  let #(state, lost) =
+    support.answer(state:, taken: writing, outcome: step.NoAnswerInTime)
+  assert support.written_ids(lost) == []
+    as "the connection never wrote the entry: no 0x03B5 for a write it was not told of"
+  let #(_, saved) =
+    support.answer(
+      state:,
+      taken: lost,
+      outcome: store_support.stored_answer(stored:, taken: lost),
+    )
+  assert support.disconnect(saved, support.keyed()) == LostUserServer
+    as "the connection ends with reason 8 after the place is saved"
+  assert rule_support.stops(saved)
+  let assert [row] = store_support.friendships_found(stored:)
+    as "the database holds the committed row, which the next login's load gives"
+  assert row.other_character_id == store.character_id_number(id: zed)
+    && row.friendship_type == 1
+  account_store_support.stop(stored.store)
+}
