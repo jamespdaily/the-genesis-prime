@@ -355,10 +355,10 @@ pub fn a_report_of_a_zone_with_no_row_is_no_zone_with_one_warning_for_each_such_
   let #(_, other) =
     game_connection_support.read(
       state,
-      game_connection_support.terrain_loaded_message(1133),
+      game_connection_support.terrain_loaded_message(1131),
     )
   assert list.length(warnings(other)) == 1
-    as "another such zone is another line"
+    as "another such zone is another line: WorldZone has no row 1131, as it has none of 1132"
 }
 
 // ---- chat: the whisper ----
@@ -503,6 +503,7 @@ pub fn the_whisper_numbers_count_for_the_connections_life_across_a_camp_and_a_ne
             tradeskills: [],
             achievements: [],
             friendships: [],
+            residence: None,
             rest_experience: 0,
             saved_at_unix_ms: world_entry_support.saved_at_entry(),
           )),

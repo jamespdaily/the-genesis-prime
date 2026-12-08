@@ -9,6 +9,7 @@ import genesis_prime/character/quest/communicator
 import genesis_prime/character/quest/objective_action
 import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/character/quest/tool_objective
+import genesis_prime/character/residence/skyplot_property
 import genesis_prime/character/reward/contract_track
 import genesis_prime/character/reward/good_contract
 import genesis_prime/data/table/loader/store
@@ -116,6 +117,9 @@ import gleam/set.{type Set}
 ///   hold one (genesis_prime/character/reward/good_contract).
 /// - The rested pool: GameFormula row 341's share of a kill's experience and the experience each
 ///   level takes to pass, whose missing rows fail the load (genesis_prime/character/experience).
+/// - The Skyplot property: HousingPropertyInfo 35 with its map and world, which a character's
+///   residence stands on, whose missing or disagreeing rows fail the load
+///   (genesis_prime/character/residence/skyplot_property).
 pub fn all() -> List(store.Derivation) {
   [
     spell_tier.derivation(),
@@ -151,6 +155,7 @@ pub fn all() -> List(store.Derivation) {
     contract_track.derivation(),
     good_contract.derivation(),
     experience.derivation(),
+    skyplot_property.derivation(),
   ]
 }
 

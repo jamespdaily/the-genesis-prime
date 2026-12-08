@@ -458,6 +458,13 @@ pub type HeldFriendship {
   )
 }
 
+/// A character's residence (`residence`): the id the client holds as its residence id, which is
+/// never 0 (the client treats 0 as owning no residence), and the HousingPropertyInfo id it stands
+/// on. A character holds at most one.
+pub type HeldResidence {
+  HeldResidence(residence_id: Int, housing_property_info_id: Int)
+}
+
 /// A held item before its row gives it a guid: the same place and stack as a
 /// `HeldItem`, which the store writes in the same transaction as the character
 /// that holds it.
@@ -500,7 +507,7 @@ pub type NewCharacter {
 /// What a rule asks the store, grouped by who asks: the STS login's request,
 /// character select's, world entry's, the player's movement's, the player's
 /// items', the player's learned recipes', the player's tradeskills', the player's achievements',
-/// the player's bind point's and a character info lookup's, so a rule names only the groups it does not ask as a mismatch.
+/// the player's bind point's, a character info lookup's and the player's residence's, so a rule names only the groups it does not ask as a mismatch.
 pub type Request {
   Login(request: LoginRequest)
   Select(request: SelectRequest)
@@ -512,6 +519,23 @@ pub type Request {
   Achievements(request: AchievementsRequest)
   Bind(request: BindRequest)
   Info(request: InfoRequest)
+  Residence(request: ResidenceRequest)
+}
+
+/// What the player's residence asks the store.
+pub type ResidenceRequest {
+  /// Stores that the character holds a residence on the HousingPropertyInfo id
+  /// `housing_property_info_id`: one statement, in the transaction that holds the character's row
+  /// lock, that changes the rows only while the character's `session_epoch` is still
+  /// `session_epoch`, the one the login was told. A character holds one residence: asking again
+  /// answers the residence it holds and changes nothing, so a retry is safe. Answered by
+  /// `ForResidence`.
+  SettleCharacter(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    housing_property_info_id: Int,
+  )
 }
 
 /// What a character info lookup asks the store.
@@ -933,6 +957,25 @@ pub type Answer {
   ForAchievements(answer: AchievementsAnswer)
   ForBind(answer: BindAnswer)
   ForInfo(answer: InfoAnswer)
+  ForResidence(answer: ResidenceAnswer)
+}
+
+/// What the store answers a `SettleCharacter`.
+pub type ResidenceAnswer {
+  /// The residence is stored: the character's `session_epoch` was the request's and it held no
+  /// residence. `residence` is the row.
+  ResidenceSettled(residence: HeldResidence)
+  /// The character's `session_epoch` was the request's and it already held a residence, by an
+  /// earlier settle whose answer may not have been seen. `residence` is the row held, which the
+  /// request changed nothing of.
+  ResidenceAlreadySettled(residence: HeldResidence)
+  /// Nothing was stored: a later login raised the character's `session_epoch` past the
+  /// request's, or the account has no such character.
+  ResidenceNotHeld
+  /// The database refused the property id for the check constraint of this name
+  /// (`residence_property_id_is_positive`), which no HousingPropertyInfo row of a table breaks:
+  /// a bug of the server's, so nothing was stored.
+  ResidenceRefused(constraint: String)
 }
 
 /// What the store answers a `SaveTradeskills`.
@@ -1026,6 +1069,7 @@ pub type WorldAnswer {
   /// that knows none) and the achievement entries it holds (`achievements`, by Achievement id,
   /// a character's own only; none for a character with no row) and its ignore and rival entries
   /// (`friendships`, by friendship id, a character's own only; none for a character with no row)
+  /// and the residence it holds (`residence`; `None` for a character that holds none)
   /// and the rested experience its last save kept (`rest_experience`, 0 for
   /// a character that never rested) and the time of its last save in Unix milliseconds
   /// (`saved_at_unix_ms`, as the save was given it, to the millisecond), read in the same
@@ -1050,6 +1094,7 @@ pub type WorldAnswer {
     tradeskills: List(HeldTradeskill),
     achievements: List(HeldAchievement),
     friendships: List(HeldFriendship),
+    residence: Option(HeldResidence),
     rest_experience: Int,
     saved_at_unix_ms: Int,
   )

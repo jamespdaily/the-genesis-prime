@@ -39,6 +39,12 @@
 ////             unavailable, not running, ended, no answer in time
 ////                                     ─▶ Lost    reason 8; the connection's end saves the place
 ////                                                (nothing was written; no 0x599 is sent)
+//// Settling    an answer of the residence ─▶ ReadSettling   (ResidenceSettled, ResidenceAlreadySettled,
+////                                                           ResidenceNotHeld, ResidenceRefused)
+////             unavailable, not running, ended, no answer in time
+////                                     ─▶ Lost    reason 8; the connection's end saves the place
+////                                                (the write may have committed; no frame, the next
+////                                                login loads what the table holds)
 //// Summoning   an answer of the map     ─▶ ReadMap   (Summoned, or NotSummoned with its reason)
 ////             not running, ended, no answer in time
 ////                                     ─▶ NotAnswered   one system line "not summoned", the player goes on
@@ -166,6 +172,9 @@ pub type Kind {
   /// The store is asked for the row of the character the client's 0x597 `asked` names, which
   /// the 0x599 answers: the player stays in the world and nothing is written.
   Informing(asked: CharacterInfoRequest)
+  /// The residence a development command settles for the character, which the store is asked to
+  /// save: the player stays in the world, and the answer is told as one system line.
+  Settling
 }
 
 /// How an ask ended, as the shell tells the character.
@@ -243,6 +252,8 @@ pub type Reading {
   ReadBinding(bind_point_id: Int, answer: store.BindAnswer)
   /// The answer of a character's row to the request `asked`.
   ReadInfo(asked: CharacterInfoRequest, answer: store.InfoAnswer)
+  /// The answer of a saved residence.
+  ReadSettling(answer: store.ResidenceAnswer)
 }
 
 /// What an ended ask does next.
@@ -293,7 +304,8 @@ pub fn saved_then(kind kind: Kind) -> Option(AfterSave) {
     | LeavingMap(..)
     | Loading
     | Joining
-    | Informing(..) -> None
+    | Informing(..)
+    | Settling -> None
   }
 }
 
@@ -313,6 +325,7 @@ pub fn end_saves(kind kind: Kind) -> Bool {
     | Tradeskilling(..)
     | Binding(..)
     | Informing(..)
+    | Settling
     | Summoning(..) -> True
   }
 }
@@ -334,7 +347,8 @@ pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
     | Learning(..)
     | Tradeskilling(..)
     | Binding(..)
-    | Informing(..) -> next_of_the_store(kind:, outcome:)
+    | Informing(..)
+    | Settling -> next_of_the_store(kind:, outcome:)
   }
 }
 
@@ -370,12 +384,15 @@ fn next_of_the_store(kind kind: Kind, outcome outcome: Outcome) -> Next {
           ReadStore(reading: read(answer))
         store.ForInfo(answer:), ExpectsInfo(read:) ->
           ReadStore(reading: read(answer))
+        store.ForResidence(answer:), ExpectsResidence(read:) ->
+          ReadStore(reading: read(answer))
         store.ForItems(..), _
         | store.ForMove(..), _
         | store.ForSchematics(..), _
         | store.ForTradeskills(..), _
         | store.ForBind(..), _
         | store.ForInfo(..), _
+        | store.ForResidence(..), _
         | store.ForAchievements(..), _
         | store.ForLogin(..), _
         | store.ForSelect(..), _
@@ -409,6 +426,7 @@ type Expects {
   ExpectsTradeskills(read: fn(store.TradeskillsAnswer) -> Reading)
   ExpectsBind(read: fn(store.BindAnswer) -> Reading)
   ExpectsInfo(read: fn(store.InfoAnswer) -> Reading)
+  ExpectsResidence(read: fn(store.ResidenceAnswer) -> Reading)
   /// The asks of the map and of world entry, which `next_of_the_map_or_entry` takes: they
   /// expect no answer of the store.
   ExpectsNone
@@ -441,6 +459,7 @@ fn expects(kind kind: Kind) -> Expects {
     Binding(bind_point_id:) ->
       ExpectsBind(fn(answer) { ReadBinding(bind_point_id:, answer:) })
     Informing(asked:) -> ExpectsInfo(fn(answer) { ReadInfo(asked:, answer:) })
+    Settling -> ExpectsResidence(fn(answer) { ReadSettling(answer:) })
     Summoning(..) | LeavingMap(..) | Loading | Joining -> ExpectsNone
   }
 }
@@ -524,6 +543,7 @@ fn what(kind kind: Kind) -> String {
     Loading -> "the load of the character"
     Joining -> "the map's join"
     Informing(..) -> "the character info lookup"
+    Settling -> "dev command !settle"
   }
 }
 
@@ -570,6 +590,7 @@ fn not_asked(kind kind: Kind) -> Next {
     Tradeskilling(..) -> asked_for(kind:, asked: "a tradeskill save")
     Binding(..) -> asked_for(kind:, asked: "a bind")
     Informing(..) -> asked_for(kind:, asked: "a character info lookup")
+    Settling -> asked_for(kind:, asked: "a settle")
     Summoning(..) -> NotAsked(text: "the answer is none a summon asked for")
     LeavingMap(..) ->
       NotAsked(text: "the answer is none the leave of the map asked for")

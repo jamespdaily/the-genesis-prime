@@ -2623,3 +2623,8 @@ Prerequisite	19462	type 7 comparison 1 on Achievement 1523 value 1: the first al
 Prerequisite	31616	quest 5868 state and type 7 on Achievement 1523 value 0: the second alternate receiver of quest 5863	achievement_held_prerequisite_test
 Prerequisite	19198	quest 5868 states only: the third alternate receiver of quest 5863	achievement_held_prerequisite_test
 Prerequisite	2239	type 7 comparison 1 on Achievement 367 value 3: no measured number equals it	prerequisite_achievement_test
+HousingPropertyInfo	35	the one Skyplot property, World 1229, HousingMapInfo 1	skyplot_property_test, character_residence_store_test
+HousingMapInfo	1	the map of the Skyplot property, World 1229	skyplot_property_test
+HousingNeighborhoodInfo	2	the Exile neighbourhood: no primary map, map 1 as the secondary	skyplot_property_test
+HousingNeighborhoodInfo	7	the Dominion neighbourhood: no primary map, map 1 as the secondary	skyplot_property_test
+World	1229	HousingAlgorocSky, type 5, the Skyplot's world	skyplot_property_test
