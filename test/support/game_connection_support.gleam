@@ -772,6 +772,7 @@ pub fn joining_holding_rested(
           account_currencies: [],
           tradeskills: [],
           achievements: [],
+          friendships: [],
           rest_experience:,
           saved_at_unix_ms: world_entry_support.saved_at_entry()
             - seconds_away
@@ -1291,6 +1292,7 @@ pub fn entered_stocking_with_quests(
             account_currencies: [],
             tradeskills: [],
             achievements: [],
+            friendships: [],
             rest_experience: 0,
             saved_at_unix_ms: world_entry_support.saved_at_entry(),
           )),
@@ -2649,6 +2651,7 @@ pub fn entered_with_dev_commands(
             account_currencies: [],
             tradeskills: [],
             achievements: [],
+            friendships: [],
             rest_experience: 0,
             saved_at_unix_ms: world_entry_support.saved_at_entry(),
           )),

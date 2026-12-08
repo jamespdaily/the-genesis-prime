@@ -709,6 +709,7 @@ pub fn loaded(
         account_currencies: held_account_currencies,
         tradeskills:,
         achievements:,
+        friendships: _,
         rest_experience: saved_rest_experience,
         saved_at_unix_ms:,
       )
@@ -1371,6 +1372,7 @@ pub fn joined(
               schematics:,
               tradeskills:,
               achievements:,
+              friendships: [],
               bind_point_id:,
               buttons:,
               completing:,

@@ -1891,6 +1891,7 @@ fn load_character(
             completed_filetime: row.completed_filetime,
           )
         }),
+        friendships: [],
         rest_experience: row.rest_experience,
         saved_at_unix_ms: row.saved_at_unix_ms,
       )

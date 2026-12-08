@@ -1,7 +1,10 @@
 //// What world entry sends of the login lists: 0x03BE, the friends list, and 0x03A6, the player's own
 //// status (`genesis_prime/character/world_entry`). Expected values come from these places.
 //// - `opcode.0x3be`: an empty list (a count of 0, the 16 bits 00 00) is what ends the
-////   Social window's "Friends list is loading!"; the server has no friends to send.
+////   Social window's "Friends list is loading!". The entries the store holds for the character
+////   (its ignored and rival characters) follow in the entry layout of the reader `0x14009bd70`,
+////   in the order the store gives them, the friendship id ascending; each entry's realm is the
+////   server's, the realm the character's chat speaker carries (`0x140402f20.ignore_table`).
 //// - `opcode.0x3a6`: the note and the display name are wide texts, the presence 3 bits and
 ////   the ignore flag 1 bit. A wide text of no characters is 8 zero bits (a flag bit 0 and a
 ////   7-bit count 0), so the status the server sends, with two empty texts, presence 0 and
@@ -17,10 +20,12 @@
 
 import character/world_entry_support
 import genesis_prime/character/world_entry
-import genesis_prime/data/message/friendship_list
+import genesis_prime/data/message/friendship_entry.{FriendshipEntry}
+import genesis_prime/data/message/friendship_list.{FriendshipList}
 import genesis_prime/data/message/friendship_presence
 import genesis_prime/data/message/friendship_status
 import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/platform/store/store.{HeldFriendship}
 import gleam/list
 import gleam/string
 import support/character_tables
@@ -80,6 +85,75 @@ pub fn a_play_sends_the_empty_friends_list_after_the_character_state_test() -> N
       }
     }
   })
+}
+
+/// Two entries as the store gives them, the friendship id ascending: an ignored character with
+/// no note and a Friend and Rival with one.
+fn held() -> List(store.HeldFriendship) {
+  [
+    HeldFriendship(
+      friendship_id: 281_474_976_710_657,
+      other_character_id: 1234,
+      friendship_type: 1,
+      note: "",
+    ),
+    HeldFriendship(
+      friendship_id: 281_474_976_710_659,
+      other_character_id: 77,
+      friendship_type: 4,
+      note: "Ward",
+    ),
+  ]
+}
+
+pub fn world_entry_login_lists_saved_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let character =
+    world_entry_support.character(class: 4, faction: 166, level: 1)
+  let #(effects, _, _) =
+    world_entry_support.entry_with_friendships(
+      tables: character_tables.shared(),
+      character:,
+      friendships: held(),
+      realm_id: 1,
+    )
+  let frames = world_entry_support.frames_of(effects:)
+  assert list.drop_while(cast_support.ids(frames:), fn(id) { id != 0x025E })
+    |> list.take(5)
+    == [0x025E, 0x00AE, friendship_list.message_id, 0x03A6, 0x035F]
+    as "the list with entries is in the place of the empty one: after 0x25E and its 0xAE, before 0x35F"
+  assert world_entry_support.friendship_lists(frames:)
+    == [
+      FriendshipList(entries: [
+        FriendshipEntry(
+          friendship_id: 281_474_976_710_657,
+          realm_id: 1,
+          character_id: 1234,
+          note: "",
+          friendship_type: 1,
+        ),
+        FriendshipEntry(
+          friendship_id: 281_474_976_710_659,
+          realm_id: 1,
+          character_id: 77,
+          note: "Ward",
+          friendship_type: 4,
+        ),
+      ]),
+    ]
+    as "the play sends the saved entries once, in the order the store gave them, each with the server's realm"
+  let #(none_effects, _, _) =
+    world_entry_support.entry_with_friendships(
+      tables: character_tables.shared(),
+      character:,
+      friendships: [],
+      realm_id: 1,
+    )
+  assert world_entry_support.friendship_lists(
+      frames: world_entry_support.frames_of(effects: none_effects),
+    )
+    == [FriendshipList(entries: [])]
+    as "a character with no saved entry is still sent the empty list that ends the loading text"
 }
 
 pub fn the_status_frame_carries_presence_available_and_no_ignore_bit_test() -> Nil {
