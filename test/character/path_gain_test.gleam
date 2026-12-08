@@ -19,7 +19,7 @@
 ////   the other development commands' are.
 
 import genesis_prime/character/character.{type State, State}
-import genesis_prime/character/character_rule.{type Out, type Rules, ToLink}
+import genesis_prime/character/character_rule.{type Out, type Rules}
 import genesis_prime/character/message as character_message
 import genesis_prime/character/path_gain.{
   AddedNothing, AmountIsNotPositive, PathIsAtItsHighestLevel,
@@ -28,8 +28,6 @@ import genesis_prime/character/path_gain.{
 import genesis_prime/data/message/path_experience as path_experience_message
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/path_level
-import genesis_prime/link/message as link_message
-import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store.{type PathExperience, PathExperience}
 import gleam/int
 import gleam/list
@@ -37,10 +35,8 @@ import gleam/string
 import support/character_rule_driver_support as driver
 import support/character_tables
 import support/fixture_tables
+import support/game_connection_support as support
 import tools/owned_test
-
-/// 0x1aa, the new total of the current path.
-const frame_0x1aa = 0x01AA
 
 /// 0x1c8, the player's System line.
 const frame_0x1c8 = 0x01C8
@@ -122,25 +118,12 @@ fn holding(held held: PathExperience, path path: Int) -> #(State, Rules) {
 
 /// The totals the 0x1aa frames among the outs hold, in order.
 fn totals_sent(outs outs: List(Out)) -> List(Int) {
-  list.filter_map(frames_of(outs:), fn(frame) {
-    case frame.message_id == frame_0x1aa {
-      False -> Error(Nil)
-      True -> {
-        let assert Ok(message) = path_experience_message.decode(frame.body)
-          as "the 0x1aa the rule writes is one the codec reads"
-        Ok(message.total)
-      }
-    }
-  })
-}
-
-fn frames_of(outs outs: List(Out)) -> List(Frame) {
-  list.flat_map(outs, fn(out) {
-    case out {
-      ToLink(link_message.Frames(frames:)) -> frames
-      _ -> []
-    }
-  })
+  support.decoded(
+    driver.link_frames(outs:),
+    path_experience_message.message_id,
+    path_experience_message.decode,
+  )
+  |> list.map(fn(message) { message.total })
 }
 
 pub fn a_gain_that_adds_nothing_sends_no_0x1aa_and_says_so_test() -> Nil {

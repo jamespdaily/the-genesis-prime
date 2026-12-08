@@ -21,6 +21,7 @@ import genesis_prime/data/world/spawn_id
 import genesis_prime/link/message as link_message
 import genesis_prime/platform/address/map_id.{MapId}
 import genesis_prime/platform/address/unit_address
+import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{LogWarning}
 import genesis_prime/platform/store/store
 import genesis_prime/shared/chat/chat_channel
@@ -166,14 +167,19 @@ pub fn a_kill_of_a_unit_of(
   )
 }
 
-/// The ids of the frames the outs write to the link, in order.
-pub fn written_ids(outs outs: List(Out)) -> List(Int) {
+/// The frames the outs write to the link, in order.
+pub fn link_frames(outs outs: List(Out)) -> List(Frame) {
   list.flat_map(outs, fn(out) {
     case out {
-      ToLink(link_message.Frames(frames:)) -> cast_support.ids(frames:)
+      ToLink(link_message.Frames(frames:)) -> frames
       _ -> []
     }
   })
+}
+
+/// The ids of the frames the outs write to the link, in order.
+pub fn written_ids(outs outs: List(Out)) -> List(Int) {
+  cast_support.ids(frames: link_frames(outs:))
 }
 
 /// The lines the outs log at the warning level, in order.
@@ -188,12 +194,7 @@ pub fn warnings(outs outs: List(Out)) -> List(String) {
 
 /// The text of each System line the outs write to the link, in order (`chat.system_line_frame`).
 pub fn system_lines(outs outs: List(Out)) -> List(String) {
-  list.flat_map(outs, fn(out) {
-    case out {
-      ToLink(link_message.Frames(frames:)) -> frames
-      _ -> []
-    }
-  })
+  link_frames(outs:)
   |> list.filter_map(fn(frame) {
     case frame.message_id == chat_line.message_id {
       False -> Error(Nil)
