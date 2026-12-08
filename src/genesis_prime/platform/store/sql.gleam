@@ -3038,8 +3038,9 @@ pub type SavePlaceRow {
 /// Unix milliseconds that the caller gives (its recorded clock, never the
 /// database's), which load_character.sql answers back to the millisecond. The
 /// experience on the four paths is $23 (Soldier), $24 (Settler), $25 (Scientist) and
-/// $26 (Explorer), bigint so that a value outside the column's check is refused by the
-/// check, not wrapped by the driver (migration 0076). The
+/// $26 (Explorer), bigint so that a value from -2^63 to 2^63 - 1 outside the column's check
+/// is refused by the check, not wrapped by the driver as an integer would be (migration
+/// 0076). The
 /// time is added to the epoch as a text interval, so it is whole-number arithmetic
 /// with no float. The health is $13 when $14 is true, and NULL (nothing saved: the
 /// next entry is alive at full health) when it is false, since
@@ -3143,8 +3144,9 @@ pub fn save_place(
 -- Unix milliseconds that the caller gives (its recorded clock, never the
 -- database's), which load_character.sql answers back to the millisecond. The
 -- experience on the four paths is $23 (Soldier), $24 (Settler), $25 (Scientist) and
--- $26 (Explorer), bigint so that a value outside the column's check is refused by the
--- check, not wrapped by the driver (migration 0076). The
+-- $26 (Explorer), bigint so that a value from -2^63 to 2^63 - 1 outside the column's check
+-- is refused by the check, not wrapped by the driver as an integer would be (migration
+-- 0076). The
 -- time is added to the epoch as a text interval, so it is whole-number arithmetic
 -- with no float. The health is $13 when $14 is true, and NULL (nothing saved: the
 -- next entry is alive at full health) when it is false, since

@@ -2,9 +2,10 @@
 //// database of the test's own (`test/support/database_support.gleam`). Expected values come from
 //// these places.
 //// - Fact `opcode.0x6bc` (reader `0x14008d480`; `CreatePlayerPath` `0x14056e070`): the client
-////   keeps the experience of the path n (0 Soldier, 1 Settler, 2 Scientist, 3 Explorer) as a
-////   signed 32-bit integer, so a total is 0 to 2,147,483,647 and the client derives the level
-////   from it. A value the client cannot hold is never stored.
+////   keeps the experience of the path n (0 Soldier, 1 Settler, 2 Scientist, 3 Explorer) in a
+////   32-bit word and derives the level from it. The bound 0 to 2,147,483,647 is the most that
+////   word holds when read as signed, the safe side of either reading. A value the word cannot
+////   hold is never stored.
 //// - `priv/migrations/0076_character_path_experience.sql`: four `bigint` columns, each 0 for a
 ////   row that is older than the columns and never null, each with a named check of that range. A
 ////   `bigint` is used because the store's driver sends an out-of-range value for an `integer`

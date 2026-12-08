@@ -118,12 +118,14 @@ pub fn world_entry_sends_the_loaded_experiences_in_the_four_fields_test() -> Nil
   let base = world_entry_support.character(class: 4, faction: 166, level: 1)
   // The active path moves through all four, and each is the bit of the unlocked paths.
   list.each([0, 1, 2, 3], fn(path) {
-    let #(effects, _) =
+    let #(effects, played) =
       world_entry_support.entry_with_path_experience(
         tables:,
         character: store.Character(..base, path:),
         path_experience: distinct,
       )
+    assert played.path_experience == distinct
+      as "the character the entry builds holds the loaded experiences, so its first save writes them back"
     assert path_message_of(entered: world_entry_support.frames_of(effects:))
       == PlayerPath(
         path:,

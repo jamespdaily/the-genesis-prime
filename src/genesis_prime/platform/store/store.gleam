@@ -481,9 +481,10 @@ pub type HeldResidence {
 }
 
 /// A character's experience on each of the four paths, in the order of the client's 0x6BC
-/// (`opcode.0x6bc`): Soldier, Settler, Scientist, Explorer. Each is a total the client stores
-/// as a signed 32-bit integer, so 0 to 2,147,483,647; the client derives the path level from
-/// it, so no level is kept.
+/// (`opcode.0x6bc`): Soldier, Settler, Scientist, Explorer. Each is a total the client keeps in
+/// a 32-bit word, and the server holds 0 to 2,147,483,647, the most that word holds when read
+/// as signed (the bound is the safe side of either reading); the client derives the path level
+/// from it, so no level is kept.
 pub type PathExperience {
   PathExperience(soldier: Int, settler: Int, scientist: Int, explorer: Int)
 }
