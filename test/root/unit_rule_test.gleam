@@ -14,7 +14,6 @@ import genesis_prime/data/message/world_zone_changed.{WorldZoneChanged}
 import genesis_prime/data/table/id.{
   ClassId, Creature2Id, Faction2Id, RaceId, Spell4Id, UnitRaceId,
 }
-import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place
 import genesis_prime/data/world/target_group
 import genesis_prime/map/message as map_message
@@ -25,7 +24,7 @@ import genesis_prime/platform/step/step.{TimerId}
 import genesis_prime/shared/combat/cooldown
 import genesis_prime/shared/combat/kill_credit.{Credit}
 import genesis_prime/shared/combat/strike_tell
-import genesis_prime/shared/creature/creature_combat.{Attackable, Hostile}
+import genesis_prime/shared/creature/creature_combat.{Hostile}
 import genesis_prime/shared/creature/creature_path
 import genesis_prime/shared/player/character_address.{CharacterAddress}
 import genesis_prime/shared/player/departures
@@ -69,6 +68,7 @@ import root/unit_take_support
 import support/character_tables
 import support/place_support
 import support/quest_support
+import support/shown_creature_support
 import tools/owned_test
 import unit/life/player_life_support
 
@@ -646,7 +646,16 @@ pub fn a_client_intent_the_character_decides_is_forwarded_with_the_facts_read_wh
   let with_creature =
     state.State(
       ..entered,
-      shown: dict.from_list([#(9, a_shown_creature(at: first_place))]),
+      shown: dict.from_list([
+        #(
+          9,
+          shown_creature_support.a_creature(
+            at: first_place,
+            face: None,
+            faced_yaw: None,
+          ),
+        ),
+      ]),
     )
   let rows = [
     // #(unit, expected facts, reason)
@@ -766,7 +775,7 @@ pub fn a_client_intent_the_character_decides_is_forwarded_with_the_facts_read_wh
     as "the intent taken after the news reads the creature where it moved"
 }
 
-/// What a click reads of the creature `a_shown_creature` shows standing at `place`.
+/// What a click reads of the creature `shown_creature_support.a_creature` shows standing at `place`.
 fn standing_at(place: start_place.Place) -> unit_facts.Fact {
   unit_facts.Creature(talkable: unit_facts.Talkable(
     creature_id: Creature2Id(73_464),
@@ -777,28 +786,6 @@ fn standing_at(place: start_place.Place) -> unit_facts.Fact {
     alive: True,
     hostile_to: Hostile(exile: False, dominion: False),
   ))
-}
-
-/// A creature the player's client shows, standing at `place`.
-fn a_shown_creature(at place: start_place.Place) -> shown.Shown {
-  shown.ShownCreature(
-    spawn_id: SpawnId(1),
-    creature_id: Creature2Id(73_464),
-    faction_id: 0,
-    checklist_index: 0,
-    path: creature_path.Standing(at: place),
-    life: 4,
-    alive: True,
-    hit_radius: 3.0,
-    attackable: Attackable(exile: True, dominion: True),
-    hostile_to: Hostile(exile: False, dominion: False),
-    in_combat: False,
-    held: [],
-    unit_states: [],
-    face: None,
-    faced_yaw: None,
-    area_pickable: True,
-  )
 }
 
 /// The unit answers a pull of its place and health with its next report number, the place it

@@ -379,14 +379,18 @@ fn dropped_moving(
 }
 
 /// The unit with the player's movement replaced, after the creatures that face the player
-/// have taken the yaw they show at the place it leaves (`unit_state.with_creatures_resolved`).
+/// have taken the yaw they show at the place it leaves (`unit_state.with_facers_resolved`).
 fn moving(
   entered entered: unit_state.State,
   now now: Now,
   state state: movement.State,
 ) -> unit_state.State {
   unit_state.State(
-    ..unit_state.with_creatures_resolved(entered:, now_ms: now.monotonic_ms),
+    ..unit_state.with_facers_resolved(
+      entered:,
+      unit_id: entered.unit_id,
+      now_ms: now.monotonic_ms,
+    ),
     movement: state,
   )
 }
