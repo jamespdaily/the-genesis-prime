@@ -842,7 +842,7 @@ fn info_asked(
   case asked.realm == own_realm {
     False -> writing(state:, frames: [info.not_found(asked:)])
     True ->
-      asks_items(
+      asks_store(
         state:,
         request: store.Info(
           request: store.ReadInfo(character_id: store.character_id(
@@ -2685,8 +2685,9 @@ fn wearer_of(
   )
 }
 
-/// The ask the character makes of the store for held items: nothing follows it.
-fn asks_items(
+/// The ask the character makes of the store for `kind`: the state records the kind it is
+/// asking as, and nothing else follows until the answer.
+fn asks_store(
   state state: State,
   request request: store.Request,
   kind kind: character_ask.Kind,
@@ -2745,7 +2746,7 @@ fn moved(
       )
     }
     Ok(inventory.Asks(moving:)) ->
-      asks_items(
+      asks_store(
         state:,
         request: inventory.request(
           moving:,
@@ -2908,7 +2909,7 @@ fn ask_purchase(
 ) -> #(State, List(Out)) {
   let purchase =
     vendor_purchase.rolled(purchase:, tables: rules.tables, entropy:)
-  asks_items(
+  asks_store(
     state:,
     request: vendor_purchase.request(
       purchase:,
@@ -2954,7 +2955,7 @@ fn sold(
       )
     }
     Ok(vendor_sale.Asks(sale:, logged:)) ->
-      asks_items(
+      asks_store(
         state: State(..state, logged:),
         request: vendor_sale.request(
           sale:,
@@ -2984,7 +2985,7 @@ fn learn_taken(
     )
   case taught.told, taught.dropped {
     [message, ..], _ ->
-      asks_items(
+      asks_store(
         state:,
         request: store.Schematics(store.LearnSchematic(
           account_id: rules.account_id,
@@ -3097,7 +3098,7 @@ fn tradeskill_taken(
         )
       {
         tradeskill_book.Learned(changes:, ..) ->
-          asks_items(
+          asks_store(
             state:,
             request: store.Tradeskills(store.SaveTradeskills(
               account_id: rules.account_id,
@@ -3228,7 +3229,7 @@ fn bind_taken(
     return: #(state, []),
   )
   let #(saves, save_sequence) = character.next_save(saves: state.saves)
-  asks_items(
+  asks_store(
     state: State(..state, saves:),
     request: store.Bind(store.SaveBindPoint(
       account_id: rules.account_id,
@@ -3292,7 +3293,7 @@ fn currency_chosen(
   let kind =
     character_ask.Granting(grant: dev_command.Grant(currency_type_id:, held:))
   let #(state, asked) =
-    asks_items(
+    asks_store(
       state:,
       request: store.Items(store.SetCurrency(
         account_id: rules.account_id,
@@ -3336,7 +3337,7 @@ fn expiring(
     [] -> #(state, items_restarted(items: state.items, now:))
     [item, ..] -> {
       let moving = inventory.expiring(items: state.items, item:)
-      asks_items(
+      asks_store(
         state:,
         request: inventory.request(
           moving:,
@@ -3496,7 +3497,7 @@ fn spend_asked(
         )
       {
         Some(request) ->
-          asks_items(
+          asks_store(
             state:,
             request:,
             kind: character_ask.Spending(ref:, item:, spend:, facts:, teaches:),
