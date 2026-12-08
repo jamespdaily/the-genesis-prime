@@ -19,7 +19,7 @@
 //// unit ─ MapChange(from, place, health, told) ─▶ character ─ Leave ─▶ unit, Leave(unit) ─▶ map
 ////        ─ Left ─▶ character ─ UnitEnded(from) ─▶ Joins(place) ─ Join ─▶ map ─ Joined ─▶ the character attaches the new unit
 //// shell ─ Completing(facts), Drawn(entropy), Answered(outcome) ─▶ character
-//// dev command ─ ItemsGiven(facts, item, count), CurrencySet(type, amount), Settle, PathExperienceAdd(amount),
+//// dev command ─ ItemsGiven(facts, item, count), CurrencySet(type, amount), AccountCurrencySet(type, total), Settle, PathExperienceAdd(amount),
 ////               QuestDone(facts, quest) ─▶ character
 //// ```
 
@@ -90,6 +90,9 @@ pub type Message {
   )
   /// A development command's `!currency`: the currency `currency_type_id` set to `amount`.
   CurrencySet(currency_type_id: Int, amount: Int)
+  /// A development command's `!currency account`: the account's total of the account currency
+  /// `account_currency_type_id` set to `total`.
+  AccountCurrencySet(account_currency_type_id: Int, total: Int)
   /// A development command's `!settle`: the character settles the Skyplot residence, or is told
   /// that it already holds one.
   Settle

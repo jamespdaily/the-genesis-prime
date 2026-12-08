@@ -25,7 +25,7 @@
 ////           ToUnit(Copy(Quests)) when the view or the buttons changed, ToUnit(Release(unit))
 ////   Forwarded(seq, Quest | QuestTurnedIn | Interaction, facts) ─▶ the quest, turn-in or talk rule
 ////   Forwarded(seq, Inventory | Purchase | BuyBack | Sale, facts), Expiring(facts), ItemsGiven,
-////   CurrencySet ─▶ refused: Settled; accepted: Ask(MovingItem | Buying | Selling | Granting);
+////   CurrencySet, AccountCurrencySet ─▶ refused: Settled; accepted: Ask(MovingItem | Buying | Selling | Granting);
 ////        Answered(ItemsSaved ...) ─▶ Copy(Items, before: the answer's frames), the objectives
 ////        the items open, Copy(Gear) when the worn items give other gear, the expiry timer's moves
 ////   Spend(from, ref, item, facts, teaches) ─▶ Ask(Spending) (one store request: the spend and
@@ -95,6 +95,7 @@
 import genesis_prime/character/ability/ability_book_frame
 import genesis_prime/character/ability/ability_points
 import genesis_prime/character/ability/limited_action_set
+import genesis_prime/character/account_currency
 import genesis_prime/character/achievement_earn
 import genesis_prime/character/barrier.{type Release, type Wait, Settled, Wait}
 import genesis_prime/character/character.{type State, State}
@@ -302,9 +303,13 @@ pub type Out {
   /// before it; always the last out of its step.
   RunCommand(command: dev_command.Command)
   /// A `!go` to `destination`, with the facts the unit read when it answered the probe the
-  /// command made: the host runs the command's checks against them. Always the last out of its
-  /// step.
-  Goes(destination: dev_command.Destination, facts: unit_facts.Facts)
+  /// command made and the residence the character holds: the host runs the command's checks
+  /// against them. Always the last out of its step.
+  Goes(
+    destination: dev_command.Destination,
+    facts: unit_facts.Facts,
+    residence: Option(store.HeldResidence),
+  )
   /// Start or cancel the item expiry timer, for the earliest moment a held item runs out.
   MovesItemExpiry(move: DeadlineTimer)
   /// Start the deadline of the pull numbered `request`: when it passes the host sends
@@ -367,6 +372,7 @@ fn sent_by(
     | character_message.Expiring(..)
     | character_message.ItemsGiven(..)
     | character_message.CurrencySet(..)
+    | character_message.AccountCurrencySet(..)
     | character_message.Settle
     | character_message.PathExperienceAdd(..)
     | character_message.Credited(..)
@@ -406,6 +412,8 @@ fn taken(
       given(state:, rules:, now:, facts:, item2_id:, count:, logged_as:)
     character_message.CurrencySet(currency_type_id:, amount:) ->
       currency_chosen(state:, rules:, currency_type_id:, amount:)
+    character_message.AccountCurrencySet(account_currency_type_id:, total:) ->
+      account_currency_chosen(state:, rules:, account_currency_type_id:, total:)
     character_message.Settle -> settle_chosen(state:, rules:)
     character_message.PathExperienceAdd(amount:) ->
       path_gain_chosen(state:, rules:, amount:)
@@ -3672,26 +3680,70 @@ fn currency_chosen(
   amount amount: Int,
 ) -> #(State, List(Out)) {
   let held = currency.held(currencies: state.currencies, currency_type_id:)
-  let kind =
-    character_ask.Granting(grant: dev_command.Grant(currency_type_id:, held:))
+  grant_asked(
+    state:,
+    grant: dev_command.Grant(currency_type_id:, held:),
+    amount:,
+    request: store.SetCurrency(
+      account_id: rules.account_id,
+      character_id: state.character_id,
+      session_epoch: state.saves.session_epoch,
+      currency_type_id:,
+      held:,
+      after: amount,
+    ),
+  )
+}
+
+/// A development command's `!currency account`: the info line, then the store is asked to set
+/// the account's total, with the total the snapshot holds as the fence. The snapshot takes the
+/// new total only from the answer (`grant_answered`).
+fn account_currency_chosen(
+  state state: State,
+  rules rules: Rules,
+  account_currency_type_id account_currency_type_id: Int,
+  total total: Int,
+) -> #(State, List(Out)) {
+  let held =
+    account_currency.held(
+      account_currencies: state.account_currencies,
+      account_currency_type_id:,
+    )
+  grant_asked(
+    state:,
+    grant: dev_command.AccountGrant(account_currency_type_id:, held:),
+    amount: total,
+    request: store.SetAccountCurrency(
+      account_id: rules.account_id,
+      character_id: state.character_id,
+      session_epoch: state.saves.session_epoch,
+      account_currency_type_id:,
+      held:,
+      after: total,
+    ),
+  )
+}
+
+/// The ask both currency commands make: the info line with the command's name, the total it
+/// asks for and the total held, then the store is asked with that held total as the fence.
+fn grant_asked(
+  state state: State,
+  grant grant: dev_command.Grant,
+  amount amount: Int,
+  request request: store.ItemsRequest,
+) -> #(State, List(Out)) {
+  let held = grant.held
   let #(state, asked) =
     asks_store(
       state:,
-      request: store.Items(store.SetCurrency(
-        account_id: rules.account_id,
-        character_id: state.character_id,
-        session_epoch: state.saves.session_epoch,
-        currency_type_id:,
-        held:,
-        after: amount,
-      )),
-      kind:,
+      request: store.Items(request),
+      kind: character_ask.Granting(grant:),
     )
   #(state, [
     Log(
       level: LogInfo,
-      text: "dev command !currency "
-        <> int.to_string(currency_type_id)
+      text: "dev command "
+        <> dev_command.named(grant:)
         <> " "
         <> int.to_string(amount)
         <> ": held "
@@ -4373,16 +4425,21 @@ fn sale_answered(
   )
 }
 
-/// The store answered the currency total a development command set: the total the answer holds,
-/// the client's frames and one system line; or the failure logged and one system line with
-/// nothing changed. Any other answer is none a currency set asked for.
+/// The store answered the currency total a development command set, a character's or an
+/// account's: the total the answer holds, the client's frames and one system line; or the
+/// failure logged and one system line with nothing changed. Any other answer is none a
+/// currency set asked for.
 fn grant_answered(
   state state: State,
   rules rules: Rules,
   grant grant: dev_command.Grant,
   answer answer: store.ItemsAnswer,
 ) -> #(State, List(Out)) {
-  let named = "!currency " <> int.to_string(grant.currency_type_id)
+  let named = dev_command.named(grant:)
+  let whose = case grant {
+    dev_command.Grant(..) -> "the character's total"
+    dev_command.AccountGrant(..) -> "the account's total"
+  }
   let not_set = fn(level, because) {
     let #(state, written) =
       writing(state:, frames: [
@@ -4394,55 +4451,29 @@ fn grant_answered(
     ])
   }
   case answer {
-    store.CurrencySet(amount:) -> {
-      let state =
-        State(
-          ..state,
-          currencies: currency.with_amount(
-            currencies: state.currencies,
-            currency_type_id: grant.currency_type_id,
-            total: amount,
-          ),
-        )
-      case
-        currency_type.get(
-          tables: rules.tables,
-          id: CurrencyTypeId(grant.currency_type_id),
-        )
-      {
-        // The command's check requires the type's CurrencyType row.
-        Error(Nil) -> #(state, [
-          Ends(
-            level: LogError,
-            text: "dev command "
-              <> named
-              <> ": the CurrencyType row of the type is missing",
-          ),
-        ])
-        Ok(row) ->
-          writing(
+    store.CurrencySet(amount:) ->
+      case grant {
+        dev_command.Grant(currency_type_id:, held:) ->
+          currency_set_answered(
             state:,
-            frames: list.append(
-              currency.total_frames(
-                currency_type_id: grant.currency_type_id,
-                before: grant.held,
-                total: amount,
-              ),
-              [
-                chat.system_line_frame(
-                  text: string.lowercase(row.description)
-                  <> " "
-                  <> int.to_string(amount),
-                ),
-              ],
-            ),
+            rules:,
+            named:,
+            currency_type_id:,
+            held:,
+            amount:,
+          )
+        dev_command.AccountGrant(account_currency_type_id:, ..) ->
+          account_currency_set_answered(
+            state:,
+            account_currency_type_id:,
+            total: amount,
           )
       }
-    }
     store.ItemsNotSaved ->
       not_set(
         LogWarning,
-        "the character's total is not the one the connection held, or another login holds the character; nothing changed",
+        whose
+          <> " is not the one the connection held, or another login holds the character; nothing changed",
       )
     store.SaveRefused(constraint:) ->
       not_set(
@@ -4458,11 +4489,91 @@ fn grant_answered(
     | store.TurnedIn(..) -> #(state, [
       Ends(
         level: LogError,
-        text: "dev command !currency "
-          <> int.to_string(grant.currency_type_id)
+        text: "dev command "
+          <> named
           <> ": the answer is none a currency set asked for",
       ),
     ])
+  }
+}
+
+/// The account currency `account_currency_type_id` the store set to `total`: the snapshot
+/// holds it, the client is sent the 0x0967 and one system line. The 0x0967 alone moves the
+/// client's total, so no 0xDD goes with it.
+fn account_currency_set_answered(
+  state state: State,
+  account_currency_type_id account_currency_type_id: Int,
+  total total: Int,
+) -> #(State, List(Out)) {
+  let state =
+    State(
+      ..state,
+      account_currencies: account_currency.saved(
+        account_currencies: state.account_currencies,
+        totals: [
+          store.HeldAccountCurrency(account_currency_type_id:, amount: total),
+        ],
+      ),
+    )
+  writing(state:, frames: [
+    account_currency.total_frame(account_currency_type_id:, total:),
+    chat.system_line_frame(
+      text: "account currency "
+      <> int.to_string(account_currency_type_id)
+      <> " is now "
+      <> int.to_string(total),
+    ),
+  ])
+}
+
+/// The character currency `currency_type_id` the store set to `amount`: the total held, the
+/// client's frames and one system line.
+fn currency_set_answered(
+  state state: State,
+  rules rules: Rules,
+  named named: String,
+  currency_type_id currency_type_id: Int,
+  held held: Int,
+  amount amount: Int,
+) -> #(State, List(Out)) {
+  let state =
+    State(
+      ..state,
+      currencies: currency.with_amount(
+        currencies: state.currencies,
+        currency_type_id:,
+        total: amount,
+      ),
+    )
+  case
+    currency_type.get(
+      tables: rules.tables,
+      id: CurrencyTypeId(currency_type_id),
+    )
+  {
+    // The command's check requires the type's CurrencyType row.
+    Error(Nil) -> #(state, [
+      Ends(
+        level: LogError,
+        text: "dev command "
+          <> named
+          <> ": the CurrencyType row of the type is missing",
+      ),
+    ])
+    Ok(row) ->
+      writing(
+        state:,
+        frames: list.append(
+          currency.total_frames(currency_type_id:, before: held, total: amount),
+          [
+            chat.system_line_frame(
+              text: string.lowercase(row.description)
+              <> " "
+              <> int.to_string(amount),
+            ),
+          ],
+        ),
+      )
   }
 }
 
@@ -4705,7 +4816,7 @@ fn faced(
         ..state,
         probing: list.filter(state.probing, fn(out) { out.probe != probe }),
       ),
-      [Goes(destination:, facts:)],
+      [Goes(destination:, facts:, residence: state.residence)],
     )
     True, Ok(character.Probing(trigger: character_message.Placed(text:), ..)) -> {
       let #(state, outs) =

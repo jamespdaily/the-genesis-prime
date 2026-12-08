@@ -22,6 +22,15 @@
 //// - A write whose answer is not seen may have committed, so the connection tells the client
 ////   nothing, ends with reason 8 after the place is saved, and the next login loads the rows
 ////   (`game_connection_schematic_test`).
+//// - The same ask-at-a-time rule holds for a hundred adds sent in one read: each add asks the
+////   store to find its name and then to write its row, the next add is taken only when the
+////   write is answered, and the rows and the 0x03B5 come in the order the adds were sent.
+//// - `friendship.gleam` `list_limit`: 100 entries of one kind is the server's own guess, since the
+////   client holds no limit (`GameFormula.friend_list_limit`); the 101st add of a kind is refused
+////   with the result for a full list, 12 for a rival and 13 for an ignore
+////   (`lua.FriendshipLib.FriendshipResult`, MaxRivals and MaxIgnored), after the find and with no
+////   write, and the other kind is counted apart. A login holding 100 entries is sent them all in
+////   one 0x03BE (`opcode.0x3be`) in friendship id order.
 
 import character/world_entry_support
 import connection/game_connection_dev_command_store_support as store_support
@@ -38,6 +47,7 @@ import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{LogError}
 import genesis_prime/platform/store/store.{type AccountId}
 import gleam/bit_array
+import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/string
@@ -58,6 +68,11 @@ const already_rival = 18
 
 /// The result for a name no character has (PlayerNotFound).
 const not_found = 0
+
+/// The results for a full list of rivals (MaxRivals) and of ignored characters (MaxIgnored).
+const full_rival_list = 12
+
+const full_ignore_list = 13
 
 /// An account of its own in the stored account's store, which no connection holds: the owner of
 /// the targets of the adds. (The support gives every login name but the first the same game
@@ -126,6 +141,49 @@ fn added(
   #(state, support.heard(taken: done, cipher: support.keyed()))
 }
 
+/// One ask of the store the connection made, with the frames the step that made it had already
+/// written: the client is told of an add or a removal only when the last ask is answered.
+type Served {
+  Served(asked: store.Request, written_before: List(Frame))
+}
+
+/// The asks the connection makes from `taken` on, each answered by the real store in the order
+/// it was asked, until it asks nothing more. Gives the connection after them, the asks and the
+/// step of the last answer. A step asks one thing at a time, and an ask past `most` stops the
+/// test.
+fn served(
+  state state: game_connection.State,
+  stored stored: Stored,
+  taken taken: step.ConnectionStep(_),
+  most most: Int,
+  asked asked: List(Served),
+) -> #(game_connection.State, List(Served), step.ConnectionStep(_)) {
+  case rule_support.asked(taken) {
+    None -> {
+      assert !rule_support.stops(taken) as "the connection goes on"
+      #(state, list.reverse(asked), taken)
+    }
+    Some(_) -> {
+      assert list.length(asked) < most
+        as "the connection asked the store more often than the test allows"
+      let asked = [
+        Served(
+          asked: store_asked(taken:),
+          written_before: support.heard(taken:, cipher: support.keyed()),
+        ),
+        ..asked
+      ]
+      let #(state, next) =
+        support.answer(
+          state:,
+          taken:,
+          outcome: store_support.stored_answer(stored:, taken:),
+        )
+      served(state:, stored:, taken: next, most:, asked:)
+    }
+  }
+}
+
 /// The removal the client's bytes make, carried out in the order the connection asks: each ask
 /// answered by the real store, the client told only after the last. Gives the connection after
 /// it, the store's requests in the order they were asked and the step of the last answer. A
@@ -137,35 +195,11 @@ fn removed(
   bytes bytes: BitArray,
 ) -> #(game_connection.State, List(store.Request), step.ConnectionStep(_)) {
   let #(state, taken) = support.read(state:, bytes:)
-  removing(state:, stored:, taken:, asked: [])
-}
-
-fn removing(
-  state state: game_connection.State,
-  stored stored: Stored,
-  taken taken: step.ConnectionStep(_),
-  asked asked: List(store.Request),
-) -> #(game_connection.State, List(store.Request), step.ConnectionStep(_)) {
-  case rule_support.asked(taken) {
-    None -> {
-      assert !rule_support.stops(taken) as "the connection goes on"
-      #(state, list.reverse(asked), taken)
-    }
-    Some(_) -> {
-      assert list.length(asked) < 2
-        as "a removal asks the store twice at most, never a third time"
-      assert support.written_ids(taken) == []
-        as "nothing is written before the last answer"
-      let asked = [store_asked(taken:), ..asked]
-      let #(state, next) =
-        support.answer(
-          state:,
-          taken:,
-          outcome: store_support.stored_answer(stored:, taken:),
-        )
-      removing(state:, stored:, taken: next, asked:)
-    }
-  }
+  let #(state, asked, taken) =
+    served(state:, stored:, taken:, most: 2, asked: [])
+  assert list.all(asked, fn(each) { each.written_before == [] })
+    as "nothing is written before the last answer"
+  #(state, list.map(asked, fn(each) { each.asked }), taken)
 }
 
 /// The one 0x03B5 among the frames, as the entry it names.
@@ -709,5 +743,316 @@ pub fn game_connection_friendship_remove_of_a_deleted_character_test() -> Nil {
     )
     == [friendship_list.FriendshipList(entries: [])]
     as "the relog's list is empty"
+  account_store_support.stop(stored.store)
+}
+
+/// A character of the store that no one has logged in, which a test adds by name.
+type Target {
+  Target(name: String, id: store.CharacterId)
+}
+
+/// A number under 676 as two lower-case letters, since a character's name holds no digit
+/// (`character_name_follows_rule_0`): 0 is "aa" and 27 is "bb".
+fn letters(number number: Int) -> String {
+  let alphabet = "abcdefghijklmnopqrstuvwxyz"
+  string.slice(alphabet, at_index: number / 26, length: 1)
+  <> string.slice(alphabet, at_index: number % 26, length: 1)
+}
+
+/// `count` characters of `account`, named "Target " and the letters of a number from `first` up,
+/// so that two calls with numbers that do not meet make no name twice. Gives them in the order
+/// made.
+fn targets(
+  stored stored: Stored,
+  account account: AccountId,
+  count count: Int,
+  first first: Int,
+) -> List(Target) {
+  int.range(from: first, to: first + count, with: [], run: fn(made, number) {
+    let name = "Target " <> letters(number:)
+    [target_besides_the_player(stored:, account:, name:), ..made]
+  })
+  |> list.reverse
+}
+
+/// The target named `name`, or, when the store numbers its row as the tests' player, whom the add
+/// of oneself refuses, the same name with an "x" after it on the next row, that first row left
+/// unused.
+fn target_besides_the_player(
+  stored stored: Stored,
+  account account: AccountId,
+  name name: String,
+) -> Target {
+  let id = target(stored:, account:, name:)
+  case id == support.world_character().character_id {
+    True -> target_besides_the_player(stored:, account:, name: name <> "x")
+    False -> Target(name:, id:)
+  }
+}
+
+/// What an ask of the store is about: the folded name a find holds, or the character a write of
+/// a row holds.
+type Aimed {
+  Finds(folded_name: String)
+  Writes(other: Int)
+}
+
+fn aimed(asked asked: store.Request) -> Aimed {
+  case asked {
+    store.Friendships(store.FindCharacterByName(folded_name:)) ->
+      Finds(folded_name:)
+    store.Friendships(store.AddFriendship(other_character_id:, ..)) ->
+      Writes(other: store.character_id_number(id: other_character_id))
+    _ -> panic as "an add asks the store only to find a name and to write a row"
+  }
+}
+
+/// The adds of `kind` for each target, one after the other as the client sends them, each carried
+/// out by the real store: the connection after them and the entry the client was told of for each
+/// target, in order.
+fn filled(
+  state state: game_connection.State,
+  stored stored: Stored,
+  kind kind: friendship_support.Row,
+  targets targets: List(Target),
+) -> #(game_connection.State, List(FriendshipEntry)) {
+  let #(state, entries) =
+    list.fold(targets, #(state, []), fn(held, other) {
+      let #(state, entries) = held
+      let #(state, frames) =
+        added(
+          state:,
+          stored:,
+          bytes: friendship_support.menu_bytes(
+            name: other.name,
+            number: kind.number,
+          ),
+        )
+      let entry = the_entry(frames:)
+      assert entry.character_id == store.character_id_number(id: other.id)
+        && entry.friendship_type == kind.number
+        as { other.name <> ": the entry names the target and the kind" }
+      #(state, [entry, ..entries])
+    })
+  #(state, list.reverse(entries))
+}
+
+/// The add of `name` of the type `number` carried out by the real store when the list of that
+/// kind is full: the find is the only ask, the one 0x03C4 carries `result` with the name as sent,
+/// and the connection goes on. Gives the connection after it.
+fn refused(
+  state state: game_connection.State,
+  stored stored: Stored,
+  name name: String,
+  number number: Int,
+  result result: Int,
+) -> game_connection.State {
+  let #(state, finding) =
+    support.read(state:, bytes: friendship_support.menu_bytes(name:, number:))
+  let assert store.Friendships(store.FindCharacterByName(..)) =
+    store_asked(taken: finding)
+    as { name <> ": the add asks the store to find the name" }
+  let #(state, answered) =
+    support.answer(
+      state:,
+      taken: finding,
+      outcome: store_support.stored_answer(stored:, taken: finding),
+    )
+  assert rule_support.asked(answered) == None && !rule_support.stops(answered)
+    as { name <> ": the refusal asks nothing more and the connection goes on" }
+  assert support.written_ids(answered) == [0x03C4]
+    as { name <> ": nothing is written but the refusal" }
+  assert friendship_support.results_in(frames: support.heard(
+      taken: answered,
+      cipher: support.keyed(),
+    ))
+    == [FriendshipResult(name:, result:)]
+    as {
+      name
+      <> ": the 0x03C4 holds the result for a full list and the name as sent"
+    }
+  state
+}
+
+pub fn a_hundred_adds_in_one_read_are_answered_0x3b5_in_order_one_ask_at_a_time_and_each_is_saved_test() -> Nil {
+  use <- owned_test.run(120_000)
+  let stored = account_store_support.stored_holding(worn: [], items: [])
+  let account = other_account(stored:)
+  let count = friendship_support.list_limit
+  let others = targets(stored:, account:, count:, first: 1)
+  // One read holds the hundred add frames.
+  let bytes =
+    bit_array.concat(
+      list.map(others, fn(other) {
+        friendship_support.menu_bytes(name: other.name, number: 1)
+      }),
+    )
+  let #(state, first) = support.read(state: support.in_world(), bytes:)
+  let #(_, asked, last) =
+    served(state:, stored:, taken: first, most: 2 * count, asked: [])
+  // Each add asks the find of its name, then the write of its row: the asks come in the order
+  // the adds were sent, and every step asks at most one thing.
+  assert list.map(asked, fn(each) { aimed(asked: each.asked) })
+    == list.flat_map(others, fn(other) {
+      [
+        Finds(folded_name: character_name.fold(name: other.name)),
+        Writes(other: store.character_id_number(id: other.id)),
+      ]
+    })
+    as "200 asks: a find and a write for each target, in the order sent"
+  // A write's answer tells the client of its entry, in the step that also takes the next add,
+  // so the next find has the one 0x03B5 before it and a write has none.
+  assert list.map(asked, fn(each) { list.length(each.written_before) })
+    == list.append([0, 0], list.flatten(list.repeat([1, 0], count - 1)))
+    as "the 0x03B5 of an add is written when its write is answered, and not before"
+  let told =
+    list.append(
+      list.flat_map(asked, fn(each) { each.written_before }),
+      support.heard(taken: last, cipher: support.keyed()),
+    )
+  assert list.map(told, fn(frame) { frame.message_id })
+    == list.repeat(0x03B5, count)
+    as "the client is told 100 times by the 0x03B5 alone"
+  let entries =
+    list.map(friendship_support.added_in(frames: told), fn(added) {
+      added.entry
+    })
+  assert list.map(entries, fn(entry) { entry.character_id })
+    == list.map(others, fn(other) { store.character_id_number(id: other.id) })
+    as "the 0x03B5 name the targets in the order the adds were sent"
+  // The store holds the 100 rows, in friendship id order, with the ids the client was told.
+  let held = store_support.friendships_found(stored:)
+  assert list.map(held, fn(row) { #(row.friendship_id, row.other_character_id) })
+    == list.map(entries, fn(entry) {
+      #(entry.friendship_id, entry.character_id)
+    })
+    as "100 rows are saved, each with the id and the target its 0x03B5 gave"
+  assert list.sort(
+      list.map(held, fn(row) { row.friendship_id }),
+      by: int.compare,
+    )
+    == list.map(held, fn(row) { row.friendship_id })
+    as "and the load gives them in friendship id order"
+  account_store_support.stop(stored.store)
+}
+
+pub fn the_101st_add_of_a_kind_is_refused_and_the_other_kind_still_adds_test() -> Nil {
+  use <- owned_test.run(120_000)
+  let stored = account_store_support.stored_holding(worn: [], items: [])
+  let account = other_account(stored:)
+  let limit = friendship_support.list_limit
+  let ignore = friendship_support.row_of(number: 1)
+  let rival = friendship_support.row_of(number: 3)
+  // 101 targets for each kind, none the other's.
+  let assert #(ignores, [extra_ignore]) =
+    targets(stored:, account:, count: limit + 1, first: 1)
+    |> list.split(limit)
+    as "the first 100 targets are added and the last is refused"
+  let assert #(rivals, [extra_rival]) =
+    targets(stored:, account:, count: limit + 1, first: limit + 2)
+    |> list.split(limit)
+    as "the first 100 targets are added and the last is refused"
+  let #(state, told) =
+    filled(state: support.in_world(), stored:, kind: ignore, targets: ignores)
+  assert list.length(told) == limit as "100 ignores are added"
+  // The 101st ignore: the store finds the name and nothing is written.
+  let state =
+    refused(
+      state:,
+      stored:,
+      name: extra_ignore.name,
+      number: ignore.number,
+      result: full_ignore_list,
+    )
+  assert list.length(store_support.friendships_found(stored:)) == limit
+    as "the refused ignore wrote no row"
+  // With 100 ignores held, rivals still add: 100 of them.
+  let #(state, told) = filled(state:, stored:, kind: rival, targets: rivals)
+  assert list.length(told) == limit
+    as "100 rivals are added while 100 ignores are held"
+  let state =
+    refused(
+      state:,
+      stored:,
+      name: extra_rival.name,
+      number: rival.number,
+      result: full_rival_list,
+    )
+  let held = store_support.friendships_found(stored:)
+  assert list.count(held, fn(row) { row.friendship_type == ignore.number })
+    == limit
+    && list.count(held, fn(row) { row.friendship_type == rival.number })
+    == limit
+    && list.length(held) == 2 * limit
+    as "the store holds 100 rows of each kind and none for the refused adds"
+  let #(_, pinged) = support.read(state:, bytes: rule_support.ping(0))
+  assert rule_support.writes(pinged) == [rule_support.pong(0)]
+    as "the connection goes on after the refusals: it still answers a ping"
+  account_store_support.stop(stored.store)
+}
+
+pub fn a_full_list_is_sent_whole_in_the_0x3be_of_the_next_login_and_the_next_add_is_refused_test() -> Nil {
+  use <- owned_test.run(120_000)
+  let stored = account_store_support.stored_holding(worn: [], items: [])
+  let account = other_account(stored:)
+  let limit = friendship_support.list_limit
+  let assert #(seeded, [extra]) =
+    targets(stored:, account:, count: limit + 1, first: 1)
+    |> list.split(limit)
+    as "the first 100 targets are seeded and the last is refused"
+  // The rows are written by the store, as an earlier session left them.
+  list.each(seeded, fn(other) {
+    let assert store.ForFriendships(store.FriendshipSaved(..)) =
+      store_support.through_the_store(
+        stored:,
+        request: store.Friendships(store.AddFriendship(
+          account_id: stored.account,
+          character_id: stored.character_id,
+          session_epoch: character_support.epoch(1),
+          other_character_id: other.id,
+          friendship_type: store.Ignore,
+          note: "",
+        )),
+      )
+      as { other.name <> ": the store saves the row" }
+  })
+  let held = store_support.friendships_found(stored:)
+  assert list.length(held) == limit as "the store holds 100 rows"
+  // The next login: one 0x03BE holds the 100 entries, in friendship id order.
+  let #(effects, _) =
+    world_entry_support.entry_after_the_stored_load(
+      tables: character_tables.shared(),
+      answer: store_support.found(stored:),
+    )
+  let assert [listing] =
+    world_entry_support.friendship_lists(frames: world_entry_support.frames_of(
+      effects:,
+    ))
+    as "the play sends one 0x03BE"
+  let ids = list.map(listing.entries, fn(entry) { entry.friendship_id })
+  assert list.length(ids) == limit && list.sort(ids, by: int.compare) == ids
+    as "the 0x03BE holds 100 entries in friendship id order"
+  assert list.map(listing.entries, without_realm)
+    == list.map(held, fn(row) {
+      #(
+        row.friendship_id,
+        row.other_character_id,
+        row.note,
+        row.friendship_type,
+      )
+    })
+    as "each entry is the stored row: the id, the other character, the note and the type"
+  // The connection that loaded them refuses the 101st add of the kind.
+  let #(state, _) = support.entered_holding_friendships(friendships: held)
+  let _after_the_refusal =
+    refused(
+      state:,
+      stored:,
+      name: extra.name,
+      number: 1,
+      result: full_ignore_list,
+    )
+  assert list.length(store_support.friendships_found(stored:)) == limit
+    as "the refused add wrote no row"
   account_store_support.stop(stored.store)
 }

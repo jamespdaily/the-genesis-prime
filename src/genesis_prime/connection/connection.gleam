@@ -766,13 +766,14 @@ fn unit_told(
 ) -> exchange.Handled(Session) {
   case connection_world.unit_told(session:, now:, from:, message:) {
     connection_chat.Taken(handled:) -> handled
-    connection_chat.Went(session:, written:, destination:, facts:) ->
+    connection_chat.Went(session:, written:, destination:, facts:, residence:) ->
       connection_dev_command.went(
         session:,
         now:,
         facts:,
         written:,
         destination:,
+        residence:,
       )
     connection_chat.Command(..) | connection_chat.Rejoin(..) ->
       panic as "the unit's message is neither a chat command nor an unhandled join"

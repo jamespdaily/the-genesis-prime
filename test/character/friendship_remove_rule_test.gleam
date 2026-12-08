@@ -21,7 +21,7 @@
 ////   `Saved` when the row is deleted, `Missing` when the character holds none, `NotHeld` when the
 ////   login's epoch is stale. A removal never gets result 0 for a refusal of the store.
 //// The choices the client cannot settle are named in each test: the results 22 and 23, the order
-//// of the checks, and the policy for a held entry of a type this step does not remove.
+//// of the checks, and the policy for a held entry of a type the server does not remove.
 
 import genesis_prime/character/character.{type State}
 import genesis_prime/character/character_ask
@@ -539,8 +539,9 @@ pub fn friendship_remove_rule_types_the_server_does_not_remove_are_logged_test()
 pub fn friendship_remove_rule_a_held_friend_or_account_entry_is_logged_not_removed_test() -> Nil {
   use <- owned_test.run(10_000)
   let #(state, rules) = a_holder()
-  // The entries of the types 0, 4 and 8 are the friend step's and the account step's: a removal of
-  // an ignore or rival that meets one logs it and leaves it listed, a policy of this server.
+  // The entries of the types 0 (friend), 4 (friend and rival) and 8 (account friend) are not ones
+  // the server removes: a removal of an ignore or rival that meets one logs it and leaves it
+  // listed, a policy of this server.
   list.each([0, 4, 8], fn(held_type) {
     let entry = entry_of_type(number: held_type)
     list.each(vias(), fn(via) {

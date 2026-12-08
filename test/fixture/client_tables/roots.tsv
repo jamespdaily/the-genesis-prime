@@ -2628,3 +2628,12 @@ HousingMapInfo	1	the map of the Skyplot property, World 1229	skyplot_property_te
 HousingNeighborhoodInfo	2	the Exile neighbourhood: no primary map, map 1 as the secondary	skyplot_property_test
 HousingNeighborhoodInfo	7	the Dominion neighbourhood: no primary map, map 1 as the secondary	skyplot_property_test
 World	1229	HousingAlgorocSky, type 5, the Skyplot's world	skyplot_property_test
+HousingPlotInfo	165	plot 0 of property 35, plot type 42, the house plot	skyplot_plots_test
+HousingPlotInfo	166	plot 1 of property 35, plot type 2	skyplot_plots_test
+HousingPlotInfo	167	plot 2 of property 35, plot type 1	skyplot_plots_test
+HousingPlotInfo	168	plot 3 of property 35, plot type 1	skyplot_plots_test
+HousingPlotInfo	169	plot 4 of property 35, plot type 1	skyplot_plots_test
+HousingPlotInfo	170	plot 5 of property 35, plot type 1	skyplot_plots_test
+HousingPlotInfo	554	plot 6 of property 35, plot type 2	skyplot_plots_test
+HousingPlugItem	531	Construction Yard: the plug of the house plot, HousingBuild 3	skyplot_plots_test
+HousingBuild	3	Private 2x2 Generic: the build of plug 531	skyplot_plots_test
