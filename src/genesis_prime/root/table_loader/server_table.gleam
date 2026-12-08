@@ -7,6 +7,7 @@
 
 import genesis_prime/data/table/account_currency_type
 import genesis_prime/data/table/achievement
+import genesis_prime/data/table/achievement_checklist
 import genesis_prime/data/table/action_slot_prereq
 import genesis_prime/data/table/bind_point
 import genesis_prime/data/table/cc_state_additional_data
@@ -130,6 +131,8 @@ import genesis_prime/root/table_loader/requirement
 ///   (genesis_prime/character/quest/quest_account_currency_reward).
 /// - Achievement: the achievement ids a character's saved rows may name, which the 0xAE list at world
 ///   entry sends (genesis_prime/shared/player/achievement_book).
+/// - AchievementChecklist: the quests each type 6 achievement lists, which a completed quest ticks
+///   (genesis_prime/character/achievement_earn).
 /// - CustomizationParameter and CustomizationParameterMap: the bone values a
 ///   create request carries (genesis_prime/shared/item/appearance).
 /// - GameFormula and XpPerLevel: the starting level (genesis_prime/shared/player/level).
@@ -212,6 +215,7 @@ pub fn entries() -> List(store.Entry) {
   [
     account_currency_type.entry(),
     achievement.entry(),
+    achievement_checklist.entry(),
     action_slot_prereq.entry(),
     bind_point.entry(),
     cc_state_additional_data.entry(),

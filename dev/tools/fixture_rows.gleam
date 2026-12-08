@@ -524,6 +524,13 @@ const child_rules = [
     "ID",
     "quest_turn_in (Quest2Reward.quest2Id)",
   ),
+  ChildRule(
+    "AchievementChecklist",
+    "achievementId",
+    "Achievement",
+    "ID",
+    "achievement_earn.derivation (AchievementChecklist.achievementId)",
+  ),
 ]
 
 /// The rows the server reads by the kind of a row, where no column's name says

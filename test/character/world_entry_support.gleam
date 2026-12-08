@@ -12,6 +12,7 @@ import genesis_prime/character/quest/objective
 import genesis_prime/character/vendor/vendor
 import genesis_prime/character/world_entry
 import genesis_prime/data/message/achievement_list
+import genesis_prime/data/message/achievement_update
 import genesis_prime/data/message/item_added
 import genesis_prime/data/message/play_character.{PlayCharacter}
 import genesis_prime/data/message/professions_list.{type ProfessionsList}
@@ -1333,6 +1334,18 @@ pub fn achievement_lists(
     message_id: achievement_list.message_id,
     decode: achievement_list.decode,
     what: "achievement_list",
+  )
+}
+
+/// The `achievement_update` (0x00AF) messages among the frames, decoded, in order.
+pub fn achievement_updates(
+  frames frames: List(Frame),
+) -> List(achievement_update.AchievementUpdate) {
+  decoded_frames(
+    frames:,
+    message_id: achievement_update.message_id,
+    decode: achievement_update.decode,
+    what: "achievement_update",
   )
 }
 

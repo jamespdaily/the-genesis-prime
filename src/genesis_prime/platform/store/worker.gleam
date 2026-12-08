@@ -709,6 +709,7 @@ fn items(
       placed:,
       reputations:,
       account_currencies:,
+      achievements:,
     ) ->
       turn_in_quest(
         pool:,
@@ -730,15 +731,19 @@ fn items(
         placed:,
         reputations:,
         account_currencies:,
+        achievements:,
       )
   }
 }
 
 /// A quest turned in: save_place.sql, then turn_in_rewards.sql, which also sets each standing
 /// of `reputations` to its total, then set_currency.sql for each of `currencies`, then
-/// add_account_currency.sql for `account_currencies` when there are any, in the one
-/// transaction of the character's row lock. The add runs only after the save and the rewards
-/// statement have each returned a row, so a stale, refused or repeated turn-in adds nothing.
+/// add_account_currency.sql for `account_currencies` when there are any, then
+/// save_character_achievements.sql for `achievements` when there are any, in the one
+/// transaction of the character's row lock. The add and the achievements run only after the
+/// save and the rewards statement have each returned a row, so a stale, refused or repeated
+/// turn-in adds nothing; an achievement row that already holds its words is left as it is, and
+/// a check that refuses an entry rolls the whole turn-in back (`SaveRefused`).
 /// It answers `TurnedIn`, the credits held after, the stacks made in the order of the request
 /// and the total of each account currency it added to, when every statement changed its
 /// rows; `ItemsNotSaved` when any changed nothing (a currency not held as the change read it
@@ -764,6 +769,7 @@ fn turn_in_quest(
   placed placed: List(store.Placed),
   reputations reputations: List(store.HeldReputation),
   account_currencies account_currencies: List(store.AccountCurrencyChange),
+  achievements achievements: List(store.HeldAchievement),
 ) -> Result(ItemsAnswer, Nil) {
   let save =
     SavePlace(
@@ -865,6 +871,13 @@ fn turn_in_quest(
           |> result.map(fn(returned) { returned.rows })
           |> result.map_error(Failed)
       })
+      use _ <- result.try(turn_in_achievements(
+        connection:,
+        account_id:,
+        character_id:,
+        session_epoch:,
+        achievements:,
+      ))
       Ok(
         pog.Returned(..rewarded, rows: [
           TurnedInRows(rewards: rewarded.rows, account_totals: added),
@@ -931,6 +944,37 @@ fn turn_in_quest(
       }),
     )
   })
+}
+
+/// The achievement entries a turn-in saves, in the turn-in's transaction: none when there are
+/// none; otherwise save_character_achievements.sql, which leaves a row that already holds the
+/// entry's words as it is. A character the statement does not find held fails the turn-in as
+/// the other statements do.
+fn turn_in_achievements(
+  connection connection: pog.Connection,
+  account_id account_id: Int,
+  character_id character_id: Int,
+  session_epoch session_epoch: store.SessionEpoch,
+  achievements achievements: List(store.HeldAchievement),
+) -> Result(Nil, TurnInFailure) {
+  use <- bool.guard(when: achievements == [], return: Ok(Nil))
+  case
+    sql.save_character_achievements(
+      connection,
+      character_id,
+      account_id,
+      store.session_epoch_number(session_epoch),
+      list.map(achievements, fn(entry) { entry.achievement_id }),
+      list.map(achievements, fn(entry) { entry.word_a }),
+      list.map(achievements, fn(entry) { entry.word_b }),
+      list.map(achievements, fn(entry) { entry.completed_filetime }),
+    )
+  {
+    Ok(pog.Returned(rows: [sql.SaveCharacterAchievementsRow(held: 0, ..)], ..))
+    | Ok(pog.Returned(rows: [], ..)) -> Error(Unchanged)
+    Ok(_) -> Ok(Nil)
+    Error(error) -> Error(Failed(error))
+  }
 }
 
 /// The one row a turn-in's transaction gives: the rows of turn_in_rewards.sql, and the totals
