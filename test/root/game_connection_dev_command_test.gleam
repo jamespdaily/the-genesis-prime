@@ -22,6 +22,7 @@
 
 import bots/game_client
 import character/experience_support
+import character/world_entry_support
 import genesis_prime/connection/connection as game_connection
 import genesis_prime/connection/dev_command as connection_dev_command
 import genesis_prime/connection/state as connection_state
@@ -878,4 +879,108 @@ pub fn a_message_for_the_old_stay_is_dropped_once_the_join_has_given_a_new_one_t
   let #(_, late) = support.feed(state:, event: seen_by)
   assert rule_support.effects_of(late) == []
     as "after the join, a message that carries the old stay's number is dropped"
+}
+
+// A `!go` into the Skyplot (`housing.entry_order`: the client waits in World 1229's loading
+// screen for the residence's messages, so only a character that holds a residence is sent
+// there, to the map of that residence). WorldLocation2 17419 is a place in World 1229.
+
+/// HousingPropertyInfo 35, the client's one Skyplot property.
+const the_property = 35
+
+const skyplot_go = "!go 17419"
+
+/// The line a `!go` into the Skyplot says when the character holds no residence: the design's
+/// choice, a System line as the other refusals are.
+const no_residence_line =
+  "!go into the Skyplot is refused: the character holds no residence"
+
+/// The map of the Skyplot's World 1229 for this instance.
+fn skyplot_map(instance instance: Int) -> MapId {
+  MapId(world_id: 1229, instance:)
+}
+
+pub fn a_go_to_the_skyplot_without_a_residence_says_so_and_moves_nobody_test() -> Nil {
+  use <- owned_test.run(120_000)
+  // No residence: from the map of another world and from the Skyplot's own map of instance 0
+  // (the map a character with none joins), the line is the one answer.
+  list.each(
+    [
+      #("from the map of World 3460", camp_player()),
+      #(
+        "from the Skyplot's map of instance 0",
+        dev_support.in_world_at_place_in_map(
+          place: world_entry_support.skyplot_place(),
+          map: skyplot_map(instance: 0),
+        ),
+      ),
+    ],
+    fn(row) {
+      let #(name, start) = row
+      let place_before = dev_support.saved_place(state: start)
+      let #(state, taken) = dev_support.said(state: start, text: skyplot_go)
+      assert support.written_ids(taken) == [0x01C2, 0x01C8]
+        as { name <> ": the line's echo and the one System line, no placement" }
+      assert support.system_lines(taken) == [no_residence_line]
+        as { name <> ": the refusal says why" }
+      assert rule_support.asked(taken) == None
+        as { name <> ": no leave of the map and no join" }
+      assert support.told_the_map(taken) == []
+        as { name <> ": the map is told no move" }
+      assert rule_support.logs(taken) == []
+        as { name <> ": a refused command is its System line, with no log" }
+      assert dev_support.saved_place(state:) == place_before
+        as { name <> ": the place is as it was" }
+    },
+  )
+  // A residence the store settled: the map the player is in is left and the map of its
+  // residence joined, from another world and in the same World 1229 too.
+  let residence = store.HeldResidence(7, the_property)
+  list.each(
+    [
+      #("from the map of World 3460", camp_player(), support.camp_map()),
+      #(
+        "from the Skyplot's map of instance 0",
+        dev_support.in_world_at_place_in_map(
+          place: world_entry_support.skyplot_place(),
+          map: skyplot_map(instance: 0),
+        ),
+        skyplot_map(instance: 0),
+      ),
+    ],
+    fn(row) {
+      let #(name, start, current) = row
+      let settled = dev_support.settled(state: start, residence:)
+      let #(state, leaving) = dev_support.said(state: settled, text: skyplot_go)
+      assert support.ask_request(leaving)
+        == support.leave_asked_from(map: current)
+        as { name <> ": the map the player is in is asked to take it out" }
+      assert support.written_ids(leaving) == [0x01C2]
+        as { name <> ": only the line's echo is written before the join" }
+      let #(state, joining) = dev_support.left_the_map(state:, leaving:)
+      let assert AskGame(AskMap(
+        map: map_id,
+        message: map_message.Join(place:, ..),
+      )) = support.ask_request(joining)
+        as { name <> ": the answer to the leave is a join" }
+      assert map_id == skyplot_map(instance: 7)
+        as { name <> ": the join is of the map of the residence, instance 7" }
+      assert start_place.world_id(place) == 1229
+        as { name <> ": at the place asked for" }
+      // A player already in the map of its residence is placed where it asks, and no map
+      // is left.
+      let #(state, _) =
+        departures_support.joined_in_map(
+          state:,
+          joining:,
+          map: skyplot_map(instance: 7),
+        )
+      let #(_, stayed) = dev_support.said(state:, text: skyplot_go)
+      assert support.written_ids(stayed)
+        == [0x01C2, 0x083C, 0x0639, 0x0638, 0x0636, 0x01C8]
+        as { name <> ": in its residence's map the go places the player" }
+      assert rule_support.asked(stayed) == None
+        as { name <> ": and leaves no map" }
+    },
+  )
 }

@@ -103,13 +103,14 @@ import genesis_prime/platform/socket/exchange.{Asking, Continue, Done} as _
 import genesis_prime/platform/step/step.{
   type ConnectionEffect, type Effect, type Now,
 }
+import genesis_prime/platform/store/store
 import genesis_prime/shared/unit/unit_facts.{type Facts}
 import genesis_prime/unit/exchange.{type Request}
 import genesis_prime/unit/message as unit_message
 import gleam/float
 import gleam/int
 import gleam/list
-import gleam/option.{None, Some}
+import gleam/option.{type Option, None, Some}
 import gleam/string
 
 /// What the chat messages do, decided by the character (genesis_prime/character/character_rule),
@@ -310,6 +311,7 @@ pub fn went(
   facts facts: Facts,
   written written: List(Effect(ConnectionEffect(Request))),
   destination destination: dev_command.Destination,
+  residence _residence: Option(store.HeldResidence),
 ) -> exchange.Handled(Session) {
   case session.status {
     InWorld(unit: entered, ..) ->

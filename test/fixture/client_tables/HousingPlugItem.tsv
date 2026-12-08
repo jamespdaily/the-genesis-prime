@@ -1,0 +1,17 @@
+ID	localizedTextIdName	housingPlotTypeId	localizedTextIdTooltip	worldIdPlug00	worldIdPlug01	worldIdPlug02	worldIdPlug03	flags	housingResourceIdProvided00	housingResourceIdProvided01	housingResourceIdProvided02	housingResourceIdProvided03	housingResourceIdProvided04	housingResourceIdPrerequisite00	housingResourceIdPrerequisite01	housingResourceIdPrerequisite02	housingFeatureTypeFlags	housingContributionInfoId00	housingContributionInfoId01	housingContributionInfoId02	housingContributionInfoId03	housingContributionInfoId04	housingPlugItemIdNextUpgrade	localizedTextIdPrereqTooltip00	localizedTextIdPrereqTooltip01	localizedTextIdPrereqTooltip02	prerequisiteId00	prerequisiteId01	prerequisiteId02	prerequisiteIdUnlock	housingBuildId	housingUpkeepTypeEnum	upkeepCharges	upkeepTime	housingContributionInfoIdUpkeepCost00	housingContributionInfoIdUpkeepCost01	housingContributionInfoIdUpkeepCost02	housingContributionInfoIdUpkeepCost03	housingContributionInfoIdUpkeepCost04	gameFormulaIdHousingBuildBonus	screenshotSprite00	screenshotSprite01	screenshotSprite02	screenshotSprite03	screenshotSprite04	housingPlugTypeEnum	accountItemIdUpsell
+104	0	4	0	1369	1369	1369	1369	2	0	0	0	0	0	0	0	0	3	1	0	0	0	0	0	0	0	0	0	0	0	0	3	4	0	0x00000000	0	0	0	0	0	0						0	0
+105	0	4	0	1374	1374	1374	1374	2	0	0	0	0	0	0	0	0	3	2	0	0	0	0	0	0	0	0	0	0	0	0	3	4	0	0x00000000	0	0	0	0	0	0						0	0
+106	0	4	0	1373	1373	1373	1373	2	0	0	0	0	0	0	0	0	3	1	0	0	0	0	0	0	0	0	0	0	0	0	3	4	0	0x00000000	0	0	0	0	0	0						0	0
+108	0	42	0	1371	1371	1371	1371	2	0	0	0	0	0	0	0	0	3	1	0	0	0	0	0	0	0	0	0	0	0	0	3	4	0	0x00000000	0	0	0	0	0	0						0	0
+109	0	42	0	1372	1372	1372	1372	2	0	0	0	0	0	0	0	0	3	1	0	0	0	0	0	0	0	0	0	0	0	0	3	4	0	0x00000000	0	0	0	0	0	0						0	0
+110	0	42	0	1527	1527	1527	1527	2	0	0	0	0	0	0	0	0	3	1	0	0	0	0	0	0	0	0	0	0	0	0	3	4	0	0x00000000	0	0	0	0	0	0						0	0
+112	0	42	0	1530	1530	1530	1530	2	0	0	0	0	0	0	0	0	3	1	0	0	0	0	0	0	0	0	0	0	0	0	3	4	0	0x00000000	0	0	0	0	0	0						0	0
+113	0	7	0	1375	1375	1375	1375	2	0	0	0	0	0	0	0	0	3	1	0	0	0	0	0	0	0	0	0	0	0	0	3	4	0	0x00000000	0	0	0	0	0	0						0	0
+114	0	7	0	1376	1376	1376	1376	2	0	0	0	0	0	0	0	0	3	1	0	0	0	0	0	0	0	0	0	0	0	0	3	4	0	0x00000000	0	0	0	0	0	0						0	0
+115	0	7	0	1378	1378	1378	1378	2	0	0	0	0	0	0	0	0	3	1	0	0	0	0	0	0	0	0	0	0	0	0	3	4	0	0x00000000	0	0	0	0	0	0						0	0
+116	0	2	0	1877	1877	1379	1379	2	0	0	0	0	0	0	0	0	3	1	0	0	0	0	0	0	0	0	0	0	0	0	2	4	0	0x00000000	0	0	0	0	0	0						0	0
+117	0	1	0	1377	1377	1377	1377	2	0	0	0	0	0	0	0	0	3	1	0	0	0	0	0	0	0	0	0	0	0	0	1	4	0	0x00000000	0	0	0	0	0	0						0	0
+119	0	9	0	1368	1368	1368	1368	2	0	0	0	0	0	0	0	0	3	1	2	0	0	0	0	0	0	0	0	0	0	0	3	4	0	0x00000000	0	0	0	0	0	0						0	0
+120	0	46	0	1370	1370	1370	1370	2	0	0	0	0	0	0	0	0	3	1	2	0	0	0	0	0	0	0	0	0	0	0	0	4	0	0x00000000	0	0	0	0	0	0						0	0
+127	0	9	0	1635	1635	1635	1635	2	0	0	0	0	0	0	0	0	3	1	2	0	0	0	0	0	0	0	0	0	0	0	3	0	0	0x00000000	0	0	0	0	0	0						0	0
+531	643109	43	0	3281	3281	3281	3281	2	0	0	0	0	0	0	0	0	3	0	0	0	0	0	0	0	0	0	0	0	0	0	3	0	0	0x00000000	0	0	0	0	0	0						0	0

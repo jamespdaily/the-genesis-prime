@@ -972,7 +972,7 @@ pub fn entered_holding(
 }
 
 /// `entered_holding` for the map `map_state` that takes the character.
-fn entered_holding_in(
+pub fn entered_holding_in(
   map_state map_state: map.State,
   in_character_select in_character_select: game_connection.State,
   character character: store.Character,

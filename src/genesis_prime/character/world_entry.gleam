@@ -177,6 +177,7 @@ import genesis_prime/character/quest/objective
 import genesis_prime/character/quest/quest_log.{type QuestLog}
 import genesis_prime/character/quest/tutorial
 import genesis_prime/character/reputation_standing.{type Standings}
+import genesis_prime/character/residence/residence_map
 import genesis_prime/character/reward/contract_track.{TrackOwner}
 import genesis_prime/character/reward/good_contract
 import genesis_prime/character/tradeskill/schematic_book
@@ -201,7 +202,7 @@ import genesis_prime/data/world/game_number.{type GameNumbers}
 import genesis_prime/data/world/spawn_id.{type LoadedSpawns, SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message as map_message
-import genesis_prime/platform/address/map_id.{type MapId, MapId}
+import genesis_prime/platform/address/map_id.{type MapId}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/step/step.{type ConnectionId, type Now}
 import genesis_prime/platform/store/store.{
@@ -633,9 +634,6 @@ pub type Awaiting {
 /// change cooldown (GameFormula 2366: 1800 seconds from the last change) has
 /// run out. No path change is stored (opcode.0x6bc).
 const path_change_days = -1.0
-
-/// The instance every world is entered at: open worlds share one.
-const open_world_instance = 0
 
 /// The client's request to play, 0x07DD, read for this account: the store is
 /// asked for the character.
@@ -1959,8 +1957,7 @@ fn joining(
   visibility visibility: Dict(Int, List(Prerequisite)),
   origin origin: Origin,
 ) -> Result(#(State, List(Effect)), StartFault) {
-  let map =
-    MapId(world_id: start_place.world_id(place), instance: open_world_instance)
+  let map = residence_map.map_of(place:, residence:)
   let hidden =
     visibility.hidden_at_entry(
       prerequisites: result.unwrap(dict.get(visibility, map.world_id), []),

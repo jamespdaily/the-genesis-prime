@@ -19,18 +19,21 @@ import genesis_prime/character/character_ask.{
   Answered, EndedBeforeAnswer, Settling, StoppedWaiting,
 }
 import genesis_prime/character/character_rule.{
-  type Out, type Rules, Ask, Ends, Log, StopsWaiting,
+  type Out, type Rules, Ask, Ends, Goes, Log, StopsWaiting, ToUnit,
 }
+import genesis_prime/character/chat/dev_command
 import genesis_prime/character/message as character_message
 import genesis_prime/platform/step/step.{LogError}
 import genesis_prime/platform/store/store.{
   ForResidence, HeldResidence, ResidenceAlreadySettled, ResidenceNotHeld,
   ResidenceRefused, ResidenceSettled,
 }
+import genesis_prime/unit/message as unit_message
 import gleam/list
 import gleam/option.{None, Some}
 import support/character_rule_driver_support as driver
 import support/character_support
+import support/facts_support
 import tools/owned_test
 
 /// HousingPropertyInfo 35, the client's one Skyplot property.
@@ -289,4 +292,56 @@ pub fn an_already_settled_answer_says_so_and_changes_nothing_test() -> Nil {
     )
   assert taken.residence == Some(held())
     as "a character that did not know its residence (an earlier settle's answer was lost) holds the store's row"
+}
+
+pub fn a_go_hands_the_held_residence_to_the_connection_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // S: `Goes` is the rule's whole answer to a `!go`, so the residence the connection decides
+  // with is the one the state holds when the unit answers the probe: none when none is held,
+  // the store's row after a `!settle` answer, and none after an answer that changed nothing.
+  let #(player, rules) = driver.a_medic_at(level: 3)
+  let none = player.character
+  let at_login = character.State(..none, residence: Some(held()))
+  let settled = fn() {
+    let #(asking, _) = settled_by(state: none, rules:)
+    answered(
+      state: asking,
+      rules:,
+      outcome: Answered(ForResidence(ResidenceSettled(residence: held()))),
+    ).0
+  }
+  let refused = fn() {
+    let #(asking, _) = settled_by(state: none, rules:)
+    answered(
+      state: asking,
+      rules:,
+      outcome: Answered(ForResidence(ResidenceNotHeld)),
+    ).0
+  }
+  let rows = [
+    #("a character that holds no residence", none, None),
+    #("a residence held since the login", at_login, Some(held())),
+    #(
+      "a residence the store made at the `!settle` answer",
+      settled(),
+      Some(held()),
+    ),
+    #("a `!settle` the store did not take", refused(), None),
+  ]
+  let destination = dev_command.Named(world_location2_id: 17_419)
+  let facts = facts_support.none()
+  list.each(rows, fn(row) {
+    let #(name, state, residence) = row
+    let #(probing, asked) =
+      driver.steps(state:, rules:, messages: [
+        character_message.Fired(trigger: character_message.Went(destination:)),
+      ])
+    let assert [ToUnit(unit_message.Probe(from:, probe:))] = asked as name
+    assert from == state.address as name
+    let #(_, outs) =
+      driver.steps(state: probing, rules:, messages: [
+        character_message.Faced(from: player.unit.address, probe:, facts:),
+      ])
+    assert outs == [Goes(destination:, facts:, residence:)] as name
+  })
 }
