@@ -13,6 +13,7 @@ import genesis_prime/data/message/experience_gained.{ExperienceGained}
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/generic_error.{GenericError}
 import genesis_prime/data/message/leave_world.{LeaveWorld}
+import genesis_prime/data/message/path_experience.{PathExperience}
 import genesis_prime/data/message/unit_dialog_open.{UnitDialogOpen}
 import genesis_prime/data/message/vendor_item.{VendorItem}
 import genesis_prime/data/message/vendor_items.{type VendorItems, VendorItems}
@@ -128,6 +129,14 @@ pub fn experience_gained_frame(
       experience_gained.encode,
     )
   Frame(message_id: experience_gained.message_id, body:)
+}
+
+/// 0x1aa with the new `total` of the character's current path: the client replaces the total it
+/// keeps, raises its path experience update by the difference and works the level out from
+/// `PathLevel`, so no level is sent (`opcode.0x1aa`, handler `0x14056e610`).
+pub fn path_experience_frame(total total: Int) -> Frame {
+  let body = bit_stream.must(PathExperience(total:), path_experience.encode)
+  Frame(message_id: path_experience.message_id, body:)
 }
 
 /// 0x0594 with the bit set and reason 0: the client leaves the world and

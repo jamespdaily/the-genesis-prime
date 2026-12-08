@@ -114,6 +114,7 @@ import genesis_prime/character/item/currency
 import genesis_prime/character/item/equip_requirement
 import genesis_prime/character/item/inventory
 import genesis_prime/character/message as character_message
+import genesis_prime/character/path_gain
 import genesis_prime/character/quest/collect_source
 import genesis_prime/character/quest/objective.{type ScriptRows}
 import genesis_prime/character/quest/quest
@@ -367,6 +368,7 @@ fn sent_by(
     | character_message.ItemsGiven(..)
     | character_message.CurrencySet(..)
     | character_message.Settle
+    | character_message.PathExperienceAdd(..)
     | character_message.Credited(..)
     | character_message.HeldChanged(..)
     | character_message.QuestDone(..)
@@ -405,6 +407,8 @@ fn taken(
     character_message.CurrencySet(currency_type_id:, amount:) ->
       currency_chosen(state:, rules:, currency_type_id:, amount:)
     character_message.Settle -> settle_chosen(state:, rules:)
+    character_message.PathExperienceAdd(amount:) ->
+      path_gain_chosen(state:, rules:, amount:)
     character_message.Spend(from:, ref:, item_guid:, facts:, teaches:) ->
       case from == state.unit {
         False -> dropped(state:, what: "a spend")
@@ -3699,6 +3703,67 @@ fn settle_chosen(
       kind: character_ask.Settling,
     )
   #(state, [Log(level: LogInfo, text: "dev command !settle"), ..asked])
+}
+
+/// A development command's `!pathxp`: the gain on the active path (`path_gain.add`). A gain that
+/// adds nothing leaves the state as it was and says why on one system line; one that adds is
+/// held as the character's totals, which the next place save and quest turn-in carry to the
+/// store and the next 0x6BC shows, and the client is sent the new total in 0x1AA, then one
+/// system line with the total and the level the client works out from it.
+fn path_gain_chosen(
+  state state: State,
+  rules rules: Rules,
+  amount amount: Int,
+) -> #(State, List(Out)) {
+  let path = state.loaded.path
+  case
+    path_gain.add(
+      tables: rules.tables,
+      path:,
+      held: state.path_experience,
+      amount:,
+    )
+  {
+    path_gain.AddedNothing(reason:) ->
+      writing(state:, frames: [
+        chat.system_line_frame(
+          text: "!pathxp adds nothing: "
+          <> nothing_said(reason:, path:, amount:),
+        ),
+      ])
+    path_gain.Added(path_experience:, total:) ->
+      writing(State(..state, path_experience:), [
+        character_frame.path_experience_frame(total:),
+        chat.system_line_frame(
+          text: "path experience "
+          <> int.to_string(total)
+          <> ", path level "
+          <> int.to_string(path_gain.level_of(
+            tables: rules.tables,
+            path:,
+            total:,
+          )),
+        ),
+      ])
+  }
+}
+
+/// Why a `!pathxp` added nothing, in the words of its system line.
+fn nothing_said(
+  reason reason: path_gain.Nothing,
+  path path: Int,
+  amount amount: Int,
+) -> String {
+  case reason {
+    path_gain.AmountIsNotPositive -> "the amount is " <> int.to_string(amount)
+    path_gain.PathIsAtItsHighestLevel ->
+      "the path is at its highest level, "
+      <> int.to_string(path_gain.highest_level)
+    path_gain.PathIsNotOneOfTheFour ->
+      "the character's path, "
+      <> int.to_string(path)
+      <> ", is none of the client's four"
+  }
 }
 
 /// The store's answer to a `!settle`. A residence the store made, or the one the character

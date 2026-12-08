@@ -149,6 +149,7 @@ fn to_character(
     | character_message.ItemsGiven(..)
     | character_message.CurrencySet(..)
     | character_message.Settle
+    | character_message.PathExperienceAdd(..)
     | character_message.QuestDone(..)
     | character_message.Spend(..)
     | character_message.Learn(..)

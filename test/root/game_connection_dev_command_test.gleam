@@ -32,6 +32,7 @@ import genesis_prime/data/message/disconnect_reason.{
 import genesis_prime/data/message/enter_world
 import genesis_prime/data/message/experience_gained.{ExperienceGained}
 import genesis_prime/data/message/float32
+import genesis_prime/data/message/path_experience
 import genesis_prime/data/message/unit_position_command.{
   type UnitPositionCommand, UnitPositionCommand,
 }
@@ -170,6 +171,34 @@ pub fn a_lowering_or_an_equal_target_changes_nothing_and_says_so_in_one_system_l
       assert #(level, experience) == #(3, 1800) as "nothing changed"
     },
   )
+}
+
+/// The totals of the 0x1aa messages a step writes to the player's client, in order.
+fn path_totals_written(taken taken: step.ConnectionStep(Request)) -> List(Int) {
+  support.decoded(
+    support.heard(taken, support.keyed()),
+    path_experience.message_id,
+    path_experience.decode,
+  )
+  |> list.map(fn(message) { message.total })
+}
+
+// A development command's own frames: the chat echo, then the frames of the command, then its line.
+pub fn pathxp_writes_the_chat_echo_then_the_new_total_in_0x1aa_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The tests' player holds no path experience, on the Explorer path (3).
+  let #(state, first) = dev_support.said(state: medic(), text: "!pathxp 270")
+  assert support.written_ids(first) == [0x01C2, 0x01AA, 0x01C8]
+    as "opcode.0x1aa: the chat echo, the one message that tells the client the new total (no 0x6bc, 0x1ac or 0x938 beside it), then the command's line"
+  assert path_totals_written(taken: first) == [270]
+    as "opcode.0x1aa: the new total, not the gain: 0 held plus 270"
+  assert support.system_lines(first) == ["path experience 270, path level 4"]
+    as "the line the design answers a gain with: the new total and the level it reaches (PathLevel row 99: level 4 from 270)"
+  let #(_, second) = dev_support.said(state:, text: "!pathxp 270")
+  assert path_totals_written(taken: second) == [540]
+    as "the second line adds to the total the first left, 270 plus 270, and the client is sent that total"
+  assert support.system_lines(second) == ["path experience 540, path level 5"]
+    as "the line names the total the second gain made (PathLevel row 100: level 5 from 480)"
 }
 
 /// The tests' connection with the development commands on, holding `credits`, in the world.
