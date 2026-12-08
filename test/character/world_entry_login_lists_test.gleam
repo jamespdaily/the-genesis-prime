@@ -7,8 +7,8 @@
 ////   7-bit count 0), so the status the server sends, with two empty texts, presence 0 and
 ////   the flag 0, is 8 + 8 + 3 + 1 = 20 zero bits: the three bytes 00 00 00.
 //// - `lua.FriendshipLib.AccountPresenceState`: presence 0 is Available.
-//// - The place: once per play, right after 0x25E (the character's own state) and before the
-////   quest log 0x35F. The client's manager of the lists lives in the game object, which a
+//// - The place: once per play, right after 0x25E (the character's own state) and its achievements
+////   list 0xAE, and before the quest log 0x35F. The client's manager of the lists lives in the game object, which a
 ////   play makes new and the Holocrypt's join keeps (`opcode.0x25e.entry_order`), so the
 ////   Holocrypt's join sends neither. The place within the burst is the server's: the client
 ////   does not order these two messages.
@@ -55,11 +55,11 @@ pub fn a_play_sends_the_empty_friends_list_after_the_character_state_test() -> N
     let ids = cast_support.ids(frames:)
     case sent {
       True -> {
-        assert list.drop_while(ids, fn(id) { id != 0x025E }) |> list.take(4)
-          == [0x025E, friendship_list.message_id, 0x03A6, 0x035F]
+        assert list.drop_while(ids, fn(id) { id != 0x025E }) |> list.take(5)
+          == [0x025E, 0x00AE, friendship_list.message_id, 0x03A6, 0x035F]
           as {
             name
-            <> ": 0x3BE follows 0x25E and precedes 0x35F, with 0x3A6 after it"
+            <> ": 0x3BE follows 0x25E and its 0xAE and precedes 0x35F, with 0x3A6 after it"
           }
         assert world_entry_support.only_frame(
             frames:,
@@ -119,7 +119,6 @@ pub fn the_login_list_gaps_are_listed_with_their_reason_test() -> Nil {
   let rows = [
     #("friend invites", "no friend is stored"),
     #("account friends", "no friend is stored"),
-    #("achievements", "stores no progress"),
     #("mail", "stores no mail"),
     #("challenge", "Challenge table"),
     #("path log", "PathEpisode"),

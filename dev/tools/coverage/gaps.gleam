@@ -37,6 +37,7 @@ import genesis_prime/character/vendor/vendor_purchase
 import genesis_prime/character/vendor/vendor_sale
 import genesis_prime/character/world_entry
 import genesis_prime/data/gap.{type Entry}
+import genesis_prime/data/message/achievement_list
 import genesis_prime/data/message/movement_kind_4
 import genesis_prime/data/message/movement_path
 import genesis_prime/data/message/movement_timed_path
@@ -70,6 +71,7 @@ import genesis_prime/shared/item/gear
 import genesis_prime/shared/item/item_property
 import genesis_prime/shared/item/look
 import genesis_prime/shared/item/reward_property
+import genesis_prime/shared/player/achievement_book
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/spell/activate
 import genesis_prime/shared/spell/class_resource
@@ -127,6 +129,7 @@ pub fn registry() -> List(Entry) {
     contract_track.gaps(),
     schematic_book.gaps(),
     tradeskill_book.gaps(),
+    achievement_book.gaps(),
     spell_plan.gaps(),
     spell_area.gaps(),
     spell_effect.gaps(),
@@ -143,6 +146,7 @@ pub fn registry() -> List(Entry) {
     creature_route.gaps(),
     spawn_ground.gaps(),
     movement.gaps(),
+    achievement_list.gaps(),
     movement_kind_4.gaps(),
     movement_path.gaps(),
     movement_timed_path.gaps(),

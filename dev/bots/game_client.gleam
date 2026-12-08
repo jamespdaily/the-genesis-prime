@@ -1477,7 +1477,9 @@ pub fn standing(
 /// `world_entry`); the ability points (0x169) right after them, before 0x25E, whose
 /// handler raises the event the interface menu's Abilities button reads them at
 /// (`lua.Abilities.UpdateInterfaceMenuAlerts`); 0x19B before the character's own state (0x25E,
-/// opcode.0x25e.entry_order), the friends list and the player's own status (0x3BE and 0x3A6,
+/// opcode.0x25e.entry_order), the achievements list (0xAE, opcode.0xae: the server's place right
+/// after the character's own state, which seeds the entries it overwrites), the friends list and the
+/// player's own status (0x3BE and 0x3A6,
 /// opcode.0x3be and opcode.0x3a6: the server's place), the quest log (0x35F, opcode.0x35f.entry_order),
 /// the reward tracks of the Contracts window and the day's Good contract (0x7D3 and 0x252,
 /// opcode.0x7d3.body and opcode.0x252.body: the server's place right after the quest log, whose
@@ -1498,6 +1500,7 @@ pub const world_entry_ids = [
   0x092C,
   0x0169,
   0x025E,
+  0x00AE,
   0x03BE,
   0x03A6,
   0x035F,
@@ -1552,13 +1555,14 @@ fn after_entered(items: List(a), id_of: fn(a) -> Int) -> List(a) {
 /// The ids of the messages of the Holocrypt's join: the entry's, but with no
 /// 0x25E, since the join is a 0xAD in the world on the client's same game object
 /// (0x1403b6de0), where a second copy would add its items and pets again
-/// (opcode.0x25e.entry_order), no 0x3BE or 0x3A6, whose lists the object keeps, and no 0x35F, since the client's quest log
+/// (opcode.0x25e.entry_order), no 0xAE, 0x3BE or 0x3A6, whose lists the object keeps, and no 0x35F, since the client's quest log
 /// belongs to that same object and the quests are unchanged by the join, and no 0x7D3 or 0x252
 /// either, which the server sends only at a play (the Holocrypt's own 0x252 is a question for a
 /// live sitting).
 pub fn holocrypt_entry_ids() -> List(Int) {
   list.filter(world_entry_ids, fn(id) {
     id != 0x025E
+    && id != 0x00AE
     && id != 0x03BE
     && id != 0x03A6
     && id != 0x035F
