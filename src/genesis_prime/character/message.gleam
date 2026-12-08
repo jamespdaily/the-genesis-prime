@@ -19,7 +19,7 @@
 //// unit ─ MapChange(from, place, health, told) ─▶ character ─ Leave ─▶ unit, Leave(unit) ─▶ map
 ////        ─ Left ─▶ character ─ UnitEnded(from) ─▶ Joins(place) ─ Join ─▶ map ─ Joined ─▶ the character attaches the new unit
 //// shell ─ Completing(facts), Drawn(entropy), Answered(outcome) ─▶ character
-//// dev command ─ ItemsGiven(facts, item, count), CurrencySet(type, amount), Settle,
+//// dev command ─ ItemsGiven(facts, item, count), CurrencySet(type, amount), Settle, PathExperienceAdd(amount),
 ////               QuestDone(facts, quest) ─▶ character
 //// ```
 
@@ -93,6 +93,8 @@ pub type Message {
   /// A development command's `!settle`: the character settles the Skyplot residence, or is told
   /// that it already holds one.
   Settle
+  /// A development command's `!pathxp`: `amount` is added to the active path's total experience (genesis_prime/character/path_gain `add`), and the client is sent the new total.
+  PathExperienceAdd(amount: Int)
   /// The unit `from` used the item `item_guid` and has already shown the cast and the item's
   /// new count (the prediction `ref` numbered, genesis_prime/unit/player/copies), against the unit's
   /// `facts`. The character spends the charge of the item it holds under that guid with the same rule

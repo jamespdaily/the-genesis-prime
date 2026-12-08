@@ -18,10 +18,11 @@ import genesis_prime/character/chat/dev_command.{
   CurrencyTypeIsNotKept, ExperienceOutOfRange, ExperienceTakesAWholeNumber,
   GiveItem, Go, GoTakesAPlace, ItemCountIsZero, ItemHasNoRow, ItemIsAProxy,
   ItemTakesAnItem2IdAndACount, LevelOutOfRange, LevelTakesAWholeNumber, Named,
-  NoQuest2Row, PositionOutsideTheBox, QuestTakesAQuest2IdAndDone,
-  RaiseToExperience, RaiseToLevel, Settle, SettleTakesNoWords,
-  SummonLevelIsNotAWholeNumber, SummonTakesACreature2Id, UnknownCommand,
-  WorldHasNoRow, WorldLocation2HasNoRow, WorldZoneHasNoRow,
+  NoQuest2Row, PathExperience, PathExperienceTakesAWholeNumber,
+  PositionOutsideTheBox, QuestTakesAQuest2IdAndDone, RaiseToExperience,
+  RaiseToLevel, Settle, SettleTakesNoWords, SummonLevelIsNotAWholeNumber,
+  SummonTakesACreature2Id, UnknownCommand, WorldHasNoRow, WorldLocation2HasNoRow,
+  WorldZoneHasNoRow,
 }
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/table/id.{
@@ -222,6 +223,76 @@ pub fn settle_with_any_words_after_it_is_refused_with_a_system_line_test() -> Ni
   assert dev_command.describe(refusal: SettleTakesNoWords)
     == "!settle takes no words after it"
     as "the line the player reads names the command and what it takes"
+}
+
+pub fn a_pathxp_line_with_one_whole_number_parses_to_its_amount_test() -> Nil {
+  use <- owned_test.run(5000)
+  let forty_digits = string.repeat("9", times: 40)
+  let assert Ok(forty_nines) = int.parse(forty_digits)
+  list.each(
+    [
+      #(
+        "!pathxp 270",
+        Ok(PathExperience(amount: 270)),
+        "the amount is one whole number, read as `!xp`'s is",
+      ),
+      #(
+        "!pathxp 0",
+        Ok(PathExperience(amount: 0)),
+        "0 parses; the rule answers it, as a gain that adds nothing",
+      ),
+      #(
+        "!pathxp " <> forty_digits,
+        Ok(PathExperience(amount: forty_nines)),
+        "a number has any length; the rule caps the total, so the grammar refuses none",
+      ),
+      #(
+        "!pathxp 270   ",
+        Ok(PathExperience(amount: 270)),
+        "spaces after the number hold no word",
+      ),
+      #(
+        "!pathxp   270",
+        Ok(PathExperience(amount: 270)),
+        "a run of spaces is one split",
+      ),
+      #(
+        "!PATHXP 270",
+        Error(UnknownCommand),
+        "the word is read as typed, in lower case",
+      ),
+    ],
+    fn(row) {
+      assert parsed(row.0) == row.1 as row.2
+    },
+  )
+  assert refused("!pathxp " <> forty_digits)
+    == Ok(PathExperience(amount: forty_nines))
+    as "the tables refuse no amount: the rule's cap answers a huge one, so `checked` holds no arm for it"
+}
+
+pub fn pathxp_with_anything_but_one_whole_number_is_refused_with_a_system_line_test() -> Nil {
+  use <- owned_test.run(5000)
+  let arabic_indic_five = "\u{0665}"
+  list.each(
+    [
+      #("!pathxp", "no argument"),
+      #("!pathxp ", "no argument, a space after the word"),
+      #("!pathxp 5 6", "two arguments"),
+      #("!pathxp -5", "a sign is no digit: no negative gain"),
+      #("!pathxp +5", "a plus is no digit"),
+      #("!pathxp 1.5", "a fraction"),
+      #("!pathxp 5x", "a letter in the number"),
+      #("!pathxp 0x10", "a prefix"),
+      #(
+        "!pathxp " <> arabic_indic_five,
+        "another script's digit is no ASCII digit",
+      ),
+    ],
+    fn(row) {
+      assert parsed(row.0) == Error(PathExperienceTakesAWholeNumber) as row.1
+    },
+  )
 }
 
 fn currency(type_id: Int, amount: Int) -> dev_command.Command {
@@ -438,6 +509,18 @@ pub fn a_line_the_grammar_or_the_tables_refuse_is_refused_and_answered_with_what
         GoTakesAPlace,
         "!go takes a World id, a WorldZone id and x y z, as !go 22 1189 -5438 -966 -1093, or a WorldLocation2 id, as !go 8300",
         "four arguments",
+      ),
+      #(
+        "!pathxp x",
+        PathExperienceTakesAWholeNumber,
+        "!pathxp takes one whole number, an experience to add, as !pathxp 270",
+        "an amount that is no number is the usage refusal",
+      ),
+      #(
+        "!pathxp 5 6",
+        PathExperienceTakesAWholeNumber,
+        "!pathxp takes one whole number, an experience to add, as !pathxp 270",
+        "two arguments are refused with the same line",
       ),
       #(
         "!go 99999 1189 0 0 0",

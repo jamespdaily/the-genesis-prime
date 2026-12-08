@@ -3,17 +3,18 @@
 //// path that gains a variant names every place that must handle it.
 ////
 //// ```text
-//// path number / PathEpisode row (pathTypeEnum) -> kind_of / of_episode -> Kind -> a rule's ==
+//// path number / PathEpisode or PathLevel row (pathTypeEnum) -> kind_of / of_episode / of_level -> Kind -> a rule's ==
 //// ```
 ////
 //// - The numbers are the client's enum: 0 Soldier, 1 Settler, 2 Scientist, 3 Explorer
-////   (`PlayerPathLib.PlayerPathType`); a player's path (message 0x6BC) and a PathEpisode row's
-////   pathTypeEnum use it.
+////   (`PlayerPathLib.PlayerPathType`); a player's path (message 0x6BC) and the pathTypeEnum of a
+////   PathEpisode or PathLevel row use it.
 //// - The client refuses an episode for a path of 4 or more (`opcode.0x6b5`), so any other
 ////   number is `Unread`.
 //// - This module imports only the generated tables, so any game module can name a kind.
 
 import genesis_prime/data/table/path_episode.{type PathEpisode}
+import genesis_prime/data/table/path_level.{type PathLevel}
 
 /// What a rule reads a path number as.
 pub type Kind {
@@ -42,6 +43,11 @@ pub fn kind_of(number number: Int) -> Kind {
 
 /// The kind of the path a PathEpisode row is for (its pathTypeEnum).
 pub fn of_episode(row: PathEpisode) -> Kind {
+  kind_of(number: row.path_type_enum)
+}
+
+/// The kind of the path a PathLevel row is for (its pathTypeEnum).
+pub fn of_level(row: PathLevel) -> Kind {
   kind_of(number: row.path_type_enum)
 }
 
