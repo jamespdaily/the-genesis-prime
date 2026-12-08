@@ -105,6 +105,7 @@ import genesis_prime/character/quest/quest_log
 import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/character/quest/tutorial.{type Chain}
 import genesis_prime/character/reputation_standing
+import genesis_prime/character/residence/skyplot_property
 import genesis_prime/character/reward/good_contract
 import genesis_prime/character/tradeskill/schematic_book
 import genesis_prime/character/tradeskill/tradeskill_book
@@ -347,6 +348,7 @@ fn sent_by(
     | character_message.Expiring(..)
     | character_message.ItemsGiven(..)
     | character_message.CurrencySet(..)
+    | character_message.Settle
     | character_message.Credited(..)
     | character_message.HeldChanged(..)
     | character_message.QuestDone(..)
@@ -383,6 +385,7 @@ fn taken(
       given(state:, rules:, now:, facts:, item2_id:, count:, logged_as:)
     character_message.CurrencySet(currency_type_id:, amount:) ->
       currency_chosen(state:, rules:, currency_type_id:, amount:)
+    character_message.Settle -> settle_chosen(state:, rules:)
     character_message.Spend(from:, ref:, item_guid:, facts:, teaches:) ->
       case from == state.unit {
         False -> dropped(state:, what: "a spend")
@@ -828,6 +831,7 @@ fn read_store(
       bind_answered(state:, bind_point_id:, answer:)
     character_ask.ReadInfo(asked:, answer:) ->
       info_read(state:, asked:, answer:)
+    character_ask.ReadSettling(answer:) -> settle_answered(state:, answer:)
   }
 }
 
@@ -961,6 +965,7 @@ fn read_map(
     | character_ask.Tradeskilling(..)
     | character_ask.Binding(..)
     | character_ask.Informing(..)
+    | character_ask.Settling
     | character_ask.Loading ->
       panic as "the table reads a map's answer only for a kind that asks the map"
   }
@@ -3375,6 +3380,75 @@ fn currency_chosen(
     ),
     ..asked
   ])
+}
+
+/// A development command's `!settle`: the info line, then the store is asked to settle the
+/// character on the Skyplot property, with the epoch of its login as the fence. The residence is
+/// the character's only at the answer (`settle_answered`).
+fn settle_chosen(
+  state state: State,
+  rules rules: Rules,
+) -> #(State, List(Out)) {
+  let #(state, asked) =
+    asks_store(
+      state:,
+      request: store.Residence(store.SettleCharacter(
+        account_id: rules.account_id,
+        character_id: state.character_id,
+        session_epoch: state.saves.session_epoch,
+        housing_property_info_id: skyplot_property.skyplot(tables: rules.tables).property_id,
+      )),
+      kind: character_ask.Settling,
+    )
+  #(state, [Log(level: LogInfo, text: "dev command !settle"), ..asked])
+}
+
+/// The store's answer to a `!settle`. A residence the store made, or the one the character
+/// already held, is the character's now and told on one system line: no message carries the
+/// residence id (`HousingLib.IsResidenceOwner` reads a 64-bit id the client keeps, not 0), so the
+/// line is all the client is sent. A character a later login holds, or a property the database
+/// refused, changes nothing: it is logged and told on one system line, and play goes on.
+fn settle_answered(
+  state state: State,
+  answer answer: store.ResidenceAnswer,
+) -> #(State, List(Out)) {
+  let held_line = fn(residence: store.HeldResidence, ending: String) {
+    "residence "
+    <> int.to_string(residence.residence_id)
+    <> " on property "
+    <> int.to_string(residence.housing_property_info_id)
+    <> " "
+    <> ending
+  }
+  let not_saved = fn(log: Out) {
+    let #(state, written) =
+      writing(state:, frames: [
+        chat.system_line_frame(text: "!settle saved nothing"),
+      ])
+    #(state, [log, ..written])
+  }
+  case answer {
+    store.ResidenceSettled(residence:) ->
+      writing(state: State(..state, residence: Some(residence)), frames: [
+        chat.system_line_frame(text: held_line(residence, "settled")),
+      ])
+    store.ResidenceAlreadySettled(residence:) ->
+      writing(state: State(..state, residence: Some(residence)), frames: [
+        chat.system_line_frame(text: held_line(residence, "was already settled")),
+      ])
+    store.ResidenceNotHeld ->
+      not_saved(Log(
+        level: LogWarning,
+        text: "dev command !settle saved nothing: a later login or a newer save holds the character",
+      ))
+    store.ResidenceRefused(constraint:) ->
+      not_saved(Log(
+        level: LogError,
+        text: "dev command !settle was refused by the constraint "
+          <> constraint
+          <> "; nothing was saved",
+      ))
+  }
 }
 
 /// The item expiry timer fired: the first held item whose moment has come is deleted as the

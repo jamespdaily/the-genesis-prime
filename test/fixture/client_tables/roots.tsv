@@ -2576,3 +2576,8 @@ PathMission	2378	a mission of episode 288, the faction check (Exile-only, Domini
 PathMission	1262	a mission of episode 227, the Scientist episode of the default world's zone 1304, sent at entry	path_log_test
 PathMission	1365	a mission of episode 227, the Scientist episode of the default world's zone 1304, sent at entry	path_log_test
 PathMission	1370	a mission of episode 227, the Scientist episode of the default world's zone 1304, sent at entry	path_log_test
+HousingPropertyInfo	35	the one Skyplot property, World 1229, HousingMapInfo 1	skyplot_property_test, character_residence_store_test
+HousingMapInfo	1	the map of the Skyplot property, World 1229	skyplot_property_test
+HousingNeighborhoodInfo	2	the Exile neighbourhood: no primary map, map 1 as the secondary	skyplot_property_test
+HousingNeighborhoodInfo	7	the Dominion neighbourhood: no primary map, map 1 as the secondary	skyplot_property_test
+World	1229	HousingAlgorocSky, type 5, the Skyplot's world	skyplot_property_test

@@ -77,20 +77,6 @@ pub fn the_level_and_experience_commanded_are_loaded_by_the_next_login_test() ->
 // connection's `in_world_as` holds none (`create_character.sql` makes the row only above 0).
 // Item2 90021 has maxCharges 5 and 37649 expirationTimeMinutes 30 (the client's rows).
 
-/// The character of the stored account as the next login loads it, in the world with the
-/// development commands on.
-fn entered(
-  stored stored: account_store_support.Stored,
-) -> game_connection.State {
-  let assert ForWorld(CharacterLoaded(character:, saved_experience:, ..)) =
-    account_store_support.ask(
-      store: stored.store,
-      request: World(LoadCharacter(stored.account, stored.character_id, 0)),
-    )
-    as "the account's character loads"
-  dev_support.in_world_as(character:, experience: saved_experience)
-}
-
 /// The guid the answer's 0x111 gave the one stack made.
 fn guid_told(taken taken: ConnectionStep(Request)) -> Int {
   let assert [added] =
@@ -131,7 +117,7 @@ pub fn an_item_the_command_gave_is_loaded_by_the_next_login_with_its_guid_charge
           starting_credits: 0,
         )
       let #(state, taken) =
-        dev_support.said(state: entered(stored:), text: row.0)
+        dev_support.said(state: store_support.entered(stored:), text: row.0)
       let assert AskStore(request) = support.ask_request(taken)
         as "the command asks the store"
       let answer = store_support.through_the_store(stored:, request:)
@@ -159,7 +145,7 @@ pub fn an_item_that_committed_and_was_not_acknowledged_is_loaded_by_the_next_log
       starting_credits: 0,
     )
   let #(state, taken) =
-    dev_support.said(state: entered(stored:), text: "!item 90021")
+    dev_support.said(state: store_support.entered(stored:), text: "!item 90021")
   let assert AskStore(request) = support.ask_request(taken)
     as "the command asks the store"
   let assert ForItems(store.Bought(..)) =
@@ -382,7 +368,7 @@ fn found(stored stored: account_store_support.Stored) -> Found {
 fn going(
   stored stored: account_store_support.Stored,
 ) -> #(game_connection.State, ConnectionStep(Request)) {
-  let state = entered(stored:)
+  let state = store_support.entered(stored:)
   let #(state, _) = dev_support.said(state:, text: "!level 4")
   let #(state, _) = dev_support.said(state:, text: "!quest 5972 done")
   dev_support.said(state:, text: "!go 870 1227 -7700 -941 -659")
