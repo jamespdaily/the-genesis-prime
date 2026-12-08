@@ -18,8 +18,9 @@
 ////                TargetEnded      the monitor's DOWN        nothing kept
 ////                ParentStopping   the parent's exit         tag and monitor kept
 ////                DeadlinePassed   the node's clock         tag and monitor kept, a worker ended
+////              ─▶ Finished(waited, kept, stop): `stop` is Some once the wait took the parent's first exit
 ////   outcome   ─▶ Answer / EndedBeforeAnswer / StoppedWaiting / NoAnswerInTime
-//// the shell takes `Answered(ask, outcome)` as the next input
+//// the shell takes `Answered(ask, outcome)` as the next input, and notes the stop from `stop`
 //// ```
 ////
 //// - **The wait is selective.** Only the answers subject, the target's monitor and the
@@ -34,7 +35,11 @@
 ////   so it is never another ask's.
 //// - **A worker** an ask went to is ended at the deadline (`service.end_worker`); a service
 ////   is left running.
-//// - **A stop** (the parent's exit) ends the wait as `ParentStopping`; the shell keeps the
+//// - **A stop** is the parent's first exit the wait takes. `Finished.stop` holds the node's
+////   time by which the process must be done, the time it took the exit plus the wait's
+////   `stop_allowance_ms`, whatever the wait ended with. A wait on a worker with an allowance
+////   goes on after the exit, to the answer, the worker's end or the bound (`wait`); a wait on
+////   a service, or with no allowance, ends at the exit as `ParentStopping`. The shell keeps the
 ////   stop and gives `Stopping` after the next step that ends without an ask, and a later
 ////   ask of that step gets `StoppedWaiting` with no call to the directory.
 
@@ -48,6 +53,7 @@ import gleam/dict.{type Dict}
 import gleam/erlang/process.{type Monitor, type Pid, type Selector, type Subject}
 import gleam/erlang/reference.{type Reference}
 import gleam/list
+import gleam/option.{type Option, None, Some}
 import gleam/result
 
 /// The asks of one process that ended without an answer and whose target has not
@@ -94,9 +100,12 @@ pub type Waited(answer) {
 
 /// A wait's end and the asks kept after it: those kept before, less any whose
 /// answer the wait took from the subject, and this ask when it ended without an
-/// answer.
+/// answer. `stop` is the node's monotonic time by which the process must be done for
+/// the server's stop: the time the wait took the parent's first exit plus its
+/// `stop_allowance_ms`, whatever the wait ended with. It is `None` when the wait took no
+/// exit, and an exit that came after the wait is still in the mailbox for the shell.
 pub type Finished(answer) {
-  Finished(waited: Waited(answer), kept: Kept)
+  Finished(waited: Waited(answer), kept: Kept, stop: Option(Int))
 }
 
 /// The ask's deadline on the node's own monotonic clock: the time the ask allows
@@ -111,6 +120,17 @@ pub fn real_deadline_ms(
   ask ask: Ask(request),
 ) -> Int {
   taken_ms + ask.deadline_ms - at.monotonic_ms
+}
+
+/// A time on the node's own clock as the clock of the input `at` reads it, given the
+/// node's time for that input (`taken_ms`): the inverse of `real_deadline_ms`. In the
+/// server the two clocks are one reading and the time is its own.
+pub fn input_time_ms(
+  node_ms node_ms: Int,
+  taken_ms taken_ms: Int,
+  at at: Now,
+) -> Int {
+  at.monotonic_ms + node_ms - taken_ms
 }
 
 /// Makes the ask through the directory, whose reply sends the answer to
@@ -141,11 +161,27 @@ type Heard(answer) {
 }
 
 /// Monitors the target and waits for the ask's outcome by a selective receive of the
-/// answers subject, the target's monitor and the exits (the parent's ends the wait, another
-/// process's is skipped) until `deadline_ms` on the node's clock, so every other message
-/// stays in the mailbox in arrival order. An answer to the ask drops its monitor; the
-/// answer of a kept ask is dropped with its monitor, that of no kept ask as it is. An ask
-/// that ends at its deadline or the parent's exit is kept, and a worker is ended.
+/// answers subject, the target's monitor and the exits, until `deadline_ms` on the node's
+/// clock, so every other message stays in the mailbox in arrival order. An answer to the
+/// ask drops its monitor; the answer of a kept ask is dropped with its monitor, that of no
+/// kept ask as it is. An ask that ends at its deadline or the parent's exit is kept, and a
+/// worker is ended.
+///
+/// `stop_allowance_ms` is how long after the parent's first exit a worker's answer is
+/// waited for. The bound of a wait that took that exit is `stop`, the time it took the
+/// exit plus the allowance, or `deadline_ms` when that is sooner. What the wait does:
+/// - **The parent's first exit**: noted as `stop`. On a worker with an allowance above 0 the
+///   wait goes on to the answer, the worker's end or the bound; on a service, or with an
+///   allowance of 0, it ends as `ParentStopping`.
+/// - **A second exit of the parent, or an exit of another process**: skipped; neither moves
+///   `stop` or the bound.
+/// - **The worker's end**: `TargetEnded` at once, whether the exit came before it or not;
+///   `stop` is set only when the wait took the exit first.
+/// - **The bound passed**: `DeadlinePassed`, the worker ended, the tag and monitor kept; the
+///   rule's outcome is `NoAnswerInTime` whichever bound it was.
+/// - **An answer when the bound passes**: `Replied` when the receive reaches it before it
+///   reads the bound as passed; after that it is dropped as a late answer by its kept tag.
+///   The wait ends with one outcome either way.
 pub fn wait(
   answers answers: Subject(#(Reference, answer)),
   tag tag: Reference,
@@ -153,6 +189,7 @@ pub fn wait(
   parent parent: Pid,
   kept kept: Kept,
   deadline_ms deadline_ms: Int,
+  stop_allowance_ms stop_allowance_ms: Int,
 ) -> Finished(answer) {
   let monitor = process.monitor(pid_of(target))
   let selector =
@@ -182,7 +219,11 @@ pub fn wait(
     }
     ParentStopping -> keep(kept:, tag:, monitor:)
   }
-  Finished(waited:, kept:)
+  let stop = case waited {
+    ParentStopping -> Some(runtime.monotonic_ms() + stop_allowance_ms)
+    Replied(..) | TargetEnded | DeadlinePassed -> None
+  }
+  Finished(waited:, kept:, stop:)
 }
 
 /// Receives until the deadline on the node's own monotonic clock

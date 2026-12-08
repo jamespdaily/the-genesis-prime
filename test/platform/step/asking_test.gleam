@@ -51,6 +51,7 @@ pub fn a_wait_ends_at_its_deadline_though_other_messages_keep_arriving_test() ->
       parent:,
       kept: asking.no_kept(),
       deadline_ms: before + 200,
+      stop_allowance_ms: 0,
     )
   let took = ask_support.monotonic_ms() - before
   process.kill(flooder)
@@ -99,6 +100,7 @@ pub fn an_exit_of_a_process_that_is_not_the_parent_does_not_end_a_wait_test() ->
           parent:,
           kept: asking.no_kept(),
           deadline_ms: ask_support.monotonic_ms() + 8000,
+          stop_allowance_ms: 0,
         )
       process.send(told, Ended(waited: describe(first)))
       let asking.Finished(waited: second, ..) =
@@ -109,6 +111,7 @@ pub fn an_exit_of_a_process_that_is_not_the_parent_does_not_end_a_wait_test() ->
           parent:,
           kept: asking.no_kept(),
           deadline_ms: ask_support.monotonic_ms() + 8000,
+          stop_allowance_ms: 0,
         )
       process.send(told, Ended(waited: describe(second)))
     })

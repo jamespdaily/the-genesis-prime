@@ -1352,7 +1352,12 @@ fn make_ask(
 
 /// Waits for the ask's outcome until `deadline_ms` on the node's own clock. An ask
 /// that ends without an answer, by its deadline or the server's stop, is kept by
-/// its tag until the target answers or ends.
+/// its tag until the target answers or ends. A wait on a worker outlasts the parent's
+/// exit by the stop budget (`stop_budget_ms`), so an answer that comes after the exit is
+/// taken. The stop the wait took, whatever it ended with, is kept as `stopping`, its
+/// deadline counted from when the wait took the exit and read on the clock of the
+/// outcome's input. An exit the wait did not take stays in the mailbox as the
+/// connection's next mail.
 fn wait_for_answer(
   connection connection: Connection(settings, state, message, answer, request),
   running running: Running(state, request),
@@ -1364,7 +1369,7 @@ fn wait_for_answer(
   Connection(settings, state, message, answer, request),
   Mail(message, answer),
 ) {
-  let asking.Finished(waited:, kept:) =
+  let asking.Finished(waited:, kept:, stop:) =
     asking.wait(
       answers: connection.answers,
       tag:,
@@ -1372,21 +1377,23 @@ fn wait_for_answer(
       parent: connection.parent,
       kept: running.kept,
       deadline_ms:,
+      stop_allowance_ms: stop_budget_ms(connection.settings),
     )
   let outcome = asking.outcome(waited)
   let known =
     running.script.clock(
       wire_recording.Answered(outcome: wire_recording.outcome_taken(outcome:)),
     )
-  let running = Running(..running, kept:)
-  let running = case waited {
-    asking.Replied(..) | asking.TargetEnded | asking.DeadlinePassed -> running
-    asking.ParentStopping ->
-      Running(
-        ..running,
-        stopping: Some(stop_deadline(known, connection.settings)),
-      )
+  let stopping = case stop {
+    Some(node_ms) ->
+      Some(asking.input_time_ms(
+        node_ms:,
+        taken_ms: running.script.node_monotonic_ms(known),
+        at: known,
+      ))
+    None -> running.stopping
   }
+  let running = Running(..running, kept:, stopping:)
   take(
     connection:,
     running:,
@@ -1559,17 +1566,24 @@ fn late_answer(
   )
 }
 
-/// The deadline a stopping rule is given: the shutdown time from when the
-/// shell takes the exit, less the send deadline, which covers a write the shell
-/// was in when the exit arrived (a write waits at most the send deadline before
-/// its socket closes). An exit that waited behind a longer step is counted from
+/// The deadline a stopping rule is given: the stop budget from when the shell
+/// takes the exit. An exit that waited behind a longer step is counted from
 /// when it is taken, so Ranch, which counts from when it sent the stop, may
 /// kill the process first.
 fn stop_deadline(
   now: step.Now,
   settings: Settings(settings, state, message, answer, request),
 ) -> Int {
-  now.monotonic_ms + settings.shutdown_ms - settings.send_deadline_ms
+  now.monotonic_ms + stop_budget_ms(settings)
+}
+
+/// How long a connection has once it takes the server's exit: the shutdown time less
+/// the send deadline, which covers a write the shell was in when the exit arrived (a
+/// write waits at most the send deadline before its socket closes).
+fn stop_budget_ms(
+  settings: Settings(settings, state, message, answer, request),
+) -> Int {
+  settings.shutdown_ms - settings.send_deadline_ms
 }
 
 /// What `erlang:process_flag` sets: where a process keeps its waiting
