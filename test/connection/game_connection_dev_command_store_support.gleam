@@ -23,9 +23,9 @@ import support/game_connection_support as support
 /// connection holds (account 7, character 42, epoch 1), none of which the real
 /// store's character has, so they are replaced by the stored character's and
 /// the epoch of a login just before (`account_store_support.loaded`). An items
-/// ask, a recipe learn, a tradeskill save, an achievement save, a bind, a settle, an add or a
-/// retype of a friendship (a find is read as it is) and a place save are covered; any other ask
-/// is a mistake of the test.
+/// ask, a recipe learn, a tradeskill save, an achievement save, a bind, a settle, an add, a
+/// retype or a removal of a friendship (a find is read as it is) and a place save are covered;
+/// any other ask is a mistake of the test.
 pub fn through_the_store(
   stored stored: Stored,
   request request: store.Request,
@@ -125,11 +125,19 @@ pub fn through_the_store(
         ),
       )
     }
-    store.Login(..)
-    | store.Select(..)
-    | store.World(..)
-    | store.Friendships(store.RemoveFriendship(..)) ->
-      panic as "through_the_store makes an items ask, a recipe learn, a tradeskill save, an achievement save, a bind, a settle, an add or retype of a friendship and a place save the stored character's"
+    store.Friendships(store.RemoveFriendship(..) as remove) -> {
+      let session_epoch = login_epoch(stored:)
+      store.Friendships(
+        store.RemoveFriendship(
+          ..remove,
+          account_id: stored.account,
+          character_id: stored.character_id,
+          session_epoch:,
+        ),
+      )
+    }
+    store.Login(..) | store.Select(..) | store.World(..) ->
+      panic as "through_the_store makes an items ask, a recipe learn, a tradeskill save, an achievement save, a bind, a settle, an add, retype or removal of a friendship and a place save the stored character's"
   }
   account_store_support.ask(store: stored.store, request: own)
 }

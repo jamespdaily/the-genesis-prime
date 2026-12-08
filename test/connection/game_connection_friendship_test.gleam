@@ -14,11 +14,15 @@
 //// - CLAUDE.md, Every change: bytes the client's own reader would refuse end the connection, with
 ////   the place saved first; a whole frame the server does not know is logged as unhandled and the
 ////   connection goes on.
+//// - `opcode.0x3c1`, `opcode.0x3c2`, `opcode.0x3c3`: the removal by identity (realm, character id,
+////   type) or by name is told by one 0x03C3 with the id the 0x03B5 gave, after the store deleted
+////   the row, and the next login's 0x03BE list lacks it; a row the store no longer holds (the
+////   target was deleted, so the row cascaded) is `Missing`, and the entry still leaves the
+////   client's window.
 //// - A write whose answer is not seen may have committed, so the connection tells the client
 ////   nothing, ends with reason 8 after the place is saved, and the next login loads the rows
 ////   (`game_connection_schematic_test`).
 
-import bots/game_client
 import character/world_entry_support
 import connection/game_connection_dev_command_store_support as store_support
 import genesis_prime/character/character_name
@@ -26,7 +30,10 @@ import genesis_prime/connection/connection as game_connection
 import genesis_prime/data/message/disconnect_reason.{LostUserServer}
 import genesis_prime/data/message/friendship_add_request
 import genesis_prime/data/message/friendship_entry.{type FriendshipEntry}
+import genesis_prime/data/message/friendship_list
+import genesis_prime/data/message/friendship_removed.{FriendshipRemoved}
 import genesis_prime/data/message/friendship_result.{FriendshipResult}
+import genesis_prime/platform/socket/exchange as connection_exchange
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{LogError}
 import genesis_prime/platform/store/store.{type AccountId}
@@ -119,6 +126,48 @@ fn added(
   #(state, support.heard(taken: done, cipher: support.keyed()))
 }
 
+/// The removal the client's bytes make, carried out in the order the connection asks: each ask
+/// answered by the real store, the client told only after the last. Gives the connection after
+/// it, the store's requests in the order they were asked and the step of the last answer. A
+/// removal asks the store at most twice (the find of a name, then the removal): a third ask
+/// stops the test.
+fn removed(
+  state state: game_connection.State,
+  stored stored: Stored,
+  bytes bytes: BitArray,
+) -> #(game_connection.State, List(store.Request), step.ConnectionStep(_)) {
+  let #(state, taken) = support.read(state:, bytes:)
+  removing(state:, stored:, taken:, asked: [])
+}
+
+fn removing(
+  state state: game_connection.State,
+  stored stored: Stored,
+  taken taken: step.ConnectionStep(_),
+  asked asked: List(store.Request),
+) -> #(game_connection.State, List(store.Request), step.ConnectionStep(_)) {
+  case rule_support.asked(taken) {
+    None -> {
+      assert !rule_support.stops(taken) as "the connection goes on"
+      #(state, list.reverse(asked), taken)
+    }
+    Some(_) -> {
+      assert list.length(asked) < 2
+        as "a removal asks the store twice at most, never a third time"
+      assert support.written_ids(taken) == []
+        as "nothing is written before the last answer"
+      let asked = [store_asked(taken:), ..asked]
+      let #(state, next) =
+        support.answer(
+          state:,
+          taken:,
+          outcome: store_support.stored_answer(stored:, taken:),
+        )
+      removing(state:, stored:, taken: next, asked:)
+    }
+  }
+}
+
 /// The one 0x03B5 among the frames, as the entry it names.
 fn the_entry(frames frames: List(Frame)) -> FriendshipEntry {
   let assert [added] = friendship_support.added_in(frames:)
@@ -146,33 +195,46 @@ fn adds() -> List(Add) {
   ]
 }
 
+/// The add of `add` the client's bytes make, the target a character of `account` the store holds:
+/// the client sends the names in lower case and, for the rival, the realm's own name. Gives the
+/// connection after it, the target and the frames the add's write wrote.
+fn added_for(
+  state state: game_connection.State,
+  stored stored: Stored,
+  account account: AccountId,
+  add add: Add,
+) -> #(game_connection.State, store.CharacterId, List(Frame)) {
+  let Add(row:, name:, note:) = add
+  let other = target(stored:, account:, name:)
+  let realm_name = case row.number {
+    1 -> ""
+    _ -> friendship_support.realm_name()
+  }
+  let #(state, frames) =
+    added(
+      state:,
+      stored:,
+      bytes: friendship_support.client_bytes(
+        message: friendship_support.message(
+          name: string.lowercase(name),
+          realm_name:,
+          number: row.number,
+          note:,
+        ),
+      ),
+    )
+  #(state, other, frames)
+}
+
 pub fn game_connection_friendship_add_relog_test() -> Nil {
   use <- owned_test.run(120_000)
   let stored = account_store_support.stored_holding(worn: [], items: [])
   let account = other_account(stored:)
-  // The client sends the names in lower case and, for the rival, the realm's own name.
   let #(_, entries) =
     list.fold(adds(), #(support.in_world(), []), fn(held, add) {
       let #(state, entries) = held
       let Add(row:, name:, note:) = add
-      let other = target(stored:, account:, name:)
-      let realm_name = case row.number {
-        1 -> ""
-        _ -> friendship_support.realm_name()
-      }
-      let #(state, frames) =
-        added(
-          state:,
-          stored:,
-          bytes: friendship_support.client_bytes(
-            message: friendship_support.message(
-              name: string.lowercase(name),
-              realm_name:,
-              number: row.number,
-              note:,
-            ),
-          ),
-        )
+      let #(state, other, frames) = added_for(state:, stored:, account:, add:)
       let entry = the_entry(frames:)
       assert entry.friendship_id >= friendship_support.first_id
         as "the id is the table's, 2^48 or more: below it the client draws (Temporary)"
@@ -338,12 +400,9 @@ pub fn game_connection_friendship_one_at_a_time_test() -> Nil {
 
 /// A 0x038C of kind 11 carrying 0x03B4 with this body, under the session key.
 fn request_with_body(body body: BitArray) -> BitArray {
-  support.keyed_message(
-    message_id: 0x038C,
-    body: game_client.world_message_body(
-      message_id: friendship_add_request.message_id,
-      body:,
-    ),
+  support.keyed_world_message(
+    message_id: friendship_add_request.message_id,
+    body:,
   )
 }
 
@@ -465,5 +524,190 @@ pub fn game_connection_friendship_store_down_test() -> Nil {
     as "the database holds the committed row, which the next login's load gives"
   assert row.other_character_id == store.character_id_number(id: zed)
     && row.friendship_type == 1
+  account_store_support.stop(stored.store)
+}
+
+/// The ignore and the rival `adds` makes, the connection after them, and for each the target, the
+/// entry the client was told of and the add itself, the rival first.
+fn both_added(
+  stored stored: Stored,
+  account account: AccountId,
+) -> #(game_connection.State, List(#(Add, store.CharacterId, FriendshipEntry))) {
+  list.fold(adds(), #(support.in_world(), []), fn(held, add) {
+    let #(state, entries) = held
+    let #(state, other, frames) = added_for(state:, stored:, account:, add:)
+    #(state, [#(add, other, the_entry(frames:)), ..entries])
+  })
+}
+
+pub fn game_connection_friendship_remove_relog_test() -> Nil {
+  use <- owned_test.run(120_000)
+  let stored = account_store_support.stored_holding(worn: [], items: [])
+  let account = other_account(stored:)
+  let #(state, held) = both_added(stored:, account:)
+  let assert [#(rival, _, rival_entry), #(ignore, ignore_target, ignore_entry)] =
+    held
+    as "the ignore and the rival were added"
+  assert list.length(store_support.friendships_found(stored:)) == 2
+    as "the store holds both rows"
+  // The ignore goes by the character's identity: one ask, the removal, since the entry is held.
+  let #(state, asked, taken) =
+    removed(
+      state:,
+      stored:,
+      bytes: friendship_support.remove_by_identity_bytes(
+        realm_id: friendship_support.realm(),
+        character_id: store.character_id_number(id: ignore_target),
+        number: ignore.row.number,
+      ),
+    )
+  let assert [store.Friendships(store.RemoveFriendship(friendship_id:, ..))] =
+    asked
+    as "a removal by identity asks the store only to remove the row"
+  assert friendship_id == ignore_entry.friendship_id
+    as "the row removed is the one the 0x03B5 gave"
+  assert support.written_ids(taken) == [0x03C3]
+    as "the client is told by one 0x03C3 and nothing else"
+  assert friendship_support.removed_in(frames: support.heard(
+      taken:,
+      cipher: support.keyed(),
+    ))
+    == [FriendshipRemoved(friendship_id: ignore_entry.friendship_id)]
+    as "the 0x03C3 names the ignore's id"
+  assert list.map(store_support.friendships_found(stored:), fn(held) {
+      held.friendship_id
+    })
+    == [rival_entry.friendship_id]
+    as "the store holds the rival alone"
+  // The rival goes by name, as the client sends it: lower case and the realm's own name.
+  let #(_, asked, taken) =
+    removed(
+      state:,
+      stored:,
+      bytes: friendship_support.remove_by_name_bytes(
+        name: string.lowercase(rival.name),
+        realm_name: friendship_support.realm_name(),
+        number: rival.row.number,
+      ),
+    )
+  let assert [
+    store.Friendships(store.FindCharacterByName(..)),
+    store.Friendships(store.RemoveFriendship(friendship_id:, ..)),
+  ] = asked
+    as "a removal by name asks the store to find the name, then to remove the row"
+  assert friendship_id == rival_entry.friendship_id
+    as "the row removed is the one the 0x03B5 gave"
+  assert support.written_ids(taken) == [0x03C3]
+    as "the client is told by one 0x03C3 and nothing else"
+  assert friendship_support.removed_in(frames: support.heard(
+      taken:,
+      cipher: support.keyed(),
+    ))
+    == [FriendshipRemoved(friendship_id: rival_entry.friendship_id)]
+    as "the 0x03C3 names the rival's id"
+  assert store_support.friendships_found(stored:) == []
+    as "the store holds no row: the next login's load is empty"
+  // The relog: the play sends an empty list, a count of 0.
+  let #(effects, _) =
+    world_entry_support.entry_after_the_stored_load(
+      tables: character_tables.shared(),
+      answer: store_support.found(stored:),
+    )
+  assert world_entry_support.friendship_lists(
+      frames: world_entry_support.frames_of(effects:),
+    )
+    == [friendship_list.FriendshipList(entries: [])]
+    as "the play sends one 0x03BE with no entry"
+  account_store_support.stop(stored.store)
+}
+
+pub fn game_connection_friendship_remove_of_a_deleted_character_test() -> Nil {
+  use <- owned_test.run(120_000)
+  let stored = account_store_support.stored_holding(worn: [], items: [])
+  let account = other_account(stored:)
+  let assert [add, ..] = adds() as "the first add is the ignore"
+  let Add(row:, name:, ..) = add
+  let #(state, other, frames) =
+    added_for(state: support.in_world(), stored:, account:, add:)
+  let entry = the_entry(frames:)
+  assert list.length(store_support.friendships_found(stored:)) == 1
+    as "the store holds the row"
+  // The target is deleted, and the row goes with it (the cascade of the foreign key).
+  let assert store.ForSelect(store.Deleted(store.CharacterDeleted)) =
+    account_store_support.ask(
+      store: stored.store,
+      request: store.Select(store.DeleteCharacter(account, other)),
+    )
+    as "the store deletes the target"
+  assert store_support.friendships_found(stored:) == []
+    as "the row went with the character"
+  // The connection still holds the entry: a removal by identity asks the removal of the row.
+  let #(state, taken) =
+    support.read(
+      state:,
+      bytes: friendship_support.remove_by_identity_bytes(
+        realm_id: friendship_support.realm(),
+        character_id: store.character_id_number(id: other),
+        number: row.number,
+      ),
+    )
+  let assert store.Friendships(
+    store.RemoveFriendship(friendship_id:, ..) as asked,
+  ) = store_asked(taken:)
+    as "the removal by identity asks the store to remove the row"
+  assert friendship_id == entry.friendship_id
+    as "the row asked is the one the 0x03B5 gave"
+  let answer =
+    store_support.through_the_store(stored:, request: store.Friendships(asked))
+  assert answer == store.ForFriendships(store.FriendshipMissing)
+    as "the store no longer holds the row"
+  let #(state, told) =
+    support.answer(
+      state:,
+      taken:,
+      outcome: step.Answer(connection_exchange.FromStore(answer)),
+    )
+  assert rule_support.asked(told) == None && !rule_support.stops(told)
+    as "the connection goes on"
+  assert friendship_support.removed_in(frames: support.heard(
+      taken: told,
+      cipher: support.keyed(),
+    ))
+    == [FriendshipRemoved(friendship_id: entry.friendship_id)]
+    as "the entry leaves the client's window: one 0x03C3 with its id"
+  assert support.written_ids(told) == [0x03C3] as "and nothing else is written"
+  // A removal by that name: no character has it now, so the find answers not found.
+  let sent = string.lowercase(name)
+  let #(_, asked, taken) =
+    removed(
+      state:,
+      stored:,
+      bytes: friendship_support.remove_by_name_bytes(
+        name: sent,
+        realm_name: "",
+        number: row.number,
+      ),
+    )
+  let assert [store.Friendships(store.FindCharacterByName(..))] = asked
+    as "the removal by name stops at the find"
+  assert friendship_support.results_in(frames: support.heard(
+      taken:,
+      cipher: support.keyed(),
+    ))
+    == [FriendshipResult(name: sent, result: not_found)]
+    as "the client is told result 0 with the name as it sent it"
+  assert support.written_ids(taken) == [0x03C4] as "and nothing else"
+  assert store_support.friendships_found(stored:) == []
+    as "the store holds no row"
+  let #(effects, _) =
+    world_entry_support.entry_after_the_stored_load(
+      tables: character_tables.shared(),
+      answer: store_support.found(stored:),
+    )
+  assert world_entry_support.friendship_lists(
+      frames: world_entry_support.frames_of(effects:),
+    )
+    == [friendship_list.FriendshipList(entries: [])]
+    as "the relog's list is empty"
   account_store_support.stop(stored.store)
 }

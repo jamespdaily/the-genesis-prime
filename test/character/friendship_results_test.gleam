@@ -1,12 +1,13 @@
 //// The results the rule sends in a 0x03C4 (`genesis_prime/character/friendship/friendship`):
-//// the set is exactly the nine the add of an ignore or rival entry needs, each with the name and
-//// number the client's table gives it. Expected values come from these places.
+//// the set is exactly the eleven the add and the removal of an ignore or rival entry need, each
+//// with the name and number the client's table gives it. Expected values come from these places.
 //// - `lua.FriendshipLib.FriendshipResult`: 0 PlayerNotFound, 1 RealmNotFound, 10 InvalidNote,
 ////   12 MaxRivals, 13 MaxIgnored, 18 PlayerAlreadyRival, 20 PlayerAlreadyIgnored, 21
-////   PlayerOnIgnored, 29 CannotInviteSelf.
+////   PlayerOnIgnored, 22 PlayerNotRival, 23 PlayerNotIgnored, 29 CannotInviteSelf.
 //// - `opcode.0x3c4`: the result is 6 bits, so a number is 0 to 63.
-//// - `FriendsList.ktFriendshipResult`: the client prints a text for each of these nine; no other
-////   result is one of an add.
+//// - `FriendsList.ktFriendshipResult`: the client prints a text for each of these eleven; no other
+////   result is one of an add or a removal. The client raises 22 and 23 itself nowhere, so the
+////   server's use of them for a removal of a pair not held is a marked guess.
 
 import genesis_prime/character/friendship/friendship
 import gleam/list
@@ -23,6 +24,8 @@ pub fn friendship_results_are_the_named_ones_test() -> Nil {
     #(friendship.PlayerAlreadyRival, 18),
     #(friendship.PlayerAlreadyIgnored, 20),
     #(friendship.PlayerOnIgnored, 21),
+    #(friendship.PlayerNotRival, 22),
+    #(friendship.PlayerNotIgnored, 23),
     #(friendship.CannotInviteSelf, 29),
   ]
   let sent =
@@ -30,7 +33,7 @@ pub fn friendship_results_are_the_named_ones_test() -> Nil {
       #(refusal, friendship.result_number(refusal:))
     })
   assert sent == named
-    as "the results the rule sends are exactly the nine, each with the number the client's table names it by"
+    as "the results the rule sends are exactly the eleven, each with the number the client's table names it by"
   assert list.all(sent, fn(row) { row.1 >= 0 && row.1 <= 63 })
     as "each fits the 6 bits of the result"
 }
