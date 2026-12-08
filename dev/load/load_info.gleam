@@ -138,7 +138,9 @@ pub fn main() -> Nil {
   )
   let own = #(0x0597, request_body(realm:, character_id:))
   let unknown = #(0x0597, request_body(realm:, character_id: 0x7FFF_FFFF))
-  // What the world's entry still has to write has arrived a second on.
+  // A frame the server still writes after the entry's last message (0x01BC) is taken here, so the
+  // first burst's count of other frames is its own. No message ends those writes, so this waits
+  // for the time, not an event, and what it waits for is not measured.
   process.sleep(1000)
   let #(_entry, have) = game_client.drain(game:, have: kept)
   io.println("100 lookups of the own character, then a ping and a chat line:")
@@ -146,8 +148,9 @@ pub fn main() -> Nil {
   io.println("100 lookups of an id no character holds:")
   let have =
     burst(game:, have:, asking: list.repeat(unknown, 100), others: False)
-  // The rate's bucket refills at 600 a second.
-  process.sleep(5000)
+  // No wait for the rate's bucket (600 frames a second): the first two bursts spend 202 of its
+  // 6,300 frames, and the held bytes, not the burst, bind the largest backlog (the line printed
+  // above gives both), so the third burst's frames and its two others fit the 6,098 left.
   io.println(
     int.to_string(largest)
     <> " lookups of the own character, then a ping and a chat line:",
