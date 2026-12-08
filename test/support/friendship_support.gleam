@@ -279,19 +279,16 @@ pub fn the_add(
   request request: friendship.Request,
   other other: Int,
 ) -> Out {
-  Ask(
-    request: store.Friendships(request: store.AddFriendship(
+  listing_ask(
+    write: store.AddFriendship(
       account_id: rules.account_id,
       character_id: state.character_id,
       session_epoch: state.saves.session_epoch,
       other_character_id: store.character_id(number: other),
       friendship_type: stored_type(request.mark),
       note: request.note,
-    )),
-    kind: character_ask.Listing(change: friendship.Add(
-      request:,
-      other: store.character_id(number: other),
-    )),
+    ),
+    change: friendship.Add(request:, other: store.character_id(number: other)),
   )
 }
 
@@ -303,18 +300,15 @@ pub fn the_retype(
   request request: friendship.Request,
   friendship_id friendship_id: Int,
 ) -> Out {
-  Ask(
-    request: store.Friendships(request: store.RetypeFriendship(
+  listing_ask(
+    write: store.RetypeFriendship(
       account_id: rules.account_id,
       character_id: state.character_id,
       session_epoch: state.saves.session_epoch,
       friendship_id:,
       friendship_type: store.Ignore,
-    )),
-    kind: character_ask.Listing(change: friendship.Retype(
-      request:,
-      friendship_id:,
-    )),
+    ),
+    change: friendship.Retype(request:, friendship_id:),
   )
 }
 
@@ -326,17 +320,25 @@ pub fn the_removal(
   request request: friendship.Request,
   friendship_id friendship_id: Int,
 ) -> Out {
-  Ask(
-    request: store.Friendships(request: store.RemoveFriendship(
+  listing_ask(
+    write: store.RemoveFriendship(
       account_id: rules.account_id,
       character_id: state.character_id,
       session_epoch: state.saves.session_epoch,
       friendship_id:,
-    )),
-    kind: character_ask.Listing(change: friendship.Remove(
-      request:,
-      friendship_id:,
-    )),
+    ),
+    change: friendship.Remove(request:, friendship_id:),
+  )
+}
+
+/// The ask for the store's write `write`, held as the kind `Listing` for the change `change`.
+fn listing_ask(
+  write write: store.FriendshipsRequest,
+  change change: friendship.Change,
+) -> Out {
+  Ask(
+    request: store.Friendships(request: write),
+    kind: character_ask.Listing(change:),
   )
 }
 
@@ -516,12 +518,10 @@ pub fn remove_by_identity_bytes(
   character_id character_id: Int,
   number number: Int,
 ) -> BitArray {
-  let assert Ok(body) =
-    friendship_remove_by_identity.encode(FriendshipRemoveByIdentity(
-      realm_id:,
-      character_id:,
-      friendship_type: number,
-    ))
+  let assert friendship.RemoveByIdentity(message:) =
+    remove_by_identity(realm_id:, character_id:, number:)
+    as "the removal by identity is a message by identity"
+  let assert Ok(body) = friendship_remove_by_identity.encode(message)
     as "the request encodes"
   game_connection_support.keyed_world_message(
     message_id: friendship_remove_by_identity.message_id,
@@ -536,12 +536,10 @@ pub fn remove_by_name_bytes(
   realm_name realm_name: String,
   number number: Int,
 ) -> BitArray {
-  let assert Ok(body) =
-    friendship_remove_by_name.encode(FriendshipRemoveByName(
-      name:,
-      realm_name:,
-      friendship_type: number,
-    ))
+  let assert friendship.RemoveByName(message:) =
+    remove_by_name(name:, realm_name:, number:)
+    as "the removal by name is a message by name"
+  let assert Ok(body) = friendship_remove_by_name.encode(message)
     as "the request encodes"
   game_connection_support.keyed_world_message(
     message_id: friendship_remove_by_name.message_id,
