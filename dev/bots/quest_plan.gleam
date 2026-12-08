@@ -369,6 +369,7 @@ fn asker_of(
           in_duel: prerequisite.in_duel,
           healthy_gaming_state: prerequisite.healthy_gaming_state,
           tradeskill_tiers: prerequisite.no_tradeskill_tiers(),
+          achievements: None,
         ),
       ))
   }
@@ -2008,6 +2009,7 @@ pub fn offered_choices(
             in_duel: prerequisite.in_duel,
             healthy_gaming_state: prerequisite.healthy_gaming_state,
             tradeskill_tiers: prerequisite.no_tradeskill_tiers(),
+            achievements: None,
           ),
         ),
       )

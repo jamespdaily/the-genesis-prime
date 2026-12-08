@@ -184,7 +184,18 @@ pub fn the_achievement_gaps_are_listed_with_their_reason_test() -> Nil {
   let entered = achievement_book.gaps()
   let printed = list.map(gaps.registry(), fn(entry) { entry.missing })
   let rows = [
-    #("achievement progress", "no rule earns or saves an entry"),
+    #("achievement progress", "types 8, 16 and 44 are not earned"),
+    #("type 5 progress of a group", "gets nothing"),
+    #("type 5 progress a crash", "repeats nothing"),
+    #(
+      "type 5 progress of the 42 rows",
+      "the 10 rows behind type 290 are never ticked",
+    ),
+    #(
+      "type 5 progress of the 42 rows",
+      "the 32 rows behind an or of type 193 and a level",
+    ),
+    #("type 5 progress in play", "so a kill of them cannot happen in play"),
     #("296 guild achievements", "the guild's and not the player's"),
   ]
   list.each(rows, fn(row) {

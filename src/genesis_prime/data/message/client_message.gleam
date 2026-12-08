@@ -100,6 +100,7 @@ import genesis_prime/data/message/sprint.{type Sprint}
 import genesis_prime/data/message/statistic_event.{type StatisticEvent}
 import genesis_prime/data/message/stuck_recall.{type StuckRecall}
 import genesis_prime/data/message/terrain_loaded.{type TerrainLoaded}
+import genesis_prime/data/message/title_show_request.{type TitleShowRequest}
 import genesis_prime/data/message/trade_cancel.{type TradeCancel}
 import genesis_prime/data/message/tradeskill_learn.{type TradeskillLearn}
 import genesis_prime/data/message/vendor_buyback.{type VendorBuyback}
@@ -190,6 +191,7 @@ pub type ClientMessage {
   FriendshipAddRequest(message: FriendshipAddRequest)
   FriendshipRemoveByIdentity(message: FriendshipRemoveByIdentity)
   FriendshipRemoveByName(message: FriendshipRemoveByName)
+  TitleShowRequest(message: TitleShowRequest)
   CharacterInfoRequest(message: CharacterInfoRequest)
 }
 
@@ -372,6 +374,8 @@ pub fn decode(
         friendship_remove_by_name.decode,
         FriendshipRemoveByName,
       )
+    0x078E ->
+      decoded(body, message_id, title_show_request.decode, TitleShowRequest)
     0x0597 ->
       decoded(
         body,
@@ -467,6 +471,7 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
       friendship_remove_by_identity.encode(message)
     FriendshipRemoveByName(message:) ->
       friendship_remove_by_name.encode(message)
+    TitleShowRequest(message:) -> title_show_request.encode(message)
     CharacterInfoRequest(message:) -> character_info_request.encode(message)
   }
 }
@@ -551,6 +556,7 @@ pub fn message_id(message: ClientMessage) -> Int {
     FriendshipAddRequest(..) -> friendship_add_request.message_id
     FriendshipRemoveByIdentity(..) -> friendship_remove_by_identity.message_id
     FriendshipRemoveByName(..) -> friendship_remove_by_name.message_id
+    TitleShowRequest(..) -> title_show_request.message_id
     CharacterInfoRequest(..) -> character_info_request.message_id
   }
 }
@@ -635,6 +641,7 @@ pub fn name(message: ClientMessage) -> String {
     FriendshipAddRequest(..) -> "friendship_add_request"
     FriendshipRemoveByIdentity(..) -> "friendship_remove_by_identity"
     FriendshipRemoveByName(..) -> "friendship_remove_by_name"
+    TitleShowRequest(..) -> "title_show_request"
     CharacterInfoRequest(..) -> "character_info_request"
   }
 }

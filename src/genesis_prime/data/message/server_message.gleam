@@ -85,11 +85,14 @@ import genesis_prime/data/message/max_character_level.{type MaxCharacterLevel}
 import genesis_prime/data/message/movement_send_interval.{
   type MovementSendInterval,
 }
+import genesis_prime/data/message/owned_title_update.{type OwnedTitleUpdate}
+import genesis_prime/data/message/owned_titles.{type OwnedTitles}
 import genesis_prime/data/message/path_clear.{type PathClear}
 import genesis_prime/data/message/path_current_episode.{type PathCurrentEpisode}
 import genesis_prime/data/message/path_episode_progress.{
   type PathEpisodeProgress,
 }
+import genesis_prime/data/message/path_experience.{type PathExperience}
 import genesis_prime/data/message/play_character_refused.{
   type PlayCharacterRefused,
 }
@@ -181,6 +184,7 @@ import genesis_prime/data/message/unit_tag.{type UnitTag}
 import genesis_prime/data/message/unit_target.{type UnitTarget}
 import genesis_prime/data/message/unit_tether_anchor.{type UnitTetherAnchor}
 import genesis_prime/data/message/unit_threat.{type UnitThreat}
+import genesis_prime/data/message/unit_title.{type UnitTitle}
 import genesis_prime/data/message/vendor_items.{type VendorItems}
 import genesis_prime/data/message/whisper_failed.{type WhisperFailed}
 import genesis_prime/data/message/world_loading_screen_shown.{
@@ -280,6 +284,7 @@ pub type ServerMessage {
   PlayerHealth(message: PlayerHealth)
   UnitStatChanged(message: UnitStatChanged)
   ExperienceGained(message: ExperienceGained)
+  PathExperience(message: PathExperience)
   UnitFloatStatChanged(message: UnitFloatStatChanged)
   UnitPropertiesChanged(message: UnitPropertiesChanged)
   UnitDeathState(message: UnitDeathState)
@@ -313,6 +318,9 @@ pub type ServerMessage {
   FriendshipRemoved(message: FriendshipRemoved)
   FriendshipResult(message: FriendshipResult)
   FriendshipTypeChanged(message: FriendshipTypeChanged)
+  OwnedTitles(message: OwnedTitles)
+  OwnedTitleUpdate(message: OwnedTitleUpdate)
+  UnitTitle(message: UnitTitle)
   RewardTracksReload(message: RewardTracksReload)
   GoodContracts(message: GoodContracts)
   CharacterInfoShortAnswer(message: CharacterInfoShortAnswer)
@@ -585,6 +593,7 @@ pub fn decode(
       decoded(body, message_id, unit_stat_changed.decode, UnitStatChanged)
     0x01AC ->
       decoded(body, message_id, experience_gained.decode, ExperienceGained)
+    0x01AA -> decoded(body, message_id, path_experience.decode, PathExperience)
     0x0935 ->
       decoded(
         body,
@@ -656,6 +665,10 @@ pub fn decode(
         friendship_type_changed.decode,
         FriendshipTypeChanged,
       )
+    0x018B -> decoded(body, message_id, owned_titles.decode, OwnedTitles)
+    0x018A ->
+      decoded(body, message_id, owned_title_update.decode, OwnedTitleUpdate)
+    0x0189 -> decoded(body, message_id, unit_title.decode, UnitTitle)
     0x07D3 ->
       decoded(body, message_id, reward_tracks_reload.decode, RewardTracksReload)
     0x0252 -> decoded(body, message_id, good_contracts.decode, GoodContracts)
@@ -770,6 +783,7 @@ pub fn name(message: ServerMessage) -> String {
     PlayerHealth(..) -> "player_health"
     UnitStatChanged(..) -> "unit_stat_changed"
     ExperienceGained(..) -> "experience_gained"
+    PathExperience(..) -> "path_experience"
     UnitFloatStatChanged(..) -> "unit_float_stat_changed"
     UnitPropertiesChanged(..) -> "unit_properties_changed"
     UnitDeathState(..) -> "unit_death_state"
@@ -803,6 +817,9 @@ pub fn name(message: ServerMessage) -> String {
     FriendshipRemoved(..) -> "friendship_removed"
     FriendshipResult(..) -> "friendship_result"
     FriendshipTypeChanged(..) -> "friendship_type_changed"
+    OwnedTitles(..) -> "owned_titles"
+    OwnedTitleUpdate(..) -> "owned_title_update"
+    UnitTitle(..) -> "unit_title"
     RewardTracksReload(..) -> "reward_tracks_reload"
     GoodContracts(..) -> "good_contracts"
     CharacterInfoShortAnswer(..) -> "character_info_short_answer"

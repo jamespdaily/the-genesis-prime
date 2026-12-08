@@ -231,7 +231,7 @@ pub fn a_looker_killed_once_more_than_the_budget_ends_the_status_supervisor_with
         // The fourth ends the status supervisor, with the reason a supervisor gives that is out
         // of restarts, and takes both its children.
         let assert [final] = rest as "the row has four kills"
-        let monitor = process.monitor(status_pid)
+        let monitor = mailbox_support.monitor_in_place(status_pid)
         let #(sampler_pid, looker_pid) = last
         let _killed = kill_of(rig, last, final)
         assert ask_support.ended(

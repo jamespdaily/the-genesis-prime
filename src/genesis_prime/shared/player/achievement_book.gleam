@@ -1,5 +1,6 @@
-//// The list of a character's achievement entries that a play sends the client (0x00AE), and the
-//// update a completion sends of the entries it changed (0x00AF).
+//// The list of a character's achievement entries that a play sends the client (0x00AE), the
+//// view of the entries the client holds after it, and the update a completion sends of the
+//// entries it changed (0x00AF).
 ////
 //// The client sets each listed entry by id and only for an id that has an Achievement row
 //// (SetAchievementEntry 0x140643f00, `opcode.0xae`), so a stored row whose id the table does
@@ -22,9 +23,18 @@ import genesis_prime/data/table/id.{AchievementId}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/store/store.{type HeldAchievement}
+import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
 import gleam/result
+import gleam/string
+
+/// Whether the client holds an entry of this Achievement row: a guild's row (flags bit 4) is
+/// not sent, since the client adds its points to the guild's and not the player's
+/// (`Achievement.flags.4`). The list and the view are decided by it alike.
+pub fn is_listed(row row: achievement.Achievement) -> Bool {
+  int.bitwise_and(row.flags, guild_flag) == 0
+}
 
 /// The list a play sends for the entries the store holds: the ones the Achievement table
 /// has a row for that is not a guild's, in ascending id order.
@@ -35,7 +45,7 @@ pub fn list(
   let known =
     list.filter(held, fn(entry) {
       achievement.get(tables:, id: AchievementId(entry.achievement_id))
-      |> result.map(fn(row) { int.bitwise_and(row.flags, guild_flag) == 0 })
+      |> result.map(fn(row) { is_listed(row:) })
       |> result.unwrap(False)
     })
   AchievementList(
@@ -43,6 +53,50 @@ pub fn list(
       int.compare(a.achievement_id, b.achievement_id)
     })
     |> list.map(entry_of),
+  )
+}
+
+/// The entries the client holds after the play's list, by Achievement id: the ones `list` sends.
+/// Prerequisite types 7 and 201 read these (`0x14049f770`, `0x14049f810`), and an id not in them
+/// measures 0.
+pub fn view(
+  tables tables: table_store.Tables,
+  held held: List(HeldAchievement),
+) -> Dict(Int, AchievementEntry) {
+  list(tables:, held:).entries
+  |> list.map(fn(entry) { #(entry.achievement_id, entry) })
+  |> dict.from_list
+}
+
+/// The view with an Achievement counted as earned, at a completion time that is not 0: the
+/// words it holds stay. The server's choice for the rule of an achievement's own
+/// `Achievement.prerequisiteId`, which can ask for the achievement itself (rows 5421 and 5422
+/// do), so that the entry that completes it can be written.
+pub fn counting_as_earned(
+  view view: Dict(Int, AchievementEntry),
+  achievement_id achievement_id: Int,
+  completed_filetime completed_filetime: Int,
+) -> Dict(Int, AchievementEntry) {
+  let entry =
+    result.unwrap(
+      dict.get(view, achievement_id),
+      AchievementEntry(
+        achievement_id:,
+        word_a: 0,
+        word_b: 0,
+        completed_filetime: 0,
+      ),
+    )
+  dict.insert(
+    view,
+    achievement_id,
+    AchievementEntry(
+      ..entry,
+      completed_filetime: case entry.completed_filetime {
+        0 -> completed_filetime
+        held -> held
+      },
+    ),
   )
 }
 
@@ -75,6 +129,16 @@ fn entry_of(entry: HeldAchievement) -> AchievementEntry {
   )
 }
 
+/// The save of the entries `changes` in a line, by their achievement ids in the order of the
+/// changes.
+pub fn save_named(changes changes: List(HeldAchievement)) -> String {
+  "the save of the achievements "
+  <> string.join(
+    list.map(changes, fn(entry) { int.to_string(entry.achievement_id) }),
+    ", ",
+  )
+}
+
 /// The Achievement flags bit of a guild's achievement (`Achievement.flags.4`).
 const guild_flag = 4
 
@@ -83,7 +147,23 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Achievements",
-      missing: "achievement progress of every type but 6 (a checklist of quests): no rule earns or saves an entry, so a completed quest ticks only the type 6 rows that name it and every other row of a player's 0xAE list stays as the store holds it",
+      missing: "achievement progress of every type but 5 (a checklist of creatures, ticked by a kill) and 6 (a checklist of quests): no rule earns or saves an entry, so types 8, 16 and 44 are not earned, and every other row of a player's 0xAE list stays as the store holds it",
+    ),
+    gap.Entry(
+      area: "Achievements",
+      missing: "type 5 progress of a group: a kill ticks only the player the kill's credit names (the killing blow's), a server guess as experience works the same way, so a group member who did not strike the blow gets nothing",
+    ),
+    gap.Entry(
+      area: "Achievements",
+      missing: "type 5 progress a crash or a lost answer loses: the creatures a kill owes wait for the end of the input, and a save whose answer is not seen ends the connection with the write possibly committed, so the end save holds no achievements and repeats nothing; the next play loads what the store holds",
+    ),
+    gap.Entry(
+      area: "Achievements",
+      missing: "type 5 progress of the 42 rows (of the 135 type 5 rows of the Achievement table, the 28 guild rows apart) whose prerequisite names the prerequisite type 193 or 290, which the gate cannot read: the 10 rows behind type 290 are never ticked, and the 32 rows behind an or of type 193 and a level are ticked only at a level their other condition holds at, otherwise they are logged once as unread",
+    ),
+    gap.Entry(
+      area: "Achievements",
+      missing: "type 5 progress in play: 246 of the 428 creatures the type 5 slots name have no spawn row in the world data the server imported (340 of the 539 slots), so a kill of them cannot happen in play",
     ),
     gap.Entry(
       area: "Achievements",
@@ -99,7 +179,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Achievements",
-      missing: "the 296 guild achievements (Achievement rows whose flags have the 4 bit set): the earn rule refuses them and the list leaves them out, since the client adds their points to the guild's and not the player's, and the server holds no guild's list",
+      missing: "the 296 guild achievements (Achievement rows whose flags have the 4 bit set, 28 of them type 5 rows): the earn rule refuses them and the list leaves them out, since the client adds their points to the guild's and not the player's, and the server holds no guild's list",
     ),
   ]
 }

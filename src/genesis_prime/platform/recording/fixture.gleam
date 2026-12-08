@@ -311,7 +311,8 @@ fn character_statement(row: sql.CharactersOfAccountsNamedRow) -> String {
       "world_zone_id", "position_x", "position_y", "position_z", "rotation_yaw",
       "rotation_pitch", "rotation_roll", "look_labels", "look_values", "bones",
       "needs_rename", "health", "experience", "bind_point_id", "rest_experience",
-      "last_saved_at",
+      "soldier_experience", "settler_experience", "scientist_experience",
+      "explorer_experience", "last_saved_at",
     ],
     values: [
       int.to_string(row.character_id),
@@ -341,6 +342,10 @@ fn character_statement(row: sql.CharactersOfAccountsNamedRow) -> String {
       nullable(row.experience, int.to_string),
       int.to_string(row.bind_point_id),
       int.to_string(row.rest_experience),
+      int.to_string(row.soldier_experience),
+      int.to_string(row.settler_experience),
+      int.to_string(row.scientist_experience),
+      int.to_string(row.explorer_experience),
       instant(row.last_saved_at_unix_ms * 1000),
     ],
   )

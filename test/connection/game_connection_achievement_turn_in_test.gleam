@@ -19,9 +19,7 @@ import character/quest/quest_turn_in_support
 import character/world_entry_support
 import connection/game_connection_dev_command_store_support as store_support
 import genesis_prime/connection/connection as game_connection
-import genesis_prime/data/message/achievement_entry.{
-  type AchievementEntry, AchievementEntry,
-}
+import genesis_prime/data/message/achievement_entry.{AchievementEntry}
 import genesis_prime/data/message/achievement_update.{AchievementUpdate}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/step/step
@@ -108,7 +106,7 @@ pub fn a_turn_in_sends_0xaf_and_the_saved_row_is_in_the_next_plays_0xae_test() -
     as "the 0xAF holds the entry as saved"
   assert store_support.achievements_found(stored:) == [the_tick()]
     as "the next login's load holds the row the transaction saved"
-  assert next_plays_lists(tables:, stored:)
+  assert store_support.next_plays_achievement_entries(tables:, stored:)
     == [
       AchievementEntry(
         achievement_id: 20_001,
@@ -145,7 +143,7 @@ pub fn a_committed_turn_in_whose_reply_is_lost_shows_in_the_next_plays_0xae_test
     as "no 0xAF for a write the connection was not told of"
   assert store_support.achievements_found(stored:) == [the_tick()]
     as "the next login's load holds the tick the lost commit saved"
-  assert next_plays_lists(tables:, stored:)
+  assert store_support.next_plays_achievement_entries(tables:, stored:)
     == [
       AchievementEntry(
         achievement_id: 20_001,
@@ -156,24 +154,6 @@ pub fn a_committed_turn_in_whose_reply_is_lost_shows_in_the_next_plays_0xae_test
     ]
     as "and the next play's 0xAE lists it"
   account_store_support.stop(stored.store)
-}
-
-/// The entries of the one 0xAE the stored character's next play sends.
-fn next_plays_lists(
-  tables tables: table_store.Tables,
-  stored stored: Stored,
-) -> List(AchievementEntry) {
-  let #(effects, _) =
-    world_entry_support.entry_after_the_stored_load(
-      tables:,
-      answer: store_support.found(stored:),
-    )
-  let assert [listing] =
-    world_entry_support.achievement_lists(frames: world_entry_support.frames_of(
-      effects:,
-    ))
-    as "the play sends one 0xAE"
-  listing.entries
 }
 
 /// The stored character the connection's own stands for: it holds no credits, as the connection's
