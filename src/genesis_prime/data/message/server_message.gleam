@@ -85,6 +85,8 @@ import genesis_prime/data/message/max_character_level.{type MaxCharacterLevel}
 import genesis_prime/data/message/movement_send_interval.{
   type MovementSendInterval,
 }
+import genesis_prime/data/message/owned_title_update.{type OwnedTitleUpdate}
+import genesis_prime/data/message/owned_titles.{type OwnedTitles}
 import genesis_prime/data/message/path_clear.{type PathClear}
 import genesis_prime/data/message/path_current_episode.{type PathCurrentEpisode}
 import genesis_prime/data/message/path_episode_progress.{
@@ -181,6 +183,7 @@ import genesis_prime/data/message/unit_tag.{type UnitTag}
 import genesis_prime/data/message/unit_target.{type UnitTarget}
 import genesis_prime/data/message/unit_tether_anchor.{type UnitTetherAnchor}
 import genesis_prime/data/message/unit_threat.{type UnitThreat}
+import genesis_prime/data/message/unit_title.{type UnitTitle}
 import genesis_prime/data/message/vendor_items.{type VendorItems}
 import genesis_prime/data/message/whisper_failed.{type WhisperFailed}
 import genesis_prime/data/message/world_loading_screen_shown.{
@@ -313,6 +316,9 @@ pub type ServerMessage {
   FriendshipRemoved(message: FriendshipRemoved)
   FriendshipResult(message: FriendshipResult)
   FriendshipTypeChanged(message: FriendshipTypeChanged)
+  OwnedTitles(message: OwnedTitles)
+  OwnedTitleUpdate(message: OwnedTitleUpdate)
+  UnitTitle(message: UnitTitle)
   RewardTracksReload(message: RewardTracksReload)
   GoodContracts(message: GoodContracts)
   CharacterInfoShortAnswer(message: CharacterInfoShortAnswer)
@@ -656,6 +662,10 @@ pub fn decode(
         friendship_type_changed.decode,
         FriendshipTypeChanged,
       )
+    0x018B -> decoded(body, message_id, owned_titles.decode, OwnedTitles)
+    0x018A ->
+      decoded(body, message_id, owned_title_update.decode, OwnedTitleUpdate)
+    0x0189 -> decoded(body, message_id, unit_title.decode, UnitTitle)
     0x07D3 ->
       decoded(body, message_id, reward_tracks_reload.decode, RewardTracksReload)
     0x0252 -> decoded(body, message_id, good_contracts.decode, GoodContracts)
@@ -803,6 +813,9 @@ pub fn name(message: ServerMessage) -> String {
     FriendshipRemoved(..) -> "friendship_removed"
     FriendshipResult(..) -> "friendship_result"
     FriendshipTypeChanged(..) -> "friendship_type_changed"
+    OwnedTitles(..) -> "owned_titles"
+    OwnedTitleUpdate(..) -> "owned_title_update"
+    UnitTitle(..) -> "unit_title"
     RewardTracksReload(..) -> "reward_tracks_reload"
     GoodContracts(..) -> "good_contracts"
     CharacterInfoShortAnswer(..) -> "character_info_short_answer"

@@ -4025,6 +4025,60 @@ fields = [
   { name = "friendship_type", kind = "unsigned", bits = 4, evidence = "opcode.0x3cb", named_by = "lua.FriendshipLib.CharacterFriendshipType" },
 ]
 
+[[message]]
+id = 0x018B
+name = "owned_titles"
+direction = "server_to_client"
+evidence = "opcode.0x18b"
+summary = "the character's owned titles: a 32-bit count, then one entry for each; the client writes each entry into its owned-title set, which the one prerequisite of type 288 reads, and raises the Lua event PlayerTitleUpdate"
+fields = [
+  { name = "entries", kind = "array", count_bits = 32, element = "owned_title_entry", evidence = "opcode.0x18b", named_by = "opcode.0x18b" },
+]
+
+[[record]]
+name = "owned_title_entry"
+evidence = "opcode.0x18b"
+summary = "one owned title of the 0x018B list: the title's id, whether it is revoked, whether it is scheduled and 32 bits of remaining time; the client keeps them with the entry, and what the scheduled bit and the remaining time do is not traced, because no step uses them yet (opcode.0x18b)"
+fields = [
+  { name = "title_id", kind = "unsigned", bits = 14, evidence = "opcode.0x18b", named_by = "opcode.0x18b" },
+  { name = "revoked", kind = "unsigned", bits = 1, evidence = "opcode.0x18b", named_by = "opcode.0x18b" },
+  { name = "scheduled", kind = "unsigned", bits = 1, evidence = "opcode.0x18b", named_by = "opcode.0x18b" },
+  { name = "remaining_time", kind = "unsigned", bits = 32, evidence = "opcode.0x18b", named_by = "opcode.0x18b" },
+]
+
+[[message]]
+id = 0x018A
+name = "owned_title_update"
+direction = "server_to_client"
+evidence = "opcode.0x18a"
+summary = "one owned title: the client adds the entry to its owned-title set, or updates it, sets the entry's revoked word when the revoked bit is 1 and raises the Lua event PlayerTitleUpdate; what the 'already owned' bit changes is not traced (opcode.0x18a)"
+fields = [
+  { name = "title_id", kind = "unsigned", bits = 14, evidence = "opcode.0x18a", named_by = "opcode.0x18a" },
+  { name = "already_owned", kind = "unsigned", bits = 1, evidence = "opcode.0x18a", named_by = "opcode.0x18a" },
+  { name = "revoked", kind = "unsigned", bits = 1, evidence = "opcode.0x18a", named_by = "opcode.0x18a" },
+]
+
+[[message]]
+id = 0x0189
+name = "unit_title"
+direction = "server_to_client"
+evidence = "opcode.0x189"
+summary = "the title shown on a unit: the client sets the unit's title (a unit it does not know is ignored) and raises PlayerTitleChange for the player or UnitTitleChanged with the unit id for another unit; the client sets its own active title only through this message"
+fields = [
+  { name = "unit_id", kind = "unsigned", bits = 32, evidence = "0x14007ad00", named_by = "opcode.0x189" },
+  { name = "title_id", kind = "unsigned", bits = 14, evidence = "0x14007ad00", named_by = "opcode.0x189" },
+]
+
+[[message]]
+id = 0x078E
+name = "title_show_request"
+direction = "client_to_server"
+evidence = "opcode.0x78e"
+summary = "the client asks to show a title, 0 for no title: the client sends a nonzero title only when it is in the player's owned list and held, and its Lua call sends 0 for nil, for no player or for an unknown title; its sender sets no title locally (read from the decompile, not run, opcode.0x189), and the client sets its own active title only through 0x0189; its writer takes 14 bits, so every title of 0 to 16383 can arrive"
+fields = [
+  { name = "title_id", kind = "unsigned", bits = 14, evidence = "opcode.0x78e", named_by = "opcode.0x78e" },
+]
+
 [[record]]
 name = "reward_track_entry"
 evidence = "opcode.0x7cd"
