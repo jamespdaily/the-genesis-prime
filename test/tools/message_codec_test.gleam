@@ -466,11 +466,46 @@ pub fn generated_codecs_are_current_and_fact_records_name_the_four_messages_test
   assert_record_names_facts("owned_title_entry")
 }
 
+pub fn generated_codecs_are_current_and_every_housing_field_is_named_or_open_test() -> Nil {
+  use <- owned_test.run(10_000)
+  assert_codecs_current_and_facts_named([
+    #(0x010E, "housing_basics", message_schema.ServerToClient),
+    #(0x04DF, "housing_residences", message_schema.ServerToClient),
+    #(0x04E1, "housing_plots", message_schema.ServerToClient),
+    #(0x0536, "housing_result", message_schema.ServerToClient),
+  ])
+  assert_empty_body_codec_current_and_facts_named(#(
+    0x052E,
+    "take_me_home_request",
+    message_schema.ClientToServer,
+  ))
+  assert_record_names_facts("housing_residence")
+  assert_record_names_facts("housing_plot")
+}
+
 /// Checks that the committed codec is the generator's output, and that each expected message has
 /// its entry in the schema (its name, the way it travels and its fields) with evidence keys that
 /// are records of the fact file.
 fn assert_codecs_current_and_facts_named(
   expected expected: List(#(Int, String, message_schema.Direction)),
+) -> Nil {
+  assert_codecs_current_and_facts_named_with(expected:, empty_body: False)
+}
+
+/// The same check for a message whose body the client's writer leaves empty: its entry has no
+/// field, and so no field to name.
+fn assert_empty_body_codec_current_and_facts_named(
+  expected expected: #(Int, String, message_schema.Direction),
+) -> Nil {
+  assert_codecs_current_and_facts_named_with(
+    expected: [expected],
+    empty_body: True,
+  )
+}
+
+fn assert_codecs_current_and_facts_named_with(
+  expected expected: List(#(Int, String, message_schema.Direction)),
+  empty_body empty_body: Bool,
 ) -> Nil {
   assert message_generator.mismatches(generated(), committed()) == []
     as "CLAUDE.md: the codec is generated and never edited by hand; run `gleam run -m tools/generate_messages`"
@@ -490,8 +525,15 @@ fn assert_codecs_current_and_facts_named(
     assert fact_file.statement(record: message.evidence)
       |> result.is_ok
       as { label <> ": its evidence key is a record of the fact file" }
-    assert message.fields != [] as { label <> " has fields" }
-    list.each(message.fields, assert_field_names_facts(label:, field: _))
+    case empty_body {
+      True -> {
+        assert message.fields == [] as { label <> " has an empty body" }
+      }
+      False -> {
+        assert message.fields != [] as { label <> " has fields" }
+        list.each(message.fields, assert_field_names_facts(label:, field: _))
+      }
+    }
     let generated_file = file_named(generated(), name <> ".gleam")
     assert file_named(committed(), name <> ".gleam") == generated_file
       as { label <> ": the committed codec is the generator's output" }

@@ -43,6 +43,24 @@ pub fn counted(
   packed([#(count_bits, list.length(entries)), ..list.flatten(entries)])
 }
 
+/// A wide text as the client's writer lays it out (WriteWideText 0x140336040): a flag bit set when
+/// the text has more than 127 UTF-16 units, the count of units in 7 or 15 bits, then each unit in
+/// 16 bits.
+pub fn wide_text_bits(units units: List(Int)) -> List(#(Int, Int)) {
+  let count = list.length(units)
+  let count_bits = case count > 127 {
+    True -> [#(1, 1), #(15, count)]
+    False -> [#(1, 0), #(7, count)]
+  }
+  list.append(count_bits, list.map(units, fn(unit) { #(16, unit) }))
+}
+
+/// The UTF-16 units of a text with no character above the basic plane: one unit for each code
+/// point.
+pub fn basic_units(text text: String) -> List(Int) {
+  list.map(string.to_utf_codepoints(text), string.utf_codepoint_to_int)
+}
+
 /// The bytes 01 02 .. 10, the session key of the fact file's vectors.
 pub fn session_key() -> BitArray {
   <<1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16>>

@@ -53,7 +53,7 @@ import gleam/string
 import qcheck
 import simplifile
 import support/fact_file
-import support/message_support
+import support/message_support.{basic_units, wide_text_bits}
 import tools/coverage/fact_record
 import tools/message_schema
 import tools/owned_test
@@ -85,24 +85,6 @@ pub fn the_friendship_status_codec_matches_the_clients_reader_test() -> Nil {
     assert friendship_presence.from_value(number) == presence
       as "lua.FriendshipLib.AccountPresenceState: the number is the named state"
   })
-}
-
-/// A wide text as the client's writer lays it out (WriteWideText 0x140336040): a flag bit set when
-/// the text has more than 127 UTF-16 units, the count of units in 7 or 15 bits, then each unit in
-/// 16 bits.
-fn wide_text_bits(units units: List(Int)) -> List(#(Int, Int)) {
-  let count = list.length(units)
-  let count_bits = case count > 127 {
-    True -> [#(1, 1), #(15, count)]
-    False -> [#(1, 0), #(7, count)]
-  }
-  list.append(count_bits, list.map(units, fn(unit) { #(16, unit) }))
-}
-
-/// The UTF-16 units of a text with no character above the basic plane: one unit for each code
-/// point.
-fn basic_units(text text: String) -> List(Int) {
-  list.map(string.to_utf_codepoints(text), string.utf_codepoint_to_int)
 }
 
 /// The widths of the client's reader for one entry, in its order: the friendship id, the realm,
