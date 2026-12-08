@@ -18191,7 +18191,7 @@ gap = "The enum's Lua registration was not read. Review of 2026-12-03: all 30 na
 statement = "Message 0x3b4 (948), client to world server: add a character to the friendship lists by name. Body in wire order: the target's name (wide text), the target's realm name (wide text, empty for the player's own realm), the friendship type (4 bits, FriendshipLib.CharacterFriendshipType: 0 Friend, 1 Ignore, 3 Rival, 8 Account) and a note (wide text). It is sent with the wrapper value 0x0b. It is sent by FriendshipLib.AddByName(type, name, realm, note), realm and note defaulting to empty texts, and by the slash add 0x1405e3030 (see FriendshipLib.AddByName.callers); before sending it checks the note against text rule 12 and, when the note fails, raises FriendshipResult with result 10 and sends nothing. The player context menu's Add Friend, Add Rival and Ignore entries call AddByName with types Friend, Rival and Ignore and only the name; the Friends list's add dialog passes all four. The client has no reader for it: the answer is the server's FriendshipResult and friend-list messages."
 proof = "Registration in 0x14006c290 (saved C line 830): id 0x3b4, record 0x20, sizer 0x14009b210, writer 0x14009b2e0, no reader. Writer 0x14009b2e0 (saved C): WriteWideText of record words 0 and 1, 0x1400a73c0 (4 bits) of the 32-bit word at record 0x10, WriteWideText of record word 3. Sender 0x1405de4d0: instructions 0x1405de4ef mov edx, 0xc; 0x1405de4fd call CheckTextRule on the stack argument (the note); failure 0x1405de525 mov dword [rsp+local_38], 0xa then RaiseUiEvent 'FriendshipResult'; success 0x1405de554 to 0x1405de563 store name (rdx), realm (r8), note (stack) and type (r9d) into the record; 0x1405de53b mov edx, 0x3b4; 0x1405de567 call SendWorldMessageKind0B. Lua: 0x14070d1f0 is named 'AddByName' by the pair at 0x140b73600 (bytes at 0x140b735f8: name pointer 0x140b44d38 'AddByName') in FriendshipLib's table 0x140b735f0 (registration FUN_140057020 'FriendshipLib'); it reads argument 1 as a number into edi (0x14070d20a call 0x140056d60, 0x14070d219 mov edi, eax), arguments 2 to 4 as texts, then 0x14070d2fa mov r9d, edi and 0x14070d30d call 0x1405de4d0. Enum values from the saved C of 0x14070f700. UI/ContextMenuPlayer/ContextMenuPlayer.lua lines 757-762 (Rival, Ignore, Friend) and UI/FriendsList/FriendsList.lua line 1363."
 grade = "fairly sure"
-gap = "The Friendship enum has other entries (2, 4 to 7) not read; what the server answers with is not read (see opcode.0x3c4.no_type for the texts)."
+gap = "The type enum has only the four named values (lua.FriendshipLib.CharacterFriendshipType); what the server answers with is not read (see opcode.0x3c4.no_type for the texts)."
 
 ["opcode.0x416"]
 statement = "Message 0x416 (1046), client to world server: invite a character to the player's group. Body in wire order: the invitee's name (wide text) and realm name (wide text, empty for the player's own realm). Sent with the wrapper value 3, and only when the name is not empty. Senders: GroupLib.Invite(name, realm) (the player context menu's Invite to Group, the arena team list); a unit's InviteToGroup method, which sends the unit's name and an empty realm; and the slash commands /invite and /i, which split the typed text as a whisper target ('First Last', realm after '@', '-' or '.') and, with no name typed, use the current target's name when the target is a player. The client has no reader for it."
@@ -18758,15 +18758,221 @@ grade = "fairly sure"
 gap = "Not run live. A live 0x262 with kind 5 and a time offset of half a pass settles it."
 
 ["opcode.0x3be"]
-statement = "Message 0x3be (958), world server to client: the player's friendship list. Body: a 16-bit count, then per entry a 64-bit value, a 14-bit value, a 64-bit value, a wide text and a 4-bit value. The client keeps each entry that it does not hold already, and when the message is read it marks the friendship list loaded and raises the UI event FriendshipLoaded. Until then FriendshipLib.IsLoaded() is false, the Social window's Contacts tab returns early with its tabs off, and the window shows the text 'Friends list is loading!' (text 451218); an empty list (a count of 0, the body 00 00) is enough to end that. The server's one such message holds no entry."
-proof = "Registered in 0x14006c290 line 850 (saved C hash 8eb22adb6de47956): id 0x3be, record 16 bytes, reader 0x14009be30 (ReadBits16 0x10 for the count, AllocateMessageSpace of the count times 0x28, then 0x14009bd70 per entry: ReadUint64, ReadBits32 0xe, ReadUint64, ReadWideText, ReadBits32 0x4). The jump table of HandleWorldMessage (opcode.0x3b4's neighbours: 0x1403f1344, index id minus 0x61) gives the case 0x1403f08c9, read in the listing: lea rcx, [rsi+0x6838]; mov rdx, rdi; call 0x1405dfab0 (saved C hash 2580df99bb1ce2aa: the loop over the entries and, after it, the manager's loaded flag at +0x28c set to 1 and RaiseUiEvent 'FriendshipLoaded'). Lua: FriendsList.lua lines 369 and 469 test FriendshipLib.IsLoaded(). Emulator: vector.opcode.0x3be.body."
+statement = "Message 0x3be (958), world server to client: the player's friendship list. Body: a 16-bit count, then per entry, in bit order: the friendship id (64 bits), the realm (14 bits), the character id (64 bits), the note (wide text) and the type (4 bits, CharacterFriendshipType). The client keeps each entry whose friendship id it does not hold already, in wire order, and when the message is read it marks the friendship list loaded and raises the UI event FriendshipLoaded. Until then FriendshipLib.IsLoaded() is false, the Social window's Contacts tab returns early with its tabs off, and the window shows the text 'Friends list is loading!' (text 451218); an empty list (a count of 0, the body 00 00) is enough to end that."
+proof = "Registered in 0x14006c290 line 850 (saved C hash 8eb22adb6de47956): id 0x3be, record 16 bytes, reader 0x14009be30 (ReadBits16 0x10 for the count, AllocateMessageSpace of the count times 0x28, then ReadFriendshipEntry 0x14009bd70 per entry: ReadUint64 to record 0, ReadBits32 0xe to 8, ReadUint64 to 0x10, ReadWideText to 0x18, ReadBits32 0x4 to 0x20). Field meanings: ConstructFriendshipEntry 0x1405da9f0 (0x1405daa0e realm, 0x1405daa1b character id, 0x1405daa2a type) and 0x1405dfab0.fields. The jump table of HandleWorldMessage (opcode.0x3b4's neighbours: 0x1403f1344, index id minus 0x61) gives the case 0x1403f08c9, read in the listing: lea rcx, [rsi+0x6838]; mov rdx, rdi; call 0x1405dfab0 (saved C hash 2580df99bb1ce2aa: the loop over the entries and, after it, the manager's loaded flag at +0x28c set to 1 and RaiseUiEvent 'FriendshipLoaded'). Lua: FriendsList.lua lines 369 and 469 test FriendshipLib.IsLoaded(). Emulator: vector.opcode.0x3be.body."
 grade = "fairly sure"
-gap = "The live client has not shown the list loaded after the message; a sitting that opens Social, Contacts settles it. What each entry's values mean was not traced: the server sends none."
+gap = "The live client has not shown a list with entries; a sitting that sends one and opens Social, Contacts settles it."
 
 ["vector.opcode.0x3be.body"]
 statement = "Message 0x3be's body read by the client: an empty friendship list, the count 0, is the 16 bits 00 00, which the reader takes back as a count of 0 with success (result 0, 136 instructions)."
 proof = "Ghidra's p-code emulator (the query process's emulate request, 2026-12-03): the reader 0x14009be30 run whole with calls followed, the first argument a planted received stream over the 2 bytes and 16 bytes of slack (the chunk's end, the read position and the bit offset set as the reader's fast path reads them), the second a planted record space (a limit of 0x1000 and an empty area), the third a zeroed 16-byte record; the record's count reads back 0 and the stream has moved 16 bits."
 grade = "sure"
+
+["0x1403e0b60.rule_12.units"]
+statement = "Text rule 12 (a friendship note) counts UTF-16 code units, not code points: it accepts 0 to 32 units and refuses 33 or more. A character outside the Basic Multilingual Plane (an emoji) is a surrogate pair and counts as 2 units, so at most 16 such characters fit. A note of only spaces passes, since the rule allows an empty text."
+proof = "CheckTextRule 0x1403e1170 walks 16-bit units up to the rule's bound; 0x1403e1363 cmp word ptr [r10 + 2*r9 - 0x2], r14w requires the unit at bound minus 1 to be the ending 0, so a text holds at most bound minus 1 = 32 units (rule 12 at 0x140c89850: flags 0x80, least 0, bound 0x21, per 0x1403e0b60.rule_12). Emulated: vector.0x1403e1170.rule12."
+grade = "sure"
+
+["0x1403e0b60.rule_12.refused_units"]
+statement = "Text rule 12 refuses a note holding any of these UTF-16 units: 0x00 to 0x1e (tab, line feed and carriage return among them), 0x7f, 0x80 to 0x9f, 0xa0 (no-break space), 0xad (soft hyphen), 0xd0a, 0x2028, 0x2029, 0xfdd0 to 0xfdef, 0xfeff, 0xfffe and 0xffff. It passes 0x1f, 0xfdf0, 0xfffd, a lone surrogate (0xd83d), 0xe9 and 0x416."
+proof = "The query process's emulate request (2026-12-08) of CheckTextRule 0x1403e1170 on 'A', the unit, 'B' with rule 12 planted at 0x140c89850 (flags 0x80, least 0, bound 0x21), calls followed, the IsTextUnicode slot 0x140959030 stood in to return 0 (reached at 0x1403e13e4 call qword ptr [rip + 0x577c46]). Refused: 0x00a0, 0x00ad, 0x2028, 0xfeff, 0xfdd0, 0xfdef, 0x001e, 0x0009, 0x000a, 0x0d0a, 0x0080, 0x009f, 0xfffe. Passed: 0xfdf0, 0x001f, 0xfffd, 0xd83d, 0x00e9, 0x0416. 0x2029, 0xffff and the inner members of the ranges are from the saved C of the character test, not emulated."
+grade = "fairly sure"
+gap = "0x2029, 0xffff and the units between the emulated range ends were not run; an emulate request per unit settles them."
+
+["vector.0x1403e1170.rule12"]
+statement = "CheckTextRule on rule 12 (a friendship note): passes 32 'A', 16 U+1F600 (32 units), 15 U+1F600 and 'AA' (32 units, 17 characters), the empty text and three spaces; refuses 33 'A', 17 U+1F600 (34 units) and 16 U+1F600 and 'A' (33 units)."
+proof = "The query process's emulate request (2026-12-08): CheckTextRule 0x1403e1170 with the text and rule 12, rule 12 planted at 0x140c89850 as InitTextRules 0x1403e0b60 stores it (0x1403e0f77, 0x1403e0f81, 0x1403e0f88: flags 0x80, least 0, bound 0x21), calls followed, the IsTextUnicode slot 0x140959030 stood in to return 0; the call at 0x1403e13e4 call qword ptr [rip + 0x577c46]. Answer 1 passes, 0 refuses."
+grade = "sure"
+
+["FriendshipLib.AddByName.name_bound"]
+statement = "The client checks no target name, in length or in characters, before it sends 0x3b4 or 0x3c2. The only hard bound is the wide text's 15-bit count, 32767 units. The Friends list's add box holds at most 30 units (GameLib.GetTextTypeMaxLength of the full-name rule); the context menu passes a unit's or chat line's name; the slash commands build 'first second' from the typed line. Rule 0 accepts 5 to 30 units, so a name over 30 units cannot be a character's."
+proof = "Sender 0x1405de4d0 checks only the note (0x1405de4ef mov edx, 0xc before CheckTextRule). Slash add 0x1405e3030 (0x1405e3050 call 0x14040b680, the split, then 0x1405e307c call 0x1405de4d0) and slash remove 0x1405e3190 call no text rule. Lua AddByName 0x14070d1f0 converts each text with 0x14018f2d0 (0x14070d22b, 0x14070d27c, 0x14070d2d7), which has no length cap. FriendsList.lua add box: SetMaxTextLength(GameLib.GetTextTypeMaxLength(CodeEnumUserText.CharacterName)); 0x1407014c0 gives 30 for rule 0. Rule 0's range: vector.0x1403e1170.names."
+grade = "fairly sure"
+gap = "Searched ChatLog.xml's Input control for a max, limit or len attribute and ChatLog.lua for SetMax and GetTextTypeMaxLength: none found; the engine's default edit-box cap and whether the chat line is checked against rule 7 (bound 500) before a slash command runs are not read."
+
+["opcode.0x3b4.realm"]
+statement = "The client never checks the realm name it sends in 0x3b4. Only the slash add (the text after the first '@', '-' or '.' in the second word) and the Friends list's account add (type 8) put a realm in; the context menu and the Friends list's character add send an empty realm. No UI code treats result 1 (RealmNotFound) or 25 (PlayerNotOfThisRealm) apart from the others: the Friends list prints the result's text."
+proof = "Slash add 0x1405e3030: 0x1405e3050 call 0x14040b680 (SplitWhisperTarget, separators at 0x140b66960) gives the realm, then 0x1405e307c call 0x1405de4d0 with no realm test. ContextMenuPlayer.lua:757-762 and FriendsList.lua:1363 pass realm nil for a character. FriendsList.lua:2032-2035 prints ktFriendshipResult[eResult]."
+grade = "sure"
+
+["opcode.0x3c4.unknown_realm_result"]
+statement = "For a 0x3b4 or 0x3c2 naming a realm the server does not know, the server answers result 1 (RealmNotFound, 'Invite canceled: No such realm.')."
+proof = "Chosen by the enum names and texts in opcode.0x3c4.no_type; the client takes 1 or 25 alike and only prints the text (opcode.0x3b4.realm)."
+grade = "guess"
+gap = "The client cannot settle 1 against 25; a retail record of a foreign-realm add would."
+
+["opcode.0x3b4.type_values"]
+statement = "The client's own paths send type 0, 1, 3 or 8 in 0x3b4; none sends 2, 4 to 7 or 9 to 15. Lua AddByName takes the type as any Lua number (a fraction is cut toward zero; a text that reads as a number is taken) and writes its low 4 bits, so an add-on can send any of 0 to 15. The Friends list's add button is hidden on its Suggested tab, and its type table holds only Friend, Rival and Ignore."
+proof = "0x14070d1f0: 0x14070d20a call 0x140056d60 (the type; 0x140056dbc cvttsd2si ebx, qword ptr [rax]), 0x14070d30d call 0x1405de4d0, whose writer uses 0x1400a73c0 (4 bits). Callers: FriendshipLib.AddByName.callers. FriendsList.lua ktTypesIntoEnums and DrawControls."
+grade = "sure"
+
+["opcode.0x3c1.senders"]
+statement = "0x3c1 is sent by Lua FriendshipLib.Remove(nId, type), with any Lua number as the type and the identity of the held entry; an nId the client does not hold raises FriendshipResult 0 and sends nothing. The slash remove with no name and a target sends it with type 0, 1 or 3 and the target unit's identity, without checking the list. Lua callers: ContextMenuPlayer.lua:764 (3), 772 (0), 775 (1); FriendsList.lua:1595 (the shown tab's type: 0, 3 or 1)."
+proof = "0x14070da00: 0x14070da27 call 0x1405e2300 (lookup by nId), 0x14070da32 jne past the failure, which raises the event at 0x14070da57 call 0x1400ea3e0; 0x14070da71 call 0x140056d60 (the type); 0x14070da93 mov edx, 0x3c1; 0x14070dab4 call 0x1403f4740. Slash remove 0x1405e3190 at 0x1405e326d mov edx, 0x3c1."
+grade = "fairly sure"
+gap = "Whether the Friends list can call Remove on its Suggested tab with no type is not read."
+
+["opcode.0x3c2.senders"]
+statement = "0x3c2 is sent only by the slash remove commands (unfriend, unignore, unrival) when a name is typed, with type 0, 1 or 3."
+proof = "0x1405e3190 at 0x1405e31d2 mov edx, 0x3c2; the type comes from the command stubs registered in 0x1405ddf70. A search of the saved C for the id 0x3c2 found no other sender."
+grade = "sure"
+
+["GameFormula.friend_list_limit"]
+statement = "No GameFormula row the client reads, and no client table, holds a friend, rival or ignore list limit; the client does not check list size before sending. The one friendship GameFormula read is row 837, the suggested-friends cap (50)."
+proof = "CapSuggestedFriends 0x1405e2530 reads row 0x345; table_rows GameFormula 837 gives dataint0 50. The 41 FriendshipLib methods (table 0x140b735f0, from 0x14070d1a0 to 0x14070f5d0) read no row. The other GameFormula readers near the friendship code are not friendship code: 0x1405e47c0 (0x1405e4807 mov ecx, 0x443, a tradeskill row) and 0x14070c8c0, 0x14070cce0 and 0x14070cf60."
+grade = "fairly sure"
+gap = "Searches: FindGameFormulaRow and GameFormula users in the 221 saved-C functions at 0x1405d8000 to 0x1405e5000 and 0x14070c000 to 0x140710000; the 384 table names under ~/.genesis-prime/tables for friend, social, rival, ignore and contact. GameFormula has no name column (1217 rows), so a row read elsewhere cannot be ruled out by name."
+
+["opcode.0x3b5.same_identity"]
+statement = "A 0x3b5 with a new friendship id for a character already held makes a second entry; only an already-held friendship id is skipped. The Friends list adds the new entry to its Ignore or Rival list and keeps the old one in Friends, so the player shows in both tabs. The chat ignore test stops at the first entry it finds for the character and drops the line only when that entry's type is 1. The first found is the newest, unless the character table grew after both were added, which reverses their order."
+proof = "0x1405dfe00 (saved C hash 73a2c399c3faf4ef): 0x1405dfe37 cmp rsi, qword ptr [rbx] (the held-id test), then 0x1405dff8f call 0x1404bc4d0, which puts the node at its bucket's head (0x1404bc547 mov qword ptr [rdi], rax) and grows the table first when full (0x1404bc4f7 cmp, 0x1404bc4fc call 0x1400290d0). The growth moves each bucket's nodes one by one onto the new bucket heads, reversing their order. HandleServerChat 0x140402f20: 0x140402fad cmp dword ptr [rax + 0xd0], 0x1, then break (saved C lines 41-46). FriendsList.lua OnFriendshipAdd, lines 494-522."
+grade = "fairly sure"
+gap = "Not run on a live client. In 0x3be the entries are added in wire order, so the last-sent entry for a character is found first until the table grows."
+
+["opcode.0x3cb.retype_to_ignore"]
+statement = "A 0x3cb setting type 1 on a held type 0 or 4 entry retypes that entry. The Friends list prints 'added to your Ignore List' once, adds the entry to its Ignore list and silently drops it from Friends (and from Rivals for type 4). The client also queues a 0x597 of kind 1 and drops the character from the suggested list."
+proof = "0x1405e0080: 0x1405e0111 mov dword ptr [r14 + 0xd0], eax (the type); 0x1405e0123 call 0x1400ea3e0 (FriendshipUpdate); 0x1405e0183 call 0x1403f8660 (the 0x597); 0x1405e01ad call 0x1405e28c0 (suggested removal). FriendsList.lua OnFriendshipUpdate lines 524-573 with bSilenceRemoveList true."
+grade = "sure"
+
+["opcode.0x3c4.empty_name"]
+statement = "An empty name in 0x3c4 shows the same line as any other name: only the Friends list listens for FriendshipResult, and it prints the result's text without the name."
+proof = "HandleWorldMessage case 0x1403f098f cmp dword ptr [rdi + 0x8], 0x1e (result 30 calls 0x1405df720), then 0x1403f09c7 call 0x1400ea3e0 raises FriendshipResult(name, result). Search of the UI Lua for 'FriendshipResult': FriendsList.lua (one registration, line 255) and LuaDocData/data.xml (documentation). The 22 saved-C files holding 'FriendshipResult' all raise it. OnFriendshipResult, FriendsList.lua:2032-2035."
+grade = "sure"
+
+["0x1407014c0"]
+statement = "GameLib.GetTextTypeMaxLength(rule): the rule's bound minus 1, the most units a text of that rule may hold; nothing for a rule number above 28."
+proof = "0x1407014ce call 0x140056d60; 0x1407014d3 cmp eax, 0x1d; 0x1407014de lea rax, [rip + 0x58824b] (rules at 0x140c89730); 0x1407014f7 dec rax. Pair at 0x140b73110 in the GameLib table 0x140b726d0."
+grade = "sure"
+name = "LuaGameLibGetTextTypeMaxLength"
+
+["0x140041d40"]
+statement = "PreGameLib.GetTextTypeMaxLength(rule), for the screens before the world: the rule's bound minus 2 for rule 0 (a full name, so 29) and minus 1 for other rules; nothing for a rule number above 28."
+proof = "0x140041d53 cmp eax, 0x1d; 0x140041d80 cmove ecx, r8d (2 for rule 0, else 1); 0x140041d8c sub rdx, rax. Pair at 0x140c56760 in the PreGameLib table 0x140c566b0, registered at 0x14003e6e8 lea r8, [rip + 0xc17fc1] in 0x14003e5b0."
+grade = "sure"
+name = "LuaPreGameLibGetTextTypeMaxLength"
+
+["0x14070da00"]
+statement = "FriendshipLib.Remove(nId, type): sends 0x3c1 with the held entry's character and the given type; an nId not held raises FriendshipResult 0 and sends nothing."
+proof = "See opcode.0x3c1.senders: 0x14070da93 mov edx, 0x3c1; 0x14070dab4 call 0x1403f4740. Saved C hash 2580df99bb1ce2aa."
+grade = "sure"
+name = "LuaFriendshipRemove"
+
+["0x14070f700"]
+statement = "Registers the Lua library FriendshipLib (41 methods) and its enum tables, CharacterFriendshipType, FriendshipResult and the others."
+proof = "0x14070f71f lea r8, [rip + 0x463eca] (the method table 0x140b735f0), 0x14070f730 call 0x140057020; the enum values as in lua.FriendshipLib.CharacterFriendshipType."
+grade = "sure"
+name = "RegisterFriendshipLib"
+
+["0x1405dfe00"]
+statement = "Handles 0x3b5: skips a friendship id already held; otherwise builds the entry, adds it to the id, nId and character tables, queues its 0x597 and realm lookups, raises FriendshipAdd and drops the character from the suggested list."
+proof = "0x1405dfe37 cmp rsi, qword ptr [rbx]; 0x1405dfea1 call 0x1405da9f0; 0x1405dff8f call 0x1404bc4d0; 0x1405dfffa call 0x1403f8660; 0x1405e0026 call 0x1403f87b0; 0x1405e0055 call 0x1400ea3e0; 0x1405e0064 call 0x1405e28c0. Saved C hash 73a2c399c3faf4ef."
+grade = "sure"
+name = "HandleFriendshipAdd"
+
+["0x1405e0080"]
+statement = "Handles 0x3cb: sets the held entry's type, raises FriendshipUpdate(nId), queues a 0x597 of the new kind and, for types 0, 1 and 4, drops the character from the suggested list."
+proof = "0x1405e0111 mov dword ptr [r14 + 0xd0], eax; 0x1405e0123 call 0x1400ea3e0; 0x1405e0183 call 0x1403f8660; 0x1405e01ad call 0x1405e28c0. Saved C hash 73a2c399c3faf4ef."
+grade = "sure"
+name = "HandleFriendshipSetType"
+
+["0x1404bc4d0"]
+statement = "Adds a key and value to a hash table that keeps repeated keys, at the head of the key's bucket; when the count equals the bucket count it first grows the table."
+proof = "0x1404bc4f7 cmp qword ptr [rcx], rax; 0x1404bc4fc call 0x1400290d0; 0x1404bc504 call qword ptr [rbx + 0x18] (the hash); 0x1404bc52d mov qword ptr [rax + 0x8], rcx (the old head as next); 0x1404bc547 mov qword ptr [rdi], rax. Saved C hash 8eb22adb6de47956."
+grade = "sure"
+name = "HashMultimapInsert"
+
+["0x140959030"]
+statement = "The import slot of advapi32.dll IsTextUnicode, which CheckTextRule calls."
+proof = "Bytes at 0x140959030 are the slot the import directory names advapi32.dll!IsTextUnicode (client_pe imports); 0x1403e13e4 call qword ptr [rip + 0x577c46] reads it."
+grade = "sure"
+
+["0x140b73110"]
+statement = "GameLib's method entry GetTextTypeMaxLength: the name and the function 0x1407014c0."
+proof = "Bytes at 0x140b73110: a8 30 b4 40 01 00 00 00 c0 14 70 40 01 00 00 00 (name 0x140b430a8 'GetTextTypeMaxLength', function 0x1407014c0), inside the table 0x140b726d0."
+grade = "sure"
+
+["0x140b726d0"]
+statement = "GameLib's Lua method table: 241 name and function pairs, from GetCredits to the entry before 0x140b735e0."
+proof = "0x14070947f lea r8, [rip + 0x46924a] passes it with the name 'GameLib' (0x140b41158) to 0x140057020 in 0x140709460. Bytes at 0x140b726d0: c0 22 b4 40 01 00 00 00 b0 d4 02 40 01 00 00 00 (GetCredits, 0x14002d4b0)."
+grade = "sure"
+
+["0x140709460"]
+statement = "Registers the Lua library GameLib (the table 0x140b726d0) and its enums, among them CodeEnumUserText."
+proof = "0x14070947f lea r8, [rip + 0x46924a]; 0x140709490 call 0x140057020; CodeEnumUserText.FriendshipNote at 0x14070b70a (0x1403e0b60.rule_12). Saved C hash 73a2c399c3faf4ef."
+grade = "sure"
+name = "RegisterGameLib"
+
+["0x140c56760"]
+statement = "PreGameLib's method entry GetTextTypeMaxLength: the name and the function 0x140041d40."
+proof = "Bytes at 0x140c56760: 90 76 9f 40 01 00 00 00 40 1d 04 40 01 00 00 00 (name 0x1409f7690 'GetTextTypeMaxLength', function 0x140041d40), inside the PreGameLib table 0x140c566b0 (IsDemo first) that 0x14003e6e8 lea r8, [rip + 0xc17fc1] registers."
+grade = "sure"
+
+["0x14018f2d0"]
+statement = "Converts a UTF-8 text to a new wide text, with no length cap. It decodes 1-, 2- and 3-byte sequences."
+proof = "Saved C hash 8eb22adb6de47956: lead-byte tests (b & 0xe0) == 0xc0 and (b & 0xf0) == 0xe0; 0x14018f344 and dl, 0x1f; 0x14018f347 and r10b, 0x3f; 0x14018f3f4 call 0x14018b280 (the allocation)."
+grade = "fairly sure"
+gap = "What it does with a 4-byte sequence (an emoji) is not read or run; an emulate request on one settles it."
+name = "WideTextFromUtf8"
+
+["0x1405e47c0"]
+statement = "For a tradeskill with flag 8, reads GameFormula row 1091 once (1 when missing); when that value is above 1, answers 1 if any id of a list is missing from the object's list, else the value. Otherwise it answers 1."
+proof = "0x1405e47e2 call 0x1405be150 (the tradeskill); 0x1405e4807 mov ecx, 0x443; 0x1405e4812 call 0x140200220 (FindGameFormulaRow); 0x1405e4847 call 0x1405be260. Saved C hash 73a2c399c3faf4ef."
+grade = "fairly sure"
+gap = "What the list and the answer mean for the tradeskill is not read."
+name = "TradeskillFormulaCheck"
+
+["0x1400290d0"]
+statement = "Grows a hash table to the next bucket count and moves every node to its new bucket, one by one onto the bucket's head, so nodes that share a bucket come out in reverse order."
+proof = "0x1400290e9 call 0x1401a40c0 (next size); 0x14002911e call 0x1407e4830 (clear); 0x140029151 div rdi (hash mod size); 0x140029176 call 0x14018b900 (free the old buckets). Saved C hash 8eb22adb6de47956."
+grade = "sure"
+name = "HashTableGrow"
+
+["0x1405da9f0"]
+statement = "Builds a friendship entry from a 0x3be or 0x3b5 record: the friendship id, the Lua nId, the realm, the character id, the type and a copy of the note (empty when the note is missing)."
+proof = "0x1405daa0e mov qword ptr [rcx + 0xb8], rax (realm); 0x1405daa1b mov qword ptr [rcx + 0xc0], rax (character id); 0x1405daa2a mov dword ptr [rcx + 0xd0], eax (type); see 0x1405dfab0.fields. Saved C hash 8eb22adb6de47956."
+grade = "sure"
+name = "ConstructFriendshipEntry"
+
+["0x14006c290"]
+statement = "Registers each message id with its record size and its reader or writer."
+proof = "0x140076a11 mov edx, 0x3be; 0x140076be5 lea rcx, [rip + 0x256a4] (the reader 0x14009c290); 0x140076c01 mov edx, 0x3c4. Saved C hash 73a2c399c3faf4ef."
+grade = "sure"
+name = "RegisterMessages"
+
+["0x140b735f0"]
+statement = "FriendshipLib's Lua method table: 41 name and function pairs, RespondToInvite first."
+proof = "0x14070f71f lea r8, [rip + 0x463eca] in 0x14070f700. Bytes at 0x140b735f0: 48 4d b4 40 01 00 00 00 a0 d1 70 40 01 00 00 00 (RespondToInvite, 0x14070d1a0); the pairs end at 0x140b73880."
+grade = "sure"
+
+["0x140056d60"]
+statement = "Reads a Lua argument as an integer: a number cut toward zero, or a text that reads as a number; anything else raises the Lua error 'number expected, got ...'."
+proof = "0x140056dbc cvttsd2si ebx, qword ptr [rax]; 0x140056d96 call 0x14005ac80 (text to number); 0x140056e3f call 0x140058780 with '%s expected, got %s'; 0x140056e4c call 0x140056570. Saved C hash 8eb22adb6de47956."
+grade = "sure"
+name = "LuaCheckInteger"
+
+["0x1403f8660"]
+statement = "Asks the server for a character's info: queues the request with its callback and, when none for the same character and kind is queued and requests are open, sends 0x597."
+proof = "0x1403f8757 test byte ptr [rbp + 0x7b48], 0x10; 0x1403f8767 mov edx, 0x597; 0x1403f8793 call 0x1403f4740. See opcode.0x597 and opcode.0x597.no_answer. Saved C hash 8eb22adb6de47956."
+grade = "sure"
+name = "RequestCharacterInfo"
+
+["0x1405e28c0"]
+statement = "Drops a character from the suggested-friends list, when listed, and raises FriendshipSuggestedRemove."
+proof = "0x1405e28e3 call qword ptr [r14 + 0x158] (the hash); 0x1405e2949 lea rdx, [rip + 0x51b488] ('FriendshipSuggestedRemove'); 0x1405e2950 call 0x1400ea3e0; 0x1405e295f and 0x1405e296e call 0x1400b6120. Saved C hash 2580df99bb1ce2aa."
+grade = "sure"
+name = "RemoveSuggestedFriend"
+
+["0x140084570"]
+statement = "Reads a 64-bit value and a 4-bit value: the body of 0x3cb (friendship id, type), 0x42d and 0x362."
+proof = "0x140084598 call 0x14006c120; 0x1400845a5 mov r8d, 0x4; 0x1400845ae call 0x14006c090. Registered in 0x14006c290 for 0x42d, 0x362 and 0x3cb (saved C lines 259, 553 and 855). Saved C hash 8eb22adb6de47956."
+grade = "sure"
+name = "ReadUint64Bits4"
+
+["0x14009c290"]
+statement = "Reads 0x3c4: a wide text (the name), then a 6-bit result."
+proof = "0x14009c2b5 call 0x140336a40 (ReadWideText); 0x14009c2c2 mov r8d, 0x6; 0x14009c2cb call 0x14006c090. Registered for 0x3c4 at 0x140076be5 in 0x14006c290. Saved C hash 8eb22adb6de47956."
+grade = "sure"
+name = "ReadFriendshipResult"
 
 ["opcode.0x3a6"]
 statement = "Message 0x3a6 (934), world server to client: the player's own account status. Body in wire order: a wide text (the public note), a wide text (the display name), the presence state (3 bits) and the ignore-stranger-invites flag (1 bit). The client keeps the two texts, the state and the flag and raises FriendshipAccountPersonalStatusUpdate. FriendshipLib.GetPersonalStatus() returns the display name as strDisplayName, the note as strPublicNote and the state as nPresenceState. A status never sent does not leave a nil for Lua: the client's text converter (0x14018f28c) hands Lua a text of no characters, so FriendsList.lua line 1326, which formats strDisplayName when the Add Friend button is pressed, cannot fail for an unset name; what raised the add-on error the player met on 2026-12-02 is open (its text was not captured)."
@@ -19649,10 +19855,9 @@ proof = "0x14064917a movabs rcx, 0x4064c00000000000 (166.0) follows the push of 
 grade = "sure"
 
 ["lua.FriendshipLib.CharacterFriendshipType"]
-statement = "FriendshipLib.CharacterFriendshipType_*: 0 Friend, 1 Ignore, 3 Rival, 8 Account. No name for 2, 4 to 7. The friend-table builder and handlers also treat 4 as Friend and Rival together."
-proof = "Saved C 0x14070f700.c (hash 8eb22adb6de47956): each name registered after its value is pushed as a double. Builder 0x1405dab80: type 4 sets bFriend and bRival."
-grade = "fairly sure"
-gap = "Read from the saved C and the client files; no instruction or bytes are quoted, so the grade stays below sure."
+statement = "FriendshipLib.CharacterFriendshipType_*: 0 Friend, 1 Ignore, 3 Rival, 8 Account; no other entry, so 2 and 4 to 7 have no name. The friend-table builder sets bFriend for 0, bIgnore for 1, bRival for 3 and both bFriend and bRival for 4; any other type gets no flag. A friend entry's 0x597 kind is 2 for types 0 and 4, 3 for type 3 and 1 for the rest."
+proof = "RegisterFriendshipLib 0x14070f700 (saved C hash 8eb22adb6de47956): Friend pushed as 0 before its name at 0x14070f754; 0x14070f78f movabs r15, 0x3ff0000000000000 (1.0) for Ignore, named at 0x14070f7b1; 0x14070f7ec movabs r13, 0x4008000000000000 (3.0) for Rival, named at 0x14070f80e; 0x14070f849 movabs rsi, 0x4020000000000000 (8.0) for Account, named at 0x14070f86b; FriendshipResult_PlayerNotFound follows at 0x14070f8be. Builder 0x1405dab80. Kinds: 0x1405dfab0.fields and 0x1405dffb5 cmp ecx, 0x4 in 0x1405dfe00."
+grade = "sure"
 
 ["lua.FriendshipLib.FriendshipResult"]
 statement = "FriendshipLib.FriendshipResult_*: 0 PlayerNotFound, 1 RealmNotFound, 2 RequestDenied, 3 PlayerAlreadyFriend, 4 PlayerOffline, 5 FriendshipNotFound, 6 InvalidType, 7 RequestNotFound, 8 RequestTimedOut, 9 Busy, 10 InvalidNote, 11 MaxFriends, 12 MaxRivals, 13 MaxIgnored, 14 UnableToProcess, 15 PlayerNotFriend, 16 PlayerConsideringOtherFriend, 17 RequestSent, 18 PlayerAlreadyRival, 19 PlayerAlreadyNeighbor, 20 PlayerAlreadyIgnored, 21 PlayerOnIgnored, 22 PlayerNotRival, 23 PlayerNotIgnored, 24 PlayerNotNeighbor, 25 PlayerNotOfThisRealm, 26 FriendsBlocked, 28 LocationsBusy, 29 CannotInviteSelf, 30 ThrottledRequest, 31 ContainsProfanity, 32 InvalidPublicNote, 33 InvalidPublicDisplayName, 34 InvalidEmail, 35 InvalidInviteNote, 36 BlockedForStrangers, 37 InvalidAutoResponse, 38 MissingEntitlement, 39 NameUnavailable, 40 PrivilegeRestricted. 27 has no name."
@@ -19915,9 +20120,9 @@ name = "RealmCharacterIdEqual"
 
 ["0x1405e2530"]
 statement = "Caps the suggested-friends list at GameFormula 837 dataint0 (50 when the row is missing); past the cap it raises FriendshipSuggestedRemove and drops the entry. This is the only friendship code that reads a GameFormula row; no table holds a friend, rival or ignore limit: the client only prints results 11, 12 and 13 ('Max Friend Count', 'Max Rival Count', 'Max Ignored Count'), so the limit is the server's."
-proof = "Saved C 0x1405e2530.c (FindGameFormulaRow 0x140200220 with 0x345; the entry dropped is at manager +0x270). Search: FindGameFormulaRow callers in 0x1405d9000-0x1405e5000, 0x14070c000-0x140710000 and 0x140402000-0x140405000 (six found; only 0x1405e2530 is friendship); the 384 table names in ~/.genesis-prime/tables searched for friend, rival, ignor, social, contact, limit and max (only HousingDecorLimitCategory, unrelated); no maximum in the FriendsList, ContextMenuPlayer or ChatLog Lua; the text search 'ignore list full' found 0 texts."
+proof = "Saved C 0x1405e2530.c (FindGameFormulaRow 0x140200220 with 0x345; the entry dropped is at manager +0x270). Search: FindGameFormulaRow callers in 0x1405d9000-0x1405e5000, 0x14070c000-0x140710000 and 0x140402000-0x140405000 (six found; only 0x1405e2530 is friendship); the 384 table names in ~/.genesis-prime/tables searched for friend, rival, ignor, social, contact, limit and max (only HousingDecorLimitCategory, unrelated); no maximum in the FriendsList, ContextMenuPlayer or ChatLog Lua; the text search 'ignore list full' found 0 texts. Row 837 holds dataint0 50 (table_rows GameFormula 837)."
 grade = "fairly sure"
-gap = "Row 837's value is not read. Not every one of the 371 FindGameFormulaRow callers was read."
+gap = "Not every one of the 371 FindGameFormulaRow callers was read."
 name = "CapSuggestedFriends"
 
 # Achievements
