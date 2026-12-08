@@ -892,6 +892,7 @@ pub fn a_save_or_a_leave_that_got_no_answer_or_the_wrong_one_ends_by_its_row_tes
       "a summon",
     ),
     #(character_ask.Tradeskilling(changes: [], seq: 0), "a tradeskill save"),
+    #(character_ask.SavingAchievements(changes: []), "an achievement save"),
   ]
   list.each(end_saves, fn(row) {
     assert character_ask.end_saves(kind: row.0)

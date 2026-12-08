@@ -20,6 +20,9 @@
 ////        finished ─▶ one system line, nothing changes
 ////        else ─▶ info log, 0x35C state 3, the deadline timer moved, the objectives settled,
 ////                one system line (all the character's, genesis_prime/character/character_rule)
+////   PathExperience                   ─▶ character `PathExperienceAdd`
+////        added ─▶ 0x1aa with the new total, one system line
+////        nothing to add ─▶ one system line, nothing changes
 ////   Go ─▶ dead ─▶ one system line, nothing changes
 ////      └ the player's world ─▶ info log, the current cast stopped, projector.placed_at,
 ////                              one system line, objectives settled
@@ -38,6 +41,9 @@
 ////   its record.
 //// - **A raise asks no process**: the new level and experience are saved with the
 ////   place by the next save, as any gain is.
+//// - **A path gain asks no process**: `!pathxp` is a message to the character, which adds to
+////   the active path's total (genesis_prime/character/path_gain), and the total is saved with
+////   the place and at a turn-in, as the character's experience is.
 //// - **A currency total is saved at once** by the store's `SetCurrency`, fenced by the
 ////   login's session epoch and the total the connection holds (a missing row is 0), so a
 ////   repeat of it or a set by another login changes nothing. The connection holds the
@@ -168,6 +174,14 @@ fn run(
         written:,
         message: character_message.Settle,
         command: "!settle",
+      )
+    dev_command.PathExperience(amount:) ->
+      in_world(
+        session:,
+        now:,
+        written:,
+        message: character_message.PathExperienceAdd(amount:),
+        command: "!pathxp",
       )
   }
 }

@@ -31,10 +31,9 @@ import genesis_prime/platform/address/unit_address
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{LogError}
 import genesis_prime/platform/store/store
-import genesis_prime/shared/creature/creature_drop.{type DropLists, Row}
 import genesis_prime/shared/quest/objective_event
 import gleam/list
-import gleam/option.{None, Some}
+import gleam/option.{None}
 import gleam/set
 import support/character_rule_driver_support as driver
 import support/character_tables
@@ -66,26 +65,6 @@ fn collecting() -> store.QuestRow {
     done_mask: 0,
     progress: [0],
   )
-}
-
-/// The list of Chompy: one item with its weight, its page having recorded 20 kills.
-fn list_of(item item: Int) -> DropLists {
-  let assert Ok(lists) =
-    creature_drop.select(
-      rows: [
-        Row(
-          creature_id: chompy,
-          list_id: 1,
-          kills: 20,
-          rank_guess: False,
-          item2_id: Some(item),
-          drops: Some(3),
-        ),
-      ],
-      tables: character_tables.shared(),
-    )
-    as "the list's rows are the tables'"
-  lists
 }
 
 fn the_item_is_lost(
@@ -179,7 +158,11 @@ pub fn a_collected_item_reaches_the_bags_and_settles_the_objective_in_one_step_t
 pub fn a_kill_while_a_loot_draw_waits_gives_both_in_order_test() -> Nil {
   use <- owned_test.run(10_000)
   let #(entered, rules) = driver.a_player_with(quests: [collecting()])
-  let listed = Rules(..rules, drops: list_of(item: dropped))
+  let listed =
+    Rules(
+      ..rules,
+      drops: loot.lists_for(creature: chompy, items: [#(dropped, 3)]),
+    )
   let kill = driver.a_kill_of(creature: chompy, from: entered.unit.address)
   // The kill owes the drop and the collect item: the drop's pick is drawn first.
   let #(waiting, first) =
@@ -267,7 +250,11 @@ pub fn a_full_bag_or_a_refused_store_loses_the_collect_item_with_a_log_line_test
 pub fn a_store_that_times_out_does_not_lose_the_collect_item_of_the_kill_test() -> Nil {
   use <- owned_test.run(10_000)
   let #(entered, rules) = driver.a_player_with(quests: [collecting()])
-  let listed = Rules(..rules, drops: list_of(item: dropped))
+  let listed =
+    Rules(
+      ..rules,
+      drops: loot.lists_for(creature: chompy, items: [#(dropped, 3)]),
+    )
   let no_answer =
     character_message.Answered(outcome: character_ask.NoAnswerInTime)
   // The drop is saved, and the store gives no answer to the collect item's ask: the connection

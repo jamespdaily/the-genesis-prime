@@ -1706,7 +1706,7 @@ pub fn a_row_on_prerequisite_6232_never_ticks_test() -> Nil {
     as "while a row with no prerequisite ticks at level 1"
 }
 
-pub fn a_row_behind_an_unread_prerequisite_type_ticks_nothing_and_is_reported_test() -> Nil {
+pub fn a_row_behind_an_unread_prerequisite_type_ticks_only_where_an_other_condition_holds_and_is_reported_test() -> Nil {
   use <- owned_test.run(60_000)
   let rows =
     achievement_support.prerequisite_of_type(
@@ -1797,6 +1797,34 @@ pub fn a_row_behind_an_unread_prerequisite_type_ticks_nothing_and_is_reported_te
     })
       as "and it is reported with the type it could not read"
   })
+  let levels = list.index_map(list.repeat(Nil, 50), fn(_, index) { index + 1 })
+  let ticks_at_some_level = fn(row: achievement.Achievement) {
+    list.any(levels, fn(level) {
+      list.any(
+        [
+          achievement_support.exile(level:),
+          achievement_support.dominion(level:),
+        ],
+        fn(asker) {
+          list.contains(
+            changed_ids(earned: batch_of_row(tables: real, slots:, row:, asker:)),
+            row.id,
+          )
+        },
+      )
+    })
+  }
+  let can_tick = list.filter(behind_unread, ticks_at_some_level)
+  assert list.length(can_tick) == 32
+    as "32 of the 42 tick at some level from 1 to 50, as one of the other conditions of their or holds"
+  assert list.all(can_tick, behind(tables: real, row: _, types: [193]))
+    as "they are the 32 behind type 193"
+  let never =
+    list.filter(behind_unread, fn(row) { !list.contains(can_tick, row) })
+  assert list.length(never) == 10
+    as "the other 10 tick at no level from 1 to 50"
+  assert list.all(never, behind(tables: real, row: _, types: [290]))
+    as "they are the 10 behind type 290"
   let in_window =
     list.filter(behind_unread, on_prerequisite(row: _, prerequisite_id: 18_938))
   assert list.length(in_window) == 2

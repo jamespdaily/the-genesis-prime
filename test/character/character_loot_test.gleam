@@ -63,29 +63,7 @@ const bracer_entropy = <<
 
 /// The list of the beast: each item with its weight, its page having recorded 20 kills.
 fn lists_of(items items: List(#(Int, Int))) -> DropLists {
-  lists_for(creature: beast, items:)
-}
-
-/// The list of this creature: each item with its weight, its page having recorded 20 kills.
-fn lists_for(
-  creature creature: Int,
-  items items: List(#(Int, Int)),
-) -> DropLists {
-  let rows =
-    list.map(items, fn(item) {
-      Row(
-        creature_id: creature,
-        list_id: 1,
-        kills: 20,
-        rank_guess: False,
-        item2_id: Some(item.0),
-        drops: Some(item.1),
-      )
-    })
-  let assert Ok(lists) =
-    creature_drop.select(rows:, tables: character_tables.shared())
-    as "the list's rows are the tables'"
-  lists
+  loot.lists_for(creature: beast, items:)
 }
 
 pub fn a_kill_of_a_creature_with_a_list_draws_and_grants_one_item_test() -> Nil {
@@ -322,7 +300,7 @@ fn dropped(
   word word: Int,
 ) -> #(State, Rules, List(Out)) {
   let #(entered, rules) = driver.a_player_with(quests:)
-  let listed = Rules(..rules, drops: lists_for(creature:, items:))
+  let listed = Rules(..rules, drops: loot.lists_for(creature:, items:))
   let player =
     State(
       ..entered.character,
@@ -568,7 +546,10 @@ pub fn the_need_is_judged_when_the_entropy_arrives_not_when_the_kill_happened_te
   let kill_and_draw = fn(quests: List(store.QuestRow)) {
     let #(entered, rules) = driver.a_player_with(quests:)
     let listed =
-      Rules(..rules, drops: lists_for(creature: union_creature, items: list))
+      Rules(
+        ..rules,
+        drops: loot.lists_for(creature: union_creature, items: list),
+      )
     let #(waiting, outs) =
       driver.steps(state: entered.character, rules: listed, messages: [
         driver.a_kill_of(creature: union_creature, from: entered.unit.address),
