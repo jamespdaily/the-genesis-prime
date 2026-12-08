@@ -1143,6 +1143,29 @@ pub fn a_character_that_holds_no_report_saves_nothing_when_the_unit_is_late_or_e
 
 // ---- the ask table ----
 
+/// What the table makes of the store's answer of the items for a kind of ask of the items: the
+/// kind's own data goes with the answer, so the rule that reads it never matches the kind again.
+fn items_reading(
+  kind kind: character_ask.Kind,
+  answer answer: store.ItemsAnswer,
+) -> character_ask.Next {
+  character_ask.ReadStore(reading: case kind {
+    character_ask.TurningIn(turn_in:, facts:, seq:) ->
+      character_ask.ReadTurnIn(turn_in:, facts:, seq:, answer:)
+    character_ask.MovingItem(moving:, facts:, seq:) ->
+      character_ask.ReadMovingItem(moving:, facts:, seq:, answer:)
+    character_ask.Buying(purchase:, facts:, seq:) ->
+      character_ask.ReadBuying(purchase:, facts:, seq:, answer:)
+    character_ask.Selling(sale:, facts:, seq:) ->
+      character_ask.ReadSelling(sale:, facts:, seq:, answer:)
+    character_ask.Granting(grant:) ->
+      character_ask.ReadGranting(grant:, answer:)
+    character_ask.Spending(ref:, item:, spend:, facts:, teaches:) ->
+      character_ask.ReadSpending(ref:, item:, spend:, facts:, teaches:, answer:)
+    _ -> panic as "a kind of ask that asks the store for the items"
+  })
+}
+
 /// Every kind of ask of the held items and the currency, by name: the delete, move, split and
 /// merge of a held item, the buy, buy back, sale and sale of every junk stack of a vendor, and the
 /// currency a development command sets.
@@ -1322,21 +1345,22 @@ pub fn each_character_ask_ends_by_its_row_for_each_outcome_test() -> Nil {
       "a turn-in saved",
       turning,
       items(store.TurnedIn(credits: 0, made: [], account_currencies: [])),
-      character_ask.ReadItems(
-        answer: store.TurnedIn(credits: 0, made: [], account_currencies: []),
+      items_reading(
+        turning,
+        store.TurnedIn(credits: 0, made: [], account_currencies: []),
       ),
     ),
     #(
       "a turn-in the store did not save",
       turning,
       items(store.ItemsNotSaved),
-      character_ask.ReadItems(answer: store.ItemsNotSaved),
+      items_reading(turning, store.ItemsNotSaved),
     ),
     #(
       "a turn-in the database refused",
       turning,
       items(store.SaveRefused(constraint: "c")),
-      character_ask.ReadItems(answer: store.SaveRefused(constraint: "c")),
+      items_reading(turning, store.SaveRefused(constraint: "c")),
     ),
     #(
       "a turn-in with the store unavailable discards the pending work",
@@ -1388,7 +1412,10 @@ pub fn each_character_ask_ends_by_its_row_for_each_outcome_test() -> Nil {
       "a save answered",
       saving(after_save.Playing),
       moves(store.PlaceSaved),
-      character_ask.ReadMove(answer: store.PlaceSaved),
+      character_ask.ReadStore(reading: character_ask.ReadSave(
+        then: after_save.Playing,
+        answer: store.PlaceSaved,
+      )),
     ),
     #(
       "a save with the store unavailable goes on",
@@ -1522,16 +1549,16 @@ pub fn each_character_ask_ends_by_its_row_for_each_outcome_test() -> Nil {
     let #(name, kind, what, asked, saved) = entry
     let ends = fn(why) { character_ask.Lost(text: what <> ": " <> why) }
     let rows = [
-      #(name <> " saved", items(saved), character_ask.ReadItems(answer: saved)),
+      #(name <> " saved", items(saved), items_reading(kind, saved)),
       #(
         name <> " the store did not save",
         items(store.ItemsNotSaved),
-        character_ask.ReadItems(answer: store.ItemsNotSaved),
+        items_reading(kind, store.ItemsNotSaved),
       ),
       #(
         name <> " the database refused",
         items(store.SaveRefused(constraint: "c")),
-        character_ask.ReadItems(answer: store.SaveRefused(constraint: "c")),
+        items_reading(kind, store.SaveRefused(constraint: "c")),
       ),
       #(
         name <> " with the store unavailable ends the connection",

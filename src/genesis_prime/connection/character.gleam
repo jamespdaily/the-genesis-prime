@@ -47,6 +47,7 @@ import genesis_prime/data/message/disconnect_reason.{LostUserServer}
 import genesis_prime/link/link as game_link
 import genesis_prime/link/message as link_message
 import genesis_prime/platform/client_connection
+import genesis_prime/platform/hand_off.{type Holder}
 import genesis_prime/platform/socket/exchange.{Continue, Done} as connection_exchange
 import genesis_prime/platform/step/step.{
   type Now, type WatchId, OwnEffect, StartTimer,
@@ -363,6 +364,27 @@ fn in_world(session session: Session) -> Session {
   }
 }
 
+/// The holder, the character and the player in the world that the session holds, for an effect
+/// that asks about them. The character decides such an effect only with a player held, so a
+/// session that holds none is the server's bug, and `else_panic` is the caller's text for it.
+fn held_player(
+  session session: Session,
+  else_panic text: String,
+) -> #(Holder, character.State, unit_handle.Unit) {
+  case
+    connection_state.holder_of(session.status),
+    connection_state.character_of(session.status),
+    connection_state.entered_of(session.status)
+  {
+    Some(holder), Some(character), Some(entered) -> #(
+      holder,
+      character,
+      entered,
+    )
+    _, _, _ -> panic as text
+  }
+}
+
 fn carried_out(
   session session: Session,
   original original: Session,
@@ -445,26 +467,24 @@ fn carried_out(
         written: list.append(written, connection_state.stay_timers_cancelled()),
       )
     [character_rule.AskMap(message:, ..), ..rest] ->
-      case rest, connection_state.holder_of(session.status) {
-        [_, ..], _ -> panic as "the character decided outputs after its ask"
-        [], None -> panic as "the character asks the map with the player held"
-        [], Some(holder) ->
-          case
-            connection_state.character_of(session.status),
-            connection_state.entered_of(session.status)
-          {
-            Some(character), Some(entered) ->
-              connection_chat.Taken(connection_state.asking_map(
-                session:,
-                now:,
-                holder:,
-                character:,
-                entered:,
-                message:,
-                before: written,
-              ))
-            _, _ -> panic as "the character asks the map with the player held"
-          }
+      case rest {
+        [_, ..] -> panic as "the character decided outputs after its ask"
+        [] -> {
+          let #(holder, character, entered) =
+            held_player(
+              session:,
+              else_panic: "the character asks the map with the player held",
+            )
+          connection_chat.Taken(connection_state.asking_map(
+            session:,
+            now:,
+            holder:,
+            character:,
+            entered:,
+            message:,
+            before: written,
+          ))
+        }
       }
     [character_rule.Goes(destination:, facts:), ..rest] ->
       case rest {
@@ -495,55 +515,47 @@ fn carried_out(
         }
       }
     [character_rule.Online(row:, realm:), ..rest] ->
-      case rest, connection_state.holder_of(session.status) {
-        [_, ..], _ -> panic as "the character decided outputs after its lookup"
-        [], None ->
-          panic as "the character looks a character up while the player is in the world"
-        [], Some(holder) ->
-          case
-            connection_state.character_of(session.status),
-            connection_state.entered_of(session.status)
-          {
-            Some(character), Some(entered) ->
-              connection_chat.Taken(connection_state.looking(
-                session:,
-                now:,
-                holder:,
-                character:,
-                entered:,
-                row:,
-                realm:,
-                before: written,
-                within_ms: connection_state.ask_deadline_ms(session:, now:),
-              ))
-            _, _ ->
-              panic as "the character looks a character up while the player is in the world"
-          }
+      case rest {
+        [_, ..] -> panic as "the character decided outputs after its lookup"
+        [] -> {
+          let #(holder, character, entered) =
+            held_player(
+              session:,
+              else_panic: "the character looks a character up while the player is in the world",
+            )
+          connection_chat.Taken(connection_state.looking(
+            session:,
+            now:,
+            holder:,
+            character:,
+            entered:,
+            row:,
+            realm:,
+            before: written,
+            within_ms: connection_state.ask_deadline_ms(session:, now:),
+          ))
+        }
       }
     [Ask(request:, ..), ..rest] ->
-      case rest, connection_state.holder_of(session.status) {
-        [_, ..], _ -> panic as "the character decided outputs after its ask"
-        [], None ->
-          panic as "the character asks while the player is in the world"
-        [], Some(holder) ->
-          case
-            connection_state.character_of(session.status),
-            connection_state.entered_of(session.status)
-          {
-            Some(character), Some(entered) ->
-              connection_chat.Taken(connection_state.asking_character(
-                session:,
-                now:,
-                holder:,
-                character:,
-                entered:,
-                request:,
-                before: written,
-                within_ms: connection_state.ask_deadline_ms(session:, now:),
-              ))
-            _, _ ->
-              panic as "the character asks while the player is in the world"
-          }
+      case rest {
+        [_, ..] -> panic as "the character decided outputs after its ask"
+        [] -> {
+          let #(holder, character, entered) =
+            held_player(
+              session:,
+              else_panic: "the character asks while the player is in the world",
+            )
+          connection_chat.Taken(connection_state.asking_character(
+            session:,
+            now:,
+            holder:,
+            character:,
+            entered:,
+            request:,
+            before: written,
+            within_ms: connection_state.ask_deadline_ms(session:, now:),
+          ))
+        }
       }
     [SaveDone(..), ..rest] ->
       // What follows a save is its caller's: the status says which ask ended.

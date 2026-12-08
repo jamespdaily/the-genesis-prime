@@ -454,8 +454,8 @@ pub fn a_second_learn_is_decided_against_the_book_the_first_answer_left_test() -
 
 pub fn a_tradeskill_ask_meets_only_its_own_answer_test() -> Nil {
   use <- owned_test.run(10_000)
-  let tradeskilling =
-    Tradeskilling(changes: [learning.held_active(1, 0)], seq: 3)
+  let changes = [learning.held_active(1, 0)]
+  let tradeskilling = Tradeskilling(changes:, seq: 3)
   let not_its_own =
     character_ask.NotAsked(
       text: "the save of the tradeskills 1: the answer is none a tradeskill save asked for",
@@ -489,13 +489,19 @@ pub fn a_tradeskill_ask_meets_only_its_own_answer_test() -> Nil {
           kind: tradeskilling,
           outcome: Answered(ForTradeskills(answer)),
         )
-        == character_ask.ReadTradeskills(answer:)
+        // The table carries the kind's changes and seq with the answer, so the rule that reads
+        // it never matches the kind again.
+        == character_ask.ReadStore(reading: character_ask.ReadTradeskilling(
+          changes:,
+          seq: 3,
+          answer:,
+        ))
         as "the tradeskill save reads the answer of the tradeskills"
     },
   )
   // Every other kind meeting the tradeskill answer is not asked for. The kinds that hold a
-  // whole turn-in, move or purchase are left out: their arms are a match the compiler lists, and
-  // only the `ForItems` wildcard escapes it.
+  // whole turn-in, move or purchase are left out: the table names the answer group of each kind
+  // in one match, which the compiler lists.
   list.each(
     [
       #(

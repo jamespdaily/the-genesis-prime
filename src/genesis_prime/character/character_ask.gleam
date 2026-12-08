@@ -4,31 +4,32 @@
 ////
 //// ```
 //// kind ───────────────── outcome ──────────────────────────────────────────▶ next
-//// TurningIn   an answer of the turn-in ─▶ ReadItems   (quest_turn_in.answered: saved, or not saved)
+//// TurningIn   an answer of the turn-in ─▶ ReadTurnIn   (quest_turn_in.answered: saved, or not saved)
 ////             unavailable, not running, ended, no answer in time
 ////                                     ─▶ Lost    reason 8, the pending work discarded,
 ////                                                nothing saved (the store may be committing)
-//// SavingPlace an answer of the save    ─▶ ReadMove   (saved: the lines)
+//// SavingPlace an answer of the save    ─▶ ReadSave   (saved: the lines)
 ////             unavailable, not running, ended, no answer in time
 ////                                     ─▶ WarnsAndGoesOn   a warning, then `then` goes on
 //// MovingItem, Buying, Selling, Granting, Spending
-////             an answer of the items  ─▶ ReadItems   (the kind's rule: saved, not saved, refused)
+////             an answer of the items  ─▶ ReadMovingItem, ReadBuying, ReadSelling, ReadGranting, ReadSpending
+////                                        (the kind's rule: saved, not saved, refused)
 ////             unavailable, not running, ended, no answer in time
 ////                                     ─▶ Lost    reason 8; the connection's end saves the place
 ////                                                (a spend: the store may have committed the spend and
 ////                                                its recipes together, so the next entry reads both;
 ////                                                no copy and no 0x085F is sent)
-//// Learning    an answer of the schematics ─▶ ReadSchematics   (Added, AlreadyStored, NotHeld, SchematicRefused)
+//// Learning    an answer of the schematics ─▶ ReadLearning   (Added, AlreadyStored, NotHeld, SchematicRefused)
 ////             unavailable, not running, ended, no answer in time
 ////                                     ─▶ Lost    reason 8; the connection's end saves the place
 ////                                                (the write may have committed; no frame, the set stays)
-//// Tradeskilling an answer of the tradeskills ─▶ ReadTradeskills   (TradeskillsSaved, TradeskillsAlreadyStored,
-////                                                                 TradeskillsNotHeld, TradeskillsRefused)
+//// Tradeskilling an answer of the tradeskills ─▶ ReadTradeskilling   (TradeskillsSaved, TradeskillsAlreadyStored,
+////                                                                    TradeskillsNotHeld, TradeskillsRefused)
 ////             unavailable, not running, ended, no answer in time
 ////                                     ─▶ Lost    reason 8; the connection's end saves the place
 ////                                                (the write may have committed; no frame, the book stays;
 ////                                                the next login loads what the table holds)
-//// Binding     an answer of the bind     ─▶ ReadBind   (BindSaved, BindNotHeld, BindRefused)
+//// Binding     an answer of the bind     ─▶ ReadBinding   (BindSaved, BindNotHeld, BindRefused)
 ////             unavailable, not running, ended, no answer in time
 ////                                     ─▶ Lost    reason 8; the connection's end saves the place
 ////                                                (the write may have committed; no frame, the id stays)
@@ -51,6 +52,9 @@
 ////             an answer none it asked   ─▶ NotAsked
 //// ```
 ////
+//// - **`ReadStore`** carries a `Reading`: the store's answer with the data of the kind that asked
+////   for it, so the rule that reads it never matches the kind again. Each kind expects the answers
+////   of one group (`expects`), and an answer of another group is none it asked for.
 //// - **`end_saves`** says whether an end of the connection saves the place while a kind is out:
 ////   not for a kind whose own request holds the place (a turn-in, a save), the kinds that leave
 ////   the stay (`LeavingMap`) or hold no player yet (`Loading`, `Joining`). It replaces the
@@ -180,20 +184,69 @@ pub type Outcome {
   StoppedWaiting
 }
 
+/// The store's answer to an ask, with the data of the kind that asked for it: the rule of that
+/// kind reads it, and no rule matches the kind again. The table makes one only for the kind that
+/// asked for the answer's group.
+pub type Reading {
+  /// The answer of the items to a turn-in.
+  ReadTurnIn(
+    turn_in: TurnIn,
+    facts: unit_facts.Facts,
+    seq: Option(Int),
+    answer: store.ItemsAnswer,
+  )
+  /// The answer of the items to a move, merge, split or delete.
+  ReadMovingItem(
+    moving: inventory.Moving,
+    facts: unit_facts.Facts,
+    seq: Option(Int),
+    answer: store.ItemsAnswer,
+  )
+  /// The answer of the items to a buy or buy back.
+  ReadBuying(
+    purchase: vendor_purchase.Purchase,
+    facts: unit_facts.Facts,
+    seq: Option(Int),
+    answer: store.ItemsAnswer,
+  )
+  /// The answer of the items to a sale.
+  ReadSelling(
+    sale: vendor_sale.Sale,
+    facts: unit_facts.Facts,
+    seq: Int,
+    answer: store.ItemsAnswer,
+  )
+  /// The answer of the items to a currency set.
+  ReadGranting(grant: dev_command.Grant, answer: store.ItemsAnswer)
+  /// The answer of the items to a spend, which the same request made with its recipes.
+  ReadSpending(
+    ref: Int,
+    item: HeldItem,
+    spend: item_charge.Spend,
+    facts: unit_facts.Facts,
+    teaches: List(Int),
+    answer: store.ItemsAnswer,
+  )
+  /// The answer of a save of the player's place, with what follows the save.
+  ReadSave(then: AfterSave, answer: store.MoveAnswer)
+  /// The answer of a learned recipe.
+  ReadLearning(message: SchematicLearned, answer: store.SchematicsAnswer)
+  /// The answer of saved tradeskill entries.
+  ReadTradeskilling(
+    changes: List(store.HeldTradeskill),
+    seq: Int,
+    answer: store.TradeskillsAnswer,
+  )
+  /// The answer of a saved bind point.
+  ReadBinding(bind_point_id: Int, answer: store.BindAnswer)
+  /// The answer of a character's row to the request `asked`.
+  ReadInfo(asked: CharacterInfoRequest, answer: store.InfoAnswer)
+}
+
 /// What an ended ask does next.
 pub type Next {
-  /// The store's answer of the items, the ask's own: the rule of the kind reads it.
-  ReadItems(answer: store.ItemsAnswer)
-  /// The store's answer of a save of the player's place, the ask's own.
-  ReadMove(answer: store.MoveAnswer)
-  /// The store's answer of a learned recipe, the ask's own.
-  ReadSchematics(answer: store.SchematicsAnswer)
-  /// The store's answer of saved tradeskill entries, the ask's own.
-  ReadTradeskills(answer: store.TradeskillsAnswer)
-  /// The store's answer of a saved bind point, the ask's own.
-  ReadBind(answer: store.BindAnswer)
-  /// The store's answer of a character's row, the ask's own.
-  ReadInfo(answer: store.InfoAnswer)
+  /// The store's answer, the ask's own: the rule of the kind reads it.
+  ReadStore(reading: Reading)
   /// The store's answer of the character's load, which world entry reads.
   ReadWorld(answer: store.WorldAnswer)
   /// The map's answer, which the rule of the kind reads (`Summoning`, `LeavingMap`, `Joining`).
@@ -296,99 +349,32 @@ fn next_of_the_store(kind kind: Kind, outcome outcome: Outcome) -> Next {
     StoppedWaiting -> Stopped
     Mapped(..) -> not_asked(kind:)
     Answered(answer:) ->
-      case answer {
-        store.Unavailable ->
+      case answer, expects(kind:) {
+        store.Unavailable, _ ->
           without_answer(kind:, why: "the store is unavailable")
-        store.ForItems(answer:) ->
-          case saved_then(kind:), kind {
-            Some(_), _
-            | None, Learning(..)
-            | None, Tradeskilling(..)
-            | None, Binding(..)
-            | None, Informing(..)
-            -> not_asked(kind:)
-            None, _ -> ReadItems(answer:)
-          }
-        store.ForSchematics(answer:) ->
-          case kind {
-            Learning(..) -> ReadSchematics(answer:)
-            TurningIn(..)
-            | SavingPlace(..)
-            | MovingItem(..)
-            | Buying(..)
-            | Selling(..)
-            | Granting(..)
-            | Spending(..)
-            | Tradeskilling(..)
-            | Binding(..)
-            | Informing(..)
-            | Summoning(..)
-            | LeavingMap(..)
-            | Loading
-            | Joining -> not_asked(kind:)
-          }
-        store.ForTradeskills(answer:) ->
-          case kind {
-            Tradeskilling(..) -> ReadTradeskills(answer:)
-            TurningIn(..)
-            | SavingPlace(..)
-            | MovingItem(..)
-            | Buying(..)
-            | Selling(..)
-            | Granting(..)
-            | Spending(..)
-            | Learning(..)
-            | Binding(..)
-            | Informing(..)
-            | Summoning(..)
-            | LeavingMap(..)
-            | Loading
-            | Joining -> not_asked(kind:)
-          }
-        store.ForAchievements(..) -> not_asked(kind:)
-        store.ForBind(answer:) ->
-          case kind {
-            Binding(..) -> ReadBind(answer:)
-            TurningIn(..)
-            | SavingPlace(..)
-            | MovingItem(..)
-            | Buying(..)
-            | Selling(..)
-            | Granting(..)
-            | Spending(..)
-            | Learning(..)
-            | Tradeskilling(..)
-            | Informing(..)
-            | Summoning(..)
-            | LeavingMap(..)
-            | Loading
-            | Joining -> not_asked(kind:)
-          }
-        store.ForInfo(answer:) ->
-          case kind {
-            Informing(..) -> ReadInfo(answer:)
-            TurningIn(..)
-            | SavingPlace(..)
-            | MovingItem(..)
-            | Buying(..)
-            | Selling(..)
-            | Granting(..)
-            | Spending(..)
-            | Learning(..)
-            | Tradeskilling(..)
-            | Binding(..)
-            | Summoning(..)
-            | LeavingMap(..)
-            | Loading
-            | Joining -> not_asked(kind:)
-          }
-        store.ForMove(answer:) ->
-          case saved_then(kind:) {
-            Some(_) -> ReadMove(answer:)
-            None -> not_asked(kind:)
-          }
-        store.ForLogin(..) | store.ForSelect(..) | store.ForWorld(..) ->
-          not_asked(kind:)
+        store.ForItems(answer:), ExpectsItems(read:) ->
+          ReadStore(reading: read(answer))
+        store.ForMove(answer:), ExpectsMove(read:) ->
+          ReadStore(reading: read(answer))
+        store.ForSchematics(answer:), ExpectsSchematics(read:) ->
+          ReadStore(reading: read(answer))
+        store.ForTradeskills(answer:), ExpectsTradeskills(read:) ->
+          ReadStore(reading: read(answer))
+        store.ForBind(answer:), ExpectsBind(read:) ->
+          ReadStore(reading: read(answer))
+        store.ForInfo(answer:), ExpectsInfo(read:) ->
+          ReadStore(reading: read(answer))
+        store.ForItems(..), _
+        | store.ForMove(..), _
+        | store.ForSchematics(..), _
+        | store.ForTradeskills(..), _
+        | store.ForBind(..), _
+        | store.ForInfo(..), _
+        | store.ForAchievements(..), _
+        | store.ForLogin(..), _
+        | store.ForSelect(..), _
+        | store.ForWorld(..), _
+        -> not_asked(kind:)
       }
     Misdirected -> not_asked(kind:)
     NotRunning -> without_answer(kind:, why: "the store was not running")
@@ -396,6 +382,51 @@ fn next_of_the_store(kind kind: Kind, outcome outcome: Outcome) -> Next {
       without_answer(kind:, why: "the store ended before it answered")
     NoAnswerInTime ->
       without_answer(kind:, why: "the store gave no answer in time")
+  }
+}
+
+/// The one group of the store's answers a kind of ask expects, with how it reads an answer of
+/// that group: an answer of any other group is none the kind asked for.
+type Expects {
+  ExpectsItems(read: fn(store.ItemsAnswer) -> Reading)
+  ExpectsMove(read: fn(store.MoveAnswer) -> Reading)
+  ExpectsSchematics(read: fn(store.SchematicsAnswer) -> Reading)
+  ExpectsTradeskills(read: fn(store.TradeskillsAnswer) -> Reading)
+  ExpectsBind(read: fn(store.BindAnswer) -> Reading)
+  ExpectsInfo(read: fn(store.InfoAnswer) -> Reading)
+  /// The asks of the map and of world entry, which `next_of_the_map_or_entry` takes: they
+  /// expect no answer of the store.
+  ExpectsNone
+}
+
+/// The group of the store's answers `kind` expects: the one place a kind is told it.
+fn expects(kind kind: Kind) -> Expects {
+  case kind {
+    TurningIn(turn_in:, facts:, seq:) ->
+      ExpectsItems(fn(answer) { ReadTurnIn(turn_in:, facts:, seq:, answer:) })
+    MovingItem(moving:, facts:, seq:) ->
+      ExpectsItems(fn(answer) { ReadMovingItem(moving:, facts:, seq:, answer:) })
+    Buying(purchase:, facts:, seq:) ->
+      ExpectsItems(fn(answer) { ReadBuying(purchase:, facts:, seq:, answer:) })
+    Selling(sale:, facts:, seq:) ->
+      ExpectsItems(fn(answer) { ReadSelling(sale:, facts:, seq:, answer:) })
+    Granting(grant:) ->
+      ExpectsItems(fn(answer) { ReadGranting(grant:, answer:) })
+    Spending(ref:, item:, spend:, facts:, teaches:) ->
+      ExpectsItems(fn(answer) {
+        ReadSpending(ref:, item:, spend:, facts:, teaches:, answer:)
+      })
+    SavingPlace(then:) -> ExpectsMove(fn(answer) { ReadSave(then:, answer:) })
+    Learning(message:) ->
+      ExpectsSchematics(fn(answer) { ReadLearning(message:, answer:) })
+    Tradeskilling(changes:, seq:) ->
+      ExpectsTradeskills(fn(answer) {
+        ReadTradeskilling(changes:, seq:, answer:)
+      })
+    Binding(bind_point_id:) ->
+      ExpectsBind(fn(answer) { ReadBinding(bind_point_id:, answer:) })
+    Informing(asked:) -> ExpectsInfo(fn(answer) { ReadInfo(asked:, answer:) })
+    Summoning(..) | LeavingMap(..) | Loading | Joining -> ExpectsNone
   }
 }
 

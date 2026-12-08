@@ -759,15 +759,8 @@ fn answered(
     Some(kind) -> {
       let state = State(..state, asking: None)
       case character_ask.next(kind:, outcome:) {
-        character_ask.ReadItems(answer:) ->
-          read_items(state:, rules:, now:, kind:, answer:)
-        character_ask.ReadMove(answer:) -> read_move(state:, kind:, answer:)
-        character_ask.ReadSchematics(answer:) ->
-          read_schematics(state:, kind:, answer:)
-        character_ask.ReadTradeskills(answer:) ->
-          read_tradeskills(state:, kind:, answer:)
-        character_ask.ReadBind(answer:) -> read_bind(state:, kind:, answer:)
-        character_ask.ReadInfo(answer:) -> read_info(state:, kind:, answer:)
+        character_ask.ReadStore(reading:) ->
+          read_store(state:, rules:, now:, reading:)
         character_ask.ReadWorld(..) ->
           panic as "not built: the character's load is the entry's own"
         character_ask.ReadMap(answer:) -> read_map(state:, kind:, answer:)
@@ -784,27 +777,26 @@ fn answered(
   }
 }
 
-/// The store's answer of the items, read by the rule of the kind that asked for them. The table
-/// gave it only for such a kind.
-fn read_items(
+/// The store's answer, read by the rule of the kind that asked for it: the table gave the kind's
+/// data with the answer.
+fn read_store(
   state state: State,
   rules rules: Rules,
   now now: Now,
-  kind kind: character_ask.Kind,
-  answer answer: store.ItemsAnswer,
+  reading reading: character_ask.Reading,
 ) -> #(State, List(Out)) {
-  case kind {
-    character_ask.TurningIn(turn_in:, facts:, seq:) ->
+  case reading {
+    character_ask.ReadTurnIn(turn_in:, facts:, seq:, answer:) ->
       turn_in_answered(state:, rules:, now:, turn_in:, facts:, seq:, answer:)
-    character_ask.MovingItem(moving:, facts:, seq:) ->
+    character_ask.ReadMovingItem(moving:, facts:, seq:, answer:) ->
       move_answered(state:, rules:, now:, moving:, facts:, seq:, answer:)
-    character_ask.Buying(purchase:, facts:, seq:) ->
+    character_ask.ReadBuying(purchase:, facts:, seq:, answer:) ->
       buy_answered(state:, rules:, now:, purchase:, facts:, seq:, answer:)
-    character_ask.Selling(sale:, facts:, seq:) ->
+    character_ask.ReadSelling(sale:, facts:, seq:, answer:) ->
       sale_answered(state:, rules:, now:, sale:, facts:, seq:, answer:)
-    character_ask.Granting(grant:) ->
+    character_ask.ReadGranting(grant:, answer:) ->
       grant_answered(state:, rules:, grant:, answer:)
-    character_ask.Spending(ref:, item:, spend:, facts:, teaches:) ->
+    character_ask.ReadSpending(ref:, item:, spend:, facts:, teaches:, answer:) ->
       spend_answered(
         state:,
         rules:,
@@ -816,27 +808,7 @@ fn read_items(
         teaches:,
         answer:,
       )
-    character_ask.SavingPlace(..)
-    | character_ask.Learning(..)
-    | character_ask.Tradeskilling(..)
-    | character_ask.Binding(..)
-    | character_ask.Informing(..)
-    | character_ask.Summoning(..)
-    | character_ask.LeavingMap(..)
-    | character_ask.Loading
-    | character_ask.Joining ->
-      panic as "the table reads an answer of the items only for a kind that asks for them"
-  }
-}
-
-/// The store's answer of a save of the player's place, read for the save.
-fn read_move(
-  state state: State,
-  kind kind: character_ask.Kind,
-  answer answer: store.MoveAnswer,
-) -> #(State, List(Out)) {
-  case kind {
-    character_ask.SavingPlace(then:) ->
+    character_ask.ReadSave(then:, answer:) ->
       after_save(
         state:,
         then:,
@@ -847,108 +819,20 @@ fn read_move(
           }
         }),
       )
-    character_ask.TurningIn(..)
-    | character_ask.MovingItem(..)
-    | character_ask.Buying(..)
-    | character_ask.Selling(..)
-    | character_ask.Granting(..)
-    | character_ask.Spending(..)
-    | character_ask.Learning(..)
-    | character_ask.Tradeskilling(..)
-    | character_ask.Binding(..)
-    | character_ask.Informing(..)
-    | character_ask.Summoning(..)
-    | character_ask.LeavingMap(..)
-    | character_ask.Loading
-    | character_ask.Joining ->
-      panic as "the table reads an answer of a save only for a save"
-  }
-}
-
-/// The store's answer of a learned recipe, read for the learn.
-fn read_schematics(
-  state state: State,
-  kind kind: character_ask.Kind,
-  answer answer: store.SchematicsAnswer,
-) -> #(State, List(Out)) {
-  case kind {
-    character_ask.Learning(message:) ->
+    character_ask.ReadLearning(message:, answer:) ->
       learn_answered(state:, message:, answer:)
-    character_ask.TurningIn(..)
-    | character_ask.SavingPlace(..)
-    | character_ask.MovingItem(..)
-    | character_ask.Buying(..)
-    | character_ask.Selling(..)
-    | character_ask.Granting(..)
-    | character_ask.Spending(..)
-    | character_ask.Tradeskilling(..)
-    | character_ask.Binding(..)
-    | character_ask.Informing(..)
-    | character_ask.Summoning(..)
-    | character_ask.LeavingMap(..)
-    | character_ask.Loading
-    | character_ask.Joining ->
-      panic as "the table reads an answer of the recipes only for a learn"
-  }
-}
-
-/// The store's answer of saved tradeskill entries, read for the learn.
-fn read_tradeskills(
-  state state: State,
-  kind kind: character_ask.Kind,
-  answer answer: store.TradeskillsAnswer,
-) -> #(State, List(Out)) {
-  case kind {
-    character_ask.Tradeskilling(changes:, seq:) ->
+    character_ask.ReadTradeskilling(changes:, seq:, answer:) ->
       tradeskill_answered(state:, changes:, seq:, answer:)
-    character_ask.TurningIn(..)
-    | character_ask.SavingPlace(..)
-    | character_ask.MovingItem(..)
-    | character_ask.Buying(..)
-    | character_ask.Selling(..)
-    | character_ask.Granting(..)
-    | character_ask.Spending(..)
-    | character_ask.Learning(..)
-    | character_ask.Binding(..)
-    | character_ask.Informing(..)
-    | character_ask.Summoning(..)
-    | character_ask.LeavingMap(..)
-    | character_ask.Loading
-    | character_ask.Joining ->
-      panic as "the table reads an answer of the tradeskills only for a tradeskill save"
-  }
-}
-
-/// The store's answer of a saved bind point, read for the bind.
-fn read_bind(
-  state state: State,
-  kind kind: character_ask.Kind,
-  answer answer: store.BindAnswer,
-) -> #(State, List(Out)) {
-  case kind {
-    character_ask.Binding(bind_point_id:) ->
+    character_ask.ReadBinding(bind_point_id:, answer:) ->
       bind_answered(state:, bind_point_id:, answer:)
-    character_ask.TurningIn(..)
-    | character_ask.SavingPlace(..)
-    | character_ask.MovingItem(..)
-    | character_ask.Buying(..)
-    | character_ask.Selling(..)
-    | character_ask.Granting(..)
-    | character_ask.Spending(..)
-    | character_ask.Learning(..)
-    | character_ask.Tradeskilling(..)
-    | character_ask.Informing(..)
-    | character_ask.Summoning(..)
-    | character_ask.LeavingMap(..)
-    | character_ask.Loading
-    | character_ask.Joining ->
-      panic as "the table reads an answer of a bind only for a bind"
+    character_ask.ReadInfo(asked:, answer:) ->
+      info_read(state:, asked:, answer:)
   }
 }
 
 /// The client asked who the character `asked.character_id` of `asked.realm` is. A realm that is
 /// not this server's holds no such character here: it is answered not found with no ask. Any
-/// other request asks the store for the row, and `read_info` writes the answer. Every kind is
+/// other request asks the store for the row, and `info_read` writes the answer. Every kind is
 /// answered alike (`opcode.0x599`).
 fn info_asked(
   state state: State,
@@ -970,36 +854,10 @@ fn info_asked(
   }
 }
 
-/// The store's answer of a character's row, read for the info request. The ask ends here. A row
-/// found is looked up in the registry (`Online`), and `presence_read` writes the answer; a row
-/// that is not found is answered not found at once, and a row whose name the answer cannot hold
-/// is not cut: it is answered not found too, and the row is logged.
-fn read_info(
-  state state: State,
-  kind kind: character_ask.Kind,
-  answer answer: store.InfoAnswer,
-) -> #(State, List(Out)) {
-  case kind {
-    character_ask.Informing(asked:) -> info_read(state:, asked:, answer:)
-    character_ask.TurningIn(..)
-    | character_ask.SavingPlace(..)
-    | character_ask.MovingItem(..)
-    | character_ask.Buying(..)
-    | character_ask.Selling(..)
-    | character_ask.Granting(..)
-    | character_ask.Spending(..)
-    | character_ask.Learning(..)
-    | character_ask.Tradeskilling(..)
-    | character_ask.Binding(..)
-    | character_ask.Summoning(..)
-    | character_ask.LeavingMap(..)
-    | character_ask.Loading
-    | character_ask.Joining ->
-      panic as "the table reads an answer of a lookup only for a lookup"
-  }
-}
-
-/// The store's answer of the lookup of `asked`.
+/// The store's answer of a character's row, read for the info request `asked`. The ask ends here.
+/// A row found is looked up in the registry (`Online`), and `presence_read` writes the answer; a
+/// row that is not found is answered not found at once, and a row whose name the answer cannot
+/// hold is not cut: it is answered not found too, and the row is logged.
 fn info_read(
   state state: State,
   asked asked: character_info_request.CharacterInfoRequest,
@@ -1145,12 +1003,7 @@ fn ended_without_reading(
     | character_ask.Lost(..)
     | character_ask.Unanswered(..)
     | character_ask.NotAsked(..)
-    | character_ask.ReadItems(..)
-    | character_ask.ReadMove(..)
-    | character_ask.ReadSchematics(..)
-    | character_ask.ReadTradeskills(..)
-    | character_ask.ReadBind(..)
-    | character_ask.ReadInfo(..)
+    | character_ask.ReadStore(..)
     | character_ask.ReadWorld(..)
     | character_ask.ReadMap(..)
     | character_ask.NoMapHolds
@@ -1194,12 +1047,7 @@ fn ended_without_a_save(
         None -> [Ends(level: LogError, text:)]
       }
     character_ask.WarnsAndGoesOn(..)
-    | character_ask.ReadItems(..)
-    | character_ask.ReadMove(..)
-    | character_ask.ReadSchematics(..)
-    | character_ask.ReadTradeskills(..)
-    | character_ask.ReadBind(..)
-    | character_ask.ReadInfo(..)
+    | character_ask.ReadStore(..)
     | character_ask.ReadWorld(..)
     | character_ask.ReadMap(..)
     | character_ask.NoMapHolds

@@ -373,7 +373,12 @@ pub fn informing_ask_outcomes_table_test() -> Nil {
         kind:,
         outcome: Answered(answer: store.ForInfo(answer:)),
       )
-      == character_ask.ReadInfo(answer:)
+      // The table carries the request with the answer, so the rule that reads it never matches
+      // the kind again.
+      == character_ask.ReadStore(reading: character_ask.ReadInfo(
+        asked:,
+        answer:,
+      ))
       as "the store's answer of the info is read"
   })
   // The client never asks again (`opcode.0x597.no_answer`), so an ask that ends with no answer

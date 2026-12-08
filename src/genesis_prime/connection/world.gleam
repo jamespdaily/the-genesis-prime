@@ -892,12 +892,7 @@ fn entry_not_answered(
         text:,
       )
     character_ask.Stopped -> connection_state.stopped(session, now)
-    character_ask.ReadItems(..)
-    | character_ask.ReadMove(..)
-    | character_ask.ReadSchematics(..)
-    | character_ask.ReadTradeskills(..)
-    | character_ask.ReadBind(..)
-    | character_ask.ReadInfo(..)
+    character_ask.ReadStore(..)
     | character_ask.ReadWorld(..)
     | character_ask.ReadMap(..)
     | character_ask.NoMapHolds
