@@ -10,9 +10,10 @@ import genesis_prime/platform/socket/exchange.{
 } as connection_exchange
 import genesis_prime/shared/unit/unit_news
 import genesis_prime/unit/exchange.{
-  type Request, AskMap, AskMapRun, TellBroadcast, TellChat, TellCreature,
-  TellLanding, TellLifeChanged, TellMove, TellMoved, TellReady, TellReleased,
-  TellSay, TellSnapshot, TellStealthChanged, TellUnit, TellVisibilityChanged,
+  type Request, AskMap, AskMapRun, AskPresence, TellBroadcast, TellChat,
+  TellCreature, TellLanding, TellLifeChanged, TellMove, TellMoved, TellReady,
+  TellReleased, TellSay, TellSnapshot, TellStealthChanged, TellUnit,
+  TellVisibilityChanged,
 }
 import genesis_prime/unit/state as unit_state
 
@@ -94,6 +95,7 @@ pub fn told_to_the_map(
     | AskHandOff(..)
     | AskSessions(..)
     | AskGame(AskMap(..))
-    | AskGame(AskMapRun(..)) -> Error(Nil)
+    | AskGame(AskMapRun(..))
+    | AskGame(AskPresence(..)) -> Error(Nil)
   }
 }

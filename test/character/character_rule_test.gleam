@@ -88,21 +88,6 @@ import support/worn_item_support
 import tools/owned_test
 import unit/cast/cast_support
 
-/// The unit's end with no counters of interest and no report of its own.
-fn unit_ended(from: unit_address.UnitAddress) -> character_message.Message {
-  character_message.UnitEnded(
-    from:,
-    carried: unit_carried.Carried(
-      move_seq: 0,
-      report_seq: 0,
-      unrelayed_logged: set.new(),
-      sprint_setting: sprint_rule.sprint_setting,
-      moving: False,
-    ),
-    report: None,
-  )
-}
-
 fn frame(id: Int) -> Frame {
   Frame(id, <<>>)
 }
@@ -1058,13 +1043,13 @@ pub fn the_save_rows_test() -> Nil {
     #(
       "the unit ended unexpectedly: the last report held is saved, then reason 8",
       [pull, reported(unit, 1, first), answered],
-      unit_ended(unit),
+      driver.unit_ended(unit),
       SavesReport(2, first, lost, True),
     ),
     #(
       "the unit ended unexpectedly before any report: the place it entered at is saved, reason 8",
       [],
-      unit_ended(unit),
+      driver.unit_ended(unit),
       SavesReport(1, entry, lost, True),
     ),
     #(
@@ -1148,7 +1133,7 @@ pub fn a_character_that_holds_no_report_saves_nothing_when_the_unit_is_late_or_e
     as "a late unit that never reported: nothing is saved, a warning says so, the player goes on"
   let #(after, outs) =
     driver.steps(state: bare, rules:, messages: [
-      unit_ended(entered.unit.address),
+      driver.unit_ended(entered.unit.address),
     ])
   let assert [Log(level: LogWarning, ..), SaveDone(then: done)] = outs
     as "a unit that ended before any report: nothing is saved"
@@ -1243,6 +1228,29 @@ pub fn a_save_answered_after_a_stop_ends_each_kind_cleanly_test() -> Nil {
 }
 
 // ---- the ask table ----
+
+/// What the table makes of the store's answer of the items for a kind of ask of the items: the
+/// kind's own data goes with the answer, so the rule that reads it never matches the kind again.
+fn items_reading(
+  kind kind: character_ask.Kind,
+  answer answer: store.ItemsAnswer,
+) -> character_ask.Next {
+  character_ask.ReadStore(reading: case kind {
+    character_ask.TurningIn(turn_in:, facts:, seq:) ->
+      character_ask.ReadTurnIn(turn_in:, facts:, seq:, answer:)
+    character_ask.MovingItem(moving:, facts:, seq:) ->
+      character_ask.ReadMovingItem(moving:, facts:, seq:, answer:)
+    character_ask.Buying(purchase:, facts:, seq:) ->
+      character_ask.ReadBuying(purchase:, facts:, seq:, answer:)
+    character_ask.Selling(sale:, facts:, seq:) ->
+      character_ask.ReadSelling(sale:, facts:, seq:, answer:)
+    character_ask.Granting(grant:) ->
+      character_ask.ReadGranting(grant:, answer:)
+    character_ask.Spending(ref:, item:, spend:, facts:, teaches:) ->
+      character_ask.ReadSpending(ref:, item:, spend:, facts:, teaches:, answer:)
+    _ -> panic as "a kind of ask that asks the store for the items"
+  })
+}
 
 /// Every kind of ask of the held items and the currency, by name: the delete, move, split and
 /// merge of a held item, the buy, buy back, sale and sale of every junk stack of a vendor, and the
@@ -1430,21 +1438,22 @@ pub fn each_character_ask_ends_by_its_row_for_each_outcome_test() -> Nil {
       "a turn-in saved",
       turning,
       items(store.TurnedIn(credits: 0, made: [], account_currencies: [])),
-      character_ask.ReadItems(
-        answer: store.TurnedIn(credits: 0, made: [], account_currencies: []),
+      items_reading(
+        turning,
+        store.TurnedIn(credits: 0, made: [], account_currencies: []),
       ),
     ),
     #(
       "a turn-in the store did not save",
       turning,
       items(store.ItemsNotSaved),
-      character_ask.ReadItems(answer: store.ItemsNotSaved),
+      items_reading(turning, store.ItemsNotSaved),
     ),
     #(
       "a turn-in the database refused",
       turning,
       items(store.SaveRefused(constraint: "c")),
-      character_ask.ReadItems(answer: store.SaveRefused(constraint: "c")),
+      items_reading(turning, store.SaveRefused(constraint: "c")),
     ),
     #(
       "a turn-in with the store unavailable discards the pending work",
@@ -1496,7 +1505,10 @@ pub fn each_character_ask_ends_by_its_row_for_each_outcome_test() -> Nil {
       "a save answered",
       saving(after_save.Playing),
       moves(store.PlaceSaved),
-      character_ask.ReadMove(answer: store.PlaceSaved),
+      character_ask.ReadStore(reading: character_ask.ReadSave(
+        then: after_save.Playing,
+        answer: store.PlaceSaved,
+      )),
     ),
     #(
       "a save with the store unavailable goes on",
@@ -1630,16 +1642,16 @@ pub fn each_character_ask_ends_by_its_row_for_each_outcome_test() -> Nil {
     let #(name, kind, what, asked, saved) = entry
     let ends = fn(why) { character_ask.Lost(text: what <> ": " <> why) }
     let rows = [
-      #(name <> " saved", items(saved), character_ask.ReadItems(answer: saved)),
+      #(name <> " saved", items(saved), items_reading(kind, saved)),
       #(
         name <> " the store did not save",
         items(store.ItemsNotSaved),
-        character_ask.ReadItems(answer: store.ItemsNotSaved),
+        items_reading(kind, store.ItemsNotSaved),
       ),
       #(
         name <> " the database refused",
         items(store.SaveRefused(constraint: "c")),
-        character_ask.ReadItems(answer: store.SaveRefused(constraint: "c")),
+        items_reading(kind, store.SaveRefused(constraint: "c")),
       ),
       #(
         name <> " with the store unavailable ends the connection",
@@ -1920,7 +1932,7 @@ pub fn a_message_from_an_unattached_address_is_dropped_by_the_character_for_each
     }),
     #("Camped", fn(from) { character_message.Camped(from:, report:) }),
     #("MapEnded", fn(from) { character_message.MapEnded(from:, report:) }),
-    #("UnitEnded", fn(from) { unit_ended(from) }),
+    #("UnitEnded", fn(from) { driver.unit_ended(from) }),
     #("Applied", fn(from) {
       character_message.Applied(from:, kind: BarsKind, revision: 1)
     }),
@@ -2510,7 +2522,8 @@ pub fn a_fallback_save_never_writes_a_place_older_than_one_already_saved_test() 
         ),
       ),
     ])
-  let #(_, outs) = driver.steps(state:, rules:, messages: [unit_ended(unit)])
+  let #(_, outs) =
+    driver.steps(state:, rules:, messages: [driver.unit_ended(unit)])
   let assert [
     Log(..),
     Ask(request: store.Move(store.SavePlace(place:, ..)), ..),
@@ -3303,7 +3316,7 @@ pub fn the_leave_and_join_rows_test() -> Nil {
     == Some(character.Leaving(unit:, then: join_at, left: False, ended: False))
     as "the move's leave is held"
   // Both orders of the map's answer and the unit's end. Source: R6.
-  let ended = unit_ended(unit)
+  let ended = driver.unit_ended(unit)
   let rows = [
     #("camp, Left then the unit's end", camped, [answered(mapped), ended], [
       "to select",
@@ -3512,7 +3525,8 @@ pub fn a_new_unit_that_ends_before_it_reports_has_its_entry_place_saved_test() -
     the_unit_reports(revision: 0, at: entered.unit.entered_at, health: 70)
   let #(state, _) =
     attached(state: entered.character, address: other, report: entry)
-  let #(_, outs) = driver.steps(state:, rules:, messages: [unit_ended(other)])
+  let #(_, outs) =
+    driver.steps(state:, rules:, messages: [driver.unit_ended(other)])
   let assert [
     Log(level: LogWarning, ..),
     Ask(request: store.Move(store.SavePlace(place:, health:, ..)), ..),
@@ -4099,7 +4113,7 @@ pub fn a_unit_gone_with_no_terminal_message_saves_the_last_report_and_ends_with_
   assert after.report == entry
   // After a terminal message already taken, or from another unit, it is dropped.
   let rows = [
-    #("after a terminal message", [unit_ended(unit)], unit),
+    #("after a terminal message", [driver.unit_ended(unit)], unit),
     #("from another unit", [], map_support.address(number: 99)),
   ]
   list.each(rows, fn(row) {
@@ -4159,7 +4173,7 @@ pub fn a_unit_failed_message_ends_the_character_as_end_for_does_test() -> Nil {
         ),
       ),
     ),
-    #("after a terminal message", [unit_ended(unit)], failed(None)),
+    #("after a terminal message", [driver.unit_ended(unit)], failed(None)),
   ]
   list.each(rows, fn(row) {
     let #(name, before, message) = row

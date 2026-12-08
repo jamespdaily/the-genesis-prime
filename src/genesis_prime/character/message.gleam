@@ -28,6 +28,9 @@ import genesis_prime/character/chat/chat
 import genesis_prime/character/chat/dev_command
 import genesis_prime/character/experience.{type Credited}
 import genesis_prime/character/intent/character as intent_character
+import genesis_prime/data/message/character_info_request.{
+  type CharacterInfoRequest,
+}
 import genesis_prime/data/message/disconnect_reason.{type DisconnectReason}
 import genesis_prime/data/message/play_character.{type PlayCharacter}
 import genesis_prime/data/message/recall_action.{type RecallAction}
@@ -36,6 +39,7 @@ import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/platform/hand_off.{type Holder}
 import genesis_prime/platform/step/step.{type LogLevel}
+import genesis_prime/platform/store/store
 import genesis_prime/shared/chat/chat_tell.{type Tell}
 import genesis_prime/shared/combat/kill_credit.{type Credit}
 import genesis_prime/shared/player/after_save.{type AfterSave}
@@ -197,6 +201,13 @@ pub type Message {
   /// or a whisper and its replies to the name group (genesis_prime/shared/chat/chat_tell). Both
   /// arrive as one mailbox message, so the character tells them apart by the tell.
   Told(tell: Tell)
+  /// The client's character info request (0x0597), read: the character looks the character up
+  /// in the store and answers 0x0599. `own_realm` is the realm this server serves; a request for
+  /// another realm is answered not found with no lookup.
+  Informed(asked: CharacterInfoRequest, own_realm: Int)
+  /// The shell read whether the character of `row`, of the realm `realm` the client asked in, is
+  /// online (the registry's name lookup), and tells the character so that it writes the 0x0599.
+  Presence(row: store.CharacterInfo, realm: Int, online: Bool)
 }
 
 /// What the unit tells the character happened, in the order the unit made it.

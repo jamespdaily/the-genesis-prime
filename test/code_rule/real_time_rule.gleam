@@ -409,6 +409,7 @@ fn short_deadlines(module: glance.Module) -> List(#(Int, String)) {
       "Served",
     ])
     != []
+    || updates_served(module:, expressions:)
   let read =
     list.filter(deadlines, fn(deadline) {
       case deadline.where {
@@ -421,14 +422,7 @@ fn short_deadlines(module: glance.Module) -> List(#(Int, String)) {
     let function_spans =
       syntax.references_to(module:, from: [from], named: [name])
       |> list.map(syntax.location_of)
-    let qualifiers =
-      list.filter_map(module.imports, fn(definition) {
-        case definition.definition.module == from {
-          True ->
-            option.to_result(syntax.import_name(definition.definition), Nil)
-          False -> Error(Nil)
-        }
-      })
+    let qualifiers = syntax.qualifiers_of(module:, from:)
     list.flat_map(expressions, fn(expression) {
       case expression {
         glance.Call(function:, arguments:, ..) ->
@@ -474,6 +468,26 @@ fn short_deadlines(module: glance.Module) -> List(#(Int, String)) {
         | glance.Echo(..) -> []
       }
     })
+  })
+}
+
+/// Whether the module updates a `server.Served` (`server.Served(..row, settings:)`):
+/// the update names the listener as much as a call of its constructor does, and a
+/// test that cuts a connection's deadline reaches the listener only by it.
+fn updates_served(
+  module module: glance.Module,
+  expressions expressions: List(glance.Expression),
+) -> Bool {
+  let from = "genesis_prime/root/server"
+  let qualifiers = syntax.qualifiers_of(module:, from:)
+  list.any(expressions, fn(expression) {
+    case expression {
+      glance.RecordUpdate(module: Some(qualifier), constructor: "Served", ..) ->
+        list.contains(qualifiers, qualifier)
+      glance.RecordUpdate(module: None, constructor: "Served", ..) ->
+        imported_unqualified(module:, from:, name: "Served")
+      _ -> False
+    }
   })
 }
 
@@ -630,6 +644,10 @@ pub fn genuine_real_time() -> List(Exception) {
     Exception(
       "test/root/world_map_registry_test.gleam",
       "checks Maps' deadlines passing on the node's time against a Maps that never answers",
+    ),
+    Exception(
+      "test/root/game_wire_info_test.gleam",
+      "checks a character lookup's ask deadline passing on the node's time (the shells count an ask's deadline on it, which the driven clock leaves alone) against a store whose read waits for a lock of the test's own, with the deadline cut to 1,000 ms; each wait for the lock to hold a statement ends by a count the database reports or fails at a bound no passing test reaches",
     ),
     Exception(
       "test/root/server_test.gleam",

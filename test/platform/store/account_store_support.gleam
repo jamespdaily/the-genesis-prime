@@ -625,3 +625,19 @@ pub fn column_default_of(
   let assert [row] = returned.rows as "the character table has the column"
   row
 }
+
+/// The integer the named column of the character's row holds.
+pub fn character_int(
+  store store: Store,
+  column column: String,
+  character_id character_id: Int,
+) -> Int {
+  let assert Ok(returned) =
+    pog.query("select " <> column <> " from character where character_id = $1")
+    |> pog.parameter(pog.int(character_id))
+    |> pog.returning(decode.at([0], decode.int))
+    |> pog.execute(store.pool)
+    as { "the " <> column <> " was read" }
+  let assert [value] = returned.rows as "the character exists"
+  value
+}

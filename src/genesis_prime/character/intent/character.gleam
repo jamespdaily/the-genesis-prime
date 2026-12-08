@@ -13,6 +13,9 @@ import genesis_prime/character/item/inventory
 import genesis_prime/character/quest/quest
 import genesis_prime/character/vendor/vendor_sale
 import genesis_prime/data/message/action_set_save.{type ActionSetSave}
+import genesis_prime/data/message/character_info_request.{
+  type CharacterInfoRequest,
+}
 import genesis_prime/data/message/quest_turn_in.{type QuestTurnIn}
 import genesis_prime/data/message/vendor_buyback.{type VendorBuyback}
 import genesis_prime/data/message/vendor_purchase.{type VendorPurchase}
@@ -42,4 +45,6 @@ pub type Intent {
   /// 0x0857, the learn of the tradeskill `learn`, dropping `replaced` (none when the client
   /// sent 0).
   TradeskillLearn(learn: TradeskillId, replaced: Option(TradeskillId))
+  /// 0x0597, the request for a character's name, faction, class, path, level and online state.
+  Info(asked: CharacterInfoRequest)
 }

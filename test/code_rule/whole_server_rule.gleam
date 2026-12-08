@@ -91,7 +91,12 @@ import gleam/string
 /// 218 with a second entry on one connection, a new entry and camp flow: the camp's leave, the character select and the second play write the 0x6B4 and the episode's 0x6B5 again, which need the connection, the unit, the character and the store under a listener, and no layer below holds two entries of one connection.
 /// 224 with a server stop while a store worker holds a character's save, a new stop flow across the supervisor's exit, the connection's wait, the character and the store: the place the client last sent is saved when the stop came during an end save, a camp save, a periodic save or a turn-in's write, the loss is logged as persistence unknown at the stop's bound, and the connection shell notes the stop whatever its wait ended with; these need the listener, the connection, the character and the store together under the supervisor's exit with a lock held on the store, and no layer below shows the exit taken while the connection waits.
 /// 225 with the end a server stop makes after a periodic save passed its bound, a new stop flow across the supervisor's exit, the connection's wait, the character and the store: the connection logs that the save's persistence is unknown and its end then says it made no save, not that the place was not saved, which need the listener, the connection, the character and the store under the supervisor's exit with a lock held past the bound, and no layer below shows the line of the wait and the line of the end of the same stop together.
-pub const ceiling = 225
+/// 230 with the character info request (0x597), five tests that need the connection, the character, the store and the registry under a listener:
+/// the answers to four lookups (own, online, offline and unknown character) read from a bot's socket; the registry, not the stored row, deciding online and offline
+/// as the other player leaves; the lookup's ask deadline passing on the node's time against a read held by a database lock, with nothing written to the client
+/// but the notice of the end; a close behind a hundred-lookup backlog ending after the lookup in flight; and a server stop during a lookup, which saves the place.
+/// No layer below holds the socket's arming, the lock's wait or the registry's removal after a close.
+pub const ceiling = 230
 
 /// A function that starts the server's listener or application.
 pub type Starter {

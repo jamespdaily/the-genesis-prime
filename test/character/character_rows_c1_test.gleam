@@ -3,8 +3,9 @@
 //// rule that decides it: the routing table, the character's rule and the viewer's rule.
 //// Expected values come from these places.
 //// - The ids the client sends inside 0x038C with the player in the world (`opcode.0x1c3`,
-////   `opcode.0x1d4`); 0x597 is no row because no chat line makes the client ask for a name
-////   (`chat.name_lookup`), so it is an unhandled message wherever it arrives.
+////   `opcode.0x1d4`); no chat line makes the client ask for a name (`chat.name_lookup`), so
+////   the chat rows leave 0x597 to its own row (`game_connection_info_test`), and a 0x597 on its
+////   own is an unhandled message.
 //// - The frames of an answer: 0x919 and 0xDD for a currency total (`opcode.0x919`,
 ////   `opcode.0xdd`), 0x111 for a new stack (`opcode.0x111`, with `time_left` its whole
 ////   lifetime), and one System line, 0x1C8 (ChatChannel row 2, `opcode.0x1c8`); the line each
@@ -119,8 +120,8 @@ fn logged(outs: List(Out), level: step.LogLevel) -> Int {
 // ---- chat_rows_1: the routing table takes a chat message in the world only ----
 
 /// A chat line and a whisper are taken inside 0x038C with the player in the world and at no
-/// other stage or arrival, and 0x597 has no row at any: each is then an unhandled message of
-/// the link (`link_rule_test`, the rows of the unhandled log).
+/// other stage or arrival, and 0x597 has no row outside 0x038C: each is then an unhandled
+/// message of the link (`link_rule_test`, the rows of the unhandled log).
 pub fn chat_rows_1_test() -> Nil {
   use <- owned_test.run(10_000)
   let stages = [BeforeHelloReply, AtCharacterSelect, AtWorld]
@@ -146,10 +147,8 @@ pub fn chat_rows_1_test() -> Nil {
       })
     },
   )
-  list.each([OnItsOwn, InsideWorldMessage], fn(arrival) {
-    assert routing.placed(arrival, 0x0597) == Error(Nil)
-      as "0x597 has no row, wherever it arrives"
-  })
+  assert routing.placed(OnItsOwn, 0x0597) == Error(Nil)
+    as "0x597 has no row outside 0x038C"
 }
 
 // ---- chat_rows_2: the character's ask of a summon and what it makes of the answers ----
