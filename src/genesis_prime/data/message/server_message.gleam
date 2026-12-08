@@ -69,6 +69,10 @@ import genesis_prime/data/message/friendship_type_changed.{
 import genesis_prime/data/message/game_server_handoff.{type GameServerHandoff}
 import genesis_prime/data/message/generic_error.{type GenericError}
 import genesis_prime/data/message/good_contracts.{type GoodContracts}
+import genesis_prime/data/message/housing_basics.{type HousingBasics}
+import genesis_prime/data/message/housing_plots.{type HousingPlots}
+import genesis_prime/data/message/housing_residences.{type HousingResidences}
+import genesis_prime/data/message/housing_result.{type HousingResult}
 import genesis_prime/data/message/innate_index_set.{type InnateIndexSet}
 import genesis_prime/data/message/item_action_failed.{type ItemActionFailed}
 import genesis_prime/data/message/item_added.{type ItemAdded}
@@ -325,6 +329,10 @@ pub type ServerMessage {
   GoodContracts(message: GoodContracts)
   CharacterInfoShortAnswer(message: CharacterInfoShortAnswer)
   CharacterInfoFullAnswer(message: CharacterInfoFullAnswer)
+  HousingBasics(message: HousingBasics)
+  HousingResidences(message: HousingResidences)
+  HousingPlots(message: HousingPlots)
+  HousingResult(message: HousingResult)
 }
 
 /// Why a body is not a message the server sends.
@@ -686,6 +694,11 @@ pub fn decode(
         character_info_full_answer.decode,
         CharacterInfoFullAnswer,
       )
+    0x010E -> decoded(body, message_id, housing_basics.decode, HousingBasics)
+    0x04DF ->
+      decoded(body, message_id, housing_residences.decode, HousingResidences)
+    0x04E1 -> decoded(body, message_id, housing_plots.decode, HousingPlots)
+    0x0536 -> decoded(body, message_id, housing_result.decode, HousingResult)
     _ -> Error(UnknownMessage(message_id:))
   }
 }
@@ -824,6 +837,10 @@ pub fn name(message: ServerMessage) -> String {
     GoodContracts(..) -> "good_contracts"
     CharacterInfoShortAnswer(..) -> "character_info_short_answer"
     CharacterInfoFullAnswer(..) -> "character_info_full_answer"
+    HousingBasics(..) -> "housing_basics"
+    HousingResidences(..) -> "housing_residences"
+    HousingPlots(..) -> "housing_plots"
+    HousingResult(..) -> "housing_result"
   }
 }
 

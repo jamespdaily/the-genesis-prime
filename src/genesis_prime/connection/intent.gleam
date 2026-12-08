@@ -274,6 +274,7 @@ fn taken(message message: ClientMessage) -> Taken {
     | client_message.ClientWrapper(..)
     | client_message.CreateCharacter(..)
     | client_message.ChooseRealm(..)
-    | client_message.TitleShowRequest(..) -> Outside
+    | client_message.TitleShowRequest(..)
+    | client_message.TakeMeHomeRequest(..) -> Outside
   }
 }

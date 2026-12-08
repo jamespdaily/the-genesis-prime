@@ -43,6 +43,24 @@ pub fn counted(
   packed([#(count_bits, list.length(entries)), ..list.flatten(entries)])
 }
 
+/// A wide text as the client's writer lays it out (WriteWideText 0x140336040): a flag bit set when
+/// the text has more than 127 UTF-16 units, the count of units in 7 or 15 bits, then each unit in
+/// 16 bits.
+pub fn wide_text_bits(units units: List(Int)) -> List(#(Int, Int)) {
+  let count = list.length(units)
+  let count_bits = case count > 127 {
+    True -> [#(1, 1), #(15, count)]
+    False -> [#(1, 0), #(7, count)]
+  }
+  list.append(count_bits, list.map(units, fn(unit) { #(16, unit) }))
+}
+
+/// The UTF-16 units of a text with no character above the basic plane: one unit for each code
+/// point.
+pub fn basic_units(text text: String) -> List(Int) {
+  list.map(string.to_utf_codepoints(text), string.utf_codepoint_to_int)
+}
+
 /// The bytes 01 02 .. 10, the session key of the fact file's vectors.
 pub fn session_key() -> BitArray {
   <<1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16>>
@@ -105,6 +123,34 @@ pub fn assert_codec(
   })
 }
 
+/// The whole bytes as one number, the first byte the lowest, as the client's bit
+/// stream takes bytes read as bits (ReadBytesAsBits).
+pub fn little_number(bytes: BitArray) -> Int {
+  let size = bit_array.byte_size(bytes) * 8
+  let assert <<number:size(size)-little>> = bytes
+    as "a whole number of bytes is a number"
+  number
+}
+
+/// An unsigned value of `bits` bits (0 to 64), every pattern of its bits
+/// reachable, with 0 and the largest value drawn more often. qcheck draws an
+/// integer from at most 32 bits, so a value of more than 32 bits is two draws.
+pub fn unsigned_of(bits: Int) -> qcheck.Generator(Int) {
+  let largest = int.bitwise_shift_left(1, bits) - 1
+  let anywhere = case bits > 32 {
+    False -> qcheck.bounded_int(from: 0, to: largest)
+    True -> {
+      use high <- qcheck.bind(unsigned_of(bits - 32))
+      use low <- qcheck.map(unsigned_of(32))
+      high * 4_294_967_296 + low
+    }
+  }
+  qcheck.from_weighted_generators(#(8, anywhere), [
+    #(1, qcheck.constant(0)),
+    #(1, qcheck.constant(largest)),
+  ])
+}
+
 /// The bytes with `width` bits from the bit `at` (counted from the first bit of
 /// the first byte, least significant bit first, as the client's bit stream
 /// does) set to `value`.
@@ -115,8 +161,7 @@ pub fn set_bits(
   to value: Int,
 ) -> BitArray {
   let size = bit_array.byte_size(body) * 8
-  let assert <<number:size(size)-little>> = body
-    as "a whole number of bytes is a number"
+  let number = little_number(body)
   let mask = int.bitwise_shift_left(int.bitwise_shift_left(1, width) - 1, at)
   let cleared = int.bitwise_and(number, int.bitwise_not(mask))
   let changed = int.bitwise_or(cleared, int.bitwise_shift_left(value, at))
