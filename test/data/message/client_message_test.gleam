@@ -94,6 +94,7 @@ import genesis_prime/data/message/sprint.{Sprint}
 import genesis_prime/data/message/statistic_event.{StatisticEvent}
 import genesis_prime/data/message/stuck_recall.{StuckRecall}
 import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
+import genesis_prime/data/message/title_show_request.{TitleShowRequest}
 import genesis_prime/data/message/trade_cancel.{TradeCancel}
 import genesis_prime/data/message/tradeskill_learn.{TradeskillLearn}
 import genesis_prime/data/message/vendor_buyback.{VendorBuyback}
@@ -308,6 +309,10 @@ pub fn client_samples() -> List(#(Int, client_message.ClientMessage)) {
         realm_name: "",
         friendship_type: 0,
       )),
+    ),
+    #(
+      0x078E,
+      client_message.TitleShowRequest(message: TitleShowRequest(title_id: 12)),
     ),
     #(0x07A5, client_message.ReplayLevelUp(message: ReplayLevelUp(level: 4))),
     #(
