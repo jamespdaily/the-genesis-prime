@@ -22,7 +22,6 @@
 ////   are rows `achievement_support` adds.
 
 import character/character_loot_support as loot
-import character/world_entry_support
 import genesis_prime/character/achievement_earn
 import genesis_prime/character/character.{type State}
 import genesis_prime/character/character_ask.{SavingAchievements}
@@ -108,15 +107,6 @@ fn pair_used() -> Listed {
 /// A type 5 achievement of one creature, which a use never ticks.
 fn bot_killed() -> Listed {
   achievement_support.creature_listing(id: 20_001, creatures: [bot])
-}
-
-/// The entry of an achievement of one slot once it is met, at the tests' clock.
-fn met(id id: Int) -> store.HeldAchievement {
-  achievement_support.held(
-    id:,
-    word_a: 1,
-    completed: world_entry_support.filetime,
-  )
 }
 
 pub fn a_reported_zone_a_slot_names_owes_the_zone_and_asks_nothing_in_the_event_test() -> Nil {
@@ -233,7 +223,7 @@ pub fn the_same_zone_reported_twice_asks_once_and_then_asks_nothing_test() -> Ni
       driver.a_terrain_ready(world_zone_id: 1321, from:),
       end_of_input(),
     ])
-  let changes = [met(id: 1386)]
+  let changes = [achievement_support.met(id: 1386)]
   assert list.filter(outs, loot.is_ask)
     == [driver.achievement_ask_for(state:, rules:, changes:)]
     as "both reports of the zone in one input are one ask with one change"
@@ -379,7 +369,11 @@ pub fn a_zone_a_use_and_a_kill_in_one_input_ask_once_with_one_change_per_achieve
       driver.a_kill_of(creature: bot, from:),
       end_of_input(),
     ])
-  let changes = [met(id: 1386), met(id: 20_001), met(id: 20_003)]
+  let changes = [
+    achievement_support.met(id: 1386),
+    achievement_support.met(id: 20_001),
+    achievement_support.met(id: 20_003),
+  ]
   assert list.filter(outs, loot.is_ask)
     == [driver.achievement_ask_for(state:, rules:, changes:)]
     as "a zone, a use and a kill of one input are one ask, one change for each achievement, in ascending id"

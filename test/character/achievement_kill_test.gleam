@@ -88,15 +88,6 @@ fn pair_entry(word_a word_a: Int) -> HeldAchievement {
   }
 }
 
-/// The entry of an achievement of one creature once the creature is killed, at the tests' clock.
-fn once_killed(id id: Int) -> HeldAchievement {
-  achievement_support.held(
-    id:,
-    word_a: 1,
-    completed: world_entry_support.filetime,
-  )
-}
-
 /// The facts of a picture in which the player is dead.
 fn dead() -> unit_facts.Facts {
   unit_facts.Facts(
@@ -252,7 +243,7 @@ pub fn the_end_of_the_input_asks_once_for_one_or_two_kills_test() -> Nil {
       ]),
       #("two kills on two achievements", [pair(), single()], [beast, bot], [
         pair_entry(word_a: 1),
-        once_killed(id: 20_002),
+        achievement_support.met(id: 20_002),
       ]),
     ],
     fn(row) {
@@ -464,7 +455,7 @@ pub fn the_drain_reads_the_held_list_after_the_open_asks_answer_test() -> Nil {
   assert driver.achievement_saves(outs:)
     == [
       driver.achievement_ask_for(state: answered, rules:, changes: [
-        once_killed(id: 20_002),
+        achievement_support.met(id: 20_002),
       ]),
     ]
     as "the batch is asked once the turn-in is answered, its change on top of the tick"
@@ -686,7 +677,7 @@ pub fn the_batch_is_asked_after_the_quests_and_before_the_loot_test() -> Nil {
   assert outs
     == [
       driver.achievement_ask_for(state: answered, rules:, changes: [
-        once_killed(id: 20_001),
+        achievement_support.met(id: 20_001),
       ]),
     ]
     as "after the turn-in's answer the batch is the ask: no draw of the loot"

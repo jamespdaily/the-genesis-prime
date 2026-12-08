@@ -31,7 +31,7 @@ import genesis_prime/data/message/achievement_entry.{
 import genesis_prime/data/message/achievement_update.{AchievementUpdate}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/step/step.{OwnEvent, Woken}
-import genesis_prime/platform/store/store.{type HeldAchievement}
+import genesis_prime/platform/store/store
 import genesis_prime/shared/unit/faction_level
 import genesis_prime/unit/exchange as unit_exchange
 import gleam/list
@@ -80,15 +80,6 @@ fn a_dominion_in_the_world() -> game_connection.State {
   in_the_world(
     tables: fixture_tables.shared(),
     faction_id: faction_level.dominion_faction,
-  )
-}
-
-/// The entry one hit of a one-slot achievement leaves, at the tests' clock.
-fn the_entry(id id: Int) -> HeldAchievement {
-  achievement_support.held(
-    id:,
-    word_a: 1,
-    completed: connection_support.filetime,
   )
 }
 
@@ -165,7 +156,8 @@ fn assert_saved_and_listed(
     )
     == [AchievementUpdate(remove: 0, entries: [the_client_entry(id:)])]
     as "the answer writes one 0xAF with the entry as saved"
-  assert store_support.achievements_found(stored:) == [the_entry(id:)]
+  assert store_support.achievements_found(stored:)
+    == [achievement_support.met(id:)]
     as "the next login's load holds the row the store saved"
   assert store_support.next_plays_achievement_entries(tables:, stored:)
     == [the_client_entry(id:)]
@@ -188,7 +180,7 @@ pub fn a_zone_report_fires_the_drain_only_when_it_owes_test() -> Nil {
       let #(#(name, owing), #(_, owing_nothing)) = pair
       let #(_, owes) = connection_support.read(state:, bytes: owing)
       assert store_support.saved_achievements(taken: owes)
-        == [the_entry(id: zone_achievement)]
+        == [achievement_support.met(id: zone_achievement)]
         as {
           name
           <> ": a report of the zone a slot names ends in the one ask of the batch"
@@ -224,7 +216,7 @@ pub fn a_zone_entry_sends_one_0xaf_and_the_saved_row_is_in_the_next_plays_0xae_t
       ),
     )
   assert store_support.saved_achievements(taken:)
-    == [the_entry(id: zone_achievement)]
+    == [achievement_support.met(id: zone_achievement)]
     as "the end of the report's input asks the store once, with the one change"
   assert_saved_and_listed(
     state:,
@@ -255,7 +247,8 @@ pub fn a_use_sends_one_0xaf_and_the_saved_row_is_in_the_next_plays_0xae_test() -
   let state = in_the_world(tables:, faction_id: faction_level.exile_faction)
   let #(state, taken) =
     connection_support.feed(state:, event: the_use(creature: used_creature))
-  assert store_support.saved_achievements(taken:) == [the_entry(id: 2441)]
+  assert store_support.saved_achievements(taken:)
+    == [achievement_support.met(id: 2441)]
     as "the end of the use's input asks the store once, with the one change"
   assert_saved_and_listed(state:, taken:, tables:, stored:, id: 2441)
 }

@@ -41,7 +41,7 @@ import genesis_prime/platform/socket/exchange.{Asking, Continue, Done} as _
 import genesis_prime/platform/step/step.{
   OwnEvent, TimerFired, TimerId, WatchEnded, WatchId,
 }
-import genesis_prime/platform/store/store.{type HeldAchievement}
+import genesis_prime/platform/store/store
 import genesis_prime/shared/combat/kill_credit.{Credit}
 import genesis_prime/shared/creature/creature_drop.{type DropLists}
 import genesis_prime/unit/exchange.{SentByKill}
@@ -62,15 +62,6 @@ const stimpack = 14_838
 /// The type 5 achievement of the tests: one slot, the beast, so one kill completes it.
 fn listed() -> List(Listed) {
   [achievement_support.creature_listing(id: 20_001, creatures: [beast])]
-}
-
-/// The entry one kill of the beast leaves, at the tests' clock.
-fn the_completed_entry() -> HeldAchievement {
-  achievement_support.held(
-    id: 20_001,
-    word_a: 1,
-    completed: connection_support.filetime,
-  )
 }
 
 /// The kill of the beast the connection's player is credited with.
@@ -135,7 +126,8 @@ pub fn a_kill_whose_loot_makes_no_ask_still_asks_the_batch_in_the_same_input_tes
       items: full_bags(),
     )
   let #(_, taken) = connection_support.feed(state:, event: the_kill())
-  assert store_support.saved_achievements(taken:) == [the_completed_entry()]
+  assert store_support.saved_achievements(taken:)
+    == [achievement_support.met(id: 20_001)]
     as "the one input of the kill ends in the ask of the batch: the loot made none before it"
   Nil
 }
@@ -327,7 +319,7 @@ pub fn the_drain_fires_only_for_a_present_player_who_continues_test() -> Nil {
   let #(_, resumed) =
     connection_support.claimed(state: paused_state, taken: claiming)
   assert store_support.saved_achievements(taken: resumed)
-    == [the_completed_entry()]
+    == [achievement_support.met(id: 20_001)]
     as "the claim answered, the end of that input asks the batch the kill owed"
   Nil
 }
@@ -340,7 +332,8 @@ pub fn a_kill_sends_one_0xaf_and_the_saved_row_is_in_the_next_plays_0xae_test() 
   let stored = account_store_support.stored_holding(worn: [], items: [])
   let state = in_the_world(tables:, drops: creature_drop.none(), items: [])
   let #(state, taken) = connection_support.feed(state:, event: the_kill())
-  assert store_support.saved_achievements(taken:) == [the_completed_entry()]
+  assert store_support.saved_achievements(taken:)
+    == [achievement_support.met(id: 20_001)]
     as "the end of the kill's input asks the store once, with the one change"
   assert world_entry_support.achievement_updates(
       frames: connection_support.written(taken),
@@ -367,7 +360,8 @@ pub fn a_kill_sends_one_0xaf_and_the_saved_row_is_in_the_next_plays_0xae_test() 
       ]),
     ]
     as "the answer writes one 0xAF with the entry as saved"
-  assert store_support.achievements_found(stored:) == [the_completed_entry()]
+  assert store_support.achievements_found(stored:)
+    == [achievement_support.met(id: 20_001)]
     as "the next login's load holds the row the store saved"
   assert store_support.next_plays_achievement_entries(tables:, stored:)
     == [

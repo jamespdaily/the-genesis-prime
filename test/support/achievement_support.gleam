@@ -18,6 +18,7 @@
 ////   11,644,473,600,000 ms before the Unix epoch (`opcode.0xae`).
 
 import character/quest/quest_turn_in_support
+import character/world_entry_support
 import genesis_prime/character/quest/quest.{type Asker, Asker}
 import genesis_prime/data/message/achievement_entry.{
   type AchievementEntry, AchievementEntry,
@@ -290,6 +291,13 @@ pub fn held(
 /// The entry of a checklist whose slots at these bits are set, not complete.
 pub fn ticked(id id: Int, word_a word_a: Int) -> HeldAchievement {
   held(id:, word_a:, completed: 0)
+}
+
+/// The entry of an achievement of one slot once that slot is met, completed at the clock of the
+/// character and connection tests (`world_entry_support.filetime`, which the connection's
+/// `filetime` is).
+pub fn met(id id: Int) -> HeldAchievement {
+  held(id:, word_a: 1, completed: world_entry_support.filetime)
 }
 
 /// The entry of a checklist whose slots at these bits are set and which the moment of the test
