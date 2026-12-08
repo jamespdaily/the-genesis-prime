@@ -11,9 +11,11 @@
 ////   from the store and the delta computation, not run).
 //// - The client's bit reader fails with 0x80070026 past the end of its stream (ReadBitsSlow
 ////   0x140336D60), so a body shorter than its 32 bits is refused.
-//// No client vector of 0x1aa exists: the fact file's `vector.opcode.*` records name none, and no
-//// recorded game connection of this server holds one (the recording dump of each lists no message
-//// 0x01AA, and the server has no sender of it). So the bytes below are the width of the client's
+//// No client vector of 0x1aa itself exists: the fact file's `vector.opcode.*` records name none, and
+//// no recorded game connection of this server holds one (the recording dump of each lists no message
+//// 0x01AA, and the server has no sender of it). Its reader 0x14007ab50 is the one of message 0x591,
+//// and `vector.opcode.0x591.body` is the client's own run of that reader: 01000000 is the value 1,
+//// 32 bits. The first test checks that vector. The other bytes below are the width of the client's
 //// reader, and a few bodies are written out byte by byte, so their bytes owe nothing to the codec
 //// under test.
 
@@ -33,6 +35,14 @@ const largest_32_bit_value = 4_294_967_295
 
 pub fn path_experience_total_matches_the_clients_reader_test() -> Nil {
   use <- owned_test.run(5000)
+  // The client's own run of this reader (shared with 0x591): 01000000 is the value 1.
+  message_support.assert_vector(
+    name: "vector.opcode.0x591.body",
+    body: <<0x01, 0x00, 0x00, 0x00>>,
+    value: PathExperience(total: 1),
+    encode: path_experience.encode,
+    decode: path_experience.decode,
+  )
   // The total at both ends of its 32 bits, at the last path level's experience and at the end of
   // the signed half.
   list.each(
