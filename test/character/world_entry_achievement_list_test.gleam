@@ -186,7 +186,7 @@ pub fn the_achievement_gaps_are_listed_with_their_reason_test() -> Nil {
   let rows = [
     #("achievement progress", "type 44 is not earned"),
     #("type 5 progress of a group", "gets nothing"),
-    #("type 16 progress of a group", "gets nothing"),
+    #("type 8 and type 16 progress of a group", "gets nothing"),
     #("progress of types 5, 8 and 16 that a crash", "repeats nothing"),
     #(
       "type 5 progress of the 42 rows",
