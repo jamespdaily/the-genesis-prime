@@ -18,13 +18,14 @@ import genesis_prime/data/table/housing_property_info
 import genesis_prime/data/table/id.{HousingMapInfoId, WorldId}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/world
+import genesis_prime/data/world/start_place.{type Place}
 import gleam/int
 import gleam/list
 import gleam/result
 
 /// The property a residence stands on, as the load found it.
 pub type Skyplot {
-  Skyplot(property_id: Int, map_info_id: Int, world_id: Int)
+  Skyplot(property_id: Int, map_info_id: Int, world_id: Int, entry: Place)
 }
 
 /// The property as the tables' load builds it once: the Skyplot property of the tables, or why
@@ -64,12 +65,25 @@ pub fn derivation() -> table_store.Derivation {
         row.housing_map_info_id == map_info_id && row.world_id == map.world_id
       })
     case properties {
-      [property] ->
+      [property] -> {
+        use entry <- result.try(
+          start_place.place(
+            world_id: map.world_id,
+            world_zone_id: 0,
+            x: 0.0,
+            y: 0.0,
+            z: 0.0,
+            facing: start_place.unturned,
+          )
+          |> result.replace_error("the stub entry is in world 0"),
+        )
         Ok(Skyplot(
           property_id: property.id,
           map_info_id:,
           world_id: map.world_id,
+          entry:,
         ))
+      }
       [] ->
         Error("no HousingPropertyInfo row on " <> map_text <> " and its world")
       [_, _, ..] ->

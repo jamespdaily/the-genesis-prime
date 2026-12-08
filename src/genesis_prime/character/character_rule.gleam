@@ -432,7 +432,7 @@ fn taken(
         False -> dropped(state:, what: "a bind")
         True -> bind_taken(state:, rules:, bind_point_id:)
       }
-    character_message.Recall(from:, action:, health:, alive:) ->
+    character_message.Recall(from:, action:, health:, alive:, ..) ->
       case from == state.unit {
         False -> dropped(state:, what: "a recall")
         True -> recall_taken(state:, rules:, action:, health:, alive:)
