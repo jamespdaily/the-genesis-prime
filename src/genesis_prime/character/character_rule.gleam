@@ -101,6 +101,7 @@ import genesis_prime/character/chat/dev_command
 import genesis_prime/character/experience.{
   type Credited, Credited, GainSent, LevelRose, Progress,
 }
+import genesis_prime/character/friendship/friendship
 import genesis_prime/character/info/info
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/interaction
@@ -373,6 +374,7 @@ fn sent_by(
     | character_message.Chatted(..)
     | character_message.Told(..)
     | character_message.Informed(..)
+    | character_message.Friended(..)
     | character_message.Presence(..) -> None
   }
 }
@@ -520,6 +522,8 @@ fn taken(
     }
     character_message.Informed(asked:, own_realm:) ->
       info_asked(state:, asked:, own_realm:)
+    character_message.Friended(asked:, own_realm:) ->
+      friendship_asked(state:, rules:, asked:, own_realm:)
     character_message.Presence(row:, realm:, online:) ->
       presence_read(state:, row:, realm:, online:)
     character_message.MapChange(from:, move:) ->
@@ -845,6 +849,10 @@ fn read_store(
       bind_answered(state:, bind_point_id:, answer:)
     character_ask.ReadInfo(asked:, answer:) ->
       info_read(state:, asked:, answer:)
+    character_ask.ReadFound(then:, answer:) ->
+      friendship_found(state:, rules:, then:, answer:)
+    character_ask.ReadListing(change:, answer:) ->
+      friendship_listed(state:, change:, answer:)
     character_ask.ReadSettling(answer:) -> settle_answered(state:, answer:)
   }
 }
@@ -903,6 +911,106 @@ fn info_read(
         False -> #(state, [Online(row:, realm: asked.realm)])
       }
   }
+}
+
+/// The client asked to add a character to its ignore or rival list by name. The rule answers a
+/// request it can judge at once (a refusal, or a type it does not handle) with no ask; any other
+/// asks the store to find the name, and `friendship_found` reads the answer.
+fn friendship_asked(
+  state state: State,
+  rules rules: Rules,
+  asked asked: friendship.Asked,
+  own_realm own_realm: Int,
+) -> #(State, List(Out)) {
+  case friendship.plan(asked:, own_realm:, realm_name: rules.realm_name) {
+    friendship.Settled(effects:) -> friendship_told(state:, effects:)
+    friendship.Find(request:) ->
+      asks_store(
+        state:,
+        request: friendship.find_request(request:),
+        kind: character_ask.Finding(then: friendship.AddAs(request:)),
+      )
+  }
+}
+
+/// The store's answer to the find of a name. The ask ends here: a refusal is told, and a character
+/// found is written, which is the one more ask the add makes (no path asks a third time).
+fn friendship_found(
+  state state: State,
+  rules rules: Rules,
+  then then: friendship.Then,
+  answer answer: store.FriendshipsAnswer,
+) -> #(State, List(Out)) {
+  case
+    friendship.found(
+      then:,
+      own: state.character_id,
+      held: state.friendships,
+      answer:,
+    )
+  {
+    Ok(friendship.Refused(effects:)) -> friendship_told(state:, effects:)
+    Ok(friendship.Write(change:)) ->
+      asks_store(
+        state:,
+        request: friendship.write_request(
+          change:,
+          account_id: rules.account_id,
+          character_id: state.character_id,
+          session_epoch: state.saves.session_epoch,
+        ),
+        kind: character_ask.Listing(change:),
+      )
+    Error(Nil) -> #(state, [
+      Ends(
+        level: LogError,
+        text: "the find of a character by name was answered with none a find has",
+      ),
+    ])
+  }
+}
+
+/// The store's answer to the write of an entry. The ask ends here: the held list and the frames
+/// are the rule's (`friendship.listed`).
+fn friendship_listed(
+  state state: State,
+  change change: friendship.Change,
+  answer answer: store.FriendshipsAnswer,
+) -> #(State, List(Out)) {
+  case friendship.listed(change:, held: state.friendships, answer:) {
+    Ok(friendship.Listed(held:, effects:)) ->
+      friendship_told(state: State(..state, friendships: held), effects:)
+    Error(Nil) -> #(state, [
+      Ends(
+        level: LogError,
+        text: "the write of an ignore or rival entry was answered with none a write has",
+      ),
+    ])
+  }
+}
+
+/// The log lines and the frames of the friendship rule's effects, in order: the lines first, as
+/// the other rules' effects are, then the frames behind a pending level.
+fn friendship_told(
+  state state: State,
+  effects effects: List(friendship.Effect),
+) -> #(State, List(Out)) {
+  let logs =
+    list.filter_map(effects, fn(effect) {
+      case effect {
+        friendship.Log(level:, text:) -> Ok(Log(level:, text:))
+        friendship.Send(..) -> Error(Nil)
+      }
+    })
+  let frames =
+    list.filter_map(effects, fn(effect) {
+      case effect {
+        friendship.Send(frame:) -> Ok(frame)
+        friendship.Log(..) -> Error(Nil)
+      }
+    })
+  let #(state, written) = writing(state:, frames:)
+  #(state, list.append(logs, written))
 }
 
 /// The shell read whether the character of `row` is online: the 0x0599 is written.
@@ -980,6 +1088,8 @@ fn read_map(
     | character_ask.SavingAchievements(..)
     | character_ask.Binding(..)
     | character_ask.Informing(..)
+    | character_ask.Finding(..)
+    | character_ask.Listing(..)
     | character_ask.Settling
     | character_ask.Loading ->
       panic as "the table reads a map's answer only for a kind that asks the map"
@@ -1247,6 +1357,8 @@ fn forwarded(
       panic as "the chat is the character's own and is not forwarded by the unit"
     intent_character.Info(..) ->
       panic as "the info request is the character's own and is not forwarded by the unit"
+    intent_character.Friendship(..) ->
+      panic as "the friendship request is the character's own and is not forwarded by the unit"
   }
 }
 

@@ -23,8 +23,9 @@ import support/game_connection_support as support
 /// connection holds (account 7, character 42, epoch 1), none of which the real
 /// store's character has, so they are replaced by the stored character's and
 /// the epoch of a login just before (`account_store_support.loaded`). An items
-/// ask, a recipe learn, a tradeskill save, an achievement save, a bind, a settle and a
-/// place save are covered; any other ask is a mistake of the test.
+/// ask, a recipe learn, a tradeskill save, an achievement save, a bind, a settle, an add or a
+/// retype of a friendship (a find is read as it is) and a place save are covered; any other ask
+/// is a mistake of the test.
 pub fn through_the_store(
   stored stored: Stored,
   request request: store.Request,
@@ -100,11 +101,35 @@ pub fn through_the_store(
     }
     // A lookup of a character's row names the id the test chose, which is read as it is.
     store.Info(..) as info -> info
+    // A find of a name asks of no character's own: it is read as it is.
+    store.Friendships(store.FindCharacterByName(..)) as find -> find
+    store.Friendships(store.AddFriendship(..) as add) -> {
+      let session_epoch = login_epoch(stored:)
+      store.Friendships(
+        store.AddFriendship(
+          ..add,
+          account_id: stored.account,
+          character_id: stored.character_id,
+          session_epoch:,
+        ),
+      )
+    }
+    store.Friendships(store.RetypeFriendship(..) as retype) -> {
+      let session_epoch = login_epoch(stored:)
+      store.Friendships(
+        store.RetypeFriendship(
+          ..retype,
+          account_id: stored.account,
+          character_id: stored.character_id,
+          session_epoch:,
+        ),
+      )
+    }
     store.Login(..)
     | store.Select(..)
     | store.World(..)
-    | store.Friendships(..) ->
-      panic as "through_the_store makes an items ask, a recipe learn, a tradeskill save, an achievement save, a bind, a settle and a place save the stored character's"
+    | store.Friendships(store.RemoveFriendship(..)) ->
+      panic as "through_the_store makes an items ask, a recipe learn, a tradeskill save, an achievement save, a bind, a settle, an add or retype of a friendship and a place save the stored character's"
   }
   account_store_support.ask(store: stored.store, request: own)
 }
@@ -152,6 +177,13 @@ pub fn achievements_found(
   let assert CharacterLoaded(achievements:, ..) = found(stored:)
     as "the account's character loads"
   achievements
+}
+
+/// The ignore and rival entries the stored character's next login finds, in friendship id order.
+pub fn friendships_found(stored stored: Stored) -> List(store.HeldFriendship) {
+  let assert CharacterLoaded(friendships:, ..) = found(stored:)
+    as "the account's character loads"
+  friendships
 }
 
 /// The recipe ids the stored character's next login finds, in id order.

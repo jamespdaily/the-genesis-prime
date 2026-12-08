@@ -245,17 +245,9 @@ pub fn entry_values(
   })
 }
 
-/// The FILETIME of a Unix moment in milliseconds: the ticks of 100 ns since 1601
-/// (`opcode.0xae`).
-pub fn filetime_of(unix_ms unix_ms: Int) -> Int {
-  { unix_ms + 11_644_473_600_000 } * 10_000
-}
-
-/// A moment of a turn-in, in Unix milliseconds.
-pub const now_unix_ms = 1_700_000_000_000
-
-/// The same moment as the step clock gives it, a Windows FILETIME: `filetime_of(now_unix_ms)`,
-/// written out so a test that reads it reads no conversion.
+/// A moment of a turn-in as the step clock gives it, a Windows FILETIME (ticks of 100 ns since
+/// 1601, `opcode.0xae`): the Unix moment 1,700,000,000,000 ms, which is (ms + 11,644,473,600,000)
+/// * 10,000.
 pub const now_filetime = 133_444_736_000_000_000
 
 /// The asker of an Exile (faction 167) of the level, with an empty quest log.

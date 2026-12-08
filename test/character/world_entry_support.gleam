@@ -863,6 +863,25 @@ pub fn entry_with_achievements(
   )
 }
 
+/// Two entries as the store gives them, the friendship id ascending: an ignored character with no
+/// note and a rival with one.
+pub fn held_friendships() -> List(store.HeldFriendship) {
+  [
+    store.HeldFriendship(
+      friendship_id: 281_474_976_710_657,
+      other_character_id: 1234,
+      friendship_type: 1,
+      note: "",
+    ),
+    store.HeldFriendship(
+      friendship_id: 281_474_976_710_659,
+      other_character_id: 77,
+      friendship_type: 3,
+      note: "Rival",
+    ),
+  ]
+}
+
 /// The play of a character the store holds these ignore and rival entries for, on a server whose
 /// realm is `realm_id`: the entry's effects, in order, the character the entry builds and the
 /// unit it starts.

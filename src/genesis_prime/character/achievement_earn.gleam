@@ -10,11 +10,12 @@
 //// ```
 ////
 //// - **A slot** is an AchievementChecklist row of a type 5 or type 6 achievement with a bit below
-////   32, the first row of a bit, as the client builds them (`BuildAchievementRecords`
-////   `0x1406431b0`), and named as the client names it (`NameAchievementChecklistSlot`
+////   32, an objectId that is not 0 and the first row of a bit, as the client builds them
+////   (`BuildAchievementRecords` `0x1406431b0`: both types are class 1, and only class 5 keeps
+////   objectId 0), and named as the client names it (`NameAchievementChecklistSlot`
 ////   `0x14048c100`): a type 5 slot names the Creature2 row of its objectId, so a number no
-////   Creature2 row holds names none; a type 6 slot names its objectId, which is not 0. The number
-////   of named slots is the needed count of the row (`0x14048c320`); the value column is not read.
+////   Creature2 row holds names none; a type 6 slot names its objectId. The number of named slots
+////   is the needed count of the row (`0x14048c320`); the value column is not read.
 //// - **What names a slot** is a subject: a quest or a creature. The tables number the two apart,
 ////   so a creature numbered as a quest names no type 6 slot, nor the quest a type 5 slot.
 //// - **That a kill ticks a type 5 slot** is a guess of this server: the client holds no rule for
@@ -83,7 +84,7 @@ pub type Unread {
   )
 }
 
-/// What a completed quest earns: the entries to save with their whole new words, in ascending
+/// What a batch of subjects earns: the entries to save with their whole new words, in ascending
 /// achievement id, and the rows the gate could not read.
 pub type Earned {
   Earned(changes: List(store.HeldAchievement), unread: List(Unread))
@@ -105,7 +106,7 @@ type Index {
 const index_key: table_store.DerivedKey(Index) =
   table_store.DerivedKey("AchievementSlots")
 
-/// The index as a value the tables' load builds once, under the tables' key, so a completed quest
+/// The index as a value the tables' load builds once, under the tables' key, so a subject
 /// reads its slots without a pass over the checklist.
 pub fn derivation() -> table_store.Derivation {
   table_store.derivation(key: index_key, build: fn(tables) {
@@ -123,8 +124,10 @@ fn build(tables tables: table_store.Tables) -> Index {
     |> list.filter_map(fn(row) {
       use type_id <- result.try(dict.get(types, row.achievement_id))
       let builds =
-        type_id == creature_checklist_type
-        || { type_id == quest_checklist_type && row.object_id != 0 }
+        {
+          type_id == creature_checklist_type || type_id == quest_checklist_type
+        }
+        && row.object_id != 0
       case builds && row.bit >= 0 && row.bit < slot_bit_limit {
         True -> Ok(#(row, type_id))
         False -> Error(Nil)

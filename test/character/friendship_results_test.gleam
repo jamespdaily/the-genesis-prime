@@ -1,0 +1,36 @@
+//// The results the rule sends in a 0x03C4 (`genesis_prime/character/friendship/friendship`):
+//// the set is exactly the nine the add of an ignore or rival entry needs, each with the name and
+//// number the client's table gives it. Expected values come from these places.
+//// - `lua.FriendshipLib.FriendshipResult`: 0 PlayerNotFound, 1 RealmNotFound, 10 InvalidNote,
+////   12 MaxRivals, 13 MaxIgnored, 18 PlayerAlreadyRival, 20 PlayerAlreadyIgnored, 21
+////   PlayerOnIgnored, 29 CannotInviteSelf.
+//// - `opcode.0x3c4`: the result is 6 bits, so a number is 0 to 63.
+//// - `FriendsList.ktFriendshipResult`: the client prints a text for each of these nine; no other
+////   result is one of an add.
+
+import genesis_prime/character/friendship/friendship
+import gleam/list
+import tools/owned_test
+
+pub fn friendship_results_are_the_named_ones_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let named = [
+    #(friendship.PlayerNotFound, 0),
+    #(friendship.RealmNotFound, 1),
+    #(friendship.InvalidNote, 10),
+    #(friendship.MaxRivals, 12),
+    #(friendship.MaxIgnored, 13),
+    #(friendship.PlayerAlreadyRival, 18),
+    #(friendship.PlayerAlreadyIgnored, 20),
+    #(friendship.PlayerOnIgnored, 21),
+    #(friendship.CannotInviteSelf, 29),
+  ]
+  let sent =
+    list.map(friendship.refusals(), fn(refusal) {
+      #(refusal, friendship.result_number(refusal:))
+    })
+  assert sent == named
+    as "the results the rule sends are exactly the nine, each with the number the client's table names it by"
+  assert list.all(sent, fn(row) { row.1 >= 0 && row.1 <= 63 })
+    as "each fits the 6 bits of the result"
+}

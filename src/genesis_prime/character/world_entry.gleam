@@ -171,6 +171,7 @@ import genesis_prime/character/character.{
 import genesis_prime/character/character_state
 import genesis_prime/character/chat/chat
 import genesis_prime/character/experience
+import genesis_prime/character/friendship/friendship
 import genesis_prime/character/item/currency.{type Currencies}
 import genesis_prime/character/quest/objective
 import genesis_prime/character/quest/quest_log.{type QuestLog}
@@ -184,7 +185,6 @@ import genesis_prime/data/gap
 import genesis_prime/data/message/achievement_list
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/float32
-import genesis_prime/data/message/friendship_entry.{FriendshipEntry}
 import genesis_prime/data/message/friendship_list.{FriendshipList}
 import genesis_prime/data/message/friendship_presence
 import genesis_prime/data/message/friendship_status.{FriendshipStatus}
@@ -1819,13 +1819,7 @@ fn login_lists_sent(
       body: bit_stream.must(
         FriendshipList(
           entries: list.map(friendships, fn(held) {
-            FriendshipEntry(
-              friendship_id: held.friendship_id,
-              realm_id:,
-              character_id: held.other_character_id,
-              note: held.note,
-              friendship_type: held.friendship_type,
-            )
+            friendship.entry_of(held:, realm_id:)
           }),
         ),
         friendship_list.encode,

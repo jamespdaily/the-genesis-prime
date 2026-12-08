@@ -132,6 +132,8 @@ fn outside_the_world(
         | option.Some(character_ask.SavingAchievements(..))
         | option.Some(character_ask.Binding(..))
         | option.Some(character_ask.Informing(..))
+        | option.Some(character_ask.Finding(..))
+        | option.Some(character_ask.Listing(..))
         | option.Some(character_ask.Settling)
         | option.Some(character_ask.Summoning(..))
         | option.Some(character_ask.Loading)

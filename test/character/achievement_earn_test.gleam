@@ -92,9 +92,9 @@ fn changed_ids(earned earned: achievement_earn.Earned) -> List(Int) {
 }
 
 /// The slots of every row of an Achievement type as the client builds them from the checklist
-/// rows (`BuildAchievementRecords` 0x1406431b0): a bit below 32 and the first row of a bit, and
-/// for a type other than 5 an objectId that is not 0. A slot is the achievement id, its bit and
-/// its object, in ascending id and bit.
+/// rows (`BuildAchievementRecords` 0x1406431b0): a bit below 32, an objectId that is not 0 (types
+/// 5 and 6 are class 1; only class 5 keeps objectId 0), and the first row of a bit. A slot is the
+/// achievement id, its bit and its object, in ascending id and bit.
 fn client_slots(
   tables tables: table_store.Tables,
   type_id type_id: Int,
@@ -109,10 +109,7 @@ fn client_slots(
       list.contains(of_type, row.achievement_id)
       && row.bit >= 0
       && row.bit < 32
-      && {
-        type_id == achievement_support.creature_checklist_type
-        || row.object_id != 0
-      }
+      && row.object_id != 0
     })
   list.fold(kept, dict.new(), fn(slots: Dict(#(Int, Int), Int), row) {
     case dict.has_key(slots, #(row.achievement_id, row.bit)) {
@@ -372,12 +369,6 @@ pub fn the_last_slot_completes_the_entry_and_sets_the_filetime_test() -> Nil {
   assert earn(tables:, held:, quest_id: 900_012, asker:).changes
     == [achievement_support.completed(id: 20_002, word_a: 31)]
     as "the last of five slots, which sets bit 2 of 0b11011, completes it with all five bits"
-  assert achievement_support.filetime_of(unix_ms: 1_700_000_000_000)
-    == 133_444_736_000_000_000
-    as "the FILETIME of the moment is the ticks of 100 ns since 1601"
-  assert achievement_support.now_filetime
-    == achievement_support.filetime_of(unix_ms: achievement_support.now_unix_ms)
-    as "the moment the rule is given is that FILETIME, passed as it is"
 }
 
 pub fn a_slot_already_set_changes_nothing_test() -> Nil {
@@ -1161,6 +1152,40 @@ pub fn every_type_5_slot_is_in_the_by_creature_index_test() -> Nil {
     })
     == 4
     as "none is in more than 4"
+}
+
+pub fn a_type_5_row_of_object_0_does_not_take_its_bit_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Type 5 is class 1 in `ClassifyAchievementType` 0x1406428d0, so `BuildAchievementRecords`
+  // 0x1406431b0 drops its objectId 0 row before it tests whether the bit is taken: the later row
+  // on bit 0, which names a creature, takes the bit.
+  let rows =
+    achievement_support.listed_rows(rows: fixture_tables.rows(), listed: [
+      achievement_support.creature_listing(id: 20_001, creatures: [0, dagun]),
+    ])
+  let assert Ok(rows) =
+    fixture_tables.add(
+      rows:,
+      table: "AchievementChecklist",
+      copy_of: achievement_support.first_checklist_id,
+      id: achievement_support.first_checklist_id + 50,
+      with: [
+        #("achievementId", Integer(20_001)),
+        #("bit", Integer(0)),
+        #("objectId", Integer(beast)),
+      ],
+    )
+  use tables <- fixture_tables.on_rows(rows:, reaching: [])
+  assert achievement_earn.needed(tables:, achievement_id: 20_001) == 2
+    as "the objectId 0 row is dropped, so the row on bit 0 that names a creature and the row on bit 1 both name one"
+  assert earn_by(
+      tables:,
+      held: [],
+      subjects: [achievement_earn.Creature(beast)],
+      asker: achievement_support.exile(level: 10),
+    ).changes
+    == [achievement_support.ticked(id: 20_001, word_a: 1)]
+    as "and that creature ticks bit 0"
 }
 
 pub fn the_index_checks_can_fail_test() -> Nil {
