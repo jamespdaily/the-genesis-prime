@@ -136,7 +136,7 @@ pub fn a_settled_answer_tells_the_player_and_keeps_the_residence_id_in_the_state
     as "nothing else of the character changed"
 }
 
-pub fn an_unavailable_answer_says_the_settle_was_not_saved_test() -> Nil {
+pub fn an_unavailable_answer_ends_the_connection_as_a_bind_does_test() -> Nil {
   use <- owned_test.run(60_000)
   let #(state, rules) = holding_none()
   let #(asking, _) = settled_by(state:, rules:)

@@ -89,7 +89,8 @@ pub type Message {
   )
   /// A development command's `!currency`: the currency `currency_type_id` set to `amount`.
   CurrencySet(currency_type_id: Int, amount: Int)
-  /// A development command's `!settle`: the character settles the Skyplot residence it holds none of.
+  /// A development command's `!settle`: the character settles the Skyplot residence, or is told
+  /// that it already holds one.
   Settle
   /// The unit `from` used the item `item_guid` and has already shown the cast and the item's
   /// new count (the prediction `ref` numbered, genesis_prime/unit/player/copies), against the unit's
