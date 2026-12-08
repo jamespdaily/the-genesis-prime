@@ -763,18 +763,14 @@ fn read_arrived(
   let held_count = bit_array.byte_size(held)
   case wanted {
     Some(wanted) if held_count < wanted ->
-      case read_once(running.socket) {
-        Ok(Nil) -> {
+      case armed(running) {
+        Ok(running) -> {
           let bound = case bound {
             Some(bound) -> bound
             None -> start_bound(connection:, running:)
           }
           let running =
-            Running(
-              ..running,
-              reading: Reassembling(held:, wanted:, bound:),
-              armed: True,
-            )
+            Running(..running, reading: Reassembling(held:, wanted:, bound:))
           case bound {
             BoundRunning(reference:, ..) ->
               wait_for_rest(connection:, running:, reference:)
