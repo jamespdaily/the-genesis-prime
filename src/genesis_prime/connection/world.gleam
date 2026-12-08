@@ -51,7 +51,7 @@
 ////   no input after it, a failed write of the notice among them, saves a second
 ////   time. The server's stop gives the save the shorter of the settings' deadline
 ////   and the time its own deadline leaves, and asks nothing when none is left
-////   (a warning says the place was not saved). The rate and held-bytes limits end
+////   (a warning says the end made no save). The rate and held-bytes limits end
 ////   the connection inside `client_connection` and save nothing: the last 60 s
 ////   save stands, which is all a crash of the connection's process leaves too.
 ////   A stop that cuts the claim short with the player in the world goes back to

@@ -712,18 +712,31 @@ pub fn a_save_or_a_leave_that_got_no_answer_or_the_wrong_one_ends_by_its_row_tes
   let saving = fn(then) { character_ask.SavingPlace(then:) }
   let lost = after_save.Leaving(notice: Some(LostUserServer))
   let leaving = character_ask.LeavingMap(then: character_ask.ToCharacterSelect)
-  let warned = fn(why) {
-    character_rule.Log(
-      level: LogWarning,
-      text: "the place was not saved: " <> why,
-    )
-  }
+  let warned = fn(text) { character_rule.Log(level: LogWarning, text:) }
   let to_leave = AskMap(message: map_message.Leave(unit:), kind: leaving)
+  // The outcome, its reason and the warning: a store that never took the request saved nothing;
+  // one that gave no answer in time may have committed the place.
   let no_answers = [
-    #(character_ask.Answered(answer: Unavailable), "the store is unavailable"),
-    #(character_ask.NotRunning, "the store was not running"),
-    #(character_ask.NoAnswerInTime, "the store gave no answer in time"),
-    #(character_ask.EndedBeforeAnswer, "the store ended before it answered"),
+    #(
+      character_ask.Answered(answer: Unavailable),
+      "the store is unavailable",
+      "the place was not saved: the store is unavailable",
+    ),
+    #(
+      character_ask.NotRunning,
+      "the store was not running",
+      "the place was not saved: the store was not running",
+    ),
+    #(
+      character_ask.NoAnswerInTime,
+      "the store gave no answer in time",
+      "whether the place was saved is unknown: the store gave no answer in time",
+    ),
+    #(
+      character_ask.EndedBeforeAnswer,
+      "the store ended before it answered",
+      "the place was not saved: the store ended before it answered",
+    ),
   ]
   let not_a_saves = "the answer is none a save of the player's place asked for"
   let not_the_leaves = "the answer is none the leave of the map asked for"
@@ -750,7 +763,7 @@ pub fn a_save_or_a_leave_that_got_no_answer_or_the_wrong_one_ends_by_its_row_tes
           "a 60 s save with no answer goes on with a warning: " <> no_answer.1,
           saving(after_save.Playing),
           no_answer.0,
-          [warned(no_answer.1), SaveDone(then: after_save.Playing)],
+          [warned(no_answer.2), SaveDone(then: after_save.Playing)],
         )
       }),
       // The save of a connection that is ending: it ends all the same.
@@ -760,7 +773,7 @@ pub fn a_save_or_a_leave_that_got_no_answer_or_the_wrong_one_ends_by_its_row_tes
             <> no_answer.1,
           saving(lost),
           no_answer.0,
-          [warned(no_answer.1), SaveDone(then: lost)],
+          [warned(no_answer.2), SaveDone(then: lost)],
         )
       }),
       // The camp's save: the leave of the map follows.
@@ -770,7 +783,7 @@ pub fn a_save_or_a_leave_that_got_no_answer_or_the_wrong_one_ends_by_its_row_tes
             <> no_answer.1,
           saving(after_save.Camped),
           no_answer.0,
-          [warned(no_answer.1), to_leave],
+          [warned(no_answer.2), to_leave],
         )
       }),
       list.map(wrong_for_a_save, fn(wrong) {

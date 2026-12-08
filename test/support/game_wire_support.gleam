@@ -29,7 +29,6 @@ import genesis_prime/data/message/unit_create_player
 import genesis_prime/data/message/unit_destroyed
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/game_number.{type GameNumbers}
-import genesis_prime/data/world/spawn_id
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message as map_message
 import genesis_prime/map/registry as world_map_registry
@@ -1095,19 +1094,34 @@ pub fn supplier_ingavak(
   vendors vendors: vendor.Vendors,
   ahead ahead: Bool,
 ) -> creature_spawn.Spawn {
+  beside_the_player(
+    row: spawn.Row(
+      ..spawn_support.beast_row(number: 10_706),
+      creature_id: 28_739,
+      display_info_id: 29_772,
+      outfit_info_id: 9029,
+      faction_id: 171,
+      base_faction_id: 171,
+    ),
+    vendors:,
+    edge_gap: 3.0,
+    ahead:,
+  )
+}
+
+/// The spawn of `row` as a spawn of World 1387 `edge_gap` from the edge of a new test
+/// character, in its way (z less) when `ahead`, otherwise behind it: the row passes the spawn
+/// checks, and the place is the row's own gap and hit radius from the character's position.
+pub fn beside_the_player(
+  row row: spawn.Row,
+  vendors vendors: vendor.Vendors,
+  edge_gap edge_gap: Float,
+  ahead ahead: Bool,
+) -> creature_spawn.Spawn {
   let selection =
     spawn.select(
       kills: set.new(),
-      rows: [
-        spawn.Row(
-          ..spawn_support.beast_row(number: 10_706),
-          creature_id: 28_739,
-          display_info_id: 29_772,
-          outfit_info_id: 9029,
-          faction_id: 171,
-          base_faction_id: 171,
-        ),
-      ],
+      rows: [row],
       tables: character_tables.content_tables(),
       formulas: rating_support.formulas(),
       kinds: spawn_support.kinds(),
@@ -1115,11 +1129,11 @@ pub fn supplier_ingavak(
       factions: creature_faction.none(),
     )
   assert selection.refusals == [] as "the row passes the spawn checks"
-  let assert Ok(spawns) = dict.get(selection.worlds, 3460)
-    as "the row is of world 3460"
-  let assert Ok(selected) = dict.get(spawns.by_id, spawn_id.SpawnId(10_706))
+  let assert Ok(spawns) = dict.get(selection.worlds, row.world_id)
+    as "the row is of its own world"
+  let assert Ok(selected) = dict.get(spawns.by_id, row.id)
     as "the row is selected"
-  let gap = 3.0 +. 1.2 +. selected.combat.hit_radius
+  let gap = edge_gap +. 1.2 +. selected.combat.hit_radius
   creature_spawn.Spawn(
     ..selected,
     place: beast_place(x: 1.5, z: case ahead {

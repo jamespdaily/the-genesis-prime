@@ -36,6 +36,7 @@ const sources = [
   "genesis_prime/platform/address/spawn_source.gleam",
   "genesis_prime/platform/address/unit_address.gleam",
   "genesis_prime/data/world/start_place.gleam",
+  "genesis_prime/data/gap.gleam",
   "genesis_prime/data/message/float32.gleam",
   "genesis_prime/data/table/id.gleam",
   "genesis_prime/data/table/loader/store.gleam",
