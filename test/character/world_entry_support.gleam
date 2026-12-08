@@ -14,6 +14,9 @@ import genesis_prime/character/world_entry
 import genesis_prime/data/message/achievement_list
 import genesis_prime/data/message/achievement_update
 import genesis_prime/data/message/friendship_list
+import genesis_prime/data/message/housing_basics
+import genesis_prime/data/message/housing_plots
+import genesis_prime/data/message/housing_residences
 import genesis_prime/data/message/item_added
 import genesis_prime/data/message/play_character.{PlayCharacter}
 import genesis_prime/data/message/professions_list.{type ProfessionsList}
@@ -52,6 +55,7 @@ import support/character_tables
 import support/connection_rule_support
 import support/novice_tables
 import support/place_support
+import support/quest_plan_support
 import support/unit_support
 import unit/cast/class_resource_support
 import unit/movement/projector_support
@@ -477,6 +481,7 @@ fn loaded_answer(
     tradeskills:,
     achievements:,
     friendships:,
+    residence: None,
     rest_experience: 0,
     path_experience: character_support.no_path_experience,
     saved_at_unix_ms: saved_at_entry(),
@@ -506,6 +511,7 @@ fn loaded_after_rest(
   tradeskills tradeskills: List(store.HeldTradeskill),
   achievements achievements: List(store.HeldAchievement),
   friendships friendships: List(store.HeldFriendship),
+  residence residence: Option(store.HeldResidence),
   rest_experience rest_experience: Int,
   path_experience path_experience: store.PathExperience,
   saved_at_unix_ms saved_at_unix_ms: Int,
@@ -533,7 +539,7 @@ fn loaded_after_rest(
         tradeskills:,
         achievements:,
         friendships:,
-        residence: None,
+        residence:,
         rest_experience:,
         path_experience:,
         saved_at_unix_ms:,
@@ -685,9 +691,7 @@ pub fn rejoined(
   character played: character.State,
   entered entered: unit_state.State,
 ) -> #(character.State, unit_state.State, List(world_entry.Effect)) {
-  let Played(character: played, unit: entered, effects:, ..) =
-    played_in(rejoined_answer(character: played, entered:))
-  #(played, entered, effects)
+  rejoined_at(character: played, entered:, landing: landing_place())
 }
 
 /// What the rule makes of the map's answer to the Holocrypt's join of this player on the
@@ -696,29 +700,19 @@ pub fn rejoined_answer(
   character played: character.State,
   entered entered: unit_state.State,
 ) -> world_entry.Joined {
+  rejoined_answer_at(character: played, entered:, landing: landing_place())
+}
+
+/// What the rule makes of the map's answer to a move of this player on the committed rows to
+/// `landing`: the join a rejoin asks for, answered by the map as at a play.
+pub fn rejoined_answer_at(
+  character played: character.State,
+  entered entered: unit_state.State,
+  landing landing: Place,
+) -> world_entry.Joined {
   let tables = character_tables.shared()
   let character = played.loaded
-  let landing =
-    place_support.at(
-      world_id: 426,
-      world_zone_id: 648,
-      x: 4098.16015625,
-      y: -665.9780883789062,
-      z: -5165.10009765625,
-    )
-  let assert Ok(#(state, _)) =
-    world_entry.rejoining(
-      character: played,
-      moving: movement.is_moving(state: entered.movement),
-      place: landing,
-      health: None,
-      told: None,
-      connection: ConnectionId(1),
-      tables:,
-      visibility: dict.new(),
-      origin: origin(),
-    )
-    as "the character entered this world once, so the tables hold the rows its unit starts from"
+  let #(state, _) = rejoin_asked(character: played, entered:, landing:)
   joined_state_at(
     state:,
     tables:,
@@ -727,6 +721,118 @@ pub fn rejoined_answer(
     now: now(),
     address: 2,
   )
+}
+
+/// What a move of this player on the committed rows to `landing` asks: the join's state and its
+/// effects, the map of `landing`'s world and residence among them.
+pub fn rejoin_asked(
+  character played: character.State,
+  entered entered: unit_state.State,
+  landing landing: Place,
+) -> #(world_entry.State, List(world_entry.Effect)) {
+  let assert Ok(asked) =
+    world_entry.rejoining(
+      character: played,
+      moving: movement.is_moving(state: entered.movement),
+      place: landing,
+      health: None,
+      told: None,
+      connection: ConnectionId(1),
+      tables: character_tables.shared(),
+      visibility: dict.new(),
+      origin: origin(),
+    )
+    as "the character entered this world once, so the tables hold the rows its unit starts from"
+  asked
+}
+
+/// The player and the effects of a move of this player on the committed rows to `landing`.
+pub fn rejoined_at(
+  character played: character.State,
+  entered entered: unit_state.State,
+  landing landing: Place,
+) -> #(character.State, unit_state.State, List(world_entry.Effect)) {
+  let Played(character: played, unit: entered, effects:, ..) =
+    played_in(rejoined_answer_at(character: played, entered:, landing:))
+  #(played, entered, effects)
+}
+
+/// The place of WorldLocation2 row 17419, in World 1229 (the Skyplot), as the client's rows
+/// give it.
+pub fn skyplot_place() -> Place {
+  quest_plan_support.place_of(location_id: 17_419)
+}
+
+/// The place the tests' Holocrypt move lands at: in World 426, with WorldZone 648, which the
+/// other entry tests move to.
+pub fn landing_place() -> Place {
+  place_support.at(
+    world_id: 426,
+    world_zone_id: 648,
+    x: 4098.16015625,
+    y: -665.9780883789062,
+    z: -5165.10009765625,
+  )
+}
+
+/// What the store's answer to a play of a character saved at `place` that the store holds this
+/// residence for (`None` for none) leads to: the map is asked, or the play is refused.
+pub fn loaded_residing(
+  tables tables: table_store.Tables,
+  character saved: Character,
+  place place: Place,
+  residence residence: Option(store.HeldResidence),
+) -> #(world_entry.State, world_entry.Loaded) {
+  let character = Character(..saved, place: Some(place))
+  loaded_after_rest(
+    tables:,
+    character:,
+    items: novice_items(character:),
+    currencies: [],
+    reputations: [],
+    unset: [],
+    saved_health: None,
+    saved_experience: None,
+    quests: [],
+    action_sets: limited_action_set.rows(saved: limited_action_set.none()),
+    schematics: [],
+    visibility: dict.new(),
+    spawns: spawn_id.LoadedSpawns(ids: set.new()),
+    reward_tracks: [],
+    bind_point_id: 0,
+    account_currencies: [],
+    tradeskills: [],
+    achievements: [],
+    friendships: [],
+    residence:,
+    rest_experience: 0,
+    path_experience: character_support.no_path_experience,
+    saved_at_unix_ms: saved_at_entry(),
+    now: now(),
+  )
+}
+
+/// The play of a character saved at `place` that the store holds this residence for (`None` for
+/// none), on a server whose realm is `realm_id`: the entry's effects, in order, the character
+/// the entry builds and the unit it starts.
+pub fn entry_residing(
+  tables tables: table_store.Tables,
+  character saved: Character,
+  place place: Place,
+  residence residence: Option(store.HeldResidence),
+  realm_id realm_id: Int,
+) -> #(List(world_entry.Effect), character.State, unit_state.State) {
+  let character = Character(..saved, place: Some(place))
+  let #(_, loaded) = loaded_residing(tables:, character:, place:, residence:)
+  let Played(character: played, unit:, effects:, ..) =
+    played_in(joined_after_the_load_in_realm(
+      tables:,
+      character:,
+      loaded:,
+      place:,
+      realm_id:,
+    ))
+  #(effects, played, unit)
 }
 
 /// `entry` with the character the entry builds beside the unit.
@@ -930,6 +1036,7 @@ fn entry_with_stored_rows(
       tables:,
       character:,
       loaded:,
+      place: join_place(),
       realm_id:,
     ))
   #(effects, played, unit)
@@ -982,6 +1089,7 @@ fn loaded_after_pools(
     tradeskills: [],
     achievements: [],
     friendships: [],
+    residence: None,
     rest_experience:,
     path_experience:,
     saved_at_unix_ms:,
@@ -1244,14 +1352,21 @@ fn joined_after_the_load(
   character character: Character,
   loaded loaded: world_entry.Loaded,
 ) -> world_entry.Joined {
-  joined_after_the_load_in_realm(tables:, character:, loaded:, realm_id: 1)
+  joined_after_the_load_in_realm(
+    tables:,
+    character:,
+    loaded:,
+    place: join_place(),
+    realm_id: 1,
+  )
 }
 
-/// `joined_after_the_load` on a server whose realm is `realm_id`.
+/// `joined_after_the_load` at `place` on a server whose realm is `realm_id`.
 fn joined_after_the_load_in_realm(
   tables tables: table_store.Tables,
   character character: Character,
   loaded loaded: world_entry.Loaded,
+  place place: Place,
   realm_id realm_id: Int,
 ) -> world_entry.Joined {
   let joining = case loaded {
@@ -1273,7 +1388,7 @@ fn joined_after_the_load_in_realm(
     state: joining,
     tables:,
     character:,
-    place: join_place(),
+    place:,
     now: now(),
     address: 1,
     realm_id:,
@@ -1491,6 +1606,42 @@ pub fn friendship_lists(
     message_id: friendship_list.message_id,
     decode: friendship_list.decode,
     what: "friendship_list",
+  )
+}
+
+/// The `housing_basics` (0x010E) messages among the frames, decoded, in order.
+pub fn housing_basics_of(
+  frames frames: List(Frame),
+) -> List(housing_basics.HousingBasics) {
+  decoded_frames(
+    frames:,
+    message_id: housing_basics.message_id,
+    decode: housing_basics.decode,
+    what: "housing_basics",
+  )
+}
+
+/// The `housing_residences` (0x04DF) messages among the frames, decoded, in order.
+pub fn housing_residences_of(
+  frames frames: List(Frame),
+) -> List(housing_residences.HousingResidences) {
+  decoded_frames(
+    frames:,
+    message_id: housing_residences.message_id,
+    decode: housing_residences.decode,
+    what: "housing_residences",
+  )
+}
+
+/// The `housing_plots` (0x04E1) messages among the frames, decoded, in order.
+pub fn housing_plots_of(
+  frames frames: List(Frame),
+) -> List(housing_plots.HousingPlots) {
+  decoded_frames(
+    frames:,
+    message_id: housing_plots.message_id,
+    decode: housing_plots.decode,
+    what: "housing_plots",
   )
 }
 

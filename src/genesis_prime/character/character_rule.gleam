@@ -303,9 +303,13 @@ pub type Out {
   /// before it; always the last out of its step.
   RunCommand(command: dev_command.Command)
   /// A `!go` to `destination`, with the facts the unit read when it answered the probe the
-  /// command made: the host runs the command's checks against them. Always the last out of its
-  /// step.
-  Goes(destination: dev_command.Destination, facts: unit_facts.Facts)
+  /// command made and the residence the character holds: the host runs the command's checks
+  /// against them. Always the last out of its step.
+  Goes(
+    destination: dev_command.Destination,
+    facts: unit_facts.Facts,
+    residence: Option(store.HeldResidence),
+  )
   /// Start or cancel the item expiry timer, for the earliest moment a held item runs out.
   MovesItemExpiry(move: DeadlineTimer)
   /// Start the deadline of the pull numbered `request`: when it passes the host sends
@@ -4812,7 +4816,7 @@ fn faced(
         ..state,
         probing: list.filter(state.probing, fn(out) { out.probe != probe }),
       ),
-      [Goes(destination:, facts:)],
+      [Goes(destination:, facts:, residence: state.residence)],
     )
     True, Ok(character.Probing(trigger: character_message.Placed(text:), ..)) -> {
       let #(state, outs) =

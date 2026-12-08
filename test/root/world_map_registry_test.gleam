@@ -19,6 +19,7 @@
 //// Every wait is for an event, with a deadline a passing test never reaches.
 
 import character/world_entry_support
+import genesis_prime/character/residence/residence_map
 import genesis_prime/connection/connection as game_connection
 import genesis_prime/connection/state as connection_state
 import genesis_prime/data/message/disconnect_reason.{LostUserServer}
@@ -303,6 +304,80 @@ pub fn concurrent_finds_for_one_map_start_it_once_test() -> Nil {
     })
   assert list.unique(found) |> list.length == 1
     as "one actor serialises the finds, so two connections that enter a map at once never start it twice"
+}
+
+/// The map a character holding residence `residence_id` of the Skyplot property joins.
+fn map_of_residence(residence residence_id: Int) -> MapId {
+  residence_map.map_of(
+    place: world_entry_support.skyplot_place(),
+    residence: Some(store.HeldResidence(
+      residence_id:,
+      housing_property_info_id: 35,
+    )),
+  )
+}
+
+pub fn the_registry_starts_one_map_per_residence_and_finds_only_started_ones_test() -> Nil {
+  use <- owned_test.run(30_000)
+  // The registry keys a map by its whole `MapId`, so the maps of two residences of World 1229
+  // are two runs of their own (the module doc: one map per `MapId`), and a find that never
+  // starts finds none that was not started.
+  let time = driven_time.new()
+  let world = start_driven_world(time:)
+  assert map_of_residence(residence: 1) == MapId(world_id: 1229, instance: 1)
+    && map_of_residence(residence: 2) == MapId(world_id: 1229, instance: 2)
+    && map_of_residence(residence: 3) == MapId(world_id: 1229, instance: 3)
+    as "the instance is the residence id, in the Skyplot's world"
+  assert found_run(world:, map: map_of_residence(residence: 3), incarnation: 1)
+    == Error(world_map_registry.NotFound)
+    as "find never starts a map: none runs"
+  let first = started(world, map_of_residence(residence: 1))
+  let second = started(world, map_of_residence(residence: 2))
+  assert first.pid != second.pid && first.incarnation != second.incarnation
+    as "the second residence's map is a process of its own, with its own incarnation"
+  assert started(world, map_of_residence(residence: 1)) == first
+    as "a second find of the first residence's map finds the run: it is not started twice"
+  assert found_run(
+      world:,
+      map: map_of_residence(residence: 1),
+      incarnation: first.incarnation,
+    )
+    == Ok(first)
+    as "find answers the run of the first residence's map"
+  assert found_run(
+      world:,
+      map: map_of_residence(residence: 2),
+      incarnation: second.incarnation,
+    )
+    == Ok(second)
+    as "and the run of the second residence's"
+  assert found_run(
+      world:,
+      map: map_of_residence(residence: 2),
+      incarnation: first.incarnation,
+    )
+    == Error(world_map_registry.NotFound)
+    as "a run is found by its own map: the first run's incarnation is not the second map's"
+  list.each([first.incarnation, second.incarnation], fn(incarnation) {
+    assert found_run(world:, map: map_of_residence(residence: 3), incarnation:)
+      == Error(world_map_registry.NotFound)
+      as "a residence whose map was never started is not found, and the finds before did not start it"
+  })
+  assert world_map_registry.running(
+      world.maps,
+      deadline_ms: ask_support.deadline_far_beyond_the_tests_deadline(),
+    )
+    == Ok([
+      world_map_registry.RunningMap(
+        map: map_of_residence(residence: 1),
+        process: first,
+      ),
+      world_map_registry.RunningMap(
+        map: map_of_residence(residence: 2),
+        process: second,
+      ),
+    ])
+    as "Maps lists the two maps of the residences that were started, and no third"
 }
 
 pub fn a_map_that_ended_is_started_again_with_a_new_incarnation_and_the_old_run_is_not_found_test() -> Nil {

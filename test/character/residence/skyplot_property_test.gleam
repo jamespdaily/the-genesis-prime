@@ -12,6 +12,7 @@
 //// - CLAUDE.md: a table row the server reads and the client holds is required, so a load whose
 ////   tables lack the property fails.
 
+import genesis_prime/character/residence/residence_map
 import genesis_prime/character/residence/skyplot_property.{Skyplot}
 import genesis_prime/data/table/housing_map_info
 import genesis_prime/data/table/housing_neighborhood_info
@@ -50,6 +51,9 @@ pub fn the_settled_property_is_35_in_map_1_on_housing_world_1229_test() -> Nil {
   assert skyplot_property.skyplot(tables:)
     == Skyplot(property_id: 35, map_info_id: 1, world_id: 1229)
     as "the load finds the property, its map and its world from the rows above"
+  assert residence_map.skyplot_world_id
+    == skyplot_property.skyplot(tables:).world_id
+    as "the residence map names the Skyplot's world by the id the tables hold"
 }
 
 pub fn both_factions_reach_map_1_with_no_primary_map_test() -> Nil {
