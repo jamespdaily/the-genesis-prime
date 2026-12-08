@@ -639,6 +639,7 @@ pub fn select_rows_3_test() -> Nil {
         friendships: [],
         residence: None,
         rest_experience: 0,
+        path_experience: character_support.no_path_experience,
         saved_at_unix_ms: world_entry_support.saved_at_entry(),
       ),
       tables:,

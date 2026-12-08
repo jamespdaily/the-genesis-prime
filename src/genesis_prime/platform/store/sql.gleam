@@ -1306,6 +1306,10 @@ pub type LoadCharacterRow {
     experience: Option(Int),
     bind_point_id: Int,
     rest_experience: Int,
+    soldier_experience: Int,
+    settler_experience: Int,
+    scientist_experience: Int,
+    explorer_experience: Int,
     saved_at_unix_ms: Int,
   )
 }
@@ -1313,7 +1317,7 @@ pub type LoadCharacterRow {
 /// The account's character with this id, as the world's entry needs it: the
 /// same columns as the list, with the saved place and the saved health and
 /// experience (NULL when none was saved) and the bind point (0 when none was set, migration
-/// 0061), the rested pool and the time of the last save in Unix milliseconds
+/// 0061), the rested pool, the experience on each of the four paths (migration 0076) and the time of the last save in Unix milliseconds
 /// (`saved_at_unix_ms`, the whole milliseconds of `last_saved_at`, which the create
 /// and a save write from the time they are given: the entry works out the time away
 /// from its own recorded clock and this time, so the database's clock enters it only
@@ -1361,7 +1365,11 @@ pub fn load_character(
     use experience <- decode.field(22, decode.optional(decode.int))
     use bind_point_id <- decode.field(23, decode.int)
     use rest_experience <- decode.field(24, decode.int)
-    use saved_at_unix_ms <- decode.field(25, decode.int)
+    use soldier_experience <- decode.field(25, decode.int)
+    use settler_experience <- decode.field(26, decode.int)
+    use scientist_experience <- decode.field(27, decode.int)
+    use explorer_experience <- decode.field(28, decode.int)
+    use saved_at_unix_ms <- decode.field(29, decode.int)
     decode.success(LoadCharacterRow(
       character_id:,
       session_epoch:,
@@ -1388,6 +1396,10 @@ pub fn load_character(
       experience:,
       bind_point_id:,
       rest_experience:,
+      soldier_experience:,
+      settler_experience:,
+      scientist_experience:,
+      explorer_experience:,
       saved_at_unix_ms:,
     ))
   }
@@ -1395,7 +1407,7 @@ pub fn load_character(
   "-- The account's character with this id, as the world's entry needs it: the
 -- same columns as the list, with the saved place and the saved health and
 -- experience (NULL when none was saved) and the bind point (0 when none was set, migration
--- 0061), the rested pool and the time of the last save in Unix milliseconds
+-- 0061), the rested pool, the experience on each of the four paths (migration 0076) and the time of the last save in Unix milliseconds
 -- (`saved_at_unix_ms`, the whole milliseconds of `last_saved_at`, which the create
 -- and a save write from the time they are given: the entry works out the time away
 -- from its own recorded clock and this time, so the database's clock enters it only
@@ -1437,6 +1449,10 @@ returning
   experience,
   bind_point_id,
   rest_experience,
+  soldier_experience,
+  settler_experience,
+  scientist_experience,
+  explorer_experience,
   floor(extract(epoch from last_saved_at) * 1000)::bigint as saved_at_unix_ms;
 "
   |> pog.query
@@ -3021,6 +3037,10 @@ pub type SavePlaceRow {
 /// its own); the same write sets `last_saved_at` to $22, the time of the save in
 /// Unix milliseconds that the caller gives (its recorded clock, never the
 /// database's), which load_character.sql answers back to the millisecond. The
+/// experience on the four paths is $23 (Soldier), $24 (Settler), $25 (Scientist) and
+/// $26 (Explorer), bigint so that a value from -2^63 to 2^63 - 1 outside the column's check
+/// is refused by the check, not wrapped by the driver as an integer would be (migration
+/// 0076). The
 /// time is added to the epoch as a text interval, so it is whole-number arithmetic
 /// with no float. The health is $13 when $14 is true, and NULL (nothing saved: the
 /// next entry is alive at full health) when it is false, since
@@ -3106,6 +3126,10 @@ pub fn save_place(
   arg_20: Json,
   arg_21: Int,
   arg_22: Int,
+  arg_23: Int,
+  arg_24: Int,
+  arg_25: Int,
+  arg_26: Int,
 ) -> Result(pog.Returned(SavePlaceRow), pog.QueryError) {
   let decoder = {
     use character_id <- decode.field(0, decode.int)
@@ -3119,6 +3143,10 @@ pub fn save_place(
 -- its own); the same write sets `last_saved_at` to $22, the time of the save in
 -- Unix milliseconds that the caller gives (its recorded clock, never the
 -- database's), which load_character.sql answers back to the millisecond. The
+-- experience on the four paths is $23 (Soldier), $24 (Settler), $25 (Scientist) and
+-- $26 (Explorer), bigint so that a value from -2^63 to 2^63 - 1 outside the column's check
+-- is refused by the check, not wrapped by the driver as an integer would be (migration
+-- 0076). The
 -- time is added to the epoch as a text interval, so it is whole-number arithmetic
 -- with no float. The health is $13 when $14 is true, and NULL (nothing saved: the
 -- next entry is alive at full health) when it is false, since
@@ -3192,6 +3220,10 @@ with saved as (
     experience = $15::int,
     level = $16::int,
     rest_experience = $21::int,
+    soldier_experience = $23::bigint,
+    settler_experience = $24::bigint,
+    scientist_experience = $25::bigint,
+    explorer_experience = $26::bigint,
     last_saved_at = 'epoch'::timestamptz + ($22::bigint::text || ' milliseconds')::interval
   where character_id = $1 and account_id = $2 and session_epoch = $3
     and save_sequence < $12
@@ -3414,6 +3446,10 @@ select character_id from saved;
   |> pog.parameter(pog.text(json.to_string(arg_20)))
   |> pog.parameter(pog.int(arg_21))
   |> pog.parameter(pog.int(arg_22))
+  |> pog.parameter(pog.int(arg_23))
+  |> pog.parameter(pog.int(arg_24))
+  |> pog.parameter(pog.int(arg_25))
+  |> pog.parameter(pog.int(arg_26))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }
