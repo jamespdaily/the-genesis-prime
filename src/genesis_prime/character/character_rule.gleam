@@ -2526,7 +2526,7 @@ fn achievements_earned(
     held: state.achievements,
     quest_id: turn_in.quest_id,
     asker: asker_of(state: after, rules:, place: facts.place),
-    now_unix_ms: step.unix_milliseconds(now:),
+    now_filetime: now.filetime,
   )
 }
 
