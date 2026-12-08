@@ -13974,10 +13974,9 @@ grade = "fairly sure"
 gap = "Whether creature 73419 is spawned in World 3460 was not checked against the world database. The SummonMount effect's client class and its dataBits03 62426 and dataBits04 8581 are not decoded. By Spell4Effects.effectType.26 the client does nothing for the Proxy itself, so the server must send 85563's cast for its effects to show."
 
 ["Faction2.166"]
-statement = "Faction2 166 is the Dominion (name text 15765 'Dominion') and 167 the Exiles (15767 'Exiles'), both children of 165. Prerequisite 19 (type 250, comparison 1, value 167: base faction is 167) therefore passes for an Exile; it gates the 'EXILE' mount displays 74781 to 74784."
-proof = "`gleam run -m tools/table_rows -- Faction2 166 167` (localizedTextIdName 15765 and 15767, faction2IdParent 165); `python3.13 -I .claude/skills/decoding-the-client/scripts/client_files.py text 15765 15767`; `-- Prerequisite 19`; Prerequisite.prerequisiteTypeId.250 for the test."
-grade = "fairly sure"
-gap = "Dominion and Exiles rest on the rows' name texts; no client code that ties a Faction2 id to the side a player chooses at creation was read."
+statement = "Faction2 166 is the Dominion (name text 15765 'Dominion') and 167 the Exiles (15767 'Exiles'), both children of 165. Prerequisite 19 (type 250, comparison 1, value 167: base faction is 167) therefore passes for an Exile; it gates the 'EXILE' mount displays 74781 to 74784. The client's code gives the player's side the same ids: its Lua faction enums set Dominion to 166 and Exile to 167 (record Unit.CodeEnumFaction)."
+proof = "`gleam run -m tools/table_rows -- Faction2 166 167` (localizedTextIdName 15765 and 15767, faction2IdParent 165); `python3.13 -I .claude/skills/decoding-the-client/scripts/client_files.py text 15765 15767`; `-- Prerequisite 19`; Prerequisite.prerequisiteTypeId.250 for the test. The side ids: 0x14064917a movabs rcx, 0x4064c00000000000 (166.0) after 'DominionPlayer' and 0x1406491d5 movabs rcx, 0x4064e00000000000 (167.0) after 'ExilesPlayer' in 0x1406481d0 (record Unit.CodeEnumFaction)."
+grade = "sure"
 
 ["0x1403d6a10"]
 name = "CheckItemSellable"
@@ -19495,16 +19494,17 @@ gap = "Read from the decompile, not run. The second loop's early stop on objecti
 name = "BuildVirtualItemList"
 
 ["0x1405b19b0"]
-statement = "HousingResidencesReady, CheckWorldLoaded's stage-3 test for World types 2, 5, 7 and 8 (mask 0x1a4). It returns 1 (not ready, loading stays) when the client's residence list is empty, or when any residence has: decor messages remaining not 0; no parts array; part count 0; the first part's build state 0; or any part whose state is not 0, 4 or 5 (test `s != 0 && 1 < s-4`). It checks every residence in the list, not only the current world's."
-proof = "Saved C 0x1405b19b0.c (8eb22adb6de47956) and 0x1403e8000.c (8eb22adb6de47956), the stage-3 call under mask 0x1a4. Offsets: residence list 0x140c7dfc0..0x140c7dfc8; decor messages remaining at entry offset 0x1f4; parts array 0xe8 (null test); part count 0x110; part build state 0xb8."
+statement = "HousingResidencesReady, CheckWorldLoaded's stage 3 test for World.type 2, 5, 7 or 8. It returns 0 (ready) when every residence in the list passes: its decor messages left is 0; its plot array is present and its plot count is at least 1; the first plot in 0x4e1 message order has build state 4 or 5; and every plot's state is 0, 4 or 5. The function itself returns 0 for an empty list; its caller, CheckWorldLoaded, treats an empty list as not loaded before it calls this. So a house plot (message plot 0) with plug 0 stays at state 0 and holds the loading screen forever. It checks every residence in the list, not only the current world's."
+proof = "Saved C 0x1405b19b0.c (8eb22adb6de47956): `if (*(int*)(e+500)!=0 || parts==0 || count==0 || *(int*)(parts+0xb8)==0) return 1;` then per plot `if (s!=0 && 1 < s-4U) return 1;`. +0x1f4 starts at 0 in the constructor 0x1405a9f40 and is written by the 0x4de handler 0x1404baad0 (`e+500 = param_2[1]`). Plot index = message order (0x1405ada30). Caller: stage 3 of 0x1403e8000.c (8eb22adb6de47956) returns not loaded for an empty list before it calls this function, and for any non-zero answer. Residence offsets: decor messages left +0x1f4, plot array +0xe8, plot count +0x110."
 grade = "fairly sure"
-gap = "Read from the decompile, not run. That an empty list counts as not ready rests on my earlier read; a recording of a Skyplot entry would settle it."
+gap = "Read from the saved C, not run. That index 0 must be the house plot comes from bezgelor and the plot table (plot 165, index 0); the test itself reads array slot 0, whatever it holds."
+name = "HousingResidencesReady"
 
 ["0x140c7dfb0"]
-statement = "The client's residence store. a vector of residence-entry pointers, the player's own residence, the community residence, and a hash keyed by HousingPropertyInfo.worldZoneId. The housing manager points here. An entry (0x1f8 bytes, built by 0x1405a9f40) holds a copy of the 0xb0-byte 0x4df record, the house plot (the property's HousingPlotInfo with housingPropertyPlotIndex 0 and plotType 42, 52 or 54), the parts (0xc0 bytes each), the ownership state and the decor messages remaining. 0x1405a9f40 zeroes the ownership state and the decor count. Only the 0x4df remove flag (0x1405b0f50) and teardown 0x140012c10 (slot 6 of game class 0x140b55100) empty the list, so it survives 0xad and world loads."
-proof = "Saved C 0x1405a9f40.c (8eb22adb6de47956) line 56 `param_1[0x3e] = 0` (8-byte slots, so 0x1f0..0x1f7) and line 148 (mask); 0x1405b0f50.c (2580df99bb1ce2aa); 0x140012c10.c (8eb22adb6de47956). Offsets: vector at store 0x10/0x18/0x20 (begin 0x140c7dfc0, end 0x140c7dfc8); own residence 0x28; community residence 0x30; hash 0x38..0x58; the manager DAT_140c659f0+0x338 points here; in an entry: record copy at 8, house plot 0xb8 (plot-type mask 0x50040000000000), parts 0xe8, part count 0x110, ownership state 0x1f0, decor remaining 0x1f4; 0x1405a9f40 zeroes 0x1f0..0x1f7."
+statement = "The client's residence store. a vector of residence-entry pointers, the player's own residence, the community residence, and a hash keyed by HousingPropertyInfo.worldZoneId. The housing manager points here. An entry (0x1f8 bytes, built by 0x1405a9f40) holds a copy of the 0xb0-byte 0x4df record, the house plot (the property's HousingPlotInfo with housingPropertyPlotIndex 0 and plotType 42, 52 or 54), the parts (0xc0 bytes each), the ownership state and the decor messages remaining. 0x1405a9f40 zeroes the ownership state and the decor count. The 0x4df remove flag (0x1405b0f50) drops one entry. ClearHousingState (0x1404b4ae0) empties the whole store; HandleMessage00ADInWorld (0x1403b6de0), teardown 0x140012c10 (slot 6 of game class 0x140b55100) and 0x1403e3350 call it, so an in-world 0xad empties the store."
+proof = "Saved C 0x1405a9f40.c (8eb22adb6de47956) line 56 `param_1[0x3e] = 0` (8-byte slots, so 0x1f0..0x1f7) and line 148 (mask); 0x1405b0f50.c (2580df99bb1ce2aa); 0x140012c10.c (8eb22adb6de47956) line 125, 0x1403b6de0.c (27b5bfedf49d718d) line 67 and 0x1403e3350.c line 93 call 0x1404b4ae0, whose line 26 calls 0x1405b0ec0 on the manager's 0x338; 0x1405b0ec0.c (8eb22adb6de47956) frees every entry and zeroes the own and community pointers. Offsets: vector at store 0x10/0x18/0x20 (begin 0x140c7dfc0, end 0x140c7dfc8); own residence 0x28; community residence 0x30; hash 0x38..0x58; the manager DAT_140c659f0+0x338 points here; in an entry: record copy at 8, house plot 0xb8 (plot-type mask 0x50040000000000), parts 0xe8, part count 0x110, ownership state 0x1f0, decor remaining 0x1f4; 0x1405a9f40 zeroes 0x1f0..0x1f7."
 grade = "fairly sure"
-gap = "A search of the saved C for writers of 0x140c7dfc0 found only these two emptying paths; functions not yet saved are not covered."
+gap = "The emptying paths were found by a search of the saved C for writers of 0x140c7dfc0 and for callers of 0x1404b4ae0; functions not yet saved are not covered. Caller 0x1403e3350 is not identified."
 
 ["0x1405b1510"]
 statement = "CurrentResidence: the community residence if set; else the residence matching the controlled unit's zone (via 0x1405b16c0) or socket (via 0x1405b15c0, which matches part HousingPlotInfo.worldSocketId); else the player's own residence, unless a residence of type 5 exists."
@@ -19552,10 +19552,10 @@ grade = "fairly sure"
 gap = "What AllocateMessageSpace returns for 0 bytes is not read; that settles whether count 0 is refused or reads garbage. The 0x68-byte decor layout (reader 0x14009d350) is not decoded."
 
 ["opcode.0x10e"]
-statement = "Message 0x10e, world server to client: housing basics. Residence id 64, a second 64-bit id (community residence per bezgelor), privacy 32. Handler 0x1403cd6d0 stores game 0x7508, 0x7510 and 0x7518. A change in privacy bit 0 raises HousingPrivacyUpdated; it always raises HousingBasicsUpdated. It is not read by the stage-3 test. Game 0x7508 != 0 is HousingLib.IsResidenceOwner (0x140731aa0), which gates RecallFrame's House entry (RecallFrame.lua 104, 197, 241). The House shortcut refresh 0x14077f8d0 also clears its spell when 0x7508 is 0."
-proof = "Saved C 0x14006c290.c (c46bd29540ae9b90) line 504: id 0x10e, record 0x18, reader 0x14008e610 (8eb22adb6de47956). Handler 0x1403cd6d0.c (2580df99bb1ce2aa), case 0x1403ef89a. 0x140731aa0.c (8eb22adb6de47956). ~/.genesis-prime/client-files/UI/RecallFrame/RecallFrame.lua."
+statement = "Message 0x10e, world server to client: housing basics. residence id (64), a second 64-bit id, privacy bits (32); stored at game 0x7508, 0x7510, 0x7518. 0x7508 is the player's own residence id. It is paired with the player's realm at game 0x7500 (the player unit's 0x1a0, set by 0x19b) and matched against the 0x4df record's realm and id. Uses: the own residence's name (0x1405b0240), renaming it (0x1404b6d00), the 0x52b send (0x1404b6b90), IsResidenceOwner (0x140731aa0), the House recall shortcut (0x14077f8d0) and a has-a-residence test (0x1404a11e0). 0x7510 has no reader: only the handler, the game reset 0x1403e1400 and the residence-removal clear in 0x1405b0f50 touch it. 0x7518 is read by GetResidencePrivacyLevel; a change in bit 0 raises HousingPrivacyUpdated. For an owner on their own plot: the 0x4df residence id, any value for the second id (0 is safe), and privacy 0 (level 0). The handler always raises HousingBasicsUpdated. It is not read by the stage-3 test. Game 0x7508 != 0 is HousingLib.IsResidenceOwner, which gates RecallFrame's House entry (RecallFrame.lua 104, 197, 241); the House shortcut refresh 0x14077f8d0 also clears its spell when 0x7508 is 0."
+proof = "Saved C 0x14006c290.c (c46bd29540ae9b90) line 504: id 0x10e, record 0x18, reader 0x14008e610 (8eb22adb6de47956). Handler 0x1403cd6d0.c (2580df99bb1ce2aa), case 0x1403ef89a. 0x140731aa0.c (8eb22adb6de47956). ~/.genesis-prime/client-files/UI/RecallFrame/RecallFrame.lua. Saved C 0x1403cd6d0.c (2580df99bb1ce2aa), 0x1405b0240.c (13906f95d07bb7f9) lines 28-29, 0x1404b6d00.c and 0x1404b6b90.c (8eb22adb6de47956; SendWorldMessage 0x52b), 0x1403b5ad0.c HandleMessage019B line 33 (0x7500 = unit 0x1a0), 0x1405b0f50.c lines 162-165. Byte scan of .text for any [reg+disp32] access: 0x7508 in 9 functions, 0x7510 in 3 (0x1403cd6d0, 0x1403e1400, 0x1405b0f50), 0x7518 in 3 (0x1403cd6d0, 0x1405b0f50, 0x1406ad020)."
 grade = "fairly sure"
-gap = "The second 64-bit value's meaning is bezgelor's name only."
+gap = "The scan finds displacement forms only, not an access through a pointer set up earlier. The second id's meaning is bezgelor's name only; nothing in the client reads it."
 
 ["0x14077f8d0"]
 statement = "RefreshHouseRecallShortcut, the House (19) sibling of RefreshRecallShortcut. With no player (game 0x78 is 0) or no residence (game 0x7508 is 0) it clears the shortcut's spell (0xf0 = 0, 0xd0/0xd8 defaults) and stops. Otherwise, when the shortcut holds no spell, it sets GameFormula 778's dataint0, Spell4 38408 (base 22919, cast time 10000 ms, cooldown 169, global cooldown 100, prerequisite 37806, tag 6), then refreshes the usable state. Spell 38408 holds Spell4Effects 82307 (type 22, HousingTeleport) and 201794 (type 17). Pressing it casts through the ability bag as for the bind recall (lua.RecallFrame.RecallActionBtn): the client sends 0x4db or 0x9a and waits for 0x7fd."
@@ -19565,8 +19565,8 @@ gap = "That 0x14077f8d0 is the shortcut for GCBar 19 is inferred from its 0x7508
 name = "RefreshHouseRecallShortcut"
 
 ["opcode.0x52e"]
-statement = "Message 0x52e, client to world server: take me home, with an empty body (size 1, SizeEmptyBody/WriteEmptyBody). Sent only by HousingLib.RequestTakeMeHome (0x140736370), and only when the controlled unit's type is 20 (player). In the stock UI its only caller is HousingRemodel:OnTeleportHomeBtn (the Remodel panel's Teleport Home button, HousingRemodel.xml:580). The client has no world case for 0x52e and waits for no reply; the move is all the server's (0xad)."
-proof = "Saved C 0x14006c290.c (c46bd29540ae9b90) line 914: `(puVar1,0x52e,1,SizeEmptyBody,WriteEmptyBody,0,0)`. 0x140736370.c (8eb22adb6de47956). Unit type 20: record 0x1403d9340. ~/.genesis-prime/client-files/UI/Housing/HousingRemodel.lua:2398-2399. No case for 0x52e in jump table 0x1403f1344 (scratch world_cases.py). Unit type at offset 0x80."
+statement = "Message 0x52e, client to world server: take me home, with an empty body (size 1, SizeEmptyBody/WriteEmptyBody). Sent only by HousingLib.RequestTakeMeHome (0x140736370), and only when the player unit (game 0x78, not the controlled unit at 0x6490) exists and its unit type is 20 (player). In the stock UI its only caller is HousingRemodel:OnTeleportHomeBtn (the Remodel panel's Teleport Home button, HousingRemodel.xml:580). The client has no world case for 0x52e and waits for no reply; the move is all the server's (0xad)."
+proof = "Saved C 0x14006c290.c (c46bd29540ae9b90) line 914: `(puVar1,0x52e,1,SizeEmptyBody,WriteEmptyBody,0,0)`. 0x140736370.c (8eb22adb6de47956): 0x14073637b mov rax, qword ptr [rcx + 0x78] reads the player from the game object 0x140c65898, and 0x140736384 cmp dword ptr [rax + 0x80], 0x14 tests its unit type; the controlled unit is game 0x6490 (record 0x1403b6de0.resets). Unit type 20: record 0x1403d9340. ~/.genesis-prime/client-files/UI/Housing/HousingRemodel.lua:2398-2399. No case for 0x52e in jump table 0x1403f1344 (scratch world_cases.py). Unit type at offset 0x80."
 grade = "fairly sure"
 gap = "Read from the saved C, not run against a live client."
 
@@ -19575,6 +19575,155 @@ statement = "HousingLib.IsHousingWorld is true for World types 2, 5 and 7 only (
 proof = "Saved C 0x140731a20.c (8eb22adb6de47956); 0x1403e8000.c for 0x1a4. Registration table 0x140b747a0 (scratch lua_table.py, housinglib.txt)."
 grade = "fairly sure"
 gap = "Read from the saved C, not run against a live client."
+
+["opcode.0x533"]
+statement = "Message 0x533 (1331), world server to client: a residence's ownership state. Body: realm 14 bits, residence id 64 bits, state 32 bits. The handler finds the residence with that realm and id in the residence list (the list 0x4df fills). If none matches, the message does nothing. Otherwise it stores the state in the residence entry. ApplyResidenceRecord sets the same word to 2 for the player's own residence. State 1 or 2: the handler stores the property's HousingPropertyInfo.worldZoneId at game 0x74f4 and the house plot's socket at game 0x74f8, then raises HousingOwnershipRecieved. Any other state, when the residence is the current one (CurrentResidence): it raises HousingPanelControlClose and zeroes game 0x74f4 and 0x74f8. HousingLib.IsResidenceOwner, IsOnMyResidence and IsHousingWorld do not read the state. It gates HousingLib.SetEditMode (record 0x1404b59b0) and the shortcut refresh 0x140780500, and the 0x519 handler 0x1404bb790 reuses this handler. A residence from 0x4df for the player already has state 2, so Return Home on the player's own Skyplot does not need 0x533."
+proof = "Registration: saved C 0x14006c290.c (73a2c399c3faf4ef) line 910 `(puVar1,0x533,0x18,0,0,FUN_140086e70,0)`. Reader 0x140086e70.c (8eb22adb6de47956): ReadBits32 0xe at 0, ReadUint64 at 8, ReadBits32 0x20 at 0x10. Case 0x1403efea2 of HandleWorldMessage: 0x1403efeb2 mov rcx, [rax+0x338] (the residence container of DAT_140c659f0), 0x1403efebc call 0x1405b1800. Handler 0x1405b1800.c (73a2c399c3faf4ef): matches entry+8 (realm) and +0x10 (residence id), stores entry+0x1f0 = state, tests `state - 1U < 2`, writes game 0x74f4 from the HousingPropertyInfo row's +0x1c and 0x74f8, raises events. Other caller 0x1404bb790 at 0x1404bb9ec. Readers of entry+0x1f0 among the saved C files that name the container: 0x1404b59b0, 0x140780500 and 0x1405b1800. The other 9 files at that offset read a decor object's 0x1f0 (Decor events)."
+grade = "fairly sure"
+gap = "The meaning of states other than 2 (1 counts as owned too; 0 or 3+ as not) is not read from a writer; names are open. What FUN_14053adc0 refreshes is not read."
+
+["0x1405b1800"]
+statement = "Applies message 0x533 to the residence container: it sets the matching residence's ownership state and, for state 1 or 2, the owned-property zone and socket and the HousingOwnershipRecieved event. For any other state on the current residence it raises HousingPanelControlClose and clears the zone and socket. See opcode.0x533."
+proof = "Saved C 0x1405b1800.c (73a2c399c3faf4ef); case 0x1403efea2."
+grade = "fairly sure"
+gap = "As opcode.0x533."
+name = "HandleMessage0533"
+
+["opcode.0x536"]
+statement = "Message 0x536 (1334), world server to client: housing result. Body: realm 14 bits, a 64-bit id, a name (wide text), result 7 bits (0 to 127). The handler reads only the name and the result; the realm and the 64-bit id are not read. Code 0 is HousingResult_Success and has no special case. What the client does by code: 12, 13, 44 raise HousingNeighborInviteDeclined(name) and stop. 16 raises HousingNeighborInviteAccepted(name); with an empty name it also clears the pending invite at housing 0x158..0x168, and stops. 20 raises GenericError 103, then as 21. 21, 22, 24, 25, 28, 29, 30, 31, 42, 54 refresh the current residence (0x1405aaeb0), then raise HousingResult. 50, 53, 55 to 60 post a localized text on chat channel 2 and stop, with no HousingResult: 50 text 696974 (en-US 'Dreg White', which looks misnumbered), 53 769895 'All plots are currently occupied.', 55 770421 'Your residence is not placed in your Community.', 56 770420 'You are not in a Community.', 57 770426 'Community reservation successful.', 58 770427, 59 770428, 60 770452. 61 raises GenericError 174 and stops. Every other code raises HousingResult(name, code)."
+proof = "Registration 0x14006c290.c (73a2c399c3faf4ef) line 924 `(puVar1,0x536,0x20,0,0,FUN_14009efa0,0)`. Reader 0x14009efa0.c (8eb22adb6de47956): 0xe at 0, u64 at 8, ReadWideText at 0x10, 7 bits at 0x18. Case 0x1403eff7b calls 0x1404bb380. Handler 0x1404bb380.c (73a2c399c3faf4ef). Switch: `code - 12 < 0x32`, byte table 0x1404bb754, offset table 0x1404bb71c, read from the client file (scratch hcd/scripts/jt.py): the groups listed, all others to 0x1404bb6e1/0x1404bb6e5 (HousingResult). Text ids by listing 0x1404bb4de mov edx, 0xa9e8e etc.; texts by client_files.py text. 0x140003890 calls RaiseChatMessage with channel 2; 0x1403cc530 raises GenericError (code 1..174)."
+grade = "fairly sure"
+gap = "The realm, the 64-bit id and the name's meaning per code are open (the name feeds the neighbour events and HousingAlerts' complex strings). The name of chat channel 2 is not read."
+
+["World.chunkBounds"]
+statement = "World.chunkBounds00..03 (row offsets 0x28, 0x2c, 0x30, 0x34) give the rectangle of 32-unit terrain chunks a plug world supplies: minimum x chunk, minimum z chunk, end x chunk, end z chunk; plugAverageHeight (0x38) is the plug's reference height. A chunk c starts at world coordinate c*32 - 32768. The HousingPlugs00 plug worlds hold 2 by 2 chunk boxes (1371: 231,103,233,105; 3281: 359,327,361,329), so the end values are exclusive. No reader of the current world's own bounds was found, so a world's entry position is not tested against them."
+proof = "Readers 0x1403dc9f0 and 0x14043e6d0 (records below). Constants from the exe: 0x140b7b490 = 2048.0, 0x140b7ac50 = 0.5, 0x140b7b4b0 = 65536.0. `table_rows -- World 1229, 1371, 3281`. Search: saved C files that call the World row getter and read row +0x28..+0x34: only those two."
+grade = "fairly sure"
+gap = "That the end is exclusive is inferred from the 2-chunk widths of the 2x2 plug worlds; world asset slot 0xd0, which takes the box, was not read. The absence of a current-world reader rests on a saved C grep only."
+
+["0x1403dc9f0"]
+statement = "Loads a plug world into a housing socket: given the socket and a plug World id, it does nothing (returns 1) when the World row's box is empty (chunkBounds02 == 00 or 03 == 01); otherwise it hands the world asset the four chunkBounds and plugAverageHeight (world asset slot 0xd0)."
+proof = "Saved C 0x1403dc9f0.c (8eb22adb6de47956): `if (row+0x30==row+0x28 || row+0x34==row+0x2c) return 1;` then a call through the asset's slot 0xd0 with &row+0x28 and row+0x38."
+grade = "fairly sure"
+gap = "Read from the saved C, not run; slot 0xd0 not read."
+name = "PlugWorldLoad"
+
+["0x14043e6d0"]
+statement = "Gives a WorldLocation2's position in the current world. When the location's world is the current world it returns the stored position unchanged. Otherwise, through the location's housing socket (the socket's world, chunk x, chunk z and height), x = (socketChunkX/2048 - 0.5)*65536 - (chunkBounds00/2048 - 0.5)*65536 + loc.x, the same for z with chunkBounds01, and y = (socketHeight - plugAverageHeight)*0.12500381 + loc.y."
+proof = "Saved C 0x14043e6d0.c (8eb22adb6de47956); socket lookup FUN_14024c200. Constants read from the exe: 0x140b7b490 2048.0, 0x140b7ac50 0.5, 0x140b7b4b0 65536.0, 0x140c44f78 0.12500381. Socket offsets: world +4, chunk x +8, chunk z +0xc, height +0x18."
+grade = "fairly sure"
+gap = "Read from the saved C, not run."
+name = "WorldLocation2Position"
+
+["WorldLocation2.17419"]
+statement = "HousingPropertyInfo 35's entry point, WorldLocation2 17419 (1573.51, -707.93, 1322.66) in world 1229, lies at chunk x 1073.2 and chunk z 1065.3: inside world 1229's chunkBounds [1024, 1100) on both axes (world x and z 0 to 2432). chunkBounds sets no limit on y. World 1229 is the current world on entry, so 0x14043e6d0 returns the position unchanged."
+proof = "`table_rows -- HousingPropertyInfo 35` (worldId 1229, worldLocation2Id 17419, worldZoneId 1136); `table_rows -- World 1229` (chunkBounds 1024, 1024, 1100, 1100; type 5). Chunk = (coordinate + 32768) / 32."
+grade = "fairly sure"
+gap = "Rests on World.chunkBounds' reading of the end as exclusive, which does not matter here: 1073 and 1065 are well inside."
+
+["Residence.type"]
+statement = "The 0x4df record's 14-bit type. 5 = the community residence: IsOnMyCommunity 0x140731b30, IsMyResidenceOnCommunity 0x140731be0, the community's free plots 0x1405b1a30, and CurrentResidence 0x1405b1510, which returns 0 (no residence) instead of the player's own when a type-5 residence exists and the unit's zone and socket match none. 2 = a residence that takes contributions: 0x14039d660 finds the type-2 residence on the unit's socket, sends 0x525 and raises HousingContributionsOpen. 3 skips the distance and position logic in 0x1405aff90 and 0x1405b0840. Whether a residence is the player's own is decided by owner id and realm (ApplyResidenceRecord), not by type. So the player's own residence must be 0, 1 or 4, which no client test tells apart."
+proof = "Saved C 0x140731b30.c, 0x140731be0.c, 0x1405b1a30.c, 0x1405b1510.c (73a2c399c3faf4ef), 0x14039d660.c, 0x1405aff90.c, 0x1405b0840.c, 0x1405b0f50.c (2580df99bb1ce2aa). The other hits for +0x30 == 0 or 1 (0x140729e50, 0x14072a8f0, 0x140760xxx) are UI window objects, not residences. The type sits at residence entry +0x30."
+grade = "fairly sure"
+gap = "Which of 0, 1 and 4 retail sent is not in the client. bezgelor sends 1 by default (housing_packets.ex, `Map.get(r, :type, 1)`), unmarked: take it as this project's guess."
+
+["Plot.buildState"]
+statement = "A plot's build state after 0x4e1. On first fill (0x1405ada30) every part starts at 0, and a plug other than 0 moves 0 or 1 to 2 (0x1405a9920). Then, for each plot, SetPlotBuildState 0x1405a9a00 does nothing unless the plug has a HousingPlugItem row and that row's housingBuildId has a HousingBuild row. With both, the message's build-state field of 4 gives 4 when the plot is the residence's house plot, and the refresh 0x1405abf80 then turns it to 5 (0x1405a9980); a non-house plot gets 5. Any other value gives 3 (building), which fails the readiness test. The 0x4e1 stage, bonus, start time and upkeep values are only stored."
+proof = "Saved C 0x1404baf60.c (73a2c399c3faf4ef): `SetPlotBuildState(part, msg+0x44, msg+0x40 == 4)`. 0x1405ada30.c (8eb22adb6de47956), 0x1405a9a00.c (73a2c399c3faf4ef; lookups FUN_140206c60 and FUN_140206820 of plug row +0x7c), 0x1405a9920.c (2580df99bb1ce2aa), 0x1405a9980.c, 0x1405ad480.c (2 or 3 to 3). Offsets: the state is at +0xb8 of the plot's 0xc0-byte part; the build-state field is msg+0x40; the house plot is at +0xb8 of the residence; the stored values are at part +0x20, +0x30, +0x10 and the raw copy at +0xf8."
+grade = "fairly sure"
+gap = "Not run. Two more writers of part +0xb8, 0x1405bee80 and 0x140725cf0, were not read."
+
+["0x1405a9f40"]
+statement = "Residence constructor: copies the 0xb0-byte 0x4df record to entry +8, zeroes the decor messages left, and sets the house plot to the first HousingPlotInfo row with the residence's property, housingPropertyPlotIndex 0 and plotType 42, 50 or 52. For HousingPropertyInfo 35 that is plot 165 (socket 1159, type 42)."
+proof = "Saved C 0x1405a9f40.c (8eb22adb6de47956): memcpy 0xb0, param_1[0x3e] = 0, plot type mask 0x50040000000000. `table_rows -- HousingPlotInfo` property 35: 165 (1159, 42, 0), 166 (1160, 2, 1), 167..170 (1161..1164, 1, 2..5), 554 (1852, 2, 6), every default plug 0. Offsets: decor messages left +0x1f4, house plot +0xb8."
+grade = "fairly sure"
+gap = "Read from the saved C, not run."
+name = "ResidenceConstructor"
+
+["HousingPlugItem.531"]
+statement = "Plug 531 has a HousingBuild row (3, 'Private 2x2 Generic'), so with the build-state field 4 on plot 165 it reaches state 4, then 5, and passes the readiness test. Its plot type is 43, and SetPlotBuildState does not compare it with the plot's type (42). Plugs 108 to 112 (plot type 42, build 3) would pass too. bezgelor puts 531 'Construction Yard' on plot 0 with state 4 and plug 0, state 0 on the default-plug-0 plots."
+proof = "`table_rows -- HousingPlugItem 531`: localizedTextIdName 643109, housingPlotTypeId 43, worldIdPlug00..03 3281, flags 2, housingBuildId 3, housingUpkeepTypeEnum 0. `table_rows -- World 3281`: Map\\HousingPlugs00, type 4, chunkBounds 359, 327, 361, 329. bezgelor apps/bezgelor_world/lib/bezgelor_world/housing/rules.ex lines 47, 56-58, 188-201."
+grade = "fairly sure"
+gap = "Which plug retail put on a new house plot is not in the client; 531 is bezgelor's value and counts like a retail record, marked with that source. The client was not run with it."
+
+["HousingLandscape.emptyPlot"]
+statement = "A plot with plug 0 is empty: no plug row is found, so its state stays 0. Game.HousingPlot:GetPlugItemId gives 0, IsBuilding is false (state 0), and IsActive is true (no plug row). The plots window shows it with neither the occupied mark (needs a plug above 0 and IsActive) nor the disabled mark (needs not IsActive), disables View, hides the upkeep labels, and treats it as empty and placeable. Every 0x4e1 field other than the plug may be 0 for such a plot."
+proof = "Lua method table 0x140c5d7a0 'Game.HousingPlot': GetPlugItemId 0x1406a5480 (part +0xc), IsBuilding 0x1406a5860, IsActive 0x1406a5930, NeedsRepair 0x1406a5ba0 (upkeep types 4 and 5 only). ~/.genesis-prime/client-files/UI/Housing/HousingLandscape.lua lines 25 (starter tent plug 18), 132-133, 217, 348-352, 454, 473-480."
+grade = "fairly sure"
+gap = "Not shown in a live client."
+
+["LocalizedEnum.3338"]
+statement = "The text key HousingLandscape_UnknownResidence is LocalizedEnum row 3338 and resolves to text 454857 (not 455072). At start the client loads every LocalizedEnum row into a map from the enumName text to localizedTextId. HousingAlerts shows it for HousingResult_InvalidResidence."
+proof = "`table_rows -- LocalizedEnum` row 3338: enumName 'HousingLandscape_UnknownResidence', localizedTextId 454857 (neighbours 3336 NotActive 454855, 3337 NoPermissions 454856, 3339 ActionFailed 454858). Saved C 0x1400e18a0.c (8eb22adb6de47956) lines 113-170: name at row +8, value row +0x10 stored in the map at +0x788..+0x798. UI/HousingAlerts/HousingAlerts.lua line 28."
+grade = "fairly sure"
+gap = "That Apollo.GetString reads this map is not traced."
+
+["0x1406ad020"]
+statement = "Residence:GetResidencePrivacyLevel. It ignores which residence it is called on and reads game 0x7518: bit 0x2 gives 1, else 0x4 gives 2, else 0x1 gives 3, else 0. HousingRemodel shows it as the selected PermissionsSettingsBtn (level + 1)."
+proof = "Saved C 0x1406ad020.c (8eb22adb6de47956). Its name pointer sits beside it in the Lua method table: 0x140c5db98 'GetResidencePrivacyLevel'. UI/Housing/HousingRemodel.lua lines 2388-2392, 2424, 2752."
+grade = "fairly sure"
+gap = "That level 0 is Public is bezgelor's naming (residence.ex line 8); the client's ResidencePrivacyLevel enum values were not read."
+name = "GetResidencePrivacyLevel"
+
+["unit.0x17ec"]
+statement = "The unit's word 0x17ec is the housing socket under the unit, filled by the same world probe as the zone word 0x17e8 (ProbeWorldAt, mask 0x400060f3, bit 0x4000): ProbeChunkArea asks the chunk's object at slot 0x20 for its id, else 0. CurrentResidence and GetZoneDisplayName match it against a plot's HousingPlotInfo.worldSocketId (0x1405b15c0). The zone word is matched against HousingPropertyInfo.worldZoneId (0x1405b16c0, the residence map filled in ApplyResidenceRecord). No server frame writes either word."
+proof = "Saved C 0x140388a30.c lines 203-211 (`param_3 + 0xac`); ProbeWorldAt writes its answer at unit +0x1740, and 0x1740 + 0xac = 0x17ec. Byte scan of .text: no [reg+0x17ec] store; one [reg+0x17e8] store, 0x140454fe8 in ConstructUnit (zeroing). Readers 0x14053adc0, 0x14053b190, 0x1405b1510, 0x140724b70, 0x14039d660. HousingPropertyInfo column 7 (offset 0x1c) is worldZoneId (`table_rows -- HousingPropertyInfo 35`: 1136)."
+grade = "fairly sure"
+gap = "That the slot-0x20 id is the world socket id is inferred from the readers' comparison with worldSocketId; slot 0x20 was not read. Not run."
+
+["HousingLib.HousingResult"]
+statement = "HousingLib's HousingResult_* values, 53 names: 0 Success, 1 Failed, 2 Neighbor_Success, 3 Neighbor_PlayerNotFound, 4 Neighbor_PlayerNotOnline, 5 Neighbor_PlayerNotAHomeowner, 6 Neighbor_PlayerDoesntExist, 7 Neighbor_InvalidNeighbor, 8 Neighbor_AlreadyNeighbors, 9 Neighbor_NoPendingInvite, 10 Neighbor_PlayerWrongFaction, 11 Neighbor_Full, 12 Neighbor_RequestTimedOut, 13 Neighbor_RequestDeclined, 14 InvalidPermissions, 15 Visit_InvalidWorld, 16 Neighbor_RequestAccepted, 17 Guild_TransactionFailed, 18 Guild_NotMember, 19 Neighbor_InvitePending, 20 Decor_InvalidPosition, 21 Decor_CannotAfford, 22 Decor_ExceedsDecorLimit, 23 Visit_Failed, 24 Decor_CouldNotValidate, 25 Decor_PrereqNotMet, 26 Visit_Private, 27 Visit_Ignored, 28 Decor_CannotCreateDecor, 29 Decor_CannotModifyDecor, 30 Decor_CannotDeleteDecor, 31 Decor_InvalidDecor, 32 Plug_PrereqNotMet, 33 Plug_InvalidPlug, 34 Plug_CannotAfford, 35 Plug_ModifyFailed, 36 Plug_MustBeUnique, 37 Plug_NotActive, 38 InvalidResidence, 39 InvalidNeighborhood, 41 Plug_CannotRotate, 42 Decor_MustBeUnique, 43 Neighbor_PlayerIsIgnored, 44 Neighbor_IgnoredByPlayer, 45 Decor_CannotOwnMore, 46 Neighbor_MissingEntitlement, 47 InvalidResidenceName, 48 MustHaveResidenceName, 49 Neighbor_PrivilegeRestricted, 54 Decor_CannotDonate, 61 Decor_ExceedsCommunityDecorLimit, 62 CommunityNotFound, 65 InsufficientFunds. 13 values from 0 to 65 have no Lua name: 40, 50 to 53, 55 to 60, 63, 64 (the 0x536 handler gives 50, 53 and 55 to 60 their own texts). Success is 0. The stock HousingAlerts has no text for 0, so a HousingResult of 0 posts 'Neighbors_UndefinedResult' with 0 in System chat; HousingRemodel's rename result tests 0 for success."
+proof = "0x140739f56 movabs rcx, 0x4050400000000000 (65.0) is the value pushed just before HousingResult_InsufficientFunds is set (saved C 0x140737da0.c, 73a2c399c3faf4ef, lines 938-941). In RegisterHousingLibLuaLibrary 0x140737da0, lines 634 onward, each value is pushed as a double just before its name (scratch hcd/scripts/enum_pairs.py pairs them, 53 names). UI/HousingAlerts/HousingAlerts.lua 109-123, 149-163 (ktHousingSimpleResultStrings has Neighbor_Success, not Success); UI/Housing/HousingRemodel.lua 1446."
+grade = "sure"
+
+["opcode.0x506"]
+statement = "Message 0x506 (1286), world server to client: neighbourhoods. Body: realm 14 bits, a 32-bit count, then count records of 0x30 bytes, in wire order: 64-bit id; 14 bits; 14 bits; 64-bit id; name (wide text); three 32-bit values. The handler empties the neighbourhood list (housing 0x110), copies every record into it, then raises HousingNeighborhoodRecieved. The stock UI's only listener (RecallFrame) registers a handler OnNeighborhoodsUpdated that RecallFrame.lua never defines. IsResidenceOwner, IsHousingWorld, IsOnMyResidence, CurrentResidence and the plots window (HousingLandscape on HousingPlotsRecieved) do not read this list. A client that never gets 0x506 keeps an empty neighbourhood list and shows nothing missing on its own Skyplot."
+proof = "Registration 0x14006c290.c (73a2c399c3faf4ef) line 916, record 0x10, reader 0x14009ebf0. Reader 0x14009ebf0.c and record reader 0x14009cbe0.c (8eb22adb6de47956). Case 0x1403efe84 calls 0x1404ba4f0.c (2580df99bb1ce2aa): FUN_1404b4800(housing+0x110), copy 0x30 bytes per record, push, RaiseUiEvent. Bodies of 0x140731aa0, 0x140731ad0, 0x140731a20, 0x1405b1510, 0x1405b16c0, 0x1405b15c0 read no housing 0x110..0x120. UI: grep of HousingNeighborhoodRecieved in UI/*.lua: RecallFrame.lua:69 only; no `function RecallFrame:OnNeighborhoodsUpdated`."
+grade = "fairly sure"
+gap = "Field names are open. Readers of the list were searched only as `DAT_140c659f0 + 0x110/0x118/0x120` in the saved C (one hit, the clear 0x1404b4ae0); a reader through a local copy of the pointer would not show."
+
+["opcode.0x507"]
+statement = "Message 0x507 (1287), world server to client: neighbour list. Body: a 32-bit count, then count records of 0x28 bytes, in wire order: 64-bit value; 64-bit value; the neighbour's realm (14 bits) and character id (64 bits); a 32-bit value. The handler resets the neighbour tables (0x1404b4c40). It skips a record whose character id is the player's own. For each new neighbour it builds an entry, sends a 0x597 kind-4 info lookup and marks it pending, then raises HousingNeighborsLoaded. HousingLib.GetNeighborList reads the result (NeighborsList, SuggestedMenu). IsResidenceOwner, IsHousingWorld, IsOnMyResidence and the plots window do not read it. A client that never gets 0x507 shows an empty neighbour list and nothing else."
+proof = "Registration 0x14006c290.c (73a2c399c3faf4ef) line 917, record 0x10, reader 0x14009ecc0. Reader 0x14009ecc0.c and 0x14009cf10.c (8eb22adb6de47956; ReadRealmCharacterId 0x1400852f0 at +0x10). Case 0x1403efe93 calls 0x1404ba660.c (2580df99bb1ce2aa): compare rec+0x18 with DAT_140c635f0+0x16a0, 0x1403f8660 (record opcode.0x597.kinds), RaiseUiEvent HousingNeighborsLoaded. GetNeighborList 0x140735cc0.c (8eb22adb6de47956) walks DAT_140c659f0+0x1f0. UI: NeighborsList.lua:158, 266; SuggestedMenu.lua:65, 232."
+grade = "fairly sure"
+gap = "Field names are open (the first two 64-bit values and the 32-bit value)."
+
+["HousingLib.IsOnMyResidence"]
+statement = "HousingLib.IsOnMyResidence() is true when CurrentResidence finds a residence and that residence's owner character id (from 0x4df) equals the player's character id (kept at 0xad). On one's own Skyplot it needs a 0x4df record that names the player as owner and whose HousingPropertyInfo worldZoneId is the zone the player stands in (unit word 0x17e8; a world query on the player's x and z is the fallback), or a 0x4e1 plot whose HousingPlotInfo.worldSocketId is the unit's socket. With neither, CurrentResidence falls back to the player's own residence unless a type-5 residence is in the list. It does not read 0x10e, 0x533, 0x506 or 0x507."
+proof = "Saved C 0x140731ad0.c (73a2c399c3faf4ef): CurrentResidence(&DAT_140c7dfb0), entry+0x20 == DAT_140c635f0+0x16a0. Record 0x1405b1510; 0x1405b16c0.c (8eb22adb6de47956) param_3 1: unit 0x11e0, 0x11e8 and game 0x7240 vtable 0xe0. Player id written by StartWorldSession 0x140034330.c (8eb22adb6de47956) line 16. Entry+0x20 is 0x4df record +0x18 (the owner), because entry = record + 8 (realm at entry+8, id at +0x10 in HandleMessage0533). Registration name from housing-layout-decoder/housinglib.txt."
+grade = "fairly sure"
+gap = "Which residence type is 5 (record +0x28, 14 bits) is open: for the player's own Skyplot entry it decides the fallback. A live entry onto World 1229 calling IsOnMyResidence would settle it."
+
+["0x1404b59b0"]
+statement = "HousingLib.SetEditMode's body. It stores the mode, then, for the current residence: when the residence's ownership state (0x4df or 0x533) is below 1 and it is not the community residence, it goes on only if it is the first type-5 residence in the list. Otherwise it skips to the event. When it goes on, it refreshes every plot part, sends message 0x53c (realm, residence id, mode) and raises HousingEditModeChanged(mode)."
+proof = "Saved C 0x1404b59b0.c (73a2c399c3faf4ef); path 0x140736a50 -> 0x1404b59b0 (call at 0x140736ab9), call_paths.py."
+grade = "fairly sure"
+gap = "The 0x53c field names are not decoded here."
+name = "HousingSetEditMode"
+
+["0x1404b4ae0"]
+statement = "Clears the client's housing state: raises HousingPanelControlClose, empties the neighbourhood list (0x506), the housing 0xf0 list and 0x130, and empties the residence container (every residence from 0x4df, the own-residence and community pointers). It does not touch game 0x7508..0x7518 (0x10e) or the neighbour tables (0x507). HandleMessage00ADInWorld calls it on every in-world 0xad, so housing messages sent before an in-world 0xad are lost."
+proof = "Saved C 0x1404b4ae0.c (2580df99bb1ce2aa) line 26 calls 0x1405b0ec0 on the manager's 0x338; 0x1405b0ec0.c (8eb22adb6de47956) clears container +0x10..0x18, +0x28, +0x30. Callers: 0x1403b6de0.c (27b5bfedf49d718d) line 67, 0x140012c10 line 125, 0x1403e3350 line 93."
+grade = "fairly sure"
+gap = "Callers 0x140012c10 and 0x1403e3350 are not identified."
+name = "ClearHousingState"
+
+["housing.entry_order"]
+statement = "Order of the housing messages at world entry. (1) All come after 0xad. Before it, no world connection is set and the game and the player's character id do not exist yet, and an in-world 0xad wipes residences and neighbourhoods (record 0x1404b4ae0). (2) 0x4df comes before 0x4e1, 0x4de and 0x533. Each of those looks up a residence by realm and id in the list 0x4df fills. With no match, 0x4e1 only raises HousingPlotsRecieved, and 0x4de and 0x533 do nothing. (3) For a World of type 2, 5, 7 or 8 (1229 is 5), CheckWorldLoaded's stage 3 keeps the loading screen up until the list is not empty and every residence is ready. So 0x4df and 0x4e1 (with plots) must arrive after 0xad and before loading can end, and no timeout was found. (4) 0x10e, 0x506 and 0x507 depend on no other housing message and none depends on them. 0x10e is not cleared by an in-world 0xad. 0x507 needs the player's character id, set at 0xad."
+proof = "HandleWorldMessage record 0x1403ec6a0 (connection test); SetWorldConnection at 0xad (record opcode.0xad); character id stored in 0x140034330.c line 16. Lookups: 0x1404baf60 (record opcode.0x4e1), 0x1404baad0.c (8eb22adb6de47956) lines 13-35 return 0 on no match, 0x1405b1800.c. Stage 3: records 0x1403e8000, 0x1405b19b0, World.type. 0x10e handler 0x1403cd6d0.c (2580df99bb1ce2aa) reads no list."
+grade = "fairly sure"
+gap = "What the character-select dispatcher 0x140020ea0 does with a housing id before 0xad is not read. That the game object starts with 0x7508 at 0 is from StartWorldSession's construction, not a read of the constructor."
+
+["HousingLib.RequestTakeMeHome"]
+statement = "HousingLib.RequestTakeMeHome() sends 0x52e whenever the player unit exists and has unit type 20. It does not test IsOnMyResidence, IsResidenceOwner or the world, so on the player's own plot it still sends. The stock UI never calls it there: HousingRemodel:HelperShowHeader hides TeleportHomeBtn when IsOnMyResidence() is true and disables it when the player is on their own community with their residence placed there. The client waits for no reply and shows nothing itself. Whatever happens next is the server's rule."
+proof = "Saved C 0x140736370.c (8eb22adb6de47956): game 0x78 non-zero and its word 0x80 == 0x14, then SendWorldMessage 0x52e. Game 0x78 is the player (records 0x1403b6de0.resets, 0x14077f8d0). UI/Housing/HousingRemodel.lua 1009-1018, 2398-2400."
+grade = "fairly sure"
+gap = "A Lua addon or a slash command calling it on one's own plot was not searched for."
+
+["Unit.CodeEnumFaction"]
+statement = "The client's faction values for a player's side: Unit.CodeEnumFaction.DominionPlayer = 166 and ExilesPlayer = 167. PreGameLib.CodeEnumFaction.Dominion = 166 and Exile = 167. 166 is Dominion and 167 is Exile, as Faction2 166 and 167 name them. A test header that calls 166 'Exile' is wrong."
+proof = "0x14064917a movabs rcx, 0x4064c00000000000 (166.0) follows the push of 'DominionPlayer' (0x140649171 call 0x140058710), and 0x1406491d5 movabs rcx, 0x4064e00000000000 (167.0) follows the push of 'ExilesPlayer' (0x1406491cc call 0x140058710), in saved C 0x1406481d0.c (8eb22adb6de47956) lines 463-490. 0x14003e5b0.c (8eb22adb6de47956) lines 165-186 (PreGameLib): 'Dominion' 166.0, 'Exile' 167.0. UI/Character/Character.lua 79, 85 (ExilesPlayer -> CRB_Exile); PreGame/Character/Character.lua 83. Record Faction2.166."
+grade = "sure"
 
 ["lua.FriendshipLib.CharacterFriendshipType"]
 statement = "FriendshipLib.CharacterFriendshipType_*: 0 Friend, 1 Ignore, 3 Rival, 8 Account. No name for 2, 4 to 7. The friend-table builder and handlers also treat 4 as Friend and Rival together."
