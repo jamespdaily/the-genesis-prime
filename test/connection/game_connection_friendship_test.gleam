@@ -751,16 +751,43 @@ type Target {
   Target(name: String, id: store.CharacterId)
 }
 
-/// `count` characters of `account`, named "Target " and a number from `first` up, so that two
-/// calls with numbers that do not meet make no name twice. Gives them in the order made.
+/// A number under 676 as two lower-case letters, since a character's name holds no digit
+/// (`character_name_follows_rule_0`): 0 is "aa" and 27 is "bb".
+fn letters(number number: Int) -> String {
+  let alphabet = "abcdefghijklmnopqrstuvwxyz"
+  string.slice(alphabet, at_index: number / 26, length: 1)
+  <> string.slice(alphabet, at_index: number % 26, length: 1)
+}
+
+/// `count` characters of `account`, named "Target " and the letters of a number from `first` up,
+/// so that two calls with numbers that do not meet make no name twice. Gives them in the order
+/// made.
 fn targets(
-  stored _stored: Stored,
-  account _account: AccountId,
-  count _count: Int,
-  first _first: Int,
+  stored stored: Stored,
+  account account: AccountId,
+  count count: Int,
+  first first: Int,
 ) -> List(Target) {
-  let _unbuilt = Target(name: "", id: store.character_id(number: 0))
-  panic as "targets is not built"
+  int.range(from: first, to: first + count, with: [], run: fn(made, number) {
+    let name = "Target " <> letters(number:)
+    [target_besides_the_player(stored:, account:, name:), ..made]
+  })
+  |> list.reverse
+}
+
+/// The target named `name`, or, when the store numbers its row as the tests' player, whom the add
+/// of oneself refuses, the same name with an "x" after it on the next row, that first row left
+/// unused.
+fn target_besides_the_player(
+  stored stored: Stored,
+  account account: AccountId,
+  name name: String,
+) -> Target {
+  let id = target(stored:, account:, name:)
+  case id == support.world_character().character_id {
+    True -> target_besides_the_player(stored:, account:, name: name <> "x")
+    False -> Target(name:, id:)
+  }
 }
 
 /// What an ask of the store is about: the folded name a find holds, or the character a write of
