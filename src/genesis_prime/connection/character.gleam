@@ -874,14 +874,10 @@ pub fn completing(
   case handled {
     Continue(session, effects) ->
       case connection_state.standing(session) {
-        connection_state.Present(character:, ..) ->
-          case
-            character.completing,
-            character.achievements_owed,
-            character.loot_owed
-          {
-            [], [], [] -> handled
-            _, _, _ ->
+        connection_state.Present(character: player, ..) ->
+          case character.owes_completion(state: player) {
+            False -> handled
+            True ->
               taken(
                 session:,
                 now:,

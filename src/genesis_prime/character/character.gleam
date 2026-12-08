@@ -238,6 +238,16 @@ pub type Waiting {
   )
 }
 
+/// Whether the end of an input has something to complete for the character: a quest the server
+/// owes, the creatures a kill owes achievement credit for, or an item a kill owes. The
+/// connection fires the completion only when this holds, so the facts are built only then.
+pub fn owes_completion(state state: State) -> Bool {
+  case state.completing, state.achievements_owed, state.loot_owed {
+    [], [], [] -> False
+    _, _, _ -> True
+  }
+}
+
 /// What the unit reads of the quest log, as a copy: the view and the Spell4 ids of the buttons
 /// the client holds.
 pub fn quests_copy(

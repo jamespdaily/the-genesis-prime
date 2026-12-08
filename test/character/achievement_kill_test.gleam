@@ -256,23 +256,41 @@ pub fn a_kill_owes_the_credit_and_asks_nothing_in_the_event_test() -> Nil {
     as "two kills are owed in the order they happened"
 }
 
-pub fn an_owed_credit_that_ticks_nothing_empties_the_queue_without_an_ask_test() -> Nil {
+pub fn a_kill_of_a_creature_no_slot_names_is_not_owed_test() -> Nil {
   use <- owned_test.run(60_000)
   use tables <- achievement_support.with_listed(listed: [pair()])
   let #(entered, state, rules) = player(tables:, held: [])
-  let #(killed, _) =
+  let #(killed, outs) =
     driver.steps(state:, rules:, messages: [
       driver.a_kill_of(creature: bruiser, from: entered.unit.address),
     ])
-  assert killed.achievements_owed == [achievement_earn.Creature(bruiser)]
-    as "the kill of a creature no slot names is owed all the same: the rule decides at the end"
+  assert killed.achievements_owed == []
+    as "a creature no type 5 slot names owes nothing, so the end of the input has nothing to take"
+  assert !character.owes_completion(state: killed)
+    as "and the connection fires no completion for the kill"
+  assert outs == [] as "and the kill writes and logs nothing"
+}
+
+pub fn an_owed_credit_that_ticks_nothing_empties_the_queue_without_an_ask_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use tables <- achievement_support.with_listed(listed: [pair()])
+  let #(entered, state, rules) = player(tables:, held: [pair_entry(word_a: 3)])
+  let #(killed, _) =
+    driver.steps(state:, rules:, messages: [
+      driver.a_kill_of(creature: beast, from: entered.unit.address),
+    ])
+  assert killed.achievements_owed == [achievement_earn.Creature(beast)]
+    as "the kill of a creature a slot names is owed, whatever the player holds"
+  assert character.owes_completion(state: killed)
+    as "and the connection fires the completion"
   let #(drained, outs) =
     driver.steps(state: killed, rules:, messages: [end_of_input()])
   assert drained.achievements_owed == []
     as "the end of the input empties the queue"
-  assert outs == [] as "and asks, writes and logs nothing"
+  assert outs == [] as "and asks, writes and logs nothing, the bit being held"
   assert drained.asking == None as "no ask is open"
-  assert drained.achievements == [] as "and no entry is held"
+  assert drained.achievements == [pair_entry(word_a: 3)]
+    as "and the held entry is unchanged"
 }
 
 pub fn the_end_of_the_input_asks_once_for_one_or_two_kills_test() -> Nil {
@@ -541,7 +559,7 @@ pub fn a_saved_answer_sets_the_held_list_and_sends_one_frame_test() -> Nil {
     [
       #("Saved", store.AchievementsSaved, []),
       #("AlreadyStored", store.AchievementsAlreadyStored, [
-        "the save of the achievements a kill ticked was already stored: an earlier save whose answer was not seen wrote it; the client may not hold it, so it is told",
+        "the save of the achievements 20001, 20002 was already stored: an earlier save whose answer was not seen wrote it; the client may not hold it, so it is told",
       ]),
     ],
     fn(row) {
@@ -585,7 +603,7 @@ pub fn a_not_held_or_refused_answer_changes_nothing_and_sends_nothing_test() -> 
         store.AchievementsNotHeld,
         Log(
           level: LogWarning,
-          text: "the save of the achievements a kill ticked changed nothing: a later login holds the character",
+          text: "the save of the achievements 20001 changed nothing: a later login holds the character",
         ),
       ),
       #(
@@ -593,7 +611,7 @@ pub fn a_not_held_or_refused_answer_changes_nothing_and_sends_nothing_test() -> 
         store.AchievementsRefused(constraint: "a_check"),
         Log(
           level: LogError,
-          text: "the database refused the save of the achievements a kill ticked by the constraint a_check; nothing was saved",
+          text: "the database refused the save of the achievements 20001 by the constraint a_check; nothing was saved",
         ),
       ),
     ],
@@ -736,10 +754,7 @@ pub fn an_unanswered_save_ends_the_connection_and_the_end_saves_only_the_place_t
     )
   let ends = fn(why) {
     [
-      Ends(
-        level: LogError,
-        text: "the save of the achievements a kill ticked: " <> why,
-      ),
+      Ends(level: LogError, text: "the save of the achievements 20001: " <> why),
     ]
   }
   list.each(
@@ -793,7 +808,7 @@ pub fn an_answer_of_another_kind_is_not_read_test() -> Nil {
   let kind = SavingAchievements(changes:)
   let not_its_own =
     character_ask.NotAsked(
-      text: "the save of the achievements a kill ticked: the answer is none an achievement save asked for",
+      text: "the save of the achievements 20001: the answer is none an achievement save asked for",
     )
   // The kind meeting the answer of every other family of the store.
   list.each(

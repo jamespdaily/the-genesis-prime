@@ -27,6 +27,7 @@ import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
 import gleam/result
+import gleam/string
 
 /// Whether the client holds an entry of this Achievement row: a guild's row (flags bit 4) is
 /// not sent, since the client adds its points to the guild's and not the player's
@@ -128,6 +129,16 @@ fn entry_of(entry: HeldAchievement) -> AchievementEntry {
   )
 }
 
+/// The save of the entries `changes` in a line, by their achievement ids in the order of the
+/// changes.
+pub fn save_named(changes changes: List(HeldAchievement)) -> String {
+  "the save of the achievements "
+  <> string.join(
+    list.map(changes, fn(entry) { int.to_string(entry.achievement_id) }),
+    ", ",
+  )
+}
+
 /// The Achievement flags bit of a guild's achievement (`Achievement.flags.4`).
 const guild_flag = 4
 
@@ -148,11 +159,11 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Achievements",
-      missing: "type 5 progress of the 42 rows (of the 135 type 5 rows of the Achievement table, the 28 guild rows apart) whose server prerequisite names the prerequisite type 193 or 290: the gate cannot read either type, so a kill ticks none of them and the row is logged once as unread",
+      missing: "type 5 progress of the 42 rows (of the 135 type 5 rows of the Achievement table, the 28 guild rows apart) whose prerequisite names the prerequisite type 193 or 290, which the gate cannot read: the 10 rows behind type 290 are never ticked, and the 32 rows behind an or of type 193 and a level are ticked only at a level their other condition holds at, otherwise they are logged once as unread",
     ),
     gap.Entry(
       area: "Achievements",
-      missing: "type 5 progress in play: 246 of the 428 creatures the type 5 slots name have no spawn row in the world data the server imported (340 of the 539 slots), so a kill of them cannot happen in play and most type 5 achievements cannot be earned",
+      missing: "type 5 progress in play: 246 of the 428 creatures the type 5 slots name have no spawn row in the world data the server imported (340 of the 539 slots), so a kill of them cannot happen in play",
     ),
     gap.Entry(
       area: "Achievements",

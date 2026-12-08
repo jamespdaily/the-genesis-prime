@@ -102,6 +102,7 @@ import genesis_prime/platform/store/store.{
   HealthRefused, NothingSaved, PlaceRefused, PlaceSaved, QuestLogRefused,
 }
 import genesis_prime/shared/item/item_charge
+import genesis_prime/shared/player/achievement_book
 import genesis_prime/shared/player/after_save.{type AfterSave}
 import genesis_prime/shared/unit/unit_facts
 import gleam/int
@@ -580,7 +581,7 @@ fn next_of_the_map_or_entry(
 
 /// What the ask is called in a line: the turn-in of its quest, the save, or the change that was
 /// not saved.
-pub fn what(kind kind: Kind) -> String {
+fn what(kind kind: Kind) -> String {
   case kind {
     TurningIn(turn_in:, ..) -> quest_turn_in.not_turned_in(turn_in:)
     SavingPlace(..) -> "the save of the player's place"
@@ -595,7 +596,7 @@ pub fn what(kind kind: Kind) -> String {
       "the learn of the recipe "
       <> int.to_string(message.tradeskill_schematic2_id)
     Tradeskilling(changes:, ..) -> tradeskill_book.save_named(changes:)
-    SavingAchievements(..) -> "the save of the achievements a kill ticked"
+    SavingAchievements(changes:) -> achievement_book.save_named(changes:)
     Binding(bind_point_id:) ->
       "the bind at the bind point " <> int.to_string(bind_point_id)
     Summoning(creature2_id:, ..) ->
