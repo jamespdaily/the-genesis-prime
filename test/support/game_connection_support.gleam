@@ -1690,6 +1690,21 @@ pub fn leave_asked_from(map map: MapId) -> Request {
   AskGame(AskMapRun(map:, incarnation:, message: Leave(unit: own_address())))
 }
 
+/// The ask of the leave of a player the map `map` took when the tests' player joined it itself
+/// (`entered_holding_in`): its address names that map, where `leave_asked_from`'s is the camp's.
+pub fn leave_asked_in(map map: MapId) -> Request {
+  AskGame(AskMapRun(
+    map:,
+    incarnation:,
+    message: Leave(unit: unit_address.issue(
+      map:,
+      incarnation:,
+      number: 5,
+      rank: 1,
+    )),
+  ))
+}
+
 /// The connection after the map answered `Left`: 0x594 is written and the
 /// client is in character select.
 pub fn camped_out() -> #(game_connection.State, ConnectionStep(Request)) {

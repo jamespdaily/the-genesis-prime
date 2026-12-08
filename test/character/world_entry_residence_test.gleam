@@ -27,7 +27,7 @@ import genesis_prime/character/world_entry.{AskMap, AskStore, Warn}
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/housing_basics.{HousingBasics}
 import genesis_prime/data/message/housing_plot.{type HousingPlot, HousingPlot}
-import genesis_prime/data/message/housing_plots.{HousingPlots}
+import genesis_prime/data/message/housing_plots.{type HousingPlots, HousingPlots}
 import genesis_prime/data/message/housing_residence.{type HousingResidence}
 import genesis_prime/data/table/housing_build
 import genesis_prime/data/table/housing_plug_item
@@ -526,25 +526,31 @@ fn ready(
   let lists = support.housing_plots_of(frames:)
   case kept {
     [] -> False
-    _ ->
-      list.all(kept, fn(record) {
-        case
-          list.find(lists, fn(plots) {
-            plots.realm == record.realm
-            && plots.residence_id == record.residence_id
-          })
-        {
-          Error(Nil) -> False
-          Ok(HousingPlots(plots: [], ..)) -> False
-          Ok(HousingPlots(plots: [first, ..] as plots, ..)) -> {
-            let first_state = part_state(tables:, plot: first)
-            { first_state == 4 || first_state == 5 }
-            && list.all(plots, fn(plot) {
-              list.contains([0, 4, 5], part_state(tables:, plot:))
-            })
-          }
-        }
+    _ -> list.all(kept, fn(record) { plots_ready(tables:, lists:, record:) })
+  }
+}
+
+/// Whether the 0x04E1 list of the record's residence leaves it ready: the list is there with at
+/// least one plot, the first at state 4 or 5 and every plot at 0, 4 or 5.
+fn plots_ready(
+  tables tables: table_store.Tables,
+  lists lists: List(HousingPlots),
+  record record: HousingResidence,
+) -> Bool {
+  let found =
+    list.find(lists, fn(plots) {
+      plots.realm == record.realm && plots.residence_id == record.residence_id
+    })
+  case found {
+    Error(Nil) -> False
+    Ok(HousingPlots(plots: [], ..)) -> False
+    Ok(HousingPlots(plots: [first, ..] as plots, ..)) -> {
+      let first_state = part_state(tables:, plot: first)
+      { first_state == 4 || first_state == 5 }
+      && list.all(plots, fn(plot) {
+        list.contains([0, 4, 5], part_state(tables:, plot:))
       })
+    }
   }
 }
 

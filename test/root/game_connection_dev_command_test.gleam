@@ -938,22 +938,21 @@ pub fn a_go_to_the_skyplot_without_a_residence_says_so_and_moves_nobody_test() -
   let residence = store.HeldResidence(7, the_property)
   list.each(
     [
-      #("from the map of World 3460", camp_player(), support.camp_map()),
+      #("from the map of World 3460", camp_player(), support.leave_asked()),
       #(
         "from the Skyplot's map of instance 0",
         dev_support.in_world_at_place_in_map(
           place: world_entry_support.skyplot_place(),
           map: skyplot_map(instance: 0),
         ),
-        skyplot_map(instance: 0),
+        support.leave_asked_in(map: skyplot_map(instance: 0)),
       ),
     ],
     fn(row) {
-      let #(name, start, current) = row
+      let #(name, start, leave) = row
       let settled = dev_support.settled(state: start, residence:)
       let #(state, leaving) = dev_support.said(state: settled, text: skyplot_go)
-      assert support.ask_request(leaving)
-        == support.leave_asked_from(map: current)
+      assert support.ask_request(leaving) == leave
         as { name <> ": the map the player is in is asked to take it out" }
       assert support.written_ids(leaving) == [0x01C2]
         as { name <> ": only the line's echo is written before the join" }

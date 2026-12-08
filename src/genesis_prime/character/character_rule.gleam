@@ -4658,7 +4658,7 @@ fn faced(
         ..state,
         probing: list.filter(state.probing, fn(out) { out.probe != probe }),
       ),
-      [Goes(destination:, facts:, residence: None)],
+      [Goes(destination:, facts:, residence: state.residence)],
     )
     True, Ok(character.Probing(trigger: character_message.Placed(text:), ..)) -> {
       let #(state, outs) =

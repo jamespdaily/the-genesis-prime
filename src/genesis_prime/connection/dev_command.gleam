@@ -24,11 +24,13 @@
 ////        added ─▶ 0x1aa with the new total, one system line
 ////        nothing to add ─▶ one system line, nothing changes
 ////   Go ─▶ dead ─▶ one system line, nothing changes
-////      └ the player's world ─▶ info log, the current cast stopped, projector.placed_at,
-////                              one system line, objectives settled
-////      └ another world ─▶ info log, world.leaving_to (the unit leaves its viewers, the map is asked
-////                          to take the player out) ─▶ Left ─▶ the new map's join ─▶ Joined: the
-////                          entry burst, the chat burst, one system line
+////      └ the Skyplot, no residence held ─▶ one system line, nothing changes
+////      └ the map the player is in ─▶ info log, the current cast stopped, projector.placed_at,
+////                                   one system line, objectives settled
+////      └ another map (another world, or the Skyplot's map of the residence) ─▶ info log,
+////        world.leaving_to (the unit leaves its viewers, the map is asked to take the player
+////        out) ─▶ Left ─▶ the new map's join ─▶ Joined: the entry burst, the chat burst, one
+////        system line
 //// ```
 ////
 //// - **The client takes experience only upward**, by 0x1ac adding to it, so a
@@ -77,8 +79,9 @@
 ////   change (`opcode.0xad.same_world`). The place carries the commanded zone until the
 ////   client's next zone report replaces it, which drives the zone chat group and the
 ////   objectives (`movement.take`). The place is saved by the next save, as a move is.
-//// - **A `!go` into another world is the leave and join of the Holocrypt's move**
-////   (`world.leaving_to`): the player keeps its items, credits, quests, level, experience and
+//// - **A `!go` into another map is the leave and join of the Holocrypt's move**
+////   (`world.leaving_to`; the map is decided by `residence_map.go_outcome`, the character's join
+////   by `residence_map.map_of`): the player keeps its items, credits, quests, level, experience and
 ////   saved health, and the place is saved by the next stay's timer, so a connection that ends
 ////   while it leaves or joins makes no final save. The line comes after the join.
 //// - **A `!go` refuses while the player is dead**, as the departures' move does.
@@ -89,6 +92,7 @@ import genesis_prime/character/experience.{
   type Progress, Already, Lowering, Progress,
 }
 import genesis_prime/character/message as character_message
+import genesis_prime/character/residence/residence_map
 import genesis_prime/connection/character as connection_character
 import genesis_prime/connection/chat as connection_chat
 import genesis_prime/connection/state.{
@@ -300,9 +304,11 @@ fn probed(
   )
 }
 
-/// A `!go` with the facts the unit read: the player placed at the destination when it is in
-/// their world, taken to the map of its world when it is in another (`crossed`), or one system
-/// line and nothing changed when the player is dead or the tables lack what the place needs. A
+/// A `!go` with the facts the unit read: the player placed at the destination when the map the
+/// character would join there is the map it is in, taken to that map when it is another
+/// (`crossed`: another world, or in the Skyplot the map of its residence), or one system line and
+/// nothing changed when the player is dead, the tables lack what the place needs or the place is
+/// in the Skyplot and the character holds no residence. A
 /// status other than `InWorld` cannot have taken the line, so it is a bug that ends the
 /// connection.
 pub fn went(
@@ -311,7 +317,7 @@ pub fn went(
   facts facts: Facts,
   written written: List(Effect(ConnectionEffect(Request))),
   destination destination: dev_command.Destination,
-  residence _residence: Option(store.HeldResidence),
+  residence residence: Option(store.HeldResidence),
 ) -> exchange.Handled(Session) {
   case session.status {
     InWorld(unit: entered, ..) ->
@@ -329,10 +335,16 @@ pub fn went(
               refused(session:, written:, text: dev_command.describe(refusal:))
             Ok(place) ->
               case
-                start_place.world_id(place) == start_place.world_id(facts.place)
+                residence_map.go_outcome(
+                  current: entered.map,
+                  place:,
+                  residence:,
+                )
               {
-                True -> placed(session:, now:, written:, place:)
-                False ->
+                residence_map.Refused ->
+                  refused(session:, written:, text: no_residence_text)
+                residence_map.Stays -> placed(session:, now:, written:, place:)
+                residence_map.Leaves ->
                   crossed(session:, now:, entered:, facts:, written:, place:)
               }
           }
@@ -347,6 +359,12 @@ pub fn went(
 }
 
 const dead_text = "!go is refused while the player is dead"
+
+/// The line for a `!go` into the Skyplot by a character that holds no residence: the client's
+/// loading screen of World 1229 waits for a residence's messages, so there is no map to take
+/// the player to (the design's choice, a System line as the other refusals are).
+const no_residence_text =
+  "!go into the Skyplot is refused: the character holds no residence"
 
 /// Where a `!go` put the player, for its log and its system line.
 fn described(place place: start_place.Place) -> String {

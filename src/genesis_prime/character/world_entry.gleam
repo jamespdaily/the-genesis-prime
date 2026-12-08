@@ -11,17 +11,18 @@
 //// Loaded(character, unset items)
 ////                            ─▶ loaded         ─▶ Ask store FillCharges(account, id, epoch, each unset item's row charges)
 //// ChargesFilled(ItemsSaved)  ─▶ loaded         ─▶ (as the next line; ItemsNotSaved refuses the play, SaveRefused is a Fault)
-//// Loaded(character)          ─▶ loaded         ─▶ Ask map MapId(world, 0): Join(joiner, character, place, alive, hidden)
+//// Loaded(character)          ─▶ loaded         ─▶ Ask map `residence_map.map_of`: Join(joiner, character, place, alive, hidden)
 ////                                                 (or Refused, for a level with no XpPerLevel row too: the rule hands back to select)
 //// Joined(unit record, loadout, run)
 ////                            ─▶ joined         ─▶ the block: 0x92C, 0x169, 0x25E (a play only), 0xAE (a play only), 0x3BE and 0x3A6 (a play only), 0x856 (a play only), 0x35F, 0x176, 0x111 x 10
-////                                                 (x 11 with an innate), 0x1A0, 0x19D, 0x19F (with an innate), 0x6BC, 0x6B4, then 0x6B5 and 0x6BF (a zone with a path episode only);
+////                                                 (x 11 with an innate), 0x1A0, 0x19D, 0x19F (with an innate), 0x6BC, 0x6B4, then 0x6B5 and 0x6BF (a zone with a path episode only),
+////                                                 then the housing messages of a character that holds a residence: 0x10E, and in the Skyplot 0x4DF and 0x4E1 (`housing_sent`);
 ////                                                 the unit's start (`UnitStart`) and the character it attaches to the unit
 ////                                                 the unit then writes 0xAD, 0x262, 0x19B, the block, 0x636, 0xF1, 0x61
 ////                                                 (genesis_prime/unit/entry `begin`; a player saved dead: the ghost's
 ////                                                 0x262 and 0x1B3 before 0x636, which names the ghost)
 //// NotJoined(reason)          ─▶ joined         ─▶ NotInTheWorld: the rule hands back to select
-//// the Holocrypt, map left    ─▶ rejoining      ─▶ Ask map of the place's world: Join(joiner, character, place, alive: True, hidden)
+//// the Holocrypt, map left    ─▶ rejoining      ─▶ Ask map `residence_map.map_of` of the place: Join(joiner, character, place, alive: True, hidden)
 ////                                                 (then Joined and NotJoined as above)
 //// ```
 ////
@@ -155,9 +156,14 @@
 ////   each join and names in `Joined`; `unit/state.State` is built from that answer and keeps it,
 ////   so a connection waiting for its join holds none, and takes a message another
 ////   process sent to the player's unit only when it names that one.
-//// - **Instance 0** for every world: open worlds share one instance
-////   (genesis_prime/platform/address/map_id), so an instanced world has no instance
-////   to ask for.
+//// - **The map** is the residence's own for a place in the Skyplot (World 1229) and a character
+////   that holds a residence: the residence id is the instance. Every other place, and a character
+////   with no residence, joins instance 0: open worlds share one instance
+////   (genesis_prime/platform/address/map_id), so an instanced world has no instance to ask for
+////   (genesis_prime/character/residence/residence_map).
+//// - **The housing messages** end the client's loading screen of the Skyplot: it waits until the
+////   residence list is non-empty and every residence is ready (`housing.entry_order`), and
+////   0x010E gives the recall frame's House entry (genesis_prime/character/residence/skyplot_plots).
 
 import genesis_prime/character/ability/ability_book_frame
 import genesis_prime/character/ability/ability_points
@@ -178,6 +184,7 @@ import genesis_prime/character/quest/quest_log.{type QuestLog}
 import genesis_prime/character/quest/tutorial
 import genesis_prime/character/reputation_standing.{type Standings}
 import genesis_prime/character/residence/residence_map
+import genesis_prime/character/residence/skyplot_plots
 import genesis_prime/character/reward/contract_track.{TrackOwner}
 import genesis_prime/character/reward/good_contract
 import genesis_prime/character/tradeskill/schematic_book
@@ -189,6 +196,11 @@ import genesis_prime/data/message/float32
 import genesis_prime/data/message/friendship_list.{FriendshipList}
 import genesis_prime/data/message/friendship_presence
 import genesis_prime/data/message/friendship_status.{FriendshipStatus}
+import genesis_prime/data/message/housing_basics.{HousingBasics}
+import genesis_prime/data/message/housing_plot.{type HousingPlot, HousingPlot}
+import genesis_prime/data/message/housing_plots.{HousingPlots}
+import genesis_prime/data/message/housing_residence.{HousingResidence}
+import genesis_prime/data/message/housing_residences.{HousingResidences}
 import genesis_prime/data/message/innate_index_set.{InnateIndexSet}
 import genesis_prime/data/message/path_clear.{PathClear}
 import genesis_prime/data/message/path_current_episode
@@ -1389,6 +1401,13 @@ pub fn joined(
               ),
               [player_path(character:, path_experience:)],
               path_log_sent(paths:),
+              housing_sent(
+                owner: character_id_number,
+                realm_id:,
+                place:,
+                residence:,
+                tables:,
+              ),
             ])
           Ok(InTheWorld(
             character: CharacterState(
@@ -2050,6 +2069,117 @@ fn player_path(
       player_path.encode,
     )
   Send(Frame(message_id: player_path.message_id, body:))
+}
+
+/// The housing messages the client's loading screen waits for, for a character that holds a
+/// residence, and none for one that holds none: 0x010E at every entry, and for an entry into
+/// the Skyplot the 0x04DF list with the residence and the 0x04E1 list of its plots, in that
+/// order, after the 0x00AD that wipes the client's residences (`housing.entry_order`).
+/// - 0x010E carries the residence id, 0 for the second id (the client stores it and reads it
+///   nowhere traced) and 0 for the privacy. It is sent at every entry, not at a play only,
+///   because `!settle` gives the residence after the play (`opcode.0x10e`).
+/// - The 0x04DF record names the player as the owner (the client's own residence is the one
+///   whose owner id and realm are the player's, `0x1405b0f50`) of the held property, with the
+///   realm the entry is configured with, remove flag 0 and the type `own_residence_type`. A
+///   field no client reader settles is a marked guess of 0 (the name empty, the 64 raw bytes
+///   zero): the neighbourhood, the community owner, the tile and the eleven values bezgelor
+///   names residence info to garden split.
+/// - The 0x04E1 list is the plots of the tables' Skyplot property (`skyplot_plots`) with the
+///   residence's realm and id, so the client finds the residence 0x04DF filled. A plot's
+///   upkeep, bonus and build time are 0, and its two blocks of 20 raw bytes are zero, marked
+///   guesses of the same kind.
+fn housing_sent(
+  owner owner: Int,
+  realm_id realm_id: Int,
+  place place: Place,
+  residence residence: Option(store.HeldResidence),
+  tables tables: table_store.Tables,
+) -> List(Effect) {
+  case residence {
+    None -> []
+    Some(held) -> {
+      let basics =
+        Send(Frame(
+          message_id: housing_basics.message_id,
+          body: bit_stream.must(
+            HousingBasics(
+              residence_id: held.residence_id,
+              field_2: 0,
+              privacy: 0,
+            ),
+            housing_basics.encode,
+          ),
+        ))
+      case start_place.world_id(place) == residence_map.skyplot_world_id {
+        False -> [basics]
+        True -> [
+          basics,
+          Send(Frame(
+            message_id: housing_residences.message_id,
+            body: bit_stream.must(
+              HousingResidences(residences: [
+                HousingResidence(
+                  realm: realm_id,
+                  residence_id: held.residence_id,
+                  field_3: 0,
+                  owner_character_id: owner,
+                  community_owner_id: 0,
+                  residence_type: residence_map.own_residence_type,
+                  tile: 0,
+                  name: "",
+                  property_info_id: held.housing_property_info_id,
+                  field_10: 0,
+                  field_11: 0,
+                  field_12: 0,
+                  field_13: 0,
+                  field_14: 0,
+                  field_15: 0,
+                  field_16: 0,
+                  field_17: 0,
+                  field_18: 0,
+                  field_19: 0,
+                  field_20: 0,
+                  field_21: <<0:size(512)>>,
+                  remove: 0,
+                ),
+              ]),
+              housing_residences.encode,
+            ),
+          )),
+          Send(Frame(
+            message_id: housing_plots.message_id,
+            body: bit_stream.must(
+              HousingPlots(
+                realm: realm_id,
+                residence_id: held.residence_id,
+                plots: list.map(skyplot_plots.plots(tables:), plot_sent),
+              ),
+              housing_plots.encode,
+            ),
+          )),
+        ]
+      }
+    }
+  }
+}
+
+/// A plot as the 0x04E1 record lists it: the tables' index, plug and build, and the guesses of 0
+/// for what no client reader settles.
+fn plot_sent(plot: skyplot_plots.Plot) -> HousingPlot {
+  HousingPlot(
+    index: plot.index,
+    plug_item_id: plot.plug_item_id,
+    plug_facing: 0,
+    plot_info_id: plot.plot_info_id,
+    field_5: <<0:size(160)>>,
+    field_6: <<0:size(160)>>,
+    upkeep_charges: 0,
+    upkeep_time: 0,
+    build_state: plot.build_state,
+    build_stage: plot.build_stage,
+    build_bonus: 0,
+    build_start_time: 0,
+  )
 }
 
 /// 0x6B4, which drops every episode the client holds, then 0x6B5 for each episode the path log
