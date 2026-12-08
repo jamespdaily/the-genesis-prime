@@ -27,6 +27,7 @@ import genesis_prime/character/character_ask.{type Outcome}
 import genesis_prime/character/chat/chat
 import genesis_prime/character/chat/dev_command
 import genesis_prime/character/experience.{type Credited}
+import genesis_prime/character/friendship/friendship
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/data/message/character_info_request.{
   type CharacterInfoRequest,
@@ -208,6 +209,10 @@ pub type Message {
   /// in the store and answers 0x0599. `own_realm` is the realm this server serves; a request for
   /// another realm is answered not found with no lookup.
   Informed(asked: CharacterInfoRequest, own_realm: Int)
+  /// The client's request for an entry about another character (0x03B4), read: the character
+  /// checks it, looks the name up in the store and writes the entry. `own_realm` is the realm
+  /// this server serves, which the entry and the answers carry.
+  Friended(asked: friendship.Asked, own_realm: Int)
   /// The shell read whether the character of `row`, of the realm `realm` the client asked in, is
   /// online (the registry's name lookup), and tells the character so that it writes the 0x0599.
   Presence(row: store.CharacterInfo, realm: Int, online: Bool)
@@ -271,8 +276,8 @@ pub type MoveKind {
 pub type Trigger {
   /// The item expiry timer fired (`Expiring`).
   ItemExpiry
-  /// The end of an input that owes a quest or a drop (`Completing`).
-  QuestCompletion
+  /// The end of an input that owes a quest, an achievement save or a drop (`Completing`).
+  OwedCompletion
   /// A development command's `!item` (`ItemsGiven`).
   ItemGiven(item2_id: Item2Id, count: Int, logged_as: String)
   /// A development command's `!quest N done` (`QuestDone`).

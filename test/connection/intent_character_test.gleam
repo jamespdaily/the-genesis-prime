@@ -14,6 +14,7 @@
 
 import connection/intent_support
 import genesis_prime/character/chat/chat
+import genesis_prime/character/friendship/friendship
 import genesis_prime/character/intent/character
 import genesis_prime/character/interaction
 import genesis_prime/character/item/inventory
@@ -25,6 +26,7 @@ import genesis_prime/data/message/action_set_tier_change.{ActionSetTierChange}
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/character_info_request.{CharacterInfoRequest}
 import genesis_prime/data/message/dialog_responses_shown.{DialogResponsesShown}
+import genesis_prime/data/message/friendship_add_request.{FriendshipAddRequest}
 import genesis_prime/data/message/interaction_request.{InteractionRequest}
 import genesis_prime/data/message/item_delete.{ItemDelete}
 import genesis_prime/data/message/item_move.{ItemMove}
@@ -98,6 +100,13 @@ fn rows() -> List(Row) {
       amp_ids: [5],
     )
   let asked = CharacterInfoRequest(kind: 3, realm: 1, character_id: 77)
+  let add =
+    FriendshipAddRequest(
+      target_name: "Ab Cd",
+      realm_name: "",
+      friendship_type: 1,
+      note: "hi",
+    )
   [
     Row(
       0x01C3,
@@ -296,6 +305,13 @@ fn rows() -> List(Row) {
       character.Info(asked:),
       Refused,
       "0x0597, a request for the info of character 77 of realm 1",
+    ),
+    Row(
+      0x03B4,
+      bit_stream.must(add, friendship_add_request.encode),
+      character.Friendship(asked: friendship.AddByName(message: add)),
+      Refused,
+      "0x03B4, the add of the character Ab Cd to the ignore list with a note",
     ),
   ]
 }

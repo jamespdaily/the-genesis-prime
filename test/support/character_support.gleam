@@ -484,6 +484,10 @@ pub fn saves() -> character.Saves {
   character.Saves(session_epoch: epoch(number: 3), save_sequence: 0)
 }
 
+/// A character that has earned nothing on any path: what a new character holds.
+pub const no_path_experience =
+  store.PathExperience(soldier: 0, settler: 0, scientist: 0, explorer: 0)
+
 /// The body of a 0x17D that splits `count` of the stack `guid` onto a place.
 pub fn split_body(
   guid guid: Int,

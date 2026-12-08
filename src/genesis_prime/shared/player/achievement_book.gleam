@@ -27,6 +27,7 @@ import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
 import gleam/result
+import gleam/string
 
 /// Whether the client holds an entry of this Achievement row: a guild's row (flags bit 4) is
 /// not sent, since the client adds its points to the guild's and not the player's
@@ -128,6 +129,16 @@ fn entry_of(entry: HeldAchievement) -> AchievementEntry {
   )
 }
 
+/// The save of the entries `changes` in a line, by their achievement ids in the order of the
+/// changes.
+pub fn save_named(changes changes: List(HeldAchievement)) -> String {
+  "the save of the achievements "
+  <> string.join(
+    list.map(changes, fn(entry) { int.to_string(entry.achievement_id) }),
+    ", ",
+  )
+}
+
 /// The Achievement flags bit of a guild's achievement (`Achievement.flags.4`).
 const guild_flag = 4
 
@@ -136,7 +147,23 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Achievements",
-      missing: "achievement progress of every type but 6 (a checklist of quests): no rule earns or saves an entry, so a completed quest ticks only the type 6 rows that name it and every other row of a player's 0xAE list stays as the store holds it",
+      missing: "achievement progress of every type but 5 (a checklist of creatures, ticked by a kill) and 6 (a checklist of quests): no rule earns or saves an entry, so types 8, 16 and 44 are not earned, and every other row of a player's 0xAE list stays as the store holds it",
+    ),
+    gap.Entry(
+      area: "Achievements",
+      missing: "type 5 progress of a group: a kill ticks only the player the kill's credit names (the killing blow's), a server guess as experience works the same way, so a group member who did not strike the blow gets nothing",
+    ),
+    gap.Entry(
+      area: "Achievements",
+      missing: "type 5 progress a crash or a lost answer loses: the creatures a kill owes wait for the end of the input, and a save whose answer is not seen ends the connection with the write possibly committed, so the end save holds no achievements and repeats nothing; the next play loads what the store holds",
+    ),
+    gap.Entry(
+      area: "Achievements",
+      missing: "type 5 progress of the 42 rows (of the 135 type 5 rows of the Achievement table, the 28 guild rows apart) whose prerequisite names the prerequisite type 193 or 290, which the gate cannot read: the 10 rows behind type 290 are never ticked, and the 32 rows behind an or of type 193 and a level are ticked only at a level their other condition holds at, otherwise they are logged once as unread",
+    ),
+    gap.Entry(
+      area: "Achievements",
+      missing: "type 5 progress in play: 246 of the 428 creatures the type 5 slots name have no spawn row in the world data the server imported (340 of the 539 slots), so a kill of them cannot happen in play",
     ),
     gap.Entry(
       area: "Achievements",
@@ -152,7 +179,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Achievements",
-      missing: "the 296 guild achievements (Achievement rows whose flags have the 4 bit set): the earn rule refuses them and the list leaves them out, since the client adds their points to the guild's and not the player's, and the server holds no guild's list",
+      missing: "the 296 guild achievements (Achievement rows whose flags have the 4 bit set, 28 of them type 5 rows): the earn rule refuses them and the list leaves them out, since the client adds their points to the guild's and not the player's, and the server holds no guild's list",
     ),
   ]
 }

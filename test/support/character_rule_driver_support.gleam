@@ -30,6 +30,7 @@ import genesis_prime/shared/player/top_zone
 import genesis_prime/shared/spell/sprint as sprint_rule
 import genesis_prime/shared/unit/copy.{Revisions}
 import genesis_prime/shared/unit/unit_carried
+import genesis_prime/shared/unit/unit_facts
 import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/state as unit_state
 import gleam/list
@@ -154,9 +155,19 @@ pub fn a_kill_of_a_unit_of(
   faction faction: Int,
   from from: unit_address.UnitAddress,
 ) -> character_message.Message {
+  a_kill_told_with(creature:, faction:, from:, facts: facts_support.none())
+}
+
+/// `a_kill_of_a_unit_of` with the facts `facts` the unit gave with the event.
+pub fn a_kill_told_with(
+  creature creature: Int,
+  faction faction: Int,
+  from from: unit_address.UnitAddress,
+  facts facts: unit_facts.Facts,
+) -> character_message.Message {
   character_message.Event(
     from:,
-    facts: facts_support.none(),
+    facts:,
     event: character_message.Killed(credit: Credit(
       unit_id: 7,
       creature_id: Creature2Id(creature),

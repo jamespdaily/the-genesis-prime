@@ -445,9 +445,16 @@ fn is_the_realm(named named: List(Int), own own: String) -> Bool {
   named == []
   || {
     bit_stream.from_utf16(named)
-    |> result.map(fn(realm) { string.lowercase(realm) == string.lowercase(own) })
+    |> result.map(fn(realm) { is_this_realm(named: realm, own:) })
     |> result.unwrap(or: False)
   }
+}
+
+/// Whether the realm name `named` is this realm's `own`: empty, or equal without case. The
+/// whisper's rule (opcode.0x1d4), which the friends window's add by name follows
+/// (`opcode.0x3c4.unknown_realm_result`).
+pub fn is_this_realm(named named: String, own own: String) -> Bool {
+  named == "" || string.lowercase(named) == string.lowercase(own)
 }
 
 /// 0x1d9 for a whisper that was not delivered: the target's name as sent, the
@@ -732,7 +739,15 @@ fn is_a_line(
 /// refuses it (`0x1403e0ae0`) and it is not the no-break space 0xa0, which
 /// ParseChatText keeps (`0x140402720`).
 fn is_dropped(unit: Int) -> Bool {
+  refused_by_text_rule(unit) && unit != 0xa0
+}
+
+/// Whether text rule 12, a friendship note, refuses the UTF-16 unit
+/// (`0x1403e0b60.rule_12.refused_units`): the units IsTextRuleCharacterAllowed refuses
+/// (`0x1403e0ae0`), the no-break space 0xa0 among them.
+pub fn refused_by_text_rule(unit: Int) -> Bool {
   unit < 0x1f
+  || unit == 0xa0
   || { unit >= 0x7f && unit <= 0x9f }
   || unit == 0xad
   || unit == 0x2028
