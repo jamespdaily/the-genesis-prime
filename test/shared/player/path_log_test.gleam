@@ -30,6 +30,7 @@ import genesis_prime/data/table/path_episode
 import genesis_prime/data/table/world_zone
 import genesis_prime/shared/player/path_log
 import genesis_prime/shared/player/top_zone
+import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/set
@@ -284,14 +285,14 @@ pub fn path_above_three_gets_no_episode_and_a_warning_test() -> Nil {
   list.each([4, 5, 7], fn(path) {
     let log = entry_at(path:, world_id: 426, zone: 35, held: [])
     assert log.episodes == []
-      as { "path " <> string.inspect(path) <> " gets no 0x6B5" }
+      as { "path " <> int.to_string(path) <> " gets no 0x6B5" }
     assert log.current == None
-      as { "path " <> string.inspect(path) <> " gets no 0x6BF" }
+      as { "path " <> int.to_string(path) <> " gets no 0x6BF" }
     assert log.held == set.new()
-      as { "path " <> string.inspect(path) <> " holds nothing new" }
+      as { "path " <> int.to_string(path) <> " holds nothing new" }
     let assert [warning] = log.warnings
-      as { "path " <> string.inspect(path) <> " is warned of once" }
-    assert string.contains(warning, "path " <> string.inspect(path))
+      as { "path " <> int.to_string(path) <> " is warned of once" }
+    assert string.contains(warning, "path " <> int.to_string(path))
       as "the warning names the path"
   })
   // The held episodes stay as they were.
@@ -339,16 +340,14 @@ pub fn zone_with_no_episode_sends_no_path_episode_messages_test() -> Nil {
   list.each([0, 1, 2, 3], fn(path) {
     let log = entry_at(path:, world_id: 3460, zone: 6009, held: [])
     assert log.episodes == []
-      as { "path " <> string.inspect(path) <> ": no 0x6B5" }
+      as { "path " <> int.to_string(path) <> ": no 0x6B5" }
     assert log.current == None
-      as { "path " <> string.inspect(path) <> ": no 0x6BF" }
+      as { "path " <> int.to_string(path) <> ": no 0x6BF" }
     assert log.held == set.new()
-      as { "path " <> string.inspect(path) <> ": nothing held" }
+      as { "path " <> int.to_string(path) <> ": nothing held" }
     assert log.warnings == []
       as {
-        "path "
-        <> string.inspect(path)
-        <> ": a zone with no episode is no fault"
+        "path " <> int.to_string(path) <> ": a zone with no episode is no fault"
       }
   })
   // The episodes held from an earlier zone stay held.
