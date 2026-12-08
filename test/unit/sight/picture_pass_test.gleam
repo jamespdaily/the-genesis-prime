@@ -303,19 +303,20 @@ fn scene() -> unit_state.State {
       creature_turn.Fixed(facing: facing_yaw(yaw: 2.5)),
     ),
   ]
-  let with_creatures =
-    list.fold(creatures, viewer_at_origin(), fn(entered, creature) {
-      let #(unit_id, place, face) = creature
-      installed(
-        entered:,
-        unit_id:,
-        entry: a_creature(at: place, face: Some(face), faced_yaw: Some(stale)),
-      )
-    })
-  with_creatures
-  |> player_in_sight(unit_id: 9, place: at(x: 20.0, z: 0.0))
-  |> player_in_sight(unit_id: 10, place: at(x: 0.0, z: -20.0))
-  |> player_in_sight(unit_id: 11, place: at(x: 20.0, z: 20.0))
+  // The players come first: the move that places one resolves the creatures that face it.
+  let with_players =
+    viewer_at_origin()
+    |> player_in_sight(unit_id: 9, place: at(x: 20.0, z: 0.0))
+    |> player_in_sight(unit_id: 10, place: at(x: 0.0, z: -20.0))
+    |> player_in_sight(unit_id: 11, place: at(x: 20.0, z: 20.0))
+  list.fold(creatures, with_players, fn(entered, creature) {
+    let #(unit_id, place, face) = creature
+    installed(
+      entered:,
+      unit_id:,
+      entry: a_creature(at: place, face: Some(face), faced_yaw: Some(stale)),
+    )
+  })
 }
 
 /// What each of the creatures holds as its held yaw after an event of the scene, but those the

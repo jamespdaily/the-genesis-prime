@@ -326,20 +326,36 @@ pub fn viewer(entered entered: State) -> shown.Viewer {
   )
 }
 
-/// The player's pictured creatures holding the yaw their clients show at monotonic time
-/// `now_ms` (genesis_prime/unit/sight/shown `with_resolved`): called before a move or news changes
-/// where a creature or the unit it faces stands.
+/// The player's pictured creatures `unit_ids` holding the yaw their clients show at monotonic
+/// time `now_ms` (genesis_prime/unit/sight/shown `with_resolved_ids`): called before a news
+/// changes where a creature stands.
 pub fn with_creatures_resolved(
   entered entered: State,
+  unit_ids unit_ids: List(Int),
   now_ms now_ms: Int,
 ) -> State {
   State(
     ..entered,
-    shown: shown.with_resolved(
+    shown: shown.with_resolved_ids(
       picture: entered.shown,
+      unit_ids:,
       now_ms:,
       viewer: viewer(entered:),
     ),
+  )
+}
+
+/// The player's pictured creatures that face the unit `unit_id` holding the yaw their clients
+/// show at monotonic time `now_ms`: called before a move changes where the unit stands.
+pub fn with_facers_resolved(
+  entered entered: State,
+  unit_id unit_id: Int,
+  now_ms now_ms: Int,
+) -> State {
+  with_creatures_resolved(
+    entered:,
+    unit_ids: facers.facing(facers: entered.facers, unit_id:),
+    now_ms:,
   )
 }
 
@@ -347,10 +363,20 @@ pub fn with_creatures_resolved(
 /// creatures that face each unit following the face that creature held before and holds after.
 pub fn with_shown_unit_changed(
   entered entered: State,
-  unit_id _unit_id: Int,
+  unit_id unit_id: Int,
   change change: fn(shown.Picture) -> shown.Picture,
 ) -> State {
-  State(..entered, shown: change(entered.shown))
+  let picture = change(entered.shown)
+  State(
+    ..entered,
+    shown: picture,
+    facers: facers.changed(
+      facers: entered.facers,
+      creature_id: unit_id,
+      was: shown.face_of(picture: entered.shown, unit_id:),
+      now: shown.face_of(picture:, unit_id:),
+    ),
+  )
 }
 
 /// The quest view of a player in the world the cast and unit rules read quests through

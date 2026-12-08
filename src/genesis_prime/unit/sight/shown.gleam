@@ -36,7 +36,8 @@
 ////   player the ground point of its place with no facing: the stored place carries the
 ////   viewer's own facing, and no message tells the player's.
 //// - **A creature that faces a unit standing on its own ground point** keeps the yaw it showed
-////   at the last news or move before (`with_resolved`, `ShownCreature.faced_yaw`).
+////   at its own last news or the last move of the unit it faces (`with_resolved_ids`,
+////   `ShownCreature.faced_yaw`).
 //// - **An ally** is another player of the picture whose disposition toward the caster is
 ////   Friendly (`GetUnitDispositionTo` 0x14045a950), alive and placed (`ally_candidates`): the
 ////   units an area that finds the caster's allies selects from. It carries the health it
@@ -154,10 +155,10 @@ pub type Shown {
     /// (`CreatureFaces`): none from its 0x262 and after a path that turns it
     /// (`creature_path.Timed` with `turned_to`), which replaces the rotation the face held.
     face: Option(Face),
-    /// The yaw the creature's client held at the last news before the present (`with_resolved`),
-    /// which it keeps when the unit or point it faces is on the creature's own ground point or
-    /// the unit is not found (`movement_command.kind_18`): none until such news and after a
-    /// path that turns the creature; a fixed rotation sets its own yaw.
+    /// The yaw the creature's client held at its own last news or the last move of the unit it
+    /// faces (`with_resolved_ids`), which it keeps when the unit or point it faces is on the
+    /// creature's own ground point or the unit is not found (`movement_command.kind_18`): none
+    /// until such news and after a path that turns the creature; a fixed rotation sets its own yaw.
     faced_yaw: Option(Float),
   )
 }
@@ -487,39 +488,38 @@ pub fn strike_centre_of(
   }
 }
 
-/// The picture with each creature that faces a unit or a point holding the yaw its client
-/// shows now (`pose_of`), as the yaw it keeps when the unit it faces then stands on its own
-/// ground point (`ShownCreature.faced_yaw`). The connection calls it before it takes the news or
-/// the move that changes where a creature or the unit it faces stands.
-pub fn with_resolved(
+/// The picture with each of the creatures `unit_ids` that faces a unit or a point holding the yaw
+/// its client shows now (`pose_of`), as the yaw it keeps when the unit it faces then stands on its
+/// own ground point (`ShownCreature.faced_yaw`), read from the picture as it is given, so the order
+/// of the ids does not matter. An id that is no shown creature, or a creature that faces neither a
+/// unit nor a point, is as it was. The connection calls it before it takes the news or the move
+/// that changes where a creature or the unit it faces stands, for the creatures that news or move
+/// can change (genesis_prime/unit/sight/facers).
+pub fn with_resolved_ids(
   picture picture: Picture,
+  unit_ids unit_ids: List(Int),
   now_ms now_ms: Int,
   viewer viewer: Viewer,
 ) -> Picture {
-  dict.map_values(picture, fn(unit_id, unit) {
-    case unit {
-      ShownCreature(face: Some(creature_turn.Unit(..)), ..) as creature
-      | ShownCreature(face: Some(creature_turn.Point(..)), ..) as creature ->
+  list.fold(unit_ids, picture, fn(resolved, unit_id) {
+    case dict.get(picture, unit_id) {
+      Ok(ShownCreature(face: Some(creature_turn.Unit(..)), ..) as creature)
+      | Ok(ShownCreature(face: Some(creature_turn.Point(..)), ..) as creature) ->
         case pose_of(picture:, unit_id:, now_ms:, viewer:) {
-          Ok(pose) -> ShownCreature(..creature, faced_yaw: Some(pose.yaw))
-          Error(Nil) -> unit
+          Ok(pose) ->
+            dict.insert(
+              resolved,
+              unit_id,
+              ShownCreature(..creature, faced_yaw: Some(pose.yaw)),
+            )
+          Error(Nil) -> resolved
         }
-      ShownCreature(..) | ShownPlayer(..) | ShownObject(..) -> unit
+      Ok(ShownCreature(..))
+      | Ok(ShownPlayer(..))
+      | Ok(ShownObject(..))
+      | Error(Nil) -> resolved
     }
   })
-}
-
-/// The picture with each of the creatures `unit_ids` that faces a unit or a point holding the yaw
-/// its client shows now (`pose_of`), read from the picture as it is given, so the order of the ids
-/// does not matter. An id that is no shown creature, or a creature that faces neither a unit nor a
-/// point, is as it was.
-pub fn with_resolved_ids(
-  picture picture: Picture,
-  unit_ids _unit_ids: List(Int),
-  now_ms _now_ms: Int,
-  viewer _viewer: Viewer,
-) -> Picture {
-  picture
 }
 
 /// Where a creature's client has it face.

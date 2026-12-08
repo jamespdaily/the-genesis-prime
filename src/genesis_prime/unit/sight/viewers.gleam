@@ -615,15 +615,19 @@ pub fn viewer_takes(
           ),
         )
       let entered =
-        shown_changed(entered:, change: dict.insert(
-          _,
-          unit_id,
-          ShownPlayer(state: player_appeared(
-            tables: rules.tables,
-            entered:,
-            unit:,
-          )),
-        ))
+        unit_state.with_shown_unit_changed(
+          entered:,
+          unit_id:,
+          change: dict.insert(
+            _,
+            unit_id,
+            ShownPlayer(state: player_appeared(
+              tables: rules.tables,
+              entered:,
+              unit:,
+            )),
+          ),
+        )
       let created = [
         out.Write(unit_frame.unit_created_frame(unit:)),
       ]
@@ -647,28 +651,32 @@ pub fn viewer_takes(
       )
       let unit = creature_casts_kept(unit:, casts: entered.client_casts)
       #(
-        shown_changed(entered:, change: dict.insert(
-          _,
-          unit_id,
-          ShownCreature(
-            spawn_id:,
-            creature_id: Creature2Id(unit.creature_id),
-            faction_id: unit.tail.faction_id,
-            checklist_index: unit.checklist_index,
-            path: creature_path.Standing(at: place),
-            life:,
-            alive: creature_unit.health_of(unit:) > 0,
-            hit_radius:,
-            attackable:,
-            hostile_to:,
-            area_pickable:,
-            in_combat: False,
-            held: [],
-            unit_states: [],
-            face: None,
-            faced_yaw: None,
+        unit_state.with_shown_unit_changed(
+          entered:,
+          unit_id:,
+          change: dict.insert(
+            _,
+            unit_id,
+            ShownCreature(
+              spawn_id:,
+              creature_id: Creature2Id(unit.creature_id),
+              faction_id: unit.tail.faction_id,
+              checklist_index: unit.checklist_index,
+              path: creature_path.Standing(at: place),
+              life:,
+              alive: creature_unit.health_of(unit:) > 0,
+              hit_radius:,
+              attackable:,
+              hostile_to:,
+              area_pickable:,
+              in_combat: False,
+              held: [],
+              unit_states: [],
+              face: None,
+              faced_yaw: None,
+            ),
           ),
-        )),
+        ),
         [
           out.Write(connection_frames.creature_created_frame(unit:, unit_type:)),
         ],
@@ -820,10 +828,9 @@ pub fn viewer_takes(
     unit_news.CreatureMoved(path:) -> {
       use <- bool.guard(when: !shown, return: #(entered, []))
       #(
-        shown_changed(
-          entered: creatures_resolved(entered:, now:),
-          change: fn(picture) { shown.with_path(picture:, unit_id:, path:) },
-        ),
+        creature_changed(entered:, now:, unit_id:, change: fn(picture) {
+          shown.with_path(picture:, unit_id:, path:)
+        }),
         case
           connection_frames.path_frame(
             entered:,
@@ -845,16 +852,13 @@ pub fn viewer_takes(
     unit_news.CreaturePlaced(place:, at_ms:) -> {
       use <- bool.guard(when: !shown, return: #(entered, []))
       #(
-        shown_changed(
-          entered: creatures_resolved(entered:, now:),
-          change: fn(picture) {
-            shown.with_path(
-              picture:,
-              unit_id:,
-              path: creature_path.Standing(at: place),
-            )
-          },
-        ),
+        creature_changed(entered:, now:, unit_id:, change: fn(picture) {
+          shown.with_path(
+            picture:,
+            unit_id:,
+            path: creature_path.Standing(at: place),
+          )
+        }),
         [
           out.Write(connection_frames.placed_frame(
             entered:,
@@ -873,9 +877,15 @@ pub fn viewer_takes(
       case shown.place_of(picture: entered.shown, unit_id:, now_ms: at_ms) {
         Error(Nil) -> #(entered, [])
         Ok(standing_at) -> #(
-          shown_changed(
-            entered: creatures_resolved(entered:, now:),
-            change: fn(picture) { shown.with_face(picture:, unit_id:, face:) },
+          unit_state.with_creatures_resolved(
+            entered: creature_changed(
+              entered:,
+              now:,
+              unit_id:,
+              change: fn(picture) { shown.with_face(picture:, unit_id:, face:) },
+            ),
+            unit_ids: [unit_id],
+            now_ms: now.monotonic_ms,
           ),
           [
             out.Write(connection_frames.face_frame(
@@ -1295,7 +1305,12 @@ fn move_applied(
   case dict.has_key(entered.shown, unit_id) {
     False -> #(entered, [])
     True -> {
-      let resolved = creatures_resolved(entered:, now:)
+      let resolved =
+        unit_state.with_facers_resolved(
+          entered:,
+          unit_id:,
+          now_ms: now.monotonic_ms,
+        )
       let placed = case
         player_place(
           commands: position_commands(commands:),
@@ -1830,13 +1845,24 @@ fn viewers_of_unit(
   })
 }
 
-/// The unit with its pictured creatures holding the yaw their clients show now
-/// (`unit_state.with_creatures_resolved`).
-fn creatures_resolved(
+/// The unit with the creature `unit_id` holding the yaw its client shows now
+/// (`unit_state.with_creatures_resolved`), then the picture changed by `change` at it and the
+/// index of the creatures that face each unit following it (`unit_state.with_shown_unit_changed`).
+fn creature_changed(
   entered entered: unit_state.State,
   now now: Now,
+  unit_id unit_id: Int,
+  change change: fn(shown.Picture) -> shown.Picture,
 ) -> unit_state.State {
-  unit_state.with_creatures_resolved(entered:, now_ms: now.monotonic_ms)
+  unit_state.with_shown_unit_changed(
+    entered: unit_state.with_creatures_resolved(
+      entered:,
+      unit_ids: [unit_id],
+      now_ms: now.monotonic_ms,
+    ),
+    unit_id:,
+    change:,
+  )
 }
 
 /// The shown unit holding the state a 0x87f gave under `instance_id`, and the 0x87f
@@ -1879,7 +1905,9 @@ fn control_ended(
   ])
 }
 
-/// The unit with the units its client shows changed by `change`.
+/// The unit with the units its client shows changed by `change`, none of them in the face it
+/// holds: a change of a face goes through `unit_state.with_shown_unit_changed`, which keeps the
+/// index of the creatures that face each unit.
 fn shown_changed(
   entered entered: unit_state.State,
   change change: fn(shown.Picture) -> shown.Picture,
@@ -1896,8 +1924,11 @@ fn unit_forgotten(
   unit_id unit_id: Int,
 ) -> unit_state.State {
   unit_state.State(
-    ..entered,
-    shown: dict.delete(entered.shown, unit_id),
+    ..unit_state.with_shown_unit_changed(
+      entered:,
+      unit_id:,
+      change: dict.delete(_, unit_id),
+    ),
     client_casts: client_casts.unit_forgotten(
       casts: entered.client_casts,
       unit_id:,
