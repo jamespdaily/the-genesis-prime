@@ -684,7 +684,7 @@ pub fn friendship_store_cascade_test() -> Nil {
   use <- owned_test.run(60_000)
   let Cast(store:, account:, mine:, theirs:, third:, mine_epoch: epoch) = cast()
   let third_epoch = login(store:, account:, character_id: third)
-  let of_the_other =
+  let about_theirs =
     added(
       store:,
       account:,
@@ -694,7 +694,7 @@ pub fn friendship_store_cascade_test() -> Nil {
       friendship_type: ignore,
       note: "",
     )
-  let of_the_owner =
+  let about_mine =
     added(
       store:,
       account:,
@@ -704,25 +704,38 @@ pub fn friendship_store_cascade_test() -> Nil {
       friendship_type: rival,
       note: "",
     )
+  let mine_about_third =
+    added(
+      store:,
+      account:,
+      owner: mine,
+      epoch:,
+      other: third,
+      friendship_type: ignore,
+      note: "",
+    )
   assert retype(
       store:,
       account:,
       owner: mine,
       epoch:,
-      friendship_id: of_the_other,
+      friendship_id: about_theirs,
       friendship_type: rival,
     )
-    == FriendshipSaved(friendship_id: of_the_other)
-    as "the entry is there to change before its character is deleted"
+    == FriendshipSaved(friendship_id: about_theirs)
+    as "the entry is there to change before the character it names is deleted"
   delete(store:, account:, character_id: theirs)
-  assert rows_of(store:, character_id: mine) == []
-    as "deleting the other character removes the row"
+  assert list.map(rows_of(store:, character_id: mine), fn(row) {
+      row.friendship_id
+    })
+    == [mine_about_third]
+    as "deleting the character an entry names removes that entry and no other of its owner"
   assert retype(
       store:,
       account:,
       owner: mine,
       epoch:,
-      friendship_id: of_the_other,
+      friendship_id: about_theirs,
       friendship_type: ignore,
     )
     == FriendshipMissing
@@ -732,17 +745,34 @@ pub fn friendship_store_cascade_test() -> Nil {
       account:,
       owner: mine,
       epoch:,
-      friendship_id: of_the_other,
+      friendship_id: about_theirs,
     )
     == FriendshipMissing
     as "and so is a remove"
-  assert list.length(rows_of(store:, character_id: third)) == 1
-    as "the entry of the character that is only the owner is not touched until its owner goes"
   delete(store:, account:, character_id: mine)
-  assert rows_of(store:, character_id: third)
-    |> list.map(fn(row) { row.friendship_id })
-    == [of_the_owner]
-    as "the entry of another owner about this character is still there before it is removed"
+  assert rows_of(store:, character_id: mine) == []
+    as "deleting the owner removes its entries"
+  assert rows_of(store:, character_id: third) == []
+    as "and the entry another character holds about it"
+  assert retype(
+      store:,
+      account:,
+      owner: third,
+      epoch: third_epoch,
+      friendship_id: about_mine,
+      friendship_type: ignore,
+    )
+    == FriendshipMissing
+    as "a retype of that entry's id is then missing"
+  assert remove(
+      store:,
+      account:,
+      owner: third,
+      epoch: third_epoch,
+      friendship_id: about_mine,
+    )
+    == FriendshipMissing
+    as "and so is a remove"
   account_store_support.stop(store)
 }
 
