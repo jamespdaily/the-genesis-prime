@@ -12,6 +12,7 @@ import genesis_prime/character/character_rule.{
 import genesis_prime/character/chat/chat
 import genesis_prime/character/message as character_message
 import genesis_prime/data/message/bit_stream
+import genesis_prime/data/message/chat_line
 import genesis_prime/data/message/send_chat_line.{SendChatLine}
 import genesis_prime/data/message/send_whisper.{SendWhisper}
 import genesis_prime/data/table/id.{Creature2Id, Faction2Id}
@@ -181,6 +182,29 @@ pub fn warnings(outs outs: List(Out)) -> List(String) {
     case out {
       Log(level: LogWarning, text:) -> Ok(text)
       _ -> Error(Nil)
+    }
+  })
+}
+
+/// The text of each System line the outs write to the link, in order (`chat.system_line_frame`).
+pub fn system_lines(outs outs: List(Out)) -> List(String) {
+  list.flat_map(outs, fn(out) {
+    case out {
+      ToLink(link_message.Frames(frames:)) -> frames
+      _ -> []
+    }
+  })
+  |> list.filter_map(fn(frame) {
+    case frame.message_id == chat_line.message_id {
+      False -> Error(Nil)
+      True -> {
+        let assert Ok(line) = chat_line.decode(frame.body) as "the line decodes"
+        assert line.channel_type == 2 && line.channel_id == 0
+          as "chat.system_line: channel type 2"
+        let assert Ok(text) = bit_stream.from_utf16(line.text)
+          as "the line is UTF-16"
+        Ok(text)
+      }
     }
   })
 }

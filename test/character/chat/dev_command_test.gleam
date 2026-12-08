@@ -19,9 +19,9 @@ import genesis_prime/character/chat/dev_command.{
   GiveItem, Go, GoTakesAPlace, ItemCountIsZero, ItemHasNoRow, ItemIsAProxy,
   ItemTakesAnItem2IdAndACount, LevelOutOfRange, LevelTakesAWholeNumber, Named,
   NoQuest2Row, PositionOutsideTheBox, QuestTakesAQuest2IdAndDone,
-  RaiseToExperience, RaiseToLevel, SummonLevelIsNotAWholeNumber,
-  SummonTakesACreature2Id, UnknownCommand, WorldHasNoRow, WorldLocation2HasNoRow,
-  WorldZoneHasNoRow,
+  RaiseToExperience, RaiseToLevel, Settle, SettleTakesNoWords,
+  SummonLevelIsNotAWholeNumber, SummonTakesACreature2Id, UnknownCommand,
+  WorldHasNoRow, WorldLocation2HasNoRow, WorldZoneHasNoRow,
 }
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/table/id.{
@@ -186,6 +186,42 @@ pub fn quest_takes_a_quest2_id_and_the_word_done_test() -> Nil {
       assert parsed(row.0) == row.1 as row.2
     },
   )
+}
+
+pub fn settle_with_no_words_after_it_parses_to_settle_test() -> Nil {
+  use <- owned_test.run(5000)
+  list.each(
+    [
+      #("!settle", Ok(Settle), "the word alone"),
+      #("!settle ", Ok(Settle), "a space after the word holds no word"),
+      #("!settle   ", Ok(Settle), "a run of spaces is one split"),
+      #(
+        "!SETTLE",
+        Error(UnknownCommand),
+        "the word is read as typed, in lower case",
+      ),
+      #("!Settle", Error(UnknownCommand), "no capital letter in the word"),
+    ],
+    fn(row) {
+      assert parsed(row.0) == row.1 as row.2
+    },
+  )
+  assert refused("!settle") == Ok(Settle)
+    as "the tables hold nothing that refuses a settle"
+}
+
+pub fn settle_with_any_words_after_it_is_refused_with_a_system_line_test() -> Nil {
+  use <- owned_test.run(5000)
+  list.each(
+    ["!settle 1", "!settle now", "!settle  1 2", "!settle 35"],
+    fn(text) {
+      assert parsed(text) == Error(SettleTakesNoWords)
+        as "a word after settle is refused, as the other commands refuse words they do not take"
+    },
+  )
+  assert dev_command.describe(refusal: SettleTakesNoWords)
+    == "!settle takes no words after it"
+    as "the line the player reads names the command and what it takes"
 }
 
 fn currency(type_id: Int, amount: Int) -> dev_command.Command {

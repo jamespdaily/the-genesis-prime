@@ -161,6 +161,32 @@ fn run(
       completed(session:, now:, written:, quest_id: quest2_id.value)
     dev_command.Go(destination:) ->
       probed(session:, now:, written:, destination:)
+    dev_command.Settle -> settling(session:, now:, written:)
+  }
+}
+
+/// A `!settle` line: the character logs it and asks the store to save the residence, and the
+/// connection waits in `Waiting`. A status other than `InWorld` cannot have taken the line, so
+/// it is a bug that ends the connection.
+fn settling(
+  session session: Session,
+  now now: Now,
+  written written: List(Effect(ConnectionEffect(Request))),
+) -> exchange.Handled(Session) {
+  case session.status {
+    InWorld(..) ->
+      connection_character.taken(
+        session:,
+        now:,
+        message: character_message.Settle,
+      )
+      |> client_connection.prepended(effects: written)
+    Waiting(..) | NotPlaying ->
+      connection_state.end_for(
+        session:,
+        now:,
+        text: "!settle was run while the player was not in the world",
+      )
   }
 }
 

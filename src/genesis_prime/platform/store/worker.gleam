@@ -396,6 +396,9 @@ fn run_request(request: Request, pool: pog.Connection) -> Answer {
     Info(request:) ->
       info(pool, request)
       |> result.map(ForInfo)
+    store.Residence(request:) ->
+      residence(pool, request)
+      |> result.map(store.ForResidence)
   }
   result.unwrap(answer, Unavailable)
 }
@@ -558,6 +561,14 @@ fn bind(pool: pog.Connection, request: BindRequest) -> Result(BindAnswer, Nil) {
     },
     refused: BindRefused,
   )
+}
+
+/// Runs the player's residence's request.
+fn residence(
+  _pool: pog.Connection,
+  _request: store.ResidenceRequest,
+) -> Result(store.ResidenceAnswer, Nil) {
+  Ok(store.ResidenceRefused(constraint: "not built"))
 }
 
 /// The character a character info lookup names: its row by primary key, read in no transaction
@@ -1946,6 +1957,7 @@ fn load_character(
             note: row.note,
           )
         }),
+        residence: None,
         rest_experience: row.rest_experience,
         saved_at_unix_ms: row.saved_at_unix_ms,
       )

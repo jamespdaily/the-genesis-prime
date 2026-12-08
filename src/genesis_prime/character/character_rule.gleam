@@ -347,6 +347,7 @@ fn sent_by(
     | character_message.Expiring(..)
     | character_message.ItemsGiven(..)
     | character_message.CurrencySet(..)
+    | character_message.Settle
     | character_message.Credited(..)
     | character_message.HeldChanged(..)
     | character_message.QuestDone(..)
@@ -383,6 +384,7 @@ fn taken(
       given(state:, rules:, now:, facts:, item2_id:, count:, logged_as:)
     character_message.CurrencySet(currency_type_id:, amount:) ->
       currency_chosen(state:, rules:, currency_type_id:, amount:)
+    character_message.Settle -> settle_chosen(state:, rules:)
     character_message.Spend(from:, ref:, item_guid:, facts:, teaches:) ->
       case from == state.unit {
         False -> dropped(state:, what: "a spend")
@@ -828,6 +830,7 @@ fn read_store(
       bind_answered(state:, bind_point_id:, answer:)
     character_ask.ReadInfo(asked:, answer:) ->
       info_read(state:, asked:, answer:)
+    character_ask.ReadSettling(answer:) -> settle_answered(state:, answer:)
   }
 }
 
@@ -961,6 +964,7 @@ fn read_map(
     | character_ask.Tradeskilling(..)
     | character_ask.Binding(..)
     | character_ask.Informing(..)
+    | character_ask.Settling
     | character_ask.Loading ->
       panic as "the table reads a map's answer only for a kind that asks the map"
   }
@@ -3375,6 +3379,22 @@ fn currency_chosen(
     ),
     ..asked
   ])
+}
+
+/// A development command's `!settle`: not built yet.
+fn settle_chosen(
+  state state: State,
+  rules _rules: Rules,
+) -> #(State, List(Out)) {
+  #(state, [])
+}
+
+/// The store's answer to a `!settle`: not built yet.
+fn settle_answered(
+  state state: State,
+  answer _answer: store.ResidenceAnswer,
+) -> #(State, List(Out)) {
+  #(state, [])
 }
 
 /// The item expiry timer fired: the first held item whose moment has come is deleted as the

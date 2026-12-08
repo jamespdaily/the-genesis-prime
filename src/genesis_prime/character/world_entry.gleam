@@ -293,6 +293,8 @@ pub opaque type State {
     /// The ignored and rival entries the store holds, as it held them, in friendship id order:
     /// the character keeps them whole and a play's 0x3be is built from them.
     friendships: List(store.HeldFriendship),
+    /// The residence the store holds, as it held it: the character keeps it whole.
+    residence: Option(store.HeldResidence),
     /// The BindPoint id the store holds, as it held it: the join judges it once
     /// (genesis_prime/character/bind_point_held).
     bind_point_id: Int,
@@ -349,6 +351,8 @@ pub opaque type State {
     /// The ignored and rival entries the character holds, as the store held them; a map change
     /// keeps the stay's own.
     friendships: List(store.HeldFriendship),
+    /// The residence the character holds, as the store held it; a map change keeps the stay's own.
+    residence: Option(store.HeldResidence),
     /// The BindPoint id the character holds and 0x25E told the client, judged at the load
     /// (genesis_prime/character/bind_point_held); a map change keeps the stay's own.
     bind_point_id: Int,
@@ -717,6 +721,7 @@ pub fn loaded(
         tradeskills:,
         achievements:,
         friendships:,
+        residence:,
         rest_experience: saved_rest_experience,
         saved_at_unix_ms:,
       )
@@ -775,6 +780,7 @@ pub fn loaded(
                     tradeskills:,
                     achievements:,
                     friendships:,
+                    residence:,
                     bind_point_id:,
                     connection:,
                     tables:,
@@ -805,6 +811,7 @@ pub fn loaded(
                     tradeskills:,
                     achievements:,
                     friendships:,
+                    residence:,
                     bind_point_id:,
                     tables:,
                   )
@@ -830,6 +837,7 @@ pub fn loaded(
       tradeskills:,
       achievements:,
       friendships:,
+      residence:,
       bind_point_id:,
       ..,
     ),
@@ -857,6 +865,7 @@ pub fn loaded(
             tradeskills:,
             achievements:,
             friendships:,
+            residence:,
             bind_point_id:,
             connection:,
             tables:,
@@ -932,6 +941,7 @@ fn charges_asked(
   tradeskills tradeskills: List(store.HeldTradeskill),
   achievements achievements: List(store.HeldAchievement),
   friendships friendships: List(store.HeldFriendship),
+  residence residence: Option(store.HeldResidence),
   bind_point_id bind_point_id: Int,
   tables tables: table_store.Tables,
 ) -> Loaded {
@@ -969,6 +979,7 @@ fn charges_asked(
           tradeskills:,
           achievements:,
           friendships:,
+          residence:,
           bind_point_id:,
         ),
         effects: list.append(
@@ -1046,6 +1057,7 @@ fn joining_a_play(
   tradeskills tradeskills: List(store.HeldTradeskill),
   achievements achievements: List(store.HeldAchievement),
   friendships friendships: List(store.HeldFriendship),
+  residence residence: Option(store.HeldResidence),
   bind_point_id stored_bind_point_id: Int,
   connection connection: ConnectionId,
   tables tables: table_store.Tables,
@@ -1132,6 +1144,7 @@ fn joining_a_play(
               tradeskills:,
               achievements:,
               friendships:,
+              residence:,
               bind_point_id: bind_point.held,
               buyback: Buyback(next_id: 1, entries: []),
               connection:,
@@ -1231,6 +1244,7 @@ pub fn joined(
       tradeskills:,
       achievements:,
       friendships:,
+      residence:,
       bind_point_id:,
       buyback:,
       map:,
@@ -1389,6 +1403,7 @@ pub fn joined(
               tradeskills:,
               achievements:,
               friendships:,
+              residence:,
               bind_point_id:,
               buttons:,
               completing:,
@@ -1895,6 +1910,7 @@ pub fn rejoining(
     tradeskills: character.tradeskills,
     achievements: character.achievements,
     friendships: character.friendships,
+    residence: character.residence,
     bind_point_id: character.bind_point_id,
     buyback: character.buyback,
     connection:,
@@ -1928,6 +1944,7 @@ fn joining(
   tradeskills tradeskills: List(store.HeldTradeskill),
   achievements achievements: List(store.HeldAchievement),
   friendships friendships: List(store.HeldFriendship),
+  residence residence: Option(store.HeldResidence),
   bind_point_id bind_point_id: Int,
   buyback buyback: Buyback,
   connection connection: ConnectionId,
@@ -1967,6 +1984,7 @@ fn joining(
       tradeskills:,
       achievements:,
       friendships:,
+      residence:,
       bind_point_id:,
       buyback:,
       map:,
