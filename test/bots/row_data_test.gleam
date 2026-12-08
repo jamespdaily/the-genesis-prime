@@ -7,16 +7,20 @@ import bots/row_data
 import genesis_prime/character/quest/objective
 import genesis_prime/connection/state as connection_state
 import genesis_prime/data/table/id.{Creature2Id}
+import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/root/content/creature_kind as content_creature_kind
 import genesis_prime/root/server
 import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/creature/static_object.{StaticObject}
 import gleam/dict
+import gleam/erlang/process
 import gleam/float
 import gleam/list
 import gleam/option
 import gleam/set
+import pog
 import shared/creature/spawn_support
+import support/driven_time
 import support/fixture_tables
 import support/login_support
 import support/place_support
@@ -25,7 +29,7 @@ import tools/owned_test
 import unit/movement/projector_support
 
 /// A place in World 3460's Warfare Woods at the point.
-fn at(x x: Float, y y: Float, z z: Float) {
+fn at(x x: Float, y y: Float, z z: Float) -> Place {
   place_support.at(
     world_id: 3460,
     world_zone_id: spawn_support.warfare_woods,
@@ -106,7 +110,11 @@ pub fn the_shared_sources_hold_the_tables_landings_kinds_and_scripts_of_the_give
       tools: set.from_list([3]),
       virtual_panes: set.from_list([4]),
     )
-  let served = login_support.servers_settings()
+  let served =
+    login_support.settings(
+      pool: pog.default_config(process.new_name("pool")),
+      time: driven_time.new(),
+    )
   let settings =
     server.Settings(
       ..served,
