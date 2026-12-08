@@ -18,7 +18,7 @@
 ////   stamped as the socket read them
 //// ```
 ////
-//// Four bursts, each in one socket write of the client:
+//// Three bursts, each in one socket write of the client:
 //// - 100 lookups of the player's own character (found, and online: one store read and one
 ////   presence read each), then a ping and a chat line right after the write.
 //// - 100 lookups of an id no character holds (not found: one store read each).
