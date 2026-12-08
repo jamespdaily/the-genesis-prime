@@ -52,6 +52,10 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Ignore and rival by name",
+      missing: "an add by name of the type 0 (friend) or 8 (account friend), and of the types 2, 4 to 7 and 9 to 15: the server logs it as unhandled and keeps the connection, so the client gets no entry and no refusal",
+    ),
+    gap.Entry(
+      area: "Ignore and rival by name",
       missing: "a note that holds half of a surrogate pair: the client's text rule passes it, but the decoded note is a string that cannot hold it, so the connection ends at the decode",
     ),
   ]

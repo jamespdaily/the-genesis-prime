@@ -25,6 +25,7 @@ import genesis_prime/data/message/friendship_list.{FriendshipList}
 import genesis_prime/data/message/friendship_presence
 import genesis_prime/data/message/friendship_status
 import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/platform/store/store.{HeldFriendship}
 import gleam/list
 import gleam/string
 import support/character_tables
@@ -94,7 +95,14 @@ pub fn world_entry_login_lists_saved_test() -> Nil {
     world_entry_support.entry_with_friendships(
       tables: character_tables.shared(),
       character:,
-      friendships: world_entry_support.held_friendships(),
+      friendships: list.append(world_entry_support.held_friendships(), [
+        HeldFriendship(
+          friendship_id: 281_474_976_710_661,
+          other_character_id: 55,
+          friendship_type: 4,
+          note: "Ward",
+        ),
+      ]),
       realm_id: 1,
     )
   let frames = world_entry_support.frames_of(effects:)
@@ -118,6 +126,13 @@ pub fn world_entry_login_lists_saved_test() -> Nil {
           character_id: 77,
           note: "Rival",
           friendship_type: 3,
+        ),
+        FriendshipEntry(
+          friendship_id: 281_474_976_710_661,
+          realm_id: 1,
+          character_id: 55,
+          note: "Ward",
+          friendship_type: 4,
         ),
       ]),
     ]
