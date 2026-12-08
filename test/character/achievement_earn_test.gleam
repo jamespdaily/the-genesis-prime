@@ -1653,9 +1653,12 @@ pub fn a_row_on_prerequisite_6232_never_ticks_test() -> Nil {
   let slots = client_slots(tables: real, type_id: 5)
   let on_6232 =
     rows_of_type(tables: real, type_id: 5)
-    |> list.filter(on_prerequisite(row: _, prerequisite_id: 6232))
+    |> list.filter(fn(row) {
+      achievement_book.is_listed(row:)
+      && on_prerequisite(row:, prerequisite_id: 6232)
+    })
   assert list.length(on_6232) == 8
-    as "the client's table has 8 type 5 rows on 6232"
+    as "the client's table has 8 type 5 rows on 6232 that are not a guild's"
   list.each(on_6232, fn(row) {
     list.each(askers, fn(asker) {
       let earned = batch_of_row(tables: real, slots:, row:, asker:)
@@ -1752,11 +1755,13 @@ pub fn a_row_behind_an_unread_prerequisite_type_ticks_nothing_and_is_reported_te
     )
     == 32
     as "32 of them behind type 193"
+  // Level 10 is outside every level the 193 rows' other condition holds at: the windows 17 to 23,
+  // 22 to 28, 32 to 38 and 38 to 42, and level 50.
+  let asker = achievement_support.exile(level: 10)
   list.each(behind_unread, fn(row) {
-    let earned =
-      batch_of_row(tables: real, slots:, row:, asker: asker_of_row(row:))
+    let earned = batch_of_row(tables: real, slots:, row:, asker:)
     assert !list.contains(changed_ids(earned:), row.id)
-      as "no creature of it ticks it at level 20"
+      as "no creature of it ticks it at level 10"
     assert list.any(earned.unread, fn(unread) {
       unread.achievement_id == row.id
       && case unread.failure {
@@ -1766,6 +1771,25 @@ pub fn a_row_behind_an_unread_prerequisite_type_ticks_nothing_and_is_reported_te
       }
     })
       as "and it is reported with the type it could not read"
+  })
+  let in_window =
+    list.filter(behind_unread, on_prerequisite(row: _, prerequisite_id: 18_938))
+  assert list.length(in_window) == 2
+    as "2 of them ask for type 193 or the level window 17 to 23"
+  list.each(in_window, fn(row) {
+    let earned =
+      batch_of_row(
+        tables: real,
+        slots:,
+        row:,
+        asker: achievement_support.exile(level: 20),
+      )
+    assert list.contains(changed_ids(earned:), row.id)
+      as "inside the window the other condition holds, so the row ticks"
+    assert list.all(earned.unread, fn(unread) {
+      unread.achievement_id != row.id
+    })
+      as "and an or that one condition decides is not reported"
   })
 }
 

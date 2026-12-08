@@ -1,38 +1,49 @@
-//// The rule that ticks the type 6 achievements (checklists of quests) a completed quest names.
+//// The rule that ticks the checklists of quests (type 6) and of creatures (type 5) that events
+//// name.
 ////
 //// ```
-//// completed quest ─▶ its slots (by-quest index) ─▶ per achievement, in ascending id:
-////                       skip a guild row, a complete entry, a slot already set
-////                       gate: Achievement.prerequisiteId, prerequisiteIdServer, the slot's own
-////                       tick the bit; every named slot set ─▶ the entry is complete, with the time
+//// events (a completed quest, a killed creature) ─▶ their slots (by-subject index) ─▶
+////    per achievement, in ascending id, once for the whole batch:
+////       skip a guild row, a complete entry, a slot already set
+////       gate: Achievement.prerequisiteId, prerequisiteIdServer, the slot's own
+////       tick the bits; every named slot set ─▶ the entry is complete, with the time
 //// ```
 ////
-//// - **A slot** is an AchievementChecklist row of a type 6 achievement with a bit below 32 and
-////   an objectId that is not 0, the first row of a bit, as the client builds them
-////   (`BuildAchievementRecords` `0x1406431b0`). The number of slots is the needed count of the
-////   row (`0x14048c320`); the value column is not read.
+//// - **A slot** is an AchievementChecklist row of a type 5 or type 6 achievement with a bit below
+////   32, the first row of a bit, as the client builds them (`BuildAchievementRecords`
+////   `0x1406431b0`), and named as the client names it (`NameAchievementChecklistSlot`
+////   `0x14048c100`): a type 5 slot names the Creature2 row of its objectId, so a number no
+////   Creature2 row holds names none; a type 6 slot names its objectId, which is not 0. The number
+////   of named slots is the needed count of the row (`0x14048c320`); the value column is not read.
+//// - **What names a slot** is a subject: a quest or a creature. The tables number the two apart,
+////   so a creature numbered as a quest names no type 6 slot, nor the quest a type 5 slot.
+//// - **That a kill ticks a type 5 slot** is a guess of this server: the client holds no rule for
+////   what raises a checklist's progress (bezgelor's `kill_creature` in `achievement_types.ex` is
+////   the lead). The rule takes the creatures as given; the caller decides which event is one.
 //// - **The client replaces an entry whole** (`opcode.0xae`, `opcode.0xaf`) and raises the
 ////   completion and adds the points for each entry whose time is not 0, so a change holds every
-////   bit set so far and a complete entry is never changed again.
+////   bit set so far and a complete entry is never changed again. A batch therefore gives one
+////   change per achievement, however many of its slots the batch names.
 //// - **The gate** reads both prerequisite columns of the achievement and the slot's own: the
 ////   column `prerequisiteIdServer` is read by no client file, so a row ticks only when every
 ////   one of them holds. A prerequisite that is unmet ticks nothing quietly; one the server cannot
 ////   read (a condition it has no case for, or a row that is missing) ticks nothing and is
 ////   reported, which is not the same as unmet.
-//// - **Two choices of the server.** Every gate of one completion reads the entries the character
-////   held before the completion's changes, since the client's order is not read. The column
+//// - **Two choices of the server.** Every gate of one batch reads the entries the character held
+////   before the batch's changes, since the client's order is not read. The column
 ////   `Achievement.prerequisiteId` is read with the achievement counted as earned (rows 5421 and
 ////   5422 ask for themselves there, which would otherwise hold their own completion back
 ////   for ever); the server column and the slot's own are read as they are.
 //// - **A guild row** (flags bit 4) is refused: the client adds its points to the guild's, and the
 ////   server holds no guild's list. A hidden row (flags bit 2) ticks like any other.
 //// - **Built once**, when the tables load (genesis_prime/root/table_loader/derivation): the slots
-////   of each quest and the bits of each achievement's slots.
+////   of each subject and the bits of each achievement's slots.
 
 import genesis_prime/character/quest/quest
 import genesis_prime/data/table/achievement
 import genesis_prime/data/table/achievement_checklist.{type AchievementChecklist}
-import genesis_prime/data/table/id.{AchievementId}
+import genesis_prime/data/table/creature2
+import genesis_prime/data/table/id.{AchievementId, Creature2Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/store/store
 import genesis_prime/shared/player/achievement_book
@@ -49,11 +60,14 @@ import gleam/set
 /// The type of the achievements that are checklists of quests.
 const quest_checklist_type = 6
 
+/// The type of the achievements that are checklists of creatures.
+const creature_checklist_type = 5
+
 /// The first bit of a checklist's word A that no slot has: the word holds 32 slots.
 const slot_bit_limit = 32
 
-/// One slot of a type 6 achievement's checklist that a quest fills: the achievement, its bit in
-/// word A and the prerequisite of the checklist row.
+/// One slot of a checklist that a subject fills: the achievement, its bit in word A and the
+/// prerequisite of the checklist row.
 pub type Slot {
   Slot(achievement_id: Int, bit: Int, prerequisite_id: Int)
 }
@@ -100,60 +114,83 @@ pub fn derivation() -> table_store.Derivation {
 }
 
 fn build(tables tables: table_store.Tables) -> Index {
-  let type_6 =
+  let types =
     achievement.all(tables)
-    |> list.filter(fn(row) {
-      is_quest_checklist(type_id: row.achievement_type_id)
-    })
-    |> list.map(fn(row) { row.id })
-    |> set.from_list
+    |> list.map(fn(row) { #(row.id, row.achievement_type_id) })
+    |> dict.from_list
   let #(kept, _) =
     achievement_checklist.all(tables)
-    |> list.filter(fn(row) {
-      set.contains(type_6, row.achievement_id)
-      && row.bit >= 0
-      && row.bit < slot_bit_limit
-      && row.object_id != 0
+    |> list.filter_map(fn(row) {
+      use type_id <- result.try(dict.get(types, row.achievement_id))
+      let builds =
+        type_id == creature_checklist_type
+        || { type_id == quest_checklist_type && row.object_id != 0 }
+      case builds && row.bit >= 0 && row.bit < slot_bit_limit {
+        True -> Ok(#(row, type_id))
+        False -> Error(Nil)
+      }
     })
-    |> list.fold(#([], set.new()), fn(held, row) {
+    |> list.fold(#([], set.new()), fn(held, found) {
       let #(slots, seen) = held
-      let place = #(row.achievement_id, row.bit)
+      let place = #(found.0.achievement_id, found.0.bit)
       case set.contains(seen, place) {
         True -> held
-        False -> #([row, ..slots], set.insert(seen, place))
+        False -> #([found, ..slots], set.insert(seen, place))
       }
     })
   let in_order =
-    list.sort(kept, fn(a, b) {
+    list.filter_map(kept, fn(found) {
+      let #(row, type_id) = found
+      result.map(
+        named_subject(tables:, type_id:, object_id: row.object_id),
+        fn(subject) { #(row, subject) },
+      )
+    })
+    |> list.sort(fn(a, b) {
       int.compare(
-        a.achievement_id * slot_bit_limit + a.bit,
-        b.achievement_id * slot_bit_limit + b.bit,
+        place_of(achievement_id: a.0.achievement_id, bit: a.0.bit),
+        place_of(achievement_id: b.0.achievement_id, bit: b.0.bit),
       )
     })
   Index(
     by_subject: list.fold(
       list.reverse(in_order),
       dict.new(),
-      fn(by_subject, row) {
-        dict.upsert(by_subject, Quest(quest_id: row.object_id), fn(found) {
-          [slot_of(row), ..option.unwrap(found, [])]
+      fn(by_subject, found) {
+        dict.upsert(by_subject, found.1, fn(slots) {
+          [slot_of(found.0), ..option.unwrap(slots, [])]
         })
       },
     ),
-    slot_bits: list.fold(in_order, dict.new(), fn(bits, row) {
-      dict.upsert(bits, row.achievement_id, fn(found) {
+    slot_bits: list.fold(in_order, dict.new(), fn(bits, found) {
+      dict.upsert(bits, found.0.achievement_id, fn(word) {
         int.bitwise_or(
-          option.unwrap(found, 0),
-          int.bitwise_shift_left(1, row.bit),
+          option.unwrap(word, 0),
+          int.bitwise_shift_left(1, found.0.bit),
         )
       })
     }),
   )
 }
 
-/// Whether an Achievement type number is the checklist of quests.
-fn is_quest_checklist(type_id type_id: Int) -> Bool {
-  type_id == quest_checklist_type
+/// What a slot of an achievement of this type names, when it names anything: a type 5 slot names
+/// a Creature2 row (`NameAchievementChecklistSlot` `0x14048c100`); a type 6 slot, a quest.
+fn named_subject(
+  tables tables: table_store.Tables,
+  type_id type_id: Int,
+  object_id object_id: Int,
+) -> Result(Subject, Nil) {
+  use <- bool.guard(
+    when: type_id != creature_checklist_type,
+    return: Ok(Quest(quest_id: object_id)),
+  )
+  creature2.get(tables:, id: Creature2Id(object_id))
+  |> result.replace(Creature(creature_id: object_id))
+}
+
+/// A number that puts the slots in ascending achievement id and bit.
+fn place_of(achievement_id achievement_id: Int, bit bit: Int) -> Int {
+  achievement_id * slot_bit_limit + bit
 }
 
 /// The slot a checklist row is.
@@ -176,27 +213,33 @@ pub fn slots_of(
 
 /// The quests that name a slot of a type 6 achievement, in ascending order.
 pub fn indexed_quests(tables tables: table_store.Tables) -> List(Int) {
-  let Index(by_subject:, ..) = table_store.derived(tables:, key: index_key)
-  dict.keys(by_subject)
-  |> list.filter_map(fn(subject) {
+  indexed(tables:, of: fn(subject) {
     case subject {
       Quest(quest_id:) -> Ok(quest_id)
       Creature(..) -> Error(Nil)
     }
   })
-  |> list.sort(int.compare)
 }
 
 /// The creatures that name a slot of a type 5 achievement, in ascending order.
 pub fn indexed_creatures(tables tables: table_store.Tables) -> List(Int) {
-  let Index(by_subject:, ..) = table_store.derived(tables:, key: index_key)
-  dict.keys(by_subject)
-  |> list.filter_map(fn(subject) {
+  indexed(tables:, of: fn(subject) {
     case subject {
       Creature(creature_id:) -> Ok(creature_id)
       Quest(..) -> Error(Nil)
     }
   })
+}
+
+/// The numbers the index holds a kind of subject under, in ascending order: `of` gives the number
+/// of a subject of that kind and `Error` for one of the other.
+fn indexed(
+  tables tables: table_store.Tables,
+  of of: fn(Subject) -> Result(Int, Nil),
+) -> List(Int) {
+  let Index(by_subject:, ..) = table_store.derived(tables:, key: index_key)
+  dict.keys(by_subject)
+  |> list.filter_map(of)
   |> list.sort(int.compare)
 }
 
@@ -220,27 +263,25 @@ fn slot_bits(
 
 /// What the events that name these subjects earn a character that holds these entries, asked with
 /// the character's state after them, at a moment as a Windows FILETIME: one change per
-/// achievement, in ascending achievement id.
+/// achievement, in ascending achievement id, whatever the order of the subjects or how many of
+/// one achievement's slots they name.
 pub fn earned_by(
-  tables _tables: table_store.Tables,
-  held _held: List(store.HeldAchievement),
-  subjects _subjects: List(Subject),
-  asker _asker: quest.Asker,
-  now_filetime _now_filetime: Int,
-) -> Earned {
-  Earned(changes: [], unread: [])
-}
-
-/// What the completion of a quest earns a character that holds these entries, asked with the
-/// character's state after the completion, at a moment as a Windows FILETIME.
-pub fn earned(
   tables tables: table_store.Tables,
   held held: List(store.HeldAchievement),
-  quest_id quest_id: Int,
+  subjects subjects: List(Subject),
   asker asker: quest.Asker,
   now_filetime now_filetime: Int,
 ) -> Earned {
-  let slots = slots_of(tables:, subject: Quest(quest_id:))
+  let slots =
+    list.flat_map(list.unique(subjects), fn(subject) {
+      slots_of(tables:, subject:)
+    })
+    |> list.sort(fn(a, b) {
+      int.compare(
+        place_of(achievement_id: a.achievement_id, bit: a.bit),
+        place_of(achievement_id: b.achievement_id, bit: b.bit),
+      )
+    })
   let outcomes =
     list.map(
       list.unique(list.map(slots, fn(slot) { slot.achievement_id })),
@@ -262,6 +303,18 @@ pub fn earned(
     }),
     unread: list.flat_map(outcomes, fn(outcome) { outcome.unread }),
   )
+}
+
+/// What the completion of a quest earns a character that holds these entries, asked with the
+/// character's state after the completion, at a moment as a Windows FILETIME.
+pub fn earned(
+  tables tables: table_store.Tables,
+  held held: List(store.HeldAchievement),
+  quest_id quest_id: Int,
+  asker asker: quest.Asker,
+  now_filetime now_filetime: Int,
+) -> Earned {
+  earned_by(tables:, held:, subjects: [Quest(quest_id:)], asker:, now_filetime:)
 }
 
 /// The entries a character holds once `changes` are saved: each change replaces the entry of its
@@ -294,7 +347,7 @@ pub fn describe(unread unread: Unread) -> String {
   <> reason
 }
 
-/// What one achievement's slots that the quest names change, if anything, and the prerequisites
+/// What one achievement's slots that the subjects name change, if anything, and the prerequisites
 /// the gate could not read.
 type Ticked {
   Ticked(change: option.Option(store.HeldAchievement), unread: List(Unread))
