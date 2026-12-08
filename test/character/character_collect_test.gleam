@@ -31,14 +31,12 @@ import genesis_prime/platform/address/unit_address
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{LogError}
 import genesis_prime/platform/store/store
-import genesis_prime/shared/quest/objective_event
 import gleam/list
 import gleam/option.{None}
 import gleam/set
 import support/character_rule_driver_support as driver
 import support/character_tables
 import support/collect_placement_support as collect
-import support/facts_support
 import support/message_support
 import support/quest_support
 import tools/owned_test
@@ -322,25 +320,7 @@ fn use_of_the_linked(
   from from: unit_address.UnitAddress,
   spawn spawn: Int,
 ) -> character_message.Message {
-  use_of(from:, creature: 37_589, spawn:)
-}
-
-/// The player's use of the creature, the object of the spawn `spawn`.
-fn use_of(
-  from from: unit_address.UnitAddress,
-  creature creature: Int,
-  spawn spawn: Int,
-) -> character_message.Message {
-  character_message.Event(
-    from:,
-    facts: facts_support.none(),
-    event: character_message.Counted(event: objective_event.Used(
-      target: quest_support.unit_of(creature:),
-      checklist_index: 0,
-      unit: quest_support.unit_ref(unit_id: spawn),
-      by_item: False,
-    )),
-  )
+  driver.a_use_of(creature: 37_589, spawn:, by_item: False, from:)
 }
 
 pub fn a_linked_creature_used_twice_gives_one_item_and_a_second_spawn_gives_the_second_test() -> Nil {
@@ -407,7 +387,9 @@ fn used_then_ended(
   spawn spawn: Int,
 ) -> #(State, List(Out)) {
   let #(used, _) =
-    driver.steps(state:, rules:, messages: [use_of(from:, creature:, spawn:)])
+    driver.steps(state:, rules:, messages: [
+      driver.a_use_of(creature:, spawn:, by_item: False, from:),
+    ])
   driver.steps(state: used, rules:, messages: [loot.end_of_input()])
 }
 

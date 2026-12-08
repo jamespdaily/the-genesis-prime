@@ -68,9 +68,18 @@ pub fn in_world_as(
 pub fn in_world_holding_currencies(
   currencies currencies: List(store.HeldCurrency),
 ) -> game_connection.State {
+  in_world_holding_account_totals(currencies:, account_currencies: [])
+}
+
+/// `in_world_holding_currencies` for a player whose account's store held these totals too (a
+/// type with no row is held as 0).
+pub fn in_world_holding_account_totals(
+  currencies currencies: List(store.HeldCurrency),
+  account_currencies account_currencies: List(store.HeldAccountCurrency),
+) -> game_connection.State {
   let character = support.world_character()
   let #(state, taken) =
-    support.joining_holding_currencies(
+    support.joining_holding_account_totals(
       in_character_select: support.in_select_from(
         support.accepted(support.settings_with_dev_commands()).0,
       ),
@@ -82,6 +91,7 @@ pub fn in_world_holding_currencies(
       currencies:,
       action_sets: support.no_action_sets(),
       reputations: [],
+      account_currencies:,
     )
   support.answer(
     state:,
@@ -211,6 +221,26 @@ pub fn currency_asked(
       character_id: store.character_id(42),
       session_epoch: character_support.epoch(1),
       currency_type_id:,
+      held:,
+      after:,
+    )),
+  )
+}
+
+/// The ask of a `!currency account` line of the tests' player: the store sets the account's
+/// total of the type to `after` while the connection holds `held`, under the epoch the tests'
+/// connection holds.
+pub fn account_currency_asked(
+  account_currency_type_id account_currency_type_id: Int,
+  held held: Int,
+  after after: Int,
+) -> Request {
+  AskStore(
+    store.Items(store.SetAccountCurrency(
+      account_id: store.AccountId(7),
+      character_id: store.character_id(42),
+      session_epoch: character_support.epoch(1),
+      account_currency_type_id:,
       held:,
       after:,
     )),

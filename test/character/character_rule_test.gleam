@@ -1308,6 +1308,11 @@ fn item_asks() -> List(#(String, character_ask.Kind)) {
       currency_type_id: 1,
       held: 5,
     ))
+  let granting_account =
+    character_ask.Granting(grant: dev_command.AccountGrant(
+      account_currency_type_id: 9,
+      held: 5,
+    ))
   let a_move = fn(change) {
     character_ask.MovingItem(
       moving: inventory.Moving(guid: held.item_guid, change:, items: [held]),
@@ -1379,6 +1384,7 @@ fn item_asks() -> List(#(String, character_ask.Kind)) {
     #("a sale", selling),
     #("a sale of every junk stack", selling_junk),
     #("a currency set", granting),
+    #("an account currency set", granting_account),
     #("a spend", spending),
   ]
 }
@@ -1625,6 +1631,13 @@ pub fn each_character_ask_ends_by_its_row_for_each_outcome_test() -> Nil {
       "a currency set",
       ask("a currency set"),
       "dev command !currency 1",
+      "a currency set",
+      store.CurrencySet(amount: 9),
+    ),
+    #(
+      "an account currency set",
+      ask("an account currency set"),
+      "dev command !currency account 9",
       "a currency set",
       store.CurrencySet(amount: 9),
     ),
@@ -3454,6 +3467,14 @@ pub fn a_development_command_is_run_by_the_process_that_owns_what_it_changes_tes
     #(
       "!currency asks the store through the character",
       character_message.CurrencySet(currency_type_id: 1, amount: 9),
+      "asks the store",
+    ),
+    #(
+      "!currency account asks the store through the character",
+      character_message.AccountCurrencySet(
+        account_currency_type_id: 9,
+        total: 60,
+      ),
       "asks the store",
     ),
     #(

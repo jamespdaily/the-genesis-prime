@@ -1,9 +1,10 @@
 //// What the account of a character holds of each account currency: the totals a login loaded
-//// and the totals its own turn-ins have saved since.
+//// and the totals its own turn-ins and its development command have saved since.
 ////
 //// ```
 //// store.CharacterLoaded.account_currencies ─▶ from_held ─▶ AccountCurrencies ─▶ held(id)
 //// store.TurnedIn.account_currencies        ─▶ saved(held, totals) ─▶ AccountCurrencies
+//// store.CurrencySet (the account command)  ─▶ saved(held, [total]) ─▶ AccountCurrencies
 //// AccountCurrencies ─▶ held(id) ─▶ total_frame(id, total) ─▶ 0x0967 (one total's new value)
 //// ```
 ////
@@ -11,7 +12,7 @@
 ////   and 11 to 18). Its total belongs to the account, so every character of it reads the same
 ////   one; a currency with no saved row is held at 0.
 //// - **The totals are a snapshot.** A login holds what it loaded and what its own turn-ins
-////   saved. The store adds a turn-in's amount to the total it holds, so a total another
+////   and its development command saved. The store adds a turn-in's amount to the total it holds, so a total another
 ////   login of the account saved in between is part of the answer and the snapshot takes it.
 ////   The client's AccountCurrencyType table has no cap column, so no cap is applied.
 
@@ -50,8 +51,9 @@ pub fn held(
   )
 }
 
-/// The totals after a turn-in's save: each currency in `totals` takes the total the store
-/// answered with, and a currency the answer does not name keeps the total held.
+/// The totals after a save, a turn-in's or the development command's: each currency in
+/// `totals` takes the total the store answered with, and a currency the answer does not name
+/// keeps the total held.
 pub fn saved(
   account_currencies account_currencies: AccountCurrencies,
   totals totals: List(store.HeldAccountCurrency),

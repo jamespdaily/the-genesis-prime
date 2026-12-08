@@ -23,6 +23,8 @@
 import bots/game_client
 import character/experience_support
 import character/world_entry_support
+import genesis_prime/character/character_ask
+import genesis_prime/character/chat/dev_command
 import genesis_prime/connection/connection as game_connection
 import genesis_prime/connection/dev_command as connection_dev_command
 import genesis_prime/connection/state as connection_state
@@ -37,7 +39,9 @@ import genesis_prime/data/message/path_experience
 import genesis_prime/data/message/unit_position_command.{
   type UnitPositionCommand, UnitPositionCommand,
 }
+import genesis_prime/data/table/id.{AccountCurrencyTypeId}
 import genesis_prime/data/world/start_place.{type Place}
+import genesis_prime/link/message as link_message
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/address/map_id.{type MapId, MapId}
 import genesis_prime/platform/socket/exchange.{AskGame, AskStore, FromStore} as connection_exchange
@@ -283,6 +287,99 @@ pub fn a_store_that_gives_no_answer_to_a_currency_ask_ends_the_connection_with_r
         as "the place saved, 0x036A reason 8"
     },
   )
+}
+
+// ---- !currency account ----
+//
+// The account form is the character's own ask too: the connection sends the character
+// `AccountCurrencySet`, which asks the store for the total under the login's epoch and waits in
+// `Granting` (`character_ask.Granting`, `dev_command.AccountGrant`).
+
+/// The tests' player in the world as a session, for a connection rule that takes one.
+fn session_in_world() -> connection_state.Session {
+  support.session_in(status: connection_state.InWorld(
+    holder: support.holder(),
+    character: world_entry_support.a_character(),
+    unit: support.the_unit(),
+  ))
+}
+
+fn set_to_60() -> dev_command.Command {
+  dev_command.SetAccountCurrency(
+    account_currency_type_id: AccountCurrencyTypeId(9),
+    total: 60,
+  )
+}
+
+pub fn an_account_currency_line_tells_the_character_and_ends_a_player_not_in_the_world_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let now = world_entry_support.now()
+  // A player in the world: the line reaches the store as the account's total under the epoch
+  // the connection holds, and nothing is written before the answer.
+  let #(_, taken) =
+    dev_support.said(
+      state: dev_support.in_world_holding_currencies(currencies: []),
+      text: "!currency account 9 60",
+    )
+  assert support.ask_request(taken)
+    == dev_support.account_currency_asked(
+      account_currency_type_id: 9,
+      held: 0,
+      after: 60,
+    )
+    as "the line asks the store to set account currency 9 to 60 while the connection holds 0"
+  assert support.written_ids(taken) == [0x01C2]
+    as "opcode.0x1c2: only the line's echo is written before the store answers, no 0x967 and no system line"
+  // The command the line makes, run on a session in the world: the connection sends the
+  // character `AccountCurrencySet(9, 60)`, asks what the character asks, and waits in `Granting`.
+  let assert connection_exchange.Asking(session: waiting, ask:, ..) =
+    connection_dev_command.run(
+      session: session_in_world(),
+      now:,
+      written: [],
+      command: set_to_60(),
+    )
+    as "a player in the world asks the store"
+  let assert AskStore(store.Items(store.SetAccountCurrency(
+    account_currency_type_id: 9,
+    held: 0,
+    after: 60,
+    ..,
+  ))) = ask.request
+    as "the ask is the character's SetAccountCurrency"
+  let assert connection_state.Waiting(
+    on: connection_state.Asked(character:, ..),
+    ..,
+  ) = waiting.status
+    as "the connection waits on the character's ask"
+  assert character.asking
+    == Some(
+      character_ask.Granting(grant: dev_command.AccountGrant(
+        account_currency_type_id: 9,
+        held: 0,
+      )),
+    )
+    as "the ask is a Granting of the account form, holding 0"
+  // A player not in the world cannot have said the line: that is a bug, and it ends the
+  // connection with one error line and no ask.
+  let assert connection_exchange.Done(ended, effects) =
+    connection_dev_command.run(
+      session: support.session_in(status: connection_state.NotPlaying),
+      now:,
+      written: [],
+      command: set_to_60(),
+    )
+    as "no player in the world ends the connection"
+  assert list.contains(ended.to_link, link_message.Ended(notice: None))
+    as "the connection tells the link it ended, with no notice to the client"
+  assert list.filter_map(effects, fn(effect) {
+      case effect {
+        step.Log(line) if line.level == step.LogError -> Ok(line.text)
+        _ -> Error(Nil)
+      }
+    })
+    == ["!currency account was run while the player was not in the world"]
+    as "one error line names the command"
 }
 
 // A `!go`: the placement the client takes as the server's move within a world

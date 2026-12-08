@@ -11,6 +11,7 @@
 import connection/game_connection_dev_command_store_support as store_support
 import genesis_prime/connection/connection as game_connection
 import genesis_prime/connection/state as connection_state
+import genesis_prime/data/message/account_currency_total.{AccountCurrencyTotal}
 import genesis_prime/data/message/disconnect_reason.{LostUserServer}
 import genesis_prime/data/message/item_added
 import genesis_prime/data/table/id.{Item2Id}
@@ -174,13 +175,14 @@ pub fn an_item_that_committed_and_was_not_acknowledged_is_loaded_by_the_next_log
   account_store_support.stop(stored.store)
 }
 
-/// A connection of the player the stored character is, holding the currencies its next
-/// login finds.
+/// A connection of the player the stored character is, holding the currencies and account
+/// totals its next login finds.
 fn connected_to(
   stored stored: account_store_support.Stored,
 ) -> game_connection.State {
-  dev_support.in_world_holding_currencies(
+  dev_support.in_world_holding_account_totals(
     currencies: store_support.currencies_found(stored:),
+    account_currencies: store_support.account_currencies_found(stored:),
   )
 }
 
@@ -278,6 +280,124 @@ pub fn two_currency_commands_in_a_row_leave_the_second_total_test() -> Nil {
   assert store_support.currencies_found(stored:)
     == [store.HeldCurrency(currency_type_id: 1, amount: 100)]
     as "the second line waited for the first answer, was read with 5000 held, and set 100"
+  account_store_support.stop(stored.store)
+}
+
+/// The stored character, whose account earned `earned` of account currency 9 first (`None` for
+/// an account with no row).
+fn stored_earning(earned earned: Option(Int)) -> account_store_support.Stored {
+  let stored =
+    account_store_support.stored_holding_credits(
+      worn: [],
+      items: [],
+      starting_credits: 1000,
+    )
+  case earned {
+    Some(amount) ->
+      account_store_support.earn_account_currency(
+        stored:,
+        account_currency_type_id: 9,
+        amount:,
+      )
+    None -> Nil
+  }
+  stored
+}
+
+pub fn an_account_total_the_command_set_is_loaded_by_the_next_login_and_listed_in_its_0x966_test() -> Nil {
+  use <- owned_test.run(120_000)
+  list.each(
+    [
+      #(None, [], 0, "an account with no row for the type"),
+      #(
+        Some(15),
+        [store.HeldAccountCurrency(account_currency_type_id: 9, amount: 15)],
+        15,
+        "an account with a row for the type from a turn-in",
+      ),
+    ],
+    fn(row) {
+      let #(earned, rows, held, why) = row
+      let stored = stored_earning(earned:)
+      assert store_support.account_currencies_found(stored:) == rows as why
+      let state = connected_to(stored:)
+      let #(state, taken) =
+        dev_support.said(state:, text: "!currency account 9 60")
+      assert support.ask_request(taken)
+        == dev_support.account_currency_asked(
+          account_currency_type_id: 9,
+          held:,
+          after: 60,
+        )
+        as { why <> ": the ask holds the total the connection holds" }
+      let outcome = store_support.stored_answer(stored:, taken:)
+      assert outcome
+        == step.Answer(FromStore(ForItems(store.CurrencySet(amount: 60))))
+        as why
+      let #(_, answered) = support.answer(state:, taken:, outcome:)
+      assert support.written_ids(answered) == [0x0967, 0x01C8] as why
+      assert store_support.account_currencies_found(stored:)
+        == [store.HeldAccountCurrency(account_currency_type_id: 9, amount: 60)]
+        as { why <> ": the next login's load holds 60" }
+      assert store_support.listed_account_totals(stored:)
+        == [AccountCurrencyTotal(account_currency_type_id: 9, total: 60)]
+        as { why <> ": the 0x0966 of its character list holds id 9, total 60" }
+      account_store_support.stop(stored.store)
+    },
+  )
+}
+
+pub fn an_account_total_set_that_committed_and_was_not_acknowledged_is_loaded_by_the_next_login_test() -> Nil {
+  use <- owned_test.run(120_000)
+  let stored = stored_earning(earned: Some(15))
+  let state = connected_to(stored:)
+  let #(state, taken) = dev_support.said(state:, text: "!currency account 9 60")
+  assert store_support.stored_answer(stored:, taken:)
+    == step.Answer(FromStore(ForItems(store.CurrencySet(amount: 60))))
+    as "the store ran the request and committed it"
+  let #(state, answered) =
+    support.answer(state:, taken:, outcome: step.NoAnswerInTime)
+  assert support.written_ids(answered) == []
+    as "the connection never wrote the total: no 0x967 for a set it was not told of"
+  let #(_, saved) =
+    support.answer(
+      state:,
+      taken: answered,
+      outcome: store_support.stored_answer(stored:, taken: answered),
+    )
+  assert support.disconnect(saved, support.keyed()) == LostUserServer
+    as "the connection ends with reason 8 after the place is saved"
+  assert rule_support.stops(saved)
+  assert store_support.account_currencies_found(stored:)
+    == [store.HeldAccountCurrency(account_currency_type_id: 9, amount: 60)]
+    as "the database holds the committed total, which the next login's load gives"
+  account_store_support.stop(stored.store)
+}
+
+pub fn an_account_currency_line_after_another_login_of_the_character_is_refused_and_changes_nothing_test() -> Nil {
+  use <- owned_test.run(120_000)
+  let stored = stored_earning(earned: Some(15))
+  let state = connected_to(stored:)
+  // The connection's login was told this epoch; the character then logs in a second time.
+  let told =
+    account_store_support.login_epoch(
+      store: stored.store,
+      account: stored.account,
+      character_id: stored.character_id,
+    )
+  let #(state, taken) = dev_support.said(state:, text: "!currency account 9 60")
+  let #(_, _) = account_store_support.loaded(stored:)
+  let outcome =
+    store_support.stale_account_currency_answer(stored:, taken:, told:)
+  assert outcome == step.Answer(FromStore(ForItems(store.ItemsNotSaved)))
+    as "the store refuses a request made under an older login's epoch"
+  let #(_, answered) = support.answer(state:, taken:, outcome:)
+  assert support.written_ids(answered) == [0x01C8]
+    as "one line and no 0x967: the total was not set"
+  assert support.system_lines(answered) == ["!currency account 9 was not set"]
+  assert store_support.account_currencies_found(stored:)
+    == [store.HeldAccountCurrency(account_currency_type_id: 9, amount: 15)]
+    as "the saved total is as it was"
   account_store_support.stop(stored.store)
 }
 

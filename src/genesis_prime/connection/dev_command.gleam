@@ -16,6 +16,10 @@
 ////        granted: CurrencySet ─▶ 0x919 (0xdd when higher), one system line
 ////                 ItemsNotSaved, SaveRefused ─▶ log, one "not set" line, nothing changes
 ////                 no answer ─▶ reason 8 after one SavePlace (character_ask)
+////   SetAccountCurrency               ─▶ info log, store SetAccountCurrency asked, status Granting
+////        granted: CurrencySet ─▶ 0x967 (no 0xdd: the client raises its own gain event), one system line
+////                 ItemsNotSaved, SaveRefused ─▶ log, one "not set" line, nothing changes
+////                 no answer ─▶ reason 8 after one SavePlace (character_ask)
 ////   CompleteQuest                    ─▶ character `QuestDone`
 ////        finished ─▶ one system line, nothing changes
 ////        else ─▶ info log, 0x35C state 3, the deadline timer moved, the objectives settled,
@@ -53,6 +57,10 @@
 ////   heard of is the database's, and the next login loads it.
 //// - **The client's wallet is set by 0x919**, with 0xdd for the gain when the total is
 ////   higher (`opcode.0x919`, `opcode.0xdd.with_0x919`).
+//// - **An account currency total is saved the same way** by the store's `SetAccountCurrency`,
+////   fenced by the same epoch and the total the connection holds, and set on the client by
+////   0x967 alone: the client raises its own gain event when the total rises
+////   (`opcode.0x967`).
 //// - **Lines read after an ask**: bytes, map messages and timers that arrive in
 ////   `Waiting` take no input until the answer, as in a buy, so a second line reads the
 ////   new total.
@@ -137,7 +145,7 @@ pub fn chat_message(
 
 /// Carries out a command, after the effects `written` that come before it (the
 /// 0x1c2 that answers its line).
-fn run(
+pub fn run(
   session session: Session,
   now now: Now,
   written written: List(Effect(ConnectionEffect(Request))),
@@ -166,6 +174,17 @@ fn run(
       currency_type_id: CurrencyTypeId(type_number),
       amount:,
     ) -> granting(session:, now:, written:, type_number:, amount:)
+    dev_command.SetAccountCurrency(account_currency_type_id:, total:) ->
+      in_world(
+        session:,
+        now:,
+        written:,
+        message: character_message.AccountCurrencySet(
+          account_currency_type_id: account_currency_type_id.value,
+          total:,
+        ),
+        command: "!currency account",
+      )
     dev_command.GiveItem(item2_id:, count:) ->
       given(session:, now:, written:, item2_id:, count:)
     dev_command.CompleteQuest(quest2_id:) ->

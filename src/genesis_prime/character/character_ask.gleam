@@ -588,8 +588,7 @@ fn what(kind kind: Kind) -> String {
     MovingItem(moving:, ..) -> inventory.not_done(moving.change)
     Buying(purchase:, ..) -> vendor_purchase.not_bought(purchase:)
     Selling(sale:, ..) -> vendor_sale.not_sold(sale:)
-    Granting(grant:) ->
-      "dev command !currency " <> int.to_string(grant.currency_type_id)
+    Granting(grant:) -> "dev command " <> dev_command.named(grant:)
     Spending(item:, ..) ->
       "the spend of a charge of the item " <> int.to_string(item.item_guid)
     Learning(message:) ->

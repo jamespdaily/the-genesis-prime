@@ -71,6 +71,8 @@ import genesis_prime/data/message/own_auctions_request.{OwnAuctionsRequest}
 import genesis_prime/data/message/own_commodity_orders_request.{
   OwnCommodityOrdersRequest,
 }
+import genesis_prime/data/message/path_change_request.{PathChangeRequest}
+import genesis_prime/data/message/path_unlock_request.{PathUnlockRequest}
 import genesis_prime/data/message/ping.{Ping}
 import genesis_prime/data/message/play_character.{PlayCharacter}
 import genesis_prime/data/message/player_movement.{PlayerMovement}
@@ -314,6 +316,17 @@ pub fn client_samples() -> List(#(Int, client_message.ClientMessage)) {
     #(
       0x078E,
       client_message.TitleShowRequest(message: TitleShowRequest(title_id: 12)),
+    ),
+    #(
+      0x06B2,
+      client_message.PathChangeRequest(message: PathChangeRequest(
+        path: 2,
+        pays_to_skip_cooldown: 1,
+      )),
+    ),
+    #(
+      0x06BD,
+      client_message.PathUnlockRequest(message: PathUnlockRequest(path: 3)),
     ),
     #(0x052E, client_message.TakeMeHomeRequest(message: TakeMeHomeRequest)),
     #(0x07A5, client_message.ReplayLevelUp(message: ReplayLevelUp(level: 4))),

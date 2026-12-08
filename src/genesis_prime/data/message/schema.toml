@@ -780,6 +780,48 @@ fields = [
 ]
 
 [[message]]
+id = 0x06B2
+name = "path_change_request"
+direction = "client_to_server"
+evidence = "opcode.0x6b2"
+summary = "the client's request to change the active path: the path and one flag that is 1 when the player pays to skip the change cooldown; the client sends it only when the path is unlocked, differs from the current path, and the cooldown has run out or the flag is set and the player holds enough currency, and the result comes back in message 0x06B3"
+fields = [
+  { name = "path", kind = "unsigned", bits = 3, evidence = "opcode.0x6b2", named_by = "opcode.0x6b2" },
+  { name = "pays_to_skip_cooldown", kind = "unsigned", bits = 1, evidence = "opcode.0x6b2", named_by = "opcode.0x6b2" },
+]
+
+[[message]]
+id = 0x06B3
+name = "path_change_result"
+direction = "server_to_client"
+evidence = "opcode.0x6b3"
+summary = "the result of a path change request, one CodeEnumGenericError value: a nonzero result clears the change the client holds as pending and the client raises PathChangeResult with it; the handler does not check for a missing path, so the server sends message 0x06BC before it"
+fields = [
+  { name = "result", kind = "unsigned", bits = 8, evidence = "opcode.0x6b3", named_by = "opcode.0x6b3" },
+]
+
+[[message]]
+id = 0x06BD
+name = "path_unlock_request"
+direction = "client_to_server"
+evidence = "opcode.0x6bd"
+summary = "the client's request to unlock a path: the path; the client sends it only when the path is not yet unlocked and the player holds the unlock cost, and the result comes back in message 0x06BE"
+fields = [
+  { name = "path", kind = "unsigned", bits = 3, evidence = "opcode.0x6bd", named_by = "opcode.0x6bd" },
+]
+
+[[message]]
+id = 0x06BE
+name = "path_unlock_result"
+direction = "server_to_client"
+evidence = "opcode.0x6be"
+summary = "the result of a path unlock request and the new unlocked paths, bit n for path n: with a result of 0 the client replaces its unlocked paths, and it raises PathUnlockResult with the result; the handler does not check for a missing path, so the server sends message 0x06BC before it"
+fields = [
+  { name = "result", kind = "unsigned", bits = 8, evidence = "opcode.0x6be", named_by = "opcode.0x6be" },
+  { name = "unlocked_paths", kind = "unsigned", bits = 4, evidence = "opcode.0x6be", named_by = "opcode.0x6be" },
+]
+
+[[message]]
 id = 0x0636
 name = "client_control_granted"
 direction = "server_to_client"
