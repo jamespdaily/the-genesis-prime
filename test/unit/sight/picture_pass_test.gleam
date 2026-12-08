@@ -31,13 +31,10 @@ import genesis_prime/data/message/unit_create_player.{
 }
 import genesis_prime/data/message/unit_create_tail.{UnitCreateTail}
 import genesis_prime/data/message/unit_position_command.{UnitPositionCommand}
-import genesis_prime/data/table/id.{Creature2Id}
-import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/address/generation.{type Generation}
 import genesis_prime/platform/step/step.{type Now, Now}
 import genesis_prime/shared/combat/area
-import genesis_prime/shared/creature/creature_combat.{Attackable, Hostile}
 import genesis_prime/shared/creature/creature_path
 import genesis_prime/shared/creature/creature_turn.{type Face}
 import genesis_prime/shared/unit/unit_news.{PeerNews}
@@ -62,11 +59,8 @@ import qcheck
 import root/unit_take_support
 import support/game_connection_support
 import support/place_support
+import support/shown_creature_support
 import tools/owned_test
-
-/// A yaw no bearing is (a bearing is within one half turn), which a creature's `faced_yaw` holds
-/// until a pass stamps it: a creature that still holds it was not resolved.
-const stale = 9.0
 
 fn now_at(ms: Int) -> Now {
   Now(..world_entry_support.now(), monotonic_ms: ms)
@@ -87,33 +81,6 @@ fn bearing(from from: Place, to to: Place) -> Float {
     from: area.point_of(place: from),
     target: area.point_of(place: to),
     yaw: 0.0,
-  )
-}
-
-/// A living creature standing at `at`, as its 0x262 news gives it, with the face and the held
-/// yaw stated.
-fn a_creature(
-  at at: Place,
-  face face: Option(Face),
-  faced_yaw faced_yaw: Option(Float),
-) -> shown.Shown {
-  ShownCreature(
-    spawn_id: SpawnId(1),
-    creature_id: Creature2Id(73_464),
-    faction_id: 0,
-    checklist_index: 0,
-    path: creature_path.Standing(at:),
-    life: 4,
-    alive: True,
-    hit_radius: 3.0,
-    attackable: Attackable(exile: True, dominion: True),
-    hostile_to: Hostile(exile: False, dominion: False),
-    area_pickable: True,
-    in_combat: False,
-    held: [],
-    unit_states: [],
-    face:,
-    faced_yaw:,
   )
 }
 
@@ -305,16 +272,6 @@ fn viewer_moves_to(
   ).0
 }
 
-fn faced_yaw_of(
-  entered entered: unit_state.State,
-  unit_id unit_id: Int,
-) -> Option(Float) {
-  case dict.get(entered.shown, unit_id) {
-    Ok(ShownCreature(faced_yaw:, ..)) -> faced_yaw
-    Ok(ShownPlayer(..)) | Ok(ShownObject(..)) | Error(Nil) -> None
-  }
-}
-
 /// The yaw the client shows the creature at monotonic time 0.
 fn yaw_of(
   entered entered: unit_state.State,
@@ -361,7 +318,7 @@ fn old_with_resolved(
 /// The units the state tests' scene holds and the creatures' unit numbers.
 const scene_creatures = [21, 22, 23, 24, 25, 26]
 
-/// The viewer at the origin with, each holding the stale yaw:
+/// The viewer at the origin with, each holding the unresolved yaw:
 /// - 21 at (10, 0), facing the viewer;
 /// - 22 at (-10, 0), facing player 10;
 /// - 23 at (0, 10), facing the point (5, 5);
@@ -393,7 +350,11 @@ fn scene(rules rules: UnitRules) -> unit_state.State {
     installed(
       entered:,
       unit_id:,
-      entry: a_creature(at: place, face: Some(face), faced_yaw: Some(stale)),
+      entry: shown_creature_support.a_creature(
+        at: place,
+        face: Some(face),
+        faced_yaw: Some(shown_creature_support.unresolved),
+      ),
     )
   })
 }
@@ -416,11 +377,11 @@ fn assert_resolved_only(
     )
   list.each(creatures, fn(unit_id) {
     let expected = case list.contains(resolved, unit_id) {
-      True ->
-        faced_yaw_of(entered: unit_state.State(..before, shown: old), unit_id:)
-      False -> Some(stale)
+      True -> shown_creature_support.held_yaw(picture: old, unit_id:)
+      False -> Some(shown_creature_support.unresolved)
     }
-    assert faced_yaw_of(entered: after, unit_id:) == expected
+    assert shown_creature_support.held_yaw(picture: after.shown, unit_id:)
+      == expected
       as {
         name
         <> ": creature "
@@ -432,7 +393,7 @@ fn assert_resolved_only(
       }
     case list.contains(resolved, unit_id) {
       True -> {
-        assert expected != Some(stale)
+        assert expected != Some(shown_creature_support.unresolved)
           as {
             name
             <> ": creature "
@@ -646,7 +607,8 @@ pub fn a_face_news_updates_the_index_and_resolves_the_creature_test() -> Nil {
       )
     assert shown.face_of(picture: after.shown, unit_id:) == Some(face)
       as { name <> ": the face" }
-    assert faced_yaw_of(entered: after, unit_id:) == yaw
+    assert shown_creature_support.held_yaw(picture: after.shown, unit_id:)
+      == yaw
       as { name <> ": the creature's held yaw" }
     assert sorted_facing(entered: after, unit_id: 9) == facing_9
       as { name <> ": who faces unit 9" }
@@ -687,7 +649,8 @@ pub fn a_path_that_turns_the_creature_removes_it_from_the_index_test() -> Nil {
     )
   assert shown.face_of(picture: unit_facer.shown, unit_id: 24) == None
     as "a creature turned by its path faces no unit"
-  assert faced_yaw_of(entered: unit_facer, unit_id: 24) == None
+  assert shown_creature_support.held_yaw(picture: unit_facer.shown, unit_id: 24)
+    == None
     as "and holds no yaw"
   assert sorted_facing(entered: unit_facer, unit_id: 9) == [25]
     as "and leaves the creatures that face unit 9 but itself"
@@ -703,7 +666,11 @@ pub fn a_path_that_turns_the_creature_removes_it_from_the_index_test() -> Nil {
     )
   assert shown.face_of(picture: point_facer.shown, unit_id: 23) == None
     as "a creature that faced a point turned by its path faces nothing"
-  assert faced_yaw_of(entered: point_facer, unit_id: 23) == None
+  assert shown_creature_support.held_yaw(
+      picture: point_facer.shown,
+      unit_id: 23,
+    )
+    == None
     as "and holds no yaw"
   assert sorted_facing(entered: point_facer, unit_id: 9) == [24, 25]
     as "and the creatures that face unit 9 stay"
@@ -734,9 +701,13 @@ pub fn an_appearance_that_replaces_a_facing_creature_leaves_the_index_test() -> 
   // so the writer that keeps the index is run on its own with the replacement.
   let before = scene(rules:)
   let faceless =
-    a_creature(at: at(x: 0.0, z: -10.0), face: None, faced_yaw: None)
+    shown_creature_support.a_creature(
+      at: at(x: 0.0, z: -10.0),
+      face: None,
+      faced_yaw: None,
+    )
   let turned =
-    a_creature(
+    shown_creature_support.a_creature(
       at: at(x: 0.0, z: -10.0),
       face: Some(creature_turn.Unit(unit_id: 10)),
       faced_yaw: None,
@@ -759,7 +730,7 @@ pub fn an_appearance_that_replaces_a_facing_creature_leaves_the_index_test() -> 
     installed(
       entered: before,
       unit_id: 27,
-      entry: a_creature(
+      entry: shown_creature_support.a_creature(
         at: at(x: 10.0, z: -10.0),
         face: Some(creature_turn.Unit(unit_id: 9)),
         faced_yaw: None,
@@ -809,7 +780,8 @@ pub fn a_removed_creature_leaves_the_index_and_a_removed_faced_unit_keeps_its_ke
   assert shown.face_of(picture: without_player.shown, unit_id: 24)
     == Some(creature_turn.Unit(unit_id: 9))
     as "and the creature's face is the unit's"
-  assert yaw_of(entered: without_player, unit_id: 24) == Ok(stale)
+  assert yaw_of(entered: without_player, unit_id: 24)
+    == Ok(shown_creature_support.unresolved)
     as "a creature whose faced unit is not found shows the yaw it held"
   // The unit comes back in a later sight and moves: the creatures that face it are resolved
   // again and turn to where it is.
@@ -861,10 +833,10 @@ pub fn a_dead_mover_and_a_dead_creature_are_resolved_like_live_ones_test() -> Ni
       entered: installed(
         entered: scene(rules:),
         unit_id: 27,
-        entry: a_creature(
+        entry: shown_creature_support.a_creature(
           at: at(x: 10.0, z: -10.0),
           face: Some(creature_turn.Unit(unit_id: 1)),
-          faced_yaw: Some(stale),
+          faced_yaw: Some(shown_creature_support.unresolved),
         ),
       ),
       unit_id: 27,
