@@ -210,8 +210,21 @@ pub fn wait(
         False -> OtherGone
       }
     })
-  let #(waited, kept) =
-    wait_until(selector:, tag:, monitor:, kept:, deadline_ms:)
+  let keeps_waiting = case target {
+    Worker(..) -> stop_allowance_ms > 0
+    Service(..) -> False
+  }
+  let #(waited, kept, stop) =
+    wait_until(
+      selector:,
+      tag:,
+      monitor:,
+      kept:,
+      deadline_ms:,
+      stop: None,
+      stop_allowance_ms:,
+      keeps_waiting:,
+    )
   let kept = case waited {
     Replied(..) | TargetEnded -> kept
     DeadlinePassed -> {
@@ -225,25 +238,42 @@ pub fn wait(
     }
     ParentStopping -> keep(kept:, tag:, monitor:)
   }
-  let stop = case waited {
-    ParentStopping -> Some(runtime.monotonic_ms() + stop_allowance_ms)
-    Replied(..) | TargetEnded | DeadlinePassed -> None
-  }
   Finished(waited:, kept:, stop:)
 }
 
-/// Receives until the deadline on the node's own monotonic clock
-/// (`receive_until`), so no stream of other messages puts the deadline off and
-/// the wait ends within the time the ask allowed.
+/// Receives until the wait's bound on the node's own monotonic clock
+/// (`receive_until`), so no stream of other messages puts the bound off and the
+/// wait ends within the time allowed. The bound is `deadline_ms` until the parent's
+/// first exit is taken, then the sooner of `deadline_ms` and `stop`; `stop` is the
+/// time of that exit plus the allowance. Returns the wait's end, the asks kept and `stop`.
 fn wait_until(
   selector selector: Selector(Heard(answer)),
   tag tag: Reference,
   monitor monitor: Monitor,
   kept kept: Kept,
   deadline_ms deadline_ms: Int,
-) -> #(Waited(answer), Kept) {
+  stop stop: Option(Int),
+  stop_allowance_ms stop_allowance_ms: Int,
+  keeps_waiting keeps_waiting: Bool,
+) -> #(Waited(answer), Kept, Option(Int)) {
+  let bound_ms = case stop {
+    Some(stop_ms) -> int.min(deadline_ms, stop_ms)
+    None -> deadline_ms
+  }
+  let again = fn(kept, stop) {
+    wait_until(
+      selector:,
+      tag:,
+      monitor:,
+      kept:,
+      deadline_ms:,
+      stop:,
+      stop_allowance_ms:,
+      keeps_waiting:,
+    )
+  }
   case
-    receive_until(selector:, deadline_ms:, skip: fn(heard) {
+    receive_until(selector:, deadline_ms: bound_ms, skip: fn(heard) {
       case heard {
         OtherGone -> True
         AnswerHeard(..) | TargetDown | ParentGone -> False
@@ -252,20 +282,23 @@ fn wait_until(
   {
     Ok(AnswerHeard(tag: heard, answer:)) if heard == tag -> {
       process.demonitor_process(monitor)
-      #(Replied(answer:), kept)
+      #(Replied(answer:), kept, stop)
     }
-    Ok(AnswerHeard(tag: heard, ..)) ->
-      wait_until(
-        selector:,
-        tag:,
-        monitor:,
-        kept: drop_late(kept:, tag: heard),
-        deadline_ms:,
-      )
-    Ok(TargetDown) -> #(TargetEnded, kept)
-    Ok(ParentGone) -> #(ParentStopping, kept)
-    Ok(OtherGone) -> wait_until(selector:, tag:, monitor:, kept:, deadline_ms:)
-    Error(Nil) -> #(DeadlinePassed, kept)
+    Ok(AnswerHeard(tag: heard, ..)) -> again(drop_late(kept:, tag: heard), stop)
+    Ok(TargetDown) -> #(TargetEnded, kept, stop)
+    Ok(ParentGone) ->
+      case stop {
+        Some(_) -> again(kept, stop)
+        None -> {
+          let stop = Some(runtime.monotonic_ms() + stop_allowance_ms)
+          case keeps_waiting {
+            True -> again(kept, stop)
+            False -> #(ParentStopping, kept, stop)
+          }
+        }
+      }
+    Ok(OtherGone) -> again(kept, stop)
+    Error(Nil) -> #(DeadlinePassed, kept, stop)
   }
 }
 
