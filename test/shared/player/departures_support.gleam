@@ -243,12 +243,19 @@ pub fn joined_at(
   joining joining: ConnectionStep(Request),
   world world: Int,
 ) -> #(game_connection.State, ConnectionStep(Request)) {
+  joined_in_map(state:, joining:, map: MapId(world_id: world, instance: 0))
+}
+
+/// The map `map`'s answer to the step's join, and the step of the connection taking the
+/// answer: the unit it started is in that map.
+pub fn joined_in_map(
+  state state: game_connection.State,
+  joining joining: ConnectionStep(Request),
+  map map: MapId,
+) -> #(game_connection.State, ConnectionStep(Request)) {
   let #(_, answer) =
     connection_support.mapped(
-      map_state: connection_support.map_of_world_with_four_players(
-        map: MapId(world_id: world, instance: 0),
-        run: 5,
-      ),
+      map_state: connection_support.map_of_world_with_four_players(map:, run: 5),
       taken: joining,
     )
   connection_support.answer(

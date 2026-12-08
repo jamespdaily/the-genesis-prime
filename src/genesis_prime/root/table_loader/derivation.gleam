@@ -9,6 +9,7 @@ import genesis_prime/character/quest/communicator
 import genesis_prime/character/quest/objective_action
 import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/character/quest/tool_objective
+import genesis_prime/character/residence/skyplot_plots
 import genesis_prime/character/residence/skyplot_property
 import genesis_prime/character/reward/contract_track
 import genesis_prime/character/reward/good_contract
@@ -120,6 +121,9 @@ import gleam/set.{type Set}
 /// - The Skyplot property: HousingPropertyInfo 35 with its map and world, which a character's
 ///   residence stands on, whose missing or disagreeing rows fail the load
 ///   (genesis_prime/character/residence/skyplot_property).
+/// - The Skyplot plots: the seven HousingPlotInfo rows of that property, each with the plug and
+///   build the house plot is sent with, whose missing rows fail the load
+///   (genesis_prime/character/residence/skyplot_plots).
 pub fn all() -> List(store.Derivation) {
   [
     spell_tier.derivation(),
@@ -156,6 +160,7 @@ pub fn all() -> List(store.Derivation) {
     good_contract.derivation(),
     experience.derivation(),
     skyplot_property.derivation(),
+    skyplot_plots.derivation(),
   ]
 }
 
