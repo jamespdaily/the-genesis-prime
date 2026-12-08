@@ -181,13 +181,13 @@ pub type Kind {
   /// The store is asked for the row of the character the client's 0x597 `asked` names, which
   /// the 0x599 answers: the player stays in the world and nothing is written.
   Informing(asked: CharacterInfoRequest)
-  /// The store is asked for the character whose name an add of an ignore or rival entry names
-  /// (`friendship.plan` checked it): `then` says what the answer leads to. The player stays in
-  /// the world and nothing is written.
+  /// The store is asked for the character whose name an add or a removal of an ignore or rival
+  /// entry names (`friendship.plan` checked it): `then` says what the answer leads to. The
+  /// player stays in the world and nothing is written.
   Finding(then: friendship.Then)
-  /// The write of an ignore or rival entry the store is asked to make (`change`, which holds the
-  /// whole request, since the answer carries none of it): the held list and the client's frames
-  /// wait for the answer.
+  /// The write of an ignore or rival entry the store is asked to make, an add, a retype or a
+  /// removal (`change`, which holds the whole request, since the answer carries none of it): the
+  /// held list and the client's frames wait for the answer.
   Listing(change: friendship.Change)
   /// The residence a development command settles for the character, which the store is asked to
   /// save: the player stays in the world, and the answer is told as one system line.

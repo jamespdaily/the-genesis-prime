@@ -209,9 +209,10 @@ pub type Message {
   /// in the store and answers 0x0599. `own_realm` is the realm this server serves; a request for
   /// another realm is answered not found with no lookup.
   Informed(asked: CharacterInfoRequest, own_realm: Int)
-  /// The client's request for an entry about another character (0x03B4), read: the character
-  /// checks it, looks the name up in the store and writes the entry. `own_realm` is the realm
-  /// this server serves, which the entry and the answers carry.
+  /// The client's request to add (0x03B4) or remove (0x03C1, 0x03C2) an entry about another
+  /// character, read: the character checks it, looks the character up in the store when the
+  /// request names one and writes the change. `own_realm` is the realm this server serves, which
+  /// the entry and the answers carry.
   Friended(asked: friendship.Asked, own_realm: Int)
   /// The shell read whether the character of `row`, of the realm `realm` the client asked in, is
   /// online (the registry's name lookup), and tells the character so that it writes the 0x0599.
