@@ -375,6 +375,7 @@ fn next_of_the_store(kind kind: Kind, outcome outcome: Outcome) -> Next {
         | store.ForSchematics(..), _
         | store.ForTradeskills(..), _
         | store.ForBind(..), _
+        | store.ForFriendships(..), _
         | store.ForInfo(..), _
         | store.ForAchievements(..), _
         | store.ForLogin(..), _

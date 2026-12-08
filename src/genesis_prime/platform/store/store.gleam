@@ -500,7 +500,7 @@ pub type NewCharacter {
 /// What a rule asks the store, grouped by who asks: the STS login's request,
 /// character select's, world entry's, the player's movement's, the player's
 /// items', the player's learned recipes', the player's tradeskills', the player's achievements',
-/// the player's bind point's and a character info lookup's, so a rule names only the groups it does not ask as a mismatch.
+/// the player's bind point's, the player's ignore and rival entries' and a character info lookup's, so a rule names only the groups it does not ask as a mismatch.
 pub type Request {
   Login(request: LoginRequest)
   Select(request: SelectRequest)
@@ -511,7 +511,50 @@ pub type Request {
   Tradeskills(request: TradeskillsRequest)
   Achievements(request: AchievementsRequest)
   Bind(request: BindRequest)
+  Friendships(request: FriendshipsRequest)
   Info(request: InfoRequest)
+}
+
+/// What the player's ignore and rival entries ask the store.
+pub type FriendshipsRequest {
+  /// The character whose name folds (`character_name.fold`, as the unique index of migration 0005
+  /// does) to `folded_name`, whoever holds it: a read that takes no lock and changes nothing, so
+  /// the character's login and its `session_epoch` are as they were. Answered by
+  /// `ForFriendships` with `CharacterFound` or `CharacterNotFound`.
+  FindCharacterByName(folded_name: String)
+  /// Stores an entry of the character about `other_character_id` with the type and the note:
+  /// one statement, in the transaction that holds the character's row lock, that inserts only
+  /// while the character's `session_epoch` is still `session_epoch`, the one the login was
+  /// told. A pair the character already has an entry for changes nothing and answers the entry
+  /// as it is stored, so a retry is safe. Answered by `ForFriendships`.
+  AddFriendship(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    other_character_id: CharacterId,
+    friendship_type: Int,
+    note: String,
+  )
+  /// Gives the character's entry `friendship_id` the type `friendship_type`, in place: one
+  /// statement, in the transaction that holds the character's row lock, fenced by the epoch as
+  /// an add is. Another character's entry is none the character has. Answered by
+  /// `ForFriendships`.
+  RetypeFriendship(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    friendship_id: Int,
+    friendship_type: Int,
+  )
+  /// Deletes the character's entry `friendship_id`: one statement, in the transaction that holds
+  /// the character's row lock, fenced by the epoch as an add is. Another character's entry is
+  /// none the character has. Answered by `ForFriendships`.
+  RemoveFriendship(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    friendship_id: Int,
+  )
 }
 
 /// What a character info lookup asks the store.
@@ -932,7 +975,41 @@ pub type Answer {
   ForTradeskills(answer: TradeskillsAnswer)
   ForAchievements(answer: AchievementsAnswer)
   ForBind(answer: BindAnswer)
+  ForFriendships(answer: FriendshipsAnswer)
   ForInfo(answer: InfoAnswer)
+}
+
+/// What the store answers a `FindCharacterByName`, an `AddFriendship`, a `RetypeFriendship` and
+/// a `RemoveFriendship`.
+pub type FriendshipsAnswer {
+  /// The answer to a find: the character whose folded name it is, with the name as stored.
+  CharacterFound(character_id: CharacterId, name: String)
+  /// The answer to a find: no character has the name.
+  CharacterNotFound
+  /// The entry `friendship_id` is stored: an add made it (the id is the database's, 2^48 or
+  /// more), a retype changed its type or a remove deleted it, while the character's
+  /// `session_epoch` was the request's.
+  FriendshipSaved(friendship_id: Int)
+  /// The answer to an add: the character's `session_epoch` was the request's and it already
+  /// had an entry about the other character, so nothing was stored. These are that entry as
+  /// stored, which the request's type and note never overwrite.
+  FriendshipAlreadyStored(
+    friendship_id: Int,
+    friendship_type: Int,
+    note: String,
+  )
+  /// The answer to a retype or a remove: the character's `session_epoch` was the request's and
+  /// it has no entry with the id, because it never had one, another character's entry has it,
+  /// or the entry was removed, by a remove or with the other character.
+  FriendshipMissing
+  /// Nothing was stored: a later login raised the character's `session_epoch` past the
+  /// request's, or the account has no such character.
+  FriendshipNotHeld
+  /// The database refused the write for the constraint of this name (the other character's
+  /// foreign key `character_friendship_other_character_exists`, `character_friendship_not_self`,
+  /// `character_friendship_type_is_named_by_the_client` or
+  /// `character_friendship_note_fits_the_client`), so nothing was stored.
+  FriendshipRefused(constraint: String)
 }
 
 /// What the store answers a `SaveTradeskills`.

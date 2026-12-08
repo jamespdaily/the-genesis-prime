@@ -64,28 +64,29 @@ import genesis_prime/platform/store/store.{
   type AccountId, type AchievementsAnswer, type AchievementsRequest,
   type ActiveQuest, type Answer, type BindAnswer, type BindRequest,
   type Character, type CharacterId, type CreateAnswer, type DeleteAnswer,
-  type FindAccountAnswer, type HeldItem, type ItemFill, type ItemWords,
-  type ItemsAnswer, type ItemsRequest, type ListedCharacter, type MoveAnswer,
-  type MoveRequest, type Naming, type NewCharacter, type NewItem, type QuestRow,
-  type RenameAnswer, type Request, type SchematicsAnswer, type SchematicsRequest,
-  type SelectAnswer, type SelectRequest, type TradeskillsAnswer,
-  type TradeskillsRequest, type UnsetItem, type UsedSpawn, type WorldAnswer,
-  type WorldRequest, AbilityTierRow, Account, AccountFound, AccountId,
-  Achievements, AchievementsAlreadyStored, AchievementsNotHeld,
-  AchievementsRefused, AchievementsSaved, ActionSetRefused, ActionSlotRow,
-  ActiveQuest, Added, AlreadyStored, AmpRow, Bind, BindNotHeld, BindRefused,
-  BindSaved, Bought, BuyFromVendor, Character, CharacterCreated,
-  CharacterDeleted, CharacterLoaded, CharacterRenamed, ChargesFilled,
-  CreateCharacter, CreateForNoSuchAccount, Created, CurrencySet, DeleteCharacter,
-  DeleteItem, Deleted, ExperienceRefused, FillCharges, FindAccount,
-  ForAchievements, ForBind, ForInfo, ForItems, ForLogin, ForMove, ForSchematics,
-  ForSelect, ForTradeskills, ForWorld, HealthRefused, HeldCurrency, HeldItem,
-  Info, InfoNotFound, ItemMade, ItemWords, Items, ItemsNotSaved, ItemsSaved,
-  LearnSchematic, ListCharacters, Listed, ListedCharacter, LoadCharacter, Login,
-  MergeItems, Move, MoveItems, NameBreaksRule, NameStands, NameTaken,
-  NeedsRename, NewNameBreaksRule, NewNameTaken, NoFreeSlot, NoSuchAccount,
-  NoSuchCharacter, NotHeld, NotTheAccounts, NothingSaved, PlaceRefused,
-  PlaceSaved, QuestLogRefused, ReadInfo, RenameCharacter, Renamed,
+  type FindAccountAnswer, type FriendshipsAnswer, type FriendshipsRequest,
+  type HeldItem, type ItemFill, type ItemWords, type ItemsAnswer,
+  type ItemsRequest, type ListedCharacter, type MoveAnswer, type MoveRequest,
+  type Naming, type NewCharacter, type NewItem, type QuestRow, type RenameAnswer,
+  type Request, type SchematicsAnswer, type SchematicsRequest, type SelectAnswer,
+  type SelectRequest, type TradeskillsAnswer, type TradeskillsRequest,
+  type UnsetItem, type UsedSpawn, type WorldAnswer, type WorldRequest,
+  AbilityTierRow, Account, AccountFound, AccountId, Achievements,
+  AchievementsAlreadyStored, AchievementsNotHeld, AchievementsRefused,
+  AchievementsSaved, ActionSetRefused, ActionSlotRow, ActiveQuest, Added,
+  AlreadyStored, AmpRow, Bind, BindNotHeld, BindRefused, BindSaved, Bought,
+  BuyFromVendor, Character, CharacterCreated, CharacterDeleted, CharacterLoaded,
+  CharacterRenamed, ChargesFilled, CreateCharacter, CreateForNoSuchAccount,
+  Created, CurrencySet, DeleteCharacter, DeleteItem, Deleted, ExperienceRefused,
+  FillCharges, FindAccount, ForAchievements, ForBind, ForFriendships, ForInfo,
+  ForItems, ForLogin, ForMove, ForSchematics, ForSelect, ForTradeskills,
+  ForWorld, FriendshipRefused, Friendships, HealthRefused, HeldCurrency,
+  HeldItem, Info, InfoNotFound, ItemMade, ItemWords, Items, ItemsNotSaved,
+  ItemsSaved, LearnSchematic, ListCharacters, Listed, ListedCharacter,
+  LoadCharacter, Login, MergeItems, Move, MoveItems, NameBreaksRule, NameStands,
+  NameTaken, NeedsRename, NewNameBreaksRule, NewNameTaken, NoFreeSlot,
+  NoSuchAccount, NoSuchCharacter, NotHeld, NotTheAccounts, NothingSaved,
+  PlaceRefused, PlaceSaved, QuestLogRefused, ReadInfo, RenameCharacter, Renamed,
   SaveAchievements, SaveBindPoint, SavePlace, SaveRefused, SaveTradeskills,
   SchematicRefused, Schematics, Select, SellToVendor, SetCurrency, SpendItem,
   SplitItem, Tradeskills, TradeskillsAlreadyStored, TradeskillsNotHeld,
@@ -393,6 +394,9 @@ fn run_request(request: Request, pool: pog.Connection) -> Answer {
     Bind(request:) ->
       bind(pool, request)
       |> result.map(ForBind)
+    Friendships(request:) ->
+      friendships(pool, request)
+      |> result.map(ForFriendships)
     Info(request:) ->
       info(pool, request)
       |> result.map(ForInfo)
@@ -520,6 +524,14 @@ fn achievements(
     },
     refused: AchievementsRefused,
   )
+}
+
+/// Runs one of the player's ignore and rival entries' requests.
+fn friendships(
+  _pool: pog.Connection,
+  _request: FriendshipsRequest,
+) -> Result(FriendshipsAnswer, Nil) {
+  Ok(FriendshipRefused(constraint: "not built"))
 }
 
 /// Runs the player's bind point's request: one transaction, the character's row lock
