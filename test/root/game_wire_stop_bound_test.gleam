@@ -22,6 +22,7 @@
 
 import bots/game_client
 import genesis_prime/root/server
+import genesis_prime/shared/player/place_save
 import gleam/erlang/process
 import gleam/list
 import gleam/string
@@ -81,14 +82,7 @@ pub fn a_stop_with_the_lock_held_past_the_bound_logs_the_loss_and_ends_in_time_t
   assert shutdown_ms - send_deadline_ms == budget_ms
     as "the settings' stop budget is the one the test counts"
   let time = driven_time.new()
-  let started =
-    login_support.start_with(time:, change: fn(settings) {
-      server.Settings(
-        ..settings,
-        send_deadline_ms:,
-        connection_shutdown_ms: shutdown_ms,
-      )
-    })
+  let started = started_with_the_stop_budget(time:)
   let first =
     stop_save_support.in_the_world(started:, number: 1, name: "Zed Qu")
   let second =
@@ -96,16 +90,7 @@ pub fn a_stop_with_the_lock_held_past_the_bound_logs_the_loss_and_ends_in_time_t
   let connections = ask_support.connections_of(started.settings.game.listener)
   assert list.length(connections) == 2
     as "the game listener holds the two connections"
-  let captured =
-    list.index_map(connections, fn(connection, number) {
-      let lines = process.new_subject()
-      #(
-        connection,
-        number,
-        lines,
-        log_capture.start(from: connection, into: lines),
-      )
-    })
+  let listened = listen(connections)
   let locks = stop_save_support.lock_pool(started)
   let lock = table_lock_support.lock_table(pool: locks, table: "character")
   game_client.close(game: first.game)
@@ -119,22 +104,9 @@ pub fn a_stop_with_the_lock_held_past_the_bound_logs_the_loss_and_ends_in_time_t
   // but a connection can end its worker: an end of the worker in the window is the
   // connection's own, at the bound. Its children are read first, for a suspended supervisor
   // answers no one.
-  let assert Ok(store) = process.named(started.settings.store)
-    as "the store's supervisor is running"
-  let store_workers = supervisor_children.in_start_order(store)
+  let store = store_of(started)
   let watched =
-    list.map(captured, fn(one) {
-      let #(connection, number, lines, _capture) = one
-      Watched(
-        connection: number,
-        lines:,
-        monitor: process.monitor(connection),
-        worker: process.monitor(store_worker_of(
-          connection:,
-          among: store_workers,
-        )),
-      )
-    })
+    watching(listened, among: supervisor_children.in_start_order(store))
   let t0 = ask_support.monotonic_ms()
   let #(tree, events) =
     ask_support.while_suspended(process: store, body: fn() {
@@ -146,7 +118,7 @@ pub fn a_stop_with_the_lock_held_past_the_bound_logs_the_loss_and_ends_in_time_t
     })
   let tree_reason =
     ask_support.ended(watched: tree, what: "the tree to end at its stop")
-  list.each(captured, fn(one) { log_capture.stop(one.3) })
+  stop_listening(listened)
   list.each([0, 1], fn(connection) {
     let said =
       list.filter(events, fn(event) {
@@ -197,6 +169,128 @@ pub fn a_stop_with_the_lock_held_past_the_bound_logs_the_loss_and_ends_in_time_t
   })
   assert tree_reason == ask_support.shutdown()
     as "the tree ended with the stop's reason, after both connections"
+}
+
+/// A periodic save still waiting when the stop's bound passes is lost with its persistence
+/// unknown, and the end the stop then makes has no time left to save anything. Its line says
+/// that, and no more: the store may still have committed the periodic save after the
+/// connection stopped waiting, so a line that says the place was not saved would contradict
+/// the first.
+pub fn a_stop_that_passes_a_periodic_saves_bound_never_says_the_place_was_not_saved_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let time = driven_time.new()
+  let started = started_with_the_stop_budget(time:)
+  let _player =
+    stop_save_support.in_the_world(started:, number: 1, name: "Zed Qu")
+    |> stop_save_support.moved(time:)
+  let assert [connection] =
+    ask_support.connections_of(started.settings.game.listener)
+    as "the game listener holds the one connection"
+  let listened = listen([connection])
+  let locks = stop_save_support.lock_pool(started)
+  let lock = table_lock_support.lock_table(pool: locks, table: "character")
+  // The clock's barrier waits for the connection to take a system message, which it takes only
+  // after the save's answer, so the advance runs in a process of its own.
+  let _advancing =
+    process.spawn(fn() {
+      driven_time.advance(time:, ms: place_save.save_period_ms)
+    })
+  stop_save_support.await_waiting(
+    pool: locks,
+    statements: 1,
+    what: "the periodic save waits for the character table's lock",
+  )
+  let watched =
+    watching(
+      listened,
+      among: supervisor_children.in_start_order(store_of(started)),
+    )
+  let tree = ask_support.begin_stop_tree(started.tree)
+  let events =
+    watch(watched, releasing: fn() { table_lock_support.release_lock(lock) })
+  let _reason =
+    ask_support.ended(watched: tree, what: "the tree to end at its stop")
+  stop_listening(listened)
+  let warnings =
+    list.filter_map(events, fn(event) {
+      case event {
+        Said(level: "warning", text:, ..) -> Ok(text)
+        Said(..) | Ended(..) | WorkerEnded(..) -> Error(Nil)
+      }
+    })
+  assert list.any(warnings, string.contains(_, "unknown"))
+    as "the periodic save's bound passed with its persistence unknown"
+  assert list.any(warnings, string.contains(_, "no time was left"))
+    as "the end that had no time to save says so"
+  assert list.all(warnings, fn(text) { !string.contains(text, "was not saved") })
+    as "no line says the place was not saved, though the periodic save may have committed"
+}
+
+/// A server whose stop gives a connection the budget of the constants above.
+fn started_with_the_stop_budget(
+  time time: driven_time.Time,
+) -> login_support.Started {
+  login_support.start_with(time:, change: fn(settings) {
+    server.Settings(
+      ..settings,
+      send_deadline_ms:,
+      connection_shutdown_ms: shutdown_ms,
+    )
+  })
+}
+
+/// The store's supervisor.
+fn store_of(started: login_support.Started) -> process.Pid {
+  let assert Ok(store) = process.named(started.settings.store)
+    as "the store's supervisor is running"
+  store
+}
+
+/// A connection the test listens to: its number, its process, the lines it logs and the
+/// capture that sends them.
+type Listened {
+  Listened(
+    number: Int,
+    pid: process.Pid,
+    lines: process.Subject(#(String, String)),
+    capture: log_capture.Capture,
+  )
+}
+
+/// Starts listening to the lines of each connection, numbered from 0 in the order given.
+fn listen(connections: List(process.Pid)) -> List(Listened) {
+  list.index_map(connections, fn(pid, number) {
+    let lines = process.new_subject()
+    Listened(
+      number:,
+      pid:,
+      lines:,
+      capture: log_capture.start(from: pid, into: lines),
+    )
+  })
+}
+
+fn stop_listening(listened: List(Listened)) -> Nil {
+  list.each(listened, fn(one) { log_capture.stop(one.capture) })
+}
+
+/// Watches each connection listened to: its lines, its end and the end of the store worker
+/// it waits for, found among the store's running `workers`.
+fn watching(
+  listened: List(Listened),
+  among workers: List(process.Pid),
+) -> List(Watched) {
+  list.map(listened, fn(one) {
+    Watched(
+      connection: one.number,
+      lines: one.lines,
+      monitor: process.monitor(one.pid),
+      worker: process.monitor(store_worker_of(
+        connection: one.pid,
+        among: workers,
+      )),
+    )
+  })
 }
 
 /// Everything the watched connections log, and how each connection and its store worker end,
