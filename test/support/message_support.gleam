@@ -9,6 +9,7 @@ import gleam/int
 import gleam/list
 import gleam/result
 import gleam/string
+import qcheck
 import support/connection_vectors
 import support/fact_file
 
@@ -163,4 +164,9 @@ pub fn encoded_frame(
 ) -> Frame {
   let assert Ok(body) = encoded as "the planted message encodes"
   Frame(message_id:, body:)
+}
+
+/// Zero to three of the items, for the counts a property draws.
+pub fn few(item: qcheck.Generator(a)) -> qcheck.Generator(List(a)) {
+  qcheck.generic_list(item, qcheck.bounded_int(from: 0, to: 3))
 }

@@ -72,6 +72,7 @@ import genesis_prime/shared/item/item_property
 import genesis_prime/shared/item/look
 import genesis_prime/shared/item/reward_property
 import genesis_prime/shared/player/achievement_book
+import genesis_prime/shared/player/path_log
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/spell/activate
 import genesis_prime/shared/spell/class_resource
@@ -130,6 +131,7 @@ pub fn registry() -> List(Entry) {
     schematic_book.gaps(),
     tradeskill_book.gaps(),
     achievement_book.gaps(),
+    path_log.gaps(),
     spell_plan.gaps(),
     spell_area.gaps(),
     spell_effect.gaps(),

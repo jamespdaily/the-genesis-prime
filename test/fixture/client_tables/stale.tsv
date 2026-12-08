@@ -28,6 +28,22 @@ Episode	426	WorldZone	965
 Episode	646	WorldZone	2210
 Episode	680	WorldZone	2210
 Episode	722	WorldZone	4162
+PathEpisode	20	WorldZone	642
+PathEpisode	30	WorldZone	481
+PathEpisode	31	WorldZone	642
+PathEpisode	34	WorldZone	481
+PathEpisode	43	WorldZone	642
+PathEpisode	46	WorldZone	642
+PathEpisode	71	WorldZone	580
+PathEpisode	195	WorldZone	1282
+PathEpisode	230	WorldZone	1333
+PathEpisode	248	WorldZone	1033
+PathEpisode	263	WorldZone	1479
+PathEpisode	264	WorldZone	1479
+PathEpisode	277	WorldZone	1462
+PathEpisode	278	WorldZone	1462
+PathEpisode	291	WorldZone	2190
+PathEpisode	457	WorldZone	1128
 PathSoldierActivate	1	Creature2	18252
 PathSoldierActivate	2	Creature2	18336
 PathSoldierActivate	4	Creature2	18272
@@ -341,6 +357,7 @@ WorldLocation2	31151	WorldZone	1765
 WorldLocation2	38183	WorldZone	642
 WorldZone	147	WorldZone	1132
 WorldZone	262	WorldZone	1240
+WorldZone	643	WorldZone	642
 WorldZone	1065	WorldZone	642
 WorldZone	1540	WorldLocation2	763382
 WorldZone	1766	WorldZone	1763
@@ -362,3 +379,4 @@ WorldZone	2830	WorldLocation2	346533
 WorldZone	2831	WorldLocation2	424037
 WorldZone	2964	WorldLocation2	303930
 WorldZone	2965	WorldLocation2	302719
+WorldZone	4653	WorldZone	1240
