@@ -1510,6 +1510,55 @@ order by currency_type_id;
   |> pog.execute(db)
 }
 
+/// A row you get from running the `load_character_friendships` query
+/// defined in `./src/genesis_prime/platform/store/sql/load_character_friendships.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type LoadCharacterFriendshipsRow {
+  LoadCharacterFriendshipsRow(
+    friendship_id: Int,
+    other_character_id: Int,
+    friendship_type: Int,
+    note: String,
+  )
+}
+
+/// The ignored and rival entries of one character, in id order, as the load hands them to world entry.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn load_character_friendships(
+  db: pog.Connection,
+  character_id: Int,
+) -> Result(pog.Returned(LoadCharacterFriendshipsRow), pog.QueryError) {
+  let decoder = {
+    use friendship_id <- decode.field(0, decode.int)
+    use other_character_id <- decode.field(1, decode.int)
+    use friendship_type <- decode.field(2, decode.int)
+    use note <- decode.field(3, decode.string)
+    decode.success(LoadCharacterFriendshipsRow(
+      friendship_id:,
+      other_character_id:,
+      friendship_type:,
+      note:,
+    ))
+  }
+
+  "-- The ignored and rival entries of one character, in id order, as the load hands them to world entry.
+select friendship_id, other_character_id, friendship_type, note
+from character_friendship
+where character_id = $1
+order by friendship_id;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(character_id))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `load_character_items` query
 /// defined in `./src/genesis_prime/platform/store/sql/load_character_items.sql`.
 ///
