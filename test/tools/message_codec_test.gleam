@@ -466,6 +466,13 @@ pub fn generated_codecs_are_current_and_fact_records_name_the_four_messages_test
   assert_record_names_facts("owned_title_entry")
 }
 
+pub fn generated_codecs_are_current_and_the_0x1aa_entry_cites_fact_records_test() -> Nil {
+  use <- owned_test.run(10_000)
+  assert_codecs_current_and_facts_named([
+    #(0x01AA, "path_experience", message_schema.ServerToClient),
+  ])
+}
+
 /// Checks that the committed codec is the generator's output, and that each expected message has
 /// its entry in the schema (its name, the way it travels and its fields) with evidence keys that
 /// are records of the fact file.
