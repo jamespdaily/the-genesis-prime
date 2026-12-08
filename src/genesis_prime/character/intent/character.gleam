@@ -49,6 +49,7 @@ pub type Intent {
   TradeskillLearn(learn: TradeskillId, replaced: Option(TradeskillId))
   /// 0x0597, the request for a character's name, faction, class, path, level and online state.
   Info(asked: CharacterInfoRequest)
-  /// 0x03B4, the add of a character to the ignore or rival list by name.
+  /// 0x03B4, the add of a character to the ignore or rival list by name, and 0x03C1 and 0x03C2,
+  /// the removal of an entry by identity and by name.
   Friendship(asked: friendship.Asked)
 }
