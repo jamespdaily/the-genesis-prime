@@ -50,6 +50,7 @@ import gleam/io
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/string
+import load/load_judged.{Judged}
 import load/load_player.{type Account}
 import load/load_run
 import load/load_step
@@ -147,6 +148,11 @@ fn held_limit_bytes() -> Int {
 
 /// The rate's burst, in frames (`genesis_prime.gleam`).
 const rate_burst_frames = 6300
+
+/// The longest an add of rows 1 to 3 may take to be answered, in milliseconds from the write: a
+/// guess of this project's, under the 5,000 ms an ask is given (`ask_deadline_ms` in
+/// `genesis_prime.gleam`) and far over the 105 to 347 ms the last answer took in the first runs.
+const answer_limit_ms = 2000
 
 /// The adds one connection sends in rows 1 to 3.
 const adds_per_connection = 100
@@ -296,6 +302,36 @@ pub fn main() -> Nil {
   )
   report(bursts: [largest(account: only(row_five), ports:, names:)])
   load_run.stop_peer(peer)
+  judge_rows(bursts: [row_one, ..list.append(row_two, row_three)])
+}
+
+/// Judges rows 1 to 3 together: every add of every connection was answered with 0x03B5 on a
+/// connection that stayed open, so none was refused, retyped or lost to a close, and the
+/// longest answer read was within `answer_limit_ms`.
+fn judge_rows(bursts bursts: List(Burst)) -> Nil {
+  let open = list.filter(bursts, fn(burst) { burst.heard.ended == None })
+  let judged =
+    load_judged.judge(
+      judged: [
+        Judged(
+          event: load_judged.AddsAnswered,
+          count: int.sum(
+            list.map(open, fn(burst) { list.length(burst.heard.answers) }),
+          ),
+          minimum: int.sum(list.map(bursts, fn(burst) { burst.asked })),
+        ),
+      ],
+      conditions: [
+        load_judged.answers_within_limit(
+          longest_ms: list.flat_map(bursts, fn(burst) { burst.heard.answers })
+            |> list.reduce(int.max)
+            |> option.from_result,
+          limit_ms: answer_limit_ms,
+        ),
+      ],
+    )
+  list.each(judged.lines, io.println)
+  load_judged.require(verdict: judged)
 }
 
 fn only(accounts: List(Account)) -> Account {
