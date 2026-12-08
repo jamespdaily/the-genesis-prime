@@ -351,6 +351,7 @@ fn sent_by(
     | character_message.ItemsGiven(..)
     | character_message.CurrencySet(..)
     | character_message.Settle
+    | character_message.PathExperienceAdd(..)
     | character_message.Credited(..)
     | character_message.HeldChanged(..)
     | character_message.QuestDone(..)
@@ -389,6 +390,8 @@ fn taken(
     character_message.CurrencySet(currency_type_id:, amount:) ->
       currency_chosen(state:, rules:, currency_type_id:, amount:)
     character_message.Settle -> settle_chosen(state:, rules:)
+    character_message.PathExperienceAdd(amount:) ->
+      path_gain_chosen(state:, rules:, amount:)
     character_message.Spend(from:, ref:, item_guid:, facts:, teaches:) ->
       case from == state.unit {
         False -> dropped(state:, what: "a spend")
@@ -3519,6 +3522,15 @@ fn settle_chosen(
       kind: character_ask.Settling,
     )
   #(state, [Log(level: LogInfo, text: "dev command !settle"), ..asked])
+}
+
+/// A development command's `!pathxp`: not carried out yet.
+fn path_gain_chosen(
+  state state: State,
+  rules _rules: Rules,
+  amount _amount: Int,
+) -> #(State, List(Out)) {
+  #(state, [])
 }
 
 /// The store's answer to a `!settle`. A residence the store made, or the one the character

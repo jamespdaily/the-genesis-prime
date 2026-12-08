@@ -101,6 +101,9 @@ pub type Command {
   /// `!settle`: settle the player on the Skyplot property, saved at once, answered with a system
   /// line; a player who already holds a residence is told so and nothing changes.
   Settle
+  /// `!pathxp <amount>`: add the amount to the active path's total experience, with the
+  /// client sent the new total (`opcode.0x1aa`).
+  PathExperience(amount: Int)
 }
 
 /// A `!currency` total asked of the store, kept while its answer is awaited: the
@@ -183,6 +186,8 @@ pub type Refusal {
   NoQuest2Row(quest2_id: Quest2Id)
   /// The word is `settle`, but words follow it.
   SettleTakesNoWords
+  /// The word is `pathxp`, but what follows is not one whole number.
+  PathExperienceTakesAWholeNumber
 }
 
 /// Whether the text is a command line: its first UTF-16 unit is `!`.
@@ -350,6 +355,7 @@ pub fn checked(
         Error(Nil) -> Error(NoQuest2Row(quest2_id:))
       }
     Settle -> Ok(command)
+    PathExperience(..) -> Ok(command)
   }
 }
 
@@ -669,6 +675,8 @@ pub fn describe(refusal refusal: Refusal) -> String {
     NoQuest2Row(quest2_id: Quest2Id(value:)) ->
       "!quest " <> int.to_string(value) <> " names no Quest2 row"
     SettleTakesNoWords -> "!settle takes no words after it"
+    PathExperienceTakesAWholeNumber ->
+      "!pathxp takes one whole number, an experience to add, as !pathxp 270"
   }
 }
 

@@ -169,6 +169,14 @@ fn run(
         message: character_message.Settle,
         command: "!settle",
       )
+    dev_command.PathExperience(amount:) ->
+      in_world(
+        session:,
+        now:,
+        written:,
+        message: character_message.PathExperienceAdd(amount:),
+        command: "!pathxp",
+      )
   }
 }
 
