@@ -36,7 +36,7 @@ import genesis_prime/shared/unit/copy
 import genesis_prime/unit/message as unit_message
 import gleam/list
 import support/achievement_support.{type Listed, Listed}
-import support/character_rule_driver_support.{Player} as driver
+import support/character_rule_driver_support as driver
 import support/facts_support
 import support/fixture_tables
 import support/planted_table.{Integer}
@@ -86,9 +86,8 @@ fn asked(
   tables tables: table_store.Tables,
   held held: List(HeldAchievement),
 ) -> Asked {
-  let #(entered, rules, facts) = dorian_support.a_player_at_dorian(tables:)
-  let entered =
-    Player(..entered, character: State(..entered.character, achievements: held))
+  let #(entered, rules, facts) =
+    dorian_support.a_player_holding_at_dorian(tables:, held:)
   let #(state, outs) = dorian_support.turn_in_asked(entered:, rules:, facts:)
   asked_from(state:, rules:, unit: entered.unit.address, outs:)
 }

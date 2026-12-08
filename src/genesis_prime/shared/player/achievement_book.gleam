@@ -1,5 +1,6 @@
-//// The list of a character's achievement entries that a play sends the client (0x00AE), and the
-//// update a completion sends of the entries it changed (0x00AF).
+//// The list of a character's achievement entries that a play sends the client (0x00AE), the
+//// view of the entries the client holds after it, and the update a completion sends of the
+//// entries it changed (0x00AF).
 ////
 //// The client sets each listed entry by id and only for an id that has an Achievement row
 //// (SetAchievementEntry 0x140643f00, `opcode.0xae`), so a stored row whose id the table does
@@ -22,9 +23,17 @@ import genesis_prime/data/table/id.{AchievementId}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/store/store.{type HeldAchievement}
+import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
 import gleam/result
+
+/// Whether the client holds an entry of this Achievement row: a guild's row (flags bit 4) is
+/// not sent, since the client adds its points to the guild's and not the player's
+/// (`Achievement.flags.4`). The list and the view are decided by it alike.
+pub fn is_listed(row row: achievement.Achievement) -> Bool {
+  int.bitwise_and(row.flags, guild_flag) == 0
+}
 
 /// The list a play sends for the entries the store holds: the ones the Achievement table
 /// has a row for that is not a guild's, in ascending id order.
@@ -35,7 +44,7 @@ pub fn list(
   let known =
     list.filter(held, fn(entry) {
       achievement.get(tables:, id: AchievementId(entry.achievement_id))
-      |> result.map(fn(row) { int.bitwise_and(row.flags, guild_flag) == 0 })
+      |> result.map(fn(row) { is_listed(row:) })
       |> result.unwrap(False)
     })
   AchievementList(
@@ -43,6 +52,50 @@ pub fn list(
       int.compare(a.achievement_id, b.achievement_id)
     })
     |> list.map(entry_of),
+  )
+}
+
+/// The entries the client holds after the play's list, by Achievement id: the ones `list` sends.
+/// Prerequisite types 7 and 201 read these (`0x14049f770`, `0x14049f810`), and an id not in them
+/// measures 0.
+pub fn view(
+  tables tables: table_store.Tables,
+  held held: List(HeldAchievement),
+) -> Dict(Int, AchievementEntry) {
+  list(tables:, held:).entries
+  |> list.map(fn(entry) { #(entry.achievement_id, entry) })
+  |> dict.from_list
+}
+
+/// The view with an Achievement counted as earned, at a completion time that is not 0: the
+/// words it holds stay. The server's choice for the rule of an achievement's own
+/// `Achievement.prerequisiteId`, which can ask for the achievement itself (rows 5421 and 5422
+/// do), so that the entry that completes it can be written.
+pub fn counting_as_earned(
+  view view: Dict(Int, AchievementEntry),
+  achievement_id achievement_id: Int,
+  completed_filetime completed_filetime: Int,
+) -> Dict(Int, AchievementEntry) {
+  let entry =
+    result.unwrap(
+      dict.get(view, achievement_id),
+      AchievementEntry(
+        achievement_id:,
+        word_a: 0,
+        word_b: 0,
+        completed_filetime: 0,
+      ),
+    )
+  dict.insert(
+    view,
+    achievement_id,
+    AchievementEntry(
+      ..entry,
+      completed_filetime: case entry.completed_filetime {
+        0 -> completed_filetime
+        held -> held
+      },
+    ),
   )
 }
 
