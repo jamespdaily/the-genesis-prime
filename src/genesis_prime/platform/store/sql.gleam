@@ -1323,6 +1323,57 @@ order by action_set, spell4_base_id;
   |> pog.execute(db)
 }
 
+/// A row you get from running the `load_character_achievements` query
+/// defined in `./src/genesis_prime/platform/store/sql/load_character_achievements.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type LoadCharacterAchievementsRow {
+  LoadCharacterAchievementsRow(
+    achievement_id: Int,
+    word_a: Int,
+    word_b: Int,
+    completed_filetime: Int,
+  )
+}
+
+/// The achievement entries a character holds, in achievement id order, as the load hands them to
+/// world entry.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn load_character_achievements(
+  db: pog.Connection,
+  character_id: Int,
+) -> Result(pog.Returned(LoadCharacterAchievementsRow), pog.QueryError) {
+  let decoder = {
+    use achievement_id <- decode.field(0, decode.int)
+    use word_a <- decode.field(1, decode.int)
+    use word_b <- decode.field(2, decode.int)
+    use completed_filetime <- decode.field(3, decode.int)
+    decode.success(LoadCharacterAchievementsRow(
+      achievement_id:,
+      word_a:,
+      word_b:,
+      completed_filetime:,
+    ))
+  }
+
+  "-- The achievement entries a character holds, in achievement id order, as the load hands them to
+-- world entry.
+select achievement_id, word_a, word_b, completed_filetime
+from character_achievement
+where character_id = $1
+order by achievement_id;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(character_id))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `load_character_action_amps` query
 /// defined in `./src/genesis_prime/platform/store/sql/load_character_action_amps.sql`.
 ///
@@ -2263,6 +2314,109 @@ select count(*)::int as saved from saved;
   |> pog.parameter(pog.int(session_epoch))
   |> pog.parameter(pog.int(save_sequence))
   |> pog.parameter(pog.int(arg_5))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `save_character_achievements` query
+/// defined in `./src/genesis_prime/platform/store/sql/save_character_achievements.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type SaveCharacterAchievementsRow {
+  SaveCharacterAchievementsRow(held: Int, stored: Int)
+}
+
+/// The achievement entries of one character stored, in one statement: the character `$1` of the
+/// account `$2` gets the entries whose achievement ids are `$4`, first words `$5`, second words
+/// `$6` and completion times `$7` (four lists of one length, entry i being the i-th of each). It
+/// changes only while the character is still held by the login that asks, that is while its
+/// `session_epoch` ($3) is still the one that login was told (load_character.sql). An entry
+/// replaces the row of its achievement whole, and a row that already holds its two words and its
+/// completion time is left as it is, so a retry stores nothing the second time. A refusing check
+/// of the table (character_achievement_id_is_positive, character_achievement_word_a_in_range,
+/// character_achievement_word_b_in_range, character_achievement_completed_filetime_is_not_negative)
+/// raises, which rolls the whole transaction back: every entry of a save is stored or none is.
+/// The account's id is in the statement, as for a load.
+/// The row it returns says how many characters the statement found (`held`, 0 or 1) and how
+/// many rows it stored (`stored`, 0 up to the number of entries): held 0 is a character another
+/// login holds, held 1 and stored 0 entries the rows already hold.
+///
+/// The statement runs after lock_character_for_save.sql in one transaction, so it waits for
+/// a login that is raising the epoch and then reads the epoch that login stored.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn save_character_achievements(
+  db: pog.Connection,
+  character_id: Int,
+  character_account_id: Int,
+  character_session_epoch: Int,
+  arg_4: List(Int),
+  arg_5: List(Int),
+  arg_6: List(Int),
+  arg_7: List(Int),
+) -> Result(pog.Returned(SaveCharacterAchievementsRow), pog.QueryError) {
+  let decoder = {
+    use held <- decode.field(0, decode.int)
+    use stored <- decode.field(1, decode.int)
+    decode.success(SaveCharacterAchievementsRow(held:, stored:))
+  }
+
+  "-- The achievement entries of one character stored, in one statement: the character `$1` of the
+-- account `$2` gets the entries whose achievement ids are `$4`, first words `$5`, second words
+-- `$6` and completion times `$7` (four lists of one length, entry i being the i-th of each). It
+-- changes only while the character is still held by the login that asks, that is while its
+-- `session_epoch` ($3) is still the one that login was told (load_character.sql). An entry
+-- replaces the row of its achievement whole, and a row that already holds its two words and its
+-- completion time is left as it is, so a retry stores nothing the second time. A refusing check
+-- of the table (character_achievement_id_is_positive, character_achievement_word_a_in_range,
+-- character_achievement_word_b_in_range, character_achievement_completed_filetime_is_not_negative)
+-- raises, which rolls the whole transaction back: every entry of a save is stored or none is.
+-- The account's id is in the statement, as for a load.
+-- The row it returns says how many characters the statement found (`held`, 0 or 1) and how
+-- many rows it stored (`stored`, 0 up to the number of entries): held 0 is a character another
+-- login holds, held 1 and stored 0 entries the rows already hold.
+--
+-- The statement runs after lock_character_for_save.sql in one transaction, so it waits for
+-- a login that is raising the epoch and then reads the epoch that login stored.
+with allowed as (
+  select character.character_id
+  from character
+  where character.character_id = $1
+    and character.account_id = $2
+    and character.session_epoch = $3
+),
+written as (
+  insert into character_achievement as held
+    (character_id, achievement_id, word_a, word_b, completed_filetime)
+  select allowed.character_id, entry.achievement_id, entry.word_a, entry.word_b,
+    entry.completed_filetime
+  from allowed,
+    unnest($4::int[], $5::bigint[], $6::bigint[], $7::bigint[])
+      as entry (achievement_id, word_a, word_b, completed_filetime)
+  on conflict (character_id, achievement_id) do update
+    set word_a = excluded.word_a,
+        word_b = excluded.word_b,
+        completed_filetime = excluded.completed_filetime
+    where (held.word_a, held.word_b, held.completed_filetime)
+      is distinct from (excluded.word_a, excluded.word_b, excluded.completed_filetime)
+  returning 1
+)
+select
+  (select count(*) from allowed)::int as held,
+  (select count(*) from written)::int as stored;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(character_id))
+  |> pog.parameter(pog.int(character_account_id))
+  |> pog.parameter(pog.int(character_session_epoch))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_4))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_5))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_6))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_7))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }

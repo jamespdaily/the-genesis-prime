@@ -1,0 +1,4 @@
+ID	achievementTypeId	achievementCategoryId	flags	worldZoneId	localizedTextIdTitle	localizedTextIdDesc	localizedTextIdProgress	percCompletionToShow	objectId	objectIdAlt	value	characterTitleId	prerequisiteId	prerequisiteIdServer	prerequisiteIdObjective	prerequisiteIdObjectiveAlt	achievementIdParentTier	orderIndex	achievementGroupId	achievementSubGroupId	achievementPointEnum	steamAchievementName
+342	12	195	0	483	95013	95014	95015	0x00000000	4198	0	1	0	18	18	0	0	0	0	0	0	0	
+1059	6	186	0	137	184454	184455	241339	0x00000000	0	0	0	0	19	19	0	0	0	0	0	0	1	
+7203	9	12	2	12	771899	0	0	0x42c80000	0	0	1	0	0	0	0	0	0	0	0	0	0	

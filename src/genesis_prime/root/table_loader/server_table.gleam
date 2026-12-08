@@ -6,6 +6,7 @@
 //// tables load every table (`genesis_prime/root/table_loader/table.load`).
 
 import genesis_prime/data/table/account_currency_type
+import genesis_prime/data/table/achievement
 import genesis_prime/data/table/action_slot_prereq
 import genesis_prime/data/table/bind_point
 import genesis_prime/data/table/cc_state_additional_data
@@ -127,6 +128,8 @@ import genesis_prime/root/table_loader/requirement
 ///   (genesis_prime/character/item/currency).
 /// - AccountCurrencyType: the account currencies a quest reward of type 7 may add to
 ///   (genesis_prime/character/quest/quest_account_currency_reward).
+/// - Achievement: the achievement ids a character's saved rows may name, which the 0xAE list at world
+///   entry sends (genesis_prime/shared/player/achievement_book).
 /// - CustomizationParameter and CustomizationParameterMap: the bone values a
 ///   create request carries (genesis_prime/shared/item/appearance).
 /// - GameFormula and XpPerLevel: the starting level (genesis_prime/shared/player/level).
@@ -208,6 +211,7 @@ import genesis_prime/root/table_loader/requirement
 pub fn entries() -> List(store.Entry) {
   [
     account_currency_type.entry(),
+    achievement.entry(),
     action_slot_prereq.entry(),
     bind_point.entry(),
     cc_state_additional_data.entry(),

@@ -327,6 +327,7 @@ fn next_of_the_store(kind kind: Kind, outcome outcome: Outcome) -> Next {
             | Loading
             | Joining -> not_asked(kind:)
           }
+        store.ForAchievements(..) -> not_asked(kind:)
         store.ForBind(answer:) ->
           case kind {
             Binding(..) -> ReadBind(answer:)

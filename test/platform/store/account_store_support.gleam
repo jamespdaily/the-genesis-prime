@@ -240,10 +240,33 @@ pub fn login(
   account account: AccountId,
   character_id character_id: store.CharacterId,
 ) -> #(Int, List(store.HeldItem)) {
-  let assert ForWorld(CharacterLoaded(session_epoch:, items:, ..)) =
+  let assert CharacterLoaded(session_epoch:, items:, ..) =
+    load_character(store:, account:, character_id:)
+  #(store.session_epoch_number(session_epoch), items)
+}
+
+/// The store's answer to a load of the account's character, whole.
+pub fn load_character(
+  store store: Store,
+  account account: AccountId,
+  character_id character_id: store.CharacterId,
+) -> store.WorldAnswer {
+  let assert ForWorld(loaded) =
     ask(store:, request: World(LoadCharacter(account, character_id, 0)))
     as "the account's character loads"
-  #(store.session_epoch_number(session_epoch), items)
+  loaded
+}
+
+/// The session epoch of a login of the character, as a value a request takes.
+pub fn login_epoch(
+  store store: Store,
+  account account: AccountId,
+  character_id character_id: store.CharacterId,
+) -> store.SessionEpoch {
+  let #(number, _) = login(store:, account:, character_id:)
+  let assert Ok(epoch) = store.session_epoch(number)
+    as "a login's epoch is 1 or more"
+  epoch
 }
 
 /// A character the real store holds, with its account.
@@ -409,6 +432,34 @@ pub fn tradeskills_of(
     })
     |> pog.execute(pool)
     as "the tradeskill rows were read"
+  returned.rows
+}
+
+/// The achievement rows the character holds, in achievement id order, read straight from the
+/// database.
+pub fn achievements_of(
+  pool pool: pog.Connection,
+  character_id character_id: Int,
+) -> List(store.HeldAchievement) {
+  let assert Ok(returned) =
+    pog.query(
+      "select achievement_id, word_a, word_b, completed_filetime from character_achievement where character_id = $1 order by 1",
+    )
+    |> pog.parameter(pog.int(character_id))
+    |> pog.returning({
+      use achievement_id <- decode.field(0, decode.int)
+      use word_a <- decode.field(1, decode.int)
+      use word_b <- decode.field(2, decode.int)
+      use completed_filetime <- decode.field(3, decode.int)
+      decode.success(store.HeldAchievement(
+        achievement_id:,
+        word_a:,
+        word_b:,
+        completed_filetime:,
+      ))
+    })
+    |> pog.execute(pool)
+    as "the achievement rows were read"
   returned.rows
 }
 
