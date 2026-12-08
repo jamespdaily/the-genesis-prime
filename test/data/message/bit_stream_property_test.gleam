@@ -45,6 +45,7 @@ import gleam/pair
 import gleam/result
 import gleam/string
 import qcheck.{type Generator}
+import support/message_support
 import tools/message_schema
 import tools/owned_test
 
@@ -283,7 +284,9 @@ fn refuses_a_count_beyond_the_stream() -> Nil {
   // the 8 items are at least 8 bits.
   use #(count_bits, bits, items) <- qcheck.given({
     use bits <- qcheck.bind(width())
-    use #(count_bits, items) <- qcheck.map(counted(unsigned_of(bits)))
+    use #(count_bits, items) <- qcheck.map(
+      counted(message_support.unsigned_of(bits)),
+    )
     #(count_bits, bits, items)
   })
   let assert Ok(bytes) =
@@ -382,9 +385,9 @@ pub fn a_peeked_value_is_the_next_read_and_moves_nothing_test() -> Nil {
   use <- owned_test.run(60_000)
   use #(prefix_bits, prefix, bits, value) <- qcheck.given({
     use prefix_bits <- qcheck.bind(qcheck.bounded_int(from: 1, to: 7))
-    use prefix <- qcheck.bind(unsigned_of(prefix_bits))
+    use prefix <- qcheck.bind(message_support.unsigned_of(prefix_bits))
     use bits <- qcheck.bind(width())
-    use value <- qcheck.map(unsigned_of(bits))
+    use value <- qcheck.map(message_support.unsigned_of(bits))
     #(prefix_bits, prefix, bits, value)
   })
   let assert Ok(bytes) =
@@ -580,7 +583,7 @@ pub fn a_constant_field_refuses_any_other_value_when_read_test() -> Nil {
   use <- owned_test.run(60_000)
   use #(bits, value, other) <- qcheck.given({
     use bits <- qcheck.bind(qcheck.bounded_int(from: 1, to: 32))
-    use value <- qcheck.bind(unsigned_of(bits))
+    use value <- qcheck.bind(message_support.unsigned_of(bits))
     use change <- qcheck.map(qcheck.bounded_int(
       from: 1,
       to: int.bitwise_shift_left(1, bits) - 1,
@@ -604,7 +607,7 @@ pub fn records_counted_by_an_array_of_another_length_are_refused_when_written_te
   use <- owned_test.run(60_000)
   use #(like, items) <- qcheck.given({
     use like <- qcheck.bind(qcheck.generic_list(
-      unsigned_of(32),
+      message_support.unsigned_of(32),
       qcheck.bounded_int(from: 0, to: 6),
     ))
     use items <- qcheck.map(qcheck.generic_list(
@@ -683,7 +686,7 @@ fn written(
 fn reads_back(kind: Generator(Field)) -> Nil {
   use #(prefix_bits, prefix, field) <- qcheck.given({
     use prefix_bits <- qcheck.bind(qcheck.bounded_int(from: 0, to: 7))
-    use prefix <- qcheck.bind(unsigned_of(prefix_bits))
+    use prefix <- qcheck.bind(message_support.unsigned_of(prefix_bits))
     use field <- qcheck.map(kind)
     #(prefix_bits, prefix, field)
   })
@@ -956,28 +959,9 @@ fn width() -> Generator(Int) {
   qcheck.bounded_int(from: 1, to: 64)
 }
 
-/// An unsigned value of `bits` bits (0 to 64), every pattern of its bits
-/// reachable, with 0 and the largest value drawn more often. qcheck draws an
-/// integer from at most 32 bits, so a value of more than 32 bits is two draws.
-fn unsigned_of(bits: Int) -> Generator(Int) {
-  let largest = int.bitwise_shift_left(1, bits) - 1
-  let anywhere = case bits > 32 {
-    False -> qcheck.bounded_int(from: 0, to: largest)
-    True -> {
-      use high <- qcheck.bind(unsigned_of(bits - 32))
-      use low <- qcheck.map(unsigned_of(32))
-      high * 4_294_967_296 + low
-    }
-  }
-  qcheck.from_weighted_generators(#(8, anywhere), [
-    #(1, qcheck.constant(0)),
-    #(1, qcheck.constant(largest)),
-  ])
-}
-
 fn unsigned_field() -> Generator(Field) {
   use bits <- qcheck.bind(width())
-  use value <- qcheck.map(unsigned_of(bits))
+  use value <- qcheck.map(message_support.unsigned_of(bits))
   Unsigned(bits:, value:)
 }
 
@@ -1053,7 +1037,7 @@ fn power_of_two(exponent: Int) -> Float {
 }
 
 fn float32_field() -> Generator(Field) {
-  qcheck.map(unsigned_of(32), fn(bits) { Float32(bits:) })
+  qcheck.map(message_support.unsigned_of(32), fn(bits) { Float32(bits:) })
 }
 
 /// A character of a text: mostly ASCII, some of the basic plane, some above
@@ -1130,8 +1114,8 @@ fn guid_field() -> Generator(Field) {
 }
 
 fn endpoint_field() -> Generator(Field) {
-  use address <- qcheck.bind(unsigned_of(32))
-  use port <- qcheck.map(unsigned_of(16))
+  use address <- qcheck.bind(message_support.unsigned_of(32))
+  use port <- qcheck.map(message_support.unsigned_of(16))
   Endpoint(endpoint: bit_stream.Endpoint(address:, port:))
 }
 
@@ -1164,19 +1148,23 @@ fn wide_texts_field() -> Generator(Field) {
 
 fn unsigned_array_field() -> Generator(Field) {
   use bits <- qcheck.bind(width())
-  use #(count_bits, items) <- qcheck.map(counted(unsigned_of(bits)))
+  use #(count_bits, items) <- qcheck.map(
+    counted(message_support.unsigned_of(bits)),
+  )
   UnsignedArray(count_bits:, bits:, items:)
 }
 
 fn float32_array_field() -> Generator(Field) {
-  use #(count_bits, items) <- qcheck.map(counted(unsigned_of(32)))
+  use #(count_bits, items) <- qcheck.map(
+    counted(message_support.unsigned_of(32)),
+  )
   Float32Array(count_bits:, items:)
 }
 
 fn unsigned_array_like_field() -> Generator(Field) {
   use bits <- qcheck.bind(width())
   use items <- qcheck.map(qcheck.generic_list(
-    unsigned_of(bits),
+    message_support.unsigned_of(bits),
     qcheck.bounded_int(from: 1, to: 6),
   ))
   UnsignedArrayLike(bits:, items:)
@@ -1184,18 +1172,20 @@ fn unsigned_array_like_field() -> Generator(Field) {
 
 fn counted_by_number_field() -> Generator(Field) {
   use bits <- qcheck.bind(width())
-  use #(count_bits, items) <- qcheck.map(counted(unsigned_of(bits)))
+  use #(count_bits, items) <- qcheck.map(
+    counted(message_support.unsigned_of(bits)),
+  )
   CountedByNumber(count_bits:, bits:, items:)
 }
 
 fn constant_field() -> Generator(Field) {
   use bits <- qcheck.bind(width())
-  use value <- qcheck.map(unsigned_of(bits))
+  use value <- qcheck.map(message_support.unsigned_of(bits))
   Constant(bits:, value:)
 }
 
 fn item_of() -> Generator(Item) {
-  use number <- qcheck.bind(unsigned_of(5))
+  use number <- qcheck.bind(message_support.unsigned_of(5))
   use name <- qcheck.map(wide_text_of())
   Item(number:, name:)
 }
@@ -1213,7 +1203,7 @@ fn records_like_field() -> Generator(Field) {
     qcheck.bounded_int(from: 0, to: 6),
   ))
   use like <- qcheck.map(qcheck.generic_list(
-    unsigned_of(32),
+    message_support.unsigned_of(32),
     qcheck.constant(list.length(items)),
   ))
   RecordsLike(like:, items:)
@@ -1221,14 +1211,17 @@ fn records_like_field() -> Generator(Field) {
 
 /// A shape of any of the three layouts.
 fn shape_of() -> Generator(Shape) {
-  let switch = qcheck.map(unsigned_of(1), Switch)
+  let switch = qcheck.map(message_support.unsigned_of(1), Switch)
   let two = {
-    use first <- qcheck.bind(unsigned_of(32))
-    use second <- qcheck.map(unsigned_of(3))
+    use first <- qcheck.bind(message_support.unsigned_of(32))
+    use second <- qcheck.map(message_support.unsigned_of(3))
     Pair(#(first, second))
   }
   let run =
-    qcheck.generic_list(unsigned_of(7), qcheck.bounded_int(from: 0, to: 6))
+    qcheck.generic_list(
+      message_support.unsigned_of(7),
+      qcheck.bounded_int(from: 0, to: 6),
+    )
     |> qcheck.map(Run)
   qcheck.from_generators(switch, [two, run])
 }

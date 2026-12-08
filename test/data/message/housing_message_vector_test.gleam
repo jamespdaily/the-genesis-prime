@@ -56,21 +56,10 @@ const largest_7_bit_value = 127
 
 const largest_3_bit_value = 7
 
-/// A value of `bits` bits that a property draws, its two ends now and then.
-fn edges(bits bits: Int) -> qcheck.Generator(Int) {
-  let largest = int.bitwise_shift_left(1, bits) - 1
-  qcheck.from_weighted_generators(
-    #(6, qcheck.bounded_int(from: 0, to: largest)),
-    [#(1, qcheck.return(0)), #(1, qcheck.return(largest))],
-  )
-}
-
 /// The width and the value of raw bytes as the client's reader (ReadBytesAsBits) takes them: the
 /// bytes one after the other from the current bit, so the first byte is the lowest.
 fn raw_bits(bytes bytes: BitArray) -> #(Int, Int) {
-  let size = bit_array.bit_size(bytes)
-  let assert <<number:size(size)-little>> = bytes as "whole bytes are a number"
-  #(size, number)
+  #(bit_array.bit_size(bytes), message_support.little_number(bytes))
 }
 
 /// `count` bytes that differ from one another and from those of another `base`, so a block put in
@@ -197,9 +186,9 @@ pub fn housing_basics_matches_the_clients_reader_test() -> Nil {
     as "a byte after the body is left unread"
   // Any ids and privacy, their edges drawn now and then.
   use #(residence_id, field_2, privacy) <- qcheck.given(qcheck.tuple3(
-    edges(64),
-    edges(64),
-    edges(32),
+    message_support.unsigned_of(64),
+    message_support.unsigned_of(64),
+    message_support.unsigned_of(32),
   ))
   message_support.assert_codec(
     name: "0x10e over any values",
@@ -595,11 +584,17 @@ pub fn housing_residences_matches_the_clients_reader_test() -> Nil {
 fn residence_generator(
   name name: qcheck.Generator(String),
 ) -> qcheck.Generator(HousingResidence) {
-  use realm <- qcheck.bind(edges(14))
-  use ids <- qcheck.bind(qcheck.fixed_length_list_from(edges(64), 4))
-  use residence_type <- qcheck.bind(edges(14))
+  use realm <- qcheck.bind(message_support.unsigned_of(14))
+  use ids <- qcheck.bind(qcheck.fixed_length_list_from(
+    message_support.unsigned_of(64),
+    4,
+  ))
+  use residence_type <- qcheck.bind(message_support.unsigned_of(14))
   use name <- qcheck.bind(name)
-  use words <- qcheck.bind(qcheck.fixed_length_list_from(edges(32), 13))
+  use words <- qcheck.bind(qcheck.fixed_length_list_from(
+    message_support.unsigned_of(32),
+    13,
+  ))
   use raw <- qcheck.bind(qcheck.fixed_size_byte_aligned_bit_array(64))
   use remove <- qcheck.bind(qcheck.bounded_int(from: 0, to: 1))
   let assert [residence_id, neighbourhood_id, owner_character_id, community_id] =
@@ -931,19 +926,19 @@ pub fn housing_plots_matches_the_clients_reader_test() -> Nil {
   // a negative zero included, as the client keeps the bits it reads), the build state 0 to 7.
   let plot_generator =
     qcheck.tuple6(
-      qcheck.fixed_length_list_from(edges(32), 4),
+      qcheck.fixed_length_list_from(message_support.unsigned_of(32), 4),
       qcheck.fixed_size_byte_aligned_bit_array(20),
       qcheck.fixed_size_byte_aligned_bit_array(20),
-      qcheck.fixed_length_list_from(edges(32), 5),
+      qcheck.fixed_length_list_from(message_support.unsigned_of(32), 5),
       qcheck.bounded_int(from: 0, to: largest_3_bit_value),
-      qcheck.from_weighted_generators(#(4, edges(32)), [
+      qcheck.from_weighted_generators(#(4, message_support.unsigned_of(32)), [
         #(1, qcheck.return(0x7FC00001)),
         #(1, qcheck.return(0x80000000)),
       ]),
     )
   use #(realm, residence_id, drawn) <- qcheck.given(qcheck.tuple3(
-    edges(14),
-    edges(64),
+    message_support.unsigned_of(14),
+    message_support.unsigned_of(64),
     message_support.few(plot_generator),
   ))
   let plots =
@@ -1106,10 +1101,10 @@ pub fn housing_result_matches_the_clients_reader_test() -> Nil {
       ],
     )
   use #(realm, field_2, name, result) <- qcheck.given(qcheck.tuple4(
-    edges(14),
-    edges(64),
+    message_support.unsigned_of(14),
+    message_support.unsigned_of(64),
     name,
-    edges(7),
+    message_support.unsigned_of(7),
   ))
   message_support.assert_codec(
     name: "0x536 over any values",
