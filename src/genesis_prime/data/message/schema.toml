@@ -4042,8 +4042,8 @@ summary = "one owned title of the 0x018B list: the title's id, whether it is rev
 fields = [
   { name = "title_id", kind = "unsigned", bits = 14, evidence = "opcode.0x18b", named_by = "opcode.0x18b" },
   { name = "revoked", kind = "unsigned", bits = 1, evidence = "opcode.0x18b", named_by = "opcode.0x18b" },
-  { name = "scheduled", kind = "unsigned", bits = 1, evidence = "opcode.0x18b", named_by = "opcode.0x18b" },
-  { name = "remaining_time", kind = "unsigned", bits = 32, evidence = "opcode.0x18b", named_by = "opcode.0x18b" },
+  { name = "scheduled", kind = "unsigned", bits = 1, evidence = "opcode.0x18b", open = "What does the client do with the scheduled bit? The reader keeps it with the entry and no use of it was traced (opcode.0x18b)." },
+  { name = "remaining_time", kind = "unsigned", bits = 32, evidence = "opcode.0x18b", open = "What does the client do with the 32 bits of remaining time, and in which unit are they counted? The reader keeps them with the entry and no use of them was traced (opcode.0x18b)." },
 ]
 
 [[message]]
@@ -4054,7 +4054,7 @@ evidence = "opcode.0x18a"
 summary = "one owned title: the client adds the entry to its owned-title set, or updates it, sets the entry's revoked word when the revoked bit is 1 and raises the Lua event PlayerTitleUpdate; what the 'already owned' bit changes is not traced (opcode.0x18a)"
 fields = [
   { name = "title_id", kind = "unsigned", bits = 14, evidence = "opcode.0x18a", named_by = "opcode.0x18a" },
-  { name = "already_owned", kind = "unsigned", bits = 1, evidence = "opcode.0x18a", named_by = "opcode.0x18a" },
+  { name = "already_owned", kind = "unsigned", bits = 1, evidence = "opcode.0x18a", open = "What does the client change when the already-owned bit is 1? The reader reads it and the handler's use of it was not traced (opcode.0x18a)." },
   { name = "revoked", kind = "unsigned", bits = 1, evidence = "opcode.0x18a", named_by = "opcode.0x18a" },
 ]
 

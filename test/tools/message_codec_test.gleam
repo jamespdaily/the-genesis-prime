@@ -38,7 +38,7 @@ import genesis_prime/data/message/unit_create_tail
 import genesis_prime/data/message/vendor_items
 import gleam/int
 import gleam/list
-import gleam/option.{Some}
+import gleam/option.{None, Some}
 import gleam/result
 import gleam/string
 import qcheck
@@ -503,8 +503,9 @@ fn assert_codecs_current_and_facts_named(
   })
 }
 
-/// Checks that a field names its evidence and the record that says what it is, and that both keys
-/// are records of the fact file.
+/// Checks that a field names its evidence and is either traced or open: a traced field names the
+/// record that says what it is, an open one carries its question; the schema parser refuses both.
+/// Each key named is a record of the fact file.
 fn assert_field_names_facts(
   label label: String,
   field field: message_schema.Field,
@@ -514,10 +515,21 @@ fn assert_field_names_facts(
     as { field_label <> " names its evidence" }
   assert fact_file.statement(record: evidence) |> result.is_ok
     as { field_label <> ": its evidence key is a record of the fact file" }
-  let assert Some(named_by) = field.named_by
-    as { field_label <> " names the record that says what it is" }
-  assert fact_file.statement(record: named_by) |> result.is_ok
-    as { field_label <> ": its named_by key is a record of the fact file" }
+  case field.open {
+    Some(question) -> {
+      assert string.ends_with(question, ").")
+        as {
+          field_label
+          <> ": its open question ends with the record it asks about"
+        }
+    }
+    None -> {
+      let assert Some(named_by) = field.named_by
+        as { field_label <> " names the record that says what it is" }
+      assert fact_file.statement(record: named_by) |> result.is_ok
+        as { field_label <> ": its named_by key is a record of the fact file" }
+    }
+  }
 }
 
 /// Checks that a record of the schema has its evidence key and each field's keys in the fact file.

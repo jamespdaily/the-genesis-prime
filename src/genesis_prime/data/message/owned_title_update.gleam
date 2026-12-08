@@ -18,7 +18,14 @@ pub const message_id = 0x018A
 /// `field_N` is the Nth of the body: its own doc names the fact that shows its
 /// value is safe, and one with no such doc has no use the client's code shows.
 pub type OwnedTitleUpdate {
-  OwnedTitleUpdate(title_id: Int, already_owned: Int, revoked: Int)
+  OwnedTitleUpdate(
+    title_id: Int,
+    /// Open: What does the client change when the already-owned bit is 1? The
+    /// reader reads it and the handler's use of it was not traced
+    /// (opcode.0x18a).
+    already_owned: Int,
+    revoked: Int,
+  )
 }
 
 /// The message as the bytes of its body, or the first field that cannot be

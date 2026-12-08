@@ -20,7 +20,12 @@ pub type OwnedTitleEntry {
   OwnedTitleEntry(
     title_id: Int,
     revoked: Int,
+    /// Open: What does the client do with the scheduled bit? The reader keeps
+    /// it with the entry and no use of it was traced (opcode.0x18b).
     scheduled: Int,
+    /// Open: What does the client do with the 32 bits of remaining time, and in
+    /// which unit are they counted? The reader keeps them with the entry and no
+    /// use of them was traced (opcode.0x18b).
     remaining_time: Int,
   )
 }
