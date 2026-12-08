@@ -3,8 +3,13 @@
 ////
 //// ```
 //// gleam run -m load/load_friendship             the accounts are `load-0` up to `load-51`
-//// gleam run -m load/load_friendship -- 60       the accounts start at `load-60` (a database that holds the first 60)
+//// gleam run -m load/load_friendship -- 152      the accounts start at `load-152`
 //// ```
+////
+//// A run's accounts are numbered from its first number. The 100 targets are named from the
+//// numbers after its accounts' (a character name is made from a number), so a second run on
+//// the same database starts at the number the last run printed at its end: a lower number
+//// gives a player the name of an earlier run's target, and its character is refused.
 ////
 //// The environment and the two nodes are `load/load_run`'s. The server's settings give an account 12
 //// character slots (it has 2 unless `GENESIS_CHARACTER_SLOTS` says more), so nine accounts create the
@@ -312,8 +317,8 @@ pub fn main() -> Nil {
   let row_three =
     crowd(accounts: row_three, ports:, asking: adds(names, ignore))
   report(bursts: row_three)
-  let verdict = judge_rows(bursts: [row_one, ..list.append(row_two, row_three)])
-  list.each(verdict.lines, io.println)
+  use <-
+    judge_rows(bursts: [row_one, ..list.append(row_two, row_three)], then: _)
   io.println(
     "row 4: one connection alternates a removal and an add of one name for 60 seconds:",
   )
@@ -323,30 +328,49 @@ pub fn main() -> Nil {
   )
   report(bursts: [largest(account: only(row_five), ports:, names:)])
   load_run.stop_peer(peer)
-  load_judged.require(verdict:)
+  let next = int.to_string(next_first(first:, names:))
+  io.println(
+    "the next run on this database starts at "
+    <> next
+    <> ": gleam run -m load/load_friendship -- "
+    <> next,
+  )
+}
+
+/// The number the next run on the same database starts at: past the accounts of a run that
+/// started at `first` (its players' and the target holders') and the character names the run
+/// made with the numbers after them, one for each of the `names` of the targets.
+fn next_first(first first: Int, names names: List(String)) -> Int {
+  first + target_accounts + players_needed + list.length(names)
 }
 
 /// What rows 1 to 3 together say: every add of every connection was answered with 0x03B5 on a
 /// connection that stayed open, so none was refused, retyped or lost to a close, and the
-/// longest answer read was within `answer_limit_ms`.
-fn judge_rows(bursts bursts: List(Burst)) -> load_judged.Verdict {
-  load_judged.judge(
-    judged: [
-      Judged(
-        event: load_judged.AddsAnswered,
-        count: answered_on_open(bursts:),
-        minimum: int.sum(list.map(bursts, fn(burst) { burst.asked })),
-      ),
-    ],
-    conditions: [
-      load_judged.answers_within_limit(
-        longest_ms: list.flat_map(bursts, fn(burst) { burst.heard.answers })
-          |> list.reduce(int.max)
-          |> option.from_result,
-        limit_ms: answer_limit_ms,
-      ),
-    ],
-  )
+/// longest answer read was within `answer_limit_ms`. The verdict's lines are printed at once,
+/// `rest` (rows 4 and 5) runs after them, and the verdict is required last, so a close in a
+/// later row cannot hide it and a failing verdict still ends the run with exit 1.
+fn judge_rows(bursts bursts: List(Burst), then rest: fn() -> Nil) -> Nil {
+  let verdict =
+    load_judged.judge(
+      judged: [
+        Judged(
+          event: load_judged.AddsAnswered,
+          count: answered_on_open(bursts:),
+          minimum: int.sum(list.map(bursts, fn(burst) { burst.asked })),
+        ),
+      ],
+      conditions: [
+        load_judged.answers_within_limit(
+          longest_ms: list.flat_map(bursts, fn(burst) { burst.heard.answers })
+            |> list.reduce(int.max)
+            |> option.from_result,
+          limit_ms: answer_limit_ms,
+        ),
+      ],
+    )
+  list.each(verdict.lines, io.println)
+  rest()
+  load_judged.require(verdict: verdict)
 }
 
 /// How many 0x03B5 answers the judged count takes: those of the connections that stayed open. A
@@ -651,17 +675,19 @@ fn alternate(
       longest_ms: 0,
     )
   let took_ms = runtime.now().monotonic_ms - begin_ms
-  let tenths = alternated.asks * 10_000 / took_ms
+  let tenths = took_ms * 10 / alternated.asks
   io.println(
     "  "
     <> int.to_string(alternated.asks)
     <> " asks in "
     <> int.to_string(took_ms)
-    <> " ms, "
+    <> " ms: one ask every "
     <> int.to_string(tenths / 10)
     <> "."
     <> int.to_string(tenths % 10)
-    <> " a second; the longest answer took "
+    <> " ms (a pause of "
+    <> int.to_string(alternate_pause_ms)
+    <> " ms after each answer, plus the answer's round trip); the longest answer took "
     <> int.to_string(alternated.longest_ms)
     <> " ms; "
     <> int.to_string(alternated.unanswered)
@@ -856,15 +882,12 @@ fn report(bursts bursts: List(Burst)) -> Nil {
       heard: burst.heard.chat_ms,
     )
   })
-  bursts
-  |> list.index_map(fn(burst, index) { #(index + 1, burst) })
-  |> list.each(fn(numbered) {
-    let #(number, burst) = numbered
+  list.each(bursts, fn(burst) {
     case burst.heard.ended {
       Some(ending) ->
         io.println(
-          "  connection "
-          <> int.to_string(number)
+          "  the connection of "
+          <> burst.login_name
           <> " ended with "
           <> int.to_string(settled(heard: burst.heard))
           <> " of "
