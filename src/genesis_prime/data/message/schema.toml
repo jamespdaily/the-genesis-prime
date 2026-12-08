@@ -3946,6 +3946,85 @@ fields = [
   { name = "ignore_stranger_invites", kind = "unsigned", bits = 1, evidence = "0x14009c7a0", named_by = "opcode.0x3a6" },
 ]
 
+[[message]]
+id = 0x03B4
+name = "friendship_add_request"
+direction = "client_to_server"
+evidence = "opcode.0x3b4"
+summary = "the client asks to add a character to its friendship lists by name: the target's name, the realm's name (empty for the player's own realm), the type (0 Friend, 1 Ignore, 3 Rival, 8 Account) and a note; the client has checked the note against text rule 12 before it sends, and sends nothing when the note fails; the client's writer takes 4 bits of the type, so every type of 0 to 15 can arrive"
+fields = [
+  { name = "target_name", kind = "wide_text", evidence = "opcode.0x3b4", named_by = "opcode.0x3b4" },
+  { name = "realm_name", kind = "wide_text", evidence = "opcode.0x3b4", named_by = "opcode.0x3b4" },
+  { name = "friendship_type", kind = "unsigned", bits = 4, evidence = "opcode.0x3b4", named_by = "lua.FriendshipLib.CharacterFriendshipType" },
+  { name = "note", kind = "wide_text", evidence = "opcode.0x3b4", named_by = "opcode.0x3b4" },
+]
+
+[[message]]
+id = 0x03C1
+name = "friendship_remove_by_identity"
+direction = "client_to_server"
+evidence = "opcode.0x3c1"
+summary = "the client asks to remove the entry of the character with this realm and id from the list of this type; FriendsList sends the type of the tab shown, and the context menu's unignore sends 1; the client's writer takes 4 bits of the type, so every type of 0 to 15 can arrive"
+fields = [
+  { name = "realm_id", kind = "unsigned", bits = 14, evidence = "opcode.0x3c1", named_by = "opcode.0x3c1" },
+  { name = "character_id", kind = "unsigned", bits = 64, evidence = "opcode.0x3c1", named_by = "opcode.0x3c1" },
+  { name = "friendship_type", kind = "unsigned", bits = 4, evidence = "opcode.0x3c1", named_by = "lua.FriendshipLib.CharacterFriendshipType" },
+]
+
+[[message]]
+id = 0x03C2
+name = "friendship_remove_by_name"
+direction = "client_to_server"
+evidence = "opcode.0x3c2"
+summary = "the client asks to remove the entry of the character with this name and realm name from the list of this type; the /unfriend, /unignore and /unrival commands send it when a name is typed, with no check that the entry is listed; the client's writer takes 4 bits of the type, so every type of 0 to 15 can arrive"
+fields = [
+  { name = "name", kind = "wide_text", evidence = "opcode.0x3c2", named_by = "opcode.0x3c2" },
+  { name = "realm_name", kind = "wide_text", evidence = "opcode.0x3c2", named_by = "opcode.0x3c2" },
+  { name = "friendship_type", kind = "unsigned", bits = 4, evidence = "opcode.0x3c2", named_by = "lua.FriendshipLib.CharacterFriendshipType" },
+]
+
+[[message]]
+id = 0x03B5
+name = "friendship_added"
+direction = "server_to_client"
+evidence = "opcode.0x3b5"
+summary = "one friendship entry added: the body is the 0x03BE list's entry layout alone, which the same reader reads; the client makes the entry, queues its character info and realm name lookups, raises FriendshipAdd and removes the identity from its suggested list"
+fields = [
+  { name = "entry", kind = "record", record = "friendship_entry", evidence = "opcode.0x3b5", named_by = "opcode.0x3b5" },
+]
+
+[[message]]
+id = 0x03C3
+name = "friendship_removed"
+direction = "server_to_client"
+evidence = "opcode.0x3c3"
+summary = "the entry with this friendship id is removed: the client raises FriendshipRemove, deletes the entry, then raises FriendshipPostRemove; an id the client does not hold raises nothing"
+fields = [
+  { name = "friendship_id", kind = "unsigned", bits = 64, evidence = "opcode.0x3c3", named_by = "0x1405dfab0.fields" },
+]
+
+[[message]]
+id = 0x03C4
+name = "friendship_result"
+direction = "server_to_client"
+evidence = "opcode.0x3c4"
+summary = "the answer to a friendship request: the name the request was about and the result (6 bits, FriendshipLib.FriendshipResult 0 to 40, 27 has no name); the client raises FriendshipResult, and FriendsList prints the result's text to the System channel and ignores the name; a result of 30 (ThrottledRequest) first makes the client re-send its presence or arm a timer (the timer's unit is not read)"
+fields = [
+  { name = "name", kind = "wide_text", evidence = "opcode.0x3c4", named_by = "opcode.0x3c4" },
+  { name = "result", kind = "unsigned", bits = 6, evidence = "opcode.0x3c4", named_by = "lua.FriendshipLib.FriendshipResult" },
+]
+
+[[message]]
+id = 0x03CB
+name = "friendship_type_changed"
+direction = "server_to_client"
+evidence = "opcode.0x3cb"
+summary = "the entry with this friendship id has a new type: the client stores it, raises FriendshipUpdate, queues a character info lookup of the new kind, and for types 0, 1 and 4 removes the identity from its suggested list"
+fields = [
+  { name = "friendship_id", kind = "unsigned", bits = 64, evidence = "opcode.0x3cb", named_by = "0x1405dfab0.fields" },
+  { name = "friendship_type", kind = "unsigned", bits = 4, evidence = "opcode.0x3cb", named_by = "lua.FriendshipLib.CharacterFriendshipType" },
+]
+
 [[record]]
 name = "reward_track_entry"
 evidence = "opcode.0x7cd"
