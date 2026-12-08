@@ -12,6 +12,9 @@
 
 import character/quest/quest_turn_in_support
 import genesis_prime/character/quest/quest.{type Asker}
+import genesis_prime/data/message/achievement_entry.{
+  type AchievementEntry, AchievementEntry,
+}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/store/store.{type HeldAchievement, HeldAchievement}
 import genesis_prime/shared/quest/prerequisite.{Factions}
@@ -159,6 +162,27 @@ pub fn ticked(id id: Int, word_a word_a: Int) -> HeldAchievement {
 /// (`now_unix_ms`) completed.
 pub fn completed(id id: Int, word_a word_a: Int) -> HeldAchievement {
   held(id:, word_a:, completed: filetime_of(unix_ms: now_unix_ms))
+}
+
+/// The bit fields of these entries as the client's reader takes them: each Achievement id in 15
+/// bits, the two words in 32 and the completion time in 64 (`opcode.0xae`).
+pub fn entry_fields(
+  entries entries: List(#(Int, Int, Int, Int)),
+) -> List(#(Int, Int)) {
+  list.flat_map(entries, fn(entry) {
+    let #(id, word_a, word_b, time) = entry
+    [#(15, id), #(32, word_a), #(32, word_b), #(64, time)]
+  })
+}
+
+/// The message entries these tuples (id, word A, word B, completion time) make.
+pub fn entry_values(
+  entries entries: List(#(Int, Int, Int, Int)),
+) -> List(AchievementEntry) {
+  list.map(entries, fn(entry) {
+    let #(achievement_id, word_a, word_b, completed_filetime) = entry
+    AchievementEntry(achievement_id:, word_a:, word_b:, completed_filetime:)
+  })
 }
 
 /// The FILETIME of a Unix moment in milliseconds: the ticks of 100 ns since 1601

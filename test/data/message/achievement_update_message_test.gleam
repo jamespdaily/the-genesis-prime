@@ -7,11 +7,11 @@
 ////   bodies below are packed by hand, field by field in the reader's order and widths
 ////   (`message_support.packed`), sharing no code with the codec under test.
 
-import genesis_prime/data/message/achievement_entry.{AchievementEntry}
 import genesis_prime/data/message/achievement_update.{
   type AchievementUpdate, AchievementUpdate,
 }
 import gleam/list
+import support/achievement_support
 import support/message_support
 import tools/owned_test
 
@@ -22,15 +22,11 @@ const a_filetime_of_late_2026 = 134_410_736_000_000_000
 /// The body of an update as the client's reader takes it: the remove bit, the count, then each
 /// entry's four fields.
 fn body_of(remove: Int, entries: List(#(Int, Int, Int, Int))) -> BitArray {
-  message_support.packed(
-    list.flatten([
-      [#(1, remove), #(32, list.length(entries))],
-      list.flat_map(entries, fn(entry) {
-        let #(id, word_a, word_b, time) = entry
-        [#(15, id), #(32, word_a), #(32, word_b), #(64, time)]
-      }),
-    ]),
-  )
+  message_support.packed([
+    #(1, remove),
+    #(32, list.length(entries)),
+    ..achievement_support.entry_fields(entries)
+  ])
 }
 
 /// The update the same remove bit and entries make.
@@ -38,13 +34,7 @@ fn update_of(
   remove: Int,
   entries: List(#(Int, Int, Int, Int)),
 ) -> AchievementUpdate {
-  AchievementUpdate(
-    remove:,
-    entries: list.map(entries, fn(entry) {
-      let #(achievement_id, word_a, word_b, completed_filetime) = entry
-      AchievementEntry(achievement_id:, word_a:, word_b:, completed_filetime:)
-    }),
-  )
+  AchievementUpdate(remove:, entries: achievement_support.entry_values(entries))
 }
 
 pub fn achievement_update_0xaf_round_trips_test() -> Nil {

@@ -21,6 +21,8 @@ import genesis_prime/platform/store/store.{
 }
 import gleam/list
 import platform/store/account_store_support.{type Store}
+import support/achievement_support
+import support/character_support
 import tools/owned_test
 
 const word_a_check = "character_achievement_word_a_in_range"
@@ -97,22 +99,12 @@ fn login(
 
 /// An entry that ticks one slot of a checklist: the bit 2 of word A.
 fn ticked(id id: Int) -> store.HeldAchievement {
-  HeldAchievement(
-    achievement_id: id,
-    word_a: 4,
-    word_b: 0,
-    completed_filetime: 0,
-  )
+  achievement_support.ticked(id:, word_a: 4)
 }
 
 /// An entry of a complete checklist of two slots.
 fn complete(id id: Int) -> store.HeldAchievement {
-  HeldAchievement(
-    achievement_id: id,
-    word_a: 3,
-    word_b: 0,
-    completed_filetime: a_filetime,
-  )
+  achievement_support.held(id:, word_a: 3, completed: a_filetime)
 }
 
 pub fn a_turn_in_saves_quest_and_achievements_in_one_transaction_test() -> Nil {
@@ -280,7 +272,7 @@ pub fn a_fresh_turn_in_succeeds_when_the_achievement_row_already_matches_test() 
       request: Achievements(SaveAchievements(
         account_id: account,
         character_id: store.character_id(mine),
-        session_epoch: epoch_of(epoch:),
+        session_epoch: character_support.epoch(number: epoch),
         changes: entries,
       )),
     )
@@ -323,13 +315,6 @@ pub fn a_fresh_turn_in_succeeds_when_the_achievement_row_already_matches_test() 
   account_store_support.stop(store)
 }
 
-/// The epoch of a login as the value a request takes.
-fn epoch_of(epoch epoch: Int) -> store.SessionEpoch {
-  let assert Ok(epoch) = store.session_epoch(epoch)
-    as "a login's epoch is 1 or more"
-  epoch
-}
-
 pub fn a_turn_in_with_no_achievement_changes_saves_as_before_test() -> Nil {
   use <- owned_test.run(60_000)
   let store = account_store_support.start_store(pool_size: 2)
@@ -343,7 +328,7 @@ pub fn a_turn_in_with_no_achievement_changes_saves_as_before_test() -> Nil {
       request: Achievements(SaveAchievements(
         account_id: account,
         character_id: store.character_id(mine),
-        session_epoch: epoch_of(epoch:),
+        session_epoch: character_support.epoch(number: epoch),
         changes: held,
       )),
     )
