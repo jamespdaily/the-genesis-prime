@@ -15,9 +15,8 @@
 
 import genesis_prime/platform/store/store.{
   type AccountId, CharacterDeleted, CharacterLoaded, DeleteCharacter, Deleted,
-  ForResidence, ForSelect, ForWorld, LoadCharacter, ResidenceAlreadySettled,
-  ResidenceNotHeld, ResidenceRefused, ResidenceSettled, Select, SettleCharacter,
-  World,
+  ForResidence, ForSelect, ResidenceAlreadySettled, ResidenceNotHeld,
+  ResidenceRefused, ResidenceSettled, Select, SettleCharacter,
 }
 import genesis_prime/platform/store/worker
 import gleam/dynamic/decode
@@ -42,12 +41,12 @@ fn loaded(
   account account: AccountId,
   character_id character_id: Int,
 ) -> #(store.SessionEpoch, Option(store.HeldResidence)) {
-  let assert ForWorld(CharacterLoaded(session_epoch:, residence:, ..)) =
-    account_store_support.ask(
+  let assert CharacterLoaded(session_epoch:, residence:, ..) =
+    account_store_support.load_character(
       store:,
-      request: World(LoadCharacter(account, store.character_id(character_id), 0)),
+      account:,
+      character_id: store.character_id(character_id),
     )
-    as "the account has the character"
   #(session_epoch, residence)
 }
 

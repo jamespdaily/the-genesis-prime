@@ -14,7 +14,6 @@
 //// - The lines the player reads are the design's choice (a System line, ChatChannel row 2), as
 ////   the other development commands' are.
 
-import character/world_entry_support
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask.{
   Answered, EndedBeforeAnswer, Settling, StoppedWaiting,
@@ -51,12 +50,7 @@ fn holding_none() -> #(State, Rules) {
 }
 
 fn settled_by(state state: State, rules rules: Rules) -> #(State, List(Out)) {
-  character_rule.step(
-    state:,
-    rules:,
-    now: world_entry_support.now(),
-    message: character_message.Settle,
-  )
+  driver.steps(state:, rules:, messages: [character_message.Settle])
 }
 
 fn answered(
@@ -64,12 +58,7 @@ fn answered(
   rules rules: Rules,
   outcome outcome: character_ask.Outcome,
 ) -> #(State, List(Out)) {
-  character_rule.step(
-    state:,
-    rules:,
-    now: world_entry_support.now(),
-    message: character_message.Answered(outcome),
-  )
+  driver.steps(state:, rules:, messages: [character_message.Answered(outcome)])
 }
 
 fn the_ask(rules rules: Rules, state state: State) -> character_rule.Out {
