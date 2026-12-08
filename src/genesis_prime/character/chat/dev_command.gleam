@@ -23,6 +23,7 @@
 ////   `item` takes one whole decimal number, an Item2 id, and then optionally a
 ////   second, the count, which is 1 when there is none.
 ////   `quest` takes one whole decimal number, a Quest2 id, and the word `done`.
+////   `settle` takes no word after it.
 //// - **The tables' refusals** are `checked`'s: a level outside 1 to the highest
 ////   level (GameFormula 145 dataint0), an experience above the highest
 ////   level's minXpForLevel (its XpPerLevel row), an item with no Item2 row, a
@@ -97,6 +98,9 @@ pub type Command {
   /// `!quest <Quest2 id> done`: complete that quest in the player's log, with the
   /// follow-ups a turn-in's completion has and none of the quest's own rewards.
   CompleteQuest(quest2_id: Quest2Id)
+  /// `!settle`: settle the player on the Skyplot property, saved at once, answered with a system
+  /// line; a player who already holds a residence is told so and nothing changes.
+  Settle
 }
 
 /// A `!currency` total asked of the store, kept while its answer is awaited: the
@@ -177,6 +181,8 @@ pub type Refusal {
   QuestTakesAQuest2IdAndDone
   /// The quest has no Quest2 row.
   NoQuest2Row(quest2_id: Quest2Id)
+  /// The word is `settle`, but words follow it.
+  SettleTakesNoWords
 }
 
 /// Whether the text is a command line: its first UTF-16 unit is `!`.
@@ -279,6 +285,11 @@ pub fn parse(text text: List(Int)) -> Result(Command, Refusal) {
           |> result.replace_error(QuestTakesAQuest2IdAndDone)
         [] | [_] | [_, _] | [_, _, _, ..] -> Error(QuestTakesAQuest2IdAndDone)
       }
+    [command, ..arguments] if command == settle_word ->
+      case arguments {
+        [] -> Ok(Settle)
+        [_, ..] -> Error(SettleTakesNoWords)
+      }
     [_, ..] | [] -> Error(UnknownCommand)
   }
 }
@@ -338,6 +349,7 @@ pub fn checked(
         Ok(_) -> Ok(command)
         Error(Nil) -> Error(NoQuest2Row(quest2_id:))
       }
+    Settle -> Ok(command)
   }
 }
 
@@ -525,6 +537,9 @@ const item_word = [0x21, 0x69, 0x74, 0x65, 0x6D]
 /// `!quest` as the UTF-16 units the client sends.
 const quest_word = [0x21, 0x71, 0x75, 0x65, 0x73, 0x74]
 
+/// `!settle` as the UTF-16 units the client sends.
+const settle_word = [0x21, 0x73, 0x65, 0x74, 0x74, 0x6C, 0x65]
+
 /// `done` as the UTF-16 units the client sends.
 const done_word = [0x64, 0x6F, 0x6E, 0x65]
 
@@ -653,6 +668,7 @@ pub fn describe(refusal refusal: Refusal) -> String {
       "!quest takes a Quest2 id and the word done, as !quest 5972 done"
     NoQuest2Row(quest2_id: Quest2Id(value:)) ->
       "!quest " <> int.to_string(value) <> " names no Quest2 row"
+    SettleTakesNoWords -> "!settle takes no words after it"
   }
 }
 
@@ -662,6 +678,10 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Development commands",
       missing: "`!item` of a proxy item, whose stack limit and deletable flag the client reads from another item",
+    ),
+    gap.Entry(
+      area: "Development commands",
+      missing: "`!settle`, which saves a residence on the Skyplot property for the sender with no quest step and no broker: it stands in for the route a quest and the broker give a character a residence by, which is missing",
     ),
   ]
 }

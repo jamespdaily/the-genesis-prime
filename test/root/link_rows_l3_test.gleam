@@ -637,6 +637,7 @@ pub fn select_rows_3_test() -> Nil {
         tradeskills: [],
         achievements: [],
         friendships: [],
+        residence: None,
         rest_experience: 0,
         saved_at_unix_ms: world_entry_support.saved_at_entry(),
       ),

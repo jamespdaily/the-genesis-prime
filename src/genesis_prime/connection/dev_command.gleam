@@ -161,6 +161,37 @@ fn run(
       completed(session:, now:, written:, quest_id: quest2_id.value)
     dev_command.Go(destination:) ->
       probed(session:, now:, written:, destination:)
+    dev_command.Settle ->
+      in_world(
+        session:,
+        now:,
+        written:,
+        message: character_message.Settle,
+        command: "!settle",
+      )
+  }
+}
+
+/// The character takes `message` of a development command, and the connection goes on as that
+/// message's rule says. A status other than `InWorld` cannot have taken the line, so it is a bug
+/// that ends the connection, naming `command`.
+fn in_world(
+  session session: Session,
+  now now: Now,
+  written written: List(Effect(ConnectionEffect(Request))),
+  message message: character_message.Message,
+  command command: String,
+) -> exchange.Handled(Session) {
+  case session.status {
+    InWorld(..) ->
+      connection_character.taken(session:, now:, message:)
+      |> client_connection.prepended(effects: written)
+    Waiting(..) | NotPlaying ->
+      connection_state.end_for(
+        session:,
+        now:,
+        text: command <> " was run while the player was not in the world",
+      )
   }
 }
 
@@ -175,24 +206,16 @@ fn granting(
   type_number type_number: Int,
   amount amount: Int,
 ) -> exchange.Handled(Session) {
-  case session.status {
-    InWorld(..) ->
-      connection_character.taken(
-        session:,
-        now:,
-        message: character_message.CurrencySet(
-          currency_type_id: type_number,
-          amount:,
-        ),
-      )
-      |> client_connection.prepended(effects: written)
-    Waiting(..) | NotPlaying ->
-      connection_state.end_for(
-        session:,
-        now:,
-        text: "!currency was run while the player was not in the world",
-      )
-  }
+  in_world(
+    session:,
+    now:,
+    written:,
+    message: character_message.CurrencySet(
+      currency_type_id: type_number,
+      amount:,
+    ),
+    command: "!currency",
+  )
 }
 
 /// The items of an `!item` line put in the bag: the character asks the store for them as a
@@ -206,28 +229,20 @@ fn given(
   item2_id item2_id: Item2Id,
   count count: Int,
 ) -> exchange.Handled(Session) {
-  case session.status {
-    InWorld(..) ->
-      connection_character.taken(
-        session:,
-        now:,
-        message: character_message.Fired(trigger: character_message.ItemGiven(
-          item2_id:,
-          count:,
-          logged_as: "dev command !item "
-            <> int.to_string(item2_id.value)
-            <> " "
-            <> int.to_string(count),
-        )),
-      )
-      |> client_connection.prepended(effects: written)
-    Waiting(..) | NotPlaying ->
-      connection_state.end_for(
-        session:,
-        now:,
-        text: "!item was run while the player was not in the world",
-      )
-  }
+  in_world(
+    session:,
+    now:,
+    written:,
+    message: character_message.Fired(trigger: character_message.ItemGiven(
+      item2_id:,
+      count:,
+      logged_as: "dev command !item "
+        <> int.to_string(item2_id.value)
+        <> " "
+        <> int.to_string(count),
+    )),
+    command: "!item",
+  )
 }
 
 /// A `!quest N done` line: the character completes the quest in its log (genesis_prime/character/
@@ -239,25 +254,15 @@ fn completed(
   written written: List(Effect(ConnectionEffect(Request))),
   quest_id quest_id: Int,
 ) -> exchange.Handled(Session) {
-  case session.status {
-    InWorld(..) ->
-      connection_character.taken(
-        session:,
-        now:,
-        message: character_message.Fired(
-          trigger: character_message.QuestFinished(quest_id:),
-        ),
-      )
-      |> client_connection.prepended(effects: written)
-    Waiting(..) | NotPlaying ->
-      connection_state.end_for(
-        session:,
-        now:,
-        text: "!quest "
-          <> int.to_string(quest_id)
-          <> " done was run while the player was not in the world",
-      )
-  }
+  in_world(
+    session:,
+    now:,
+    written:,
+    message: character_message.Fired(trigger: character_message.QuestFinished(
+      quest_id:,
+    )),
+    command: "!quest " <> int.to_string(quest_id) <> " done",
+  )
 }
 
 /// A `!go`: the unit is asked for its facts (`Probe`), and the command goes on when the character
@@ -269,23 +274,15 @@ fn probed(
   written written: List(Effect(ConnectionEffect(Request))),
   destination destination: dev_command.Destination,
 ) -> exchange.Handled(Session) {
-  case session.status {
-    InWorld(..) ->
-      connection_character.taken(
-        session:,
-        now:,
-        message: character_message.Fired(trigger: character_message.Went(
-          destination:,
-        )),
-      )
-      |> client_connection.prepended(effects: written)
-    Waiting(..) | NotPlaying ->
-      connection_state.end_for(
-        session:,
-        now:,
-        text: "!go was run while the player was not in the world",
-      )
-  }
+  in_world(
+    session:,
+    now:,
+    written:,
+    message: character_message.Fired(trigger: character_message.Went(
+      destination:,
+    )),
+    command: "!go",
+  )
 }
 
 /// A `!go` with the facts the unit read: the player placed at the destination when it is in

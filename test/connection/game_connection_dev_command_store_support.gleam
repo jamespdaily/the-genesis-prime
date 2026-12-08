@@ -1,6 +1,7 @@
 //// What the development command tests on the real store share: a connection's
 //// ask made the stored character's own and answered by the store.
 
+import genesis_prime/connection/connection as game_connection
 import genesis_prime/platform/socket/exchange as connection_exchange
 import genesis_prime/platform/step/step
 import genesis_prime/platform/store/store.{
@@ -11,6 +12,7 @@ import genesis_prime/unit/exchange
 import gleam/int
 import gleam/list
 import platform/store/account_store_support.{type Stored}
+import root/game_connection_dev_command_support as dev_support
 import support/game_connection_support as support
 
 /// The store's answer to the connection's ask, made the stored character's
@@ -18,7 +20,7 @@ import support/game_connection_support as support
 /// connection holds (account 7, character 42, epoch 1), none of which the real
 /// store's character has, so they are replaced by the stored character's and
 /// the epoch of a login just before (`account_store_support.loaded`). An items
-/// ask, a recipe learn, a tradeskill save, an achievement save, a bind and a
+/// ask, a recipe learn, a tradeskill save, an achievement save, a bind, a settle and a
 /// place save are covered; any other ask is a mistake of the test.
 pub fn through_the_store(
   stored stored: Stored,
@@ -82,13 +84,24 @@ pub fn through_the_store(
         ),
       )
     }
+    store.Residence(store.SettleCharacter(..) as settle) -> {
+      let session_epoch = login_epoch(stored:)
+      store.Residence(
+        store.SettleCharacter(
+          ..settle,
+          account_id: stored.account,
+          character_id: stored.character_id,
+          session_epoch:,
+        ),
+      )
+    }
     // A lookup of a character's row names the id the test chose, which is read as it is.
     store.Info(..) as info -> info
     store.Login(..)
     | store.Select(..)
     | store.World(..)
     | store.Friendships(..) ->
-      panic as "through_the_store makes an items ask, a recipe learn, a tradeskill save, an achievement save, a bind and a place save the stored character's"
+      panic as "through_the_store makes an items ask, a recipe learn, a tradeskill save, an achievement save, a bind, a settle and a place save the stored character's"
   }
   account_store_support.ask(store: stored.store, request: own)
 }
@@ -163,4 +176,18 @@ pub fn store_request(request request: exchange.Request) -> store.Request {
   let assert connection_exchange.AskStore(request) = request
     as "the ask is the store's"
   request
+}
+
+/// The character of the stored account as the next login loads it, in the world with the
+/// development commands on.
+pub fn entered(
+  stored stored: account_store_support.Stored,
+) -> game_connection.State {
+  let assert ForWorld(CharacterLoaded(character:, saved_experience:, ..)) =
+    account_store_support.ask(
+      store: stored.store,
+      request: World(LoadCharacter(stored.account, stored.character_id, 0)),
+    )
+    as "the account's character loads"
+  dev_support.in_world_as(character:, experience: saved_experience)
 }

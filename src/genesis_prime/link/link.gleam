@@ -803,7 +803,8 @@ fn select_answered(
     | step.Answer(FromStore(store.ForAchievements(..)))
     | step.Answer(FromStore(store.ForBind(..)))
     | step.Answer(FromStore(store.ForFriendships(..)))
-    | step.Answer(FromStore(store.ForInfo(..))) ->
+    | step.Answer(FromStore(store.ForInfo(..)))
+    | step.Answer(FromStore(store.ForResidence(..))) ->
       select_taken(state:, holder:, taken: Error(Nil))
     step.Answer(FromHandOff(..)) ->
       failed(step.LogError, "the hand-off's answer is none a store ask gets")
