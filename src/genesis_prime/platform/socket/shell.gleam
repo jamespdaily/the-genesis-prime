@@ -1356,8 +1356,8 @@ fn make_ask(
 /// exit by the stop budget (`stop_budget_ms`), so an answer that comes after the exit is
 /// taken. The stop the wait took, whatever it ended with, is kept as `stopping`, its
 /// deadline counted from when the wait took the exit and read on the clock of the
-/// outcome's input. An exit the wait did not take stays in the mailbox as the
-/// connection's next mail.
+/// outcome's input. An exit the wait did not take stays in the mailbox, where the shell takes it
+/// as it takes any exit.
 fn wait_for_answer(
   connection connection: Connection(settings, state, message, answer, request),
   running running: Running(state, request),

@@ -30,7 +30,8 @@
 //// - **A load is one transaction**: it names the account's and character's
 ////   ids and raises `session_epoch` under the row lock, so the item and quest
 ////   reads on the same connection see the row as taken.
-//// - **A save is one statement** (save_place.sql) naming the account,
+//// - **A save is one transaction** (`locked`): the character's row lock
+////   (lock_character_for_save.sql), then one statement (save_place.sql) naming the account,
 ////   character, epoch and sequence, writing the health, experience, level, rested
 ////   pool, the time of the save and the place with the quest log (character_quest) and the action sets
 ////   (character_action_slot, character_ability_tier, character_action_amp).

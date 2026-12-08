@@ -36,12 +36,12 @@
 //// - **A worker** an ask went to is ended at the deadline (`service.end_worker`); a service
 ////   is left running.
 //// - **A stop** is the parent's first exit the wait takes. `Finished.stop` holds the node's
-////   time by which the process must be done, the time it took the exit plus the wait's
-////   `stop_allowance_ms`, whatever the wait ended with. A wait on a worker with an allowance
-////   goes on after the exit, to the answer, the worker's end or the bound (`wait`); a wait on
-////   a service, or with no allowance, ends at the exit as `ParentStopping`. The shell keeps the
-////   stop and gives `Stopping` after the next step that ends without an ask, and a later
-////   ask of that step gets `StoppedWaiting` with no call to the directory.
+////   time of that exit plus the wait's `stop_allowance_ms`, whatever the wait ended with. A
+////   wait on a worker with an allowance above 0 goes on after the exit, to the answer, the
+////   worker's end or the bound (`wait`); a wait on a service, or with no allowance, ends at
+////   the exit as `ParentStopping`. The shell keeps the stop and gives `Stopping` after the
+////   next step that ends without an ask, and a later ask of that step gets `StoppedWaiting`
+////   with no call to the directory.
 
 import genesis_prime/platform/service/service.{type Sent}
 import genesis_prime/platform/step/runtime
@@ -52,6 +52,7 @@ import genesis_prime/platform/step/step.{
 import gleam/dict.{type Dict}
 import gleam/erlang/process.{type Monitor, type Pid, type Selector, type Subject}
 import gleam/erlang/reference.{type Reference}
+import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
@@ -100,10 +101,12 @@ pub type Waited(answer) {
 
 /// A wait's end and the asks kept after it: those kept before, less any whose
 /// answer the wait took from the subject, and this ask when it ended without an
-/// answer. `stop` is the node's monotonic time by which the process must be done for
-/// the server's stop: the time the wait took the parent's first exit plus its
-/// `stop_allowance_ms`, whatever the wait ended with. It is `None` when the wait took no
-/// exit, and an exit that came after the wait is still in the mailbox for the shell.
+/// answer. `stop` is the node's monotonic time of the first exit of the parent the wait
+/// took plus its `stop_allowance_ms`, whatever the wait ended with. It is no promise
+/// about when the process ends (the supervisor counts from sending the exit, and a
+/// service's shell counts its own deadline), and it may lie after the ask's own deadline,
+/// which ends the wait sooner. It is `None` when the wait took no exit; an exit that
+/// came after the wait stays in the mailbox, where the shell takes it as it takes any exit.
 pub type Finished(answer) {
   Finished(waited: Waited(answer), kept: Kept, stop: Option(Int))
 }
@@ -164,15 +167,17 @@ type Heard(answer) {
 /// answers subject, the target's monitor and the exits, until `deadline_ms` on the node's
 /// clock, so every other message stays in the mailbox in arrival order. An answer to the
 /// ask drops its monitor; the answer of a kept ask is dropped with its monitor, that of no
-/// kept ask as it is. An ask that ends at its deadline or the parent's exit is kept, and a
-/// worker is ended.
+/// kept ask as it is. An ask that ends at its deadline or at the parent's exit is kept by its
+/// tag and monitor; a worker is ended at a deadline, not at the exit.
 ///
 /// `stop_allowance_ms` is how long after the parent's first exit a worker's answer is
-/// waited for. The bound of a wait that took that exit is `stop`, the time it took the
-/// exit plus the allowance, or `deadline_ms` when that is sooner. What the wait does:
+/// waited for; an allowance of 0 or less acts as 0. The bound of a wait that took that exit
+/// is `stop`, the time it took the exit plus the allowance, or `deadline_ms` when that is
+/// sooner. What the wait does:
 /// - **The parent's first exit**: noted as `stop`. On a worker with an allowance above 0 the
 ///   wait goes on to the answer, the worker's end or the bound; on a service, or with an
-///   allowance of 0, it ends as `ParentStopping`.
+///   allowance of 0, it ends as `ParentStopping` and the worker is left running. An exit
+///   after the answer or the worker's end is not taken: it stays in the mailbox.
 /// - **A second exit of the parent, or an exit of another process**: skipped; neither moves
 ///   `stop` or the bound.
 /// - **The worker's end**: `TargetEnded` at once, whether the exit came before it or not;
@@ -191,6 +196,7 @@ pub fn wait(
   deadline_ms deadline_ms: Int,
   stop_allowance_ms stop_allowance_ms: Int,
 ) -> Finished(answer) {
+  let stop_allowance_ms = int.max(stop_allowance_ms, 0)
   let monitor = process.monitor(pid_of(target))
   let selector =
     process.new_selector()
