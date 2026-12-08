@@ -215,6 +215,17 @@ pub fn child(spell4_id spell4_id: Int, base base: Int) -> Spell {
   )
 }
 
+/// The bag index of base 1 (`abilities`), the base `gated` builds its spell on.
+pub const gated_bag_index = 8
+
+/// A spell of base 1 with these cast conditions.
+pub fn gated(
+  caster_cast caster_cast: spell_plan.CasterCast,
+  target_cast target_cast: Option(prerequisite.Prerequisite),
+) -> Spell {
+  Spell(..child(spell4_id: 5001, base: 1), caster_cast:, target_cast:)
+}
+
 /// The Spell4 Healing Salve's two Proc rows cast (`table_rows -- Spell4Effects 86457 86458`).
 pub const salve_proc_spell4_id = 39_127
 

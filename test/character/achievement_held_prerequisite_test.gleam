@@ -31,7 +31,6 @@
 import character/item/equip_requirement_support
 import character/quest/dorian_support
 import genesis_prime/character/achievement_earn
-import genesis_prime/character/character.{State}
 import genesis_prime/character/character_rule.{type Out, Ask, Log}
 import genesis_prime/character/interaction
 import genesis_prime/character/item/equip_requirement
@@ -47,7 +46,6 @@ import gleam/dict
 import gleam/int
 import gleam/list
 import support/achievement_support.{Listed}
-import support/character_rule_driver_support.{Player}
 import support/fixture_tables
 import support/planted_table.{Integer}
 import support/quest_support
@@ -212,9 +210,8 @@ fn turn_in_outs(
   tables tables: table_store.Tables,
   held held: List(HeldAchievement),
 ) -> List(Out) {
-  let #(entered, rules, facts) = dorian_support.a_player_at_dorian(tables:)
-  let entered =
-    Player(..entered, character: State(..entered.character, achievements: held))
+  let #(entered, rules, facts) =
+    dorian_support.a_player_holding_at_dorian(tables:, held:)
   let #(_, outs) = dorian_support.turn_in_asked(entered:, rules:, facts:)
   outs
 }

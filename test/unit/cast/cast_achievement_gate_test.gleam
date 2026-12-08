@@ -16,11 +16,9 @@
 
 import genesis_prime/data/table/id.{PrerequisiteId}
 import genesis_prime/platform/step/step.{LogWarning}
-import genesis_prime/shared/quest/prerequisite.{type Prerequisite}
+import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/quest/visibility
-import genesis_prime/shared/spell/spell_plan.{
-  type Spell, CastGate, NoCasterCast, Spell,
-}
+import genesis_prime/shared/spell/spell_plan.{type Spell, CastGate, NoCasterCast}
 import genesis_prime/unit/cast/state as cast_state
 import gleam/int
 import gleam/list
@@ -31,19 +29,8 @@ import support/fixture_tables
 import tools/owned_test
 import unit/cast/cast_support as support
 
-/// The bag index of base 1 (`cast_support.abilities`).
-const gated_bag = 8
-
 /// The FILETIME of a completion, a time that is not 0.
 const done = 133_800_000_000_000_000
-
-/// A spell of base 1 with these cast conditions.
-fn gated(
-  caster_cast caster_cast: spell_plan.CasterCast,
-  target_cast target_cast: option.Option(Prerequisite),
-) -> Spell {
-  Spell(..support.child(spell4_id: 5001, base: 1), caster_cast:, target_cast:)
-}
 
 /// What a press of the spell by a caster in combat writes, and a second press at a later moment:
 /// the refusal results of each, the warnings of the first and the lines of the second.
@@ -55,11 +42,17 @@ fn pressed_twice(spell spell: Spell) -> #(List(Int), Int, List(Int), Int) {
       plans:,
       state: cast_state.new(),
       caster:,
-      bag: gated_bag,
+      bag: support.gated_bag_index,
       at: 1000,
     )
   let #(_, second) =
-    support.press_by(plans:, state:, caster:, bag: gated_bag, at: 1100)
+    support.press_by(
+      plans:,
+      state:,
+      caster:,
+      bag: support.gated_bag_index,
+      at: 1100,
+    )
   #(
     support.refusal_results(effects: first),
     list.length(
@@ -83,14 +76,14 @@ pub fn unit_side_types_7_and_201_stay_not_read_test() -> Nil {
   list.each(rows, fn(row) {
     let #(type_id, gate) = row
     let caster_gate =
-      pressed_twice(spell: gated(
+      pressed_twice(spell: support.gated(
         caster_cast: CastGate(prerequisite: gate),
         target_cast: None,
       ))
     assert caster_gate == #([151], 1, [151], 0)
       as "a CasterCast gate on the type refuses 151 with one warning at the first press and none at the second: the unit holds no entries"
     let target_gate =
-      pressed_twice(spell: gated(
+      pressed_twice(spell: support.gated(
         caster_cast: NoCasterCast,
         target_cast: Some(gate),
       ))
