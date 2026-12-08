@@ -367,7 +367,8 @@ pub fn friendship_store_add_stale_epoch_test() -> Nil {
     )
     == []
     as "and stores no row"
-  assert add(
+  let assert FriendshipSaved(_) =
+    add(
       store:,
       account:,
       owner: mine,
@@ -376,7 +377,6 @@ pub fn friendship_store_add_stale_epoch_test() -> Nil {
       friendship_type: Ignore,
       note: "",
     )
-    != FriendshipNotHeld
     as "the current login adds"
   assert list.length(account_store_support.friendships_of(
       pool: store.pool,
@@ -440,7 +440,8 @@ pub fn friendship_store_add_refused_test() -> Nil {
     )
     == []
     as "no refused add left a row"
-  assert add(
+  let assert FriendshipSaved(_) =
+    add(
       store:,
       account:,
       owner: mine,
@@ -449,7 +450,6 @@ pub fn friendship_store_add_refused_test() -> Nil {
       friendship_type: Ignore,
       note: string.repeat("n", 32),
     )
-    != FriendshipNotHeld
     as "the worker went on after the refusals, and a note of 32 characters is stored"
   assert list.length(account_store_support.friendships_of(
       pool: store.pool,
@@ -457,6 +457,17 @@ pub fn friendship_store_add_refused_test() -> Nil {
     ))
     == 1
     as "its entry is stored"
+  assert add(
+      store:,
+      account:,
+      owner: mine,
+      epoch:,
+      other: theirs,
+      friendship_type: Ignore,
+      note: string.repeat("n", 33),
+    )
+    == FriendshipRefused(constraint: note_fits)
+    as "the checks run before the pair is looked up: a stored pair is refused for the note too, not answered as stored"
   account_store_support.stop(store)
 }
 
@@ -868,6 +879,80 @@ pub fn friendship_store_cascade_test() -> Nil {
     )
     == FriendshipMissing
     as "and so is a remove"
+  account_store_support.stop(store)
+}
+
+/// The statements find the character by its account too (`character.account_id`), so a request
+/// that names another account answers `FriendshipNotHeld` for a character and an epoch that are
+/// right, and changes no row.
+pub fn a_character_of_another_account_is_not_held_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let Cast(store:, account:, mine:, theirs:, third:, mine_epoch: epoch) = cast()
+  let other_account =
+    account_store_support.insert_account(store:, login_name: "login-2")
+  let friendship_id =
+    added(
+      store:,
+      account:,
+      owner: mine,
+      epoch:,
+      other: theirs,
+      friendship_type: Ignore,
+      note: "Ward",
+    )
+  let row =
+    HeldFriendship(
+      friendship_id:,
+      other_character_id: theirs,
+      friendship_type: ignore_number,
+      note: "Ward",
+    )
+  assert add(
+      store:,
+      account: other_account,
+      owner: mine,
+      epoch:,
+      other: third,
+      friendship_type: Rival,
+      note: "",
+    )
+    == FriendshipNotHeld
+    as "an add through another account's name is not held"
+  assert retype(
+      store:,
+      account: other_account,
+      owner: mine,
+      epoch:,
+      friendship_id:,
+      friendship_type: Rival,
+    )
+    == FriendshipNotHeld
+    as "a retype through another account's name is not held"
+  assert remove(
+      store:,
+      account: other_account,
+      owner: mine,
+      epoch:,
+      friendship_id:,
+    )
+    == FriendshipNotHeld
+    as "a remove through another account's name is not held"
+  assert account_store_support.friendships_of(
+      pool: store.pool,
+      character_id: mine,
+    )
+    == [row]
+    as "none of them stored, changed or deleted a row"
+  assert retype(
+      store:,
+      account:,
+      owner: mine,
+      epoch:,
+      friendship_id:,
+      friendship_type: Rival,
+    )
+    == FriendshipSaved(friendship_id:)
+    as "the account that holds the character, with the same epoch, retypes: only the account differed"
   account_store_support.stop(store)
 }
 

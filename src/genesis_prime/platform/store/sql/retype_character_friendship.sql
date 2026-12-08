@@ -3,8 +3,8 @@
 -- id and note stay. It changes only while the character is still held by the login that asks, that
 -- is while its `session_epoch` ($3) is still the one that login was told (load_character.sql).
 -- The entry is found by its id and its owner, so another character's entry is not found; an entry
--- that already has the type is found and left as it is. The account's id is in the statement, as
--- for a load. A type the table refuses (character_friendship_type_is_named_by_the_client) raises,
+-- that already has the type is rewritten with the same value and counts as retyped. The account's
+-- id is in the statement, as for a load. A type the table refuses (character_friendship_type_is_named_by_the_client) raises,
 -- which rolls the transaction back.
 -- The row it returns says how many characters the statement found (`held`, 0 or 1) and how many
 -- entries it found (`retyped`, 0 or 1): held 0 is a character another login holds, held 1 and

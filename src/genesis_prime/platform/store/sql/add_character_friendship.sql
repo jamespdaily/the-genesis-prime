@@ -7,7 +7,9 @@
 -- win. The account's id is in the statement, as for a load. A refusing check or foreign key of
 -- the table (character_friendship_other_character_exists, character_friendship_not_self,
 -- character_friendship_type_is_named_by_the_client, character_friendship_note_fits_the_client)
--- raises, which rolls the transaction back and stores nothing.
+-- raises, which rolls the transaction back and stores nothing. The checks run before the pair
+-- is looked up, so an add of a stored pair with a note or a type the table refuses raises too
+-- and does not answer the entry as stored.
 -- The row it returns says whether the statement found the character (`held`, 0 or 1), whether it
 -- stored the entry (`added`, 0 or 1) and the entry that the pair holds after it: its id, type and
 -- note. They are 0, 0 and '' when the character is not held. `held` 1 and `added` 0 is an entry

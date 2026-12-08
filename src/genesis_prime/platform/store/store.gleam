@@ -565,7 +565,11 @@ pub type FriendshipsRequest {
   /// one statement, in the transaction that holds the character's row lock, that inserts only
   /// while the character's `session_epoch` is still `session_epoch`, the one the login was
   /// told. A pair the character already has an entry for changes nothing and answers the entry
-  /// as it is stored, so a retry is safe. Answered by `ForFriendships`.
+  /// as it is stored, so a retry of an add that was stored is safe. The table's checks run
+  /// before the pair is looked up, so an add of a stored pair with a note the table refuses
+  /// answers `FriendshipRefused`, not `FriendshipAlreadyStored`: the type is a `FriendshipType`,
+  /// so the note is the only check left that can refuse a stored pair's add. Answered by
+  /// `ForFriendships`.
   AddFriendship(
     account_id: AccountId,
     character_id: CharacterId,
