@@ -276,8 +276,8 @@ pub type MoveKind {
 pub type Trigger {
   /// The item expiry timer fired (`Expiring`).
   ItemExpiry
-  /// The end of an input that owes a quest or a drop (`Completing`).
-  QuestCompletion
+  /// The end of an input that owes a quest, an achievement save or a drop (`Completing`).
+  OwedCompletion
   /// A development command's `!item` (`ItemsGiven`).
   ItemGiven(item2_id: Item2Id, count: Int, logged_as: String)
   /// A development command's `!quest N done` (`QuestDone`).

@@ -15,7 +15,9 @@
 ////        a kill of a creature with a drop list also owes the killer one pick of it (`loot_owed`),
 ////        which `Completing` starts; a kill of a creature of an open collect objective's reward
 ////        pane, and a use of a creature linked to one (`Counted`), also owe 1 of its item
-////        (`collect_source.owed`), queued after the drop
+////        (`collect_source.owed`), queued after the drop; a kill also owes the creature to the
+////        achievements (`achievements_owed`), which `Completing` saves in one batch before the
+////        drops
 ////   Applied(from, kind, revision) ─▶ genesis_prime/character/barrier; `attached` at the join's answer
 ////   Event(from, facts, Killed | Counted | Advanced | Moved), HeldChanged(facts)
 ////        ─▶ the experience (a kill), then objective.advance and objective.settle against `facts`:
@@ -53,6 +55,15 @@
 ////   the rest as copies (genesis_prime/unit/player/copies).
 //// - **Every effect is an `Out` in the order made**; the host carries each out at once and
 ////   takes the unit's `Applied` before the next input.
+//// - **A kill's achievements** are owed here too, and no process waits for them: the creature a
+////   kill's credit names is queued (`State.achievements_owed`), and the end of the input takes
+////   the queue after the quests and before the drops, when no ask is out and no draw is being
+////   answered (`Completing`). The tick is one batch for every creature owed against the entries
+////   held (`achievement_earn.earned_by`); a batch that changes nothing goes on to the drops, and
+////   a change asks the store to save the entries (`SavingAchievements`), whose answer sets the
+////   held list and sends one 0x00AF (`achievement_book.update_frames`). A kill earns a type 5
+////   achievement for the player whose blow the credit names only, a marked guess; the
+////   completion's time is the draining input's FILETIME.
 //// - **A kill's drop** is decided here, at the character that takes the kill, and no process
 ////   waits for it: a creature with a list owes the killer one pick of it for each item a kill
 ////   drops (`State.loot_owed`), and the end of the input starts the first when nothing else
@@ -832,6 +843,8 @@ fn read_store(
       learn_answered(state:, message:, answer:)
     character_ask.ReadTradeskilling(changes:, seq:, answer:) ->
       tradeskill_answered(state:, changes:, seq:, answer:)
+    character_ask.ReadSavingAchievements(changes:, answer:) ->
+      achievements_answered(state:, changes:, answer:)
     character_ask.ReadBinding(bind_point_id:, answer:) ->
       bind_answered(state:, bind_point_id:, answer:)
     character_ask.ReadInfo(asked:, answer:) ->
@@ -1072,6 +1085,7 @@ fn read_map(
     | character_ask.Spending(..)
     | character_ask.Learning(..)
     | character_ask.Tradeskilling(..)
+    | character_ask.SavingAchievements(..)
     | character_ask.Binding(..)
     | character_ask.Informing(..)
     | character_ask.Finding(..)
@@ -1655,6 +1669,7 @@ fn event_taken(
       let #(state, told) = counted_by(state:, rules:, now:, facts:, event:)
       let state = loot_owed_by(state:, rules:, credit:)
       let state = collect_owed_by(state:, rules:, log: before, event:)
+      let state = achievements_owed_by(state:, rules:, credit:)
       gained(
         state:,
         rules:,
@@ -2334,8 +2349,135 @@ fn completing(
           )
       }
     }
-    [], None, None -> loot_started(state:, rules:, now:, facts:)
+    [], None, None -> achievements_started(state:, rules:, now:, facts:)
     _, _, _ -> #(state, [])
+  }
+}
+
+/// The achievements the kills of the input ticked, taken after the quests and before the drops:
+/// one batch for every creature owed, asked of the store as one save, so the answer sends one
+/// 0x00AF. A batch that changes nothing goes on to the drops in the same step, and the owed
+/// creatures are dropped from the queue either way, since the next kill owes its own.
+fn achievements_started(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  facts facts: unit_facts.Facts,
+) -> #(State, List(Out)) {
+  case state.achievements_owed {
+    [] -> loot_started(state:, rules:, now:, facts:)
+    subjects -> {
+      let earned =
+        achievement_earn.earned_by(
+          tables: rules.tables,
+          held: state.achievements,
+          subjects:,
+          asker: asker_of(state:, rules:, place: facts.place),
+          now_filetime: now.filetime,
+        )
+      let #(logs, logged) = achievements_unread(state:, earned:)
+      let state = State(..state, achievements_owed: [], logged:)
+      case earned.changes {
+        [] -> {
+          let #(state, started) = loot_started(state:, rules:, now:, facts:)
+          #(state, list.append(logs, started))
+        }
+        changes -> {
+          let #(state, asked) =
+            asks_store(
+              state:,
+              request: store.Achievements(store.SaveAchievements(
+                account_id: rules.account_id,
+                character_id: state.character_id,
+                session_epoch: state.saves.session_epoch,
+                changes:,
+              )),
+              kind: character_ask.SavingAchievements(changes:),
+            )
+          #(state, list.append(logs, asked))
+        }
+      }
+    }
+  }
+}
+
+/// The debug line of a save the store found already stored: `earlier` says what wrote it. The
+/// client may not hold it, so the answer tells it.
+fn already_stored_log(named named: String, earlier earlier: String) -> Out {
+  Log(
+    level: LogDebug,
+    text: named
+      <> " was already stored: "
+      <> earlier
+      <> "; the client may not hold it, so it is told",
+  )
+}
+
+/// The warning for a save the store did not make because a login or a save newer than this one
+/// holds the character: `holder` names it.
+fn not_held_log(named named: String, holder holder: String) -> Out {
+  Log(
+    level: LogWarning,
+    text: named <> " changed nothing: " <> holder <> " holds the character",
+  )
+}
+
+/// The error for a save the database refused by a constraint: `undone` says what was not done.
+fn refused_log(
+  named named: String,
+  constraint constraint: String,
+  undone undone: String,
+) -> Out {
+  Log(
+    level: LogError,
+    text: "the database refused "
+      <> named
+      <> " by the constraint "
+      <> constraint
+      <> "; nothing was "
+      <> undone,
+  )
+}
+
+/// The store answered the save of a kill's achievements: entries stored, or already stored, are
+/// written to the held list and told in one 0x00AF holding every change, because the client holds
+/// only an entry this login told it. A character another login holds, or an entry the database
+/// refused, changes nothing and tells nothing, and play goes on.
+fn achievements_answered(
+  state state: State,
+  changes changes: List(store.HeldAchievement),
+  answer answer: store.AchievementsAnswer,
+) -> #(State, List(Out)) {
+  let named = achievement_book.save_named(changes:)
+  let told = fn(logs) {
+    let #(state, written) =
+      writing(
+        state: State(
+          ..state,
+          achievements: achievement_earn.applied(
+            held: state.achievements,
+            changes:,
+          ),
+        ),
+        frames: achievement_book.update_frames(changes:),
+      )
+    #(state, list.append(logs, written))
+  }
+  case answer {
+    store.AchievementsSaved -> told([])
+    store.AchievementsAlreadyStored ->
+      told([
+        already_stored_log(
+          named:,
+          earlier: "an earlier save whose answer was not seen wrote it",
+        ),
+      ])
+    store.AchievementsNotHeld -> #(state, [
+      not_held_log(named:, holder: "a later login"),
+    ])
+    store.AchievementsRefused(constraint:) -> #(state, [
+      refused_log(named:, constraint:, undone: "saved"),
+    ])
   }
 }
 
@@ -2389,6 +2531,26 @@ fn collect_owed_by(
       list.map(owed, fn(item2_id) { character.Given(item2_id:) }),
     ),
   )
+}
+
+/// The creature a kill's credit names, queued behind the subjects owed already when a type 5 slot
+/// names it: the achievements whose slots name it are ticked at the end of the input
+/// (`achievements_started`), as an ask is not the unit's event's to make. A creature no slot names
+/// owes nothing, so its kill fires no completion. Only the player the credit names is owed it.
+fn achievements_owed_by(
+  state state: State,
+  rules rules: Rules,
+  credit credit: Credit,
+) -> State {
+  let subject = achievement_earn.Creature(credit.creature_id.value)
+  case achievement_earn.slots_of(tables: rules.tables, subject:) {
+    [] -> state
+    _ ->
+      State(
+        ..state,
+        achievements_owed: list.append(state.achievements_owed, [subject]),
+      )
+  }
 }
 
 /// The first owed item is started. A drop asks the host for the entropy its pick takes, with
@@ -3220,29 +3382,16 @@ fn learn_answered(
     store.Added -> told(added, [])
     store.AlreadyStored ->
       told(added, [
-        Log(
-          level: LogDebug,
-          text: named
-            <> " was already stored: the character learned it before, and the answer was not seen; the client may not hold it, so it is told",
+        already_stored_log(
+          named:,
+          earlier: "the character learned it before, and the answer was not seen",
         ),
       ])
     store.NotHeld -> #(state, [
-      Log(
-        level: LogWarning,
-        text: "the learn of "
-          <> named
-          <> " changed nothing: a later login holds the character",
-      ),
+      not_held_log(named: "the learn of " <> named, holder: "a later login"),
     ])
     store.SchematicRefused(constraint:) -> #(state, [
-      Log(
-        level: LogError,
-        text: "the database refused "
-          <> named
-          <> " by the constraint "
-          <> constraint
-          <> "; nothing was learned",
-      ),
+      refused_log(named:, constraint:, undone: "learned"),
     ])
   }
 }
@@ -3373,26 +3522,15 @@ fn tradeskill_answered(
     store.TradeskillsSaved -> told([])
     store.TradeskillsAlreadyStored ->
       told([
-        Log(
-          level: LogDebug,
-          text: named
-            <> " was already stored: an earlier save whose answer was not seen wrote it; the client may not hold it, so it is told",
+        already_stored_log(
+          named:,
+          earlier: "an earlier save whose answer was not seen wrote it",
         ),
       ])
     store.TradeskillsNotHeld ->
-      nothing_told(Log(
-        level: LogWarning,
-        text: named <> " changed nothing: a later login holds the character",
-      ))
+      nothing_told(not_held_log(named:, holder: "a later login"))
     store.TradeskillsRefused(constraint:) ->
-      nothing_told(Log(
-        level: LogError,
-        text: "the database refused "
-          <> named
-          <> " by the constraint "
-          <> constraint
-          <> "; nothing was saved",
-      ))
+      nothing_told(refused_log(named:, constraint:, undone: "saved"))
   }
 }
 
@@ -3442,22 +3580,13 @@ fn bind_answered(
       #(state, [ToUnit(unit_message.BindHeld(from: state.address)), ..written])
     }
     store.BindNotHeld -> #(state, [
-      Log(
-        level: LogWarning,
-        text: "the bind at "
-          <> named
-          <> " changed nothing: a later login or a newer save holds the character",
+      not_held_log(
+        named: "the bind at " <> named,
+        holder: "a later login or a newer save",
       ),
     ])
     store.BindRefused(constraint:) -> #(state, [
-      Log(
-        level: LogError,
-        text: "the database refused "
-          <> named
-          <> " by the constraint "
-          <> constraint
-          <> "; nothing was bound",
-      ),
+      refused_log(named:, constraint:, undone: "bound"),
     ])
   }
 }
@@ -4412,7 +4541,7 @@ fn answered_by_a_probe_out(
 ) -> Bool {
   case trigger {
     character_message.ItemExpiry
-    | character_message.QuestCompletion
+    | character_message.OwedCompletion
     | character_message.HeldChange ->
       list.any(probing, fn(out) { out.trigger == trigger })
     character_message.ItemGiven(..)
@@ -4486,7 +4615,7 @@ fn input_of(
 ) -> character_message.Message {
   case trigger {
     character_message.ItemExpiry -> character_message.Expiring(facts:)
-    character_message.QuestCompletion -> character_message.Completing(facts:)
+    character_message.OwedCompletion -> character_message.Completing(facts:)
     character_message.ItemGiven(item2_id:, count:, logged_as:) ->
       character_message.ItemsGiven(facts:, item2_id:, count:, logged_as:)
     character_message.QuestFinished(quest_id:) ->

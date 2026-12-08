@@ -22,10 +22,7 @@ import genesis_prime/character/character_rule.{
 }
 import genesis_prime/character/message as character_message
 import genesis_prime/character/quest/quest_turn_in
-import genesis_prime/data/message/achievement_entry.{AchievementEntry}
-import genesis_prime/data/message/achievement_update.{
-  type AchievementUpdate, AchievementUpdate,
-}
+import genesis_prime/data/message/achievement_update.{type AchievementUpdate}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/link/message as link_message
 import genesis_prime/platform/address/unit_address
@@ -158,18 +155,6 @@ fn updates_of(frames frames: List(Frame)) -> List(AchievementUpdate) {
   world_entry_support.achievement_updates(frames:)
 }
 
-/// The update of one entry as the client's reader takes it: remove 0 and the entry's whole words.
-fn update_of(entry entry: HeldAchievement) -> AchievementUpdate {
-  AchievementUpdate(remove: 0, entries: [
-    AchievementEntry(
-      achievement_id: entry.achievement_id,
-      word_a: entry.word_a,
-      word_b: entry.word_b,
-      completed_filetime: entry.completed_filetime,
-    ),
-  ])
-}
-
 pub fn a_turn_in_request_carries_the_achievement_changes_test() -> Nil {
   use <- owned_test.run(60_000)
   use tables <- achievement_support.with_listed(listed: [
@@ -202,7 +187,11 @@ pub fn a_saved_turn_in_sets_the_held_list_and_sends_0xaf_after_the_quest_frames_
     == [before, achievement_support.ticked(id: 20_001, word_a: 1)]
     as "the answer sets the held list: the entry the turn-in ticked joins the others, in ascending id"
   assert updates_of(frames:)
-    == [update_of(entry: achievement_support.ticked(id: 20_001, word_a: 1))]
+    == [
+      achievement_support.update_of(entries: [
+        achievement_support.ticked(id: 20_001, word_a: 1),
+      ]),
+    ]
     as "one 0xAF follows, with the changed entry only and remove 0"
   let ids = list.map(frames, fn(frame) { frame.message_id })
   assert list.contains(list.window_by_2(ids), #(
@@ -264,7 +253,11 @@ pub fn a_server_completed_quest_ticks_like_a_turned_in_one_test() -> Nil {
     == [before, achievement_support.ticked(id: 20_001, word_a: 1)]
     as "the answer sets the held list as a client's turn-in does"
   assert updates_of(frames:)
-    == [update_of(entry: achievement_support.ticked(id: 20_001, word_a: 1))]
+    == [
+      achievement_support.update_of(entries: [
+        achievement_support.ticked(id: 20_001, word_a: 1),
+      ]),
+    ]
     as "and sends the 0xAF"
 }
 
