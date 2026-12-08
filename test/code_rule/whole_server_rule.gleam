@@ -90,7 +90,8 @@ import gleam/string
 /// 217 with the path log at an entry, a new message order across the connection, the unit and the character: the 0x6B4, 0x6B5 and 0x6BF written straight after the 0x6BC, which the client ignores unless its path exists, read from a character's stored zone under a listener.
 /// 218 with a second entry on one connection, a new entry and camp flow: the camp's leave, the character select and the second play write the 0x6B4 and the episode's 0x6B5 again, which need the connection, the unit, the character and the store under a listener, and no layer below holds two entries of one connection.
 /// 224 with a server stop while a store worker holds a character's save, a new stop flow across the supervisor's exit, the connection's wait, the character and the store: the place the client last sent is saved when the stop came during an end save, a camp save, a periodic save or a turn-in's write, the loss is logged as persistence unknown at the stop's bound, and the connection shell notes the stop whatever its wait ended with; these need the listener, the connection, the character and the store together under the supervisor's exit with a lock held on the store, and no layer below shows the exit taken while the connection waits.
-pub const ceiling = 224
+/// 225 with the end a server stop makes after a periodic save passed its bound, a new stop flow across the supervisor's exit, the connection's wait, the character and the store: the connection logs that the save's persistence is unknown and its end then says it made no save, not that the place was not saved, which need the listener, the connection, the character and the store under the supervisor's exit with a lock held past the bound, and no layer below shows the line of the wait and the line of the end of the same stop together.
+pub const ceiling = 225
 
 /// A function that starts the server's listener or application.
 pub type Starter {

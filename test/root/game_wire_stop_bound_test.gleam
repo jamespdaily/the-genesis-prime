@@ -23,6 +23,7 @@
 import bots/game_client
 import genesis_prime/root/server
 import genesis_prime/shared/player/place_save
+import gleam/bool
 import gleam/erlang/process
 import gleam/list
 import gleam/string
@@ -393,19 +394,16 @@ fn take_until(
   events events: List(Event),
   done done: fn(List(Event)) -> Bool,
 ) -> List(Event) {
-  case done(events) {
-    True -> events
-    False ->
-      take_until(
+  use <- bool.guard(when: done(events), return: events)
+  take_until(
+    selector:,
+    events: [
+      open_wait.selected(
         selector:,
-        events: [
-          open_wait.selected(
-            selector:,
-            what: "a log line of a connection, or the end of a connection or of its store worker",
-          ),
-          ..events
-        ],
-        done:,
-      )
-  }
+        what: "a log line of a connection, or the end of a connection or of its store worker",
+      ),
+      ..events
+    ],
+    done:,
+  )
 }
