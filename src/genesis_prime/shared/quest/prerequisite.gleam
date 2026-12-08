@@ -44,6 +44,7 @@
 
 import genesis_prime/data/gap
 import genesis_prime/data/kind/target_group_kind
+import genesis_prime/data/message/achievement_entry.{type AchievementEntry}
 import genesis_prime/data/message/float32
 import genesis_prime/data/table/id.{
   type ClassId, type PrerequisiteId, type RaceId, type Spell4BaseId,
@@ -443,7 +444,8 @@ pub fn no_tradeskill_tiers() -> Dict(Int, Int) {
 /// What the player whose client runs the check holds of its own, apart from the check's
 /// units: its items as the store saved them, its ability book (the abilities in bar
 /// order, then its innate), the world difficulty the client was told, whether it holds a
-/// duel, its Healthy Gaming state and the tier it holds in each tradeskill.
+/// duel, its Healthy Gaming state, the tier it holds in each tradeskill and the achievement
+/// entries the server sent it.
 pub type Checker {
   Checker(
     items: List(HeldItem),
@@ -455,6 +457,10 @@ pub type Checker {
     /// (`TradeskillTier.tradeSkillId`); a tradeskill with no entry measures 0
     /// (`0x14049f0f0`).
     tradeskill_tiers: Dict(Int, Int),
+    /// The achievement entries the client holds, by Achievement id: what the server sent in
+    /// 0x00AE and 0x00AF and nothing else (`achievement_book.view`). `None` is a check with no
+    /// copy of them, whose conditions on an achievement are not read.
+    achievements: Option(Dict(Int, AchievementEntry)),
   )
 }
 

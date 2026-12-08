@@ -1713,6 +1713,7 @@ fn asker_of(
         book: state.tradeskills,
         tables: rules.tables,
       ),
+      achievements: None,
     ),
   )
 }

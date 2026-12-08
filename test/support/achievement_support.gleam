@@ -11,14 +11,16 @@
 ////   11,644,473,600,000 ms before the Unix epoch (`opcode.0xae`).
 
 import character/quest/quest_turn_in_support
-import genesis_prime/character/quest/quest.{type Asker}
+import genesis_prime/character/quest/quest.{type Asker, Asker}
 import genesis_prime/data/message/achievement_entry.{
   type AchievementEntry, AchievementEntry,
 }
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/store/store.{type HeldAchievement, HeldAchievement}
-import genesis_prime/shared/quest/prerequisite.{Factions}
+import genesis_prime/shared/quest/prerequisite.{Checker, Factions}
+import gleam/dict
 import gleam/list
+import gleam/option.{Some}
 import support/fixture_tables
 import support/planted_table.{type Cell, Integer}
 
@@ -212,6 +214,33 @@ fn asker(level level: Int, faction faction: Int) -> Asker {
       log: [],
       level:,
       factions: Factions(current: faction, base: faction),
+    ),
+  )
+}
+
+/// The same asker, whose checker holds these entries as the client's tree holds them after the
+/// 0x00AE list (`opcode.0xae`): these and nothing else, so an Achievement not among them
+/// measures 0.
+pub fn holding(asker asker: Asker, held held: List(HeldAchievement)) -> Asker {
+  Asker(
+    ..asker,
+    checker: Checker(
+      ..asker.checker,
+      achievements: Some(
+        dict.from_list(
+          list.map(held, fn(entry) {
+            #(
+              entry.achievement_id,
+              AchievementEntry(
+                achievement_id: entry.achievement_id,
+                word_a: entry.word_a,
+                word_b: entry.word_b,
+                completed_filetime: entry.completed_filetime,
+              ),
+            )
+          }),
+        ),
+      ),
     ),
   )
 }

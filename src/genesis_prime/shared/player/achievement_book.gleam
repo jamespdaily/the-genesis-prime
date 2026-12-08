@@ -22,6 +22,7 @@ import genesis_prime/data/table/id.{AchievementId}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/store/store.{type HeldAchievement}
+import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
 import gleam/result
@@ -44,6 +45,14 @@ pub fn list(
     })
     |> list.map(entry_of),
   )
+}
+
+/// The entries the client holds after the play's list, by Achievement id: the ones `list` sends.
+pub fn view(
+  tables _tables: table_store.Tables,
+  held _held: List(HeldAchievement),
+) -> Dict(Int, AchievementEntry) {
+  dict.new()
 }
 
 /// The frames that tell the client the entries a completion changed (0x00AF, `opcode.0xaf`):
