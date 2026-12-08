@@ -41,6 +41,14 @@
 //// - **A bind is one statement** (save_bind_point.sql) after the character's row lock, fenced by
 ////   the epoch and the sequence as a save is; the load reads the bind point with the character
 ////   (load_character.sql).
+//// - **An ignore or rival entry is one statement** (add_character_friendship.sql,
+////   retype_character_friendship.sql, remove_character_friendship.sql) after the character's row
+////   lock, fenced by the epoch; the find of a character by its folded name
+////   (find_character_by_name.sql) is one read without a lock; the load reads the entries
+////   (load_character_friendships.sql) in its own transaction.
+//// - **A settled residence is one statement** (settle_character.sql) after the character's row
+////   lock, fenced by the epoch: it inserts the one residence a character holds, or answers the
+////   one it holds; the load reads it with the character (load_character_residence.sql).
 //// - **The time of a create and of a save is the caller's**: each writes the Unix milliseconds
 ////   it is given into `last_saved_at` (create_character.sql, save_place.sql) and the load
 ////   answers them (`saved_at_unix_ms`), without moving them, so the entry counts the time away
@@ -64,7 +72,8 @@ import genesis_prime/platform/store/store.{
   type AccountId, type AchievementsAnswer, type AchievementsRequest,
   type ActiveQuest, type Answer, type BindAnswer, type BindRequest,
   type Character, type CharacterId, type CreateAnswer, type DeleteAnswer,
-  type FindAccountAnswer, type HeldItem, type ItemFill, type ItemWords,
+  type FindAccountAnswer, type FriendshipType, type FriendshipsAnswer,
+  type FriendshipsRequest, type HeldItem, type ItemFill, type ItemWords,
   type ItemsAnswer, type ItemsRequest, type ListedCharacter, type MoveAnswer,
   type MoveRequest, type Naming, type NewCharacter, type NewItem, type QuestRow,
   type RenameAnswer, type Request, type SchematicsAnswer, type SchematicsRequest,
@@ -73,24 +82,28 @@ import genesis_prime/platform/store/store.{
   type WorldRequest, AbilityTierRow, Account, AccountFound, AccountId,
   Achievements, AchievementsAlreadyStored, AchievementsNotHeld,
   AchievementsRefused, AchievementsSaved, ActionSetRefused, ActionSlotRow,
-  ActiveQuest, Added, AlreadyStored, AmpRow, Bind, BindNotHeld, BindRefused,
-  BindSaved, Bought, BuyFromVendor, Character, CharacterCreated,
-  CharacterDeleted, CharacterLoaded, CharacterRenamed, ChargesFilled,
-  CreateCharacter, CreateForNoSuchAccount, Created, CurrencySet, DeleteCharacter,
-  DeleteItem, Deleted, ExperienceRefused, FillCharges, FindAccount,
-  ForAchievements, ForBind, ForInfo, ForItems, ForLogin, ForMove, ForSchematics,
-  ForSelect, ForTradeskills, ForWorld, HealthRefused, HeldCurrency, HeldItem,
-  Info, InfoNotFound, ItemMade, ItemWords, Items, ItemsNotSaved, ItemsSaved,
-  LearnSchematic, ListCharacters, Listed, ListedCharacter, LoadCharacter, Login,
-  MergeItems, Move, MoveItems, NameBreaksRule, NameStands, NameTaken,
-  NeedsRename, NewNameBreaksRule, NewNameTaken, NoFreeSlot, NoSuchAccount,
-  NoSuchCharacter, NotHeld, NotTheAccounts, NothingSaved, PlaceRefused,
-  PlaceSaved, QuestLogRefused, ReadInfo, RenameCharacter, Renamed,
-  SaveAchievements, SaveBindPoint, SavePlace, SaveRefused, SaveTradeskills,
-  SchematicRefused, Schematics, Select, SellToVendor, SetCurrency, SpendItem,
-  SplitItem, Tradeskills, TradeskillsAlreadyStored, TradeskillsNotHeld,
-  TradeskillsRefused, TradeskillsSaved, TurnInQuest, TurnedIn, Unavailable,
-  UnsetItem, UsedSpawn, World,
+  ActiveQuest, AddFriendship, Added, AlreadyStored, AmpRow, Bind, BindNotHeld,
+  BindRefused, BindSaved, Bought, BuyFromVendor, Character, CharacterCreated,
+  CharacterDeleted, CharacterFound, CharacterLoaded, CharacterNotFound,
+  CharacterRenamed, ChargesFilled, CreateCharacter, CreateForNoSuchAccount,
+  Created, CurrencySet, DeleteCharacter, DeleteItem, Deleted, ExperienceRefused,
+  FillCharges, FindAccount, FindCharacterByName, ForAchievements, ForBind,
+  ForFriendships, ForInfo, ForItems, ForLogin, ForMove, ForSchematics, ForSelect,
+  ForTradeskills, ForWorld, Friend, FriendAndRival, FriendshipAlreadyStored,
+  FriendshipMissing, FriendshipNotHeld, FriendshipRefused, FriendshipSaved,
+  Friendships, HealthRefused, HeldCurrency, HeldItem, Ignore, Info, InfoNotFound,
+  ItemMade, ItemWords, Items, ItemsNotSaved, ItemsSaved, LearnSchematic,
+  ListCharacters, Listed, ListedCharacter, LoadCharacter, Login, MergeItems,
+  Move, MoveItems, NameBreaksRule, NameStands, NameTaken, NeedsRename,
+  NewNameBreaksRule, NewNameTaken, NoFreeSlot, NoSuchAccount, NoSuchCharacter,
+  NotHeld, NotTheAccounts, NothingSaved, PlaceRefused, PlaceSaved,
+  QuestLogRefused, ReadInfo, RemoveFriendship, RenameCharacter, Renamed,
+  RetypeFriendship, Rival, SaveAchievements, SaveBindPoint, SavePlace,
+  SaveRefused, SaveTradeskills, SchematicRefused, Schematics, Select,
+  SellToVendor, SetCurrency, SpendItem, SplitItem, Tradeskills,
+  TradeskillsAlreadyStored, TradeskillsNotHeld, TradeskillsRefused,
+  TradeskillsSaved, TurnInQuest, TurnedIn, Unavailable, UnsetItem, UsedSpawn,
+  World,
 }
 import gleam/bool
 import gleam/erlang/process.{type Name}
@@ -198,9 +211,29 @@ const character_achievement_word_b_in_range =
 const character_achievement_completed_filetime_is_not_negative =
   "character_achievement_completed_filetime_is_not_negative"
 
+/// The foreign key and the checks of the character_friendship table (migration 0074) that an add
+/// can break: the character the entry names exists, it is not the owner and the note fits the
+/// client's text rule. A write one of them refuses answers `FriendshipRefused` with its name.
+/// The type's check is not among them, because the request holds a `FriendshipType` and no
+/// other number reaches the statement. The primary key, the unique key of the pair and the
+/// check of the id are not among them either: an add of a pair that has its entry stores
+/// nothing and the identity makes every id, and the owner's foreign key cannot break while the
+/// owner's row is locked and found.
+const character_friendship_other_character_exists =
+  "character_friendship_other_character_exists"
+
+const character_friendship_not_self = "character_friendship_not_self"
+
+const character_friendship_note_fits_the_client =
+  "character_friendship_note_fits_the_client"
+
 /// The check of the character table (migration 0061) that a bind point's id fits 16 bits, which
 /// a bind refused answers `BindRefused` with.
 const character_bind_point_id_is_16_bits = "character_bind_point_id_is_16_bits"
+
+/// The check of the residence table (migration 0075) that a residence's property id is 1 or more,
+/// which a settle refused answers `ResidenceRefused` with.
+const residence_property_id_is_positive = "residence_property_id_is_positive"
 
 /// Every constraint or unique index the worker answers for by name. The schema
 /// holds each by this name, which a test reads from the catalogue.
@@ -218,7 +251,11 @@ pub fn mapped_constraints() -> List(String) {
     character_achievement_word_a_in_range,
     character_achievement_word_b_in_range,
     character_achievement_completed_filetime_is_not_negative,
+    character_friendship_other_character_exists,
+    character_friendship_not_self,
+    character_friendship_note_fits_the_client,
     character_bind_point_id_is_16_bits,
+    residence_property_id_is_positive,
     ..list.append(quest_checks, action_set_checks)
   ]
 }
@@ -393,9 +430,15 @@ fn run_request(request: Request, pool: pog.Connection) -> Answer {
     Bind(request:) ->
       bind(pool, request)
       |> result.map(ForBind)
+    Friendships(request:) ->
+      friendships(pool, request)
+      |> result.map(ForFriendships)
     Info(request:) ->
       info(pool, request)
       |> result.map(ForInfo)
+    store.Residence(request:) ->
+      residence(pool, request)
+      |> result.map(store.ForResidence)
   }
   result.unwrap(answer, Unavailable)
 }
@@ -522,6 +565,153 @@ fn achievements(
   )
 }
 
+/// Runs one of the player's ignore and rival entries' requests. A find is one read on the pool,
+/// without a lock or a fence (find_character_by_name.sql). Each of the three writes is one
+/// transaction, the character's row lock (lock_character_for_save.sql) and then its statement,
+/// which names the account, the character and the epoch: a character another login holds is
+/// `FriendshipNotHeld`, an entry stored, retyped or removed `FriendshipSaved` with its id, an add
+/// of a pair that has its entry `FriendshipAlreadyStored` with the entry as stored, a retype or
+/// remove of an id the character does not hold `FriendshipMissing`, and a refusal of a check or
+/// the foreign key on the other character `FriendshipRefused` (the transaction rolled back);
+/// `Error(Nil)` when the database is away.
+fn friendships(
+  pool: pog.Connection,
+  request: FriendshipsRequest,
+) -> Result(FriendshipsAnswer, Nil) {
+  case request {
+    FindCharacterByName(folded_name:) -> {
+      use rows <- result.map(
+        query(fn() { sql.find_character_by_name(pool, folded_name) }),
+      )
+      case rows {
+        [] -> CharacterNotFound
+        [sql.FindCharacterByNameRow(character_id:, name:)] ->
+          CharacterFound(character_id: store.character_id(character_id), name:)
+        _ -> panic as "the unique index allows one character for a folded name"
+      }
+    }
+    AddFriendship(
+      account_id:,
+      character_id:,
+      session_epoch:,
+      other_character_id:,
+      friendship_type:,
+      note:,
+    ) -> {
+      let AccountId(account_id) = account_id
+      let character_id = store.character_id_number(character_id)
+      locked(pool:, account_id:, character_id:, statement: fn(connection) {
+        sql.add_character_friendship(
+          connection,
+          character_id,
+          account_id,
+          store.session_epoch_number(session_epoch),
+          store.character_id_number(other_character_id),
+          friendship_type_number(friendship_type),
+          note,
+        )
+      })
+      |> one_row_answer(
+        answer: fn(row) {
+          case row {
+            sql.AddCharacterFriendshipRow(held: 0, ..) -> FriendshipNotHeld
+            sql.AddCharacterFriendshipRow(
+              added: 0,
+              friendship_id:,
+              friendship_type:,
+              note:,
+              ..,
+            ) ->
+              FriendshipAlreadyStored(friendship_id:, friendship_type:, note:)
+            sql.AddCharacterFriendshipRow(friendship_id:, ..) ->
+              FriendshipSaved(friendship_id:)
+          }
+        },
+        refused: FriendshipRefused,
+      )
+    }
+    RetypeFriendship(
+      account_id:,
+      character_id:,
+      session_epoch:,
+      friendship_id:,
+      friendship_type:,
+    ) -> {
+      let AccountId(account_id) = account_id
+      let character_id = store.character_id_number(character_id)
+      locked(pool:, account_id:, character_id:, statement: fn(connection) {
+        sql.retype_character_friendship(
+          connection,
+          character_id,
+          account_id,
+          store.session_epoch_number(session_epoch),
+          friendship_id,
+          friendship_type_number(friendship_type),
+        )
+      })
+      |> one_row_answer(
+        answer: fn(row) {
+          friendship_changed(
+            held: row.held,
+            changed: row.retyped,
+            friendship_id:,
+          )
+        },
+        refused: FriendshipRefused,
+      )
+    }
+    RemoveFriendship(account_id:, character_id:, session_epoch:, friendship_id:) -> {
+      let AccountId(account_id) = account_id
+      let character_id = store.character_id_number(character_id)
+      locked(pool:, account_id:, character_id:, statement: fn(connection) {
+        sql.remove_character_friendship(
+          connection,
+          character_id,
+          account_id,
+          store.session_epoch_number(session_epoch),
+          friendship_id,
+        )
+      })
+      |> one_row_answer(
+        answer: fn(row) {
+          friendship_changed(
+            held: row.held,
+            changed: row.removed,
+            friendship_id:,
+          )
+        },
+        refused: FriendshipRefused,
+      )
+    }
+  }
+}
+
+/// The number the character_friendship table keeps for a kind of entry: the client's own, as
+/// migration 0074 states them and its check
+/// `character_friendship_type_is_named_by_the_client` holds them.
+fn friendship_type_number(friendship_type: FriendshipType) -> Int {
+  case friendship_type {
+    Friend -> 0
+    Ignore -> 1
+    Rival -> 3
+    FriendAndRival -> 4
+  }
+}
+
+/// The answer to a retype or a remove from its statement's counts: `held` characters found (0 or
+/// 1) and `changed` entries found (0 or 1).
+fn friendship_changed(
+  held held: Int,
+  changed changed: Int,
+  friendship_id friendship_id: Int,
+) -> FriendshipsAnswer {
+  case held, changed {
+    0, _ -> FriendshipNotHeld
+    _, 0 -> FriendshipMissing
+    _, _ -> FriendshipSaved(friendship_id:)
+  }
+}
+
 /// Runs the player's bind point's request: one transaction, the character's row lock
 /// (lock_character_for_save.sql) and then save_bind_point.sql, which names the account, the
 /// character, the epoch and the sequence. A bind stored is `BindSaved`, one a later login or a
@@ -557,6 +747,53 @@ fn bind(pool: pog.Connection, request: BindRequest) -> Result(BindAnswer, Nil) {
       }
     },
     refused: BindRefused,
+  )
+}
+
+/// Runs the player's residence's request: one transaction, the character's row lock
+/// (lock_character_for_save.sql) and then settle_character.sql, which names the account, the
+/// character, the epoch and the property. A residence made is `ResidenceSettled`, the one the
+/// character already held `ResidenceAlreadySettled`, a character another login holds (or none of
+/// the account's) `ResidenceNotHeld`, and a refusal of the property check `ResidenceRefused`;
+/// `Error(Nil)` when the database is away.
+fn residence(
+  pool: pog.Connection,
+  request: store.ResidenceRequest,
+) -> Result(store.ResidenceAnswer, Nil) {
+  let store.SettleCharacter(
+    account_id:,
+    character_id:,
+    session_epoch:,
+    housing_property_info_id:,
+  ) = request
+  let AccountId(account_id) = account_id
+  let character_id = store.character_id_number(character_id)
+  let attempted =
+    locked(pool:, account_id:, character_id:, statement: fn(connection) {
+      sql.settle_character(
+        connection,
+        character_id,
+        account_id,
+        store.session_epoch_number(session_epoch),
+        housing_property_info_id,
+      )
+    })
+  one_row_answer(
+    attempted,
+    answer: fn(row) {
+      let residence =
+        store.HeldResidence(
+          residence_id: row.residence_id,
+          housing_property_info_id: row.housing_property_info_id,
+        )
+      case row {
+        sql.SettleCharacterRow(held: 0, ..) -> store.ResidenceNotHeld
+        sql.SettleCharacterRow(added: 0, ..) ->
+          store.ResidenceAlreadySettled(residence)
+        sql.SettleCharacterRow(..) -> store.ResidenceSettled(residence)
+      }
+    },
+    refused: store.ResidenceRefused,
   )
 }
 
@@ -1813,6 +2050,11 @@ fn load_character(
           sql.load_character_friendships(connection, character_id)
         }),
       )
+      use residence_rows <- result.try(
+        of_the_loaded(characters: loaded.rows, read: fn() {
+          sql.load_character_residence(connection, character_id)
+        }),
+      )
       use account_currency_rows <- result.map(
         of_the_loaded(characters: loaded.rows, read: fn() {
           sql.load_account_currencies(connection, account_id)
@@ -1835,6 +2077,7 @@ fn load_character(
             tradeskills: tradeskill_rows.rows,
             achievements: achievement_rows.rows,
             friendships: friendship_rows.rows,
+            residences: residence_rows.rows,
             account_currencies: account_currency_rows.rows,
           )
         }),
@@ -1858,6 +2101,7 @@ fn load_character(
         tradeskills: tradeskill_rows,
         achievements: achievement_rows,
         friendships: friendship_rows,
+        residences: residence_rows,
         account_currencies: account_currency_rows,
       ),
     ] -> {
@@ -1946,6 +2190,16 @@ fn load_character(
             note: row.note,
           )
         }),
+        residence: case residence_rows {
+          [] -> None
+          [row] ->
+            Some(store.HeldResidence(
+              residence_id: row.residence_id,
+              housing_property_info_id: row.housing_property_info_id,
+            ))
+          _ ->
+            panic as "a character's residence is unique, so a read returns at most one"
+        },
         rest_experience: row.rest_experience,
         saved_at_unix_ms: row.saved_at_unix_ms,
       )
@@ -1956,7 +2210,7 @@ fn load_character(
 }
 
 /// The one row a load's transaction gives: the character whose epoch the
-/// update raised, with its items, quest log, currencies, standings, action slots, ability tiers, AMPs, learned recipes, reward tracks, tradeskills, achievements, ignored and rival entries and the account's currency totals.
+/// update raised, with its items, quest log, currencies, standings, action slots, ability tiers, AMPs, learned recipes, reward tracks, tradeskills, achievements, ignored and rival entries, residence and the account's currency totals.
 type LoadRow {
   LoadedRow(
     row: sql.LoadCharacterRow,
@@ -1972,6 +2226,7 @@ type LoadRow {
     tradeskills: List(sql.LoadCharacterTradeskillsRow),
     achievements: List(sql.LoadCharacterAchievementsRow),
     friendships: List(sql.LoadCharacterFriendshipsRow),
+    residences: List(sql.LoadCharacterResidenceRow),
     account_currencies: List(sql.LoadAccountCurrenciesRow),
   )
 }

@@ -458,6 +458,28 @@ pub type HeldFriendship {
   )
 }
 
+/// The kind of an ignore or rival entry a request writes: the four kinds the client names
+/// (`lua.FriendshipLib.CharacterFriendshipType`, 0x1405dab80) and the `character_friendship` table
+/// keeps (migration 0074). The worker maps each to the table's number, so no other number
+/// reaches a statement.
+pub type FriendshipType {
+  /// 0
+  Friend
+  /// 1
+  Ignore
+  /// 3
+  Rival
+  /// 4
+  FriendAndRival
+}
+
+/// A character's residence (`residence`): the id the client holds as its residence id, which is
+/// never 0 (the client treats 0 as owning no residence), and the HousingPropertyInfo id it stands
+/// on. A character holds at most one.
+pub type HeldResidence {
+  HeldResidence(residence_id: Int, housing_property_info_id: Int)
+}
+
 /// A held item before its row gives it a guid: the same place and stack as a
 /// `HeldItem`, which the store writes in the same transaction as the character
 /// that holds it.
@@ -500,7 +522,7 @@ pub type NewCharacter {
 /// What a rule asks the store, grouped by who asks: the STS login's request,
 /// character select's, world entry's, the player's movement's, the player's
 /// items', the player's learned recipes', the player's tradeskills', the player's achievements',
-/// the player's bind point's and a character info lookup's, so a rule names only the groups it does not ask as a mismatch.
+/// the player's bind point's, the player's ignore and rival entries', a character info lookup's and the player's residence's, so a rule names only the groups it does not ask as a mismatch.
 pub type Request {
   Login(request: LoginRequest)
   Select(request: SelectRequest)
@@ -511,7 +533,71 @@ pub type Request {
   Tradeskills(request: TradeskillsRequest)
   Achievements(request: AchievementsRequest)
   Bind(request: BindRequest)
+  Friendships(request: FriendshipsRequest)
   Info(request: InfoRequest)
+  Residence(request: ResidenceRequest)
+}
+
+/// What the player's residence asks the store.
+pub type ResidenceRequest {
+  /// Stores that the character holds a residence on the HousingPropertyInfo id
+  /// `housing_property_info_id`: one statement, in the transaction that holds the character's row
+  /// lock, that changes the rows only while the character's `session_epoch` is still
+  /// `session_epoch`, the one the login was told. A character holds one residence: asking again
+  /// answers the residence it holds and changes nothing, so a retry is safe. Answered by
+  /// `ForResidence`.
+  SettleCharacter(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    housing_property_info_id: Int,
+  )
+}
+
+/// What the player's ignore and rival entries ask the store.
+pub type FriendshipsRequest {
+  /// The character whose name folds (`character_name.fold`, as the unique index of migration 0005
+  /// does) to `folded_name`, whoever holds it: a read that takes no lock and changes nothing, so
+  /// the character's login and its `session_epoch` are as they were. Answered by
+  /// `ForFriendships` with `CharacterFound` or `CharacterNotFound`.
+  FindCharacterByName(folded_name: String)
+  /// Stores an entry of the character about `other_character_id` with the type and the note:
+  /// one statement, in the transaction that holds the character's row lock, that inserts only
+  /// while the character's `session_epoch` is still `session_epoch`, the one the login was
+  /// told. A pair the character already has an entry for changes nothing and answers the entry
+  /// as it is stored, so a retry of an add that was stored is safe. The table's checks run
+  /// before the pair is looked up, so an add of a stored pair with a note the table refuses
+  /// answers `FriendshipRefused`, not `FriendshipAlreadyStored`: the type is a `FriendshipType`,
+  /// so the note is the only check left that can refuse a stored pair's add. Answered by
+  /// `ForFriendships`.
+  AddFriendship(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    other_character_id: CharacterId,
+    friendship_type: FriendshipType,
+    note: String,
+  )
+  /// Gives the character's entry `friendship_id` the type `friendship_type`, in place: one
+  /// statement, in the transaction that holds the character's row lock, fenced by the epoch as
+  /// an add is. Another character's entry is none the character has. Answered by
+  /// `ForFriendships`.
+  RetypeFriendship(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    friendship_id: Int,
+    friendship_type: FriendshipType,
+  )
+  /// Deletes the character's entry `friendship_id`: one statement, in the transaction that holds
+  /// the character's row lock, fenced by the epoch as an add is. Another character's entry is
+  /// none the character has. Answered by `ForFriendships`.
+  RemoveFriendship(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    friendship_id: Int,
+  )
 }
 
 /// What a character info lookup asks the store.
@@ -932,7 +1018,59 @@ pub type Answer {
   ForTradeskills(answer: TradeskillsAnswer)
   ForAchievements(answer: AchievementsAnswer)
   ForBind(answer: BindAnswer)
+  ForFriendships(answer: FriendshipsAnswer)
   ForInfo(answer: InfoAnswer)
+  ForResidence(answer: ResidenceAnswer)
+}
+
+/// What the store answers a `SettleCharacter`.
+pub type ResidenceAnswer {
+  /// The residence is stored: the character's `session_epoch` was the request's and it held no
+  /// residence. `residence` is the row.
+  ResidenceSettled(residence: HeldResidence)
+  /// The character's `session_epoch` was the request's and it already held a residence, by an
+  /// earlier settle whose answer may not have been seen. `residence` is the row held, which the
+  /// request changed nothing of.
+  ResidenceAlreadySettled(residence: HeldResidence)
+  /// Nothing was stored: a later login raised the character's `session_epoch` past the
+  /// request's, or the account has no such character.
+  ResidenceNotHeld
+  /// The database refused the property id for the check constraint of this name
+  /// (`residence_property_id_is_positive`), which no HousingPropertyInfo row of a table breaks:
+  /// a bug of the server's, so nothing was stored.
+  ResidenceRefused(constraint: String)
+}
+
+/// What the store answers a `FindCharacterByName`, an `AddFriendship`, a `RetypeFriendship` and
+/// a `RemoveFriendship`.
+pub type FriendshipsAnswer {
+  /// The answer to a find: the character whose folded name it is, with the name as stored.
+  CharacterFound(character_id: CharacterId, name: String)
+  /// The answer to a find: no character has the name.
+  CharacterNotFound
+  /// The entry `friendship_id` is stored: an add made it (the id is the database's, 2^48 or
+  /// more), a retype changed its type or a remove deleted it, while the character's
+  /// `session_epoch` was the request's.
+  FriendshipSaved(friendship_id: Int)
+  /// The answer to an add: the character's `session_epoch` was the request's and it already
+  /// had an entry about the other character, so nothing was stored. These are that entry as
+  /// stored, which the request's type and note never overwrite.
+  FriendshipAlreadyStored(
+    friendship_id: Int,
+    friendship_type: Int,
+    note: String,
+  )
+  /// The answer to a retype or a remove: the character's `session_epoch` was the request's and
+  /// it has no entry with the id, because it never had one, another character's entry has it,
+  /// or the entry was removed, by a remove or with the other character.
+  FriendshipMissing
+  /// Nothing was stored: a later login raised the character's `session_epoch` past the
+  /// request's, or the account has no such character.
+  FriendshipNotHeld
+  /// The database refused the write for the constraint of this name (the other character's
+  /// foreign key `character_friendship_other_character_exists`, `character_friendship_not_self`
+  /// or `character_friendship_note_fits_the_client`), so nothing was stored.
+  FriendshipRefused(constraint: String)
 }
 
 /// What the store answers a `SaveTradeskills`.
@@ -1026,6 +1164,7 @@ pub type WorldAnswer {
   /// that knows none) and the achievement entries it holds (`achievements`, by Achievement id,
   /// a character's own only; none for a character with no row) and its ignore and rival entries
   /// (`friendships`, by friendship id, a character's own only; none for a character with no row)
+  /// and the residence it holds (`residence`; `None` for a character that holds none)
   /// and the rested experience its last save kept (`rest_experience`, 0 for
   /// a character that never rested) and the time of its last save in Unix milliseconds
   /// (`saved_at_unix_ms`, as the save was given it, to the millisecond), read in the same
@@ -1050,6 +1189,7 @@ pub type WorldAnswer {
     tradeskills: List(HeldTradeskill),
     achievements: List(HeldAchievement),
     friendships: List(HeldFriendship),
+    residence: Option(HeldResidence),
     rest_experience: Int,
     saved_at_unix_ms: Int,
   )

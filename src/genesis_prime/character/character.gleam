@@ -96,6 +96,10 @@ pub type State {
     /// The ignore and rival entries the character holds, as the store held them at login, by
     /// friendship id; a play's 0x3BE list is built from them and a map change keeps them.
     friendships: List(store.HeldFriendship),
+    /// The residence the character holds, as the store held it at login or as a `!settle` saved
+    /// it; `None` before one is settled (the client's `HousingLib.IsResidenceOwner` is true once
+    /// the residence id it holds is not 0).
+    residence: Option(store.HeldResidence),
     /// The BindPoint id the character is bound at and the client was told (0x25E at entry,
     /// 0x016D after a bind); 0 when it holds none (the client's `HasBindPoint` finds no row).
     bind_point_id: Int,

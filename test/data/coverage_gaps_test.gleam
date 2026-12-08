@@ -169,6 +169,44 @@ pub fn the_dev_command_gap_entry_is_printed_by_the_registry_test() -> Nil {
     as "the gaps section prints the entry under its area"
 }
 
+pub fn the_gaps_list_says_settle_stands_in_for_the_quest_and_broker_route_test() -> Nil {
+  use <- owned_test.run(5000)
+  use <- unitest.tags(["registry", "coverage", "gaps"])
+  let found =
+    list.filter(gaps.registry(), fn(entry) {
+      entry.area == "Development commands"
+      && string.contains(entry.missing, "`!settle`")
+    })
+  let assert [entry] = found
+    as "the registry holds one Development commands entry about `!settle`"
+  assert string.contains(entry.missing, "quest")
+    as "it names the quest route the command stands in for"
+  assert string.contains(entry.missing, "broker")
+    as "it names the broker route the command stands in for"
+  assert list.all(string.to_graphemes(entry.missing), fn(letter) {
+    !list.contains(["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"], letter)
+  })
+    as "the sentence holds no digit, so it names no issue number"
+  assert !string.contains(string.lowercase(entry.missing), "issue")
+    as "and no word that points at an issue"
+  assert gaps.breaches(entries: gaps.registry()) == []
+    as "the entry is plain and not listed twice"
+  assert string.contains(
+    gaps.report(),
+    "Development commands:\n"
+      <> string.join(
+      list.filter_map(gaps.registry(), fn(listed) {
+        case listed.area == "Development commands" {
+          True -> Ok("- " <> listed.missing)
+          False -> Error(Nil)
+        }
+      }),
+      "\n",
+    ),
+  )
+    as "the gaps section prints it under its area"
+}
+
 pub fn the_registry_holds_the_channel_pulse_and_the_unread_gain_column_gaps_test() -> Nil {
   use <- owned_test.run(5000)
   use <- unitest.tags(["registry", "coverage", "gaps"])
