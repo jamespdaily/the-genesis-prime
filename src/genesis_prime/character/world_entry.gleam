@@ -627,10 +627,6 @@ pub type Awaiting {
   AwaitingMap
 }
 
-/// The experience each path starts with: 0, which the client turns into path
-/// level 1 (opcode.0x6bc, PathLevel.pathXP). No path experience is stored.
-const starting_path_experience = 0
-
 /// The days since the last path change 0x6BC carries: -1.0, so the client's
 /// change cooldown (GameFormula 2366: 1800 seconds from the last change) has
 /// run out. No path change is stored (opcode.0x6bc).
@@ -723,6 +719,7 @@ pub fn loaded(
         friendships:,
         residence:,
         rest_experience: saved_rest_experience,
+        path_experience: _,
         saved_at_unix_ms:,
       )
     -> {
@@ -1397,6 +1394,12 @@ pub fn joined(
               buyback:,
               experience:,
               rest_experience:,
+              path_experience: store.PathExperience(
+                soldier: 0,
+                settler: 0,
+                scientist: 0,
+                explorer: 0,
+              ),
               quests:,
               action_sets:,
               schematics:,
@@ -2026,17 +2029,24 @@ fn reward_properties_sent(tables tables: table_store.Tables) -> Effect {
   Send(Frame(message_id: reward_properties.message_id, body:))
 }
 
+fn stored_path_experience(
+  character _character: Character,
+) -> store.PathExperience {
+  panic as "the loaded path experience is not carried to the 0x6BC yet"
+}
+
 /// 0x6BC with the character's stored path as its only unlocked path, and the
 /// starting experience and change days (opcode.0x6bc).
 fn player_path(character character: Character) -> Effect {
+  let path_experience = stored_path_experience(character:)
   let body =
     bit_stream.must(
       PlayerPath(
         path: character.path,
-        soldier_experience: starting_path_experience,
-        settler_experience: starting_path_experience,
-        scientist_experience: starting_path_experience,
-        explorer_experience: starting_path_experience,
+        soldier_experience: path_experience.soldier,
+        settler_experience: path_experience.settler,
+        scientist_experience: path_experience.scientist,
+        explorer_experience: path_experience.explorer,
         unlocked_paths: int.bitwise_shift_left(1, character.path),
         last_path_change_days: float32.to_bits(path_change_days),
       ),

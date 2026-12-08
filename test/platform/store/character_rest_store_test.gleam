@@ -24,6 +24,7 @@ import genesis_prime/platform/store/store.{
 }
 import gleam/option.{None}
 import platform/store/account_store_support.{type Store}
+import support/character_support
 import support/place_support
 import tools/owned_test
 
@@ -96,6 +97,7 @@ fn saved(
         health: None,
         experience: 0,
         rest_experience:,
+        path_experience: character_support.no_path_experience,
         level: 1,
         quests: [],
         action_sets: limited_action_set.rows(saved: limited_action_set.none()),

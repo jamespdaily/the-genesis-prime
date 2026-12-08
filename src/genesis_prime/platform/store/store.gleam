@@ -480,6 +480,14 @@ pub type HeldResidence {
   HeldResidence(residence_id: Int, housing_property_info_id: Int)
 }
 
+/// A character's experience on each of the four paths, in the order of the client's 0x6BC
+/// (`opcode.0x6bc`): Soldier, Settler, Scientist, Explorer. Each is a total the client stores
+/// as a signed 32-bit integer, so 0 to 2,147,483,647; the client derives the path level from
+/// it, so no level is kept.
+pub type PathExperience {
+  PathExperience(soldier: Int, settler: Int, scientist: Int, explorer: Int)
+}
+
 /// A held item before its row gives it a guid: the same place and stack as a
 /// `HeldItem`, which the store writes in the same transaction as the character
 /// that holds it.
@@ -752,7 +760,11 @@ pub type MoveRequest {
   /// nothing the rule keeps breaks. The character's `rest_experience` is the rested pool,
   /// written by the same statement, and `saved_at_unix_ms` is the time of the save in
   /// Unix milliseconds (the saving connection's recorded clock, never the database's),
-  /// which the load answers back and the next entry counts its time away from.
+  /// which the load answers back and the next entry counts its time away from. The
+  /// character's `path_experience` is its experience on each path, written by the same
+  /// statement under the same fence; a value the table refuses, below 0 or above
+  /// 2,147,483,647, is `PlaceRefused` with the check's name, and nothing of the save is
+  /// written.
   SavePlace(
     account_id: AccountId,
     character_id: CharacterId,
@@ -763,6 +775,7 @@ pub type MoveRequest {
     health: Option(Int),
     experience: Int,
     rest_experience: Int,
+    path_experience: PathExperience,
     level: Int,
     quests: List(QuestRow),
     action_sets: ActionSets,
@@ -892,7 +905,8 @@ pub type ItemsRequest {
     held: Int,
     after: Int,
   )
-  /// A quest turned in, all or none: the place, experience, level, quest rows and action
+  /// A quest turned in, all or none: the place, experience, rested pool, path experience,
+  /// level, quest rows and action
   /// sets saved as `SavePlace` saves them (the quest log then holds the quest Completed, and
   /// the action sets are the whole held list, as a place save's), and then
   /// the credits set to `credits_after` only while the character holds exactly
@@ -915,6 +929,7 @@ pub type ItemsRequest {
     health: Option(Int),
     experience: Int,
     rest_experience: Int,
+    path_experience: PathExperience,
     level: Int,
     quests: List(QuestRow),
     action_sets: ActionSets,
@@ -1166,7 +1181,8 @@ pub type WorldAnswer {
   /// (`friendships`, by friendship id, a character's own only; none for a character with no row)
   /// and the residence it holds (`residence`; `None` for a character that holds none)
   /// and the rested experience its last save kept (`rest_experience`, 0 for
-  /// a character that never rested) and the time of its last save in Unix milliseconds
+  /// a character that never rested) and its experience on each path (`path_experience`,
+  /// 0 on every path for a character with none saved) and the time of its last save in Unix milliseconds
   /// (`saved_at_unix_ms`, as the save was given it, to the millisecond), read in the same
   /// statement as the pool.
   /// Asking again takes the
@@ -1191,6 +1207,7 @@ pub type WorldAnswer {
     friendships: List(HeldFriendship),
     residence: Option(HeldResidence),
     rest_experience: Int,
+    path_experience: PathExperience,
     saved_at_unix_ms: Int,
   )
   /// The account has no character with the id.

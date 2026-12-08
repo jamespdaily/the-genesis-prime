@@ -478,13 +478,14 @@ fn loaded_answer(
     achievements:,
     friendships:,
     rest_experience: 0,
+    path_experience: character_support.no_path_experience,
     saved_at_unix_ms: saved_at_entry(),
     now: now(),
   )
 }
 
-/// `loaded_answer` for a store that holds this rested pool, saved at `saved_at_unix_ms`, and an
-/// entry made at `now`.
+/// `loaded_answer` for a store that holds this rested pool and these path experiences, saved at
+/// `saved_at_unix_ms`, and an entry made at `now`.
 fn loaded_after_rest(
   tables tables: table_store.Tables,
   character character: Character,
@@ -506,6 +507,7 @@ fn loaded_after_rest(
   achievements achievements: List(store.HeldAchievement),
   friendships friendships: List(store.HeldFriendship),
   rest_experience rest_experience: Int,
+  path_experience path_experience: store.PathExperience,
   saved_at_unix_ms saved_at_unix_ms: Int,
   now now: Now,
 ) -> #(world_entry.State, world_entry.Loaded) {
@@ -533,6 +535,7 @@ fn loaded_after_rest(
         friendships:,
         residence: None,
         rest_experience:,
+        path_experience:,
         saved_at_unix_ms:,
       ),
       connection: ConnectionId(1),
@@ -930,6 +933,44 @@ pub fn entry_after_the_stored_load(
   #(effects, played)
 }
 
+/// The play of a character the store holds these path experiences for: the entry's effects, in
+/// order, and the character the entry builds.
+pub fn entry_with_path_experience(
+  tables tables: table_store.Tables,
+  character character: Character,
+  path_experience path_experience: store.PathExperience,
+) -> #(List(world_entry.Effect), character.State) {
+  let #(_, loaded) =
+    loaded_after_rest(
+      tables:,
+      character:,
+      items: novice_items(character:),
+      currencies: [],
+      reputations: [],
+      unset: [],
+      saved_health: None,
+      saved_experience: None,
+      quests: [],
+      action_sets: limited_action_set.rows(saved: limited_action_set.none()),
+      schematics: [],
+      visibility: dict.new(),
+      spawns: spawn_id.LoadedSpawns(ids: set.new()),
+      reward_tracks: [],
+      bind_point_id: 0,
+      account_currencies: [],
+      tradeskills: [],
+      achievements: [],
+      friendships: [],
+      rest_experience: 0,
+      path_experience:,
+      saved_at_unix_ms: saved_at_entry(),
+      now: now(),
+    )
+  let Played(character: played, effects:, ..) =
+    played_in(joined_after_the_load(tables:, character:, loaded:))
+  #(effects, played)
+}
+
 /// `entry_at` for a character the store holds this BindPoint id for (0 for none): the load's
 /// warnings and the entry's effects, in order, and the character the entry builds.
 pub fn entry_with_bind_point(
@@ -1303,6 +1344,7 @@ pub fn pool_on_entry(
       achievements: [],
       friendships: [],
       rest_experience: saved_pool,
+      path_experience: character_support.no_path_experience,
       saved_at_unix_ms:,
       now:,
     )

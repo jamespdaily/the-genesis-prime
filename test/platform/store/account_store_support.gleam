@@ -272,8 +272,9 @@ pub fn login_epoch(
 }
 
 /// A request to turn a quest in under a login's epoch and save sequence: the place saved at a
-/// fixed spot with the quest log `quests`, the experience 300 at level 2, the credits `credits_held`
-/// set to `credits_after`, and the items `placed` grown and made.
+/// fixed spot with the quest log `quests`, the experience 300 at level 2, the path experience
+/// `path_experience`, the credits `credits_held` set to `credits_after`, and the items `placed`
+/// grown and made.
 pub fn turn_in_request(
   account account: AccountId,
   character_id character_id: store.CharacterId,
@@ -288,6 +289,7 @@ pub fn turn_in_request(
   reputations reputations: List(store.HeldReputation),
   account_currencies account_currencies: List(store.AccountCurrencyChange),
   achievements achievements: List(store.HeldAchievement),
+  path_experience path_experience: store.PathExperience,
 ) -> store.Request {
   store.Items(TurnInQuest(
     account_id: account,
@@ -308,6 +310,7 @@ pub fn turn_in_request(
     health: None,
     experience: 300,
     rest_experience: 0,
+    path_experience:,
     level: 2,
     quests:,
     action_sets:,

@@ -2479,6 +2479,7 @@ fn ask_turn_in(
       saved_at_unix_ms: step.unix_milliseconds(now:),
       place: facts.place,
       health:,
+      path_experience: unwritten_path_experience,
       quests: quest_log.rows(log: turn_in.log, now_ms: now.monotonic_ms),
       action_sets: limited_action_set.rows(saved: state.action_sets),
     )
@@ -4522,6 +4523,9 @@ fn saved_or_skipped(
   }
 }
 
+const unwritten_path_experience =
+  store.PathExperience(soldier: 0, settler: 0, scientist: 0, explorer: 0)
+
 /// One statement saves the report's place and health with the character's own columns, the
 /// ask is held, and the report is the newest the character holds.
 fn save_report(
@@ -4542,6 +4546,7 @@ fn save_report(
       health: report.health,
       experience: state.experience,
       rest_experience: state.rest_experience,
+      path_experience: unwritten_path_experience,
       level: state.loaded.level,
       quests: quest_log.rows(log: state.quests, now_ms: now.monotonic_ms),
       action_sets: limited_action_set.rows(saved: state.action_sets),

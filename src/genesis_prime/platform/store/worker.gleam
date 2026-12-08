@@ -977,6 +977,7 @@ fn items(
       health:,
       experience:,
       rest_experience:,
+      path_experience:,
       level:,
       quests:,
       action_sets:,
@@ -999,6 +1000,7 @@ fn items(
         health:,
         experience:,
         rest_experience:,
+        path_experience:,
         level:,
         quests:,
         action_sets:,
@@ -1037,6 +1039,7 @@ fn turn_in_quest(
   health health: Option(Int),
   experience experience: Int,
   rest_experience rest_experience: Int,
+  path_experience path_experience: store.PathExperience,
   level level: Int,
   quests quests: List(store.QuestRow),
   action_sets action_sets: store.ActionSets,
@@ -1059,6 +1062,7 @@ fn turn_in_quest(
       health:,
       experience:,
       rest_experience:,
+      path_experience:,
       level:,
       quests:,
       action_sets:,
@@ -1853,6 +1857,7 @@ fn save_place(
     health:,
     experience:,
     rest_experience:,
+    path_experience: _,
     level:,
     quests:,
     action_sets:,
@@ -2201,6 +2206,12 @@ fn load_character(
             panic as "a character's residence is unique, so a read returns at most one"
         },
         rest_experience: row.rest_experience,
+        path_experience: store.PathExperience(
+          soldier: 0,
+          settler: 0,
+          scientist: 0,
+          explorer: 0,
+        ),
         saved_at_unix_ms: row.saved_at_unix_ms,
       )
     }

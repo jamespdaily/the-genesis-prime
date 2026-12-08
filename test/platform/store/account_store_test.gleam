@@ -1119,6 +1119,7 @@ pub fn a_stored_character_with_world_0_loads_as_no_place_test() -> Nil {
       friendships: [],
       residence: None,
       rest_experience: 0,
+      path_experience: character_support.no_path_experience,
       saved_at_unix_ms: 0,
     ))
     as "the load reads the same row the same way, and raises the epoch of a character made at 0 to 1"
@@ -1235,6 +1236,7 @@ pub fn a_load_gives_the_accounts_character_with_its_saved_place_and_not_another_
       friendships: [],
       residence: None,
       rest_experience: 0,
+      path_experience: character_support.no_path_experience,
       saved_at_unix_ms: 0,
     ))
     as "the row as character_support inserted it: the saved world, zone and position come with it, the epoch the load raised from 0 to 1, and no saved health: a character never saved enters at full health"
@@ -1525,6 +1527,7 @@ fn save_progress(
       health:,
       experience:,
       rest_experience: 0,
+      path_experience: character_support.no_path_experience,
       level:,
       quests: [],
       action_sets: limited_action_set.rows(saved: limited_action_set.none()),
@@ -3261,6 +3264,7 @@ fn save_log(
       health: None,
       experience: 0,
       rest_experience: 0,
+      path_experience: character_support.no_path_experience,
       level: 1,
       quests:,
       action_sets: limited_action_set.rows(saved: limited_action_set.none()),
@@ -5446,6 +5450,7 @@ fn turn_in_saving(
       reputations:,
       account_currencies:,
       achievements: [],
+      path_experience: character_support.no_path_experience,
     ),
   )
 }
@@ -7663,6 +7668,7 @@ fn save_sets_and_quests(
       health: None,
       experience: 0,
       rest_experience: 0,
+      path_experience: character_support.no_path_experience,
       level: 1,
       quests:,
       action_sets:,

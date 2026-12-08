@@ -775,6 +775,7 @@ pub fn joining_holding_rested(
           friendships: [],
           residence: None,
           rest_experience:,
+          path_experience: character_support.no_path_experience,
           saved_at_unix_ms: world_entry_support.saved_at_entry()
             - seconds_away
             * 1000,
@@ -1296,6 +1297,7 @@ pub fn entered_stocking_with_quests(
             friendships: [],
             residence: None,
             rest_experience: 0,
+            path_experience: character_support.no_path_experience,
             saved_at_unix_ms: world_entry_support.saved_at_entry(),
           )),
         ),
@@ -1481,6 +1483,7 @@ pub fn save_asked_keeping(
       health:,
       experience: 0,
       rest_experience: 0,
+      path_experience: character_support.no_path_experience,
       level: 1,
       quests: [],
       action_sets: limited_action_set.rows(saved: limited_action_set.none()),
@@ -2657,6 +2660,7 @@ pub fn entered_with_dev_commands(
             friendships: [],
             residence: None,
             rest_experience: 0,
+            path_experience: character_support.no_path_experience,
             saved_at_unix_ms: world_entry_support.saved_at_entry(),
           )),
         ),
