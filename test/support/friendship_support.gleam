@@ -46,6 +46,10 @@ import support/game_connection_support
 /// "(Temporary)" (`0x1405dab80`).
 pub const first_id = 281_474_976_710_656
 
+/// The most entries of one kind a character holds: the server's own guess, since the client
+/// holds no limit (`GameFormula.friend_list_limit`).
+pub const list_limit = 100
+
 /// The realm id the tests' server holds (`game_connection_support.settings`).
 pub fn realm() -> Int {
   game_connection_support.settings().realm_id

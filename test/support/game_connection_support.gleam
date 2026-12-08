@@ -1016,6 +1016,14 @@ pub fn entered_after_rest(
   answer(state:, taken:, outcome: step.Answer(FromGame(FromMap(answer_of))))
 }
 
+/// The tests' connection in character select after the store gave the tests' character holding
+/// these ignore and rival entries and the map took it: the burst is written.
+pub fn entered_holding_friendships(
+  friendships _friendships: List(store.HeldFriendship),
+) -> #(game_connection.State, ConnectionStep(Request)) {
+  panic as "entered_holding_friendships is not built"
+}
+
 /// The tests' connection in character select after the store gave `character`, with the
 /// experience its last save kept and these held items, and the map took it.
 pub fn entered_with_items(
