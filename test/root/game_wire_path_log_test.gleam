@@ -14,6 +14,7 @@
 //// Every wait is for bytes the server writes, with a deadline a passing test never reaches.
 
 import bots/game_client
+import character/world_entry_support
 import genesis_prime/data/message/path_clear
 import genesis_prime/data/message/path_current_episode
 import genesis_prime/data/message/path_episode_progress
@@ -26,11 +27,7 @@ import support/driven_time
 import support/game_wire_support.{new_player, send_play}
 import support/login_support
 import tools/owned_test
-
-/// The message ids of the frames, in the order they were written.
-fn ids_of(frames frames: List(Frame)) -> List(Int) {
-  list.map(frames, fn(frame) { frame.message_id })
-}
+import unit/cast/cast_support
 
 /// The first `count` ids from the 0x6BC on, in the order the client is sent them.
 fn ids_from_the_path(
@@ -38,16 +35,10 @@ fn ids_from_the_path(
   count count: Int,
 ) -> List(Int) {
   let #(_, from_path) =
-    list.split_while(ids_of(frames:), fn(id) { id != player_path.message_id })
+    list.split_while(cast_support.ids(frames:), fn(id) {
+      id != player_path.message_id
+    })
   list.take(from_path, count)
-}
-
-/// The first frame of the message id.
-fn frame_of(frames frames: List(Frame), message_id message_id: Int) -> Frame {
-  let assert Ok(found) =
-    list.find(frames, fn(frame) { frame.message_id == message_id })
-    as "the entry holds the message"
-  found
 }
 
 pub fn world_entry_sends_0x6bc_0x6b4_the_episode_then_0x6bf_test() -> Nil {
@@ -66,7 +57,7 @@ pub fn world_entry_sends_0x6bc_0x6b4_the_episode_then_0x6bf_test() -> Nil {
   )
   send_play(game:, character_id: character)
   let entry = game_client.read_entry(game:)
-  let ids = ids_of(frames: entry)
+  let ids = cast_support.ids(frames: entry)
   // 0x6BC, 0x6B4, 0x6B5 and 0x6BF follow one another, and the entry goes on with 0x636.
   assert ids_from_the_path(frames: entry, count: 5)
     == [
@@ -85,7 +76,10 @@ pub fn world_entry_sends_0x6bc_0x6b4_the_episode_then_0x6bf_test() -> Nil {
     as "one 0x6BF"
   let assert Ok(progress) =
     path_episode_progress.decode(
-      frame_of(frames: entry, message_id: path_episode_progress.message_id).body,
+      world_entry_support.only_frame(
+        frames: entry,
+        message_id: path_episode_progress.message_id,
+      ).body,
     )
     as "0x6B5 decodes"
   assert progress.path_episode_id == 227
@@ -95,7 +89,10 @@ pub fn world_entry_sends_0x6bc_0x6b4_the_episode_then_0x6bf_test() -> Nil {
     as "the episode's three missions, all of the Dominion"
   let assert Ok(current) =
     path_current_episode.decode(
-      frame_of(frames: entry, message_id: path_current_episode.message_id).body,
+      world_entry_support.only_frame(
+        frames: entry,
+        message_id: path_current_episode.message_id,
+      ).body,
     )
     as "0x6BF decodes"
   assert current.path_episode_id == 227 as "0x6BF names the episode 0x6B5 sent"
@@ -142,7 +139,10 @@ pub fn a_second_world_entry_clears_the_held_episodes_and_sends_the_episode_again
     as "opcode.0x6bc keeps the episodes the client holds, so the second entry drops them with 0x6B4 before 0x6B5 gives the episode again"
   let assert Ok(again) =
     path_episode_progress.decode(
-      frame_of(frames: second, message_id: path_episode_progress.message_id).body,
+      world_entry_support.only_frame(
+        frames: second,
+        message_id: path_episode_progress.message_id,
+      ).body,
     )
     as "the second 0x6B5 decodes"
   assert again.path_episode_id == 227

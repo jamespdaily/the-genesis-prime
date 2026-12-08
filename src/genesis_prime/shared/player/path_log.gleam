@@ -133,7 +133,8 @@ fn faction_passes(row row: PathMission, faction faction: Int) -> Bool {
 }
 
 /// The missions with each later one that repeats the type and object of an earlier one left
-/// out (`0x14056da50`, which ends the client's list there).
+/// out. The client (`0x14056da50`) stops reading its list at the first repeat and drops every
+/// mission after it, so a repeat sent would also cost the distinct missions that follow it.
 fn first_of_each_type_and_object(rows: List(PathMission)) -> List(PathMission) {
   let #(kept, _) =
     list.fold(rows, #([], set.new()), fn(state, row) {

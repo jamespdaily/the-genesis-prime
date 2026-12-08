@@ -219,7 +219,8 @@ pub fn episode_missions_skip_a_repeated_type_and_object_pair_test() -> Nil {
   use <- owned_test.run(10_000)
   // Episode 134 (World 1228, WorldZone 228, Scientist) has 14 missions. Rows 322, 695, 829 and
   // 876 are of type 2 with object 0; the first three are for the Exile and 876 is for the
-  // Dominion. The client keeps one mission of a type and object and ends its list at the next.
+  // Dominion. The client keeps one mission of a type and object and stops reading its list at
+  // the next, dropping every mission after it, so the rule leaves the repeats out.
   assert episode_row(episode_id: 134) == #(1228, 228, 2)
     as "PathEpisode 134: World 1228, WorldZone 228, path 2"
   // The Exile is allowed 258, 322, 695, 715 and 829: three of them share (2, 0), so the first

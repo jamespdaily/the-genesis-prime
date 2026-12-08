@@ -27,11 +27,6 @@ import tools/owned_test
 
 const largest_32_bit_value = 4_294_967_295
 
-/// Zero to three of the items, for the counts the property draws.
-fn few(item: qcheck.Generator(a)) -> qcheck.Generator(List(a)) {
-  qcheck.generic_list(item, qcheck.bounded_int(from: 0, to: 3))
-}
-
 /// Whether the result is a value that does not fit its field's bits.
 fn does_not_fit(result: Result(a, bit_stream.EncodeError)) -> Bool {
   case result {
@@ -70,7 +65,7 @@ pub fn path_episode_progress_round_trips_test() -> Nil {
     )
   use #(episode, missions) <- qcheck.given(qcheck.tuple2(
     qcheck.bounded_int(from: 0, to: 16_383),
-    few(mission),
+    message_support.few(mission),
   ))
   message_support.assert_codec(
     name: "0x6B5 over any episode, count and values",
