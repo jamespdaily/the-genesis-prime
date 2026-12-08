@@ -16,7 +16,7 @@
 import genesis_prime/platform/service/service.{ToWorker}
 import genesis_prime/platform/store/store.{
   type AccountId, CharacterDeleted, CharacterLoaded, DeleteCharacter, Deleted,
-  ForSelect, ForWorld, HeldFriendship, LoadCharacter, Select, World,
+  ForSelect, HeldFriendship, LoadCharacter, Select, World,
 }
 import genesis_prime/platform/store/worker
 import gleam/dynamic/decode
@@ -87,12 +87,12 @@ fn loaded(
   account account: AccountId,
   character_id character_id: Int,
 ) -> #(store.SessionEpoch, List(store.HeldFriendship)) {
-  let assert ForWorld(CharacterLoaded(session_epoch:, friendships:, ..)) =
-    account_store_support.ask(
+  let assert CharacterLoaded(session_epoch:, friendships:, ..) =
+    account_store_support.load_character(
       store:,
-      request: World(LoadCharacter(account, store.character_id(character_id), 0)),
+      account:,
+      character_id: store.character_id(character_id),
     )
-    as "the account has the character"
   #(session_epoch, friendships)
 }
 
@@ -109,27 +109,19 @@ fn rows_in_all(store store: Store) -> Int {
   }
 }
 
-/// A character of the account, made as the tests of the store make theirs.
-fn another_character(
-  store store: Store,
-  account account: AccountId,
-  name name: String,
-) -> Int {
-  character_support.insert(
-    pool: store.pool,
-    account:,
-    name:,
-    class_id: 1,
-    path: 2,
-  )
-}
-
 pub fn character_friendship_table_constraints_test() -> Nil {
   use <- owned_test.run(60_000)
   let store = account_store_support.start_store(pool_size: 2)
   let #(account, mine, theirs) =
     account_store_support.two_characters(store:, class_id: 1)
-  let third = another_character(store:, account:, name: "Cy Dee")
+  let third =
+    character_support.insert(
+      pool: store.pool,
+      account:,
+      name: "Cy Dee",
+      class_id: 1,
+      path: 2,
+    )
   // A plain insert takes the next id of the table's own, from 2^48, and two characters
   // ignoring each other hold two rows and two ids.
   let assert Ok(mine_ignores) =
@@ -286,7 +278,14 @@ pub fn character_friendship_store_delete_character_test() -> Nil {
   let store = account_store_support.start_store(pool_size: 2)
   let #(account, mine, theirs) =
     account_store_support.two_characters(store:, class_id: 1)
-  let third = another_character(store:, account:, name: "Cy Dee")
+  let third =
+    character_support.insert(
+      pool: store.pool,
+      account:,
+      name: "Cy Dee",
+      class_id: 1,
+      path: 2,
+    )
   // One row where `mine` is the owner, one where it is the other character, and one of the two
   // others that does not touch it.
   let assert Ok(_) =
@@ -344,7 +343,14 @@ pub fn character_friendship_store_load_test() -> Nil {
   let store = account_store_support.start_store(pool_size: 2)
   let #(account, mine, theirs) =
     account_store_support.two_characters(store:, class_id: 1)
-  let third = another_character(store:, account:, name: "Cy Dee")
+  let third =
+    character_support.insert(
+      pool: store.pool,
+      account:,
+      name: "Cy Dee",
+      class_id: 1,
+      path: 2,
+    )
   assert loaded(store:, account:, character_id: mine).1 == []
     as "a character with no row loads an empty list"
   // `third` is the other character of the first row and `theirs` of the second, so the order

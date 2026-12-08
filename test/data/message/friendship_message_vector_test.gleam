@@ -36,6 +36,9 @@ const largest_64_bit_value = 18_446_744_073_709_551_615
 
 const largest_14_bit_value = 16_383
 
+/// 2^48: the lowest id the table makes (an id below it the client shows as temporary).
+const lowest_made_friendship_id = 281_474_976_710_656
+
 pub fn the_friendship_status_codec_matches_the_clients_reader_test() -> Nil {
   use <- owned_test.run(10_000)
   message_support.assert_vector(
@@ -146,29 +149,50 @@ pub fn friendship_list_vector_test() -> Nil {
 
 pub fn friendship_entry_codec_property_test() -> Nil {
   use <- owned_test.run(60_000)
-  let entry_generator =
-    qcheck.tuple5(
-      qcheck.bounded_int(from: 0, to: largest_64_bit_value),
-      qcheck.bounded_int(from: 0, to: largest_14_bit_value),
-      qcheck.bounded_int(from: 0, to: largest_64_bit_value),
-      qcheck.from_weighted_generators(
+  // The ids, the realm and the note each draw their edges now and then: an id at 2^48 (the
+  // lowest the table makes) and at the 64-bit maximum, the realm at its 14-bit ends, the note
+  // empty, at the 7-bit count's last length (127) and at the first that needs the 15-bit count.
+  let wide_value =
+    qcheck.from_weighted_generators(
+      #(6, qcheck.bounded_int(from: 0, to: largest_64_bit_value)),
+      [
+        #(1, qcheck.return(lowest_made_friendship_id)),
+        #(1, qcheck.return(largest_64_bit_value)),
+      ],
+    )
+  let realm =
+    qcheck.from_weighted_generators(
+      #(6, qcheck.bounded_int(from: 0, to: largest_14_bit_value)),
+      [#(1, qcheck.return(0)), #(1, qcheck.return(largest_14_bit_value))],
+    )
+  let note =
+    qcheck.from_weighted_generators(
+      #(
+        7,
+        qcheck.generic_string(
+          qcheck.alphanumeric_ascii_codepoint(),
+          qcheck.bounded_int(from: 0, to: 40),
+        ),
+      ),
+      [
         #(
-          7,
+          1,
           qcheck.generic_string(
             qcheck.alphanumeric_ascii_codepoint(),
-            qcheck.bounded_int(from: 0, to: 40),
+            qcheck.bounded_int(from: 100, to: 300),
           ),
         ),
-        [
-          #(
-            1,
-            qcheck.generic_string(
-              qcheck.alphanumeric_ascii_codepoint(),
-              qcheck.bounded_int(from: 100, to: 300),
-            ),
-          ),
-        ],
-      ),
+        #(1, qcheck.return("")),
+        #(1, qcheck.return(string.repeat("n", 127))),
+        #(1, qcheck.return(string.repeat("n", 128))),
+      ],
+    )
+  let entry_generator =
+    qcheck.tuple5(
+      wide_value,
+      realm,
+      wide_value,
+      note,
       qcheck.bounded_int(from: 0, to: 15),
     )
   use entries <- qcheck.given(message_support.few(entry_generator))

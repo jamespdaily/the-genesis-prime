@@ -879,9 +879,9 @@ pub fn entry_with_friendships(
   )
 }
 
-/// The play of a character the store holds the novice items and these tradeskills, recipes and
-/// achievement rows for: the entry's effects, in order, the character the entry builds and the
-/// unit it starts.
+/// The play of a character the store holds the novice items and these tradeskills, recipes,
+/// achievement rows and ignore and rival entries for, on a server whose realm is `realm_id`: the
+/// entry's effects, in order, the character the entry builds and the unit it starts.
 fn entry_with_stored_rows(
   tables tables: table_store.Tables,
   character character: Character,
