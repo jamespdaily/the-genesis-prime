@@ -23,6 +23,7 @@ import gleam/dynamic/decode
 import gleam/erlang/process
 import gleam/list
 import gleam/result
+import gleam/string
 import platform/store/account_store_support.{type Store}
 import pog
 import root/ask_support
@@ -270,6 +271,38 @@ pub fn character_friendship_table_constraints_test() -> Nil {
   ))
     as "type 4, Friend and Rival, is stored"
   assert rows_in_all(store:) == 5 as "the three named types add three rows"
+  // The note is the client's text rule FriendshipNote: 0 to 32 characters, no line break. A
+  // note the client's own sender would refuse is not stored, so the 0x3be list never carries one.
+  list.each(
+    [
+      #(string.repeat("n", 33), "a note of 33 characters"),
+      #("two\nlines", "a note with a line feed"),
+      #("one\rline", "a note with a carriage return"),
+    ],
+    fn(row) {
+      let #(note, why) = row
+      let assert Error(pog.ConstraintViolated(constraint: given, ..)) =
+        plant(
+          store:,
+          character_id: theirs,
+          other_character_id: third,
+          friendship_type: 1,
+          note:,
+        )
+        as why
+      assert given == "character_friendship_note_fits_the_client" as why
+    },
+  )
+  assert rows_in_all(store:) == 5 as "a refused note stores nothing"
+  assert result.is_ok(plant(
+    store:,
+    character_id: theirs,
+    other_character_id: third,
+    friendship_type: 1,
+    note: string.repeat("n", 32),
+  ))
+    as "a note of 32 characters is stored"
+  assert rows_in_all(store:) == 6 as "the 32 character note adds one row"
   account_store_support.stop(store)
 }
 

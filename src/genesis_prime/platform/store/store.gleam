@@ -445,7 +445,7 @@ pub type HeldAchievement {
   )
 }
 
-/// One entry of a character's ignore and rival lists (`character_friendship`): the friendship id
+/// One entry of a character's entries about other characters (`character_friendship`): the friendship id
 /// (the client's key for the entry, 2^48 or more; below that the client shows "(Temporary)"),
 /// the character it names, the type as the client's FriendshipLib numbers it (0 Friend, 1 Ignore,
 /// 3 Rival, 4 Friend and Rival) and the character's note about it.
