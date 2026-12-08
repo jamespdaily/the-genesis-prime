@@ -710,7 +710,10 @@ fn role_of(message: ClientMessage) -> Role {
     | client_message.VendorSale(..)
     | client_message.VendorSellJunk(..)
     | client_message.TradeskillLearn(..)
-    | client_message.CharacterInfoRequest(..) -> Plain
+    | client_message.CharacterInfoRequest(..)
+    | client_message.FriendshipAddRequest(..)
+    | client_message.FriendshipRemoveByIdentity(..)
+    | client_message.FriendshipRemoveByName(..) -> Plain
   }
 }
 

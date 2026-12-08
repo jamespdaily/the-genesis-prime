@@ -52,6 +52,15 @@ import genesis_prime/data/message/dialog_responses_shown.{
 }
 import genesis_prime/data/message/fell_below_floor.{type FellBelowFloor}
 import genesis_prime/data/message/frame_time_report.{type FrameTimeReport}
+import genesis_prime/data/message/friendship_add_request.{
+  type FriendshipAddRequest,
+}
+import genesis_prime/data/message/friendship_remove_by_identity.{
+  type FriendshipRemoveByIdentity,
+}
+import genesis_prime/data/message/friendship_remove_by_name.{
+  type FriendshipRemoveByName,
+}
 import genesis_prime/data/message/game_hello_reply.{type GameHelloReply}
 import genesis_prime/data/message/graphics_report.{type GraphicsReport}
 import genesis_prime/data/message/impact_severity.{type ImpactSeverity}
@@ -178,6 +187,9 @@ pub type ClientMessage {
   VendorBuyback(message: VendorBuyback)
   VendorSellJunk(message: VendorSellJunk)
   TradeskillLearn(message: TradeskillLearn)
+  FriendshipAddRequest(message: FriendshipAddRequest)
+  FriendshipRemoveByIdentity(message: FriendshipRemoveByIdentity)
+  FriendshipRemoveByName(message: FriendshipRemoveByName)
   CharacterInfoRequest(message: CharacterInfoRequest)
 }
 
@@ -339,6 +351,27 @@ pub fn decode(
     0x0167 -> decoded(body, message_id, vendor_sell_junk.decode, VendorSellJunk)
     0x0857 ->
       decoded(body, message_id, tradeskill_learn.decode, TradeskillLearn)
+    0x03B4 ->
+      decoded(
+        body,
+        message_id,
+        friendship_add_request.decode,
+        FriendshipAddRequest,
+      )
+    0x03C1 ->
+      decoded(
+        body,
+        message_id,
+        friendship_remove_by_identity.decode,
+        FriendshipRemoveByIdentity,
+      )
+    0x03C2 ->
+      decoded(
+        body,
+        message_id,
+        friendship_remove_by_name.decode,
+        FriendshipRemoveByName,
+      )
     0x0597 ->
       decoded(
         body,
@@ -429,6 +462,11 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     VendorBuyback(message:) -> vendor_buyback.encode(message)
     VendorSellJunk(message:) -> vendor_sell_junk.encode(message)
     TradeskillLearn(message:) -> tradeskill_learn.encode(message)
+    FriendshipAddRequest(message:) -> friendship_add_request.encode(message)
+    FriendshipRemoveByIdentity(message:) ->
+      friendship_remove_by_identity.encode(message)
+    FriendshipRemoveByName(message:) ->
+      friendship_remove_by_name.encode(message)
     CharacterInfoRequest(message:) -> character_info_request.encode(message)
   }
 }
@@ -510,6 +548,9 @@ pub fn message_id(message: ClientMessage) -> Int {
     VendorBuyback(..) -> vendor_buyback.message_id
     VendorSellJunk(..) -> vendor_sell_junk.message_id
     TradeskillLearn(..) -> tradeskill_learn.message_id
+    FriendshipAddRequest(..) -> friendship_add_request.message_id
+    FriendshipRemoveByIdentity(..) -> friendship_remove_by_identity.message_id
+    FriendshipRemoveByName(..) -> friendship_remove_by_name.message_id
     CharacterInfoRequest(..) -> character_info_request.message_id
   }
 }
@@ -591,6 +632,9 @@ pub fn name(message: ClientMessage) -> String {
     VendorBuyback(..) -> "vendor_buyback"
     VendorSellJunk(..) -> "vendor_sell_junk"
     TradeskillLearn(..) -> "tradeskill_learn"
+    FriendshipAddRequest(..) -> "friendship_add_request"
+    FriendshipRemoveByIdentity(..) -> "friendship_remove_by_identity"
+    FriendshipRemoveByName(..) -> "friendship_remove_by_name"
     CharacterInfoRequest(..) -> "character_info_request"
   }
 }

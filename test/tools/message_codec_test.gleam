@@ -183,10 +183,17 @@ pub fn the_schema_generates_one_module_for_each_message_and_record_and_the_clien
       "src/genesis_prime/data/message/experience_gained.gleam",
       "src/genesis_prime/data/message/fell_below_floor.gleam",
       "src/genesis_prime/data/message/frame_time_report.gleam",
+      "src/genesis_prime/data/message/friendship_add_request.gleam",
+      "src/genesis_prime/data/message/friendship_added.gleam",
       "src/genesis_prime/data/message/friendship_entry.gleam",
       "src/genesis_prime/data/message/friendship_list.gleam",
       "src/genesis_prime/data/message/friendship_presence.gleam",
+      "src/genesis_prime/data/message/friendship_remove_by_identity.gleam",
+      "src/genesis_prime/data/message/friendship_remove_by_name.gleam",
+      "src/genesis_prime/data/message/friendship_removed.gleam",
+      "src/genesis_prime/data/message/friendship_result.gleam",
       "src/genesis_prime/data/message/friendship_status.gleam",
+      "src/genesis_prime/data/message/friendship_type_changed.gleam",
       "src/genesis_prime/data/message/game_hello_reply.gleam",
       "src/genesis_prime/data/message/game_server_handoff.gleam",
       "src/genesis_prime/data/message/generic_error.gleam",
@@ -412,7 +419,7 @@ pub fn the_schema_generates_one_module_for_each_message_and_record_and_the_clien
       "src/genesis_prime/data/message/world_message.gleam",
       "src/genesis_prime/data/message/world_zone_changed.gleam",
     ]
-    as "the schema holds the 13 Milestone 1 messages of the issue and the 2 records inside the realm list, the 21 messages and 5 records of character select and entering the world, the network layer's 3 messages (ping, pong and close notice), the auth server's login refusal 0x63d, the 5 modules of the named values (the disconnect reasons, the create results, the play refusals, the delete results and the rename results), the 6 messages of the player moving that the client sends (0x637, 0x63a, 0xd5, 0x63b, 0xfb and 0xfc) with the union of the 30 movement commands, the 29 records its kinds read (kind 2 is the unit position command of 0x262) and the 2 records of their lists of vectors, the union of the two movement commands the server writes in 0x262 (kinds 2 and 14), the player's dash 0x15c, dash press 0xde and sprint key 0x17e, the account's premium tier 0x97f and entitlements 0x968 with the record of one held entitlement, the account's currency totals 0x966 with the record of one total and one total changed 0x967, the 8 chat messages (0x1c3, 0x1d4, 0x1c2, 0x1c8, 0x1d3, 0x1d9, 0x1bc and 0x1da) with the union of the chat formats the client's reader takes (the 12 types, with the 12 records of their data) and the module of the chat results' named values, the 27 messages of combat core (the press 0x9a, the activate cast 0x97, the ability item 0x111, the ability tiers 0x1a0, the action set 0x19d, a creature's and a ghost's 0x262, the cast messages 0x7fc, 0x7fd, 0x7ff, 0x7f4, 0x7fe and 0x801, the cast taken off units 0x811 and the stack removed 0x813, the threshold messages 0x814 to 0x817, health 0x937 and 0x92f, a stat 0x938 and a float stat 0x935, the properties changed 0x93a, death 0x88c, threat 0x908 and 0x90a, combat 0x89a, the resurrection window 0x1b3 and choice 0x15a, and the combat log 0x247), the tick of a periodic effect 0x7f8, the unit stealth 0x8f5 with the combat log record of type 24, the one of type 18 (an immunity), the one of type 19 (an interrupt) and the one of type 14 (interrupt armor lost), the tether anchor 0x881, the unit's item visuals changed 0x933 (with the item visual record the 0x262's list also holds), the player character's own state 0x25e with the records of its items, reputations, pets and entitlements, with the records and unions inside them, the kind 4 path of the unit's move, the one record of the tail every unit create ends with and the union of a stat's two forms with their two records, and the modules of the named values (the cast results, the combat results and the damage types), the 13 reports and requests the client sends and the server drops (genesis_prime/link/dropped), the quest log 0x35f with the records of its completed, known and active quests and the periodic reset 0x362, the experience gained 0x1ac with the level form of a stat's value, the vendor's window 0x90b with the records of its tab, item and price slot, the buyback list 0xbc, the entry added 0xba with its record and the entry removed 0xbd, the credits' new total 0x919, the reputation change 0x1a5, the learned crafting recipe 0x85f, the tradeskill entry 0x860, the vendor purchase 0xbe, the vendor sale 0x166, the sale of junk 0x167 and the buy back 0xbb and the generic error 0x106, the cast's client-side interaction answer 0x805 with its result values, the bind at a Transmat Terminal (the client's cast 0x98, the server's bind point 0x16d and the 0x262 of a bind point), the Stuck window's recall press 0x831 with the module of its named actions, the spell update 0x17b that makes the Recall frame redraw, the two frames of an in-world move only the server writes (the loading screen shown 0x83c and the control withdrawn 0x639), the friendship list 0x3be with the record of its entry, the player's own account status 0x3a6 and the module of the presence states, the character info request 0x597 with its short answer 0x598 and full answer 0x599, the achievement list 0xae with the record of its entry, and the client message module that decodes every message the client sends by its number"
+    as "the schema holds the 13 Milestone 1 messages of the issue and the 2 records inside the realm list, the 21 messages and 5 records of character select and entering the world, the network layer's 3 messages (ping, pong and close notice), the auth server's login refusal 0x63d, the 5 modules of the named values (the disconnect reasons, the create results, the play refusals, the delete results and the rename results), the 6 messages of the player moving that the client sends (0x637, 0x63a, 0xd5, 0x63b, 0xfb and 0xfc) with the union of the 30 movement commands, the 29 records its kinds read (kind 2 is the unit position command of 0x262) and the 2 records of their lists of vectors, the union of the two movement commands the server writes in 0x262 (kinds 2 and 14), the player's dash 0x15c, dash press 0xde and sprint key 0x17e, the account's premium tier 0x97f and entitlements 0x968 with the record of one held entitlement, the account's currency totals 0x966 with the record of one total and one total changed 0x967, the 8 chat messages (0x1c3, 0x1d4, 0x1c2, 0x1c8, 0x1d3, 0x1d9, 0x1bc and 0x1da) with the union of the chat formats the client's reader takes (the 12 types, with the 12 records of their data) and the module of the chat results' named values, the 27 messages of combat core (the press 0x9a, the activate cast 0x97, the ability item 0x111, the ability tiers 0x1a0, the action set 0x19d, a creature's and a ghost's 0x262, the cast messages 0x7fc, 0x7fd, 0x7ff, 0x7f4, 0x7fe and 0x801, the cast taken off units 0x811 and the stack removed 0x813, the threshold messages 0x814 to 0x817, health 0x937 and 0x92f, a stat 0x938 and a float stat 0x935, the properties changed 0x93a, death 0x88c, threat 0x908 and 0x90a, combat 0x89a, the resurrection window 0x1b3 and choice 0x15a, and the combat log 0x247), the tick of a periodic effect 0x7f8, the unit stealth 0x8f5 with the combat log record of type 24, the one of type 18 (an immunity), the one of type 19 (an interrupt) and the one of type 14 (interrupt armor lost), the tether anchor 0x881, the unit's item visuals changed 0x933 (with the item visual record the 0x262's list also holds), the player character's own state 0x25e with the records of its items, reputations, pets and entitlements, with the records and unions inside them, the kind 4 path of the unit's move, the one record of the tail every unit create ends with and the union of a stat's two forms with their two records, and the modules of the named values (the cast results, the combat results and the damage types), the 13 reports and requests the client sends and the server drops (genesis_prime/link/dropped), the quest log 0x35f with the records of its completed, known and active quests and the periodic reset 0x362, the experience gained 0x1ac with the level form of a stat's value, the vendor's window 0x90b with the records of its tab, item and price slot, the buyback list 0xbc, the entry added 0xba with its record and the entry removed 0xbd, the credits' new total 0x919, the reputation change 0x1a5, the learned crafting recipe 0x85f, the tradeskill entry 0x860, the vendor purchase 0xbe, the vendor sale 0x166, the sale of junk 0x167 and the buy back 0xbb and the generic error 0x106, the cast's client-side interaction answer 0x805 with its result values, the bind at a Transmat Terminal (the client's cast 0x98, the server's bind point 0x16d and the 0x262 of a bind point), the Stuck window's recall press 0x831 with the module of its named actions, the spell update 0x17b that makes the Recall frame redraw, the two frames of an in-world move only the server writes (the loading screen shown 0x83c and the control withdrawn 0x639), the friendship list 0x3be with the record of its entry, the player's own account status 0x3a6 and the module of the presence states, the 3 friendship messages the client sends to add and remove an entry (0x3b4, 0x3c1 and 0x3c2) and the 4 the server sends to add one, remove one, answer a request and change an entry's type (0x3b5 with the entry record of the list, 0x3c3, 0x3c4 and 0x3cb), the character info request 0x597 with its short answer 0x598 and full answer 0x599, the achievement list 0xae with the record of its entry, and the client message module that decodes every message the client sends by its number"
 }
 
 pub fn the_committed_codec_is_what_the_schema_generates_test() -> Nil {
@@ -423,56 +430,71 @@ pub fn the_committed_codec_is_what_the_schema_generates_test() -> Nil {
 
 pub fn generated_codecs_are_current_and_fact_records_name_the_three_messages_test() -> Nil {
   use <- owned_test.run(10_000)
+  assert_codecs_current_and_facts_named([
+    #(0x0597, "character_info_request", message_schema.ClientToServer),
+    #(0x0598, "character_info_short_answer", message_schema.ServerToClient),
+    #(0x0599, "character_info_full_answer", message_schema.ServerToClient),
+  ])
+}
+
+pub fn generated_codecs_are_current_and_fact_records_name_the_seven_messages_test() -> Nil {
+  use <- owned_test.run(10_000)
+  assert_codecs_current_and_facts_named([
+    #(0x03B4, "friendship_add_request", message_schema.ClientToServer),
+    #(0x03C1, "friendship_remove_by_identity", message_schema.ClientToServer),
+    #(0x03C2, "friendship_remove_by_name", message_schema.ClientToServer),
+    #(0x03B5, "friendship_added", message_schema.ServerToClient),
+    #(0x03C3, "friendship_removed", message_schema.ServerToClient),
+    #(0x03C4, "friendship_result", message_schema.ServerToClient),
+    #(0x03CB, "friendship_type_changed", message_schema.ServerToClient),
+  ])
+}
+
+/// Checks that the committed codec is the generator's output, and that each expected message has
+/// its entry in the schema (its name, the way it travels and its fields) with evidence keys that
+/// are records of the fact file.
+fn assert_codecs_current_and_facts_named(
+  expected expected: List(#(Int, String, message_schema.Direction)),
+) -> Nil {
   assert message_generator.mismatches(generated(), committed()) == []
     as "CLAUDE.md: the codec is generated and never edited by hand; run `gleam run -m tools/generate_messages`"
   let assert Ok(text) = simplifile.read(message_generator.schema_path)
     as "the schema file reads"
   let assert Ok(schema) = message_schema.parse(text)
     as "the schema file is a schema"
-  list.each(
-    [
-      #(0x0597, "character_info_request", message_schema.ClientToServer),
-      #(0x0598, "character_info_short_answer", message_schema.ServerToClient),
-      #(0x0599, "character_info_full_answer", message_schema.ServerToClient),
-    ],
-    fn(expected) {
-      let #(id, name, direction) = expected
-      let label = name <> " (0x" <> int.to_base16(id) <> ")"
-      let assert Ok(message) =
-        list.find(schema.messages, fn(message) { message.id == id })
-        as { "the schema holds an entry for " <> label }
-      assert message.name == name as { label <> " has this name" }
-      assert message.direction == direction
-        as { label <> " travels the way the client's code shows" }
-      assert fact_file.statement(record: message.evidence)
-        |> result.is_ok
-        as { label <> ": its evidence key is a record of the fact file" }
-      assert message.fields != [] as { label <> " has fields" }
-      list.each(message.fields, fn(field) {
-        let field_label = label <> " field " <> field.name
-        let assert Some(evidence) = field.evidence
-          as { field_label <> " names its evidence" }
-        assert fact_file.statement(record: evidence) |> result.is_ok
-          as {
-            field_label <> ": its evidence key is a record of the fact file"
-          }
-        let assert Some(named_by) = field.named_by
-          as { field_label <> " names the record that says what it is" }
-        assert fact_file.statement(record: named_by) |> result.is_ok
-          as {
-            field_label <> ": its named_by key is a record of the fact file"
-          }
-      })
-      let generated_file = file_named(generated(), name <> ".gleam")
-      assert file_named(committed(), name <> ".gleam") == generated_file
-        as { label <> ": the committed codec is the generator's output" }
-      assert string.starts_with(
-        generated_file.text,
-        message_generator.generated_marker,
-      )
-        as { label <> ": the codec carries the generated marker" }
-    },
-  )
+  list.each(expected, fn(expected) {
+    let #(id, name, direction) = expected
+    let label = name <> " (0x" <> int.to_base16(id) <> ")"
+    let assert Ok(message) =
+      list.find(schema.messages, fn(message) { message.id == id })
+      as { "the schema holds an entry for " <> label }
+    assert message.name == name as { label <> " has this name" }
+    assert message.direction == direction
+      as { label <> " travels the way the client's code shows" }
+    assert fact_file.statement(record: message.evidence)
+      |> result.is_ok
+      as { label <> ": its evidence key is a record of the fact file" }
+    assert message.fields != [] as { label <> " has fields" }
+    list.each(message.fields, fn(field) {
+      let field_label = label <> " field " <> field.name
+      let assert Some(evidence) = field.evidence
+        as { field_label <> " names its evidence" }
+      assert fact_file.statement(record: evidence) |> result.is_ok
+        as { field_label <> ": its evidence key is a record of the fact file" }
+      let assert Some(named_by) = field.named_by
+        as { field_label <> " names the record that says what it is" }
+      assert fact_file.statement(record: named_by) |> result.is_ok
+        as { field_label <> ": its named_by key is a record of the fact file" }
+    })
+    let generated_file = file_named(generated(), name <> ".gleam")
+    assert file_named(committed(), name <> ".gleam") == generated_file
+      as { label <> ": the committed codec is the generator's output" }
+    assert string.starts_with(
+      generated_file.text,
+      message_generator.generated_marker,
+    )
+      as { label <> ": the codec carries the generated marker" }
+  })
 }
 
 pub fn a_planted_hand_edit_to_a_generated_file_is_a_mismatch_test() -> Nil {
