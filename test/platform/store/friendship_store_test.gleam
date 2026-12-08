@@ -471,6 +471,64 @@ pub fn friendship_store_add_refused_test() -> Nil {
   account_store_support.stop(store)
 }
 
+/// The type column is a smallint, and the driver keeps the low 16 bits of a larger integer
+/// without an error: 65537 would be stored as 1 and 65539 as 3, kinds the client names. A type
+/// the client does not name is refused, whatever its low bits.
+pub fn friendship_store_add_type_beyond_16_bits_is_refused_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let Cast(store:, account:, mine:, theirs:, mine_epoch: epoch, ..) = cast()
+  let assert FriendshipRefused(_) =
+    add(
+      store:,
+      account:,
+      owner: mine,
+      epoch:,
+      other: theirs,
+      friendship_type: 65_537,
+      note: "",
+    )
+    as "an add of a type beyond 16 bits is refused, not stored as the kind its low bits name"
+  assert account_store_support.friendships_of(
+      pool: store.pool,
+      character_id: mine,
+    )
+    == []
+    as "and no row is left"
+  account_store_support.stop(store)
+}
+
+pub fn friendship_store_retype_type_beyond_16_bits_is_refused_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let Cast(store:, account:, mine:, theirs:, mine_epoch: epoch, ..) = cast()
+  let friendship_id =
+    added(
+      store:,
+      account:,
+      owner: mine,
+      epoch:,
+      other: theirs,
+      friendship_type: ignore,
+      note: "",
+    )
+  let assert FriendshipRefused(_) =
+    retype(
+      store:,
+      account:,
+      owner: mine,
+      epoch:,
+      friendship_id:,
+      friendship_type: 65_539,
+    )
+    as "a retype to a type beyond 16 bits is refused, not stored as the kind its low bits name"
+  assert list.map(
+      account_store_support.friendships_of(pool: store.pool, character_id: mine),
+      fn(row) { row.friendship_type },
+    )
+    == [ignore]
+    as "and the type stays as it was"
+  account_store_support.stop(store)
+}
+
 pub fn friendship_store_retype_test() -> Nil {
   use <- owned_test.run(60_000)
   let Cast(store:, account:, mine:, theirs:, mine_epoch: epoch, ..) = cast()
