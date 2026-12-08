@@ -74,15 +74,6 @@ fn kill_of(creature creature: Int) -> Event {
   )
 }
 
-fn use_of(creature creature: Int) -> Event {
-  objective_event.Used(
-    target: quest_support.unit_of(creature:),
-    checklist_index: 0,
-    unit: quest_support.unit_ref(unit_id: 11),
-    by_item: False,
-  )
-}
-
 /// The view of a log holding the quest accepted, every objective before `index` done.
 fn open_at(quest_id quest_id: Int, index index: Int) -> QuestView {
   quest_log.view(log: quest_support.logged(
@@ -222,7 +213,16 @@ pub fn a_kill_outside_the_reward_pane_gives_nothing_test() -> Nil {
     == []
     as "a kill is no use: a linked creature's kill gives nothing"
   // A use of a pane creature is no kill: the pane gives on a kill only.
-  assert owed(view: eight, items: [], event: use_of(creature: 13_120)) == []
+  assert owed(
+      view: eight,
+      items: [],
+      event: quest_support.a_use_event(
+        creature: 13_120,
+        spawn: 11,
+        by_item: False,
+      ),
+    )
+    == []
     as "a use of the pane's creature gives nothing"
 }
 
@@ -230,12 +230,25 @@ pub fn a_use_of_a_linked_creature_gives_one_item_test() -> Nil {
   use <- owned_test.run(60_000)
   // The questAnimStateId link: Creature2 9066 serves objective 0 of quest 3089.
   let anim = open_at(quest_id: 3089, index: 0)
-  assert owed(view: anim, items: [], event: use_of(creature: 9066)) == [5966]
+  assert owed(
+      view: anim,
+      items: [],
+      event: quest_support.a_use_event(
+        creature: 9066,
+        spawn: 11,
+        by_item: False,
+      ),
+    )
+    == [5966]
     as "a use of the creature linked by questAnim gives 1 of item 5966"
   assert owed(
       view: anim,
       items: held(item2: 5966, count: 1),
-      event: use_of(creature: 9066),
+      event: quest_support.a_use_event(
+        creature: 9066,
+        spawn: 11,
+        by_item: False,
+      ),
     )
     == []
     as "the count 1 is held: nothing"
@@ -243,16 +256,39 @@ pub fn a_use_of_a_linked_creature_gives_one_item_test() -> Nil {
   // (type 43 on quest 4070's objective 0) and cast Spell4 25513.
   let spell = open_at(quest_id: 4070, index: 0)
   list.each([14_395, 14_402], fn(creature) {
-    assert owed(view: spell, items: [], event: use_of(creature:)) == [7234]
+    assert owed(
+        view: spell,
+        items: [],
+        event: quest_support.a_use_event(creature:, spawn: 11, by_item: False),
+      )
+      == [7234]
       as "a use of a creature the prerequisite links gives 1 of item 7234"
   })
   // A creature linked to another objective gives nothing here.
-  assert owed(view: spell, items: [], event: use_of(creature: 9066)) == []
+  assert owed(
+      view: spell,
+      items: [],
+      event: quest_support.a_use_event(
+        creature: 9066,
+        spawn: 11,
+        by_item: False,
+      ),
+    )
+    == []
     as "a creature linked to quest 3089 gives nothing to quest 4070's objective"
   // A type 5 link keeps its count and gives no item: Creature2 14395 is also asked of no
   // type 4 objective of quest 3777.
   let five = open_at(quest_id: 3777, index: 1)
-  assert owed(view: five, items: [], event: use_of(creature: 13_120)) == []
+  assert owed(
+      view: five,
+      items: [],
+      event: quest_support.a_use_event(
+        creature: 13_120,
+        spawn: 11,
+        by_item: False,
+      ),
+    )
+    == []
     as "a type 5 objective of the pane gives no item to a use: only a type 4 does"
   // A use by an item is no use of the creature.
   assert owed(

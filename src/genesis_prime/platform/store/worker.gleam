@@ -100,8 +100,8 @@ import genesis_prime/platform/store/store.{
   QuestLogRefused, ReadInfo, RemoveFriendship, RenameCharacter, Renamed,
   RetypeFriendship, Rival, SaveAchievements, SaveBindPoint, SavePlace,
   SaveRefused, SaveTradeskills, SchematicRefused, Schematics, Select,
-  SellToVendor, SetCurrency, SpendItem, SplitItem, Tradeskills,
-  TradeskillsAlreadyStored, TradeskillsNotHeld, TradeskillsRefused,
+  SellToVendor, SetAccountCurrency, SetCurrency, SpendItem, SplitItem,
+  Tradeskills, TradeskillsAlreadyStored, TradeskillsNotHeld, TradeskillsRefused,
   TradeskillsSaved, TurnInQuest, TurnedIn, Unavailable, UnsetItem, UsedSpawn,
   World,
 }
@@ -970,6 +970,23 @@ fn items(
         after:,
         sold:,
       )
+    SetAccountCurrency(
+      account_id:,
+      character_id:,
+      session_epoch:,
+      account_currency_type_id:,
+      held:,
+      after:,
+    ) ->
+      set_account_currency(
+        pool:,
+        account_id:,
+        character_id:,
+        session_epoch:,
+        account_currency_type_id:,
+        held:,
+        after:,
+      )
     SetCurrency(
       account_id:,
       character_id:,
@@ -1370,6 +1387,39 @@ fn set_currency(
   |> items_answer(saved: fn(rows) {
     let assert [first, ..] = rows as "the statement returns a row or none"
     CurrencySet(amount: first.amount)
+  })
+}
+
+/// An account currency set: set_account_currency.sql, answered with `CurrencySet` and the
+/// total the account holds of the currency after, when it set the currency to `after` for the
+/// held total.
+fn set_account_currency(
+  pool pool: pog.Connection,
+  account_id account_id: store.AccountId,
+  character_id character_id: store.CharacterId,
+  session_epoch session_epoch: store.SessionEpoch,
+  account_currency_type_id account_currency_type_id: Int,
+  held held: Int,
+  after after: Int,
+) -> Result(ItemsAnswer, Nil) {
+  let AccountId(account_id) = account_id
+  let character_id = store.character_id_number(character_id)
+  locked(pool:, account_id:, character_id:, statement: fn(connection) {
+    sql.set_account_currency(
+      connection,
+      character_id,
+      account_id,
+      store.session_epoch_number(session_epoch),
+      account_currency_type_id,
+      held,
+      after,
+    )
+  })
+  |> items_answer(saved: fn(rows) {
+    case rows {
+      [first, ..] -> CurrencySet(amount: first.amount)
+      [] -> ItemsNotSaved
+    }
   })
 }
 

@@ -25,7 +25,7 @@
 ////           ToUnit(Copy(Quests)) when the view or the buttons changed, ToUnit(Release(unit))
 ////   Forwarded(seq, Quest | QuestTurnedIn | Interaction, facts) ─▶ the quest, turn-in or talk rule
 ////   Forwarded(seq, Inventory | Purchase | BuyBack | Sale, facts), Expiring(facts), ItemsGiven,
-////   CurrencySet ─▶ refused: Settled; accepted: Ask(MovingItem | Buying | Selling | Granting);
+////   CurrencySet, AccountCurrencySet ─▶ refused: Settled; accepted: Ask(MovingItem | Buying | Selling | Granting);
 ////        Answered(ItemsSaved ...) ─▶ Copy(Items, before: the answer's frames), the objectives
 ////        the items open, Copy(Gear) when the worn items give other gear, the expiry timer's moves
 ////   Spend(from, ref, item, facts, teaches) ─▶ Ask(Spending) (one store request: the spend and
@@ -55,15 +55,20 @@
 ////   the rest as copies (genesis_prime/unit/player/copies).
 //// - **Every effect is an `Out` in the order made**; the host carries each out at once and
 ////   takes the unit's `Applied` before the next input.
-//// - **A kill's achievements** are owed here too, and no process waits for them: the creature a
-////   kill's credit names is queued (`State.achievements_owed`), and the end of the input takes
+//// - **The achievements of a kill, a zone and a use** are owed here too, and no process waits
+////   for them: the creature a kill's credit names, the zone a report names with the zones above
+////   it (`top_zone.chain`), and the creature a use of its own counts are queued
+////   (`State.achievements_owed`), each only when a slot names it, and the end of the input takes
 ////   the queue after the quests and before the drops, when no ask is out and no draw is being
-////   answered (`Completing`). The tick is one batch for every creature owed against the entries
+////   answered (`Completing`). The tick is one batch for every subject owed against the entries
 ////   held (`achievement_earn.earned_by`); a batch that changes nothing goes on to the drops, and
 ////   a change asks the store to save the entries (`SavingAchievements`), whose answer sets the
-////   held list and sends one 0x00AF (`achievement_book.update_frames`). A kill earns a type 5
-////   achievement for the player whose blow the credit names only, a marked guess; the
-////   completion's time is the draining input's FILETIME.
+////   held list and sends one 0x00AF (`achievement_book.update_frames`). Marked guesses: a kill
+////   earns a type 5 achievement for the player whose blow the credit names only; a zone report
+////   earns a type 8 one for the zone and each zone above it; a use earns a type 16 one only
+////   when the player's own use of the creature made it, never a use by an item, and never the
+////   quest advance that carries a use. The completion's time is
+////   the draining input's FILETIME.
 //// - **A kill's drop** is decided here, at the character that takes the kill, and no process
 ////   waits for it: a creature with a list owes the killer one pick of it for each item a kill
 ////   drops (`State.loot_owed`), and the end of the input starts the first when nothing else
@@ -90,6 +95,7 @@
 import genesis_prime/character/ability/ability_book_frame
 import genesis_prime/character/ability/ability_points
 import genesis_prime/character/ability/limited_action_set
+import genesis_prime/character/account_currency
 import genesis_prime/character/achievement_earn
 import genesis_prime/character/barrier.{type Release, type Wait, Settled, Wait}
 import genesis_prime/character/character.{type State, State}
@@ -362,6 +368,7 @@ fn sent_by(
     | character_message.Expiring(..)
     | character_message.ItemsGiven(..)
     | character_message.CurrencySet(..)
+    | character_message.AccountCurrencySet(..)
     | character_message.Settle
     | character_message.PathExperienceAdd(..)
     | character_message.Credited(..)
@@ -401,6 +408,8 @@ fn taken(
       given(state:, rules:, now:, facts:, item2_id:, count:, logged_as:)
     character_message.CurrencySet(currency_type_id:, amount:) ->
       currency_chosen(state:, rules:, currency_type_id:, amount:)
+    character_message.AccountCurrencySet(account_currency_type_id:, total:) ->
+      account_currency_chosen(state:, rules:, account_currency_type_id:, total:)
     character_message.Settle -> settle_chosen(state:, rules:)
     character_message.PathExperienceAdd(amount:) ->
       path_gain_chosen(state:, rules:, amount:)
@@ -1690,7 +1699,10 @@ fn event_taken(
       let #(state, told) = counted_by(state:, rules:, now:, facts:, event:)
       let state = loot_owed_by(state:, rules:, credit:)
       let state = collect_owed_by(state:, rules:, log: before, event:)
-      let state = achievements_owed_by(state:, rules:, credit:)
+      let state =
+        achievements_owed_by(state:, rules:, subjects: [
+          achievement_earn.Creature(credit.creature_id.value),
+        ])
       gained(
         state:,
         rules:,
@@ -1712,6 +1724,12 @@ fn event_taken(
       let #(state, told) =
         counted_by(state:, rules:, now:, facts:, event: counted)
       let state = collect_owed_by(state:, rules:, log: before, event: counted)
+      let state =
+        achievements_owed_by(
+          state:,
+          rules:,
+          subjects: used_creatures(event: counted),
+        )
       event_outs(state:, told:)
     }
     character_message.Advanced(advances:, with:) -> {
@@ -1738,7 +1756,11 @@ fn event_taken(
           world_zone_id:,
           top_zones: top_zone.top_zones(rules.tables),
         )
-      chat_decided(state:, chat:, effects:)
+      chat_decided(
+        state: zones_owed_by(state:, rules:, world_zone_id:),
+        chat:,
+        effects:,
+      )
     }
     character_message.TerrainReady(world_zone_id:) -> {
       let #(chat, effects) =
@@ -1747,7 +1769,11 @@ fn event_taken(
           world_zone_id:,
           top_zones: top_zone.top_zones(rules.tables),
         )
-      chat_decided(state:, chat:, effects:)
+      chat_decided(
+        state: zones_owed_by(state:, rules:, world_zone_id:),
+        chat:,
+        effects:,
+      )
     }
   }
 }
@@ -2554,23 +2580,52 @@ fn collect_owed_by(
   )
 }
 
-/// The creature a kill's credit names, queued behind the subjects owed already when a type 5 slot
-/// names it: the achievements whose slots name it are ticked at the end of the input
-/// (`achievements_started`), as an ask is not the unit's event's to make. A creature no slot names
-/// owes nothing, so its kill fires no completion. Only the player the credit names is owed it.
+/// The subjects an event names, queued behind those owed already, each only when a slot names it:
+/// the achievements whose slots name them are ticked at the end of the input
+/// (`achievements_started`), as an ask is not the unit's event's to make. A subject no slot names
+/// owes nothing, so an event that names only those fires no completion.
 fn achievements_owed_by(
   state state: State,
   rules rules: Rules,
-  credit credit: Credit,
+  subjects subjects: List(achievement_earn.Subject),
 ) -> State {
-  let subject = achievement_earn.Creature(credit.creature_id.value)
-  case achievement_earn.slots_of(tables: rules.tables, subject:) {
-    [] -> state
-    _ ->
-      State(
-        ..state,
-        achievements_owed: list.append(state.achievements_owed, [subject]),
-      )
+  let named =
+    list.filter(subjects, fn(subject) {
+      achievement_earn.slots_of(tables: rules.tables, subject:) != []
+    })
+  State(..state, achievements_owed: list.append(state.achievements_owed, named))
+}
+
+/// The zones a report of the zone owes: the zone and each zone above it, up to its top zone
+/// (`top_zone.chain`), none for a zone the WorldZone table holds no row of, such as zone 0.
+fn zones_owed_by(
+  state state: State,
+  rules rules: Rules,
+  world_zone_id world_zone_id: Int,
+) -> State {
+  achievements_owed_by(
+    state:,
+    rules:,
+    subjects: list.map(
+      top_zone.chain(tables: rules.tables, world_zone_id:),
+      achievement_earn.Zone,
+    ),
+  )
+}
+
+/// The creature a use of the player's own owes: the one the player's own use of it (a click)
+/// made. A use by an item's spell is not the use of the creature, and no other event is one.
+fn used_creatures(
+  event event: objective_event.Event,
+) -> List(achievement_earn.Subject) {
+  case event {
+    objective_event.Used(target:, by_item: False, ..) -> [
+      achievement_earn.UsedCreature(target.creature_id.value),
+    ]
+    objective_event.Used(by_item: True, ..)
+    | objective_event.TalkedTo(..)
+    | objective_event.Killed(..)
+    | objective_event.Cast(..) -> []
   }
 }
 
@@ -3621,26 +3676,70 @@ fn currency_chosen(
   amount amount: Int,
 ) -> #(State, List(Out)) {
   let held = currency.held(currencies: state.currencies, currency_type_id:)
-  let kind =
-    character_ask.Granting(grant: dev_command.Grant(currency_type_id:, held:))
+  grant_asked(
+    state:,
+    grant: dev_command.Grant(currency_type_id:, held:),
+    amount:,
+    request: store.SetCurrency(
+      account_id: rules.account_id,
+      character_id: state.character_id,
+      session_epoch: state.saves.session_epoch,
+      currency_type_id:,
+      held:,
+      after: amount,
+    ),
+  )
+}
+
+/// A development command's `!currency account`: the info line, then the store is asked to set
+/// the account's total, with the total the snapshot holds as the fence. The snapshot takes the
+/// new total only from the answer (`grant_answered`).
+fn account_currency_chosen(
+  state state: State,
+  rules rules: Rules,
+  account_currency_type_id account_currency_type_id: Int,
+  total total: Int,
+) -> #(State, List(Out)) {
+  let held =
+    account_currency.held(
+      account_currencies: state.account_currencies,
+      account_currency_type_id:,
+    )
+  grant_asked(
+    state:,
+    grant: dev_command.AccountGrant(account_currency_type_id:, held:),
+    amount: total,
+    request: store.SetAccountCurrency(
+      account_id: rules.account_id,
+      character_id: state.character_id,
+      session_epoch: state.saves.session_epoch,
+      account_currency_type_id:,
+      held:,
+      after: total,
+    ),
+  )
+}
+
+/// The ask both currency commands make: the info line with the command's name, the total it
+/// asks for and the total held, then the store is asked with that held total as the fence.
+fn grant_asked(
+  state state: State,
+  grant grant: dev_command.Grant,
+  amount amount: Int,
+  request request: store.ItemsRequest,
+) -> #(State, List(Out)) {
+  let held = grant.held
   let #(state, asked) =
     asks_store(
       state:,
-      request: store.Items(store.SetCurrency(
-        account_id: rules.account_id,
-        character_id: state.character_id,
-        session_epoch: state.saves.session_epoch,
-        currency_type_id:,
-        held:,
-        after: amount,
-      )),
-      kind:,
+      request: store.Items(request),
+      kind: character_ask.Granting(grant:),
     )
   #(state, [
     Log(
       level: LogInfo,
-      text: "dev command !currency "
-        <> int.to_string(currency_type_id)
+      text: "dev command "
+        <> dev_command.named(grant:)
         <> " "
         <> int.to_string(amount)
         <> ": held "
@@ -4322,16 +4421,21 @@ fn sale_answered(
   )
 }
 
-/// The store answered the currency total a development command set: the total the answer holds,
-/// the client's frames and one system line; or the failure logged and one system line with
-/// nothing changed. Any other answer is none a currency set asked for.
+/// The store answered the currency total a development command set, a character's or an
+/// account's: the total the answer holds, the client's frames and one system line; or the
+/// failure logged and one system line with nothing changed. Any other answer is none a
+/// currency set asked for.
 fn grant_answered(
   state state: State,
   rules rules: Rules,
   grant grant: dev_command.Grant,
   answer answer: store.ItemsAnswer,
 ) -> #(State, List(Out)) {
-  let named = "!currency " <> int.to_string(grant.currency_type_id)
+  let named = dev_command.named(grant:)
+  let whose = case grant {
+    dev_command.Grant(..) -> "the character's total"
+    dev_command.AccountGrant(..) -> "the account's total"
+  }
   let not_set = fn(level, because) {
     let #(state, written) =
       writing(state:, frames: [
@@ -4343,55 +4447,29 @@ fn grant_answered(
     ])
   }
   case answer {
-    store.CurrencySet(amount:) -> {
-      let state =
-        State(
-          ..state,
-          currencies: currency.with_amount(
-            currencies: state.currencies,
-            currency_type_id: grant.currency_type_id,
-            total: amount,
-          ),
-        )
-      case
-        currency_type.get(
-          tables: rules.tables,
-          id: CurrencyTypeId(grant.currency_type_id),
-        )
-      {
-        // The command's check requires the type's CurrencyType row.
-        Error(Nil) -> #(state, [
-          Ends(
-            level: LogError,
-            text: "dev command "
-              <> named
-              <> ": the CurrencyType row of the type is missing",
-          ),
-        ])
-        Ok(row) ->
-          writing(
+    store.CurrencySet(amount:) ->
+      case grant {
+        dev_command.Grant(currency_type_id:, held:) ->
+          currency_set_answered(
             state:,
-            frames: list.append(
-              currency.total_frames(
-                currency_type_id: grant.currency_type_id,
-                before: grant.held,
-                total: amount,
-              ),
-              [
-                chat.system_line_frame(
-                  text: string.lowercase(row.description)
-                  <> " "
-                  <> int.to_string(amount),
-                ),
-              ],
-            ),
+            rules:,
+            named:,
+            currency_type_id:,
+            held:,
+            amount:,
+          )
+        dev_command.AccountGrant(account_currency_type_id:, ..) ->
+          account_currency_set_answered(
+            state:,
+            account_currency_type_id:,
+            total: amount,
           )
       }
-    }
     store.ItemsNotSaved ->
       not_set(
         LogWarning,
-        "the character's total is not the one the connection held, or another login holds the character; nothing changed",
+        whose
+          <> " is not the one the connection held, or another login holds the character; nothing changed",
       )
     store.SaveRefused(constraint:) ->
       not_set(
@@ -4407,11 +4485,91 @@ fn grant_answered(
     | store.TurnedIn(..) -> #(state, [
       Ends(
         level: LogError,
-        text: "dev command !currency "
-          <> int.to_string(grant.currency_type_id)
+        text: "dev command "
+          <> named
           <> ": the answer is none a currency set asked for",
       ),
     ])
+  }
+}
+
+/// The account currency `account_currency_type_id` the store set to `total`: the snapshot
+/// holds it, the client is sent the 0x0967 and one system line. The 0x0967 alone moves the
+/// client's total, so no 0xDD goes with it.
+fn account_currency_set_answered(
+  state state: State,
+  account_currency_type_id account_currency_type_id: Int,
+  total total: Int,
+) -> #(State, List(Out)) {
+  let state =
+    State(
+      ..state,
+      account_currencies: account_currency.saved(
+        account_currencies: state.account_currencies,
+        totals: [
+          store.HeldAccountCurrency(account_currency_type_id:, amount: total),
+        ],
+      ),
+    )
+  writing(state:, frames: [
+    account_currency.total_frame(account_currency_type_id:, total:),
+    chat.system_line_frame(
+      text: "account currency "
+      <> int.to_string(account_currency_type_id)
+      <> " is now "
+      <> int.to_string(total),
+    ),
+  ])
+}
+
+/// The character currency `currency_type_id` the store set to `amount`: the total held, the
+/// client's frames and one system line.
+fn currency_set_answered(
+  state state: State,
+  rules rules: Rules,
+  named named: String,
+  currency_type_id currency_type_id: Int,
+  held held: Int,
+  amount amount: Int,
+) -> #(State, List(Out)) {
+  let state =
+    State(
+      ..state,
+      currencies: currency.with_amount(
+        currencies: state.currencies,
+        currency_type_id:,
+        total: amount,
+      ),
+    )
+  case
+    currency_type.get(
+      tables: rules.tables,
+      id: CurrencyTypeId(currency_type_id),
+    )
+  {
+    // The command's check requires the type's CurrencyType row.
+    Error(Nil) -> #(state, [
+      Ends(
+        level: LogError,
+        text: "dev command "
+          <> named
+          <> ": the CurrencyType row of the type is missing",
+      ),
+    ])
+    Ok(row) ->
+      writing(
+        state:,
+        frames: list.append(
+          currency.total_frames(currency_type_id:, before: held, total: amount),
+          [
+            chat.system_line_frame(
+              text: string.lowercase(row.description)
+              <> " "
+              <> int.to_string(amount),
+            ),
+          ],
+        ),
+      )
   }
 }
 

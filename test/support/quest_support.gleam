@@ -463,6 +463,22 @@ pub fn unit_of(creature creature: Int) -> target_group.Unit {
   )
 }
 
+/// The event the unit tells the character when it counts the player's use of the creature
+/// Creature2 `creature`, the object of the spawn `spawn`: by the creature's own activate spell, or
+/// by an item's spell when `by_item`.
+pub fn a_use_event(
+  creature creature: Int,
+  spawn spawn: Int,
+  by_item by_item: Bool,
+) -> objective_event.Event {
+  objective_event.Used(
+    target: unit_of(creature:),
+    checklist_index: 0,
+    unit: unit_ref(unit_id: spawn),
+    by_item:,
+  )
+}
+
 /// The items a player who did the quest's collect (type 4) and make (type 33) objectives
 /// holds: each objective's item, in its count, in the bags. The rule counts these
 /// objectives from the held items at every settle, so the done bits mean nothing without

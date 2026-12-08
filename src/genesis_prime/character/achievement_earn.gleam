@@ -1,26 +1,33 @@
-//// The rule that ticks the checklists of quests (type 6) and of creatures (type 5) that events
-//// name.
+//// The rule that ticks the checklists of quests (type 6), of creatures killed (type 5), of zones
+//// entered (type 8) and of creatures used (type 16) that events name.
 ////
 //// ```
-//// events (a completed quest, a killed creature) ─▶ their slots (by-subject index) ─▶
+//// events (a completed quest, a killed creature, a zone entered, a creature used) ─▶
+////    their slots (by-subject index) ─▶
 ////    per achievement, in ascending id, once for the whole batch:
 ////       skip a guild row, a complete entry, a slot already set
 ////       gate: Achievement.prerequisiteId, prerequisiteIdServer, the slot's own
 ////       tick the bits; every named slot set ─▶ the entry is complete, with the time
 //// ```
 ////
-//// - **A slot** is an AchievementChecklist row of a type 5 or type 6 achievement with a bit below
-////   32, an objectId that is not 0 and the first row of a bit, as the client builds them
-////   (`BuildAchievementRecords` `0x1406431b0`: both types are class 1, and only class 5 keeps
-////   objectId 0), and named as the client names it (`NameAchievementChecklistSlot`
-////   `0x14048c100`): a type 5 slot names the Creature2 row of its objectId, so a number no
-////   Creature2 row holds names none; a type 6 slot names its objectId. The number of named slots
-////   is the needed count of the row (`0x14048c320`); the value column is not read.
-//// - **What names a slot** is a subject: a quest or a creature. The tables number the two apart,
-////   so a creature numbered as a quest names no type 6 slot, nor the quest a type 5 slot.
-//// - **That a kill ticks a type 5 slot** is a guess of this server: the client holds no rule for
-////   what raises a checklist's progress (bezgelor's `kill_creature` in `achievement_types.ex` is
-////   the lead). The rule takes the creatures as given; the caller decides which event is one.
+//// - **A slot** is an AchievementChecklist row of a type 5, 6, 8 or 16 achievement with a bit
+////   below 32, an objectId that is not 0 and the first row of a bit, as the client builds them
+////   (`BuildAchievementRecords` `0x1406431b0`: the four types are class 1 by
+////   `ClassifyAchievementType` `0x1406428d0`, and only class 5 keeps objectId 0), and named as the
+////   client names it (`NameAchievementChecklistSlot` `0x14048c100`): a type 5 or type 16 slot names
+////   the Creature2 row of its objectId, so a number no Creature2 row holds names none; a type 8
+////   slot names the WorldZone row of its objectId, so a number no WorldZone row holds names none;
+////   a type 6 slot names its objectId. The number of named slots is the needed count of the row
+////   (`0x14048c320`); the value column is not read.
+//// - **What names a slot** is a subject: a quest, a creature killed, a zone entered or a creature
+////   used. The tables number the four apart, so a creature numbered as a quest names no type 6
+////   slot, nor the quest a type 5 slot, and a creature killed names no type 16 slot, nor a creature
+////   used a type 5 slot.
+//// - **That a kill ticks a type 5 slot, that entering a zone ticks a type 8 slot and that using a
+////   creature ticks a type 16 slot** are guesses of this server: the client holds no rule for what
+////   raises a checklist's progress (bezgelor's `kill_creature`, `enter_zone` and
+////   `use_creature` in `achievement_types.ex` are the lead). The rule takes the subjects as
+////   given; the caller decides which event is one.
 //// - **The client replaces an entry whole** (`opcode.0xae`, `opcode.0xaf`) and raises the
 ////   completion and adds the points for each entry whose time is not 0, so a change holds every
 ////   bit set so far and a complete entry is never changed again. A batch therefore gives one
@@ -44,8 +51,9 @@ import genesis_prime/character/quest/quest
 import genesis_prime/data/table/achievement
 import genesis_prime/data/table/achievement_checklist.{type AchievementChecklist}
 import genesis_prime/data/table/creature2
-import genesis_prime/data/table/id.{AchievementId, Creature2Id}
+import genesis_prime/data/table/id.{AchievementId, Creature2Id, WorldZoneId}
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/world_zone
 import genesis_prime/platform/store/store
 import genesis_prime/shared/player/achievement_book
 import genesis_prime/shared/quest/prerequisite
@@ -61,8 +69,14 @@ import gleam/set
 /// The type of the achievements that are checklists of quests.
 const quest_checklist_type = 6
 
-/// The type of the achievements that are checklists of creatures.
+/// The type of the achievements that are checklists of creatures killed.
 const creature_checklist_type = 5
+
+/// The type of the achievements that are checklists of zones entered.
+const zone_checklist_type = 8
+
+/// The type of the achievements that are checklists of creatures used.
+const use_checklist_type = 16
 
 /// The first bit of a checklist's word A that no slot has: the word holds 32 slots.
 const slot_bit_limit = 32
@@ -90,11 +104,14 @@ pub type Earned {
   Earned(changes: List(store.HeldAchievement), unread: List(Unread))
 }
 
-/// What a slot names: a quest, as a type 6 slot does, or a creature, as a type 5 slot does. The
-/// two kinds are numbered apart in the tables, so a bare id would name a slot of the other kind.
+/// What a slot names: a quest, as a type 6 slot does, a creature, as a type 5 slot does, a
+/// WorldZone, as a type 8 slot does, or a creature used, as a type 16 slot does. The kinds are
+/// numbered apart in the tables, so a bare id would name a slot of another kind.
 pub type Subject {
   Quest(quest_id: Int)
   Creature(creature_id: Int)
+  Zone(world_zone_id: Int)
+  UsedCreature(creature_id: Int)
 }
 
 /// The slots that name each subject, and the bits of the slots of each achievement.
@@ -123,12 +140,7 @@ fn build(tables tables: table_store.Tables) -> Index {
     achievement_checklist.all(tables)
     |> list.filter_map(fn(row) {
       use type_id <- result.try(dict.get(types, row.achievement_id))
-      let builds =
-        {
-          type_id == creature_checklist_type || type_id == quest_checklist_type
-        }
-        && row.object_id != 0
-      case builds && row.bit >= 0 && row.bit < slot_bit_limit {
+      case row.object_id != 0 && row.bit >= 0 && row.bit < slot_bit_limit {
         True -> Ok(#(row, type_id))
         False -> Error(Nil)
       }
@@ -176,19 +188,37 @@ fn build(tables tables: table_store.Tables) -> Index {
   )
 }
 
-/// What a slot of an achievement of this type names, when it names anything: a type 5 slot names
-/// a Creature2 row (`NameAchievementChecklistSlot` `0x14048c100`); a type 6 slot, a quest.
+/// What a slot of an achievement of this type names, when it names anything: a type 5 or type 16
+/// slot names a Creature2 row, a type 8 slot a WorldZone row (`NameAchievementChecklistSlot`
+/// `0x14048c100`); a type 6 slot, a quest. A slot of any other type, or one whose row is missing,
+/// names nothing.
 fn named_subject(
   tables tables: table_store.Tables,
   type_id type_id: Int,
   object_id object_id: Int,
 ) -> Result(Subject, Nil) {
-  use <- bool.guard(
-    when: type_id != creature_checklist_type,
-    return: Ok(Quest(quest_id: object_id)),
-  )
+  case type_id {
+    _ if type_id == creature_checklist_type ->
+      named_creature(tables:, object_id:, kind: Creature)
+    _ if type_id == use_checklist_type ->
+      named_creature(tables:, object_id:, kind: UsedCreature)
+    _ if type_id == zone_checklist_type ->
+      world_zone.get(tables:, id: WorldZoneId(object_id))
+      |> result.replace(Zone(world_zone_id: object_id))
+    _ if type_id == quest_checklist_type -> Ok(Quest(quest_id: object_id))
+    _ -> Error(Nil)
+  }
+}
+
+/// The subject of a slot that names the Creature2 row `object_id`, when the row exists: `kind`
+/// is the constructor of the slot's type (`Creature` or `UsedCreature`).
+fn named_creature(
+  tables tables: table_store.Tables,
+  object_id object_id: Int,
+  kind kind: fn(Int) -> Subject,
+) -> Result(Subject, Nil) {
   creature2.get(tables:, id: Creature2Id(object_id))
-  |> result.replace(Creature(creature_id: object_id))
+  |> result.replace(kind(object_id))
 }
 
 /// A number that puts the slots in ascending achievement id and bit.
@@ -214,36 +244,31 @@ pub fn slots_of(
   result.unwrap(dict.get(by_subject, subject), [])
 }
 
-/// The quests that name a slot of a type 6 achievement, in ascending order.
-pub fn indexed_quests(tables tables: table_store.Tables) -> List(Int) {
-  indexed(tables:, of: fn(subject) {
-    case subject {
-      Quest(quest_id:) -> Ok(quest_id)
-      Creature(..) -> Error(Nil)
-    }
-  })
-}
-
-/// The creatures that name a slot of a type 5 achievement, in ascending order.
-pub fn indexed_creatures(tables tables: table_store.Tables) -> List(Int) {
-  indexed(tables:, of: fn(subject) {
-    case subject {
-      Creature(creature_id:) -> Ok(creature_id)
-      Quest(..) -> Error(Nil)
-    }
-  })
-}
-
-/// The numbers the index holds a kind of subject under, in ascending order: `of` gives the number
-/// of a subject of that kind and `Error` for one of the other.
-fn indexed(
+/// The numbers the index holds one kind of subject under, in ascending order: `kind` is the
+/// kind's constructor, as in `indexed(tables:, kind: Zone)`.
+pub fn indexed(
   tables tables: table_store.Tables,
-  of of: fn(Subject) -> Result(Int, Nil),
+  kind kind: fn(Int) -> Subject,
 ) -> List(Int) {
   let Index(by_subject:, ..) = table_store.derived(tables:, key: index_key)
   dict.keys(by_subject)
-  |> list.filter_map(of)
+  |> list.filter_map(fn(subject) {
+    let number = number_of(subject)
+    case kind(number) == subject {
+      True -> Ok(number)
+      False -> Error(Nil)
+    }
+  })
   |> list.sort(int.compare)
+}
+
+/// The number a subject holds in its kind: the quest, creature or WorldZone it names.
+fn number_of(subject: Subject) -> Int {
+  case subject {
+    Quest(quest_id:) -> quest_id
+    Creature(creature_id:) | UsedCreature(creature_id:) -> creature_id
+    Zone(world_zone_id:) -> world_zone_id
+  }
 }
 
 /// How many slots an achievement needs to complete: the slots it names, whatever its value

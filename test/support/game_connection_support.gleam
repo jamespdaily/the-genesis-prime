@@ -732,6 +732,33 @@ pub fn joining_holding_currencies(
   action_sets action_sets: store.ActionSets,
   reputations reputations: List(store.HeldReputation),
 ) -> #(game_connection.State, ConnectionStep(Request)) {
+  joining_holding_account_totals(
+    in_character_select:,
+    character:,
+    saved_health:,
+    saved_experience:,
+    quests:,
+    items:,
+    currencies:,
+    action_sets:,
+    reputations:,
+    account_currencies: [],
+  )
+}
+
+/// `joining_holding_currencies` for a character whose account holds these account totals.
+pub fn joining_holding_account_totals(
+  in_character_select in_character_select: game_connection.State,
+  character character: store.Character,
+  saved_health saved_health: Option(Int),
+  saved_experience saved_experience: Option(Int),
+  quests quests: List(store.QuestRow),
+  items items: List(store.HeldItem),
+  currencies currencies: List(store.HeldCurrency),
+  action_sets action_sets: store.ActionSets,
+  reputations reputations: List(store.HeldReputation),
+  account_currencies account_currencies: List(store.HeldAccountCurrency),
+) -> #(game_connection.State, ConnectionStep(Request)) {
   joining_holding_rested(
     in_character_select:,
     character:,
@@ -743,6 +770,7 @@ pub fn joining_holding_currencies(
     action_sets:,
     reputations:,
     friendships: [],
+    account_currencies:,
     rest_experience: 0,
     seconds_away: 0,
   )
@@ -761,6 +789,7 @@ pub fn joining_holding_rested(
   action_sets action_sets: store.ActionSets,
   reputations reputations: List(store.HeldReputation),
   friendships friendships: List(store.HeldFriendship),
+  account_currencies account_currencies: List(store.HeldAccountCurrency),
   rest_experience rest_experience: Int,
   seconds_away seconds_away: Int,
 ) -> #(game_connection.State, ConnectionStep(Request)) {
@@ -784,7 +813,7 @@ pub fn joining_holding_rested(
           [],
           reward_tracks: [],
           bind_point_id: 0,
-          account_currencies: [],
+          account_currencies:,
           tradeskills: [],
           achievements: [],
           friendships:,
@@ -1042,6 +1071,7 @@ fn entered_after_the_load(
       action_sets: no_action_sets(),
       reputations: [],
       friendships:,
+      account_currencies: [],
       rest_experience:,
       seconds_away:,
     )
