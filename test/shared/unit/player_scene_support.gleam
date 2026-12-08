@@ -992,6 +992,7 @@ fn store_answer(request request: store.Request) -> step.Outcome(Answer) {
     | store.Items(..)
     | store.Schematics(..)
     | store.Tradeskills(..)
+    | store.Achievements(..)
     | store.Bind(..)
     | store.Info(..) ->
       panic as "the scene answers the store's save of a camp and no other ask"

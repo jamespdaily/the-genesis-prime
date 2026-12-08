@@ -18,7 +18,8 @@ import support/game_connection_support as support
 /// connection holds (account 7, character 42, epoch 1), none of which the real
 /// store's character has, so they are replaced by the stored character's and
 /// the epoch of a login just before (`account_store_support.loaded`). An items
-/// ask, a recipe learn, a tradeskill save, a bind and a place save are covered; any other ask is a mistake of the test.
+/// ask, a recipe learn, a tradeskill save, an achievement save, a bind and a
+/// place save are covered; any other ask is a mistake of the test.
 pub fn through_the_store(
   stored stored: Stored,
   request request: store.Request,
@@ -27,9 +28,7 @@ pub fn through_the_store(
     Items(asked) ->
       Items(account_store_support.own_request(stored:, request: asked))
     Move(SavePlace(..) as save) -> {
-      let #(epoch, _) = account_store_support.loaded(stored:)
-      let assert Ok(session_epoch) = store.session_epoch(epoch)
-        as "a login's epoch is 1 or more"
+      let session_epoch = login_epoch(stored:)
       Move(
         SavePlace(
           ..save,
@@ -40,9 +39,7 @@ pub fn through_the_store(
       )
     }
     Schematics(store.LearnSchematic(..) as learn) -> {
-      let #(epoch, _) = account_store_support.loaded(stored:)
-      let assert Ok(session_epoch) = store.session_epoch(epoch)
-        as "a login's epoch is 1 or more"
+      let session_epoch = login_epoch(stored:)
       Schematics(
         store.LearnSchematic(
           ..learn,
@@ -53,9 +50,7 @@ pub fn through_the_store(
       )
     }
     store.Bind(store.SaveBindPoint(..) as bind) -> {
-      let #(epoch, _) = account_store_support.loaded(stored:)
-      let assert Ok(session_epoch) = store.session_epoch(epoch)
-        as "a login's epoch is 1 or more"
+      let session_epoch = login_epoch(stored:)
       store.Bind(
         store.SaveBindPoint(
           ..bind,
@@ -66,11 +61,20 @@ pub fn through_the_store(
       )
     }
     store.Tradeskills(store.SaveTradeskills(..) as save) -> {
-      let #(epoch, _) = account_store_support.loaded(stored:)
-      let assert Ok(session_epoch) = store.session_epoch(epoch)
-        as "a login's epoch is 1 or more"
+      let session_epoch = login_epoch(stored:)
       store.Tradeskills(
         store.SaveTradeskills(
+          ..save,
+          account_id: stored.account,
+          character_id: stored.character_id,
+          session_epoch:,
+        ),
+      )
+    }
+    store.Achievements(store.SaveAchievements(..) as save) -> {
+      let session_epoch = login_epoch(stored:)
+      store.Achievements(
+        store.SaveAchievements(
           ..save,
           account_id: stored.account,
           character_id: stored.character_id,
@@ -81,9 +85,18 @@ pub fn through_the_store(
     // A lookup of a character's row names the id the test chose, which is read as it is.
     store.Info(..) as info -> info
     store.Login(..) | store.Select(..) | store.World(..) ->
-      panic as "through_the_store makes an items ask, a recipe learn, a tradeskill save, a bind and a place save the stored character's"
+      panic as "through_the_store makes an items ask, a recipe learn, a tradeskill save, an achievement save, a bind and a place save the stored character's"
   }
   account_store_support.ask(store: stored.store, request: own)
+}
+
+/// The epoch of a login of the stored character just before (`account_store_support.loaded`).
+fn login_epoch(stored stored: Stored) -> store.SessionEpoch {
+  account_store_support.login_epoch(
+    store: stored.store,
+    account: stored.account,
+    character_id: stored.character_id,
+  )
 }
 
 /// What the stored character's next login finds, whole.
@@ -111,6 +124,15 @@ pub fn tradeskills_found(stored stored: Stored) -> List(store.HeldTradeskill) {
   let assert CharacterLoaded(tradeskills:, ..) = found(stored:)
     as "the account's character loads"
   tradeskills
+}
+
+/// The achievement rows the stored character's next login finds, in achievement id order.
+pub fn achievements_found(
+  stored stored: Stored,
+) -> List(store.HeldAchievement) {
+  let assert CharacterLoaded(achievements:, ..) = found(stored:)
+    as "the account's character loads"
+  achievements
 }
 
 /// The recipe ids the stored character's next login finds, in id order.

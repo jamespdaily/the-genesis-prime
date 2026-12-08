@@ -800,6 +800,7 @@ fn select_answered(
     | step.Answer(FromStore(store.ForItems(..)))
     | step.Answer(FromStore(store.ForSchematics(..)))
     | step.Answer(FromStore(store.ForTradeskills(..)))
+    | step.Answer(FromStore(store.ForAchievements(..)))
     | step.Answer(FromStore(store.ForBind(..)))
     | step.Answer(FromStore(store.ForInfo(..))) ->
       select_taken(state:, holder:, taken: Error(Nil))

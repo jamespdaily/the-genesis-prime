@@ -431,6 +431,20 @@ pub type HeldTradeskill {
   HeldTradeskill(tradeskill_id: Int, experience: Int, active: Bool)
 }
 
+/// One achievement entry a character holds (`character_achievement`): the Achievement id as the
+/// client's table numbers it, the two progress words as the client's 32-bit words (word A a
+/// counter's progress or checklist bits 0 to 31, word B checklist bits 32 to 63) and the time
+/// the character completed it as a Windows FILETIME (0 while it is not complete). An
+/// achievement with no row has no entry.
+pub type HeldAchievement {
+  HeldAchievement(
+    achievement_id: Int,
+    word_a: Int,
+    word_b: Int,
+    completed_filetime: Int,
+  )
+}
+
 /// A held item before its row gives it a guid: the same place and stack as a
 /// `HeldItem`, which the store writes in the same transaction as the character
 /// that holds it.
@@ -472,8 +486,8 @@ pub type NewCharacter {
 
 /// What a rule asks the store, grouped by who asks: the STS login's request,
 /// character select's, world entry's, the player's movement's, the player's
-/// items', the player's learned recipes', the player's tradeskills', the player's bind point's
-/// and a character info lookup's, so a rule names only the groups it does not ask as a mismatch.
+/// items', the player's learned recipes', the player's tradeskills', the player's achievements',
+/// the player's bind point's and a character info lookup's, so a rule names only the groups it does not ask as a mismatch.
 pub type Request {
   Login(request: LoginRequest)
   Select(request: SelectRequest)
@@ -482,6 +496,7 @@ pub type Request {
   Items(request: ItemsRequest)
   Schematics(request: SchematicsRequest)
   Tradeskills(request: TradeskillsRequest)
+  Achievements(request: AchievementsRequest)
   Bind(request: BindRequest)
   Info(request: InfoRequest)
 }
@@ -528,6 +543,21 @@ pub type TradeskillsRequest {
     character_id: CharacterId,
     session_epoch: SessionEpoch,
     changes: List(HeldTradeskill),
+  )
+}
+
+/// What the player's achievements ask the store.
+pub type AchievementsRequest {
+  /// Stores the character's achievement entries `changes` (an entry is one
+  /// `character_achievement` row, written whole): one statement, in the transaction that holds
+  /// the character's row lock, that changes the rows, all or none, only while the character's
+  /// `session_epoch` is still `session_epoch`, the one the login was told. An entry the row
+  /// already holds changes nothing, so a retry is safe. Answered by `ForAchievements`.
+  SaveAchievements(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    changes: List(HeldAchievement),
   )
 }
 
@@ -884,6 +914,7 @@ pub type Answer {
   ForItems(answer: ItemsAnswer)
   ForSchematics(answer: SchematicsAnswer)
   ForTradeskills(answer: TradeskillsAnswer)
+  ForAchievements(answer: AchievementsAnswer)
   ForBind(answer: BindAnswer)
   ForInfo(answer: InfoAnswer)
 }
@@ -903,6 +934,25 @@ pub type TradeskillsAnswer {
   /// (`character_tradeskill_id_is_positive` or `character_tradeskill_experience_in_range`),
   /// which no entry of the rule's breaks: a bug of the server's, so nothing was stored.
   TradeskillsRefused(constraint: String)
+}
+
+/// What the store answers a `SaveAchievements`.
+pub type AchievementsAnswer {
+  /// The entries are stored: the character's `session_epoch` was the request's and at least one
+  /// entry differed from its row.
+  AchievementsSaved
+  /// The character's `session_epoch` was the request's and every entry already held its values,
+  /// by an earlier save whose answer was not seen.
+  AchievementsAlreadyStored
+  /// Nothing was stored: a later login raised the character's `session_epoch` past the
+  /// request's, or the account has no such character.
+  AchievementsNotHeld
+  /// The database refused an entry for the check constraint of this name
+  /// (`character_achievement_id_is_positive`, `character_achievement_word_a_in_range` or
+  /// `character_achievement_word_b_in_range`: a word is the client's 32 bits, 0 to 4294967295,
+  /// or `character_achievement_completed_filetime_is_not_negative`), which no entry of the rule's
+  /// breaks: a bug of the server's, so nothing was stored.
+  AchievementsRefused(constraint: String)
 }
 
 /// What the store answers a `SaveBindPoint`.
@@ -957,7 +1007,8 @@ pub type WorldAnswer {
   /// that never bound) and the totals its account holds of each account currency
   /// (`account_currencies`, by AccountCurrencyType id; none for an account that earned none)
   /// and the tradeskills it knows (`tradeskills`, by tradeskill id; none for a character
-  /// that knows none) and the rested experience its last save kept (`rest_experience`, 0 for
+  /// that knows none) and the achievement entries it holds (`achievements`, by Achievement id,
+  /// a character's own only; none for a character with no row) and the rested experience its last save kept (`rest_experience`, 0 for
   /// a character that never rested) and the time of its last save in Unix milliseconds
   /// (`saved_at_unix_ms`, as the save was given it, to the millisecond), read in the same
   /// statement as the pool.
@@ -979,6 +1030,7 @@ pub type WorldAnswer {
     bind_point_id: Int,
     account_currencies: List(HeldAccountCurrency),
     tradeskills: List(HeldTradeskill),
+    achievements: List(HeldAchievement),
     rest_experience: Int,
     saved_at_unix_ms: Int,
   )

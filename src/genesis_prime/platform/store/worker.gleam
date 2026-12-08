@@ -60,33 +60,36 @@ import genesis_prime/platform/migration.{
 import genesis_prime/platform/service/service.{type Sent, ToWorker}
 import genesis_prime/platform/store/sql
 import genesis_prime/platform/store/store.{
-  type AccountId, type ActiveQuest, type Answer, type BindAnswer,
-  type BindRequest, type Character, type CharacterId, type CreateAnswer,
-  type DeleteAnswer, type FindAccountAnswer, type HeldItem, type ItemFill,
-  type ItemWords, type ItemsAnswer, type ItemsRequest, type ListedCharacter,
-  type MoveAnswer, type MoveRequest, type Naming, type NewCharacter,
-  type NewItem, type QuestRow, type RenameAnswer, type Request,
-  type SchematicsAnswer, type SchematicsRequest, type SelectAnswer,
-  type SelectRequest, type TradeskillsAnswer, type TradeskillsRequest,
-  type UnsetItem, type UsedSpawn, type WorldAnswer, type WorldRequest,
-  AbilityTierRow, Account, AccountFound, AccountId, ActionSetRefused,
-  ActionSlotRow, ActiveQuest, Added, AlreadyStored, AmpRow, Bind, BindNotHeld,
-  BindRefused, BindSaved, Bought, BuyFromVendor, Character, CharacterCreated,
+  type AccountId, type AchievementsAnswer, type AchievementsRequest,
+  type ActiveQuest, type Answer, type BindAnswer, type BindRequest,
+  type Character, type CharacterId, type CreateAnswer, type DeleteAnswer,
+  type FindAccountAnswer, type HeldItem, type ItemFill, type ItemWords,
+  type ItemsAnswer, type ItemsRequest, type ListedCharacter, type MoveAnswer,
+  type MoveRequest, type Naming, type NewCharacter, type NewItem, type QuestRow,
+  type RenameAnswer, type Request, type SchematicsAnswer, type SchematicsRequest,
+  type SelectAnswer, type SelectRequest, type TradeskillsAnswer,
+  type TradeskillsRequest, type UnsetItem, type UsedSpawn, type WorldAnswer,
+  type WorldRequest, AbilityTierRow, Account, AccountFound, AccountId,
+  Achievements, AchievementsAlreadyStored, AchievementsNotHeld,
+  AchievementsRefused, AchievementsSaved, ActionSetRefused, ActionSlotRow,
+  ActiveQuest, Added, AlreadyStored, AmpRow, Bind, BindNotHeld, BindRefused,
+  BindSaved, Bought, BuyFromVendor, Character, CharacterCreated,
   CharacterDeleted, CharacterLoaded, CharacterRenamed, ChargesFilled,
   CreateCharacter, CreateForNoSuchAccount, Created, CurrencySet, DeleteCharacter,
-  DeleteItem, Deleted, ExperienceRefused, FillCharges, FindAccount, ForBind,
-  ForInfo, ForItems, ForLogin, ForMove, ForSchematics, ForSelect, ForTradeskills,
-  ForWorld, HealthRefused, HeldCurrency, HeldItem, Info, InfoNotFound, ItemMade,
-  ItemWords, Items, ItemsNotSaved, ItemsSaved, LearnSchematic, ListCharacters,
-  Listed, ListedCharacter, LoadCharacter, Login, MergeItems, Move, MoveItems,
-  NameBreaksRule, NameStands, NameTaken, NeedsRename, NewNameBreaksRule,
-  NewNameTaken, NoFreeSlot, NoSuchAccount, NoSuchCharacter, NotHeld,
-  NotTheAccounts, NothingSaved, PlaceRefused, PlaceSaved, QuestLogRefused,
-  ReadInfo, RenameCharacter, Renamed, SaveBindPoint, SavePlace, SaveRefused,
-  SaveTradeskills, SchematicRefused, Schematics, Select, SellToVendor,
-  SetCurrency, SpendItem, SplitItem, Tradeskills, TradeskillsAlreadyStored,
-  TradeskillsNotHeld, TradeskillsRefused, TradeskillsSaved, TurnInQuest,
-  TurnedIn, Unavailable, UnsetItem, UsedSpawn, World,
+  DeleteItem, Deleted, ExperienceRefused, FillCharges, FindAccount,
+  ForAchievements, ForBind, ForInfo, ForItems, ForLogin, ForMove, ForSchematics,
+  ForSelect, ForTradeskills, ForWorld, HealthRefused, HeldCurrency, HeldItem,
+  Info, InfoNotFound, ItemMade, ItemWords, Items, ItemsNotSaved, ItemsSaved,
+  LearnSchematic, ListCharacters, Listed, ListedCharacter, LoadCharacter, Login,
+  MergeItems, Move, MoveItems, NameBreaksRule, NameStands, NameTaken,
+  NeedsRename, NewNameBreaksRule, NewNameTaken, NoFreeSlot, NoSuchAccount,
+  NoSuchCharacter, NotHeld, NotTheAccounts, NothingSaved, PlaceRefused,
+  PlaceSaved, QuestLogRefused, ReadInfo, RenameCharacter, Renamed,
+  SaveAchievements, SaveBindPoint, SavePlace, SaveRefused, SaveTradeskills,
+  SchematicRefused, Schematics, Select, SellToVendor, SetCurrency, SpendItem,
+  SplitItem, Tradeskills, TradeskillsAlreadyStored, TradeskillsNotHeld,
+  TradeskillsRefused, TradeskillsSaved, TurnInQuest, TurnedIn, Unavailable,
+  UnsetItem, UsedSpawn, World,
 }
 import gleam/bool
 import gleam/erlang/process.{type Name}
@@ -172,12 +175,27 @@ const action_set_checks = [
 const character_schematic_id_is_positive = "character_schematic_id_is_positive"
 
 /// The checks of the character_tradeskill table (migration 0065): a tradeskill's id is above 0
-/// and its experience is one 32-bit word. A save either refuses answers `TradeskillsRefused`
-/// with its name.
+/// and its experience is one 32-bit word. A save that a check refuses answers
+/// `TradeskillsRefused` with the check's name.
 const character_tradeskill_id_is_positive = "character_tradeskill_id_is_positive"
 
 const character_tradeskill_experience_in_range =
   "character_tradeskill_experience_in_range"
+
+/// The checks of the character_achievement table (migration 0073): an achievement's id is above
+/// 0, each of its two words is one 32-bit word and its completion time is not negative. A save
+/// that a check refuses answers `AchievementsRefused` with the check's name.
+const character_achievement_id_is_positive =
+  "character_achievement_id_is_positive"
+
+const character_achievement_word_a_in_range =
+  "character_achievement_word_a_in_range"
+
+const character_achievement_word_b_in_range =
+  "character_achievement_word_b_in_range"
+
+const character_achievement_completed_filetime_is_not_negative =
+  "character_achievement_completed_filetime_is_not_negative"
 
 /// The check of the character table (migration 0061) that a bind point's id fits 16 bits, which
 /// a bind refused answers `BindRefused` with.
@@ -195,6 +213,10 @@ pub fn mapped_constraints() -> List(String) {
     character_schematic_id_is_positive,
     character_tradeskill_id_is_positive,
     character_tradeskill_experience_in_range,
+    character_achievement_id_is_positive,
+    character_achievement_word_a_in_range,
+    character_achievement_word_b_in_range,
+    character_achievement_completed_filetime_is_not_negative,
     character_bind_point_id_is_16_bits,
     ..list.append(quest_checks, action_set_checks)
   ]
@@ -364,6 +386,9 @@ fn run_request(request: Request, pool: pog.Connection) -> Answer {
     Tradeskills(request:) ->
       tradeskills(pool, request)
       |> result.map(ForTradeskills)
+    Achievements(request:) ->
+      achievements(pool, request)
+      |> result.map(ForAchievements)
     Bind(request:) ->
       bind(pool, request)
       |> result.map(ForBind)
@@ -401,15 +426,17 @@ fn schematics(
         tradeskill_schematic2_id,
       )
     })
-  case attempted {
-    Ok([sql.LearnCharacterSchematicRow(held: 0, ..)]) -> Ok(NotHeld)
-    Ok([sql.LearnCharacterSchematicRow(held: _, added: 0)]) -> Ok(AlreadyStored)
-    Ok([sql.LearnCharacterSchematicRow(held: _, added: _)]) -> Ok(Added)
-    Ok(_) -> panic as "the statement returns exactly one row"
-    Error(Unreachable) -> Error(Nil)
-    Error(Refused(constraint:, ..)) -> Ok(SchematicRefused(constraint:))
-    Error(Unexpected(error:)) -> exit_with(error)
-  }
+  one_row_answer(
+    attempted,
+    answer: fn(row) {
+      case row {
+        sql.LearnCharacterSchematicRow(held: 0, ..) -> NotHeld
+        sql.LearnCharacterSchematicRow(held: _, added: 0) -> AlreadyStored
+        sql.LearnCharacterSchematicRow(held: _, added: _) -> Added
+      }
+    },
+    refused: SchematicRefused,
+  )
 }
 
 /// Runs the player's tradeskill save: one transaction, the character's row lock
@@ -438,17 +465,60 @@ fn tradeskills(
         list.map(changes, fn(entry) { entry.active }),
       )
     })
-  case attempted {
-    Ok([sql.SaveCharacterTradeskillsRow(held: 0, ..)]) -> Ok(TradeskillsNotHeld)
-    Ok([sql.SaveCharacterTradeskillsRow(held: _, stored: 0)]) ->
-      Ok(TradeskillsAlreadyStored)
-    Ok([sql.SaveCharacterTradeskillsRow(held: _, stored: _)]) ->
-      Ok(TradeskillsSaved)
-    Ok(_) -> panic as "the statement returns exactly one row"
-    Error(Unreachable) -> Error(Nil)
-    Error(Refused(constraint:, ..)) -> Ok(TradeskillsRefused(constraint:))
-    Error(Unexpected(error:)) -> exit_with(error)
-  }
+  one_row_answer(
+    attempted,
+    answer: fn(row) {
+      case row {
+        sql.SaveCharacterTradeskillsRow(held: 0, ..) -> TradeskillsNotHeld
+        sql.SaveCharacterTradeskillsRow(held: _, stored: 0) ->
+          TradeskillsAlreadyStored
+        sql.SaveCharacterTradeskillsRow(held: _, stored: _) -> TradeskillsSaved
+      }
+    },
+    refused: TradeskillsRefused,
+  )
+}
+
+/// Runs the player's achievement save: one transaction, the character's row lock
+/// (lock_character_for_save.sql) and then save_character_achievements.sql, which names the
+/// account, the character, the epoch and the entries. Entries stored are `AchievementsSaved`,
+/// entries every row already holds `AchievementsAlreadyStored`, a character another login holds
+/// `AchievementsNotHeld`, and a refusal of a check `AchievementsRefused` (the transaction rolled
+/// back, so no entry of the save is stored); `Error(Nil)` when the database is away.
+fn achievements(
+  pool: pog.Connection,
+  request: AchievementsRequest,
+) -> Result(AchievementsAnswer, Nil) {
+  let SaveAchievements(account_id:, character_id:, session_epoch:, changes:) =
+    request
+  let AccountId(account_id) = account_id
+  let character_id = store.character_id_number(character_id)
+  let attempted =
+    locked(pool:, account_id:, character_id:, statement: fn(connection) {
+      sql.save_character_achievements(
+        connection,
+        character_id,
+        account_id,
+        store.session_epoch_number(session_epoch),
+        list.map(changes, fn(entry) { entry.achievement_id }),
+        list.map(changes, fn(entry) { entry.word_a }),
+        list.map(changes, fn(entry) { entry.word_b }),
+        list.map(changes, fn(entry) { entry.completed_filetime }),
+      )
+    })
+  one_row_answer(
+    attempted,
+    answer: fn(row) {
+      case row {
+        sql.SaveCharacterAchievementsRow(held: 0, ..) -> AchievementsNotHeld
+        sql.SaveCharacterAchievementsRow(held: _, stored: 0) ->
+          AchievementsAlreadyStored
+        sql.SaveCharacterAchievementsRow(held: _, stored: _) ->
+          AchievementsSaved
+      }
+    },
+    refused: AchievementsRefused,
+  )
 }
 
 /// Runs the player's bind point's request: one transaction, the character's row lock
@@ -477,14 +547,16 @@ fn bind(pool: pog.Connection, request: BindRequest) -> Result(BindAnswer, Nil) {
         bind_point_id,
       )
     })
-  case attempted {
-    Ok([sql.SaveBindPointRow(saved: 0)]) -> Ok(BindNotHeld)
-    Ok([sql.SaveBindPointRow(saved: _)]) -> Ok(BindSaved)
-    Ok(_) -> panic as "the statement returns exactly one row"
-    Error(Unreachable) -> Error(Nil)
-    Error(Refused(constraint:, ..)) -> Ok(BindRefused(constraint:))
-    Error(Unexpected(error:)) -> exit_with(error)
-  }
+  one_row_answer(
+    attempted,
+    answer: fn(row) {
+      case row {
+        sql.SaveBindPointRow(saved: 0) -> BindNotHeld
+        sql.SaveBindPointRow(saved: _) -> BindSaved
+      }
+    },
+    refused: BindRefused,
+  )
 }
 
 /// The character a character info lookup names: its row by primary key, read in no transaction
@@ -1279,6 +1351,23 @@ fn move_items(
   })
 }
 
+/// The answer to a request whose statement returns exactly one row: `answer` of that row,
+/// `refused` of the check's name when the database refused a check, and `Error(Nil)` when the
+/// database is away. Any other number of rows is a bug in the statement, which ends the worker.
+fn one_row_answer(
+  attempted: Result(List(row), Failure),
+  answer answer: fn(row) -> answer,
+  refused refused: fn(String) -> answer,
+) -> Result(answer, Nil) {
+  case attempted {
+    Ok([row]) -> Ok(answer(row))
+    Ok(_) -> panic as "the statement returns exactly one row"
+    Error(Unreachable) -> Error(Nil)
+    Error(Refused(constraint:, ..)) -> Ok(refused(constraint))
+    Error(Unexpected(error:)) -> exit_with(error)
+  }
+}
+
 /// The answer to an items request from what its statement gave: `ItemsNotSaved`
 /// for no row, `saved` of the rows otherwise, `SaveRefused` for a check or the
 /// unique key of the character_item table, and `Error(Nil)` for the database
@@ -1669,6 +1758,11 @@ fn load_character(
           sql.load_character_tradeskills(connection, character_id)
         }),
       )
+      use achievement_rows <- result.try(
+        of_the_loaded(characters: loaded.rows, read: fn() {
+          sql.load_character_achievements(connection, character_id)
+        }),
+      )
       use account_currency_rows <- result.map(
         of_the_loaded(characters: loaded.rows, read: fn() {
           sql.load_account_currencies(connection, account_id)
@@ -1689,6 +1783,7 @@ fn load_character(
             schematics: schematic_rows.rows,
             reward_tracks: reward_track_rows.rows,
             tradeskills: tradeskill_rows.rows,
+            achievements: achievement_rows.rows,
             account_currencies: account_currency_rows.rows,
           )
         }),
@@ -1710,6 +1805,7 @@ fn load_character(
         schematics: schematic_rows,
         reward_tracks: reward_track_rows,
         tradeskills: tradeskill_rows,
+        achievements: achievement_rows,
         account_currencies: account_currency_rows,
       ),
     ] -> {
@@ -1782,6 +1878,14 @@ fn load_character(
             active: row.active,
           )
         }),
+        achievements: list.map(achievement_rows, fn(row) {
+          store.HeldAchievement(
+            achievement_id: row.achievement_id,
+            word_a: row.word_a,
+            word_b: row.word_b,
+            completed_filetime: row.completed_filetime,
+          )
+        }),
         rest_experience: row.rest_experience,
         saved_at_unix_ms: row.saved_at_unix_ms,
       )
@@ -1792,7 +1896,7 @@ fn load_character(
 }
 
 /// The one row a load's transaction gives: the character whose epoch the
-/// update raised, with its items, quest log, currencies, standings, action slots, ability tiers, AMPs, learned recipes, reward tracks, tradeskills and the account's currency totals.
+/// update raised, with its items, quest log, currencies, standings, action slots, ability tiers, AMPs, learned recipes, reward tracks, tradeskills, achievements and the account's currency totals.
 type LoadRow {
   LoadedRow(
     row: sql.LoadCharacterRow,
@@ -1806,6 +1910,7 @@ type LoadRow {
     schematics: List(sql.LoadCharacterSchematicsRow),
     reward_tracks: List(sql.LoadCharacterRewardTracksRow),
     tradeskills: List(sql.LoadCharacterTradeskillsRow),
+    achievements: List(sql.LoadCharacterAchievementsRow),
     account_currencies: List(sql.LoadAccountCurrenciesRow),
   )
 }
