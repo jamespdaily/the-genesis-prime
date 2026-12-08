@@ -20,14 +20,11 @@
 
 import genesis_prime/character/ability/limited_action_set
 import genesis_prime/platform/store/store.{
-  type AccountId, type PathExperience, type SessionEpoch, ForItems, ForMove,
-  ForWorld, LoadCharacter, Move, NothingSaved, PathExperience, PlaceRefused,
-  PlaceSaved, SavePlace, TurnedIn, World,
+  type AccountId, type PathExperience, type SessionEpoch, ForItems, NothingSaved,
+  PathExperience, PlaceRefused, PlaceSaved, TurnedIn,
 }
 import gleam/list
-import gleam/option.{None}
 import platform/store/account_store_support.{type Store}
-import support/place_support
 import tools/owned_test
 
 /// The most a path holds: the largest signed 32-bit integer.
@@ -89,14 +86,11 @@ fn loaded(
   account account: AccountId,
   character_id character_id: Int,
 ) -> Loaded {
-  let assert ForWorld(store.CharacterLoaded(
-    session_epoch:,
-    path_experience:,
-    ..,
-  )) =
-    account_store_support.ask(
+  let assert store.CharacterLoaded(session_epoch:, path_experience:, ..) =
+    account_store_support.load_character(
       store:,
-      request: World(LoadCharacter(account, store.character_id(character_id), 0)),
+      account:,
+      character_id: store.character_id(character_id),
     )
     as "the account has the character"
   Loaded(epoch: session_epoch, path_experience:)
@@ -112,33 +106,16 @@ fn saved(
   sequence sequence: Int,
   path_experience path_experience: PathExperience,
 ) -> store.MoveAnswer {
-  let assert ForMove(answer) =
-    account_store_support.ask(
-      store:,
-      request: Move(SavePlace(
-        account_id: account,
-        character_id: store.character_id(character_id),
-        session_epoch: epoch,
-        save_sequence: sequence,
-        saved_at_unix_ms: 1_800_000_000_000,
-        place: place_support.at(
-          world_id: 3460,
-          world_zone_id: 6009,
-          x: 10.0,
-          y: 20.0,
-          z: 30.0,
-        ),
-        health: None,
-        experience: 0,
-        rest_experience: 0,
-        path_experience:,
-        level: 1,
-        quests: [],
-        action_sets: limited_action_set.rows(saved: limited_action_set.none()),
-      )),
-    )
-    as "a save is answered with the answer of the move"
-  answer
+  account_store_support.saved_at_a_spot(
+    store:,
+    account:,
+    character_id:,
+    epoch:,
+    sequence:,
+    saved_at_unix_ms: 1_800_000_000_000,
+    rest_experience: 0,
+    path_experience:,
+  )
 }
 
 /// The four values the character's row holds, read from the table.

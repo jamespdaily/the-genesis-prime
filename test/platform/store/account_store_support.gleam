@@ -2,6 +2,7 @@
 //// (`test/support/database_support.gleam`), and the asks the store tests and the connection tests that
 //// use the real store share: an account, a created character, a login and the items it holds.
 
+import genesis_prime/character/ability/limited_action_set
 import genesis_prime/data/table/id.{
   CharacterCustomizationLabelId, ClassId, RaceId,
 }
@@ -10,9 +11,10 @@ import genesis_prime/platform/login/guid
 import genesis_prime/platform/service/service.{ToWorker}
 import genesis_prime/platform/store/store.{
   type AccountId, AccountId, BuyFromVendor, CharacterCreated, CharacterLoaded,
-  CreateCharacter, Created, DeleteItem, ForSelect, ForWorld, HeldTradeskill,
-  LoadCharacter, LookEntry, MergeItems, MoveItems, NewCharacter, Select,
-  SellToVendor, SetCurrency, SpendItem, SplitItem, TurnInQuest, World,
+  CreateCharacter, Created, DeleteItem, ForMove, ForSelect, ForWorld,
+  HeldTradeskill, LoadCharacter, LookEntry, MergeItems, Move, MoveItems,
+  NewCharacter, SavePlace, Select, SellToVendor, SetCurrency, SpendItem,
+  SplitItem, TurnInQuest, World,
 }
 import genesis_prime/platform/store/worker
 import gleam/dynamic/decode
@@ -257,6 +259,49 @@ pub fn load_character(
     ask(store:, request: World(LoadCharacter(account, character_id, 0)))
     as "the account's character loads"
   loaded
+}
+
+/// A save of the character at a fixed spot (world 3460, zone 6009) with no health, no quests
+/// and no action sets, at level 1 and with no experience, under the login `epoch` and the save
+/// number `sequence`, at `saved_at_unix_ms`, holding the rested pool `rest_experience` and the
+/// experience on each path `path_experience`: the move's answer.
+pub fn saved_at_a_spot(
+  store store: Store,
+  account account: AccountId,
+  character_id character_id: Int,
+  epoch epoch: store.SessionEpoch,
+  sequence sequence: Int,
+  saved_at_unix_ms saved_at_unix_ms: Int,
+  rest_experience rest_experience: Int,
+  path_experience path_experience: store.PathExperience,
+) -> store.MoveAnswer {
+  let assert ForMove(answer) =
+    ask(
+      store:,
+      request: Move(SavePlace(
+        account_id: account,
+        character_id: store.character_id(character_id),
+        session_epoch: epoch,
+        save_sequence: sequence,
+        saved_at_unix_ms:,
+        place: place_support.at(
+          world_id: 3460,
+          world_zone_id: 6009,
+          x: 10.0,
+          y: 20.0,
+          z: 30.0,
+        ),
+        health: None,
+        experience: 0,
+        rest_experience:,
+        path_experience:,
+        level: 1,
+        quests: [],
+        action_sets: limited_action_set.rows(saved: limited_action_set.none()),
+      )),
+    )
+    as "a save is answered with the answer of the move"
+  answer
 }
 
 /// The session epoch of a login of the character, as a value a request takes.

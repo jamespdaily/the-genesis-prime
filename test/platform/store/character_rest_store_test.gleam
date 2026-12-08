@@ -17,15 +17,12 @@
 //// The bounds below leave room for the seconds a slow machine spends between the statements; a
 //// time the database made itself is never compared for equality.
 
-import genesis_prime/character/ability/limited_action_set
 import genesis_prime/platform/store/store.{
-  type AccountId, type SessionEpoch, CharacterCreated, ForMove, ForWorld,
-  LoadCharacter, Move, NothingSaved, PlaceSaved, SavePlace, World,
+  type AccountId, type SessionEpoch, CharacterCreated, ForWorld, LoadCharacter,
+  NothingSaved, PlaceSaved, World,
 }
-import gleam/option.{None}
 import platform/store/account_store_support.{type Store}
 import support/character_support
-import support/place_support
 import tools/owned_test
 
 /// The seconds slower than the time asked for that a step may be, in these tests' bounds.
@@ -78,33 +75,16 @@ fn saved(
   saved_at_unix_ms saved_at_unix_ms: Int,
   rest_experience rest_experience: Int,
 ) -> store.MoveAnswer {
-  let assert ForMove(answer) =
-    account_store_support.ask(
-      store:,
-      request: Move(SavePlace(
-        account_id: account,
-        character_id: store.character_id(character_id),
-        session_epoch: epoch,
-        save_sequence: sequence,
-        saved_at_unix_ms:,
-        place: place_support.at(
-          world_id: 3460,
-          world_zone_id: 6009,
-          x: 10.0,
-          y: 20.0,
-          z: 30.0,
-        ),
-        health: None,
-        experience: 0,
-        rest_experience:,
-        path_experience: character_support.no_path_experience,
-        level: 1,
-        quests: [],
-        action_sets: limited_action_set.rows(saved: limited_action_set.none()),
-      )),
-    )
-    as "a save is answered with the answer of the move"
-  answer
+  account_store_support.saved_at_a_spot(
+    store:,
+    account:,
+    character_id:,
+    epoch:,
+    sequence:,
+    saved_at_unix_ms:,
+    rest_experience:,
+    path_experience: character_support.no_path_experience,
+  )
 }
 
 /// Whether the time `saved_at_unix_ms` is `seconds_ago` seconds before the machine's clock, or

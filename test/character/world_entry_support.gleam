@@ -933,6 +933,43 @@ pub fn entry_after_the_stored_load(
   #(effects, played)
 }
 
+/// `loaded_after_rest` for a character with its novice items and nothing else stored, holding
+/// this rested pool and these path experiences.
+fn loaded_after_pools(
+  tables tables: table_store.Tables,
+  character character: Character,
+  rest_experience rest_experience: Int,
+  path_experience path_experience: store.PathExperience,
+  saved_at_unix_ms saved_at_unix_ms: Int,
+  now now: Now,
+) -> #(world_entry.State, world_entry.Loaded) {
+  loaded_after_rest(
+    tables:,
+    character:,
+    items: novice_items(character:),
+    currencies: [],
+    reputations: [],
+    unset: [],
+    saved_health: None,
+    saved_experience: None,
+    quests: [],
+    action_sets: limited_action_set.rows(saved: limited_action_set.none()),
+    schematics: [],
+    visibility: dict.new(),
+    spawns: spawn_id.LoadedSpawns(ids: set.new()),
+    reward_tracks: [],
+    bind_point_id: 0,
+    account_currencies: [],
+    tradeskills: [],
+    achievements: [],
+    friendships: [],
+    rest_experience:,
+    path_experience:,
+    saved_at_unix_ms:,
+    now:,
+  )
+}
+
 /// The play of a character the store holds these path experiences for: the entry's effects, in
 /// order, and the character the entry builds.
 pub fn entry_with_path_experience(
@@ -941,26 +978,9 @@ pub fn entry_with_path_experience(
   path_experience path_experience: store.PathExperience,
 ) -> #(List(world_entry.Effect), character.State) {
   let #(_, loaded) =
-    loaded_after_rest(
+    loaded_after_pools(
       tables:,
       character:,
-      items: novice_items(character:),
-      currencies: [],
-      reputations: [],
-      unset: [],
-      saved_health: None,
-      saved_experience: None,
-      quests: [],
-      action_sets: limited_action_set.rows(saved: limited_action_set.none()),
-      schematics: [],
-      visibility: dict.new(),
-      spawns: spawn_id.LoadedSpawns(ids: set.new()),
-      reward_tracks: [],
-      bind_point_id: 0,
-      account_currencies: [],
-      tradeskills: [],
-      achievements: [],
-      friendships: [],
       rest_experience: 0,
       path_experience:,
       saved_at_unix_ms: saved_at_entry(),
@@ -1323,26 +1343,9 @@ pub fn pool_on_entry(
   let tables = character_tables.shared()
   let character = character(class: 1, faction: 166, level:)
   let #(_, loaded) =
-    loaded_after_rest(
+    loaded_after_pools(
       tables:,
       character:,
-      items: novice_items(character:),
-      currencies: [],
-      reputations: [],
-      unset: [],
-      saved_health: None,
-      saved_experience: None,
-      quests: [],
-      action_sets: limited_action_set.rows(saved: limited_action_set.none()),
-      schematics: [],
-      visibility: dict.new(),
-      spawns: spawn_id.LoadedSpawns(ids: set.new()),
-      reward_tracks: [],
-      bind_point_id: 0,
-      account_currencies: [],
-      tradeskills: [],
-      achievements: [],
-      friendships: [],
       rest_experience: saved_pool,
       path_experience: character_support.no_path_experience,
       saved_at_unix_ms:,
