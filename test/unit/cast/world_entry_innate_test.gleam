@@ -109,6 +109,7 @@ pub fn the_entry_sends_the_innate_after_the_abilities_and_0x19f_after_0x19d_for_
         0x019D,
         0x019F,
         0x06BC,
+        0x06B4,
         0x0636,
         0x00F1,
         0x0061,
@@ -116,7 +117,7 @@ pub fn the_entry_sends_the_innate_after_the_abilities_and_0x19f_after_0x19d_for_
       as {
         "lua.ActionBarFrame.ActionBarInnate: class "
         <> int.to_string(class_id)
-        <> " gets the innate's 0x111 after its three abilities' and before 0x1A0, 0x19D as before, then 0x19F, all after 0x19B and before 0x6BC"
+        <> " gets the innate's 0x111 after its three abilities' and before 0x1A0, 0x19D as before, then 0x19F, all after 0x19B and before 0x6BC, which 0x6B4 follows"
       }
   })
 }
