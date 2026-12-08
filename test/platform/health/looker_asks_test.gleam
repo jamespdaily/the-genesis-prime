@@ -526,7 +526,7 @@ pub fn an_answer_that_is_no_look_ends_the_looker_and_not_the_map_that_gave_it_te
         let looker_pid = look_support.begin(rig.settings)
         // The looker ends with a panic by design; the link would take the test with it.
         process.unlink(looker_pid)
-        let watched = process.monitor(looker_pid)
+        let watched = mailbox_support.monitor_in_place(looker_pid)
         holds_one_look(confused)
         watched
       })

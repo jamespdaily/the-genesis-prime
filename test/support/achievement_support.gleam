@@ -11,14 +11,16 @@
 ////   11,644,473,600,000 ms before the Unix epoch (`opcode.0xae`).
 
 import character/quest/quest_turn_in_support
-import genesis_prime/character/quest/quest.{type Asker}
+import genesis_prime/character/quest/quest.{type Asker, Asker}
 import genesis_prime/data/message/achievement_entry.{
   type AchievementEntry, AchievementEntry,
 }
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/store/store.{type HeldAchievement, HeldAchievement}
-import genesis_prime/shared/quest/prerequisite.{Factions}
+import genesis_prime/shared/player/achievement_book
+import genesis_prime/shared/quest/prerequisite.{Checker, Factions}
 import gleam/list
+import gleam/option.{Some}
 import support/fixture_tables
 import support/planted_table.{type Cell, Integer}
 
@@ -212,6 +214,24 @@ fn asker(level level: Int, faction faction: Int) -> Asker {
       log: [],
       level:,
       factions: Factions(current: faction, base: faction),
+    ),
+  )
+}
+
+/// The same asker, whose checker holds these entries as the client's tree holds them after the
+/// 0x00AE list (`opcode.0xae`): the view the list makes of them on these tables
+/// (`achievement_book.view`), so an Achievement not among them, with no row or a guild's row,
+/// measures 0.
+pub fn holding(
+  asker asker: Asker,
+  tables tables: table_store.Tables,
+  held held: List(HeldAchievement),
+) -> Asker {
+  Asker(
+    ..asker,
+    checker: Checker(
+      ..asker.checker,
+      achievements: Some(achievement_book.view(tables:, held:)),
     ),
   )
 }

@@ -52,18 +52,8 @@ import unit/cast/cast_support as support
 import unit/cast/class_resource_support
 import unitest
 
-/// Bag index of base 1 and of base 3 (`cast_support.abilities`).
-const gated_bag = 8
-
+/// Bag index of base 3 (`cast_support.abilities`).
 const under_bag = 11
-
-/// A spell of base 1 with these cast conditions.
-fn gated(
-  caster_cast caster_cast: spell_plan.CasterCast,
-  target_cast target_cast: option.Option(Prerequisite),
-) -> Spell {
-  Spell(..support.child(spell4_id: 5001, base: 1), caster_cast:, target_cast:)
-}
 
 fn refusals(effects effects: List(Effect)) -> List(Int) {
   support.refusal_results(effects:)
@@ -148,13 +138,19 @@ fn second_press_result(
       plans:,
       state: cast_state.new(),
       caster: first,
-      bag: gated_bag,
+      bag: support.gated_bag_index,
       at: 1000,
     )
   assert refusals(effects: first_effects) == []
     as "the first press passes every check"
   let #(_, effects) =
-    support.press_by(plans:, state:, caster: second, bag: gated_bag, at: 1100)
+    support.press_by(
+      plans:,
+      state:,
+      caster: second,
+      bag: support.gated_bag_index,
+      at: 1100,
+    )
   refusals(effects:)
 }
 
@@ -162,7 +158,7 @@ pub fn a_press_that_fails_its_cooldown_and_the_cast_condition_gets_15_test() -> 
   use <- owned_test.run(5000)
   let spell =
     Spell(
-      ..gated(
+      ..support.gated(
         caster_cast: CastGate(prerequisite: support.in_combat()),
         target_cast: None,
       ),
@@ -181,7 +177,7 @@ pub fn a_press_that_fails_its_cost_and_the_cast_condition_gets_50_plus_the_slot_
   use <- owned_test.run(5000)
   let spell =
     Spell(
-      ..gated(
+      ..support.gated(
         caster_cast: CastGate(prerequisite: support.in_combat()),
         target_cast: None,
       ),
@@ -192,7 +188,7 @@ pub fn a_press_that_fails_its_cost_and_the_cast_condition_gets_50_plus_the_slot_
       plans: support.plans_with(spell:),
       state: cast_state.new(),
       caster: support.caster_in_combat(in_combat: False),
-      bag: gated_bag,
+      bag: support.gated_bag_index,
       at: 1000,
     )
   assert refusals(effects:) == [51]
@@ -203,7 +199,7 @@ pub fn a_press_that_fails_the_weapon_and_the_cast_condition_gets_169_test() -> N
   use <- owned_test.run(5000)
   let spell =
     Spell(
-      ..gated(
+      ..support.gated(
         caster_cast: CastGate(prerequisite: support.in_combat()),
         target_cast: None,
       ),
@@ -217,7 +213,7 @@ pub fn a_press_that_fails_the_weapon_and_the_cast_condition_gets_169_test() -> N
         ..support.caster_in_combat(in_combat: False),
         weapon: None,
       ),
-      bag: gated_bag,
+      bag: support.gated_bag_index,
       at: 1000,
     )
   assert refusals(effects:) == [169]
@@ -227,7 +223,7 @@ pub fn a_press_that_fails_the_weapon_and_the_cast_condition_gets_169_test() -> N
 pub fn a_dead_caster_whose_press_also_fails_the_cast_condition_gets_57_test() -> Nil {
   use <- owned_test.run(5000)
   let spell =
-    gated(
+    support.gated(
       caster_cast: CastGate(prerequisite: support.in_combat()),
       target_cast: None,
     )
@@ -239,7 +235,7 @@ pub fn a_dead_caster_whose_press_also_fails_the_cast_condition_gets_57_test() ->
         ..support.caster_in_combat(in_combat: False),
         dead: True,
       ),
-      bag: gated_bag,
+      bag: support.gated_bag_index,
       at: 1000,
     )
   assert refusals(effects:) == [57]
@@ -249,7 +245,7 @@ pub fn a_dead_caster_whose_press_also_fails_the_cast_condition_gets_57_test() ->
 pub fn a_press_that_fails_both_cast_conditions_gets_151_test() -> Nil {
   use <- owned_test.run(5000)
   let spell =
-    gated(
+    support.gated(
       caster_cast: CastGate(prerequisite: support.in_combat()),
       target_cast: Some(support.in_combat()),
     )
@@ -258,7 +254,7 @@ pub fn a_press_that_fails_both_cast_conditions_gets_151_test() -> Nil {
       plans: support.plans_with(spell:),
       state: cast_state.new(),
       caster: support.caster_in_combat(in_combat: False),
-      bag: gated_bag,
+      bag: support.gated_bag_index,
       at: 1000,
     )
   assert refusals(effects:) == [151]
@@ -268,13 +264,16 @@ pub fn a_press_that_fails_both_cast_conditions_gets_151_test() -> Nil {
 pub fn a_press_that_fails_the_target_cast_alone_gets_281_test() -> Nil {
   use <- owned_test.run(5000)
   let spell =
-    gated(caster_cast: NoCasterCast, target_cast: Some(support.in_combat()))
+    support.gated(
+      caster_cast: NoCasterCast,
+      target_cast: Some(support.in_combat()),
+    )
   let #(_, effects) =
     support.press_by(
       plans: support.plans_with(spell:),
       state: cast_state.new(),
       caster: support.caster_in_combat(in_combat: False),
-      bag: gated_bag,
+      bag: support.gated_bag_index,
       at: 1000,
     )
   assert refusals(effects:) == [281]
@@ -284,7 +283,7 @@ pub fn a_press_that_fails_the_target_cast_alone_gets_281_test() -> Nil {
 pub fn a_refused_press_changes_nothing_else_test() -> Nil {
   use <- owned_test.run(5000)
   let spell =
-    gated(
+    support.gated(
       caster_cast: CastGate(prerequisite: support.in_combat()),
       target_cast: None,
     )
@@ -294,7 +293,7 @@ pub fn a_refused_press_changes_nothing_else_test() -> Nil {
       plans:,
       state: cast_state.new(),
       caster: support.caster_in_combat(in_combat: False),
-      bag: gated_bag,
+      bag: support.gated_bag_index,
       at: 1000,
     )
   assert support.ids(frames: support.writes(effects:)) == [0x07FC]
@@ -305,7 +304,7 @@ pub fn a_refused_press_changes_nothing_else_test() -> Nil {
       plans:,
       state:,
       caster: support.caster_in_combat(in_combat: True),
-      bag: gated_bag,
+      bag: support.gated_bag_index,
       at: 1001,
     )
   assert refusals(effects: again) == []
@@ -330,7 +329,7 @@ pub fn a_press_within_500_ms_of_its_cooldowns_end_is_held_with_nothing_written_a
   use <- owned_test.run(5000)
   let spell =
     Spell(
-      ..gated(
+      ..support.gated(
         caster_cast: CastGate(prerequisite: support.in_combat()),
         target_cast: None,
       ),
@@ -344,7 +343,7 @@ pub fn a_press_within_500_ms_of_its_cooldowns_end_is_held_with_nothing_written_a
       plans:,
       state: cast_state.new(),
       caster: in_combat_caster,
-      bag: gated_bag,
+      bag: support.gated_bag_index,
       at: 1000,
     )
   // The cooldown ends at 6000; at 5700 300 ms are left, inside the queue window.
@@ -353,7 +352,7 @@ pub fn a_press_within_500_ms_of_its_cooldowns_end_is_held_with_nothing_written_a
       plans:,
       state:,
       caster: out_of_combat,
-      bag: gated_bag,
+      bag: support.gated_bag_index,
       at: 5700,
     )
   assert support.writes(effects:) == []
@@ -375,7 +374,7 @@ pub fn a_held_press_whose_condition_passes_at_its_start_casts_test() -> Nil {
   use <- owned_test.run(5000)
   let spell =
     Spell(
-      ..gated(
+      ..support.gated(
         caster_cast: CastGate(prerequisite: support.in_combat()),
         target_cast: None,
       ),
@@ -388,7 +387,7 @@ pub fn a_held_press_whose_condition_passes_at_its_start_casts_test() -> Nil {
       plans:,
       state: cast_state.new(),
       caster: in_combat_caster,
-      bag: gated_bag,
+      bag: support.gated_bag_index,
       at: 1000,
     )
   let #(held, effects) =
@@ -396,7 +395,7 @@ pub fn a_held_press_whose_condition_passes_at_its_start_casts_test() -> Nil {
       plans:,
       state:,
       caster: in_combat_caster,
-      bag: gated_bag,
+      bag: support.gated_bag_index,
       at: 5700,
     )
   let #(timer, _) = support.first_timer(effects:)
@@ -421,7 +420,7 @@ fn blocker() -> Spell {
 pub fn a_press_held_behind_the_current_cast_is_checked_again_when_that_cast_clears_test() -> Nil {
   use <- owned_test.run(5000)
   let gate =
-    gated(
+    support.gated(
       caster_cast: CastGate(prerequisite: support.in_combat()),
       target_cast: None,
     )
@@ -446,7 +445,7 @@ pub fn a_press_held_behind_the_current_cast_is_checked_again_when_that_cast_clea
       plans:,
       state:,
       caster: in_combat_caster,
-      bag: gated_bag,
+      bag: support.gated_bag_index,
       at: 1600,
     )
   assert support.writes(effects: held_effects) == []
@@ -461,7 +460,7 @@ pub fn a_held_key_whose_repeat_fails_the_condition_gets_0x7fc_with_client_id_0_a
   use <- owned_test.run(5000)
   let spell =
     Spell(
-      ..gated(
+      ..support.gated(
         caster_cast: CastGate(prerequisite: support.in_combat()),
         target_cast: None,
       ),
@@ -476,7 +475,7 @@ pub fn a_held_key_whose_repeat_fails_the_condition_gets_0x7fc_with_client_id_0_a
         target_of: support.nothing_shown,
         cast: state,
         asked: intent_support.held(body: support.hold_body(
-          bag_index: gated_bag,
+          bag_index: support.gated_bag_index,
           target: 0,
           held:,
         )),
@@ -720,7 +719,7 @@ fn unread_refusal(spell spell: Spell, expecting expecting: Int) -> Nil {
       plans:,
       state: cast_state.new(),
       caster:,
-      bag: gated_bag,
+      bag: support.gated_bag_index,
       at: 1000,
     )
   assert refusals(effects: first) == [expecting]
@@ -729,7 +728,13 @@ fn unread_refusal(spell spell: Spell, expecting expecting: Int) -> Nil {
     list.filter(support.logs(effects: first), fn(line) { line.0 == LogWarning })
   assert list.length(warnings) == 1 as "and writes one warning for the spell"
   let #(_, second) =
-    support.press_by(plans:, state:, caster:, bag: gated_bag, at: 1100)
+    support.press_by(
+      plans:,
+      state:,
+      caster:,
+      bag: support.gated_bag_index,
+      at: 1100,
+    )
   assert refusals(effects: second) == [expecting]
     && support.logs(effects: second) == []
     as "a second press writes the 0x7fc alone"
@@ -738,7 +743,7 @@ fn unread_refusal(spell spell: Spell, expecting expecting: Int) -> Nil {
 pub fn a_cast_condition_of_an_unread_type_refuses_151_with_one_warning_test() -> Nil {
   use <- owned_test.run(5000)
   unread_refusal(
-    spell: gated(
+    spell: support.gated(
       caster_cast: CastGate(prerequisite: prerequisites.unread_row()),
       target_cast: None,
     ),
@@ -749,7 +754,7 @@ pub fn a_cast_condition_of_an_unread_type_refuses_151_with_one_warning_test() ->
 pub fn a_target_cast_of_an_unread_type_refuses_281_with_one_warning_test() -> Nil {
   use <- owned_test.run(5000)
   unread_refusal(
-    spell: gated(
+    spell: support.gated(
       caster_cast: NoCasterCast,
       target_cast: Some(prerequisites.unread_row()),
     ),
@@ -760,7 +765,7 @@ pub fn a_target_cast_of_an_unread_type_refuses_281_with_one_warning_test() -> Ni
 pub fn a_type_37_roll_in_a_cast_condition_is_not_read_test() -> Nil {
   use <- owned_test.run(5000)
   unread_refusal(
-    spell: gated(
+    spell: support.gated(
       caster_cast: CastGate(
         prerequisite: prerequisites.single(id: 4585, condition: #(37, 6, 0, 50)),
       ),
@@ -799,7 +804,7 @@ pub fn casts_behind_type_47_or_an_inactive_objective_are_refused_test() -> Nil {
   list.each([5744, 29_089, 4477, 2249, 8919], fn(prerequisite_id) {
     let #(_, effects) =
       support.press_by(
-        plans: support.plans_with(spell: gated(
+        plans: support.plans_with(spell: support.gated(
           caster_cast: CastGate(prerequisite: real_prerequisite(
             row: prerequisite_id,
           )),
@@ -807,7 +812,7 @@ pub fn casts_behind_type_47_or_an_inactive_objective_are_refused_test() -> Nil {
         )),
         state: cast_state.new(),
         caster: support.caster_in_combat(in_combat: True),
-        bag: gated_bag,
+        bag: support.gated_bag_index,
         at: 1000,
       )
     assert refusals(effects:) == [151]
@@ -818,7 +823,7 @@ pub fn casts_behind_type_47_or_an_inactive_objective_are_refused_test() -> Nil {
   // The same objective condition with the comparison the other way round passes.
   let #(_, accepted) =
     support.press_by(
-      plans: support.plans_with(spell: gated(
+      plans: support.plans_with(spell: support.gated(
         caster_cast: CastGate(
           prerequisite: prerequisites.single(id: 77_002, condition: #(
             118,
@@ -831,7 +836,7 @@ pub fn casts_behind_type_47_or_an_inactive_objective_are_refused_test() -> Nil {
       )),
       state: cast_state.new(),
       caster: support.caster_in_combat(in_combat: True),
-      bag: gated_bag,
+      bag: support.gated_bag_index,
       at: 1000,
     )
   assert refusals(effects: accepted) == []
@@ -982,7 +987,7 @@ pub fn a_cast_reads_the_casters_world_zone_and_gender_test() -> Nil {
   list.each(cases, fn(case_) {
     let #(condition, accepted) = case_
     let spell =
-      gated(
+      support.gated(
         caster_cast: CastGate(prerequisite: prerequisites.single(
           id: 77_001,
           condition:,
@@ -994,7 +999,7 @@ pub fn a_cast_reads_the_casters_world_zone_and_gender_test() -> Nil {
         plans: support.plans_with(spell:),
         state: cast_state.new(),
         caster: female_in_zone_1411(),
-        bag: gated_bag,
+        bag: support.gated_bag_index,
         at: 1000,
       )
     assert refusals(effects:)
