@@ -1,7 +1,10 @@
 //// What the development command tests on the real store share: a connection's
 //// ask made the stored character's own and answered by the store.
 
+import character/world_entry_support
 import genesis_prime/connection/connection as game_connection
+import genesis_prime/data/message/achievement_entry.{type AchievementEntry}
+import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/socket/exchange as connection_exchange
 import genesis_prime/platform/step/step
 import genesis_prime/platform/store/store.{
@@ -190,4 +193,22 @@ pub fn entered(
     )
     as "the account's character loads"
   dev_support.in_world_as(character:, experience: saved_experience)
+}
+
+/// The entries of the one 0xAE the stored character's next play sends, on these tables.
+pub fn next_plays_achievement_entries(
+  tables tables: table_store.Tables,
+  stored stored: Stored,
+) -> List(AchievementEntry) {
+  let #(effects, _) =
+    world_entry_support.entry_after_the_stored_load(
+      tables:,
+      answer: found(stored:),
+    )
+  let assert [listing] =
+    world_entry_support.achievement_lists(frames: world_entry_support.frames_of(
+      effects:,
+    ))
+    as "the play sends one 0xAE"
+  listing.entries
 }

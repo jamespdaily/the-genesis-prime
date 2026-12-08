@@ -828,6 +828,7 @@ fn read_store(
       learn_answered(state:, message:, answer:)
     character_ask.ReadTradeskilling(changes:, seq:, answer:) ->
       tradeskill_answered(state:, changes:, seq:, answer:)
+    character_ask.ReadSavingAchievements(changes: _, answer: _) -> #(state, [])
     character_ask.ReadBinding(bind_point_id:, answer:) ->
       bind_answered(state:, bind_point_id:, answer:)
     character_ask.ReadInfo(asked:, answer:) ->
@@ -964,6 +965,7 @@ fn read_map(
     | character_ask.Spending(..)
     | character_ask.Learning(..)
     | character_ask.Tradeskilling(..)
+    | character_ask.SavingAchievements(..)
     | character_ask.Binding(..)
     | character_ask.Informing(..)
     | character_ask.Settling

@@ -1454,6 +1454,7 @@ pub fn joined(
               leaving: None,
               rolling: None,
               loot_owed: [],
+              achievements_owed: [],
               logged: set.new(),
             ),
             told: told_after(entry:),
