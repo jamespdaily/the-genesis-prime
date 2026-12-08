@@ -93,6 +93,7 @@ import genesis_prime/data/message/send_whisper.{SendWhisper}
 import genesis_prime/data/message/sprint.{Sprint}
 import genesis_prime/data/message/statistic_event.{StatisticEvent}
 import genesis_prime/data/message/stuck_recall.{StuckRecall}
+import genesis_prime/data/message/take_me_home_request.{TakeMeHomeRequest}
 import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
 import genesis_prime/data/message/title_show_request.{TitleShowRequest}
 import genesis_prime/data/message/trade_cancel.{TradeCancel}
@@ -314,6 +315,7 @@ pub fn client_samples() -> List(#(Int, client_message.ClientMessage)) {
       0x078E,
       client_message.TitleShowRequest(message: TitleShowRequest(title_id: 12)),
     ),
+    #(0x052E, client_message.TakeMeHomeRequest(message: TakeMeHomeRequest)),
     #(0x07A5, client_message.ReplayLevelUp(message: ReplayLevelUp(level: 4))),
     #(
       0x0635,

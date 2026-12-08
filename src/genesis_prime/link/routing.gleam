@@ -61,6 +61,8 @@ import genesis_prime/data/message/dialog_responses_shown
 import genesis_prime/data/message/fell_below_floor
 import genesis_prime/data/message/frame_time_report
 import genesis_prime/data/message/friendship_add_request
+import genesis_prime/data/message/friendship_remove_by_identity
+import genesis_prime/data/message/friendship_remove_by_name
 import genesis_prime/data/message/game_hello_reply
 import genesis_prime/data/message/graphics_report
 import genesis_prime/data/message/impact_severity
@@ -189,7 +191,8 @@ pub type Feature {
   /// The client's request for a character's name, faction, class, path, level and online
   /// state, 0x0597 (genesis_prime/character/info/info).
   Info
-  /// The client's request to add a character to its ignore or rival list by name, 0x03B4
+  /// The client's request to add a character to its ignore or rival list by name, 0x03B4, or
+  /// to remove one by identity, 0x03C1, or by name, 0x03C2
   /// (genesis_prime/character/friendship/friendship).
   Friendship
   /// A report or request taken and dropped (genesis_prime/link/dropped).
@@ -625,6 +628,22 @@ const table = [
   ),
   Row(
     friendship_add_request.message_id,
+    InsideWorldMessage,
+    Friendship,
+    Character,
+    [],
+    [AtWorld],
+  ),
+  Row(
+    friendship_remove_by_identity.message_id,
+    InsideWorldMessage,
+    Friendship,
+    Character,
+    [],
+    [AtWorld],
+  ),
+  Row(
+    friendship_remove_by_name.message_id,
     InsideWorldMessage,
     Friendship,
     Character,

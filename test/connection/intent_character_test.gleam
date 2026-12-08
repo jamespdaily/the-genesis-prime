@@ -27,6 +27,12 @@ import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/character_info_request.{CharacterInfoRequest}
 import genesis_prime/data/message/dialog_responses_shown.{DialogResponsesShown}
 import genesis_prime/data/message/friendship_add_request.{FriendshipAddRequest}
+import genesis_prime/data/message/friendship_remove_by_identity.{
+  FriendshipRemoveByIdentity,
+}
+import genesis_prime/data/message/friendship_remove_by_name.{
+  FriendshipRemoveByName,
+}
 import genesis_prime/data/message/interaction_request.{InteractionRequest}
 import genesis_prime/data/message/item_delete.{ItemDelete}
 import genesis_prime/data/message/item_move.{ItemMove}
@@ -107,6 +113,14 @@ fn rows() -> List(Row) {
       friendship_type: 1,
       note: "hi",
     )
+  let remove_by_identity =
+    FriendshipRemoveByIdentity(
+      realm_id: 1,
+      character_id: 1234,
+      friendship_type: 3,
+    )
+  let remove_by_name =
+    FriendshipRemoveByName(name: "Ab Cd", realm_name: "", friendship_type: 1)
   [
     Row(
       0x01C3,
@@ -312,6 +326,24 @@ fn rows() -> List(Row) {
       character.Friendship(asked: friendship.AddByName(message: add)),
       Refused,
       "0x03B4, the add of the character Ab Cd to the ignore list with a note",
+    ),
+    Row(
+      0x03C1,
+      bit_stream.must(remove_by_identity, friendship_remove_by_identity.encode),
+      character.Friendship(
+        asked: friendship.RemoveByIdentity(message: remove_by_identity),
+      ),
+      Refused,
+      "0x03C1, the removal of the entry of the type 3 about character 1234 of realm 1",
+    ),
+    Row(
+      0x03C2,
+      bit_stream.must(remove_by_name, friendship_remove_by_name.encode),
+      character.Friendship(
+        asked: friendship.RemoveByName(message: remove_by_name),
+      ),
+      Refused,
+      "0x03C2, the removal of the entry of the type 1 about the character Ab Cd",
     ),
   ]
 }

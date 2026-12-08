@@ -258,6 +258,14 @@ fn taken(message message: ClientMessage) -> Taken {
       ByCharacter(character.Info(asked:))
     client_message.FriendshipAddRequest(message:) ->
       ByCharacter(character.Friendship(asked: friendship.AddByName(message:)))
+    client_message.FriendshipRemoveByIdentity(message:) ->
+      ByCharacter(
+        character.Friendship(asked: friendship.RemoveByIdentity(message:)),
+      )
+    client_message.FriendshipRemoveByName(message:) ->
+      ByCharacter(
+        character.Friendship(asked: friendship.RemoveByName(message:)),
+      )
     client_message.Ping(..)
     | client_message.Pong(..)
     | client_message.CloseNotice(..)
@@ -266,8 +274,7 @@ fn taken(message message: ClientMessage) -> Taken {
     | client_message.ClientWrapper(..)
     | client_message.CreateCharacter(..)
     | client_message.ChooseRealm(..)
-    | client_message.FriendshipRemoveByIdentity(..)
-    | client_message.FriendshipRemoveByName(..)
-    | client_message.TitleShowRequest(..) -> Outside
+    | client_message.TitleShowRequest(..)
+    | client_message.TakeMeHomeRequest(..) -> Outside
   }
 }

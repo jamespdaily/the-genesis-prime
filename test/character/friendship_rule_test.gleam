@@ -24,7 +24,7 @@
 import genesis_prime/character/character.{type State}
 import genesis_prime/character/character_ask
 import genesis_prime/character/character_rule.{
-  type Out, type Rules, Ask, AskMap, Ends, Log,
+  type Out, type Rules, Ask, Ends, Log,
 }
 import genesis_prime/character/friendship/friendship
 import genesis_prime/data/message/friendship_type_changed.{FriendshipTypeChanged}
@@ -70,33 +70,6 @@ const cannot_invite_self = 29
 /// (`GameFormula.friend_list_limit`).
 const list_limit = 100
 
-/// A medic of level 3 holding no entries, and the rules it runs under.
-fn a_player() -> #(State, Rules) {
-  let #(player, rules) = driver.a_medic_at(level: 3)
-  #(player.character, rules)
-}
-
-/// The id of the character the state holds.
-fn own_number(state state: State) -> Int {
-  store.character_id_number(id: state.character_id)
-}
-
-/// The result for a list that is full of the row's kind.
-fn full_result(row row: support.Row) -> Int {
-  case row.mark {
-    friendship.Ignore -> max_ignored
-    friendship.Rival -> max_rivals
-  }
-}
-
-/// The result for an entry of the row's kind already held.
-fn already_result(row row: support.Row) -> Int {
-  case row.mark {
-    friendship.Ignore -> already_ignored
-    friendship.Rival -> already_rival
-  }
-}
-
 /// The character after the rule took the add and asked the store to find the name, which the step
 /// must do and nothing else.
 fn finding(
@@ -107,22 +80,20 @@ fn finding(
   realm_name realm_name: String,
   note note: String,
 ) -> State {
-  let #(held, outs) =
-    support.taken(
-      state:,
-      rules:,
-      message: support.message(name:, realm_name:, number: row.number, note:),
-      own_realm: support.realm(),
-    )
   let request = support.request(name:, row:, note:)
-  assert outs == [support.the_find(request:)]
-    as "an add that passes the checks asks the store to find the name, and nothing else"
-  assert held.asking
-    == Some(character_ask.Finding(then: friendship.AddAs(request:)))
-    as "the character holds the find as the ask in flight"
-  assert held.friendships == state.friendships
-    as "nothing is listed before the store answers"
-  held
+  support.asked_to_find(
+    state:,
+    rules:,
+    asked: friendship.AddByName(message: support.message(
+      name:,
+      realm_name:,
+      number: row.number,
+      note:,
+    )),
+    request:,
+    then: friendship.AddAs(request:),
+    what: "an add",
+  )
 }
 
 /// The rule's step on the store's answer to the find of the name the client sent in an empty
@@ -198,41 +169,11 @@ fn retyping(
   held
 }
 
-/// A refusal of the add as the character sees it: the result `result` carrying the name as sent,
-/// no ask, no change to the held list, and the ask in flight ended.
-fn refused_with(
-  before before: State,
-  after after: State,
-  outs outs: List(Out),
-  result result: Int,
-  as_well as_well: String,
-) -> Nil {
-  assert support.results_of(outs:) == [#(sent_name, result)]
-    as { as_well <> ": one 0x03C4 with the result and the name as sent" }
-  assert driver.written_ids(outs:) == [0x03C4]
-    as { as_well <> ": and nothing else is written" }
-  assert support.asks_of(outs:) == []
-    as { as_well <> ": nothing more is asked" }
-  assert after.asking == None as { as_well <> ": the ask in flight is ended" }
-  assert after.friendships == before.friendships
-    as { as_well <> ": the held list is as it was" }
-}
-
-/// Nothing more is asked of the store or the map.
-fn asks_nothing(outs outs: List(Out)) -> Bool {
-  list.all(outs, fn(out) {
-    case out {
-      Ask(..) | AskMap(..) -> False
-      _ -> True
-    }
-  })
-}
-
 // ---- 1. the find ----
 
 pub fn friendship_rule_find_names_the_folded_name_test() -> Nil {
   use <- owned_test.run(10_000)
-  let #(state, rules) = a_player()
+  let #(state, rules) = support.a_player()
   list.each(support.marks(), fn(row) {
     let #(held, outs) =
       support.taken(
@@ -272,7 +213,7 @@ pub fn friendship_rule_find_names_the_folded_name_test() -> Nil {
 
 pub fn friendship_rule_found_name_is_written_test() -> Nil {
   use <- owned_test.run(10_000)
-  let #(state, rules) = a_player()
+  let #(state, rules) = support.a_player()
   list.each(support.marks(), fn(row) {
     let held = writing(state:, rules:, row:, note: "n", other: other_number)
     // The write names the state's account, character and epoch, the other character, the type
@@ -286,7 +227,7 @@ pub fn friendship_rule_found_name_is_written_test() -> Nil {
 
 pub fn friendship_rule_saved_write_lists_and_sends_0x3b5_test() -> Nil {
   use <- owned_test.run(10_000)
-  let #(state, rules) = a_player()
+  let #(state, rules) = support.a_player()
   let unrelated =
     support.entry(id: support.first_id + 1, other: 7001, number: 1, note: "")
   let state = support.holding(state:, entries: [unrelated])
@@ -313,7 +254,8 @@ pub fn friendship_rule_saved_write_lists_and_sends_0x3b5_test() -> Nil {
       as "0x1405dfab0.fields: one 0x03B5 with the entry, the character id, the note, the type and the realm id of the server"
     assert driver.written_ids(outs:) == [0x03B5]
       as "and nothing else is written"
-    assert done.asking == None && asks_nothing(outs) as "the add ends there"
+    assert done.asking == None && support.asks_nothing(outs)
+      as "the add ends there"
   })
 }
 
@@ -331,7 +273,7 @@ fn notes_within_the_limit() -> List(#(String, String)) {
 
 pub fn friendship_rule_note_within_limit_is_written_as_sent_test() -> Nil {
   use <- owned_test.run(10_000)
-  let #(state, rules) = a_player()
+  let #(state, rules) = support.a_player()
   list.each(support.marks(), fn(row) {
     list.each(notes_within_the_limit(), fn(note_row) {
       let #(what, note) = note_row
@@ -371,7 +313,7 @@ fn notes_past_the_rule() -> List(#(String, String)) {
 
 pub fn friendship_rule_note_past_the_rule_gives_10_test() -> Nil {
   use <- owned_test.run(10_000)
-  let #(state, rules) = a_player()
+  let #(state, rules) = support.a_player()
   list.each(support.marks(), fn(row) {
     list.each(notes_past_the_rule(), fn(note_row) {
       let #(what, note) = note_row
@@ -387,10 +329,11 @@ pub fn friendship_rule_note_past_the_rule_gives_10_test() -> Nil {
           ),
           own_realm: support.realm(),
         )
-      refused_with(
+      support.refused_with(
         before: state,
         after: done,
         outs:,
+        name: sent_name,
         result: invalid_note,
         as_well: what,
       )
@@ -410,7 +353,7 @@ pub fn friendship_rule_note_past_the_rule_gives_10_test() -> Nil {
 
 pub fn friendship_rule_types_the_server_does_not_handle_are_logged_test() -> Nil {
   use <- owned_test.run(10_000)
-  let #(state, rules) = a_player()
+  let #(state, rules) = support.a_player()
   let unhandled =
     list.filter(
       int.range(from: 0, to: 16, with: [], run: fn(numbers, number) {
@@ -453,7 +396,7 @@ pub fn friendship_rule_types_the_server_does_not_handle_are_logged_test() -> Nil
 
 pub fn friendship_rule_foreign_realm_gives_1_test() -> Nil {
   use <- owned_test.run(10_000)
-  let #(state, rules) = a_player()
+  let #(state, rules) = support.a_player()
   list.each(support.marks(), fn(row) {
     list.each(["Other Realm", "Test Realm 2", "x"], fn(realm_name) {
       let #(done, outs) =
@@ -468,10 +411,11 @@ pub fn friendship_rule_foreign_realm_gives_1_test() -> Nil {
           ),
           own_realm: support.realm(),
         )
-      refused_with(
+      support.refused_with(
         before: state,
         after: done,
         outs:,
+        name: sent_name,
         result: unknown_realm,
         as_well: "the realm " <> realm_name,
       )
@@ -481,7 +425,7 @@ pub fn friendship_rule_foreign_realm_gives_1_test() -> Nil {
 
 pub fn friendship_rule_own_realm_and_empty_realm_ask_test() -> Nil {
   use <- owned_test.run(10_000)
-  let #(state, rules) = a_player()
+  let #(state, rules) = support.a_player()
   list.each(support.marks(), fn(row) {
     // The realm rule is the whisper's (`opcode.0x1d4`): empty, this realm's name in any case.
     list.each(["", "Test Realm", "TEST REALM", "test realm"], fn(realm_name) {
@@ -496,7 +440,7 @@ pub fn friendship_rule_own_realm_and_empty_realm_ask_test() -> Nil {
 
 pub fn friendship_rule_name_past_30_units_gives_0_test() -> Nil {
   use <- owned_test.run(10_000)
-  let #(state, rules) = a_player()
+  let #(state, rules) = support.a_player()
   list.each(support.marks(), fn(row) {
     // 30 units ask: 30 letters, and 15 emoji of two units each.
     list.each([string.repeat("a", 30), string.repeat("😀", 15)], fn(name) {
@@ -538,7 +482,7 @@ pub fn friendship_rule_name_past_30_units_gives_0_test() -> Nil {
 
 pub fn friendship_rule_checks_before_the_ask_run_in_order_test() -> Nil {
   use <- owned_test.run(10_000)
-  let #(state, rules) = a_player()
+  let #(state, rules) = support.a_player()
   let long_name = string.repeat("a", 31)
   // The order is the server's choice: the note, then the realm, then the name, after the type
   // gate (test 6).
@@ -572,7 +516,7 @@ pub fn friendship_rule_checks_before_the_ask_run_in_order_test() -> Nil {
 
 pub fn friendship_rule_already_stored_lists_the_stored_row_test() -> Nil {
   use <- owned_test.run(10_000)
-  let #(state, rules) = a_player()
+  let #(state, rules) = support.a_player()
   // The asked kind, the stored kind, and the result after the 0x03B5: the same kind answers 20 or
   // 18, the other kind only a warning.
   let rows = [
@@ -629,7 +573,7 @@ pub fn friendship_rule_already_stored_lists_the_stored_row_test() -> Nil {
         None -> [0x03B5]
       }
       as { as_well <> ": the entry is sent before the result" }
-    assert asks_nothing(outs) && done.asking == None
+    assert support.asks_nothing(outs) && done.asking == None
       as { as_well <> ": no third ask" }
     assert list.length(driver.warnings(outs:))
       == case then {
@@ -660,10 +604,11 @@ pub fn friendship_rule_already_stored_lists_the_stored_row_test() -> Nil {
             note: "",
             answer: support.found(number: other_number, name: stored_name),
           )
-        refused_with(
+        support.refused_with(
           before: done,
           after:,
           outs: second,
+          name: sent_name,
           result: case then {
             Some(result) -> result
             None -> on_ignored
@@ -679,7 +624,7 @@ pub fn friendship_rule_already_stored_lists_the_stored_row_test() -> Nil {
 
 pub fn friendship_rule_unknown_name_gives_0_test() -> Nil {
   use <- owned_test.run(10_000)
-  let #(state, rules) = a_player()
+  let #(state, rules) = support.a_player()
   list.each(support.marks(), fn(row) {
     let #(done, outs) =
       after_the_find(
@@ -689,10 +634,11 @@ pub fn friendship_rule_unknown_name_gives_0_test() -> Nil {
         note: "",
         answer: store.CharacterNotFound,
       )
-    refused_with(
+    support.refused_with(
       before: state,
       after: done,
       outs:,
+      name: sent_name,
       result: not_found,
       as_well: "a name no character holds",
     )
@@ -701,7 +647,7 @@ pub fn friendship_rule_unknown_name_gives_0_test() -> Nil {
 
 pub fn friendship_rule_self_gives_29_test() -> Nil {
   use <- owned_test.run(10_000)
-  let #(state, rules) = a_player()
+  let #(state, rules) = support.a_player()
   list.each(support.marks(), fn(row) {
     let #(done, outs) =
       after_the_find(
@@ -709,12 +655,16 @@ pub fn friendship_rule_self_gives_29_test() -> Nil {
         rules:,
         row:,
         note: "",
-        answer: support.found(number: own_number(state:), name: stored_name),
+        answer: support.found(
+          number: support.own_number(state:),
+          name: stored_name,
+        ),
       )
-    refused_with(
+    support.refused_with(
       before: state,
       after: done,
       outs:,
+      name: sent_name,
       result: cannot_invite_self,
       as_well: "the character's own name",
     )
@@ -723,7 +673,7 @@ pub fn friendship_rule_self_gives_29_test() -> Nil {
 
 pub fn friendship_rule_already_listed_test() -> Nil {
   use <- owned_test.run(10_000)
-  let #(state, rules) = a_player()
+  let #(state, rules) = support.a_player()
   list.each(support.marks(), fn(row) {
     let listed =
       support.holding(state:, entries: [
@@ -742,11 +692,16 @@ pub fn friendship_rule_already_listed_test() -> Nil {
         note: "",
         answer: support.found(number: other_number, name: stored_name),
       )
-    refused_with(
+    support.refused_with(
       before: listed,
       after: done,
       outs:,
-      result: already_result(row:),
+      name: sent_name,
+      result: support.by_mark(
+        row:,
+        ignore: already_ignored,
+        rival: already_rival,
+      ),
       as_well: "an entry of the kind held already",
     )
   })
@@ -756,7 +711,7 @@ pub fn friendship_rule_already_listed_test() -> Nil {
 
 pub fn friendship_rule_list_full_test() -> Nil {
   use <- owned_test.run(10_000)
-  let #(state, rules) = a_player()
+  let #(state, rules) = support.a_player()
   let someone = support.found(number: other_number, name: stored_name)
   list.each(support.marks(), fn(row) {
     // One short of the limit: the entry is written.
@@ -776,11 +731,12 @@ pub fn friendship_rule_list_full_test() -> Nil {
       )
     let #(done, outs) =
       after_the_find(state: full, rules:, row:, note: "", answer: someone)
-    refused_with(
+    support.refused_with(
       before: full,
       after: done,
       outs:,
-      result: full_result(row:),
+      name: sent_name,
+      result: support.by_mark(row:, ignore: max_ignored, rival: max_rivals),
       as_well: "100 entries of the kind",
     )
   })
@@ -838,10 +794,11 @@ pub fn friendship_rule_list_full_test() -> Nil {
       note: "",
       answer: someone,
     )
-  refused_with(
+  support.refused_with(
     before: blocked,
     after: done,
     outs:,
+    name: sent_name,
     result: max_ignored,
     as_well: "100 ignored and a listed Rival: the retype would make 101",
   )
@@ -851,7 +808,7 @@ pub fn friendship_rule_list_full_test() -> Nil {
 
 pub fn friendship_rule_ignore_flips_rival_test() -> Nil {
   use <- owned_test.run(10_000)
-  let #(state, rules) = a_player()
+  let #(state, rules) = support.a_player()
   let rival_id = support.first_id + 3
   let rival =
     support.entry(id: rival_id, other: other_number, number: 3, note: "rival")
@@ -882,12 +839,13 @@ pub fn friendship_rule_ignore_flips_rival_test() -> Nil {
   assert support.changed_in(frames: support.written(outs:))
     == [FriendshipTypeChanged(friendship_id: rival_id, friendship_type: 1)]
     as "it names the entry and the type 1"
-  assert done.asking == None && asks_nothing(outs) as "the flip ends there"
+  assert done.asking == None && support.asks_nothing(outs)
+    as "the flip ends there"
 }
 
 pub fn friendship_rule_rival_on_ignored_gives_21_test() -> Nil {
   use <- owned_test.run(10_000)
-  let #(state, rules) = a_player()
+  let #(state, rules) = support.a_player()
   let listed =
     support.holding(state:, entries: [
       support.entry(
@@ -905,10 +863,11 @@ pub fn friendship_rule_rival_on_ignored_gives_21_test() -> Nil {
       note: "",
       answer: support.found(number: other_number, name: stored_name),
     )
-  refused_with(
+  support.refused_with(
     before: listed,
     after: done,
     outs:,
+    name: sent_name,
     result: on_ignored,
     as_well: "a Rival on an ignored name",
   )
@@ -918,7 +877,7 @@ pub fn friendship_rule_rival_on_ignored_gives_21_test() -> Nil {
 
 /// The characters in a write in flight: an add and a retype.
 fn writes() -> List(#(String, State, Rules)) {
-  let #(state, rules) = a_player()
+  let #(state, rules) = support.a_player()
   let rival_id = support.first_id + 3
   let rival =
     support.entry(id: rival_id, other: other_number, number: 3, note: "")
@@ -960,7 +919,7 @@ pub fn friendship_rule_not_held_changes_nothing_test() -> Nil {
       as { what <> ": one warning" }
     assert done.friendships == held.friendships && done.asking == None
       as { what <> ": the held list is as it was and the ask is ended" }
-    assert asks_nothing(outs) as { what <> ": nothing more is asked" }
+    assert support.asks_nothing(outs) as { what <> ": nothing more is asked" }
   })
 }
 
@@ -976,10 +935,11 @@ pub fn friendship_rule_refused_other_character_gives_0_test() -> Nil {
           constraint: "character_friendship_other_character_exists",
         ),
       )
-    refused_with(
+    support.refused_with(
       before: held,
       after: done,
       outs:,
+      name: sent_name,
       result: not_found,
       as_well: what <> " of a character that is gone",
     )
@@ -1017,7 +977,7 @@ pub fn friendship_rule_refused_other_constraint_logs_test() -> Nil {
 
 pub fn friendship_rule_answer_the_kind_cannot_see_ends_test() -> Nil {
   use <- owned_test.run(10_000)
-  let #(state, rules) = a_player()
+  let #(state, rules) = support.a_player()
   // A find answered by a write's answer, and a write answered by a find's.
   let finding =
     finding(
@@ -1095,7 +1055,7 @@ pub fn friendship_rule_two_asks_at_most_test() -> Nil {
     let #(what, held, rules) = write
     list.each(answers, fn(answer) {
       let #(_, outs) = support.answered(state: held, rules:, answer:)
-      assert asks_nothing(outs)
+      assert support.asks_nothing(outs)
         as {
           what
           <> ": no answer to the write is followed by a third ask: "
@@ -1107,9 +1067,9 @@ pub fn friendship_rule_two_asks_at_most_test() -> Nil {
 
 // ---- 25. a retype of an entry the store lost ----
 
-pub fn friendship_rule_retype_of_a_removed_entry_drops_it_and_gives_0_test() -> Nil {
+pub fn friendship_rule_retype_of_a_removed_entry_drops_it_sends_0x3c3_and_gives_0_test() -> Nil {
   use <- owned_test.run(10_000)
-  let #(state, rules) = a_player()
+  let #(state, rules) = support.a_player()
   let rival_id = support.first_id + 3
   let rival =
     support.entry(id: rival_id, other: other_number, number: 3, note: "")
@@ -1126,19 +1086,21 @@ pub fn friendship_rule_retype_of_a_removed_entry_drops_it_and_gives_0_test() -> 
     support.answered(state: held, rules:, answer: store.FriendshipMissing)
   assert done.friendships == [other]
     as "the entry the store no longer holds is dropped from the held list"
+  assert support.removed_of(outs:) == [rival_id]
+    as "one 0x03C3 carries its friendship id, so the client's window drops it too (opcode.0x3c3)"
   assert support.results_of(outs:) == [#(sent_name, not_found)]
     as "one 0x03C4 of result 0 with the name as sent"
-  assert support.changed_in(frames: support.written(outs:)) == []
-    && support.added_of(outs:) == []
-    as "and no 0x03CB or 0x03B5"
-  assert done.asking == None && asks_nothing(outs) as "the request ends there"
+  assert driver.written_ids(outs:) == [0x03C3, 0x03C4]
+    as "the removal is told first, then the refusal, and no 0x03CB or 0x03B5"
+  assert done.asking == None && support.asks_nothing(outs)
+    as "the request ends there"
 }
 
 // ---- 26. every reply carries the request ----
 
 pub fn friendship_rule_every_reply_carries_the_request_test() -> Nil {
   use <- owned_test.run(10_000)
-  let #(state, rules) = a_player()
+  let #(state, rules) = support.a_player()
   let own_realm = 9
   let rival_id = support.first_id + 3
   let ignored =
@@ -1155,7 +1117,7 @@ pub fn friendship_rule_every_reply_carries_the_request_test() -> Nil {
   let rows = [
     #("a name not found", [], ignore, [store.CharacterNotFound]),
     #("the character itself", [], ignore, [
-      support.found(number: own_number(state:), name: stored_name),
+      support.found(number: support.own_number(state:), name: stored_name),
     ]),
     #("an entry listed", [ignored], ignore, [someone]),
     #("a rival on an ignored name", [ignored], rival_row, [someone]),

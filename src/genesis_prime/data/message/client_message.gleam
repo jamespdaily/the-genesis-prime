@@ -99,6 +99,7 @@ import genesis_prime/data/message/send_whisper.{type SendWhisper}
 import genesis_prime/data/message/sprint.{type Sprint}
 import genesis_prime/data/message/statistic_event.{type StatisticEvent}
 import genesis_prime/data/message/stuck_recall.{type StuckRecall}
+import genesis_prime/data/message/take_me_home_request.{type TakeMeHomeRequest}
 import genesis_prime/data/message/terrain_loaded.{type TerrainLoaded}
 import genesis_prime/data/message/title_show_request.{type TitleShowRequest}
 import genesis_prime/data/message/trade_cancel.{type TradeCancel}
@@ -193,6 +194,7 @@ pub type ClientMessage {
   FriendshipRemoveByName(message: FriendshipRemoveByName)
   TitleShowRequest(message: TitleShowRequest)
   CharacterInfoRequest(message: CharacterInfoRequest)
+  TakeMeHomeRequest(message: TakeMeHomeRequest)
 }
 
 /// Why a body is not a message the client sends.
@@ -383,6 +385,8 @@ pub fn decode(
         character_info_request.decode,
         CharacterInfoRequest,
       )
+    0x052E ->
+      decoded(body, message_id, take_me_home_request.decode, TakeMeHomeRequest)
     _ -> Error(UnknownMessage(message_id:))
   }
 }
@@ -473,6 +477,7 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
       friendship_remove_by_name.encode(message)
     TitleShowRequest(message:) -> title_show_request.encode(message)
     CharacterInfoRequest(message:) -> character_info_request.encode(message)
+    TakeMeHomeRequest(message:) -> take_me_home_request.encode(message)
   }
 }
 
@@ -558,6 +563,7 @@ pub fn message_id(message: ClientMessage) -> Int {
     FriendshipRemoveByName(..) -> friendship_remove_by_name.message_id
     TitleShowRequest(..) -> title_show_request.message_id
     CharacterInfoRequest(..) -> character_info_request.message_id
+    TakeMeHomeRequest(..) -> take_me_home_request.message_id
   }
 }
 
@@ -643,6 +649,7 @@ pub fn name(message: ClientMessage) -> String {
     FriendshipRemoveByName(..) -> "friendship_remove_by_name"
     TitleShowRequest(..) -> "title_show_request"
     CharacterInfoRequest(..) -> "character_info_request"
+    TakeMeHomeRequest(..) -> "take_me_home_request"
   }
 }
 
