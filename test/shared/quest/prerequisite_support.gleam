@@ -1,6 +1,7 @@
 //// Prerequisite rows for tests that check a prerequisite
 //// (`genesis_prime/shared/quest/prerequisite`), built as the client's table holds them.
 
+import genesis_prime/data/message/achievement_entry.{AchievementEntry}
 import genesis_prime/data/table/id.{
   Item2Id, PrerequisiteId, Spell4BaseId, Spell4Id,
 }
@@ -436,6 +437,7 @@ pub fn checker(
     in_duel: False,
     healthy_gaming_state: 0,
     tradeskill_tiers: dict.new(),
+    achievements: None,
   )
 }
 
@@ -451,6 +453,39 @@ pub fn taught(
 /// A checker that holds nothing but these tiers, as (tradeskill id, tier).
 pub fn taught_checker(tiers tiers: List(#(Int, Int))) -> Checker {
   Checker(..empty_checker(), tradeskill_tiers: dict.from_list(tiers))
+}
+
+/// A checker that holds nothing but these achievement entries, as (Achievement id, word a,
+/// word b, completion FILETIME): what the server sent in 0x00AE and nothing else.
+pub fn achievement_checker(
+  entries entries: List(#(Int, Int, Int, Int)),
+) -> Checker {
+  Checker(
+    ..empty_checker(),
+    achievements: option.Some(
+      dict.from_list(
+        list.map(entries, fn(entry) {
+          #(
+            entry.0,
+            AchievementEntry(
+              achievement_id: entry.0,
+              word_a: entry.1,
+              word_b: entry.2,
+              completed_filetime: entry.3,
+            ),
+          )
+        }),
+      ),
+    ),
+  )
+}
+
+/// The same subject, whose checker holds these achievement entries and nothing else.
+pub fn with_achievements(
+  subject subject: Subject,
+  entries entries: List(#(Int, Int, Int, Int)),
+) -> Subject {
+  Subject(..subject, checker: option.Some(achievement_checker(entries:)))
 }
 
 fn held(item item: #(Int, Int), index index: Int) -> HeldItem {
