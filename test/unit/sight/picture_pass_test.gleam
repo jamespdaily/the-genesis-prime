@@ -26,7 +26,10 @@ import character/world_entry_support
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/player_movement.{PlayerMovement}
 import genesis_prime/data/message/relayed_movement
-import genesis_prime/data/message/unit_create_player.{UnitCreatePlayer}
+import genesis_prime/data/message/unit_create_player.{
+  type UnitCreatePlayer, UnitCreatePlayer,
+}
+import genesis_prime/data/message/unit_create_tail.{UnitCreateTail}
 import genesis_prime/data/message/unit_position_command.{UnitPositionCommand}
 import genesis_prime/data/table/id.{Creature2Id}
 import genesis_prime/data/world/spawn_id.{SpawnId}
@@ -42,12 +45,13 @@ import genesis_prime/unit/intent/unit as intent_unit
 import genesis_prime/unit/movement/movement
 import genesis_prime/unit/movement/movement_step
 import genesis_prime/unit/readiness
+import genesis_prime/unit/rules.{type UnitRules}
 import genesis_prime/unit/sight/facers
-import genesis_prime/unit/sight/player_state.{PlayerState}
 import genesis_prime/unit/sight/shown.{ShownCreature, ShownObject, ShownPlayer}
 import genesis_prime/unit/sight/viewers
 import genesis_prime/unit/state as unit_state
 import gleam/dict
+import gleam/function
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -58,7 +62,6 @@ import qcheck
 import root/unit_take_support
 import support/game_connection_support
 import support/place_support
-import support/player_state_support
 import tools/owned_test
 
 /// A yaw no bearing is (a bearing is within one half turn), which a creature's `faced_yaw` holds
@@ -141,30 +144,34 @@ fn viewer_at_origin() -> unit_state.State {
   )
 }
 
-/// The unit after the owner of `unit_id` sent the viewer `news`, taken at monotonic time 0.
+/// The unit after the owner of `unit_id` sent the viewer `news`, taken at monotonic time `now_ms`.
 fn peer(
   entered entered: unit_state.State,
+  rules rules: UnitRules,
+  now_ms now_ms: Int,
   unit_id unit_id: Int,
   news news: unit_news.News,
 ) -> unit_state.State {
   viewers.viewer_takes(
     entered:,
-    rules: unit_take_support.the_rules(),
-    now: now_at(0),
+    rules:,
+    now: now_at(now_ms),
     news: PeerNews(unit_id:, news:),
   ).0
 }
 
-/// A player's move of `unit_id` to `place` in the sight of `generation`, applied by the viewer.
+/// A player's move of `unit_id` to `place` in the sight of `generation`, applied by the viewer at
+/// monotonic time `now_ms`.
 fn player_at(
   entered entered: unit_state.State,
+  now_ms now_ms: Int,
   unit_id unit_id: Int,
   place place: Place,
   generation generation: Generation,
 ) -> unit_state.State {
   viewers.move_sent(
     entered:,
-    now: now_at(0),
+    now: now_at(now_ms),
     move: game_connection_support.moving(
       unit_id:,
       generation:,
@@ -184,11 +191,18 @@ fn player_at(
 /// The player `unit_id` told to the viewer and moved to `place`, as the viewer's flows do it.
 fn player_in_sight(
   entered entered: unit_state.State,
+  rules rules: UnitRules,
   unit_id unit_id: Int,
   place place: Place,
 ) -> unit_state.State {
   player_at(
-    entered: player_appeared(entered:, unit_id:, generation: generation.first()),
+    entered: player_appeared(
+      entered:,
+      rules:,
+      unit_id:,
+      generation: generation.first(),
+    ),
+    now_ms: 0,
     unit_id:,
     place:,
     generation: generation.first(),
@@ -197,28 +211,88 @@ fn player_in_sight(
 
 fn player_appeared(
   entered entered: unit_state.State,
+  rules rules: UnitRules,
   unit_id unit_id: Int,
   generation generation: Generation,
 ) -> unit_state.State {
   peer(
     entered:,
+    rules:,
+    now_ms: 0,
     unit_id:,
-    news: unit_news.Appeared(
-      unit: UnitCreatePlayer(..game_connection_support.another_unit(), unit_id:),
+    news: player_appearing(
+      like: game_connection_support.another_unit(),
+      unit_id:,
       generation:,
     ),
   )
 }
 
-/// The viewer's own move to `place`, taken by its movement.
+/// A player's 0x262 as the owner tells it, made from the 0x262 `unit` of another player (which
+/// costs 46 ms to build, so a property builds it once), with no position command yet: the viewer
+/// shows it with no place until a move of it comes.
+fn player_appearing(
+  like unit: UnitCreatePlayer,
+  unit_id unit_id: Int,
+  generation generation: Generation,
+) -> unit_news.News {
+  unit_news.Appeared(
+    unit: UnitCreatePlayer(
+      ..unit,
+      unit_id:,
+      tail: UnitCreateTail(..unit.tail, movement_commands: []),
+    ),
+    generation:,
+  )
+}
+
+/// A creature's 0x262 as its process tells it: a Beast standing at `place`, facing no unit.
+fn creature_appearing(
+  unit_id unit_id: Int,
+  place place: Place,
+) -> unit_news.News {
+  let appeared =
+    game_connection_support.beast_news(
+      unit_id:,
+      yaw: 0.0,
+      casts: [],
+      as_spawn: function.identity,
+    )
+  let assert unit_news.CreatureAppeared(
+    unit:,
+    unit_type:,
+    spawn_id:,
+    life:,
+    hit_radius:,
+    attackable:,
+    hostile_to:,
+    area_pickable:,
+    ..,
+  ) = appeared.news
+  unit_news.CreatureAppeared(
+    unit:,
+    unit_type:,
+    spawn_id:,
+    life:,
+    place:,
+    hit_radius:,
+    attackable:,
+    hostile_to:,
+    area_pickable:,
+  )
+}
+
+/// The viewer's own move to `place`, taken by its movement at monotonic time `now_ms`.
 fn viewer_moves_to(
   entered entered: unit_state.State,
+  rules rules: UnitRules,
+  now_ms now_ms: Int,
   place place: Place,
 ) -> unit_state.State {
   movement_step.take(
     entered:,
-    rules: unit_take_support.the_rules(),
-    now: now_at(0),
+    rules:,
+    now: now_at(now_ms),
     movement: intent_unit.PlayerMoved(
       moves: PlayerMovement(client_clock: 1000, commands: [
         game_client.position_command(
@@ -295,7 +369,7 @@ const scene_creatures = [21, 22, 23, 24, 25, 26]
 /// - 26 at (-10, 10), facing one way (2.5);
 /// and the players 9 at (20, 0), 10 at (0, -20) and 11 at (20, 20), whom no creature but those
 /// face.
-fn scene() -> unit_state.State {
+fn scene(rules rules: UnitRules) -> unit_state.State {
   let creatures = [
     #(21, at(x: 10.0, z: 0.0), creature_turn.Unit(unit_id: 1)),
     #(22, at(x: -10.0, z: 0.0), creature_turn.Unit(unit_id: 10)),
@@ -311,9 +385,9 @@ fn scene() -> unit_state.State {
   // The players come first: the move that places one resolves the creatures that face it.
   let with_players =
     viewer_at_origin()
-    |> player_in_sight(unit_id: 9, place: at(x: 20.0, z: 0.0))
-    |> player_in_sight(unit_id: 10, place: at(x: 0.0, z: -20.0))
-    |> player_in_sight(unit_id: 11, place: at(x: 20.0, z: 20.0))
+    |> player_in_sight(rules:, unit_id: 9, place: at(x: 20.0, z: 0.0))
+    |> player_in_sight(rules:, unit_id: 10, place: at(x: 0.0, z: -20.0))
+    |> player_in_sight(rules:, unit_id: 11, place: at(x: 20.0, z: 20.0))
   list.fold(creatures, with_players, fn(entered, creature) {
     let #(unit_id, place, face) = creature
     installed(
@@ -374,10 +448,17 @@ fn assert_resolved_only(
 
 pub fn a_move_resolves_the_creatures_that_face_the_mover_only_test() -> Nil {
   use <- owned_test.run(20_000)
-  let before = scene()
+  let rules = unit_take_support.the_rules()
+  let before = scene(rules:)
   assert unit_state.viewer(entered: before).unit_id == 1
     as "the scene's viewer is unit 1"
-  let viewer_moved = viewer_moves_to(entered: before, place: at(x: 5.0, z: 5.0))
+  let viewer_moved =
+    viewer_moves_to(
+      rules:,
+      now_ms: 0,
+      entered: before,
+      place: at(x: 5.0, z: 5.0),
+    )
   assert start_place.x(movement.place(viewer_moved.movement)) == 5.0
     as "the viewer's move was taken"
   let rows = [
@@ -385,6 +466,7 @@ pub fn a_move_resolves_the_creatures_that_face_the_mover_only_test() -> Nil {
     #(
       "player 9 moves, faced by two creatures",
       player_at(
+        now_ms: 0,
         entered: before,
         unit_id: 9,
         place: at(x: 30.0, z: 0.0),
@@ -395,6 +477,7 @@ pub fn a_move_resolves_the_creatures_that_face_the_mover_only_test() -> Nil {
     #(
       "player 10 moves, faced by one creature",
       player_at(
+        now_ms: 0,
         entered: before,
         unit_id: 10,
         place: at(x: 0.0, z: -30.0),
@@ -405,6 +488,7 @@ pub fn a_move_resolves_the_creatures_that_face_the_mover_only_test() -> Nil {
     #(
       "player 11 moves, faced by none",
       player_at(
+        now_ms: 0,
         entered: before,
         unit_id: 11,
         place: at(x: 25.0, z: 25.0),
@@ -435,7 +519,8 @@ pub fn a_move_resolves_the_creatures_that_face_the_mover_only_test() -> Nil {
 
 pub fn a_creature_news_resolves_that_creature_test() -> Nil {
   use <- owned_test.run(20_000)
-  let before = scene()
+  let rules = unit_take_support.the_rules()
+  let before = scene(rules:)
   let walks = fn(from: Place, to: Place) {
     creature_path.Timed(first: #(0, from), rest: [#(1000, to)], turned_to: None)
   }
@@ -477,7 +562,7 @@ pub fn a_creature_news_resolves_that_creature_test() -> Nil {
   ]
   list.each(rows, fn(row) {
     let #(name, unit_id, news, place, resolved) = row
-    let after = peer(entered: before, unit_id:, news:)
+    let after = peer(rules:, now_ms: 0, entered: before, unit_id:, news:)
     assert shown.place_of(picture: after.shown, unit_id:, now_ms: 0)
       == Ok(place)
       as { name <> ": the path is the news's" }
@@ -493,7 +578,8 @@ pub fn a_creature_news_resolves_that_creature_test() -> Nil {
 
 pub fn a_face_news_updates_the_index_and_resolves_the_creature_test() -> Nil {
   use <- owned_test.run(20_000)
-  let before = scene()
+  let rules = unit_take_support.the_rules()
+  let before = scene(rules:)
   let player_9 = at(x: 20.0, z: 0.0)
   let player_10 = at(x: 0.0, z: -20.0)
   // #(name, the creature, the face it takes, who faces 9 after, who faces 10 after, the yaw the
@@ -552,6 +638,8 @@ pub fn a_face_news_updates_the_index_and_resolves_the_creature_test() -> Nil {
     let #(name, unit_id, face, facing_9, facing_10, yaw) = row
     let after =
       peer(
+        rules:,
+        now_ms: 0,
         entered: before,
         unit_id:,
         news: unit_news.CreatureFaces(face:, at_ms: 0),
@@ -580,7 +668,8 @@ pub fn a_face_news_updates_the_index_and_resolves_the_creature_test() -> Nil {
 
 pub fn a_path_that_turns_the_creature_removes_it_from_the_index_test() -> Nil {
   use <- owned_test.run(20_000)
-  let before = scene()
+  let rules = unit_take_support.the_rules()
+  let before = scene(rules:)
   let turning = fn(place: Place) {
     unit_news.CreatureMoved(path: creature_path.Timed(
       first: #(0, place),
@@ -589,7 +678,13 @@ pub fn a_path_that_turns_the_creature_removes_it_from_the_index_test() -> Nil {
     ))
   }
   let unit_facer =
-    peer(entered: before, unit_id: 24, news: turning(at(x: 0.0, z: -10.0)))
+    peer(
+      rules:,
+      now_ms: 0,
+      entered: before,
+      unit_id: 24,
+      news: turning(at(x: 0.0, z: -10.0)),
+    )
   assert shown.face_of(picture: unit_facer.shown, unit_id: 24) == None
     as "a creature turned by its path faces no unit"
   assert faced_yaw_of(entered: unit_facer, unit_id: 24) == None
@@ -599,7 +694,13 @@ pub fn a_path_that_turns_the_creature_removes_it_from_the_index_test() -> Nil {
   assert sorted_facing(entered: unit_facer, unit_id: 10) == [22]
     as "and the creatures that face another unit"
   let point_facer =
-    peer(entered: before, unit_id: 23, news: turning(at(x: 0.0, z: 10.0)))
+    peer(
+      rules:,
+      now_ms: 0,
+      entered: before,
+      unit_id: 23,
+      news: turning(at(x: 0.0, z: 10.0)),
+    )
   assert shown.face_of(picture: point_facer.shown, unit_id: 23) == None
     as "a creature that faced a point turned by its path faces nothing"
   assert faced_yaw_of(entered: point_facer, unit_id: 23) == None
@@ -609,6 +710,8 @@ pub fn a_path_that_turns_the_creature_removes_it_from_the_index_test() -> Nil {
   // The same path that does not turn the creature leaves it facing the unit.
   let straight =
     peer(
+      rules:,
+      now_ms: 0,
       entered: before,
       unit_id: 24,
       news: unit_news.CreatureMoved(path: creature_path.Timed(
@@ -626,9 +729,10 @@ pub fn a_path_that_turns_the_creature_removes_it_from_the_index_test() -> Nil {
 
 pub fn an_appearance_that_replaces_a_facing_creature_leaves_the_index_test() -> Nil {
   use <- owned_test.run(20_000)
+  let rules = unit_take_support.the_rules()
   // No flow of the viewer replaces an entry (an appearance is written only for a unit not shown),
   // so the writer that keeps the index is run on its own with the replacement.
-  let before = scene()
+  let before = scene(rules:)
   let faceless =
     a_creature(at: at(x: 0.0, z: -10.0), face: None, faced_yaw: None)
   let turned =
@@ -675,16 +779,29 @@ pub fn an_appearance_that_replaces_a_facing_creature_leaves_the_index_test() -> 
 
 pub fn a_removed_creature_leaves_the_index_and_a_removed_faced_unit_keeps_its_key_test() -> Nil {
   use <- owned_test.run(20_000)
-  let before = scene()
+  let rules = unit_take_support.the_rules()
+  let before = scene(rules:)
   let without_creature =
-    peer(entered: before, unit_id: 24, news: unit_news.Removed)
+    peer(
+      rules:,
+      now_ms: 0,
+      entered: before,
+      unit_id: 24,
+      news: unit_news.Removed,
+    )
   assert dict.has_key(without_creature.shown, 24) == False
     as "the removal took the creature out of the picture"
   assert sorted_facing(entered: without_creature, unit_id: 9) == [25]
     as "a removed creature leaves the creatures that face unit 9"
   // A unit that was faced goes: the creatures keep facing it, and hold the yaw they held.
   let without_player =
-    peer(entered: before, unit_id: 9, news: unit_news.Removed)
+    peer(
+      rules:,
+      now_ms: 0,
+      entered: before,
+      unit_id: 9,
+      news: unit_news.Removed,
+    )
   assert dict.has_key(without_player.shown, 9) == False
     as "the removal took the player out of the picture"
   assert sorted_facing(entered: without_player, unit_id: 9) == [24, 25]
@@ -699,7 +816,9 @@ pub fn a_removed_creature_leaves_the_index_and_a_removed_faced_unit_keeps_its_ke
   let sight = generation.after(generation: generation.first())
   let back =
     player_at(
+      now_ms: 0,
       entered: player_appeared(
+        rules:,
         entered: without_player,
         unit_id: 9,
         generation: sight,
@@ -717,9 +836,10 @@ pub fn a_removed_creature_leaves_the_index_and_a_removed_faced_unit_keeps_its_ke
 
 pub fn a_dead_mover_and_a_dead_creature_are_resolved_like_live_ones_test() -> Nil {
   use <- owned_test.run(20_000)
+  let rules = unit_take_support.the_rules()
   let dead_player =
     unit_state.with_shown_unit_changed(
-      entered: scene(),
+      entered: scene(rules:),
       unit_id: 9,
       change: shown.with_alive(_, 9, False),
     )
@@ -727,6 +847,7 @@ pub fn a_dead_mover_and_a_dead_creature_are_resolved_like_live_ones_test() -> Ni
     name: "a dead player moves",
     before: dead_player,
     after: player_at(
+      now_ms: 0,
       entered: dead_player,
       unit_id: 9,
       place: at(x: 30.0, z: 0.0),
@@ -738,7 +859,7 @@ pub fn a_dead_mover_and_a_dead_creature_are_resolved_like_live_ones_test() -> Ni
   let with_dead_creature =
     unit_state.with_shown_unit_changed(
       entered: installed(
-        entered: scene(),
+        entered: scene(rules:),
         unit_id: 27,
         entry: a_creature(
           at: at(x: 10.0, z: -10.0),
@@ -754,6 +875,8 @@ pub fn a_dead_mover_and_a_dead_creature_are_resolved_like_live_ones_test() -> Ni
     name: "the viewer moves, faced by a living and a dead creature",
     before: with_dead_creature,
     after: viewer_moves_to(
+      rules:,
+      now_ms: 0,
       entered: with_dead_creature,
       place: at(x: 5.0, z: 5.0),
     ),
@@ -764,6 +887,8 @@ pub fn a_dead_mover_and_a_dead_creature_are_resolved_like_live_ones_test() -> Ni
     name: "a dead creature is placed",
     before: with_dead_creature,
     after: peer(
+      rules:,
+      now_ms: 0,
       entered: with_dead_creature,
       unit_id: 27,
       news: unit_news.CreaturePlaced(place: at(x: 10.0, z: -15.0), at_ms: 0),
@@ -819,33 +944,19 @@ type Event {
   Waits(ms: Int)
 }
 
-/// The picture, the index and the viewer's place, with the monotonic clock.
+/// The picture, the index and the viewer's place, with the monotonic clock, the rules the viewer
+/// takes its news by (12 ms to build) and the 0x262 the players that appear are made from (46 ms
+/// to build): the two are built once for a run of events.
 type World {
-  World(state: unit_state.State, now_ms: Int)
+  World(
+    state: unit_state.State,
+    now_ms: Int,
+    rules: UnitRules,
+    player: UnitCreatePlayer,
+  )
 }
 
-/// A pass that resolves the creatures `unit_ids` of the picture.
-type Pass =
-  fn(shown.Picture, List(Int), Int, shown.Viewer) -> shown.Picture
-
-type Engine {
-  /// The whole-picture pass that `with_resolved` was: it stamps before each event, once.
-  Old
-  /// A pass that resolves the creatures the index names, before the event and, for a face news,
-  /// again after it.
-  New(pass: Pass)
-}
-
-fn real_pass(
-  picture: shown.Picture,
-  unit_ids: List(Int),
-  now_ms: Int,
-  viewer: shown.Viewer,
-) -> shown.Picture {
-  shown.with_resolved_ids(picture:, unit_ids:, now_ms:, viewer:)
-}
-
-/// The home of each unit the model has appear.
+/// The home of each creature the model has appear.
 fn home_of(unit_id unit_id: Int) -> Place {
   case unit_id {
     21 -> at(x: 10.0, z: 0.0)
@@ -855,88 +966,106 @@ fn home_of(unit_id unit_id: Int) -> Place {
   }
 }
 
-/// A unit as it appears: a creature facing nothing, or a player with no position command yet.
-fn appearance_of(unit_id unit_id: Int) -> shown.Shown {
-  case unit_id {
-    9 | 10 ->
-      ShownPlayer(
-        state: PlayerState(..player_state_support.a_player(), place: None),
+/// The viewer at the origin, the creatures 21 to 24 at their homes facing nothing and the players
+/// 9 at (20, 0) and 10 at (0, -20), each told to the viewer as its owner tells it.
+fn model_scene(rules rules: UnitRules) -> World {
+  let state =
+    list.fold([21, 22, 23, 24], viewer_at_origin(), fn(entered, unit_id) {
+      peer(
+        entered:,
+        rules:,
+        now_ms: 0,
+        unit_id:,
+        news: creature_appearing(unit_id:, place: home_of(unit_id:)),
       )
-    _ -> a_creature(at: home_of(unit_id:), face: None, faced_yaw: None)
-  }
+    })
+    |> player_in_sight(rules:, unit_id: 9, place: at(x: 20.0, z: 0.0))
+    |> player_in_sight(rules:, unit_id: 10, place: at(x: 0.0, z: -20.0))
+  World(
+    state:,
+    now_ms: 0,
+    rules:,
+    player: game_connection_support.another_unit(),
+  )
 }
 
-/// The viewer at the origin, the creatures 21 to 24 facing nothing and the players 9 at (20, 0)
-/// and 10 at (0, -20).
-fn model_scene() -> unit_state.State {
-  let with_creatures =
-    list.fold([21, 22, 23, 24], viewer_at_origin(), fn(entered, unit_id) {
-      installed(entered:, unit_id:, entry: appearance_of(unit_id:))
-    })
-  let at_place = fn(place: Place) {
-    ShownPlayer(
-      state: PlayerState(..player_state_support.a_player(), place: Some(place)),
+/// The world after the viewer takes the event through the entry points its own flows use:
+/// `viewers.viewer_takes` for the news of a peer (a creature's face, path and place, an
+/// appearance, a removal), `viewers.move_sent` for a player's move and `movement_step.take` for
+/// its own. They drop what names a unit the picture does not hold, as the old pass's step does.
+fn real_step(world world: World, event event: Event) -> World {
+  let World(state:, now_ms:, rules:, player:) = world
+  let told = fn(unit_id: Int, news: unit_news.News) {
+    World(
+      ..world,
+      state: peer(entered: state, rules:, now_ms:, unit_id:, news:),
     )
   }
-  with_creatures
-  |> installed(unit_id: 9, entry: at_place(at(x: 20.0, z: 0.0)))
-  |> installed(unit_id: 10, entry: at_place(at(x: 0.0, z: -20.0)))
-}
-
-/// The state with the picture resolved by the engine's pass, `unit_ids` being those the engine
-/// resolves when it is the new one.
-fn resolved(
-  world world: World,
-  engine engine: Engine,
-  unit_ids unit_ids: List(Int),
-) -> unit_state.State {
-  let World(state:, now_ms:) = world
-  let viewer = unit_state.viewer(entered: state)
-  unit_state.State(..state, shown: case engine {
-    Old -> old_with_resolved(picture: state.shown, now_ms:, viewer:)
-    New(pass:) -> pass(state.shown, unit_ids, now_ms, viewer)
-  })
-}
-
-/// The creatures the engine resolves for a move of `mover`: the new one those that face it.
-fn facing_for(
-  world world: World,
-  engine engine: Engine,
-  mover mover: Int,
-) -> List(Int) {
-  case engine {
-    Old -> []
-    New(..) -> facers.facing(facers: world.state.facers, unit_id: mover)
+  case event {
+    Faces(creature:, face:) ->
+      told(creature, unit_news.CreatureFaces(face:, at_ms: now_ms))
+    Moves(creature:, way: Stands(at:)) ->
+      told(creature, unit_news.CreaturePlaced(place: at, at_ms: now_ms))
+    Moves(creature:, way:) ->
+      told(creature, unit_news.CreatureMoved(path: path_of(way:, now_ms:)))
+    PlayerMoves(player:, to:) ->
+      World(
+        ..world,
+        state: player_at(
+          entered: state,
+          now_ms:,
+          unit_id: player,
+          place: to,
+          generation: generation.first(),
+        ),
+      )
+    ViewerMoves(to:) ->
+      World(
+        ..world,
+        state: viewer_moves_to(entered: state, rules:, now_ms:, place: to),
+      )
+    Forgets(unit:) -> told(unit, unit_news.Removed)
+    Appears(unit:) ->
+      told(unit, case unit {
+        9 | 10 ->
+          player_appearing(
+            like: player,
+            unit_id: unit,
+            generation: generation.first(),
+          )
+        _ -> creature_appearing(unit_id: unit, place: home_of(unit_id: unit))
+      })
+    Waits(ms:) -> World(..world, now_ms: now_ms + ms)
   }
 }
 
-/// The world after the viewer takes the event, as `viewers` and `movement_step` take it: the
-/// resolving pass first, from the picture as it was, then the change.
-fn step(
-  world world: World,
-  engine engine: Engine,
-  event event: Event,
-) -> World {
-  let World(state:, now_ms:) = world
+/// The world after the viewer takes the event as it did before the index: the pass over the
+/// whole picture first, from the picture as it was, then the change. An appearance, a removal
+/// and the passing of time are taken as the real step takes them.
+fn old_step(world world: World, event event: Event) -> World {
+  let World(state:, now_ms:, ..) = world
+  let stamped =
+    unit_state.State(
+      ..state,
+      shown: old_with_resolved(
+        picture: state.shown,
+        now_ms:,
+        viewer: unit_state.viewer(entered: state),
+      ),
+    )
   case event {
     Faces(creature:, face:) ->
       case shown.place_of(picture: state.shown, unit_id: creature, now_ms:) {
         Error(Nil) -> world
-        Ok(_) -> {
-          let faced =
-            unit_state.with_shown_unit_changed(
-              entered: resolved(world:, engine:, unit_ids: [creature]),
+        Ok(_) ->
+          World(
+            ..world,
+            state: unit_state.with_shown_unit_changed(
+              entered: stamped,
               unit_id: creature,
               change: shown.with_face(_, creature, face),
-            )
-          World(..world, state: case engine {
-            Old -> faced
-            New(..) ->
-              resolved(world: World(..world, state: faced), engine:, unit_ids: [
-                creature,
-              ])
-          })
-        }
+            ),
+          )
       }
     Moves(creature:, way:) ->
       case dict.has_key(state.shown, creature) {
@@ -945,7 +1074,7 @@ fn step(
           World(
             ..world,
             state: unit_state.with_shown_unit_changed(
-              entered: resolved(world:, engine:, unit_ids: [creature]),
+              entered: stamped,
               unit_id: creature,
               change: shown.with_path(_, creature, path_of(way:, now_ms:)),
             ),
@@ -958,55 +1087,32 @@ fn step(
           World(
             ..world,
             state: unit_state.with_shown_unit_changed(
-              entered: resolved(
-                world:,
-                engine:,
-                unit_ids: facing_for(world:, engine:, mover: player),
-              ),
+              entered: stamped,
               unit_id: player,
               change: shown.with_player_at(_, player, to),
             ),
           )
       }
-    ViewerMoves(to:) -> {
-      let moved =
-        resolved(
-          world:,
-          engine:,
-          unit_ids: facing_for(world:, engine:, mover: state.unit_id),
-        )
+    ViewerMoves(to:) ->
       World(
         ..world,
         state: unit_state.State(
-          ..moved,
-          movement: movement.placed(state: moved.movement, place: to),
+          ..stamped,
+          movement: movement.placed(state: stamped.movement, place: to),
         ),
       )
-    }
-    Forgets(unit:) ->
-      World(
-        ..world,
-        state: unit_state.with_shown_unit_changed(
-          entered: state,
-          unit_id: unit,
-          change: dict.delete(_, unit),
-        ),
-      )
-    Appears(unit:) ->
-      case dict.has_key(state.shown, unit) {
-        True -> world
-        False ->
-          World(
-            ..world,
-            state: installed(
-              entered: state,
-              unit_id: unit,
-              entry: appearance_of(unit_id: unit),
-            ),
-          )
-      }
-    Waits(ms:) -> World(..world, now_ms: now_ms + ms)
+    Forgets(..) | Appears(..) | Waits(..) -> real_step(world:, event:)
   }
+}
+
+/// What wrong code would leave of the picture, from the picture before an event and the one the
+/// real code left after it: the plants of the property's test are these.
+type Spoil =
+  fn(shown.Picture, shown.Picture) -> shown.Picture
+
+/// The real code, nothing spoiled.
+fn unspoiled(_before: shown.Picture, after: shown.Picture) -> shown.Picture {
+  after
 }
 
 /// The units the model compares.
@@ -1145,12 +1251,13 @@ fn kept_when_strict(event event: Event) -> Bool {
   }
 }
 
-/// The first difference between the old pass and `pass` over `events` from `scene`, as a line
-/// naming the event (counted from 1 over the events the strictness keeps), the creature and what
-/// each pass shows of it; `None` when they give the same view after every event.
+/// The first difference between the old pass and the real code over `events` from `scene`, the
+/// real code's picture spoiled by `spoil`, as a line naming the event (counted from 1 over the
+/// events the strictness keeps), the creature and what each shows of it; `None` when they give
+/// the same view after every event.
 fn first_difference(
-  scene scene: unit_state.State,
-  pass pass: Pass,
+  scene scene: World,
+  spoil spoil: Spoil,
   events events: List(Event),
   strict strict: Bool,
 ) -> Option(String) {
@@ -1158,15 +1265,23 @@ fn first_difference(
     True -> list.filter(events, kept_when_strict)
     False -> events
   }
-  let start = World(state: scene, now_ms: 0)
+  let start = scene
   let #(_, _, _, difference) =
     list.index_fold(
       events,
       #(start, start, set.new(), None),
       fn(worlds, event, at) {
         let #(old, new, excused, difference) = worlds
-        let old = step(world: old, engine: Old, event:)
-        let new = step(world: new, engine: New(pass:), event:)
+        let old = old_step(world: old, event:)
+        let real = real_step(world: new, event:)
+        let new =
+          World(
+            ..real,
+            state: unit_state.State(
+              ..real.state,
+              shown: spoil(new.state.shown, real.state.shown),
+            ),
+          )
         let excused = case strict {
           True -> excused
           False -> excused_after(world: new, excused:)
@@ -1193,14 +1308,15 @@ fn first_difference(
   difference
 }
 
-/// Whether the old pass and `pass` give the same view after every event of `events`.
+/// Whether the old pass and the real code, spoiled by `spoil`, give the same view after every
+/// event of `events`.
 fn holds(
-  scene scene: unit_state.State,
-  pass pass: Pass,
+  scene scene: World,
+  spoil spoil: Spoil,
   events events: List(Event),
   strict strict: Bool,
 ) -> Bool {
-  first_difference(scene:, pass:, events:, strict:) == None
+  first_difference(scene:, spoil:, events:, strict:) == None
 }
 
 fn face_of_draw(draw draw: Int, place place: Place) -> Face {
@@ -1275,7 +1391,7 @@ fn events() -> qcheck.Generator(List(Event)) {
 
 pub fn the_held_case_differs_from_the_old_pass_only_as_listed_test() -> Nil {
   use <- owned_test.run(20_000)
-  let scene = model_scene()
+  let scene = model_scene(rules: unit_take_support.the_rules())
   let home = at(x: 10.0, z: 0.0)
   let faced_at = at(x: 20.0, z: 0.0)
   let moved_to = at(x: 0.0, z: 10.0)
@@ -1288,14 +1404,13 @@ pub fn the_held_case_differs_from_the_old_pass_only_as_listed_test() -> Nil {
   // The same walk to player 9's place (20, 0), over the corner (10, 10): 500 ms along the second
   // leg it is at (15, 5).
   let on_second_leg_to_player = at(x: 15.0, z: 5.0)
-  let yaw_in = fn(events: List(Event), engine: Engine) {
+  let yaw_in = fn(events: List(Event), step: fn(World, Event) -> World) {
     let world =
-      list.fold(events, World(state: scene, now_ms: 0), fn(world, event) {
-        step(world:, engine:, event:)
-      })
+      list.fold(events, scene, fn(world, event) { step(world, event) })
     view_of(world:, unit_id: 21).0 |> result.map(fn(pose) { pose.yaw })
   }
-  let new = New(pass: real_pass)
+  let new = fn(world, event) { real_step(world:, event:) }
+  let old = fn(world, event) { old_step(world:, event:) }
   // #(name, the events, the yaw of creature 21 after them with the new pass, with the old pass)
   let rows = [
     #(
@@ -1383,16 +1498,16 @@ pub fn the_held_case_differs_from_the_old_pass_only_as_listed_test() -> Nil {
     let #(name, row_events, expected_new, expected_old) = row
     assert yaw_in(row_events, new) == expected_new
       as { name <> ": the new pass holds the yaw of the creature's last event" }
-    assert yaw_in(row_events, Old) == expected_old
+    assert yaw_in(row_events, old) == expected_old
       as { name <> ": the old pass held the yaw of the last event of any kind" }
   })
 }
 
 pub fn new_pass_matches_old_with_resolved_with_a_frozen_clock_test() -> Nil {
   use <- owned_test.run(60_000)
-  let scene = model_scene()
+  let scene = model_scene(rules: unit_take_support.the_rules())
   let difference = fn(events, strict) {
-    first_difference(scene:, pass: real_pass, events:, strict:)
+    first_difference(scene:, spoil: unspoiled, events:, strict:)
   }
   qcheck.given(events(), fn(drawn) {
     assert difference(drawn, True) == None
@@ -1431,73 +1546,112 @@ fn scanned_facing(
   |> list.sort(by: int.compare)
 }
 
-pub fn the_index_equals_the_picture_after_every_step_test() -> Nil {
-  use <- owned_test.run(60_000)
-  let scene = model_scene()
-  qcheck.given(events(), fn(drawn) {
-    list.fold(drawn, World(state: scene, now_ms: 0), fn(world, event) {
-      let next = step(world:, engine: New(pass: real_pass), event:)
-      assert next.state.facers == index_of(picture: next.state.shown)
-        as "the index is the one the picture's faces make"
-      list.each([1, 9, 10, 21, 22, 23, 24, 99], fn(unit_id) {
-        assert sorted_facing(entered: next.state, unit_id:)
-          == scanned_facing(picture: next.state.shown, unit_id:)
-          as "the creatures the index gives for a unit are those that face it"
+/// The first way the index of `entered` is not the one its picture's faces make, as a line; `None`
+/// when it is the one and gives, for each unit a scan of the picture names, the creatures the scan
+/// finds.
+fn index_fault(entered entered: unit_state.State) -> Option(String) {
+  let made = index_of(picture: entered.shown)
+  case entered.facers == made {
+    False ->
+      Some(
+        "the index is "
+        <> string.inspect(entered.facers)
+        <> ", the picture's faces make "
+        <> string.inspect(made),
+      )
+    True ->
+      list.find_map([1, 9, 10, 21, 22, 23, 24, 99], fn(unit_id) {
+        let given = sorted_facing(entered:, unit_id:)
+        let scanned = scanned_facing(picture: entered.shown, unit_id:)
+        case given == scanned {
+          True -> Error(Nil)
+          False ->
+            Ok(
+              "the index gives "
+              <> string.inspect(given)
+              <> " for unit "
+              <> int.to_string(unit_id)
+              <> ", a scan of the picture finds "
+              <> string.inspect(scanned),
+            )
+        }
       })
-      next
-    })
-    Nil
-  })
-}
-
-/// A pass that leaves out the creatures that face the viewer.
-fn skipping_those_facing_the_viewer(pass pass: Pass) -> Pass {
-  fn(
-    picture: shown.Picture,
-    unit_ids: List(Int),
-    now_ms: Int,
-    viewer: shown.Viewer,
-  ) {
-    pass(
-      picture,
-      list.filter(unit_ids, fn(unit_id) {
-        shown.face_of(picture:, unit_id:)
-        != Some(creature_turn.Unit(unit_id: viewer.unit_id))
-      }),
-      now_ms,
-      viewer,
-    )
+      |> option.from_result
   }
 }
 
-/// A pass that leaves out the creatures that face a point.
-fn skipping_those_facing_a_point(pass pass: Pass) -> Pass {
-  fn(
-    picture: shown.Picture,
-    unit_ids: List(Int),
-    now_ms: Int,
-    viewer: shown.Viewer,
-  ) {
-    pass(
-      picture,
-      list.filter(unit_ids, fn(unit_id) {
-        case shown.face_of(picture:, unit_id:) {
-          Some(creature_turn.Point(..)) -> False
-          Some(creature_turn.Unit(..))
-          | Some(creature_turn.Fixed(..))
-          | Some(creature_turn.Home(..))
-          | None -> True
-        }
-      }),
-      now_ms,
-      viewer,
-    )
+/// The first event after which the index of the real code is not the picture's, as a line naming
+/// it (counted from 1) and the fault; `None` when it is after every event.
+fn first_index_fault(
+  scene scene: World,
+  events events: List(Event),
+) -> Option(String) {
+  let #(_, fault) =
+    list.index_fold(events, #(scene, None), fn(taken, event, at) {
+      let next = real_step(world: taken.0, event:)
+      #(next, case taken.1 {
+        Some(_) -> taken.1
+        None ->
+          index_fault(entered: next.state)
+          |> option.map(fn(fault) {
+            "event "
+            <> int.to_string(at + 1)
+            <> " "
+            <> string.inspect(event)
+            <> ": "
+            <> fault
+          })
+      })
+    })
+  fault
+}
+
+pub fn the_index_equals_the_picture_after_every_step_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let scene = model_scene(rules: unit_take_support.the_rules())
+  assert index_fault(entered: scene.state) == None
+    as "the scene's index is the one its picture's faces make"
+  qcheck.given(events(), fn(drawn) {
+    assert first_index_fault(scene:, events: drawn) == None
+      as "the index is the one the picture's faces make, and gives each unit's creatures as a scan of the picture does"
+  })
+}
+
+/// A spoil that leaves the creatures whose face `skipped` names with the yaw they held before the
+/// event, as a pass that left them out would.
+fn leaving_unstamped(when skipped: fn(Face) -> Bool) -> Spoil {
+  fn(before: shown.Picture, after: shown.Picture) {
+    dict.map_values(after, fn(unit_id, unit) {
+      case unit, dict.get(before, unit_id) {
+        ShownCreature(face: Some(face), ..) as creature,
+          Ok(ShownCreature(faced_yaw: held, ..))
+        ->
+          case skipped(face) {
+            True -> ShownCreature(..creature, faced_yaw: held)
+            False -> unit
+          }
+        _, _ -> unit
+      }
+    })
+  }
+}
+
+/// The creatures that face the viewer, which is unit 1 in these tests.
+fn facing_the_viewer(face face: Face) -> Bool {
+  face == creature_turn.Unit(unit_id: 1)
+}
+
+fn facing_a_point(face face: Face) -> Bool {
+  case face {
+    creature_turn.Point(..) -> True
+    creature_turn.Unit(..) | creature_turn.Fixed(..) | creature_turn.Home(..) ->
+      False
   }
 }
 
 pub fn the_property_rejects_planted_wrong_passes_test() -> Nil {
   use <- owned_test.run(20_000)
-  let scene = model_scene()
+  let scene = model_scene(rules: unit_take_support.the_rules())
   // A creature that faces the viewer, and the viewer moves onto the creature's own point: the
   // creature then shows the yaw it was stamped with.
   let viewer_walks_onto_it = [
@@ -1511,28 +1665,28 @@ pub fn the_property_rejects_planted_wrong_passes_test() -> Nil {
   ]
   assert holds(
     scene:,
-    pass: real_pass,
+    spoil: unspoiled,
     events: viewer_walks_onto_it,
     strict: True,
   )
     as "the pass holds when the viewer walks onto a creature that faces it"
   assert holds(
     scene:,
-    pass: real_pass,
+    spoil: unspoiled,
     events: creature_walks_onto_it,
     strict: True,
   )
     as "the pass holds when a creature walks onto the point it faces"
   assert !holds(
     scene:,
-    pass: skipping_those_facing_the_viewer(real_pass),
+    spoil: leaving_unstamped(when: facing_the_viewer),
     events: viewer_walks_onto_it,
     strict: True,
   )
     as "a pass that leaves out the creatures that face the viewer is rejected"
   assert !holds(
     scene:,
-    pass: skipping_those_facing_a_point(real_pass),
+    spoil: leaving_unstamped(when: facing_a_point),
     events: creature_walks_onto_it,
     strict: True,
   )
@@ -1547,28 +1701,28 @@ pub fn the_property_rejects_planted_wrong_passes_test() -> Nil {
   }
   assert holds(
     scene:,
-    pass: real_pass,
+    spoil: unspoiled,
     events: later(viewer_walks_onto_it),
     strict: False,
   )
     as "the pass holds when, a while after, the viewer walks onto a creature that faces it"
   assert holds(
     scene:,
-    pass: real_pass,
+    spoil: unspoiled,
     events: later(creature_walks_onto_it),
     strict: False,
   )
     as "the pass holds when, a while after, a creature walks onto the point it faces"
   assert !holds(
     scene:,
-    pass: skipping_those_facing_the_viewer(real_pass),
+    spoil: leaving_unstamped(when: facing_the_viewer),
     events: later(viewer_walks_onto_it),
     strict: False,
   )
     as "with time passing, a pass that leaves out the creatures that face the viewer is rejected"
   assert !holds(
     scene:,
-    pass: skipping_those_facing_a_point(real_pass),
+    spoil: leaving_unstamped(when: facing_a_point),
     events: later(creature_walks_onto_it),
     strict: False,
   )
