@@ -72,33 +72,34 @@ import genesis_prime/platform/store/store.{
   type AccountId, type AchievementsAnswer, type AchievementsRequest,
   type ActiveQuest, type Answer, type BindAnswer, type BindRequest,
   type Character, type CharacterId, type CreateAnswer, type DeleteAnswer,
-  type FindAccountAnswer, type FriendshipsAnswer, type FriendshipsRequest,
-  type HeldItem, type ItemFill, type ItemWords, type ItemsAnswer,
-  type ItemsRequest, type ListedCharacter, type MoveAnswer, type MoveRequest,
-  type Naming, type NewCharacter, type NewItem, type QuestRow, type RenameAnswer,
-  type Request, type SchematicsAnswer, type SchematicsRequest, type SelectAnswer,
-  type SelectRequest, type TradeskillsAnswer, type TradeskillsRequest,
-  type UnsetItem, type UsedSpawn, type WorldAnswer, type WorldRequest,
-  AbilityTierRow, Account, AccountFound, AccountId, Achievements,
-  AchievementsAlreadyStored, AchievementsNotHeld, AchievementsRefused,
-  AchievementsSaved, ActionSetRefused, ActionSlotRow, ActiveQuest, AddFriendship,
-  Added, AlreadyStored, AmpRow, Bind, BindNotHeld, BindRefused, BindSaved,
-  Bought, BuyFromVendor, Character, CharacterCreated, CharacterDeleted,
-  CharacterFound, CharacterLoaded, CharacterNotFound, CharacterRenamed,
-  ChargesFilled, CreateCharacter, CreateForNoSuchAccount, Created, CurrencySet,
-  DeleteCharacter, DeleteItem, Deleted, ExperienceRefused, FillCharges,
-  FindAccount, FindCharacterByName, ForAchievements, ForBind, ForFriendships,
-  ForInfo, ForItems, ForLogin, ForMove, ForSchematics, ForSelect, ForTradeskills,
-  ForWorld, FriendshipAlreadyStored, FriendshipMissing, FriendshipNotHeld,
-  FriendshipRefused, FriendshipSaved, Friendships, HealthRefused, HeldCurrency,
-  HeldItem, Info, InfoNotFound, ItemMade, ItemWords, Items, ItemsNotSaved,
-  ItemsSaved, LearnSchematic, ListCharacters, Listed, ListedCharacter,
-  LoadCharacter, Login, MergeItems, Move, MoveItems, NameBreaksRule, NameStands,
-  NameTaken, NeedsRename, NewNameBreaksRule, NewNameTaken, NoFreeSlot,
-  NoSuchAccount, NoSuchCharacter, NotHeld, NotTheAccounts, NothingSaved,
-  PlaceRefused, PlaceSaved, QuestLogRefused, ReadInfo, RemoveFriendship,
-  RenameCharacter, Renamed, RetypeFriendship, SaveAchievements, SaveBindPoint,
-  SavePlace, SaveRefused, SaveTradeskills, SchematicRefused, Schematics, Select,
+  type FindAccountAnswer, type FriendshipType, type FriendshipsAnswer,
+  type FriendshipsRequest, type HeldItem, type ItemFill, type ItemWords,
+  type ItemsAnswer, type ItemsRequest, type ListedCharacter, type MoveAnswer,
+  type MoveRequest, type Naming, type NewCharacter, type NewItem, type QuestRow,
+  type RenameAnswer, type Request, type SchematicsAnswer, type SchematicsRequest,
+  type SelectAnswer, type SelectRequest, type TradeskillsAnswer,
+  type TradeskillsRequest, type UnsetItem, type UsedSpawn, type WorldAnswer,
+  type WorldRequest, AbilityTierRow, Account, AccountFound, AccountId,
+  Achievements, AchievementsAlreadyStored, AchievementsNotHeld,
+  AchievementsRefused, AchievementsSaved, ActionSetRefused, ActionSlotRow,
+  ActiveQuest, AddFriendship, Added, AlreadyStored, AmpRow, Bind, BindNotHeld,
+  BindRefused, BindSaved, Bought, BuyFromVendor, Character, CharacterCreated,
+  CharacterDeleted, CharacterFound, CharacterLoaded, CharacterNotFound,
+  CharacterRenamed, ChargesFilled, CreateCharacter, CreateForNoSuchAccount,
+  Created, CurrencySet, DeleteCharacter, DeleteItem, Deleted, ExperienceRefused,
+  FillCharges, FindAccount, FindCharacterByName, ForAchievements, ForBind,
+  ForFriendships, ForInfo, ForItems, ForLogin, ForMove, ForSchematics, ForSelect,
+  ForTradeskills, ForWorld, Friend, FriendAndRival, FriendshipAlreadyStored,
+  FriendshipMissing, FriendshipNotHeld, FriendshipRefused, FriendshipSaved,
+  Friendships, HealthRefused, HeldCurrency, HeldItem, Ignore, Info, InfoNotFound,
+  ItemMade, ItemWords, Items, ItemsNotSaved, ItemsSaved, LearnSchematic,
+  ListCharacters, Listed, ListedCharacter, LoadCharacter, Login, MergeItems,
+  Move, MoveItems, NameBreaksRule, NameStands, NameTaken, NeedsRename,
+  NewNameBreaksRule, NewNameTaken, NoFreeSlot, NoSuchAccount, NoSuchCharacter,
+  NotHeld, NotTheAccounts, NothingSaved, PlaceRefused, PlaceSaved,
+  QuestLogRefused, ReadInfo, RemoveFriendship, RenameCharacter, Renamed,
+  RetypeFriendship, Rival, SaveAchievements, SaveBindPoint, SavePlace,
+  SaveRefused, SaveTradeskills, SchematicRefused, Schematics, Select,
   SellToVendor, SetCurrency, SpendItem, SplitItem, Tradeskills,
   TradeskillsAlreadyStored, TradeskillsNotHeld, TradeskillsRefused,
   TradeskillsSaved, TurnInQuest, TurnedIn, Unavailable, UnsetItem, UsedSpawn,
@@ -211,19 +212,17 @@ const character_achievement_completed_filetime_is_not_negative =
   "character_achievement_completed_filetime_is_not_negative"
 
 /// The foreign key and the checks of the character_friendship table (migration 0074) that an add
-/// or a retype can break: the character the entry names exists, it is not the owner, its type is
-/// one the client names and its note fits the client's text rule. A write one of them refuses
-/// answers `FriendshipRefused` with its name. The primary key, the unique key of the pair and the
-/// check of the id are not among them: an add of a pair that has its entry stores nothing and
-/// the identity makes every id, and the owner's foreign key cannot break while the owner's row is
-/// locked and found.
+/// can break: the character the entry names exists, it is not the owner and the note fits the
+/// client's text rule. A write one of them refuses answers `FriendshipRefused` with its name.
+/// The type's check is not among them, because the request holds a `FriendshipType` and no
+/// other number reaches the statement. The primary key, the unique key of the pair and the
+/// check of the id are not among them either: an add of a pair that has its entry stores
+/// nothing and the identity makes every id, and the owner's foreign key cannot break while the
+/// owner's row is locked and found.
 const character_friendship_other_character_exists =
   "character_friendship_other_character_exists"
 
 const character_friendship_not_self = "character_friendship_not_self"
-
-const character_friendship_type_is_named_by_the_client =
-  "character_friendship_type_is_named_by_the_client"
 
 const character_friendship_note_fits_the_client =
   "character_friendship_note_fits_the_client"
@@ -254,7 +253,6 @@ pub fn mapped_constraints() -> List(String) {
     character_achievement_completed_filetime_is_not_negative,
     character_friendship_other_character_exists,
     character_friendship_not_self,
-    character_friendship_type_is_named_by_the_client,
     character_friendship_note_fits_the_client,
     character_bind_point_id_is_16_bits,
     residence_property_id_is_positive,
@@ -609,7 +607,7 @@ fn friendships(
           account_id,
           store.session_epoch_number(session_epoch),
           store.character_id_number(other_character_id),
-          friendship_type,
+          friendship_type_number(friendship_type),
           note,
         )
       })
@@ -648,7 +646,7 @@ fn friendships(
           account_id,
           store.session_epoch_number(session_epoch),
           friendship_id,
-          friendship_type,
+          friendship_type_number(friendship_type),
         )
       })
       |> one_row_answer(
@@ -685,6 +683,18 @@ fn friendships(
         refused: FriendshipRefused,
       )
     }
+  }
+}
+
+/// The number the character_friendship table keeps for a kind of entry: the client's own, as
+/// migration 0074 states them and its check
+/// `character_friendship_type_is_named_by_the_client` holds them.
+fn friendship_type_number(friendship_type: FriendshipType) -> Int {
+  case friendship_type {
+    Friend -> 0
+    Ignore -> 1
+    Rival -> 3
+    FriendAndRival -> 4
   }
 }
 

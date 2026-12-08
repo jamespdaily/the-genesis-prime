@@ -458,6 +458,21 @@ pub type HeldFriendship {
   )
 }
 
+/// The kind of an ignore or rival entry a request writes: the four kinds the client names
+/// (`lua.FriendshipLib.CharacterFriendshipType`, 0x1405dab80) and the `character_friendship` table
+/// keeps (migration 0074). The worker maps each to the table's number, so no other number
+/// reaches a statement.
+pub type FriendshipType {
+  /// 0
+  Friend
+  /// 1
+  Ignore
+  /// 3
+  Rival
+  /// 4
+  FriendAndRival
+}
+
 /// A character's residence (`residence`): the id the client holds as its residence id, which is
 /// never 0 (the client treats 0 as owning no residence), and the HousingPropertyInfo id it stands
 /// on. A character holds at most one.
@@ -556,7 +571,7 @@ pub type FriendshipsRequest {
     character_id: CharacterId,
     session_epoch: SessionEpoch,
     other_character_id: CharacterId,
-    friendship_type: Int,
+    friendship_type: FriendshipType,
     note: String,
   )
   /// Gives the character's entry `friendship_id` the type `friendship_type`, in place: one
@@ -568,7 +583,7 @@ pub type FriendshipsRequest {
     character_id: CharacterId,
     session_epoch: SessionEpoch,
     friendship_id: Int,
-    friendship_type: Int,
+    friendship_type: FriendshipType,
   )
   /// Deletes the character's entry `friendship_id`: one statement, in the transaction that holds
   /// the character's row lock, fenced by the epoch as an add is. Another character's entry is
@@ -1049,9 +1064,8 @@ pub type FriendshipsAnswer {
   /// request's, or the account has no such character.
   FriendshipNotHeld
   /// The database refused the write for the constraint of this name (the other character's
-  /// foreign key `character_friendship_other_character_exists`, `character_friendship_not_self`,
-  /// `character_friendship_type_is_named_by_the_client` or
-  /// `character_friendship_note_fits_the_client`), so nothing was stored.
+  /// foreign key `character_friendship_other_character_exists`, `character_friendship_not_self`
+  /// or `character_friendship_note_fits_the_client`), so nothing was stored.
   FriendshipRefused(constraint: String)
 }
 

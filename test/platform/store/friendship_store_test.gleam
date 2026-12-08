@@ -13,16 +13,18 @@
 ////   the request's; an add of a pair that has its entry changes nothing and answers the entry as
 ////   stored; a retype or remove of an id the character does not hold is `FriendshipMissing`; a
 ////   refusing check or foreign key is answered by its name.
+//// - `FriendshipType` (`genesis_prime/platform/store/store`): the four kinds the table's type check
+////   names, 0 Friend, 1 Ignore, 3 Rival and 4 Friend and Rival; a request holds no other number.
 //// A write does not raise the epoch, a load does, so the rows are read straight from the table.
 
 import genesis_prime/character/character_name
 import genesis_prime/platform/store/store.{
-  type AccountId, type FriendshipsAnswer, AddFriendship, CharacterDeleted,
-  CharacterFound, CharacterNotFound, DeleteCharacter, Deleted,
-  FindCharacterByName, ForFriendships, ForSelect, FriendshipAlreadyStored,
-  FriendshipMissing, FriendshipNotHeld, FriendshipRefused, FriendshipSaved,
-  Friendships, HeldFriendship, RemoveFriendship, RetypeFriendship, Select,
-  Unavailable,
+  type AccountId, type FriendshipType, type FriendshipsAnswer, AddFriendship,
+  CharacterDeleted, CharacterFound, CharacterNotFound, DeleteCharacter, Deleted,
+  FindCharacterByName, ForFriendships, ForSelect, Friend, FriendAndRival,
+  FriendshipAlreadyStored, FriendshipMissing, FriendshipNotHeld,
+  FriendshipRefused, FriendshipSaved, Friendships, HeldFriendship, Ignore,
+  RemoveFriendship, RetypeFriendship, Rival, Select, Unavailable,
 }
 import gleam/erlang/process
 import gleam/list
@@ -42,15 +44,15 @@ const other_character_missing = "character_friendship_other_character_exists"
 
 const not_self = "character_friendship_not_self"
 
-const type_named = "character_friendship_type_is_named_by_the_client"
-
 const note_fits = "character_friendship_note_fits_the_client"
 
-const friend = 0
+const friend_number = 0
 
-const ignore = 1
+const ignore_number = 1
 
-const rival = 3
+const rival_number = 3
+
+const friend_and_rival_number = 4
 
 /// The characters of the test: two of the account the store holds, and a third.
 type Cast {
@@ -116,7 +118,7 @@ fn add(
   owner owner: Int,
   epoch epoch: store.SessionEpoch,
   other other: Int,
-  friendship_type friendship_type: Int,
+  friendship_type friendship_type: FriendshipType,
   note note: String,
 ) -> FriendshipsAnswer {
   ask(
@@ -138,7 +140,7 @@ fn retype(
   owner owner: Int,
   epoch epoch: store.SessionEpoch,
   friendship_id friendship_id: Int,
-  friendship_type friendship_type: Int,
+  friendship_type friendship_type: FriendshipType,
 ) -> FriendshipsAnswer {
   ask(
     store:,
@@ -177,7 +179,7 @@ fn added(
   owner owner: Int,
   epoch epoch: store.SessionEpoch,
   other other: Int,
-  friendship_type friendship_type: Int,
+  friendship_type friendship_type: FriendshipType,
   note note: String,
 ) -> Int {
   let assert FriendshipSaved(friendship_id:) =
@@ -238,7 +240,7 @@ pub fn friendship_store_add_test() -> Nil {
       owner: mine,
       epoch:,
       other: theirs,
-      friendship_type: ignore,
+      friendship_type: Ignore,
       note: "Ward",
     )
     as "an add stores the entry"
@@ -252,7 +254,7 @@ pub fn friendship_store_add_test() -> Nil {
       HeldFriendship(
         friendship_id:,
         other_character_id: theirs,
-        friendship_type: ignore,
+        friendship_type: ignore_number,
         note: "Ward",
       ),
     ]
@@ -264,7 +266,7 @@ pub fn friendship_store_add_test() -> Nil {
       owner: mine,
       epoch:,
       other: third,
-      friendship_type: rival,
+      friendship_type: Rival,
       note: "",
     )
   assert second > friendship_id as "a later entry has a later id"
@@ -293,14 +295,14 @@ pub fn friendship_store_add_again_test() -> Nil {
       owner: mine,
       epoch:,
       other: theirs,
-      friendship_type: ignore,
+      friendship_type: Ignore,
       note: "first",
     )
   let row =
     HeldFriendship(
       friendship_id:,
       other_character_id: theirs,
-      friendship_type: ignore,
+      friendship_type: ignore_number,
       note: "first",
     )
   assert add(
@@ -309,12 +311,12 @@ pub fn friendship_store_add_again_test() -> Nil {
       owner: mine,
       epoch:,
       other: theirs,
-      friendship_type: ignore,
+      friendship_type: Ignore,
       note: "first",
     )
     == FriendshipAlreadyStored(
       friendship_id:,
-      friendship_type: ignore,
+      friendship_type: ignore_number,
       note: "first",
     )
     as "the same add again answers the stored entry"
@@ -324,12 +326,12 @@ pub fn friendship_store_add_again_test() -> Nil {
       owner: mine,
       epoch:,
       other: theirs,
-      friendship_type: rival,
+      friendship_type: Rival,
       note: "second",
     )
     == FriendshipAlreadyStored(
       friendship_id:,
-      friendship_type: ignore,
+      friendship_type: ignore_number,
       note: "first",
     )
     as "an add of another type and note answers the stored type and note, which win"
@@ -354,7 +356,7 @@ pub fn friendship_store_add_stale_epoch_test() -> Nil {
       owner: mine,
       epoch: first_epoch,
       other: theirs,
-      friendship_type: ignore,
+      friendship_type: Ignore,
       note: "",
     )
     == FriendshipNotHeld
@@ -371,7 +373,7 @@ pub fn friendship_store_add_stale_epoch_test() -> Nil {
       owner: mine,
       epoch: later_epoch,
       other: theirs,
-      friendship_type: ignore,
+      friendship_type: Ignore,
       note: "",
     )
     != FriendshipNotHeld
@@ -395,7 +397,7 @@ pub fn friendship_store_add_refused_test() -> Nil {
       owner: mine,
       epoch:,
       other: third,
-      friendship_type: ignore,
+      friendship_type: Ignore,
       note: "",
     )
     == FriendshipRefused(constraint: other_character_missing)
@@ -406,24 +408,11 @@ pub fn friendship_store_add_refused_test() -> Nil {
       owner: mine,
       epoch:,
       other: mine,
-      friendship_type: ignore,
+      friendship_type: Ignore,
       note: "",
     )
     == FriendshipRefused(constraint: not_self)
     as "a character is not its own entry"
-  list.each([2, 5, -1], fn(friendship_type) {
-    assert add(
-        store:,
-        account:,
-        owner: mine,
-        epoch:,
-        other: theirs,
-        friendship_type:,
-        note: "",
-      )
-      == FriendshipRefused(constraint: type_named)
-      as "a type the client does not name is refused by the check that names them"
-  })
   list.each(
     [
       #(string.repeat("n", 33), "a note of 33 characters"),
@@ -438,7 +427,7 @@ pub fn friendship_store_add_refused_test() -> Nil {
           owner: mine,
           epoch:,
           other: theirs,
-          friendship_type: ignore,
+          friendship_type: Ignore,
           note:,
         )
         == FriendshipRefused(constraint: note_fits)
@@ -457,7 +446,7 @@ pub fn friendship_store_add_refused_test() -> Nil {
       owner: mine,
       epoch:,
       other: theirs,
-      friendship_type: ignore,
+      friendship_type: Ignore,
       note: string.repeat("n", 32),
     )
     != FriendshipNotHeld
@@ -471,35 +460,42 @@ pub fn friendship_store_add_refused_test() -> Nil {
   account_store_support.stop(store)
 }
 
-/// The type column is a smallint, and the driver keeps the low 16 bits of a larger integer
-/// without an error: 65537 would be stored as 1 and 65539 as 3, kinds the client names. A type
-/// the client does not name is refused, whatever its low bits.
-pub fn friendship_store_add_type_beyond_16_bits_is_refused_test() -> Nil {
+/// The request holds a `FriendshipType`, and the worker maps each kind to the number the table's
+/// check `character_friendship_type_is_named_by_the_client` names (0, 1, 3 and 4), by an add and
+/// by a retype: the number is read back from the row.
+pub fn friendship_store_every_type_stores_the_number_the_table_names_test() -> Nil {
   use <- owned_test.run(60_000)
   let Cast(store:, account:, mine:, theirs:, mine_epoch: epoch, ..) = cast()
-  let assert FriendshipRefused(_) =
-    add(
-      store:,
-      account:,
-      owner: mine,
-      epoch:,
-      other: theirs,
-      friendship_type: 65_537,
-      note: "",
+  let kinds = [
+    #(Friend, friend_number),
+    #(Ignore, ignore_number),
+    #(Rival, rival_number),
+    #(FriendAndRival, friend_and_rival_number),
+  ]
+  let stored_types = fn() {
+    list.map(
+      account_store_support.friendships_of(pool: store.pool, character_id: mine),
+      fn(row) { row.friendship_type },
     )
-    as "an add of a type beyond 16 bits is refused, not stored as the kind its low bits name"
-  assert account_store_support.friendships_of(
-      pool: store.pool,
-      character_id: mine,
-    )
-    == []
-    as "and no row is left"
-  account_store_support.stop(store)
-}
-
-pub fn friendship_store_retype_type_beyond_16_bits_is_refused_test() -> Nil {
-  use <- owned_test.run(60_000)
-  let Cast(store:, account:, mine:, theirs:, mine_epoch: epoch, ..) = cast()
+  }
+  list.each(kinds, fn(kind) {
+    let #(friendship_type, number) = kind
+    let friendship_id =
+      added(
+        store:,
+        account:,
+        owner: mine,
+        epoch:,
+        other: theirs,
+        friendship_type:,
+        note: "",
+      )
+    assert stored_types() == [number]
+      as "an add stores the number the table names for the kind"
+    assert remove(store:, account:, owner: mine, epoch:, friendship_id:)
+      == FriendshipSaved(friendship_id:)
+      as "and the entry is removed for the next kind"
+  })
   let friendship_id =
     added(
       store:,
@@ -507,25 +503,24 @@ pub fn friendship_store_retype_type_beyond_16_bits_is_refused_test() -> Nil {
       owner: mine,
       epoch:,
       other: theirs,
-      friendship_type: ignore,
+      friendship_type: Friend,
       note: "",
     )
-  let assert FriendshipRefused(_) =
-    retype(
-      store:,
-      account:,
-      owner: mine,
-      epoch:,
-      friendship_id:,
-      friendship_type: 65_539,
-    )
-    as "a retype to a type beyond 16 bits is refused, not stored as the kind its low bits name"
-  assert list.map(
-      account_store_support.friendships_of(pool: store.pool, character_id: mine),
-      fn(row) { row.friendship_type },
-    )
-    == [ignore]
-    as "and the type stays as it was"
+  list.each(kinds, fn(kind) {
+    let #(friendship_type, number) = kind
+    assert retype(
+        store:,
+        account:,
+        owner: mine,
+        epoch:,
+        friendship_id:,
+        friendship_type:,
+      )
+      == FriendshipSaved(friendship_id:)
+      as "a retype to the kind is saved"
+    assert stored_types() == [number]
+      as "and stores the number the table names for the kind"
+  })
   account_store_support.stop(store)
 }
 
@@ -540,7 +535,7 @@ pub fn friendship_store_retype_test() -> Nil {
       owner: mine,
       epoch:,
       other: theirs,
-      friendship_type: ignore,
+      friendship_type: Ignore,
       note: "Ward",
     )
   let theirs_id =
@@ -550,7 +545,7 @@ pub fn friendship_store_retype_test() -> Nil {
       owner: theirs,
       epoch: their_epoch,
       other: mine,
-      friendship_type: ignore,
+      friendship_type: Ignore,
       note: "",
     )
   assert retype(
@@ -559,7 +554,7 @@ pub fn friendship_store_retype_test() -> Nil {
       owner: mine,
       epoch:,
       friendship_id:,
-      friendship_type: rival,
+      friendship_type: Rival,
     )
     == FriendshipSaved(friendship_id:)
     as "a retype answers the entry's id"
@@ -571,7 +566,7 @@ pub fn friendship_store_retype_test() -> Nil {
       HeldFriendship(
         friendship_id:,
         other_character_id: theirs,
-        friendship_type: rival,
+        friendship_type: rival_number,
         note: "Ward",
       ),
     ]
@@ -582,7 +577,7 @@ pub fn friendship_store_retype_test() -> Nil {
       owner: mine,
       epoch:,
       friendship_id: friendship_id + 1000,
-      friendship_type: friend,
+      friendship_type: Friend,
     )
     == FriendshipMissing
     as "an id that no entry has is missing"
@@ -592,7 +587,7 @@ pub fn friendship_store_retype_test() -> Nil {
       owner: mine,
       epoch:,
       friendship_id: theirs_id,
-      friendship_type: friend,
+      friendship_type: Friend,
     )
     == FriendshipMissing
     as "another character's entry is missing for this one"
@@ -604,7 +599,7 @@ pub fn friendship_store_retype_test() -> Nil {
       HeldFriendship(
         friendship_id: theirs_id,
         other_character_id: mine,
-        friendship_type: ignore,
+        friendship_type: ignore_number,
         note: "",
       ),
     ]
@@ -623,7 +618,7 @@ pub fn friendship_store_retype_stale_epoch_test() -> Nil {
       owner: mine,
       epoch: first_epoch,
       other: theirs,
-      friendship_type: ignore,
+      friendship_type: Ignore,
       note: "",
     )
   let later_epoch = login(store:, account:, character_id: mine)
@@ -633,7 +628,7 @@ pub fn friendship_store_retype_stale_epoch_test() -> Nil {
       owner: mine,
       epoch: first_epoch,
       friendship_id:,
-      friendship_type: rival,
+      friendship_type: Rival,
     )
     == FriendshipNotHeld
     as "a retype with the older epoch is not held"
@@ -641,7 +636,7 @@ pub fn friendship_store_retype_stale_epoch_test() -> Nil {
       account_store_support.friendships_of(pool: store.pool, character_id: mine),
       fn(row) { row.friendship_type },
     )
-    == [ignore]
+    == [ignore_number]
     as "and changes nothing"
   assert retype(
       store:,
@@ -649,7 +644,7 @@ pub fn friendship_store_retype_stale_epoch_test() -> Nil {
       owner: mine,
       epoch: later_epoch,
       friendship_id:,
-      friendship_type: rival,
+      friendship_type: Rival,
     )
     == FriendshipSaved(friendship_id:)
     as "the current login retypes"
@@ -657,7 +652,7 @@ pub fn friendship_store_retype_stale_epoch_test() -> Nil {
       account_store_support.friendships_of(pool: store.pool, character_id: mine),
       fn(row) { row.friendship_type },
     )
-    == [rival]
+    == [rival_number]
     as "and the type changed"
   account_store_support.stop(store)
 }
@@ -673,7 +668,7 @@ pub fn friendship_store_remove_test() -> Nil {
       owner: mine,
       epoch:,
       other: theirs,
-      friendship_type: ignore,
+      friendship_type: Ignore,
       note: "",
     )
   let theirs_id =
@@ -683,14 +678,14 @@ pub fn friendship_store_remove_test() -> Nil {
       owner: theirs,
       epoch: their_epoch,
       other: mine,
-      friendship_type: rival,
+      friendship_type: Rival,
       note: "Ward",
     )
   let theirs_row =
     HeldFriendship(
       friendship_id: theirs_id,
       other_character_id: mine,
-      friendship_type: rival,
+      friendship_type: rival_number,
       note: "Ward",
     )
   assert remove(store:, account:, owner: mine, epoch:, friendship_id: theirs_id)
@@ -734,7 +729,7 @@ pub fn friendship_store_remove_stale_epoch_test() -> Nil {
       owner: mine,
       epoch: first_epoch,
       other: theirs,
-      friendship_type: ignore,
+      friendship_type: Ignore,
       note: "",
     )
   let later_epoch = login(store:, account:, character_id: mine)
@@ -782,7 +777,7 @@ pub fn friendship_store_cascade_test() -> Nil {
       owner: mine,
       epoch:,
       other: theirs,
-      friendship_type: ignore,
+      friendship_type: Ignore,
       note: "",
     )
   let about_mine =
@@ -792,7 +787,7 @@ pub fn friendship_store_cascade_test() -> Nil {
       owner: third,
       epoch: third_epoch,
       other: mine,
-      friendship_type: rival,
+      friendship_type: Rival,
       note: "",
     )
   let mine_about_third =
@@ -802,7 +797,7 @@ pub fn friendship_store_cascade_test() -> Nil {
       owner: mine,
       epoch:,
       other: third,
-      friendship_type: ignore,
+      friendship_type: Ignore,
       note: "",
     )
   assert retype(
@@ -811,7 +806,7 @@ pub fn friendship_store_cascade_test() -> Nil {
       owner: mine,
       epoch:,
       friendship_id: about_theirs,
-      friendship_type: rival,
+      friendship_type: Rival,
     )
     == FriendshipSaved(friendship_id: about_theirs)
     as "the entry is there to change before the character it names is deleted"
@@ -828,7 +823,7 @@ pub fn friendship_store_cascade_test() -> Nil {
       owner: mine,
       epoch:,
       friendship_id: about_theirs,
-      friendship_type: ignore,
+      friendship_type: Ignore,
     )
     == FriendshipMissing
     as "a retype of its id is then missing"
@@ -860,7 +855,7 @@ pub fn friendship_store_cascade_test() -> Nil {
       owner: third,
       epoch: third_epoch,
       friendship_id: about_mine,
-      friendship_type: ignore,
+      friendship_type: Ignore,
     )
     == FriendshipMissing
     as "a retype of that entry's id is then missing"
@@ -891,7 +886,7 @@ pub fn friendship_store_database_away_test() -> Nil {
       owner: mine,
       epoch:,
       other: theirs,
-      friendship_type: ignore,
+      friendship_type: Ignore,
       note: "Ward",
     )
   let held =
@@ -926,7 +921,7 @@ pub fn friendship_store_database_away_test() -> Nil {
       character_id: owner,
       session_epoch: epoch,
       other_character_id: store.character_id(theirs),
-      friendship_type: rival,
+      friendship_type: Rival,
       note: "",
     ))
     == Unavailable
@@ -936,7 +931,7 @@ pub fn friendship_store_database_away_test() -> Nil {
       character_id: owner,
       session_epoch: epoch,
       friendship_id:,
-      friendship_type: rival,
+      friendship_type: Rival,
     ))
     == Unavailable
     as "a retype is unavailable"
