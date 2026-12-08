@@ -379,7 +379,7 @@ pub fn the_gate_reads_the_character_after_the_completion_test() -> Nil {
       held: [],
       quest_id: 10_520,
       asker: achievement_support.exile(level:),
-      now_unix_ms: achievement_support.now_unix_ms,
+      now_filetime: achievement_support.now_filetime,
     ).changes
   }
   assert earned_at(1) == []

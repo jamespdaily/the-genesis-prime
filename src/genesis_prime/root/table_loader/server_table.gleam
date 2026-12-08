@@ -134,7 +134,8 @@ import genesis_prime/root/table_loader/requirement
 ///   (genesis_prime/character/quest/quest_account_currency_reward).
 /// - Achievement: the achievement ids a character's saved rows may name, which the 0xAE list at world
 ///   entry sends (genesis_prime/shared/player/achievement_book).
-/// - AchievementChecklist: the quests each type 6 achievement lists, which a completed quest ticks
+/// - AchievementChecklist: the quests each type 6 achievement lists and the creatures (Creature2
+///   rows) each type 5 achievement lists, which an event naming them ticks
 ///   (genesis_prime/character/achievement_earn).
 /// - CustomizationParameter and CustomizationParameterMap: the bone values a
 ///   create request carries (genesis_prime/shared/item/appearance).
