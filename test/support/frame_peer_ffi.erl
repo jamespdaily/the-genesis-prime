@@ -1,5 +1,6 @@
 -module(frame_peer_ffi).
--export([listen/0, write_once_accepted/2, accept/1, write/2, bytes_received/1, received/2]).
+-export([listen/0, write_once_accepted/2, accept/1, write/2, close/1, reset/1, bytes_received/1,
+         received/2]).
 
 %% A listening socket on the loopback, on a port the system chooses, and that
 %% port. The socket is owned by the process that calls this and closes with it.
@@ -38,6 +39,20 @@ accept(Listen) ->
 -spec write(port(), binary()) -> nil.
 write(Connection, Bytes) ->
     ok = gen_tcp:send(Connection, Bytes),
+    nil.
+
+%% An accepted connection closed in order: the client reads a close.
+-spec close(port()) -> nil.
+close(Connection) ->
+    ok = gen_tcp:close(Connection),
+    nil.
+
+%% An accepted connection closed with a reset: a close with a linger of 0 drops what is
+%% unsent and sends RST, so the client reads a reset.
+-spec reset(port()) -> nil.
+reset(Connection) ->
+    ok = inet:setopts(Connection, [{linger, {true, 0}}]),
+    ok = gen_tcp:close(Connection),
     nil.
 
 %% The bytes the client's socket has received from the system so far.

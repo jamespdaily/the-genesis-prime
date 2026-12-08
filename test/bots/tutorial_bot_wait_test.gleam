@@ -5,16 +5,22 @@
 ////
 //// - A wait the server never answers is the run's failure (`open_wait`), never a stop: a stop
 ////   names a frame or a row of the script's limit.
+//// - The failure is a `socket_failure.Silent` that names what the client waited for and the
+////   bound, which a tool reads by its shape.
 
 import bots/game_client.{type Game}
+import bots/login_client
 import bots/quest_plan
+import bots/socket_failure.{Silent}
 import bots/socket_read
 import bots/tutorial_bot
+import exception
 import gleam/erlang/process
 import gleam/option.{Some}
 import gleam/set
-import gleam/string
+import mug
 import root/ask_support
+import support/frame_peer
 import support/quest_plan_support
 import support/tutorial_bot_support
 import tools/owned_test
@@ -56,10 +62,8 @@ pub fn a_wait_that_runs_out_is_an_execution_failure_and_never_a_stop_test() -> N
     })
   case ended {
     process.Abnormal(reason) -> {
-      assert string.contains(
-        ask_support.panic_message(ask_support.raised(process.Abnormal(reason))),
-        "the server wrote nothing while a client waited for a message",
-      )
+      assert socket_failure.decode(ask_support.raised(process.Abnormal(reason)))
+        == Ok(Silent(waiting_for: "a message from the game server", wait_ms: 20))
         as "the run crashed in its wait, and returned neither a stop nor a played route"
       Nil
     }
@@ -100,13 +104,54 @@ pub fn a_search_for_a_spawned_creature_that_runs_out_crashes_and_never_stops_tes
     })
   case ended {
     process.Abnormal(reason) -> {
-      let message =
-        ask_support.panic_message(ask_support.raised(process.Abnormal(reason)))
-      assert string.contains(message, "the server wrote nothing")
-        as { "the crash is the wait's own: " <> message }
+      assert socket_failure.decode(ask_support.raised(process.Abnormal(reason)))
+        == Ok(Silent(waiting_for: "a message from the game server", wait_ms: 20))
+        as "the crash is the wait's own"
       Nil
     }
     process.Normal | process.Killed ->
       panic as "a search for a spawned creature that found nothing returned"
   }
+}
+
+/// What `work` raised, read as a failure of the socket: the failure, or nothing when it
+/// returned or raised anything else.
+fn silence_of(work: fn() -> a) -> Result(socket_failure.Failure, Nil) {
+  case exception.rescue(work) {
+    Ok(_) -> Error(Nil)
+    Error(caught) -> socket_failure.caught(caught)
+  }
+}
+
+pub fn a_wait_bounded_by_within_that_runs_out_raises_silent_with_what_it_waited_for_and_the_bound_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let within = socket_read.Within(wait_ms: 20)
+  let game = silent_game()
+  assert silence_of(fn() {
+      game_client.read_until(game:, have: <<>>, found: fn(_) { False })
+    })
+    == Ok(Silent(waiting_for: "a message from the game server", wait_ms: 20))
+    as "read_until"
+  assert silence_of(fn() { game_client.read(game:, count: 2) })
+    == Ok(Silent(
+      waiting_for: "the game server to write 2 message(s)",
+      wait_ms: 20,
+    ))
+    as "read, the waiting for the messages"
+  assert silence_of(fn() { game_client.read_pong(game:) })
+    == Ok(Silent(waiting_for: "the game server's pong", wait_ms: 20))
+    as "read_pong"
+  let #(listener, port) = frame_peer.listen()
+  let client = login_client.connect(port)
+  let _peer = frame_peer.accept(listener)
+  assert silence_of(fn() {
+      login_client.read_frames(client:, have: <<>>, count: 1, limit: within)
+    })
+    == Ok(Silent(
+      waiting_for: "the auth server to write 1 frame(s)",
+      wait_ms: 20,
+    ))
+    as "login_client.read_frames"
+  let _ = mug.shutdown(client)
+  Nil
 }

@@ -222,7 +222,7 @@ fn open(port: Int, limit: Limit) -> mug.Socket {
 
 /// Answers the hello with 0x58F inside 0x244 under the base key, then keys
 /// the cipher from the session key.
-fn answer_hello(
+pub fn answer_hello(
   socket socket: mug.Socket,
   account_id account_id: Int,
   session_key session_key: BitArray,
