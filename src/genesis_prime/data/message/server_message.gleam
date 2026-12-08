@@ -78,6 +78,7 @@ import genesis_prime/data/message/max_character_level.{type MaxCharacterLevel}
 import genesis_prime/data/message/movement_send_interval.{
   type MovementSendInterval,
 }
+import genesis_prime/data/message/path_clear.{type PathClear}
 import genesis_prime/data/message/path_current_episode.{type PathCurrentEpisode}
 import genesis_prime/data/message/path_episode_progress.{
   type PathEpisodeProgress,
@@ -211,6 +212,7 @@ pub type ServerMessage {
   QuestState(message: QuestState)
   QuestObjectiveProgress(message: QuestObjectiveProgress)
   PlayerPath(message: PlayerPath)
+  PathClear(message: PathClear)
   PathEpisodeProgress(message: PathEpisodeProgress)
   PathCurrentEpisode(message: PathCurrentEpisode)
   ClientControlGranted(message: ClientControlGranted)
@@ -440,6 +442,7 @@ pub fn decode(
         QuestObjectiveProgress,
       )
     0x06BC -> decoded(body, message_id, player_path.decode, PlayerPath)
+    0x06B4 -> decoded(body, message_id, path_clear.decode, PathClear)
     0x06B5 ->
       decoded(
         body,
@@ -679,6 +682,7 @@ pub fn name(message: ServerMessage) -> String {
     QuestState(..) -> "quest_state"
     QuestObjectiveProgress(..) -> "quest_objective_progress"
     PlayerPath(..) -> "player_path"
+    PathClear(..) -> "path_clear"
     PathEpisodeProgress(..) -> "path_episode_progress"
     PathCurrentEpisode(..) -> "path_current_episode"
     ClientControlGranted(..) -> "client_control_granted"

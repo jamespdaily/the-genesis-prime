@@ -750,6 +750,14 @@ fields = [
 ]
 
 [[message]]
+id = 0x06B4
+name = "path_clear"
+direction = "server_to_client"
+evidence = "opcode.0x6b4"
+summary = "tells the client to drop every path episode it holds and its missions, so the episode the server sends next is the first copy; the client ignores it until it has a path, so it follows message 0x06BC"
+fields = []
+
+[[message]]
 id = 0x06B5
 name = "path_episode_progress"
 direction = "server_to_client"
