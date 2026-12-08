@@ -399,7 +399,8 @@ fn counting_itself(
 
 /// Whether every prerequisite holds for the asker named with it, in order, the first that does
 /// not deciding: `Error([])` when it is unmet, `Error` with the reading it failed when the server
-/// could not read it. 0 names none. Each prerequisite's row is read once, by the check.
+/// could not read it. 0 names none. A row is read by each check that names it, so one that both
+/// columns of an achievement name is read twice, for the two askers.
 fn gate(
   tables tables: table_store.Tables,
   achievement_id achievement_id: Int,
