@@ -91,6 +91,7 @@ pub fn the_schema_generates_one_module_for_each_message_and_record_and_the_clien
       "src/genesis_prime/data/message/account_entitlements.gleam",
       "src/genesis_prime/data/message/achievement_entry.gleam",
       "src/genesis_prime/data/message/achievement_list.gleam",
+      "src/genesis_prime/data/message/achievement_update.gleam",
       "src/genesis_prime/data/message/action_set.gleam",
       "src/genesis_prime/data/message/action_set_amps.gleam",
       "src/genesis_prime/data/message/action_set_save.gleam",

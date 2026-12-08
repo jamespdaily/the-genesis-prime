@@ -10,7 +10,6 @@
 //// - Whole tables: the client keeps an entry only for an id the Achievement table names
 ////   (`0x140643f00`), and the id is 15 bits wide, so every id the table holds must fit.
 
-import genesis_prime/data/message/achievement_entry.{AchievementEntry}
 import genesis_prime/data/message/achievement_list.{
   type AchievementList, AchievementList,
 }
@@ -18,6 +17,7 @@ import genesis_prime/data/table/achievement
 import gleam/int
 import gleam/list
 import gleam/result
+import support/achievement_support
 import support/client_tables
 import support/message_support
 import tools/owned_test
@@ -32,25 +32,15 @@ const largest_15_bit_id = 32_767
 
 /// The body of a list as the client's reader takes it: the count, then each entry's four fields.
 fn body_of(entries: List(#(Int, Int, Int, Int))) -> BitArray {
-  message_support.packed(
-    list.flatten([
-      [#(32, list.length(entries))],
-      list.flat_map(entries, fn(entry) {
-        let #(id, word_a, word_b, time) = entry
-        [#(15, id), #(32, word_a), #(32, word_b), #(64, time)]
-      }),
-    ]),
-  )
+  message_support.packed([
+    #(32, list.length(entries)),
+    ..achievement_support.entry_fields(entries)
+  ])
 }
 
 /// The list the same entries make.
 fn list_of(entries: List(#(Int, Int, Int, Int))) -> AchievementList {
-  AchievementList(
-    entries: list.map(entries, fn(entry) {
-      let #(achievement_id, word_a, word_b, completed_filetime) = entry
-      AchievementEntry(achievement_id:, word_a:, word_b:, completed_filetime:)
-    }),
-  )
+  AchievementList(entries: achievement_support.entry_values(entries))
 }
 
 pub fn achievement_list_0xae_round_trips_test() -> Nil {

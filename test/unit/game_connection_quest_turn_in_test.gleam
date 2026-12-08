@@ -47,16 +47,6 @@ import tools/owned_test
 /// The Unix second the tests' connection is at.
 const unix_seconds = 1_745_526_400
 
-/// The client's 0x035D for quest `quest_id` and no reward choice.
-fn turn_in_of(quest_id quest_id: Int) -> BitArray {
-  game_connection_support.world_message(
-    message_id: 0x035D,
-    body: quest_turn_in_support.body(scene: quest_turn_in_support.scene(
-      quest_id:,
-    )),
-  )
-}
-
 /// The store's ask for a turn-in, the pieces a test checks.
 fn asked_turn_in(
   taken taken: step.ConnectionStep(exchange.Request),
@@ -76,7 +66,10 @@ pub fn turned_in_answer_sends_rewards_then_state_test() -> Nil {
       quests: [quest_turn_in_support.achieved(quest_id: 10_520)],
     )
   let #(state, taken) =
-    game_connection_support.read(state:, bytes: turn_in_of(quest_id: 10_520))
+    game_connection_support.read(
+      state:,
+      bytes: quest_turn_in_support.turn_in_of(quest_id: 10_520),
+    )
   let assert TurnInQuest(
     account_id:,
     character_id:,
@@ -164,7 +157,7 @@ pub fn turned_in_answer_sends_rewards_then_state_test() -> Nil {
   let #(asked, taken) =
     game_connection_support.read(
       state: spellslinger,
-      bytes: turn_in_of(quest_id: 10_520),
+      bytes: quest_turn_in_support.turn_in_of(quest_id: 10_520),
     )
   let assert TurnInQuest(action_sets:, ..) = asked_turn_in(taken:)
     as "a TurnInQuest"
@@ -239,7 +232,10 @@ pub fn turn_in_with_reputation_sends_0x1a5_and_relogin_lists_the_sum_test() -> N
   ])
   let state = in_world_with_standing(tables:)
   let #(state, taken) =
-    game_connection_support.read(state:, bytes: turn_in_of(quest_id: 1808))
+    game_connection_support.read(
+      state:,
+      bytes: quest_turn_in_support.turn_in_of(quest_id: 1808),
+    )
   let assert TurnInQuest(reputations:, ..) = asked_turn_in(taken:)
     as "a TurnInQuest"
   assert reputations == [store.HeldReputation(faction2_id: 260, value: 250.5)]
@@ -316,7 +312,10 @@ pub fn a_refused_save_sends_no_change_and_keeps_the_quest_achieved_test() -> Nil
     fn(refusal) {
       let state = in_world_with_standing(tables:)
       let #(state, taken) =
-        game_connection_support.read(state:, bytes: turn_in_of(quest_id: 1808))
+        game_connection_support.read(
+          state:,
+          bytes: quest_turn_in_support.turn_in_of(quest_id: 1808),
+        )
       let assert TurnInQuest(reputations: first, quests: first_quests, ..) =
         asked_turn_in(taken:)
         as "a TurnInQuest"
@@ -331,7 +330,10 @@ pub fn a_refused_save_sends_no_change_and_keeps_the_quest_achieved_test() -> Nil
       assert game_connection_support.written_ids(answered) == []
         as "a refused save sends no 0x1A5 and no 0x35C"
       let #(_, taken_again) =
-        game_connection_support.read(state:, bytes: turn_in_of(quest_id: 1808))
+        game_connection_support.read(
+          state:,
+          bytes: quest_turn_in_support.turn_in_of(quest_id: 1808),
+        )
       let assert TurnInQuest(reputations: again, quests: again_quests, ..) =
         asked_turn_in(taken: taken_again)
         as "the quest is still Achieved, so the same turn-in is taken again"
@@ -402,7 +404,10 @@ pub fn a_hand_in_at_a_newly_stood_receiver_completes_the_quest_test() -> Nil {
       ),
     ).0
   let #(_, taken) =
-    game_connection_support.read(state:, bytes: turn_in_of(quest_id: 5860))
+    game_connection_support.read(
+      state:,
+      bytes: quest_turn_in_support.turn_in_of(quest_id: 5860),
+    )
   let assert TurnInQuest(quests:, ..) = asked_turn_in(taken:)
     as "the hand-in at the stood receiver is accepted and the store is asked"
   assert list.contains(quests, CompletedRow(quest_id: 5860, at: unix_seconds))

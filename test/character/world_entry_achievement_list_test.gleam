@@ -28,6 +28,8 @@ import genesis_prime/unit/state as unit_state
 import gleam/list
 import gleam/string
 import support/character_tables
+import support/fixture_tables
+import support/planted_table.{Integer}
 import tools/coverage/gaps
 import tools/owned_test
 import unitest
@@ -110,6 +112,35 @@ pub fn saved_rows_with_an_id_not_in_the_table_are_left_out_of_the_list_test() ->
   assert list.map(listing.entries, fn(entry) { entry.achievement_id })
     == [342, 1059]
     as "only the two ids with a row in the Achievement table are listed"
+}
+
+pub fn achievement_book_list_leaves_out_guild_rows_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Achievement row 1059 is the checklist of the committed rows; flags 4 makes it a guild row, the
+  // bit the client reads to add its points to the guild's (`opcode.0xae`).
+  use tables <- fixture_tables.changed(table: "Achievement", id: 1059, with: [
+    #("flags", Integer(4)),
+  ])
+  let assert Ok(guild_row) = achievement.get(tables:, id: AchievementId(1059))
+    as "the changed tables hold row 1059"
+  assert guild_row.flags == 4 as "row 1059 is a guild row in these tables"
+  let held = [HeldAchievement(342, 3, 0, 0), HeldAchievement(1059, 5, 0, 0)]
+  let #(effects, _, _) =
+    support.entry_with_achievements(
+      tables:,
+      character: support.character(class: 4, faction: 166, level: 3),
+      achievements: held,
+    )
+  let assert [listing] =
+    support.achievement_lists(frames: support.frames_of(effects:))
+    as "the play sends one 0xAE"
+  assert list.map(listing.entries, fn(entry) { entry.achievement_id }) == [342]
+    as "the saved guild row is not in the list, the other row is"
+  assert list.map(achievement_book.list(tables:, held:).entries, fn(entry) {
+      entry.achievement_id
+    })
+    == [342]
+    as "the list the rule builds leaves it out as well"
 }
 
 pub fn entries_are_sent_in_achievement_id_order_test() -> Nil {
