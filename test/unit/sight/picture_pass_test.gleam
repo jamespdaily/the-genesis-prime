@@ -15,7 +15,8 @@
 //// - The accepted differences from that pass, which the issue's decisions list: after the faced
 ////   unit is forgotten, the held yaw is the one stamped at the creature's own last event or at
 ////   the faced unit's last move, not at the last event of any kind; a creature that walks its
-////   own path onto its aim holds the bearing stamped at its own last news, the start of its
+////   own path onto its aim (the end of its route, or a corner of it that the aim stands on, for
+////   the instant it passes) holds the bearing stamped at its own last news, the start of its
 ////   walk, where the old pass held the bearing of the leg before it; and a face news stamps the
 ////   creature again after it takes the face.
 //// - Unit ids: the viewer is unit 1, players 9, 10 and 11 and creatures 21 to 27 are the tests'
@@ -1160,15 +1161,15 @@ fn faced_player_missing(world world: World, unit_id unit_id: Int) -> Bool {
   }
 }
 
-/// Whether the creature walked its own route onto the point it aims at (a `Point`, or a unit that
+/// Whether the creature's own route has put it on the point it aims at (a `Point`, or a unit that
 /// stands there), the second listed difference: it holds the bearing stamped at its own last
-/// news, the start of its walk; the old pass held the bearing of the leg before it. It reads the
-/// held yaw only because it stands on its aim.
-fn arrived_on_its_aim(world world: World, unit_id unit_id: Int) -> Bool {
+/// news, the start of its walk; the old pass held the bearing of the leg before it. The route's
+/// end is on the aim, and so is a corner of the route that the aim stands on, for the instant the
+/// creature passes it. It reads the held yaw only because it stands on its aim.
+fn walked_onto_its_aim(world world: World, unit_id unit_id: Int) -> Bool {
   case dict.get(world.state.shown, unit_id) {
-    Ok(ShownCreature(path: creature_path.Timed(rest: [_, ..], ..) as path, ..)) ->
-      world.now_ms >= creature_path.arrives_ms(path:, now_ms: world.now_ms)
-      && reads_held_yaw(world:, unit_id:, standing: None)
+    Ok(ShownCreature(path: creature_path.Timed(rest: [_, ..], ..), ..)) ->
+      reads_held_yaw(world:, unit_id:, standing: None)
       && !reads_held_yaw(world:, unit_id:, standing: Some(far_away()))
     Ok(_) | Error(Nil) -> False
   }
@@ -1181,7 +1182,7 @@ fn arrived_on_its_aim(world world: World, unit_id unit_id: Int) -> Bool {
 fn excused_after(world world: World, excused excused: Set(Int)) -> Set(Int) {
   list.filter(compared, fn(unit_id) {
     faced_player_missing(world:, unit_id:)
-    || arrived_on_its_aim(world:, unit_id:)
+    || walked_onto_its_aim(world:, unit_id:)
     || {
       set.contains(excused, unit_id)
       && reads_held_yaw(world:, unit_id:, standing: None)
@@ -1373,6 +1374,10 @@ pub fn the_held_case_differs_from_the_old_pass_only_as_listed_test() -> Nil {
   // comes while it is on the second leg, 500 ms along it, at (5, 10).
   let corner = at(x: 10.0, z: 10.0)
   let on_second_leg = at(x: 5.0, z: 10.0)
+  // The route that is told from (0, 0) to the corner (10, 10), the creature standing at home (10,
+  // 0) when it is told, and 500 ms along its first leg, at (5, 5).
+  let route_start = at(x: 0.0, z: 0.0)
+  let on_first_leg = at(x: 5.0, z: 5.0)
   // The same walk to player 9's place (20, 0), over the corner (10, 10): 500 ms along the second
   // leg it is at (15, 5).
   let on_second_leg_to_player = at(x: 15.0, z: 5.0)
@@ -1452,6 +1457,24 @@ pub fn the_held_case_differs_from_the_old_pass_only_as_listed_test() -> Nil {
       ],
       Ok(bearing(from: home, to: faced_at)),
       Ok(bearing(from: on_second_leg_to_player, to: faced_at)),
+    ),
+    // The same difference where the route only passes over the aim: the viewer stands on the
+    // corner of the creature's route, and the clock reads the instant the creature is on it.
+    #(
+      "a creature on a route whose corner is the place of the viewer it faces, at that corner",
+      [
+        ViewerMoves(to: corner),
+        Faces(creature: 21, face: creature_turn.Unit(unit_id: 1)),
+        Moves(
+          creature: 21,
+          way: Routes(from: route_start, via: corner, to: moved_to),
+        ),
+        Waits(ms: 500),
+        Moves(creature: 22, way: Stands(at: elsewhere)),
+        Waits(ms: 500),
+      ],
+      Ok(bearing(from: home, to: corner)),
+      Ok(bearing(from: on_first_leg, to: corner)),
     ),
     // No difference: the creature is not on its aim yet, so both read the live bearing.
     #(
