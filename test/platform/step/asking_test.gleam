@@ -421,14 +421,8 @@ fn assert_worker(run: Run, ended ended: Bool) -> Nil {
   case ended {
     True -> {
       let reason =
-        open_wait.selected(
-          selector: process.new_selector()
-            |> process.select_specific_monitor(run.watched, fn(down) {
-              case down {
-                process.ProcessDown(reason:, ..) -> reason
-                process.PortDown(reason:, ..) -> reason
-              }
-            }),
+        ask_support.ended(
+          watched: run.watched,
           what: "the ended worker's down message",
         )
       assert reason == ask_support.shutdown()
