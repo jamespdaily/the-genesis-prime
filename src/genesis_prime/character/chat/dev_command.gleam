@@ -24,6 +24,8 @@
 ////   second, the count, which is 1 when there is none.
 ////   `quest` takes one whole decimal number, a Quest2 id, and the word `done`.
 ////   `settle` takes no word after it.
+////   `pathxp` takes one whole decimal number, an experience to add to the active path; a
+////   number of any length is read, and the rule that adds it caps the total.
 //// - **The tables' refusals** are `checked`'s: a level outside 1 to the highest
 ////   level (GameFormula 145 dataint0), an experience above the highest
 ////   level's minXpForLevel (its XpPerLevel row), an item with no Item2 row, a
@@ -101,6 +103,9 @@ pub type Command {
   /// `!settle`: settle the player on the Skyplot property, saved at once, answered with a system
   /// line; a player who already holds a residence is told so and nothing changes.
   Settle
+  /// `!pathxp <amount>`: add the amount to the active path's total experience, with the
+  /// client sent the new total (`opcode.0x1aa`).
+  PathExperience(amount: Int)
 }
 
 /// A `!currency` total asked of the store, kept while its answer is awaited: the
@@ -183,6 +188,8 @@ pub type Refusal {
   NoQuest2Row(quest2_id: Quest2Id)
   /// The word is `settle`, but words follow it.
   SettleTakesNoWords
+  /// The word is `pathxp`, but what follows is not one whole number.
+  PathExperienceTakesAWholeNumber
 }
 
 /// Whether the text is a command line: its first UTF-16 unit is `!`.
@@ -290,6 +297,14 @@ pub fn parse(text text: List(Int)) -> Result(Command, Refusal) {
         [] -> Ok(Settle)
         [_, ..] -> Error(SettleTakesNoWords)
       }
+    [command, ..arguments] if command == pathxp_word ->
+      case arguments {
+        [amount] ->
+          decimal(units: amount)
+          |> result.map(PathExperience)
+          |> result.replace_error(PathExperienceTakesAWholeNumber)
+        [] | [_, _, ..] -> Error(PathExperienceTakesAWholeNumber)
+      }
     [_, ..] | [] -> Error(UnknownCommand)
   }
 }
@@ -350,6 +365,7 @@ pub fn checked(
         Error(Nil) -> Error(NoQuest2Row(quest2_id:))
       }
     Settle -> Ok(command)
+    PathExperience(..) -> Ok(command)
   }
 }
 
@@ -540,6 +556,9 @@ const quest_word = [0x21, 0x71, 0x75, 0x65, 0x73, 0x74]
 /// `!settle` as the UTF-16 units the client sends.
 const settle_word = [0x21, 0x73, 0x65, 0x74, 0x74, 0x6C, 0x65]
 
+/// `!pathxp` as the UTF-16 units the client sends.
+const pathxp_word = [0x21, 0x70, 0x61, 0x74, 0x68, 0x78, 0x70]
+
 /// `done` as the UTF-16 units the client sends.
 const done_word = [0x64, 0x6F, 0x6E, 0x65]
 
@@ -669,6 +688,8 @@ pub fn describe(refusal refusal: Refusal) -> String {
     NoQuest2Row(quest2_id: Quest2Id(value:)) ->
       "!quest " <> int.to_string(value) <> " names no Quest2 row"
     SettleTakesNoWords -> "!settle takes no words after it"
+    PathExperienceTakesAWholeNumber ->
+      "!pathxp takes one whole number, an experience to add, as !pathxp 270"
   }
 }
 

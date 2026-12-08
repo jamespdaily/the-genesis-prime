@@ -36,6 +36,7 @@ ItemSlot
 ItemStat
 LevelDifferentialAttribute
 PathEpisode
+PathLevel
 PathSoldierActivate
 PeriodicQuestGroup
 PositionalRequirement
