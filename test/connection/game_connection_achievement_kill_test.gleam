@@ -150,7 +150,7 @@ pub fn a_kill_whose_loot_makes_no_ask_still_asks_the_batch_in_the_same_input_tes
   let state =
     in_the_world(
       tables:,
-      drops: loot.lists_of_the_beast_dropping(item2: stimpack),
+      drops: loot.lists_for(creature: beast, items: [#(stimpack, 3)]),
       items: full_bags(),
     )
   let #(_, taken) = connection_support.feed(state:, event: the_kill())

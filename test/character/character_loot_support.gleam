@@ -134,23 +134,24 @@ pub fn a_player_with_full_bags(
   )
 }
 
-/// The drop lists of a test whose beast (Creature2 73464) drops one item: its page, with 20 kills
-/// recorded, holds this item alone, so a pick of it needs no more than the draw's bytes.
-pub fn lists_of_the_beast_dropping(item2 item2: Int) -> DropLists {
+/// The list of this creature: each item with its weight, its page having recorded 20 kills.
+pub fn lists_for(
+  creature creature: Int,
+  items items: List(#(Int, Int)),
+) -> DropLists {
+  let rows =
+    list.map(items, fn(item) {
+      Row(
+        creature_id: creature,
+        list_id: 1,
+        kills: 20,
+        rank_guess: False,
+        item2_id: Some(item.0),
+        drops: Some(item.1),
+      )
+    })
   let assert Ok(lists) =
-    creature_drop.select(
-      rows: [
-        Row(
-          creature_id: 73_464,
-          list_id: 1,
-          kills: 20,
-          rank_guess: False,
-          item2_id: Some(item2),
-          drops: Some(3),
-        ),
-      ],
-      tables: character_tables.shared(),
-    )
-    as "the list's row is the tables'"
+    creature_drop.select(rows:, tables: character_tables.shared())
+    as "the list's rows are the tables'"
   lists
 }

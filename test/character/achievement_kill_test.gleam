@@ -34,17 +34,13 @@ import genesis_prime/character/character_rule.{
 import genesis_prime/character/chat/dev_command
 import genesis_prime/character/message as character_message
 import genesis_prime/character/quest/quest
-import genesis_prime/data/message/achievement_entry.{AchievementEntry}
-import genesis_prime/data/message/achievement_update.{
-  type AchievementUpdate, AchievementUpdate,
-}
+import genesis_prime/data/message/achievement_update.{type AchievementUpdate}
 import genesis_prime/data/message/schematic_learned.{SchematicLearned}
-import genesis_prime/data/table/id.{Creature2Id, Faction2Id}
+import genesis_prime/data/table/id.{Creature2Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/address/unit_address
 import genesis_prime/platform/step/step.{LogDebug, LogError, LogWarning}
 import genesis_prime/platform/store/store.{type HeldAchievement}
-import genesis_prime/shared/combat/kill_credit.{Credit}
 import genesis_prime/shared/creature/creature_drop.{Drop, DropList}
 import genesis_prime/shared/player/after_save
 import genesis_prime/shared/unit/unit_facts
@@ -99,32 +95,6 @@ fn once_killed(id id: Int) -> HeldAchievement {
     word_a: 1,
     completed: world_entry_support.filetime,
   )
-}
-
-/// A kill of this creature told by the unit `from`, with the facts the unit gave.
-fn kill_told(
-  creature creature: Int,
-  from from: unit_address.UnitAddress,
-  facts facts: unit_facts.Facts,
-) -> character_message.Message {
-  character_message.Event(
-    from:,
-    facts:,
-    event: character_message.Killed(credit: Credit(
-      unit_id: 7,
-      creature_id: Creature2Id(creature),
-      faction_id: Faction2Id(0),
-      level: 1,
-    )),
-  )
-}
-
-/// A kill of this creature, the player alive.
-fn kill(
-  creature creature: Int,
-  from from: unit_address.UnitAddress,
-) -> character_message.Message {
-  driver.a_kill_of(creature:, from:)
 }
 
 /// The facts of a picture in which the player is dead.
@@ -218,7 +188,9 @@ fn asked(
     driver.steps(
       state:,
       rules:,
-      messages: list.map(creatures, kill(_, entered.unit.address)),
+      messages: list.map(creatures, fn(creature) {
+        driver.a_kill_of(creature:, from: entered.unit.address)
+      }),
     )
   let #(waiting, outs) =
     character_rule.step(state: killed, rules:, now:, message: end_of_input())
@@ -245,21 +217,6 @@ fn updates_of(outs outs: List(Out)) -> List(AchievementUpdate) {
   world_entry_support.achievement_updates(frames: loot.written(outs:))
 }
 
-/// The update of these entries as the client's reader takes it: remove 0 and each whole entry.
-fn update_of(entries entries: List(HeldAchievement)) -> AchievementUpdate {
-  AchievementUpdate(
-    remove: 0,
-    entries: list.map(entries, fn(entry) {
-      AchievementEntry(
-        achievement_id: entry.achievement_id,
-        word_a: entry.word_a,
-        word_b: entry.word_b,
-        completed_filetime: entry.completed_filetime,
-      )
-    }),
-  )
-}
-
 pub fn a_kill_owes_the_credit_and_asks_nothing_in_the_event_test() -> Nil {
   use <- owned_test.run(60_000)
   use tables <- achievement_support.with_listed(listed: [pair()])
@@ -273,7 +230,12 @@ pub fn a_kill_owes_the_credit_and_asks_nothing_in_the_event_test() -> Nil {
       let #(when, facts) = row
       let #(killed, outs) =
         driver.steps(state:, rules:, messages: [
-          kill_told(creature: beast, from: entered.unit.address, facts:),
+          driver.a_kill_told_with(
+            creature: beast,
+            faction: 0,
+            from: entered.unit.address,
+            facts:,
+          ),
         ])
       assert killed.achievements_owed == [achievement_earn.Creature(beast)]
         as { when <> ": the kill owes the creature's subject" }
@@ -286,8 +248,8 @@ pub fn a_kill_owes_the_credit_and_asks_nothing_in_the_event_test() -> Nil {
   )
   let #(twice, _) =
     driver.steps(state:, rules:, messages: [
-      kill(creature: beast, from: entered.unit.address),
-      kill(creature: dagun, from: entered.unit.address),
+      driver.a_kill_of(creature: beast, from: entered.unit.address),
+      driver.a_kill_of(creature: dagun, from: entered.unit.address),
     ])
   assert twice.achievements_owed
     == [achievement_earn.Creature(beast), achievement_earn.Creature(dagun)]
@@ -300,7 +262,7 @@ pub fn an_owed_credit_that_ticks_nothing_empties_the_queue_without_an_ask_test()
   let #(entered, state, rules) = player(tables:, held: [])
   let #(killed, _) =
     driver.steps(state:, rules:, messages: [
-      kill(creature: bruiser, from: entered.unit.address),
+      driver.a_kill_of(creature: bruiser, from: entered.unit.address),
     ])
   assert killed.achievements_owed == [achievement_earn.Creature(bruiser)]
     as "the kill of a creature no slot names is owed all the same: the rule decides at the end"
@@ -335,7 +297,9 @@ pub fn the_end_of_the_input_asks_once_for_one_or_two_kills_test() -> Nil {
           state:,
           rules:,
           messages: list.append(
-            list.map(creatures, kill(_, entered.unit.address)),
+            list.map(creatures, fn(creature) {
+              driver.a_kill_of(creature:, from: entered.unit.address)
+            }),
             [end_of_input()],
           ),
         )
@@ -375,7 +339,10 @@ fn beast_list() -> creature_drop.DropList {
 
 /// The rules with the beast's drop list.
 fn with_the_drop(rules rules: Rules) -> Rules {
-  Rules(..rules, drops: loot.lists_of_the_beast_dropping(item2: stimpack))
+  Rules(
+    ..rules,
+    drops: loot.lists_for(creature: beast, items: [#(stimpack, 3)]),
+  )
 }
 
 pub fn the_drain_waits_behind_an_open_ask_or_a_roll_or_a_quest_test() -> Nil {
@@ -407,7 +374,7 @@ pub fn the_drain_waits_behind_an_open_ask_or_a_roll_or_a_quest_test() -> Nil {
       let #(when, blocked) = row
       let #(killed, _) =
         driver.steps(state: blocked, rules:, messages: [
-          kill(creature: beast, from: entered.unit.address),
+          driver.a_kill_of(creature: beast, from: entered.unit.address),
         ])
       assert killed.achievements_owed == owed
         as { when <> ": a kill taken meanwhile is owed, not lost" }
@@ -438,7 +405,7 @@ pub fn the_drain_waits_behind_an_open_ask_or_a_roll_or_a_quest_test() -> Nil {
     )
   let #(_, outs) =
     driver.steps(state: pulling, rules:, messages: [
-      kill(creature: beast, from: entered.unit.address),
+      driver.a_kill_of(creature: beast, from: entered.unit.address),
       end_of_input(),
     ])
   assert saves_of(outs:)
@@ -453,7 +420,7 @@ pub fn the_drain_waits_behind_an_open_ask_or_a_roll_or_a_quest_test() -> Nil {
   let owing = State(..quester.character, completing: [5859])
   let #(killed, _) =
     driver.steps(state: owing, rules:, messages: [
-      kill(creature: beast, from: quester.unit.address),
+      driver.a_kill_of(creature: beast, from: quester.unit.address),
     ])
   let #(waiting, outs) =
     driver.steps(state: killed, rules:, messages: [end_of_input()])
@@ -491,7 +458,7 @@ pub fn the_drain_reads_the_held_list_after_the_open_asks_answer_test() -> Nil {
     as "the turn-in asks the store once, with its one tick"
   let #(killed, outs) =
     driver.steps(state: turning_in, rules:, messages: [
-      kill(creature: beast, from: entered.unit.address),
+      driver.a_kill_of(creature: beast, from: entered.unit.address),
       character_message.Completing(facts:),
     ])
   assert saves_of(outs:) == []
@@ -532,7 +499,7 @@ pub fn the_drain_reads_the_held_list_after_the_open_asks_answer_test() -> Nil {
     as "the first kill ticks the first bit"
   let #(meanwhile, _) =
     driver.steps(state: first.state, rules: first.rules, messages: [
-      kill(creature: dagun, from: first.unit),
+      driver.a_kill_of(creature: dagun, from: first.unit),
     ])
   assert meanwhile.achievements_owed == [achievement_earn.Creature(dagun)]
     as "the second kill is owed while the first batch is out"
@@ -585,7 +552,8 @@ pub fn a_saved_answer_sets_the_held_list_and_sends_one_frame_test() -> Nil {
         as { name <> ": the other entries, then the changes" }
       assert loot.ids(outs:) == [achievement_update.message_id]
         as { name <> ": one frame is written" }
-      assert updates_of(outs:) == [update_of(entries: changes)]
+      assert updates_of(outs:)
+        == [achievement_support.update_of(entries: changes)]
         as { name <> ": the one 0xAF holds both entries, remove 0" }
       assert list.filter_map(outs, fn(out) {
           case out {
@@ -656,7 +624,7 @@ pub fn a_row_behind_an_unread_prerequisite_is_logged_once_and_asks_nothing_test(
   let #(entered, state, rules) = player(tables:, held: [])
   let drained = fn(state) {
     driver.steps(state:, rules:, messages: [
-      kill(creature: beast, from: entered.unit.address),
+      driver.a_kill_of(creature: beast, from: entered.unit.address),
       end_of_input(),
     ])
   }
@@ -696,7 +664,7 @@ pub fn the_batch_is_asked_after_the_quests_and_before_the_loot_test() -> Nil {
   let owing = State(..quester.character, completing: [5859])
   let #(killed, _) =
     driver.steps(state: owing, rules:, messages: [
-      kill(creature: beast, from: quester.unit.address),
+      driver.a_kill_of(creature: beast, from: quester.unit.address),
     ])
   assert killed.loot_owed != [] as "the kill owes a drop"
   assert killed.achievements_owed == [achievement_earn.Creature(beast)]
