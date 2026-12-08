@@ -7,6 +7,7 @@
 
 import bots/game_client
 import gleam/bool
+import gleam/erlang/atom
 import gleam/erlang/process
 import load/load_wait_lock
 import pog
@@ -16,6 +17,7 @@ import support/driven_time
 import support/event_wait
 import support/game_wire_support
 import support/login_support
+import support/mailbox_support
 import support/table_lock_support
 
 /// Where the player of a stop's test stands when it is stopped: the position its last 0x0637
@@ -33,11 +35,6 @@ pub const turned_to = #(1.5, -0.25, 0.5)
 /// How long a wait for the lock to hold a statement may take: a save reaches the database in a
 /// few milliseconds, so a passing test never nears it.
 const reach_bound_ms = 5000
-
-/// How long the lock is kept after the stop's exit is sent, on the node's clock: many times
-/// what an idle connection takes to receive the exit and act on it. No event of the server
-/// shows the exit taken while the connection keeps waiting, so the test lets the time pass.
-const exit_taken_ms = 300
 
 /// A player in the world: its connection, its character's id, and the bytes read beyond the
 /// entry.
@@ -114,14 +111,33 @@ fn past(limit limit: Int, what what: String) -> Bool {
   panic as { "no passing test waits this long for this: " <> what }
 }
 
-/// Sends the tree the exit the server's stop sends while the lock is held, gives the
-/// connections the time to take it, releases the lock, and returns once the tree has ended.
+/// Sends the tree the exit the server's stop sends while the lock is held, waits until the
+/// connection has taken the exit its wait for the store's worker keeps going past, releases the
+/// lock, and returns once the tree has ended. The connection is held while the exit travels, so
+/// it is seen in the connection's mailbox whenever the supervisors send it, and the lock is
+/// released only after the connection has taken it: the save is answered after the exit, as the
+/// tests are about. A connection that ended instead of taking the exit has not kept waiting,
+/// and the lock is released for the test's own checks to fail on it.
 pub fn stop_then_release(
   started started: login_support.Started,
   lock lock: table_lock_support.Lock,
 ) -> Nil {
-  let stopping = ask_support.begin_stop_tree(started.tree)
-  ask_support.let_pass(ms: exit_taken_ms)
+  let assert [connection] =
+    ask_support.connections_of(started.settings.game.listener)
+    as "the game listener holds the one connection"
+  let exit = atom.create("EXIT")
+  let stopping =
+    ask_support.while_suspended(process: connection, body: fn() {
+      let stopping = ask_support.begin_stop_tree(started.tree)
+      event_wait.until("the stop's exit reaches the connection", fn() {
+        mailbox_support.tagged(connection, exit) > 0
+      })
+      stopping
+    })
+  event_wait.until("the connection to take the stop's exit", fn() {
+    !process.is_alive(connection)
+    || mailbox_support.tagged(connection, exit) == 0
+  })
   table_lock_support.release_lock(lock)
   let _reason =
     ask_support.ended(watched: stopping, what: "the tree to end at its stop")

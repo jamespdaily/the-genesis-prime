@@ -236,6 +236,14 @@ pub fn a_stop_while_a_turn_in_waits_keeps_the_turn_in_test() -> Nil {
 
 // ---- 12. the periodic save ----
 
+/// The periodic save is waited for by the same wait as the other saves (`asking.wait`), shown
+/// by the tests above; this test holds what is particular to its kind, and it passes before the
+/// wait outlasts the exit too: an exit that ended the wait leaves the periodic save to
+/// `WaitsForTheStop` (`character_rule.ended_without_a_save`), and the stop's own end save, asked
+/// after it, writes the place the client last sent, so the row holds that place either way.
+/// It stays listed because that outcome is what the stop owes
+/// this kind of save, and a connection that kept the periodic save's wait but dropped the end
+/// save, or never ended, fails it.
 pub fn a_stop_while_a_periodic_save_waits_saves_the_place_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()

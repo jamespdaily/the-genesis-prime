@@ -662,8 +662,11 @@ pub fn monotonic_ms() -> Int {
 @external(erlang, "erlang", "monotonic_time")
 fn monotonic_time(unit: atom.Atom) -> Int
 
-/// Returns once the node's clock has moved `ms` on: a wait on the clock the asks' deadlines and
-/// stop bounds count, with no sleep, which the real-time rule bars from a test.
+/// Returns once the node's clock has moved `ms` on: a real-time wait of at least `ms`, polled
+/// at each millisecond. The shells count an ask's deadline and a stop's bound from the node's
+/// own clock, so this is the wait that passes them. It is not a wait on a driven clock
+/// (`driven_time`), which no real time moves; the real-time rule does not catch it
+/// (`code_rule/real_time_rule`).
 pub fn let_pass(ms ms: Int) -> Nil {
   let until_ms = monotonic_ms() + ms
   event_wait.until(

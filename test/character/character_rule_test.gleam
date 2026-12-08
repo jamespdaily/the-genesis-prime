@@ -1163,7 +1163,10 @@ pub fn a_character_that_holds_no_report_saves_nothing_when_the_unit_is_late_or_e
 /// `Leaving` and a `Playing` save end with `SaveDone`; a camp's save goes on to the map's leave,
 /// which the shell does not send while stopping, and its `StoppedWaiting` answer ends the host.
 /// A save that changed nothing or that the database refused ends without a retry: completion is
-/// not persistence, and the line says which. No row asks the store again.
+/// not persistence, and the line says which. No row asks the store again. The test does not
+/// model the stop: the rule takes no exit, so each row gives the answer alone, the same input
+/// whether a stop came before it or not; the stop's part is the shell's (`ask_test`,
+/// `game_wire_stop_save_test`).
 pub fn a_save_answered_after_a_stop_ends_each_kind_cleanly_test() -> Nil {
   use <- owned_test.run(10_000)
   let #(entered, rules) = driver.a_player_with(quests: [])

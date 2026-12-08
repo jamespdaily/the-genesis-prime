@@ -11,8 +11,8 @@
 ////   nothing; a wait on a service, or with no allowance, ends at the exit.
 //// - The connection shell's contract for the same wait (`ask_test`).
 //// Every wait is for an event, with a deadline a passing test never reaches, except
-//// the tests about a deadline passing, which allow a few hundred milliseconds of the
-//// node's own time.
+//// the tests about a deadline or a bound passing, which wait the node's own time (the
+//// time a bound counts), with the margin each states where it sets it.
 
 import genesis_prime/platform/step/asking
 import genesis_prime/platform/step/step.{type Now, Ask, AskId, Now}
@@ -358,14 +358,28 @@ fn stop_exit(waiter: Asker) -> Nil {
   process.send_abnormal_exit(waiter.pid, atom.create("shutdown"))
 }
 
-/// A wait with one worker or service the test made, run to its report.
-type Run {
+/// Sends the waiter the stop's exit and returns once the waiter has taken it from its mailbox:
+/// the wait that takes the exit notes its stop at once, and the waiter takes nothing else
+/// while it waits, so an empty mailbox shows it taken. The test's own exit signal and its read
+/// of the mailbox are ordered, so the read never finds the mailbox empty before the exit is in
+/// it.
+fn stop_exit_taken(waiter: Asker) -> Nil {
+  stop_exit(waiter)
+  event_wait.until("the waiter took the exit", fn() {
+    mailbox_support.queued(waiter.pid) == 0
+  })
+}
+
+/// A wait with one worker or service the test made, run to its report, and what the test's
+/// `act` gave during it.
+type Run(acted) {
   Run(
     waiter: Asker,
     worker: process.Pid,
     watched: process.Monitor,
     released_ms: Int,
     acted_ms: Int,
+    acted: acted,
     report: Report,
   )
 }
@@ -377,8 +391,8 @@ fn run(
   on on: fn(process.Pid) -> asking.Target,
   allows_ms allows_ms: Int,
   allowance_ms allowance_ms: Int,
-  act act: fn(Asker, reference.Reference, process.Pid) -> Nil,
-) -> Run {
+  act act: fn(Asker, reference.Reference, process.Pid) -> acted,
+) -> Run(acted) {
   let worker = ask_support.idle_process()
   let watched = process.monitor(worker)
   let tag = reference.new()
@@ -387,25 +401,26 @@ fn run(
   let released_ms = ask_support.monotonic_ms()
   release(waiter)
   let acted_ms = ask_support.monotonic_ms()
-  act(waiter, tag, worker)
+  let acted = act(waiter, tag, worker)
   Run(
     waiter:,
     worker:,
     watched:,
     released_ms:,
     acted_ms:,
+    acted:,
     report: report_of(waiter),
   )
 }
 
-fn finish(run: Run) -> Nil {
+fn finish(run: Run(acted)) -> Nil {
   process.kill(run.waiter.pid)
   process.kill(run.worker)
 }
 
 /// The stop the wait noted is the time it took the exit plus the allowance: not before the
 /// test sent the exit, and not after the wait's end.
-fn assert_stop_noted(run: Run, allowance_ms: Int) -> Int {
+fn assert_stop_noted(run: Run(acted), allowance_ms: Int) -> Int {
   let assert Some(stop) = run.report.stop as "the wait noted the stop"
   assert stop >= run.acted_ms + allowance_ms
     as "the stop is the time the exit was taken plus the allowance, never earlier"
@@ -415,7 +430,7 @@ fn assert_stop_noted(run: Run, allowance_ms: Int) -> Int {
 }
 
 /// The worker is ended with the stop's reason at a bound, and left running otherwise.
-fn assert_worker(run: Run, ended ended: Bool) -> Nil {
+fn assert_worker(run: Run(acted), ended ended: Bool) -> Nil {
   assert run.report.target_alive == !ended
     as "the worker is ended by the wait at a bound, and left running otherwise"
   case ended {
@@ -459,7 +474,7 @@ pub fn a_worker_wait_outlasts_the_parents_exit_until_the_answer_or_the_bound_tes
   let worker = fn(pid) { asking.Worker(pid:) }
   let cases = [
     Case(
-      what: "an answer before the exit: replied, no stop noted",
+      what: "an answer and no exit: replied, no stop noted",
       on: worker,
       allows_ms: 8000,
       allowance_ms: 300,
@@ -579,10 +594,21 @@ type Disturbance {
   Disturbance(what: String, disturb: fn(Asker) -> Nil)
 }
 
+/// The node's time when the waiter had taken the first exit and when the test's disturbance of
+/// the wait was made.
+type Moments {
+  Moments(taken_ms: Int, disturbed_ms: Int)
+}
+
 pub fn a_second_exit_and_other_messages_never_move_the_bound_test() -> Nil {
-  use <- owned_test.run(20_000)
-  let allowance_ms = 600
-  let disturbed_after_ms = 400
+  use <- owned_test.run(30_000)
+  // The bound is the allowance after the waiter took the first exit. The disturbance comes
+  // `disturbed_after_ms` after that moment, so a bound that moved with it would lie that much
+  // later than the first exit's; the time between the two is what a loaded machine may use
+  // before a pass turns into a failure, in either direction (the real wait is the node's own
+  // clock, which the asks' bounds count: `ask_support.let_pass`).
+  let allowance_ms = 3000
+  let disturbed_after_ms = 1500
   let rows = [
     Disturbance(what: "a second exit of the parent", disturb: stop_exit),
     Disturbance(what: "an exit of another process", disturb: fn(waiter) {
@@ -605,20 +631,24 @@ pub fn a_second_exit_and_other_messages_never_move_the_bound_test() -> Nil {
         allows_ms: 8000,
         allowance_ms:,
         act: fn(waiter, _tag, _worker) {
-          stop_exit(waiter)
+          stop_exit_taken(waiter)
+          let taken_ms = ask_support.monotonic_ms()
           ask_support.let_pass(ms: disturbed_after_ms)
           row.disturb(waiter)
+          Moments(taken_ms:, disturbed_ms: ask_support.monotonic_ms())
         },
       )
+    let Moments(taken_ms:, disturbed_ms:) = run.acted
     assert run.report.waited == "the deadline passed"
       as said(row.what, "the wait ended at the first exit's bound")
     let stop = assert_stop_noted(run, allowance_ms)
-    assert stop < run.acted_ms + disturbed_after_ms + allowance_ms
+    assert disturbed_ms < stop
+      as said(row.what, "the disturbance came while the wait was still running")
+    assert stop <= taken_ms + allowance_ms
       as said(row.what, "the stop is the first exit's, not the disturbance's")
     assert run.report.ended_ms >= run.acted_ms + allowance_ms
       as said(row.what, "the wait lasted to the first exit's bound")
-    assert run.report.ended_ms
-      < run.acted_ms + disturbed_after_ms + allowance_ms
+    assert run.report.ended_ms < taken_ms + disturbed_after_ms + allowance_ms
       as said(row.what, "the bound did not move with the disturbance")
     assert_worker(run, ended: True)
     finish(run)
@@ -666,7 +696,7 @@ pub fn an_answer_and_an_exit_that_race_give_one_outcome_test() -> Nil {
       exit_left: False,
     ),
     Race(
-      what: "the answer queued when the bound has passed: dropped as late, answering no other ask",
+      what: "the answer queued when the ask's deadline has passed, with no exit: dropped as late, answering no other ask",
       queued: fn(waiter, tag) { answer(waiter, tag) },
       allows_ms: -1,
       first: "the deadline passed",
@@ -764,10 +794,7 @@ pub fn a_worker_that_dies_before_or_after_the_exit_ends_the_wait_at_once_test() 
     Order(
       what: "the worker ends after the exit",
       act: fn(waiter, worker) {
-        stop_exit(waiter)
-        event_wait.until("the waiter took the exit", fn() {
-          mailbox_support.queued(waiter.pid) == 0
-        })
+        stop_exit_taken(waiter)
         process.kill(worker)
       },
       stop_noted: True,
