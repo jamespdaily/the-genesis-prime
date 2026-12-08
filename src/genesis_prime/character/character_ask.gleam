@@ -39,6 +39,14 @@
 ////             unavailable, not running, ended, no answer in time
 ////                                     ─▶ Lost    reason 8; the connection's end saves the place
 ////                                                (nothing was written; no 0x599 is sent)
+//// Finding     an answer of the friendships ─▶ ReadFound   (CharacterFound, CharacterNotFound)
+//// Listing     an answer of the friendships ─▶ ReadListing   (FriendshipSaved, FriendshipAlreadyStored,
+////                                                           FriendshipMissing, FriendshipNotHeld,
+////                                                           FriendshipRefused)
+////             unavailable, not running, ended, no answer in time
+////                                     ─▶ Lost    reason 8; the connection's end saves the place
+////                                                (a find wrote nothing; a write may have committed, so
+////                                                no frame is sent and the next login loads the rows)
 //// Settling    an answer of the residence ─▶ ReadSettling   (ResidenceSettled, ResidenceAlreadySettled,
 ////                                                           ResidenceNotHeld, ResidenceRefused)
 ////             unavailable, not running, ended, no answer in time
@@ -365,9 +373,9 @@ pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
     | Tradeskilling(..)
     | Binding(..)
     | Informing(..)
+    | Finding(..)
+    | Listing(..)
     | Settling -> next_of_the_store(kind:, outcome:)
-    Finding(..) | Listing(..) ->
-      panic as "stub: the table of the friendship asks"
   }
 }
 
@@ -404,6 +412,8 @@ fn next_of_the_store(kind kind: Kind, outcome outcome: Outcome) -> Next {
         store.ForInfo(answer:), ExpectsInfo(read:) ->
           ReadStore(reading: read(answer))
         store.ForResidence(answer:), ExpectsResidence(read:) ->
+          ReadStore(reading: read(answer))
+        store.ForFriendships(answer:), ExpectsFriendships(read:) ->
           ReadStore(reading: read(answer))
         store.ForItems(..), _
         | store.ForMove(..), _
