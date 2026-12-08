@@ -124,7 +124,10 @@
 ////   four paths (path level 1), only the character's own path unlocked and
 ////   -1.0 days since the last path change, which leaves no change cooldown
 ////   (opcode.0x6bc). The client's path tracker reads the path and the levels.
-//// - **0x6B5 and 0x6BF** follow the 0x6BC for a zone whose chain has a path episode of the
+//// - **0x6B4** follows the 0x6BC at every entry: it drops every path episode the client holds
+////   (opcode.0x6b4), because the 0x6BC of a second entry keeps them (opcode.0x6bc) and the
+////   client deletes an episode it holds when the same one arrives again (opcode.0x6b5).
+//// - **0x6B5 and 0x6BF** follow the 0x6B4 for a zone whose chain has a path episode of the
 ////   character's path (genesis_prime/shared/player/path_log): the episode with its missions,
 ////   then the message that makes it current. A zone with none sends neither.
 //// - **0x636** carries the player's unit id, the value 0 and the reset bit
@@ -185,6 +188,7 @@ import genesis_prime/data/message/friendship_list.{FriendshipList}
 import genesis_prime/data/message/friendship_presence
 import genesis_prime/data/message/friendship_status.{FriendshipStatus}
 import genesis_prime/data/message/innate_index_set.{InnateIndexSet}
+import genesis_prime/data/message/path_clear.{PathClear}
 import genesis_prime/data/message/path_current_episode
 import genesis_prime/data/message/path_episode_progress
 import genesis_prime/data/message/play_character.{type PlayCharacter}
@@ -1294,8 +1298,8 @@ pub fn joined(
               worn:,
               origin:,
             )
-          // The path episode of the zone the character enters. The server keeps no record of the
-          // episodes the client holds, so each entry starts from none held (the gap in `gaps`).
+          // The path episode of the zone the character enters. The 0x6B4 before it empties the
+          // client's episodes at every entry, so none is held when the episode is chosen.
           let paths =
             path_log.entry(
               tables:,
@@ -1414,13 +1418,13 @@ pub fn joined(
             start:,
             placement:,
             block: frames_of(effects: block),
-            warnings: warnings_of(effects: list.append(
-              unread_warned(gear: worn),
-              list.append(
+            warnings: warnings_of(
+              effects: list.flatten([
+                unread_warned(gear: worn),
                 dropped_amps_warned(character:, dropped: judged.dropped_amps),
-                list.map(paths.warnings, fn(text) { Warn(text:) }),
-              ),
-            )),
+                path_log_warned(paths:),
+              ]),
+            ),
           ))
         }
         map_message.NotJoined(reason:) -> {
@@ -1468,6 +1472,11 @@ pub fn joined(
 /// none is known yet.
 fn unread_warned(gear gear: gear.Gear) -> List(Effect) {
   list.map(gear.warnings(gear:, known: None), fn(text) { Warn(text:) })
+}
+
+/// One warning for each fault the path log found (a path the client refuses).
+fn path_log_warned(paths paths: PathLog) -> List(Effect) {
+  list.map(paths.warnings, fn(text) { Warn(text:) })
 }
 
 /// One warning for each action set whose stored AMP list the client's check refuses, which the
@@ -1978,8 +1987,9 @@ fn player_path(character character: Character) -> Effect {
   Send(Frame(message_id: player_path.message_id, body:))
 }
 
-/// 0x6B5 for each episode the path log sends, then 0x6BF for the current one, straight after
-/// the 0x6BC (`opcode.0x6b5`, `opcode.0x6bf`).
+/// 0x6B4, which drops every episode the client holds, then 0x6B5 for each episode the path log
+/// sends and 0x6BF for the current one, straight after the 0x6BC (`opcode.0x6b4`,
+/// `opcode.0x6b5`, `opcode.0x6bf`).
 fn path_log_sent(paths paths: PathLog) -> List(Effect) {
   let current = case paths.current {
     Some(current) -> [
@@ -1990,7 +2000,13 @@ fn path_log_sent(paths paths: PathLog) -> List(Effect) {
     ]
     None -> []
   }
-  list.append(
+  let clear =
+    Send(Frame(
+      message_id: path_clear.message_id,
+      body: bit_stream.must(PathClear, path_clear.encode),
+    ))
+  [
+    [clear],
     list.map(paths.episodes, fn(episode) {
       Send(Frame(
         message_id: path_episode_progress.message_id,
@@ -1998,7 +2014,8 @@ fn path_log_sent(paths paths: PathLog) -> List(Effect) {
       ))
     }),
     current,
-  )
+  ]
+  |> list.flatten
 }
 
 /// The innate slot the client points its button at: the first of the Class row
@@ -2120,10 +2137,6 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "World entry",
       missing: "the challenge records (0xC7): they need the Challenge table, which the server does not load, and a state of the player's challenges",
-    ),
-    gap.Entry(
-      area: "World entry",
-      missing: "the episodes the client already holds from an earlier entry (0x6B4): the client's path data lasts across worlds and only 0x6B4 clears it, and its 0x6B5 handler deletes an old copy of an episode while its map still points at it (0x14056e520), but the server keeps no record of what it sent, so each entry sends the zone's episode again and sends no 0x6B4",
     ),
     gap.Entry(
       area: "World entry",

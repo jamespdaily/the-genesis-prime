@@ -1487,7 +1487,7 @@ pub fn standing(
 /// abilities and the innate (0x111, opcode.0x111.ability_bag,
 /// opcode.0x111.equipped_set), their tiers (0x1A0, opcode.0x1a0), the action
 /// set (0x19D, opcode.0x19d), 0x19F, which points the innate button
-/// (opcode.0x19f), 0x6BC, 0x636 and 0x61; then the zone channel (opcode.0x1da,
+/// (opcode.0x19f), 0x6BC, 0x6B4 (opcode.0x6b4: the clear after the path), 0x636 and 0x61; then the zone channel (opcode.0x1da,
 /// opcode.0x1bc), and between 0x61 and the zone channel the player's property 100 at 1.5 (0x93A,
 /// the out-of-combat sprint's change: `shared/spell/sprint`). Each of the client's classes holds an innate (Class
 /// `spell4IdInnateAbilityActive00` is not 0 in all six rows) and three level-1
@@ -1522,6 +1522,7 @@ pub const world_entry_ids = [
   0x019D,
   0x019F,
   0x06BC,
+  0x06B4,
   0x0636,
   0x00F1,
   0x0061,

@@ -87,8 +87,9 @@ import gleam/string
 /// 213 with the real node started with a record directory, a new start flow: `run` fills the health setting in and the private `start` installs the logger handler after the server's two primary filters, which only a whole node reaches, and the first report's `log` shows the coverage rule holds over those filters.
 /// 214 with the rejoin in both orders of the second's sprint, a new entry and rejoin flow: the first player's reads after the second camps out and plays again, with the map's notice of sight held until the rejoined unit has begun and not held, which need the map, the second connection and the first connection under a listener, since the order is between those three and no layer below holds it.
 /// 215 with a trainer click and a learn from its window, a new message in and a new order across the connection, the character and the store: the 0x07EA of kind 43 opens no frame, the 0x0857 writes the 0x0860 once the store has saved the row, the client's end of the interaction closes the window, and a level 9 character or a Hostile trainer is refused, over a real socket and a real database. 216 with the learns held in one buffered input, which the link's unsettled intent, the client connection's `asking` check and the shell's selective wait make, and no layer below shows; it runs on the harness of the 215th.
-/// 217 with the path log at an entry, a new message order across the connection, the unit and the character: the 0x6B5 and 0x6BF written straight after the 0x6BC, which the client ignores unless its path exists, read from a character's stored zone under a listener.
-pub const ceiling = 217
+/// 217 with the path log at an entry, a new message order across the connection, the unit and the character: the 0x6B4, 0x6B5 and 0x6BF written straight after the 0x6BC, which the client ignores unless its path exists, read from a character's stored zone under a listener.
+/// 218 with a second entry on one connection, a new entry and camp flow: the camp's leave, the character select and the second play write the 0x6B4 and the episode's 0x6B5 again, which need the connection, the unit, the character and the store under a listener, and no layer below holds two entries of one connection.
+pub const ceiling = 218
 
 /// A function that starts the server's listener or application.
 pub type Starter {

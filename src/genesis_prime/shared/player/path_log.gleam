@@ -26,7 +26,9 @@
 ////   count of 0.
 //// - **A held episode** is not sent again, but 0x6BF still names it. The client deletes the old
 ////   copy of an episode when a new one arrives and raises its refresh while its map still
-////   points at the deleted one (`0x14056e520`), so the caller keeps the held set.
+////   points at the deleted one (`0x14056e520`), so a caller whose client holds an episode
+////   passes it in. World entry sends 0x6B4 first, which drops every episode the client holds
+////   (`opcode.0x6b4`), and so passes none.
 ////
 //// Gaps, each stated where the client's rule is not applied:
 //// - No mission's progress is counted: every mission goes out as not completed with both

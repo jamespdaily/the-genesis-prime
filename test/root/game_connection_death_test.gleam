@@ -1136,7 +1136,7 @@ fn camp_finished(state: game_connection.State) -> ConnectionStep(Request) {
 }
 
 /// The ids of the burst of an entry that enters the player dead: 0xAD, the
-/// player's 0x262, 0x19B, the reward properties 0x92C, the ability points 0x169, the contract tracks 0x7D3 and 0x252 after the quest log, the loadout with the innate and its 0x19F, 0x6BC, the ghost's 0x262, 0x1B3, 0x636
+/// player's 0x262, 0x19B, the reward properties 0x92C, the ability points 0x169, the contract tracks 0x7D3 and 0x252 after the quest log, the loadout with the innate and its 0x19F, 0x6BC, 0x6B4, the ghost's 0x262, 0x1B3, 0x636
 /// for the ghost, 0xF1 and 0x61, then the zone channel (`death.enter_dead`,
 /// `opcode.0x1b3.before_player`: 0x1B3 after 0x19B).
 const dead_entry_ids = [
@@ -1168,6 +1168,7 @@ const dead_entry_ids = [
   0x019D,
   0x019F,
   0x06BC,
+  0x06B4,
   0x0262,
   0x01B3,
   0x0636,
