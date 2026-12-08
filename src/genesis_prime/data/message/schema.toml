@@ -4212,3 +4212,106 @@ fields = [
   { name = "offline_flag", kind = "unsigned", bits = 1, evidence = "opcode.0x599", named_by = "opcode.0x599" },
   { name = "last_online_days", kind = "float32", evidence = "opcode.0x599", named_by = "opcode.0x599.last_online" },
 ]
+
+[[message]]
+id = 0x010E
+name = "housing_basics"
+direction = "server_to_client"
+evidence = "opcode.0x10e"
+summary = "the housing basics: a residence id, a second 64-bit id and the privacy; the handler stores the three at game 0x7508, 0x7510 and 0x7518, a residence id other than 0 makes the player a residence owner (HousingLib.IsResidenceOwner), which gates the Recall frame's House entry, a change in privacy bit 0 raises HousingPrivacyUpdated, and every message raises HousingBasicsUpdated (opcode.0x10e)"
+fields = [
+  { name = "residence_id", kind = "unsigned", bits = 64, evidence = "opcode.0x10e", named_by = "opcode.0x10e" },
+  { name = "field_2", kind = "unsigned", bits = 64, evidence = "opcode.0x10e", open = "What does the client use the second 64-bit value for? The handler stores it and no reader of it was traced; bezgelor calls it the community residence (opcode.0x10e)." },
+  { name = "privacy", kind = "unsigned", bits = 32, evidence = "opcode.0x10e", named_by = "opcode.0x10e" },
+]
+
+[[message]]
+id = 0x04DF
+name = "housing_residences"
+direction = "server_to_client"
+evidence = "opcode.0x4df"
+summary = "the player's residences: a 32-bit count, then one record each; the client applies each record in order (ApplyResidenceRecord): a record whose HousingPropertyInfo row is missing is ignored, a record is the player's own residence when its owner character id and realm are the player's, a remove flag of 0 updates the entry or creates it and a 1 drops it, and after the last record the client raises HousingPropertiesRecieved (opcode.0x4df)"
+fields = [
+  { name = "residences", kind = "array", count_bits = 32, element = "housing_residence", evidence = "opcode.0x4df", named_by = "opcode.0x4df" },
+]
+
+[[record]]
+name = "housing_residence"
+evidence = "opcode.0x4df"
+summary = "one residence of the 0x04DF list in the client's wire order: the realm, the residence id, the neighbourhood id, the owner character id, the community owner id, the type (5 is tested by CurrentResidence), the tile, the name, the HousingPropertyInfo id, eleven 32-bit values, 64 raw bytes and the remove flag (opcode.0x4df); the names of the neighbourhood id, the eleven values and the 64 bytes are bezgelor's and no client reader confirms them"
+fields = [
+  { name = "realm", kind = "unsigned", bits = 14, evidence = "opcode.0x4df", named_by = "opcode.0x4df" },
+  { name = "residence_id", kind = "unsigned", bits = 64, evidence = "opcode.0x4df", named_by = "opcode.0x4df" },
+  { name = "field_3", kind = "unsigned", bits = 64, evidence = "opcode.0x4df", open = "What does the client use the 64-bit value at record offset 0x10 for? Its name (bezgelor: neighbourhood id) is not confirmed by a client reader (opcode.0x4df)." },
+  { name = "owner_character_id", kind = "unsigned", bits = 64, evidence = "opcode.0x4df", named_by = "0x1405b0f50" },
+  { name = "community_owner_id", kind = "unsigned", bits = 64, evidence = "opcode.0x4df", named_by = "0x1405b0f50" },
+  { name = "residence_type", kind = "unsigned", bits = 14, evidence = "opcode.0x4df", named_by = "opcode.0x4df" },
+  { name = "tile", kind = "unsigned", bits = 32, evidence = "opcode.0x4df", named_by = "opcode.0x4df" },
+  { name = "name", kind = "wide_text", evidence = "opcode.0x4df", named_by = "opcode.0x4df" },
+  { name = "property_info_id", kind = "unsigned", bits = 32, evidence = "opcode.0x4df", named_by = "0x1405b0f50" },
+  { name = "field_10", kind = "unsigned", bits = 32, evidence = "opcode.0x4df", open = "What does the client use the 32-bit value at record offset 0x3c for? Its name (bezgelor: residence info) is not confirmed by a client reader (opcode.0x4df)." },
+  { name = "field_11", kind = "unsigned", bits = 32, evidence = "opcode.0x4df", open = "What does the client use the 32-bit value at record offset 0x40 for? Its name (bezgelor: wallpaper) is not confirmed by a client reader (opcode.0x4df)." },
+  { name = "field_12", kind = "unsigned", bits = 32, evidence = "opcode.0x4df", open = "What does the client use the 32-bit value at record offset 0x44 for? Its name (bezgelor: entryway) is not confirmed by a client reader (opcode.0x4df)." },
+  { name = "field_13", kind = "unsigned", bits = 32, evidence = "opcode.0x4df", open = "What does the client use the 32-bit value at record offset 0x48 for? Its name (bezgelor: roof) is not confirmed by a client reader (opcode.0x4df)." },
+  { name = "field_14", kind = "unsigned", bits = 32, evidence = "opcode.0x4df", open = "What does the client use the 32-bit value at record offset 0x4c for? Its name (bezgelor: door) is not confirmed by a client reader (opcode.0x4df)." },
+  { name = "field_15", kind = "unsigned", bits = 32, evidence = "opcode.0x4df", open = "What does the client use the 32-bit value at record offset 0x50 for? Its name (bezgelor: sky) is not confirmed by a client reader (opcode.0x4df)." },
+  { name = "field_16", kind = "unsigned", bits = 32, evidence = "opcode.0x4df", open = "What does the client use the 32-bit value at record offset 0x54 for? Its name (bezgelor: music) is not confirmed by a client reader (opcode.0x4df)." },
+  { name = "field_17", kind = "unsigned", bits = 32, evidence = "opcode.0x4df", open = "What does the client use the 32-bit value at record offset 0x58 for? Its name (bezgelor: ground) is not confirmed by a client reader (opcode.0x4df)." },
+  { name = "field_18", kind = "unsigned", bits = 32, evidence = "opcode.0x4df", open = "What does the client use the 32-bit value at record offset 0x5c for? Its name (bezgelor: flags) is not confirmed by a client reader (opcode.0x4df)." },
+  { name = "field_19", kind = "unsigned", bits = 32, evidence = "opcode.0x4df", open = "What does the client use the 32-bit value at record offset 0x60 for? Its name (bezgelor: harvest split) is not confirmed by a client reader (opcode.0x4df)." },
+  { name = "field_20", kind = "unsigned", bits = 32, evidence = "opcode.0x4df", open = "What does the client use the 32-bit value at record offset 0x64 for? Its name (bezgelor: garden split) is not confirmed by a client reader (opcode.0x4df)." },
+  { name = "field_21", kind = "raw_bytes", count = 64, evidence = "opcode.0x4df", open = "What do the 64 raw bytes (ReadBytesAsBits 0x40) hold? Their name is bezgelor's and no client reader confirms it (opcode.0x4df)." },
+  { name = "remove", kind = "unsigned", bits = 1, evidence = "opcode.0x4df", named_by = "0x1405b0f50" },
+]
+
+[[message]]
+id = 0x04E1
+name = "housing_plots"
+direction = "server_to_client"
+evidence = "opcode.0x4e1"
+summary = "the plots of one residence: the realm, the residence id, a 32-bit count and one record per plot; with no residence of that realm and id the client only raises HousingPlotsRecieved, on a first fill it makes one part per plot in message order and shows its build stage, a later fill updates the plugs, and a count of 0 on a first fill leaves no part, so the residence is never ready (opcode.0x4e1)"
+fields = [
+  { name = "realm", kind = "unsigned", bits = 14, evidence = "opcode.0x4e1", named_by = "opcode.0x4e1" },
+  { name = "residence_id", kind = "unsigned", bits = 64, evidence = "opcode.0x4e1", named_by = "opcode.0x4e1" },
+  { name = "plots", kind = "array", count_bits = 32, element = "housing_plot", evidence = "opcode.0x4e1", named_by = "opcode.0x4e1" },
+]
+
+[[record]]
+name = "housing_plot"
+evidence = "opcode.0x4e1"
+summary = "one plot of the 0x04E1 list in the client's wire order: the index, the plug item id, the plug facing, the HousingPlotInfo id, two blocks of 20 raw bytes, the upkeep charges, the upkeep time (a float of days, held as its 32 bits), the build state (3 bits), the build stage (an index into the HousingBuild row's model array), the build bonus and the build start time (floats held as their 32 bits); the client reads and stores the facing, the two blocks, the upkeep and the bonus but their display is not traced (opcode.0x4e1)"
+fields = [
+  { name = "index", kind = "unsigned", bits = 32, evidence = "opcode.0x4e1", named_by = "opcode.0x4e1" },
+  { name = "plug_item_id", kind = "unsigned", bits = 32, evidence = "opcode.0x4e1", named_by = "opcode.0x4e1" },
+  { name = "plug_facing", kind = "unsigned", bits = 32, evidence = "opcode.0x4e1", open = "What does the client do with a plot's plug facing? The reader reads and stores it and its display was not traced (opcode.0x4e1)." },
+  { name = "plot_info_id", kind = "unsigned", bits = 32, evidence = "opcode.0x4e1", named_by = "opcode.0x4e1" },
+  { name = "field_5", kind = "raw_bytes", count = 20, evidence = "opcode.0x4e1", open = "What does the client do with the first block of 20 raw bytes (bezgelor: five 32-bit contributions)? The reader reads and stores it and its display was not traced (opcode.0x4e1)." },
+  { name = "field_6", kind = "raw_bytes", count = 20, evidence = "opcode.0x4e1", open = "What does the client do with the second block of 20 raw bytes (bezgelor: five 32-bit decay values)? The reader reads and stores it and its display was not traced (opcode.0x4e1)." },
+  { name = "upkeep_charges", kind = "unsigned", bits = 32, evidence = "opcode.0x4e1", open = "What does the client do with the upkeep charges? The reader reads and stores them and their display was not traced (opcode.0x4e1)." },
+  { name = "upkeep_time", kind = "float32", evidence = "opcode.0x4e1", open = "What does the client show of the upkeep time, which it passes to FileTimeFromDays? Its display was not traced (opcode.0x4e1)." },
+  { name = "build_state", kind = "unsigned", bits = 3, evidence = "opcode.0x4e1", named_by = "opcode.0x4e1" },
+  { name = "build_stage", kind = "unsigned", bits = 32, evidence = "opcode.0x4e1", named_by = "0x1405a9a00" },
+  { name = "build_bonus", kind = "float32", evidence = "opcode.0x4e1", open = "What does the client do with the build bonus? The reader reads and stores it and its display was not traced (opcode.0x4e1)." },
+  { name = "build_start_time", kind = "float32", evidence = "opcode.0x4e1", open = "What does the client do with the build start time? The reader reads and stores it and its display was not traced (opcode.0x4e1)." },
+]
+
+[[message]]
+id = 0x0536
+name = "housing_result"
+direction = "server_to_client"
+evidence = "opcode.0x536"
+summary = "a housing result: the realm and a 64-bit id, which the handler does not read, a name and the result (7 bits, 0 to 127); the codes 12, 13 and 44 raise HousingNeighborInviteDeclined with the name, 16 raises HousingNeighborInviteAccepted, 50, 53 and 55 to 60 post a text on chat channel 2, 61 raises GenericError 174, 20 raises GenericError 103 and, with 21, 22, 24, 25, 28 to 31, 42 and 54, refreshes the residence, and every other code raises HousingResult with the name and the code (opcode.0x536)"
+fields = [
+  { name = "realm", kind = "unsigned", bits = 14, evidence = "opcode.0x536", open = "What is the realm for? The handler does not read it (opcode.0x536)." },
+  { name = "field_2", kind = "unsigned", bits = 64, evidence = "opcode.0x536", open = "What is the 64-bit id for? The handler does not read it (opcode.0x536)." },
+  { name = "name", kind = "wide_text", evidence = "opcode.0x536", open = "What does the name mean for each result code? It feeds the neighbour events and HousingAlerts' complex strings, and its meaning per code is open (opcode.0x536)." },
+  { name = "result", kind = "unsigned", bits = 7, evidence = "opcode.0x536", named_by = "opcode.0x536" },
+]
+
+[[message]]
+id = 0x052E
+name = "take_me_home_request"
+direction = "client_to_server"
+evidence = "opcode.0x52e"
+summary = "the client's take-me-home request, with an empty body: HousingLib.RequestTakeMeHome sends it, only when the player unit exists and has unit type 20, from the Teleport Home button of the Remodel panel; the client has no case for a reply and waits for none, the move is all the server's (opcode.0x52e)"
+fields = []

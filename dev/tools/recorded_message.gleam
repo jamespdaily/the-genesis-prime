@@ -716,7 +716,8 @@ fn role_of(message: ClientMessage) -> Role {
     | client_message.FriendshipRemoveByName(..)
     | client_message.TitleShowRequest(..)
     | client_message.PathChangeRequest(..)
-    | client_message.PathUnlockRequest(..) -> Plain
+    | client_message.PathUnlockRequest(..)
+    | client_message.TakeMeHomeRequest(..) -> Plain
   }
 }
 

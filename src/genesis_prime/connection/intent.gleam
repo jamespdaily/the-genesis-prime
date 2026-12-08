@@ -276,6 +276,7 @@ fn taken(message message: ClientMessage) -> Taken {
     | client_message.ChooseRealm(..)
     | client_message.TitleShowRequest(..)
     | client_message.PathChangeRequest(..)
-    | client_message.PathUnlockRequest(..) -> Outside
+    | client_message.PathUnlockRequest(..)
+    | client_message.TakeMeHomeRequest(..) -> Outside
   }
 }
