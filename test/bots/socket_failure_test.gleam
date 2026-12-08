@@ -50,6 +50,14 @@ fn connected() -> #(mug.Socket, frame_peer.Listener) {
   #(login_client.connect(port), listener)
 }
 
+/// A client socket that has shut itself, so a send on it fails. Only the first send on it gives
+/// a closed socket (the next gives a socket not connected), so each send is made on its own.
+fn shut() -> mug.Socket {
+  let #(socket, _listener) = connected()
+  let assert Ok(Nil) = mug.shutdown(socket) as "a socket shuts"
+  socket
+}
+
 /// A game on a connection the peer has ended by `end`: closed or reset.
 fn game_the_peer_ended(end: fn(frame_peer.Connection) -> Nil) -> Game {
   let #(socket, listener) = connected()
@@ -139,16 +147,13 @@ pub fn a_server_that_closes_before_its_hello_raises_closed_during_the_hello_test
 
 pub fn a_send_on_a_closed_socket_raises_send_failed_at_each_send_site_test() -> Nil {
   use <- owned_test.run(20_000)
-  let #(socket, _listener) = connected()
-  let assert Ok(Nil) = mug.shutdown(socket)
-  let game = game_on(socket)
   let reason = mug.describe_error(mug.Closed)
-  assert ended(fn() { login_client.send(client: socket, bytes: <<1>>) })
+  assert ended(fn() { login_client.send(client: shut(), bytes: <<1>>) })
     == Raised(SendFailed(during: "a send to the login server", reason:))
     as "login_client.send"
   assert ended(fn() {
       game_client.answer_hello(
-        socket:,
+        socket: shut(),
         account_id: 1,
         session_key: <<1:128>>,
         account_name: "a",
@@ -160,12 +165,14 @@ pub fn a_send_on_a_closed_socket_raises_send_failed_at_each_send_site_test() -> 
       reason:,
     ))
     as "answering the hello"
-  assert ended(fn() { game_client.send(game:, message_id: 0x0001, body: <<>>) })
+  assert ended(fn() {
+      game_client.send(game: game_on(shut()), message_id: 0x0001, body: <<>>)
+    })
     == Raised(SendFailed(during: "a message to the game server", reason:))
     as "game_client.send"
   assert ended(fn() {
       game_client.send_world_then_ping(
-        game:,
+        game: game_on(shut()),
         message_id: 0x0001,
         body: <<>>,
         number: 1,
@@ -176,7 +183,7 @@ pub fn a_send_on_a_closed_socket_raises_send_failed_at_each_send_site_test() -> 
       reason:,
     ))
     as "game_client.send_world_then_ping"
-  assert ended(fn() { game_client.send_ping(game:, number: 1) })
+  assert ended(fn() { game_client.send_ping(game: game_on(shut()), number: 1) })
     == Raised(SendFailed(during: "a ping to the game server", reason:))
     as "game_client.send_ping"
 }

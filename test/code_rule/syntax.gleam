@@ -724,10 +724,10 @@ pub fn argument(
   }
 }
 
-/// A `let assert` statement: the byte offset of its `let` and its `as`
-/// message, `None` when it has none.
+/// A `let assert` statement: the byte offset of its `let`, the byte offset where it ends
+/// (after its `as` message when it has one), and its `as` message, `None` when it has none.
 pub type LetAssert {
-  LetAssert(start: Int, message: Option(Expression))
+  LetAssert(start: Int, end: Int, message: Option(Expression))
 }
 
 /// Every `let assert` in the module's functions, in the order the walk finds
@@ -753,7 +753,7 @@ fn let_asserts_of(statements: List(Statement)) -> List(LetAssert) {
   list.filter_map(statements, fn(statement) {
     case statement {
       glance.Assignment(kind: glance.LetAssert(message:), location:, ..) ->
-        Ok(LetAssert(start: location.start, message:))
+        Ok(LetAssert(start: location.start, end: location.end, message:))
       _ -> Error(Nil)
     }
   })

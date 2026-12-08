@@ -152,6 +152,6 @@ pub fn a_wait_bounded_by_within_that_runs_out_raises_silent_with_what_it_waited_
       wait_ms: 20,
     ))
     as "login_client.read_frames"
-  let _ = mug.shutdown(client)
+  assert mug.shutdown(client) == Ok(Nil) as "the client closes its end"
   Nil
 }
