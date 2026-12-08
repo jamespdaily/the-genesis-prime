@@ -184,6 +184,7 @@ import genesis_prime/data/gap
 import genesis_prime/data/message/achievement_list
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/float32
+import genesis_prime/data/message/friendship_entry.{FriendshipEntry}
 import genesis_prime/data/message/friendship_list.{FriendshipList}
 import genesis_prime/data/message/friendship_presence
 import genesis_prime/data/message/friendship_status.{FriendshipStatus}
@@ -289,6 +290,9 @@ pub opaque type State {
     /// character keeps them whole (an id the Achievement table lacks included) and a play's list
     /// to the client is built from them.
     achievements: List(store.HeldAchievement),
+    /// The ignored and rival entries the store holds, as it held them, in friendship id order:
+    /// the character keeps them whole and a play's 0x3be is built from them.
+    friendships: List(store.HeldFriendship),
     /// The BindPoint id the store holds, as it held it: the join judges it once
     /// (genesis_prime/character/bind_point_held).
     bind_point_id: Int,
@@ -342,6 +346,9 @@ pub opaque type State {
     /// The achievement entries the character holds, as the store held them; a map change keeps
     /// the stay's own.
     achievements: List(store.HeldAchievement),
+    /// The ignored and rival entries the character holds, as the store held them; a map change
+    /// keeps the stay's own.
+    friendships: List(store.HeldFriendship),
     /// The BindPoint id the character holds and 0x25E told the client, judged at the load
     /// (genesis_prime/character/bind_point_held); a map change keeps the stay's own.
     bind_point_id: Int,
@@ -709,7 +716,7 @@ pub fn loaded(
         account_currencies: held_account_currencies,
         tradeskills:,
         achievements:,
-        friendships: _,
+        friendships:,
         rest_experience: saved_rest_experience,
         saved_at_unix_ms:,
       )
@@ -767,6 +774,7 @@ pub fn loaded(
                     reward_tracks:,
                     tradeskills:,
                     achievements:,
+                    friendships:,
                     bind_point_id:,
                     connection:,
                     tables:,
@@ -796,6 +804,7 @@ pub fn loaded(
                     reward_tracks:,
                     tradeskills:,
                     achievements:,
+                    friendships:,
                     bind_point_id:,
                     tables:,
                   )
@@ -820,6 +829,7 @@ pub fn loaded(
       reward_tracks:,
       tradeskills:,
       achievements:,
+      friendships:,
       bind_point_id:,
       ..,
     ),
@@ -846,6 +856,7 @@ pub fn loaded(
             reward_tracks:,
             tradeskills:,
             achievements:,
+            friendships:,
             bind_point_id:,
             connection:,
             tables:,
@@ -920,6 +931,7 @@ fn charges_asked(
   reward_tracks held_reward_tracks: List(store.HeldRewardTrack),
   tradeskills tradeskills: List(store.HeldTradeskill),
   achievements achievements: List(store.HeldAchievement),
+  friendships friendships: List(store.HeldFriendship),
   bind_point_id bind_point_id: Int,
   tables tables: table_store.Tables,
 ) -> Loaded {
@@ -956,6 +968,7 @@ fn charges_asked(
           reward_tracks: held_reward_tracks,
           tradeskills:,
           achievements:,
+          friendships:,
           bind_point_id:,
         ),
         effects: list.append(
@@ -1032,6 +1045,7 @@ fn joining_a_play(
   reward_tracks held_reward_tracks: List(store.HeldRewardTrack),
   tradeskills tradeskills: List(store.HeldTradeskill),
   achievements achievements: List(store.HeldAchievement),
+  friendships friendships: List(store.HeldFriendship),
   bind_point_id stored_bind_point_id: Int,
   connection connection: ConnectionId,
   tables tables: table_store.Tables,
@@ -1117,6 +1131,7 @@ fn joining_a_play(
               schematics: schematics.known,
               tradeskills:,
               achievements:,
+              friendships:,
               bind_point_id: bind_point.held,
               buyback: Buyback(next_id: 1, entries: []),
               connection:,
@@ -1215,6 +1230,7 @@ pub fn joined(
       schematics:,
       tradeskills:,
       achievements:,
+      friendships:,
       bind_point_id:,
       buyback:,
       map:,
@@ -1338,7 +1354,7 @@ pub fn joined(
               amp_lists_sent(action_sets:),
               character_state_sent(entry:),
               achievements_sent(entry:, achievements:, tables:),
-              login_lists_sent(entry:),
+              login_lists_sent(entry:, friendships:, realm_id:),
               professions_sent(entry:, tradeskills:, schematics:, tables:),
               quest_effects,
               contracts_sent(entry:, tables:, quests:),
@@ -1372,7 +1388,7 @@ pub fn joined(
               schematics:,
               tradeskills:,
               achievements:,
-              friendships: [],
+              friendships:,
               bind_point_id:,
               buttons:,
               completing:,
@@ -1759,17 +1775,36 @@ fn contracts_sent(
 
 /// 0x3BE and 0x3A6 for a play, and nothing for a join from inside the world. The client keeps
 /// the friendship lists in its game object, which a play makes new and the Holocrypt's join
-/// keeps (`opcode.0x3be`, `opcode.0x3a6`). The list is empty, a count of 0, which is all the
-/// Social window waits for; the status has no note or display name (no account name is stored),
-/// presence Available and the stranger-invite flag off. The status goes with the list because
-/// the friends window keeps the player's own status beside it; what raised the Add Friend
-/// error of the 2026-12-02 sitting is open until a live sitting records its text.
-fn login_lists_sent(entry entry: Entry) -> List(Effect) {
+/// keeps (`opcode.0x3be`, `opcode.0x3a6`). The list holds the entries the store gave, in its
+/// order, each with the realm the chat speaker carries (`realm_id`: the client keys the chat
+/// filter by realm and character id, `0x140402f20.ignore_table`); an empty list, a count of 0,
+/// is all the Social window waits for. The status has no note or display name (no account name
+/// is stored), presence Available and the stranger-invite flag off. The status goes with the
+/// list because the friends window keeps the player's own status beside it; what raised the Add
+/// Friend error of the 2026-12-02 sitting is open until a live sitting records its text.
+fn login_lists_sent(
+  entry entry: Entry,
+  friendships friendships: List(store.HeldFriendship),
+  realm_id realm_id: Int,
+) -> List(Effect) {
   use <- at_a_play(entry)
   [
     Send(Frame(
       message_id: friendship_list.message_id,
-      body: bit_stream.must(FriendshipList(entries: []), friendship_list.encode),
+      body: bit_stream.must(
+        FriendshipList(
+          entries: list.map(friendships, fn(held) {
+            FriendshipEntry(
+              friendship_id: held.friendship_id,
+              realm_id:,
+              character_id: held.other_character_id,
+              note: held.note,
+              friendship_type: held.friendship_type,
+            )
+          }),
+        ),
+        friendship_list.encode,
+      ),
     )),
     Send(Frame(
       message_id: friendship_status.message_id,
@@ -1859,6 +1894,7 @@ pub fn rejoining(
     schematics: character.schematics,
     tradeskills: character.tradeskills,
     achievements: character.achievements,
+    friendships: character.friendships,
     bind_point_id: character.bind_point_id,
     buyback: character.buyback,
     connection:,
@@ -1891,6 +1927,7 @@ fn joining(
   schematics schematics: Set(Int),
   tradeskills tradeskills: List(store.HeldTradeskill),
   achievements achievements: List(store.HeldAchievement),
+  friendships friendships: List(store.HeldFriendship),
   bind_point_id bind_point_id: Int,
   buyback buyback: Buyback,
   connection connection: ConnectionId,
@@ -1929,6 +1966,7 @@ fn joining(
       schematics:,
       tradeskills:,
       achievements:,
+      friendships:,
       bind_point_id:,
       buyback:,
       map:,

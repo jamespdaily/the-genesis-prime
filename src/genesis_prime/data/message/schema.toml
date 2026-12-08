@@ -3916,7 +3916,7 @@ id = 0x03BE
 name = "friendship_list"
 direction = "server_to_client"
 evidence = "opcode.0x3be"
-summary = "the character's friendship list: the client stores each entry and, when the message is read, marks the list loaded and raises FriendshipLoaded, which the Social window's Contacts tab waits for (it shows \"Friends list is loading!\" until then); the server sends no entry"
+summary = "the character's friendship list: the client stores each entry it does not hold already (an entry is kept by its friendship id) and, when the message is read, marks the list loaded and raises FriendshipLoaded, which the Social window's Contacts tab waits for (it shows \"Friends list is loading!\" until then); the server sends the character's stored ignored and rival entries in friendship id order, and a count of 0 is enough to end the wait"
 fields = [
   { name = "entries", kind = "array", count_bits = 16, element = "friendship_entry", evidence = "opcode.0x3be", named_by = "opcode.0x3be" },
 ]
@@ -3924,13 +3924,13 @@ fields = [
 [[record]]
 name = "friendship_entry"
 evidence = "opcode.0x3be"
-summary = "one entry of the friendship list; the server sends none, so no value of it is written"
+summary = "one entry of the friendship list, which the client keys by its friendship id (an id below 2^48 is shown as temporary); the realm and character id are the identity of the character it is about, the note is kept beside it, and the type says whether it is a friend, ignore, rival or friend and rival entry"
 fields = [
-  { name = "field_1", kind = "unsigned", bits = 64, evidence = "0x14009bd70", open = "What is the entry's first 64-bit value? The reader 0x14009bd70 reads it and the list handler 0x1405dfab0 keys the entry on it; no Lua name was traced. The server sends no entry (opcode.0x3be).", safe_by = "opcode.0x3be" },
-  { name = "field_2", kind = "unsigned", bits = 14, evidence = "0x14009bd70", open = "What is the entry's 14-bit value? Read and stored with no use traced. The server sends no entry (opcode.0x3be).", safe_by = "opcode.0x3be" },
-  { name = "field_3", kind = "unsigned", bits = 64, evidence = "0x14009bd70", open = "What is the entry's second 64-bit value? Read and stored with no use traced. The server sends no entry (opcode.0x3be).", safe_by = "opcode.0x3be" },
-  { name = "field_4", kind = "wide_text", evidence = "0x14009bd70", open = "What is the entry's text? Read and stored with no use traced. The server sends no entry (opcode.0x3be).", safe_by = "opcode.0x3be" },
-  { name = "field_5", kind = "unsigned", bits = 4, evidence = "0x14009bd70", open = "What is the entry's 4-bit value (the friendship type of 0x3b4 is also 4 bits)? Read and stored with no use traced. The server sends no entry (opcode.0x3be).", safe_by = "opcode.0x3be" },
+  { name = "friendship_id", kind = "unsigned", bits = 64, evidence = "0x14009bd70", named_by = "0x1405dfab0.fields" },
+  { name = "realm_id", kind = "unsigned", bits = 14, evidence = "0x14009bd70", named_by = "0x1405dfab0.fields" },
+  { name = "character_id", kind = "unsigned", bits = 64, evidence = "0x14009bd70", named_by = "0x1405dfab0.fields" },
+  { name = "note", kind = "wide_text", evidence = "0x14009bd70", named_by = "0x1405dfab0.fields" },
+  { name = "friendship_type", kind = "unsigned", bits = 4, evidence = "0x14009bd70", named_by = "0x1405dfab0.fields" },
 ]
 
 [[message]]
