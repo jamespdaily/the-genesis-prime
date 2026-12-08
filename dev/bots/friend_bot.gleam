@@ -69,6 +69,28 @@ pub fn listing_in(frames frames: List(Frame)) -> List(FriendshipEntry) {
   }
 }
 
+/// The add of `name` in the realm named `realm_name`, of the type `friendship_type`, with `note`,
+/// as a world message's number and body, for a client that sends many in one write
+/// (`game_client.send_worlds`).
+pub fn add_message(
+  name name: String,
+  realm_name realm_name: String,
+  friendship_type friendship_type: Int,
+  note note: String,
+) -> #(Int, BitArray) {
+  #(
+    friendship_add_request.message_id,
+    body_of(
+      friendship_add_request.encode(FriendshipAddRequest(
+        target_name: name,
+        realm_name:,
+        friendship_type:,
+        note:,
+      )),
+    ),
+  )
+}
+
 /// Sends the add of `name` in the realm named `realm_name`, of the type `friendship_type`, with
 /// `note`, and reads nothing, for a client that goes on reading its socket while the server
 /// answers.
@@ -79,16 +101,9 @@ pub fn send_add(
   friendship_type friendship_type: Int,
   note note: String,
 ) -> Nil {
-  sent(
-    game:,
-    message_id: friendship_add_request.message_id,
-    encoded: friendship_add_request.encode(FriendshipAddRequest(
-      target_name: name,
-      realm_name:,
-      friendship_type:,
-      note:,
-    )),
-  )
+  let #(message_id, body) =
+    add_message(name:, realm_name:, friendship_type:, note:)
+  game_client.send_world(game:, message_id:, body:)
 }
 
 /// The add of `name`: what the server wrote up to its pong, and the bytes beyond it.
@@ -156,15 +171,19 @@ pub fn read_answer(
   #(answer_in(frames:), have)
 }
 
-/// Sends the encoded message as a world message. An encode that fails is the bot's own fault,
-/// which stops it.
+/// Sends the encoded message as a world message.
 fn sent(
   game game: Game,
   message_id message_id: Int,
   encoded encoded: Result(BitArray, error),
 ) -> Nil {
+  game_client.send_world(game:, message_id:, body: body_of(encoded))
+}
+
+/// The bytes of an encoded message. An encode that fails is the bot's own fault, which stops it.
+fn body_of(encoded: Result(BitArray, error)) -> BitArray {
   case encoded {
-    Ok(body) -> game_client.send_world(game:, message_id:, body:)
+    Ok(body) -> body
     Error(error) ->
       panic as { "a friendship message encodes: " <> string.inspect(error) }
   }
