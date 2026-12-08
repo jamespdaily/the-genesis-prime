@@ -16,7 +16,7 @@ import gleam/list
 import gleam/option.{None, Some}
 import load/load_friendship.{
   type Burst, type Heard, type Read, Added, Burst, ChatAnswered, Closed,
-  Disconnected, Ended, Other, Ponged, Refused, Retyped, TimedOut,
+  Disconnected, Ended, Other, Ponged, Refused, Removed, Retyped, TimedOut,
 }
 import support/frame_peer
 import tools/owned_test
@@ -69,6 +69,13 @@ pub fn a_connection_that_ends_before_its_100th_answer_counts_each_unread_answer_
       None,
     ),
     #(
+      "a removal settles its ask without being an answer",
+      [Removed(at_ms: 5)],
+      0,
+      99,
+      None,
+    ),
+    #(
       "the pong, the chat line and other frames settle no ask",
       [Ponged(at_ms: 4), ChatAnswered(at_ms: 5), Other],
       0,
@@ -87,6 +94,8 @@ pub fn a_connection_that_ends_before_its_100th_answer_counts_each_unread_answer_
   assert refused.refused == [21] as "the refusal is kept with its result number"
   let retyped = heard_after(reads: [Retyped(at_ms: 5)])
   assert retyped.retyped == 1 as "the retype is counted"
+  let removed = heard_after(reads: [Removed(at_ms: 5)])
+  assert removed.removed == 1 as "the removal is counted"
 }
 
 /// A connection that sent 100 asks and read `reads`.

@@ -141,6 +141,26 @@ pub fn remove_by_identity(
 }
 
 /// The removal of the entry of the type `friendship_type` about the character `name` of the realm
+/// named `realm_name`, as a world message's number and body, for a client that reads its socket
+/// by its own rule (`game_client.send_world`).
+pub fn remove_by_name_message(
+  name name: String,
+  realm_name realm_name: String,
+  friendship_type friendship_type: Int,
+) -> #(Int, BitArray) {
+  #(
+    friendship_remove_by_name.message_id,
+    body_of(
+      friendship_remove_by_name.encode(FriendshipRemoveByName(
+        name:,
+        realm_name:,
+        friendship_type:,
+      )),
+    ),
+  )
+}
+
+/// The removal of the entry of the type `friendship_type` about the character `name` of the realm
 /// named `realm_name`: what the server wrote up to its pong, and the bytes beyond it.
 pub fn remove_by_name(
   game game: Game,
@@ -149,15 +169,9 @@ pub fn remove_by_name(
   realm_name realm_name: String,
   friendship_type friendship_type: Int,
 ) -> #(Answer, BitArray) {
-  sent(
-    game:,
-    message_id: friendship_remove_by_name.message_id,
-    encoded: friendship_remove_by_name.encode(FriendshipRemoveByName(
-      name:,
-      realm_name:,
-      friendship_type:,
-    )),
-  )
+  let #(message_id, body) =
+    remove_by_name_message(name:, realm_name:, friendship_type:)
+  game_client.send_world(game:, message_id:, body:)
   read_answer(game:, have:)
 }
 

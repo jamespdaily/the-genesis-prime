@@ -21,11 +21,14 @@
 //// - Row 1: one connection, 100 ignore adds of 100 distinct names in one write, a ping and a chat line.
 //// - Row 2: 10 connections, each 100 adds at once. Row 3: 30 connections, the same.
 //// - Row 4: one connection alternates a removal by name and an add of one name for 60 seconds,
-////   an ask and its ping every few milliseconds, so the rate (`alternate_pause_ms`) does not end it.
+////   an ask every few milliseconds, so the rate (`alternate_pause_ms`) does not end it. A
+////   connection that ends stops the row, and the run goes on to row 5.
 //// - Row 5: the largest backlog the limits allow in one write: 100 rival adds, 100 ignore adds
 ////   over them (each changes a held rival's type) and the rest repeats of a held ignore name.
 //// A time is read from the socket as the client's process takes each read, in milliseconds from
-//// just before the write; the frames of one read share its time.
+//// just before the write; the frames of one read share its time. Rows 1 to 3 are judged
+//// right after row 3 and the verdict ends the run after row 5, so rows 4 and 5 print after a
+//// judged failure.
 
 import argv
 import bots/frame_reader
@@ -37,6 +40,7 @@ import genesis_prime/connection/state as connection_state
 import genesis_prime/data/message/disconnect_notice
 import genesis_prime/data/message/disconnect_reason.{type DisconnectReason}
 import genesis_prime/data/message/friendship_added
+import genesis_prime/data/message/friendship_removed
 import genesis_prime/data/message/friendship_result
 import genesis_prime/data/message/friendship_type_changed
 import genesis_prime/platform/game_settings
@@ -74,6 +78,8 @@ pub type Read {
   Added(at_ms: Int)
   /// 0x03CB, the answer of an add that changed the type of a held entry.
   Retyped(at_ms: Int)
+  /// 0x03C3, the answer of a removal.
+  Removed(at_ms: Int)
   /// 0x03C4, the refusal of an add, with its result number.
   Refused(at_ms: Int, result: Int)
   /// The pong of the ping.
@@ -87,12 +93,14 @@ pub type Read {
 }
 
 /// What the client read of the server in one burst: the time of each 0x03B5 (an answer), the
-/// retypes, the result of each refusal, the time of the last read that settled an ask, the
-/// times of the pong and of the chat answer, the other frames, and how the connection ended.
+/// retypes, the removals, the result of each refusal, the time of the last read that settled an
+/// ask, the times of the pong and of the chat answer, the other frames, and how the burst's
+/// reading ended.
 pub type Heard {
   Heard(
     answers: List(Int),
     retyped: Int,
+    removed: Int,
     refused: List(Int),
     last_ms: Int,
     pong_ms: Option(Int),
@@ -107,6 +115,7 @@ pub fn nothing_heard() -> Heard {
   Heard(
     answers: [],
     retyped: 0,
+    removed: 0,
     refused: [],
     last_ms: 0,
     pong_ms: None,
@@ -123,6 +132,8 @@ pub fn take(heard heard: Heard, read read: Read) -> Heard {
       Heard(..heard, answers: [at_ms, ..heard.answers], last_ms: at_ms)
     Retyped(at_ms:) ->
       Heard(..heard, retyped: heard.retyped + 1, last_ms: at_ms)
+    Removed(at_ms:) ->
+      Heard(..heard, removed: heard.removed + 1, last_ms: at_ms)
     Refused(at_ms:, result:) ->
       Heard(..heard, refused: [result, ..heard.refused], last_ms: at_ms)
     Ponged(at_ms:) -> Heard(..heard, pong_ms: Some(at_ms))
@@ -132,9 +143,13 @@ pub fn take(heard heard: Heard, read read: Read) -> Heard {
   }
 }
 
-/// How many of the burst's asks the server answered, with an add, a retype or a refusal.
+/// How many of the burst's asks the server answered, with an add, a retype, a removal or a
+/// refusal.
 pub fn settled(heard heard: Heard) -> Int {
-  list.length(heard.answers) + heard.retyped + list.length(heard.refused)
+  list.length(heard.answers)
+  + heard.retyped
+  + heard.removed
+  + list.length(heard.refused)
 }
 
 /// How many of `asked` asks no answer was read for.
@@ -177,10 +192,10 @@ const players_needed = 43
 /// How long row 4 alternates, in milliseconds.
 const alternate_ms = 60_000
 
-/// How long row 4 waits after each ask's answer, in milliseconds. An ask and its ping are 2
-/// frames, so one every 4.5 ms or so is about 450 frames a second, under the 600 a second the
-/// rate refills (`game_rate` in `genesis_prime.gleam`); a client that asks as fast as the
-/// answers come sends about 4,000 a second, and the rate ends its connection after 1.9 s.
+/// How long row 4 waits after each ask's answer, in milliseconds. An ask is one frame, and the
+/// rate refills 600 frames a second (`game_rate` in `genesis_prime.gleam`), so the wait keeps the
+/// asks under it: the first runs of this row asked as fast as the answers came, and the rate ended
+/// the connection.
 const alternate_pause_ms = 4
 
 /// How long the client waits for the server to write before it gives a burst up, in
@@ -297,6 +312,8 @@ pub fn main() -> Nil {
   let row_three =
     crowd(accounts: row_three, ports:, asking: adds(names, ignore))
   report(bursts: row_three)
+  let verdict = judge_rows(bursts: [row_one, ..list.append(row_two, row_three)])
+  list.each(verdict.lines, io.println)
   io.println(
     "row 4: one connection alternates a removal and an add of one name for 60 seconds:",
   )
@@ -306,33 +323,30 @@ pub fn main() -> Nil {
   )
   report(bursts: [largest(account: only(row_five), ports:, names:)])
   load_run.stop_peer(peer)
-  judge_rows(bursts: [row_one, ..list.append(row_two, row_three)])
+  load_judged.require(verdict:)
 }
 
-/// Judges rows 1 to 3 together: every add of every connection was answered with 0x03B5 on a
+/// What rows 1 to 3 together say: every add of every connection was answered with 0x03B5 on a
 /// connection that stayed open, so none was refused, retyped or lost to a close, and the
 /// longest answer read was within `answer_limit_ms`.
-fn judge_rows(bursts bursts: List(Burst)) -> Nil {
-  let judged =
-    load_judged.judge(
-      judged: [
-        Judged(
-          event: load_judged.AddsAnswered,
-          count: answered_on_open(bursts:),
-          minimum: int.sum(list.map(bursts, fn(burst) { burst.asked })),
-        ),
-      ],
-      conditions: [
-        load_judged.answers_within_limit(
-          longest_ms: list.flat_map(bursts, fn(burst) { burst.heard.answers })
-            |> list.reduce(int.max)
-            |> option.from_result,
-          limit_ms: answer_limit_ms,
-        ),
-      ],
-    )
-  list.each(judged.lines, io.println)
-  load_judged.require(verdict: judged)
+fn judge_rows(bursts bursts: List(Burst)) -> load_judged.Verdict {
+  load_judged.judge(
+    judged: [
+      Judged(
+        event: load_judged.AddsAnswered,
+        count: answered_on_open(bursts:),
+        minimum: int.sum(list.map(bursts, fn(burst) { burst.asked })),
+      ),
+    ],
+    conditions: [
+      load_judged.answers_within_limit(
+        longest_ms: list.flat_map(bursts, fn(burst) { burst.heard.answers })
+          |> list.reduce(int.max)
+          |> option.from_result,
+        limit_ms: answer_limit_ms,
+      ),
+    ],
+  )
 }
 
 /// How many 0x03B5 answers the judged count takes: those of the connections that were not closed
@@ -478,7 +492,7 @@ fn burst(
     }
     False -> #(None, None)
   }
-  let heard =
+  let #(heard, _rest) =
     listen(
       game:,
       have: player.have,
@@ -498,19 +512,28 @@ fn burst(
 }
 
 /// One ask of row 4: sends `asking` and reads until the server has answered it or the
-/// connection ended, and gives what it read and the bytes beyond.
+/// connection ended, and gives what it read (the time of the answer is in milliseconds from the
+/// write, or the ending) and the bytes beyond the last whole frame. A connection that ends is an
+/// ending in what it read, as in a burst, and never a crash.
 pub fn ask_once(
   game game: Game,
   have have: BitArray,
   asking asking: #(Int, BitArray),
 ) -> #(Heard, BitArray) {
+  let begin_ms = runtime.now().monotonic_ms
   game_client.send_world(game:, message_id: asking.0, body: asking.1)
-  let #(_answer, have) = friend_bot.read_answer(game:, have:)
-  #(nothing_heard(), have)
+  listen(
+    game:,
+    have:,
+    begin_ms:,
+    asked: 1,
+    others: False,
+    heard: nothing_heard(),
+  )
 }
 
 /// Reads the socket until the burst is settled, or the server stops writing or ends the
-/// connection.
+/// connection, and gives what it read and the bytes beyond the last whole frame.
 fn listen(
   game game: Game,
   have have: BitArray,
@@ -518,11 +541,11 @@ fn listen(
   asked asked: Int,
   others others: Bool,
   heard heard: Heard,
-) -> Heard {
+) -> #(Heard, BitArray) {
   let others_heard =
     !others || { heard.pong_ms != None && heard.chat_ms != None }
   case heard.ended, settled(heard:) >= asked && others_heard {
-    Some(_), _ | None, True -> heard
+    Some(_), _ | None, True -> #(heard, have)
     None, False ->
       case mug.receive(game.socket, timeout_milliseconds: listen_ms) {
         Ok(more) -> {
@@ -538,8 +561,10 @@ fn listen(
             })
           listen(game:, have: rest, begin_ms:, asked:, others:, heard:)
         }
-        Error(error) ->
-          take(heard:, read: Ended(by: Closed(why: mug.describe_error(error))))
+        Error(error) -> #(
+          take(heard:, read: Ended(by: Closed(why: mug.describe_error(error)))),
+          have,
+        )
       }
   }
 }
@@ -553,6 +578,7 @@ fn read_of(game game: Game, outer outer: Frame, at_ms at_ms: Int) -> Read {
       case inner.message_id {
         id if id == friendship_added.message_id -> Added(at_ms:)
         id if id == friendship_type_changed.message_id -> Retyped(at_ms:)
+        id if id == friendship_removed.message_id -> Removed(at_ms:)
         id if id == friendship_result.message_id ->
           Refused(
             at_ms:,
@@ -576,10 +602,16 @@ fn read_of(game game: Game, outer outer: Frame, at_ms at_ms: Int) -> Read {
   }
 }
 
+/// What row 4 came to: how many asks it made, how many of them the server did not answer as
+/// asked, the longest answer it read in milliseconds, and how its connection ended, if it did.
+type Alternated {
+  Alternated(asks: Int, unanswered: Int, longest_ms: Int, ended: Option(Ending))
+}
+
 /// Row 4: a fresh player alternates an add of `name` and its removal by name until
-/// `alternate_ms` has passed, each ask read through the pong that follows it, and prints how
-/// many asks it made, how many a second, the longest answer and how many were not answered as
-/// asked.
+/// `alternate_ms` has passed, each ask read until its answer, and prints how many asks it made,
+/// how many a second, the longest answer and how many were not answered as asked. A connection
+/// that ends stops the row, which prints how, and the run goes on to row 5.
 fn alternate(
   account account: Account,
   ports ports: Ports,
@@ -587,20 +619,30 @@ fn alternate(
 ) -> Nil {
   let player = enter(account:, ports:)
   let begin_ms = runtime.now().monotonic_ms
-  let #(asks, unanswered, longest_ms) =
+  let alternated =
     alternating(
       player:,
-      name:,
+      adding: friend_bot.add_message(
+        name:,
+        realm_name: "",
+        friendship_type: ignore,
+        note: "",
+      ),
+      removing: friend_bot.remove_by_name_message(
+        name:,
+        realm_name: "",
+        friendship_type: ignore,
+      ),
       until_ms: begin_ms + alternate_ms,
       asks: 0,
       unanswered: 0,
       longest_ms: 0,
     )
   let took_ms = runtime.now().monotonic_ms - begin_ms
-  let tenths = asks * 10_000 / took_ms
+  let tenths = alternated.asks * 10_000 / took_ms
   io.println(
     "  "
-    <> int.to_string(asks)
+    <> int.to_string(alternated.asks)
     <> " asks in "
     <> int.to_string(took_ms)
     <> " ms, "
@@ -608,63 +650,76 @@ fn alternate(
     <> "."
     <> int.to_string(tenths % 10)
     <> " a second; the longest answer took "
-    <> int.to_string(longest_ms)
+    <> int.to_string(alternated.longest_ms)
     <> " ms; "
-    <> int.to_string(unanswered)
+    <> int.to_string(alternated.unanswered)
     <> " not answered as asked",
   )
+  case alternated.ended {
+    Some(ending) ->
+      io.println(
+        "  the connection of "
+        <> player.login_name
+        <> " ended after "
+        <> int.to_string(alternated.asks)
+        <> " asks: "
+        <> describe(ending),
+      )
+    None -> Nil
+  }
   leave(player:)
 }
 
 fn alternating(
   player player: Player,
-  name name: String,
+  adding adding: #(Int, BitArray),
+  removing removing: #(Int, BitArray),
   until_ms until_ms: Int,
   asks asks: Int,
   unanswered unanswered: Int,
   longest_ms longest_ms: Int,
-) -> #(Int, Int, Int) {
+) -> Alternated {
   let start_ms = runtime.now().monotonic_ms
   case start_ms >= until_ms {
-    True -> #(asks, unanswered, longest_ms)
+    True -> Alternated(asks:, unanswered:, longest_ms:, ended: None)
     False -> {
-      let adding = asks % 2 == 0
-      let #(answer, have) = case adding {
-        True ->
-          friend_bot.add(
-            game: player.game,
-            have: player.have,
-            name:,
-            realm_name: "",
-            friendship_type: ignore,
-            note: "",
-          )
-        False ->
-          friend_bot.remove_by_name(
-            game: player.game,
-            have: player.have,
-            name:,
-            realm_name: "",
-            friendship_type: ignore,
-          )
-      }
-      let answered = case adding {
-        True -> answer.added != []
-        False -> answer.removed != []
+      let is_add = asks % 2 == 0
+      let #(heard, have) =
+        ask_once(game: player.game, have: player.have, asking: case is_add {
+          True -> adding
+          False -> removing
+        })
+      let answered = case is_add {
+        True -> heard.answers != []
+        False -> heard.removed > 0
       }
       let took_ms = runtime.now().monotonic_ms - start_ms
-      process.sleep(alternate_pause_ms)
-      alternating(
-        player: Player(..player, have:),
-        name:,
-        until_ms:,
-        asks: asks + 1,
-        unanswered: case answered {
-          True -> unanswered
-          False -> unanswered + 1
-        },
-        longest_ms: int.max(longest_ms, took_ms),
-      )
+      let asks = asks + 1
+      let unanswered = case answered {
+        True -> unanswered
+        False -> unanswered + 1
+      }
+      // An ask the server never answered has no answer time.
+      let longest_ms = case settled(heard:) {
+        0 -> longest_ms
+        _ -> int.max(longest_ms, took_ms)
+      }
+      case heard.ended {
+        Some(_) ->
+          Alternated(asks:, unanswered:, longest_ms:, ended: heard.ended)
+        None -> {
+          process.sleep(alternate_pause_ms)
+          alternating(
+            player: Player(..player, have:),
+            adding:,
+            removing:,
+            until_ms:,
+            asks:,
+            unanswered:,
+            longest_ms:,
+          )
+        }
+      }
     }
   }
 }
