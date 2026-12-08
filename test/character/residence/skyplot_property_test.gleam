@@ -4,7 +4,7 @@
 //// - HousingPropertyInfo 35: worldId 1229, housingMapInfoId 1; it is the only property of
 ////   HousingMapInfo 1.
 //// - HousingMapInfo 1: worldId 1229.
-//// - World 1229: `Map\HousingAlgorocSky`, type 5, a housing world.
+//// - World 1229: `Map\HousingAlgorocSky`, type 5.
 //// - HousingNeighborhoodInfo 2 (housingFactionEnum 1, the Exile faction) and 7
 ////   (housingFactionEnum 2, the Dominion faction): no primary map (0), map 1 as the secondary.
 ////   They are the only two rows of the whole table with no primary map, so both factions reach
@@ -46,7 +46,7 @@ pub fn the_settled_property_is_35_in_map_1_on_housing_world_1229_test() -> Nil {
     as "the client's World holds row 1229"
   assert housing_world.asset_path == "Map\\HousingAlgorocSky"
     as "World 1229 is the Skyplot's map"
-  assert housing_world.type_ == 5 as "World 1229: type 5, a housing world"
+  assert housing_world.type_ == 5 as "World 1229: type 5"
   assert skyplot_property.skyplot(tables:)
     == Skyplot(property_id: 35, map_info_id: 1, world_id: 1229)
     as "the load finds the property, its map and its world from the rows above"

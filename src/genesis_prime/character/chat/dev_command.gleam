@@ -285,7 +285,11 @@ pub fn parse(text text: List(Int)) -> Result(Command, Refusal) {
           |> result.replace_error(QuestTakesAQuest2IdAndDone)
         [] | [_] | [_, _] | [_, _, _, ..] -> Error(QuestTakesAQuest2IdAndDone)
       }
-    [command, ..] if command == settle_word -> Error(UnknownCommand)
+    [command, ..arguments] if command == settle_word ->
+      case arguments {
+        [] -> Ok(Settle)
+        [_, ..] -> Error(SettleTakesNoWords)
+      }
     [_, ..] | [] -> Error(UnknownCommand)
   }
 }
@@ -674,6 +678,10 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Development commands",
       missing: "`!item` of a proxy item, whose stack limit and deletable flag the client reads from another item",
+    ),
+    gap.Entry(
+      area: "Development commands",
+      missing: "`!settle`, which saves a residence on the Skyplot property for the sender with no quest step and no broker: it stands in for the route a quest and the broker give a character a residence by, which is missing",
     ),
   ]
 }
