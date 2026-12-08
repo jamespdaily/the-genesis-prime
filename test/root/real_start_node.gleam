@@ -20,6 +20,7 @@ import bots/bot_frames
 import bots/game_client
 import bots/login_client.{Ports}
 import bots/quest_plan
+import bots/row_data
 import bots/tutorial_bot
 import genesis_prime
 import genesis_prime/data/message/create_result
@@ -137,6 +138,9 @@ fn play(
     game_client.read_until(game:, have: <<>>, found: fn(frames) {
       has_message(frames, 0x01BC) && has_message(frames, 0x035C)
     })
+  let tables = client_tables.shared()
+  let landing =
+    tutorial_bot_support.veteran_landing_of(tables:, creation_id: 477)
   let played =
     tutorial_bot.play(
       game:,
@@ -144,32 +148,22 @@ fn play(
       entry:,
       env: tutorial_bot.Env(
         advance: fn(ms) { driven_time.advance(time:, ms:) },
-        rows: game_wire_support.fight_rows(
-          tables: client_tables.shared(),
-          settings:,
-        ),
+        rows: row_data.rows(tables:, settings:),
         settled: fn(unit_id) {
           character_support.marker_creature_settled(settings:, unit_id:)
         },
         reading: fn(game, have) {
           game_wire_support.read_settled(time:, game:, have:)
         },
+        // No known spawns and no places: the node also plays a database with no spawns, whose
+        // test expects the bot to wait for the unit of the creature (a known set of spawns ends
+        // that wait as a stop), and the run ends before the landing, past which places are read.
         spawns: None,
         places: dict.new(),
-        sources: game_wire_support.quest_sources(
-          tables: client_tables.shared(),
-          settings:,
-          veteran_landing: tutorial_bot_support.veteran_landing_of(
-            tables: client_tables.shared(),
-            creation_id: 477,
-          ),
-        ),
+        sources: row_data.sources(tables:, settings:, veteran_landing: landing),
       ),
       route_start: 10_513,
-      start_zone: tutorial_bot_support.start_zone_of(
-        tables: client_tables.shared(),
-        creation_id: 477,
-      ),
+      start_zone: tutorial_bot_support.start_zone_of(tables:, creation_id: 477),
       until: fn(log) {
         quest_plan.progress_of(log:, quest_id: 10_518, slot: 0) >= 1
       },

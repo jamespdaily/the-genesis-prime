@@ -18,6 +18,7 @@ import bots/bot_frames
 import bots/bot_measure
 import bots/game_client
 import bots/quest_plan
+import bots/row_data
 import bots/tutorial_bot
 import genesis_prime/character/character_state
 import genesis_prime/data/message/create_character_result
@@ -29,20 +30,16 @@ import genesis_prime/data/message/quest_objective_progress.{
 }
 import genesis_prime/data/message/quest_state.{QuestState}
 import genesis_prime/data/table/character_creation as creation_table
-import genesis_prime/data/table/id.{
-  type Creature2Id, CharacterCreationId, ClassId,
-}
+import genesis_prime/data/table/id.{CharacterCreationId, ClassId}
 import genesis_prime/data/table/quest2
 import genesis_prime/data/world/start_place
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store.{AccountId}
-import genesis_prime/root/content/spawn as content_spawn
 import genesis_prime/shared/player/place_save
 import genesis_prime/shared/player/top_zone
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/quest/quest_row
 import gleam/bool
-import gleam/dict
 import gleam/dynamic/decode
 import gleam/float
 import gleam/int
@@ -50,7 +47,7 @@ import gleam/io
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/result
-import gleam/set.{type Set}
+import gleam/set
 import gleam/string
 import gleam/time/duration
 import gleam/time/timestamp
@@ -152,53 +149,6 @@ fn enter_the_tutorial(
   #(game, created, entry, have)
 }
 
-/// The Creature2 ids of the spawns the server loaded in a world: its creatures and its
-/// static objects, the rows of the file and the creatures the server places for a quest
-/// objective.
-fn loaded_creatures(
-  started started: login_support.Started,
-  world_id world_id: Int,
-) -> Set(Int) {
-  let world = content_spawn.world(key: started.settings.world.spawns, world_id:)
-  set.union(
-    set.from_list(
-      list.map(dict.values(world.by_id), fn(spawn) { spawn.creature_id.value }),
-    ),
-    set.from_list(
-      list.map(dict.values(world.objects), fn(object) {
-        object.creature_id.value
-      }),
-    ),
-  )
-}
-
-/// Where the spawns the server loaded in a world stand, by creature: the places of its
-/// creatures and of its static objects.
-fn spawn_places(
-  started started: login_support.Started,
-  world_id world_id: Int,
-) -> dict.Dict(Int, List(#(Float, Float, Float))) {
-  let world = content_spawn.world(key: started.settings.world.spawns, world_id:)
-  let standing = fn(creature_id: Creature2Id, place) {
-    #(creature_id.value, [
-      #(start_place.x(place), start_place.y(place), start_place.z(place)),
-    ])
-  }
-  list.append(
-    list.map(dict.values(world.by_id), fn(spawn) {
-      standing(spawn.creature_id, spawn.place)
-    }),
-    list.map(dict.values(world.objects), fn(object) {
-      standing(object.creature_id, object.place)
-    }),
-  )
-  |> list.fold(dict.new(), fn(places, entry) {
-    dict.upsert(places, entry.0, fn(held) {
-      list.append(option.unwrap(held, []), entry.1)
-    })
-  })
-}
-
 /// Runs one row's bot on a server of its own and a clock of its own, and gives what it
 /// measured and where each Quest2 quest stands to its final log, or the stop of the first check
 /// that could not be made (the run's own stop, which the baseline holds). A step the bot cannot
@@ -211,7 +161,7 @@ fn run_row(
   let started = world_on(folder: world_folder, tables:, time:, tutorial: True)
   let pool = pog.named_connection(started.settings.pool.pool_name)
   let #(game, created, entry, have) = enter_the_tutorial(started, row:)
-  let loaded = loaded_creatures(started:, world_id: 3460)
+  let loaded = row_data.creatures_in(settings: started.settings, world_id: 3460)
   let assert Ok(creation) =
     creation_table.get(tables:, id: CharacterCreationId(row.creation_id))
     as "the tables hold the CharacterCreation row"
@@ -221,12 +171,15 @@ fn run_row(
       creation_id: row.creation_id,
     )
   let in_the_landing_world =
-    loaded_creatures(started:, world_id: start_place.world_id(landing))
+    row_data.creatures_in(
+      settings: started.settings,
+      world_id: start_place.world_id(landing),
+    )
   assert set.contains(loaded, 73_492) && set.contains(loaded, 73_567)
     as "Creature2 73492 and 73567, 10518's last slay, have no row in spawn.tsv and the server places them for the objective: the loaded spawns hold them, the file does not"
   let sources =
     quest_plan.Sources(
-      ..game_wire_support.quest_sources(
+      ..row_data.sources(
         tables:,
         settings: started.settings,
         veteran_landing: landing,
@@ -264,7 +217,7 @@ fn run_row(
       entry:,
       env: tutorial_bot.Env(
         advance: fn(ms) { driven_time.advance(time:, ms:) },
-        rows: game_wire_support.fight_rows(tables:, settings: started.settings),
+        rows: row_data.rows(tables:, settings: started.settings),
         settled: fn(unit_id) {
           character_support.marker_creature_settled(
             settings: started.settings,
@@ -273,7 +226,10 @@ fn run_row(
         },
         reading: fn(game, have) { read_settled(time:, game:, have:) },
         spawns: Some(set.union(loaded, in_the_landing_world)),
-        places: spawn_places(started:, world_id: start_place.world_id(landing)),
+        places: row_data.places_in(
+          settings: started.settings,
+          world_id: start_place.world_id(landing),
+        ),
         sources:,
       ),
       route_start: bot_measure.route_of(row.faction_id).first_quest,
