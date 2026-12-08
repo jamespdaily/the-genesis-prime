@@ -58,12 +58,14 @@ import load/load_wait_lock
 import mug
 import pog
 
-/// How a connection ended before its burst was settled.
+/// How a burst's reading ended before it was settled.
 pub type Ending {
   /// The socket closed, or a read of it failed, with the reason the socket gave.
   Closed(why: String)
   /// The server wrote 0x036A, which tells the client it is being disconnected.
   Disconnected(reason: DisconnectReason)
+  /// A read waited `after_ms` milliseconds and got no frame, with the socket still open.
+  TimedOut(after_ms: Int)
 }
 
 /// One frame the server wrote, or the end of the connection, as the burst reads it.
@@ -198,9 +200,11 @@ const ping_number = 7
 
 const chat_line_id = 1
 
-/// What one burst came to: what it read, how many asks it sent, and when its writes ended.
-type Burst {
+/// What one burst came to: the login name of the account that sent it, what it read, how many
+/// asks it sent, and when its writes ended.
+pub type Burst {
   Burst(
+    login_name: String,
     heard: Heard,
     asked: Int,
     write_ms: Int,
@@ -209,10 +213,10 @@ type Burst {
   )
 }
 
-/// A player with its character in the world: its game connection, the auth connection that goes
-/// with it and the bytes the entry's read kept.
+/// A player with its character in the world: its account's login name, its game connection, the
+/// auth connection that goes with it and the bytes the entry's read kept.
 type Player {
-  Player(game: Game, auth: mug.Socket, have: BitArray)
+  Player(login_name: String, game: Game, auth: mug.Socket, have: BitArray)
 }
 
 /// The settings on free ports, with the characters an account may have raised from the base 2
@@ -309,15 +313,12 @@ pub fn main() -> Nil {
 /// connection that stayed open, so none was refused, retyped or lost to a close, and the
 /// longest answer read was within `answer_limit_ms`.
 fn judge_rows(bursts bursts: List(Burst)) -> Nil {
-  let open = list.filter(bursts, fn(burst) { burst.heard.ended == None })
   let judged =
     load_judged.judge(
       judged: [
         Judged(
           event: load_judged.AddsAnswered,
-          count: int.sum(
-            list.map(open, fn(burst) { list.length(burst.heard.answers) }),
-          ),
+          count: answered_on_open(bursts:),
           minimum: int.sum(list.map(bursts, fn(burst) { burst.asked })),
         ),
       ],
@@ -332,6 +333,13 @@ fn judge_rows(bursts bursts: List(Burst)) -> Nil {
     )
   list.each(judged.lines, io.println)
   load_judged.require(verdict: judged)
+}
+
+/// How many 0x03B5 answers the judged count takes: those of the connections that were not closed
+/// or disconnected, so a connection that ended drops all its answers from the count.
+pub fn answered_on_open(bursts bursts: List(Burst)) -> Int {
+  let open = list.filter(bursts, fn(burst) { burst.heard.ended == None })
+  int.sum(list.map(open, fn(burst) { list.length(burst.heard.answers) }))
 }
 
 fn only(accounts: List(Account)) -> Account {
@@ -387,7 +395,7 @@ fn enter(account account: Account, ports ports: Ports) -> Player {
   let #(game, auth, _character_id, kept) = load_player.enter(account:, ports:)
   process.sleep(1000)
   let #(_late, have) = game_client.drain(game:, have: kept)
-  Player(game:, auth:, have:)
+  Player(login_name: account.login_name, game:, auth:, have:)
 }
 
 fn leave(player player: Player) -> Nil {
@@ -479,7 +487,26 @@ fn burst(
       others:,
       heard: nothing_heard(),
     )
-  Burst(heard:, asked:, write_ms:, ping_sent_ms:, chat_sent_ms:)
+  Burst(
+    login_name: player.login_name,
+    heard:,
+    asked:,
+    write_ms:,
+    ping_sent_ms:,
+    chat_sent_ms:,
+  )
+}
+
+/// One ask of row 4: sends `asking` and reads until the server has answered it or the
+/// connection ended, and gives what it read and the bytes beyond.
+pub fn ask_once(
+  game game: Game,
+  have have: BitArray,
+  asking asking: #(Int, BitArray),
+) -> #(Heard, BitArray) {
+  game_client.send_world(game:, message_id: asking.0, body: asking.1)
+  let #(_answer, have) = friend_bot.read_answer(game:, have:)
+  #(nothing_heard(), have)
 }
 
 /// Reads the socket until the burst is settled, or the server stops writing or ends the
@@ -833,5 +860,9 @@ fn describe(ending: Ending) -> String {
     Closed(why:) -> "the connection closed: " <> string.lowercase(why)
     Disconnected(reason:) ->
       "0x036A, reason " <> int.to_string(disconnect_reason.to_value(reason))
+    TimedOut(after_ms:) ->
+      "no frame for "
+      <> int.to_string(after_ms)
+      <> " ms; the socket was still open"
   }
 }
