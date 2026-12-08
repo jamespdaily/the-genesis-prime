@@ -155,6 +155,7 @@ import genesis_prime/shared/item/item_lookup
 import genesis_prime/shared/item/item_property
 import genesis_prime/shared/item/loadout.{type Loadout}
 import genesis_prime/shared/item/reward_property
+import genesis_prime/shared/player/achievement_book
 import genesis_prime/shared/player/after_save
 import genesis_prime/shared/player/place_save
 import genesis_prime/shared/player/top_zone
@@ -1713,7 +1714,10 @@ fn asker_of(
         book: state.tradeskills,
         tables: rules.tables,
       ),
-      achievements: None,
+      achievements: Some(achievement_book.view(
+        tables: rules.tables,
+        held: state.achievements,
+      )),
     ),
   )
 }

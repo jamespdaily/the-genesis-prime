@@ -315,6 +315,14 @@ type Condition {
   /// that row's tier (`Prerequisite.prerequisiteTypeId.19`, `0x14049f0f0`); `row` is none for
   /// the objectId 0 that names no row, which the client reads as false.
   HeldTradeskillTier(relation: Relation, row: Option(TierRow))
+  /// Type 7: whether the client's own entry of the Achievement is complete, 1 or 0, against
+  /// the value (`Prerequisite.prerequisiteTypeId.7`, `0x14049f770`, case 7 of `0x1404a2100`).
+  /// An entry is complete when its 64-bit completion time is not 0.
+  AchievementCompleted(comparison: Comparison, achievement_id: Int, value: Int)
+  /// Type 201: whether bit `bit` of the client's own entry of the Achievement is set, the bit
+  /// 0 to 31 in its first word and 32 to 63 in its second
+  /// (`Prerequisite.prerequisiteTypeId.201`, `0x14049f810`, `0x140642a00`).
+  AchievementBitSet(comparison: Comparison, achievement_id: Int, bit: Int)
   /// A type the client's check has no case for (`0x1404a2100`): it fails.
   NoCase
   /// A type the client decides and the server does not read.
@@ -1055,6 +1063,8 @@ pub fn live_cast_of(
     | CarriesCasterGroup(..)
     | InArc(..)
     | HeldTradeskillTier(..)
+    | AchievementCompleted(..)
+    | AchievementBitSet(..)
     | Unread(..)
     | NoCase -> Error(Nil)
   }
@@ -1373,6 +1383,18 @@ fn condition_of(
     246 -> item_held(type_id:, comparison:, value:, locations: 0x707)
     143 -> WorldDifficulty(comparison: comparison_of(comparison), value:)
     204 -> InDuel(comparison: comparison_of(comparison))
+    7 ->
+      AchievementCompleted(
+        comparison: comparison_of(comparison),
+        achievement_id: object_id,
+        value:,
+      )
+    201 ->
+      AchievementBitSet(
+        comparison: comparison_of(comparison),
+        achievement_id: object_id,
+        bit: value,
+      )
     269 ->
       HealthyGamingState(relation: relation_of(code: comparison), object_id:)
     118 ->
@@ -1464,6 +1486,8 @@ pub fn is_read(type_id type_id: Int) -> Bool {
     | CarriesCasterGroup(..)
     | InArc(..)
     | HeldTradeskillTier(..)
+    | AchievementCompleted(..)
+    | AchievementBitSet(..)
     | NoCase -> True
   }
 }
@@ -1529,6 +1553,8 @@ pub fn rolls_needed(prerequisite prerequisite: Prerequisite) -> Int {
       | CarriesCasterGroup(..)
       | InArc(..)
       | HeldTradeskillTier(..)
+      | AchievementCompleted(..)
+      | AchievementBitSet(..)
       | NoCase
       | Unread(..) -> 0
     }
@@ -1592,6 +1618,8 @@ pub fn objective_links(
       | CarriesCasterGroup(..)
       | InArc(..)
       | HeldTradeskillTier(..)
+      | AchievementCompleted(..)
+      | AchievementBitSet(..)
       | ChallengeFlag(..)
       | FirstUnitPresent(..)
       | TitleOwned(..)
@@ -1658,6 +1686,8 @@ pub fn press_unread_types(
       | HealthyGamingState(..)
       | ObjectiveStatus(..)
       | HeldTradeskillTier(..)
+      | AchievementCompleted(..)
+      | AchievementBitSet(..)
       | NoCase -> []
     }
   })
@@ -1730,6 +1760,8 @@ pub fn unread_types(prerequisite prerequisite: Prerequisite) -> List(Int) {
       | CarriesCasterGroup(..)
       | InArc(..)
       | HeldTradeskillTier(..)
+      | AchievementCompleted(..)
+      | AchievementBitSet(..)
       | ChallengeFlag(..)
       | FirstUnitPresent(..)
       | TitleOwned(..)
@@ -1770,7 +1802,6 @@ pub fn prerequisite_type_reading(
     // server's `condition_of` does not decode these types, so `is_read` is False for them and
     // the coverage measure counts them as not read; the record settles the value, the code does not.
     61 | 67 | 117 -> column_reading.Reads
-    7 -> open("Not run live. A character holding the achievement")
     12 -> open("What words 0x250 and 0x254 of the unit hold")
     16 ->
       open("That slot 8 of the game's world object is the current world's id")
@@ -1808,7 +1839,6 @@ pub fn prerequisite_type_reading(
     188 -> open("What the global list and the permission word hold")
     191 -> open("Whether the unit's word 0x1600 holds the id FindCast finds")
     196 -> open("Whether a player's unit holds word 0xd0 as a creature's does")
-    201 -> open("Not run live. Message 0xaf with a checklist word set")
     215 ->
       open(
         "That slots 0x70 and 0x78 return the shield and its largest value in each unit class",
@@ -1927,6 +1957,8 @@ fn reading_of(condition condition: Condition) -> Reading {
     | CarriesCasterGroup(..)
     | InArc(..)
     | HeldTradeskillTier(..)
+    | AchievementCompleted(..)
+    | AchievementBitSet(..)
     | ChallengeFlag(..)
     | FirstUnitPresent(..)
     | TitleOwned(..)
@@ -2103,6 +2135,8 @@ fn reads_held_state(condition condition: Condition) -> Option(Int) {
     | CarriesCasterGroup(..)
     | InArc(..)
     | HeldTradeskillTier(..)
+    | AchievementCompleted(..)
+    | AchievementBitSet(..)
     | NoCase
     | Unread(..) -> None
   }
@@ -2512,8 +2546,58 @@ fn condition_decided(
           value: row.tier,
         ))
     })
+    // Both achievement types read the achievement entries of the client's own manager whatever
+    // the first unit is (`0x14049f770`, `0x14049f810`): an Achievement id not in them measures 0,
+    // and a checker that holds no entries (a unit's side) leaves them not read.
+    AchievementCompleted(comparison:, achievement_id:, value:) -> #(
+      rolls,
+      with_achievements(subject:, prerequisite_type: 7, decide: fn(entries) {
+        let measured = case dict.get(entries, achievement_id) {
+          Ok(entry) if entry.completed_filetime != 0 -> 1
+          Ok(_) | Error(Nil) -> 0
+        }
+        asked(comparison:, holds: measured == value)
+      }),
+    )
+    AchievementBitSet(comparison:, achievement_id:, bit:) -> #(
+      rolls,
+      with_achievements(subject:, prerequisite_type: 201, decide: fn(entries) {
+        asked(comparison:, holds: case dict.get(entries, achievement_id) {
+          Ok(entry) -> checklist_bit_set(entry:, bit:)
+          Error(Nil) -> False
+        })
+      }),
+    )
     NoCase -> #(rolls, Fails)
     Unread(prerequisite_type:) -> #(rolls, NotRead(prerequisite_type:))
+  }
+}
+
+/// What an achievement condition gives from the entries the subject's checker holds:
+/// `NotRead` of its type when the checker holds none.
+fn with_achievements(
+  subject subject: Subject,
+  prerequisite_type prerequisite_type: Int,
+  decide decide: fn(Dict(Int, AchievementEntry)) -> Verdict,
+) -> Verdict {
+  case subject.checker {
+    Some(Checker(achievements: Some(entries), ..)) -> decide(entries)
+    Some(_) | None -> NotRead(prerequisite_type:)
+  }
+}
+
+/// Whether bit `bit` of an entry's two words is set, the way `0x140642a00` reads it: 0 to 31 in
+/// the first word, 32 to 63 in the second, and a bit outside them reads 0.
+fn checklist_bit_set(entry entry: AchievementEntry, bit bit: Int) -> Bool {
+  let word = case bit {
+    _ if bit >= 0 && bit < 32 -> Ok(#(entry.word_a, bit))
+    _ if bit >= 32 && bit < 64 -> Ok(#(entry.word_b, bit - 32))
+    _ -> Error(Nil)
+  }
+  case word {
+    Ok(#(word, place)) ->
+      int.bitwise_and(word, int.bitwise_shift_left(1, place)) != 0
+    Error(Nil) -> False
   }
 }
 

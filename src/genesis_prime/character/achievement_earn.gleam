@@ -19,6 +19,11 @@
 ////   one of them holds. A prerequisite that is unmet ticks nothing quietly; one the server cannot
 ////   read (a condition it has no case for, or a row that is missing) ticks nothing and is
 ////   reported, which is not the same as unmet.
+//// - **Two choices of the server.** Every gate of one completion reads the entries the character
+////   held before the completion's changes, since the client's order is not read. The column
+////   `Achievement.prerequisiteId` is read with the achievement counted as earned (rows 5421 and
+////   5422 ask for themselves there, which would otherwise hold their own completion back
+////   for ever); the server column and the slot's own are read as they are.
 //// - **A guild row** (flags bit 4) is refused: the client adds its points to the guild's, and the
 ////   server holds no guild's list. A hidden row (flags bit 2) ticks like any other.
 //// - **Built once**, when the tables load (genesis_prime/root/table_loader/derivation): the slots
@@ -27,10 +32,10 @@
 import genesis_prime/character/quest/quest
 import genesis_prime/data/table/achievement
 import genesis_prime/data/table/achievement_checklist.{type AchievementChecklist}
-import genesis_prime/data/table/id.{AchievementId, PrerequisiteId}
+import genesis_prime/data/table/id.{AchievementId}
 import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/data/table/prerequisite as prerequisite_table
 import genesis_prime/platform/store/store
+import genesis_prime/shared/player/achievement_book
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/quest/quest_row
 import gleam/bool
@@ -46,9 +51,6 @@ const quest_checklist_type = 6
 
 /// The first bit of a checklist's word A that no slot has: the word holds 32 slots.
 const slot_bit_limit = 32
-
-/// The Achievement flags bit of a row the client counts for the guild.
-const guild_flag = 4
 
 /// The milliseconds from 1601-01-01, where a Windows FILETIME starts, to the Unix epoch.
 const unix_epoch_in_filetime_ms = 11_644_473_600_000
@@ -287,18 +289,23 @@ fn tick_achievement(
           == 0
         })
       use <- bool.guard(
-        when: int.bitwise_and(row.flags, guild_flag) != 0
+        when: !achievement_book.is_listed(row:)
           || entry.completed_filetime != 0
           || open == [],
         return: Ticked(change: option.None, unread: []),
       )
       case
-        gate(
-          tables:,
-          asker:,
-          achievement_id: entry.achievement_id,
-          prerequisite_ids: [row.prerequisite_id, row.prerequisite_id_server],
-        )
+        gate(tables:, achievement_id: entry.achievement_id, checks: [
+          #(
+            row.prerequisite_id,
+            counting_itself(
+              asker:,
+              achievement_id: entry.achievement_id,
+              now_unix_ms:,
+            ),
+          ),
+          #(row.prerequisite_id_server, asker),
+        ])
       {
         Error(unread) -> Ticked(change: option.None, unread:)
         Ok(Nil) -> tick_open_slots(tables:, entry:, open:, asker:, now_unix_ms:)
@@ -319,12 +326,9 @@ fn tick_open_slots(
     list.map(open, fn(slot) {
       #(
         slot,
-        gate(
-          tables:,
-          asker:,
-          achievement_id: entry.achievement_id,
-          prerequisite_ids: [slot.prerequisite_id],
-        ),
+        gate(tables:, achievement_id: entry.achievement_id, checks: [
+          #(slot.prerequisite_id, asker),
+        ]),
       )
     })
   let ticked =
@@ -371,37 +375,43 @@ fn filetime_of(unix_ms unix_ms: Int) -> Int {
   { unix_ms + unix_epoch_in_filetime_ms } * filetime_ticks_per_ms
 }
 
-/// Whether every prerequisite holds for the asker, in order, the first that does not deciding:
-/// `Error([])` when it is unmet, `Error` with the reading it failed when the server could not
-/// read it. 0 names none, and a prerequisite listed twice is read once.
-fn gate(
-  tables tables: table_store.Tables,
+/// The asker with the achievement counted as earned in the entries it holds, for the rule of the
+/// achievement's own `Achievement.prerequisiteId`. An asker that holds no entries stays so.
+fn counting_itself(
   asker asker: quest.Asker,
   achievement_id achievement_id: Int,
-  prerequisite_ids prerequisite_ids: List(Int),
-) -> Result(Nil, List(Unread)) {
-  list.unique(prerequisite_ids)
-  |> list.try_fold(Nil, fn(_, prerequisite_id) {
-    use <- bool.guard(when: prerequisite_id == 0, return: Ok(Nil))
-    let unread = fn(failure) {
-      Error([Unread(achievement_id:, prerequisite_id:, failure:)])
-    }
-    case prerequisite_table.get(tables:, id: PrerequisiteId(prerequisite_id)) {
-      Error(Nil) ->
-        unread(
-          quest.PrerequisiteBroken(error: quest.PrerequisiteNotLoaded(
-            id: prerequisite_id,
-            error: prerequisite.NoPrerequisiteRow(id: PrerequisiteId(
-              prerequisite_id,
-            )),
-          )),
+  now_unix_ms now_unix_ms: Int,
+) -> quest.Asker {
+  quest.Asker(
+    ..asker,
+    checker: prerequisite.Checker(
+      ..asker.checker,
+      achievements: option.map(asker.checker.achievements, fn(view) {
+        achievement_book.counting_as_earned(
+          view:,
+          achievement_id:,
+          completed_filetime: filetime_of(unix_ms: now_unix_ms),
         )
-      Ok(_) ->
-        case quest.prerequisite_holds(tables:, prerequisite_id:, asker:) {
-          Ok(Nil) -> Ok(Nil)
-          Error(quest.PrerequisiteUnmet) -> Error([])
-          Error(failure) -> unread(failure)
-        }
+      }),
+    ),
+  )
+}
+
+/// Whether every prerequisite holds for the asker named with it, in order, the first that does
+/// not deciding: `Error([])` when it is unmet, `Error` with the reading it failed when the server
+/// could not read it. 0 names none. Each prerequisite's row is read once, by the check.
+fn gate(
+  tables tables: table_store.Tables,
+  achievement_id achievement_id: Int,
+  checks checks: List(#(Int, quest.Asker)),
+) -> Result(Nil, List(Unread)) {
+  list.try_fold(checks, Nil, fn(_, check) {
+    let #(prerequisite_id, asker) = check
+    case quest.prerequisite_read(tables:, prerequisite_id:, asker:) {
+      Ok(Nil) -> Ok(Nil)
+      Error(quest.PrerequisiteUnmet) -> Error([])
+      Error(failure) ->
+        Error([Unread(achievement_id:, prerequisite_id:, failure:)])
     }
   })
 }
