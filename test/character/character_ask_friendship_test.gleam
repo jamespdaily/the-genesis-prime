@@ -45,6 +45,14 @@ fn kinds() -> List(#(String, character_ask.Kind)) {
         friendship_id: 281_474_976_710_657,
       )),
     ),
+    #("the find of a removal", Finding(then: friendship.RemoveAs(request:))),
+    #(
+      "the removal",
+      Listing(change: friendship.Remove(
+        request:,
+        friendship_id: 281_474_976_710_657,
+      )),
+    ),
   ]
 }
 
