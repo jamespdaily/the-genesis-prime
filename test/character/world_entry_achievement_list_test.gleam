@@ -184,9 +184,10 @@ pub fn the_achievement_gaps_are_listed_with_their_reason_test() -> Nil {
   let entered = achievement_book.gaps()
   let printed = list.map(gaps.registry(), fn(entry) { entry.missing })
   let rows = [
-    #("achievement progress", "types 8, 16 and 44 are not earned"),
+    #("achievement progress", "type 44 is not earned"),
     #("type 5 progress of a group", "gets nothing"),
-    #("type 5 progress a crash", "repeats nothing"),
+    #("type 16 progress of a group", "gets nothing"),
+    #("progress of types 5, 8 and 16 that a crash", "repeats nothing"),
     #(
       "type 5 progress of the 42 rows",
       "the 10 rows behind type 290 are never ticked",
@@ -196,6 +197,12 @@ pub fn the_achievement_gaps_are_listed_with_their_reason_test() -> Nil {
       "the 32 rows behind an or of type 193 and a level",
     ),
     #("type 5 progress in play", "so a kill of them cannot happen in play"),
+    #("type 16 progress in play", "offers no spell click"),
+    #(
+      "type 16 progress of Achievement 2618",
+      "no use of its creatures ticks it",
+    ),
+    #("type 8 progress of zones 1301 and 1327", "no WorldLocation2 row"),
     #("296 guild achievements", "the guild's and not the player's"),
   ]
   list.each(rows, fn(row) {

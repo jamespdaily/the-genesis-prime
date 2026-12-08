@@ -90,11 +90,14 @@ pub type Earned {
   Earned(changes: List(store.HeldAchievement), unread: List(Unread))
 }
 
-/// What a slot names: a quest, as a type 6 slot does, or a creature, as a type 5 slot does. The
-/// two kinds are numbered apart in the tables, so a bare id would name a slot of the other kind.
+/// What a slot names: a quest, as a type 6 slot does, a creature, as a type 5 slot does, a
+/// WorldZone, as a type 8 slot does, or a creature used, as a type 16 slot does. The kinds are
+/// numbered apart in the tables, so a bare id would name a slot of another kind.
 pub type Subject {
   Quest(quest_id: Int)
   Creature(creature_id: Int)
+  Zone(world_zone_id: Int)
+  UsedCreature(creature_id: Int)
 }
 
 /// The slots that name each subject, and the bits of the slots of each achievement.
@@ -219,7 +222,7 @@ pub fn indexed_quests(tables tables: table_store.Tables) -> List(Int) {
   indexed(tables:, of: fn(subject) {
     case subject {
       Quest(quest_id:) -> Ok(quest_id)
-      Creature(..) -> Error(Nil)
+      Creature(..) | Zone(..) | UsedCreature(..) -> Error(Nil)
     }
   })
 }
@@ -229,7 +232,27 @@ pub fn indexed_creatures(tables tables: table_store.Tables) -> List(Int) {
   indexed(tables:, of: fn(subject) {
     case subject {
       Creature(creature_id:) -> Ok(creature_id)
-      Quest(..) -> Error(Nil)
+      Quest(..) | Zone(..) | UsedCreature(..) -> Error(Nil)
+    }
+  })
+}
+
+/// The WorldZones that name a slot of a type 8 achievement, in ascending order.
+pub fn indexed_zones(tables tables: table_store.Tables) -> List(Int) {
+  indexed(tables:, of: fn(subject) {
+    case subject {
+      Zone(world_zone_id:) -> Ok(world_zone_id)
+      Quest(..) | Creature(..) | UsedCreature(..) -> Error(Nil)
+    }
+  })
+}
+
+/// The creatures that name a slot of a type 16 achievement, in ascending order.
+pub fn indexed_used_creatures(tables tables: table_store.Tables) -> List(Int) {
+  indexed(tables:, of: fn(subject) {
+    case subject {
+      UsedCreature(creature_id:) -> Ok(creature_id)
+      Quest(..) | Creature(..) | Zone(..) -> Error(Nil)
     }
   })
 }

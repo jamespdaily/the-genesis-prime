@@ -1,12 +1,16 @@
 //// The rule that ticks the type 6 achievements (checklists of quests) a completed quest names,
-//// and the type 5 achievements (checklists of creatures) a batch of creatures names
-//// (`achievement_earn`). Expected values come from these places.
+//// the type 5 achievements (checklists of creatures) a batch of creatures names, the type 8
+//// achievements (checklists of zones) a batch of zones names and the type 16 achievements
+//// (checklists of creatures used) a batch of used creatures names (`achievement_earn`). Expected
+//// values come from these places.
 //// - `Achievement.type6.checklist` and `BuildAchievementRecords` 0x1406431b0: a type 6 row's slots
 ////   are the AchievementChecklist rows of its id whose bit is below 32 and whose objectId is not 0,
 ////   one to a bit; the client's needed count is the number of those slots, not the value column
 ////   (0x14048c320). A type 5 row's slots are the rows whose bit is below 32, one to a bit, whose
 ////   objectId names a Creature2 row (`NameAchievementChecklistSlot` 0x14048c100), and its needed
-////   count is the number of those slots in the same way.
+////   count is the number of those slots in the same way. A type 8 slot names the WorldZone row of
+////   its objectId and a type 16 slot the Creature2 row (0x14048c100 names a slot of either through
+////   its row), and both types are class 1 like 5 and 6 (0x1406428d0).
 //// - `opcode.0xae`, `opcode.0xaf` and the handler 0x140611f20: the client replaces word A, word B
 ////   and the time of an entry whole, tests no earlier state, and raises AchievementGranted and adds
 ////   the points again for each entry whose time is not 0. So a change holds every bit set so far,
@@ -14,8 +18,9 @@
 //// - `Achievement.prerequisiteId`: 18 is a Dominion check and 19 an Exile check; the column 6232
 ////   (a level below 1) is one no player passes. The server column `prerequisiteIdServer` is read
 ////   by no client file, so the rule reads both and ticks only when both hold.
-//// - What a type 5 slot means (a kill of the creature) is a guess of the server, so the tests
-////   hand the rule the creature the slot names and read nothing of how it was met.
+//// - What a type 5 slot means (a kill of the creature), a type 8 slot (entering the zone) and a
+////   type 16 slot (using the creature) are guesses of the server, so the tests hand the rule the
+////   subject the slot names and read nothing of how it was met.
 //// - Added achievements and slots stand in no client row (`achievement_support`): synthetic ids
 ////   below 32768, quests no Quest2 row holds and creatures the fixture's roots hold. The real-data parts follow the fixture's in each test
 ////   and are skipped where the client's files are absent.
@@ -25,10 +30,13 @@ import genesis_prime/character/quest/quest.{type Asker}
 import genesis_prime/data/table/achievement
 import genesis_prime/data/table/achievement_checklist
 import genesis_prime/data/table/creature2
-import genesis_prime/data/table/id.{AchievementId, Creature2Id, Quest2Id}
+import genesis_prime/data/table/id.{
+  AchievementId, Creature2Id, Quest2Id, WorldZoneId,
+}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/prerequisite as prerequisite_table
 import genesis_prime/data/table/quest2
+import genesis_prime/data/table/world_zone
 import genesis_prime/platform/store/store.{type HeldAchievement}
 import genesis_prime/shared/player/achievement_book
 import genesis_prime/shared/quest/prerequisite
@@ -38,7 +46,7 @@ import gleam/list
 import gleam/option.{type Option, Some}
 import gleam/result
 import gleam/string
-import support/achievement_support.{Listed, Slot}
+import support/achievement_support.{type Listed, AddedCreature, Listed, Slot}
 import support/client_tables
 import support/fixture_tables
 import support/planted_table.{Integer}
@@ -123,17 +131,21 @@ fn client_slots(
 }
 
 /// The slots whose object a row of the type's own table holds, as the client names them
-/// (`NameAchievementChecklistSlot` 0x14048c100): a Creature2 row for a type 5 slot, a Quest2 row
-/// for a type 6 slot.
+/// (`NameAchievementChecklistSlot` 0x14048c100): a Creature2 row for a type 5 or type 16 slot, a
+/// WorldZone row for a type 8 slot, a Quest2 row for a type 6 slot.
 fn named_by_a_row(
   tables tables: table_store.Tables,
   type_id type_id: Int,
   slots slots: List(#(Int, Int, Int)),
 ) -> List(#(Int, Int, Int)) {
   list.filter(slots, fn(slot) {
-    case type_id == achievement_support.creature_checklist_type {
-      True -> result.is_ok(creature2.get(tables:, id: Creature2Id(slot.2)))
-      False -> result.is_ok(quest2.get(tables:, id: Quest2Id(slot.2)))
+    case
+      type_id == achievement_support.quest_checklist_type,
+      type_id == achievement_support.zone_checklist_type
+    {
+      True, _ -> result.is_ok(quest2.get(tables:, id: Quest2Id(slot.2)))
+      _, True -> result.is_ok(world_zone.get(tables:, id: WorldZoneId(slot.2)))
+      _, _ -> result.is_ok(creature2.get(tables:, id: Creature2Id(slot.2)))
     }
   })
 }
@@ -2072,4 +2084,417 @@ pub fn a_batch_gate_reads_the_entries_held_before_the_batch_test() -> Nil {
     )
   assert reversed.changes == before.changes
     as "the order of the subjects does not change what the batch earns"
+}
+
+// ---------------------------------------------------------------------------------------------
+// Types 8 and 16
+// ---------------------------------------------------------------------------------------------
+
+/// The number of slots the index holds under these ids, taken as the subject `subject` makes of
+/// each.
+fn slot_total(
+  tables tables: table_store.Tables,
+  ids ids: List(Int),
+  subject subject: fn(Int) -> achievement_earn.Subject,
+) -> Int {
+  list.fold(ids, 0, fn(total, id) {
+    total
+    + list.length(achievement_earn.slots_of(tables:, subject: subject(id)))
+  })
+}
+
+/// The row with this prerequisite in both columns.
+fn requiring(
+  listed listed: Listed,
+  prerequisite_id prerequisite_id: Int,
+) -> Listed {
+  Listed(..listed, prerequisite_id:, prerequisite_id_server: prerequisite_id)
+}
+
+pub fn a_type_8_slot_names_a_world_zone_and_a_type_16_slot_a_used_creature_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Creature2 1220 is added, so a creature and a zone hold one number and only the kind of the
+  // subject tells them apart.
+  use tables <- achievement_support.with_listed_and_added(
+    added: [AddedCreature(creature_id: 1220)],
+    listed: [
+      achievement_support.zone_listing(id: 20_001, zones: [1220, 1348]),
+      achievement_support.use_listing(id: 20_002, creatures: [1220, beast]),
+    ],
+  )
+  assert achievement_earn.indexed_zones(tables:) == [1220, 1321, 1348]
+    as "the two zones of the added row and the zone of the fixture's Achievement 1386, in ascending order"
+  assert achievement_earn.indexed_used_creatures(tables:) == [1220, beast]
+    as "the two creatures of the added row, in ascending order"
+  assert achievement_earn.slots_of(
+      tables:,
+      subject: achievement_earn.Zone(1220),
+    )
+    == [
+      achievement_earn.Slot(achievement_id: 20_001, bit: 0, prerequisite_id: 0),
+    ]
+    as "a zone is found under its own kind"
+  assert achievement_earn.slots_of(
+      tables:,
+      subject: achievement_earn.Zone(1348),
+    )
+    == [
+      achievement_earn.Slot(achievement_id: 20_001, bit: 1, prerequisite_id: 0),
+    ]
+  assert achievement_earn.slots_of(
+      tables:,
+      subject: achievement_earn.UsedCreature(1220),
+    )
+    == [
+      achievement_earn.Slot(achievement_id: 20_002, bit: 0, prerequisite_id: 0),
+    ]
+    as "and a used creature under its own"
+  assert achievement_earn.slots_of(
+      tables:,
+      subject: achievement_earn.UsedCreature(beast),
+    )
+    == [
+      achievement_earn.Slot(achievement_id: 20_002, bit: 1, prerequisite_id: 0),
+    ]
+  assert achievement_earn.slots_of(
+      tables:,
+      subject: achievement_earn.Creature(1220),
+    )
+    == []
+    as "a killed creature numbered as a used one names no type 16 slot"
+  assert achievement_earn.slots_of(
+      tables:,
+      subject: achievement_earn.Quest(1220),
+    )
+    == []
+    as "nor does a quest of the number"
+  assert achievement_earn.slots_of(
+      tables:,
+      subject: achievement_earn.Zone(beast),
+    )
+    == []
+    as "a zone numbered as a creature of a type 16 slot names none"
+  assert achievement_earn.slots_of(
+      tables:,
+      subject: achievement_earn.UsedCreature(1348),
+    )
+    == []
+    as "nor a used creature numbered as a zone of a type 8 slot"
+  use <- unitest.guard(client_tables.present())
+  let real = client_tables.shared()
+  assert achievement_earn.indexed_zones(tables: real)
+    == [271, 1220, 1301, 1321, 1327, 1329, 1348]
+    as "the client's type 8 rows name 7 zones"
+  let used = achievement_earn.indexed_used_creatures(tables: real)
+  assert list.length(used) == 75 as "and its type 16 rows name 75 creatures"
+  assert achievement_earn.slots_of(
+      tables: real,
+      subject: achievement_earn.Zone(1321),
+    )
+    == [achievement_earn.Slot(achievement_id: 1386, bit: 0, prerequisite_id: 0)]
+    as "zone 1321 is the slot of Achievement 1386"
+  assert achievement_earn.slots_of(
+      tables: real,
+      subject: achievement_earn.UsedCreature(35_455),
+    )
+    == [achievement_earn.Slot(achievement_id: 2441, bit: 0, prerequisite_id: 0)]
+    as "creature 35455 is the slot of Achievement 2441"
+  assert achievement_earn.slots_of(
+      tables: real,
+      subject: achievement_earn.Zone(35_455),
+    )
+    == []
+    as "a creature's number names no zone"
+  assert achievement_earn.slots_of(
+      tables: real,
+      subject: achievement_earn.Creature(35_455),
+    )
+    == []
+    as "and no type 5 slot"
+  assert achievement_earn.slots_of(
+      tables: real,
+      subject: achievement_earn.Quest(35_455),
+    )
+    == []
+    as "and no type 6 slot"
+  assert achievement_earn.slots_of(
+      tables: real,
+      subject: achievement_earn.UsedCreature(1321),
+    )
+    == []
+    as "a zone's number names no used creature"
+  assert list.all(used, fn(creature_id) {
+    achievement_earn.slots_of(
+      tables: real,
+      subject: achievement_earn.Creature(creature_id),
+    )
+    == []
+  })
+    as "no used creature is also a type 5 slot's"
+}
+
+pub fn every_slot_of_a_type_8_or_16_achievement_is_indexed_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Zone 999990 holds no WorldZone row and creature 990001 no Creature2 row, so the client names
+  // no slot with either (`NameAchievementChecklistSlot` 0x14048c100).
+  use tables <- achievement_support.with_listed_and_added(
+    added: [AddedCreature(creature_id: 1220)],
+    listed: [
+      achievement_support.zone_listing(id: 20_001, zones: [1220, 999_990]),
+      achievement_support.use_listing(id: 20_002, creatures: [
+        beast,
+        no_creature,
+        1220,
+      ]),
+    ],
+  )
+  let zones = client_slots(tables:, type_id: 8)
+  assert list.length(zones) == 3
+    as "the two added slots and the fixture's Achievement 1386"
+  let named_zones = named_by_a_row(tables:, type_id: 8, slots: zones)
+  assert list.length(named_zones) == 2
+    as "the slot of a zone with no row is dropped"
+  assert missing_from_index(
+      expected: named_zones,
+      tables:,
+      subject: achievement_earn.Zone,
+    )
+    == []
+    as "every type 8 slot the client names is in the index"
+  assert missing_from_index(
+      expected: zones,
+      tables:,
+      subject: achievement_earn.Zone,
+    )
+    == [#(20_001, 1, 999_990)]
+    as "and the check can fail: it reports the slot the index does not hold"
+  assert achievement_earn.indexed_zones(tables:) == [1220, 1321]
+    as "the index names no zone that has no row"
+  let uses = client_slots(tables:, type_id: 16)
+  assert list.length(uses) == 3 as "the three added type 16 slots"
+  let named_uses = named_by_a_row(tables:, type_id: 16, slots: uses)
+  assert list.length(named_uses) == 2
+    as "the slot of a creature with no row is dropped"
+  assert missing_from_index(
+      expected: named_uses,
+      tables:,
+      subject: achievement_earn.UsedCreature,
+    )
+    == []
+    as "every type 16 slot the client names is in the index"
+  assert missing_from_index(
+      expected: uses,
+      tables:,
+      subject: achievement_earn.UsedCreature,
+    )
+    == [#(20_002, 1, no_creature)]
+    as "and the check can fail here too"
+  assert achievement_earn.indexed_used_creatures(tables:) == [1220, beast]
+    as "the index names no creature that has no row"
+  use <- unitest.guard(client_tables.present())
+  let real = client_tables.shared()
+  let zones = client_slots(tables: real, type_id: 8)
+  assert list.length(zones) == 7 as "the client builds 7 type 8 slots"
+  assert named_by_a_row(tables: real, type_id: 8, slots: zones) == zones
+    as "each names a WorldZone row"
+  assert missing_from_index(
+      expected: zones,
+      tables: real,
+      subject: achievement_earn.Zone,
+    )
+    == []
+    as "every one of them is in the index"
+  assert slot_total(
+      tables: real,
+      ids: achievement_earn.indexed_zones(tables: real),
+      subject: achievement_earn.Zone,
+    )
+    == 7
+    as "and the index holds no slot more than the client builds"
+  let uses = client_slots(tables: real, type_id: 16)
+  assert list.length(uses) == 75 as "the client builds 75 type 16 slots"
+  assert named_by_a_row(tables: real, type_id: 16, slots: uses) == uses
+    as "each names a Creature2 row"
+  assert missing_from_index(
+      expected: uses,
+      tables: real,
+      subject: achievement_earn.UsedCreature,
+    )
+    == []
+    as "every one of them is in the index"
+  assert slot_total(
+      tables: real,
+      ids: achievement_earn.indexed_used_creatures(tables: real),
+      subject: achievement_earn.UsedCreature,
+    )
+    == 75
+    as "and the index holds no slot more than the client builds"
+}
+
+pub fn a_kill_never_ticks_a_type_16_slot_and_a_use_never_ticks_a_type_5_slot_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // One creature numbered by a type 5 slot (killed) and a type 16 slot (used); the rows hold a
+  // second slot, so a tick leaves each entry incomplete.
+  use tables <- achievement_support.with_listed(listed: [
+    achievement_support.creature_listing(id: 20_001, creatures: [beast, dagun]),
+    achievement_support.use_listing(id: 20_002, creatures: [beast, dagun]),
+  ])
+  let asker = achievement_support.exile(level: 10)
+  assert earn_by(
+      tables:,
+      held: [],
+      subjects: [achievement_earn.Creature(beast)],
+      asker:,
+    ).changes
+    == [achievement_support.ticked(id: 20_001, word_a: 1)]
+    as "a kill of the creature ticks the type 5 slot and not the type 16 slot"
+  assert earn_by(
+      tables:,
+      held: [],
+      subjects: [achievement_earn.UsedCreature(beast)],
+      asker:,
+    ).changes
+    == [achievement_support.ticked(id: 20_002, word_a: 1)]
+    as "a use of the creature ticks the type 16 slot and not the type 5 slot"
+  assert changed_ids(earned: earn_by(
+      tables:,
+      held: [],
+      subjects: [
+        achievement_earn.Creature(beast),
+        achievement_earn.UsedCreature(beast),
+      ],
+      asker:,
+    ))
+    == [20_001, 20_002]
+    as "both in one batch tick both"
+}
+
+pub fn a_type_8_or_16_row_ticks_only_for_the_faction_its_prerequisite_names_and_never_on_6232_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use tables <- achievement_support.with_listed(listed: [
+    Listed(
+      ..achievement_support.use_listing(id: 20_001, creatures: [beast, dagun]),
+      prerequisite_id: 6232,
+    ),
+    requiring(
+      listed: achievement_support.use_listing(id: 20_002, creatures: [
+        beast,
+        dagun,
+      ]),
+      prerequisite_id: achievement_support.dominion_only,
+    ),
+    requiring(
+      listed: achievement_support.use_listing(id: 20_003, creatures: [
+        beast,
+        dagun,
+      ]),
+      prerequisite_id: achievement_support.exile_only,
+    ),
+    Listed(
+      ..achievement_support.zone_listing(id: 20_004, zones: [1348]),
+      prerequisite_id: 6232,
+    ),
+    requiring(
+      listed: achievement_support.zone_listing(id: 20_005, zones: [1321, 1348]),
+      prerequisite_id: achievement_support.exile_only,
+    ),
+  ])
+  // The fixture holds Achievement 1386, a Dominion row on zone 1321.
+  list.each([1, 25, 50], fn(level) {
+    let dominion = achievement_support.dominion(level:)
+    let exile = achievement_support.exile(level:)
+    let used = fn(asker) {
+      earn_by(
+        tables:,
+        held: [],
+        subjects: [achievement_earn.UsedCreature(beast)],
+        asker:,
+      )
+    }
+    let entered = fn(subject, asker) {
+      earn_by(tables:, held: [], subjects: [subject], asker:)
+    }
+    assert changed_ids(earned: used(dominion)) == [20_002]
+      as "a Dominion character ticks the Dominion's type 16 row and neither the Exile's nor the one on 6232"
+    assert changed_ids(earned: used(exile)) == [20_003]
+      as "an Exile ticks the Exile's type 16 row only"
+    assert used(dominion).unread == [] && used(exile).unread == []
+      as "a faction or level condition is read, not unreadable"
+    assert changed_ids(earned: entered(achievement_earn.Zone(1321), dominion))
+      == [1386]
+      as "a Dominion character ticks the Dominion's type 8 row of the zone"
+    assert changed_ids(earned: entered(achievement_earn.Zone(1321), exile))
+      == [20_005]
+      as "an Exile ticks the Exile's type 8 row of the zone"
+    assert changed_ids(earned: entered(achievement_earn.Zone(1348), dominion))
+      == []
+      as "the zone of a row on 6232 and of a row for the Exile ticks nothing for a Dominion character"
+    assert changed_ids(earned: entered(achievement_earn.Zone(1348), exile))
+      == [20_005]
+      as "and for an Exile only the row that is not on 6232"
+  })
+  use <- unitest.guard(client_tables.present())
+  let real = client_tables.shared()
+  let slots = client_slots(tables: real, type_id: 16)
+  let of_2618 = objects_of(slots:, achievement_id: 2618)
+  assert list.length(of_2618) == 6 as "Achievement 2618 names 6 creatures"
+  list.each([1, 25, 50], fn(level) {
+    list.each(
+      [
+        achievement_support.dominion(level:),
+        achievement_support.exile(level:),
+      ],
+      fn(asker) {
+        let one_by_one =
+          list.map(of_2618, fn(creature_id) {
+            earn_by(
+              tables: real,
+              held: [],
+              subjects: [achievement_earn.UsedCreature(creature_id)],
+              asker:,
+            )
+          })
+        let together =
+          earn_by(
+            tables: real,
+            held: [],
+            subjects: list.map(of_2618, achievement_earn.UsedCreature),
+            asker:,
+          )
+        list.each([together, ..one_by_one], fn(earned) {
+          assert !list.contains(changed_ids(earned:), 2618)
+            as "no use of its creatures ticks Achievement 2618, whose prerequisite is 6232"
+          assert list.all(earned.unread, fn(unread) {
+            unread.achievement_id != 2618
+          })
+            as "and its prerequisite is read"
+        })
+      },
+    )
+  })
+  let dominion = achievement_support.dominion(level: 20)
+  let exile = achievement_support.exile(level: 20)
+  let zone_1321 = fn(asker) {
+    earn_by(
+      tables: real,
+      held: [],
+      subjects: [achievement_earn.Zone(1321)],
+      asker:,
+    )
+  }
+  assert changed_ids(earned: zone_1321(dominion)) == [1386]
+    as "zone 1321 ticks Achievement 1386 for a Dominion character"
+  assert changed_ids(earned: zone_1321(exile)) == [] as "and not for an Exile"
+  let creature_35_455 = fn(asker) {
+    earn_by(
+      tables: real,
+      held: [],
+      subjects: [achievement_earn.UsedCreature(35_455)],
+      asker:,
+    )
+  }
+  assert changed_ids(earned: creature_35_455(exile)) == [2441]
+    as "creature 35455 ticks Achievement 2441 for an Exile"
+  assert changed_ids(earned: creature_35_455(dominion)) == []
+    as "and not for a Dominion character"
 }

@@ -39,7 +39,7 @@ import genesis_prime/data/table/id.{Creature2Id, Faction2Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/socket/exchange.{Asking, Continue, Done} as _
 import genesis_prime/platform/step/step.{
-  type ConnectionStep, OwnEvent, TimerFired, TimerId, WatchEnded, WatchId,
+  OwnEvent, TimerFired, TimerId, WatchEnded, WatchId,
 }
 import genesis_prime/platform/store/store.{type HeldAchievement}
 import genesis_prime/shared/combat/kill_credit.{Credit}
@@ -123,25 +123,6 @@ fn full_bags() -> List(store.HeldItem) {
   })
 }
 
-/// The changes of the achievement save the step ends in; none when the step asks nothing, and any
-/// other ask is a mistake of the test.
-fn saved_in(
-  taken taken: ConnectionStep(exchange.Request),
-) -> List(HeldAchievement) {
-  case support.asked(taken) {
-    None -> []
-    Some(ask) -> changes_of(ask:)
-  }
-}
-
-/// The changes of an ask of the store to save achievements.
-fn changes_of(ask ask: step.Ask(exchange.Request)) -> List(HeldAchievement) {
-  let assert store.Achievements(store.SaveAchievements(changes:, ..)) =
-    store_support.store_request(request: ask.request)
-    as "the ask is the store's save of achievements"
-  changes
-}
-
 /// A kill of a creature with a drop and a full bag makes no ask of the store of its own, so the
 /// first end of input asks the batch, and no second input is given.
 pub fn a_kill_whose_loot_makes_no_ask_still_asks_the_batch_in_the_same_input_test() -> Nil {
@@ -154,7 +135,7 @@ pub fn a_kill_whose_loot_makes_no_ask_still_asks_the_batch_in_the_same_input_tes
       items: full_bags(),
     )
   let #(_, taken) = connection_support.feed(state:, event: the_kill())
-  assert saved_in(taken) == [the_completed_entry()]
+  assert store_support.saved_achievements(taken:) == [the_completed_entry()]
     as "the one input of the kill ends in the ask of the batch: the loot made none before it"
   Nil
 }
@@ -345,7 +326,8 @@ pub fn the_drain_fires_only_for_a_present_player_who_continues_test() -> Nil {
     )
   let #(_, resumed) =
     connection_support.claimed(state: paused_state, taken: claiming)
-  assert saved_in(resumed) == [the_completed_entry()]
+  assert store_support.saved_achievements(taken: resumed)
+    == [the_completed_entry()]
     as "the claim answered, the end of that input asks the batch the kill owed"
   Nil
 }
@@ -358,7 +340,7 @@ pub fn a_kill_sends_one_0xaf_and_the_saved_row_is_in_the_next_plays_0xae_test() 
   let stored = account_store_support.stored_holding(worn: [], items: [])
   let state = in_the_world(tables:, drops: creature_drop.none(), items: [])
   let #(state, taken) = connection_support.feed(state:, event: the_kill())
-  assert saved_in(taken) == [the_completed_entry()]
+  assert store_support.saved_achievements(taken:) == [the_completed_entry()]
     as "the end of the kill's input asks the store once, with the one change"
   assert world_entry_support.achievement_updates(
       frames: connection_support.written(taken),
