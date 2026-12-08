@@ -1510,6 +1510,55 @@ order by currency_type_id;
   |> pog.execute(db)
 }
 
+/// A row you get from running the `load_character_friendships` query
+/// defined in `./src/genesis_prime/platform/store/sql/load_character_friendships.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type LoadCharacterFriendshipsRow {
+  LoadCharacterFriendshipsRow(
+    friendship_id: Int,
+    other_character_id: Int,
+    friendship_type: Int,
+    note: String,
+  )
+}
+
+/// The ignored and rival entries of one character, in id order, as the load hands them to world entry.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn load_character_friendships(
+  db: pog.Connection,
+  character_id: Int,
+) -> Result(pog.Returned(LoadCharacterFriendshipsRow), pog.QueryError) {
+  let decoder = {
+    use friendship_id <- decode.field(0, decode.int)
+    use other_character_id <- decode.field(1, decode.int)
+    use friendship_type <- decode.field(2, decode.int)
+    use note <- decode.field(3, decode.string)
+    decode.success(LoadCharacterFriendshipsRow(
+      friendship_id:,
+      other_character_id:,
+      friendship_type:,
+      note:,
+    ))
+  }
+
+  "-- The ignored and rival entries of one character, in id order, as the load hands them to world entry.
+select friendship_id, other_character_id, friendship_type, note
+from character_friendship
+where character_id = $1
+order by friendship_id;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(character_id))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `load_character_items` query
 /// defined in `./src/genesis_prime/platform/store/sql/load_character_items.sql`.
 ///
@@ -2190,6 +2239,74 @@ returning held.item_guid;
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_7))
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_8))
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_9))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `read_character_info` query
+/// defined in `./src/genesis_prime/platform/store/sql/read_character_info.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type ReadCharacterInfoRow {
+  ReadCharacterInfoRow(
+    character_id: Int,
+    name: String,
+    faction_id: Int,
+    class_id: Int,
+    path: Int,
+    level: Int,
+  )
+}
+
+/// The name, faction, class, path and level of the character with this id, for the client's
+/// character info lookup (0x0597). It is the character's own row whoever holds it: a plain read
+/// by primary key that takes no lock and changes nothing, so the owner's login, its
+/// `session_epoch` and its saves are as they were (load_character.sql raises the epoch, which a
+/// lookup must not). No row means no character has the id, as after delete_character.sql.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn read_character_info(
+  db: pog.Connection,
+  arg_1: Int,
+) -> Result(pog.Returned(ReadCharacterInfoRow), pog.QueryError) {
+  let decoder = {
+    use character_id <- decode.field(0, decode.int)
+    use name <- decode.field(1, decode.string)
+    use faction_id <- decode.field(2, decode.int)
+    use class_id <- decode.field(3, decode.int)
+    use path <- decode.field(4, decode.int)
+    use level <- decode.field(5, decode.int)
+    decode.success(ReadCharacterInfoRow(
+      character_id:,
+      name:,
+      faction_id:,
+      class_id:,
+      path:,
+      level:,
+    ))
+  }
+
+  "-- The name, faction, class, path and level of the character with this id, for the client's
+-- character info lookup (0x0597). It is the character's own row whoever holds it: a plain read
+-- by primary key that takes no lock and changes nothing, so the owner's login, its
+-- `session_epoch` and its saves are as they were (load_character.sql raises the epoch, which a
+-- lookup must not). No row means no character has the id, as after delete_character.sql.
+select
+  character_id,
+  name,
+  faction_id,
+  class_id::int as class_id,
+  path::int as path,
+  level
+from character
+where character_id = $1;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(arg_1))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }

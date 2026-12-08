@@ -689,6 +689,16 @@ fn a_send_deadline_below_the_tests_deadline_in_server_settings_is_a_breach_cases
       "the settings built apart from the listener that takes them",
     ),
     #(
+      [
+        "  server.Served(",
+        "    ..row,",
+        "    settings: connection_state.Settings(..row.settings, ask_deadline_ms: 1000),",
+        "  )",
+      ],
+      [17],
+      "the ask deadline cut in an update of the listener",
+    ),
+    #(
       ["  connection_state.Settings(ask_deadline_ms: 4000, rate:)"],
       [],
       "the ask deadline of a pure rule test, which is data",

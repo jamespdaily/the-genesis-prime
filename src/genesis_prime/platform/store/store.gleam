@@ -445,6 +445,19 @@ pub type HeldAchievement {
   )
 }
 
+/// One entry of a character's entries about other characters (`character_friendship`): the friendship id
+/// (the client's key for the entry, 2^48 or more; below that the client shows "(Temporary)"),
+/// the character it names, the type as the client's FriendshipLib numbers it (0 Friend, 1 Ignore,
+/// 3 Rival, 4 Friend and Rival) and the character's note about it.
+pub type HeldFriendship {
+  HeldFriendship(
+    friendship_id: Int,
+    other_character_id: Int,
+    friendship_type: Int,
+    note: String,
+  )
+}
+
 /// A held item before its row gives it a guid: the same place and stack as a
 /// `HeldItem`, which the store writes in the same transaction as the character
 /// that holds it.
@@ -486,8 +499,8 @@ pub type NewCharacter {
 
 /// What a rule asks the store, grouped by who asks: the STS login's request,
 /// character select's, world entry's, the player's movement's, the player's
-/// items', the player's learned recipes', the player's tradeskills', the player's achievements'
-/// and the player's bind point's, so a rule names only the groups it does not ask as a mismatch.
+/// items', the player's learned recipes', the player's tradeskills', the player's achievements',
+/// the player's bind point's and a character info lookup's, so a rule names only the groups it does not ask as a mismatch.
 pub type Request {
   Login(request: LoginRequest)
   Select(request: SelectRequest)
@@ -498,6 +511,37 @@ pub type Request {
   Tradeskills(request: TradeskillsRequest)
   Achievements(request: AchievementsRequest)
   Bind(request: BindRequest)
+  Info(request: InfoRequest)
+}
+
+/// What a character info lookup asks the store.
+pub type InfoRequest {
+  /// The name, faction, class, path and level of the character with this id, whoever holds it:
+  /// a read by primary key that changes nothing (the character's `session_epoch` stays the
+  /// one its login was told). A deleted character has no row. Answered by `ForInfo`.
+  ReadInfo(character_id: CharacterId)
+}
+
+/// What the store holds of a character that a lookup of it answers, as the character table
+/// keeps it: `faction_id` is the stored Faction2 id, `class_id` and `path` the client's own
+/// numbers, as for the character list.
+pub type CharacterInfo {
+  CharacterInfo(
+    character_id: CharacterId,
+    name: String,
+    faction_id: Int,
+    class_id: ClassId,
+    path: Int,
+    level: Int,
+  )
+}
+
+/// What the store answers a `ReadInfo`.
+pub type InfoAnswer {
+  /// The character's row.
+  InfoFound(info: CharacterInfo)
+  /// No row has the id: a character that was never made, or one that was deleted.
+  InfoNotFound
 }
 
 /// What the player's tradeskills ask the store.
@@ -888,6 +932,7 @@ pub type Answer {
   ForTradeskills(answer: TradeskillsAnswer)
   ForAchievements(answer: AchievementsAnswer)
   ForBind(answer: BindAnswer)
+  ForInfo(answer: InfoAnswer)
 }
 
 /// What the store answers a `SaveTradeskills`.
@@ -979,7 +1024,9 @@ pub type WorldAnswer {
   /// (`account_currencies`, by AccountCurrencyType id; none for an account that earned none)
   /// and the tradeskills it knows (`tradeskills`, by tradeskill id; none for a character
   /// that knows none) and the achievement entries it holds (`achievements`, by Achievement id,
-  /// a character's own only; none for a character with no row) and the rested experience its last save kept (`rest_experience`, 0 for
+  /// a character's own only; none for a character with no row) and its ignore and rival entries
+  /// (`friendships`, by friendship id, a character's own only; none for a character with no row)
+  /// and the rested experience its last save kept (`rest_experience`, 0 for
   /// a character that never rested) and the time of its last save in Unix milliseconds
   /// (`saved_at_unix_ms`, as the save was given it, to the millisecond), read in the same
   /// statement as the pool.
@@ -1002,6 +1049,7 @@ pub type WorldAnswer {
     account_currencies: List(HeldAccountCurrency),
     tradeskills: List(HeldTradeskill),
     achievements: List(HeldAchievement),
+    friendships: List(HeldFriendship),
     rest_experience: Int,
     saved_at_unix_ms: Int,
   )

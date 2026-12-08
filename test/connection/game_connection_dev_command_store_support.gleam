@@ -82,6 +82,8 @@ pub fn through_the_store(
         ),
       )
     }
+    // A lookup of a character's row names the id the test chose, which is read as it is.
+    store.Info(..) as info -> info
     store.Login(..) | store.Select(..) | store.World(..) ->
       panic as "through_the_store makes an items ask, a recipe learn, a tradeskill save, an achievement save, a bind and a place save the stored character's"
   }

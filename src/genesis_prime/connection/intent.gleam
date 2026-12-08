@@ -252,6 +252,8 @@ fn taken(message message: ClientMessage) -> Taken {
           },
         ),
       )
+    client_message.CharacterInfoRequest(message: asked) ->
+      ByCharacter(character.Info(asked:))
     client_message.Ping(..)
     | client_message.Pong(..)
     | client_message.CloseNotice(..)
@@ -259,7 +261,6 @@ fn taken(message message: ClientMessage) -> Taken {
     | client_message.RealmSelectStart(..)
     | client_message.ClientWrapper(..)
     | client_message.CreateCharacter(..)
-    | client_message.ChooseRealm(..)
-    | client_message.CharacterInfoRequest(..) -> Outside
+    | client_message.ChooseRealm(..) -> Outside
   }
 }

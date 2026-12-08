@@ -7,7 +7,6 @@ import code_rule/syntax
 import glance.{type Expression}
 import gleam/int
 import gleam/list
-import gleam/option
 import gleam/result
 import gleam/string
 
@@ -58,7 +57,7 @@ fn unstated(file: SourceFile, kinds: List(Kind)) -> List(Breach) {
   let module = syntax.parse(file)
   let expressions = syntax.expressions(module)
   list.flat_map(kinds, fn(kind) {
-    let qualifiers = qualifiers(module, kind.module)
+    let qualifiers = syntax.qualifiers_of(module:, from: kind.module)
     let pipelines = list.filter_map(expressions, pipeline)
     list.filter_map(expressions, fn(expression) {
       use #(location, function) <- result.try(callee(expression))
@@ -87,17 +86,6 @@ fn unstated(file: SourceFile, kinds: List(Kind)) -> List(Breach) {
   })
   |> list.sort(fn(first, second) { int.compare(first.0, second.0) })
   |> list.map(fn(found) { found.1 })
-}
-
-/// The names the file gives a module it imports (`syntax.import_name`).
-fn qualifiers(module: glance.Module, name: String) -> List(String) {
-  list.filter_map(module.imports, fn(definition) {
-    let import_ = definition.definition
-    case import_.module == name {
-      True -> option.to_result(syntax.import_name(import_), Nil)
-      False -> Error(Nil)
-    }
-  })
 }
 
 /// The location and the function of a call or a capture.

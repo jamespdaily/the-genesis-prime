@@ -772,6 +772,7 @@ pub fn joining_holding_rested(
           account_currencies: [],
           tradeskills: [],
           achievements: [],
+          friendships: [],
           rest_experience:,
           saved_at_unix_ms: world_entry_support.saved_at_entry()
             - seconds_away
@@ -1291,6 +1292,7 @@ pub fn entered_stocking_with_quests(
             account_currencies: [],
             tradeskills: [],
             achievements: [],
+            friendships: [],
             rest_experience: 0,
             saved_at_unix_ms: world_entry_support.saved_at_entry(),
           )),
@@ -1875,8 +1877,9 @@ pub fn mapped_logging(
     | connection_exchange.AskGame(exchange.TellLanding(..))
     | connection_exchange.AskGame(exchange.TellSay(..))
     | connection_exchange.AskGame(exchange.TellUnit(..))
-    | AskGame(TellChat(..)) ->
-      panic as "the step ends in an ask of the map: a store, hand-off or Sessions ask, or a tell, is none"
+    | AskGame(TellChat(..))
+    | connection_exchange.AskGame(exchange.AskPresence(..)) ->
+      panic as "the step ends in an ask of the map: a store, hand-off or Sessions ask, the registry's presence ask, or a tell, is none"
   }
   let #(map_state, mapped) =
     map_started(
@@ -2649,6 +2652,7 @@ pub fn entered_with_dev_commands(
             account_currencies: [],
             tradeskills: [],
             achievements: [],
+            friendships: [],
             rest_experience: 0,
             saved_at_unix_ms: world_entry_support.saved_at_entry(),
           )),

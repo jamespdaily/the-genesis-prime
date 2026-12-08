@@ -78,19 +78,19 @@ import genesis_prime/platform/store/store.{
   CharacterDeleted, CharacterLoaded, CharacterRenamed, ChargesFilled,
   CreateCharacter, CreateForNoSuchAccount, Created, CurrencySet, DeleteCharacter,
   DeleteItem, Deleted, ExperienceRefused, FillCharges, FindAccount,
-  ForAchievements, ForBind, ForItems, ForLogin, ForMove, ForSchematics,
+  ForAchievements, ForBind, ForInfo, ForItems, ForLogin, ForMove, ForSchematics,
   ForSelect, ForTradeskills, ForWorld, HealthRefused, HeldCurrency, HeldItem,
-  ItemMade, ItemWords, Items, ItemsNotSaved, ItemsSaved, LearnSchematic,
-  ListCharacters, Listed, ListedCharacter, LoadCharacter, Login, MergeItems,
-  Move, MoveItems, NameBreaksRule, NameStands, NameTaken, NeedsRename,
-  NewNameBreaksRule, NewNameTaken, NoFreeSlot, NoSuchAccount, NoSuchCharacter,
-  NotHeld, NotTheAccounts, NothingSaved, PlaceRefused, PlaceSaved,
-  QuestLogRefused, RenameCharacter, Renamed, SaveAchievements, SaveBindPoint,
-  SavePlace, SaveRefused, SaveTradeskills, SchematicRefused, Schematics, Select,
-  SellToVendor, SetCurrency, SpendItem, SplitItem, Tradeskills,
-  TradeskillsAlreadyStored, TradeskillsNotHeld, TradeskillsRefused,
-  TradeskillsSaved, TurnInQuest, TurnedIn, Unavailable, UnsetItem, UsedSpawn,
-  World,
+  Info, InfoNotFound, ItemMade, ItemWords, Items, ItemsNotSaved, ItemsSaved,
+  LearnSchematic, ListCharacters, Listed, ListedCharacter, LoadCharacter, Login,
+  MergeItems, Move, MoveItems, NameBreaksRule, NameStands, NameTaken,
+  NeedsRename, NewNameBreaksRule, NewNameTaken, NoFreeSlot, NoSuchAccount,
+  NoSuchCharacter, NotHeld, NotTheAccounts, NothingSaved, PlaceRefused,
+  PlaceSaved, QuestLogRefused, ReadInfo, RenameCharacter, Renamed,
+  SaveAchievements, SaveBindPoint, SavePlace, SaveRefused, SaveTradeskills,
+  SchematicRefused, Schematics, Select, SellToVendor, SetCurrency, SpendItem,
+  SplitItem, Tradeskills, TradeskillsAlreadyStored, TradeskillsNotHeld,
+  TradeskillsRefused, TradeskillsSaved, TurnInQuest, TurnedIn, Unavailable,
+  UnsetItem, UsedSpawn, World,
 }
 import gleam/bool
 import gleam/erlang/process.{type Name}
@@ -102,6 +102,9 @@ import gleam/otp/factory_supervisor
 import gleam/otp/supervision.{type ChildSpecification}
 import gleam/result
 import pog
+
+/// The largest value of a `bigint` column, the character table's key.
+const largest_key = 9_223_372_036_854_775_807
 
 /// The unique index on the ICU-folded lower-cased name (migration 0005), which a
 /// create or a rename refused is a name another character holds.
@@ -390,6 +393,9 @@ fn run_request(request: Request, pool: pog.Connection) -> Answer {
     Bind(request:) ->
       bind(pool, request)
       |> result.map(ForBind)
+    Info(request:) ->
+      info(pool, request)
+      |> result.map(ForInfo)
   }
   result.unwrap(answer, Unavailable)
 }
@@ -552,6 +558,39 @@ fn bind(pool: pog.Connection, request: BindRequest) -> Result(BindAnswer, Nil) {
     },
     refused: BindRefused,
   )
+}
+
+/// The character a character info lookup names: its row by primary key, read in no transaction
+/// and with no lock (read_character_info.sql), so a login that holds the character is not
+/// touched. An id the table's `bigint` key cannot hold, which the client's 64 bits can name, is
+/// no character's: it is `InfoNotFound` without a query, as is an id no row holds.
+/// `Error(Nil)` when the database is away.
+fn info(
+  pool: pog.Connection,
+  request: store.InfoRequest,
+) -> Result(store.InfoAnswer, Nil) {
+  let ReadInfo(character_id:) = request
+  let number = store.character_id_number(character_id)
+  case number < 0 || number > largest_key {
+    True -> Ok(InfoNotFound)
+    False ->
+      query(fn() { sql.read_character_info(pool, number) })
+      |> result.map(fn(rows) {
+        case rows {
+          [] -> InfoNotFound
+          [row] ->
+            store.InfoFound(info: store.CharacterInfo(
+              character_id: store.character_id(number: row.character_id),
+              name: row.name,
+              faction_id: row.faction_id,
+              class_id: ClassId(row.class_id),
+              path: row.path,
+              level: row.level,
+            ))
+          _ -> panic as "a primary key names at most one row"
+        }
+      })
+  }
 }
 
 /// Runs one of the player's items' requests: each is one transaction, the
@@ -1769,6 +1808,11 @@ fn load_character(
           sql.load_character_achievements(connection, character_id)
         }),
       )
+      use friendship_rows <- result.try(
+        of_the_loaded(characters: loaded.rows, read: fn() {
+          sql.load_character_friendships(connection, character_id)
+        }),
+      )
       use account_currency_rows <- result.map(
         of_the_loaded(characters: loaded.rows, read: fn() {
           sql.load_account_currencies(connection, account_id)
@@ -1790,6 +1834,7 @@ fn load_character(
             reward_tracks: reward_track_rows.rows,
             tradeskills: tradeskill_rows.rows,
             achievements: achievement_rows.rows,
+            friendships: friendship_rows.rows,
             account_currencies: account_currency_rows.rows,
           )
         }),
@@ -1812,6 +1857,7 @@ fn load_character(
         reward_tracks: reward_track_rows,
         tradeskills: tradeskill_rows,
         achievements: achievement_rows,
+        friendships: friendship_rows,
         account_currencies: account_currency_rows,
       ),
     ] -> {
@@ -1892,6 +1938,14 @@ fn load_character(
             completed_filetime: row.completed_filetime,
           )
         }),
+        friendships: list.map(friendship_rows, fn(row) {
+          store.HeldFriendship(
+            friendship_id: row.friendship_id,
+            other_character_id: row.other_character_id,
+            friendship_type: row.friendship_type,
+            note: row.note,
+          )
+        }),
         rest_experience: row.rest_experience,
         saved_at_unix_ms: row.saved_at_unix_ms,
       )
@@ -1902,7 +1956,7 @@ fn load_character(
 }
 
 /// The one row a load's transaction gives: the character whose epoch the
-/// update raised, with its items, quest log, currencies, standings, action slots, ability tiers, AMPs, learned recipes, reward tracks, tradeskills, achievements and the account's currency totals.
+/// update raised, with its items, quest log, currencies, standings, action slots, ability tiers, AMPs, learned recipes, reward tracks, tradeskills, achievements, ignored and rival entries and the account's currency totals.
 type LoadRow {
   LoadedRow(
     row: sql.LoadCharacterRow,
@@ -1917,6 +1971,7 @@ type LoadRow {
     reward_tracks: List(sql.LoadCharacterRewardTracksRow),
     tradeskills: List(sql.LoadCharacterTradeskillsRow),
     achievements: List(sql.LoadCharacterAchievementsRow),
+    friendships: List(sql.LoadCharacterFriendshipsRow),
     account_currencies: List(sql.LoadAccountCurrenciesRow),
   )
 }
