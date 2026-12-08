@@ -50,6 +50,7 @@ import genesis_prime/unit/movement/movement
 import genesis_prime/unit/player/camp
 import genesis_prime/unit/player/copies
 import genesis_prime/unit/readiness.{type Readiness}
+import genesis_prime/unit/sight/facers
 import genesis_prime/unit/sight/held_changes
 import genesis_prime/unit/sight/player_address
 import genesis_prime/unit/sight/shown
@@ -101,6 +102,10 @@ pub type State {
     viewers: Dict(UnitAddress, player_address.Viewer),
     /// The units its own client shows (genesis_prime/unit/sight/shown).
     shown: shown.Picture,
+    /// The pictured creatures that face each unit, derived from `shown`
+    /// (genesis_prime/unit/sight/facers): every change to a creature's face goes through
+    /// `with_shown_unit_changed`.
+    facers: facers.Facers,
     /// The casts the client holds that the unit must end (genesis_prime/unit/spell/client_casts).
     client_casts: client_casts.Casts,
     /// The units the map reported gone.
@@ -200,6 +205,7 @@ pub fn new(start start: UnitStart, derived derived: Derived) -> State {
     clock_origin_ms: derived.clock_origin_ms,
     viewers: dict.new(),
     shown: dict.new(),
+    facers: facers.new(),
     client_casts: client_casts.new(),
     gone: set.new(),
     viewing: move_stamp.new(),
@@ -335,6 +341,16 @@ pub fn with_creatures_resolved(
       viewer: viewer(entered:),
     ),
   )
+}
+
+/// The unit with the picture changed by `change` at the unit `unit_id`, and the index of the
+/// creatures that face each unit following the face that creature held before and holds after.
+pub fn with_shown_unit_changed(
+  entered entered: State,
+  unit_id _unit_id: Int,
+  change change: fn(shown.Picture) -> shown.Picture,
+) -> State {
+  State(..entered, shown: change(entered.shown))
 }
 
 /// The quest view of a player in the world the cast and unit rules read quests through

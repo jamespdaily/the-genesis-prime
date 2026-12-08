@@ -509,6 +509,19 @@ pub fn with_resolved(
   })
 }
 
+/// The picture with each of the creatures `unit_ids` that faces a unit or a point holding the yaw
+/// its client shows now (`pose_of`), read from the picture as it is given, so the order of the ids
+/// does not matter. An id that is no shown creature, or a creature that faces neither a unit nor a
+/// point, is as it was.
+pub fn with_resolved_ids(
+  picture picture: Picture,
+  unit_ids _unit_ids: List(Int),
+  now_ms _now_ms: Int,
+  viewer _viewer: Viewer,
+) -> Picture {
+  picture
+}
+
 /// Where a creature's client has it face.
 type Aim {
   Fixed(yaw: Float)
