@@ -2484,6 +2484,7 @@ fn ask_turn_in(
       saved_at_unix_ms: step.unix_milliseconds(now:),
       place: facts.place,
       health:,
+      path_experience: state.path_experience,
       quests: quest_log.rows(log: turn_in.log, now_ms: now.monotonic_ms),
       action_sets: limited_action_set.rows(saved: state.action_sets),
     )
@@ -4547,6 +4548,7 @@ fn save_report(
       health: report.health,
       experience: state.experience,
       rest_experience: state.rest_experience,
+      path_experience: state.path_experience,
       level: state.loaded.level,
       quests: quest_log.rows(log: state.quests, now_ms: now.monotonic_ms),
       action_sets: limited_action_set.rows(saved: state.action_sets),

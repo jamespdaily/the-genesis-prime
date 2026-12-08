@@ -1243,6 +1243,7 @@ pub fn request(
   saved_at_unix_ms saved_at_unix_ms: Int,
   place place: Place,
   health health: Option(Int),
+  path_experience path_experience: store.PathExperience,
   quests quests: List(store.QuestRow),
   action_sets action_sets: store.ActionSets,
 ) -> store.Request {
@@ -1256,6 +1257,7 @@ pub fn request(
     health:,
     experience: turn_in.credited.progress.experience,
     rest_experience: turn_in.credited.progress.rest_experience,
+    path_experience:,
     level: turn_in.credited.progress.level,
     quests:,
     action_sets:,

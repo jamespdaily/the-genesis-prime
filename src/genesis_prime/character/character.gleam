@@ -81,6 +81,9 @@ pub type State {
     /// The rested experience pool the character holds: the accrual at entry, less what kills took
     /// (genesis_prime/character/experience).
     rest_experience: Int,
+    /// The experience the character holds on each of the four paths, as the store held it at
+    /// login: every save writes it back unchanged, and the 0x6BC at entry shows it.
+    path_experience: store.PathExperience,
     quests: QuestLog,
     action_sets: limited_action_set.Saved,
     /// The crafting recipes the character has learned, TradeskillSchematic2 ids
@@ -271,6 +274,7 @@ pub fn save(
   health health: Option(Int),
   experience experience: Int,
   rest_experience rest_experience: Int,
+  path_experience path_experience: store.PathExperience,
   level level: Int,
   quests quests: List(QuestRow),
   action_sets action_sets: ActionSets,
@@ -288,6 +292,7 @@ pub fn save(
       health:,
       experience:,
       rest_experience:,
+      path_experience:,
       level:,
       quests:,
       action_sets:,

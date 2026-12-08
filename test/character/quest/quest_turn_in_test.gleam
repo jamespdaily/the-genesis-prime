@@ -150,6 +150,7 @@ pub fn a_quest_turn_in_carries_the_pool_the_character_holds_into_its_save_test()
       saved_at_unix_ms: 0,
       place: connection_support.entry_place(),
       health: None,
+      path_experience: character_support.no_path_experience,
       quests: [],
       action_sets: limited_action_set.rows(saved: limited_action_set.none()),
     )
