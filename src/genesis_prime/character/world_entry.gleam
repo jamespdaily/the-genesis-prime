@@ -14,7 +14,7 @@
 //// Loaded(character)          ─▶ loaded         ─▶ Ask map MapId(world, 0): Join(joiner, character, place, alive, hidden)
 ////                                                 (or Refused, for a level with no XpPerLevel row too: the rule hands back to select)
 //// Joined(unit record, loadout, run)
-////                            ─▶ joined         ─▶ the block: 0x92C, 0x169, 0x25E (a play only), 0xAE (a play only), 0x856 (a play only), 0x35F, 0x176, 0x111 x 10
+////                            ─▶ joined         ─▶ the block: 0x92C, 0x169, 0x25E (a play only), 0xAE (a play only), 0x3BE and 0x3A6 (a play only), 0x856 (a play only), 0x35F, 0x176, 0x111 x 10
 ////                                                 (x 11 with an innate), 0x1A0, 0x19D, 0x19F (with an innate), 0x6BC;
 ////                                                 the unit's start (`UnitStart`) and the character it attaches to the unit
 ////                                                 the unit then writes 0xAD, 0x262, 0x19B, the block, 0x636, 0xF1, 0x61
@@ -1680,6 +1680,19 @@ fn told_after(entry entry: Entry) -> Option(String) {
   }
 }
 
+/// What `sent` builds for a play, and nothing for a join from inside the world: the client keeps
+/// these lists in its game object, which a play makes new and the Holocrypt's join keeps. The
+/// frames are built only at a play.
+fn at_a_play(
+  entry entry: Entry,
+  sent sent: fn() -> List(Effect),
+) -> List(Effect) {
+  case entry {
+    PlayEntry(..) -> sent()
+    InWorldEntry(..) -> []
+  }
+}
+
 /// 0x25E for a play, and nothing for a join from inside the world.
 fn character_state_sent(entry entry: Entry) -> List(Effect) {
   case entry {
@@ -1720,38 +1733,27 @@ fn contracts_sent(
 /// the friends window keeps the player's own status beside it; what raised the Add Friend
 /// error of the 2026-12-02 sitting is open until a live sitting records its text.
 fn login_lists_sent(entry entry: Entry) -> List(Effect) {
-  case entry {
-    PlayEntry(..) -> [
-      Send(Frame(
-        message_id: friendship_list.message_id,
-        body: bit_stream.must(
-          FriendshipList(entries: []),
-          friendship_list.encode,
+  use <- at_a_play(entry)
+  [
+    Send(Frame(
+      message_id: friendship_list.message_id,
+      body: bit_stream.must(FriendshipList(entries: []), friendship_list.encode),
+    )),
+    Send(Frame(
+      message_id: friendship_status.message_id,
+      body: bit_stream.must(
+        FriendshipStatus(
+          public_note: "",
+          display_name: "",
+          presence: friendship_presence.Available,
+          ignore_stranger_invites: 0,
         ),
-      )),
-      Send(Frame(
-        message_id: friendship_status.message_id,
-        body: bit_stream.must(
-          FriendshipStatus(
-            public_note: "",
-            display_name: "",
-            presence: friendship_presence.Available,
-            ignore_stranger_invites: 0,
-          ),
-          friendship_status.encode,
-        ),
-      )),
-    ]
-    InWorldEntry(..) -> []
-  }
+        friendship_status.encode,
+      ),
+    )),
+  ]
 }
 
-/// 0x856 for a play, and nothing for a join from inside the world. The client keeps the
-/// profession list in its game object, and the in-world 0xAD, which the Holocrypt's join is,
-/// calls nothing that clears it, so the join keeps the list the play filled
-/// (`0x1405e4980.profession_list_lifetime`). Its handler clears the list before it fills it
-/// (`0x1405e4aa0`) and reads only the tables and the game object (`0x1405e4cd0`), so the frame's
-/// place after the friendship lists and before the quest log is the server's.
 /// The 0x00AE list of the character's achievements for a play, sent even when the character
 /// holds none (a count of 0), and nothing for a join from inside the world: the client keeps its
 /// achievement entries in its game object, which a play makes new and the Holocrypt's join keeps
@@ -1761,36 +1763,33 @@ fn achievements_sent(
   achievements achievements: List(store.HeldAchievement),
   tables tables: table_store.Tables,
 ) -> List(Effect) {
-  case entry {
-    PlayEntry(..) -> [
-      Send(Frame(
-        message_id: achievement_list.message_id,
-        body: bit_stream.must(
-          achievement_book.list(tables:, held: achievements),
-          achievement_list.encode,
-        ),
-      )),
-    ]
-    InWorldEntry(..) -> []
-  }
+  use <- at_a_play(entry)
+  [
+    Send(Frame(
+      message_id: achievement_list.message_id,
+      body: bit_stream.must(
+        achievement_book.list(tables:, held: achievements),
+        achievement_list.encode,
+      ),
+    )),
+  ]
 }
 
+/// 0x856 for a play, and nothing for a join from inside the world. The client keeps the
+/// profession list in its game object, and the in-world 0xAD, which the Holocrypt's join is,
+/// calls nothing that clears it, so the join keeps the list the play filled
+/// (`0x1405e4980.profession_list_lifetime`). Its handler clears the list before it fills it
+/// (`0x1405e4aa0`) and reads only the tables and the game object (`0x1405e4cd0`), so the frame's
+/// place after the friendship lists and before the quest log is the server's.
 fn professions_sent(
   entry entry: Entry,
   tradeskills tradeskills: List(store.HeldTradeskill),
   schematics schematics: Set(Int),
   tables tables: table_store.Tables,
 ) -> List(Effect) {
-  case entry {
-    PlayEntry(..) ->
-      tradeskill_book.login_list(
-        book: tradeskills,
-        learned: schematics,
-        tables:,
-      )
-      |> list.map(Send)
-    InWorldEntry(..) -> []
-  }
+  use <- at_a_play(entry)
+  tradeskill_book.login_list(book: tradeskills, learned: schematics, tables:)
+  |> list.map(Send)
 }
 
 /// The player has left its map for another place in the game (the Holocrypt, a

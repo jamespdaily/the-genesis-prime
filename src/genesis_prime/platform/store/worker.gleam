@@ -172,8 +172,8 @@ const action_set_checks = [
 const character_schematic_id_is_positive = "character_schematic_id_is_positive"
 
 /// The checks of the character_tradeskill table (migration 0065): a tradeskill's id is above 0
-/// and its experience is one 32-bit word. A save either refuses answers `TradeskillsRefused`
-/// with its name.
+/// and its experience is one 32-bit word. A save that a check refuses answers
+/// `TradeskillsRefused` with the check's name.
 const character_tradeskill_id_is_positive = "character_tradeskill_id_is_positive"
 
 const character_tradeskill_experience_in_range =
@@ -181,7 +181,7 @@ const character_tradeskill_experience_in_range =
 
 /// The checks of the character_achievement table (migration 0073): an achievement's id is above
 /// 0, each of its two words is one 32-bit word and its completion time is not negative. A save
-/// either refuses answers `AchievementsRefused` with its name.
+/// that a check refuses answers `AchievementsRefused` with the check's name.
 const character_achievement_id_is_positive =
   "character_achievement_id_is_positive"
 
@@ -420,15 +420,17 @@ fn schematics(
         tradeskill_schematic2_id,
       )
     })
-  case attempted {
-    Ok([sql.LearnCharacterSchematicRow(held: 0, ..)]) -> Ok(NotHeld)
-    Ok([sql.LearnCharacterSchematicRow(held: _, added: 0)]) -> Ok(AlreadyStored)
-    Ok([sql.LearnCharacterSchematicRow(held: _, added: _)]) -> Ok(Added)
-    Ok(_) -> panic as "the statement returns exactly one row"
-    Error(Unreachable) -> Error(Nil)
-    Error(Refused(constraint:, ..)) -> Ok(SchematicRefused(constraint:))
-    Error(Unexpected(error:)) -> exit_with(error)
-  }
+  one_row_answer(
+    attempted,
+    answer: fn(row) {
+      case row {
+        sql.LearnCharacterSchematicRow(held: 0, ..) -> NotHeld
+        sql.LearnCharacterSchematicRow(held: _, added: 0) -> AlreadyStored
+        sql.LearnCharacterSchematicRow(held: _, added: _) -> Added
+      }
+    },
+    refused: SchematicRefused,
+  )
 }
 
 /// Runs the player's tradeskill save: one transaction, the character's row lock
@@ -457,17 +459,18 @@ fn tradeskills(
         list.map(changes, fn(entry) { entry.active }),
       )
     })
-  case attempted {
-    Ok([sql.SaveCharacterTradeskillsRow(held: 0, ..)]) -> Ok(TradeskillsNotHeld)
-    Ok([sql.SaveCharacterTradeskillsRow(held: _, stored: 0)]) ->
-      Ok(TradeskillsAlreadyStored)
-    Ok([sql.SaveCharacterTradeskillsRow(held: _, stored: _)]) ->
-      Ok(TradeskillsSaved)
-    Ok(_) -> panic as "the statement returns exactly one row"
-    Error(Unreachable) -> Error(Nil)
-    Error(Refused(constraint:, ..)) -> Ok(TradeskillsRefused(constraint:))
-    Error(Unexpected(error:)) -> exit_with(error)
-  }
+  one_row_answer(
+    attempted,
+    answer: fn(row) {
+      case row {
+        sql.SaveCharacterTradeskillsRow(held: 0, ..) -> TradeskillsNotHeld
+        sql.SaveCharacterTradeskillsRow(held: _, stored: 0) ->
+          TradeskillsAlreadyStored
+        sql.SaveCharacterTradeskillsRow(held: _, stored: _) -> TradeskillsSaved
+      }
+    },
+    refused: TradeskillsRefused,
+  )
 }
 
 /// Runs the player's achievement save: one transaction, the character's row lock
@@ -497,18 +500,19 @@ fn achievements(
         list.map(changes, fn(entry) { entry.completed_filetime }),
       )
     })
-  case attempted {
-    Ok([sql.SaveCharacterAchievementsRow(held: 0, ..)]) ->
-      Ok(AchievementsNotHeld)
-    Ok([sql.SaveCharacterAchievementsRow(held: _, stored: 0)]) ->
-      Ok(AchievementsAlreadyStored)
-    Ok([sql.SaveCharacterAchievementsRow(held: _, stored: _)]) ->
-      Ok(AchievementsSaved)
-    Ok(_) -> panic as "the statement returns exactly one row"
-    Error(Unreachable) -> Error(Nil)
-    Error(Refused(constraint:, ..)) -> Ok(AchievementsRefused(constraint:))
-    Error(Unexpected(error:)) -> exit_with(error)
-  }
+  one_row_answer(
+    attempted,
+    answer: fn(row) {
+      case row {
+        sql.SaveCharacterAchievementsRow(held: 0, ..) -> AchievementsNotHeld
+        sql.SaveCharacterAchievementsRow(held: _, stored: 0) ->
+          AchievementsAlreadyStored
+        sql.SaveCharacterAchievementsRow(held: _, stored: _) ->
+          AchievementsSaved
+      }
+    },
+    refused: AchievementsRefused,
+  )
 }
 
 /// Runs the player's bind point's request: one transaction, the character's row lock
@@ -537,14 +541,16 @@ fn bind(pool: pog.Connection, request: BindRequest) -> Result(BindAnswer, Nil) {
         bind_point_id,
       )
     })
-  case attempted {
-    Ok([sql.SaveBindPointRow(saved: 0)]) -> Ok(BindNotHeld)
-    Ok([sql.SaveBindPointRow(saved: _)]) -> Ok(BindSaved)
-    Ok(_) -> panic as "the statement returns exactly one row"
-    Error(Unreachable) -> Error(Nil)
-    Error(Refused(constraint:, ..)) -> Ok(BindRefused(constraint:))
-    Error(Unexpected(error:)) -> exit_with(error)
-  }
+  one_row_answer(
+    attempted,
+    answer: fn(row) {
+      case row {
+        sql.SaveBindPointRow(saved: 0) -> BindNotHeld
+        sql.SaveBindPointRow(saved: _) -> BindSaved
+      }
+    },
+    refused: BindRefused,
+  )
 }
 
 /// Runs one of the player's items' requests: each is one transaction, the
@@ -1304,6 +1310,23 @@ fn move_items(
       False -> panic as "the statement moves every item of the request or none"
     }
   })
+}
+
+/// The answer to a request whose statement returns exactly one row: `answer` of that row,
+/// `refused` of the check's name when the database refused a check, and `Error(Nil)` when the
+/// database is away. Any other number of rows is a bug in the statement, which ends the worker.
+fn one_row_answer(
+  attempted: Result(List(row), Failure),
+  answer answer: fn(row) -> answer,
+  refused refused: fn(String) -> answer,
+) -> Result(answer, Nil) {
+  case attempted {
+    Ok([row]) -> Ok(answer(row))
+    Ok(_) -> panic as "the statement returns exactly one row"
+    Error(Unreachable) -> Error(Nil)
+    Error(Refused(constraint:, ..)) -> Ok(refused(constraint))
+    Error(Unexpected(error:)) -> exit_with(error)
+  }
 }
 
 /// The answer to an items request from what its statement gave: `ItemsNotSaved`

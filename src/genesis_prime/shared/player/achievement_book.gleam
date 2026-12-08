@@ -5,6 +5,7 @@
 //// not hold is not sent. It does not read the entries' order; the server sends them in
 //// ascending id order, which keeps the list the same from one login to the next.
 
+import genesis_prime/data/gap
 import genesis_prime/data/message/achievement_entry.{AchievementEntry}
 import genesis_prime/data/message/achievement_list.{
   type AchievementList, AchievementList,
@@ -41,4 +42,18 @@ pub fn list(
       )
     }),
   )
+}
+
+/// What the achievement list does not do yet, for the coverage measure.
+pub fn gaps() -> List(gap.Entry) {
+  [
+    gap.Entry(
+      area: "Achievements",
+      missing: "achievement progress: no rule earns or saves an entry, so every player's 0xAE list holds no entry",
+    ),
+    gap.Entry(
+      area: "Achievements",
+      missing: "the 296 guild achievements (Achievement rows whose flags have the 4 bit set): no entry is held for them, since the client adds their points to the guild's and not the player's, and the server holds no guild's list",
+    ),
+  ]
 }

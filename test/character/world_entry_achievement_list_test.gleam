@@ -23,10 +23,14 @@ import genesis_prime/data/message/achievement_list.{AchievementList}
 import genesis_prime/data/table/achievement
 import genesis_prime/data/table/id.{AchievementId}
 import genesis_prime/platform/store/store.{HeldAchievement}
+import genesis_prime/shared/player/achievement_book
 import genesis_prime/unit/state as unit_state
 import gleam/list
+import gleam/string
 import support/character_tables
+import tools/coverage/gaps
 import tools/owned_test
+import unitest
 
 const message_0x00ae = 0x00AE
 
@@ -141,4 +145,33 @@ pub fn entries_are_sent_in_achievement_id_order_test() -> Nil {
       ),
     ]
     as "the entries are in id order, each with its words and time as saved"
+}
+
+pub fn the_achievement_gaps_are_listed_with_their_reason_test() -> Nil {
+  use <- owned_test.run(10_000)
+  use <- unitest.tags(["registry", "coverage", "gaps"])
+  let entered = achievement_book.gaps()
+  let printed = list.map(gaps.registry(), fn(entry) { entry.missing })
+  let rows = [
+    #("achievement progress", "no rule earns or saves an entry"),
+    #("296 guild achievements", "the guild's and not the player's"),
+  ]
+  list.each(rows, fn(row) {
+    let #(subject, reason) = row
+    let assert Ok(entry) =
+      list.find(entered, fn(entry) {
+        string.contains(entry.missing, subject)
+        && string.contains(entry.missing, reason)
+      })
+      as {
+        "achievement_book.gaps() names "
+        <> subject
+        <> " with its reason: "
+        <> reason
+      }
+    assert entry.area == "Achievements"
+      as "the entry is under the achievements' area"
+    assert list.contains(printed, entry.missing)
+      as { subject <> ": the coverage measure prints it" }
+  })
 }

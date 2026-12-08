@@ -1287,40 +1287,53 @@ pub fn entered_after(clock_origin_ms clock_origin_ms: Int) -> unit_state.State {
   unit_state.State(..entered, clock_origin_ms:)
 }
 
+/// The messages among the frames that have this message id, decoded by `decode`, in order. A
+/// frame of the id that does not decode fails the test, and `what` names the message in the
+/// failure.
+fn decoded_frames(
+  frames frames: List(Frame),
+  message_id message_id: Int,
+  decode decode: fn(BitArray) -> Result(message, error),
+  what what: String,
+) -> List(message) {
+  list.filter(frames, fn(frame) { frame.message_id == message_id })
+  |> list.map(fn(frame) {
+    let assert Ok(message) = decode(frame.body)
+      as { "a " <> what <> " decodes" }
+    message
+  })
+}
+
 /// The `item_added` (0x0111) messages among the frames, decoded, in order.
 pub fn items_added(frames frames: List(Frame)) -> List(item_added.ItemAdded) {
-  list.filter(frames, fn(frame) { frame.message_id == item_added.message_id })
-  |> list.map(fn(frame) {
-    let assert Ok(added) = item_added.decode(frame.body)
-      as "an item_added decodes"
-    added
-  })
+  decoded_frames(
+    frames:,
+    message_id: item_added.message_id,
+    decode: item_added.decode,
+    what: "item_added",
+  )
 }
 
 /// The `professions_list` (0x0856) messages among the frames, decoded, in order.
 pub fn professions_lists(frames frames: List(Frame)) -> List(ProfessionsList) {
-  list.filter(frames, fn(frame) {
-    frame.message_id == professions_list.message_id
-  })
-  |> list.map(fn(frame) {
-    let assert Ok(listing) = professions_list.decode(frame.body)
-      as "a professions_list decodes"
-    listing
-  })
+  decoded_frames(
+    frames:,
+    message_id: professions_list.message_id,
+    decode: professions_list.decode,
+    what: "professions_list",
+  )
 }
 
 /// The `achievement_list` (0x00AE) messages among the frames, decoded, in order.
 pub fn achievement_lists(
   frames frames: List(Frame),
 ) -> List(achievement_list.AchievementList) {
-  list.filter(frames, fn(frame) {
-    frame.message_id == achievement_list.message_id
-  })
-  |> list.map(fn(frame) {
-    let assert Ok(listing) = achievement_list.decode(frame.body)
-      as "an achievement_list decodes"
-    listing
-  })
+  decoded_frames(
+    frames:,
+    message_id: achievement_list.message_id,
+    decode: achievement_list.decode,
+    what: "achievement_list",
+  )
 }
 
 /// The one frame with this message id among the frames.
