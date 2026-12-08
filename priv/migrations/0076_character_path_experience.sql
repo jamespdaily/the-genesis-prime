@@ -7,8 +7,8 @@
 -- Each column is a bigint with a named check that the value is from 0 to 2^31 - 1, the
 -- most the 0x6BC reader takes as a non-negative number. An integer column would not
 -- refuse a larger number: the store's driver sends the low 32 bits of an integer, so 2^31
--- arrives negative and 2^32 + 5 arrives as 5 and is stored as that (measured on a
--- database of this migration). A bigint holds the number as sent, so the check refuses
+-- arrives negative and 2^32 + 5 arrives as 5 and is stored as that (measured on an
+-- integer column). A bigint holds the number as sent, so the check refuses
 -- every value outside the range (`PlaceRefused`), as the achievement columns' checks do.
 -- The checks are ones of the character's own row: save_place.sql writes the four values
 -- with the place under its fence, and load_character.sql answers them back.
