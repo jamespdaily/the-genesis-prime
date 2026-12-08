@@ -445,6 +445,19 @@ pub type HeldAchievement {
   )
 }
 
+/// One entry of a character's entries about other characters (`character_friendship`): the friendship id
+/// (the client's key for the entry, 2^48 or more; below that the client shows "(Temporary)"),
+/// the character it names, the type as the client's FriendshipLib numbers it (0 Friend, 1 Ignore,
+/// 3 Rival, 4 Friend and Rival) and the character's note about it.
+pub type HeldFriendship {
+  HeldFriendship(
+    friendship_id: Int,
+    other_character_id: Int,
+    friendship_type: Int,
+    note: String,
+  )
+}
+
 /// A held item before its row gives it a guid: the same place and stack as a
 /// `HeldItem`, which the store writes in the same transaction as the character
 /// that holds it.
@@ -1011,7 +1024,9 @@ pub type WorldAnswer {
   /// (`account_currencies`, by AccountCurrencyType id; none for an account that earned none)
   /// and the tradeskills it knows (`tradeskills`, by tradeskill id; none for a character
   /// that knows none) and the achievement entries it holds (`achievements`, by Achievement id,
-  /// a character's own only; none for a character with no row) and the rested experience its last save kept (`rest_experience`, 0 for
+  /// a character's own only; none for a character with no row) and its ignore and rival entries
+  /// (`friendships`, by friendship id, a character's own only; none for a character with no row)
+  /// and the rested experience its last save kept (`rest_experience`, 0 for
   /// a character that never rested) and the time of its last save in Unix milliseconds
   /// (`saved_at_unix_ms`, as the save was given it, to the millisecond), read in the same
   /// statement as the pool.
@@ -1034,6 +1049,7 @@ pub type WorldAnswer {
     account_currencies: List(HeldAccountCurrency),
     tradeskills: List(HeldTradeskill),
     achievements: List(HeldAchievement),
+    friendships: List(HeldFriendship),
     rest_experience: Int,
     saved_at_unix_ms: Int,
   )

@@ -13,6 +13,7 @@ import genesis_prime/character/vendor/vendor
 import genesis_prime/character/world_entry
 import genesis_prime/data/message/achievement_list
 import genesis_prime/data/message/achievement_update
+import genesis_prime/data/message/friendship_list
 import genesis_prime/data/message/item_added
 import genesis_prime/data/message/play_character.{PlayCharacter}
 import genesis_prime/data/message/professions_list.{type ProfessionsList}
@@ -186,6 +187,7 @@ pub fn loaded_seeing(
     account_currencies: [],
     tradeskills: [],
     achievements: [],
+    friendships: [],
   )
 }
 
@@ -218,6 +220,7 @@ pub fn loaded_with_spawns(
     account_currencies: [],
     tradeskills: [],
     achievements: [],
+    friendships: [],
   )
 }
 
@@ -329,6 +332,7 @@ pub fn loaded_with_tradeskills(
     schematics: [],
     tradeskills:,
     achievements: [],
+    friendships: [],
   )
 }
 
@@ -350,6 +354,7 @@ pub fn loaded_with_unset_and_schematics(
     schematics:,
     tradeskills: [],
     achievements: [],
+    friendships: [],
   )
 }
 
@@ -363,6 +368,7 @@ fn loaded_with_unset_schematics_and_tradeskills(
   schematics schematics: List(Int),
   tradeskills tradeskills: List(store.HeldTradeskill),
   achievements achievements: List(store.HeldAchievement),
+  friendships friendships: List(store.HeldFriendship),
 ) -> #(world_entry.State, world_entry.Loaded) {
   loaded_answer(
     tables:,
@@ -383,6 +389,7 @@ fn loaded_with_unset_schematics_and_tradeskills(
     account_currencies: [],
     tradeskills:,
     achievements:,
+    friendships:,
   )
 }
 
@@ -413,6 +420,7 @@ pub fn loaded_with_action_sets(
     account_currencies: [],
     tradeskills: [],
     achievements: [],
+    friendships: [],
   )
 }
 
@@ -447,6 +455,7 @@ fn loaded_answer(
   account_currencies account_currencies: List(store.HeldAccountCurrency),
   tradeskills tradeskills: List(store.HeldTradeskill),
   achievements achievements: List(store.HeldAchievement),
+  friendships friendships: List(store.HeldFriendship),
 ) -> #(world_entry.State, world_entry.Loaded) {
   loaded_after_rest(
     tables:,
@@ -467,6 +476,7 @@ fn loaded_answer(
     account_currencies:,
     tradeskills:,
     achievements:,
+    friendships:,
     rest_experience: 0,
     saved_at_unix_ms: saved_at_entry(),
     now: now(),
@@ -494,6 +504,7 @@ fn loaded_after_rest(
   account_currencies account_currencies: List(store.HeldAccountCurrency),
   tradeskills tradeskills: List(store.HeldTradeskill),
   achievements achievements: List(store.HeldAchievement),
+  friendships friendships: List(store.HeldFriendship),
   rest_experience rest_experience: Int,
   saved_at_unix_ms saved_at_unix_ms: Int,
   now now: Now,
@@ -519,6 +530,7 @@ fn loaded_after_rest(
         account_currencies:,
         tradeskills:,
         achievements:,
+        friendships:,
         rest_experience:,
         saved_at_unix_ms:,
       ),
@@ -823,6 +835,8 @@ pub fn entry_with_tradeskills(
       tradeskills:,
       schematics:,
       achievements: [],
+      friendships: [],
+      realm_id: 1,
     )
   #(effects, played)
 }
@@ -840,18 +854,42 @@ pub fn entry_with_achievements(
     tradeskills: [],
     schematics: [],
     achievements:,
+    friendships: [],
+    realm_id: 1,
   )
 }
 
-/// The play of a character the store holds the novice items and these tradeskills, recipes and
-/// achievement rows for: the entry's effects, in order, the character the entry builds and the
+/// The play of a character the store holds these ignore and rival entries for, on a server whose
+/// realm is `realm_id`: the entry's effects, in order, the character the entry builds and the
 /// unit it starts.
+pub fn entry_with_friendships(
+  tables tables: table_store.Tables,
+  character character: Character,
+  friendships friendships: List(store.HeldFriendship),
+  realm_id realm_id: Int,
+) -> #(List(world_entry.Effect), character.State, unit_state.State) {
+  entry_with_stored_rows(
+    tables:,
+    character:,
+    tradeskills: [],
+    schematics: [],
+    achievements: [],
+    friendships:,
+    realm_id:,
+  )
+}
+
+/// The play of a character the store holds the novice items and these tradeskills, recipes,
+/// achievement rows and ignore and rival entries for, on a server whose realm is `realm_id`: the
+/// entry's effects, in order, the character the entry builds and the unit it starts.
 fn entry_with_stored_rows(
   tables tables: table_store.Tables,
   character character: Character,
   tradeskills tradeskills: List(store.HeldTradeskill),
   schematics schematics: List(Int),
   achievements achievements: List(store.HeldAchievement),
+  friendships friendships: List(store.HeldFriendship),
+  realm_id realm_id: Int,
 ) -> #(List(world_entry.Effect), character.State, unit_state.State) {
   let #(_, loaded) =
     loaded_with_unset_schematics_and_tradeskills(
@@ -862,9 +900,15 @@ fn entry_with_stored_rows(
       schematics:,
       tradeskills:,
       achievements:,
+      friendships:,
     )
   let Played(character: played, unit:, effects:, ..) =
-    played_in(joined_after_the_load(tables:, character:, loaded:))
+    played_in(joined_after_the_load_in_realm(
+      tables:,
+      character:,
+      loaded:,
+      realm_id:,
+    ))
   #(effects, played, unit)
 }
 
@@ -1070,6 +1114,7 @@ fn answered_holding_warned(
       account_currencies:,
       tradeskills: [],
       achievements: [],
+      friendships: [],
     )
     as "the store holds the character, its place and its level's row"
   #(
@@ -1118,6 +1163,16 @@ fn joined_after_the_load(
   character character: Character,
   loaded loaded: world_entry.Loaded,
 ) -> world_entry.Joined {
+  joined_after_the_load_in_realm(tables:, character:, loaded:, realm_id: 1)
+}
+
+/// `joined_after_the_load` on a server whose realm is `realm_id`.
+fn joined_after_the_load_in_realm(
+  tables tables: table_store.Tables,
+  character character: Character,
+  loaded loaded: world_entry.Loaded,
+  realm_id realm_id: Int,
+) -> world_entry.Joined {
   let joining = case loaded {
     world_entry.Join(state:, ..) -> state
     world_entry.Fill(state: filling, ..) -> {
@@ -1133,12 +1188,14 @@ fn joined_after_the_load(
     world_entry.Refused(..) | world_entry.Fault(..) ->
       panic as "the store holds the character, its place and its level's row"
   }
-  joined_state(
+  joined_state_in_realm(
     state: joining,
     tables:,
     character:,
     place: join_place(),
     now: now(),
+    address: 1,
+    realm_id:,
   )
 }
 
@@ -1163,19 +1220,41 @@ pub fn joined_state_at(
   now now: Now,
   address address: Int,
 ) -> world_entry.Joined {
+  joined_state_in_realm(
+    state:,
+    tables:,
+    character:,
+    place:,
+    now:,
+    address:,
+    realm_id: 1,
+  )
+}
+
+/// `joined_state_at` on a server whose realm is `realm_id`, the one the unit and the chat
+/// speaker carry.
+pub fn joined_state_in_realm(
+  state state: world_entry.State,
+  tables tables: table_store.Tables,
+  character character: Character,
+  place place: Place,
+  now now: Now,
+  address address: Int,
+  realm_id realm_id: Int,
+) -> world_entry.Joined {
   let unit =
     unit_support.novice_unit(tables:, character:, place:, unit_id: 1, body: [])
   let assert Ok(joined) =
     world_entry.joined(
       state:,
       answer: map_message.Joined(
-        unit: player_unit.create(unit:, realm_id: 1),
+        unit: player_unit.create(unit:, realm_id:),
         loadout: player_unit.loadout(unit:),
         address: map_support.address(number: address),
         incarnation: 1,
         clock_origin_ms: 0,
       ),
-      realm_id: 1,
+      realm_id:,
       next_whisper: 1,
       numbers: spawn_support.numbers,
       chain: tutorial_support.none(),
@@ -1221,6 +1300,7 @@ pub fn pool_on_entry(
       account_currencies: [],
       tradeskills: [],
       achievements: [],
+      friendships: [],
       rest_experience: saved_pool,
       saved_at_unix_ms:,
       now:,
@@ -1334,6 +1414,18 @@ pub fn achievement_lists(
     message_id: achievement_list.message_id,
     decode: achievement_list.decode,
     what: "achievement_list",
+  )
+}
+
+/// The `friendship_list` (0x03BE) messages among the frames, decoded, in order.
+pub fn friendship_lists(
+  frames frames: List(Frame),
+) -> List(friendship_list.FriendshipList) {
+  decoded_frames(
+    frames:,
+    message_id: friendship_list.message_id,
+    decode: friendship_list.decode,
+    what: "friendship_list",
   )
 }
 

@@ -1116,6 +1116,7 @@ pub fn a_stored_character_with_world_0_loads_as_no_place_test() -> Nil {
       account_currencies: [],
       tradeskills: [],
       achievements: [],
+      friendships: [],
       rest_experience: 0,
       saved_at_unix_ms: 0,
     ))
@@ -1230,6 +1231,7 @@ pub fn a_load_gives_the_accounts_character_with_its_saved_place_and_not_another_
       account_currencies: [],
       tradeskills: [],
       achievements: [],
+      friendships: [],
       rest_experience: 0,
       saved_at_unix_ms: 0,
     ))

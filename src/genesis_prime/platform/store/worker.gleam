@@ -1808,6 +1808,11 @@ fn load_character(
           sql.load_character_achievements(connection, character_id)
         }),
       )
+      use friendship_rows <- result.try(
+        of_the_loaded(characters: loaded.rows, read: fn() {
+          sql.load_character_friendships(connection, character_id)
+        }),
+      )
       use account_currency_rows <- result.map(
         of_the_loaded(characters: loaded.rows, read: fn() {
           sql.load_account_currencies(connection, account_id)
@@ -1829,6 +1834,7 @@ fn load_character(
             reward_tracks: reward_track_rows.rows,
             tradeskills: tradeskill_rows.rows,
             achievements: achievement_rows.rows,
+            friendships: friendship_rows.rows,
             account_currencies: account_currency_rows.rows,
           )
         }),
@@ -1851,6 +1857,7 @@ fn load_character(
         reward_tracks: reward_track_rows,
         tradeskills: tradeskill_rows,
         achievements: achievement_rows,
+        friendships: friendship_rows,
         account_currencies: account_currency_rows,
       ),
     ] -> {
@@ -1931,6 +1938,14 @@ fn load_character(
             completed_filetime: row.completed_filetime,
           )
         }),
+        friendships: list.map(friendship_rows, fn(row) {
+          store.HeldFriendship(
+            friendship_id: row.friendship_id,
+            other_character_id: row.other_character_id,
+            friendship_type: row.friendship_type,
+            note: row.note,
+          )
+        }),
         rest_experience: row.rest_experience,
         saved_at_unix_ms: row.saved_at_unix_ms,
       )
@@ -1941,7 +1956,7 @@ fn load_character(
 }
 
 /// The one row a load's transaction gives: the character whose epoch the
-/// update raised, with its items, quest log, currencies, standings, action slots, ability tiers, AMPs, learned recipes, reward tracks, tradeskills, achievements and the account's currency totals.
+/// update raised, with its items, quest log, currencies, standings, action slots, ability tiers, AMPs, learned recipes, reward tracks, tradeskills, achievements, ignored and rival entries and the account's currency totals.
 type LoadRow {
   LoadedRow(
     row: sql.LoadCharacterRow,
@@ -1956,6 +1971,7 @@ type LoadRow {
     reward_tracks: List(sql.LoadCharacterRewardTracksRow),
     tradeskills: List(sql.LoadCharacterTradeskillsRow),
     achievements: List(sql.LoadCharacterAchievementsRow),
+    friendships: List(sql.LoadCharacterFriendshipsRow),
     account_currencies: List(sql.LoadAccountCurrenciesRow),
   )
 }
