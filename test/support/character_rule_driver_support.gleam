@@ -30,7 +30,6 @@ import genesis_prime/shared/chat/chat_tell.{Speaker}
 import genesis_prime/shared/combat/kill_credit.{Credit}
 import genesis_prime/shared/player/top_zone
 import genesis_prime/shared/quest/objective_advance.{Advance}
-import genesis_prime/shared/quest/objective_event
 import genesis_prime/shared/spell/sprint as sprint_rule
 import genesis_prime/shared/unit/copy.{Revisions}
 import genesis_prime/shared/unit/unit_carried
@@ -237,23 +236,7 @@ pub fn a_kill_told_with(
   )
 }
 
-/// The event the unit tells the character when it counts the player's use of the creature
-/// Creature2 `creature`, the object of the spawn `spawn`: by the creature's own activate spell, or
-/// by an item's spell when `by_item`.
-pub fn a_use_event(
-  creature creature: Int,
-  spawn spawn: Int,
-  by_item by_item: Bool,
-) -> objective_event.Event {
-  objective_event.Used(
-    target: quest_support.unit_of(creature:),
-    checklist_index: 0,
-    unit: quest_support.unit_ref(unit_id: spawn),
-    by_item:,
-  )
-}
-
-/// The player's use of the creature Creature2 `creature` (`a_use_event`), told by the unit
+/// The player's use of the creature Creature2 `creature` (`quest_support.a_use_event`), told by the unit
 /// `from` as a count (`Counted`).
 pub fn a_use_of(
   creature creature: Int,
@@ -264,7 +247,7 @@ pub fn a_use_of(
   character_message.Event(
     from:,
     facts: facts_support.none(),
-    event: character_message.Counted(event: a_use_event(
+    event: character_message.Counted(event: quest_support.a_use_event(
       creature:,
       spawn:,
       by_item:,
@@ -284,7 +267,7 @@ pub fn an_advance_with_a_use(
     facts: facts_support.none(),
     event: character_message.Advanced(
       advances: [Advance(quest_id: 1, objective_index: 0, amount: 1)],
-      with: Some(a_use_event(creature:, spawn:, by_item: False)),
+      with: Some(quest_support.a_use_event(creature:, spawn:, by_item: False)),
     ),
   )
 }

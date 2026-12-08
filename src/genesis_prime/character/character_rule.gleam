@@ -65,9 +65,9 @@
 ////   a change asks the store to save the entries (`SavingAchievements`), whose answer sets the
 ////   held list and sends one 0x00AF (`achievement_book.update_frames`). Marked guesses: a kill
 ////   earns a type 5 achievement for the player whose blow the credit names only; a zone report
-////   earns a type 8 one for the zone and each zone above it (Jim approved the ancestors on
-////   2026-12-08); a use earns a type 16 one only when the player's own spell click made it, never
-////   a use by an item, and never the quest advance that carries a use. The completion's time is
+////   earns a type 8 one for the zone and each zone above it; a use earns a type 16 one only
+////   when the player's own use of the creature made it, never a use by an item, and never the
+////   quest advance that carries a use. The completion's time is
 ////   the draining input's FILETIME.
 //// - **A kill's drop** is decided here, at the character that takes the kill, and no process
 ////   waits for it: a creature with a list owes the killer one pick of it for each item a kill
@@ -2592,8 +2592,8 @@ fn zones_owed_by(
   )
 }
 
-/// The creature a use of the player's own owes: the one a spell click on it made. A use by an
-/// item's spell is not the use of the creature, and no other event is one.
+/// The creature a use of the player's own owes: the one the player's own use of it (a click)
+/// made. A use by an item's spell is not the use of the creature, and no other event is one.
 fn used_creatures(
   event event: objective_event.Event,
 ) -> List(achievement_earn.Subject) {

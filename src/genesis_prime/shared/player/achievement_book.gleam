@@ -147,7 +147,7 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Achievements",
-      missing: "achievement progress of every type but 5 (a checklist of creatures, ticked by a kill), 6 (a checklist of quests), 8 (a checklist of zones, ticked by a report of the zone or of a zone inside it) and 16 (a checklist of creatures, ticked by the player's own spell click on one): no rule earns or saves an entry, so type 44 is not earned, and every other row of a player's 0xAE list stays as the store holds it",
+      missing: "achievement progress of every type but 5 (a checklist of creatures, ticked by a kill), 6 (a checklist of quests), 8 (a checklist of zones, ticked by a report of the zone or of a zone inside it) and 16 (a checklist of creatures, ticked by the player's own use of one, a click): no rule earns or saves an entry, so type 44 is not earned, and every other row of a player's 0xAE list stays as the store holds it",
     ),
     gap.Entry(
       area: "Achievements",
@@ -171,11 +171,15 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Achievements",
-      missing: "type 16 progress in play: a type 16 slot that names a creature that offers no spell click (datacubes, journals and creatures only a path unlocks, whose click the server does not read for achievements) or that has no spawn row in the world data the server imported is never ticked, and a type 16 achievement all of whose slots are such creatures never completes",
+      missing: "type 16 progress in play: a type 16 slot that names a creature that offers no spell click (datacubes, journals and creatures only a path unlocks, whose use the server does not read for achievements) or that has no spawn row in the world data the server imported is never ticked, and a type 16 achievement all of whose slots are such creatures never completes",
     ),
     gap.Entry(
       area: "Achievements",
       missing: "type 16 progress of Achievement 2618: its prerequisite 6232 is a unit level less than 1, which no character meets, so no use of its creatures ticks it",
+    ),
+    gap.Entry(
+      area: "Achievements",
+      missing: "the zone the client reports for a type 8 tick: the server trusts it, because it has no zone for a point of the ground, so a modified client can report any listed zone and complete any type 8 achievement",
     ),
     gap.Entry(
       area: "Achievements",

@@ -255,7 +255,7 @@ pub fn every_type_6_slot_is_in_the_by_quest_index_test() -> Nil {
   assert missing_from_index(expected:, tables:, subject: achievement_earn.Quest)
     == []
     as "every slot the client builds is in the index"
-  assert achievement_earn.indexed_quests(tables:)
+  assert achievement_earn.indexed(tables:, kind: achievement_earn.Quest)
     == [
       5039, 5040, 5041, 5044, 5045, 5162, 9474, 9478, 9480, 9481, 9485, 9488,
       9489, 9490, 9491, 9492, 9497, 9499, 9500, 9501, 9502, 9503, 9504, 9558,
@@ -273,7 +273,11 @@ pub fn every_type_6_slot_is_in_the_by_quest_index_test() -> Nil {
     )
     == []
     as "every one of them is in the index"
-  assert list.length(achievement_earn.indexed_quests(tables: real)) == 1597
+  assert list.length(achievement_earn.indexed(
+      tables: real,
+      kind: achievement_earn.Quest,
+    ))
+    == 1597
     as "the index holds 1,597 distinct quests"
 }
 
@@ -439,7 +443,7 @@ pub fn a_row_with_no_slots_never_completes_test() -> Nil {
   use <- unitest.guard(client_tables.present())
   let real = client_tables.shared()
   let ticked_ids =
-    achievement_earn.indexed_quests(tables: real)
+    achievement_earn.indexed(tables: real, kind: achievement_earn.Quest)
     |> list.flat_map(fn(quest_id) {
       list.flat_map(
         [
@@ -976,15 +980,18 @@ fn batch_of_row(
 
 /// The number of slots the index holds under a creature, for each creature it holds.
 fn slots_per_creature(tables tables: table_store.Tables) -> List(#(Int, Int)) {
-  list.map(achievement_earn.indexed_creatures(tables:), fn(creature_id) {
-    #(
-      creature_id,
-      list.length(achievement_earn.slots_of(
-        tables:,
-        subject: achievement_earn.Creature(creature_id),
-      )),
-    )
-  })
+  list.map(
+    achievement_earn.indexed(tables:, kind: achievement_earn.Creature),
+    fn(creature_id) {
+      #(
+        creature_id,
+        list.length(achievement_earn.slots_of(
+          tables:,
+          subject: achievement_earn.Creature(creature_id),
+        )),
+      )
+    },
+  )
 }
 
 pub fn a_slot_is_named_only_by_a_row_of_its_types_table_test() -> Nil {
@@ -1135,7 +1142,8 @@ pub fn every_type_5_slot_is_in_the_by_creature_index_test() -> Nil {
     )
     == []
     as "every slot the client builds is in the index"
-  assert achievement_earn.indexed_creatures(tables:) == [bot, beast, dagun]
+  assert achievement_earn.indexed(tables:, kind: achievement_earn.Creature)
+    == [bot, beast, dagun]
     as "the index names each creature once, in ascending order"
   assert slots_per_creature(tables:) == [#(bot, 1), #(beast, 1), #(dagun, 2)]
     as "dagun is in two slots"
@@ -1354,7 +1362,7 @@ pub fn a_creature_ticks_every_type_5_slot_naming_it_test() -> Nil {
   let real = client_tables.shared()
   let ticked =
     list.flat_map(
-      achievement_earn.indexed_creatures(tables: real),
+      achievement_earn.indexed(tables: real, kind: achievement_earn.Creature),
       fn(creature_id) {
         list.flat_map(
           [
@@ -1421,7 +1429,8 @@ pub fn a_creature_in_no_slot_changes_nothing_test() -> Nil {
   assert empty.unread == [] as "and reports nothing"
   use <- unitest.guard(client_tables.present())
   let real = client_tables.shared()
-  let named = achievement_earn.indexed_creatures(tables: real)
+  let named =
+    achievement_earn.indexed(tables: real, kind: achievement_earn.Creature)
   let outside =
     creature2.all(real)
     |> list.filter(fn(row) { !list.contains(named, row.id) })
@@ -2122,9 +2131,11 @@ pub fn a_type_8_slot_names_a_world_zone_and_a_type_16_slot_a_used_creature_test(
       achievement_support.use_listing(id: 20_002, creatures: [1220, beast]),
     ],
   )
-  assert achievement_earn.indexed_zones(tables:) == [1220, 1321, 1348]
+  assert achievement_earn.indexed(tables:, kind: achievement_earn.Zone)
+    == [1220, 1321, 1348]
     as "the two zones of the added row and the zone of the fixture's Achievement 1386, in ascending order"
-  assert achievement_earn.indexed_used_creatures(tables:) == [1220, beast]
+  assert achievement_earn.indexed(tables:, kind: achievement_earn.UsedCreature)
+    == [1220, beast]
     as "the two creatures of the added row, in ascending order"
   assert achievement_earn.slots_of(
       tables:,
@@ -2182,10 +2193,11 @@ pub fn a_type_8_slot_names_a_world_zone_and_a_type_16_slot_a_used_creature_test(
     as "nor a used creature numbered as a zone of a type 8 slot"
   use <- unitest.guard(client_tables.present())
   let real = client_tables.shared()
-  assert achievement_earn.indexed_zones(tables: real)
+  assert achievement_earn.indexed(tables: real, kind: achievement_earn.Zone)
     == [271, 1220, 1301, 1321, 1327, 1329, 1348]
     as "the client's type 8 rows name 7 zones"
-  let used = achievement_earn.indexed_used_creatures(tables: real)
+  let used =
+    achievement_earn.indexed(tables: real, kind: achievement_earn.UsedCreature)
   assert list.length(used) == 75 as "and its type 16 rows name 75 creatures"
   assert achievement_earn.slots_of(
       tables: real,
@@ -2268,7 +2280,8 @@ pub fn every_slot_of_a_type_8_or_16_achievement_is_indexed_test() -> Nil {
     )
     == [#(20_001, 1, 999_990)]
     as "and the check can fail: it reports the slot the index does not hold"
-  assert achievement_earn.indexed_zones(tables:) == [1220, 1321]
+  assert achievement_earn.indexed(tables:, kind: achievement_earn.Zone)
+    == [1220, 1321]
     as "the index names no zone that has no row"
   let uses = client_slots(tables:, type_id: 16)
   assert list.length(uses) == 3 as "the three added type 16 slots"
@@ -2289,7 +2302,8 @@ pub fn every_slot_of_a_type_8_or_16_achievement_is_indexed_test() -> Nil {
     )
     == [#(20_002, 1, no_creature)]
     as "and the check can fail here too"
-  assert achievement_earn.indexed_used_creatures(tables:) == [1220, beast]
+  assert achievement_earn.indexed(tables:, kind: achievement_earn.UsedCreature)
+    == [1220, beast]
     as "the index names no creature that has no row"
   use <- unitest.guard(client_tables.present())
   let real = client_tables.shared()
@@ -2306,7 +2320,7 @@ pub fn every_slot_of_a_type_8_or_16_achievement_is_indexed_test() -> Nil {
     as "every one of them is in the index"
   assert slot_total(
       tables: real,
-      ids: achievement_earn.indexed_zones(tables: real),
+      ids: achievement_earn.indexed(tables: real, kind: achievement_earn.Zone),
       subject: achievement_earn.Zone,
     )
     == 7
@@ -2324,7 +2338,10 @@ pub fn every_slot_of_a_type_8_or_16_achievement_is_indexed_test() -> Nil {
     as "every one of them is in the index"
   assert slot_total(
       tables: real,
-      ids: achievement_earn.indexed_used_creatures(tables: real),
+      ids: achievement_earn.indexed(
+        tables: real,
+        kind: achievement_earn.UsedCreature,
+      ),
       subject: achievement_earn.UsedCreature,
     )
     == 75

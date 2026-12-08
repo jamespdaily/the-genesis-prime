@@ -38,11 +38,11 @@ import gleam/list
 import gleam/option.{None}
 import platform/store/account_store_support.{type Stored}
 import support/achievement_support.{AddedCreature, Listed}
-import support/character_rule_driver_support as driver
 import support/connection_rule_support as support
 import support/facts_support
 import support/fixture_tables
 import support/game_connection_support as connection_support
+import support/quest_support
 import tools/owned_test
 
 /// The creature of Achievement 2441, which a use ticks for an Exile.
@@ -121,7 +121,7 @@ fn the_use(
       message: character_message.Event(
         from: connection_support.own_address(),
         facts: facts_support.none(),
-        event: character_message.Counted(event: driver.a_use_event(
+        event: character_message.Counted(event: quest_support.a_use_event(
           creature:,
           spawn: 11,
           by_item: False,

@@ -140,18 +140,7 @@ fn build(tables tables: table_store.Tables) -> Index {
     achievement_checklist.all(tables)
     |> list.filter_map(fn(row) {
       use type_id <- result.try(dict.get(types, row.achievement_id))
-      let builds =
-        list.contains(
-          [
-            creature_checklist_type,
-            quest_checklist_type,
-            zone_checklist_type,
-            use_checklist_type,
-          ],
-          type_id,
-        )
-        && row.object_id != 0
-      case builds && row.bit >= 0 && row.bit < slot_bit_limit {
+      case row.object_id != 0 && row.bit >= 0 && row.bit < slot_bit_limit {
         True -> Ok(#(row, type_id))
         False -> Error(Nil)
       }
@@ -201,7 +190,8 @@ fn build(tables tables: table_store.Tables) -> Index {
 
 /// What a slot of an achievement of this type names, when it names anything: a type 5 or type 16
 /// slot names a Creature2 row, a type 8 slot a WorldZone row (`NameAchievementChecklistSlot`
-/// `0x14048c100`); a type 6 slot, a quest.
+/// `0x14048c100`); a type 6 slot, a quest. A slot of any other type, or one whose row is missing,
+/// names nothing.
 fn named_subject(
   tables tables: table_store.Tables,
   type_id type_id: Int,
@@ -209,16 +199,26 @@ fn named_subject(
 ) -> Result(Subject, Nil) {
   case type_id {
     _ if type_id == creature_checklist_type ->
-      creature2.get(tables:, id: Creature2Id(object_id))
-      |> result.replace(Creature(creature_id: object_id))
+      named_creature(tables:, object_id:, kind: Creature)
     _ if type_id == use_checklist_type ->
-      creature2.get(tables:, id: Creature2Id(object_id))
-      |> result.replace(UsedCreature(creature_id: object_id))
+      named_creature(tables:, object_id:, kind: UsedCreature)
     _ if type_id == zone_checklist_type ->
       world_zone.get(tables:, id: WorldZoneId(object_id))
       |> result.replace(Zone(world_zone_id: object_id))
-    _ -> Ok(Quest(quest_id: object_id))
+    _ if type_id == quest_checklist_type -> Ok(Quest(quest_id: object_id))
+    _ -> Error(Nil)
   }
+}
+
+/// The subject of a slot that names the Creature2 row `object_id`, when the row exists: `kind`
+/// is the constructor of the slot's type (`Creature` or `UsedCreature`).
+fn named_creature(
+  tables tables: table_store.Tables,
+  object_id object_id: Int,
+  kind kind: fn(Int) -> Subject,
+) -> Result(Subject, Nil) {
+  creature2.get(tables:, id: Creature2Id(object_id))
+  |> result.replace(kind(object_id))
 }
 
 /// A number that puts the slots in ascending achievement id and bit.
@@ -244,56 +244,31 @@ pub fn slots_of(
   result.unwrap(dict.get(by_subject, subject), [])
 }
 
-/// The quests that name a slot of a type 6 achievement, in ascending order.
-pub fn indexed_quests(tables tables: table_store.Tables) -> List(Int) {
-  indexed(tables:, of: fn(subject) {
-    case subject {
-      Quest(quest_id:) -> Ok(quest_id)
-      Creature(..) | Zone(..) | UsedCreature(..) -> Error(Nil)
-    }
-  })
-}
-
-/// The creatures that name a slot of a type 5 achievement, in ascending order.
-pub fn indexed_creatures(tables tables: table_store.Tables) -> List(Int) {
-  indexed(tables:, of: fn(subject) {
-    case subject {
-      Creature(creature_id:) -> Ok(creature_id)
-      Quest(..) | Zone(..) | UsedCreature(..) -> Error(Nil)
-    }
-  })
-}
-
-/// The WorldZones that name a slot of a type 8 achievement, in ascending order.
-pub fn indexed_zones(tables tables: table_store.Tables) -> List(Int) {
-  indexed(tables:, of: fn(subject) {
-    case subject {
-      Zone(world_zone_id:) -> Ok(world_zone_id)
-      Quest(..) | Creature(..) | UsedCreature(..) -> Error(Nil)
-    }
-  })
-}
-
-/// The creatures that name a slot of a type 16 achievement, in ascending order.
-pub fn indexed_used_creatures(tables tables: table_store.Tables) -> List(Int) {
-  indexed(tables:, of: fn(subject) {
-    case subject {
-      UsedCreature(creature_id:) -> Ok(creature_id)
-      Quest(..) | Creature(..) | Zone(..) -> Error(Nil)
-    }
-  })
-}
-
-/// The numbers the index holds a kind of subject under, in ascending order: `of` gives the number
-/// of a subject of that kind and `Error` for one of the other.
-fn indexed(
+/// The numbers the index holds one kind of subject under, in ascending order: `kind` is the
+/// kind's constructor, as in `indexed(tables:, kind: Zone)`.
+pub fn indexed(
   tables tables: table_store.Tables,
-  of of: fn(Subject) -> Result(Int, Nil),
+  kind kind: fn(Int) -> Subject,
 ) -> List(Int) {
   let Index(by_subject:, ..) = table_store.derived(tables:, key: index_key)
   dict.keys(by_subject)
-  |> list.filter_map(of)
+  |> list.filter_map(fn(subject) {
+    let number = number_of(subject)
+    case kind(number) == subject {
+      True -> Ok(number)
+      False -> Error(Nil)
+    }
+  })
   |> list.sort(int.compare)
+}
+
+/// The number a subject holds in its kind: the quest, creature or WorldZone it names.
+fn number_of(subject: Subject) -> Int {
+  case subject {
+    Quest(quest_id:) -> quest_id
+    Creature(creature_id:) | UsedCreature(creature_id:) -> creature_id
+    Zone(world_zone_id:) -> world_zone_id
+  }
 }
 
 /// How many slots an achievement needs to complete: the slots it names, whatever its value
