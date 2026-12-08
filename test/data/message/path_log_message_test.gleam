@@ -255,7 +255,7 @@ pub fn path_clear_message_has_an_empty_body_test() -> Nil {
     encode: path_clear.encode,
     decode: path_clear.decode,
   )
-  // The client's empty-body reader refuses a byte after it, so the codec does too.
+  // The codec refuses a byte after the empty body.
   assert path_clear.decode(<<0>>) == Error(bit_stream.TrailingBytes(1))
     as "one byte after the empty body is refused"
 }

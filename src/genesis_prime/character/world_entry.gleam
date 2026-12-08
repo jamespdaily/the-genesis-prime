@@ -15,7 +15,7 @@
 ////                                                 (or Refused, for a level with no XpPerLevel row too: the rule hands back to select)
 //// Joined(unit record, loadout, run)
 ////                            ─▶ joined         ─▶ the block: 0x92C, 0x169, 0x25E (a play only), 0xAE (a play only), 0x3BE and 0x3A6 (a play only), 0x856 (a play only), 0x35F, 0x176, 0x111 x 10
-////                                                 (x 11 with an innate), 0x1A0, 0x19D, 0x19F (with an innate), 0x6BC, 0x6B5 and 0x6BF (a zone with a path episode only);
+////                                                 (x 11 with an innate), 0x1A0, 0x19D, 0x19F (with an innate), 0x6BC, 0x6B4, then 0x6B5 and 0x6BF (a zone with a path episode only);
 ////                                                 the unit's start (`UnitStart`) and the character it attaches to the unit
 ////                                                 the unit then writes 0xAD, 0x262, 0x19B, the block, 0x636, 0xF1, 0x61
 ////                                                 (genesis_prime/unit/entry `begin`; a player saved dead: the ghost's

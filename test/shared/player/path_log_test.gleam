@@ -8,7 +8,7 @@
 //// - `0x1403d7c30` (the client's check of one mission): PathMission.pathMissionFactionEnum
 ////   (+0x38) 1 needs the player's faction 167 (Exile), 2 needs 166 (Dominion), 0 allows both.
 //// - `opcode.0x6b5`: a mission that repeats the type and the object of an earlier one ends the
-////   client's list; the rule keeps the first of a pair and sends the rest.
+////   client's list; the rule sends the first of a pair and leaves the repeats out.
 //// - `0x1406edaa0`: the client lists the current episode whether or not it has a mission.
 //// - `0x14056e520`: the client deletes a held episode and raises its refresh while its map still
 ////   points at the deleted one, so a held episode is not sent again.
@@ -208,7 +208,7 @@ pub fn episode_missions_follow_the_clients_faction_check_test() -> Nil {
     )
     == sent_all(mission_ids: [2376, 2378])
     as "no progress is counted: completed 0 and both values 0"
-  // An episode that all factions share is the same for both.
+  // A Dominion-only episode gives an Exile none of its missions.
   assert mission_ids(episode_id: 227, faction: dominion) == [1262, 1365, 1370]
     as "episode 227's three missions are all faction 2"
   assert mission_ids(episode_id: 227, faction: exile) == []
