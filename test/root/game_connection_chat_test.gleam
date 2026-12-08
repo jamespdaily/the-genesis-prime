@@ -505,6 +505,7 @@ pub fn the_whisper_numbers_count_for_the_connections_life_across_a_camp_and_a_ne
             friendships: [],
             residence: None,
             rest_experience: 0,
+            path_experience: character_support.no_path_experience,
             saved_at_unix_ms: world_entry_support.saved_at_entry(),
           )),
         ),

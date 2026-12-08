@@ -273,6 +273,7 @@ pub opaque type State {
     /// The rested pool the character enters with: its saved pool and what its time offline
     /// added (`experience.accrued`).
     rest_experience: Int,
+    path_experience: store.PathExperience,
     items: List(store.HeldItem),
     currencies: Currencies,
     standings: Standings,
@@ -332,6 +333,7 @@ pub opaque type State {
     saved_health: Option(Int),
     experience: Int,
     rest_experience: Int,
+    path_experience: store.PathExperience,
     items: List(store.HeldItem),
     currencies: Currencies,
     standings: Standings,
@@ -627,10 +629,6 @@ pub type Awaiting {
   AwaitingMap
 }
 
-/// The experience each path starts with: 0, which the client turns into path
-/// level 1 (opcode.0x6bc, PathLevel.pathXP). No path experience is stored.
-const starting_path_experience = 0
-
 /// The days since the last path change 0x6BC carries: -1.0, so the client's
 /// change cooldown (GameFormula 2366: 1800 seconds from the last change) has
 /// run out. No path change is stored (opcode.0x6bc).
@@ -723,6 +721,7 @@ pub fn loaded(
         friendships:,
         residence:,
         rest_experience: saved_rest_experience,
+        path_experience:,
         saved_at_unix_ms:,
       )
     -> {
@@ -766,6 +765,7 @@ pub fn loaded(
                     saved_health:,
                     saved_experience:,
                     rest_experience:,
+                    path_experience:,
                     items:,
                     currencies: currency.from_held(held: currencies),
                     standings: reputation_standing.from_held(held: reputations),
@@ -796,6 +796,7 @@ pub fn loaded(
                     saved_health:,
                     saved_experience:,
                     rest_experience:,
+                    path_experience:,
                     items:,
                     unset:,
                     currencies: currency.from_held(held: currencies),
@@ -826,6 +827,7 @@ pub fn loaded(
       saved_health:,
       saved_experience:,
       rest_experience:,
+      path_experience:,
       items:,
       currencies:,
       standings:,
@@ -853,6 +855,7 @@ pub fn loaded(
             saved_health:,
             saved_experience:,
             rest_experience:,
+            path_experience:,
             items:,
             currencies:,
             standings:,
@@ -928,6 +931,7 @@ fn charges_asked(
   saved_health saved_health: Option(Int),
   saved_experience saved_experience: Option(Int),
   rest_experience rest_experience: Int,
+  path_experience path_experience: store.PathExperience,
   items items: List(store.HeldItem),
   unset unset: List(store.UnsetItem),
   currencies currencies: Currencies,
@@ -968,6 +972,7 @@ fn charges_asked(
           saved_health:,
           saved_experience:,
           rest_experience:,
+          path_experience:,
           items: list.append(items, filled) |> in_sending_order,
           currencies:,
           standings:,
@@ -1045,6 +1050,7 @@ fn joining_a_play(
   saved_health saved_health: Option(Int),
   saved_experience saved_experience: Option(Int),
   rest_experience rest_experience: Int,
+  path_experience path_experience: store.PathExperience,
   items items: List(store.HeldItem),
   currencies currencies: Currencies,
   standings standings: Standings,
@@ -1134,6 +1140,7 @@ fn joining_a_play(
               saved_health:,
               experience:,
               rest_experience:,
+              path_experience:,
               items:,
               currencies:,
               standings:,
@@ -1234,6 +1241,7 @@ pub fn joined(
       saved_health:,
       experience:,
       rest_experience:,
+      path_experience:,
       items:,
       currencies:,
       standings:,
@@ -1381,7 +1389,7 @@ pub fn joined(
                 book:,
                 tiers: spell_tier.tiers(tables:),
               ),
-              [player_path(character:)],
+              [player_path(character:, path_experience:)],
               path_log_sent(paths:),
             ])
           Ok(InTheWorld(
@@ -1397,6 +1405,7 @@ pub fn joined(
               buyback:,
               experience:,
               rest_experience:,
+              path_experience:,
               quests:,
               action_sets:,
               schematics:,
@@ -1900,6 +1909,7 @@ pub fn rejoining(
     saved_health: health,
     experience: character.experience,
     rest_experience: character.rest_experience,
+    path_experience: character.path_experience,
     items: character.items,
     currencies: character.currencies,
     standings: character.standings,
@@ -1934,6 +1944,7 @@ fn joining(
   saved_health saved_health: Option(Int),
   experience experience: Int,
   rest_experience rest_experience: Int,
+  path_experience path_experience: store.PathExperience,
   items items: List(store.HeldItem),
   currencies currencies: Currencies,
   standings standings: Standings,
@@ -1974,6 +1985,7 @@ fn joining(
       saved_health:,
       experience:,
       rest_experience:,
+      path_experience:,
       items:,
       currencies:,
       standings:,
@@ -2026,17 +2038,20 @@ fn reward_properties_sent(tables tables: table_store.Tables) -> Effect {
   Send(Frame(message_id: reward_properties.message_id, body:))
 }
 
-/// 0x6BC with the character's stored path as its only unlocked path, and the
-/// starting experience and change days (opcode.0x6bc).
-fn player_path(character character: Character) -> Effect {
+/// 0x6BC with the character's stored path as its only unlocked path, the experience the
+/// store holds on each of the four paths, and the starting change days (opcode.0x6bc).
+fn player_path(
+  character character: Character,
+  path_experience path_experience: store.PathExperience,
+) -> Effect {
   let body =
     bit_stream.must(
       PlayerPath(
         path: character.path,
-        soldier_experience: starting_path_experience,
-        settler_experience: starting_path_experience,
-        scientist_experience: starting_path_experience,
-        explorer_experience: starting_path_experience,
+        soldier_experience: path_experience.soldier,
+        settler_experience: path_experience.settler,
+        scientist_experience: path_experience.scientist,
+        explorer_experience: path_experience.explorer,
         unlocked_paths: int.bitwise_shift_left(1, character.path),
         last_path_change_days: float32.to_bits(path_change_days),
       ),
