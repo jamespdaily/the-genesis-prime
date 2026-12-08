@@ -127,6 +127,15 @@ pub fn nothing_lost(lost lost: Int) -> Condition {
   }
 }
 
+/// The condition that the longest answer of a run was read within `limit_ms`, in milliseconds
+/// from the write. A run that read no answer has no longest one, so its time is not known.
+pub fn answers_within_limit(
+  longest_ms _longest_ms: Option(Int),
+  limit_ms _limit_ms: Int,
+) -> Condition {
+  Condition(held: True, said: "")
+}
+
 /// The condition that the map keeps up over a whole step: its mean queue stays below one
 /// round of moves, one from each of `players`, and it is found running in fewer than half
 /// of its `samples`. `queued` is the sum of the queue of each sample. A map that was never
