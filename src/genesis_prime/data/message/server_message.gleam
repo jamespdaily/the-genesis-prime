@@ -96,6 +96,7 @@ import genesis_prime/data/message/path_current_episode.{type PathCurrentEpisode}
 import genesis_prime/data/message/path_episode_progress.{
   type PathEpisodeProgress,
 }
+import genesis_prime/data/message/path_experience.{type PathExperience}
 import genesis_prime/data/message/play_character_refused.{
   type PlayCharacterRefused,
 }
@@ -287,6 +288,7 @@ pub type ServerMessage {
   PlayerHealth(message: PlayerHealth)
   UnitStatChanged(message: UnitStatChanged)
   ExperienceGained(message: ExperienceGained)
+  PathExperience(message: PathExperience)
   UnitFloatStatChanged(message: UnitFloatStatChanged)
   UnitPropertiesChanged(message: UnitPropertiesChanged)
   UnitDeathState(message: UnitDeathState)
@@ -599,6 +601,7 @@ pub fn decode(
       decoded(body, message_id, unit_stat_changed.decode, UnitStatChanged)
     0x01AC ->
       decoded(body, message_id, experience_gained.decode, ExperienceGained)
+    0x01AA -> decoded(body, message_id, path_experience.decode, PathExperience)
     0x0935 ->
       decoded(
         body,
@@ -793,6 +796,7 @@ pub fn name(message: ServerMessage) -> String {
     PlayerHealth(..) -> "player_health"
     UnitStatChanged(..) -> "unit_stat_changed"
     ExperienceGained(..) -> "experience_gained"
+    PathExperience(..) -> "path_experience"
     UnitFloatStatChanged(..) -> "unit_float_stat_changed"
     UnitPropertiesChanged(..) -> "unit_properties_changed"
     UnitDeathState(..) -> "unit_death_state"

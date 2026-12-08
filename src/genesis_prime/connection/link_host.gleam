@@ -149,6 +149,7 @@ fn to_character(
     | character_message.ItemsGiven(..)
     | character_message.CurrencySet(..)
     | character_message.Settle
+    | character_message.PathExperienceAdd(..)
     | character_message.QuestDone(..)
     | character_message.Spend(..)
     | character_message.Learn(..)
@@ -173,6 +174,7 @@ fn to_character(
     | character_message.Chatted(..)
     | character_message.Told(..)
     | character_message.Informed(..)
+    | character_message.Friended(..)
     | character_message.Presence(..) ->
       panic as "the link sends the character only Start, Stop, Pause and Resume"
   }

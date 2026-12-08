@@ -626,6 +626,7 @@ pub fn a_unit_that_ends_gives_exactly_one_terminal_message_last_and_none_before_
       | character_message.ItemsGiven(..)
       | character_message.CurrencySet(..)
       | character_message.Settle
+      | character_message.PathExperienceAdd(..)
       | character_message.HeldChanged(..)
       | character_message.QuestDone(..)
       | character_message.Spend(..)
@@ -646,6 +647,7 @@ pub fn a_unit_that_ends_gives_exactly_one_terminal_message_last_and_none_before_
       | character_message.Chatted(..)
       | character_message.Told(..)
       | character_message.Informed(..)
+      | character_message.Friended(..)
       | character_message.Presence(..) -> panic as "the last out is an end"
     }
     assert from == unit.address as name

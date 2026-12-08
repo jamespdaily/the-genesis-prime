@@ -64,7 +64,7 @@ const nine = [1151, 1172, 1270, 1273, 1470, 1531, 3543, 3544, 3545]
 
 /// The FILETIME of the moment of the tests' turn-ins, a time that is not 0.
 fn done() -> Int {
-  achievement_support.filetime_of(unix_ms: achievement_support.now_unix_ms)
+  achievement_support.now_filetime
 }
 
 fn accept(
@@ -125,7 +125,7 @@ fn earn(
       tables: fixture_tables.shared(),
       held:,
     ),
-    now_unix_ms: achievement_support.now_unix_ms,
+    now_filetime: achievement_support.now_filetime,
   )
 }
 

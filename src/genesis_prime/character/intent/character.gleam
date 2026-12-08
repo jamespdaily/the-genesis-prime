@@ -1,13 +1,15 @@
 //// What the client asked of the player's character in the world, read from its
 //// bytes into typed values: chat and whispers, the fanfare of a level, the
 //// ability builder's save, the talk to a unit, the quest messages, the turn-in,
-//// the inventory messages, the vendor's trade and the learn of a tradeskill. The character's rules take
+//// the inventory messages, the vendor's trade, the learn of a tradeskill, the info request and the
+//// add of an ignore or rival entry. The character's rules take
 //// these values and never the bytes.
 ////
 //// The values are made by `genesis_prime/connection/intent`, which reads a message's
 //// bytes and holds the one list of who takes each message.
 
 import genesis_prime/character/chat/chat
+import genesis_prime/character/friendship/friendship
 import genesis_prime/character/interaction
 import genesis_prime/character/item/inventory
 import genesis_prime/character/quest/quest
@@ -47,4 +49,6 @@ pub type Intent {
   TradeskillLearn(learn: TradeskillId, replaced: Option(TradeskillId))
   /// 0x0597, the request for a character's name, faction, class, path, level and online state.
   Info(asked: CharacterInfoRequest)
+  /// 0x03B4, the add of a character to the ignore or rival list by name.
+  Friendship(asked: friendship.Asked)
 }

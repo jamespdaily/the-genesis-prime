@@ -15,6 +15,7 @@
 //// owner's module holds its intent types, not a list of the others' messages.
 
 import genesis_prime/character/chat/chat
+import genesis_prime/character/friendship/friendship
 import genesis_prime/character/intent/character
 import genesis_prime/character/interaction
 import genesis_prime/character/item/inventory
@@ -255,6 +256,8 @@ fn taken(message message: ClientMessage) -> Taken {
       )
     client_message.CharacterInfoRequest(message: asked) ->
       ByCharacter(character.Info(asked:))
+    client_message.FriendshipAddRequest(message:) ->
+      ByCharacter(character.Friendship(asked: friendship.AddByName(message:)))
     client_message.Ping(..)
     | client_message.Pong(..)
     | client_message.CloseNotice(..)
@@ -263,7 +266,6 @@ fn taken(message message: ClientMessage) -> Taken {
     | client_message.ClientWrapper(..)
     | client_message.CreateCharacter(..)
     | client_message.ChooseRealm(..)
-    | client_message.FriendshipAddRequest(..)
     | client_message.FriendshipRemoveByIdentity(..)
     | client_message.FriendshipRemoveByName(..)
     | client_message.TitleShowRequest(..)

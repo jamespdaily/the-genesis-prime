@@ -64,6 +64,7 @@ fn turn_in(
       reputations: [],
       account_currencies: [],
       achievements:,
+      path_experience: character_support.no_path_experience,
     ),
   )
 }

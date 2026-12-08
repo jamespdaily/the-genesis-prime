@@ -15,7 +15,9 @@
 ////        a kill of a creature with a drop list also owes the killer one pick of it (`loot_owed`),
 ////        which `Completing` starts; a kill of a creature of an open collect objective's reward
 ////        pane, and a use of a creature linked to one (`Counted`), also owe 1 of its item
-////        (`collect_source.owed`), queued after the drop
+////        (`collect_source.owed`), queued after the drop; a kill also owes the creature to the
+////        achievements (`achievements_owed`), which `Completing` saves in one batch before the
+////        drops
 ////   Applied(from, kind, revision) ─▶ genesis_prime/character/barrier; `attached` at the join's answer
 ////   Event(from, facts, Killed | Counted | Advanced | Moved), HeldChanged(facts)
 ////        ─▶ the experience (a kill), then objective.advance and objective.settle against `facts`:
@@ -53,6 +55,15 @@
 ////   the rest as copies (genesis_prime/unit/player/copies).
 //// - **Every effect is an `Out` in the order made**; the host carries each out at once and
 ////   takes the unit's `Applied` before the next input.
+//// - **A kill's achievements** are owed here too, and no process waits for them: the creature a
+////   kill's credit names is queued (`State.achievements_owed`), and the end of the input takes
+////   the queue after the quests and before the drops, when no ask is out and no draw is being
+////   answered (`Completing`). The tick is one batch for every creature owed against the entries
+////   held (`achievement_earn.earned_by`); a batch that changes nothing goes on to the drops, and
+////   a change asks the store to save the entries (`SavingAchievements`), whose answer sets the
+////   held list and sends one 0x00AF (`achievement_book.update_frames`). A kill earns a type 5
+////   achievement for the player whose blow the credit names only, a marked guess; the
+////   completion's time is the draining input's FILETIME.
 //// - **A kill's drop** is decided here, at the character that takes the kill, and no process
 ////   waits for it: a creature with a list owes the killer one pick of it for each item a kill
 ////   drops (`State.loot_owed`), and the end of the input starts the first when nothing else
@@ -90,6 +101,7 @@ import genesis_prime/character/chat/dev_command
 import genesis_prime/character/experience.{
   type Credited, Credited, GainSent, LevelRose, Progress,
 }
+import genesis_prime/character/friendship/friendship
 import genesis_prime/character/info/info
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/interaction
@@ -97,6 +109,7 @@ import genesis_prime/character/item/currency
 import genesis_prime/character/item/equip_requirement
 import genesis_prime/character/item/inventory
 import genesis_prime/character/message as character_message
+import genesis_prime/character/path_gain
 import genesis_prime/character/quest/collect_source
 import genesis_prime/character/quest/objective.{type ScriptRows}
 import genesis_prime/character/quest/quest
@@ -350,6 +363,7 @@ fn sent_by(
     | character_message.ItemsGiven(..)
     | character_message.CurrencySet(..)
     | character_message.Settle
+    | character_message.PathExperienceAdd(..)
     | character_message.Credited(..)
     | character_message.HeldChanged(..)
     | character_message.QuestDone(..)
@@ -362,6 +376,7 @@ fn sent_by(
     | character_message.Chatted(..)
     | character_message.Told(..)
     | character_message.Informed(..)
+    | character_message.Friended(..)
     | character_message.Presence(..) -> None
   }
 }
@@ -387,6 +402,8 @@ fn taken(
     character_message.CurrencySet(currency_type_id:, amount:) ->
       currency_chosen(state:, rules:, currency_type_id:, amount:)
     character_message.Settle -> settle_chosen(state:, rules:)
+    character_message.PathExperienceAdd(amount:) ->
+      path_gain_chosen(state:, rules:, amount:)
     character_message.Spend(from:, ref:, item_guid:, facts:, teaches:) ->
       case from == state.unit {
         False -> dropped(state:, what: "a spend")
@@ -509,6 +526,8 @@ fn taken(
     }
     character_message.Informed(asked:, own_realm:) ->
       info_asked(state:, asked:, own_realm:)
+    character_message.Friended(asked:, own_realm:) ->
+      friendship_asked(state:, rules:, asked:, own_realm:)
     character_message.Presence(row:, realm:, online:) ->
       presence_read(state:, row:, realm:, online:)
     character_message.MapChange(from:, move:) ->
@@ -828,10 +847,16 @@ fn read_store(
       learn_answered(state:, message:, answer:)
     character_ask.ReadTradeskilling(changes:, seq:, answer:) ->
       tradeskill_answered(state:, changes:, seq:, answer:)
+    character_ask.ReadSavingAchievements(changes:, answer:) ->
+      achievements_answered(state:, changes:, answer:)
     character_ask.ReadBinding(bind_point_id:, answer:) ->
       bind_answered(state:, bind_point_id:, answer:)
     character_ask.ReadInfo(asked:, answer:) ->
       info_read(state:, asked:, answer:)
+    character_ask.ReadFound(then:, answer:) ->
+      friendship_found(state:, rules:, then:, answer:)
+    character_ask.ReadListing(change:, answer:) ->
+      friendship_listed(state:, change:, answer:)
     character_ask.ReadSettling(answer:) -> settle_answered(state:, answer:)
   }
 }
@@ -890,6 +915,106 @@ fn info_read(
         False -> #(state, [Online(row:, realm: asked.realm)])
       }
   }
+}
+
+/// The client asked to add a character to its ignore or rival list by name. The rule answers a
+/// request it can judge at once (a refusal, or a type it does not handle) with no ask; any other
+/// asks the store to find the name, and `friendship_found` reads the answer.
+fn friendship_asked(
+  state state: State,
+  rules rules: Rules,
+  asked asked: friendship.Asked,
+  own_realm own_realm: Int,
+) -> #(State, List(Out)) {
+  case friendship.plan(asked:, own_realm:, realm_name: rules.realm_name) {
+    friendship.Settled(effects:) -> friendship_told(state:, effects:)
+    friendship.Find(request:) ->
+      asks_store(
+        state:,
+        request: friendship.find_request(request:),
+        kind: character_ask.Finding(then: friendship.AddAs(request:)),
+      )
+  }
+}
+
+/// The store's answer to the find of a name. The ask ends here: a refusal is told, and a character
+/// found is written, which is the one more ask the add makes (no path asks a third time).
+fn friendship_found(
+  state state: State,
+  rules rules: Rules,
+  then then: friendship.Then,
+  answer answer: store.FriendshipsAnswer,
+) -> #(State, List(Out)) {
+  case
+    friendship.found(
+      then:,
+      own: state.character_id,
+      held: state.friendships,
+      answer:,
+    )
+  {
+    Ok(friendship.Refused(effects:)) -> friendship_told(state:, effects:)
+    Ok(friendship.Write(change:)) ->
+      asks_store(
+        state:,
+        request: friendship.write_request(
+          change:,
+          account_id: rules.account_id,
+          character_id: state.character_id,
+          session_epoch: state.saves.session_epoch,
+        ),
+        kind: character_ask.Listing(change:),
+      )
+    Error(Nil) -> #(state, [
+      Ends(
+        level: LogError,
+        text: "the find of a character by name was answered with none a find has",
+      ),
+    ])
+  }
+}
+
+/// The store's answer to the write of an entry. The ask ends here: the held list and the frames
+/// are the rule's (`friendship.listed`).
+fn friendship_listed(
+  state state: State,
+  change change: friendship.Change,
+  answer answer: store.FriendshipsAnswer,
+) -> #(State, List(Out)) {
+  case friendship.listed(change:, held: state.friendships, answer:) {
+    Ok(friendship.Listed(held:, effects:)) ->
+      friendship_told(state: State(..state, friendships: held), effects:)
+    Error(Nil) -> #(state, [
+      Ends(
+        level: LogError,
+        text: "the write of an ignore or rival entry was answered with none a write has",
+      ),
+    ])
+  }
+}
+
+/// The log lines and the frames of the friendship rule's effects, in order: the lines first, as
+/// the other rules' effects are, then the frames behind a pending level.
+fn friendship_told(
+  state state: State,
+  effects effects: List(friendship.Effect),
+) -> #(State, List(Out)) {
+  let logs =
+    list.filter_map(effects, fn(effect) {
+      case effect {
+        friendship.Log(level:, text:) -> Ok(Log(level:, text:))
+        friendship.Send(..) -> Error(Nil)
+      }
+    })
+  let frames =
+    list.filter_map(effects, fn(effect) {
+      case effect {
+        friendship.Send(frame:) -> Ok(frame)
+        friendship.Log(..) -> Error(Nil)
+      }
+    })
+  let #(state, written) = writing(state:, frames:)
+  #(state, list.append(logs, written))
 }
 
 /// The shell read whether the character of `row` is online: the 0x0599 is written.
@@ -964,8 +1089,11 @@ fn read_map(
     | character_ask.Spending(..)
     | character_ask.Learning(..)
     | character_ask.Tradeskilling(..)
+    | character_ask.SavingAchievements(..)
     | character_ask.Binding(..)
     | character_ask.Informing(..)
+    | character_ask.Finding(..)
+    | character_ask.Listing(..)
     | character_ask.Settling
     | character_ask.Loading ->
       panic as "the table reads a map's answer only for a kind that asks the map"
@@ -1233,6 +1361,8 @@ fn forwarded(
       panic as "the chat is the character's own and is not forwarded by the unit"
     intent_character.Info(..) ->
       panic as "the info request is the character's own and is not forwarded by the unit"
+    intent_character.Friendship(..) ->
+      panic as "the friendship request is the character's own and is not forwarded by the unit"
   }
 }
 
@@ -1543,6 +1673,7 @@ fn event_taken(
       let #(state, told) = counted_by(state:, rules:, now:, facts:, event:)
       let state = loot_owed_by(state:, rules:, credit:)
       let state = collect_owed_by(state:, rules:, log: before, event:)
+      let state = achievements_owed_by(state:, rules:, credit:)
       gained(
         state:,
         rules:,
@@ -2222,8 +2353,135 @@ fn completing(
           )
       }
     }
-    [], None, None -> loot_started(state:, rules:, now:, facts:)
+    [], None, None -> achievements_started(state:, rules:, now:, facts:)
     _, _, _ -> #(state, [])
+  }
+}
+
+/// The achievements the kills of the input ticked, taken after the quests and before the drops:
+/// one batch for every creature owed, asked of the store as one save, so the answer sends one
+/// 0x00AF. A batch that changes nothing goes on to the drops in the same step, and the owed
+/// creatures are dropped from the queue either way, since the next kill owes its own.
+fn achievements_started(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  facts facts: unit_facts.Facts,
+) -> #(State, List(Out)) {
+  case state.achievements_owed {
+    [] -> loot_started(state:, rules:, now:, facts:)
+    subjects -> {
+      let earned =
+        achievement_earn.earned_by(
+          tables: rules.tables,
+          held: state.achievements,
+          subjects:,
+          asker: asker_of(state:, rules:, place: facts.place),
+          now_filetime: now.filetime,
+        )
+      let #(logs, logged) = achievements_unread(state:, earned:)
+      let state = State(..state, achievements_owed: [], logged:)
+      case earned.changes {
+        [] -> {
+          let #(state, started) = loot_started(state:, rules:, now:, facts:)
+          #(state, list.append(logs, started))
+        }
+        changes -> {
+          let #(state, asked) =
+            asks_store(
+              state:,
+              request: store.Achievements(store.SaveAchievements(
+                account_id: rules.account_id,
+                character_id: state.character_id,
+                session_epoch: state.saves.session_epoch,
+                changes:,
+              )),
+              kind: character_ask.SavingAchievements(changes:),
+            )
+          #(state, list.append(logs, asked))
+        }
+      }
+    }
+  }
+}
+
+/// The debug line of a save the store found already stored: `earlier` says what wrote it. The
+/// client may not hold it, so the answer tells it.
+fn already_stored_log(named named: String, earlier earlier: String) -> Out {
+  Log(
+    level: LogDebug,
+    text: named
+      <> " was already stored: "
+      <> earlier
+      <> "; the client may not hold it, so it is told",
+  )
+}
+
+/// The warning for a save the store did not make because a login or a save newer than this one
+/// holds the character: `holder` names it.
+fn not_held_log(named named: String, holder holder: String) -> Out {
+  Log(
+    level: LogWarning,
+    text: named <> " changed nothing: " <> holder <> " holds the character",
+  )
+}
+
+/// The error for a save the database refused by a constraint: `undone` says what was not done.
+fn refused_log(
+  named named: String,
+  constraint constraint: String,
+  undone undone: String,
+) -> Out {
+  Log(
+    level: LogError,
+    text: "the database refused "
+      <> named
+      <> " by the constraint "
+      <> constraint
+      <> "; nothing was "
+      <> undone,
+  )
+}
+
+/// The store answered the save of a kill's achievements: entries stored, or already stored, are
+/// written to the held list and told in one 0x00AF holding every change, because the client holds
+/// only an entry this login told it. A character another login holds, or an entry the database
+/// refused, changes nothing and tells nothing, and play goes on.
+fn achievements_answered(
+  state state: State,
+  changes changes: List(store.HeldAchievement),
+  answer answer: store.AchievementsAnswer,
+) -> #(State, List(Out)) {
+  let named = achievement_book.save_named(changes:)
+  let told = fn(logs) {
+    let #(state, written) =
+      writing(
+        state: State(
+          ..state,
+          achievements: achievement_earn.applied(
+            held: state.achievements,
+            changes:,
+          ),
+        ),
+        frames: achievement_book.update_frames(changes:),
+      )
+    #(state, list.append(logs, written))
+  }
+  case answer {
+    store.AchievementsSaved -> told([])
+    store.AchievementsAlreadyStored ->
+      told([
+        already_stored_log(
+          named:,
+          earlier: "an earlier save whose answer was not seen wrote it",
+        ),
+      ])
+    store.AchievementsNotHeld -> #(state, [
+      not_held_log(named:, holder: "a later login"),
+    ])
+    store.AchievementsRefused(constraint:) -> #(state, [
+      refused_log(named:, constraint:, undone: "saved"),
+    ])
   }
 }
 
@@ -2277,6 +2535,26 @@ fn collect_owed_by(
       list.map(owed, fn(item2_id) { character.Given(item2_id:) }),
     ),
   )
+}
+
+/// The creature a kill's credit names, queued behind the subjects owed already when a type 5 slot
+/// names it: the achievements whose slots name it are ticked at the end of the input
+/// (`achievements_started`), as an ask is not the unit's event's to make. A creature no slot names
+/// owes nothing, so its kill fires no completion. Only the player the credit names is owed it.
+fn achievements_owed_by(
+  state state: State,
+  rules rules: Rules,
+  credit credit: Credit,
+) -> State {
+  let subject = achievement_earn.Creature(credit.creature_id.value)
+  case achievement_earn.slots_of(tables: rules.tables, subject:) {
+    [] -> state
+    _ ->
+      State(
+        ..state,
+        achievements_owed: list.append(state.achievements_owed, [subject]),
+      )
+  }
 }
 
 /// The first owed item is started. A drop asks the host for the entropy its pick takes, with
@@ -2484,6 +2762,7 @@ fn ask_turn_in(
       saved_at_unix_ms: step.unix_milliseconds(now:),
       place: facts.place,
       health:,
+      path_experience: state.path_experience,
       quests: quest_log.rows(log: turn_in.log, now_ms: now.monotonic_ms),
       action_sets: limited_action_set.rows(saved: state.action_sets),
     )
@@ -2525,7 +2804,7 @@ fn achievements_earned(
     held: state.achievements,
     quest_id: turn_in.quest_id,
     asker: asker_of(state: after, rules:, place: facts.place),
-    now_unix_ms: step.unix_milliseconds(now:),
+    now_filetime: now.filetime,
   )
 }
 
@@ -3107,29 +3386,16 @@ fn learn_answered(
     store.Added -> told(added, [])
     store.AlreadyStored ->
       told(added, [
-        Log(
-          level: LogDebug,
-          text: named
-            <> " was already stored: the character learned it before, and the answer was not seen; the client may not hold it, so it is told",
+        already_stored_log(
+          named:,
+          earlier: "the character learned it before, and the answer was not seen",
         ),
       ])
     store.NotHeld -> #(state, [
-      Log(
-        level: LogWarning,
-        text: "the learn of "
-          <> named
-          <> " changed nothing: a later login holds the character",
-      ),
+      not_held_log(named: "the learn of " <> named, holder: "a later login"),
     ])
     store.SchematicRefused(constraint:) -> #(state, [
-      Log(
-        level: LogError,
-        text: "the database refused "
-          <> named
-          <> " by the constraint "
-          <> constraint
-          <> "; nothing was learned",
-      ),
+      refused_log(named:, constraint:, undone: "learned"),
     ])
   }
 }
@@ -3260,26 +3526,15 @@ fn tradeskill_answered(
     store.TradeskillsSaved -> told([])
     store.TradeskillsAlreadyStored ->
       told([
-        Log(
-          level: LogDebug,
-          text: named
-            <> " was already stored: an earlier save whose answer was not seen wrote it; the client may not hold it, so it is told",
+        already_stored_log(
+          named:,
+          earlier: "an earlier save whose answer was not seen wrote it",
         ),
       ])
     store.TradeskillsNotHeld ->
-      nothing_told(Log(
-        level: LogWarning,
-        text: named <> " changed nothing: a later login holds the character",
-      ))
+      nothing_told(not_held_log(named:, holder: "a later login"))
     store.TradeskillsRefused(constraint:) ->
-      nothing_told(Log(
-        level: LogError,
-        text: "the database refused "
-          <> named
-          <> " by the constraint "
-          <> constraint
-          <> "; nothing was saved",
-      ))
+      nothing_told(refused_log(named:, constraint:, undone: "saved"))
   }
 }
 
@@ -3329,22 +3584,13 @@ fn bind_answered(
       #(state, [ToUnit(unit_message.BindHeld(from: state.address)), ..written])
     }
     store.BindNotHeld -> #(state, [
-      Log(
-        level: LogWarning,
-        text: "the bind at "
-          <> named
-          <> " changed nothing: a later login or a newer save holds the character",
+      not_held_log(
+        named: "the bind at " <> named,
+        holder: "a later login or a newer save",
       ),
     ])
     store.BindRefused(constraint:) -> #(state, [
-      Log(
-        level: LogError,
-        text: "the database refused "
-          <> named
-          <> " by the constraint "
-          <> constraint
-          <> "; nothing was bound",
-      ),
+      refused_log(named:, constraint:, undone: "bound"),
     ])
   }
 }
@@ -3406,6 +3652,67 @@ fn settle_chosen(
       kind: character_ask.Settling,
     )
   #(state, [Log(level: LogInfo, text: "dev command !settle"), ..asked])
+}
+
+/// A development command's `!pathxp`: the gain on the active path (`path_gain.add`). A gain that
+/// adds nothing leaves the state as it was and says why on one system line; one that adds is
+/// held as the character's totals, which the next place save and quest turn-in carry to the
+/// store and the next 0x6BC shows, and the client is sent the new total in 0x1AA, then one
+/// system line with the total and the level the client works out from it.
+fn path_gain_chosen(
+  state state: State,
+  rules rules: Rules,
+  amount amount: Int,
+) -> #(State, List(Out)) {
+  let path = state.loaded.path
+  case
+    path_gain.add(
+      tables: rules.tables,
+      path:,
+      held: state.path_experience,
+      amount:,
+    )
+  {
+    path_gain.AddedNothing(reason:) ->
+      writing(state:, frames: [
+        chat.system_line_frame(
+          text: "!pathxp adds nothing: "
+          <> nothing_said(reason:, path:, amount:),
+        ),
+      ])
+    path_gain.Added(path_experience:, total:) ->
+      writing(State(..state, path_experience:), [
+        character_frame.path_experience_frame(total:),
+        chat.system_line_frame(
+          text: "path experience "
+          <> int.to_string(total)
+          <> ", path level "
+          <> int.to_string(path_gain.level_of(
+            tables: rules.tables,
+            path:,
+            total:,
+          )),
+        ),
+      ])
+  }
+}
+
+/// Why a `!pathxp` added nothing, in the words of its system line.
+fn nothing_said(
+  reason reason: path_gain.Nothing,
+  path path: Int,
+  amount amount: Int,
+) -> String {
+  case reason {
+    path_gain.AmountIsNotPositive -> "the amount is " <> int.to_string(amount)
+    path_gain.PathIsAtItsHighestLevel ->
+      "the path is at its highest level, "
+      <> int.to_string(path_gain.highest_level)
+    path_gain.PathIsNotOneOfTheFour ->
+      "the character's path, "
+      <> int.to_string(path)
+      <> ", is none of the client's four"
+  }
 }
 
 /// The store's answer to a `!settle`. A residence the store made, or the one the character
@@ -4299,7 +4606,7 @@ fn answered_by_a_probe_out(
 ) -> Bool {
   case trigger {
     character_message.ItemExpiry
-    | character_message.QuestCompletion
+    | character_message.OwedCompletion
     | character_message.HeldChange ->
       list.any(probing, fn(out) { out.trigger == trigger })
     character_message.ItemGiven(..)
@@ -4373,7 +4680,7 @@ fn input_of(
 ) -> character_message.Message {
   case trigger {
     character_message.ItemExpiry -> character_message.Expiring(facts:)
-    character_message.QuestCompletion -> character_message.Completing(facts:)
+    character_message.OwedCompletion -> character_message.Completing(facts:)
     character_message.ItemGiven(item2_id:, count:, logged_as:) ->
       character_message.ItemsGiven(facts:, item2_id:, count:, logged_as:)
     character_message.QuestFinished(quest_id:) ->
@@ -4547,6 +4854,7 @@ fn save_report(
       health: report.health,
       experience: state.experience,
       rest_experience: state.rest_experience,
+      path_experience: state.path_experience,
       level: state.loaded.level,
       quests: quest_log.rows(log: state.quests, now_ms: now.monotonic_ms),
       action_sets: limited_action_set.rows(saved: state.action_sets),

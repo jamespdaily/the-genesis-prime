@@ -31,6 +31,12 @@
 ////                                     ─▶ Lost    reason 8; the connection's end saves the place
 ////                                                (the write may have committed; no frame, the book stays;
 ////                                                the next login loads what the table holds)
+//// SavingAchievements an answer of the achievements ─▶ ReadSavingAchievements   (AchievementsSaved,
+////                                        AchievementsAlreadyStored, AchievementsNotHeld, AchievementsRefused)
+////             unavailable, not running, ended, no answer in time
+////                                     ─▶ Lost    reason 8; the connection's end saves the place
+////                                                (the write may have committed; no frame, the held list
+////                                                stays; the next login loads what the table holds)
 //// Binding     an answer of the bind     ─▶ ReadBinding   (BindSaved, BindNotHeld, BindRefused)
 ////             unavailable, not running, ended, no answer in time
 ////                                     ─▶ Lost    reason 8; the connection's end saves the place
@@ -39,6 +45,14 @@
 ////             unavailable, not running, ended, no answer in time
 ////                                     ─▶ Lost    reason 8; the connection's end saves the place
 ////                                                (nothing was written; no 0x599 is sent)
+//// Finding     an answer of the friendships ─▶ ReadFound   (CharacterFound, CharacterNotFound)
+//// Listing     an answer of the friendships ─▶ ReadListing   (FriendshipSaved, FriendshipAlreadyStored,
+////                                                           FriendshipMissing, FriendshipNotHeld,
+////                                                           FriendshipRefused)
+////             unavailable, not running, ended, no answer in time
+////                                     ─▶ Lost    reason 8; the connection's end saves the place
+////                                                (a find wrote nothing; a write may have committed, so
+////                                                no frame is sent and the next login loads the rows)
 //// Settling    an answer of the residence ─▶ ReadSettling   (ResidenceSettled, ResidenceAlreadySettled,
 ////                                                           ResidenceNotHeld, ResidenceRefused)
 ////             unavailable, not running, ended, no answer in time
@@ -69,6 +83,7 @@
 ////   connection's status list `holds_a_player`.
 
 import genesis_prime/character/chat/dev_command
+import genesis_prime/character/friendship/friendship
 import genesis_prime/character/item/inventory
 import genesis_prime/character/quest/quest_turn_in.{type TurnIn}
 import genesis_prime/character/tradeskill/tradeskill_book
@@ -87,6 +102,7 @@ import genesis_prime/platform/store/store.{
   HealthRefused, NothingSaved, PlaceRefused, PlaceSaved, QuestLogRefused,
 }
 import genesis_prime/shared/item/item_charge
+import genesis_prime/shared/player/achievement_book
 import genesis_prime/shared/player/after_save.{type AfterSave}
 import genesis_prime/shared/unit/unit_facts
 import gleam/int
@@ -152,6 +168,10 @@ pub type Kind {
   /// and the frames of 0x0860 wait for the store's answer, and so does the intent, so a second
   /// learn is judged against the book this answer leaves.
   Tradeskilling(changes: List(store.HeldTradeskill), seq: Int)
+  /// The entries `changes` of the character's achievements the store is asked to save (a kill's
+  /// batch: `achievement_earn.earned_by` made them): the held list and the one 0x00AF wait for
+  /// the store's answer.
+  SavingAchievements(changes: List(store.HeldAchievement))
   /// The bind of the BindPoint id `bind_point_id` the store is asked to save (the unit's cast
   /// bound at a Transmat Terminal): the id and the client's message 0x16D wait for the store's
   /// answer.
@@ -172,6 +192,14 @@ pub type Kind {
   /// The store is asked for the row of the character the client's 0x597 `asked` names, which
   /// the 0x599 answers: the player stays in the world and nothing is written.
   Informing(asked: CharacterInfoRequest)
+  /// The store is asked for the character whose name an add of an ignore or rival entry names
+  /// (`friendship.plan` checked it): `then` says what the answer leads to. The player stays in
+  /// the world and nothing is written.
+  Finding(then: friendship.Then)
+  /// The write of an ignore or rival entry the store is asked to make (`change`, which holds the
+  /// whole request, since the answer carries none of it): the held list and the client's frames
+  /// wait for the answer.
+  Listing(change: friendship.Change)
   /// The residence a development command settles for the character, which the store is asked to
   /// save: the player stays in the world, and the answer is told as one system line.
   Settling
@@ -248,10 +276,19 @@ pub type Reading {
     seq: Int,
     answer: store.TradeskillsAnswer,
   )
+  /// The answer of the saved achievement bits a kill ticked.
+  ReadSavingAchievements(
+    changes: List(store.HeldAchievement),
+    answer: store.AchievementsAnswer,
+  )
   /// The answer of a saved bind point.
   ReadBinding(bind_point_id: Int, answer: store.BindAnswer)
   /// The answer of a character's row to the request `asked`.
   ReadInfo(asked: CharacterInfoRequest, answer: store.InfoAnswer)
+  /// The answer of the find of a character by name.
+  ReadFound(then: friendship.Then, answer: store.FriendshipsAnswer)
+  /// The answer of the write of an ignore or rival entry.
+  ReadListing(change: friendship.Change, answer: store.FriendshipsAnswer)
   /// The answer of a saved residence.
   ReadSettling(answer: store.ResidenceAnswer)
 }
@@ -299,12 +336,15 @@ pub fn saved_then(kind kind: Kind) -> Option(AfterSave) {
     | Spending(..)
     | Learning(..)
     | Tradeskilling(..)
+    | SavingAchievements(..)
     | Binding(..)
     | Summoning(..)
     | LeavingMap(..)
     | Loading
     | Joining
     | Informing(..)
+    | Finding(..)
+    | Listing(..)
     | Settling -> None
   }
 }
@@ -323,8 +363,11 @@ pub fn end_saves(kind kind: Kind) -> Bool {
     | Spending(..)
     | Learning(..)
     | Tradeskilling(..)
+    | SavingAchievements(..)
     | Binding(..)
     | Informing(..)
+    | Finding(..)
+    | Listing(..)
     | Settling
     | Summoning(..) -> True
   }
@@ -346,8 +389,11 @@ pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
     | Spending(..)
     | Learning(..)
     | Tradeskilling(..)
+    | SavingAchievements(..)
     | Binding(..)
     | Informing(..)
+    | Finding(..)
+    | Listing(..)
     | Settling -> next_of_the_store(kind:, outcome:)
   }
 }
@@ -385,6 +431,10 @@ fn next_of_the_store(kind kind: Kind, outcome outcome: Outcome) -> Next {
         store.ForInfo(answer:), ExpectsInfo(read:) ->
           ReadStore(reading: read(answer))
         store.ForResidence(answer:), ExpectsResidence(read:) ->
+          ReadStore(reading: read(answer))
+        store.ForAchievements(answer:), ExpectsAchievements(read:) ->
+          ReadStore(reading: read(answer))
+        store.ForFriendships(answer:), ExpectsFriendships(read:) ->
           ReadStore(reading: read(answer))
         store.ForItems(..), _
         | store.ForMove(..), _
@@ -428,6 +478,8 @@ type Expects {
   ExpectsBind(read: fn(store.BindAnswer) -> Reading)
   ExpectsInfo(read: fn(store.InfoAnswer) -> Reading)
   ExpectsResidence(read: fn(store.ResidenceAnswer) -> Reading)
+  ExpectsAchievements(read: fn(store.AchievementsAnswer) -> Reading)
+  ExpectsFriendships(read: fn(store.FriendshipsAnswer) -> Reading)
   /// The asks of the map and of world entry, which `next_of_the_map_or_entry` takes: they
   /// expect no answer of the store.
   ExpectsNone
@@ -460,7 +512,15 @@ fn expects(kind kind: Kind) -> Expects {
     Binding(bind_point_id:) ->
       ExpectsBind(fn(answer) { ReadBinding(bind_point_id:, answer:) })
     Informing(asked:) -> ExpectsInfo(fn(answer) { ReadInfo(asked:, answer:) })
+    Finding(then:) ->
+      ExpectsFriendships(fn(answer) { ReadFound(then:, answer:) })
+    Listing(change:) ->
+      ExpectsFriendships(fn(answer) { ReadListing(change:, answer:) })
     Settling -> ExpectsResidence(fn(answer) { ReadSettling(answer:) })
+    SavingAchievements(changes:) ->
+      ExpectsAchievements(fn(answer) {
+        ReadSavingAchievements(changes:, answer:)
+      })
     Summoning(..) | LeavingMap(..) | Loading | Joining -> ExpectsNone
   }
 }
@@ -536,6 +596,7 @@ fn what(kind kind: Kind) -> String {
       "the learn of the recipe "
       <> int.to_string(message.tradeskill_schematic2_id)
     Tradeskilling(changes:, ..) -> tradeskill_book.save_named(changes:)
+    SavingAchievements(changes:) -> achievement_book.save_named(changes:)
     Binding(bind_point_id:) ->
       "the bind at the bind point " <> int.to_string(bind_point_id)
     Summoning(creature2_id:, ..) ->
@@ -544,6 +605,8 @@ fn what(kind kind: Kind) -> String {
     Loading -> "the load of the character"
     Joining -> "the map's join"
     Informing(..) -> "the character info lookup"
+    Finding(..) -> "the find of a character by name"
+    Listing(..) -> "the write of an ignore or rival entry"
     Settling -> "dev command !settle"
   }
 }
@@ -589,8 +652,11 @@ fn not_asked(kind kind: Kind) -> Next {
     Spending(..) -> asked_for(kind:, asked: "a spend")
     Learning(..) -> asked_for(kind:, asked: "a learn")
     Tradeskilling(..) -> asked_for(kind:, asked: "a tradeskill save")
+    SavingAchievements(..) -> asked_for(kind:, asked: "an achievement save")
     Binding(..) -> asked_for(kind:, asked: "a bind")
     Informing(..) -> asked_for(kind:, asked: "a character info lookup")
+    Finding(..) -> asked_for(kind:, asked: "a find of a character by name")
+    Listing(..) -> asked_for(kind:, asked: "a write of an entry")
     Settling -> asked_for(kind:, asked: "a settle")
     Summoning(..) -> NotAsked(text: "the answer is none a summon asked for")
     LeavingMap(..) ->
