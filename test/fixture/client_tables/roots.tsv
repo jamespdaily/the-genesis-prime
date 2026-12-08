@@ -2550,3 +2550,26 @@ Item2	50848	Warrior's Dynafiber Trompers, an item of the Xenobreeder's drop list
 Item2	50882	Esper's Magnite Technopants, an item of the Xenobreeder's drop list (migration 0072)	every content load over a migrated database
 Item2	50867	Stalker's Exanweave Uniform, an item of the Xenobreeder's drop list (migration 0072)	every content load over a migrated database
 Item2	51172	Herald's Ultrathread Shield, an item of the Xenobreeder's drop list (migration 0072)	every content load over a migrated database
+WorldZone	228	the zone of episode 134 (Scientist), whose three scan missions of one type and object are sent once	path_log_test
+WorldZone	643	a zone whose parent 642 has no row, where four episodes are keyed: none is ever chosen	path_log_test
+WorldZone	648	a zone whose parent 35 holds episodes 8, 82, 28 and 9	path_log_test
+PathMission	184	a mission of episode 134, the repeated type and object pair (rows 322, 695, 829 and 876)	path_log_test
+PathMission	185	a mission of episode 134, the repeated type and object pair (rows 322, 695, 829 and 876)	path_log_test
+PathMission	186	a mission of episode 134, the repeated type and object pair (rows 322, 695, 829 and 876)	path_log_test
+PathMission	236	a mission of episode 134, the repeated type and object pair (rows 322, 695, 829 and 876)	path_log_test
+PathMission	253	a mission of episode 134, the repeated type and object pair (rows 322, 695, 829 and 876)	path_log_test
+PathMission	254	a mission of episode 134, the repeated type and object pair (rows 322, 695, 829 and 876)	path_log_test
+PathMission	258	a mission of episode 134, the repeated type and object pair (rows 322, 695, 829 and 876)	path_log_test
+PathMission	322	a mission of episode 134, the repeated type and object pair (rows 322, 695, 829 and 876)	path_log_test
+PathMission	695	a mission of episode 134, the repeated type and object pair (rows 322, 695, 829 and 876)	path_log_test
+PathMission	715	a mission of episode 134, the repeated type and object pair (rows 322, 695, 829 and 876)	path_log_test
+PathMission	829	a mission of episode 134, the repeated type and object pair (rows 322, 695, 829 and 876)	path_log_test
+PathMission	876	a mission of episode 134, the repeated type and object pair (rows 322, 695, 829 and 876)	path_log_test
+PathMission	878	a mission of episode 134, the repeated type and object pair (rows 322, 695, 829 and 876)	path_log_test
+PathMission	1360	a mission of episode 134, the repeated type and object pair (rows 322, 695, 829 and 876)	path_log_test
+PathMission	2376	a mission of episode 288, the faction check (Exile-only, Dominion-only and both)	path_log_test
+PathMission	2377	a mission of episode 288, the faction check (Exile-only, Dominion-only and both)	path_log_test
+PathMission	2378	a mission of episode 288, the faction check (Exile-only, Dominion-only and both)	path_log_test
+PathMission	1262	a mission of episode 227, the Scientist episode of the default world's zone 1304, sent at entry	path_log_test
+PathMission	1365	a mission of episode 227, the Scientist episode of the default world's zone 1304, sent at entry	path_log_test
+PathMission	1370	a mission of episode 227, the Scientist episode of the default world's zone 1304, sent at entry	path_log_test

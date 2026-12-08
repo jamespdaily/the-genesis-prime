@@ -52,6 +52,7 @@ import genesis_prime/data/table/item_special
 import genesis_prime/data/table/item_stat
 import genesis_prime/data/table/level_differential_attribute
 import genesis_prime/data/table/loader/store
+import genesis_prime/data/table/path_episode
 import genesis_prime/data/table/path_mission
 import genesis_prime/data/table/path_soldier_activate
 import genesis_prime/data/table/periodic_quest_group
@@ -186,6 +187,8 @@ import genesis_prime/root/table_loader/requirement
 /// - TradeskillTier: the tradeskill and tier a type 19 prerequisite compares (genesis_prime/shared/quest/prerequisite).
 /// - Episode, EpisodeQuest and PeriodicQuestGroup, with Quest2 and GameFormula: whether
 ///   a player may accept a quest (genesis_prime/character/quest/quest).
+/// - PathEpisode, with PathMission and WorldZone: the path episode of a zone and the missions
+///   the path log lists (genesis_prime/shared/player/path_log).
 /// - PathSoldierActivate: whether a type 28 objective is a checklist, which a
 ///   prerequisite's progress condition reads (genesis_prime/shared/quest/prerequisite).
 /// - Race: a player's hit radius (genesis_prime/shared/combat/hit_radius).
@@ -249,6 +252,7 @@ pub fn entries() -> List(store.Entry) {
     item_special.entry(),
     item_stat.entry(),
     level_differential_attribute.entry(),
+    path_episode.entry(),
     path_mission.entry(),
     path_soldier_activate.entry(),
     periodic_quest_group.entry(),
