@@ -2979,7 +2979,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Prerequisites",
-      missing: "the achievement entries a unit holds (types 7 and 201) for a check the unit makes: the unit holds no copy of the character's entries, so these types read as not read there, which leaves the visibility of a creature (128 Creature2 rows reach one), a creature's activate and animation state gates (111 rows), and a cast's and an effect's gates undecided, and the spell plan refuses an effect row behind one; the checks of the character itself read the entries it was sent",
+      missing: "the achievement entries a unit holds (types 7 and 201) for a check the unit makes: the unit holds no copy of the character's entries, so these types read as not read there, which leaves the visibility of a creature (128 Creature2 rows reach one), a creature's activate, animation state and animation priority gates (118 Creature2 rows), and a cast's and an effect's gates undecided, and the spell plan refuses an effect row behind one; the checks of the character itself read the entries it was sent",
     ),
     gap.Entry(
       area: "Prerequisites",
