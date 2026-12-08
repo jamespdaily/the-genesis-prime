@@ -41,6 +41,7 @@ import genesis_prime/data/message/unit_position_command.{
 }
 import genesis_prime/data/table/id.{AccountCurrencyTypeId}
 import genesis_prime/data/world/start_place.{type Place}
+import genesis_prime/link/message as link_message
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/address/map_id.{type MapId, MapId}
 import genesis_prime/platform/socket/exchange.{AskGame, AskStore, FromStore} as connection_exchange
@@ -327,8 +328,8 @@ pub fn an_account_currency_line_tells_the_character_and_ends_a_player_not_in_the
       after: 60,
     )
     as "the line asks the store to set account currency 9 to 60 while the connection holds 0"
-  assert support.written_ids(taken) == []
-    as "no frame and no line before the store answers"
+  assert support.written_ids(taken) == [0x01C2]
+    as "opcode.0x1c2: only the line's echo is written before the store answers, no 0x967 and no system line"
   // The command the line makes, run on a session in the world: the connection sends the
   // character `AccountCurrencySet(9, 60)`, asks what the character asks, and waits in `Granting`.
   let assert connection_exchange.Asking(session: waiting, ask:, ..) =
@@ -361,7 +362,7 @@ pub fn an_account_currency_line_tells_the_character_and_ends_a_player_not_in_the
     as "the ask is a Granting of the account form, holding 0"
   // A player not in the world cannot have said the line: that is a bug, and it ends the
   // connection with one error line and no ask.
-  let assert connection_exchange.Done(effects:, ..) =
+  let assert connection_exchange.Done(ended, effects) =
     connection_dev_command.run(
       session: support.session_in(status: connection_state.NotPlaying),
       now:,
@@ -369,7 +370,8 @@ pub fn an_account_currency_line_tells_the_character_and_ends_a_player_not_in_the
       command: set_to_60(),
     )
     as "no player in the world ends the connection"
-  assert list.contains(effects, step.Stop) as "the connection stops"
+  assert list.contains(ended.to_link, link_message.Ended(notice: None))
+    as "the connection tells the link it ended, with no notice to the client"
   assert list.filter_map(effects, fn(effect) {
       case effect {
         step.Log(line) if line.level == step.LogError -> Ok(line.text)

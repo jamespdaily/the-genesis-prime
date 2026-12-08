@@ -1290,8 +1290,8 @@ pub type ItemsAnswer {
     made: List(HeldItem),
     account_currencies: List(HeldAccountCurrency),
   )
-  /// A currency's total is set: `amount` is what the character holds of the request's
-  /// currency after it.
+  /// A currency's total is set: `amount` is what the character (`SetCurrency`) or the account
+  /// (`SetAccountCurrency`) holds of the request's currency after it.
   CurrencySet(amount: Int)
   /// Nothing was saved, for one of three causes the statement cannot tell apart:
   /// a later login raised the character's `session_epoch` past the request's, a

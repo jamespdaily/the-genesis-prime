@@ -90,6 +90,7 @@
 import genesis_prime/character/ability/ability_book_frame
 import genesis_prime/character/ability/ability_points
 import genesis_prime/character/ability/limited_action_set
+import genesis_prime/character/account_currency
 import genesis_prime/character/achievement_earn
 import genesis_prime/character/barrier.{type Release, type Wait, Settled, Wait}
 import genesis_prime/character/character.{type State, State}
@@ -3653,14 +3654,50 @@ fn currency_chosen(
   ])
 }
 
-/// A development command's `!currency account`: the store is asked to set the account's total.
+/// A development command's `!currency account`: the info line, then the store is asked to set
+/// the account's total, with the total the snapshot holds as the fence. The snapshot takes the
+/// new total only from the answer (`grant_answered`).
 fn account_currency_chosen(
   state state: State,
-  rules _rules: Rules,
-  account_currency_type_id _account_currency_type_id: Int,
-  total _total: Int,
+  rules rules: Rules,
+  account_currency_type_id account_currency_type_id: Int,
+  total total: Int,
 ) -> #(State, List(Out)) {
-  #(state, [])
+  let held =
+    account_currency.held(
+      account_currencies: state.account_currencies,
+      account_currency_type_id:,
+    )
+  let kind =
+    character_ask.Granting(grant: dev_command.AccountGrant(
+      account_currency_type_id:,
+      held:,
+    ))
+  let #(state, asked) =
+    asks_store(
+      state:,
+      request: store.Items(store.SetAccountCurrency(
+        account_id: rules.account_id,
+        character_id: state.character_id,
+        session_epoch: state.saves.session_epoch,
+        account_currency_type_id:,
+        held:,
+        after: total,
+      )),
+      kind:,
+    )
+  #(state, [
+    Log(
+      level: LogInfo,
+      text: "dev command !currency account "
+        <> int.to_string(account_currency_type_id)
+        <> " "
+        <> int.to_string(total)
+        <> ": held "
+        <> int.to_string(held),
+    ),
+    ..asked
+  ])
 }
 
 /// A development command's `!settle`: the info line, then the store is asked to settle the
@@ -4335,9 +4372,10 @@ fn sale_answered(
   )
 }
 
-/// The store answered the currency total a development command set: the total the answer holds,
-/// the client's frames and one system line; or the failure logged and one system line with
-/// nothing changed. Any other answer is none a currency set asked for.
+/// The store answered the currency total a development command set, a character's or an
+/// account's: the total the answer holds, the client's frames and one system line; or the
+/// failure logged and one system line with nothing changed. Any other answer is none a
+/// currency set asked for.
 fn grant_answered(
   state state: State,
   rules rules: Rules,
@@ -4345,6 +4383,10 @@ fn grant_answered(
   answer answer: store.ItemsAnswer,
 ) -> #(State, List(Out)) {
   let named = dev_command.named(grant:)
+  let whose = case grant {
+    dev_command.Grant(..) -> "the character's total"
+    dev_command.AccountGrant(..) -> "the account's total"
+  }
   let not_set = fn(level, because) {
     let #(state, written) =
       writing(state:, frames: [
@@ -4367,12 +4409,18 @@ fn grant_answered(
             held:,
             amount:,
           )
-        dev_command.AccountGrant(..) -> #(state, [])
+        dev_command.AccountGrant(account_currency_type_id:, ..) ->
+          account_currency_set_answered(
+            state:,
+            account_currency_type_id:,
+            total: amount,
+          )
       }
     store.ItemsNotSaved ->
       not_set(
         LogWarning,
-        "the character's total is not the one the connection held, or another login holds the character; nothing changed",
+        whose
+          <> " is not the one the connection held, or another login holds the character; nothing changed",
       )
     store.SaveRefused(constraint:) ->
       not_set(
@@ -4394,6 +4442,35 @@ fn grant_answered(
       ),
     ])
   }
+}
+
+/// The account currency `account_currency_type_id` the store set to `total`: the snapshot
+/// holds it, the client is sent the 0x0967 and one system line. The 0x0967 alone moves the
+/// client's total, so no 0xDD goes with it.
+fn account_currency_set_answered(
+  state state: State,
+  account_currency_type_id account_currency_type_id: Int,
+  total total: Int,
+) -> #(State, List(Out)) {
+  let state =
+    State(
+      ..state,
+      account_currencies: account_currency.saved(
+        account_currencies: state.account_currencies,
+        totals: [
+          store.HeldAccountCurrency(account_currency_type_id:, amount: total),
+        ],
+      ),
+    )
+  writing(state:, frames: [
+    account_currency.total_frame(account_currency_type_id:, total:),
+    chat.system_line_frame(
+      text: "account currency "
+      <> int.to_string(account_currency_type_id)
+      <> " is now "
+      <> int.to_string(total),
+    ),
+  ])
 }
 
 /// The character currency `currency_type_id` the store set to `amount`: the total held, the
