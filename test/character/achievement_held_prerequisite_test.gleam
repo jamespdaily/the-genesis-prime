@@ -104,7 +104,7 @@ fn family_asker(
     9019 | 9024 -> achievement_support.dominion(level: 10)
     _ -> achievement_support.exile(level: 10)
   }
-  |> achievement_support.holding(held:)
+  |> achievement_support.holding(tables: fixture_tables.shared(), held:)
 }
 
 const family = [9019, 9022, 9023, 9024]
@@ -120,7 +120,11 @@ fn earn(
     tables: fixture_tables.shared(),
     held:,
     quest_id:,
-    asker: achievement_support.holding(asker, held:),
+    asker: achievement_support.holding(
+      asker,
+      tables: fixture_tables.shared(),
+      held:,
+    ),
     now_unix_ms: achievement_support.now_unix_ms,
   )
 }
@@ -300,25 +304,37 @@ pub fn a_quest_wanting_an_achievement_held_is_refused_unmet_test() -> Nil {
   let dominion = achievement_support.dominion(level: 6)
   assert accept(
       quest_id: 3300,
-      asker: achievement_support.holding(dominion, held: []),
+      asker: achievement_support.holding(
+        dominion,
+        tables: fixture_tables.shared(),
+        held: [],
+      ),
       mask: prerequisite_check,
     )
     == quest.Refused(code: 12)
     as "a character without 1126 is refused by the prerequisite, which is decided and not 'not read'"
   assert accept(
       quest_id: 3300,
-      asker: achievement_support.holding(dominion, held: [
-        achievement_support.ticked(id: 1126, word_a: 1),
-      ]),
+      asker: achievement_support.holding(
+        dominion,
+        tables: fixture_tables.shared(),
+        held: [
+          achievement_support.ticked(id: 1126, word_a: 1),
+        ],
+      ),
       mask: prerequisite_check,
     )
     == quest.Refused(code: 12)
     as "an entry of 1126 with no completion time is refused too"
   assert accept(
       quest_id: 3300,
-      asker: achievement_support.holding(dominion, held: [
-        achievement_support.completed(id: 1126, word_a: 0),
-      ]),
+      asker: achievement_support.holding(
+        dominion,
+        tables: fixture_tables.shared(),
+        held: [
+          achievement_support.completed(id: 1126, word_a: 0),
+        ],
+      ),
       mask: prerequisite_check,
     )
     == quest.Acceptable
@@ -357,7 +373,9 @@ pub fn an_alternate_receiver_gate_decides_test() -> Nil {
         ),
       ]),
     )
-  let holding = fn(asker, held) { achievement_support.holding(asker, held:) }
+  let holding = fn(asker, held) {
+    achievement_support.holding(asker, tables:, held:)
+  }
   assert holds(19_462, holding(base, [])) == Error(quest.PrerequisiteUnmet)
     as "19462 wants Achievement 1523 complete: not held fails"
   assert holds(

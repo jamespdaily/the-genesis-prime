@@ -17,8 +17,8 @@ import genesis_prime/data/message/achievement_entry.{
 }
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/store/store.{type HeldAchievement, HeldAchievement}
+import genesis_prime/shared/player/achievement_book
 import genesis_prime/shared/quest/prerequisite.{Checker, Factions}
-import gleam/dict
 import gleam/list
 import gleam/option.{Some}
 import support/fixture_tables
@@ -219,28 +219,19 @@ fn asker(level level: Int, faction faction: Int) -> Asker {
 }
 
 /// The same asker, whose checker holds these entries as the client's tree holds them after the
-/// 0x00AE list (`opcode.0xae`): these and nothing else, so an Achievement not among them
+/// 0x00AE list (`opcode.0xae`): the view the list makes of them on these tables
+/// (`achievement_book.view`), so an Achievement not among them, with no row or a guild's row,
 /// measures 0.
-pub fn holding(asker asker: Asker, held held: List(HeldAchievement)) -> Asker {
+pub fn holding(
+  asker asker: Asker,
+  tables tables: table_store.Tables,
+  held held: List(HeldAchievement),
+) -> Asker {
   Asker(
     ..asker,
     checker: Checker(
       ..asker.checker,
-      achievements: Some(
-        dict.from_list(
-          list.map(held, fn(entry) {
-            #(
-              entry.achievement_id,
-              AchievementEntry(
-                achievement_id: entry.achievement_id,
-                word_a: entry.word_a,
-                word_b: entry.word_b,
-                completed_filetime: entry.completed_filetime,
-              ),
-            )
-          }),
-        ),
-      ),
+      achievements: Some(achievement_book.view(tables:, held:)),
     ),
   )
 }
