@@ -42,7 +42,8 @@ type Taken {
   ByCharacter(character.Intent)
   /// A 0x025C, which the link reads to the 0x025B inside it.
   Carried(carrier: CreateCharacterCarrier)
-  /// Read by the connection's wire before any intent.
+  /// Read by the connection's wire before any intent, or taken by no owner: a message of the
+  /// client that routing has no row for is logged as unhandled before it is decoded.
   Outside
 }
 
@@ -261,6 +262,9 @@ fn taken(message message: ClientMessage) -> Taken {
     | client_message.RealmSelectStart(..)
     | client_message.ClientWrapper(..)
     | client_message.CreateCharacter(..)
-    | client_message.ChooseRealm(..) -> Outside
+    | client_message.ChooseRealm(..)
+    | client_message.FriendshipAddRequest(..)
+    | client_message.FriendshipRemoveByIdentity(..)
+    | client_message.FriendshipRemoveByName(..) -> Outside
   }
 }
