@@ -21,6 +21,7 @@ import gleam/dynamic/decode
 import gleam/erlang/atom
 import gleam/erlang/port.{type Port}
 import gleam/erlang/process.{type Name, type Pid, type Subject}
+import gleam/int
 import gleam/option.{type Option, None, Some}
 import gleam/otp/factory_supervisor
 import gleam/otp/static_supervisor as supervisor
@@ -660,6 +661,16 @@ pub fn monotonic_ms() -> Int {
 
 @external(erlang, "erlang", "monotonic_time")
 fn monotonic_time(unit: atom.Atom) -> Int
+
+/// Returns once the node's clock has moved `ms` on: a wait on the clock the asks' deadlines and
+/// stop bounds count, with no sleep, which the real-time rule bars from a test.
+pub fn let_pass(ms ms: Int) -> Nil {
+  let until_ms = monotonic_ms() + ms
+  event_wait.until(
+    "the node's clock to move " <> int.to_string(ms) <> " ms on",
+    fn() { monotonic_ms() >= until_ms },
+  )
+}
 
 /// How long, in milliseconds, a limit that a test is not about lasts: an hour,
 /// far beyond any test's deadline (`owned_test.run`), so the test's own

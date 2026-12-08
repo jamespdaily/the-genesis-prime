@@ -14,7 +14,7 @@ import genesis_prime/character/barrier.{
 import genesis_prime/character/character.{State}
 import genesis_prime/character/character_ask
 import genesis_prime/character/character_rule.{
-  type Out, type Rules, Ask, Log, Rules, SaveDone, ToLink, ToUnit,
+  type Out, type Rules, Ask, AskMap, Log, Rules, SaveDone, ToLink, ToUnit,
 }
 import genesis_prime/character/chat/chat
 import genesis_prime/character/chat/dev_command
@@ -46,7 +46,9 @@ import genesis_prime/map/message as map_message
 import genesis_prime/platform/address/map_id.{MapId}
 import genesis_prime/platform/address/unit_address
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
-import genesis_prime/platform/step/step.{ConnectionId, LogDebug, LogWarning}
+import genesis_prime/platform/step/step.{
+  ConnectionId, LogDebug, LogError, LogInfo, LogWarning,
+}
 import genesis_prime/platform/store/store.{AccountId}
 import genesis_prime/shared/chat/chat_channel
 import genesis_prime/shared/chat/chat_tell.{type Line, Line, Said, Speaker}
@@ -1154,6 +1156,90 @@ pub fn a_character_that_holds_no_report_saves_nothing_when_the_unit_is_late_or_e
   let assert [Log(level: LogWarning, ..), SaveDone(then: done)] = outs
     as "a unit that ended before any report: nothing is saved"
   assert done == lost && after.pulling == None
+}
+
+/// A save's answer that comes after the connection noted the stop is read as any answer is: the
+/// rule has no stop input, so the place the store kept ends each save kind the same way. A
+/// `Leaving` and a `Playing` save end with `SaveDone`; a camp's save goes on to the map's leave,
+/// which the shell does not send while stopping, and its `StoppedWaiting` answer ends the host.
+/// A save that changed nothing or that the database refused ends without a retry: completion is
+/// not persistence, and the line says which. No row asks the store again.
+pub fn a_save_answered_after_a_stop_ends_each_kind_cleanly_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let #(entered, rules) = driver.a_player_with(quests: [])
+  let leaving =
+    after_save.Leaving(notice: Some(disconnect_reason.LostUserServer))
+  let leave = character_ask.LeavingMap(then: character_ask.ToCharacterSelect)
+  let ends = fn(then) {
+    case then {
+      after_save.Camped -> #(
+        AskMap(
+          message: map_message.Leave(unit: entered.character.unit),
+          kind: leave,
+        ),
+        Some(leave),
+      )
+      after_save.Playing | after_save.Leaving(..) -> #(SaveDone(then:), None)
+    }
+  }
+  // The answer, and the lines it says: none for a save, a note for nothing changed, a fault for
+  // a refusal. Source: `character_ask.saved`.
+  let answers = [
+    #("a saved place", store.PlaceSaved, []),
+    #("nothing saved", store.NothingSaved, [LogInfo]),
+    #("a refused place", store.PlaceRefused(constraint: "c"), [LogError]),
+  ]
+  let kinds = [
+    #("a periodic save", after_save.Playing),
+    #("an end save", leaving),
+    #("a camp save", after_save.Camped),
+  ]
+  list.each(kinds, fn(kind) {
+    let #(kind_name, then) = kind
+    list.each(answers, fn(row) {
+      let #(answer_name, answer, lines) = row
+      let name = kind_name <> " answered with " <> answer_name
+      let #(after, outs) =
+        driver.steps(
+          state: State(
+            ..entered.character,
+            asking: Some(character_ask.SavingPlace(then:)),
+          ),
+          rules:,
+          messages: [
+            character_message.Answered(
+              outcome: character_ask.Answered(answer: store.ForMove(answer:)),
+            ),
+          ],
+        )
+      let #(ending, asking) = ends(then)
+      let levels =
+        list.filter_map(outs, fn(out) {
+          case out {
+            Log(level:, ..) -> Ok(level)
+            _ -> Error(Nil)
+          }
+        })
+      let rest = list.filter(outs, fn(out) { !is_log(out) })
+      assert levels == lines as { name <> ": the lines the answer says" }
+      assert rest == [ending] as { name <> ": one end, and nothing after it" }
+      assert !list.any(outs, is_ask)
+        as { name <> ": the store is not asked again" }
+      assert after.asking == asking
+        as { name <> ": what the character waits for" }
+      case then {
+        after_save.Camped -> {
+          let #(_, outs) =
+            driver.steps(state: after, rules:, messages: [
+              character_message.Answered(outcome: character_ask.StoppedWaiting),
+            ])
+          assert outs == [character_rule.StopsWaiting]
+            as { name <> ": the stopped leave ends the host" }
+        }
+        after_save.Playing | after_save.Leaving(..) -> Nil
+      }
+    })
+  })
 }
 
 // ---- the ask table ----
