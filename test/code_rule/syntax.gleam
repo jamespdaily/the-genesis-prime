@@ -735,17 +735,35 @@ pub type LetAssert {
 /// `fn` body inside it. A `let assert` is a statement, so it is found in a
 /// statement list only.
 pub fn let_asserts(module: glance.Module) -> List(LetAssert) {
+  list.flat_map(statement_lists(module), let_asserts_of)
+}
+
+/// The span of every `assert` statement (not a `let assert`) in the module's functions,
+/// found in the same statement lists as `let_asserts`.
+pub fn asserts(module: glance.Module) -> List(glance.Span) {
+  list.flat_map(statement_lists(module), fn(statements) {
+    list.filter_map(statements, fn(statement) {
+      case statement {
+        glance.Assert(location:, ..) -> Ok(location)
+        _ -> Error(Nil)
+      }
+    })
+  })
+}
+
+/// Each function's body, then the statement list of each `Block` and `fn` body inside it.
+fn statement_lists(module: glance.Module) -> List(List(Statement)) {
   list.flat_map(module.functions, fn(definition) {
     let body = definition.definition.body
     let nested =
-      list.flat_map(from_statements(body), fn(expression) {
+      list.filter_map(from_statements(body), fn(expression) {
         case expression {
-          glance.Block(statements:, ..) -> let_asserts_of(statements)
-          glance.Fn(body:, ..) -> let_asserts_of(body)
-          _ -> []
+          glance.Block(statements:, ..) -> Ok(statements)
+          glance.Fn(body:, ..) -> Ok(body)
+          _ -> Error(Nil)
         }
       })
-    list.append(let_asserts_of(body), nested)
+    [body, ..nested]
   })
 }
 

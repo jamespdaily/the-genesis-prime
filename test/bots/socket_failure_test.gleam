@@ -69,7 +69,10 @@ pub fn a_raised_failure_decodes_back_to_the_same_value_and_a_bug_panic_does_not_
   use <- owned_test.run(10_000)
   let failures = [
     ConnectFailed(port: 6600, reason: "the connection was refused"),
-    Closed(during: "the game server's hello"),
+    Closed(
+      during: "the game server's hello",
+      reason: "the connection was closed",
+    ),
     SendFailed(during: "a ping", reason: "the socket is closed"),
     Silent(waiting_for: "a pong", wait_ms: 20),
     Refused(during: "the login request", frames_seen: 3),
@@ -125,7 +128,10 @@ pub fn a_server_that_closes_before_its_hello_raises_closed_during_the_hello_test
         limit: socket_read.Open,
       )
     })
-    == Raised(Closed(during: "the game server's hello"))
+    == Raised(Closed(
+      during: "the game server's hello",
+      reason: mug.describe_error(mug.Closed),
+    ))
     as "the game hello"
   let #(listener, port) = frame_peer.listen()
   let _closer =
@@ -141,7 +147,10 @@ pub fn a_server_that_closes_before_its_hello_raises_closed_during_the_hello_test
         limit: socket_read.Open,
       )
     })
-    == Raised(Closed(during: "the auth server to write 1 frame(s)"))
+    == Raised(Closed(
+      during: "the auth server to write 1 frame(s)",
+      reason: mug.describe_error(mug.Closed),
+    ))
     as "the auth read"
 }
 
@@ -196,14 +205,19 @@ pub fn a_read_that_meets_a_close_raises_closed_but_a_wait_for_the_close_ends_nor
     })
     == Raised(Closed(
       during: "frames from the game server that satisfy the test's condition",
+      reason: mug.describe_error(mug.Closed),
     ))
     as "read_until"
   let game = game_the_peer_ended(frame_peer.close)
   // A drain does not wait, so the test first waits until the client's socket has seen the close.
+  // The look takes the close, so the drain's own read meets a socket that is not connected.
   let assert Error(mug.Closed) = socket_read.looking(game.socket)
     as "the peer's close reaches the client's socket"
   assert ended(fn() { game_client.drain(game:, have: <<>>) })
-    == Raised(Closed(during: "the game server's messages, drained"))
+    == Raised(Closed(
+      during: "the game server's messages, drained",
+      reason: mug.describe_error(mug.Enotconn),
+    ))
     as "drain"
   let #(socket, listener) = connected()
   frame_peer.close(frame_peer.accept(listener))
@@ -215,14 +229,18 @@ pub fn a_read_that_meets_a_close_raises_closed_but_a_wait_for_the_close_ends_nor
         limit: socket_read.Open,
       )
     })
-    == Raised(Closed(during: "the auth server to write 1 frame(s)"))
+    == Raised(Closed(
+      during: "the auth server to write 1 frame(s)",
+      reason: mug.describe_error(mug.Closed),
+    ))
     as "login_client.read_frames"
   let game = game_the_peer_ended(frame_peer.close)
   assert ended(fn() { game_client.await_closed(game:) }) == Returned
     as "a wait for the close, and the server closes"
+  // The client's socket does not ask for a reset to be told as one, so it reads a reset as a close.
   let game = game_the_peer_ended(frame_peer.reset)
   assert ended(fn() { game_client.await_closed(game:) }) == Returned
-    as "a wait for the close, and the server resets"
+    as "a wait for the close, and the server resets, which the client reads as a close"
   let #(socket, listener) = connected()
   frame_peer.close(frame_peer.accept(listener))
   assert ended(fn() { login_client.read_until_closed(client: socket) })

@@ -279,3 +279,27 @@ pub fn table_rows_reads_the_first_backticked_cell_and_the_last_cell_of_each_doc_
   assert syntax.table_rows(file:) == [#("Alpha", "one"), #("Beta", "second")]
     as "a row gives its backticked name and its last cell; a header, a rule and a row with no backticked first cell give nothing"
 }
+
+pub fn an_assert_statement_is_found_in_every_statement_list_and_a_let_assert_is_not_test() -> Nil {
+  use <- owned_test.run(5000)
+  use <- unitest.tag("code_rule")
+  let file =
+    planted.file("src/planted.gleam", [
+      "pub fn f(a) {",
+      "  assert a == 1",
+      "  let assert Ok(b) = g(a)",
+      "  fn() {",
+      "    assert b == 2 as \"inner\"",
+      "    b",
+      "  }",
+      "}",
+    ])
+  assert syntax.lines_of(
+      text: file.text,
+      byte_offsets: list.map(syntax.asserts(syntax.parse(file)), fn(span) {
+        span.start
+      }),
+    )
+    == [2, 5]
+    as "an assert is found in a function body and in a fn body, a let assert is not"
+}

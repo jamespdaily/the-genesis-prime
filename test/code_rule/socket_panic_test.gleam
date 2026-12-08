@@ -11,7 +11,7 @@ import unitest
 pub fn no_bot_path_socket_error_is_turned_into_a_text_panic_or_a_match_error_test() -> Nil {
   use <- owned_test.run(10_000)
   use <- unitest.tag("code_rule")
-  // Planted: the breaches are lines 4, 7, 18, 24 and 44; the others are each a case the rule leaves.
+  // Planted: the breaches are lines 4, 7, 18, 24, 44, 48 and 56; the others are each a case the rule leaves.
   let lines = [
     "import bots/socket_read",
     "import mug",
@@ -59,13 +59,25 @@ pub fn no_bot_path_socket_error_is_turned_into_a_text_panic_or_a_match_error_tes
     "    Error(error) -> panic as mug.describe_error(error)",
     "  }",
     "}",
+    "pub fn asserts_a_send(socket) {",
+    "  assert mug.send(socket, <<1>>) == Ok(Nil)",
+    "}",
+    "pub fn asserts_a_protocol_value(frames) {",
+    "  assert frames == [<<1>>]",
+    "}",
+    "pub fn catches_all(socket) {",
+    "  case mug.receive(socket, timeout_milliseconds: 0) {",
+    "    Ok(found) -> found",
+    "    other -> panic as string.inspect(other)",
+    "  }",
+    "}",
   ]
   let clients = ["dev/bots/game_client.gleam", "dev/bots/login_client.gleam"]
   list.each(clients, fn(path) {
     assert planted.lines(socket_panic.breaches(planted.file(path, lines)))
-      == [4, 7, 18, 24, 44]
+      == [4, 7, 18, 24, 44, 48, 56]
       as {
-        "the let asserts of socket calls and the panics of their errors: "
+        "the let asserts and asserts of socket calls and the panics of their errors: "
         <> path
       }
   })

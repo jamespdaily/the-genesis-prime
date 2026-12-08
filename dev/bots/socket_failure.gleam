@@ -9,7 +9,8 @@
 //// ```
 ////
 //// The sites of the two socket clients call `connect_failed`, `sent`, `received` and
-//// `read_failed`, which word the failure; a test or a tool calls `caught` or `decode`.
+//// `read_failed`, which word the failure, or `fail` for a wait they time themselves; a test
+//// or a tool calls `caught` or `decode`.
 
 import bots/socket_read.{type Limit}
 import exception.{type Exception}
@@ -23,14 +24,16 @@ import mug
 pub type Failure {
   /// The connect to `port` on this machine failed for `reason`.
   ConnectFailed(port: Int, reason: String)
-  /// The connection ended while the client was `during` something.
-  Closed(during: String)
+  /// A read ended while the client was `during` something, for `reason`: the connection
+  /// closed, was reset, or the read itself failed.
+  Closed(during: String, reason: String)
   /// A send failed for `reason` while the client was `during` it.
   SendFailed(during: String, reason: String)
   /// The server wrote nothing within `wait_ms` while the client waited for `waiting_for`.
   Silent(waiting_for: String, wait_ms: Int)
   /// The server refused the client while it was `during` something, after `frames_seen`
-  /// frames.
+  /// frames. No site raises it: the login flow has no check of the server's refusal, so a
+  /// refused login crashes at the first value it lacks.
   Refused(during: String, frames_seen: Int)
 }
 
@@ -76,8 +79,8 @@ pub fn received(
 }
 
 /// Raises the failure of a read that gave `error` while the client was waiting for
-/// `waiting_for`: `Silent` for a wait that ran out within a `Within` bound, and `Closed` for
-/// any other end of the connection.
+/// `waiting_for`: `Silent` for a wait that ran out within a `Within` bound, and `Closed`, with
+/// the error's own words, for any other error.
 pub fn read_failed(
   error error: mug.Error,
   waiting_for waiting_for: String,
@@ -87,7 +90,7 @@ pub fn read_failed(
     socket_read.Within(wait_ms:) if error == mug.Timeout ->
       fail(Silent(waiting_for:, wait_ms:))
     socket_read.Within(_) | socket_read.Open ->
-      fail(Closed(during: waiting_for))
+      fail(Closed(during: waiting_for, reason: mug.describe_error(error)))
   }
 }
 
@@ -111,7 +114,8 @@ fn tagged() -> Decoder(Failure) {
   use tag <- decode.field(0, atom.decoder())
   case atom.to_string(tag) {
     "socket_failure" -> decode.field(1, failure(), decode.success)
-    _ -> decode.failure(Closed(during: ""), "a socket_failure tuple")
+    _ ->
+      decode.failure(Closed(during: "", reason: ""), "a socket_failure tuple")
   }
 }
 
@@ -127,7 +131,8 @@ fn failure() -> Decoder(Failure) {
     }
     "closed" -> {
       use during <- decode.field(1, decode.string)
-      decode.success(Closed(during:))
+      use reason <- decode.field(2, decode.string)
+      decode.success(Closed(during:, reason:))
     }
     "send_failed" -> {
       use during <- decode.field(1, decode.string)
@@ -144,6 +149,7 @@ fn failure() -> Decoder(Failure) {
       use frames_seen <- decode.field(2, decode.int)
       decode.success(Refused(during:, frames_seen:))
     }
-    _ -> decode.failure(Closed(during: ""), "a socket failure variant")
+    _ ->
+      decode.failure(Closed(during: "", reason: ""), "a socket failure variant")
   }
 }

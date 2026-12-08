@@ -841,8 +841,9 @@ const satisfying_frames =
 
 /// Reads game messages, waiting on the server and never for a fixed time, until the
 /// frames read so far satisfy `found`, and gives all of them in order with the bytes
-/// kept; a connection that ends raises `socket_failure.Closed`. The wait has no limit of its own
-/// (`open_wait`): a message that never comes keeps the test waiting past its deadline, which warns.
+/// kept; a connection that ends raises `socket_failure.Closed`. An open game's wait has no limit
+/// of its own (`open_wait`): a message that never comes keeps the test waiting past its deadline,
+/// which warns; a game with a bound raises `socket_failure.Silent`.
 pub fn read_until(
   game game: Game,
   have have: BitArray,
@@ -1084,9 +1085,9 @@ fn next_outer(game game: Game, have have: BitArray) -> #(Frame, BitArray) {
 }
 
 /// Reads `count` messages as the server wrote them, keeping the bytes beyond
-/// them. The wait has no limit of its own: a connection that ends stops the
-/// test, and a message that never comes keeps it waiting past its deadline,
-/// which warns.
+/// them. An open game's wait has no limit of its own: a connection that ends stops the
+/// test, and a message that never comes keeps it waiting past its deadline, which warns; a
+/// game with a bound raises `socket_failure.Silent`.
 fn outers_kept(
   game game: Game,
   have have: BitArray,

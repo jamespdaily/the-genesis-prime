@@ -4,9 +4,9 @@
 //// tells from a bug in the bot.
 ////
 //// ```
-//// a file of the two ─▶ each `let assert` holding a socket call ─▶ a breach at the `let`
-////                  └─▶ each `panic` in the `Error` clause of a   ─▶ a breach at the `panic`
-////                      `case` on a socket call
+//// a file of the two ─▶ each `let assert` or `assert` holding a socket call ─▶ a breach at it
+////                  └─▶ each `panic` in an `Error` or catch-all clause of a ─▶ a breach at the
+////                      `case` on a socket call                                 `panic`
 //// ```
 ////
 //// A socket call is `mug.connect`, `send`, `receive` or `receive_exact`, `socket_read`'s
@@ -14,7 +14,9 @@
 //// `poll` and `poll_open`; a call inside a closure given to one (`frame_reader.read`'s `next`)
 //// is held by the statement that holds the closure.
 //// What the rule does not read: a `panic` in an `Ok` clause (a message the test does not
-//// read is data, not a socket failure), a `let assert` of a protocol value, and any other file.
+//// read is data, not a socket failure), a `let assert` or `assert` of a protocol value, a socket result
+//// bound to a name before it is matched or asserted, a local helper other than `poll` and
+//// `poll_open` that returns a socket error, and any other file.
 
 import code_rule/source.{type Breach, type SourceFile, Breach}
 import code_rule/syntax
@@ -25,8 +27,9 @@ import gleam/list
 
 const clients = ["dev/bots/game_client.gleam", "dev/bots/login_client.gleam"]
 
-/// Each `let assert` that holds a socket call, and each `panic` in the `Error` clause of a
-/// `case` on a socket call, in one of the two clients; a file elsewhere has none.
+/// Each `let assert` and `assert` that holds a socket call, and each `panic` in an `Error` or
+/// catch-all clause of a `case` on a socket call, in one of the two clients; a file elsewhere
+/// has none.
 pub fn breaches(file: SourceFile) -> List(Breach) {
   use <- bool.guard(when: !list.contains(clients, file.path), return: [])
   let module = syntax.parse(file)
@@ -79,7 +82,15 @@ pub fn breaches(file: SourceFile) -> List(Breach) {
       holds(glance.Span(statement.start, statement.end))
     })
     |> list.map(fn(statement) { statement.start })
-  [asserts, list.filter(panics, in_error) |> list.map(fn(span) { span.start })]
+  let bare_asserts =
+    syntax.asserts(module)
+    |> list.filter(holds)
+    |> list.map(fn(span) { span.start })
+  [
+    asserts,
+    bare_asserts,
+    list.filter(panics, in_error) |> list.map(fn(span) { span.start }),
+  ]
   |> list.flatten
   |> fn(offsets) { syntax.lines_of(text: file.text, byte_offsets: offsets) }
   |> list.sort(int.compare)
@@ -100,7 +111,9 @@ fn local_calls(module: glance.Module) -> List(Int) {
 fn reads_error(clause: glance.Clause) -> Bool {
   list.any(list.flatten(clause.patterns), fn(pattern) {
     case pattern {
-      glance.PatternVariant(constructor: "Error", ..) -> True
+      glance.PatternVariant(constructor: "Error", ..)
+      | glance.PatternDiscard(..)
+      | glance.PatternVariable(..) -> True
       _ -> False
     }
   })
