@@ -802,6 +802,7 @@ fn select_answered(
     | step.Answer(FromStore(store.ForTradeskills(..)))
     | step.Answer(FromStore(store.ForAchievements(..)))
     | step.Answer(FromStore(store.ForBind(..)))
+    | step.Answer(FromStore(store.ForFriendships(..)))
     | step.Answer(FromStore(store.ForInfo(..)))
     | step.Answer(FromStore(store.ForResidence(..))) ->
       select_taken(state:, holder:, taken: Error(Nil))
