@@ -1,6 +1,8 @@
-//// The two messages that give the client its path log at world entry: 0x6B5, one path
-//// episode and the progress of its missions, and 0x6BF, which episode is current.
-//// Expected values come from these places.
+//// The three messages that give the client its path log at world entry: 0x6B4, which drops
+//// every episode it holds, 0x6B5, one path episode and the progress of its missions, and 0x6BF,
+//// which episode is current. Expected values come from these places.
+//// - `opcode.0x6b4`: registered with record size 1 and the reader ReadEmptyBody, so the body is
+////   empty and a byte after it is refused.
 //// - `opcode.0x6b5`, reader `0x14008d770`: the episode in 14 bits (PathEpisode.ID), a mission
 ////   count in 16 bits, then for each mission the mission in 15 bits (PathMission.ID), completed in
 ////   1 bit and two 32-bit progress values. The bit stream puts each field from the lowest bit up
@@ -13,6 +15,7 @@
 //// and not a run of the client's reader over a body.
 
 import genesis_prime/data/message/bit_stream
+import genesis_prime/data/message/path_clear.{PathClear}
 import genesis_prime/data/message/path_current_episode.{PathCurrentEpisode}
 import genesis_prime/data/message/path_episode_progress.{PathEpisodeProgress}
 import genesis_prime/data/message/path_mission_progress.{PathMissionProgress}
@@ -245,4 +248,19 @@ pub fn path_current_episode_round_trips_test() -> Nil {
     )),
   )
     as "the unused value 32768 needs 16 bits"
+}
+
+pub fn path_clear_message_has_an_empty_body_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // The body is empty (`opcode.0x6b4`, ReadEmptyBody): the value is bare and writes no byte.
+  message_support.assert_codec(
+    name: "0x6B4 with its empty body",
+    body: <<>>,
+    value: PathClear,
+    encode: path_clear.encode,
+    decode: path_clear.decode,
+  )
+  // The client's empty-body reader refuses a byte after it, so the codec does too.
+  assert path_clear.decode(<<0>>) == Error(bit_stream.TrailingBytes(1))
+    as "one byte after the empty body is refused"
 }
