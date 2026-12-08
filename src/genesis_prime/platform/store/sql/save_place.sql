@@ -5,6 +5,9 @@
 -- its own); the same write sets `last_saved_at` to $22, the time of the save in
 -- Unix milliseconds that the caller gives (its recorded clock, never the
 -- database's), which load_character.sql answers back to the millisecond. The
+-- experience on the four paths is $23 (Soldier), $24 (Settler), $25 (Scientist) and
+-- $26 (Explorer), bigint so that a value outside the column's check is refused by the
+-- check, not wrapped by the driver (migration 0076). The
 -- time is added to the epoch as a text interval, so it is whole-number arithmetic
 -- with no float. The health is $13 when $14 is true, and NULL (nothing saved: the
 -- next entry is alive at full health) when it is false, since
@@ -78,6 +81,10 @@ with saved as (
     experience = $15::int,
     level = $16::int,
     rest_experience = $21::int,
+    soldier_experience = $23::bigint,
+    settler_experience = $24::bigint,
+    scientist_experience = $25::bigint,
+    explorer_experience = $26::bigint,
     last_saved_at = 'epoch'::timestamptz + ($22::bigint::text || ' milliseconds')::interval
   where character_id = $1 and account_id = $2 and session_epoch = $3
     and save_sequence < $12

@@ -140,6 +140,22 @@ const character_experience_is_not_negative =
 const character_rest_experience_is_not_negative =
   "character_rest_experience_is_not_negative"
 
+/// The table's checks that a saved experience on a path is from 0 to 2,147,483,647, one
+/// for each path (migration 0076). The columns hold more than the driver sends as
+/// one 32-bit number, so a value outside the range reaches its check and a save it
+/// refuses answers `PlaceRefused` with the check's name.
+const character_soldier_experience_is_in_range =
+  "character_soldier_experience_is_in_range"
+
+const character_settler_experience_is_in_range =
+  "character_settler_experience_is_in_range"
+
+const character_scientist_experience_is_in_range =
+  "character_scientist_experience_is_in_range"
+
+const character_explorer_experience_is_in_range =
+  "character_explorer_experience_is_in_range"
+
 /// The checks of the character_quest table (migrations 0021, 0026, 0028 and 0052), one for each limit of
 /// the client's a quest row can break. A save one of them refuses answers
 /// `QuestLogRefused` with the check's own name. The table's primary key and its
@@ -244,6 +260,10 @@ pub fn mapped_constraints() -> List(String) {
     character_health_is_not_negative,
     character_experience_is_not_negative,
     character_rest_experience_is_not_negative,
+    character_soldier_experience_is_in_range,
+    character_settler_experience_is_in_range,
+    character_scientist_experience_is_in_range,
+    character_explorer_experience_is_in_range,
     character_schematic_id_is_positive,
     character_tradeskill_id_is_positive,
     character_tradeskill_experience_in_range,
@@ -1857,7 +1877,7 @@ fn save_place(
     health:,
     experience:,
     rest_experience:,
-    path_experience: _,
+    path_experience:,
     level:,
     quests:,
     action_sets:,
@@ -1911,6 +1931,10 @@ fn save_place(
     }),
     rest_experience,
     saved_at_unix_ms,
+    path_experience.soldier,
+    path_experience.settler,
+    path_experience.scientist,
+    path_experience.explorer,
   )
 }
 
@@ -2207,10 +2231,10 @@ fn load_character(
         },
         rest_experience: row.rest_experience,
         path_experience: store.PathExperience(
-          soldier: 0,
-          settler: 0,
-          scientist: 0,
-          explorer: 0,
+          soldier: row.soldier_experience,
+          settler: row.settler_experience,
+          scientist: row.scientist_experience,
+          explorer: row.explorer_experience,
         ),
         saved_at_unix_ms: row.saved_at_unix_ms,
       )

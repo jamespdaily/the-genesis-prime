@@ -39,6 +39,10 @@ select
   experience,
   bind_point_id,
   rest_experience,
+  soldier_experience,
+  settler_experience,
+  scientist_experience,
+  explorer_experience,
   floor(extract(epoch from last_saved_at) * 1000)::bigint
     as last_saved_at_unix_ms
 from character

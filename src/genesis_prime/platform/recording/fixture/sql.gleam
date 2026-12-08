@@ -292,6 +292,10 @@ pub type CharactersOfAccountsNamedRow {
     experience: Option(Int),
     bind_point_id: Int,
     rest_experience: Int,
+    soldier_experience: Int,
+    settler_experience: Int,
+    scientist_experience: Int,
+    explorer_experience: Int,
     last_saved_at_unix_ms: Int,
   )
 }
@@ -345,7 +349,11 @@ pub fn characters_of_accounts_named(
     use experience <- decode.field(24, decode.optional(decode.int))
     use bind_point_id <- decode.field(25, decode.int)
     use rest_experience <- decode.field(26, decode.int)
-    use last_saved_at_unix_ms <- decode.field(27, decode.int)
+    use soldier_experience <- decode.field(27, decode.int)
+    use settler_experience <- decode.field(28, decode.int)
+    use scientist_experience <- decode.field(29, decode.int)
+    use explorer_experience <- decode.field(30, decode.int)
+    use last_saved_at_unix_ms <- decode.field(31, decode.int)
     decode.success(CharactersOfAccountsNamedRow(
       character_id:,
       account_id:,
@@ -374,6 +382,10 @@ pub fn characters_of_accounts_named(
       experience:,
       bind_point_id:,
       rest_experience:,
+      soldier_experience:,
+      settler_experience:,
+      scientist_experience:,
+      explorer_experience:,
       last_saved_at_unix_ms:,
     ))
   }
@@ -419,6 +431,10 @@ select
   experience,
   bind_point_id,
   rest_experience,
+  soldier_experience,
+  settler_experience,
+  scientist_experience,
+  explorer_experience,
   floor(extract(epoch from last_saved_at) * 1000)::bigint
     as last_saved_at_unix_ms
 from character
