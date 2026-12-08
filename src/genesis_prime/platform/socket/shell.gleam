@@ -50,6 +50,7 @@
 //// - A timer fires once by reference through the script's scheduler; a stale firing is dropped;
 ////   an id already running or negative (the shell's own) ends the connection.
 
+import genesis_prime/data/gap
 import genesis_prime/platform/recording/recorder.{type WriteError}
 import genesis_prime/platform/recording/wire_recording.{type Side}
 import genesis_prime/platform/recording/writer.{type Records, type Writer}
@@ -1236,7 +1237,9 @@ fn cancel_timer(
 
 /// What the shell does after a step's effects. A step that ends in an ask
 /// when a stop arrived during an earlier ask gets `Answered(_, StoppedWaiting)`
-/// at once, with no call to the directory.
+/// at once, with no call to the directory. That leaves undone each later ask of a chain
+/// once the stop is noted, such as the map's leave after a camp's save: only the ask that
+/// was out when the stop came is waited for (`gaps`).
 fn finish(
   connection connection: Connection(settings, state, message, answer, request),
   running running: Running(state, request),
@@ -1620,6 +1623,16 @@ fn peer(socket: ClientSocket) -> step.Peer
 
 @external(erlang, "genesis_prime_connection_shell_ffi", "read_once")
 fn read_once(socket: ClientSocket) -> Result(Nil, ArmFailure)
+
+/// What the shell leaves undone, for the coverage measure.
+pub fn gaps() -> List(gap.Entry) {
+  [
+    gap.Entry(
+      area: "Server stop",
+      missing: "a later ask of a chain once the stop is noted: a step that ends in an ask after the stop gets no call to the directory, so the map's leave after a camp's save is not asked and only the ask that was out when the stop came is waited for",
+    ),
+  ]
+}
 
 /// The input the rule takes for a failed arm: a close the peer made while the
 /// socket was armed is a `PeerClosed`, as if the shell had taken its message.

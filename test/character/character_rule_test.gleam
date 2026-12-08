@@ -1414,6 +1414,12 @@ pub fn each_character_ask_ends_by_its_row_for_each_outcome_test() -> Nil {
       text: "the place was not saved: " <> why,
     )
   }
+  let unknown = fn(why) {
+    character_ask.WarnsAndGoesOn(
+      level: LogWarning,
+      text: "whether the place was saved is unknown: " <> why,
+    )
+  }
   let leaving =
     after_save.Leaving(notice: Some(disconnect_reason.LostUserServer))
   // kind, outcome, what the ask does next. Source: Design 4.8, 4.9; the failure table of
@@ -1498,10 +1504,10 @@ pub fn each_character_ask_ends_by_its_row_for_each_outcome_test() -> Nil {
       warns("the store is unavailable"),
     ),
     #(
-      "a save with no answer in time goes on",
+      "a save with no answer in time goes on, and says it may have been kept",
       saving(after_save.Playing),
       character_ask.NoAnswerInTime,
-      warns("the store gave no answer in time"),
+      unknown("the store gave no answer in time"),
     ),
     #(
       "a save whose store was not running goes on",
