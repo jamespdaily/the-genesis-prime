@@ -352,11 +352,10 @@ pub fn with_facers_resolved(
   unit_id unit_id: Int,
   now_ms now_ms: Int,
 ) -> State {
-  with_creatures_resolved(
-    entered:,
-    unit_ids: facers.facing(facers: entered.facers, unit_id:),
-    now_ms:,
-  )
+  case facers.facing(facers: entered.facers, unit_id:) {
+    [] -> entered
+    unit_ids -> with_creatures_resolved(entered:, unit_ids:, now_ms:)
+  }
 }
 
 /// The unit with the picture changed by `change` at the unit `unit_id`, and the index of the

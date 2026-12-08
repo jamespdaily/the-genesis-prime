@@ -423,6 +423,14 @@ pub fn a_move_resolves_the_creatures_that_face_the_mover_only_test() -> Nil {
       creatures: scene_creatures,
     )
   })
+  // A mover that no creature faces has nothing to resolve: the state comes back as it was. (Gleam's
+  // `==` compares by structure, so a copy of the state passes too; this row pins the result, and
+  // `with_facers_resolved` returns the state it was given.)
+  list.each([11, 99], fn(unit_id) {
+    assert unit_state.with_facers_resolved(entered: before, unit_id:, now_ms: 0)
+      == before
+      as "a move of a unit that no creature faces leaves the state equal to what it was"
+  })
 }
 
 pub fn a_creature_news_resolves_that_creature_test() -> Nil {
