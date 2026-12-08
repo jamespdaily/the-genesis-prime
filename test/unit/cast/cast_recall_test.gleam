@@ -520,10 +520,12 @@ pub fn a_second_house_press_inside_1200000_ms_is_refused_while_the_bind_press_is
   let house_went = went_after(RecallHouse)
   let #(_, house_again) = again(house_went, RecallHouse, go_ms + 1)
   assert_refused(house_again, "a second house press 1 ms after the go")
-  let #(_, house_late) = again(house_went, RecallHouse, go_ms + 1_199_999)
+  // The last 500 ms of a cooldown are the queue window (`cast_state.queue_window_ms`), in which
+  // a press is held, not refused for the group: 501 ms before the end is the last refusal for it.
+  let #(_, house_late) = again(house_went, RecallHouse, go_ms + 1_199_499)
   assert_refused(
     house_late,
-    "a second house press 1 ms before the cooldown's end",
+    "a second house press 501 ms before the cooldown's end",
   )
   let #(_, bind_during_house) = again(house_went, RecallBind, go_ms + 1)
   assert_starts(bind_during_house, "a bind press while the house cooldown runs")

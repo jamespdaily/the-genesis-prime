@@ -124,6 +124,7 @@ import genesis_prime/character/quest/quest_log
 import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/character/quest/tutorial.{type Chain}
 import genesis_prime/character/reputation_standing
+import genesis_prime/character/residence/residence_map
 import genesis_prime/character/residence/skyplot_property
 import genesis_prime/character/reward/good_contract
 import genesis_prime/character/tradeskill/schematic_book
@@ -155,6 +156,7 @@ import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/data/world/target_group
 import genesis_prime/link/message as link_message
 import genesis_prime/map/message as map_message
+import genesis_prime/platform/address/map_id.{type MapId}
 import genesis_prime/platform/address/unit_address
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{
@@ -432,10 +434,10 @@ fn taken(
         False -> dropped(state:, what: "a bind")
         True -> bind_taken(state:, rules:, bind_point_id:)
       }
-    character_message.Recall(from:, action:, health:, alive:, ..) ->
+    character_message.Recall(from:, action:, health:, alive:, map:) ->
       case from == state.unit {
         False -> dropped(state:, what: "a recall")
-        True -> recall_taken(state:, rules:, action:, health:, alive:)
+        True -> recall_taken(state:, rules:, action:, health:, alive:, map:)
       }
     character_message.Credited(credited:) ->
       gained(state:, rules:, credited:, told: None)
@@ -617,22 +619,29 @@ fn move_taken(
   }
 }
 
-/// The unit ran a recall cast out (`opcode.0x831`, the Stuck window's buttons). The bind recall
-/// (1) moves a living player who holds a bind point to its bind place with the health it has;
-/// with no bind point held the client's own window offers no such button (`Stuck.lua:66`), so
-/// the go is logged and moves nobody. The press of this window does not read the unit's
-/// `bind_held` (the Recall frame's press does, `press.ability_at`), so a client that sends the
-/// bind press with no bind point still runs the cast before this refusal. The dead are refused the bind and house recalls and
-/// allowed the death recall: a marked server guess, because Spell4Conditions 19 (mask 224) has
-/// no dead bit. The house and death recalls move nobody: their effects (Spell4Effects types 22
-/// and 130) are not built, and the cast rule refuses their press, so none starts a cast. An
-/// action the client never sends has been refused by the cast rule.
+/// The unit ran a recall cast out (`opcode.0x831`, the Stuck window's buttons), from the map
+/// `map`. The bind recall (1) moves a living player who holds a bind point to its bind place
+/// with the health it has; with no bind point held the client's own window offers no such button
+/// (`Stuck.lua:66`), so the go is logged and moves nobody. The press of this window does not
+/// read the unit's `bind_held` (the Recall frame's press does, `press.ability_at`), so a client
+/// that sends the bind press with no bind point still runs the cast before this refusal. The
+/// house recall (2) moves a living residence owner to the Skyplot's entry place with the health
+/// it has, into the map of their residence (`residence_map.go_outcome`, as a `!go` to that
+/// place). An owner already in their own instance is moved nobody and the go is logged at info,
+/// and a player who holds no residence is moved nobody and the go is logged as a warning, since
+/// the window offers the button to an owner only (`Stuck.lua:71`): both are marked server
+/// guesses, because the client's tables name no effect for a press there. The dead are refused
+/// the bind and house recalls and allowed the death recall: a marked server guess, because
+/// Spell4Conditions 19 (mask 224) has no dead bit. The death recall moves nobody: its effect
+/// (Spell4Effects type 130) is not built, and the cast rule refuses its press, so none starts a
+/// cast. An action the client never sends has been refused by the cast rule.
 fn recall_taken(
   state state: State,
   rules rules: Rules,
   action action: RecallAction,
   health health: Int,
   alive alive: Bool,
+  map map: MapId,
 ) -> #(State, List(Out)) {
   let refused = fn(text) { #(state, [Log(level: LogWarning, text:)]) }
   case action {
@@ -662,14 +671,37 @@ fn recall_taken(
             ),
           )
       }
-    recall_action.RecallHouse ->
-      case alive {
-        False -> refused("a house recall was refused: the player is dead")
-        True ->
-          refused(
-            "a house recall moved nobody: its HousingTeleport effect (Spell4Effects type 22) is not built",
+    recall_action.RecallHouse -> {
+      let entry = skyplot_property.skyplot(tables: rules.tables).entry
+      case
+        alive,
+        residence_map.go_outcome(
+          current: map,
+          place: entry,
+          residence: state.residence,
+        )
+      {
+        False, _ -> refused("a house recall was refused: the player is dead")
+        True, residence_map.Refused ->
+          refused("a house recall was refused: the player holds no residence")
+        True, residence_map.Stays -> #(state, [
+          Log(
+            level: LogInfo,
+            text: "a house recall moved nobody: the player is already in its own instance of the Skyplot",
+          ),
+        ])
+        True, residence_map.Leaves ->
+          move_taken(
+            state:,
+            move: character_message.Move(
+              place: entry,
+              health: Some(health),
+              told: None,
+              kind: character_message.Ordered,
+            ),
           )
       }
+    }
     recall_action.RecallDeath ->
       refused(
         "a death recall moved nobody: its SupportStuck effect (Spell4Effects type 130) is not built",
