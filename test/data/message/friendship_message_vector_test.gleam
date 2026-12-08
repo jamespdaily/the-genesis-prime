@@ -53,7 +53,7 @@ import gleam/string
 import qcheck
 import simplifile
 import support/fact_file
-import support/message_support.{basic_units, wide_text_bits}
+import support/message_support
 import tools/coverage/fact_record
 import tools/message_schema
 import tools/owned_test
@@ -99,7 +99,7 @@ fn entry_bits(
 ) -> List(#(Int, Int)) {
   list.flatten([
     [#(64, friendship_id), #(14, realm_id), #(64, character_id)],
-    wide_text_bits(units: basic_units(note)),
+    message_support.wide_text_bits(units: message_support.basic_units(note)),
     [#(4, friendship_type)],
   ])
 }
@@ -300,10 +300,14 @@ fn add_request_bits(
   note note: String,
 ) -> List(#(Int, Int)) {
   list.flatten([
-    wide_text_bits(units: basic_units(target_name)),
-    wide_text_bits(units: basic_units(realm_name)),
+    message_support.wide_text_bits(units: message_support.basic_units(
+      target_name,
+    )),
+    message_support.wide_text_bits(units: message_support.basic_units(
+      realm_name,
+    )),
     [#(4, friendship_type)],
-    wide_text_bits(units: basic_units(note)),
+    message_support.wide_text_bits(units: message_support.basic_units(note)),
   ])
 }
 
@@ -429,8 +433,10 @@ pub fn friendship_remove_by_name_matches_the_clients_reader_test() -> Nil {
   let body = fn(name: String, realm_name: String, friendship_type: Int) {
     message_support.packed(
       list.flatten([
-        wide_text_bits(units: basic_units(name)),
-        wide_text_bits(units: basic_units(realm_name)),
+        message_support.wide_text_bits(units: message_support.basic_units(name)),
+        message_support.wide_text_bits(units: message_support.basic_units(
+          realm_name,
+        )),
         [#(4, friendship_type)],
       ]),
     )
@@ -551,7 +557,10 @@ pub fn friendship_result_matches_the_clients_reader_test() -> Nil {
   // (0x14009c290, `opcode.0x3c4`) in its order: the name (a wide text), then the result in 6 bits.
   let body = fn(name: String, result: Int) {
     message_support.packed(
-      list.flatten([wide_text_bits(units: basic_units(name)), [#(6, result)]]),
+      list.flatten([
+        message_support.wide_text_bits(units: message_support.basic_units(name)),
+        [#(6, result)],
+      ]),
     )
   }
   // Every result of 0 to 63 is one the 6 bits hold.
@@ -613,10 +622,12 @@ pub fn friendship_texts_keep_non_ascii_and_the_empty_text_test() -> Nil {
     name: "0x3b4 with texts that are not ASCII",
     body: message_support.packed(
       list.flatten([
-        wide_text_bits(units: basic_units("Zoë")),
-        wide_text_bits(units: smile_units),
+        message_support.wide_text_bits(units: message_support.basic_units("Zoë")),
+        message_support.wide_text_bits(units: smile_units),
         [#(4, 1)],
-        wide_text_bits(units: basic_units("友達 Ünal")),
+        message_support.wide_text_bits(units: message_support.basic_units(
+          "友達 Ünal",
+        )),
       ]),
     ),
     value: FriendshipAddRequest(
@@ -632,10 +643,10 @@ pub fn friendship_texts_keep_non_ascii_and_the_empty_text_test() -> Nil {
     name: "0x3b4 with the empty text in each of its three texts",
     body: message_support.packed(
       list.flatten([
-        wide_text_bits(units: []),
-        wide_text_bits(units: []),
+        message_support.wide_text_bits(units: []),
+        message_support.wide_text_bits(units: []),
         [#(4, 0)],
-        wide_text_bits(units: []),
+        message_support.wide_text_bits(units: []),
       ]),
     ),
     value: FriendshipAddRequest(
@@ -653,10 +664,12 @@ pub fn friendship_texts_keep_non_ascii_and_the_empty_text_test() -> Nil {
     name: "0x3b4 with a note of 128 units that are not ASCII",
     body: message_support.packed(
       list.flatten([
-        wide_text_bits(units: basic_units("A")),
-        wide_text_bits(units: basic_units("B")),
+        message_support.wide_text_bits(units: message_support.basic_units("A")),
+        message_support.wide_text_bits(units: message_support.basic_units("B")),
         [#(4, 2)],
-        wide_text_bits(units: basic_units(long_note)),
+        message_support.wide_text_bits(units: message_support.basic_units(
+          long_note,
+        )),
       ]),
     ),
     value: FriendshipAddRequest(
@@ -671,7 +684,12 @@ pub fn friendship_texts_keep_non_ascii_and_the_empty_text_test() -> Nil {
   message_support.assert_codec(
     name: "0x3c4 with a name that is not ASCII",
     body: message_support.packed(
-      list.flatten([wide_text_bits(units: basic_units("Zoë 友達")), [#(6, 9)]]),
+      list.flatten([
+        message_support.wide_text_bits(units: message_support.basic_units(
+          "Zoë 友達",
+        )),
+        [#(6, 9)],
+      ]),
     ),
     value: FriendshipResult(name: "Zoë 友達", result: 9),
     encode: friendship_result.encode,
@@ -680,7 +698,10 @@ pub fn friendship_texts_keep_non_ascii_and_the_empty_text_test() -> Nil {
   message_support.assert_codec(
     name: "0x3c4 with a name of a pair of units",
     body: message_support.packed(
-      list.flatten([wide_text_bits(units: smile_units), [#(6, 63)]]),
+      list.flatten([
+        message_support.wide_text_bits(units: smile_units),
+        [#(6, 63)],
+      ]),
     ),
     value: FriendshipResult(name: smile, result: 63),
     encode: friendship_result.encode,
@@ -689,7 +710,7 @@ pub fn friendship_texts_keep_non_ascii_and_the_empty_text_test() -> Nil {
   message_support.assert_codec(
     name: "0x3c4 with the empty name",
     body: message_support.packed(
-      list.flatten([wide_text_bits(units: []), [#(6, 0)]]),
+      list.flatten([message_support.wide_text_bits(units: []), [#(6, 0)]]),
     ),
     value: FriendshipResult(name: "", result: 0),
     encode: friendship_result.encode,

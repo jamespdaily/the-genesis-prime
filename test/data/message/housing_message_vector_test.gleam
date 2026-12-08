@@ -42,7 +42,7 @@ import gleam/int
 import gleam/list
 import gleam/string
 import qcheck
-import support/message_support.{basic_units, wide_text_bits}
+import support/message_support
 import support/number_support
 import tools/owned_test
 
@@ -82,6 +82,11 @@ fn block(count count: Int, base base: Int) -> BitArray {
     <<byte>>
   })
   |> bit_array.concat
+}
+
+/// `count` bytes of zero.
+fn zero_bytes(count count: Int) -> BitArray {
+  <<0:size({ count * 8 })>>
 }
 
 /// The bytes of a body of `bits` bits of zero, rounded up to a whole byte.
@@ -268,7 +273,7 @@ fn empty_residence() -> HousingResidence {
     field_18: 0,
     field_19: 0,
     field_20: 0,
-    field_21: block(count: 0, base: 0),
+    field_21: zero_bytes(count: 64),
     remove: 0,
   )
 }
@@ -289,7 +294,7 @@ fn residence_bits_with(
       #(14, residence.residence_type),
       #(32, residence.tile),
     ],
-    wide_text_bits(units: name_units),
+    message_support.wide_text_bits(units: name_units),
     [
       #(32, residence.property_info_id),
       #(32, residence.field_10),
@@ -312,7 +317,10 @@ fn residence_bits_with(
 /// The widths of the client's reader for one residence whose name has no character above the
 /// basic plane.
 fn residence_bits(residence residence: HousingResidence) -> List(#(Int, Int)) {
-  residence_bits_with(residence:, name_units: basic_units(residence.name))
+  residence_bits_with(
+    residence:,
+    name_units: message_support.basic_units(residence.name),
+  )
 }
 
 pub fn housing_residences_matches_the_clients_reader_test() -> Nil {
@@ -667,8 +675,8 @@ fn empty_plot() -> HousingPlot {
     plug_item_id: 0,
     plug_facing: 0,
     plot_info_id: 0,
-    field_5: block(count: 0, base: 0),
-    field_6: block(count: 0, base: 0),
+    field_5: zero_bytes(count: 20),
+    field_6: zero_bytes(count: 20),
     upkeep_charges: 0,
     upkeep_time: 0,
     build_state: 0,
@@ -916,7 +924,7 @@ pub fn housing_plots_matches_the_clients_reader_test() -> Nil {
     == Error(bit_stream.ValueDoesNotFit(field: "realm", bits: 14, value: 16_384))
     as "a realm of 15 bits does not fit the client's 14"
   // A byte after the last plot is left unread.
-  assert housing_plots.decode(<<0:size(110), 0>>)
+  assert housing_plots.decode(<<0:size(112), 0>>)
     == Error(bit_stream.TrailingBytes(1))
     as "a byte after the list is left unread"
   // Any plots: each number's edges drawn now and then, floats as any 32 bits (a not-a-number and
@@ -984,7 +992,7 @@ fn result_body(
   message_support.packed(
     list.flatten([
       [#(14, realm), #(64, field_2)],
-      wide_text_bits(units: name_units),
+      message_support.wide_text_bits(units: name_units),
       [#(7, result)],
     ]),
   )
@@ -1035,7 +1043,7 @@ pub fn housing_result_matches_the_clients_reader_test() -> Nil {
       body: result_body(
         realm: 5,
         field_2: 0x0102030405060708,
-        name_units: basic_units("Jo"),
+        name_units: message_support.basic_units("Jo"),
         result:,
       ),
       value: HousingResult(
@@ -1105,7 +1113,12 @@ pub fn housing_result_matches_the_clients_reader_test() -> Nil {
   ))
   message_support.assert_codec(
     name: "0x536 over any values",
-    body: result_body(realm:, field_2:, name_units: basic_units(name), result:),
+    body: result_body(
+      realm:,
+      field_2:,
+      name_units: message_support.basic_units(name),
+      result:,
+    ),
     value: HousingResult(realm:, field_2:, name:, result:),
     encode: housing_result.encode,
     decode: housing_result.decode,
