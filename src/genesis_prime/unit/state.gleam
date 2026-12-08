@@ -103,8 +103,9 @@ pub type State {
     /// The units its own client shows (genesis_prime/unit/sight/shown).
     shown: shown.Picture,
     /// The pictured creatures that face each unit, derived from `shown`
-    /// (genesis_prime/unit/sight/facers): every change to a creature's face goes through
-    /// `with_shown_unit_changed`.
+    /// (genesis_prime/unit/sight/facers): every write of one unit of `shown` goes through
+    /// `with_shown_unit_changed`; only the objects the sight inserts, which have no face, are
+    /// written to `shown` without it.
     facers: facers.Facers,
     /// The casts the client holds that the unit must end (genesis_prime/unit/spell/client_casts).
     client_casts: client_casts.Casts,
