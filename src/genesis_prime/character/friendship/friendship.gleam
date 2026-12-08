@@ -70,7 +70,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Ignore and rival removal",
-      missing: "the result for a removal of a pair the character does not hold (no entry, an entry of the other kind, or an identity of another realm): the client raises neither 22 (Player not a Rival) nor 23 (Player not Ignored) and no retail record shows what the real server sent, so the server sends the result of the kind asked, a marked guess, and the result for a realm that is not this one is 1, also a guess",
+      missing: "the result for a removal of a pair the character does not hold (no entry, an entry of the other kind, or an identity of another realm): the client raises neither 22 (Player not a Rival) nor 23 (Player not Ignored) and no retail record shows what the real server sent, so the server sends the result of the kind asked, a marked guess, and the result for a removal by name with a realm name that is not this realm's is 1, also a guess",
     ),
     gap.Entry(
       area: "Ignore and rival removal",
