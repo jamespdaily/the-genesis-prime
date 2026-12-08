@@ -2194,6 +2194,74 @@ returning held.item_guid;
   |> pog.execute(db)
 }
 
+/// A row you get from running the `read_character_info` query
+/// defined in `./src/genesis_prime/platform/store/sql/read_character_info.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type ReadCharacterInfoRow {
+  ReadCharacterInfoRow(
+    character_id: Int,
+    name: String,
+    faction_id: Int,
+    class_id: Int,
+    path: Int,
+    level: Int,
+  )
+}
+
+/// The name, faction, class, path and level of the character with this id, for the client's
+/// character info lookup (0x0597). It is the character's own row whoever holds it: a plain read
+/// by primary key that takes no lock and changes nothing, so the owner's login, its
+/// `session_epoch` and its saves are as they were (load_character.sql raises the epoch, which a
+/// lookup must not). No row means no character has the id, as after delete_character.sql.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn read_character_info(
+  db: pog.Connection,
+  arg_1: Int,
+) -> Result(pog.Returned(ReadCharacterInfoRow), pog.QueryError) {
+  let decoder = {
+    use character_id <- decode.field(0, decode.int)
+    use name <- decode.field(1, decode.string)
+    use faction_id <- decode.field(2, decode.int)
+    use class_id <- decode.field(3, decode.int)
+    use path <- decode.field(4, decode.int)
+    use level <- decode.field(5, decode.int)
+    decode.success(ReadCharacterInfoRow(
+      character_id:,
+      name:,
+      faction_id:,
+      class_id:,
+      path:,
+      level:,
+    ))
+  }
+
+  "-- The name, faction, class, path and level of the character with this id, for the client's
+-- character info lookup (0x0597). It is the character's own row whoever holds it: a plain read
+-- by primary key that takes no lock and changes nothing, so the owner's login, its
+-- `session_epoch` and its saves are as they were (load_character.sql raises the epoch, which a
+-- lookup must not). No row means no character has the id, as after delete_character.sql.
+select
+  character_id,
+  name,
+  faction_id,
+  class_id::int as class_id,
+  path::int as path,
+  level
+from character
+where character_id = $1;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(arg_1))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `rename_character` query
 /// defined in `./src/genesis_prime/platform/store/sql/rename_character.sql`.
 ///

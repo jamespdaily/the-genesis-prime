@@ -486,8 +486,8 @@ pub type NewCharacter {
 
 /// What a rule asks the store, grouped by who asks: the STS login's request,
 /// character select's, world entry's, the player's movement's, the player's
-/// items', the player's learned recipes', the player's tradeskills', the player's achievements'
-/// and the player's bind point's, so a rule names only the groups it does not ask as a mismatch.
+/// items', the player's learned recipes', the player's tradeskills', the player's achievements',
+/// the player's bind point's and a character info lookup's, so a rule names only the groups it does not ask as a mismatch.
 pub type Request {
   Login(request: LoginRequest)
   Select(request: SelectRequest)
@@ -498,6 +498,37 @@ pub type Request {
   Tradeskills(request: TradeskillsRequest)
   Achievements(request: AchievementsRequest)
   Bind(request: BindRequest)
+  Info(request: InfoRequest)
+}
+
+/// What a character info lookup asks the store.
+pub type InfoRequest {
+  /// The name, faction, class, path and level of the character with this id, whoever holds it:
+  /// a read by primary key that changes nothing (the character's `session_epoch` stays the
+  /// one its login was told). A deleted character has no row. Answered by `ForInfo`.
+  ReadInfo(character_id: CharacterId)
+}
+
+/// What the store holds of a character that a lookup of it answers, as the character table
+/// keeps it: `faction_id` is the stored Faction2 id, `class_id` and `path` the client's own
+/// numbers, as for the character list.
+pub type CharacterInfo {
+  CharacterInfo(
+    character_id: CharacterId,
+    name: String,
+    faction_id: Int,
+    class_id: ClassId,
+    path: Int,
+    level: Int,
+  )
+}
+
+/// What the store answers a `ReadInfo`.
+pub type InfoAnswer {
+  /// The character's row.
+  InfoFound(info: CharacterInfo)
+  /// No row has the id: a character that was never made, or one that was deleted.
+  InfoNotFound
 }
 
 /// What the player's tradeskills ask the store.
@@ -888,6 +919,7 @@ pub type Answer {
   ForTradeskills(answer: TradeskillsAnswer)
   ForAchievements(answer: AchievementsAnswer)
   ForBind(answer: BindAnswer)
+  ForInfo(answer: InfoAnswer)
 }
 
 /// What the store answers a `SaveTradeskills`.

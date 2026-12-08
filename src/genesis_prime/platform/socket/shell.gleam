@@ -14,8 +14,12 @@
 //// ```
 ////
 //// - A failed handshake ends the connection quietly: a debug line, nothing recorded (`begin`).
-//// - Reads: buffered up to `frame.read_limit`, active once, re-armed after each step's effects;
-////   a replay's read is reassembled to its recorded byte count, bound 5 s from the first part.
+//// - Reads: buffered up to `frame.read_limit`, active once, re-armed after each step's effects, and
+////   once at the start of each ask's wait (one arm out at a time): only an armed socket sees the
+////   peer's close, and its port then closes itself (`exit_on_close`), so a connection that holds
+////   many frames ends at the first write that fails as closed; the ask's wait does not select
+////   the `tcp_closed` message, which waits in the mailbox. A replay's read is reassembled to its
+////   recorded byte count, bound 5 s from the first part.
 //// - A message no selector takes is dropped with a warning naming its kind, never its contents.
 //// - Once the socket is held the parent's exit is `Stopping`; another process's is dropped.
 //// - One `Now` per input, one call of the script's clock, none for a dropped message.
@@ -230,6 +234,10 @@ type Running(state, request) {
     /// player's unit before it ends the connection (its save's report) is not given the same
     /// close again.
     socket_closed: Bool,
+    /// Whether the socket is armed for its next message and the shell has not taken that
+    /// message yet, so an ask that arms it during its wait (to see a close) and the next
+    /// `wait_for_input` do not arm it twice and queue two messages.
+    armed: Bool,
   )
 }
 
@@ -429,13 +437,22 @@ fn handle(
     Open(running:) ->
       case mail {
         Begin -> panic as "a connection takes Begin once"
-        FromSocket(Read(bytes:)) -> read_arrived(connection:, running:, bytes:)
+        FromSocket(Read(bytes:)) ->
+          read_arrived(
+            connection:,
+            running: Running(..running, armed: False),
+            bytes:,
+          )
         FromSocket(ClosedByPeer) ->
-          take_next(connection:, running:, event: OwnEvent(step.PeerClosed))
+          take_next(
+            connection:,
+            running: Running(..running, armed: False),
+            event: OwnEvent(step.PeerClosed),
+          )
         FromSocket(FailedToRead(failure:)) ->
           take_next(
             connection:,
-            running:,
+            running: Running(..running, armed: False),
             event: OwnEvent(step.ReadFailed(failure:)),
           )
         ParentExited -> {
@@ -561,6 +578,7 @@ fn accepted(
       stopping: None,
       closed_by: wire_recording.Server,
       socket_closed: False,
+      armed: False,
     ),
     now:,
     event: OwnEvent(Accepted(
@@ -746,8 +764,8 @@ fn read_arrived(
   let held_count = bit_array.byte_size(held)
   case wanted {
     Some(wanted) if held_count < wanted ->
-      case read_once(running.socket) {
-        Ok(Nil) -> {
+      case armed(running) {
+        Ok(running) -> {
           let bound = case bound {
             Some(bound) -> bound
             None -> start_bound(connection:, running:)
@@ -1290,12 +1308,24 @@ fn wait_for_input(
       case running.socket_closed {
         True -> keep_open(connection:, running:)
         False ->
-          case read_once(running.socket) {
-            Ok(Nil) -> keep_open(connection:, running:)
+          case armed(running) {
+            Ok(running) -> keep_open(connection:, running:)
             Error(failure) ->
               take_next(connection:, running:, event: arm_failed(failure))
           }
       }
+  }
+}
+
+/// The running with its socket armed for the next message, unless an arm is out already.
+fn armed(
+  running: Running(state, request),
+) -> Result(Running(state, request), ArmFailure) {
+  case running.armed {
+    True -> Ok(running)
+    False ->
+      read_once(running.socket)
+      |> result.map(fn(_) { Running(..running, armed: True) })
   }
 }
 
@@ -1353,6 +1383,23 @@ fn make_ask(
   }
 }
 
+/// The running with its socket armed for the length of an ask. Only an armed socket sees the
+/// peer's close: its port queues `tcp_closed` and closes itself (gen_tcp's `exit_on_close`, on by
+/// default), so the next write fails as closed. The wait selects only the answer, the target's
+/// end and the parent's exit, so the `tcp_closed` message stays in the mailbox until the ask
+/// ends. A connection that holds many frames from one read (each asking in turn) therefore ends
+/// at the first write after the close, not after the last frame; frames that write nothing do not
+/// end it, and the close is taken as input only when the rule waits for it. A failed arm is left
+/// for the next `wait_for_input`, which takes it as the rule's input.
+fn watching_the_socket(
+  running: Running(state, request),
+) -> Running(state, request) {
+  case running.socket_closed {
+    True -> running
+    False -> result.unwrap(armed(running), or: running)
+  }
+}
+
 /// Waits for the ask's outcome until `deadline_ms` on the node's own clock. An ask
 /// that ends without an answer, by its deadline or the server's stop, is kept by
 /// its tag until the target answers or ends. A wait on a worker outlasts the parent's
@@ -1372,6 +1419,7 @@ fn wait_for_answer(
   Connection(settings, state, message, answer, request),
   Mail(message, answer),
 ) {
+  let running = watching_the_socket(running)
   let asking.Finished(waited:, kept:, stop:) =
     asking.wait(
       answers: connection.answers,

@@ -54,7 +54,8 @@
 ////   first move of another unit and every 20th after it (0x0638), each removal
 ////   (0x0355), each chat line it reads (0x01C8), each answer to its own lines
 ////   (0x01C2, 0x01D3, 0x01D9), and each line that shows no sender name, where the
-////   client would send 0x0597 to ask for it (chat.name_lookup).
+////   client would send 0x0597 to ask for it (chat.name_lookup); the bot does not send it, and the
+////   server answers it with 0x0599 (genesis_prime/character/info/info).
 //// - It prints a line for each cast message it is told, from its entry on (0x07FC, 0x07FD, 0x07FF,
 ////   0x07FE), each go (0x07F4) and tick (0x07F8) with the heal or hit of each
 ////   effect (its amount, overheal, absorbed and shield absorbed), each unit
@@ -706,7 +707,7 @@ pub type Event {
   UnitRemoved(unit_id: Int)
   /// 0x01C8: a line another player said.
   LineHeard(line: HeardLine)
-  /// 0x0597 would be sent: a line with no sender name.
+  /// 0x0597 would be sent: a line with no sender name. The bot does not send it.
   NameLookupNeeded(line: HeardLine)
   /// 0x01C2: the answer to a line the bot sent.
   LineAccepted(chat_message_id: Int, name: String)

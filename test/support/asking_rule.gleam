@@ -298,7 +298,8 @@ fn coded(result: Outcome(Answer)) -> #(Int, Int) {
     | step.Answer(FromStore(store.ForSchematics(..)))
     | step.Answer(FromStore(store.ForTradeskills(..)))
     | step.Answer(FromStore(store.ForAchievements(..)))
-    | step.Answer(FromStore(store.ForBind(..))) ->
+    | step.Answer(FromStore(store.ForBind(..)))
+    | step.Answer(FromStore(store.ForInfo(..))) ->
       panic as "the asking rule asks for accounts only"
     NotRunning -> #(code_not_running, 0)
     NoAnswerInTime -> #(code_no_answer_in_time, 0)

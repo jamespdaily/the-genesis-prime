@@ -739,6 +739,14 @@ pub fn family_rows() -> List(Row) {
       cover: Independent(fenced_ask),
     ),
     Row(
+      module: connection,
+      type_name: "GameAsk",
+      variants: ["AskPresence"],
+      cover: Independent(
+        "the directory only reads whether a name is in the registry's group: it changes nothing and sends nothing to a unit, the connection holds every other input while the ask is out, and the answer is the registry as it is when the directory reads it",
+      ),
+    ),
+    Row(
       module: fight,
       type_name: "Input",
       variants: [

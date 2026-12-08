@@ -43,7 +43,9 @@ pub fn from_unit(message message: Message) -> Result(UnitAddress, Nil) {
     | message.Save(..)
     | message.Applied(..)
     | message.Chatted(..)
-    | message.Told(..) -> Error(Nil)
+    | message.Told(..)
+    | message.Informed(..)
+    | message.Presence(..) -> Error(Nil)
   }
 }
 
@@ -84,6 +86,8 @@ pub fn carried_of(message message: Message) -> Result(Carried, Nil) {
     | message.Save(..)
     | message.Applied(..)
     | message.Chatted(..)
-    | message.Told(..) -> Error(Nil)
+    | message.Told(..)
+    | message.Informed(..)
+    | message.Presence(..) -> Error(Nil)
   }
 }
