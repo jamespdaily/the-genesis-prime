@@ -979,6 +979,21 @@ pub fn with_the_setting_off_a_summon_line_is_a_say_line_and_nothing_is_asked_tes
   assert !runs_a_command(effects) as "nothing is asked of the map"
 }
 
+pub fn a_settle_line_is_an_ordinary_say_when_dev_commands_is_off_test() -> Nil {
+  use <- owned_test.run(5000)
+  let effects = say_taken(text: "!settle", dev_commands: False)
+  assert accepted(effects).chat_message_id == 1
+    as "opcode.0x1c2: the speaker's own line is shown by the accept"
+  let assert [Said(line:, ..)] = said_to_the_map(effects)
+    as "with the setting off a `!` line is a Say line as any other, told to the map once"
+  assert line.text == bit_stream.utf16_units("!settle")
+    && line.channel_type == chat_channel.Say
+  assert !runs_a_command(effects) as "no settle is asked of the connection"
+  let on = say_taken(text: "!settle", dev_commands: True)
+  assert runs_a_command(on) as "with the setting on the same line is a command"
+  assert nothing_told(on) as "and a command is told to no viewer"
+}
+
 pub fn with_the_setting_on_a_summon_line_is_answered_told_to_no_viewer_and_asks_the_summon_last_test() -> Nil {
   use <- owned_test.run(5000)
   let effects = say_taken(text: "!summon 75048", dev_commands: True)

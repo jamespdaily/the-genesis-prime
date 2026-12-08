@@ -531,6 +531,7 @@ fn loaded_after_rest(
         tradeskills:,
         achievements:,
         friendships:,
+        residence: None,
         rest_experience:,
         saved_at_unix_ms:,
       ),

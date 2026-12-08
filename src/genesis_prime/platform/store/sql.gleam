@@ -88,6 +88,130 @@ returning
   |> pog.execute(db)
 }
 
+/// A row you get from running the `add_character_friendship` query
+/// defined in `./src/genesis_prime/platform/store/sql/add_character_friendship.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type AddCharacterFriendshipRow {
+  AddCharacterFriendshipRow(
+    held: Int,
+    added: Int,
+    friendship_id: Int,
+    friendship_type: Int,
+    note: String,
+  )
+}
+
+/// An entry about another character added, in one statement: the character `$1` of the account
+/// `$2` gets an entry about the character `$4` of the type `$5` (0 Friend, 1 Ignore, 3 Rival,
+/// 4 Friend and Rival) with the note `$6`. It changes only while the character is still held by the
+/// login that asks, that is while its `session_epoch` ($3) is still the one that login was told
+/// (load_character.sql). A pair that has its entry already changes nothing, and the statement
+/// answers the entry as stored, so an add sent twice stores one row and the stored type and note
+/// win. The account's id is in the statement, as for a load. A refusing check or foreign key of
+/// the table (character_friendship_other_character_exists, character_friendship_not_self,
+/// character_friendship_type_is_named_by_the_client, character_friendship_note_fits_the_client)
+/// raises, which rolls the transaction back and stores nothing. The checks run before the pair
+/// is looked up, so an add of a stored pair with a note or a type the table refuses raises too
+/// and does not answer the entry as stored.
+/// The row it returns says whether the statement found the character (`held`, 0 or 1), whether it
+/// stored the entry (`added`, 0 or 1) and the entry that the pair holds after it: its id, type and
+/// note. They are 0, 0 and '' when the character is not held. `held` 1 and `added` 0 is an entry
+/// that was stored before. `kept` reads the table as it was before the statement, so it finds the
+/// row only when the insert did not make it.
+///
+/// The statement runs after lock_character_for_save.sql in one transaction, so it waits for
+/// a login that is raising the epoch and then reads the epoch that login stored, and two adds of
+/// one pair run one after the other.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn add_character_friendship(
+  db: pog.Connection,
+  character_id: Int,
+  character_account_id: Int,
+  character_session_epoch: Int,
+  other_character_id: Int,
+  arg_5: Int,
+  arg_6: String,
+) -> Result(pog.Returned(AddCharacterFriendshipRow), pog.QueryError) {
+  let decoder = {
+    use held <- decode.field(0, decode.int)
+    use added <- decode.field(1, decode.int)
+    use friendship_id <- decode.field(2, decode.int)
+    use friendship_type <- decode.field(3, decode.int)
+    use note <- decode.field(4, decode.string)
+    decode.success(AddCharacterFriendshipRow(
+      held:,
+      added:,
+      friendship_id:,
+      friendship_type:,
+      note:,
+    ))
+  }
+
+  "-- An entry about another character added, in one statement: the character `$1` of the account
+-- `$2` gets an entry about the character `$4` of the type `$5` (0 Friend, 1 Ignore, 3 Rival,
+-- 4 Friend and Rival) with the note `$6`. It changes only while the character is still held by the
+-- login that asks, that is while its `session_epoch` ($3) is still the one that login was told
+-- (load_character.sql). A pair that has its entry already changes nothing, and the statement
+-- answers the entry as stored, so an add sent twice stores one row and the stored type and note
+-- win. The account's id is in the statement, as for a load. A refusing check or foreign key of
+-- the table (character_friendship_other_character_exists, character_friendship_not_self,
+-- character_friendship_type_is_named_by_the_client, character_friendship_note_fits_the_client)
+-- raises, which rolls the transaction back and stores nothing. The checks run before the pair
+-- is looked up, so an add of a stored pair with a note or a type the table refuses raises too
+-- and does not answer the entry as stored.
+-- The row it returns says whether the statement found the character (`held`, 0 or 1), whether it
+-- stored the entry (`added`, 0 or 1) and the entry that the pair holds after it: its id, type and
+-- note. They are 0, 0 and '' when the character is not held. `held` 1 and `added` 0 is an entry
+-- that was stored before. `kept` reads the table as it was before the statement, so it finds the
+-- row only when the insert did not make it.
+--
+-- The statement runs after lock_character_for_save.sql in one transaction, so it waits for
+-- a login that is raising the epoch and then reads the epoch that login stored, and two adds of
+-- one pair run one after the other.
+with allowed as (
+  select character.character_id
+  from character
+  where character.character_id = $1
+    and character.account_id = $2
+    and character.session_epoch = $3
+),
+added as (
+  insert into character_friendship (character_id, other_character_id, friendship_type, note)
+  select allowed.character_id, $4, $5, $6
+  from allowed
+  on conflict (character_id, other_character_id) do nothing
+  returning friendship_id, friendship_type, note
+),
+kept as (
+  select friendship_id, friendship_type, note
+  from character_friendship
+  where character_id in (select character_id from allowed)
+    and other_character_id = $4
+)
+select
+  (select count(*) from allowed)::int as held,
+  (select count(*) from added)::int as added,
+  coalesce((select friendship_id from added), (select friendship_id from kept), 0)::bigint as friendship_id,
+  coalesce((select friendship_type from added), (select friendship_type from kept), 0)::int as friendship_type,
+  coalesce((select note from added), (select note from kept), '')::text as note;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(character_id))
+  |> pog.parameter(pog.int(character_account_id))
+  |> pog.parameter(pog.int(character_session_epoch))
+  |> pog.parameter(pog.int(other_character_id))
+  |> pog.parameter(pog.int(arg_5))
+  |> pog.parameter(pog.text(arg_6))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `buy_from_vendor` query
 /// defined in `./src/genesis_prime/platform/store/sql/buy_from_vendor.sql`.
 ///
@@ -749,6 +873,52 @@ select
   game_account_id::text as game_account_id
 from account
 where login_name = $1;
+"
+  |> pog.query
+  |> pog.parameter(pog.text(arg_1))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `find_character_by_name` query
+/// defined in `./src/genesis_prime/platform/store/sql/find_character_by_name.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type FindCharacterByNameRow {
+  FindCharacterByNameRow(character_id: Int, name: String)
+}
+
+/// The character with the name `$1`, as the name is folded (`character_name.fold`): the id and the
+/// name as stored. A name that another character holds in any case is the one character, because
+/// the unique index on lower(name collate "und-x-icu") (migration 0005) allows one row for each
+/// folded name; the statement compares the same expression, so that index serves it. No row means
+/// no character has the name. It changes nothing and takes no lock: a character deleted after
+/// the answer is met by the write that names it (character_friendship_other_character_exists).
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn find_character_by_name(
+  db: pog.Connection,
+  arg_1: String,
+) -> Result(pog.Returned(FindCharacterByNameRow), pog.QueryError) {
+  let decoder = {
+    use character_id <- decode.field(0, decode.int)
+    use name <- decode.field(1, decode.string)
+    decode.success(FindCharacterByNameRow(character_id:, name:))
+  }
+
+  "-- The character with the name `$1`, as the name is folded (`character_name.fold`): the id and the
+-- name as stored. A name that another character holds in any case is the one character, because
+-- the unique index on lower(name collate \"und-x-icu\") (migration 0005) allows one row for each
+-- folded name; the statement compares the same expression, so that index serves it. No row means
+-- no character has the name. It changes nothing and takes no lock: a character deleted after
+-- the answer is met by the write that names it (character_friendship_other_character_exists).
+select character_id, name
+from character
+where lower(name collate \"und-x-icu\") = $1;
 "
   |> pog.query
   |> pog.parameter(pog.text(arg_1))
@@ -1681,6 +1851,47 @@ order by faction2_id;
   |> pog.execute(db)
 }
 
+/// A row you get from running the `load_character_residence` query
+/// defined in `./src/genesis_prime/platform/store/sql/load_character_residence.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type LoadCharacterResidenceRow {
+  LoadCharacterResidenceRow(residence_id: Int, housing_property_info_id: Int)
+}
+
+/// The residence of one character as the load hands it to world entry: no row when the character
+/// holds none, the one row otherwise (a character holds at most one residence).
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn load_character_residence(
+  db: pog.Connection,
+  arg_1: Int,
+) -> Result(pog.Returned(LoadCharacterResidenceRow), pog.QueryError) {
+  let decoder = {
+    use residence_id <- decode.field(0, decode.int)
+    use housing_property_info_id <- decode.field(1, decode.int)
+    decode.success(LoadCharacterResidenceRow(
+      residence_id:,
+      housing_property_info_id:,
+    ))
+  }
+
+  "-- The residence of one character as the load hands it to world entry: no row when the character
+-- holds none, the one row otherwise (a character holds at most one residence).
+select residence_id, housing_property_info_id
+from residence
+where character_id = $1;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(arg_1))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `load_character_reward_tracks` query
 /// defined in `./src/genesis_prime/platform/store/sql/load_character_reward_tracks.sql`.
 ///
@@ -2311,6 +2522,82 @@ where character_id = $1;
   |> pog.execute(db)
 }
 
+/// A row you get from running the `remove_character_friendship` query
+/// defined in `./src/genesis_prime/platform/store/sql/remove_character_friendship.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type RemoveCharacterFriendshipRow {
+  RemoveCharacterFriendshipRow(held: Int, removed: Int)
+}
+
+/// An entry removed, in one statement: the entry `$4` of the character `$1` of the account `$2` is
+/// deleted. It changes only while the character is still held by the login that asks, that is while
+/// its `session_epoch` ($3) is still the one that login was told (load_character.sql). The entry is
+/// found by its id and its owner, so another character's entry is not found and a row that is
+/// already gone is not found. The account's id is in the statement, as for a load.
+/// The row it returns says how many characters the statement found (`held`, 0 or 1) and how many
+/// entries it deleted (`removed`, 0 or 1): held 0 is a character another login holds, held 1 and
+/// removed 0 an id that the character does not hold.
+///
+/// The statement runs after lock_character_for_save.sql in one transaction, so it waits for
+/// a login that is raising the epoch and then reads the epoch that login stored.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn remove_character_friendship(
+  db: pog.Connection,
+  character_id: Int,
+  character_account_id: Int,
+  character_session_epoch: Int,
+  character_friendship_friendship_id: Int,
+) -> Result(pog.Returned(RemoveCharacterFriendshipRow), pog.QueryError) {
+  let decoder = {
+    use held <- decode.field(0, decode.int)
+    use removed <- decode.field(1, decode.int)
+    decode.success(RemoveCharacterFriendshipRow(held:, removed:))
+  }
+
+  "-- An entry removed, in one statement: the entry `$4` of the character `$1` of the account `$2` is
+-- deleted. It changes only while the character is still held by the login that asks, that is while
+-- its `session_epoch` ($3) is still the one that login was told (load_character.sql). The entry is
+-- found by its id and its owner, so another character's entry is not found and a row that is
+-- already gone is not found. The account's id is in the statement, as for a load.
+-- The row it returns says how many characters the statement found (`held`, 0 or 1) and how many
+-- entries it deleted (`removed`, 0 or 1): held 0 is a character another login holds, held 1 and
+-- removed 0 an id that the character does not hold.
+--
+-- The statement runs after lock_character_for_save.sql in one transaction, so it waits for
+-- a login that is raising the epoch and then reads the epoch that login stored.
+with allowed as (
+  select character.character_id
+  from character
+  where character.character_id = $1
+    and character.account_id = $2
+    and character.session_epoch = $3
+),
+removed as (
+  delete from character_friendship
+  using allowed
+  where character_friendship.friendship_id = $4
+    and character_friendship.character_id = allowed.character_id
+  returning 1
+)
+select
+  (select count(*) from allowed)::int as held,
+  (select count(*) from removed)::int as removed;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(character_id))
+  |> pog.parameter(pog.int(character_account_id))
+  |> pog.parameter(pog.int(character_session_epoch))
+  |> pog.parameter(pog.int(character_friendship_friendship_id))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `rename_character` query
 /// defined in `./src/genesis_prime/platform/store/sql/rename_character.sql`.
 ///
@@ -2355,6 +2642,91 @@ returning name;
   |> pog.parameter(pog.int(character_id))
   |> pog.parameter(pog.int(account_id))
   |> pog.parameter(pog.text(arg_3))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `retype_character_friendship` query
+/// defined in `./src/genesis_prime/platform/store/sql/retype_character_friendship.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type RetypeCharacterFriendshipRow {
+  RetypeCharacterFriendshipRow(held: Int, retyped: Int)
+}
+
+/// The type of an entry changed in place, in one statement: the entry `$4` of the character `$1`
+/// of the account `$2` gets the type `$5` (0 Friend, 1 Ignore, 3 Rival, 4 Friend and Rival), and its
+/// id and note stay. It changes only while the character is still held by the login that asks, that
+/// is while its `session_epoch` ($3) is still the one that login was told (load_character.sql).
+/// The entry is found by its id and its owner, so another character's entry is not found; an entry
+/// that already has the type is rewritten with the same value and counts as retyped. The account's
+/// id is in the statement, as for a load. A type the table refuses (character_friendship_type_is_named_by_the_client) raises,
+/// which rolls the transaction back.
+/// The row it returns says how many characters the statement found (`held`, 0 or 1) and how many
+/// entries it found (`retyped`, 0 or 1): held 0 is a character another login holds, held 1 and
+/// retyped 0 an id that the character does not hold.
+///
+/// The statement runs after lock_character_for_save.sql in one transaction, so it waits for
+/// a login that is raising the epoch and then reads the epoch that login stored.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn retype_character_friendship(
+  db: pog.Connection,
+  character_id: Int,
+  character_account_id: Int,
+  character_session_epoch: Int,
+  character_friendship_friendship_id: Int,
+  friendship_type: Int,
+) -> Result(pog.Returned(RetypeCharacterFriendshipRow), pog.QueryError) {
+  let decoder = {
+    use held <- decode.field(0, decode.int)
+    use retyped <- decode.field(1, decode.int)
+    decode.success(RetypeCharacterFriendshipRow(held:, retyped:))
+  }
+
+  "-- The type of an entry changed in place, in one statement: the entry `$4` of the character `$1`
+-- of the account `$2` gets the type `$5` (0 Friend, 1 Ignore, 3 Rival, 4 Friend and Rival), and its
+-- id and note stay. It changes only while the character is still held by the login that asks, that
+-- is while its `session_epoch` ($3) is still the one that login was told (load_character.sql).
+-- The entry is found by its id and its owner, so another character's entry is not found; an entry
+-- that already has the type is rewritten with the same value and counts as retyped. The account's
+-- id is in the statement, as for a load. A type the table refuses (character_friendship_type_is_named_by_the_client) raises,
+-- which rolls the transaction back.
+-- The row it returns says how many characters the statement found (`held`, 0 or 1) and how many
+-- entries it found (`retyped`, 0 or 1): held 0 is a character another login holds, held 1 and
+-- retyped 0 an id that the character does not hold.
+--
+-- The statement runs after lock_character_for_save.sql in one transaction, so it waits for
+-- a login that is raising the epoch and then reads the epoch that login stored.
+with allowed as (
+  select character.character_id
+  from character
+  where character.character_id = $1
+    and character.account_id = $2
+    and character.session_epoch = $3
+),
+retyped as (
+  update character_friendship
+  set friendship_type = $5
+  from allowed
+  where character_friendship.friendship_id = $4
+    and character_friendship.character_id = allowed.character_id
+  returning 1
+)
+select
+  (select count(*) from allowed)::int as held,
+  (select count(*) from retyped)::int as retyped;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(character_id))
+  |> pog.parameter(pog.int(character_account_id))
+  |> pog.parameter(pog.int(character_session_epoch))
+  |> pog.parameter(pog.int(character_friendship_friendship_id))
+  |> pog.parameter(pog.int(friendship_type))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }
@@ -3331,6 +3703,112 @@ returning amount;
   |> pog.parameter(pog.int(held_currency_type_id))
   |> pog.parameter(pog.int(arg_5))
   |> pog.parameter(pog.int(arg_6))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `settle_character` query
+/// defined in `./src/genesis_prime/platform/store/sql/settle_character.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type SettleCharacterRow {
+  SettleCharacterRow(
+    held: Int,
+    added: Int,
+    residence_id: Int,
+    housing_property_info_id: Int,
+  )
+}
+
+/// A residence settled, in one statement: the character `$1` of the account `$2` holds a
+/// residence on the HousingPropertyInfo row `$4`. It writes only while the character is still
+/// held by the login that asks, that is while its `session_epoch` is still the one that login was
+/// told ($3, from load_character.sql); a login that came after raised the epoch, so an older
+/// login's settle matches no character and stores nothing. The account's id is in the statement,
+/// as for a load.
+///
+/// A character holds one residence: when it already holds one, nothing is inserted and the row
+/// returned is the one held, with the same id. The statement runs after lock_character_for_save.sql
+/// in one transaction, so a second settle of the character waits for the first and finds its row.
+///
+/// The row it returns says how many characters the statement matched (`held`, 0 or 1: 0 is a
+/// character another login holds or none of the account's), how many residences it made (`added`,
+/// 0 or 1) and the residence the character holds: its id and its property, both 0 when `held` is 0.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn settle_character(
+  db: pog.Connection,
+  character_id: Int,
+  account_id: Int,
+  session_epoch: Int,
+  arg_4: Int,
+) -> Result(pog.Returned(SettleCharacterRow), pog.QueryError) {
+  let decoder = {
+    use held <- decode.field(0, decode.int)
+    use added <- decode.field(1, decode.int)
+    use residence_id <- decode.field(2, decode.int)
+    use housing_property_info_id <- decode.field(3, decode.int)
+    decode.success(SettleCharacterRow(
+      held:,
+      added:,
+      residence_id:,
+      housing_property_info_id:,
+    ))
+  }
+
+  "-- A residence settled, in one statement: the character `$1` of the account `$2` holds a
+-- residence on the HousingPropertyInfo row `$4`. It writes only while the character is still
+-- held by the login that asks, that is while its `session_epoch` is still the one that login was
+-- told ($3, from load_character.sql); a login that came after raised the epoch, so an older
+-- login's settle matches no character and stores nothing. The account's id is in the statement,
+-- as for a load.
+--
+-- A character holds one residence: when it already holds one, nothing is inserted and the row
+-- returned is the one held, with the same id. The statement runs after lock_character_for_save.sql
+-- in one transaction, so a second settle of the character waits for the first and finds its row.
+--
+-- The row it returns says how many characters the statement matched (`held`, 0 or 1: 0 is a
+-- character another login holds or none of the account's), how many residences it made (`added`,
+-- 0 or 1) and the residence the character holds: its id and its property, both 0 when `held` is 0.
+with allowed as (
+  select character_id
+  from character
+  where character_id = $1
+    and account_id = $2
+    and session_epoch = $3
+),
+added as (
+  insert into residence (character_id, housing_property_info_id)
+  select character_id, $4::int
+  from allowed
+  where not exists (
+    select 1 from residence where residence.character_id = allowed.character_id
+  )
+  returning residence_id, housing_property_info_id
+)
+select
+  (select count(*) from allowed)::int as held,
+  (select count(*) from added)::int as added,
+  coalesce(
+    (select residence_id from added),
+    (select residence_id from residence where character_id = $1 and exists (select 1 from allowed)),
+    0
+  )::bigint as residence_id,
+  coalesce(
+    (select housing_property_info_id from added),
+    (select housing_property_info_id from residence where character_id = $1 and exists (select 1 from allowed)),
+    0
+  )::int as housing_property_info_id;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(character_id))
+  |> pog.parameter(pog.int(account_id))
+  |> pog.parameter(pog.int(session_epoch))
+  |> pog.parameter(pog.int(arg_4))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }

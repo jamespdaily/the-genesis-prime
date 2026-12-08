@@ -39,6 +39,9 @@ import genesis_prime/data/table/episode_quest
 import genesis_prime/data/table/faction2
 import genesis_prime/data/table/faction2_relationship
 import genesis_prime/data/table/game_formula
+import genesis_prime/data/table/housing_map_info
+import genesis_prime/data/table/housing_neighborhood_info
+import genesis_prime/data/table/housing_property_info
 import genesis_prime/data/table/instance_portal
 import genesis_prime/data/table/item2
 import genesis_prime/data/table/item2_category
@@ -206,6 +209,8 @@ import genesis_prime/root/table_loader/requirement
 ///   Contracts window's two reward tracks, each milestone's reward for a class and faction, and
 ///   the day's Good contract (genesis_prime/character/reward/contract_track,
 ///   genesis_prime/character/reward/good_contract).
+/// - HousingMapInfo, HousingNeighborhoodInfo and HousingPropertyInfo, with World: the housing
+///   property a character's residence stands on (genesis_prime/character/residence/skyplot_property).
 /// - World: the worlds a map can run in, each of which gets a term of its spawns
 ///   (genesis_prime/shared/creature/spawn), and the worlds a `!go` may name
 ///   (genesis_prime/character/chat/dev_command).
@@ -246,6 +251,9 @@ pub fn entries() -> List(store.Entry) {
     faction2.entry(),
     faction2_relationship.entry(),
     game_formula.entry(),
+    housing_map_info.entry(),
+    housing_neighborhood_info.entry(),
+    housing_property_info.entry(),
     instance_portal.entry(),
     item2.entry(),
     item2_category.entry(),
