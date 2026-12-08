@@ -769,14 +769,15 @@ pub fn joining_holding_account_totals(
     currencies:,
     action_sets:,
     reputations:,
+    friendships: [],
     account_currencies:,
     rest_experience: 0,
     seconds_away: 0,
   )
 }
 
-/// `joining_holding_currencies` for a character whose store holds this rested pool and
-/// saved it this many seconds before the entry.
+/// `joining_holding_currencies` for a character whose store holds these ignore and rival
+/// entries and this rested pool, and saved it this many seconds before the entry.
 pub fn joining_holding_rested(
   in_character_select in_character_select: game_connection.State,
   character character: store.Character,
@@ -787,6 +788,7 @@ pub fn joining_holding_rested(
   currencies currencies: List(store.HeldCurrency),
   action_sets action_sets: store.ActionSets,
   reputations reputations: List(store.HeldReputation),
+  friendships friendships: List(store.HeldFriendship),
   account_currencies account_currencies: List(store.HeldAccountCurrency),
   rest_experience rest_experience: Int,
   seconds_away seconds_away: Int,
@@ -814,7 +816,7 @@ pub fn joining_holding_rested(
           account_currencies:,
           tradeskills: [],
           achievements: [],
-          friendships: [],
+          friendships:,
           residence: None,
           rest_experience:,
           path_experience: character_support.no_path_experience,
@@ -1027,6 +1029,36 @@ pub fn entered_after_rest(
   rest_experience rest_experience: Int,
   seconds_away seconds_away: Int,
 ) -> #(game_connection.State, ConnectionStep(Request)) {
+  entered_after_the_load(
+    in_character_select:,
+    character:,
+    friendships: [],
+    rest_experience:,
+    seconds_away:,
+  )
+}
+
+/// The tests' connection in character select after the store gave the tests' character holding
+/// these ignore and rival entries and the map took it: the burst is written.
+pub fn entered_holding_friendships(
+  friendships friendships: List(store.HeldFriendship),
+) -> #(game_connection.State, ConnectionStep(Request)) {
+  entered_after_the_load(
+    in_character_select: in_select(),
+    character: world_character(),
+    friendships:,
+    rest_experience: 0,
+    seconds_away: 0,
+  )
+}
+
+fn entered_after_the_load(
+  in_character_select in_character_select: game_connection.State,
+  character character: store.Character,
+  friendships friendships: List(store.HeldFriendship),
+  rest_experience rest_experience: Int,
+  seconds_away seconds_away: Int,
+) -> #(game_connection.State, ConnectionStep(Request)) {
   let #(state, taken) =
     joining_holding_rested(
       in_character_select:,
@@ -1038,6 +1070,7 @@ pub fn entered_after_rest(
       currencies: [],
       action_sets: no_action_sets(),
       reputations: [],
+      friendships:,
       account_currencies: [],
       rest_experience:,
       seconds_away:,
