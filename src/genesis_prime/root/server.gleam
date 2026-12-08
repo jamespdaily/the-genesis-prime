@@ -171,11 +171,11 @@ import genesis_prime/unit/creature/creature_registry.{type CreatureRegistry}
 import genesis_prime/unit/creature/creature_supervisor
 import genesis_prime/unit/exchange.{
   type Answer, type Message, type Request, type StaySent, AskMap, AskMapRun,
-  FromMap, SentByChat, SentByFoe, SentByKill, SentByLine, SentByMap, SentByPeer,
-  SentByPlayer, SentBySessions, SentByTarget, SentToCharacter, SentToLink,
-  TellBroadcast, TellChat, TellCreature, TellLanding, TellLifeChanged, TellMove,
-  TellMoved, TellReady, TellReleased, TellSay, TellSnapshot, TellStealthChanged,
-  TellUnit, TellVisibilityChanged,
+  AskPresence, FromMap, FromPresence, SentByChat, SentByFoe, SentByKill,
+  SentByLine, SentByMap, SentByPeer, SentByPlayer, SentBySessions, SentByTarget,
+  SentToCharacter, SentToLink, TellBroadcast, TellChat, TellCreature,
+  TellLanding, TellLifeChanged, TellMove, TellMoved, TellReady, TellReleased,
+  TellSay, TellSnapshot, TellStealthChanged, TellUnit, TellVisibilityChanged,
 }
 import genesis_prime/unit/mail as unit_mail
 import genesis_prime/unit/registry.{type UnitRegistry} as unit_registry
@@ -414,7 +414,8 @@ fn with_status(
 /// How a rule's ask reaches the process it names: to the store by its name,
 /// to the hand-off and Sessions by theirs, and to a map through Maps, which
 /// finds it or starts it by the ask's deadline (`AskMap`), or only finds the
-/// run the ask names and never starts a map (`AskMapRun`); each answer is wrapped in the
+/// run the ask names and never starts a map (`AskMapRun`); the registry answers whether a
+/// connection holds a character's name at once (`AskPresence`); each answer is wrapped in the
 /// answer type of every connection rule (`FromStore`, `FromHandOff`,
 /// `FromSessions`, `FromMap`). Made once at start; it holds the names, not
 /// the settings.
@@ -451,6 +452,15 @@ fn directory(settings: Settings) -> Directory {
           deadline_ms:,
           reply: fn(answer) { reply(FromGame(FromMap(answer))) },
         )
+      AskGame(AskPresence(folded_name:)) -> {
+        // The registry's own group: a connection is in it from the player's entry to its end.
+        // The answer is in the asker's mailbox before the ask's wait starts, and the asker is
+        // the target, which cannot end before it reads it.
+        let online =
+          result.is_ok(registry.find_named(settings.registry, folded_name))
+        reply(FromGame(FromPresence(online:)))
+        Ok(service.ToService(pid: process.self()))
+      }
       AskGame(TellMoved(..))
       | AskGame(TellReady(..))
       | AskGame(TellStealthChanged(..))

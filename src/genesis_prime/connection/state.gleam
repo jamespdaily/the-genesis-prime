@@ -5,6 +5,7 @@
 
 import genesis_prime/character/character
 import genesis_prime/character/character_ask
+import genesis_prime/character/character_name
 import genesis_prime/character/character_rule
 import genesis_prime/character/message as character_message
 import genesis_prime/character/quest/objective
@@ -237,6 +238,12 @@ pub type Status {
 ///                                 MovingItem, Buying, Selling, Granting, Spending, Summoning,
 ///                                 LeavingMap), and `character_ask.end_saves` says whether an end
 ///                                 of the connection saves the place meanwhile
+///          Looking(character, unit, row, realm)
+///                                 the character holds the player and asked the registry
+///                                 whether the character of a looked-up row is online
+///                                 (`character_rule.Online`); it has no ask of its own out
+///                                 (`character.asking` is `None`), and an end of the connection
+///                                 saves the place meanwhile
 ///          Entering(entry, from)  no player is held yet, or the old one is gone: world entry's
 ///                                 own state waits for the store (`character_ask.Loading`) or
 ///                                 the map (`character_ask.Joining`)
@@ -244,6 +251,14 @@ pub type Status {
 pub type Waiting {
   /// The character's ask is out (`character.asking`).
   Asked(character: character.State, unit: unit_handle.Unit)
+  /// The registry's answer of whether the character of `row` is online is out, for the lookup the
+  /// player's character answers (`Online`, `realm` the one the client asked about).
+  Looking(
+    character: character.State,
+    unit: unit_handle.Unit,
+    row: store.CharacterInfo,
+    realm: Int,
+  )
   /// World entry's ask is out: a play's load, fill and join, or a map change's join.
   Entering(entry: world_entry.State, from: EntryFrom)
 }
@@ -529,6 +544,10 @@ fn with_held(
       let #(character, unit) = change(character, unit)
       Waiting(holder:, on: Asked(character:, unit:))
     }
+    Waiting(holder:, on: Looking(character:, unit:, row:, realm:)) -> {
+      let #(character, unit) = change(character, unit)
+      Waiting(holder:, on: Looking(character:, unit:, row:, realm:))
+    }
     NotPlaying | Waiting(on: Entering(..), ..) -> session.status
   }
   Session(..session, status:)
@@ -609,6 +628,37 @@ pub fn asking_map(
       message:,
     )),
     before:,
+  )
+}
+
+/// The connection waits for the registry's answer of whether the character of `row` is online,
+/// with `within_ms` to be answered, after the effects `before`: the character has no ask out, so
+/// the status holds the row and the `realm` the answer is written for (`Presence`).
+pub fn looking(
+  session session: Session,
+  now now: Now,
+  holder holder: Holder,
+  character character: character.State,
+  entered entered: unit_handle.Unit,
+  row row: store.CharacterInfo,
+  realm realm: Int,
+  before before: List(Effect(ConnectionEffect(Request))),
+  within_ms within_ms: Int,
+) -> exchange.Handled(Session) {
+  ask_within(
+    session: Session(
+      ..session,
+      status: Waiting(
+        holder:,
+        on: Looking(character:, unit: entered, row:, realm:),
+      ),
+    ),
+    now:,
+    request: connection_exchange.AskGame(
+      exchange.AskPresence(folded_name: character_name.fold(name: row.name)),
+    ),
+    before:,
+    within_ms:,
   )
 }
 
@@ -737,6 +787,7 @@ fn carried_save(
         | character_rule.StartsQuestResetTimer(..)
         | character_rule.MovesQuestDeadline(..)
         | character_rule.Chatted(..)
+        | character_rule.Online(..)
         | character_rule.RunCommand(..)
         | character_rule.Goes(..)
         | character_rule.MovesItemExpiry(..)
@@ -834,6 +885,8 @@ pub fn holds_a_player(
         True -> Some(#(holder, character, unit))
         False -> None
       }
+    Waiting(holder:, on: Looking(character:, unit:, ..)) ->
+      Some(#(holder, character, unit))
     NotPlaying | Waiting(on: Entering(..), ..) -> None
   }
 }
@@ -927,7 +980,8 @@ fn held_by(
 ) -> Option(#(Holder, character.State, unit_handle.Unit)) {
   case status {
     InWorld(holder:, character:, unit:)
-    | Waiting(holder:, on: Asked(character:, unit:)) ->
+    | Waiting(holder:, on: Asked(character:, unit:))
+    | Waiting(holder:, on: Looking(character:, unit:, ..)) ->
       Some(#(holder, character, unit))
     NotPlaying | Waiting(on: Entering(..), ..) -> None
   }

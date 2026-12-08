@@ -220,6 +220,20 @@ pub fn import_name(import_: glance.Import) -> Option(String) {
   }
 }
 
+/// The names the module's qualified references to the module `from` go by
+/// (`import_name` of each import of it).
+pub fn qualifiers_of(
+  module module: glance.Module,
+  from from: String,
+) -> List(String) {
+  list.filter_map(module.imports, fn(definition) {
+    case definition.definition.module == from {
+      True -> option.to_result(import_name(definition.definition), Nil)
+      False -> Error(Nil)
+    }
+  })
+}
+
 /// Every reference in the module's functions to one of the named functions of
 /// the named modules, however the module imports them: through the module's
 /// last segment or its alias, or by an unqualified import (under its alias if

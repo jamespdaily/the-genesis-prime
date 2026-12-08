@@ -53,6 +53,10 @@ pub type GameAsk {
   /// map that is not running, or runs as another incarnation, is not running
   /// for this ask (genesis_prime/map/registry).
   AskMapRun(map: MapId, incarnation: Int, message: map_message.Message)
+  /// Ask the registry whether a connection holds the folded character name
+  /// (genesis_prime/platform/socket/registry `find_named`): the character's lookup of another
+  /// character's online state. The directory answers it at once, with no process asked.
+  AskPresence(folded_name: String)
   /// What a `Tell` effect sends the run of a map (genesis_prime/platform/step/step): that the
   /// player of the unit `unit` moved to `place`, the connection's move `seq`
   /// (genesis_prime/map/map `Moved`), for the map to decide who sees whom
@@ -165,6 +169,8 @@ pub type PlayerTell {
 /// What comes back from an ask of the game's part, by the process asked.
 pub type GameAnswer {
   FromMap(answer: map_message.Outgoing)
+  /// The registry's answer to an `AskPresence`: whether a connection holds the name now.
+  FromPresence(online: Bool)
 }
 
 /// What another process sends a connection rule, by the process that sent
