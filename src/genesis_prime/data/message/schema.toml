@@ -738,6 +738,39 @@ fields = [
   { name = "last_path_change_days", kind = "float32", evidence = "0x14008d480", named_by = "opcode.0x6bc" },
 ]
 
+[[record]]
+name = "path_mission_progress"
+evidence = "opcode.0x6b5"
+summary = "one mission of the 0x06B5 list, as the entry form of reader 0x14008d770 reads it: the PathMission id (15 bits), completed (1 bit) and two 32-bit progress values"
+fields = [
+  { name = "path_mission_id", kind = "unsigned", bits = 15, evidence = "0x14008d770", named_by = "opcode.0x6b5" },
+  { name = "completed", kind = "unsigned", bits = 1, evidence = "0x14008d770", named_by = "opcode.0x6b5" },
+  { name = "field_3", kind = "unsigned", bits = 32, evidence = "0x14008d770", open = "What does the first 32-bit progress value hold for each mission type? The client keeps both values in the mission object and reads them through two slots that are not read, and its count of a mission's completion may count the set bits of a value for types 5, 6 and 17 (opcode.0x6b5)." },
+  { name = "field_4", kind = "unsigned", bits = 32, evidence = "0x14008d770", open = "What does the second 32-bit progress value hold for each mission type? The client keeps both values in the mission object and reads them through two slots that are not read, and its count of a mission's completion may count the set bits of a value for types 5, 6 and 17 (opcode.0x6b5)." },
+]
+
+[[message]]
+id = 0x06B5
+name = "path_episode_progress"
+direction = "server_to_client"
+evidence = "opcode.0x6b5"
+summary = "gives the client one path episode and the progress of its missions; the client replaces any earlier copy of that episode, so the server sends an episode the client holds again only after message 0x06B4 dropped it"
+fields = [
+  { name = "path_episode_id", kind = "unsigned", bits = 14, evidence = "0x14008d770", named_by = "opcode.0x6b5" },
+  { name = "missions", kind = "array", count_bits = 16, element = "path_mission_progress", evidence = "opcode.0x6b5", named_by = "opcode.0x6b5" },
+]
+
+[[message]]
+id = 0x06BF
+name = "path_current_episode"
+direction = "server_to_client"
+evidence = "opcode.0x6bf"
+summary = "sets the player's current path episode (0 clears it); the client builds the episode when it is new, makes it current and raises PlayerPathRefresh"
+fields = [
+  { name = "field_1", kind = "unsigned", bits = 15, evidence = "0x14008d850", open = "What do the first 15 bits carry? The reader 0x14008d850 reads them and the handler 0x14056ea80 never uses them." },
+  { name = "path_episode_id", kind = "unsigned", bits = 14, evidence = "0x14008d850", named_by = "opcode.0x6bf" },
+]
+
 [[message]]
 id = 0x0636
 name = "client_control_granted"

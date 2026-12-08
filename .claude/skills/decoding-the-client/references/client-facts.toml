@@ -4753,6 +4753,18 @@ proof = "0x14008d4a5 mov r8d, 0x3 / 0x14008d4ae call ReadBits32 into record 0x0;
 grade = "sure"
 name = "ReadMessage06BCBody"
 
+["0x14008d770"]
+statement = "Reads message 0x6b5's body: the episode (14 bits), a mission count (16 bits) and, for each counted mission, an entry in the form message 0x6bb's reader 0x14008d580 reads: the mission (15 bits), completed (1 bit) and two 32-bit values."
+proof = "0x14008d797 mov r8d, 0xe / 0x14008d7aa call ReadBits32 into record 0x0; 0x14008d7b5 lea rdx, [rbp+0x4] / 0x14008d7b9 mov r8d, 0x10 / 0x14008d7c2 call ReadBits16 (the count); 0x14008d7cd movzx edx, word ptr [rbp+0x4] / 0x14008d7d4 shl rdx, 0x4 / 0x14008d7d8 call AllocateMessageSpace (16 bytes for each counted mission); 0x14008d800 movzx r8d, bx / 0x14008d80a shl r8, 0x4 / 0x14008d812 call 0x14008d580 once for each mission, into the space at record 0x8. 0x14008d580: 0x14008d5a5 mov r8d, 0xf / 0x14008d5ae call ReadBits32 (record 0x0); 0x14008d5bb mov r8d, 0x1 / 0x14008d5c4 call ReadBits32 (record 0x4); 0x14008d5d1 mov r8d, 0x20 / 0x14008d5da call ReadBits32 (record 0x8); 0x14008d5e7 mov r8d, 0x20 / 0x14008d5f0 call ReadBits32 (record 0xc). Registered with 0x6b5 (record 16 bytes) in 0x14006c290 line 461."
+grade = "sure"
+name = "ReadMessage06B5Body"
+
+["0x14008d850"]
+statement = "Reads message 0x6bf's body: 15 bits and then the episode (14 bits)."
+proof = "0x14008d875 mov r8d, 0xf / 0x14008d87e call ReadBits32 into record 0x0; 0x14008d887 lea rdx, [rbx+0x4] / 0x14008d88b mov r8d, 0xe / 0x14008d894 call ReadBits32. Registered with 0x6bf (record 8 bytes) in 0x14006c290 line 462; the handler 0x14056ea80 (made under 2580df99bb1ce2aa) uses the message record only at +0x4 (four uses), never +0x0."
+grade = "sure"
+name = "ReadMessage06BFBody"
+
 ["0x1404927d0"]
 statement = "Sets the player's path from message 0x6bc: builds a new path record from the message (which raises PlayerPathRefresh), destroys the previous record, keeps the new one as the player's path and marks the world for a refresh. Message 0x6bc's case is its only caller."
 proof = "0x1404927db mov ecx, 0x128 / 0x1404927e0 call 0x14018b280 (allocate 296 bytes); 0x1404927f0 call 0x14056e070 (CreatePlayerPath with the record); 0x140492810 call qword ptr [rax] with edx 1 (destroy the old record held at 0x140c65970); 0x140492819 mov qword ptr [0x140c65970], rbx; 0x14049283b mov dword ptr [rax+0x6f98], 0x1 on the object at 0x140c65898. The objdump reference index finds one reference, 0x1403ecca9 call (Ghidra finds none, as the case is not disassembled). The global 0x140c65970 is cleared by the teardown 0x140492850."
@@ -20122,3 +20134,10 @@ proof = "0x1403d7c30 (made under 8eb22adb6de47956): returns 0 for no player. FUN
 grade = "fairly sure"
 gap = "Read from Ghidra's decompile. What the prerequisite check at DAT_140c659a0 answers (the row's prerequisite is a PrerequisiteId) is not read here."
 name = "PathMissionPassesForPlayer"
+
+["0x14056e520"]
+statement = "The client's handler of message 0x6b5, in the order it does its work for an episode it already holds: it destroys the old episode object first, then builds the new one (which raises PlayerPathRefresh before it returns), and only then stores the new object in the episode map. A Lua handler of PlayerPathRefresh that reads that episode therefore finds the map pointing at the destroyed object. Only message 0x6b4 empties the map, and message 0x6bc does not (it copies the old map into the player's new path record), so the episodes the client holds last across world entries."
+proof = "0x14056e520 (made under 8eb22adb6de47956): FUN_140491bd0 must find the PathEpisode row (it refuses a path type of 4 or more); it finds the entry for the id in the map at path object +0x38 (header +0x40) and, when there is one, calls the object's slot 0 with 1 (the deleting destructor); it allocates 0x58 bytes and calls FUN_14056da50; then FUN_140055be0 (the map's lookup that inserts) gives the entry's slot and the new pointer is written to it. FUN_14056da50 (made under 2580df99bb1ce2aa) ends with the game object's +0x6f98 set to 1, FUN_140575dd0 when DAT_140c65b78 is set, and RaiseUiEvent 'PlayerPathRefresh' at 0x14056dc75, all before it returns. Message 0x6b4 (record opcode.0x6b4) clears the map at +0x38; CreatePlayerPath 0x14056e070 (record opcode.0x6bc) copies it into the new record."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile. What a Lua handler of PlayerPathRefresh reads of the episode (so whether the deleted object is reached and the client fails) is not read. The client's own order of message 0x6b4 against 0x6bc at an entry is not read."
+name = "PathEpisodeProgressHandler"
