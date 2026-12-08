@@ -87,25 +87,6 @@ pub fn a_play_sends_the_empty_friends_list_after_the_character_state_test() -> N
   })
 }
 
-/// Two entries as the store gives them, the friendship id ascending: an ignored character with
-/// no note and a Friend and Rival with one.
-fn held() -> List(store.HeldFriendship) {
-  [
-    HeldFriendship(
-      friendship_id: 281_474_976_710_657,
-      other_character_id: 1234,
-      friendship_type: 1,
-      note: "",
-    ),
-    HeldFriendship(
-      friendship_id: 281_474_976_710_659,
-      other_character_id: 77,
-      friendship_type: 4,
-      note: "Ward",
-    ),
-  ]
-}
-
 pub fn world_entry_login_lists_saved_test() -> Nil {
   use <- owned_test.run(60_000)
   let character =
@@ -114,7 +95,14 @@ pub fn world_entry_login_lists_saved_test() -> Nil {
     world_entry_support.entry_with_friendships(
       tables: character_tables.shared(),
       character:,
-      friendships: held(),
+      friendships: list.append(world_entry_support.held_friendships(), [
+        HeldFriendship(
+          friendship_id: 281_474_976_710_661,
+          other_character_id: 55,
+          friendship_type: 4,
+          note: "Ward",
+        ),
+      ]),
       realm_id: 1,
     )
   let frames = world_entry_support.frames_of(effects:)
@@ -136,6 +124,13 @@ pub fn world_entry_login_lists_saved_test() -> Nil {
           friendship_id: 281_474_976_710_659,
           realm_id: 1,
           character_id: 77,
+          note: "Rival",
+          friendship_type: 3,
+        ),
+        FriendshipEntry(
+          friendship_id: 281_474_976_710_661,
+          realm_id: 1,
+          character_id: 55,
           note: "Ward",
           friendship_type: 4,
         ),
