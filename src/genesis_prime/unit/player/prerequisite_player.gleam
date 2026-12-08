@@ -19,6 +19,7 @@ import genesis_prime/shared/spell/ability_book
 import genesis_prime/shared/unit/unit_fields
 import genesis_prime/unit/movement/movement
 import genesis_prime/unit/state as unit_state
+import gleam/option.{None}
 
 /// The player the entered character is.
 pub fn of(
@@ -51,6 +52,7 @@ pub fn checker_of(entered entered: unit_state.State) -> prerequisite.Checker {
     in_duel: prerequisite.in_duel,
     healthy_gaming_state: prerequisite.healthy_gaming_state,
     tradeskill_tiers: prerequisite.no_tradeskill_tiers(),
+    achievements: None,
   )
 }
 

@@ -812,9 +812,25 @@ pub fn prerequisite_holds(
   prerequisite_id prerequisite_id: Int,
   asker asker: Asker,
 ) -> Result(Nil, PrerequisiteFailure) {
+  case prerequisite_read(tables:, prerequisite_id:, asker:) {
+    Error(PrerequisiteBroken(error: PrerequisiteNotLoaded(
+      error: prerequisite.NoPrerequisiteRow(..),
+      ..,
+    ))) -> Error(PrerequisiteUnmet)
+    held -> held
+  }
+}
+
+/// Whether the prerequisite of an id holds as `prerequisite_holds` says, except that an id with
+/// no row is `PrerequisiteBroken`: for a caller whose id the client does not evaluate itself, so
+/// a row that is not there is a gap in the tables and not a refusal.
+pub fn prerequisite_read(
+  tables tables: table_store.Tables,
+  prerequisite_id prerequisite_id: Int,
+  asker asker: Asker,
+) -> Result(Nil, PrerequisiteFailure) {
   use <- bool.guard(when: prerequisite_id == 0, return: Ok(Nil))
   case loaded_prerequisite(tables:, prerequisite_id:) {
-    Error(prerequisite.NoPrerequisiteRow(..)) -> Error(PrerequisiteUnmet)
     Error(error) ->
       Error(
         PrerequisiteBroken(error: PrerequisiteNotLoaded(

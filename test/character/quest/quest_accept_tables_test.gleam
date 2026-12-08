@@ -62,7 +62,10 @@ fn verdict_as(
     target:,
     faction:,
     mask:,
-    checker: prerequisite_support.empty_checker(),
+    checker: prerequisite.Checker(
+      ..prerequisite_support.empty_checker(),
+      achievements: Some(dict.new()),
+    ),
   )
 }
 
@@ -256,15 +259,19 @@ pub fn every_quest_runs_the_accept_check_and_counts_its_gaps_test() -> Nil {
   // followed); 313 of them passed every check before check 12 and were `NotRead` there; each is
   // now refused with code 12 (the tier 0 the client measures fails every one of the table's
   // comparisons 1 and 4), so the 91 that check 12 refused for another type became 404. No
-  // quest changes between accepted and refused: 873 stay acceptable.
-  assert dict.get(counts, "acceptable") == Ok(873)
-    as "no quest is accepted or refused by type 19 that was not before"
-  assert dict.get(counts, "refused 12") == Ok(404)
-    as "91 quests refused by check 12 before plus the 313 that were not read at type 19"
+  // quest changes between accepted and refused: 873 stay acceptable. Type 7 is decided for this
+  // character too, who holds no achievement (a view with no entry, so every Achievement measures
+  // 0): the 3 quests that were `NotRead` there are now decided, 9022 and 9023 behind Prerequisite
+  // 22591 acceptable (it asks for nine achievements not complete) and 9438 behind 22645 refused
+  // with code 12, so 875 are acceptable and 405 refused with code 12.
+  assert dict.get(counts, "acceptable") == Ok(875)
+    as "873 quests acceptable before type 7 was read, plus 9022 and 9023"
+  assert dict.get(counts, "refused 12") == Ok(405)
+    as "91 quests refused by check 12 before plus the 313 that were not read at type 19, plus 9438 that was not read at type 7"
   assert !list.any(dict.keys(counts), fn(label) {
-    string.ends_with(label, "type 19")
+    string.ends_with(label, "type 19") || string.ends_with(label, "type 7")
   })
-    as "no quest is left not read at type 19"
+    as "no quest is left not read at type 19 or type 7"
   Nil
 }
 

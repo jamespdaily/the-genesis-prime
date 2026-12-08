@@ -187,12 +187,16 @@ pub fn every_type_6_slot_is_in_the_by_quest_index_test() -> Nil {
     achievement_support.listing(id: 20_002, quests: [900_002, 900_003]),
   ])
   let expected = client_slots(tables:)
-  assert list.length(expected) == 10
-    as "the fixture's six slots of 1059 and the four added ones"
+  assert list.length(expected) == 48
+    as "the fixture's six slots of 1059, the 38 of 5421, 5422, 6769 and 6770, and the four added ones"
   assert missing_from_index(expected:, tables:) == []
     as "every slot the client builds is in the index"
   assert achievement_earn.indexed_quests(tables:)
-    == [5039, 5040, 5041, 5044, 5045, 5162, 900_001, 900_002, 900_003]
+    == [
+      5039, 5040, 5041, 5044, 5045, 5162, 9474, 9478, 9480, 9481, 9485, 9488,
+      9489, 9490, 9491, 9492, 9497, 9499, 9500, 9501, 9502, 9503, 9504, 9558,
+      9559, 9560, 10_498, 10_499, 900_001, 900_002, 900_003,
+    ]
     as "the index names each quest once, in ascending order"
   use <- unitest.guard(client_tables.present())
   let real = client_tables.shared()
@@ -208,8 +212,8 @@ pub fn type_6_index_check_can_fail_test() -> Nil {
   use <- owned_test.run(60_000)
   let unedited = fixture_tables.shared()
   let expected = client_slots(tables: unedited)
-  assert list.length(expected) == 6
-    as "the fixture's type 6 row 1059 has six slots"
+  assert list.length(expected) == 44
+    as "the fixture's type 6 rows have 44 slots: six of 1059 and 38 of 5421, 5422, 6769 and 6770"
   assert missing_from_index(expected:, tables: unedited) == []
     as "the unedited index holds every slot, so the check passes when nothing is missing"
   let assert Ok(rows) =

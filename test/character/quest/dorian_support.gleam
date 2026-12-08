@@ -4,7 +4,7 @@
 
 import character/quest/quest_turn_in_support
 import character/world_entry_support
-import genesis_prime/character/character.{type State}
+import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_rule.{type Out, type Rules, Rules}
 import genesis_prime/character/message as character_message
 import genesis_prime/data/table/id
@@ -71,6 +71,19 @@ pub fn zeros(count count: Int) -> BitArray {
   list.fold(list.repeat(0, count), <<>>, fn(bytes, byte) {
     <<bytes:bits, byte>>
   })
+}
+
+/// The player of `a_player_at_dorian`, holding these achievement entries.
+pub fn a_player_holding_at_dorian(
+  tables tables: table_store.Tables,
+  held held: List(store.HeldAchievement),
+) -> #(Player, Rules, unit_facts.Facts) {
+  let #(entered, rules, facts) = a_player_at_dorian(tables:)
+  #(
+    Player(..entered, character: State(..entered.character, achievements: held)),
+    rules,
+    facts,
+  )
 }
 
 /// The state and effects after the client's turn-in of quest 10520 at Dorian is taken, with the
