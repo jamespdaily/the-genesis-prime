@@ -69,6 +69,7 @@
 ////   connection's status list `holds_a_player`.
 
 import genesis_prime/character/chat/dev_command
+import genesis_prime/character/friendship/friendship
 import genesis_prime/character/item/inventory
 import genesis_prime/character/quest/quest_turn_in.{type TurnIn}
 import genesis_prime/character/tradeskill/tradeskill_book
@@ -172,6 +173,14 @@ pub type Kind {
   /// The store is asked for the row of the character the client's 0x597 `asked` names, which
   /// the 0x599 answers: the player stays in the world and nothing is written.
   Informing(asked: CharacterInfoRequest)
+  /// The store is asked for the character whose name an add of an ignore or rival entry names
+  /// (`friendship.plan` checked it): `then` says what the answer leads to. The player stays in
+  /// the world and nothing is written.
+  Finding(then: friendship.Then)
+  /// The write of an ignore or rival entry the store is asked to make (`change`, which holds the
+  /// whole request, since the answer carries none of it): the held list and the client's frames
+  /// wait for the answer.
+  Listing(change: friendship.Change)
   /// The residence a development command settles for the character, which the store is asked to
   /// save: the player stays in the world, and the answer is told as one system line.
   Settling
@@ -252,6 +261,10 @@ pub type Reading {
   ReadBinding(bind_point_id: Int, answer: store.BindAnswer)
   /// The answer of a character's row to the request `asked`.
   ReadInfo(asked: CharacterInfoRequest, answer: store.InfoAnswer)
+  /// The answer of the find of a character by name.
+  ReadFound(then: friendship.Then, answer: store.FriendshipsAnswer)
+  /// The answer of the write of an ignore or rival entry.
+  ReadListing(change: friendship.Change, answer: store.FriendshipsAnswer)
   /// The answer of a saved residence.
   ReadSettling(answer: store.ResidenceAnswer)
 }
@@ -305,6 +318,8 @@ pub fn saved_then(kind kind: Kind) -> Option(AfterSave) {
     | Loading
     | Joining
     | Informing(..)
+    | Finding(..)
+    | Listing(..)
     | Settling -> None
   }
 }
@@ -325,6 +340,8 @@ pub fn end_saves(kind kind: Kind) -> Bool {
     | Tradeskilling(..)
     | Binding(..)
     | Informing(..)
+    | Finding(..)
+    | Listing(..)
     | Settling
     | Summoning(..) -> True
   }
@@ -349,6 +366,8 @@ pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
     | Binding(..)
     | Informing(..)
     | Settling -> next_of_the_store(kind:, outcome:)
+    Finding(..) | Listing(..) ->
+      panic as "stub: the table of the friendship asks"
   }
 }
 
@@ -428,6 +447,7 @@ type Expects {
   ExpectsBind(read: fn(store.BindAnswer) -> Reading)
   ExpectsInfo(read: fn(store.InfoAnswer) -> Reading)
   ExpectsResidence(read: fn(store.ResidenceAnswer) -> Reading)
+  ExpectsFriendships(read: fn(store.FriendshipsAnswer) -> Reading)
   /// The asks of the map and of world entry, which `next_of_the_map_or_entry` takes: they
   /// expect no answer of the store.
   ExpectsNone
@@ -460,6 +480,10 @@ fn expects(kind kind: Kind) -> Expects {
     Binding(bind_point_id:) ->
       ExpectsBind(fn(answer) { ReadBinding(bind_point_id:, answer:) })
     Informing(asked:) -> ExpectsInfo(fn(answer) { ReadInfo(asked:, answer:) })
+    Finding(then:) ->
+      ExpectsFriendships(fn(answer) { ReadFound(then:, answer:) })
+    Listing(change:) ->
+      ExpectsFriendships(fn(answer) { ReadListing(change:, answer:) })
     Settling -> ExpectsResidence(fn(answer) { ReadSettling(answer:) })
     Summoning(..) | LeavingMap(..) | Loading | Joining -> ExpectsNone
   }
@@ -544,6 +568,8 @@ fn what(kind kind: Kind) -> String {
     Loading -> "the load of the character"
     Joining -> "the map's join"
     Informing(..) -> "the character info lookup"
+    Finding(..) -> "the find of a character by name"
+    Listing(..) -> "the write of an ignore or rival entry"
     Settling -> "dev command !settle"
   }
 }
@@ -591,6 +617,8 @@ fn not_asked(kind kind: Kind) -> Next {
     Tradeskilling(..) -> asked_for(kind:, asked: "a tradeskill save")
     Binding(..) -> asked_for(kind:, asked: "a bind")
     Informing(..) -> asked_for(kind:, asked: "a character info lookup")
+    Finding(..) -> asked_for(kind:, asked: "a find of a character by name")
+    Listing(..) -> asked_for(kind:, asked: "a write of an entry")
     Settling -> asked_for(kind:, asked: "a settle")
     Summoning(..) -> NotAsked(text: "the answer is none a summon asked for")
     LeavingMap(..) ->

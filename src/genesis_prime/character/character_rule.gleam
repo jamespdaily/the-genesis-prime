@@ -362,6 +362,7 @@ fn sent_by(
     | character_message.Chatted(..)
     | character_message.Told(..)
     | character_message.Informed(..)
+    | character_message.Friended(..)
     | character_message.Presence(..) -> None
   }
 }
@@ -509,6 +510,7 @@ fn taken(
     }
     character_message.Informed(asked:, own_realm:) ->
       info_asked(state:, asked:, own_realm:)
+    character_message.Friended(..) -> panic as "stub: the add of an entry"
     character_message.Presence(row:, realm:, online:) ->
       presence_read(state:, row:, realm:, online:)
     character_message.MapChange(from:, move:) ->
@@ -832,6 +834,8 @@ fn read_store(
       bind_answered(state:, bind_point_id:, answer:)
     character_ask.ReadInfo(asked:, answer:) ->
       info_read(state:, asked:, answer:)
+    character_ask.ReadFound(..) | character_ask.ReadListing(..) ->
+      panic as "stub: the answers of the add of an entry"
     character_ask.ReadSettling(answer:) -> settle_answered(state:, answer:)
   }
 }
@@ -966,6 +970,8 @@ fn read_map(
     | character_ask.Tradeskilling(..)
     | character_ask.Binding(..)
     | character_ask.Informing(..)
+    | character_ask.Finding(..)
+    | character_ask.Listing(..)
     | character_ask.Settling
     | character_ask.Loading ->
       panic as "the table reads a map's answer only for a kind that asks the map"

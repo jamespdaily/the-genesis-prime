@@ -188,6 +188,9 @@ pub type Feature {
   /// The client's request for a character's name, faction, class, path, level and online
   /// state, 0x0597 (genesis_prime/character/info/info).
   Info
+  /// The client's request to add a character to its ignore or rival list by name, 0x03B4
+  /// (genesis_prime/character/friendship/friendship).
+  Friendship
   /// A report or request taken and dropped (genesis_prime/link/dropped).
   Dropped
 }

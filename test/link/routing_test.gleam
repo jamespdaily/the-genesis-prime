@@ -321,6 +321,33 @@ pub fn the_dash_request_is_a_row_taken_inside_0x038c_with_the_player_in_the_worl
     as "it is not taken outside 0x038C"
 }
 
+/// The add of an ignore or a rival by name has a row taken inside 0x038C with the player in the
+/// world, and its owner is the one the intent modules' shared list gives the message
+/// (opcode.0x3b4: the client sends it from inside 0x038C like every message of the world).
+pub fn routing_table_test() -> Nil {
+  use <- owned_test.run(5000)
+  assert routing.route(AtWorld, InsideWorldMessage, 0x03B4)
+    == Ok(routing.Friendship)
+    as "0x03B4 is the friendship row in the world"
+  assert routing.route(AtCharacterSelect, InsideWorldMessage, 0x03B4)
+    == Error(Nil)
+    as "it is not taken in character select: the connection logs it as unhandled"
+  assert routing.route(AtWorld, OnItsOwn, 0x03B4) == Error(Nil)
+    as "it is not taken outside 0x038C"
+  let assert Ok(routed) =
+    routing.placed(arrival: InsideWorldMessage, message_id: 0x03B4)
+    as "0x03B4 has a row"
+  assert routed.owner == Character && routed.reads == []
+    as "the row's owner is the character, which reads no unit fact"
+  let assert Ok(#(_, message)) =
+    list.find(client_message_test.client_samples(), fn(sample) {
+      sample.0 == 0x03B4
+    })
+    as "0x03B4 is a message the client sends"
+  assert intent.owner_of(message) == reader.Character
+    as "the shared list gives the message to the same owner as the table's row"
+}
+
 /// The owner of each message and the unit facts its rule reads, by where the
 /// message arrives.
 const owners = [
@@ -385,6 +412,8 @@ const owners = [
   // The request for a character's info reads no unit fact: the character's table and the
   // directory answer it.
   #(InsideWorldMessage, 0x0597, Character, []),
+  // The add of an ignore or a rival by name.
+  #(InsideWorldMessage, 0x03B4, Character, []),
   // The character after the unit, reading the picture and the place: the talk to a
   // unit and the accept and retry of a quest.
   #(InsideWorldMessage, 0x07EA, CharacterAfterUnit, [PictureFact, PlaceFact]),
