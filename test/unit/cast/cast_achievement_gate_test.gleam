@@ -27,10 +27,12 @@ import gleam/list
 import gleam/option.{None, Some}
 import gleam/result
 import gleam/set
+import gleam/string
 import shared/quest/prerequisite_support as prerequisites
 import support/character_tables
 import support/client_tables
 import support/fixture_tables
+import tools/coverage/gaps
 import tools/owned_test
 import unit/cast/cast_support as support
 import unitest
@@ -248,4 +250,24 @@ pub fn the_activate_rows_behind_a_type_7_gate_stay_planned_test() -> Nil {
     )
       as { "Spell4 " <> int.to_string(spell4_id) <> " plans" }
   })
+}
+
+pub fn the_unit_side_gap_is_listed_by_the_measure_test() -> Nil {
+  use <- owned_test.run(10_000)
+  use <- unitest.tags(["registry", "coverage", "gaps"])
+  // The coverage measure counts types 7 and 201 as read, so the unit side's gap is stated as an
+  // entry of its own, naming the columns that stay not read.
+  assert list.any(gaps.registry(), fn(entry) {
+    list.all(
+      [
+        "types 7 and 201",
+        "the unit holds no copy",
+        "visibility of a creature",
+        "animation state",
+        "a cast's and an effect's gates",
+      ],
+      string.contains(entry.missing, _),
+    )
+  })
+    as "the measure lists the unit side's gap on types 7 and 201 with the columns it leaves undecided"
 }
