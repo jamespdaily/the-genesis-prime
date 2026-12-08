@@ -1630,8 +1630,8 @@ pub fn objective_links(
 }
 
 /// The PrerequisiteTypes, in the prerequisite and the rows it nests, that a press cannot
-/// check a gate of a Proxy with, each once: a type the server has not decoded
-/// (`unread_types`), type 37, which draws a roll, and types 50, 108 and 130, which read the
+/// check a gate of a Proxy with, each once: a type a check on the unit side cannot decide
+/// (`unit_unread_types`), type 37, which draws a roll, and types 50, 108 and 130, which read the
 /// second unit, which the client sets to the target of the unit that presses
 /// (`ResolveProxyByCasterApply` `0x1403d3520`) while the subject here holds the caster.
 pub fn press_unread_types(
@@ -1641,6 +1641,8 @@ pub fn press_unread_types(
     case condition {
       Nested(row: Some(nested), ..) -> press_unread_types(prerequisite: nested)
       Unread(prerequisite_type:) -> [prerequisite_type]
+      AchievementCompleted(..) -> [7]
+      AchievementBitSet(..) -> [201]
       Roll(..) -> [37]
       UnderCastBy(..) -> [50]
       StackCountByCaster(..) -> [60]
@@ -1686,8 +1688,6 @@ pub fn press_unread_types(
       | HealthyGamingState(..)
       | ObjectiveStatus(..)
       | HeldTradeskillTier(..)
-      | AchievementCompleted(..)
-      | AchievementBitSet(..)
       | NoCase -> []
     }
   })
@@ -1712,12 +1712,31 @@ pub fn struck_unread_types(
 pub const casts_held_types = [15, 59, 129]
 
 /// The PrerequisiteTypes of the conditions the client decides and the server does
-/// not read, in the prerequisite and the rows it nests, each once.
+/// not decode, in the prerequisite and the rows it nests, each once.
 pub fn unread_types(prerequisite prerequisite: Prerequisite) -> List(Int) {
+  unread_by(prerequisite:, reading_achievements: True)
+}
+
+/// The PrerequisiteTypes a check on the unit side cannot decide, each once: those of
+/// `unread_types` and the achievement types 7 and 201, which only a checker holding the
+/// client's entries reads (`Checker.achievements`) and the unit's holds none
+/// (`prerequisite_player.checker_of`). A gate on the unit side that names one answers
+/// `NotRead`, so the spell plan treats it as one the server has not decoded.
+pub fn unit_unread_types(prerequisite prerequisite: Prerequisite) -> List(Int) {
+  unread_by(prerequisite:, reading_achievements: False)
+}
+
+fn unread_by(
+  prerequisite prerequisite: Prerequisite,
+  reading_achievements reading_achievements: Bool,
+) -> List(Int) {
   list.flat_map(prerequisite.conditions, fn(condition) {
     case condition {
       Unread(prerequisite_type:) -> [prerequisite_type]
-      Nested(row: Some(nested), ..) -> unread_types(prerequisite: nested)
+      Nested(row: Some(nested), ..) ->
+        unread_by(prerequisite: nested, reading_achievements:)
+      AchievementCompleted(..) if !reading_achievements -> [7]
+      AchievementBitSet(..) if !reading_achievements -> [201]
       Nested(row: None, ..)
       | TargetOfLiveCast(..)
       | UnderCastBy(..)

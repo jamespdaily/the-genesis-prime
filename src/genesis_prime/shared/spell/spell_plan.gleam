@@ -2230,8 +2230,8 @@ pub type PlanError {
   /// a class vital. `data_bits05` is the column's 32 bits.
   GainShareNotRead(spell4_id: Int, effect_id: Int, vital: Int, data_bits05: Int)
   /// An effect of a tree is behind a target apply prerequisite, or, for a lasting, remove,
-  /// modifier or heal row, a caster apply prerequisite, with a condition of a type the
-  /// server has not decoded (`prerequisite.unread_types`).
+  /// modifier or heal row, a caster apply prerequisite, with a condition of a type a check on
+  /// the unit side cannot decide (`prerequisite.unit_unread_types`).
   ApplyPrerequisiteNotRead(
     spell4_id: Int,
     effect_id: Int,
@@ -7708,8 +7708,8 @@ fn target_condition_of(
 
 /// The condition of a row a go applies to the units it reaches (a lasting, remove, modifier
 /// or heal row): `condition_of`, and a caster apply prerequisite with a condition of a type
-/// the server has not decoded fails the load too, since a go that cannot tell whether the
-/// caster passes applies nothing (`prerequisite.unread_types`).
+/// a check on the unit side cannot decide fails the load too, since a go that cannot tell
+/// whether the caster passes applies nothing (`prerequisite.unit_unread_types`).
 fn applied_condition_of(
   tables tables: table_store.Tables,
   effect effect: spell4_effects.Spell4Effects,
@@ -7725,7 +7725,7 @@ fn applied_condition_of(
     Always | GatedOnTarget(..) -> []
     GatedOnCaster(gates:) | GatedOnCasterAndTarget(caster: gates, ..) -> gates
   }
-  case list.flat_map(caster, prerequisite.unread_types) {
+  case list.flat_map(caster, prerequisite.unit_unread_types) {
     [prerequisite_type, ..] ->
       Error(ApplyPrerequisiteNotRead(
         spell4_id: effect.spell_id,
@@ -7748,17 +7748,17 @@ pub fn row_condition_of(
 }
 
 /// Whether the cast rule can check a target apply prerequisite for the units a row
-/// reaches: a condition type the server has not decoded is refused, and so is one that
+/// reaches: a condition type a check on the unit side cannot decide is refused, and so is one that
 /// reads what the casts held on the creature it strikes hold or the state it holds itself,
 /// for a row that lands past the caster and that the creature does not check: the caster's
-/// check knows the unit by its place alone (`prerequisite.unread_types`,
+/// check knows the unit by its place alone (`prerequisite.unit_unread_types`,
 /// `prerequisite.struck_unread_types`, `prerequisite.unread_on_a_struck_unit`).
 fn target_gate_read(
   target target: Prerequisite,
   effect effect: spell4_effects.Spell4Effects,
   reach reach: Reach,
 ) -> Result(Nil, PlanError) {
-  case prerequisite.unread_types(prerequisite: target), reach {
+  case prerequisite.unit_unread_types(prerequisite: target), reach {
     [prerequisite_type, ..], _ ->
       Error(ApplyPrerequisiteNotRead(
         spell4_id: effect.spell_id,
