@@ -450,6 +450,17 @@ pub fn generated_codecs_are_current_and_fact_records_name_the_seven_messages_tes
   ])
 }
 
+pub fn generated_codecs_are_current_and_fact_records_name_the_four_messages_test() -> Nil {
+  use <- owned_test.run(10_000)
+  assert_codecs_current_and_facts_named([
+    #(0x018B, "owned_titles", message_schema.ServerToClient),
+    #(0x018A, "owned_title_update", message_schema.ServerToClient),
+    #(0x0189, "unit_title", message_schema.ServerToClient),
+    #(0x078E, "title_show_request", message_schema.ClientToServer),
+  ])
+  assert_record_names_facts("owned_title_entry")
+}
+
 /// Checks that the committed codec is the generator's output, and that each expected message has
 /// its entry in the schema (its name, the way it travels and its fields) with evidence keys that
 /// are records of the fact file.
@@ -475,17 +486,7 @@ fn assert_codecs_current_and_facts_named(
       |> result.is_ok
       as { label <> ": its evidence key is a record of the fact file" }
     assert message.fields != [] as { label <> " has fields" }
-    list.each(message.fields, fn(field) {
-      let field_label = label <> " field " <> field.name
-      let assert Some(evidence) = field.evidence
-        as { field_label <> " names its evidence" }
-      assert fact_file.statement(record: evidence) |> result.is_ok
-        as { field_label <> ": its evidence key is a record of the fact file" }
-      let assert Some(named_by) = field.named_by
-        as { field_label <> " names the record that says what it is" }
-      assert fact_file.statement(record: named_by) |> result.is_ok
-        as { field_label <> ": its named_by key is a record of the fact file" }
-    })
+    list.each(message.fields, assert_field_names_facts(label:, field: _))
     let generated_file = file_named(generated(), name <> ".gleam")
     assert file_named(committed(), name <> ".gleam") == generated_file
       as { label <> ": the committed codec is the generator's output" }
@@ -495,6 +496,43 @@ fn assert_codecs_current_and_facts_named(
     )
       as { label <> ": the codec carries the generated marker" }
   })
+}
+
+/// Checks that a field names its evidence and the record that says what it is, and that both keys
+/// are records of the fact file.
+fn assert_field_names_facts(
+  label label: String,
+  field field: message_schema.Field,
+) -> Nil {
+  let field_label = label <> " field " <> field.name
+  let assert Some(evidence) = field.evidence
+    as { field_label <> " names its evidence" }
+  assert fact_file.statement(record: evidence) |> result.is_ok
+    as { field_label <> ": its evidence key is a record of the fact file" }
+  let assert Some(named_by) = field.named_by
+    as { field_label <> " names the record that says what it is" }
+  assert fact_file.statement(record: named_by) |> result.is_ok
+    as { field_label <> ": its named_by key is a record of the fact file" }
+}
+
+/// Checks that a record of the schema has its evidence key and each field's keys in the fact file.
+fn assert_record_names_facts(name name: String) -> Nil {
+  let assert Ok(text) = simplifile.read(message_generator.schema_path)
+    as "the schema file reads"
+  let assert Ok(schema) = message_schema.parse(text)
+    as "the schema file is a schema"
+  let label = "record " <> name
+  let assert Ok(record) =
+    list.find(schema.records, fn(record) { record.name == name })
+    as { "the schema holds " <> label }
+  assert fact_file.statement(record: record.evidence)
+    |> result.is_ok
+    as { label <> ": its evidence key is a record of the fact file" }
+  assert record.fields != [] as { label <> " has fields" }
+  list.each(record.fields, assert_field_names_facts(label:, field: _))
+  let generated_file = file_named(generated(), name <> ".gleam")
+  assert file_named(committed(), name <> ".gleam") == generated_file
+    as { label <> ": the committed codec is the generator's output" }
 }
 
 pub fn a_planted_hand_edit_to_a_generated_file_is_a_mismatch_test() -> Nil {
