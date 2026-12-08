@@ -14,20 +14,26 @@
 ////   Prerequisite 8943, the visibility of Creature2 26263, is `7, comparison 1, Achievement
 ////   1386, value 1`.
 
+import character/world_entry_support
 import genesis_prime/data/table/id.{PrerequisiteId}
 import genesis_prime/platform/step/step.{LogWarning}
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/quest/visibility
 import genesis_prime/shared/spell/spell_plan.{type Spell, CastGate, NoCasterCast}
 import genesis_prime/unit/cast/state as cast_state
+import genesis_prime/unit/player/prerequisite_player
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
+import gleam/result
 import gleam/set
 import shared/quest/prerequisite_support as prerequisites
+import support/character_tables
+import support/client_tables
 import support/fixture_tables
 import tools/owned_test
 import unit/cast/cast_support as support
+import unitest
 
 /// The FILETIME of a completion, a time that is not 0.
 const done = 133_800_000_000_000_000
@@ -132,4 +138,114 @@ pub fn creature_visibility_on_type_7_is_unchanged_test() -> Nil {
   assert prerequisite.check(prerequisite: gate, subject: character)
     == prerequisite.Fails
     as "a character that does not hold Achievement 1386 complete fails the row"
+}
+
+/// What the plan answers for a spell of the client's tables, and what the unit side's checker
+/// answers for the gate the plan names, as the connection holds it for the entered character.
+fn plan_and_unit_check(
+  spell4_id spell4_id: Int,
+  gate_id gate_id: Int,
+) -> #(Result(Spell, spell_plan.PlanError), prerequisite.Verdict) {
+  let tables = client_tables.shared()
+  let planned =
+    spell_plan.spell_alone(
+      tables:,
+      sources: spell_plan.sources_of(tables:),
+      spell4_id:,
+      chain: [],
+    )
+  let #(_, entered) =
+    world_entry_support.entry(
+      tables: character_tables.shared(),
+      character: world_entry_support.character(
+        class: 4,
+        faction: 166,
+        level: 12,
+      ),
+    )
+  let assert Ok(gate) =
+    prerequisite.load(
+      id: PrerequisiteId(gate_id),
+      lookups: prerequisite.lookups_of(tables:),
+    )
+    as "the client's rows hold the gate"
+  let subject =
+    prerequisite.of_wearer(
+      factions: prerequisite.Factions(
+        current: entered.unit.tail.faction_id,
+        base: entered.unit.tail.base_faction_id,
+      ),
+      player: prerequisite_player.of(
+        tables: character_tables.shared(),
+        entered:,
+      ),
+      checker: prerequisite_player.checker_of(entered:),
+    )
+  #(planned, prerequisite.check(prerequisite: gate, subject:))
+}
+
+pub fn the_plan_refuses_the_spells_whose_gate_the_unit_side_cannot_read_test() -> Nil {
+  use <- owned_test.run(120_000)
+  use <- unitest.guard(client_tables.present())
+  // Each effect is a RavelSignal (type 81) behind an apply gate of type 7 on an achievement
+  // the character does not hold: Spell4 33659 on a target apply gate (Prerequisite 22486),
+  // 50157 and 54649 on a caster apply gate (22512). The unit's checker holds no entries, so
+  // the cast's own check of the gate is not read, and a go that cannot tell whether the gate
+  // passes plans nothing of the spell.
+  let answers =
+    list.map(
+      [#(33_659, 22_486), #(50_157, 22_512), #(54_649, 22_512)],
+      fn(spell) {
+        let #(spell4_id, gate_id) = spell
+        let #(planned, checked) = plan_and_unit_check(spell4_id:, gate_id:)
+        #(spell4_id, checked, result.replace(planned, Nil))
+      },
+    )
+  assert answers
+    == [
+      #(
+        33_659,
+        prerequisite.NotRead(prerequisite_type: 7),
+        Error(spell_plan.ApplyPrerequisiteNotRead(
+          spell4_id: 33_659,
+          effect_id: 125_947,
+          prerequisite_type: 7,
+        )),
+      ),
+      #(
+        50_157,
+        prerequisite.NotRead(prerequisite_type: 7),
+        Error(spell_plan.ApplyPrerequisiteNotRead(
+          spell4_id: 50_157,
+          effect_id: 126_267,
+          prerequisite_type: 7,
+        )),
+      ),
+      #(
+        54_649,
+        prerequisite.NotRead(prerequisite_type: 7),
+        Error(spell_plan.ApplyPrerequisiteNotRead(
+          spell4_id: 54_649,
+          effect_id: 129_619,
+          prerequisite_type: 7,
+        )),
+      ),
+    ]
+    as "the unit side's check of each gate is not read, and the plan refuses the spell for the gate"
+}
+
+pub fn the_activate_rows_behind_a_type_7_gate_stay_planned_test() -> Nil {
+  use <- owned_test.run(120_000)
+  use <- unitest.guard(client_tables.present())
+  // Spell4 40513 and 40620 hold an Activate row behind a type 7 apply gate. The plan has
+  // never read an Activate row's apply gate, so both plan, as they did before types 7 and 201
+  // were decoded.
+  let tables = client_tables.shared()
+  let sources = spell_plan.sources_of(tables:)
+  list.each([40_513, 40_620], fn(spell4_id) {
+    assert result.is_ok(
+      spell_plan.spell_alone(tables:, sources:, spell4_id:, chain: []),
+    )
+      as { "Spell4 " <> int.to_string(spell4_id) <> " plans" }
+  })
 }
