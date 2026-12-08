@@ -27,6 +27,7 @@ import character/world_entry_support
 import connection/game_connection_dev_command_store_support as store_support
 import genesis_prime/character/achievement_earn
 import genesis_prime/character/character
+import genesis_prime/character/message as character_message
 import genesis_prime/connection/character as connection_character
 import genesis_prime/connection/connection as game_connection
 import genesis_prime/connection/state.{
@@ -187,6 +188,25 @@ fn owed_by(session session: Session) -> List(achievement_earn.Subject) {
   character.achievements_owed
 }
 
+/// The probes the session's character has out to the unit, the triggers that wait for its facts.
+fn probing_of(session session: Session) -> List(character.Probing) {
+  let assert Some(character) = connection_state.character_of(session.status)
+    as "the session holds the player"
+  character.probing
+}
+
+/// The session of an input that goes on and wrote the one thing the trigger's firing writes, the
+/// probe to the unit.
+fn probed_by(
+  handled handled: exchange.Handled(Session),
+  what what: String,
+) -> Session {
+  case handled {
+    Continue(session:, effects: [_]) -> session
+    Continue(..) | Asking(..) | Done(..) -> panic as what
+  }
+}
+
 /// The session and ask of an input that asks, as the end of the input leaves it.
 fn asked_by(
   handled handled: exchange.Handled(Session),
@@ -226,18 +246,23 @@ pub fn the_drain_fires_only_for_a_present_player_who_continues_test() -> Nil {
   use <- owned_test.run(120_000)
   use tables <- achievement_support.with_listed(listed: listed())
   let now = world_entry_support.now()
-  // A present player, the input going on: the batch is asked and the owed kill is taken.
-  let #(fired, ask) =
-    asked_by(
+  // A present player, the input going on: the unit is asked for the facts the drain reads, and
+  // the kill stays owed until they come (the rows below that feed the whole loop read the ask).
+  let fired =
+    probed_by(
       handled: connection_character.completing(
         handled: Continue(playing(tables:, paused: False), []),
         now:,
       ),
-      what: "a present player whose input goes on asks the batch",
+      what: "a present player whose input goes on fires the completion's probe",
     )
-  assert changes_of(ask:) == [the_completed_entry()]
-    as "the ask is the save of the entry the kill ticked"
-  assert owed_by(session: fired) == [] as "the owed kill is taken by the ask"
+  assert probing_of(session: fired)
+    == [
+      character.Probing(probe: 1, trigger: character_message.OwedCompletion),
+    ]
+    as "the probe waits for the completion"
+  assert owed_by(session: fired) == [achievement_earn.Creature(beast)]
+    as "the kill stays owed until the unit's facts come"
   // A paused player: the world's asks wait for the claim, so nothing is taken.
   let paused =
     continued_by(
@@ -249,6 +274,7 @@ pub fn the_drain_fires_only_for_a_present_player_who_continues_test() -> Nil {
     )
   assert owed_by(session: paused) == [achievement_earn.Creature(beast)]
     as "the kill stays owed"
+  assert probing_of(session: paused) == [] as "and no probe is sent"
   // No player: nothing is owed and nothing is taken.
   let none = connection_support.session_in(status: NotPlaying)
   let unchanged =
@@ -264,6 +290,13 @@ pub fn the_drain_fires_only_for_a_present_player_who_continues_test() -> Nil {
   // An input that asked already: the ask is its own and the kill stays owed. The session is the
   // one of an ask in flight, which the end of an input may not stand on
   // (`connection_state.standing` panics for it), so a drain here would crash.
+  let #(_, taken) =
+    connection_support.feed(
+      state: in_the_world(tables:, drops: creature_drop.none(), items: []),
+      event: the_kill(),
+    )
+  let assert Some(ask) = support.asked(taken)
+    as "the kill's input asks the batch: an ask for the waiting session to hold"
   let waiting =
     Session(
       ..playing(tables:, paused: False),
@@ -283,6 +316,7 @@ pub fn the_drain_fires_only_for_a_present_player_who_continues_test() -> Nil {
   assert same == ask as "with the ask it made"
   assert owed_by(session: still_waiting) == [achievement_earn.Creature(beast)]
     as "and the kill stays owed"
+  assert probing_of(session: still_waiting) == [] as "and no probe is sent"
   // An input that ended the connection: nothing more is asked.
   let ended =
     ended_by(
@@ -294,6 +328,7 @@ pub fn the_drain_fires_only_for_a_present_player_who_continues_test() -> Nil {
     )
   assert owed_by(session: ended) == [achievement_earn.Creature(beast)]
     as "and the kill stays owed"
+  assert probing_of(session: ended) == [] as "and no probe is sent"
   // A kill credited while the player is paused is owed until the pause ends, and the input that
   // ends it drains it.
   let state = in_the_world(tables:, drops: creature_drop.none(), items: [])

@@ -136,7 +136,23 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Achievements",
-      missing: "achievement progress of every type but 6 (a checklist of quests): no rule earns or saves an entry, so a completed quest ticks only the type 6 rows that name it and every other row of a player's 0xAE list stays as the store holds it",
+      missing: "achievement progress of every type but 5 (a checklist of creatures, ticked by a kill) and 6 (a checklist of quests): no rule earns or saves an entry, so types 8, 16 and 44 are not earned, and every other row of a player's 0xAE list stays as the store holds it",
+    ),
+    gap.Entry(
+      area: "Achievements",
+      missing: "type 5 progress of a group: a kill ticks only the player the kill's credit names (the killing blow's), a server guess as experience works the same way, so a group member who did not strike the blow gets nothing",
+    ),
+    gap.Entry(
+      area: "Achievements",
+      missing: "type 5 progress a crash or a lost answer loses: the creatures a kill owes wait for the end of the input, and a save whose answer is not seen ends the connection with the write possibly committed, so the end save holds no achievements and repeats nothing; the next play loads what the store holds",
+    ),
+    gap.Entry(
+      area: "Achievements",
+      missing: "type 5 progress of the 42 rows (of the 135 type 5 rows of the Achievement table, the 28 guild rows apart) whose server prerequisite names the prerequisite type 193 or 290: the gate cannot read either type, so a kill ticks none of them and the row is logged once as unread",
+    ),
+    gap.Entry(
+      area: "Achievements",
+      missing: "type 5 progress in play: 246 of the 428 creatures the type 5 slots name have no spawn row in the world data the server imported (340 of the 539 slots), so a kill of them cannot happen in play and most type 5 achievements cannot be earned",
     ),
     gap.Entry(
       area: "Achievements",
@@ -152,7 +168,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Achievements",
-      missing: "the 296 guild achievements (Achievement rows whose flags have the 4 bit set): the earn rule refuses them and the list leaves them out, since the client adds their points to the guild's and not the player's, and the server holds no guild's list",
+      missing: "the 296 guild achievements (Achievement rows whose flags have the 4 bit set, 28 of them type 5 rows): the earn rule refuses them and the list leaves them out, since the client adds their points to the guild's and not the player's, and the server holds no guild's list",
     ),
   ]
 }

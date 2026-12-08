@@ -31,6 +31,12 @@
 ////                                     ─▶ Lost    reason 8; the connection's end saves the place
 ////                                                (the write may have committed; no frame, the book stays;
 ////                                                the next login loads what the table holds)
+//// SavingAchievements an answer of the achievements ─▶ ReadSavingAchievements   (AchievementsSaved,
+////                                        AchievementsAlreadyStored, AchievementsNotHeld, AchievementsRefused)
+////             unavailable, not running, ended, no answer in time
+////                                     ─▶ Lost    reason 8; the connection's end saves the place
+////                                                (the write may have committed; no frame, the held list
+////                                                stays; the next login loads what the table holds)
 //// Binding     an answer of the bind     ─▶ ReadBinding   (BindSaved, BindNotHeld, BindRefused)
 ////             unavailable, not running, ended, no answer in time
 ////                                     ─▶ Lost    reason 8; the connection's end saves the place
@@ -398,6 +404,8 @@ fn next_of_the_store(kind kind: Kind, outcome outcome: Outcome) -> Next {
           ReadStore(reading: read(answer))
         store.ForResidence(answer:), ExpectsResidence(read:) ->
           ReadStore(reading: read(answer))
+        store.ForAchievements(answer:), ExpectsAchievements(read:) ->
+          ReadStore(reading: read(answer))
         store.ForItems(..), _
         | store.ForMove(..), _
         | store.ForSchematics(..), _
@@ -440,6 +448,7 @@ type Expects {
   ExpectsBind(read: fn(store.BindAnswer) -> Reading)
   ExpectsInfo(read: fn(store.InfoAnswer) -> Reading)
   ExpectsResidence(read: fn(store.ResidenceAnswer) -> Reading)
+  ExpectsAchievements(read: fn(store.AchievementsAnswer) -> Reading)
   /// The asks of the map and of world entry, which `next_of_the_map_or_entry` takes: they
   /// expect no answer of the store.
   ExpectsNone
@@ -473,11 +482,11 @@ fn expects(kind kind: Kind) -> Expects {
       ExpectsBind(fn(answer) { ReadBinding(bind_point_id:, answer:) })
     Informing(asked:) -> ExpectsInfo(fn(answer) { ReadInfo(asked:, answer:) })
     Settling -> ExpectsResidence(fn(answer) { ReadSettling(answer:) })
-    SavingAchievements(..)
-    | Summoning(..)
-    | LeavingMap(..)
-    | Loading
-    | Joining -> ExpectsNone
+    SavingAchievements(changes:) ->
+      ExpectsAchievements(fn(answer) {
+        ReadSavingAchievements(changes:, answer:)
+      })
+    Summoning(..) | LeavingMap(..) | Loading | Joining -> ExpectsNone
   }
 }
 
@@ -537,7 +546,7 @@ fn next_of_the_map_or_entry(
 
 /// What the ask is called in a line: the turn-in of its quest, the save, or the change that was
 /// not saved.
-fn what(kind kind: Kind) -> String {
+pub fn what(kind kind: Kind) -> String {
   case kind {
     TurningIn(turn_in:, ..) -> quest_turn_in.not_turned_in(turn_in:)
     SavingPlace(..) -> "the save of the player's place"
