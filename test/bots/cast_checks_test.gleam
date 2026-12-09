@@ -296,9 +296,10 @@ pub fn a_hit_on_the_bot_by_a_watched_guard_is_judged_by_its_spell_its_damage_and
     let quiet = state_after(creature_id:, name: plasma_shot, effects: [])
     assert cast_checks.verdict(state: quiet, check:) == NotSeen
       as { creature_name <> ": no strike is NOT SEEN" }
-    assert list.any(cast_checks.lines(state: quiet), fn(line) {
-      string.contains(line, creature_name)
-    })
+    assert list.any(
+      cast_checks.lines(state: quiet, creatures: creature_book.new()),
+      fn(line) { string.contains(line, creature_name) },
+    )
       as {
         creature_name
         <> ": the line of a check that saw nothing names the creature"
@@ -350,6 +351,7 @@ pub fn a_creature_of_check_16_is_judged_by_the_spell_it_starts_and_the_line_name
       state: state_after(creature_id: farmhand, name: Named("x"), effects: [
         started(cast_id: 1, spell4_id: rifle),
       ]),
+      creatures: creature_book.new(),
     )
     as "the report holds the lines"
   assert string.contains(line, "server's own guess")
@@ -375,28 +377,39 @@ pub fn a_check_that_saw_no_case_never_prints_pass_test() -> Nil {
   ]
   // The sitting list's own rule: a check that saw no case says NOT SEEN, whatever else
   // the bot saw.
+  let nothing_sighted = creature_book.new()
   let rows = [
-    #("no events at all", fn(creature_id) {
-      state_after(creature_id:, name: plasma_shot, effects: [])
-    }),
-    #("every creature of the checks shown and no cast", fn(creature_id) {
-      list.fold(
-        creatures_of_the_checks,
-        state_after(creature_id:, name: plasma_shot, effects: []),
-        fn(state, shown) { cast_checks.shown(state:, creature_id: shown.0) },
-      )
-    }),
-    #("a hit by a creature that is not booked", fn(_creature_id) {
-      list.fold(
-        at_the_bot(rifle),
-        cast_checks.new(own_unit_id: bot_unit_id, name_of: fn(_spell4_id) {
-          plasma_shot
-        }),
-        fn(state, effect) {
-          cast_checks.took(state:, effect:, creatures: creature_book.new())
-        },
-      )
-    }),
+    #(
+      "no events at all",
+      fn(creature_id) {
+        state_after(creature_id:, name: plasma_shot, effects: [])
+      },
+      nothing_sighted,
+    ),
+    #(
+      "every creature of the checks shown and no cast",
+      fn(creature_id) {
+        state_after(creature_id:, name: plasma_shot, effects: [])
+      },
+      list.fold(creatures_of_the_checks, nothing_sighted, fn(book, shown) {
+        creature_book.sighted(book:, creature_id: shown.0, at_ms: 0)
+      }),
+    ),
+    #(
+      "a hit by a creature that is not booked",
+      fn(_creature_id) {
+        list.fold(
+          at_the_bot(rifle),
+          cast_checks.new(own_unit_id: bot_unit_id, name_of: fn(_spell4_id) {
+            plasma_shot
+          }),
+          fn(state, effect) {
+            cast_checks.took(state:, effect:, creatures: creature_book.new())
+          },
+        )
+      },
+      nothing_sighted,
+    ),
     #(
       "a booked creature that casts a spell its check does not judge",
       fn(creature_id) {
@@ -410,13 +423,14 @@ pub fn a_check_that_saw_no_case_never_prints_pass_test() -> Nil {
           effects: at_the_bot(not_judged),
         )
       },
+      nothing_sighted,
     ),
   ]
   list.each(rows, fn(row) {
-    let #(case_name, build) = row
+    let #(case_name, build, creatures) = row
     list.each(creatures_of_the_checks, fn(creature) {
       let state = build(creature.0)
-      let lines = cast_checks.lines(state:)
+      let lines = cast_checks.lines(state:, creatures:)
       assert list.length(lines) == 4
         as {
           case_name <> ": the report has one line for each of the four checks"
@@ -436,6 +450,86 @@ pub fn a_check_that_saw_no_case_never_prints_pass_test() -> Nil {
       })
         as { case_name <> ": the lines name the creatures that were not seen" }
     })
+  })
+}
+
+pub fn a_creature_the_book_has_sighted_reads_as_in_sight_in_a_cast_check_line_and_one_it_has_not_reads_as_not_in_sight_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The sentences are this tooling's own text, and no client fact. The sitting list's
+  // rule is that a check with no case says NOT SEEN; the sentence says whether the creature
+  // it names was in sight, which the creature book answers.
+  let ellevar_guard = 30_280
+  let sighted =
+    creature_book.sighted(
+      book: creature_book.new(),
+      creature_id: ellevar_guard,
+      at_ms: 5000,
+    )
+  let not_sighted = creature_book.new()
+  let no_cast =
+    state_after(creature_id: ellevar_guard, name: Named("x"), effects: [])
+  let hit_the_bot =
+    state_after(
+      creature_id: ellevar_guard,
+      name: Named("Plasma Shot"),
+      effects: [
+        started(cast_id: 1, spell4_id: rifle),
+        went(cast_id: 1, spell4_id: rifle, rows: [
+          #(bot_unit_id, [
+            hit(amount: 12, overkill: 0, absorbed: 0, shield_absorbed: 0),
+          ]),
+        ]),
+      ],
+    )
+  let assert [finding] = cast_checks.findings(state: hit_the_bot)
+    as "the guard's rifle hit is one finding"
+  let check_17 = "check 17 (real damage from a guard): "
+  let rows = [
+    #(
+      "sighted and no cast",
+      no_cast,
+      sighted,
+      check_17
+        <> "NOT SEEN. Ellevar Guard (Creature2 30280) was in sight and judged nothing.",
+    ),
+    #(
+      "not sighted and no cast",
+      no_cast,
+      not_sighted,
+      check_17 <> "NOT SEEN. Ellevar Guard (Creature2 30280) was not in sight.",
+    ),
+    #(
+      "a finding and sighted",
+      hit_the_bot,
+      sighted,
+      check_17 <> "PASS. " <> finding.what <> ".",
+    ),
+    #(
+      "a finding and not sighted",
+      hit_the_bot,
+      not_sighted,
+      check_17 <> "PASS. " <> finding.what <> ".",
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let #(case_name, state, creatures, wanted) = row
+    let lines = cast_checks.lines(state:, creatures:)
+    let assert [_, line_17, line_21, line_23] = lines
+      as { case_name <> ": the report has the four lines" }
+    assert line_17 == wanted
+      as { case_name <> ": check 17's line reads the book for the guard" }
+    // The book answers for each creature by its own Creature2 id: the guard's sighting
+    // does not put the creatures of the other checks in sight.
+    assert string.contains(
+      line_21,
+      "Corporal Bridgewater (Creature2 18917) was not in sight",
+    )
+      as { case_name <> ": check 21 names a creature that was never sighted" }
+    assert string.contains(
+      line_23,
+      "Ranged Guard (Creature2 38640) was not in sight",
+    )
+      as { case_name <> ": check 23 names a creature that was never sighted" }
   })
 }
 

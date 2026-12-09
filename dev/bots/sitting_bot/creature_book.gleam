@@ -58,6 +58,23 @@ pub fn gone(book book: Book, unit_id unit_id: Int) -> Book {
   Book(creatures: dict.delete(book.creatures, unit_id))
 }
 
+/// The book after the Creature2 id is shown at `at_ms`.
+pub fn sighted(
+  book book: Book,
+  creature_id _creature_id: Int,
+  at_ms _at_ms: Int,
+) -> Book {
+  book
+}
+
+/// The time the Creature2 id was first shown, in the milliseconds the book was told.
+pub fn first_sighting(
+  book _book: Book,
+  creature_id _creature_id: Int,
+) -> Result(Int, Nil) {
+  Error(Nil)
+}
+
 /// The Creature2 id the book holds for the unit.
 pub fn creature_of(book book: Book, unit_id unit_id: Int) -> Result(Int, Nil) {
   dict.get(book.creatures, unit_id)

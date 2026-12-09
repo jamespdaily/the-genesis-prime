@@ -1365,11 +1365,9 @@ pub fn sit(
       list.fold(burst, sitting, fn(sitting, frame) { told(sitting:, frame:) }),
     )
   let sitting =
-    list.fold(
-      cast_checks.lines(state: sitting.checks),
-      sitting,
-      fn(sitting, line) { note_and_report(sitting:, event: Checked(line:)) },
-    )
+    list.fold(checks_report(sitting:), sitting, fn(sitting, line) {
+      note_and_report(sitting:, event: Checked(line:))
+    })
   game_client.close(game:)
   let _closed = mug.shutdown(auth)
   sitting.tally
@@ -1420,6 +1418,11 @@ pub fn sitting_in(
 /// What the sitting's checks of the casts have judged.
 pub fn checks_of(sitting sitting: Sitting) -> cast_checks.State {
   sitting.checks
+}
+
+/// The line for each check of the casts, in order, as the sitting prints them at its end.
+pub fn checks_report(sitting sitting: Sitting) -> List(String) {
+  cast_checks.lines(state: sitting.checks, creatures: sitting.creatures)
 }
 
 /// The bag index the entry's 0x0111 messages give the ability to press: the
@@ -1625,13 +1628,14 @@ fn casts_told(
 }
 
 fn note_and_report(sitting sitting: Sitting, event event: Event) -> Sitting {
-  let #(creatures, event) = booked(creatures: sitting.creatures, event:)
+  let elapsed_ms = runtime.now().monotonic_ms - sitting.started_ms
+  let #(creatures, event) =
+    booked(creatures: sitting.creatures, event:, at_ms: elapsed_ms)
   let #(tally, shown) = note(tally: sitting.tally, event:)
   case shown {
     True -> sitting.report(event)
     False -> Nil
   }
-  let elapsed_ms = runtime.now().monotonic_ms - sitting.started_ms
   Sitting(
     ..sitting,
     creatures:,
@@ -1675,6 +1679,7 @@ fn sighted(
 pub fn booked(
   creatures creatures: creature_book.Book,
   event event: Event,
+  at_ms _at_ms: Int,
 ) -> #(creature_book.Book, Event) {
   case event {
     CreatureShown(unit_id:, creature_id:) ->

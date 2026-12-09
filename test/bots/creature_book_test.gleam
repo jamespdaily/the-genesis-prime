@@ -61,6 +61,40 @@ pub fn the_creature_book_adds_ignores_a_repeat_and_forgets_a_removed_unit_test()
   holds_the_first_creature_shown_since_each_units_last_removal()
 }
 
+pub fn a_creature_keeps_the_time_it_was_first_shown_after_its_unit_leaves_and_another_unit_shows_it_again_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The book's own rule: the first creature of a unit stays (the header of
+  // `creature_book`). The time is kept for the Creature2 id, not for the unit, so a
+  // unit's removal does not lose it.
+  let guard = 30_280
+  let first_unit = 7
+  let other_unit = 8
+  let shown_at = fn(book, unit_id, at_ms) {
+    let #(book, _added) =
+      creature_book.shown(book:, unit_id:, creature_id: guard)
+    creature_book.sighted(book:, creature_id: guard, at_ms:)
+  }
+  let book = shown_at(creature_book.new(), first_unit, 5000)
+  assert creature_book.first_sighting(book:, creature_id: guard) == Ok(5000)
+    as "a creature shown at 5000 ms was first sighted at 5000"
+  let book = shown_at(book, other_unit, 9000)
+  assert creature_book.creature_of(book:, unit_id: other_unit) == Ok(guard)
+    as "another unit shows the same Creature2 id and the book holds it"
+  assert creature_book.first_sighting(book:, creature_id: guard) == Ok(5000)
+    as "the same Creature2 id shown again by another unit at 9000 ms keeps 5000"
+  let book = creature_book.gone(book:, unit_id: first_unit)
+  let book = creature_book.gone(book:, unit_id: other_unit)
+  assert creature_book.creature_of(book:, unit_id: first_unit) == Error(Nil)
+    as "the units are out of the book"
+  assert creature_book.first_sighting(book:, creature_id: guard) == Ok(5000)
+    as "a removal of its units keeps the first sighting"
+  let book = shown_at(book, first_unit, 12_000)
+  assert creature_book.first_sighting(book:, creature_id: guard) == Ok(5000)
+    as "a unit shown again after the removal does not reset the first sighting"
+  assert creature_book.first_sighting(book:, creature_id: 25_676) == Error(Nil)
+    as "a Creature2 id never shown has no first sighting"
+}
+
 /// One thing that happens to the book: a creature shown for a unit, or a unit
 /// removed.
 type Happening {

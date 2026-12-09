@@ -398,7 +398,10 @@ pub fn verdict(state state: State, check check: Check) -> Verdict {
 }
 
 /// The line for each check, in order, that a person at the sitting reads at its end.
-pub fn lines(state state: State) -> List(String) {
+pub fn lines(
+  state state: State,
+  creatures _creatures: creature_book.Book,
+) -> List(String) {
   list.map(all(), fn(check) { line(state:, check:) })
 }
 
