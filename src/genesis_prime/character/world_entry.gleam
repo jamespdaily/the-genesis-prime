@@ -122,9 +122,9 @@
 ////   client's world load keeps 0xAD's as sent (opcode.0xad.position); the
 ////   place the character is saved at is not bounded.
 //// - **0x6BC** carries the character's stored path, experience 0 on each of the
-////   four paths (path level 1), only the character's own path unlocked and
-////   -1.0 days since the last path change, which leaves no change cooldown
-////   (opcode.0x6bc). The client's path tracker reads the path and the levels.
+////   four paths (path level 1), the paths the store holds unlocked for the
+////   character and -1.0 days since the last path change, which leaves no change
+////   cooldown (opcode.0x6bc). The client's path tracker reads the path and the levels.
 //// - **0x6B4** follows the 0x6BC at every entry: it drops every path episode the client holds
 ////   (opcode.0x6b4), because the 0x6BC of a second entry keeps them (opcode.0x6bc) and the
 ////   client deletes an episode it holds when the same one arrives again (opcode.0x6b5).
@@ -287,6 +287,7 @@ pub opaque type State {
     /// added (`experience.accrued`).
     rest_experience: Int,
     path_experience: store.PathExperience,
+    unlocked_paths: Int,
     items: List(store.HeldItem),
     currencies: Currencies,
     standings: Standings,
@@ -347,6 +348,7 @@ pub opaque type State {
     experience: Int,
     rest_experience: Int,
     path_experience: store.PathExperience,
+    unlocked_paths: Int,
     items: List(store.HeldItem),
     currencies: Currencies,
     standings: Standings,
@@ -458,11 +460,13 @@ fn start_or_fault(
       quests:,
       action_sets:,
       schematics:,
+      residence:,
       bind_point_id:,
       entry:,
       hidden:,
       ..,
     ) -> {
+      let house_item = option.is_some(residence)
       use loadout <- result.try(
         loadout.of(
           tables:,
@@ -473,7 +477,13 @@ fn start_or_fault(
           NoNoviceSet(character_id: character_number(character)),
         ),
       )
-      let book = ability_book.book(tables:, loadout:, level: character.level)
+      let book =
+        ability_book.book(
+          tables:,
+          loadout:,
+          level: character.level,
+          house_item:,
+        )
       use judged <- result.try(
         judged_bars(tables:, character:, book:, rows: action_sets)
         |> result.map_error(fn(error) {
@@ -491,6 +501,7 @@ fn start_or_fault(
         moving:,
         hidden:,
         bind_point_id:,
+        house_item:,
         bars: limited_action_set.held_bars(saved: judged.saved),
         quests: character.quests_copy(quests:, buttons: set.new()),
         items:,
@@ -543,6 +554,7 @@ fn unit_start_of(
   moving moving: Bool,
   hidden hidden: Set(PrerequisiteId),
   bind_point_id bind_point_id: Int,
+  house_item house_item: Bool,
   bars bars: copy.Bars,
   quests quests: copy.Quests,
   items items: List(store.HeldItem),
@@ -565,6 +577,7 @@ fn unit_start_of(
     moving:,
     hidden:,
     bind_held: bind_point_id != 0,
+    house_item:,
     bars:,
     quests:,
     items:,
@@ -732,6 +745,7 @@ pub fn loaded(
         residence:,
         rest_experience: saved_rest_experience,
         path_experience:,
+        unlocked_paths:,
         saved_at_unix_ms:,
       )
     -> {
@@ -776,6 +790,7 @@ pub fn loaded(
                     saved_experience:,
                     rest_experience:,
                     path_experience:,
+                    unlocked_paths:,
                     items:,
                     currencies: currency.from_held(held: currencies),
                     standings: reputation_standing.from_held(held: reputations),
@@ -807,6 +822,7 @@ pub fn loaded(
                     saved_experience:,
                     rest_experience:,
                     path_experience:,
+                    unlocked_paths:,
                     items:,
                     unset:,
                     currencies: currency.from_held(held: currencies),
@@ -838,6 +854,7 @@ pub fn loaded(
       saved_experience:,
       rest_experience:,
       path_experience:,
+      unlocked_paths:,
       items:,
       currencies:,
       standings:,
@@ -866,6 +883,7 @@ pub fn loaded(
             saved_experience:,
             rest_experience:,
             path_experience:,
+            unlocked_paths:,
             items:,
             currencies:,
             standings:,
@@ -942,6 +960,7 @@ fn charges_asked(
   saved_experience saved_experience: Option(Int),
   rest_experience rest_experience: Int,
   path_experience path_experience: store.PathExperience,
+  unlocked_paths unlocked_paths: Int,
   items items: List(store.HeldItem),
   unset unset: List(store.UnsetItem),
   currencies currencies: Currencies,
@@ -983,6 +1002,7 @@ fn charges_asked(
           saved_experience:,
           rest_experience:,
           path_experience:,
+          unlocked_paths:,
           items: list.append(items, filled) |> in_sending_order,
           currencies:,
           standings:,
@@ -1061,6 +1081,7 @@ fn joining_a_play(
   saved_experience saved_experience: Option(Int),
   rest_experience rest_experience: Int,
   path_experience path_experience: store.PathExperience,
+  unlocked_paths unlocked_paths: Int,
   items items: List(store.HeldItem),
   currencies currencies: Currencies,
   standings standings: Standings,
@@ -1151,6 +1172,7 @@ fn joining_a_play(
               experience:,
               rest_experience:,
               path_experience:,
+              unlocked_paths:,
               items:,
               currencies:,
               standings:,
@@ -1252,6 +1274,7 @@ pub fn joined(
       experience:,
       rest_experience:,
       path_experience:,
+      unlocked_paths:,
       items:,
       currencies:,
       standings:,
@@ -1292,8 +1315,16 @@ pub fn joined(
             worn:,
             level: character.level,
           )
+          // An owner's bag holds the House item, at every join: a play or a move sends the whole
+          // bag, so a residence settled in play gives it at the next join (`gaps`).
+          let house_item = option.is_some(residence)
           let book =
-            ability_book.book(tables:, loadout:, level: character.level)
+            ability_book.book(
+              tables:,
+              loadout:,
+              level: character.level,
+              house_item:,
+            )
           use judged <- with_saved_bars(
             tables:,
             character:,
@@ -1340,6 +1371,7 @@ pub fn joined(
               moving:,
               hidden:,
               bind_point_id:,
+              house_item:,
               bars:,
               quests: loaded_quests,
               items:,
@@ -1395,11 +1427,12 @@ pub fn joined(
                 character_number: character_id_number,
                 loadout:,
                 level: character.level,
+                house_item:,
                 action_sets:,
                 book:,
                 tiers: spell_tier.tiers(tables:),
               ),
-              [player_path(character:, path_experience:)],
+              [player_path(character:, path_experience:, unlocked_paths:)],
               path_log_sent(paths:),
               housing_sent(
                 owner: character_id_number,
@@ -1423,6 +1456,7 @@ pub fn joined(
               experience:,
               rest_experience:,
               path_experience:,
+              unlocked_paths:,
               quests:,
               action_sets:,
               schematics:,
@@ -1431,6 +1465,7 @@ pub fn joined(
               friendships:,
               residence:,
               bind_point_id:,
+              house_item:,
               buttons:,
               completing:,
               gear: worn,
@@ -1922,6 +1957,7 @@ pub fn rejoining(
     experience: character.experience,
     rest_experience: character.rest_experience,
     path_experience: character.path_experience,
+    unlocked_paths: character.unlocked_paths,
     items: character.items,
     currencies: character.currencies,
     standings: character.standings,
@@ -1957,6 +1993,7 @@ fn joining(
   experience experience: Int,
   rest_experience rest_experience: Int,
   path_experience path_experience: store.PathExperience,
+  unlocked_paths unlocked_paths: Int,
   items items: List(store.HeldItem),
   currencies currencies: Currencies,
   standings standings: Standings,
@@ -1997,6 +2034,7 @@ fn joining(
       experience:,
       rest_experience:,
       path_experience:,
+      unlocked_paths:,
       items:,
       currencies:,
       standings:,
@@ -2049,11 +2087,13 @@ fn reward_properties_sent(tables tables: table_store.Tables) -> Effect {
   Send(Frame(message_id: reward_properties.message_id, body:))
 }
 
-/// 0x6BC with the character's stored path as its only unlocked path, the experience the
-/// store holds on each of the four paths, and the starting change days (opcode.0x6bc).
+/// 0x6BC with the character's stored path, the paths the store holds unlocked for it, the
+/// experience the store holds on each of the four paths, and the starting change days
+/// (opcode.0x6bc).
 fn player_path(
   character character: Character,
   path_experience path_experience: store.PathExperience,
+  unlocked_paths unlocked_paths: Int,
 ) -> Effect {
   let body =
     bit_stream.must(
@@ -2063,7 +2103,7 @@ fn player_path(
         settler_experience: path_experience.settler,
         scientist_experience: path_experience.scientist,
         explorer_experience: path_experience.explorer,
-        unlocked_paths: int.bitwise_shift_left(1, character.path),
+        unlocked_paths:,
         last_path_change_days: float32.to_bits(path_change_days),
       ),
       player_path.encode,
@@ -2255,14 +2295,22 @@ fn loadout_sent(
   character_number character_number: Int,
   loadout loadout: Loadout,
   level level: Int,
+  house_item house_item: Bool,
   action_sets action_sets: limited_action_set.Saved,
   book book: List(Spell4BaseId),
   tiers tiers: spell_tier.SpellTiers,
 ) -> List(Effect) {
   let abilities =
-    list.index_map(ability_book.bag(loadout:, level:), fn(base, bag_index) {
-      Send(ability_book_frame.held_ability(character_number:, bag_index:, base:))
-    })
+    list.index_map(
+      ability_book.bag(loadout:, level:, house_item:),
+      fn(base, bag_index) {
+        Send(ability_book_frame.held_ability(
+          character_number:,
+          bag_index:,
+          base:,
+        ))
+      },
+    )
   let innate = case loadout.innate {
     Some(_) -> [innate_index_frame()]
     None -> []
@@ -2368,6 +2416,14 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Housing entry",
       missing: "what the House recall does to an owner already inside their own instance of the Skyplot: the server moves nobody and logs one line, a marked guess, since the client's tables name no effect for a press there",
+    ),
+    gap.Entry(
+      area: "Housing entry",
+      missing: "the House item of a residence settled in play: the ability bag holds it from the next join, since the server sends the bag at each join and adds nothing to it in play, a marked guess; until then the recall bar's House button is not shown by the bag, and a press of it is refused as an unknown ability",
+    ),
+    gap.Entry(
+      area: "Housing entry",
+      missing: "the cooldown group 169 that the recall bar's House press (Spell4 38408) shares with the Stuck window's House button (Spell4 49882): the server runs one cooldown for both, and how the client shows it on the bar's button is not read",
     ),
     gap.Entry(
       area: "Housing entry",

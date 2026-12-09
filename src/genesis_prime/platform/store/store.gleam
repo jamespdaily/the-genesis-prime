@@ -919,6 +919,25 @@ pub type ItemsRequest {
     held: Int,
     after: Int,
   )
+  /// A path unlocked and paid for, all or none, in one statement: the account's total of
+  /// `account_currency_type_id` is lowered from `held` to `after` (never below 0) and the
+  /// character's unlocked paths are changed from `held_paths` to `paths_after`. It changes
+  /// nothing and answers `ItemsNotSaved` unless the login is the character's current one, the
+  /// character holds exactly `held_paths`, the account holds exactly `held` of the currency
+  /// (a missing row reads as 0, which no cost can be paid from) and `after` is not below 0; a
+  /// value the character table's checks refuse (a mask outside 0 to 15, or one that leaves out
+  /// the active path's bit) is answered by `SaveRefused` with the check's name and changes
+  /// nothing. Answered by `CurrencySet` with the total held after.
+  UnlockPath(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    held_paths: Int,
+    paths_after: Int,
+    account_currency_type_id: Int,
+    held: Int,
+    after: Int,
+  )
   /// A quest turned in, all or none: the place, experience, rested pool, path experience,
   /// level, quest rows and action
   /// sets saved as `SavePlace` saves them (the quest log then holds the quest Completed, and
@@ -1196,7 +1215,9 @@ pub type WorldAnswer {
   /// and the residence it holds (`residence`; `None` for a character that holds none)
   /// and the rested experience its last save kept (`rest_experience`, 0 for
   /// a character that never rested) and its experience on each path (`path_experience`,
-  /// 0 on every path for a character with none saved) and the time of its last save in Unix milliseconds
+  /// 0 on every path for a character with none saved) and the paths it has unlocked
+  /// (`unlocked_paths`, a mask of 4 bits, path n being bit n, the character's own path always
+  /// set) and the time of its last save in Unix milliseconds
   /// (`saved_at_unix_ms`, as the save was given it, to the millisecond), read in the same
   /// statement as the pool.
   /// Asking again takes the
@@ -1222,6 +1243,7 @@ pub type WorldAnswer {
     residence: Option(HeldResidence),
     rest_experience: Int,
     path_experience: PathExperience,
+    unlocked_paths: Int,
     saved_at_unix_ms: Int,
   )
   /// The account has no character with the id.
@@ -1291,7 +1313,7 @@ pub type ItemsAnswer {
     account_currencies: List(HeldAccountCurrency),
   )
   /// A currency's total is set: `amount` is what the character (`SetCurrency`) or the account
-  /// (`SetAccountCurrency`) holds of the request's currency after it.
+  /// (`SetAccountCurrency`, `UnlockPath`) holds of the request's currency after it.
   CurrencySet(amount: Int)
   /// Nothing was saved, for one of three causes the statement cannot tell apart:
   /// a later login raised the character's `session_epoch` past the request's, a

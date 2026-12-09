@@ -1061,7 +1061,7 @@ pub fn a_stored_character_with_world_0_loads_as_no_place_test() -> Nil {
   let AccountId(id) = account
   let assert Ok(pog.Returned(rows: [character_id], ..)) =
     pog.query(
-      "insert into character (account_id, name, gender, race_id, class_id, faction_id, level, path, world_id, world_zone_id, position_x, position_y, position_z) values ($1, 'Ab Cd', 1, 1, 1, 167, 1, 0, 0, 0, 0, 0, 0) returning character_id",
+      "insert into character (account_id, name, gender, race_id, class_id, faction_id, level, path, world_id, world_zone_id, position_x, position_y, position_z, unlocked_paths) values ($1, 'Ab Cd', 1, 1, 1, 167, 1, 0, 0, 0, 0, 0, 0, 1) returning character_id",
     )
     |> pog.parameter(pog.int(id))
     |> pog.returning(decode.at([0], decode.int))
@@ -1120,6 +1120,7 @@ pub fn a_stored_character_with_world_0_loads_as_no_place_test() -> Nil {
       residence: None,
       rest_experience: 0,
       path_experience: character_support.no_path_experience,
+      unlocked_paths: character_support.only_its_own_path(character:),
       saved_at_unix_ms: 0,
     ))
     as "the load reads the same row the same way, and raises the epoch of a character made at 0 to 1"
@@ -1134,7 +1135,7 @@ pub fn the_table_refuses_a_character_with_no_world_that_has_a_zone_or_a_position
   let AccountId(id) = account
   let insert = fn(name, world_id, world_zone_id, x, y, z) {
     pog.query(
-      "insert into character (account_id, name, gender, race_id, class_id, faction_id, level, path, world_id, world_zone_id, position_x, position_y, position_z) values ($1, $2, 1, 1, 1, 167, 1, 0, $3, $4, $5, $6, $7)",
+      "insert into character (account_id, name, gender, race_id, class_id, faction_id, level, path, world_id, world_zone_id, position_x, position_y, position_z, unlocked_paths) values ($1, $2, 1, 1, 1, 167, 1, 0, $3, $4, $5, $6, $7, 1)",
     )
     |> pog.parameter(pog.int(id))
     |> pog.parameter(pog.text(name))
@@ -1237,6 +1238,7 @@ pub fn a_load_gives_the_accounts_character_with_its_saved_place_and_not_another_
       residence: None,
       rest_experience: 0,
       path_experience: character_support.no_path_experience,
+      unlocked_paths: 4,
       saved_at_unix_ms: 0,
     ))
     as "the row as character_support inserted it: the saved world, zone and position come with it, the epoch the load raised from 0 to 1, and no saved health: a character never saved enters at full health"
@@ -1403,7 +1405,7 @@ pub fn the_table_refuses_a_look_whose_labels_and_values_differ_in_number_and_a_t
   let AccountId(id) = account
   let insert = fn(labels, values, bones) {
     pog.query(
-      "insert into character (account_id, name, gender, race_id, class_id, faction_id, level, path, world_id, world_zone_id, position_x, position_y, position_z, look_labels, look_values, bones) values ($1, 'Ab Cd', 1, 1, 1, 167, 1, 0, 0, 0, 0, 0, 0, $2::bigint[], $3::bigint[], $4::bigint[])",
+      "insert into character (account_id, name, gender, race_id, class_id, faction_id, level, path, world_id, world_zone_id, position_x, position_y, position_z, look_labels, look_values, bones, unlocked_paths) values ($1, 'Ab Cd', 1, 1, 1, 167, 1, 0, 0, 0, 0, 0, 0, $2::bigint[], $3::bigint[], $4::bigint[], 1)",
     )
     |> pog.parameter(pog.int(id))
     |> pog.parameter(pog.array(pog.int, labels))

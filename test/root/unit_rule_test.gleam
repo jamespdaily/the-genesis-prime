@@ -8,6 +8,7 @@ import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/message as character_message
 import genesis_prime/character/quest/quest
 import genesis_prime/data/message/choose_resurrection.{ChooseResurrection}
+import genesis_prime/data/message/path_unlock_request.{PathUnlockRequest}
 import genesis_prime/data/message/quest_abandon.{QuestAbandon}
 import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
 import genesis_prime/data/message/world_zone_changed.{WorldZoneChanged}
@@ -118,6 +119,7 @@ fn start(
     moving: False,
     hidden: set.from_list([id.PrerequisiteId(7)]),
     bind_held: False,
+    house_item: False,
     bars: entered.copies.bars,
     quests: entered.copies.quests,
     items: entered.copies.items,
@@ -740,6 +742,36 @@ pub fn a_client_intent_the_character_decides_is_forwarded_with_the_facts_read_wh
       as reason
     assert after == unit as "forwarding changes nothing of the unit"
   })
+  // The unlock of a path takes the same hop: in a fight it is forwarded with the combat the
+  // unit read when it took it (opcode.0x89a), and the unit is left as it was.
+  let unlock = intent_character.PathUnlock(request: PathUnlockRequest(path: 2))
+  let in_a_fight = state.State(..entered, life: threatened)
+  let #(after_unlock, unlock_outs) =
+    forward.forwarded(
+      entered: in_a_fight,
+      now: world_entry_support.now(),
+      seq: 9,
+      intent: unlock,
+    )
+  assert unlock_outs
+    == [
+      out.ToCharacter(character_message.Forwarded(
+        seq: 9,
+        intent: unlock,
+        facts: unit_facts.Facts(
+          units: dict.new(),
+          life: unit_facts.OwnLife(
+            dead: False,
+            in_combat: True,
+            saved_health: 736,
+          ),
+          place: entered.entered_at,
+        ),
+      )),
+    ]
+    as "an unlock in a fight is forwarded with the combat flag set"
+  assert after_unlock == in_a_fight
+    as "forwarding the unlock changes nothing of the unit"
   // The creature moves by a later news: what was forwarded keeps the place it was read at, and
   // the next intent reads the place the news gave.
   let #(_, read_first) =

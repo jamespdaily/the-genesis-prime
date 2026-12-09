@@ -542,6 +542,7 @@ fn loaded_after_rest(
         residence:,
         rest_experience:,
         path_experience:,
+        unlocked_paths: character_support.only_its_own_path(character:),
         saved_at_unix_ms:,
       ),
       connection: ConnectionId(1),
@@ -1563,6 +1564,13 @@ fn decoded_frames(
       as { "a " <> what <> " decodes" }
     message
   })
+}
+
+/// The ids with the last of this id left out.
+pub fn without_the_last(ids ids: List(Int), of id: Int) -> List(Int) {
+  let #(after, before) =
+    list.reverse(ids) |> list.split_while(fn(held) { held != id })
+  list.reverse(list.append(after, list.drop(before, 1)))
 }
 
 /// The `item_added` (0x0111) messages among the frames, decoded, in order.
