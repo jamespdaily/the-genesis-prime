@@ -9,10 +9,9 @@ import bots/sitting_bot/cast_checks.{
   type Check, type Finding, type Verdict, ExileGuardDamage, Fail,
   GrimvaultGuardDamage, GuardDamage, NotSeen, Pass, PunchingAndTheRifle,
 }
+import bots/sitting_bot/cast_tracker
 import bots/sitting_bot/creature_book
 import bots/sitting_bot/effects.{type Effect, type Row}
-import genesis_prime/data/message/combat_result
-import genesis_prime/data/message/damage_type
 import genesis_prime/data/table/loader/store
 import genesis_prime/data/table/spell4
 import genesis_prime/data/table/spell4_base
@@ -22,6 +21,7 @@ import gleam/string
 import support/fixture_tables
 import support/language_file_support
 import support/planted_table
+import support/sitting_effect_support
 import tools/owned_test
 
 const bot_unit_id = 0x3001
@@ -79,41 +79,6 @@ fn judged(
   })
 }
 
-fn started(cast_id cast_id: Int, spell4_id spell4_id: Int) -> Effect {
-  effects.CastStarted(
-    cast_id:,
-    spell4_id:,
-    root_spell4_id: spell4_id,
-    parent_spell4_id: 0,
-    caster_unit_id: creature_unit_id,
-  )
-}
-
-fn went(
-  cast_id cast_id: Int,
-  spell4_id spell4_id: Int,
-  rows rows: List(#(Int, List(Row))),
-) -> Effect {
-  effects.CastWent(cast_id:, spell4_id:, phase: 0, rows:)
-}
-
-fn hit(
-  amount amount: Int,
-  overkill overkill: Int,
-  absorbed absorbed: Int,
-  shield_absorbed shield_absorbed: Int,
-) -> Row {
-  effects.Described(
-    effect_id: 1,
-    damage_type: damage_type.Tech,
-    amount:,
-    overkill:,
-    absorbed:,
-    shield_absorbed:,
-    combat_result: combat_result.to_value(combat_result.Hit),
-  )
-}
-
 /// The rule after the effects, read in order, with a creature of `creature_id` booked
 /// under the unit that casts them, and every spell named `name`.
 fn state_after(
@@ -137,11 +102,27 @@ fn state_after_by(
       unit_id: creature_unit_id,
       creature_id:,
     )
-  list.fold(
-    effects,
-    cast_checks.new(own_unit_id: bot_unit_id, name_of:),
-    fn(state, effect) { cast_checks.took(state:, effect:, creatures:) },
+  taken(
+    state: cast_checks.new(own_unit_id: bot_unit_id, name_of:),
+    effects:,
+    creatures:,
   )
+}
+
+/// The rule after the effects, read in order as the sitting bot reads them: the tracker
+/// takes each effect first, then the rule reads it with the tracker as it is after it.
+fn taken(
+  state state: cast_checks.State,
+  effects effects: List(Effect),
+  creatures creatures: creature_book.Book,
+) -> cast_checks.State {
+  let #(state, _tracker) =
+    list.fold(effects, #(state, cast_tracker.new()), fn(taken, effect) {
+      let #(state, tracker) = taken
+      let tracker = cast_tracker.took(tracker:, effect:, creatures:)
+      #(cast_checks.took(state:, effect:, tracker:), tracker)
+    })
+  state
 }
 
 /// The findings of a creature's strike on the bot: its start and its go with `rows` on
@@ -154,8 +135,14 @@ fn strike(
 ) -> List(Finding) {
   cast_checks.findings(
     state_after(creature_id:, name:, effects: [
-      started(cast_id: 1, spell4_id:),
-      went(cast_id: 1, spell4_id:, rows: [#(bot_unit_id, rows)]),
+      sitting_effect_support.cast_started(
+        cast_id: 1,
+        spell4_id:,
+        caster_unit_id: creature_unit_id,
+      ),
+      sitting_effect_support.cast_went(cast_id: 1, spell4_id:, rows: [
+        #(bot_unit_id, rows),
+      ]),
     ]),
   )
 }
@@ -168,7 +155,13 @@ pub fn a_hit_on_the_bot_by_a_watched_guard_is_judged_by_its_spell_its_damage_and
     let struck = fn(verdict) {
       [#(check, verdict, creature_unit_id, Some(bot_unit_id))]
     }
-    let plain = hit(amount: 12, overkill: 0, absorbed: 0, shield_absorbed: 0)
+    let plain =
+      sitting_effect_support.hit(
+        amount: 12,
+        overkill: 0,
+        absorbed: 0,
+        shield_absorbed: 0,
+      )
     // Sitting list, checks 17, 21 and 23: "Pass: ... the hit does damage and names
     // "Plasma Shot" (Spell4 2764)."
     assert judged(
@@ -177,7 +170,13 @@ pub fn a_hit_on_the_bot_by_a_watched_guard_is_judged_by_its_spell_its_damage_and
       == struck(Pass)
       as { creature_name <> ": a rifle hit of 12 named Plasma Shot passes" }
     // "Fail: the hit does 0 damage or shows a blank spell name."
-    let nothing = hit(amount: 0, overkill: 0, absorbed: 0, shield_absorbed: 0)
+    let nothing =
+      sitting_effect_support.hit(
+        amount: 0,
+        overkill: 0,
+        absorbed: 0,
+        shield_absorbed: 0,
+      )
     assert judged(
         strike(creature_id:, spell4_id: rifle, name: plasma_shot, rows: [
           nothing,
@@ -250,10 +249,18 @@ pub fn a_hit_on_the_bot_by_a_watched_guard_is_judged_by_its_spell_its_damage_and
     assert judged(
         cast_checks.findings(
           state_after_by(creature_id:, name_of: rifle_named, effects: [
-            started(cast_id: 1, spell4_id: deprecated_shot),
-            went(cast_id: 1, spell4_id: deprecated_shot, rows: [
-              #(bot_unit_id, [plain]),
-            ]),
+            sitting_effect_support.cast_started(
+              cast_id: 1,
+              spell4_id: deprecated_shot,
+              caster_unit_id: creature_unit_id,
+            ),
+            sitting_effect_support.cast_went(
+              cast_id: 1,
+              spell4_id: deprecated_shot,
+              rows: [
+                #(bot_unit_id, [plain]),
+              ],
+            ),
           ]),
         ),
       )
@@ -265,8 +272,14 @@ pub fn a_hit_on_the_bot_by_a_watched_guard_is_judged_by_its_spell_its_damage_and
     // A row on another unit is not a strike on the bot.
     assert cast_checks.findings(
         state_after(creature_id:, name: plasma_shot, effects: [
-          started(cast_id: 1, spell4_id: rifle),
-          went(cast_id: 1, spell4_id: rifle, rows: [#(other_unit_id, [plain])]),
+          sitting_effect_support.cast_started(
+            cast_id: 1,
+            spell4_id: rifle,
+            caster_unit_id: creature_unit_id,
+          ),
+          sitting_effect_support.cast_went(cast_id: 1, spell4_id: rifle, rows: [
+            #(other_unit_id, [plain]),
+          ]),
         ]),
       )
       == []
@@ -276,7 +289,13 @@ pub fn a_hit_on_the_bot_by_a_watched_guard_is_judged_by_its_spell_its_damage_and
     // The client's damage description (0x1400946c0, 0x140563dc0) shows the health
     // damage less the overkill, with the shield and the absorption as figures of their
     // own, so a hit of 50 with 20 over shows 30.
-    let killing = hit(amount: 50, overkill: 20, absorbed: 0, shield_absorbed: 0)
+    let killing =
+      sitting_effect_support.hit(
+        amount: 50,
+        overkill: 20,
+        absorbed: 0,
+        shield_absorbed: 0,
+      )
     let assert [killed] =
       strike(creature_id:, spell4_id: rifle, name: plasma_shot, rows: [killing])
       as "a killing hit gives one finding"
@@ -286,7 +305,13 @@ pub fn a_hit_on_the_bot_by_a_watched_guard_is_judged_by_its_spell_its_damage_and
       }
     // A hit the shield and the absorption took is damage too (the sum is the tool's
     // marked guess).
-    let taken = hit(amount: 0, overkill: 0, absorbed: 5, shield_absorbed: 3)
+    let taken =
+      sitting_effect_support.hit(
+        amount: 0,
+        overkill: 0,
+        absorbed: 5,
+        shield_absorbed: 3,
+      )
     let assert [absorbed] =
       strike(creature_id:, spell4_id: rifle, name: plasma_shot, rows: [taken])
       as "an absorbed hit gives one finding"
@@ -296,9 +321,10 @@ pub fn a_hit_on_the_bot_by_a_watched_guard_is_judged_by_its_spell_its_damage_and
     let quiet = state_after(creature_id:, name: plasma_shot, effects: [])
     assert cast_checks.verdict(state: quiet, check:) == NotSeen
       as { creature_name <> ": no strike is NOT SEEN" }
-    assert list.any(cast_checks.lines(state: quiet), fn(line) {
-      string.contains(line, creature_name)
-    })
+    assert list.any(
+      cast_checks.lines(state: quiet, creatures: creature_book.new()),
+      fn(line) { string.contains(line, creature_name) },
+    )
       as {
         creature_name
         <> ": the line of a check that saw nothing names the creature"
@@ -312,7 +338,11 @@ pub fn a_creature_of_check_16_is_judged_by_the_spell_it_starts_and_the_line_name
     judged(
       cast_checks.findings(
         state_after(creature_id:, name: Named("x"), effects: [
-          started(cast_id: 1, spell4_id:),
+          sitting_effect_support.cast_started(
+            cast_id: 1,
+            spell4_id:,
+            caster_unit_id: creature_unit_id,
+          ),
         ]),
       ),
     )
@@ -348,8 +378,13 @@ pub fn a_creature_of_check_16_is_judged_by_the_spell_it_starts_and_the_line_name
   let assert [line, ..] =
     cast_checks.lines(
       state: state_after(creature_id: farmhand, name: Named("x"), effects: [
-        started(cast_id: 1, spell4_id: rifle),
+        sitting_effect_support.cast_started(
+          cast_id: 1,
+          spell4_id: rifle,
+          caster_unit_id: creature_unit_id,
+        ),
       ]),
+      creatures: creature_book.new(),
     )
     as "the report holds the lines"
   assert string.contains(line, "server's own guess")
@@ -360,12 +395,24 @@ pub fn a_creature_of_check_16_is_judged_by_the_spell_it_starts_and_the_line_name
 
 pub fn a_check_that_saw_no_case_never_prints_pass_test() -> Nil {
   use <- owned_test.run(5000)
-  let plain = hit(amount: 12, overkill: 0, absorbed: 0, shield_absorbed: 0)
+  let plain =
+    sitting_effect_support.hit(
+      amount: 12,
+      overkill: 0,
+      absorbed: 0,
+      shield_absorbed: 0,
+    )
   let plasma_shot = Named("Plasma Shot")
   let at_the_bot = fn(spell4_id) {
     [
-      started(cast_id: 1, spell4_id:),
-      went(cast_id: 1, spell4_id:, rows: [#(bot_unit_id, [plain])]),
+      sitting_effect_support.cast_started(
+        cast_id: 1,
+        spell4_id:,
+        caster_unit_id: creature_unit_id,
+      ),
+      sitting_effect_support.cast_went(cast_id: 1, spell4_id:, rows: [
+        #(bot_unit_id, [plain]),
+      ]),
     ]
   }
   let creatures_of_the_checks = [
@@ -375,28 +422,38 @@ pub fn a_check_that_saw_no_case_never_prints_pass_test() -> Nil {
   ]
   // The sitting list's own rule: a check that saw no case says NOT SEEN, whatever else
   // the bot saw.
+  let nothing_sighted = creature_book.new()
   let rows = [
-    #("no events at all", fn(creature_id) {
-      state_after(creature_id:, name: plasma_shot, effects: [])
-    }),
-    #("every creature of the checks shown and no cast", fn(creature_id) {
-      list.fold(
-        creatures_of_the_checks,
-        state_after(creature_id:, name: plasma_shot, effects: []),
-        fn(state, shown) { cast_checks.shown(state:, creature_id: shown.0) },
-      )
-    }),
-    #("a hit by a creature that is not booked", fn(_creature_id) {
-      list.fold(
-        at_the_bot(rifle),
-        cast_checks.new(own_unit_id: bot_unit_id, name_of: fn(_spell4_id) {
-          plasma_shot
-        }),
-        fn(state, effect) {
-          cast_checks.took(state:, effect:, creatures: creature_book.new())
-        },
-      )
-    }),
+    #(
+      "no events at all",
+      fn(creature_id) {
+        state_after(creature_id:, name: plasma_shot, effects: [])
+      },
+      nothing_sighted,
+    ),
+    #(
+      "every creature of the checks shown and no cast",
+      fn(creature_id) {
+        state_after(creature_id:, name: plasma_shot, effects: [])
+      },
+      list.fold(creatures_of_the_checks, nothing_sighted, fn(book, shown) {
+        creature_book.sighted(book:, creature_id: shown.0, at_ms: 0)
+      }),
+    ),
+    #(
+      "a hit by a creature that is not booked",
+      fn(_creature_id) {
+        taken(
+          state: cast_checks.new(
+            own_unit_id: bot_unit_id,
+            name_of: fn(_spell4_id) { plasma_shot },
+          ),
+          effects: at_the_bot(rifle),
+          creatures: creature_book.new(),
+        )
+      },
+      nothing_sighted,
+    ),
     #(
       "a booked creature that casts a spell its check does not judge",
       fn(creature_id) {
@@ -410,13 +467,14 @@ pub fn a_check_that_saw_no_case_never_prints_pass_test() -> Nil {
           effects: at_the_bot(not_judged),
         )
       },
+      nothing_sighted,
     ),
   ]
   list.each(rows, fn(row) {
-    let #(case_name, build) = row
+    let #(case_name, build, creatures) = row
     list.each(creatures_of_the_checks, fn(creature) {
       let state = build(creature.0)
-      let lines = cast_checks.lines(state:)
+      let lines = cast_checks.lines(state:, creatures:)
       assert list.length(lines) == 4
         as {
           case_name <> ": the report has one line for each of the four checks"
@@ -436,6 +494,95 @@ pub fn a_check_that_saw_no_case_never_prints_pass_test() -> Nil {
       })
         as { case_name <> ": the lines name the creatures that were not seen" }
     })
+  })
+}
+
+pub fn a_creature_the_book_has_sighted_reads_as_in_sight_in_a_cast_check_line_and_one_it_has_not_reads_as_not_in_sight_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The sentences are this tooling's own text, and no client fact. The sitting list's
+  // rule is that a check with no case says NOT SEEN; the sentence says whether the creature
+  // it names was in sight, which the creature book answers.
+  let ellevar_guard = 30_280
+  let sighted =
+    creature_book.sighted(
+      book: creature_book.new(),
+      creature_id: ellevar_guard,
+      at_ms: 5000,
+    )
+  let not_sighted = creature_book.new()
+  let no_cast =
+    state_after(creature_id: ellevar_guard, name: Named("x"), effects: [])
+  let hit_the_bot =
+    state_after(
+      creature_id: ellevar_guard,
+      name: Named("Plasma Shot"),
+      effects: [
+        sitting_effect_support.cast_started(
+          cast_id: 1,
+          spell4_id: rifle,
+          caster_unit_id: creature_unit_id,
+        ),
+        sitting_effect_support.cast_went(cast_id: 1, spell4_id: rifle, rows: [
+          #(bot_unit_id, [
+            sitting_effect_support.hit(
+              amount: 12,
+              overkill: 0,
+              absorbed: 0,
+              shield_absorbed: 0,
+            ),
+          ]),
+        ]),
+      ],
+    )
+  let assert [finding] = cast_checks.findings(state: hit_the_bot)
+    as "the guard's rifle hit is one finding"
+  let check_17 = "check 17 (real damage from a guard): "
+  let rows = [
+    #(
+      "sighted and no cast",
+      no_cast,
+      sighted,
+      check_17
+        <> "NOT SEEN. Ellevar Guard (Creature2 30280) was in sight and judged nothing.",
+    ),
+    #(
+      "not sighted and no cast",
+      no_cast,
+      not_sighted,
+      check_17 <> "NOT SEEN. Ellevar Guard (Creature2 30280) was not in sight.",
+    ),
+    #(
+      "a finding and sighted",
+      hit_the_bot,
+      sighted,
+      check_17 <> "PASS. " <> finding.what <> ".",
+    ),
+    #(
+      "a finding and not sighted",
+      hit_the_bot,
+      not_sighted,
+      check_17 <> "PASS. " <> finding.what <> ".",
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let #(case_name, state, creatures, wanted) = row
+    let lines = cast_checks.lines(state:, creatures:)
+    let assert [_, line_17, line_21, line_23] = lines
+      as { case_name <> ": the report has the four lines" }
+    assert line_17 == wanted
+      as { case_name <> ": check 17's line reads the book for the guard" }
+    // The book answers for each creature by its own Creature2 id: the guard's sighting
+    // does not put the creatures of the other checks in sight.
+    assert string.contains(
+      line_21,
+      "Corporal Bridgewater (Creature2 18917) was not in sight",
+    )
+      as { case_name <> ": check 21 names a creature that was never sighted" }
+    assert string.contains(
+      line_23,
+      "Ranged Guard (Creature2 38640) was not in sight",
+    )
+      as { case_name <> ": check 23 names a creature that was never sighted" }
   })
 }
 
@@ -461,10 +608,19 @@ pub fn a_spells_name_for_the_checks_comes_from_the_spell_rows_and_the_language_f
           creature_id: 30_280,
           name_of: fn(spell4_id) { ability.spell_name(names:, spell4_id:) },
           effects: [
-            started(cast_id: 1, spell4_id:),
-            went(cast_id: 1, spell4_id:, rows: [
+            sitting_effect_support.cast_started(
+              cast_id: 1,
+              spell4_id:,
+              caster_unit_id: creature_unit_id,
+            ),
+            sitting_effect_support.cast_went(cast_id: 1, spell4_id:, rows: [
               #(bot_unit_id, [
-                hit(amount: 12, overkill: 0, absorbed: 0, shield_absorbed: 0),
+                sitting_effect_support.hit(
+                  amount: 12,
+                  overkill: 0,
+                  absorbed: 0,
+                  shield_absorbed: 0,
+                ),
               ]),
             ]),
           ],

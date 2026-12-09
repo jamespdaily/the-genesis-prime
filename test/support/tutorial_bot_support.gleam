@@ -15,7 +15,10 @@ import genesis_prime/data/message/chat_channel_joined.{ChatChannelJoined}
 import genesis_prime/data/message/client_control_granted.{ClientControlGranted}
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/relayed_movement
-import genesis_prime/data/message/unit_create_creature.{UnitCreateCreature}
+import genesis_prime/data/message/unit_create_creature.{
+  type UnitCreateCreature, UnitCreateCreature,
+}
+import genesis_prime/data/message/unit_create_tail.{UnitCreateTail}
 import genesis_prime/data/message/unit_movement.{UnitMovement}
 import genesis_prime/data/message/unit_position_command.{UnitPositionCommand}
 import genesis_prime/data/message/world_message
@@ -26,6 +29,7 @@ import genesis_prime/data/world/start_place
 import genesis_prime/platform/socket/cipher.{type Cipher}
 import genesis_prime/platform/socket/encrypted_frame
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
+import genesis_prime/shared/creature/creature_unit
 import gleam/dict
 import gleam/erlang/process.{type Subject}
 import gleam/list
@@ -211,13 +215,52 @@ pub fn created_creature(
   unit_id unit_id: Int,
   creature_id creature_id: Int,
 ) -> Frame {
+  created_changing(fn(beast) {
+    UnitCreateCreature(..beast, unit_id:, creature_id:)
+  })
+}
+
+/// The 0x262 that creates a unit of the creature as `created_creature` does, with the
+/// faction its tail gives (`factionId` of the creature's Creature2 row).
+pub fn created_creature_of_faction(
+  unit_id unit_id: Int,
+  creature_id creature_id: Int,
+  faction_id faction_id: Int,
+) -> Frame {
+  created_changing(fn(beast) {
+    UnitCreateCreature(
+      ..beast,
+      unit_id:,
+      creature_id:,
+      tail: UnitCreateTail(..beast.tail, faction_id:),
+    )
+  })
+}
+
+/// The 0x262 that creates a unit of the creature as `created_creature` does, tagged by the
+/// player of unit `tagger_unit_id` in its tail (`creature_unit.with_tagger`, the server's
+/// own frame for a viewer that arrives after the tag).
+pub fn created_creature_tagged(
+  unit_id unit_id: Int,
+  creature_id creature_id: Int,
+  tagger_unit_id tagger_unit_id: Int,
+) -> Frame {
+  created_changing(fn(beast) {
+    creature_unit.with_tagger(
+      unit: UnitCreateCreature(..beast, unit_id:, creature_id:),
+      tagger_unit_id:,
+    )
+  })
+}
+
+/// The 0x262 of the beast's vector as `change` makes it.
+fn created_changing(
+  change change: fn(UnitCreateCreature) -> UnitCreateCreature,
+) -> Frame {
   let assert Ok(beast) =
     unit_create_creature.decode(message_support.hex(beast_vector))
     as "the vector is a creature's creation"
-  let assert Ok(body) =
-    unit_create_creature.encode(
-      UnitCreateCreature(..beast, unit_id:, creature_id:),
-    )
+  let assert Ok(body) = unit_create_creature.encode(change(beast))
     as "the creation encodes"
   Frame(message_id: 0x0262, body:)
 }

@@ -73,11 +73,13 @@ import genesis_prime/shared/spell/spell_plan.{
 }
 import genesis_prime/shared/spell/spend
 import genesis_prime/shared/spell/target_mechanic
+import genesis_prime/shared/spell/telegraph_entries
 import genesis_prime/shared/spell/ticking
 import genesis_prime/shared/unit/unit_news.{type News}
 import genesis_prime/shared/unit/unit_properties
 import genesis_prime/unit/cast/cast
 import genesis_prime/unit/cast/cost as cast_cost
+import genesis_prime/unit/cast/frame as cast_frame
 import genesis_prime/unit/cast/press as cast_press
 import genesis_prime/unit/cast/proc as cast_proc
 import genesis_prime/unit/cast/state.{type Caster, type Effect, type State} as cast_state
@@ -3091,6 +3093,45 @@ pub fn landed_damage(
     damage_type:,
     hits: [],
   )
+}
+
+/// The 0x07FF of cast `cast_id` of Spell4 `spell4_id`, as the server's creature cast
+/// sender builds it: cast by the unit `caster` at the unit `target_unit_id` from `place`.
+pub fn creature_cast_started(
+  cast_id cast_id: Int,
+  caster caster: Int,
+  spell4_id spell4_id: Int,
+  target_unit_id target_unit_id: Int,
+  place place: start_place.Place,
+) -> Frame {
+  cast_frame.started_frame(start: cast_frame.creature_started(
+    cast_id:,
+    spell4_id:,
+    caster_unit_id: caster,
+    target_unit_id:,
+    place:,
+    opening: telegraph_entries.none,
+  ))
+}
+
+/// The 0x07F4 of cast `cast_id`, as the server's creature go sender builds it (phase 0),
+/// listing the hits `struck` as the rule's strike reports them.
+pub fn creature_cast_went(
+  cast_id cast_id: Int,
+  place place: start_place.Place,
+  struck struck: List(cast_state.Struck),
+) -> Frame {
+  cast_frame.went_frame(go: cast_frame.creature_went(
+    cast_id:,
+    phase: 0,
+    place:,
+    struck:,
+  ))
+}
+
+/// The 0x07FE of cast `cast_id`.
+pub fn cast_finished(cast_id cast_id: Int) -> Frame {
+  cast_frame.finished_frame(cast_id:)
 }
 
 /// A press of the bag index as the rule gives it, the go left asked for, whose effects the
