@@ -35,9 +35,7 @@ import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/shared/player/achievement_book
 import gleam/list
 import gleam/result
-import support/achievement_support.{
-  type Listed, Listed, changed_ids, completed, counter_listing, earn_by,
-}
+import support/achievement_support.{type Listed, Listed}
 import support/client_tables
 import support/fixture_tables
 import tools/owned_test
@@ -83,16 +81,28 @@ pub fn a_kill_completes_a_one_kill_counter_with_word_a_1_and_the_batch_time_test
     [
       #(
         "a row of value 1",
-        counter_listing(id: 20_001, creature: beast, value: 1),
+        achievement_support.counter_listing(
+          id: 20_001,
+          creature: beast,
+          value: 1,
+        ),
       ),
       #(
         "a row of value 0 (a marked guess: one kill)",
-        counter_listing(id: 20_001, creature: beast, value: 0),
+        achievement_support.counter_listing(
+          id: 20_001,
+          creature: beast,
+          value: 0,
+        ),
       ),
       #(
         "a hidden row",
         Listed(
-          ..counter_listing(id: 20_001, creature: beast, value: 1),
+          ..achievement_support.counter_listing(
+            id: 20_001,
+            creature: beast,
+            value: 1,
+          ),
           flags: 2,
         ),
       ),
@@ -106,13 +116,14 @@ pub fn a_kill_completes_a_one_kill_counter_with_word_a_1_and_the_batch_time_test
       )
         as { when <> ": the creature is named by the counter" }
       let earned =
-        earn_by(
+        achievement_support.earn_by(
           tables:,
           held: [],
           subjects: [achievement_earn.Creature(beast)],
           asker: achievement_support.exile(level: 10),
         )
-      assert earned.changes == [completed(id: 20_001, word_a: 1)]
+      assert earned.changes
+        == [achievement_support.completed(id: 20_001, word_a: 1)]
         as {
           when
           <> ": the kill completes it with word A 1, word B 0 and the batch's time"
@@ -125,9 +136,9 @@ pub fn a_kill_completes_a_one_kill_counter_with_word_a_1_and_the_batch_time_test
 pub fn a_counter_of_more_than_one_kill_is_not_indexed_and_a_kill_changes_nothing_test() -> Nil {
   use <- owned_test.run(60_000)
   use tables <- achievement_support.with_listed(listed: [
-    counter_listing(id: 20_001, creature: dagun, value: 2),
-    counter_listing(id: 20_002, creature: dagun, value: 50),
-    counter_listing(id: 20_003, creature: beast, value: 1),
+    achievement_support.counter_listing(id: 20_001, creature: dagun, value: 2),
+    achievement_support.counter_listing(id: 20_002, creature: dagun, value: 50),
+    achievement_support.counter_listing(id: 20_003, creature: beast, value: 1),
   ])
   let asker = achievement_support.exile(level: 10)
   assert !achievement_earn.names(
@@ -137,7 +148,7 @@ pub fn a_counter_of_more_than_one_kill_is_not_indexed_and_a_kill_changes_nothing
     as "the creature of the rows of value 2 and 50 is named by no counter"
   let held = [achievement_support.ticked(id: 20_001, word_a: 1)]
   let kill =
-    earn_by(
+    achievement_support.earn_by(
       tables:,
       held:,
       subjects: [achievement_earn.Creature(dagun)],
@@ -146,7 +157,7 @@ pub fn a_counter_of_more_than_one_kill_is_not_indexed_and_a_kill_changes_nothing
   assert kill.changes == [] as "a kill of it changes no entry"
   assert kill.unread == [] as "and reports nothing"
   let both =
-    earn_by(
+    achievement_support.earn_by(
       tables:,
       held:,
       subjects: [
@@ -155,7 +166,7 @@ pub fn a_counter_of_more_than_one_kill_is_not_indexed_and_a_kill_changes_nothing
       ],
       asker:,
     )
-  assert changed_ids(earned: both) == [20_003]
+  assert achievement_support.changed_ids(earned: both) == [20_003]
     as "a batch that also kills the creature of the row of value 1 changes that row only, the part-way entry staying as it is"
   use <- unitest.guard(client_tables.present())
   let real = client_tables.shared()
@@ -164,13 +175,13 @@ pub fn a_counter_of_more_than_one_kill_is_not_indexed_and_a_kill_changes_nothing
     as "the client's table has the type 1 row 3567"
   assert fifty.value == 50 as "which counts 50 kills"
   let killed =
-    earn_by(
+    achievement_support.earn_by(
       tables: real,
       held: [],
       subjects: [achievement_earn.Creature(fifty.object_id)],
       asker: achievement_support.dominion(level: 50),
     )
-  assert !list.contains(changed_ids(earned: killed), 3567)
+  assert !list.contains(achievement_support.changed_ids(earned: killed), 3567)
     as "so a kill of its creature does not complete it"
 }
 
@@ -182,11 +193,13 @@ pub fn a_guild_row_a_complete_entry_and_a_gate_that_does_not_hold_change_nothing
       id: 900_193,
       type_id: 193,
     )
-  let control = counter_listing(id: 20_099, creature: beast, value: 1)
+  let control =
+    achievement_support.counter_listing(id: 20_099, creature: beast, value: 1)
   let on = fn(listed: Listed, prerequisite_id: Int) {
     Listed(..listed, prerequisite_id:, prerequisite_id_server: prerequisite_id)
   }
-  let row = counter_listing(id: 20_001, creature: beast, value: 1)
+  let row =
+    achievement_support.counter_listing(id: 20_001, creature: beast, value: 1)
   let done = achievement_support.held(id: 20_001, word_a: 1, completed: 1000)
   let unread =
     achievement_earn.Unread(
@@ -249,13 +262,14 @@ pub fn a_guild_row_a_complete_entry_and_a_gate_that_does_not_hold_change_nothing
         reaching: [],
       )
       let earned =
-        earn_by(
+        achievement_support.earn_by(
           tables:,
           held:,
           subjects: [achievement_earn.Creature(beast)],
           asker:,
         )
-      assert earned.changes == [completed(id: 20_099, word_a: 1)]
+      assert earned.changes
+        == [achievement_support.completed(id: 20_099, word_a: 1)]
         as {
           when
           <> ": the row changes nothing, while the row of the same creature that asks nothing completes"
@@ -273,18 +287,26 @@ pub fn a_one_kill_counter_on_a_faction_prerequisite_ticks_only_that_factions_cha
   use <- owned_test.run(60_000)
   use tables <- achievement_support.with_listed(listed: [
     Listed(
-      ..counter_listing(id: 20_001, creature: beast, value: 1),
+      ..achievement_support.counter_listing(
+        id: 20_001,
+        creature: beast,
+        value: 1,
+      ),
       prerequisite_id: achievement_support.dominion_only,
       prerequisite_id_server: achievement_support.dominion_only,
     ),
     Listed(
-      ..counter_listing(id: 20_002, creature: beast, value: 1),
+      ..achievement_support.counter_listing(
+        id: 20_002,
+        creature: beast,
+        value: 1,
+      ),
       prerequisite_id: achievement_support.exile_only,
       prerequisite_id_server: achievement_support.exile_only,
     ),
   ])
   let by_beast = fn(asker) {
-    earn_by(
+    achievement_support.earn_by(
       tables:,
       held: [],
       subjects: [achievement_earn.Creature(beast)],
@@ -292,12 +314,13 @@ pub fn a_one_kill_counter_on_a_faction_prerequisite_ticks_only_that_factions_cha
     )
   }
   let dominion = by_beast(achievement_support.dominion(level: 10))
-  assert dominion.changes == [completed(id: 20_001, word_a: 1)]
+  assert dominion.changes
+    == [achievement_support.completed(id: 20_001, word_a: 1)]
     as "a Dominion character completes the Dominion's row only"
   assert dominion.unread == []
     as "the Exile's row is not met, which is not reported"
   let exile = by_beast(achievement_support.exile(level: 10))
-  assert exile.changes == [completed(id: 20_002, word_a: 1)]
+  assert exile.changes == [achievement_support.completed(id: 20_002, word_a: 1)]
     as "an Exile completes the Exile's row only"
   assert exile.unread == [] as "and the Dominion's row is not reported"
   use <- unitest.guard(client_tables.present())
@@ -320,13 +343,13 @@ pub fn a_one_kill_counter_on_a_faction_prerequisite_ticks_only_that_factions_cha
     let assert Ok(row) =
       achievement.get(tables: real, id: AchievementId(row_id))
     let earned =
-      earn_by(
+      achievement_support.earn_by(
         tables: real,
         held: [],
         subjects: [achievement_earn.Creature(row.object_id)],
         asker:,
       )
-    list.contains(changed_ids(earned:), row_id)
+    list.contains(achievement_support.changed_ids(earned:), row_id)
   }
   list.each(one_kill(achievement_support.dominion_only), fn(row_id) {
     assert completes(row_id, achievement_support.dominion(level: 20))
@@ -379,13 +402,16 @@ pub fn the_real_type_1_rows_index_96_one_kill_rows_and_95_complete_on_a_kill_tes
   list.each(completable, fn(row) {
     list.each(meeting(row:), fn(asker) {
       let earned =
-        earn_by(
+        achievement_support.earn_by(
           tables: real,
           held: [],
           subjects: [achievement_earn.Creature(row.object_id)],
           asker:,
         )
-      assert list.contains(earned.changes, completed(id: row.id, word_a: 1))
+      assert list.contains(
+        earned.changes,
+        achievement_support.completed(id: row.id, word_a: 1),
+      )
         as "a kill of the creature completes the row for a character that meets its gate"
     })
   })
@@ -400,13 +426,13 @@ pub fn the_real_type_1_rows_index_96_one_kill_rows_and_95_complete_on_a_kill_tes
       let assert Ok(row) = list.find(one_kill, fn(row) { row.id == 2606 })
         as "the one-kill rows hold row 2606"
       let earned =
-        earn_by(
+        achievement_support.earn_by(
           tables: real,
           held: [],
           subjects: [achievement_earn.Creature(row.object_id)],
           asker:,
         )
-      assert !list.contains(changed_ids(earned:), 2606)
+      assert !list.contains(achievement_support.changed_ids(earned:), 2606)
         as "no character completes row 2606"
       assert list.all(earned.unread, fn(unread) {
         unread.achievement_id != 2606
@@ -422,24 +448,28 @@ pub fn a_kill_naming_a_type_5_slot_and_a_type_1_row_changes_both_in_one_batch_in
     [
       #("the counter has the higher id", 20_002, 20_001, [
         achievement_support.ticked(id: 20_001, word_a: 1),
-        completed(id: 20_002, word_a: 1),
+        achievement_support.completed(id: 20_002, word_a: 1),
       ]),
       #("the counter has the lower id", 20_001, 20_002, [
-        completed(id: 20_001, word_a: 1),
+        achievement_support.completed(id: 20_001, word_a: 1),
         achievement_support.ticked(id: 20_002, word_a: 1),
       ]),
     ],
     fn(row) {
       let #(when, counter, checklist, changes) = row
       use tables <- achievement_support.with_listed(listed: [
-        counter_listing(id: counter, creature: beast, value: 1),
+        achievement_support.counter_listing(
+          id: counter,
+          creature: beast,
+          value: 1,
+        ),
         achievement_support.creature_listing(id: checklist, creatures: [
           beast,
           dagun,
         ]),
       ])
       let earned =
-        earn_by(
+        achievement_support.earn_by(
           tables:,
           held: [],
           subjects: [
@@ -461,20 +491,32 @@ pub fn a_kill_naming_a_type_5_slot_and_a_type_1_row_changes_both_in_one_batch_in
 pub fn a_counter_is_named_only_by_a_type_1_row_whose_object_id_is_a_creature2_row_test() -> Nil {
   use <- owned_test.run(60_000)
   use tables <- achievement_support.with_listed(listed: [
-    counter_listing(id: 20_001, creature: no_creature, value: 1),
+    achievement_support.counter_listing(
+      id: 20_001,
+      creature: no_creature,
+      value: 1,
+    ),
     Listed(
-      ..counter_listing(id: 20_002, creature: beast, value: 1),
+      ..achievement_support.counter_listing(
+        id: 20_002,
+        creature: beast,
+        value: 1,
+      ),
       achievement_type_id: 2,
     ),
     Listed(
-      ..counter_listing(id: 20_003, creature: beast, value: 1),
+      ..achievement_support.counter_listing(
+        id: 20_003,
+        creature: beast,
+        value: 1,
+      ),
       achievement_type_id: 12,
     ),
-    counter_listing(id: 20_004, creature: beast, value: 1),
+    achievement_support.counter_listing(id: 20_004, creature: beast, value: 1),
   ])
   let asker = achievement_support.exile(level: 10)
   let earned_by_subject = fn(subject) {
-    earn_by(tables:, held: [], subjects: [subject], asker:).changes
+    achievement_support.earn_by(tables:, held: [], subjects: [subject], asker:).changes
   }
   assert achievement_earn.names(
     tables:,
@@ -482,7 +524,7 @@ pub fn a_counter_is_named_only_by_a_type_1_row_whose_object_id_is_a_creature2_ro
   )
     as "a creature killed is named by a type 1 row that names it"
   assert earned_by_subject(achievement_earn.Creature(beast))
-    == [completed(id: 20_004, word_a: 1)]
+    == [achievement_support.completed(id: 20_004, word_a: 1)]
     as "and ticks that row only, not the type 2 row or the type 12 row of the same creature"
   assert !achievement_earn.names(
     tables:,
