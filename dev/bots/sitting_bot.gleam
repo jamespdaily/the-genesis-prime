@@ -101,11 +101,17 @@
 ////   `--faction` or `--level` gives them (a new bot is class 1, faction 167), so a
 ////   person presses at it; a spell refused
 ////   between factions (99) never reaches it.
+//// - It judges the fight frames and casts it is told for checks 7 and 13 of the combat
+////   sitting (`bots/sitting_bot/fight_checks`: a Battlebot strikes a standing
+////   Dominion bot, and Commander Durek stays quiet beside it) and prints their two
+////   lines first, each PASS, FAIL or NOT SEEN: an Exile bot or one that walks says
+////   NOT SEEN, and a FAIL of check 7 names the faction the Battlebot was shown with.
 //// - It judges the casts it is told for checks 16, 17, 21 and 23 of the combat
 ////   sitting (`bots/sitting_bot/cast_checks`) and prints one line for each, in that
-////   order, when the run ends and before the summary: PASS, FAIL or NOT SEEN. A
-////   check that saw no case never says PASS, and its line says for each creature it
-////   names whether the bot was shown it (the creature book's first sighting). The
+////   order, after those two when the run ends and before the summary: PASS, FAIL
+////   or NOT SEEN. A check that saw no case never says PASS, and its line says for
+////   each creature it names whether the bot was shown it (the creature book's
+////   first sighting). The
 ////   line of check 16 says its cast table is the server's own guess and that range
 ////   is not judged. A spell's name is read from the Spell4 and Spell4Base tables and
 ////   the language file: a run with no `--press`, `--at`, `--faction` or `--level`
@@ -140,7 +146,7 @@
 ////   server closes its connection. It prints the node's process id when it starts
 ////   (`stop with: kill <pid>`): SIGTERM must go to that pid, since `gleam run`
 ////   does not pass a signal on to the node it starts. When it ends it prints the
-////   four check lines, closes its own connection, so the player sees its unit go,
+////   six check lines, closes its own connection, so the player sees its unit go,
 ////   and prints how many lines
 ////   it sent, answers it got, lines it heard, units it was shown, effects it was
 ////   told and presses it sent. The Erlang runtime cannot catch Ctrl-C (SIGINT) as
@@ -873,6 +879,10 @@ pub fn gaps() -> List(gap.Entry) {
       area: "Sitting bot casts",
       missing: "the range of check 16: a Farmhand or a Reaper is judged by the spell it starts alone, so a rifle shot fired from close by passes, where the sitting list says the Farmhand shows its rifle at range",
     ),
+    gap.Entry(
+      area: "Sitting bot fights",
+      missing: "checks 7 and 13 for a bot that walks or is an Exile: both judge a standing Dominion bot alone, because the faction rows that set the Battlebot Neutral and Commander Durek Hostile were read for Dominion only, so such a bot says NOT SEEN; check 7 also counts any row of the Battlebot's cast on the bot as a strike, not only damage",
+    ),
   ]
 }
 
@@ -1047,7 +1057,7 @@ pub type Event {
   /// The server ended the connection.
   ServerEnded(reason: String)
   /// A line the bot ends with for one check of the combat sitting: PASS, FAIL or
-  /// NOT SEEN (`bots/sitting_bot/cast_checks`).
+  /// NOT SEEN (`bots/sitting_bot/fight_checks`, `bots/sitting_bot/cast_checks`).
   Checked(line: String)
 }
 
@@ -1619,7 +1629,9 @@ pub fn read(sitting: Sitting, frame: Frame) -> Sitting {
   |> told(frame:)
 }
 
-/// Takes the casts, heals, buffs and vitals a message of the server tells.
+/// Takes the casts, heals, buffs, vitals and fight frames a message of the server tells.
+/// The creature book already holds the creatures the message shows: `read` booked its
+/// events first.
 fn told(sitting sitting: Sitting, frame frame: Frame) -> Sitting {
   let #(book, checks, received) =
     casts_told(
@@ -1628,9 +1640,71 @@ fn told(sitting sitting: Sitting, frame frame: Frame) -> Sitting {
       creatures: sitting.creatures,
       checks: sitting.checks,
     )
-  list.fold(received, Sitting(..sitting, book:, checks:), fn(sitting, effect) {
-    note_and_report(sitting:, event: EffectReceived(effect:))
+  let fights =
+    fights_told(
+      frame:,
+      fights: sitting.fights,
+      creatures: sitting.creatures,
+      received:,
+    )
+  list.fold(
+    received,
+    Sitting(..sitting, book:, checks:, fights:),
+    fn(sitting, effect) {
+      note_and_report(sitting:, event: EffectReceived(effect:))
+    },
+  )
+}
+
+/// What a message of the server tells the fight checks, read in the order it came: the
+/// faction a creature is shown with (when the book holds the unit as that creature, so a
+/// repeat under another Creature2 id adds none), the casts it is and the fight frames
+/// in it.
+fn fights_told(
+  frame frame: Frame,
+  fights fights: fight_checks.State,
+  creatures creatures: creature_book.Book,
+  received received: List(Effect),
+) -> fight_checks.State {
+  let fights = case frame.message_id {
+    0x0262 -> shown_with_faction(fights:, frame:, creatures:)
+    _ -> fights
+  }
+  let fights =
+    list.fold(received, fights, fn(fights, effect) {
+      fight_checks.took_cast(state: fights, effect:, creatures:)
+    })
+  list.fold(game_client.fight_in(frames: [frame]), fights, fn(fights, event) {
+    fight_checks.took_fight(state: fights, event:, creatures:)
   })
+}
+
+/// The fight checks after a 0x0262: a creature the book holds under the Creature2 id the
+/// frame names is shown with the faction its tail gives.
+fn shown_with_faction(
+  fights fights: fight_checks.State,
+  frame frame: Frame,
+  creatures creatures: creature_book.Book,
+) -> fight_checks.State {
+  case game_client.created_unit(body: frame.body) {
+    Ok(game_client.CreatureCreated(unit:)) ->
+      case
+        creature_book.creature_of(book: creatures, unit_id: unit.unit_id)
+        == Ok(unit.creature_id)
+      {
+        True ->
+          fight_checks.took_creature(
+            state: fights,
+            creature_id: unit.creature_id,
+            faction_id: unit.tail.faction_id,
+          )
+        False -> fights
+      }
+    Ok(game_client.PlayerCreated(..))
+    | Ok(game_client.GhostCreated(..))
+    | Ok(game_client.ObjectCreated(..))
+    | Error(Nil) -> fights
+  }
 }
 
 /// What a message of the server tells of casts: the effects it is, the cast book

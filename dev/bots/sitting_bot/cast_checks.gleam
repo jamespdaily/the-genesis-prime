@@ -436,13 +436,18 @@ fn line(
       "",
     )
   }
-  let word = case verdict(state:, check:) {
+  let said = word(verdict: verdict(state:, check:))
+  let sentences =
+    list.filter(watched(), fn(creature) { creature.check == check })
+    |> list.map(fn(creature) { sentence(state, creatures, creature) <> "." })
+  title <> ": " <> said <> ". " <> string.join(sentences, " ") <> note
+}
+
+/// The word a line gives a verdict: PASS, FAIL or NOT SEEN.
+pub fn word(verdict verdict: Verdict) -> String {
+  case verdict {
     Pass -> "PASS"
     Fail -> "FAIL"
     NotSeen -> "NOT SEEN"
   }
-  let sentences =
-    list.filter(watched(), fn(creature) { creature.check == check })
-    |> list.map(fn(creature) { sentence(state, creatures, creature) <> "." })
-  title <> ": " <> word <> ". " <> string.join(sentences, " ") <> note
 }
