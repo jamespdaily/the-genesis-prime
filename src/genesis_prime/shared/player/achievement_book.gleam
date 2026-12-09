@@ -147,7 +147,19 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Achievements",
-      missing: "achievement progress of every type but 5 (a checklist of creatures, ticked by a kill), 6 (a checklist of quests), 8 (a checklist of zones, ticked by a report of the zone or of a zone inside it) and 16 (a checklist of creatures, ticked by the player's own use of one, a click): no rule earns or saves an entry, so type 44 is not earned, and every other row of a player's 0xAE list stays as the store holds it",
+      missing: "achievement progress of every type but 5 (a checklist of creatures, ticked by a kill), 6 (a checklist of quests), 8 (a checklist of zones, ticked by a report of the zone or of a zone inside it), 16 (a checklist of creatures, ticked by the player's own use of one, a click) and 44 (a checklist of recipes, ticked by the character learning one): no rule earns or saves an entry of any other type, and every other row of a player's 0xAE list stays as the store holds it",
+    ),
+    gap.Entry(
+      area: "Achievements",
+      missing: "type 44 progress of a recipe the character already holds at world entry: the saved recipes are not read against the type 44 slots, so a recipe whose learn was saved without its slot (saved by a server that did not earn the slot, or by a learn or a spend whose answer was not seen, which ends the connection with the write possibly committed) ticks no slot, and a recipe is learned once, so its slot is not ticked later",
+    ),
+    gap.Entry(
+      area: "Achievements",
+      missing: "type 44 progress of the 24 rows (of the 56 type 44 rows that count a slot) whose prerequisite is 1048, the tradeskill tier condition (tradeskill 2, tier 1): the row ticks only while the held tier of the tradeskill is exactly 1, so a character at a higher tier ticks none of them",
+    ),
+    gap.Entry(
+      area: "Achievements",
+      missing: "type 44 progress of a recipe no item teaches: a character gains a recipe only by learning it from an item (a learn or the spend of an item's charge), so a slot that names a recipe no item teaches is never ticked, and a type 44 achievement all of whose slots are such recipes never completes",
     ),
     gap.Entry(
       area: "Achievements",
@@ -159,7 +171,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Achievements",
-      missing: "progress of types 5, 8 and 16 that a crash or a lost answer loses: the creatures a kill owes, the zones a report owes and the creatures a use owes wait for the end of the input, and a save whose answer is not seen ends the connection with the write possibly committed, so the end save holds no achievements and repeats nothing; the next play loads what the store holds",
+      missing: "progress of types 5, 8, 16 and 44 that a crash or a lost answer loses: the creatures a kill owes, the zones a report owes, the creatures a use owes and the slots a learn or a spend of a recipe owes wait for the end of the input, a save the store refuses is not tried again, and a save whose answer is not seen ends the connection with the write possibly committed, so the end save holds no achievements and repeats nothing; a recipe is learned once, so the slot it owed stays unset; the next play loads what the store holds",
     ),
     gap.Entry(
       area: "Achievements",

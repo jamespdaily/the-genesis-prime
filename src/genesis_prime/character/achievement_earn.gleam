@@ -1,8 +1,9 @@
 //// The rule that ticks the checklists of quests (type 6), of creatures killed (type 5), of zones
-//// entered (type 8) and of creatures used (type 16) that events name.
+//// entered (type 8), of creatures used (type 16) and of recipes learned (type 44) that events
+//// name.
 ////
 //// ```
-//// events (a completed quest, a killed creature, a zone entered, a creature used) ─▶
+//// events (a completed quest, a killed creature, a zone entered, a creature used, a recipe learned) ─▶
 ////    their slots (by-subject index) ─▶
 ////    per achievement, in ascending id, once for the whole batch:
 ////       skip a guild row, a complete entry, a slot already set
@@ -10,24 +11,26 @@
 ////       tick the bits; every named slot set ─▶ the entry is complete, with the time
 //// ```
 ////
-//// - **A slot** is an AchievementChecklist row of a type 5, 6, 8 or 16 achievement with a bit
-////   below 32, an objectId that is not 0 and the first row of a bit, as the client builds them
-////   (`BuildAchievementRecords` `0x1406431b0`: the four types are class 1 by
-////   `ClassifyAchievementType` `0x1406428d0`, and only class 5 keeps objectId 0), and named as the
+//// - **A slot** is an AchievementChecklist row of a type 5, 6, 8, 16 or 44 achievement with a bit
+////   below 32 and the first row of a bit, as the client builds them (`BuildAchievementRecords`
+////   `0x1406431b0`: types 5, 6, 8 and 16 are class 1 by `ClassifyAchievementType` `0x1406428d0`
+////   and drop a row whose objectId is 0; type 44 is class 5 and keeps it), and named as the
 ////   client names it (`NameAchievementChecklistSlot` `0x14048c100`): a type 5 or type 16 slot names
 ////   the Creature2 row of its objectId, so a number no Creature2 row holds names none; a type 8
 ////   slot names the WorldZone row of its objectId, so a number no WorldZone row holds names none;
-////   a type 6 slot names its objectId. The number of named slots is the needed count of the row
-////   (`0x14048c320`); the value column is not read.
-//// - **What names a slot** is a subject: a quest, a creature killed, a zone entered or a creature
-////   used. The tables number the four apart, so a creature numbered as a quest names no type 6
-////   slot, nor the quest a type 5 slot, and a creature killed names no type 16 slot, nor a creature
-////   used a type 5 slot.
-//// - **That a kill ticks a type 5 slot, that entering a zone ticks a type 8 slot and that using a
-////   creature ticks a type 16 slot** are guesses of this server: the client holds no rule for what
-////   raises a checklist's progress (bezgelor's `kill_creature`, `enter_zone` and
-////   `use_creature` in `achievement_types.ex` are the lead). The rule takes the subjects as
-////   given; the caller decides which event is one.
+////   a type 44 slot names the TradeskillSchematic2 row of its objectId, so a number no such row
+////   holds names none, and the row's name text plays no part (`Achievement.type44.checklist` in
+////   `client-facts.toml`); a type 6 slot names its objectId. The number of named slots is the
+////   needed count of the row (`0x14048c320`); the value column is not read.
+//// - **What names a slot** is a subject: a quest, a creature killed, a zone entered, a creature
+////   used or a recipe learned. The tables number the five apart, so a creature numbered as a quest
+////   names no type 6 slot, nor the quest a type 5 slot, a creature killed names no type 16 slot,
+////   nor a creature used a type 5 slot, and a recipe numbered as a creature names no type 5 slot.
+//// - **That a kill ticks a type 5 slot, that entering a zone ticks a type 8 slot, that using a
+////   creature ticks a type 16 slot and that learning a recipe ticks a type 44 slot** are guesses of
+////   this server: the client holds no rule for what raises a checklist's progress (bezgelor's
+////   `kill_creature`, `enter_zone` and `use_creature` in `achievement_types.ex` are the lead). The
+////   rule takes the subjects as given; the caller decides which event is one.
 //// - **The client replaces an entry whole** (`opcode.0xae`, `opcode.0xaf`) and raises the
 ////   completion and adds the points for each entry whose time is not 0, so a change holds every
 ////   bit set so far and a complete entry is never changed again. A batch therefore gives one
@@ -51,8 +54,11 @@ import genesis_prime/character/quest/quest
 import genesis_prime/data/table/achievement
 import genesis_prime/data/table/achievement_checklist.{type AchievementChecklist}
 import genesis_prime/data/table/creature2
-import genesis_prime/data/table/id.{AchievementId, Creature2Id, WorldZoneId}
+import genesis_prime/data/table/id.{
+  AchievementId, Creature2Id, TradeskillSchematic2Id, WorldZoneId,
+}
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/tradeskill_schematic2
 import genesis_prime/data/table/world_zone
 import genesis_prime/platform/store/store
 import genesis_prime/shared/player/achievement_book
@@ -77,6 +83,10 @@ const zone_checklist_type = 8
 
 /// The type of the achievements that are checklists of creatures used.
 const use_checklist_type = 16
+
+/// The type of the achievements that are checklists of recipes learned: class 5 for the client, so
+/// a row of objectId 0 is kept.
+const schematic_checklist_type = 44
 
 /// The first bit of a checklist's word A that no slot has: the word holds 32 slots.
 const slot_bit_limit = 32
@@ -105,13 +115,15 @@ pub type Earned {
 }
 
 /// What a slot names: a quest, as a type 6 slot does, a creature, as a type 5 slot does, a
-/// WorldZone, as a type 8 slot does, or a creature used, as a type 16 slot does. The kinds are
-/// numbered apart in the tables, so a bare id would name a slot of another kind.
+/// WorldZone, as a type 8 slot does, a creature used, as a type 16 slot does, or a
+/// TradeskillSchematic2 row, as a type 44 slot does. The kinds are numbered apart in the tables,
+/// so a bare id would name a slot of another kind.
 pub type Subject {
   Quest(quest_id: Int)
   Creature(creature_id: Int)
   Zone(world_zone_id: Int)
   UsedCreature(creature_id: Int)
+  Schematic(tradeskill_schematic2_id: Int)
 }
 
 /// The slots that name each subject, and the bits of the slots of each achievement.
@@ -140,7 +152,11 @@ fn build(tables tables: table_store.Tables) -> Index {
     achievement_checklist.all(tables)
     |> list.filter_map(fn(row) {
       use type_id <- result.try(dict.get(types, row.achievement_id))
-      case row.object_id != 0 && row.bit >= 0 && row.bit < slot_bit_limit {
+      case
+        { row.object_id != 0 || type_id == schematic_checklist_type }
+        && row.bit >= 0
+        && row.bit < slot_bit_limit
+      {
         True -> Ok(#(row, type_id))
         False -> Error(Nil)
       }
@@ -189,9 +205,9 @@ fn build(tables tables: table_store.Tables) -> Index {
 }
 
 /// What a slot of an achievement of this type names, when it names anything: a type 5 or type 16
-/// slot names a Creature2 row, a type 8 slot a WorldZone row (`NameAchievementChecklistSlot`
-/// `0x14048c100`); a type 6 slot, a quest. A slot of any other type, or one whose row is missing,
-/// names nothing.
+/// slot names a Creature2 row, a type 8 slot a WorldZone row, a type 44 slot a TradeskillSchematic2
+/// row (`NameAchievementChecklistSlot` `0x14048c100`; the row's name text is not read); a type 6
+/// slot, a quest. A slot of any other type, or one whose row is missing, names nothing.
 fn named_subject(
   tables tables: table_store.Tables,
   type_id type_id: Int,
@@ -205,6 +221,9 @@ fn named_subject(
     _ if type_id == zone_checklist_type ->
       world_zone.get(tables:, id: WorldZoneId(object_id))
       |> result.replace(Zone(world_zone_id: object_id))
+    _ if type_id == schematic_checklist_type ->
+      tradeskill_schematic2.get(tables:, id: TradeskillSchematic2Id(object_id))
+      |> result.replace(Schematic(tradeskill_schematic2_id: object_id))
     _ if type_id == quest_checklist_type -> Ok(Quest(quest_id: object_id))
     _ -> Error(Nil)
   }
@@ -262,12 +281,14 @@ pub fn indexed(
   |> list.sort(int.compare)
 }
 
-/// The number a subject holds in its kind: the quest, creature or WorldZone it names.
+/// The number a subject holds in its kind: the quest, creature, WorldZone or TradeskillSchematic2
+/// row it names.
 fn number_of(subject: Subject) -> Int {
   case subject {
     Quest(quest_id:) -> quest_id
     Creature(creature_id:) | UsedCreature(creature_id:) -> creature_id
     Zone(world_zone_id:) -> world_zone_id
+    Schematic(tradeskill_schematic2_id:) -> tradeskill_schematic2_id
   }
 }
 

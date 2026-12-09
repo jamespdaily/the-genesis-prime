@@ -894,7 +894,7 @@ fn read_store(
         }),
       )
     character_ask.ReadLearning(message:, answer:) ->
-      learn_answered(state:, message:, answer:)
+      learn_answered(state:, rules:, message:, answer:)
     character_ask.ReadTradeskilling(changes:, seq:, answer:) ->
       tradeskill_answered(state:, changes:, seq:, answer:)
     character_ask.ReadUnlocking(unlock:, seq:, answer:) ->
@@ -3480,18 +3480,38 @@ fn learn_taken(
 
 /// The store answered a learn: a recipe stored, or already stored, is added to the set and told in
 /// 0x085F, because the client holds only a recipe this login told it and the set lacked this one
-/// (`schematic_book`); the unit is given the set in an items copy. A character another login holds,
-/// or an id the database refused, changes nothing and tells nothing, and play goes on.
+/// (`schematic_book`); the unit is given the set in an items copy. The recipe is owed to the
+/// achievements whose slots name it (`achievements_owed_by`) when the set lacked it, so one the
+/// store held and the set did not (`AlreadyStored`) ticks too, a marked guess of the server. A
+/// character another login holds, or an id the database refused, changes nothing, tells nothing and
+/// owes nothing, and play goes on.
 fn learn_answered(
   state state: State,
+  rules rules: Rules,
   message message: schematic_learned.SchematicLearned,
   answer answer: store.SchematicsAnswer,
 ) -> #(State, List(Out)) {
   let named = "the recipe " <> int.to_string(message.tradeskill_schematic2_id)
   let added =
-    State(
-      ..state,
-      schematics: set.insert(state.schematics, message.tradeskill_schematic2_id),
+    achievements_owed_by(
+      state: State(
+        ..state,
+        schematics: set.insert(
+          state.schematics,
+          message.tradeskill_schematic2_id,
+        ),
+      ),
+      rules:,
+      subjects: case
+        set.contains(state.schematics, message.tradeskill_schematic2_id)
+      {
+        True -> []
+        False -> [
+          achievement_earn.Schematic(
+            tradeskill_schematic2_id: message.tradeskill_schematic2_id,
+          ),
+        ]
+      },
     )
   let told = fn(state, logs) {
     let #(state, written) =
@@ -4375,7 +4395,8 @@ fn spend_answered(
 /// The set with the recipes a saved spend taught, the log lines of any the table has no row for
 /// (the unit judged them, so one is a fault of the tables), and one 0x085F for each recipe the
 /// set lacked before the answer, in order: a recipe the set holds is told nothing
-/// (`schematic_book`).
+/// (`schematic_book`). Each recipe told is owed to the achievements whose slots name it
+/// (`achievements_owed_by`), so the end of the input ticks them in one ask.
 fn recipes_taught(
   state state: State,
   rules rules: Rules,
@@ -4400,7 +4421,15 @@ fn recipes_taught(
     ]
   }
   #(
-    State(..state, schematics: taught.known),
+    achievements_owed_by(
+      state: State(..state, schematics: taught.known),
+      rules:,
+      subjects: list.map(taught.told, fn(message) {
+        achievement_earn.Schematic(
+          tradeskill_schematic2_id: message.tradeskill_schematic2_id,
+        )
+      }),
+    ),
     logs,
     list.map(taught.told, fn(message) { schematic_book.frame(message:) }),
   )

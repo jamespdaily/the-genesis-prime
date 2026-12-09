@@ -38,6 +38,7 @@ import genesis_prime/data/message/movement_state_flags.{MovementStateFlags}
 import genesis_prime/data/message/play_character.{PlayCharacter}
 import genesis_prime/data/message/player_health
 import genesis_prime/data/message/relayed_movement
+import genesis_prime/data/message/schematic_learned
 import genesis_prime/data/message/send_chat_line.{SendChatLine}
 import genesis_prime/data/message/spell_cast_refused
 import genesis_prime/data/message/spell_damage_description.{
@@ -3630,6 +3631,13 @@ pub fn decoded(
       False -> Error(Nil)
     }
   })
+}
+
+/// The recipes the 0x085F frames the step writes tell the client, in order, by their
+/// TradeskillSchematic2 ids.
+pub fn recipes_told(taken taken: ConnectionStep(Request)) -> List(Int) {
+  decoded(heard(taken, keyed()), 0x085F, schematic_learned.decode)
+  |> list.map(fn(message) { message.tradeskill_schematic2_id })
 }
 
 /// The value each 0x93A among the frames gives property `property_id`, in order.
