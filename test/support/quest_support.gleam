@@ -238,30 +238,37 @@ pub fn accepted_with_used(
   )
 }
 
-/// The objects the log's rows say the quest's objectives have counted, as objective index
-/// and spawn id in the order the rows hold them: none for a quest that is not active.
-pub fn used_of(log log: QuestLog, quest_id quest_id: Int) -> List(#(Int, Int)) {
+/// The quest's row in the log when the quest is active.
+fn active_in(
+  log log: QuestLog,
+  quest_id quest_id: Int,
+) -> Result(store.ActiveQuest, Nil) {
   case
     list.find(quest_log.rows(log:, now_ms: 0), fn(row) {
       row.quest_id == quest_id
     })
   {
-    Ok(ActiveRow(active: ActiveQuest(used:, ..), ..)) ->
+    Ok(ActiveRow(active:, ..)) -> Ok(active)
+    Ok(CompletedRow(..)) | Ok(KnownRow(..)) | Error(Nil) -> Error(Nil)
+  }
+}
+
+/// The objects the log's rows say the quest's objectives have counted, as objective index
+/// and spawn id in the order the rows hold them: none for a quest that is not active.
+pub fn used_of(log log: QuestLog, quest_id quest_id: Int) -> List(#(Int, Int)) {
+  case active_in(log:, quest_id:) {
+    Ok(ActiveQuest(used:, ..)) ->
       list.map(used, fn(one) { #(one.objective_index, one.spawn_id) })
-    Ok(CompletedRow(..)) | Ok(KnownRow(..)) | Error(Nil) -> []
+    Error(Nil) -> []
   }
 }
 
 /// The stored progress of the quest's objectives, as the log is saved: none for a quest that is
 /// not active.
 pub fn progress_of(log log: QuestLog, quest_id quest_id: Int) -> List(Int) {
-  case
-    list.find(quest_log.rows(log:, now_ms: 0), fn(row) {
-      row.quest_id == quest_id
-    })
-  {
-    Ok(ActiveRow(active: ActiveQuest(progress:, ..), ..)) -> progress
-    Ok(CompletedRow(..)) | Ok(KnownRow(..)) | Error(Nil) -> []
+  case active_in(log:, quest_id:) {
+    Ok(ActiveQuest(progress:, ..)) -> progress
+    Error(Nil) -> []
   }
 }
 

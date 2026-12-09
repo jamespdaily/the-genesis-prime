@@ -18,7 +18,6 @@
 import character/world_entry_support
 import connection/intent_support
 import genesis_prime/character/message as character_message
-import genesis_prime/data/message/cast_activate.{CastActivate}
 import genesis_prime/data/message/cast_result
 import genesis_prime/data/message/client_activate_unit.{ClientActivateUnit}
 import genesis_prime/data/message/interaction_result
@@ -59,8 +58,6 @@ const a_linked_creature = 10_036
 const market_quest = 7153
 
 const a_cannon = 11_251
-
-const clients_cast_id = 9
 
 const its_unit = 5000
 
@@ -445,26 +442,19 @@ fn cannon_pressed(
   target target: activate.Target,
   at ms: Int,
 ) -> Result(#(cast_state.State, List(Effect)), cast_state.Refusal) {
-  let tables = fixture_tables.shared()
-  let assert Ok(body) =
-    cast_activate.encode(CastActivate(
-      client_cast_id: clients_cast_id,
-      target_unit_id: its_unit,
-    ))
-    as "the message fits"
-  cast.activate(
-    cast: state,
-    press: intent_support.activation(body:),
+  support.right_click_by(
     caster: standing(),
-    activations: activate.activations(tables:),
-    target_of: fn(unit_id) {
+    state:,
+    activations: activate.activations(tables: fixture_tables.shared()),
+    unit_id: its_unit,
+    seen: fn(unit_id) {
       case unit_id == its_unit {
         True -> target
         False -> activate.Unseen
       }
     },
     caster_radius:,
-    now: support.at(ms:),
+    at: ms,
   )
 }
 

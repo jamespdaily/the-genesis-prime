@@ -16,18 +16,19 @@
 import genesis_prime/character/quest/objective as rule
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{
-  Creature2DifficultyId, Creature2Id, Faction2Id, TargetGroupId,
+  Creature2DifficultyId, Creature2Id, TargetGroupId,
 }
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/quest_objective
 import genesis_prime/data/table/target_group as target_group_row
-import genesis_prime/data/world/target_group
 import genesis_prime/shared/quest/objective_event.{Killed, Used}
 import genesis_prime/shared/quest/quest_row
 import gleam/int
 import gleam/list
+import gleam/result
 import gleam/string
 import support/client_tables
+import support/quest_plan_support
 import support/quest_support
 import tools/owned_test
 import unitest
@@ -48,7 +49,8 @@ fn rows_with_a_group(
   rows_of_type(tables:, type_: 10)
   |> list.filter(fn(row) {
     row.data != 0
-    && target_group_row.get(tables:, id: TargetGroupId(row.data)) |> is_ok
+    && target_group_row.get(tables:, id: TargetGroupId(row.data))
+    |> result.is_ok
   })
 }
 
@@ -59,35 +61,9 @@ fn rows_with_no_group(
   rows_of_type(tables:, type_: 10)
   |> list.filter(fn(row) {
     row.data != 0
-    && target_group_row.get(tables:, id: TargetGroupId(row.data)) |> is_error
+    && target_group_row.get(tables:, id: TargetGroupId(row.data))
+    |> result.is_error
   })
-}
-
-fn is_ok(found: Result(a, Nil)) -> Bool {
-  case found {
-    Ok(_) -> True
-    Error(Nil) -> False
-  }
-}
-
-fn is_error(found: Result(a, Nil)) -> Bool {
-  !is_ok(found)
-}
-
-/// The unit of a creature as the client's group test reads it here: its Creature2 id, the
-/// race of its row and no faction.
-fn unit_of(
-  tables tables: table_store.Tables,
-  creature creature: Int,
-) -> target_group.Unit {
-  let assert Ok(row) = creature2.get(tables, Creature2Id(creature))
-    as "the creature is a row of the Creature2 table"
-  target_group.Unit(
-    creature_id: Creature2Id(creature),
-    faction_id: Faction2Id(0),
-    unit_race_id: creature2.unit_race_id(row),
-    set_id: 0,
-  )
 }
 
 /// Whether the objective counts the unit of the creature as the event: a use (`by_use`) or a
@@ -98,7 +74,7 @@ fn counts(
   creature creature: Int,
   by_use by_use: Bool,
 ) -> Bool {
-  let target = unit_of(tables:, creature:)
+  let target = quest_plan_support.unit_of(tables:, creature:)
   let event = case by_use {
     True ->
       Used(
@@ -136,7 +112,7 @@ fn members_of(
   assert row.type_ == 1 as "the row's group is of type 1, which names creatures"
   [row.data0, row.data1, row.data2, row.data3, row.data4, row.data5, row.data6]
   |> list.filter(fn(word) {
-    word != 0 && is_ok(creature2.get(tables, Creature2Id(word)))
+    word != 0 && result.is_ok(creature2.get(tables, Creature2Id(word)))
   })
   |> list.sort(int.compare)
 }
