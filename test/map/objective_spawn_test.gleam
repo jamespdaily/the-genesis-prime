@@ -1709,10 +1709,15 @@ pub fn the_placed_checklist_targets_of_the_real_tables_take_the_indexes_after_th
   // ones hold 0 to 14 and the placed Creature2 21517 at marker 15289 takes 15. Objective
   // 16235 (quest 6587) counts 3 of one target, the placed Creature2 30307 at marker 24531,
   // which takes 0. The same as when placed ids followed the stored ones in stand order.
+  // Objective 16438 (quest 9091 slot 1, type 10 over TargetGroup 8081, which holds only
+  // Creature2 53344, count 3) is a checklist since type 10 with a group is one: its one
+  // target is the placed click row of Creature2 53344 at marker 41983 in World 1061
+  // (objective 16437, type 5, which that creature's questAnimStateId 9091 and index 0 link),
+  // and it takes 0 too.
   assert list.map(placed_targets, fn(row: Row) { row.creature_id })
     |> list.sort(int.compare)
-    == [21_517, 30_307]
-    as "only those two placed rows are the target of a checklist"
+    == [21_517, 30_307, 53_344]
+    as "only those three placed rows are the target of a checklist"
   let index_of = fn(creature_id) {
     let assert Ok(row) =
       list.find(placed_targets, fn(row: Row) { row.creature_id == creature_id })
@@ -1723,6 +1728,8 @@ pub fn the_placed_checklist_targets_of_the_real_tables_take_the_indexes_after_th
     as "opcode.0x262: the placed target takes the index after the fifteen stored ones"
   assert index_of(30_307) == Ok(0)
     as "opcode.0x262: the lone placed target takes the lowest index"
+  assert index_of(53_344) == Ok(0)
+    as "opcode.0x262: the lone placed target of objective 16438 takes the lowest index"
 }
 
 /// Over the client's real tables and the world database's stored rows (with
