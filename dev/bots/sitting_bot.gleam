@@ -3,7 +3,7 @@
 //// character appear in the same map, move, talk and leave.
 ////
 //// ```
-//// gleam run -m bots/sitting_bot -- --near "<character name>" [--minutes N] [--walk follow|circle] [--as "<bot character name>"] [--press "<ability name or Spell4Base id>" --at "<character name>" [--press-every SECONDS]] [--ports STS,AUTH,GAME] [--prepare | --prepared]
+//// gleam run -m bots/sitting_bot -- --near "<character name>" | --place WORLD,ZONE,X,Y,Z [--minutes N] [--walk follow|circle|stand] [--as "<bot character name>"] [--press "<ability name or Spell4Base id>" --at "<character name>" [--press-every SECONDS]] [--ports STS,AUTH,GAME] [--prepare | --prepared]
 //// ```
 ////
 //// ```
@@ -25,6 +25,15 @@
 //// hands the client (GENESIS_PLAY_ADDRESS, GENESIS_GAME_ADDRESS); `--ports STS,AUTH,GAME`
 //// names three other ports (the soak run's own server). The tool is
 //// refused when the named character does not exist or has no saved place.
+//// - `--place WORLD,ZONE,X,Y,Z` takes the place of `--near`: the bot is seated at
+////   that world, zone and position (`bots/sitting_bot/seat_rule`), with x, y and z whole
+////   numbers or decimals, and facing 0, and there is no character to follow or to
+////   whisper to. The run is refused, before any row is written, when the client's
+////   tables hold no such World row or WorldZone row, or when a position is outside the
+////   box `!go` keeps (x and z to 32768, y to 2048, either sign, the edge accepted). The
+////   tables are read from `GENESIS_TABLE_DIR` (about 7 s). `--place` is for the full
+////   run: with `--near`, `--prepare`, `--prepared` or `--press` it is refused. Its walk
+////   is `stand` unless `--walk circle` is given, and `--walk follow` is refused.
 ////
 //// - The bot is the account `sitting-bot` with its character `Sitting Bot`, made
 ////   on the first run and used again after it, in one transaction that leaves one
@@ -39,13 +48,15 @@
 //// - It logs in and enters the world as the load player does
 ////   (`load/load_player`), reports the zone it stands in (0xF2) as the
 ////   client does when its terrain loads, and walks. `--walk follow` (the
-////   default) replays the named character's own movement commands 2 s later, on
-////   the same path (`bots/sitting_bot/follow`), so the bot walks on the
+////   default beside a character, refused at a place) replays the named
+////   character's own movement commands 2 s later, on the same path
+////   (`bots/sitting_bot/follow`), so the bot walks on the
 ////   ground the real client walked, animated by the commands that client sent,
 ////   and stands still while the character does. `--walk circle` walks a
 ////   circle of 3 units through its place, a move (0x0637) every 125 ms, the
 ////   client's own send interval (opcode.0xf1), for when no one is there to
-////   follow.
+////   follow. `--walk stand` (the default at a place) sends no move, as a
+////   player standing still sends none (opcode.0x637).
 //// - Every 10 s it sends one chat line in turn on Say, Yell, Emote and Zone, each
 ////   text naming the channel and the number of the line ("bot say 1"), and every
 ////   30 s a whisper to the named character ("bot whisper 1"). Its chat message
@@ -119,7 +130,9 @@ import bots/sitting_bot/ability
 import bots/sitting_bot/creature_book
 import bots/sitting_bot/effects.{type Book, type Effect}
 import bots/sitting_bot/follow.{type Following}
+import bots/sitting_bot/seat_rule.{type Place, Place}
 import bots/sitting_bot/sql
+import genesis_prime/data/gap
 import genesis_prime/data/message/chat_channel_result
 import genesis_prime/data/message/chat_line_accepted
 import genesis_prime/data/message/chat_result
@@ -128,6 +141,7 @@ import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
 import genesis_prime/data/message/unit_destroyed
 import genesis_prime/data/message/unit_movement
 import genesis_prime/data/message/whisper_failed
+import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/runtime
 import genesis_prime/shared/chat/chat_channel.{type ChannelType}
@@ -150,12 +164,12 @@ import tools/dev_database
 
 // ---- what the bot is run with ----
 
-/// What the tool is given: the name of the character to sit near, how long to
-/// sit, how to walk, the bot's own character name, the ability to press at
-/// a named player with how often, and the ports of the server to play on.
+/// What the tool is given: where to sit, how long to sit, how to walk, the bot's
+/// own character name, the ability to press at a named player with how often,
+/// and the ports of the server to play on.
 pub type Options {
   Options(
-    near: String,
+    where: Where,
     minutes: Int,
     walk: Walk,
     bot_name: String,
@@ -163,6 +177,13 @@ pub type Options {
     stage: Stage,
     ports: Ports,
   )
+}
+
+/// Where the bot sits: beside the character `--near` names, or at the place
+/// `--place` gives.
+pub type Where {
+  Beside(name: String)
+  At(place: Place)
 }
 
 /// How much of a run the tool does: all of it, only the preparation of the
@@ -187,6 +208,8 @@ pub type Walk {
   Follow(delay_ms: Int)
   /// A circle through the bot's place, a move every `move_every_ms`.
   Circle(move_every_ms: Int)
+  /// No move: a standing player sends none (opcode.0x637).
+  Stand
 }
 
 /// The follow walk's own delay: 2 s.
@@ -207,6 +230,11 @@ pub type Usage {
   AtNeedsPress
   AtIsTheBot(name: String)
   PrepareAndPrepared
+  NotAPlace(text: String)
+  PlaceTwice
+  NearAndPlace
+  FollowNeedsNear
+  PlaceIsForTheFullRun
   NotPorts(text: String)
   PortsTwice
   UnknownArgument(text: String)
@@ -222,8 +250,9 @@ const default_press_every_s = 20
 type Raw {
   Raw(
     near: Option(String),
+    place: Option(Place),
     minutes: Int,
-    walk: Walk,
+    walk: Option(Walk),
     bot_name: String,
     ability: Option(String),
     at: Option(String),
@@ -233,18 +262,21 @@ type Raw {
   )
 }
 
-/// The options the arguments make: `--near <name>` and, optionally, `--minutes
-/// <N>` for N of 1 or more, `--walk follow` or `--walk circle` (follow when
-/// not given), `--as <character name>` for the bot's own character, and `--press
-/// <ability>` with `--at <name>`, which come together, and `--press-every <N>`
-/// seconds for N of 1 or more.
+/// The options the arguments make: `--near <name>` or `--place <world,zone,x,y,z>`
+/// and, optionally, `--minutes <N>` for N of 1 or more, `--walk follow`, `--walk
+/// circle` or `--walk stand` (follow beside a character and stand at a place when
+/// not given; follow at a place is refused), `--as <character name>` for the bot's
+/// own character, and `--press <ability>` with `--at <name>`, which come together, and
+/// `--press-every <N>` seconds for N of 1 or more. `--place` is refused with
+/// `--near`, `--prepare`, `--prepared` and `--press`.
 pub fn parse_arguments(arguments: List(String)) -> Result(Options, Usage) {
   parse(
     arguments:,
     raw: Raw(
       near: None,
+      place: None,
       minutes: default_minutes,
-      walk: client_follow,
+      walk: None,
       bot_name: default_character_name,
       ability: None,
       at: None,
@@ -264,6 +296,14 @@ fn parse(
     ["--near", name, ..rest] if name != "" ->
       parse(arguments: rest, raw: Raw(..raw, near: Some(name)))
     ["--near", ..] -> Error(MissingNear)
+    ["--place", text, ..rest] ->
+      case raw.place, seat_rule.read_place(text) {
+        Some(_), _ -> Error(PlaceTwice)
+        None, Ok(place) ->
+          parse(arguments: rest, raw: Raw(..raw, place: Some(place)))
+        None, Error(Nil) -> Error(NotAPlace(text:))
+      }
+    ["--place"] -> Error(MissingValue(flag: "--place"))
     ["--minutes", text, ..rest] ->
       case int.parse(text) {
         Ok(minutes) if minutes >= 1 ->
@@ -272,9 +312,11 @@ fn parse(
       }
     ["--minutes"] -> Error(NotMinutes(text: ""))
     ["--walk", "follow", ..rest] ->
-      parse(arguments: rest, raw: Raw(..raw, walk: client_follow))
+      parse(arguments: rest, raw: Raw(..raw, walk: Some(client_follow)))
     ["--walk", "circle", ..rest] ->
-      parse(arguments: rest, raw: Raw(..raw, walk: client_circle))
+      parse(arguments: rest, raw: Raw(..raw, walk: Some(client_circle)))
+    ["--walk", "stand", ..rest] ->
+      parse(arguments: rest, raw: Raw(..raw, walk: Some(Stand)))
     ["--walk", text, ..] -> Error(NotAWalk(text:))
     ["--walk"] -> Error(NotAWalk(text: ""))
     ["--as", name, ..rest] if name != "" ->
@@ -338,7 +380,23 @@ fn staged(
 
 /// The options the arguments read make, or what is wrong with them.
 fn finished(raw raw: Raw) -> Result(Options, Usage) {
-  use near <- result.try(option.to_result(raw.near, MissingNear))
+  use where <- result.try(case raw.near, raw.place {
+    Some(name), None -> Ok(Beside(name:))
+    None, Some(place) -> Ok(At(place:))
+    Some(_), Some(_) -> Error(NearAndPlace)
+    None, None -> Error(MissingNear)
+  })
+  use walk <- result.try(case where, raw.walk {
+    At(..), Some(Follow(..)) -> Error(FollowNeedsNear)
+    Beside(..), None -> Ok(client_follow)
+    At(..), None -> Ok(Stand)
+    Beside(..), Some(walk) | At(..), Some(walk) -> Ok(walk)
+  })
+  use Nil <- result.try(case where, raw.stage, raw.ability, raw.at {
+    At(..), Some(_), _, _ | At(..), _, Some(_), _ | At(..), _, _, Some(_) ->
+      Error(PlaceIsForTheFullRun)
+    At(..), None, None, None | Beside(..), _, _, _ -> Ok(Nil)
+  })
   use press <- result.map(case raw.ability, raw.at {
     None, None -> Ok(None)
     Some(_), None -> Error(PressNeedsAt)
@@ -351,9 +409,9 @@ fn finished(raw raw: Raw) -> Result(Options, Usage) {
       }
   })
   Options(
-    near:,
+    where:,
     minutes: raw.minutes,
-    walk: raw.walk,
+    walk:,
     bot_name: raw.bot_name,
     press:,
     stage: option.unwrap(raw.stage, PrepareAndSit),
@@ -363,7 +421,7 @@ fn finished(raw raw: Raw) -> Result(Options, Usage) {
 
 fn describe_usage(usage: Usage) -> String {
   let how =
-    "usage: gleam run -m bots/sitting_bot -- --near \"<character name>\" [--minutes N] [--walk follow|circle] [--as \"<bot character name>\"] [--press \"<ability name or Spell4Base id>\" --at \"<character name>\" [--press-every SECONDS]] [--ports STS,AUTH,GAME] [--prepare | --prepared]"
+    "usage: gleam run -m bots/sitting_bot -- --near \"<character name>\" | --place WORLD,ZONE,X,Y,Z [--minutes N] [--walk follow|circle|stand] [--as \"<bot character name>\"] [--press \"<ability name or Spell4Base id>\" --at \"<character name>\" [--press-every SECONDS]] [--ports STS,AUTH,GAME] [--prepare | --prepared]"
   case usage {
     MissingNear -> "no character to sit near is named\n" <> how
     NotMinutes(text:) ->
@@ -372,7 +430,7 @@ fn describe_usage(usage: Usage) -> String {
       <> "\"\n"
       <> how
     NotAWalk(text:) ->
-      "--walk takes follow or circle, not \"" <> text <> "\"\n" <> how
+      "--walk takes follow, circle or stand, not \"" <> text <> "\"\n" <> how
     NotSeconds(text:) ->
       "--press-every takes a whole number of seconds of 1 or more, not \""
       <> text
@@ -386,6 +444,20 @@ fn describe_usage(usage: Usage) -> String {
       "--at names the bot's own character, " <> name <> "\n" <> how
     PrepareAndPrepared ->
       "--prepare and --prepared are two runs, not one\n" <> how
+    NotAPlace(text:) ->
+      "--place takes a world, a zone and three coordinates, such as 1387,1100,1.5,2.5,3.5, not \""
+      <> text
+      <> "\"\n"
+      <> how
+    PlaceTwice -> "--place is given once\n" <> how
+    NearAndPlace ->
+      "--near and --place are two ways to seat the bot, not one\n" <> how
+    FollowNeedsNear ->
+      "--walk follow replays the character --near names, and a bot at a place has none\n"
+      <> how
+    PlaceIsForTheFullRun ->
+      "--place is for the full run: it takes none of --prepare, --prepared, --press and --at\n"
+      <> how
     NotPorts(text:) ->
       "--ports takes three port numbers from 1 to 65535, such as 16600,33115,34000, not \""
       <> text
@@ -399,11 +471,6 @@ fn describe_usage(usage: Usage) -> String {
 
 // ---- where the bot is seated ----
 
-/// A place in a world: the world and zone rows and the position (y is up).
-pub type Place {
-  Place(world_id: Int, world_zone_id: Int, x: Float, y: Float, z: Float)
-}
-
 /// The bot's character, the account it logs in with and the place it was put at.
 pub type Seat {
   Seat(character_id: Int, account: Account, place: Place)
@@ -416,6 +483,8 @@ pub type SeatFailure {
   /// The character is saved in no world (world 0 is no place), so there is no
   /// world to put the bot in.
   NoSavedPlace(name: String)
+  /// The client's tables do not hold the place `--place` names.
+  PlaceRefused(refusal: seat_rule.Refusal)
   Database(failure: dev_database.Failure)
 }
 
@@ -457,8 +526,34 @@ fn seat_as(
   near name: String,
   character_name character_name: String,
 ) -> Result(Seat, SeatFailure) {
-  let bot = account_of(character_name:)
   use place <- result.try(place_of(pool:, name:))
+  seated_at(pool:, place:, character_name:)
+}
+
+/// Puts the bot's character at the place, which the client's tables must hold
+/// (`seat_rule.check`), and gives the bot's character and the place. The bot's
+/// account and character are made when the database has none, and used when it
+/// has, and its facing is 0. A place the tables do not hold, or a "Sitting Bot"
+/// that another account has, is refused and changes nothing.
+pub fn seat_at(
+  pool pool: pog.Connection,
+  place place: Place,
+  tables tables: table_store.Tables,
+  character_name character_name: String,
+) -> Result(Seat, SeatFailure) {
+  use Nil <- result.try(
+    seat_rule.check(tables:, place:) |> result.map_error(PlaceRefused),
+  )
+  seated_at(pool:, place:, character_name:)
+}
+
+/// The bot's character, made when it is not there, put at the place.
+fn seated_at(
+  pool pool: pog.Connection,
+  place place: Place,
+  character_name character_name: String,
+) -> Result(Seat, SeatFailure) {
+  let bot = account_of(character_name:)
   use character_id <- result.try(bot_character(pool:, bot:))
   use rows <- result.try(
     sql.seat_character(
@@ -567,14 +662,19 @@ fn bot_character(
 // ---- what the bot sends, and when ----
 
 /// How the bot walks and how often it does each other duty, in milliseconds,
-/// and the press it makes, if any.
+/// the whisper it makes and the press, if any.
 pub type Schedule {
   Schedule(
     walk: Walk,
     chat_every_ms: Int,
-    whisper_every_ms: Int,
+    whisper: Option(Whispering),
     press: Option(Press),
   )
+}
+
+/// A whisper to the player named `to`, every `every_ms`.
+pub type Whispering {
+  Whispering(to: String, every_ms: Int)
 }
 
 /// An ability the bot presses at a named player, every `every_ms` while that
@@ -584,9 +684,28 @@ pub type Press {
   Press(spell4_base_id: Int, at: String, every_ms: Int)
 }
 
-/// The walk, a chat line every 10 s and a whisper every 30 s, and no press.
-pub fn client_schedule(walk walk: Walk) -> Schedule {
-  Schedule(walk:, chat_every_ms: 10_000, whisper_every_ms: 30_000, press: None)
+/// The walk, a chat line every 10 s, a whisper every 30 s to the character the
+/// bot sits beside (none for a bot at a place) and no press.
+pub fn client_schedule(walk walk: Walk, where where: Where) -> Schedule {
+  Schedule(
+    walk:,
+    chat_every_ms: 10_000,
+    whisper: case where {
+      Beside(name:) -> Some(Whispering(to: name, every_ms: 30_000))
+      At(..) -> None
+    },
+    press: None,
+  )
+}
+
+/// What the sitting bot's schedule leaves undone.
+pub fn gaps() -> List(gap.Entry) {
+  [
+    gap.Entry(
+      area: "Sitting bot place",
+      missing: "a quiet bot at a place: it sends one chat line every 10 s, on Say, Yell, Emote and Zone in turn, as a bot beside a character does, and no option turns the lines off",
+    ),
+  ]
 }
 
 /// How many of each duty the bot has done.
@@ -605,8 +724,8 @@ type Duty {
   Move(number: Int)
   /// A chat line.
   Chat(line: Line)
-  /// The bot's `number`th whisper, counting from 1.
-  Whisper(number: Int)
+  /// The bot's `number`th whisper, counting from 1, to the player `to`.
+  Whisper(number: Int, to: String)
   /// The bot's `number`th press, counting from 1.
   PressAt(number: Int)
 }
@@ -636,25 +755,37 @@ fn chat_line(number: Int) -> Line {
 /// first move of a circle is due at 0, the first chat line, the first whisper and
 /// the first press after one of their own intervals. Duties due together go chat,
 /// whisper, press, move.
-/// A follow walk has no move duty: its moves are replays (`follow`).
+/// A follow walk has no move duty: its moves are replays (`follow`). A standing
+/// bot has none either.
 fn next_duty(schedule schedule: Schedule, done done: Done) -> #(Int, Duty) {
   let line = done.lines + 1
   let whisper = done.whispers + 1
   let presses = done.presses + 1
-  let talks = [
-    #(line * schedule.chat_every_ms, Chat(line: chat_line(line))),
-    #(whisper * schedule.whisper_every_ms, Whisper(number: whisper)),
-    ..case schedule.press {
-      Some(press) -> [#(presses * press.every_ms, PressAt(number: presses))]
-      None -> []
-    }
-  ]
+  let whispers = case schedule.whisper {
+    Some(whispering) -> [
+      #(
+        whisper * whispering.every_ms,
+        Whisper(number: whisper, to: whispering.to),
+      ),
+    ]
+    None -> []
+  }
+  let press_due = case schedule.press {
+    Some(press) -> [#(presses * press.every_ms, PressAt(number: presses))]
+    None -> []
+  }
+  let talks =
+    list.flatten([
+      [#(line * schedule.chat_every_ms, Chat(line: chat_line(line)))],
+      whispers,
+      press_due,
+    ])
   let candidates = case schedule.walk {
     Circle(move_every_ms:) ->
       list.append(talks, [
         #(done.moves * move_every_ms, Move(number: done.moves)),
       ])
-    Follow(..) -> talks
+    Follow(..) | Stand -> talks
   }
   let assert [first, ..rest] = candidates as "there are duties"
   list.fold(rest, first, fn(earliest, candidate) {
@@ -1002,7 +1133,6 @@ type Sitting {
     chatter: Chatter,
     zone_channel: Int,
     seat: Seat,
-    near: String,
     schedule: Schedule,
     following: Option(Following),
     bag_index: Option(Int),
@@ -1031,7 +1161,7 @@ const stop_check_ms = 100
 pub fn sit(
   ports ports: Ports,
   seat seat: Seat,
-  near near: String,
+  where where: Where,
   schedule schedule: Schedule,
   for_ms for_ms: Int,
   report report: fn(Event) -> Nil,
@@ -1052,11 +1182,11 @@ pub fn sit(
       chatter: game_client.chatter(game:),
       zone_channel: game_client.zone_channel_in(frames: burst),
       seat:,
-      near:,
       schedule:,
-      following: case schedule.walk {
-        Follow(delay_ms:) -> Some(follow.new(near:, delay_ms:))
-        Circle(..) -> None
+      following: case schedule.walk, where {
+        Follow(delay_ms:), Beside(name:) ->
+          Some(follow.new(near: name, delay_ms:))
+        Follow(..), At(..) | Circle(..), _ | Stand, _ -> None
       },
       bag_index: option.map(schedule.press, bag_index_of(burst:, press: _)),
       target_unit_id: None,
@@ -1199,21 +1329,13 @@ fn perform(sitting sitting: Sitting, duty duty: Duty) -> Sitting {
         as "a press is due only when the schedule has one"
       press_at(sitting:, press:)
     }
-    Whisper(number:) -> {
+    Whisper(number:, to:) -> {
       let text = "bot whisper " <> int.to_string(number)
       let #(chatter, chat_message_id) =
-        game_client.whisper_next(
-          chatter: sitting.chatter,
-          target: sitting.near,
-          text:,
-        )
+        game_client.whisper_next(chatter: sitting.chatter, target: to, text:)
       note_and_report(
         sitting: Sitting(..sitting, chatter:),
-        event: LineSent(
-          channel: "whisper to " <> sitting.near,
-          chat_message_id:,
-          text:,
-        ),
+        event: LineSent(channel: "whisper to " <> to, chat_message_id:, text:),
       )
     }
   }
@@ -1436,19 +1558,22 @@ fn run() -> Result(String, Failure) {
     |> result.map_error(fn(failure) { NotSeated(Database(failure:)) }),
   )
   use equipment <- result.try(equipment_of(pool:, options:))
-  use #(seat, press) <- result.try(case options.stage {
-    SitPrepared ->
+  use #(seat, press) <- result.try(case options.stage, options.where {
+    SitPrepared, _ ->
       prepared_seat(pool:, character_name: options.bot_name)
       |> result.map(fn(seat) { #(seat, press_of(equipment:)) })
       |> result.map_error(NotSeated)
-    PrepareAndSit | PrepareOnly ->
-      prepare(
-        pool:,
-        near: options.near,
-        character_name: options.bot_name,
-        equipment:,
-      )
+    PrepareAndSit, Beside(name:) | PrepareOnly, Beside(name:) ->
+      prepare(pool:, near: name, character_name: options.bot_name, equipment:)
       |> result.map(fn(prepared) { #(prepared.seat, prepared.press) })
+    PrepareAndSit, At(place:) | PrepareOnly, At(place:) -> {
+      use tables <- result.try(
+        ability.load_tables() |> result.map_error(TablesNotLoaded),
+      )
+      seat_at(pool:, place:, tables:, character_name: options.bot_name)
+      |> result.map(fn(seat) { #(seat, press_of(equipment:)) })
+      |> result.map_error(NotSeated)
+    }
   })
   let verb = case options.stage {
     SitPrepared -> "sitting the prepared "
@@ -1468,8 +1593,10 @@ fn run() -> Result(String, Failure) {
     <> float.to_string(seat.place.y)
     <> " "
     <> float.to_string(seat.place.z)
-    <> ", near "
-    <> options.near,
+    <> case options.where {
+      Beside(name:) -> ", near " <> name
+      At(..) -> ""
+    },
   )
   case options.stage {
     PrepareOnly ->
@@ -1495,8 +1622,11 @@ fn sit_run(
     sit(
       ports: options.ports,
       seat:,
-      near: options.near,
-      schedule: Schedule(..client_schedule(walk: options.walk), press:),
+      where: options.where,
+      schedule: Schedule(
+        ..client_schedule(walk: options.walk, where: options.where),
+        press:,
+      ),
       for_ms: options.minutes * 60_000,
       report: fn(event) { print(describe(event)) },
     )
@@ -1667,6 +1797,7 @@ fn describe_failure(failure: Failure) -> String {
       <> ": the bot sits near a character that exists"
     NotSeated(failure: NoSavedPlace(name:)) ->
       name <> " has no saved place: play it into the world once, so it has one"
+    NotSeated(failure: PlaceRefused(refusal:)) -> seat_rule.describe(refusal:)
     NotSeated(failure: Database(failure:)) ->
       dev_database.describe(failure:, change: "seat the sitting bot")
     TablesNotLoaded(failure:) -> ability.describe_load_failure(failure)

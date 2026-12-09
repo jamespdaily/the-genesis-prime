@@ -72,13 +72,16 @@ pub type Refusal {
   Ambiguous(wanted: String, choices: List(Choice))
 }
 
+/// Reads the server's tables from the folder of the client's extracted tables.
+pub fn load_tables() -> Result(table_store.Tables, LoadFailure) {
+  server_table.read(from: table_folder.path())
+  |> result.map_error(TablesUnreadable)
+}
+
 /// Reads the server's tables from the folder of the client's extracted tables and
 /// the language file of the client's other files.
 pub fn load() -> Result(Known, LoadFailure) {
-  use tables <- result.try(
-    server_table.read(from: table_folder.path())
-    |> result.map_error(TablesUnreadable),
-  )
+  use tables <- result.try(load_tables())
   use language <- result.map(
     language_file.read_file(file: table_folder.language_path())
     |> result.map_error(fn(failure) {
