@@ -224,3 +224,87 @@ pub fn the_achievement_gaps_are_listed_with_their_reason_test() -> Nil {
       as { subject <> ": the coverage measure prints it" }
   })
 }
+
+/// The words of a line, in lower case, with its punctuation read as spaces.
+fn words_of(text text: String) -> List(String) {
+  string.lowercase(text)
+  |> string.replace(",", " ")
+  |> string.replace(":", " ")
+  |> string.replace(";", " ")
+  |> string.replace("(", " ")
+  |> string.replace(")", " ")
+  |> string.split(" ")
+}
+
+/// Whether a line carries a change-log word (`writing-code`: "now", "no longer", "used to", "not
+/// yet", "for now", "so far"), which dates the code instead of saying what it does.
+fn dates_itself(text text: String) -> Bool {
+  let lower = string.lowercase(text)
+  list.contains(words_of(text:), "now")
+  || list.any(["no longer", "used to", "not yet", "so far"], fn(phrase) {
+    string.contains(lower, phrase)
+  })
+}
+
+pub fn the_gap_lines_say_type_44_is_earned_and_state_what_it_leaves_out_test() -> Nil {
+  use <- owned_test.run(10_000)
+  use <- unitest.tags(["registry", "coverage", "gaps"])
+  let entered = achievement_book.gaps()
+  let printed = list.map(gaps.registry(), fn(entry) { entry.missing })
+  let assert Ok(first) =
+    list.find(entered, fn(entry) {
+      string.starts_with(
+        entry.missing,
+        "achievement progress of every type but",
+      )
+    })
+    as "the first line names the types that are earned"
+  assert !string.contains(first.missing, "type 44 is not earned")
+    as "type 44 is earned, so the first line does not say it is not"
+  list.each(
+    [
+      "5 (a checklist of creatures, ticked by a kill)",
+      "6 (a checklist of quests)",
+      "8 (a checklist of zones, ticked by a report of the zone or of a zone inside it)",
+      "16 (a checklist of creatures, ticked by the player's own use of one, a click)",
+      "44 (a checklist of recipes, ticked by the character learning one)",
+    ],
+    fn(earned) {
+      assert string.contains(first.missing, earned)
+        as { "the first line names the earned type " <> earned }
+    },
+  )
+  list.each(
+    [
+      #("type 44 progress of the recipes", "learned before the earn rule"),
+      #("type 44 progress that a failed save loses", "is not tried again"),
+      #("type 44 progress of the 24 rows", "exactly 1"),
+      #("type 44 progress of a recipe", "no item teaches"),
+    ],
+    fn(row) {
+      let #(subject, reason) = row
+      let assert Ok(entry) =
+        list.find(entered, fn(entry) {
+          string.contains(entry.missing, subject)
+          && string.contains(entry.missing, reason)
+        })
+        as {
+          "achievement_book.gaps() names "
+          <> subject
+          <> " with its reason: "
+          <> reason
+        }
+      assert entry.area == "Achievements"
+        as "the entry is under the achievements' area"
+      assert list.contains(printed, entry.missing)
+        as { subject <> ": the coverage measure prints it" }
+    },
+  )
+  list.each(entered, fn(entry) {
+    assert !dates_itself(text: entry.missing)
+      as {
+        "a gap line says what is missing, not when it changed: "
+        <> entry.missing
+      }
+  })
+}

@@ -11,35 +11,47 @@
 //// - An unanswered write may or may not have committed, so the set and the client are not told:
 ////   the connection ends with reason 8 and the next entry reads the rows (the death table of the
 ////   learn's design); a stopping server ends the wait with no frame.
+//// - A recipe the set gains is owed to the type 44 achievements that list it (`achievement_earn`,
+////   `State.achievements_owed`), on both routes that write the set: the learn's `Added` and
+////   `AlreadyStored` and a saved spend's recipes the set lacked. That a learn ticks a slot is the
+////   server's marked guess, as is crediting a recipe the store held but the set lacked. A recipe
+////   the store refused, a character another login holds and a recipe the set already held owe
+////   nothing. The drain and the 0xAF frame are the kill's (`achievement_kill_test`).
 //// - TradeskillSchematic2 row 374 is in the committed rows.
 
+import character/character_loot_support as loot
 import character/world_entry_support
+import genesis_prime/character/achievement_earn
 import genesis_prime/character/character.{type State}
 import genesis_prime/character/character_ask.{
-  Answered, EndedBeforeAnswer, NoAnswerInTime, NotRunning, StoppedWaiting,
+  Answered, EndedBeforeAnswer, NoAnswerInTime, NotRunning, SavingAchievements,
+  StoppedWaiting,
 }
 import genesis_prime/character/character_rule.{
   type Out, Ask, Ends, Log, StopsWaiting, ToLink,
 }
 import genesis_prime/character/message as character_message
+import genesis_prime/data/message/achievement_update.{type AchievementUpdate}
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/schematic_learned
 import genesis_prime/data/table/id.{TradeskillSchematic2Id}
+import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/tradeskill_schematic2
 import genesis_prime/link/message as link_message
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/platform/step/step.{LogDebug, LogError, LogWarning}
 import genesis_prime/platform/store/store.{
-  Added, AlreadyStored, ForItems, ForSchematics, ItemsNotSaved, ItemsSaved,
-  NotHeld, SaveRefused, SchematicRefused,
+  type HeldAchievement, Added, AlreadyStored, ForItems, ForSchematics,
+  ItemsNotSaved, ItemsSaved, NotHeld, SaveRefused, SchematicRefused,
 }
 import genesis_prime/shared/unit/copy
 import genesis_prime/unit/message as unit_message
 import gleam/list
-import gleam/option.{None}
+import gleam/option.{None, Some}
 import gleam/result
 import gleam/set
 import shared/item/item_charge_support as support_items
+import support/achievement_support
 import support/character_rule_driver_support as driver
 import support/facts_support
 import support/fixture_tables
@@ -211,7 +223,15 @@ fn holding(
   item2 item2: Int,
   known known: List(Int),
 ) -> #(State, character_rule.Rules, UnitAddress) {
-  let tables = fixture_tables.shared()
+  holding_on(tables: fixture_tables.shared(), item2:, known:)
+}
+
+/// `holding` on these tables.
+fn holding_on(
+  tables tables: table_store.Tables,
+  item2 item2: Int,
+  known known: List(Int),
+) -> #(State, character_rule.Rules, UnitAddress) {
   let held =
     support_items.held(
       guid: item_guid,
@@ -520,4 +540,359 @@ fn warned(outs outs: List(Out)) -> Bool {
       _ -> False
     }
   })
+}
+
+// ---------------------------------------------------------------------------------------------
+// The type 44 achievements a learned recipe is owed to
+// ---------------------------------------------------------------------------------------------
+
+/// The base recipe of Item2 13025 and the variant of Item2 36230.
+const base_recipe = 982
+
+const variant_recipe = 1256
+
+/// The type 44 achievement of these tests: bit 0 is the base recipe and bit 1 the variant.
+fn pair() -> achievement_support.Listed {
+  achievement_support.schematic_listing(id: 20_001, schematics: [
+    base_recipe,
+    variant_recipe,
+  ])
+}
+
+/// The end of an input.
+fn end_of_input() -> character_message.Message {
+  loot.end_of_input()
+}
+
+/// The store's answer to a learn.
+fn learned_answer(
+  answer answer: store.SchematicsAnswer,
+) -> character_message.Message {
+  character_message.Answered(Answered(ForSchematics(answer)))
+}
+
+/// The ask of the end of an input after `state`, as the rule makes it for these changes, or no
+/// ask when there are none.
+fn saves_for(
+  state state: State,
+  rules rules: character_rule.Rules,
+  changes changes: List(HeldAchievement),
+) -> List(Out) {
+  case changes {
+    [] -> []
+    _ -> [driver.achievement_ask_for(state:, rules:, changes:)]
+  }
+}
+
+type Owing {
+  Owing(
+    answer: store.SchematicsAnswer,
+    held: Bool,
+    owed: List(achievement_earn.Subject),
+    changes: List(HeldAchievement),
+    why: String,
+  )
+}
+
+/// The learn's answer owes the recipe to the achievements that list it when the store added it or
+/// already held it (a marked server guess, so a recipe the set missed still ticks); a character
+/// another login holds, a refusal and a recipe the set already holds owe nothing. The answer owes
+/// and asks nothing: the end of the input takes it.
+pub fn a_learn_owes_the_schematic_when_the_store_added_it_or_already_held_it_and_not_when_refused_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use tables <- achievement_support.with_listed(listed: [pair()])
+  let owed = [achievement_earn.Schematic(base_recipe)]
+  let ticked = [achievement_support.ticked(id: 20_001, word_a: 1)]
+  list.each(
+    [
+      Owing(Added, False, owed, ticked, "Added: the recipe is owed"),
+      Owing(
+        AlreadyStored,
+        False,
+        owed,
+        ticked,
+        "AlreadyStored: owed too, the set lacking a recipe the store held",
+      ),
+      Owing(
+        NotHeld,
+        False,
+        [],
+        [],
+        "NotHeld: a later login holds the character",
+      ),
+      Owing(
+        SchematicRefused(constraint: "a_check"),
+        False,
+        [],
+        [],
+        "SchematicRefused: nothing was learned",
+      ),
+      Owing(
+        Added,
+        True,
+        [],
+        [],
+        "a recipe the set already holds when the answer comes owes nothing",
+      ),
+    ],
+    fn(row) {
+      let #(state, rules, address) =
+        holding_on(tables:, item2: recipe_item, known: [])
+      let #(asking, _) =
+        driver.steps(state:, rules:, messages: [
+          character_message.Learn(
+            from: address,
+            tradeskill_schematic2_id: base_recipe,
+          ),
+        ])
+      assert asking.achievements_owed == []
+        as { row.why <> ": the ask owes nothing before its answer" }
+      let answering = case row.held {
+        True ->
+          character.State(..asking, schematics: set.from_list([base_recipe]))
+        False -> asking
+      }
+      let #(answered, outs) =
+        driver.steps(state: answering, rules:, messages: [
+          learned_answer(answer: row.answer),
+        ])
+      assert answered.achievements_owed == row.owed as row.why
+      assert driver.achievement_saves(outs:) == []
+        as { row.why <> ": the answer asks no save, the end of the input does" }
+      assert answered.asking == None as row.why
+      let #(drained, drain) =
+        driver.steps(state: answered, rules:, messages: [end_of_input()])
+      assert driver.achievement_saves(outs: drain)
+        == saves_for(state: answered, rules:, changes: row.changes)
+        as { row.why <> ": the end of the input saves what is owed" }
+      assert drained.achievements_owed == []
+        as { row.why <> ": and the queue is empty" }
+      assert drained.asking
+        == case row.changes {
+          [] -> None
+          changes -> Some(SavingAchievements(changes:))
+        }
+        as {
+          row.why
+          <> ": the character waits for the save's answer only if it asked"
+        }
+    },
+  )
+}
+
+type Teaching {
+  Teaching(
+    known: List(Int),
+    answer: store.ItemsAnswer,
+    owed: List(achievement_earn.Subject),
+    changes: List(HeldAchievement),
+    told: List(Int),
+    why: String,
+  )
+}
+
+/// A saved spend that teaches two recipes owes each recipe the set lacked, once, and the end of the
+/// input takes both in one ask; a recipe the set held is not owed, and a spend that is not saved
+/// teaches and owes nothing.
+pub fn a_spend_that_teaches_two_schematics_owes_each_one_a_slot_names_and_drains_once_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use tables <- achievement_support.with_listed(listed: [pair()])
+  list.each(
+    [
+      Teaching(
+        [],
+        ItemsSaved,
+        [
+          achievement_earn.Schematic(base_recipe),
+          achievement_earn.Schematic(variant_recipe),
+        ],
+        [
+          achievement_support.held(
+            id: 20_001,
+            word_a: 3,
+            completed: world_entry_support.filetime,
+          ),
+        ],
+        [base_recipe, variant_recipe],
+        "two new recipes: each is owed and the one entry completes at the input's time",
+      ),
+      Teaching(
+        [base_recipe],
+        ItemsSaved,
+        [achievement_earn.Schematic(variant_recipe)],
+        [achievement_support.ticked(id: 20_001, word_a: 2)],
+        [variant_recipe],
+        "one held and one new: only the new one is owed",
+      ),
+      Teaching(
+        [],
+        ItemsNotSaved,
+        [],
+        [],
+        [],
+        "not saved: no recipe is taught, so none is owed",
+      ),
+    ],
+    fn(row) {
+      let #(state, rules, address) =
+        holding_on(tables:, item2: recipe_item, known: row.known)
+      let #(asking, _) =
+        spend_of(state:, rules:, address:, teaches: [
+          base_recipe,
+          variant_recipe,
+        ])
+      assert asking.achievements_owed == []
+        as { row.why <> ": the ask owes nothing before its answer" }
+      let #(answered, outs) =
+        driver.steps(state: asking, rules:, messages: [
+          loot.answered(row.answer),
+        ])
+      assert told(outs) == row.told as row.why
+      assert answered.achievements_owed == row.owed as row.why
+      assert driver.achievement_saves(outs:) == []
+        as { row.why <> ": the answer asks no save, the end of the input does" }
+      let #(drained, drain) =
+        driver.steps(state: answered, rules:, messages: [end_of_input()])
+      assert driver.achievement_saves(outs: drain)
+        == saves_for(state: answered, rules:, changes: row.changes)
+        as { row.why <> ": one ask holds every change" }
+      assert drained.achievements_owed == []
+        as { row.why <> ": and the queue is empty" }
+    },
+  )
+}
+
+/// A recipe no slot names is not owed on either route, when the tables hold a type 44 row of
+/// other recipes and when they hold none: the queue holds only the recipe a slot names, the
+/// connection fires a completion only for that one, and the end of the input asks nothing for the
+/// other.
+pub fn a_schematic_no_slot_names_owes_nothing_and_asks_nothing_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The achievement names the base recipe only; the variant is learned beside it on each route.
+  let named = [achievement_earn.Schematic(base_recipe)]
+  let learns = fn(tables, route, owed, changes) {
+    let #(state, rules, address) =
+      holding_on(tables:, item2: recipe_item, known: [])
+    let after = case route {
+      "learn" ->
+        list.fold([base_recipe, variant_recipe], state, fn(state, recipe) {
+          let #(asking, _) =
+            driver.steps(state:, rules:, messages: [
+              character_message.Learn(
+                from: address,
+                tradeskill_schematic2_id: recipe,
+              ),
+            ])
+          driver.steps(state: asking, rules:, messages: [
+            learned_answer(answer: Added),
+          ]).0
+        })
+      _ -> {
+        let #(spending, _) =
+          spend_of(state:, rules:, address:, teaches: [
+            base_recipe,
+            variant_recipe,
+          ])
+        driver.steps(state: spending, rules:, messages: [
+          loot.answered(ItemsSaved),
+        ]).0
+      }
+    }
+    assert after.schematics == set.from_list([base_recipe, variant_recipe])
+      as { route <> ": both recipes are learned" }
+    assert after.achievements_owed == owed
+      as { route <> ": only a recipe a slot names is owed" }
+    assert character.owes_completion(state: after) == { owed != [] }
+      as {
+        route
+        <> ": the connection fires a completion only when something is owed"
+      }
+    let #(drained, outs) =
+      driver.steps(state: after, rules:, messages: [end_of_input()])
+    assert driver.achievement_saves(outs:)
+      == saves_for(state: after, rules:, changes:)
+      as { route <> ": the end of the input asks only for what a slot names" }
+    assert drained.achievements_owed == [] as route
+  }
+  use tables <- achievement_support.with_listed(listed: [
+    achievement_support.schematic_listing(id: 20_001, schematics: [base_recipe]),
+  ])
+  let met = [achievement_support.met(id: 20_001)]
+  learns(tables, "learn", named, met)
+  learns(tables, "spend", named, met)
+  // A type 44 row that names neither recipe.
+  use other <- achievement_support.with_listed(listed: [
+    achievement_support.schematic_listing(id: 20_001, schematics: [recipe]),
+  ])
+  learns(other, "learn", [], [])
+  learns(other, "spend", [], [])
+  // The fixture, which holds no type 44 row.
+  learns(fixture_tables.shared(), "learn", [], [])
+  learns(fixture_tables.shared(), "spend", [], [])
+}
+
+/// The updates the frames of these outs hold.
+fn updates_of(outs outs: List(Out)) -> List(AchievementUpdate) {
+  world_entry_support.achievement_updates(frames: loot.written(outs:))
+}
+
+/// One input in which the character learns `recipe` (the learn, the store's answer, the end of the
+/// input and the answer to the save): the state it leaves, the changes the save asked for and the
+/// updates its answer wrote.
+fn learned_in_an_input(
+  state state: State,
+  rules rules: character_rule.Rules,
+  address address: UnitAddress,
+  recipe recipe: Int,
+) -> #(State, List(HeldAchievement), List(AchievementUpdate)) {
+  let #(waiting, outs) =
+    driver.steps(state:, rules:, messages: [
+      character_message.Learn(from: address, tradeskill_schematic2_id: recipe),
+      learned_answer(answer: Added),
+      end_of_input(),
+    ])
+  let assert [
+    Ask(
+      request: store.Achievements(store.SaveAchievements(changes:, ..)),
+      kind: SavingAchievements(..),
+    ),
+  ] = driver.achievement_saves(outs:)
+    as "the end of the input asks the store once to save the achievements"
+  let #(saved, answer_outs) =
+    driver.steps(state: waiting, rules:, messages: [
+      driver.an_achievements_answer(answer: store.AchievementsSaved),
+    ])
+  #(saved, changes, updates_of(outs: answer_outs))
+}
+
+/// Two learns of the two recipes of one achievement, one in each input: the first leaves the entry
+/// part way, with the time 0, and the second completes it with the FILETIME of the input that
+/// drains it. Each save's answer sends one 0xAF of the whole entry.
+pub fn two_learns_in_two_inputs_leave_the_entry_part_way_and_then_complete_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use tables <- achievement_support.with_listed(listed: [pair()])
+  let #(state, rules, address) =
+    holding_on(tables:, item2: recipe_item, known: [])
+  let part_way = achievement_support.ticked(id: 20_001, word_a: 1)
+  let complete =
+    achievement_support.held(
+      id: 20_001,
+      word_a: 3,
+      completed: world_entry_support.filetime,
+    )
+  let #(first, first_changes, first_updates) =
+    learned_in_an_input(state:, rules:, address:, recipe: base_recipe)
+  assert first_changes == [part_way]
+    as "the first input asks for the entry with the base recipe's bit and the time 0"
+  assert first.achievements == [part_way] as "the entry is held part way"
+  assert first_updates == [achievement_support.update_of(entries: [part_way])]
+    as "one 0xAF sends the part-way entry"
+  let #(second, second_changes, second_updates) =
+    learned_in_an_input(state: first, rules:, address:, recipe: variant_recipe)
+  assert second_changes == [complete]
+    as "the second input asks for both bits and the input's FILETIME"
+  assert second.achievements == [complete] as "the entry is held complete"
+  assert second_updates == [achievement_support.update_of(entries: [complete])]
+    as "one 0xAF sends the whole entry, replacing the part-way one"
+  assert complete.completed_filetime != 0 as "the completion time is not 0"
 }

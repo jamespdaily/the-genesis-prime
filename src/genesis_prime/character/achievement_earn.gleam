@@ -105,13 +105,15 @@ pub type Earned {
 }
 
 /// What a slot names: a quest, as a type 6 slot does, a creature, as a type 5 slot does, a
-/// WorldZone, as a type 8 slot does, or a creature used, as a type 16 slot does. The kinds are
-/// numbered apart in the tables, so a bare id would name a slot of another kind.
+/// WorldZone, as a type 8 slot does, a creature used, as a type 16 slot does, or a
+/// TradeskillSchematic2 row, as a type 44 slot does. The kinds are numbered apart in the tables,
+/// so a bare id would name a slot of another kind.
 pub type Subject {
   Quest(quest_id: Int)
   Creature(creature_id: Int)
   Zone(world_zone_id: Int)
   UsedCreature(creature_id: Int)
+  Schematic(tradeskill_schematic2_id: Int)
 }
 
 /// The slots that name each subject, and the bits of the slots of each achievement.
@@ -268,6 +270,7 @@ fn number_of(subject: Subject) -> Int {
     Quest(quest_id:) -> quest_id
     Creature(creature_id:) | UsedCreature(creature_id:) -> creature_id
     Zone(world_zone_id:) -> world_zone_id
+    Schematic(tradeskill_schematic2_id:) -> tradeskill_schematic2_id
   }
 }
 
