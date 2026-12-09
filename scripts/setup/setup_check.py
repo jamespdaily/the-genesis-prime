@@ -312,6 +312,10 @@ def check_query_process(machine: Machine) -> list[Missing]:
     return missing + [_query_failure(line.strip()) for line in output.splitlines() if line.strip()]
 
 
+def check_oracle(machine: Machine) -> list[Missing]:
+    return []
+
+
 def check_table_folder(machine: Machine) -> list[Missing]:
     """One Missing for the table folder (extract_tables.table_folder) when it
     does not hold every table the client's index lists under DB/, naming each
@@ -421,6 +425,8 @@ def check_all(machine: Machine) -> list[Missing]:
         checks += [check_client, check_table_folder]
         if machine.env.get("GENESIS_NO_QUERY_PROCESS") != "1":
             checks.append(check_query_process)
+        if machine.env.get("GENESIS_NO_ORACLE") != "1":
+            checks.append(check_oracle)
     return [missing for check in checks for missing in check(machine)]
 
 

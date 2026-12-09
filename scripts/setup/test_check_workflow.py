@@ -10,6 +10,7 @@ Run: python3.13 -I -m unittest discover -s scripts/setup -p 'test_check_workflow
 """
 
 import re
+import subprocess
 import unittest
 from pathlib import Path
 
@@ -156,6 +157,23 @@ class CheckWorkflowTest(unittest.TestCase):
         self.assertTrue(cap, "the part job sets GENESIS_CHECK_WALL_CAP_SECONDS, whose default of 10 budgets is over the timeout")
         self.assertLess(191 + int(cap), timeout_seconds)
 
+    def test_the_oracle_venv_is_built_in_the_client_suite_leg_only_and_each_other_leg_is_marked_to_skip_it(self):
+        every_step = steps(job("part"))
+        builds = [step for step in every_step if field(step, "run") == "scripts/setup/oracle_venv.sh"]
+        firsts = [step for step in builds if ".outcome ==" not in field(step, "if")]
+        self.assertEqual(len(firsts), 1, "the venv is built by one step, and the other build step is its retry")
+        condition = field(firsts[0], "if")
+        for part in ("env.GENESIS_NO_CLIENT != '1'", "matrix.name == 'client-suite'", LIGHT):
+            self.assertIn(part, condition)
+        # The line of the unpack step that marks a leg, run for each leg's name: the client-suite leg is not marked.
+        unpack = step_named(every_step, "Unpack the client's data")
+        marks = [line.strip() for line in unpack.splitlines() if "GENESIS_NO_ORACLE=1" in line]
+        self.assertEqual(len(marks), 1, marks)
+        for name, _ in legs():
+            with self.subTest(name):
+                done = subprocess.run(["sh", "-c", marks[0].replace("${{ matrix.name }}", name)], capture_output=True, text=True, check=True)
+                self.assertEqual(done.stdout.split(), [] if name == "client-suite" else ["GENESIS_NO_ORACLE=1"])
+
     def test_each_network_setup_step_is_retried_once(self):
         # (the steps, the step) whose network call can fail once and succeed on the next try; a second
         # failure fails the job: the retry has no continue-on-error.
@@ -165,6 +183,7 @@ class CheckWorkflowTest(unittest.TestCase):
             (leg_steps, step_named(leg_steps, "Start Postgres"), "the Postgres image pull"),
             (leg_steps, step_named(leg_steps, "Fetch the client's data"), "the client data fetch over ssh"),
             (leg_steps, step_named(leg_steps, "Install llvm-objdump"), "apt for llvm-objdump"),
+            (leg_steps, step_named(leg_steps, "Build the oracle's Python venv"), "pip's download of the oracle's wheel"),
             (toolchain, next(step for step in toolchain if field(step, "id") == "beam"), "the toolchain's release downloads"),
         ]
         for step_list, first, why in rows:

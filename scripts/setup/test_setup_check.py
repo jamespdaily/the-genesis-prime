@@ -44,6 +44,12 @@ What a planted command answers (the contract the checks run against):
   failure, each line the message ghidra_env raises as WrongVersion, when not
   (the client's hash is not among them); any other exit means the interpreter
   could not run;
+- the command `$GENESIS_ORACLE_PYTHON -I -c SNIPPET` (the venv python of the client oracle; the
+  snippet imports unicorn and prints its version, "unicorn" must appear in the command) answers
+  exit 0 and the version alone ("2.1.4", the one scripts/setup/oracle-requirements.txt pins, read
+  from it here); exit 1 and "ModuleNotFoundError: No module named 'unicorn'" for a python without
+  unicorn; exit 0 and "2.0.0" for a venv holding another version; exit 127 for a python that is
+  not there;
 - any other command stops the test with an AssertionError, so a check that
   runs something the table does not know is seen at once.
 
@@ -102,6 +108,8 @@ SPAWN_TSV = b"id\tentity_type\n1\t0\n"
 PATH_TSV = b"id\tspawn_id\n1\t1\n"
 IMPORT_COMMAND = "gleam run -m tools/import_world_data"
 
+ORACLE_REQUIREMENTS = "scripts/setup/oracle-requirements.txt"
+OTHER_UNICORN = "2.0.0"
 PLANTED_CLIENT = b"planted WildStar64.exe"
 OTHER_CLIENT = b"another WildStar64.exe"
 INDEX_NAMES = ("Client64.index", "ClientData.index", "ClientDataEN.index", "Patch.index")
@@ -112,6 +120,11 @@ TABLE_NAMES = ("Creature2", "World", "XpPerLevel", "CharacterCreation", "Spell4"
 
 def sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
+
+
+def pinned_unicorn() -> str:
+    """The version oracle-requirements.txt pins, read here apart from the code under test."""
+    return re.search(r"(?m)^unicorn==(\S+)", (REPOSITORY / ORACLE_REQUIREMENTS).read_text()).group(1)
 
 
 def archive_index(build: int) -> bytes:
@@ -153,6 +166,7 @@ class Plan:
     with_client: bool = True  # False: nothing of the client, or the query process
     no_client_flag: bool = False  # GENESIS_NO_CLIENT=1
     no_query_process_flag: bool = False  # GENESIS_NO_QUERY_PROCESS=1
+    no_oracle_flag: bool = False  # GENESIS_NO_ORACLE=1
     client: str = "good"  # good, other (another SHA-256) or missing
     index_builds: tuple = (TARGET_BUILD,) * 4  # per name in INDEX_NAMES: a build, "garbage" or "signature"
     ghidra_version: str = "12.2"
@@ -161,6 +175,7 @@ class Plan:
     python: tuple = (3, 13, 0)
     pyghidra: str | None = ghidra_env.PYGHIDRA_VERSION
     pyghidra_python: str = "ok"  # ok, unset, not_runnable (exit 126) or absent (exit 127)
+    oracle_python: str = "ok"  # ok, unset, no_unicorn (exit 1), other_version (prints OTHER_UNICORN) or absent (exit 127)
     without_variables: tuple = ()  # variables left out of env
     project_path: str = "projects/ghidra"  # under the temporary root
     index_tables: tuple = TABLE_NAMES  # the tables ClientData.index lists under DB/
@@ -191,6 +206,7 @@ class PlantedTestCase(unittest.TestCase):
             shutil.copyfile(REPOSITORY / name, repository / name)
         (repository / "manifest.toml").write_text("# planted\n")
         (repository / "scripts" / "setup").mkdir(parents=True)
+        shutil.copyfile(REPOSITORY / ORACLE_REQUIREMENTS, repository / ORACLE_REQUIREMENTS)
         env = {
             "HOME": str(self.root / "home"),
             "GENESIS_HOME": str(self.root / "home" / ".genesis-prime"),
@@ -202,6 +218,8 @@ class PlantedTestCase(unittest.TestCase):
             env["GENESIS_NO_CLIENT"] = "1"
         if plan.no_query_process_flag:
             env["GENESIS_NO_QUERY_PROCESS"] = "1"
+        if plan.no_oracle_flag:
+            env["GENESIS_NO_ORACLE"] = "1"
         if plan.with_client:
             env.update(self.plant_client(plan))
         if plan.world_data != "absent":
@@ -248,6 +266,11 @@ class PlantedTestCase(unittest.TestCase):
             interpreter.parent.mkdir(parents=True, exist_ok=True)
             interpreter.write_text("#!/bin/sh\n")
             env["GENESIS_PYGHIDRA_PYTHON"] = str(interpreter)
+        if plan.oracle_python != "unset":
+            oracle = self.root / "oracle-venv" / "bin" / "python"
+            oracle.parent.mkdir(parents=True, exist_ok=True)
+            oracle.write_text("#!/bin/sh\n")
+            env["GENESIS_ORACLE_PYTHON"] = str(oracle)
         return env
 
     def index_listing_tables(self, plan: Plan) -> bytes:
@@ -289,6 +312,8 @@ class PlantedTestCase(unittest.TestCase):
         def run(argv: list[str]) -> tuple[int, str]:
             if env.get("GENESIS_PYGHIDRA_PYTHON") and argv[0] == env["GENESIS_PYGHIDRA_PYTHON"]:
                 return self.pyghidra_python(plan, env, argv)
+            if env.get("GENESIS_ORACLE_PYTHON") and argv[0] == env["GENESIS_ORACLE_PYTHON"]:
+                return self.oracle_python(plan, argv)
             program = os.path.basename(argv[0])
             if program == "gleam":
                 return self.answer(plan.gleam, program, "gleam %s\n" % plan.gleam)
@@ -343,6 +368,17 @@ class PlantedTestCase(unittest.TestCase):
         else:
             return 0, ""
         return 1, failure + "\n"
+
+    @staticmethod
+    def oracle_python(plan: Plan, argv: list[str]) -> tuple[int, str]:
+        """The oracle's venv python running the snippet that imports unicorn and prints its version."""
+        if "-I" not in argv or "-c" not in argv or "unicorn" not in " ".join(argv):
+            raise AssertionError("the snippet must run as `python -I -c` and import unicorn: %r" % (argv,))
+        if plan.oracle_python == "absent":
+            return 127, "command not found: %s\n" % argv[0]
+        if plan.oracle_python == "no_unicorn":
+            return 1, "ModuleNotFoundError: No module named 'unicorn'\n"
+        return 0, "%s\n" % (OTHER_UNICORN if plan.oracle_python == "other_version" else pinned_unicorn())
 
     @staticmethod
     def answer(version, program, output):
@@ -435,6 +471,42 @@ class AllPresentTest(PlantedTestCase):
     def test_a_machine_marked_as_having_no_query_process_still_needs_the_client(self):
         result = setup_check.check_all(self.plant(no_query_process_flag=True, client="missing"))
         self.assertTrue(any("wildstar64" in self.text(m) for m in result), "no Missing names the client: %r" % (result,))
+
+
+ORACLE_SCRIPT = "scripts/setup/oracle_venv.sh"
+
+
+class OraclePythonTest(PlantedTestCase):
+    """The client oracle's venv python: GENESIS_ORACLE_PYTHON runs `import unicorn` and prints the
+    version the requirements file pins. Where the client is not, or GENESIS_NO_ORACLE=1 says the
+    oracle is not run, it is not checked."""
+
+    def test_a_client_machine_is_missing_the_oracle_python_when_it_is_unset_or_cannot_import_unicorn_or_has_another_version(self):
+        rows = [
+            ("unset", "nothing"),
+            ("no_unicorn", "ModuleNotFoundError: No module named 'unicorn'"),
+            ("other_version", OTHER_UNICORN),
+            ("absent", "command not found"),
+        ]
+        for state, found in rows:
+            with self.subTest(state):
+                missing = self.only(setup_check.check_all(self.plant(oracle_python=state)))
+                self.assertIn("genesis_oracle_python", self.text(missing))
+                self.assert_found(missing, found)
+                self.assert_fix(missing, ORACLE_SCRIPT)
+                if state == "other_version":
+                    self.assert_found(missing, pinned_unicorn())
+
+    def test_a_machine_with_no_client_or_marked_no_oracle_needs_no_oracle_python(self):
+        control = self.only(setup_check.check_all(self.plant(oracle_python="unset")))
+        self.assertIn("GENESIS_ORACLE_PYTHON", control.part + control.fix, "the control: a client machine without it is missing it")
+        rows = {
+            "no client": dict(no_client_flag=True, with_client=False),
+            "marked no oracle": dict(no_oracle_flag=True, oracle_python="unset"),
+        }
+        for name, changes in rows.items():
+            with self.subTest(name):
+                self.assertEqual(setup_check.check_all(self.plant(**changes)), [])
 
 
 class GleamTest(PlantedTestCase):
@@ -551,17 +623,34 @@ class TableFolderTest(PlantedTestCase):
 
 
 class TestVmFlagsTest(unittest.TestCase):
-    """The flag every test VM gets comes from scripts/setup/environment.sh alone; the release names its own."""
+    """The flag every test VM gets, and the oracle python's default, come from scripts/setup/environment.sh
+    alone; the release names its own flag."""
 
-    def sourced(self, **environment):
-        """ERL_AFLAGS as a shell holds it after sourcing environment.sh from the repository's folder."""
-        with tempfile.TemporaryDirectory() as home:
-            variables = {"PATH": os.environ["PATH"], "GENESIS_HOME": home, "GENESIS_NO_CLIENT": "1", **environment}
-            done = subprocess.run(
-                ["sh", "-c", '. scripts/setup/environment.sh && printf %s "$ERL_AFLAGS"'],
-                cwd=REPOSITORY, env=variables, capture_output=True, text=True, check=True,
-            )
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.home = directory.name
+
+    def sourced(self, variable="ERL_AFLAGS", **environment):
+        """The exported variable, as a child of a shell that sourced environment.sh from the repository's
+        folder holds it; the folder self.home is HOME and GENESIS_HOME, and a value of None leaves a variable out."""
+        variables = {"PATH": os.environ["PATH"], "HOME": self.home, "GENESIS_HOME": self.home, "GENESIS_NO_CLIENT": "1",
+                     **environment}
+        done = subprocess.run(
+            ["sh", "-c", ". scripts/setup/environment.sh && sh -c 'printf %%s \"$%s\"'" % variable],
+            cwd=REPOSITORY, env={name: value for name, value in variables.items() if value is not None},
+            capture_output=True, text=True, check=True,
+        )
         return done.stdout
+
+    def test_environment_sets_the_oracle_python_default_only_where_the_client_is(self):
+        oracle = "GENESIS_ORACLE_PYTHON"
+        self.assertEqual(self.sourced(oracle), "", "GENESIS_NO_CLIENT=1: no client, no oracle python")
+        self.assertEqual(self.sourced(oracle, GENESIS_NO_CLIENT=""), self.home + "/oracle-venv/bin/python")
+        self.assertEqual(self.sourced(oracle, GENESIS_NO_CLIENT="", GENESIS_HOME=None),
+                         self.home + "/.genesis-prime/oracle-venv/bin/python", "GENESIS_HOME unset: under HOME")
+        self.assertEqual(self.sourced(oracle, GENESIS_NO_CLIENT="", GENESIS_ORACLE_PYTHON="/mine/python"), "/mine/python",
+                         "a value set before sourcing (env.sh's) is kept")
 
     def test_sourcing_the_environment_keeps_every_test_vms_message_queue_off_its_heap(self):
         self.assertEqual(self.sourced(), "+hmqd off_heap +MIscs 2048")
