@@ -23,7 +23,7 @@ import genesis_prime/link/message as link_message
 import genesis_prime/platform/address/map_id.{MapId}
 import genesis_prime/platform/address/unit_address
 import genesis_prime/platform/socket/frame.{type Frame}
-import genesis_prime/platform/step/step.{LogWarning}
+import genesis_prime/platform/step/step.{type LogLevel, LogWarning}
 import genesis_prime/platform/store/store
 import genesis_prime/shared/chat/chat_channel
 import genesis_prime/shared/chat/chat_tell.{Speaker}
@@ -311,11 +311,21 @@ pub fn written_ids(outs outs: List(Out)) -> List(Int) {
   cast_support.ids(frames: link_frames(outs:))
 }
 
-/// The lines the outs log at the warning level, in order.
-pub fn warnings(outs outs: List(Out)) -> List(String) {
+/// The lines the outs log, each with its level, in order.
+pub fn logs(outs outs: List(Out)) -> List(#(LogLevel, String)) {
   list.filter_map(outs, fn(out) {
     case out {
-      Log(level: LogWarning, text:) -> Ok(text)
+      Log(level:, text:) -> Ok(#(level, text))
+      _ -> Error(Nil)
+    }
+  })
+}
+
+/// The lines the outs log at the warning level, in order.
+pub fn warnings(outs outs: List(Out)) -> List(String) {
+  list.filter_map(logs(outs:), fn(line) {
+    case line {
+      #(LogWarning, text) -> Ok(text)
       _ -> Error(Nil)
     }
   })

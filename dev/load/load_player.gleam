@@ -450,6 +450,25 @@ pub fn play_into_world(
   game_client.read_entry_kept(game:, have: <<>>)
 }
 
+/// The player's game connection with its character, made from the CharacterCreation row
+/// `warrior_creation_id`, in the world, the auth connection that goes with it, the character's id
+/// and the bytes the entry's read kept beyond its last message.
+pub fn enter(
+  account account: Account,
+  ports ports: Ports,
+) -> #(game_client.Game, mug.Socket, Int, BitArray) {
+  let #(game, auth) = log_in(account:, ports:)
+  list_characters(game)
+  let character_id =
+    create_character(
+      game:,
+      name: account.character_name,
+      creation_id: warrior_creation_id,
+    )
+  let #(_entry, have) = play_into_world(game:, character_id:)
+  #(game, auth, character_id, have)
+}
+
 /// Where a walking player is: when it sent its last 0x0637, and when it sent each,
 /// the last first.
 type Walk {
