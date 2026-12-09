@@ -13,7 +13,9 @@
 //// - The render groups the entries by area in the order each area is first met, and keeps
 ////   the entries' order within an area.
 
+import bots/sitting_bot
 import bots/sitting_bot/creature_book
+import bots/sitting_bot/seat_rule
 import bots/tutorial_bot
 import genesis_prime/character/ability/limited_action_set
 import genesis_prime/character/chat/dev_command
@@ -199,6 +201,8 @@ pub fn registry() -> List(Entry) {
     socket_shell.gaps(),
     creature_book.gaps(),
     tutorial_bot.gaps(),
+    seat_rule.gaps(),
+    sitting_bot.gaps(),
   ])
 }
 

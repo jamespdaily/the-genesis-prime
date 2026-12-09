@@ -524,3 +524,104 @@ returning character_id;
   |> pog.returning(decoder)
   |> pog.execute(db)
 }
+
+/// A row you get from running the `set_bot_faction` query
+/// defined in `./dev/bots/sitting_bot/sql/set_bot_faction.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type SetBotFactionRow {
+  SetBotFactionRow(character_id: Int)
+}
+
+/// Gives the character with this id ($1), of the account with this login name ($3),
+/// the faction $2 and changes nothing else of it: its class, level, saved experience,
+/// saved health, items and action sets stay as they are. Only a character of that
+/// account is changed: no character of that id of that account gives no row.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn set_bot_faction(
+  db: pog.Connection,
+  character_id: Int,
+  faction_id: Int,
+  arg_3: String,
+) -> Result(pog.Returned(SetBotFactionRow), pog.QueryError) {
+  let decoder = {
+    use character_id <- decode.field(0, decode.int)
+    decode.success(SetBotFactionRow(character_id:))
+  }
+
+  "-- Gives the character with this id ($1), of the account with this login name ($3),
+-- the faction $2 and changes nothing else of it: its class, level, saved experience,
+-- saved health, items and action sets stay as they are. Only a character of that
+-- account is changed: no character of that id of that account gives no row.
+update character
+set faction_id = $2
+where character_id = $1
+  and account_id in (select account_id from account where login_name = $3)
+returning character_id;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(character_id))
+  |> pog.parameter(pog.int(faction_id))
+  |> pog.parameter(pog.text(arg_3))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `set_bot_level` query
+/// defined in `./dev/bots/sitting_bot/sql/set_bot_level.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type SetBotLevelRow {
+  SetBotLevelRow(character_id: Int)
+}
+
+/// Makes the character with this id ($1), of the account with this login name ($3), a
+/// character of level $2 and changes nothing else of it but its saved experience and
+/// saved health: it holds no saved experience, so it enters with the least experience of
+/// the level, and no saved health, so it enters at full health. Its faction, class,
+/// items and action sets stay as they are. Only a character of that account is
+/// changed: no character of that id of that account gives no row.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn set_bot_level(
+  db: pog.Connection,
+  character_id: Int,
+  arg_2: Int,
+  arg_3: String,
+) -> Result(pog.Returned(SetBotLevelRow), pog.QueryError) {
+  let decoder = {
+    use character_id <- decode.field(0, decode.int)
+    decode.success(SetBotLevelRow(character_id:))
+  }
+
+  "-- Makes the character with this id ($1), of the account with this login name ($3), a
+-- character of level $2 and changes nothing else of it but its saved experience and
+-- saved health: it holds no saved experience, so it enters with the least experience of
+-- the level, and no saved health, so it enters at full health. Its faction, class,
+-- items and action sets stay as they are. Only a character of that account is
+-- changed: no character of that id of that account gives no row.
+update character
+set
+  level = $2,
+  experience = null,
+  health = null
+where character_id = $1
+  and account_id in (select account_id from account where login_name = $3)
+returning character_id;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(character_id))
+  |> pog.parameter(pog.int(arg_2))
+  |> pog.parameter(pog.text(arg_3))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
