@@ -8,6 +8,7 @@ import bots/game_client.{type Game}
 import bots/login_client
 import bots/quest_plan
 import bots/row_data
+import bots/silence
 import bots/socket_read
 import bots/tutorial_bot
 import genesis_prime/data/message/chat_channel_joined.{ChatChannelJoined}
@@ -194,6 +195,8 @@ pub fn env_with(
     spawns:,
     places: dict.new(),
     sources:,
+    silence: silence.Final,
+    heard: fn(_, _) { Nil },
   )
 }
 

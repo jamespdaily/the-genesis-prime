@@ -21,6 +21,7 @@ import bots/game_client
 import bots/login_client.{Ports}
 import bots/quest_plan
 import bots/row_data
+import bots/silence
 import bots/tutorial_bot
 import genesis_prime
 import genesis_prime/data/message/create_result
@@ -161,6 +162,8 @@ fn play(
         spawns: None,
         places: dict.new(),
         sources: row_data.sources(tables:, settings:, veteran_landing: landing),
+        silence: silence.Final,
+        heard: fn(_, _) { Nil },
       ),
       route_start: 10_513,
       start_zone: tutorial_bot_support.start_zone_of(tables:, creation_id: 477),
