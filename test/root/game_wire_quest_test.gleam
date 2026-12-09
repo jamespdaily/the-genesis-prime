@@ -21,7 +21,6 @@ import bots/quest_plan
 import bots/row_data
 import bots/silence
 import bots/tutorial_bot
-import genesis_prime/character/character_state
 import genesis_prime/data/message/create_character_result
 import genesis_prime/data/message/create_result
 import genesis_prime/data/message/enter_world
@@ -31,14 +30,10 @@ import genesis_prime/data/message/quest_objective_progress.{
 }
 import genesis_prime/data/message/quest_state.{QuestState}
 import genesis_prime/data/table/character_creation as creation_table
-import genesis_prime/data/table/id.{CharacterCreationId, ClassId}
 import genesis_prime/data/table/quest2
-import genesis_prime/data/world/start_place
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store.{AccountId}
 import genesis_prime/shared/player/place_save
-import genesis_prime/shared/player/top_zone
-import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/quest/quest_row
 import gleam/bool
 import gleam/dynamic/decode
@@ -84,16 +79,6 @@ const world_folder = "test/fixture/world_data_bot_measure"
 /// The committed baseline the measure is held to.
 const baseline_file = "test/fixture/bot_measure/baseline.tsv"
 
-/// The skin label of the row's faction (CharacterCustomizationLabel 21, faction2Id 166, the
-/// Dominion; 22, 167, the Exile), which a look of race 1, sex 1 holds at value 1 beside
-/// label 2 (CharacterCustomization 603 and 4004).
-fn skin_label(faction_id: Int) -> Int {
-  case faction_id {
-    166 -> 21
-    _ -> 22
-  }
-}
-
 /// The quest rows the store holds for the character: each quest and its state, by quest.
 fn quest_rows(
   pool pool: pog.Connection,
@@ -134,7 +119,7 @@ fn enter_the_tutorial(
     body: character_support.create_request_of_row(
       "Zed Qu",
       creation_id: row.creation_id,
-      labels: [2, skin_label(row.faction_id)],
+      labels: row_data.labels(row:),
       values: [1, 1],
     ),
   )
@@ -162,55 +147,12 @@ fn run_row(
   let started = world_on(folder: world_folder, tables:, time:, tutorial: True)
   let pool = pog.named_connection(started.settings.pool.pool_name)
   let #(game, created, entry, have) = enter_the_tutorial(started, row:)
-  let loaded = row_data.creatures_in(settings: started.settings, world_id: 3460)
-  let assert Ok(creation) =
-    creation_table.get(tables:, id: CharacterCreationId(row.creation_id))
-    as "the tables hold the CharacterCreation row"
-  let landing =
-    tutorial_bot_support.veteran_landing_of(
-      tables:,
-      creation_id: row.creation_id,
-    )
-  let in_the_landing_world =
-    row_data.creatures_in(
-      settings: started.settings,
-      world_id: start_place.world_id(landing),
-    )
-  assert set.contains(loaded, 73_492) && set.contains(loaded, 73_567)
+  let assert Ok(setup) =
+    row_data.setup(tables:, settings: started.settings, row:)
+    as { row.key <> ": the tables hold the row's creation and its start" }
+  assert set.contains(setup.spawns, 73_492)
+    && set.contains(setup.spawns, 73_567)
     as "Creature2 73492 and 73567, 10518's last slay, have no row in spawn.tsv and the server places them for the objective: the loaded spawns hold them, the file does not"
-  let sources =
-    quest_plan.Sources(
-      ..row_data.sources(
-        tables:,
-        settings: started.settings,
-        veteran_landing: landing,
-      ),
-      zone_family: Some(quest_plan.Family(
-        zones: top_zone.chain_or_zone(
-          tables:,
-          world_zone_id: start_place.world_zone_id(landing),
-        ),
-        spawned: in_the_landing_world,
-        player: prerequisite.player_of(
-          tables:,
-          race_id: creation_table.race_id(creation),
-          class_id: ClassId(row.class_id),
-          path: 1,
-          gender: creation.sex,
-          world_id: start_place.world_id(landing),
-          zone: start_place.world_zone_id(landing),
-          level: 1,
-        ),
-        factions: prerequisite.Factions(
-          current: row.faction_id,
-          base: row.faction_id,
-        ),
-        item_proficiencies: character_state.item_proficiencies(
-          tables:,
-          class_id: ClassId(row.class_id),
-        ),
-      )),
-    )
   let played =
     tutorial_bot.play(
       game:,
@@ -226,20 +168,14 @@ fn run_row(
           )
         },
         reading: fn(game, have) { read_settled(time:, game:, have:) },
-        spawns: Some(set.union(loaded, in_the_landing_world)),
-        places: row_data.places_in(
-          settings: started.settings,
-          world_id: start_place.world_id(landing),
-        ),
-        sources:,
+        spawns: Some(setup.spawns),
+        places: setup.places,
+        sources: setup.sources,
         silence: silence.Final,
         heard: fn(_, _) { Nil },
       ),
       route_start: bot_measure.route_of(row.faction_id).first_quest,
-      start_zone: tutorial_bot_support.start_zone_of(
-        tables:,
-        creation_id: row.creation_id,
-      ),
+      start_zone: setup.start_zone,
       until: tutorial_bot_support.never,
     )
   let played = case played {
@@ -263,7 +199,9 @@ fn run_row(
   let finishes =
     bot_measure.finished_after_landing(
       frames: played.frames,
-      stood_in: fn(quest_id) { quest_plan.stood_in(sources:, quest_id:) },
+      stood_in: fn(quest_id) {
+        quest_plan.stood_in(sources: setup.sources, quest_id:)
+      },
     )
   let measured =
     bot_measure.Measured(

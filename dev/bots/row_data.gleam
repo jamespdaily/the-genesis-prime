@@ -6,17 +6,23 @@
 ////
 //// ```
 //// settings ─┬─ rows ────────────▶ Env.rows
-////           ├─ creatures_in ────▶ Env.spawns (the worlds the bot plays in, joined)
-////           ├─ places_in ───────▶ Env.places (the world the bot lands in)
-////           └─ sources ─────────▶ Env.sources
+////           └─ setup (a row) ───┬─ spawns ──▶ Env.spawns (the worlds the bot plays in, joined)
+////                               ├─ places ──▶ Env.places (the world the bot lands in)
+////                               ├─ sources ─▶ Env.sources (with the zone family of the landing)
+////                               └─ start_zone ▶ the zone the bot reports leaving
 //// ```
 ////
 //// Each function reads what the server's load put under the settings' keys and decides
 //// nothing: the hooks (`advance`, `settled`, `reading`) stay with the caller.
 
+import bots/bot_measure.{type Row}
 import bots/fight_plan
 import bots/quest_plan
-import genesis_prime/data/table/id.{type Creature2Id}
+import genesis_prime/character/character_state
+import genesis_prime/data/table/character_creation as creation_table
+import genesis_prime/data/table/id.{
+  type Creature2Id, CharacterCreationId, ClassId,
+}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/root/content/creature_kind as content_creature_kind
@@ -24,12 +30,17 @@ import genesis_prime/root/content/game_number as content_game_number
 import genesis_prime/root/content/spawn as content_spawn
 import genesis_prime/root/server
 import genesis_prime/shared/creature/spawn.{type WorldSpawns}
+import genesis_prime/shared/player/top_zone
+import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/spell/spell_area
 import genesis_prime/shared/spell/spell_plan
 import gleam/dict.{type Dict}
+import gleam/int
 import gleam/list
-import gleam/option.{None}
+import gleam/option.{type Option, None, Some}
+import gleam/result
 import gleam/set.{type Set}
+import load/load_player
 
 /// The rows a bot chooses its fighting abilities by: the plans and areas of the tables
 /// the server runs on, and the ring of its creatures' aggro (`GameNumbers.aggro_range` of
@@ -134,4 +145,157 @@ pub fn places_of(
       list.append(option.unwrap(held, []), entry.1)
     })
   })
+}
+
+/// The customisation labels a row's create request asks for, in the order the server
+/// requires (strictly increasing): label 2 (faction 0, any), then the skin label of the row's
+/// faction (CharacterCustomizationLabel 21, faction2Id 166, the Dominion; 22, 167, the Exile,
+/// which any other faction asks for, `load_player.exile_labels`).
+/// A look of race 1, sex 1 holds both at value 1 (CharacterCustomization 603 and 4004).
+pub fn labels(row row: Row) -> List(Int) {
+  case row.faction_id == bot_measure.dominion_faction {
+    True -> [2, 21]
+    False -> load_player.exile_labels
+  }
+}
+
+/// What a row's bot plays by besides its connection, its clock and its fighting rows.
+pub type Setup {
+  Setup(
+    /// The zone of the place the row's character starts in, which the bot reports leaving.
+    start_zone: Int,
+    /// `sources`, with the zone family of the landing: its zone chain, the creatures spawned
+    /// in the landing world and the player the row makes.
+    sources: quest_plan.Sources,
+    /// The Creature2 ids the loaded spawns of the training world and the landing world hold.
+    spawns: Set(Int),
+    /// Where the spawns of the landing world stand, by creature.
+    places: Dict(Int, List(#(Float, Float, Float))),
+  )
+}
+
+/// Why a row has no setup: what the tables lack.
+pub type Missing {
+  /// The tables hold no CharacterCreation row of this id.
+  NoCreationRow(creation_id: Int)
+  /// `start_place.of` has no place for the row's faction, race and start.
+  NoStartPlace(creation_id: Int)
+}
+
+/// The words for what a row's tables lack.
+pub fn describe_missing(missing missing: Missing) -> String {
+  case missing {
+    NoCreationRow(creation_id:) ->
+      "the tables hold no CharacterCreation row " <> int.to_string(creation_id)
+    NoStartPlace(creation_id:) ->
+      "no start place for the faction, race and start of CharacterCreation row "
+      <> int.to_string(creation_id)
+  }
+}
+
+/// A row's setup over the tables and the settings the server loaded: the landing its faction
+/// and race take from the tutorial (`veteran_landing_of`), the start zone, the family of that
+/// landing's zones and the player the row's creation makes (level 1, path 1), and the spawns
+/// and places of the worlds the bot plays in.
+pub fn setup(
+  tables tables: table_store.Tables,
+  settings settings: server.Settings,
+  row row: Row,
+) -> Result(Setup, Missing) {
+  use creation <- result.try(creation_of(tables:, creation_id: row.creation_id))
+  use landing <- result.try(start_of(
+    tables:,
+    creation:,
+    start: Some(start_place.Veteran),
+  ))
+  use own_start <- result.try(start_of(tables:, creation:, start: None))
+  let landing_world = start_place.world_id(landing)
+  let landing_zone = start_place.world_zone_id(landing)
+  let in_the_landing_world = creatures_in(settings:, world_id: landing_world)
+  let family =
+    quest_plan.Family(
+      zones: top_zone.chain_or_zone(tables:, world_zone_id: landing_zone),
+      spawned: in_the_landing_world,
+      player: prerequisite.player_of(
+        tables:,
+        race_id: creation_table.race_id(creation),
+        class_id: ClassId(row.class_id),
+        path: 1,
+        gender: creation.sex,
+        world_id: landing_world,
+        zone: landing_zone,
+        level: 1,
+      ),
+      factions: prerequisite.Factions(
+        current: row.faction_id,
+        base: row.faction_id,
+      ),
+      item_proficiencies: character_state.item_proficiencies(
+        tables:,
+        class_id: ClassId(row.class_id),
+      ),
+    )
+  Ok(Setup(
+    start_zone: start_place.world_zone_id(own_start),
+    sources: quest_plan.Sources(
+      ..sources(tables:, settings:, veteran_landing: landing),
+      zone_family: Some(family),
+    ),
+    spawns: set.union(
+      creatures_in(settings:, world_id: start_place.training_world),
+      in_the_landing_world,
+    ),
+    places: places_in(settings:, world_id: landing_world),
+  ))
+}
+
+/// The zone the character of the CharacterCreation row starts in (the zone of the place
+/// `start_place.of` gives its faction, race and start), which the bot reports leaving.
+pub fn start_zone_of(
+  tables tables: table_store.Tables,
+  creation_id creation_id: Int,
+) -> Result(Int, Missing) {
+  use creation <- result.try(creation_of(tables:, creation_id:))
+  result.map(
+    start_of(tables:, creation:, start: None),
+    start_place.world_zone_id,
+  )
+}
+
+/// The Veteran landing of the character the CharacterCreation row makes: the place its
+/// faction and race start at in Nexus (`start_place`), which the tutorial's departure takes
+/// it to.
+pub fn veteran_landing_of(
+  tables tables: table_store.Tables,
+  creation_id creation_id: Int,
+) -> Result(Place, Missing) {
+  use creation <- result.try(creation_of(tables:, creation_id:))
+  start_of(tables:, creation:, start: Some(start_place.Veteran))
+}
+
+/// The place the character of the CharacterCreation row `creation` starts at: for `start`, or
+/// for the row's own start when none is given.
+fn start_of(
+  tables tables: table_store.Tables,
+  creation creation: creation_table.CharacterCreation,
+  start start: Option(start_place.Start),
+) -> Result(Place, Missing) {
+  start_place.of(
+    tables:,
+    faction_id: creation.faction_id,
+    race_id: creation_table.race_id(creation),
+    start: option.unwrap(
+      start,
+      start_place.start(enum_value: creation.character_creation_start_enum),
+    ),
+  )
+  |> result.replace_error(NoStartPlace(creation_id: creation.id))
+}
+
+fn creation_of(
+  tables tables: table_store.Tables,
+  creation_id creation_id: Int,
+) -> Result(creation_table.CharacterCreation, Missing) {
+  creation_table.get(tables:, id: CharacterCreationId(creation_id))
+  |> result.replace_error(NoCreationRow(creation_id:))
 }

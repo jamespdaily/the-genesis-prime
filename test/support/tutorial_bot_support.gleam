@@ -22,10 +22,6 @@ import genesis_prime/data/message/unit_create_tail.{UnitCreateTail}
 import genesis_prime/data/message/unit_movement.{UnitMovement}
 import genesis_prime/data/message/unit_position_command.{UnitPositionCommand}
 import genesis_prime/data/message/world_message
-import genesis_prime/data/table/character_creation as creation_table
-import genesis_prime/data/table/id.{CharacterCreationId}
-import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/data/world/start_place
 import genesis_prime/platform/socket/cipher.{type Cipher}
 import genesis_prime/platform/socket/encrypted_frame
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
@@ -112,52 +108,12 @@ pub fn peer_game(limit limit: socket_read.Limit) -> Game {
   )
 }
 
-/// The zone the character of the CharacterCreation row starts in (the zone of the place
-/// `start_place.of` gives its faction, race and start), which the bot reports leaving.
-pub fn start_zone_of(
-  tables tables: table_store.Tables,
-  creation_id creation_id: Int,
-) -> Int {
-  start_place.world_zone_id(start_of(tables:, creation_id:, start: None))
-}
-
-/// The Veteran landing of the character the CharacterCreation row makes: the place its
-/// faction and race start at in Nexus (`start_place`), which the tutorial's departure takes
-/// it to.
-pub fn veteran_landing_of(
-  tables tables: table_store.Tables,
-  creation_id creation_id: Int,
-) -> start_place.Place {
-  start_of(tables:, creation_id:, start: Some(start_place.Veteran))
-}
-
-/// The place the character of the CharacterCreation row starts at: for `start`, or for the
-/// row's own start when none is given.
-fn start_of(
-  tables tables: table_store.Tables,
-  creation_id creation_id: Int,
-  start start: Option(start_place.Start),
-) -> start_place.Place {
-  let assert Ok(row) =
-    creation_table.get(tables:, id: CharacterCreationId(creation_id))
-    as "the tables hold the CharacterCreation row"
-  let assert Ok(place) =
-    start_place.of(
-      tables:,
-      faction_id: row.faction_id,
-      race_id: creation_table.race_id(row),
-      start: option.unwrap(
-        start,
-        start_place.start(enum_value: row.character_creation_start_enum),
-      ),
-    )
-    as "the row has a start place"
-  place
-}
-
 /// The zone the Exile Medic (CharacterCreation 477) starts in, over the fixture.
 pub fn start_zone() -> Int {
-  start_zone_of(tables: fixture_tables.shared(), creation_id: 477)
+  let assert Ok(zone) =
+    row_data.start_zone_of(tables: fixture_tables.shared(), creation_id: 477)
+    as "the fixture's tables hold the Exile Medic's start"
+  zone
 }
 
 /// A condition that never ends a run before its last action.

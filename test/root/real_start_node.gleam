@@ -45,7 +45,6 @@ import support/driven_time
 import support/fixed_seed
 import support/game_wire_support
 import support/login_support
-import support/tutorial_bot_support
 import tools/open_wait
 
 /// The account the test seeds: its login name, password and SRP seed, and the name of
@@ -140,8 +139,11 @@ fn play(
       has_message(frames, 0x01BC) && has_message(frames, 0x035C)
     })
   let tables = client_tables.shared()
-  let landing =
-    tutorial_bot_support.veteran_landing_of(tables:, creation_id: 477)
+  let assert Ok(landing) =
+    row_data.veteran_landing_of(tables:, creation_id: 477)
+    as "the real tables hold the Exile Medic's start"
+  let assert Ok(start_zone) = row_data.start_zone_of(tables:, creation_id: 477)
+    as "the real tables hold the Exile Medic's start"
   let played =
     tutorial_bot.play(
       game:,
@@ -166,7 +168,7 @@ fn play(
         heard: fn(_, _) { Nil },
       ),
       route_start: 10_513,
-      start_zone: tutorial_bot_support.start_zone_of(tables:, creation_id: 477),
+      start_zone:,
       until: fn(log) {
         quest_plan.progress_of(log:, quest_id: 10_518, slot: 0) >= 1
       },
