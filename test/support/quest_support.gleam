@@ -400,25 +400,38 @@ pub fn with_objectives_reaching(
   fixture_tables.on_rows(rows:, reaching: roots, body:)
 }
 
-/// Runs the body on the fixture's tables with TargetGroup `group` added as the client's rows of
-/// a one-creature group hold it (type 1, the one creature `creature`; a copy of the fixture's
-/// TargetGroup 14425), and with these QuestObjective cells changed (the objective's id, the
-/// column and its new value). The fixture holds the rows of the quests it reaches, not every
-/// group the client has.
+/// Runs the body on the fixture's tables with TargetGroup `group` as the client's rows of a
+/// one-creature group hold it (type 1, the one creature `creature`), and with these
+/// QuestObjective cells changed (the objective's id, the column and its new value). A group
+/// the fixture holds takes the creature in its first cell; a group it lacks is added as a copy
+/// of the fixture's TargetGroup 14425. The fixture holds the rows of the quests it reaches,
+/// not every group the client has.
 pub fn with_group(
   group group: Int,
   creature creature: Int,
   edits edits: List(#(Int, String, Int)),
   body body: fn(table_store.Tables) -> a,
 ) -> a {
-  let planted =
-    fixture_tables.add(
+  let cells = [#("data0", Integer(creature))]
+  let planted = case
+    fixture_tables.change(
       rows: fixture_tables.rows(),
       table: "TargetGroup",
-      copy_of: 14_425,
       id: group,
-      with: [#("data0", Integer(creature))],
+      with: cells,
     )
+  {
+    Ok(rows) -> Ok(rows)
+    Error(fixture_tables.NoRow(..)) ->
+      fixture_tables.add(
+        rows: fixture_tables.rows(),
+        table: "TargetGroup",
+        copy_of: 14_425,
+        id: group,
+        with: cells,
+      )
+    Error(refusal) -> Error(refusal)
+  }
   let edited =
     list.fold(edits, planted, fn(rows, edit) {
       use rows <- result.try(rows)

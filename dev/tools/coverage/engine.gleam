@@ -191,12 +191,19 @@ fn quest_objectives() -> EngineDeclaration {
     // completion of the quest its data names, now or earlier in its repeat period. A cast
     // of the spell of a type 11 objective completes it (objective_test
     // a_cast_of_the_objective_spell_completes_it_test), which the partial list states the
-    // reasons of. Types 10 and 13 are not counted. A use of a unit of the TargetGroup of a
-    // type 23 objective counts one for each unit, once (the once is the server's choice),
+    // reasons of. A use or a kill of a unit of the TargetGroup of a type 10 objective sets
+    // the unit's bit like a checklist's, and type 13 is not counted. A use of a unit of the
+    // TargetGroup of a type 23 objective counts one for each unit, once (the once is the
+    // server's choice),
     // and a departures choice objective counts only its own terminal
     // (genesis_prime/character/quest/objective).
     handled: Decoded(is_read: objective_kind.is_counted),
     partial: [
+      Missing(
+        type_number: 10,
+        reason: "the client does not name the world event that counts a unit of a type 10 objective, so a use or a kill of a unit of the TargetGroup its data names sets the unit's bit as a guess (10 rows); the 37 rows with data 0, which name no unit, and the 5 rows whose data names no TargetGroup row count nothing, since only the server sets their progress",
+        fact_key: "QuestObjective.type.10",
+      ),
       Missing(
         type_number: 11,
         reason: "a cast of the objective's spell completes it, but the client never ties the spell to the objective's data, so that link is a guess until a retail recording of quest 3915, 4832 or 7618 shows it; 6 rows cannot finish, since the client refuses the press of a spell with no Spell4 row (data 0 in 7378, 8042, 9882, 16525 and 16577; Spell4 46171 in 15816); Spell4 43461 cannot be planned, so its press is refused, behind a target gate whose prerequisite condition of type 12 the server does not read; 11 rows (8389, 9399, 9401, 9768, 9770, 9771, 14966, 15332, 15363, 17880, 17933) have a cast condition the server cannot judge: a caster cast of prerequisite type 16 or 102, or a target cast of type 4, 71 or 102 that needs the struck creature's own facts",

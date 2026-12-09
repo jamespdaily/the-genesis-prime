@@ -15,9 +15,8 @@
 ////   data's TargetGroup, one bit for each spawn).
 ////
 //// The client's rows in the fixture:
-//// - quest 3487: objective 0 is 4489 (type 10, data 1322, count 4). The fixture holds no
-////   TargetGroup 1322, so the tests add it as the client's row has it: a type 1 group of the
-////   one creature Creature2 11251.
+//// - quest 3487: objective 0 is 4489 (type 10, data 1322, count 4). TargetGroup 1322 is
+////   a type 1 group of the one creature Creature2 11251.
 //// - quest 10520: objective 0 is 21294 (type 14, TargetGroup 14425, count 3); 14425 is
 ////   a type 1 group of Creature2 73500. Creature 73464 is in no group of a checklist.
 //// - quest 5261: objective 7647 (type 28, PathSoldierActivate 37, count 4); row 37 is
@@ -447,9 +446,9 @@ pub fn a_use_that_sets_a_new_type_28_bit_releases_the_unit_test() -> Nil {
     as "the unit whose bit is set counts nothing and releases nothing"
 }
 
-/// Runs the body on the fixture's tables with TargetGroup 1322 added as the client's row has
-/// it (a type 1 group of Creature2 11251) and with these cells of QuestObjective 4489 changed
-/// (the column and its new value).
+/// Runs the body on the fixture's tables with TargetGroup 1322 as the client's row has it (a
+/// type 1 group of Creature2 11251) and with these cells of QuestObjective 4489 changed (the
+/// column and its new value).
 fn with_cannon_group(
   edits edits: List(#(String, Int)),
   body body: fn(table_store.Tables) -> a,

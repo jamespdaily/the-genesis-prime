@@ -368,7 +368,7 @@ pub fn every_checklist_objective_in_a_quest_has_distinct_indexes_for_its_count_t
     })
     |> list.sort(int.compare)
   }
-  // The twenty objectives that count no creature, by what leaves them none:
+  // The twenty-five objectives that count no creature, by what leaves them none:
   // - 1915 and 3673: TargetGroup 310 and 738 (type 1) name Creature2 ids 5138, 8354, 8335
   //   and 8334, which the Creature2 table has no row for.
   // - 3801, 4061, 5316, 6080, 6095, 8559, 13114, 15778, 15952, 16571, 16572, 17804 and
@@ -376,12 +376,15 @@ pub fn every_checklist_objective_in_a_quest_has_distinct_indexes_for_its_count_t
   // - 6218, 6298, 8895, 11515 and 11516: TargetGroup 1615, 1611, 2787, 3665 and 3666 are
   //   of type 9, which reads the unit's race, class and third tagged value, so no unit
   //   the server holds is a member.
+  // - 6989, 10392, 17898, 18020 and 18021: type 10 with data 18876, 30840, 56902, 56902 and
+  //   56902, which no TargetGroup row has.
   assert of_outcome("no creature counted")
     == [
-      1915, 3673, 3801, 4061, 5316, 6080, 6095, 6218, 6298, 8559, 8895, 11_515,
-      11_516, 13_114, 15_778, 15_952, 16_571, 16_572, 17_804, 18_154,
+      1915, 3673, 3801, 4061, 5316, 6080, 6095, 6218, 6298, 6989, 8559, 8895,
+      10_392, 11_515, 11_516, 13_114, 15_778, 15_952, 16_571, 16_572, 17_804,
+      17_898, 18_020, 18_021, 18_154,
     ]
-    as "the objectives that count no creature are the twenty listed above, and no others"
+    as "the objectives that count no creature are the twenty-five listed above, and no others"
   let count_of = fn(outcome) { list.length(of_outcome(outcome)) }
   assert #(
       count_of("distinct"),
@@ -389,7 +392,7 @@ pub fn every_checklist_objective_in_a_quest_has_distinct_indexes_for_its_count_t
       count_of("count above 32"),
       count_of("shared"),
     )
-    == #(432, 20, 2, 0)
+    == #(442, 25, 2, 0)
     as "objectives by outcome: distinct, listed with no creature counted, listed with a count above 32 (7207 and 7355), sharing indexes"
 }
 
@@ -457,8 +460,7 @@ pub fn the_four_cannons_of_creature_11251_hold_distinct_checklist_indexes_for_ob
   // Objective 4489 (quest 3487 slot 0) is a type 10 checklist of TargetGroup 1322, which is
   // Creature2 11251, count 4. The measure's world data holds four spawns of the creature; a
   // count of 4 needs four bits apart (0x140611680), and the world database's index is
-  // dropped at import and worked out from the tables here. The fixture holds no TargetGroup
-  // 1322, so the test adds the client's row.
+  // dropped at import and worked out from the tables here.
   use tables <- quest_support.with_group(
     group: 1322,
     creature: 11_251,

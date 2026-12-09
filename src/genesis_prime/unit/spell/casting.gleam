@@ -1314,7 +1314,8 @@ fn cast_event(
 /// go, since a delayed row comes after it: a use that counts a unit new to an objective
 /// releases it, so the unit of a delayed row is no longer shown. A use is then rebuilt from
 /// the Creature2 row, which names the creature (the objectives a use counts name the
-/// creature, not its faction), and the unit and spawn the press named. A cast at the unit is
+/// creature, not its faction), and the unit, spawn and checklist index the press named (the
+/// index is the unit's bit in a checklist objective). A cast at the unit is
 /// rebuilt as a cast of the spell with no unit, which an objective of the spell counts all
 /// the same. A unit still shown is judged as at the go.
 fn advance_event(
@@ -1328,7 +1329,7 @@ fn advance_event(
       unit_id:,
       creature_id:,
       spawn_id:,
-      checklist_index: _,
+      checklist_index:,
       alive_at_press:,
       by_item:,
     ) ->
@@ -1350,7 +1351,7 @@ fn advance_event(
                 // group is not served (genesis_prime/shared/creature/creature_set).
                 set_id: 0,
               ),
-              checklist_index: 0,
+              checklist_index:,
               unit: objective_event.SpawnedUnit(unit_id:, spawn_id:),
               by_item:,
             )

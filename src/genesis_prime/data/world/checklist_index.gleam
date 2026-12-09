@@ -53,9 +53,9 @@ pub type Checklist {
   )
 }
 
-/// The checklist objectives of the quests (types 14, 18, 27 and 28), each with the
-/// candidates that are its targets: for types 14 and 18 the members of the objective's
-/// TargetGroup, for types 27 and 28 the unit of its PathSoldierActivate row.
+/// The checklist objectives of the quests (types 14, 18, 27 and 28, and type 10 with data),
+/// each with the candidates that are its targets: for types 10, 14 and 18 the members of the
+/// objective's TargetGroup, for types 27 and 28 the unit of its PathSoldierActivate row.
 pub fn checklists(
   tables tables: table_store.Tables,
   candidates candidates: List(Candidate),
@@ -100,9 +100,10 @@ pub fn checklists(
 }
 
 /// How to tell a unit that the checklist objective of this kind counts: a unit of its
-/// TargetGroup for types 14 and 18, the unit of its PathSoldierActivate row for types 27
-/// and 28. No test for an objective that is no checklist (`objective_kind.is_checklist`)
-/// or whose progress only the server sets (types 10 and 13).
+/// TargetGroup for types 14 and 18 and for type 10 with data, the unit of its
+/// PathSoldierActivate row for types 27 and 28. No test for an objective that is no
+/// checklist (`objective_kind.is_checklist`) or whose progress only the server sets (type 13
+/// and type 10 with data 0).
 fn target_test(
   tables tables: table_store.Tables,
   kind kind: Kind,

@@ -500,18 +500,39 @@ pub fn a_checklist_group_lists_a_way_for_each_creature_with_an_activate_spell_an
     as "each creature of the group has its own time"
   // Quest 7833 slot 1 (QuestObjective 14327, TargetGroup 4902, which lists 39065, 40183,
   // 40184, 40228, 40220 and 40221): the first activate spell of 39065, 40183 and 40184 has
-  // the prerequisites 15802, 15804 and 15806, and 40228 has no activate spell, so none is
-  // a way; 40220 and 40221 press Spell4 1817 with no prerequisite, 3000 ms each.
+  // the prerequisites 15802, 15804 and 15806, each a type 15 condition that passes for a
+  // player under no cast, so each is a way (Spell4 41890, 41891 and 41892, cast time 0);
+  // 40228 has no activate spell, so it is none; 40220 and 40221 press Spell4 1817 with no
+  // prerequisite, 3000 ms each.
   assert plan(frames: quest_plan_support.holding_at(
       quest: 7833,
       slot: 1,
       progress: 0,
     ))
     == PressOneOf(7833, 1, [
+      Way(creature: 39_065, cast_ms: 0),
+      Way(creature: 40_183, cast_ms: 0),
+      Way(creature: 40_184, cast_ms: 0),
       Way(creature: 40_220, cast_ms: 3000),
       Way(creature: 40_221, cast_ms: 3000),
     ])
-    as "a creature offered only to a player who meets a prerequisite is no way"
+    as "a creature whose prerequisite passes for a player under no cast is a way"
+  // Quest 4760 slot 0 lists Creature2 19718, 17589, 56190 and 56191. Their first columns
+  // have the prerequisites 6276, 6275, 6275 and 6276, which fail for a player under no cast,
+  // so the bot takes their second columns: Spell4 44916 (prerequisite 18537) for 19718 and
+  // 56191, Spell4 44914 (prerequisite 18536) for 17589 and 56190, which pass.
+  assert plan(frames: quest_plan_support.holding_at(
+      quest: 4760,
+      slot: 0,
+      progress: 0,
+    ))
+    == PressOneOf(4760, 0, [
+      Way(creature: 19_718, cast_ms: 0),
+      Way(creature: 17_589, cast_ms: 0),
+      Way(creature: 56_190, cast_ms: 0),
+      Way(creature: 56_191, cast_ms: 0),
+    ])
+    as "a column whose prerequisite fails is skipped for the next"
 }
 
 pub fn a_checklist_with_no_creature_the_server_counts_by_use_is_a_stop_naming_its_class_test() -> Nil {
@@ -520,8 +541,8 @@ pub fn a_checklist_with_no_creature_the_server_counts_by_use_is_a_stop_naming_it
   // Each row: the quest, the slot of its type 14 objective, the class of the stop and a
   // fragment its words hold. A creature with no activate spell, no prerequisite and no
   // quest link is offered no use (`QuestObjective.checklist.click`: the server alone sets
-  // the bits of such a checklist); a creature whose spell has a prerequisite "depends on
-  // the player".
+  // the bits of such a checklist); a creature whose spell has a prerequisite the check cannot
+  // judge "depends on the player".
   let rows = [
     // 4743 slot 0: TargetGroup 2187 lists Creature2 17397, 17398 and 17399, none with an
     // activate column or a link.
@@ -534,11 +555,9 @@ pub fn a_checklist_with_no_creature_the_server_counts_by_use_is_a_stop_naming_it
     #(4581, 0, NoCreatureInGroup, "lists no creature"),
     // 3490 slot 0: Creature2 11179 has no activate spell and questAnimStateId 3490.
     #(3490, 0, LinkOnly, "only through a quest link"),
-    // 3764 slot 1: Creature2 13095's spell4IdActivate00 has prerequisite 13120.
+    // 3764 slot 1: Creature2 13095's spell4IdActivate00 has prerequisite 13120, whose type 54
+    // the server's check does not read, so the bot's column for it cannot be judged.
     #(3764, 1, GatedByPrerequisite, "a prerequisite of the player"),
-    // 4760 slot 0: Creature2 19718, 17589, 56190 and 56191 have prerequisites 6275, 6276,
-    // 18536 and 18537 on their activate spells.
-    #(4760, 0, GatedByPrerequisite, "a prerequisite of the player"),
   ]
   list.each(rows, fn(row) {
     let #(quest, slot, class, fragment) = row
@@ -2004,14 +2023,13 @@ fn verdict_for_no_cast(
   tables tables: table_store.Tables,
   column column: activate.Column,
 ) -> prerequisite.Verdict {
-  case column.prerequisite_id {
-    0 -> prerequisite.Passes
-    prerequisite_id ->
-      activate.checker(
-        activations: activate.activations(tables:),
-        subject: prerequisite.bare_subject(),
-      )(prerequisite_id)
-  }
+  activate.column_verdict(
+    column:,
+    check: activate.checker(
+      activations: activate.activations(tables:),
+      subject: prerequisite.bare_subject(),
+    ),
+  )
 }
 
 /// What the client's rows make of the objective, worked out from its group's creatures and
@@ -2213,7 +2231,7 @@ pub fn a_press_the_planner_plans_for_a_checklist_is_a_use_the_server_counts_test
         _ -> Error(Nil)
       }
     })
-  assert list.length(presses) == 360 as "360 objectives are planned as a press"
+  assert list.length(presses) == 370 as "370 objectives are planned as a press"
   let visits =
     list.filter(planned, fn(pair) {
       case pair.1 {
@@ -2255,11 +2273,10 @@ pub fn a_press_the_planner_plans_for_a_checklist_is_a_use_the_server_counts_test
 }
 
 pub fn a_type_10_group_objective_is_planned_as_a_press_of_the_cannon_at_the_cast_time_of_the_column_the_server_picks_test() -> Nil {
-  // deadline: 5 s measured: the planner over the fixture tables with one group planted
+  // deadline: 5 s measured: the planner over the fixture tables with the group's row set
   use <- owned_test.run(60_000)
   // Quest 3487 slot 0 is QuestObjective 4489 (type 10, count 4) over TargetGroup 1322, the
-  // one creature Creature2 11251 (the fixture holds no row of the group, so it is planted as
-  // the client's row has it). The creature's spell4IdActivate00 is Spell4 56641 (castTime 0),
+  // one creature Creature2 11251 (the client's row, which the fixture holds). The creature's spell4IdActivate00 is Spell4 56641 (castTime 0),
   // gated by Prerequisite 23269 (`prerequisiteTypeId0` 15, comparison 2, value 56662: the
   // player is under no live cast of 56662), which passes for a player under no cast;
   // spell4IdActivate01 is Spell4 56661 (castTime 4000), picked only under a live cast of 56662
@@ -2402,7 +2419,7 @@ pub fn the_bot_takes_the_column_the_server_picks_for_a_player_holding_no_cast_an
         _ -> False
       }
     })
-  assert list.length(unread) == -1
+  assert list.length(unread) == 57
     as { "the creatures whose pick is Unread: " <> string.inspect(unread) }
 }
 

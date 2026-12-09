@@ -9,9 +9,9 @@
 //// QuestObjective row (type, data) -> kind_of / of_row -> Kind -> a rule's case
 //// ```
 ////
-//// - Types 8 and 16, 10 and 13, and 27 and 28 share a variant because the client
-////   treats each pair alike (`QuestObjective.type.16`, `0x1405517a0`); a variant splits
-////   when a rule first needs the number.
+//// - Types 8 and 16, 10 (with data 0) and 13, and 27 and 28 share a variant because the
+////   client treats each pair alike (`QuestObjective.type.16`, `0x1405517a0`); a variant
+////   splits when a rule first needs the number.
 //// - A kill is a type 2, 8, 15, 16 or 46 (`0x140550c50`, `0x1406113b0`); a checklist
 ////   counts its progress as bits (`0x1405517a0`).
 //// - A rule that wants one kind's data asks an accessor (`used_creature`, `cast_spell`,
@@ -48,8 +48,8 @@ pub type Kind {
   /// Type 8 or 16: kill a unit of a TargetGroup (`QuestObjective.type.8`,
   /// `QuestObjective.type.16`); the data is a TargetGroup id.
   KillGroup(target_group_id: TargetGroupId)
-  /// Type 10 or 13: a checklist whose progress comes only from the server
-  /// (`QuestObjective.type.10`, `0x1405517a0`); its data is not read.
+  /// Type 13, or type 10 with data 0: a checklist whose progress comes only from the
+  /// server (`QuestObjective.type.10`, `0x1405517a0`); its data is not read.
   ServerChecklist
   /// Type 10 whose data names a TargetGroup: a checklist of the units of the group, one
   /// bit for each. The client offers an interact with such a unit
@@ -135,6 +135,7 @@ pub fn kind_of(type_number type_number: Int, data data: Int) -> Kind {
     4 -> CollectItem(Item2Id(data))
     5 -> Scripted
     8 | 16 -> KillGroup(TargetGroupId(data))
+    10 if data != 0 -> ServerGroupChecklist(TargetGroupId(data))
     10 | 13 -> ServerChecklist
     11 -> CastSpell(Spell4Id(data))
     12 -> UseCreature(Creature2Id(data))
@@ -282,10 +283,12 @@ pub fn used_group(kind: Kind) -> Result(TargetGroupId, Nil) {
 }
 
 /// The TargetGroup a use-each checklist objective names: type 14
-/// (`QuestObjective.type.14`), not the talk checklist of type 18.
+/// (`QuestObjective.type.14`), or type 10 with data (the server's guess: the client
+/// names no event for it), not the talk checklist of type 18.
 pub fn used_checklist_group(kind: Kind) -> Result(TargetGroupId, Nil) {
   case kind {
-    ChecklistUse(target_group_id:) -> Ok(target_group_id)
+    ChecklistUse(target_group_id:) | ServerGroupChecklist(target_group_id:) ->
+      Ok(target_group_id)
     Unconditional
     | KillCreature(_)
     | TalkTo(_)
@@ -293,9 +296,41 @@ pub fn used_checklist_group(kind: Kind) -> Result(TargetGroupId, Nil) {
     | Scripted
     | KillGroup(_)
     | ServerChecklist
-    | ServerGroupChecklist(_)
     | CastSpell(_)
     | UseCreature(_)
+    | KillByCluster(_)
+    | VisitZone(_)
+    | ChecklistTalk(_)
+    | ReachPlace
+    | UseGroup(_)
+    | FinishQuest(_)
+    | ChecklistActivate(_)
+    | Placeholder
+    | CollectVirtualItem(_)
+    | CraftItem(_)
+    | ObtainSchematic(_)
+    | KillByDifficulty(_)
+    | Unread(_) -> Error(Nil)
+  }
+}
+
+/// The TargetGroup of a checklist whose bit a kill of a unit of the group also sets: type
+/// 10 with data, where the client names no event, so the server counts a use or a kill (a
+/// guess). The use-each checklist of type 14 and the talk checklist of type 18 count the
+/// event the client names and no kill.
+pub fn killed_checklist_group(kind: Kind) -> Result(TargetGroupId, Nil) {
+  case kind {
+    ServerGroupChecklist(target_group_id:) -> Ok(target_group_id)
+    Unconditional
+    | KillCreature(_)
+    | TalkTo(_)
+    | CollectItem(_)
+    | Scripted
+    | KillGroup(_)
+    | ServerChecklist
+    | CastSpell(_)
+    | UseCreature(_)
+    | ChecklistUse(_)
     | KillByCluster(_)
     | VisitZone(_)
     | ChecklistTalk(_)
@@ -600,13 +635,15 @@ pub fn kills_by_difficulty(kind: Kind) -> Result(Creature2DifficultyId, Nil) {
   }
 }
 
-/// The units a checklist objective counts: the TargetGroup of types 14 and 18, the
-/// PathSoldierActivate row of types 27 and 28 (`0x1405517a0`). Types 10 and 13 name
-/// none, since their progress comes only from the server; whether a 27 or 28 is a
-/// checklist at all is `is_checklist`.
+/// The units a checklist objective counts: the TargetGroup of types 14 and 18 and of
+/// type 10 with data, the PathSoldierActivate row of types 27 and 28 (`0x1405517a0`).
+/// Type 13 and type 10 with data 0 name none, since their progress comes only from the
+/// server; whether a 27 or 28 is a checklist at all is `is_checklist`.
 pub fn checklist_target(kind: Kind) -> Result(ChecklistTarget, Nil) {
   case kind {
-    ChecklistUse(target_group_id:) | ChecklistTalk(target_group_id:) ->
+    ChecklistUse(target_group_id:)
+    | ChecklistTalk(target_group_id:)
+    | ServerGroupChecklist(target_group_id:) ->
       Ok(UnitsOfGroup(target_group_id:))
     ChecklistActivate(path_soldier_activate_id:) ->
       Ok(UnitOfSoldier(path_soldier_activate_id:))
@@ -617,7 +654,6 @@ pub fn checklist_target(kind: Kind) -> Result(ChecklistTarget, Nil) {
     | Scripted
     | KillGroup(_)
     | ServerChecklist
-    | ServerGroupChecklist(_)
     | CastSpell(_)
     | UseCreature(_)
     | KillByCluster(_)
@@ -702,7 +738,10 @@ pub fn is_checklist(
   kind kind: Kind,
 ) -> Bool {
   case kind {
-    ServerChecklist | ChecklistUse(_) | ChecklistTalk(_) -> True
+    ServerChecklist
+    | ServerGroupChecklist(_)
+    | ChecklistUse(_)
+    | ChecklistTalk(_) -> True
     ChecklistActivate(path_soldier_activate_id:) ->
       case path_soldier_activate.get(tables:, id: path_soldier_activate_id) {
         Ok(row) ->
@@ -716,7 +755,6 @@ pub fn is_checklist(
     | CollectItem(_)
     | Scripted
     | KillGroup(_)
-    | ServerGroupChecklist(_)
     | CastSpell(_)
     | UseCreature(_)
     | KillByCluster(_)
@@ -734,14 +772,14 @@ pub fn is_checklist(
 }
 
 /// Whether a rule of the server advances an objective of this type: the coverage
-/// measure's "handled". Types 11 (a cast of the objective's spell), 10, 13, 15 and 31
-/// differ from the decode: they decode but advance no objective (progress of 10 and 13
-/// comes only from the server, no kill advances 15, 31 is not shown). Type 46 counts a
-/// kill by the unit's rank and hostility.
+/// measure's "handled". Types 13, 15 and 31 decode but advance no objective (the progress
+/// of 13 comes only from the server, no kill advances 15, 31 is not shown). Type 10 is
+/// asked with data that names a group, as its rows with data 0 advance none; the measure's
+/// gap says so. Type 46 counts a kill by the unit's rank and hostility.
 /// Types 27 and 28 both count a use of the creature of their
 /// PathSoldierActivate row (`0x1405517a0`).
 pub fn is_counted(type_number type_number: Int) -> Bool {
-  case kind_of(type_number:, data: 0) {
+  case kind_of(type_number:, data: 1) {
     KillCreature(_)
     | TalkTo(_)
     | CollectItem(_)
@@ -750,6 +788,7 @@ pub fn is_counted(type_number type_number: Int) -> Bool {
     | CastSpell(_)
     | UseCreature(_)
     | ChecklistUse(_)
+    | ServerGroupChecklist(_)
     | VisitZone(_)
     | ChecklistTalk(_)
     | ReachPlace
@@ -762,7 +801,6 @@ pub fn is_counted(type_number type_number: Int) -> Bool {
     | KillByDifficulty(_) -> True
     Unconditional
     | ServerChecklist
-    | ServerGroupChecklist(_)
     | KillByCluster(_)
     | Placeholder
     | Unread(_) -> False

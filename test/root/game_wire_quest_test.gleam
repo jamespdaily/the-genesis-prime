@@ -561,8 +561,10 @@ pub fn twelve_bots_on_fresh_servers_match_the_baseline_and_the_medic_reaches_the
   // whose slot 1 is a type 32 objective no creature links: the slot counts by the creatures
   // of its reward pane (`virtual_pane`). Quest 3668's receiver (Creature2 12737) stands at
   // the quest's receiver circle, so the bot accepts 3668 and sets it aside at slot 0, whose
-  // creature (Creature2 12484) has no spawn row in this world data. It sets aside 3487 at
-  // slot 0, an objective of type 10 the bot has no action for. It sets aside 3781 (slot 0, a
+  // creature (Creature2 12484) has no spawn row in this world data. It sets aside 3487 before
+  // it is accepted, naming its giver (Creature2 12959): the world data holds no spawn row of
+  // 12959 to walk to, and no unit of it stands within sight of the bot, so the bot does not
+  // reach the quest's type 10 objective. It sets aside 3781 (slot 0, a
   // stand-in alone) before it is accepted: Quest2 3781 names no receiver circle, only an
   // alternate one (WorldLocation2 12354), which gets no stand, so its receivers (Creature2
   // 12959 and 16622) stand in this world only at the receiver circle of quest 3487, and no
@@ -642,14 +644,14 @@ pub fn twelve_bots_on_fresh_servers_match_the_baseline_and_the_medic_reaches_the
             <> " sets aside 3668 at slot 0, naming Creature2 12484: "
             <> no_spawn.reason
           }
-        let assert [type_10] = sets_aside(3487)
+        let assert [no_giver] = sets_aside(3487)
           as { row.key <> " sets aside quest 3487 once" }
-        assert type_10.slot == Some(0)
-          && string.contains(type_10.reason, "type 10")
+        assert no_giver.slot == None
+          && string.contains(no_giver.reason, "12959")
           as {
             row.key
-            <> " sets aside 3487 at slot 0, a type 10 objective: "
-            <> type_10.reason
+            <> " sets aside 3487 before it is accepted, naming Creature2 12959, its giver: "
+            <> no_giver.reason
           }
         assert sets_aside(3486) == []
           as {

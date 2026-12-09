@@ -510,10 +510,11 @@ pub type ChecklistClass {
   NoCreatureInGroup
   /// The group's creatures are offered only through a quest link.
   LinkOnly
-  /// A creature of the group has an activate spell with a prerequisite on the player, which the
-  /// bot does not evaluate, and no creature of the group has a press the bot can plan. The
-  /// server counts a use of any unit of the group whatever spell it casts, so a creature whose
-  /// first activate spell is gated may still be counted when a later spell is not.
+  /// A creature of the group has an activate spell with a prerequisite on the player, and no
+  /// creature of the group has a column the bot can press: each such column fails for a player
+  /// under no cast, or holds a condition the server's check does not read. The server counts a
+  /// use of any unit of the group whatever spell it casts, so a creature whose first column
+  /// is gated may still be counted when a later spell is not.
   GatedByPrerequisite
 }
 
@@ -983,7 +984,7 @@ pub fn describe(reason reason: Reason) -> String {
         LinkOnly ->
           " is a checklist and its creatures are offered only through a quest link"
         GatedByPrerequisite ->
-          " is a checklist and a creature it counts has an activate spell that needs a prerequisite of the player, which the bot does not evaluate"
+          " is a checklist and a creature it counts has an activate spell with a prerequisite of the player that the bot cannot pass for a player under no cast"
       }
     NoNextQuest -> "no quest is open, granted or eligible"
   }
@@ -1311,7 +1312,7 @@ pub fn slot_action(
       first_marker(tables:, objective_id: objective.objective_id)
       |> result.map(Visit(quest_id:, slot:, place: _))
       |> result.unwrap(or: unhandled)
-    objective_kind.ChecklistUse(..) ->
+    objective_kind.ChecklistUse(..) | objective_kind.ServerGroupChecklist(..) ->
       checklist_action(tables:, quest_id:, slot:, objective:, stored:)
     objective_kind.UseCreature(creature2_id:) ->
       case
@@ -1372,7 +1373,6 @@ pub fn slot_action(
       collect(sources:, quest_id:, slot:, objective:)
     objective_kind.Unconditional
     | objective_kind.ServerChecklist
-    | objective_kind.ServerGroupChecklist(..)
     | objective_kind.CastSpell(..)
     | objective_kind.KillByCluster(..)
     | objective_kind.FinishQuest(..)
@@ -1555,10 +1555,11 @@ fn tool_press(
   }
 }
 
-/// The action of a checklist slot of type 14 (use of units of a TargetGroup): the visit of the
-/// first place not counted when the server counts a visit for the objective
-/// (`place_objective.is_place_counted`); else the press of the group's creatures the server
-/// counts a press of, or the stop naming why the group has none (`press_or_stop`).
+/// The action of a checklist slot over the units of a TargetGroup (type 14, or type 10 with
+/// data): the visit of the first place not counted when the server counts a visit for the
+/// objective (`place_objective.is_place_counted`, type 14 only); else the press of the group's
+/// creatures the server counts a press of, or the stop naming why the group has none
+/// (`press_or_stop`).
 pub fn checklist_action(
   tables tables: table_store.Tables,
   quest_id quest_id: Int,
@@ -1594,9 +1595,8 @@ pub fn checklist_action(
 }
 
 /// The press of the creatures of a checklist's group that the server counts a press of, each
-/// with its own cast time: those whose first activate spell has no prerequisite on the player,
-/// which the server lets any player press (`activate.creature_of`). With none, the stop that
-/// says why.
+/// with its own cast time: those whose column is one a player under no cast is given
+/// (`way_of`). With none, the stop that says why.
 fn press_or_stop(
   tables tables: table_store.Tables,
   quest_id quest_id: Int,
@@ -1616,7 +1616,7 @@ fn press_or_stop(
 }
 
 /// Why none of the creatures a group lists can be pressed: the group lists none; a creature of
-/// it has an activate spell that needs a prerequisite of the player; a creature of it is offered
+/// it has an activate spell with a prerequisite on the player; a creature of it is offered
 /// through a quest link; or none is offered at all. A creature with no row counts as none of the
 /// three.
 fn class_without_way(
@@ -1640,15 +1640,19 @@ fn class_without_way(
   }
 }
 
-/// The press of one creature a checklist counts: the creature's first activate spell, when it
-/// has no prerequisite, with the cast time of that press; none for a creature with no activate
-/// spell, a prerequisite on it or no Spell4 row to give its cast time.
+/// The press of one creature a checklist counts: the creature's column for a player under no
+/// cast (`first_column_of`), when its prerequisite is 0 or the server's check passes it, with
+/// the cast time of that press; none for a creature with no such column, a column whose
+/// prerequisite the check cannot judge (`NotRead`) or no Spell4 row to give its cast time.
 fn way_of(
   tables tables: table_store.Tables,
   creature creature: Int,
 ) -> Result(Way, Nil) {
   use #(activation, column) <- result.try(first_column_of(tables:, creature:))
-  use <- bool.guard(when: column.prerequisite_id != 0, return: Error(Nil))
+  use <- bool.guard(
+    when: verdict_of(tables:, column:) != prerequisite.Passes,
+    return: Error(Nil),
+  )
   use cast_ms <- result.map(cast_ms_of(
     tables:,
     activation:,
@@ -1755,8 +1759,9 @@ fn use_or_press(
   }
 }
 
-/// The creature's activation and its first activate column that holds a spell; none for a
-/// creature with no activate spell.
+/// The creature's activation and its first activate column that holds a spell and is not one
+/// the server's check fails for a player under no cast (`verdict_of`); a column the check
+/// cannot judge is kept. None for a creature with no such column.
 pub fn first_column_of(
   tables tables: table_store.Tables,
   creature creature: Int,
@@ -1764,9 +1769,27 @@ pub fn first_column_of(
   use row <- result.try(creature2.get(tables:, id: Creature2Id(creature)))
   let activation = activate.creature_of(row:)
   use column <- result.map(
-    list.find(activation.columns, fn(column) { column.spell4_id != 0 }),
+    list.find(activation.columns, fn(column) {
+      column.spell4_id != 0
+      && verdict_of(tables:, column:) != prerequisite.Fails
+    }),
   )
   #(activation, column)
+}
+
+/// What the server's prerequisite check says of an activate column for a player under no cast
+/// and holding no state (`prerequisite.bare_subject`): a column with no prerequisite passes.
+fn verdict_of(
+  tables tables: table_store.Tables,
+  column column: activate.Column,
+) -> prerequisite.Verdict {
+  activate.column_verdict(
+    column:,
+    check: activate.checker(
+      activations: activate.activations(tables:),
+      subject: prerequisite.bare_subject(),
+    ),
+  )
 }
 
 /// The creature's activation and the Spell4 it casts: the first activate column that holds

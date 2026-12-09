@@ -1757,7 +1757,7 @@ fn event_taken(
       let event =
         objective_event.Killed(
           target: killed_unit(rules:, credit:, row:),
-          checklist_index: -1,
+          checklist_index: killed_index(facts:, credit:),
           difficulty: creature2.creature2_difficulty_id(row),
           hostile: killed_hostile(state:, rules:, credit:),
         )
@@ -1861,6 +1861,20 @@ fn killed_unit(
       creature2_id: credit.creature_id.value,
     ),
   )
+}
+
+/// The checklist index of the unit a kill's credit names, as the picture shows it (a dead
+/// creature stays in the picture): the bit a checklist objective sets for it. A unit the
+/// picture does not show, or shows as no creature, has none (-1), and a checklist counts no
+/// bit for it.
+fn killed_index(
+  facts facts: unit_facts.Facts,
+  credit credit: Credit,
+) -> Int {
+  case dict.get(facts.units, credit.unit_id) {
+    Ok(unit_facts.Creature(talkable:)) -> talkable.checklist_index
+    Ok(unit_facts.Object(..)) | Ok(unit_facts.AnotherPlayer) | Error(Nil) -> -1
+  }
 }
 
 /// Whether the unit a kill's credit names is Hostile to the player: its faction's level to the
