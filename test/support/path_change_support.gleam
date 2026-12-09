@@ -1,7 +1,9 @@
-//// What the tests of the path change share: the frames the client reads, and the character
-//// rule's step on a forwarded request at a clock and a place of the test's choosing. The
-//// frames of the unlock that the change shares (the Service Token's total, the facts, the
-//// outs a step settles and asks) are `path_unlock_support`'s.
+//// What the tests of the path change share: the frames the client reads, the character
+//// rule's step on a forwarded request at a clock and a place of the test's choosing, and the
+//// unit's side of the path copy: the gate each path has, a unit told a path, what it answers,
+//// a press by it and the hidden set it tells the map. The frames of the unlock that the change
+//// shares (the Service Token's total, the facts, the outs a step settles and asks) are
+//// `path_unlock_support`'s.
 
 import character/world_entry_support
 import genesis_prime/character/character.{type State}
@@ -17,16 +19,33 @@ import genesis_prime/data/message/path_current_episode
 import genesis_prime/data/message/path_episode_progress
 import genesis_prime/data/message/player_path.{PlayerPath}
 import genesis_prime/data/world/start_place.{type Place}
+import genesis_prime/platform/socket/exchange as connection_exchange
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/step/step.{type Now, Now}
 import genesis_prime/platform/store/store
 import genesis_prime/shared/player/path_log
+import genesis_prime/shared/quest/prerequisite.{type Prerequisite}
+import genesis_prime/shared/spell/spell_plan.{CastGate}
+import genesis_prime/shared/unit/copy
 import genesis_prime/shared/unit/unit_facts.{type Facts, Facts}
+import genesis_prime/unit/cast/state as cast_state
+import genesis_prime/unit/exchange
+import genesis_prime/unit/input as unit_input
+import genesis_prime/unit/message as unit_message
+import genesis_prime/unit/out as unit_out
+import genesis_prime/unit/rules.{type UnitRules}
+import genesis_prime/unit/spell/casting
+import genesis_prime/unit/state as unit_state
+import genesis_prime/unit/take as unit_take
+import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/set
+import root/unit_take_support
+import shared/quest/prerequisite_support
 import support/path_unlock_support as unlock_support
 import support/place_support
+import unit/cast/cast_support
 
 /// The clock of the tests' entries, in Unix milliseconds.
 pub fn entry_time() -> Int {
@@ -153,4 +172,115 @@ pub fn requested(
       facts: facts(in_combat:, place:),
     ),
   )
+}
+
+/// The id of the Prerequisite row that holds one condition, type 52 equal to `path`: 2965
+/// (Soldier, 0), 2968 (Settler, 1), 2966 (Scientist, 2) and 2967 (Explorer, 3), as the client's
+/// table has them (`Prerequisite.prerequisiteTypeId.52`).
+pub fn gate_row(path path: Int) -> Int {
+  let assert Ok(row) =
+    list.key_find([#(0, 2965), #(1, 2968), #(2, 2966), #(3, 2967)], path)
+    as "a path is 0 to 3"
+  row
+}
+
+/// The gate of `gate_row`: it passes for a player of `path` and fails for any other.
+pub fn gate_of(path path: Int) -> Prerequisite {
+  prerequisite_support.fixture_row(row: gate_row(path:))
+}
+
+/// The unit's taker's step on a message of its character.
+pub fn copy_taken(
+  unit unit: unit_state.State,
+  rules rules: UnitRules,
+  message message: unit_message.CharacterMessage,
+) -> #(unit_state.State, List(unit_out.Out)) {
+  unit_take.take(
+    state: unit,
+    rules:,
+    now: world_entry_support.now(),
+    input: unit_input.FromCharacter(message:),
+  )
+}
+
+/// The unit told `path` as the copy of `revision`, by the character it is attached to.
+pub fn told_path(
+  unit unit: unit_state.State,
+  rules rules: UnitRules,
+  revision revision: Int,
+  path path: Int,
+) -> #(unit_state.State, List(unit_out.Out)) {
+  copy_taken(
+    unit:,
+    rules:,
+    message: unit_message.Copy(
+      from: unit.character,
+      revision:,
+      change: copy.PathChanged(path:),
+      before: [],
+    ),
+  )
+}
+
+/// The kind and revision of each `Applied` the unit's outs answer the character with.
+pub fn applied_by(outs outs: List(unit_out.Out)) -> List(#(copy.Kind, Int)) {
+  list.filter_map(outs, fn(out) {
+    case out {
+      unit_out.ToCharacter(message: character_message.Applied(
+        kind:,
+        revision:,
+        ..,
+      )) -> Ok(#(kind, revision))
+      _ -> Error(Nil)
+    }
+  })
+}
+
+/// The results a press refuses with, for a spell that `gate` gates, when the unit presses it
+/// as the unit's own caster reads the player: its path and what it holds (`casting.caster_of`),
+/// in the cast rule's test caster otherwise. An allowed press refuses with none; a failed gate
+/// is 151.
+pub fn pressed_for(
+  unit unit: unit_state.State,
+  gate gate: Prerequisite,
+) -> List(Int) {
+  let held =
+    casting.caster_of(
+      tables: unit_take_support.the_rules().tables,
+      entered: unit,
+    )
+  let #(_, effects) =
+    cast_support.press_by(
+      plans: cast_support.plans_with(spell: cast_support.gated(
+        caster_cast: CastGate(prerequisite: gate),
+        target_cast: None,
+      )),
+      state: cast_state.new(),
+      caster: cast_state.Caster(
+        ..cast_support.caster(),
+        player: held.player,
+        checker: held.checker,
+      ),
+      bag: cast_support.gated_bag_index,
+      at: 1000,
+    )
+  cast_support.refusal_results(effects:)
+}
+
+/// The hidden set (the ids of the failed visibility prerequisites, in order) of each tell of it
+/// to the map among the unit's outs.
+pub fn told_hidden(outs outs: List(unit_out.Out)) -> List(List(Int)) {
+  list.filter_map(outs, fn(out) {
+    case out {
+      unit_out.TellMap(request: connection_exchange.AskGame(exchange.TellVisibilityChanged(
+        hidden:,
+        ..,
+      ))) ->
+        Ok(list.sort(
+          list.map(set.to_list(hidden), fn(each) { each.value }),
+          int.compare,
+        ))
+      _ -> Error(Nil)
+    }
+  })
 }

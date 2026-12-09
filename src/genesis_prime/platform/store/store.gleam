@@ -284,6 +284,13 @@ pub fn quest_columns(
   }
 }
 
+/// Whether a `ChangePath` with this `fee` is a paid change, which lowers the account's token
+/// total, and not a free one, which reads and changes no account row. The worker's statement,
+/// the answer the rule accepts and the frames written all follow this.
+pub fn path_change_paid(fee fee: Int) -> Bool {
+  fee > 0
+}
+
 /// The lua QuestState of an active quest.
 pub fn active_state_number(state state: ActiveState) -> Int {
   case state {

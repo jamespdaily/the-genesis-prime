@@ -23,19 +23,27 @@
 ////   `0x14049fd50`), and `!pathxp` adds to the column of the active path (`opcode.0x6bc`: the four
 ////   totals are in path order).
 
+import character/world_entry_support
 import genesis_prime/character/account_currency
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask
-import genesis_prime/character/character_rule.{type Out, type Rules, Ask}
+import genesis_prime/character/character_rule.{type Out, type Rules, Ask, Log}
 import genesis_prime/character/message as character_message
 import genesis_prime/character/path_window.{Change}
+import genesis_prime/data/message/disconnect_reason
 import genesis_prime/data/table/id.{PrerequisiteId, Quest2Id}
 import genesis_prime/data/table/prerequisite as prerequisite_table
 import genesis_prime/data/table/quest2
+import genesis_prime/platform/step/step.{LogWarning}
 import genesis_prime/platform/store/store
+import genesis_prime/shared/player/after_save
 import genesis_prime/shared/quest/prerequisite
+import genesis_prime/shared/unit/copy
+import genesis_prime/unit/message as unit_message
 import gleam/list
 import gleam/option.{type Option, None, Some}
+import map/map_support
+import root/unit_take_support
 import support/character_rule_driver_support as driver
 import support/character_tables
 import support/path_change_support as support
@@ -49,8 +57,35 @@ fn experience() -> store.PathExperience {
   store.PathExperience(soldier: 11, settler: 22, scientist: 33, explorer: 44)
 }
 
-/// A player of `path` holding the paths of `mask`, `tokens` Service Tokens (none: no token
-/// row) and `changed_at` as the time of its last change.
+/// The player's character as a player of `path` holding the paths of `mask`, `tokens` Service
+/// Tokens (none: no token row) and `changed_at` as the time of its last change.
+fn holding_of(
+  player player: driver.Player,
+  path path: Int,
+  mask mask: Int,
+  tokens tokens: Option(Int),
+  changed_at changed_at: Option(Int),
+) -> State {
+  State(
+    ..player.character,
+    loaded: store.Character(..player.character.loaded, path:),
+    unlocked_paths: mask,
+    path_changed_at: changed_at,
+    path_experience: experience(),
+    account_currencies: account_currency.from_held(case tokens {
+      Some(amount) -> [
+        store.HeldAccountCurrency(
+          account_currency_type_id: unlock_support.service_token,
+          amount:,
+        ),
+      ]
+      None -> []
+    }),
+  )
+}
+
+/// A medic of level 3 as a player of `path` holding the paths of `mask`, `tokens` Service
+/// Tokens (none: no token row) and `changed_at` as the time of its last change.
 fn holding(
   path path: Int,
   mask mask: Int,
@@ -58,25 +93,7 @@ fn holding(
   changed_at changed_at: Option(Int),
 ) -> #(State, Rules) {
   let #(player, rules) = driver.a_medic_at(level: 3)
-  #(
-    State(
-      ..player.character,
-      loaded: store.Character(..player.character.loaded, path:),
-      unlocked_paths: mask,
-      path_changed_at: changed_at,
-      path_experience: experience(),
-      account_currencies: account_currency.from_held(case tokens {
-        Some(amount) -> [
-          store.HeldAccountCurrency(
-            account_currency_type_id: unlock_support.service_token,
-            amount:,
-          ),
-        ]
-        None -> []
-      }),
-    ),
-    rules,
-  )
+  #(holding_of(player:, path:, mask:, tokens:, changed_at:), rules)
 }
 
 fn change_request(
@@ -272,7 +289,7 @@ fn a_paid_change_asks_then_writes_the_frames_in_order() -> Nil {
     as "the tokens change only at the answer"
   // The saved answer: 0x06B3(0), the new total, the 0x06BC of the new path, then the path log.
   let #(saved, outs) =
-    unlock_support.answered(
+    unlock_support.answered_and_applied(
       state: asking,
       rules:,
       answer: store.CurrencySet(amount: 90),
@@ -345,7 +362,11 @@ fn a_free_change_asks_with_no_fee_and_writes_no_total() -> Nil {
     assert unlock_support.settled(outs:) == []
       as "nothing settles the intent before the answer"
     let #(saved, outs) =
-      unlock_support.answered(state: asking, rules:, answer: store.ItemsSaved)
+      unlock_support.answered_and_applied(
+        state: asking,
+        rules:,
+        answer: store.ItemsSaved,
+      )
     assert unlock_support.settled(outs:)
       == [
         #(
@@ -377,33 +398,46 @@ fn a_free_change_asks_with_no_fee_and_writes_no_total() -> Nil {
   })
 }
 
-/// A store answer that saved nothing, or a refusal of the database, ends the connection with
-/// the path, the time and the tokens kept.
+/// A store answer that saved nothing, a refusal of the database, or an answer of the other kind
+/// than the change asked for ends the connection with the path, the time and the tokens kept and
+/// tells the unit nothing. A free change (fee 0) saves its items only, and a paid change saves the
+/// account's currency as well (`CurrencySet`), so the answer of one is not the answer of the other.
 fn an_unsaved_change_ends_the_connection_with_the_state_kept() -> Nil {
+  let entry = support.entry_time()
+  let paid_at = Some(entry - 1_000_000)
   list.each(
     [
       #(
+        None,
+        False,
         store.ItemsNotSaved,
         "the held state or the login was not the saved one",
       ),
       #(
+        None,
+        False,
         store.SaveRefused(constraint: "c"),
         "a check of the database refused the value",
       ),
+      #(
+        None,
+        False,
+        store.CurrencySet(amount: 100),
+        "a free change, answered with a total",
+      ),
+      #(
+        paid_at,
+        True,
+        store.ItemsSaved,
+        "a paid change, answered with items only",
+      ),
     ],
     fn(row) {
-      let #(answer, why) = row
+      let #(changed_at, pays, answer, why) = row
       let #(state, rules) =
-        holding(path: 3, mask: 0b1101, tokens: Some(100), changed_at: None)
+        holding(path: 3, mask: 0b1101, tokens: Some(100), changed_at:)
       let #(asking, _) =
-        requested(
-          state:,
-          rules:,
-          seq: 1,
-          path: 2,
-          pays: False,
-          in_combat: False,
-        )
+        requested(state:, rules:, seq: 1, path: 2, pays:, in_combat: False)
       let #(after, outs) =
         unlock_support.answered(state: asking, rules:, answer:)
       assert driver.ends(outs:) as { why <> ": the connection ends" }
@@ -411,6 +445,8 @@ fn an_unsaved_change_ends_the_connection_with_the_state_kept() -> Nil {
         as { why <> ": no frame settles the intent" }
       assert driver.link_frames(outs:) == []
         as { why <> ": nothing is written" }
+      assert unlock_support.copies_sent(outs:) == []
+        as { why <> ": the unit is told nothing" }
       assert_unchanged(after:, before: state, why:)
     },
   )
@@ -428,7 +464,11 @@ fn two_requests_are_each_decided_on_their_own() -> Nil {
   let #(asking, _) =
     requested(state:, rules:, seq: 1, path: 2, pays: False, in_combat: False)
   let #(saved, _) =
-    unlock_support.answered(state: asking, rules:, answer: store.ItemsSaved)
+    unlock_support.answered_and_applied(
+      state: asking,
+      rules:,
+      answer: store.ItemsSaved,
+    )
   assert saved.loaded.path == 2
   let #(again, outs) =
     requested(
@@ -507,7 +547,11 @@ fn two_requests_are_each_decided_on_their_own() -> Nil {
   assert unlock_support.asked(outs:) != []
     as "the second request met no fight, whatever the first met"
   let #(saved, _) =
-    unlock_support.answered(state: asking, rules:, answer: store.ItemsSaved)
+    unlock_support.answered_and_applied(
+      state: asking,
+      rules:,
+      answer: store.ItemsSaved,
+    )
   let #(_, outs) =
     requested(
       state: saved,
@@ -520,6 +564,101 @@ fn two_requests_are_each_decided_on_their_own() -> Nil {
   assert unlock_support.settled(outs:)
     == [#(3, [support.result_frame(result: 0x3F)])]
     as "the third request met a fight, and the combat comes before the same path"
+}
+
+/// The player's character holding path 3, the paths 0, 2 and 3, 100 tokens and no change yet, and
+/// the change to path 2 the store saved: the character after its answer, the outs of it and the
+/// unit as it was.
+fn saved_change_to_the_scientist() -> #(State, List(Out), driver.Player, Rules) {
+  let #(player, rules) = driver.a_medic_at(level: 3)
+  let state =
+    holding_of(
+      player:,
+      path: 3,
+      mask: 0b1101,
+      tokens: Some(100),
+      changed_at: None,
+    )
+  let #(asking, _) =
+    requested(state:, rules:, seq: 1, path: 2, pays: False, in_combat: False)
+  let #(saved, outs) =
+    unlock_support.answered(state: asking, rules:, answer: store.ItemsSaved)
+  #(saved, outs, player, rules)
+}
+
+pub fn a_cast_after_a_path_change_is_decided_against_the_new_path_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(saved, outs, player, rules) = saved_change_to_the_scientist()
+  let gate = support.gate_of(path: 2)
+  assert support.pressed_for(unit: player.unit, gate:) == [151]
+    as "before the change the unit holds the path it entered on (3), which fails the path 2 gate"
+  // The answer sends the unit the new path and holds the frames until the unit has taken it.
+  assert unlock_support.settled(outs:) == []
+    as "the frames wait for the unit, so the client's next frame cannot reach a unit on the old path"
+  let assert [
+    unit_message.Copy(revision: 1, change: copy.PathChanged(path: 2), ..) as message,
+  ] = unlock_support.copies_sent(outs:)
+    as "one copy of the new path, the first of its kind"
+  let #(unit, unit_outs) =
+    support.copy_taken(
+      unit: player.unit,
+      rules: unit_take_support.the_rules(),
+      message:,
+    )
+  assert support.applied_by(outs: unit_outs) == [#(copy.PathKind, 1)]
+    as "the unit answers the copy with Applied"
+  assert support.pressed_for(unit:, gate:) == []
+    as "a press after the copy is decided against the new path"
+  // The character releases the frames at the unit's Applied, and not before.
+  let #(_, released) = driver.applied_each(state: saved, rules:, outs:)
+  let assert [#(1, [first, ..])] = unlock_support.settled(outs: released)
+    as "the intent settles at Applied, with the frames of the change"
+  assert first == support.result_frame(result: 0)
+}
+
+pub fn a_unit_that_ends_before_the_path_copy_leaves_the_saved_path_for_the_next_login_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(saved, outs, _, rules) = saved_change_to_the_scientist()
+  assert unlock_support.settled(outs:) == []
+    as "the frames wait for the copy's Applied"
+  assert list.length(unlock_support.copies_sent(outs:)) == 1
+    as "the copy is sent"
+  assert saved.loaded.path == 2 as "the character holds the saved path"
+  // The unit ends before it takes the copy: the character saves its place and leaves. The frames
+  // are not released, and the copy is not settled by anything but the next login loading the path.
+  let #(lost, lost_outs) =
+    driver.steps(state: saved, rules:, messages: [
+      character_message.UnitLost(from: saved.unit),
+    ])
+  assert unlock_support.settled(outs: lost_outs) == []
+    as "a lost unit settles nothing"
+  let assert [Log(level: LogWarning, ..), Ask(request: store.Move(..), kind:)] =
+    lost_outs
+    as "a warning, then the place is saved"
+  assert kind
+    == character_ask.SavingPlace(
+      then: after_save.Leaving(notice: Some(disconnect_reason.LostUserServer)),
+    )
+  assert lost.loaded.path == 2 as "the path stays the saved one"
+  // The other recovery: a new unit attaches, made with the revisions the character sent, and the
+  // barrier releases what it held (`barrier.reattached`), not a login.
+  let #(_, attached_outs) =
+    character_rule.attached(
+      state: State(..saved, unit: map_support.address(number: 100)),
+    )
+  assert list.map(unlock_support.settled(outs: attached_outs), fn(one) { one.0 })
+    == [1]
+    as "a new unit attached releases the held intent"
+  // The next login, from the character the rule holds: that the store saved it is the proof of
+  // `game_connection_path_change_store_test`. The unit starts on the saved path, at the
+  // revision it starts every copy at.
+  let #(_, next) =
+    world_entry_support.entry(
+      tables: character_tables.shared(),
+      character: saved.loaded,
+    )
+  assert next.copies.path == 2 as "the next login loads the saved path"
+  assert next.copies.revisions.path == 0
 }
 
 /// The Explorer quest the tables put behind a path: Quest2 4645, whose Prerequisite 2967 holds one
@@ -536,7 +675,11 @@ fn changed_to(state state: State, rules rules: Rules, path path: Int) -> State {
   let #(asking, _) =
     requested(state:, rules:, seq: 1, path:, pays: False, in_combat: False)
   let #(saved, _) =
-    unlock_support.answered(state: asking, rules:, answer: store.ItemsSaved)
+    unlock_support.answered_and_applied(
+      state: asking,
+      rules:,
+      answer: store.ItemsSaved,
+    )
   assert saved.loaded.path == path as "the change was saved"
   saved
 }

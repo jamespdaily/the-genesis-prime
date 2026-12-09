@@ -137,12 +137,13 @@ pub fn a_changed_path_is_listed_loaded_and_sent_with_its_cooldown_by_the_next_lo
   let answer = store_support.through_the_store(stored:, request: Items(ask))
   assert answer == ForItems(CurrencySet(amount: 90))
     as "the store saves the change and the total after the fee 10"
-  let #(after, outs) =
+  let #(answered, outs) =
     learning.answered(
       state: asking,
       rules:,
       outcome: character_ask.Answered(answer:),
     )
+  let #(after, outs) = support.applied(state: answered, rules:, outs:)
   assert support.settled(outs:)
     == [
       #(1, [
