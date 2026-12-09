@@ -881,25 +881,6 @@ fn period_of(route route: creature_route.Route) -> Float {
   period
 }
 
-/// The scan of a route's places from its time 0 for its period and `extra_ms` more, every 100 ms.
-fn scan_of(
-  route route: creature_route.Route,
-  extra_ms extra_ms: Int,
-) -> creature_watch.Scan {
-  scan_over(
-    place_at: fn(elapsed_ms) { creature_route.drawn_at(route:, elapsed_ms:) },
-    until_ms: float.round(period_of(route:)) + extra_ms,
-  )
-}
-
-/// The scan of a walk's places from 0 to `until_ms` every 100 ms.
-fn scan_over(
-  place_at place_at: fn(Int) -> creature_route.Vector,
-  until_ms until_ms: Int,
-) -> creature_watch.Scan {
-  creature_watch.scan(place_at:, from_ms: 0, until_ms:, step_ms:)
-}
-
 /// A walk straight along x at `rate` units a second that jumps `jump` units further at `jump_at` ms.
 fn straight(
   rate rate: Float,
@@ -939,32 +920,63 @@ fn trip(
   }
 }
 
+/// A walk to scan: its places by the milliseconds since its start, and the time its scan runs to.
+type Walked {
+  Walked(place_at: fn(Int) -> creature_route.Vector, until_ms: Int)
+}
+
+/// A row of what a scan of a walk finds. `source` says where the expected step comes from; `join`, for a loop, is the
+/// distance of its first and last travelled nodes, with which the step over the lap's end agrees to within a step's
+/// travel.
 type ScanRow {
   ScanRow(
     name: String,
-    scan: creature_watch.Scan,
+    walk: Walked,
+    reading: walk_scan.Reading,
     verdict: Verdict,
     step: #(Float, Float),
     from_ms: Option(Int),
-    retrace: #(Float, Float),
+    retrace: Option(#(Float, Float)),
+    join: Option(Float),
+    source: String,
   )
 }
 
-/// Each row's scan holds the step and the gap it is written with, and the check's verdict of it is the row's.
-fn assert_scan_rows(
-  rows rows: List(ScanRow),
-  verdict_of verdict_of: fn(creature_watch.Scan, Float) -> Verdict,
-) -> Nil {
+/// The most a step over a loop's lap end is from the loop's join: a step's travel at the speed 2.5 of the spawns of
+/// Creature2 24054 (0.25 units in 100 ms) with the curve's excess over it, which the biggest step of spline 6705
+/// (a join of 0.04, so a step inside the lap) shows at up to 0.29.
+const join_slack = 0.29
+
+/// The time the last place of a scan from 0 to `until_ms` is at: the scan takes whole steps up to the first at or after
+/// `until_ms`.
+fn scanned_until(until_ms until_ms: Int) -> Int {
+  { until_ms + step_ms - 1 } / step_ms * step_ms
+}
+
+/// Each row's scan holds the step and the gap it is written with, its verdict is the row's, and a loop over the same
+/// places written apart from `walk_scan` (`route_support.biggest_step`) finds the same biggest step.
+fn assert_scan_rows(rows rows: List(ScanRow)) -> Nil {
   list.each(rows, fn(row) {
-    let scan = row.scan
+    let scan =
+      walk_scan.scan(
+        place_at: row.walk.place_at,
+        from_ms: 0,
+        until_ms: row.walk.until_ms,
+        step_ms:,
+        reading: row.reading,
+      )
     assert scan.step_ms == step_ms as { row.name <> ": the scan's step" }
-    assert verdict_of(scan, walks.striker_speed) == row.verdict
+    assert walk_scan.verdict(margin: walk_scan.margin(
+        scan:,
+        speed: walks.striker_speed,
+      ))
+      == row.verdict
       as {
         row.name
         <> ": the verdict, of a biggest step "
         <> float.to_string(scan.step.size)
         <> " and a retrace gap "
-        <> float.to_string(scan.retrace_gap)
+        <> string.inspect(scan.retrace_gap)
       }
     assert scan.step.size >=. row.step.0 && scan.step.size <=. row.step.1
       as {
@@ -975,7 +987,40 @@ fn assert_scan_rows(
         <> float.to_string(row.step.0)
         <> " and "
         <> float.to_string(row.step.1)
+        <> " ("
+        <> row.source
+        <> ")"
       }
+    let independent =
+      route_support.biggest_step(
+        place_at: row.walk.place_at,
+        step_ms:,
+        until_ms: scanned_until(until_ms: row.walk.until_ms),
+      )
+    assert place_support.near(left: scan.step.size, right: independent)
+      as {
+        row.name
+        <> ": a loop over the same places finds a biggest step of "
+        <> float.to_string(independent)
+        <> ", the scan "
+        <> float.to_string(scan.step.size)
+      }
+    case row.join {
+      Some(join) -> {
+        assert float.absolute_value(scan.step.size -. join) <=. join_slack
+          as {
+            row.name
+            <> ": the step over the lap's end "
+            <> float.to_string(scan.step.size)
+            <> " is within "
+            <> float.to_string(join_slack)
+            <> " of the join "
+            <> float.to_string(join)
+          }
+        Nil
+      }
+      None -> Nil
+    }
     case row.from_ms {
       Some(from_ms) -> {
         assert scan.step.from_ms == from_ms
@@ -989,17 +1034,26 @@ fn assert_scan_rows(
       }
       None -> Nil
     }
-    assert scan.retrace_gap >=. row.retrace.0
-      && scan.retrace_gap <=. row.retrace.1
-      as {
-        row.name
-        <> ": the retrace gap "
-        <> float.to_string(scan.retrace_gap)
-        <> " is between "
-        <> float.to_string(row.retrace.0)
-        <> " and "
-        <> float.to_string(row.retrace.1)
+    case row.retrace, scan.retrace_gap {
+      None, None -> Nil
+      Some(#(least, most)), Some(retrace_gap) -> {
+        assert retrace_gap >=. least && retrace_gap <=. most
+          as {
+            row.name
+            <> ": the retrace gap "
+            <> float.to_string(retrace_gap)
+            <> " is between "
+            <> float.to_string(least)
+            <> " and "
+            <> float.to_string(most)
+          }
+        Nil
       }
+      None, Some(_) | Some(_), None ->
+        panic as {
+          row.name <> ": a loop's scan has no retrace gap, a trip's has one"
+        }
+    }
   })
 }
 
@@ -1039,13 +1093,11 @@ fn striker_walks(
   )
 }
 
-/// Each row's watch gives the row's verdict, and its line starts with `prefix`, holds the row's words and none of
-/// its absent ones.
+/// Each row's line starts with `prefix`, names the row's verdict, holds the row's words and none of its absent ones.
 fn assert_line_rows(
   rows rows: List(LineRow),
   prefix prefix: String,
-  verdict_of verdict_of: fn(creature_watch.Watch) -> Verdict,
-  line_of line_of: fn(creature_watch.Watch, creature_book.Book) -> String,
+  check check: creature_watch.RouteCheck,
 ) -> Nil {
   let routes = walks.fixture_routes()
   list.each(rows, fn(row) {
@@ -1054,10 +1106,12 @@ fn assert_line_rows(
       None -> creature_book.new()
     }
     let watch = striker_walks(routes:, creatures:, kind_5s: row.kind_5s)
-    assert verdict_of(watch) == row.verdict as { row.name <> ": the verdict" }
-    let line = line_of(watch, creatures)
+    let line = creature_watch.route_line(watch:, creatures:, check:)
     assert string.starts_with(line, prefix)
       as { row.name <> ": the line starts with " <> prefix <> ": " <> line }
+    let verdict_words = "): " <> cast_checks.word(verdict: row.verdict) <> ". "
+    assert string.contains(line, verdict_words)
+      as { row.name <> ": the verdict is " <> verdict_words <> ": " <> line }
     list.each(row.words, fn(word) {
       assert string.contains(line, word)
         as { row.name <> ": the line holds \"" <> word <> "\": " <> line }
@@ -1070,10 +1124,12 @@ fn assert_line_rows(
 }
 
 /// The rows both checks share: what each says when it scanned no route of Creature2 24054, by the kind 5s of
-/// the modes the other check judges, of another walk mode, with no route, and of a unit held as another creature.
+/// the modes the other check judges (`others` says why they are not judged here), of another walk mode, with no
+/// route, and of a unit held as another creature.
 fn unscanned_rows(
   nothing nothing: String,
   other_check other_check: #(Int, Int),
+  others others: String,
 ) -> List(LineRow) {
   let never = "The bot was never shown Creature2 24054 (the Scrab Striker)."
   let shown = Some(creature_watch.scrab_striker)
@@ -1103,8 +1159,8 @@ fn unscanned_rows(
       held_as: shown,
       kind_5s: [other_check, other_check],
       verdict: NotSeen,
-      words: ["): NOT SEEN. ", "kind 5s read: 2."],
-      absent: ["Not judged", "): PASS", "): FAIL"],
+      words: ["): NOT SEEN. ", "kind 5s read: 2.", others],
+      absent: ["): PASS", "): FAIL"],
     ),
     LineRow(
       name: "a kind 5 of a walk mode no check judges (mode 4)",
@@ -1141,107 +1197,140 @@ fn unscanned_rows(
   ]
 }
 
+/// The route of one of Creature2 24054's splines, walked in `mode`, scanned from its time 0 for its period and
+/// `extra_ms` more.
+fn route_walked(
+  spline_id spline_id: Int,
+  mode mode: Int,
+  extra_ms extra_ms: Int,
+) -> Walked {
+  let route = striker_route(routes: walks.fixture_routes(), spline_id:, mode:)
+  Walked(
+    place_at: fn(elapsed_ms) { creature_route.drawn_at(route:, elapsed_ms:) },
+    until_ms: float.round(period_of(route:)) + extra_ms,
+  )
+}
+
 pub fn a_loop_walked_one_lap_with_no_step_over_speed_times_step_plus_0_5_passes_check_3_test() -> Nil {
   use <- owned_test.run(60_000)
-  let routes = walks.fixture_routes()
   let lap_of = fn(spline_id) {
-    scan_of(
-      route: striker_route(routes:, spline_id:, mode: 2),
-      extra_ms: step_ms,
-    )
+    route_walked(spline_id:, mode: 2, extra_ms: step_ms)
   }
   // The step over the lap's end begins at the last whole 100 ms of the lap.
   let lap_end = fn(spline_id) {
-    float.truncate(
-      period_of(route: striker_route(routes:, spline_id:, mode: 2)),
-    )
-    / step_ms
-    * step_ms
+    { lap_of(spline_id).until_ms - step_ms } / step_ms * step_ms
   }
-  assert_scan_rows(
-    rows: [
-      ScanRow(
-        name: "real 6705 (a join of 0.04) as mode 2",
-        scan: lap_of(6705),
-        verdict: Pass,
-        step: #(0.27, 0.29),
-        from_ms: None,
-        retrace: #(0.0, 1000.0),
-      ),
-      ScanRow(
-        name: "real 6707 (a join of 0.31) as mode 2",
-        scan: lap_of(6707),
-        verdict: Pass,
-        step: #(0.44, 0.47),
-        from_ms: Some(lap_end(6707)),
-        retrace: #(0.0, 1000.0),
-      ),
-      ScanRow(
-        name: "real 6708 (a join of 56.48) sent as mode 2",
-        scan: lap_of(6708),
-        verdict: Fail,
-        step: #(56.38, 56.58),
-        from_ms: Some(lap_end(6708)),
-        retrace: #(0.0, 1000.0),
-      ),
-      ScanRow(
-        name: "a walk at the speed with no jump",
-        scan: scan_over(place_at: straight(2.5, 5000, 0.0), until_ms: 10_100),
-        verdict: Pass,
-        step: #(0.249, 0.251),
-        from_ms: None,
-        retrace: #(0.0, 1000.0),
-      ),
-      ScanRow(
-        name: "a jump of 0.49 beyond the speed's step",
-        scan: scan_over(place_at: straight(2.5, 5000, 0.49), until_ms: 10_100),
-        verdict: Pass,
-        step: #(0.73, 0.75),
-        from_ms: Some(4900),
-        retrace: #(0.0, 1000.0),
-      ),
-      ScanRow(
-        name: "a jump of 0.51 beyond the speed's step",
-        scan: scan_over(place_at: straight(2.5, 5000, 0.51), until_ms: 10_100),
-        verdict: Fail,
-        step: #(0.75, 0.77),
-        from_ms: Some(4900),
-        retrace: #(0.0, 1000.0),
-      ),
-      ScanRow(
-        name: "a jump only in the last step",
-        scan: scan_over(place_at: straight(2.5, 10_100, 5.0), until_ms: 10_100),
-        verdict: Fail,
-        step: #(5.2, 5.3),
-        from_ms: Some(10_000),
-        retrace: #(0.0, 1000.0),
-      ),
-      ScanRow(
-        name: "a jump only in the last step, the scan's end inside it",
-        scan: scan_over(place_at: straight(2.5, 10_100, 5.0), until_ms: 10_050),
-        verdict: Fail,
-        step: #(5.2, 5.3),
-        from_ms: Some(10_000),
-        retrace: #(0.0, 1000.0),
-      ),
-      ScanRow(
-        name: "2.0 units in 100 ms at a speed of 2.5",
-        scan: scan_over(
-          place_at: straight(20.0, 100_000, 0.0),
-          until_ms: 10_100,
-        ),
-        verdict: Fail,
-        step: #(1.99, 2.01),
-        from_ms: None,
-        retrace: #(0.0, 1000.0),
-      ),
-    ],
-    verdict_of: fn(scan, speed) { creature_watch.lap_judged(scan:, speed:) },
-  )
+  let on_the_spot =
+    "a straight walk at 2.5 units a second travels 0.25 in 100 ms"
+  assert_scan_rows(rows: [
+    ScanRow(
+      name: "real 6705 (a join of 0.04) as mode 2",
+      walk: lap_of(6705),
+      reading: walk_scan.Steps,
+      verdict: Pass,
+      step: #(0.27, 0.29),
+      from_ms: None,
+      retrace: None,
+      join: Some(0.04),
+      source: "the speed's travel in a step, 0.25, with the curve's excess; the join of the first and last travelled nodes, 0.04, is the root comment of Spline2 6705",
+    ),
+    ScanRow(
+      name: "real 6707 (a join of 0.31) as mode 2",
+      walk: lap_of(6707),
+      reading: walk_scan.Steps,
+      verdict: Pass,
+      step: #(0.44, 0.47),
+      from_ms: Some(lap_end(6707)),
+      retrace: None,
+      join: Some(0.31),
+      source: "the join of the first and last travelled nodes, 0.31 (the root comment of Spline2 6707), with part of the 0.25 travelled in the step",
+    ),
+    ScanRow(
+      name: "real 6708 (a join of 56.48) sent as mode 2",
+      walk: lap_of(6708),
+      reading: walk_scan.Steps,
+      verdict: Fail,
+      step: #(56.38, 56.58),
+      from_ms: Some(lap_end(6708)),
+      retrace: None,
+      join: Some(56.48),
+      source: "the join of the first and last travelled nodes, 56.48 (the root comment of Spline2 6708), with part of the 0.25 travelled in the step",
+    ),
+    ScanRow(
+      name: "a walk at the speed with no jump",
+      walk: Walked(place_at: straight(2.5, 5000, 0.0), until_ms: 10_100),
+      reading: walk_scan.Steps,
+      verdict: Pass,
+      step: #(0.249, 0.251),
+      from_ms: None,
+      retrace: None,
+      join: None,
+      source: on_the_spot,
+    ),
+    ScanRow(
+      name: "a jump of 0.49 beyond the speed's step",
+      walk: Walked(place_at: straight(2.5, 5000, 0.49), until_ms: 10_100),
+      reading: walk_scan.Steps,
+      verdict: Pass,
+      step: #(0.73, 0.75),
+      from_ms: Some(4900),
+      retrace: None,
+      join: None,
+      source: on_the_spot <> ", and the walk jumps 0.49 more at 5000 ms",
+    ),
+    ScanRow(
+      name: "a jump of 0.51 beyond the speed's step",
+      walk: Walked(place_at: straight(2.5, 5000, 0.51), until_ms: 10_100),
+      reading: walk_scan.Steps,
+      verdict: Fail,
+      step: #(0.75, 0.77),
+      from_ms: Some(4900),
+      retrace: None,
+      join: None,
+      source: on_the_spot <> ", and the walk jumps 0.51 more at 5000 ms",
+    ),
+    ScanRow(
+      name: "a jump only in the last step",
+      walk: Walked(place_at: straight(2.5, 10_100, 5.0), until_ms: 10_100),
+      reading: walk_scan.Steps,
+      verdict: Fail,
+      step: #(5.2, 5.3),
+      from_ms: Some(10_000),
+      retrace: None,
+      join: None,
+      source: on_the_spot <> ", and the walk jumps 5 more at 10100 ms",
+    ),
+    ScanRow(
+      name: "a jump only in the last step, the scan's end inside it",
+      walk: Walked(place_at: straight(2.5, 10_100, 5.0), until_ms: 10_050),
+      reading: walk_scan.Steps,
+      verdict: Fail,
+      step: #(5.2, 5.3),
+      from_ms: Some(10_000),
+      retrace: None,
+      join: None,
+      source: on_the_spot <> ", and the walk jumps 5 more at 10100 ms",
+    ),
+    ScanRow(
+      name: "2.0 units in 100 ms at a speed of 2.5",
+      walk: Walked(place_at: straight(20.0, 100_000, 0.0), until_ms: 10_100),
+      reading: walk_scan.Steps,
+      verdict: Fail,
+      step: #(1.99, 2.01),
+      from_ms: None,
+      retrace: None,
+      join: None,
+      source: "a straight walk at 20 units a second travels 2.0 in 100 ms",
+    ),
+  ])
   // The bot's own scan of the same routes, through the kind 5s it is sent.
   assert_line_rows(
     rows: list.append(
-      unscanned_rows(nothing: "No loop route of", other_check: #(6708, 1)),
+      unscanned_rows(
+        nothing: "No loop route of",
+        other_check: #(6708, 1),
+        others: " Not judged (kind 5s): 2 of walk mode 1, which check 4 judges.",
+      ),
       [
         LineRow(
           name: "6705 as mode 2",
@@ -1312,86 +1401,101 @@ pub fn a_loop_walked_one_lap_with_no_step_over_speed_times_step_plus_0_5_passes_
       ],
     ),
     prefix: "check 3 (a loop's next lap begins at its first point with no jump): ",
-    verdict_of: fn(watch) { creature_watch.lap_verdict(watch:) },
-    line_of: fn(watch, creatures) {
-      creature_watch.lap_line(watch:, creatures:)
-    },
+    check: creature_watch.LoopClosesItsLap,
   )
 }
 
 pub fn a_back_and_forth_walk_retraces_the_same_line_and_does_not_jump_and_passes_check_4_test() -> Nil {
   use <- owned_test.run(60_000)
-  let routes = walks.fixture_routes()
-  let trip_of = fn(spline_id) {
-    scan_of(route: striker_route(routes:, spline_id:, mode: 1), extra_ms: 0)
-  }
-  assert_scan_rows(
-    rows: [
-      ScanRow(
-        name: "real 6708 as mode 1",
-        scan: trip_of(6708),
-        verdict: Pass,
-        step: #(0.26, 0.28),
-        from_ms: None,
-        retrace: #(0.0, 0.005),
-      ),
-      ScanRow(
-        name: "real 6706 as mode 1",
-        scan: trip_of(6706),
-        verdict: Pass,
-        step: #(0.27, 0.29),
-        from_ms: None,
-        retrace: #(0.0, 0.005),
-      ),
-      ScanRow(
-        name: "a trip with no fault",
-        scan: scan_over(place_at: trip(0, 0.0, 0.0), until_ms: 20_000),
-        verdict: Pass,
-        step: #(0.249, 0.251),
-        from_ms: None,
-        retrace: #(0.0, 0.001),
-      ),
-      ScanRow(
-        name: "a jump of 5 units back at the turn",
-        scan: scan_over(place_at: trip(0, -5.0, 0.0), until_ms: 20_000),
-        verdict: Fail,
-        step: #(5.2, 5.3),
-        from_ms: Some(10_000),
-        retrace: #(4.99, 5.01),
-      ),
-      ScanRow(
-        name: "a hold of 2 s at the turn, which no step shows",
-        scan: scan_over(place_at: trip(2000, 0.0, 0.0), until_ms: 20_000),
-        verdict: Fail,
-        step: #(0.249, 0.251),
-        from_ms: None,
-        retrace: #(4.99, 5.01),
-      ),
-      ScanRow(
-        name: "a way back that drifts 0.49 units",
-        scan: scan_over(place_at: trip(0, 0.0, 0.49), until_ms: 20_000),
-        verdict: Pass,
-        step: #(0.25, 0.26),
-        from_ms: None,
-        retrace: #(0.489, 0.491),
-      ),
-      ScanRow(
-        name: "a way back that drifts 0.51 units",
-        scan: scan_over(place_at: trip(0, 0.0, 0.51), until_ms: 20_000),
-        verdict: Fail,
-        step: #(0.25, 0.26),
-        from_ms: None,
-        retrace: #(0.509, 0.511),
-      ),
-    ],
-    verdict_of: fn(scan, speed) { creature_watch.trip_judged(scan:, speed:) },
-  )
+  let trip_of = fn(spline_id) { route_walked(spline_id:, mode: 1, extra_ms: 0) }
+  let on_the_spot = "a trip at 2.5 units a second travels 0.25 in 100 ms"
+  assert_scan_rows(rows: [
+    ScanRow(
+      name: "real 6708 as mode 1",
+      walk: trip_of(6708),
+      reading: walk_scan.StepsAndRetrace,
+      verdict: Pass,
+      step: #(0.26, 0.28),
+      from_ms: None,
+      retrace: Some(#(0.0, 0.005)),
+      join: None,
+      source: "the speed's travel in a step, 0.25, with the curve's excess (6705's steps show up to 0.29); the way back is the mirror of the way out, which the route code draws",
+    ),
+    ScanRow(
+      name: "real 6706 as mode 1",
+      walk: trip_of(6706),
+      reading: walk_scan.StepsAndRetrace,
+      verdict: Pass,
+      step: #(0.27, 0.29),
+      from_ms: None,
+      retrace: Some(#(0.0, 0.005)),
+      join: None,
+      source: "the speed's travel in a step, 0.25, with the curve's excess (6705's steps show up to 0.29); the way back is the mirror of the way out, which the route code draws",
+    ),
+    ScanRow(
+      name: "a trip with no fault",
+      walk: Walked(place_at: trip(0, 0.0, 0.0), until_ms: 20_000),
+      reading: walk_scan.StepsAndRetrace,
+      verdict: Pass,
+      step: #(0.249, 0.251),
+      from_ms: None,
+      retrace: Some(#(0.0, 0.001)),
+      join: None,
+      source: on_the_spot,
+    ),
+    ScanRow(
+      name: "a jump of 5 units back at the turn",
+      walk: Walked(place_at: trip(0, -5.0, 0.0), until_ms: 20_000),
+      reading: walk_scan.StepsAndRetrace,
+      verdict: Fail,
+      step: #(5.2, 5.3),
+      from_ms: Some(10_000),
+      retrace: Some(#(4.99, 5.01)),
+      join: None,
+      source: on_the_spot <> ", and the way back is 5 behind its mirror",
+    ),
+    ScanRow(
+      name: "a hold of 2 s at the turn, which no step shows",
+      walk: Walked(place_at: trip(2000, 0.0, 0.0), until_ms: 20_000),
+      reading: walk_scan.StepsAndRetrace,
+      verdict: Fail,
+      step: #(0.249, 0.251),
+      from_ms: None,
+      retrace: Some(#(4.99, 5.01)),
+      join: None,
+      source: on_the_spot
+        <> ", and the unit holds 2000 ms, 5 units of travel, at the turn",
+    ),
+    ScanRow(
+      name: "a way back that drifts 0.49 units",
+      walk: Walked(place_at: trip(0, 0.0, 0.49), until_ms: 20_000),
+      reading: walk_scan.StepsAndRetrace,
+      verdict: Pass,
+      step: #(0.249, 0.26),
+      from_ms: None,
+      retrace: Some(#(0.489, 0.491)),
+      join: None,
+      source: on_the_spot <> ", and the way back drifts 0.49 by its end",
+    ),
+    ScanRow(
+      name: "a way back that drifts 0.51 units",
+      walk: Walked(place_at: trip(0, 0.0, 0.51), until_ms: 20_000),
+      reading: walk_scan.StepsAndRetrace,
+      verdict: Fail,
+      step: #(0.249, 0.26),
+      from_ms: None,
+      retrace: Some(#(0.509, 0.511)),
+      join: None,
+      source: on_the_spot <> ", and the way back drifts 0.51 by its end",
+    ),
+  ])
   assert_line_rows(
     rows: list.append(
-      unscanned_rows(nothing: "No back-and-forth route of", other_check: #(
-        6705,
-        2,
-      )),
+      unscanned_rows(
+        nothing: "No back-and-forth route of",
+        other_check: #(6705, 2),
+        others: " Not judged (kind 5s): 2 of walk mode 2 or 5, which check 3 judges.",
+      ),
       [
         LineRow(
           name: "6708 as mode 1",
@@ -1424,16 +1528,17 @@ pub fn a_back_and_forth_walk_retraces_the_same_line_and_does_not_jump_and_passes
           held_as: Some(creature_watch.scrab_striker),
           kind_5s: [#(6708, 2), #(6705, 5)],
           verdict: NotSeen,
-          words: ["): NOT SEEN. ", "kind 5s read: 2."],
-          absent: ["Not judged"],
+          words: [
+            "): NOT SEEN. ",
+            "kind 5s read: 2.",
+            " Not judged (kind 5s): 2 of walk mode 2 or 5, which check 3 judges.",
+          ],
+          absent: [],
         ),
       ],
     ),
     prefix: "check 4 (a back-and-forth walk goes to one end, turns and comes back on the same line with no jump): ",
-    verdict_of: fn(watch) { creature_watch.trip_verdict(watch:) },
-    line_of: fn(watch, creatures) {
-      creature_watch.trip_line(watch:, creatures:)
-    },
+    check: creature_watch.TripRetracesItsLine,
   )
 }
 

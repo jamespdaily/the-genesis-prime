@@ -2153,7 +2153,7 @@ Spline2	6882	a route of the hound beside its master (Creature2 25676, 25677) wit
 Spline2	6883	a route of the hound beside its master (Creature2 25676, 25677) with 9 nodes (237076 to 237084) walked back and forth, which the sitting bot's check of a hound beside its master rebuilds	creature_watch_test, sitting_bot_test
 Spline2	6884	a route of the hound beside its master (Creature2 25676, 25677) with 11 nodes (237085 to 237095) walked back and forth, which the sitting bot's check of a hound beside its master rebuilds	creature_watch_test, sitting_bot_test
 Spline2	6885	a route of the hound beside its master (Creature2 25676, 25677) with 7 nodes (237096 to 237102) walked back and forth, which the sitting bot's check of a hound beside its master rebuilds	creature_watch_test, sitting_bot_test
-Spline2	2810	a route of the Bruiser and the crash survivor (Creature2 11945, 51912) that loops, with 87 nodes whose two ends are 0.00 apart, which the sitting bot's check of two walkers on one loop rebuilds	creature_watch_test, sitting_bot_test
+Spline2	2810	a route of the Bruiser and the crash survivor (Creature2 11945, 51912) that loops, with 87 nodes whose first and last travelled nodes (the 85 between its first and last) are 0.00 apart, which the sitting bot's check of two walkers on one loop rebuilds	creature_watch_test, sitting_bot_test
 Quest2	3777	collect quest whose type 4 objective 2 (item 6998, count 8) has the type 1 reward pane 7534	collect_source_test
 Quest2	6571	collect quest whose type 4 objective has the type 11 reward pane 10427	collect_source_test
 Quest2	5474	collect quest whose type 4 objective has the reward pane 6364	collect_source_test

@@ -118,11 +118,21 @@
 ////   judges those of mode 1 (back and forth): that holds, and the outward pass and the
 ////   return pass retrace each other to within 0.5 units. Their lines come after check
 ////   1's, each PASS, FAIL or NOT SEEN.
+//// - It judges two creatures that walk together for checks 10 and 12b (same module): a
+////   unit the bot holds as Creature2 25676 (the hound) with one held as Creature2 25677
+////   (the houndmaster) for check 10, and one held as Creature2 11945 (the Bruiser) with
+////   one held as Creature2 51912 (the crash survivor) on spline 2810 for the walk half of
+////   check 12b. The last kind 5 of each such unit is its walker; a walker pairs with
+////   the walker of the other creature on the same spline and walk mode, and the pair is
+////   read at equal server times every 100 ms over one period. It passes when its gap
+////   stays within 0.5 units of the gap the check expects and no step of either walker
+////   is over what it travels in 100 ms plus 0.5 units. Their lines come after check 4's,
+////   each PASS, FAIL or NOT SEEN.
 //// - It judges the fight frames, tags and casts it is told for checks 7, 13 and 14 of
 ////   the combat sitting (`bots/sitting_bot/fight_checks`: a Battlebot strikes a
 ////   standing Dominion bot, Commander Durek stays quiet beside it, and Grim is tagged
 ////   for other players after another unit strikes it first) and prints their three
-////   lines after check 4's, each PASS, FAIL or NOT SEEN: an Exile bot or one that
+////   lines after check 12b's, each PASS, FAIL or NOT SEEN: an Exile bot or one that
 ////   walks says NOT SEEN for checks 7 and 13, and a FAIL of check 7 names the faction the
 ////   Battlebot was shown with. Check 14 passes when the server sent a tag by another
 ////   unit for Grim, in a 0x093E or in the tail of Grim's 0x0262, and fails when the
@@ -1534,16 +1544,34 @@ pub fn checks_of(sitting sitting: Sitting) -> cast_checks.State {
 }
 
 /// The line for each check, in order, as the sitting prints them at its end: check 1's,
-/// check 3's and check 4's, the fight checks' (7, 13 and 14) at `now_ms` since the sitting
-/// began, then the cast checks'.
+/// check 3's, check 4's, check 10's and check 12b's, the fight checks' (7, 13 and 14) at
+/// `now_ms` since the sitting began, then the cast checks'.
 pub fn checks_report(
   sitting sitting: Sitting,
   now_ms now_ms: Int,
 ) -> List(String) {
   [
     creature_watch.line(watch: sitting.watch, creatures: sitting.creatures),
-    creature_watch.lap_line(watch: sitting.watch, creatures: sitting.creatures),
-    creature_watch.trip_line(watch: sitting.watch, creatures: sitting.creatures),
+    creature_watch.route_line(
+      watch: sitting.watch,
+      creatures: sitting.creatures,
+      check: creature_watch.LoopClosesItsLap,
+    ),
+    creature_watch.route_line(
+      watch: sitting.watch,
+      creatures: sitting.creatures,
+      check: creature_watch.TripRetracesItsLine,
+    ),
+    creature_watch.pair_line(
+      watch: sitting.watch,
+      creatures: sitting.creatures,
+      check: creature_watch.HoundBesideMaster,
+    ),
+    creature_watch.pair_line(
+      watch: sitting.watch,
+      creatures: sitting.creatures,
+      check: creature_watch.BruiserWithSurvivor,
+    ),
     ..list.append(
       fight_checks.lines(
         state: sitting.fights,
