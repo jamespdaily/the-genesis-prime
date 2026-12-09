@@ -1366,6 +1366,16 @@ pub fn a_creature_ticks_every_type_5_slot_naming_it_test() -> Nil {
   assert by(bruiser).unread == [] as "nothing was unreadable"
   use <- unitest.guard(client_tables.present())
   let real = client_tables.shared()
+  // A kill of a creature that a type 1 row of one kill names also completes that row, which is
+  // no slot of the creature: 67 creatures are named by both a type 5 slot and such a row.
+  let one_kill_rows =
+    list.filter(
+      achievement_support.rows_of_type(
+        tables: real,
+        type_id: achievement_support.kill_counter_type,
+      ),
+      fn(row) { row.value <= 1 },
+    )
   let ticked =
     list.flat_map(
       achievement_earn.indexed(tables: real, kind: achievement_earn.Creature),
@@ -1388,14 +1398,20 @@ pub fn a_creature_ticks_every_type_5_slot_naming_it_test() -> Nil {
             assert ids == list.unique(list.sort(ids, int.compare))
               as "each achievement is emitted once, in ascending id"
             list.each(ids, fn(achievement_id) {
-              assert list.any(
-                achievement_earn.slots_of(
-                  tables: real,
-                  subject: achievement_earn.Creature(creature_id),
-                ),
-                fn(slot) { slot.achievement_id == achievement_id },
-              )
-                as "and a slot of it names the creature"
+              let in_a_slot =
+                list.any(
+                  achievement_earn.slots_of(
+                    tables: real,
+                    subject: achievement_earn.Creature(creature_id),
+                  ),
+                  fn(slot) { slot.achievement_id == achievement_id },
+                )
+              let in_a_counter =
+                list.any(one_kill_rows, fn(row) {
+                  row.id == achievement_id && row.object_id == creature_id
+                })
+              assert in_a_slot || in_a_counter
+                as "and a slot of it names the creature, or a type 1 row of one kill does"
             })
             ids
           },
