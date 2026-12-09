@@ -2365,6 +2365,14 @@ pub fn gaps() -> List(gap.Entry) {
       area: "Housing entry",
       missing: "the end of a residence map: a map that is started runs until the server stops or the map crashes, and nothing ends one that holds no player",
     ),
+    gap.Entry(
+      area: "Housing entry",
+      missing: "what the House recall does to an owner already inside their own instance of the Skyplot: the server moves nobody and logs one line, a marked guess, since the client's tables name no effect for a press there",
+    ),
+    gap.Entry(
+      area: "Housing entry",
+      missing: "what the House recall does to a character that holds no residence: the server moves nobody and logs a warning, a marked guess, since the Stuck window offers the button to an owner only and the client's tables name no effect for a press without a residence",
+    ),
   ]
 }
 

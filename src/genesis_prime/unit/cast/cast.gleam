@@ -237,8 +237,10 @@ pub fn bind(
 /// client's cast of the action's recall spell on the caster (`opcode.0x831`), which runs its
 /// time out (`activate.recall_spell`), and whose last go raises `Recalled` with the action.
 /// The prerequisite, the cooldown group and a running cast refuse it as any press of the
-/// caster's own spell is refused. The house and death recalls are refused as not built, and an
-/// action the client never sends (`Other`) ends the connection. A dead caster is not refused
+/// caster's own spell is refused. The house recall runs as the bind does, its end telling the
+/// character, which takes a residence owner to their instance of the Skyplot (the plan holds no
+/// effect for the HousingTeleport, Spell4Effects type 22). The death recall is refused as not
+/// built, and an action the client never sends (`Other`) ends the connection. A dead caster is not refused
 /// here: the three spells name Spell4Conditions 19, which has no bit for the caster's death,
 /// so the bind recall's refusal of the dead waits for the character, at the cast's go.
 pub fn recall(
@@ -417,10 +419,11 @@ fn recall_pressed(
   }
 }
 
-/// Runs `built` for the recall whose effect the server builds, the bind recall's Teleport. The
-/// house recall's HousingTeleport (Spell4Effects type 22, Spell4 49882) and the death recall's
-/// SupportStuck (type 130, Spell4 52577) are not built, so their press is refused as an unbuilt
-/// cast: a cast bar and the spell's cooldown groups would be the only thing the player got.
+/// Runs `built` for the recalls the server builds: the bind recall's Teleport, and the house
+/// recall, whose HousingTeleport (Spell4Effects type 22, Spell4 49882) the character carries out
+/// at the cast's last go. The death recall's SupportStuck (type 130, Spell4 52577) is not built,
+/// so its press is refused as an unbuilt cast: a cast bar and the spell's cooldown groups would
+/// be the only thing the player got.
 fn recall_built(
   cast cast: State,
   action action: recall_action.RecallAction,
@@ -439,11 +442,9 @@ fn recall_built(
     )
   }
   case action {
-    recall_action.RecallBind | recall_action.Other(_) -> built()
-    recall_action.RecallHouse ->
-      refused(
-        "the house recall is not built: its effect is HousingTeleport, Spell4Effects type 22",
-      )
+    recall_action.RecallBind
+    | recall_action.RecallHouse
+    | recall_action.Other(_) -> built()
     recall_action.RecallDeath ->
       refused(
         "the death recall is not built: its effect is SupportStuck, Spell4Effects type 130",

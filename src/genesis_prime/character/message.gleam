@@ -37,6 +37,7 @@ import genesis_prime/data/message/play_character.{type PlayCharacter}
 import genesis_prime/data/message/recall_action.{type RecallAction}
 import genesis_prime/data/table/id.{type Item2Id}
 import genesis_prime/data/world/start_place.{type Place}
+import genesis_prime/platform/address/map_id.{type MapId}
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/platform/hand_off.{type Holder}
 import genesis_prime/platform/step/step.{type LogLevel}
@@ -129,11 +130,17 @@ pub type Message {
   /// held id again changes nothing. A bind of a unit that is not the attached one is dropped.
   Bind(from: UnitAddress, bind_point_id: Int)
   /// The unit `from` ran a recall cast out (the client's 0x0831 from the Stuck window): the
-  /// player is to move where `action` says, with the `health` it has now, `alive` or not. The
-  /// character judges the action against the bind point it holds and whether the player lives,
-  /// then moves the player as a `MapChange` does. A recall of a unit that is not the attached
-  /// one is dropped.
-  Recall(from: UnitAddress, action: RecallAction, health: Int, alive: Bool)
+  /// player is to move where `action` says, with the `health` it has now, `alive` or not, from
+  /// the `map` it is in. The character judges the action against the bind point or the
+  /// residence it holds and whether the player lives, then moves the player as a `MapChange`
+  /// does. A recall of a unit that is not the attached one is dropped.
+  Recall(
+    from: UnitAddress,
+    action: RecallAction,
+    health: Int,
+    alive: Bool,
+    map: MapId,
+  )
   /// A gain of experience from a source the connection still decides (a development
   /// command): the character takes it as it takes a kill's.
   Credited(credited: Credited)
