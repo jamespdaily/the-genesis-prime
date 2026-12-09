@@ -1098,6 +1098,46 @@ pub type Event {
   Checked(line: String)
 }
 
+/// What an event says about one unit, for the readers that follow a unit's
+/// showing, moving and removal (`booked`, `walk_watched`, `pressed_at`,
+/// `followed`). Each lists the few kinds it acts on; `note` and `describe` keep
+/// the full list of events, as they act on every one.
+type OfUnit {
+  Shown(unit_id: Int, name: String)
+  ShownCreature(unit_id: Int, creature_id: Int)
+  Moved(
+    unit_id: Int,
+    server_time: Int,
+    commands: List(relayed_movement.RelayedMovement),
+  )
+  Removed(unit_id: Int)
+  Other
+}
+
+/// The one place that lists every event to tell the kinds of `OfUnit` apart.
+fn of_unit(event: Event) -> OfUnit {
+  case event {
+    UnitShown(unit_id:, name:) -> Shown(unit_id:, name:)
+    CreatureShown(unit_id:, creature_id:) ->
+      ShownCreature(unit_id:, creature_id:)
+    UnitMoved(unit_id:, server_time:, commands:) ->
+      Moved(unit_id:, server_time:, commands:)
+    UnitRemoved(unit_id:) -> Removed(unit_id:)
+    CreatureRepeated(..)
+    | LineSent(..)
+    | LineHeard(..)
+    | NameLookupNeeded(..)
+    | LineAccepted(..)
+    | LineRefused(..)
+    | WhisperFailed(..)
+    | EffectReceived(..)
+    | PressSent(..)
+    | PressSkipped(..)
+    | ServerEnded(..)
+    | Checked(..) -> Other
+  }
+}
+
 /// What the bot counts for its summary.
 pub type Tally {
   Tally(
@@ -1824,8 +1864,8 @@ pub fn booked(
   event event: Event,
   at_ms at_ms: Int,
 ) -> #(creature_book.Book, Event) {
-  case event {
-    CreatureShown(unit_id:, creature_id:) ->
+  case of_unit(event) {
+    ShownCreature(unit_id:, creature_id:) ->
       case creature_book.shown(book: creatures, unit_id:, creature_id:) {
         #(creatures, creature_book.Added) -> #(
           creature_book.sighted(book: creatures, creature_id:, at_ms:),
@@ -1836,24 +1876,8 @@ pub fn booked(
           CreatureRepeated(unit_id:, creature_id:, kept:),
         )
       }
-    UnitRemoved(unit_id:) -> #(
-      creature_book.gone(book: creatures, unit_id:),
-      event,
-    )
-    UnitShown(..)
-    | CreatureRepeated(..)
-    | UnitMoved(..)
-    | LineSent(..)
-    | LineHeard(..)
-    | NameLookupNeeded(..)
-    | LineAccepted(..)
-    | LineRefused(..)
-    | WhisperFailed(..)
-    | EffectReceived(..)
-    | PressSent(..)
-    | PressSkipped(..)
-    | ServerEnded(..)
-    | Checked(..) -> #(creatures, event)
+    Removed(unit_id:) -> #(creature_book.gone(book: creatures, unit_id:), event)
+    Shown(..) | Moved(..) | Other -> #(creatures, event)
   }
 }
 
@@ -1864,8 +1888,8 @@ fn walk_watched(
   creatures creatures: creature_book.Book,
   event event: Event,
 ) -> creature_watch.Watch {
-  case event {
-    UnitMoved(unit_id:, commands:, ..) ->
+  case of_unit(event) {
+    Moved(unit_id:, commands:, ..) ->
       creature_watch.took_move(
         watch: sitting.watch,
         routes: sitting.routes,
@@ -1873,22 +1897,8 @@ fn walk_watched(
         unit_id:,
         commands:,
       )
-    UnitRemoved(unit_id:) ->
-      creature_watch.removed(watch: sitting.watch, unit_id:)
-    UnitShown(..)
-    | CreatureShown(..)
-    | CreatureRepeated(..)
-    | LineSent(..)
-    | LineHeard(..)
-    | NameLookupNeeded(..)
-    | LineAccepted(..)
-    | LineRefused(..)
-    | WhisperFailed(..)
-    | EffectReceived(..)
-    | PressSent(..)
-    | PressSkipped(..)
-    | ServerEnded(..)
-    | Checked(..) -> sitting.watch
+    Removed(unit_id:) -> creature_watch.removed(watch: sitting.watch, unit_id:)
+    Shown(..) | ShownCreature(..) | Other -> sitting.watch
   }
 }
 
@@ -1899,31 +1909,18 @@ fn pressed_at(sitting sitting: Sitting, event event: Event) -> Option(Int) {
   case sitting.schedule.press {
     None -> sitting.target_unit_id
     Some(press) ->
-      case event {
-        UnitShown(unit_id:, name:) ->
+      case of_unit(event) {
+        Shown(unit_id:, name:) ->
           case string.lowercase(name) == string.lowercase(press.at) {
             True -> Some(unit_id)
             False -> sitting.target_unit_id
           }
-        UnitRemoved(unit_id:) ->
+        Removed(unit_id:) ->
           case Some(unit_id) == sitting.target_unit_id {
             True -> None
             False -> sitting.target_unit_id
           }
-        LineSent(..)
-        | CreatureShown(..)
-        | CreatureRepeated(..)
-        | UnitMoved(..)
-        | LineHeard(..)
-        | NameLookupNeeded(..)
-        | LineAccepted(..)
-        | LineRefused(..)
-        | WhisperFailed(..)
-        | EffectReceived(..)
-        | PressSent(..)
-        | PressSkipped(..)
-        | ServerEnded(..)
-        | Checked(..) -> sitting.target_unit_id
+        ShownCreature(..) | Moved(..) | Other -> sitting.target_unit_id
       }
   }
 }
@@ -1935,24 +1932,12 @@ fn followed(
   event event: Event,
   elapsed_ms elapsed_ms: Int,
 ) -> Following {
-  case event {
-    UnitShown(unit_id:, name:) -> follow.shown(following:, unit_id:, name:)
-    UnitMoved(unit_id:, server_time:, commands:) ->
+  case of_unit(event) {
+    Shown(unit_id:, name:) -> follow.shown(following:, unit_id:, name:)
+    Moved(unit_id:, server_time:, commands:) ->
       follow.moved(following:, unit_id:, server_time:, commands:, elapsed_ms:)
-    UnitRemoved(unit_id:) -> follow.removed(following:, unit_id:)
-    LineSent(..)
-    | CreatureShown(..)
-    | CreatureRepeated(..)
-    | LineHeard(..)
-    | NameLookupNeeded(..)
-    | LineAccepted(..)
-    | LineRefused(..)
-    | WhisperFailed(..)
-    | EffectReceived(..)
-    | PressSent(..)
-    | PressSkipped(..)
-    | ServerEnded(..)
-    | Checked(..) -> following
+    Removed(unit_id:) -> follow.removed(following:, unit_id:)
+    ShownCreature(..) | Other -> following
   }
 }
 
