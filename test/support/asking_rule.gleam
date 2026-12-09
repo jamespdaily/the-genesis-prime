@@ -298,6 +298,7 @@ fn coded(result: Outcome(Answer)) -> #(Int, Int) {
     | step.Answer(FromStore(store.ForSchematics(..)))
     | step.Answer(FromStore(store.ForTradeskills(..)))
     | step.Answer(FromStore(store.ForAchievements(..)))
+    | step.Answer(FromStore(store.ForTitles(..)))
     | step.Answer(FromStore(store.ForBind(..)))
     | step.Answer(FromStore(store.ForFriendships(..)))
     | step.Answer(FromStore(store.ForInfo(..)))

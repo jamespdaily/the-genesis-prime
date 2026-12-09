@@ -251,6 +251,10 @@ const character_bind_point_id_is_16_bits = "character_bind_point_id_is_16_bits"
 /// which a settle refused answers `ResidenceRefused` with.
 const residence_property_id_is_positive = "residence_property_id_is_positive"
 
+/// The check of the character_title table (migration 0079) that a title's id fits the 14 bits
+/// of the client's title id, which a title save refused answers `TitleRefused` with.
+const character_title_id_fits_14_bits = "character_title_id_fits_14_bits"
+
 /// Every constraint or unique index the worker answers for by name. The schema
 /// holds each by this name, which a test reads from the catalogue.
 pub fn mapped_constraints() -> List(String) {
@@ -276,6 +280,7 @@ pub fn mapped_constraints() -> List(String) {
     character_friendship_note_fits_the_client,
     character_bind_point_id_is_16_bits,
     residence_property_id_is_positive,
+    character_title_id_fits_14_bits,
     ..list.append(quest_checks, action_set_checks)
   ]
 }
@@ -447,6 +452,9 @@ fn run_request(request: Request, pool: pog.Connection) -> Answer {
     Achievements(request:) ->
       achievements(pool, request)
       |> result.map(ForAchievements)
+    store.Titles(request:) ->
+      titles(pool, request)
+      |> result.map(store.ForTitles)
     Bind(request:) ->
       bind(pool, request)
       |> result.map(ForBind)
@@ -582,6 +590,44 @@ fn achievements(
       }
     },
     refused: AchievementsRefused,
+  )
+}
+
+/// Runs the player's title save: one transaction, the character's row lock
+/// (lock_character_for_save.sql) and then save_character_titles.sql, which names the account,
+/// the character, the epoch and the title. A title stored is `TitleSaved`, one the character
+/// owns already `TitleAlreadyStored`, a character another login holds `TitleNotHeld`, and a
+/// refusal of a check `TitleRefused` (the transaction rolled back); `Error(Nil)` when the
+/// database is away.
+fn titles(
+  pool: pog.Connection,
+  request: store.TitlesRequest,
+) -> Result(store.TitlesAnswer, Nil) {
+  let store.SaveTitle(account_id:, character_id:, session_epoch:, title_id:) =
+    request
+  let AccountId(account_id) = account_id
+  let character_id = store.character_id_number(character_id)
+  let attempted =
+    locked(pool:, account_id:, character_id:, statement: fn(connection) {
+      sql.save_character_titles(
+        connection,
+        character_id,
+        account_id,
+        store.session_epoch_number(session_epoch),
+        title_id,
+      )
+    })
+  one_row_answer(
+    attempted,
+    answer: fn(row) {
+      case row {
+        sql.SaveCharacterTitlesRow(held: 0, ..) -> store.TitleNotHeld
+        sql.SaveCharacterTitlesRow(held: _, stored: 0) ->
+          store.TitleAlreadyStored
+        sql.SaveCharacterTitlesRow(held: _, stored: _) -> store.TitleSaved
+      }
+    },
+    refused: fn(constraint) { store.TitleRefused(constraint:) },
   )
 }
 
@@ -2275,6 +2321,11 @@ fn load_character(
           sql.load_character_achievements(connection, character_id)
         }),
       )
+      use title_rows <- result.try(
+        of_the_loaded(characters: loaded.rows, read: fn() {
+          sql.load_character_titles(connection, character_id)
+        }),
+      )
       use friendship_rows <- result.try(
         of_the_loaded(characters: loaded.rows, read: fn() {
           sql.load_character_friendships(connection, character_id)
@@ -2306,6 +2357,7 @@ fn load_character(
             reward_tracks: reward_track_rows.rows,
             tradeskills: tradeskill_rows.rows,
             achievements: achievement_rows.rows,
+            titles: title_rows.rows,
             friendships: friendship_rows.rows,
             residences: residence_rows.rows,
             account_currencies: account_currency_rows.rows,
@@ -2330,6 +2382,7 @@ fn load_character(
         reward_tracks: reward_track_rows,
         tradeskills: tradeskill_rows,
         achievements: achievement_rows,
+        titles: title_rows,
         friendships: friendship_rows,
         residences: residence_rows,
         account_currencies: account_currency_rows,
@@ -2412,6 +2465,9 @@ fn load_character(
             completed_filetime: row.completed_filetime,
           )
         }),
+        titles: list.map(title_rows, fn(row) {
+          store.HeldTitle(title_id: row.title_id, revoked: row.revoked)
+        }),
         friendships: list.map(friendship_rows, fn(row) {
           store.HeldFriendship(
             friendship_id: row.friendship_id,
@@ -2463,6 +2519,7 @@ type LoadRow {
     reward_tracks: List(sql.LoadCharacterRewardTracksRow),
     tradeskills: List(sql.LoadCharacterTradeskillsRow),
     achievements: List(sql.LoadCharacterAchievementsRow),
+    titles: List(sql.LoadCharacterTitlesRow),
     friendships: List(sql.LoadCharacterFriendshipsRow),
     residences: List(sql.LoadCharacterResidenceRow),
     account_currencies: List(sql.LoadAccountCurrenciesRow),

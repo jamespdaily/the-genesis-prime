@@ -26,6 +26,7 @@ pub fn from_unit(message message: Message) -> Result(UnitAddress, Nil) {
     | message.AccountCurrencySet(..)
     | message.Settle
     | message.PathExperienceAdd(..)
+    | message.TitleGranted(..)
     | message.Credited(..)
     | message.HeldChanged(..)
     | message.QuestDone(..)
@@ -73,6 +74,7 @@ pub fn carried_of(message message: Message) -> Result(Carried, Nil) {
     | message.AccountCurrencySet(..)
     | message.Settle
     | message.PathExperienceAdd(..)
+    | message.TitleGranted(..)
     | message.Credited(..)
     | message.HeldChanged(..)
     | message.QuestDone(..)

@@ -28,6 +28,8 @@
 ////   `settle` takes no word after it.
 ////   `pathxp` takes one whole decimal number, an experience to add to the active path; a
 ////   number of any length is read, and the rule that adds it caps the total.
+////   `title` takes one whole decimal number, a CharacterTitle id; a number of any length is
+////   read, and the grant refuses an id that is no title.
 //// - **The tables' refusals** are `checked`'s: a level outside 1 to the highest
 ////   level (GameFormula 145 dataint0), an experience above the highest
 ////   level's minXpForLevel (its XpPerLevel row), an item with no Item2 row, a
@@ -122,6 +124,10 @@ pub type Command {
   /// `!pathxp <amount>`: add the amount to the active path's total experience, with the
   /// client sent the new total (`opcode.0x1aa`).
   PathExperience(amount: Int)
+  /// `!title <id>`: grant the character the CharacterTitle with the id, saved and sent to the
+  /// client as one owned title (`opcode.0x18a`). The id is any whole number; the grant refuses
+  /// one that is no title (genesis_prime/character/title_grant).
+  Title(id: Int)
 }
 
 /// A `!currency` total asked of the store, kept while its answer is awaited: the
@@ -229,6 +235,8 @@ pub type Refusal {
   SettleTakesNoWords
   /// The word is `pathxp`, but what follows is not one whole number.
   PathExperienceTakesAWholeNumber
+  /// The word is `title`, but what follows is not one whole number.
+  TitleTakesAWholeNumber
 }
 
 /// Whether the text is a command line: its first UTF-16 unit is `!`.
@@ -346,6 +354,14 @@ pub fn parse(text text: List(Int)) -> Result(Command, Refusal) {
           |> result.replace_error(PathExperienceTakesAWholeNumber)
         [] | [_, _, ..] -> Error(PathExperienceTakesAWholeNumber)
       }
+    [command, ..arguments] if command == title_word ->
+      case arguments {
+        [id] ->
+          decimal(units: id)
+          |> result.map(Title)
+          |> result.replace_error(TitleTakesAWholeNumber)
+        [] | [_, _, ..] -> Error(TitleTakesAWholeNumber)
+      }
     [_, ..] | [] -> Error(UnknownCommand)
   }
 }
@@ -414,6 +430,7 @@ pub fn checked(
       }
     Settle -> Ok(command)
     PathExperience(..) -> Ok(command)
+    Title(..) -> Ok(command)
   }
 }
 
@@ -656,6 +673,9 @@ const settle_word = [0x21, 0x73, 0x65, 0x74, 0x74, 0x6C, 0x65]
 /// `!pathxp` as the UTF-16 units the client sends.
 const pathxp_word = [0x21, 0x70, 0x61, 0x74, 0x68, 0x78, 0x70]
 
+/// `!title` as the UTF-16 units the client sends.
+const title_word = [0x21, 0x74, 0x69, 0x74, 0x6C, 0x65]
+
 /// `done` as the UTF-16 units the client sends.
 const done_word = [0x64, 0x6F, 0x6E, 0x65]
 
@@ -833,6 +853,8 @@ pub fn describe(refusal refusal: Refusal) -> String {
     SettleTakesNoWords -> "!settle takes no words after it"
     PathExperienceTakesAWholeNumber ->
       "!pathxp takes one whole number, an experience to add, as !pathxp 270"
+    TitleTakesAWholeNumber ->
+      "!title takes one whole number, a CharacterTitle id, as !title 12"
     AccountCurrencyTakesATypeAndATotal ->
       "!currency account takes an account currency type and a total, as !currency account 9 60"
     AccountCurrencyTypeIsNotKept(account_currency_type_id:, kept:) ->

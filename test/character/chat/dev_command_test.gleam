@@ -23,7 +23,8 @@ import genesis_prime/character/chat/dev_command.{
   PathExperienceTakesAWholeNumber, PositionOutsideTheBox,
   QuestTakesAQuest2IdAndDone, RaiseToExperience, RaiseToLevel, Settle,
   SettleTakesNoWords, SummonLevelIsNotAWholeNumber, SummonTakesACreature2Id,
-  UnknownCommand, WorldHasNoRow, WorldLocation2HasNoRow, WorldZoneHasNoRow,
+  Title, TitleTakesAWholeNumber, UnknownCommand, WorldHasNoRow,
+  WorldLocation2HasNoRow, WorldZoneHasNoRow,
 }
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/table/account_currency_type
@@ -297,6 +298,60 @@ pub fn pathxp_with_anything_but_one_whole_number_is_refused_with_a_system_line_t
       assert parsed(row.0) == Error(PathExperienceTakesAWholeNumber) as row.1
     },
   )
+}
+
+pub fn a_title_line_with_one_whole_number_parses_to_its_id_test() -> Nil {
+  use <- owned_test.run(5000)
+  let forty_digits = string.repeat("9", times: 40)
+  let assert Ok(forty_nines) = int.parse(forty_digits)
+  list.each(
+    [
+      #("!title 5", Ok(Title(id: 5)), "the id is one whole number"),
+      #(
+        "!title 0",
+        Ok(Title(id: 0)),
+        "0 parses; the rule refuses it, as an id with no CharacterTitle row",
+      ),
+      #(
+        "!title " <> forty_digits,
+        Ok(Title(id: forty_nines)),
+        "a number has any length; the rule refuses an id with no row, so the grammar refuses none",
+      ),
+      #("!title 5   ", Ok(Title(id: 5)), "spaces after the number hold no word"),
+      #(
+        "!TITLE 5",
+        Error(UnknownCommand),
+        "the word is read as typed, in lower case",
+      ),
+    ],
+    fn(row) {
+      assert parsed(row.0) == row.1 as row.2
+    },
+  )
+}
+
+pub fn title_with_anything_but_one_whole_number_is_refused_with_a_system_line_test() -> Nil {
+  use <- owned_test.run(5000)
+  let arabic_indic_five = "\u{0665}"
+  list.each(
+    [
+      #("!title", "no argument"),
+      #("!title ", "no argument, a space after the word"),
+      #("!title 5x", "a letter in the number"),
+      #("!title 5 6", "two numbers"),
+      #("!title -5", "a sign is no digit: no negative id"),
+      #(
+        "!title " <> arabic_indic_five,
+        "another script's digit is no ASCII digit",
+      ),
+    ],
+    fn(row) {
+      assert parsed(row.0) == Error(TitleTakesAWholeNumber) as row.1
+    },
+  )
+  assert dev_command.describe(refusal: TitleTakesAWholeNumber)
+    == "!title takes one whole number, a CharacterTitle id, as !title 12"
+    as "the line the player reads names the command and what it takes"
 }
 
 fn currency(type_id: Int, amount: Int) -> dev_command.Command {

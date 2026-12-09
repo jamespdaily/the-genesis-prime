@@ -1,4 +1,6 @@
 table	id	target_table	target_id
+CharacterTitle	47	Spell4	27571
+CharacterTitle	48	Spell4	27573
 Creature2	19555	Prerequisite	7293
 Creature2OutfitGroupEntry	8181	Creature2OutfitInfo	7486
 EldanAugmentation	1	Class	16

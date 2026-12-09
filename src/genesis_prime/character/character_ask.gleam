@@ -37,6 +37,12 @@
 ////                                     ─▶ Lost    reason 8; the connection's end saves the place
 ////                                                (the write may have committed; no frame, the held list
 ////                                                stays; the next login loads what the table holds)
+//// SavingTitle an answer of the titles ─▶ ReadSavingTitle   (TitleSaved, TitleAlreadyStored,
+////                                        TitleNotHeld, TitleRefused)
+////             unavailable, not running, ended, no answer in time
+////                                     ─▶ Lost    reason 8; the connection's end saves the place
+////                                                (the write may have committed; no frame, the held list
+////                                                stays; the next login loads what the table holds)
 //// Unlocking   an answer of the items   ─▶ ReadUnlocking   (the total after, not saved, refused)
 ////             unavailable, not running, ended, no answer in time
 ////                                     ─▶ Lost    reason 8; the connection's end saves the place
@@ -196,6 +202,9 @@ pub type Kind {
   /// batch: `achievement_earn.earned_by` made them): the held list and the one 0x00AF wait for
   /// the store's answer.
   SavingAchievements(changes: List(store.HeldAchievement))
+  /// The CharacterTitle `title_id` the store is asked to save (a grant of `!title`): the held
+  /// list and the one 0x18A wait for the store's answer.
+  SavingTitle(title_id: Int)
   /// The bind of the BindPoint id `bind_point_id` the store is asked to save (the unit's cast
   /// bound at a Transmat Terminal): the id and the client's message 0x16D wait for the store's
   /// answer.
@@ -314,6 +323,8 @@ pub type Reading {
     changes: List(store.HeldAchievement),
     answer: store.AchievementsAnswer,
   )
+  /// The answer of a saved title.
+  ReadSavingTitle(title_id: Int, answer: store.TitlesAnswer)
   /// The answer of a saved bind point.
   ReadBinding(bind_point_id: Int, answer: store.BindAnswer)
   /// The answer of a character's row to the request `asked`.
@@ -372,6 +383,7 @@ pub fn saved_then(kind kind: Kind) -> Option(AfterSave) {
     | Unlocking(..)
     | Changing(..)
     | SavingAchievements(..)
+    | SavingTitle(..)
     | Binding(..)
     | Summoning(..)
     | LeavingMap(..)
@@ -401,6 +413,7 @@ pub fn end_saves(kind kind: Kind) -> Bool {
     | Unlocking(..)
     | Changing(..)
     | SavingAchievements(..)
+    | SavingTitle(..)
     | Binding(..)
     | Informing(..)
     | Finding(..)
@@ -429,6 +442,7 @@ pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
     | Unlocking(..)
     | Changing(..)
     | SavingAchievements(..)
+    | SavingTitle(..)
     | Binding(..)
     | Informing(..)
     | Finding(..)
@@ -473,6 +487,8 @@ fn next_of_the_store(kind kind: Kind, outcome outcome: Outcome) -> Next {
           ReadStore(reading: read(answer))
         store.ForAchievements(answer:), ExpectsAchievements(read:) ->
           ReadStore(reading: read(answer))
+        store.ForTitles(answer:), ExpectsTitles(read:) ->
+          ReadStore(reading: read(answer))
         store.ForFriendships(answer:), ExpectsFriendships(read:) ->
           ReadStore(reading: read(answer))
         store.ForItems(..), _
@@ -484,6 +500,7 @@ fn next_of_the_store(kind kind: Kind, outcome outcome: Outcome) -> Next {
         | store.ForInfo(..), _
         | store.ForResidence(..), _
         | store.ForAchievements(..), _
+        | store.ForTitles(..), _
         | store.ForLogin(..), _
         | store.ForSelect(..), _
         | store.ForWorld(..), _
@@ -518,6 +535,7 @@ type Expects {
   ExpectsInfo(read: fn(store.InfoAnswer) -> Reading)
   ExpectsResidence(read: fn(store.ResidenceAnswer) -> Reading)
   ExpectsAchievements(read: fn(store.AchievementsAnswer) -> Reading)
+  ExpectsTitles(read: fn(store.TitlesAnswer) -> Reading)
   ExpectsFriendships(read: fn(store.FriendshipsAnswer) -> Reading)
   /// The asks of the map and of world entry, which `next_of_the_map_or_entry` takes: they
   /// expect no answer of the store.
@@ -564,6 +582,8 @@ fn expects(kind kind: Kind) -> Expects {
       ExpectsAchievements(fn(answer) {
         ReadSavingAchievements(changes:, answer:)
       })
+    SavingTitle(title_id:) ->
+      ExpectsTitles(fn(answer) { ReadSavingTitle(title_id:, answer:) })
     Summoning(..) | LeavingMap(..) | Loading | Joining -> ExpectsNone
   }
 }
@@ -639,6 +659,8 @@ fn what(kind kind: Kind) -> String {
       <> int.to_string(message.tradeskill_schematic2_id)
     Tradeskilling(changes:, ..) -> tradeskill_book.save_named(changes:)
     SavingAchievements(changes:) -> achievement_book.save_named(changes:)
+    SavingTitle(title_id:) ->
+      "the save of the title " <> int.to_string(title_id)
     Unlocking(unlock:, ..) -> path_window.named(unlock:)
     Changing(change:, ..) -> path_window.change_named(change:)
     Binding(bind_point_id:) ->
@@ -699,6 +721,7 @@ fn not_asked(kind kind: Kind) -> Next {
     Unlocking(..) -> asked_for(kind:, asked: "a path unlock")
     Changing(..) -> asked_for(kind:, asked: "a path change")
     SavingAchievements(..) -> asked_for(kind:, asked: "an achievement save")
+    SavingTitle(..) -> asked_for(kind:, asked: "a title save")
     Binding(..) -> asked_for(kind:, asked: "a bind")
     Informing(..) -> asked_for(kind:, asked: "a character info lookup")
     Finding(..) -> asked_for(kind:, asked: "a find of a character by name")

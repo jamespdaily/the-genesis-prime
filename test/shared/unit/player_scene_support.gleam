@@ -993,6 +993,7 @@ fn store_answer(request request: store.Request) -> step.Outcome(Answer) {
     | store.Schematics(..)
     | store.Tradeskills(..)
     | store.Achievements(..)
+    | store.Titles(..)
     | store.Bind(..)
     | store.Friendships(..)
     | store.Residence(..)
