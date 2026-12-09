@@ -2952,15 +2952,19 @@ type Aftermath {
   /// first read the bot makes while it waits.
   ClosedWhileWaiting(cooldown_ms: Int)
   /// Writes nothing to the first `reads` reads after the bot sent its choice (the read that
-  /// answers it is the first), and writes the unit back, once, in the next.
-  AnswersAfter(reads: Int)
+  /// answers it is the first), and writes the unit back, once, in the next: back and dead again
+  /// in the same write when `dying_again`.
+  AnswersAfter(reads: Int, dying_again: Bool)
   /// Writes the death with no offer, and the offer (with the ghost's 0x636) in the `reads`-th
   /// read the bot makes after it, never for `None`; the bot's choice is answered with the unit
   /// back.
   OffersAfter(reads: Option(Int))
   /// Offers Wake Here with this cooldown, writes the window closed with the unit still dead in
   /// the first read the bot makes while it waits, and the unit back in the `reads`-th read the
-  /// bot makes after that, never for `None`.
+  /// bot makes after that, never for `None`. The order is this test's own guess: this server
+  /// writes the 0x88c that brings the unit back before the 0x1b3 that closes the window
+  /// (`came_back_news`), so no read of this server holds the window closed with the unit still
+  /// dead; the rows hold what the bot does where a server did.
   BackAfter(cooldown_ms: Int, reads: Option(Int))
 }
 
@@ -3074,7 +3078,7 @@ fn to_a_choice(
       process.send(tally.deaths, Nil)
       list.append(coming_back(own:), dying(own:, cooldown_ms: 0))
     }
-    AnswersAfter(reads:) if reads > 0 -> {
+    AnswersAfter(reads:, ..) if reads > 0 -> {
       process.send(tally.silent, Nil)
       []
     }
@@ -3099,7 +3103,8 @@ fn to_a_wait(
     count(of: tally.deaths) > count(of: tally.choices) + count(of: tally.closes)
   let closed = count(of: tally.closes) > 0
   case standing, aftermath {
-    _, AnswersAfter(reads:) -> to_a_late_answer(own:, reads:, tally:)
+    _, AnswersAfter(reads:, dying_again:) ->
+      to_a_late_answer(own:, reads:, dying_again:, tally:)
     True, OffersAfter(reads:) ->
       after_quiet_reads(
         reads:,
@@ -3134,13 +3139,15 @@ fn to_a_wait(
 fn to_a_late_answer(
   own own: Int,
   reads reads: Int,
+  dying_again dying_again: Bool,
   tally tally: Tally,
 ) -> List(Frame) {
   use <- bool.guard(when: count(of: tally.choices) == 0, return: [])
   process.send(tally.silent, Nil)
-  case count(of: tally.silent) == reads + 1 {
-    True -> coming_back(own:)
-    False -> []
+  case count(of: tally.silent) == reads + 1, dying_again {
+    True, False -> coming_back(own:)
+    True, True -> list.append(coming_back(own:), dying(own:, cooldown_ms: 0))
+    False, _ -> []
   }
 }
 
@@ -4218,7 +4225,10 @@ pub fn under_open_silence_a_death_is_answered_a_late_come_back_is_awaited_and_no
   let answered_at_once =
     killed_once_at_the_press(watching: open, aftermath: Revives(dying_again: 0))
   let answered_late =
-    killed_once_at_the_press(watching: open, aftermath: AnswersAfter(reads: 3))
+    killed_once_at_the_press(
+      watching: open,
+      aftermath: AnswersAfter(reads: 3, dying_again: False),
+    )
   let never_answered =
     killed_once_at_the_press(watching: open, aftermath: Refuses)
   list.each(
@@ -4247,6 +4257,22 @@ pub fn under_open_silence_a_death_is_answered_a_late_come_back_is_awaited_and_no
     as "the choice was sent once before the wait ran out"
   assert never_answered.reads > answered_late.reads
     as "the wait for an answer that never comes read until the clock ran out"
+  // The unit's alive news that comes late in the same read as its new death is an answer too
+  // (the wait's second branch: the news came, the unit is dead again): the bot answers the new
+  // death with a second choice, which a wait for the unit alive alone would not send. The peer
+  // answers the second choice never, so the run ends in that wait.
+  let back_and_dead_again =
+    killed_once_at_the_press(
+      watching: open,
+      aftermath: AnswersAfter(reads: 3, dying_again: True),
+    )
+  raised_silent(
+    run: back_and_dead_again,
+    waiting_for: "the answer to resurrection choice 1",
+    row: "the unit back and dead again in one late read",
+  )
+  assert list.length(choices_sent(run: back_and_dead_again)) == 2
+    as "the alive news with a new death is answered with a second choice"
   // A death in a wait for a stand-in's credit, where no step of the bot's own is at fault: the
   // dead unit is the plan's to answer, so the wait raises no `Silent` and the run goes on to the
   // credit that comes after the choice, with the quest resumed and not set aside.
@@ -4684,15 +4710,18 @@ fn went_on_with_a_late_answer(
 }
 
 /// Asserts that the run raised `Silent` for the wait on `waiting_for` after the ten reads of
-/// the wait that began where the run `at_once` ended, the action's own read.
+/// the wait that began at the action's own read, which the run `at_once` is answered in and
+/// then makes `go_reads` more reads that the run that never hears the answer does not make
+/// (the read of a press's go).
 fn silent_for(
   run run: PeerRun,
   at_once at_once: PeerRun,
+  go_reads go_reads: Int,
   waiting_for waiting_for: String,
   row row: String,
 ) -> Nil {
   raised_silent(run:, waiting_for:, row:)
-  assert run.reads == at_once.reads + open_wait_ms
+  assert run.reads == at_once.reads - go_reads + open_wait_ms
     as { row <> ": the wait read ten times, the clock's wait, and no more" }
 }
 
@@ -4750,6 +4779,7 @@ pub fn an_accept_whose_quest_state_comes_in_a_later_read_goes_on_and_one_that_ne
       silent_for(
         run:,
         at_once:,
+        go_reads: 0,
         waiting_for: "the accept of quest 3480",
         row: row.1,
       )
@@ -4848,6 +4878,7 @@ pub fn a_talk_whose_progress_comes_in_a_later_read_goes_on_and_one_that_never_co
       silent_for(
         run: talk_run(watching: open, progress_on_read: row.0),
         at_once:,
+        go_reads: 0,
         waiting_for:,
         row: row.1,
       )
@@ -5024,7 +5055,13 @@ pub fn a_press_whose_confirmation_comes_in_a_later_read_goes_on_and_one_that_nev
           answered_on_read: row.0,
           answer: confirming,
         )
-      silent_for(run:, at_once:, waiting_for: creature_words, row: row.1)
+      silent_for(
+        run:,
+        at_once:,
+        go_reads: 1,
+        waiting_for: creature_words,
+        row: row.1,
+      )
       assert list.length(presses_at(sent: run.sent, unit: 0x2400)) == 1
         as { row.1 <> ": the press was sent once, not again" }
     },
@@ -5104,6 +5141,7 @@ pub fn a_press_whose_confirmation_comes_in_a_later_read_goes_on_and_one_that_nev
       silent_for(
         run:,
         at_once: tool_at_once,
+        go_reads: 1,
         waiting_for: tool_words,
         row: row.1,
       )

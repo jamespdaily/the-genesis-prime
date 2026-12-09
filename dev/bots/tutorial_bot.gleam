@@ -45,6 +45,9 @@ import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/client_control_granted
 import genesis_prime/data/message/combat_log_immunity
 import genesis_prime/data/message/interaction_result
+import genesis_prime/data/message/quest_objective_progress.{
+  type QuestObjectiveProgress,
+}
 import genesis_prime/data/message/quest_state
 import genesis_prime/data/message/resurrection_window.{type ResurrectionWindow}
 import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
@@ -1144,25 +1147,22 @@ fn waited_for(
   )
 }
 
-/// `waited_for` for a wait that began `since` milliseconds on the silence's clock.
+/// `waited_for` for a wait that began `since` milliseconds on the silence's clock: the wait
+/// of `fight_bot.waited` over reads that answer each 0x636.
 fn waited_since(
   bot bot: Bot,
   since since: Int,
   found found: fn(Bot) -> Bool,
   waiting_for waiting_for: String,
 ) -> Result(Bot, Bot) {
-  case awaited(bot:, since:, news_decides: False) {
-    silence.PlanDecides -> Error(bot)
-    silence.TimedOut(wait_ms:) ->
-      socket_failure.fail(socket_failure.Silent(waiting_for:, wait_ms:))
-    silence.Pending -> {
-      let read = settle_answering_controls(bot)
-      case found(read) {
-        True -> Ok(read)
-        False -> waited_since(bot: read, since:, found:, waiting_for:)
-      }
-    }
-  }
+  fight_bot.waited(
+    state: bot,
+    silence: bot.env.silence,
+    since:,
+    read: settle_answering_controls,
+    found:,
+    waiting_for:,
+  )
 }
 
 /// The end of a wait for the action's evidence that ran out after `wait_ms`: the tool's
@@ -1682,7 +1682,24 @@ fn walk_to_places(
     [] -> Error(Stopped(bot:, stop: NoUnitStands(creature_ids: creatures)))
     [place, ..rest] -> {
       let bot = move(bot, to: place)
-      case nearest(units: bot.units, from: bot.at, creatures:) {
+      let stands = fn(bot: Bot) {
+        nearest(units: bot.units, from: bot.at, creatures:)
+      }
+      // Under an open silence a place that shows no unit yet is pending until the wait ends:
+      // the unit may be created in a later read. Under `Final` the next place is tried at once.
+      let bot = case stands(bot) {
+        Ok(_) -> bot
+        Error(Nil) ->
+          waited_for(
+            bot:,
+            found: fn(read) { result.is_ok(stands(read)) },
+            waiting_for: "a unit of Creature2 "
+              <> creatures_named(creatures)
+              <> " shown at its spawn rows",
+          )
+          |> result.unwrap(or: bot)
+      }
+      case stands(bot) {
         Ok(#(unit_id, at)) -> Ok(#(bot, unit_id, at))
         Error(Nil) -> walk_to_places(bot, creatures:, places: rest)
       }
@@ -1783,12 +1800,31 @@ fn accept_from(
   let bot = took(bot:, frames: accepted.frames, have:)
   case accepted.states {
     [] ->
-      Error(Blocked(
-        bot:,
-        reason: "the accept of quest "
-          <> int.to_string(quest_id)
-          <> " gave no quest state",
-      ))
+      // Under an open silence the quest state may come in a later read; under `Final` the
+      // accept that gave none is blocked at once.
+      case
+        waited_for(
+          bot:,
+          found: fn(read) {
+            bot_frames.decoded(
+              newest_read(bot: read),
+              quest_state.message_id,
+              quest_state.decode,
+            )
+            != []
+          },
+          waiting_for: "the accept of quest " <> int.to_string(quest_id),
+        )
+      {
+        Ok(read) -> Ok(read)
+        Error(bot) ->
+          Error(Blocked(
+            bot:,
+            reason: "the accept of quest "
+              <> int.to_string(quest_id)
+              <> " gave no quest state",
+          ))
+      }
     _ -> Ok(bot)
   }
 }
@@ -1813,25 +1849,52 @@ fn talk_for_objective(
     )
   let bot = took(bot:, frames: talked.frames, have:)
   let bot = spend(bot, unit_id)
-  case
-    list.any(talked.progress, fn(progress) {
+  let counts = fn(progress: List(QuestObjectiveProgress)) {
+    list.any(progress, fn(progress) {
       progress.quest_id == quest_id
       && progress.objective_index == objective_index
     })
-  {
+  }
+  let talk_words =
+    "the talk to unit "
+    <> int.to_string(unit_id)
+    <> " of Creature2 "
+    <> creatures_named(creatures)
+  case counts(talked.progress) {
     True -> Ok(bot)
+    // Under an open silence a progress that does not count for this objective is pending
+    // until the wait ends, so a later read may hold the one that does; under `Final` the step
+    // is blocked at once.
     False ->
-      Error(Blocked(
-        bot:,
-        reason: "the talk to unit "
-          <> int.to_string(unit_id)
-          <> " of Creature2 "
-          <> creatures_named(creatures)
-          <> " did not progress objective slot "
-          <> int.to_string(objective_index)
-          <> " of quest "
-          <> int.to_string(quest_id),
-      ))
+      case
+        waited_for(
+          bot:,
+          found: fn(read) {
+            counts(bot_frames.decoded(
+              newest_read(bot: read),
+              quest_objective_progress.message_id,
+              quest_objective_progress.decode,
+            ))
+          },
+          waiting_for: "the progress of objective slot "
+            <> int.to_string(objective_index)
+            <> " of quest "
+            <> int.to_string(quest_id)
+            <> " after "
+            <> talk_words,
+        )
+      {
+        Ok(read) -> Ok(read)
+        Error(bot) ->
+          Error(Blocked(
+            bot:,
+            reason: talk_words
+              <> " did not progress objective slot "
+              <> int.to_string(objective_index)
+              <> " of quest "
+              <> int.to_string(quest_id),
+          ))
+      }
   }
 }
 
@@ -1944,7 +2007,14 @@ fn use_tool(
   let bot =
     Bot(..took(bot:, frames: answer.frames, have:), cast_id: bot.cast_id + 1)
     |> spend(unit_id)
-  case press_answer(frames: answer.frames, client_cast_id:) {
+  let #(bot, answered) =
+    press_answered(
+      bot:,
+      client_cast_id:,
+      waiting_for: "the confirmation or refusal of the press of tool spell "
+        <> int.to_string(spell4_id),
+    )
+  case answered {
     PressConfirmed(..) -> {
       bot.env.advance(cast_ms)
       let #(went, have) =
@@ -1961,6 +2031,32 @@ fn use_tool(
           <> " was neither confirmed with a 0x7fd nor refused with a 0x7fc",
       ))
   }
+}
+
+/// The server's answer to the press with this client cast id, from the bot's newest read, which
+/// is the press's own, and the bot that read it. Where the silence is `Open` a read that holds
+/// neither the confirmation nor the refusal is pending: the bot reads again until one does
+/// or the wait ends (`waited_for`, which names `waiting_for` then). Where it is `Final` that
+/// read is the `PressUnanswered` it is today.
+fn press_answered(
+  bot bot: Bot,
+  client_cast_id client_cast_id: Int,
+  waiting_for waiting_for: String,
+) -> #(Bot, PressAnswer) {
+  let answer_of = fn(bot: Bot) {
+    press_answer(frames: newest_read(bot:), client_cast_id:)
+  }
+  let bot = case answer_of(bot) {
+    PressUnanswered ->
+      waited_for(
+        bot:,
+        found: fn(read) { answer_of(read) != PressUnanswered },
+        waiting_for:,
+      )
+      |> result.unwrap(or: bot)
+    PressConfirmed(..) | PressRefusedWith(..) -> bot
+  }
+  #(bot, answer_of(bot))
 }
 
 /// Presses the activate spell of the nearest unit not yet pressed of any of the creatures, and
@@ -1997,7 +2093,14 @@ fn pressed(
   let bot =
     Bot(..took(bot:, frames: answer.frames, have:), cast_id: bot.cast_id + 1)
     |> spend(unit_id)
-  case press_answer(frames: answer.frames, client_cast_id:) {
+  let #(bot, answered) =
+    press_answered(
+      bot:,
+      client_cast_id:,
+      waiting_for: "the confirmation or refusal of the press on Creature2 "
+        <> int.to_string(creature),
+    )
+  case answered {
     PressConfirmed(server_cast_id:) -> Ok(#(bot, server_cast_id, creature))
     PressRefusedWith(results:) ->
       Error(Stopped(bot:, stop: refusal(bot:, client_cast_id:, results:)))

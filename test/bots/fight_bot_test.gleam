@@ -9,6 +9,7 @@ import bots/game_client
 import bots/silence
 import bots/socket_failure
 import bots/socket_read
+import exception
 import genesis_prime/data/message/cast_result
 import genesis_prime/data/message/combat_result
 import genesis_prime/data/message/spell_cast_refused.{SpellCastRefused}
@@ -25,6 +26,7 @@ import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/string
+import root/ask_support
 import support/already_there
 import support/message_support
 import support/tutorial_bot_support
@@ -160,7 +162,10 @@ fn fought(
     Ok(Ok(#(seen, _))) -> Went(seen:)
     Ok(Error(_)) -> Refused
     Error(Ok(failure)) -> Raised(failure)
-    Error(Error(caught)) -> Crashed(string.inspect(caught))
+    Error(Error(exception.Errored(raised))) ->
+      Crashed(ask_support.panic_message(raised))
+    Error(Error(exception.Thrown(_))) -> Crashed("a throw")
+    Error(Error(exception.Exited(_))) -> Crashed("an exit")
   }
   Fought(
     ended:,

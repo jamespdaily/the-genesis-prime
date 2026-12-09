@@ -6,10 +6,12 @@
 import bots/game_client
 import bots/quest_bot
 import bots/silence.{type Silence}
+import bots/socket_failure
 import genesis_prime/platform/socket/frame.{type Frame}
 import gleam/bool
 import gleam/int
 import gleam/list
+import gleam/result
 import gleam/string
 
 /// The cast time of Paralytic Surge (Spell4 42352, castTime 0): its go is due at
@@ -181,6 +183,83 @@ pub fn struck_or_missed(seen seen: List(Frame), target target: Int) -> Bool {
   })
 }
 
+/// The state after the first read that satisfies `found`, where the silence is `Open`: it
+/// reads again until a read does or the silence's wait, which began `since` milliseconds on
+/// its clock, runs out. That raises `socket_failure.Silent` for `waiting_for`: the tool's
+/// timeout, never a game verdict. Evidence is judged before time, so a read that satisfies
+/// `found` in the last moment of the wait counts. Where the silence is `Final` nothing is
+/// read and the state as it is comes back as the `Error`, for the caller's rule to decide
+/// from the absence. The caller asks only after a state that does not satisfy `found`.
+pub fn waited(
+  state state: a,
+  silence silence: Silence,
+  since since: Int,
+  read read: fn(a) -> a,
+  found found: fn(a) -> Bool,
+  waiting_for waiting_for: String,
+) -> Result(a, a) {
+  case
+    silence.next(
+      silence:,
+      elapsed_ms: silence.clock(silence:) - since,
+      news_decides: False,
+    )
+  {
+    silence.PlanDecides -> Error(state)
+    silence.TimedOut(wait_ms:) ->
+      socket_failure.fail(socket_failure.Silent(waiting_for:, wait_ms:))
+    silence.Pending -> {
+      let state = read(state)
+      case found(state) {
+        True -> Ok(state)
+        False -> waited(state:, silence:, since:, read:, found:, waiting_for:)
+      }
+    }
+  }
+}
+
+/// The frames the settled reads after a press hold until `found` holds of them (`waited`,
+/// from now), and the bytes beyond; `Error` where the silence is `Final`, which reads none.
+fn waited_for_frames(
+  reading reading: quest_bot.Reading,
+  game game: game_client.Game,
+  have have: BitArray,
+  silence silence: Silence,
+  found found: fn(List(Frame)) -> Bool,
+  waiting_for waiting_for: String,
+) -> Result(#(List(Frame), BitArray), Nil) {
+  waited(
+    state: #([], have),
+    silence:,
+    since: silence.clock(silence:),
+    read: fn(state) {
+      let #(more, have) = reading(game, state.1)
+      #(list.append(state.0, more), have)
+    },
+    found: fn(state) { found(state.0) },
+    waiting_for:,
+  )
+  |> result.replace_error(Nil)
+}
+
+/// Whether the frames tell the state of the unit after a press: a 0x88c that marks it dead,
+/// or its last 0x937 health read, which is above 0 (it lives) or marks it dead. A guess of this
+/// bot's own, not a client rule: a health above 0 is a target that lives, to be pressed again,
+/// and a health of 0 that marks no death, or no health read, tells nothing yet.
+fn state_told(frames frames: List(Frame), unit unit: Int) -> Bool {
+  list.contains(game_client.deaths_in(frames:), #(unit, True))
+  || case
+    list.last(
+      list.filter(game_client.health_in(frames:), fn(health) {
+        health.0 == unit
+      }),
+    )
+  {
+    Ok(#(_, health, dead)) -> health > 0 || dead
+    Error(Nil) -> False
+  }
+}
+
 /// The same, at most `presses` presses: the frames read and the bytes beyond, the
 /// target's death among them or not, or the press the server refused.
 pub fn presses_at_most(
@@ -197,7 +276,6 @@ pub fn presses_at_most(
   presses presses: Int,
   silence silence: Silence,
 ) -> Result(#(List(Frame), BitArray), Refused) {
-  let _ = silence
   aim(seen)
   game_client.press_ability(
     game:,
@@ -211,6 +289,32 @@ pub fn presses_at_most(
   // read gives every frame the server wrote for it, however its processes order them.
   let #(went, have) = reading(game, have)
   let pressed = list.append(taken, went)
+  // Under an open silence the go, the miss or the refusal of the press may come in a later
+  // read: the read that holds none of them is pending until the silence's wait ends.
+  let answered = fn(frames) {
+    refusals_in(frames:, cast_id:) != []
+    || struck_or_missed(seen: list.append(seen, frames), target:)
+  }
+  let #(pressed, have) = case answered(pressed) {
+    True -> #(pressed, have)
+    False ->
+      case
+        waited_for_frames(
+          reading:,
+          game:,
+          have:,
+          silence:,
+          found: fn(more) { answered(list.append(pressed, more)) },
+          waiting_for: "a go or miss on unit "
+            <> int.to_string(target)
+            <> " from the press with client cast id "
+            <> int.to_string(cast_id),
+        )
+      {
+        Ok(#(more, have)) -> #(list.append(pressed, more), have)
+        Error(Nil) -> #(pressed, have)
+      }
+  }
   let refused = refusals_in(frames: pressed, cast_id:)
   use <- bool.guard(
     when: refused != [],
@@ -224,6 +328,32 @@ pub fn presses_at_most(
   let seen = list.append(seen, pressed)
   assert struck_or_missed(seen:, target:)
     as unstruck_message(target:, cast_id:, pressed:, seen:)
+  // After a press that is not the last, a target neither dead nor at 0 nor seen to live is
+  // pending under an open silence, so a press is not pressed again on a quiet read.
+  let #(seen, have) = case
+    presses > 1
+    && !state_told(frames: pressed, unit: target)
+    && !list.contains(game_client.deaths_in(frames: seen), #(target, True))
+  {
+    False -> #(seen, have)
+    True ->
+      case
+        waited_for_frames(
+          reading:,
+          game:,
+          have:,
+          silence:,
+          found: fn(more) { state_told(frames: more, unit: target) },
+          waiting_for: "a health read or death of unit "
+            <> int.to_string(target)
+            <> " after the press with client cast id "
+            <> int.to_string(cast_id),
+        )
+      {
+        Ok(#(more, have)) -> #(list.append(seen, more), have)
+        Error(Nil) -> #(seen, have)
+      }
+  }
   let dead = list.contains(game_client.deaths_in(frames: seen), #(target, True))
   let at_zero =
     list.any(game_client.health_in(frames: seen), fn(health) {
