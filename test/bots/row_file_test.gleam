@@ -138,11 +138,13 @@ fn read_until_done(
   line_a line_a: String,
   line_b line_b: String,
 ) -> Int {
-  assert case simplifile.read(path) {
+  let whole_or_nothing = case simplifile.read(path) {
     Ok(text) -> text == line_a || text == line_b
     Error(simplifile.Enoent) -> True
-    Error(_) -> False
+    Error(error) ->
+      panic as { "the read failed: " <> simplifile.describe_error(error) }
   }
+  assert whole_or_nothing
     as "a read sees nothing or exactly one of the two whole lines"
   let ended =
     ended

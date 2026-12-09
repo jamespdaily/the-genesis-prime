@@ -303,17 +303,25 @@ pub fn the_receive_is_asked_for_the_time_left_and_for_zero_at_and_after_the_dead
 }
 
 /// Runs the Exile Warrior's row to an ending with no file, with an older file of its key in
-/// place, and gives its words.
+/// place, and gives its words. The hooks wait for the worker's own messages and run `first`
+/// before the first receive; they are made after the mailbox is counted, since they send a
+/// message to this process that the run takes.
 fn no_file_words(
   folder folder: String,
   work work: Work,
-  hooks hooks: Hooks,
+  first first: fn() -> Nil,
 ) -> String {
   let path = folder <> key_file
   let assert Ok(Nil) = simplifile.create_directory_all(folder <> "/rows")
   let assert Ok(Nil) = simplifile.write(path, "an older line of this key\n")
   let before = mailbox_support.queued(process.self())
-  let outcome = run_with(folder:, work:, hooks:, limit_ms: 600_000)
+  let outcome =
+    run_with(
+      folder:,
+      work:,
+      hooks: row_support.waiting_hooks(first:),
+      limit_ms: 600_000,
+    )
   assert simplifile.is_file(path) == Ok(False)
     as "the older file of the key is gone"
   assert mailbox_support.queued(process.self()) == before
@@ -329,11 +337,9 @@ pub fn a_worker_that_crashes_exits_normal_without_a_report_or_is_killed_from_out
   recording_support.in_folder(fn(folder) {
     let ended_with = "the row worker ended with "
     let panicked =
-      no_file_words(
-        folder:,
-        work: fn(_) { panic as "planted bug" },
-        hooks: row_support.waiting_hooks(first: fn() { Nil }),
-      )
+      no_file_words(folder:, work: fn(_) { panic as "planted bug" }, first: fn() {
+        Nil
+      })
     assert string.starts_with(panicked, ended_with)
       && string.contains(panicked, "planted bug")
       as panicked
@@ -345,7 +351,7 @@ pub fn a_worker_that_crashes_exits_normal_without_a_report_or_is_killed_from_out
           process.send_exit(process.self())
           wait_for_ever()
         },
-        hooks: row_support.waiting_hooks(first: fn() { Nil }),
+        first: fn() { Nil },
       )
     assert normal == ended_with <> "normal and sent no report"
 
@@ -357,9 +363,7 @@ pub fn a_worker_that_crashes_exits_normal_without_a_report_or_is_killed_from_out
           process.send(pids, process.self())
           wait_for_ever()
         },
-        hooks: row_support.waiting_hooks(first: fn() {
-          process.kill(process.receive_forever(pids))
-        }),
+        first: fn() { process.kill(process.receive_forever(pids)) },
       )
     assert killed == ended_with <> "killed and sent no report"
 
@@ -388,8 +392,8 @@ pub fn a_worker_that_crashes_exits_normal_without_a_report_or_is_killed_from_out
   })
 }
 
-fn refused(words: String) -> Result(a, String) {
-  Error(words)
+fn refused() -> Result(a, Nil) {
+  Error(Nil)
 }
 
 pub fn a_typed_socket_failure_is_the_rows_ending_and_a_bug_in_the_bot_keeps_its_reason_and_sends_no_report_test() -> Nil {
@@ -441,8 +445,7 @@ pub fn a_typed_socket_failure_is_the_rows_ending_and_a_bug_in_the_bot_keeps_its_
     let bugs = [
       #("planted bug", fn(_: Tell) { panic as "planted bug" }),
       #("planted let assert", fn(_: Tell) {
-        let assert Ok(played) = refused("planted let assert")
-          as "planted let assert"
+        let assert Ok(played) = refused() as "planted let assert"
         Ok(played)
       }),
       #("planted throw", fn(_: Tell) { throw_term("planted throw") }),
@@ -450,12 +453,7 @@ pub fn a_typed_socket_failure_is_the_rows_ending_and_a_bug_in_the_bot_keeps_its_
     ]
     list.each(bugs, fn(bug) {
       let #(reason, play) = bug
-      let words =
-        no_file_words(
-          folder:,
-          work: play,
-          hooks: row_support.waiting_hooks(first: fn() { Nil }),
-        )
+      let words = no_file_words(folder:, work: play, first: fn() { Nil })
       assert string.starts_with(words, "the row worker ended with ")
         && string.contains(words, reason)
         as words

@@ -36,10 +36,20 @@
 
 import bots/bot_measure.{type Measured}
 import bots/quest_plan
-import bots/row_rule.{type Event}
+import bots/row_rule.{type Event, type State, type Verdict}
+import bots/socket_failure
 import bots/tutorial_bot
+import exception.{type Exception}
+import filepath
 import genesis_prime/platform/socket/frame.{type Frame}
-import gleam/erlang/process.{type Selector}
+import genesis_prime/platform/step/runtime
+import gleam/dynamic.{type Dynamic}
+import gleam/erlang/atom.{type Atom}
+import gleam/erlang/process.{type Pid, type Selector, type Subject}
+import gleam/int
+import gleam/list
+import gleam/option
+import gleam/result
 import simplifile
 
 /// How long a receive may wait.
@@ -61,13 +71,19 @@ pub type Hooks {
 /// The hooks of a real row: `runtime.monotonic_ms` and the library's `selector_receive`
 /// and `selector_receive_forever`.
 pub fn real() -> Hooks {
-  panic as "not written: the shape is under review"
+  Hooks(now_ms: runtime.monotonic_ms, receive: fn(selector, wait) {
+    case wait {
+      Within(ms:) -> process.selector_receive(from: selector, within: ms)
+      Forever -> Ok(process.selector_receive_forever(from: selector))
+    }
+  })
 }
 
 /// What a row's worker runs: it is given the function that tells the collector what the bot
 /// heard (new frames, the whole current aside list), and returns the play's end or the run
 /// that is stuck. A typed socket failure it raises is the row's ending, and any other
-/// exception ends the worker with no report.
+/// exception ends the worker with no report. The worker must be the only process that calls
+/// the function, so that what it tells and its end reach the collector in the order sent.
 pub type Work =
   fn(fn(List(Frame), List(quest_plan.Aside)) -> Nil) ->
     Result(tutorial_bot.Played, tutorial_bot.Stuck)
@@ -83,23 +99,216 @@ pub type Outcome {
 /// which quests the server credits itself; `dir` holds the `rows` folder. Returns only after
 /// the worker is dead and the file, if any, is written.
 pub fn run(
-  row _row: bot_measure.Row,
-  stood_in _stood_in: fn(Int) -> Bool,
-  limit_ms _limit_ms: Int,
-  dir _dir: String,
-  work _work: Work,
-  hooks _hooks: Hooks,
+  row row: bot_measure.Row,
+  stood_in stood_in: fn(Int) -> Bool,
+  limit_ms limit_ms: Int,
+  dir dir: String,
+  work work: Work,
+  hooks hooks: Hooks,
 ) -> Outcome {
-  panic as "not written: the shape is under review"
+  case clear_older(dir:, key: row.key) {
+    Error(error) ->
+      NotWritten(
+        words: "the older file of the row cannot be removed: "
+        <> simplifile.describe_error(error),
+      )
+    Ok(Nil) -> {
+      let started = hooks.now_ms()
+      let events = process.new_subject()
+      let #(worker, monitor) = spawn_monitored(fn() { play(events:, work:) })
+      let selector =
+        process.new_selector()
+        |> process.select(events)
+        |> process.select_specific_monitor(monitor, fn(down) {
+          row_rule.WorkerDown(
+            reason: runtime.describe_exit(runtime.down_reason(down)),
+          )
+        })
+      let collector =
+        Collector(worker:, selector:, hooks:, deadline: started + limit_ms)
+      let verdict =
+        collect(
+          collector:,
+          state: row_rule.start(limit_ms:),
+          worker_stopped: False,
+        )
+      publish(row:, stood_in:, dir:, verdict:)
+    }
+  }
+}
+
+/// The caller's side of one row: the worker, the selector over its messages and its end, the
+/// hooks, and the time on the hooks' clock at which the row's limit ends.
+type Collector {
+  Collector(worker: Pid, selector: Selector(Event), hooks: Hooks, deadline: Int)
+}
+
+/// Takes the next event, hands it to the rule and carries out the effects it returns, until
+/// one of them is the verdict. Before the worker is stopped the receive is bounded by the
+/// time left of the limit, never below 0; once it is stopped the receive waits for its end,
+/// which the kill brings.
+fn collect(
+  collector collector: Collector,
+  state state: State,
+  worker_stopped worker_stopped: Bool,
+) -> Verdict {
+  let wait = case worker_stopped {
+    True -> Forever
+    False ->
+      Within(ms: int.max(0, collector.deadline - collector.hooks.now_ms()))
+  }
+  let event = case collector.hooks.receive(collector.selector, wait) {
+    Ok(event) -> event
+    Error(Nil) -> row_rule.TimeUp
+  }
+  let #(state, effects) = row_rule.step(state, event)
+  carry(effects:, collector:, state:, worker_stopped:)
+}
+
+/// Carries out the effects in order. The rule gives its verdict as the last effect of its last
+/// step, so the effects after it, of which there are none, would have no worker to act on.
+fn carry(
+  effects effects: List(row_rule.Effect),
+  collector collector: Collector,
+  state state: State,
+  worker_stopped worker_stopped: Bool,
+) -> Verdict {
+  case effects {
+    [] -> collect(collector:, state:, worker_stopped:)
+    [row_rule.StopWorker, ..rest] -> {
+      process.kill(collector.worker)
+      carry(effects: rest, collector:, state:, worker_stopped: True)
+    }
+    [row_rule.Publish(verdict), ..] -> verdict
+  }
+}
+
+/// The outcome of a verdict: the file written for a verdict that writes, the words for one that
+/// does not or whose file cannot be written.
+fn publish(
+  row row: bot_measure.Row,
+  stood_in stood_in: fn(Int) -> Bool,
+  dir dir: String,
+  verdict verdict: Verdict,
+) -> Outcome {
+  case row_rule.measured(row:, stood_in:, verdict:) {
+    Error(row_rule.Withheld(words:)) -> NotWritten(words:)
+    Ok(measured) ->
+      case bot_measure.baseline_line(measured:) {
+        Error(error) ->
+          NotWritten(
+            words: "the line of the row cannot be written: "
+            <> bot_measure.describe_write_error(error:),
+          )
+        Ok(line) ->
+          case write_row(dir:, key: row.key, line:) {
+            Ok(path) -> Wrote(path:, measured:)
+            Error(error) ->
+              NotWritten(
+                words: "the file of the row cannot be written: "
+                <> simplifile.describe_error(error),
+              )
+          }
+      }
+  }
+}
+
+/// The worker: runs `work`, which tells `events` what the bot hears, and sends the one report.
+/// A typed socket failure is the report `Failed`; any other exception is raised again as it
+/// came, so the worker ends with the bug's own reason and sends no report.
+fn play(events events: Subject(Event), work work: Work) -> Nil {
+  let tell = fn(frames, aside) {
+    process.send(events, row_rule.Told(row_rule.Heard(frames:, aside:)))
+  }
+  case exception.rescue(fn() { work(tell) }) {
+    Ok(Ok(played)) ->
+      process.send(
+        events,
+        row_rule.Reported(row_rule.Played(
+          stopped: option.map(played.stopped, fn(stop) {
+            tutorial_bot.describe(stop:)
+          }),
+          aside: played.aside,
+          frames_read: list.length(played.frames),
+        )),
+      )
+    Ok(Error(stuck)) ->
+      process.send(
+        events,
+        row_rule.Reported(row_rule.Stuck(
+          words: "stuck at " <> tutorial_bot.describe_stuck(stuck:),
+          frames_read: list.length(stuck.frames),
+        )),
+      )
+    Error(raised) ->
+      case socket_failure.caught(raised) {
+        Ok(failure) ->
+          process.send(events, row_rule.Reported(row_rule.Failed(failure:)))
+        Error(Nil) -> raise_again(raised)
+      }
+  }
+}
+
+/// Raises the exception as it was caught: the `exception` package can catch but not throw
+/// again, and the reason of a bug in the bot must reach the caller's monitor.
+fn raise_again(raised: Exception) -> Nil {
+  case raised {
+    exception.Errored(term) -> raise_error(term)
+    exception.Thrown(term) -> raise_throw(term)
+    exception.Exited(term) -> raise_exit(term)
+  }
+}
+
+@external(erlang, "erlang", "error")
+fn raise_error(term: Dynamic) -> a
+
+@external(erlang, "erlang", "throw")
+fn raise_throw(term: Dynamic) -> a
+
+@external(erlang, "erlang", "exit")
+fn raise_exit(term: Dynamic) -> a
+
+/// Starts `run` in a process of its own that no process is linked to and monitors it in the
+/// same call, so a worker that ends at once still gives the monitor its reason and not
+/// `noproc`.
+fn spawn_monitored(run: fn() -> Nil) -> #(Pid, process.Monitor) {
+  spawn_opt(run, [atom.create("monitor")])
+}
+
+/// `proc_lib:spawn_opt/2`, which with the `monitor` option returns the pid and the monitor.
+@external(erlang, "proc_lib", "spawn_opt")
+fn spawn_opt(run: fn() -> Nil, options: List(Atom)) -> #(Pid, process.Monitor)
+
+/// The path of a row's file under `dir`.
+fn row_path(dir dir: String, key key: String) -> String {
+  filepath.join(filepath.join(dir, "rows"), key <> ".tsv")
+}
+
+/// Removes an older file of the row; none standing is no error.
+fn clear_older(
+  dir dir: String,
+  key key: String,
+) -> Result(Nil, simplifile.FileError) {
+  case simplifile.delete_file(at: row_path(dir:, key:)) {
+    Error(simplifile.Enoent) -> Ok(Nil)
+    deleted -> deleted
+  }
 }
 
 /// Writes `line` and a newline to `dir/rows/<key>.tsv` by a temporary sibling and a rename
 /// onto the final name, making the `rows` folder first, and returns the path. A failure
 /// leaves no file at the final name that holds part of a line.
 pub fn write_row(
-  dir _dir: String,
-  key _key: String,
-  line _line: String,
+  dir dir: String,
+  key key: String,
+  line line: String,
 ) -> Result(String, simplifile.FileError) {
-  panic as "not written: the shape is under review"
+  let path = row_path(dir:, key:)
+  let temporary = path <> ".tmp"
+  use Nil <- result.try(
+    simplifile.create_directory_all(filepath.join(dir, "rows")),
+  )
+  use Nil <- result.try(simplifile.write(to: temporary, contents: line <> "\n"))
+  use Nil <- result.map(simplifile.rename(at: temporary, to: path))
+  path
 }

@@ -410,9 +410,9 @@ pub fn every_failure_a_stuck_run_and_a_plan_that_ended_short_become_a_line_that_
       row_rule.Played(stopped: None, aside: [], frames_read: list.length(short)),
       Stopped(
         reason: "the plan ended after "
-        <> string.inspect(last - 1)
+        <> int.to_string(last - 1)
         <> " of "
-        <> string.inspect(last)
+        <> int.to_string(last)
         <> " checkpoints",
       ),
       last - 1,
@@ -500,7 +500,7 @@ pub fn server_words_with_a_tab_a_newline_or_a_separator_are_cleaned_and_the_line
     |> list.flat_map(strings_of)
   list.each(strings, fn(words) {
     let cleaned = row_rule.cleaned(words)
-    let named = string.inspect(words)
+    let named = shown(words)
     assert !string.contains(cleaned, "\t") as { "a tab in " <> named }
     assert !string.contains(cleaned, "\n") as { "a newline in " <> named }
     assert !string.contains(cleaned, " | ") as { "a separator in " <> named }
@@ -520,6 +520,15 @@ pub fn server_words_with_a_tab_a_newline_or_a_separator_are_cleaned_and_the_line
     assert result.is_ok(bot_measure.baseline_line(measured:))
       as { "the line of " <> named <> " is written" }
   })
+}
+
+/// The words in quotes with each tab and newline written out, for the text of a failure.
+fn shown(words: String) -> String {
+  let visible =
+    words
+    |> string.replace(each: "\t", with: "<tab>")
+    |> string.replace(each: "\n", with: "<newline>")
+  "\"" <> visible <> "\""
 }
 
 /// Every string of exactly this many characters over the five that matter to the line: a
