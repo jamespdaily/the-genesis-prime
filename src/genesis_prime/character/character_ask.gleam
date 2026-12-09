@@ -614,8 +614,7 @@ fn what(kind kind: Kind) -> String {
       <> int.to_string(message.tradeskill_schematic2_id)
     Tradeskilling(changes:, ..) -> tradeskill_book.save_named(changes:)
     SavingAchievements(changes:) -> achievement_book.save_named(changes:)
-    Unlocking(unlock:, ..) ->
-      "the path unlock to the mask " <> int.to_string(unlock.paths_after)
+    Unlocking(unlock:, ..) -> path_window.named(unlock:)
     Binding(bind_point_id:) ->
       "the bind at the bind point " <> int.to_string(bind_point_id)
     Summoning(creature2_id:, ..) ->

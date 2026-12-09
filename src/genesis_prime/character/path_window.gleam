@@ -98,6 +98,11 @@ pub fn cost(tables tables: table_store.Tables) -> Result(Int, Nil) {
   )
 }
 
+/// The name of an unlock in a log line or a refusal: the path unlock to the mask it saves.
+pub fn named(unlock unlock: Unlock) -> String {
+  "the path unlock to the mask " <> int.to_string(unlock.paths_after)
+}
+
 /// The decision on a request for `path`: from the character's combat flag, its unlocked-paths
 /// mask and its Service Token total, against `cost`.
 pub fn decide(

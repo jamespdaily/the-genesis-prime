@@ -3754,8 +3754,7 @@ fn unlock_answered(
   seq seq: Int,
   answer answer: store.ItemsAnswer,
 ) -> #(State, List(Out)) {
-  let named =
-    "the path unlock to the mask " <> int.to_string(unlock.paths_after)
+  let named = path_window.named(unlock:)
   case answer {
     store.CurrencySet(amount:) ->
       intent_settled(

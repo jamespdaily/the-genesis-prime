@@ -1405,10 +1405,20 @@ fn set_currency(
       after,
     )
   })
-  |> items_answer(saved: fn(rows) {
-    let assert [first, ..] = rows as "the statement returns a row or none"
-    CurrencySet(amount: first.amount)
-  })
+  |> items_answer(saved: currency_set(_, amount: fn(row) { row.amount }))
+}
+
+/// The answer to a currency write: `CurrencySet` with the total the statement's first row holds
+/// after, and `ItemsNotSaved` when it returned none. `amount` reads that total from the row,
+/// whose type each statement generates for itself.
+fn currency_set(
+  rows rows: List(row),
+  amount amount: fn(row) -> Int,
+) -> ItemsAnswer {
+  case rows {
+    [first, ..] -> CurrencySet(amount: amount(first))
+    [] -> ItemsNotSaved
+  }
 }
 
 /// An account currency set: set_account_currency.sql, answered with `CurrencySet` and the
@@ -1436,12 +1446,7 @@ fn set_account_currency(
       after,
     )
   })
-  |> items_answer(saved: fn(rows) {
-    case rows {
-      [first, ..] -> CurrencySet(amount: first.amount)
-      [] -> ItemsNotSaved
-    }
-  })
+  |> items_answer(saved: currency_set(_, amount: fn(row) { row.amount }))
 }
 
 /// A path unlocked and paid for: unlock_path.sql, answered with `CurrencySet` and the total
@@ -1474,12 +1479,7 @@ fn unlock_path(
       after,
     )
   })
-  |> items_answer(saved: fn(rows) {
-    case rows {
-      [first, ..] -> CurrencySet(amount: first.amount)
-      [] -> ItemsNotSaved
-    }
-  })
+  |> items_answer(saved: currency_set(_, amount: fn(row) { row.amount }))
 }
 
 /// A split: split_character_item.sql, answered with `ItemMade` and the new
