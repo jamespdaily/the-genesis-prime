@@ -84,8 +84,8 @@ pub fn refusals_in(
 
 /// Presses the ability at the unit, facing it, until its death is read, and
 /// gives every frame read and the bytes beyond, or the press the server refused. A
-/// press that neither struck the unit
-/// nor was shown missing it (0x7fb) ends the test; a deflected press is pressed
+/// press that neither struck the unit nor was shown missing it (0x7fb) ends the test,
+/// unless the death of its `caster` was read in it; a deflected press is pressed
 /// again, since a creature of the client's rows deflects some strikes (the placed
 /// Creature2 73492's defence holds a deflect chance of 0.02, so about one run in
 /// six sees one in the nine presses its 117 health takes), each on the rolls of the
@@ -98,6 +98,7 @@ pub fn presses_until_the_target_dies(
   recharge_ms recharge_ms: Int,
   game game: game_client.Game,
   have have: BitArray,
+  caster caster: Int,
   target target: Int,
   cast_id cast_id: Int,
   seen seen: List(Frame),
@@ -111,6 +112,7 @@ pub fn presses_until_the_target_dies(
     recharge_ms:,
     game:,
     have:,
+    caster:,
     target:,
     cast_id:,
     seen:,
@@ -171,9 +173,12 @@ fn unstruck_message(
   <> health
 }
 
-/// Whether the fight's frames show the target struck or missed by a go. A RapidTap ability's
-/// first tap strikes too: its base proxies a Damage 1 spell (Spell4Effects 177146 to Spell4
-/// 70033, 83776 to 38767), so a press that struck nothing is never excused.
+/// Whether the frames it is given show the target struck or missed by a go. A RapidTap
+/// ability's first tap strikes too: its base proxies a Damage 1 spell (Spell4Effects 177146
+/// to Spell4 70033, 83776 to 38767), so a press that struck nothing is excused only by its
+/// caster's death (`presses_at_most`). The fight gives it the frames read after a press was
+/// sent and no others (`presses_at_most`), so a go read before a press was sent never
+/// answers it.
 pub fn struck_or_missed(seen seen: List(Frame), target target: Int) -> Bool {
   list.any(game_client.go_targets_in(frames: seen), fn(go) {
     list.contains(go.1, target)
@@ -181,6 +186,11 @@ pub fn struck_or_missed(seen seen: List(Frame), target target: Int) -> Bool {
   || list.any(game_client.missed_in(frames: seen), fn(missed) {
     list.contains(missed.1, target)
   })
+}
+
+/// Whether the frames mark the unit dead (0x88c).
+fn died_in(frames frames: List(Frame), unit unit: Int) -> Bool {
+  list.contains(game_client.deaths_in(frames:), #(unit, True))
 }
 
 /// How a wait for evidence ended with none, and the state it ended in.
@@ -284,7 +294,7 @@ fn waited_for_frames(
 /// nothing yet. A miss is the server's whole answer to a deflected strike (`missed_message`
 /// in `unit/cast/frame`, no health read goes with it): the unit was not struck, so it lives.
 fn state_told(frames frames: List(Frame), unit unit: Int) -> Bool {
-  list.contains(game_client.deaths_in(frames:), #(unit, True))
+  died_in(frames:, unit:)
   || list.any(game_client.missed_in(frames:), fn(missed) {
     list.contains(missed.1, unit)
   })
@@ -302,6 +312,21 @@ fn state_told(frames frames: List(Frame), unit unit: Int) -> Bool {
 
 /// The same, at most `presses` presses: the frames read and the bytes beyond, the
 /// target's death among them or not, or the press the server refused.
+///
+/// A press is answered by a go or a miss on the target, or a refusal of its client cast id,
+/// among the frames read after its 0x9a was sent: its own read and, under an open silence, the
+/// reads it waits for. The go (0x7f4) and the miss (0x7fb) carry the server's cast id and never
+/// the client id the press sent, and a RapidTap press's damage go is a Proxy child's with an
+/// id of its own, so the frames are told apart by when they were read and not by cast id. A go
+/// of an earlier press that is read after this press was sent still answers it: a gap, held by
+/// no test. The death of the `caster`, the unit that presses, among those frames answers it too:
+/// a RapidTap press's damage is a Proxy child (Spell4Effects 177146: tickTime 0, delayTime 266)
+/// that a timer starts 266 ms after the base go, and the caster's death cancels that timer
+/// (`cast.died`, `cast_tick.left`), so a caster killed in between starts no child and the press
+/// strikes nothing. The fight then presses again, the server refuses the dead caster's press
+/// (`CasterCannotBeDead`, `unit/cast/press.gleam` `verdict`, Spell4 32078's caster conditions
+/// row 43) and the fight ends with that refusal. The deaths and the health the fight reads
+/// are of every frame it has read.
 pub fn presses_at_most(
   ability ability: Ability,
   aim aim: fn(List(Frame)) -> Nil,
@@ -310,6 +335,7 @@ pub fn presses_at_most(
   recharge_ms recharge_ms: Int,
   game game: game_client.Game,
   have have: BitArray,
+  caster caster: Int,
   target target: Int,
   cast_id cast_id: Int,
   seen seen: List(Frame),
@@ -333,7 +359,8 @@ pub fn presses_at_most(
   // read: the read that holds none of them is pending until the silence's wait ends.
   let answered = fn(frames) {
     refusals_in(frames:, cast_id:) != []
-    || struck_or_missed(seen: list.append(seen, frames), target:)
+    || struck_or_missed(seen: frames, target:)
+    || died_in(frames:, unit: caster)
   }
   let #(pressed, have) = case answered(pressed) {
     True -> #(pressed, have)
@@ -366,14 +393,13 @@ pub fn presses_at_most(
     )),
   )
   let seen = list.append(seen, pressed)
-  assert struck_or_missed(seen:, target:)
-    as unstruck_message(target:, cast_id:, pressed:, seen:)
+  assert answered(pressed) as unstruck_message(target:, cast_id:, pressed:, seen:)
   // After a press that is not the last, a target neither dead nor at 0 nor seen to live is
   // pending under an open silence, so a press is not pressed again on a quiet read.
   let #(seen, have) = case
     presses > 1
     && !state_told(frames: pressed, unit: target)
-    && !list.contains(game_client.deaths_in(frames: seen), #(target, True))
+    && !died_in(frames: seen, unit: target)
   {
     False -> #(seen, have)
     True ->
@@ -394,7 +420,7 @@ pub fn presses_at_most(
         Error(Nil) -> #(seen, have)
       }
   }
-  let dead = list.contains(game_client.deaths_in(frames: seen), #(target, True))
+  let dead = died_in(frames: seen, unit: target)
   let at_zero =
     list.any(game_client.health_in(frames: seen), fn(health) {
       health == #(target, 0, True)
@@ -404,7 +430,7 @@ pub fn presses_at_most(
     False, True -> {
       let #(more, have) =
         game_client.read_until(game:, have:, found: fn(more) {
-          list.contains(game_client.deaths_in(frames: more), #(target, True))
+          died_in(frames: more, unit: target)
         })
       Ok(#(list.append(seen, more), have))
     }
@@ -420,6 +446,7 @@ pub fn presses_at_most(
         recharge_ms:,
         game:,
         have:,
+        caster:,
         target:,
         cast_id: cast_id + 1,
         seen: list.append(seen, later),
