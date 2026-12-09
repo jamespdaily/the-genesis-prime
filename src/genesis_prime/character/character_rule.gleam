@@ -2649,10 +2649,10 @@ fn collect_owed_by(
   )
 }
 
-/// The subjects an event names, queued behind those owed already, each only when a slot names it:
-/// the achievements whose slots name them are ticked at the end of the input
-/// (`achievements_started`), as an ask is not the unit's event's to make. A subject no slot names
-/// owes nothing, so an event that names only those fires no completion.
+/// The subjects an event names, queued behind those owed already, each only when a slot or a
+/// counter of one kill names it: the achievements that name them are ticked at the end of the
+/// input (`achievements_started`), as an ask is not the unit's event's to make. A subject nothing
+/// names owes nothing, so an event that names only those fires no completion.
 fn achievements_owed_by(
   state state: State,
   rules rules: Rules,
@@ -2660,7 +2660,7 @@ fn achievements_owed_by(
 ) -> State {
   let named =
     list.filter(subjects, fn(subject) {
-      achievement_earn.slots_of(tables: rules.tables, subject:) != []
+      achievement_earn.names(tables: rules.tables, subject:)
     })
   State(..state, achievements_owed: list.append(state.achievements_owed, named))
 }

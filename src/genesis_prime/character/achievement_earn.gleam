@@ -1,6 +1,6 @@
 //// The rule that ticks the checklists of quests (type 6), of creatures killed (type 5), of zones
 //// entered (type 8), of creatures used (type 16) and of recipes learned (type 44) that events
-//// name.
+//// name, and completes the counters of one kill (type 1) that a kill names.
 ////
 //// ```
 //// events (a completed quest, a killed creature, a zone entered, a creature used, a recipe learned) ─▶
@@ -45,10 +45,19 @@
 ////   `Achievement.prerequisiteId` is read with the achievement counted as earned (rows 5421 and
 ////   5422 ask for themselves there, which would otherwise hold their own completion back
 ////   for ever); the server column and the slot's own are read as they are.
+//// - **A counter of one kill** is an Achievement row of type 1, which the client treats as class 0
+////   (`ClassifyAchievementType` `0x1406428d0`): it has no checklist row, its needed count is
+////   `Achievement.value` (`0x14048c320`) and its progress is word A (`0x14048c3d0`). The index
+////   holds the listed rows whose value is 0 or 1 and whose objectId is a Creature2 row, each as a
+////   one-slot checklist at bit 0 with no prerequisite of its own; a kill of the creature
+////   completes it with word A 1. A row of a value over 1 waits for part-way progress and is not
+////   held. That a kill ticks a type 1 row, and that a value of 0 counts as one kill (bezgelor
+////   reads it so), are guesses of this server: the achievement's text ("You killed ...", the
+////   creature token equal to the objectId) is the lead.
 //// - **A guild row** (flags bit 4) is refused: the client adds its points to the guild's, and the
 ////   server holds no guild's list. A hidden row (flags bit 2) ticks like any other.
 //// - **Built once**, when the tables load (genesis_prime/root/table_loader/derivation): the slots
-////   of each subject and the bits of each achievement's slots.
+////   and the counters of each subject and the bits of each achievement's slots.
 
 import genesis_prime/character/quest/quest
 import genesis_prime/data/table/achievement
@@ -71,6 +80,10 @@ import gleam/list
 import gleam/option
 import gleam/result
 import gleam/set
+
+/// The type of the achievements that count kills of a creature: class 0 for the client, so they
+/// have no checklist row.
+const kill_counter_type = 1
 
 /// The type of the achievements that are checklists of quests.
 const quest_checklist_type = 6
@@ -126,9 +139,14 @@ pub type Subject {
   Schematic(tradeskill_schematic2_id: Int)
 }
 
-/// The slots that name each subject, and the bits of the slots of each achievement.
+/// The slots that name each subject, the counters of one kill that name each (each as a slot at bit
+/// 0), and the bits of the slots of each achievement.
 type Index {
-  Index(by_subject: Dict(Subject, List(Slot)), slot_bits: Dict(Int, Int))
+  Index(
+    by_subject: Dict(Subject, List(Slot)),
+    counters: Dict(Subject, List(Slot)),
+    slot_bits: Dict(Int, Int),
+  )
 }
 
 /// The key of the index in the tables' store.
@@ -183,25 +201,58 @@ fn build(tables tables: table_store.Tables) -> Index {
         place_of(achievement_id: b.0.achievement_id, bit: b.0.bit),
       )
     })
+  let counters = kill_counters(tables:)
+  let named = list.map(in_order, fn(found) { #(found.1, slot_of(found.0)) })
   Index(
-    by_subject: list.fold(
-      list.reverse(in_order),
+    by_subject: grouped(named),
+    counters: grouped(counters),
+    slot_bits: list.fold(
+      list.append(named, counters),
       dict.new(),
-      fn(by_subject, found) {
-        dict.upsert(by_subject, found.1, fn(slots) {
-          [slot_of(found.0), ..option.unwrap(slots, [])]
+      fn(bits, found) {
+        let slot = found.1
+        dict.upsert(bits, slot.achievement_id, fn(word) {
+          int.bitwise_or(
+            option.unwrap(word, 0),
+            int.bitwise_shift_left(1, slot.bit),
+          )
         })
       },
     ),
-    slot_bits: list.fold(in_order, dict.new(), fn(bits, found) {
-      dict.upsert(bits, found.0.achievement_id, fn(word) {
-        int.bitwise_or(
-          option.unwrap(word, 0),
-          int.bitwise_shift_left(1, found.0.bit),
-        )
-      })
-    }),
   )
+}
+
+/// The slots grouped under their subject, each group in the order given.
+fn grouped(named: List(#(Subject, Slot))) -> Dict(Subject, List(Slot)) {
+  list.fold(list.reverse(named), dict.new(), fn(by_subject, found) {
+    dict.upsert(by_subject, found.0, fn(slots) {
+      [found.1, ..option.unwrap(slots, [])]
+    })
+  })
+}
+
+/// The counters one kill completes, in ascending achievement id, each with the creature its row
+/// names: a listed type 1 row whose value is 0 or 1 and whose objectId is a Creature2 row, held as
+/// a slot at bit 0 with no prerequisite of its own.
+fn kill_counters(tables tables: table_store.Tables) -> List(#(Subject, Slot)) {
+  achievement.all(tables)
+  |> list.sort(fn(a, b) { int.compare(a.id, b.id) })
+  |> list.filter_map(fn(row) {
+    let type_id = row.achievement_type_id
+    use <- bool.guard(
+      when: type_id != kill_counter_type
+        || row.value < 0
+        || row.value > 1
+        || !achievement_book.is_listed(row:),
+      return: Error(Nil),
+    )
+    use subject <- result.map(named_creature(
+      tables:,
+      object_id: row.object_id,
+      kind: Creature,
+    ))
+    #(subject, Slot(achievement_id: row.id, bit: 0, prerequisite_id: 0))
+  })
 }
 
 /// What a slot of an achievement of this type names, when it names anything: a type 5 or type 16
@@ -261,6 +312,24 @@ pub fn slots_of(
 ) -> List(Slot) {
   let Index(by_subject:, ..) = table_store.derived(tables:, key: index_key)
   result.unwrap(dict.get(by_subject, subject), [])
+}
+
+/// The counters of one kill that name a subject, in ascending achievement id.
+fn counters_of(
+  tables tables: table_store.Tables,
+  subject subject: Subject,
+) -> List(Slot) {
+  let Index(counters:, ..) = table_store.derived(tables:, key: index_key)
+  result.unwrap(dict.get(counters, subject), [])
+}
+
+/// Whether an achievement of the index is ticked by an event that names this subject: a slot
+/// names it, or a counter of one kill does.
+pub fn names(
+  tables tables: table_store.Tables,
+  subject subject: Subject,
+) -> Bool {
+  slots_of(tables:, subject:) != [] || counters_of(tables:, subject:) != []
 }
 
 /// The numbers the index holds one kind of subject under, in ascending order: `kind` is the
@@ -323,7 +392,7 @@ pub fn earned_by(
 ) -> Earned {
   let slots =
     list.flat_map(list.unique(subjects), fn(subject) {
-      slots_of(tables:, subject:)
+      list.append(slots_of(tables:, subject:), counters_of(tables:, subject:))
     })
     |> list.sort(fn(a, b) {
       int.compare(

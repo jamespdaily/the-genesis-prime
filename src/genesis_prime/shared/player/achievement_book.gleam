@@ -147,7 +147,7 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Achievements",
-      missing: "achievement progress of every type but 5 (a checklist of creatures, ticked by a kill), 6 (a checklist of quests), 8 (a checklist of zones, ticked by a report of the zone or of a zone inside it), 16 (a checklist of creatures, ticked by the player's own use of one, a click) and 44 (a checklist of recipes, ticked by the character learning one): no rule earns or saves an entry of any other type, and every other row of a player's 0xAE list stays as the store holds it",
+      missing: "achievement progress of every type but 1 (a counter of kills, completed by the one kill of a creature), 5 (a checklist of creatures, ticked by a kill), 6 (a checklist of quests), 8 (a checklist of zones, ticked by a report of the zone or of a zone inside it), 16 (a checklist of creatures, ticked by the player's own use of one, a click) and 44 (a checklist of recipes, ticked by the character learning one): no rule earns or saves an entry of any other type, and every other row of a player's 0xAE list stays as the store holds it",
     ),
     gap.Entry(
       area: "Achievements",
@@ -163,7 +163,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Achievements",
-      missing: "type 5 progress of a group: a kill ticks only the player the kill's credit names (the killing blow's), a server guess as experience works the same way, so a group member who did not strike the blow gets nothing",
+      missing: "type 1 and type 5 progress of a group: a kill ticks only the player the kill's credit names (the killing blow's), a server guess as experience works the same way, so a group member who did not strike the blow gets nothing",
     ),
     gap.Entry(
       area: "Achievements",
@@ -171,11 +171,19 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Achievements",
-      missing: "progress of types 5, 8, 16 and 44 that a crash or a lost answer loses: the creatures a kill owes, the zones a report owes, the creatures a use owes and the slots a learn or a spend of a recipe owes wait for the end of the input, a save the store refuses is not tried again, and a save whose answer is not seen ends the connection with the write possibly committed, so the end save holds no achievements and repeats nothing; a recipe is learned once, so the slot it owed stays unset; the next play loads what the store holds",
+      missing: "progress of types 1, 5, 8, 16 and 44 that a crash or a lost answer loses: the creatures a kill owes, the zones a report owes, the creatures a use owes and the slots a learn or a spend of a recipe owes wait for the end of the input, a save the store refuses is not tried again, and a save whose answer is not seen ends the connection with the write possibly committed, so the end save holds no achievements and repeats nothing; a recipe is learned once, so the slot it owed stays unset; the next play loads what the store holds",
     ),
     gap.Entry(
       area: "Achievements",
       missing: "type 5 progress of the 42 rows (of the 135 type 5 rows of the Achievement table, the 28 guild rows apart) whose prerequisite names the prerequisite type 193 or 290, which the gate cannot read: the 10 rows behind type 290 are never ticked, and the 32 rows behind an or of type 193 and a level are ticked only at a level their other condition holds at, otherwise they are logged once as unread",
+    ),
+    gap.Entry(
+      area: "Achievements",
+      missing: "type 1 progress of a counter of more than one kill: Achievement 3567 (value 50) waits for part-way progress, which no rule writes, so a kill of its creature does not change it",
+    ),
+    gap.Entry(
+      area: "Achievements",
+      missing: "type 1 progress in play: 86 of the 95 creatures the type 1 rows name have no spawn row in the world data the server imported (the 95 are those of the rows that can complete), so a kill of them cannot happen in play",
     ),
     gap.Entry(
       area: "Achievements",
@@ -188,6 +196,10 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Achievements",
       missing: "type 16 progress of Achievement 2618: its prerequisite 6232 is a unit level less than 1, which no character meets, so no use of its creatures ticks it",
+    ),
+    gap.Entry(
+      area: "Achievements",
+      missing: "type 1 progress of Achievement 2606: its prerequisite 6232 is a unit level less than 1, which no character meets, so no kill of its creature ticks it",
     ),
     gap.Entry(
       area: "Achievements",
