@@ -18,6 +18,8 @@ import genesis_prime/data/message/housing_basics
 import genesis_prime/data/message/housing_plots
 import genesis_prime/data/message/housing_residences
 import genesis_prime/data/message/item_added
+import genesis_prime/data/message/owned_title_update
+import genesis_prime/data/message/owned_titles
 import genesis_prime/data/message/play_character.{PlayCharacter}
 import genesis_prime/data/message/professions_list.{type ProfessionsList}
 import genesis_prime/data/table/id.{ClassId, Item2Id, RaceId}
@@ -191,6 +193,7 @@ pub fn loaded_seeing(
     account_currencies: [],
     tradeskills: [],
     achievements: [],
+    titles: [],
     friendships: [],
   )
 }
@@ -224,6 +227,7 @@ pub fn loaded_with_spawns(
     account_currencies: [],
     tradeskills: [],
     achievements: [],
+    titles: [],
     friendships: [],
   )
 }
@@ -336,6 +340,7 @@ pub fn loaded_with_tradeskills(
     schematics: [],
     tradeskills:,
     achievements: [],
+    titles: [],
     friendships: [],
   )
 }
@@ -358,6 +363,7 @@ pub fn loaded_with_unset_and_schematics(
     schematics:,
     tradeskills: [],
     achievements: [],
+    titles: [],
     friendships: [],
   )
 }
@@ -372,6 +378,7 @@ fn loaded_with_unset_schematics_and_tradeskills(
   schematics schematics: List(Int),
   tradeskills tradeskills: List(store.HeldTradeskill),
   achievements achievements: List(store.HeldAchievement),
+  titles titles: List(store.HeldTitle),
   friendships friendships: List(store.HeldFriendship),
 ) -> #(world_entry.State, world_entry.Loaded) {
   loaded_answer(
@@ -393,6 +400,7 @@ fn loaded_with_unset_schematics_and_tradeskills(
     account_currencies: [],
     tradeskills:,
     achievements:,
+    titles:,
     friendships:,
   )
 }
@@ -424,6 +432,7 @@ pub fn loaded_with_action_sets(
     account_currencies: [],
     tradeskills: [],
     achievements: [],
+    titles: [],
     friendships: [],
   )
 }
@@ -459,6 +468,7 @@ fn loaded_answer(
   account_currencies account_currencies: List(store.HeldAccountCurrency),
   tradeskills tradeskills: List(store.HeldTradeskill),
   achievements achievements: List(store.HeldAchievement),
+  titles titles: List(store.HeldTitle),
   friendships friendships: List(store.HeldFriendship),
 ) -> #(world_entry.State, world_entry.Loaded) {
   loaded_after_rest(
@@ -480,6 +490,7 @@ fn loaded_answer(
     account_currencies:,
     tradeskills:,
     achievements:,
+    titles:,
     friendships:,
     residence: None,
     rest_experience: 0,
@@ -510,6 +521,7 @@ fn loaded_after_rest(
   account_currencies account_currencies: List(store.HeldAccountCurrency),
   tradeskills tradeskills: List(store.HeldTradeskill),
   achievements achievements: List(store.HeldAchievement),
+  titles titles: List(store.HeldTitle),
   friendships friendships: List(store.HeldFriendship),
   residence residence: Option(store.HeldResidence),
   rest_experience rest_experience: Int,
@@ -538,6 +550,7 @@ fn loaded_after_rest(
         account_currencies:,
         tradeskills:,
         achievements:,
+        titles:,
         friendships:,
         residence:,
         rest_experience:,
@@ -805,6 +818,7 @@ pub fn loaded_residing(
     account_currencies: [],
     tradeskills: [],
     achievements: [],
+    titles: [],
     friendships: [],
     residence:,
     rest_experience: 0,
@@ -947,6 +961,7 @@ pub fn entry_with_tradeskills(
       tradeskills:,
       schematics:,
       achievements: [],
+      titles: [],
       friendships: [],
       realm_id: 1,
     )
@@ -966,6 +981,26 @@ pub fn entry_with_achievements(
     tradeskills: [],
     schematics: [],
     achievements:,
+    titles: [],
+    friendships: [],
+    realm_id: 1,
+  )
+}
+
+/// The play of a character the store holds these title rows for: the entry's effects, in order,
+/// the character the entry builds and the unit it starts (a rejoin of the stay takes both).
+pub fn entry_with_titles(
+  tables tables: table_store.Tables,
+  character character: Character,
+  titles titles: List(store.HeldTitle),
+) -> #(List(world_entry.Effect), character.State, unit_state.State) {
+  entry_with_stored_rows(
+    tables:,
+    character:,
+    tradeskills: [],
+    schematics: [],
+    achievements: [],
+    titles:,
     friendships: [],
     realm_id: 1,
   )
@@ -1005,6 +1040,7 @@ pub fn entry_with_friendships(
     tradeskills: [],
     schematics: [],
     achievements: [],
+    titles: [],
     friendships:,
     realm_id:,
   )
@@ -1019,6 +1055,7 @@ fn entry_with_stored_rows(
   tradeskills tradeskills: List(store.HeldTradeskill),
   schematics schematics: List(Int),
   achievements achievements: List(store.HeldAchievement),
+  titles titles: List(store.HeldTitle),
   friendships friendships: List(store.HeldFriendship),
   realm_id realm_id: Int,
 ) -> #(List(world_entry.Effect), character.State, unit_state.State) {
@@ -1031,6 +1068,7 @@ fn entry_with_stored_rows(
       schematics:,
       tradeskills:,
       achievements:,
+      titles:,
       friendships:,
     )
   let Played(character: played, unit:, effects:, ..) =
@@ -1090,6 +1128,7 @@ fn loaded_after_pools(
     account_currencies: [],
     tradeskills: [],
     achievements: [],
+    titles: [],
     friendships: [],
     residence: None,
     rest_experience:,
@@ -1305,6 +1344,7 @@ fn answered_holding_warned(
       account_currencies:,
       tradeskills: [],
       achievements: [],
+      titles: [],
       friendships: [],
     )
     as "the store holds the character, its place and its level's row"
@@ -1603,6 +1643,30 @@ pub fn achievement_lists(
     message_id: achievement_list.message_id,
     decode: achievement_list.decode,
     what: "achievement_list",
+  )
+}
+
+/// The `owned_titles` (0x018B) messages among the frames, decoded, in order.
+pub fn owned_title_lists(
+  frames frames: List(Frame),
+) -> List(owned_titles.OwnedTitles) {
+  decoded_frames(
+    frames:,
+    message_id: owned_titles.message_id,
+    decode: owned_titles.decode,
+    what: "owned_titles",
+  )
+}
+
+/// The `owned_title_update` (0x018A) messages among the frames, decoded, in order.
+pub fn owned_title_updates(
+  frames frames: List(Frame),
+) -> List(owned_title_update.OwnedTitleUpdate) {
+  decoded_frames(
+    frames:,
+    message_id: owned_title_update.message_id,
+    decode: owned_title_update.decode,
+    what: "owned_title_update",
   )
 }
 

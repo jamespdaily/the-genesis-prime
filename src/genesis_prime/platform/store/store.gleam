@@ -452,6 +452,13 @@ pub type HeldAchievement {
   )
 }
 
+/// One title a character owns (`character_title`): the CharacterTitle id and whether it was
+/// revoked, the two things the client's owned-title entry keeps of a title that has no
+/// lifetime. A title with no row has no entry.
+pub type HeldTitle {
+  HeldTitle(title_id: Int, revoked: Bool)
+}
+
 /// One entry of a character's entries about other characters (`character_friendship`): the friendship id
 /// (the client's key for the entry, 2^48 or more; below that the client shows "(Temporary)"),
 /// the character it names, the type as the client's FriendshipLib numbers it (0 Friend, 1 Ignore,
@@ -538,7 +545,7 @@ pub type NewCharacter {
 /// What a rule asks the store, grouped by who asks: the STS login's request,
 /// character select's, world entry's, the player's movement's, the player's
 /// items', the player's learned recipes', the player's tradeskills', the player's achievements',
-/// the player's bind point's, the player's ignore and rival entries', a character info lookup's and the player's residence's, so a rule names only the groups it does not ask as a mismatch.
+/// the player's owned titles', the player's bind point's, the player's ignore and rival entries', a character info lookup's and the player's residence's, so a rule names only the groups it does not ask as a mismatch.
 pub type Request {
   Login(request: LoginRequest)
   Select(request: SelectRequest)
@@ -548,6 +555,7 @@ pub type Request {
   Schematics(request: SchematicsRequest)
   Tradeskills(request: TradeskillsRequest)
   Achievements(request: AchievementsRequest)
+  Titles(request: TitlesRequest)
   Bind(request: BindRequest)
   Friendships(request: FriendshipsRequest)
   Info(request: InfoRequest)
@@ -673,6 +681,21 @@ pub type AchievementsRequest {
     character_id: CharacterId,
     session_epoch: SessionEpoch,
     changes: List(HeldAchievement),
+  )
+}
+
+/// What the player's owned titles ask the store.
+pub type TitlesRequest {
+  /// Stores that the character owns the CharacterTitle id `title_id`: one statement, in the
+  /// transaction that holds the character's row lock, that adds the row only while the
+  /// character's `session_epoch` is still `session_epoch`, the one the login was told. A title
+  /// the character already owns changes nothing, a revoked one stays revoked, so a retry is
+  /// safe. Answered by `ForTitles`.
+  SaveTitle(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    title_id: Int,
   )
 }
 
@@ -1098,6 +1121,7 @@ pub type Answer {
   ForSchematics(answer: SchematicsAnswer)
   ForTradeskills(answer: TradeskillsAnswer)
   ForAchievements(answer: AchievementsAnswer)
+  ForTitles(answer: TitlesAnswer)
   ForBind(answer: BindAnswer)
   ForFriendships(answer: FriendshipsAnswer)
   ForInfo(answer: InfoAnswer)
@@ -1190,6 +1214,24 @@ pub type AchievementsAnswer {
   AchievementsRefused(constraint: String)
 }
 
+/// What the store answers a `SaveTitle`.
+pub type TitlesAnswer {
+  /// The title is stored: the character's `session_epoch` was the request's and it did not own
+  /// the title.
+  TitleSaved
+  /// The character's `session_epoch` was the request's and it already owned the title, by an
+  /// earlier save whose answer was not seen.
+  TitleAlreadyStored
+  /// Nothing was stored: a later login raised the character's `session_epoch` past the
+  /// request's, or the account has no such character.
+  TitleNotHeld
+  /// The database refused the row for the check constraint of this name
+  /// (`character_title_id_fits_14_bits`: the id is 1 to 16383, what the client's messages
+  /// carry), which a title the rule grants never breaks: a bug of the server's, so nothing was
+  /// stored.
+  TitleRefused(constraint: String)
+}
+
 /// What the store answers a `SaveBindPoint`.
 pub type BindAnswer {
   /// The bind point is stored: the character's `session_epoch` was the request's and its
@@ -1243,7 +1285,8 @@ pub type WorldAnswer {
   /// (`account_currencies`, by AccountCurrencyType id; none for an account that earned none)
   /// and the tradeskills it knows (`tradeskills`, by tradeskill id; none for a character
   /// that knows none) and the achievement entries it holds (`achievements`, by Achievement id,
-  /// a character's own only; none for a character with no row) and its ignore and rival entries
+  /// a character's own only; none for a character with no row) and the titles it owns (`titles`,
+  /// by CharacterTitle id, a character's own only; none for a character with no row) and its ignore and rival entries
   /// (`friendships`, by friendship id, a character's own only; none for a character with no row)
   /// and the residence it holds (`residence`; `None` for a character that holds none)
   /// and the rested experience its last save kept (`rest_experience`, 0 for
@@ -1274,6 +1317,7 @@ pub type WorldAnswer {
     account_currencies: List(HeldAccountCurrency),
     tradeskills: List(HeldTradeskill),
     achievements: List(HeldAchievement),
+    titles: List(HeldTitle),
     friendships: List(HeldFriendship),
     residence: Option(HeldResidence),
     rest_experience: Int,

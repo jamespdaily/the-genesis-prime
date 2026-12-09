@@ -105,6 +105,10 @@ pub type State {
     /// achievement id; a play's 0xAE list is built from them
     /// (genesis_prime/shared/player/achievement_book).
     achievements: List(store.HeldAchievement),
+    /// The titles the character owns, as the store held them at login or as a grant saved them,
+    /// by title id; a play's 0x18B is built from them and a map change keeps them
+    /// (genesis_prime/character/title_grant).
+    titles: List(store.HeldTitle),
     /// The ignore and rival entries the character holds, as the store held them at login, by
     /// friendship id; a play's 0x3BE list is built from them and a map change keeps them.
     friendships: List(store.HeldFriendship),
