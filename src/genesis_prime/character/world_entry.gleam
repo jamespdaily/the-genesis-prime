@@ -307,6 +307,8 @@ pub opaque type State {
     /// character keeps them whole (an id the Achievement table lacks included) and a play's list
     /// to the client is built from them.
     achievements: List(store.HeldAchievement),
+    /// The titles the store holds, as it held them, in title id order: the character keeps them
+    /// whole (an id the CharacterTitle table lacks included) and a play's 0x18B is built from them.
     titles: List(store.HeldTitle),
     /// The ignored and rival entries the store holds, as it held them, in friendship id order:
     /// the character keeps them whole and a play's 0x3be is built from them.
@@ -369,6 +371,7 @@ pub opaque type State {
     /// The achievement entries the character holds, as the store held them; a map change keeps
     /// the stay's own.
     achievements: List(store.HeldAchievement),
+    /// The titles the character holds, as the store held them; a map change keeps the stay's own.
     titles: List(store.HeldTitle),
     /// The ignored and rival entries the character holds, as the store held them; a map change
     /// keeps the stay's own.

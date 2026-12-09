@@ -93,7 +93,7 @@ pub fn the_title_gaps_are_listed_with_their_reason_test() -> Nil {
     ),
     #(
       "taking a title back",
-      "no step revokes a title, so each title sent is not revoked",
+      "nothing sets a saved title's revoked flag, and a grant always sends revoked 0",
     ),
     #(
       "a grant of a title the character owns",

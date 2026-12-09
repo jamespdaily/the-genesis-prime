@@ -145,7 +145,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Titles",
-      missing: "taking a title back: no step revokes a title, so each title sent is not revoked",
+      missing: "taking a title back: nothing sets a saved title's revoked flag, and a grant always sends revoked 0",
     ),
     gap.Entry(
       area: "Titles",
