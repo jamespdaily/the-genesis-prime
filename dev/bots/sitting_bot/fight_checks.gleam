@@ -19,13 +19,21 @@
 ////   list's case is not the bot's, and both checks say NOT SEEN with the reason.
 //// - **A strike or a sign is read whenever it comes, and the clock only closes a
 ////   wait.** Check 7 passes when a cast of a unit the book holds as the Battlebot goes
-////   with a row on the bot (a hit, a miss or any other row: the list says "strikes"
-////   and gives no damage); without one it says FAIL once the Battlebot has been in
-////   sight 180 s since the book first sighted its Creature2 id, and NOT SEEN before.
+////   with a target entry for the bot, whatever rows the entry holds (a hit, a miss, a
+////   heal, or rows the bot cannot read, which `effects.read` keeps as an empty list:
+////   the list says "strikes" and gives no damage); without one it says FAIL once the
+////   book first sighted its Creature2 id 180 s before the report, and NOT SEEN before.
 ////   Check 13 fails at the first sign that Durek is after the bot: a 0x0908 or 0x090A
 ////   from a unit the book holds as Durek that names the bot with a threat above 0 (a
 ////   threat of 0 removes the entry, schema.toml 0x0908 and 0x090A), or a cast of his
-////   that goes with a row on the bot; it passes after 10 s in sight with none.
+////   that goes with a target entry for the bot (whatever rows it holds, as for check 7);
+////   it passes once the book first sighted Durek 10 s before the report, with none.
+//// - **A window counts from the first time the book sighted the Creature2 id**, anywhere
+////   in the server's sight range, and the bot's distance from the creature is not
+////   measured: a creature that stays far from the bot, or that has left, still counts
+////   as in the window. So a sentence says the creature "was first shown" that long
+////   before the report, never that it "has been in sight", and the FAIL of check 7 and
+////   the PASS of check 13 say that the distance was not measured.
 //// - **The 180 s and the 10 s are this tooling's marked guesses**: the list gives check
 ////   7 a median of 11 s and a p90 of 50 s for the wait and check 13 no time at all.
 //// - **A creature the bot was not shown** (no first sighting in the book) says NOT SEEN,
@@ -85,12 +93,12 @@ const battlebot = 24_099
 /// Commander Durek of check 13 (Creature2 11066).
 const durek = 11_066
 
-/// How long check 7 waits for a strike, in milliseconds from the Battlebot's first
-/// sighting: the sitting list gives no time for its FAIL (a marked guess).
+/// How long check 7 waits for a strike, in milliseconds from the first time the Battlebot
+/// was shown: the sitting list gives no time for its FAIL (a marked guess).
 const check_7_window_ms = 180_000
 
-/// How long check 13 needs Durek in sight with no sign, in milliseconds from his first
-/// sighting: the sitting list gives no time for its PASS (a marked guess).
+/// How long check 13 needs with no sign, in milliseconds from the first time Durek was
+/// shown: the sitting list gives no time for its PASS (a marked guess).
 const check_13_window_ms = 10_000
 
 /// A rule that has read nothing, for the bot with this unit id and faction, that
@@ -193,8 +201,8 @@ fn started(
   }
 }
 
-/// A go of a cast the rule kept: with a row on the bot it is the first strike of the
-/// Battlebot, or the first sign of Durek.
+/// A go of a cast the rule kept: with a target entry for the bot, whatever rows the entry
+/// holds, it is the first strike of the Battlebot, or the first sign of Durek.
 fn went(
   state state: State,
   cast_id cast_id: Int,
@@ -308,15 +316,15 @@ fn judged(
   }
 }
 
-/// Check 7: PASS at the first strike, FAIL when the Battlebot has been in sight for the
-/// wait with none, else NOT SEEN.
+/// Check 7: PASS at the first strike, FAIL when the Battlebot was first shown the wait
+/// ago with none, else NOT SEEN.
 fn strike_judged(
   state state: State,
   creatures creatures: creature_book.Book,
   now_ms now_ms: Int,
 ) -> #(Verdict, String) {
   let named = named(creature_id: battlebot)
-  case state.strike, in_sight_ms(creatures:, creature_id: battlebot, now_ms:) {
+  case state.strike, shown_ms_ago(creatures:, creature_id: battlebot, now_ms:) {
     Some(Cast(caster_unit_id:, spell4_id:, ..)), _ -> #(
       Pass,
       name_of(battlebot)
@@ -329,28 +337,28 @@ fn strike_judged(
         <> ".",
     )
     None, Error(Nil) -> #(NotSeen, named <> " was not in sight.")
-    None, Ok(seen_ms) if seen_ms >= check_7_window_ms -> #(
+    None, Ok(shown_ms) if shown_ms >= check_7_window_ms -> #(
       Fail,
       named
         <> " (shown with "
         <> faction_text(state:, creature_id: battlebot)
-        <> ") has been in sight "
-        <> seconds(seen_ms)
-        <> " and did not strike the bot.",
+        <> ") was first shown "
+        <> seconds(shown_ms)
+        <> " before this report and did not strike the bot; the bot's distance from it was not measured.",
     )
-    None, Ok(seen_ms) -> #(
+    None, Ok(shown_ms) -> #(
       NotSeen,
       named
-        <> " has been in sight "
-        <> seconds(seen_ms)
-        <> " of the "
+        <> " was first shown "
+        <> seconds(shown_ms)
+        <> " before this report, of the "
         <> seconds(check_7_window_ms)
         <> " the check waits for a strike.",
     )
   }
 }
 
-/// Check 13: FAIL at the first sign, PASS when Durek has been in sight for the quiet time
+/// Check 13: FAIL at the first sign, PASS when Durek was first shown the quiet time ago
 /// with none, else NOT SEEN.
 fn quiet_judged(
   state state: State,
@@ -358,25 +366,25 @@ fn quiet_judged(
   now_ms now_ms: Int,
 ) -> #(Verdict, String) {
   let named = named(creature_id: durek)
-  case state.sign, in_sight_ms(creatures:, creature_id: durek, now_ms:) {
+  case state.sign, shown_ms_ago(creatures:, creature_id: durek, now_ms:) {
     Some(sign), _ -> #(
       Fail,
       name_of(durek) <> " " <> sign_text(state:, sign:) <> ".",
     )
     None, Error(Nil) -> #(NotSeen, named <> " was not in sight.")
-    None, Ok(seen_ms) if seen_ms >= check_13_window_ms -> #(
+    None, Ok(shown_ms) if shown_ms >= check_13_window_ms -> #(
       Pass,
       named
-        <> " has been in sight "
-        <> seconds(seen_ms)
-        <> " and did not target, threaten or hit the bot.",
+        <> " was first shown "
+        <> seconds(shown_ms)
+        <> " before this report and did not target, threaten or hit the bot; the bot's distance from him was not measured.",
     )
-    None, Ok(seen_ms) -> #(
+    None, Ok(shown_ms) -> #(
       NotSeen,
       named
-        <> " has been in sight "
-        <> seconds(seen_ms)
-        <> " of the "
+        <> " was first shown "
+        <> seconds(shown_ms)
+        <> " before this report, of the "
         <> seconds(check_13_window_ms)
         <> " the check needs with no sign.",
     )
@@ -388,9 +396,10 @@ fn named(creature_id creature_id: Int) -> String {
   name_of(creature_id) <> " (Creature2 " <> int.to_string(creature_id) <> ")"
 }
 
-/// How long the creature has been in sight at `now_ms`, from the book's first sighting
-/// of its Creature2 id, or none for one the book never sighted.
-fn in_sight_ms(
+/// How long before `now_ms` the book first sighted the creature's Creature2 id, anywhere
+/// in the server's sight range and whether or not it is still shown, or none for one the
+/// book never sighted.
+fn shown_ms_ago(
   creatures creatures: creature_book.Book,
   creature_id creature_id: Int,
   now_ms now_ms: Int,

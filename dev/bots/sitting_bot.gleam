@@ -178,6 +178,7 @@ import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/runtime
 import genesis_prime/shared/chat/chat_channel.{type ChannelType}
+import gleam/bool
 import gleam/erlang/process.{type Pid}
 import gleam/float
 import gleam/int
@@ -881,7 +882,19 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Sitting bot fights",
-      missing: "checks 7 and 13 for a bot that walks or is an Exile: both judge a standing Dominion bot alone, because the faction rows that set the Battlebot Neutral and Commander Durek Hostile were read for Dominion only, so such a bot says NOT SEEN; check 7 also counts any row of the Battlebot's cast on the bot as a strike, not only damage",
+      missing: "check 7 for an Exile bot: the sitting bot judges check 7 for a Dominion bot only, so an Exile bot says NOT SEEN",
+    ),
+    gap.Entry(
+      area: "Sitting bot fights",
+      missing: "check 13 for a bot that walks: the sitting bot judges check 13 for a bot that stands still only, so a bot that walks says NOT SEEN",
+    ),
+    gap.Entry(
+      area: "Sitting bot fights",
+      missing: "what counts as a strike of the Battlebot or a sign of Commander Durek: a target entry for the bot in the go of their cast counts whatever it holds, so a heal counts, and so does an entry whose rows the bot cannot read",
+    ),
+    gap.Entry(
+      area: "Sitting bot fights",
+      missing: "the bot's distance from the Battlebot or from Commander Durek: it is not measured, and a creature that has left still counts as first shown, so a creature far from the bot or gone counts as in the window of check 7 or check 13",
     ),
   ]
 }
@@ -1630,8 +1643,9 @@ pub fn read(sitting: Sitting, frame: Frame) -> Sitting {
 }
 
 /// Takes the casts, heals, buffs, vitals and fight frames a message of the server tells.
-/// The creature book already holds the creatures the message shows: `read` booked its
-/// events first.
+/// A frame `read` takes finds the creature book holding the creatures it shows, as `read`
+/// booked its events first; the entry's burst books nothing, as `sit` calls this for each
+/// of its frames directly.
 fn told(sitting sitting: Sitting, frame frame: Frame) -> Sitting {
   let #(book, checks, received) =
     casts_told(
@@ -1658,8 +1672,8 @@ fn told(sitting sitting: Sitting, frame frame: Frame) -> Sitting {
 
 /// What a message of the server tells the fight checks, read in the order it came: the
 /// faction a creature is shown with (when the book holds the unit as that creature, so a
-/// repeat under another Creature2 id adds none), the casts it is and the fight frames
-/// in it.
+/// repeat under another Creature2 id adds none), the casts it is and the target or
+/// threat it is (0x0908 and 0x090A: the only fight frames the rule reads).
 fn fights_told(
   frame frame: Frame,
   fights fights: fight_checks.State,
@@ -1674,7 +1688,11 @@ fn fights_told(
     list.fold(received, fights, fn(fights, effect) {
       fight_checks.took_cast(state: fights, effect:, creatures:)
     })
-  list.fold(game_client.fight_in(frames: [frame]), fights, fn(fights, event) {
+  let fight_events = case frame.message_id {
+    0x0908 | 0x090A -> game_client.fight_in(frames: [frame])
+    _ -> []
+  }
+  list.fold(fight_events, fights, fn(fights, event) {
     fight_checks.took_fight(state: fights, event:, creatures:)
   })
 }
@@ -1686,25 +1704,22 @@ fn shown_with_faction(
   frame frame: Frame,
   creatures creatures: creature_book.Book,
 ) -> fight_checks.State {
-  case game_client.created_unit(body: frame.body) {
-    Ok(game_client.CreatureCreated(unit:)) ->
-      case
+  list.fold(
+    game_client.creatures_created_in(frames: [frame]),
+    fights,
+    fn(fights, unit) {
+      use <- bool.guard(
         creature_book.creature_of(book: creatures, unit_id: unit.unit_id)
-        == Ok(unit.creature_id)
-      {
-        True ->
-          fight_checks.took_creature(
-            state: fights,
-            creature_id: unit.creature_id,
-            faction_id: unit.tail.faction_id,
-          )
-        False -> fights
-      }
-    Ok(game_client.PlayerCreated(..))
-    | Ok(game_client.GhostCreated(..))
-    | Ok(game_client.ObjectCreated(..))
-    | Error(Nil) -> fights
-  }
+          != Ok(unit.creature_id),
+        fights,
+      )
+      fight_checks.took_creature(
+        state: fights,
+        creature_id: unit.creature_id,
+        faction_id: unit.tail.faction_id,
+      )
+    },
+  )
 }
 
 /// What a message of the server tells of casts: the effects it is, the cast book
