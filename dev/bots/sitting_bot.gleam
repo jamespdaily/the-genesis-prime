@@ -107,6 +107,7 @@ import argv
 import bots/game_client.{type Chatter, type Game, type HeardLine}
 import bots/login_client.{type Ports, Ports}
 import bots/sitting_bot/ability
+import bots/sitting_bot/creature_book
 import bots/sitting_bot/effects.{type Book, type Effect}
 import bots/sitting_bot/follow.{type Following}
 import bots/sitting_bot/sql
@@ -697,6 +698,12 @@ pub type Event {
   LineSent(channel: String, chat_message_id: Int, text: String)
   /// 0x0262: a unit shown to the bot.
   UnitShown(unit_id: Int, name: String)
+  /// 0x0262: a creature shown to the bot, with its Creature2 id (0 when it has
+  /// none).
+  CreatureShown(unit_id: Int, creature_id: Int)
+  /// 0x0262 for a creature the bot already holds: the client keeps the first
+  /// unit (0x1403d9760), so the book keeps its Creature2 id too.
+  CreatureRepeated(unit_id: Int, creature_id: Int, kept: Int)
   /// 0x0638: a unit moved.
   UnitMoved(
     unit_id: Int,
@@ -784,6 +791,8 @@ fn note(tally tally: Tally, event event: Event) -> #(Tally, Bool) {
       True,
     )
     UnitRemoved(..)
+    | CreatureShown(..)
+    | CreatureRepeated(..)
     | NameLookupNeeded(..)
     | PressSkipped(..)
     | ServerEnded(..) -> #(tally, True)
@@ -802,6 +811,14 @@ fn describe(event: Event) -> String {
       <> text
     UnitShown(unit_id:, name:) ->
       "shown unit " <> int.to_string(unit_id) <> " " <> name
+    CreatureShown(unit_id:, creature_id:) ->
+      creature_book.line(unit_id:, creature_id:, shown: creature_book.Added)
+    CreatureRepeated(unit_id:, creature_id:, kept:) ->
+      creature_book.line(
+        unit_id:,
+        creature_id:,
+        shown: creature_book.Repeated(kept:),
+      )
     UnitMoved(unit_id:, ..) -> "unit " <> int.to_string(unit_id) <> " moved"
     UnitRemoved(unit_id:) -> "unit " <> int.to_string(unit_id) <> " removed"
     LineHeard(line:) ->
@@ -897,7 +914,7 @@ fn summary(tally: Tally) -> String {
 
 /// The events a message of the server is: none for a message the bot does not
 /// follow.
-fn events_of(frame: Frame) -> List(Event) {
+pub fn events_of(frame: Frame) -> List(Event) {
   case frame.message_id {
     0x0262 -> {
       let assert Ok(created) = game_client.created_unit(body: frame.body)
@@ -1270,6 +1287,8 @@ fn pressed_at(sitting sitting: Sitting, event event: Event) -> Option(Int) {
             False -> sitting.target_unit_id
           }
         LineSent(..)
+        | CreatureShown(..)
+        | CreatureRepeated(..)
         | UnitMoved(..)
         | LineHeard(..)
         | NameLookupNeeded(..)
@@ -1297,6 +1316,8 @@ fn followed(
       follow.moved(following:, unit_id:, server_time:, commands:, elapsed_ms:)
     UnitRemoved(unit_id:) -> follow.removed(following:, unit_id:)
     LineSent(..)
+    | CreatureShown(..)
+    | CreatureRepeated(..)
     | LineHeard(..)
     | NameLookupNeeded(..)
     | LineAccepted(..)

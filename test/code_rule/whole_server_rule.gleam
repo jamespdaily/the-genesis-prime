@@ -100,7 +100,8 @@ import gleam/string
 /// an add by name told by the 0x03B5 and found again in the 0x03BE of the next login after a real drop, and a removal by identity and by name told by the 0x03C3 and gone from the list of the login after.
 /// No layer below holds the drop, the login and the entry burst with the friends list together.
 /// 233 with the House recall from the Stuck window of a residence owner: the 0x0831 of action 2, the 10 s cast, the leave and the join at the Skyplot's entry place with the housing messages after it. No layer below holds the Stuck press, the driven 10 s cast, the leave and the Skyplot entry burst together under a listener.
-pub const ceiling = 233
+/// 234 with a sitting bot shown a creature by the server over a real socket: the bot's read loop gives the 0x0262 of a creature to its book and its log. No layer below holds the server's picture of the creature, the socket and the bot's read loop together.
+pub const ceiling = 234
 
 /// A function that starts the server's listener or application.
 pub type Starter {
