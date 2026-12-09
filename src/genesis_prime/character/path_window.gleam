@@ -73,7 +73,7 @@ pub const cost_formula = 2365
 
 /// The GameFormula row whose `dataint0` is the cooldown of a path change in seconds and whose
 /// `dataint01` is the tokens that skip it (`opcode.0x6b2`).
-const change_formula = 2366
+pub const change_formula = 2366
 
 /// The result of a path the character holds already as its active path: the server's own code,
 /// since the client's sender never sends it.
@@ -395,10 +395,8 @@ pub fn change_saved_frames(
         path: change.path_after,
         experience:,
         unlocked_paths: change.unlocked_paths,
-        days: change_days(
-          changed_at: Some(change.changed_at_after),
-          now: change.changed_at_after,
-        ),
+        // The change was made this instant, so no time has passed since it.
+        days: 0.0,
       ),
     ],
     path_log,

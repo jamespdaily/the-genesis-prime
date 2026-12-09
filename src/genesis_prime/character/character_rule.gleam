@@ -3916,7 +3916,9 @@ fn path_change_asked(
     Error(Nil) -> #(state, [
       Ends(
         level: LogError,
-        text: "the path change's terms, GameFormula row 2366, are missing from the tables",
+        text: "the path change's terms, GameFormula row "
+          <> int.to_string(path_window.change_formula)
+          <> ", are missing from the tables",
       ),
     ])
     Ok(terms) ->
