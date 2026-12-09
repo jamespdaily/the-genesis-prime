@@ -21,7 +21,6 @@ import bots/socket_read
 import genesis_prime/character/chat/dev_command
 import genesis_prime/character/experience
 import genesis_prime/data/language_file
-import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/chat_channel_joined.{ChatChannelJoined}
 import genesis_prime/data/message/combat_result
 import genesis_prime/data/message/damage_type
@@ -2396,12 +2395,9 @@ fn targeted_frame(
   target_unit_id target_unit_id: Int,
   threat threat: Int,
 ) -> Frame {
-  Frame(
-    message_id: unit_target.message_id,
-    body: bit_stream.must(
-      UnitTarget(unit_id:, target_unit_id:, threat:),
-      unit_target.encode,
-    ),
+  message_support.encoded_frame(
+    unit_target.message_id,
+    unit_target.encode(UnitTarget(unit_id:, target_unit_id:, threat:)),
   )
 }
 
@@ -2412,12 +2408,9 @@ fn threat_frame(
   other_unit_id other_unit_id: Int,
   threat threat: Int,
 ) -> Frame {
-  Frame(
-    message_id: unit_threat.message_id,
-    body: bit_stream.must(
-      UnitThreat(unit_id:, other_unit_id:, threat:),
-      unit_threat.encode,
-    ),
+  message_support.encoded_frame(
+    unit_threat.message_id,
+    unit_threat.encode(UnitThreat(unit_id:, other_unit_id:, threat:)),
   )
 }
 
@@ -2600,12 +2593,9 @@ fn tag_frame(
   unit_id unit_id: Int,
   tagger_unit_id tagger_unit_id: Int,
 ) -> Frame {
-  Frame(
-    message_id: unit_tag.message_id,
-    body: bit_stream.must(
-      UnitTag(unit_id:, tagger_unit_id:, group_id: 0),
-      unit_tag.encode,
-    ),
+  message_support.encoded_frame(
+    unit_tag.message_id,
+    unit_tag.encode(UnitTag(unit_id:, tagger_unit_id:, group_id: 0)),
   )
 }
 
@@ -2630,9 +2620,9 @@ fn check_14_line(
 
 pub fn a_tag_frame_a_tagged_grim_0x262_and_a_strike_the_bot_reads_decide_check_14_test() -> Nil {
   use <- owned_test.run(5000)
-  // The bot's clock is the real one, so the bot is seated at its reading, and a report at
-  // 0 ms is 0 s after a strike the bot has just read (the wait is open) and
-  // `long_after_ms` is far past it. A frame the server's own senders build: the 0x093E from
+  // The bot's clock is the real one, so the bot is seated at its reading and a strike's
+  // time on that clock is 0 ms or a few ms later: a report at 0 ms finds the 5 s wait open,
+  // and `long_after_ms` is far past it. A frame the server's own senders build: the 0x093E from
   // the generated encoder as `viewers.gleam` builds it, the 0x0262 tail from
   // `creature_unit.with_tagger` and the cast frames of a person's strike.
   let seated = fn() {

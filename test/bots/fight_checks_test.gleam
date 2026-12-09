@@ -749,11 +749,11 @@ pub fn a_tag_another_unit_made_reaches_the_bot_live_or_on_arrival_and_a_strike_o
       "was struck by unit 16385 with Spell4 2764 5 s before this report and no tag arrived",
     ),
     #(
-      "a FAIL names the gap that a first strike that kills Grim tags nobody",
+      "a FAIL names the strikes the server does not tag: a kill, a deflected or refused one, one told after its striker died or by a unit that does not see Grim, and one made while Grim walks home",
       struck,
       after_strike(check_14_window_ms),
       Fail,
-      "a first strike that kills Grim tags nobody (a gap of the server), so a FAIL after a kill is judged by eye.",
+      "the server tags nobody for a first strike that kills Grim (a gap of the server) or for one that is deflected, refused, told after its striker died, told by a unit that does not see Grim, or made while it walks home, so a FAIL after one of those is judged by eye.",
     ),
     #(
       "a tag at 4.9 s after a strike",

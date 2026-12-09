@@ -547,9 +547,11 @@ fn untagged_judged(
       struck
         <> " "
         <> seconds(ago_ms)
-        <> " before this report and no tag arrived; a first strike that kills "
+        <> " before this report and no tag arrived; the server tags nobody for a first strike that kills "
         <> name_of(grim)
-        <> " tags nobody (a gap of the server), so a FAIL after a kill is judged by eye.",
+        <> " (a gap of the server) or for one that is deflected, refused, told after its striker died, told by a unit that does not see "
+        <> name_of(grim)
+        <> ", or made while it walks home, so a FAIL after one of those is judged by eye.",
     )
     True, False -> #(
       NotSeen,

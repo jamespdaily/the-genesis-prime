@@ -903,7 +903,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Sitting bot fights",
-      missing: "the nameplate of check 14: the bot reads that the server sent a tag by another unit for Grim, not what the client draws for it, so a nameplate that stays white after the tag is judged by the person, as is a first strike that kills Grim, which tags nobody",
+      missing: "the nameplate of check 14: the bot reads that the server sent a tag by another unit for Grim, not what the client draws for it, so whether the nameplate turns grey is judged by the person, as is a FAIL after a strike the server does not tag: one that kills Grim, is deflected or refused, is told after its striker died or by a unit that does not see Grim, or is made while Grim walks home",
     ),
     gap.Entry(
       area: "Sitting bot fights",
