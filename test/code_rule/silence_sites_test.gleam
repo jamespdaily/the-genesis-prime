@@ -65,8 +65,8 @@ const no_counts = [0, 0, 0, 0, 0, 0]
 /// Every function of `tutorial_bot` that reads the socket or decides from a quiet read.
 /// The counts are the totals 15, 2, 6, 12, 2 and 2; the class B rows are decisions 1 to 7,
 /// and the shared waits they stand on. The third `settle_answering_controls` of the file's
-/// first count, the read of the shared wait, is now handed to `fight_bot.waited` as its
-/// `read`, which calls it: `waited_since` holds no call of its own.
+/// first count, the read of the shared wait, is now handed to `fight_bot.waited_out` as its
+/// `read`, which calls it: `waited_out_since` holds no call of its own.
 fn tutorial_rows() -> List(Row) {
   [
     Row("after_the_choice", ClassA, [0, 1, 0, 0, 0, 0]),
@@ -75,12 +75,14 @@ fn tutorial_rows() -> List(Row) {
     Row("without_offer", ClassB(["waited_for"]), no_counts),
     Row("judged_since", ClassB(["awaited"]), [1, 0, 0, 0, 0, 0]),
     Row("awaited", ClassB(["silence.next"]), no_counts),
-    Row("waited_since", ClassB(["fight_bot.waited"]), no_counts),
+    Row("waited_for", ClassB(["waited_since"]), no_counts),
+    Row("waited_since", ClassB(["waited_out_since"]), no_counts),
+    Row("waited_out_since", ClassB(["fight_bot.waited_out"]), no_counts),
     Row("answer_the_grant", ClassA, [1, 0, 0, 0, 0, 0]),
     Row("settle_answering_controls", ClassA, [1, 0, 0, 0, 0, 0]),
     Row("move", ClassA, [1, 0, 0, 0, 0, 0]),
     Row("visit", ClassA, [1, 0, 0, 0, 0, 0]),
-    Row("walk_to_places", ClassB(["waited_for"]), no_counts),
+    Row("walk_to_places", ClassB(["waited_out_since"]), no_counts),
     Row("accept_from", ClassB(["waited_for"]), [0, 0, 0, 3, 0, 0]),
     Row("talk_for_objective", ClassB(["waited_for"]), [0, 0, 0, 1, 0, 0]),
     Row("turn_in", ClassA, [0, 0, 0, 2, 0, 0]),
@@ -98,12 +100,14 @@ fn tutorial_rows() -> List(Row) {
 }
 
 /// The fight bot's two decisions after a press (8 and 9), the wait over the frames they read
-/// and the wait that `tutorial_bot` shares with them.
+/// and the waits that `tutorial_bot` shares with them: `waited_out` asks the silence, and
+/// `waited` is the one that raises where the wait ran out.
 fn fight_rows() -> List(Row) {
   [
     Row("presses_at_most", ClassB(["waited_for_frames"]), no_counts),
     Row("waited_for_frames", ClassB(["waited"]), no_counts),
-    Row("waited", ClassB(["silence.next"]), no_counts),
+    Row("waited", ClassB(["waited_out"]), no_counts),
+    Row("waited_out", ClassB(["silence.next"]), no_counts),
   ]
 }
 
@@ -564,7 +568,7 @@ pub fn the_calls_that_read_the_socket_in_the_row_bot_are_counted_by_function_and
     },
   )
   // The real rows hold the totals the issue counted, but for the shared wait's read: 15 settle,
-  // 2 settle_answering_controls (3 counted, one of them now handed to `fight_bot.waited`),
+  // 2 settle_answering_controls (3 counted, one of them now handed to `fight_bot.waited_out`),
   // 6 turret_settled, 12 reads given to the quest bot (2 of them its went calls), and 2 given
   // to the fight bot.
   let totals =

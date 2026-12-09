@@ -1148,20 +1148,31 @@ fn waited_for(
 }
 
 /// `waited_for` for a wait that began `since` milliseconds on the silence's clock: the wait
-/// of `fight_bot.waited` over reads that answer each 0x636.
+/// that ran out is the tool's timeout.
 fn waited_since(
   bot bot: Bot,
   since since: Int,
   found found: fn(Bot) -> Bool,
   waiting_for waiting_for: String,
 ) -> Result(Bot, Bot) {
-  fight_bot.waited(
+  waited_out_since(bot:, since:, found:)
+  |> fight_bot.silent_when_out(waiting_for:)
+}
+
+/// The wait of `fight_bot.waited_out` over reads that answer each 0x636, that began `since`
+/// milliseconds on the silence's clock: its end with no evidence comes back as the `Error`,
+/// for the caller that has another place to try.
+fn waited_out_since(
+  bot bot: Bot,
+  since since: Int,
+  found found: fn(Bot) -> Bool,
+) -> Result(Bot, fight_bot.Unfound(Bot)) {
+  fight_bot.waited_out(
     state: bot,
     silence: bot.env.silence,
     since:,
     read: settle_answering_controls,
     found:,
-    waiting_for:,
   )
 }
 
@@ -1686,18 +1697,29 @@ fn walk_to_places(
         nearest(units: bot.units, from: bot.at, creatures:)
       }
       // Under an open silence a place that shows no unit yet is pending until the wait ends:
-      // the unit may be created in a later read. Under `Final` the next place is tried at once.
+      // the unit may be created in a later read. A wait that ran out goes on to the next
+      // place, and the one at the last place is the tool's timeout. Under `Final` the next
+      // place is tried at once.
       let bot = case stands(bot) {
         Ok(_) -> bot
         Error(Nil) ->
-          waited_for(
-            bot:,
-            found: fn(read) { result.is_ok(stands(read)) },
-            waiting_for: "a unit of Creature2 "
-              <> creatures_named(creatures)
-              <> " shown at its spawn rows",
-          )
-          |> result.unwrap(or: bot)
+          case
+            waited_out_since(
+              bot:,
+              since: silence.clock(silence: bot.env.silence),
+              found: fn(read) { result.is_ok(stands(read)) },
+            )
+          {
+            Ok(bot) -> bot
+            Error(fight_bot.RanOut(wait_ms:, ..)) if rest == [] ->
+              socket_failure.fail(socket_failure.Silent(
+                waiting_for: "a unit of Creature2 "
+                  <> creatures_named(creatures)
+                  <> " shown at its spawn rows",
+                wait_ms:,
+              ))
+            Error(unfound) -> unfound.state
+          }
       }
       case stands(bot) {
         Ok(#(unit_id, at)) -> Ok(#(bot, unit_id, at))
@@ -1800,8 +1822,9 @@ fn accept_from(
   let bot = took(bot:, frames: accepted.frames, have:)
   case accepted.states {
     [] ->
-      // Under an open silence the quest state may come in a later read; under `Final` the
-      // accept that gave none is blocked at once.
+      // Under an open silence the quest state may come in a later read, and a wait that
+      // runs out is the tool's timeout, never a block; under `Final` the accept that gave
+      // none is blocked from the absence, with no wait.
       case
         waited_for(
           bot:,
@@ -1831,8 +1854,9 @@ fn accept_from(
 
 /// Talks to a unit of one of the creatures the objective counts, and uses it up. The talk must
 /// progress the objective in slot `objective_index` of the quest (Quest2.objective0 to
-/// objective05), else the step is blocked at once: a talk that counts for another
-/// objective leaves this one short.
+/// objective05). A talk that counts for another objective leaves this one short: under
+/// `Final` the step is blocked from the frames at hand, and under an open silence the bot
+/// waits for a progress that counts and ends with the tool's timeout when none comes.
 fn talk_for_objective(
   bot bot: Bot,
   creatures creatures: List(Int),
@@ -1863,8 +1887,9 @@ fn talk_for_objective(
   case counts(talked.progress) {
     True -> Ok(bot)
     // Under an open silence a progress that does not count for this objective is pending
-    // until the wait ends, so a later read may hold the one that does; under `Final` the step
-    // is blocked at once.
+    // until the wait ends, so a later read may hold the one that does, and a wait that runs
+    // out is the tool's timeout, never a block; under `Final` the step is blocked from the
+    // frames at hand, with no wait.
     False ->
       case
         waited_for(
