@@ -447,6 +447,9 @@ fn run_request(request: Request, pool: pog.Connection) -> Answer {
     Achievements(request:) ->
       achievements(pool, request)
       |> result.map(ForAchievements)
+    store.Titles(request:) ->
+      titles(pool, request)
+      |> result.map(store.ForTitles)
     Bind(request:) ->
       bind(pool, request)
       |> result.map(ForBind)
@@ -583,6 +586,14 @@ fn achievements(
     },
     refused: AchievementsRefused,
   )
+}
+
+/// Runs the player's title save. Not written: the database is taken as away.
+fn titles(
+  _pool: pog.Connection,
+  _request: store.TitlesRequest,
+) -> Result(store.TitlesAnswer, Nil) {
+  Error(Nil)
 }
 
 /// Runs one of the player's ignore and rival entries' requests. A find is one read on the pool,
@@ -2412,6 +2423,7 @@ fn load_character(
             completed_filetime: row.completed_filetime,
           )
         }),
+        titles: [],
         friendships: list.map(friendship_rows, fn(row) {
           store.HeldFriendship(
             friendship_id: row.friendship_id,

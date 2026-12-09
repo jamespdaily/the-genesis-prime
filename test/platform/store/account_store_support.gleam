@@ -590,6 +590,46 @@ pub fn achievements_of(
   returned.rows
 }
 
+/// The title rows the character holds, in title id order, read straight from the database.
+pub fn titles_of(
+  pool pool: pog.Connection,
+  character_id character_id: Int,
+) -> List(store.HeldTitle) {
+  let assert Ok(returned) =
+    pog.query(
+      "select title_id, revoked from character_title where character_id = $1 order by 1",
+    )
+    |> pog.parameter(pog.int(character_id))
+    |> pog.returning({
+      use title_id <- decode.field(0, decode.int)
+      use revoked <- decode.field(1, decode.bool)
+      decode.success(store.HeldTitle(title_id:, revoked:))
+    })
+    |> pog.execute(pool)
+    as "the title rows were read"
+  returned.rows
+}
+
+/// Writes a title row for the character with the revoked bit as given (no step of the server sets
+/// the bit), straight into the database.
+pub fn insert_title(
+  pool pool: pog.Connection,
+  character_id character_id: Int,
+  title_id title_id: Int,
+  revoked revoked: Bool,
+) -> Nil {
+  let assert Ok(_) =
+    pog.query(
+      "insert into character_title (character_id, title_id, revoked) values ($1, $2, $3)",
+    )
+    |> pog.parameter(pog.int(character_id))
+    |> pog.parameter(pog.int(title_id))
+    |> pog.parameter(pog.bool(revoked))
+    |> pog.execute(pool)
+    as "the title row was written"
+  Nil
+}
+
 /// The ignore and rival entries the character holds, in friendship id order, read straight from
 /// the database.
 pub fn friendships_of(

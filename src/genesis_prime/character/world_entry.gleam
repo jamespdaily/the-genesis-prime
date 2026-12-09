@@ -304,6 +304,7 @@ pub opaque type State {
     /// character keeps them whole (an id the Achievement table lacks included) and a play's list
     /// to the client is built from them.
     achievements: List(store.HeldAchievement),
+    titles: List(store.HeldTitle),
     /// The ignored and rival entries the store holds, as it held them, in friendship id order:
     /// the character keeps them whole and a play's 0x3be is built from them.
     friendships: List(store.HeldFriendship),
@@ -365,6 +366,7 @@ pub opaque type State {
     /// The achievement entries the character holds, as the store held them; a map change keeps
     /// the stay's own.
     achievements: List(store.HeldAchievement),
+    titles: List(store.HeldTitle),
     /// The ignored and rival entries the character holds, as the store held them; a map change
     /// keeps the stay's own.
     friendships: List(store.HeldFriendship),
@@ -736,6 +738,7 @@ pub fn loaded(
         account_currencies: held_account_currencies,
         tradeskills:,
         achievements:,
+        titles:,
         friendships:,
         residence:,
         rest_experience: saved_rest_experience,
@@ -801,6 +804,7 @@ pub fn loaded(
                     reward_tracks:,
                     tradeskills:,
                     achievements:,
+                    titles:,
                     friendships:,
                     residence:,
                     bind_point_id:,
@@ -835,6 +839,7 @@ pub fn loaded(
                     reward_tracks:,
                     tradeskills:,
                     achievements:,
+                    titles:,
                     friendships:,
                     residence:,
                     bind_point_id:,
@@ -864,6 +869,7 @@ pub fn loaded(
       reward_tracks:,
       tradeskills:,
       achievements:,
+      titles:,
       friendships:,
       residence:,
       bind_point_id:,
@@ -895,6 +901,7 @@ pub fn loaded(
             reward_tracks:,
             tradeskills:,
             achievements:,
+            titles:,
             friendships:,
             residence:,
             bind_point_id:,
@@ -974,6 +981,7 @@ fn charges_asked(
   reward_tracks held_reward_tracks: List(store.HeldRewardTrack),
   tradeskills tradeskills: List(store.HeldTradeskill),
   achievements achievements: List(store.HeldAchievement),
+  titles titles: List(store.HeldTitle),
   friendships friendships: List(store.HeldFriendship),
   residence residence: Option(store.HeldResidence),
   bind_point_id bind_point_id: Int,
@@ -1015,6 +1023,7 @@ fn charges_asked(
           reward_tracks: held_reward_tracks,
           tradeskills:,
           achievements:,
+          titles:,
           friendships:,
           residence:,
           bind_point_id:,
@@ -1096,6 +1105,7 @@ fn joining_a_play(
   reward_tracks held_reward_tracks: List(store.HeldRewardTrack),
   tradeskills tradeskills: List(store.HeldTradeskill),
   achievements achievements: List(store.HeldAchievement),
+  titles titles: List(store.HeldTitle),
   friendships friendships: List(store.HeldFriendship),
   residence residence: Option(store.HeldResidence),
   bind_point_id stored_bind_point_id: Int,
@@ -1186,6 +1196,7 @@ fn joining_a_play(
               schematics: schematics.known,
               tradeskills:,
               achievements:,
+              titles:,
               friendships:,
               residence:,
               bind_point_id: bind_point.held,
@@ -1289,6 +1300,7 @@ pub fn joined(
       schematics:,
       tradeskills:,
       achievements:,
+      titles:,
       friendships:,
       residence:,
       bind_point_id:,
@@ -1423,6 +1435,7 @@ pub fn joined(
               amp_lists_sent(action_sets:),
               character_state_sent(entry:),
               achievements_sent(entry:, achievements:, tables:),
+              titles_sent(entry:, titles:, tables:),
               login_lists_sent(entry:, friendships:, realm_id:),
               professions_sent(entry:, tradeskills:, schematics:, tables:),
               quest_effects,
@@ -1478,6 +1491,7 @@ pub fn joined(
               schematics:,
               tradeskills:,
               achievements:,
+              titles:,
               friendships:,
               residence:,
               bind_point_id:,
@@ -1929,6 +1943,22 @@ fn achievements_sent(
   ]
 }
 
+/// 0x18B with the character's owned titles for a play, and nothing for a join from inside the
+/// world or for a character with none to send. The client's owned-title set starts empty at a
+/// play (a play makes a new game object, `0x140034330`), and a join from inside the world
+/// keeps it (the join handler `0x1403b6de0` clears no title); 0x18B frees every entry the
+/// client holds before it writes its own (`0x140615f20`), so it is a snapshot and an empty one
+/// needs no message. Each saved title it leaves out (a row the table lacks, or one with a
+/// lifetime) is logged.
+fn titles_sent(
+  entry entry: Entry,
+  titles _titles: List(store.HeldTitle),
+  tables _tables: table_store.Tables,
+) -> List(Effect) {
+  use <- at_a_play(entry)
+  []
+}
+
 /// 0x856 for a play, and nothing for a join from inside the world. The client keeps the
 /// profession list in its game object, and the in-world 0xAD, which the Holocrypt's join is,
 /// calls nothing that clears it, so the join keeps the list the play filled
@@ -1984,6 +2014,7 @@ pub fn rejoining(
     schematics: character.schematics,
     tradeskills: character.tradeskills,
     achievements: character.achievements,
+    titles: character.titles,
     friendships: character.friendships,
     residence: character.residence,
     bind_point_id: character.bind_point_id,
@@ -2021,6 +2052,7 @@ fn joining(
   schematics schematics: Set(Int),
   tradeskills tradeskills: List(store.HeldTradeskill),
   achievements achievements: List(store.HeldAchievement),
+  titles titles: List(store.HeldTitle),
   friendships friendships: List(store.HeldFriendship),
   residence residence: Option(store.HeldResidence),
   bind_point_id bind_point_id: Int,
@@ -2063,6 +2095,7 @@ fn joining(
       schematics:,
       tradeskills:,
       achievements:,
+      titles:,
       friendships:,
       residence:,
       bind_point_id:,

@@ -13,6 +13,9 @@ import genesis_prime/data/message/experience_gained.{ExperienceGained}
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/generic_error.{GenericError}
 import genesis_prime/data/message/leave_world.{LeaveWorld}
+import genesis_prime/data/message/owned_title_entry.{type OwnedTitleEntry}
+import genesis_prime/data/message/owned_title_update.{OwnedTitleUpdate}
+import genesis_prime/data/message/owned_titles.{OwnedTitles}
 import genesis_prime/data/message/path_experience.{PathExperience}
 import genesis_prime/data/message/unit_dialog_open.{UnitDialogOpen}
 import genesis_prime/data/message/vendor_item.{VendorItem}
@@ -137,6 +140,25 @@ pub fn experience_gained_frame(
 pub fn path_experience_frame(total total: Int) -> Frame {
   let body = bit_stream.must(PathExperience(total:), path_experience.encode)
   Frame(message_id: path_experience.message_id, body:)
+}
+
+/// 0x18A for a title the character was just granted: the client adds the entry for the title and
+/// shows its alert, the text for a title not owned before when the already-owned bit is 0
+/// (`opcode.0x18a`, handler `0x1403ca390`), and the title is not revoked.
+pub fn owned_title_frame(title_id title_id: Int) -> Frame {
+  let body =
+    bit_stream.must(
+      OwnedTitleUpdate(title_id:, already_owned: 0, revoked: 0),
+      owned_title_update.encode,
+    )
+  Frame(message_id: owned_title_update.message_id, body:)
+}
+
+/// 0x18B with the character's owned titles: the client frees every entry it holds and writes
+/// `entries` (`opcode.0x18b`, handler `0x140615f20`).
+pub fn owned_titles_frame(entries entries: List(OwnedTitleEntry)) -> Frame {
+  let body = bit_stream.must(OwnedTitles(entries:), owned_titles.encode)
+  Frame(message_id: owned_titles.message_id, body:)
 }
 
 /// 0x0594 with the bit set and reason 0: the client leaves the world and

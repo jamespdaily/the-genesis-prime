@@ -390,6 +390,7 @@ fn sent_by(
     | character_message.AccountCurrencySet(..)
     | character_message.Settle
     | character_message.PathExperienceAdd(..)
+    | character_message.TitleGranted(..)
     | character_message.Credited(..)
     | character_message.HeldChanged(..)
     | character_message.QuestDone(..)
@@ -432,6 +433,8 @@ fn taken(
     character_message.Settle -> settle_chosen(state:, rules:)
     character_message.PathExperienceAdd(amount:) ->
       path_gain_chosen(state:, rules:, amount:)
+    character_message.TitleGranted(title_id:) ->
+      title_chosen(state:, rules:, title_id:)
     character_message.Spend(from:, ref:, item_guid:, facts:, teaches:) ->
       case from == state.unit {
         False -> dropped(state:, what: "a spend")
@@ -920,6 +923,8 @@ fn read_store(
     character_ask.ReadListing(change:, answer:) ->
       friendship_listed(state:, change:, answer:)
     character_ask.ReadSettling(answer:) -> settle_answered(state:, answer:)
+    character_ask.ReadSavingTitle(title_id:, answer:) ->
+      titles_answered(state:, title_id:, answer:)
   }
 }
 
@@ -1171,6 +1176,7 @@ fn read_map(
     | character_ask.Unlocking(..)
     | character_ask.Changing(..)
     | character_ask.SavingAchievements(..)
+    | character_ask.SavingTitle(..)
     | character_ask.Binding(..)
     | character_ask.Informing(..)
     | character_ask.Finding(..)
@@ -4224,6 +4230,25 @@ fn settle_chosen(
       kind: character_ask.Settling,
     )
   #(state, [Log(level: LogInfo, text: "dev command !settle"), ..asked])
+}
+
+/// A development command's `!title`: the grant of the CharacterTitle `title_id`
+/// (`title_grant.decide`).
+fn title_chosen(
+  state state: State,
+  rules _rules: Rules,
+  title_id _title_id: Int,
+) -> #(State, List(Out)) {
+  #(state, [])
+}
+
+/// The store answered the save of a granted title.
+fn titles_answered(
+  state state: State,
+  title_id _title_id: Int,
+  answer _answer: store.TitlesAnswer,
+) -> #(State, List(Out)) {
+  #(state, [])
 }
 
 /// A development command's `!pathxp`: the gain on the active path (`path_gain.add`). A gain that

@@ -636,6 +636,7 @@ pub fn select_rows_3_test() -> Nil {
         account_currencies: [],
         tradeskills: [],
         achievements: [],
+        titles: [],
         friendships: [],
         residence: None,
         rest_experience: 0,

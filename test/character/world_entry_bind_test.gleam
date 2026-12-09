@@ -9,23 +9,13 @@
 ////   none. A map change inside the stay carries what the stay holds (`world_entry.rejoining`).
 
 import character/world_entry_support as support
-import genesis_prime/character/world_entry.{AskStore, Warn}
+import genesis_prime/character/world_entry.{AskStore}
 import genesis_prime/data/message/player_character_state
 import gleam/int
 import gleam/list
 import gleam/string
 import support/character_tables
 import tools/owned_test
-
-/// The warnings among the effects.
-fn warnings_of(effects effects: List(world_entry.Effect)) -> List(String) {
-  list.filter_map(effects, fn(effect) {
-    case effect {
-      Warn(text:) -> Ok(text)
-      _ -> Error(Nil)
-    }
-  })
-}
 
 pub fn the_entry_drops_a_bind_point_with_no_row_test() -> Nil {
   use <- owned_test.run(60_000)
@@ -72,7 +62,7 @@ pub fn the_entry_drops_a_bind_point_with_no_row_test() -> Nil {
           why
           <> ": the entry asks the store nothing for a bind, whatever it holds: the saved value is left alone"
         }
-      let warnings = warnings_of(effects:)
+      let warnings = support.warnings_of(effects:)
       case stored == held {
         True -> {
           assert warnings == [] as { why <> ": no warning" }
