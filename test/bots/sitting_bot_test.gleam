@@ -16,6 +16,7 @@ import bots/sitting_bot
 import bots/sitting_bot/ability
 import bots/sitting_bot/cast_checks
 import bots/sitting_bot/creature_book
+import bots/sitting_bot/creature_watch
 import bots/sitting_bot/seat_rule.{type Place, Place}
 import bots/socket_read
 import genesis_prime/character/chat/dev_command
@@ -73,6 +74,7 @@ import support/language_file_support
 import support/login_support
 import support/message_support
 import support/place_support
+import support/sitting_walk_support
 import support/tutorial_bot_support
 import support/unit_support
 import tools/add_account
@@ -438,6 +440,11 @@ fn names_from(texts texts: List(#(Int, String))) -> ability.SpellNames {
 /// The names of the fixture's tables and of a language file with no entries.
 fn fixture_names() -> ability.SpellNames {
   names_from(texts: [])
+}
+
+/// Routes that hold no spline: a sitting these serve builds no route.
+fn no_routes() -> creature_watch.Routes {
+  creature_watch.routes_from(splines: [], nodes: [], named: [])
 }
 
 /// What a query on the saved rows of the test's characters reads, each row by `row`.
@@ -818,6 +825,7 @@ pub fn a_sitting_bot_and_a_player_see_each_other_appear_hear_each_others_say_lin
           ),
           // Past the test's deadline: only the stop can end the bot inside it.
           names: fixture_names(),
+          routes: no_routes(),
           for_ms: 300_000,
           report: fn(event) { process.send(events, event) },
         ),
@@ -913,6 +921,7 @@ pub fn a_sitting_bot_that_follows_replays_the_named_players_moves_test() -> Nil 
             press: option.None,
           ),
           names: fixture_names(),
+          routes: no_routes(),
           for_ms: 60_000,
           report: fn(_event) { Nil },
         ),
@@ -1017,6 +1026,7 @@ pub fn a_sigterm_to_the_node_ends_the_sitting_bot_which_leaves_and_gives_its_tal
           ),
           // Past the test's deadline: only the stop can end the bot inside it.
           names: fixture_names(),
+          routes: no_routes(),
           for_ms: 300_000,
           report: fn(_event) { Nil },
         ),
@@ -1069,6 +1079,7 @@ fn sit_beside_zed(
             where: sitting_bot.Beside(name: "Zed Qu"),
           ),
           names: fixture_names(),
+          routes: no_routes(),
           for_ms:,
           report: fn(event) { process.send(events, event) },
         ),
@@ -1100,9 +1111,9 @@ fn check_lines_of(
   #(lines, last_events)
 }
 
-/// What a sitting that ended must have reported of the seven checks, though no creature was
-/// near: the numbers are those of the sitting list's checks 7, 13, 14, 16, 17, 21 and 23.
-fn assert_seven_unjudged_lines(
+/// What a sitting that ended must have reported of the eight checks, though no creature was
+/// near: the numbers are those of the sitting list's checks 1, 7, 13, 14, 16, 17, 21 and 23.
+fn assert_eight_unjudged_lines(
   events events: List(sitting_bot.Event),
   ended ended: String,
 ) -> Nil {
@@ -1113,6 +1124,7 @@ fn assert_seven_unjudged_lines(
       check
     })
     == [
+      "check 1",
       "check 7",
       "check 13",
       "check 14",
@@ -1130,7 +1142,7 @@ fn assert_seven_unjudged_lines(
     as {
       "a sitting that ended "
       <> ended
-      <> " reports the seven lines last, before it gives its tally for the summary"
+      <> " reports the eight lines last, before it gives its tally for the summary"
     }
   assert list.all(lines, fn(line) { !string.contains(line, "PASS") })
     as {
@@ -1172,7 +1184,7 @@ pub fn a_sitting_that_ends_prints_one_line_per_check_before_its_summary_and_none
       from: finished,
       what: "the bot to end when its time is up",
     )
-  assert_seven_unjudged_lines(
+  assert_eight_unjudged_lines(
     events: already_there.drained(
       from: events,
       because: "the bot sent each event before it gave its tally, which the test took",
@@ -1196,7 +1208,7 @@ pub fn a_sitting_that_ends_prints_one_line_per_check_before_its_summary_and_none
   send_sigterm()
   let _tally =
     open_wait.received(from: finished, what: "the bot to end on SIGTERM")
-  assert_seven_unjudged_lines(
+  assert_eight_unjudged_lines(
     events: already_there.drained(
       from: events,
       because: "the bot sent each event before it gave its tally, which the test took",
@@ -1235,7 +1247,7 @@ pub fn a_sitting_that_ends_prints_one_line_per_check_before_its_summary_and_none
       from: finished,
       what: "the bot to end when the server ends its connection",
     )
-  assert_seven_unjudged_lines(
+  assert_eight_unjudged_lines(
     events: already_there.drained(
       from: events,
       because: "the bot sent each event before it gave its tally, which the test took",
@@ -2092,6 +2104,7 @@ pub fn a_creature_the_server_shows_the_bot_reaches_the_book_and_the_log_test() -
           ),
           // Past the test's deadline: only the stop can end the bot inside it.
           names: fixture_names(),
+          routes: no_routes(),
           for_ms: 300_000,
           report: fn(event) { process.send(events, event) },
         ),
@@ -2207,7 +2220,7 @@ fn seated_of_faction(
   walk walk: sitting_bot.Walk,
   faction_id faction_id: Int,
 ) -> sitting_bot.Sitting {
-  seated_at(walk:, faction_id:, started_ms: 0)
+  seated_at(walk:, faction_id:, started_ms: 0, routes: no_routes())
 }
 
 /// The bot as `seated_of_faction` gives it, seated at `started_ms` on the real clock the
@@ -2217,6 +2230,7 @@ fn seated_at(
   walk walk: sitting_bot.Walk,
   faction_id faction_id: Int,
   started_ms started_ms: Int,
+  routes routes: creature_watch.Routes,
 ) -> sitting_bot.Sitting {
   let place = Place(world_id: 3460, world_zone_id: 6009, x: 1.0, y: 2.0, z: 3.0)
   let burst = [
@@ -2257,6 +2271,7 @@ fn seated_at(
     where: sitting_bot.At(place:),
     schedule: sitting_bot.client_schedule(walk:, where: sitting_bot.At(place:)),
     names: names_from(texts: [#(plasma_shot_text_id, "Plasma Shot")]),
+    routes:,
     started_ms:,
     for_ms: 60_000,
     report: fn(_event) { Nil },
@@ -2362,9 +2377,9 @@ pub fn a_creature_shown_in_a_frame_the_bot_reads_is_in_sight_in_its_check_line_t
     )
   let check_17_after = fn(frames) {
     let sitting = list.fold(frames, seated_for_the_checks(), sitting_bot.read)
-    let assert [_, _, _, _, line, _, _] =
+    let assert [_, _, _, _, _, line, _, _] =
       sitting_bot.checks_report(sitting:, now_ms: long_after_ms)
-      as "the report has a line for each of the seven checks"
+      as "the report has a line for each of the eight checks"
     line
   }
   assert check_17_after([guard_shown])
@@ -2421,9 +2436,9 @@ fn fight_lines_after(
   frames frames: List(Frame),
 ) -> #(String, String) {
   let sitting = list.fold(frames, sitting, sitting_bot.read)
-  let assert [check_7, check_13, ..] =
+  let assert [_, check_7, check_13, ..] =
     sitting_bot.checks_report(sitting:, now_ms: long_after_ms)
-    as "the report starts with the lines of checks 7 and 13"
+    as "the report has the lines of checks 7 and 13 after check 1's"
   #(check_7, check_13)
 }
 
@@ -2613,8 +2628,8 @@ fn check_14_line(
   sitting sitting: sitting_bot.Sitting,
   now_ms now_ms: Int,
 ) -> String {
-  let assert [_, _, line, ..] = sitting_bot.checks_report(sitting:, now_ms:)
-    as "the report has the line of check 14 after those of checks 7 and 13"
+  let assert [_, _, _, line, ..] = sitting_bot.checks_report(sitting:, now_ms:)
+    as "the report has the line of check 14 after those of checks 1, 7 and 13"
   line
 }
 
@@ -2630,6 +2645,7 @@ pub fn a_tag_frame_a_tagged_grim_0x262_and_a_strike_the_bot_reads_decide_check_1
       walk: sitting_bot.Stand,
       faction_id: faction_level.dominion_faction,
       started_ms: runtime.now().monotonic_ms,
+      routes: no_routes(),
     )
   }
   let grim_shown =
@@ -2722,6 +2738,151 @@ pub fn a_tag_frame_a_tagged_grim_0x262_and_a_strike_the_bot_reads_decide_check_1
     as { "a Grim tagged in the entry's burst is not seen: " <> line }
 }
 
+// ---- what the bot makes of the walks a creature is sent ----
+
+/// The unit id of the Explosives Expert in the frames below.
+const walking_unit_id = 0x5001
+
+/// Check 1's line after the bot reads these frames in order: the first line of the report.
+fn check_1_line_after(frames frames: List(Frame)) -> String {
+  let sitting =
+    list.fold(
+      frames,
+      seated_at(
+        walk: sitting_bot.Stand,
+        faction_id: faction_level.dominion_faction,
+        started_ms: 0,
+        routes: sitting_walk_support.fixture_routes(),
+      ),
+      sitting_bot.read,
+    )
+  let assert [line, ..] =
+    sitting_bot.checks_report(sitting:, now_ms: long_after_ms)
+    as "the report has check 1's line first"
+  line
+}
+
+pub fn a_creature_walk_reaches_check_1_through_the_frames_the_bot_reads_after_the_burst_and_a_removed_unit_starts_anew_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The Explosives Expert (Creature2 25828) is the creature check 1 judges. Its 0x0638 frames
+  // are built by the generated encoder as `frames.gleam` writes them, and the routes are the
+  // fixture rows of spline 7149, so a PASS or a FAIL here means the frames reached the rule
+  // with the unit and its Time, and the booked creature reached it by its 0x0262.
+  let shown =
+    tutorial_bot_support.created_creature(
+      unit_id: walking_unit_id,
+      creature_id: creature_watch.explosives_expert,
+    )
+  let removed = frames.unit_removed_frame(unit_id: walking_unit_id)
+  let walk = fn(time, offset) {
+    sitting_walk_support.walk_frame(
+      unit_id: walking_unit_id,
+      commands: sitting_walk_support.walk(
+        time:,
+        kind_5: sitting_walk_support.kind_5(
+          spline_id: sitting_walk_support.spline,
+          mode: 1,
+          time_offset: offset,
+        ),
+      ),
+    )
+  }
+  let says = fn(line, verdict, words) {
+    string.starts_with(line, "check 1 (")
+    && string.contains(line, ": " <> verdict <> ". ")
+    && string.contains(line, words)
+  }
+  let line =
+    check_1_line_after(frames: [shown, walk(1000, 0), walk(6000, 5000)])
+  assert says(line, "PASS", "entry pairs 1")
+    as {
+      "a Creature2 25828 shown and two walks that agree pass check 1: " <> line
+    }
+  let line =
+    check_1_line_after(frames: [walk(1000, 0), walk(6000, 5000), shown])
+  assert says(line, "NOT SEEN", "")
+    as { "walks read before the 0x0262 are not the creature's: " <> line }
+  let line = check_1_line_after(frames: [shown, walk(1000, 0), walk(6000, 0)])
+  assert says(line, "FAIL", "entry pairs 1")
+    as { "a second walk that restarts fails check 1: " <> line }
+  let line = check_1_line_after(frames: [shown])
+  assert says(line, "NOT SEEN", "")
+    as { "a creature shown that no walk was read of is not seen: " <> line }
+  let line = check_1_line_after(frames: [])
+  assert says(line, "NOT SEEN", "") as { "no frame is not seen: " <> line }
+  // A 0x0355 drops the unit's walk: the next kind 5 starts anew and makes no pair, so a walk
+  // that would restart the old one is not judged, and the pair counted before stays.
+  let line =
+    check_1_line_after(frames: [
+      shown,
+      walk(1000, 0),
+      walk(6000, 5000),
+      removed,
+      walk(11_000, 0),
+    ])
+  assert says(line, "PASS", "entry pairs 1")
+    as {
+      "a removed unit's next walk makes no pair, and the pair before it stays: "
+      <> line
+    }
+  // A creature shown under the same unit id after the removal is a new unit: it starts anew too.
+  let line =
+    check_1_line_after(frames: [
+      shown,
+      walk(1000, 0),
+      walk(6000, 5000),
+      removed,
+      shown,
+      walk(11_000, 0),
+    ])
+  assert says(line, "PASS", "entry pairs 1")
+    as { "a reused unit id starts anew: " <> line }
+  let line =
+    check_1_line_after(frames: [
+      shown,
+      walk(1000, 0),
+      walk(6000, 5000),
+      removed,
+      shown,
+      walk(11_000, 0),
+      walk(16_000, 5000),
+    ])
+  assert says(line, "PASS", "entry pairs 2")
+    as { "the new unit's own pairs are judged: " <> line }
+  // Without the removal the same restart is a pair, and fails.
+  let line =
+    check_1_line_after(frames: [
+      shown,
+      walk(1000, 0),
+      walk(6000, 5000),
+      walk(11_000, 0),
+    ])
+  assert says(line, "FAIL", "entry pairs 2")
+    as {
+      "the contrast: a third walk that restarts the old one fails: " <> line
+    }
+  // Check 1 is the first of the eight lines, and the lines after it are the other checks'.
+  let sitting =
+    list.fold(
+      [shown, walk(1000, 0), walk(6000, 5000)],
+      seated_at(
+        walk: sitting_bot.Stand,
+        faction_id: faction_level.dominion_faction,
+        started_ms: 0,
+        routes: sitting_walk_support.fixture_routes(),
+      ),
+      sitting_bot.read,
+    )
+  let report = sitting_bot.checks_report(sitting:, now_ms: long_after_ms)
+  assert list.length(report) == 8
+    as "the report has one line for each of eight checks"
+  assert list.map(list.take(report, 2), fn(line) {
+      string.split(line, " (") |> list.first |> result.unwrap("")
+    })
+    == ["check 1", "check 7"]
+    as "check 1's line comes first and check 7's after it"
+}
+
 pub fn a_spells_name_comes_from_the_clients_tables_and_text_and_a_blank_or_missing_one_is_found_test() -> Nil {
   use <- owned_test.run(5000)
   assert ability.spell_name(
@@ -2803,6 +2964,7 @@ fn a_place_run(
           ),
           // Past the test's deadline: only the stop can end the bot inside it.
           names: fixture_names(),
+          routes: no_routes(),
           for_ms: 300_000,
           report: fn(_event) { Nil },
         ),
