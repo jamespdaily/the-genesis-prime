@@ -6,12 +6,13 @@
 //// was read after its unit's removal, and the store-wait run's moves read by a probe, buys answered
 //// and buys held, with its conditions that the delay and the mailbox age are within their guards,
 //// that the age was read in every sample, and that the store was slow in every hold (locked) or never
-//// (nowait).
+//// (nowait), and the friendship run's adds answered, with its condition that the longest answer was
+//// read within the limit.
 //// Each must be judged through `load/load_judged` (a `Judged(event: ...)` naming
 //// it, inside the `judged:` of a `load_judged.judge` whose verdict is given to
 //// `load_judged.require`), a condition inside its `conditions:`, and no string of the tools
 //// may print a verdict: a word `pass`, `fail` or `gate` in any form, or an event's name and
-//// a colon. The rule is shown on planted files, then read over the two real ones.
+//// a colon. The rule is shown on planted files, then read over the real ones.
 
 import code_rule/judged_count
 import code_rule/planted
@@ -31,11 +32,14 @@ const moves_path = "dev/load/load_moves.gleam"
 
 const wait_path = "dev/load/load_wait.gleam"
 
+const friendship_path = "dev/load/load_friendship.gleam"
+
 /// Where each gate event is judged, by the variant's name, and which of `load_judged`'s
 /// conditions the file passes to the judge: the fight run's events and its conditions that no
 /// answer was lost and that the map keeps up, and the movement run's events and its
 /// conditions that the map keeps up, that the delay is within its guard and that no frame
-/// was read after its unit's removal, and the store-wait run's events and its conditions.
+/// was read after its unit's removal, the store-wait run's events and its conditions, and the
+/// friendship run's adds answered and its answers within the limit.
 const gates = [
   #(
     fight_path,
@@ -65,6 +69,7 @@ const gates = [
     "store_slow_in_every_hold",
     "store_not_slow",
   ]),
+  #(friendship_path, ["AddsAnswered"], ["answers_within_limit"]),
 ]
 
 /// The printed name of each event, read from the shared function.
