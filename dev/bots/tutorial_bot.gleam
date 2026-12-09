@@ -1027,16 +1027,23 @@ fn judged_since(
   let judgement = quest_plan.judge(action:, before:, after: bot.log)
   use <- bool.guard(when: judgement == quest_plan.Brought, return: Ok(bot))
   let verdict = awaited(bot:, since:, news_decides: is_dead(bot:))
+  let read_again = fn() {
+    let began = list.length(bot.chunks)
+    judged_since(
+      bot: heard_since(bot: settle(bot), began:),
+      action:,
+      before:,
+      since:,
+    )
+  }
   case verdict, judgement {
-    silence.Pending, _ | silence.PlanDecides, quest_plan.ReadAgain -> {
-      let began = list.length(bot.chunks)
-      judged_since(
-        bot: heard_since(bot: settle(bot), began:),
-        action:,
-        before:,
-        since:,
-      )
-    }
+    silence.Pending, _ | silence.PlanDecides, quest_plan.ReadAgain ->
+      read_again()
+    // A wait for the grant that ends on no grant plans the same wait again while the plan's
+    // reads are not spent, so its reads are the least a wait for the grant makes.
+    silence.TimedOut(..), quest_plan.ReadAgain
+      if action == quest_plan.AwaitUpdate(quest_plan.Grant)
+    -> read_again()
     silence.TimedOut(wait_ms:), _ -> timed_out(bot:, action:, wait_ms:)
     silence.PlanDecides, _ -> exhausted(bot:, action:)
   }
