@@ -18,9 +18,6 @@
 
 import character/world_entry_support
 import connection/game_connection_dev_command_store_support as store_support
-import genesis_prime/data/message/achievement_entry.{
-  type AchievementEntry, AchievementEntry,
-}
 import genesis_prime/data/message/achievement_update.{
   type AchievementUpdate, AchievementUpdate,
 }
@@ -72,16 +69,6 @@ fn updates_of(taken taken: ConnectionStep(Request)) -> List(AchievementUpdate) {
   ))
 }
 
-/// The entry the achievement holds once its one recipe is learned: word A 1 and the time.
-fn the_entry() -> AchievementEntry {
-  AchievementEntry(
-    achievement_id: 20_001,
-    word_a: 1,
-    word_b: 0,
-    completed_filetime: connection_support.filetime,
-  )
-}
-
 /// A recipe item with no charge is pressed, the store learns the recipe, the end of the answer's
 /// input asks the store to save the achievement once, the client is written the recipe and then,
 /// after the second answer, one 0xAF; the store holds the bit and the next play's 0xAE lists the
@@ -127,8 +114,11 @@ pub fn a_learned_schematic_sends_one_0xaf_and_the_saved_row_is_in_the_next_plays
       taken: learned,
       outcome: store_support.stored_answer(stored:, taken: learned),
     )
-  assert updates_of(taken: saved)
-    == [AchievementUpdate(remove: 0, entries: [the_entry()])]
+  let entries =
+    achievement_support.entry_values(entries: [
+      #(20_001, 1, 0, connection_support.filetime),
+    ])
+  assert updates_of(taken: saved) == [AchievementUpdate(remove: 0, entries:)]
     as "the answer writes one 0xAF with the entry as saved"
   assert connection_support.recipes_told(taken: saved) == []
     as "and tells the recipe no second time"
@@ -139,7 +129,7 @@ pub fn a_learned_schematic_sends_one_0xaf_and_the_saved_row_is_in_the_next_plays
     == [achievement_support.met(id: 20_001)]
     as "and the achievement's row"
   assert store_support.next_plays_achievement_entries(tables:, stored:)
-    == [the_entry()]
+    == entries
     as "the next play's 0xAE lists the same entry"
   account_store_support.stop(stored.store)
 }
