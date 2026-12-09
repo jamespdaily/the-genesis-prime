@@ -219,7 +219,10 @@ pub fn describe(stop stop: Stop) -> String {
       <> " and its unit stayed dead: the server wrote "
       <> int.to_string(frame_count)
       <> " frames after the choice and none marked the unit alive"
-    TurretFlowNotOnARealClock(..) -> ""
+    TurretFlowNotOnARealClock(creature_id:) ->
+      "turret flow not played on a real clock: the bot reached the turret Creature2 "
+      <> int.to_string(creature_id)
+      <> " and sent no press"
   }
 }
 
@@ -239,7 +242,8 @@ fn struck_by(killer killer: Option(Killer)) -> String {
 
 /// The kind a halt of this stop, past the landing, sets its quest aside under, so the run goes
 /// on (the stop names what a quest needs); none for a stop that ends the run (it names the
-/// bot's unit, loadout or fight), and for a plan's stop that names no quest. A plan's stop has
+/// bot's unit, loadout, fight or clock: every later turret step would meet the same stop), and
+/// for a plan's stop that names no quest. A plan's stop has
 /// the kind of its own reason (`quest_plan.set_aside_kind`); a creature with no spawn row is the
 /// kind of a receiver with none, which is the same symptom.
 pub fn sets_quest_aside(stop stop: Stop) -> Option(aside_kind.Kind) {
@@ -255,14 +259,19 @@ pub fn sets_quest_aside(stop stop: Stop) -> Option(aside_kind.Kind) {
     | RepeatedDeath(..)
     | NoChoiceOffered(..)
     | ChoiceRefused(..)
-    | ChargeNotBroken(..) -> None
-    TurretFlowNotOnARealClock(..) -> Some(aside_kind.StuckAfterTheLanding)
+    | ChargeNotBroken(..)
+    | TurretFlowNotOnARealClock(..) -> None
   }
 }
 
 /// What the server leaves undone in this module, for the coverage measure.
 pub fn gaps() -> List(gap.Entry) {
-  []
+  [
+    gap.Entry(
+      area: "Row bot",
+      missing: "the turret flow is not played over a real socket: a bot that treats a quiet window as pending ends at its first turret step with a stop and sends no press",
+    ),
+  ]
 }
 
 /// The presses of the killer that fit in an opening of `opening_ms`, and the time they use
@@ -732,7 +741,13 @@ fn answering(
   halt halt: Halt,
 ) -> Result(Bot, Halt) {
   case bot.offer {
-    None -> without_offer(bot:, halt:)
+    None ->
+      without_offer(
+        bot:,
+        action:,
+        halt:,
+        waiting_for: "the offer for the death of the bot's unit",
+      )
     Some(offer) -> {
       let quest = option.map(quest_plan.named(action:), fn(at) { at.0 })
       let deaths = result.unwrap(dict.get(bot.deaths, quest), or: 0) + 1
@@ -746,7 +761,13 @@ fn answering(
       )
       use chosen <- result.try(chosen(bot:, offer:, waited_ms: 0))
       case chosen {
-        Closed(bot:) -> without_offer(bot:, halt:)
+        Closed(bot:) ->
+          without_offer(
+            bot:,
+            action:,
+            halt:,
+            waiting_for: "the bot's unit alive after its offer closed",
+          )
         Chose(bot:, offer:, choice:) ->
           after_the_choice(bot:, offer:, choice:, action:, halt:)
       }
@@ -828,11 +849,29 @@ fn the_answer(
   }
 }
 
-/// The bot that holds no offer to answer: alive, it goes on; dead, the halt stands, from this
-/// bot, since a bot that cannot be brought back cannot go on.
-fn without_offer(bot bot: Bot, halt halt: Halt) -> Result(Bot, Halt) {
+/// The bot that holds no offer to answer: alive, it goes on. Dead, where the silence is `Final`
+/// the halt stands, from this bot, since a bot that cannot be brought back cannot go on. Where
+/// it is `Open` the bot reads again for an offer or its unit alive (`waited_for`, which names
+/// `waiting_for` when the wait runs out): an offer is answered (`answering`), a unit alive goes
+/// on.
+fn without_offer(
+  bot bot: Bot,
+  action action: quest_plan.Action,
+  halt halt: Halt,
+  waiting_for waiting_for: String,
+) -> Result(Bot, Halt) {
   use <- bool.guard(when: !is_dead(bot:), return: Ok(bot))
-  Error(in_halt(halt:, change: fn(_) { bot }))
+  let offered_or_alive = fn(read: Bot) {
+    option.is_some(read.offer) || !is_dead(bot: read)
+  }
+  case waited_for(bot:, found: offered_or_alive, waiting_for:) {
+    Error(bot) -> Error(in_halt(halt:, change: fn(_) { bot }))
+    Ok(read) ->
+      case is_dead(bot: read) {
+        True -> answering(bot: read, action:, halt:)
+        False -> Ok(read)
+      }
+  }
 }
 
 /// What the wait for an offer's countdown came to.
@@ -955,7 +994,14 @@ fn carry_out(
       project(bot, creature:, landing: place, cast_ms:)
     quest_plan.Slay(creatures:, ..) -> slay(bot:, creatures:, kills: 1)
     quest_plan.DestroyTurret(creature:, kind:, ..) ->
-      destroy_a_turret(bot, turret: creature, kind:)
+      case bot.env.silence {
+        silence.Final -> destroy_a_turret(bot, turret: creature, kind:)
+        silence.Open(..) ->
+          Error(Stopped(
+            bot:,
+            stop: TurretFlowNotOnARealClock(creature_id: creature),
+          ))
+      }
     quest_plan.Depart(terminal:, window_base:, ..) -> {
       use bot <- result.try(depart(bot, terminal:, window_base:))
       case bot.env.sources.zone_family {
@@ -1075,6 +1121,47 @@ fn awaited(
     elapsed_ms: silence.clock(silence: bot.env.silence) - since,
     news_decides:,
   )
+}
+
+/// The bot after the first read that satisfies `found`, where the silence is `Open`: it reads
+/// again, answering each 0x636 the read holds, until a read does or the silence's wait, which
+/// began when the bot came here, runs out. That raises `socket_failure.Silent` for `waiting_for`:
+/// the tool's timeout, never a game verdict. Evidence is judged before time, so a read that
+/// satisfies `found` in the last moment of the wait counts. Where the silence is `Final` the
+/// bot reads nothing and the bot as it is comes back as the `Error`, for the caller's rule to
+/// decide from the absence. The caller folds the reads into the log (`heard_since`).
+fn waited_for(
+  bot bot: Bot,
+  found found: fn(Bot) -> Bool,
+  waiting_for waiting_for: String,
+) -> Result(Bot, Bot) {
+  waited_since(
+    bot:,
+    since: silence.clock(silence: bot.env.silence),
+    found:,
+    waiting_for:,
+  )
+}
+
+/// `waited_for` for a wait that began `since` milliseconds on the silence's clock.
+fn waited_since(
+  bot bot: Bot,
+  since since: Int,
+  found found: fn(Bot) -> Bool,
+  waiting_for waiting_for: String,
+) -> Result(Bot, Bot) {
+  case awaited(bot:, since:, news_decides: False) {
+    silence.PlanDecides -> Error(bot)
+    silence.TimedOut(wait_ms:) ->
+      socket_failure.fail(socket_failure.Silent(waiting_for:, wait_ms:))
+    silence.Pending -> {
+      let read = settle_answering_controls(bot)
+      case found(read) {
+        True -> Ok(read)
+        False -> waited_since(bot: read, since:, found:, waiting_for:)
+      }
+    }
+  }
 }
 
 /// The end of a wait for the action's evidence that ran out after `wait_ms`: the tool's
