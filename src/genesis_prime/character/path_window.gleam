@@ -18,11 +18,31 @@
 ////   window on 0x06BE and ignores its code, so the total is current when it does. The client
 ////   does not settle the order, so it is the server's choice.
 
+import genesis_prime/character/account_currency
+import genesis_prime/data/message/bit_stream
+import genesis_prime/data/message/path_unlock_result.{PathUnlockResult}
+import genesis_prime/data/table/account_currency_type
+import genesis_prime/data/table/game_formula
+import genesis_prime/data/table/id.{AccountCurrencyTypeId, GameFormulaId}
+import genesis_prime/data/table/loader/formula_requirement
 import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/platform/socket/frame.{type Frame, Frame}
+import gleam/int
 
 /// The AccountCurrencyType of the Service Token, the currency an unlock is paid in.
 pub const service_token_type = 9
+
+/// The GameFormula row whose `dataint0` is the token cost of an unlock (`opcode.0x6bd`).
+const cost_formula = 2365
+
+/// The result the client's caller sends when the character is in combat.
+const in_combat_code = 0x3F
+
+/// The result of a path the character has unlocked already.
+const already_unlocked_code = 0xA2
+
+/// The result of a character with fewer tokens than the cost.
+const too_few_tokens_code = 0xA3
 
 /// What the check made of a request.
 pub type Decision {
@@ -44,36 +64,98 @@ pub type Unlock {
 /// What the tables must hold at load for the unlock: GameFormula row 2365 and the
 /// AccountCurrencyType row of the Service Token.
 pub fn requirements() -> List(table_store.Requirement) {
-  panic as "not written"
+  [
+    formula_requirement.row_present(
+      from_table: "the path unlock's cost",
+      id: cost_formula,
+    ),
+    table_store.Requirement(
+      from_table: "the path unlock's currency",
+      column: "AccountCurrencyType id",
+      to_table: "AccountCurrencyType",
+      missing: fn(tables) {
+        case
+          account_currency_type.get(
+            tables:,
+            id: AccountCurrencyTypeId(service_token_type),
+          )
+        {
+          Ok(_) -> []
+          Error(Nil) -> [service_token_type]
+        }
+      },
+    ),
+  ]
 }
 
 /// The token cost of an unlock, the `dataint0` of GameFormula 2365.
-pub fn cost(tables _tables: table_store.Tables) -> Int {
-  panic as "not written"
+pub fn cost(tables tables: table_store.Tables) -> Int {
+  let assert Ok(row) =
+    game_formula.get(tables:, id: GameFormulaId(cost_formula))
+    as "the cost's GameFormula row is required at load (requirements)"
+  row.dataint0
 }
 
 /// The decision on a request for `path`: from the character's combat flag, its unlocked-paths
 /// mask and its Service Token total, against `cost`.
 pub fn decide(
-  cost _cost: Int,
-  path _path: Int,
-  in_combat _in_combat: Bool,
-  unlocked_paths _unlocked_paths: Int,
-  tokens _tokens: Int,
+  cost cost: Int,
+  path path: Int,
+  in_combat in_combat: Bool,
+  unlocked_paths unlocked_paths: Int,
+  tokens tokens: Int,
 ) -> Decision {
-  panic as "not written"
+  let bit = int.bitwise_shift_left(1, path)
+  let held = int.bitwise_and(unlocked_paths, bit) != 0
+  case path < 0 || path > 3 {
+    True ->
+      Ignored(
+        text: "a path unlock for path "
+        <> int.to_string(path)
+        <> ", which the client never asks for",
+      )
+    False if in_combat -> Refused(code: in_combat_code)
+    False if held -> Refused(code: already_unlocked_code)
+    False if tokens < cost -> Refused(code: too_few_tokens_code)
+    False ->
+      Asks(Unlock(
+        held_paths: unlocked_paths,
+        paths_after: int.bitwise_or(unlocked_paths, bit),
+        held: tokens,
+        after: tokens - cost,
+      ))
+  }
 }
 
 /// The 0x06BE of a refusal: `code` and the character's whole mask.
 pub fn refused_frame(
-  code _code: Int,
-  unlocked_paths _unlocked_paths: Int,
+  code code: Int,
+  unlocked_paths unlocked_paths: Int,
 ) -> Frame {
-  panic as "not written"
+  result_frame(result: code, unlocked_paths:)
 }
 
 /// The frames of a saved unlock, in the order they are written: the new token total, then the
 /// new mask with result 0.
-pub fn saved_frames(unlock _unlock: Unlock) -> List(Frame) {
-  panic as "not written"
+pub fn saved_frames(unlock unlock: Unlock) -> List(Frame) {
+  [
+    account_currency.total_frame(
+      account_currency_type_id: service_token_type,
+      total: unlock.after,
+    ),
+    result_frame(result: 0, unlocked_paths: unlock.paths_after),
+  ]
+}
+
+fn result_frame(
+  result result: Int,
+  unlocked_paths unlocked_paths: Int,
+) -> Frame {
+  Frame(
+    message_id: path_unlock_result.message_id,
+    body: bit_stream.must(
+      PathUnlockResult(result:, unlocked_paths:),
+      path_unlock_result.encode,
+    ),
+  )
 }
