@@ -203,14 +203,12 @@ pub fn setup(
   row row: Row,
 ) -> Result(Setup, Missing) {
   use creation <- result.try(creation_of(tables:, creation_id: row.creation_id))
-  use landing <- result.try(veteran_landing_of(
+  use landing <- result.try(start_of(
     tables:,
-    creation_id: row.creation_id,
+    creation:,
+    start: Some(start_place.Veteran),
   ))
-  use start_zone <- result.try(start_zone_of(
-    tables:,
-    creation_id: row.creation_id,
-  ))
+  use own_start <- result.try(start_of(tables:, creation:, start: None))
   let landing_world = start_place.world_id(landing)
   let landing_zone = start_place.world_zone_id(landing)
   let in_the_landing_world = creatures_in(settings:, world_id: landing_world)
@@ -238,7 +236,7 @@ pub fn setup(
       ),
     )
   Ok(Setup(
-    start_zone:,
+    start_zone: start_place.world_zone_id(own_start),
     sources: quest_plan.Sources(
       ..sources(tables:, settings:, veteran_landing: landing),
       zone_family: Some(family),
@@ -257,8 +255,9 @@ pub fn start_zone_of(
   tables tables: table_store.Tables,
   creation_id creation_id: Int,
 ) -> Result(Int, Missing) {
+  use creation <- result.try(creation_of(tables:, creation_id:))
   result.map(
-    start_of(tables:, creation_id:, start: None),
+    start_of(tables:, creation:, start: None),
     start_place.world_zone_id,
   )
 }
@@ -270,27 +269,27 @@ pub fn veteran_landing_of(
   tables tables: table_store.Tables,
   creation_id creation_id: Int,
 ) -> Result(Place, Missing) {
-  start_of(tables:, creation_id:, start: Some(start_place.Veteran))
+  use creation <- result.try(creation_of(tables:, creation_id:))
+  start_of(tables:, creation:, start: Some(start_place.Veteran))
 }
 
-/// The place the character of the CharacterCreation row starts at: for `start`, or for the
-/// row's own start when none is given.
+/// The place the character of the CharacterCreation row `creation` starts at: for `start`, or
+/// for the row's own start when none is given.
 fn start_of(
   tables tables: table_store.Tables,
-  creation_id creation_id: Int,
+  creation creation: creation_table.CharacterCreation,
   start start: Option(start_place.Start),
 ) -> Result(Place, Missing) {
-  use row <- result.try(creation_of(tables:, creation_id:))
   start_place.of(
     tables:,
-    faction_id: row.faction_id,
-    race_id: creation_table.race_id(row),
+    faction_id: creation.faction_id,
+    race_id: creation_table.race_id(creation),
     start: option.unwrap(
       start,
-      start_place.start(enum_value: row.character_creation_start_enum),
+      start_place.start(enum_value: creation.character_creation_start_enum),
     ),
   )
-  |> result.replace_error(NoStartPlace(creation_id:))
+  |> result.replace_error(NoStartPlace(creation_id: creation.id))
 }
 
 fn creation_of(
