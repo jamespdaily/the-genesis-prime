@@ -184,7 +184,10 @@ pub fn the_achievement_gaps_are_listed_with_their_reason_test() -> Nil {
   let entered = achievement_book.gaps()
   let printed = list.map(gaps.registry(), fn(entry) { entry.missing })
   let rows = [
-    #("achievement progress", "type 44 is not earned"),
+    #(
+      "achievement progress of every type but",
+      "44 (a checklist of recipes, ticked by the character learning one)",
+    ),
     #("type 5 progress of a group", "gets nothing"),
     #("type 8 and type 16 progress of a group", "gets nothing"),
     #("progress of types 5, 8 and 16 that a crash", "repeats nothing"),
