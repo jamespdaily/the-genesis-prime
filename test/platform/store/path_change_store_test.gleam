@@ -826,6 +826,15 @@ pub fn a_migration_over_existing_characters_leaves_their_change_time_null_test()
     )
     == "0"
     as "the check left every row as it was"
+  // The store refuses a database that lacks a migration file the server has, so
+  // the files after 0078 are applied before it starts.
+  let assert Ok(_) =
+    database_support.migrate_over(
+      shared:,
+      database:,
+      extra: list.filter(from, fn(file) { !string.starts_with(file.0, "0078_") }),
+    )
+    as "the migrations after 0078 applied"
   // Each character loads through the store with no time, and no time sends -1.0.
   let store = account_store_support.start_store_in(database:, pool_size: 2)
   let assert Ok(returned) =
