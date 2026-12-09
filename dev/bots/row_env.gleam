@@ -72,9 +72,9 @@ pub fn env(
   )
 }
 
-/// Every frame the server writes until it has been quiet for the window (an empty poll) or the
-/// read has gone on for the cap, in the order the polls gave them, with the bytes beyond the
-/// last whole frame. The first poll's own time counts toward the cap.
+/// Every frame the server writes until it has been quiet for the window (a poll that brings no
+/// byte) or the read has gone on for the cap, in the order the polls gave them, with the bytes
+/// beyond the last whole frame. The first poll's own time counts toward the cap.
 fn read(
   poll poll: Poll,
   now now: fn() -> Int,
@@ -87,8 +87,11 @@ fn read(
 }
 
 /// The frames of each poll made so far, the newest first, and the bytes the last one kept.
-/// A close after frames gives those frames and the bytes held, and the next read finds the
-/// socket closed again and raises; a close before any frame raises at once.
+/// A poll that brings bytes but no whole frame is not quiet (`game_client.poll_open` reads on
+/// from it too), so the read goes on from the bytes it kept, under the same cap. Only a close
+/// after frames gives those frames and the bytes held, and the next read finds the socket
+/// closed again and raises; a close before any frame, and any other error, raise at once with
+/// their own reason, which a later read may not give again.
 fn read_polls(
   poll poll: Poll,
   now now: fn() -> Int,
@@ -98,25 +101,23 @@ fn read_polls(
   had had: List(List(Frame)),
 ) -> #(List(List(Frame)), BitArray) {
   case poll(game, have, quiet_window_ms) {
-    Ok(#([], kept)) -> #(had, kept)
-    Ok(#(frames, kept)) ->
+    Ok(#([], kept)) if kept == have -> #(had, kept)
+    Ok(#(frames, kept)) -> {
+      let had = case frames {
+        [] -> had
+        [_, ..] -> [frames, ..had]
+      }
       case now() - started >= read_cap_ms {
-        True -> #([frames, ..had], kept)
-        False ->
-          read_polls(poll:, now:, game:, have: kept, started:, had: [
-            frames,
-            ..had
-          ])
+        True -> #(had, kept)
+        False -> read_polls(poll:, now:, game:, have: kept, started:, had:)
       }
+    }
+    Error(mug.Closed) if had != [] -> #(had, have)
     Error(error) ->
-      case had {
-        [] ->
-          socket_failure.read_failed(
-            error:,
-            waiting_for: awaiting,
-            limit: socket_read.Open,
-          )
-        [_, ..] -> #(had, have)
-      }
+      socket_failure.read_failed(
+        error:,
+        waiting_for: awaiting,
+        limit: socket_read.Open,
+      )
   }
 }

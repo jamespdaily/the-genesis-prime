@@ -202,16 +202,55 @@ fn the_read_cases() -> List(ReadCase) {
       given: [<<>>],
     ),
     ReadCase(
-      name: "partial bytes after a poll",
+      name: "partial bytes after a poll, then a poll that brings more of them and no whole frame",
       have: <<1>>,
       steps: [
         heard([frame(1)], <<2>>, 10),
         heard([frame(2)], <<3>>, 10),
         heard([], <<4>>, 10),
+        heard([frame(3)], <<5>>, 10),
+        heard([], <<5>>, 10),
       ],
-      frames: [frame(1), frame(2)],
-      kept: <<4>>,
-      given: [<<1>>, <<2>>, <<3>>],
+      frames: [frame(1), frame(2), frame(3)],
+      kept: <<5>>,
+      given: [<<1>>, <<2>>, <<3>>, <<4>>, <<5>>],
+    ),
+    ReadCase(
+      name: "an empty poll that keeps the bytes it was given",
+      have: <<1>>,
+      steps: [
+        heard([frame(1)], <<2>>, 10),
+        heard([], <<2>>, 10),
+        heard([frame(2)], <<2>>, 10),
+      ],
+      frames: [frame(1)],
+      kept: <<2>>,
+      given: [<<1>>, <<2>>],
+    ),
+    ReadCase(
+      name: "new partial bytes in every poll, each poll a third of the cap and a millisecond",
+      have: <<>>,
+      steps: [
+        heard([], <<1>>, over_the_cap),
+        heard([], <<1, 2>>, over_the_cap),
+        heard([], <<1, 2, 3>>, over_the_cap),
+        heard([], <<1, 2, 3, 4>>, over_the_cap),
+      ],
+      frames: [],
+      kept: <<1, 2, 3>>,
+      given: [<<>>, <<1>>, <<1, 2>>],
+    ),
+    ReadCase(
+      name: "frames, then new partial bytes in the poll that takes the whole cap",
+      have: <<>>,
+      steps: [
+        heard([frame(1)], <<>>, 10),
+        heard([], <<9>>, row_env.read_cap_ms),
+        heard([frame(2)], <<9>>, 10),
+      ],
+      frames: [frame(1)],
+      kept: <<9>>,
+      given: [<<>>, <<>>],
     ),
   ]
 }
@@ -282,6 +321,31 @@ pub fn a_close_while_reading_raises_closed_and_loses_no_frame_read_before_it_tes
   assert read_ending(no_frames, have: <<>>) == Raised(closed_while_reading())
     as "a close with no frame raises Closed, naming the messages it awaited"
   finished(no_frames)
+  // A close after bytes that make no whole frame: no frame was read, so it raises at once.
+  let only_partial_bytes = rig_over(steps: [heard([], <<9>>, 10)])
+  assert read_ending(only_partial_bytes, have: <<>>)
+    == Raised(closed_while_reading())
+    as "a close after bytes with no whole frame raises Closed, naming the messages it awaited"
+  finished(only_partial_bytes)
+  // Any other error ends the connection for its own reason, which a later read may not give
+  // again, so it raises at once, after frames too.
+  list.each([mug.Econnreset, mug.Etimedout], fn(error) {
+    let after_frames_then =
+      rig_over(steps: [
+        heard([frame(1)], <<9>>, 10),
+        Step(gives: Error(error), takes_ms: 10),
+      ])
+    assert read_ending(after_frames_then, have: <<>>)
+      == Raised(Closed(
+        during: "the game server's messages, read until a quiet window",
+        reason: mug.describe_error(error),
+      ))
+      as {
+        "an error other than a close after frames raises with its own reason: "
+        <> mug.describe_error(error)
+      }
+    finished(after_frames_then)
+  })
 }
 
 pub fn the_real_advance_sleeps_the_given_time_through_the_injected_sleep_and_never_a_negative_time_test() -> Nil {
