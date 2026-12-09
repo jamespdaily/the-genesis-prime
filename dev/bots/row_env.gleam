@@ -22,11 +22,13 @@ import gleam/set.{type Set}
 import mug
 
 /// How long a poll waits for the server to write before the read counts the server as quiet,
-/// in milliseconds. A guess, marked: the client's code has no such window, and the server
-/// answers a message within the same tick it takes.
+/// in milliseconds. A guess, marked: the client's code has no such window. Its one support is
+/// this server's soak runs, where writes in zone 1001 came every 170 to 276 ms (p99.9 of the
+/// gaps 276 and 407 ms in the two runs) and gaps of 500 ms or more were 0.01% to 0.05% of all
+/// gaps; zone 1001 is not the tutorial world, so it may not hold there.
 pub const quiet_window_ms = 500
 
-/// How long a read may go on while every poll still holds frames, in milliseconds, so a server
+/// How long a read may go on while every poll still brings bytes, in milliseconds, so a server
 /// that never stops writing (a creature's repeating cast) ends the read. A guess, marked.
 pub const read_cap_ms = 2000
 
