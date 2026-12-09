@@ -34,7 +34,7 @@ import genesis_prime/character/character_rule.{
 import genesis_prime/character/chat/dev_command
 import genesis_prime/character/message as character_message
 import genesis_prime/character/quest/quest
-import genesis_prime/data/message/achievement_update.{type AchievementUpdate}
+import genesis_prime/data/message/achievement_update
 import genesis_prime/data/message/schematic_learned.{SchematicLearned}
 import genesis_prime/data/table/id.{Creature2Id}
 import genesis_prime/data/table/loader/store as table_store
@@ -147,11 +147,6 @@ fn after(
   message message: character_message.Message,
 ) -> #(State, List(Out)) {
   driver.steps(state: asked.state, rules: asked.rules, messages: [message])
-}
-
-/// The one update of the frames the outs write.
-fn updates_of(outs outs: List(Out)) -> List(AchievementUpdate) {
-  world_entry_support.achievement_updates(frames: loot.written(outs:))
 }
 
 pub fn a_kill_owes_the_credit_and_asks_nothing_in_the_event_test() -> Nil {
@@ -521,7 +516,7 @@ pub fn a_saved_answer_sets_the_held_list_and_sends_one_frame_test() -> Nil {
         as { name <> ": the other entries, then the changes" }
       assert loot.ids(outs:) == [achievement_update.message_id]
         as { name <> ": one frame is written" }
-      assert updates_of(outs:)
+      assert loot.achievement_updates(outs:)
         == [achievement_support.update_of(entries: changes)]
         as { name <> ": the one 0xAF holds both entries, remove 0" }
       assert list.filter_map(outs, fn(out) {

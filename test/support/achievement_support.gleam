@@ -14,6 +14,9 @@
 ////   the same copy whose slots name Creature2 rows (`0x14048c100` names a slot of either through
 ////   its row). The fixture's WorldZone and Creature2 rows are few, so a test adds the zone or the
 ////   creature it needs as a copy of one (`with_listed_and_added`).
+//// - A type 44 achievement is the same copy whose slots name TradeskillSchematic2 rows the fixture
+////   holds (`0x14048c100`); the fixture lacks the client's Prerequisite 1048, so
+////   `with_tradeskill_tier_one` adds it as the client's row has it.
 //// - A FILETIME is the Windows tick count of a moment: the 100 ns ticks since 1601, which is
 ////   11,644,473,600,000 ms before the Unix epoch (`opcode.0xae`).
 
@@ -30,6 +33,7 @@ import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/store/store.{type HeldAchievement, HeldAchievement}
 import genesis_prime/shared/player/achievement_book
 import genesis_prime/shared/quest/prerequisite.{Checker, Factions}
+import gleam/dict
 import gleam/list
 import gleam/option.{Some}
 import support/fixture_tables
@@ -62,6 +66,14 @@ pub const zone_checklist_type = 8
 
 /// The Achievement type of a checklist of creatures used.
 pub const use_checklist_type = 16
+
+/// The Achievement type of a checklist of schematics learned.
+pub const schematic_checklist_type = 44
+
+/// The prerequisite of a tradeskill tier of exactly 1 in the Weaponsmith's tradeskill (type 19,
+/// comparison 1, TradeskillTier 65: tradeskill 2, tier 1), the client's `Prerequisite` 1048,
+/// which 24 of the 56 type 44 achievements that can earn name.
+pub const tradeskill_tier_one = 1048
 
 /// The prerequisite of the Dominion (a faction 166 check, `Prerequisite` 18).
 pub const dominion_only = 18
@@ -105,29 +117,39 @@ pub fn listing(id id: Int, quests quests: List(Int)) -> Listed {
   )
 }
 
+/// The same, of this achievement type, whose slots name these objects: the one shape the
+/// listings below name for each type.
+fn typed_listing(
+  id id: Int,
+  type_id type_id: Int,
+  objects objects: List(Int),
+) -> Listed {
+  Listed(..listing(id:, quests: objects), achievement_type_id: type_id)
+}
+
 /// The same, a type 5 achievement whose slots name these creatures (Creature2 rows).
 pub fn creature_listing(id id: Int, creatures creatures: List(Int)) -> Listed {
-  Listed(
-    ..listing(id:, quests: creatures),
-    achievement_type_id: creature_checklist_type,
-  )
+  typed_listing(id:, type_id: creature_checklist_type, objects: creatures)
 }
 
 /// The same, a type 8 achievement whose slots name these WorldZone rows.
 pub fn zone_listing(id id: Int, zones zones: List(Int)) -> Listed {
-  Listed(
-    ..listing(id:, quests: zones),
-    achievement_type_id: zone_checklist_type,
-  )
+  typed_listing(id:, type_id: zone_checklist_type, objects: zones)
 }
 
 /// The same, a type 16 achievement whose slots name these creatures (Creature2 rows), each one
 /// used rather than killed.
 pub fn use_listing(id id: Int, creatures creatures: List(Int)) -> Listed {
-  Listed(
-    ..listing(id:, quests: creatures),
-    achievement_type_id: use_checklist_type,
-  )
+  typed_listing(id:, type_id: use_checklist_type, objects: creatures)
+}
+
+/// The same, a type 44 achievement whose slots name these TradeskillSchematic2 rows, each one
+/// learned.
+pub fn schematic_listing(
+  id id: Int,
+  schematics schematics: List(Int),
+) -> Listed {
+  typed_listing(id:, type_id: schematic_checklist_type, objects: schematics)
 }
 
 /// Runs the body on the fixture's tables with these achievements added, built on the body's
@@ -270,6 +292,29 @@ pub fn prerequisite_of_type(
   )
 }
 
+/// The rows with the client's Prerequisite 1048 added, which the fixture lacks: a copy of the
+/// Dominion's whose one condition is type 19, comparison 1, TradeskillTier 65, value 1, as the
+/// client's row has it.
+pub fn with_tradeskill_tier_one(
+  rows rows: fixture_tables.Rows,
+) -> fixture_tables.Rows {
+  refused_or(
+    fixture_tables.add(
+      rows:,
+      table: "Prerequisite",
+      copy_of: dominion_only,
+      id: tradeskill_tier_one,
+      with: [
+        #("prerequisiteTypeId0", Integer(19)),
+        #("prerequisiteComparisonId0", Integer(1)),
+        #("objectId0", Integer(65)),
+        #("objectId1", Integer(0)),
+        #("value0", Integer(1)),
+      ],
+    ),
+  )
+}
+
 fn refused_or(
   result: Result(fixture_tables.Rows, fixture_tables.Refusal),
 ) -> fixture_tables.Rows {
@@ -369,6 +414,18 @@ pub fn holding(
       ..asker.checker,
       achievements: Some(achievement_book.view(tables:, held:)),
     ),
+  )
+}
+
+/// The same asker, who holds these tiers in the tradeskills (a tradeskill's id and the tier the
+/// player holds in it; a tradeskill not listed measures 0, `0x14049f0f0`).
+pub fn at_tradeskill_tiers(
+  asker asker: Asker,
+  tiers tiers: List(#(Int, Int)),
+) -> Asker {
+  Asker(
+    ..asker,
+    checker: Checker(..asker.checker, tradeskill_tiers: dict.from_list(tiers)),
   )
 }
 
