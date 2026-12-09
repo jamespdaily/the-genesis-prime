@@ -842,7 +842,9 @@ pub fn the_sitting_bots_ports_option_reads_three_ports_or_the_clients_own_test()
 
 // ---- the creatures the sitting bot is shown ----
 
-/// The 0x262 of the Megatech Battlebot (Creature2 24099) as the creature `unit_id`.
+/// The 0x262 of the creature `creature_id` as the unit `unit_id`: a Creature2 id with a row
+/// in the client's committed rows (24099, the Megatech Battlebot, or 26326, the Skeledroid
+/// Scrapper), as `spawn_support.loaded` refuses any other.
 fn creature_created(
   unit_id unit_id: Int,
   creature_id creature_id: Int,
@@ -972,11 +974,11 @@ pub fn a_creature_0x0262_frame_gives_a_creature_event_and_other_units_give_none_
       book: booked_by(frames: [
         creature_created(unit_id: 449, creature_id: 24_099),
         removed(unit_id: 449),
-        creature_created(unit_id: 449, creature_id: 25_676),
+        creature_created(unit_id: 449, creature_id: 26_326),
       ]),
       unit_id: 449,
     )
-    == Ok(25_676)
+    == Ok(26_326)
     as "a unit id shown again after its 0x355 books the new creature"
 }
 
