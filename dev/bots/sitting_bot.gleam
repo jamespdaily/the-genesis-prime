@@ -97,8 +97,9 @@
 ////   property change (0x093A), which is how a buff sets and restores them. A line
 ////   names the spell and caster as the cast's own 0x07FF gave them
 ////   (`bots/sitting_bot/effects`). Without `--press` the bot presses
-////   nothing and stays as its last run left its class, level and faction (a new
-////   bot is class 1, faction 167), so a person presses at it; a spell refused
+////   nothing and stays as its last run left its class, level and faction, unless
+////   `--faction` or `--level` gives them (a new bot is class 1, faction 167), so a
+////   person presses at it; a spell refused
 ////   between factions (99) never reaches it.
 //// - `--press` and `--at` come together. Before the bot is seated, the faction of
 ////   the `--at` character is read, and the ability is found among what each class
@@ -321,13 +322,16 @@ fn parse(
     ["--near", name, ..rest] if name != "" ->
       parse(arguments: rest, raw: Raw(..raw, near: Some(name)))
     ["--near", ..] -> Error(MissingNear)
-    ["--place", text, ..rest] ->
-      case raw.place, seat_rule.read_place(text) {
-        Some(_), _ -> Error(PlaceTwice)
-        None, Ok(place) ->
-          parse(arguments: rest, raw: Raw(..raw, place: Some(place)))
-        None, Error(Nil) -> Error(NotAPlace(text:))
-      }
+    ["--place", text, ..rest] -> {
+      use place <- result.try(read_once(
+        given: raw.place,
+        text:,
+        read: seat_rule.read_place,
+        twice: PlaceTwice,
+        not_read: NotAPlace,
+      ))
+      parse(arguments: rest, raw: Raw(..raw, place: Some(place)))
+    }
     ["--place"] -> Error(MissingValue(flag: "--place"))
     ["--minutes", text, ..rest] ->
       case int.parse(text) {
@@ -361,32 +365,37 @@ fn parse(
       }
     ["--press-every"] -> Error(NotSeconds(text: ""))
     ["--faction", text, ..rest] -> {
-      use faction_id <- result.try(whole_once(
+      use faction_id <- result.try(read_once(
         given: raw.faction,
         text:,
+        read: seat_rule.read_whole,
         twice: FactionTwice,
-        not_whole: NotAFaction,
+        not_read: NotAFaction,
       ))
       parse(arguments: rest, raw: Raw(..raw, faction: Some(faction_id)))
     }
     ["--faction"] -> Error(MissingValue(flag: "--faction"))
     ["--level", text, ..rest] -> {
-      use level <- result.try(whole_once(
+      use level <- result.try(read_once(
         given: raw.level,
         text:,
+        read: seat_rule.read_whole,
         twice: LevelTwice,
-        not_whole: NotALevel,
+        not_read: NotALevel,
       ))
       parse(arguments: rest, raw: Raw(..raw, level: Some(level)))
     }
     ["--level"] -> Error(MissingValue(flag: "--level"))
-    ["--ports", text, ..rest] ->
-      case raw.ports, read_ports(text) {
-        Some(_), _ -> Error(PortsTwice)
-        None, Ok(ports) ->
-          parse(arguments: rest, raw: Raw(..raw, ports: Some(ports)))
-        None, Error(Nil) -> Error(NotPorts(text:))
-      }
+    ["--ports", text, ..rest] -> {
+      use ports <- result.try(read_once(
+        given: raw.ports,
+        text:,
+        read: read_ports,
+        twice: PortsTwice,
+        not_read: NotPorts,
+      ))
+      parse(arguments: rest, raw: Raw(..raw, ports: Some(ports)))
+    }
     ["--ports"] -> Error(MissingValue(flag: "--ports"))
     ["--prepare", ..rest] -> staged(rest:, raw:, stage: PrepareOnly)
     ["--prepared", ..rest] -> staged(rest:, raw:, stage: SitPrepared)
@@ -394,19 +403,20 @@ fn parse(
   }
 }
 
-/// The whole number of a flag that is given once: `twice` when the flag was `given`
-/// already, `not_whole` with the text when it is no whole number. Which numbers the
-/// client's tables allow is for `seat_rule`'s checks, not the arguments'.
-fn whole_once(
-  given given: Option(Int),
+/// The value of a flag that is given once: `twice` when the flag was `given` already,
+/// `not_read` with the text when `read` cannot read it. Which values the client's tables
+/// allow is for `seat_rule`'s checks, not the arguments'.
+fn read_once(
+  given given: Option(value),
   text text: String,
+  read read: fn(String) -> Result(value, Nil),
   twice twice: Usage,
-  not_whole not_whole: fn(String) -> Usage,
-) -> Result(Int, Usage) {
-  case given, seat_rule.read_whole(text) {
+  not_read not_read: fn(String) -> Usage,
+) -> Result(value, Usage) {
+  case given, read(text) {
     Some(_), _ -> Error(twice)
-    None, Ok(number) -> Ok(number)
-    None, Error(Nil) -> Error(not_whole(text))
+    None, Ok(value) -> Ok(value)
+    None, Error(Nil) -> Error(not_read(text))
   }
 }
 
@@ -641,8 +651,8 @@ fn seated_at(
 ) -> Result(Seat, SeatFailure) {
   let bot = account_of(character_name:)
   use character_id <- result.try(bot_character(pool:, bot:))
-  use rows <- result.try(
-    sql.seat_character(
+  use Nil <- result.try(
+    one_row(sql.seat_character(
       pool,
       character_id,
       place.world_id,
@@ -651,18 +661,10 @@ fn seated_at(
       place.y,
       place.z,
       bot.login_name,
-    )
-    |> result.map_error(database),
+    ))
+    |> result.map_error(fn(failure) { Database(failure:) }),
   )
-  case rows.rows {
-    [_] -> Ok(Seat(character_id:, account: bot, place:))
-    _ ->
-      Error(
-        Database(failure: dev_database.NotChanged(
-          "the bot's character has no row",
-        )),
-      )
-  }
+  Ok(Seat(character_id:, account: bot, place:))
 }
 
 /// Gives the bot's character the faction and the level, each only when it is given, in
@@ -677,33 +679,39 @@ pub fn change_faction_and_level(
   faction_id faction_id: Option(Int),
   level level: Option(Int),
 ) -> Result(Nil, dev_database.Failure) {
-  dev_database.transaction(
-    db: pool,
-    deadline_ms: dev_database.default_timeout_ms,
-    work: fn(connection) {
-      use Nil <- result.try(case faction_id {
-        Some(faction_id) ->
-          one_row(sql.set_bot_faction(
-            connection,
-            seat.character_id,
-            faction_id,
-            seat.account.login_name,
-          ))
-        None -> Ok(Nil)
-      })
-      case level {
-        Some(level) ->
-          one_row(sql.set_bot_level(
-            connection,
-            seat.character_id,
-            level,
-            seat.account.login_name,
-          ))
-        None -> Ok(Nil)
-      }
-    },
-  )
-  |> result.map_error(dev_database.error_of(_, wrap: fn(failure) { failure }))
+  case faction_id, level {
+    None, None -> Ok(Nil)
+    _, _ ->
+      dev_database.transaction(
+        db: pool,
+        deadline_ms: dev_database.default_timeout_ms,
+        work: fn(connection) {
+          use Nil <- result.try(case faction_id {
+            Some(faction_id) ->
+              one_row(sql.set_bot_faction(
+                connection,
+                seat.character_id,
+                faction_id,
+                seat.account.login_name,
+              ))
+            None -> Ok(Nil)
+          })
+          case level {
+            Some(level) ->
+              one_row(sql.set_bot_level(
+                connection,
+                seat.character_id,
+                level,
+                seat.account.login_name,
+              ))
+            None -> Ok(Nil)
+          }
+        },
+      )
+      |> result.map_error(
+        dev_database.error_of(_, wrap: fn(failure) { failure }),
+      )
+  }
 }
 
 /// `Ok` when the update wrote the one row it names, and else the failure the database

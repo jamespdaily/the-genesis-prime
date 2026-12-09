@@ -158,13 +158,19 @@ pub fn check_level(
   tables tables: table_store.Tables,
   level wanted: Int,
 ) -> Result(Nil, Refusal) {
-  let allowed =
-    wanted >= 1
-    && result.unwrap(level.highest_level(tables), 0) >= wanted
-    && result.is_ok(experience.entering(tables:, level: wanted, saved: None))
-  case allowed {
-    True -> Ok(Nil)
-    False -> Error(NoSuchLevel(level: wanted))
+  case level.highest_level(tables) {
+    Ok(highest) ->
+      case
+        wanted >= 1
+        && wanted <= highest
+        && result.is_ok(experience.entering(tables:, level: wanted, saved: None))
+      {
+        True -> Ok(Nil)
+        False -> Error(NoSuchLevel(level: wanted))
+      }
+    // The tables do not load without the row that gives the highest level, so a
+    // loaded table never gets here; the level is refused all the same.
+    Error(Nil) -> Error(NoSuchLevel(level: wanted))
   }
 }
 
