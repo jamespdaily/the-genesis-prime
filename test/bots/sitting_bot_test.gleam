@@ -14,6 +14,7 @@ import bots/game_client
 import bots/login_client.{Ports}
 import bots/sitting_bot.{Place}
 import bots/sitting_bot/ability
+import bots/sitting_bot/creature_book
 import genesis_prime/data/language_file
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/movement_command
@@ -21,12 +22,18 @@ import genesis_prime/data/message/movement_rotation.{MovementRotation}
 import genesis_prime/data/message/movement_state_flags
 import genesis_prime/data/message/movement_velocity
 import genesis_prime/data/message/relayed_movement
+import genesis_prime/data/message/unit_create_ghost
 import genesis_prime/data/message/unit_create_player
 import genesis_prime/data/message/unit_destroyed
 import genesis_prime/data/message/unit_movement
 import genesis_prime/data/message/unit_position_command.{UnitPositionCommand}
+import genesis_prime/data/world/start_place
+import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/store/store.{AccountId}
+import genesis_prime/shared/creature/creature_spawn
+import genesis_prime/shared/creature/static_object
 import genesis_prime/shared/item/item_property
+import genesis_prime/unit/sight/frames
 import gleam/dynamic/decode
 import gleam/erlang/process
 import gleam/int
@@ -34,14 +41,20 @@ import gleam/list
 import gleam/option
 import gleam/result
 import pog
+import shared/creature/spawn_support
 import support/character_support
 import support/database_support
 import support/driven_time
 import support/fixture_tables
 import support/game_wire_support.{
-  type Seat, Seat, new_player, send_play, unit_of, wait_for_frame,
+  type Seat, Seat, beast_place, new_player, send_play, unit_of, wait_for_frame,
+  world_with_spawns,
 }
 import support/login_support
+import support/message_support
+import support/place_support
+import support/tutorial_bot_support
+import support/unit_support
 import tools/add_account
 import tools/dev_database
 import tools/open_wait
@@ -823,4 +836,204 @@ pub fn the_sitting_bots_ports_option_reads_three_ports_or_the_clients_own_test()
       == expected
       as reason
   })
+}
+
+// ---- the creatures the sitting bot is shown ----
+
+/// The place the creature frames stand at: the frames' own, which no test here reads.
+fn frame_place() -> start_place.Place {
+  place_support.at(world_id: 3460, world_zone_id: 6009, x: 1.0, y: 2.0, z: 3.0)
+}
+
+/// The 0x262 of the ghost `unit_id`: the type 23 vector `combat_message_vector_test`
+/// pins to the codec, under another unit id.
+fn ghost_created(unit_id unit_id: Int) -> Frame {
+  let assert Ok(ghost) =
+    unit_create_ghost.decode(message_support.hex(
+      "02 10 00 00 17 c2 81 41 01 c1 80 40 40 26 a0 10 04 20 06 00 02 30 04 40 06 30 44 18 17 16 15 14 13 12 11 04 47 00 64 00 15 50 4e 4c 4a 48 46 44 42 02 9a 19 99 98 aa 00 00 00 00 00 00 08 01 00 38 30 0c 00 ad 45 0c 00 6c 3a c4 01 00 00 ff 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 38 05 4e 01 00 00 00 00 00 00 00 00 00 00 00 00 04 00 00 00 00 00 00 00 00 00 04 00 00 00 00 00 00 00 00 00 00 00 00",
+    ))
+    as "the vector is a ghost's creation"
+  let assert Ok(body) =
+    unit_create_ghost.encode(
+      unit_create_ghost.UnitCreateGhost(..ghost, unit_id:),
+    )
+    as "the ghost's creation encodes"
+  Frame(message_id: 0x0262, body:)
+}
+
+/// The 0x262 of a Holoring, a static object, as the unit `unit_id`.
+fn object_created(unit_id unit_id: Int) -> Frame {
+  frames.object_created_frame(unit: static_object.create(
+    object: spawn_support.holoring(number: 1, place: frame_place()),
+    unit_id:,
+    server_time_estimate_start: 0,
+  ))
+}
+
+/// What the bot's read step makes of the frames in order: each event of a frame
+/// goes through `sitting_bot.booked`, which gives the book and the event the bot
+/// goes on with.
+fn read_by_bot(
+  frames frames: List(Frame),
+) -> #(creature_book.Book, List(sitting_bot.Event)) {
+  list.fold(frames, #(creature_book.new(), []), fn(state, frame) {
+    list.fold(sitting_bot.events_of(frame), state, fn(state, event) {
+      let #(book, events) = state
+      let #(book, event) = sitting_bot.booked(creatures: book, event:)
+      #(book, list.append(events, [event]))
+    })
+  })
+}
+
+pub fn a_creature_0x0262_frame_gives_a_creature_event_and_other_units_give_none_test() -> Nil {
+  use <- owned_test.run(5000)
+  let battlebot =
+    tutorial_bot_support.created_creature(unit_id: 449, creature_id: 24_099)
+  assert sitting_bot.events_of(battlebot)
+    == [sitting_bot.CreatureShown(unit_id: 449, creature_id: 24_099)]
+    as "a creature's 0x262 gives one creature event with its unit and its Creature2 id"
+  assert sitting_bot.events_of(unit_support.player_created_frame(
+      unit_id: 449,
+      place: frame_place(),
+    ))
+    == [sitting_bot.UnitShown(unit_id: 449, name: "Roxo Stompstone")]
+    as "a player's 0x262 gives its unit event and no creature event"
+  assert sitting_bot.events_of(ghost_created(unit_id: 449)) == []
+    as "a ghost's 0x262 gives no creature event"
+  assert sitting_bot.events_of(object_created(unit_id: 449)) == []
+    as "a static object's 0x262 gives no creature event"
+  assert sitting_bot.events_of(frames.unit_removed_frame(unit_id: 449))
+    == [sitting_bot.UnitRemoved(unit_id: 449)]
+    as "a 0x355 gives the unit's removal"
+  let #(book, events) = read_by_bot(frames: [battlebot])
+  assert creature_book.creature_of(book:, unit_id: 449) == Ok(24_099)
+    as "a creature frame, read as the bot reads it, books the creature under its unit"
+  assert events
+    == [sitting_bot.CreatureShown(unit_id: 449, creature_id: 24_099)]
+    as "a creature the book does not hold goes on as shown"
+  let #(book, events) =
+    read_by_bot(frames: [
+      battlebot,
+      tutorial_bot_support.created_creature(unit_id: 449, creature_id: 25_676),
+    ])
+  assert events
+    == [
+      sitting_bot.CreatureShown(unit_id: 449, creature_id: 24_099),
+      sitting_bot.CreatureRepeated(
+        unit_id: 449,
+        creature_id: 25_676,
+        kept: 24_099,
+      ),
+    ]
+    as "a unit shown again while the book holds it goes on as a repeat that names the creature kept"
+  assert creature_book.creature_of(book:, unit_id: 449) == Ok(24_099)
+    as "the first creature stays in the book"
+  let #(book, _events) =
+    read_by_bot(frames: [
+      battlebot,
+      unit_support.player_created_frame(unit_id: 450, place: frame_place()),
+      frames.unit_removed_frame(unit_id: 449),
+    ])
+  assert creature_book.creature_of(book:, unit_id: 449) == Error(Nil)
+    as "the unit's 0x355 drops it from the book"
+  let #(book, events) =
+    read_by_bot(frames: [
+      battlebot,
+      frames.unit_removed_frame(unit_id: 449),
+      tutorial_bot_support.created_creature(unit_id: 449, creature_id: 25_676),
+    ])
+  assert creature_book.creature_of(book:, unit_id: 449) == Ok(25_676)
+    as "a unit id shown again after its 0x355 books the new creature"
+  assert list.last(events)
+    == Ok(sitting_bot.CreatureShown(unit_id: 449, creature_id: 25_676))
+    as "a unit id shown again after its 0x355 is not a repeat"
+}
+
+pub fn a_creature_the_server_shows_the_bot_reaches_the_book_and_the_log_test() -> Nil {
+  use <- owned_test.run(120_000)
+  let time = driven_time.new()
+  // A Megatech Battlebot (Creature2 24099) 3 from the place the bot is seated at.
+  let battlebot =
+    creature_spawn.Spawn(
+      ..spawn_support.megatech_battlebot(),
+      place: beast_place(x: 1.5, z: 0.5),
+    )
+  let started =
+    world_with_spawns(
+      spawns: [battlebot],
+      tables: fixture_tables.shared(),
+      time:,
+    )
+  let #(zed, zed_character) =
+    new_player(started:, number: 1, character_name: "Zed Qu")
+  send_play(game: zed, character_id: zed_character)
+  let #(_burst, _zed_have) = game_client.read_entry_kept(game: zed, have: <<>>)
+  let pool = pog.named_connection(started.settings.pool.pool_name)
+  let assert Ok(seat) = sitting_bot.seat(pool:, near: "Zed Qu")
+    as "the bot is seated near the player"
+  let events = process.new_subject()
+  let finished = process.new_subject()
+  let bot =
+    process.spawn_unlinked(fn() {
+      process.send(
+        finished,
+        sitting_bot.sit(
+          ports: login_support.ports(started),
+          seat:,
+          near: "Zed Qu",
+          schedule: sitting_bot.Schedule(
+            walk: sitting_bot.client_circle,
+            chat_every_ms: 300,
+            whisper_every_ms: 600,
+            press: option.None,
+          ),
+          // Past the test's deadline: only the stop can end the bot inside it.
+          for_ms: 300_000,
+          report: fn(event) { process.send(events, event) },
+        ),
+      )
+    })
+  // The bot is in the map once the server answers its first line. The server then
+  // settles on the driven clock, so what it tells the bot of the creature is
+  // written by the time the player says a line: the bot hears that line after it,
+  // and the verdict is read from what the bot reported up to that line.
+  let first =
+    events_until(events:, seen: [], done: fn(seen) {
+      list.any(seen, fn(event) {
+        case event {
+          sitting_bot.LineAccepted(..) -> True
+          _ -> False
+        }
+      })
+    })
+  driven_time.wait_until_quiet(time)
+  game_client.say(game: zed, text: "hello bot", chat_message_id: 1)
+  let heard_by_bot =
+    sitting_bot.LineHeard(line: game_client.HeardLine(
+      channel_type: 4,
+      channel_id: 0,
+      sender: "Zed Qu",
+      text: "hello bot",
+    ))
+  let seen =
+    events_until(events:, seen: list.reverse(first), done: fn(seen) {
+      list.contains(seen, heard_by_bot)
+    })
+  let creatures =
+    list.filter_map(seen, fn(event) {
+      case event {
+        sitting_bot.CreatureShown(creature_id:, ..) -> Ok(creature_id)
+        _ -> Error(Nil)
+      }
+    })
+  assert creatures == [24_099]
+    as "the bot reports one creature, the Megatech Battlebot's Creature2 id"
+  sitting_bot.request_stop(bot)
+  let _tally =
+    open_wait.received(
+      from: finished,
+      what: "the bot to end when asked to stop",
+    )
+  game_client.close(game: zed)
+  login_support.stop(started)
 }

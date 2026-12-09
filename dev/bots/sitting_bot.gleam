@@ -56,6 +56,15 @@
 ////   (0x01C2, 0x01D3, 0x01D9), and each line that shows no sender name, where the
 ////   client would send 0x0597 to ask for it (chat.name_lookup); the bot does not send it, and the
 ////   server answers it with 0x0599 (genesis_prime/character/info/info).
+//// - It books each creature a 0x0262 shows, by unit id and with its Creature2 id
+////   (`bots/sitting_bot/creature_book`), and prints a line for it ("creature unit
+////   N is Creature2 K"). A creature shown again under an id the book holds prints
+////   a line naming both ids and keeps the first, as the client keeps its first unit
+////   (0x1403d9760); a unit's removal (0x0355) takes it out of the book. The
+////   summary's count of units seen is of players' units and does not count them.
+////   Gaps: the book is of creatures only, so an id a player, ghost or object holds
+////   is not in it; an id with no Creature2 row, which the client refuses, is
+////   booked; a change of world is not modelled.
 //// - It prints a line for each cast message it is told, from its entry on (0x07FC, 0x07FD, 0x07FF,
 ////   0x07FE), each go (0x07F4) and tick (0x07F8) with the heal or hit of each
 ////   effect (its amount, overheal, absorbed and shield absorbed), each unit
@@ -107,6 +116,7 @@ import argv
 import bots/game_client.{type Chatter, type Game, type HeardLine}
 import bots/login_client.{type Ports, Ports}
 import bots/sitting_bot/ability
+import bots/sitting_bot/creature_book
 import bots/sitting_bot/effects.{type Book, type Effect}
 import bots/sitting_bot/follow.{type Following}
 import bots/sitting_bot/sql
@@ -697,6 +707,12 @@ pub type Event {
   LineSent(channel: String, chat_message_id: Int, text: String)
   /// 0x0262: a unit shown to the bot.
   UnitShown(unit_id: Int, name: String)
+  /// 0x0262: a creature shown to the bot, with its Creature2 id (0 when it has
+  /// none).
+  CreatureShown(unit_id: Int, creature_id: Int)
+  /// 0x0262 for a creature the bot already holds: the client keeps the first
+  /// unit (0x1403d9760), so the book keeps its Creature2 id too.
+  CreatureRepeated(unit_id: Int, creature_id: Int, kept: Int)
   /// 0x0638: a unit moved.
   UnitMoved(
     unit_id: Int,
@@ -784,6 +800,8 @@ fn note(tally tally: Tally, event event: Event) -> #(Tally, Bool) {
       True,
     )
     UnitRemoved(..)
+    | CreatureShown(..)
+    | CreatureRepeated(..)
     | NameLookupNeeded(..)
     | PressSkipped(..)
     | ServerEnded(..) -> #(tally, True)
@@ -802,6 +820,14 @@ fn describe(event: Event) -> String {
       <> text
     UnitShown(unit_id:, name:) ->
       "shown unit " <> int.to_string(unit_id) <> " " <> name
+    CreatureShown(unit_id:, creature_id:) ->
+      creature_book.line(unit_id:, creature_id:, shown: creature_book.Added)
+    CreatureRepeated(unit_id:, creature_id:, kept:) ->
+      creature_book.line(
+        unit_id:,
+        creature_id:,
+        shown: creature_book.Repeated(kept:),
+      )
     UnitMoved(unit_id:, ..) -> "unit " <> int.to_string(unit_id) <> " moved"
     UnitRemoved(unit_id:) -> "unit " <> int.to_string(unit_id) <> " removed"
     LineHeard(line:) ->
@@ -897,7 +923,7 @@ fn summary(tally: Tally) -> String {
 
 /// The events a message of the server is: none for a message the bot does not
 /// follow.
-fn events_of(frame: Frame) -> List(Event) {
+pub fn events_of(frame: Frame) -> List(Event) {
   case frame.message_id {
     0x0262 -> {
       let assert Ok(created) = game_client.created_unit(body: frame.body)
@@ -906,9 +932,10 @@ fn events_of(frame: Frame) -> List(Event) {
         game_client.PlayerCreated(unit:) -> [
           UnitShown(unit_id: unit.unit_id, name: unit.name),
         ]
-        game_client.GhostCreated(..)
-        | game_client.CreatureCreated(..)
-        | game_client.ObjectCreated(..) -> []
+        game_client.CreatureCreated(unit:) -> [
+          CreatureShown(unit_id: unit.unit_id, creature_id: unit.creature_id),
+        ]
+        game_client.GhostCreated(..) | game_client.ObjectCreated(..) -> []
       }
     }
     0x0638 -> {
@@ -983,6 +1010,7 @@ type Sitting {
     done: Done,
     tally: Tally,
     book: Book,
+    creatures: creature_book.Book,
     started_ms: Int,
     ends_ms: Int,
     report: fn(Event) -> Nil,
@@ -1035,6 +1063,7 @@ pub fn sit(
       done: Done(moves: 0, lines: 0, whispers: 0, presses: 0),
       tally: nothing_yet(),
       book: effects.new_book(),
+      creatures: creature_book.new(),
       started_ms:,
       ends_ms: started_ms + for_ms,
       report:,
@@ -1237,6 +1266,7 @@ fn told(sitting sitting: Sitting, frame frame: Frame) -> Sitting {
 }
 
 fn note_and_report(sitting sitting: Sitting, event event: Event) -> Sitting {
+  let #(creatures, event) = booked(creatures: sitting.creatures, event:)
   let #(tally, shown) = note(tally: sitting.tally, event:)
   case shown {
     True -> sitting.report(event)
@@ -1245,10 +1275,47 @@ fn note_and_report(sitting sitting: Sitting, event event: Event) -> Sitting {
   let elapsed_ms = runtime.now().monotonic_ms - sitting.started_ms
   Sitting(
     ..sitting,
+    creatures:,
     tally:,
     following: option.map(sitting.following, followed(_, event:, elapsed_ms:)),
     target_unit_id: pressed_at(sitting:, event:),
   )
+}
+
+/// The creature book after the event, and the event the bot goes on with: a
+/// creature shown for a unit the book holds is a repeat that names the creature
+/// the book keeps, and a unit removed leaves the book.
+pub fn booked(
+  creatures creatures: creature_book.Book,
+  event event: Event,
+) -> #(creature_book.Book, Event) {
+  case event {
+    CreatureShown(unit_id:, creature_id:) ->
+      case creature_book.shown(book: creatures, unit_id:, creature_id:) {
+        #(creatures, creature_book.Added) -> #(creatures, event)
+        #(creatures, creature_book.Repeated(kept:)) -> #(
+          creatures,
+          CreatureRepeated(unit_id:, creature_id:, kept:),
+        )
+      }
+    UnitRemoved(unit_id:) -> #(
+      creature_book.gone(book: creatures, unit_id:),
+      event,
+    )
+    UnitShown(..)
+    | CreatureRepeated(..)
+    | UnitMoved(..)
+    | LineSent(..)
+    | LineHeard(..)
+    | NameLookupNeeded(..)
+    | LineAccepted(..)
+    | LineRefused(..)
+    | WhisperFailed(..)
+    | EffectReceived(..)
+    | PressSent(..)
+    | PressSkipped(..)
+    | ServerEnded(..) -> #(creatures, event)
+  }
 }
 
 /// The unit the bot presses at after the event: the named player's unit when it
@@ -1270,6 +1337,8 @@ fn pressed_at(sitting sitting: Sitting, event event: Event) -> Option(Int) {
             False -> sitting.target_unit_id
           }
         LineSent(..)
+        | CreatureShown(..)
+        | CreatureRepeated(..)
         | UnitMoved(..)
         | LineHeard(..)
         | NameLookupNeeded(..)
@@ -1297,6 +1366,8 @@ fn followed(
       follow.moved(following:, unit_id:, server_time:, commands:, elapsed_ms:)
     UnitRemoved(unit_id:) -> follow.removed(following:, unit_id:)
     LineSent(..)
+    | CreatureShown(..)
+    | CreatureRepeated(..)
     | LineHeard(..)
     | NameLookupNeeded(..)
     | LineAccepted(..)
