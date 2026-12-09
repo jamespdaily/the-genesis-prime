@@ -549,10 +549,29 @@ fn assert_lines() -> Nil {
     line_of(steps: [walk(t0, 0), walk(t0 - 1, 0)], creatures: expert)
   assert string.contains(backwards, "NOT SEEN")
     as "a pair that was not judged is not seen"
-  assert string.contains(backwards, "1 with a Time that ran backwards")
-    as "and the line says what was not judged"
+  assert string.contains(
+    backwards,
+    "Not judged (pairs): 1 whose later Time ran backwards.",
+  )
+    as "and the line says what was not judged, counted in pairs"
   assert !string.contains(backwards, "PASS")
     as "a check that judged no pair never says PASS"
+  let both =
+    line_of(steps: [walk(t0, 0), walk(t0 - 1, 0), untimed()], creatures: expert)
+  assert string.contains(
+    both,
+    "Not judged (pairs): 1 whose later Time ran backwards. Not judged (kind 5s): 1 with no Time before it.",
+  )
+    as "a pair and a kind 5 are counted apart, each group with its own unit"
+  let elsewhere =
+    line_of(steps: [walk(t0, 0)], creatures: holding(creature_id: 24_054))
+  assert string.contains(
+    elsewhere,
+    "Not judged (kind 5s): 1 of a unit held as another creature or not shown.",
+  )
+    as "a kind 5 of another creature is counted in kind 5s"
+  assert !string.contains(good, "Not judged")
+    as "a sitting that judged all says nothing of what was not judged"
   let never = line_of(steps: [], creatures: creature_book.new())
   assert string.contains(never, "NOT SEEN") && !string.contains(never, "PASS")
     as "a creature never shown is not seen"
