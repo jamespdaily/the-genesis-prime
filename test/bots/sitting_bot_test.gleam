@@ -33,7 +33,6 @@ import genesis_prime/platform/store/store.{AccountId}
 import genesis_prime/shared/creature/creature_spawn
 import genesis_prime/shared/creature/static_object
 import genesis_prime/shared/item/item_property
-import genesis_prime/shared/unit/player_unit
 import genesis_prime/unit/sight/frames
 import gleam/dynamic/decode
 import gleam/erlang/process
@@ -846,22 +845,6 @@ fn frame_place() -> start_place.Place {
   place_support.at(world_id: 3460, world_zone_id: 6009, x: 1.0, y: 2.0, z: 3.0)
 }
 
-/// The 0x262 of the player `unit_id`, named as `character_support.character` names it.
-fn player_created(unit_id unit_id: Int) -> Frame {
-  let record =
-    player_unit.create(
-      unit: unit_support.bare_unit(
-        character: character_support.character(number: unit_id),
-        place: frame_place(),
-        unit_id:,
-        body: [],
-      ),
-      realm_id: 1,
-    )
-  let assert Ok(body) = unit_create_player.encode(record) as "0x262 encodes"
-  Frame(message_id: 0x0262, body:)
-}
-
 /// The 0x262 of the ghost `unit_id`: the type 23 vector `combat_message_vector_test`
 /// pins to the codec, under another unit id.
 fn ghost_created(unit_id unit_id: Int) -> Frame {
@@ -887,78 +870,83 @@ fn object_created(unit_id unit_id: Int) -> Frame {
   ))
 }
 
-/// The 0x355 of `unit_id`.
-fn removed(unit_id unit_id: Int) -> Frame {
-  let assert Ok(body) =
-    unit_destroyed.encode(unit_destroyed.UnitDestroyed(
-      unit_id:,
-      chest_world_object_delay: 0,
-    ))
-    as "a 0x355 encodes"
-  Frame(message_id: 0x0355, body:)
-}
-
-/// The book after the frames, taking each creature event and each removal the bot
-/// reads from them as the bot's read step does.
-fn booked_by(frames frames: List(Frame)) -> creature_book.Book {
-  list.fold(frames, creature_book.new(), fn(book, frame) {
-    list.fold(sitting_bot.events_of(frame), book, fn(book, event) {
-      case event {
-        sitting_bot.CreatureShown(unit_id:, creature_id:) ->
-          creature_book.shown(book:, unit_id:, creature_id:).0
-        sitting_bot.UnitRemoved(unit_id:) -> creature_book.gone(book:, unit_id:)
-        _ -> book
-      }
+/// What the bot's read step makes of the frames in order: each event of a frame
+/// goes through `sitting_bot.booked`, which gives the book and the event the bot
+/// goes on with.
+fn read_by_bot(
+  frames frames: List(Frame),
+) -> #(creature_book.Book, List(sitting_bot.Event)) {
+  list.fold(frames, #(creature_book.new(), []), fn(state, frame) {
+    list.fold(sitting_bot.events_of(frame), state, fn(state, event) {
+      let #(book, events) = state
+      let #(book, event) = sitting_bot.booked(creatures: book, event:)
+      #(book, list.append(events, [event]))
     })
   })
 }
 
 pub fn a_creature_0x0262_frame_gives_a_creature_event_and_other_units_give_none_test() -> Nil {
   use <- owned_test.run(5000)
-  assert sitting_bot.events_of(tutorial_bot_support.created_creature(
-      unit_id: 449,
-      creature_id: 24_099,
-    ))
+  let battlebot =
+    tutorial_bot_support.created_creature(unit_id: 449, creature_id: 24_099)
+  assert sitting_bot.events_of(battlebot)
     == [sitting_bot.CreatureShown(unit_id: 449, creature_id: 24_099)]
     as "a creature's 0x262 gives one creature event with its unit and its Creature2 id"
-  assert sitting_bot.events_of(player_created(unit_id: 449))
+  assert sitting_bot.events_of(unit_support.player_created_frame(
+      unit_id: 449,
+      place: frame_place(),
+    ))
     == [sitting_bot.UnitShown(unit_id: 449, name: "Roxo Stompstone")]
     as "a player's 0x262 gives its unit event and no creature event"
   assert sitting_bot.events_of(ghost_created(unit_id: 449)) == []
     as "a ghost's 0x262 gives no creature event"
   assert sitting_bot.events_of(object_created(unit_id: 449)) == []
     as "a static object's 0x262 gives no creature event"
-  assert sitting_bot.events_of(removed(unit_id: 449))
+  assert sitting_bot.events_of(frames.unit_removed_frame(unit_id: 449))
     == [sitting_bot.UnitRemoved(unit_id: 449)]
     as "a 0x355 gives the unit's removal"
-  assert creature_book.creature_of(
-      book: booked_by(frames: [
-        tutorial_bot_support.created_creature(unit_id: 449, creature_id: 24_099),
-      ]),
-      unit_id: 449,
-    )
-    == Ok(24_099)
-    as "a creature frame, folded through the book, books the creature under its unit"
-  assert creature_book.creature_of(
-      book: booked_by(frames: [
-        tutorial_bot_support.created_creature(unit_id: 449, creature_id: 24_099),
-        player_created(unit_id: 450),
-        removed(unit_id: 449),
-      ]),
-      unit_id: 449,
-    )
-    == Error(Nil)
+  let #(book, events) = read_by_bot(frames: [battlebot])
+  assert creature_book.creature_of(book:, unit_id: 449) == Ok(24_099)
+    as "a creature frame, read as the bot reads it, books the creature under its unit"
+  assert events
+    == [sitting_bot.CreatureShown(unit_id: 449, creature_id: 24_099)]
+    as "a creature the book does not hold goes on as shown"
+  let #(book, events) =
+    read_by_bot(frames: [
+      battlebot,
+      tutorial_bot_support.created_creature(unit_id: 449, creature_id: 25_676),
+    ])
+  assert events
+    == [
+      sitting_bot.CreatureShown(unit_id: 449, creature_id: 24_099),
+      sitting_bot.CreatureRepeated(
+        unit_id: 449,
+        creature_id: 25_676,
+        kept: 24_099,
+      ),
+    ]
+    as "a unit shown again while the book holds it goes on as a repeat that names the creature kept"
+  assert creature_book.creature_of(book:, unit_id: 449) == Ok(24_099)
+    as "the first creature stays in the book"
+  let #(book, _events) =
+    read_by_bot(frames: [
+      battlebot,
+      unit_support.player_created_frame(unit_id: 450, place: frame_place()),
+      frames.unit_removed_frame(unit_id: 449),
+    ])
+  assert creature_book.creature_of(book:, unit_id: 449) == Error(Nil)
     as "the unit's 0x355 drops it from the book"
-  assert creature_book.creature_of(
-      book: booked_by(frames: [
-        tutorial_bot_support.created_creature(unit_id: 449, creature_id: 24_099),
-        removed(unit_id: 449),
-        tutorial_bot_support.created_creature(unit_id: 449, creature_id: 25_676),
-      ]),
-      unit_id: 449,
-    )
-    == Ok(25_676)
+  let #(book, events) =
+    read_by_bot(frames: [
+      battlebot,
+      frames.unit_removed_frame(unit_id: 449),
+      tutorial_bot_support.created_creature(unit_id: 449, creature_id: 25_676),
+    ])
+  assert creature_book.creature_of(book:, unit_id: 449) == Ok(25_676)
     as "a unit id shown again after its 0x355 books the new creature"
+  assert list.last(events)
+    == Ok(sitting_bot.CreatureShown(unit_id: 449, creature_id: 25_676))
+    as "a unit id shown again after its 0x355 is not a repeat"
 }
 
 pub fn a_creature_the_server_shows_the_bot_reaches_the_book_and_the_log_test() -> Nil {
@@ -1007,20 +995,29 @@ pub fn a_creature_the_server_shows_the_bot_reaches_the_book_and_the_log_test() -
     })
   // The bot is in the map once the server answers its first line. The server then
   // settles on the driven clock, so what it tells the bot of the creature is
-  // written before the answer to the bot's second line, which closes the wait: the
-  // verdict is read from what the bot reported by then.
-  let is_accept = fn(event) {
-    case event {
-      sitting_bot.LineAccepted(..) -> True
-      _ -> False
-    }
-  }
+  // written by the time the player says a line: the bot hears that line after it,
+  // and the verdict is read from what the bot reported up to that line.
   let first =
-    events_until(events:, seen: [], done: fn(seen) { list.any(seen, is_accept) })
+    events_until(events:, seen: [], done: fn(seen) {
+      list.any(seen, fn(event) {
+        case event {
+          sitting_bot.LineAccepted(..) -> True
+          _ -> False
+        }
+      })
+    })
   driven_time.wait_until_quiet(time)
+  game_client.say(game: zed, text: "hello bot", chat_message_id: 1)
+  let heard_by_bot =
+    sitting_bot.LineHeard(line: game_client.HeardLine(
+      channel_type: 4,
+      channel_id: 0,
+      sender: "Zed Qu",
+      text: "hello bot",
+    ))
   let seen =
     events_until(events:, seen: list.reverse(first), done: fn(seen) {
-      list.count(seen, is_accept) >= 2
+      list.contains(seen, heard_by_bot)
     })
   let creatures =
     list.filter_map(seen, fn(event) {

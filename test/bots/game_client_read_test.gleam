@@ -8,9 +8,9 @@
 import bots/game_client.{type Game}
 import bots/login_client
 import bots/socket_read
-import genesis_prime/data/message/unit_destroyed
 import genesis_prime/platform/socket/encrypted_frame.{GameWrapper}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
+import genesis_prime/unit/sight/frames
 import gleam/bit_array
 import gleam/erlang/process
 import gleam/list
@@ -18,15 +18,6 @@ import root/ask_support
 import support/event_wait
 import support/frame_peer
 import tools/owned_test
-
-fn destroyed(unit_id unit_id: Int) -> Frame {
-  let assert Ok(body) =
-    unit_destroyed.encode(unit_destroyed.UnitDestroyed(
-      unit_id:,
-      chest_world_object_delay: 0,
-    ))
-  Frame(0x0355, body)
-}
 
 /// A connection to a peer that writes `messages` inside 0x03DC, then the bare
 /// `after` bytes, all in one send.
@@ -60,12 +51,16 @@ pub fn a_poll_after_a_read_gives_the_messages_the_read_kept_test() -> Nil {
   use <- owned_test.run(60_000)
   let game =
     written_in_one_send(
-      [destroyed(unit_id: 1), destroyed(unit_id: 2)],
+      [
+        frames.unit_removed_frame(unit_id: 1),
+        frames.unit_removed_frame(unit_id: 2),
+      ],
       after: <<>>,
     )
-  assert game_client.read(game:, count: 1) == [destroyed(unit_id: 1)]
+  assert game_client.read(game:, count: 1)
+    == [frames.unit_removed_frame(unit_id: 1)]
   assert game_client.poll(game:, have: <<>>, wait_ms: 0)
-    == Ok(#([destroyed(unit_id: 2)], <<>>))
+    == Ok(#([frames.unit_removed_frame(unit_id: 2)], <<>>))
     as "the message the read kept, though the socket holds no more"
   game_client.close(game:)
 }
@@ -74,13 +69,21 @@ pub fn a_read_that_holds_more_messages_than_asked_for_keeps_the_rest_for_the_nex
   use <- owned_test.run(60_000)
   let game =
     written_in_one_send(
-      [destroyed(unit_id: 1), destroyed(unit_id: 2), destroyed(unit_id: 3)],
+      [
+        frames.unit_removed_frame(unit_id: 1),
+        frames.unit_removed_frame(unit_id: 2),
+        frames.unit_removed_frame(unit_id: 3),
+      ],
       after: <<>>,
     )
   assert game_client.read(game:, count: 2)
-    == [destroyed(unit_id: 1), destroyed(unit_id: 2)]
+    == [
+      frames.unit_removed_frame(unit_id: 1),
+      frames.unit_removed_frame(unit_id: 2),
+    ]
     as "the first two messages, though the one read held a third"
-  assert game_client.read(game:, count: 1) == [destroyed(unit_id: 3)]
+  assert game_client.read(game:, count: 1)
+    == [frames.unit_removed_frame(unit_id: 3)]
     as "the third message, which the first read kept"
   game_client.nothing_more(game:)
   game_client.close(game:)
@@ -89,8 +92,10 @@ pub fn a_read_that_holds_more_messages_than_asked_for_keeps_the_rest_for_the_nex
 pub fn a_pong_that_arrives_with_the_message_before_it_is_read_after_that_message_test() -> Nil {
   use <- owned_test.run(60_000)
   let assert Ok(pong) = frame.encode(0x0001, <<7:size(8)>>) as "a pong frames"
-  let game = written_in_one_send([destroyed(unit_id: 1)], after: pong)
-  assert game_client.read(game:, count: 1) == [destroyed(unit_id: 1)]
+  let game =
+    written_in_one_send([frames.unit_removed_frame(unit_id: 1)], after: pong)
+  assert game_client.read(game:, count: 1)
+    == [frames.unit_removed_frame(unit_id: 1)]
     as "the message, though the one read held the pong too"
   assert game_client.read_pong(game:) == 7 as "the pong, which the read kept"
   game_client.nothing_more(game:)
@@ -102,10 +107,14 @@ pub fn nothing_more_fails_when_a_read_kept_a_message_the_test_did_not_read_test(
   assert crashes(fn() {
     let game =
       written_in_one_send(
-        [destroyed(unit_id: 1), destroyed(unit_id: 2)],
+        [
+          frames.unit_removed_frame(unit_id: 1),
+          frames.unit_removed_frame(unit_id: 2),
+        ],
         after: <<>>,
       )
-    assert game_client.read(game:, count: 1) == [destroyed(unit_id: 1)]
+    assert game_client.read(game:, count: 1)
+      == [frames.unit_removed_frame(unit_id: 1)]
     game_client.nothing_more(game:)
   })
     as "the second message was written and not read"
@@ -157,7 +166,9 @@ pub fn a_read_returns_its_message_after_any_number_of_other_frames_test() -> Nil
   // no count of reads or time that ends it before the wanted message.
   let others =
     list.repeat(Nil, times: 300)
-    |> list.index_map(fn(_, index) { destroyed(unit_id: index + 1) })
+    |> list.index_map(fn(_, index) {
+      frames.unit_removed_frame(unit_id: index + 1)
+    })
   let wanted = bare(0x01C8)
   let game = written_in_one_send(list.append(others, [wanted]), after: <<>>)
   assert game_client.read_message(game:, have: <<>>, message_id: 0x01C8)
@@ -177,7 +188,11 @@ pub fn a_read_until_waits_for_the_rest_of_a_message_that_arrives_in_parts_test()
   let peer = frame_peer.accept(listener)
   let cipher = game_client.session_cipher(session_key: <<1:128>>)
   let assert Ok(whole) =
-    encrypted_frame.wrap(GameWrapper, destroyed(unit_id: 5), cipher)
+    encrypted_frame.wrap(
+      GameWrapper,
+      frames.unit_removed_frame(unit_id: 5),
+      cipher,
+    )
     as "the message wraps"
   let assert Ok(first) = bit_array.slice(whole, 0, 5)
   let assert Ok(rest) =
@@ -194,7 +209,7 @@ pub fn a_read_until_waits_for_the_rest_of_a_message_that_arrives_in_parts_test()
   assert game_client.read_until(game:, have: <<>>, found: fn(frames) {
       frames != []
     })
-    == #([destroyed(unit_id: 5)], <<>>)
+    == #([frames.unit_removed_frame(unit_id: 5)], <<>>)
     as "the message, though its bytes came in two reads"
   game_client.close(game:)
 }

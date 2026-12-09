@@ -1285,7 +1285,7 @@ fn note_and_report(sitting sitting: Sitting, event event: Event) -> Sitting {
 /// The creature book after the event, and the event the bot goes on with: a
 /// creature shown for a unit the book holds is a repeat that names the creature
 /// the book keeps, and a unit removed leaves the book.
-fn booked(
+pub fn booked(
   creatures creatures: creature_book.Book,
   event event: Event,
 ) -> #(creature_book.Book, Event) {
