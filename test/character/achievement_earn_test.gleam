@@ -52,7 +52,9 @@ import gleam/list
 import gleam/option.{type Option, Some}
 import gleam/result
 import gleam/string
-import support/achievement_support.{type Listed, AddedCreature, Listed, Slot}
+import support/achievement_support.{
+  type Listed, AddedCreature, Listed, Slot, changed_ids, earn_by,
+}
 import support/client_tables
 import support/fixture_tables
 import support/planted_table.{Integer}
@@ -82,27 +84,6 @@ fn earn(
     asker:,
     now_filetime: achievement_support.now_filetime,
   )
-}
-
-/// What a batch of events that name these subjects earns, with the same moment.
-fn earn_by(
-  tables tables: table_store.Tables,
-  held held: List(HeldAchievement),
-  subjects subjects: List(achievement_earn.Subject),
-  asker asker: Asker,
-) -> achievement_earn.Earned {
-  achievement_earn.earned_by(
-    tables:,
-    held:,
-    subjects:,
-    asker:,
-    now_filetime: achievement_support.now_filetime,
-  )
-}
-
-/// The ids of the entries that changed.
-fn changed_ids(earned earned: achievement_earn.Earned) -> List(Int) {
-  achievement_support.ids(entries: earned.changes)
 }
 
 /// The slots of every row of an Achievement type as the client builds them from the checklist

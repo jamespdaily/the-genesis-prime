@@ -263,6 +263,14 @@ pub fn slots_of(
   result.unwrap(dict.get(by_subject, subject), [])
 }
 
+/// Whether an achievement of the index is ticked by an event that names this subject.
+pub fn names(
+  tables tables: table_store.Tables,
+  subject subject: Subject,
+) -> Bool {
+  slots_of(tables:, subject:) != []
+}
+
 /// The numbers the index holds one kind of subject under, in ascending order: `kind` is the
 /// kind's constructor, as in `indexed(tables:, kind: Zone)`.
 pub fn indexed(
