@@ -2787,12 +2787,12 @@ pub fn a_passed_reason_gives_the_aside_kind_of_its_variant_test() -> Nil {
       "a quest no creature gives",
     ),
     #(
-      UnhandledObjective(3487, 0, 10),
+      UnhandledObjective(5626, 0, 11),
       pass(
-        3487,
+        5626,
         Some(0),
         aside_kind.UnhandledObjective,
-        UnhandledObjective(3487, 0, 10),
+        UnhandledObjective(5626, 0, 11),
       ),
       "a slot of a type with no action",
     ),

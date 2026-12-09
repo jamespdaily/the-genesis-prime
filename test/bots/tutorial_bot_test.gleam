@@ -1731,12 +1731,12 @@ pub fn a_stop_that_names_a_quest_sets_it_aside_with_a_kind_and_one_that_names_th
     ),
     #(
       tutorial_bot.Unplayable(reason: quest_plan.UnhandledObjective(
-        quest_id: 3487,
+        quest_id: 5626,
         slot: 0,
-        type_number: 10,
+        type_number: 11,
       )),
       Some(aside_kind.UnhandledObjective),
-      "a plan's stop carries its reason's kind: a slot of type 10",
+      "a plan's stop carries its reason's kind: a slot of type 11",
     ),
     #(
       tutorial_bot.Unplayable(reason: quest_plan.NoNextQuest),

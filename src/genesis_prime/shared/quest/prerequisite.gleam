@@ -753,9 +753,10 @@ pub fn of_creature(facts facts: CreatureFacts) -> Subject {
 }
 
 /// A subject that holds nothing: under no cast, out of combat, with no vital, no roll, no
-/// position, no player, no faction and no quest log. A condition that reads any of those is
-/// `NotRead`; one that reads the subject's casts (type 15) is decided as for a unit under no
-/// cast.
+/// position, no player, no faction, no quest log and no creature. A condition that reads any
+/// of those is `NotRead`, except type 94 (target counted), which with no creature is decided
+/// as the client decides it (`0x14049f5b0`): comparison 2 passes and any other fails. One
+/// that reads the subject's casts (type 15) is decided as for a unit under no cast.
 pub fn bare_subject() -> Subject {
   Subject(
     under: [],
