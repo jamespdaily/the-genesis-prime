@@ -1,7 +1,8 @@
 //// The rule that ticks the type 6 achievements (checklists of quests) a completed quest names,
 //// the type 5 achievements (checklists of creatures) a batch of creatures names, the type 8
-//// achievements (checklists of zones) a batch of zones names and the type 16 achievements
-//// (checklists of creatures used) a batch of used creatures names (`achievement_earn`). Expected
+//// achievements (checklists of zones) a batch of zones names, the type 16 achievements
+//// (checklists of creatures used) a batch of used creatures names and the type 44 achievements
+//// (checklists of schematics) a batch of schematics learned names (`achievement_earn`). Expected
 //// values come from these places.
 //// - `Achievement.type6.checklist` and `BuildAchievementRecords` 0x1406431b0: a type 6 row's slots
 ////   are the AchievementChecklist rows of its id whose bit is below 32 and whose objectId is not 0,
@@ -10,7 +11,10 @@
 ////   objectId names a Creature2 row (`NameAchievementChecklistSlot` 0x14048c100), and its needed
 ////   count is the number of those slots in the same way. A type 8 slot names the WorldZone row of
 ////   its objectId and a type 16 slot the Creature2 row (0x14048c100 names a slot of either through
-////   its row), and both types are class 1 like 5 and 6 (0x1406428d0).
+////   its row), and both types are class 1 like 5 and 6 (0x1406428d0). A type 44 slot names the
+////   TradeskillSchematic2 row of its objectId (`Achievement.type44.checklist`, 0x14048c100); type
+////   44 is class 5, which keeps a checklist row of objectId 0 (it takes its bit and names
+////   nothing), where class 1 drops it (0x1406431b0).
 //// - `opcode.0xae`, `opcode.0xaf` and the handler 0x140611f20: the client replaces word A, word B
 ////   and the time of an entry whole, tests no earlier state, and raises AchievementGranted and adds
 ////   the points again for each entry whose time is not 0. So a change holds every bit set so far,
@@ -18,9 +22,10 @@
 //// - `Achievement.prerequisiteId`: 18 is a Dominion check and 19 an Exile check; the column 6232
 ////   (a level below 1) is one no player passes. The server column `prerequisiteIdServer` is read
 ////   by no client file, so the rule reads both and ticks only when both hold.
-//// - What a type 5 slot means (a kill of the creature), a type 8 slot (entering the zone) and a
-////   type 16 slot (using the creature) are guesses of the server, so the tests hand the rule the
-////   subject the slot names and read nothing of how it was met.
+//// - What a type 5 slot means (a kill of the creature), a type 8 slot (entering the zone), a
+////   type 16 slot (using the creature) and a type 44 slot (learning the schematic) are guesses of
+////   the server, so the tests hand the rule the subject the slot names and read nothing of how it
+////   was met.
 //// - Added achievements and slots stand in no client row (`achievement_support`): synthetic ids
 ////   below 32768, quests no Quest2 row holds and creatures the fixture's roots hold. The real-data parts follow the fixture's in each test
 ////   and are skipped where the client's files are absent.
@@ -31,11 +36,12 @@ import genesis_prime/data/table/achievement
 import genesis_prime/data/table/achievement_checklist
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{
-  AchievementId, Creature2Id, Quest2Id, WorldZoneId,
+  AchievementId, Creature2Id, Quest2Id, TradeskillSchematic2Id, WorldZoneId,
 }
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/prerequisite as prerequisite_table
 import genesis_prime/data/table/quest2
+import genesis_prime/data/table/tradeskill_schematic2
 import genesis_prime/data/table/world_zone
 import genesis_prime/platform/store/store.{type HeldAchievement}
 import genesis_prime/shared/player/achievement_book
@@ -101,8 +107,8 @@ fn changed_ids(earned earned: achievement_earn.Earned) -> List(Int) {
 
 /// The slots of every row of an Achievement type as the client builds them from the checklist
 /// rows (`BuildAchievementRecords` 0x1406431b0): a bit below 32, an objectId that is not 0 (types
-/// 5 and 6 are class 1; only class 5 keeps objectId 0), and the first row of a bit. A slot is the
-/// achievement id, its bit and its object, in ascending id and bit.
+/// 5, 6, 8 and 16 are class 1; only class 5, which holds type 44, keeps objectId 0), and the first
+/// row of a bit. A slot is the achievement id, its bit and its object, in ascending id and bit.
 fn client_slots(
   tables tables: table_store.Tables,
   type_id type_id: Int,
@@ -117,7 +123,10 @@ fn client_slots(
       list.contains(of_type, row.achievement_id)
       && row.bit >= 0
       && row.bit < 32
-      && row.object_id != 0
+      && {
+        row.object_id != 0
+        || type_id == achievement_support.schematic_checklist_type
+      }
     })
   list.fold(kept, dict.new(), fn(slots: Dict(#(Int, Int), Int), row) {
     case dict.has_key(slots, #(row.achievement_id, row.bit)) {
@@ -132,7 +141,8 @@ fn client_slots(
 
 /// The slots whose object a row of the type's own table holds, as the client names them
 /// (`NameAchievementChecklistSlot` 0x14048c100): a Creature2 row for a type 5 or type 16 slot, a
-/// WorldZone row for a type 8 slot, a Quest2 row for a type 6 slot.
+/// WorldZone row for a type 8 slot, a Quest2 row for a type 6 slot, a TradeskillSchematic2 row
+/// for a type 44 slot.
 fn named_by_a_row(
   tables tables: table_store.Tables,
   type_id type_id: Int,
@@ -141,11 +151,18 @@ fn named_by_a_row(
   list.filter(slots, fn(slot) {
     case
       type_id == achievement_support.quest_checklist_type,
-      type_id == achievement_support.zone_checklist_type
+      type_id == achievement_support.zone_checklist_type,
+      type_id == achievement_support.schematic_checklist_type
     {
-      True, _ -> result.is_ok(quest2.get(tables:, id: Quest2Id(slot.2)))
-      _, True -> result.is_ok(world_zone.get(tables:, id: WorldZoneId(slot.2)))
-      _, _ -> result.is_ok(creature2.get(tables:, id: Creature2Id(slot.2)))
+      True, _, _ -> result.is_ok(quest2.get(tables:, id: Quest2Id(slot.2)))
+      _, True, _ ->
+        result.is_ok(world_zone.get(tables:, id: WorldZoneId(slot.2)))
+      _, _, True ->
+        result.is_ok(tradeskill_schematic2.get(
+          tables:,
+          id: TradeskillSchematic2Id(slot.2),
+        ))
+      _, _, _ -> result.is_ok(creature2.get(tables:, id: Creature2Id(slot.2)))
     }
   })
 }
@@ -2514,4 +2531,523 @@ pub fn a_type_8_or_16_row_ticks_only_for_the_faction_its_prerequisite_names_and_
     as "creature 35455 ticks Achievement 2441 for an Exile"
   assert changed_ids(earned: creature_35_455(dominion)) == []
     as "and not for a Dominion character"
+}
+
+// ---------------------------------------------------------------------------------------------
+// The type 44 table
+// ---------------------------------------------------------------------------------------------
+
+/// TradeskillSchematic2 rows the fixture holds: the slots of the added type 44 rows name them.
+/// 374 and 982 have a name text; 270 and 277 have none (`localizedTextIdName` 0).
+const named_recipe = 374
+
+const second_recipe = 982
+
+const unnamed_recipe = 270
+
+const second_unnamed_recipe = 277
+
+/// A number no TradeskillSchematic2 row holds.
+const no_schematic = 990_001
+
+/// The changes of one entry among the changes of a batch.
+fn entry_of(
+  earned earned: achievement_earn.Earned,
+  achievement_id achievement_id: Int,
+) -> List(HeldAchievement) {
+  list.filter(earned.changes, fn(change) {
+    change.achievement_id == achievement_id
+  })
+}
+
+/// What these schematics, learned in one batch, earn the asker who holds nothing.
+fn learned(
+  tables tables: table_store.Tables,
+  schematics schematics: List(Int),
+  asker asker: Asker,
+) -> achievement_earn.Earned {
+  earn_by(
+    tables:,
+    held: [],
+    subjects: list.map(schematics, achievement_earn.Schematic),
+    asker:,
+  )
+}
+
+pub fn a_type_44_slot_names_a_tradeskill_schematic_and_types_5_and_6_are_unchanged_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Creature2 374 is added, so a creature and a schematic hold one number and only the kind of
+  // the subject tells them apart.
+  use tables <- achievement_support.with_listed_and_added(
+    added: [AddedCreature(creature_id: named_recipe)],
+    listed: [
+      achievement_support.schematic_listing(id: 20_001, schematics: [
+        named_recipe,
+        second_recipe,
+      ]),
+      achievement_support.creature_listing(id: 20_002, creatures: [
+        named_recipe,
+        beast,
+      ]),
+      achievement_support.listing(id: 20_003, quests: [900_001]),
+    ],
+  )
+  assert achievement_earn.indexed(tables:, kind: achievement_earn.Schematic)
+    == [named_recipe, second_recipe]
+    as "the index names the two schematics of the added type 44 row, in ascending order"
+  assert achievement_earn.slots_of(
+      tables:,
+      subject: achievement_earn.Schematic(named_recipe),
+    )
+    == [
+      achievement_earn.Slot(achievement_id: 20_001, bit: 0, prerequisite_id: 0),
+    ]
+    as "a schematic is found under its own kind, at the slot's own bit"
+  assert achievement_earn.slots_of(
+      tables:,
+      subject: achievement_earn.Schematic(second_recipe),
+    )
+    == [
+      achievement_earn.Slot(achievement_id: 20_001, bit: 1, prerequisite_id: 0),
+    ]
+  assert achievement_earn.slots_of(
+      tables:,
+      subject: achievement_earn.Creature(named_recipe),
+    )
+    == [
+      achievement_earn.Slot(achievement_id: 20_002, bit: 0, prerequisite_id: 0),
+    ]
+    as "a creature numbered as the schematic names only its type 5 slot"
+  list.each(
+    [
+      achievement_earn.Quest(second_recipe),
+      achievement_earn.Creature(second_recipe),
+      achievement_earn.Zone(second_recipe),
+      achievement_earn.UsedCreature(second_recipe),
+    ],
+    fn(subject) {
+      assert achievement_earn.slots_of(tables:, subject:) == []
+        as "a schematic's number names no slot of another kind"
+    },
+  )
+  assert achievement_earn.needed(tables:, achievement_id: 20_001) == 2
+    as "the type 44 row needs the two slots that name a schematic row"
+  assert achievement_earn.needed(tables:, achievement_id: 20_002) == 2
+    as "a type 5 row is named as before"
+  assert achievement_earn.slots_of(
+      tables:,
+      subject: achievement_earn.Quest(900_001),
+    )
+    == [
+      achievement_earn.Slot(achievement_id: 20_003, bit: 0, prerequisite_id: 0),
+    ]
+    as "and a type 6 row"
+  let asker = achievement_support.exile(level: 10)
+  assert changed_ids(earned: learned(
+      tables:,
+      schematics: [named_recipe],
+      asker:,
+    ))
+    == [20_001]
+    as "learning the schematic ticks the type 44 row alone"
+  assert changed_ids(earned: earn_by(
+      tables:,
+      held: [],
+      subjects: [achievement_earn.Creature(named_recipe)],
+      asker:,
+    ))
+    == [20_002]
+    as "and killing the creature of that number ticks the type 5 row alone"
+}
+
+pub fn a_type_44_slot_with_no_schematic_row_no_object_or_a_bit_over_31_counts_nothing_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Class 5, which holds type 44, keeps an objectId 0 row (`BuildAchievementRecords` 0x1406431b0):
+  // it takes its bit and names nothing, so the later row on bit 0 of Achievement 20004, which
+  // names a schematic, is dropped as a repeat of the bit.
+  let rows =
+    achievement_support.listed_rows(rows: fixture_tables.rows(), listed: [
+      achievement_support.schematic_listing(id: 20_001, schematics: [
+        named_recipe,
+        no_schematic,
+        second_recipe,
+      ]),
+      achievement_support.schematic_listing(id: 20_002, schematics: [
+        named_recipe,
+        0,
+        second_recipe,
+      ]),
+      achievement_support.schematic_listing(
+        id: 20_003,
+        schematics: list.repeat(unnamed_recipe, 33),
+      ),
+      achievement_support.schematic_listing(id: 20_004, schematics: [
+        0,
+        second_recipe,
+      ]),
+    ])
+  let assert Ok(rows) =
+    fixture_tables.add(
+      rows:,
+      table: "AchievementChecklist",
+      copy_of: achievement_support.first_checklist_id,
+      id: achievement_support.first_checklist_id + 100,
+      with: [
+        #("achievementId", Integer(20_004)),
+        #("bit", Integer(0)),
+        #("objectId", Integer(named_recipe)),
+      ],
+    )
+  use tables <- fixture_tables.on_rows(rows:, reaching: [])
+  let slots = client_slots(tables:, type_id: 44)
+  assert objects_of(slots:, achievement_id: 20_001)
+    == [named_recipe, no_schematic, second_recipe]
+    as "the client keeps all three slots of the first row"
+  assert objects_of(slots:, achievement_id: 20_004) == [0, second_recipe]
+    as "and the objectId 0 row of bit 0, which takes the bit before the later row"
+  assert list.length(objects_of(slots:, achievement_id: 20_003)) == 32
+    as "a slot at bit 32 or more is dropped, so 32 slots count of 33"
+  assert list.map(
+      named_by_a_row(tables:, type_id: 44, slots:)
+        |> list.filter(fn(slot) { slot.0 == 20_001 }),
+      fn(slot) { slot.1 },
+    )
+    == [0, 2]
+    as "the slot of an id with no schematic row is not named"
+  assert achievement_earn.needed(tables:, achievement_id: 20_001) == 2
+    as "so the row needs two slots, not three"
+  assert achievement_earn.needed(tables:, achievement_id: 20_002) == 2
+    as "a slot of objectId 0 names no schematic row, so two slots count"
+  assert achievement_earn.needed(tables:, achievement_id: 20_003) == 32
+    as "the row of 33 slots needs 32"
+  assert achievement_earn.needed(tables:, achievement_id: 20_004) == 1
+    as "the row whose bit 0 is an objectId 0 row needs the one slot that names a schematic"
+  assert achievement_earn.slots_of(
+      tables:,
+      subject: achievement_earn.Schematic(no_schematic),
+    )
+    == []
+    as "the id with no row names no slot"
+  assert achievement_earn.slots_of(
+      tables:,
+      subject: achievement_earn.Schematic(0),
+    )
+    == []
+    as "nor does the object 0"
+  assert achievement_earn.slots_of(
+      tables:,
+      subject: achievement_earn.Schematic(named_recipe),
+    )
+    == [
+      achievement_earn.Slot(achievement_id: 20_001, bit: 0, prerequisite_id: 0),
+      achievement_earn.Slot(achievement_id: 20_002, bit: 0, prerequisite_id: 0),
+    ]
+    as "the schematic of the dropped later row is in the first two rows only"
+  assert achievement_earn.slots_of(
+      tables:,
+      subject: achievement_earn.Schematic(second_recipe),
+    )
+    == [
+      achievement_earn.Slot(achievement_id: 20_001, bit: 2, prerequisite_id: 0),
+      achievement_earn.Slot(achievement_id: 20_002, bit: 2, prerequisite_id: 0),
+      achievement_earn.Slot(achievement_id: 20_004, bit: 1, prerequisite_id: 0),
+    ]
+    as "a slot after a dropped one keeps its own bit"
+  assert list.map(
+      achievement_earn.slots_of(
+        tables:,
+        subject: achievement_earn.Schematic(unnamed_recipe),
+      ),
+      fn(slot) { slot.bit },
+    )
+    == list.index_map(list.repeat(Nil, 32), fn(_, bit) { bit })
+    as "the 33 slots of one schematic hold bits 0 to 31"
+  let asker = achievement_support.exile(level: 10)
+  assert learned(tables:, schematics: [no_schematic, 0], asker:)
+    == achievement_earn.Earned(changes: [], unread: [])
+    as "a batch of the two numbers ticks nothing and does not crash"
+  assert entry_of(
+      earned: learned(tables:, schematics: [unnamed_recipe], asker:),
+      achievement_id: 20_003,
+    )
+    == [achievement_support.completed(id: 20_003, word_a: 4_294_967_295)]
+    as "the one schematic sets all 32 bits and completes the row"
+}
+
+pub fn the_real_tables_hold_161_type_44_rows_and_56_of_them_count_a_slot_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.guard(client_tables.present())
+  let real = client_tables.shared()
+  let rows = rows_of_type(tables: real, type_id: 44)
+  let slots = client_slots(tables: real, type_id: 44)
+  let named = named_by_a_row(tables: real, type_id: 44, slots:)
+  assert list.length(rows) == 161 as "the client's table has 161 type 44 rows"
+  assert list.length(slots) == 715
+    as "the client keeps all 715 of their checklist rows as slots: none has objectId 0 and none repeats a bit"
+  assert list.length(named) == 354
+    as "354 of the slots name a TradeskillSchematic2 row and count"
+  let counts =
+    list.map(rows, fn(row) {
+      #(row.id, list.length(objects_of(slots: named, achievement_id: row.id)))
+    })
+  let #(counting, empty) = list.partition(counts, fn(count) { count.1 > 0 })
+  assert list.length(counting) == 56 as "56 rows count at least one slot"
+  assert list.length(empty) == 105 as "105 rows count no slot"
+  list.each(counts, fn(count) {
+    assert achievement_earn.needed(tables: real, achievement_id: count.0)
+      == count.1
+      as "needed is the row's named slot count"
+  })
+  let schematics =
+    achievement_earn.indexed(tables: real, kind: achievement_earn.Schematic)
+  assert list.length(schematics) == 337
+    as "the index holds 337 distinct schematics"
+  assert slot_total(
+      tables: real,
+      ids: schematics,
+      subject: achievement_earn.Schematic,
+    )
+    == 354
+    as "and the 354 slots the client counts, no more"
+  assert missing_from_index(
+      expected: named,
+      tables: real,
+      subject: achievement_earn.Schematic,
+    )
+    == []
+    as "every slot the client counts is in the index"
+  let empty_ids = list.map(empty, fn(count) { count.0 })
+  assert list.all(schematics, fn(schematic_id) {
+    list.all(
+      achievement_earn.slots_of(
+        tables: real,
+        subject: achievement_earn.Schematic(schematic_id),
+      ),
+      fn(slot) { !list.contains(empty_ids, slot.achievement_id) },
+    )
+  })
+    as "no schematic names a slot of the 105 rows that count none, so learning one owes them nothing"
+  let counting_ids = list.map(counting, fn(count) { count.0 })
+  assert list.length(
+      list.filter(rows, fn(row) {
+        list.contains(counting_ids, row.id)
+        && on_prerequisite(row:, prerequisite_id: 1048)
+      }),
+    )
+    == 24
+    as "24 of the 56 are on prerequisite 1048"
+}
+
+pub fn the_real_type_44_rows_2316_5570_2547_and_3301_reach_the_words_their_checklists_give_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.guard(client_tables.present())
+  let real = client_tables.shared()
+  let exile = achievement_support.exile(level: 20)
+  // Prerequisite 1048 (2547 and 3301) is tradeskill 2 at tier 1.
+  let smith =
+    achievement_support.at_tradeskill_tiers(asker: exile, tiers: [#(2, 1)])
+  assert achievement_earn.needed(tables: real, achievement_id: 2316) == 1
+    as "Achievement 2316 has one slot, the schematic 2940"
+  assert entry_of(
+      earned: learned(tables: real, schematics: [2940], asker: exile),
+      achievement_id: 2316,
+    )
+    == [achievement_support.completed(id: 2316, word_a: 1)]
+    as "learning it sets word A 1 and completes the entry with the input's time"
+  assert achievement_earn.needed(tables: real, achievement_id: 5570) == 6
+    as "Achievement 5570 has six slots"
+  assert entry_of(
+      earned: learned(tables: real, schematics: [3259], asker: exile),
+      achievement_id: 5570,
+    )
+    == [achievement_support.ticked(id: 5570, word_a: 16)]
+    as "the schematic 3259 is bit 4: word A 16, time 0"
+  assert entry_of(
+      earned: learned(
+        tables: real,
+        schematics: [3257, 3258, 3260, 3261, 3259, 3262],
+        asker: exile,
+      ),
+      achievement_id: 5570,
+    )
+    == [achievement_support.completed(id: 5570, word_a: 63)]
+    as "all six give the six bits and the time"
+  let counted = [1177, 1178, 1180, 1182, 1184, 1186]
+  let without_row = [1176, 1179, 1181, 1183, 1185]
+  list.each(without_row, fn(schematic_id) {
+    assert result.is_error(tradeskill_schematic2.get(
+      tables: real,
+      id: TradeskillSchematic2Id(schematic_id),
+    ))
+      as "bits 0, 3, 5, 7 and 9 of 2547 and 3301 name no schematic row"
+  })
+  list.each([2547, 3301], fn(achievement_id) {
+    assert achievement_earn.needed(tables: real, achievement_id:) == 6
+      as "the two rows count the six slots that name a row, of eleven"
+    assert entry_of(
+        earned: learned(tables: real, schematics: counted, asker: smith),
+        achievement_id:,
+      )
+      == [achievement_support.completed(id: achievement_id, word_a: 1366)]
+      as "the six give bits 1, 2, 4, 6, 8 and 10 (word A 1366) and the time"
+    assert entry_of(
+        earned: learned(tables: real, schematics: [1177], asker: smith),
+        achievement_id:,
+      )
+      == [achievement_support.ticked(id: achievement_id, word_a: 2)]
+      as "the schematic 1177 alone is bit 1: word A 2, time 0"
+    assert entry_of(
+        earned: learned(tables: real, schematics: without_row, asker: smith),
+        achievement_id:,
+      )
+      == []
+      as "the ids with no row tick nothing"
+  })
+}
+
+pub fn a_type_44_slot_whose_schematic_has_no_name_text_still_counts_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use tables <- achievement_support.with_listed(listed: [
+    achievement_support.schematic_listing(id: 20_001, schematics: [
+      unnamed_recipe,
+      named_recipe,
+      second_unnamed_recipe,
+    ]),
+  ])
+  list.each([unnamed_recipe, second_unnamed_recipe], fn(schematic_id) {
+    let assert Ok(row) =
+      tradeskill_schematic2.get(
+        tables:,
+        id: TradeskillSchematic2Id(schematic_id),
+      )
+    assert row.localized_text_id_name == 0
+      as "the fixture's schematics 270 and 277 have no name text"
+  })
+  assert achievement_earn.needed(tables:, achievement_id: 20_001) == 3
+    as "a slot whose schematic has no name text counts like the one with a text"
+  assert achievement_earn.slots_of(
+      tables:,
+      subject: achievement_earn.Schematic(unnamed_recipe),
+    )
+    == [
+      achievement_earn.Slot(achievement_id: 20_001, bit: 0, prerequisite_id: 0),
+    ]
+    as "and the index holds it"
+  assert entry_of(
+      earned: learned(
+        tables:,
+        schematics: [unnamed_recipe, named_recipe, second_unnamed_recipe],
+        asker: achievement_support.exile(level: 10),
+      ),
+      achievement_id: 20_001,
+    )
+    == [achievement_support.completed(id: 20_001, word_a: 7)]
+    as "so the row completes when the unnamed ones are learned"
+  use <- unitest.guard(client_tables.present())
+  let real = client_tables.shared()
+  let assert Ok(row) =
+    tradeskill_schematic2.get(tables: real, id: TradeskillSchematic2Id(2940))
+  assert row.localized_text_id_name == 0
+    as "the schematic 2940, the one slot of Achievement 2316, has no name text"
+  assert achievement_earn.slots_of(
+      tables: real,
+      subject: achievement_earn.Schematic(2940),
+    )
+    == [achievement_earn.Slot(achievement_id: 2316, bit: 0, prerequisite_id: 0)]
+    as "and still names its slot"
+  let nameless =
+    named_by_a_row(
+      tables: real,
+      type_id: 44,
+      slots: client_slots(tables: real, type_id: 44),
+    )
+    |> list.filter(fn(slot) {
+      let assert Ok(schematic) =
+        tradeskill_schematic2.get(
+          tables: real,
+          id: TradeskillSchematic2Id(slot.2),
+        )
+      schematic.localized_text_id_name == 0
+    })
+  assert list.length(nameless) == 41
+    as "41 counted slots name a schematic with no name text"
+  assert missing_from_index(
+      expected: nameless,
+      tables: real,
+      subject: achievement_earn.Schematic,
+    )
+    == []
+    as "and every one is in the index"
+}
+
+pub fn a_type_44_row_on_prerequisite_1048_ticks_only_at_tradeskill_tier_1_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The fixture lacks the client's Prerequisite 1048 (tradeskill 2, tier 1, comparison 1), so
+  // the rows add it.
+  let rows =
+    achievement_support.listed_rows(
+      rows: achievement_support.with_tradeskill_tier_one(
+        rows: fixture_tables.rows(),
+      ),
+      listed: [
+        requiring(
+          achievement_support.schematic_listing(id: 20_001, schematics: [
+            unnamed_recipe,
+            second_unnamed_recipe,
+          ]),
+          prerequisite_id: achievement_support.tradeskill_tier_one,
+        ),
+      ],
+    )
+  use tables <- fixture_tables.on_rows(rows:, reaching: [])
+  let exile = achievement_support.exile(level: 10)
+  list.each(
+    [
+      #("tier 1 in tradeskill 2", [#(2, 1)], [
+        achievement_support.ticked(id: 20_001, word_a: 1),
+      ]),
+      #("no tradeskill held", [], []),
+      #("tier 2 in tradeskill 2", [#(2, 2)], []),
+      #("tier 1 in another tradeskill", [#(3, 1)], []),
+    ],
+    fn(row) {
+      let #(when, tiers, changes) = row
+      let earned =
+        learned(
+          tables:,
+          schematics: [unnamed_recipe],
+          asker: achievement_support.at_tradeskill_tiers(asker: exile, tiers:),
+        )
+      assert earned.changes == changes
+        as { when <> ": the row ticks only at tier exactly 1" }
+      assert earned.unread == []
+        as {
+          when <> ": the condition is read, so a row held back is not reported"
+        }
+    },
+  )
+  use <- unitest.guard(client_tables.present())
+  let real = client_tables.shared()
+  list.each(
+    [
+      #("tier 1", [#(2, 1)], [achievement_support.ticked(id: 2547, word_a: 2)]),
+      #("no tradeskill held", [], []),
+      #("tier 2", [#(2, 2)], []),
+    ],
+    fn(row) {
+      let #(when, tiers, changes) = row
+      let earned =
+        learned(
+          tables: real,
+          schematics: [1177],
+          asker: achievement_support.at_tradeskill_tiers(asker: exile, tiers:),
+        )
+      assert entry_of(earned:, achievement_id: 2547) == changes
+        as { "Achievement 2547 at " <> when }
+      assert list.all(earned.unread, fn(unread) {
+        unread.achievement_id != 2547
+      })
+        as { "and its prerequisite 1048 is read at " <> when }
+    },
+  )
 }

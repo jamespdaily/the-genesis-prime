@@ -26,13 +26,10 @@ type Ended {
 }
 
 fn ended(work: fn() -> a) -> Ended {
-  case exception.rescue(work) {
+  case socket_failure.rescued(work) {
     Ok(_) -> Returned
-    Error(caught) ->
-      case socket_failure.caught(caught) {
-        Ok(failure) -> Raised(failure)
-        Error(Nil) -> Crashed(caught)
-      }
+    Error(Ok(failure)) -> Raised(failure)
+    Error(Error(caught)) -> Crashed(caught)
   }
 }
 

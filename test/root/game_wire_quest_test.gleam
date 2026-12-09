@@ -19,6 +19,7 @@ import bots/bot_measure
 import bots/game_client
 import bots/quest_plan
 import bots/row_data
+import bots/silence
 import bots/tutorial_bot
 import genesis_prime/character/character_state
 import genesis_prime/data/message/create_character_result
@@ -231,6 +232,8 @@ fn run_row(
           world_id: start_place.world_id(landing),
         ),
         sources:,
+        silence: silence.Final,
+        heard: fn(_, _) { Nil },
       ),
       route_start: bot_measure.route_of(row.faction_id).first_quest,
       start_zone: tutorial_bot_support.start_zone_of(

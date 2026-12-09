@@ -14,7 +14,6 @@ import bots/quest_plan
 import bots/socket_failure.{Silent}
 import bots/socket_read
 import bots/tutorial_bot
-import exception
 import gleam/erlang/process
 import gleam/option.{Some}
 import gleam/set
@@ -117,9 +116,9 @@ pub fn a_search_for_a_spawned_creature_that_runs_out_crashes_and_never_stops_tes
 /// What `work` raised, read as a failure of the socket: the failure, or nothing when it
 /// returned or raised anything else.
 fn silence_of(work: fn() -> a) -> Result(socket_failure.Failure, Nil) {
-  case exception.rescue(work) {
-    Ok(_) -> Error(Nil)
-    Error(caught) -> socket_failure.caught(caught)
+  case socket_failure.rescued(work) {
+    Error(Ok(failure)) -> Ok(failure)
+    Ok(_) | Error(Error(_)) -> Error(Nil)
   }
 }
 

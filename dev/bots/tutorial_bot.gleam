@@ -37,6 +37,8 @@ import bots/fight_plan
 import bots/game_client.{type Game}
 import bots/quest_bot
 import bots/quest_plan
+import bots/silence.{type Silence}
+import bots/socket_failure
 import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/client_control_granted
@@ -86,6 +88,12 @@ pub type Env {
     places: Dict(Int, List(#(Float, Float, Float))),
     /// The tables, projector landings and creature kinds the plan reads.
     sources: quest_plan.Sources,
+    /// Whether a read that held no answer is the end of the server's writing (`Final`) or
+    /// only the answer not yet come (`Open`).
+    silence: Silence,
+    /// Called with the frames of each read the bot takes in, and the quests it has set aside
+    /// so far.
+    heard: fn(List(Frame), List(quest_plan.Aside)) -> Nil,
   )
 }
 
@@ -704,8 +712,8 @@ fn answer_the_death(
 /// it again in the frames it wrote after the choice. The halt stands when the server made no
 /// offer (a bot that cannot be brought back cannot go on). The run ends in a stop when this is
 /// the third death on the quest (`death_limit`), when the offer holds no choice the bot takes,
-/// or when the unit is dead after the choice and no 0x88c brought it back: a server refuses a
-/// 0x15a it does not take with no frame, so the stop names what it wrote.
+/// or when the unit is dead after the choice and no 0x88c brought it back: a refused 0x15a is
+/// a warning in the log and no frame (`life.life_message`), so the stop names what it wrote.
 fn answering(
   bot bot: Bot,
   action action: quest_plan.Action,
@@ -736,7 +744,8 @@ fn answering(
 
 /// The bot after it sent its choice of the offer, and read what the server wrote in answer: the
 /// 0x88c of its unit alive means the server took the choice, and a unit dead again in the same
-/// frames is a new death (`answering`); a unit dead with no 0x88c alive is a refused choice.
+/// frames is a new death (`answering`); a unit dead with no 0x88c alive is a refused choice
+/// where the read is final, and the answer not yet come where it is not (`the_answer`).
 fn after_the_choice(
   bot bot: Bot,
   offer offer: ResurrectionWindow,
@@ -745,20 +754,63 @@ fn after_the_choice(
   halt halt: Halt,
 ) -> Result(Bot, Halt) {
   game_client.choose_resurrection(game: bot.game, unit_id: bot.own, choice:)
-  let answered = settle_answering_controls(Bot(..bot, offer: None))
+  let since = silence.clock(silence: bot.env.silence)
+  the_answer(
+    bot: settle_answering_controls(Bot(..bot, offer: None)),
+    offer:,
+    choice:,
+    action:,
+    halt:,
+    since:,
+  )
+}
+
+/// The bot after the server's answer to the choice, which the newest read holds or the
+/// reads after it will: a new death goes on to the next offer (`answering`), and a unit dead
+/// with no 0x88c alive is silence. Where the silence is `Final` that is the refused choice.
+/// Where it is `Open` the bot reads again until the unit is alive or the wait that began
+/// `since` milliseconds ago on the clock runs out, which raises `Silent`: a refused 0x15a is a
+/// warning in the log and no frame (`life.life_message`), so a refusal and an answer not yet
+/// come look the same.
+fn the_answer(
+  bot answered: Bot,
+  offer offer: ResurrectionWindow,
+  choice choice: Int,
+  action action: quest_plan.Action,
+  halt halt: Halt,
+  since since: Int,
+) -> Result(Bot, Halt) {
   let written = newest_read(bot: answered)
   let came_back =
-    list.contains(game_client.deaths_in(frames: written), #(bot.own, False))
+    list.contains(game_client.deaths_in(frames: written), #(answered.own, False))
   case is_dead(bot: answered), came_back {
     True, False ->
-      Error(Stopped(
-        bot: answered,
-        stop: ChoiceRefused(
-          choice:,
-          offered: offer.choices,
-          frame_count: list.length(written),
-        ),
-      ))
+      case awaited(bot: answered, since:, news_decides: False) {
+        silence.Pending ->
+          the_answer(
+            bot: settle_answering_controls(answered),
+            offer:,
+            choice:,
+            action:,
+            halt:,
+            since:,
+          )
+        silence.TimedOut(wait_ms:) ->
+          socket_failure.fail(socket_failure.Silent(
+            waiting_for: "the answer to resurrection choice "
+              <> int.to_string(choice),
+            wait_ms:,
+          ))
+        silence.PlanDecides ->
+          Error(Stopped(
+            bot: answered,
+            stop: ChoiceRefused(
+              choice:,
+              offered: offer.choices,
+              frame_count: list.length(written),
+            ),
+          ))
+      }
     True, True -> answering(bot: answered, action:, halt:)
     False, _ -> Ok(answered)
   }
@@ -949,54 +1001,126 @@ fn level_in(frames frames: List(Frame), own own: Int, or or: Int) -> Int {
   |> result.unwrap(or:)
 }
 
-/// Goes on once the log shows the change the action was for, reading again while the bound
-/// allows.
+/// Goes on once the log shows the change the action was for. Evidence is judged before time.
+/// Where the silence is `Final` the plan's bound on reads decides an absence; where it is
+/// `Open` the absence is pending, whatever the plan's read count says, until the silence's
+/// wait runs out (`awaited`).
 fn judged(
   bot bot: Bot,
   action action: quest_plan.Action,
   before before: quest_plan.Log,
 ) -> Result(Bot, Halt) {
-  case quest_plan.judge(action:, before:, after: bot.log) {
-    quest_plan.Brought -> Ok(bot)
-    quest_plan.ReadAgain -> {
-      let began = list.length(bot.chunks)
-      judged(bot: heard_since(bot: settle(bot), began:), action:, before:)
-    }
-    quest_plan.Exhausted ->
-      case action {
-        quest_plan.AwaitUpdate(quest_plan.Grant) -> Ok(bot)
-        quest_plan.Accept(..)
-        | quest_plan.Visit(..)
-        | quest_plan.Talk(..)
-        | quest_plan.UseUnit(..)
-        | quest_plan.Press(..)
-        | quest_plan.PressOneOf(..)
-        | quest_plan.UseTool(..)
-        | quest_plan.Project(..)
-        | quest_plan.Slay(..)
-        | quest_plan.DestroyTurret(..)
-        | quest_plan.Depart(..)
-        | quest_plan.TurnIn(..)
-        | quest_plan.AwaitUpdate(quest_plan.StateOf(..))
-        | quest_plan.AwaitUpdate(quest_plan.StandIn(..)) ->
-          case bot.landed {
-            True ->
-              Error(Stopped(
-                bot:,
-                stop: StuckAfterTheLanding(
-                  step: name_of(action:),
-                  reason: "brought no relevant change",
-                ),
-              ))
-            False ->
-              Error(Blocked(
-                bot:,
-                reason: name_of(action:) <> " brought no relevant change",
-              ))
-          }
-        quest_plan.Pass(..) | quest_plan.Finished | quest_plan.Stop(..) ->
-          Ok(bot)
+  judged_since(
+    bot:,
+    action:,
+    before:,
+    since: silence.clock(silence: bot.env.silence),
+  )
+}
+
+/// `judged` for an action whose first judgement was `since` milliseconds on the silence's clock.
+fn judged_since(
+  bot bot: Bot,
+  action action: quest_plan.Action,
+  before before: quest_plan.Log,
+  since since: Int,
+) -> Result(Bot, Halt) {
+  let judgement = quest_plan.judge(action:, before:, after: bot.log)
+  use <- bool.guard(when: judgement == quest_plan.Brought, return: Ok(bot))
+  let verdict = awaited(bot:, since:, news_decides: is_dead(bot:))
+  let read_again = fn() {
+    let began = list.length(bot.chunks)
+    judged_since(
+      bot: heard_since(bot: settle(bot), began:),
+      action:,
+      before:,
+      since:,
+    )
+  }
+  case verdict, judgement {
+    silence.Pending, _ | silence.PlanDecides, quest_plan.ReadAgain ->
+      read_again()
+    // A wait for the grant that ends on no grant plans the same wait again while the plan's
+    // reads are not spent, so its reads are the least a wait for the grant makes.
+    silence.TimedOut(..), quest_plan.ReadAgain
+      if action == quest_plan.AwaitUpdate(quest_plan.Grant)
+    -> read_again()
+    silence.TimedOut(wait_ms:), _ -> timed_out(bot:, action:, wait_ms:)
+    silence.PlanDecides, _ -> exhausted(bot:, action:)
+  }
+}
+
+/// What the silence of the bot's env makes of a read that held no evidence, `since`
+/// milliseconds on its clock after the action was sent. `news_decides` is whether what the
+/// bot already read settles the absence (its own unit marked dead: the death flow takes it).
+fn awaited(
+  bot bot: Bot,
+  since since: Int,
+  news_decides news_decides: Bool,
+) -> silence.Verdict {
+  silence.next(
+    silence: bot.env.silence,
+    elapsed_ms: silence.clock(silence: bot.env.silence) - since,
+    news_decides:,
+  )
+}
+
+/// The end of a wait for the action's evidence that ran out after `wait_ms`: the tool's
+/// timeout, a `socket_failure.Silent` that names the step, and never a game verdict. The wait
+/// for the next quest's grant is no failure: an end of the route has no grant, as under `Final`.
+fn timed_out(
+  bot bot: Bot,
+  action action: quest_plan.Action,
+  wait_ms wait_ms: Int,
+) -> Result(Bot, Halt) {
+  case action {
+    quest_plan.AwaitUpdate(quest_plan.Grant) -> Ok(bot)
+    _ ->
+      socket_failure.fail(socket_failure.Silent(
+        waiting_for: name_of(action:),
+        wait_ms:,
+      ))
+  }
+}
+
+/// The bot, or its halt, once the plan's bound on reads is spent with no evidence of the
+/// action's change.
+fn exhausted(
+  bot bot: Bot,
+  action action: quest_plan.Action,
+) -> Result(Bot, Halt) {
+  case action {
+    quest_plan.AwaitUpdate(quest_plan.Grant) -> Ok(bot)
+    quest_plan.Accept(..)
+    | quest_plan.Visit(..)
+    | quest_plan.Talk(..)
+    | quest_plan.UseUnit(..)
+    | quest_plan.Press(..)
+    | quest_plan.PressOneOf(..)
+    | quest_plan.UseTool(..)
+    | quest_plan.Project(..)
+    | quest_plan.Slay(..)
+    | quest_plan.DestroyTurret(..)
+    | quest_plan.Depart(..)
+    | quest_plan.TurnIn(..)
+    | quest_plan.AwaitUpdate(quest_plan.StateOf(..))
+    | quest_plan.AwaitUpdate(quest_plan.StandIn(..)) ->
+      case bot.landed {
+        True ->
+          Error(Stopped(
+            bot:,
+            stop: StuckAfterTheLanding(
+              step: name_of(action:),
+              reason: "brought no relevant change",
+            ),
+          ))
+        False ->
+          Error(Blocked(
+            bot:,
+            reason: name_of(action:) <> " brought no relevant change",
+          ))
       }
+    quest_plan.Pass(..) | quest_plan.Finished | quest_plan.Stop(..) -> Ok(bot)
   }
 }
 
@@ -1215,6 +1339,7 @@ fn entered_the_landing(
 
 /// What the bot holds after the frames it read and the bytes beyond them.
 fn took(bot bot: Bot, frames frames: List(Frame), have have: BitArray) -> Bot {
+  bot.env.heard(frames, quest_plan.aside(log: bot.log))
   Bot(
     ..bot,
     have:,

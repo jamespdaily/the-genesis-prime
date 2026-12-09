@@ -29,7 +29,9 @@ pub type Failure {
   Closed(during: String, reason: String)
   /// A send failed for `reason` while the client was `during` it.
   SendFailed(during: String, reason: String)
-  /// The server wrote nothing within `wait_ms` while the client waited for `waiting_for`.
+  /// The server wrote nothing within `wait_ms` while the client waited for `waiting_for`; the
+  /// wait for one answer while other frames arrive is this too, when the answer is not among
+  /// them.
   Silent(waiting_for: String, wait_ms: Int)
   /// The server refused the client while it was `during` something, after `frames_seen`
   /// frames. No site raises it: the login flow has no check of the server's refusal, so a
@@ -100,6 +102,16 @@ pub fn caught(exception: Exception) -> Result(Failure, Nil) {
     exception.Errored(raised) -> decode(raised)
     exception.Thrown(_) | exception.Exited(_) -> Error(Nil)
   }
+}
+
+/// What `work` gave, or, when it raised, the failure of the socket the exception holds
+/// (`caught`) as `Error(Ok(failure))`, and any other exception, a bug in the bot, as
+/// `Error(Error(exception))`, left to the caller to treat as its own. `work` runs in the
+/// caller's process, so what it shares with the caller (a test peer's subjects) stays in reach.
+pub fn rescued(work work: fn() -> a) -> Result(a, Result(Failure, Exception)) {
+  result.map_error(exception.rescue(work), fn(raised) {
+    result.replace_error(caught(raised), raised)
+  })
 }
 
 /// The failure an error term holds, as the exit of a process that crashed in `fail` gives it
