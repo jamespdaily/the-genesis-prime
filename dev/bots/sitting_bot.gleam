@@ -1296,7 +1296,7 @@ pub fn events_of(frame: Frame) -> List(Event) {
 
 /// The bot at its table: its connection and what it has read but not used, its
 /// chat, the zone channel of its entry, and what it has done and counted.
-type Sitting {
+pub opaque type Sitting {
   Sitting(
     game: Game,
     have: BitArray,
@@ -1348,30 +1348,16 @@ pub fn sit(
   game_client.send_world(game:, message_id: 0x00F2, body: zone_body)
   let started_ms = runtime.now().monotonic_ms
   let sitting =
-    Sitting(
+    sitting_in(
       game:,
       have:,
-      chatter: game_client.chatter(game:),
-      zone_channel: game_client.zone_channel_in(frames: burst),
+      burst:,
       seat:,
+      where:,
       schedule:,
-      following: case schedule.walk, where {
-        Follow(delay_ms:), Beside(name:) ->
-          Some(follow.new(near: name, delay_ms:))
-        Follow(..), At(..) | Circle(..), _ | Stand, _ -> None
-      },
-      bag_index: option.map(schedule.press, bag_index_of(burst:, press: _)),
-      target_unit_id: None,
-      done: Done(moves: 0, lines: 0, whispers: 0, presses: 0),
-      tally: nothing_yet(),
-      book: effects.new_book(),
-      creatures: creature_book.new(),
-      checks: cast_checks.new(
-        own_unit_id: game_client.unit_create_player_in(frames: burst).unit_id,
-        name_of: fn(spell4_id) { ability.spell_name(names:, spell4_id:) },
-      ),
+      names:,
       started_ms:,
-      ends_ms: started_ms + for_ms,
+      for_ms:,
       report:,
     )
   let sitting =
@@ -1387,6 +1373,53 @@ pub fn sit(
   game_client.close(game:)
   let _closed = mug.shutdown(auth)
   sitting.tally
+}
+
+/// The bot seated at `started_ms` in the world its entry's `burst` shows it in, that
+/// has read nothing yet and sits for `for_ms`.
+pub fn sitting_in(
+  game game: Game,
+  have have: BitArray,
+  burst burst: List(Frame),
+  seat seat: Seat,
+  where where: Where,
+  schedule schedule: Schedule,
+  names names: ability.SpellNames,
+  started_ms started_ms: Int,
+  for_ms for_ms: Int,
+  report report: fn(Event) -> Nil,
+) -> Sitting {
+  Sitting(
+    game:,
+    have:,
+    chatter: game_client.chatter(game:),
+    zone_channel: game_client.zone_channel_in(frames: burst),
+    seat:,
+    schedule:,
+    following: case schedule.walk, where {
+      Follow(delay_ms:), Beside(name:) ->
+        Some(follow.new(near: name, delay_ms:))
+      Follow(..), At(..) | Circle(..), _ | Stand, _ -> None
+    },
+    bag_index: option.map(schedule.press, bag_index_of(burst:, press: _)),
+    target_unit_id: None,
+    done: Done(moves: 0, lines: 0, whispers: 0, presses: 0),
+    tally: nothing_yet(),
+    book: effects.new_book(),
+    creatures: creature_book.new(),
+    checks: cast_checks.new(
+      own_unit_id: game_client.unit_create_player_in(frames: burst).unit_id,
+      name_of: fn(spell4_id) { ability.spell_name(names:, spell4_id:) },
+    ),
+    started_ms:,
+    ends_ms: started_ms + for_ms,
+    report:,
+  )
+}
+
+/// What the sitting's checks of the casts have judged.
+pub fn checks_of(sitting sitting: Sitting) -> cast_checks.State {
+  sitting.checks
 }
 
 /// The bag index the entry's 0x0111 messages give the ability to press: the
@@ -1554,7 +1587,7 @@ fn press_at(sitting sitting: Sitting, press press: Press) -> Sitting {
 }
 
 /// Takes what a message of the server tells.
-fn read(sitting: Sitting, frame: Frame) -> Sitting {
+pub fn read(sitting: Sitting, frame: Frame) -> Sitting {
   list.fold(events_of(frame), sitting, fn(sitting, event) {
     note_and_report(sitting:, event:)
   })
@@ -1577,7 +1610,7 @@ fn told(sitting sitting: Sitting, frame frame: Frame) -> Sitting {
 
 /// What a message of the server tells of casts: the effects it is, the cast book
 /// after them and the checks after each effect is read in the order it came.
-pub fn casts_told(
+fn casts_told(
   frame frame: Frame,
   book book: Book,
   creatures creatures: creature_book.Book,

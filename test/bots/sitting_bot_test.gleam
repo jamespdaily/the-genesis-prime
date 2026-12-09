@@ -16,11 +16,12 @@ import bots/sitting_bot
 import bots/sitting_bot/ability
 import bots/sitting_bot/cast_checks
 import bots/sitting_bot/creature_book
-import bots/sitting_bot/effects
 import bots/sitting_bot/seat_rule.{type Place, Place}
+import bots/socket_read
 import genesis_prime/character/chat/dev_command
 import genesis_prime/character/experience
 import genesis_prime/data/language_file
+import genesis_prime/data/message/chat_channel_joined.{ChatChannelJoined}
 import genesis_prime/data/message/combat_result
 import genesis_prime/data/message/damage_type
 import genesis_prime/data/message/float32
@@ -423,9 +424,17 @@ fn fixture_known() -> ability.Known {
   )
 }
 
+/// The names of the fixture's tables and of a language file holding `texts`.
+fn names_from(texts texts: List(#(Int, String))) -> ability.SpellNames {
+  ability.SpellNames(
+    tables: fixture_tables.shared(),
+    language: language_with(texts:),
+  )
+}
+
 /// The names of the fixture's tables and of a language file with no entries.
 fn fixture_names() -> ability.SpellNames {
-  ability.spell_names_of(known: fixture_known())
+  names_from(texts: [])
 }
 
 /// What a query on the saved rows of the test's characters reads, each row by `row`.
@@ -2133,6 +2142,10 @@ const ellevar_guard = 30_280
 /// Spell4 2764, "Plasma Shot": the rifle auto-attack of the guards of checks 17, 21 and 23.
 const plasma_shot_spell4 = 2764
 
+/// The text id of Spell4 2764's name: Spell4Base 2764's localizedTextIdName
+/// (test/fixture/client_tables/Spell4.tsv and Spell4Base.tsv).
+const plasma_shot_text_id = 42_079
+
 /// The 0x07FF of cast `cast_id` of the unit `caster`, as the server's creature cast sender
 /// builds it.
 fn creature_cast_started(
@@ -2186,32 +2199,72 @@ fn creature_cast_went(
   )
 }
 
-/// The cases the checks judged from these frames, read as the bot reads them: the
-/// creatures a frame shows are booked first (`read_by_bot`), then each frame goes through
-/// `sitting_bot.casts_told` in order. Every spell is named "Plasma Shot".
+/// The bot seated in a world whose entry shows it as the unit `checked_bot_unit_id`,
+/// that has read nothing since: a connection to a peer that writes nothing, a standing
+/// bot, and the language file naming Spell4 2764 "Plasma Shot" and no other spell.
+fn seated_for_the_checks() -> sitting_bot.Sitting {
+  let place = Place(world_id: 3460, world_zone_id: 6009, x: 1.0, y: 2.0, z: 3.0)
+  let burst = [
+    unit_support.player_created_frame(
+      unit_id: checked_bot_unit_id,
+      place: frame_place(),
+    ),
+    message_support.encoded_frame(
+      0x01BC,
+      chat_channel_joined.encode(ChatChannelJoined(
+        channel_type: 9,
+        channel_id: 1,
+        name: "",
+        unread_4: 0,
+        custom_channel_slot: 0,
+        unread_6: 0,
+      )),
+    ),
+  ]
+  sitting_bot.sitting_in(
+    game: tutorial_bot_support.peer_game(limit: socket_read.Open),
+    have: <<>>,
+    burst:,
+    seat: sitting_bot.Seat(
+      character_id: 1,
+      account: load_player.Account(
+        login_name: "checker",
+        password: "unused",
+        seed: 1,
+        character_name: "Checker",
+      ),
+      place:,
+    ),
+    where: sitting_bot.At(place:),
+    schedule: sitting_bot.client_schedule(
+      walk: sitting_bot.Stand,
+      where: sitting_bot.At(place:),
+    ),
+    names: names_from(texts: [#(plasma_shot_text_id, "Plasma Shot")]),
+    started_ms: 0,
+    for_ms: 60_000,
+    report: fn(_event) { Nil },
+  )
+}
+
+/// The cases the checks judged from these frames, read as the bot reads them: each
+/// frame in order through `sitting_bot.read` on a seated bot, which books the creatures
+/// the frame shows before it takes the casts it tells.
 fn judged_from(
   frames frames: List(Frame),
 ) -> List(#(cast_checks.Check, cast_checks.Verdict, Int, option.Option(Int))) {
-  let #(creatures, _events) = read_by_bot(frames:)
-  let checks =
-    cast_checks.new(own_unit_id: checked_bot_unit_id, name_of: fn(_spell4_id) {
-      ability.Named("Plasma Shot")
-    })
-  let #(_book, checks) =
-    list.fold(frames, #(effects.new_book(), checks), fn(state, frame) {
-      let #(book, checks) = state
-      let #(book, checks, _received) =
-        sitting_bot.casts_told(frame:, book:, creatures:, checks:)
-      #(book, checks)
-    })
-  list.map(cast_checks.findings(state: checks), fn(finding) {
-    #(
-      finding.check,
-      finding.verdict,
-      finding.caster_unit_id,
-      finding.target_unit_id,
-    )
-  })
+  let sitting = list.fold(frames, seated_for_the_checks(), sitting_bot.read)
+  list.map(
+    cast_checks.findings(state: sitting_bot.checks_of(sitting:)),
+    fn(finding) {
+      #(
+        finding.check,
+        finding.verdict,
+        finding.caster_unit_id,
+        finding.target_unit_id,
+      )
+    },
+  )
 }
 
 pub fn a_cast_the_bot_reads_reaches_the_rule_with_its_caster_and_the_bots_unit_id_test() -> Nil {
@@ -2265,41 +2318,32 @@ pub fn a_cast_the_bot_reads_reaches_the_rule_with_its_caster_and_the_bots_unit_i
 
 pub fn a_spells_name_comes_from_the_clients_tables_and_text_and_a_blank_or_missing_one_is_found_test() -> Nil {
   use <- owned_test.run(5000)
-  // Spell4 2764 names Spell4Base 2764, whose localizedTextIdName is 42079
-  // (test/fixture/client_tables/Spell4.tsv and Spell4Base.tsv).
-  let plasma_shot_text_id = 42_079
-  let names_with = fn(texts) {
-    ability.SpellNames(
-      tables: fixture_tables.shared(),
-      language: language_with(texts:),
-    )
-  }
   assert ability.spell_name(
-      names: names_with([#(plasma_shot_text_id, "Plasma Shot")]),
+      names: names_from(texts: [#(plasma_shot_text_id, "Plasma Shot")]),
       spell4_id: plasma_shot_spell4,
     )
     == ability.Named("Plasma Shot")
     as "Spell4 2764's name is the text of its Spell4Base's name text id"
   assert ability.spell_name(
-      names: names_with([#(plasma_shot_text_id, "")]),
+      names: names_from(texts: [#(plasma_shot_text_id, "")]),
       spell4_id: plasma_shot_spell4,
     )
     == ability.Blank
     as "a spell whose text is empty is found blank"
   assert ability.spell_name(
-      names: names_with([#(plasma_shot_text_id, "  ")]),
+      names: names_from(texts: [#(plasma_shot_text_id, "  ")]),
       spell4_id: plasma_shot_spell4,
     )
     == ability.Blank
     as "a spell whose text is only spaces is found blank"
   assert ability.spell_name(
-      names: names_with([]),
+      names: names_from(texts: []),
       spell4_id: plasma_shot_spell4,
     )
     == ability.Missing
     as "a spell whose text the language file lacks is found missing, never its id as text"
   assert ability.spell_name(
-      names: names_with([#(plasma_shot_text_id, "Plasma Shot")]),
+      names: names_from(texts: [#(plasma_shot_text_id, "Plasma Shot")]),
       spell4_id: 999_999_999,
     )
     == ability.Missing
