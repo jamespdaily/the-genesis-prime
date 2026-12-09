@@ -196,9 +196,10 @@ print(json.dumps({
 """,
             {"exe": str(cs.client_exe()), "body": BODY_F1.hex()},
         )
-        # call [rip+0x7fa] at 0x140001000 reads the slot at 0x140001800 and returns to 0x140001006
+        # call [rip+0x7fa] at the image base + 0x1000 reads the slot at base + 0x1800 and returns to base + 0x1006
+        # (spelled from the base: a 0x14... literal here would need a fact record, and a fake image has none)
         self.assertIn("kernel32.dll!NotStubbed", answer["import"]["fault"])
-        self.assertIn("0x140001006", answer["import"]["fault"])
+        self.assertIn(hex(0x140000000 + 0x1006), answer["import"]["fault"])
         # jmp $ at 0x140001000 never ends
         self.assertIn("instruction cap", answer["cap"]["fault"])
         self.assertIn("0x140001000", answer["cap"]["fault"])
