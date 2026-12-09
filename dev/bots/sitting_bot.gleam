@@ -1731,12 +1731,7 @@ fn cast_told(
       creatures:,
       at_ms:,
     ),
-    checks: cast_checks.took(
-      state: sitting.checks,
-      effect:,
-      tracker:,
-      creatures:,
-    ),
+    checks: cast_checks.took(state: sitting.checks, effect:, tracker:),
   )
 }
 

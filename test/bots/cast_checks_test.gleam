@@ -120,7 +120,7 @@ fn taken(
     list.fold(effects, #(state, cast_tracker.new()), fn(taken, effect) {
       let #(state, tracker) = taken
       let tracker = cast_tracker.took(tracker:, effect:, creatures:)
-      #(cast_checks.took(state:, effect:, tracker:, creatures:), tracker)
+      #(cast_checks.took(state:, effect:, tracker:), tracker)
     })
   state
 }

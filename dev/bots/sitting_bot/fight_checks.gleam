@@ -76,22 +76,16 @@ type Sign {
   Hitting(unit_id: Int, spell4_id: Int)
 }
 
-/// A cast of a creature a check names, as its 0x07FF gave it, kept until its 0x07FE.
-type Cast {
-  Cast(creature_id: Int, caster_unit_id: Int, spell4_id: Int)
-}
-
 /// What the rule has read: the bot's own, the faction each creature a check names was
-/// first shown with, the casts of those creatures that are under way, the first strike
-/// of the Battlebot on the bot and the first sign of Durek.
+/// first shown with, the first strike of the Battlebot on the bot and the first sign of
+/// Durek.
 pub opaque type State {
   State(
     own_unit_id: Int,
     own_faction_id: Int,
     standing: Bool,
     factions: Dict(Int, Int),
-    casts: Dict(Int, Cast),
-    strike: Option(Cast),
+    strike: Option(cast_tracker.Cast),
     sign: Option(Sign),
   )
 }
@@ -122,7 +116,6 @@ pub fn new(
     own_faction_id:,
     standing:,
     factions: dict.new(),
-    casts: dict.new(),
     strike: None,
     sign: None,
   )
@@ -156,23 +149,22 @@ pub fn took_creature(
   State(..state, factions: dict.insert(state.factions, creature_id, faction_id))
 }
 
-/// The state after a cast effect the bot is told: a cast a creature a check names starts
-/// and is kept, and its go with a row on the bot is a strike of the Battlebot or a sign
-/// of Durek.
+/// The state after a cast effect the bot is told, which the cast tracker has taken
+/// already: a go with a row on the bot of a cast of a creature a check names is a strike
+/// of the Battlebot or a sign of Durek.
 pub fn took_cast(
   state state: State,
   effect effect: Effect,
-  tracker _tracker: cast_tracker.Tracker,
-  creatures creatures: creature_book.Book,
+  tracker tracker: cast_tracker.Tracker,
+  creatures _creatures: creature_book.Book,
   at_ms _at_ms: Int,
 ) -> State {
   case effect {
-    effects.CastStarted(cast_id:, spell4_id:, caster_unit_id:, ..) ->
-      started(state:, creatures:, cast_id:, spell4_id:, caster_unit_id:)
-    effects.CastWent(cast_id:, rows:, ..) -> went(state:, cast_id:, rows:)
-    effects.CastFinished(cast_id:, ..) ->
-      State(..state, casts: dict.delete(state.casts, cast_id))
-    effects.PressRefused(..)
+    effects.CastWent(cast_id:, rows:, ..) ->
+      went(state:, tracker:, cast_id:, rows:)
+    effects.CastStarted(..)
+    | effects.CastFinished(..)
+    | effects.PressRefused(..)
     | effects.PressConfirmed(..)
     | effects.CastTicked(..)
     | effects.TargetsRemoved(..)
@@ -193,52 +185,26 @@ pub fn took_tag(
   state
 }
 
-/// A cast that starts: kept when a unit the book holds as a creature a check names casts it.
-fn started(
-  state state: State,
-  creatures creatures: creature_book.Book,
-  cast_id cast_id: Int,
-  spell4_id spell4_id: Int,
-  caster_unit_id caster_unit_id: Int,
-) -> State {
-  let creature_id =
-    creature_book.creature_of(book: creatures, unit_id: caster_unit_id)
-    |> result.try(fn(creature_id) {
-      case is_named(creature_id) {
-        True -> Ok(creature_id)
-        False -> Error(Nil)
-      }
-    })
-  case creature_id {
-    Ok(creature_id) ->
-      State(
-        ..state,
-        casts: dict.insert(
-          state.casts,
-          cast_id,
-          Cast(creature_id:, caster_unit_id:, spell4_id:),
-        ),
-      )
-    Error(Nil) -> state
-  }
-}
-
-/// A go of a cast the rule kept: with a target entry for the bot, whatever rows the entry
-/// holds, it is the first strike of the Battlebot, or the first sign of Durek.
+/// A go of a cast of a creature a check names: with a target entry for the bot, whatever
+/// rows the entry holds, it is the first strike of the Battlebot, or the first sign of
+/// Durek.
 fn went(
   state state: State,
+  tracker tracker: cast_tracker.Tracker,
   cast_id cast_id: Int,
   rows rows: List(#(Int, List(effects.Row))),
 ) -> State {
   let on_the_bot = list.any(rows, fn(pair) { pair.0 == state.own_unit_id })
-  case dict.get(state.casts, cast_id) {
+  case cast_tracker.cast_of(tracker:, cast_id:) {
     Ok(cast) if on_the_bot ->
-      case cast.creature_id == battlebot {
-        True -> State(..state, strike: option.or(state.strike, Some(cast)))
-        False -> {
+      case cast.creature_id {
+        Some(creature_id) if creature_id == battlebot ->
+          State(..state, strike: option.or(state.strike, Some(cast)))
+        Some(creature_id) if creature_id == durek -> {
           let hit = Hitting(cast.caster_unit_id, cast.spell4_id)
           State(..state, sign: option.or(state.sign, Some(hit)))
         }
+        Some(_) | None -> state
       }
     Ok(_) | Error(Nil) -> state
   }
@@ -348,7 +314,7 @@ fn strike_judged(
 ) -> #(Verdict, String) {
   let named = named(creature_id: battlebot)
   case state.strike, shown_ms_ago(creatures:, creature_id: battlebot, now_ms:) {
-    Some(Cast(caster_unit_id:, spell4_id:, ..)), _ -> #(
+    Some(cast_tracker.Cast(caster_unit_id:, spell4_id:, ..)), _ -> #(
       Pass,
       name_of(battlebot)
         <> " (unit "
