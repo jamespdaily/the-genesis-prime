@@ -18,19 +18,16 @@ import genesis_prime/character/achievement_earn
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask
 import genesis_prime/character/character_rule.{
-  type Out, type Rules, Ask, Ends, ToLink, ToUnit,
+  type Out, type Rules, Ask, Ends, ToLink,
 }
 import genesis_prime/character/message as character_message
 import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/data/message/achievement_update.{type AchievementUpdate}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/link/message as link_message
-import genesis_prime/platform/address/unit_address
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{LogError}
 import genesis_prime/platform/store/store.{type HeldAchievement}
-import genesis_prime/shared/unit/copy
-import genesis_prime/unit/message as unit_message
 import gleam/list
 import support/achievement_support.{type Listed, Listed}
 import support/character_rule_driver_support as driver
@@ -49,12 +46,11 @@ fn listed() -> List(Listed) {
 }
 
 /// A turn-in the character asked the store to save: the state that waits for the answer, the rules,
-/// the unit, the turn-in and the changes of achievements its request carries.
+/// the turn-in and the changes of achievements its request carries.
 type Asked {
   Asked(
     state: State,
     rules: Rules,
-    unit: unit_address.UnitAddress,
     turn_in: quest_turn_in.TurnIn,
     changes: List(HeldAchievement),
   )
@@ -64,7 +60,6 @@ type Asked {
 fn asked_from(
   state state: State,
   rules rules: Rules,
-  unit unit: unit_address.UnitAddress,
   outs outs: List(Out),
 ) -> Asked {
   let assert [
@@ -74,7 +69,7 @@ fn asked_from(
     ),
   ] = outs
     as "an accepted turn-in asks the store once"
-  Asked(state:, rules:, unit:, turn_in:, changes: achievements)
+  Asked(state:, rules:, turn_in:, changes: achievements)
 }
 
 /// The turn-in of quest 10520 at Dorian taken from a player who holds these entries, up to the
@@ -86,7 +81,7 @@ fn asked(
   let #(entered, rules, facts) =
     dorian_support.a_player_holding_at_dorian(tables:, held:)
   let #(state, outs) = dorian_support.turn_in_asked(entered:, rules:, facts:)
-  asked_from(state:, rules:, unit: entered.unit.address, outs:)
+  asked_from(state:, rules:, outs:)
 }
 
 /// The store's answer that a turn-in is saved: the credits it left the character, no row made.
@@ -129,25 +124,9 @@ fn after(
 ) -> #(State, List(Frame)) {
   let #(state, outs) =
     driver.steps(state: asked.state, rules: asked.rules, messages: [message])
-  let applied =
-    list.filter_map(outs, fn(out) {
-      case out {
-        ToUnit(unit_message.Copy(revision:, change:, ..)) ->
-          Ok(character_message.Applied(
-            from: asked.unit,
-            kind: copy.kind_of(change:),
-            revision:,
-          ))
-        _ -> Error(Nil)
-      }
-    })
   let #(state, released) =
-    list.fold(applied, #(state, []), fn(so_far, one) {
-      let #(state, outs) =
-        driver.steps(state: so_far.0, rules: asked.rules, messages: [one])
-      #(state, list.append(so_far.1, frames_of(outs:)))
-    })
-  #(state, list.append(frames_of(outs:), released))
+    driver.applied_each(state:, rules: asked.rules, outs:)
+  #(state, list.append(frames_of(outs:), frames_of(outs: released)))
 }
 
 /// The achievement updates among the frames, in order.
@@ -245,7 +224,7 @@ pub fn a_server_completed_quest_ticks_like_a_turned_in_one_test() -> Nil {
       ])
     _ -> #(waiting, outs)
   }
-  let asked = asked_from(state:, rules:, unit: entered.unit.address, outs:)
+  let asked = asked_from(state:, rules:, outs:)
   assert asked.changes == [achievement_support.ticked(id: 20_001, word_a: 1)]
     as "the request carries the tick of the quest the server completed"
   let #(state, frames) = after(asked:, message: saved(turn_in: asked.turn_in))

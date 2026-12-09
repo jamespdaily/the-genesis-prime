@@ -37,6 +37,17 @@
 ////                                     ─▶ Lost    reason 8; the connection's end saves the place
 ////                                                (the write may have committed; no frame, the held list
 ////                                                stays; the next login loads what the table holds)
+//// Unlocking   an answer of the items   ─▶ ReadUnlocking   (the total after, not saved, refused)
+////             unavailable, not running, ended, no answer in time
+////                                     ─▶ Lost    reason 8; the connection's end saves the place
+////                                                (the write may have committed; no frame, the next
+////                                                login loads the mask and the total the store holds)
+//// Changing    an answer of the items   ─▶ ReadChanging   (the total after or saved, not saved, refused)
+////             unavailable, not running, ended, no answer in time
+////                                     ─▶ Lost    reason 8; the connection's end saves the place
+////                                                (the write may have committed; no frame, the next
+////                                                login loads the path, the time and the total the
+////                                                store holds)
 //// Binding     an answer of the bind     ─▶ ReadBinding   (BindSaved, BindNotHeld, BindRefused)
 ////             unavailable, not running, ended, no answer in time
 ////                                     ─▶ Lost    reason 8; the connection's end saves the place
@@ -85,6 +96,7 @@
 import genesis_prime/character/chat/dev_command
 import genesis_prime/character/friendship/friendship
 import genesis_prime/character/item/inventory
+import genesis_prime/character/path_window
 import genesis_prime/character/quest/quest_turn_in.{type TurnIn}
 import genesis_prime/character/tradeskill/tradeskill_book
 import genesis_prime/character/vendor/vendor_purchase
@@ -168,6 +180,18 @@ pub type Kind {
   /// and the frames of 0x0860 wait for the store's answer, and so does the intent, so a second
   /// learn is judged against the book this answer leaves.
   Tradeskilling(changes: List(store.HeldTradeskill), seq: Int)
+  /// The unlock of a path the store is asked to make (`unlock`: the mask and the Service Token
+  /// total, from what the character holds to what it holds after), for the client's intent
+  /// `seq`: the frames and the character's mask and snapshot wait for the store's answer, and so
+  /// does the intent, so a second request is judged against what this answer leaves.
+  Unlocking(unlock: path_window.Unlock, seq: Int)
+  /// The change of the active path the store is asked to make (`change`: the path, the time of
+  /// the change and, for a paid change, the Service Token total, from what the character holds
+  /// to what it holds after), for the client's intent `seq`: the frames and the character's path,
+  /// time and snapshot wait for the store's answer, and so does the intent, so a second request
+  /// is judged against what this answer leaves. `place` is where the unit read the player, whose
+  /// zone the path log after the change is chosen in.
+  Changing(change: path_window.Change, seq: Int, place: Place)
   /// The entries `changes` of the character's achievements the store is asked to save (a kill's
   /// batch: `achievement_earn.earned_by` made them): the held list and the one 0x00AF wait for
   /// the store's answer.
@@ -276,6 +300,15 @@ pub type Reading {
     seq: Int,
     answer: store.TradeskillsAnswer,
   )
+  /// The answer of the items to an unlock of a path.
+  ReadUnlocking(unlock: path_window.Unlock, seq: Int, answer: store.ItemsAnswer)
+  /// The answer of the items to a change of the active path.
+  ReadChanging(
+    change: path_window.Change,
+    seq: Int,
+    place: Place,
+    answer: store.ItemsAnswer,
+  )
   /// The answer of the saved achievement bits a kill ticked.
   ReadSavingAchievements(
     changes: List(store.HeldAchievement),
@@ -336,6 +369,8 @@ pub fn saved_then(kind kind: Kind) -> Option(AfterSave) {
     | Spending(..)
     | Learning(..)
     | Tradeskilling(..)
+    | Unlocking(..)
+    | Changing(..)
     | SavingAchievements(..)
     | Binding(..)
     | Summoning(..)
@@ -363,6 +398,8 @@ pub fn end_saves(kind kind: Kind) -> Bool {
     | Spending(..)
     | Learning(..)
     | Tradeskilling(..)
+    | Unlocking(..)
+    | Changing(..)
     | SavingAchievements(..)
     | Binding(..)
     | Informing(..)
@@ -389,6 +426,8 @@ pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
     | Spending(..)
     | Learning(..)
     | Tradeskilling(..)
+    | Unlocking(..)
+    | Changing(..)
     | SavingAchievements(..)
     | Binding(..)
     | Informing(..)
@@ -509,6 +548,10 @@ fn expects(kind kind: Kind) -> Expects {
       ExpectsTradeskills(fn(answer) {
         ReadTradeskilling(changes:, seq:, answer:)
       })
+    Unlocking(unlock:, seq:) ->
+      ExpectsItems(fn(answer) { ReadUnlocking(unlock:, seq:, answer:) })
+    Changing(change:, seq:, place:) ->
+      ExpectsItems(fn(answer) { ReadChanging(change:, seq:, place:, answer:) })
     Binding(bind_point_id:) ->
       ExpectsBind(fn(answer) { ReadBinding(bind_point_id:, answer:) })
     Informing(asked:) -> ExpectsInfo(fn(answer) { ReadInfo(asked:, answer:) })
@@ -596,6 +639,8 @@ fn what(kind kind: Kind) -> String {
       <> int.to_string(message.tradeskill_schematic2_id)
     Tradeskilling(changes:, ..) -> tradeskill_book.save_named(changes:)
     SavingAchievements(changes:) -> achievement_book.save_named(changes:)
+    Unlocking(unlock:, ..) -> path_window.named(unlock:)
+    Changing(change:, ..) -> path_window.change_named(change:)
     Binding(bind_point_id:) ->
       "the bind at the bind point " <> int.to_string(bind_point_id)
     Summoning(creature2_id:, ..) ->
@@ -651,6 +696,8 @@ fn not_asked(kind kind: Kind) -> Next {
     Spending(..) -> asked_for(kind:, asked: "a spend")
     Learning(..) -> asked_for(kind:, asked: "a learn")
     Tradeskilling(..) -> asked_for(kind:, asked: "a tradeskill save")
+    Unlocking(..) -> asked_for(kind:, asked: "a path unlock")
+    Changing(..) -> asked_for(kind:, asked: "a path change")
     SavingAchievements(..) -> asked_for(kind:, asked: "an achievement save")
     Binding(..) -> asked_for(kind:, asked: "a bind")
     Informing(..) -> asked_for(kind:, asked: "a character info lookup")

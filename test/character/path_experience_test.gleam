@@ -136,6 +136,7 @@ fn raised_on_the_scientist_path(
       ..entered.character,
       loaded: store.Character(..entered.character.loaded, path: 2),
       path_experience: partway,
+      unlocked_paths: int.bitwise_shift_left(1, 2),
     )
   driver.steps(state: held, rules:, messages: [
     character_message.PathExperienceAdd(amount: 270),

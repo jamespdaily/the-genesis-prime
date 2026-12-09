@@ -1090,6 +1090,7 @@ fn slot_fault(
             False, True ->
               case
                 id != recall_spells.recall_item_base
+                && id != recall_spells.house_item_base
                 && list.contains(player.book, Spell4BaseId(id))
               {
                 True -> Error(Nil)

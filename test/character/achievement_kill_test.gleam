@@ -619,22 +619,30 @@ pub fn a_row_behind_an_unread_prerequisite_is_logged_once_and_asks_nothing_test(
   assert !list.any(outs, loot.is_ask) as "and asks nothing"
 }
 
-pub fn the_batch_is_asked_after_the_quests_and_before_the_loot_test() -> Nil {
-  use <- owned_test.run(120_000)
-  use tables <- with_the_quest_and_the_beast
+/// A kill of the beast by a player whose quest 5859 awaits its turn-in and whose beast owes a
+/// drop, taken up to the loot: the kill owes the creature and the drop and asks nothing, the end of
+/// the input starts the quest first, and the end of the input after the quest's answer asks the
+/// batch with the one change `met`, with no draw of the loot. Its answer is `Saved`; the state
+/// and the outs of that answer are returned, and the next end of the input draws the drop's pick.
+fn the_batch_between_the_quest_and_the_loot(
+  tables tables: table_store.Tables,
+  met met: HeldAchievement,
+) -> #(State, List(Out)) {
   let #(quester, rules) =
     driver.a_player_in(tables:, level: 4, quests: [
       quest_turn_in_support.achieved(quest_id: 5859),
     ])
   let rules = with_the_drop(rules:)
   let owing = State(..quester.character, completing: [5859])
-  let #(killed, _) =
+  let #(killed, kill_outs) =
     driver.steps(state: owing, rules:, messages: [
       driver.a_kill_of(creature: beast, from: quester.unit.address),
     ])
   assert killed.loot_owed != [] as "the kill owes a drop"
   assert killed.achievements_owed == [achievement_earn.Creature(beast)]
     as "and the achievement's credit"
+  assert !driver.asks_or_ends(kill_outs) && killed.asking == None
+    as "and asks nothing in the event"
   // The end of the input starts the quest's turn-in.
   let #(waiting, outs) =
     driver.steps(state: killed, rules:, messages: [end_of_input()])
@@ -670,18 +678,14 @@ pub fn the_batch_is_asked_after_the_quests_and_before_the_loot_test() -> Nil {
   let #(asking, outs) =
     driver.steps(state: answered, rules:, messages: [end_of_input()])
   assert outs
-    == [
-      driver.achievement_ask_for(state: answered, rules:, changes: [
-        achievement_support.met(id: 20_001),
-      ]),
-    ]
+    == [driver.achievement_ask_for(state: answered, rules:, changes: [met])]
     as "after the turn-in's answer the batch is the ask: no draw of the loot"
   assert asking.loot_owed != [] as "and the loot is not started yet"
   let #(_, outs) =
     driver.steps(state: asking, rules:, messages: [end_of_input()])
   assert outs == [] as "an end of input while the batch is out starts nothing"
   // The batch's answer, then the loot.
-  let #(saved, _) =
+  let #(saved, saved_outs) =
     driver.steps(state: asking, rules:, messages: [
       driver.an_achievements_answer(answer: store.AchievementsSaved),
     ])
@@ -689,6 +693,44 @@ pub fn the_batch_is_asked_after_the_quests_and_before_the_loot_test() -> Nil {
     driver.steps(state: saved, rules:, messages: [end_of_input()])
   assert outs == [Draw(count: 4)]
     as "once the batch is answered the next end of input draws the pick of the drop"
+  #(saved, saved_outs)
+}
+
+pub fn the_batch_is_asked_after_the_quests_and_before_the_loot_test() -> Nil {
+  use <- owned_test.run(120_000)
+  use tables <- with_the_quest_and_the_beast
+  let #(_, _) =
+    the_batch_between_the_quest_and_the_loot(
+      tables:,
+      met: achievement_support.met(id: 20_001),
+    )
+  Nil
+}
+
+pub fn a_kill_of_a_creature_only_a_type_1_row_names_is_owed_asked_once_and_sent_in_one_0xaf_test() -> Nil {
+  use <- owned_test.run(120_000)
+  let met = achievement_support.met(id: 20_001)
+  use tables <- achievement_support.with_listed_after(
+    changes: [quest_turn_in_support.unreceived_5859()],
+    listed: [
+      achievement_support.counter_listing(id: 20_001, creature: beast, value: 1),
+    ],
+  )
+  assert achievement_earn.slots_of(
+      tables:,
+      subject: achievement_earn.Creature(beast),
+    )
+    == []
+    as "no checklist slot names the beast, only the counter does"
+  let #(saved, outs) = the_batch_between_the_quest_and_the_loot(tables:, met:)
+  assert saved.asking == None as "the batch's answer ends the ask"
+  assert saved.achievements == [met]
+    as "and sets the held list to the counter's entry"
+  assert loot.ids(outs:) == [achievement_update.message_id]
+    as "one frame is written"
+  assert loot.achievement_updates(outs:)
+    == [achievement_support.update_of(entries: [met])]
+    as "the one 0xAF holds the counter's whole entry: word A 1, word B 0 and the input's FILETIME"
 }
 
 pub fn an_unanswered_save_ends_the_connection_and_the_end_saves_only_the_place_test() -> Nil {

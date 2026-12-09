@@ -322,7 +322,8 @@ on conflict (login_name) do nothing;
 /// 0005). The race, sex, class and faction are those of CharacterCreation row 466
 /// (race 1, sex 1, class 1, faction 167); it has no saved place (world 0).
 /// A name another account's character holds breaks the name's unique index and
-/// is refused, so the bot never takes another account's character.
+/// is refused, so the bot never takes another account's character. The path is 0, so the
+/// unlocked paths hold its bit alone (migration 0077).
 ///
 /// > 🐿️ This function was generated automatically using v4.7.0 of
 /// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
@@ -340,12 +341,13 @@ pub fn insert_bot_character(
 -- 0005). The race, sex, class and faction are those of CharacterCreation row 466
 -- (race 1, sex 1, class 1, faction 167); it has no saved place (world 0).
 -- A name another account's character holds breaks the name's unique index and
--- is refused, so the bot never takes another account's character.
+-- is refused, so the bot never takes another account's character. The path is 0, so the
+-- unlocked paths hold its bit alone (migration 0077).
 insert into character (
   account_id, name, gender, race_id, class_id, faction_id, level, path,
-  world_id, world_zone_id, position_x, position_y, position_z
+  world_id, world_zone_id, position_x, position_y, position_z, unlocked_paths
 )
-select account_id, $2::text, 1, 1, 1, 167, 1, 0, 0, 0, 0, 0, 0
+select account_id, $2::text, 1, 1, 1, 167, 1, 0, 0, 0, 0, 0, 0, 1
 from account
 where login_name = $1
   and not exists (
@@ -519,6 +521,107 @@ returning character_id;
   |> pog.parameter(pog.float(arg_5))
   |> pog.parameter(pog.float(arg_6))
   |> pog.parameter(pog.text(arg_7))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `set_bot_faction` query
+/// defined in `./dev/bots/sitting_bot/sql/set_bot_faction.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type SetBotFactionRow {
+  SetBotFactionRow(character_id: Int)
+}
+
+/// Gives the character with this id ($1), of the account with this login name ($3),
+/// the faction $2 and changes nothing else of it: its class, level, saved experience,
+/// saved health, items and action sets stay as they are. Only a character of that
+/// account is changed: no character of that id of that account gives no row.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn set_bot_faction(
+  db: pog.Connection,
+  character_id: Int,
+  faction_id: Int,
+  arg_3: String,
+) -> Result(pog.Returned(SetBotFactionRow), pog.QueryError) {
+  let decoder = {
+    use character_id <- decode.field(0, decode.int)
+    decode.success(SetBotFactionRow(character_id:))
+  }
+
+  "-- Gives the character with this id ($1), of the account with this login name ($3),
+-- the faction $2 and changes nothing else of it: its class, level, saved experience,
+-- saved health, items and action sets stay as they are. Only a character of that
+-- account is changed: no character of that id of that account gives no row.
+update character
+set faction_id = $2
+where character_id = $1
+  and account_id in (select account_id from account where login_name = $3)
+returning character_id;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(character_id))
+  |> pog.parameter(pog.int(faction_id))
+  |> pog.parameter(pog.text(arg_3))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `set_bot_level` query
+/// defined in `./dev/bots/sitting_bot/sql/set_bot_level.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type SetBotLevelRow {
+  SetBotLevelRow(character_id: Int)
+}
+
+/// Makes the character with this id ($1), of the account with this login name ($3), a
+/// character of level $2 and changes nothing else of it but its saved experience and
+/// saved health: it holds no saved experience, so it enters with the least experience of
+/// the level, and no saved health, so it enters at full health. Its faction, class,
+/// items and action sets stay as they are. Only a character of that account is
+/// changed: no character of that id of that account gives no row.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn set_bot_level(
+  db: pog.Connection,
+  character_id: Int,
+  arg_2: Int,
+  arg_3: String,
+) -> Result(pog.Returned(SetBotLevelRow), pog.QueryError) {
+  let decoder = {
+    use character_id <- decode.field(0, decode.int)
+    decode.success(SetBotLevelRow(character_id:))
+  }
+
+  "-- Makes the character with this id ($1), of the account with this login name ($3), a
+-- character of level $2 and changes nothing else of it but its saved experience and
+-- saved health: it holds no saved experience, so it enters with the least experience of
+-- the level, and no saved health, so it enters at full health. Its faction, class,
+-- items and action sets stay as they are. Only a character of that account is
+-- changed: no character of that id of that account gives no row.
+update character
+set
+  level = $2,
+  experience = null,
+  health = null
+where character_id = $1
+  and account_id in (select account_id from account where login_name = $3)
+returning character_id;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(character_id))
+  |> pog.parameter(pog.int(arg_2))
+  |> pog.parameter(pog.text(arg_3))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }

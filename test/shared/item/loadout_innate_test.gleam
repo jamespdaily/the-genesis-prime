@@ -51,7 +51,7 @@ pub fn a_loadouts_bag_is_its_three_abilities_in_order_then_the_innate_and_the_ba
           <> int.to_string(class_id)
           <> " holds the three SpellLevel abilities alone"
         }
-      assert ability_book.bag(loadout: held, level: 1)
+      assert ability_book.bag(loadout: held, level: 1, house_item: False)
         == list.map(
           list.append(abilities, [innate_base, recall_spells.recall_item_base]),
           Spell4BaseId,

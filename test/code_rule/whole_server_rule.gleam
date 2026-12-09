@@ -100,7 +100,13 @@ import gleam/string
 /// an add by name told by the 0x03B5 and found again in the 0x03BE of the next login after a real drop, and a removal by identity and by name told by the 0x03C3 and gone from the list of the login after.
 /// No layer below holds the drop, the login and the entry burst with the friends list together.
 /// 233 with the House recall from the Stuck window of a residence owner: the 0x0831 of action 2, the 10 s cast, the leave and the join at the Skyplot's entry place with the housing messages after it. No layer below holds the Stuck press, the driven 10 s cast, the leave and the Skyplot entry burst together under a listener.
-pub const ceiling = 233
+/// 234 with the path unlock: the 0x06BD, the one store request that debits the Service Tokens and saves the unlocked paths together, and the 0x0967 and 0x06BE written in that order, with a refusal that carries the mask the unlock saved. No layer below holds the unit's forwarded combat fact, the store's commit and the frames' order together under a listener.
+/// 235 with the House press on the recall bar of a residence owner: the House item the owner's entry burst sends after the Recall Ability item, the 0x04DB press at its bag index, the driven 10 s cast, the leave and the join at the Skyplot's entry place with the housing messages after it. No layer below holds the entry burst's item index, the press at that index, the driven 10 s cast, the leave and the Skyplot entry burst together under a listener.
+/// 236 with a sitting bot shown a creature by the server over a real socket: the server's own 0x0262 of a Megatech Battlebot reaches the bot's log through the bot's read loop, before the line a player says after the server has settled. No layer below holds the server's picture of the creature, the socket and the bot's read loop together.
+/// 237 with the path change: the 0x06B2, the one store request that writes the path and its time (and debits the fee inside the cooldown), and the 0x06B3, 0x0967 and 0x06BC written in that order with the path log after them. No layer below holds the unit's forwarded combat fact, the store's commit and the frames' order together under a listener.
+/// 238 with a sitting bot at a place that stands: a standing bot's connection sends no 0x0637 while a circling one sends one every 125 ms, so the server's relay of a unit's movement to a player in sight shows the difference only over a real socket. No layer below holds the bot's walk, the socket and the server's relay together.
+/// 239 with a sitting bot that ends: the bot's report of the four casts checks comes when its time is up, when the node gets SIGTERM and when the server ends its connection, each only over a real socket and the server's own close. No layer below holds the bot's read loop, its three ends and the server's close together.
+pub const ceiling = 239
 
 /// A function that starts the server's listener or application.
 pub type Starter {

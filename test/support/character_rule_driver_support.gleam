@@ -172,6 +172,16 @@ pub fn achievement_saves(outs outs: List(Out)) -> List(Out) {
   })
 }
 
+/// Whether the outs end the connection.
+pub fn ends(outs outs: List(Out)) -> Bool {
+  list.any(outs, fn(out) {
+    case out {
+      Ends(..) -> True
+      _ -> False
+    }
+  })
+}
+
 /// Whether the outs ask or end the connection, which a unit's event may not do.
 pub fn asks_or_ends(outs outs: List(Out)) -> Bool {
   list.any(outs, fn(out) {
@@ -196,6 +206,38 @@ pub fn steps(
       now: world_entry_support.now(),
       message:,
     )
+  })
+}
+
+/// The rule's step on the unit's `Applied` of each copy `outs` send, in the order sent, each from
+/// the state the one before left: the state after all the steps, and the outs of every step in
+/// order (not `outs` themselves). An intent that changed a copy settles at its `Applied`
+/// (`barrier`), so a test that reads what a step settles, or the frames it writes once the unit
+/// applied what it was sent, reads these.
+pub fn applied_each(
+  state state: character.State,
+  rules rules: Rules,
+  outs outs: List(Out),
+) -> #(character.State, List(Out)) {
+  list.fold(outs, #(state, []), fn(so_far, out) {
+    case out {
+      ToUnit(unit_message.Copy(revision:, change:, ..)) -> {
+        let #(state, written) = so_far
+        let #(applied, then) =
+          character_rule.step(
+            state:,
+            rules:,
+            now: world_entry_support.now(),
+            message: character_message.Applied(
+              from: state.unit,
+              kind: copy.kind_of(change:),
+              revision:,
+            ),
+          )
+        #(applied, list.append(written, then))
+      }
+      _ -> so_far
+    }
   })
 }
 
@@ -378,7 +420,7 @@ pub fn a_chatter() -> #(State, Rules, copy.Revisions) {
   #(
     State(..entered.character, chat:),
     rules,
-    Revisions(bars: 0, level: 0, quests: 0, items: 0, gear: 0),
+    Revisions(bars: 0, level: 0, quests: 0, items: 0, gear: 0, path: 0),
   )
 }
 

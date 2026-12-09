@@ -95,85 +95,13 @@ pub fn applying_again_applies_nothing_and_records_nothing_twice_test() -> Nil {
   assert recorded(shared, database) == before
 }
 
-/// Runs a copy of the script on `database` beside a folder of migration files:
-/// the real first one, which makes `schema_migration`, and `extra`, each a path
-/// under the folder and the file's text. The script reads `priv/migrations` from
-/// the folder two levels above it, so the copy is the script, the file it sources
-/// and the folder in a folder of their own, removed afterwards. Gives what the script
-/// printed, or what it printed when it failed.
-fn script_over(
-  shared shared: Shared,
-  database database: String,
-  extra extra: List(#(String, String)),
-) -> Result(String, database_support.CommandFailed) {
-  let folder = "build/apply_migrations_" <> database
-  let assert Ok(Nil) =
-    simplifile.create_directory_all(folder <> "/scripts/data")
-    as "the copy's scripts/data folder"
-  let assert Ok(Nil) =
-    simplifile.create_directory_all(folder <> "/scripts/setup")
-    as "the copy's scripts/setup folder"
-  let assert Ok(Nil) =
-    simplifile.create_directory_all(folder <> "/priv/migrations")
-    as "the copy's migration folder"
-  list.each(
-    [
-      "scripts/data/apply_migrations.sh",
-      "scripts/setup/sha256.sh",
-      "priv/migrations/0000_schema_migration.sql",
-    ],
-    fn(file) {
-      let assert Ok(Nil) = simplifile.copy_file(file, folder <> "/" <> file)
-        as "a file copied"
-    },
-  )
-  list.each(extra, fn(file) {
-    let path = folder <> "/priv/migrations/" <> file.0
-    let assert Ok(Nil) = simplifile.create_directory_all(parent_of(path))
-      as "the file's folder"
-    let assert Ok(Nil) = simplifile.write(path, file.1) as "a file written"
-  })
-  let result =
-    database_support.run_command(
-      "bash",
-      [folder <> "/scripts/data/apply_migrations.sh", database],
-      database_support.psql_environment(shared.settings),
-    )
-  let assert Ok(Nil) = simplifile.delete(folder) as "the copy removed"
-  result
-}
-
-/// The folder a path is in.
-fn parent_of(path: String) -> String {
-  let assert Ok(#(_file, parent)) =
-    path |> string.reverse |> string.split_once("/")
-    as "a path with a folder"
-  string.reverse(parent)
-}
-
-/// What `query` prints on the database, trimmed.
-fn printed_by(
-  shared shared: Shared,
-  database database: String,
-  query query: String,
-) -> String {
-  let assert Ok(printed) =
-    database_support.psql(with: shared.settings, database:, arguments: [
-      "-At",
-      "-c",
-      query,
-    ])
-    as "the query ran"
-  string.trim(printed)
-}
-
 pub fn a_file_that_fails_is_neither_applied_nor_recorded_test() -> Nil {
   use <- owned_test.run(60_000)
   let shared = database_support.shared()
   let database = database_support.new_empty_database(on: shared, options: "")
   let output =
     failed_output(
-      script_over(shared:, database:, extra: [
+      database_support.migrate_over(shared:, database:, extra: [
         #(
           "0001_fails.sql",
           "create table made_then_lost (a int);\nselect 1 / 0;\n",
@@ -185,7 +113,7 @@ pub fn a_file_that_fails_is_neither_applied_nor_recorded_test() -> Nil {
   assert list.map(recorded(shared, database), fn(row) { row.name })
     == ["0000_schema_migration"]
     as "the first file is applied and recorded, the failing one is not"
-  assert printed_by(
+  assert database_support.printed(
       shared:,
       database:,
       query: "select to_regclass('made_then_lost') is null",
@@ -208,7 +136,7 @@ pub fn migration_0014_refuses_a_database_that_is_not_utf8_and_leaves_it_at_0013_
     )
   assert string.contains(output, "migration 0014 needs a UTF8 database")
     as "the name check counts characters and matches letters as UTF-8, so the migration stops at its first statement"
-  assert printed_by(
+  assert database_support.printed(
       shared:,
       database:,
       query: "select max(name) from schema_migration",
@@ -226,7 +154,7 @@ pub fn a_file_that_succeeds_whose_record_fails_leaves_nothing_behind_test() -> N
   // record are one transaction, or the table would stay.
   let output =
     failed_output(
-      script_over(shared:, database:, extra: [
+      database_support.migrate_over(shared:, database:, extra: [
         #(
           "0001_effect.sql",
           "create table effect_left (a int);\nalter table schema_migration add constraint no_such_record check (name <> '0001_effect');\n",
@@ -238,14 +166,14 @@ pub fn a_file_that_succeeds_whose_record_fails_leaves_nothing_behind_test() -> N
   assert list.map(recorded(shared, database), fn(row) { row.name })
     == ["0000_schema_migration"]
     as "only the first file is recorded"
-  assert printed_by(
+  assert database_support.printed(
       shared:,
       database:,
       query: "select to_regclass('effect_left') is null",
     )
     == "t"
     as "the file's table was rolled back with its failed record"
-  assert printed_by(
+  assert database_support.printed(
       shared:,
       database:,
       query: "select count(*) from pg_constraint where conname = 'no_such_record'",
@@ -259,7 +187,7 @@ pub fn only_the_files_directly_in_the_folder_are_applied_test() -> Nil {
   let shared = database_support.shared()
   let database = database_support.new_empty_database(on: shared, options: "")
   let assert Ok(_) =
-    script_over(shared:, database:, extra: [
+    database_support.migrate_over(shared:, database:, extra: [
       #("0001_real.sql", "create table real_one (a int);\n"),
       #("old/0002_in_a_subfolder.sql", "create table in_a_subfolder (a int);\n"),
     ])
@@ -267,7 +195,7 @@ pub fn only_the_files_directly_in_the_folder_are_applied_test() -> Nil {
   assert list.map(recorded(shared, database), fn(row) { row.name })
     == ["0000_schema_migration", "0001_real"]
     as "the server reads the folder one level deep, and so does the script"
-  assert printed_by(
+  assert database_support.printed(
       shared:,
       database:,
       query: "select to_regclass('in_a_subfolder') is null",
@@ -297,7 +225,7 @@ pub fn a_file_that_would_end_the_transaction_or_run_concurrently_is_refused_befo
         database_support.new_empty_database(on: shared, options: "")
       let output =
         failed_output(
-          script_over(shared:, database:, extra: [
+          database_support.migrate_over(shared:, database:, extra: [
             #("0001_fine.sql", "create table fine (a int);\n"),
             #("0002_refused.sql", row.1),
           ]),
@@ -306,7 +234,7 @@ pub fn a_file_that_would_end_the_transaction_or_run_concurrently_is_refused_befo
         || string.contains(output, "0002_refused.sql uses")
         as { "the script names the file it refused for " <> row.0 }
       assert string.contains(output, "one transaction") as "and says why"
-      assert printed_by(
+      assert database_support.printed(
           shared:,
           database:,
           query: "select to_regclass('schema_migration') is null",
@@ -322,14 +250,15 @@ pub fn a_comment_or_a_function_body_is_no_statement_that_ends_the_transaction_te
   let shared = database_support.shared()
   let database = database_support.new_empty_database(on: shared, options: "")
   let assert Ok(_) =
-    script_over(shared:, database:, extra: [
+    database_support.migrate_over(shared:, database:, extra: [
       #(
         "0001_words.sql",
         "-- not run concurrently; no commit; here\ncreate function one() returns int language plpgsql as $$\nbegin\n  return 1;\nend $$;\n",
       ),
     ])
     as "the script applied a file whose comment and function body hold the words"
-  assert printed_by(shared:, database:, query: "select one()") == "1"
+  assert database_support.printed(shared:, database:, query: "select one()")
+    == "1"
 }
 
 pub fn a_file_whose_name_is_not_letters_digits_and_underscores_is_refused_test() -> Nil {
@@ -338,7 +267,7 @@ pub fn a_file_whose_name_is_not_letters_digits_and_underscores_is_refused_test()
   let database = database_support.new_empty_database(on: shared, options: "")
   let output =
     failed_output(
-      script_over(shared:, database:, extra: [
+      database_support.migrate_over(shared:, database:, extra: [
         #("0001 spaced.sql", "select 1;\n"),
       ]),
     )

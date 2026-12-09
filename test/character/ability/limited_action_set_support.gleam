@@ -171,6 +171,7 @@ pub fn player_of(
       tables:,
       loadout: ability_book_support.loadout_of(tables:, class_id:),
       level:,
+      house_item: False,
     ),
     dead: False,
     in_combat: False,

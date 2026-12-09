@@ -1,0 +1,622 @@
+//// The path unlock on the real store against a migrated database of the test's own
+//// (`test/support/database_support.gleam`). Expected values come from these places.
+//// - The contract of `UnlockPath` (`genesis_prime/platform/store/store`): the account's tokens
+////   and the character's unlocked paths change together or not at all, only for the login that
+////   holds the character, the mask and the total the request held, and only without going
+////   below 0.
+//// - The costs the client's tables give are not asked of the store: the request carries the
+////   total after, so these tests use 60 (GameFormula 2365's `dataint0`, which
+////   `path_unlock_cost_is_the_clients_service_token_row_test` reads from the tables) only as
+////   the fee two requests race for.
+//// - A path is bit `n` of the mask (`opcode.0x6bc` carries the four bits): the character's
+////   own path is always one of them, which the migration's named checks hold.
+//// - Postgres's READ COMMITTED rule: a statement that waits for a row another transaction
+////   changed re-reads that row when the other commits, so the conditional update's own
+////   condition on the amount is what a race meets. A test transaction holds the contested row,
+////   the store's statement starts on another connection and waits, and the test commits.
+
+import genesis_prime/platform/store/store.{
+  type AccountId, type CharacterId, type SessionEpoch, AccountId,
+  CharacterCreated, CharacterLoaded, CurrencySet, ForItems, ForWorld, Items,
+  ItemsNotSaved, LoadCharacter, NewCharacter, SaveRefused, World,
+}
+import gleam/int
+import gleam/list
+import gleam/option.{type Option, None, Some}
+import gleam/order
+import gleam/string
+import platform/store/account_store_support.{type Store}
+import pog
+import support/account_race_support.{type Scene, type Seated}
+import support/character_support
+import support/database_support
+import tools/owned_test
+
+/// The fee two requests race for: GameFormula 2365's `dataint0`.
+const fee = 60
+
+/// The character table's check that the mask is from 0 to 15.
+const four_bits = "character_unlocked_paths_is_in_range"
+
+/// The character table's check that the mask holds the character's own path.
+const has_the_active_path = "character_unlocked_paths_has_the_active_path"
+
+// ---- the statement's rows ----
+
+/// One `UnlockPath` row: what the account and the character held before, what the request
+/// holds, the answer, and everything the next look at the database finds.
+type UnlockRow {
+  UnlockRow(
+    name: String,
+    stale: Bool,
+    of_another_account: Bool,
+    tokens: Option(Int),
+    held_paths: Int,
+    paths_after: Int,
+    held: Int,
+    after: Int,
+    answer: store.Answer,
+    found: Saved,
+  )
+}
+
+/// What the database holds of the character and of the account's totals: the character's
+/// mask, and each total as `#(type, amount)` in type order.
+type Saved {
+  Saved(mask: Int, totals: List(#(Int, Int)))
+}
+
+pub fn unlock_path_sets_the_mask_and_debits_the_tokens_together_only_for_the_current_login_and_the_held_state_test() -> Nil {
+  use <- owned_test.run(90_000)
+  // The character's path is 2, so it holds bit 2 (4) when the rows start.
+  let own = 4
+  let other_total = #(6, 7)
+  let with_tokens = fn(amount) {
+    [other_total, #(account_race_support.token_type, amount)]
+  }
+  let set = fn(amount) { ForItems(CurrencySet(amount:)) }
+  let not_saved = ForItems(ItemsNotSaved)
+  let unchanged = fn(tokens: Option(Int)) {
+    Saved(mask: own, totals: case tokens {
+      Some(amount) -> with_tokens(amount)
+      None -> [other_total]
+    })
+  }
+  let usual = fn(name, tokens: Option(Int), answer, found) {
+    UnlockRow(
+      name:,
+      stale: False,
+      of_another_account: False,
+      tokens:,
+      held_paths: own,
+      paths_after: 5,
+      held: 100,
+      after: 40,
+      answer:,
+      found:,
+    )
+  }
+  list.each(
+    [
+      usual(
+        "the mask and the tokens change together",
+        Some(100),
+        set(40),
+        Saved(mask: 5, totals: with_tokens(40)),
+      ),
+      UnlockRow(
+        ..usual(
+          "exactly the fee held leaves 0 and the row stays",
+          Some(60),
+          set(0),
+          Saved(mask: 5, totals: with_tokens(0)),
+        ),
+        held: 60,
+        after: 0,
+      ),
+      UnlockRow(
+        ..usual(
+          "a held mask that is not the saved one changes nothing",
+          Some(100),
+          not_saved,
+          unchanged(Some(100)),
+        ),
+        held_paths: 6,
+        paths_after: 7,
+      ),
+      UnlockRow(
+        ..usual(
+          "a held total that is not the saved one changes nothing",
+          Some(100),
+          not_saved,
+          unchanged(Some(100)),
+        ),
+        held: 99,
+        after: 39,
+      ),
+      usual(
+        "fewer saved than the request held changes nothing",
+        Some(50),
+        not_saved,
+        unchanged(Some(50)),
+      ),
+      UnlockRow(
+        ..usual(
+          "a total after below 0 changes nothing",
+          Some(50),
+          not_saved,
+          unchanged(Some(50)),
+        ),
+        held: 50,
+        after: -10,
+      ),
+      UnlockRow(
+        ..usual(
+          "no token row and the fee held changes nothing and makes no row",
+          None,
+          not_saved,
+          unchanged(None),
+        ),
+        held: 60,
+        after: 0,
+      ),
+      UnlockRow(
+        ..usual(
+          "no token row and 0 held changes nothing and makes no row",
+          None,
+          not_saved,
+          unchanged(None),
+        ),
+        held: 0,
+        after: 0,
+      ),
+      UnlockRow(
+        ..usual(
+          "an older login's request changes nothing",
+          Some(100),
+          not_saved,
+          unchanged(Some(100)),
+        ),
+        stale: True,
+      ),
+      UnlockRow(
+        ..usual(
+          "a character of another account changes nothing",
+          Some(100),
+          not_saved,
+          unchanged(Some(100)),
+        ),
+        of_another_account: True,
+      ),
+      UnlockRow(
+        ..usual(
+          "a new mask without the active path's bit is refused by the check and the tokens stay",
+          Some(100),
+          ForItems(SaveRefused(constraint: has_the_active_path)),
+          unchanged(Some(100)),
+        ),
+        paths_after: 1,
+      ),
+      UnlockRow(
+        ..usual(
+          "a mask of 16 is refused by the check and the tokens stay",
+          Some(100),
+          ForItems(SaveRefused(constraint: four_bits)),
+          unchanged(Some(100)),
+        ),
+        paths_after: 20,
+      ),
+    ],
+    fn(row) {
+      let store = account_store_support.start_store(pool_size: 2)
+      let account =
+        account_store_support.insert_account(store:, login_name: "login-1")
+      let character_id =
+        store.character_id(character_support.insert(
+          pool: store.pool,
+          account:,
+          name: "Ab Cd",
+          class_id: 4,
+          path: 2,
+        ))
+      let other_account =
+        account_store_support.insert_account(store:, login_name: "login-2")
+      let other_character =
+        store.character_id(character_support.insert(
+          pool: store.pool,
+          account: other_account,
+          name: "Ef Gh",
+          class_id: 4,
+          path: 1,
+        ))
+      let AccountId(account_number) = account
+      let AccountId(other_number) = other_account
+      account_race_support.insert_total(
+        store:,
+        account: account_number,
+        kind: other_total.0,
+        amount: other_total.1,
+      )
+      case row.tokens {
+        Some(amount) ->
+          account_race_support.insert_total(
+            store:,
+            account: account_number,
+            kind: account_race_support.token_type,
+            amount:,
+          )
+        None -> Nil
+      }
+      // Another account holds the same currency and a character of its own.
+      account_race_support.insert_total(
+        store:,
+        account: other_number,
+        kind: account_race_support.token_type,
+        amount: 40,
+      )
+      let others =
+        Saved(mask: 2, totals: [#(account_race_support.token_type, 40)])
+      let stale =
+        account_store_support.login_epoch(store:, account:, character_id:)
+      let epoch =
+        account_store_support.login_epoch(store:, account:, character_id:)
+      let other_epoch =
+        account_store_support.login_epoch(
+          store:,
+          account: other_account,
+          character_id: other_character,
+        )
+      let #(requested_character, requested_epoch) = case
+        row.of_another_account,
+        row.stale
+      {
+        True, _ -> #(other_character, other_epoch)
+        False, True -> #(character_id, stale)
+        False, False -> #(character_id, epoch)
+      }
+      assert account_store_support.ask(
+          store:,
+          request: unlock_request(
+            account:,
+            character_id: requested_character,
+            epoch: requested_epoch,
+            held_paths: row.held_paths,
+            paths_after: row.paths_after,
+            held: row.held,
+            after: row.after,
+          ),
+        )
+        == row.answer
+        as row.name
+      assert saved(store:, account:, character_id:) == row.found
+        as {
+          row.name
+          <> ": what the database holds of the character and the account"
+        }
+      assert saved(
+          store:,
+          account: other_account,
+          character_id: other_character,
+        )
+        == others
+        as {
+          row.name
+          <> ": the other account's character and totals are as they were"
+        }
+      account_store_support.stop(store)
+    },
+  )
+}
+
+fn unlock_request(
+  account account: AccountId,
+  character_id character_id: CharacterId,
+  epoch epoch: SessionEpoch,
+  held_paths held_paths: Int,
+  paths_after paths_after: Int,
+  held held: Int,
+  after after: Int,
+) -> store.Request {
+  Items(store.UnlockPath(
+    account_id: account,
+    character_id:,
+    session_epoch: epoch,
+    held_paths:,
+    paths_after:,
+    account_currency_type_id: account_race_support.token_type,
+    held:,
+    after:,
+  ))
+}
+
+/// The character's mask and the account's totals, read straight from the database.
+fn saved(
+  store store: Store,
+  account account: AccountId,
+  character_id character_id: CharacterId,
+) -> Saved {
+  Saved(
+    mask: mask_of(store:, character_id:),
+    totals: account_race_support.totals_of(store:, account:),
+  )
+}
+
+fn mask_of(store store: Store, character_id character_id: CharacterId) -> Int {
+  account_store_support.character_int(
+    store:,
+    column: "unlocked_paths",
+    character_id: store.character_id_number(character_id),
+  )
+}
+
+// ---- races ----
+
+pub fn concurrent_unlocks_and_token_changes_never_double_spend_or_lose_an_add_test() -> Nil {
+  use <- owned_test.run(120_000)
+  two_characters_of_one_account_with_tokens_for_one()
+  an_unlock_racing_a_turn_in_add()
+  an_old_login_racing_the_new_epoch()
+  a_replay_after_the_commit()
+}
+
+/// The request that unlocks path `unlocking` for the seated character, holding `held` tokens
+/// and the character's own path alone.
+fn unlocking(
+  scene scene: Scene,
+  character character: Seated,
+  path unlocking: Int,
+  held held: Int,
+) -> store.Request {
+  unlock_request(
+    account: scene.account,
+    character_id: character.id,
+    epoch: character.epoch,
+    held_paths: int.bitwise_shift_left(1, character.path),
+    paths_after: int.bitwise_or(
+      int.bitwise_shift_left(1, character.path),
+      int.bitwise_shift_left(1, unlocking),
+    ),
+    held:,
+    after: held - fee,
+  )
+}
+
+/// The mask each seated character holds and the account's tokens, read from the database.
+fn masks_and_tokens(scene scene: Scene) -> #(List(Int), Option(Int)) {
+  let masks =
+    list.map(scene.characters, fn(character) {
+      mask_of(store: scene.store, character_id: character.id)
+    })
+  let Saved(totals:, ..) =
+    saved(
+      store: scene.store,
+      account: scene.account,
+      character_id: character_id_of(scene),
+    )
+  #(masks, case list.key_find(totals, account_race_support.token_type) {
+    Ok(amount) -> Some(amount)
+    Error(Nil) -> None
+  })
+}
+
+fn character_id_of(scene: Scene) -> CharacterId {
+  let assert [first, ..] = scene.characters as "the scene has a character"
+  first.id
+}
+
+fn two_characters_of_one_account_with_tokens_for_one() -> Nil {
+  // Both characters ask to unlock a path with the 60 tokens the account holds, from the
+  // total they both read, and wait for the token row together: the first to get it debits,
+  // and the other re-reads the new total and finds no row.
+  let scene = account_race_support.scene(paths: [0, 1], tokens: fee)
+  let assert [first, second] = scene.characters as "two characters"
+  let assert [first_answer, second_answer] =
+    account_race_support.asked_over_the_token_row(scene:, requests: [
+      unlocking(scene:, character: first, path: 2, held: fee),
+      unlocking(scene:, character: second, path: 3, held: fee),
+    ])
+    as "an answer to each request"
+  let set = ForItems(CurrencySet(amount: 0))
+  let not_saved = ForItems(ItemsNotSaved)
+  let #(masks, tokens) = masks_and_tokens(scene:)
+  case first_answer {
+    ForItems(CurrencySet(..)) -> {
+      assert #(first_answer, second_answer) == #(set, not_saved)
+        as "the first request paid and the second found no row"
+      assert masks == [1 + 4, 2] as "only the first character unlocked"
+    }
+    _ -> {
+      assert #(first_answer, second_answer) == #(not_saved, set)
+        as "the second request paid and the first found no row"
+      assert masks == [1, 2 + 8] as "only the second character unlocked"
+    }
+  }
+  assert tokens == Some(0) as "one fee was debited and the row stays"
+  account_store_support.stop(scene.store)
+}
+
+fn an_unlock_racing_a_turn_in_add() -> Nil {
+  // A turn-in's add of 10 tokens is written and not yet committed when the unlock, which
+  // read 100, starts: the add stays whole, and the unlock finds no row.
+  let scene = account_race_support.scene(paths: [0], tokens: 100)
+  let assert [character] = scene.characters as "one character"
+  assert account_race_support.asked_during_a_turn_in_add(
+      scene:,
+      request: unlocking(scene:, character:, path: 2, held: 100),
+    )
+    == ForItems(ItemsNotSaved)
+    as "the unlock that read 100 finds the row changed"
+  assert masks_and_tokens(scene:) == #([1], Some(110))
+    as "the add is kept whole and the mask is unchanged"
+  account_store_support.stop(scene.store)
+}
+
+fn an_old_login_racing_the_new_epoch() -> Nil {
+  // A new login raises the epoch and holds the character's row: the old login's unlock waits
+  // for it, and once the login commits the request's epoch is no longer the current one.
+  let scene = account_race_support.scene(paths: [0], tokens: 100)
+  let assert [character] = scene.characters as "one character"
+  assert account_race_support.asked_during_a_new_login(
+      scene:,
+      character:,
+      request: unlocking(scene:, character:, path: 2, held: 100),
+    )
+    == ForItems(ItemsNotSaved)
+    as "the old login's request finds a newer epoch"
+  assert masks_and_tokens(scene:) == #([1], Some(100)) as "nothing changed"
+  account_store_support.stop(scene.store)
+}
+
+fn a_replay_after_the_commit() -> Nil {
+  // The same request twice, while the token row is held: one of them is the first and
+  // commits, and the other finds the mask and the total changed. A third, asked after both
+  // are answered, is a replay of a committed unlock and finds no row either.
+  let scene = account_race_support.scene(paths: [0], tokens: 100)
+  let assert [character] = scene.characters as "one character"
+  let request = unlocking(scene:, character:, path: 2, held: 100)
+  let answers =
+    account_race_support.asked_over_the_token_row(scene:, requests: [
+      request,
+      request,
+    ])
+  assert list.contains(answers, ForItems(CurrencySet(amount: 40)))
+    && list.contains(answers, ForItems(ItemsNotSaved))
+    as "one request unlocked and the other found no row"
+  assert masks_and_tokens(scene:) == #([5], Some(40))
+    as "one fee was debited and the path is unlocked"
+  assert account_store_support.ask(store: scene.store, request:)
+    == ForItems(ItemsNotSaved)
+    as "a replay after the commit finds no row"
+  assert masks_and_tokens(scene:) == #([5], Some(40)) as "and changes nothing"
+  account_store_support.stop(scene.store)
+}
+
+// ---- the saved mask ----
+
+pub fn a_created_character_holds_its_path_as_the_only_unlocked_path_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let store = account_store_support.start_store(pool_size: 2)
+  let account =
+    account_store_support.insert_account(store:, login_name: "login-1")
+  let created =
+    list.map(
+      [#(0, "Aa Bb"), #(1, "Cc Dd"), #(2, "Ee Ff"), #(3, "Gg Hh")],
+      fn(named) {
+        let assert CharacterCreated(character_id:) =
+          account_store_support.create_saved_at(
+            store:,
+            account:,
+            character: NewCharacter(
+              ..account_store_support.a_new_character(named.1),
+              path: named.0,
+            ),
+            slots: 4,
+            saved_at_unix_ms: account_store_support.machine_unix_ms(),
+          )
+          as "the character was created"
+        #(named.0, character_id)
+      },
+    )
+  list.each(created, fn(one) {
+    let #(path, character_id) = one
+    let own = int.bitwise_shift_left(1, path)
+    assert mask_of(store:, character_id:) == own
+      as {
+        "the create saved path " <> int.to_string(path) <> " as its only bit"
+      }
+    let assert ForWorld(CharacterLoaded(unlocked_paths:, ..)) =
+      account_store_support.ask(
+        store:,
+        request: World(LoadCharacter(account, character_id, 0)),
+      )
+      as "the character loads"
+    assert unlocked_paths == own
+      as { "the load gives the mask of path " <> int.to_string(path) }
+  })
+  // Path 2's character: the table refuses a mask that is not its own or is out of range, and
+  // takes one that holds its path.
+  let assert [_, _, #(_, character_id), _] = created as "four characters"
+  let write = fn(mask: Int) {
+    pog.query(
+      "update character set unlocked_paths = $1 where character_id = $2",
+    )
+    |> pog.parameter(pog.int(mask))
+    |> pog.parameter(pog.int(store.character_id_number(character_id)))
+    |> pog.execute(store.pool)
+  }
+  let refused_by = fn(mask: Int) -> Result(String, pog.QueryError) {
+    case write(mask) {
+      Error(pog.ConstraintViolated(constraint:, ..)) -> Ok(constraint)
+      Error(failure) -> Error(failure)
+      Ok(_) -> Ok("no check")
+    }
+  }
+  assert refused_by(0) == Ok(has_the_active_path) as "no path at all"
+  assert refused_by(11) == Ok(has_the_active_path)
+    as "a mask that lacks the character's own path"
+  assert refused_by(20) == Ok(four_bits) as "a mask above 15"
+  assert refused_by(-1) == Ok(four_bits) as "a negative mask"
+  assert mask_of(store:, character_id:) == 4
+    as "each refused write left the mask"
+  assert refused_by(15) == Ok("no check") as "all four paths"
+  assert mask_of(store:, character_id:) == 15
+  assert refused_by(4) == Ok("no check") as "its own path alone"
+  account_store_support.stop(store)
+}
+
+// ---- the migration over existing characters ----
+
+pub fn a_migration_over_existing_characters_gives_each_the_mask_of_its_own_path_test() -> Nil {
+  use <- owned_test.run(180_000)
+  let shared = database_support.shared()
+  let database = database_support.new_empty_database(on: shared, options: "")
+  let files = database_support.migration_files()
+  let #(before, from) =
+    list.partition(files, fn(file) {
+      string.compare(file.0, "0077") == order.Lt
+    })
+  let assert Ok(_) =
+    database_support.migrate_over(shared:, database:, extra: before)
+    as "the migrations before 0077 applied"
+  assert database_support.printed(
+      shared:,
+      database:,
+      query: "select count(*) from information_schema.columns where table_name = 'character' and column_name = 'unlocked_paths'",
+    )
+    == "0"
+    as "the database is as it was before 0077"
+  // One character of each path, made as the server made them before the column.
+  let assert Ok(_) =
+    database_support.psql(with: shared.settings, database:, arguments: [
+      "-c",
+      "insert into account (login_name, srp_salt, srp_verifier, game_account_id) values ('login-1', '\\x01', '\\x02', '01234567-89ab-cdef-0123-456789abcdef'); insert into character (account_id, name, gender, race_id, class_id, faction_id, level, path, world_id, world_zone_id, position_x, position_y, position_z) select account_id, name, 1, 3, 1, 166, 9, path, 1387, 1100, 1.5, 2.5, 3.5 from account, (values (0, 'Aa Bb'), (1, 'Cc Dd'), (2, 'Ee Ff'), (3, 'Gg Hh')) as made(path, name);",
+    ])
+    as "the characters were inserted"
+  let assert [migration] =
+    list.filter(from, fn(file) { string.starts_with(file.0, "0077_") })
+    as "migration 0077 is a file of priv/migrations"
+  let assert Ok(_) =
+    database_support.migrate_over(shared:, database:, extra: [migration])
+    as "migration 0077 applied over the characters"
+  assert database_support.printed(
+      shared:,
+      database:,
+      query: "select string_agg(path || ':' || unlocked_paths, ' ' order by path) from character",
+    )
+    == "0:1 1:2 2:4 3:8"
+    as "each character holds the bit of its own path"
+  assert database_support.printed(
+      shared:,
+      database:,
+      query: "select is_nullable from information_schema.columns where table_name = 'character' and column_name = 'unlocked_paths'",
+    )
+    == "NO"
+    as "the column is not null once the rows are filled"
+  assert database_support.printed(
+      shared:,
+      database:,
+      query: "select string_agg(conname, ' ' order by conname) from pg_constraint where conrelid = 'character'::regclass and contype = 'c' and conname like 'character_unlocked_paths%'",
+    )
+    == has_the_active_path <> " " <> four_bits
+    as "both checks are enforced after the backfill"
+}

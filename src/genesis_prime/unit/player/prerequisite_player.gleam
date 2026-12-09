@@ -30,7 +30,7 @@ pub fn of(
     tables:,
     race_id: entered.identity.race_id,
     class_id: entered.identity.class_id,
-    path: entered.identity.path,
+    path: entered.copies.path,
     gender: entered.identity.gender,
     world_id: entered.map.world_id,
     zone: start_place.world_zone_id(movement.place(state: entered.movement)),
@@ -47,6 +47,7 @@ pub fn checker_of(entered entered: unit_state.State) -> prerequisite.Checker {
     book: ability_book.bag(
       loadout: entered.loadout,
       level: unit_state.level_of(entered:),
+      house_item: entered.house_item,
     ),
     world_difficulty: prerequisite.world_difficulty,
     in_duel: prerequisite.in_duel,

@@ -49,6 +49,11 @@ import support/place_support
 import tools/mark_rename/sql as mark_rename_sql
 import tools/open_wait
 
+/// The unlocked paths of a character that has unlocked none but its own: path n is bit n.
+pub fn only_its_own_path(character character: store.Character) -> Int {
+  int.bitwise_shift_left(1, character.path)
+}
+
 /// The session epoch with this number, for a test whose number is 1 or more.
 pub fn epoch(number number: Int) -> store.SessionEpoch {
   let assert Ok(epoch) = store.session_epoch(number)
@@ -87,7 +92,7 @@ pub fn try_insert_at_level(
 ) -> Result(Int, Refused) {
   let AccountId(account_id) = account
   pog.query(
-    "insert into character (account_id, name, gender, race_id, class_id, faction_id, level, path, world_id, world_zone_id, position_x, position_y, position_z) values ($1, $2, 1, 3, $3, 166, $5, $4, 1387, 1100, 1.5, 2.5, 3.5) returning character_id",
+    "insert into character (account_id, name, gender, race_id, class_id, faction_id, level, path, world_id, world_zone_id, position_x, position_y, position_z, unlocked_paths) values ($1, $2, 1, 3, $3, 166, $5, $4, 1387, 1100, 1.5, 2.5, 3.5, 1 << $4::smallint::int) returning character_id",
   )
   |> pog.parameter(pog.int(account_id))
   |> pog.parameter(pog.text(name))

@@ -323,8 +323,9 @@ pub fn the_dash_request_is_a_row_taken_inside_0x038c_with_the_player_in_the_worl
 
 /// The add of an ignore or a rival by name and its removal by identity and by name have rows
 /// taken inside 0x038C with the player in the world (opcode.0x3b4, opcode.0x3c1, opcode.0x3c2:
-/// the client sends each from inside 0x038C like every message of the world). Their owner is
-/// checked with every other row's, in `routing_rows_name_their_owner_test`.
+/// the client sends each from inside 0x038C like every message of the world), and so does the
+/// unlock of a path. Their owner is checked with every other row's, in
+/// `routing_rows_name_their_owner_test`.
 pub fn routing_table_test() -> Nil {
   use <- owned_test.run(5000)
   list.each([0x03B4, 0x03C1, 0x03C2], fn(message_id) {
@@ -341,6 +342,26 @@ pub fn routing_table_test() -> Nil {
     assert routing.route(AtWorld, OnItsOwn, message_id) == Error(Nil)
       as { named <> " is not taken outside 0x038C" }
   })
+  // The unlock of a path: sent from inside 0x038C like every message of the world
+  // (opcode.0x6bd), with the unit's combat fact forwarded with it.
+  assert routing.route(AtWorld, InsideWorldMessage, 0x06BD)
+    == Ok(routing.PathUnlock)
+    as "0x06BD is the path unlock row in the world"
+  assert routing.route(AtCharacterSelect, InsideWorldMessage, 0x06BD)
+    == Error(Nil)
+    as "0x06BD is not taken in character select: the connection logs it as unhandled"
+  assert routing.route(AtWorld, OnItsOwn, 0x06BD) == Error(Nil)
+    as "0x06BD is not taken outside 0x038C"
+  // The change of the active path: the same, with the unit's combat fact forwarded with it
+  // (opcode.0x6b2).
+  assert routing.route(AtWorld, InsideWorldMessage, 0x06B2)
+    == Ok(routing.PathChange)
+    as "0x06B2 is the path change row in the world"
+  assert routing.route(AtCharacterSelect, InsideWorldMessage, 0x06B2)
+    == Error(Nil)
+    as "0x06B2 is not taken in character select: the connection logs it as unhandled"
+  assert routing.route(AtWorld, OnItsOwn, 0x06B2) == Error(Nil)
+    as "0x06B2 is not taken outside 0x038C"
 }
 
 /// The owner of each message and the unit facts its rule reads, by where the
@@ -448,6 +469,11 @@ const owners = [
   #(InsideWorldMessage, 0x017D, CharacterAfterUnit, [LifeFact]),
   #(InsideWorldMessage, 0x0149, CharacterAfterUnit, [LifeFact]),
   #(InsideWorldMessage, 0x00B1, CharacterAfterUnit, [LifeFact]),
+  // The unlock of a path, which reads the life for the combat flag.
+  #(InsideWorldMessage, 0x06BD, CharacterAfterUnit, [LifeFact]),
+  // The change of the active path, which reads the life for the combat flag and the place for the
+  // path log of the zone the player stands in.
+  #(InsideWorldMessage, 0x06B2, CharacterAfterUnit, [LifeFact, PlaceFact]),
 ]
 
 pub fn routing_rows_name_their_owner_test() -> Nil {

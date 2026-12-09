@@ -40,10 +40,14 @@ import bots/quest_plan
 import bots/silence.{type Silence}
 import bots/socket_failure
 import genesis_prime/character/quest/quest_turn_in
+import genesis_prime/data/gap
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/client_control_granted
 import genesis_prime/data/message/combat_log_immunity
 import genesis_prime/data/message/interaction_result
+import genesis_prime/data/message/quest_objective_progress.{
+  type QuestObjectiveProgress,
+}
 import genesis_prime/data/message/quest_state
 import genesis_prime/data/message/resurrection_window.{type ResurrectionWindow}
 import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
@@ -156,6 +160,10 @@ pub type Stop {
   /// no 0x88c with the dead bit clear in the `frame_count` frames it wrote after it (a refused
   /// 0x15a gets no answer frame).
   ChoiceRefused(choice: Int, offered: Int, frame_count: Int)
+  /// The plan reached the turret of this Creature2 while the bot reads an absence as pending
+  /// (`silence.Open`, a real socket): the turret flow moves the server's clock and waits on its
+  /// processes, which a real socket cannot do, so the bot sent no press for it.
+  TurretFlowNotOnARealClock(creature_id: Int)
 }
 
 /// The unit whose cast last struck the bot and the Creature2 the bot saw it created as.
@@ -214,6 +222,10 @@ pub fn describe(stop stop: Stop) -> String {
       <> " and its unit stayed dead: the server wrote "
       <> int.to_string(frame_count)
       <> " frames after the choice and none marked the unit alive"
+    TurretFlowNotOnARealClock(creature_id:) ->
+      "turret flow not played on a real clock: the bot reached the turret Creature2 "
+      <> int.to_string(creature_id)
+      <> " and sent no press"
   }
 }
 
@@ -233,7 +245,8 @@ fn struck_by(killer killer: Option(Killer)) -> String {
 
 /// The kind a halt of this stop, past the landing, sets its quest aside under, so the run goes
 /// on (the stop names what a quest needs); none for a stop that ends the run (it names the
-/// bot's unit, loadout or fight), and for a plan's stop that names no quest. A plan's stop has
+/// bot's unit, loadout, fight or clock: every later turret step would meet the same stop), and
+/// for a plan's stop that names no quest. A plan's stop has
 /// the kind of its own reason (`quest_plan.set_aside_kind`); a creature with no spawn row is the
 /// kind of a receiver with none, which is the same symptom.
 pub fn sets_quest_aside(stop stop: Stop) -> Option(aside_kind.Kind) {
@@ -249,8 +262,19 @@ pub fn sets_quest_aside(stop stop: Stop) -> Option(aside_kind.Kind) {
     | RepeatedDeath(..)
     | NoChoiceOffered(..)
     | ChoiceRefused(..)
-    | ChargeNotBroken(..) -> None
+    | ChargeNotBroken(..)
+    | TurretFlowNotOnARealClock(..) -> None
   }
+}
+
+/// What the row bot leaves unplayed, for the coverage measure.
+pub fn gaps() -> List(gap.Entry) {
+  [
+    gap.Entry(
+      area: "Row bot",
+      missing: "the turret flow is not played over a real socket: a bot that treats a quiet window as pending ends at its first turret step with a stop and sends no press",
+    ),
+  ]
 }
 
 /// The presses of the killer that fit in an opening of `opening_ms`, and the time they use
@@ -720,7 +744,13 @@ fn answering(
   halt halt: Halt,
 ) -> Result(Bot, Halt) {
   case bot.offer {
-    None -> without_offer(bot:, halt:)
+    None ->
+      without_offer(
+        bot:,
+        action:,
+        halt:,
+        waiting_for: "the offer for the death of the bot's unit",
+      )
     Some(offer) -> {
       let quest = option.map(quest_plan.named(action:), fn(at) { at.0 })
       let deaths = result.unwrap(dict.get(bot.deaths, quest), or: 0) + 1
@@ -734,7 +764,13 @@ fn answering(
       )
       use chosen <- result.try(chosen(bot:, offer:, waited_ms: 0))
       case chosen {
-        Closed(bot:) -> without_offer(bot:, halt:)
+        Closed(bot:) ->
+          without_offer(
+            bot:,
+            action:,
+            halt:,
+            waiting_for: "the bot's unit alive after its offer closed",
+          )
         Chose(bot:, offer:, choice:) ->
           after_the_choice(bot:, offer:, choice:, action:, halt:)
       }
@@ -780,34 +816,26 @@ fn the_answer(
   halt halt: Halt,
   since since: Int,
 ) -> Result(Bot, Halt) {
-  let written = newest_read(bot: answered)
-  let came_back =
-    list.contains(game_client.deaths_in(frames: written), #(answered.own, False))
-  case is_dead(bot: answered), came_back {
+  case is_dead(bot: answered), unit_came_back(bot: answered) {
     True, False ->
-      case awaited(bot: answered, since:, news_decides: False) {
-        silence.Pending ->
-          the_answer(
-            bot: settle_answering_controls(answered),
-            offer:,
-            choice:,
-            action:,
-            halt:,
-            since:,
-          )
-        silence.TimedOut(wait_ms:) ->
-          socket_failure.fail(socket_failure.Silent(
-            waiting_for: "the answer to resurrection choice "
-              <> int.to_string(choice),
-            wait_ms:,
-          ))
-        silence.PlanDecides ->
+      case
+        waited_since(
+          bot: answered,
+          since:,
+          found: fn(read) { !is_dead(bot: read) || unit_came_back(bot: read) },
+          waiting_for: "the answer to resurrection choice "
+            <> int.to_string(choice),
+        )
+      {
+        Ok(read) ->
+          the_answer(bot: read, offer:, choice:, action:, halt:, since:)
+        Error(bot) ->
           Error(Stopped(
-            bot: answered,
+            bot:,
             stop: ChoiceRefused(
               choice:,
               offered: offer.choices,
-              frame_count: list.length(written),
+              frame_count: list.length(newest_read(bot:)),
             ),
           ))
       }
@@ -816,11 +844,38 @@ fn the_answer(
   }
 }
 
-/// The bot that holds no offer to answer: alive, it goes on; dead, the halt stands, from this
-/// bot, since a bot that cannot be brought back cannot go on.
-fn without_offer(bot bot: Bot, halt halt: Halt) -> Result(Bot, Halt) {
+/// Whether the newest read holds the 0x88c that brings the bot's own unit back (the dead bit
+/// clear).
+fn unit_came_back(bot bot: Bot) -> Bool {
+  list.contains(game_client.deaths_in(frames: newest_read(bot:)), #(
+    bot.own,
+    False,
+  ))
+}
+
+/// The bot that holds no offer to answer: alive, it goes on. Dead, where the silence is `Final`
+/// the halt stands, from this bot, since a bot that cannot be brought back cannot go on. Where
+/// it is `Open` the bot reads again for an offer or its unit alive (`waited_for`, which names
+/// `waiting_for` when the wait runs out): an offer is answered (`answering`), a unit alive goes
+/// on.
+fn without_offer(
+  bot bot: Bot,
+  action action: quest_plan.Action,
+  halt halt: Halt,
+  waiting_for waiting_for: String,
+) -> Result(Bot, Halt) {
   use <- bool.guard(when: !is_dead(bot:), return: Ok(bot))
-  Error(in_halt(halt:, change: fn(_) { bot }))
+  let offered_or_alive = fn(read: Bot) {
+    option.is_some(read.offer) || !is_dead(bot: read)
+  }
+  case waited_for(bot:, found: offered_or_alive, waiting_for:) {
+    Error(bot) -> Error(in_halt(halt:, change: fn(_) { bot }))
+    Ok(read) ->
+      case is_dead(bot: read) {
+        True -> answering(bot: read, action:, halt:)
+        False -> Ok(read)
+      }
+  }
 }
 
 /// What the wait for an offer's countdown came to.
@@ -943,7 +998,14 @@ fn carry_out(
       project(bot, creature:, landing: place, cast_ms:)
     quest_plan.Slay(creatures:, ..) -> slay(bot:, creatures:, kills: 1)
     quest_plan.DestroyTurret(creature:, kind:, ..) ->
-      destroy_a_turret(bot, turret: creature, kind:)
+      case bot.env.silence {
+        silence.Final -> destroy_a_turret(bot, turret: creature, kind:)
+        silence.Open(..) ->
+          Error(Stopped(
+            bot:,
+            stop: TurretFlowNotOnARealClock(creature_id: creature),
+          ))
+      }
     quest_plan.Depart(terminal:, window_base:, ..) -> {
       use bot <- result.try(depart(bot, terminal:, window_base:))
       case bot.env.sources.zone_family {
@@ -1062,6 +1124,55 @@ fn awaited(
     silence: bot.env.silence,
     elapsed_ms: silence.clock(silence: bot.env.silence) - since,
     news_decides:,
+  )
+}
+
+/// The bot after the first read that satisfies `found`, where the silence is `Open`: it reads
+/// again, answering each 0x636 the read holds, until a read does or the silence's wait, which
+/// began when the bot came here, runs out. That raises `socket_failure.Silent` for `waiting_for`:
+/// the tool's timeout, never a game verdict. Evidence is judged before time, so a read that
+/// satisfies `found` in the last moment of the wait counts. Where the silence is `Final` the
+/// bot reads nothing and the bot as it is comes back as the `Error`, for the caller's rule to
+/// decide from the absence. The caller folds the reads into the log (`heard_since`).
+fn waited_for(
+  bot bot: Bot,
+  found found: fn(Bot) -> Bool,
+  waiting_for waiting_for: String,
+) -> Result(Bot, Bot) {
+  waited_since(
+    bot:,
+    since: silence.clock(silence: bot.env.silence),
+    found:,
+    waiting_for:,
+  )
+}
+
+/// `waited_for` for a wait that began `since` milliseconds on the silence's clock: the wait
+/// that ran out is the tool's timeout.
+fn waited_since(
+  bot bot: Bot,
+  since since: Int,
+  found found: fn(Bot) -> Bool,
+  waiting_for waiting_for: String,
+) -> Result(Bot, Bot) {
+  waited_out_since(bot:, since:, found:)
+  |> fight_bot.silent_when_out(waiting_for:)
+}
+
+/// The wait of `fight_bot.waited_out` over reads that answer each 0x636, that began `since`
+/// milliseconds on the silence's clock: its end with no evidence comes back as the `Error`,
+/// for the caller that has another place to try.
+fn waited_out_since(
+  bot bot: Bot,
+  since since: Int,
+  found found: fn(Bot) -> Bool,
+) -> Result(Bot, fight_bot.Unfound(Bot)) {
+  fight_bot.waited_out(
+    state: bot,
+    silence: bot.env.silence,
+    since:,
+    read: settle_answering_controls,
+    found:,
   )
 }
 
@@ -1582,7 +1693,35 @@ fn walk_to_places(
     [] -> Error(Stopped(bot:, stop: NoUnitStands(creature_ids: creatures)))
     [place, ..rest] -> {
       let bot = move(bot, to: place)
-      case nearest(units: bot.units, from: bot.at, creatures:) {
+      let stands = fn(bot: Bot) {
+        nearest(units: bot.units, from: bot.at, creatures:)
+      }
+      // Under an open silence a place that shows no unit yet is pending until the wait ends:
+      // the unit may be created in a later read. A wait that ran out goes on to the next
+      // place, and the one at the last place is the tool's timeout. Under `Final` the next
+      // place is tried at once.
+      let bot = case stands(bot) {
+        Ok(_) -> bot
+        Error(Nil) ->
+          case
+            waited_out_since(
+              bot:,
+              since: silence.clock(silence: bot.env.silence),
+              found: fn(read) { result.is_ok(stands(read)) },
+            )
+          {
+            Ok(bot) -> bot
+            Error(fight_bot.RanOut(wait_ms:, ..)) if rest == [] ->
+              socket_failure.fail(socket_failure.Silent(
+                waiting_for: "a unit of Creature2 "
+                  <> creatures_named(creatures)
+                  <> " shown at its spawn rows",
+                wait_ms:,
+              ))
+            Error(unfound) -> unfound.state
+          }
+      }
+      case stands(bot) {
         Ok(#(unit_id, at)) -> Ok(#(bot, unit_id, at))
         Error(Nil) -> walk_to_places(bot, creatures:, places: rest)
       }
@@ -1683,20 +1822,41 @@ fn accept_from(
   let bot = took(bot:, frames: accepted.frames, have:)
   case accepted.states {
     [] ->
-      Error(Blocked(
-        bot:,
-        reason: "the accept of quest "
-          <> int.to_string(quest_id)
-          <> " gave no quest state",
-      ))
+      // Under an open silence the quest state may come in a later read, and a wait that
+      // runs out is the tool's timeout, never a block; under `Final` the accept that gave
+      // none is blocked from the absence, with no wait.
+      case
+        waited_for(
+          bot:,
+          found: fn(read) {
+            bot_frames.decoded(
+              newest_read(bot: read),
+              quest_state.message_id,
+              quest_state.decode,
+            )
+            != []
+          },
+          waiting_for: "the accept of quest " <> int.to_string(quest_id),
+        )
+      {
+        Ok(read) -> Ok(read)
+        Error(bot) ->
+          Error(Blocked(
+            bot:,
+            reason: "the accept of quest "
+              <> int.to_string(quest_id)
+              <> " gave no quest state",
+          ))
+      }
     _ -> Ok(bot)
   }
 }
 
 /// Talks to a unit of one of the creatures the objective counts, and uses it up. The talk must
 /// progress the objective in slot `objective_index` of the quest (Quest2.objective0 to
-/// objective05), else the step is blocked at once: a talk that counts for another
-/// objective leaves this one short.
+/// objective05). A talk that counts for another objective leaves this one short: under
+/// `Final` the step is blocked from the frames at hand, and under an open silence the bot
+/// waits for a progress that counts and ends with the tool's timeout when none comes.
 fn talk_for_objective(
   bot bot: Bot,
   creatures creatures: List(Int),
@@ -1713,25 +1873,53 @@ fn talk_for_objective(
     )
   let bot = took(bot:, frames: talked.frames, have:)
   let bot = spend(bot, unit_id)
-  case
-    list.any(talked.progress, fn(progress) {
+  let counts = fn(progress: List(QuestObjectiveProgress)) {
+    list.any(progress, fn(progress) {
       progress.quest_id == quest_id
       && progress.objective_index == objective_index
     })
-  {
+  }
+  let talk_words =
+    "the talk to unit "
+    <> int.to_string(unit_id)
+    <> " of Creature2 "
+    <> creatures_named(creatures)
+  case counts(talked.progress) {
     True -> Ok(bot)
+    // Under an open silence a progress that does not count for this objective is pending
+    // until the wait ends, so a later read may hold the one that does, and a wait that runs
+    // out is the tool's timeout, never a block; under `Final` the step is blocked from the
+    // frames at hand, with no wait.
     False ->
-      Error(Blocked(
-        bot:,
-        reason: "the talk to unit "
-          <> int.to_string(unit_id)
-          <> " of Creature2 "
-          <> creatures_named(creatures)
-          <> " did not progress objective slot "
-          <> int.to_string(objective_index)
-          <> " of quest "
-          <> int.to_string(quest_id),
-      ))
+      case
+        waited_for(
+          bot:,
+          found: fn(read) {
+            counts(bot_frames.decoded(
+              newest_read(bot: read),
+              quest_objective_progress.message_id,
+              quest_objective_progress.decode,
+            ))
+          },
+          waiting_for: "the progress of objective slot "
+            <> int.to_string(objective_index)
+            <> " of quest "
+            <> int.to_string(quest_id)
+            <> " after "
+            <> talk_words,
+        )
+      {
+        Ok(read) -> Ok(read)
+        Error(bot) ->
+          Error(Blocked(
+            bot:,
+            reason: talk_words
+              <> " did not progress objective slot "
+              <> int.to_string(objective_index)
+              <> " of quest "
+              <> int.to_string(quest_id),
+          ))
+      }
   }
 }
 
@@ -1844,7 +2032,14 @@ fn use_tool(
   let bot =
     Bot(..took(bot:, frames: answer.frames, have:), cast_id: bot.cast_id + 1)
     |> spend(unit_id)
-  case press_answer(frames: answer.frames, client_cast_id:) {
+  let #(bot, answered) =
+    press_answered(
+      bot:,
+      client_cast_id:,
+      waiting_for: "the confirmation or refusal of the press of tool spell "
+        <> int.to_string(spell4_id),
+    )
+  case answered {
     PressConfirmed(..) -> {
       bot.env.advance(cast_ms)
       let #(went, have) =
@@ -1861,6 +2056,32 @@ fn use_tool(
           <> " was neither confirmed with a 0x7fd nor refused with a 0x7fc",
       ))
   }
+}
+
+/// The server's answer to the press with this client cast id, from the bot's newest read, which
+/// is the press's own, and the bot that read it. Where the silence is `Open` a read that holds
+/// neither the confirmation nor the refusal is pending: the bot reads again until one does
+/// or the wait ends (`waited_for`, which names `waiting_for` then). Where it is `Final` that
+/// read is the `PressUnanswered` it is today.
+fn press_answered(
+  bot bot: Bot,
+  client_cast_id client_cast_id: Int,
+  waiting_for waiting_for: String,
+) -> #(Bot, PressAnswer) {
+  let answer_of = fn(bot: Bot) {
+    press_answer(frames: newest_read(bot:), client_cast_id:)
+  }
+  let bot = case answer_of(bot) {
+    PressUnanswered ->
+      waited_for(
+        bot:,
+        found: fn(read) { answer_of(read) != PressUnanswered },
+        waiting_for:,
+      )
+      |> result.unwrap(or: bot)
+    PressConfirmed(..) | PressRefusedWith(..) -> bot
+  }
+  #(bot, answer_of(bot))
 }
 
 /// Presses the activate spell of the nearest unit not yet pressed of any of the creatures, and
@@ -1897,7 +2118,14 @@ fn pressed(
   let bot =
     Bot(..took(bot:, frames: answer.frames, have:), cast_id: bot.cast_id + 1)
     |> spend(unit_id)
-  case press_answer(frames: answer.frames, client_cast_id:) {
+  let #(bot, answered) =
+    press_answered(
+      bot:,
+      client_cast_id:,
+      waiting_for: "the confirmation or refusal of the press on Creature2 "
+        <> int.to_string(creature),
+    )
+  case answered {
     PressConfirmed(server_cast_id:) -> Ok(#(bot, server_cast_id, creature))
     PressRefusedWith(results:) ->
       Error(Stopped(bot:, stop: refusal(bot:, client_cast_id:, results:)))
@@ -2063,6 +2291,7 @@ fn slay_since(
         target: unit_id,
         cast_id: bot.cast_id,
         seen: [],
+        silence: bot.env.silence,
       ),
       refused(bot, _),
     ),
@@ -2505,6 +2734,7 @@ fn open_and_press(
         cast_id: bot.cast_id,
         seen: [],
         presses: presses_in_the_opening,
+        silence: bot.env.silence,
       ),
       refused(bot, _),
     ),

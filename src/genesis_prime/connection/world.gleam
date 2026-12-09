@@ -129,6 +129,8 @@ fn outside_the_world(
         | option.Some(character_ask.Spending(..))
         | option.Some(character_ask.Learning(..))
         | option.Some(character_ask.Tradeskilling(..))
+        | option.Some(character_ask.Unlocking(..))
+        | option.Some(character_ask.Changing(..))
         | option.Some(character_ask.SavingAchievements(..))
         | option.Some(character_ask.Binding(..))
         | option.Some(character_ask.Informing(..))

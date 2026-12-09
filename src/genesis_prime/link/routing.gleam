@@ -9,7 +9,7 @@
 //// the frame inside 0x038C                    ─▶ route(stage, InsideWorldMessage, id)
 ////                                                 ─▶ Movement, Camp, Chat, Cast,
 ////                                                    Activation, Binding, Recall, Shortcut, UnitActivation, ItemUse, Life, Innate, LevelUp, Dash, DashPress, Sprint, LimitedActionSet, Interaction, Quest,
-////                                                    QuestTurnIn, Inventory, VendorPurchase, VendorBuyback, VendorSale, VendorSellJunk, TradeskillLearn, Info, Friendship or Dropped
+////                                                    QuestTurnIn, Inventory, VendorPurchase, VendorBuyback, VendorSale, VendorSellJunk, TradeskillLearn, Info, Friendship, PathUnlock, PathChange or Dropped
 //// a message with no row, or one not taken at the stage ─▶ Error(Nil): the rule logs it as unhandled
 //// ```
 ////
@@ -77,6 +77,8 @@ import genesis_prime/data/message/move_speed_setting
 import genesis_prime/data/message/network_report
 import genesis_prime/data/message/own_auctions_request
 import genesis_prime/data/message/own_commodity_orders_request
+import genesis_prime/data/message/path_change_request
+import genesis_prime/data/message/path_unlock_request
 import genesis_prime/data/message/play_character
 import genesis_prime/data/message/player_movement
 import genesis_prime/data/message/pre_game_activity
@@ -195,6 +197,12 @@ pub type Feature {
   /// to remove one by identity, 0x03C1, or by name, 0x03C2
   /// (genesis_prime/character/friendship/friendship).
   Friendship
+  /// The client's request to unlock a path in the path window, 0x06BD
+  /// (genesis_prime/character/path_window).
+  PathUnlock
+  /// The client's request to change the active path in the path window, 0x06B2
+  /// (genesis_prime/character/path_window).
+  PathChange
   /// A report or request taken and dropped (genesis_prime/link/dropped).
   Dropped
 }
@@ -480,6 +488,22 @@ const table = [
     LimitedActionSet,
     CharacterAfterUnit,
     [LifeFact],
+    [AtWorld],
+  ),
+  Row(
+    path_unlock_request.message_id,
+    InsideWorldMessage,
+    PathUnlock,
+    CharacterAfterUnit,
+    [LifeFact],
+    [AtWorld],
+  ),
+  Row(
+    path_change_request.message_id,
+    InsideWorldMessage,
+    PathChange,
+    CharacterAfterUnit,
+    [LifeFact, PlaceFact],
     [AtWorld],
   ),
   Row(

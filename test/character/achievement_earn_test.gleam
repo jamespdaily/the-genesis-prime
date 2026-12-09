@@ -84,27 +84,6 @@ fn earn(
   )
 }
 
-/// What a batch of events that name these subjects earns, with the same moment.
-fn earn_by(
-  tables tables: table_store.Tables,
-  held held: List(HeldAchievement),
-  subjects subjects: List(achievement_earn.Subject),
-  asker asker: Asker,
-) -> achievement_earn.Earned {
-  achievement_earn.earned_by(
-    tables:,
-    held:,
-    subjects:,
-    asker:,
-    now_filetime: achievement_support.now_filetime,
-  )
-}
-
-/// The ids of the entries that changed.
-fn changed_ids(earned earned: achievement_earn.Earned) -> List(Int) {
-  achievement_support.ids(entries: earned.changes)
-}
-
 /// The slots of every row of an Achievement type as the client builds them from the checklist
 /// rows (`BuildAchievementRecords` 0x1406431b0): a bit below 32, an objectId that is not 0 (types
 /// 5, 6, 8 and 16 are class 1; only class 5, which holds type 44, keeps objectId 0), and the first
@@ -468,7 +447,12 @@ pub fn a_row_with_no_slots_never_completes_test() -> Nil {
           achievement_support.exile(level: 50),
         ],
         fn(asker) {
-          changed_ids(earned: earn(tables: real, held: [], quest_id:, asker:))
+          achievement_support.changed_ids(earned: earn(
+            tables: real,
+            held: [],
+            quest_id:,
+            asker:,
+          ))
         },
       )
     })
@@ -527,7 +511,7 @@ pub fn a_shared_quest_ticks_only_the_askers_faction_test() -> Nil {
   ])
   let dominion = achievement_support.dominion(level: 10)
   let exile = achievement_support.exile(level: 10)
-  assert changed_ids(earned: earn(
+  assert achievement_support.changed_ids(earned: earn(
       tables:,
       held: [],
       quest_id: 900_001,
@@ -535,7 +519,7 @@ pub fn a_shared_quest_ticks_only_the_askers_faction_test() -> Nil {
     ))
     == [20_001]
     as "a Dominion character ticks the Dominion's row of a shared quest only"
-  assert changed_ids(earned: earn(
+  assert achievement_support.changed_ids(earned: earn(
       tables:,
       held: [],
       quest_id: 900_001,
@@ -546,7 +530,12 @@ pub fn a_shared_quest_ticks_only_the_askers_faction_test() -> Nil {
   use <- unitest.guard(client_tables.present())
   let real = client_tables.shared()
   let ids_for = fn(quest_id, asker) {
-    changed_ids(earned: earn(tables: real, held: [], quest_id:, asker:))
+    achievement_support.changed_ids(earned: earn(
+      tables: real,
+      held: [],
+      quest_id:,
+      asker:,
+    ))
   }
   assert ids_for(8583, dominion) == [4131] as "quest 8583 of the Dominion"
   assert ids_for(8583, exile) == [4130] as "quest 8583 of the Exile"
@@ -566,7 +555,7 @@ pub fn a_checklist_row_with_its_own_prerequisite_is_held_back_test() -> Nil {
   ])
   let dominion = achievement_support.dominion(level: 10)
   let exile = achievement_support.exile(level: 10)
-  assert changed_ids(earned: earn(
+  assert achievement_support.changed_ids(earned: earn(
       tables:,
       held: [],
       quest_id: 900_001,
@@ -577,7 +566,7 @@ pub fn a_checklist_row_with_its_own_prerequisite_is_held_back_test() -> Nil {
   assert earn(tables:, held: [], quest_id: 900_001, asker: dominion).changes
     == []
     as "a Dominion character does not, so the slot stays unset"
-  assert changed_ids(earned: earn(
+  assert achievement_support.changed_ids(earned: earn(
       tables:,
       held: [],
       quest_id: 900_002,
@@ -591,7 +580,7 @@ pub fn a_checklist_row_with_its_own_prerequisite_is_held_back_test() -> Nil {
     let asker = achievement_support.dominion(level: 20)
     quest.Asker(..asker, player: prerequisite.Player(..asker.player, race_id:))
   }
-  assert changed_ids(earned: earn(
+  assert achievement_support.changed_ids(earned: earn(
       tables: real,
       held: [],
       quest_id: 6780,
@@ -600,7 +589,7 @@ pub fn a_checklist_row_with_its_own_prerequisite_is_held_back_test() -> Nil {
     |> list.contains(3509)
     as "row 4341 names Prerequisite 20289 (race 1 of the Dominion), so a Dominion human ticks achievement 3509 with quest 6780"
   assert !list.contains(
-    changed_ids(earned: earn(
+    achievement_support.changed_ids(earned: earn(
       tables: real,
       held: [],
       quest_id: 6780,
@@ -734,7 +723,8 @@ fn last_slot_earns(
   let asker = asker_of_row(row:)
   let earned = case subject(last) {
     achievement_earn.Quest(quest_id:) -> earn(tables:, held:, quest_id:, asker:)
-    creature -> earn_by(tables:, held:, subjects: [creature], asker:)
+    creature ->
+      achievement_support.earn_by(tables:, held:, subjects: [creature], asker:)
   }
   earned.changes
   |> list.find(fn(change) { change.achievement_id == row.id })
@@ -764,7 +754,7 @@ pub fn an_achievement_on_prerequisite_6232_never_ticks_for_a_player_level_test()
     })
   list.each(askers, fn(asker) {
     let earned = earn(tables:, held: [], quest_id: 900_001, asker:)
-    assert changed_ids(earned:) == [20_002]
+    assert achievement_support.changed_ids(earned:) == [20_002]
       as "the row of the same slots with no prerequisite ticks, and the row on Prerequisite 6232 (a level below 1) never does"
     assert earned.unread == [] as "a level condition is read, not unreadable"
   })
@@ -778,7 +768,12 @@ pub fn an_achievement_on_prerequisite_6232_never_ticks_for_a_player_level_test()
     list.each(objects_of(slots:, achievement_id:), fn(quest_id) {
       list.each(askers, fn(asker) {
         assert !list.contains(
-          changed_ids(earned: earn(tables: real, held: [], quest_id:, asker:)),
+          achievement_support.changed_ids(earned: earn(
+            tables: real,
+            held: [],
+            quest_id:,
+            asker:,
+          )),
           achievement_id,
         )
           as "no quest ticks it for a player of level 1, 25 or 50"
@@ -791,7 +786,7 @@ pub fn a_prerequisite_id_server_alone_gates_the_row_test() -> Nil {
   use <- owned_test.run(60_000)
   let exile = achievement_support.exile(level: 10)
   let tables = fixture_tables.shared()
-  assert changed_ids(earned: earn(
+  assert achievement_support.changed_ids(earned: earn(
       tables:,
       held: [],
       quest_id: 5040,
@@ -812,7 +807,7 @@ pub fn an_unreadable_prerequisite_ticks_nothing_and_is_reported_not_unmet_test()
   use <- owned_test.run(60_000)
   let exile = achievement_support.exile(level: 10)
   let tables = fixture_tables.shared()
-  assert changed_ids(earned: earn(
+  assert achievement_support.changed_ids(earned: earn(
       tables:,
       held: [],
       quest_id: 5040,
@@ -889,7 +884,7 @@ pub fn an_earned_bit_is_kept_when_a_gate_later_fails_test() -> Nil {
     as "a later quest whose gate fails changes nothing: the held entry is not cleared, and no change removes it"
   assert held == [achievement_support.ticked(id: 20_001, word_a: 1)]
     as "the held entry keeps its bit"
-  assert changed_ids(earned: earn(
+  assert achievement_support.changed_ids(earned: earn(
       tables:,
       held:,
       quest_id: 900_002,
@@ -918,15 +913,6 @@ const ranged = 11_950
 
 /// A number no Creature2 row holds.
 const no_creature = 990_001
-
-/// The rows of the client's Achievement table of this type, in id order.
-fn rows_of_type(
-  tables tables: table_store.Tables,
-  type_id type_id: Int,
-) -> List(achievement.Achievement) {
-  achievement.all(tables)
-  |> list.filter(fn(row) { row.achievement_type_id == type_id })
-}
 
 /// Whether a Prerequisite that the row names, in either column, holds a condition of one of
 /// these types in its three condition columns.
@@ -969,7 +955,10 @@ fn on_prerequisite(
 fn unrestricted_rows(
   tables tables: table_store.Tables,
 ) -> List(achievement.Achievement) {
-  rows_of_type(tables:, type_id: achievement_support.creature_checklist_type)
+  achievement_support.rows_of_type(
+    tables:,
+    type_id: achievement_support.creature_checklist_type,
+  )
   |> list.filter(fn(row) {
     achievement_book.is_listed(row:)
     && row.prerequisite_id == 0
@@ -984,7 +973,7 @@ fn batch_of_row(
   row row: achievement.Achievement,
   asker asker: Asker,
 ) -> achievement_earn.Earned {
-  earn_by(
+  achievement_support.earn_by(
     tables:,
     held: [],
     subjects: list.map(
@@ -1108,7 +1097,7 @@ pub fn type_5_needed_is_the_named_slot_count_test() -> Nil {
     as "a row with no slot needs none"
   use <- unitest.guard(client_tables.present())
   let real = client_tables.shared()
-  let rows = rows_of_type(tables: real, type_id: 5)
+  let rows = achievement_support.rows_of_type(tables: real, type_id: 5)
   let slots = client_slots(tables: real, type_id: 5)
   assert list.length(rows) == 135 as "the client's table has 135 type 5 rows"
   assert list.length(slots) == 539 as "they name 539 slots"
@@ -1215,7 +1204,7 @@ pub fn a_type_5_row_of_object_0_does_not_take_its_bit_test() -> Nil {
   use tables <- fixture_tables.on_rows(rows:, reaching: [])
   assert achievement_earn.needed(tables:, achievement_id: 20_001) == 2
     as "the objectId 0 row is dropped, so the row on bit 0 that names a creature and the row on bit 1 both name one"
-  assert earn_by(
+  assert achievement_support.earn_by(
       tables:,
       held: [],
       subjects: [achievement_earn.Creature(beast)],
@@ -1285,7 +1274,7 @@ pub fn a_creature_id_equal_to_a_quest_id_ticks_only_its_own_kind_test() -> Nil {
     achievement_support.listing(id: 20_002, quests: [beast, 900_002]),
   ])
   let asker = achievement_support.exile(level: 10)
-  assert earn_by(
+  assert achievement_support.earn_by(
       tables:,
       held: [],
       subjects: [achievement_earn.Creature(beast)],
@@ -1293,7 +1282,7 @@ pub fn a_creature_id_equal_to_a_quest_id_ticks_only_its_own_kind_test() -> Nil {
     ).changes
     == [achievement_support.ticked(id: 20_001, word_a: 1)]
     as "the creature ticks the type 5 slot of the number, not the type 6 slot"
-  assert earn_by(
+  assert achievement_support.earn_by(
       tables:,
       held: [],
       subjects: [achievement_earn.Quest(beast)],
@@ -1304,7 +1293,7 @@ pub fn a_creature_id_equal_to_a_quest_id_ticks_only_its_own_kind_test() -> Nil {
   assert earn(tables:, held: [], quest_id: beast, asker:).changes
     == [achievement_support.ticked(id: 20_002, word_a: 1)]
     as "the quest entry point reads the same"
-  assert changed_ids(earned: earn_by(
+  assert achievement_support.changed_ids(earned: achievement_support.earn_by(
       tables:,
       held: [],
       subjects: [
@@ -1315,7 +1304,7 @@ pub fn a_creature_id_equal_to_a_quest_id_ticks_only_its_own_kind_test() -> Nil {
     ))
     == [20_001, 20_002]
     as "both in one batch tick both"
-  assert earn_by(
+  assert achievement_support.earn_by(
       tables:,
       held: [],
       subjects: [
@@ -1350,7 +1339,7 @@ pub fn a_creature_ticks_every_type_5_slot_naming_it_test() -> Nil {
   ])
   let asker = achievement_support.exile(level: 10)
   let by = fn(creature_id) {
-    earn_by(
+    achievement_support.earn_by(
       tables:,
       held: [],
       subjects: [achievement_earn.Creature(creature_id)],
@@ -1377,6 +1366,16 @@ pub fn a_creature_ticks_every_type_5_slot_naming_it_test() -> Nil {
   assert by(bruiser).unread == [] as "nothing was unreadable"
   use <- unitest.guard(client_tables.present())
   let real = client_tables.shared()
+  // A kill of a creature that a type 1 row of one kill names also completes that row, which is
+  // no slot of the creature: 67 creatures are named by both a type 5 slot and such a row.
+  let one_kill_rows =
+    list.filter(
+      achievement_support.rows_of_type(
+        tables: real,
+        type_id: achievement_support.kill_counter_type,
+      ),
+      fn(row) { row.value <= 1 },
+    )
   let ticked =
     list.flat_map(
       achievement_earn.indexed(tables: real, kind: achievement_earn.Creature),
@@ -1388,23 +1387,31 @@ pub fn a_creature_ticks_every_type_5_slot_naming_it_test() -> Nil {
           ],
           fn(asker) {
             let ids =
-              changed_ids(earned: earn_by(
-                tables: real,
-                held: [],
-                subjects: [achievement_earn.Creature(creature_id)],
-                asker:,
-              ))
+              achievement_support.changed_ids(
+                earned: achievement_support.earn_by(
+                  tables: real,
+                  held: [],
+                  subjects: [achievement_earn.Creature(creature_id)],
+                  asker:,
+                ),
+              )
             assert ids == list.unique(list.sort(ids, int.compare))
               as "each achievement is emitted once, in ascending id"
             list.each(ids, fn(achievement_id) {
-              assert list.any(
-                achievement_earn.slots_of(
-                  tables: real,
-                  subject: achievement_earn.Creature(creature_id),
-                ),
-                fn(slot) { slot.achievement_id == achievement_id },
-              )
-                as "and a slot of it names the creature"
+              let in_a_slot =
+                list.any(
+                  achievement_earn.slots_of(
+                    tables: real,
+                    subject: achievement_earn.Creature(creature_id),
+                  ),
+                  fn(slot) { slot.achievement_id == achievement_id },
+                )
+              let in_a_counter =
+                list.any(one_kill_rows, fn(row) {
+                  row.id == achievement_id && row.object_id == creature_id
+                })
+              assert in_a_slot || in_a_counter
+                as "and a slot of it names the creature, or a type 1 row of one kill does"
             })
             ids
           },
@@ -1420,7 +1427,7 @@ pub fn a_creature_in_no_slot_changes_nothing_test() -> Nil {
     achievement_support.creature_listing(id: 20_001, creatures: [beast, dagun]),
   ])
   let asker = achievement_support.exile(level: 10)
-  assert earn_by(
+  assert achievement_support.earn_by(
       tables:,
       held: [],
       subjects: [achievement_earn.Creature(beast)],
@@ -1429,7 +1436,7 @@ pub fn a_creature_in_no_slot_changes_nothing_test() -> Nil {
     == [achievement_support.ticked(id: 20_001, word_a: 1)]
     as "a creature the row names ticks it, so the table does read"
   let none =
-    earn_by(
+    achievement_support.earn_by(
       tables:,
       held: [],
       subjects: [
@@ -1441,28 +1448,38 @@ pub fn a_creature_in_no_slot_changes_nothing_test() -> Nil {
     )
   assert none.changes == [] as "creatures no slot names change nothing"
   assert none.unread == [] as "and report nothing"
-  let empty = earn_by(tables:, held: [], subjects: [], asker:)
+  let empty =
+    achievement_support.earn_by(tables:, held: [], subjects: [], asker:)
   assert empty.changes == [] as "an empty batch changes nothing"
   assert empty.unread == [] as "and reports nothing"
   use <- unitest.guard(client_tables.present())
   let real = client_tables.shared()
-  let named =
-    achievement_earn.indexed(tables: real, kind: achievement_earn.Creature)
   let outside =
     creature2.all(real)
-    |> list.filter(fn(row) { !list.contains(named, row.id) })
+    |> list.filter(fn(row) {
+      !achievement_earn.names(
+        tables: real,
+        subject: achievement_earn.Creature(row.id),
+      )
+    })
     |> list.take(50)
   assert list.length(outside) == 50
-    as "the client's Creature2 table holds creatures that no slot names"
+    as "the client's Creature2 table holds creatures that no slot or counter names"
   let subjects =
     list.map(outside, fn(row) { achievement_earn.Creature(row.id) })
   let dominion = achievement_support.dominion(level: 50)
-  let for_none = earn_by(tables: real, held: [], subjects:, asker: dominion)
+  let for_none =
+    achievement_support.earn_by(
+      tables: real,
+      held: [],
+      subjects:,
+      asker: dominion,
+    )
   assert for_none.changes == [] as "none of them changes anything"
   assert for_none.unread == [] as "or is reported"
   let slots = client_slots(tables: real, type_id: 5)
   let assert [row, ..] = unrestricted_rows(tables: real)
-  assert changed_ids(earned: batch_of_row(
+  assert achievement_support.changed_ids(earned: batch_of_row(
       tables: real,
       slots:,
       row:,
@@ -1482,7 +1499,7 @@ pub fn the_last_creature_completes_the_entry_with_the_given_filetime_test() -> N
     ]),
   ])
   let asker = achievement_support.exile(level: 10)
-  assert earn_by(
+  assert achievement_support.earn_by(
       tables:,
       held: [],
       subjects: [achievement_earn.Creature(bot)],
@@ -1491,7 +1508,7 @@ pub fn the_last_creature_completes_the_entry_with_the_given_filetime_test() -> N
     == [achievement_support.ticked(id: 20_001, word_a: 4)]
     as "the first creature of three does not complete it: the time stays 0"
   let held = [achievement_support.ticked(id: 20_001, word_a: 3)]
-  assert earn_by(
+  assert achievement_support.earn_by(
       tables:,
       held:,
       subjects: [achievement_earn.Creature(bot)],
@@ -1543,7 +1560,7 @@ pub fn a_set_slot_or_a_complete_entry_changes_nothing_test() -> Nil {
   ])
   let asker = achievement_support.exile(level: 10)
   let by = fn(held, creature_id) {
-    earn_by(
+    achievement_support.earn_by(
       tables:,
       held:,
       subjects: [achievement_earn.Creature(creature_id)],
@@ -1581,7 +1598,7 @@ pub fn a_set_slot_or_a_complete_entry_changes_nothing_test() -> Nil {
     let creatures = objects_of(slots:, achievement_id: row.id)
     let all_bits = set_bits(count: list.length(creatures))
     let subjects = list.map(creatures, achievement_earn.Creature)
-    assert changed_ids(earned: earn_by(
+    assert achievement_support.changed_ids(earned: achievement_support.earn_by(
         tables: real,
         held: [],
         subjects:,
@@ -1590,7 +1607,7 @@ pub fn a_set_slot_or_a_complete_entry_changes_nothing_test() -> Nil {
       |> list.contains(row.id)
       as "the creatures of the row tick it when it is not held"
     assert !list.contains(
-      changed_ids(earned: earn_by(
+      achievement_support.changed_ids(earned: achievement_support.earn_by(
         tables: real,
         held: [achievement_support.completed(id: row.id, word_a: all_bits)],
         subjects:,
@@ -1600,7 +1617,7 @@ pub fn a_set_slot_or_a_complete_entry_changes_nothing_test() -> Nil {
     )
       as "and nothing once it is complete"
     assert !list.contains(
-      changed_ids(earned: earn_by(
+      achievement_support.changed_ids(earned: achievement_support.earn_by(
         tables: real,
         held: [achievement_support.ticked(id: row.id, word_a: all_bits)],
         subjects:,
@@ -1626,7 +1643,7 @@ pub fn a_type_5_guild_row_is_refused_test() -> Nil {
   ])
   let asker = achievement_support.exile(level: 10)
   let by_beast =
-    earn_by(
+    achievement_support.earn_by(
       tables:,
       held: [],
       subjects: [achievement_earn.Creature(beast)],
@@ -1637,7 +1654,7 @@ pub fn a_type_5_guild_row_is_refused_test() -> Nil {
     as "a creature in a guild row and an ordinary one ticks the ordinary one only"
   assert by_beast.unread == [] as "a guild row is refused, not unreadable"
   let by_dagun =
-    earn_by(
+    achievement_support.earn_by(
       tables:,
       held: [],
       subjects: [achievement_earn.Creature(dagun)],
@@ -1650,7 +1667,7 @@ pub fn a_type_5_guild_row_is_refused_test() -> Nil {
   let real = client_tables.shared()
   let slots = client_slots(tables: real, type_id: 5)
   let guild =
-    rows_of_type(tables: real, type_id: 5)
+    achievement_support.rows_of_type(tables: real, type_id: 5)
     |> list.filter(fn(row) { !achievement_book.is_listed(row:) })
   assert list.length(guild) == 28
     as "the client's table has 28 type 5 guild rows"
@@ -1661,7 +1678,7 @@ pub fn a_type_5_guild_row_is_refused_test() -> Nil {
   list.each(guild, fn(row) {
     list.each(askers, fn(asker) {
       let earned = batch_of_row(tables: real, slots:, row:, asker:)
-      assert !list.contains(changed_ids(earned:), row.id)
+      assert !list.contains(achievement_support.changed_ids(earned:), row.id)
         as "no creature of a guild row ticks it"
       assert list.all(earned.unread, fn(unread) {
         unread.achievement_id != row.id
@@ -1670,7 +1687,7 @@ pub fn a_type_5_guild_row_is_refused_test() -> Nil {
     })
   })
   let assert [open, ..] = unrestricted_rows(tables: real)
-  assert changed_ids(earned: batch_of_row(
+  assert achievement_support.changed_ids(earned: batch_of_row(
       tables: real,
       slots:,
       row: open,
@@ -1701,13 +1718,13 @@ pub fn a_row_on_prerequisite_6232_never_ticks_test() -> Nil {
     })
   list.each(askers, fn(asker) {
     let earned =
-      earn_by(
+      achievement_support.earn_by(
         tables:,
         held: [],
         subjects: [achievement_earn.Creature(beast)],
         asker:,
       )
-    assert changed_ids(earned:) == [20_002]
+    assert achievement_support.changed_ids(earned:) == [20_002]
       as "the row of the same slots with no prerequisite ticks, and the row on Prerequisite 6232 (a level below 1) never does"
     assert earned.unread == [] as "a level condition is read, not unreadable"
   })
@@ -1715,7 +1732,7 @@ pub fn a_row_on_prerequisite_6232_never_ticks_test() -> Nil {
   let real = client_tables.shared()
   let slots = client_slots(tables: real, type_id: 5)
   let on_6232 =
-    rows_of_type(tables: real, type_id: 5)
+    achievement_support.rows_of_type(tables: real, type_id: 5)
     |> list.filter(fn(row) {
       achievement_book.is_listed(row:)
       && on_prerequisite(row:, prerequisite_id: 6232)
@@ -1725,7 +1742,7 @@ pub fn a_row_on_prerequisite_6232_never_ticks_test() -> Nil {
   list.each(on_6232, fn(row) {
     list.each(askers, fn(asker) {
       let earned = batch_of_row(tables: real, slots:, row:, asker:)
-      assert !list.contains(changed_ids(earned:), row.id)
+      assert !list.contains(achievement_support.changed_ids(earned:), row.id)
         as "no creature ticks it for a player of level 1, 25 or 50"
       assert list.all(earned.unread, fn(unread) {
         unread.achievement_id != row.id
@@ -1734,7 +1751,7 @@ pub fn a_row_on_prerequisite_6232_never_ticks_test() -> Nil {
     })
   })
   let assert [open, ..] = unrestricted_rows(tables: real)
-  assert changed_ids(earned: batch_of_row(
+  assert achievement_support.changed_ids(earned: batch_of_row(
       tables: real,
       slots:,
       row: open,
@@ -1774,7 +1791,7 @@ pub fn a_row_behind_an_unread_prerequisite_type_ticks_only_where_an_other_condit
     ])
   use tables <- fixture_tables.on_rows(rows:, reaching: [])
   let earned =
-    earn_by(
+    achievement_support.earn_by(
       tables:,
       held: [],
       subjects: [achievement_earn.Creature(beast)],
@@ -1806,7 +1823,7 @@ pub fn a_row_behind_an_unread_prerequisite_type_ticks_only_where_an_other_condit
   let real = client_tables.shared()
   let slots = client_slots(tables: real, type_id: 5)
   let behind_unread =
-    rows_of_type(tables: real, type_id: 5)
+    achievement_support.rows_of_type(tables: real, type_id: 5)
     |> list.filter(fn(row) {
       achievement_book.is_listed(row:)
       && behind(tables: real, row:, types: [193, 290])
@@ -1823,7 +1840,7 @@ pub fn a_row_behind_an_unread_prerequisite_type_ticks_only_where_an_other_condit
   let asker = achievement_support.exile(level: 10)
   list.each(behind_unread, fn(row) {
     let earned = batch_of_row(tables: real, slots:, row:, asker:)
-    assert !list.contains(changed_ids(earned:), row.id)
+    assert !list.contains(achievement_support.changed_ids(earned:), row.id)
       as "no creature of it ticks it at level 10"
     assert list.any(earned.unread, fn(unread) {
       unread.achievement_id == row.id
@@ -1845,7 +1862,12 @@ pub fn a_row_behind_an_unread_prerequisite_type_ticks_only_where_an_other_condit
         ],
         fn(asker) {
           list.contains(
-            changed_ids(earned: batch_of_row(tables: real, slots:, row:, asker:)),
+            achievement_support.changed_ids(earned: batch_of_row(
+              tables: real,
+              slots:,
+              row:,
+              asker:,
+            )),
             row.id,
           )
         },
@@ -1875,7 +1897,7 @@ pub fn a_row_behind_an_unread_prerequisite_type_ticks_only_where_an_other_condit
         row:,
         asker: achievement_support.exile(level: 20),
       )
-    assert list.contains(changed_ids(earned:), row.id)
+    assert list.contains(achievement_support.changed_ids(earned:), row.id)
       as "inside the window the other condition holds, so the row ticks"
     assert list.all(earned.unread, fn(unread) {
       unread.achievement_id != row.id
@@ -1905,7 +1927,7 @@ pub fn a_faction_row_ticks_only_the_askers_faction_test() -> Nil {
     ),
   ])
   let by_beast = fn(asker) {
-    earn_by(
+    achievement_support.earn_by(
       tables:,
       held: [],
       subjects: [achievement_earn.Creature(beast)],
@@ -1913,19 +1935,19 @@ pub fn a_faction_row_ticks_only_the_askers_faction_test() -> Nil {
     )
   }
   let dominion = by_beast(achievement_support.dominion(level: 10))
-  assert changed_ids(earned: dominion) == [20_001]
+  assert achievement_support.changed_ids(earned: dominion) == [20_001]
     as "a Dominion character ticks the Dominion's row of a shared creature only"
   assert dominion.unread == []
     as "the Exile's row is not met, which is not reported"
   let exile = by_beast(achievement_support.exile(level: 10))
-  assert changed_ids(earned: exile) == [20_002]
+  assert achievement_support.changed_ids(earned: exile) == [20_002]
     as "an Exile ticks the Exile's row only"
   assert exile.unread == [] as "and the Dominion's row is not reported"
   use <- unitest.guard(client_tables.present())
   let real = client_tables.shared()
   let slots = client_slots(tables: real, type_id: 5)
   let on_faction = fn(prerequisite_id) {
-    rows_of_type(tables: real, type_id: 5)
+    achievement_support.rows_of_type(tables: real, type_id: 5)
     |> list.filter(fn(row) {
       achievement_book.is_listed(row:)
       && row.prerequisite_id == prerequisite_id
@@ -1939,7 +1961,12 @@ pub fn a_faction_row_ticks_only_the_askers_faction_test() -> Nil {
   assert list.length(exile_rows) == 8 as "and 8 ask for the Exile"
   let ids_of = fn(rows, asker) {
     list.flat_map(rows, fn(row) {
-      changed_ids(earned: batch_of_row(tables: real, slots:, row:, asker:))
+      achievement_support.changed_ids(earned: batch_of_row(
+        tables: real,
+        slots:,
+        row:,
+        asker:,
+      ))
       |> list.filter(fn(id) { id == row.id })
     })
   }
@@ -1974,7 +2001,7 @@ pub fn a_batch_folds_into_one_change_per_achievement_test() -> Nil {
   ])
   let asker = achievement_support.exile(level: 10)
   let two =
-    earn_by(
+    achievement_support.earn_by(
       tables:,
       held: [],
       subjects: [
@@ -1991,7 +2018,7 @@ pub fn a_batch_folds_into_one_change_per_achievement_test() -> Nil {
     as "two creatures on one achievement give one change with both bits"
   assert two.unread == [] as "nothing was unreadable"
   let mixed =
-    earn_by(
+    achievement_support.earn_by(
       tables:,
       held: [],
       subjects: [
@@ -2010,7 +2037,7 @@ pub fn a_batch_folds_into_one_change_per_achievement_test() -> Nil {
       achievement_support.ticked(id: 20_004, word_a: 2),
     ]
     as "a batch of a quest and creatures, one a repeat, gives one change per achievement in ascending id, whatever the order of the subjects"
-  assert earn_by(
+  assert achievement_support.earn_by(
       tables:,
       held: [],
       subjects: [achievement_earn.Quest(900_001)],
@@ -2018,7 +2045,7 @@ pub fn a_batch_folds_into_one_change_per_achievement_test() -> Nil {
     )
     == earn(tables:, held: [], quest_id: 900_001, asker:)
     as "a batch of one quest equals the quest's own result"
-  assert earn_by(
+  assert achievement_support.earn_by(
       tables:,
       held: [],
       subjects: [achievement_earn.Creature(bot)],
@@ -2038,13 +2065,13 @@ pub fn a_batch_folds_into_one_change_per_achievement_test() -> Nil {
     |> list.reverse
     |> list.map(achievement_earn.Creature)
   let earned =
-    earn_by(
+    achievement_support.earn_by(
       tables: real,
       held: [],
       subjects:,
       asker: achievement_support.dominion(level: 50),
     )
-  let ids = changed_ids(earned:)
+  let ids = achievement_support.changed_ids(earned:)
   assert ids == list.unique(list.sort(ids, int.compare))
     as "the batch of every creature of 42 rows gives one change per achievement, in ascending id"
   list.each(rows, fn(row) {
@@ -2087,13 +2114,18 @@ pub fn a_batch_gate_reads_the_entries_held_before_the_batch_test() -> Nil {
     achievement_earn.Creature(dagun),
   ]
   let before =
-    earn_by(tables:, held: [], subjects: both, asker: asker_holding([]))
+    achievement_support.earn_by(
+      tables:,
+      held: [],
+      subjects: both,
+      asker: asker_holding([]),
+    )
   assert before.changes
     == [achievement_support.completed(id: 20_001, word_a: 1)]
     as "the first creature completes 20001, and the second's row, which asks for 20001 complete, does not tick in the same batch"
   assert before.unread == [] as "the unmet condition is not reported"
   let after =
-    earn_by(
+    achievement_support.earn_by(
       tables:,
       held: before.changes,
       subjects: [achievement_earn.Creature(dagun)],
@@ -2102,7 +2134,7 @@ pub fn a_batch_gate_reads_the_entries_held_before_the_batch_test() -> Nil {
   assert after.changes == [achievement_support.completed(id: 20_002, word_a: 1)]
     as "the next batch, which holds 20001 complete, ticks the second row"
   let reversed =
-    earn_by(
+    achievement_support.earn_by(
       tables:,
       held: [],
       subjects: list.reverse(both),
@@ -2374,7 +2406,7 @@ pub fn a_kill_never_ticks_a_type_16_slot_and_a_use_never_ticks_a_type_5_slot_tes
     achievement_support.use_listing(id: 20_002, creatures: [beast, dagun]),
   ])
   let asker = achievement_support.exile(level: 10)
-  assert earn_by(
+  assert achievement_support.earn_by(
       tables:,
       held: [],
       subjects: [achievement_earn.Creature(beast)],
@@ -2382,7 +2414,7 @@ pub fn a_kill_never_ticks_a_type_16_slot_and_a_use_never_ticks_a_type_5_slot_tes
     ).changes
     == [achievement_support.ticked(id: 20_001, word_a: 1)]
     as "a kill of the creature ticks the type 5 slot and not the type 16 slot"
-  assert earn_by(
+  assert achievement_support.earn_by(
       tables:,
       held: [],
       subjects: [achievement_earn.UsedCreature(beast)],
@@ -2390,7 +2422,7 @@ pub fn a_kill_never_ticks_a_type_16_slot_and_a_use_never_ticks_a_type_5_slot_tes
     ).changes
     == [achievement_support.ticked(id: 20_002, word_a: 1)]
     as "a use of the creature ticks the type 16 slot and not the type 5 slot"
-  assert changed_ids(earned: earn_by(
+  assert achievement_support.changed_ids(earned: achievement_support.earn_by(
       tables:,
       held: [],
       subjects: [
@@ -2438,7 +2470,7 @@ pub fn a_type_8_or_16_row_ticks_only_for_the_faction_its_prerequisite_names_and_
     let dominion = achievement_support.dominion(level:)
     let exile = achievement_support.exile(level:)
     let used = fn(asker) {
-      earn_by(
+      achievement_support.earn_by(
         tables:,
         held: [],
         subjects: [achievement_earn.UsedCreature(beast)],
@@ -2446,24 +2478,41 @@ pub fn a_type_8_or_16_row_ticks_only_for_the_faction_its_prerequisite_names_and_
       )
     }
     let entered = fn(subject, asker) {
-      earn_by(tables:, held: [], subjects: [subject], asker:)
+      achievement_support.earn_by(
+        tables:,
+        held: [],
+        subjects: [subject],
+        asker:,
+      )
     }
-    assert changed_ids(earned: used(dominion)) == [20_002]
+    assert achievement_support.changed_ids(earned: used(dominion)) == [20_002]
       as "a Dominion character ticks the Dominion's type 16 row and neither the Exile's nor the one on 6232"
-    assert changed_ids(earned: used(exile)) == [20_003]
+    assert achievement_support.changed_ids(earned: used(exile)) == [20_003]
       as "an Exile ticks the Exile's type 16 row only"
     assert used(dominion).unread == [] && used(exile).unread == []
       as "a faction or level condition is read, not unreadable"
-    assert changed_ids(earned: entered(achievement_earn.Zone(1321), dominion))
+    assert achievement_support.changed_ids(earned: entered(
+        achievement_earn.Zone(1321),
+        dominion,
+      ))
       == [1386]
       as "a Dominion character ticks the Dominion's type 8 row of the zone"
-    assert changed_ids(earned: entered(achievement_earn.Zone(1321), exile))
+    assert achievement_support.changed_ids(earned: entered(
+        achievement_earn.Zone(1321),
+        exile,
+      ))
       == [20_005]
       as "an Exile ticks the Exile's type 8 row of the zone"
-    assert changed_ids(earned: entered(achievement_earn.Zone(1348), dominion))
+    assert achievement_support.changed_ids(earned: entered(
+        achievement_earn.Zone(1348),
+        dominion,
+      ))
       == []
       as "the zone of a row on 6232 and of a row for the Exile ticks nothing for a Dominion character"
-    assert changed_ids(earned: entered(achievement_earn.Zone(1348), exile))
+    assert achievement_support.changed_ids(earned: entered(
+        achievement_earn.Zone(1348),
+        exile,
+      ))
       == [20_005]
       as "and for an Exile only the row that is not on 6232"
   })
@@ -2481,7 +2530,7 @@ pub fn a_type_8_or_16_row_ticks_only_for_the_faction_its_prerequisite_names_and_
       fn(asker) {
         let one_by_one =
           list.map(of_2618, fn(creature_id) {
-            earn_by(
+            achievement_support.earn_by(
               tables: real,
               held: [],
               subjects: [achievement_earn.UsedCreature(creature_id)],
@@ -2489,14 +2538,14 @@ pub fn a_type_8_or_16_row_ticks_only_for_the_faction_its_prerequisite_names_and_
             )
           })
         let together =
-          earn_by(
+          achievement_support.earn_by(
             tables: real,
             held: [],
             subjects: list.map(of_2618, achievement_earn.UsedCreature),
             asker:,
           )
         list.each([together, ..one_by_one], fn(earned) {
-          assert !list.contains(changed_ids(earned:), 2618)
+          assert !list.contains(achievement_support.changed_ids(earned:), 2618)
             as "no use of its creatures ticks Achievement 2618, whose prerequisite is 6232"
           assert list.all(earned.unread, fn(unread) {
             unread.achievement_id != 2618
@@ -2509,27 +2558,30 @@ pub fn a_type_8_or_16_row_ticks_only_for_the_faction_its_prerequisite_names_and_
   let dominion = achievement_support.dominion(level: 20)
   let exile = achievement_support.exile(level: 20)
   let zone_1321 = fn(asker) {
-    earn_by(
+    achievement_support.earn_by(
       tables: real,
       held: [],
       subjects: [achievement_earn.Zone(1321)],
       asker:,
     )
   }
-  assert changed_ids(earned: zone_1321(dominion)) == [1386]
+  assert achievement_support.changed_ids(earned: zone_1321(dominion)) == [1386]
     as "zone 1321 ticks Achievement 1386 for a Dominion character"
-  assert changed_ids(earned: zone_1321(exile)) == [] as "and not for an Exile"
+  assert achievement_support.changed_ids(earned: zone_1321(exile)) == []
+    as "and not for an Exile"
   let creature_35_455 = fn(asker) {
-    earn_by(
+    achievement_support.earn_by(
       tables: real,
       held: [],
       subjects: [achievement_earn.UsedCreature(35_455)],
       asker:,
     )
   }
-  assert changed_ids(earned: creature_35_455(exile)) == [2441]
+  assert achievement_support.changed_ids(earned: creature_35_455(exile))
+    == [2441]
     as "creature 35455 ticks Achievement 2441 for an Exile"
-  assert changed_ids(earned: creature_35_455(dominion)) == []
+  assert achievement_support.changed_ids(earned: creature_35_455(dominion))
+    == []
     as "and not for a Dominion character"
 }
 
@@ -2566,7 +2618,7 @@ fn learned(
   schematics schematics: List(Int),
   asker asker: Asker,
 ) -> achievement_earn.Earned {
-  earn_by(
+  achievement_support.earn_by(
     tables:,
     held: [],
     subjects: list.map(schematics, achievement_earn.Schematic),
@@ -2643,14 +2695,14 @@ pub fn a_type_44_slot_names_a_tradeskill_schematic_and_types_5_and_6_are_unchang
     ]
     as "and a type 6 row"
   let asker = achievement_support.exile(level: 10)
-  assert changed_ids(earned: learned(
+  assert achievement_support.changed_ids(earned: learned(
       tables:,
       schematics: [named_recipe],
       asker:,
     ))
     == [20_001]
     as "learning the schematic ticks the type 44 row alone"
-  assert changed_ids(earned: earn_by(
+  assert achievement_support.changed_ids(earned: achievement_support.earn_by(
       tables:,
       held: [],
       subjects: [achievement_earn.Creature(named_recipe)],
@@ -2778,7 +2830,7 @@ pub fn the_real_tables_hold_161_type_44_rows_and_56_of_them_count_a_slot_test() 
   use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let real = client_tables.shared()
-  let rows = rows_of_type(tables: real, type_id: 44)
+  let rows = achievement_support.rows_of_type(tables: real, type_id: 44)
   let slots = client_slots(tables: real, type_id: 44)
   let named = named_by_a_row(tables: real, type_id: 44, slots:)
   assert list.length(rows) == 161 as "the client's table has 161 type 44 rows"

@@ -38,6 +38,8 @@ import genesis_prime/data/message/item_delete.{ItemDelete}
 import genesis_prime/data/message/item_move.{ItemMove}
 import genesis_prime/data/message/item_place.{ItemPlace}
 import genesis_prime/data/message/item_split.{ItemSplit}
+import genesis_prime/data/message/path_change_request.{PathChangeRequest}
+import genesis_prime/data/message/path_unlock_request.{PathUnlockRequest}
 import genesis_prime/data/message/quest_abandon.{QuestAbandon}
 import genesis_prime/data/message/quest_accept.{QuestAccept}
 import genesis_prime/data/message/quest_ignore.{QuestIgnore}
@@ -121,6 +123,8 @@ fn rows() -> List(Row) {
     )
   let remove_by_name =
     FriendshipRemoveByName(name: "Ab Cd", realm_name: "", friendship_type: 1)
+  let unlock = PathUnlockRequest(path: 2)
+  let change = PathChangeRequest(path: 3, pays_to_skip_cooldown: 1)
   [
     Row(
       0x01C3,
@@ -330,20 +334,34 @@ fn rows() -> List(Row) {
     Row(
       0x03C1,
       bit_stream.must(remove_by_identity, friendship_remove_by_identity.encode),
-      character.Friendship(
-        asked: friendship.RemoveByIdentity(message: remove_by_identity),
-      ),
+      character.Friendship(asked: friendship.RemoveByIdentity(
+        message: remove_by_identity,
+      )),
       Refused,
       "0x03C1, the removal of the entry of the type 3 about character 1234 of realm 1",
     ),
     Row(
       0x03C2,
       bit_stream.must(remove_by_name, friendship_remove_by_name.encode),
-      character.Friendship(
-        asked: friendship.RemoveByName(message: remove_by_name),
-      ),
+      character.Friendship(asked: friendship.RemoveByName(
+        message: remove_by_name,
+      )),
       Refused,
       "0x03C2, the removal of the entry of the type 1 about the character Ab Cd",
+    ),
+    Row(
+      0x06BD,
+      bit_stream.must(unlock, path_unlock_request.encode),
+      character.PathUnlock(request: unlock),
+      Refused,
+      "0x06BD, the unlock of path 2",
+    ),
+    Row(
+      0x06B2,
+      bit_stream.must(change, path_change_request.encode),
+      character.PathChange(request: change),
+      Refused,
+      "0x06B2, the change to path 3 with the pay flag set",
     ),
   ]
 }

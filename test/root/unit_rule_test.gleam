@@ -8,6 +8,8 @@ import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/message as character_message
 import genesis_prime/character/quest/quest
 import genesis_prime/data/message/choose_resurrection.{ChooseResurrection}
+import genesis_prime/data/message/path_change_request.{PathChangeRequest}
+import genesis_prime/data/message/path_unlock_request.{PathUnlockRequest}
 import genesis_prime/data/message/quest_abandon.{QuestAbandon}
 import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
 import genesis_prime/data/message/world_zone_changed.{WorldZoneChanged}
@@ -104,6 +106,7 @@ fn derived(life life: player_life.Life) -> Derived {
 fn start(
   character character: Int,
   identity identity: Identity,
+  path path: Int,
   arrival arrival: Arrival,
   revisions revisions: Revisions,
   move_seq move_seq: Int,
@@ -118,10 +121,12 @@ fn start(
     moving: False,
     hidden: set.from_list([id.PrerequisiteId(7)]),
     bind_held: False,
+    house_item: False,
     bars: entered.copies.bars,
     quests: entered.copies.quests,
     items: entered.copies.items,
     gear: entered.copies.gear,
+    path:,
     revisions:,
     move_seq:,
     report_seq: move_seq + 1,
@@ -143,7 +148,6 @@ pub fn a_new_unit_starts_with_the_identity_and_the_copies_it_is_given_test() -> 
       class_id: ClassId(4),
       faction_id: 166,
       gender: 0,
-      path: 3,
     )
   let cassian =
     Identity(
@@ -151,7 +155,6 @@ pub fn a_new_unit_starts_with_the_identity_and_the_copies_it_is_given_test() -> 
       class_id: ClassId(1),
       faction_id: 167,
       gender: 1,
-      path: 0,
     )
   let rows = [
     // #(start, life, readiness, reason)
@@ -159,8 +162,16 @@ pub fn a_new_unit_starts_with_the_identity_and_the_copies_it_is_given_test() -> 
       start(
         character: 3,
         identity: human,
+        path: 3,
         arrival: ArrivesFromPlay,
-        revisions: Revisions(bars: 0, level: 0, quests: 0, items: 0, gear: 0),
+        revisions: Revisions(
+          bars: 0,
+          level: 0,
+          quests: 0,
+          items: 0,
+          gear: 0,
+          path: 0,
+        ),
         move_seq: 0,
       ),
       unit_take_support.life_entering(saved: None),
@@ -171,8 +182,16 @@ pub fn a_new_unit_starts_with_the_identity_and_the_copies_it_is_given_test() -> 
       start(
         character: 3,
         identity: human,
+        path: 3,
         arrival: ArrivesFromWorld,
-        revisions: Revisions(bars: 4, level: 2, quests: 6, items: 9, gear: 3),
+        revisions: Revisions(
+          bars: 4,
+          level: 2,
+          quests: 6,
+          items: 9,
+          gear: 3,
+          path: 5,
+        ),
         move_seq: 41,
       ),
       unit_take_support.life_entering(saved: None),
@@ -183,8 +202,16 @@ pub fn a_new_unit_starts_with_the_identity_and_the_copies_it_is_given_test() -> 
       start(
         character: 8,
         identity: cassian,
+        path: 0,
         arrival: ArrivesFromPlay,
-        revisions: Revisions(bars: 1, level: 1, quests: 1, items: 1, gear: 1),
+        revisions: Revisions(
+          bars: 1,
+          level: 1,
+          quests: 1,
+          items: 1,
+          gear: 1,
+          path: 1,
+        ),
         move_seq: 3,
       ),
       unit_take_support.life_entering(saved: Some(0)),
@@ -195,8 +222,16 @@ pub fn a_new_unit_starts_with_the_identity_and_the_copies_it_is_given_test() -> 
       start(
         character: 9,
         identity: cassian,
+        path: 0,
         arrival: ArrivesFromPlay,
-        revisions: Revisions(bars: 0, level: 0, quests: 0, items: 0, gear: 0),
+        revisions: Revisions(
+          bars: 0,
+          level: 0,
+          quests: 0,
+          items: 0,
+          gear: 0,
+          path: 0,
+        ),
         move_seq: 5,
       ),
       unit_take_support.life_entering(saved: Some(100)),
@@ -218,6 +253,7 @@ pub fn a_new_unit_starts_with_the_identity_and_the_copies_it_is_given_test() -> 
     assert unit.copies.bars == start.bars as reason
     assert unit.copies.items == start.items as reason
     assert unit.copies.gear == start.gear as reason
+    assert unit.copies.path == start.path as reason
     assert unit.copies.unconfirmed == [] as reason
     assert unit.move_seq == start.move_seq as reason
     assert unit.report_seq == start.report_seq as reason
@@ -246,15 +282,22 @@ pub fn a_unit_starts_with_an_empty_cooldown_book_test() -> Nil {
       class_id: ClassId(4),
       faction_id: 166,
       gender: 0,
-      path: 3,
     )
   let unit =
     state.new(
       start: start(
         character: 1,
         identity:,
+        path: 3,
         arrival: ArrivesFromPlay,
-        revisions: Revisions(bars: 0, level: 0, quests: 0, items: 0, gear: 0),
+        revisions: Revisions(
+          bars: 0,
+          level: 0,
+          quests: 0,
+          items: 0,
+          gear: 0,
+          path: 0,
+        ),
         move_seq: 0,
       ),
       derived: derived(life: unit_take_support.life_entering(saved: None)),
@@ -740,6 +783,69 @@ pub fn a_client_intent_the_character_decides_is_forwarded_with_the_facts_read_wh
       as reason
     assert after == unit as "forwarding changes nothing of the unit"
   })
+  // The unlock of a path takes the same hop: in a fight it is forwarded with the combat the
+  // unit read when it took it (opcode.0x89a), and the unit is left as it was.
+  let unlock = intent_character.PathUnlock(request: PathUnlockRequest(path: 2))
+  let in_a_fight = state.State(..entered, life: threatened)
+  let #(after_unlock, unlock_outs) =
+    forward.forwarded(
+      entered: in_a_fight,
+      now: world_entry_support.now(),
+      seq: 9,
+      intent: unlock,
+    )
+  assert unlock_outs
+    == [
+      out.ToCharacter(character_message.Forwarded(
+        seq: 9,
+        intent: unlock,
+        facts: unit_facts.Facts(
+          units: dict.new(),
+          life: unit_facts.OwnLife(
+            dead: False,
+            in_combat: True,
+            saved_health: 736,
+          ),
+          place: entered.entered_at,
+        ),
+      )),
+    ]
+    as "an unlock in a fight is forwarded with the combat flag set"
+  assert after_unlock == in_a_fight
+    as "forwarding the unlock changes nothing of the unit"
+  // The change of the active path takes the same hop, with the combat the unit read when it
+  // took the request (opcode.0x6b2); a combat that starts after that step is the next request's.
+  let change =
+    intent_character.PathChange(request: PathChangeRequest(
+      path: 1,
+      pays_to_skip_cooldown: 0,
+    ))
+  let #(after_change, change_outs) =
+    forward.forwarded(
+      entered: in_a_fight,
+      now: world_entry_support.now(),
+      seq: 11,
+      intent: change,
+    )
+  assert change_outs
+    == [
+      out.ToCharacter(character_message.Forwarded(
+        seq: 11,
+        intent: change,
+        facts: unit_facts.Facts(
+          units: dict.new(),
+          life: unit_facts.OwnLife(
+            dead: False,
+            in_combat: True,
+            saved_health: 736,
+          ),
+          place: entered.entered_at,
+        ),
+      )),
+    ]
+    as "a path change in a fight is forwarded with the combat flag set"
+  assert after_change == in_a_fight
+    as "forwarding the path change changes nothing of the unit"
   // The creature moves by a later news: what was forwarded keeps the place it was read at, and
   // the next intent reads the place the news gave.
   let #(_, read_first) =

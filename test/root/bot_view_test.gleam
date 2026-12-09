@@ -14,36 +14,29 @@ import bots/game_client
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/movement_mode.{MovementMode}
 import genesis_prime/data/message/relayed_movement
-import genesis_prime/data/message/unit_create_player
-import genesis_prime/data/message/unit_destroyed.{UnitDestroyed}
 import genesis_prime/data/message/unit_movement.{UnitMovement}
 import genesis_prime/data/message/unit_position_command.{UnitPositionCommand}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/shared/creature/static_object
-import genesis_prime/shared/unit/player_unit
+import genesis_prime/unit/sight/frames
 import gleam/dict
 import gleam/list
-import support/character_support
 import support/message_support
 import support/place_support
 import support/unit_support
 import tools/owned_test
 
 fn created(unit_id unit_id: Int, x x: Float) -> Frame {
-  let place =
-    place_support.at(world_id: 3460, world_zone_id: 6009, x:, y: 2.0, z: 3.0)
-  let record =
-    player_unit.create(
-      unit: unit_support.bare_unit(
-        character: character_support.character(number: unit_id),
-        place:,
-        unit_id:,
-        body: [],
-      ),
-      realm_id: 1,
-    )
-  let assert Ok(body) = unit_create_player.encode(record) as "0x262 encodes"
-  Frame(message_id: 0x0262, body:)
+  unit_support.player_created_frame(
+    unit_id:,
+    place: place_support.at(
+      world_id: 3460,
+      world_zone_id: 6009,
+      x:,
+      y: 2.0,
+      z: 3.0,
+    ),
+  )
 }
 
 fn position(
@@ -75,13 +68,6 @@ fn moved(
   Frame(message_id: 0x0638, body:)
 }
 
-fn removed(unit_id: Int) -> Frame {
-  let assert Ok(body) =
-    unit_destroyed.encode(UnitDestroyed(unit_id:, chest_world_object_delay: 0))
-    as "0x355 encodes"
-  Frame(message_id: 0x0355, body:)
-}
-
 pub fn the_bots_model_of_another_player_is_created_moved_to_its_last_kind_2_position_and_removed_test() -> Nil {
   use <- owned_test.run(5000)
   let others = dict.new()
@@ -110,7 +96,8 @@ pub fn the_bots_model_of_another_player_is_created_moved_to_its_last_kind_2_posi
   let others =
     game_client.observe(others:, frame: created(unit_id: 10, x: 50.0))
   assert dict.size(others) == 2
-  let others = game_client.observe(others:, frame: removed(9))
+  let others =
+    game_client.observe(others:, frame: frames.unit_removed_frame(unit_id: 9))
   assert others == dict.from_list([#(10, #(50.0, 2.0, 3.0))])
     as "0x355 removes the unit and no other"
   let others =
