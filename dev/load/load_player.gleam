@@ -138,6 +138,11 @@ pub const warrior_creation_id = 466
 /// ability it presses at level 1.
 const esper_creation_id = 473
 
+/// The look the load clients' two creation rows ask for: label 2 (faction 0) and label 22, the
+/// Exile's skin (CharacterCustomizationLabel 22, faction2Id 167), which the server accepts for
+/// rows 466 and 473 as Exile rows. A row of the Dominion asks for `row_data.labels` instead.
+pub const exile_labels = [2, 22]
+
 /// The next ping: its number and how long to wait before sending it.
 type Ping {
   Ping(number: Int, wait_ms: Int)
@@ -284,6 +289,7 @@ pub fn play(
         [] -> warrior_creation_id
         [_, ..] -> esper_creation_id
       },
+      labels: exile_labels,
     )
   let mark = reached(Create, mark)
   let #(burst, have) = enter_world(game:, character_id:)
@@ -396,16 +402,17 @@ pub fn list_characters(game: game_client.Game) -> Nil {
   Nil
 }
 
-/// Creates the player's character from the CharacterCreation row `creation_id`, and its
-/// id.
+/// Creates the player's character from the CharacterCreation row `creation_id` with the look
+/// of `labels`, and its id.
 pub fn create_character(
   game game: game_client.Game,
   name name: String,
   creation_id creation_id: Int,
+  labels labels: List(Int),
 ) -> Int {
   game_client.send_create(
     game:,
-    body: create_request(name:, creation_id:, labels: [2, 22]),
+    body: create_request(name:, creation_id:, labels:),
   )
   let assert [created] = game_client.read(game:, count: 1)
     as "one 0x00DC answers a create"
@@ -467,6 +474,7 @@ pub fn enter(
       game:,
       name: account.character_name,
       creation_id: warrior_creation_id,
+      labels: exile_labels,
     )
   let #(_entry, have) = play_into_world(game:, character_id:)
   #(game, auth, character_id, have)
@@ -681,20 +689,21 @@ fn round_trip(
 }
 
 /// The create request of CharacterCreation row `creation_id` (a race 1, sex 1 row with a
-/// PreTutorial start, no entitlement and no cost) for a path of 1, the look of labels 2 and
-/// 22, and the 46 bone values race 1, sex 1 carries (opcode.0x25b.counts), each the float
-/// 1.0 plus one step (0x3F800001).
+/// PreTutorial start, no entitlement and no cost) for a path of 1, the look of two customisation
+/// labels `labels` (strictly increasing, each of faction 0 or the row's faction; `row_data.labels`)
+/// at the value 1 each, and the 46 bone values race 1, sex 1 carries (opcode.0x25b.counts),
+/// each the float 1.0 plus one step (0x3F800001).
 pub fn create_request(
   name name: String,
   creation_id creation_id: Int,
-  labels _labels: List(Int),
+  labels labels: List(Int),
 ) -> BitArray {
   let assert Ok(body) =
     create_character.encode(CreateCharacter(
       creation_id:,
       name:,
       path: 1,
-      customisation_labels: [2, 22],
+      customisation_labels: labels,
       customisation_values: [1, 1],
       bone_values: list.repeat(0x3F800001, 46),
     ))

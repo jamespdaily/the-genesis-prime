@@ -34,7 +34,6 @@ import support/driven_time
 import support/fixture_tables
 import support/login_support
 import support/place_support
-import support/tutorial_bot_support
 import tools/owned_test
 import unit/movement/projector_support
 
@@ -110,8 +109,9 @@ pub fn the_shared_places_join_spawn_rows_and_static_objects_by_creature_test() -
 pub fn the_shared_sources_hold_the_tables_landings_kinds_and_scripts_of_the_given_settings_test() -> Nil {
   use <- owned_test.run(5000)
   let tables = fixture_tables.shared()
-  let veteran_landing =
-    tutorial_bot_support.veteran_landing_of(tables:, creation_id: 477)
+  let assert Ok(veteran_landing) =
+    row_data.veteran_landing_of(tables:, creation_id: 477)
+    as "the fixture's tables hold the Exile Medic's start"
   // Settings whose sets differ, so a field read from another one's place is told apart.
   let scripts =
     objective.ScriptRows(

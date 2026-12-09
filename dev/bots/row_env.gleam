@@ -1,22 +1,33 @@
 //// The hooks of a row's bot on a real socket: the tutorial bot's `Env`, built from a timed
-//// poll, a sleep and a clock the caller gives.
+//// poll, a sleep and a clock the caller gives, so no real time is named here and a test
+//// moves all three.
+////
+//// Over a real socket nothing says the server has written all it will, so a read stops when
+//// the server has been quiet for a window (`quiet_window_ms`), not when its processes have
+//// taken all they were sent, and a wait is a sleep, not a move of a clock the server's timers
+//// run on. Both numbers are this tool's own guesses: the client's code names neither.
 
 import bots/fight_plan
 import bots/game_client.{type Game}
 import bots/quest_plan
 import bots/silence
+import bots/socket_failure
+import bots/socket_read
 import bots/tutorial_bot
 import genesis_prime/platform/socket/frame.{type Frame}
 import gleam/dict.{type Dict}
+import gleam/list
 import gleam/option.{type Option}
 import gleam/set.{type Set}
 import mug
 
 /// How long a poll waits for the server to write before the read counts the server as quiet,
-/// in milliseconds.
+/// in milliseconds. A guess, marked: the client's code has no such window, and the server
+/// answers a message within the same tick it takes.
 pub const quiet_window_ms = 500
 
-/// How long a read may go on while every poll still holds frames, in milliseconds.
+/// How long a read may go on while every poll still holds frames, in milliseconds, so a server
+/// that never stops writing (a creature's repeating cast) ends the read. A guess, marked.
 pub const read_cap_ms = 2000
 
 /// A timed read of the game socket, with `game_client.poll`'s shape: the game, the bytes held
@@ -24,12 +35,17 @@ pub const read_cap_ms = 2000
 pub type Poll =
   fn(Game, BitArray, Int) -> Result(#(List(Frame), BitArray), mug.Error)
 
-/// The bot's hooks over a real socket.
+/// What the failure of a read that gave no frame says the client awaited.
+const awaiting = "the game server's messages, read until a quiet window"
+
+/// The bot's hooks over a real socket: `poll` reads, `sleep` waits that many milliseconds, `now`
+/// gives milliseconds and must not run backwards, and `silence_wait_ms` is how long an absence
+/// stays pending (`silence.Open`). The rest is the row's own (`row_data.setup`).
 pub fn env(
-  poll _poll: Poll,
-  sleep _sleep: fn(Int) -> Nil,
-  now _now: fn() -> Int,
-  silence_wait_ms _silence_wait_ms: Int,
+  poll poll: Poll,
+  sleep sleep: fn(Int) -> Nil,
+  now now: fn() -> Int,
+  silence_wait_ms silence_wait_ms: Int,
   rows rows: fight_plan.Rows,
   sources sources: quest_plan.Sources,
   spawns spawns: Option(Set(Int)),
@@ -37,14 +53,70 @@ pub fn env(
   heard heard: fn(List(Frame), List(quest_plan.Aside)) -> Nil,
 ) -> tutorial_bot.Env {
   tutorial_bot.Env(
-    advance: fn(_) { Nil },
+    advance: fn(ms) {
+      case ms > 0 {
+        True -> sleep(ms)
+        False -> Nil
+      }
+    },
     rows:,
-    settled: fn(_) { Nil },
-    reading: fn(_, have) { #([], have) },
+    settled: fn(_) {
+      panic as "settled was called on a real clock: the turret flow, which waits on the server's processes, is never played over a real socket (silence.Open)"
+    },
+    reading: fn(game, have) { read(poll:, now:, game:, have:) },
     spawns:,
     places:,
     sources:,
-    silence: silence.Final,
+    silence: silence.Open(wait_ms: silence_wait_ms, now:),
     heard:,
   )
+}
+
+/// Every frame the server writes until it has been quiet for the window (an empty poll) or the
+/// read has gone on for the cap, in the order the polls gave them, with the bytes beyond the
+/// last whole frame. The first poll's own time counts toward the cap.
+fn read(
+  poll poll: Poll,
+  now now: fn() -> Int,
+  game game: Game,
+  have have: BitArray,
+) -> #(List(Frame), BitArray) {
+  let #(polls, kept) =
+    read_polls(poll:, now:, game:, have:, started: now(), had: [])
+  #(list.flatten(list.reverse(polls)), kept)
+}
+
+/// The frames of each poll made so far, the newest first, and the bytes the last one kept.
+/// A close after frames gives those frames and the bytes held, and the next read finds the
+/// socket closed again and raises; a close before any frame raises at once.
+fn read_polls(
+  poll poll: Poll,
+  now now: fn() -> Int,
+  game game: Game,
+  have have: BitArray,
+  started started: Int,
+  had had: List(List(Frame)),
+) -> #(List(List(Frame)), BitArray) {
+  case poll(game, have, quiet_window_ms) {
+    Ok(#([], kept)) -> #(had, kept)
+    Ok(#(frames, kept)) ->
+      case now() - started >= read_cap_ms {
+        True -> #([frames, ..had], kept)
+        False ->
+          read_polls(poll:, now:, game:, have: kept, started:, had: [
+            frames,
+            ..had
+          ])
+      }
+    Error(error) ->
+      case had {
+        [] ->
+          socket_failure.read_failed(
+            error:,
+            waiting_for: awaiting,
+            limit: socket_read.Open,
+          )
+        [_, ..] -> #(had, have)
+      }
+  }
 }
