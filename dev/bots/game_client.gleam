@@ -14,6 +14,7 @@
 
 import bots/frame_reader
 import bots/login_client
+import bots/socket_failure.{Silent}
 import bots/socket_read.{type Limit}
 import genesis_prime/data/message/ability_hold
 import genesis_prime/data/message/ability_tiers
@@ -203,11 +204,16 @@ pub fn in_the_game_wrapper(outer outer: Frame, cipher cipher: Cipher) -> Frame {
 /// checks (opcode.0x3).
 fn open(port: Int, limit: Limit) -> mug.Socket {
   let socket = login_client.connect(port)
-  let assert Ok([outer, ..]) =
-    frame_reader.read(have: <<>>, count: 1, next: fn() {
-      socket_read.receive(socket:, limit:, what: "the game server's hello")
-    })
-    as "the game server's connection ended before it greeted the client"
+  let waiting_for = "the game server's hello"
+  let outers =
+    socket_failure.received(
+      frame_reader.read(have: <<>>, count: 1, next: fn() {
+        socket_read.receive(socket:, limit:, what: waiting_for)
+      }),
+      waiting_for:,
+      limit:,
+    )
+  let assert [outer, ..] = outers as "a read of one frame gives it"
   assert outer.message_id == 0x03DC
     as "opcode.0x3dc: the game server's hello arrives inside 0x3DC"
   let assert Ok(hello) = encrypted_frame.unwrap(outer, cipher.base())
@@ -222,16 +228,17 @@ fn open(port: Int, limit: Limit) -> mug.Socket {
 
 /// Answers the hello with 0x58F inside 0x244 under the base key, then keys
 /// the cipher from the session key.
-fn answer_hello(
+pub fn answer_hello(
   socket socket: mug.Socket,
   account_id account_id: Int,
   session_key session_key: BitArray,
   account_name account_name: String,
   limit limit: Limit,
 ) -> Game {
-  let assert Ok(Nil) =
-    mug.send(socket, hello_reply(account_id:, session_key:, account_name:))
-    as "the server closed the connection before 0x58F"
+  socket_failure.sent(
+    mug.send(socket, hello_reply(account_id:, session_key:, account_name:)),
+    during: "the reply to the game server's hello",
+  )
   new(socket:, cipher: session_cipher(session_key:), limit:)
 }
 
@@ -373,9 +380,10 @@ pub fn send_worlds(
 
 /// Writes bytes to the socket as the client's one write.
 fn send_bytes(game game: Game, bytes bytes: BitArray) -> Nil {
-  let assert Ok(Nil) = mug.send(game.socket, bytes)
-    as "the server closed the connection before the message"
-  Nil
+  socket_failure.sent(
+    mug.send(game.socket, bytes),
+    during: "a message to the game server",
+  )
 }
 
 /// Sends a world message and then the ping with `number` in one socket write, so
@@ -390,7 +398,7 @@ pub fn send_world_then_ping(
 ) -> Nil {
   let assert Ok(ping) = frame.encode(0x0000, <<number:size(8)>>)
     as "a ping frames"
-  let assert Ok(Nil) =
+  socket_failure.sent(
     mug.send(
       game.socket,
       bit_array.concat([
@@ -401,9 +409,9 @@ pub fn send_world_then_ping(
         ),
         ping,
       ]),
-    )
-    as "the server closed the connection before the message and the ping"
-  Nil
+    ),
+    during: "a world message and a ping to the game server",
+  )
 }
 
 /// Presses the ability held at `bag_index`, as the client's action bar does
@@ -827,19 +835,23 @@ pub fn yaw_toward(
   )
 }
 
+/// What `read_until` waits for, as the wait and its failure name it.
+const satisfying_frames =
+  "frames from the game server that satisfy the test's condition"
+
 /// Reads game messages, waiting on the server and never for a fixed time, until the
 /// frames read so far satisfy `found`, and gives all of them in order with the bytes
-/// kept; a connection that ends stops the test. The wait has no limit of its own
-/// (`open_wait`): a message that never comes keeps the test waiting past its deadline, which warns.
+/// kept; a connection that ends raises `socket_failure.Closed`. An open game's wait has no limit
+/// of its own (`open_wait`): a message that never comes keeps the test waiting past its deadline,
+/// which warns; a game with a bound raises `socket_failure.Silent`.
 pub fn read_until(
   game game: Game,
   have have: BitArray,
   found found: fn(List(Frame)) -> Bool,
 ) -> #(List(Frame), BitArray) {
-  open_wait.named(
-    "frames from the game server that satisfy the test's condition",
-    fn() { read_until_from(game:, have:, frames: [], found:) },
-  )
+  open_wait.named(satisfying_frames, fn() {
+    read_until_from(game:, have:, frames: [], found:)
+  })
 }
 
 fn read_until_from(
@@ -853,10 +865,11 @@ fn read_until_from(
     Ok(#(more, have)) ->
       read_until_from(game:, have:, frames: list.append(frames, more), found:)
     Error(error) ->
-      panic as {
-        "the game server's connection failed while a client waited: "
-        <> mug.describe_error(error)
-      }
+      socket_failure.read_failed(
+        error:,
+        waiting_for: satisfying_frames,
+        limit: game.limit,
+      )
   }
 }
 
@@ -1044,10 +1057,11 @@ pub fn nothing_more(game game: Game) -> Nil {
     | Error(mug.Econnreset)
     | Error(mug.Econnaborted) -> Nil
     Error(error) ->
-      panic as {
-        "the game server's connection failed while a test checked it: "
-        <> mug.describe_error(error)
-      }
+      socket_failure.read_failed(
+        error:,
+        waiting_for: "a check that the game server wrote nothing more",
+        limit: socket_read.Open,
+      )
   }
 }
 
@@ -1071,26 +1085,27 @@ fn next_outer(game game: Game, have have: BitArray) -> #(Frame, BitArray) {
 }
 
 /// Reads `count` messages as the server wrote them, keeping the bytes beyond
-/// them. The wait has no limit of its own: a connection that ends stops the
-/// test, and a message that never comes keeps it waiting past its deadline,
-/// which warns.
+/// them. An open game's wait has no limit of its own: a connection that ends stops the
+/// test, and a message that never comes keeps it waiting past its deadline, which warns; a
+/// game with a bound raises `socket_failure.Silent`.
 fn outers_kept(
   game game: Game,
   have have: BitArray,
   count count: Int,
 ) -> #(List(Frame), BitArray) {
-  let assert Ok(kept) =
+  let waiting_for =
+    "the game server to write " <> int.to_string(count) <> " message(s)"
+  socket_failure.received(
     frame_reader.read_kept(have: with_kept(game:, have:), count:, next: fn() {
       socket_read.receive(
         socket: game.socket,
         limit: game.limit,
-        what: "the game server to write "
-          <> int.to_string(count)
-          <> " message(s)",
+        what: waiting_for,
       )
-    })
-    as "the game server's connection ended before it wrote the messages"
-  kept
+    }),
+    waiting_for:,
+    limit: game.limit,
+  )
 }
 
 /// Reads the next game message, opened from its 0x3DC wrapper under the session
@@ -1157,10 +1172,11 @@ fn drained(
     Ok(more) -> drained(game:, have: <<rest:bits, more:bits>>, read:)
     Error(mug.Timeout) -> #(read, rest)
     Error(error) ->
-      panic as {
-        "the game server's connection failed while a client drained it: "
-        <> mug.describe_error(error)
-      }
+      socket_failure.read_failed(
+        error:,
+        waiting_for: "the game server's messages, drained",
+        limit: socket_read.Open,
+      )
   }
 }
 
@@ -1212,7 +1228,10 @@ fn poll_open(
       case poll(game:, have:, wait_ms:) {
         Ok(#([], more)) if more != have -> poll_open(game:, have: more)
         Ok(#([], _)) ->
-          panic as "the server wrote nothing while a client waited for a message"
+          socket_failure.fail(Silent(
+            waiting_for: "a message from the game server",
+            wait_ms:,
+          ))
         found -> found
       }
   }
@@ -1612,30 +1631,41 @@ pub fn zone_channel_in(frames frames: List(Frame)) -> Int {
 pub fn send_ping(game game: Game, number number: Int) -> Nil {
   let assert Ok(bytes) = frame.encode(0x0000, <<number:size(8)>>)
     as "a ping frames"
-  let assert Ok(Nil) = mug.send(game.socket, bytes)
-    as "the server closed the connection before the ping"
-  Nil
+  socket_failure.sent(
+    mug.send(game.socket, bytes),
+    during: "a ping to the game server",
+  )
 }
 
 /// Reads the server's answer to a ping: the bare pong and its number
 /// (opcode.0x1). The bytes beyond it stay with the connection, as `read`'s do.
 pub fn read_pong(game game: Game) -> Int {
-  let assert Ok(#([Frame(message_id: 0x0001, body: <<number:size(8)>>)], rest)) =
-    frame_reader.read_kept(
-      have: with_kept(game:, have: <<>>),
-      count: 1,
-      next: fn() {
-        socket_read.receive(
-          socket: game.socket,
-          limit: game.limit,
-          what: "the game server's pong",
-        )
-      },
+  let waiting_for = "the game server's pong"
+  let kept =
+    socket_failure.received(
+      frame_reader.read_kept(
+        have: with_kept(game:, have: <<>>),
+        count: 1,
+        next: fn() {
+          socket_read.receive(
+            socket: game.socket,
+            limit: game.limit,
+            what: waiting_for,
+          )
+        },
+      ),
+      waiting_for:,
+      limit: game.limit,
     )
+  let assert #([Frame(message_id: 0x0001, body: <<number:size(8)>>)], rest) =
+    kept
     as "the game server answered the ping with a bare pong"
   keep(game:, rest:)
   number
 }
+
+/// What `await_closed` waits for, as the wait names it.
+const closing_connection = "the game server to close the connection"
 
 /// Waits until the server closes the connection: what it sends meanwhile is read
 /// and dropped, and a reset counts as a close, as does a socket no longer
@@ -1644,9 +1674,7 @@ pub fn read_pong(game game: Game) -> Int {
 /// test waits for a close, and a connection that stays open keeps the test waiting
 /// past its deadline, which warns.
 pub fn await_closed(game game: Game) -> Nil {
-  open_wait.named("the game server to close the connection", fn() {
-    closing(game:)
-  })
+  open_wait.named(closing_connection, fn() { closing(game:) })
 }
 
 fn closing(game game: Game) -> Nil {
@@ -1657,10 +1685,11 @@ fn closing(game game: Game) -> Nil {
     | Error(mug.Econnaborted)
     | Error(mug.Enotconn) -> Nil
     Error(error) ->
-      panic as {
-        "the wait for the server to close ended with "
-        <> mug.describe_error(error)
-      }
+      socket_failure.read_failed(
+        error:,
+        waiting_for: closing_connection,
+        limit: socket_read.Open,
+      )
   }
 }
 

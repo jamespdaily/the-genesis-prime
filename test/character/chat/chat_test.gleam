@@ -37,7 +37,8 @@ import genesis_prime/data/message/whisper_failed.{
 }
 import genesis_prime/data/table/chat_channel as chat_channel_table
 import genesis_prime/data/table/id.{
-  ChatChannelId, Creature2Id, CurrencyTypeId, Item2Id, Quest2Id,
+  AccountCurrencyTypeId, ChatChannelId, Creature2Id, CurrencyTypeId, Item2Id,
+  Quest2Id,
 }
 import genesis_prime/platform/address/map_id.{MapId}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
@@ -994,6 +995,22 @@ pub fn a_settle_line_is_an_ordinary_say_when_dev_commands_is_off_test() -> Nil {
   assert nothing_told(on) as "and a command is told to no viewer"
 }
 
+pub fn an_account_currency_line_is_an_ordinary_say_when_dev_commands_is_off_test() -> Nil {
+  use <- owned_test.run(5000)
+  let effects = say_taken(text: "!currency account 9 60", dev_commands: False)
+  assert accepted(effects).chat_message_id == 1
+    as "opcode.0x1c2: the speaker's own line is shown by the accept"
+  let assert [Said(line:, ..)] = said_to_the_map(effects)
+    as "with the setting off a `!` line is a Say line as any other, told to the map once"
+  assert line.text == bit_stream.utf16_units("!currency account 9 60")
+    && line.channel_type == chat_channel.Say
+  assert !runs_a_command(effects)
+    as "no account currency set is asked of the connection"
+  let on = say_taken(text: "!currency account 9 60", dev_commands: True)
+  assert runs_a_command(on) as "with the setting on the same line is a command"
+  assert nothing_told(on) as "and a command is told to no viewer"
+}
+
 pub fn with_the_setting_on_a_summon_line_is_answered_told_to_no_viewer_and_asks_the_summon_last_test() -> Nil {
   use <- owned_test.run(5000)
   let effects = say_taken(text: "!summon 75048", dev_commands: True)
@@ -1063,6 +1080,14 @@ pub fn a_command_line_with_the_setting_on_asks_the_connection_to_run_it_test() -
         "a currency type and a total",
       ),
       #(
+        "!currency account 9 60",
+        dev_command.SetAccountCurrency(
+          account_currency_type_id: AccountCurrencyTypeId(9),
+          total: 60,
+        ),
+        "the word account, an account currency type and a total: the account's form",
+      ),
+      #(
         "!go 22 1189 1 2 3",
         dev_command.Go(destination: dev_command.Coordinates(
           world_id: 22,
@@ -1116,6 +1141,11 @@ pub fn a_refused_or_unknown_command_is_one_system_line_and_nothing_to_run_test()
         "!currency 99 1",
         "!currency 99 is no currency type the client keeps (1 to 7 and 9 to 14)",
         "CurrencyType has no row 99",
+      ),
+      #(
+        "!currency account 99 1",
+        "!currency account 99 is no account currency type the client keeps (1 to 9 and 11 to 18)",
+        "AccountCurrencyType has no row 99",
       ),
       #(
         "!go 99999 1 0 0 0",

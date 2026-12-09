@@ -6,8 +6,9 @@
 
 import character/world_entry_support
 import genesis_prime/character/character.{type State, State}
+import genesis_prime/character/character_ask.{Answered, SavingAchievements}
 import genesis_prime/character/character_rule.{
-  type Out, type Rules, Log, ToLink, ToUnit,
+  type Out, type Rules, Ask, Ends, Log, ToLink, ToUnit,
 }
 import genesis_prime/character/chat/chat
 import genesis_prime/character/message as character_message
@@ -21,12 +22,14 @@ import genesis_prime/data/world/spawn_id
 import genesis_prime/link/message as link_message
 import genesis_prime/platform/address/map_id.{MapId}
 import genesis_prime/platform/address/unit_address
-import genesis_prime/platform/step/step.{LogWarning}
+import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/platform/step/step.{type LogLevel, LogWarning}
 import genesis_prime/platform/store/store
 import genesis_prime/shared/chat/chat_channel
 import genesis_prime/shared/chat/chat_tell.{Speaker}
 import genesis_prime/shared/combat/kill_credit.{Credit}
 import genesis_prime/shared/player/top_zone
+import genesis_prime/shared/quest/objective_advance.{Advance}
 import genesis_prime/shared/spell/sprint as sprint_rule
 import genesis_prime/shared/unit/copy.{Revisions}
 import genesis_prime/shared/unit/unit_carried
@@ -34,11 +37,12 @@ import genesis_prime/shared/unit/unit_facts
 import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/state as unit_state
 import gleam/list
-import gleam/option.{None}
+import gleam/option.{None, Some}
 import gleam/set
 import support/character_intent_support
 import support/character_tables
 import support/facts_support
+import support/quest_support
 import unit/cast/cast_support
 
 const medic = 4
@@ -123,6 +127,61 @@ pub fn a_player_in(
   )
 }
 
+/// A level 10 Dominion character holding these achievement entries, and the rules over the tables.
+pub fn a_player_holding_achievements(
+  tables tables: table_store.Tables,
+  held held: List(store.HeldAchievement),
+) -> #(Player, State, Rules) {
+  let #(entered, rules) = a_player_in(tables:, level: 10, quests: [])
+  #(entered, State(..entered.character, achievements: held), rules)
+}
+
+/// An answer of the store to the save of the achievements.
+pub fn an_achievements_answer(
+  answer answer: store.AchievementsAnswer,
+) -> character_message.Message {
+  character_message.Answered(
+    outcome: Answered(answer: store.ForAchievements(answer:)),
+  )
+}
+
+/// The ask the character makes for these changes.
+pub fn achievement_ask_for(
+  state state: State,
+  rules rules: Rules,
+  changes changes: List(store.HeldAchievement),
+) -> Out {
+  Ask(
+    request: store.Achievements(store.SaveAchievements(
+      account_id: rules.account_id,
+      character_id: state.character_id,
+      session_epoch: state.saves.session_epoch,
+      changes:,
+    )),
+    kind: SavingAchievements(changes:),
+  )
+}
+
+/// The asks of a step's outs that save achievements.
+pub fn achievement_saves(outs outs: List(Out)) -> List(Out) {
+  list.filter(outs, fn(out) {
+    case out {
+      Ask(kind: SavingAchievements(..), ..) -> True
+      _ -> False
+    }
+  })
+}
+
+/// Whether the outs ask or end the connection, which a unit's event may not do.
+pub fn asks_or_ends(outs outs: List(Out)) -> Bool {
+  list.any(outs, fn(out) {
+    case out {
+      Ask(..) | Ends(..) -> True
+      _ -> False
+    }
+  })
+}
+
 /// What the rule did with the last of a run of messages: the state it ends in and the outs of
 /// that last message.
 pub fn steps(
@@ -177,21 +236,96 @@ pub fn a_kill_told_with(
   )
 }
 
-/// The ids of the frames the outs write to the link, in order.
-pub fn written_ids(outs outs: List(Out)) -> List(Int) {
+/// The player's use of the creature Creature2 `creature` (`quest_support.a_use_event`), told by the unit
+/// `from` as a count (`Counted`).
+pub fn a_use_of(
+  creature creature: Int,
+  spawn spawn: Int,
+  by_item by_item: Bool,
+  from from: unit_address.UnitAddress,
+) -> character_message.Message {
+  character_message.Event(
+    from:,
+    facts: facts_support.none(),
+    event: character_message.Counted(event: quest_support.a_use_event(
+      creature:,
+      spawn:,
+      by_item:,
+    )),
+  )
+}
+
+/// The advance of the first objective of quest 1 by one that carries the player's use of the
+/// creature `creature` (the event `Advanced` holds as `with`), told by the unit `from`.
+pub fn an_advance_with_a_use(
+  creature creature: Int,
+  spawn spawn: Int,
+  from from: unit_address.UnitAddress,
+) -> character_message.Message {
+  character_message.Event(
+    from:,
+    facts: facts_support.none(),
+    event: character_message.Advanced(
+      advances: [Advance(quest_id: 1, objective_index: 0, amount: 1)],
+      with: Some(quest_support.a_use_event(creature:, spawn:, by_item: False)),
+    ),
+  )
+}
+
+/// The zone the client's 0x63a reported, as the unit `from` tells it to the character.
+pub fn a_zone_changed(
+  world_zone_id world_zone_id: Int,
+  from from: unit_address.UnitAddress,
+) -> character_message.Message {
+  character_message.Event(
+    from:,
+    facts: facts_support.none(),
+    event: character_message.ZoneChanged(world_zone_id:),
+  )
+}
+
+/// The zone the client's 0xf2 reported, as the unit `from` tells it to the character.
+pub fn a_terrain_ready(
+  world_zone_id world_zone_id: Int,
+  from from: unit_address.UnitAddress,
+) -> character_message.Message {
+  character_message.Event(
+    from:,
+    facts: facts_support.none(),
+    event: character_message.TerrainReady(world_zone_id:),
+  )
+}
+
+/// The frames the outs write to the link, in order.
+pub fn link_frames(outs outs: List(Out)) -> List(Frame) {
   list.flat_map(outs, fn(out) {
     case out {
-      ToLink(link_message.Frames(frames:)) -> cast_support.ids(frames:)
+      ToLink(link_message.Frames(frames:)) -> frames
       _ -> []
+    }
+  })
+}
+
+/// The ids of the frames the outs write to the link, in order.
+pub fn written_ids(outs outs: List(Out)) -> List(Int) {
+  cast_support.ids(frames: link_frames(outs:))
+}
+
+/// The lines the outs log, each with its level, in order.
+pub fn logs(outs outs: List(Out)) -> List(#(LogLevel, String)) {
+  list.filter_map(outs, fn(out) {
+    case out {
+      Log(level:, text:) -> Ok(#(level, text))
+      _ -> Error(Nil)
     }
   })
 }
 
 /// The lines the outs log at the warning level, in order.
 pub fn warnings(outs outs: List(Out)) -> List(String) {
-  list.filter_map(outs, fn(out) {
-    case out {
-      Log(level: LogWarning, text:) -> Ok(text)
+  list.filter_map(logs(outs:), fn(line) {
+    case line {
+      #(LogWarning, text) -> Ok(text)
       _ -> Error(Nil)
     }
   })
@@ -199,12 +333,7 @@ pub fn warnings(outs outs: List(Out)) -> List(String) {
 
 /// The text of each System line the outs write to the link, in order (`chat.system_line_frame`).
 pub fn system_lines(outs outs: List(Out)) -> List(String) {
-  list.flat_map(outs, fn(out) {
-    case out {
-      ToLink(link_message.Frames(frames:)) -> frames
-      _ -> []
-    }
-  })
+  link_frames(outs:)
   |> list.filter_map(fn(frame) {
     case frame.message_id == chat_line.message_id {
       False -> Error(Nil)

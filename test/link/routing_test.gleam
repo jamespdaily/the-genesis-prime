@@ -321,19 +321,26 @@ pub fn the_dash_request_is_a_row_taken_inside_0x038c_with_the_player_in_the_worl
     as "it is not taken outside 0x038C"
 }
 
-/// The add of an ignore or a rival by name has a row taken inside 0x038C with the player in the
-/// world (opcode.0x3b4: the client sends it from inside 0x038C like every message of the world).
-/// Its owner is checked with every other row's, in `routing_rows_name_their_owner_test`.
+/// The add of an ignore or a rival by name and its removal by identity and by name have rows
+/// taken inside 0x038C with the player in the world (opcode.0x3b4, opcode.0x3c1, opcode.0x3c2:
+/// the client sends each from inside 0x038C like every message of the world). Their owner is
+/// checked with every other row's, in `routing_rows_name_their_owner_test`.
 pub fn routing_table_test() -> Nil {
   use <- owned_test.run(5000)
-  assert routing.route(AtWorld, InsideWorldMessage, 0x03B4)
-    == Ok(routing.Friendship)
-    as "0x03B4 is the friendship row in the world"
-  assert routing.route(AtCharacterSelect, InsideWorldMessage, 0x03B4)
-    == Error(Nil)
-    as "it is not taken in character select: the connection logs it as unhandled"
-  assert routing.route(AtWorld, OnItsOwn, 0x03B4) == Error(Nil)
-    as "it is not taken outside 0x038C"
+  list.each([0x03B4, 0x03C1, 0x03C2], fn(message_id) {
+    let named = "0x" <> int.to_base16(message_id)
+    assert routing.route(AtWorld, InsideWorldMessage, message_id)
+      == Ok(routing.Friendship)
+      as { named <> " is the friendship row in the world" }
+    assert routing.route(AtCharacterSelect, InsideWorldMessage, message_id)
+      == Error(Nil)
+      as {
+        named
+        <> " is not taken in character select: the connection logs it as unhandled"
+      }
+    assert routing.route(AtWorld, OnItsOwn, message_id) == Error(Nil)
+      as { named <> " is not taken outside 0x038C" }
+  })
 }
 
 /// The owner of each message and the unit facts its rule reads, by where the
@@ -400,8 +407,10 @@ const owners = [
   // The request for a character's info reads no unit fact: the character's table and the
   // directory answer it.
   #(InsideWorldMessage, 0x0597, Character, []),
-  // The add of an ignore or a rival by name.
+  // The add of an ignore or a rival by name, and its removal by identity and by name.
   #(InsideWorldMessage, 0x03B4, Character, []),
+  #(InsideWorldMessage, 0x03C1, Character, []),
+  #(InsideWorldMessage, 0x03C2, Character, []),
   // The character after the unit, reading the picture and the place: the talk to a
   // unit and the accept and retry of a quest.
   #(InsideWorldMessage, 0x07EA, CharacterAfterUnit, [PictureFact, PlaceFact]),

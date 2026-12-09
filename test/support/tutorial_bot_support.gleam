@@ -7,6 +7,7 @@ import bots/fight_plan
 import bots/game_client.{type Game}
 import bots/login_client
 import bots/quest_plan
+import bots/row_data
 import bots/socket_read
 import bots/tutorial_bot
 import genesis_prime/data/message/chat_channel_joined.{ChatChannelJoined}
@@ -31,13 +32,13 @@ import gleam/option.{type Option, None, Some}
 import gleam/set.{type Set}
 import gleam/string
 import mug
+import shared/creature/spawn_support
 import support/already_there
 import support/fixture_tables
 import support/frame_peer
 import support/loadout_support
 import support/message_support
 import support/quest_plan_support
-import support/spell_tables
 
 /// The unit of the character of the client's vector `vector.opcode.0x262.roxo_alive`
 /// (`character_message_vector_test`), which the bot places itself by.
@@ -159,12 +160,12 @@ pub fn never(_log: quest_plan.Log) -> Bool {
   False
 }
 
-/// The fight rows over the fixture's plans and areas.
+/// The fight rows over the fixture's plans and areas, with the aggro ring the migrations
+/// seed (`spawn_support.numbers`).
 pub fn fight_rows() -> fight_plan.Rows {
-  fight_plan.Rows(
-    plans: spell_tables.fixture_plans(),
-    areas: spell_tables.fixture_areas(),
-    aggro_range_metres: 10.0,
+  row_data.rows_over(
+    tables: fixture_tables.shared(),
+    aggro_range_metres: spawn_support.numbers.aggro_range,
   )
 }
 

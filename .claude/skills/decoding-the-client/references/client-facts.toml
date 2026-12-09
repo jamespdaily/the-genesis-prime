@@ -3538,6 +3538,11 @@ proof = "Bytes at 0x140c32950: f83cab4001000000 0c000000 (the pointer to the UTF
 grade = "fairly sure"
 gap = "The enum's registration call and its other entries are not read."
 
+["AccountItemLib.CodeEnumAccountCurrency"]
+statement = "The Lua enum of account currencies: 1 CREDD, 2 RealmTransfer, 3 NameChange, 4 Essence, 5 MysticShiny, 6 Omnibits, 7 NCoins, 8 Loyalty, 9 ServiceToken, 11 Protobucks, 12 GiantPoints, 13 PromotionToken, 14 PromissoryNote, 15 RedEssence, 16 BlueEssence, 17 GreenEssence, 18 PurpleEssence (17 entries, no 10). The client keeps one 64-bit amount per id below 19; the path unlock and change checks read id 9, ServiceToken."
+proof = "AccountItemLib's registrar 0x1404e7f60 (made under 8eb22adb6de47956): 0x1404e7f78 lea rdx, [0x140b0bd38] ('CodeEnumAccountCurrency'), 0x1404e7fbb mov esi, 0x11, 0x1404e7fc8 lea rbx, [0x140c37c10], loop 0x1404e7fd0..0x1404e7fe6 passing each 16-byte row (name pointer, 32-bit value) to 0x1400f06f0. Rows read with client_pe: 0x140c37c90 -> 0x140ab1250 'ServiceToken' 9, and the 16 others as listed. Storage: LuaGetAccountCurrency 0x1404e5640 (made under 73a2c399c3faf4ef) lines 33-36, (0x140c635f0+0x15d0)+0xd0 + 8 * id for id below 0x13; id 9 is +0x118, the word RequestPathUnlock and RequestPathChange read."
+grade = "sure"
+
 ["opcode.0x968"]
 statement = "Message 0x968 (2408), game server to client: the account's entitlements. Body: a count (32 bits), then that many pairs of an Entitlement id (32 bits) and the count held (32 bits). The client sets each entitlement's count in the account list that AccountItemLib.GetAccountEntitlement reads (SetAccountEntitlement), with no store notice, and takes the count as sent: no bound by Entitlement.maxCount or any other. Each entry with an id the list did not yet hold rebuilds the create screen's CharacterCreation choices and raises AccountEntitlementUpdate to the pre-game UI, so character select recounts its slots when the list comes after the character list; an entry already held raises it too. After the entries it refreshes the premium tier (PremiumTierRefresh): AccountItemLib.GetPremiumTier then returns the account's tier byte, which is 0 unless message 0x97f set it, so a 0x968 sent without a 0x97f turns the tier from 255 to 0 (Basic under Hybrid). Character select adds the BaseCharacterSlots (12) count to the character slots (lua.CharacterSelection.OnLoadFromCharacter). It is handled in every state, before the login, character-select and world handlers, when the game holds HandleMessages0966To0980. The client has no writer for it."
 proof = "Registered at 0x14006de8a mov edx, 0x968; 0x14006de83 lea r8d, [r9+0x10] (record size 0x10); 0x14006de6c lea rcx, [0x140080710] stored at 0x14006de7e (reader); 0x14006de8f mov qword ptr [rsp+0x20], 0x0 (no writer). Reader 0x140080710 (decompiled): ReadBits32 0x20 (count), AllocateMessageSpace count x 8, per entry ReadBits32 0x20 twice. Handler: HandleMessages0966To0980 0x140003fb0 case 0x968: 0x140004188 xor esi, esi; 0x140004196 mov r8d, 0x1; 0x1400041a3 call 0x1400062c0 per entry; 0x1400041b8 call qword ptr [rax] on 0x140c658d0 (the premium tier object). 0x1400062c0 SetAccountEntitlement stores the count (its record). The handler's first argument is the account object: the receiver is the game object's part at 0x100 (GameCreate 0x14000a490 stores the class table 0x140b55100 at slot 0x20; GameStart 0x140019350 keeps the game in 0x140c635f0) and 0x14001559a mov rcx, qword ptr [r12+0x14d0] passes word 0x15d0 of the game, the account object the start-up 0x14000b690 makes; GetAccountEntitlement 0x1404e4960 walks the same list (0x1404e49ca mov r8, qword ptr [rax+0x15d0]; 0x1404e49d6 mov r10, qword ptr [r8+0xa0]; 0x1404e49e9 mov rsi, qword ptr [r8+0x98])."
@@ -4772,11 +4777,18 @@ grade = "sure"
 name = "SetPlayerPath"
 
 ["0x14056e070"]
-statement = "Builds the player's path record from message 0x6bc's body: the path, the unlocked-path bits, the last path change (now plus the message's days), and for each of the four paths its experience and its level, the pathLevel of the highest PathLevel row of that path whose pathXP is at most the experience (a path with no rows keeps level 0). When a record already exists it is cleared first and part of it carried over. It then drops pending path entries and raises PlayerPathRefresh with no arguments."
-proof = "0x14056e094 mov edx, dword ptr [rdx] / 0x14056e099 call 0x140572a50 (base constructor: the path at record 0x8, 0x140572a66 mov ebx, edx); 0x14056e171 movzx eax, byte ptr [r14+0x14] / 0x14056e176 mov dword ptr [rsi+0xc], eax (unlocked bits); 0x14056e17e movss xmm1, dword ptr [r14+0x18] / 0x14056e184 call 0x1401e82f0 (FileTimeFromDays into record 0x30); loop 0x14056e190 mov r8d, dword ptr [rbx+r14-0x1c] (message experience n) / 0x14056e197 mov dword ptr [rbx-0x10], r8d (record 0x10 + 4n) / 0x14056e195 mov edx, edi (path n) / 0x14056e19b call 0x140491d60 / 0x14056e1a8 mov ecx, dword ptr [rax+0x8] (the row's pathLevel) / 0x14056e1b1 mov dword ptr [rbx], ecx (record 0x20 + 4n) / 0x14056e1b7 cmp edi, 0x4. 0x140491d60 looks the path up in the map at 0x50 of the object at 0x140c65968 (set at load by 0x140491f60) and binary-searches its rows by the word at 0xc (pathXP), taking the last at most the experience. Old record: 0x14056e1c4 call 0x14056e480. 0x14056e1f0..0x14056e216 destroy the entries of the list at 0x140c65920 whose word 0x38 is 0; 0x14056e252 lea rdx, [0x140afbf40] ('PlayerPathRefresh'); 0x14056e259 call 0x1400ea3e0. PathLevel.tbl columns ID, pathTypeEnum, pathLevel, pathXP (row words 0x0, 0x4, 0x8, 0xc)."
+statement = "Builds the player's path record from message 0x6bc's body: the path, the unlocked-path bits, the last path change (now plus the message's days), no pending change, and for each of the four paths its experience and its level, the pathLevel of the highest PathLevel row of that path whose pathXP is at most the experience (a path with no rows keeps level 0). When a record already exists, whatever the path: it first stops the old record's activity (the current episode and its missions are deactivated and dropped, its mission timers freed, pending path entries with a zero word dropped, two other path managers reset) and raises PlayerPathRefresh; then it moves every stored episode, with its missions and their progress, into the new record. The old record's scavenger-hunt clue maps are destroyed with it, and the new record has no current episode until message 0x6bf. It then drops pending path entries and raises PlayerPathRefresh with no arguments."
+proof = "0x14056e094 mov edx, dword ptr [rdx] / 0x14056e099 call 0x140572a50 (base constructor: the path at record 0x8, 0x140572a66 mov ebx, edx); 0x14056e171 movzx eax, byte ptr [r14+0x14] / 0x14056e176 mov dword ptr [rsi+0xc], eax (unlocked bits); 0x14056e167 mov dword ptr [rsi+0x120], 0x4 (no pending change); 0x14056e17e movss xmm1, dword ptr [r14+0x18] / 0x14056e184 call 0x1401e82f0 (FileTimeFromDays into record 0x30); loop 0x14056e190 mov r8d, dword ptr [rbx+r14-0x1c] (message experience n) / 0x14056e197 mov dword ptr [rbx-0x10], r8d (record 0x10 + 4n) / 0x14056e195 mov edx, edi (path n) / 0x14056e19b call 0x140491d60 / 0x14056e1a8 mov ecx, dword ptr [rax+0x8] (the row's pathLevel) / 0x14056e1b1 mov dword ptr [rbx], ecx (record 0x20 + 4n) / 0x14056e1b7 cmp edi, 0x4. 0x140491d60 looks the path up in the map at 0x50 of the object at 0x140c65968 (set at load by 0x140491f60) and binary-searches its rows by the word at 0xc (pathXP), taking the last at most the experience. Old record (rbp, read from 0x140c65970 at entry): 0x14056e1bc test rbp, rbp; 0x14056e1c1 mov rcx, rbp / 0x14056e1c4 call 0x14056e480; 0x14056e1c9 lea rcx, [rsi+0x38] / 0x14056e1cd lea rdx, [rbp+0x38] / 0x14056e1d1 call 0x1404956e0 (assign the old episode map to the new one); 0x14056e1d6 lea rcx, [rbp+0x38] / 0x14056e1da call 0x140008410 (free the old map's nodes only). 0x1404956e0 (made under 8eb22adb6de47956) copies the tree through 0x14048b370, which copies each node's key (+0x20) and episode pointer (+0x28) unchanged. 0x140008410 / 0x1400083b0 free nodes with 0x14018b900 and never touch the value. SetPlayerPath 0x1404927d0 then destroys the old record: destructor 0x14056e280 -> 0x14056e2c0 (0x14056e2d1 mov rdi, rcx / 0x14056e2d7 call 0x14056e380 with rcx the old record), and 0x14056e380 (made under 2580df99bb1ce2aa) destroys only the episodes left in the old map (now empty) and clears its maps +0x80 and +0xa0. 0x14056e480 (made under 2580df99bb1ce2aa): 0x1405728b0 frees the timers at +0xc8/+0xd0; 0x140572fc0 calls slot +200 with 0 on each mission of the current episode +0x58, which is set to 0; raises PlayerPathRefresh; drops entries of 0x140c65920 whose word 0x38 is 0; 0x140618300 zeroes words 0x60..0x68 of the entries of 0x140c65960; 0x140616eb0 resets the entries of 0x140c65958. 0x14056e1f0..0x14056e216 destroy the entries of the list at 0x140c65920 whose word 0x38 is 0; 0x14056e252 lea rdx, [0x140afbf40] ('PlayerPathRefresh'); 0x14056e259 call 0x1400ea3e0. PathLevel.tbl columns ID, pathTypeEnum, pathLevel, pathXP (row words 0x0, 0x4, 0x8, 0xc)."
 grade = "fairly sure"
-gap = "That the map at 0x50 is built from PathLevel.tbl is inferred from the row words matching its columns; 0x140491f60 is not read. 0x14056e480 and the carried list are read from Ghidra's decompile only."
+gap = "That the map at 0x50 is built from PathLevel.tbl is inferred from the row words matching its columns; 0x140491f60 is not read. What slot +200 of a mission does, and what the managers at 0x140c65958 and 0x140c65960 hold, are read only from Ghidra's decompile and not named. Whether GetEpisodes for the old path still lists the carried episodes in the stock UI is not traced (GetEpisodes 0x1406edaa0 walks the PathEpisode rows of the path it is given, default the current path, and looks each up in the map)."
 name = "CreatePlayerPath"
+
+["0x14056e480"]
+statement = "Stops the player path record's activity: frees its mission timers, deactivates and drops the current episode, raises PlayerPathRefresh, drops pending path entries and resets two other path managers. Stored episodes stay."
+proof = "See 0x14056e070."
+grade = "fairly sure"
+gap = "The two managers (0x140c65958, 0x140c65960) are not named."
+name = "StopPlayerPathActivity"
 
 ["0x1406f0740"]
 statement = "PlayerPathLib.GetPlayerPathType(): the player's path from message 0x6bc (a PlayerPathLib.PlayerPathType value), or nil before the client has received one. It is a different value from Unit:GetPlayerPathType."
@@ -11292,8 +11304,8 @@ gap = "What each float measures (frame time, draw calls, memory) is not read; th
 # Inventory and equipment: enums
 
 ["GameLib.CodeEnumGenericError"]
-statement = "The Lua enum of generic error codes: 162 entries, from Ok 0 to Housing_CommunityMaxDecor 174. They are the codes the server's item error message (0x56a) carries and the client's own item and vendor checks report. Codes read so far, by value: 0 Ok, 1 Params, 2 PlayerBusy, 3 UnknownTargetUnit, 4 TargetFaction, 5 DbFailure, 6 Item_BadId, 11 Vendor_StackSize, 13 Vendor_SoldOut, 14 Vendor_UnknownItem, 15 Vendor_FailedPreReq, 16 Vendor_NotAVendor, 17 Vendor_TooFar, 18 Vendor_BadItemRec, 19 Vendor_NotEnoughToFillQuantity, 20 Vendor_NotEnoughCash, 21 Vendor_UniqueConstraint, 22 Vendor_ItemLocked, 23 Vendor_IWontBuyThat, 24 Vendor_NoQuantity, 25 Vendor_BagIsNotEmpty, 26 Item_OverFlowChestCreated, 27 Item_InventoryFull, 28 Item_UnknownItem, 29 Item_QuestViolation, 30 Item_Unique, 31 Item_NotValidforSlot, 32 Item_Locked, 33 Item_AlreadyEquipped, 34 Item_NotEquipped, 35 Item_BagMustBeEmpty, 36 Item_CannotFindBag, 37 Item_BagToSmall, 38 Item_CantPutBagInItself, 39 Item_WrongRace, 40 Item_WrongClass, 41 Item_FailedProficiency, 42 Item_LevelToLow, 55 Vendor_CuratorOnlyBuysRelics, 56 Vendor_CannotBuyRelics, 57 Player_CantDoWhileDead, 58 Vendor_NoBuyer, 59 Vendor_NoVendor, 60 Vendor_Buyer_NoActionCC, 61 Vendor_Vendor_NoActionCC, 62 Vendor_Vendor_Disposition, 63 Player_CannotWhileInCombat, 72 Item_CannotBeSalvaged, 76 Faction_NotEnoughRep, 77 Item_NoItems, 84 Item_NeedsRepair, 86 Item_SlotDisabled, 132 Item_WrongFaction, 144 Item_EquipPrereqFailed, 148 Item_BadParams, 149 Item_BadStaticData, 156 Item_CannotBeDeleted, 174 Housing_CommunityMaxDecor. Texts the client shows for them (ShowGenericError): 11 Vendor - Stack Size, 13 Just sold out, 16 Not a vendor, 19 Not enough to fill quantity, 20 Not enough cash, 23 Item cannot be sold, 24 No Quantity, 27 Your inventory is full."
-proof = "Bytes at 0x140c2d820 read with client_pe: 0xa2 (162) rows of 16 bytes, an 8-byte pointer to a UTF-16LE name and a 32-bit value, from Ok 0 to Housing_CommunityMaxDecor 174. Registered in GameLib's registrar 0x140709460 by the lea pair at 0x14070b8b1 (the table) and 0x14070b8b8 (the name 'CodeEnumGenericError' at 0x140b44238). Texts from ShowGenericError 0x1403cc530's switch, read with client_files text."
+statement = "The Lua enum of generic error codes: 162 entries, from Ok 0 to Housing_CommunityMaxDecor 174. They are the codes the server's item error message (0x56a) carries and the client's own item and vendor checks report. Codes read so far, by value: 0 Ok, 1 Params, 2 PlayerBusy, 3 UnknownTargetUnit, 4 TargetFaction, 5 DbFailure, 6 Item_BadId, 11 Vendor_StackSize, 13 Vendor_SoldOut, 14 Vendor_UnknownItem, 15 Vendor_FailedPreReq, 16 Vendor_NotAVendor, 17 Vendor_TooFar, 18 Vendor_BadItemRec, 19 Vendor_NotEnoughToFillQuantity, 20 Vendor_NotEnoughCash, 21 Vendor_UniqueConstraint, 22 Vendor_ItemLocked, 23 Vendor_IWontBuyThat, 24 Vendor_NoQuantity, 25 Vendor_BagIsNotEmpty, 26 Item_OverFlowChestCreated, 27 Item_InventoryFull, 28 Item_UnknownItem, 29 Item_QuestViolation, 30 Item_Unique, 31 Item_NotValidforSlot, 32 Item_Locked, 33 Item_AlreadyEquipped, 34 Item_NotEquipped, 35 Item_BagMustBeEmpty, 36 Item_CannotFindBag, 37 Item_BagToSmall, 38 Item_CantPutBagInItself, 39 Item_WrongRace, 40 Item_WrongClass, 41 Item_FailedProficiency, 42 Item_LevelToLow, 55 Vendor_CuratorOnlyBuysRelics, 56 Vendor_CannotBuyRelics, 57 Player_CantDoWhileDead, 58 Vendor_NoBuyer, 59 Vendor_NoVendor, 60 Vendor_Buyer_NoActionCC, 61 Vendor_Vendor_NoActionCC, 62 Vendor_Vendor_Disposition, 63 Player_CannotWhileInCombat, 72 Item_CannotBeSalvaged, 76 Faction_NotEnoughRep, 77 Item_NoItems, 84 Item_NeedsRepair, 86 Item_SlotDisabled, 132 Item_WrongFaction, 144 Item_EquipPrereqFailed, 148 Item_BadParams, 149 Item_BadStaticData, 156 Item_CannotBeDeleted, 162 Path_AlreadyUnlocked, 163 Path_InsufficientFunds, 164 PathChange_InsufficientFunds, 165 PathChange_NotUnlocked, 166 PathChange_OnCooldown, 167 PathChange_Requested, 168 PathUnlock_Requested, 174 Housing_CommunityMaxDecor. There is no value 160 and none from 169 to 171. The client's own path unlock and change checks give 0 Ok (the path is already current), 1 Params, 63 Player_CannotWhileInCombat and the path codes. Texts the client shows for them (ShowGenericError): 11 Vendor - Stack Size, 13 Just sold out, 16 Not a vendor, 19 Not enough to fill quantity, 20 Not enough cash, 23 Item cannot be sold, 24 No Quantity, 27 Your inventory is full."
+proof = "Bytes at 0x140c2d820 read with client_pe: 0xa2 (162) rows of 16 bytes, an 8-byte pointer to a UTF-16LE name and a 32-bit value, from Ok 0 to Housing_CommunityMaxDecor 174. Registered in GameLib's registrar 0x140709460 by the lea pair at 0x14070b8b1 (the table) and 0x14070b8b8 (the name 'CodeEnumGenericError' at 0x140b44238). Texts from ShowGenericError 0x1403cc530's switch, read with client_files text. Path rows: 0x140c2e1a0 -> 0x140ac4ad0 'Path_AlreadyUnlocked' 162; 0x140c2e1b0 -> 0x140ac4a30 'Path_InsufficientFunds' 163; 0x140c2e1c0 -> 0x140ac4a60 'PathChange_InsufficientFunds' 164; 0x140c2e1d0 -> 0x140ac49d0 'PathChange_NotUnlocked' 165; 0x140c2e1e0 -> 0x140ac4a00 'PathChange_OnCooldown' 166; 0x140c2e1f0 -> 0x140ac4c58 'PathChange_Requested' 167; 0x140c2e200 -> 0x140ac4c88 'PathUnlock_Requested' 168; the row before is 161 Mail_LevelRequirement, the row after 172 InvalidGenericUnlock. Rows for 0, 1 and 63 read the same way: Ok, Params, Player_CannotWhileInCombat."
 grade = "sure"
 
 ["GameLib.CodeEnumEquippedItems"]
@@ -13974,10 +13986,9 @@ grade = "fairly sure"
 gap = "Whether creature 73419 is spawned in World 3460 was not checked against the world database. The SummonMount effect's client class and its dataBits03 62426 and dataBits04 8581 are not decoded. By Spell4Effects.effectType.26 the client does nothing for the Proxy itself, so the server must send 85563's cast for its effects to show."
 
 ["Faction2.166"]
-statement = "Faction2 166 is the Dominion (name text 15765 'Dominion') and 167 the Exiles (15767 'Exiles'), both children of 165. Prerequisite 19 (type 250, comparison 1, value 167: base faction is 167) therefore passes for an Exile; it gates the 'EXILE' mount displays 74781 to 74784."
-proof = "`gleam run -m tools/table_rows -- Faction2 166 167` (localizedTextIdName 15765 and 15767, faction2IdParent 165); `python3.13 -I .claude/skills/decoding-the-client/scripts/client_files.py text 15765 15767`; `-- Prerequisite 19`; Prerequisite.prerequisiteTypeId.250 for the test."
-grade = "fairly sure"
-gap = "Dominion and Exiles rest on the rows' name texts; no client code that ties a Faction2 id to the side a player chooses at creation was read."
+statement = "Faction2 166 is the Dominion (name text 15765 'Dominion') and 167 the Exiles (15767 'Exiles'), both children of 165. Prerequisite 19 (type 250, comparison 1, value 167: base faction is 167) therefore passes for an Exile; it gates the 'EXILE' mount displays 74781 to 74784. The client's code gives the player's side the same ids: its Lua faction enums set Dominion to 166 and Exile to 167 (record Unit.CodeEnumFaction)."
+proof = "`gleam run -m tools/table_rows -- Faction2 166 167` (localizedTextIdName 15765 and 15767, faction2IdParent 165); `python3.13 -I .claude/skills/decoding-the-client/scripts/client_files.py text 15765 15767`; `-- Prerequisite 19`; Prerequisite.prerequisiteTypeId.250 for the test. The side ids: 0x14064917a movabs rcx, 0x4064c00000000000 (166.0) after 'DominionPlayer' and 0x1406491d5 movabs rcx, 0x4064e00000000000 (167.0) after 'ExilesPlayer' in 0x1406481d0 (record Unit.CodeEnumFaction)."
+grade = "sure"
 
 ["0x1403d6a10"]
 name = "CheckItemSellable"
@@ -18192,7 +18203,7 @@ gap = "The enum's Lua registration was not read. Review of 2026-12-03: all 30 na
 statement = "Message 0x3b4 (948), client to world server: add a character to the friendship lists by name. Body in wire order: the target's name (wide text), the target's realm name (wide text, empty for the player's own realm), the friendship type (4 bits, FriendshipLib.CharacterFriendshipType: 0 Friend, 1 Ignore, 3 Rival, 8 Account) and a note (wide text). It is sent with the wrapper value 0x0b. It is sent by FriendshipLib.AddByName(type, name, realm, note), realm and note defaulting to empty texts, and by the slash add 0x1405e3030 (see FriendshipLib.AddByName.callers); before sending it checks the note against text rule 12 and, when the note fails, raises FriendshipResult with result 10 and sends nothing. The player context menu's Add Friend, Add Rival and Ignore entries call AddByName with types Friend, Rival and Ignore and only the name; the Friends list's add dialog passes all four. The client has no reader for it: the answer is the server's FriendshipResult and friend-list messages."
 proof = "Registration in 0x14006c290 (saved C line 830): id 0x3b4, record 0x20, sizer 0x14009b210, writer 0x14009b2e0, no reader. Writer 0x14009b2e0 (saved C): WriteWideText of record words 0 and 1, 0x1400a73c0 (4 bits) of the 32-bit word at record 0x10, WriteWideText of record word 3. Sender 0x1405de4d0: instructions 0x1405de4ef mov edx, 0xc; 0x1405de4fd call CheckTextRule on the stack argument (the note); failure 0x1405de525 mov dword [rsp+local_38], 0xa then RaiseUiEvent 'FriendshipResult'; success 0x1405de554 to 0x1405de563 store name (rdx), realm (r8), note (stack) and type (r9d) into the record; 0x1405de53b mov edx, 0x3b4; 0x1405de567 call SendWorldMessageKind0B. Lua: 0x14070d1f0 is named 'AddByName' by the pair at 0x140b73600 (bytes at 0x140b735f8: name pointer 0x140b44d38 'AddByName') in FriendshipLib's table 0x140b735f0 (registration FUN_140057020 'FriendshipLib'); it reads argument 1 as a number into edi (0x14070d20a call 0x140056d60, 0x14070d219 mov edi, eax), arguments 2 to 4 as texts, then 0x14070d2fa mov r9d, edi and 0x14070d30d call 0x1405de4d0. Enum values from the saved C of 0x14070f700. UI/ContextMenuPlayer/ContextMenuPlayer.lua lines 757-762 (Rival, Ignore, Friend) and UI/FriendsList/FriendsList.lua line 1363."
 grade = "fairly sure"
-gap = "The Friendship enum has other entries (2, 4 to 7) not read; what the server answers with is not read (see opcode.0x3c4.no_type for the texts)."
+gap = "The type enum has only the four named values (lua.FriendshipLib.CharacterFriendshipType); what the server answers with is not read (see opcode.0x3c4.no_type for the texts)."
 
 ["opcode.0x416"]
 statement = "Message 0x416 (1046), client to world server: invite a character to the player's group. Body in wire order: the invitee's name (wide text) and realm name (wide text, empty for the player's own realm). Sent with the wrapper value 3, and only when the name is not empty. Senders: GroupLib.Invite(name, realm) (the player context menu's Invite to Group, the arena team list); a unit's InviteToGroup method, which sends the unit's name and an empty realm; and the slash commands /invite and /i, which split the typed text as a whisper target ('First Last', realm after '@', '-' or '.') and, with no name typed, use the current target's name when the target is a player. The client has no reader for it."
@@ -18759,15 +18770,221 @@ grade = "fairly sure"
 gap = "Not run live. A live 0x262 with kind 5 and a time offset of half a pass settles it."
 
 ["opcode.0x3be"]
-statement = "Message 0x3be (958), world server to client: the player's friendship list. Body: a 16-bit count, then per entry a 64-bit value, a 14-bit value, a 64-bit value, a wide text and a 4-bit value. The client keeps each entry that it does not hold already, and when the message is read it marks the friendship list loaded and raises the UI event FriendshipLoaded. Until then FriendshipLib.IsLoaded() is false, the Social window's Contacts tab returns early with its tabs off, and the window shows the text 'Friends list is loading!' (text 451218); an empty list (a count of 0, the body 00 00) is enough to end that. The server's one such message holds no entry."
-proof = "Registered in 0x14006c290 line 850 (saved C hash 8eb22adb6de47956): id 0x3be, record 16 bytes, reader 0x14009be30 (ReadBits16 0x10 for the count, AllocateMessageSpace of the count times 0x28, then 0x14009bd70 per entry: ReadUint64, ReadBits32 0xe, ReadUint64, ReadWideText, ReadBits32 0x4). The jump table of HandleWorldMessage (opcode.0x3b4's neighbours: 0x1403f1344, index id minus 0x61) gives the case 0x1403f08c9, read in the listing: lea rcx, [rsi+0x6838]; mov rdx, rdi; call 0x1405dfab0 (saved C hash 2580df99bb1ce2aa: the loop over the entries and, after it, the manager's loaded flag at +0x28c set to 1 and RaiseUiEvent 'FriendshipLoaded'). Lua: FriendsList.lua lines 369 and 469 test FriendshipLib.IsLoaded(). Emulator: vector.opcode.0x3be.body."
+statement = "Message 0x3be (958), world server to client: the player's friendship list. Body: a 16-bit count, then per entry, in bit order: the friendship id (64 bits), the realm (14 bits), the character id (64 bits), the note (wide text) and the type (4 bits, CharacterFriendshipType). The client keeps each entry whose friendship id it does not hold already, in wire order, and when the message is read it marks the friendship list loaded and raises the UI event FriendshipLoaded. Until then FriendshipLib.IsLoaded() is false, the Social window's Contacts tab returns early with its tabs off, and the window shows the text 'Friends list is loading!' (text 451218); an empty list (a count of 0, the body 00 00) is enough to end that."
+proof = "Registered in 0x14006c290 line 850 (saved C hash 8eb22adb6de47956): id 0x3be, record 16 bytes, reader 0x14009be30 (ReadBits16 0x10 for the count, AllocateMessageSpace of the count times 0x28, then ReadFriendshipEntry 0x14009bd70 per entry: ReadUint64 to record 0, ReadBits32 0xe to 8, ReadUint64 to 0x10, ReadWideText to 0x18, ReadBits32 0x4 to 0x20). Field meanings: ConstructFriendshipEntry 0x1405da9f0 (0x1405daa0e realm, 0x1405daa1b character id, 0x1405daa2a type) and 0x1405dfab0.fields. The jump table of HandleWorldMessage (opcode.0x3b4's neighbours: 0x1403f1344, index id minus 0x61) gives the case 0x1403f08c9, read in the listing: lea rcx, [rsi+0x6838]; mov rdx, rdi; call 0x1405dfab0 (saved C hash 2580df99bb1ce2aa: the loop over the entries and, after it, the manager's loaded flag at +0x28c set to 1 and RaiseUiEvent 'FriendshipLoaded'). Lua: FriendsList.lua lines 369 and 469 test FriendshipLib.IsLoaded(). Emulator: vector.opcode.0x3be.body."
 grade = "fairly sure"
-gap = "The live client has not shown the list loaded after the message; a sitting that opens Social, Contacts settles it. What each entry's values mean was not traced: the server sends none."
+gap = "The live client has not shown a list with entries; a sitting that sends one and opens Social, Contacts settles it."
 
 ["vector.opcode.0x3be.body"]
 statement = "Message 0x3be's body read by the client: an empty friendship list, the count 0, is the 16 bits 00 00, which the reader takes back as a count of 0 with success (result 0, 136 instructions)."
 proof = "Ghidra's p-code emulator (the query process's emulate request, 2026-12-03): the reader 0x14009be30 run whole with calls followed, the first argument a planted received stream over the 2 bytes and 16 bytes of slack (the chunk's end, the read position and the bit offset set as the reader's fast path reads them), the second a planted record space (a limit of 0x1000 and an empty area), the third a zeroed 16-byte record; the record's count reads back 0 and the stream has moved 16 bits."
 grade = "sure"
+
+["0x1403e0b60.rule_12.units"]
+statement = "Text rule 12 (a friendship note) counts UTF-16 code units, not code points: it accepts 0 to 32 units and refuses 33 or more. A character outside the Basic Multilingual Plane (an emoji) is a surrogate pair and counts as 2 units, so at most 16 such characters fit. A note of only spaces passes, since the rule allows an empty text."
+proof = "CheckTextRule 0x1403e1170 walks 16-bit units up to the rule's bound; 0x1403e1363 cmp word ptr [r10 + 2*r9 - 0x2], r14w requires the unit at bound minus 1 to be the ending 0, so a text holds at most bound minus 1 = 32 units (rule 12 at 0x140c89850: flags 0x80, least 0, bound 0x21, per 0x1403e0b60.rule_12). Emulated: vector.0x1403e1170.rule12."
+grade = "sure"
+
+["0x1403e0b60.rule_12.refused_units"]
+statement = "Text rule 12 refuses a note holding any of these UTF-16 units: 0x00 to 0x1e (tab, line feed and carriage return among them), 0x7f, 0x80 to 0x9f, 0xa0 (no-break space), 0xad (soft hyphen), 0xd0a, 0x2028, 0x2029, 0xfdd0 to 0xfdef, 0xfeff, 0xfffe and 0xffff. It passes 0x1f, 0xfdf0, 0xfffd, a lone surrogate (0xd83d), 0xe9 and 0x416."
+proof = "The query process's emulate request (2026-12-08) of CheckTextRule 0x1403e1170 on 'A', the unit, 'B' with rule 12 planted at 0x140c89850 (flags 0x80, least 0, bound 0x21), calls followed, the IsTextUnicode slot 0x140959030 stood in to return 0 (reached at 0x1403e13e4 call qword ptr [rip + 0x577c46]). Refused: 0x00a0, 0x00ad, 0x2028, 0xfeff, 0xfdd0, 0xfdef, 0x001e, 0x0009, 0x000a, 0x0d0a, 0x0080, 0x009f, 0xfffe. Passed: 0xfdf0, 0x001f, 0xfffd, 0xd83d, 0x00e9, 0x0416. 0x2029, 0xffff and the inner members of the ranges are from the saved C of the character test, not emulated."
+grade = "fairly sure"
+gap = "0x2029, 0xffff and the units between the emulated range ends were not run; an emulate request per unit settles them."
+
+["vector.0x1403e1170.rule12"]
+statement = "CheckTextRule on rule 12 (a friendship note): passes 32 'A', 16 U+1F600 (32 units), 15 U+1F600 and 'AA' (32 units, 17 characters), the empty text and three spaces; refuses 33 'A', 17 U+1F600 (34 units) and 16 U+1F600 and 'A' (33 units)."
+proof = "The query process's emulate request (2026-12-08): CheckTextRule 0x1403e1170 with the text and rule 12, rule 12 planted at 0x140c89850 as InitTextRules 0x1403e0b60 stores it (0x1403e0f77, 0x1403e0f81, 0x1403e0f88: flags 0x80, least 0, bound 0x21), calls followed, the IsTextUnicode slot 0x140959030 stood in to return 0; the call at 0x1403e13e4 call qword ptr [rip + 0x577c46]. Answer 1 passes, 0 refuses."
+grade = "sure"
+
+["FriendshipLib.AddByName.name_bound"]
+statement = "The client checks no target name, in length or in characters, before it sends 0x3b4 or 0x3c2. The only hard bound is the wide text's 15-bit count, 32767 units. The Friends list's add box holds at most 30 units (GameLib.GetTextTypeMaxLength of the full-name rule); the context menu passes a unit's or chat line's name; the slash commands build 'first second' from the typed line. Rule 0 accepts 5 to 30 units, so a name over 30 units cannot be a character's."
+proof = "Sender 0x1405de4d0 checks only the note (0x1405de4ef mov edx, 0xc before CheckTextRule). Slash add 0x1405e3030 (0x1405e3050 call 0x14040b680, the split, then 0x1405e307c call 0x1405de4d0) and slash remove 0x1405e3190 call no text rule. Lua AddByName 0x14070d1f0 converts each text with 0x14018f2d0 (0x14070d22b, 0x14070d27c, 0x14070d2d7), which has no length cap. FriendsList.lua add box: SetMaxTextLength(GameLib.GetTextTypeMaxLength(CodeEnumUserText.CharacterName)); 0x1407014c0 gives 30 for rule 0. Rule 0's range: vector.0x1403e1170.names."
+grade = "fairly sure"
+gap = "Searched ChatLog.xml's Input control for a max, limit or len attribute and ChatLog.lua for SetMax and GetTextTypeMaxLength: none found; the engine's default edit-box cap and whether the chat line is checked against rule 7 (bound 500) before a slash command runs are not read."
+
+["opcode.0x3b4.realm"]
+statement = "The client never checks the realm name it sends in 0x3b4. Only the slash add (the text after the first '@', '-' or '.' in the second word) and the Friends list's account add (type 8) put a realm in; the context menu and the Friends list's character add send an empty realm. No UI code treats result 1 (RealmNotFound) or 25 (PlayerNotOfThisRealm) apart from the others: the Friends list prints the result's text."
+proof = "Slash add 0x1405e3030: 0x1405e3050 call 0x14040b680 (SplitWhisperTarget, separators at 0x140b66960) gives the realm, then 0x1405e307c call 0x1405de4d0 with no realm test. ContextMenuPlayer.lua:757-762 and FriendsList.lua:1363 pass realm nil for a character. FriendsList.lua:2032-2035 prints ktFriendshipResult[eResult]."
+grade = "sure"
+
+["opcode.0x3c4.unknown_realm_result"]
+statement = "For a 0x3b4 or 0x3c2 naming a realm the server does not know, the server answers result 1 (RealmNotFound, 'Invite canceled: No such realm.')."
+proof = "Chosen by the enum names and texts in opcode.0x3c4.no_type; the client takes 1 or 25 alike and only prints the text (opcode.0x3b4.realm)."
+grade = "guess"
+gap = "The client cannot settle 1 against 25; a retail record of a foreign-realm add would."
+
+["opcode.0x3b4.type_values"]
+statement = "The client's own paths send type 0, 1, 3 or 8 in 0x3b4; none sends 2, 4 to 7 or 9 to 15. Lua AddByName takes the type as any Lua number (a fraction is cut toward zero; a text that reads as a number is taken) and writes its low 4 bits, so an add-on can send any of 0 to 15. The Friends list's add button is hidden on its Suggested tab, and its type table holds only Friend, Rival and Ignore."
+proof = "0x14070d1f0: 0x14070d20a call 0x140056d60 (the type; 0x140056dbc cvttsd2si ebx, qword ptr [rax]), 0x14070d30d call 0x1405de4d0, whose writer uses 0x1400a73c0 (4 bits). Callers: FriendshipLib.AddByName.callers. FriendsList.lua ktTypesIntoEnums and DrawControls."
+grade = "sure"
+
+["opcode.0x3c1.senders"]
+statement = "0x3c1 is sent by Lua FriendshipLib.Remove(nId, type), with any Lua number as the type and the identity of the held entry; an nId the client does not hold raises FriendshipResult 0 and sends nothing. The slash remove with no name and a target sends it with type 0, 1 or 3 and the target unit's identity, without checking the list. Lua callers: ContextMenuPlayer.lua:764 (3), 772 (0), 775 (1); FriendsList.lua:1595 (the shown tab's type: 0, 3 or 1)."
+proof = "0x14070da00: 0x14070da27 call 0x1405e2300 (lookup by nId), 0x14070da32 jne past the failure, which raises the event at 0x14070da57 call 0x1400ea3e0; 0x14070da71 call 0x140056d60 (the type); 0x14070da93 mov edx, 0x3c1; 0x14070dab4 call 0x1403f4740. Slash remove 0x1405e3190 at 0x1405e326d mov edx, 0x3c1."
+grade = "fairly sure"
+gap = "Whether the Friends list can call Remove on its Suggested tab with no type is not read."
+
+["opcode.0x3c2.senders"]
+statement = "0x3c2 is sent only by the slash remove commands (unfriend, unignore, unrival) when a name is typed, with type 0, 1 or 3."
+proof = "0x1405e3190 at 0x1405e31d2 mov edx, 0x3c2; the type comes from the command stubs registered in 0x1405ddf70. A search of the saved C for the id 0x3c2 found no other sender."
+grade = "sure"
+
+["GameFormula.friend_list_limit"]
+statement = "No GameFormula row the client reads, and no client table, holds a friend, rival or ignore list limit; the client does not check list size before sending. The one friendship GameFormula read is row 837, the suggested-friends cap (50)."
+proof = "CapSuggestedFriends 0x1405e2530 reads row 0x345; table_rows GameFormula 837 gives dataint0 50. The 41 FriendshipLib methods (table 0x140b735f0, from 0x14070d1a0 to 0x14070f5d0) read no row. The other GameFormula readers near the friendship code are not friendship code: 0x1405e47c0 (0x1405e4807 mov ecx, 0x443, a tradeskill row) and 0x14070c8c0, 0x14070cce0 and 0x14070cf60."
+grade = "fairly sure"
+gap = "Searches: FindGameFormulaRow and GameFormula users in the 221 saved-C functions at 0x1405d8000 to 0x1405e5000 and 0x14070c000 to 0x140710000; the 384 table names under ~/.genesis-prime/tables for friend, social, rival, ignore and contact. GameFormula has no name column (1217 rows), so a row read elsewhere cannot be ruled out by name."
+
+["opcode.0x3b5.same_identity"]
+statement = "A 0x3b5 with a new friendship id for a character already held makes a second entry; only an already-held friendship id is skipped. The Friends list adds the new entry to its Ignore or Rival list and keeps the old one in Friends, so the player shows in both tabs. The chat ignore test stops at the first entry it finds for the character and drops the line only when that entry's type is 1. The first found is the newest, unless the character table grew after both were added, which reverses their order."
+proof = "0x1405dfe00 (saved C hash 73a2c399c3faf4ef): 0x1405dfe37 cmp rsi, qword ptr [rbx] (the held-id test), then 0x1405dff8f call 0x1404bc4d0, which puts the node at its bucket's head (0x1404bc547 mov qword ptr [rdi], rax) and grows the table first when full (0x1404bc4f7 cmp, 0x1404bc4fc call 0x1400290d0). The growth moves each bucket's nodes one by one onto the new bucket heads, reversing their order. HandleServerChat 0x140402f20: 0x140402fad cmp dword ptr [rax + 0xd0], 0x1, then break (saved C lines 41-46). FriendsList.lua OnFriendshipAdd, lines 494-522."
+grade = "fairly sure"
+gap = "Not run on a live client. In 0x3be the entries are added in wire order, so the last-sent entry for a character is found first until the table grows."
+
+["opcode.0x3cb.retype_to_ignore"]
+statement = "A 0x3cb setting type 1 on a held type 0 or 4 entry retypes that entry. The Friends list prints 'added to your Ignore List' once, adds the entry to its Ignore list and silently drops it from Friends (and from Rivals for type 4). The client also queues a 0x597 of kind 1 and drops the character from the suggested list."
+proof = "0x1405e0080: 0x1405e0111 mov dword ptr [r14 + 0xd0], eax (the type); 0x1405e0123 call 0x1400ea3e0 (FriendshipUpdate); 0x1405e0183 call 0x1403f8660 (the 0x597); 0x1405e01ad call 0x1405e28c0 (suggested removal). FriendsList.lua OnFriendshipUpdate lines 524-573 with bSilenceRemoveList true."
+grade = "sure"
+
+["opcode.0x3c4.empty_name"]
+statement = "An empty name in 0x3c4 shows the same line as any other name: only the Friends list listens for FriendshipResult, and it prints the result's text without the name."
+proof = "HandleWorldMessage case 0x1403f098f cmp dword ptr [rdi + 0x8], 0x1e (result 30 calls 0x1405df720), then 0x1403f09c7 call 0x1400ea3e0 raises FriendshipResult(name, result). Search of the UI Lua for 'FriendshipResult': FriendsList.lua (one registration, line 255) and LuaDocData/data.xml (documentation). The 22 saved-C files holding 'FriendshipResult' all raise it. OnFriendshipResult, FriendsList.lua:2032-2035."
+grade = "sure"
+
+["0x1407014c0"]
+statement = "GameLib.GetTextTypeMaxLength(rule): the rule's bound minus 1, the most units a text of that rule may hold; nothing for a rule number above 28."
+proof = "0x1407014ce call 0x140056d60; 0x1407014d3 cmp eax, 0x1d; 0x1407014de lea rax, [rip + 0x58824b] (rules at 0x140c89730); 0x1407014f7 dec rax. Pair at 0x140b73110 in the GameLib table 0x140b726d0."
+grade = "sure"
+name = "LuaGameLibGetTextTypeMaxLength"
+
+["0x140041d40"]
+statement = "PreGameLib.GetTextTypeMaxLength(rule), for the screens before the world: the rule's bound minus 2 for rule 0 (a full name, so 29) and minus 1 for other rules; nothing for a rule number above 28."
+proof = "0x140041d53 cmp eax, 0x1d; 0x140041d80 cmove ecx, r8d (2 for rule 0, else 1); 0x140041d8c sub rdx, rax. Pair at 0x140c56760 in the PreGameLib table 0x140c566b0, registered at 0x14003e6e8 lea r8, [rip + 0xc17fc1] in 0x14003e5b0."
+grade = "sure"
+name = "LuaPreGameLibGetTextTypeMaxLength"
+
+["0x14070da00"]
+statement = "FriendshipLib.Remove(nId, type): sends 0x3c1 with the held entry's character and the given type; an nId not held raises FriendshipResult 0 and sends nothing."
+proof = "See opcode.0x3c1.senders: 0x14070da93 mov edx, 0x3c1; 0x14070dab4 call 0x1403f4740. Saved C hash 2580df99bb1ce2aa."
+grade = "sure"
+name = "LuaFriendshipRemove"
+
+["0x14070f700"]
+statement = "Registers the Lua library FriendshipLib (41 methods) and its enum tables, CharacterFriendshipType, FriendshipResult and the others."
+proof = "0x14070f71f lea r8, [rip + 0x463eca] (the method table 0x140b735f0), 0x14070f730 call 0x140057020; the enum values as in lua.FriendshipLib.CharacterFriendshipType."
+grade = "sure"
+name = "RegisterFriendshipLib"
+
+["0x1405dfe00"]
+statement = "Handles 0x3b5: skips a friendship id already held; otherwise builds the entry, adds it to the id, nId and character tables, queues its 0x597 and realm lookups, raises FriendshipAdd and drops the character from the suggested list."
+proof = "0x1405dfe37 cmp rsi, qword ptr [rbx]; 0x1405dfea1 call 0x1405da9f0; 0x1405dff8f call 0x1404bc4d0; 0x1405dfffa call 0x1403f8660; 0x1405e0026 call 0x1403f87b0; 0x1405e0055 call 0x1400ea3e0; 0x1405e0064 call 0x1405e28c0. Saved C hash 73a2c399c3faf4ef."
+grade = "sure"
+name = "HandleFriendshipAdd"
+
+["0x1405e0080"]
+statement = "Handles 0x3cb: sets the held entry's type, raises FriendshipUpdate(nId), queues a 0x597 of the new kind and, for types 0, 1 and 4, drops the character from the suggested list."
+proof = "0x1405e0111 mov dword ptr [r14 + 0xd0], eax; 0x1405e0123 call 0x1400ea3e0; 0x1405e0183 call 0x1403f8660; 0x1405e01ad call 0x1405e28c0. Saved C hash 73a2c399c3faf4ef."
+grade = "sure"
+name = "HandleFriendshipSetType"
+
+["0x1404bc4d0"]
+statement = "Adds a key and value to a hash table that keeps repeated keys, at the head of the key's bucket; when the count equals the bucket count it first grows the table."
+proof = "0x1404bc4f7 cmp qword ptr [rcx], rax; 0x1404bc4fc call 0x1400290d0; 0x1404bc504 call qword ptr [rbx + 0x18] (the hash); 0x1404bc52d mov qword ptr [rax + 0x8], rcx (the old head as next); 0x1404bc547 mov qword ptr [rdi], rax. Saved C hash 8eb22adb6de47956."
+grade = "sure"
+name = "HashMultimapInsert"
+
+["0x140959030"]
+statement = "The import slot of advapi32.dll IsTextUnicode, which CheckTextRule calls."
+proof = "Bytes at 0x140959030 are the slot the import directory names advapi32.dll!IsTextUnicode (client_pe imports); 0x1403e13e4 call qword ptr [rip + 0x577c46] reads it."
+grade = "sure"
+
+["0x140b73110"]
+statement = "GameLib's method entry GetTextTypeMaxLength: the name and the function 0x1407014c0."
+proof = "Bytes at 0x140b73110: a8 30 b4 40 01 00 00 00 c0 14 70 40 01 00 00 00 (name 0x140b430a8 'GetTextTypeMaxLength', function 0x1407014c0), inside the table 0x140b726d0."
+grade = "sure"
+
+["0x140b726d0"]
+statement = "GameLib's Lua method table: 241 name and function pairs, from GetCredits to the entry before 0x140b735e0."
+proof = "0x14070947f lea r8, [rip + 0x46924a] passes it with the name 'GameLib' (0x140b41158) to 0x140057020 in 0x140709460. Bytes at 0x140b726d0: c0 22 b4 40 01 00 00 00 b0 d4 02 40 01 00 00 00 (GetCredits, 0x14002d4b0)."
+grade = "sure"
+
+["0x140709460"]
+statement = "Registers the Lua library GameLib (the table 0x140b726d0) and its enums, among them CodeEnumUserText."
+proof = "0x14070947f lea r8, [rip + 0x46924a]; 0x140709490 call 0x140057020; CodeEnumUserText.FriendshipNote at 0x14070b70a (0x1403e0b60.rule_12). Saved C hash 73a2c399c3faf4ef."
+grade = "sure"
+name = "RegisterGameLib"
+
+["0x140c56760"]
+statement = "PreGameLib's method entry GetTextTypeMaxLength: the name and the function 0x140041d40."
+proof = "Bytes at 0x140c56760: 90 76 9f 40 01 00 00 00 40 1d 04 40 01 00 00 00 (name 0x1409f7690 'GetTextTypeMaxLength', function 0x140041d40), inside the PreGameLib table 0x140c566b0 (IsDemo first) that 0x14003e6e8 lea r8, [rip + 0xc17fc1] registers."
+grade = "sure"
+
+["0x14018f2d0"]
+statement = "Converts a UTF-8 text to a new wide text, with no length cap. It decodes 1-, 2- and 3-byte sequences."
+proof = "Saved C hash 8eb22adb6de47956: lead-byte tests (b & 0xe0) == 0xc0 and (b & 0xf0) == 0xe0; 0x14018f344 and dl, 0x1f; 0x14018f347 and r10b, 0x3f; 0x14018f3f4 call 0x14018b280 (the allocation)."
+grade = "fairly sure"
+gap = "What it does with a 4-byte sequence (an emoji) is not read or run; an emulate request on one settles it."
+name = "WideTextFromUtf8"
+
+["0x1405e47c0"]
+statement = "For a tradeskill with flag 8, reads GameFormula row 1091 once (1 when missing); when that value is above 1, answers 1 if any id of a list is missing from the object's list, else the value. Otherwise it answers 1."
+proof = "0x1405e47e2 call 0x1405be150 (the tradeskill); 0x1405e4807 mov ecx, 0x443; 0x1405e4812 call 0x140200220 (FindGameFormulaRow); 0x1405e4847 call 0x1405be260. Saved C hash 73a2c399c3faf4ef."
+grade = "fairly sure"
+gap = "What the list and the answer mean for the tradeskill is not read."
+name = "TradeskillFormulaCheck"
+
+["0x1400290d0"]
+statement = "Grows a hash table to the next bucket count and moves every node to its new bucket, one by one onto the bucket's head, so nodes that share a bucket come out in reverse order."
+proof = "0x1400290e9 call 0x1401a40c0 (next size); 0x14002911e call 0x1407e4830 (clear); 0x140029151 div rdi (hash mod size); 0x140029176 call 0x14018b900 (free the old buckets). Saved C hash 8eb22adb6de47956."
+grade = "sure"
+name = "HashTableGrow"
+
+["0x1405da9f0"]
+statement = "Builds a friendship entry from a 0x3be or 0x3b5 record: the friendship id, the Lua nId, the realm, the character id, the type and a copy of the note (empty when the note is missing)."
+proof = "0x1405daa0e mov qword ptr [rcx + 0xb8], rax (realm); 0x1405daa1b mov qword ptr [rcx + 0xc0], rax (character id); 0x1405daa2a mov dword ptr [rcx + 0xd0], eax (type); see 0x1405dfab0.fields. Saved C hash 8eb22adb6de47956."
+grade = "sure"
+name = "ConstructFriendshipEntry"
+
+["0x14006c290"]
+statement = "Registers each message id with its record size and its reader or writer."
+proof = "0x140076a11 mov edx, 0x3be; 0x140076be5 lea rcx, [rip + 0x256a4] (the reader 0x14009c290); 0x140076c01 mov edx, 0x3c4. Saved C hash 73a2c399c3faf4ef."
+grade = "sure"
+name = "RegisterMessages"
+
+["0x140b735f0"]
+statement = "FriendshipLib's Lua method table: 41 name and function pairs, RespondToInvite first."
+proof = "0x14070f71f lea r8, [rip + 0x463eca] in 0x14070f700. Bytes at 0x140b735f0: 48 4d b4 40 01 00 00 00 a0 d1 70 40 01 00 00 00 (RespondToInvite, 0x14070d1a0); the pairs end at 0x140b73880."
+grade = "sure"
+
+["0x140056d60"]
+statement = "Reads a Lua argument as an integer: a number cut toward zero, or a text that reads as a number; anything else raises the Lua error 'number expected, got ...'."
+proof = "0x140056dbc cvttsd2si ebx, qword ptr [rax]; 0x140056d96 call 0x14005ac80 (text to number); 0x140056e3f call 0x140058780 with '%s expected, got %s'; 0x140056e4c call 0x140056570. Saved C hash 8eb22adb6de47956."
+grade = "sure"
+name = "LuaCheckInteger"
+
+["0x1403f8660"]
+statement = "Asks the server for a character's info: queues the request with its callback and, when none for the same character and kind is queued and requests are open, sends 0x597."
+proof = "0x1403f8757 test byte ptr [rbp + 0x7b48], 0x10; 0x1403f8767 mov edx, 0x597; 0x1403f8793 call 0x1403f4740. See opcode.0x597 and opcode.0x597.no_answer. Saved C hash 8eb22adb6de47956."
+grade = "sure"
+name = "RequestCharacterInfo"
+
+["0x1405e28c0"]
+statement = "Drops a character from the suggested-friends list, when listed, and raises FriendshipSuggestedRemove."
+proof = "0x1405e28e3 call qword ptr [r14 + 0x158] (the hash); 0x1405e2949 lea rdx, [rip + 0x51b488] ('FriendshipSuggestedRemove'); 0x1405e2950 call 0x1400ea3e0; 0x1405e295f and 0x1405e296e call 0x1400b6120. Saved C hash 2580df99bb1ce2aa."
+grade = "sure"
+name = "RemoveSuggestedFriend"
+
+["0x140084570"]
+statement = "Reads a 64-bit value and a 4-bit value: the body of 0x3cb (friendship id, type), 0x42d and 0x362."
+proof = "0x140084598 call 0x14006c120; 0x1400845a5 mov r8d, 0x4; 0x1400845ae call 0x14006c090. Registered in 0x14006c290 for 0x42d, 0x362 and 0x3cb (saved C lines 259, 553 and 855). Saved C hash 8eb22adb6de47956."
+grade = "sure"
+name = "ReadUint64Bits4"
+
+["0x14009c290"]
+statement = "Reads 0x3c4: a wide text (the name), then a 6-bit result."
+proof = "0x14009c2b5 call 0x140336a40 (ReadWideText); 0x14009c2c2 mov r8d, 0x6; 0x14009c2cb call 0x14006c090. Registered for 0x3c4 at 0x140076be5 in 0x14006c290. Saved C hash 8eb22adb6de47956."
+grade = "sure"
+name = "ReadFriendshipResult"
 
 ["opcode.0x3a6"]
 statement = "Message 0x3a6 (934), world server to client: the player's own account status. Body in wire order: a wide text (the public note), a wide text (the display name), the presence state (3 bits) and the ignore-stranger-invites flag (1 bit). The client keeps the two texts, the state and the flag and raises FriendshipAccountPersonalStatusUpdate. FriendshipLib.GetPersonalStatus() returns the display name as strDisplayName, the note as strPublicNote and the state as nPresenceState. A status never sent does not leave a nil for Lua: the client's text converter (0x14018f28c) hands Lua a text of no characters, so FriendsList.lua line 1326, which formats strDisplayName when the Add Friend button is pressed, cannot fail for an unset name; what raised the add-on error the player met on 2026-12-02 is open (its text was not captured)."
@@ -19495,16 +19712,17 @@ gap = "Read from the decompile, not run. The second loop's early stop on objecti
 name = "BuildVirtualItemList"
 
 ["0x1405b19b0"]
-statement = "HousingResidencesReady, CheckWorldLoaded's stage-3 test for World types 2, 5, 7 and 8 (mask 0x1a4). It returns 1 (not ready, loading stays) when the client's residence list is empty, or when any residence has: decor messages remaining not 0; no parts array; part count 0; the first part's build state 0; or any part whose state is not 0, 4 or 5 (test `s != 0 && 1 < s-4`). It checks every residence in the list, not only the current world's."
-proof = "Saved C 0x1405b19b0.c (8eb22adb6de47956) and 0x1403e8000.c (8eb22adb6de47956), the stage-3 call under mask 0x1a4. Offsets: residence list 0x140c7dfc0..0x140c7dfc8; decor messages remaining at entry offset 0x1f4; parts array 0xe8 (null test); part count 0x110; part build state 0xb8."
+statement = "HousingResidencesReady, CheckWorldLoaded's stage 3 test for World.type 2, 5, 7 or 8. It returns 0 (ready) when every residence in the list passes: its decor messages left is 0; its plot array is present and its plot count is at least 1; the first plot in 0x4e1 message order has build state 4 or 5; and every plot's state is 0, 4 or 5. The function itself returns 0 for an empty list; its caller, CheckWorldLoaded, treats an empty list as not loaded before it calls this. So a house plot (message plot 0) with plug 0 stays at state 0 and holds the loading screen forever. It checks every residence in the list, not only the current world's."
+proof = "Saved C 0x1405b19b0.c (8eb22adb6de47956): `if (*(int*)(e+500)!=0 || parts==0 || count==0 || *(int*)(parts+0xb8)==0) return 1;` then per plot `if (s!=0 && 1 < s-4U) return 1;`. +0x1f4 starts at 0 in the constructor 0x1405a9f40 and is written by the 0x4de handler 0x1404baad0 (`e+500 = param_2[1]`). Plot index = message order (0x1405ada30). Caller: stage 3 of 0x1403e8000.c (8eb22adb6de47956) returns not loaded for an empty list before it calls this function, and for any non-zero answer. Residence offsets: decor messages left +0x1f4, plot array +0xe8, plot count +0x110."
 grade = "fairly sure"
-gap = "Read from the decompile, not run. That an empty list counts as not ready rests on my earlier read; a recording of a Skyplot entry would settle it."
+gap = "Read from the saved C, not run. That index 0 must be the house plot comes from bezgelor and the plot table (plot 165, index 0); the test itself reads array slot 0, whatever it holds."
+name = "HousingResidencesReady"
 
 ["0x140c7dfb0"]
-statement = "The client's residence store. a vector of residence-entry pointers, the player's own residence, the community residence, and a hash keyed by HousingPropertyInfo.worldZoneId. The housing manager points here. An entry (0x1f8 bytes, built by 0x1405a9f40) holds a copy of the 0xb0-byte 0x4df record, the house plot (the property's HousingPlotInfo with housingPropertyPlotIndex 0 and plotType 42, 52 or 54), the parts (0xc0 bytes each), the ownership state and the decor messages remaining. 0x1405a9f40 zeroes the ownership state and the decor count. Only the 0x4df remove flag (0x1405b0f50) and teardown 0x140012c10 (slot 6 of game class 0x140b55100) empty the list, so it survives 0xad and world loads."
-proof = "Saved C 0x1405a9f40.c (8eb22adb6de47956) line 56 `param_1[0x3e] = 0` (8-byte slots, so 0x1f0..0x1f7) and line 148 (mask); 0x1405b0f50.c (2580df99bb1ce2aa); 0x140012c10.c (8eb22adb6de47956). Offsets: vector at store 0x10/0x18/0x20 (begin 0x140c7dfc0, end 0x140c7dfc8); own residence 0x28; community residence 0x30; hash 0x38..0x58; the manager DAT_140c659f0+0x338 points here; in an entry: record copy at 8, house plot 0xb8 (plot-type mask 0x50040000000000), parts 0xe8, part count 0x110, ownership state 0x1f0, decor remaining 0x1f4; 0x1405a9f40 zeroes 0x1f0..0x1f7."
+statement = "The client's residence store. a vector of residence-entry pointers, the player's own residence, the community residence, and a hash keyed by HousingPropertyInfo.worldZoneId. The housing manager points here. An entry (0x1f8 bytes, built by 0x1405a9f40) holds a copy of the 0xb0-byte 0x4df record, the house plot (the property's HousingPlotInfo with housingPropertyPlotIndex 0 and plotType 42, 52 or 54), the parts (0xc0 bytes each), the ownership state and the decor messages remaining. 0x1405a9f40 zeroes the ownership state and the decor count. The 0x4df remove flag (0x1405b0f50) drops one entry. ClearHousingState (0x1404b4ae0) empties the whole store; HandleMessage00ADInWorld (0x1403b6de0), teardown 0x140012c10 (slot 6 of game class 0x140b55100) and 0x1403e3350 call it, so an in-world 0xad empties the store."
+proof = "Saved C 0x1405a9f40.c (8eb22adb6de47956) line 56 `param_1[0x3e] = 0` (8-byte slots, so 0x1f0..0x1f7) and line 148 (mask); 0x1405b0f50.c (2580df99bb1ce2aa); 0x140012c10.c (8eb22adb6de47956) line 125, 0x1403b6de0.c (27b5bfedf49d718d) line 67 and 0x1403e3350.c line 93 call 0x1404b4ae0, whose line 26 calls 0x1405b0ec0 on the manager's 0x338; 0x1405b0ec0.c (8eb22adb6de47956) frees every entry and zeroes the own and community pointers. Offsets: vector at store 0x10/0x18/0x20 (begin 0x140c7dfc0, end 0x140c7dfc8); own residence 0x28; community residence 0x30; hash 0x38..0x58; the manager DAT_140c659f0+0x338 points here; in an entry: record copy at 8, house plot 0xb8 (plot-type mask 0x50040000000000), parts 0xe8, part count 0x110, ownership state 0x1f0, decor remaining 0x1f4; 0x1405a9f40 zeroes 0x1f0..0x1f7."
 grade = "fairly sure"
-gap = "A search of the saved C for writers of 0x140c7dfc0 found only these two emptying paths; functions not yet saved are not covered."
+gap = "The emptying paths were found by a search of the saved C for writers of 0x140c7dfc0 and for callers of 0x1404b4ae0; functions not yet saved are not covered. Caller 0x1403e3350 is not identified."
 
 ["0x1405b1510"]
 statement = "CurrentResidence: the community residence if set; else the residence matching the controlled unit's zone (via 0x1405b16c0) or socket (via 0x1405b15c0, which matches part HousingPlotInfo.worldSocketId); else the player's own residence, unless a residence of type 5 exists."
@@ -19552,21 +19770,21 @@ grade = "fairly sure"
 gap = "What AllocateMessageSpace returns for 0 bytes is not read; that settles whether count 0 is refused or reads garbage. The 0x68-byte decor layout (reader 0x14009d350) is not decoded."
 
 ["opcode.0x10e"]
-statement = "Message 0x10e, world server to client: housing basics. Residence id 64, a second 64-bit id (community residence per bezgelor), privacy 32. Handler 0x1403cd6d0 stores game 0x7508, 0x7510 and 0x7518. A change in privacy bit 0 raises HousingPrivacyUpdated; it always raises HousingBasicsUpdated. It is not read by the stage-3 test. Game 0x7508 != 0 is HousingLib.IsResidenceOwner (0x140731aa0), which gates RecallFrame's House entry (RecallFrame.lua 104, 197, 241). The House shortcut refresh 0x14077f8d0 also clears its spell when 0x7508 is 0."
-proof = "Saved C 0x14006c290.c (c46bd29540ae9b90) line 504: id 0x10e, record 0x18, reader 0x14008e610 (8eb22adb6de47956). Handler 0x1403cd6d0.c (2580df99bb1ce2aa), case 0x1403ef89a. 0x140731aa0.c (8eb22adb6de47956). ~/.genesis-prime/client-files/UI/RecallFrame/RecallFrame.lua."
+statement = "Message 0x10e, world server to client: housing basics. residence id (64), a second 64-bit id, privacy bits (32); stored at game 0x7508, 0x7510, 0x7518. 0x7508 is the player's own residence id. It is paired with the player's realm at game 0x7500 (the player unit's 0x1a0, set by 0x19b) and matched against the 0x4df record's realm and id. Uses: the own residence's name (0x1405b0240), renaming it (0x1404b6d00), the 0x52b send (0x1404b6b90), IsResidenceOwner (0x140731aa0), the House recall shortcut (0x14077f8d0) and a has-a-residence test (0x1404a11e0). 0x7510 has no reader: only the handler, the game reset 0x1403e1400 and the residence-removal clear in 0x1405b0f50 touch it. 0x7518 is read by GetResidencePrivacyLevel; a change in bit 0 raises HousingPrivacyUpdated. For an owner on their own plot: the 0x4df residence id, any value for the second id (0 is safe), and privacy 0 (level 0). The handler always raises HousingBasicsUpdated. It is not read by the stage-3 test. Game 0x7508 != 0 is HousingLib.IsResidenceOwner, which gates RecallFrame's House entry (RecallFrame.lua 104, 197, 241); the House shortcut refresh 0x14077f8d0 also clears its spell when 0x7508 is 0."
+proof = "Saved C 0x14006c290.c (c46bd29540ae9b90) line 504: id 0x10e, record 0x18, reader 0x14008e610 (8eb22adb6de47956). Handler 0x1403cd6d0.c (2580df99bb1ce2aa), case 0x1403ef89a. 0x140731aa0.c (8eb22adb6de47956). ~/.genesis-prime/client-files/UI/RecallFrame/RecallFrame.lua. Saved C 0x1403cd6d0.c (2580df99bb1ce2aa), 0x1405b0240.c (13906f95d07bb7f9) lines 28-29, 0x1404b6d00.c and 0x1404b6b90.c (8eb22adb6de47956; SendWorldMessage 0x52b), 0x1403b5ad0.c HandleMessage019B line 33 (0x7500 = unit 0x1a0), 0x1405b0f50.c lines 162-165. Byte scan of .text for any [reg+disp32] access: 0x7508 in 9 functions, 0x7510 in 3 (0x1403cd6d0, 0x1403e1400, 0x1405b0f50), 0x7518 in 3 (0x1403cd6d0, 0x1405b0f50, 0x1406ad020)."
 grade = "fairly sure"
-gap = "The second 64-bit value's meaning is bezgelor's name only."
+gap = "The scan finds displacement forms only, not an access through a pointer set up earlier. The second id's meaning is bezgelor's name only; nothing in the client reads it."
 
 ["0x14077f8d0"]
-statement = "RefreshHouseRecallShortcut, the House (19) sibling of RefreshRecallShortcut. With no player (game 0x78 is 0) or no residence (game 0x7508 is 0) it clears the shortcut's spell (0xf0 = 0, 0xd0/0xd8 defaults) and stops. Otherwise, when the shortcut holds no spell, it sets GameFormula 778's dataint0, Spell4 38408 (base 22919, cast time 10000 ms, cooldown 169, global cooldown 100, prerequisite 37806, tag 6), then refreshes the usable state. Spell 38408 holds Spell4Effects 82307 (type 22, HousingTeleport) and 201794 (type 17). Pressing it casts through the ability bag as for the bind recall (lua.RecallFrame.RecallActionBtn): the client sends 0x4db or 0x9a and waits for 0x7fd."
-proof = "Saved C 0x14077f8d0.c (90c9bd90a6f6a3c3) lines 14-30: FUN_140200220(0x30a), FUN_1405c7960. `table_rows -- GameFormula 778`: dataint0 38408. `table_rows -- Spell4 38408`. `table_rows -- Spell4Effects spellId=38408`: rows 82307 (type 22) and 201794 (type 17)."
-grade = "fairly sure"
-gap = "That 0x14077f8d0 is the shortcut for GCBar 19 is inferred from its 0x7508 test and its place beside 0x14077f830; the table that holds its pointer was not read. Effect type 17's client behaviour is not read. It is not checked whether an ability bag item with base 22919 is required, as it is for base 7575."
 name = "RefreshHouseRecallShortcut"
+statement = "RefreshHouseRecallShortcut: the refresh of GCBar entry 19 (CodeEnumRecallCommand.House). With no player or no residence of the player's own it clears the shortcut's spell and stops. Otherwise, when the shortcut holds no spell, it sets GameFormula 778's dataint0, Spell4 38408, then refreshes the usable state. Spell 38408 is not the Stuck window's house recall 49882: both cast for 10000 ms, have cooldown 1200000 ms, cooldown 169 and global cooldown 100, but 38408 has Spell4Base 22919, tag 6, prerequisite 37806 and effects 82307 (type 22, HousingTeleport) and 201794 (type 17, Fluff, 500 ms), while 49882 has Spell4Base 32758, no tag, prerequisite 37809 and the one effect 118453 (type 22). Pressing GCBar 19 casts through the ability bag (lua.RecallFrame.RecallActionBtn): the client sends 0x4db, or 0x9a with hold-to-continue-casting off, never 0x831, waits for 0x7fd, and needs an ability bag item of Spell4Base 22919."
+proof = "MakeGameCommandShortcuts 0x1405b3270 (saved C 73a2c399c3faf4ef, lines 190-197): _DAT_140c89e18 (array 0x140c89d80 + 19*8) = new shortcut type 3 with table PTR_FUN_140b77430. Table bytes from WildStar64.exe through check_support.raw_pe: 0x140b77430 slot 0x30 = 0x14077f8d0, 0x40 = 0x1405c9b90 (ShortcutInput), 0x50 = 0x1405c9900 (AbilityShortcutInput), 0x88 = 0x1405c8130; the BindPoint table 0x140b77370 differs only at slot 0x30 (0x14077f830). Saved C 0x14077f8d0.c (73a2c399c3faf4ef) lines 14-30: game 0x78 and 0x7508 tests, FindGameFormulaRow(0x30a), SetShortcutSpellById. ShortcutInput 0x1405c9b90.c (27b5bfedf49d718d) line 115: case 3 calls slot 0x50. `gleam run -m tools/table_rows -- GameFormula 778 972`: dataint0 38408, 49882. `table_rows -- Spell4 38408 49882`, `table_rows -- Spell4Effects spellId=38408`, `table_rows -- Spell4Effects spellId=49882`, `table_rows -- SpellCoolDown 169` (cooldownTime 1200000). Effect type 17's name: CodeEnumSpellEffectType entry at 0x140c34240 ('Fluff', 17)."
+grade = "fairly sure"
+gap = "That the shortcut's second word (0x118) is the Spell4Base id 22919 rests on SetShortcutSpellById's setter 0x1405c7620 writing the spell row's word 1 there; the client's in-memory Spell4 row layout is not read. Effect type 17's client behaviour is not read. No recording of a GCBar 19 press exists."
 
 ["opcode.0x52e"]
-statement = "Message 0x52e, client to world server: take me home, with an empty body (size 1, SizeEmptyBody/WriteEmptyBody). Sent only by HousingLib.RequestTakeMeHome (0x140736370), and only when the controlled unit's type is 20 (player). In the stock UI its only caller is HousingRemodel:OnTeleportHomeBtn (the Remodel panel's Teleport Home button, HousingRemodel.xml:580). The client has no world case for 0x52e and waits for no reply; the move is all the server's (0xad)."
-proof = "Saved C 0x14006c290.c (c46bd29540ae9b90) line 914: `(puVar1,0x52e,1,SizeEmptyBody,WriteEmptyBody,0,0)`. 0x140736370.c (8eb22adb6de47956). Unit type 20: record 0x1403d9340. ~/.genesis-prime/client-files/UI/Housing/HousingRemodel.lua:2398-2399. No case for 0x52e in jump table 0x1403f1344 (scratch world_cases.py). Unit type at offset 0x80."
+statement = "Message 0x52e, client to world server: take me home, with an empty body (size 1, SizeEmptyBody/WriteEmptyBody). Sent only by HousingLib.RequestTakeMeHome (0x140736370), and only when the player unit (game 0x78, not the controlled unit at 0x6490) exists and its unit type is 20 (player). In the stock UI its only caller is HousingRemodel:OnTeleportHomeBtn (the Remodel panel's Teleport Home button, HousingRemodel.xml:580). The client has no world case for 0x52e and waits for no reply; the move is all the server's (0xad)."
+proof = "Saved C 0x14006c290.c (c46bd29540ae9b90) line 914: `(puVar1,0x52e,1,SizeEmptyBody,WriteEmptyBody,0,0)`. 0x140736370.c (8eb22adb6de47956): 0x14073637b mov rax, qword ptr [rcx + 0x78] reads the player from the game object 0x140c65898, and 0x140736384 cmp dword ptr [rax + 0x80], 0x14 tests its unit type; the controlled unit is game 0x6490 (record 0x1403b6de0.resets). Unit type 20: record 0x1403d9340. ~/.genesis-prime/client-files/UI/Housing/HousingRemodel.lua:2398-2399. No case for 0x52e in jump table 0x1403f1344 (scratch world_cases.py). Unit type at offset 0x80."
 grade = "fairly sure"
 gap = "Read from the saved C, not run against a live client."
 
@@ -19576,11 +19794,159 @@ proof = "Saved C 0x140731a20.c (8eb22adb6de47956); 0x1403e8000.c for 0x1a4. Regi
 grade = "fairly sure"
 gap = "Read from the saved C, not run against a live client."
 
-["lua.FriendshipLib.CharacterFriendshipType"]
-statement = "FriendshipLib.CharacterFriendshipType_*: 0 Friend, 1 Ignore, 3 Rival, 8 Account. No name for 2, 4 to 7. The friend-table builder and handlers also treat 4 as Friend and Rival together."
-proof = "Saved C 0x14070f700.c (hash 8eb22adb6de47956): each name registered after its value is pushed as a double. Builder 0x1405dab80: type 4 sets bFriend and bRival."
+["opcode.0x533"]
+statement = "Message 0x533 (1331), world server to client: a residence's ownership state. Body: realm 14 bits, residence id 64 bits, state 32 bits. The handler finds the residence with that realm and id in the residence list (the list 0x4df fills). If none matches, the message does nothing. Otherwise it stores the state in the residence entry. ApplyResidenceRecord sets the same word to 2 for the player's own residence. State 1 or 2: the handler stores the property's HousingPropertyInfo.worldZoneId at game 0x74f4 and the house plot's socket at game 0x74f8, then raises HousingOwnershipRecieved. Any other state, when the residence is the current one (CurrentResidence): it raises HousingPanelControlClose and zeroes game 0x74f4 and 0x74f8. HousingLib.IsResidenceOwner, IsOnMyResidence and IsHousingWorld do not read the state. It gates HousingLib.SetEditMode (record 0x1404b59b0) and the shortcut refresh 0x140780500, and the 0x519 handler 0x1404bb790 reuses this handler. A residence from 0x4df for the player already has state 2, so Return Home on the player's own Skyplot does not need 0x533."
+proof = "Registration: saved C 0x14006c290.c (73a2c399c3faf4ef) line 910 `(puVar1,0x533,0x18,0,0,FUN_140086e70,0)`. Reader 0x140086e70.c (8eb22adb6de47956): ReadBits32 0xe at 0, ReadUint64 at 8, ReadBits32 0x20 at 0x10. Case 0x1403efea2 of HandleWorldMessage: 0x1403efeb2 mov rcx, [rax+0x338] (the residence container of DAT_140c659f0), 0x1403efebc call 0x1405b1800. Handler 0x1405b1800.c (73a2c399c3faf4ef): matches entry+8 (realm) and +0x10 (residence id), stores entry+0x1f0 = state, tests `state - 1U < 2`, writes game 0x74f4 from the HousingPropertyInfo row's +0x1c and 0x74f8, raises events. Other caller 0x1404bb790 at 0x1404bb9ec. Readers of entry+0x1f0 among the saved C files that name the container: 0x1404b59b0, 0x140780500 and 0x1405b1800. The other 9 files at that offset read a decor object's 0x1f0 (Decor events)."
 grade = "fairly sure"
-gap = "Read from the saved C and the client files; no instruction or bytes are quoted, so the grade stays below sure."
+gap = "The meaning of states other than 2 (1 counts as owned too; 0 or 3+ as not) is not read from a writer; names are open. What FUN_14053adc0 refreshes is not read."
+
+["0x1405b1800"]
+statement = "Applies message 0x533 to the residence container: it sets the matching residence's ownership state and, for state 1 or 2, the owned-property zone and socket and the HousingOwnershipRecieved event. For any other state on the current residence it raises HousingPanelControlClose and clears the zone and socket. See opcode.0x533."
+proof = "Saved C 0x1405b1800.c (73a2c399c3faf4ef); case 0x1403efea2."
+grade = "fairly sure"
+gap = "As opcode.0x533."
+name = "HandleMessage0533"
+
+["opcode.0x536"]
+statement = "Message 0x536 (1334), world server to client: housing result. Body: realm 14 bits, a 64-bit id, a name (wide text), result 7 bits (0 to 127). The handler reads only the name and the result; the realm and the 64-bit id are not read. Code 0 is HousingResult_Success and has no special case. What the client does by code: 12, 13, 44 raise HousingNeighborInviteDeclined(name) and stop. 16 raises HousingNeighborInviteAccepted(name); with an empty name it also clears the pending invite at housing 0x158..0x168, and stops. 20 raises GenericError 103, then as 21. 21, 22, 24, 25, 28, 29, 30, 31, 42, 54 refresh the current residence (0x1405aaeb0), then raise HousingResult. 50, 53, 55 to 60 post a localized text on chat channel 2 and stop, with no HousingResult: 50 text 696974 (en-US 'Dreg White', which looks misnumbered), 53 769895 'All plots are currently occupied.', 55 770421 'Your residence is not placed in your Community.', 56 770420 'You are not in a Community.', 57 770426 'Community reservation successful.', 58 770427, 59 770428, 60 770452. 61 raises GenericError 174 and stops. Every other code raises HousingResult(name, code)."
+proof = "Registration 0x14006c290.c (73a2c399c3faf4ef) line 924 `(puVar1,0x536,0x20,0,0,FUN_14009efa0,0)`. Reader 0x14009efa0.c (8eb22adb6de47956): 0xe at 0, u64 at 8, ReadWideText at 0x10, 7 bits at 0x18. Case 0x1403eff7b calls 0x1404bb380. Handler 0x1404bb380.c (73a2c399c3faf4ef). Switch: `code - 12 < 0x32`, byte table 0x1404bb754, offset table 0x1404bb71c, read from the client file (scratch hcd/scripts/jt.py): the groups listed, all others to 0x1404bb6e1/0x1404bb6e5 (HousingResult). Text ids by listing 0x1404bb4de mov edx, 0xa9e8e etc.; texts by client_files.py text. 0x140003890 calls RaiseChatMessage with channel 2; 0x1403cc530 raises GenericError (code 1..174)."
+grade = "fairly sure"
+gap = "The realm, the 64-bit id and the name's meaning per code are open (the name feeds the neighbour events and HousingAlerts' complex strings). The name of chat channel 2 is not read."
+
+["World.chunkBounds"]
+statement = "World.chunkBounds00..03 (row offsets 0x28, 0x2c, 0x30, 0x34) give the rectangle of 32-unit terrain chunks a plug world supplies: minimum x chunk, minimum z chunk, end x chunk, end z chunk; plugAverageHeight (0x38) is the plug's reference height. A chunk c starts at world coordinate c*32 - 32768. The HousingPlugs00 plug worlds hold 2 by 2 chunk boxes (1371: 231,103,233,105; 3281: 359,327,361,329), so the end values are exclusive. No reader of the current world's own bounds was found, so a world's entry position is not tested against them."
+proof = "Readers 0x1403dc9f0 and 0x14043e6d0 (records below). Constants from the exe: 0x140b7b490 = 2048.0, 0x140b7ac50 = 0.5, 0x140b7b4b0 = 65536.0. `table_rows -- World 1229, 1371, 3281`. Search: saved C files that call the World row getter and read row +0x28..+0x34: only those two."
+grade = "fairly sure"
+gap = "That the end is exclusive is inferred from the 2-chunk widths of the 2x2 plug worlds; world asset slot 0xd0, which takes the box, was not read. The absence of a current-world reader rests on a saved C grep only."
+
+["0x1403dc9f0"]
+statement = "Loads a plug world into a housing socket: given the socket and a plug World id, it does nothing (returns 1) when the World row's box is empty (chunkBounds02 == 00 or 03 == 01); otherwise it hands the world asset the four chunkBounds and plugAverageHeight (world asset slot 0xd0)."
+proof = "Saved C 0x1403dc9f0.c (8eb22adb6de47956): `if (row+0x30==row+0x28 || row+0x34==row+0x2c) return 1;` then a call through the asset's slot 0xd0 with &row+0x28 and row+0x38."
+grade = "fairly sure"
+gap = "Read from the saved C, not run; slot 0xd0 not read."
+name = "PlugWorldLoad"
+
+["0x14043e6d0"]
+statement = "Gives a WorldLocation2's position in the current world. When the location's world is the current world it returns the stored position unchanged. Otherwise, through the location's housing socket (the socket's world, chunk x, chunk z and height), x = (socketChunkX/2048 - 0.5)*65536 - (chunkBounds00/2048 - 0.5)*65536 + loc.x, the same for z with chunkBounds01, and y = (socketHeight - plugAverageHeight)*0.12500381 + loc.y."
+proof = "Saved C 0x14043e6d0.c (8eb22adb6de47956); socket lookup FUN_14024c200. Constants read from the exe: 0x140b7b490 2048.0, 0x140b7ac50 0.5, 0x140b7b4b0 65536.0, 0x140c44f78 0.12500381. Socket offsets: world +4, chunk x +8, chunk z +0xc, height +0x18."
+grade = "fairly sure"
+gap = "Read from the saved C, not run."
+name = "WorldLocation2Position"
+
+["WorldLocation2.17419"]
+statement = "HousingPropertyInfo 35's entry point, WorldLocation2 17419 (1573.51, -707.93, 1322.66) in world 1229, lies at chunk x 1073.2 and chunk z 1065.3: inside world 1229's chunkBounds [1024, 1100) on both axes (world x and z 0 to 2432). chunkBounds sets no limit on y. World 1229 is the current world on entry, so 0x14043e6d0 returns the position unchanged."
+proof = "`table_rows -- HousingPropertyInfo 35` (worldId 1229, worldLocation2Id 17419, worldZoneId 1136); `table_rows -- World 1229` (chunkBounds 1024, 1024, 1100, 1100; type 5). Chunk = (coordinate + 32768) / 32."
+grade = "fairly sure"
+gap = "Rests on World.chunkBounds' reading of the end as exclusive, which does not matter here: 1073 and 1065 are well inside."
+
+["Residence.type"]
+statement = "The 0x4df record's 14-bit type. 5 = the community residence: IsOnMyCommunity 0x140731b30, IsMyResidenceOnCommunity 0x140731be0, the community's free plots 0x1405b1a30, and CurrentResidence 0x1405b1510, which returns 0 (no residence) instead of the player's own when a type-5 residence exists and the unit's zone and socket match none. 2 = a residence that takes contributions: 0x14039d660 finds the type-2 residence on the unit's socket, sends 0x525 and raises HousingContributionsOpen. 3 skips the distance and position logic in 0x1405aff90 and 0x1405b0840. Whether a residence is the player's own is decided by owner id and realm (ApplyResidenceRecord), not by type. So the player's own residence must be 0, 1 or 4, which no client test tells apart."
+proof = "Saved C 0x140731b30.c, 0x140731be0.c, 0x1405b1a30.c, 0x1405b1510.c (73a2c399c3faf4ef), 0x14039d660.c, 0x1405aff90.c, 0x1405b0840.c, 0x1405b0f50.c (2580df99bb1ce2aa). The other hits for +0x30 == 0 or 1 (0x140729e50, 0x14072a8f0, 0x140760xxx) are UI window objects, not residences. The type sits at residence entry +0x30."
+grade = "fairly sure"
+gap = "Which of 0, 1 and 4 retail sent is not in the client. bezgelor sends 1 by default (housing_packets.ex, `Map.get(r, :type, 1)`), unmarked: take it as this project's guess."
+
+["Plot.buildState"]
+statement = "A plot's build state after 0x4e1. On first fill (0x1405ada30) every part starts at 0, and a plug other than 0 moves 0 or 1 to 2 (0x1405a9920). Then, for each plot, SetPlotBuildState 0x1405a9a00 does nothing unless the plug has a HousingPlugItem row and that row's housingBuildId has a HousingBuild row. With both, the message's build-state field of 4 gives 4 when the plot is the residence's house plot, and the refresh 0x1405abf80 then turns it to 5 (0x1405a9980); a non-house plot gets 5. Any other value gives 3 (building), which fails the readiness test. The 0x4e1 stage, bonus, start time and upkeep values are only stored."
+proof = "Saved C 0x1404baf60.c (73a2c399c3faf4ef): `SetPlotBuildState(part, msg+0x44, msg+0x40 == 4)`. 0x1405ada30.c (8eb22adb6de47956), 0x1405a9a00.c (73a2c399c3faf4ef; lookups FUN_140206c60 and FUN_140206820 of plug row +0x7c), 0x1405a9920.c (2580df99bb1ce2aa), 0x1405a9980.c, 0x1405ad480.c (2 or 3 to 3). Offsets: the state is at +0xb8 of the plot's 0xc0-byte part; the build-state field is msg+0x40; the house plot is at +0xb8 of the residence; the stored values are at part +0x20, +0x30, +0x10 and the raw copy at +0xf8."
+grade = "fairly sure"
+gap = "Not run. Two more writers of part +0xb8, 0x1405bee80 and 0x140725cf0, were not read."
+
+["0x1405a9f40"]
+statement = "Residence constructor: copies the 0xb0-byte 0x4df record to entry +8, zeroes the decor messages left, and sets the house plot to the first HousingPlotInfo row with the residence's property, housingPropertyPlotIndex 0 and plotType 42, 50 or 52. For HousingPropertyInfo 35 that is plot 165 (socket 1159, type 42)."
+proof = "Saved C 0x1405a9f40.c (8eb22adb6de47956): memcpy 0xb0, param_1[0x3e] = 0, plot type mask 0x50040000000000. `table_rows -- HousingPlotInfo` property 35: 165 (1159, 42, 0), 166 (1160, 2, 1), 167..170 (1161..1164, 1, 2..5), 554 (1852, 2, 6), every default plug 0. Offsets: decor messages left +0x1f4, house plot +0xb8."
+grade = "fairly sure"
+gap = "Read from the saved C, not run."
+name = "ResidenceConstructor"
+
+["HousingPlugItem.531"]
+statement = "Plug 531 has a HousingBuild row (3, 'Private 2x2 Generic'), so with the build-state field 4 on plot 165 it reaches state 4, then 5, and passes the readiness test. Its plot type is 43, and SetPlotBuildState does not compare it with the plot's type (42). Plugs 108 to 112 (plot type 42, build 3) would pass too. bezgelor puts 531 'Construction Yard' on plot 0 with state 4 and plug 0, state 0 on the default-plug-0 plots."
+proof = "`table_rows -- HousingPlugItem 531`: localizedTextIdName 643109, housingPlotTypeId 43, worldIdPlug00..03 3281, flags 2, housingBuildId 3, housingUpkeepTypeEnum 0. `table_rows -- World 3281`: Map\\HousingPlugs00, type 4, chunkBounds 359, 327, 361, 329. bezgelor apps/bezgelor_world/lib/bezgelor_world/housing/rules.ex lines 47, 56-58, 188-201."
+grade = "fairly sure"
+gap = "Which plug retail put on a new house plot is not in the client; 531 is bezgelor's value and counts like a retail record, marked with that source. The client was not run with it."
+
+["HousingLandscape.emptyPlot"]
+statement = "A plot with plug 0 is empty: no plug row is found, so its state stays 0. Game.HousingPlot:GetPlugItemId gives 0, IsBuilding is false (state 0), and IsActive is true (no plug row). The plots window shows it with neither the occupied mark (needs a plug above 0 and IsActive) nor the disabled mark (needs not IsActive), disables View, hides the upkeep labels, and treats it as empty and placeable. Every 0x4e1 field other than the plug may be 0 for such a plot."
+proof = "Lua method table 0x140c5d7a0 'Game.HousingPlot': GetPlugItemId 0x1406a5480 (part +0xc), IsBuilding 0x1406a5860, IsActive 0x1406a5930, NeedsRepair 0x1406a5ba0 (upkeep types 4 and 5 only). ~/.genesis-prime/client-files/UI/Housing/HousingLandscape.lua lines 25 (starter tent plug 18), 132-133, 217, 348-352, 454, 473-480."
+grade = "fairly sure"
+gap = "Not shown in a live client."
+
+["LocalizedEnum.3338"]
+statement = "The text key HousingLandscape_UnknownResidence is LocalizedEnum row 3338 and resolves to text 454857 (not 455072). At start the client loads every LocalizedEnum row into a map from the enumName text to localizedTextId. HousingAlerts shows it for HousingResult_InvalidResidence."
+proof = "`table_rows -- LocalizedEnum` row 3338: enumName 'HousingLandscape_UnknownResidence', localizedTextId 454857 (neighbours 3336 NotActive 454855, 3337 NoPermissions 454856, 3339 ActionFailed 454858). Saved C 0x1400e18a0.c (8eb22adb6de47956) lines 113-170: name at row +8, value row +0x10 stored in the map at +0x788..+0x798. UI/HousingAlerts/HousingAlerts.lua line 28."
+grade = "fairly sure"
+gap = "That Apollo.GetString reads this map is not traced."
+
+["0x1406ad020"]
+statement = "Residence:GetResidencePrivacyLevel. It ignores which residence it is called on and reads game 0x7518: bit 0x2 gives 1, else 0x4 gives 2, else 0x1 gives 3, else 0. HousingRemodel shows it as the selected PermissionsSettingsBtn (level + 1)."
+proof = "Saved C 0x1406ad020.c (8eb22adb6de47956). Its name pointer sits beside it in the Lua method table: 0x140c5db98 'GetResidencePrivacyLevel'. UI/Housing/HousingRemodel.lua lines 2388-2392, 2424, 2752."
+grade = "fairly sure"
+gap = "That level 0 is Public is bezgelor's naming (residence.ex line 8); the client's ResidencePrivacyLevel enum values were not read."
+name = "GetResidencePrivacyLevel"
+
+["unit.0x17ec"]
+statement = "The unit's word 0x17ec is the housing socket under the unit, filled by the same world probe as the zone word 0x17e8 (ProbeWorldAt, mask 0x400060f3, bit 0x4000): ProbeChunkArea asks the chunk's object at slot 0x20 for its id, else 0. CurrentResidence and GetZoneDisplayName match it against a plot's HousingPlotInfo.worldSocketId (0x1405b15c0). The zone word is matched against HousingPropertyInfo.worldZoneId (0x1405b16c0, the residence map filled in ApplyResidenceRecord). No server frame writes either word."
+proof = "Saved C 0x140388a30.c lines 203-211 (`param_3 + 0xac`); ProbeWorldAt writes its answer at unit +0x1740, and 0x1740 + 0xac = 0x17ec. Byte scan of .text: no [reg+0x17ec] store; one [reg+0x17e8] store, 0x140454fe8 in ConstructUnit (zeroing). Readers 0x14053adc0, 0x14053b190, 0x1405b1510, 0x140724b70, 0x14039d660. HousingPropertyInfo column 7 (offset 0x1c) is worldZoneId (`table_rows -- HousingPropertyInfo 35`: 1136)."
+grade = "fairly sure"
+gap = "That the slot-0x20 id is the world socket id is inferred from the readers' comparison with worldSocketId; slot 0x20 was not read. Not run."
+
+["HousingLib.HousingResult"]
+statement = "HousingLib's HousingResult_* values, 53 names: 0 Success, 1 Failed, 2 Neighbor_Success, 3 Neighbor_PlayerNotFound, 4 Neighbor_PlayerNotOnline, 5 Neighbor_PlayerNotAHomeowner, 6 Neighbor_PlayerDoesntExist, 7 Neighbor_InvalidNeighbor, 8 Neighbor_AlreadyNeighbors, 9 Neighbor_NoPendingInvite, 10 Neighbor_PlayerWrongFaction, 11 Neighbor_Full, 12 Neighbor_RequestTimedOut, 13 Neighbor_RequestDeclined, 14 InvalidPermissions, 15 Visit_InvalidWorld, 16 Neighbor_RequestAccepted, 17 Guild_TransactionFailed, 18 Guild_NotMember, 19 Neighbor_InvitePending, 20 Decor_InvalidPosition, 21 Decor_CannotAfford, 22 Decor_ExceedsDecorLimit, 23 Visit_Failed, 24 Decor_CouldNotValidate, 25 Decor_PrereqNotMet, 26 Visit_Private, 27 Visit_Ignored, 28 Decor_CannotCreateDecor, 29 Decor_CannotModifyDecor, 30 Decor_CannotDeleteDecor, 31 Decor_InvalidDecor, 32 Plug_PrereqNotMet, 33 Plug_InvalidPlug, 34 Plug_CannotAfford, 35 Plug_ModifyFailed, 36 Plug_MustBeUnique, 37 Plug_NotActive, 38 InvalidResidence, 39 InvalidNeighborhood, 41 Plug_CannotRotate, 42 Decor_MustBeUnique, 43 Neighbor_PlayerIsIgnored, 44 Neighbor_IgnoredByPlayer, 45 Decor_CannotOwnMore, 46 Neighbor_MissingEntitlement, 47 InvalidResidenceName, 48 MustHaveResidenceName, 49 Neighbor_PrivilegeRestricted, 54 Decor_CannotDonate, 61 Decor_ExceedsCommunityDecorLimit, 62 CommunityNotFound, 65 InsufficientFunds. 13 values from 0 to 65 have no Lua name: 40, 50 to 53, 55 to 60, 63, 64 (the 0x536 handler gives 50, 53 and 55 to 60 their own texts). Success is 0. The stock HousingAlerts has no text for 0, so a HousingResult of 0 posts 'Neighbors_UndefinedResult' with 0 in System chat; HousingRemodel's rename result tests 0 for success."
+proof = "0x140739f56 movabs rcx, 0x4050400000000000 (65.0) is the value pushed just before HousingResult_InsufficientFunds is set (saved C 0x140737da0.c, 73a2c399c3faf4ef, lines 938-941). In RegisterHousingLibLuaLibrary 0x140737da0, lines 634 onward, each value is pushed as a double just before its name (scratch hcd/scripts/enum_pairs.py pairs them, 53 names). UI/HousingAlerts/HousingAlerts.lua 109-123, 149-163 (ktHousingSimpleResultStrings has Neighbor_Success, not Success); UI/Housing/HousingRemodel.lua 1446."
+grade = "sure"
+
+["opcode.0x506"]
+statement = "Message 0x506 (1286), world server to client: neighbourhoods. Body: realm 14 bits, a 32-bit count, then count records of 0x30 bytes, in wire order: 64-bit id; 14 bits; 14 bits; 64-bit id; name (wide text); three 32-bit values. The handler empties the neighbourhood list (housing 0x110), copies every record into it, then raises HousingNeighborhoodRecieved. The stock UI's only listener (RecallFrame) registers a handler OnNeighborhoodsUpdated that RecallFrame.lua never defines. IsResidenceOwner, IsHousingWorld, IsOnMyResidence, CurrentResidence and the plots window (HousingLandscape on HousingPlotsRecieved) do not read this list. A client that never gets 0x506 keeps an empty neighbourhood list and shows nothing missing on its own Skyplot."
+proof = "Registration 0x14006c290.c (73a2c399c3faf4ef) line 916, record 0x10, reader 0x14009ebf0. Reader 0x14009ebf0.c and record reader 0x14009cbe0.c (8eb22adb6de47956). Case 0x1403efe84 calls 0x1404ba4f0.c (2580df99bb1ce2aa): FUN_1404b4800(housing+0x110), copy 0x30 bytes per record, push, RaiseUiEvent. Bodies of 0x140731aa0, 0x140731ad0, 0x140731a20, 0x1405b1510, 0x1405b16c0, 0x1405b15c0 read no housing 0x110..0x120. UI: grep of HousingNeighborhoodRecieved in UI/*.lua: RecallFrame.lua:69 only; no `function RecallFrame:OnNeighborhoodsUpdated`."
+grade = "fairly sure"
+gap = "Field names are open. Readers of the list were searched only as `DAT_140c659f0 + 0x110/0x118/0x120` in the saved C (one hit, the clear 0x1404b4ae0); a reader through a local copy of the pointer would not show."
+
+["opcode.0x507"]
+statement = "Message 0x507 (1287), world server to client: neighbour list. Body: a 32-bit count, then count records of 0x28 bytes, in wire order: 64-bit value; 64-bit value; the neighbour's realm (14 bits) and character id (64 bits); a 32-bit value. The handler resets the neighbour tables (0x1404b4c40). It skips a record whose character id is the player's own. For each new neighbour it builds an entry, sends a 0x597 kind-4 info lookup and marks it pending, then raises HousingNeighborsLoaded. HousingLib.GetNeighborList reads the result (NeighborsList, SuggestedMenu). IsResidenceOwner, IsHousingWorld, IsOnMyResidence and the plots window do not read it. A client that never gets 0x507 shows an empty neighbour list and nothing else."
+proof = "Registration 0x14006c290.c (73a2c399c3faf4ef) line 917, record 0x10, reader 0x14009ecc0. Reader 0x14009ecc0.c and 0x14009cf10.c (8eb22adb6de47956; ReadRealmCharacterId 0x1400852f0 at +0x10). Case 0x1403efe93 calls 0x1404ba660.c (2580df99bb1ce2aa): compare rec+0x18 with DAT_140c635f0+0x16a0, 0x1403f8660 (record opcode.0x597.kinds), RaiseUiEvent HousingNeighborsLoaded. GetNeighborList 0x140735cc0.c (8eb22adb6de47956) walks DAT_140c659f0+0x1f0. UI: NeighborsList.lua:158, 266; SuggestedMenu.lua:65, 232."
+grade = "fairly sure"
+gap = "Field names are open (the first two 64-bit values and the 32-bit value)."
+
+["HousingLib.IsOnMyResidence"]
+statement = "HousingLib.IsOnMyResidence() is true when CurrentResidence finds a residence and that residence's owner character id (from 0x4df) equals the player's character id (kept at 0xad). On one's own Skyplot it needs a 0x4df record that names the player as owner and whose HousingPropertyInfo worldZoneId is the zone the player stands in (unit word 0x17e8; a world query on the player's x and z is the fallback), or a 0x4e1 plot whose HousingPlotInfo.worldSocketId is the unit's socket. With neither, CurrentResidence falls back to the player's own residence unless a type-5 residence is in the list. It does not read 0x10e, 0x533, 0x506 or 0x507."
+proof = "Saved C 0x140731ad0.c (73a2c399c3faf4ef): CurrentResidence(&DAT_140c7dfb0), entry+0x20 == DAT_140c635f0+0x16a0. Record 0x1405b1510; 0x1405b16c0.c (8eb22adb6de47956) param_3 1: unit 0x11e0, 0x11e8 and game 0x7240 vtable 0xe0. Player id written by StartWorldSession 0x140034330.c (8eb22adb6de47956) line 16. Entry+0x20 is 0x4df record +0x18 (the owner), because entry = record + 8 (realm at entry+8, id at +0x10 in HandleMessage0533). Registration name from housing-layout-decoder/housinglib.txt."
+grade = "fairly sure"
+gap = "Which residence type is 5 (record +0x28, 14 bits) is open: for the player's own Skyplot entry it decides the fallback. A live entry onto World 1229 calling IsOnMyResidence would settle it."
+
+["0x1404b59b0"]
+statement = "HousingLib.SetEditMode's body. It stores the mode, then, for the current residence: when the residence's ownership state (0x4df or 0x533) is below 1 and it is not the community residence, it goes on only if it is the first type-5 residence in the list. Otherwise it skips to the event. When it goes on, it refreshes every plot part, sends message 0x53c (realm, residence id, mode) and raises HousingEditModeChanged(mode)."
+proof = "Saved C 0x1404b59b0.c (73a2c399c3faf4ef); path 0x140736a50 -> 0x1404b59b0 (call at 0x140736ab9), call_paths.py."
+grade = "fairly sure"
+gap = "The 0x53c field names are not decoded here."
+name = "HousingSetEditMode"
+
+["0x1404b4ae0"]
+statement = "Clears the client's housing state: raises HousingPanelControlClose, empties the neighbourhood list (0x506), the housing 0xf0 list and 0x130, and empties the residence container (every residence from 0x4df, the own-residence and community pointers). It does not touch game 0x7508..0x7518 (0x10e) or the neighbour tables (0x507). HandleMessage00ADInWorld calls it on every in-world 0xad, so housing messages sent before an in-world 0xad are lost."
+proof = "Saved C 0x1404b4ae0.c (2580df99bb1ce2aa) line 26 calls 0x1405b0ec0 on the manager's 0x338; 0x1405b0ec0.c (8eb22adb6de47956) clears container +0x10..0x18, +0x28, +0x30. Callers: 0x1403b6de0.c (27b5bfedf49d718d) line 67, 0x140012c10 line 125, 0x1403e3350 line 93."
+grade = "fairly sure"
+gap = "Callers 0x140012c10 and 0x1403e3350 are not identified."
+name = "ClearHousingState"
+
+["housing.entry_order"]
+statement = "Order of the housing messages at world entry. (1) All come after 0xad. Before it, no world connection is set and the game and the player's character id do not exist yet, and an in-world 0xad wipes residences and neighbourhoods (record 0x1404b4ae0). (2) 0x4df comes before 0x4e1, 0x4de and 0x533. Each of those looks up a residence by realm and id in the list 0x4df fills. With no match, 0x4e1 only raises HousingPlotsRecieved, and 0x4de and 0x533 do nothing. (3) For a World of type 2, 5, 7 or 8 (1229 is 5), CheckWorldLoaded's stage 3 keeps the loading screen up until the list is not empty and every residence is ready. So 0x4df and 0x4e1 (with plots) must arrive after 0xad and before loading can end, and no timeout was found. (4) 0x10e, 0x506 and 0x507 depend on no other housing message and none depends on them. 0x10e is not cleared by an in-world 0xad. 0x507 needs the player's character id, set at 0xad."
+proof = "HandleWorldMessage record 0x1403ec6a0 (connection test); SetWorldConnection at 0xad (record opcode.0xad); character id stored in 0x140034330.c line 16. Lookups: 0x1404baf60 (record opcode.0x4e1), 0x1404baad0.c (8eb22adb6de47956) lines 13-35 return 0 on no match, 0x1405b1800.c. Stage 3: records 0x1403e8000, 0x1405b19b0, World.type. 0x10e handler 0x1403cd6d0.c (2580df99bb1ce2aa) reads no list."
+grade = "fairly sure"
+gap = "What the character-select dispatcher 0x140020ea0 does with a housing id before 0xad is not read. That the game object starts with 0x7508 at 0 is from StartWorldSession's construction, not a read of the constructor."
+
+["HousingLib.RequestTakeMeHome"]
+statement = "HousingLib.RequestTakeMeHome() sends 0x52e whenever the player unit exists and has unit type 20. It does not test IsOnMyResidence, IsResidenceOwner or the world, so on the player's own plot it still sends. The stock UI never calls it there: HousingRemodel:HelperShowHeader hides TeleportHomeBtn when IsOnMyResidence() is true and disables it when the player is on their own community with their residence placed there. The client waits for no reply and shows nothing itself. Whatever happens next is the server's rule."
+proof = "Saved C 0x140736370.c (8eb22adb6de47956): game 0x78 non-zero and its word 0x80 == 0x14, then SendWorldMessage 0x52e. Game 0x78 is the player (records 0x1403b6de0.resets, 0x14077f8d0). UI/Housing/HousingRemodel.lua 1009-1018, 2398-2400."
+grade = "fairly sure"
+gap = "A Lua addon or a slash command calling it on one's own plot was not searched for."
+
+["Unit.CodeEnumFaction"]
+statement = "The client's faction values for a player's side: Unit.CodeEnumFaction.DominionPlayer = 166 and ExilesPlayer = 167. PreGameLib.CodeEnumFaction.Dominion = 166 and Exile = 167. 166 is Dominion and 167 is Exile, as Faction2 166 and 167 name them. A test header that calls 166 'Exile' is wrong."
+proof = "0x14064917a movabs rcx, 0x4064c00000000000 (166.0) follows the push of 'DominionPlayer' (0x140649171 call 0x140058710), and 0x1406491d5 movabs rcx, 0x4064e00000000000 (167.0) follows the push of 'ExilesPlayer' (0x1406491cc call 0x140058710), in saved C 0x1406481d0.c (8eb22adb6de47956) lines 463-490. 0x14003e5b0.c (8eb22adb6de47956) lines 165-186 (PreGameLib): 'Dominion' 166.0, 'Exile' 167.0. UI/Character/Character.lua 79, 85 (ExilesPlayer -> CRB_Exile); PreGame/Character/Character.lua 83. Record Faction2.166."
+grade = "sure"
+
+["lua.FriendshipLib.CharacterFriendshipType"]
+statement = "FriendshipLib.CharacterFriendshipType_*: 0 Friend, 1 Ignore, 3 Rival, 8 Account; no other entry, so 2 and 4 to 7 have no name. The friend-table builder sets bFriend for 0, bIgnore for 1, bRival for 3 and both bFriend and bRival for 4; any other type gets no flag. A friend entry's 0x597 kind is 2 for types 0 and 4, 3 for type 3 and 1 for the rest."
+proof = "RegisterFriendshipLib 0x14070f700 (saved C hash 8eb22adb6de47956): Friend pushed as 0 before its name at 0x14070f754; 0x14070f78f movabs r15, 0x3ff0000000000000 (1.0) for Ignore, named at 0x14070f7b1; 0x14070f7ec movabs r13, 0x4008000000000000 (3.0) for Rival, named at 0x14070f80e; 0x14070f849 movabs rsi, 0x4020000000000000 (8.0) for Account, named at 0x14070f86b; FriendshipResult_PlayerNotFound follows at 0x14070f8be. Builder 0x1405dab80. Kinds: 0x1405dfab0.fields and 0x1405dffb5 cmp ecx, 0x4 in 0x1405dfe00."
+grade = "sure"
 
 ["lua.FriendshipLib.FriendshipResult"]
 statement = "FriendshipLib.FriendshipResult_*: 0 PlayerNotFound, 1 RealmNotFound, 2 RequestDenied, 3 PlayerAlreadyFriend, 4 PlayerOffline, 5 FriendshipNotFound, 6 InvalidType, 7 RequestNotFound, 8 RequestTimedOut, 9 Busy, 10 InvalidNote, 11 MaxFriends, 12 MaxRivals, 13 MaxIgnored, 14 UnableToProcess, 15 PlayerNotFriend, 16 PlayerConsideringOtherFriend, 17 RequestSent, 18 PlayerAlreadyRival, 19 PlayerAlreadyNeighbor, 20 PlayerAlreadyIgnored, 21 PlayerOnIgnored, 22 PlayerNotRival, 23 PlayerNotIgnored, 24 PlayerNotNeighbor, 25 PlayerNotOfThisRealm, 26 FriendsBlocked, 28 LocationsBusy, 29 CannotInviteSelf, 30 ThrottledRequest, 31 ContainsProfanity, 32 InvalidPublicNote, 33 InvalidPublicDisplayName, 34 InvalidEmail, 35 InvalidInviteNote, 36 BlockedForStrangers, 37 InvalidAutoResponse, 38 MissingEntitlement, 39 NameUnavailable, 40 PrivilegeRestricted. 27 has no name."
@@ -19843,9 +20209,9 @@ name = "RealmCharacterIdEqual"
 
 ["0x1405e2530"]
 statement = "Caps the suggested-friends list at GameFormula 837 dataint0 (50 when the row is missing); past the cap it raises FriendshipSuggestedRemove and drops the entry. This is the only friendship code that reads a GameFormula row; no table holds a friend, rival or ignore limit: the client only prints results 11, 12 and 13 ('Max Friend Count', 'Max Rival Count', 'Max Ignored Count'), so the limit is the server's."
-proof = "Saved C 0x1405e2530.c (FindGameFormulaRow 0x140200220 with 0x345; the entry dropped is at manager +0x270). Search: FindGameFormulaRow callers in 0x1405d9000-0x1405e5000, 0x14070c000-0x140710000 and 0x140402000-0x140405000 (six found; only 0x1405e2530 is friendship); the 384 table names in ~/.genesis-prime/tables searched for friend, rival, ignor, social, contact, limit and max (only HousingDecorLimitCategory, unrelated); no maximum in the FriendsList, ContextMenuPlayer or ChatLog Lua; the text search 'ignore list full' found 0 texts."
+proof = "Saved C 0x1405e2530.c (FindGameFormulaRow 0x140200220 with 0x345; the entry dropped is at manager +0x270). Search: FindGameFormulaRow callers in 0x1405d9000-0x1405e5000, 0x14070c000-0x140710000 and 0x140402000-0x140405000 (six found; only 0x1405e2530 is friendship); the 384 table names in ~/.genesis-prime/tables searched for friend, rival, ignor, social, contact, limit and max (only HousingDecorLimitCategory, unrelated); no maximum in the FriendsList, ContextMenuPlayer or ChatLog Lua; the text search 'ignore list full' found 0 texts. Row 837 holds dataint0 50 (table_rows GameFormula 837)."
 grade = "fairly sure"
-gap = "Row 837's value is not read. Not every one of the 371 FindGameFormulaRow callers was read."
+gap = "Not every one of the 371 FindGameFormulaRow callers was read."
 name = "CapSuggestedFriends"
 
 # Achievements
@@ -19979,28 +20345,87 @@ gap = "How the evaluator combines Prerequisite 18's and 19's second condition (t
 # Paths and titles: the path log messages, scavenger-hunt clues, the title message and the path tables' readers (2026-12-07)
 
 ["opcode.0x6b2"]
-statement = "Message 0x6b2 (1714), client to game server: a request to change the active path. Body: the path (3 bits, PlayerPathLib.PlayerPathType), then one bit that is 1 when the player pays to skip the change cooldown. The client sends it only when the path is unlocked, differs from the current path, and the cooldown has run out or the flag is set and the player holds enough currency; otherwise it reports the refusal locally without sending."
-proof = "Registration 0x14006c290 (made under c46bd29540ae9b90): id 0x6b2, record 8, sizer 0x14008bc50, writer 0x14008bc60 (made under 8eb22adb6de47956): 3 bits from record 0, 1 bit (record[1] != 0). Sender 0x14056f650 (made under 8eb22adb6de47956): returns 0 when the path equals path record 0x140c65970+8; 0xa5 when its bit in +0xc is clear; when the time since +0x30 is below GameFormula 0x93e (2366) dataint0 seconds, 0xa6 if the flag is 0, else 0xa4 if the currency at (0x140c635f0+0x15d0)+0x118 is below dataint01; else sets +0x120 = path, calls SendWorldMessage 0x1403f4900 and returns 0xa7. Caller 0x1405221c0 (made under 8eb22adb6de47956), slot of vtable 0x140b6abf0 built by confirm-button case 0x25 of 0x140526610 (made under 8eb22adb6de47956); PlayerPath.lua lines 1116 and 1123 use GameLib.CodeEnumConfirmButtonType.ChangePath."
+statement = "Message 0x6b2 (1714), client to game server: a request to change the active path. Body: the path (3 bits, PlayerPathLib.PlayerPathType), then one bit that is 1 when the player pays to skip the change cooldown. The pay bit is 1 when the change cooldown was still running when the Lua set the confirm button's action data; the stock UI sets it through the Service Token prompt only then. The client sends the request only when the player is out of combat, the path is unlocked, differs from the current path, and the 1800-second cooldown has run out or the pay bit is set and the player holds at least 10 Service Tokens (account currency 9). When it sends, it marks the change pending until message 0x6bc or a nonzero 0x6b3. A refusal is reported locally as PathChangeResult on the confirm button: Ok 0 when the path is already current, Player_CannotWhileInCombat 63, PathChange_NotUnlocked 165, PathChange_OnCooldown 166 or PathChange_InsufficientFunds 164; a send reports PathChange_Requested 167."
+proof = "Registration 0x14006c290 (made under c46bd29540ae9b90): id 0x6b2, record 8, sizer 0x14008bc50, writer 0x14008bc60 (made under 8eb22adb6de47956): 3 bits from record 0, 1 bit (record[1] != 0). Sender 0x14056f650 (made under 73a2c399c3faf4ef): returns 0 when the path equals path record 0x140c65970+8; 0xa5 when its bit in +0xc is clear; when the seconds since +0x30 are below GameFormula 0x93e (2366) dataint0, 0xa6 if the flag is 0, else 0xa4 if account currency 9 at (0x140c635f0+0x15d0)+0x118 is below dataint01; else 0x14056f749 mov dword ptr [rdi+0x120], ebx (pending path), SendWorldMessage 0x1403f4900 and returns 0xa7. `gleam run -m tools/table_rows -- GameFormula 2365 2366`: 2366 dataint0 1800, dataint01 10. Caller 0x1405221c0 (made under 8eb22adb6de47956): 0x1405221eb cmp dword ptr [rdx+0x2ac], 0x0 on the world's player unit, 0x1405221f4 mov eax, 0x3f; slot 1 of the method table 0x140b6abf0 built by case 0x25 of 0x140526610 (path 4, flag 0). Its action-data slot 3, 0x140522130 (made under 8eb22adb6de47956): 0x140522191 mov dword ptr [rbx+0x10], eax (the Lua number argument); 0x140522194 call 0x140527540 (seconds of cooldown left, record opcode.0x6bc); 0x14052219e mov dword ptr [rbx+0x14], 0x1 when nonzero. PlayerPath.lua lines 1110-1127: with GetPathChangeCooldown() > 0 the action data goes to the Service Token prompt (ServiceTokenConfirmation.lua line 116), else to the window's own ActionConfirmButton."
 grade = "fairly sure"
-gap = "Where the confirm-button object gets the path (+0x10) and the flag (+0x14) is not read; that case 0x25 is the ChangePath enum value is read from the Lua use, not from the enum table. Read from Ghidra's decompile, not instruction by instruction."
+gap = "The sender's checks are read from Ghidra's decompile; the combat test, the pending write and the pay-bit write were read instruction by instruction. That case 0x25 is the ChangePath enum value is read from the Lua use, not from the enum table. The pay bit is never cleared on the button object, so a button whose data was set during the cooldown sends 1 even after it ends; whether the stock UI can reach that is not traced."
 
 ["opcode.0x6bd"]
-statement = "Message 0x6bd (1725), client to game server: a request to unlock a path. Body: the path (3 bits). The client sends it only when the path is not yet unlocked and the player holds the unlock cost; the result comes back in message 0x6be."
-proof = "Registration 0x14006c290 (made under c46bd29540ae9b90): id 0x6bd, record 4, sizer 0x14007ede0, writer 0x14007edf0 (made under 8eb22adb6de47956), 3 bits. Sender 0x14056f550 (made under 8eb22adb6de47956): 1 when path > 4; 0xa2 when already unlocked (+0xc bit); 0xa3 when currency is below GameFormula 0x93d (2365) dataint0; else sends and returns 0xa8. Caller 0x140521e00 (made under 8eb22adb6de47956) requires path < 4, a path record and a player, gives 0x3f when the player's word +0x2ac is nonzero, and raises PathUnlockResult with the code through 0x1400d4040. 0x140521e00 is a slot of vtable 0x140b6aba0, built by case 0x24 of 0x140526610; PlayerPath.lua line 1096 uses CodeEnumConfirmButtonType.UnlockPath."
+statement = "Message 0x6bd (1725), client to game server: a request to unlock a path. Body: the path (3 bits). The client sends it only when the player is out of combat (Unit:IsInCombat false), the path is not yet unlocked and the player holds at least 60 Service Tokens (account currency 9, GameFormula 2365 dataint0); the result comes back in message 0x6be. A refusal is reported locally as PathUnlockResult on the confirm button with Player_CannotWhileInCombat 63, Path_AlreadyUnlocked 162 or Path_InsufficientFunds 163; a send reports PathUnlock_Requested 168."
+proof = "Registration 0x14006c290 (made under c46bd29540ae9b90): id 0x6bd, record 4, sizer 0x14007ede0, writer 0x14007edf0 (made under 8eb22adb6de47956), 3 bits. Sender 0x14056f550 (made under 73a2c399c3faf4ef): 1 when path > 4; 0xa2 when already unlocked (+0xc bit); 0xa3 when the account currency at (0x140c635f0+0x15d0)+0x118 is below GameFormula 0x93d (2365) dataint0; else sends and returns 0xa8. The +0x118 slot is account currency 9: LuaGetAccountCurrency 0x1404e5640 (made under 73a2c399c3faf4ef) reads +0xd0 + 8 * id for id below 0x13. `gleam run -m tools/table_rows -- GameFormula 2365 2366`: 2365 dataint0 60. Caller 0x140521e00 (made under 8eb22adb6de47956): 0x140521e10 mov rdx, qword ptr [rax+0x78] (the world's player unit, set by HandleMessage019B 0x1403b5ad0 from FindUnit); 0x140521e2b cmp dword ptr [rdx+0x2ac], 0x0; 0x140521e34 mov eax, 0x3f; raises PathUnlockResult through the window event raiser 0x1400d4040. The unit's +0x2ac is the in-combat flag: opcode.0x89a (only setter SetUnitInCombat 0x14045c500) and Unit:IsInCombat 0x140653ed0 (0x140653f01 cmp dword ptr [rax+0x2ac], edx; binding pair 0x140c5b1d0 names 'IsInCombat' at 0x140b2aea8). Codes by name: GameLib.CodeEnumGenericError. 0x140521e00 is slot 1 of the method table 0x140b6aba0, built by case 0x24 of 0x140526610; PlayerPath.lua line 1096 uses CodeEnumConfirmButtonType.UnlockPath."
 grade = "fairly sure"
-gap = "What the player's +0x2ac word means (code 0x3f) is not read. Read from Ghidra's decompile."
+gap = "The sender's checks are read from Ghidra's decompile; only the combat test was read instruction by instruction. That case 0x24 is the UnlockPath enum value is read from the Lua use, not from the enum table."
 
 ["opcode.0x6b3"]
-statement = "Message 0x6b3 (1715), game server to client: the result of a path change request (8 bits, a CodeEnumGenericError value). A nonzero result clears the pending change. The client raises PathChangeResult with it. The handler has no guard for a missing path, so the server must send 0x6bc before it."
-proof = "Registration 0x14006c290 (made under c46bd29540ae9b90): id 0x6b3, record 4, reader 0x14008d560 (jump to ReadBits32 0x14006c090 with 8 bits into record 0; not saved as C). HandleWorldMessage 0x1403ec6a0 (made under 1c1b132802264211) case 0x1403f121d calls 0x14056f800 with no player or path test. 0x14056f800 (made under 2580df99bb1ce2aa): nonzero result writes 4 to 0x140c65970+0x120 with no null check; raises PathChangeResult (format 0x1409eba9c)."
+statement = "Message 0x6b3 (1715), game server to client: the result of a path change request (8 bits, a CodeEnumGenericError value). A nonzero result ends the pending change; 0 leaves it pending until message 0x6bc builds a new path record. While a change is pending the client reads the current path's level and experience as 0 in its own rules (path-level prerequisites, the ability book's path tiers, GameLib.GetPendingLevelUpUnlocks and the gain message 0x1aa reports). The client raises PathChangeResult with the code. The handler has no guard for a missing path, so the server must send 0x6bc before it."
+proof = "Registration 0x14006c290 (made under c46bd29540ae9b90): id 0x6b3, record 4, reader 0x14008d560 (jump to ReadBits32 0x14006c090 with 8 bits into record 0; not saved as C). HandleWorldMessage 0x1403ec6a0 (made under 1c1b132802264211) case 0x1403f121d calls 0x14056f800 with no player or path test. 0x14056f800 (made under 2580df99bb1ce2aa): 0x14056f807 je skips 0x14056f810 mov dword ptr [rax+0x120], 0x4 (rax the path record 0x140c65970) when the result is 0; raises PathChangeResult (format 0x1409eba9c). Pending field and its readers: record 0x140575870."
 grade = "fairly sure"
-gap = "The crash without a path record is inferred from the missing null check; it was not run. Which result codes retail sent is not in the client; PlayerPath.lua line 206 maps PathChange_NotUnlocked, PathChange_InsufficientFunds and PathChange_OnCooldown."
+gap = "The crash without a path record is inferred from the missing null check; it was not run. Which result codes retail sent is not in the client."
 
 ["opcode.0x6be"]
 statement = "Message 0x6be (1726), game server to client: the result of a path unlock request (8 bits) and the new unlocked paths (4 bits, bit n for path n). With result 0 the client replaces its unlocked paths. It raises PathUnlockResult with the result. The handler has no guard for a missing path, so the server must send 0x6bc before it."
 proof = "Registration 0x14006c290 (made under c46bd29540ae9b90): id 0x6be, record 8, reader 0x14008d500 (made under 8eb22adb6de47956): ReadBits32 8 into record 0, ReadBits8 4 into record 4. HandleWorldMessage 0x1403ec6a0 (made under 1c1b132802264211) case 0x1403f11df: result 0 stores the 4 bits to 0x140c65970+0xc with no null check; raises 'PathUnlockResult' (0x140afd108, format 0x1409ebb94)."
 grade = "fairly sure"
 gap = "The crash without a path record is inferred, not run."
+
+["0x14056f800"]
+statement = "Handles message 0x6b3: a nonzero result ends the pending path change; then raises PathChangeResult with the result."
+proof = "0x14056f804 cmp dword ptr [rdx], 0x0 / 0x14056f807 je 0x14056f81a skips 0x14056f809 mov rax, qword ptr [0x140c65970] (the path record) and 0x14056f810 mov dword ptr [rax+0x120], 0x4 when the result is 0. The rest: see opcode.0x6b3."
+grade = "sure"
+name = "HandlePathChangeResult"
+
+["0x14056f550"]
+statement = "Checks and sends a path unlock request (message 0x6bd); returns the CodeEnumGenericError code."
+proof = "See opcode.0x6bd."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile."
+name = "RequestPathUnlock"
+
+["0x14056f650"]
+statement = "Checks and sends a path change request (message 0x6b2) and marks the change pending; returns the CodeEnumGenericError code."
+proof = "See opcode.0x6b2."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile apart from the pending write."
+name = "RequestPathChange"
+
+["0x140521e00"]
+statement = "The UnlockPath confirm button's click: with a path below 4, a path record and a player, refuses with Player_CannotWhileInCombat while the player is in combat, else asks RequestPathUnlock; any other case gives Params 1. Raises PathUnlockResult with the code as a window event on the button."
+proof = "See opcode.0x6bd."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile apart from the combat test."
+name = "UnlockPathButtonClick"
+
+["0x1405221c0"]
+statement = "The ChangePath confirm button's click: as UnlockPathButtonClick, with RequestPathChange and the pay flag, raising PathChangeResult."
+proof = "See opcode.0x6b2."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile apart from the combat test."
+name = "ChangePathButtonClick"
+
+["0x140522130"]
+statement = "Sets a ChangePath confirm button's action data: the path from the first Lua argument, and the pay-to-skip flag when the path change cooldown is running at that moment."
+proof = "0x140522191 mov dword ptr [rbx+0x10], eax (the path, from the first Lua argument); 0x140522194 call 0x140527540 (seconds of path change cooldown left); 0x14052219e mov dword ptr [rbx+0x14], 0x1 when nonzero. Slot 3 of the ChangePath button's table 0x140b6abf0 (bytes read with client_pe). See opcode.0x6b2."
+grade = "sure"
+name = "ChangePathButtonSetData"
+
+["0x140575870"]
+statement = "The player path record's current-path level as the client's own rules read it: the current path's level, or 0 when the current path is 4 or more and while a path change is pending (from the change request until a nonzero 0x6b3 or the next 0x6bc). Its pair 0x140575890 gives the current path's experience the same way. The Lua readers PlayerPathLib.GetPathLevel and GetPathXP read the stored values and are not gated. Readers of the gated pair: path-level prerequisites 0x14049ffb0, AddAbilityBookEntry 0x1403ba550, GetPendingLevelUpUnlockList 0x1404b0e70, the player's path level 0x14047c450 (level from the gated experience, so 1 while pending) and the 0x1aa handler 0x14056e610, which then reports the whole new total as the gain and raises no PathLevelUp."
+proof = "0x140575870 cmp dword ptr [rcx+0x120], 0x4 / 0x140575877 jne 0x140575888; 0x140575879 movsxd rax, dword ptr [rcx+0x8] (the path) / 0x14057587d cmp rax, 0x4 / 0x140575881 jae 0x140575888; 0x140575883 mov eax, dword ptr [rcx+4*rax+0x20] (level n); 0x140575888 xor eax, eax. 0x140575890: the same with +0x10 (experience n). They are slots 2 and 3 of the player path record's method table 0x140b6c8b8 (bytes read with client_pe: 0x14056e280, 0x14056f540, 0x140575870, 0x140575890), overriding the ungated base slots 0x1405758f0 and 0x140575910 of the base table 0x140b6c8d8. The word +0x120 is written 4 by CreatePlayerPath 0x14056e167 mov dword ptr [rsi+0x120], 0x4 and by 0x14056f810, and the requested path by 0x14056f749. A llvm-objdump disassembly of the whole client, searched for a compare or move of a register+0x120 word with 4, finds only these four instructions. Calls of slots +0x10 and +0x18 on 0x140c65970 in the saved C: 0x1403ba550 (made under 1c1b132802264211) line 115, 0x14047c450 (made under 8eb22adb6de47956) line 10, 0x14049ffb0 (made under 6ba38d868f75acff) line 7, 0x1404b0e70 (made under 8eb22adb6de47956) line 58, 0x14056e610 (made under e9b6b6af37d00314) lines 32, 33, 44 (gain = new total - old, PathLevelUp only when old level < new level, both read gated)."
+grade = "fairly sure"
+gap = "Readers that reach the record through another pointer than 0x140c65970 and read +0x120 with a register compare are not searched. What 0x14049ffb0's prerequisite type is, and 0x14047c450's callers, are not read."
+name = "PlayerPathGatedLevel"
+
+["0x140575890"]
+statement = "The player path record's current-path experience as the client's own rules read it: 0 while a path change is pending. See 0x140575870."
+proof = "0x140575890 cmp dword ptr [rcx+0x120], 0x4 / 0x140575897 jne 0x1405758a8; 0x140575899 movsxd rax, dword ptr [rcx+0x8] (the path) / 0x14057589d cmp rax, 0x4 / 0x1405758a1 jae 0x1405758a8; 0x1405758a3 mov eax, dword ptr [rcx+4*rax+0x10] (experience n); 0x1405758a8 xor eax, eax. Readers: see 0x140575870."
+grade = "sure"
+name = "PlayerPathGatedXp"
+
+["lua.PlayerPath.OnPathChangeResult"]
+statement = "What the path window does with the result codes. PathChangeResult from message 0x6b3 (global event): when the confirmation overlay is hidden, nothing; 0 Ok hides it; 167 PathChange_Requested leaves it as it is; 165, 164 and 166 hide the confirm dialog and show the error panel with the literal text 'PlayerPath_ActivateFail_Locked', '..._Funds' or '..._Cooldown' (the Lua passes the string key to SetText without Apollo.GetString); any other code shows the 'UnknownError' string. PathUnlockResult from message 0x6be (global event) runs UpdateUIFromEvent, which ignores the code and redraws the path buttons, levels and episodes. The confirm buttons' own local codes are window events: the Service Token prompt closes on any PathUnlockResult or PathChangeResult code and fires ServiceTokenClosed_PlayerPath, which hides the path window's confirmation overlay; the path window's own ChangePath button has no handler for them. So an unlock, and a paid change during the cooldown, show no result text at all; only a free change shows the server's refusal, and its dialog stays open until a result other than 167 arrives."
+proof = "PlayerPath.lua (client-files UI/PlayerPath/PlayerPath.lua): lines 206-211 ktPathChangeResults; 250 RegisterEventHandler('PathUnlockResult', 'UpdateUIFromEvent'); 254 'ServiceTokenClosed_PlayerPath' -> OnServiceTokenDialogClosed; 255 'PathChangeResult' -> OnPathChangeResult; 324-328 UpdateUIFromEvent (UpdatePathButtons, OnRedrawLevels, PathRefresh); 1087-1102 OnUnlockPath always uses GenericEvent_ServiceTokenPrompt; 1104-1127 OnSelectPath; 1129-1138 OnServiceTokenDialogClosed hides the parent; 1145-1164 OnPathChangeResult. ServiceTokenConfirmation.xml lines 12-13 (ConfirmBtn, an ActionConfirmButton: Event PathChangeResult and PathUnlockResult -> OnCloseSuccess); ServiceTokenConfirmation.lua lines 194-197 and 199-214 (OnClose fires the strEventName with the parent's name). PlayerPath.xml lines 114-123: ConfirmationOverlay holds ConfirmActivate (Confirm -> CancelActivation, ActionConfirmButton with no Event) and ActivateError. The window-event raiser: 0x1400d4040 -> 0x1400d3c30 (made under 8eb22adb6de47956) looks up the event name in the window's handler map and passes it to the parent; message handlers use RaiseUiEvent 0x1400ea3e0. No other Lua or form in the UI folder names PathUnlockResult, PathChangeResult or a Path code (grep of client-files/UI)."
+grade = "fairly sure"
+gap = "That SetText shows a string key as it is, not translated, is read from the Lua, not seen on screen; a live click that gets 165 settles it. That the window event bubbles to the overlay and stops there is read from Ghidra's decompile of 0x1400d3c30."
 
 ["opcode.0x6b4"]
 statement = "Message 0x6b4 (1716), game server to client, empty body: drops every path episode and its missions, and clears the scavenger-hunt clue maps. The client then raises PlayerPathRefresh. It is ignored until the world has a player and a path."
@@ -20183,3 +20608,26 @@ proof = "0x14056e520 (made under 8eb22adb6de47956): FUN_140491bd0 must find the 
 grade = "fairly sure"
 gap = "Read from Ghidra's decompile. What a Lua handler of PlayerPathRefresh reads of the episode (so whether the deleted object is reached and the client fails) is not read. The client's own order of message 0x6b4 against 0x6bc at an entry is not read."
 name = "PathEpisodeProgressHandler"
+
+["GameLib.SupportStuckAction"]
+statement = "GameLib.SupportStuckAction values: RecallBind 1, RecallHouse 2, RecallDeath 3. They are the action numbers GameLib.SupportStuck takes and message 0x831 carries."
+proof = "Enum registration in 0x140709460: 0x14070be49 lea of the entry table 0x140c328d0, 0x14070be50 lea of the name 'SupportStuckAction' (0x140b444b8), 0x14070be5a count 3, then call 0x1400f0490 (llvm-objdump; query refs_to 0x140c328d0 and 0x140b444b8 both give 0x140709460). Entries read from the exe bytes (UTF-16 name pointer, value): 0x140c328d0 RecallBind 1, 0x140c328e0 RecallHouse 2, 0x140c328f0 RecallDeath 3."
+grade = "sure"
+
+["0x140700450"]
+name = "LuaSupportStuck"
+statement = "The Lua function SupportStuck(action): reads its first argument as an integer and, for 1 to 3 (SupportStuckAction RecallBind, RecallHouse, RecallDeath), starts that Stuck window recall (SendStuckRecall), which casts the action's spell and sends 0x831. Any other value does nothing and raises no error."
+proof = "Saved C 0x140700450.c (73a2c399c3faf4ef): FUN_140056d60(param_1, 1), `if (iVar1 - 1U < 3) SendStuckRecall(game, iVar1)`, return 0. Lua function table bytes: 0x140b72fe0 name pointer 0x140b42fa0 'SupportStuck', 0x140b72fe8 function 0x140700450 (beside ReportBug and GetStuckCooldowns). client_trace: no direct callers, referenced only by the pointer at 0x140b72fe8. UI/Stuck/Stuck.lua 101, 106 and 125 call GameLib.SupportStuck with RecallBind, RecallHouse and RecallDeath."
+grade = "sure"
+
+["lua.Stuck.OnHome"]
+statement = "The Stuck window's Home button calls GameLib.SupportStuck(RecallHouse), so it casts Spell4 49882 and sends 0x831 with action 2. The window shows the button only when HousingLib.IsResidenceOwner() is true and enables it only when GameLib.GetStuckCooldowns() gives RecallHouse an fCooldownTime of 0."
+proof = "UI/Stuck/Stuck.lua 105-108 (OnHome), 62-71 (RedrawCooldowns: HomeButton Enable(nHomeTime == 0), Show(IsResidenceOwner())). Records 0x140700450, GameLib.SupportStuckAction, 0x14053bcc0, 0x14053bfc0, opcode.0x831. GetStuckCooldowns 0x140700480 (saved C cabfc399c345589f) looks up GameFormula 0x3cb, 0x3cc and 0x3e2 with fallbacks 0xc2d9, 0xc2da and 0xcd61."
+grade = "fairly sure"
+gap = "How GetStuckCooldowns turns the spell into fCooldownTime (0x1405650e0) is not read, so whether cooldown 169 started by the recall bar's 38408 also disables this button is not settled."
+
+["lua.RecallFrame.HouseCommand"]
+statement = "The recall frame offers House only to a residence owner: the menu lists it when HousingLib.IsResidenceOwner() is true, a House default is reset when it is false, and with no bind point the default falls to House for an owner. The main button then shows GCBar 19. It is blank and does nothing when the player has no residence (the refresh clears its spell) or no ability bag item of Spell4Base 22919 (the usable check stops). With the item, the client checks the press without sending on each refresh, and a running global, own or group cooldown (results 14, 15 and 16) draws the cooldown overlay rather than greying the button; spell 38408's group is cooldown 169. The menu entry shows the spell's GetCooldownRemaining as a 'Cast on Cooldown for:' service-token cost instead of 'free'."
+proof = "UI/RecallFrame/RecallFrame.lua: GenerateBindList line 241; RefreshDefaultCommand 104-106 and 147-154; ResetDefaultCommand 196-198; BuildRecallEntry 284-317 and OnCooldownTimer 319-327. RecallFrame.xml: CooldownCastBtn ActionBarButton GCBar, HideCoolDown 1, text id Recallframe_CastOnCooldown; text 742029 'Cast on Cooldown for:' (client_files.py text --search). Saved C 0x14077f8d0.c (73a2c399c3faf4ef). RefreshShortcutUsable 0x1405c8ec0.c (73a2c399c3faf4ef) lines 191-208: case 3 FUN_1403c1780(game, shortcut 0x118) (the ability bag item by Spell4Base, saved C 8eb22adb6de47956), on none 0x1405cacc0 and return, else CastAbilityBagSpell validate-only, then slot 0x88; table 0x140b77430 slot 0x88 = 0x1405c8130 ShortcutShowCastResults (records 0x1405c8130, 0x14039a040). `table_rows -- Spell4 38408`: spellCoolDownId00 169, spellCoolDownIdGlobal 100."
+grade = "fairly sure"
+gap = "The RechargeBar sweep of an ActionBarButton is not traced; only the overlay from results 14 to 16 is read. Who starts cooldown 169 in the client is not read. How CooldownCastBtn's paid cast is sent is not traced. The Spell4Base word at shortcut 0x118 carries the gap of record 0x14077f8d0."

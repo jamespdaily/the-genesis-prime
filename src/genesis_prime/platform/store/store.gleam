@@ -906,6 +906,19 @@ pub type ItemsRequest {
     held: Int,
     after: Int,
   )
+  /// An account currency set to a total, for a development command: one statement that sets
+  /// the account's total of `account_currency_type_id` to `after` (making its row when none is
+  /// held, and lowering the total when `after` is below it), only while the account holds
+  /// exactly `held` of it (the total the connection holds; a missing row reads as 0) and the
+  /// login is the character's current one. Answered by `CurrencySet` with the total held after.
+  SetAccountCurrency(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    account_currency_type_id: Int,
+    held: Int,
+    after: Int,
+  )
   /// A quest turned in, all or none: the place, experience, rested pool, path experience,
   /// level, quest rows and action
   /// sets saved as `SavePlace` saves them (the quest log then holds the quest Completed, and
@@ -1277,8 +1290,8 @@ pub type ItemsAnswer {
     made: List(HeldItem),
     account_currencies: List(HeldAccountCurrency),
   )
-  /// A currency's total is set: `amount` is what the character holds of the request's
-  /// currency after it.
+  /// A currency's total is set: `amount` is what the character (`SetCurrency`) or the account
+  /// (`SetAccountCurrency`) holds of the request's currency after it.
   CurrencySet(amount: Int)
   /// Nothing was saved, for one of three causes the statement cannot tell apart:
   /// a later login raised the character's `session_epoch` past the request's, a

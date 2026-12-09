@@ -13,19 +13,22 @@
 //// FindQuestById fails 0xa00b0001).
 
 import genesis_prime/character/chat/dev_command.{
-  AxisX, AxisY, AxisZ, CompleteQuest, Coordinates, CurrencyAmountAboveCap,
-  CurrencyAmountAboveColumn, CurrencyTakesATypeAndAnAmount,
-  CurrencyTypeIsNotKept, ExperienceOutOfRange, ExperienceTakesAWholeNumber,
-  GiveItem, Go, GoTakesAPlace, ItemCountIsZero, ItemHasNoRow, ItemIsAProxy,
-  ItemTakesAnItem2IdAndACount, LevelOutOfRange, LevelTakesAWholeNumber, Named,
-  NoQuest2Row, PositionOutsideTheBox, QuestTakesAQuest2IdAndDone,
-  RaiseToExperience, RaiseToLevel, Settle, SettleTakesNoWords,
-  SummonLevelIsNotAWholeNumber, SummonTakesACreature2Id, UnknownCommand,
-  WorldHasNoRow, WorldLocation2HasNoRow, WorldZoneHasNoRow,
+  AccountCurrencyTakesATypeAndATotal, AccountCurrencyTotalAboveColumn,
+  AccountCurrencyTypeIsNotKept, AxisX, AxisY, AxisZ, CompleteQuest, Coordinates,
+  CurrencyAmountAboveCap, CurrencyAmountAboveColumn,
+  CurrencyTakesATypeAndAnAmount, CurrencyTypeIsNotKept, ExperienceOutOfRange,
+  ExperienceTakesAWholeNumber, GiveItem, Go, GoTakesAPlace, ItemCountIsZero,
+  ItemHasNoRow, ItemIsAProxy, ItemTakesAnItem2IdAndACount, LevelOutOfRange,
+  LevelTakesAWholeNumber, Named, NoQuest2Row, PathExperience,
+  PathExperienceTakesAWholeNumber, PositionOutsideTheBox,
+  QuestTakesAQuest2IdAndDone, RaiseToExperience, RaiseToLevel, Settle,
+  SettleTakesNoWords, SummonLevelIsNotAWholeNumber, SummonTakesACreature2Id,
+  UnknownCommand, WorldHasNoRow, WorldLocation2HasNoRow, WorldZoneHasNoRow,
 }
 import genesis_prime/data/message/bit_stream
+import genesis_prime/data/table/account_currency_type
 import genesis_prime/data/table/id.{
-  Creature2Id, CurrencyTypeId, Item2Id, Quest2Id,
+  AccountCurrencyTypeId, Creature2Id, CurrencyTypeId, Item2Id, Quest2Id,
 }
 import genesis_prime/data/world/start_place
 import gleam/bool
@@ -36,9 +39,11 @@ import gleam/option.{None, Some}
 import gleam/result
 import gleam/string
 import qcheck
+import support/client_tables
 import support/fixture_tables
 import support/planted_table.{Float, Integer}
 import tools/owned_test
+import unitest
 
 fn parsed(text: String) -> Result(dev_command.Command, dev_command.Refusal) {
   dev_command.parse(text: bit_stream.utf16_units(text))
@@ -224,6 +229,76 @@ pub fn settle_with_any_words_after_it_is_refused_with_a_system_line_test() -> Ni
     as "the line the player reads names the command and what it takes"
 }
 
+pub fn a_pathxp_line_with_one_whole_number_parses_to_its_amount_test() -> Nil {
+  use <- owned_test.run(5000)
+  let forty_digits = string.repeat("9", times: 40)
+  let assert Ok(forty_nines) = int.parse(forty_digits)
+  list.each(
+    [
+      #(
+        "!pathxp 270",
+        Ok(PathExperience(amount: 270)),
+        "the amount is one whole number, read as `!xp`'s is",
+      ),
+      #(
+        "!pathxp 0",
+        Ok(PathExperience(amount: 0)),
+        "0 parses; the rule answers it, as a gain that adds nothing",
+      ),
+      #(
+        "!pathxp " <> forty_digits,
+        Ok(PathExperience(amount: forty_nines)),
+        "a number has any length; the rule caps the total, so the grammar refuses none",
+      ),
+      #(
+        "!pathxp 270   ",
+        Ok(PathExperience(amount: 270)),
+        "spaces after the number hold no word",
+      ),
+      #(
+        "!pathxp   270",
+        Ok(PathExperience(amount: 270)),
+        "a run of spaces is one split",
+      ),
+      #(
+        "!PATHXP 270",
+        Error(UnknownCommand),
+        "the word is read as typed, in lower case",
+      ),
+    ],
+    fn(row) {
+      assert parsed(row.0) == row.1 as row.2
+    },
+  )
+  assert refused("!pathxp " <> forty_digits)
+    == Ok(PathExperience(amount: forty_nines))
+    as "the tables refuse no amount: the rule's cap answers a huge one, so `checked` holds no arm for it"
+}
+
+pub fn pathxp_with_anything_but_one_whole_number_is_refused_with_a_system_line_test() -> Nil {
+  use <- owned_test.run(5000)
+  let arabic_indic_five = "\u{0665}"
+  list.each(
+    [
+      #("!pathxp", "no argument"),
+      #("!pathxp ", "no argument, a space after the word"),
+      #("!pathxp 5 6", "two arguments"),
+      #("!pathxp -5", "a sign is no digit: no negative gain"),
+      #("!pathxp +5", "a plus is no digit"),
+      #("!pathxp 1.5", "a fraction"),
+      #("!pathxp 5x", "a letter in the number"),
+      #("!pathxp 0x10", "a prefix"),
+      #(
+        "!pathxp " <> arabic_indic_five,
+        "another script's digit is no ASCII digit",
+      ),
+    ],
+    fn(row) {
+      assert parsed(row.0) == Error(PathExperienceTakesAWholeNumber) as row.1
+    },
+  )
+}
+
 fn currency(type_id: Int, amount: Int) -> dev_command.Command {
   dev_command.SetCurrency(currency_type_id: CurrencyTypeId(type_id), amount:)
 }
@@ -247,6 +322,139 @@ pub fn currency_takes_a_type_and_an_amount_as_whole_decimal_numbers_test() -> Ni
       assert parsed(row.0) == row.1 as row.2
     },
   )
+}
+
+fn account_currency(type_id: Int, total: Int) -> dev_command.Command {
+  dev_command.SetAccountCurrency(
+    account_currency_type_id: AccountCurrencyTypeId(type_id),
+    total:,
+  )
+}
+
+/// The most the account_currency amount column (a bigint) holds.
+const column_limit = 9_223_372_036_854_775_807
+
+pub fn account_currency_takes_a_type_and_a_total_as_whole_decimal_numbers_within_the_column_test() -> Nil {
+  use <- owned_test.run(5000)
+  list.each(
+    [
+      #(
+        "!currency account 9 60",
+        Ok(account_currency(9, 60)),
+        "the word account, then an account currency type and a total, each one whole decimal number",
+      ),
+      #(
+        "!currency 9 60",
+        Ok(currency(9, 60)),
+        "no word account: the character's command, unchanged",
+      ),
+      #(
+        "!currency account",
+        Error(AccountCurrencyTakesATypeAndATotal),
+        "the type and the total are missing",
+      ),
+      #(
+        "!currency account 9",
+        Error(AccountCurrencyTakesATypeAndATotal),
+        "the total is missing",
+      ),
+      #(
+        "!currency account 9 60 1",
+        Error(AccountCurrencyTakesATypeAndATotal),
+        "a word more",
+      ),
+      #(
+        "!currency account 9 -1",
+        Error(AccountCurrencyTakesATypeAndATotal),
+        "a sign: the column is not below 0 and the grammar has no sign",
+      ),
+      #(
+        "!currency account 9 sixty",
+        Error(AccountCurrencyTakesATypeAndATotal),
+        "a total that is no number",
+      ),
+      #(
+        "!currency account nine 60",
+        Error(AccountCurrencyTakesATypeAndATotal),
+        "a type that is no number",
+      ),
+      #(
+        "!currency account 9 6.5",
+        Error(AccountCurrencyTakesATypeAndATotal),
+        "a point",
+      ),
+      #(
+        "!currency account 9 0",
+        Ok(account_currency(9, 0)),
+        "a total of 0 is the column's lowest",
+      ),
+      #(
+        "!currency account 9 9223372036854775807",
+        Ok(account_currency(9, column_limit)),
+        "2^63 - 1, the column's highest (a bigint) and the 64-bit total the 0x0967 holds",
+      ),
+      #(
+        "!currency account 9 9223372036854775808",
+        Error(AccountCurrencyTotalAboveColumn(
+          total: 9_223_372_036_854_775_808,
+          highest: column_limit,
+        )),
+        "one above the column",
+      ),
+      #(
+        "!currency account 9 18446744073709551616",
+        Error(AccountCurrencyTotalAboveColumn(
+          total: 18_446_744_073_709_551_616,
+          highest: column_limit,
+        )),
+        "2^64, which a 64-bit word would wrap to 0",
+      ),
+    ],
+    fn(row) {
+      assert parsed(row.0) == row.1 as row.2
+    },
+  )
+}
+
+pub fn only_the_account_currency_types_the_client_keeps_are_accepted_and_each_is_below_19_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.shared()
+  let rows = account_currency_type.all(tables)
+  assert list.length(rows) == 17
+    as "AccountCurrencyType holds the ids 1 to 9 and 11 to 18"
+  list.each(rows, fn(row) {
+    assert row.id < 19
+      as "opcode.0x967: the id is 5 bits below 19, and the client's totals hold 19 entries"
+    let line = "!currency account " <> int.to_string(row.id) <> " 60"
+    let checked =
+      parsed(line)
+      |> result.try(fn(command) { dev_command.checked(command:, tables:) })
+    assert checked == Ok(account_currency(row.id, 60))
+      as {
+        "row " <> int.to_string(row.id) <> " is a row of the client's table"
+      }
+  })
+  let kept = list.map(rows, fn(row) { row.id })
+  list.each([0, 10, 19, 20, 31], fn(number) {
+    let line = "!currency account " <> int.to_string(number) <> " 60"
+    let refusal =
+      AccountCurrencyTypeIsNotKept(account_currency_type_id: number, kept:)
+    assert parsed(line)
+      |> result.try(fn(command) { dev_command.checked(command:, tables:) })
+      == Error(refusal)
+      as { "no AccountCurrencyType row " <> int.to_string(number) }
+    assert dev_command.describe(refusal:)
+      == "!currency account "
+      <> int.to_string(number)
+      <> " is no account currency type the client keeps (1 to 9 and 11 to 18)"
+      as "the text lists the ids of the table's rows, as ranges"
+  })
+  let assert Ok(service_token) =
+    account_currency_type.get(tables:, id: AccountCurrencyTypeId(9))
+    as "row 9 is a row of the table"
+  assert service_token.localized_text_id == 723_892
+    as "AccountCurrencyType 9 is text 723892, Service Token"
 }
 
 /// A `!go` to World 22 and WorldZone 1189, rows of the client's tables, at a position.
@@ -292,7 +500,6 @@ fn refused(text: String) -> Result(dev_command.Command, dev_command.Refusal) {
 
 pub fn a_line_the_grammar_or_the_tables_refuse_is_refused_and_answered_with_what_was_wrong_test() -> Nil {
   use <- owned_test.run(60_000)
-  let column_limit = 9_223_372_036_854_775_807
   let huge_digits = string.repeat("9", times: 400)
   let assert Ok(huge) = int.parse(huge_digits)
   list.each(
@@ -438,6 +645,57 @@ pub fn a_line_the_grammar_or_the_tables_refuse_is_refused_and_answered_with_what
         GoTakesAPlace,
         "!go takes a World id, a WorldZone id and x y z, as !go 22 1189 -5438 -966 -1093, or a WorldLocation2 id, as !go 8300",
         "four arguments",
+      ),
+      #(
+        "!currency account 9",
+        AccountCurrencyTakesATypeAndATotal,
+        "!currency account takes an account currency type and a total, as !currency account 9 60",
+        "the total is missing",
+      ),
+      #(
+        "!currency account 9 9223372036854775808",
+        AccountCurrencyTotalAboveColumn(
+          total: 9_223_372_036_854_775_808,
+          highest: column_limit,
+        ),
+        "!currency account total 9223372036854775808 is above the most a total can hold, 9223372036854775807",
+        "the account_currency.amount column is a bigint",
+      ),
+      #(
+        "!currency account 10 1",
+        AccountCurrencyTypeIsNotKept(account_currency_type_id: 10, kept: [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+        ]),
+        "!currency account 10 is no account currency type the client keeps (1 to 9 and 11 to 18)",
+        "AccountCurrencyType has no row 10",
+      ),
+      #(
+        "!pathxp x",
+        PathExperienceTakesAWholeNumber,
+        "!pathxp takes one whole number, an experience to add, as !pathxp 270",
+        "an amount that is no number is the usage refusal",
+      ),
+      #(
+        "!pathxp 5 6",
+        PathExperienceTakesAWholeNumber,
+        "!pathxp takes one whole number, an experience to add, as !pathxp 270",
+        "two arguments are refused with the same line",
       ),
       #(
         "!go 99999 1189 0 0 0",

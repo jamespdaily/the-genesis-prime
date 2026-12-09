@@ -31,6 +31,16 @@ pub fn accept(listener: Listener) -> Connection
 @external(erlang, "frame_peer_ffi", "write")
 pub fn write(connection: Connection, bytes: BitArray) -> Nil
 
+/// Closes the connection as a peer that is done does: the client's reads end with a close
+/// once it has taken what was written before.
+@external(erlang, "frame_peer_ffi", "close")
+pub fn close(connection: Connection) -> Nil
+
+/// Closes the connection with a reset, as a peer that dies mid-connection does, instead of
+/// the orderly close: the client's reads end with a reset.
+@external(erlang, "frame_peer_ffi", "reset")
+pub fn reset(connection: Connection) -> Nil
+
 /// How many bytes the client's socket has received from the peer since it
 /// opened (the socket's own count, `inet:getstat` `recv_oct`): the bytes its
 /// owner has taken from the system, not the bytes written to it.

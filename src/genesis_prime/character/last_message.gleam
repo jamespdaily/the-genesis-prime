@@ -23,7 +23,9 @@ pub fn from_unit(message message: Message) -> Result(UnitAddress, Nil) {
     | message.Expiring(..)
     | message.ItemsGiven(..)
     | message.CurrencySet(..)
+    | message.AccountCurrencySet(..)
     | message.Settle
+    | message.PathExperienceAdd(..)
     | message.Credited(..)
     | message.HeldChanged(..)
     | message.QuestDone(..)
@@ -68,7 +70,9 @@ pub fn carried_of(message message: Message) -> Result(Carried, Nil) {
     | message.Expiring(..)
     | message.ItemsGiven(..)
     | message.CurrencySet(..)
+    | message.AccountCurrencySet(..)
     | message.Settle
+    | message.PathExperienceAdd(..)
     | message.Credited(..)
     | message.HeldChanged(..)
     | message.QuestDone(..)

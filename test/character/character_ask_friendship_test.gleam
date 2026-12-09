@@ -1,7 +1,7 @@
-//// The ask table's two kinds for the add of an ignore or rival entry (`character_ask` `Finding`
-//// and `Listing`): how each ends when the store gives no answer, when the answer is none the kind
-//// asked for, and what an end of the connection does while one is out. Expected values come from
-//// these places.
+//// The ask table's two kinds for the add, the retype and the removal of an ignore or rival entry
+//// (`character_ask` `Finding` and `Listing`): how each ends when the store gives no answer, when
+//// the answer is none the kind asked for, and what an end of the connection does while one is
+//// out. Expected values come from these places.
 //// - The ask table's own doc: an ask that ends with no answer is `Lost` (reason 8), since the
 ////   write may have committed and the client never asks again; an answer of another group, from
 ////   another process or from the map is `NotAsked`, a bug of the server; the end saves the
@@ -31,7 +31,7 @@ fn a_request() -> friendship.Request {
   )
 }
 
-/// The kinds of the add, with what each is called in a line.
+/// The kinds of the add, the retype and the removal, with what each is called in a line.
 fn kinds() -> List(#(String, character_ask.Kind)) {
   let request = a_request()
   let other = store.character_id(number: 1234)
@@ -41,6 +41,14 @@ fn kinds() -> List(#(String, character_ask.Kind)) {
     #(
       "the retype",
       Listing(change: friendship.Retype(
+        request:,
+        friendship_id: 281_474_976_710_657,
+      )),
+    ),
+    #("the find of a removal", Finding(then: friendship.RemoveAs(request:))),
+    #(
+      "the removal",
+      Listing(change: friendship.Remove(
         request:,
         friendship_id: 281_474_976_710_657,
       )),

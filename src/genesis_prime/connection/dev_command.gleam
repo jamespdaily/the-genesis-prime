@@ -16,16 +16,25 @@
 ////        granted: CurrencySet ─▶ 0x919 (0xdd when higher), one system line
 ////                 ItemsNotSaved, SaveRefused ─▶ log, one "not set" line, nothing changes
 ////                 no answer ─▶ reason 8 after one SavePlace (character_ask)
+////   SetAccountCurrency               ─▶ info log, store SetAccountCurrency asked, status Granting
+////        granted: CurrencySet ─▶ 0x967 (no 0xdd: the client raises its own gain event), one system line
+////                 ItemsNotSaved, SaveRefused ─▶ log, one "not set" line, nothing changes
+////                 no answer ─▶ reason 8 after one SavePlace (character_ask)
 ////   CompleteQuest                    ─▶ character `QuestDone`
 ////        finished ─▶ one system line, nothing changes
 ////        else ─▶ info log, 0x35C state 3, the deadline timer moved, the objectives settled,
 ////                one system line (all the character's, genesis_prime/character/character_rule)
+////   PathExperience                   ─▶ character `PathExperienceAdd`
+////        added ─▶ 0x1aa with the new total, one system line
+////        nothing to add ─▶ one system line, nothing changes
 ////   Go ─▶ dead ─▶ one system line, nothing changes
-////      └ the player's world ─▶ info log, the current cast stopped, projector.placed_at,
-////                              one system line, objectives settled
-////      └ another world ─▶ info log, world.leaving_to (the unit leaves its viewers, the map is asked
-////                          to take the player out) ─▶ Left ─▶ the new map's join ─▶ Joined: the
-////                          entry burst, the chat burst, one system line
+////      └ the Skyplot, no residence held ─▶ one system line, nothing changes
+////      └ the map the player is in ─▶ info log, the current cast stopped, projector.placed_at,
+////                                   one system line, objectives settled
+////      └ another map (another world, or the Skyplot's map of the residence) ─▶ info log,
+////        world.leaving_to (the unit leaves its viewers, the map is asked to take the player
+////        out) ─▶ Left ─▶ the new map's join ─▶ Joined: the entry burst, the chat burst, one
+////        system line
 //// ```
 ////
 //// - **The client takes experience only upward**, by 0x1ac adding to it, so a
@@ -38,6 +47,9 @@
 ////   its record.
 //// - **A raise asks no process**: the new level and experience are saved with the
 ////   place by the next save, as any gain is.
+//// - **A path gain asks no process**: `!pathxp` is a message to the character, which adds to
+////   the active path's total (genesis_prime/character/path_gain), and the total is saved with
+////   the place and at a turn-in, as the character's experience is.
 //// - **A currency total is saved at once** by the store's `SetCurrency`, fenced by the
 ////   login's session epoch and the total the connection holds (a missing row is 0), so a
 ////   repeat of it or a set by another login changes nothing. The connection holds the
@@ -45,6 +57,10 @@
 ////   heard of is the database's, and the next login loads it.
 //// - **The client's wallet is set by 0x919**, with 0xdd for the gain when the total is
 ////   higher (`opcode.0x919`, `opcode.0xdd.with_0x919`).
+//// - **An account currency total is saved the same way** by the store's `SetAccountCurrency`,
+////   fenced by the same epoch and the total the connection holds, and set on the client by
+////   0x967 alone: the client raises its own gain event when the total rises
+////   (`opcode.0x967`).
 //// - **Lines read after an ask**: bytes, map messages and timers that arrive in
 ////   `Waiting` take no input until the answer, as in a buy, so a second line reads the
 ////   new total.
@@ -71,8 +87,9 @@
 ////   change (`opcode.0xad.same_world`). The place carries the commanded zone until the
 ////   client's next zone report replaces it, which drives the zone chat group and the
 ////   objectives (`movement.take`). The place is saved by the next save, as a move is.
-//// - **A `!go` into another world is the leave and join of the Holocrypt's move**
-////   (`world.leaving_to`): the player keeps its items, credits, quests, level, experience and
+//// - **A `!go` into another map is the leave and join of the Holocrypt's move**
+////   (`world.leaving_to`; the map is decided by `residence_map.go_outcome`, the character's join
+////   by `residence_map.map_of`): the player keeps its items, credits, quests, level, experience and
 ////   saved health, and the place is saved by the next stay's timer, so a connection that ends
 ////   while it leaves or joins makes no final save. The line comes after the join.
 //// - **A `!go` refuses while the player is dead**, as the departures' move does.
@@ -83,6 +100,7 @@ import genesis_prime/character/experience.{
   type Progress, Already, Lowering, Progress,
 }
 import genesis_prime/character/message as character_message
+import genesis_prime/character/residence/residence_map
 import genesis_prime/connection/character as connection_character
 import genesis_prime/connection/chat as connection_chat
 import genesis_prime/connection/state.{
@@ -97,13 +115,14 @@ import genesis_prime/platform/socket/exchange.{Asking, Continue, Done} as _
 import genesis_prime/platform/step/step.{
   type ConnectionEffect, type Effect, type Now,
 }
+import genesis_prime/platform/store/store
 import genesis_prime/shared/unit/unit_facts.{type Facts}
 import genesis_prime/unit/exchange.{type Request}
 import genesis_prime/unit/message as unit_message
 import gleam/float
 import gleam/int
 import gleam/list
-import gleam/option.{None, Some}
+import gleam/option.{type Option, None, Some}
 import gleam/string
 
 /// What the chat messages do, decided by the character (genesis_prime/character/character_rule),
@@ -126,7 +145,7 @@ pub fn chat_message(
 
 /// Carries out a command, after the effects `written` that come before it (the
 /// 0x1c2 that answers its line).
-fn run(
+pub fn run(
   session session: Session,
   now now: Now,
   written written: List(Effect(ConnectionEffect(Request))),
@@ -155,6 +174,17 @@ fn run(
       currency_type_id: CurrencyTypeId(type_number),
       amount:,
     ) -> granting(session:, now:, written:, type_number:, amount:)
+    dev_command.SetAccountCurrency(account_currency_type_id:, total:) ->
+      in_world(
+        session:,
+        now:,
+        written:,
+        message: character_message.AccountCurrencySet(
+          account_currency_type_id: account_currency_type_id.value,
+          total:,
+        ),
+        command: "!currency account",
+      )
     dev_command.GiveItem(item2_id:, count:) ->
       given(session:, now:, written:, item2_id:, count:)
     dev_command.CompleteQuest(quest2_id:) ->
@@ -168,6 +198,14 @@ fn run(
         written:,
         message: character_message.Settle,
         command: "!settle",
+      )
+    dev_command.PathExperience(amount:) ->
+      in_world(
+        session:,
+        now:,
+        written:,
+        message: character_message.PathExperienceAdd(amount:),
+        command: "!pathxp",
       )
   }
 }
@@ -285,9 +323,11 @@ fn probed(
   )
 }
 
-/// A `!go` with the facts the unit read: the player placed at the destination when it is in
-/// their world, taken to the map of its world when it is in another (`crossed`), or one system
-/// line and nothing changed when the player is dead or the tables lack what the place needs. A
+/// A `!go` with the facts the unit read: the player placed at the destination when the map the
+/// character would join there is the map it is in, taken to that map when it is another
+/// (`crossed`: another world, or in the Skyplot the map of its residence), or one system line and
+/// nothing changed when the player is dead, the tables lack what the place needs or the place is
+/// in the Skyplot and the character holds no residence. A
 /// status other than `InWorld` cannot have taken the line, so it is a bug that ends the
 /// connection.
 pub fn went(
@@ -296,6 +336,7 @@ pub fn went(
   facts facts: Facts,
   written written: List(Effect(ConnectionEffect(Request))),
   destination destination: dev_command.Destination,
+  residence residence: Option(store.HeldResidence),
 ) -> exchange.Handled(Session) {
   case session.status {
     InWorld(unit: entered, ..) ->
@@ -313,10 +354,16 @@ pub fn went(
               refused(session:, written:, text: dev_command.describe(refusal:))
             Ok(place) ->
               case
-                start_place.world_id(place) == start_place.world_id(facts.place)
+                residence_map.go_outcome(
+                  current: entered.map,
+                  place:,
+                  residence:,
+                )
               {
-                True -> placed(session:, now:, written:, place:)
-                False ->
+                residence_map.Refused ->
+                  refused(session:, written:, text: no_residence_text)
+                residence_map.Stays -> placed(session:, now:, written:, place:)
+                residence_map.Leaves ->
                   crossed(session:, now:, entered:, facts:, written:, place:)
               }
           }
@@ -331,6 +378,12 @@ pub fn went(
 }
 
 const dead_text = "!go is refused while the player is dead"
+
+/// The line for a `!go` into the Skyplot by a character that holds no residence: the client's
+/// loading screen of World 1229 waits for a residence's messages, so there is no map to take
+/// the player to (the design's choice, a System line as the other refusals are).
+const no_residence_text =
+  "!go into the Skyplot is refused: the character holds no residence"
 
 /// Where a `!go` put the player, for its log and its system line.
 fn described(place place: start_place.Place) -> String {
@@ -398,7 +451,7 @@ fn trimmed_fraction(fraction fraction: String) -> String {
 }
 
 /// The player taken to `place`, in another world: the info log, then the map is asked
-/// to take the player out and, once it has, the map of the place's world to take it
+/// to take the player out and, once it has, the map `residence_map.map_of` gives for `place` to take it
 /// in with the saved health (`world.leaving_to`). The system line comes after the
 /// entry burst and nothing is saved before it. A departures landing still kept is
 /// cleared, so its timer finds nothing.

@@ -454,6 +454,7 @@ pub fn applied(
     | store.BuyFromVendor(..)
     | store.SellToVendor(..)
     | store.SetCurrency(..)
+    | store.SetAccountCurrency(..)
     | store.TurnInQuest(..) -> panic as "only a spend or a delete is applied"
   }
 }

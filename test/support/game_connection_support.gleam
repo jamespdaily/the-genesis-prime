@@ -382,6 +382,19 @@ pub fn keyed_message(
   game_client.client_bytes(message_id:, body:, cipher: keyed())
 }
 
+/// A 0x038C carrying the world message `message_id` with this body, at the kind the client sends
+/// the id through (`game_client.world_message_body`), under the session key. `world_message` is
+/// the same with the kind fixed at 3, which is not the kind every id goes through.
+pub fn keyed_world_message(
+  message_id message_id: Int,
+  body body: BitArray,
+) -> BitArray {
+  keyed_message(
+    message_id: 0x038C,
+    body: game_client.world_message_body(message_id:, body:),
+  )
+}
+
 pub fn select_start() -> BitArray {
   keyed_message(message_id: 0x07E0, body: <<>>)
 }
@@ -719,6 +732,33 @@ pub fn joining_holding_currencies(
   action_sets action_sets: store.ActionSets,
   reputations reputations: List(store.HeldReputation),
 ) -> #(game_connection.State, ConnectionStep(Request)) {
+  joining_holding_account_totals(
+    in_character_select:,
+    character:,
+    saved_health:,
+    saved_experience:,
+    quests:,
+    items:,
+    currencies:,
+    action_sets:,
+    reputations:,
+    account_currencies: [],
+  )
+}
+
+/// `joining_holding_currencies` for a character whose account holds these account totals.
+pub fn joining_holding_account_totals(
+  in_character_select in_character_select: game_connection.State,
+  character character: store.Character,
+  saved_health saved_health: Option(Int),
+  saved_experience saved_experience: Option(Int),
+  quests quests: List(store.QuestRow),
+  items items: List(store.HeldItem),
+  currencies currencies: List(store.HeldCurrency),
+  action_sets action_sets: store.ActionSets,
+  reputations reputations: List(store.HeldReputation),
+  account_currencies account_currencies: List(store.HeldAccountCurrency),
+) -> #(game_connection.State, ConnectionStep(Request)) {
   joining_holding_rested(
     in_character_select:,
     character:,
@@ -729,13 +769,15 @@ pub fn joining_holding_currencies(
     currencies:,
     action_sets:,
     reputations:,
+    friendships: [],
+    account_currencies:,
     rest_experience: 0,
     seconds_away: 0,
   )
 }
 
-/// `joining_holding_currencies` for a character whose store holds this rested pool and
-/// saved it this many seconds before the entry.
+/// `joining_holding_currencies` for a character whose store holds these ignore and rival
+/// entries and this rested pool, and saved it this many seconds before the entry.
 pub fn joining_holding_rested(
   in_character_select in_character_select: game_connection.State,
   character character: store.Character,
@@ -746,6 +788,8 @@ pub fn joining_holding_rested(
   currencies currencies: List(store.HeldCurrency),
   action_sets action_sets: store.ActionSets,
   reputations reputations: List(store.HeldReputation),
+  friendships friendships: List(store.HeldFriendship),
+  account_currencies account_currencies: List(store.HeldAccountCurrency),
   rest_experience rest_experience: Int,
   seconds_away seconds_away: Int,
 ) -> #(game_connection.State, ConnectionStep(Request)) {
@@ -769,10 +813,10 @@ pub fn joining_holding_rested(
           [],
           reward_tracks: [],
           bind_point_id: 0,
-          account_currencies: [],
+          account_currencies:,
           tradeskills: [],
           achievements: [],
-          friendships: [],
+          friendships:,
           residence: None,
           rest_experience:,
           path_experience: character_support.no_path_experience,
@@ -959,7 +1003,7 @@ pub fn entered_holding(
 }
 
 /// `entered_holding` for the map `map_state` that takes the character.
-fn entered_holding_in(
+pub fn entered_holding_in(
   map_state map_state: map.State,
   in_character_select in_character_select: game_connection.State,
   character character: store.Character,
@@ -985,6 +1029,36 @@ pub fn entered_after_rest(
   rest_experience rest_experience: Int,
   seconds_away seconds_away: Int,
 ) -> #(game_connection.State, ConnectionStep(Request)) {
+  entered_after_the_load(
+    in_character_select:,
+    character:,
+    friendships: [],
+    rest_experience:,
+    seconds_away:,
+  )
+}
+
+/// The tests' connection in character select after the store gave the tests' character holding
+/// these ignore and rival entries and the map took it: the burst is written.
+pub fn entered_holding_friendships(
+  friendships friendships: List(store.HeldFriendship),
+) -> #(game_connection.State, ConnectionStep(Request)) {
+  entered_after_the_load(
+    in_character_select: in_select(),
+    character: world_character(),
+    friendships:,
+    rest_experience: 0,
+    seconds_away: 0,
+  )
+}
+
+fn entered_after_the_load(
+  in_character_select in_character_select: game_connection.State,
+  character character: store.Character,
+  friendships friendships: List(store.HeldFriendship),
+  rest_experience rest_experience: Int,
+  seconds_away seconds_away: Int,
+) -> #(game_connection.State, ConnectionStep(Request)) {
   let #(state, taken) =
     joining_holding_rested(
       in_character_select:,
@@ -996,6 +1070,8 @@ pub fn entered_after_rest(
       currencies: [],
       action_sets: no_action_sets(),
       reputations: [],
+      friendships:,
+      account_currencies: [],
       rest_experience:,
       seconds_away:,
     )
@@ -1675,6 +1751,21 @@ pub fn leave_asked() -> Request {
 /// another world than the tests' camp.
 pub fn leave_asked_from(map map: MapId) -> Request {
   AskGame(AskMapRun(map:, incarnation:, message: Leave(unit: own_address())))
+}
+
+/// The ask of the leave of a player the map `map` took when the tests' player joined it itself
+/// (`entered_holding_in`): its address names that map, where `leave_asked_from`'s is the camp's.
+pub fn leave_asked_in(map map: MapId) -> Request {
+  AskGame(AskMapRun(
+    map:,
+    incarnation:,
+    message: Leave(unit: unit_address.issue(
+      map:,
+      incarnation:,
+      number: 5,
+      rank: 1,
+    )),
+  ))
 }
 
 /// The connection after the map answered `Left`: 0x594 is written and the

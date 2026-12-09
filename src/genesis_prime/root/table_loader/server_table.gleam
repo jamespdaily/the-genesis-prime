@@ -39,8 +39,11 @@ import genesis_prime/data/table/episode_quest
 import genesis_prime/data/table/faction2
 import genesis_prime/data/table/faction2_relationship
 import genesis_prime/data/table/game_formula
+import genesis_prime/data/table/housing_build
 import genesis_prime/data/table/housing_map_info
 import genesis_prime/data/table/housing_neighborhood_info
+import genesis_prime/data/table/housing_plot_info
+import genesis_prime/data/table/housing_plug_item
 import genesis_prime/data/table/housing_property_info
 import genesis_prime/data/table/instance_portal
 import genesis_prime/data/table/item2
@@ -58,6 +61,7 @@ import genesis_prime/data/table/item_stat
 import genesis_prime/data/table/level_differential_attribute
 import genesis_prime/data/table/loader/store
 import genesis_prime/data/table/path_episode
+import genesis_prime/data/table/path_level
 import genesis_prime/data/table/path_mission
 import genesis_prime/data/table/path_soldier_activate
 import genesis_prime/data/table/periodic_quest_group
@@ -199,6 +203,7 @@ import genesis_prime/root/table_loader/requirement
 ///   a player may accept a quest (genesis_prime/character/quest/quest).
 /// - PathEpisode, with PathMission and WorldZone: the path episode of a zone and the missions
 ///   the path log lists (genesis_prime/shared/player/path_log).
+/// - PathLevel: the path level a total experience reaches (genesis_prime/character/path_gain).
 /// - PathSoldierActivate: whether a type 28 objective is a checklist, which a
 ///   prerequisite's progress condition reads (genesis_prime/shared/quest/prerequisite).
 /// - Race: a player's hit radius (genesis_prime/shared/combat/hit_radius).
@@ -212,6 +217,8 @@ import genesis_prime/root/table_loader/requirement
 ///   genesis_prime/character/reward/good_contract).
 /// - HousingMapInfo, HousingNeighborhoodInfo and HousingPropertyInfo, with World: the housing
 ///   property a character's residence stands on (genesis_prime/character/residence/skyplot_property).
+/// - HousingPlotInfo, HousingPlugItem and HousingBuild: the plots of that property and the build
+///   its house plot's plug gives (genesis_prime/character/residence/skyplot_plots).
 /// - World: the worlds a map can run in, each of which gets a term of its spawns
 ///   (genesis_prime/shared/creature/spawn), and the worlds a `!go` may name
 ///   (genesis_prime/character/chat/dev_command).
@@ -252,8 +259,11 @@ pub fn entries() -> List(store.Entry) {
     faction2.entry(),
     faction2_relationship.entry(),
     game_formula.entry(),
+    housing_build.entry(),
     housing_map_info.entry(),
     housing_neighborhood_info.entry(),
+    housing_plot_info.entry(),
+    housing_plug_item.entry(),
     housing_property_info.entry(),
     instance_portal.entry(),
     item2.entry(),
@@ -270,6 +280,7 @@ pub fn entries() -> List(store.Entry) {
     item_stat.entry(),
     level_differential_attribute.entry(),
     path_episode.entry(),
+    path_level.entry(),
     path_mission.entry(),
     path_soldier_activate.entry(),
     periodic_quest_group.entry(),

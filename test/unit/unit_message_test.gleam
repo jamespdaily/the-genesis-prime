@@ -625,7 +625,9 @@ pub fn a_unit_that_ends_gives_exactly_one_terminal_message_last_and_none_before_
       | character_message.Expiring(..)
       | character_message.ItemsGiven(..)
       | character_message.CurrencySet(..)
+      | character_message.AccountCurrencySet(..)
       | character_message.Settle
+      | character_message.PathExperienceAdd(..)
       | character_message.HeldChanged(..)
       | character_message.QuestDone(..)
       | character_message.Spend(..)

@@ -78,6 +78,8 @@ import genesis_prime/data/message/own_auctions_request.{type OwnAuctionsRequest}
 import genesis_prime/data/message/own_commodity_orders_request.{
   type OwnCommodityOrdersRequest,
 }
+import genesis_prime/data/message/path_change_request.{type PathChangeRequest}
+import genesis_prime/data/message/path_unlock_request.{type PathUnlockRequest}
 import genesis_prime/data/message/ping.{type Ping}
 import genesis_prime/data/message/play_character.{type PlayCharacter}
 import genesis_prime/data/message/player_movement.{type PlayerMovement}
@@ -99,6 +101,7 @@ import genesis_prime/data/message/send_whisper.{type SendWhisper}
 import genesis_prime/data/message/sprint.{type Sprint}
 import genesis_prime/data/message/statistic_event.{type StatisticEvent}
 import genesis_prime/data/message/stuck_recall.{type StuckRecall}
+import genesis_prime/data/message/take_me_home_request.{type TakeMeHomeRequest}
 import genesis_prime/data/message/terrain_loaded.{type TerrainLoaded}
 import genesis_prime/data/message/title_show_request.{type TitleShowRequest}
 import genesis_prime/data/message/trade_cancel.{type TradeCancel}
@@ -136,6 +139,8 @@ pub type ClientMessage {
   QuestMention(message: QuestMention)
   QuestIgnore(message: QuestIgnore)
   QuestTrack(message: QuestTrack)
+  PathChangeRequest(message: PathChangeRequest)
+  PathUnlockRequest(message: PathUnlockRequest)
   ClientControlEchoed(message: ClientControlEchoed)
   TerrainLoaded(message: TerrainLoaded)
   CampRequest(message: CampRequest)
@@ -193,6 +198,7 @@ pub type ClientMessage {
   FriendshipRemoveByName(message: FriendshipRemoveByName)
   TitleShowRequest(message: TitleShowRequest)
   CharacterInfoRequest(message: CharacterInfoRequest)
+  TakeMeHomeRequest(message: TakeMeHomeRequest)
 }
 
 /// Why a body is not a message the client sends.
@@ -248,6 +254,10 @@ pub fn decode(
     0x0360 -> decoded(body, message_id, quest_mention.decode, QuestMention)
     0x035E -> decoded(body, message_id, quest_ignore.decode, QuestIgnore)
     0x0364 -> decoded(body, message_id, quest_track.decode, QuestTrack)
+    0x06B2 ->
+      decoded(body, message_id, path_change_request.decode, PathChangeRequest)
+    0x06BD ->
+      decoded(body, message_id, path_unlock_request.decode, PathUnlockRequest)
     0x0635 ->
       decoded(
         body,
@@ -383,6 +393,8 @@ pub fn decode(
         character_info_request.decode,
         CharacterInfoRequest,
       )
+    0x052E ->
+      decoded(body, message_id, take_me_home_request.decode, TakeMeHomeRequest)
     _ -> Error(UnknownMessage(message_id:))
   }
 }
@@ -412,6 +424,8 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     QuestMention(message:) -> quest_mention.encode(message)
     QuestIgnore(message:) -> quest_ignore.encode(message)
     QuestTrack(message:) -> quest_track.encode(message)
+    PathChangeRequest(message:) -> path_change_request.encode(message)
+    PathUnlockRequest(message:) -> path_unlock_request.encode(message)
     ClientControlEchoed(message:) -> client_control_echoed.encode(message)
     TerrainLoaded(message:) -> terrain_loaded.encode(message)
     CampRequest(message:) -> camp_request.encode(message)
@@ -473,6 +487,7 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
       friendship_remove_by_name.encode(message)
     TitleShowRequest(message:) -> title_show_request.encode(message)
     CharacterInfoRequest(message:) -> character_info_request.encode(message)
+    TakeMeHomeRequest(message:) -> take_me_home_request.encode(message)
   }
 }
 
@@ -501,6 +516,8 @@ pub fn message_id(message: ClientMessage) -> Int {
     QuestMention(..) -> quest_mention.message_id
     QuestIgnore(..) -> quest_ignore.message_id
     QuestTrack(..) -> quest_track.message_id
+    PathChangeRequest(..) -> path_change_request.message_id
+    PathUnlockRequest(..) -> path_unlock_request.message_id
     ClientControlEchoed(..) -> client_control_echoed.message_id
     TerrainLoaded(..) -> terrain_loaded.message_id
     CampRequest(..) -> camp_request.message_id
@@ -558,6 +575,7 @@ pub fn message_id(message: ClientMessage) -> Int {
     FriendshipRemoveByName(..) -> friendship_remove_by_name.message_id
     TitleShowRequest(..) -> title_show_request.message_id
     CharacterInfoRequest(..) -> character_info_request.message_id
+    TakeMeHomeRequest(..) -> take_me_home_request.message_id
   }
 }
 
@@ -586,6 +604,8 @@ pub fn name(message: ClientMessage) -> String {
     QuestMention(..) -> "quest_mention"
     QuestIgnore(..) -> "quest_ignore"
     QuestTrack(..) -> "quest_track"
+    PathChangeRequest(..) -> "path_change_request"
+    PathUnlockRequest(..) -> "path_unlock_request"
     ClientControlEchoed(..) -> "client_control_echoed"
     TerrainLoaded(..) -> "terrain_loaded"
     CampRequest(..) -> "camp_request"
@@ -643,6 +663,7 @@ pub fn name(message: ClientMessage) -> String {
     FriendshipRemoveByName(..) -> "friendship_remove_by_name"
     TitleShowRequest(..) -> "title_show_request"
     CharacterInfoRequest(..) -> "character_info_request"
+    TakeMeHomeRequest(..) -> "take_me_home_request"
   }
 }
 

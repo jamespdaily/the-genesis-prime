@@ -69,6 +69,10 @@ import genesis_prime/data/message/friendship_type_changed.{
 import genesis_prime/data/message/game_server_handoff.{type GameServerHandoff}
 import genesis_prime/data/message/generic_error.{type GenericError}
 import genesis_prime/data/message/good_contracts.{type GoodContracts}
+import genesis_prime/data/message/housing_basics.{type HousingBasics}
+import genesis_prime/data/message/housing_plots.{type HousingPlots}
+import genesis_prime/data/message/housing_residences.{type HousingResidences}
+import genesis_prime/data/message/housing_result.{type HousingResult}
 import genesis_prime/data/message/innate_index_set.{type InnateIndexSet}
 import genesis_prime/data/message/item_action_failed.{type ItemActionFailed}
 import genesis_prime/data/message/item_added.{type ItemAdded}
@@ -87,12 +91,14 @@ import genesis_prime/data/message/movement_send_interval.{
 }
 import genesis_prime/data/message/owned_title_update.{type OwnedTitleUpdate}
 import genesis_prime/data/message/owned_titles.{type OwnedTitles}
+import genesis_prime/data/message/path_change_result.{type PathChangeResult}
 import genesis_prime/data/message/path_clear.{type PathClear}
 import genesis_prime/data/message/path_current_episode.{type PathCurrentEpisode}
 import genesis_prime/data/message/path_episode_progress.{
   type PathEpisodeProgress,
 }
 import genesis_prime/data/message/path_experience.{type PathExperience}
+import genesis_prime/data/message/path_unlock_result.{type PathUnlockResult}
 import genesis_prime/data/message/play_character_refused.{
   type PlayCharacterRefused,
 }
@@ -226,6 +232,8 @@ pub type ServerMessage {
   PathClear(message: PathClear)
   PathEpisodeProgress(message: PathEpisodeProgress)
   PathCurrentEpisode(message: PathCurrentEpisode)
+  PathChangeResult(message: PathChangeResult)
+  PathUnlockResult(message: PathUnlockResult)
   ClientControlGranted(message: ClientControlGranted)
   WorldLoadingScreenShown(message: WorldLoadingScreenShown)
   ClientControlWithdrawn(message: ClientControlWithdrawn)
@@ -325,6 +333,10 @@ pub type ServerMessage {
   GoodContracts(message: GoodContracts)
   CharacterInfoShortAnswer(message: CharacterInfoShortAnswer)
   CharacterInfoFullAnswer(message: CharacterInfoFullAnswer)
+  HousingBasics(message: HousingBasics)
+  HousingResidences(message: HousingResidences)
+  HousingPlots(message: HousingPlots)
+  HousingResult(message: HousingResult)
 }
 
 /// Why a body is not a message the server sends.
@@ -472,6 +484,10 @@ pub fn decode(
       )
     0x06BF ->
       decoded(body, message_id, path_current_episode.decode, PathCurrentEpisode)
+    0x06B3 ->
+      decoded(body, message_id, path_change_result.decode, PathChangeResult)
+    0x06BE ->
+      decoded(body, message_id, path_unlock_result.decode, PathUnlockResult)
     0x0636 ->
       decoded(
         body,
@@ -686,6 +702,11 @@ pub fn decode(
         character_info_full_answer.decode,
         CharacterInfoFullAnswer,
       )
+    0x010E -> decoded(body, message_id, housing_basics.decode, HousingBasics)
+    0x04DF ->
+      decoded(body, message_id, housing_residences.decode, HousingResidences)
+    0x04E1 -> decoded(body, message_id, housing_plots.decode, HousingPlots)
+    0x0536 -> decoded(body, message_id, housing_result.decode, HousingResult)
     _ -> Error(UnknownMessage(message_id:))
   }
 }
@@ -725,6 +746,8 @@ pub fn name(message: ServerMessage) -> String {
     PathClear(..) -> "path_clear"
     PathEpisodeProgress(..) -> "path_episode_progress"
     PathCurrentEpisode(..) -> "path_current_episode"
+    PathChangeResult(..) -> "path_change_result"
+    PathUnlockResult(..) -> "path_unlock_result"
     ClientControlGranted(..) -> "client_control_granted"
     WorldLoadingScreenShown(..) -> "world_loading_screen_shown"
     ClientControlWithdrawn(..) -> "client_control_withdrawn"
@@ -824,6 +847,10 @@ pub fn name(message: ServerMessage) -> String {
     GoodContracts(..) -> "good_contracts"
     CharacterInfoShortAnswer(..) -> "character_info_short_answer"
     CharacterInfoFullAnswer(..) -> "character_info_full_answer"
+    HousingBasics(..) -> "housing_basics"
+    HousingResidences(..) -> "housing_residences"
+    HousingPlots(..) -> "housing_plots"
+    HousingResult(..) -> "housing_result"
   }
 }
 

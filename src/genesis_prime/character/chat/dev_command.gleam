@@ -16,14 +16,18 @@
 ////   optionally a second, the level; the word is read as typed, in lower case.
 ////   Whether a CreatureLevel row has the level is the map's check.
 ////   `level` takes one whole decimal number, a level, and `xp` one, a total
-////   experience; `currency` takes two, a currency type and an amount; a number
-////   has any length, so the tables refuse one too large.
+////   experience; `currency` takes two, a currency type and an amount, or the
+////   word `account` and two, an account currency type and a total; a number
+////   has any length, so the tables refuse one too large (the account form's
+////   total is refused above the column's limit by the grammar itself).
 ////   `go` takes a World id, a WorldZone id and x, y, z (each coordinate with an
 ////   optional leading `-`), or one WorldLocation2 id.
 ////   `item` takes one whole decimal number, an Item2 id, and then optionally a
 ////   second, the count, which is 1 when there is none.
 ////   `quest` takes one whole decimal number, a Quest2 id, and the word `done`.
 ////   `settle` takes no word after it.
+////   `pathxp` takes one whole decimal number, an experience to add to the active path; a
+////   number of any length is read, and the rule that adds it caps the total.
 //// - **The tables' refusals** are `checked`'s: a level outside 1 to the highest
 ////   level (GameFormula 145 dataint0), an experience above the highest
 ////   level's minXpForLevel (its XpPerLevel row), an item with no Item2 row, a
@@ -32,7 +36,9 @@
 ////   FindQuestById 0xa00b0001); a currency type with no CurrencyType row (the
 ////   client keeps types 1 to 14 and the table has no row 8), an amount above the
 ////   column's 2^63 - 1 and an amount above the type's cap
-////   (genesis_prime/character/item/currency `cap`); for `go`, a World, WorldZone or
+////   (genesis_prime/character/item/currency `cap`); for `currency account`, an
+////   account currency type with no AccountCurrencyType row (the client keeps
+////   1 to 9 and 11 to 18), a total above the same column limit; for `go`, a World, WorldZone or
 ////   WorldLocation2 id with no row and a position outside the box the client
 ////   clamps a unit's drawn position to (x and z -32768 to 32768, y -2048 to 2048,
 ////   `0x1405b5070`), compared as whole numbers so a number of any length is a
@@ -48,11 +54,13 @@
 
 import genesis_prime/character/item/currency
 import genesis_prime/data/gap
+import genesis_prime/data/table/account_currency_type
 import genesis_prime/data/table/currency_type
 import genesis_prime/data/table/id.{
-  type Creature2Id, type CurrencyTypeId, type Item2Id, type Quest2Id,
-  Creature2Id, CurrencyTypeId, Item2Id, Quest2Id, WorldId, WorldLocation2Id,
-  WorldZoneId, XpPerLevelId,
+  type AccountCurrencyTypeId, type Creature2Id, type CurrencyTypeId,
+  type Item2Id, type Quest2Id, AccountCurrencyTypeId, Creature2Id,
+  CurrencyTypeId, Item2Id, Quest2Id, WorldId, WorldLocation2Id, WorldZoneId,
+  XpPerLevelId,
 }
 import genesis_prime/data/table/item2
 import genesis_prime/data/table/loader/store as table_store
@@ -70,6 +78,7 @@ import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
+import gleam/string
 
 /// A development command.
 pub type Command {
@@ -88,6 +97,14 @@ pub type Command {
   /// amount, saved at once (genesis_prime/platform/store/store `SetCurrency`), and give the client
   /// the new total (`opcode.0x919`). The total may be lower than the one held.
   SetCurrency(currency_type_id: CurrencyTypeId, amount: Int)
+  /// `!currency account <AccountCurrencyType id> <total>`: set the account's total of that
+  /// account currency to the total, saved at once (genesis_prime/platform/store/store
+  /// `SetAccountCurrency`), and give the client the new total (`opcode.0x967`). The total may
+  /// be lower than the one held.
+  SetAccountCurrency(
+    account_currency_type_id: AccountCurrencyTypeId,
+    total: Int,
+  )
   /// `!go <World id> <WorldZone id> <x> <y> <z>` or `!go <WorldLocation2 id>`:
   /// place the player at once at that place.
   Go(destination: Destination)
@@ -101,6 +118,9 @@ pub type Command {
   /// `!settle`: settle the player on the Skyplot property, saved at once, answered with a system
   /// line; a player who already holds a residence is told so and nothing changes.
   Settle
+  /// `!pathxp <amount>`: add the amount to the active path's total experience, with the
+  /// client sent the new total (`opcode.0x1aa`).
+  PathExperience(amount: Int)
 }
 
 /// A `!currency` total asked of the store, kept while its answer is awaited: the
@@ -108,6 +128,20 @@ pub type Command {
 /// frames and line are made. The new total is the answer's.
 pub type Grant {
   Grant(currency_type_id: Int, held: Int)
+  /// The same for `!currency account`: the account currency type and the total the
+  /// connection held before it.
+  AccountGrant(account_currency_type_id: Int, held: Int)
+}
+
+/// What a grant is called in a line: `!currency 1` for a character's currency and
+/// `!currency account 9` for an account's.
+pub fn named(grant grant: Grant) -> String {
+  case grant {
+    Grant(currency_type_id:, ..) ->
+      "!currency " <> int.to_string(currency_type_id)
+    AccountGrant(account_currency_type_id:, ..) ->
+      "!currency account " <> int.to_string(account_currency_type_id)
+  }
 }
 
 /// Where a `!go` places the player.
@@ -155,6 +189,15 @@ pub type Refusal {
   /// The amount is above `highest`, the most the character_currency amount column
   /// (a bigint) holds.
   CurrencyAmountAboveColumn(amount: Int, highest: Int)
+  /// The word is `currency` and its first argument `account`, but what follows is not two
+  /// whole numbers, an account currency type and a total.
+  AccountCurrencyTakesATypeAndATotal
+  /// No AccountCurrencyType row has the number, so the client keeps no such account
+  /// currency; `kept` is the ids of the table's rows, in order.
+  AccountCurrencyTypeIsNotKept(account_currency_type_id: Int, kept: List(Int))
+  /// The total is above `highest`, the most the account_currency amount column (a bigint)
+  /// holds.
+  AccountCurrencyTotalAboveColumn(total: Int, highest: Int)
   /// The word is `go`, but what follows is not a World id, a WorldZone id and
   /// three coordinates, or one WorldLocation2 id.
   GoTakesAPlace
@@ -183,6 +226,8 @@ pub type Refusal {
   NoQuest2Row(quest2_id: Quest2Id)
   /// The word is `settle`, but words follow it.
   SettleTakesNoWords
+  /// The word is `pathxp`, but what follows is not one whole number.
+  PathExperienceTakesAWholeNumber
 }
 
 /// Whether the text is a command line: its first UTF-16 unit is `!`.
@@ -226,6 +271,8 @@ pub fn parse(text text: List(Int)) -> Result(Command, Refusal) {
       }
     [command, ..arguments] if command == currency_word ->
       case arguments {
+        [word, ..account_arguments] if word == account_word ->
+          account_currency(arguments: account_arguments)
         [currency_type, amount] ->
           case decimal(units: currency_type), decimal(units: amount) {
             Ok(currency_type), Ok(amount) ->
@@ -290,6 +337,14 @@ pub fn parse(text text: List(Int)) -> Result(Command, Refusal) {
         [] -> Ok(Settle)
         [_, ..] -> Error(SettleTakesNoWords)
       }
+    [command, ..arguments] if command == pathxp_word ->
+      case arguments {
+        [amount] ->
+          decimal(units: amount)
+          |> result.map(PathExperience)
+          |> result.replace_error(PathExperienceTakesAWholeNumber)
+        [] | [_, _, ..] -> Error(PathExperienceTakesAWholeNumber)
+      }
     [_, ..] | [] -> Error(UnknownCommand)
   }
 }
@@ -340,6 +395,15 @@ pub fn checked(
     }
     SetCurrency(currency_type_id:, amount:) ->
       checked_currency(command:, currency_type_id:, amount:, tables:)
+    SetAccountCurrency(account_currency_type_id:, ..) ->
+      case account_currency_type.get(tables:, id: account_currency_type_id) {
+        Ok(_) -> Ok(command)
+        Error(Nil) ->
+          Error(AccountCurrencyTypeIsNotKept(
+            account_currency_type_id: account_currency_type_id.value,
+            kept: list.map(account_currency_type.all(tables), fn(row) { row.id }),
+          ))
+      }
     Go(destination:) ->
       go_refusal(destination:, tables:)
       |> option.map(Error)
@@ -350,6 +414,7 @@ pub fn checked(
         Error(Nil) -> Error(NoQuest2Row(quest2_id:))
       }
     Settle -> Ok(command)
+    PathExperience(..) -> Ok(command)
   }
 }
 
@@ -525,7 +590,12 @@ const experience_word = [0x21, 0x78, 0x70]
 /// `!currency` as the UTF-16 units the client sends.
 const currency_word = [0x21, 0x63, 0x75, 0x72, 0x72, 0x65, 0x6E, 0x63, 0x79]
 
-/// The most the character_currency amount column holds: a bigint, 2^63 - 1.
+/// `account` as the UTF-16 units the client sends: the word after `!currency` that
+/// makes the command the account's.
+const account_word = [0x61, 0x63, 0x63, 0x6F, 0x75, 0x6E, 0x74]
+
+/// The most the character_currency and the account_currency amount columns hold: a
+/// bigint, 2^63 - 1, which is also what the 64-bit total of the 0x0967 message holds.
 const column_limit = 9_223_372_036_854_775_807
 
 /// `!go` as the UTF-16 units the client sends.
@@ -540,8 +610,42 @@ const quest_word = [0x21, 0x71, 0x75, 0x65, 0x73, 0x74]
 /// `!settle` as the UTF-16 units the client sends.
 const settle_word = [0x21, 0x73, 0x65, 0x74, 0x74, 0x6C, 0x65]
 
+/// `!pathxp` as the UTF-16 units the client sends.
+const pathxp_word = [0x21, 0x70, 0x61, 0x74, 0x68, 0x78, 0x70]
+
 /// `done` as the UTF-16 units the client sends.
 const done_word = [0x64, 0x6F, 0x6E, 0x65]
+
+/// The `!currency account` command its arguments after the word `account` make: an
+/// account currency type and a total, each one whole decimal number, the total within the
+/// column. Whether the type has a row is `checked`'s.
+fn account_currency(
+  arguments arguments: List(List(Int)),
+) -> Result(Command, Refusal) {
+  case arguments {
+    [account_currency_type, total] ->
+      case decimal(units: account_currency_type), decimal(units: total) {
+        Ok(account_currency_type), Ok(total) -> {
+          use <- bool.guard(
+            when: total > column_limit,
+            return: Error(AccountCurrencyTotalAboveColumn(
+              total:,
+              highest: column_limit,
+            )),
+          )
+          Ok(SetAccountCurrency(
+            account_currency_type_id: AccountCurrencyTypeId(
+              account_currency_type,
+            ),
+            total:,
+          ))
+        }
+        Error(Nil), _ | _, Error(Nil) ->
+          Error(AccountCurrencyTakesATypeAndATotal)
+      }
+    [] | [_] | [_, _, _, ..] -> Error(AccountCurrencyTakesATypeAndATotal)
+  }
+}
 
 /// The words of the units, split at spaces (0x20), in order: a run of spaces is
 /// one split, and spaces at either end hold no word.
@@ -582,6 +686,25 @@ fn signed_decimal(units units: List(Int)) -> Result(Int, Nil) {
     [0x2D, ..digits] -> decimal(units: digits) |> result.map(int.negate)
     [_, ..] | [] -> decimal(units:)
   }
+}
+
+/// The ids, in order, as runs of consecutive numbers: `1 to 9 and 11 to 18`. A run of one
+/// is its number.
+fn ranges(ids ids: List(Int)) -> String {
+  list.fold(ids, [], fn(runs, id) {
+    case runs {
+      [#(first, last), ..earlier] if id == last + 1 -> [#(first, id), ..earlier]
+      _ -> [#(id, id), ..runs]
+    }
+  })
+  |> list.reverse
+  |> list.map(fn(run) {
+    case run.0 == run.1 {
+      True -> int.to_string(run.0)
+      False -> int.to_string(run.0) <> " to " <> int.to_string(run.1)
+    }
+  })
+  |> string.join(" and ")
 }
 
 /// The text of the system line that answers a refused command.
@@ -669,6 +792,21 @@ pub fn describe(refusal refusal: Refusal) -> String {
     NoQuest2Row(quest2_id: Quest2Id(value:)) ->
       "!quest " <> int.to_string(value) <> " names no Quest2 row"
     SettleTakesNoWords -> "!settle takes no words after it"
+    PathExperienceTakesAWholeNumber ->
+      "!pathxp takes one whole number, an experience to add, as !pathxp 270"
+    AccountCurrencyTakesATypeAndATotal ->
+      "!currency account takes an account currency type and a total, as !currency account 9 60"
+    AccountCurrencyTypeIsNotKept(account_currency_type_id:, kept:) ->
+      "!currency account "
+      <> int.to_string(account_currency_type_id)
+      <> " is no account currency type the client keeps ("
+      <> ranges(ids: kept)
+      <> ")"
+    AccountCurrencyTotalAboveColumn(total:, highest:) ->
+      "!currency account total "
+      <> int.to_string(total)
+      <> " is above the most a total can hold, "
+      <> int.to_string(highest)
   }
 }
 

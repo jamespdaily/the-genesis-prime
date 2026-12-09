@@ -31,7 +31,6 @@
 import argv
 import bots/frame_reader
 import bots/game_client.{type Game}
-import bots/login_client.{type Ports}
 import genesis_prime
 import genesis_prime/data/message/character_info_full_answer
 import genesis_prime/data/message/character_info_request.{CharacterInfoRequest}
@@ -45,7 +44,7 @@ import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/string
-import load/load_player.{type Account}
+import load/load_player
 import load/load_run
 import load/load_wait_lock
 import mug
@@ -121,7 +120,7 @@ pub fn main() -> Nil {
     })
   let ports = load_run.in_peer(peer, fn() { load_run.ports_of(settings) })
   let realm = settings.game.settings.realm_id
-  let #(game, auth, character_id, kept) = enter(account:, ports:)
+  let #(game, auth, character_id, kept) = load_player.enter(account:, ports:)
   let bytes = frame_bytes(game:, character_id:, realm:)
   let largest =
     int.min(rate_burst_frames, held_limit_bytes() / bit_array.byte_size(bytes))
@@ -160,25 +159,6 @@ pub fn main() -> Nil {
   game_client.close(game:)
   let _closed = mug.shutdown(auth)
   load_run.stop_peer(peer)
-}
-
-/// The player's game connection with its character in the world, the auth connection that
-/// goes with it, the character's id and the bytes the entry's read kept beyond its last
-/// message.
-fn enter(
-  account account: Account,
-  ports ports: Ports,
-) -> #(Game, mug.Socket, Int, BitArray) {
-  let #(game, auth) = load_player.log_in(account:, ports:)
-  load_player.list_characters(game)
-  let character_id =
-    load_player.create_character(
-      game:,
-      name: account.character_name,
-      creation_id: load_player.warrior_creation_id,
-    )
-  let #(_entry, have) = load_player.play_into_world(game:, character_id:)
-  #(game, auth, character_id, have)
 }
 
 fn request_body(realm realm: Int, character_id character_id: Int) -> BitArray {

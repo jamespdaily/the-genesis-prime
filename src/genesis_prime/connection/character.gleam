@@ -19,7 +19,7 @@
 ////   AskMap(message, kind) ─▶ the connection waits for the map's answer (Summoning, LeavingMap)
 ////   CancelsStayTimers   ─▶ the character's four timers cancelled
 ////   Joins(place, ..)    ─▶ handed back (`connection_chat.Rejoin`) for the world module to join
-////   Goes(destination, facts) ─▶ handed back (`connection_chat.Went`) for the dev commands' module
+////   Goes(destination, facts, residence) ─▶ handed back (`connection_chat.Went`) for the dev commands' module
 ////   SaveDone, Ends, StopsWaiting ─▶ what an ended ask leaves to its caller
 //// ```
 ////
@@ -486,10 +486,17 @@ fn carried_out(
           ))
         }
       }
-    [character_rule.Goes(destination:, facts:), ..rest] ->
+    [character_rule.Goes(destination:, facts:, residence:), ..rest] ->
       case rest {
         [_, ..] -> panic as "the character decided outputs after a `!go`"
-        [] -> connection_chat.Went(session:, written:, destination:, facts:)
+        [] ->
+          connection_chat.Went(
+            session:,
+            written:,
+            destination:,
+            facts:,
+            residence:,
+          )
       }
     [character_rule.Joins(place:, health:, told:), ..rest] ->
       case rest {

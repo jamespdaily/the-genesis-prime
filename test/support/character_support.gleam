@@ -468,6 +468,26 @@ pub fn move_to(
   Nil
 }
 
+/// Stores the residence the character holds, on the HousingPropertyInfo row, as the login reads
+/// it (migration 0075: one row at most for a character), and gives its id.
+pub fn give_residence(
+  pool pool: pog.Connection,
+  character_id character_id: Int,
+  housing_property_info_id housing_property_info_id: Int,
+) -> Int {
+  let assert Ok(returned) =
+    pog.query(
+      "insert into residence (character_id, housing_property_info_id) values ($1, $2) returning residence_id",
+    )
+    |> pog.parameter(pog.int(character_id))
+    |> pog.parameter(pog.int(housing_property_info_id))
+    |> pog.returning(decode.at([0], decode.int))
+    |> pog.execute(pool)
+    as "the residence is stored"
+  let assert [residence_id] = returned.rows as "the insert gives the one id"
+  residence_id
+}
+
 /// A player that entered World 3460, zone 6009, at (1.0, 2.0, 3.0), facing 0, 0, 0.
 pub fn entered() -> movement.State {
   movement.entered(place: place_support.at(

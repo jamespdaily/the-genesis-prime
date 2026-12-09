@@ -9305,3 +9305,230 @@ pub fn the_character_load_returns_the_account_totals_test() -> Nil {
     as "a new store on the same database loads the same totals"
   account_store_support.stop(restarted)
 }
+
+/// One `set_account_currency` row: the totals the account held before, what the request holds
+/// and the answer, and every total the next login finds.
+type AccountSetRow {
+  AccountSetRow(
+    name: String,
+    stale: Bool,
+    of_another_account: Bool,
+    before: List(store.HeldAccountCurrency),
+    account_currency_type_id: Int,
+    held: Int,
+    after: Int,
+    answer: store.Answer,
+    found: List(store.HeldAccountCurrency),
+  )
+}
+
+pub fn set_account_currency_makes_or_sets_the_row_only_for_the_current_login_and_the_held_total_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let other_type = account_total(6, 7)
+  let nine_is_15 = [other_type, account_total(9, 15)]
+  let largest = 9_223_372_036_854_775_807
+  let set = fn(amount) { ForItems(store.CurrencySet(amount:)) }
+  list.each(
+    [
+      AccountSetRow(
+        name: "no row and held 0 makes it",
+        stale: False,
+        of_another_account: False,
+        before: [other_type],
+        account_currency_type_id: 9,
+        held: 0,
+        after: 60,
+        answer: set(60),
+        found: [other_type, account_total(9, 60)],
+      ),
+      AccountSetRow(
+        name: "an existing row is set",
+        stale: False,
+        of_another_account: False,
+        before: nine_is_15,
+        account_currency_type_id: 9,
+        held: 15,
+        after: 60,
+        answer: set(60),
+        found: [other_type, account_total(9, 60)],
+      ),
+      AccountSetRow(
+        name: "a lower total is set",
+        stale: False,
+        of_another_account: False,
+        before: nine_is_15,
+        account_currency_type_id: 9,
+        held: 15,
+        after: 5,
+        answer: set(5),
+        found: [other_type, account_total(9, 5)],
+      ),
+      AccountSetRow(
+        name: "a total of 0 is set, and the row stays with 0",
+        stale: False,
+        of_another_account: False,
+        before: nine_is_15,
+        account_currency_type_id: 9,
+        held: 15,
+        after: 0,
+        answer: set(0),
+        found: [other_type, account_total(9, 0)],
+      ),
+      AccountSetRow(
+        name: "the largest total the column holds is set",
+        stale: False,
+        of_another_account: False,
+        before: nine_is_15,
+        account_currency_type_id: 9,
+        held: 15,
+        after: largest,
+        answer: set(largest),
+        found: [other_type, account_total(9, largest)],
+      ),
+      AccountSetRow(
+        name: "a held total that is not the saved one changes nothing",
+        stale: False,
+        of_another_account: False,
+        before: nine_is_15,
+        account_currency_type_id: 9,
+        held: 14,
+        after: 60,
+        answer: ForItems(store.ItemsNotSaved),
+        found: nine_is_15,
+      ),
+      AccountSetRow(
+        name: "a held total above 0 for a currency with no row changes nothing",
+        stale: False,
+        of_another_account: False,
+        before: [other_type],
+        account_currency_type_id: 9,
+        held: 15,
+        after: 60,
+        answer: ForItems(store.ItemsNotSaved),
+        found: [other_type],
+      ),
+      AccountSetRow(
+        name: "an older login's request changes nothing",
+        stale: True,
+        of_another_account: False,
+        before: nine_is_15,
+        account_currency_type_id: 9,
+        held: 15,
+        after: 60,
+        answer: ForItems(store.ItemsNotSaved),
+        found: nine_is_15,
+      ),
+      AccountSetRow(
+        name: "a character of another account changes nothing",
+        stale: False,
+        of_another_account: True,
+        before: nine_is_15,
+        account_currency_type_id: 9,
+        held: 15,
+        after: 60,
+        answer: ForItems(store.ItemsNotSaved),
+        found: nine_is_15,
+      ),
+      AccountSetRow(
+        name: "a type below 1 is refused by the table's check",
+        stale: False,
+        of_another_account: False,
+        before: [other_type],
+        account_currency_type_id: 0,
+        held: 0,
+        after: 1,
+        answer: ForItems(store.SaveRefused(
+          constraint: "account_currency_type_is_positive",
+        )),
+        found: [other_type],
+      ),
+      AccountSetRow(
+        name: "a total below 0 is refused by the table's check",
+        stale: False,
+        of_another_account: False,
+        before: nine_is_15,
+        account_currency_type_id: 9,
+        held: 15,
+        after: -1,
+        answer: ForItems(store.SaveRefused(
+          constraint: "account_currency_amount_is_not_negative",
+        )),
+        found: nine_is_15,
+      ),
+    ],
+    fn(row) {
+      let store = account_store_support.start_store(pool_size: 2)
+      let #(account, character_id, _) = holding_stacks(store:, stacks: [])
+      let other_account =
+        account_store_support.insert_account(store:, login_name: "login-2")
+      let other_character =
+        store.character_id(character_support.insert(
+          pool: store.pool,
+          account: other_account,
+          name: "Ef Gh",
+          class_id: 4,
+          path: 2,
+        ))
+      let AccountId(account_number) = account
+      let AccountId(other_number) = other_account
+      let insert_total = fn(account_number, total: store.HeldAccountCurrency) {
+        execute(
+          store.pool,
+          "insert into account_currency (account_id, account_currency_type_id, amount) values ("
+            <> int.to_string(account_number)
+            <> ", "
+            <> int.to_string(total.account_currency_type_id)
+            <> ", "
+            <> int.to_string(total.amount)
+            <> ")",
+        )
+      }
+      list.each(row.before, insert_total(account_number, _))
+      // Another account holds a total of the same currency the request names.
+      let others = [account_total(9, 40)]
+      list.each(others, insert_total(other_number, _))
+      let #(stale, _) =
+        login_account_currencies(store:, account:, character_id:)
+      let #(epoch, _) =
+        login_account_currencies(store:, account:, character_id:)
+      let #(other_epoch, _) =
+        login_account_currencies(
+          store:,
+          account: other_account,
+          character_id: other_character,
+        )
+      let #(requested_character, requested_epoch) = case
+        row.of_another_account,
+        row.stale
+      {
+        True, _ -> #(other_character, other_epoch)
+        False, True -> #(character_id, stale)
+        False, False -> #(character_id, epoch)
+      }
+      assert account_store_support.ask(
+          store:,
+          request: Items(store.SetAccountCurrency(
+            account_id: account,
+            character_id: requested_character,
+            session_epoch: character_support.epoch(requested_epoch),
+            account_currency_type_id: row.account_currency_type_id,
+            held: row.held,
+            after: row.after,
+          )),
+        )
+        == row.answer
+        as row.name
+      assert login_account_currencies(store:, account:, character_id:).1
+        == row.found
+        as { row.name <> ": what the next login finds" }
+      assert login_account_currencies(
+          store:,
+          account: other_account,
+          character_id: other_character,
+        ).1
+        == others
+        as { row.name <> ": the other account's totals are as they were" }
+      account_store_support.stop(store)
+    },
+  )
+}
