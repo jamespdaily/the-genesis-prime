@@ -2746,8 +2746,8 @@ pub fn a_tag_frame_a_tagged_grim_0x262_and_a_strike_the_bot_reads_decide_check_1
 /// The unit id of the Explosives Expert in the frames below.
 const walking_unit_id = 0x5001
 
-/// Check 1's line after the bot reads these frames in order: the first line of the report.
-fn check_1_line_after(frames frames: List(Frame)) -> String {
+/// The report after the bot, seated with the routes of the fixture's splines, reads these frames in order.
+fn walk_report_after(frames frames: List(Frame)) -> List(String) {
   let sitting =
     list.fold(
       frames,
@@ -2759,8 +2759,12 @@ fn check_1_line_after(frames frames: List(Frame)) -> String {
       ),
       sitting_bot.read,
     )
-  let assert [line, ..] =
-    sitting_bot.checks_report(sitting:, now_ms: long_after_ms)
+  sitting_bot.checks_report(sitting:, now_ms: long_after_ms)
+}
+
+/// Check 1's line after the bot reads these frames in order: the first line of the report.
+fn check_1_line_after(frames frames: List(Frame)) -> String {
+  let assert [line, ..] = walk_report_after(frames:)
     as "the report has check 1's line first"
   line
 }
@@ -2865,18 +2869,8 @@ pub fn a_creature_walk_reaches_check_1_through_the_frames_the_bot_reads_after_th
       "the contrast: a third walk that restarts the old one fails: " <> line
     }
   // Check 1 is the first of the ten lines, checks 3 and 4 follow it, and the other checks come after them.
-  let sitting =
-    list.fold(
-      [shown, walk(1000, 0), walk(6000, 5000)],
-      seated_at(
-        walk: sitting_bot.Stand,
-        faction_id: faction_level.dominion_faction,
-        started_ms: 0,
-        routes: sitting_walk_support.fixture_routes(),
-      ),
-      sitting_bot.read,
-    )
-  let report = sitting_bot.checks_report(sitting:, now_ms: long_after_ms)
+  let report =
+    walk_report_after(frames: [shown, walk(1000, 0), walk(6000, 5000)])
   assert list.length(report) == 10
     as "the report has one line for each of ten checks"
   assert list.map(list.take(report, 4), fn(line) {
@@ -2895,19 +2889,7 @@ const trip_unit_id = 0x5102
 fn lap_and_trip_lines_after(
   frames frames: List(Frame),
 ) -> #(String, String, String) {
-  let sitting =
-    list.fold(
-      frames,
-      seated_at(
-        walk: sitting_bot.Stand,
-        faction_id: faction_level.dominion_faction,
-        started_ms: 0,
-        routes: sitting_walk_support.fixture_routes(),
-      ),
-      sitting_bot.read,
-    )
-  let assert [check_1, check_3, check_4, ..] =
-    sitting_bot.checks_report(sitting:, now_ms: long_after_ms)
+  let assert [check_1, check_3, check_4, ..] = walk_report_after(frames:)
     as "the report has the lines of checks 3 and 4 directly after check 1's"
   #(check_1, check_3, check_4)
 }

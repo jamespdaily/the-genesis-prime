@@ -16,7 +16,9 @@ import bots/sitting_bot/creature_watch.{
   Backwards, NoRoute, NoTime, NotANumber, NotHeld, StartNotZero,
 }
 import genesis_prime/data/message/float32
-import genesis_prime/data/message/movement_kind_5.{MovementKind5}
+import genesis_prime/data/message/movement_kind_5.{
+  type MovementKind5, MovementKind5,
+}
 import genesis_prime/data/message/relayed_movement.{
   type RelayedMovement, SplineWalk,
 }
@@ -105,18 +107,25 @@ fn biggest_gap(watch watch: creature_watch.Watch) -> Float {
   gap
 }
 
+/// The route a kind 5 names, which the fixture's rows make.
+fn route_of_kind_5(
+  routes routes: creature_watch.Routes,
+  kind_5 kind_5: MovementKind5,
+) -> creature_route.Route {
+  let assert Ok(route) = creature_watch.route_of(routes:, kind_5:)
+    as "the fixture's rows make a route"
+  route
+}
+
 /// The route of spline 7149 a kind 5 in `mode` names.
 fn route_in_mode(
   routes routes: creature_watch.Routes,
   mode mode: Int,
 ) -> creature_route.Route {
-  let assert Ok(route) =
-    creature_watch.route_of(
-      routes:,
-      kind_5: walks.kind_5(spline_id: walks.spline, mode:, time_offset: 0),
-    )
-    as "the fixture's rows make a route"
-  route
+  route_of_kind_5(
+    routes:,
+    kind_5: walks.kind_5(spline_id: walks.spline, mode:, time_offset: 0),
+  )
 }
 
 /// The milliseconds of one pass of spline 7149 at 10 units a second, rounded down.
@@ -847,18 +856,15 @@ fn striker_route(
   spline_id spline_id: Int,
   mode mode: Int,
 ) -> creature_route.Route {
-  let assert Ok(route) =
-    creature_watch.route_of(
-      routes:,
-      kind_5: walks.kind_5_at(
-        spline_id:,
-        mode:,
-        time_offset: 0,
-        speed: walks.striker_speed,
-      ),
-    )
-    as "the fixture's rows make the route"
-  route
+  route_of_kind_5(
+    routes:,
+    kind_5: walks.kind_5_at(
+      spline_id:,
+      mode:,
+      time_offset: 0,
+      speed: walks.striker_speed,
+    ),
+  )
 }
 
 /// The milliseconds a route repeats after.
