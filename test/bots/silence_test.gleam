@@ -1,8 +1,8 @@
 //// What the bot does with an absence (`silence.next`): the rule alone, with no process and no
 //// clock. The cases are this project's own design, not the client's: the server answers a
-//// refused request with a log line and no frame, so on a real socket a refusal and an answer
-//// not yet come look the same, and only the wait's bound tells the tool's timeout from the
-//// plan's verdict.
+//// refused 0x15a with a log line and no frame (`life.life_message`), so on a real socket a
+//// refusal and an answer not yet come look the same, and only the wait's bound tells the
+//// tool's timeout from the plan's verdict.
 ////
 //// - `Final`: every absence is the plan's to decide, whatever time has passed.
 //// - `Open`: an absence is pending until `wait_ms` has passed, then it is the timeout.

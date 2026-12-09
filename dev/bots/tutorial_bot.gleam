@@ -712,8 +712,8 @@ fn answer_the_death(
 /// it again in the frames it wrote after the choice. The halt stands when the server made no
 /// offer (a bot that cannot be brought back cannot go on). The run ends in a stop when this is
 /// the third death on the quest (`death_limit`), when the offer holds no choice the bot takes,
-/// or when the unit is dead after the choice and no 0x88c brought it back: a server refuses a
-/// 0x15a it does not take with no frame, so the stop names what it wrote.
+/// or when the unit is dead after the choice and no 0x88c brought it back: a refused 0x15a is
+/// a warning in the log and no frame (`life.life_message`), so the stop names what it wrote.
 fn answering(
   bot bot: Bot,
   action action: quest_plan.Action,
@@ -769,8 +769,9 @@ fn after_the_choice(
 /// reads after it will: a new death goes on to the next offer (`answering`), and a unit dead
 /// with no 0x88c alive is silence. Where the silence is `Final` that is the refused choice.
 /// Where it is `Open` the bot reads again until the unit is alive or the wait that began
-/// `since` milliseconds ago on the clock runs out, which raises `Silent`: a server refuses a
-/// 0x15a with no frame, so a refusal and an answer not yet come look the same.
+/// `since` milliseconds ago on the clock runs out, which raises `Silent`: a refused 0x15a is a
+/// warning in the log and no frame (`life.life_message`), so a refusal and an answer not yet
+/// come look the same.
 fn the_answer(
   bot answered: Bot,
   offer offer: ResurrectionWindow,
