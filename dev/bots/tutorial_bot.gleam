@@ -158,8 +158,8 @@ pub type Stop {
   /// 0x15a gets no answer frame).
   ChoiceRefused(choice: Int, offered: Int, frame_count: Int)
   /// The plan reached the turret of this Creature2 while the bot reads an absence as pending
-  /// (`silence.Open`, a real socket): the turret flow decides on absences after waits that end
-  /// on a count of reads, and the bot sent no press for it.
+  /// (`silence.Open`, a real socket): the turret flow moves the server's clock and waits on its
+  /// processes, which a real socket cannot do, so the bot sent no press for it.
   TurretFlowNotOnARealClock(creature_id: Int)
 }
 
@@ -264,7 +264,7 @@ pub fn sets_quest_aside(stop stop: Stop) -> Option(aside_kind.Kind) {
   }
 }
 
-/// What the server leaves undone in this module, for the coverage measure.
+/// What the row bot leaves unplayed, for the coverage measure.
 pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
@@ -813,40 +813,41 @@ fn the_answer(
   halt halt: Halt,
   since since: Int,
 ) -> Result(Bot, Halt) {
-  let written = newest_read(bot: answered)
-  let came_back =
-    list.contains(game_client.deaths_in(frames: written), #(answered.own, False))
-  case is_dead(bot: answered), came_back {
+  case is_dead(bot: answered), unit_came_back(bot: answered) {
     True, False ->
-      case awaited(bot: answered, since:, news_decides: False) {
-        silence.Pending ->
-          the_answer(
-            bot: settle_answering_controls(answered),
-            offer:,
-            choice:,
-            action:,
-            halt:,
-            since:,
-          )
-        silence.TimedOut(wait_ms:) ->
-          socket_failure.fail(socket_failure.Silent(
-            waiting_for: "the answer to resurrection choice "
-              <> int.to_string(choice),
-            wait_ms:,
-          ))
-        silence.PlanDecides ->
+      case
+        waited_since(
+          bot: answered,
+          since:,
+          found: fn(read) { !is_dead(bot: read) || unit_came_back(bot: read) },
+          waiting_for: "the answer to resurrection choice "
+            <> int.to_string(choice),
+        )
+      {
+        Ok(read) ->
+          the_answer(bot: read, offer:, choice:, action:, halt:, since:)
+        Error(bot) ->
           Error(Stopped(
-            bot: answered,
+            bot:,
             stop: ChoiceRefused(
               choice:,
               offered: offer.choices,
-              frame_count: list.length(written),
+              frame_count: list.length(newest_read(bot:)),
             ),
           ))
       }
     True, True -> answering(bot: answered, action:, halt:)
     False, _ -> Ok(answered)
   }
+}
+
+/// Whether the newest read holds the 0x88c that brings the bot's own unit back (the dead bit
+/// clear).
+fn unit_came_back(bot bot: Bot) -> Bool {
+  list.contains(game_client.deaths_in(frames: newest_read(bot:)), #(
+    bot.own,
+    False,
+  ))
 }
 
 /// The bot that holds no offer to answer: alive, it goes on. Dead, where the silence is `Final`
