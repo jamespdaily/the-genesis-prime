@@ -1,8 +1,10 @@
 //// The creatures a sitting bot has been shown: the Creature2 id of each unit a
-//// 0x0262 made a creature of, kept until the unit's 0x0355.
+//// 0x0262 made a creature of, kept until the unit's 0x0355, and the time each
+//// Creature2 id was first shown.
 ////
 //// ```
 //// creature 0x0262 ─▶ shown ─▶ Added | Repeated(kept)  ─▶ line
+////                 └▶ sighted (an Added creature) ─▶ first_sighting
 //// unit's 0x0355   ─▶ gone
 //// ```
 ////
@@ -14,14 +16,20 @@
 ////   (opcode.0x355), so a later 0x0262 of that id is a new unit.
 //// - The type data of a creature's 0x0262 is its Creature2 id in 18 bits
 ////   (opcode.0x262.creature), and 0 builds a unit with no creature.
+//// - The first time a Creature2 id was shown stays, as the first creature of a unit
+////   does: a removal does not take it back, and another unit that shows the id
+////   again does not move it. It is the bot's own tooling, kept by the Creature2 id
+////   and not by the unit, so that a check that counts from the first sight reads one
+////   place; the client keeps no such time.
 
 import genesis_prime/data/gap
 import gleam/dict.{type Dict}
 import gleam/int
 
-/// The creatures the bot has been shown, by unit id.
+/// The creatures the bot has been shown, by unit id, and the time each Creature2 id
+/// was first shown, by Creature2 id.
 pub opaque type Book {
-  Book(creatures: Dict(Int, Int))
+  Book(creatures: Dict(Int, Int), first_shown: Dict(Int, Int))
 }
 
 /// What the book did with a creature it was shown.
@@ -34,7 +42,7 @@ pub type Shown {
 
 /// A book of no creature.
 pub fn new() -> Book {
-  Book(creatures: dict.new())
+  Book(creatures: dict.new(), first_shown: dict.new())
 }
 
 /// The book after a creature is shown for a unit, and what it did. The first
@@ -47,7 +55,7 @@ pub fn shown(
   case dict.get(book.creatures, unit_id) {
     Ok(kept) -> #(book, Repeated(kept:))
     Error(Nil) -> #(
-      Book(creatures: dict.insert(book.creatures, unit_id, creature_id)),
+      Book(..book, creatures: dict.insert(book.creatures, unit_id, creature_id)),
       Added,
     )
   }
@@ -55,24 +63,34 @@ pub fn shown(
 
 /// The book after the unit is removed: nothing changes for a unit it does not hold.
 pub fn gone(book book: Book, unit_id unit_id: Int) -> Book {
-  Book(creatures: dict.delete(book.creatures, unit_id))
+  Book(..book, creatures: dict.delete(book.creatures, unit_id))
 }
 
-/// The book after the Creature2 id is shown at `at_ms`.
+/// The book after a creature of this Creature2 id is shown at `at_ms`, a time on the
+/// caller's clock. The first time stays: a later one for the same Creature2 id, from
+/// the same unit or another, changes nothing.
 pub fn sighted(
   book book: Book,
-  creature_id _creature_id: Int,
-  at_ms _at_ms: Int,
+  creature_id creature_id: Int,
+  at_ms at_ms: Int,
 ) -> Book {
-  book
+  case dict.has_key(book.first_shown, creature_id) {
+    True -> book
+    False ->
+      Book(
+        ..book,
+        first_shown: dict.insert(book.first_shown, creature_id, at_ms),
+      )
+  }
 }
 
-/// The time the Creature2 id was first shown, in the milliseconds the book was told.
+/// The time the Creature2 id was first shown, as the caller of `sighted` gave it, or
+/// none for an id never shown. A unit's removal does not take it back.
 pub fn first_sighting(
-  book _book: Book,
-  creature_id _creature_id: Int,
+  book book: Book,
+  creature_id creature_id: Int,
 ) -> Result(Int, Nil) {
-  Error(Nil)
+  dict.get(book.first_shown, creature_id)
 }
 
 /// The Creature2 id the book holds for the unit.
