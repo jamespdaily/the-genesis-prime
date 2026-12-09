@@ -23,6 +23,7 @@
 ////   place; the client keeps no such time.
 
 import genesis_prime/data/gap
+import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/int
 
@@ -74,14 +75,8 @@ pub fn sighted(
   creature_id creature_id: Int,
   at_ms at_ms: Int,
 ) -> Book {
-  case dict.has_key(book.first_shown, creature_id) {
-    True -> book
-    False ->
-      Book(
-        ..book,
-        first_shown: dict.insert(book.first_shown, creature_id, at_ms),
-      )
-  }
+  use <- bool.guard(dict.has_key(book.first_shown, creature_id), book)
+  Book(..book, first_shown: dict.insert(book.first_shown, creature_id, at_ms))
 }
 
 /// The time the Creature2 id was first shown, as the caller of `sighted` gave it, or
