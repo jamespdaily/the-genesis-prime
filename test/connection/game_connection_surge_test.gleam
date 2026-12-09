@@ -510,11 +510,14 @@ pub fn a_spellslinger_entry_lists_its_alternates_in_the_ability_book_test() -> N
       faction_id: 166,
     )
   assert warrior_tiers.tiers
-    == list.flat_map(ability_book.bag(loadout: set, level: 1), fn(base) {
-      list.map([0, 1, 2, 3], fn(action_set_index) {
-        AbilityTier(spell4_base_id: base.value, tier: 1, action_set_index:)
-      })
-    })
+    == list.flat_map(
+      ability_book.bag(loadout: set, level: 1, house_item: False),
+      fn(base) {
+        list.map([0, 1, 2, 3], fn(action_set_index) {
+          AbilityTier(spell4_base_id: base.value, tier: 1, action_set_index:)
+        })
+      },
+    )
     as "no Warrior ability names an alternate: its 0x1a0 lists its bag only, as before"
 }
 

@@ -340,6 +340,14 @@ pub fn recall_item_spell(
   }
 }
 
+/// The plan of the House item's spell, which a press of the item's bag slot casts
+/// (`recall_spells.house_item_formula`), or `Error(Nil)` for one the plans do not hold.
+pub fn house_item_spell(
+  activations _activations: Activations,
+) -> Result(Spell, Nil) {
+  Error(Nil)
+}
+
 /// The activations the tables' load built.
 pub fn activations(tables tables: table_store.Tables) -> Activations {
   table_store.derived(tables:, key: activations_key)

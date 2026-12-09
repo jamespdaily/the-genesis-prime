@@ -37,7 +37,11 @@ import gleam/list
 import gleam/option.{None, Some}
 
 /// The ability bag at a level, as Spell4Base ids by bag index. A press names a bag index.
-pub fn bag(loadout loadout: Loadout, level level: Int) -> List(Spell4BaseId) {
+pub fn bag(
+  loadout loadout: Loadout,
+  level level: Int,
+  house_item _house_item: Bool,
+) -> List(Spell4BaseId) {
   let start = case loadout.innate {
     Some(held) -> list.append(loadout.abilities, [held.active_base])
     None -> loadout.abilities
@@ -56,10 +60,11 @@ pub fn book(
   tables tables: table_store.Tables,
   loadout loadout: Loadout,
   level level: Int,
+  house_item house_item: Bool,
 ) -> List(Spell4BaseId) {
   spell_plan.book(
     plans: spell_plan.plans_with_later(tables:),
-    bag: bag(loadout:, level:),
+    bag: bag(loadout:, level:, house_item:),
   )
 }
 
@@ -78,6 +83,10 @@ pub fn granted(
 }
 
 /// How many items the bag holds at a level: the next free bag index.
-pub fn size(loadout loadout: Loadout, level level: Int) -> Int {
-  list.length(bag(loadout:, level:))
+pub fn size(
+  loadout loadout: Loadout,
+  level level: Int,
+  house_item house_item: Bool,
+) -> Int {
+  list.length(bag(loadout:, level:, house_item:))
 }

@@ -1006,6 +1006,72 @@ type AmpRefused {
   )
 }
 
+/// The House item of an owner's bag (Spell4Base 22919, the recall bar's House button) is no
+/// class ability, as the Recall Ability item (7575) is none: the client's own check
+/// (0x1404aacb0) refuses it in slots 0 to 7 (`recall_spells.house_item_base`). Marked guess:
+/// the check's refusal of 22919 is read from its type, as 7575's is, and no capture shows it.
+/// The item is put in the book by hand, so that the slot rule and not its absence from the
+/// book is what refuses it.
+pub fn the_house_item_is_refused_in_the_action_set_slots_like_the_recall_item_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = fixture_tables.shared()
+  let level = 4
+  let #(held, _) =
+    support.taken(
+      saved: limited_action_set.none(),
+      level:,
+      body: message_support.hex(support.save_a),
+    )
+  let owner =
+    Player(..support.player(tables:, level:), book: [
+      Spell4BaseId(recall_spells.house_item_base),
+      ..support.player(tables:, level:).book
+    ])
+  let save = fn(ids) {
+    limited_action_set.take(
+      unlocks: limited_action_set.unlocks(tables:),
+      tiers: spell_tier.tiers(tables:),
+      amps: amp_spec.specs(tables:),
+      player: owner,
+      saved: held,
+      class_bar: support.class_abilities(tables:),
+      save: character_intent_support.action_set_save(body: support.body(
+        ids:,
+        set: 0,
+      )),
+    )
+  }
+  list.each(
+    [
+      #(recall_spells.house_item_base, "the House item"),
+      #(recall_spells.recall_item_base, "the Recall Ability item"),
+    ],
+    fn(item) {
+      let #(base, name) = item
+      list.each([0, 3, 7], fn(slot) {
+        let why =
+          name
+          <> " in slot "
+          <> int.to_string(slot)
+          <> " of a book that holds it"
+        let #(after, effects) = save(a_with(slot:, id: base))
+        assert support.the_action_set(frames: support.frames_of(effects:)).result
+          == 18
+          as why
+        assert support.held_ids(tables:, saved: after)
+          == support.held_ids(tables:, saved: held)
+          as { why <> ": the set held is unchanged" }
+      })
+    },
+  )
+  // Control: the sitting's own bar is accepted by the same player, so the refusals above
+  // come from the item.
+  let #(_, effects) = save(support.ids_a)
+  assert support.the_action_set(frames: support.frames_of(effects:)).result
+    == ability_book_frame.action_set_ok
+    as "the sitting's own bar is accepted by an owner whose book holds the House item"
+}
+
 pub fn the_answer_is_the_set_then_0xb2_and_a_refusal_carries_the_result_and_the_held_set_test() -> Nil {
   use <- owned_test.run(60_000)
   let tables = fixture_tables.shared()
@@ -1455,7 +1521,12 @@ pub fn every_classs_entry_bar_fits_the_slots_open_at_level_1_and_is_accepted_at_
           level:,
           class_id: ClassId(class_id),
           points_total: ability_points.total(tables:, level:),
-          book: ability_book.book(tables:, loadout: held, level:),
+          book: ability_book.book(
+            tables:,
+            loadout: held,
+            level:,
+            house_item: False,
+          ),
           dead: False,
           in_combat: False,
         )
@@ -1502,6 +1573,7 @@ pub fn every_ability_the_book_offers_the_bar_is_a_class_ability_of_its_own_class
         tables:,
         loadout: held,
         level: 50,
+        house_item: False,
       ))
     let innate = case held.innate {
       Some(innate) -> [innate.active_base]
@@ -1563,6 +1635,7 @@ pub fn every_ability_the_book_offers_has_tier_data_for_every_class_and_faction_a
         tables:,
         loadout: held,
         level: 50,
+        house_item: False,
       ))
     // An alternate shows the tier of the ability that names it, so no book may hold two
     // abilities that name one alternate: the client keeps one book entry for it. Five

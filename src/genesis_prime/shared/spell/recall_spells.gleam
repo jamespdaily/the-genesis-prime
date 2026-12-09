@@ -43,6 +43,14 @@ pub const item_formula = 777
 /// ability bag by walking it from index 0 (`0x1405c9900`, `lua.RecallFrame.RecallActionBtn`).
 pub const recall_item_base = 7575
 
+/// The GameFormula row of the House button's spell on the recall bar (GCBar entry 19,
+/// `0x14077f8d0`).
+pub const house_item_formula = 778
+
+/// The Spell4Base of the House item a residence owner's ability bag holds: the item the recall
+/// bar's House button finds by walking the bag from index 0 (`0x1405c9900`).
+pub const house_item_base = 22_919
+
 /// The Spell4 of each recall button, and of the Recall Ability item the Recall frame casts.
 pub type Recalls {
   Recalls(bind: Int, house: Int, death: Int, item: Int)

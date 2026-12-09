@@ -977,8 +977,17 @@ pub fn caster_of(
   cast_state.Caster(
     unit_id: entered.unit_id,
     place: movement.place(entered.movement),
-    abilities: ability_book.bag(loadout: entered.loadout, level:),
-    book: ability_book.book(tables:, loadout: entered.loadout, level:),
+    abilities: ability_book.bag(
+      loadout: entered.loadout,
+      level:,
+      house_item: False,
+    ),
+    book: ability_book.book(
+      tables:,
+      loadout: entered.loadout,
+      level:,
+      house_item: False,
+    ),
     surge_spell: spell_surge.spell(tables:),
     weapon: entered.copies.gear.weapon,
     players_in_sight: player_address.in_sight(

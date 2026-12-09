@@ -15,6 +15,11 @@
 ////   loading screen of a World of type 2, 5, 7 or 8 (1229 is type 5) waits for them.
 //// - `0x1405b19b0` (HousingResidencesReady), `0x1405a9a00` (SetPlotBuildState): the readiness
 ////   conditions `ready` below applies to the frames.
+//// - The recall bar's House button presses an item of the owner's bag (Spell4Base 22919), which
+////   the bag holds only for a character that holds a residence at a join, a play or a move (a
+////   marked guess: a residence `!settle` gives after the play adds the item at the next join,
+////   which reads the residence the character holds then, as it does for 0x10E; `!settle` itself
+////   sends no 0x111).
 //// - The residence id is the map's instance, from 1; a place outside the Skyplot, or a
 ////   character with no residence, joins instance 0 (marked guesses).
 //// - The open fields of 0x04DF are 0 and each is a marked guess in the code.
@@ -42,6 +47,7 @@ import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/store/store.{
   ForResidence, HeldResidence, ResidenceSettled,
 }
+import genesis_prime/shared/spell/recall_spells
 import genesis_prime/unit/state as unit_state
 import gleam/int
 import gleam/list
@@ -647,4 +653,84 @@ pub fn an_entry_outside_the_skyplot_sends_no_0x4df_and_no_0x4e1_test() -> Nil {
       assert !list.contains(ids, frame_0x4e1) as { why <> ": and no 0x04E1" }
     },
   )
+}
+
+/// The abilities of the bag the frames send, at location 4: their Spell4Base ids.
+fn bag_bases(frames frames: List(Frame)) -> List(Int) {
+  support.items_added(frames:)
+  |> list.filter(fn(added) { added.held_item.item.location == 4 })
+  |> list.map(fn(added) { added.held_item.item.item_id })
+}
+
+pub fn a_residence_settled_in_play_gives_the_item_at_the_next_join_not_before_test() -> Nil {
+  use <- owned_test.run(120_000)
+  let house = recall_spells.house_item_base
+  // A play with no residence: no item, and the character does not hold the flag.
+  let #(effects, played, unit) =
+    playing(place: support.join_place(), residence: None, realm_id: 1)
+  assert !list.contains(bag_bases(frames: support.frames_of(effects:)), house)
+    as "a play with no residence sends no House item"
+  assert !played.house_item
+    as "and the character it builds does not hold the flag"
+  // `!settle` gives the residence after the play: the flag stays off, and nothing is sent
+  // for the item.
+  let #(_, rules) = driver.a_medic_at(level: 3)
+  let #(settled, outs) =
+    driver.steps(state: played, rules:, messages: [
+      character_message.Settle,
+      character_message.Answered(
+        character_ask.Answered(
+          ForResidence(
+            ResidenceSettled(residence: HeldResidence(
+              residence_id: 7,
+              housing_property_info_id: the_property,
+            )),
+          ),
+        ),
+      ),
+    ])
+  assert !settled.house_item
+    as "a residence settled in play does not give the item before the next join"
+  assert !list.contains(driver.written_ids(outs:), 0x0111)
+    as "and `!settle` sends no item"
+  // A move before the settle is a join too, and it holds no residence, so it sends the bag
+  // without the item.
+  let #(before_character, _, before) =
+    support.rejoined_at(
+      character: played,
+      entered: unit,
+      landing: support.skyplot_place(),
+    )
+  assert bag_bases(frames: support.frames_of(effects: before))
+    == bag_bases(frames: support.frames_of(effects:))
+    as "a move before the settle sends the bag of the play, with no House item"
+  assert !before_character.house_item
+  // The next join after the settle, here a move into the Skyplot, reads the residence the
+  // character holds then, as it does for 0x10E, and sends the item after the Recall Ability
+  // item.
+  let #(moved_character, _, moved) =
+    support.rejoined_at(
+      character: settled,
+      entered: unit,
+      landing: support.skyplot_place(),
+    )
+  let bag = bag_bases(frames: support.frames_of(effects: moved))
+  assert list.last(bag) == Ok(house)
+    as "the next join after the settle sends the House item as the last of the bag"
+  assert list.take(bag, list.length(bag) - 1)
+    == bag_bases(frames: support.frames_of(effects:))
+    as "after the bag the play sent"
+  assert moved_character.house_item
+    as "and the character it builds holds the flag"
+  // The next play, the store now holding the residence: the same.
+  let #(next, next_played, _) =
+    playing(
+      place: support.join_place(),
+      residence: held(residence_id: 7),
+      realm_id: 1,
+    )
+  assert next_played.house_item
+    as "a play with the residence held sets the flag"
+  assert bag_bases(frames: support.frames_of(effects: next)) == bag
+    as "and sends the bag a move after the settle sends"
 }

@@ -229,12 +229,14 @@ pub fn granted(
   plans plans: spell_plan.Plans,
   from_level from_level: Int,
   to_level to_level: Int,
+  house_item house_item: Bool,
 ) -> List(Frame) {
   let abilities = ability_book.granted(loadout:, from_level:, to_level:)
   case abilities {
     [] -> []
     [_, ..] -> {
-      let first_index = ability_book.size(loadout:, level: from_level)
+      let first_index =
+        ability_book.size(loadout:, level: from_level, house_item:)
       list.append(
         list.index_map(abilities, fn(base, offset) {
           held_ability(

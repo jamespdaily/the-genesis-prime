@@ -473,7 +473,13 @@ fn start_or_fault(
           NoNoviceSet(character_id: character_number(character)),
         ),
       )
-      let book = ability_book.book(tables:, loadout:, level: character.level)
+      let book =
+        ability_book.book(
+          tables:,
+          loadout:,
+          level: character.level,
+          house_item: False,
+        )
       use judged <- result.try(
         judged_bars(tables:, character:, book:, rows: action_sets)
         |> result.map_error(fn(error) {
@@ -1292,8 +1298,14 @@ pub fn joined(
             worn:,
             level: character.level,
           )
+          let house_item = False
           let book =
-            ability_book.book(tables:, loadout:, level: character.level)
+            ability_book.book(
+              tables:,
+              loadout:,
+              level: character.level,
+              house_item:,
+            )
           use judged <- with_saved_bars(
             tables:,
             character:,
@@ -1395,6 +1407,7 @@ pub fn joined(
                 character_number: character_id_number,
                 loadout:,
                 level: character.level,
+                house_item:,
                 action_sets:,
                 book:,
                 tiers: spell_tier.tiers(tables:),
@@ -1431,6 +1444,7 @@ pub fn joined(
               friendships:,
               residence:,
               bind_point_id:,
+              house_item:,
               buttons:,
               completing:,
               gear: worn,
@@ -2255,14 +2269,22 @@ fn loadout_sent(
   character_number character_number: Int,
   loadout loadout: Loadout,
   level level: Int,
+  house_item house_item: Bool,
   action_sets action_sets: limited_action_set.Saved,
   book book: List(Spell4BaseId),
   tiers tiers: spell_tier.SpellTiers,
 ) -> List(Effect) {
   let abilities =
-    list.index_map(ability_book.bag(loadout:, level:), fn(base, bag_index) {
-      Send(ability_book_frame.held_ability(character_number:, bag_index:, base:))
-    })
+    list.index_map(
+      ability_book.bag(loadout:, level:, house_item:),
+      fn(base, bag_index) {
+        Send(ability_book_frame.held_ability(
+          character_number:,
+          bag_index:,
+          base:,
+        ))
+      },
+    )
   let innate = case loadout.innate {
     Some(_) -> [innate_index_frame()]
     None -> []

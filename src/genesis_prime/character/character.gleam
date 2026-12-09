@@ -107,6 +107,11 @@ pub type State {
     /// The BindPoint id the character is bound at and the client was told (0x25E at entry,
     /// 0x016D after a bind); 0 when it holds none (the client's `HasBindPoint` finds no row).
     bind_point_id: Int,
+    /// Whether the character's ability bag holds the House item of the recall bar, fixed at
+    /// each join by whether the character then held a residence (the item is sent with 0x010E);
+    /// a `!settle` in play leaves it as it was, since it sends no 0x010E
+    /// (genesis_prime/shared/spell/ability_book).
+    house_item: Bool,
     buttons: Set(objective.Button),
     completing: List(Int),
     gear: Gear,

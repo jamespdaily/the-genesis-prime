@@ -30,6 +30,17 @@
 ////   777) holds castTime 10000, spellCoolDown 1200000 and the group 168. The frame shows the
 ////   button only with a bind point (`RecallFrame.lua:98-101`), so a press without one is bytes
 ////   the client never makes: the server refuses it as an ability the player does not hold.
+//// - The recall bar's House button (GCBar entry 19, `0x14077f8d0`) presses the first Ability item
+////   of the bag whose Spell4Base is 22919, as a bag press: the 0x4DB or the 0x9A, never the
+////   0x831 (`0x1405c9b90`, `0x1405c9900`). GameFormula 778's dataint0 is Spell4 38408: castTime
+////   10000, spellCoolDown 1200000, the cooldown group 169 (SpellCoolDown 169, 1200000 ms, the
+////   group of 49882, the Stuck window's house recall) and the prerequisite 37806. Its
+////   Spell4Effects 82307 is type 22 (HousingTeleport), left out of the plan as 49882's is, and
+////   201794 is type 17 (500 ms, aimed at the caster), a lasting row. Marked guesses: the go
+////   lists 201794 only, since the client's reading of type 17 is open; the item is in a
+////   residence owner's bag only, so a non-owner's press of its slot is refused as an unknown
+////   spell, as the bind item's is; the client may show one timer for the group the bar and the
+////   Stuck window share.
 //// - A cast the caster ends before its end moves nobody: a cancel (0x801) or an interrupt the
 ////   rule knows (`cast.stopped_by_placement`, `cast.died`) cancels the go timer and clears
 ////   the cast, and a go that did not happen raises no `Recalled`.
@@ -41,13 +52,19 @@ import genesis_prime/data/message/recall_action.{
 }
 import genesis_prime/data/message/spell_cast_confirmed
 import genesis_prime/data/message/stuck_recall.{StuckRecall}
-import genesis_prime/data/table/id.{Spell4EffectsId, Spell4Id}
+import genesis_prime/data/table/id.{Spell4BaseId, Spell4EffectsId, Spell4Id}
 import genesis_prime/data/table/spell4
 import genesis_prime/data/table/spell4_effects
 import genesis_prime/shared/combat/cooldown
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/spell/activate.{Planned}
+import genesis_prime/shared/spell/lasting.{LastingRow}
+import genesis_prime/shared/spell/lasts
 import genesis_prime/shared/spell/recall_spells
+import genesis_prime/shared/spell/spell_effect.{PlannedEffect}
+import genesis_prime/shared/spell/spell_plan.{
+  type Plans, AimsAtCaster, CastGate, LastingEffect,
+}
 import genesis_prime/unit/cast/cast
 import genesis_prime/unit/cast/state.{type Effect, type State} as cast_state
 import gleam/int
@@ -469,6 +486,52 @@ pub fn the_house_recall_press_runs_spell_49882_for_10_seconds_and_its_go_raises_
     as "and no step of the cast asks for a strike"
 }
 
+pub fn spell_38408_plans_with_a_lasting_row_and_no_type_22_effect_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = fixture_tables.shared()
+  let assert Ok(teleport_row) =
+    spell4_effects.get(tables:, id: Spell4EffectsId(82_307))
+    as "the fixture holds Spell4Effects 82307, the House item's teleport row"
+  assert teleport_row.effect_type == 22
+    as "Spell4Effects 82307 is type 22, HousingTeleport: no rule of the server reads the type"
+  let assert Ok(fluff_row) =
+    spell4_effects.get(tables:, id: Spell4EffectsId(201_794))
+    as "the fixture holds Spell4Effects 201794, the House item's other row"
+  assert fluff_row.effect_type == 17 && fluff_row.duration_time == 500
+    as "Spell4Effects 201794 is type 17 (Fluff), 500 ms: a row that gives the caster a life"
+  let assert Ok(spell_row) = spell4.get(tables:, id: Spell4Id(38_408))
+    as "the fixture holds Spell4 38408, GameFormula 778's spell"
+  assert spell_row.prerequisite_id_caster_cast == 37_806
+    as "Spell4 38408's caster cast prerequisite is 37806, the Healthy Gaming state test"
+  // The type 22 row is left out of the plan, as Spell4 49882's is.
+  let assert Ok(Planned(effects: [], ..)) =
+    activate.planned_of(activations: activations(), spell4_id: 38_408)
+    as "Spell4 38408 is planned, and its type 22 row is left out: the plan holds no effect for it"
+  // The activations hold the spell under its House item.
+  let assert Ok(house_item) =
+    activate.house_item_spell(activations: activations())
+    as "the activations hold Spell4 38408 as the House item's spell"
+  assert house_item.spell4_id == Spell4Id(38_408)
+    && house_item.spell4_base_id == Spell4BaseId(recall_spells.house_item_base)
+    as "the House item's spell is Spell4 38408 of the Spell4Base 22919"
+  assert house_item.cast_time_ms == cast_ms
+    as "Spell4 38408's castTime is 10000"
+  assert house_item.cooldown_groups
+    == [cooldown.Group(id: 169, time_ms: 1_200_000)]
+    as "Spell4 38408 runs the cooldown group 169 for 1200000 ms from its go"
+  let assert CastGate(..) = house_item.caster_cast
+    as "the prerequisite 37806 gates the press"
+  // The type 17 row is the one effect: a lasting row on the caster, 500 ms, from the go.
+  let assert [PlannedEffect(kind: LastingEffect(lasting:), ..)] =
+    house_item.effects
+    as "the plan's one effect is the type 17 row, a lasting row"
+  assert lasting.effect_id == Spell4EffectsId(201_794)
+    && lasting.aim == AimsAtCaster
+    && lasting.row
+    == LastingRow(delay_ms: 0, lasts: lasts.For(duration_ms: 500))
+    as "the lasting row is Spell4Effects 201794 aimed at the caster, from the go, for 500 ms"
+}
+
 pub fn a_second_house_press_inside_1200000_ms_is_refused_while_the_bind_press_is_not_test() -> Nil {
   use <- owned_test.run(60_000)
   // Spell4 49881 runs the group 168 and Spell4 49882 the group 169, each for 1,200,000 ms
@@ -539,6 +602,166 @@ pub fn a_second_house_press_inside_1200000_ms_is_refused_while_the_bind_press_is
   assert_starts(house_during_bind, "a house press while the bind cooldown runs")
 }
 
+pub fn a_bag_press_of_the_house_item_runs_spell_38408_for_10_seconds_and_its_go_raises_the_house_recall_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let caster = support.house_item_caster()
+  let plans = support.house_item_plans()
+  // Spell4 38408's row (GameFormula 778 dataint0): castTime 10000, spellCoolDown 1200000 and
+  // the cooldown group 169 (SpellCoolDown 169: 1200000 ms).
+  let house_item_spell =
+    support.ability_in(plans:, base: recall_spells.house_item_base)
+  assert house_item_spell.spell4_id == Spell4Id(38_408)
+    as "the House item's spell is Spell4 38408"
+  assert house_item_spell.cast_time_ms == cast_ms
+    as "Spell4 38408's castTime is 10000"
+  assert house_item_spell.cooldown_groups
+    == [cooldown.Group(id: 169, time_ms: 1_200_000)]
+    as "Spell4 38408 runs the cooldown group 169 for 1200000 ms from its go"
+  let #(state, started) =
+    bag_press_of_the_bag_item(
+      plans:,
+      bag_index: support.house_item_bag_index,
+      state: cast_state.new(),
+      caster:,
+      at: pressed_at,
+    )
+  assert confirms(effects: started, client_cast_id: bag_cast_id)
+    as "the press is accepted with one 0x7fd under the client's own cast id"
+  assert started_spells(effects: started) == [38_408]
+    as "the cast is of Spell4 38408, told to the map"
+  assert recalls(effects: started) == []
+    as "the press moves nobody: the teleport is the cast's last go"
+  let go_ms = pressed_at + cast_ms
+  // One millisecond short of the cast's 10000 ms nothing has moved.
+  let #(_, early) =
+    support.run_timers_until_as(
+      caster:,
+      state:,
+      effects: started,
+      from_ms: pressed_at,
+      until_ms: go_ms - 1,
+    )
+  assert recalls_of(steps: early) == []
+    as "Spell4 38408's castTime is 10000: nothing moves before it has run"
+  // At its end the cast's go raises the house recall, as the Stuck window's does, and lists
+  // the lasting row alone: the type 22 row is left out of the plan (guess: the client's
+  // reading of a go without it is open).
+  let #(_, steps) =
+    support.run_timers_until_as(
+      caster:,
+      state:,
+      effects: started,
+      from_ms: pressed_at,
+      until_ms: go_ms,
+    )
+  assert recalls_of(steps:) == [#(go_ms, RecallHouse)]
+    as "the last go, at the end of the 10000 ms, raises one recall of the house action"
+  assert list.flat_map(steps, fn(step) {
+      support.listed_effect_ids(effects: step.1)
+    })
+    == [201_794]
+    as "the go lists the lasting row 201794 and not the type 22 row 82307"
+  // Either wire form of the press casts the same spell and ends in the same recall.
+  list.each(
+    wire_forms_of(plans:, bag_index: support.house_item_bag_index),
+    fn(form) {
+      let #(wire, pressed_by_form) = form
+      let #(form_state, effects) = pressed_by_form(caster)
+      assert started_spells(effects:) == [38_408]
+        as said(wire, ": the cast is of Spell4 38408, never another spell")
+      let #(_, form_steps) =
+        support.run_timers_until_as(
+          caster:,
+          state: form_state,
+          effects:,
+          from_ms: pressed_at,
+          until_ms: go_ms,
+        )
+      assert recalls_of(steps: form_steps) == [#(go_ms, RecallHouse)]
+        as said(
+          wire,
+          ": the last go, at the end of the 10000 ms, raises one recall of the house action",
+        )
+    },
+  )
+}
+
+pub fn a_house_press_on_the_bar_and_one_from_the_stuck_window_share_the_cooldown_group_169_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Spell4 38408 (the bar) and Spell4 49882 (the Stuck window) both run the group 169 for
+  // 1,200,000 ms from their go, so each press keeps the other from starting (guess: the client
+  // may show one timer for it, which the live check looks at).
+  let caster = support.house_item_caster()
+  let go_ms = pressed_at + cast_ms
+  let group_cooldown = [cast_result.to_value(cast_result.SpellGroupCooldown)]
+  let bar_press = fn(state: State, at: Int) {
+    bag_press_of_the_bag_item(
+      plans: support.house_item_plans(),
+      bag_index: support.house_item_bag_index,
+      state:,
+      caster:,
+      at:,
+    )
+  }
+  let window_press = fn(state: State, action: RecallAction, at: Int) {
+    pressed(state:, caster:, action:, client_cast_id: client_cast_id + 1, at:)
+  }
+  // The bar's press runs to its go, which raises the house recall.
+  let #(bar_state, bar_started) = bar_press(cast_state.new(), pressed_at)
+  let #(bar_went, bar_steps) =
+    support.run_timers_until_as(
+      caster:,
+      state: bar_state,
+      effects: bar_started,
+      from_ms: pressed_at,
+      until_ms: go_ms,
+    )
+  assert recalls_of(steps: bar_steps) == [#(go_ms, RecallHouse)]
+    as "the bar's press goes at the end of the cast and raises the house recall"
+  let #(_, window_after_bar) = window_press(bar_went, RecallHouse, go_ms + 1)
+  assert support.refusal_results(effects: window_after_bar) == group_cooldown
+    && support.started_timers(effects: window_after_bar) == []
+    as "the Stuck window's house press 1 ms after the bar's go is refused with SpellGroupCooldown"
+  let #(_, bar_after_bar) = bar_press(bar_went, go_ms + 1)
+  assert support.refusal_results(effects: bar_after_bar) == group_cooldown
+    && support.started_timers(effects: bar_after_bar) == []
+    as "a second bar press 1 ms after the go is refused with SpellGroupCooldown"
+  let #(_, bind_after_bar) = window_press(bar_went, RecallBind, go_ms + 1)
+  assert confirms(effects: bind_after_bar, client_cast_id: client_cast_id + 1)
+    && support.refusal_results(effects: bind_after_bar) == []
+    as "the bind recall of the group 168 starts while the group 169 runs"
+  let #(_, window_ready) =
+    window_press(bar_went, RecallHouse, go_ms + 1_200_000)
+  assert confirms(effects: window_ready, client_cast_id: client_cast_id + 1)
+    as "1,200,000 ms after the go the group is ready and the Stuck window's press starts"
+  // The Stuck window's press runs to its go: the bar's press is then refused the same way.
+  let #(window_state, window_started) =
+    pressed(
+      state: cast_state.new(),
+      caster:,
+      action: RecallHouse,
+      client_cast_id:,
+      at: pressed_at,
+    )
+  let #(window_went, window_steps) =
+    support.run_timers_until_as(
+      caster:,
+      state: window_state,
+      effects: window_started,
+      from_ms: pressed_at,
+      until_ms: go_ms,
+    )
+  assert recalls_of(steps: window_steps) == [#(go_ms, RecallHouse)]
+    as "the Stuck window's press goes at the end of the cast"
+  let #(_, bar_after_window) = bar_press(window_went, go_ms + 1)
+  assert support.refusal_results(effects: bar_after_window) == group_cooldown
+    && support.started_timers(effects: bar_after_window) == []
+    as "the bar's press 1 ms after the Stuck window's go is refused with SpellGroupCooldown"
+  let #(_, bar_ready) = bar_press(window_went, go_ms + 1_200_000)
+  assert started_spells(effects: bar_ready) == [38_408]
+    as "1,200,000 ms after the go the group is ready and the bar's press starts"
+}
+
 pub fn a_death_recall_is_refused_as_not_built_test() -> Nil {
   use <- owned_test.run(10_000)
   // Spell4 52577 (death, effect type 130, which no rule reads) would run a 10 s cast that
@@ -574,36 +797,58 @@ pub fn a_death_recall_is_refused_as_not_built_test() -> Nil {
 /// sends 9).
 const bag_cast_id = 9
 
-/// The key of the recall item goes down (`held` 1) or up (`held` 0): the client's 0x4DB,
-/// taken by the rule for this caster.
+/// The key of the item at the bag index goes down (`held` 1) or up (`held` 0): the client's
+/// 0x4DB, taken by the rule for this caster.
+fn key_of_the_bag_item(
+  plans plans: Plans,
+  bag_index bag_index: Int,
+  state state: State,
+  caster caster: cast_state.Caster,
+  held held: Int,
+  at ms: Int,
+) -> #(State, List(Effect)) {
+  support.key_raw_in(plans:, state:, caster:, bag_index:, held:, at: ms)
+}
+
+/// The client's 0x9A press of the item at the bag index, taken by the rule for this caster.
+fn bag_press_of_the_bag_item(
+  plans plans: Plans,
+  bag_index bag_index: Int,
+  state state: State,
+  caster caster: cast_state.Caster,
+  at ms: Int,
+) -> #(State, List(Effect)) {
+  support.pressed_raw_in(plans:, state:, caster:, bag_index:, target: 0, at: ms)
+}
+
+/// The key of the recall item goes down (`held` 1) or up (`held` 0).
 fn key_of_the_recall_item(
   state state: State,
   caster caster: cast_state.Caster,
   held held: Int,
   at ms: Int,
 ) -> #(State, List(Effect)) {
-  support.key_raw_in(
+  key_of_the_bag_item(
     plans: support.recall_item_plans(),
+    bag_index: support.recall_item_bag_index,
     state:,
     caster:,
-    bag_index: support.recall_item_bag_index,
     held:,
     at: ms,
   )
 }
 
-/// The client's 0x9A press of the recall item, taken by the rule for this caster.
+/// The client's 0x9A press of the recall item.
 fn bag_press_of_the_recall_item(
   state state: State,
   caster caster: cast_state.Caster,
   at ms: Int,
 ) -> #(State, List(Effect)) {
-  support.pressed_raw_in(
+  bag_press_of_the_bag_item(
     plans: support.recall_item_plans(),
+    bag_index: support.recall_item_bag_index,
     state:,
     caster:,
-    bag_index: support.recall_item_bag_index,
-    target: 0,
     at: ms,
   )
 }
@@ -721,23 +966,78 @@ pub fn a_bag_press_of_the_recall_item_without_a_bind_point_is_refused_test() -> 
     as "a player with a bind point is not refused"
 }
 
+pub fn a_press_of_the_house_slot_by_a_non_owner_is_refused_as_unknown_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // A non-owner's bag ends at the Recall Ability item (index 21), so the slot after it holds
+  // no ability. The client never sends the press (the House button needs the item); the
+  // server refuses it as it refuses a bag index that holds no ability (guess).
+  let refused_unknown = [cast_result.to_value(cast_result.SpellUnknown)]
+  let non_owner = support.recall_item_caster()
+  let owner = support.house_item_caster()
+  let forms =
+    wire_forms_of(
+      plans: support.house_item_plans(),
+      bag_index: support.house_item_bag_index,
+    )
+  list.each(forms, fn(form) {
+    let #(wire, pressed_by_form) = form
+    let #(_, refused) = pressed_by_form(non_owner)
+    assert list.unique(support.refusal_results(effects: refused))
+      == refused_unknown
+      as said(wire, ": a non-owner's press is refused as an unknown spell")
+    assert started_spells(effects: refused) == []
+      && support.started_timers(effects: refused) == []
+      as said(wire, ": and nothing is cast")
+    // The same press by an owner, whose bag holds the item at that index, casts it and goes
+    // to the house: the bag is the only difference.
+    let #(state, started) = pressed_by_form(owner)
+    assert started_spells(effects: started) == [38_408]
+      as said(wire, ": an owner's press casts Spell4 38408")
+    let #(_, steps) =
+      support.run_timers_until_as(
+        caster: owner,
+        state:,
+        effects: started,
+        from_ms: pressed_at,
+        until_ms: pressed_at + cast_ms,
+      )
+    assert recalls_of(steps:) == [#(pressed_at + cast_ms, RecallHouse)]
+      as said(wire, ": and its go raises the house recall")
+  })
+}
+
 /// The wire forms of a press of the recall item, each as the effects of its presses and the
 /// state after them, for a caster: the default hold-to-continue sends a key down and a key up
 /// (0x4DB); hold off sends the press (0x9A).
 fn wire_forms() -> List(
   #(String, fn(cast_state.Caster) -> #(State, List(Effect))),
 ) {
+  wire_forms_of(
+    plans: support.recall_item_plans(),
+    bag_index: support.recall_item_bag_index,
+  )
+}
+
+/// The wire forms of a press of the item at the bag index.
+fn wire_forms_of(
+  plans plans: Plans,
+  bag_index bag_index: Int,
+) -> List(#(String, fn(cast_state.Caster) -> #(State, List(Effect)))) {
   [
     #("0x4db: the key goes down, then up", fn(caster) {
       let #(down_state, down) =
-        key_of_the_recall_item(
+        key_of_the_bag_item(
+          plans:,
+          bag_index:,
           state: cast_state.new(),
           caster:,
           held: 1,
           at: pressed_at,
         )
       let #(up_state, up) =
-        key_of_the_recall_item(
+        key_of_the_bag_item(
+          plans:,
+          bag_index:,
           state: down_state,
           caster:,
           held: 0,
@@ -746,7 +1046,9 @@ fn wire_forms() -> List(
       #(up_state, list.append(down, up))
     }),
     #("0x9a: the press bit", fn(caster) {
-      bag_press_of_the_recall_item(
+      bag_press_of_the_bag_item(
+        plans:,
+        bag_index:,
         state: cast_state.new(),
         caster:,
         at: pressed_at,

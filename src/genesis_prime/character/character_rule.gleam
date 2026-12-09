@@ -1446,7 +1446,12 @@ fn bars_saved(
       level:,
       class_id: state.loaded.class_id,
       points_total: ability_points.total(tables:, level:),
-      book: ability_book.book(tables:, loadout: rules.loadout, level:),
+      book: ability_book.book(
+        tables:,
+        loadout: rules.loadout,
+        level:,
+        house_item: False,
+      ),
       dead: facts.life.dead,
       in_combat: facts.life.in_combat,
     )
@@ -1569,6 +1574,7 @@ fn gained(
             plans: spell_plan.plans_with_later(tables:),
             from_level:,
             to_level: progress.level,
+            house_item: False,
           ),
         )
       let worn =
@@ -1885,7 +1891,7 @@ fn asker_of(
     standings: state.standings,
     checker: prerequisite.Checker(
       items: state.items,
-      book: ability_book.bag(loadout: rules.loadout, level:),
+      book: ability_book.bag(loadout: rules.loadout, level:, house_item: False),
       world_difficulty: prerequisite.world_difficulty,
       in_duel: prerequisite.in_duel,
       healthy_gaming_state: prerequisite.healthy_gaming_state,

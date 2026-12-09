@@ -41,13 +41,16 @@ import genesis_prime/data/message/ability_tiers
 import genesis_prime/data/message/action_set
 import genesis_prime/data/message/action_shortcut.{ActionShortcut}
 import genesis_prime/data/message/float32
+import genesis_prime/data/message/housing_basics.{HousingBasics}
 import genesis_prime/data/message/item_added
 import genesis_prime/data/message/unit_create_player.{type UnitCreatePlayer}
 import genesis_prime/data/message/unit_property.{type UnitProperty}
 import genesis_prime/data/table/character_creation
 import genesis_prime/data/table/id.{ClassId, Item2Id, Spell4BaseId}
 import genesis_prime/platform/socket/frame.{type Frame}
-import genesis_prime/platform/store/store.{type Character, HeldItem}
+import genesis_prime/platform/store/store.{
+  type Character, HeldItem, HeldResidence,
+}
 import genesis_prime/shared/item/gear
 import genesis_prime/shared/item/item_property
 import genesis_prime/shared/item/item_stat_kind
@@ -58,7 +61,7 @@ import genesis_prime/unit/state as unit_state
 import gleam/float
 import gleam/int
 import gleam/list
-import gleam/option.{None, Some}
+import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/string
 import shared/item/item_charge_support
@@ -514,6 +517,104 @@ pub fn the_loadout_comes_after_0x19b_and_before_0x61_with_the_equipped_items_fir
       0x0061,
     ]
     as "opcode.0xad, opcode.0x262, opcode.0x19b first as before; then the five armor pieces, the shield and the weapon, the three abilities, the innate and the Recall Ability item, their tiers, the action set and the innate button (0x19f), which all follow 0x19b (it sets the player) and come before 0x61 (it ends the entry); the rest as before"
+}
+
+/// The play of an Engineer of level 1 into World 3460 for whom the store holds this residence
+/// (`None` for none): the entry's frames and the character the entry builds.
+fn residing(
+  residence residence: Option(store.HeldResidence),
+) -> #(List(Frame), character.State) {
+  let #(effects, played, _) =
+    world_entry_support.entry_residing(
+      tables: character_tables.shared(),
+      character: world_entry_support.character(class: 2, faction: 166, level: 1),
+      place: world_entry_support.join_place(),
+      residence:,
+      realm_id: 1,
+    )
+  #(world_entry_support.frames_of(effects:), played)
+}
+
+/// The ids with the last of this id left out.
+fn without_the_last(ids ids: List(Int), of id: Int) -> List(Int) {
+  let #(after, before) =
+    list.reverse(ids) |> list.split_while(fn(held) { held != id })
+  list.reverse(list.append(after, list.drop(before, 1)))
+}
+
+/// The ability items an entry sends, at location 4: each one's Spell4Base id and bag index, in
+/// order.
+fn ability_items(frames frames: List(Frame)) -> List(#(Int, Int)) {
+  world_entry_support.items_added(frames:)
+  |> list.filter(fn(added) { added.held_item.item.location == 4 })
+  |> list.map(fn(added) {
+    #(added.held_item.item.item_id, added.held_item.item.bag_index)
+  })
+}
+
+/// Marked guess: the House item of the recall bar (Spell4Base 22919) is the bag's next item
+/// after the Recall Ability item, sent in the entry burst that sends 0x010E, for a character
+/// that holds a residence. The client reads the bar's House button as an ability press by bag
+/// index (0x4DB or 0x9A), looking the index up among the items it holds
+/// (`opcode.0x111.ability_bag`), and enables the button on 0x010E's residence id.
+pub fn an_owners_entry_sends_the_house_item_in_the_burst_that_sends_0x010e_and_a_non_owners_does_not_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let assert Ok(class) = list.find(classes(), fn(class) { class.id == 2 })
+  let held_before =
+    list.append(class.abilities, [class.innate, recall_spells.recall_item_base])
+  let with_index = fn(bases) {
+    list.index_map(bases, fn(base, at) { #(base, at) })
+  }
+  let #(owner, owner_state) =
+    residing(
+      residence: Some(HeldResidence(
+        residence_id: 5,
+        housing_property_info_id: 35,
+      )),
+    )
+  let #(other, other_state) = residing(residence: None)
+  assert ability_items(frames: owner)
+    == with_index(list.append(held_before, [recall_spells.house_item_base]))
+    as "an owner's bag holds the House item (22919) right after the Recall Ability item (7575), at the next bag index"
+  assert ability_items(frames: other) == with_index(held_before)
+    as "a character with no residence is sent the bag it was sent before"
+  assert owner_state.house_item
+    as "the character the entry builds keeps the flag"
+  assert !other_state.house_item as "a non-owner's character does not"
+  assert world_entry_support.housing_basics_of(frames: owner)
+    == [HousingBasics(residence_id: 5, field_2: 0, privacy: 0)]
+    as "the burst that sends the item sends 0x010E too, once"
+  let owner_ids = cast_support.ids(frames: owner)
+  let other_ids = cast_support.ids(frames: other)
+  assert list.count(owner_ids, fn(id) { id == 0x0111 })
+    == list.count(other_ids, fn(id) { id == 0x0111 }) + 1
+    as "the owner is sent one more item (0x111) than a non-owner"
+  let tiers_of = fn(frames) {
+    let assert Ok(tiers) =
+      ability_tiers.decode(
+        { world_entry_support.only_frame(frames:, message_id: 0x01A0) }.body,
+      )
+      as "0x1a0 decodes"
+    list.filter(tiers.tiers, fn(entry) {
+      entry.spell4_base_id == recall_spells.house_item_base
+    })
+  }
+  assert tiers_of(owner)
+    == list.map([0, 1, 2, 3], fn(action_set_index) {
+      AbilityTier(
+        spell4_base_id: recall_spells.house_item_base,
+        tier: 1,
+        action_set_index:,
+      )
+    })
+    as "opcode.0x1a0: the item is a book entry like the Recall Ability item, at tier 1 in each of the four action sets"
+  assert tiers_of(other) == [] as "a non-owner's 0x1A0 names no House item"
+  assert without_the_last(
+      ids: list.filter(owner_ids, fn(id) { id != 0x010E }),
+      of: 0x0111,
+    )
+    == other_ids
+    as "the frames of the burst are otherwise the non-owner's: the item comes last of the items"
 }
 
 /// The value a property holds, as the 32-bit float the client reads.
