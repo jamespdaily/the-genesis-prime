@@ -403,7 +403,10 @@ pub fn create_character(
   name name: String,
   creation_id creation_id: Int,
 ) -> Int {
-  game_client.send_create(game:, body: create_request(name:, creation_id:))
+  game_client.send_create(
+    game:,
+    body: create_request(name:, creation_id:, labels: [2, 22]),
+  )
   let assert [created] = game_client.read(game:, count: 1)
     as "one 0x00DC answers a create"
   let assert Ok(created) = create_character_result.decode(created.body)
@@ -681,7 +684,11 @@ fn round_trip(
 /// PreTutorial start, no entitlement and no cost) for a path of 1, the look of labels 2 and
 /// 22, and the 46 bone values race 1, sex 1 carries (opcode.0x25b.counts), each the float
 /// 1.0 plus one step (0x3F800001).
-fn create_request(name name: String, creation_id creation_id: Int) -> BitArray {
+pub fn create_request(
+  name name: String,
+  creation_id creation_id: Int,
+  labels _labels: List(Int),
+) -> BitArray {
   let assert Ok(body) =
     create_character.encode(CreateCharacter(
       creation_id:,

@@ -14,6 +14,7 @@
 //// Each function reads what the server's load put under the settings' keys and decides
 //// nothing: the hooks (`advance`, `settled`, `reading`) stay with the caller.
 
+import bots/bot_measure.{type Row}
 import bots/fight_plan
 import bots/quest_plan
 import genesis_prime/data/table/id.{type Creature2Id}
@@ -134,4 +135,9 @@ pub fn places_of(
       list.append(option.unwrap(held, []), entry.1)
     })
   })
+}
+
+/// The customisation labels a row's create request asks for.
+pub fn labels(row _row: Row) -> List(Int) {
+  [2, 22]
 }
