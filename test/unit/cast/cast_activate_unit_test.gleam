@@ -408,30 +408,12 @@ pub fn a_use_of_a_creature_with_no_open_link_is_refused_test() -> Nil {
 /// unit east of the standing caster at the spawn 18042 and holds the bit `checklist_index` of
 /// a checklist objective, taken by the rule at the time.
 fn cannon_shown(checklist_index checklist_index: Int) -> activate.Target {
-  let tables = fixture_tables.shared()
-  let assert Ok(row) = creature2.get(tables:, id: Creature2Id(a_cannon))
-    as "the fixture holds the cannon's row"
-  activate.Usable(
-    spawn_id: SpawnId(18_042),
+  support.usable_spawn_at(
     creature_id: a_cannon,
-    creature: activate.creature_of(row:),
+    spawn_id: SpawnId(18_042),
     checklist_index:,
-    link: activate.NoLink,
-    body: activate.Body(
-      place: place_support.at(
-        world_id: 3460,
-        world_zone_id: 6009,
-        x: 4097.0,
-        y: 0.0,
-        z: 512.0,
-      ),
-      radius: unit_radius,
-    ),
-    alive: True,
-    in_combat: False,
-    held: [],
-    unit_states: [],
-    withheld: None,
+    x: 4097.0,
+    radius: unit_radius,
   )
 }
 

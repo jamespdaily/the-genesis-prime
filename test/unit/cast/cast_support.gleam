@@ -45,7 +45,7 @@ import genesis_prime/data/table/id.{
   type Spell4BaseId, type Spell4EffectsId, Creature2Id, Item2Id, ItemDisplayId,
   ItemSlotId, Spell4BaseId, Spell4EffectsId, Spell4Id, UnitProperty2Id,
 }
-import genesis_prime/data/world/spawn_id.{SpawnId}
+import genesis_prime/data/world/spawn_id.{type SpawnId, SpawnId}
 import genesis_prime/data/world/start_place
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{
@@ -3333,11 +3333,29 @@ pub fn usable_at(
   x x: Float,
   radius radius: Float,
 ) -> activate.Target {
-  activate.Usable(
+  usable_spawn_at(
+    creature_id:,
     spawn_id: SpawnId(1),
+    checklist_index: 0,
+    x:,
+    radius:,
+  )
+}
+
+/// A usable creature as `usable_at` has it, standing at this spawn and holding this bit
+/// (`checklist_index`) of a checklist objective.
+pub fn usable_spawn_at(
+  creature_id creature_id: Int,
+  spawn_id spawn_id: SpawnId,
+  checklist_index checklist_index: Int,
+  x x: Float,
+  radius radius: Float,
+) -> activate.Target {
+  activate.Usable(
+    spawn_id:,
     creature_id:,
     creature: creature_of(creature_id:),
-    checklist_index: 0,
+    checklist_index:,
     link: activate.NoLink,
     body: activate.Body(
       place: place_support.at(
