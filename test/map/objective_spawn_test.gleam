@@ -54,7 +54,7 @@ import genesis_prime/data/table/quest2
 import genesis_prime/data/table/quest_objective
 import genesis_prime/data/table/target_group as target_group_row
 import genesis_prime/data/table/world_location2
-import genesis_prime/data/world/checklist_index.{type Candidate, Candidate}
+import genesis_prime/data/world/checklist_index.{type Candidate}
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/target_group
 import genesis_prime/data/world/terrain.{type Ground}
@@ -1668,7 +1668,7 @@ pub fn a_placed_id_survives_every_change_of_the_real_stored_rows_test() -> Nil {
     as "marker 40836's Creature2 51440 is a kill row and a click row, with ids of their own"
 }
 
-/// The spawns of the rows as the checklist index reads them: the unit of each row's creature.
+/// The spawns of the rows as the checklist index reads them (`spawn.checklist_candidate`).
 fn candidates_of(
   tables tables: store.Tables,
   rows rows: List(Row),
@@ -1677,14 +1677,10 @@ fn candidates_of(
     let assert Ok(creature) =
       creature2.get(tables, Creature2Id(row.creature_id))
       as "the client holds the creature of every row"
-    Candidate(
-      spawn: row.id,
-      unit: target_group.Unit(
-        creature_id: Creature2Id(row.creature_id),
-        faction_id: id.Faction2Id(row.faction_id),
-        unit_race_id: creature2.unit_race_id(creature),
-        set_id: 0,
-      ),
+    spawn.checklist_candidate(
+      spawn_id: row.id,
+      creature:,
+      faction_id: row.faction_id,
     )
   })
 }
