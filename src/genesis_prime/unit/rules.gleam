@@ -83,7 +83,7 @@ pub fn held_plans(
 ) -> spell_plan.Plans {
   let tables = rules.tables
   server_proxy.planted_into(
-    plans: with_recall_item(
+    plans: with_item_spells(
       plans: held_tier.plans_of(
         plans: spell_plan.plans_with_later(tables),
         tier_plans: spell_plan.tier_plans(tables),
@@ -96,17 +96,29 @@ pub fn held_plans(
   )
 }
 
-/// The plans with the Recall Ability item's spell under its Spell4Base: the item is in every
-/// bag (genesis_prime/shared/spell/ability_book) and its Spell4 is planned among the activate
+/// The plans with the Recall Ability item's spell and the House item's under their Spell4Bases:
+/// the Recall Ability item is in every bag and the House item in a residence owner's
+/// (genesis_prime/shared/spell/ability_book), and their Spell4s are planned among the activate
 /// spells, not the ability trees.
-fn with_recall_item(
+fn with_item_spells(
   plans plans: spell_plan.Plans,
   activations activations: activate.Activations,
 ) -> spell_plan.Plans {
-  case activate.recall_item_spell(activations:) {
-    Ok(spell) -> dict.insert(plans, recall_spells.recall_item_base, spell)
-    Error(Nil) -> plans
+  let with = fn(plans, base, spell) {
+    case spell {
+      Ok(spell) -> dict.insert(plans, base, spell)
+      Error(Nil) -> plans
+    }
   }
+  plans
+  |> with(
+    recall_spells.recall_item_base,
+    activate.recall_item_spell(activations:),
+  )
+  |> with(
+    recall_spells.house_item_base,
+    activate.house_item_spell(activations:),
+  )
 }
 
 /// The activate spells' plans and prerequisites the cast rule reads

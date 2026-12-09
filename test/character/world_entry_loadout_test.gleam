@@ -535,13 +535,6 @@ fn residing(
   #(world_entry_support.frames_of(effects:), played)
 }
 
-/// The ids with the last of this id left out.
-fn without_the_last(ids ids: List(Int), of id: Int) -> List(Int) {
-  let #(after, before) =
-    list.reverse(ids) |> list.split_while(fn(held) { held != id })
-  list.reverse(list.append(after, list.drop(before, 1)))
-}
-
 /// The ability items an entry sends, at location 4: each one's Spell4Base id and bag index, in
 /// order.
 fn ability_items(frames frames: List(Frame)) -> List(#(Int, Int)) {
@@ -609,7 +602,7 @@ pub fn an_owners_entry_sends_the_house_item_in_the_burst_that_sends_0x010e_and_a
     })
     as "opcode.0x1a0: the item is a book entry like the Recall Ability item, at tier 1 in each of the four action sets"
   assert tiers_of(other) == [] as "a non-owner's 0x1A0 names no House item"
-  assert without_the_last(
+  assert world_entry_support.without_the_last(
       ids: list.filter(owner_ids, fn(id) { id != 0x010E }),
       of: 0x0111,
     )

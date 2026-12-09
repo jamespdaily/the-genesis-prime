@@ -1015,7 +1015,7 @@ type AmpRefused {
 pub fn the_house_item_is_refused_in_the_action_set_slots_like_the_recall_item_test() -> Nil {
   use <- owned_test.run(60_000)
   let tables = fixture_tables.shared()
-  let level = 4
+  let level = 10
   let #(held, _) =
     support.taken(
       saved: limited_action_set.none(),

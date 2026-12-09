@@ -1565,6 +1565,13 @@ fn decoded_frames(
   })
 }
 
+/// The ids with the last of this id left out.
+pub fn without_the_last(ids ids: List(Int), of id: Int) -> List(Int) {
+  let #(after, before) =
+    list.reverse(ids) |> list.split_while(fn(held) { held != id })
+  list.reverse(list.append(after, list.drop(before, 1)))
+}
+
 /// The `item_added` (0x0111) messages among the frames, decoded, in order.
 pub fn items_added(frames frames: List(Frame)) -> List(item_added.ItemAdded) {
   decoded_frames(

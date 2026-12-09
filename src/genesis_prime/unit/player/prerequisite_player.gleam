@@ -47,7 +47,7 @@ pub fn checker_of(entered entered: unit_state.State) -> prerequisite.Checker {
     book: ability_book.bag(
       loadout: entered.loadout,
       level: unit_state.level_of(entered:),
-      house_item: False,
+      house_item: entered.house_item,
     ),
     world_difficulty: prerequisite.world_difficulty,
     in_duel: prerequisite.in_duel,

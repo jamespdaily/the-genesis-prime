@@ -66,6 +66,9 @@ const wide_id = 1_099_511_627_779
 
 const frame_0x10e = 0x010E
 
+/// The message id of an item added to the bag: a residence adds the House item's.
+const frame_0x111 = 0x0111
+
 const frame_0x4df = 0x04DF
 
 const frame_0x4e1 = 0x04E1
@@ -219,9 +222,11 @@ fn housing_ids() -> List(Int) {
   [frame_0x10e, frame_0x4df, frame_0x4e1]
 }
 
-/// The message ids of the frames, with the housing messages left out.
+/// The message ids of the frames, with the housing messages and the House item's 0x111 (the last
+/// one, as the item comes last of the bag's items) left out: all a residence adds to an entry.
 fn without_housing(ids ids: List(Int)) -> List(Int) {
   list.filter(ids, fn(id) { !list.contains(housing_ids(), id) })
+  |> support.without_the_last(of: frame_0x111)
 }
 
 pub fn a_character_with_no_residence_is_sent_no_housing_message_test() -> Nil {
@@ -258,7 +263,10 @@ pub fn a_character_with_no_residence_is_sent_no_housing_message_test() -> Nil {
       assert list.all(housing_ids(), fn(id) { !list.contains(none, id) })
         as { why <> ": a character with none is sent no 0x10E, 0x4DF or 0x4E1" }
       assert none == without_housing(ids: holder)
-        as { why <> ": and the rest of its entry is the holder's, unchanged" }
+        as {
+          why
+          <> ": and the rest of its entry is the holder's, unchanged but for the House item's 0x111"
+        }
     },
   )
 }

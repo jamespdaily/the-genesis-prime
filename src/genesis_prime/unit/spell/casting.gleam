@@ -980,13 +980,13 @@ pub fn caster_of(
     abilities: ability_book.bag(
       loadout: entered.loadout,
       level:,
-      house_item: False,
+      house_item: entered.house_item,
     ),
     book: ability_book.book(
       tables:,
       loadout: entered.loadout,
       level:,
-      house_item: False,
+      house_item: entered.house_item,
     ),
     surge_spell: spell_surge.spell(tables:),
     weapon: entered.copies.gear.weapon,

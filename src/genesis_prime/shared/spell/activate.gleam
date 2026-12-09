@@ -334,18 +334,26 @@ pub fn recall_spell(
 pub fn recall_item_spell(
   activations activations: Activations,
 ) -> Result(Spell, Nil) {
-  case planned_of(activations:, spell4_id: activations.recalls.item) {
-    Ok(Planned(spell:, ..)) -> Ok(spell)
-    Ok(NoSpell4Row) | Ok(CannotBePlanned(..)) | Error(Nil) -> Error(Nil)
-  }
+  plan_of_spell(activations:, spell4_id: activations.recalls.item)
 }
 
 /// The plan of the House item's spell, which a press of the item's bag slot casts
 /// (`recall_spells.house_item_formula`), or `Error(Nil)` for one the plans do not hold.
 pub fn house_item_spell(
-  activations _activations: Activations,
+  activations activations: Activations,
 ) -> Result(Spell, Nil) {
-  Error(Nil)
+  plan_of_spell(activations:, spell4_id: activations.recalls.house_item)
+}
+
+/// The plan of a spell the activations hold, or `Error(Nil)` for one they do not.
+fn plan_of_spell(
+  activations activations: Activations,
+  spell4_id spell4_id: Int,
+) -> Result(Spell, Nil) {
+  case planned_of(activations:, spell4_id:) {
+    Ok(Planned(spell:, ..)) -> Ok(spell)
+    Ok(NoSpell4Row) | Ok(CannotBePlanned(..)) | Error(Nil) -> Error(Nil)
+  }
 }
 
 /// The activations the tables' load built.

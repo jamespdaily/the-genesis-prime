@@ -51,9 +51,10 @@ pub const house_item_formula = 778
 /// bar's House button finds by walking the bag from index 0 (`0x1405c9900`).
 pub const house_item_base = 22_919
 
-/// The Spell4 of each recall button, and of the Recall Ability item the Recall frame casts.
+/// The Spell4 of each recall button, of the Recall Ability item the Recall frame casts, and of
+/// the House button on the recall bar, which a press of the House item casts.
 pub type Recalls {
-  Recalls(bind: Int, house: Int, death: Int, item: Int)
+  Recalls(bind: Int, house: Int, death: Int, item: Int, house_item: Int)
 }
 
 /// The recall spells of the tables, or the id of the GameFormula row the tables lack.
@@ -61,8 +62,9 @@ pub fn recalls_of(tables tables: table_store.Tables) -> Result(Recalls, Int) {
   use bind <- result.try(spell_of(tables:, formula: bind_formula))
   use house <- result.try(spell_of(tables:, formula: house_formula))
   use death <- result.try(spell_of(tables:, formula: death_formula))
-  use item <- result.map(spell_of(tables:, formula: item_formula))
-  Recalls(bind:, house:, death:, item:)
+  use item <- result.try(spell_of(tables:, formula: item_formula))
+  use house_item <- result.map(spell_of(tables:, formula: house_item_formula))
+  Recalls(bind:, house:, death:, item:, house_item:)
 }
 
 /// The spell of a button's action, or none for an action the client never sends.
@@ -78,11 +80,17 @@ pub fn of_action(
   }
 }
 
-/// The Spell4 ids of the recall spells and the Recall Ability item's, for those whose
-/// GameFormula rows the tables hold.
+/// The Spell4 ids of the recall spells, the Recall Ability item's and the House item's, for those
+/// whose GameFormula rows the tables hold.
 pub fn spell_ids(tables tables: table_store.Tables) -> List(Int) {
   list.filter_map(
-    [bind_formula, house_formula, death_formula, item_formula],
+    [
+      bind_formula,
+      house_formula,
+      death_formula,
+      item_formula,
+      house_item_formula,
+    ],
     fn(formula) { spell_of(tables:, formula:) },
   )
 }
