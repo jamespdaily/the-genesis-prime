@@ -1251,6 +1251,8 @@ fn items_reading(
       character_ask.ReadSpending(ref:, item:, spend:, facts:, teaches:, answer:)
     character_ask.Unlocking(unlock:, seq:) ->
       character_ask.ReadUnlocking(unlock:, seq:, answer:)
+    character_ask.Changing(change:, seq:, place:) ->
+      character_ask.ReadChanging(change:, seq:, place:, answer:)
     _ -> panic as "a kind of ask that asks the store for the items"
   })
 }
@@ -1380,6 +1382,21 @@ fn item_asks() -> List(#(String, character_ask.Kind)) {
       ),
       seq: 6,
     )
+  let changing =
+    character_ask.Changing(
+      change: path_window.Change(
+        held_path: 0,
+        path_after: 1,
+        unlocked_paths: 0b0011,
+        held_changed_at: None,
+        changed_at_after: 1_000_000,
+        fee: 10,
+        held: 100,
+        after: 90,
+      ),
+      seq: 7,
+      place: game_connection_support.entry_place(),
+    )
   [
     #("a delete", moving),
     #("a move", a_move(inventory.Moved(moves: [], moved: []))),
@@ -1400,6 +1417,7 @@ fn item_asks() -> List(#(String, character_ask.Kind)) {
     #("an account currency set", granting_account),
     #("a spend", spending),
     #("a path unlock", unlocking),
+    #("a path change", changing),
   ]
 }
 
@@ -1672,6 +1690,15 @@ pub fn each_character_ask_ends_by_its_row_for_each_outcome_test() -> Nil {
       "the path unlock to the mask 5",
       "a path unlock",
       store.CurrencySet(amount: 40),
+    ),
+    // A path change whose store finds the held path, mask, time or total changed, refuses it or
+    // does not answer ends the connection the same way.
+    #(
+      "a path change",
+      ask("a path change"),
+      "the path change to the path 1",
+      "a path change",
+      store.CurrencySet(amount: 90),
     ),
   ]
   list.each(item_kinds, fn(entry) {

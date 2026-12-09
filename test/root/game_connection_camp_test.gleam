@@ -238,6 +238,7 @@ pub fn after_a_camp_a_play_request_enters_the_world_again_as_a_new_unit_with_the
             unlocked_paths: character_support.only_its_own_path(
               character: game_connection_support.world_character(),
             ),
+            path_changed_at: None,
             saved_at_unix_ms: world_entry_support.saved_at_entry(),
           )),
         ),

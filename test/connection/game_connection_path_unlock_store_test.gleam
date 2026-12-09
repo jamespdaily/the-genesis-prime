@@ -19,96 +19,17 @@
 import character/world_entry_support
 import connection/game_connection_dev_command_store_support as store_support
 import genesis_prime/character/account_currency
-import genesis_prime/character/character.{type State}
 import genesis_prime/character/character_ask
-import genesis_prime/character/character_rule.{type Out, type Rules}
-import genesis_prime/character/world_entry
 import genesis_prime/data/message/account_currency_total.{AccountCurrencyTotal}
 import genesis_prime/data/message/player_path.{PlayerPath}
 import genesis_prime/platform/store/store.{
-  CharacterCreated, CharacterLoaded, CurrencySet, ForItems, Items, ItemsNotSaved,
-  NewCharacter, PathExperience, PlaceSaved,
+  CharacterLoaded, CurrencySet, ForItems, Items, ItemsNotSaved,
 }
-import platform/store/account_store_support.{type Stored, Stored}
+import platform/store/account_store_support.{type Stored}
 import support/character_rule_driver_support as driver
-import support/character_tables
 import support/path_unlock_support as support
 import support/tradeskill_learn_support as learning
 import tools/owned_test
-
-/// Four values that differ from each other, so an unlock that loses one or swaps two is seen.
-const distinct =
-  PathExperience(
-    soldier: 1111,
-    settler: 22_222,
-    scientist: 333_333,
-    explorer: 4_444_444,
-  )
-
-/// A stored character of path 0 whose account earned 100 Service Tokens by a turn-in and
-/// whose experience on the four paths is `distinct`.
-fn stored_with_tokens() -> Stored {
-  let store = account_store_support.start_store(pool_size: 2)
-  let account =
-    account_store_support.insert_account(store:, login_name: "login-1")
-  let assert CharacterCreated(character_id:) =
-    account_store_support.create_saved_at(
-      store:,
-      account:,
-      character: NewCharacter(
-        ..account_store_support.a_new_character("Ab Cd"),
-        path: 0,
-      ),
-      slots: 1,
-      saved_at_unix_ms: account_store_support.machine_unix_ms(),
-    )
-    as "a character of path 0"
-  let stored = Stored(store:, account:, character_id:)
-  account_store_support.earn_account_currency(
-    stored:,
-    account_currency_type_id: support.service_token,
-    amount: 100,
-  )
-  let epoch = account_store_support.login_epoch(store:, account:, character_id:)
-  assert account_store_support.saved_at_a_spot(
-      store:,
-      account:,
-      character_id: store.character_id_number(character_id),
-      epoch:,
-      sequence: 1,
-      saved_at_unix_ms: account_store_support.machine_unix_ms(),
-      rest_experience: 0,
-      path_experience: distinct,
-    )
-    == PlaceSaved
-    as "the character's experience on the four paths is saved"
-  stored
-}
-
-/// The stored character's next login: the effects of its entry, the character the entry builds
-/// and the rule that decides for it.
-fn logged_in(
-  stored stored: Stored,
-) -> #(List(world_entry.Effect), State, Rules) {
-  let tables = character_tables.shared()
-  let #(effects, character) =
-    world_entry_support.entry_after_the_stored_load(
-      tables:,
-      answer: store_support.found(stored:),
-    )
-  #(
-    effects,
-    character,
-    world_entry_support.character_rules(character:, tables:),
-  )
-}
-
-fn tokens_of(state state: State) -> Int {
-  account_currency.held(
-    account_currencies: state.account_currencies,
-    account_currency_type_id: support.service_token,
-  )
-}
 
 /// What the stored character's next login finds: its unlocked paths and its Service Token
 /// total.
@@ -125,24 +46,18 @@ fn saved(stored stored: Stored) -> #(Int, Int) {
   )
 }
 
-/// The one store request an unlock of path 2 asks, made by the rule for a player that was not
-/// in a fight.
-fn the_ask(outs outs: List(Out)) -> store.Request {
-  let assert [request] = support.asked(outs:)
-    as "an allowed unlock asks the store once"
-  request
-}
-
 pub fn an_unlocked_path_and_the_paid_total_are_loaded_by_the_next_login_and_sent_in_0x06bc_and_0x0966_test() -> Nil {
   use <- owned_test.run(120_000)
-  let stored = stored_with_tokens()
-  let #(_, state, rules) = logged_in(stored:)
+  let stored = support.stored_with_tokens()
+  let #(_, state, rules) = support.logged_in(stored:)
   assert state.unlocked_paths == 0b0001
     as "the first login holds the character's own path only"
-  assert tokens_of(state:) == 100 as "the first login holds the 100 tokens"
+  assert support.tokens_of(state:) == 100
+    as "the first login holds the 100 tokens"
   let #(asking, outs) =
     support.requested(state:, rules:, seq: 1, path: 2, in_combat: False)
-  let answer = store_support.through_the_store(stored:, request: the_ask(outs:))
+  let answer =
+    store_support.through_the_store(stored:, request: support.the_ask(outs:))
   assert answer == ForItems(CurrencySet(amount: 40))
     as "the store saves the unlock and the total after the cost 60"
   let #(_, outs) =
@@ -160,10 +75,10 @@ pub fn an_unlocked_path_and_the_paid_total_are_loaded_by_the_next_login_and_sent
     ]
     as "opcode.0x967 and opcode.0x6be: the new total, then result 0 with the paths 0 and 2"
   // The relog: the next login's entry holds the mask and the total and sends them.
-  let #(effects, next, _) = logged_in(stored:)
+  let #(effects, next, _) = support.logged_in(stored:)
   assert next.unlocked_paths == 0b0101
     as "the next login holds the path 0 it began with and the path 2 it unlocked"
-  assert tokens_of(state: next) == 40
+  assert support.tokens_of(state: next) == 40
     as "the next login holds the 40 tokens left"
   let frame =
     world_entry_support.only_frame(
@@ -196,11 +111,14 @@ pub fn an_unlocked_path_and_the_paid_total_are_loaded_by_the_next_login_and_sent
 
 pub fn a_path_unlock_that_committed_and_was_not_acknowledged_is_loaded_by_the_next_login_test() -> Nil {
   use <- owned_test.run(120_000)
-  let stored = stored_with_tokens()
-  let #(_, state, rules) = logged_in(stored:)
+  let stored = support.stored_with_tokens()
+  let #(_, state, rules) = support.logged_in(stored:)
   let #(asking, outs) =
     support.requested(state:, rules:, seq: 1, path: 2, in_combat: False)
-  assert store_support.through_the_store(stored:, request: the_ask(outs:))
+  assert store_support.through_the_store(
+      stored:,
+      request: support.the_ask(outs:),
+    )
     == ForItems(CurrencySet(amount: 40))
     as "the store ran the request and committed it"
   let #(kept, outs) =
@@ -215,7 +133,7 @@ pub fn a_path_unlock_that_committed_and_was_not_acknowledged_is_loaded_by_the_ne
   assert driver.link_frames(outs:) == [] as "nothing else is written"
   assert kept.unlocked_paths == 0b0001
     as "the connection's own mask is as it was"
-  assert tokens_of(state: kept) == 100
+  assert support.tokens_of(state: kept) == 100
     as "the connection's own total is as it was"
   assert saved(stored:) == #(0b0101, 40)
     as "the database holds the committed mask and total, which the next login loads"
@@ -224,13 +142,13 @@ pub fn a_path_unlock_that_committed_and_was_not_acknowledged_is_loaded_by_the_ne
 
 pub fn a_path_unlock_after_another_login_of_the_character_is_refused_and_changes_nothing_test() -> Nil {
   use <- owned_test.run(120_000)
-  let stored = stored_with_tokens()
+  let stored = support.stored_with_tokens()
   // The first connection's login holds its epoch; the character then logs in a second time.
-  let #(_, state, rules) = logged_in(stored:)
+  let #(_, state, rules) = support.logged_in(stored:)
   let #(_, _) = account_store_support.loaded(stored:)
   let #(asking, outs) =
     support.requested(state:, rules:, seq: 1, path: 2, in_combat: False)
-  let assert Items(store.UnlockPath(..) as unlock) = the_ask(outs:)
+  let assert Items(store.UnlockPath(..) as unlock) = support.the_ask(outs:)
     as "the ask is a path unlock"
   // The ask names the test connection's account and character, so it is made the stored
   // character's own, under the epoch the first connection's login was told.

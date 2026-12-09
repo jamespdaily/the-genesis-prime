@@ -352,6 +352,16 @@ pub fn routing_table_test() -> Nil {
     as "0x06BD is not taken in character select: the connection logs it as unhandled"
   assert routing.route(AtWorld, OnItsOwn, 0x06BD) == Error(Nil)
     as "0x06BD is not taken outside 0x038C"
+  // The change of the active path: the same, with the unit's combat fact forwarded with it
+  // (opcode.0x6b2).
+  assert routing.route(AtWorld, InsideWorldMessage, 0x06B2)
+    == Ok(routing.PathChange)
+    as "0x06B2 is the path change row in the world"
+  assert routing.route(AtCharacterSelect, InsideWorldMessage, 0x06B2)
+    == Error(Nil)
+    as "0x06B2 is not taken in character select: the connection logs it as unhandled"
+  assert routing.route(AtWorld, OnItsOwn, 0x06B2) == Error(Nil)
+    as "0x06B2 is not taken outside 0x038C"
 }
 
 /// The owner of each message and the unit facts its rule reads, by where the
@@ -461,6 +471,9 @@ const owners = [
   #(InsideWorldMessage, 0x00B1, CharacterAfterUnit, [LifeFact]),
   // The unlock of a path, which reads the life for the combat flag.
   #(InsideWorldMessage, 0x06BD, CharacterAfterUnit, [LifeFact]),
+  // The change of the active path, which reads the life for the combat flag and the place for the
+  // path log of the zone the player stands in.
+  #(InsideWorldMessage, 0x06B2, CharacterAfterUnit, [LifeFact, PlaceFact]),
 ]
 
 pub fn routing_rows_name_their_owner_test() -> Nil {

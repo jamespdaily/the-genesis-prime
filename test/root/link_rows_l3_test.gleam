@@ -641,6 +641,7 @@ pub fn select_rows_3_test() -> Nil {
         rest_experience: 0,
         path_experience: character_support.no_path_experience,
         unlocked_paths: character_support.only_its_own_path(character: no_place),
+        path_changed_at: None,
         saved_at_unix_ms: world_entry_support.saved_at_entry(),
       ),
       tables:,

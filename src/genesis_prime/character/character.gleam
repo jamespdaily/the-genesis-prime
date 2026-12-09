@@ -89,6 +89,10 @@ pub type State {
     /// holds its own path: the store's mask at login and what its unlocks have saved since.
     /// The 0x6BC at entry shows it.
     unlocked_paths: Int,
+    /// The time of the character's last path change in Unix milliseconds, none for a character
+    /// that never changed its path: the store's time at login and what its changes have saved
+    /// since. The 0x6BC at entry shows the time since it, and the change's cooldown counts from it.
+    path_changed_at: Option(Int),
     quests: QuestLog,
     action_sets: limited_action_set.Saved,
     /// The crafting recipes the character has learned, TradeskillSchematic2 ids

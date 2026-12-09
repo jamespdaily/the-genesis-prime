@@ -8,6 +8,7 @@ import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/message as character_message
 import genesis_prime/character/quest/quest
 import genesis_prime/data/message/choose_resurrection.{ChooseResurrection}
+import genesis_prime/data/message/path_change_request.{PathChangeRequest}
 import genesis_prime/data/message/path_unlock_request.{PathUnlockRequest}
 import genesis_prime/data/message/quest_abandon.{QuestAbandon}
 import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
@@ -772,6 +773,39 @@ pub fn a_client_intent_the_character_decides_is_forwarded_with_the_facts_read_wh
     as "an unlock in a fight is forwarded with the combat flag set"
   assert after_unlock == in_a_fight
     as "forwarding the unlock changes nothing of the unit"
+  // The change of the active path takes the same hop, with the combat the unit read when it
+  // took the request (opcode.0x6b2); a combat that starts after that step is the next request's.
+  let change =
+    intent_character.PathChange(request: PathChangeRequest(
+      path: 1,
+      pays_to_skip_cooldown: 0,
+    ))
+  let #(after_change, change_outs) =
+    forward.forwarded(
+      entered: in_a_fight,
+      now: world_entry_support.now(),
+      seq: 11,
+      intent: change,
+    )
+  assert change_outs
+    == [
+      out.ToCharacter(character_message.Forwarded(
+        seq: 11,
+        intent: change,
+        facts: unit_facts.Facts(
+          units: dict.new(),
+          life: unit_facts.OwnLife(
+            dead: False,
+            in_combat: True,
+            saved_health: 736,
+          ),
+          place: entered.entered_at,
+        ),
+      )),
+    ]
+    as "a path change in a fight is forwarded with the combat flag set"
+  assert after_change == in_a_fight
+    as "forwarding the path change changes nothing of the unit"
   // The creature moves by a later news: what was forwarded keeps the place it was read at, and
   // the next intent reads the place the news gave.
   let #(_, read_first) =
