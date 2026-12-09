@@ -9,8 +9,9 @@ scripts/setup/oracle_venv.sh), for example `$GENESIS_ORACLE_PYTHON -I client_ora
 bits unread), "ACCEPTED with unread bits" (8 or more), or not_registered, no_reader, fault (the tool could not
 finish: an import with no stand-in, the instruction cap, a CPU error; a fault says nothing about the bytes).
 Exit 2: the exe is missing or not a PE, or one of the client's own initialisers faults.
-One machine is built per start (image, stand-ins, the table the client's two initialisers register) and restored
-for each check. The names and the JSON shape are this project's own guesses.
+One machine is built per start (image, five stand-ins: a TEB, three imports that return a fixed value, and the end of
+the stream's chain; the table the client's two initialisers register) and restored for each check. The names and the
+JSON shape are this project's own guesses.
 """
 
 import argparse
@@ -35,7 +36,11 @@ INSTRUCTION_CAP = 2_000_000  # this project's guess: no check of the 462 readers
 STACK, HEAP, DATA, SENTINEL, STUB, TEB = 0x10000000, 0x20000000, 0x30000000, 0x40000000, 0x50000000, 0x60000000
 REGIONS = ((STACK, 0x200000), (HEAP, 0x400000), (DATA, 0x400000), (SENTINEL, 0x1000), (STUB, 0x10000), (TEB, 0x1000))
 IMPORT_STUBS = STUB + 0x1000  # 16 bytes of stub address per import slot
-STAND_IN_IMPORTS = ("kernel32.dll!OutputDebugStringA",)  # stand-in 2: returns 0 (stand-in 1 is the TEB, 3 the chain node)
+# Stand-ins 2, 4 and 5, each import's fixed return value (1 is the TEB, 3 the chain node). The Tls pair is safe: on its
+# error paths AllocateMessageSpace (fact record 0x1403374e0) stores TlsGetValue's result and writes it back with the
+# second TlsSetValue, never reads TlsSetValue's, and only keeps the scope chain that ReportError (record 0x1401971e0)
+# reads, so 0 for "no report in progress" changes no verdict.
+STAND_IN_IMPORTS = {"kernel32.dll!OutputDebugStringA": 0, "kernel32.dll!TlsGetValue": 0, "kernel32.dll!TlsSetValue": 1}
 INITIALISERS = (0x14006C290, 0x1400A8190)  # the only callers of Register: 1,104 + 28 ids (fact record 0x1403309a0)
 NETWORK_GLOBAL, REGISTER = 0x140C65808, STUB + 0x100  # the initialisers read the network object here and call its slot 0
 OBJECT, VTABLE = DATA + 0x1000, DATA + 0x2000
@@ -90,7 +95,7 @@ class Machine:
             if name not in STAND_IN_IMPORTS:
                 raise Fault("the reader reached the import %s, which has no stand-in (it returns to 0x%x)"
                             % (name, machine.u64(machine.reg("RSP"))))
-            return 0
+            return STAND_IN_IMPORTS[name]
         return stub
 
     def read(self, address, size):

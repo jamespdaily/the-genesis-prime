@@ -245,7 +245,8 @@ print(json.dumps(pairs))
         self.assertEqual([pair for pair in pairs if pair[0] != pair[1]], [])
 
     def test_every_reader_of_the_table_runs_on_six_bodies_without_a_fault(self):
-        # the Map's fact 12: 462 readers x 6 bodies, 0 faults after the three stand-ins
+        # the Map's fact 12: 462 readers x 6 bodies, 0 faults after the five stand-ins (the Map counted three; the
+        # TlsGetValue and TlsSetValue pair on AllocateMessageSpace's error path made the other two)
         rows = table_rows()
         first = lowest_id_of_each_reader(rows)
         self.assertEqual(len(first), 462)
@@ -265,7 +266,7 @@ print(json.dumps({str(i): [oracle.check(i, bytes.fromhex(b)) for b in job["bodie
         self.assertEqual([r for r in results if r["result"] == "fault"], [])
         self.assertEqual({r["result"] for r in results} - {WHOLE, UNREAD, REFUSED}, set())
         by_id = {r["id"]: r for r in rows}
-        for special in (0x30101, 0x30201):  # the two readers that faulted before the stand-ins (the Map's fact 12)
+        for special in (0x30101, 0x30201):  # the two readers that faulted before the TEB, the log and the chain stand-ins
             with self.subTest(special=hex(special)):
                 self.assertTrue(by_id[special]["reader"])
                 self.assertEqual(len(answer[str(first[by_id[special]["reader"]])]), 6)
