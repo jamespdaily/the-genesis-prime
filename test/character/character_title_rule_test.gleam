@@ -113,12 +113,7 @@ pub fn a_grant_saves_then_sends_0x18a_when_the_store_answers_test() -> Nil {
     assert driver.system_lines(outs) == ["title 1 granted"]
       as "one System line says the title was granted"
     assert driver.logs(outs) == [] as "a grant that took logs nothing more"
-    assert !list.any(outs, fn(out) {
-      case out {
-        Ends(..) | Ask(..) -> True
-        _ -> False
-      }
-    })
+    assert !driver.asks_or_ends(outs)
       as "the connection goes on and nothing more is asked"
     assert State(..after, titles: [], asking: None)
       == State(..state, asking: None)
@@ -193,13 +188,7 @@ pub fn a_grant_saves_then_sends_0x18a_when_the_store_answers_test() -> Nil {
     as "nothing is sent on a duplicate grant, only the line"
   assert driver.system_lines(owned_outs) == ["title 1 is already held"]
     as "and the line says the title is held"
-  assert !list.any(owned_outs, fn(out) {
-    case out {
-      Ask(..) | Ends(..) -> True
-      _ -> False
-    }
-  })
-    as "the store is asked nothing"
+  assert !driver.asks_or_ends(owned_outs) as "the store is asked nothing"
   let revoked = State(..state, titles: [HeldTitle(title_id: 1, revoked: True)])
   let #(_, revoked_outs) = granted(state: revoked, rules:, title_id: 1)
   assert driver.system_lines(revoked_outs) == ["title 1 is already held"]
@@ -219,13 +208,7 @@ pub fn a_grant_saves_then_sends_0x18a_when_the_store_answers_test() -> Nil {
         as "one System line says why"
       assert driver.written_ids(refused_outs) == [frame_0x1c8]
         as "opcode.0x18a: nothing is sent but the line"
-      assert !list.any(refused_outs, fn(out) {
-        case out {
-          Ask(..) | Ends(..) -> True
-          _ -> False
-        }
-      })
-        as "the store is asked nothing"
+      assert !driver.asks_or_ends(refused_outs) as "the store is asked nothing"
     },
   )
 }
