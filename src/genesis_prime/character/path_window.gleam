@@ -129,14 +129,6 @@ pub fn decide(
   }
 }
 
-/// The 0x06BE of a refusal: `code` and the character's whole mask.
-pub fn refused_frame(
-  code code: Int,
-  unlocked_paths unlocked_paths: Int,
-) -> Frame {
-  result_frame(result: code, unlocked_paths:)
-}
-
 /// The frames of a saved unlock, in the order they are written: the new token total, then the
 /// new mask with result 0.
 pub fn saved_frames(unlock unlock: Unlock) -> List(Frame) {
@@ -149,7 +141,9 @@ pub fn saved_frames(unlock unlock: Unlock) -> List(Frame) {
   ]
 }
 
-fn result_frame(
+/// The 0x06BE of `result` and the character's mask: a refusal's code with the mask the
+/// character holds, or 0 with the new mask.
+pub fn result_frame(
   result result: Int,
   unlocked_paths unlocked_paths: Int,
 ) -> Frame {

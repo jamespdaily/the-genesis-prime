@@ -21,7 +21,7 @@ import connection/game_connection_dev_command_store_support as store_support
 import genesis_prime/character/account_currency
 import genesis_prime/character/character.{type State}
 import genesis_prime/character/character_ask
-import genesis_prime/character/character_rule.{type Out, type Rules, Ends}
+import genesis_prime/character/character_rule.{type Out, type Rules}
 import genesis_prime/character/world_entry
 import genesis_prime/data/message/account_currency_total.{AccountCurrencyTotal}
 import genesis_prime/data/message/player_path.{PlayerPath}
@@ -29,11 +29,11 @@ import genesis_prime/platform/store/store.{
   CharacterCreated, CharacterLoaded, CurrencySet, ForItems, Items, ItemsNotSaved,
   NewCharacter, PathExperience, PlaceSaved,
 }
-import gleam/list
 import platform/store/account_store_support.{type Stored, Stored}
 import support/character_rule_driver_support as driver
 import support/character_tables
 import support/path_unlock_support as support
+import support/tradeskill_learn_support as learning
 import tools/owned_test
 
 /// Four values that differ from each other, so an unlock that loses one or swaps two is seen.
@@ -133,15 +133,6 @@ fn the_ask(outs outs: List(Out)) -> store.Request {
   request
 }
 
-fn ends(outs outs: List(Out)) -> Bool {
-  list.any(outs, fn(out) {
-    case out {
-      Ends(..) -> True
-      _ -> False
-    }
-  })
-}
-
 pub fn an_unlocked_path_and_the_paid_total_are_loaded_by_the_next_login_and_sent_in_0x06bc_and_0x0966_test() -> Nil {
   use <- owned_test.run(120_000)
   let stored = stored_with_tokens()
@@ -155,7 +146,7 @@ pub fn an_unlocked_path_and_the_paid_total_are_loaded_by_the_next_login_and_sent
   assert answer == ForItems(CurrencySet(amount: 40))
     as "the store saves the unlock and the total after the cost 60"
   let #(_, outs) =
-    support.answered(
+    learning.answered(
       state: asking,
       rules:,
       outcome: character_ask.Answered(answer:),
@@ -213,12 +204,12 @@ pub fn a_path_unlock_that_committed_and_was_not_acknowledged_is_loaded_by_the_ne
     == ForItems(CurrencySet(amount: 40))
     as "the store ran the request and committed it"
   let #(kept, outs) =
-    support.answered(
+    learning.answered(
       state: asking,
       rules:,
       outcome: character_ask.NoAnswerInTime,
     )
-  assert ends(outs:) as "the connection ends: it never heard the answer"
+  assert driver.ends(outs:) as "the connection ends: it never heard the answer"
   assert support.settled(outs:) == []
     as "no 0x0967 and no 0x06BE for an unlock it was not told of"
   assert driver.link_frames(outs:) == [] as "nothing else is written"
@@ -257,12 +248,12 @@ pub fn a_path_unlock_after_another_login_of_the_character_is_refused_and_changes
   assert answer == ForItems(ItemsNotSaved)
     as "the store refuses a request made under an older login's epoch"
   let #(kept, outs) =
-    support.answered(
+    learning.answered(
       state: asking,
       rules:,
       outcome: character_ask.Answered(answer:),
     )
-  assert ends(outs:) as "the connection ends"
+  assert driver.ends(outs:) as "the connection ends"
   assert support.settled(outs:) == []
     as "no frame tells the client of an unlock"
   assert kept.unlocked_paths == 0b0001 as "the connection's mask is as it was"

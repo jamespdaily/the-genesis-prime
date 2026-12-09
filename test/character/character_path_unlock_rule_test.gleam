@@ -15,7 +15,7 @@
 import genesis_prime/character/account_currency
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask
-import genesis_prime/character/character_rule.{type Out, type Rules, Ask, Ends}
+import genesis_prime/character/character_rule.{type Out, type Rules, Ask}
 import genesis_prime/character/path_window.{Unlock}
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store
@@ -23,6 +23,7 @@ import gleam/list
 import gleam/option.{None}
 import support/character_rule_driver_support as driver
 import support/path_unlock_support as support
+import support/tradeskill_learn_support as learning
 import tools/owned_test
 
 /// A player holding the paths of `mask` and `tokens` Service Tokens.
@@ -49,7 +50,7 @@ fn answered(
   rules rules: Rules,
   answer answer: store.ItemsAnswer,
 ) -> #(State, List(Out)) {
-  support.answered(
+  learning.answered(
     state:,
     rules:,
     outcome: character_ask.Answered(answer: store.ForItems(answer:)),
@@ -198,13 +199,7 @@ fn an_unsaved_unlock_ends_the_connection_with_the_state_kept() -> Nil {
       let #(asking, _) =
         support.requested(state:, rules:, seq: 1, path: 3, in_combat: False)
       let #(after, outs) = answered(state: asking, rules:, answer:)
-      assert list.any(outs, fn(out) {
-        case out {
-          Ends(..) -> True
-          _ -> False
-        }
-      })
-        as { why <> ": the connection ends" }
+      assert driver.ends(outs:) as { why <> ": the connection ends" }
       assert support.settled(outs:) == []
         as { why <> ": no frame settles the intent" }
       assert written(outs:) == [] as { why <> ": nothing is written" }

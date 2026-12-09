@@ -3,7 +3,6 @@
 
 import character/world_entry_support
 import genesis_prime/character/character.{type State}
-import genesis_prime/character/character_ask
 import genesis_prime/character/character_rule.{type Out, type Rules, Ask, ToLink}
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/message as character_message
@@ -71,20 +70,6 @@ pub fn requested(
       intent: intent_character.PathUnlock(request: PathUnlockRequest(path:)),
       facts: facts(in_combat:),
     ),
-  )
-}
-
-/// The character rule's step on the store's outcome of its ask.
-pub fn answered(
-  state state: State,
-  rules rules: Rules,
-  outcome outcome: character_ask.Outcome,
-) -> #(State, List(Out)) {
-  character_rule.step(
-    state:,
-    rules:,
-    now: world_entry_support.now(),
-    message: character_message.Answered(outcome),
   )
 }
 

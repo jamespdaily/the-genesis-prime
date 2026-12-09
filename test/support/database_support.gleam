@@ -429,6 +429,18 @@ pub fn psql(
   )
 }
 
+/// What `query` prints on the database, trimmed.
+pub fn printed(
+  shared shared: Shared,
+  database database: String,
+  query query: String,
+) -> String {
+  let assert Ok(printed) =
+    psql(with: shared.settings, database:, arguments: ["-At", "-c", query])
+    as "the query ran"
+  string.trim(printed)
+}
+
 /// The environment that points a program at the Postgres server, as `psql` reads it.
 pub fn psql_environment(settings: Settings) -> List(#(String, String)) {
   let base = [

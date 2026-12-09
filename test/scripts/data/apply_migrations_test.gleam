@@ -95,22 +95,6 @@ pub fn applying_again_applies_nothing_and_records_nothing_twice_test() -> Nil {
   assert recorded(shared, database) == before
 }
 
-/// What `query` prints on the database, trimmed.
-fn printed_by(
-  shared shared: Shared,
-  database database: String,
-  query query: String,
-) -> String {
-  let assert Ok(printed) =
-    database_support.psql(with: shared.settings, database:, arguments: [
-      "-At",
-      "-c",
-      query,
-    ])
-    as "the query ran"
-  string.trim(printed)
-}
-
 pub fn a_file_that_fails_is_neither_applied_nor_recorded_test() -> Nil {
   use <- owned_test.run(60_000)
   let shared = database_support.shared()
@@ -129,7 +113,7 @@ pub fn a_file_that_fails_is_neither_applied_nor_recorded_test() -> Nil {
   assert list.map(recorded(shared, database), fn(row) { row.name })
     == ["0000_schema_migration"]
     as "the first file is applied and recorded, the failing one is not"
-  assert printed_by(
+  assert database_support.printed(
       shared:,
       database:,
       query: "select to_regclass('made_then_lost') is null",
@@ -152,7 +136,7 @@ pub fn migration_0014_refuses_a_database_that_is_not_utf8_and_leaves_it_at_0013_
     )
   assert string.contains(output, "migration 0014 needs a UTF8 database")
     as "the name check counts characters and matches letters as UTF-8, so the migration stops at its first statement"
-  assert printed_by(
+  assert database_support.printed(
       shared:,
       database:,
       query: "select max(name) from schema_migration",
@@ -182,14 +166,14 @@ pub fn a_file_that_succeeds_whose_record_fails_leaves_nothing_behind_test() -> N
   assert list.map(recorded(shared, database), fn(row) { row.name })
     == ["0000_schema_migration"]
     as "only the first file is recorded"
-  assert printed_by(
+  assert database_support.printed(
       shared:,
       database:,
       query: "select to_regclass('effect_left') is null",
     )
     == "t"
     as "the file's table was rolled back with its failed record"
-  assert printed_by(
+  assert database_support.printed(
       shared:,
       database:,
       query: "select count(*) from pg_constraint where conname = 'no_such_record'",
@@ -211,7 +195,7 @@ pub fn only_the_files_directly_in_the_folder_are_applied_test() -> Nil {
   assert list.map(recorded(shared, database), fn(row) { row.name })
     == ["0000_schema_migration", "0001_real"]
     as "the server reads the folder one level deep, and so does the script"
-  assert printed_by(
+  assert database_support.printed(
       shared:,
       database:,
       query: "select to_regclass('in_a_subfolder') is null",
@@ -250,7 +234,7 @@ pub fn a_file_that_would_end_the_transaction_or_run_concurrently_is_refused_befo
         || string.contains(output, "0002_refused.sql uses")
         as { "the script names the file it refused for " <> row.0 }
       assert string.contains(output, "one transaction") as "and says why"
-      assert printed_by(
+      assert database_support.printed(
           shared:,
           database:,
           query: "select to_regclass('schema_migration') is null",
@@ -273,7 +257,8 @@ pub fn a_comment_or_a_function_body_is_no_statement_that_ends_the_transaction_te
       ),
     ])
     as "the script applied a file whose comment and function body hold the words"
-  assert printed_by(shared:, database:, query: "select one()") == "1"
+  assert database_support.printed(shared:, database:, query: "select one()")
+    == "1"
 }
 
 pub fn a_file_whose_name_is_not_letters_digits_and_underscores_is_refused_test() -> Nil {

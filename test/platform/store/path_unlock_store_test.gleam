@@ -39,6 +39,7 @@ import support/already_there
 import support/character_support
 import support/database_support
 import support/event_wait
+import support/table_lock_support
 import tools/open_wait
 import tools/owned_test
 
@@ -334,6 +335,8 @@ fn unlock_request(
   ))
 }
 
+/// The account holds `amount` of the account currency `kind`, made by the statement a turn-in
+/// adds with (add_account_currency.sql), which makes the row when the account has none.
 fn insert_total(
   store store: Store,
   account account: Int,
@@ -341,13 +344,7 @@ fn insert_total(
   amount amount: Int,
 ) -> Nil {
   let assert Ok(_) =
-    pog.query(
-      "insert into account_currency (account_id, account_currency_type_id, amount) values ($1, $2, $3)",
-    )
-    |> pog.parameter(pog.int(account))
-    |> pog.parameter(pog.int(kind))
-    |> pog.parameter(pog.int(amount))
-    |> pog.execute(store.pool)
+    sql.add_account_currency(store.pool, account, [kind], [amount])
     as "the total was inserted"
   Nil
 }
@@ -488,42 +485,6 @@ fn character_id_of(scene: Scene) -> CharacterId {
   first.id
 }
 
-/// A transaction of another connection that has run `work` and holds what it took until
-/// `commit`.
-type Open {
-  Open(release: Subject(Nil), committed: Subject(Nil))
-}
-
-fn hold_open(store store: Store, work work: fn(pog.Connection) -> Nil) -> Open {
-  let held = process.new_subject()
-  let committed = process.new_subject()
-  let _holder =
-    process.spawn(fn() {
-      let release = process.new_subject()
-      let assert Ok(Nil) =
-        pog.transaction(store.pool, fn(connection) {
-          work(connection)
-          process.send(held, release)
-          let Nil =
-            open_wait.received(
-              from: release,
-              what: "the test to commit the other change",
-            )
-          Ok(Nil)
-        })
-        as "the other session's transaction ran"
-      process.send(committed, Nil)
-    })
-  let release =
-    open_wait.received(from: held, what: "the other session holds its rows")
-  Open(release:, committed:)
-}
-
-fn commit(open: Open) -> Nil {
-  process.send(open.release, Nil)
-  open_wait.received(from: open.committed, what: "the other session committed")
-}
-
 /// Starts a request of the store and gives the subject its answer comes on.
 fn start(
   scene scene: Scene,
@@ -586,7 +547,11 @@ fn two_characters_of_one_account_with_tokens_for_one() -> Nil {
   // and the other re-reads the new total and finds no row.
   let scene = scene(paths: [0, 1], tokens: fee)
   let assert [first, second] = scene.characters as "two characters"
-  let open = hold_open(store: scene.store, work: lock_the_token_row(scene))
+  let open =
+    table_lock_support.hold_open(
+      pool: scene.store.pool,
+      work: lock_the_token_row(scene),
+    )
   let first_replies =
     start(
       scene:,
@@ -598,7 +563,7 @@ fn two_characters_of_one_account_with_tokens_for_one() -> Nil {
       request: unlocking(scene:, character: second, path: 3, held: fee),
     )
   await_waiting(scene:, count: 2)
-  commit(open)
+  table_lock_support.release_lock(open)
   let first_answer = answered(first_replies)
   let second_answer = answered(second_replies)
   let set = ForItems(CurrencySet(amount: 0))
@@ -627,7 +592,7 @@ fn an_unlock_racing_a_turn_in_add() -> Nil {
   let assert [character] = scene.characters as "one character"
   let AccountId(account_number) = scene.account
   let open =
-    hold_open(store: scene.store, work: fn(connection) {
+    table_lock_support.hold_open(pool: scene.store.pool, work: fn(connection) {
       let assert Ok(_) =
         sql.add_account_currency(connection, account_number, [token_type], [10])
         as "the turn-in's add was written"
@@ -636,7 +601,7 @@ fn an_unlock_racing_a_turn_in_add() -> Nil {
   let replies =
     start(scene:, request: unlocking(scene:, character:, path: 2, held: 100))
   await_waiting(scene:, count: 1)
-  commit(open)
+  table_lock_support.release_lock(open)
   assert answered(replies) == ForItems(ItemsNotSaved)
     as "the unlock that read 100 finds the row changed"
   assert masks_and_tokens(scene:) == #([1], Some(110))
@@ -651,7 +616,7 @@ fn an_old_login_racing_the_new_epoch() -> Nil {
   let assert [character] = scene.characters as "one character"
   let AccountId(account_number) = scene.account
   let open =
-    hold_open(store: scene.store, work: fn(connection) {
+    table_lock_support.hold_open(pool: scene.store.pool, work: fn(connection) {
       let assert Ok(_) =
         sql.load_character(
           connection,
@@ -664,7 +629,7 @@ fn an_old_login_racing_the_new_epoch() -> Nil {
   let replies =
     start(scene:, request: unlocking(scene:, character:, path: 2, held: 100))
   await_waiting(scene:, count: 1)
-  commit(open)
+  table_lock_support.release_lock(open)
   assert answered(replies) == ForItems(ItemsNotSaved)
     as "the old login's request finds a newer epoch"
   assert masks_and_tokens(scene:) == #([1], Some(100)) as "nothing changed"
@@ -678,11 +643,15 @@ fn a_replay_after_the_commit() -> Nil {
   let scene = scene(paths: [0], tokens: 100)
   let assert [character] = scene.characters as "one character"
   let request = unlocking(scene:, character:, path: 2, held: 100)
-  let open = hold_open(store: scene.store, work: lock_the_token_row(scene))
+  let open =
+    table_lock_support.hold_open(
+      pool: scene.store.pool,
+      work: lock_the_token_row(scene),
+    )
   let first_replies = start(scene:, request:)
   let second_replies = start(scene:, request:)
   await_waiting(scene:, count: 2)
-  commit(open)
+  table_lock_support.release_lock(open)
   let answers = [answered(first_replies), answered(second_replies)]
   assert list.contains(answers, ForItems(CurrencySet(amount: 40)))
     && list.contains(answers, ForItems(ItemsNotSaved))
@@ -783,7 +752,7 @@ pub fn a_migration_over_existing_characters_gives_each_the_mask_of_its_own_path_
   let assert Ok(_) =
     database_support.migrate_over(shared:, database:, extra: before)
     as "the migrations before 0077 applied"
-  assert printed(
+  assert database_support.printed(
       shared:,
       database:,
       query: "select count(*) from information_schema.columns where table_name = 'character' and column_name = 'unlocked_paths'",
@@ -803,21 +772,21 @@ pub fn a_migration_over_existing_characters_gives_each_the_mask_of_its_own_path_
   let assert Ok(_) =
     database_support.migrate_over(shared:, database:, extra: [migration])
     as "migration 0077 applied over the characters"
-  assert printed(
+  assert database_support.printed(
       shared:,
       database:,
       query: "select string_agg(path || ':' || unlocked_paths, ' ' order by path) from character",
     )
     == "0:1 1:2 2:4 3:8"
     as "each character holds the bit of its own path"
-  assert printed(
+  assert database_support.printed(
       shared:,
       database:,
       query: "select is_nullable from information_schema.columns where table_name = 'character' and column_name = 'unlocked_paths'",
     )
     == "NO"
     as "the column is not null once the rows are filled"
-  assert printed(
+  assert database_support.printed(
       shared:,
       database:,
       query: "select string_agg(conname, ' ' order by conname) from pg_constraint where conrelid = 'character'::regclass and contype = 'c' and conname like 'character_unlocked_paths%'",
@@ -839,19 +808,4 @@ fn migration_files() -> List(#(String, String)) {
       as "a migration file"
     #(name, text)
   })
-}
-
-fn printed(
-  shared shared: database_support.Shared,
-  database database: String,
-  query query: String,
-) -> String {
-  let assert Ok(printed) =
-    database_support.psql(with: shared.settings, database:, arguments: [
-      "-At",
-      "-c",
-      query,
-    ])
-    as "the query ran"
-  string.trim(printed)
 }

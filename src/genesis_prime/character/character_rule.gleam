@@ -3717,7 +3717,10 @@ fn path_unlock_decided(
         seq:,
         before: [],
         frames: [
-          path_window.refused_frame(code:, unlocked_paths: state.unlocked_paths),
+          path_window.result_frame(
+            result: code,
+            unlocked_paths: state.unlocked_paths,
+          ),
         ],
         told: quiet,
         copied: [],
