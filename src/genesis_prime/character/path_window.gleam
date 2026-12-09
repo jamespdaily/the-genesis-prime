@@ -397,5 +397,5 @@ pub fn change_saved_frames(
 
 /// The name of a path change in a log line or a refusal: the change to the path it saves.
 pub fn change_named(change change: Change) -> String {
-  "the path change to path " <> int.to_string(change.path_after)
+  "the path change to the path " <> int.to_string(change.path_after)
 }

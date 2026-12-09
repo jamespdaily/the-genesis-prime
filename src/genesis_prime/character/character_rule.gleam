@@ -36,6 +36,11 @@
 ////        a refusal ─▶ Settled(one 0x06BE); allowed ─▶ Ask(Unlocking) (one store request: the mask
 ////        and the token debit); its answer: CurrencySet ─▶ Settled(0x0967, 0x06BE(0, new mask));
 ////        ItemsNotSaved and SaveRefused ─▶ Ends, the state kept
+////   Forwarded(seq, PathChange, facts) ─▶ path_window.decide_change: a path above 3 ─▶ a log line,
+////        no frame; a refusal ─▶ Settled(one 0x06B3 with the code); allowed ─▶ Ask(Changing) (one
+////        store request: the path, the time and, when the cooldown runs, the token debit); its
+////        answer: CurrencySet or ItemsSaved ─▶ Settled(0x06B3(0), 0x0967 when paid, 0x06BC, the
+////        path log of the zone); ItemsNotSaved and SaveRefused ─▶ Ends, the state kept
 ////   Learn(from, schematic) ─▶ Ask(Learning) when the table has the recipe and the set lacks it;
 ////        its answer: Added or AlreadyStored ─▶ the set, one 0x085F and Copy(Items); NotHeld and
 ////        SchematicRefused ─▶ a log line (genesis_prime/character/tradeskill/schematic_book)
@@ -145,6 +150,7 @@ import genesis_prime/data/message/character_info_request
 import genesis_prime/data/message/disconnect_reason.{
   type DisconnectReason, LostUserServer,
 }
+import genesis_prime/data/message/path_change_request
 import genesis_prime/data/message/quest_turn_in as quest_turn_in_message
 import genesis_prime/data/message/recall_action.{type RecallAction}
 import genesis_prime/data/message/schematic_learned
@@ -187,6 +193,7 @@ import genesis_prime/shared/item/loadout.{type Loadout}
 import genesis_prime/shared/item/reward_property
 import genesis_prime/shared/player/achievement_book
 import genesis_prime/shared/player/after_save
+import genesis_prime/shared/player/path_log
 import genesis_prime/shared/player/place_save
 import genesis_prime/shared/player/top_zone
 import genesis_prime/shared/quest/objective_event
@@ -899,8 +906,8 @@ fn read_store(
       tradeskill_answered(state:, changes:, seq:, answer:)
     character_ask.ReadUnlocking(unlock:, seq:, answer:) ->
       unlock_answered(state:, unlock:, seq:, answer:)
-    character_ask.ReadChanging(..) ->
-      panic as "the path change's answer is not read"
+    character_ask.ReadChanging(change:, seq:, place:, answer:) ->
+      change_answered(state:, rules:, change:, seq:, place:, answer:)
     character_ask.ReadSavingAchievements(changes:, answer:) ->
       achievements_answered(state:, changes:, answer:)
     character_ask.ReadBinding(bind_point_id:, answer:) ->
@@ -1438,7 +1445,8 @@ fn forwarded(
       panic as "the friendship request is the character's own and is not forwarded by the unit"
     intent_character.PathUnlock(request:) ->
       path_unlock_asked(state:, rules:, seq:, facts:, path: request.path)
-    intent_character.PathChange(..) -> panic as "the path change is not built"
+    intent_character.PathChange(request:) ->
+      path_change_asked(state:, rules:, now:, seq:, facts:, request:)
   }
 }
 
@@ -3696,7 +3704,9 @@ fn path_unlock_asked(
     Error(Nil) -> #(state, [
       Ends(
         level: LogError,
-        text: "the path unlock's cost, GameFormula row 2365, is missing from the tables",
+        text: "the path unlock's cost, GameFormula row "
+          <> int.to_string(path_window.cost_formula)
+          <> ", is missing from the tables",
       ),
     ])
     Ok(cost) ->
@@ -3826,6 +3836,185 @@ fn unlock_answered(
       Ends(
         level: LogError,
         text: named <> ": the answer is none a path unlock asked for",
+      ),
+    ])
+  }
+}
+
+/// The client's 0x06B2 for a path, decided by `path_window.decide_change` against the combat
+/// fact the unit forwarded with it, the character's path, mask, time of its last change and
+/// Service Token total, at the rule's time. A path the client never asks for is logged and
+/// answered with nothing, a refusal is one 0x06B3 with the code, and an allowed change asks the
+/// store to write the path and the time (and the fee, when one is paid) together, the intent
+/// staying unsettled until the answer.
+fn path_change_asked(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  seq seq: Int,
+  facts facts: unit_facts.Facts,
+  request request: path_change_request.PathChangeRequest,
+) -> #(State, List(Out)) {
+  case path_window.change_terms(tables: rules.tables) {
+    Error(Nil) -> #(state, [
+      Ends(
+        level: LogError,
+        text: "the path change's terms, GameFormula row 2366, are missing from the tables",
+      ),
+    ])
+    Ok(terms) ->
+      path_change_decided(
+        state:,
+        rules:,
+        seq:,
+        place: facts.place,
+        decision: path_window.decide_change(
+          terms:,
+          path: request.path,
+          pays_to_skip_cooldown: request.pays_to_skip_cooldown != 0,
+          in_combat: facts.life.in_combat,
+          current_path: state.loaded.path,
+          unlocked_paths: state.unlocked_paths,
+          changed_at: state.path_changed_at,
+          tokens: account_currency.held(
+            account_currencies: state.account_currencies,
+            account_currency_type_id: path_window.service_token_type,
+          ),
+          now: step.unix_milliseconds(now:),
+        ),
+      )
+  }
+}
+
+/// The outs of the decision on a path change.
+fn path_change_decided(
+  state state: State,
+  rules rules: Rules,
+  seq seq: Int,
+  place place: start_place.Place,
+  decision decision: path_window.ChangeDecision,
+) -> #(State, List(Out)) {
+  case decision {
+    path_window.ChangeIgnored(text:) ->
+      intent_settled(
+        state:,
+        seq:,
+        before: [Log(level: LogWarning, text:)],
+        frames: [],
+        told: quiet,
+        copied: [],
+      )
+    path_window.ChangeRefused(code:) ->
+      intent_settled(
+        state:,
+        seq:,
+        before: [],
+        frames: [path_window.change_result_frame(result: code)],
+        told: quiet,
+        copied: [],
+      )
+    path_window.ChangeAsks(change:) ->
+      asks_store(
+        state:,
+        request: store.Items(store.ChangePath(
+          account_id: rules.account_id,
+          character_id: state.character_id,
+          session_epoch: state.saves.session_epoch,
+          held_path: change.held_path,
+          path_after: change.path_after,
+          unlocked_paths: change.unlocked_paths,
+          held_changed_at: change.held_changed_at,
+          changed_at_after: change.changed_at_after,
+          account_currency_type_id: path_window.service_token_type,
+          fee: change.fee,
+          held: change.held,
+          after: change.after,
+        )),
+        kind: character_ask.Changing(change:, seq:, place:),
+      )
+  }
+}
+
+/// The store answered a path change. `CurrencySet` is the total the account holds after a paid
+/// change's debit and `ItemsSaved` a free change's write: the character's path, the time of its
+/// change and (when paid) the snapshot take it, and the intent settles with 0x06B3, the new
+/// total when a fee was paid, 0x06BC with the new path, and the path log of the zone the
+/// character stands in, as at the world entry. A request that found the login or the held state
+/// changed, or that the database refused, ends the connection with the path, the time and the
+/// tokens kept, because the client holds what the character held when it asked and no frame
+/// repairs it.
+fn change_answered(
+  state state: State,
+  rules rules: Rules,
+  change change: path_window.Change,
+  seq seq: Int,
+  place place: start_place.Place,
+  answer answer: store.ItemsAnswer,
+) -> #(State, List(Out)) {
+  let named = path_window.change_named(change:)
+  let saved = fn(change: path_window.Change, account_currencies) {
+    intent_settled(
+      state: State(
+        ..state,
+        loaded: store.Character(..state.loaded, path: change.path_after),
+        path_changed_at: Some(change.changed_at_after),
+        account_currencies:,
+      ),
+      seq:,
+      before: [],
+      frames: path_window.change_saved_frames(
+        change:,
+        experience: state.path_experience,
+        path_log: path_log.frames(paths: path_log.entry(
+          tables: rules.tables,
+          path: change.path_after,
+          world_id: start_place.world_id(place),
+          world_zone_id: start_place.world_zone_id(place),
+          faction: state.loaded.faction_id,
+          held: set.new(),
+        )),
+      ),
+      told: quiet,
+      copied: [],
+    )
+  }
+  case answer {
+    store.CurrencySet(amount:) ->
+      saved(
+        path_window.Change(..change, after: amount),
+        account_currency.saved(
+          account_currencies: state.account_currencies,
+          totals: [
+            store.HeldAccountCurrency(
+              account_currency_type_id: path_window.service_token_type,
+              amount:,
+            ),
+          ],
+        ),
+      )
+    store.ItemsSaved -> saved(change, state.account_currencies)
+    store.ItemsNotSaved -> #(state, [
+      Ends(
+        level: LogWarning,
+        text: named
+          <> ": a later login holds the character, or the path, the time or the tokens are not as the server held them",
+      ),
+    ])
+    store.SaveRefused(constraint:) -> #(state, [
+      Ends(
+        level: LogError,
+        text: named
+          <> ": the store refused the change by the constraint "
+          <> constraint,
+      ),
+    ])
+    store.ItemMade(..)
+    | store.Bought(..)
+    | store.Sold(..)
+    | store.TurnedIn(..) -> #(state, [
+      Ends(
+        level: LogError,
+        text: named <> ": the answer is none a path change asked for",
       ),
     ])
   }

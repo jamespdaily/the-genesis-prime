@@ -286,7 +286,9 @@ fn a_paid_change_asks_then_writes_the_frames_in_order() -> Nil {
   assert unlock_support.settled(outs:) == []
     as "nothing settles the intent before the answer"
   assert written(outs:) == [] as "nothing is written before the answer"
-  assert_unchanged(after: asking, before: asking, why: "before the answer")
+  assert asking.unlocked_paths == state.unlocked_paths
+    as "the mask is as it was before the answer"
+  assert asking.asking != None as "the ask is pending until the answer"
   assert asking.loaded.path == 3 as "the path changes only at the answer"
   assert asking.path_changed_at == Some(entry - 1_000_000)
     as "the time changes only at the answer"

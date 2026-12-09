@@ -9,7 +9,7 @@
 //// the frame inside 0x038C                    ─▶ route(stage, InsideWorldMessage, id)
 ////                                                 ─▶ Movement, Camp, Chat, Cast,
 ////                                                    Activation, Binding, Recall, Shortcut, UnitActivation, ItemUse, Life, Innate, LevelUp, Dash, DashPress, Sprint, LimitedActionSet, Interaction, Quest,
-////                                                    QuestTurnIn, Inventory, VendorPurchase, VendorBuyback, VendorSale, VendorSellJunk, TradeskillLearn, Info, Friendship, PathUnlock or Dropped
+////                                                    QuestTurnIn, Inventory, VendorPurchase, VendorBuyback, VendorSale, VendorSellJunk, TradeskillLearn, Info, Friendship, PathUnlock, PathChange or Dropped
 //// a message with no row, or one not taken at the stage ─▶ Error(Nil): the rule logs it as unhandled
 //// ```
 ////
@@ -77,6 +77,7 @@ import genesis_prime/data/message/move_speed_setting
 import genesis_prime/data/message/network_report
 import genesis_prime/data/message/own_auctions_request
 import genesis_prime/data/message/own_commodity_orders_request
+import genesis_prime/data/message/path_change_request
 import genesis_prime/data/message/path_unlock_request
 import genesis_prime/data/message/play_character
 import genesis_prime/data/message/player_movement
@@ -495,6 +496,14 @@ const table = [
     PathUnlock,
     CharacterAfterUnit,
     [LifeFact],
+    [AtWorld],
+  ),
+  Row(
+    path_change_request.message_id,
+    InsideWorldMessage,
+    PathChange,
+    CharacterAfterUnit,
+    [LifeFact, PlaceFact],
     [AtWorld],
   ),
   Row(
