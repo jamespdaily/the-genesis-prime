@@ -5,6 +5,7 @@
 
 import bots/game_client
 import bots/quest_bot
+import bots/silence.{type Silence}
 import genesis_prime/platform/socket/frame.{type Frame}
 import gleam/bool
 import gleam/int
@@ -98,6 +99,7 @@ pub fn presses_until_the_target_dies(
   target target: Int,
   cast_id cast_id: Int,
   seen seen: List(Frame),
+  silence silence: Silence,
 ) -> Result(#(List(Frame), BitArray), Refused) {
   presses_at_most(
     ability:,
@@ -111,6 +113,7 @@ pub fn presses_until_the_target_dies(
     cast_id:,
     seen:,
     presses: 1000,
+    silence:,
   )
 }
 
@@ -192,7 +195,9 @@ pub fn presses_at_most(
   cast_id cast_id: Int,
   seen seen: List(Frame),
   presses presses: Int,
+  silence silence: Silence,
 ) -> Result(#(List(Frame), BitArray), Refused) {
+  let _ = silence
   aim(seen)
   game_client.press_ability(
     game:,
@@ -249,6 +254,7 @@ pub fn presses_at_most(
         cast_id: cast_id + 1,
         seen: list.append(seen, later),
         presses: presses - 1,
+        silence:,
       )
     }
   }

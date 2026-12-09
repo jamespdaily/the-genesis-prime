@@ -7,6 +7,7 @@
 import bots/fight_bot
 import bots/game_client
 import bots/item_bot
+import bots/silence
 import bots/socket_read
 import data/world/terrain_support
 import genesis_prime
@@ -1059,6 +1060,7 @@ pub fn kills_the_target_at_slot_0(
       target: target.unit_id,
       cast_id: 1,
       seen: [],
+      silence: silence.Final,
     )
   killed
 }
