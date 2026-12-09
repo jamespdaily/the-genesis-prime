@@ -9,6 +9,12 @@
 //// - **The player's level is no copy of its own:** the unit's stat 10 holds it, and
 ////   `LevelKind` only numbers the changes. The player's race and faction never change in a
 ////   play and are made into the unit at its start.
+//// - **`PathKind` carries the player's path** (Prerequisite type 52, which gates spells and
+////   creatures' visibility): the unit reads it for the spell gate (`prerequisite_player.of`) and
+////   for the hidden set (`visibility_check.checked`). It is a kind of its own, held in
+////   `Copies.path`, because the path changes in a play (the path window) while `Identity` is
+////   constant, and the unit writes no frame for it: the client was told in the character's own
+////   frames.
 //// - **`QuestsKind` carries the quest view and the spell buttons the client holds** (7a2): what
 ////   the unit reads of the log (`state.quests_of`, the departures a use opens) and the spells a
 ////   press may cast for an open objective (`cast.shortcut`).
@@ -36,6 +42,7 @@ pub type Kind {
   QuestsKind
   ItemsKind
   GearKind
+  PathKind
 }
 
 /// What one copy holds.
@@ -52,6 +59,10 @@ pub type Change {
   /// What the worn items give, whole: the unit writes the look and the properties that follow
   /// it, then the standing spells.
   GearChanged(gear: Gear)
+  /// The player's path (0 to 3: Soldier, Settler, Scientist, Explorer) after a change in the
+  /// path window, whole: the unit holds it and writes nothing; the character has written the
+  /// client's frames of the change.
+  PathChanged(path: Int)
   /// The player reached `level`: the unit sets stat 10 and its properties, writes 0x938, then
   /// `after_stat` (the points 0x169, the abilities 0x111 and 0x1a0, and the frames the kill that
   /// rose the level made for its objectives, which must follow 0x938: part 0 row C), tells its
@@ -87,7 +98,14 @@ pub type Quests {
 /// unit is made with the character's, so a copy sent to a unit that left leaves no barrier
 /// waiting on the next one.
 pub type Revisions {
-  Revisions(bars: Int, level: Int, quests: Int, items: Int, gear: Int)
+  Revisions(
+    bars: Int,
+    level: Int,
+    quests: Int,
+    items: Int,
+    gear: Int,
+    path: Int,
+  )
 }
 
 /// The revision held or sent of `kind`.
@@ -98,6 +116,7 @@ pub fn revision_of(revisions revisions: Revisions, kind kind: Kind) -> Int {
     QuestsKind -> revisions.quests
     ItemsKind -> revisions.items
     GearKind -> revisions.gear
+    PathKind -> revisions.path
   }
 }
 
@@ -113,6 +132,7 @@ pub fn with_revision(
     QuestsKind -> Revisions(..revisions, quests: revision)
     ItemsKind -> Revisions(..revisions, items: revision)
     GearKind -> Revisions(..revisions, gear: revision)
+    PathKind -> Revisions(..revisions, path: revision)
   }
 }
 
@@ -124,5 +144,6 @@ pub fn kind_of(change change: Change) -> Kind {
     QuestsChanged(..) -> QuestsKind
     ItemsChanged(..) -> ItemsKind
     GearChanged(..) -> GearKind
+    PathChanged(..) -> PathKind
   }
 }

@@ -34,7 +34,7 @@
 import genesis_prime/character/chat/chat
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/shared/unit/copy.{
-  type Kind, type Revisions, BarsKind, GearKind, ItemsKind, LevelKind,
+  type Kind, type Revisions, BarsKind, GearKind, ItemsKind, LevelKind, PathKind,
   QuestsKind,
 }
 import gleam/list
@@ -97,7 +97,8 @@ pub fn sent(barrier barrier: Barrier, kind kind: Kind) -> #(Barrier, Int) {
   let sent = copy.with_revision(barrier.sent, kind, revision)
   let level_wait = case kind {
     LevelKind -> Some(revision)
-    BarsKind | QuestsKind | ItemsKind | GearKind -> barrier.level_wait
+    BarsKind | QuestsKind | ItemsKind | GearKind | PathKind ->
+      barrier.level_wait
   }
   #(Barrier(..barrier, sent:, level_wait:), revision)
 }

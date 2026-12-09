@@ -66,7 +66,6 @@ pub fn a_start_built_at_the_join_holds_each_field_the_rows_and_tables_give_test(
       class_id: character.class_id,
       faction_id: character.faction_id,
       gender: character.gender,
-      path: character.path,
     )
     as "the identity is the character row's"
   assert start.arrival == ArrivesFromPlay
@@ -85,8 +84,9 @@ pub fn a_start_built_at_the_join_holds_each_field_the_rows_and_tables_give_test(
   assert start.items == items as "the items are the rows'"
   assert start.gear == gear.of_items(tables:, items:, level: character.level)
     as "the gear is what the worn items give"
+  assert start.path == character.path as "the path is the character row's"
   assert start.revisions
-    == copy.Revisions(bars: 0, level: 0, quests: 0, items: 0, gear: 0)
+    == copy.Revisions(bars: 0, level: 0, quests: 0, items: 0, gear: 0, path: 0)
     as "a play starts every revision at 0"
   assert #(
       start.move_seq,

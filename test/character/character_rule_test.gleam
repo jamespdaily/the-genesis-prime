@@ -123,7 +123,7 @@ pub fn a_copy_is_applied_only_above_the_held_revision_for_each_copy_kind_test() 
   // The held revisions of the five kinds, the copy's revision and change, then what the unit
   // holds after: Ok(copies) when applied, Error(held revision of the kind) when not.
   let held_at = fn(bars, level, quests, items, gear) {
-    Revisions(bars:, level:, quests:, items:, gear:)
+    Revisions(bars:, level:, quests:, items:, gear:, path: 0)
   }
   let rows = [
     #(
@@ -271,6 +271,7 @@ pub fn a_copy_of_any_kind_is_applied_over_unconfirmed_spends_and_keeps_them_test
         quests: 0,
         items: 0,
         gear: 0,
+        path: 0,
       )),
       unconfirmed: [spend],
     )
@@ -314,6 +315,7 @@ fn a_unit_holding(revisions revisions: Revisions) -> Copies {
     quests: no_quests(),
     items: [],
     gear: no_gear(),
+    path: 0,
     revisions:,
     unconfirmed: [],
     answered: 0,
@@ -350,6 +352,7 @@ fn fresh() -> Barrier {
     quests: 0,
     items: 0,
     gear: 0,
+    path: 0,
   ))
 }
 
@@ -436,7 +439,14 @@ pub fn a_client_intent_is_settled_only_after_the_unit_applied_each_copy_it_chang
       "the Copy went to the unit that left, then the new unit: its start ends the wait, and the answer the copy carried is written first (review L1)",
       [
         Decide(1, [bars_1], [frame(0x1)]),
-        Reattach(Revisions(bars: 1, level: 0, quests: 0, items: 0, gear: 0)),
+        Reattach(Revisions(
+          bars: 1,
+          level: 0,
+          quests: 0,
+          items: 0,
+          gear: 0,
+          path: 0,
+        )),
       ],
       [
         nothing,
@@ -446,7 +456,14 @@ pub fn a_client_intent_is_settled_only_after_the_unit_applied_each_copy_it_chang
     #(
       "the new unit first, the old unit's late Applied after: nothing waits, nothing is released",
       [
-        Reattach(Revisions(bars: 1, level: 0, quests: 0, items: 0, gear: 0)),
+        Reattach(Revisions(
+          bars: 1,
+          level: 0,
+          quests: 0,
+          items: 0,
+          gear: 0,
+          path: 0,
+        )),
         Apply(BarsKind, 1),
       ],
       [nothing, nothing],
@@ -487,7 +504,14 @@ pub fn a_client_intent_is_settled_only_after_the_unit_applied_each_copy_it_chang
       "the Copy of the items went to the unit that left, then the new unit: its start ends both waits, and the 0x569 the items copy carried is written first",
       [
         Decide(1, [items_1, gear_1], [frame(0x1)]),
-        Reattach(Revisions(bars: 0, level: 0, quests: 0, items: 1, gear: 1)),
+        Reattach(Revisions(
+          bars: 0,
+          level: 0,
+          quests: 0,
+          items: 1,
+          gear: 1,
+          path: 0,
+        )),
       ],
       [
         nothing,
@@ -507,7 +531,8 @@ pub fn a_client_intent_is_settled_only_after_the_unit_applied_each_copy_it_chang
     barrier.sent(barrier: sent, kind: ItemsKind)
   assert #(items_revision, gear_revision, next_items_revision) == #(1, 1, 2)
     as "each kind's revision is counted from its own"
-  assert sent.sent == Revisions(bars: 0, level: 0, quests: 0, items: 2, gear: 1)
+  assert sent.sent
+    == Revisions(bars: 0, level: 0, quests: 0, items: 2, gear: 1, path: 0)
     as "the other kinds' revisions do not move"
   assert sent.level_wait == None
     as "an item or gear copy holds none of the character's frames"

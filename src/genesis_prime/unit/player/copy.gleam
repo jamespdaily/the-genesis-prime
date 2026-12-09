@@ -15,6 +15,8 @@
 //// Copy(revision, GearChanged(gear), before)
 ////   ─▶ the look 0x933 and its news, the properties 0x93a and theirs, a warning for each worn item
 ////      newly read as giving nothing, then the standing spells the worn items start or end (`standing`)
+//// Copy(revision, PathChanged(path), before)
+////   ─▶ `before` only (the path's own frames are the character's): `copies` holds the path
 //// ```
 ////
 //// - **The standing spells follow the unit's frames**: a copy that changes them says so
@@ -37,7 +39,7 @@ import genesis_prime/shared/item/item_charge
 import genesis_prime/shared/spell/class_resource
 import genesis_prime/shared/unit/copy.{
   type Bars, type Change, BarsChanged, GearChanged, ItemsChanged, LevelChanged,
-  QuestsChanged,
+  PathChanged, QuestsChanged,
 }
 import genesis_prime/shared/unit/player_unit
 import genesis_prime/shared/unit/unit_fields
@@ -123,6 +125,12 @@ pub fn applied(
           ))
         GearChanged(gear:) ->
           geared(entered:, held:, rules:, now:, gear:, written:)
+        // The unit writes nothing for the path: `copies` holds it, and what it reads (the spell
+        // gate) is read from there. The sight recheck that follows every input
+        // (`take.settled`, `visibility_check.checked`) reads the path the same way, so a
+        // creature a path gates is shown or hidden by the input that applied the copy.
+        PathChanged(..) ->
+          Ok(Copied(state: held, outs: written, standing: False))
       }
     }
   }

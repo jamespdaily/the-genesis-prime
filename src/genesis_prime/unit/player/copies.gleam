@@ -8,8 +8,8 @@
 ////     revision at or below it                 ─▶ Stale(held)     a bug: the caller crashes
 //// ```
 ////
-//// - **The unit holds the bars, the quests, the items and the gear as values and the level as its
-////   stat 10**: `Copies` holds the revision of each of the five. A level the unit applies is written by
+//// - **The unit holds the bars, the quests, the items, the gear and the path as values and the level
+////   as its stat 10**: `Copies` holds the revision of each of the six. A level the unit applies is written by
 ////   the caller into the unit's own record (stat 10, `state.level_of` reads it); `take` only
 ////   decides whether.
 //// - **A stale copy is a bug, and the caller crashes on `Stale`** (genesis_prime/unit/player/copy).
@@ -38,7 +38,7 @@ import genesis_prime/shared/item/item_lookup
 import genesis_prime/shared/item/worn_gear.{type Gear}
 import genesis_prime/shared/unit/copy.{
   type Bars, type Change, type Quests, type Revisions, BarsChanged, GearChanged,
-  ItemsChanged, LevelChanged, QuestsChanged, Revisions,
+  ItemsChanged, LevelChanged, PathChanged, QuestsChanged, Revisions,
 }
 import gleam/int
 import gleam/list
@@ -54,6 +54,8 @@ pub type Copies {
     /// The recipes the character holds (TradeskillSchematic2 ids), as its last items copy said.
     schematics: Set(Int),
     gear: Gear,
+    /// The player's path (0 to 3) as the character's last path copy said, or as it was loaded.
+    path: Int,
     revisions: Revisions,
     unconfirmed: List(Unconfirmed),
     answered: Int,
@@ -92,14 +94,15 @@ pub type Taken {
   Stale(held: Int)
 }
 
-/// The copies of a unit made with the character's `bars`, `quests`, `items` and `gear` at
-/// `revisions`.
+/// The copies of a unit made with the character's `bars`, `quests`, `items`, `gear` and `path`
+/// at `revisions`.
 pub fn entering(
   bars bars: Bars,
   quests quests: Quests,
   items items: List(HeldItem),
   schematics schematics: Set(Int),
   gear gear: Gear,
+  path path: Int,
   answered answered: Int,
   revisions revisions: Revisions,
 ) -> Copies {
@@ -109,6 +112,7 @@ pub fn entering(
     items:,
     schematics:,
     gear:,
+    path:,
     revisions:,
     unconfirmed: [],
     answered:,
@@ -186,6 +190,9 @@ pub fn take(
           applied(copies: Copies(..copies, gear:, revisions:), change:)
         QuestsChanged(quests:) ->
           applied(copies: Copies(..copies, quests:, revisions:), change:)
+        // The shape's stub: it numbers the copy and does not yet keep the path.
+        PathChanged(..) ->
+          applied(copies: Copies(..copies, revisions:), change:)
       }
     }
   }
