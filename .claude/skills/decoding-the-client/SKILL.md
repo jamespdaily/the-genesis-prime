@@ -26,6 +26,7 @@ Run these with `~/.genesis-prime/env.sh` read.
 - A text by id, or every text holding some words: `python3.13 -I scripts/client_files.py text <id>...` or `text --search <words>`. Never write a reader of en-US.bin or dump it to search it.
 - The UI folder's files (forms, Lua, art) and en-US.bin: `scripts/client_files.py extract`, then `check` once per session; search the folder it names rather than writing a puller of the archive.
 - Which functions a function reaches, or what reaches it: `python3.13 -I scripts/call_paths.py <function> --to <target>... [--up]`. Never write a breadth-first walk of `callees` or `callers` requests.
+- Whether the client's own reader of a message id accepts some bytes (refused, accepted whole, or accepted with unread bits): `$GENESIS_ORACLE_PYTHON -I scripts/client_oracle.py check <id> <hex>`; `table` lists the 1,132 registered ids. Never write a driver that runs the exe's readers.
 
 ## Game tables
 
