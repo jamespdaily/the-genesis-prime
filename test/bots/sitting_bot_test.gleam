@@ -2888,13 +2888,23 @@ const loop_unit_id = 0x5101
 
 const trip_unit_id = 0x5102
 
-/// The lines of checks 3 and 4 the bot reports after reading these frames in order, with check 1's line before them.
-fn lap_and_trip_lines_after(
-  frames frames: List(Frame),
-) -> #(String, String, String) {
-  let assert [check_1, check_3, check_4, ..] = walk_report_after(frames:)
-    as "the report has the lines of checks 3 and 4 directly after check 1's"
-  #(check_1, check_3, check_4)
+/// The lines of checks 1, 3, 4, 10 and 12b, which the bot's report holds first, in that order.
+type WalkLines {
+  WalkLines(
+    check_1: String,
+    check_3: String,
+    check_4: String,
+    check_10: String,
+    check_12b: String,
+  )
+}
+
+/// The lines of checks 1, 3, 4, 10 and 12b the bot reports after reading these frames in order.
+fn walk_lines_after(frames frames: List(Frame)) -> WalkLines {
+  let assert [check_1, check_3, check_4, check_10, check_12b, ..] =
+    walk_report_after(frames:)
+    as "the report has the lines of checks 1, 3, 4, 10 and 12b first, in that order"
+  WalkLines(check_1:, check_3:, check_4:, check_10:, check_12b:)
 }
 
 pub fn the_bot_judges_lap_and_trip_from_the_kind_5s_of_two_walkers_of_creature_24054_test() -> Nil {
@@ -2933,8 +2943,8 @@ pub fn the_bot_judges_lap_and_trip_from_the_kind_5s_of_two_walkers_of_creature_2
   let trip_shown = shown(trip_unit_id)
   let loop_walk = walk(loop_unit_id, 6705, 2)
   let trip_walk = walk(trip_unit_id, 6708, 1)
-  let #(check_1, check_3, check_4) =
-    lap_and_trip_lines_after(frames: [
+  let WalkLines(check_1:, check_3:, check_4:, ..) =
+    walk_lines_after(frames: [
       loop_shown,
       trip_shown,
       loop_walk,
@@ -2954,21 +2964,21 @@ pub fn the_bot_judges_lap_and_trip_from_the_kind_5s_of_two_walkers_of_creature_2
   assert says(check_4, "check 4", "PASS", "Routes scanned: 1, from 1 kind 5s.")
     as { "the trip is the one route check 4 scanned: " <> check_4 }
   // Each check reads its own mode: with only the trip's walk, check 3 saw nothing.
-  let #(_, check_3, check_4) =
-    lap_and_trip_lines_after(frames: [trip_shown, trip_walk])
+  let WalkLines(check_3:, check_4:, ..) =
+    walk_lines_after(frames: [trip_shown, trip_walk])
   assert says(check_3, "check 3", "NOT SEEN", "kind 5s read: 1.")
     as { "a trip's kind 5 is not a lap: " <> check_3 }
   assert says(check_4, "check 4", "PASS", "spline 6708")
     as { "the trip alone passes check 4: " <> check_4 }
-  let #(_, check_3, check_4) =
-    lap_and_trip_lines_after(frames: [loop_shown, loop_walk])
+  let WalkLines(check_3:, check_4:, ..) =
+    walk_lines_after(frames: [loop_shown, loop_walk])
   assert says(check_3, "check 3", "PASS", "spline 6705")
     as { "the loop alone passes check 3: " <> check_3 }
   assert says(check_4, "check 4", "NOT SEEN", "kind 5s read: 1.")
     as { "a loop's kind 5 is not a trip: " <> check_4 }
   // Walks read before the 0x0262, a creature shown that walked no route, and no frame judge nothing.
   let not_seen = fn(frames, why) {
-    let #(_, check_3, check_4) = lap_and_trip_lines_after(frames:)
+    let WalkLines(check_3:, check_4:, ..) = walk_lines_after(frames:)
     assert says(check_3, "check 3", "NOT SEEN", "")
       as { why <> ": check 3 says NOT SEEN: " <> check_3 }
     assert says(check_4, "check 4", "NOT SEEN", "")
@@ -2994,15 +3004,6 @@ const survivor_unit_id = 0x5204
 /// The speed of the walks of Creature2 11945's and 51912's spawns 18138 and 18685 in the play database, 10.0 units a
 /// second.
 const loop_speed = 10.0
-
-/// The lines of checks 4, 10 and 12b the bot reports after reading these frames in order: the lines of checks 10 and
-/// 12b come directly after check 4's.
-fn pair_lines_after(frames frames: List(Frame)) -> #(String, String, String) {
-  let assert [_, _, check_4, check_10, check_12b, ..] =
-    walk_report_after(frames:)
-    as "the report has the lines of checks 10 and 12b directly after check 4's"
-  #(check_4, check_10, check_12b)
-}
 
 pub fn the_bot_judges_a_pair_from_the_kind_5s_it_is_sent_test() -> Nil {
   use <- owned_test.run(60_000)
@@ -3045,8 +3046,8 @@ pub fn the_bot_judges_a_pair_from_the_kind_5s_it_is_sent_test() -> Nil {
     walk(master_unit_id, 6885, 1, sitting_walk_support.pair_speed, #(0, 0, 0))
   let bruiser_walk = walk(bruiser_unit_id, 2810, 2, loop_speed, #(0, 0, 0))
   let survivor_walk = walk(survivor_unit_id, 2810, 2, loop_speed, #(0, 0, 0))
-  let #(check_4, check_10, check_12b) =
-    pair_lines_after(frames: [
+  let WalkLines(check_4:, check_10:, check_12b:, ..) =
+    walk_lines_after(frames: [
       hound_shown,
       master_shown,
       bruiser_shown,
@@ -3071,8 +3072,8 @@ pub fn the_bot_judges_a_pair_from_the_kind_5s_it_is_sent_test() -> Nil {
   assert says(check_12b, "check 12b", "PASS", "Pairs judged: 1, from 2 walks.")
     as { "the pair is the one pair check 12b judged: " <> check_12b }
   // A hound sent the offset 0 stands on its master, which the real offset does not.
-  let #(_, check_10, _) =
-    pair_lines_after(frames: [
+  let WalkLines(check_10:, ..) =
+    walk_lines_after(frames: [
       hound_shown,
       master_shown,
       hound_walk(#(0, 0, 0)),
@@ -3081,8 +3082,8 @@ pub fn the_bot_judges_a_pair_from_the_kind_5s_it_is_sent_test() -> Nil {
   assert says(check_10, "check 10", "FAIL", "spline 6885 (mode 1)")
     as { "a hound drawn with offset 0 fails check 10: " <> check_10 }
   // A walker alone is no pair, and each check reads its own creatures.
-  let #(_, check_10, check_12b) =
-    pair_lines_after(frames: [
+  let WalkLines(check_10:, check_12b:, ..) =
+    walk_lines_after(frames: [
       hound_shown,
       hound_walk(sitting_walk_support.hound_offset),
     ])
@@ -3097,7 +3098,7 @@ pub fn the_bot_judges_a_pair_from_the_kind_5s_it_is_sent_test() -> Nil {
     as { "no Bruiser and no survivor is not seen: " <> check_12b }
   // Walks read before the 0x0262, creatures shown that walked no route, and no frame judge nothing.
   let not_seen = fn(frames, why) {
-    let #(_, check_10, check_12b) = pair_lines_after(frames:)
+    let WalkLines(check_10:, check_12b:, ..) = walk_lines_after(frames:)
     assert says(check_10, "check 10", "NOT SEEN", "")
       as { why <> ": check 10 says NOT SEEN: " <> check_10 }
     assert says(check_12b, "check 12b", "NOT SEEN", "")
