@@ -1,8 +1,10 @@
-//// The place a sitting bot is told to stand at (`--place`): what text names it,
-//// and whether the client's tables hold it.
+//// What a sitting bot is told to stand at (`--place`), to be (`--faction`) and to
+//// be at (`--level`): what text names it, and whether the client's tables allow it.
 ////
 //// ```
-//// "world,zone,x,y,z" ─▶ read_place ─▶ Place ─▶ check(tables) ─▶ Ok | Refusal
+//// "world,zone,x,y,z" ─▶ read_place ─▶ Place ─▶ check(tables)         ─┐
+//// faction id         ─▶ read_whole ─▶ Int   ─▶ check_faction(tables) ─┼▶ Ok | Refusal
+//// level              ─▶ read_whole ─▶ Int   ─▶ check_level(tables)   ─┘
 //// ```
 ////
 //// - The text is five fields split at commas: the World row and the WorldZone row as
@@ -14,16 +16,26 @@
 ////   WorldZone row, then the first axis of x, y and z outside the box the client keeps a
 ////   unit's position in (0x1405b5070). The box's three limits are `!go`'s own, and a
 ////   position on its edge is accepted.
+//// - A faction is allowed when a CharacterCreation row names it as its `factionId`,
+////   which is how the client's character creation lists the factions a character is
+////   made in (Faction2 166 and 167; their parent 165 has no row). A level is allowed
+////   from 1 to the highest level (`shared/player/level.highest_level`) when
+////   XpPerLevel holds its row, which `character/experience.entering` needs at world
+////   entry. The two arguments' form, whole numbers, is the tool's own choice.
 
 import genesis_prime/character/chat/dev_command.{type Axis, AxisX, AxisY, AxisZ}
+import genesis_prime/character/experience
 import genesis_prime/data/gap
+import genesis_prime/data/table/character_creation
 import genesis_prime/data/table/id.{WorldId, WorldZoneId}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/world
 import genesis_prime/data/table/world_zone
+import genesis_prime/shared/player/level
 import gleam/float
 import gleam/int
 import gleam/list
+import gleam/option.{None}
 import gleam/result
 import gleam/string
 
@@ -63,7 +75,7 @@ pub fn read_place(text: String) -> Result(Place, Nil) {
 }
 
 /// A whole number: digits, after an optional minus sign.
-fn read_whole(text: String) -> Result(Int, Nil) {
+pub fn read_whole(text: String) -> Result(Int, Nil) {
   case digits(unsigned(text)) {
     True -> int.parse(text)
     False -> Error(Nil)
@@ -134,19 +146,33 @@ pub fn check(
 /// Whether the client's tables allow the faction: a CharacterCreation row names
 /// it.
 pub fn check_faction(
-  tables _tables: table_store.Tables,
-  faction_id _faction_id: Int,
+  tables tables: table_store.Tables,
+  faction_id faction_id: Int,
 ) -> Result(Nil, Refusal) {
-  Ok(Nil)
+  let named =
+    list.any(character_creation.all(tables), fn(row) {
+      row.faction_id == faction_id
+    })
+  case named {
+    True -> Ok(Nil)
+    False -> Error(NoSuchFaction(faction_id:))
+  }
 }
 
 /// Whether the client's tables allow the level: from 1 to the highest level, with
 /// an XpPerLevel row.
 pub fn check_level(
-  tables _tables: table_store.Tables,
-  level _level: Int,
+  tables tables: table_store.Tables,
+  level wanted: Int,
 ) -> Result(Nil, Refusal) {
-  Ok(Nil)
+  let allowed =
+    wanted >= 1
+    && result.unwrap(level.highest_level(tables), 0) >= wanted
+    && result.is_ok(experience.entering(tables:, level: wanted, saved: None))
+  case allowed {
+    True -> Ok(Nil)
+    False -> Error(NoSuchLevel(level: wanted))
+  }
 }
 
 /// A sentence that says why the tables do not hold the place, the faction or the
