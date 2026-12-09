@@ -728,10 +728,13 @@ fn run_over_peer_until(
   {
     Ok(Ok(played)) -> Played(played)
     Ok(Error(stuck)) -> Stuck(stuck)
-    Error(Ok(failure)) -> Raised(failure)
-    Error(Error(caught)) ->
-      panic as {
-        "the run crashed with no socket failure: " <> string.inspect(caught)
+    Error(raised) ->
+      case raised {
+        Ok(failure) -> Raised(failure)
+        Error(caught) ->
+          panic as {
+            "the run crashed with no socket failure: " <> string.inspect(caught)
+          }
       }
   }
   PeerRun(
