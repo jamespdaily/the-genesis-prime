@@ -21,6 +21,7 @@ import genesis_prime/data/message/unit_health.{UnitHealth}
 import genesis_prime/data/table/id.{Spell4Id}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/unit/cast/frame as cast_frame
+import genesis_prime/unit/cast/state as cast_state
 import gleam/erlang/process
 import gleam/int
 import gleam/list
@@ -206,6 +207,16 @@ fn death(unit_id unit_id: Int) -> Frame {
       health: 0,
     )),
   )
+}
+
+/// The 0x7fb the server writes for a strike that was deflected: a miss on the unit and no health
+/// read (`cast_frame.missed_message`; its go holds no target info for the unit,
+/// `cast_strike_test`).
+fn deflect(unit_id unit_id: Int, cast_id cast_id: Int) -> Frame {
+  let assert Some(missed) =
+    cast_frame.missed_message(cast_id:, struck: [cast_state.Deflected(unit_id:)])
+    as "a deflected unit is a miss"
+  cast_frame.missed_frame(missed:)
 }
 
 fn refusal() -> Frame {
@@ -446,4 +457,130 @@ pub fn a_target_whose_death_comes_in_a_later_read_is_not_pressed_again_under_ope
       assert run.reads == 2 as { row.0 <> ": Final reads once for each press" }
     },
   )
+}
+
+pub fn a_deflected_press_leaves_its_target_alive_and_is_pressed_again_under_open_silence_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The server answers a deflected strike with a 0x7fb miss on the unit and no health read, so
+  // the miss tells that the target is unchanged and lives: under `Open` the fight presses
+  // again at once, whichever press was deflected and whichever read holds the miss. A strike
+  // that left no health read and no miss is still pending until the wait ends.
+  let open = Some(open_wait_ms)
+  let kill = [go_on(unit_id: target), death(unit_id: target)]
+  let alive = health(unit_id: target, health: 50, dead: 0)
+  let words =
+    "a health read or death of unit "
+    <> int.to_string(target)
+    <> " after the press with client cast id "
+  let second_cast_id = first_cast_id + 1
+  list.each(
+    [
+      #("the first press deflected", 2, 2, [
+        #(1, [deflect(unit_id: target, cast_id: first_cast_id)]),
+        #(2, kill),
+      ]),
+      #("the second press deflected", 3, 3, [
+        #(1, [go_on(unit_id: target), alive]),
+        #(2, [deflect(unit_id: target, cast_id: second_cast_id)]),
+        #(3, kill),
+      ]),
+      #("the first press deflected and the second too", 3, 3, [
+        #(1, [deflect(unit_id: target, cast_id: first_cast_id)]),
+        #(2, [deflect(unit_id: target, cast_id: second_cast_id)]),
+        #(3, kill),
+      ]),
+    ],
+    fn(row) {
+      let #(name, presses, sent, reads) = row
+      let run = fought(open_for: open, presses:, reads: reads_of(at: reads))
+      let assert Went(seen) = run.ended
+        as { name <> ": a deflect does not stop the fight" }
+      assert list.contains(game_client.deaths_in(frames: seen), #(target, True))
+        as { name <> ": the fight goes on to the death" }
+      assert run.presses_sent == sent
+        as { name <> ": the target is pressed again after each deflect" }
+      assert run.reads == sent
+        as { name <> ": the deflect is no wait: one read for each press" }
+    },
+  )
+  // The miss comes in a later read than the press's go: the fight reads on to it, for the
+  // first press and for the second, whose answer is already told by the first press's go.
+  list.each([1, 2, open_wait_ms], fn(later) {
+    let row = "the miss in read " <> int.to_string(later) <> " after the go"
+    let first =
+      fought(
+        open_for: open,
+        presses: 2,
+        reads: reads_of(at: [
+          #(1, [go_on(unit_id: target)]),
+          #(nth_after_the_press(later:), [
+            deflect(unit_id: target, cast_id: first_cast_id),
+          ]),
+          #(nth_after_the_press(later:) + 1, kill),
+        ]),
+      )
+    let assert Went(_) = first.ended
+      as { row <> " of the first press: the fight goes on" }
+    assert first.presses_sent == 2
+      as { row <> " of the first press: the target is pressed again" }
+    assert first.reads == nth_after_the_press(later:) + 1
+      as { row <> " of the first press: the miss ends the wait" }
+    let second =
+      fought(
+        open_for: open,
+        presses: 3,
+        reads: reads_of(at: [
+          #(1, [go_on(unit_id: target), alive]),
+          #(2, [go_on(unit_id: target)]),
+          #(2 + later, [deflect(unit_id: target, cast_id: second_cast_id)]),
+          #(2 + later + 1, kill),
+        ]),
+      )
+    let assert Went(_) = second.ended
+      as { row <> " of the second press: the fight goes on" }
+    assert second.presses_sent == 3
+      as { row <> " of the second press: the target is pressed again" }
+    assert second.reads == 2 + later + 1
+      as { row <> " of the second press: the miss ends the wait" }
+  })
+  // A miss that does not come by the wait, or one on another unit, is no answer.
+  list.each(
+    [
+      #("a miss one read after the wait", [
+        #(1, [go_on(unit_id: target)]),
+        #(nth_after_the_press(later: open_wait_ms + 1), [
+          deflect(unit_id: target, cast_id: first_cast_id),
+        ]),
+      ]),
+      #("a miss on another unit only", [
+        #(1, [go_on(unit_id: target)]),
+        #(nth_after_the_press(later: 2), [
+          deflect(unit_id: other, cast_id: first_cast_id),
+        ]),
+      ]),
+    ],
+    fn(row) {
+      let run = fought(open_for: open, presses: 2, reads: reads_of(at: row.1))
+      assert run.ended
+        == Raised(socket_failure.Silent(
+          waiting_for: words <> int.to_string(first_cast_id),
+          wait_ms: open_wait_ms,
+        ))
+        as { row.0 <> ": the target's state is not told" }
+      assert run.presses_sent == 1 as { row.0 <> ": no second press" }
+    },
+  )
+  // Under `Final` a deflected press is pressed again with no read made for it.
+  let final =
+    fought(
+      open_for: None,
+      presses: 2,
+      reads: reads_of(at: [
+        #(1, [deflect(unit_id: target, cast_id: first_cast_id)]),
+        #(2, kill),
+      ]),
+    )
+  let assert Went(_) = final.ended as "a deflect under Final goes on"
+  assert final.presses_sent == 2 && final.reads == 2
+    as "Final presses again after a deflect, one read for each press"
 }

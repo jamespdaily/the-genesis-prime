@@ -5199,14 +5199,30 @@ fn walk_run(
   watching watching: Watching,
   shown_on_read shown_on_read: Option(Int),
 ) -> PeerRun {
+  walk_run_over(watching:, places: [place_x], shown_at: place_x, shown_on_read:)
+}
+
+/// The x of the second spawn place of Creature2 11070 in the rows that have two: 2000 metres
+/// from the first and farther from the player, who stands at x 4600.65, so the bot goes to the
+/// first place first, and the second is outside the sight of the first.
+const second_place_x = 1000.0
+
+/// `walk_run` over spawn places at these `places` (x of each), where the unit is shown at the
+/// one at `shown_at`: the bot goes to the nearest place first.
+fn walk_run_over(
+  watching watching: Watching,
+  places places: List(Float),
+  shown_at shown_at: Float,
+  shown_on_read shown_on_read: Option(Int),
+) -> PeerRun {
   let shown =
     answering_late(
-      to: fn(sent) { moved_to_x(sent:, x: place_x) },
+      to: fn(sent) { moved_to_x(sent:, x: shown_at) },
       with: fn(_, _) {
         tutorial_bot_support.standing_at(
           unit_id: 0x2400,
           creature_id: 11_070,
-          x: place_x,
+          x: shown_at,
         )
       },
       on_read: shown_on_read,
@@ -5214,7 +5230,9 @@ fn walk_run(
   run_past_the_landing_answering(
     watching: Watching(
       ..watching,
-      places: dict.from_list([#(11_070, [#(place_x, -7.571, 494.996)])]),
+      places: dict.from_list([
+        #(11_070, list.map(places, fn(x) { #(x, -7.571, 494.996) })),
+      ]),
     ),
     more: [],
     spawned: [11_070],
@@ -5296,4 +5314,91 @@ pub fn a_unit_shown_in_a_later_read_after_a_walk_is_found_and_none_shown_raises_
       ),
     ))
     as "3480 is set aside at slot 0 with the words of the stop that names the creature"
+}
+
+pub fn a_walk_waits_at_each_empty_place_and_tries_the_next_and_raises_silent_after_the_last_under_open_silence_test() -> Nil {
+  use <- owned_test.run(180_000)
+  // Under `Open` a place that shows no unit is waited at for the wait, and the walk then goes
+  // on to the next place, as it does at once under `Final`: it raises `Silent` only after the
+  // wait at the last place. A unit shown in the wait at a place keeps the bot there.
+  let open = open_for(wait_ms: open_wait_ms, step_ms: 1)
+  let both = [place_x, second_place_x]
+  let shown_in = [
+    #(0, "in the move's own read"),
+    #(1, "on read 1 after the move"),
+    #(
+      open_wait_ms,
+      "on read " <> int.to_string(open_wait_ms) <> " after the move",
+    ),
+  ]
+  list.each(shown_in, fn(shown) {
+    let row = "the unit shown at the second place " <> shown.1
+    let run =
+      walk_run_over(
+        watching: open,
+        places: both,
+        shown_at: second_place_x,
+        shown_on_read: Some(shown.0),
+      )
+    assert moved_to_x(sent: run.sent, x: place_x)
+      as { row <> ": the first place was visited and found empty" }
+    pressed_the_unit_found(run:, row:)
+  })
+  list.each(shown_in, fn(shown) {
+    let row = "the unit shown at the first place " <> shown.1
+    let run =
+      walk_run_over(
+        watching: open,
+        places: both,
+        shown_at: place_x,
+        shown_on_read: Some(shown.0),
+      )
+    assert !moved_to_x(sent: run.sent, x: second_place_x)
+      as {
+        row <> ": the bot stands where the unit is shown, it does not walk on"
+      }
+    pressed_the_unit_found(run:, row:)
+  })
+  list.each(
+    [
+      #(None, "no unit shown at either place", place_x),
+      #(
+        Some(open_wait_ms + 1),
+        "the unit shown at the last place one read after the wait",
+        second_place_x,
+      ),
+    ],
+    fn(row) {
+      let run =
+        walk_run_over(
+          watching: open,
+          places: both,
+          shown_at: row.2,
+          shown_on_read: row.0,
+        )
+      assert moved_to_x(sent: run.sent, x: second_place_x)
+        as { row.1 <> ": the bot went on to the last place before it gave up" }
+      raised_silent(
+        run:,
+        waiting_for: "a unit of Creature2 11070 shown at its spawn rows",
+        row: row.1,
+      )
+      assert presses_at(sent: run.sent, unit: 0x2400) == []
+        as { row.1 <> ": nothing was pressed" }
+    },
+  )
+  // Under `Final` the next place is tried at once, with no wait at the first.
+  let final =
+    walk_run_over(
+      watching: unwatched(),
+      places: both,
+      shown_at: second_place_x,
+      shown_on_read: Some(0),
+    )
+  assert moved_to_x(sent: final.sent, x: place_x)
+    as "under Final the first place was visited"
+  pressed_the_unit_found(
+    run: final,
+    row: "under Final the unit shown at the second place",
+  )
 }

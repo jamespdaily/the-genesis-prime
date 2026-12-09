@@ -14,9 +14,10 @@
 //// ```
 ////
 //// A function with a count that is not in its row, a function with a count and no row, a
-//// row whose function is not in the file, and a class B function that calls none of the
-//// functions its row names are each a breach, at the function's line. The rule is shown on
-//// planted files, then read over the real ones.
+//// row whose function is not in the file, a class B function that calls none of the
+//// functions its row names, and a class B row that names a function with no class B row or
+//// whose chain does not end at `silence.next` are each a breach, at the function's line. The
+//// rule is shown on planted files, then read over the real ones.
 
 import code_rule/planted
 import code_rule/rule_report
@@ -28,6 +29,7 @@ import gleam/dict
 import gleam/int
 import gleam/list
 import gleam/option
+import gleam/result
 import gleam/string
 import tools/owned_test
 import unitest
@@ -173,6 +175,108 @@ fn counts_of(calls: List(syntax.Call)) -> List(Int) {
   })
 }
 
+/// The breach of a rule at the line where the function starts.
+fn breach_at(
+  file file: SourceFile,
+  starts starts: List(#(Int, String)),
+  function function: String,
+  rule rule: String,
+) -> Breach {
+  let offset = case list.find(starts, fn(start) { start.1 == function }) {
+    Ok(start) -> start.0
+    Error(Nil) -> 0
+  }
+  Breach(
+    path: file.path,
+    line: syntax.line_of(text: file.text, byte_offset: offset),
+    rule: function <> ": " <> rule,
+  )
+}
+
+/// The rows of each module a chain can run through, by the module's name: where an ask of a
+/// class B row is looked up.
+type Modules =
+  List(#(String, List(Row)))
+
+/// The class B row that an ask of a row of `module` names, with its module: `f` is a row of
+/// the same module, `m.f` a row of module `m`.
+fn linked(
+  ask ask: String,
+  module module: String,
+  modules modules: Modules,
+) -> Result(#(String, Row), Nil) {
+  let #(in_module, name) = case string.split_once(ask, ".") {
+    Ok(#(named_module, name)) -> #(named_module, name)
+    Error(Nil) -> #(module, ask)
+  }
+  use rows <- result.try(list.key_find(modules, in_module))
+  use row <- result.try(list.find(rows, fn(row) { row.function == name }))
+  case row.class {
+    ClassB(..) -> Ok(#(in_module, row))
+    ClassA | Turret -> Error(Nil)
+  }
+}
+
+/// Whether every ask of a class B row is `silence.next`, or a class B row of `modules` whose
+/// own asks end there, `visited` being the rows the chain has passed so that a loop is no end.
+fn ends_at_the_silence(
+  row row: Row,
+  module module: String,
+  modules modules: Modules,
+  visited visited: List(#(String, String)),
+) -> Bool {
+  case row.class {
+    ClassA | Turret -> False
+    ClassB(asks:) ->
+      list.all(asks, fn(ask) {
+        ask == "silence.next"
+        || case linked(ask:, module:, modules:) {
+          Ok(#(next_module, next)) -> {
+            let here = #(next_module, next.function)
+            !list.contains(visited, here)
+            && ends_at_the_silence(
+              row: next,
+              module: next_module,
+              modules:,
+              visited: [here, ..visited],
+            )
+          }
+          Error(Nil) -> False
+        }
+      })
+  }
+}
+
+/// The breaches of the class B rows of a file's `module` against the chain they stand on: a
+/// row that names a function with no class B row in `modules`, or whose chain does not end
+/// at `silence.next`, so that a function left out of the rows cannot hide a broken link.
+fn chain_breaches(
+  file file: SourceFile,
+  module module: String,
+  modules modules: Modules,
+) -> List(Breach) {
+  let starts = syntax.function_starts(syntax.parse(file))
+  let rows = list.key_find(modules, module) |> result.unwrap(or: [])
+  list.filter_map(rows, fn(row) {
+    case row.class {
+      ClassA | Turret -> Error(Nil)
+      ClassB(asks:) ->
+        case ends_at_the_silence(row:, module:, modules:, visited: []) {
+          True -> Error(Nil)
+          False ->
+            Ok(breach_at(
+              file:,
+              starts:,
+              function: row.function,
+              rule: "asks "
+                <> string.join(asks, ", ")
+                <> ", a link with no class B row or a chain that does not end at silence.next",
+            ))
+        }
+    }
+  })
+}
+
 /// The breaches of a file against its rows: the functions the file's calls are counted in,
 /// each against its row, and each class B function against the calls it must make.
 fn breaches(file file: SourceFile, rows rows: List(Row)) -> List(Breach) {
@@ -185,17 +289,7 @@ fn breaches(file file: SourceFile, rows rows: List(Row)) -> List(Breach) {
   let calls_in = fn(function) {
     dict.get(by_function, function) |> option.from_result |> option.unwrap([])
   }
-  let at = fn(function, rule) {
-    let offset = case list.find(starts, fn(start) { start.1 == function }) {
-      Ok(start) -> start.0
-      Error(Nil) -> 0
-    }
-    Breach(
-      path: file.path,
-      line: syntax.line_of(text: file.text, byte_offset: offset),
-      rule: function <> ": " <> rule,
-    )
-  }
+  let at = fn(function, rule) { breach_at(file:, starts:, function:, rule:) }
   let listed = list.map(rows, fn(row) { row.function })
   let unlisted =
     dict.keys(by_function)
@@ -410,6 +504,65 @@ pub fn the_calls_that_read_the_socket_in_the_row_bot_are_counted_by_function_and
     let #(reason, file, expected, functions) = row
     assert functions_of(breaches(file:, rows: expected)) == functions as reason
   })
+  // The chain from a decision to `silence.next` is followed row by row, across modules.
+  let waited = Row("waited", ClassB(["silence.next"]), no_counts)
+  let chain = fn(links: List(Row), beyond: List(Row)) -> Modules {
+    [
+      #("tutorial_bot", [
+        Row("accept_from", ClassB(["waited_for"]), no_counts),
+        ..links
+      ]),
+      #("fight_bot", beyond),
+    ]
+  }
+  let waited_for = Row("waited_for", ClassB(["waited_since"]), no_counts)
+  let waited_since =
+    Row("waited_since", ClassB(["fight_bot.waited"]), no_counts)
+  list.each(
+    [
+      #(
+        "a chain whose every link has a class B row ends at silence.next and has no breach",
+        chain([waited_for, waited_since], [waited]),
+        [],
+      ),
+      #(
+        "a class B row that names a function with no row is a breach, and so is each row above it",
+        chain([waited_since], [waited]),
+        ["accept_from"],
+      ),
+      #(
+        "a link that is a class A row is no end of the chain",
+        chain([Row("waited_for", ClassA, no_counts)], []),
+        ["accept_from"],
+      ),
+      #(
+        "a link into a module with no such row is a breach all the way up",
+        chain([waited_for, waited_since], []),
+        ["accept_from", "waited_for", "waited_since"],
+      ),
+      #(
+        "a chain that loops and never reaches silence.next is a breach",
+        chain(
+          [
+            Row("waited_for", ClassB(["waited_since"]), no_counts),
+            Row("waited_since", ClassB(["waited_for"]), no_counts),
+          ],
+          [],
+        ),
+        ["accept_from", "waited_for", "waited_since"],
+      ),
+    ],
+    fn(row) {
+      let #(reason, modules, functions) = row
+      assert functions_of(chain_breaches(
+          file: planted_bot(extra: []),
+          module: "tutorial_bot",
+          modules:,
+        ))
+        == functions
+        as reason
+    },
+  )
   // The real rows hold the totals the issue counted, but for the shared wait's read: 15 settle,
   // 2 settle_answering_controls (3 counted, one of them now handed to `fight_bot.waited`),
   // 6 turret_settled, 12 reads given to the quest bot (2 of them its went calls), and 2 given
@@ -420,17 +573,20 @@ pub fn the_calls_that_read_the_socket_in_the_row_bot_are_counted_by_function_and
     })
   assert totals == [15, 2, 6, 12, 2, 2]
     as "the tutorial bot's rows add up to the calls counted at the start"
+  let tutorial =
+    SourceFile(path: tutorial_path, text: source.read(tutorial_path))
+  let fight = SourceFile(path: fight_path, text: source.read(fight_path))
+  let modules = [
+    #("tutorial_bot", tutorial_rows()),
+    #("fight_bot", fight_rows()),
+  ]
   rule_report.check_breaches(
     rule: "silence_sites",
-    breaches: list.append(
-      breaches(
-        file: SourceFile(path: tutorial_path, text: source.read(tutorial_path)),
-        rows: tutorial_rows(),
-      ),
-      breaches(
-        file: SourceFile(path: fight_path, text: source.read(fight_path)),
-        rows: fight_rows(),
-      ),
-    ),
+    breaches: list.flatten([
+      breaches(file: tutorial, rows: tutorial_rows()),
+      breaches(file: fight, rows: fight_rows()),
+      chain_breaches(file: tutorial, module: "tutorial_bot", modules:),
+      chain_breaches(file: fight, module: "fight_bot", modules:),
+    ]),
   )
 }
