@@ -2888,6 +2888,18 @@ const loop_unit_id = 0x5101
 
 const trip_unit_id = 0x5102
 
+/// Whether a report line is the line of `check` (such as "check 3"), says `verdict` (such as "PASS") and holds `words`.
+fn says(
+  line line: String,
+  check check: String,
+  verdict verdict: String,
+  words words: String,
+) -> Bool {
+  string.starts_with(line, check <> " (")
+  && string.contains(line, ": " <> verdict <> ". ")
+  && string.contains(line, words)
+}
+
 /// The lines of checks 1, 3, 4, 10 and 12b, which the bot's report holds first, in that order.
 type WalkLines {
   WalkLines(
@@ -2933,11 +2945,6 @@ pub fn the_bot_judges_lap_and_trip_from_the_kind_5s_of_two_walkers_of_creature_2
         ),
       ),
     )
-  }
-  let says = fn(line, check, verdict, words) {
-    string.starts_with(line, check <> " (")
-    && string.contains(line, ": " <> verdict <> ". ")
-    && string.contains(line, words)
   }
   let loop_shown = shown(loop_unit_id)
   let trip_shown = shown(trip_unit_id)
@@ -3029,11 +3036,6 @@ pub fn the_bot_judges_a_pair_from_the_kind_5s_it_is_sent_test() -> Nil {
         ),
       ),
     )
-  }
-  let says = fn(line, check, verdict, words) {
-    string.starts_with(line, check <> " (")
-    && string.contains(line, ": " <> verdict <> ". ")
-    && string.contains(line, words)
   }
   let hound_shown = shown(hound_unit_id, creature_watch.hound)
   let master_shown = shown(master_unit_id, creature_watch.houndmaster)

@@ -1106,20 +1106,38 @@ fn assert_line_rows(
       None -> creature_book.new()
     }
     let watch = striker_walks(routes:, creatures:, kind_5s: row.kind_5s)
-    let line = creature_watch.route_line(watch:, creatures:, check:)
-    assert string.starts_with(line, prefix)
-      as { row.name <> ": the line starts with " <> prefix <> ": " <> line }
-    let verdict_words = "): " <> cast_checks.word(verdict: row.verdict) <> ". "
-    assert string.contains(line, verdict_words)
-      as { row.name <> ": the verdict is " <> verdict_words <> ": " <> line }
-    list.each(row.words, fn(word) {
-      assert string.contains(line, word)
-        as { row.name <> ": the line holds \"" <> word <> "\": " <> line }
-    })
-    list.each(row.absent, fn(word) {
-      assert !string.contains(line, word)
-        as { row.name <> ": the line holds no \"" <> word <> "\": " <> line }
-    })
+    assert_line_says(
+      name: row.name,
+      line: creature_watch.route_line(watch:, creatures:, check:),
+      prefix:,
+      verdict: row.verdict,
+      words: row.words,
+      absent: row.absent,
+    )
+  })
+}
+
+/// A row's line starts with `prefix`, names the row's verdict, holds the row's words and none of its absent ones.
+fn assert_line_says(
+  name name: String,
+  line line: String,
+  prefix prefix: String,
+  verdict verdict: Verdict,
+  words words: List(String),
+  absent absent: List(String),
+) -> Nil {
+  assert string.starts_with(line, prefix)
+    as { name <> ": the line starts with " <> prefix <> ": " <> line }
+  let verdict_words = "): " <> cast_checks.word(verdict:) <> ". "
+  assert string.contains(line, verdict_words)
+    as { name <> ": the verdict is " <> verdict_words <> ": " <> line }
+  list.each(words, fn(word) {
+    assert string.contains(line, word)
+      as { name <> ": the line holds \"" <> word <> "\": " <> line }
+  })
+  list.each(absent, fn(word) {
+    assert !string.contains(line, word)
+      as { name <> ": the line holds no \"" <> word <> "\": " <> line }
   })
 }
 
@@ -1701,22 +1719,14 @@ fn assert_together_rows(
   let routes = walks.fixture_routes()
   list.each(rows, fn(row) {
     let #(watch, creatures) = sent_watch(routes:, sent: row.sent)
-    let line = creature_watch.pair_line(watch:, creatures:, check:)
-    assert string.starts_with(line, prefix)
-      as { row.name <> ": the line starts with " <> prefix <> ": " <> line }
-    assert string.contains(
-      line,
-      "): " <> cast_checks.word(verdict: row.verdict) <> ". ",
+    assert_line_says(
+      name: row.name,
+      line: creature_watch.pair_line(watch:, creatures:, check:),
+      prefix:,
+      verdict: row.verdict,
+      words: row.words,
+      absent: row.absent,
     )
-      as { row.name <> ": the verdict is the row's: " <> line }
-    list.each(row.words, fn(word) {
-      assert string.contains(line, word)
-        as { row.name <> ": the line holds \"" <> word <> "\": " <> line }
-    })
-    list.each(row.absent, fn(word) {
-      assert !string.contains(line, word)
-        as { row.name <> ": the line holds no \"" <> word <> "\": " <> line }
-    })
   })
 }
 
