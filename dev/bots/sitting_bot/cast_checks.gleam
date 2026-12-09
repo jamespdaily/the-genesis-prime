@@ -3,9 +3,9 @@
 //// an Exile guard) and 23 (from a Grimvault guard).
 ////
 //// ```
-//// creature shown ─▶ shown
 //// 0x07FF started ─▶ took ─▶ findings ─▶ lines (one per check, at the end)
-//// 0x07F4 went    ─▶ took
+//// 0x07F4 went    ─▶ took                          ▲
+//// creature book (first sighting) ─────────────────┘
 //// ```
 ////
 //// - **The creatures and spells are the sitting list's** (the 26-check list, comment
@@ -33,6 +33,8 @@
 ////   case, or only some, says NOT SEEN and never PASS.
 //// - A cast is judged by the creature the book holds for its caster when it starts, so
 ////   a creature the bot was never shown decides nothing.
+//// - A creature a check names that showed no case reads as in sight when the book has
+////   a first sighting for its Creature2 id, and as not in sight when it has none.
 
 import bots/sitting_bot/ability.{type SpellName, Blank, Missing, Named}
 import bots/sitting_bot/creature_book
@@ -45,7 +47,6 @@ import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
-import gleam/set.{type Set}
 import gleam/string
 
 /// A check of the combat sitting that the casts decide.
@@ -83,7 +84,6 @@ pub opaque type State {
     own_unit_id: Int,
     name_of: fn(Int) -> SpellName,
     casts: Dict(Int, Cast),
-    shown: Set(Int),
     findings: List(Finding),
   )
 }
@@ -117,13 +117,7 @@ pub fn new(
   own_unit_id own_unit_id: Int,
   name_of name_of: fn(Int) -> SpellName,
 ) -> State {
-  State(
-    own_unit_id:,
-    name_of:,
-    casts: dict.new(),
-    shown: set.new(),
-    findings: [],
-  )
+  State(own_unit_id:, name_of:, casts: dict.new(), findings: [])
 }
 
 /// The checks, in the order the sitting list numbers them.
@@ -164,11 +158,6 @@ fn check_16_spell(
     False, True -> Some(Fail)
     False, False -> None
   }
-}
-
-/// The state after a creature of this Creature2 id is shown to the bot.
-pub fn shown(state state: State, creature_id creature_id: Int) -> State {
-  State(..state, shown: set.insert(state.shown, creature_id))
 }
 
 /// The state after an effect the bot is told, judging the cases it completes.
@@ -359,26 +348,40 @@ pub fn findings(state state: State) -> List(Finding) {
   state.findings
 }
 
-/// What a creature a check names has shown: a case that failed, else one that passed,
-/// else none, with the sentence that says so.
-fn status(state: State, creature: Watched) -> #(Verdict, String) {
+/// The case that decides what a creature a check names has shown: one that failed, else
+/// one that passed, none when it showed no case.
+fn decided(state: State, creature: Watched) -> Result(Finding, Nil) {
   let own =
     list.filter(state.findings, fn(finding) {
       finding.check == creature.check
       && finding.creature_id == creature.creature_id
     })
-  case
-    list.find(own, fn(finding) { finding.verdict == Fail }),
+  list.find(own, fn(finding) { finding.verdict == Fail })
+  |> result.lazy_or(fn() {
     list.find(own, fn(finding) { finding.verdict == Pass })
-  {
-    Ok(failed), _ -> #(Fail, failed.what)
-    Error(Nil), Ok(passed) -> #(Pass, passed.what)
-    Error(Nil), Error(Nil) -> {
+  })
+}
+
+/// What a creature a check names has shown, as a sentence: the case that decided it, else
+/// whether the book has sighted the creature.
+fn sentence(
+  state: State,
+  creatures: creature_book.Book,
+  creature: Watched,
+) -> String {
+  case decided(state, creature) {
+    Ok(finding) -> finding.what
+    Error(Nil) -> {
       let name =
         creature.name <> " (Creature2 " <> int.to_string(creature.creature_id)
-      case set.contains(state.shown, creature.creature_id) {
-        True -> #(NotSeen, name <> ") was in sight and judged nothing")
-        False -> #(NotSeen, name <> ") was not in sight")
+      case
+        creature_book.first_sighting(
+          book: creatures,
+          creature_id: creature.creature_id,
+        )
+      {
+        Ok(_) -> name <> ") was in sight and judged nothing"
+        Error(Nil) -> name <> ") was not in sight"
       }
     }
   }
@@ -389,7 +392,12 @@ fn status(state: State, creature: Watched) -> #(Verdict, String) {
 pub fn verdict(state state: State, check check: Check) -> Verdict {
   let verdicts =
     list.filter(watched(), fn(creature) { creature.check == check })
-    |> list.map(fn(creature) { status(state, creature).0 })
+    |> list.map(fn(creature) {
+      case decided(state, creature) {
+        Ok(finding) -> finding.verdict
+        Error(Nil) -> NotSeen
+      }
+    })
   case list.contains(verdicts, Fail), list.all(verdicts, fn(v) { v == Pass }) {
     True, _ -> Fail
     False, True -> Pass
@@ -398,11 +406,18 @@ pub fn verdict(state state: State, check check: Check) -> Verdict {
 }
 
 /// The line for each check, in order, that a person at the sitting reads at its end.
-pub fn lines(state state: State) -> List(String) {
-  list.map(all(), fn(check) { line(state:, check:) })
+pub fn lines(
+  state state: State,
+  creatures creatures: creature_book.Book,
+) -> List(String) {
+  list.map(all(), fn(check) { line(state:, creatures:, check:) })
 }
 
-fn line(state state: State, check check: Check) -> String {
+fn line(
+  state state: State,
+  creatures creatures: creature_book.Book,
+  check check: Check,
+) -> String {
   let #(title, note) = case check {
     PunchingAndTheRifle -> #(
       "check 16 (punching and the rifle)",
@@ -428,6 +443,6 @@ fn line(state state: State, check check: Check) -> String {
   }
   let sentences =
     list.filter(watched(), fn(creature) { creature.check == check })
-    |> list.map(fn(creature) { status(state, creature).1 <> "." })
+    |> list.map(fn(creature) { sentence(state, creatures, creature) <> "." })
   title <> ": " <> word <> ". " <> string.join(sentences, " ") <> note
 }

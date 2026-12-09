@@ -104,11 +104,13 @@
 //// - It judges the casts it is told for checks 16, 17, 21 and 23 of the combat
 ////   sitting (`bots/sitting_bot/cast_checks`) and prints one line for each, in that
 ////   order, when the run ends and before the summary: PASS, FAIL or NOT SEEN. A
-////   check that saw no case never says PASS. The line of check 16 says its cast
-////   table is the server's own guess and that range is not judged. A spell's name is
-////   read from the Spell4 and Spell4Base tables and the language file: a run with no
-////   `--press`, `--at`, `--faction` or `--level` reads those alone, and one that loaded
-////   the server's tables for another reason reads the language file only.
+////   check that saw no case never says PASS, and its line says for each creature it
+////   names whether the bot was shown it (the creature book's first sighting). The
+////   line of check 16 says its cast table is the server's own guess and that range
+////   is not judged. A spell's name is read from the Spell4 and Spell4Base tables and
+////   the language file: a run with no `--press`, `--at`, `--faction` or `--level`
+////   reads those alone, and one that loaded the server's tables for another reason
+////   reads the language file only.
 //// - `--press` and `--at` come together. Before the bot is seated, the faction of
 ////   the `--at` character is read, and the ability is found among what each class
 ////   holds at that faction (`bots/sitting_bot/ability`: a name in en-US.bin
@@ -1365,11 +1367,9 @@ pub fn sit(
       list.fold(burst, sitting, fn(sitting, frame) { told(sitting:, frame:) }),
     )
   let sitting =
-    list.fold(
-      cast_checks.lines(state: sitting.checks),
-      sitting,
-      fn(sitting, line) { note_and_report(sitting:, event: Checked(line:)) },
-    )
+    list.fold(checks_report(sitting:), sitting, fn(sitting, line) {
+      note_and_report(sitting:, event: Checked(line:))
+    })
   game_client.close(game:)
   let _closed = mug.shutdown(auth)
   sitting.tally
@@ -1420,6 +1420,11 @@ pub fn sitting_in(
 /// What the sitting's checks of the casts have judged.
 pub fn checks_of(sitting sitting: Sitting) -> cast_checks.State {
   sitting.checks
+}
+
+/// The line for each check of the casts, in order, as the sitting prints them at its end.
+pub fn checks_report(sitting sitting: Sitting) -> List(String) {
+  cast_checks.lines(state: sitting.checks, creatures: sitting.creatures)
 }
 
 /// The bag index the entry's 0x0111 messages give the ability to press: the
@@ -1625,61 +1630,39 @@ fn casts_told(
 }
 
 fn note_and_report(sitting sitting: Sitting, event event: Event) -> Sitting {
-  let #(creatures, event) = booked(creatures: sitting.creatures, event:)
+  let elapsed_ms = runtime.now().monotonic_ms - sitting.started_ms
+  let #(creatures, event) =
+    booked(creatures: sitting.creatures, event:, at_ms: elapsed_ms)
   let #(tally, shown) = note(tally: sitting.tally, event:)
   case shown {
     True -> sitting.report(event)
     False -> Nil
   }
-  let elapsed_ms = runtime.now().monotonic_ms - sitting.started_ms
   Sitting(
     ..sitting,
     creatures:,
-    checks: sighted(checks: sitting.checks, event:),
     tally:,
     following: option.map(sitting.following, followed(_, event:, elapsed_ms:)),
     target_unit_id: pressed_at(sitting:, event:),
   )
 }
 
-/// The checks after the event: a creature shown is in sight, and nothing else the
-/// bot sees changes them (the casts do, through `casts_told`).
-fn sighted(
-  checks checks: cast_checks.State,
-  event event: Event,
-) -> cast_checks.State {
-  case event {
-    CreatureShown(creature_id:, ..) ->
-      cast_checks.shown(state: checks, creature_id:)
-    UnitShown(..)
-    | CreatureRepeated(..)
-    | UnitRemoved(..)
-    | UnitMoved(..)
-    | LineSent(..)
-    | LineHeard(..)
-    | NameLookupNeeded(..)
-    | LineAccepted(..)
-    | LineRefused(..)
-    | WhisperFailed(..)
-    | EffectReceived(..)
-    | PressSent(..)
-    | PressSkipped(..)
-    | ServerEnded(..)
-    | Checked(..) -> checks
-  }
-}
-
 /// The creature book after the event, and the event the bot goes on with: a
 /// creature shown for a unit the book holds is a repeat that names the creature
-/// the book keeps, and a unit removed leaves the book.
+/// the book keeps, a creature the book adds is sighted at `at_ms` (the bot's clock
+/// when it read the event), and a unit removed leaves the book.
 pub fn booked(
   creatures creatures: creature_book.Book,
   event event: Event,
+  at_ms at_ms: Int,
 ) -> #(creature_book.Book, Event) {
   case event {
     CreatureShown(unit_id:, creature_id:) ->
       case creature_book.shown(book: creatures, unit_id:, creature_id:) {
-        #(creatures, creature_book.Added) -> #(creatures, event)
+        #(creatures, creature_book.Added) -> #(
+          creature_book.sighted(book: creatures, creature_id:, at_ms:),
+          event,
+        )
         #(creatures, creature_book.Repeated(kept:)) -> #(
           creatures,
           CreatureRepeated(unit_id:, creature_id:, kept:),

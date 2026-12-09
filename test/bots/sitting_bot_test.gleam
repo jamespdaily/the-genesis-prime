@@ -43,8 +43,6 @@ import genesis_prime/shared/combat/hit
 import genesis_prime/shared/creature/creature_spawn
 import genesis_prime/shared/creature/static_object
 import genesis_prime/shared/item/item_property
-import genesis_prime/shared/spell/telegraph_entries
-import genesis_prime/unit/cast/frame as cast_frame
 import genesis_prime/unit/cast/state as cast_state
 import genesis_prime/unit/sight/frames
 import gleam/dynamic/decode
@@ -1956,15 +1954,15 @@ fn object_created(unit_id unit_id: Int) -> Frame {
 }
 
 /// What the bot's read step makes of the frames in order: each event of a frame
-/// goes through `sitting_bot.booked`, which gives the book and the event the bot
-/// goes on with.
+/// goes through `sitting_bot.booked` at time 0, which gives the book and the event
+/// the bot goes on with. No test that reads the frames this way asks for the time.
 fn read_by_bot(
   frames frames: List(Frame),
 ) -> #(creature_book.Book, List(sitting_bot.Event)) {
   list.fold(frames, #(creature_book.new(), []), fn(state, frame) {
     list.fold(sitting_bot.events_of(frame), state, fn(state, event) {
       let #(book, events) = state
-      let #(book, event) = sitting_bot.booked(creatures: book, event:)
+      let #(book, event) = sitting_bot.booked(creatures: book, event:, at_ms: 0)
       #(book, list.append(events, [event]))
     })
   })
@@ -2146,57 +2144,32 @@ const plasma_shot_spell4 = 2764
 /// (test/fixture/client_tables/Spell4.tsv and Spell4Base.tsv).
 const plasma_shot_text_id = 42_079
 
-/// The 0x07FF of cast `cast_id` of the unit `caster`, as the server's creature cast sender
-/// builds it.
-fn creature_cast_started(
-  cast_id cast_id: Int,
-  caster caster: Int,
-  spell4_id spell4_id: Int,
-) -> Frame {
-  cast_frame.started_frame(start: cast_frame.creature_started(
-    cast_id:,
-    spell4_id:,
-    caster_unit_id: caster,
-    target_unit_id: checked_bot_unit_id,
-    place: frame_place(),
-    opening: telegraph_entries.none,
-  ))
-}
-
-/// The 0x07F4 of cast `cast_id`, as the server's creature go sender builds it, whose one
-/// Tech hit of `amount` lands on the player `unit_id`.
-fn creature_cast_went(
-  cast_id cast_id: Int,
-  on unit_id: Int,
+/// The one Tech hit of `amount` that lands on the player `unit_id`, as the rule's strike
+/// reports it.
+fn tech_hit_on(
+  unit_id unit_id: Int,
   amount amount: Int,
-) -> Frame {
-  cast_frame.went_frame(
-    go: cast_frame.creature_went(
-      cast_id:,
-      phase: 0,
-      place: frame_place(),
-      struck: [
-        cast_support.hit_with(
-          unit_id:,
-          unit: cast_state.HitPlayer,
-          descriptions: [
-            hit.Description(
-              spell4_effects_id: 1,
-              delay_ms: 0,
-              damage: cast_support.landed_damage(
-                amount:,
-                killed: 0,
-                combat_result: combat_result.Hit,
-                damage_type: damage_type.Tech,
-              ),
-            ),
-          ],
-          controls: [],
-          ticking: [],
+) -> List(cast_state.Struck) {
+  [
+    cast_support.hit_with(
+      unit_id:,
+      unit: cast_state.HitPlayer,
+      descriptions: [
+        hit.Description(
+          spell4_effects_id: 1,
+          delay_ms: 0,
+          damage: cast_support.landed_damage(
+            amount:,
+            killed: 0,
+            combat_result: combat_result.Hit,
+            damage_type: damage_type.Tech,
+          ),
         ),
       ],
+      controls: [],
+      ticking: [],
     ),
-  )
+  ]
 }
 
 /// The bot seated in a world whose entry shows it as the unit `checked_bot_unit_id`,
@@ -2275,15 +2248,21 @@ pub fn a_cast_the_bot_reads_reaches_the_rule_with_its_caster_and_the_bots_unit_i
       creature_id: ellevar_guard,
     )
   let started =
-    creature_cast_started(
+    cast_support.creature_cast_started(
       cast_id: 1,
       caster: checked_guard_unit_id,
       spell4_id: plasma_shot_spell4,
+      target_unit_id: checked_bot_unit_id,
+      place: frame_place(),
     )
   assert judged_from(frames: [
       guard_shown,
       started,
-      creature_cast_went(cast_id: 1, on: checked_bot_unit_id, amount: 30),
+      cast_support.creature_cast_went(
+        cast_id: 1,
+        place: frame_place(),
+        struck: tech_hit_on(unit_id: checked_bot_unit_id, amount: 30),
+      ),
     ])
     == [
       #(
@@ -2297,23 +2276,59 @@ pub fn a_cast_the_bot_reads_reaches_the_rule_with_its_caster_and_the_bots_unit_i
   assert judged_from(frames: [
       guard_shown,
       started,
-      creature_cast_went(cast_id: 1, on: checked_other_unit_id, amount: 30),
+      cast_support.creature_cast_went(
+        cast_id: 1,
+        place: frame_place(),
+        struck: tech_hit_on(unit_id: checked_other_unit_id, amount: 30),
+      ),
     ])
     == []
     as "a strike on another unit than the bot decides nothing"
   assert judged_from(frames: [
       guard_shown,
       started,
-      creature_cast_went(cast_id: 9, on: checked_bot_unit_id, amount: 30),
+      cast_support.creature_cast_went(
+        cast_id: 9,
+        place: frame_place(),
+        struck: tech_hit_on(unit_id: checked_bot_unit_id, amount: 30),
+      ),
     ])
     == []
     as "a 0x07F4 whose cast id was never started reads as spell 0 and decides nothing"
   assert judged_from(frames: [
       started,
-      creature_cast_went(cast_id: 1, on: checked_bot_unit_id, amount: 30),
+      cast_support.creature_cast_went(
+        cast_id: 1,
+        place: frame_place(),
+        struck: tech_hit_on(unit_id: checked_bot_unit_id, amount: 30),
+      ),
     ])
     == []
     as "a strike by a unit the creature book does not hold decides nothing"
+}
+
+pub fn a_creature_shown_in_a_frame_the_bot_reads_is_in_sight_in_its_check_line_test() -> Nil {
+  use <- owned_test.run(5000)
+  // A characterization: the line of check 17 names the Ellevar Guard as in sight once a
+  // 0x0262 showed it to the bot, and as not in sight when no frame did. The sentences
+  // are this tooling's own text, and no client fact.
+  let guard_shown =
+    tutorial_bot_support.created_creature(
+      unit_id: checked_guard_unit_id,
+      creature_id: ellevar_guard,
+    )
+  let check_17_after = fn(frames) {
+    let sitting = list.fold(frames, seated_for_the_checks(), sitting_bot.read)
+    let assert [_, line, _, _] = sitting_bot.checks_report(sitting:)
+      as "the report has a line for each of the four checks"
+    line
+  }
+  assert check_17_after([guard_shown])
+    == "check 17 (real damage from a guard): NOT SEEN. Ellevar Guard (Creature2 30280) was in sight and judged nothing."
+    as "a guard the bot was shown is in sight"
+  assert check_17_after([])
+    == "check 17 (real damage from a guard): NOT SEEN. Ellevar Guard (Creature2 30280) was not in sight."
+    as "with no frame the guard is not in sight"
 }
 
 pub fn a_spells_name_comes_from_the_clients_tables_and_text_and_a_blank_or_missing_one_is_found_test() -> Nil {

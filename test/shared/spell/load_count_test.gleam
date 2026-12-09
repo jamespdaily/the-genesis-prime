@@ -43,9 +43,7 @@ import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/shared/combat/strike_tell
 import genesis_prime/shared/creature/creature_unit
 import genesis_prime/shared/spell/spell_plan
-import genesis_prime/shared/spell/telegraph_entries
 import genesis_prime/shared/unit/unit_news.{PeerNews, Removed}
-import genesis_prime/unit/cast/frame as cast_frame
 import genesis_prime/unit/exchange.{
   type StaySent, SentByFoe, SentByMap, SentByPeer, SentByTarget,
 }
@@ -77,6 +75,7 @@ import support/game_connection_support as connection_support
 import support/place_support
 import support/unit_support
 import tools/owned_test
+import unit/cast/cast_support
 
 /// The creature's process: one that only waits, so its pid names a creature.
 fn creature() -> Pid {
@@ -832,35 +831,6 @@ fn a_place() -> start_place.Place {
   place_support.at(world_id: 3460, world_zone_id: 6009, x: 1.0, y: 2.0, z: 3.0)
 }
 
-/// The 0x7ff of the cast `cast_id` of the unit `caster`.
-fn cast_started(cast_id cast_id: Int, caster caster: Int) -> Frame {
-  cast_frame.started_frame(start: cast_frame.creature_started(
-    cast_id:,
-    spell4_id: 32_893,
-    caster_unit_id: caster,
-    target_unit_id: 0,
-    place: a_place(),
-    opening: telegraph_entries.none,
-  ))
-}
-
-/// The 0x7f4 of the cast `cast_id`.
-fn cast_went(cast_id cast_id: Int) -> Frame {
-  cast_frame.went_frame(
-    go: cast_frame.creature_went(
-      cast_id:,
-      phase: 0,
-      place: a_place(),
-      struck: [],
-    ),
-  )
-}
-
-/// The 0x7fe of the cast `cast_id`.
-fn cast_finished(cast_id cast_id: Int) -> Frame {
-  cast_frame.finished_frame(cast_id:)
-}
-
 /// The sight of a client whose own unit is 1, after it read the frames, the one at
 /// index `n` at `n` thousand microseconds.
 fn sight_of(frames frames: List(Frame)) -> load_sight.Sight {
@@ -991,11 +961,27 @@ pub fn a_probe_that_reads_a_frame_of_a_unit_after_its_0x355_counts_a_violation_u
       "a removed caster's go and end by cast id, and a new cast of it, are three",
       [
         player_created(unit_id: 7),
-        cast_started(cast_id: 1, caster: 7),
+        cast_support.creature_cast_started(
+          cast_id: 1,
+          caster: 7,
+          spell4_id: 32_893,
+          target_unit_id: 0,
+          place: a_place(),
+        ),
         removed(unit_id: 7),
-        cast_went(cast_id: 1),
-        cast_finished(cast_id: 1),
-        cast_started(cast_id: 2, caster: 7),
+        cast_support.creature_cast_went(
+          cast_id: 1,
+          place: a_place(),
+          struck: [],
+        ),
+        cast_support.cast_finished(cast_id: 1),
+        cast_support.creature_cast_started(
+          cast_id: 2,
+          caster: 7,
+          spell4_id: 32_893,
+          target_unit_id: 0,
+          place: a_place(),
+        ),
       ],
       3,
     ),
@@ -1004,9 +990,15 @@ pub fn a_probe_that_reads_a_frame_of_a_unit_after_its_0x355_counts_a_violation_u
       [
         player_created(unit_id: 7),
         player_created(unit_id: 8),
-        cast_started(cast_id: 1, caster: 7),
+        cast_support.creature_cast_started(
+          cast_id: 1,
+          caster: 7,
+          spell4_id: 32_893,
+          target_unit_id: 0,
+          place: a_place(),
+        ),
         removed(unit_id: 8),
-        cast_finished(cast_id: 1),
+        cast_support.cast_finished(cast_id: 1),
       ],
       0,
     ),
@@ -1089,16 +1081,40 @@ pub fn the_casting_scene_owes_each_probe_the_casts_that_finished_a_settle_time_b
   // Walkers 7 and 8 and a creature 40 cast. Walker 7's press is a cast and the child cast
   // it starts (casts 1 and 2); the sight was never told cast 99.
   let frames = [
-    cast_started(cast_id: 1, caster: 7),
-    cast_went(cast_id: 1),
-    cast_started(cast_id: 2, caster: 7),
-    cast_finished(cast_id: 2),
-    cast_finished(cast_id: 1),
-    cast_started(cast_id: 3, caster: 8),
-    cast_finished(cast_id: 3),
-    cast_started(cast_id: 4, caster: 40),
-    cast_finished(cast_id: 4),
-    cast_finished(cast_id: 99),
+    cast_support.creature_cast_started(
+      cast_id: 1,
+      caster: 7,
+      spell4_id: 32_893,
+      target_unit_id: 0,
+      place: a_place(),
+    ),
+    cast_support.creature_cast_went(cast_id: 1, place: a_place(), struck: []),
+    cast_support.creature_cast_started(
+      cast_id: 2,
+      caster: 7,
+      spell4_id: 32_893,
+      target_unit_id: 0,
+      place: a_place(),
+    ),
+    cast_support.cast_finished(cast_id: 2),
+    cast_support.cast_finished(cast_id: 1),
+    cast_support.creature_cast_started(
+      cast_id: 3,
+      caster: 8,
+      spell4_id: 32_893,
+      target_unit_id: 0,
+      place: a_place(),
+    ),
+    cast_support.cast_finished(cast_id: 3),
+    cast_support.creature_cast_started(
+      cast_id: 4,
+      caster: 40,
+      spell4_id: 32_893,
+      target_unit_id: 0,
+      place: a_place(),
+    ),
+    cast_support.cast_finished(cast_id: 4),
+    cast_support.cast_finished(cast_id: 99),
     moved(unit_id: 7, hundredths: 1),
   ]
   let sight = sight_of(frames:)
@@ -1177,7 +1193,13 @@ pub fn a_probe_waiting_for_the_others_keeps_every_frame_of_the_reads_it_makes_te
           [
             player_created(unit_id: 20),
             moved(unit_id: 20, hundredths: 1),
-            cast_started(cast_id: 5, caster: 20),
+            cast_support.creature_cast_started(
+              cast_id: 5,
+              caster: 20,
+              spell4_id: 32_893,
+              target_unit_id: 0,
+              place: a_place(),
+            ),
             moved(unit_id: 30, hundredths: 0),
           ],
           have,
