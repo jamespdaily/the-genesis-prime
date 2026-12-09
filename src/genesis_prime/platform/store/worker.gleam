@@ -1025,7 +1025,35 @@ fn items(
         held:,
         after:,
       )
-    ChangePath(..) -> panic as "the path change is not built"
+    ChangePath(
+      account_id:,
+      character_id:,
+      session_epoch:,
+      held_path:,
+      path_after:,
+      unlocked_paths:,
+      held_changed_at:,
+      changed_at_after:,
+      account_currency_type_id:,
+      fee:,
+      held:,
+      after:,
+    ) ->
+      change_path(
+        pool:,
+        account_id:,
+        character_id:,
+        session_epoch:,
+        held_path:,
+        path_after:,
+        unlocked_paths:,
+        held_changed_at:,
+        changed_at_after:,
+        account_currency_type_id:,
+        fee:,
+        held:,
+        after:,
+      )
     TurnInQuest(
       account_id:,
       character_id:,
@@ -1481,6 +1509,69 @@ fn unlock_path(
     )
   })
   |> items_answer(saved: currency_set(_, amount: fn(row) { row.amount }))
+}
+
+/// The active path changed: change_path_paid.sql for a fee above 0, answered with `CurrencySet`
+/// and the total the account holds after the debit, and change_path_free.sql for none, answered
+/// with `ItemsSaved` and reading no account row; both answer `ItemsNotSaved` when they changed
+/// nothing. A value the character table's checks refuse is `SaveRefused` with the check's name,
+/// with the tokens kept (`items_answer`). A time of never is -1 in the statements, which the
+/// table's check keeps from being a time.
+fn change_path(
+  pool pool: pog.Connection,
+  account_id account_id: store.AccountId,
+  character_id character_id: store.CharacterId,
+  session_epoch session_epoch: store.SessionEpoch,
+  held_path held_path: Int,
+  path_after path_after: Int,
+  unlocked_paths unlocked_paths: Int,
+  held_changed_at held_changed_at: Option(Int),
+  changed_at_after changed_at_after: Int,
+  account_currency_type_id account_currency_type_id: Int,
+  fee fee: Int,
+  held held: Int,
+  after after: Int,
+) -> Result(ItemsAnswer, Nil) {
+  let AccountId(account_id) = account_id
+  let character_id = store.character_id_number(character_id)
+  let session_epoch = store.session_epoch_number(session_epoch)
+  let held_changed_at = option.unwrap(held_changed_at, or: -1)
+  case fee > 0 {
+    True ->
+      locked(pool:, account_id:, character_id:, statement: fn(connection) {
+        sql.change_path_paid(
+          connection,
+          character_id,
+          account_id,
+          session_epoch,
+          held_path,
+          path_after,
+          unlocked_paths,
+          held_changed_at,
+          changed_at_after,
+          account_currency_type_id,
+          held,
+          after,
+          fee,
+        )
+      })
+      |> items_answer(saved: currency_set(_, amount: fn(row) { row.amount }))
+    False ->
+      locked(pool:, account_id:, character_id:, statement: fn(connection) {
+        sql.change_path_free(
+          connection,
+          character_id,
+          account_id,
+          session_epoch,
+          held_path,
+          path_after,
+          unlocked_paths,
+          held_changed_at,
+          changed_at_after,
+        )
+      })
+      |> items_answer(saved: fn(_) { ItemsSaved })
+  }
 }
 
 /// A split: split_character_item.sql, answered with `ItemMade` and the new
@@ -2347,7 +2438,7 @@ fn load_character(
           explorer: row.explorer_experience,
         ),
         unlocked_paths: row.unlocked_paths,
-        path_changed_at: None,
+        path_changed_at: row.path_changed_at,
         saved_at_unix_ms: row.saved_at_unix_ms,
       )
     }
