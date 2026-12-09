@@ -3805,14 +3805,10 @@ fn unlock_answered(
         state: State(
           ..state,
           unlocked_paths: unlock.paths_after,
-          account_currencies: account_currency.saved(
+          account_currencies: account_currency.saved_total(
             account_currencies: state.account_currencies,
-            totals: [
-              store.HeldAccountCurrency(
-                account_currency_type_id: path_window.service_token_type,
-                amount:,
-              ),
-            ],
+            account_currency_type_id: path_window.service_token_type,
+            amount:,
           ),
         ),
         seq:,
@@ -3823,32 +3819,63 @@ fn unlock_answered(
         told: quiet,
         copied: [],
       )
-    store.ItemsNotSaved -> #(state, [
-      Ends(
-        level: LogWarning,
-        text: named
-          <> ": a later login holds the character, or the mask or the tokens are not as the server held them",
-      ),
-    ])
-    store.SaveRefused(constraint:) -> #(state, [
-      Ends(
-        level: LogError,
-        text: named
-          <> ": the store refused the change by the constraint "
-          <> constraint,
-      ),
-    ])
-    store.ItemsSaved
+    store.ItemsNotSaved
+    | store.SaveRefused(..)
+    | store.ItemsSaved
     | store.ItemMade(..)
     | store.Bought(..)
     | store.Sold(..)
-    | store.TurnedIn(..) -> #(state, [
-      Ends(
-        level: LogError,
-        text: named <> ": the answer is none a path unlock asked for",
-      ),
-    ])
+    | store.TurnedIn(..) ->
+      items_answer_ends(
+        state:,
+        named:,
+        answer:,
+        held: "the mask or the tokens",
+        asked: "a path unlock",
+      )
   }
+}
+
+/// The ends of a store answer a path unlock or a path change does not settle on, the state
+/// kept. `ItemsNotSaved` found a later login holding the character or `held` not as the server
+/// held it, and `SaveRefused` is the database's refusal: the client holds what the character
+/// held when it asked and no frame repairs it. Any other answer is none the request `asked` for.
+fn items_answer_ends(
+  state state: State,
+  named named: String,
+  answer answer: store.ItemsAnswer,
+  held held: String,
+  asked asked: String,
+) -> #(State, List(Out)) {
+  #(state, [
+    case answer {
+      store.ItemsNotSaved ->
+        Ends(
+          level: LogWarning,
+          text: named
+            <> ": a later login holds the character, or "
+            <> held
+            <> " are not as the server held them",
+        )
+      store.SaveRefused(constraint:) ->
+        Ends(
+          level: LogError,
+          text: named
+            <> ": the store refused the change by the constraint "
+            <> constraint,
+        )
+      store.CurrencySet(..)
+      | store.ItemsSaved
+      | store.ItemMade(..)
+      | store.Bought(..)
+      | store.Sold(..)
+      | store.TurnedIn(..) ->
+        Ends(
+          level: LogError,
+          text: named <> ": the answer is none " <> asked <> " asked for",
+        )
+    },
+  ])
 }
 
 /// The client's 0x06B2 for a path, decided by `path_window.decide_change` against the combat
@@ -3992,41 +4019,26 @@ fn change_answered(
     store.CurrencySet(amount:) ->
       saved(
         path_window.Change(..change, after: amount),
-        account_currency.saved(
+        account_currency.saved_total(
           account_currencies: state.account_currencies,
-          totals: [
-            store.HeldAccountCurrency(
-              account_currency_type_id: path_window.service_token_type,
-              amount:,
-            ),
-          ],
+          account_currency_type_id: path_window.service_token_type,
+          amount:,
         ),
       )
     store.ItemsSaved -> saved(change, state.account_currencies)
-    store.ItemsNotSaved -> #(state, [
-      Ends(
-        level: LogWarning,
-        text: named
-          <> ": a later login holds the character, or the path, the time or the tokens are not as the server held them",
-      ),
-    ])
-    store.SaveRefused(constraint:) -> #(state, [
-      Ends(
-        level: LogError,
-        text: named
-          <> ": the store refused the change by the constraint "
-          <> constraint,
-      ),
-    ])
-    store.ItemMade(..)
+    store.ItemsNotSaved
+    | store.SaveRefused(..)
+    | store.ItemMade(..)
     | store.Bought(..)
     | store.Sold(..)
-    | store.TurnedIn(..) -> #(state, [
-      Ends(
-        level: LogError,
-        text: named <> ": the answer is none a path change asked for",
-      ),
-    ])
+    | store.TurnedIn(..) ->
+      items_answer_ends(
+        state:,
+        named:,
+        answer:,
+        held: "the path, the time or the tokens",
+        asked: "a path change",
+      )
   }
 }
 
@@ -4935,11 +4947,10 @@ fn account_currency_set_answered(
   let state =
     State(
       ..state,
-      account_currencies: account_currency.saved(
+      account_currencies: account_currency.saved_total(
         account_currencies: state.account_currencies,
-        totals: [
-          store.HeldAccountCurrency(account_currency_type_id:, amount: total),
-        ],
+        account_currency_type_id:,
+        amount: total,
       ),
     )
   writing(state:, frames: [

@@ -5,6 +5,7 @@ import character/world_entry_support
 import connection/game_connection_dev_command_store_support as store_support
 import genesis_prime/character/account_currency
 import genesis_prime/character/character.{type State}
+import genesis_prime/character/character_ask
 import genesis_prime/character/character_rule.{type Out, type Rules, Ask, ToLink}
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/message as character_message
@@ -23,6 +24,7 @@ import gleam/list
 import platform/store/account_store_support.{type Stored, Stored}
 import support/character_tables
 import support/facts_support
+import support/tradeskill_learn_support as learning
 
 /// The AccountCurrencyType of the Service Token (row 9).
 pub const service_token = 9
@@ -173,6 +175,19 @@ pub fn tokens_of(state state: State) -> Int {
   account_currency.held(
     account_currencies: state.account_currencies,
     account_currency_type_id: service_token,
+  )
+}
+
+/// The rule's step on the store's answer to the ask of a path unlock or a path change.
+pub fn answered(
+  state state: State,
+  rules rules: Rules,
+  answer answer: store.ItemsAnswer,
+) -> #(State, List(Out)) {
+  learning.answered(
+    state:,
+    rules:,
+    outcome: character_ask.Answered(answer: store.ForItems(answer:)),
   )
 }
 

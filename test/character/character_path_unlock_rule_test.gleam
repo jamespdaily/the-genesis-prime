@@ -15,15 +15,13 @@
 import genesis_prime/character/account_currency
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask
-import genesis_prime/character/character_rule.{type Out, type Rules, Ask}
+import genesis_prime/character/character_rule.{type Rules, Ask}
 import genesis_prime/character/path_window.{Unlock}
-import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store
 import gleam/list
 import gleam/option.{None}
 import support/character_rule_driver_support as driver
 import support/path_unlock_support as support
-import support/tradeskill_learn_support as learning
 import tools/owned_test
 
 /// A player holding the paths of `mask` and `tokens` Service Tokens.
@@ -42,24 +40,6 @@ fn holding(mask mask: Int, tokens tokens: Int) -> #(State, Rules) {
     ),
     rules,
   )
-}
-
-/// The store's answer to the ask.
-fn answered(
-  state state: State,
-  rules rules: Rules,
-  answer answer: store.ItemsAnswer,
-) -> #(State, List(Out)) {
-  learning.answered(
-    state:,
-    rules:,
-    outcome: character_ask.Answered(answer: store.ForItems(answer:)),
-  )
-}
-
-/// The frames the outs write to the link outside a settled intent.
-fn written(outs outs: List(Out)) -> List(Frame) {
-  driver.link_frames(outs:)
 }
 
 fn unlock_request(
@@ -116,7 +96,8 @@ pub fn a_path_unlock_sends_the_frames_the_decision_calls_for_and_asks_the_store_
           why
           <> ": one 0x06BE with the code and the whole mask settles the intent"
         }
-      assert written(outs:) == [] as { why <> ": nothing else is written" }
+      assert driver.link_frames(outs:) == []
+        as { why <> ": nothing else is written" }
       assert support.asked(outs:) == [] as { why <> ": the store is not asked" }
       assert after.unlocked_paths == 0b0101
         as { why <> ": the mask is as it was" }
@@ -153,7 +134,8 @@ pub fn a_path_unlock_sends_the_frames_the_decision_calls_for_and_asks_the_store_
     as "the ask's kind carries the unlock and the intent's number"
   assert support.settled(outs:) == []
     as "nothing settles the intent before the answer"
-  assert written(outs:) == [] as "nothing is written before the answer"
+  assert driver.link_frames(outs:) == []
+    as "nothing is written before the answer"
   assert asking.unlocked_paths == 0b0101
     as "the mask changes only at the answer"
   assert tokens_of(state: asking) == 100
@@ -161,7 +143,11 @@ pub fn a_path_unlock_sends_the_frames_the_decision_calls_for_and_asks_the_store_
   // The saved answer writes the new total, then the new mask with result 0, and replaces the
   // mask and the snapshot.
   let #(saved, outs) =
-    answered(state: asking, rules:, answer: store.CurrencySet(amount: 40))
+    support.answered(
+      state: asking,
+      rules:,
+      answer: store.CurrencySet(amount: 40),
+    )
   assert support.settled(outs:)
     == [
       #(1, [
@@ -198,11 +184,12 @@ fn an_unsaved_unlock_ends_the_connection_with_the_state_kept() -> Nil {
       let #(state, rules) = holding(mask: 0b0101, tokens: 100)
       let #(asking, _) =
         support.requested(state:, rules:, seq: 1, path: 3, in_combat: False)
-      let #(after, outs) = answered(state: asking, rules:, answer:)
+      let #(after, outs) = support.answered(state: asking, rules:, answer:)
       assert driver.ends(outs:) as { why <> ": the connection ends" }
       assert support.settled(outs:) == []
         as { why <> ": no frame settles the intent" }
-      assert written(outs:) == [] as { why <> ": nothing is written" }
+      assert driver.link_frames(outs:) == []
+        as { why <> ": nothing is written" }
       assert after.unlocked_paths == 0b0101 as { why <> ": the mask is kept" }
       assert tokens_of(state: after) == 100
         as { why <> ": the tokens are kept" }
@@ -218,7 +205,11 @@ fn two_requests_are_each_decided_on_their_own() -> Nil {
   let #(asking, _) =
     support.requested(state:, rules:, seq: 1, path: 2, in_combat: False)
   let #(saved, _) =
-    answered(state: asking, rules:, answer: store.CurrencySet(amount: 140))
+    support.answered(
+      state: asking,
+      rules:,
+      answer: store.CurrencySet(amount: 140),
+    )
   assert saved.unlocked_paths == 0b0101
   let #(again, outs) =
     support.requested(state: saved, rules:, seq: 2, path: 2, in_combat: False)
@@ -268,7 +259,11 @@ fn two_requests_are_each_decided_on_their_own() -> Nil {
     ]
     as "the second request met no fight, whatever the first met"
   let #(saved, _) =
-    answered(state: asking, rules:, answer: store.CurrencySet(amount: 140))
+    support.answered(
+      state: asking,
+      rules:,
+      answer: store.CurrencySet(amount: 140),
+    )
   let #(_, outs) =
     support.requested(state: saved, rules:, seq: 3, path: 3, in_combat: True)
   assert support.settled(outs:)

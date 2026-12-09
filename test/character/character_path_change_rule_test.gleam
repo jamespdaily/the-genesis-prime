@@ -32,7 +32,6 @@ import genesis_prime/character/path_window.{Change}
 import genesis_prime/data/table/id.{PrerequisiteId, Quest2Id}
 import genesis_prime/data/table/prerequisite as prerequisite_table
 import genesis_prime/data/table/quest2
-import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store
 import genesis_prime/shared/quest/prerequisite
 import gleam/list
@@ -43,7 +42,6 @@ import support/path_change_support as support
 import support/path_unlock_support as unlock_support
 import support/quest_request_support
 import support/quest_support
-import support/tradeskill_learn_support as learning
 import tools/owned_test
 
 /// The experience the player holds on each of the four paths: four words that no change touches.
@@ -81,24 +79,6 @@ fn holding(
   )
 }
 
-/// The store's answer to the ask.
-fn answered(
-  state state: State,
-  rules rules: Rules,
-  answer answer: store.ItemsAnswer,
-) -> #(State, List(Out)) {
-  learning.answered(
-    state:,
-    rules:,
-    outcome: character_ask.Answered(answer: store.ForItems(answer:)),
-  )
-}
-
-/// The frames the outs write to the link outside a settled intent.
-fn written(outs outs: List(Out)) -> List(Frame) {
-  driver.link_frames(outs:)
-}
-
 fn change_request(
   state state: State,
   rules rules: Rules,
@@ -118,13 +98,6 @@ fn change_request(
     held: change.held,
     after: change.after,
   ))
-}
-
-fn tokens_of(state state: State) -> Int {
-  account_currency.held(
-    account_currencies: state.account_currencies,
-    account_currency_type_id: unlock_support.service_token,
-  )
 }
 
 /// The request for `path` at the clock of the entries, out of the fight unless `in_combat`.
@@ -160,7 +133,8 @@ fn assert_unchanged(
     as { why <> ": the mask is as it was" }
   assert after.path_changed_at == before.path_changed_at
     as { why <> ": the time of the last change is as it was" }
-  assert tokens_of(state: after) == tokens_of(state: before)
+  assert unlock_support.tokens_of(state: after)
+    == unlock_support.tokens_of(state: before)
     as { why <> ": the tokens are as they were" }
   assert after.asking == None as { why <> ": no ask is pending" }
 }
@@ -225,7 +199,8 @@ pub fn a_path_change_sends_the_frames_the_decision_calls_for_and_asks_the_store_
           why
           <> ": one 0x06B3 with the code settles the intent, with no 0x0967 and no 0x06BC"
         }
-      assert written(outs:) == [] as { why <> ": nothing else is written" }
+      assert driver.link_frames(outs:) == []
+        as { why <> ": nothing else is written" }
       assert unlock_support.asked(outs:) == []
         as { why <> ": the store is not asked" }
       assert_unchanged(after:, before: state, why:)
@@ -285,18 +260,23 @@ fn a_paid_change_asks_then_writes_the_frames_in_order() -> Nil {
     as "the ask's kind carries the change, the intent's number and the place"
   assert unlock_support.settled(outs:) == []
     as "nothing settles the intent before the answer"
-  assert written(outs:) == [] as "nothing is written before the answer"
+  assert driver.link_frames(outs:) == []
+    as "nothing is written before the answer"
   assert asking.unlocked_paths == state.unlocked_paths
     as "the mask is as it was before the answer"
   assert asking.asking != None as "the ask is pending until the answer"
   assert asking.loaded.path == 3 as "the path changes only at the answer"
   assert asking.path_changed_at == Some(entry - 1_000_000)
     as "the time changes only at the answer"
-  assert tokens_of(state: asking) == 100
+  assert unlock_support.tokens_of(state: asking) == 100
     as "the tokens change only at the answer"
   // The saved answer: 0x06B3(0), the new total, the 0x06BC of the new path, then the path log.
   let #(saved, outs) =
-    answered(state: asking, rules:, answer: store.CurrencySet(amount: 90))
+    unlock_support.answered(
+      state: asking,
+      rules:,
+      answer: store.CurrencySet(amount: 90),
+    )
   let log =
     support.log_frames(
       state: saved,
@@ -333,7 +313,7 @@ fn a_paid_change_asks_then_writes_the_frames_in_order() -> Nil {
   assert saved.unlocked_paths == 0b1101 as "the mask is as it was"
   assert saved.path_experience == experience()
     as "the experience on each path is as it was"
-  assert tokens_of(state: saved) == 90
+  assert unlock_support.tokens_of(state: saved) == 90
     as "the snapshot holds the total the store saved"
   assert saved.asking == None as "the ask is over"
 }
@@ -365,7 +345,7 @@ fn a_free_change_asks_with_no_fee_and_writes_no_total() -> Nil {
     assert unlock_support.settled(outs:) == []
       as "nothing settles the intent before the answer"
     let #(saved, outs) =
-      answered(state: asking, rules:, answer: store.ItemsSaved)
+      unlock_support.answered(state: asking, rules:, answer: store.ItemsSaved)
     assert unlock_support.settled(outs:)
       == [
         #(
@@ -392,7 +372,8 @@ fn a_free_change_asks_with_no_fee_and_writes_no_total() -> Nil {
       as "the saved free change writes 0x06B3(0) and the 0x06BC, and no 0x0967"
     assert saved.loaded.path == 0 as "the path is replaced"
     assert saved.path_changed_at == Some(entry) as "the time is replaced"
-    assert tokens_of(state: saved) == 100 as "the tokens are as they were"
+    assert unlock_support.tokens_of(state: saved) == 100
+      as "the tokens are as they were"
   })
 }
 
@@ -423,11 +404,13 @@ fn an_unsaved_change_ends_the_connection_with_the_state_kept() -> Nil {
           pays: False,
           in_combat: False,
         )
-      let #(after, outs) = answered(state: asking, rules:, answer:)
+      let #(after, outs) =
+        unlock_support.answered(state: asking, rules:, answer:)
       assert driver.ends(outs:) as { why <> ": the connection ends" }
       assert unlock_support.settled(outs:) == []
         as { why <> ": no frame settles the intent" }
-      assert written(outs:) == [] as { why <> ": nothing is written" }
+      assert driver.link_frames(outs:) == []
+        as { why <> ": nothing is written" }
       assert_unchanged(after:, before: state, why:)
     },
   )
@@ -444,7 +427,8 @@ fn two_requests_are_each_decided_on_their_own() -> Nil {
     holding(path: 3, mask: 0b1101, tokens: Some(100), changed_at: None)
   let #(asking, _) =
     requested(state:, rules:, seq: 1, path: 2, pays: False, in_combat: False)
-  let #(saved, _) = answered(state: asking, rules:, answer: store.ItemsSaved)
+  let #(saved, _) =
+    unlock_support.answered(state: asking, rules:, answer: store.ItemsSaved)
   assert saved.loaded.path == 2
   let #(again, outs) =
     requested(
@@ -522,7 +506,8 @@ fn two_requests_are_each_decided_on_their_own() -> Nil {
     )
   assert unlock_support.asked(outs:) != []
     as "the second request met no fight, whatever the first met"
-  let #(saved, _) = answered(state: asking, rules:, answer: store.ItemsSaved)
+  let #(saved, _) =
+    unlock_support.answered(state: asking, rules:, answer: store.ItemsSaved)
   let #(_, outs) =
     requested(
       state: saved,
@@ -550,7 +535,8 @@ const explorer_quest_before = 4639
 fn changed_to(state state: State, rules rules: Rules, path path: Int) -> State {
   let #(asking, _) =
     requested(state:, rules:, seq: 1, path:, pays: False, in_combat: False)
-  let #(saved, _) = answered(state: asking, rules:, answer: store.ItemsSaved)
+  let #(saved, _) =
+    unlock_support.answered(state: asking, rules:, answer: store.ItemsSaved)
   assert saved.loaded.path == path as "the change was saved"
   saved
 }
