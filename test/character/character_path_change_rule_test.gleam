@@ -610,17 +610,7 @@ pub fn a_cast_after_a_path_change_is_decided_against_the_new_path_test() -> Nil 
   assert support.pressed_for(unit:, gate:) == []
     as "a press after the copy is decided against the new path"
   // The character releases the frames at the unit's Applied, and not before.
-  let #(_, released) =
-    character_rule.step(
-      state: saved,
-      rules:,
-      now: world_entry_support.now(),
-      message: character_message.Applied(
-        from: saved.unit,
-        kind: copy.PathKind,
-        revision: 1,
-      ),
-    )
+  let #(_, released) = driver.applied_each(state: saved, rules:, outs:)
   let assert [#(1, [first, ..])] = unlock_support.settled(outs: released)
     as "the intent settles at Applied, with the frames of the change"
   assert first == support.result_frame(result: 0)
@@ -659,7 +649,9 @@ pub fn a_unit_that_ends_before_the_path_copy_leaves_the_saved_path_for_the_next_
   assert list.map(unlock_support.settled(outs: attached_outs), fn(one) { one.0 })
     == [1]
     as "a new unit attached releases the held intent"
-  // The next login: the unit starts on the saved path, at the revision it starts every copy at.
+  // The next login, from the character the rule holds: that the store saved it is the proof of
+  // `game_connection_path_change_store_test`. The unit starts on the saved path, at the
+  // revision it starts every copy at.
   let #(_, next) =
     world_entry_support.entry(
       tables: character_tables.shared(),

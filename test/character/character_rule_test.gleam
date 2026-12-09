@@ -2314,10 +2314,7 @@ pub fn an_event_or_a_timer_during_a_character_ask_is_taken_after_the_answer_in_i
   let kill = driver.a_kill_of(creature: the_scientist, from: unit)
   let #(kill_first, outs) =
     driver.steps(state: after_a_save, rules:, messages: [kill, abandon()])
-  assert list.contains(
-    settled_ids(state: kill_first, rules:, unit:, outs:),
-    0x035C,
-  )
+  assert list.contains(settled_ids(state: kill_first, rules:, outs:), 0x035C)
     as "a kill and then an abandon: the abandon answers 0x35c, when the unit applied the quests"
   let #(abandon_first, outs) =
     driver.steps(state: after_a_save, rules:, messages: [abandon(), kill])
@@ -2555,26 +2552,13 @@ fn items_during_an_ask() -> Nil {
 }
 
 /// The ids of the frames the client's intent is settled with once the unit applied each copy the
-/// outs sent: the `Applied` of each is taken, and the `Settled` it releases is read.
+/// outs sent (`driver.applied_each`).
 fn settled_ids(
   state state: character.State,
   rules rules: Rules,
-  unit unit: unit_address.UnitAddress,
   outs outs: List(Out),
 ) -> List(Int) {
-  let applied =
-    list.filter_map(outs, fn(out) {
-      case out {
-        ToUnit(unit_message.Copy(revision:, change:, ..)) ->
-          Ok(character_message.Applied(
-            from: unit,
-            kind: copy.kind_of(change:),
-            revision:,
-          ))
-        _ -> Error(Nil)
-      }
-    })
-  let #(_, released) = driver.steps(state:, rules:, messages: applied)
+  let #(_, released) = driver.applied_each(state:, rules:, outs:)
   list.flat_map(released, fn(out) {
     case out {
       ToLink(link_message.Settled(frames:, ..)) -> cast_support.ids(frames:)

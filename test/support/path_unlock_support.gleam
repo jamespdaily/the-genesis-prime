@@ -21,13 +21,13 @@ import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/store/store.{
   CharacterCreated, NewCharacter, PathExperience, PlaceSaved,
 }
-import genesis_prime/shared/unit/copy
 import genesis_prime/shared/unit/unit_facts.{type Facts, Facts, OwnLife}
 import genesis_prime/unit/message as unit_message
 import gleam/dynamic/decode
 import gleam/list
 import platform/store/account_store_support.{type Stored, Stored}
 import pog
+import support/character_rule_driver_support as driver
 import support/character_tables
 import support/facts_support
 import support/tradeskill_learn_support as learning
@@ -209,32 +209,17 @@ pub fn copies_sent(
   })
 }
 
-/// The rule's step on the unit's `Applied` of each copy `outs` send, in the order sent, from
-/// the state the outs left: the outs and the state after all the steps. An intent that changed a
-/// copy settles at its `Applied` (`barrier`), so a test that reads what a saved answer settles
+/// The rule's step on the unit's `Applied` of each copy `outs` send (`driver.applied_each`): the
+/// state after all the steps, and `outs` followed by what each step wrote. An intent that changed
+/// a copy settles at its `Applied` (`barrier`), so a test that reads what a saved answer settles
 /// reads these.
 pub fn applied(
   state state: State,
   rules rules: Rules,
   outs outs: List(Out),
 ) -> #(State, List(Out)) {
-  list.fold(copies_sent(outs:), #(state, outs), fn(held, message) {
-    let #(state, outs) = held
-    let assert unit_message.Copy(revision:, change:, ..) = message
-      as "copies_sent holds copies"
-    let #(applied, then) =
-      character_rule.step(
-        state:,
-        rules:,
-        now: world_entry_support.now(),
-        message: character_message.Applied(
-          from: state.unit,
-          kind: copy.kind_of(change:),
-          revision:,
-        ),
-      )
-    #(applied, list.append(outs, then))
-  })
+  let #(state, then) = driver.applied_each(state:, rules:, outs:)
+  #(state, list.append(outs, then))
 }
 
 /// The rule's step on the store's answer, then on the unit's `Applied` of each copy the answer

@@ -3990,7 +3990,8 @@ fn path_change_decided(
 /// unit is given the new path, and the intent settles when the unit applied it, with 0x06B3, the
 /// new total when a fee was paid, 0x06BC with the new path, and the path log of the zone the
 /// character stands in, as at the world entry. The client's next frame waits for that, so a cast
-/// or a sight it makes is decided by a unit that holds the new path. A request that found the
+/// it sends next is decided by a unit that holds the new path, and the unit's sight was rechecked
+/// in the step that applied it. A request that found the
 /// login or the held state changed, that the database refused, or that the store answered as it
 /// answers the other kind of change, ends the connection with the path, the time and the tokens
 /// kept, because the client holds what the character held when it asked and no frame repairs it.
@@ -4035,8 +4036,9 @@ fn change_answered(
       copied: [wait],
     )
   }
+  let paid = store.path_change_paid(fee: change.fee)
   case answer {
-    store.CurrencySet(amount:) if change.fee > 0 ->
+    store.CurrencySet(amount:) if paid ->
       saved(
         path_window.Change(..change, after: amount),
         account_currency.saved_total(
@@ -4045,8 +4047,7 @@ fn change_answered(
           amount:,
         ),
       )
-    store.ItemsSaved if change.fee == 0 ->
-      saved(change, state.account_currencies)
+    store.ItemsSaved if !paid -> saved(change, state.account_currencies)
     store.CurrencySet(..)
     | store.ItemsSaved
     | store.ItemsNotSaved

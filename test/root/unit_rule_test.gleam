@@ -253,6 +253,7 @@ pub fn a_new_unit_starts_with_the_identity_and_the_copies_it_is_given_test() -> 
     assert unit.copies.bars == start.bars as reason
     assert unit.copies.items == start.items as reason
     assert unit.copies.gear == start.gear as reason
+    assert unit.copies.path == start.path as reason
     assert unit.copies.unconfirmed == [] as reason
     assert unit.move_seq == start.move_seq as reason
     assert unit.report_seq == start.report_seq as reason

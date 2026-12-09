@@ -100,8 +100,12 @@ pub fn applied(
             written:,
           )
         // The unit writes nothing for the quests: `copies` holds them, and what it reads
-        // (the view, the buttons) is read from there.
-        QuestsChanged(..) ->
+        // (the view, the buttons) is read from there. It writes nothing for the path either:
+        // what it reads (the spell gate) is read from `copies`, and the sight recheck that
+        // follows every input (`take.settled`, `visibility_check.checked`) reads the path the
+        // same way, so a creature a path gates is shown or hidden by the input that applied
+        // the copy.
+        QuestsChanged(..) | PathChanged(..) ->
           Ok(Copied(state: held, outs: written, standing: False))
         // The unit writes nothing for the items: `copies` holds them, and what it reads (the
         // item a press names, the checks of a prerequisite) is read from there.
@@ -125,12 +129,6 @@ pub fn applied(
           ))
         GearChanged(gear:) ->
           geared(entered:, held:, rules:, now:, gear:, written:)
-        // The unit writes nothing for the path: `copies` holds it, and what it reads (the spell
-        // gate) is read from there. The sight recheck that follows every input
-        // (`take.settled`, `visibility_check.checked`) reads the path the same way, so a
-        // creature a path gates is shown or hidden by the input that applied the copy.
-        PathChanged(..) ->
-          Ok(Copied(state: held, outs: written, standing: False))
       }
     }
   }
