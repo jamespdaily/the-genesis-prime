@@ -59,16 +59,19 @@ const explosives_expert_spline = 7149
 const allowed_gap = 0.5
 
 /// The milliseconds the old walk is shifted by, one way and the other, before the gap is taken:
-/// the smallest of the three gaps counts. This tool's own guess: the server rounds a Time and a
-/// time offset to whole milliseconds, so two walks of one route can differ by that much without
-/// the client showing a jump.
-const shifts_ms = [-1, 0, 1]
+/// the smallest of the three gaps (shifted back, not shifted, shifted forward) counts. This tool's
+/// own guess: the server's Time is a whole number of milliseconds of its clock, but its time offset
+/// is rounded to one (`creature_route_phase.time_offset` rounds the elapsed time within a period,
+/// and rounds a one-way route's pass up), so two walks of one route can stand a millisecond apart
+/// without the client showing a jump.
+const shift_ms = 1
 
 /// A 32-bit time: the client's Time and time offset count milliseconds modulo this.
 const time_wrap = 4_294_967_296
 
-/// The distance from a Time to a later one above which the later one is taken as running
-/// backwards, half of the 32-bit wrap.
+/// The distance forward from a Time to a later one (modulo the 32-bit wrap) from which the later one
+/// is taken as running backwards: half of the wrap. A later Time that is up to half the wrap behind
+/// the earlier one is a distance of half the wrap or more.
 const backwards_from = 2_147_483_648
 
 /// The two tables' rows a walk is rebuilt from, of the splines the bot names.
@@ -84,7 +87,8 @@ pub type Pair {
 
 /// Why a kind 5, or a pair of them, was not judged.
 pub type Unjudged {
-  /// The later Time is before the earlier one (more than half the 32-bit wrap behind it).
+  /// The later Time is behind the earlier one by up to half the 32-bit wrap (1 ms earlier is
+  /// behind by 1 ms), so it is not read as a long wait forward.
   Backwards
   /// The kind 5's start position is not 0, which the client's timing (`movement_command.kind_5.timing`)
   /// does not give a place for.
@@ -241,48 +245,33 @@ pub fn new() -> Watch {
   )
 }
 
-/// What one command of a 0x0638 is to this check.
-type Seen {
-  SawTime(time: Int)
-  SawWalk(kind_5: MovementKind5)
-  SawOther
-}
-
-/// A command as this check reads it. Every kind is named: a kind added to the message makes this
-/// fail to compile, so the check never reads a new kind as nothing by default.
-fn seen(command command: RelayedMovement) -> Seen {
-  case command {
-    Time(movement_time.MovementTime(time:)) -> SawTime(time:)
-    SplineWalk(kind_5) -> SawWalk(kind_5:)
-    Platform(_)
-    | Position(_)
-    | TimedPath(_)
-    | Path(_)
-    | Velocity(_)
-    | VelocityDefault(_)
-    | MoveAsked(_)
-    | MoveDefault(_)
-    | Rotation(_)
-    | FaceUnit(_)
-    | FacePoint(_)
-    | RotationDefault(_)
-    | StateFlags(_)
-    | StateDefault(_)
-    | Mode(_) -> SawOther
-  }
-}
-
-/// The kind 5s of a 0x0638's commands in order, each with the last Time before it in the list.
+/// The kind 5s of a 0x0638's commands in order, each with the last Time before it in the list. Every
+/// kind of command is named: a kind added to the message makes this fail to compile, so the check
+/// never reads a new kind as nothing by default.
 fn kind_5s(
   commands commands: List(RelayedMovement),
 ) -> List(#(Option(Int), MovementKind5)) {
   let #(_, found) =
     list.fold(commands, #(None, []), fn(state, command) {
       let #(time, found) = state
-      case seen(command:) {
-        SawTime(time: later) -> #(Some(later), found)
-        SawWalk(kind_5:) -> #(time, [#(time, kind_5), ..found])
-        SawOther -> state
+      case command {
+        Time(movement_time.MovementTime(time: later)) -> #(Some(later), found)
+        SplineWalk(kind_5) -> #(time, [#(time, kind_5), ..found])
+        Platform(_)
+        | Position(_)
+        | TimedPath(_)
+        | Path(_)
+        | Velocity(_)
+        | VelocityDefault(_)
+        | MoveAsked(_)
+        | MoveDefault(_)
+        | Rotation(_)
+        | FaceUnit(_)
+        | FacePoint(_)
+        | RotationDefault(_)
+        | StateFlags(_)
+        | StateDefault(_)
+        | Mode(_) -> state
       }
     })
   list.reverse(found)
@@ -432,19 +421,15 @@ fn bigger(
 fn gap_between(last last: Walk, walk walk: Walk, since since: Int) -> Float {
   let there =
     creature_route.drawn_at(route: walk.route, elapsed_ms: wrapped(walk.offset))
-  let gaps =
-    list.map(shifts_ms, fn(shift) {
-      let was =
-        creature_route.drawn_at(
-          route: last.route,
-          elapsed_ms: wrapped(since + last.offset + shift),
-        )
-      creature_route.distance(was, there)
-    })
-  case gaps {
-    [first, ..rest] -> list.fold(rest, first, float.min)
-    [] -> 0.0
+  let gap_after = fn(shift) {
+    let was =
+      creature_route.drawn_at(
+        route: last.route,
+        elapsed_ms: wrapped(since + last.offset + shift),
+      )
+    creature_route.distance(was, there)
   }
+  float.min(gap_after(0), float.min(gap_after(-shift_ms), gap_after(shift_ms)))
 }
 
 /// A millisecond count as the client's 32-bit counter holds it.
