@@ -10,9 +10,17 @@
 ////   the four action sets; 0x017B cannot add an entry for a base the book lacks.
 //// - `0x1403bb040`: the client's own availability check of an ability reads the unit's
 ////   level, so 0x0938 stat 10 comes before the first 0x0111.
+//// - A residence owner's bag holds the House item (Spell4Base 22919) after the Recall Ability
+////   item (a marked guess), so the slot a rise's first new item takes is one later for them:
+////   the client's index is the one the server sent, and it walks the bag from 0.
 
+import genesis_prime/character/character
+import genesis_prime/character/character_rule.{ToUnit}
+import genesis_prime/shared/unit/copy.{LevelChanged}
+import genesis_prime/unit/message as unit_message
 import gleam/list
 import shared/spell/ability_book_support as support
+import support/character_rule_driver_support as driver
 import support/game_connection_support as connection_support
 import tools/owned_test
 
@@ -102,4 +110,54 @@ pub fn a_level_rise_writes_the_level_the_new_items_and_one_book_message_in_order
       == [0x01AC, 0x0938]
       as "0x0938 stat 10 comes before the first 0x0111"
   })
+}
+
+/// A Medic of level 3 whose experience is one short of level 4 (XpPerLevel 2860), credited a
+/// kill that rises it: the 0x0111 and the 0x01A0 the one rise writes, as the rule gives them.
+fn rise_of_a_medic(
+  house_item house_item: Bool,
+) -> #(List(#(Int, Int)), List(Int)) {
+  let #(entered, rules) = driver.a_medic_at(level: 3)
+  let state =
+    character.State(..entered.character, experience: 2859, house_item:)
+  let #(_, outs) =
+    driver.steps(state:, rules:, messages: [
+      driver.a_kill_of(
+        creature: support.killed_creature,
+        from: entered.unit.address,
+      ),
+    ])
+  let assert Ok(after_stat) =
+    list.find_map(outs, fn(out) {
+      case out {
+        ToUnit(unit_message.Copy(
+          change: LevelChanged(level: 4, after_stat:, ..),
+          ..,
+        )) -> Ok(after_stat)
+        _ -> Error(Nil)
+      }
+    })
+    as "the kill rises the Medic to level 4 with one level copy"
+  #(
+    list.map(support.added_in(frames: after_stat), fn(added) {
+      #(added.bag_index, added.base)
+    }),
+    list.map(support.tiers_in(frames: after_stat), fn(entry) {
+      entry.spell4_base_id
+    })
+      |> list.unique,
+  )
+}
+
+pub fn a_level_rise_grants_from_the_bag_size_that_counts_the_house_item_for_an_owner_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(non_owner_added, non_owner_book) = rise_of_a_medic(house_item: False)
+  assert non_owner_added == [#(5, 26_038)]
+    as "Medic 3 to 4 for a non-owner: SpellLevel 614, slot 5 after the bag of 5 items, as the connection's rise gives it"
+  assert non_owner_book == [26_038]
+  let #(owner_added, owner_book) = rise_of_a_medic(house_item: True)
+  assert owner_added == [#(6, 26_038)]
+    as "an owner's bag holds the House item, so the same ability takes slot 6: the client's index is the one the server sent (the bag of 6 items)"
+  assert owner_book == [26_038]
+    as "the book message names the granted ability only, as for a non-owner"
 }

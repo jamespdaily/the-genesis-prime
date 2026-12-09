@@ -4796,9 +4796,12 @@ fn start(
     Child(from:, ..) -> from
     Passive(from:) -> from
     Base(ability:, ..) ->
-      case ability.spell4_base_id.value == recall_spells.recall_item_base {
-        True -> Some(Recall(action: recall_action.RecallBind))
-        False -> None
+      case ability.spell4_base_id.value {
+        base if base == recall_spells.recall_item_base ->
+          Some(Recall(action: recall_action.RecallBind))
+        base if base == recall_spells.house_item_base ->
+          Some(Recall(action: recall_action.RecallHouse))
+        _ -> None
       }
     Stage(..) | Activation(..) -> None
   }

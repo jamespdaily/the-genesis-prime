@@ -1468,7 +1468,12 @@ fn bars_saved(
       level:,
       class_id: state.loaded.class_id,
       points_total: ability_points.total(tables:, level:),
-      book: ability_book.book(tables:, loadout: rules.loadout, level:),
+      book: ability_book.book(
+        tables:,
+        loadout: rules.loadout,
+        level:,
+        house_item: state.house_item,
+      ),
       dead: facts.life.dead,
       in_combat: facts.life.in_combat,
     )
@@ -1591,6 +1596,7 @@ fn gained(
             plans: spell_plan.plans_with_later(tables:),
             from_level:,
             to_level: progress.level,
+            house_item: state.house_item,
           ),
         )
       let worn =
@@ -1907,7 +1913,11 @@ fn asker_of(
     standings: state.standings,
     checker: prerequisite.Checker(
       items: state.items,
-      book: ability_book.bag(loadout: rules.loadout, level:),
+      book: ability_book.bag(
+        loadout: rules.loadout,
+        level:,
+        house_item: state.house_item,
+      ),
       world_difficulty: prerequisite.world_difficulty,
       in_duel: prerequisite.in_duel,
       healthy_gaming_state: prerequisite.healthy_gaming_state,
@@ -4244,8 +4254,10 @@ fn nothing_said(
 /// The store's answer to a `!settle`. A residence the store made, or the one the character
 /// already held, is the character's now and told on one system line: no message carries the
 /// residence id (`HousingLib.IsResidenceOwner` reads a 64-bit id the client keeps, not 0), so the
-/// line is all the client is sent. A character a later login holds, or a property the database
-/// refused, changes nothing: it is logged and told on one system line, and play goes on.
+/// line is all the client is sent. The ability bag's House item comes with the next join, since
+/// each join sends the whole bag and `house_item` is the join's (`world_entry.joined`). A
+/// character a later login holds, or a property the database refused, changes nothing: it is
+/// logged and told on one system line, and play goes on.
 fn settle_answered(
   state state: State,
   answer answer: store.ResidenceAnswer,

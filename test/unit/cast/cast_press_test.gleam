@@ -186,8 +186,8 @@ fn level_10_esper(
 ) -> #(cast_state.Caster, Int) {
   let esper = 3
   let loadout = ability_book_support.loadout_of(tables:, class_id: esper)
-  let bag = ability_book.bag(loadout:, level: 10)
-  let book = ability_book.book(tables:, loadout:, level: 10)
+  let bag = ability_book.bag(loadout:, level: 10, house_item: False)
+  let book = ability_book.book(tables:, loadout:, level: 10, house_item: False)
   let resource = class_resource_support.resource_of(esper)
   let caster =
     cast_state.Caster(

@@ -82,6 +82,10 @@ pub type UnitStart {
     /// frame's button (`lua.RecallFrame.RefreshDefaultCommand`); a bind in the stay reaches the
     /// unit as `BindHeld`.
     bind_held: Bool,
+    /// Whether the character owns a residence, so its ability bag holds the House item that the
+    /// unit's casts read for the recall bar's House press (`ability_book.bag`); the bag is sent at
+    /// each join, so a residence settled in play reaches the unit at the next join.
+    house_item: Bool,
     /// The character's values the unit reads, at the revisions the character holds: a copy the
     /// character sent an earlier unit leaves no barrier waiting. The unit starts with none
     /// unconfirmed (genesis_prime/unit/player/copies `entering`).
