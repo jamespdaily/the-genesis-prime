@@ -150,8 +150,8 @@ fn run_row(
   let assert Ok(setup) =
     row_data.setup(tables:, settings: started.settings, row:)
     as { row.key <> ": the tables hold the row's creation and its start" }
-  let loaded = row_data.creatures_in(settings: started.settings, world_id: 3460)
-  assert set.contains(loaded, 73_492) && set.contains(loaded, 73_567)
+  assert set.contains(setup.spawns, 73_492)
+    && set.contains(setup.spawns, 73_567)
     as "Creature2 73492 and 73567, 10518's last slay, have no row in spawn.tsv and the server places them for the objective: the loaded spawns hold them, the file does not"
   let played =
     tutorial_bot.play(
