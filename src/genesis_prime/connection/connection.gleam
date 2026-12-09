@@ -636,7 +636,8 @@ fn character_intent(
       )
     intent_character.Interaction(..)
     | intent_character.Quest(..)
-    | intent_character.QuestTurnedIn(..) ->
+    | intent_character.QuestTurnedIn(..)
+    | intent_character.PathUnlock(..) ->
       connection_link_host.taken(
         session:,
         now:,
