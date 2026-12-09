@@ -914,15 +914,6 @@ const ranged = 11_950
 /// A number no Creature2 row holds.
 const no_creature = 990_001
 
-/// The rows of the client's Achievement table of this type, in id order.
-fn rows_of_type(
-  tables tables: table_store.Tables,
-  type_id type_id: Int,
-) -> List(achievement.Achievement) {
-  achievement.all(tables)
-  |> list.filter(fn(row) { row.achievement_type_id == type_id })
-}
-
 /// Whether a Prerequisite that the row names, in either column, holds a condition of one of
 /// these types in its three condition columns.
 fn behind(
@@ -964,7 +955,10 @@ fn on_prerequisite(
 fn unrestricted_rows(
   tables tables: table_store.Tables,
 ) -> List(achievement.Achievement) {
-  rows_of_type(tables:, type_id: achievement_support.creature_checklist_type)
+  achievement_support.rows_of_type(
+    tables:,
+    type_id: achievement_support.creature_checklist_type,
+  )
   |> list.filter(fn(row) {
     achievement_book.is_listed(row:)
     && row.prerequisite_id == 0
@@ -1103,7 +1097,7 @@ pub fn type_5_needed_is_the_named_slot_count_test() -> Nil {
     as "a row with no slot needs none"
   use <- unitest.guard(client_tables.present())
   let real = client_tables.shared()
-  let rows = rows_of_type(tables: real, type_id: 5)
+  let rows = achievement_support.rows_of_type(tables: real, type_id: 5)
   let slots = client_slots(tables: real, type_id: 5)
   assert list.length(rows) == 135 as "the client's table has 135 type 5 rows"
   assert list.length(slots) == 539 as "they name 539 slots"
@@ -1657,7 +1651,7 @@ pub fn a_type_5_guild_row_is_refused_test() -> Nil {
   let real = client_tables.shared()
   let slots = client_slots(tables: real, type_id: 5)
   let guild =
-    rows_of_type(tables: real, type_id: 5)
+    achievement_support.rows_of_type(tables: real, type_id: 5)
     |> list.filter(fn(row) { !achievement_book.is_listed(row:) })
   assert list.length(guild) == 28
     as "the client's table has 28 type 5 guild rows"
@@ -1722,7 +1716,7 @@ pub fn a_row_on_prerequisite_6232_never_ticks_test() -> Nil {
   let real = client_tables.shared()
   let slots = client_slots(tables: real, type_id: 5)
   let on_6232 =
-    rows_of_type(tables: real, type_id: 5)
+    achievement_support.rows_of_type(tables: real, type_id: 5)
     |> list.filter(fn(row) {
       achievement_book.is_listed(row:)
       && on_prerequisite(row:, prerequisite_id: 6232)
@@ -1813,7 +1807,7 @@ pub fn a_row_behind_an_unread_prerequisite_type_ticks_only_where_an_other_condit
   let real = client_tables.shared()
   let slots = client_slots(tables: real, type_id: 5)
   let behind_unread =
-    rows_of_type(tables: real, type_id: 5)
+    achievement_support.rows_of_type(tables: real, type_id: 5)
     |> list.filter(fn(row) {
       achievement_book.is_listed(row:)
       && behind(tables: real, row:, types: [193, 290])
@@ -1937,7 +1931,7 @@ pub fn a_faction_row_ticks_only_the_askers_faction_test() -> Nil {
   let real = client_tables.shared()
   let slots = client_slots(tables: real, type_id: 5)
   let on_faction = fn(prerequisite_id) {
-    rows_of_type(tables: real, type_id: 5)
+    achievement_support.rows_of_type(tables: real, type_id: 5)
     |> list.filter(fn(row) {
       achievement_book.is_listed(row:)
       && row.prerequisite_id == prerequisite_id
@@ -2820,7 +2814,7 @@ pub fn the_real_tables_hold_161_type_44_rows_and_56_of_them_count_a_slot_test() 
   use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let real = client_tables.shared()
-  let rows = rows_of_type(tables: real, type_id: 44)
+  let rows = achievement_support.rows_of_type(tables: real, type_id: 44)
   let slots = client_slots(tables: real, type_id: 44)
   let named = named_by_a_row(tables: real, type_id: 44, slots:)
   assert list.length(rows) == 161 as "the client's table has 161 type 44 rows"

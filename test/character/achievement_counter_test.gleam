@@ -31,7 +31,6 @@ import genesis_prime/data/table/achievement
 import genesis_prime/data/table/achievement_checklist
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{AchievementId, Creature2Id}
-import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/shared/player/achievement_book
 import gleam/list
 import gleam/result
@@ -48,16 +47,6 @@ const dagun = 73_465
 
 /// A number no Creature2 row holds.
 const no_creature = 990_001
-
-/// The type 1 rows of the client's Achievement table, in id order.
-fn counters_of_the_client(
-  tables tables: table_store.Tables,
-) -> List(achievement.Achievement) {
-  achievement.all(tables)
-  |> list.filter(fn(row) {
-    row.achievement_type_id == achievement_support.kill_counter_type
-  })
-}
 
 /// The askers that meet the gate of a row, at level 10 (no row of type 1 reads a level but 6232): a
 /// Dominion character for prerequisite 18, an Exile for 19, and either for a row that asks nothing.
@@ -171,7 +160,13 @@ pub fn a_counter_of_more_than_one_kill_is_not_indexed_and_a_kill_changes_nothing
   use <- unitest.guard(client_tables.present())
   let real = client_tables.shared()
   let assert Ok(fifty) =
-    list.find(counters_of_the_client(tables: real), fn(row) { row.id == 3567 })
+    list.find(
+      achievement_support.rows_of_type(
+        tables: real,
+        type_id: achievement_support.kill_counter_type,
+      ),
+      fn(row) { row.id == 3567 },
+    )
     as "the client's table has the type 1 row 3567"
   assert fifty.value == 50 as "which counts 50 kills"
   let killed =
@@ -326,7 +321,10 @@ pub fn a_one_kill_counter_on_a_faction_prerequisite_ticks_only_that_factions_cha
   use <- unitest.guard(client_tables.present())
   let real = client_tables.shared()
   let one_kill = fn(prerequisite_id) {
-    counters_of_the_client(tables: real)
+    achievement_support.rows_of_type(
+      tables: real,
+      type_id: achievement_support.kill_counter_type,
+    )
     |> list.filter(fn(row) {
       row.value <= 1
       && row.prerequisite_id == prerequisite_id
@@ -369,7 +367,11 @@ pub fn the_real_type_1_rows_index_96_one_kill_rows_and_95_complete_on_a_kill_tes
   use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let real = client_tables.shared()
-  let rows = counters_of_the_client(tables: real)
+  let rows =
+    achievement_support.rows_of_type(
+      tables: real,
+      type_id: achievement_support.kill_counter_type,
+    )
   assert list.length(rows) == 98 as "the client's table has 98 type 1 rows"
   let #(guild, others) =
     list.partition(rows, fn(row) { !achievement_book.is_listed(row:) })

@@ -32,6 +32,7 @@ import genesis_prime/data/message/achievement_entry.{
 import genesis_prime/data/message/achievement_update.{
   type AchievementUpdate, AchievementUpdate,
 }
+import genesis_prime/data/table/achievement
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/store/store.{type HeldAchievement, HeldAchievement}
 import genesis_prime/shared/player/achievement_book
@@ -486,4 +487,13 @@ pub fn update_of(entries entries: List(HeldAchievement)) -> AchievementUpdate {
       )
     }),
   )
+}
+
+/// The rows of the client's Achievement table of this type, in id order.
+pub fn rows_of_type(
+  tables tables: table_store.Tables,
+  type_id type_id: Int,
+) -> List(achievement.Achievement) {
+  achievement.all(tables)
+  |> list.filter(fn(row) { row.achievement_type_id == type_id })
 }
