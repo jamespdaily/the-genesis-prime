@@ -40,6 +40,7 @@ import bots/quest_plan
 import bots/silence.{type Silence}
 import bots/socket_failure
 import genesis_prime/character/quest/quest_turn_in
+import genesis_prime/data/gap
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/client_control_granted
 import genesis_prime/data/message/combat_log_immunity
@@ -156,6 +157,10 @@ pub type Stop {
   /// no 0x88c with the dead bit clear in the `frame_count` frames it wrote after it (a refused
   /// 0x15a gets no answer frame).
   ChoiceRefused(choice: Int, offered: Int, frame_count: Int)
+  /// The plan reached the turret of this Creature2 while the bot reads an absence as pending
+  /// (`silence.Open`, a real socket): the turret flow decides on absences after waits that end
+  /// on a count of reads, and the bot sent no press for it.
+  TurretFlowNotOnARealClock(creature_id: Int)
 }
 
 /// The unit whose cast last struck the bot and the Creature2 the bot saw it created as.
@@ -214,6 +219,7 @@ pub fn describe(stop stop: Stop) -> String {
       <> " and its unit stayed dead: the server wrote "
       <> int.to_string(frame_count)
       <> " frames after the choice and none marked the unit alive"
+    TurretFlowNotOnARealClock(..) -> ""
   }
 }
 
@@ -250,7 +256,13 @@ pub fn sets_quest_aside(stop stop: Stop) -> Option(aside_kind.Kind) {
     | NoChoiceOffered(..)
     | ChoiceRefused(..)
     | ChargeNotBroken(..) -> None
+    TurretFlowNotOnARealClock(..) -> Some(aside_kind.StuckAfterTheLanding)
   }
+}
+
+/// What the server leaves undone in this module, for the coverage measure.
+pub fn gaps() -> List(gap.Entry) {
+  []
 }
 
 /// The presses of the killer that fit in an opening of `opening_ms`, and the time they use
