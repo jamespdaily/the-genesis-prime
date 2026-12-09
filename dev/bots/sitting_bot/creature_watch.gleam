@@ -67,10 +67,33 @@ pub const explosives_expert = 25_828
 /// The Creature2 id checks 3 and 4 judge: the Scrab Striker of the combat sitting.
 pub const scrab_striker = 24_054
 
-/// The Spline2 ids `routes_read` keeps: the Explosives Expert's route (7149) for check 1, and the four
-/// routes the Scrab Strikers of the sitting walk for checks 3 and 4: 6705 and 6707 (mode 2, loops), 6708 and
-/// 6706 (mode 1, back and forth).
-pub const named_splines = [7149, 6705, 6707, 6708, 6706]
+/// The Creature2 id of the hound of check 10.
+pub const hound = 25_676
+
+/// The Creature2 id of the houndmaster of check 10.
+pub const houndmaster = 25_677
+
+/// The Creature2 id of the Bruiser of check 12b.
+pub const bruiser = 11_945
+
+/// The Creature2 id of the crash survivor of check 12b.
+pub const crash_survivor = 51_912
+
+/// The Spline2 ids `routes_read` keeps: the Explosives Expert's route (7149) for check 1, the four
+/// routes the Scrab Strikers of the sitting walk for checks 3 and 4 (6705 and 6707, mode 2, loops; 6708 and
+/// 6706, mode 1, back and forth), the four routes of the hounds beside their masters for check 10 (6882, 6883,
+/// 6884 and 6885, mode 1) and the loop of the Bruiser and the crash survivor for check 12b (2810, mode 2).
+pub const named_splines = [
+  7149, 6705, 6707, 6708, 6706, 6882, 6883, 6884, 6885, 2810,
+]
+
+/// The two checks that read two walkers together.
+pub type PairCheck {
+  /// Check 10: a hound walks beside its houndmaster along the same path.
+  HoundBesideMaster
+  /// The walk half of check 12b: two creatures on one loop walk the lap and keep their gap.
+  BruiserWithSurvivor
+}
 
 /// The milliseconds between two places of a route that checks 3 and 4 take. This tool's own guess.
 pub const scan_step_ms = 100
@@ -1020,6 +1043,16 @@ fn laps_not_judged_sentence(laps laps: Laps) -> String {
       ),
     ]),
   )
+}
+
+/// The line a person reads for check 10 or the walk half of check 12b.
+pub fn pair_line(
+  watch watch: Watch,
+  creatures creatures: creature_book.Book,
+  check check: PairCheck,
+) -> String {
+  let _ = #(watch, creatures, check)
+  ""
 }
 
 /// What checks 1, 3 and 4 leave undone.

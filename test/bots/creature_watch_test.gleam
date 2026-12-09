@@ -15,6 +15,7 @@ import bots/sitting_bot/creature_book
 import bots/sitting_bot/creature_watch.{
   Backwards, NoRoute, NoTime, NotANumber, NotHeld, StartNotZero,
 }
+import bots/sitting_bot/walk_scan
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/movement_kind_5.{
   type MovementKind5, MovementKind5,
@@ -590,13 +591,19 @@ fn assert_lines() -> Nil {
 
 // ---------------------------------------------------------------- A3
 
-/// The nodes the fixture holds of the five splines the bot names, by spline id: Creature2 24054's 6705 (19 nodes),
-/// 6706 (10), 6707 (15) and 6708 (10), and the Explosives Expert's 7149 (8).
+/// The nodes the fixture holds of the ten splines the bot names, by spline id: the loop of the Bruiser and the crash
+/// survivor, 2810 (87 nodes); Creature2 24054's 6705 (19 nodes), 6706 (10), 6707 (15) and 6708 (10); the hounds' and
+/// their masters' 6882 (9), 6883 (9), 6884 (11) and 6885 (7); and the Explosives Expert's 7149 (8).
 const named_nodes = [
+  #(2810, 87),
   #(6705, 19),
   #(6706, 10),
   #(6707, 15),
   #(6708, 10),
+  #(6882, 9),
+  #(6883, 9),
+  #(6884, 11),
+  #(6885, 7),
   #(7149, 8),
 ]
 
@@ -673,7 +680,7 @@ pub fn the_route_a_kind_5_names_is_built_from_the_spline_rows_with_the_speed_off
     as "a speed that is not a number is refused"
   // Only the nodes of the named splines are kept.
   assert creature_watch.nodes_held(routes:) == named_nodes
-    as "the five named splines' nodes and none of spline 22868's"
+    as "the ten named splines' nodes and none of spline 22868's"
   assert list.sort(
       creature_watch.nodes_held(routes: both_splines()),
       fn(first, second) { int.compare(first.0, second.0) },
@@ -694,7 +701,7 @@ pub fn the_route_a_kind_5_names_is_built_from_the_spline_rows_with_the_speed_off
     )
   let assert Ok(read) = read as "the fixture folder's two tables are read"
   assert creature_watch.nodes_held(routes: read) == named_nodes
-    as "the read keeps the five named splines' nodes and none of spline 22868's"
+    as "the read keeps the ten named splines' nodes and none of spline 22868's"
   let without_nodes =
     planted_table.in_folder(
       [fixture_tables.file(store.schema(spline2.entry()))],
@@ -1428,4 +1435,459 @@ pub fn a_back_and_forth_walk_retraces_the_same_line_and_does_not_jump_and_passes
       creature_watch.trip_line(watch:, creatures:)
     },
   )
+}
+
+// ---------------------------------------------------------------- C1 and C2
+
+// What the tests of checks 10 and 12b read their expected values from.
+// - The rows: the fixture rows of Spline2 6882, 6883, 6884 and 6885 (the routes of Creature2 25676, the hound, and
+//   25677, its houndmaster, walked back and forth at 3.0 units a second; the hound's offset is (2, 0, 4), the
+//   half floats' bits 0x4000, 0 and 0x4400, and the master's is 0) and of Spline2 2810 (the loop of Creature2 11945
+//   and 51912, walked at 10.0 units a second with no offset). The play database's spawns 58746 to 58753 and 18138 and
+//   18685 are the issue's evidence for them.
+// - 4.4721 is the distance of (2, 0, 4), the square root of 20: two walkers on one route at equal times stand that
+//   far apart.
+// - The limits are this project's marked guesses: a gap within 0.5 of the expected one, a step of 100 ms and at
+//   most the speed's travel in a step plus 0.5 units, and the expected gap of 0 for check 12b.
+
+/// The speed of the walks of Creature2 11945's and 51912's spawns 18138 and 18685 in the play database, 10.0 units a
+/// second.
+const loop_speed = 10.0
+
+/// The Time of a kind 5 of a walker that starts late in a row: 1000 ms after the first walker's.
+const late_ms = 1000
+
+/// A kind 5 the bot is sent for a unit held as a creature.
+type Sent {
+  Sent(
+    unit_id: Int,
+    creature_id: Int,
+    spline_id: Int,
+    mode: Int,
+    time: Int,
+    speed: Float,
+    offset: #(Int, Int, Int),
+  )
+}
+
+const no_offset = #(0, 0, 0)
+
+/// A hound of Creature2 25676 on a back-and-forth route, drawn beside the route by the offset.
+fn hound_sent(
+  unit_id unit_id: Int,
+  spline_id spline_id: Int,
+  offset offset: #(Int, Int, Int),
+) -> Sent {
+  Sent(
+    unit_id:,
+    creature_id: creature_watch.hound,
+    spline_id:,
+    mode: 1,
+    time: t0,
+    speed: walks.pair_speed,
+    offset:,
+  )
+}
+
+/// A houndmaster of Creature2 25677 on the same kind of route, with no offset.
+fn master_sent(unit_id unit_id: Int, spline_id spline_id: Int) -> Sent {
+  Sent(
+    unit_id:,
+    creature_id: creature_watch.houndmaster,
+    spline_id:,
+    mode: 1,
+    time: t0,
+    speed: walks.pair_speed,
+    offset: no_offset,
+  )
+}
+
+/// A creature on a loop at the speed of spawns 18138 and 18685, with no offset, whose walk starts at `time`.
+fn looper_sent(
+  unit_id unit_id: Int,
+  creature_id creature_id: Int,
+  spline_id spline_id: Int,
+  time time: Int,
+) -> Sent {
+  Sent(
+    unit_id:,
+    creature_id:,
+    spline_id:,
+    mode: 2,
+    time:,
+    speed: loop_speed,
+    offset: no_offset,
+  )
+}
+
+/// The four routes of the hounds beside their masters.
+const hound_splines = [6885, 6883, 6882, 6884]
+
+/// A hound and its master on each of the four splines, the hound of `bad_spline` drawn with no offset and every
+/// other with the real one.
+fn hound_pairs(bad_spline bad_spline: Int) -> List(Sent) {
+  list.index_map(hound_splines, fn(spline_id, index) {
+    let offset = case spline_id == bad_spline {
+      True -> no_offset
+      False -> walks.hound_offset
+    }
+    [
+      hound_sent(unit_id: 7001 + 2 * index, spline_id:, offset:),
+      master_sent(unit_id: 7002 + 2 * index, spline_id:),
+    ]
+  })
+  |> list.flatten
+}
+
+/// The bot's book of the creatures shown and the watch after the kind 5s are sent, each as a walk at its Time.
+fn sent_watch(
+  routes routes: creature_watch.Routes,
+  sent sent: List(Sent),
+) -> #(creature_watch.Watch, creature_book.Book) {
+  let creatures =
+    list.fold(sent, creature_book.new(), fn(book, one) {
+      let #(book, _) =
+        creature_book.shown(
+          book:,
+          unit_id: one.unit_id,
+          creature_id: one.creature_id,
+        )
+      creature_book.sighted(book:, creature_id: one.creature_id, at_ms: 0)
+    })
+  let watch =
+    list.fold(sent, creature_watch.new(), fn(watch, one) {
+      creature_watch.took_move(
+        watch:,
+        routes:,
+        creatures:,
+        unit_id: one.unit_id,
+        commands: walks.walk(
+          time: one.time,
+          kind_5: walks.kind_5_beside(
+            spline_id: one.spline_id,
+            mode: one.mode,
+            time_offset: 0,
+            speed: one.speed,
+            offset: one.offset,
+          ),
+        ),
+      )
+    })
+  #(watch, creatures)
+}
+
+/// A row of what a pair check's line says of the kind 5s the bot is sent.
+type TogetherRow {
+  TogetherRow(
+    name: String,
+    sent: List(Sent),
+    verdict: Verdict,
+    words: List(String),
+    absent: List(String),
+  )
+}
+
+/// Each row's line starts with `prefix`, says the row's verdict, holds the row's words and none of its absent ones.
+fn assert_together_rows(
+  rows rows: List(TogetherRow),
+  check check: creature_watch.PairCheck,
+  prefix prefix: String,
+) -> Nil {
+  let routes = walks.fixture_routes()
+  list.each(rows, fn(row) {
+    let #(watch, creatures) = sent_watch(routes:, sent: row.sent)
+    let line = creature_watch.pair_line(watch:, creatures:, check:)
+    assert string.starts_with(line, prefix)
+      as { row.name <> ": the line starts with " <> prefix <> ": " <> line }
+    assert string.contains(
+      line,
+      "): " <> cast_checks.word(verdict: row.verdict) <> ". ",
+    )
+      as { row.name <> ": the verdict is the row's: " <> line }
+    list.each(row.words, fn(word) {
+      assert string.contains(line, word)
+        as { row.name <> ": the line holds \"" <> word <> "\": " <> line }
+    })
+    list.each(row.absent, fn(word) {
+      assert !string.contains(line, word)
+        as { row.name <> ": the line holds no \"" <> word <> "\": " <> line }
+    })
+  })
+}
+
+/// A gap that stays `size` units apart at every step.
+fn steady_gap(size size: Float) -> walk_scan.Gap {
+  walk_scan.Gap(smallest: size, smallest_ms: 0, biggest: size, biggest_ms: 0)
+}
+
+/// The verdict of a pair whose gap is `gap`, against the expected gap and with no walker's own steps in it.
+fn gap_verdict(gap gap: walk_scan.Gap, expected expected: Float) -> Verdict {
+  walk_scan.verdict(margin: walk_scan.pair_margin(gap:, expected:, walkers: []))
+}
+
+pub fn a_hound_beside_its_master_keeps_4_47_within_0_5_for_a_whole_trip_and_does_not_snap_at_a_turn_and_passes_check_10_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let prefix =
+    "check 10 (a hound walks beside its houndmaster along the same path): "
+  let hound = "Creature2 25676 (the hound)"
+  let master = "Creature2 25677 (the houndmaster)"
+  assert_together_rows(check: creature_watch.HoundBesideMaster, prefix:, rows: [
+    TogetherRow(
+      name: "the four real routes, each hound 4.47 from its master",
+      sent: hound_pairs(bad_spline: 0),
+      verdict: Pass,
+      words: [
+        "): PASS. ",
+        "Pairs judged: 4, from 8 walks.",
+        "a gap from 4.47 to 4.47 units, against the expected 4.47 and within the 0.5 allowed",
+        "within the 0.8 allowed",
+      ],
+      absent: ["Not judged"],
+    ),
+    TogetherRow(
+      name: "a hound drawn with offset 0 stands on its master",
+      sent: hound_pairs(bad_spline: 6885),
+      verdict: Fail,
+      words: [
+        "): FAIL. ",
+        "Pairs judged: 4, from 8 walks.",
+        "spline 6885 (mode 1), a gap from 0.0 to 0.0 units, against the expected 4.47 and over the 0.5 allowed",
+      ],
+      absent: ["): PASS"],
+    ),
+    TogetherRow(
+      name: "four pairs with one bad name its spline",
+      sent: hound_pairs(bad_spline: 6882),
+      verdict: Fail,
+      words: [
+        "): FAIL. ",
+        "Pairs judged: 4, from 8 walks.",
+        "spline 6882 (mode 1)",
+      ],
+      absent: ["): PASS"],
+    ),
+    TogetherRow(
+      name: "a hound with no master",
+      sent: [
+        hound_sent(unit_id: 7001, spline_id: 6885, offset: walks.hound_offset),
+      ],
+      verdict: NotSeen,
+      words: ["): NOT SEEN. ", "The bot was never shown " <> master <> "."],
+      absent: ["): PASS", "): FAIL"],
+    ),
+    TogetherRow(
+      name: "a master on another spline",
+      sent: [
+        hound_sent(unit_id: 7001, spline_id: 6885, offset: walks.hound_offset),
+        master_sent(unit_id: 7002, spline_id: 6883),
+      ],
+      verdict: NotSeen,
+      words: [
+        "): NOT SEEN. ",
+        "No pair of "
+          <> hound
+          <> " and "
+          <> master
+          <> " was judged; kind 5s read: 2.",
+        " Not judged (units): 2 with no partner on its spline and mode.",
+      ],
+      absent: ["): PASS", "): FAIL"],
+    ),
+  ])
+  // The expected gap is the distance of the two offsets, a constant of the check and not what a kind 5 carries.
+  let master_offset = #(0.0, 0.0, 0.0)
+  let expected =
+    walk_scan.expected_gap(offset_a: #(2.0, 0.0, 4.0), offset_b: master_offset)
+  let assert Ok(root_of_20) = float.square_root(20.0)
+  assert place_support.near(left: expected, right: root_of_20)
+    as "the expected gap of offsets (2, 0, 4) and (0, 0, 0) is the square root of 20"
+  // The band: 4.97 is 0.4979 from 4.4721 and passes, 4.98 is 0.5079 from it and fails, on both sides of it.
+  assert gap_verdict(gap: steady_gap(size: 4.97), expected:) == Pass
+    as "a gap of 4.97 passes"
+  assert gap_verdict(gap: steady_gap(size: 4.98), expected:) == Fail
+    as "a gap of 4.98 fails"
+  assert gap_verdict(gap: steady_gap(size: 3.98), expected:) == Pass
+    as "a gap of 3.98 passes"
+  assert gap_verdict(gap: steady_gap(size: 3.96), expected:) == Fail
+    as "a gap of 3.96 fails"
+  // A hound that stands 4.4721 from a master that stands still keeps its gap whichever side it is on, so a hound
+  // whose offset flips at the turn keeps the gap; it is its own step across the turn, 2 times 4.4721, that fails.
+  let master_place = fn(_) { master_offset }
+  let hound_place = fn(turn_ms) {
+    fn(elapsed_ms) {
+      case elapsed_ms > turn_ms {
+        True -> #(-2.0, 0.0, -4.0)
+        False -> #(2.0, 0.0, 4.0)
+      }
+    }
+  }
+  let judged = fn(place_at) {
+    let gap =
+      walk_scan.pair_gap(
+        place_a: place_at,
+        place_b: master_place,
+        from_ms: 0,
+        until_ms: 20_000,
+        step_ms:,
+      )
+    let hound_scan =
+      walk_scan.scan(
+        place_at:,
+        from_ms: 0,
+        until_ms: 20_000,
+        step_ms:,
+        reading: walk_scan.Steps,
+      )
+    let margin =
+      walk_scan.pair_margin(gap:, expected:, walkers: [
+        #(hound_scan, walks.pair_speed),
+      ])
+    #(gap, hound_scan, walk_scan.verdict(margin:))
+  }
+  let #(gap, hound_scan, verdict) = judged(hound_place(100_000))
+  assert verdict == Pass as "a hound that keeps its side of the route passes"
+  assert place_support.near(left: gap.smallest, right: root_of_20)
+    && place_support.near(left: gap.biggest, right: root_of_20)
+    as "the gap stays 4.4721 at every step"
+  assert place_support.near(left: hound_scan.step.size, right: 0.0)
+    as "a hound that stands has no step"
+  let #(gap, hound_scan, verdict) = judged(hound_place(10_000))
+  assert verdict == Fail as "a hound whose offset flips at the turn fails"
+  assert place_support.near(left: gap.biggest, right: root_of_20)
+    as "the flip leaves the gap at 4.4721"
+  let assert Ok(root_of_80) = float.square_root(80.0)
+  assert place_support.near(left: hound_scan.step.size, right: root_of_80)
+    as "the flip is a step of 8.94, the distance of (2, 0, 4) and (-2, 0, -4)"
+  assert hound_scan.step.from_ms == 10_000
+    as "the flip's step begins at the last place before the turn"
+}
+
+pub fn the_two_walkers_of_spline_2810_close_their_lap_and_stay_together_and_pass_the_walk_half_of_check_12b_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let prefix =
+    "check 12b (the walk half: two creatures on one loop walk the lap and keep their gap): "
+  let bruiser = "Creature2 11945 (the Bruiser)"
+  let survivor = "Creature2 51912 (the crash survivor)"
+  let on_2810 = fn(time) {
+    [
+      looper_sent(
+        unit_id: 7001,
+        creature_id: creature_watch.bruiser,
+        spline_id: 2810,
+        time: t0,
+      ),
+      looper_sent(
+        unit_id: 7002,
+        creature_id: creature_watch.crash_survivor,
+        spline_id: 2810,
+        time:,
+      ),
+    ]
+  }
+  assert_together_rows(
+    check: creature_watch.BruiserWithSurvivor,
+    prefix:,
+    rows: [
+      TogetherRow(
+        name: "both walk the real 2810 together",
+        sent: on_2810(t0),
+        verdict: Pass,
+        words: [
+          "): PASS. ",
+          "Pairs judged: 1, from 2 walks.",
+          "spline 2810 (mode 2), a gap from 0.0 to 0.0 units, against the expected 0.0 and within the 0.5 allowed",
+          "within the 1.5 allowed",
+        ],
+        absent: ["Not judged"],
+      ),
+      TogetherRow(
+        name: "a second walker 1000 ms late",
+        sent: on_2810(t0 + late_ms),
+        verdict: Fail,
+        words: [
+          "): FAIL. ",
+          "Pairs judged: 1, from 2 walks.",
+          "spline 2810 (mode 2)",
+          "over the 0.5 allowed",
+        ],
+        absent: ["): PASS"],
+      ),
+      TogetherRow(
+        name: "one walker only",
+        sent: [
+          looper_sent(
+            unit_id: 7001,
+            creature_id: creature_watch.bruiser,
+            spline_id: 2810,
+            time: t0,
+          ),
+        ],
+        verdict: NotSeen,
+        words: ["): NOT SEEN. ", "The bot was never shown " <> survivor <> "."],
+        absent: ["): PASS", "): FAIL"],
+      ),
+      TogetherRow(
+        name: "a 11945 on spline 2787 with a 51912 on 2810",
+        sent: [
+          looper_sent(
+            unit_id: 7001,
+            creature_id: creature_watch.bruiser,
+            spline_id: 2787,
+            time: t0,
+          ),
+          looper_sent(
+            unit_id: 7002,
+            creature_id: creature_watch.crash_survivor,
+            spline_id: 2810,
+            time: t0,
+          ),
+        ],
+        verdict: NotSeen,
+        words: [
+          "): NOT SEEN. ",
+          "No pair of "
+            <> bruiser
+            <> " and "
+            <> survivor
+            <> " was judged; kind 5s read: 2.",
+          " Not judged (kind 5s): 1 with no route built from it.",
+          " Not judged (units): 1 with no partner on its spline and mode.",
+        ],
+        absent: ["): PASS", "): FAIL"],
+      ),
+      TogetherRow(
+        name: "a pair on a loop other than 2810",
+        sent: [
+          looper_sent(
+            unit_id: 7001,
+            creature_id: creature_watch.bruiser,
+            spline_id: 6705,
+            time: t0,
+          ),
+          looper_sent(
+            unit_id: 7002,
+            creature_id: creature_watch.crash_survivor,
+            spline_id: 6705,
+            time: t0,
+          ),
+        ],
+        verdict: NotSeen,
+        words: [
+          "): NOT SEEN. ",
+          " Not judged (units): 2 on a spline other than 2810.",
+        ],
+        absent: ["): PASS", "): FAIL"],
+      ),
+    ],
+  )
+  // The expected gap of two walkers with no offset is 0, a marked guess of the check (the list gives none).
+  assert place_support.near(
+    left: walk_scan.expected_gap(offset_a: #(0.0, 0.0, 0.0), offset_b: #(
+      0.0,
+      0.0,
+      0.0,
+    )),
+    right: 0.0,
+  )
+    as "the expected gap of two walkers with no offset is 0"
 }
