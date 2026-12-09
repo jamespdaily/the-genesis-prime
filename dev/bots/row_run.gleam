@@ -28,8 +28,8 @@
 ////   the rows ends non-zero after its last one.
 //// - Every ending is written after the worker's `ProcessDown`, so one worker of the row lives
 ////   at a time and nothing of the row is left in the caller's mailbox.
-//// - The file is written to `<key>.tsv.tmp` and renamed onto `<key>.tsv`, so a reader sees
-////   nothing or one whole line.
+//// - The file is written to `<key>.tsv.tmp` and renamed onto `<key>.tsv` (`look_file.write`),
+////   so a reader sees nothing or one whole line.
 ////
 //// The one real-clock call is the library's own receive (`real`); tests give a `Hooks` of
 //// their own.
@@ -41,6 +41,7 @@ import bots/socket_failure
 import bots/tutorial_bot
 import exception.{type Exception}
 import filepath
+import genesis_prime/platform/health/look_file
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/runtime
 import gleam/dynamic.{type Dynamic}
@@ -295,20 +296,20 @@ fn clear_older(
   }
 }
 
-/// Writes `line` and a newline to `dir/rows/<key>.tsv` by a temporary sibling and a rename
-/// onto the final name, making the `rows` folder first, and returns the path. A failure
-/// leaves no file at the final name that holds part of a line.
+/// Writes `line` and a newline to `dir/rows/<key>.tsv` through `look_file.write`, which
+/// writes a temporary sibling and renames it onto the final name without the node's file
+/// server, making the `rows` folder first, and returns the path. A failure leaves no file at
+/// the final name that holds part of a line; a failed rename leaves `<key>.tsv.tmp` in
+/// `rows`, which the next write of the key replaces.
 pub fn write_row(
   dir dir: String,
   key key: String,
   line line: String,
 ) -> Result(String, simplifile.FileError) {
   let path = row_path(dir:, key:)
-  let temporary = path <> ".tmp"
   use Nil <- result.try(
     simplifile.create_directory_all(filepath.join(dir, "rows")),
   )
-  use Nil <- result.try(simplifile.write(to: temporary, contents: line <> "\n"))
-  use Nil <- result.map(simplifile.rename(at: temporary, to: path))
+  use Nil <- result.map(look_file.write(file: path, text: line <> "\n"))
   path
 }

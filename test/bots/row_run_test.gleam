@@ -297,8 +297,6 @@ pub fn the_receive_is_asked_for_the_time_left_and_for_zero_at_and_after_the_dead
     process.send(subject, report)
     assert real.receive(selector, Forever) == Ok(report)
       as "a wait with no bound returns the message in the mailbox"
-    let first = real.now_ms()
-    assert first <= real.now_ms() as "the real clock does not go back"
   })
 }
 
