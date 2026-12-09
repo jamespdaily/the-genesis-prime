@@ -102,7 +102,8 @@ import gleam/string
 /// 233 with the House recall from the Stuck window of a residence owner: the 0x0831 of action 2, the 10 s cast, the leave and the join at the Skyplot's entry place with the housing messages after it. No layer below holds the Stuck press, the driven 10 s cast, the leave and the Skyplot entry burst together under a listener.
 /// 234 with the path unlock: the 0x06BD, the one store request that debits the Service Tokens and saves the unlocked paths together, and the 0x0967 and 0x06BE written in that order, with a refusal that carries the mask the unlock saved. No layer below holds the unit's forwarded combat fact, the store's commit and the frames' order together under a listener.
 /// 235 with the House press on the recall bar of a residence owner: the House item the owner's entry burst sends after the Recall Ability item, the 0x04DB press at its bag index, the driven 10 s cast, the leave and the join at the Skyplot's entry place with the housing messages after it. No layer below holds the entry burst's item index, the press at that index, the driven 10 s cast, the leave and the Skyplot entry burst together under a listener.
-pub const ceiling = 235
+/// 236 with the path change: the 0x06B2, the one store request that writes the path and its time (and debits the fee inside the cooldown), and the 0x06B3, 0x0967 and 0x06BC written in that order with the path log after them. No layer below holds the unit's forwarded combat fact, the store's commit and the frames' order together under a listener.
+pub const ceiling = 236
 
 /// A function that starts the server's listener or application.
 pub type Starter {
