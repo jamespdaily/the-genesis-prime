@@ -14,6 +14,7 @@
 ////   the entries' order within an area.
 
 import bots/sitting_bot/creature_book
+import bots/sitting_bot/seat_rule
 import genesis_prime/character/ability/limited_action_set
 import genesis_prime/character/chat/dev_command
 import genesis_prime/character/friendship/friendship
@@ -197,6 +198,7 @@ pub fn registry() -> List(Entry) {
     looker.gaps(),
     socket_shell.gaps(),
     creature_book.gaps(),
+    seat_rule.gaps(),
   ])
 }
 
