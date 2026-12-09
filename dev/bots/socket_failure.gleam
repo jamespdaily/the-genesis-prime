@@ -1,5 +1,5 @@
 //// The one failure a bot's socket raises: a connect to a closed port, a close, a failed
-//// send or a wait that runs out. A tool that runs a bot reads it back by its shape
+//// send, a wait that runs out or a login the server refuses. A tool that runs a bot reads it back by its shape
 //// (`caught`), and a bug in the bot, which is a panic or a `let assert` that did not match,
 //// is not one.
 ////
@@ -9,8 +9,8 @@
 //// ```
 ////
 //// The sites of the two socket clients call `connect_failed`, `sent`, `received` and
-//// `read_failed`, which word the failure, or `fail` for a wait they time themselves; a test
-//// or a tool calls `caught` or `decode`.
+//// `read_failed`, which word the failure, or `fail` for a wait they time themselves or a
+//// refusal they read (`login_client.accepted`); a test or a tool calls `caught` or `decode`.
 
 import bots/socket_read.{type Limit}
 import exception.{type Exception}
@@ -34,8 +34,9 @@ pub type Failure {
   /// them.
   Silent(waiting_for: String, wait_ms: Int)
   /// The server refused the client while it was `during` something, after `frames_seen`
-  /// frames. No site raises it: the login flow has no check of the server's refusal, so a
-  /// refused login crashes at the first value it lacks.
+  /// frames. The STS login raises it for a reply of status 400 or more at LoginStart, KeyData
+  /// and LoginFinish (`login_client.accepted`), naming the request and the Error code; for an
+  /// STS refusal `frames_seen` counts the replies already read, 0, 1 or 2.
   Refused(during: String, frames_seen: Int)
 }
 
