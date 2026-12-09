@@ -216,6 +216,12 @@ pub fn calls(scene: Scene) -> List(String) {
   lines_of(scene, "calls")
 }
 
+/// Every `gh` call the fake recorded, in order, as `TOKEN ARGUMENTS`: TOKEN is the
+/// GH_TOKEN the call was given, `unset` when it had none.
+pub fn gh_tokens(scene: Scene) -> List(String) {
+  lines_of(scene, "gh.tokens")
+}
+
 /// The shell the scripts run in: `/bin/bash` (3.2 on a Mac, which launchd
 /// runs) where it exists.
 fn bash() -> String {
