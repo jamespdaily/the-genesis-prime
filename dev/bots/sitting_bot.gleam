@@ -383,7 +383,7 @@ fn finished(raw raw: Raw) -> Result(Options, Usage) {
     Some(_), Some(_) -> Error(NearAndPlace)
     None, None -> Error(MissingNear)
   })
-  use _walk <- result.try(case where, raw.walk {
+  use walk <- result.try(case where, raw.walk {
     At(..), Some(Follow(..)) -> Error(FollowNeedsNear)
     Beside(..), None -> Ok(client_follow)
     At(..), None -> Ok(Stand)
@@ -408,7 +408,7 @@ fn finished(raw raw: Raw) -> Result(Options, Usage) {
   Options(
     where:,
     minutes: raw.minutes,
-    walk: Stand,
+    walk:,
     bot_name: raw.bot_name,
     press:,
     stage: option.unwrap(raw.stage, PrepareAndSit),
@@ -533,12 +533,15 @@ fn seat_as(
 /// has, and its facing is 0. A place the tables do not hold, or a "Sitting Bot"
 /// that another account has, is refused and changes nothing.
 pub fn seat_at(
-  pool _pool: pog.Connection,
-  place _place: Place,
-  tables _tables: table_store.Tables,
-  character_name _character_name: String,
+  pool pool: pog.Connection,
+  place place: Place,
+  tables tables: table_store.Tables,
+  character_name character_name: String,
 ) -> Result(Seat, SeatFailure) {
-  Error(PlaceRefused(refusal: seat_rule.NoSuchWorld(world_id: 0)))
+  use Nil <- result.try(
+    seat_rule.check(tables:, place:) |> result.map_error(PlaceRefused),
+  )
+  seated_at(pool:, place:, character_name:)
 }
 
 /// The bot's character, made when it is not there, put at the place.
@@ -680,11 +683,14 @@ pub type Press {
 
 /// The walk, a chat line every 10 s, a whisper every 30 s to the character the
 /// bot sits beside (none for a bot at a place) and no press.
-pub fn client_schedule(walk walk: Walk, where _where: Where) -> Schedule {
+pub fn client_schedule(walk walk: Walk, where where: Where) -> Schedule {
   Schedule(
     walk:,
     chat_every_ms: 10_000,
-    whisper: Some(Whispering(to: "", every_ms: 30_000)),
+    whisper: case where {
+      Beside(name:) -> Some(Whispering(to: name, every_ms: 30_000))
+      At(..) -> None
+    },
     press: None,
   )
 }
@@ -1316,11 +1322,7 @@ fn perform(sitting sitting: Sitting, duty duty: Duty) -> Sitting {
         game_client.whisper_next(chatter: sitting.chatter, target: to, text:)
       note_and_report(
         sitting: Sitting(..sitting, chatter:),
-        event: LineSent(
-          channel: "whisper to " <> to,
-          chat_message_id:,
-          text:,
-        ),
+        event: LineSent(channel: "whisper to " <> to, chat_message_id:, text:),
       )
     }
   }
@@ -1782,8 +1784,7 @@ fn describe_failure(failure: Failure) -> String {
       <> ": the bot sits near a character that exists"
     NotSeated(failure: NoSavedPlace(name:)) ->
       name <> " has no saved place: play it into the world once, so it has one"
-    NotSeated(failure: PlaceRefused(refusal:)) ->
-      seat_rule.describe(refusal:)
+    NotSeated(failure: PlaceRefused(refusal:)) -> seat_rule.describe(refusal:)
     NotSeated(failure: Database(failure:)) ->
       dev_database.describe(failure:, change: "seat the sitting bot")
     TablesNotLoaded(failure:) -> ability.describe_load_failure(failure)
