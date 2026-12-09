@@ -6,10 +6,10 @@
 //// ```
 ////                       Subject(Event), one per row
 //// worker ── Told(Heard) ... Told(Heard) ── Reported(Report) ─▶ exits        collector (caller)
-//// (spawn_unlinked,                                                           ├ row_rule.step(state, event)
-////  monitored by                                      ProcessDown ──────────▶ │   -> #(state, effects)
-////  the caller, one                                                           └ carries the effects out in order
-////  per row)                                          kill ◀── StopWorker
+//// (unlinked, monitored                                                       ├ row_rule.step(state, event)
+////  by the caller in the                              ProcessDown ──────────▶ │   -> #(state, effects)
+////  call that starts it,                                                      └ carries the effects out in order
+////  one per row)                                      kill ◀── StopWorker
 //// ```
 ////
 //// - `run` first deletes an older `rows/<key>.tsv`, so a row that ends in no file leaves none
