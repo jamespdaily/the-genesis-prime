@@ -18,6 +18,7 @@ import genesis_prime/data/message/action_set_save.{type ActionSetSave}
 import genesis_prime/data/message/character_info_request.{
   type CharacterInfoRequest,
 }
+import genesis_prime/data/message/path_change_request.{type PathChangeRequest}
 import genesis_prime/data/message/path_unlock_request.{type PathUnlockRequest}
 import genesis_prime/data/message/quest_turn_in.{type QuestTurnIn}
 import genesis_prime/data/message/vendor_buyback.{type VendorBuyback}
@@ -55,4 +56,7 @@ pub type Intent {
   Friendship(asked: friendship.Asked)
   /// 0x06BD, the unlock of a path in the path window (the path is the message's 3 bits).
   PathUnlock(request: PathUnlockRequest)
+  /// 0x06B2, the change of the active path in the path window (the path is the message's 3 bits,
+  /// and the flag is 1 when the player pays to skip the cooldown).
+  PathChange(request: PathChangeRequest)
 }

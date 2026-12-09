@@ -38,6 +38,7 @@ import genesis_prime/data/message/item_delete.{ItemDelete}
 import genesis_prime/data/message/item_move.{ItemMove}
 import genesis_prime/data/message/item_place.{ItemPlace}
 import genesis_prime/data/message/item_split.{ItemSplit}
+import genesis_prime/data/message/path_change_request.{PathChangeRequest}
 import genesis_prime/data/message/path_unlock_request.{PathUnlockRequest}
 import genesis_prime/data/message/quest_abandon.{QuestAbandon}
 import genesis_prime/data/message/quest_accept.{QuestAccept}
@@ -123,6 +124,7 @@ fn rows() -> List(Row) {
   let remove_by_name =
     FriendshipRemoveByName(name: "Ab Cd", realm_name: "", friendship_type: 1)
   let unlock = PathUnlockRequest(path: 2)
+  let change = PathChangeRequest(path: 3, pays_to_skip_cooldown: 1)
   [
     Row(
       0x01C3,
@@ -353,6 +355,13 @@ fn rows() -> List(Row) {
       character.PathUnlock(request: unlock),
       Refused,
       "0x06BD, the unlock of path 2",
+    ),
+    Row(
+      0x06B2,
+      bit_stream.must(change, path_change_request.encode),
+      character.PathChange(request: change),
+      Refused,
+      "0x06B2, the change to path 3 with the pay flag set",
     ),
   ]
 }

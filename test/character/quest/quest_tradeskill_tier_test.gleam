@@ -15,12 +15,8 @@
 
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_rule.{type Rules}
-import genesis_prime/character/intent/character as intent_character
-import genesis_prime/character/message as character_message
 import genesis_prime/character/quest/quest as quest_rules
-import genesis_prime/character/quest/quest_log
 import genesis_prime/character/tradeskill/tradeskill_book.{Learned}
-import genesis_prime/data/message/quest_accept
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{
   PrerequisiteId, TradeskillId, TradeskillTierId,
@@ -38,13 +34,9 @@ import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
 import gleam/result
-import gleam/string
-import support/character_intent_support
 import support/character_rule_driver_support as driver
 import support/client_tables
-import support/facts_support
 import support/quest_request_support
-import support/quest_walker_support
 import support/tradeskill_learn_support as learning
 import tools/owned_test
 import unitest
@@ -154,45 +146,12 @@ fn accepts(
   rules rules: Rules,
   candidate candidate: Candidate,
 ) -> #(Bool, List(String)) {
-  let facts =
-    facts_support.at(
-      picture: quest_walker_support.creature(
-        creature_id: candidate.creature_id,
-        gap: 1.0,
-        alive: True,
-        hostile: False,
-      ),
-      now_ms: 0,
-    )
-  let #(after, outs) =
-    driver.steps(state:, rules:, messages: [
-      character_message.Forwarded(
-        seq: 1,
-        intent: intent_character.Quest(asked: character_intent_support.quest(
-          message_id: quest_accept.message_id,
-          body: quest_request_support.accept_body(
-            location: 300,
-            bag_index: 4_294_967_295,
-            quest_id: candidate.quest_id,
-          ),
-        )),
-        facts:,
-      ),
-    ])
-  #(
-    quest_log.stored_state(log: after.quests, quest_id: candidate.quest_id) == 1,
-    driver.warnings(outs),
+  quest_request_support.accepts(
+    state:,
+    rules:,
+    quest_id: candidate.quest_id,
+    creature_id: candidate.creature_id,
   )
-}
-
-/// Whether the one warning of a refused accept is the client's check 12, the prerequisite.
-fn refused_by_the_prerequisite(
-  accepted accepted: #(Bool, List(String)),
-) -> Bool {
-  case accepted {
-    #(False, [line]) -> string.contains(line, "refuses with code 12")
-    _ -> False
-  }
 }
 
 /// The character after a swap that drops `dropped`: it learns two other tradeskills, the second
@@ -239,7 +198,7 @@ pub fn a_quest_behind_a_tradeskill_tier_is_offered_once_the_character_holds_that
   let assert [first, ..] =
     behind_tier(tables:, tier: 1, comparisons: [equal, at_least])
     as "the tables hold a quest behind tier 1 of a tradeskill a trainer teaches"
-  assert refused_by_the_prerequisite(accepted: accepts(
+  assert quest_request_support.refused_by_the_prerequisite(accepted: accepts(
     state: none,
     rules:,
     candidate: first,
@@ -248,7 +207,7 @@ pub fn a_quest_behind_a_tradeskill_tier_is_offered_once_the_character_holds_that
   assert accepts(state: learned_for(first), rules:, candidate: first)
     == #(True, [])
     as "after the learn, the tier 1 quest is offered"
-  assert refused_by_the_prerequisite(accepted: accepts(
+  assert quest_request_support.refused_by_the_prerequisite(accepted: accepts(
     state: after_a_swap_dropping(
       state: learned_for(first),
       rules:,
@@ -273,13 +232,13 @@ pub fn a_quest_behind_a_tradeskill_tier_is_offered_once_the_character_holds_that
   let assert [second, ..] =
     behind_tier(tables:, tier: 2, comparisons: [at_least])
     as "the tables hold a quest behind tier 2 of a tradeskill a trainer teaches"
-  assert refused_by_the_prerequisite(accepted: accepts(
+  assert quest_request_support.refused_by_the_prerequisite(accepted: accepts(
     state: none,
     rules:,
     candidate: second,
   ))
     as "with no tradeskill the tier 2 quest is refused by check 12"
-  assert refused_by_the_prerequisite(accepted: accepts(
+  assert quest_request_support.refused_by_the_prerequisite(accepted: accepts(
     state: learning.learned(
       state: none,
       rules:,
@@ -293,7 +252,7 @@ pub fn a_quest_behind_a_tradeskill_tier_is_offered_once_the_character_holds_that
   assert accepts(state: held_at(second), rules:, candidate: second)
     == #(True, [])
     as "the experience of the tier 2 row holds tier 2: the quest is offered"
-  assert refused_by_the_prerequisite(accepted: accepts(
+  assert quest_request_support.refused_by_the_prerequisite(accepted: accepts(
     state: after_a_swap_dropping(
       state: held_at(second),
       rules:,

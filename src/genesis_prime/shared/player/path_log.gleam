@@ -8,6 +8,8 @@
 //// faction ───────────▶ missions_of ◀───────────┘
 ////                          │
 //// held episodes ─────▶ entry ─▶ 0x6B5 for an episode not held, then 0x6BF, and the held set
+////                          │
+////                          └─▶ frames ─▶ 0x6B4, then the 0x6B5s, then the 0x6BF
 //// ```
 ////
 //// - **The episode** is the client's own choice (`0x140491a20`): the zone's WorldZone row,
@@ -43,6 +45,8 @@
 
 import genesis_prime/data/gap
 import genesis_prime/data/kind/path_kind
+import genesis_prime/data/message/bit_stream
+import genesis_prime/data/message/path_clear.{PathClear}
 import genesis_prime/data/message/path_current_episode.{
   type PathCurrentEpisode, PathCurrentEpisode,
 }
@@ -55,6 +59,7 @@ import genesis_prime/data/message/path_mission_progress.{
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/path_episode
 import genesis_prime/data/table/path_mission.{type PathMission}
+import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/shared/player/top_zone
 import genesis_prime/shared/unit/faction_level
 import gleam/bool
@@ -185,6 +190,36 @@ pub fn entry(
         warnings: [],
       )
   }
+}
+
+/// The frames the client is sent for a path log, in the order they are written: 0x6B4, which
+/// drops every episode the client holds, then 0x6B5 for each episode the log sends and 0x6BF for
+/// the current one (`opcode.0x6b4`, `opcode.0x6b5`, `opcode.0x6bf`). The 0x6B4 comes first, so
+/// the log is built with no episode held.
+pub fn frames(paths paths: PathLog) -> List(Frame) {
+  list.flatten([
+    [
+      Frame(
+        message_id: path_clear.message_id,
+        body: bit_stream.must(PathClear, path_clear.encode),
+      ),
+    ],
+    list.map(paths.episodes, fn(episode) {
+      Frame(
+        message_id: path_episode_progress.message_id,
+        body: bit_stream.must(episode, path_episode_progress.encode),
+      )
+    }),
+    case paths.current {
+      Some(current) -> [
+        Frame(
+          message_id: path_current_episode.message_id,
+          body: bit_stream.must(current, path_current_episode.encode),
+        ),
+      ]
+      None -> []
+    },
+  ])
 }
 
 /// What the path log tells that differs from the client's.

@@ -121,10 +121,12 @@
 ////   unit's position to (`start_place.within_the_worlds_box`), because the
 ////   client's world load keeps 0xAD's as sent (opcode.0xad.position); the
 ////   place the character is saved at is not bounded.
-//// - **0x6BC** carries the character's stored path, experience 0 on each of the
-////   four paths (path level 1), the paths the store holds unlocked for the
-////   character and -1.0 days since the last path change, which leaves no change
-////   cooldown (opcode.0x6bc). The client's path tracker reads the path and the levels.
+//// - **0x6BC** carries the character's stored path, the experience the store holds on each of
+////   the four paths, the paths the store holds unlocked for the character and the days since
+////   the last path change: minus the time since the stored change over a day, and -1.0 for a
+////   character that never changed its path, which leaves no change cooldown
+////   (opcode.0x6bc, `path_window.change_days`). The client's path tracker reads the path and
+////   the levels.
 //// - **0x6B4** follows the 0x6BC at every entry: it drops every path episode the client holds
 ////   (opcode.0x6b4), because the 0x6BC of a second entry keeps them (opcode.0x6bc) and the
 ////   client deletes an episode it holds when the same one arrives again (opcode.0x6b5).
@@ -179,6 +181,7 @@ import genesis_prime/character/chat/chat
 import genesis_prime/character/experience
 import genesis_prime/character/friendship/friendship
 import genesis_prime/character/item/currency.{type Currencies}
+import genesis_prime/character/path_window
 import genesis_prime/character/quest/objective
 import genesis_prime/character/quest/quest_log.{type QuestLog}
 import genesis_prime/character/quest/tutorial
@@ -192,7 +195,6 @@ import genesis_prime/character/tradeskill/tradeskill_book
 import genesis_prime/data/gap
 import genesis_prime/data/message/achievement_list
 import genesis_prime/data/message/bit_stream
-import genesis_prime/data/message/float32
 import genesis_prime/data/message/friendship_list.{FriendshipList}
 import genesis_prime/data/message/friendship_presence
 import genesis_prime/data/message/friendship_status.{FriendshipStatus}
@@ -202,11 +204,7 @@ import genesis_prime/data/message/housing_plots.{HousingPlots}
 import genesis_prime/data/message/housing_residence.{HousingResidence}
 import genesis_prime/data/message/housing_residences.{HousingResidences}
 import genesis_prime/data/message/innate_index_set.{InnateIndexSet}
-import genesis_prime/data/message/path_clear.{PathClear}
-import genesis_prime/data/message/path_current_episode
-import genesis_prime/data/message/path_episode_progress
 import genesis_prime/data/message/play_character.{type PlayCharacter}
-import genesis_prime/data/message/player_path.{PlayerPath}
 import genesis_prime/data/message/reward_properties
 import genesis_prime/data/table/id.{type PrerequisiteId, type Spell4BaseId}
 import genesis_prime/data/table/loader/store as table_store
@@ -288,6 +286,7 @@ pub opaque type State {
     rest_experience: Int,
     path_experience: store.PathExperience,
     unlocked_paths: Int,
+    path_changed_at: Option(Int),
     items: List(store.HeldItem),
     currencies: Currencies,
     standings: Standings,
@@ -349,6 +348,7 @@ pub opaque type State {
     rest_experience: Int,
     path_experience: store.PathExperience,
     unlocked_paths: Int,
+    path_changed_at: Option(Int),
     items: List(store.HeldItem),
     currencies: Currencies,
     standings: Standings,
@@ -655,11 +655,6 @@ pub type Awaiting {
   AwaitingMap
 }
 
-/// The days since the last path change 0x6BC carries: -1.0, so the client's
-/// change cooldown (GameFormula 2366: 1800 seconds from the last change) has
-/// run out. No path change is stored (opcode.0x6bc).
-const path_change_days = -1.0
-
 /// The client's request to play, 0x07DD, read for this account: the store is
 /// asked for the character.
 pub fn take(
@@ -746,6 +741,7 @@ pub fn loaded(
         rest_experience: saved_rest_experience,
         path_experience:,
         unlocked_paths:,
+        path_changed_at:,
         saved_at_unix_ms:,
       )
     -> {
@@ -791,6 +787,7 @@ pub fn loaded(
                     rest_experience:,
                     path_experience:,
                     unlocked_paths:,
+                    path_changed_at:,
                     items:,
                     currencies: currency.from_held(held: currencies),
                     standings: reputation_standing.from_held(held: reputations),
@@ -823,6 +820,7 @@ pub fn loaded(
                     rest_experience:,
                     path_experience:,
                     unlocked_paths:,
+                    path_changed_at:,
                     items:,
                     unset:,
                     currencies: currency.from_held(held: currencies),
@@ -855,6 +853,7 @@ pub fn loaded(
       rest_experience:,
       path_experience:,
       unlocked_paths:,
+      path_changed_at:,
       items:,
       currencies:,
       standings:,
@@ -884,6 +883,7 @@ pub fn loaded(
             rest_experience:,
             path_experience:,
             unlocked_paths:,
+            path_changed_at:,
             items:,
             currencies:,
             standings:,
@@ -961,6 +961,7 @@ fn charges_asked(
   rest_experience rest_experience: Int,
   path_experience path_experience: store.PathExperience,
   unlocked_paths unlocked_paths: Int,
+  path_changed_at path_changed_at: Option(Int),
   items items: List(store.HeldItem),
   unset unset: List(store.UnsetItem),
   currencies currencies: Currencies,
@@ -1003,6 +1004,7 @@ fn charges_asked(
           rest_experience:,
           path_experience:,
           unlocked_paths:,
+          path_changed_at:,
           items: list.append(items, filled) |> in_sending_order,
           currencies:,
           standings:,
@@ -1082,6 +1084,7 @@ fn joining_a_play(
   rest_experience rest_experience: Int,
   path_experience path_experience: store.PathExperience,
   unlocked_paths unlocked_paths: Int,
+  path_changed_at path_changed_at: Option(Int),
   items items: List(store.HeldItem),
   currencies currencies: Currencies,
   standings standings: Standings,
@@ -1173,6 +1176,7 @@ fn joining_a_play(
               rest_experience:,
               path_experience:,
               unlocked_paths:,
+              path_changed_at:,
               items:,
               currencies:,
               standings:,
@@ -1275,6 +1279,7 @@ pub fn joined(
       rest_experience:,
       path_experience:,
       unlocked_paths:,
+      path_changed_at:,
       items:,
       currencies:,
       standings:,
@@ -1432,8 +1437,18 @@ pub fn joined(
                 book:,
                 tiers: spell_tier.tiers(tables:),
               ),
-              [player_path(character:, path_experience:, unlocked_paths:)],
-              path_log_sent(paths:),
+              [
+                Send(path_window.path_frame(
+                  path: character.path,
+                  experience: path_experience,
+                  unlocked_paths:,
+                  days: path_window.change_days(
+                    changed_at: path_changed_at,
+                    now: step.unix_milliseconds(now:),
+                  ),
+                )),
+              ],
+              list.map(path_log.frames(paths:), Send),
               housing_sent(
                 owner: character_id_number,
                 realm_id:,
@@ -1457,6 +1472,7 @@ pub fn joined(
               rest_experience:,
               path_experience:,
               unlocked_paths:,
+              path_changed_at:,
               quests:,
               action_sets:,
               schematics:,
@@ -1958,6 +1974,7 @@ pub fn rejoining(
     rest_experience: character.rest_experience,
     path_experience: character.path_experience,
     unlocked_paths: character.unlocked_paths,
+    path_changed_at: character.path_changed_at,
     items: character.items,
     currencies: character.currencies,
     standings: character.standings,
@@ -1994,6 +2011,7 @@ fn joining(
   rest_experience rest_experience: Int,
   path_experience path_experience: store.PathExperience,
   unlocked_paths unlocked_paths: Int,
+  path_changed_at path_changed_at: Option(Int),
   items items: List(store.HeldItem),
   currencies currencies: Currencies,
   standings standings: Standings,
@@ -2035,6 +2053,7 @@ fn joining(
       rest_experience:,
       path_experience:,
       unlocked_paths:,
+      path_changed_at:,
       items:,
       currencies:,
       standings:,
@@ -2085,30 +2104,6 @@ fn reward_properties_sent(tables tables: table_store.Tables) -> Effect {
   let body =
     bit_stream.must(reward_property.message(values:), reward_properties.encode)
   Send(Frame(message_id: reward_properties.message_id, body:))
-}
-
-/// 0x6BC with the character's stored path, the paths the store holds unlocked for it, the
-/// experience the store holds on each of the four paths, and the starting change days
-/// (opcode.0x6bc).
-fn player_path(
-  character character: Character,
-  path_experience path_experience: store.PathExperience,
-  unlocked_paths unlocked_paths: Int,
-) -> Effect {
-  let body =
-    bit_stream.must(
-      PlayerPath(
-        path: character.path,
-        soldier_experience: path_experience.soldier,
-        settler_experience: path_experience.settler,
-        scientist_experience: path_experience.scientist,
-        explorer_experience: path_experience.explorer,
-        unlocked_paths:,
-        last_path_change_days: float32.to_bits(path_change_days),
-      ),
-      player_path.encode,
-    )
-  Send(Frame(message_id: player_path.message_id, body:))
 }
 
 /// The housing messages the client's loading screen waits for, for a character that holds a
@@ -2220,37 +2215,6 @@ fn plot_sent(plot: skyplot_plots.Plot) -> HousingPlot {
     build_bonus: 0,
     build_start_time: 0,
   )
-}
-
-/// 0x6B4, which drops every episode the client holds, then 0x6B5 for each episode the path log
-/// sends and 0x6BF for the current one, straight after the 0x6BC (`opcode.0x6b4`,
-/// `opcode.0x6b5`, `opcode.0x6bf`).
-fn path_log_sent(paths paths: PathLog) -> List(Effect) {
-  let current = case paths.current {
-    Some(current) -> [
-      Send(Frame(
-        message_id: path_current_episode.message_id,
-        body: bit_stream.must(current, path_current_episode.encode),
-      )),
-    ]
-    None -> []
-  }
-  let clear =
-    Send(Frame(
-      message_id: path_clear.message_id,
-      body: bit_stream.must(PathClear, path_clear.encode),
-    ))
-  [
-    [clear],
-    list.map(paths.episodes, fn(episode) {
-      Send(Frame(
-        message_id: path_episode_progress.message_id,
-        body: bit_stream.must(episode, path_episode_progress.encode),
-      ))
-    }),
-    current,
-  ]
-  |> list.flatten
 }
 
 /// The innate slot the client points its button at: the first of the Class row
