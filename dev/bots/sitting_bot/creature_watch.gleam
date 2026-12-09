@@ -550,7 +550,9 @@ fn pair_name(pair pair: Pair) -> String {
   }
 }
 
-/// What was not judged, as a sentence that starts with a space, or nothing when all was.
+/// What was not judged, as sentences that start with a space, or nothing when all was. A pair that
+/// ran backwards is one pair; every other reason counts kind 5s, so each group names its own unit
+/// and no count is added to or set beside one of another unit.
 fn not_judged_sentence(summary summary: Summary) -> String {
   let counted = fn(why, words) {
     case dict.get(summary.not_judged, why) {
@@ -558,24 +560,28 @@ fn not_judged_sentence(summary summary: Summary) -> String {
       Ok(_) | Error(Nil) -> []
     }
   }
-  let parts =
+  let group = fn(unit, parts) {
+    case parts {
+      [] -> ""
+      _ -> " Not judged (" <> unit <> "): " <> string.join(parts, ", ") <> "."
+    }
+  }
+  group("pairs", counted(Backwards, "whose later Time ran backwards"))
+  <> group(
+    "kind 5s",
     list.flatten([
-      counted(Backwards, "with a Time that ran backwards"),
       counted(StartNotZero, "with a start position other than 0"),
-      counted(NoTime, "with no Time before the kind 5"),
-      counted(NoRoute, "with no route built from the kind 5"),
+      counted(NoTime, "with no Time before it"),
+      counted(NoRoute, "with no route built from it"),
       case summary.elsewhere {
         0 -> []
         count -> [
           int.to_string(count)
-          <> " kind 5s of a unit held as another creature or not shown",
+          <> " of a unit held as another creature or not shown",
         ]
       },
-    ])
-  case parts {
-    [] -> ""
-    _ -> " Not judged: " <> string.join(parts, ", ") <> "."
-  }
+    ]),
+  )
 }
 
 /// What check 1 leaves undone.
