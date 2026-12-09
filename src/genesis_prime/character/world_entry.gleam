@@ -176,6 +176,7 @@ import genesis_prime/character/bind_point_held
 import genesis_prime/character/character.{
   type State as CharacterState, Saves, State as CharacterState,
 }
+import genesis_prime/character/character_frame
 import genesis_prime/character/character_state
 import genesis_prime/character/chat/chat
 import genesis_prime/character/experience
@@ -190,6 +191,7 @@ import genesis_prime/character/residence/residence_map
 import genesis_prime/character/residence/skyplot_plots
 import genesis_prime/character/reward/contract_track.{TrackOwner}
 import genesis_prime/character/reward/good_contract
+import genesis_prime/character/title_grant
 import genesis_prime/character/tradeskill/schematic_book
 import genesis_prime/character/tradeskill/tradeskill_book
 import genesis_prime/data/gap
@@ -204,6 +206,7 @@ import genesis_prime/data/message/housing_plots.{HousingPlots}
 import genesis_prime/data/message/housing_residence.{HousingResidence}
 import genesis_prime/data/message/housing_residences.{HousingResidences}
 import genesis_prime/data/message/innate_index_set.{InnateIndexSet}
+import genesis_prime/data/message/owned_title_entry.{type OwnedTitleEntry}
 import genesis_prime/data/message/play_character.{type PlayCharacter}
 import genesis_prime/data/message/reward_properties
 import genesis_prime/data/table/id.{type PrerequisiteId, type Spell4BaseId}
@@ -1410,6 +1413,7 @@ pub fn joined(
           // The block the client is sent between the unit's 0x19B and its 0x636, built at this
           // answer's time: 0x92C, the points, the AMP lists, 0x25E at a play, the friendship lists
           // and 0x856 at a play, the quest log, the items, the loadout and the path.
+          let title_entries = title_grant.entries(tables:, held: titles)
           let block =
             list.flatten([
               [
@@ -1435,7 +1439,7 @@ pub fn joined(
               amp_lists_sent(action_sets:),
               character_state_sent(entry:),
               achievements_sent(entry:, achievements:, tables:),
-              titles_sent(entry:, titles:, tables:),
+              titles_sent(entry:, entries: title_entries.sent),
               login_lists_sent(entry:, friendships:, realm_id:),
               professions_sent(entry:, tradeskills:, schematics:, tables:),
               quest_effects,
@@ -1548,6 +1552,11 @@ pub fn joined(
                 unread_warned(gear: worn),
                 dropped_amps_warned(character:, dropped: judged.dropped_amps),
                 path_log_warned(paths:),
+                titles_left_out_warned(
+                  entry:,
+                  character:,
+                  left_out: title_entries.left_out,
+                ),
               ]),
             ),
           ))
@@ -1948,15 +1957,37 @@ fn achievements_sent(
 /// play (a play makes a new game object, `0x140034330`), and a join from inside the world
 /// keeps it (the join handler `0x1403b6de0` clears no title); 0x18B frees every entry the
 /// client holds before it writes its own (`0x140615f20`), so it is a snapshot and an empty one
-/// needs no message. Each saved title it leaves out (a row the table lacks, or one with a
-/// lifetime) is logged.
+/// needs no message. A saved title it leaves out (a row the table lacks, or one with a
+/// lifetime) is logged by `titles_left_out_warned`.
 fn titles_sent(
   entry entry: Entry,
-  titles _titles: List(store.HeldTitle),
-  tables _tables: table_store.Tables,
+  entries entries: List(OwnedTitleEntry),
 ) -> List(Effect) {
   use <- at_a_play(entry)
-  []
+  case entries {
+    [] -> []
+    _ -> [Send(character_frame.owned_titles_frame(entries:))]
+  }
+}
+
+/// One warning for each title a play leaves out of its 0x18B, with the reason, and none at a
+/// join from inside the world, which sends no list.
+fn titles_left_out_warned(
+  entry entry: Entry,
+  character character: Character,
+  left_out left_out: List(#(Int, String)),
+) -> List(Effect) {
+  use <- at_a_play(entry)
+  list.map(left_out, fn(title) {
+    Warn(
+      text: "a play of character "
+      <> int.to_string(character_number(character))
+      <> " leaves out title "
+      <> int.to_string(title.0)
+      <> " because "
+      <> title.1,
+    )
+  })
 }
 
 /// 0x856 for a play, and nothing for a join from inside the world. The client keeps the

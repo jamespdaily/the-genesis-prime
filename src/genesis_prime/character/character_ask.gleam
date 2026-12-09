@@ -582,7 +582,8 @@ fn expects(kind kind: Kind) -> Expects {
       ExpectsAchievements(fn(answer) {
         ReadSavingAchievements(changes:, answer:)
       })
-    SavingTitle(..) -> ExpectsNone
+    SavingTitle(title_id:) ->
+      ExpectsTitles(fn(answer) { ReadSavingTitle(title_id:, answer:) })
     Summoning(..) | LeavingMap(..) | Loading | Joining -> ExpectsNone
   }
 }
@@ -658,7 +659,8 @@ fn what(kind kind: Kind) -> String {
       <> int.to_string(message.tradeskill_schematic2_id)
     Tradeskilling(changes:, ..) -> tradeskill_book.save_named(changes:)
     SavingAchievements(changes:) -> achievement_book.save_named(changes:)
-    SavingTitle(..) -> "a save"
+    SavingTitle(title_id:) ->
+      "the save of the title " <> int.to_string(title_id)
     Unlocking(unlock:, ..) -> path_window.named(unlock:)
     Changing(change:, ..) -> path_window.change_named(change:)
     Binding(bind_point_id:) ->

@@ -138,6 +138,7 @@ import genesis_prime/character/reputation_standing
 import genesis_prime/character/residence/residence_map
 import genesis_prime/character/residence/skyplot_property
 import genesis_prime/character/reward/good_contract
+import genesis_prime/character/title_grant
 import genesis_prime/character/tradeskill/schematic_book
 import genesis_prime/character/tradeskill/tradeskill_book
 import genesis_prime/character/tradeskill/tradeskill_trainer
@@ -4233,22 +4234,90 @@ fn settle_chosen(
 }
 
 /// A development command's `!title`: the grant of the CharacterTitle `title_id`
-/// (`title_grant.decide`).
+/// (`title_grant.decide`). A title that is granted is asked of the store, with the epoch of the
+/// login as the fence, and is the character's only at the answer (`titles_answered`). A title
+/// the character holds, one the table lacks and one with a lifetime change nothing, are not asked
+/// of the store, and are told on one system line.
 fn title_chosen(
   state state: State,
-  rules _rules: Rules,
-  title_id _title_id: Int,
+  rules rules: Rules,
+  title_id title_id: Int,
 ) -> #(State, List(Out)) {
-  #(state, [])
+  let info = Log(level: LogInfo, text: "dev command !title")
+  let told = fn(text) {
+    let #(state, written) =
+      writing(state:, frames: [chat.system_line_frame(text:)])
+    #(state, [info, ..written])
+  }
+  let named = "title " <> int.to_string(title_id)
+  case
+    title_grant.decide(tables: rules.tables, owned: state.titles, title_id:)
+  {
+    title_grant.Granted -> {
+      let #(state, asked) =
+        asks_store(
+          state:,
+          request: store.Titles(store.SaveTitle(
+            account_id: rules.account_id,
+            character_id: state.character_id,
+            session_epoch: state.saves.session_epoch,
+            title_id:,
+          )),
+          kind: character_ask.SavingTitle(title_id:),
+        )
+      #(state, [info, ..asked])
+    }
+    title_grant.AlreadyOwned -> told(named <> " is already held")
+    title_grant.NoSuchTitle -> told(named <> " is no title")
+    title_grant.HasALifetime ->
+      told(named <> " has a lifetime and is not granted")
+  }
 }
 
-/// The store answered the save of a granted title.
+/// The store's answer to the save of a granted title. A title the store saved, or one an earlier
+/// save whose answer was not seen stored, is the character's now: the client is sent it in
+/// 0x18A, then one system line. A character a later login holds, or a value the database
+/// refused, changes nothing: it is logged and told on one system line, and play goes on.
 fn titles_answered(
   state state: State,
-  title_id _title_id: Int,
-  answer _answer: store.TitlesAnswer,
+  title_id title_id: Int,
+  answer answer: store.TitlesAnswer,
 ) -> #(State, List(Out)) {
-  #(state, [])
+  let named = "title " <> int.to_string(title_id)
+  let not_saved = fn(log: Out) {
+    let #(state, written) =
+      writing(state:, frames: [
+        chat.system_line_frame(text: named <> " was not saved"),
+      ])
+    #(state, [log, ..written])
+  }
+  let granted = fn() {
+    writing(
+      state: State(
+        ..state,
+        titles: title_grant.with_title(owned: state.titles, title_id:),
+      ),
+      frames: [
+        character_frame.owned_title_frame(title_id:),
+        chat.system_line_frame(text: named <> " granted"),
+      ],
+    )
+  }
+  case answer {
+    store.TitleSaved | store.TitleAlreadyStored -> granted()
+    store.TitleNotHeld ->
+      not_saved(Log(
+        level: LogWarning,
+        text: "dev command !title saved nothing: a later login or a newer save holds the character",
+      ))
+    store.TitleRefused(constraint:) ->
+      not_saved(Log(
+        level: LogError,
+        text: "dev command !title was refused by the constraint "
+          <> constraint
+          <> "; nothing was saved",
+      ))
+  }
 }
 
 /// A development command's `!pathxp`: the gain on the active path (`path_gain.add`). A gain that

@@ -32,7 +32,7 @@
 //// - Type 143: the checker's world difficulty (`Prerequisite.prerequisiteTypeId.143`).
 //// - Type 118: an event objective's status, always 0 (`Prerequisite.prerequisiteTypeId.118`).
 //// - Types 125, 69 and 74: a challenge flag, always clear (`Prerequisite.prerequisiteTypeId.125`).
-//// - Type 288: in the owned-title set, which is empty (`Prerequisite.prerequisiteTypeId.288`).
+//// - Type 288: in the owned-title set, which the checker is given empty (`Prerequisite.prerequisiteTypeId.288`).
 //// - Type 94: the checklist objective counts the creature (`Prerequisite.prerequisiteTypeId.94`).
 //// - Type 108: the second unit stands in the arc (`Prerequisite.prerequisiteTypeId.108`).
 //// - Type 179: the unit's difficulty against the objectId (`0x14049eeb0`).
@@ -261,8 +261,8 @@ type Condition {
   /// subject with no first unit would fail it.
   FirstUnitPresent(comparison: Comparison)
   /// Type 288: whether the client's own set of owned titles holds a title
-  /// (`Prerequisite.prerequisiteTypeId.288`, `0x1404a1830`). The set is empty, as the server
-  /// sends the client no title.
+  /// (`Prerequisite.prerequisiteTypeId.288`, `0x1404a1830`). The checker is given an empty
+  /// set, whatever titles the character holds.
   TitleOwned(comparison: Comparison)
   /// Type 243: never met (`Prerequisite.prerequisiteTypeId.243`, `0x140001ba0`).
   NeverMet
@@ -2991,7 +2991,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Prerequisites",
-      missing: "a player's owned titles (type 288): the server owns no title, so the set reads empty",
+      missing: "a player's owned titles (type 288): the checker reads an empty set while the character holds saved titles",
     ),
     gap.Entry(
       area: "Prerequisites",

@@ -354,7 +354,14 @@ pub fn parse(text text: List(Int)) -> Result(Command, Refusal) {
           |> result.replace_error(PathExperienceTakesAWholeNumber)
         [] | [_, _, ..] -> Error(PathExperienceTakesAWholeNumber)
       }
-    [command, ..] if command == title_word -> Error(UnknownCommand)
+    [command, ..arguments] if command == title_word ->
+      case arguments {
+        [id] ->
+          decimal(units: id)
+          |> result.map(Title)
+          |> result.replace_error(TitleTakesAWholeNumber)
+        [] | [_, _, ..] -> Error(TitleTakesAWholeNumber)
+      }
     [_, ..] | [] -> Error(UnknownCommand)
   }
 }
