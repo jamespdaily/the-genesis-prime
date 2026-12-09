@@ -22,7 +22,6 @@ import genesis_prime/data/message/movement_rotation.{MovementRotation}
 import genesis_prime/data/message/movement_state_flags
 import genesis_prime/data/message/movement_velocity
 import genesis_prime/data/message/relayed_movement
-import genesis_prime/data/message/unit_create_creature
 import genesis_prime/data/message/unit_create_ghost
 import genesis_prime/data/message/unit_create_player
 import genesis_prime/data/message/unit_destroyed
@@ -32,7 +31,6 @@ import genesis_prime/data/world/start_place
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/store/store.{AccountId}
 import genesis_prime/shared/creature/creature_spawn
-import genesis_prime/shared/creature/creature_unit
 import genesis_prime/shared/creature/static_object
 import genesis_prime/shared/item/item_property
 import genesis_prime/shared/unit/player_unit
@@ -56,6 +54,7 @@ import support/game_wire_support.{
 import support/login_support
 import support/message_support
 import support/place_support
+import support/tutorial_bot_support
 import support/unit_support
 import tools/add_account
 import tools/dev_database
@@ -842,26 +841,6 @@ pub fn the_sitting_bots_ports_option_reads_three_ports_or_the_clients_own_test()
 
 // ---- the creatures the sitting bot is shown ----
 
-/// The 0x262 of the creature `creature_id` as the unit `unit_id`: a Creature2 id with a row
-/// in the client's committed rows (24099, the Megatech Battlebot, or 26326, the Skeledroid
-/// Scrapper), as `spawn_support.loaded` refuses any other.
-fn creature_created(
-  unit_id unit_id: Int,
-  creature_id creature_id: Int,
-) -> Frame {
-  let assert Ok(body) =
-    unit_create_creature.encode(creature_unit.create(
-      spawn: spawn_support.loaded(creature_id:, level: 3),
-      unit_id:,
-      health: 357,
-      shield: option.None,
-      interrupt_armor: option.None,
-      server_time_estimate_start: 0,
-    ))
-    as "a creature's 0x262 encodes"
-  Frame(message_id: 0x0262, body:)
-}
-
 /// The place the creature frames stand at: the frames' own, which no test here reads.
 fn frame_place() -> start_place.Place {
   place_support.at(world_id: 3460, world_zone_id: 6009, x: 1.0, y: 2.0, z: 3.0)
@@ -936,7 +915,7 @@ fn booked_by(frames frames: List(Frame)) -> creature_book.Book {
 
 pub fn a_creature_0x0262_frame_gives_a_creature_event_and_other_units_give_none_test() -> Nil {
   use <- owned_test.run(5000)
-  assert sitting_bot.events_of(creature_created(
+  assert sitting_bot.events_of(tutorial_bot_support.created_creature(
       unit_id: 449,
       creature_id: 24_099,
     ))
@@ -954,7 +933,7 @@ pub fn a_creature_0x0262_frame_gives_a_creature_event_and_other_units_give_none_
     as "a 0x355 gives the unit's removal"
   assert creature_book.creature_of(
       book: booked_by(frames: [
-        creature_created(unit_id: 449, creature_id: 24_099),
+        tutorial_bot_support.created_creature(unit_id: 449, creature_id: 24_099),
       ]),
       unit_id: 449,
     )
@@ -962,7 +941,7 @@ pub fn a_creature_0x0262_frame_gives_a_creature_event_and_other_units_give_none_
     as "a creature frame, folded through the book, books the creature under its unit"
   assert creature_book.creature_of(
       book: booked_by(frames: [
-        creature_created(unit_id: 449, creature_id: 24_099),
+        tutorial_bot_support.created_creature(unit_id: 449, creature_id: 24_099),
         player_created(unit_id: 450),
         removed(unit_id: 449),
       ]),
@@ -972,13 +951,13 @@ pub fn a_creature_0x0262_frame_gives_a_creature_event_and_other_units_give_none_
     as "the unit's 0x355 drops it from the book"
   assert creature_book.creature_of(
       book: booked_by(frames: [
-        creature_created(unit_id: 449, creature_id: 24_099),
+        tutorial_bot_support.created_creature(unit_id: 449, creature_id: 24_099),
         removed(unit_id: 449),
-        creature_created(unit_id: 449, creature_id: 26_326),
+        tutorial_bot_support.created_creature(unit_id: 449, creature_id: 25_676),
       ]),
       unit_id: 449,
     )
-    == Ok(26_326)
+    == Ok(25_676)
     as "a unit id shown again after its 0x355 books the new creature"
 }
 
