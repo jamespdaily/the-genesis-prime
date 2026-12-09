@@ -38,6 +38,9 @@ const target = 0x1001
 
 const other = 0x2002
 
+/// The unit that presses.
+const caster = 0x3003
+
 fn opened() -> Frame {
   cast_frame.opened_frame(
     spell4_id: Spell4Id(32_078),
@@ -47,16 +50,17 @@ fn opened() -> Frame {
 }
 
 fn go_on(unit_id unit_id: Int) -> Frame {
-  go_of_cast(cast_id: 5, unit_id:)
+  go_of_cast(cast_id: 5, units: [unit_id])
 }
 
-/// The go (0x7f4) of the server's cast `cast_id` on the unit.
-fn go_of_cast(cast_id cast_id: Int, unit_id unit_id: Int) -> Frame {
+/// The go (0x7f4) of the server's cast `cast_id` on the units, none for a base cast whose
+/// damage is a child cast's.
+fn go_of_cast(cast_id cast_id: Int, units units: List(Int)) -> Frame {
   cast_frame.went_frame(go: SpellGo(
     cast_id:,
     ignore_cooldown: 0,
     destination: SpellPosition(x: 0, y: 0, z: 0),
-    targets: [
+    targets: list.map(units, fn(unit_id) {
       SpellTargetInfo(
         unit_id:,
         index: 0,
@@ -64,8 +68,8 @@ fn go_of_cast(cast_id cast_id: Int, unit_id unit_id: Int) -> Frame {
         instance_count: 1,
         combat_result: combat_result.Hit,
         effects: [],
-      ),
-    ],
+      )
+    }),
     initial_positions: [],
     telegraph_positions: [],
     missiles: [],
@@ -155,6 +159,7 @@ fn fought(
         recharge_ms: 0,
         game: peer.game,
         have: tutorial_bot_support.wrapped(frames: pongs(presses:)),
+        caster:,
         target:,
         cast_id: first_cast_id,
         seen: [],
@@ -225,11 +230,11 @@ fn deflect(unit_id unit_id: Int, cast_id cast_id: Int) -> Frame {
   cast_frame.missed_frame(missed:)
 }
 
-fn refusal() -> Frame {
+fn refusal(cast_id cast_id: Int) -> Frame {
   message_support.encoded_frame(
     0x07FC,
     spell_cast_refused.encode(SpellCastRefused(
-      client_cast_id: first_cast_id,
+      client_cast_id: cast_id,
       spell4_id: 42_352,
       result: cast_result.SpellUnknown,
     )),
@@ -300,7 +305,9 @@ pub fn a_press_whose_go_comes_in_a_later_read_is_awaited_and_none_raises_silent_
     fought(
       open_for: open,
       presses: 1,
-      reads: reads_of(at: [#(nth_after_the_press(later: 3), [refusal()])]),
+      reads: reads_of(at: [
+        #(nth_after_the_press(later: 3), [refusal(cast_id: first_cast_id)]),
+      ]),
     )
   assert refused.ended == Refused
     as "a refusal in the wait ends the press with the refusal, not the timeout"
@@ -696,7 +703,7 @@ pub fn a_go_or_miss_read_before_a_press_was_sent_never_answers_it_under_open_or_
       spell4_id: 38_765,
       root_spell4_id: 38_765,
       parent_spell4_id: 0,
-      caster_unit_id: 0x3003,
+      caster_unit_id: caster,
       caster_item_level: 0,
       primary_target_unit_id: 0,
       position: SpellPosition(x: 0, y: 0, z: 0),
@@ -706,7 +713,7 @@ pub fn a_go_or_miss_read_before_a_press_was_sent_never_answers_it_under_open_or_
       own_cast: 1,
       creature_activate: 0,
     )
-  let proxy_child = go_of_cast(cast_id: 71, unit_id: target)
+  let proxy_child = go_of_cast(cast_id: 71, units: [target])
   let guarded =
     fought(
       open_for: open,
@@ -763,4 +770,89 @@ pub fn a_go_or_miss_read_before_a_press_was_sent_never_answers_it_under_open_or_
     )
   let assert Went(_) = own.ended as "press 2's own go is its answer under Final"
   assert own.presses_sent == 2 as "both presses are sent under Final"
+  // The caster's death: a RapidTap press's base go names no unit and its damage is the go of
+  // a Proxy child that the Proxy's tick starts after it, a tick that reads the caster's life
+  // again (Spell4 caster conditions row 1, mask 225, the dead bit). A caster killed between
+  // the base go and the tick starts no child, so the press struck nothing and no go on the
+  // target will come: the caster's death among the press's own frames answers it, as a
+  // go, a miss or a refusal does. The next press of a dead caster is refused
+  // (`CasterCannotBeDead`) and the fight ends with that refusal.
+  let base_go = go_of_cast(cast_id: 70, units: [])
+  let creature_strikes_the_caster = go_of_cast(cast_id: 80, units: [caster])
+  let killed = [base_go, creature_strikes_the_caster, death(unit_id: caster)]
+  let third_cast_id = first_cast_id + 2
+  let died =
+    fought(
+      open_for: None,
+      presses: 2,
+      reads: reads_of(at: [#(1, first), #(2, killed)]),
+    )
+  let assert Went(_) = died.ended
+    as "Final: a press whose caster died in it struck nothing and the fight goes on"
+  assert died.presses_sent == 2 && died.reads == 2
+    as "Final: both presses are sent, one read for each"
+  let refused_after =
+    fought(
+      open_for: None,
+      presses: 3,
+      reads: reads_of(at: [
+        #(1, first),
+        #(2, killed),
+        #(3, [refusal(cast_id: third_cast_id)]),
+      ]),
+    )
+  assert refused_after.ended == Refused
+    as "Final: the press after the caster's death is refused, and the fight ends with it"
+  assert refused_after.presses_sent == 3 && refused_after.reads == 3
+    as "Final: the third press is sent and read once"
+  let died_open =
+    fought(
+      open_for: open,
+      presses: 2,
+      reads: reads_of(at: [#(1, first), #(2, killed)]),
+    )
+  let assert Went(_) = died_open.ended
+    as "Open: the caster's death in the press's own read answers it, not the timeout"
+  assert died_open.presses_sent == 2 && died_open.reads == 2
+    as "Open: the death in the press's own read ends the press with no wait"
+  let died_later =
+    fought(
+      open_for: open,
+      presses: 2,
+      reads: reads_of(at: [
+        #(1, first),
+        #(2, [base_go]),
+        #(5, [creature_strikes_the_caster, death(unit_id: caster)]),
+      ]),
+    )
+  let assert Went(_) = died_later.ended
+    as "Open: the caster's death in a read of the wait answers the press"
+  assert died_later.reads == 5 as "Open: the fight stops reading at the death"
+  // Guards: only the caster's death, read after the press was sent, answers a press that
+  // struck nothing.
+  list.each(
+    [
+      #("a bystander's death in press 2's read", first, [
+        base_go,
+        death(unit_id: other),
+      ]),
+      #(
+        "the caster's death in an earlier press's read",
+        [death(unit_id: caster), ..first],
+        [base_go],
+      ),
+    ],
+    fn(row) {
+      let run =
+        fought(
+          open_for: None,
+          presses: 2,
+          reads: reads_of(at: [#(1, row.1), #(2, row.2)]),
+        )
+      let assert Crashed(message) = run.ended
+        as { row.0 <> " answers no press, so the press is a crash" }
+      assert string.contains(message, "strikes it or is shown missing it")
+        as { row.0 <> ": the assert's own message: " <> message }
+    },
+  )
 }

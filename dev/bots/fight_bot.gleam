@@ -98,6 +98,7 @@ pub fn presses_until_the_target_dies(
   recharge_ms recharge_ms: Int,
   game game: game_client.Game,
   have have: BitArray,
+  caster caster: Int,
   target target: Int,
   cast_id cast_id: Int,
   seen seen: List(Frame),
@@ -111,6 +112,7 @@ pub fn presses_until_the_target_dies(
     recharge_ms:,
     game:,
     have:,
+    caster:,
     target:,
     cast_id:,
     seen:,
@@ -320,12 +322,14 @@ pub fn presses_at_most(
   recharge_ms recharge_ms: Int,
   game game: game_client.Game,
   have have: BitArray,
+  caster caster: Int,
   target target: Int,
   cast_id cast_id: Int,
   seen seen: List(Frame),
   presses presses: Int,
   silence silence: Silence,
 ) -> Result(#(List(Frame), BitArray), Refused) {
+  let _caster = caster
   aim(seen)
   game_client.press_ability(
     game:,
@@ -430,6 +434,7 @@ pub fn presses_at_most(
         recharge_ms:,
         game:,
         have:,
+        caster:,
         target:,
         cast_id: cast_id + 1,
         seen: list.append(seen, later),
