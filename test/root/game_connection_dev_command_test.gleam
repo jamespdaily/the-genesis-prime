@@ -22,6 +22,9 @@
 
 import bots/game_client
 import character/experience_support
+import character/world_entry_support
+import genesis_prime/character/character_ask
+import genesis_prime/character/chat/dev_command
 import genesis_prime/connection/connection as game_connection
 import genesis_prime/connection/dev_command as connection_dev_command
 import genesis_prime/connection/state as connection_state
@@ -36,7 +39,9 @@ import genesis_prime/data/message/path_experience
 import genesis_prime/data/message/unit_position_command.{
   type UnitPositionCommand, UnitPositionCommand,
 }
+import genesis_prime/data/table/id.{AccountCurrencyTypeId}
 import genesis_prime/data/world/start_place.{type Place}
+import genesis_prime/link/message as link_message
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/address/map_id.{type MapId, MapId}
 import genesis_prime/platform/socket/exchange.{AskGame, AskStore, FromStore} as connection_exchange
@@ -282,6 +287,99 @@ pub fn a_store_that_gives_no_answer_to_a_currency_ask_ends_the_connection_with_r
         as "the place saved, 0x036A reason 8"
     },
   )
+}
+
+// ---- !currency account ----
+//
+// The account form is the character's own ask too: the connection sends the character
+// `AccountCurrencySet`, which asks the store for the total under the login's epoch and waits in
+// `Granting` (`character_ask.Granting`, `dev_command.AccountGrant`).
+
+/// The tests' player in the world as a session, for a connection rule that takes one.
+fn session_in_world() -> connection_state.Session {
+  support.session_in(status: connection_state.InWorld(
+    holder: support.holder(),
+    character: world_entry_support.a_character(),
+    unit: support.the_unit(),
+  ))
+}
+
+fn set_to_60() -> dev_command.Command {
+  dev_command.SetAccountCurrency(
+    account_currency_type_id: AccountCurrencyTypeId(9),
+    total: 60,
+  )
+}
+
+pub fn an_account_currency_line_tells_the_character_and_ends_a_player_not_in_the_world_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let now = world_entry_support.now()
+  // A player in the world: the line reaches the store as the account's total under the epoch
+  // the connection holds, and nothing is written before the answer.
+  let #(_, taken) =
+    dev_support.said(
+      state: dev_support.in_world_holding_currencies(currencies: []),
+      text: "!currency account 9 60",
+    )
+  assert support.ask_request(taken)
+    == dev_support.account_currency_asked(
+      account_currency_type_id: 9,
+      held: 0,
+      after: 60,
+    )
+    as "the line asks the store to set account currency 9 to 60 while the connection holds 0"
+  assert support.written_ids(taken) == [0x01C2]
+    as "opcode.0x1c2: only the line's echo is written before the store answers, no 0x967 and no system line"
+  // The command the line makes, run on a session in the world: the connection sends the
+  // character `AccountCurrencySet(9, 60)`, asks what the character asks, and waits in `Granting`.
+  let assert connection_exchange.Asking(session: waiting, ask:, ..) =
+    connection_dev_command.run(
+      session: session_in_world(),
+      now:,
+      written: [],
+      command: set_to_60(),
+    )
+    as "a player in the world asks the store"
+  let assert AskStore(store.Items(store.SetAccountCurrency(
+    account_currency_type_id: 9,
+    held: 0,
+    after: 60,
+    ..,
+  ))) = ask.request
+    as "the ask is the character's SetAccountCurrency"
+  let assert connection_state.Waiting(
+    on: connection_state.Asked(character:, ..),
+    ..,
+  ) = waiting.status
+    as "the connection waits on the character's ask"
+  assert character.asking
+    == Some(
+      character_ask.Granting(grant: dev_command.AccountGrant(
+        account_currency_type_id: 9,
+        held: 0,
+      )),
+    )
+    as "the ask is a Granting of the account form, holding 0"
+  // A player not in the world cannot have said the line: that is a bug, and it ends the
+  // connection with one error line and no ask.
+  let assert connection_exchange.Done(ended, effects) =
+    connection_dev_command.run(
+      session: support.session_in(status: connection_state.NotPlaying),
+      now:,
+      written: [],
+      command: set_to_60(),
+    )
+    as "no player in the world ends the connection"
+  assert list.contains(ended.to_link, link_message.Ended(notice: None))
+    as "the connection tells the link it ended, with no notice to the client"
+  assert list.filter_map(effects, fn(effect) {
+      case effect {
+        step.Log(line) if line.level == step.LogError -> Ok(line.text)
+        _ -> Error(Nil)
+      }
+    })
+    == ["!currency account was run while the player was not in the world"]
+    as "one error line names the command"
 }
 
 // A `!go`: the placement the client takes as the server's move within a world
@@ -878,4 +976,107 @@ pub fn a_message_for_the_old_stay_is_dropped_once_the_join_has_given_a_new_one_t
   let #(_, late) = support.feed(state:, event: seen_by)
   assert rule_support.effects_of(late) == []
     as "after the join, a message that carries the old stay's number is dropped"
+}
+
+// A `!go` into the Skyplot (`housing.entry_order`: the client waits in World 1229's loading
+// screen for the residence's messages, so only a character that holds a residence is sent
+// there, to the map of that residence). WorldLocation2 17419 is a place in World 1229.
+
+/// HousingPropertyInfo 35, the client's one Skyplot property.
+const the_property = 35
+
+const skyplot_go = "!go 17419"
+
+/// The line a `!go` into the Skyplot says when the character holds no residence: the design's
+/// choice, a System line as the other refusals are.
+const no_residence_line =
+  "!go into the Skyplot is refused: the character holds no residence"
+
+/// The map of the Skyplot's World 1229 for this instance.
+fn skyplot_map(instance instance: Int) -> MapId {
+  MapId(world_id: 1229, instance:)
+}
+
+pub fn a_go_to_the_skyplot_without_a_residence_says_so_and_moves_nobody_test() -> Nil {
+  use <- owned_test.run(120_000)
+  // No residence: from the map of another world and from the Skyplot's own map of instance 0
+  // (the map a character with none joins), the line is the one answer.
+  list.each(
+    [
+      #("from the map of World 3460", camp_player()),
+      #(
+        "from the Skyplot's map of instance 0",
+        dev_support.in_world_at_place_in_map(
+          place: world_entry_support.skyplot_place(),
+          map: skyplot_map(instance: 0),
+        ),
+      ),
+    ],
+    fn(row) {
+      let #(name, start) = row
+      let place_before = dev_support.saved_place(state: start)
+      let #(state, taken) = dev_support.said(state: start, text: skyplot_go)
+      assert support.written_ids(taken) == [0x01C2, 0x01C8]
+        as { name <> ": the line's echo and the one System line, no placement" }
+      assert support.system_lines(taken) == [no_residence_line]
+        as { name <> ": the refusal says why" }
+      assert rule_support.asked(taken) == None
+        as { name <> ": no leave of the map and no join" }
+      assert support.told_the_map(taken) == []
+        as { name <> ": the map is told no move" }
+      assert rule_support.logs(taken) == []
+        as { name <> ": a refused command is its System line, with no log" }
+      assert dev_support.saved_place(state:) == place_before
+        as { name <> ": the place is as it was" }
+    },
+  )
+  // A residence the store settled: the map the player is in is left and the map of its
+  // residence joined, from another world and in the same World 1229 too.
+  let residence = store.HeldResidence(7, the_property)
+  list.each(
+    [
+      #("from the map of World 3460", camp_player(), support.leave_asked()),
+      #(
+        "from the Skyplot's map of instance 0",
+        dev_support.in_world_at_place_in_map(
+          place: world_entry_support.skyplot_place(),
+          map: skyplot_map(instance: 0),
+        ),
+        support.leave_asked_in(map: skyplot_map(instance: 0)),
+      ),
+    ],
+    fn(row) {
+      let #(name, start, leave) = row
+      let settled = dev_support.settled(state: start, residence:)
+      let #(state, leaving) = dev_support.said(state: settled, text: skyplot_go)
+      assert support.ask_request(leaving) == leave
+        as { name <> ": the map the player is in is asked to take it out" }
+      assert support.written_ids(leaving) == [0x01C2]
+        as { name <> ": only the line's echo is written before the join" }
+      let #(state, joining) = dev_support.left_the_map(state:, leaving:)
+      let assert AskGame(AskMap(
+        map: map_id,
+        message: map_message.Join(place:, ..),
+      )) = support.ask_request(joining)
+        as { name <> ": the answer to the leave is a join" }
+      assert map_id == skyplot_map(instance: 7)
+        as { name <> ": the join is of the map of the residence, instance 7" }
+      assert start_place.world_id(place) == 1229
+        as { name <> ": at the place asked for" }
+      // A player already in the map of its residence is placed where it asks, and no map
+      // is left.
+      let #(state, _) =
+        departures_support.joined_in_map(
+          state:,
+          joining:,
+          map: skyplot_map(instance: 7),
+        )
+      let #(_, stayed) = dev_support.said(state:, text: skyplot_go)
+      assert support.written_ids(stayed)
+        == [0x01C2, 0x083C, 0x0639, 0x0638, 0x0636, 0x01C8]
+        as { name <> ": in its residence's map the go places the player" }
+      assert rule_support.asked(stayed) == None
+        as { name <> ": and leaves no map" }
+    },
+  )
 }

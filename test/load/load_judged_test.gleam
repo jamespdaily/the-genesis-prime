@@ -474,3 +474,27 @@ pub fn a_locked_run_with_fewer_buys_held_than_buyers_times_holds_fails_and_one_w
       as what
   })
 }
+
+pub fn the_answers_within_limit_condition_holds_at_the_limit_fails_one_millisecond_over_and_is_not_known_with_no_answer_test() -> Nil {
+  use <- owned_test.run(5000)
+  let rows = [
+    #("the longest answer read at the limit", Some(2000), True, [
+      "at 2000 ms",
+      "limit of 2000 ms",
+    ]),
+    #("the longest answer read one millisecond over it", Some(2001), False, [
+      "at 2001 ms",
+      "limit of 2000 ms",
+    ]),
+    #("no answer read", None, False, ["not known"]),
+  ]
+  list.each(rows, fn(row) {
+    let #(what, longest_ms, held, said) = row
+    let condition =
+      load_judged.answers_within_limit(longest_ms:, limit_ms: 2000)
+    assert condition.held == held as what
+    list.each(said, fn(part) {
+      assert string.contains(condition.said, part) as what
+    })
+  })
+}

@@ -5,10 +5,8 @@
 //// in that file.
 
 import bots/fight_bot
-import bots/fight_plan
 import bots/game_client
 import bots/item_bot
-import bots/quest_plan
 import bots/socket_read
 import data/world/terrain_support
 import genesis_prime
@@ -40,8 +38,6 @@ import genesis_prime/platform/service/service
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store.{type AccountId, AccountId}
 import genesis_prime/root/content/content
-import genesis_prime/root/content/creature_kind as content_creature_kind
-import genesis_prime/root/content/game_number as content_game_number
 import genesis_prime/root/content/objective_set
 import genesis_prime/root/content/projector_landing as content_projector_landing
 import genesis_prime/root/content/spawn as content_spawn
@@ -51,8 +47,6 @@ import genesis_prime/root/server
 import genesis_prime/shared/creature/creature_faction
 import genesis_prime/shared/creature/creature_spawn
 import genesis_prime/shared/creature/spawn
-import genesis_prime/shared/spell/spell_area
-import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/unit/unit_fields
 import genesis_prime/unit/creature/creature_registry
 import gleam/bool
@@ -1702,39 +1696,4 @@ pub fn on_rows_with_turrets_that_never_deflect(
     )
     as "Spell4 42352 holds the column spellCoolDown, and Creature2Difficulty 1, the Sim-Turret's difficulty, unitPropertyMultiplier101"
   fixture_tables.on_rows(rows:, reaching: [], body:)
-}
-
-/// What the tutorial bot plans its quests from on this server: the tables, the projector
-/// landings the server serves and the creature kinds it loaded (the turrets' guards).
-pub fn quest_sources(
-  tables tables: table_store.Tables,
-  settings settings: server.Settings,
-  veteran_landing veteran_landing: Place,
-) -> quest_plan.Sources {
-  quest_plan.Sources(
-    tables:,
-    landings: settings.game.settings.projector_landings,
-    kinds: content_creature_kind.kinds(settings.world.spawns),
-    veteran_landing:,
-    zone_family: None,
-    scripts: quest_plan.Scripts(
-      arrivals: settings.game.settings.arrival_objectives,
-      held: settings.game.settings.held_objectives,
-      rows: settings.game.settings.script_rows,
-    ),
-  )
-}
-
-/// The rows a bot chooses its fighting abilities by: the plans and areas of the tables the
-/// server runs on, and the ring of its creatures' aggro (`GameNumbers.aggro_range` of the
-/// world's content).
-pub fn fight_rows(
-  tables tables: table_store.Tables,
-  settings settings: server.Settings,
-) -> fight_plan.Rows {
-  fight_plan.Rows(
-    plans: spell_plan.plans(tables:),
-    areas: spell_area.areas(tables:),
-    aggro_range_metres: content_game_number.numbers(settings.world.spawns).aggro_range,
-  )
 }

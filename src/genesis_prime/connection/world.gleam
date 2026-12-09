@@ -667,7 +667,7 @@ fn in_world_again(
 }
 
 /// The second step of a move inside the game (the Holocrypt, a departures terminal, a `!go`),
-/// after the old unit's end: the map of the place's world is asked to take the player at `place`
+/// after the old unit's end: the map `residence_map.map_of` gives for `place` is asked to take the player at `place`
 /// for a new stay, with the earlier stay's movement and `health` as its saved health
 /// (`world_entry.rejoining`), in `Waiting(Entering)` from the world.
 fn rejoin(

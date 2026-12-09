@@ -25,7 +25,7 @@
 ////           ToUnit(Copy(Quests)) when the view or the buttons changed, ToUnit(Release(unit))
 ////   Forwarded(seq, Quest | QuestTurnedIn | Interaction, facts) ─▶ the quest, turn-in or talk rule
 ////   Forwarded(seq, Inventory | Purchase | BuyBack | Sale, facts), Expiring(facts), ItemsGiven,
-////   CurrencySet ─▶ refused: Settled; accepted: Ask(MovingItem | Buying | Selling | Granting);
+////   CurrencySet, AccountCurrencySet ─▶ refused: Settled; accepted: Ask(MovingItem | Buying | Selling | Granting);
 ////        Answered(ItemsSaved ...) ─▶ Copy(Items, before: the answer's frames), the objectives
 ////        the items open, Copy(Gear) when the worn items give other gear, the expiry timer's moves
 ////   Spend(from, ref, item, facts, teaches) ─▶ Ask(Spending) (one store request: the spend and
@@ -95,6 +95,7 @@
 import genesis_prime/character/ability/ability_book_frame
 import genesis_prime/character/ability/ability_points
 import genesis_prime/character/ability/limited_action_set
+import genesis_prime/character/account_currency
 import genesis_prime/character/achievement_earn
 import genesis_prime/character/barrier.{type Release, type Wait, Settled, Wait}
 import genesis_prime/character/character.{type State, State}
@@ -123,6 +124,7 @@ import genesis_prime/character/quest/quest_log
 import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/character/quest/tutorial.{type Chain}
 import genesis_prime/character/reputation_standing
+import genesis_prime/character/residence/residence_map
 import genesis_prime/character/residence/skyplot_property
 import genesis_prime/character/reward/good_contract
 import genesis_prime/character/tradeskill/schematic_book
@@ -154,6 +156,7 @@ import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/data/world/target_group
 import genesis_prime/link/message as link_message
 import genesis_prime/map/message as map_message
+import genesis_prime/platform/address/map_id.{type MapId}
 import genesis_prime/platform/address/unit_address
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{
@@ -302,9 +305,13 @@ pub type Out {
   /// before it; always the last out of its step.
   RunCommand(command: dev_command.Command)
   /// A `!go` to `destination`, with the facts the unit read when it answered the probe the
-  /// command made: the host runs the command's checks against them. Always the last out of its
-  /// step.
-  Goes(destination: dev_command.Destination, facts: unit_facts.Facts)
+  /// command made and the residence the character holds: the host runs the command's checks
+  /// against them. Always the last out of its step.
+  Goes(
+    destination: dev_command.Destination,
+    facts: unit_facts.Facts,
+    residence: Option(store.HeldResidence),
+  )
   /// Start or cancel the item expiry timer, for the earliest moment a held item runs out.
   MovesItemExpiry(move: DeadlineTimer)
   /// Start the deadline of the pull numbered `request`: when it passes the host sends
@@ -367,6 +374,7 @@ fn sent_by(
     | character_message.Expiring(..)
     | character_message.ItemsGiven(..)
     | character_message.CurrencySet(..)
+    | character_message.AccountCurrencySet(..)
     | character_message.Settle
     | character_message.PathExperienceAdd(..)
     | character_message.Credited(..)
@@ -406,6 +414,8 @@ fn taken(
       given(state:, rules:, now:, facts:, item2_id:, count:, logged_as:)
     character_message.CurrencySet(currency_type_id:, amount:) ->
       currency_chosen(state:, rules:, currency_type_id:, amount:)
+    character_message.AccountCurrencySet(account_currency_type_id:, total:) ->
+      account_currency_chosen(state:, rules:, account_currency_type_id:, total:)
     character_message.Settle -> settle_chosen(state:, rules:)
     character_message.PathExperienceAdd(amount:) ->
       path_gain_chosen(state:, rules:, amount:)
@@ -424,10 +434,10 @@ fn taken(
         False -> dropped(state:, what: "a bind")
         True -> bind_taken(state:, rules:, bind_point_id:)
       }
-    character_message.Recall(from:, action:, health:, alive:) ->
+    character_message.Recall(from:, action:, health:, alive:, map:) ->
       case from == state.unit {
         False -> dropped(state:, what: "a recall")
-        True -> recall_taken(state:, rules:, action:, health:, alive:)
+        True -> recall_taken(state:, rules:, action:, health:, alive:, map:)
       }
     character_message.Credited(credited:) ->
       gained(state:, rules:, credited:, told: None)
@@ -609,22 +619,29 @@ fn move_taken(
   }
 }
 
-/// The unit ran a recall cast out (`opcode.0x831`, the Stuck window's buttons). The bind recall
-/// (1) moves a living player who holds a bind point to its bind place with the health it has;
-/// with no bind point held the client's own window offers no such button (`Stuck.lua:66`), so
-/// the go is logged and moves nobody. The press of this window does not read the unit's
-/// `bind_held` (the Recall frame's press does, `press.ability_at`), so a client that sends the
-/// bind press with no bind point still runs the cast before this refusal. The dead are refused the bind and house recalls and
-/// allowed the death recall: a marked server guess, because Spell4Conditions 19 (mask 224) has
-/// no dead bit. The house and death recalls move nobody: their effects (Spell4Effects types 22
-/// and 130) are not built, and the cast rule refuses their press, so none starts a cast. An
-/// action the client never sends has been refused by the cast rule.
+/// The unit ran a recall cast out (`opcode.0x831`, the Stuck window's buttons), from the map
+/// `map`. The bind recall (1) moves a living player who holds a bind point to its bind place
+/// with the health it has; with no bind point held the client's own window offers no such button
+/// (`Stuck.lua:66`), so the go is logged and moves nobody. The press of this window does not
+/// read the unit's `bind_held` (the Recall frame's press does, `press.ability_at`), so a client
+/// that sends the bind press with no bind point still runs the cast before this refusal. The
+/// house recall (2) moves a living residence owner to the Skyplot's entry place with the health
+/// it has, into the map of their residence (`residence_map.go_outcome`, as a `!go` to that
+/// place). An owner already in their own instance is moved nobody and the go is logged at info,
+/// and a player who holds no residence is moved nobody and the go is logged as a warning, since
+/// the window offers the button to an owner only (`Stuck.lua:71`): both are marked server
+/// guesses, because the client's tables name no effect for a press there. The dead are refused
+/// the bind and house recalls and allowed the death recall: a marked server guess, because
+/// Spell4Conditions 19 (mask 224) has no dead bit. The death recall moves nobody: its effect
+/// (Spell4Effects type 130) is not built, and the cast rule refuses its press, so none starts a
+/// cast. An action the client never sends has been refused by the cast rule.
 fn recall_taken(
   state state: State,
   rules rules: Rules,
   action action: RecallAction,
   health health: Int,
   alive alive: Bool,
+  map map: MapId,
 ) -> #(State, List(Out)) {
   let refused = fn(text) { #(state, [Log(level: LogWarning, text:)]) }
   case action {
@@ -654,14 +671,37 @@ fn recall_taken(
             ),
           )
       }
-    recall_action.RecallHouse ->
-      case alive {
-        False -> refused("a house recall was refused: the player is dead")
-        True ->
-          refused(
-            "a house recall moved nobody: its HousingTeleport effect (Spell4Effects type 22) is not built",
+    recall_action.RecallHouse -> {
+      let entry = skyplot_property.skyplot(tables: rules.tables).entry
+      case
+        alive,
+        residence_map.go_outcome(
+          current: map,
+          place: entry,
+          residence: state.residence,
+        )
+      {
+        False, _ -> refused("a house recall was refused: the player is dead")
+        True, residence_map.Refused ->
+          refused("a house recall was refused: the player holds no residence")
+        True, residence_map.Stays -> #(state, [
+          Log(
+            level: LogInfo,
+            text: "a house recall moved nobody: the player is already in its own instance of the Skyplot",
+          ),
+        ])
+        True, residence_map.Leaves ->
+          move_taken(
+            state:,
+            move: character_message.Move(
+              place: entry,
+              health: Some(health),
+              told: None,
+              kind: character_message.Ordered,
+            ),
           )
       }
+    }
     recall_action.RecallDeath ->
       refused(
         "a death recall moved nobody: its SupportStuck effect (Spell4Effects type 130) is not built",
@@ -3672,26 +3712,70 @@ fn currency_chosen(
   amount amount: Int,
 ) -> #(State, List(Out)) {
   let held = currency.held(currencies: state.currencies, currency_type_id:)
-  let kind =
-    character_ask.Granting(grant: dev_command.Grant(currency_type_id:, held:))
+  grant_asked(
+    state:,
+    grant: dev_command.Grant(currency_type_id:, held:),
+    amount:,
+    request: store.SetCurrency(
+      account_id: rules.account_id,
+      character_id: state.character_id,
+      session_epoch: state.saves.session_epoch,
+      currency_type_id:,
+      held:,
+      after: amount,
+    ),
+  )
+}
+
+/// A development command's `!currency account`: the info line, then the store is asked to set
+/// the account's total, with the total the snapshot holds as the fence. The snapshot takes the
+/// new total only from the answer (`grant_answered`).
+fn account_currency_chosen(
+  state state: State,
+  rules rules: Rules,
+  account_currency_type_id account_currency_type_id: Int,
+  total total: Int,
+) -> #(State, List(Out)) {
+  let held =
+    account_currency.held(
+      account_currencies: state.account_currencies,
+      account_currency_type_id:,
+    )
+  grant_asked(
+    state:,
+    grant: dev_command.AccountGrant(account_currency_type_id:, held:),
+    amount: total,
+    request: store.SetAccountCurrency(
+      account_id: rules.account_id,
+      character_id: state.character_id,
+      session_epoch: state.saves.session_epoch,
+      account_currency_type_id:,
+      held:,
+      after: total,
+    ),
+  )
+}
+
+/// The ask both currency commands make: the info line with the command's name, the total it
+/// asks for and the total held, then the store is asked with that held total as the fence.
+fn grant_asked(
+  state state: State,
+  grant grant: dev_command.Grant,
+  amount amount: Int,
+  request request: store.ItemsRequest,
+) -> #(State, List(Out)) {
+  let held = grant.held
   let #(state, asked) =
     asks_store(
       state:,
-      request: store.Items(store.SetCurrency(
-        account_id: rules.account_id,
-        character_id: state.character_id,
-        session_epoch: state.saves.session_epoch,
-        currency_type_id:,
-        held:,
-        after: amount,
-      )),
-      kind:,
+      request: store.Items(request),
+      kind: character_ask.Granting(grant:),
     )
   #(state, [
     Log(
       level: LogInfo,
-      text: "dev command !currency "
-        <> int.to_string(currency_type_id)
+      text: "dev command "
+        <> dev_command.named(grant:)
         <> " "
         <> int.to_string(amount)
         <> ": held "
@@ -4373,16 +4457,21 @@ fn sale_answered(
   )
 }
 
-/// The store answered the currency total a development command set: the total the answer holds,
-/// the client's frames and one system line; or the failure logged and one system line with
-/// nothing changed. Any other answer is none a currency set asked for.
+/// The store answered the currency total a development command set, a character's or an
+/// account's: the total the answer holds, the client's frames and one system line; or the
+/// failure logged and one system line with nothing changed. Any other answer is none a
+/// currency set asked for.
 fn grant_answered(
   state state: State,
   rules rules: Rules,
   grant grant: dev_command.Grant,
   answer answer: store.ItemsAnswer,
 ) -> #(State, List(Out)) {
-  let named = "!currency " <> int.to_string(grant.currency_type_id)
+  let named = dev_command.named(grant:)
+  let whose = case grant {
+    dev_command.Grant(..) -> "the character's total"
+    dev_command.AccountGrant(..) -> "the account's total"
+  }
   let not_set = fn(level, because) {
     let #(state, written) =
       writing(state:, frames: [
@@ -4394,55 +4483,29 @@ fn grant_answered(
     ])
   }
   case answer {
-    store.CurrencySet(amount:) -> {
-      let state =
-        State(
-          ..state,
-          currencies: currency.with_amount(
-            currencies: state.currencies,
-            currency_type_id: grant.currency_type_id,
-            total: amount,
-          ),
-        )
-      case
-        currency_type.get(
-          tables: rules.tables,
-          id: CurrencyTypeId(grant.currency_type_id),
-        )
-      {
-        // The command's check requires the type's CurrencyType row.
-        Error(Nil) -> #(state, [
-          Ends(
-            level: LogError,
-            text: "dev command "
-              <> named
-              <> ": the CurrencyType row of the type is missing",
-          ),
-        ])
-        Ok(row) ->
-          writing(
+    store.CurrencySet(amount:) ->
+      case grant {
+        dev_command.Grant(currency_type_id:, held:) ->
+          currency_set_answered(
             state:,
-            frames: list.append(
-              currency.total_frames(
-                currency_type_id: grant.currency_type_id,
-                before: grant.held,
-                total: amount,
-              ),
-              [
-                chat.system_line_frame(
-                  text: string.lowercase(row.description)
-                  <> " "
-                  <> int.to_string(amount),
-                ),
-              ],
-            ),
+            rules:,
+            named:,
+            currency_type_id:,
+            held:,
+            amount:,
+          )
+        dev_command.AccountGrant(account_currency_type_id:, ..) ->
+          account_currency_set_answered(
+            state:,
+            account_currency_type_id:,
+            total: amount,
           )
       }
-    }
     store.ItemsNotSaved ->
       not_set(
         LogWarning,
-        "the character's total is not the one the connection held, or another login holds the character; nothing changed",
+        whose
+          <> " is not the one the connection held, or another login holds the character; nothing changed",
       )
     store.SaveRefused(constraint:) ->
       not_set(
@@ -4458,11 +4521,91 @@ fn grant_answered(
     | store.TurnedIn(..) -> #(state, [
       Ends(
         level: LogError,
-        text: "dev command !currency "
-          <> int.to_string(grant.currency_type_id)
+        text: "dev command "
+          <> named
           <> ": the answer is none a currency set asked for",
       ),
     ])
+  }
+}
+
+/// The account currency `account_currency_type_id` the store set to `total`: the snapshot
+/// holds it, the client is sent the 0x0967 and one system line. The 0x0967 alone moves the
+/// client's total, so no 0xDD goes with it.
+fn account_currency_set_answered(
+  state state: State,
+  account_currency_type_id account_currency_type_id: Int,
+  total total: Int,
+) -> #(State, List(Out)) {
+  let state =
+    State(
+      ..state,
+      account_currencies: account_currency.saved(
+        account_currencies: state.account_currencies,
+        totals: [
+          store.HeldAccountCurrency(account_currency_type_id:, amount: total),
+        ],
+      ),
+    )
+  writing(state:, frames: [
+    account_currency.total_frame(account_currency_type_id:, total:),
+    chat.system_line_frame(
+      text: "account currency "
+      <> int.to_string(account_currency_type_id)
+      <> " is now "
+      <> int.to_string(total),
+    ),
+  ])
+}
+
+/// The character currency `currency_type_id` the store set to `amount`: the total held, the
+/// client's frames and one system line.
+fn currency_set_answered(
+  state state: State,
+  rules rules: Rules,
+  named named: String,
+  currency_type_id currency_type_id: Int,
+  held held: Int,
+  amount amount: Int,
+) -> #(State, List(Out)) {
+  let state =
+    State(
+      ..state,
+      currencies: currency.with_amount(
+        currencies: state.currencies,
+        currency_type_id:,
+        total: amount,
+      ),
+    )
+  case
+    currency_type.get(
+      tables: rules.tables,
+      id: CurrencyTypeId(currency_type_id),
+    )
+  {
+    // The command's check requires the type's CurrencyType row.
+    Error(Nil) -> #(state, [
+      Ends(
+        level: LogError,
+        text: "dev command "
+          <> named
+          <> ": the CurrencyType row of the type is missing",
+      ),
+    ])
+    Ok(row) ->
+      writing(
+        state:,
+        frames: list.append(
+          currency.total_frames(currency_type_id:, before: held, total: amount),
+          [
+            chat.system_line_frame(
+              text: string.lowercase(row.description)
+              <> " "
+              <> int.to_string(amount),
+            ),
+          ],
+        ),
+      )
   }
 }
 
@@ -4705,7 +4848,7 @@ fn faced(
         ..state,
         probing: list.filter(state.probing, fn(out) { out.probe != probe }),
       ),
-      [Goes(destination:, facts:)],
+      [Goes(destination:, facts:, residence: state.residence)],
     )
     True, Ok(character.Probing(trigger: character_message.Placed(text:), ..)) -> {
       let #(state, outs) =

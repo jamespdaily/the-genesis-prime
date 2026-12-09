@@ -10,6 +10,7 @@ import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/map
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/address/generation.{type Generation}
+import genesis_prime/platform/address/map_id.{type MapId}
 import genesis_prime/platform/address/unit_address
 import genesis_prime/platform/socket/exchange.{
   AskGame, AskStore, FromGame, FromStore,
@@ -67,9 +68,18 @@ pub fn in_world_as(
 pub fn in_world_holding_currencies(
   currencies currencies: List(store.HeldCurrency),
 ) -> game_connection.State {
+  in_world_holding_account_totals(currencies:, account_currencies: [])
+}
+
+/// `in_world_holding_currencies` for a player whose account's store held these totals too (a
+/// type with no row is held as 0).
+pub fn in_world_holding_account_totals(
+  currencies currencies: List(store.HeldCurrency),
+  account_currencies account_currencies: List(store.HeldAccountCurrency),
+) -> game_connection.State {
   let character = support.world_character()
   let #(state, taken) =
-    support.joining_holding_currencies(
+    support.joining_holding_account_totals(
       in_character_select: support.in_select_from(
         support.accepted(support.settings_with_dev_commands()).0,
       ),
@@ -81,6 +91,7 @@ pub fn in_world_holding_currencies(
       currencies:,
       action_sets: support.no_action_sets(),
       reputations: [],
+      account_currencies:,
     )
   support.answer(
     state:,
@@ -216,6 +227,26 @@ pub fn currency_asked(
   )
 }
 
+/// The ask of a `!currency account` line of the tests' player: the store sets the account's
+/// total of the type to `after` while the connection holds `held`, under the epoch the tests'
+/// connection holds.
+pub fn account_currency_asked(
+  account_currency_type_id account_currency_type_id: Int,
+  held held: Int,
+  after after: Int,
+) -> Request {
+  AskStore(
+    store.Items(store.SetAccountCurrency(
+      account_id: store.AccountId(7),
+      character_id: store.character_id(42),
+      session_epoch: character_support.epoch(1),
+      account_currency_type_id:,
+      held:,
+      after:,
+    )),
+  )
+}
+
 /// The store's answer that a currency is set to `amount`.
 pub fn currency_set(amount amount: Int) -> Outcome(Answer) {
   step.Answer(FromStore(store.ForItems(store.CurrencySet(amount:))))
@@ -228,6 +259,41 @@ pub fn in_world_at_place(place place: Place) -> game_connection.State {
     character: store.Character(..support.world_character(), place: Some(place)),
     experience: None,
   )
+}
+
+/// The tests' player at `place`, which the map `map` took, with the development commands on
+/// and its burst taken: the map the player is in need not be the one of the place's world.
+pub fn in_world_at_place_in_map(
+  place place: Place,
+  map map: MapId,
+) -> game_connection.State {
+  support.entered_holding_in(
+    map_state: support.map_of_world_with_four_players(
+      map:,
+      run: support.incarnation,
+    ),
+    in_character_select: support.in_select_from(
+      support.accepted(support.settings_with_dev_commands()).0,
+    ),
+    character: store.Character(..support.world_character(), place: Some(place)),
+    saved_experience: None,
+  ).0
+}
+
+/// The connection after the player said `!settle` and the store answered that it settled the
+/// character on this residence.
+pub fn settled(
+  state state: game_connection.State,
+  residence residence: store.HeldResidence,
+) -> game_connection.State {
+  let #(state, taken) = said(state:, text: "!settle")
+  support.answer(
+    state:,
+    taken:,
+    outcome: step.Answer(
+      FromStore(store.ForResidence(store.ResidenceSettled(residence:))),
+    ),
+  ).0
 }
 
 /// The tests' player in World 22 (zone 1189), with the development commands on, its

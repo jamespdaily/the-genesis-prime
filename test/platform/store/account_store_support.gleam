@@ -9,12 +9,13 @@ import genesis_prime/data/table/id.{
 import genesis_prime/data/world/start_place.{Facing}
 import genesis_prime/platform/login/guid
 import genesis_prime/platform/service/service.{ToWorker}
+import genesis_prime/platform/store/sql
 import genesis_prime/platform/store/store.{
   type AccountId, AccountId, BuyFromVendor, CharacterCreated, CharacterLoaded,
   CreateCharacter, Created, DeleteItem, ForMove, ForSelect, ForWorld,
   HeldTradeskill, LoadCharacter, LookEntry, MergeItems, Move, MoveItems,
-  NewCharacter, SavePlace, Select, SellToVendor, SetCurrency, SpendItem,
-  SplitItem, TurnInQuest, World,
+  NewCharacter, SavePlace, Select, SellToVendor, SetAccountCurrency, SetCurrency,
+  SpendItem, SplitItem, TurnInQuest, World,
 }
 import genesis_prime/platform/store/worker
 import gleam/dynamic/decode
@@ -446,6 +447,26 @@ pub fn loaded(stored stored: Stored) -> #(Int, List(store.HeldItem)) {
   )
 }
 
+/// The stored character's account earns `amount` of the account currency, by the statement
+/// a turn-in adds with (add_account_currency.sql), as the account's rows of a character that
+/// turned in a quest hold it.
+pub fn earn_account_currency(
+  stored stored: Stored,
+  account_currency_type_id account_currency_type_id: Int,
+  amount amount: Int,
+) -> Nil {
+  let AccountId(account_id) = stored.account
+  let assert Ok(_) =
+    sql.add_account_currency(
+      stored.store.pool,
+      account_id,
+      [account_currency_type_id],
+      [amount],
+    )
+    as "the account earned the currency"
+  Nil
+}
+
 /// The connection's items request made the stored character's own: its account and id, and
 /// the epoch of a login just before it.
 pub fn own_request(
@@ -474,6 +495,8 @@ pub fn own_request(
       SellToVendor(..request, account_id:, character_id:, session_epoch:)
     SetCurrency(..) ->
       SetCurrency(..request, account_id:, character_id:, session_epoch:)
+    SetAccountCurrency(..) ->
+      SetAccountCurrency(..request, account_id:, character_id:, session_epoch:)
     TurnInQuest(..) ->
       TurnInQuest(..request, account_id:, character_id:, session_epoch:)
   }

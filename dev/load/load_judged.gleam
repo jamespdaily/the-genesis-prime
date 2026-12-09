@@ -55,6 +55,9 @@ pub type Event {
   /// A buy answered at or after the end of the hold it was sent in: the store waited on
   /// the hold.
   BuysHeld
+  /// An add a connection sent that the server answered with 0x03B5, on a connection still open
+  /// when its burst was settled (`load/load_friendship`).
+  AddsAnswered
 }
 
 /// Every event.
@@ -72,6 +75,7 @@ pub fn all() -> List(Event) {
     RemovalsRead,
     BuysAnswered,
     BuysHeld,
+    AddsAnswered,
   ]
 }
 
@@ -90,6 +94,7 @@ pub fn name(event: Event) -> String {
     RemovalsRead -> "removals read by a walker"
     BuysAnswered -> "buys answered"
     BuysHeld -> "buys held by the store"
+    AddsAnswered -> "adds answered"
   }
 }
 
@@ -124,6 +129,37 @@ pub fn nothing_lost(lost lost: Int) -> Condition {
           <> int.to_string(lost)
           <> " sent before it fell due, and their round closed without them",
       )
+  }
+}
+
+/// The condition that the longest answer of a run was read within `limit_ms`, in milliseconds
+/// from the write. A run that read no answer has no longest one, so its time is not known.
+pub fn answers_within_limit(
+  longest_ms longest_ms: Option(Int),
+  limit_ms limit_ms: Int,
+) -> Condition {
+  case longest_ms {
+    None ->
+      Condition(
+        held: False,
+        said: "no answer was read, so the time of the longest is not known",
+      )
+    Some(longest_ms) -> {
+      let held = longest_ms <= limit_ms
+      Condition(
+        held:,
+        said: "the longest answer was read "
+          <> case held {
+          True -> "within"
+          False -> "after"
+        }
+          <> " the limit: at "
+          <> int.to_string(longest_ms)
+          <> " ms, the limit of "
+          <> int.to_string(limit_ms)
+          <> " ms",
+      )
+    }
   }
 }
 

@@ -1527,6 +1527,7 @@ fn effect_carried(
         action:,
         health: player_life.health(life: entered.life),
         alive: player_life.state(life: entered.life) == player_life.Alive,
+        map: entered.map,
       )),
     ])
     cast_state.Activated(unit_id:, alive_at_press:, by_item:, cast_id:, ..) ->

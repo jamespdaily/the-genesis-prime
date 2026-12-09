@@ -12,6 +12,7 @@
 
 import bots/frame_reader
 import bots/scripted_client.{type Reply}
+import bots/socket_failure
 import bots/socket_read.{type Limit}
 import genesis_prime/data/message/server_hello
 import genesis_prime/platform/login/rc4
@@ -43,17 +44,19 @@ fn to_listener(port: Int) -> mug.ConnectionOptions {
   |> mug.timeout(connect_ms)
 }
 
+/// Connects to the listener on `port`, or raises `socket_failure.ConnectFailed`.
 pub fn connect(port: Int) -> mug.Socket {
-  let assert Ok(client) = mug.connect(to_listener(port))
-    as "the client could not connect to the listener"
-  client
+  case mug.connect(to_listener(port)) {
+    Ok(client) -> client
+    Error(error) -> socket_failure.connect_failed(port:, error:)
+  }
 }
 
 /// Whether a connect to the port is refused, as for a port nothing listens on.
 /// A connect that the closing listener resets, which it does for a connection
 /// still waiting to be accepted when its socket closes, is refused too. A
 /// connect that succeeds is closed again and is not refused; any other failure
-/// is no answer to the question and fails the test.
+/// is no answer to the question and raises `socket_failure.ConnectFailed`.
 pub fn refused(port: Int) -> Bool {
   case mug.connect(to_listener(port)) {
     Ok(client) -> {
@@ -62,22 +65,16 @@ pub fn refused(port: Int) -> Bool {
     }
     Error(mug.ConnectFailedIpv4(mug.Econnrefused))
     | Error(mug.ConnectFailedIpv4(mug.Econnreset)) -> True
-    Error(error) ->
-      panic as {
-        "the connect to the listener ended with "
-        <> mug.describe_error(case error {
-          mug.ConnectFailedIpv4(ipv4:) -> ipv4
-          mug.ConnectFailedIpv6(ipv6:) -> ipv6
-          mug.ConnectFailedBoth(ipv4:, ..) -> ipv4
-        })
-      }
+    Error(error) -> socket_failure.connect_failed(port:, error:)
   }
 }
 
+/// Writes the bytes, or raises `socket_failure.SendFailed`.
 pub fn send(client client: mug.Socket, bytes bytes: BitArray) -> Nil {
-  let assert Ok(Nil) = mug.send(client, bytes)
-    as "the server closed the connection before the client finished sending"
-  Nil
+  socket_failure.sent(
+    mug.send(client, bytes),
+    during: "a send to the login server",
+  )
 }
 
 /// The two RC4 streams of an STS connection once the exchange is done: one
@@ -178,13 +175,17 @@ pub fn receive_through(
 /// Reads bytes, deciphering each as it arrives and in order, until they make
 /// one whole reply; gives the ciphers after them and the reply.
 fn read_reply(client: StsClient, have: BitArray) -> #(Option(Ciphers), Reply) {
-  let assert Ok(bytes) =
-    socket_read.receive(
-      socket: client.socket,
+  let waiting_for = "the server's reply to the request"
+  let bytes =
+    socket_failure.received(
+      socket_read.receive(
+        socket: client.socket,
+        limit: client.limit,
+        what: waiting_for,
+      ),
+      waiting_for:,
       limit: client.limit,
-      what: "the server's reply to the request",
     )
-    as "the server did not answer the request"
   let #(ciphers, plain) = receive_through(ciphers: client.ciphers, bytes:)
   let all = <<have:bits, plain:bits>>
   let client = StsClient(..client, ciphers:)
@@ -409,26 +410,28 @@ pub fn read_frames(
   count count: Int,
   limit limit: Limit,
 ) -> List(Frame) {
-  let assert Ok(frames) =
+  let waiting_for =
+    "the auth server to write " <> int.to_string(count) <> " frame(s)"
+  socket_failure.received(
     frame_reader.read(have:, count:, next: fn() {
-      socket_read.receive(
-        socket: client,
-        limit:,
-        what: "the auth server to write " <> int.to_string(count) <> " frame(s)",
-      )
-    })
-    as "the auth server did not write the frames"
-  frames
+      socket_read.receive(socket: client, limit:, what: waiting_for)
+    }),
+    waiting_for:,
+    limit:,
+  )
 }
 
 /// Reads everything the server writes until it closes the connection, and
 /// gives those bytes. A reset counts as a close. A server that never closes keeps
 /// the test waiting past its deadline, which warns with this wait named.
 pub fn read_until_closed(client client: mug.Socket) -> BitArray {
-  open_wait.named("the server to close the connection", fn() {
+  open_wait.named(closing_connection, fn() {
     collect_until_closed(client:, heard: <<>>)
   })
 }
+
+/// What `read_until_closed` waits for, as the wait names it.
+const closing_connection = "the server to close the connection"
 
 fn collect_until_closed(
   client client: mug.Socket,
@@ -439,10 +442,11 @@ fn collect_until_closed(
       collect_until_closed(client:, heard: <<heard:bits, bytes:bits>>)
     Error(mug.Closed) | Error(mug.Econnreset) | Error(mug.Econnaborted) -> heard
     Error(error) ->
-      panic as {
-        "the wait for the server to close ended with "
-        <> mug.describe_error(error)
-      }
+      socket_failure.read_failed(
+        error:,
+        waiting_for: closing_connection,
+        limit: socket_read.Open,
+      )
   }
 }
 

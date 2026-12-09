@@ -70,7 +70,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Ignore and rival removal",
-      missing: "the result for a removal of a pair the character does not hold (no entry, an entry of the other kind, or an identity of another realm): the client raises neither 22 (Player not a Rival) nor 23 (Player not Ignored) and no retail record shows what the real server sent, so the server sends the result of the kind asked, a marked guess, and the result for a removal by name with a realm name that is not this realm's is 1, also a guess",
+      missing: "the result for a removal of a pair the character does not hold (no entry, an entry of the other kind, or an identity of another realm): the client raises neither 22 (Player not a Rival) nor 23 (Player not Ignored) and no retail record shows what the real server sent, so the server sends the result of the kind asked, a marked guess; only a removal by name with a realm name that is not this realm's gets result 1 (Realm not found), also a guess",
     ),
     gap.Entry(
       area: "Ignore and rival removal",
@@ -89,15 +89,16 @@ pub type Asked {
   RemoveByName(message: FriendshipRemoveByName)
 }
 
-/// The two kinds of entry the server adds: the client's type 1 and type 3.
+/// The two kinds of entry the server adds and removes: the client's type 1 and type 3.
 pub type Mark {
   Ignore
   Rival
 }
 
-/// An add by name the rule took: the name as the client sent it, the mark, the note and the realm
-/// id of this server. The store's answers carry none of it, so every step after the check holds
-/// the whole request.
+/// A request the rule took, an add or a removal: the name as the client sent it (empty for
+/// a removal by identity), the mark, the note (empty for a removal) and the realm id of this
+/// server. The store's answers carry none of it, so every step after the check holds the whole
+/// request.
 pub type Request {
   Request(name: String, mark: Mark, note: String, own_realm: Int)
 }

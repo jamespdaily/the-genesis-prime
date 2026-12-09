@@ -19,7 +19,7 @@
 //// unit ─ MapChange(from, place, health, told) ─▶ character ─ Leave ─▶ unit, Leave(unit) ─▶ map
 ////        ─ Left ─▶ character ─ UnitEnded(from) ─▶ Joins(place) ─ Join ─▶ map ─ Joined ─▶ the character attaches the new unit
 //// shell ─ Completing(facts), Drawn(entropy), Answered(outcome) ─▶ character
-//// dev command ─ ItemsGiven(facts, item, count), CurrencySet(type, amount), Settle, PathExperienceAdd(amount),
+//// dev command ─ ItemsGiven(facts, item, count), CurrencySet(type, amount), AccountCurrencySet(type, total), Settle, PathExperienceAdd(amount),
 ////               QuestDone(facts, quest) ─▶ character
 //// ```
 
@@ -37,6 +37,7 @@ import genesis_prime/data/message/play_character.{type PlayCharacter}
 import genesis_prime/data/message/recall_action.{type RecallAction}
 import genesis_prime/data/table/id.{type Item2Id}
 import genesis_prime/data/world/start_place.{type Place}
+import genesis_prime/platform/address/map_id.{type MapId}
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/platform/hand_off.{type Holder}
 import genesis_prime/platform/step/step.{type LogLevel}
@@ -90,6 +91,9 @@ pub type Message {
   )
   /// A development command's `!currency`: the currency `currency_type_id` set to `amount`.
   CurrencySet(currency_type_id: Int, amount: Int)
+  /// A development command's `!currency account`: the account's total of the account currency
+  /// `account_currency_type_id` set to `total`.
+  AccountCurrencySet(account_currency_type_id: Int, total: Int)
   /// A development command's `!settle`: the character settles the Skyplot residence, or is told
   /// that it already holds one.
   Settle
@@ -126,11 +130,17 @@ pub type Message {
   /// held id again changes nothing. A bind of a unit that is not the attached one is dropped.
   Bind(from: UnitAddress, bind_point_id: Int)
   /// The unit `from` ran a recall cast out (the client's 0x0831 from the Stuck window): the
-  /// player is to move where `action` says, with the `health` it has now, `alive` or not. The
-  /// character judges the action against the bind point it holds and whether the player lives,
-  /// then moves the player as a `MapChange` does. A recall of a unit that is not the attached
-  /// one is dropped.
-  Recall(from: UnitAddress, action: RecallAction, health: Int, alive: Bool)
+  /// player is to move where `action` says, with the `health` it has now, `alive` or not, from
+  /// the `map` it is in. The character judges the action against the bind point or the
+  /// residence it holds and whether the player lives, then moves the player as a `MapChange`
+  /// does. A recall of a unit that is not the attached one is dropped.
+  Recall(
+    from: UnitAddress,
+    action: RecallAction,
+    health: Int,
+    alive: Bool,
+    map: MapId,
+  )
   /// A gain of experience from a source the connection still decides (a development
   /// command): the character takes it as it takes a kill's.
   Credited(credited: Credited)
