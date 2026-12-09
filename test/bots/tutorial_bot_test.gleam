@@ -2894,6 +2894,21 @@ fn count(of counter: process.Subject(Nil)) -> Int {
   list.length(bumped)
 }
 
+/// `answer` that crashes the run once it is asked more than `ceiling` times, so a wait that
+/// never ends fails the test in a moment (a test's time limit only warns).
+fn read_at_most(
+  ceiling ceiling: Int,
+  answer answer: fn(tutorial_bot_support.Peer, List(Frame)) -> List(Frame),
+) -> fn(tutorial_bot_support.Peer, List(Frame)) -> List(Frame) {
+  let asked = process.new_subject()
+  fn(peer, sent) {
+    process.send(asked, Nil)
+    assert count(of: asked) <= ceiling
+      as { "the run read more than " <> int.to_string(ceiling) <> " times" }
+    answer(peer, sent)
+  }
+}
+
 /// The press on the creature of 3480 (unit 0x2400) that kills the bot `kills` times, and goes
 /// through after: the server confirms the press, and its go counts the objective, which the bot
 /// waits for on the connection.
@@ -4150,6 +4165,17 @@ pub fn under_open_silence_a_grant_that_comes_late_is_awaited_and_none_ends_the_w
   let late = run_with(open, granting_on_read(5))
   let none = run_with(open, fn(_, _) { [] })
   let as_final = run_with(unwatched(), fn(_, _) { [] })
+  // A wait that runs out inside the plan's three reads is no shorter than they are: the plan's
+  // bound is the least a wait reads, so the run reads as many times as under `Final` and ends.
+  let in_two =
+    run_with(
+      open_for(wait_ms: 2, step_ms: 1),
+      read_at_most(ceiling: as_final.reads + 40, answer: fn(_, _) { [] }),
+    )
+  assert in_two.raised == None as "a wait of two reads raises nothing"
+  let assert Ok(_) = in_two.ended as "a wait of two reads with no grant ends Ok"
+  assert in_two.reads == as_final.reads
+    as "a wait of two reads reads as often as the plan's three, no more"
   assert late.raised == None as "a grant on the fifth read raises nothing"
   assert none.raised == None
     as "no grant by the wait is no Silent: the wait ends as under Final"
