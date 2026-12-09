@@ -47,17 +47,13 @@ fn fixture_rows() -> List(Row) {
   bot_measure.rows(creations: creation_table.all(fixture_tables.shared()))
 }
 
-/// The twelve keys as the committed baseline holds them: its first column.
+/// The twelve keys as the committed baseline holds them, one for each of its runs.
 fn baseline_keys() -> List(String) {
   let assert Ok(text) = simplifile.read("test/fixture/bot_measure/baseline.tsv")
     as "the committed baseline is readable"
-  string.split(text, "\n")
-  |> list.filter(fn(line) { line != "" })
-  |> list.map(fn(line) {
-    let assert [key, ..] = string.split(line, "\t")
-      as "a line has a first column"
-    key
-  })
+  let assert Ok(runs) = bot_measure.parse_baseline(text:)
+    as "the committed baseline parses"
+  list.map(runs, fn(run) { run.key })
 }
 
 fn row_named(key key: String) -> Row {
