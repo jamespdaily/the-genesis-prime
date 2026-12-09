@@ -101,12 +101,20 @@
 ////   `--faction` or `--level` gives them (a new bot is class 1, faction 167), so a
 ////   person presses at it; a spell refused
 ////   between factions (99) never reaches it.
+//// - It judges the walks of creatures it is told for check 1 of the combat sitting
+////   (`bots/sitting_bot/creature_watch`): a 0x0638 of a unit the bot holds as
+////   Creature2 25828 (the Explosives Expert) that carries a kind 5 is compared with
+////   the unit's last kind 5 at the new one's Time, and the new walk must start within
+////   0.5 units of where the old one stood (an entry pair has no other 0x0638 of the
+////   unit between its two kind 5s, a return pair has one). Its line comes first, PASS,
+////   FAIL or NOT SEEN. The Spline2 and Spline2Node files of `GENESIS_TABLE_DIR` are
+////   read once when the run starts, for the Explosives Expert's spline only.
 //// - It judges the fight frames, tags and casts it is told for checks 7, 13 and 14 of
 ////   the combat sitting (`bots/sitting_bot/fight_checks`: a Battlebot strikes a
 ////   standing Dominion bot, Commander Durek stays quiet beside it, and Grim is tagged
 ////   for other players after another unit strikes it first) and prints their three
-////   lines first, each PASS, FAIL or NOT SEEN: an Exile bot or one that walks says
-////   NOT SEEN for checks 7 and 13, and a FAIL of check 7 names the faction the
+////   lines after check 1's, each PASS, FAIL or NOT SEEN: an Exile bot or one that
+////   walks says NOT SEEN for checks 7 and 13, and a FAIL of check 7 names the faction the
 ////   Battlebot was shown with. Check 14 passes when the server sent a tag by another
 ////   unit for Grim, in a 0x093E or in the tail of Grim's 0x0262, and fails when the
 ////   first strike by another unit on Grim was read 5 s before the report with none.
@@ -150,7 +158,7 @@
 ////   server closes its connection. It prints the node's process id when it starts
 ////   (`stop with: kill <pid>`): SIGTERM must go to that pid, since `gleam run`
 ////   does not pass a signal on to the node it starts. When it ends it prints the
-////   seven check lines, closes its own connection, so the player sees its unit go,
+////   eight check lines, closes its own connection, so the player sees its unit go,
 ////   and prints how many lines
 ////   it sent, answers it got, lines it heard, units it was shown, effects it was
 ////   told and presses it sent. The Erlang runtime cannot catch Ctrl-C (SIGINT) as
@@ -165,6 +173,7 @@ import bots/sitting_bot/ability
 import bots/sitting_bot/cast_checks
 import bots/sitting_bot/cast_tracker
 import bots/sitting_bot/creature_book
+import bots/sitting_bot/creature_watch
 import bots/sitting_bot/effects.{type Book, type Effect}
 import bots/sitting_bot/fight_checks
 import bots/sitting_bot/follow.{type Following}
@@ -200,6 +209,7 @@ import mug
 import pog
 import tools/add_account
 import tools/dev_database
+import tools/table_folder
 
 // ---- what the bot is run with ----
 
@@ -910,6 +920,7 @@ pub fn gaps() -> List(gap.Entry) {
       missing: "the bot's distance from the Battlebot or from Commander Durek: it is not measured, and a creature that has left still counts as first shown, so a creature far from the bot or gone counts as in the window of check 7 or check 13",
     ),
   ]
+  |> list.append(creature_watch.gaps())
 }
 
 /// How many of each duty the bot has done.
@@ -1085,6 +1096,46 @@ pub type Event {
   /// A line the bot ends with for one check of the combat sitting: PASS, FAIL or
   /// NOT SEEN (`bots/sitting_bot/fight_checks`, `bots/sitting_bot/cast_checks`).
   Checked(line: String)
+}
+
+/// What an event says about one unit, for the readers that follow a unit's
+/// showing, moving and removal (`booked`, `walk_watched`, `pressed_at`,
+/// `followed`). Each lists the few kinds it acts on; `note` and `describe` keep
+/// the full list of events, as they act on every one.
+type OfUnit {
+  Shown(unit_id: Int, name: String)
+  ShownCreature(unit_id: Int, creature_id: Int)
+  Moved(
+    unit_id: Int,
+    server_time: Int,
+    commands: List(relayed_movement.RelayedMovement),
+  )
+  Removed(unit_id: Int)
+  Other
+}
+
+/// The one place that lists every event to tell the kinds of `OfUnit` apart.
+fn of_unit(event: Event) -> OfUnit {
+  case event {
+    UnitShown(unit_id:, name:) -> Shown(unit_id:, name:)
+    CreatureShown(unit_id:, creature_id:) ->
+      ShownCreature(unit_id:, creature_id:)
+    UnitMoved(unit_id:, server_time:, commands:) ->
+      Moved(unit_id:, server_time:, commands:)
+    UnitRemoved(unit_id:) -> Removed(unit_id:)
+    CreatureRepeated(..)
+    | LineSent(..)
+    | LineHeard(..)
+    | NameLookupNeeded(..)
+    | LineAccepted(..)
+    | LineRefused(..)
+    | WhisperFailed(..)
+    | EffectReceived(..)
+    | PressSent(..)
+    | PressSkipped(..)
+    | ServerEnded(..)
+    | Checked(..) -> Other
+  }
 }
 
 /// What the bot counts for its summary.
@@ -1350,6 +1401,8 @@ pub opaque type Sitting {
     tally: Tally,
     book: Book,
     creatures: creature_book.Book,
+    routes: creature_watch.Routes,
+    watch: creature_watch.Watch,
     tracker: cast_tracker.Tracker,
     checks: cast_checks.State,
     fights: fight_checks.State,
@@ -1376,6 +1429,7 @@ pub fn sit(
   where where: Where,
   schedule schedule: Schedule,
   names names: ability.SpellNames,
+  routes routes: creature_watch.Routes,
   for_ms for_ms: Int,
   report report: fn(Event) -> Nil,
 ) -> Tally {
@@ -1397,6 +1451,7 @@ pub fn sit(
       where:,
       schedule:,
       names:,
+      routes:,
       started_ms:,
       for_ms:,
       report:,
@@ -1423,6 +1478,7 @@ pub fn sitting_in(
   where where: Where,
   schedule schedule: Schedule,
   names names: ability.SpellNames,
+  routes routes: creature_watch.Routes,
   started_ms started_ms: Int,
   for_ms for_ms: Int,
   report report: fn(Event) -> Nil,
@@ -1446,6 +1502,8 @@ pub fn sitting_in(
     tally: nothing_yet(),
     book: effects.new_book(),
     creatures: creature_book.new(),
+    routes:,
+    watch: creature_watch.new(),
     tracker: cast_tracker.new(),
     checks: cast_checks.new(own_unit_id: player.unit_id, name_of: fn(spell4_id) {
       ability.spell_name(names:, spell4_id:)
@@ -1466,20 +1524,24 @@ pub fn checks_of(sitting sitting: Sitting) -> cast_checks.State {
   sitting.checks
 }
 
-/// The line for each check, in order, as the sitting prints them at its end: the fight
-/// checks' (7 and 13) at `now_ms` since the sitting began, then the cast checks'.
+/// The line for each check, in order, as the sitting prints them at its end: check 1's,
+/// the fight checks' (7, 13 and 14) at `now_ms` since the sitting began, then the cast
+/// checks'.
 pub fn checks_report(
   sitting sitting: Sitting,
   now_ms now_ms: Int,
 ) -> List(String) {
-  list.append(
-    fight_checks.lines(
-      state: sitting.fights,
-      creatures: sitting.creatures,
-      now_ms:,
-    ),
-    cast_checks.lines(state: sitting.checks, creatures: sitting.creatures),
-  )
+  [
+    creature_watch.line(watch: sitting.watch, creatures: sitting.creatures),
+    ..list.append(
+      fight_checks.lines(
+        state: sitting.fights,
+        creatures: sitting.creatures,
+        now_ms:,
+      ),
+      cast_checks.lines(state: sitting.checks, creatures: sitting.creatures),
+    )
+  ]
 }
 
 /// The bag index the entry's 0x0111 messages give the ability to press: the
@@ -1786,6 +1848,7 @@ fn note_and_report(sitting sitting: Sitting, event event: Event) -> Sitting {
   Sitting(
     ..sitting,
     creatures:,
+    watch: walk_watched(sitting:, creatures:, event:),
     tally:,
     following: option.map(sitting.following, followed(_, event:, elapsed_ms:)),
     target_unit_id: pressed_at(sitting:, event:),
@@ -1801,8 +1864,8 @@ pub fn booked(
   event event: Event,
   at_ms at_ms: Int,
 ) -> #(creature_book.Book, Event) {
-  case event {
-    CreatureShown(unit_id:, creature_id:) ->
+  case of_unit(event) {
+    ShownCreature(unit_id:, creature_id:) ->
       case creature_book.shown(book: creatures, unit_id:, creature_id:) {
         #(creatures, creature_book.Added) -> #(
           creature_book.sighted(book: creatures, creature_id:, at_ms:),
@@ -1813,24 +1876,29 @@ pub fn booked(
           CreatureRepeated(unit_id:, creature_id:, kept:),
         )
       }
-    UnitRemoved(unit_id:) -> #(
-      creature_book.gone(book: creatures, unit_id:),
-      event,
-    )
-    UnitShown(..)
-    | CreatureRepeated(..)
-    | UnitMoved(..)
-    | LineSent(..)
-    | LineHeard(..)
-    | NameLookupNeeded(..)
-    | LineAccepted(..)
-    | LineRefused(..)
-    | WhisperFailed(..)
-    | EffectReceived(..)
-    | PressSent(..)
-    | PressSkipped(..)
-    | ServerEnded(..)
-    | Checked(..) -> #(creatures, event)
+    Removed(unit_id:) -> #(creature_book.gone(book: creatures, unit_id:), event)
+    Shown(..) | Moved(..) | Other -> #(creatures, event)
+  }
+}
+
+/// The walk watch after the event: a unit's 0x0638 commands are read against the creature
+/// book as it stands after the event's own booking, and a unit removed drops its last walk.
+fn walk_watched(
+  sitting sitting: Sitting,
+  creatures creatures: creature_book.Book,
+  event event: Event,
+) -> creature_watch.Watch {
+  case of_unit(event) {
+    Moved(unit_id:, commands:, ..) ->
+      creature_watch.took_move(
+        watch: sitting.watch,
+        routes: sitting.routes,
+        creatures:,
+        unit_id:,
+        commands:,
+      )
+    Removed(unit_id:) -> creature_watch.removed(watch: sitting.watch, unit_id:)
+    Shown(..) | ShownCreature(..) | Other -> sitting.watch
   }
 }
 
@@ -1841,31 +1909,18 @@ fn pressed_at(sitting sitting: Sitting, event event: Event) -> Option(Int) {
   case sitting.schedule.press {
     None -> sitting.target_unit_id
     Some(press) ->
-      case event {
-        UnitShown(unit_id:, name:) ->
+      case of_unit(event) {
+        Shown(unit_id:, name:) ->
           case string.lowercase(name) == string.lowercase(press.at) {
             True -> Some(unit_id)
             False -> sitting.target_unit_id
           }
-        UnitRemoved(unit_id:) ->
+        Removed(unit_id:) ->
           case Some(unit_id) == sitting.target_unit_id {
             True -> None
             False -> sitting.target_unit_id
           }
-        LineSent(..)
-        | CreatureShown(..)
-        | CreatureRepeated(..)
-        | UnitMoved(..)
-        | LineHeard(..)
-        | NameLookupNeeded(..)
-        | LineAccepted(..)
-        | LineRefused(..)
-        | WhisperFailed(..)
-        | EffectReceived(..)
-        | PressSent(..)
-        | PressSkipped(..)
-        | ServerEnded(..)
-        | Checked(..) -> sitting.target_unit_id
+        ShownCreature(..) | Moved(..) | Other -> sitting.target_unit_id
       }
   }
 }
@@ -1877,24 +1932,12 @@ fn followed(
   event event: Event,
   elapsed_ms elapsed_ms: Int,
 ) -> Following {
-  case event {
-    UnitShown(unit_id:, name:) -> follow.shown(following:, unit_id:, name:)
-    UnitMoved(unit_id:, server_time:, commands:) ->
+  case of_unit(event) {
+    Shown(unit_id:, name:) -> follow.shown(following:, unit_id:, name:)
+    Moved(unit_id:, server_time:, commands:) ->
       follow.moved(following:, unit_id:, server_time:, commands:, elapsed_ms:)
-    UnitRemoved(unit_id:) -> follow.removed(following:, unit_id:)
-    LineSent(..)
-    | CreatureShown(..)
-    | CreatureRepeated(..)
-    | LineHeard(..)
-    | NameLookupNeeded(..)
-    | LineAccepted(..)
-    | LineRefused(..)
-    | WhisperFailed(..)
-    | EffectReceived(..)
-    | PressSent(..)
-    | PressSkipped(..)
-    | ServerEnded(..)
-    | Checked(..) -> following
+    Removed(unit_id:) -> follow.removed(following:, unit_id:)
+    ShownCreature(..) | Other -> following
   }
 }
 
@@ -2069,6 +2112,12 @@ fn sit_run(
   loaded loaded: Option(table_store.Tables),
 ) -> Result(String, Failure) {
   use names <- result.try(names_of(equipment:, loaded:))
+  use routes <- result.try(
+    creature_watch.routes_read(folder: table_folder.path())
+    |> result.map_error(fn(error) {
+      TablesNotLoaded(failure: ability.TablesUnreadable(error:))
+    }),
+  )
   stop_on_sigterm(process.self())
   print("stop with: kill " <> os_pid())
   let tally =
@@ -2081,6 +2130,7 @@ fn sit_run(
         press:,
       ),
       names:,
+      routes:,
       for_ms: options.minutes * 60_000,
       report: fn(event) { print(describe(event)) },
     )
