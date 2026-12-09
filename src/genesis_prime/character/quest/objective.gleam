@@ -94,6 +94,7 @@ import gleam/list
 import gleam/option.{None, Some}
 import gleam/result
 import gleam/set.{type Set}
+import gleam/string
 
 /// The QuestObjective flag that hides an objective from the player
 /// (`QuestObjective.flags.8`); it does not change whether the objective is done.
@@ -1773,6 +1774,23 @@ pub fn frames(effects effects: List(Effect)) -> List(Frame) {
   })
 }
 
+/// The type 10 objectives whose TargetGroup holds fewer spawns in the world (the world
+/// database's stored rows and the units the server places) than the objective's count. Each
+/// unit sets one bit, and a checklist is no objective in `objective_units.reused`, so none of
+/// them reaches its count. The list is measured by objective_spawn_test
+/// the_type_10_objectives_with_fewer_targets_than_their_count_are_the_ones_the_gap_names_test.
+pub const short_group_objectives: List(Int) = [
+  7038, 16_257, 16_300, 16_337, 16_438, 16_476, 19_132,
+]
+
+/// The gap of those objectives, in the words of the coverage measure's type 10 reason and of
+/// `gaps`.
+pub fn short_group_gap() -> String {
+  "an objective whose TargetGroup holds fewer units in the world than its count never reaches its count, since each unit sets one bit: the type 10 objectives "
+  <> string.join(list.map(short_group_objectives, int.to_string), with: ", ")
+  <> ", over the world database's stored spawns and the units the server places; open: whether the world database's spawns for them are incomplete and, for 16438, which has one unit against a count of 3, whether a respawn of that unit sets a second bit"
+}
+
 /// What the objectives count differently from the client, or by a guess.
 pub fn gaps() -> List(gap.Entry) {
   [
@@ -1788,6 +1806,7 @@ pub fn gaps() -> List(gap.Entry) {
       area: "Quest objectives",
       missing: "what raises a type 10 objective whose data names a TargetGroup: the client names no world event for it, so a use or a kill of a unit of the group sets the unit's bit, one bit for each spawn, as the server's guess; a kill of a unit the player's picture does not show has no bit and counts nothing",
     ),
+    gap.Entry(area: "Quest objectives", missing: short_group_gap()),
     gap.Entry(
       area: "Quest objectives",
       missing: "what raises the 37 type 10 rows with data 0, the 5 type 10 rows whose data names no TargetGroup row and the 3 type 13 rows: their data names no unit, so no use or kill counts for them and only the server sets their progress",

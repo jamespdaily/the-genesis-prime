@@ -9,6 +9,7 @@
 //// measure cannot disagree. An engine with no such decode lists the ids its rules
 //// name.
 
+import genesis_prime/character/quest/objective
 import genesis_prime/connection/connection as game_connection
 import genesis_prime/data/kind/objective_kind
 import genesis_prime/data/table/creature2
@@ -201,7 +202,8 @@ fn quest_objectives() -> EngineDeclaration {
     partial: [
       Missing(
         type_number: 10,
-        reason: "the client does not name the world event that counts a unit of a type 10 objective, so a use or a kill of a unit of the TargetGroup its data names sets the unit's bit as a guess (10 rows); the 37 rows with data 0, which name no unit, and the 5 rows whose data names no TargetGroup row count nothing, since only the server sets their progress",
+        reason: "the client does not name the world event that counts a unit of a type 10 objective, so a use or a kill of a unit of the TargetGroup its data names sets the unit's bit as a guess (10 rows); the 37 rows with data 0, which name no unit, and the 5 rows whose data names no TargetGroup row count nothing, since only the server sets their progress; "
+          <> objective.short_group_gap(),
         fact_key: "QuestObjective.type.10",
       ),
       Missing(

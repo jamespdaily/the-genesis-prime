@@ -210,3 +210,41 @@ pub fn the_gap_lines_state_the_row_counts_of_type_10_13_and_15_as_the_tables_hol
   told(list.length(rows_of_type(tables:, type_: 13)), "type 13 rows")
   told(list.length(rows_of_type(tables:, type_: 15)), "type 15 rows")
 }
+
+pub fn the_gap_names_the_type_10_rows_whose_group_may_hold_fewer_units_than_their_count_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("gaps")
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.shared()
+  let with_a_group = rows_with_a_group(tables:)
+  assert rule.short_group_objectives != []
+    as "the gap names the objectives that hold fewer units than their count"
+  list.each(rule.short_group_objectives, fn(objective_id) {
+    let assert Ok(row) =
+      list.find(with_a_group, fn(row) { row.id == objective_id })
+      as {
+        "objective "
+        <> int.to_string(objective_id)
+        <> " is a type 10 row whose data names a TargetGroup row"
+      }
+    assert row.count > 1
+      as {
+        "objective "
+        <> int.to_string(objective_id)
+        <> " counts more than one unit, so one unit cannot finish it"
+      }
+    assert list.any(rule.gaps(), fn(entry) {
+      string.contains(entry.missing, int.to_string(objective_id))
+      && string.contains(entry.missing, "never reaches its count")
+    })
+      as {
+        "a gap line says objective "
+        <> int.to_string(objective_id)
+        <> " never reaches its count"
+      }
+  })
+  assert list.any(rule.gaps(), fn(entry) {
+    string.contains(entry.missing, "a respawn of that unit sets a second bit")
+  })
+    as "a gap line asks of objective 16438 whether the spawn data is incomplete or a respawn sets a second bit"
+}

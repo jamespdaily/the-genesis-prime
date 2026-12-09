@@ -19,6 +19,7 @@
 //// - The decoded and missing types, with each reason, are the fact file's records
 ////   (`Spell4Effects.effectType.N`, `Prerequisite.prerequisiteTypeId.N`).
 
+import genesis_prime/character/quest/objective
 import genesis_prime/data/table/class
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/eldan_augmentation
@@ -2509,6 +2510,16 @@ pub fn type_10_is_handled_with_a_gap_that_names_the_rows_it_cannot_count_test() 
     as "the gap names the rows whose progress only the server sets"
   assert string.contains(gap.reason, "names no TargetGroup row")
     as "and the rows whose data names no group"
+  assert string.contains(gap.reason, "never reaches its count")
+    as "the gap says an objective whose group holds fewer units than its count never finishes"
+  assert objective.short_group_objectives != []
+    as "the gap names the objectives that hold fewer units than their count"
+  list.each(objective.short_group_objectives, fn(objective_id) {
+    assert string.contains(gap.reason, int.to_string(objective_id))
+      as { "the gap names objective " <> int.to_string(objective_id) }
+  })
+  assert string.contains(gap.reason, "a respawn of that unit sets a second bit")
+    as "and the open question of the one-unit objective 16438: is the spawn data incomplete, or does a respawn set a second bit"
   assert coverage_support.has_record(
     facts: coverage_support.fact_file(),
     key: gap.fact_key,

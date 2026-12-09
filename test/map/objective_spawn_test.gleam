@@ -47,13 +47,14 @@ import genesis_prime/data/content/refusal
 import genesis_prime/data/kind/objective_kind
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{
-  Creature2Id, QuestObjectiveId, WorldLocation2Id,
+  Creature2Id, QuestObjectiveId, TargetGroupId, WorldLocation2Id,
 }
 import genesis_prime/data/table/loader/store
 import genesis_prime/data/table/quest2
 import genesis_prime/data/table/quest_objective
+import genesis_prime/data/table/target_group as target_group_row
 import genesis_prime/data/table/world_location2
-import genesis_prime/data/world/checklist_index.{Candidate}
+import genesis_prime/data/world/checklist_index.{type Candidate, Candidate}
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/target_group
 import genesis_prime/data/world/terrain.{type Ground}
@@ -1667,6 +1668,27 @@ pub fn a_placed_id_survives_every_change_of_the_real_stored_rows_test() -> Nil {
     as "marker 40836's Creature2 51440 is a kill row and a click row, with ids of their own"
 }
 
+/// The spawns of the rows as the checklist index reads them: the unit of each row's creature.
+fn candidates_of(
+  tables tables: store.Tables,
+  rows rows: List(Row),
+) -> List(Candidate) {
+  list.map(rows, fn(row: Row) {
+    let assert Ok(creature) =
+      creature2.get(tables, Creature2Id(row.creature_id))
+      as "the client holds the creature of every row"
+    Candidate(
+      spawn: row.id,
+      unit: target_group.Unit(
+        creature_id: Creature2Id(row.creature_id),
+        faction_id: id.Faction2Id(row.faction_id),
+        unit_race_id: creature2.unit_race_id(creature),
+        set_id: 0,
+      ),
+    )
+  })
+}
+
 pub fn the_placed_checklist_targets_of_the_real_tables_take_the_indexes_after_the_stored_ones_test() -> Nil {
   // deadline: 20 s measured: the world database is imported, and the client's tables placed over and the checklist indexes of every spawn assigned once
   use <- owned_test.run(600_000)
@@ -1684,20 +1706,7 @@ pub fn the_placed_checklist_targets_of_the_real_tables_take_the_indexes_after_th
     )
   let placed_rows = list.append(placed.rows, placed.click_rows)
   let candidates =
-    list.map(list.append(stored, placed_rows), fn(row: Row) {
-      let assert Ok(creature) =
-        creature2.get(tables, Creature2Id(row.creature_id))
-        as "the client holds the creature of every row"
-      Candidate(
-        spawn: row.id,
-        unit: target_group.Unit(
-          creature_id: Creature2Id(row.creature_id),
-          faction_id: id.Faction2Id(row.faction_id),
-          unit_race_id: creature2.unit_race_id(creature),
-          set_id: 0,
-        ),
-      )
-    })
+    candidates_of(tables:, rows: list.append(stored, placed_rows))
   let indexes = checklist_index.assign(tables:, candidates:)
   let targets =
     checklist_index.checklists(tables:, candidates:)
@@ -1730,6 +1739,57 @@ pub fn the_placed_checklist_targets_of_the_real_tables_take_the_indexes_after_th
     as "opcode.0x262: the lone placed target takes the lowest index"
   assert index_of(53_344) == Ok(0)
     as "opcode.0x262: the lone placed target of objective 16438 takes the lowest index"
+}
+
+pub fn the_type_10_objectives_with_fewer_targets_than_their_count_are_the_ones_the_gap_names_test() -> Nil {
+  // deadline: 20 s measured: the world database is imported and the client's tables placed over once
+  use <- owned_test.run(600_000)
+  use <- unitest.tag("world_data")
+  use <- unitest.guard(client_tables.present())
+  use <- unitest.guard(envoy.get("GENESIS_WORLD_DATA") != Error(Nil))
+  let stored = stored_by_the_world_database()
+  let tables = client_tables.with_content_tables()
+  let placed =
+    placed_over_the_real_tables(
+      tables:,
+      stored:,
+      kills: content_support.objective_ids(table: kill_objective.table),
+      clicks: content_support.objective_ids(table: click_objective.table),
+    )
+  let candidates =
+    candidates_of(
+      tables:,
+      rows: list.flatten([stored, placed.rows, placed.click_rows]),
+    )
+  // A checklist objective counts one bit for each target spawn, so it reaches its count only
+  // with that many targets. The type 10 rows whose data names no TargetGroup row have no
+  // target at all and are the gap's other line.
+  let checklists = checklist_index.checklists(tables:, candidates:)
+  let short =
+    checklists
+    |> list.filter(fn(checklist) {
+      let assert Ok(row) =
+        quest_objective.get(
+          tables:,
+          id: QuestObjectiveId(checklist.objective_id),
+        )
+        as "a checklist names a QuestObjective row"
+      row.type_ == 10
+      && result.is_ok(target_group_row.get(tables:, id: TargetGroupId(row.data)))
+      && list.length(checklist.targets) < checklist.count
+    })
+    |> list.map(fn(checklist) { checklist.objective_id })
+    |> list.unique
+    |> list.sort(int.compare)
+  assert short == list.sort(objective.short_group_objectives, int.compare)
+    as "the type 10 objectives with a TargetGroup that holds fewer spawns (stored or placed) than the count are the ones the gap names"
+  // The gap asks of 16438, which has one unit against a count of 3, whether a respawn of
+  // that unit sets a second bit.
+  let assert Ok(lone) =
+    list.find(checklists, fn(checklist) { checklist.objective_id == 16_438 })
+    as "objective 16438 is a checklist"
+  assert list.length(lone.targets) == 1 && lone.count == 3
+    as "objective 16438 has one target spawn against a count of 3"
 }
 
 /// Over the client's real tables and the world database's stored rows (with
