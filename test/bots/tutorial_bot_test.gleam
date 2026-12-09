@@ -1176,6 +1176,48 @@ pub fn under_open_silence_a_late_answer_is_brought_and_one_that_never_comes_rais
   })
 }
 
+/// The peer's `first` of a run past the landing in which the bot's own unit dies while it waits
+/// for the credit of 3480's stand-in slot 0: the accept is told, the first read after it holds
+/// what the server writes at a death (`dying`, no countdown), and the bot's 0x15a is answered
+/// with the unit back and the credit of both slots. A death is the bot's own unit's, whatever
+/// it waits for, so no step of the bot's is at fault.
+fn dying_in_the_wait_for_3480() -> fn(tutorial_bot_support.Peer, List(Frame)) ->
+  List(Frame) {
+  let accepted = process.new_subject()
+  let died = process.new_subject()
+  let own = exile_unit()
+  fn(_peer, sent: List(Frame)) {
+    let accepts =
+      list.any(sent, fn(frame) { frame.message_id == quest_accept.message_id })
+    let chose =
+      list.any(sent, fn(frame) {
+        frame.message_id == choose_resurrection.message_id
+      })
+    case accepts, chose, count(of: accepted), count(of: died) {
+      True, _, _, _ -> {
+        process.send(accepted, Nil)
+        [quest_plan_support.told(quest: 3480, state: 1)]
+      }
+      False, True, _, _ ->
+        list.flatten([
+          coming_back(own:),
+          list.map([0, 1], fn(slot) {
+            quest_plan_support.credited(
+              quest: 3480,
+              slot:,
+              progress: quest_plan_support.done_progress(quest: 3480, slot:),
+            )
+          }),
+        ])
+      False, False, 1, 0 -> {
+        process.send(died, Nil)
+        dying(own:, cooldown_ms: 0)
+      }
+      False, False, _, _ -> []
+    }
+  }
+}
+
 /// 10527 with slots 0 to 3 credited, whose open slot 4 is the press of projector 73735
 /// (QuestObjective 21325), over a peer that stands the projector beside the player and
 /// answers its press with the confirmation and the 0x636 of the move.
@@ -4067,6 +4109,30 @@ pub fn under_open_silence_a_death_is_answered_a_late_come_back_is_awaited_and_no
     as "the choice was sent once before the wait ran out"
   assert never_answered.reads > answered_late.reads
     as "the wait for an answer that never comes read until the clock ran out"
+  // A death in a wait for a stand-in's credit, where no step of the bot's own is at fault: the
+  // dead unit is the plan's to answer, so the wait raises no `Silent` and the run goes on to the
+  // credit that comes after the choice, with the quest resumed and not set aside.
+  with_3480_a_stand_in(fn(tables) {
+    let run =
+      run_past_the_landing_over(
+        watching: Watching(..open, until: fn(log) {
+          quest_plan.progress_of(log:, quest_id: 3480, slot: 1) > 0
+        }),
+        tables:,
+        more: [],
+        spawned: [],
+        first: dying_in_the_wait_for_3480(),
+      )
+    assert run.raised == None
+      as "a death in a wait for a credit raises no Silent: the death is answered"
+    let assert Ok(played) = run.ended
+      as "the run goes on after the death to the credit of both slots"
+    assert played.stopped == None as "no stop ends the run"
+    assert list.length(choices_sent(run:)) == 1
+      as "the death in the wait is answered once"
+    assert list.all(played.aside, fn(aside) { aside.quest_id != 3480 })
+      as "the quest the bot died in is resumed, not set aside"
+  })
 }
 
 pub fn every_frame_the_bot_takes_in_reaches_the_heard_hook_in_order_and_a_set_aside_reaches_the_next_one_test() -> Nil {
