@@ -40,6 +40,7 @@ import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/set.{type Set}
+import load/load_player
 
 /// The rows a bot chooses its fighting abilities by: the plans and areas of the tables
 /// the server runs on, and the ring of its creatures' aggro (`GameNumbers.aggro_range` of
@@ -148,12 +149,13 @@ pub fn places_of(
 
 /// The customisation labels a row's create request asks for, in the order the server
 /// requires (strictly increasing): label 2 (faction 0, any), then the skin label of the row's
-/// faction (CharacterCustomizationLabel 21, faction2Id 166, the Dominion; 22, 167, the Exile).
+/// faction (CharacterCustomizationLabel 21, faction2Id 166, the Dominion; 22, 167, the Exile,
+/// which any other faction asks for, `load_player.exile_labels`).
 /// A look of race 1, sex 1 holds both at value 1 (CharacterCustomization 603 and 4004).
 pub fn labels(row row: Row) -> List(Int) {
-  case row.faction_id {
-    166 -> [2, 21]
-    _ -> [2, 22]
+  case row.faction_id == bot_measure.dominion_faction {
+    True -> [2, 21]
+    False -> load_player.exile_labels
   }
 }
 
