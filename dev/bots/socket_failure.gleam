@@ -29,7 +29,9 @@ pub type Failure {
   Closed(during: String, reason: String)
   /// A send failed for `reason` while the client was `during` it.
   SendFailed(during: String, reason: String)
-  /// The server wrote nothing within `wait_ms` while the client waited for `waiting_for`.
+  /// The server wrote nothing within `wait_ms` while the client waited for `waiting_for`; the
+  /// wait for one answer while other frames arrive is this too, when the answer is not among
+  /// them.
   Silent(waiting_for: String, wait_ms: Int)
   /// The server refused the client while it was `during` something, after `frames_seen`
   /// frames. No site raises it: the login flow has no check of the server's refusal, so a

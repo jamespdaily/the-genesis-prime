@@ -23,15 +23,29 @@ pub type Verdict {
   TimedOut(wait_ms: Int)
 }
 
+/// The milliseconds the silence's clock reads now: its `now` when `Open`, and 0 when `Final`,
+/// whose rule reads no time.
+pub fn clock(silence silence: Silence) -> Int {
+  case silence {
+    Final -> 0
+    Open(now:, ..) -> now()
+  }
+}
+
 /// What to do with an absence `elapsed_ms` after its action was sent, when the news already
-/// read `news_decides` it (the bot's own unit marked dead).
+/// read `news_decides` it (the bot's own unit marked dead: the death flow is the plan's, and
+/// no wait of the server's explains a dead unit).
 pub fn next(
   silence silence: Silence,
   elapsed_ms elapsed_ms: Int,
   news_decides news_decides: Bool,
 ) -> Verdict {
-  case silence, elapsed_ms, news_decides {
-    Final, _, _ -> PlanDecides
-    Open(..), _, _ -> PlanDecides
+  case silence, news_decides {
+    Final, _ | Open(..), True -> PlanDecides
+    Open(wait_ms:, ..), False ->
+      case elapsed_ms < wait_ms {
+        True -> Pending
+        False -> TimedOut(wait_ms:)
+      }
   }
 }

@@ -946,9 +946,7 @@ fn credit_of_3781() -> Frame {
 
 /// The messages of a move, a talk and a turn-in the run sent: a wait on a stand-in sends none.
 fn stand_in_acts(run run: PeerRun) -> List(Frame) {
-  list.filter(run.sent, fn(frame) {
-    list.contains([0x0637, 0x07EA, 0x035D], frame.message_id)
-  })
+  list.flat_map([0x0637, 0x07EA, 0x035D], fn(id) { sent_of(run:, id:) })
 }
 
 /// Asserts that the run of `stand_in_run` ended at the quest's turn-in, with nothing sent.
@@ -4081,9 +4079,11 @@ pub fn every_frame_the_bot_takes_in_reaches_the_heard_hook_in_order_and_a_set_as
     list.any(call.0, fn(frame) { frame.message_id == 0x00AD })
   })
     as "the landing's frames, read until the chat channel's, reached the hook"
-  // The quests set aside: each list the hook got is the head of the list the run ends with,
-  // the first quest set aside reaches it, and it lags the bot by one set-aside at most (the one
-  // the bot sets aside after its last read).
+  // The quests set aside: each list the hook got is the head of the list the run ends with, and
+  // the first quest set aside reaches the next call. The list of a call is the bot's at that
+  // read, so quests set aside after the last read reach no call: this run sets aside 9 quests
+  // and the last call carries 7, the 2 others (10067, 10138) being set aside after the last read.
+  // `Played.aside` is the final list.
   let quests = fn(asides: List(quest_plan.Aside)) {
     list.map(asides, fn(aside) { aside.quest_id })
   }
@@ -4098,9 +4098,6 @@ pub fn every_frame_the_bot_takes_in_reaches_the_heard_hook_in_order_and_a_set_as
     list.take(ended_with, 1) == list.take(heard_aside, 1)
   })
     as "the first quest set aside reaches the next call"
-  let assert Ok(last) = list.last(lists)
-  assert list.length(ended_with) - list.length(last) <= 1
-    as "the hook lags the bot by one set-aside at most"
 }
 
 pub fn under_open_silence_a_grant_that_comes_late_is_awaited_and_none_ends_the_wait_as_under_final_test() -> Nil {
