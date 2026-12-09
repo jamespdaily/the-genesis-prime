@@ -106,8 +106,9 @@
 ////   order, when the run ends and before the summary: PASS, FAIL or NOT SEEN. A
 ////   check that saw no case never says PASS. The line of check 16 says its cast
 ////   table is the server's own guess and that range is not judged. A spell's name is
-////   read from the client's tables and language file, so every run reads them
-////   (about 7 s), as a `--press` run does.
+////   read from the Spell4 and Spell4Base tables and the language file: a run with no
+////   `--press`, `--at`, `--faction` or `--level` reads those alone, and one that loaded
+////   the server's tables for another reason reads the language file only.
 //// - `--press` and `--at` come together. Before the bot is seated, the faction of
 ////   the `--at` character is read, and the ability is found among what each class
 ////   holds at that faction (`bots/sitting_bot/ability`: a name in en-US.bin
@@ -1333,7 +1334,7 @@ pub fn sit(
   seat seat: Seat,
   where where: Where,
   schedule schedule: Schedule,
-  known known: ability.Known,
+  names names: ability.SpellNames,
   for_ms for_ms: Int,
   report report: fn(Event) -> Nil,
 ) -> Tally {
@@ -1367,9 +1368,7 @@ pub fn sit(
       creatures: creature_book.new(),
       checks: cast_checks.new(
         own_unit_id: game_client.unit_create_player_in(frames: burst).unit_id,
-        name_of: fn(spell4_id) {
-          ability.spell_name(names: ability.spell_names_of(known:), spell4_id:)
-        },
+        name_of: fn(spell4_id) { ability.spell_name(names:, spell4_id:) },
       ),
       started_ms:,
       ends_ms: started_ms + for_ms,
@@ -1798,23 +1797,24 @@ fn run() -> Result(String, Failure) {
     |> result.map_error(fn(failure) { NotSeated(Database(failure:)) }),
   )
   use equipment <- result.try(equipment_of(pool:, options:))
-  use #(seat, press) <- result.try(case options.stage, options.where {
+  use #(seat, press, loaded) <- result.try(case options.stage, options.where {
     SitPrepared, _ ->
       prepared_seat(pool:, character_name: options.bot_name)
-      |> result.map(fn(seat) { #(seat, press_of(equipment:)) })
+      |> result.map(fn(seat) { #(seat, press_of(equipment:), None) })
       |> result.map_error(NotSeated)
     PrepareAndSit, Beside(name:) | PrepareOnly, Beside(name:) -> {
-      use Nil <- result.try(case options.faction, options.level {
-        None, None -> Ok(Nil)
+      use loaded <- result.try(case options.faction, options.level {
+        None, None -> Ok(None)
         Some(_), _ | None, Some(_) -> {
           use tables <- result.try(
             ability.load_tables() |> result.map_error(TablesNotLoaded),
           )
-          check_changes(tables:, options:)
+          use Nil <- result.map(check_changes(tables:, options:))
+          Some(tables)
         }
       })
       prepare(pool:, near: name, character_name: options.bot_name, equipment:)
-      |> result.map(fn(prepared) { #(prepared.seat, prepared.press) })
+      |> result.map(fn(prepared) { #(prepared.seat, prepared.press, loaded) })
     }
     PrepareAndSit, At(place:) | PrepareOnly, At(place:) -> {
       use tables <- result.try(
@@ -1822,7 +1822,7 @@ fn run() -> Result(String, Failure) {
       )
       use Nil <- result.try(check_changes(tables:, options:))
       seat_at(pool:, place:, tables:, character_name: options.bot_name)
-      |> result.map(fn(seat) { #(seat, press_of(equipment:)) })
+      |> result.map(fn(seat) { #(seat, press_of(equipment:), Some(tables)) })
       |> result.map_error(NotSeated)
     }
   })
@@ -1874,7 +1874,8 @@ fn run() -> Result(String, Failure) {
         <> seat.account.login_name
         <> " in GENESIS_RECORD_ACCOUNTS, start the sitting, then run the bot with --prepared",
       )
-    PrepareAndSit | SitPrepared -> sit_run(options:, seat:, press:, equipment:)
+    PrepareAndSit | SitPrepared ->
+      sit_run(options:, seat:, press:, equipment:, loaded:)
   }
 }
 
@@ -1904,8 +1905,9 @@ fn sit_run(
   seat seat: Seat,
   press press: Option(Press),
   equipment equipment: Equipment,
+  loaded loaded: Option(table_store.Tables),
 ) -> Result(String, Failure) {
-  use known <- result.try(known_of(equipment:))
+  use names <- result.try(names_of(equipment:, loaded:))
   stop_on_sigterm(process.self())
   print("stop with: kill " <> os_pid())
   let tally =
@@ -1917,7 +1919,7 @@ fn sit_run(
         ..client_schedule(walk: options.walk, where: options.where),
         press:,
       ),
-      known:,
+      names:,
       for_ms: options.minutes * 60_000,
       report: fn(event) { print(describe(event)) },
     )
@@ -1936,12 +1938,18 @@ pub type Equipment {
   )
 }
 
-/// The tables and the language file that name a spell: the ones a press already
-/// loaded, or those the client's files hold.
-fn known_of(equipment equipment: Equipment) -> Result(ability.Known, Failure) {
-  case equipment {
-    NoEquipment -> ability.load() |> result.map_error(TablesNotLoaded)
-    Equipment(known:, ..) -> Ok(known)
+/// What names a spell: the tables a press or the run's faction or place already loaded,
+/// else the two tables of spells the client's files hold.
+fn names_of(
+  equipment equipment: Equipment,
+  loaded loaded: Option(table_store.Tables),
+) -> Result(ability.SpellNames, Failure) {
+  case equipment, loaded {
+    Equipment(known:, ..), _ -> Ok(ability.spell_names_of(known:))
+    NoEquipment, Some(tables) ->
+      ability.spell_names_in(tables:) |> result.map_error(TablesNotLoaded)
+    NoEquipment, None ->
+      ability.load_spell_names() |> result.map_error(TablesNotLoaded)
   }
 }
 

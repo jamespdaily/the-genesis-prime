@@ -17,13 +17,17 @@
 ////   (`creature_attack_guess.spells_of`); the class punch 5649 fails either, and the
 ////   Reaper's swing of the rifle fails. The table is the server's own guess, and range
 ////   is not judged.
-//// - **Checks 17, 21 and 23 read a go (0x07F4) of Spell4 2764 that has a row on the
-////   bot's unit.** The hit passes when it does damage and the spell's name in the
-////   client's text is "Plasma Shot" (Spell4 2764 names Spell4Base 2764, whose text
-////   42079 is "Plasma Shot"); a hit of 0 or a blank, missing or other name fails. The
-////   damage is the amount less the overkill, with the absorption and the shield's
-////   absorption as damage of their own (the client's damage description shows each
-////   figure, 0x1400946c0 `ReadDamageDescription`, 0x140563dc0 `LogEffectResult`).
+//// - **Checks 17, 21 and 23 read a go (0x07F4) of a creature they name that has a row
+////   on the bot's unit.** The hit fails when it does 0 damage or when the cast's own
+////   spell has a blank or missing name in the client's text; it passes when the spell
+////   is Spell4 2764, does damage and is named "Plasma Shot" (Spell4 2764 names
+////   Spell4Base 2764, whose text 42079 is "Plasma Shot"); Spell4 2764 under another
+////   name fails; any other named spell that does damage decides nothing.
+//// - **The damage is a marked guess.** Only the amount less the overkill is the
+////   client's own figure: it equals the combat log's `nDamageAmount`
+////   (0x140563dc0 `LogEffectResult`). This project adds the absorption and the
+////   shield's absorption to it, so that a hit they take in full still counts as
+////   damage; the client's text does not say they do.
 //// - **A check passes when each creature it names has a case that passed and none
 ////   failed**: the list says "each strikes" and "they strike". A check that saw no
 ////   case, or only some, says NOT SEEN and never PASS.
@@ -34,6 +38,7 @@ import bots/sitting_bot/ability.{type SpellName, Blank, Missing, Named}
 import bots/sitting_bot/creature_book
 import bots/sitting_bot/effects.{type Effect, type Row}
 import genesis_prime/data/message/damage_type
+import genesis_prime/shared/creature/creature_attack_guess.{Claws, Rifle}
 import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/int
@@ -99,6 +104,13 @@ const rifle = 2764
 /// What the client's text calls Spell4 2764 (sitting list, checks 17, 21 and 23).
 const plasma_shot = "Plasma Shot"
 
+/// Spell4 5649, the unarmed punch of the default attack row
+/// (`creature_attack_guess`), which check 16 fails.
+const punch = 5649
+
+/// The Vandarin Farmhand, the creature of check 16 that holds a rifle.
+const farmhand = 24_175
+
 /// A rule that has read nothing, for the bot with this unit id, finding a spell's name
 /// by `name_of`.
 pub fn new(
@@ -122,7 +134,7 @@ pub fn all() -> List(Check) {
 /// The creatures each check names (the sitting list's text for the check).
 fn watched() -> List(Watched) {
   [
-    Watched(PunchingAndTheRifle, 24_175, "Vandarin Farmhand"),
+    Watched(PunchingAndTheRifle, farmhand, "Vandarin Farmhand"),
     Watched(PunchingAndTheRifle, 24_176, "Vandarin Reaper"),
     Watched(GuardDamage, 30_280, "Ellevar Guard"),
     Watched(ExileGuardDamage, 18_917, "Corporal Bridgewater"),
@@ -134,18 +146,23 @@ fn watched() -> List(Watched) {
 
 /// How check 16 judges the spell a creature starts, none when it decides nothing. The
 /// table is the server's own guess: the Farmhand's rifle and the Reaper's claws
-/// (`creature_attack_guess.spells_of`) pass, the class punch 5649 fails both, and the
-/// Reaper's rifle fails.
+/// (`creature_attack_guess.spells_of`) pass, the punch fails both, and the Reaper's
+/// rifle fails.
 fn check_16_spell(
   creature_id creature_id: Int,
   spell4_id spell4_id: Int,
 ) -> Option(Verdict) {
-  case creature_id, spell4_id {
-    24_175, 2764 -> Some(Pass)
-    24_175, 5649 -> Some(Fail)
-    24_176, 2605 | 24_176, 2607 -> Some(Pass)
-    24_176, 5649 | 24_176, 2764 -> Some(Fail)
-    _, _ -> None
+  let rifles = creature_attack_guess.spells_of(family: Rifle)
+  let holds_the_rifle = creature_id == farmhand
+  let own = case holds_the_rifle {
+    True -> rifles
+    False -> creature_attack_guess.spells_of(family: Claws)
+  }
+  let foreign_rifle = !holds_the_rifle && list.contains(rifles, spell4_id)
+  case list.contains(own, spell4_id), spell4_id == punch || foreign_rifle {
+    True, _ -> Some(Pass)
+    False, True -> Some(Fail)
+    False, False -> None
   }
 }
 
@@ -226,7 +243,7 @@ fn started_finding(cast cast: Cast, verdict verdict: Verdict) -> Finding {
 }
 
 /// A cast that goes off: judged by checks 17, 21 and 23 when a creature a check names
-/// cast the rifle and a row of it is on the bot's unit.
+/// cast it and a row of it is on the bot's unit.
 fn went(
   state state: State,
   cast_id cast_id: Int,
@@ -244,10 +261,7 @@ fn hit_finding(
   rows rows: List(#(Int, List(Row))),
 ) -> Result(Finding, Nil) {
   use cast <- result.try(dict.get(state.casts, cast_id))
-  use <- bool.guard(
-    cast.spell4_id != rifle || cast.creature.check == PunchingAndTheRifle,
-    Error(Nil),
-  )
+  use <- bool.guard(cast.creature.check == PunchingAndTheRifle, Error(Nil))
   let on_the_bot = list.filter(rows, fn(pair) { pair.0 == state.own_unit_id })
   use <- bool.guard(list.is_empty(on_the_bot), Error(Nil))
   let damage =
@@ -260,13 +274,18 @@ fn hit_finding(
         True -> []
         False -> ["the hit does 0 damage"]
       },
-      case state.name_of(rifle) {
-        Named(text:) if text == plasma_shot -> []
+      case state.name_of(cast.spell4_id) {
+        Named(text:) if cast.spell4_id != rifle || text == plasma_shot -> []
         Named(text:) -> ["the spell is named \"" <> text <> "\""]
         Blank -> ["the spell name is blank"]
         Missing -> ["the client's text has no name for the spell"]
       },
     ])
+  // A named spell that does damage and is not the rifle is not judged.
+  use <- bool.guard(
+    list.is_empty(problems) && cast.spell4_id != rifle,
+    Error(Nil),
+  )
   let #(verdict, outcome) = case problems {
     [] -> #(
       Pass,
@@ -284,15 +303,14 @@ fn hit_finding(
       <> " hit unit "
       <> int.to_string(state.own_unit_id)
       <> " with Spell4 "
-      <> int.to_string(rifle)
+      <> int.to_string(cast.spell4_id)
       <> outcome,
   ))
 }
 
-/// The damage a row shows: for a hit, the amount less the overkill (the client's damage
-/// description shows the health damage less the overkill), with the absorption and the
-/// shield's absorption as figures of their own; a heal or a row with no numbers shows
-/// none.
+/// The damage a row shows: for a hit, the amount less the overkill (the client's combat
+/// log figure) with the absorption and the shield's absorption added, which is this
+/// project's guess; a heal or a row with no numbers shows none.
 fn damage_of(row: Row) -> Int {
   case row {
     effects.Described(
@@ -321,6 +339,11 @@ fn damage_of(row: Row) -> Int {
       ) -> amount - overkill + absorbed + shield_absorbed
     effects.Described(..) | effects.EffectBit(..) -> 0
   }
+}
+
+/// Spell ids as a sentence lists them: "2605 and 2607".
+fn ids(spells: List(Int)) -> String {
+  string.join(list.map(spells, int.to_string), " and ")
 }
 
 fn who(cast: Cast) -> String {
@@ -383,7 +406,13 @@ fn line(state state: State, check check: Check) -> String {
   let #(title, note) = case check {
     PunchingAndTheRifle -> #(
       "check 16 (punching and the rifle)",
-      " The cast table (the Farmhand's rifle 2764, the Reaper's claws 2605 and 2607, neither the punch 5649) is the server's own guess, and range is not judged.",
+      " The cast table (the Farmhand's rifle "
+        <> ids(creature_attack_guess.spells_of(family: Rifle))
+        <> ", the Reaper's claws "
+        <> ids(creature_attack_guess.spells_of(family: Claws))
+        <> ", neither the punch "
+        <> int.to_string(punch)
+        <> ") is the server's own guess, and range is not judged.",
     )
     GuardDamage -> #("check 17 (real damage from a guard)", "")
     ExileGuardDamage -> #("check 21 (real damage from an Exile guard)", "")

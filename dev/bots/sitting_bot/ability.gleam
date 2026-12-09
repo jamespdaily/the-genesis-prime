@@ -112,16 +112,39 @@ pub fn spell_names_of(known known: Known) -> SpellNames {
   SpellNames(tables: known.tables, language: known.language)
 }
 
-/// Reads the names of the spells from the folder of the tables and the language file at
-/// the path.
+/// Reads the names of the spells from the client's folders: the Spell4 and Spell4Base
+/// tables and the language file, and no other table.
+pub fn load_spell_names() -> Result(SpellNames, LoadFailure) {
+  load_spell_names_from(
+    tables: table_folder.path(),
+    language: table_folder.language_path(),
+  )
+}
+
+/// `load_spell_names` from the folder of the tables and the language file at the path.
 pub fn load_spell_names_from(
   tables tables: String,
   language language: String,
 ) -> Result(SpellNames, LoadFailure) {
   use tables <- result.try(
-    server_table.read(from: tables) |> result.map_error(TablesUnreadable),
+    table_store.read(
+      from: tables,
+      entries: [spell4.entry(), spell4_base.entry()],
+      requirements: [],
+      derivations: [],
+    )
+    |> result.map_error(TablesUnreadable),
   )
   use language <- result.map(read_language(path: language))
+  SpellNames(tables:, language:)
+}
+
+/// The names of the spells in tables already read, with the language file of the
+/// client's other files.
+pub fn spell_names_in(
+  tables tables: table_store.Tables,
+) -> Result(SpellNames, LoadFailure) {
+  use language <- result.map(read_language(path: table_folder.language_path()))
   SpellNames(tables:, language:)
 }
 

@@ -415,12 +415,17 @@ fn language_with(
 }
 
 /// The fixture's tables and a language file with no entries: the bot's equip reads
-/// only the tables, and its checks find no spell's name.
+/// only the tables, and `fixture_names` finds no spell's name.
 fn fixture_known() -> ability.Known {
   ability.Known(
     tables: fixture_tables.shared(),
     language: language_with(texts: []),
   )
+}
+
+/// The names of the fixture's tables and of a language file with no entries.
+fn fixture_names() -> ability.SpellNames {
+  ability.spell_names_of(known: fixture_known())
 }
 
 /// What a query on the saved rows of the test's characters reads, each row by `row`.
@@ -800,7 +805,7 @@ pub fn a_sitting_bot_and_a_player_see_each_other_appear_hear_each_others_say_lin
             press: option.None,
           ),
           // Past the test's deadline: only the stop can end the bot inside it.
-          known: fixture_known(),
+          names: fixture_names(),
           for_ms: 300_000,
           report: fn(event) { process.send(events, event) },
         ),
@@ -895,7 +900,7 @@ pub fn a_sitting_bot_that_follows_replays_the_named_players_moves_test() -> Nil 
             )),
             press: option.None,
           ),
-          known: fixture_known(),
+          names: fixture_names(),
           for_ms: 60_000,
           report: fn(_event) { Nil },
         ),
@@ -999,7 +1004,7 @@ pub fn a_sigterm_to_the_node_ends_the_sitting_bot_which_leaves_and_gives_its_tal
             where: sitting_bot.Beside(name: "Zed Qu"),
           ),
           // Past the test's deadline: only the stop can end the bot inside it.
-          known: fixture_known(),
+          names: fixture_names(),
           for_ms: 300_000,
           report: fn(_event) { Nil },
         ),
@@ -1051,7 +1056,7 @@ fn sit_beside_zed(
             walk: sitting_bot.client_circle,
             where: sitting_bot.Beside(name: "Zed Qu"),
           ),
-          known: fixture_known(),
+          names: fixture_names(),
           for_ms:,
           report: fn(event) { process.send(events, event) },
         ),
@@ -2062,7 +2067,7 @@ pub fn a_creature_the_server_shows_the_bot_reaches_the_book_and_the_log_test() -
             press: option.None,
           ),
           // Past the test's deadline: only the stop can end the bot inside it.
-          known: fixture_known(),
+          names: fixture_names(),
           for_ms: 300_000,
           report: fn(event) { process.send(events, event) },
         ),
@@ -2347,7 +2352,7 @@ fn a_place_run(
             press: option.None,
           ),
           // Past the test's deadline: only the stop can end the bot inside it.
-          known: fixture_known(),
+          names: fixture_names(),
           for_ms: 300_000,
           report: fn(_event) { Nil },
         ),
