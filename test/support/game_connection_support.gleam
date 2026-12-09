@@ -3997,9 +3997,10 @@ pub fn bag_index_of(
     loadout.of(tables:, class_id: ClassId(class_id), faction_id: 166)
     as "the tables hold the class's Novice set"
   let assert Ok(bag_index) =
-    list.index_map(ability_book.bag(loadout: set, level:), fn(base, index) {
-      #(base, index)
-    })
+    list.index_map(
+      ability_book.bag(loadout: set, level:, house_item: False),
+      fn(base, index) { #(base, index) },
+    )
     |> list.key_find(Spell4BaseId(ability))
     as "a player of the class at this level holds the ability"
   bag_index

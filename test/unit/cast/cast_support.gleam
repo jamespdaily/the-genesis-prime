@@ -647,12 +647,38 @@ pub fn recall_item_caster_without_a_bind() -> Caster {
 /// The plans with the recall spell, Spell4 8568 (GameFormula 777), under the Spell4Base of the
 /// Recall Ability item, as the unit's held plans hold it.
 pub fn recall_item_plans() -> Plans {
+  planned_item_plans(spell4_id: 8568)
+}
+
+/// The bag index of the House item in `house_item_caster`: right after the Recall Ability item.
+pub const house_item_bag_index = 22
+
+/// The caster of a residence owner: `recall_item_caster` with the House item (Spell4Base
+/// 22919) at the bag index `house_item_bag_index`.
+pub fn house_item_caster() -> Caster {
+  let caster = recall_item_caster()
+  cast_state.Caster(
+    ..caster,
+    abilities: list.append(caster.abilities, [
+      Spell4BaseId(recall_spells.house_item_base),
+    ]),
+  )
+}
+
+/// The plans with the House spell, Spell4 38408 (GameFormula 778), under the Spell4Base of the
+/// House item, as the unit's held plans hold it.
+pub fn house_item_plans() -> Plans {
+  planned_item_plans(spell4_id: 38_408)
+}
+
+/// The plans with the planned spell of this Spell4 under its own Spell4Base.
+fn planned_item_plans(spell4_id spell4_id: Int) -> Plans {
   let assert Ok(activate.Planned(spell:, ..)) =
     activate.planned_of(
       activations: activate.activations(tables: fixture_tables.shared()),
-      spell4_id: 8568,
+      spell4_id:,
     )
-    as "Spell4 8568, the recall item's spell, is planned"
+    as "the item's spell is planned"
   plans_with(spell:)
 }
 

@@ -142,6 +142,8 @@ pub type State {
     /// `BindHeld` on. The cast reads it, since the Recall frame's button is shown, and so the
     /// Recall Ability item pressed, only with one (`lua.RecallFrame.RefreshDefaultCommand`).
     bind_held: Bool,
+    /// Whether the character's ability bag holds the House item: the start's, kept for the stay.
+    house_item: Bool,
     /// Where the unit is in its entry (genesis_prime/unit/stage): `Entering` from its start
     /// until `Begin`, `Entered` while it plays, `Ended` once left.
     stage: Stage,
@@ -228,6 +230,7 @@ pub fn new(start start: UnitStart, derived derived: Derived) -> State {
     departing: None,
     held_move: None,
     bind_held: start.bind_held,
+    house_item: start.house_item,
     stage: Entering(held: [], life: []),
   )
 }

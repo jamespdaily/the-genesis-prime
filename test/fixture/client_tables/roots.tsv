@@ -2376,6 +2376,7 @@ Spell4	49881	Recall - Transmat, the Stuck window's bind recall (10 s cast, coold
 Spell4	49882	Recall - House, the Stuck window's house recall (GameFormula 972)	activate_test
 Spell4	52577	Support Stuck - Free Suicide, the Stuck window's death recall (GameFormula 994, no prerequisite or cooldown group)	activate_test
 Spell4	8568	The Transmat item spell that shares cooldown group 168 with Spell4 49881	cast_recall_test
+Spell4	38408	Recall - House, the recall bar's House item spell (GameFormula 778, Spell4Base 22919, cooldown group 169, a type 22 and a type 17 effect)	cast_recall_test, ability_book_test, game_wire_recall_test
 Quest2	6780	quest whose objective 1 is a checklist of Signal Flares (Creature2 26016, TargetGroup 2766, QuestDirection 593) the server counts by use	quest_plan_test, tutorial_bot_test
 Quest2	3907	quest whose objective 0 is a checklist over two creatures with activate spells of their own cast times (13885, 13960)	quest_plan_test, tutorial_bot_test
 Quest2	7833	quest whose objective 1 is a checklist over a group of creatures with and without an activate prerequisite	quest_plan_test
