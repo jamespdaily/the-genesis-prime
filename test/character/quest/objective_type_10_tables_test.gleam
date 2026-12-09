@@ -211,6 +211,7 @@ pub fn the_type_10_rows_with_data_0_and_the_type_13_rows_count_no_unit_for_a_use
 
 pub fn the_gap_lines_state_the_row_counts_of_type_10_13_and_15_as_the_tables_hold_them_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("gaps")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let told = fn(count: Int, rows: String) {
