@@ -732,6 +732,7 @@ pub fn loaded(
         residence:,
         rest_experience: saved_rest_experience,
         path_experience:,
+        unlocked_paths: _,
         saved_at_unix_ms:,
       )
     -> {
@@ -1423,6 +1424,7 @@ pub fn joined(
               experience:,
               rest_experience:,
               path_experience:,
+              unlocked_paths: int.bitwise_shift_left(1, character.path),
               quests:,
               action_sets:,
               schematics:,

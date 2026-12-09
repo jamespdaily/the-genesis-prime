@@ -49,6 +49,11 @@ import support/place_support
 import tools/mark_rename/sql as mark_rename_sql
 import tools/open_wait
 
+/// The unlocked paths of a character that has unlocked none but its own: path n is bit n.
+pub fn only_its_own_path(character character: store.Character) -> Int {
+  int.bitwise_shift_left(1, character.path)
+}
+
 /// The session epoch with this number, for a test whose number is 1 or more.
 pub fn epoch(number number: Int) -> store.SessionEpoch {
   let assert Ok(epoch) = store.session_epoch(number)

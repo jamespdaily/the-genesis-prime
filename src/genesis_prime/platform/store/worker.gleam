@@ -102,11 +102,12 @@ import genesis_prime/platform/store/store.{
   SaveRefused, SaveTradeskills, SchematicRefused, Schematics, Select,
   SellToVendor, SetAccountCurrency, SetCurrency, SpendItem, SplitItem,
   Tradeskills, TradeskillsAlreadyStored, TradeskillsNotHeld, TradeskillsRefused,
-  TradeskillsSaved, TurnInQuest, TurnedIn, Unavailable, UnsetItem, UsedSpawn,
-  World,
+  TradeskillsSaved, TurnInQuest, TurnedIn, Unavailable, UnlockPath, UnsetItem,
+  UsedSpawn, World,
 }
 import gleam/bool
 import gleam/erlang/process.{type Name}
+import gleam/int
 import gleam/json.{type Json}
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -1004,6 +1005,7 @@ fn items(
         held:,
         after:,
       )
+    UnlockPath(..) -> Ok(ItemsNotSaved)
     TurnInQuest(
       account_id:,
       character_id:,
@@ -2286,6 +2288,7 @@ fn load_character(
           scientist: row.scientist_experience,
           explorer: row.explorer_experience,
         ),
+        unlocked_paths: int.bitwise_shift_left(1, row.path),
         saved_at_unix_ms: row.saved_at_unix_ms,
       )
     }

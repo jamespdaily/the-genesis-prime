@@ -17,6 +17,7 @@ import gleam/result
 import gleam/string
 import pog
 import root/ask_support
+import simplifile
 import tools/open_wait
 
 /// Where the Postgres server is. Read from PGHOST, PGPORT, PGUSER and
@@ -202,6 +203,63 @@ pub fn migrate(
     ["scripts/data/apply_migrations.sh", ..list.append(arguments, [database])],
     psql_environment(settings),
   )
+}
+
+/// Runs a copy of the script on `database` beside a folder of migration files: the real first
+/// one, which makes `schema_migration`, and `extra`, each a path under the folder and the
+/// file's text. The script reads `priv/migrations` from the folder two levels above it, so the
+/// copy is the script, the file it sources and the folder in a folder of their own, removed
+/// afterwards. Gives what the script printed, or what it printed when it failed. A database
+/// that holds rows before a later file is applied is made by two calls with the earlier files
+/// and then the later ones.
+pub fn migrate_over(
+  shared shared: Shared,
+  database database: String,
+  extra extra: List(#(String, String)),
+) -> Result(String, CommandFailed) {
+  let folder = "build/apply_migrations_" <> database
+  let assert Ok(Nil) =
+    simplifile.create_directory_all(folder <> "/scripts/data")
+    as "the copy's scripts/data folder"
+  let assert Ok(Nil) =
+    simplifile.create_directory_all(folder <> "/scripts/setup")
+    as "the copy's scripts/setup folder"
+  let assert Ok(Nil) =
+    simplifile.create_directory_all(folder <> "/priv/migrations")
+    as "the copy's migration folder"
+  list.each(
+    [
+      "scripts/data/apply_migrations.sh",
+      "scripts/setup/sha256.sh",
+      "priv/migrations/0000_schema_migration.sql",
+    ],
+    fn(file) {
+      let assert Ok(Nil) = simplifile.copy_file(file, folder <> "/" <> file)
+        as "a file copied"
+    },
+  )
+  list.each(extra, fn(file) {
+    let path = folder <> "/priv/migrations/" <> file.0
+    let assert Ok(Nil) = simplifile.create_directory_all(parent_of(path))
+      as "the file's folder"
+    let assert Ok(Nil) = simplifile.write(path, file.1) as "a file written"
+  })
+  let result =
+    run_command(
+      "bash",
+      [folder <> "/scripts/data/apply_migrations.sh", database],
+      psql_environment(shared.settings),
+    )
+  let assert Ok(Nil) = simplifile.delete(folder) as "the copy removed"
+  result
+}
+
+/// The folder a path is in.
+fn parent_of(path: String) -> String {
+  let assert Ok(#(_file, parent)) =
+    path |> string.reverse |> string.split_once("/")
+    as "a path with a folder"
+  string.reverse(parent)
 }
 
 /// Drops the databases that runs which ended left behind: those named

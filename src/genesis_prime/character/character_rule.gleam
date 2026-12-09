@@ -892,6 +892,7 @@ fn read_store(
       learn_answered(state:, message:, answer:)
     character_ask.ReadTradeskilling(changes:, seq:, answer:) ->
       tradeskill_answered(state:, changes:, seq:, answer:)
+    character_ask.ReadUnlocking(..) -> panic as "not written"
     character_ask.ReadSavingAchievements(changes:, answer:) ->
       achievements_answered(state:, changes:, answer:)
     character_ask.ReadBinding(bind_point_id:, answer:) ->
@@ -1151,6 +1152,7 @@ fn read_map(
     | character_ask.Spending(..)
     | character_ask.Learning(..)
     | character_ask.Tradeskilling(..)
+    | character_ask.Unlocking(..)
     | character_ask.SavingAchievements(..)
     | character_ask.Binding(..)
     | character_ask.Informing(..)
@@ -1425,6 +1427,7 @@ fn forwarded(
       panic as "the info request is the character's own and is not forwarded by the unit"
     intent_character.Friendship(..) ->
       panic as "the friendship request is the character's own and is not forwarded by the unit"
+    intent_character.PathUnlock(..) -> panic as "not written"
   }
 }
 

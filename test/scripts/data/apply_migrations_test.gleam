@@ -95,62 +95,6 @@ pub fn applying_again_applies_nothing_and_records_nothing_twice_test() -> Nil {
   assert recorded(shared, database) == before
 }
 
-/// Runs a copy of the script on `database` beside a folder of migration files:
-/// the real first one, which makes `schema_migration`, and `extra`, each a path
-/// under the folder and the file's text. The script reads `priv/migrations` from
-/// the folder two levels above it, so the copy is the script, the file it sources
-/// and the folder in a folder of their own, removed afterwards. Gives what the script
-/// printed, or what it printed when it failed.
-fn script_over(
-  shared shared: Shared,
-  database database: String,
-  extra extra: List(#(String, String)),
-) -> Result(String, database_support.CommandFailed) {
-  let folder = "build/apply_migrations_" <> database
-  let assert Ok(Nil) =
-    simplifile.create_directory_all(folder <> "/scripts/data")
-    as "the copy's scripts/data folder"
-  let assert Ok(Nil) =
-    simplifile.create_directory_all(folder <> "/scripts/setup")
-    as "the copy's scripts/setup folder"
-  let assert Ok(Nil) =
-    simplifile.create_directory_all(folder <> "/priv/migrations")
-    as "the copy's migration folder"
-  list.each(
-    [
-      "scripts/data/apply_migrations.sh",
-      "scripts/setup/sha256.sh",
-      "priv/migrations/0000_schema_migration.sql",
-    ],
-    fn(file) {
-      let assert Ok(Nil) = simplifile.copy_file(file, folder <> "/" <> file)
-        as "a file copied"
-    },
-  )
-  list.each(extra, fn(file) {
-    let path = folder <> "/priv/migrations/" <> file.0
-    let assert Ok(Nil) = simplifile.create_directory_all(parent_of(path))
-      as "the file's folder"
-    let assert Ok(Nil) = simplifile.write(path, file.1) as "a file written"
-  })
-  let result =
-    database_support.run_command(
-      "bash",
-      [folder <> "/scripts/data/apply_migrations.sh", database],
-      database_support.psql_environment(shared.settings),
-    )
-  let assert Ok(Nil) = simplifile.delete(folder) as "the copy removed"
-  result
-}
-
-/// The folder a path is in.
-fn parent_of(path: String) -> String {
-  let assert Ok(#(_file, parent)) =
-    path |> string.reverse |> string.split_once("/")
-    as "a path with a folder"
-  string.reverse(parent)
-}
-
 /// What `query` prints on the database, trimmed.
 fn printed_by(
   shared shared: Shared,
@@ -173,7 +117,7 @@ pub fn a_file_that_fails_is_neither_applied_nor_recorded_test() -> Nil {
   let database = database_support.new_empty_database(on: shared, options: "")
   let output =
     failed_output(
-      script_over(shared:, database:, extra: [
+      database_support.migrate_over(shared:, database:, extra: [
         #(
           "0001_fails.sql",
           "create table made_then_lost (a int);\nselect 1 / 0;\n",
@@ -226,7 +170,7 @@ pub fn a_file_that_succeeds_whose_record_fails_leaves_nothing_behind_test() -> N
   // record are one transaction, or the table would stay.
   let output =
     failed_output(
-      script_over(shared:, database:, extra: [
+      database_support.migrate_over(shared:, database:, extra: [
         #(
           "0001_effect.sql",
           "create table effect_left (a int);\nalter table schema_migration add constraint no_such_record check (name <> '0001_effect');\n",
@@ -259,7 +203,7 @@ pub fn only_the_files_directly_in_the_folder_are_applied_test() -> Nil {
   let shared = database_support.shared()
   let database = database_support.new_empty_database(on: shared, options: "")
   let assert Ok(_) =
-    script_over(shared:, database:, extra: [
+    database_support.migrate_over(shared:, database:, extra: [
       #("0001_real.sql", "create table real_one (a int);\n"),
       #("old/0002_in_a_subfolder.sql", "create table in_a_subfolder (a int);\n"),
     ])
@@ -297,7 +241,7 @@ pub fn a_file_that_would_end_the_transaction_or_run_concurrently_is_refused_befo
         database_support.new_empty_database(on: shared, options: "")
       let output =
         failed_output(
-          script_over(shared:, database:, extra: [
+          database_support.migrate_over(shared:, database:, extra: [
             #("0001_fine.sql", "create table fine (a int);\n"),
             #("0002_refused.sql", row.1),
           ]),
@@ -322,7 +266,7 @@ pub fn a_comment_or_a_function_body_is_no_statement_that_ends_the_transaction_te
   let shared = database_support.shared()
   let database = database_support.new_empty_database(on: shared, options: "")
   let assert Ok(_) =
-    script_over(shared:, database:, extra: [
+    database_support.migrate_over(shared:, database:, extra: [
       #(
         "0001_words.sql",
         "-- not run concurrently; no commit; here\ncreate function one() returns int language plpgsql as $$\nbegin\n  return 1;\nend $$;\n",
@@ -338,7 +282,7 @@ pub fn a_file_whose_name_is_not_letters_digits_and_underscores_is_refused_test()
   let database = database_support.new_empty_database(on: shared, options: "")
   let output =
     failed_output(
-      script_over(shared:, database:, extra: [
+      database_support.migrate_over(shared:, database:, extra: [
         #("0001 spaced.sql", "select 1;\n"),
       ]),
     )
