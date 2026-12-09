@@ -551,11 +551,11 @@ fn named_row(
 
 /// The box a position is clamped to by the client (`0x1405b5070`): x and z to
 /// 32768 either way, y to 2048.
-const x_limit = 32_768
+pub const x_limit = 32_768
 
-const z_limit = 32_768
+pub const z_limit = 32_768
 
-const y_limit = 2048
+pub const y_limit = 2048
 
 /// The summon of the creature the units spell, at the level when there is one.
 fn summon(
