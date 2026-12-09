@@ -20,7 +20,6 @@ import genesis_prime/data/message/cancel_cast
 import genesis_prime/data/message/cast_result
 import genesis_prime/data/message/disconnect_reason.{LostUserServer}
 import genesis_prime/data/message/item_place.{ItemPlace}
-import genesis_prime/data/message/schematic_learned
 import genesis_prime/data/message/spell_cast_confirmed
 import genesis_prime/data/message/spell_cast_refused
 import genesis_prime/data/table/loader/store as table_store
@@ -50,8 +49,6 @@ const chargeless_recipe = 3296
 
 const the_place = ItemPlace(location: 1, bag_index: 0)
 
-const frame_0x85f = 0x085F
-
 /// The tables with Item2 13025 usable at level 1 and Spell4 36956 cast in `cast_time_ms`.
 fn recipe_rows(
   cast_time_ms cast_time_ms: Int,
@@ -70,15 +67,6 @@ fn recipe_rows(
 /// The bag items the store holds now.
 fn bag_rows(stored stored: Stored) -> List(store.HeldItem) {
   support_items.loaded(stored:).1
-}
-
-fn recipes_told(taken taken: ConnectionStep(Request)) -> List(Int) {
-  connection_support.decoded(
-    connection_support.heard(taken, connection_support.keyed()),
-    frame_0x85f,
-    schematic_learned.decode,
-  )
-  |> list.map(fn(message) { message.tradeskill_schematic2_id })
 }
 
 /// The store request the step's ask holds, whichever kind it is.
@@ -109,7 +97,7 @@ pub fn the_press_spends_once_and_the_go_teaches_nothing_test() -> Nil {
     let assert store.Items(store.DeleteItem(learn:, ..)) = asked_of(taken:)
       as "the press asks the store once: the last charge is spent with the recipe in the same request"
     assert learn == [recipe]
-    assert recipes_told(taken:) == []
+    assert connection_support.recipes_told(taken:) == []
       as "nothing is told before the store has saved the recipe"
     let #(state, answered) =
       support_items.answered_at(
@@ -118,7 +106,7 @@ pub fn the_press_spends_once_and_the_go_teaches_nothing_test() -> Nil {
         outcome: store_support.stored_answer(stored:, taken:),
         at: 0,
       )
-    assert recipes_told(taken: answered) == [recipe]
+    assert connection_support.recipes_told(taken: answered) == [recipe]
       as "the answer writes the one 0x085F"
     assert rule_support.asked(answered) == None
       as "and asks the store nothing more"
@@ -130,7 +118,8 @@ pub fn the_press_spends_once_and_the_go_teaches_nothing_test() -> Nil {
     let pending =
       connection_support.cast_timers(steps: [taken, answered], ms: 0)
     assert list.all(support_items.fired_in_order(state:, pending:), fn(fired) {
-      recipes_told(taken: fired.1) == [] && rule_support.asked(fired.1) == None
+      connection_support.recipes_told(taken: fired.1) == []
+      && rule_support.asked(fired.1) == None
     })
       as "a timer of the cast writes no 0x085F and asks the store nothing"
     assert case cast_time_ms {
@@ -167,7 +156,7 @@ pub fn cancelling_after_the_press_keeps_item_spent_and_recipe_learned_test() -> 
       outcome: store_support.stored_answer(stored:, taken:),
       at: 0,
     )
-  assert recipes_told(taken: answered) == [recipe]
+  assert connection_support.recipes_told(taken: answered) == [recipe]
     as "the frame was written once, with the store's answer"
   let assert [confirmed] =
     connection_support.decoded(
@@ -194,7 +183,7 @@ pub fn cancelling_after_the_press_keeps_item_spent_and_recipe_learned_test() -> 
         )),
       ),
     )
-  assert recipes_told(taken: cancelled) == []
+  assert connection_support.recipes_told(taken: cancelled) == []
     && rule_support.asked(cancelled) == None
     as "the cancel tells nothing more and asks the store nothing"
   assert store_support.schematics_found(stored:) == [recipe]
@@ -233,7 +222,7 @@ pub fn a_charge_less_teaching_item_sends_learn_and_no_spend_test() -> Nil {
       outcome: store_support.stored_answer(stored:, taken:),
       at: 0,
     )
-  assert recipes_told(taken: answered) == [chargeless_recipe]
+  assert connection_support.recipes_told(taken: answered) == [chargeless_recipe]
     as "the answer tells the recipe"
   assert list.length(bag_rows(stored:)) == 1
     as "the item stays: nothing is spent for an item with no charge"
@@ -286,7 +275,7 @@ pub fn a_committed_spend_with_a_lost_answer_reloads_item_and_recipe_test() -> Ni
       outcome: step.NoAnswerInTime,
       at: 0,
     )
-  assert recipes_told(taken: lost) == []
+  assert connection_support.recipes_told(taken: lost) == []
     as "no 0x085F for a write the connection was not told of"
   let #(_, saved) =
     support_items.answered_at(

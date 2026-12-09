@@ -8,6 +8,7 @@ import genesis_prime/character/character_rule.{
   type Out, Ask, Draw, Ends, Log, ToLink, ToUnit,
 }
 import genesis_prime/character/message as character_message
+import genesis_prime/data/message/achievement_update
 import genesis_prime/link/message as link_message
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store
@@ -30,6 +31,13 @@ pub fn written(outs outs: List(Out)) -> List(Frame) {
       _ -> []
     }
   })
+}
+
+/// The updates of the 0xAF frames the outs write, decoded, in order.
+pub fn achievement_updates(
+  outs outs: List(Out),
+) -> List(achievement_update.AchievementUpdate) {
+  world_entry_support.achievement_updates(frames: written(outs:))
 }
 
 pub fn ids(outs outs: List(Out)) -> List(Int) {
