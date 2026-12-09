@@ -104,6 +104,16 @@ pub fn caught(exception: Exception) -> Result(Failure, Nil) {
   }
 }
 
+/// What `work` gave, or, when it raised, the failure of the socket the exception holds
+/// (`caught`) as `Error(Ok(failure))`, and any other exception, a bug in the bot, as
+/// `Error(Error(exception))`, left to the caller to treat as its own. `work` runs in the
+/// caller's process, so what it shares with the caller (a test peer's subjects) stays in reach.
+pub fn rescued(work work: fn() -> a) -> Result(a, Result(Failure, Exception)) {
+  result.map_error(exception.rescue(work), fn(raised) {
+    result.replace_error(caught(raised), raised)
+  })
+}
+
 /// The failure an error term holds, as the exit of a process that crashed in `fail` gives it
 /// first, or nothing when the term is any other error.
 pub fn decode(raised: Dynamic) -> Result(Failure, Nil) {

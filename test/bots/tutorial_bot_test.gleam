@@ -26,7 +26,6 @@ import bots/silence
 import bots/socket_failure
 import bots/socket_read
 import bots/tutorial_bot.{Units}
-import exception
 import genesis_prime/data/message/cast_ability
 import genesis_prime/data/message/cast_activate
 import genesis_prime/data/message/cast_objective_ability
@@ -594,17 +593,18 @@ pub fn a_press_that_strikes_damage_with_its_stun_needs_the_turrets_immunity_log_
 }
 
 /// What a run over a scripted peer left: how it ended, every message the client sent, the
-/// reads it made through the environment's reading and each move of the clock it asked for. A
-/// run that raised a socket failure (`raised`) has no ending of its own: its `ended` is a
-/// `Stuck` that says so, which no test of a run that returned reads.
+/// reads it made through the environment's reading and each move of the clock it asked for.
 type PeerRun {
-  PeerRun(
-    ended: Result(tutorial_bot.Played, tutorial_bot.Stuck),
-    raised: Option(socket_failure.Failure),
-    sent: List(Frame),
-    reads: Int,
-    advances: List(Int),
-  )
+  PeerRun(ended: Ending, sent: List(Frame), reads: Int, advances: List(Int))
+}
+
+/// How a run over a scripted peer ended: it played to its end (`Played`), it was stuck (`Stuck`),
+/// or it raised a socket failure (`Raised`), which a run that reads an absence as final never
+/// does. Any other crash is the test's own (`run_over_peer_until`).
+type Ending {
+  Played(tutorial_bot.Played)
+  Stuck(tutorial_bot.Stuck)
+  Raised(socket_failure.Failure)
 }
 
 /// What a run over a scripted peer adds to the bot's environment and to its end: where it ends
@@ -679,7 +679,7 @@ fn run_over_peer_knowing(
 
 /// `run_over_peer_knowing` that ends where `watching.until` holds of what the server told,
 /// reads an absence as `watching` says, and records what it takes in. A socket failure the
-/// bot raises is in the run's `raised`; any other crash is the test's own.
+/// bot raises is the run's `Raised`; any other crash is the test's own.
 fn run_over_peer_until(
   spawns spawns: Option(set.Set(Int)),
   peer peer: tutorial_bot_support.Peer,
@@ -713,8 +713,8 @@ fn run_over_peer_until(
       },
       heard: watching.heard,
     )
-  let played =
-    exception.rescue(fn() {
+  let ended = case
+    socket_failure.rescued(fn() {
       tutorial_bot.play(
         game: peer.game,
         have: <<>>,
@@ -725,29 +725,17 @@ fn run_over_peer_until(
         until: watching.until,
       )
     })
-  let #(ended, raised) = case played {
-    Ok(ended) -> #(ended, None)
-    Error(caught) ->
-      case socket_failure.caught(caught) {
-        Ok(failure) -> #(
-          Error(
-            tutorial_bot.Stuck(
-              step: "the run raised a socket failure",
-              reason: "the failure is in the run's raised field",
-              frames: [],
-            ),
-          ),
-          Some(failure),
-        )
-        Error(Nil) ->
-          panic as {
-            "the run crashed with no socket failure: " <> string.inspect(caught)
-          }
+  {
+    Ok(Ok(played)) -> Played(played)
+    Ok(Error(stuck)) -> Stuck(stuck)
+    Error(Ok(failure)) -> Raised(failure)
+    Error(Error(caught)) ->
+      panic as {
+        "the run crashed with no socket failure: " <> string.inspect(caught)
       }
   }
   PeerRun(
     ended:,
-    raised:,
     sent: tutorial_bot_support.all_sent(peer),
     reads: list.length(already_there.drained(
       from: reads,
@@ -828,7 +816,7 @@ pub fn a_credit_read_in_the_entrys_answer_is_in_the_log_before_the_first_action_
 pub fn an_action_with_no_relevant_change_is_stuck_after_the_bounded_wait_and_never_resent_test() -> Nil {
   use <- owned_test.run(20_000)
   let run = first_visit_run()
-  let assert Error(stuck) = run.ended
+  let assert Stuck(stuck) = run.ended
     as "an action that changed nothing is a stuck run, no stop"
   assert string.contains(stuck.reason, "10513")
     as { "the reason names the quest: " <> stuck.reason }
@@ -842,7 +830,7 @@ pub fn an_action_with_no_relevant_change_is_stuck_after_the_bounded_wait_and_nev
 
 pub fn a_step_name_starts_with_its_quest_number_test() -> Nil {
   use <- owned_test.run(20_000)
-  let assert Error(stuck) = first_visit_run().ended
+  let assert Stuck(stuck) = first_visit_run().ended
     as "the run is stuck in the visit"
   let assert Ok(#(first, _)) = string.split_once(stuck.step, ": ")
     as { "the step is a number, a colon and its words: " <> stuck.step }
@@ -952,7 +940,7 @@ fn stand_in_acts(run run: PeerRun) -> List(Frame) {
 /// Asserts that the run of `stand_in_run` ended at the quest's turn-in, with nothing sent.
 fn ended_at_the_turn_in(run run: PeerRun, row row: String) -> Nil {
   let turn_in = quest_plan.TurnIn(quest_id: 3781, receivers: [12_959, 16_622])
-  let assert Ok(played) = run.ended
+  let assert Played(played) = run.ended
     as { row <> ": the credit ends the wait, the run does not fail" }
   assert played.stopped == None as { row <> ": a stand-in is no stop" }
   assert quest_plan.next(
@@ -982,7 +970,7 @@ pub fn a_wait_on_a_stand_in_slot_ends_by_the_slots_credit_or_by_the_bound_test()
   // No credit comes: the bound ends the wait. Before the landing that fails the run, named by
   // the quest's step.
   let never = stand_in_run(silence: unwatched(), reads: [])
-  let assert Error(stuck) = never.ended
+  let assert Stuck(stuck) = never.ended
     as "a wait the server never credits ends the run before the landing"
   assert string.starts_with(stuck.step, "3781: ")
     as { "the step names its quest: " <> stuck.step }
@@ -1000,7 +988,7 @@ pub fn a_wait_on_a_stand_in_slot_ends_by_the_slots_credit_or_by_the_bound_test()
         spawned: [],
         first: answering_the_accept_of_3480(credit_on_read: None),
       )
-    let assert Ok(played) = run.ended
+    let assert Played(played) = run.ended
       as "a wait that runs out past the landing does not fail the run"
     assert played.stopped == None as "no stop ends the run"
     let assert Ok(aside) =
@@ -1098,8 +1086,8 @@ fn raised_silent(
   waiting_for waiting_for: String,
   row row: String,
 ) -> Nil {
-  assert run.raised
-    == Some(socket_failure.Silent(waiting_for:, wait_ms: open_wait_ms))
+  assert run.ended
+    == Raised(socket_failure.Silent(waiting_for:, wait_ms: open_wait_ms))
     as { row <> ": a wait that ran out is the tool's timeout" }
 }
 
@@ -1273,7 +1261,7 @@ fn projector_run(sources sources: quest_plan.Sources) -> PeerRun {
 pub fn a_projector_press_reports_the_landing_zone_test() -> Nil {
   use <- owned_test.run(20_000)
   let run = projector_run(sources: quest_plan_support.sources())
-  let assert Error(_) = run.ended
+  let assert Stuck(_) = run.ended
     as "the run is stuck for the credit the peer never sends"
   let zone_reports =
     list.filter_map(run.sent, fn(frame) {
@@ -1394,7 +1382,7 @@ fn the_ending_of(
       landing: [],
       spawned: [terminal],
     )
-  let assert Ok(played) = run.ended
+  let assert Played(played) = run.ended
     as "the run ends at the destination, not stuck"
   assert played.stopped == None as "the run reached its landing"
   assert !list.any(run.sent, fn(frame) {
@@ -1663,7 +1651,7 @@ pub fn the_bot_enters_the_landing_like_the_first_world_test() -> Nil {
   // 0x01BC is read, and the bot goes on in the landing zone, WorldZone 648 of the
   // Exile's Northern Wilds (`quest_plan.zone_family`).
   let run = run_past_the_exile_landing()
-  let assert Ok(played) = run.ended
+  let assert Played(played) = run.ended
     as "the run goes on to its end, not a failure"
   assert echoes_of(run:) == [5, 9]
     as "the entry's 0x636 is answered with 5, the landing's with 9"
@@ -1825,7 +1813,7 @@ pub fn a_turn_in_with_no_spawned_receiver_sets_the_quest_aside_and_the_run_goes_
       ]),
       spawned: [73_606, 53_532, 11_061],
     )
-  let assert Ok(played) = run.ended as "the run goes on, it does not fail"
+  let assert Played(played) = run.ended as "the run goes on, it does not fail"
   assert played.stopped == None
     as "a receiver with no spawn names its quest: no stop ends the run"
   let assert [first, ..] = played.aside as "the quest is set aside"
@@ -1859,7 +1847,7 @@ pub fn a_turn_in_with_no_spawned_receiver_sets_the_quest_aside_and_the_run_goes_
 pub fn a_stuck_step_past_the_landing_is_set_aside_and_one_before_it_fails_test() -> Nil {
   use <- owned_test.run(60_000)
   // Before the landing a step that changes nothing is a failed run (`Stuck`).
-  let assert Error(stuck) = first_visit_run().ended
+  let assert Stuck(stuck) = first_visit_run().ended
     as "a blocked step before the landing fails the run"
   assert string.contains(stuck.reason, "brought no relevant change")
   // Past it the same kind of step, the accept of 3480 (the lowest quest the zone offers) at
@@ -1868,7 +1856,7 @@ pub fn a_stuck_step_past_the_landing_is_set_aside_and_one_before_it_fails_test()
   // has a spawn the bot knows, so the others end at a giver with none and are set aside too:
   // nothing is left and the run is finished, not stopped.
   let run = run_past_the_exile_landing()
-  let assert Ok(played) = run.ended
+  let assert Played(played) = run.ended
     as "a blocked step past the landing does not fail the run"
   assert played.stopped == None
     as "the quests the zone offers were all set aside: the run finished"
@@ -1890,7 +1878,7 @@ pub fn a_played_run_carries_the_refusals_of_its_final_log_test() -> Nil {
   // holds) is refused with code 12, 3487 (level 2) with code 3, and 5855, a quest of the
   // Dominion's zone, is outside the family.
   let run = run_past_the_exile_landing()
-  let assert Ok(played) = run.ended
+  let assert Played(played) = run.ended
     as "the run goes on to its end, not a failure"
   let assert Ok(refusals) = played.refusals
     as "the final log's checks are all readable"
@@ -1955,7 +1943,7 @@ pub fn the_turret_fight_consumes_its_guard_data_test() -> Nil {
         route_start: 10_518,
         answer: fn(_) { [] },
       )
-    let assert Error(stuck) = run.ended
+    let assert Stuck(stuck) = run.ended
       as "no charge came, so the fight cannot go on"
     assert string.contains(stuck.reason, "opened no charge")
       as { "the fight waited for the charge: " <> stuck.reason }
@@ -2116,7 +2104,7 @@ fn opening_waits_over(tables tables: store.Tables) -> List(Int) {
         }
       },
     )
-  let assert Error(_) = run.ended as "the turret is never killed"
+  let assert Stuck(_) = run.ended as "the turret is never killed"
   run.advances
 }
 
@@ -2726,7 +2714,7 @@ pub fn a_press_refused_after_the_bots_death_names_its_killer_test() -> Nil {
         }
       },
     )
-  let assert Ok(played) = run.ended
+  let assert Played(played) = run.ended
     as "a death before the landing ends the run in a stop, not in a failure"
   let assert Some(tutorial_bot.PressRefusedDead(results:, killer:, ..)) =
     played.stopped
@@ -2751,7 +2739,7 @@ pub fn a_press_refused_after_the_bots_death_names_its_killer_test() -> Nil {
       more: [],
       spawned: [],
     )
-  let assert Ok(played) = run.ended
+  let assert Played(played) = run.ended
     as "a death past the landing ends the run in no failure"
   assert case played.stopped {
     Some(tutorial_bot.PressRefusedDead(..)) -> False
@@ -3218,7 +3206,7 @@ pub fn a_bot_that_dies_after_the_landing_answers_the_offer_and_plays_the_next_st
       more: [],
       spawned: [],
     )
-  let assert Ok(played) = run.ended
+  let assert Played(played) = run.ended
     as "a death past the landing is answered: the run does not fail"
   assert choices_sent(run:)
     == [
@@ -3268,7 +3256,7 @@ pub fn the_bot_answers_the_control_the_server_gives_its_ghost_and_its_body_with_
       more: [],
       spawned: [],
     )
-  let assert Ok(_) = run.ended
+  let assert Played(_) = run.ended
     as "a death past the landing is answered: the run does not fail"
   assert echoes_of(run:) == [5, 9, ghost_echo, body_echo]
     as "the entry's and the landing's echoes, then the ghost's and the body's"
@@ -3306,7 +3294,8 @@ pub fn a_second_death_in_the_answers_frames_is_answered_with_the_next_offer_test
       more: [],
       spawned: [],
     )
-  let assert Ok(played) = run.ended as "a second death does not fail the run"
+  let assert Played(played) = run.ended
+    as "a second death does not fail the run"
   assert case played.stopped {
     Some(tutorial_bot.ChoiceRefused(..))
     | Some(tutorial_bot.RepeatedDeath(..)) -> False
@@ -3328,7 +3317,7 @@ pub fn a_second_death_in_the_answers_frames_is_answered_with_the_next_offer_test
       more: [],
       spawned: [],
     )
-  let assert Ok(played) = run.ended as "the stop at the limit is no failure"
+  let assert Played(played) = run.ended as "the stop at the limit is no failure"
   assert played.stopped
     == Some(tutorial_bot.RepeatedDeath(
       quest_id: Some(3480),
@@ -3357,7 +3346,7 @@ pub fn a_bot_that_waits_for_the_countdown_chooses_once_after_it_test() -> Nil {
       more: [],
       spawned: [],
     )
-  let assert Ok(_) = run.ended
+  let assert Played(_) = run.ended
     as "a death with a countdown is answered: the run does not fail"
   assert list.filter(run.advances, fn(ms) { ms == 4000 }) == [4000]
     as "the clock is moved by the cooldown once"
@@ -3390,7 +3379,7 @@ pub fn a_bot_whose_unit_is_back_before_the_countdown_ends_sends_no_choice_test()
       more: [],
       spawned: [],
     )
-  let assert Ok(played) = run.ended
+  let assert Played(played) = run.ended
     as "a unit that came back while the bot waited does not fail the run"
   assert list.contains(run.advances, 4000) as "the bot waited for the cooldown"
   assert choices_sent(run:) == []
@@ -3422,7 +3411,7 @@ pub fn a_bot_that_dies_on_the_same_quest_three_times_stops_naming_the_quest_and_
       more: [],
       spawned: [],
     )
-  let assert Ok(played) = run.ended
+  let assert Played(played) = run.ended
     as "the third death ends the run in a stop, not in a failure"
   assert played.stopped
     == Some(tutorial_bot.RepeatedDeath(
@@ -3461,7 +3450,7 @@ pub fn a_bot_that_dies_on_the_same_quest_three_times_stops_naming_the_quest_and_
       ],
       spawned: [10_334],
     )
-  let assert Ok(played) = run.ended
+  let assert Played(played) = run.ended
     as "two deaths on each of two quests do not fail the run"
   assert list.length(choices_sent(run:)) == 4
     as "each of the four deaths is answered"
@@ -3484,7 +3473,7 @@ pub fn a_refusal_of_the_choice_stops_the_bot_with_the_servers_answer_test() -> N
       more: [],
       spawned: [],
     )
-  let assert Ok(played) = run.ended
+  let assert Played(played) = run.ended
     as "a refused choice ends the run in a stop, not in a failure"
   assert played.stopped
     == Some(tutorial_bot.ChoiceRefused(choice: 1, offered: 3, frame_count: 0))
@@ -3560,7 +3549,7 @@ pub fn a_bot_that_dies_away_from_a_press_past_the_landing_ends_the_run_test() ->
   list.each(rows, fn(row) {
     let #(label, more, spawned, is_the_halt) = row
     let run = run_past_the_landing_with(more: [dead, ..more], spawned:)
-    let assert Ok(played) = run.ended
+    let assert Played(played) = run.ended
       as {
         label
         <> ": a death past the landing ends the run in a stop, not in a failure"
@@ -3585,7 +3574,7 @@ pub fn a_bot_that_dies_away_from_a_press_past_the_landing_ends_the_run_test() ->
       more: [quest_plan_support.told(quest: 3163, state: 1)],
       spawned: [],
     )
-  let assert Ok(played) = alive.ended
+  let assert Played(played) = alive.ended
     as "a living bot's unanswered visit does not fail the run"
   assert played.stopped == None
     as "the quests the zone offers are set aside, so the run finishes"
@@ -3725,7 +3714,7 @@ pub fn a_press_after_a_halted_turret_fight_sends_a_new_cast_id_test() -> Nil {
         spawned: [73_606, 53_532, 11_061, 73_494, 11_070],
         first:,
       )
-    let assert Ok(played) = run.ended
+    let assert Played(played) = run.ended
       as { label <> ": the halt is past the landing, so the run goes on" }
     let assert [halted, ..] = played.aside
       as { label <> ": the turret's quest is set aside" }
@@ -3900,7 +3889,7 @@ pub fn the_unit_to_press_is_the_nearest_unspent_one_of_any_listed_creature_with_
   assert list.take(run.advances, 10)
     == [1500, 1000, 1500, 2000, 1500, 2000, 1500, 2000, 1500, 2000]
     as "each press waits the cooldown, then the cast time of its own creature"
-  let assert Error(stuck) = run.ended
+  let assert Stuck(stuck) = run.ended
     as "all five bits are set: the quest has nothing left to press and waits for its state"
   assert string.contains(stuck.step, "await its next state")
     as { "the next step is no press: " <> stuck.step }
@@ -3962,7 +3951,7 @@ pub fn a_bot_presses_a_different_flare_each_time_until_the_checklist_reaches_its
     as "five different flares: a flare is pressed once"
   assert list.all(pressed, list.contains(flares, _))
     as "each press is at a flare"
-  let assert Ok(played) = run.ended
+  let assert Played(played) = run.ended
     as "the objective is done: the next step is the turn-in, which ends at a stop"
   assert played.stopped == Some(tutorial_bot.MissingSpawn(creature_id: 26_014))
     as "the next step is the turn-in at Creature2 26014, whose spawn rows this run loads none of, and no press"
@@ -4005,7 +3994,7 @@ pub fn a_checklist_with_fewer_units_than_its_count_stops_with_no_unit_after_pres
         )
       assert pressed_units(sent: run.sent) == [0x2002, 0x2400]
         as "the departure's terminal is pressed, then the one hut once, and no press is made at it again"
-      let assert Ok(played) = run.ended
+      let assert Played(played) = run.ended
         as "a quest with no unit left is set aside: the run goes on"
       assert played.stopped == None as "no stop ends the run"
       assert list.find(played.aside, fn(aside) { aside.quest_id == 3480 })
@@ -4092,9 +4081,11 @@ pub fn under_open_silence_a_death_is_answered_a_late_come_back_is_awaited_and_no
     ],
     fn(row) {
       let #(name, run) = row
-      assert run.raised == None
-        as { name <> ": a death that is answered raises nothing" }
-      let assert Ok(played) = run.ended as { name <> ": the run does not fail" }
+      let assert Played(played) = run.ended
+        as {
+          name
+          <> ": a death that is answered raises nothing and the run does not fail"
+        }
       assert played.stopped == None as { name <> ": no stop ends the run" }
       assert list.length(choices_sent(run:)) == 1
         as { name <> ": one 0x15a, not sent again while the bot waits" }
@@ -4123,10 +4114,8 @@ pub fn under_open_silence_a_death_is_answered_a_late_come_back_is_awaited_and_no
         spawned: [],
         first: dying_in_the_wait_for_3480(),
       )
-    assert run.raised == None
-      as "a death in a wait for a credit raises no Silent: the death is answered"
-    let assert Ok(played) = run.ended
-      as "the run goes on after the death to the credit of both slots"
+    let assert Played(played) = run.ended
+      as "a death in a wait for a credit raises no Silent, and the run goes on to the credit of both slots"
     assert played.stopped == None as "no stop ends the run"
     assert list.length(choices_sent(run:)) == 1
       as "the death in the wait is answered once"
@@ -4148,7 +4137,7 @@ pub fn every_frame_the_bot_takes_in_reaches_the_heard_hook_in_order_and_a_set_as
       spawned: [],
       first: fn(_, _) { [] },
     )
-  let assert Ok(played) = run.ended as "the run goes on to its end"
+  let assert Played(played) = run.ended as "the run goes on to its end"
   let calls = heard_so_far(heard:)
   assert list.flat_map(calls, fn(call) { call.0 }) == played.frames
     as "the frames the hook got, in order, are every frame the run holds"
@@ -4200,7 +4189,7 @@ pub fn every_frame_the_bot_takes_in_reaches_the_heard_hook_in_order_and_a_set_as
           accepting(peer, sent)
         },
       )
-    let assert Ok(_) = run.ended as "the run goes on to its end"
+    let assert Played(_) = run.ended as "the run goes on to its end"
     let #(until_the_accept, from_the_accept) =
       list.split_while(
         already_there.drained(
@@ -4297,17 +4286,15 @@ pub fn under_open_silence_a_grant_that_comes_late_is_awaited_and_none_ends_the_w
       open_for(wait_ms: 2, step_ms: 1),
       read_at_most(ceiling: as_final.reads + 40, answer: fn(_, _) { [] }),
     )
-  assert in_two.raised == None as "a wait of two reads raises nothing"
-  let assert Ok(_) = in_two.ended as "a wait of two reads with no grant ends Ok"
+  let assert Played(_) = in_two.ended
+    as "a wait of two reads with no grant raises nothing and ends Ok"
   assert in_two.reads == as_final.reads
     as "a wait of two reads reads as often as the plan's three, no more"
-  assert late.raised == None as "a grant on the fifth read raises nothing"
-  assert none.raised == None
-    as "no grant by the wait is no Silent: the wait ends as under Final"
-  let assert Ok(_) = late.ended
-    as "the late grant is brought and the run ends Ok"
-  let assert Ok(_) = none.ended as "the wait with no grant ends Ok"
-  let assert Ok(_) = as_final.ended as "the run under Final ends Ok"
+  let assert Played(_) = late.ended
+    as "a grant on the fifth read raises nothing: it is brought and the run ends Ok"
+  let assert Played(_) = none.ended
+    as "no grant by the wait is no Silent: the wait ends Ok as under Final"
+  let assert Played(_) = as_final.ended as "the run under Final ends Ok"
   assert late.reads < none.reads
     as "the wait with no grant read on until the clock ran out"
   assert as_final.reads < none.reads
