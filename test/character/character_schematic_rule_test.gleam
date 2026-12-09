@@ -831,11 +831,6 @@ pub fn a_schematic_no_slot_names_owes_nothing_and_asks_nothing_test() -> Nil {
   learns(fixture_tables.shared(), "spend", [], [])
 }
 
-/// The updates the frames of these outs hold.
-fn updates_of(outs outs: List(Out)) -> List(AchievementUpdate) {
-  world_entry_support.achievement_updates(frames: loot.written(outs:))
-}
-
 /// One input in which the character learns `recipe` (the learn, the store's answer, the end of the
 /// input and the answer to the save): the state it leaves, the changes the save asked for and the
 /// updates its answer wrote.
@@ -862,7 +857,7 @@ fn learned_in_an_input(
     driver.steps(state: waiting, rules:, messages: [
       driver.an_achievements_answer(answer: store.AchievementsSaved),
     ])
-  #(saved, changes, updates_of(outs: answer_outs))
+  #(saved, changes, loot.achievement_updates(outs: answer_outs))
 }
 
 /// Two learns of the two recipes of one achievement, one in each input: the first leaves the entry

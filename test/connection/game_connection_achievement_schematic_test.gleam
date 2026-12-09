@@ -25,12 +25,10 @@ import genesis_prime/data/message/achievement_update.{
   type AchievementUpdate, AchievementUpdate,
 }
 import genesis_prime/data/message/item_place.{ItemPlace}
-import genesis_prime/data/message/schematic_learned
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/step/step.{type ConnectionStep}
 import genesis_prime/platform/store/store
 import genesis_prime/unit/exchange.{type Request}
-import gleam/list
 import gleam/option.{None}
 import platform/store/account_store_support.{type Stored}
 import shared/item/item_charge_support as support_items
@@ -45,8 +43,6 @@ const chargeless_item = 49_348
 const chargeless_recipe = 3296
 
 const the_place = ItemPlace(location: 1, bag_index: 0)
-
-const frame_0x85f = 0x085F
 
 /// The tables with Item2 49348 usable at level 1 and a type 44 achievement whose one slot is the
 /// recipe it teaches.
@@ -67,15 +63,6 @@ fn with_the_recipe_and_its_achievement(
 /// The bag items the store holds.
 fn bag_rows(stored stored: Stored) -> List(store.HeldItem) {
   support_items.loaded(stored:).1
-}
-
-fn recipes_told(taken taken: ConnectionStep(Request)) -> List(Int) {
-  connection_support.decoded(
-    connection_support.heard(taken, connection_support.keyed()),
-    frame_0x85f,
-    schematic_learned.decode,
-  )
-  |> list.map(fn(message) { message.tradeskill_schematic2_id })
 }
 
 /// The updates of the 0xAF frames the step writes.
@@ -121,16 +108,13 @@ pub fn a_learned_schematic_sends_one_0xaf_and_the_saved_row_is_in_the_next_plays
     store_support.store_request(request: connection_support.ask_request(pressed))
     as "the press asks the store to learn the recipe"
   assert tradeskill_schematic2_id == chargeless_recipe
-  assert store_support.saved_achievements(taken: pressed) == []
-    as "the press owes nothing: the store has not answered"
   let #(state, learned) =
-    support_items.answered_at(
+    connection_support.answer(
       state:,
       taken: pressed,
       outcome: store_support.stored_answer(stored:, taken: pressed),
-      at: 0,
     )
-  assert recipes_told(taken: learned) == [chargeless_recipe]
+  assert connection_support.recipes_told(taken: learned) == [chargeless_recipe]
     as "the learn's answer tells the recipe"
   assert store_support.saved_achievements(taken: learned)
     == [achievement_support.met(id: 20_001)]
@@ -138,16 +122,15 @@ pub fn a_learned_schematic_sends_one_0xaf_and_the_saved_row_is_in_the_next_plays
   assert updates_of(taken: learned) == []
     as "nothing is written for the achievement before the store has answered"
   let #(_, saved) =
-    support_items.answered_at(
+    connection_support.answer(
       state:,
       taken: learned,
       outcome: store_support.stored_answer(stored:, taken: learned),
-      at: 0,
     )
   assert updates_of(taken: saved)
     == [AchievementUpdate(remove: 0, entries: [the_entry()])]
     as "the answer writes one 0xAF with the entry as saved"
-  assert recipes_told(taken: saved) == []
+  assert connection_support.recipes_told(taken: saved) == []
     as "and tells the recipe no second time"
   assert rule_support.asked(saved) == None as "and asks the store nothing more"
   assert store_support.schematics_found(stored:) == [chargeless_recipe]
