@@ -32,6 +32,10 @@
 ////        the recipes); its answer, saved or refused: Copy(Items, answered: ref, before: one 0x085F
 ////        for each recipe the set lacked, the set having gained them), the objectives, the timer
 ////        (genesis_prime/shared/item/item_charge)
+////   Forwarded(seq, PathUnlock, facts) ─▶ path_window.decide: a path above 3 ─▶ a log line, no frame;
+////        a refusal ─▶ Settled(one 0x06BE); allowed ─▶ Ask(Unlocking) (one store request: the mask
+////        and the token debit); its answer: CurrencySet ─▶ Settled(0x0967, 0x06BE(0, new mask));
+////        ItemsNotSaved and SaveRefused ─▶ Ends, the state kept
 ////   Learn(from, schematic) ─▶ Ask(Learning) when the table has the recipe and the set lacks it;
 ////        its answer: Added or AlreadyStored ─▶ the set, one 0x085F and Copy(Items); NotHeld and
 ////        SchematicRefused ─▶ a log line (genesis_prime/character/tradeskill/schematic_book)
@@ -116,6 +120,7 @@ import genesis_prime/character/item/equip_requirement
 import genesis_prime/character/item/inventory
 import genesis_prime/character/message as character_message
 import genesis_prime/character/path_gain
+import genesis_prime/character/path_window
 import genesis_prime/character/quest/collect_source
 import genesis_prime/character/quest/objective.{type ScriptRows}
 import genesis_prime/character/quest/quest
@@ -892,7 +897,8 @@ fn read_store(
       learn_answered(state:, message:, answer:)
     character_ask.ReadTradeskilling(changes:, seq:, answer:) ->
       tradeskill_answered(state:, changes:, seq:, answer:)
-    character_ask.ReadUnlocking(..) -> panic as "not written"
+    character_ask.ReadUnlocking(unlock:, seq:, answer:) ->
+      unlock_answered(state:, unlock:, seq:, answer:)
     character_ask.ReadSavingAchievements(changes:, answer:) ->
       achievements_answered(state:, changes:, answer:)
     character_ask.ReadBinding(bind_point_id:, answer:) ->
@@ -1427,7 +1433,8 @@ fn forwarded(
       panic as "the info request is the character's own and is not forwarded by the unit"
     intent_character.Friendship(..) ->
       panic as "the friendship request is the character's own and is not forwarded by the unit"
-    intent_character.PathUnlock(..) -> panic as "not written"
+    intent_character.PathUnlock(request:) ->
+      path_unlock_asked(state:, rules:, seq:, facts:, path: request.path)
   }
 }
 
@@ -3646,6 +3653,155 @@ fn tradeskill_answered(
       nothing_told(not_held_log(named:, holder: "a later login"))
     store.TradeskillsRefused(constraint:) ->
       nothing_told(refused_log(named:, constraint:, undone: "saved"))
+  }
+}
+
+/// The client's 0x06BD for `path`, decided by `path_window.decide` against the combat fact the
+/// unit forwarded with it, the character's mask and its Service Token total: a path the client
+/// never asks for is logged and answered with nothing, a refusal is one 0x06BE with the code
+/// and the whole mask, and an allowed unlock asks the store to set the mask and debit the cost
+/// together, the intent staying unsettled until the answer.
+fn path_unlock_asked(
+  state state: State,
+  rules rules: Rules,
+  seq seq: Int,
+  facts facts: unit_facts.Facts,
+  path path: Int,
+) -> #(State, List(Out)) {
+  case path_window.cost(tables: rules.tables) {
+    Error(Nil) -> #(state, [
+      Ends(
+        level: LogError,
+        text: "the path unlock's cost, GameFormula row 2365, is missing from the tables",
+      ),
+    ])
+    Ok(cost) ->
+      path_unlock_decided(
+        state:,
+        rules:,
+        seq:,
+        decision: path_window.decide(
+          cost:,
+          path:,
+          in_combat: facts.life.in_combat,
+          unlocked_paths: state.unlocked_paths,
+          tokens: account_currency.held(
+            account_currencies: state.account_currencies,
+            account_currency_type_id: path_window.service_token_type,
+          ),
+        ),
+      )
+  }
+}
+
+/// The outs of the decision on a path unlock.
+fn path_unlock_decided(
+  state state: State,
+  rules rules: Rules,
+  seq seq: Int,
+  decision decision: path_window.Decision,
+) -> #(State, List(Out)) {
+  case decision {
+    path_window.Ignored(text:) ->
+      intent_settled(
+        state:,
+        seq:,
+        before: [Log(level: LogWarning, text:)],
+        frames: [],
+        told: quiet,
+        copied: [],
+      )
+    path_window.Refused(code:) ->
+      intent_settled(
+        state:,
+        seq:,
+        before: [],
+        frames: [
+          path_window.refused_frame(code:, unlocked_paths: state.unlocked_paths),
+        ],
+        told: quiet,
+        copied: [],
+      )
+    path_window.Asks(unlock:) ->
+      asks_store(
+        state:,
+        request: store.Items(store.UnlockPath(
+          account_id: rules.account_id,
+          character_id: state.character_id,
+          session_epoch: state.saves.session_epoch,
+          held_paths: unlock.held_paths,
+          paths_after: unlock.paths_after,
+          account_currency_type_id: path_window.service_token_type,
+          held: unlock.held,
+          after: unlock.after,
+        )),
+        kind: character_ask.Unlocking(unlock:, seq:),
+      )
+  }
+}
+
+/// The store answered a path unlock. `CurrencySet` is the total the account holds after the
+/// debit: the mask and the snapshot take it, and the intent settles with the new total and the
+/// new mask. A request that found the login or the held state changed, or that the database
+/// refused, ends the connection with the mask and the tokens kept, because the client holds
+/// what the character held when it asked and no frame repairs it.
+fn unlock_answered(
+  state state: State,
+  unlock unlock: path_window.Unlock,
+  seq seq: Int,
+  answer answer: store.ItemsAnswer,
+) -> #(State, List(Out)) {
+  let named =
+    "the path unlock to the mask " <> int.to_string(unlock.paths_after)
+  case answer {
+    store.CurrencySet(amount:) ->
+      intent_settled(
+        state: State(
+          ..state,
+          unlocked_paths: unlock.paths_after,
+          account_currencies: account_currency.saved(
+            account_currencies: state.account_currencies,
+            totals: [
+              store.HeldAccountCurrency(
+                account_currency_type_id: path_window.service_token_type,
+                amount:,
+              ),
+            ],
+          ),
+        ),
+        seq:,
+        before: [],
+        frames: path_window.saved_frames(
+          unlock: path_window.Unlock(..unlock, after: amount),
+        ),
+        told: quiet,
+        copied: [],
+      )
+    store.ItemsNotSaved -> #(state, [
+      Ends(
+        level: LogWarning,
+        text: named
+          <> ": a later login holds the character, or the mask or the tokens are not as the server held them",
+      ),
+    ])
+    store.SaveRefused(constraint:) -> #(state, [
+      Ends(
+        level: LogError,
+        text: named
+          <> ": the store refused the change by the constraint "
+          <> constraint,
+      ),
+    ])
+    store.ItemsSaved
+    | store.ItemMade(..)
+    | store.Bought(..)
+    | store.Sold(..)
+    | store.TurnedIn(..) -> #(state, [
+      Ends(
+        level: LogError,
+        text: named <> ": the answer is none a path unlock asked for",
+      ),
+    ])
   }
 }
 

@@ -28,6 +28,7 @@ import genesis_prime/data/table/loader/formula_requirement
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import gleam/int
+import gleam/result
 
 /// The AccountCurrencyType of the Service Token, the currency an unlock is paid in.
 pub const service_token_type = 9
@@ -88,12 +89,13 @@ pub fn requirements() -> List(table_store.Requirement) {
   ]
 }
 
-/// The token cost of an unlock, the `dataint0` of GameFormula 2365.
-pub fn cost(tables tables: table_store.Tables) -> Int {
-  let assert Ok(row) =
-    game_formula.get(tables:, id: GameFormulaId(cost_formula))
-    as "the cost's GameFormula row is required at load (requirements)"
-  row.dataint0
+/// The token cost of an unlock, the `dataint0` of GameFormula 2365; no value when the tables
+/// lack the row, which the load refuses (`requirements`).
+pub fn cost(tables tables: table_store.Tables) -> Result(Int, Nil) {
+  result.map(
+    game_formula.get(tables:, id: GameFormulaId(cost_formula)),
+    fn(row) { row.dataint0 },
+  )
 }
 
 /// The decision on a request for `path`: from the character's combat flag, its unlocked-paths

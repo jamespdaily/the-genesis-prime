@@ -34,7 +34,7 @@ pub fn path_unlock_cost_is_the_clients_service_token_row_test() -> Nil {
     as "the client's AccountCurrencyType holds row 9, the Service Token"
   assert path_window.service_token_type == 9
     as "the cost is paid in AccountCurrencyType 9"
-  assert path_window.cost(tables:) == formula.dataint0
+  assert path_window.cost(tables:) == Ok(formula.dataint0)
     as "the cost the rule loads is the row's dataint0"
   assert list.flat_map(path_window.requirements(), fn(requirement) {
       requirement.missing(tables)
