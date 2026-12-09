@@ -190,9 +190,8 @@ pub fn take(
           applied(copies: Copies(..copies, gear:, revisions:), change:)
         QuestsChanged(quests:) ->
           applied(copies: Copies(..copies, quests:, revisions:), change:)
-        // The shape's stub: it numbers the copy and does not yet keep the path.
-        PathChanged(..) ->
-          applied(copies: Copies(..copies, revisions:), change:)
+        PathChanged(path:) ->
+          applied(copies: Copies(..copies, path:, revisions:), change:)
       }
     }
   }

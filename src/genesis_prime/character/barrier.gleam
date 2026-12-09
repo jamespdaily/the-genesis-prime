@@ -91,7 +91,10 @@ pub fn new(revisions revisions: Revisions) -> Barrier {
 }
 
 /// The next revision of `kind`, which the copy the character is about to send carries. A
-/// `LevelKind` revision also holds the character's frames until the unit applies it.
+/// `LevelKind` revision also holds the character's frames until the unit applies it. Only a level
+/// sets the level wait: a copy of any other kind, the path's too, holds only the intent that sent
+/// it (`intent_decided`), and so the client's next frame until its `Applied`; it sets no wait of
+/// its own, and a level wait set earlier still holds frames.
 pub fn sent(barrier barrier: Barrier, kind kind: Kind) -> #(Barrier, Int) {
   let revision = copy.revision_of(barrier.sent, kind) + 1
   let sent = copy.with_revision(barrier.sent, kind, revision)

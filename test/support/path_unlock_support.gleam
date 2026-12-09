@@ -209,16 +209,16 @@ pub fn copies_sent(
   })
 }
 
-/// The rule's step on the store's answer, then on the unit's `Applied` of each copy the answer
-/// sent, in the order sent: the outs of all the steps. An intent that changed a copy settles at
-/// its `Applied` (`barrier`), so a test that reads what a saved answer settles reads these.
-pub fn answered_and_applied(
+/// The rule's step on the unit's `Applied` of each copy `outs` send, in the order sent, from
+/// the state the outs left: the outs and the state after all the steps. An intent that changed a
+/// copy settles at its `Applied` (`barrier`), so a test that reads what a saved answer settles
+/// reads these.
+pub fn applied(
   state state: State,
   rules rules: Rules,
-  answer answer: store.ItemsAnswer,
+  outs outs: List(Out),
 ) -> #(State, List(Out)) {
-  let #(answered, outs) = answered(state:, rules:, answer:)
-  list.fold(copies_sent(outs:), #(answered, outs), fn(held, message) {
+  list.fold(copies_sent(outs:), #(state, outs), fn(held, message) {
     let #(state, outs) = held
     let assert unit_message.Copy(revision:, change:, ..) = message
       as "copies_sent holds copies"
@@ -235,6 +235,17 @@ pub fn answered_and_applied(
       )
     #(applied, list.append(outs, then))
   })
+}
+
+/// The rule's step on the store's answer, then on the unit's `Applied` of each copy the answer
+/// sent (`applied`).
+pub fn answered_and_applied(
+  state state: State,
+  rules rules: Rules,
+  answer answer: store.ItemsAnswer,
+) -> #(State, List(Out)) {
+  let #(answered, outs) = answered(state:, rules:, answer:)
+  applied(state: answered, rules:, outs:)
 }
 
 /// The one store request an allowed request asks.
