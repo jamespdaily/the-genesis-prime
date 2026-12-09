@@ -735,6 +735,7 @@ pub fn loaded(
         rest_experience: saved_rest_experience,
         path_experience:,
         unlocked_paths:,
+        path_changed_at: _,
         saved_at_unix_ms:,
       )
     -> {
@@ -1436,6 +1437,7 @@ pub fn joined(
               rest_experience:,
               path_experience:,
               unlocked_paths:,
+              path_changed_at: None,
               quests:,
               action_sets:,
               schematics:,

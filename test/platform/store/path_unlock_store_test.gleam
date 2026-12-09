@@ -15,36 +15,27 @@
 ////   condition on the amount is what a race meets. A test transaction holds the contested row,
 ////   the store's statement starts on another connection and waits, and the test commits.
 
-import genesis_prime/platform/service/service.{ToWorker}
 import genesis_prime/platform/store/sql
 import genesis_prime/platform/store/store.{
   type AccountId, type CharacterId, type SessionEpoch, AccountId,
   CharacterCreated, CharacterLoaded, CurrencySet, ForItems, ForWorld, Items,
   ItemsNotSaved, LoadCharacter, NewCharacter, SaveRefused, World,
 }
-import genesis_prime/platform/store/worker
-import gleam/dynamic/decode
-import gleam/erlang/process.{type Subject}
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/order
-import gleam/result
 import gleam/string
-import load/load_wait_lock
 import platform/store/account_store_support.{type Store}
 import pog
-import simplifile
-import support/already_there
+import support/account_race_support.{
+  type Scene, type Seated, answered, await_waiting, insert_total,
+  lock_the_token_row, scene, start, token_type,
+}
 import support/character_support
 import support/database_support
-import support/event_wait
 import support/table_lock_support
-import tools/open_wait
 import tools/owned_test
-
-/// The service token's account currency type.
-const token_type = 9
 
 /// The fee two requests race for: GameFormula 2365's `dataint0`.
 const fee = 60
@@ -335,40 +326,16 @@ fn unlock_request(
   ))
 }
 
-/// The account holds `amount` of the account currency `kind`, made by the statement a turn-in
-/// adds with (add_account_currency.sql), which makes the row when the account has none.
-fn insert_total(
-  store store: Store,
-  account account: Int,
-  kind kind: Int,
-  amount amount: Int,
-) -> Nil {
-  let assert Ok(_) =
-    sql.add_account_currency(store.pool, account, [kind], [amount])
-    as "the total was inserted"
-  Nil
-}
-
 /// The character's mask and the account's totals, read straight from the database.
 fn saved(
   store store: Store,
   account account: AccountId,
   character_id character_id: CharacterId,
 ) -> Saved {
-  let AccountId(account_number) = account
-  let assert Ok(returned) =
-    pog.query(
-      "select account_currency_type_id, amount from account_currency where account_id = $1 order by account_currency_type_id",
-    )
-    |> pog.parameter(pog.int(account_number))
-    |> pog.returning({
-      use kind <- decode.field(0, decode.int)
-      use amount <- decode.field(1, decode.int)
-      decode.success(#(kind, amount))
-    })
-    |> pog.execute(store.pool)
-    as "the totals were read"
-  Saved(mask: mask_of(store:, character_id:), totals: returned.rows)
+  Saved(
+    mask: mask_of(store:, character_id:),
+    totals: account_race_support.totals_of(store:, account:),
+  )
 }
 
 fn mask_of(store store: Store, character_id character_id: CharacterId) -> Int {
@@ -387,57 +354,6 @@ pub fn concurrent_unlocks_and_token_changes_never_double_spend_or_lose_an_add_te
   an_unlock_racing_a_turn_in_add()
   an_old_login_racing_the_new_epoch()
   a_replay_after_the_commit()
-}
-
-/// A request of a store on its own, in a pool big enough to hold a lock of the test's: the
-/// account, its characters (each its path, its id and the epoch of a login that has just
-/// read it) and the total of tokens the account holds. `arrivals` receives a message each
-/// time a started request is answered.
-type Scene {
-  Scene(
-    store: Store,
-    account: AccountId,
-    characters: List(Seated),
-    arrivals: Subject(Nil),
-  )
-}
-
-type Seated {
-  Seated(id: CharacterId, path: Int, epoch: SessionEpoch)
-}
-
-fn scene(paths paths: List(Int), tokens tokens: Int) -> Scene {
-  let store = account_store_support.start_store(pool_size: 5)
-  let account =
-    account_store_support.insert_account(store:, login_name: "login-1")
-  let AccountId(account_number) = account
-  insert_total(
-    store:,
-    account: account_number,
-    kind: token_type,
-    amount: tokens,
-  )
-  let characters =
-    list.index_map(paths, fn(path, index) {
-      let id =
-        store.character_id(character_support.insert(
-          pool: store.pool,
-          account:,
-          name: "Ab C" <> string.slice("defgh", index, 1),
-          class_id: 4,
-          path:,
-        ))
-      Seated(
-        id:,
-        path:,
-        epoch: account_store_support.login_epoch(
-          store:,
-          account:,
-          character_id: id,
-        ),
-      )
-    })
-  Scene(store:, account:, characters:, arrivals: process.new_subject())
 }
 
 /// The request that unlocks path `unlocking` for the seated character, holding `held` tokens
@@ -483,62 +399,6 @@ fn masks_and_tokens(scene scene: Scene) -> #(List(Int), Option(Int)) {
 fn character_id_of(scene: Scene) -> CharacterId {
   let assert [first, ..] = scene.characters as "the scene has a character"
   first.id
-}
-
-/// Starts a request of the store and gives the subject its answer comes on.
-fn start(
-  scene scene: Scene,
-  request request: store.Request,
-) -> Subject(store.Answer) {
-  let replies = process.new_subject()
-  let assert Ok(ToWorker(_)) =
-    worker.ask(scene.store.name, request, fn(answer) {
-      process.send(replies, answer)
-      process.send(scene.arrivals, Nil)
-    })
-    as "the store started a worker"
-  replies
-}
-
-fn answered(replies: Subject(store.Answer)) -> store.Answer {
-  open_wait.received(from: replies, what: "the store's answer")
-}
-
-/// Returns once `count` statements of the database wait for a lock, which are the requests
-/// waiting for what the test's transaction holds. Postgres sends no event for a statement
-/// that starts to wait, so the test reads the database's own wait state every millisecond.
-/// A request answered before the lock is released ends the wait too, and fails the test: it
-/// did not wait for what the transaction holds.
-fn await_waiting(scene scene: Scene, count count: Int) -> Nil {
-  let waiting = fn() { load_wait_lock.waiting(pool: scene.store.pool) }
-  event_wait.until(
-    int.to_string(count) <> " statements of the database to wait for a lock",
-    fn() {
-      waiting() >= count
-      || result.is_ok(already_there.look(
-        from: scene.arrivals,
-        because: "the wait looks again every millisecond, so an answer that has not arrived yet is found by a later look",
-      ))
-    },
-  )
-  assert waiting() >= count
-    as "a request was answered before the lock was released: it does not wait for the row the other transaction holds"
-}
-
-/// Takes the lock of the account's token row, changing nothing.
-fn lock_the_token_row(scene scene: Scene) -> fn(pog.Connection) -> Nil {
-  let AccountId(account_number) = scene.account
-  fn(connection) {
-    let assert Ok(_) =
-      pog.query(
-        "select amount from account_currency where account_id = $1 and account_currency_type_id = $2 for update",
-      )
-      |> pog.parameter(pog.int(account_number))
-      |> pog.parameter(pog.int(token_type))
-      |> pog.execute(connection)
-      as "the token row was locked"
-    Nil
-  }
 }
 
 fn two_characters_of_one_account_with_tokens_for_one() -> Nil {
@@ -744,7 +604,7 @@ pub fn a_migration_over_existing_characters_gives_each_the_mask_of_its_own_path_
   use <- owned_test.run(180_000)
   let shared = database_support.shared()
   let database = database_support.new_empty_database(on: shared, options: "")
-  let files = migration_files()
+  let files = database_support.migration_files()
   let #(before, from) =
     list.partition(files, fn(file) {
       string.compare(file.0, "0077") == order.Lt
@@ -793,19 +653,4 @@ pub fn a_migration_over_existing_characters_gives_each_the_mask_of_its_own_path_
     )
     == has_the_active_path <> " " <> four_bits
     as "both checks are enforced after the backfill"
-}
-
-/// The files of `priv/migrations`, each its name and its text, in name order.
-fn migration_files() -> List(#(String, String)) {
-  let folder = "priv/migrations"
-  let assert Ok(names) = simplifile.read_directory(folder)
-    as "the migration folder"
-  names
-  |> list.filter(string.ends_with(_, ".sql"))
-  |> list.sort(string.compare)
-  |> list.map(fn(name) {
-    let assert Ok(text) = simplifile.read(folder <> "/" <> name)
-      as "a migration file"
-    #(name, text)
-  })
 }

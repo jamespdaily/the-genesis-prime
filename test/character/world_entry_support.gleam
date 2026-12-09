@@ -543,6 +543,7 @@ fn loaded_after_rest(
         rest_experience:,
         path_experience:,
         unlocked_paths: character_support.only_its_own_path(character:),
+        path_changed_at: None,
         saved_at_unix_ms:,
       ),
       connection: ConnectionId(1),

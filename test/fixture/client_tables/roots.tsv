@@ -2637,3 +2637,4 @@ HousingPlotInfo	170	plot 5 of property 35, plot type 1	skyplot_plots_test
 HousingPlotInfo	554	plot 6 of property 35, plot type 2	skyplot_plots_test
 HousingPlugItem	531	Construction Yard: the plug of the house plot, HousingBuild 3	skyplot_plots_test
 HousingBuild	3	Private 2x2 Generic: the build of plug 531	skyplot_plots_test
+Quest2	4639	the quest completed before quest 4645, which a path change test completes so the quest behind the Explorer path is offered	character_path_change_rule_test

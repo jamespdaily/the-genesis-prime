@@ -28,6 +28,7 @@ import genesis_prime/data/table/loader/formula_requirement
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import gleam/int
+import gleam/option.{type Option}
 import gleam/result
 
 /// The AccountCurrencyType of the Service Token, the currency an unlock is paid in.
@@ -159,4 +160,92 @@ pub fn result_frame(
       path_unlock_result.encode,
     ),
   )
+}
+
+/// What the tables give the change of the active path: the cooldown the client waits and the
+/// fee of skipping it, GameFormula row 2366's `dataint0` (seconds, held here in milliseconds)
+/// and `dataint01`.
+pub type ChangeTerms {
+  ChangeTerms(cooldown_ms: Int, fee: Int)
+}
+
+/// What the check made of a request to change the active path.
+pub type ChangeDecision {
+  /// A path the client's own sender never sends (4 to 7): no frame, and `text` is the line
+  /// the log takes.
+  ChangeIgnored(text: String)
+  /// A request the client's own code refuses: one 0x06B3 with `code`.
+  ChangeRefused(code: Int)
+  /// A change that is allowed: the store is asked to make it.
+  ChangeAsks(change: Change)
+}
+
+/// What the store is asked to change: the active path, the time of the last change and the
+/// Service Token total, from what the character holds to what it holds after. `fee` is 0 for a
+/// free change, which reads and changes no token row.
+pub type Change {
+  Change(
+    held_path: Int,
+    path_after: Int,
+    unlocked_paths: Int,
+    held_changed_at: Option(Int),
+    changed_at_after: Int,
+    fee: Int,
+    held: Int,
+    after: Int,
+  )
+}
+
+/// The terms of a path change, from GameFormula row 2366; no value when the tables lack the
+/// row, which the load refuses (`requirements`).
+pub fn change_terms(
+  tables tables: table_store.Tables,
+) -> Result(ChangeTerms, Nil) {
+  let _ = tables
+  panic as "the path change's terms are not built"
+}
+
+/// The decision on a request to change to `path`, with the pay flag the client sent.
+pub fn decide_change(
+  terms terms: ChangeTerms,
+  path path: Int,
+  pays_to_skip_cooldown pays_to_skip_cooldown: Bool,
+  in_combat in_combat: Bool,
+  current_path current_path: Int,
+  unlocked_paths unlocked_paths: Int,
+  changed_at changed_at: Option(Int),
+  tokens tokens: Int,
+  now now: Int,
+) -> ChangeDecision {
+  let _ = #(
+    terms,
+    path,
+    pays_to_skip_cooldown,
+    in_combat,
+    current_path,
+    unlocked_paths,
+    changed_at,
+    tokens,
+    now,
+  )
+  panic as "the path change's decision is not built"
+}
+
+/// The days 0x06BC carries: minus the time since the last change over a day, never above 0,
+/// and -1 when no change was ever made.
+pub fn change_days(changed_at changed_at: Option(Int), now now: Int) -> Float {
+  let _ = #(changed_at, now)
+  panic as "the days of the path change are not built"
+}
+
+/// The 0x06B3 of `result`.
+pub fn change_result_frame(result result: Int) -> Frame {
+  let _ = result
+  panic as "the path change's result frame is not built"
+}
+
+/// The name of a path change in a log line or a refusal: the change to the path it saves.
+pub fn change_named(change change: Change) -> String {
+  let _ = change
+  panic as "the path change's name is not built"
 }

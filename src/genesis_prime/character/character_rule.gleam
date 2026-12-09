@@ -899,6 +899,8 @@ fn read_store(
       tradeskill_answered(state:, changes:, seq:, answer:)
     character_ask.ReadUnlocking(unlock:, seq:, answer:) ->
       unlock_answered(state:, unlock:, seq:, answer:)
+    character_ask.ReadChanging(..) ->
+      panic as "the path change's answer is not read"
     character_ask.ReadSavingAchievements(changes:, answer:) ->
       achievements_answered(state:, changes:, answer:)
     character_ask.ReadBinding(bind_point_id:, answer:) ->
@@ -1159,6 +1161,7 @@ fn read_map(
     | character_ask.Learning(..)
     | character_ask.Tradeskilling(..)
     | character_ask.Unlocking(..)
+    | character_ask.Changing(..)
     | character_ask.SavingAchievements(..)
     | character_ask.Binding(..)
     | character_ask.Informing(..)
@@ -1435,6 +1438,7 @@ fn forwarded(
       panic as "the friendship request is the character's own and is not forwarded by the unit"
     intent_character.PathUnlock(request:) ->
       path_unlock_asked(state:, rules:, seq:, facts:, path: request.path)
+    intent_character.PathChange(..) -> panic as "the path change is not built"
   }
 }
 

@@ -199,6 +199,9 @@ pub type Feature {
   /// The client's request to unlock a path in the path window, 0x06BD
   /// (genesis_prime/character/path_window).
   PathUnlock
+  /// The client's request to change the active path in the path window, 0x06B2
+  /// (genesis_prime/character/path_window).
+  PathChange
   /// A report or request taken and dropped (genesis_prime/link/dropped).
   Dropped
 }
