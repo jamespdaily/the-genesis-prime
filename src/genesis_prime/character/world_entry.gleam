@@ -569,7 +569,6 @@ fn unit_start_of(
       class_id: character.class_id,
       faction_id: character.faction_id,
       gender: character.gender,
-      path: character.path,
     ),
     arrival: arrival_of(entry:),
     place:,
@@ -583,6 +582,7 @@ fn unit_start_of(
     items:,
     schematics:,
     gear: worn,
+    path: character.path,
     revisions:,
     move_seq: origin.move_seq,
     report_seq: origin.report_seq,
@@ -2413,6 +2413,7 @@ fn attachment(
         quests: 0,
         items: 0,
         gear: 0,
+        path: 0,
       )),
     )
   }

@@ -381,7 +381,7 @@ pub fn change_saved_frames(
 ) -> List(Frame) {
   list.flatten([
     [change_result_frame(result: 0)],
-    case change.fee > 0 {
+    case store.path_change_paid(fee: change.fee) {
       True -> [
         account_currency.total_frame(
           account_currency_type_id: service_token_type,

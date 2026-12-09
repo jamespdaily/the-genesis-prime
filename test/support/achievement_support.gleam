@@ -14,6 +14,8 @@
 ////   the same copy whose slots name Creature2 rows (`0x14048c100` names a slot of either through
 ////   its row). The fixture's WorldZone and Creature2 rows are few, so a test adds the zone or the
 ////   creature it needs as a copy of one (`with_listed_and_added`).
+//// - A type 1 achievement is the same copy with no slot, whose objectId names a Creature2 row and
+////   whose value is the kills it needs (`counter_listing`).
 //// - A type 44 achievement is the same copy whose slots name TradeskillSchematic2 rows the fixture
 ////   holds (`0x14048c100`); the fixture lacks the client's Prerequisite 1048, so
 ////   `with_tradeskill_tier_one` adds it as the client's row has it.
@@ -22,6 +24,7 @@
 
 import character/quest/quest_turn_in_support
 import character/world_entry_support
+import genesis_prime/character/achievement_earn
 import genesis_prime/character/quest/quest.{type Asker, Asker}
 import genesis_prime/data/message/achievement_entry.{
   type AchievementEntry, AchievementEntry,
@@ -29,6 +32,7 @@ import genesis_prime/data/message/achievement_entry.{
 import genesis_prime/data/message/achievement_update.{
   type AchievementUpdate, AchievementUpdate,
 }
+import genesis_prime/data/table/achievement
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/store/store.{type HeldAchievement, HeldAchievement}
 import genesis_prime/shared/player/achievement_book
@@ -53,6 +57,9 @@ pub const quest_checklist_type = 6
 
 /// The Achievement type of a checklist of creatures.
 pub const creature_checklist_type = 5
+
+/// The Achievement type of a counter of kills: its objectId is the creature, its value the kills.
+pub const kill_counter_type = 1
 
 /// The WorldZone row of the fixture each added zone copies: a top zone, whose parent the added
 /// zone replaces.
@@ -87,28 +94,30 @@ pub type Slot {
   Slot(object_id: Int, prerequisite_id: Int)
 }
 
-/// An achievement to add: its id, its type, its flags, its value column, its two prerequisite
-/// columns and its slots in order (the slot at index n is the checklist bit n).
+/// An achievement to add: its id, its type, its flags, its value column, its objectId column, its
+/// two prerequisite columns and its slots in order (the slot at index n is the checklist bit n).
 pub type Listed {
   Listed(
     id: Int,
     achievement_type_id: Int,
     flags: Int,
     value: Int,
+    object_id: Int,
     prerequisite_id: Int,
     prerequisite_id_server: Int,
     slots: List(Slot),
   )
 }
 
-/// An achievement of the two columns' prerequisites 0, no flags and the value 0, whose slots name
-/// these quests and no prerequisite.
+/// An achievement of the two columns' prerequisites 0, no flags, the value 0 and the objectId 0,
+/// whose slots name these quests and no prerequisite.
 pub fn listing(id id: Int, quests quests: List(Int)) -> Listed {
   Listed(
     id:,
     achievement_type_id: quest_checklist_type,
     flags: 0,
     value: 0,
+    object_id: 0,
     prerequisite_id: 0,
     prerequisite_id_server: 0,
     slots: list.map(quests, fn(object_id) {
@@ -150,6 +159,20 @@ pub fn schematic_listing(
   schematics schematics: List(Int),
 ) -> Listed {
   typed_listing(id:, type_id: schematic_checklist_type, objects: schematics)
+}
+
+/// The same, a type 1 achievement of this value whose objectId is this creature (a Creature2 row),
+/// with no slot: the client holds a counter's kills in word A and needs `value` of them.
+pub fn counter_listing(
+  id id: Int,
+  creature creature: Int,
+  value value: Int,
+) -> Listed {
+  Listed(
+    ..typed_listing(id:, type_id: kill_counter_type, objects: []),
+    value:,
+    object_id: creature,
+  )
 }
 
 /// Runs the body on the fixture's tables with these achievements added, built on the body's
@@ -240,6 +263,7 @@ pub fn listed_rows(
               #("achievementTypeId", Integer(one.achievement_type_id)),
               #("flags", Integer(one.flags)),
               #("value", Integer(one.value)),
+              #("objectId", Integer(one.object_id)),
               #("prerequisiteId", Integer(one.prerequisite_id)),
               #("prerequisiteIdServer", Integer(one.prerequisite_id_server)),
             ],
@@ -377,6 +401,22 @@ pub fn entry_values(
 /// * 10,000.
 pub const now_filetime = 133_444_736_000_000_000
 
+/// What a batch of events that name these subjects earns a character that holds these entries, at
+/// the moment of the test (`now_filetime`).
+pub fn earn_by(
+  tables tables: table_store.Tables,
+  held held: List(HeldAchievement),
+  subjects subjects: List(achievement_earn.Subject),
+  asker asker: Asker,
+) -> achievement_earn.Earned {
+  achievement_earn.earned_by(tables:, held:, subjects:, asker:, now_filetime:)
+}
+
+/// The ids of the entries that changed.
+pub fn changed_ids(earned earned: achievement_earn.Earned) -> List(Int) {
+  ids(entries: earned.changes)
+}
+
 /// The asker of an Exile (faction 167) of the level, with an empty quest log.
 pub fn exile(level level: Int) -> Asker {
   asker(level:, faction: 167)
@@ -447,4 +487,13 @@ pub fn update_of(entries entries: List(HeldAchievement)) -> AchievementUpdate {
       )
     }),
   )
+}
+
+/// The rows of the client's Achievement table of this type, in id order.
+pub fn rows_of_type(
+  tables tables: table_store.Tables,
+  type_id type_id: Int,
+) -> List(achievement.Achievement) {
+  achievement.all(tables)
+  |> list.filter(fn(row) { row.achievement_type_id == type_id })
 }

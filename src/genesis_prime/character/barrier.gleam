@@ -34,7 +34,7 @@
 import genesis_prime/character/chat/chat
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/shared/unit/copy.{
-  type Kind, type Revisions, BarsKind, GearKind, ItemsKind, LevelKind,
+  type Kind, type Revisions, BarsKind, GearKind, ItemsKind, LevelKind, PathKind,
   QuestsKind,
 }
 import gleam/list
@@ -91,13 +91,17 @@ pub fn new(revisions revisions: Revisions) -> Barrier {
 }
 
 /// The next revision of `kind`, which the copy the character is about to send carries. A
-/// `LevelKind` revision also holds the character's frames until the unit applies it.
+/// `LevelKind` revision also holds the character's frames until the unit applies it. Only a
+/// `LevelKind` revision sets the level wait; a copy of any other kind holds the client's next
+/// frame only through the intent that waits on it (`intent_decided`), and a level wait set
+/// earlier still holds frames.
 pub fn sent(barrier barrier: Barrier, kind kind: Kind) -> #(Barrier, Int) {
   let revision = copy.revision_of(barrier.sent, kind) + 1
   let sent = copy.with_revision(barrier.sent, kind, revision)
   let level_wait = case kind {
     LevelKind -> Some(revision)
-    BarsKind | QuestsKind | ItemsKind | GearKind -> barrier.level_wait
+    BarsKind | QuestsKind | ItemsKind | GearKind | PathKind ->
+      barrier.level_wait
   }
   #(Barrier(..barrier, sent:, level_wait:), revision)
 }

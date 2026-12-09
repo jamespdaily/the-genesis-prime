@@ -334,18 +334,18 @@ fn rows() -> List(Row) {
     Row(
       0x03C1,
       bit_stream.must(remove_by_identity, friendship_remove_by_identity.encode),
-      character.Friendship(
-        asked: friendship.RemoveByIdentity(message: remove_by_identity),
-      ),
+      character.Friendship(asked: friendship.RemoveByIdentity(
+        message: remove_by_identity,
+      )),
       Refused,
       "0x03C1, the removal of the entry of the type 3 about character 1234 of realm 1",
     ),
     Row(
       0x03C2,
       bit_stream.must(remove_by_name, friendship_remove_by_name.encode),
-      character.Friendship(
-        asked: friendship.RemoveByName(message: remove_by_name),
-      ),
+      character.Friendship(asked: friendship.RemoveByName(
+        message: remove_by_name,
+      )),
       Refused,
       "0x03C2, the removal of the entry of the type 1 about the character Ab Cd",
     ),

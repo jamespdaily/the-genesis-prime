@@ -195,6 +195,7 @@ pub fn new(start start: UnitStart, derived derived: Derived) -> State {
       items: start.items,
       schematics: start.schematics,
       gear: start.gear,
+      path: start.path,
       answered: 0,
       revisions: start.revisions,
     ),

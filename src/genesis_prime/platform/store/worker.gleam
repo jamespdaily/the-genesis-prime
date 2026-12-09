@@ -1536,7 +1536,7 @@ fn change_path(
   let character_id = store.character_id_number(character_id)
   let session_epoch = store.session_epoch_number(session_epoch)
   let held_changed_at = option.unwrap(held_changed_at, or: -1)
-  case fee > 0 {
+  case store.path_change_paid(fee:) {
     True ->
       locked(pool:, account_id:, character_id:, statement: fn(connection) {
         sql.change_path_paid(
