@@ -29,6 +29,7 @@ import genesis_prime/data/world/start_place
 import genesis_prime/platform/socket/cipher.{type Cipher}
 import genesis_prime/platform/socket/encrypted_frame
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
+import genesis_prime/shared/creature/creature_unit
 import gleam/dict
 import gleam/erlang/process.{type Subject}
 import gleam/list
@@ -232,6 +233,22 @@ pub fn created_creature_of_faction(
       unit_id:,
       creature_id:,
       tail: UnitCreateTail(..beast.tail, faction_id:),
+    )
+  })
+}
+
+/// The 0x262 that creates a unit of the creature as `created_creature` does, tagged by the
+/// player of unit `tagger_unit_id` in its tail (`creature_unit.with_tagger`, the server's
+/// own frame for a viewer that arrives after the tag).
+pub fn created_creature_tagged(
+  unit_id unit_id: Int,
+  creature_id creature_id: Int,
+  tagger_unit_id tagger_unit_id: Int,
+) -> Frame {
+  created_changing(fn(beast) {
+    creature_unit.with_tagger(
+      unit: UnitCreateCreature(..beast, unit_id:, creature_id:),
+      tagger_unit_id:,
     )
   })
 }

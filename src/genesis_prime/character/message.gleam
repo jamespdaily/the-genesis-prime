@@ -99,6 +99,10 @@ pub type Message {
   Settle
   /// A development command's `!pathxp`: `amount` is added to the active path's total experience (genesis_prime/character/path_gain `add`), and the client is sent the new total.
   PathExperienceAdd(amount: Int)
+  /// A development command's `!title`: the character is granted the CharacterTitle `title_id`
+  /// (genesis_prime/character/title_grant `decide`), the store saves it, and the client is sent
+  /// the title as one owned title once the store has answered.
+  TitleGranted(title_id: Int)
   /// The unit `from` used the item `item_guid` and has already shown the cast and the item's
   /// new count (the prediction `ref` numbered, genesis_prime/unit/player/copies), against the unit's
   /// `facts`. The character spends the charge of the item it holds under that guid with the same rule

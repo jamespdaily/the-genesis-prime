@@ -1,16 +1,19 @@
 //// What the sitting bot's rule for the fight checks of the combat sitting
 //// (`bots/sitting_bot/fight_checks`) says of the strikes and signs a creature gives a
-//// standing Dominion bot: checks 7 and 13. Expected values come from the sitting list's
-//// text for each check (the 26-check list, comment 7537196600 on #1690), the client's
-//// Creature2, Faction2 and Faction2Relationship rows and the frames' schema; each test
-//// names the one it uses. The two windows (180 s and 10 s) are this tooling's marked
-//// guesses, and the sentences are its own wording.
+//// standing Dominion bot (checks 7 and 13) and of the tag another unit makes (check 14).
+//// Expected values come from the sitting list's text for each check (the 26-check list,
+//// comment 7537196600 on #1690), the client's Creature2, Faction2 and Faction2Relationship
+//// rows and the frames' schema; each test names the one it uses. The three windows (180 s,
+//// 10 s and 5 s) are this tooling's marked guesses, and the sentences are its own wording.
 
 import bots/game_client.{type FightEvent, InCombat, Targeted, Threatens}
 import bots/sitting_bot/cast_checks.{type Verdict, Fail, NotSeen, Pass}
+import bots/sitting_bot/cast_tracker
 import bots/sitting_bot/creature_book
 import bots/sitting_bot/effects.{type Effect}
-import bots/sitting_bot/fight_checks.{QuestGiverQuiet, StrikesStandingPlayer}
+import bots/sitting_bot/fight_checks.{
+  QuestGiverQuiet, StrikesStandingPlayer, StruckCreatureTagged,
+}
 import gleam/list
 import gleam/string
 import support/sitting_effect_support
@@ -35,6 +38,12 @@ const durek = 11_066
 
 const durek_faction = 171
 
+/// Grim of check 14: Creature2 36754, whose factionId is 171 (Faction2Relationship rows
+/// 685 and 771 pair 166 with it at level 0, Hostile).
+const grim = 36_754
+
+const grim_faction = 171
+
 /// The Ellevar Guard (Creature2 30280), a creature neither check names.
 const ellevar_guard = 30_280
 
@@ -55,27 +64,55 @@ const check_7_window_ms = 180_000
 
 const check_13_window_ms = 10_000
 
+/// Check 14's wait for a tag after a strike, as the rule marks it (a guess).
+const check_14_window_ms = 5000
+
+/// The time on the bot's clock at which the strikes of a scene go, unless the scene says
+/// another.
+const strike_at_ms = 3000
+
 /// A creature the bot is shown: its unit, its Creature2 id, the faction its 0x0262 gave
 /// it, and the time it was first shown.
 type Shown {
   Shown(unit_id: Int, creature_id: Int, faction_id: Int, first_ms: Int)
 }
 
+/// A tag the bot is told: the unit, the unit that made it and how it came.
+type Tagged {
+  Tagged(unit_id: Int, tagger_unit_id: Int, how: fight_checks.How)
+}
+
 /// What the bot has been told when a check is read: the bot's faction, whether it
-/// stands, the creatures shown, then the casts, then the fight events, each in order.
+/// stands, the creatures shown, then the casts (at `casts_at_ms` on the bot's clock), the
+/// tags and the fight events, each in order, and last the units that left the book and the
+/// creatures shown after.
 type Scene {
   Scene(
     bot_faction: Int,
     standing: Bool,
     shown: List(Shown),
     casts: List(Effect),
+    casts_at_ms: Int,
+    tags: List(Tagged),
     fights: List(FightEvent),
+    gone: List(Int),
+    shown_after: List(Shown),
   )
 }
 
 /// A standing Dominion bot that has been told nothing.
 fn nothing_told() -> Scene {
-  Scene(bot_faction: dominion, standing: True, shown: [], casts: [], fights: [])
+  Scene(
+    bot_faction: dominion,
+    standing: True,
+    shown: [],
+    casts: [],
+    casts_at_ms: strike_at_ms,
+    tags: [],
+    fights: [],
+    gone: [],
+    shown_after: [],
+  )
 }
 
 fn battlebot_shown() -> Shown {
@@ -92,6 +129,15 @@ fn durek_shown() -> Shown {
     unit_id: creature_unit_id,
     creature_id: durek,
     faction_id: durek_faction,
+    first_ms: shown_at_ms,
+  )
+}
+
+fn grim_shown() -> Shown {
+  Shown(
+    unit_id: creature_unit_id,
+    creature_id: grim,
+    faction_id: grim_faction,
     first_ms: shown_at_ms,
   )
 }
@@ -131,24 +177,49 @@ fn cast_went_on(cast_id cast_id: Int, unit_id unit_id: Int) -> Effect {
   ])
 }
 
-/// The creature book and the rule after the scene, as the sitting bot feeds them: each
-/// creature booked and sighted, then taken by the rule, then the casts, then the fight
-/// events.
-fn rule_after(scene scene: Scene) -> #(fight_checks.State, creature_book.Book) {
-  let book =
-    list.fold(scene.shown, creature_book.new(), fn(book, shown) {
-      let #(book, _added) =
-        creature_book.shown(
-          book:,
-          unit_id: shown.unit_id,
-          creature_id: shown.creature_id,
-        )
-      creature_book.sighted(
+/// The creature book after these creatures are shown, each booked and sighted at the time
+/// the scene gives it.
+fn booked(
+  book book: creature_book.Book,
+  shown shown: List(Shown),
+) -> creature_book.Book {
+  list.fold(shown, book, fn(book, shown) {
+    let #(book, _added) =
+      creature_book.shown(
         book:,
+        unit_id: shown.unit_id,
         creature_id: shown.creature_id,
-        at_ms: shown.first_ms,
       )
-    })
+    creature_book.sighted(
+      book:,
+      creature_id: shown.creature_id,
+      at_ms: shown.first_ms,
+    )
+  })
+}
+
+/// The rule and the tracker after a cast effect, as the sitting bot feeds them: the
+/// tracker takes it first, then the rule reads it with the tracker as it is after it.
+fn cast_taken(
+  state state: fight_checks.State,
+  tracker tracker: cast_tracker.Tracker,
+  effect effect: Effect,
+  creatures creatures: creature_book.Book,
+  at_ms at_ms: Int,
+) -> #(fight_checks.State, cast_tracker.Tracker) {
+  let tracker = cast_tracker.took(tracker:, effect:, creatures:)
+  #(
+    fight_checks.took_cast(state:, effect:, tracker:, creatures:, at_ms:),
+    tracker,
+  )
+}
+
+/// The creature book and the rule after the scene, as the sitting bot feeds them: each
+/// creature booked and sighted, then taken by the rule, then the casts, the tags and the
+/// fight events; the book returned is the one after the units left it and the creatures
+/// shown after.
+fn rule_after(scene scene: Scene) -> #(fight_checks.State, creature_book.Book) {
+  let book = booked(book: creature_book.new(), shown: scene.shown)
   let state =
     fight_checks.new(
       own_unit_id: bot_unit_id,
@@ -163,15 +234,36 @@ fn rule_after(scene scene: Scene) -> #(fight_checks.State, creature_book.Book) {
         faction_id: shown.faction_id,
       )
     })
+  let #(state, _tracker) =
+    list.fold(scene.casts, #(state, cast_tracker.new()), fn(taken, effect) {
+      let #(state, tracker) = taken
+      cast_taken(
+        state:,
+        tracker:,
+        effect:,
+        creatures: book,
+        at_ms: scene.casts_at_ms,
+      )
+    })
   let state =
-    list.fold(scene.casts, state, fn(state, effect) {
-      fight_checks.took_cast(state:, effect:, creatures: book)
+    list.fold(scene.tags, state, fn(state, tag) {
+      fight_checks.took_tag(
+        state:,
+        unit_id: tag.unit_id,
+        tagger_unit_id: tag.tagger_unit_id,
+        how: tag.how,
+        creatures: book,
+      )
     })
   let state =
     list.fold(scene.fights, state, fn(state, event) {
       fight_checks.took_fight(state:, event:, creatures: book)
     })
-  #(state, book)
+  let book =
+    list.fold(scene.gone, book, fn(book, unit_id) {
+      creature_book.gone(book:, unit_id:)
+    })
+  #(state, booked(book:, shown: scene.shown_after))
 }
 
 /// What the check says at `now_ms` after the scene: its verdict and its line.
@@ -335,17 +427,21 @@ pub fn a_battlebot_that_strikes_the_standing_dominion_bot_passes_check_7_and_one
     )
     == Fail
     as "a Battlebot that has not struck in 180 s fails"
-  let state =
-    fight_checks.took_cast(
+  let #(state, tracker) =
+    cast_taken(
       state:,
+      tracker: cast_tracker.new(),
       effect: cast_started(cast_id: 1, caster_unit_id: creature_unit_id),
       creatures:,
+      at_ms: at_200_s,
     )
-  let state =
-    fight_checks.took_cast(
+  let #(state, _tracker) =
+    cast_taken(
       state:,
+      tracker:,
       effect: cast_went_on(cast_id: 1, unit_id: bot_unit_id),
       creatures:,
+      at_ms: at_200_s,
     )
   assert fight_checks.verdict(
       state:,
@@ -543,4 +639,275 @@ pub fn a_quest_giver_that_stays_quiet_for_10_s_in_sight_passes_check_13_and_one_
     )
     == Fail
     as "a sign after a PASS was read fails the check"
+}
+
+/// The cast by which the unit strikes Grim's unit, as the rule is told it: its start, then
+/// its go with a row on Grim.
+fn strikes_grim(caster_unit_id caster_unit_id: Int) -> List(Effect) {
+  [
+    cast_started(cast_id: 1, caster_unit_id:),
+    cast_went_on(cast_id: 1, unit_id: creature_unit_id),
+  ]
+}
+
+pub fn a_tag_another_unit_made_reaches_the_bot_live_or_on_arrival_and_a_strike_on_grim_with_no_tag_in_5_s_fails_check_14_test() -> Nil {
+  use <- owned_test.run(5000)
+  let unstruck = Scene(..nothing_told(), shown: [grim_shown()])
+  let struck =
+    Scene(..unstruck, casts: strikes_grim(caster_unit_id: other_unit_id))
+  let tagged = fn(how) {
+    Scene(..unstruck, tags: [
+      Tagged(unit_id: creature_unit_id, tagger_unit_id: other_unit_id, how:),
+    ])
+  }
+  let live_tag =
+    Tagged(
+      unit_id: creature_unit_id,
+      tagger_unit_id: other_unit_id,
+      how: fight_checks.Live,
+    )
+  let cleared =
+    Tagged(unit_id: creature_unit_id, tagger_unit_id: 0, how: fight_checks.Live)
+  let after_strike = fn(ms) { strike_at_ms + ms }
+  let guard_unit_as_guard = Shown(..guard_shown(), unit_id: creature_unit_id)
+  let grim_under_the_second_unit =
+    Shown(..grim_shown(), unit_id: second_creature_unit_id)
+  // Sitting list, check 14: "a creature a player struck first is tagged for other
+  // players". The client sets a unit's tagger from a 0x093E or the tail of its 0x0262
+  // (SetUnitTagger 0x14045bcd0), ignores a 0x093E for an unknown unit or for the player's
+  // own unit (HandleWorldMessage, case 0x1403ed98f), and clears the tag when both ids are
+  // 0 (schema.toml 0x093E). The check reads a tag another unit made, so a tag by the bot's
+  // own unit is no case (the tool's choice). The list gives no time between the strike
+  // and the tag; the 5 s, counted from the go the bot saw, is the tool's guess.
+  assert_rows(StruckCreatureTagged, [
+    #(
+      "a live tag by another unit",
+      tagged(fight_checks.Live),
+      shown_at_ms + 1000,
+      Pass,
+      "Grim (unit 8193) was tagged by unit 16385: the server sent the tag live, and whether the nameplate shows grey is left to the person.",
+    ),
+    #(
+      "a tag in the tail of Grim's 0x0262 that names another unit",
+      tagged(fight_checks.OnArrival),
+      shown_at_ms + 1000,
+      Pass,
+      "the server sent the tag on arrival",
+    ),
+    #(
+      "a tag made by the bot's own unit",
+      Scene(..unstruck, tags: [
+        Tagged(
+          unit_id: creature_unit_id,
+          tagger_unit_id: bot_unit_id,
+          how: fight_checks.Live,
+        ),
+      ]),
+      shown_at_ms + 1000,
+      NotSeen,
+      "the bot read no strike on it by another unit",
+    ),
+    #(
+      "a tag for the bot's own unit, which the client ignores",
+      Scene(..unstruck, tags: [
+        Tagged(
+          unit_id: bot_unit_id,
+          tagger_unit_id: other_unit_id,
+          how: fight_checks.Live,
+        ),
+      ]),
+      shown_at_ms + 1000,
+      NotSeen,
+      "the bot read no strike on it by another unit",
+    ),
+    #(
+      "both ids 0 after a tag keeps the PASS",
+      Scene(..unstruck, tags: [live_tag, cleared]),
+      shown_at_ms + 1000,
+      Pass,
+      "was tagged by unit 16385",
+    ),
+    #(
+      "both ids 0 alone",
+      Scene(..unstruck, tags: [cleared]),
+      shown_at_ms + 1000,
+      NotSeen,
+      "the bot read no strike on it by another unit",
+    ),
+    #(
+      "a strike by another unit and 4.9 s with no tag",
+      struck,
+      after_strike(check_14_window_ms - 100),
+      NotSeen,
+      "Grim (unit 8193) was struck by unit 16385 with Spell4 2764 4 s before this report, of the 5 s the check waits for a tag.",
+    ),
+    #(
+      "a strike by another unit and 5 s with no tag",
+      struck,
+      after_strike(check_14_window_ms),
+      Fail,
+      "was struck by unit 16385 with Spell4 2764 5 s before this report and no tag arrived",
+    ),
+    #(
+      "a FAIL names the strikes the server does not tag: a kill, a deflected or refused one, one told after its striker died or by a unit that does not see Grim, and one made while Grim walks home",
+      struck,
+      after_strike(check_14_window_ms),
+      Fail,
+      "the server tags nobody for a first strike that kills Grim (a gap of the server) or for one that is deflected, refused, told after its striker died, told by a unit that does not see Grim, or made while it walks home, so a FAIL after one of those is judged by eye.",
+    ),
+    #(
+      "a tag at 4.9 s after a strike",
+      Scene(..struck, tags: [live_tag]),
+      after_strike(check_14_window_ms - 100),
+      Pass,
+      "was tagged by unit 16385",
+    ),
+    #(
+      "a tag at 6 s after a strike",
+      Scene(..struck, tags: [live_tag]),
+      after_strike(6000),
+      Pass,
+      "was tagged by unit 16385",
+    ),
+    #(
+      "a strike by the bot's own unit",
+      Scene(..unstruck, casts: strikes_grim(caster_unit_id: bot_unit_id)),
+      after_strike(check_14_window_ms),
+      NotSeen,
+      "the bot read no strike on it by another unit",
+    ),
+    #(
+      "a strike by a unit the book holds as another creature",
+      Scene(
+        ..unstruck,
+        shown: [grim_shown(), guard_shown()],
+        casts: strikes_grim(caster_unit_id: second_creature_unit_id),
+      ),
+      after_strike(check_14_window_ms),
+      NotSeen,
+      "the bot read no strike on it by another unit",
+    ),
+    #(
+      "a go with no row on Grim",
+      Scene(..unstruck, casts: [
+        cast_started(cast_id: 1, caster_unit_id: other_unit_id),
+        cast_went_on(cast_id: 1, unit_id: bot_unit_id),
+      ]),
+      after_strike(check_14_window_ms),
+      NotSeen,
+      "the bot read no strike on it by another unit",
+    ),
+    #(
+      "a go of a cast the tracker never took the start of",
+      Scene(..unstruck, casts: [
+        cast_went_on(cast_id: 9, unit_id: creature_unit_id),
+      ]),
+      after_strike(check_14_window_ms),
+      NotSeen,
+      "the bot read no strike on it by another unit",
+    ),
+    #(
+      "a tag naming a unit the book holds as another creature",
+      Scene(..unstruck, shown: [grim_shown(), guard_shown()], tags: [
+        Tagged(
+          unit_id: second_creature_unit_id,
+          tagger_unit_id: other_unit_id,
+          how: fight_checks.Live,
+        ),
+      ]),
+      shown_at_ms + 1000,
+      NotSeen,
+      "the bot read no strike on it by another unit",
+    ),
+    #(
+      "a 0x0262 of another creature under the unit id a tag names",
+      Scene(..tagged(fight_checks.OnArrival), shown: [
+        guard_unit_as_guard,
+        grim_under_the_second_unit,
+      ]),
+      shown_at_ms + 1000,
+      NotSeen,
+      "the bot read no strike on it by another unit",
+    ),
+    #(
+      "Grim's unit gone from the book with no tag",
+      Scene(..struck, gone: [creature_unit_id]),
+      after_strike(check_14_window_ms),
+      NotSeen,
+      "but the book does not hold unit 8193 as Grim at this report, so no tag was judged.",
+    ),
+    #(
+      "Grim's unit held as another creature with no tag",
+      Scene(..struck, gone: [creature_unit_id], shown_after: [
+        guard_unit_as_guard,
+      ]),
+      after_strike(check_14_window_ms),
+      NotSeen,
+      "but the book does not hold unit 8193 as Grim at this report, so no tag was judged.",
+    ),
+    #(
+      "a bot that walks, with a live tag by another unit",
+      Scene(..tagged(fight_checks.Live), standing: False),
+      shown_at_ms + 1000,
+      Pass,
+      "was tagged by unit 16385",
+    ),
+    #(
+      "an Exile bot, with a live tag by another unit",
+      Scene(..tagged(fight_checks.Live), bot_faction: exile),
+      shown_at_ms + 1000,
+      Pass,
+      "was tagged by unit 16385",
+    ),
+    #(
+      "Grim shown 5 s with no strike",
+      unstruck,
+      shown_at_ms + check_14_window_ms,
+      NotSeen,
+      "Grim (Creature2 36754) was first shown 5 s before this report, and the bot read no strike on it by another unit.",
+    ),
+    #(
+      "a fight state alone",
+      Scene(..unstruck, fights: [
+        InCombat(unit_id: creature_unit_id, in_combat: True),
+      ]),
+      shown_at_ms + check_14_window_ms,
+      NotSeen,
+      "the bot read no strike on it by another unit",
+    ),
+    #(
+      "Creature2 36754 not shown",
+      nothing_told(),
+      shown_at_ms + 1_000_000,
+      NotSeen,
+      "Grim (Creature2 36754) was not in sight.",
+    ),
+  ])
+  // A tag told after the verdict was read as FAIL turns it to PASS: a tag is read
+  // whenever it comes, and the clock only closes the wait.
+  let #(state, creatures) = rule_after(scene: struck)
+  assert fight_checks.verdict(
+      state:,
+      creatures:,
+      now_ms: after_strike(check_14_window_ms),
+      check: StruckCreatureTagged,
+    )
+    == Fail
+    as "a strike with no tag in 5 s fails"
+  let state =
+    fight_checks.took_tag(
+      state:,
+      unit_id: creature_unit_id,
+      tagger_unit_id: other_unit_id,
+      how: fight_checks.Live,
+      creatures:,
+    )
+  assert fight_checks.verdict(
+      state:,
+      creatures:,
+      now_ms: after_strike(6000),
+      check: StruckCreatureTagged,
+    )
+    == Pass
+    as "a tag after a FAIL was read passes the check"
 }

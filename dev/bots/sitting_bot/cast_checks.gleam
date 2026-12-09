@@ -3,9 +3,9 @@
 //// an Exile guard) and 23 (from a Grimvault guard).
 ////
 //// ```
-//// 0x07FF started ─▶ took ─▶ findings ─▶ lines (one per check, at the end)
-//// 0x07F4 went    ─▶ took                          ▲
-//// creature book (first sighting) ─────────────────┘
+//// 0x07FF started ─▶ cast tracker ─▶ took ─▶ findings ─▶ lines (one per check, at the end)
+//// 0x07F4 went    ─▶ cast tracker ─▶ took                          ▲
+//// creature book (first sighting) ─────────────────────────────────┘
 //// ```
 ////
 //// - **The creatures and spells are the sitting list's** (the 26-check list, comment
@@ -31,18 +31,19 @@
 //// - **A check passes when each creature it names has a case that passed and none
 ////   failed**: the list says "each strikes" and "they strike". A check that saw no
 ////   case, or only some, says NOT SEEN and never PASS.
-//// - A cast is judged by the creature the book holds for its caster when it starts, so
-////   a creature the bot was never shown decides nothing.
+//// - A cast is judged by the creature the book held for its caster when it started (the
+////   cast tracker saves it), so a creature the bot was never shown decides nothing, and
+////   a person's cast never reaches a check.
 //// - A creature a check names that showed no case reads as in sight when the book has
 ////   a first sighting for its Creature2 id, and as not in sight when it has none.
 
 import bots/sitting_bot/ability.{type SpellName, Blank, Missing, Named}
+import bots/sitting_bot/cast_tracker
 import bots/sitting_bot/creature_book
 import bots/sitting_bot/effects.{type Effect, type Row}
 import genesis_prime/data/message/damage_type
 import genesis_prime/shared/creature/creature_attack_guess.{Claws, Rifle}
 import gleam/bool
-import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -83,12 +84,12 @@ pub opaque type State {
   State(
     own_unit_id: Int,
     name_of: fn(Int) -> SpellName,
-    casts: Dict(Int, Cast),
     findings: List(Finding),
   )
 }
 
-/// A cast of a creature a check names, as its 0x07FF gave it, kept until its 0x07FE.
+/// A cast of a creature a check names, as the cast tracker holds it, with the creature a
+/// check names that cast it.
 type Cast {
   Cast(creature: Watched, caster_unit_id: Int, spell4_id: Int)
 }
@@ -117,7 +118,7 @@ pub fn new(
   own_unit_id own_unit_id: Int,
   name_of name_of: fn(Int) -> SpellName,
 ) -> State {
-  State(own_unit_id:, name_of:, casts: dict.new(), findings: [])
+  State(own_unit_id:, name_of:, findings: [])
 }
 
 /// The checks, in the order the sitting list numbers them.
@@ -160,19 +161,19 @@ fn check_16_spell(
   }
 }
 
-/// The state after an effect the bot is told, judging the cases it completes.
+/// The state after an effect the bot is told, judging the cases it completes. The cast
+/// tracker has taken the effect already.
 pub fn took(
   state state: State,
   effect effect: Effect,
-  creatures creatures: creature_book.Book,
+  tracker tracker: cast_tracker.Tracker,
 ) -> State {
   case effect {
-    effects.CastStarted(cast_id:, spell4_id:, caster_unit_id:, ..) ->
-      started(state:, creatures:, cast_id:, spell4_id:, caster_unit_id:)
-    effects.CastWent(cast_id:, rows:, ..) -> went(state:, cast_id:, rows:)
-    effects.CastFinished(cast_id:, ..) ->
-      State(..state, casts: dict.delete(state.casts, cast_id))
-    effects.PressRefused(..)
+    effects.CastStarted(cast_id:, ..) -> started(state:, tracker:, cast_id:)
+    effects.CastWent(cast_id:, rows:, ..) ->
+      went(state:, tracker:, cast_id:, rows:)
+    effects.CastFinished(..)
+    | effects.PressRefused(..)
     | effects.PressConfirmed(..)
     | effects.CastTicked(..)
     | effects.TargetsRemoved(..)
@@ -182,34 +183,41 @@ pub fn took(
   }
 }
 
-/// A cast that starts: kept when a creature a check names casts it, and judged at once
-/// by check 16.
+/// The cast the tracker holds under this cast id, when a creature a check names cast it.
+fn watched_cast(
+  tracker tracker: cast_tracker.Tracker,
+  cast_id cast_id: Int,
+) -> Result(Cast, Nil) {
+  use kept <- result.try(cast_tracker.cast_of(tracker:, cast_id:))
+  use creature_id <- result.try(option.to_result(kept.creature_id, Nil))
+  use creature <- result.map(
+    list.find(watched(), fn(named) { named.creature_id == creature_id }),
+  )
+  Cast(
+    creature:,
+    caster_unit_id: kept.caster_unit_id,
+    spell4_id: kept.spell4_id,
+  )
+}
+
+/// A cast that starts: judged at once by check 16 when a creature that check names casts
+/// it.
 fn started(
   state state: State,
-  creatures creatures: creature_book.Book,
+  tracker tracker: cast_tracker.Tracker,
   cast_id cast_id: Int,
-  spell4_id spell4_id: Int,
-  caster_unit_id caster_unit_id: Int,
 ) -> State {
-  let creature =
-    creature_book.creature_of(book: creatures, unit_id: caster_unit_id)
-    |> result.try(fn(creature_id) {
-      list.find(watched(), fn(named) { named.creature_id == creature_id })
-    })
-  case creature {
+  case watched_cast(tracker:, cast_id:) {
     Error(Nil) -> state
-    Ok(creature) -> {
-      let cast = Cast(creature:, caster_unit_id:, spell4_id:)
-      let kept = State(..state, casts: dict.insert(state.casts, cast_id, cast))
-      case creature.check {
+    Ok(cast) ->
+      case cast.creature.check {
         PunchingAndTheRifle ->
-          case check_16_spell(creature.creature_id, spell4_id) {
-            Some(verdict) -> add(kept, started_finding(cast:, verdict:))
-            None -> kept
+          case check_16_spell(cast.creature.creature_id, cast.spell4_id) {
+            Some(verdict) -> add(state, started_finding(cast:, verdict:))
+            None -> state
           }
-        GuardDamage | ExileGuardDamage | GrimvaultGuardDamage -> kept
+        GuardDamage | ExileGuardDamage | GrimvaultGuardDamage -> state
       }
-    }
   }
 }
 
@@ -235,10 +243,11 @@ fn started_finding(cast cast: Cast, verdict verdict: Verdict) -> Finding {
 /// cast it and a row of it is on the bot's unit.
 fn went(
   state state: State,
+  tracker tracker: cast_tracker.Tracker,
   cast_id cast_id: Int,
   rows rows: List(#(Int, List(Row))),
 ) -> State {
-  case hit_finding(state:, cast_id:, rows:) {
+  case hit_finding(state:, tracker:, cast_id:, rows:) {
     Ok(finding) -> add(state, finding)
     Error(Nil) -> state
   }
@@ -246,10 +255,11 @@ fn went(
 
 fn hit_finding(
   state state: State,
+  tracker tracker: cast_tracker.Tracker,
   cast_id cast_id: Int,
   rows rows: List(#(Int, List(Row))),
 ) -> Result(Finding, Nil) {
-  use cast <- result.try(dict.get(state.casts, cast_id))
+  use cast <- result.try(watched_cast(tracker:, cast_id:))
   use <- bool.guard(cast.creature.check == PunchingAndTheRifle, Error(Nil))
   let on_the_bot = list.filter(rows, fn(pair) { pair.0 == state.own_unit_id })
   use <- bool.guard(list.is_empty(on_the_bot), Error(Nil))

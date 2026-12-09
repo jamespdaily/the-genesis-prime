@@ -1,22 +1,25 @@
 //// What a sitting bot says of the checks of the combat sitting that read a creature's
-//// first strike and a quiet quest giver: 7 (it strikes a player who stands still) and 13
-//// (a quest giver that used to attack).
+//// first strike, a quiet quest giver and a tag: 7 (it strikes a player who stands still),
+//// 13 (a quest giver that used to attack) and 14 (a creature a player struck first is
+//// tagged for other players).
 ////
 //// ```
-//// 0x0262 creature ─▶ took_creature ─┐ (the faction it was shown with)
-//// 0x07FF started  ─▶ took_cast     ─┤
-//// 0x07F4 went     ─▶ took_cast     ─┼─▶ lines (one per check, at the end)
-//// 0x0908 / 0x090A ─▶ took_fight    ─┤        ▲
-//// creature book (first sighting) ───┘        │ the bot's clock
+//// 0x0262 creature ─▶ took_creature (its faction) ──────────┐
+//// 0x0262 tail, 0x093E ─▶ took_tag ─────────────────────────┤
+//// 0x07FF, 0x07F4 ─▶ cast tracker ─▶ took_cast ─────────────┼─▶ lines (one per check, at the end)
+//// 0x0908 / 0x090A ─▶ took_fight ───────────────────────────┤        ▲
+//// creature book (first sighting) ──────────────────────────┘        │ the bot's clock
 //// ```
 ////
 //// - **The creatures are the sitting list's** (the 26-check list, comment 7537196600 on
-////   #1690): check 7 names the Megatech Battlebot (Creature2 24099, factionId 234) and
-////   check 13 Commander Durek (Creature2 11066, factionId 171).
-//// - **Both checks judge a standing Dominion bot** (`faction_level.dominion_faction`):
+////   #1690): check 7 names the Megatech Battlebot (Creature2 24099, factionId 234),
+////   check 13 Commander Durek (Creature2 11066, factionId 171) and check 14 Grim
+////   (Creature2 36754, factionId 171).
+//// - **Checks 7 and 13 judge a standing Dominion bot** (`faction_level.dominion_faction`):
 ////   Creature2 24099 is Neutral to Dominion in the Faction2Relationship walk, and Durek
 ////   is Hostile to it (row 685, level 0), so for an Exile bot or one that walks the
-////   list's case is not the bot's, and both checks say NOT SEEN with the reason.
+////   list's case is not the bot's, and both checks say NOT SEEN with the reason. Check
+////   14 judges any bot: the tag the client reads is the same for each.
 //// - **A strike or a sign is read whenever it comes, and the clock only closes a
 ////   wait.** Check 7 passes when a cast of a unit the book holds as the Battlebot goes
 ////   with a target entry for the bot, whatever rows the entry holds (a hit, a miss, a
@@ -28,6 +31,23 @@
 ////   threat of 0 removes the entry, schema.toml 0x0908 and 0x090A), or a cast of his
 ////   that goes with a target entry for the bot (whatever rows it holds, as for check 7);
 ////   it passes once the book first sighted Durek 10 s before the report, with none.
+//// - **Check 14 passes at the first tag by another unit on a unit the book holds as
+////   Grim**, in a 0x093E (live) or in the tail of the 0x0262 that showed Grim (on
+////   arrival); the client reads either with `SetUnitTagger` (0x14045bcd0). It ignores a
+////   0x093E for an unknown unit or for the player's own unit, and a tag with both ids 0
+////   clears the tag, so a both-0 tag decides nothing. The check reads a tag another unit
+////   made, so a tag by the bot's own unit decides nothing either (this tooling's choice,
+////   not the client's). The server always sends group id 0, so a tag with a group and no
+////   tagger decides nothing. PASS says that the server sent the tag, never that the
+////   nameplate is grey.
+//// - **Check 14 fails when the first strike on Grim by another unit was read 5 s
+////   before the report with no tag.** A strike is a go (0x07F4) of a cast with a row on
+////   a unit the book holds as Grim, by a unit the book did not hold as a creature when
+////   the cast started and that is not the bot. A tag is read whenever it comes, so one
+////   after the FAIL turns it to PASS. A strike on a unit the book no longer holds as
+////   Grim says NOT SEEN. The 5 s is this tooling's marked guess: the list gives no time
+////   between the strike and the tag. The server tags only a strike that leaves Grim
+////   fighting, so a first strike that kills Grim tags nobody, and the FAIL line says so.
 //// - **A window counts from the first time the book sighted the Creature2 id**, anywhere
 ////   in the server's sight range, and the bot's distance from the creature is not
 ////   measured: a creature that stays far from the bot, or that has left, still counts
@@ -44,6 +64,7 @@
 
 import bots/game_client.{type FightEvent}
 import bots/sitting_bot/cast_checks.{type Verdict, Fail, NotSeen, Pass}
+import bots/sitting_bot/cast_tracker
 import bots/sitting_bot/creature_book
 import bots/sitting_bot/effects.{type Effect}
 import genesis_prime/shared/unit/faction_level
@@ -58,6 +79,14 @@ import gleam/result
 pub type Check {
   StrikesStandingPlayer
   QuestGiverQuiet
+  StruckCreatureTagged
+}
+
+/// How a tag reached the bot: a 0x093E when it was made, or the tail of the 0x0262 that
+/// showed the creature after it was made.
+pub type How {
+  Live
+  OnArrival
 }
 
 /// How a unit that the book holds as Durek shows it is after the bot.
@@ -67,23 +96,31 @@ type Sign {
   Hitting(unit_id: Int, spell4_id: Int)
 }
 
-/// A cast of a creature a check names, as its 0x07FF gave it, kept until its 0x07FE.
-type Cast {
-  Cast(creature_id: Int, caster_unit_id: Int, spell4_id: Int)
+/// The first strike on a unit the book holds as Grim by a unit that is not the bot or a
+/// creature: the unit struck, its caster and spell, and the bot's clock at its go.
+type Strike {
+  Strike(unit_id: Int, caster_unit_id: Int, spell4_id: Int, at_ms: Int)
+}
+
+/// The first tag the bot is told for a unit the book holds as Grim, by a unit other than
+/// the bot, and how it came.
+type Tag {
+  Tag(unit_id: Int, tagger_unit_id: Int, how: How)
 }
 
 /// What the rule has read: the bot's own, the faction each creature a check names was
-/// first shown with, the casts of those creatures that are under way, the first strike
-/// of the Battlebot on the bot and the first sign of Durek.
+/// first shown with, the first strike of the Battlebot on the bot, the first sign of
+/// Durek, and Grim's first strike by another unit and first tag.
 pub opaque type State {
   State(
     own_unit_id: Int,
     own_faction_id: Int,
     standing: Bool,
     factions: Dict(Int, Int),
-    casts: Dict(Int, Cast),
-    strike: Option(Cast),
+    strike: Option(cast_tracker.Cast),
     sign: Option(Sign),
+    struck: Option(Strike),
+    tag: Option(Tag),
   )
 }
 
@@ -101,6 +138,13 @@ const check_7_window_ms = 180_000
 /// shown: the sitting list gives no time for its PASS (a marked guess).
 const check_13_window_ms = 10_000
 
+/// Grim of check 14 (Creature2 36754, factionId 171).
+const grim = 36_754
+
+/// How long check 14 waits for a tag after the first strike on Grim, in milliseconds from
+/// the go the bot read: the sitting list gives no time between them (a marked guess).
+const check_14_window_ms = 5000
+
 /// A rule that has read nothing, for the bot with this unit id and faction, that
 /// stands or walks.
 pub fn new(
@@ -113,15 +157,16 @@ pub fn new(
     own_faction_id:,
     standing:,
     factions: dict.new(),
-    casts: dict.new(),
     strike: None,
     sign: None,
+    struck: None,
+    tag: None,
   )
 }
 
 /// The checks, in the order the sitting list numbers them.
 pub fn all() -> List(Check) {
-  [StrikesStandingPlayer, QuestGiverQuiet]
+  [StrikesStandingPlayer, QuestGiverQuiet, StruckCreatureTagged]
 }
 
 /// Whether a check names the creature.
@@ -132,6 +177,7 @@ fn is_named(creature_id: Int) -> Bool {
 /// The name the sitting list gives a creature a check names.
 fn name_of(creature_id: Int) -> String {
   use <- bool.guard(creature_id == battlebot, "Megatech Battlebot")
+  use <- bool.guard(creature_id == grim, "Grim")
   "Commander Durek"
 }
 
@@ -147,21 +193,24 @@ pub fn took_creature(
   State(..state, factions: dict.insert(state.factions, creature_id, faction_id))
 }
 
-/// The state after a cast effect the bot is told: a cast a creature a check names starts
-/// and is kept, and its go with a row on the bot is a strike of the Battlebot or a sign
-/// of Durek.
+/// The state after a cast effect the bot is told, which the cast tracker has taken
+/// already: a go with a row on the bot of a cast of a creature a check names is a strike
+/// of the Battlebot or a sign of Durek, and a go of a cast by a person with a row on a
+/// unit the book holds as Grim is a strike on Grim, `at_ms` after the sitting began.
 pub fn took_cast(
   state state: State,
   effect effect: Effect,
+  tracker tracker: cast_tracker.Tracker,
   creatures creatures: creature_book.Book,
+  at_ms at_ms: Int,
 ) -> State {
   case effect {
-    effects.CastStarted(cast_id:, spell4_id:, caster_unit_id:, ..) ->
-      started(state:, creatures:, cast_id:, spell4_id:, caster_unit_id:)
-    effects.CastWent(cast_id:, rows:, ..) -> went(state:, cast_id:, rows:)
-    effects.CastFinished(cast_id:, ..) ->
-      State(..state, casts: dict.delete(state.casts, cast_id))
-    effects.PressRefused(..)
+    effects.CastWent(cast_id:, rows:, ..) ->
+      went(state:, tracker:, cast_id:, rows:)
+      |> struck_grim(tracker:, creatures:, cast_id:, rows:, at_ms:)
+    effects.CastStarted(..)
+    | effects.CastFinished(..)
+    | effects.PressRefused(..)
     | effects.PressConfirmed(..)
     | effects.CastTicked(..)
     | effects.TargetsRemoved(..)
@@ -171,52 +220,77 @@ pub fn took_cast(
   }
 }
 
-/// A cast that starts: kept when a unit the book holds as a creature a check names casts it.
-fn started(
+/// The state after a tag the bot is told for a unit, by a 0x093E (`Live`) or the tail of
+/// the 0x0262 that showed it (`OnArrival`): the first tag by another unit on a unit the
+/// book holds as Grim is kept. A tag with both ids 0 clears the client's tag, and the
+/// check reads a tag another unit made, so neither it nor a tag by the bot's own unit
+/// decides anything.
+pub fn took_tag(
   state state: State,
+  unit_id unit_id: Int,
+  tagger_unit_id tagger_unit_id: Int,
+  how how: How,
+  creatures creatures: creature_book.Book,
+) -> State {
+  let by_another = tagger_unit_id != 0 && tagger_unit_id != state.own_unit_id
+  let on_grim = creature_book.creature_of(book: creatures, unit_id:) == Ok(grim)
+  use <- bool.guard(!by_another || !on_grim, state)
+  State(
+    ..state,
+    tag: option.or(state.tag, Some(Tag(unit_id:, tagger_unit_id:, how:))),
+  )
+}
+
+/// A go of a cast by a unit that is neither the bot nor a unit the book held as a creature
+/// when it started, with a row on a unit the book holds as Grim: the first strike on Grim.
+fn struck_grim(
+  state state: State,
+  tracker tracker: cast_tracker.Tracker,
   creatures creatures: creature_book.Book,
   cast_id cast_id: Int,
-  spell4_id spell4_id: Int,
-  caster_unit_id caster_unit_id: Int,
+  rows rows: List(#(Int, List(effects.Row))),
+  at_ms at_ms: Int,
 ) -> State {
-  let creature_id =
-    creature_book.creature_of(book: creatures, unit_id: caster_unit_id)
-    |> result.try(fn(creature_id) {
-      case is_named(creature_id) {
-        True -> Ok(creature_id)
-        False -> Error(Nil)
-      }
+  let on_grim =
+    list.find(rows, fn(pair) {
+      creature_book.creature_of(book: creatures, unit_id: pair.0) == Ok(grim)
     })
-  case creature_id {
-    Ok(creature_id) ->
+  case cast_tracker.cast_of(tracker:, cast_id:), on_grim {
+    Ok(cast_tracker.Cast(caster_unit_id:, creature_id: None, spell4_id:)),
+      Ok(#(unit_id, _))
+      if caster_unit_id != state.own_unit_id
+    ->
       State(
         ..state,
-        casts: dict.insert(
-          state.casts,
-          cast_id,
-          Cast(creature_id:, caster_unit_id:, spell4_id:),
+        struck: option.or(
+          state.struck,
+          Some(Strike(unit_id:, caster_unit_id:, spell4_id:, at_ms:)),
         ),
       )
-    Error(Nil) -> state
+    Ok(_), _ | Error(Nil), _ -> state
   }
 }
 
-/// A go of a cast the rule kept: with a target entry for the bot, whatever rows the entry
-/// holds, it is the first strike of the Battlebot, or the first sign of Durek.
+/// A go of a cast of a creature a check names: with a target entry for the bot, whatever
+/// rows the entry holds, it is the first strike of the Battlebot, or the first sign of
+/// Durek.
 fn went(
   state state: State,
+  tracker tracker: cast_tracker.Tracker,
   cast_id cast_id: Int,
   rows rows: List(#(Int, List(effects.Row))),
 ) -> State {
   let on_the_bot = list.any(rows, fn(pair) { pair.0 == state.own_unit_id })
-  case dict.get(state.casts, cast_id) {
+  case cast_tracker.cast_of(tracker:, cast_id:) {
     Ok(cast) if on_the_bot ->
-      case cast.creature_id == battlebot {
-        True -> State(..state, strike: option.or(state.strike, Some(cast)))
-        False -> {
+      case cast.creature_id {
+        Some(creature_id) if creature_id == battlebot ->
+          State(..state, strike: option.or(state.strike, Some(cast)))
+        Some(creature_id) if creature_id == durek -> {
           let hit = Hitting(cast.caster_unit_id, cast.spell4_id)
           State(..state, sign: option.or(state.sign, Some(hit)))
         }
+        Some(_) | None -> state
       }
     Ok(_) | Error(Nil) -> state
   }
@@ -298,21 +372,34 @@ fn judged(
   now_ms now_ms: Int,
   check check: Check,
 ) -> #(Verdict, String) {
-  use <- bool.guard(!state.standing, #(
-    NotSeen,
-    "the bot walks, and the check needs one that stands still, so nothing was judged.",
-  ))
-  use <- bool.guard(state.own_faction_id != faction_level.dominion_faction, #(
-    NotSeen,
-    "the bot is faction "
-      <> int.to_string(state.own_faction_id)
-      <> ", and the check needs a Dominion bot (faction "
-      <> int.to_string(faction_level.dominion_faction)
-      <> "), so nothing was judged.",
-  ))
-  case check {
-    StrikesStandingPlayer -> strike_judged(state:, creatures:, now_ms:)
-    QuestGiverQuiet -> quiet_judged(state:, creatures:, now_ms:)
+  case check, not_the_bots_case(state:) {
+    StruckCreatureTagged, _ -> tag_judged(state:, creatures:, now_ms:)
+    StrikesStandingPlayer, Some(why) | QuestGiverQuiet, Some(why) -> #(
+      NotSeen,
+      why,
+    )
+    StrikesStandingPlayer, None -> strike_judged(state:, creatures:, now_ms:)
+    QuestGiverQuiet, None -> quiet_judged(state:, creatures:, now_ms:)
+  }
+}
+
+/// Why checks 7 and 13 judge nothing when the bot is not a standing Dominion bot, none
+/// when it is. Check 14 judges any bot, as the client's tag is the same for each.
+fn not_the_bots_case(state state: State) -> Option(String) {
+  case state.standing, state.own_faction_id == faction_level.dominion_faction {
+    False, _ ->
+      Some(
+        "the bot walks, and the check needs one that stands still, so nothing was judged.",
+      )
+    True, False ->
+      Some(
+        "the bot is faction "
+        <> int.to_string(state.own_faction_id)
+        <> ", and the check needs a Dominion bot (faction "
+        <> int.to_string(faction_level.dominion_faction)
+        <> "), so nothing was judged.",
+      )
+    True, True -> None
   }
 }
 
@@ -325,7 +412,7 @@ fn strike_judged(
 ) -> #(Verdict, String) {
   let named = named(creature_id: battlebot)
   case state.strike, shown_ms_ago(creatures:, creature_id: battlebot, now_ms:) {
-    Some(Cast(caster_unit_id:, spell4_id:, ..)), _ -> #(
+    Some(cast_tracker.Cast(caster_unit_id:, spell4_id:, ..)), _ -> #(
       Pass,
       name_of(battlebot)
         <> " (unit "
@@ -388,6 +475,101 @@ fn quiet_judged(
         <> seconds(check_13_window_ms)
         <> " the check needs with no sign.",
     )
+  }
+}
+
+/// Check 14: PASS at the first tag by another unit, FAIL when the first strike on Grim
+/// by another unit was read the wait ago with none, else NOT SEEN.
+fn tag_judged(
+  state state: State,
+  creatures creatures: creature_book.Book,
+  now_ms now_ms: Int,
+) -> #(Verdict, String) {
+  let named = named(creature_id: grim)
+  case state.tag, state.struck {
+    Some(Tag(unit_id:, tagger_unit_id:, how:)), _ -> #(
+      Pass,
+      name_of(grim)
+        <> " (unit "
+        <> int.to_string(unit_id)
+        <> ") was tagged by unit "
+        <> int.to_string(tagger_unit_id)
+        <> ": the server sent the tag "
+        <> how_text(how)
+        <> ", and whether the nameplate shows grey is left to the person.",
+    )
+    None, Some(strike) -> untagged_judged(strike:, creatures:, now_ms:)
+    None, None ->
+      case shown_ms_ago(creatures:, creature_id: grim, now_ms:) {
+        Error(Nil) -> #(NotSeen, named <> " was not in sight.")
+        Ok(shown_ms) -> #(
+          NotSeen,
+          named
+            <> " was first shown "
+            <> seconds(shown_ms)
+            <> " before this report, and the bot read no strike on it by another unit.",
+        )
+      }
+  }
+}
+
+/// Check 14 after a strike on Grim with no tag: NOT SEEN when the book no longer holds
+/// the struck unit as Grim, FAIL once the wait is over, else NOT SEEN.
+fn untagged_judged(
+  strike strike: Strike,
+  creatures creatures: creature_book.Book,
+  now_ms now_ms: Int,
+) -> #(Verdict, String) {
+  let struck =
+    name_of(grim)
+    <> " (unit "
+    <> int.to_string(strike.unit_id)
+    <> ") was struck by unit "
+    <> int.to_string(strike.caster_unit_id)
+    <> " with Spell4 "
+    <> int.to_string(strike.spell4_id)
+  let ago_ms = now_ms - strike.at_ms
+  let held =
+    creature_book.creature_of(book: creatures, unit_id: strike.unit_id)
+    == Ok(grim)
+  case held, ago_ms >= check_14_window_ms {
+    False, _ -> #(
+      NotSeen,
+      struck
+        <> ", but the book does not hold unit "
+        <> int.to_string(strike.unit_id)
+        <> " as "
+        <> name_of(grim)
+        <> " at this report, so no tag was judged.",
+    )
+    True, True -> #(
+      Fail,
+      struck
+        <> " "
+        <> seconds(ago_ms)
+        <> " before this report and no tag arrived; the server tags nobody for a first strike that kills "
+        <> name_of(grim)
+        <> " (a gap of the server) or for one that is deflected, refused, told after its striker died, told by a unit that does not see "
+        <> name_of(grim)
+        <> ", or made while it walks home, so a FAIL after one of those is judged by eye.",
+    )
+    True, False -> #(
+      NotSeen,
+      struck
+        <> " "
+        <> seconds(ago_ms)
+        <> " before this report, of the "
+        <> seconds(check_14_window_ms)
+        <> " the check waits for a tag.",
+    )
+  }
+}
+
+/// How a tag reached the bot, as a sentence says it.
+fn how_text(how: How) -> String {
+  case how {
+    Live -> "live"
+    OnArrival -> "on arrival"
   }
 }
 
@@ -462,6 +644,8 @@ pub fn line(
       "check 7 (a Battlebot strikes a player who stands still)"
     QuestGiverQuiet ->
       "check 13 (a quest giver that used to attack stays quiet)"
+    StruckCreatureTagged ->
+      "check 14 (a creature a player struck first is tagged for other players)"
   }
   let #(verdict, sentence) = judged(state:, creatures:, now_ms:, check:)
   title <> ": " <> cast_checks.word(verdict:) <> ". " <> sentence

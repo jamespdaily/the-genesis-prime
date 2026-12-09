@@ -1,0 +1,155 @@
+//// A character's owned titles: whether a grant of a CharacterTitle is made, the set after it,
+//// and the entries a play sends the client (0x18B).
+////
+//// The client holds an owned title only when `IsOwnedTitleHeld` (0x1403d6d10) says so: not
+//// revoked, and for a row with a lifetime (`lifeTimeSeconds` above 0), before the receive time
+//// plus the remaining time. A title with no lifetime is always held. The store keeps no
+//// remaining time, so a row with a lifetime is neither granted nor sent: a remaining time of 0
+//// would mark it expired, and the right one is not stored.
+
+import genesis_prime/data/gap
+import genesis_prime/data/message/owned_title_entry.{
+  type OwnedTitleEntry, OwnedTitleEntry,
+}
+import genesis_prime/data/table/character_title
+import genesis_prime/data/table/id.{CharacterTitleId}
+import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/platform/store/store.{type HeldTitle, HeldTitle}
+import gleam/bool
+import gleam/int
+import gleam/list
+
+/// What a grant of a title does.
+pub type Decision {
+  /// The title is a row with no lifetime that the character does not own: it is saved.
+  Granted
+  /// The character owns the title already, revoked or not: nothing is saved or sent.
+  AlreadyOwned
+  /// The CharacterTitle table has no row with the id.
+  NoSuchTitle
+  /// The row has a lifetime, which the server does not send a remaining time for.
+  HasALifetime
+}
+
+/// Why the table does not allow a title to be granted or sent.
+type Refusal {
+  NoRow
+  Lifetime(seconds: Int)
+}
+
+/// Nothing when the title is a CharacterTitle row with no lifetime, which the client holds for
+/// good; otherwise why not.
+fn allowed(
+  tables tables: table_store.Tables,
+  title_id title_id: Int,
+) -> Result(Nil, Refusal) {
+  case character_title.get(tables:, id: CharacterTitleId(title_id)) {
+    Error(Nil) -> Error(NoRow)
+    Ok(row) if row.life_time_seconds > 0 ->
+      Error(Lifetime(seconds: row.life_time_seconds))
+    Ok(_) -> Ok(Nil)
+  }
+}
+
+/// What a grant of the title `title_id` does for a character that owns `owned`: the table
+/// decides first, so a title that cannot be granted is refused whether or not it is held.
+pub fn decide(
+  tables tables: table_store.Tables,
+  owned owned: List(HeldTitle),
+  title_id title_id: Int,
+) -> Decision {
+  case allowed(tables:, title_id:) {
+    Error(NoRow) -> NoSuchTitle
+    Error(Lifetime(..)) -> HasALifetime
+    Ok(Nil) ->
+      case holds(owned:, title_id:) {
+        True -> AlreadyOwned
+        False -> Granted
+      }
+  }
+}
+
+fn holds(owned owned: List(HeldTitle), title_id title_id: Int) -> Bool {
+  list.any(owned, fn(held) { held.title_id == title_id })
+}
+
+/// The owned set with the title `title_id` added, not revoked, in id order, or as it was when it
+/// holds the id already.
+pub fn with_title(
+  owned owned: List(HeldTitle),
+  title_id title_id: Int,
+) -> List(HeldTitle) {
+  use <- bool.guard(when: holds(owned:, title_id:), return: owned)
+  list.sort([HeldTitle(title_id:, revoked: False), ..owned], fn(a, b) {
+    int.compare(a.title_id, b.title_id)
+  })
+}
+
+/// The entries of 0x18B for the owned set, and the ids it leaves out, each with the reason in
+/// words.
+pub type Entries {
+  Entries(sent: List(OwnedTitleEntry), left_out: List(#(Int, String)))
+}
+
+/// The entries a play sends for what the store holds: the titles with a row and no lifetime, in
+/// the saved order, and the ids of the others with their reasons. The remaining time of a sent
+/// entry is 0 and its scheduled bit 0: a title with no lifetime has neither
+/// (`IsOwnedTitleHeld`).
+pub fn entries(
+  tables tables: table_store.Tables,
+  held held: List(HeldTitle),
+) -> Entries {
+  let judged =
+    list.map(held, fn(title) {
+      #(title, allowed(tables:, title_id: title.title_id))
+    })
+  Entries(
+    sent: list.filter_map(judged, fn(judgment) {
+      case judgment {
+        #(title, Ok(Nil)) ->
+          Ok(OwnedTitleEntry(
+            title_id: title.title_id,
+            revoked: case title.revoked {
+              True -> 1
+              False -> 0
+            },
+            scheduled: 0,
+            remaining_time: 0,
+          ))
+        #(_, Error(_)) -> Error(Nil)
+      }
+    }),
+    left_out: list.filter_map(judged, fn(judgment) {
+      case judgment {
+        #(_, Ok(Nil)) -> Error(Nil)
+        #(title, Error(NoRow)) ->
+          Ok(#(title.title_id, "it has no CharacterTitle row"))
+        #(title, Error(Lifetime(seconds:))) ->
+          Ok(#(
+            title.title_id,
+            "its CharacterTitle row has a lifetime of "
+              <> int.to_string(seconds)
+              <> " seconds and the store keeps no remaining time",
+          ))
+      }
+    }),
+  )
+}
+
+/// What titles do not do, for the coverage measure.
+pub fn gaps() -> List(gap.Entry) {
+  [
+    gap.Entry(
+      area: "Titles",
+      missing: "titles with a lifetime (11 CharacterTitle rows): a grant refuses them and the entry list leaves them out, since the store keeps no remaining time",
+    ),
+    gap.Entry(
+      area: "Titles",
+      missing: "taking a title back: nothing sets a saved title's revoked flag, and a grant always sends revoked 0",
+    ),
+    gap.Entry(
+      area: "Titles",
+      missing: "a grant of a title the character owns: the server sends nothing and tells the player the title is held",
+    ),
+  ]
+}
