@@ -141,6 +141,7 @@ import argv
 import bots/game_client.{type Chatter, type Game, type HeardLine}
 import bots/login_client.{type Ports, Ports}
 import bots/sitting_bot/ability
+import bots/sitting_bot/cast_checks
 import bots/sitting_bot/creature_book
 import bots/sitting_bot/effects.{type Book, type Effect}
 import bots/sitting_bot/follow.{type Following}
@@ -1029,6 +1030,9 @@ pub type Event {
   PressSkipped(target_name: String)
   /// The server ended the connection.
   ServerEnded(reason: String)
+  /// A line the bot ends with for one check of the combat sitting: PASS, FAIL or
+  /// NOT SEEN (`bots/sitting_bot/cast_checks`).
+  Checked(line: String)
 }
 
 /// What the bot counts for its summary.
@@ -1086,7 +1090,8 @@ fn note(tally tally: Tally, event event: Event) -> #(Tally, Bool) {
     | CreatureRepeated(..)
     | NameLookupNeeded(..)
     | PressSkipped(..)
-    | ServerEnded(..) -> #(tally, True)
+    | ServerEnded(..)
+    | Checked(..) -> #(tally, True)
   }
 }
 
@@ -1160,6 +1165,7 @@ fn describe(event: Event) -> String {
     PressSkipped(target_name:) ->
       "press skipped: " <> target_name <> " is not in sight"
     ServerEnded(reason:) -> "the server ended the connection: " <> reason
+    Checked(line:) -> line
   }
 }
 
@@ -1292,6 +1298,7 @@ type Sitting {
     tally: Tally,
     book: Book,
     creatures: creature_book.Book,
+    checks: cast_checks.State,
     started_ms: Int,
     ends_ms: Int,
     report: fn(Event) -> Nil,
@@ -1314,6 +1321,7 @@ pub fn sit(
   seat seat: Seat,
   where where: Where,
   schedule schedule: Schedule,
+  known known: ability.Known,
   for_ms for_ms: Int,
   report report: fn(Event) -> Nil,
 ) -> Tally {
@@ -1345,6 +1353,10 @@ pub fn sit(
       tally: nothing_yet(),
       book: effects.new_book(),
       creatures: creature_book.new(),
+      checks: cast_checks.new(
+        own_unit_id: game_client.unit_create_player_in(frames: burst).unit_id,
+        name_of: fn(spell4_id) { ability.spell_name(known:, spell4_id:) },
+      ),
       started_ms:,
       ends_ms: started_ms + for_ms,
       report:,
@@ -1532,10 +1544,28 @@ fn read(sitting: Sitting, frame: Frame) -> Sitting {
 
 /// Takes the casts, heals, buffs and vitals a message of the server tells.
 fn told(sitting sitting: Sitting, frame frame: Frame) -> Sitting {
-  let #(book, received) = effects.read(book: sitting.book, frame:)
-  list.fold(received, Sitting(..sitting, book:), fn(sitting, effect) {
+  let #(book, checks, received) =
+    casts_told(
+      frame:,
+      book: sitting.book,
+      creatures: sitting.creatures,
+      checks: sitting.checks,
+    )
+  list.fold(received, Sitting(..sitting, book:, checks:), fn(sitting, effect) {
     note_and_report(sitting:, event: EffectReceived(effect:))
   })
+}
+
+/// What a message of the server tells of casts: the effects it is, the cast book
+/// after them and the checks after each effect is read in the order it came.
+pub fn casts_told(
+  frame frame: Frame,
+  book book: Book,
+  creatures _creatures: creature_book.Book,
+  checks checks: cast_checks.State,
+) -> #(Book, cast_checks.State, List(Effect)) {
+  let #(book, received) = effects.read(book:, frame:)
+  #(book, checks, received)
 }
 
 fn note_and_report(sitting sitting: Sitting, event event: Event) -> Sitting {
@@ -1587,7 +1617,8 @@ pub fn booked(
     | EffectReceived(..)
     | PressSent(..)
     | PressSkipped(..)
-    | ServerEnded(..) -> #(creatures, event)
+    | ServerEnded(..)
+    | Checked(..) -> #(creatures, event)
   }
 }
 
@@ -1621,7 +1652,8 @@ fn pressed_at(sitting sitting: Sitting, event event: Event) -> Option(Int) {
         | EffectReceived(..)
         | PressSent(..)
         | PressSkipped(..)
-        | ServerEnded(..) -> sitting.target_unit_id
+        | ServerEnded(..)
+        | Checked(..) -> sitting.target_unit_id
       }
   }
 }
@@ -1649,7 +1681,8 @@ fn followed(
     | EffectReceived(..)
     | PressSent(..)
     | PressSkipped(..)
-    | ServerEnded(..) -> following
+    | ServerEnded(..)
+    | Checked(..) -> following
   }
 }
 
@@ -1789,7 +1822,7 @@ fn run() -> Result(String, Failure) {
         <> seat.account.login_name
         <> " in GENESIS_RECORD_ACCOUNTS, start the sitting, then run the bot with --prepared",
       )
-    PrepareAndSit | SitPrepared -> sit_run(options:, seat:, press:)
+    PrepareAndSit | SitPrepared -> sit_run(options:, seat:, press:, equipment:)
   }
 }
 
@@ -1818,7 +1851,9 @@ fn sit_run(
   options options: Options,
   seat seat: Seat,
   press press: Option(Press),
+  equipment equipment: Equipment,
 ) -> Result(String, Failure) {
+  use known <- result.try(known_of(equipment:))
   stop_on_sigterm(process.self())
   print("stop with: kill " <> os_pid())
   let tally =
@@ -1830,6 +1865,7 @@ fn sit_run(
         ..client_schedule(walk: options.walk, where: options.where),
         press:,
       ),
+      known:,
       for_ms: options.minutes * 60_000,
       report: fn(event) { print(describe(event)) },
     )
@@ -1846,6 +1882,15 @@ pub type Equipment {
     faction_id: Int,
     options: PressOptions,
   )
+}
+
+/// The tables and the language file that name a spell: the ones a press already
+/// loaded, or those the client's files hold.
+fn known_of(equipment equipment: Equipment) -> Result(ability.Known, Failure) {
+  case equipment {
+    NoEquipment -> ability.load() |> result.map_error(TablesNotLoaded)
+    Equipment(known:, ..) -> Ok(known)
+  }
 }
 
 /// Finds the ability to press at the faction of the player pressed at, before

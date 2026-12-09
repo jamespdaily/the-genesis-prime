@@ -112,6 +112,21 @@ pub fn describe_load_failure(failure: LoadFailure) -> String {
   }
 }
 
+/// What the client's text gives as the name of a spell.
+pub type SpellName {
+  /// The spell's text.
+  Named(text: String)
+  /// The spell has a text, and it is empty or only spaces.
+  Blank
+  /// The spell has no row, its Spell4Base has none, or the language file has no text for it.
+  Missing
+}
+
+/// The name of the Spell4 with this id: its Spell4Base's name text in the language file.
+pub fn spell_name(known _known: Known, spell4_id _spell4_id: Int) -> SpellName {
+  Missing
+}
+
 /// The name of an ability's Spell4Base row, or its id as text when the row or
 /// the text is missing.
 fn name_of(known known: Known, spell4_base_id spell4_base_id: Int) -> String {
