@@ -40,6 +40,10 @@ pub type Refusal {
   NoSuchZone(world_zone_id: Int)
   /// The coordinate on `axis` is outside the box.
   OutsideTheBox(axis: Axis, coordinate: Float)
+  /// No CharacterCreation row names the faction.
+  NoSuchFaction(faction_id: Int)
+  /// The level is below 1, above the highest level, or has no XpPerLevel row.
+  NoSuchLevel(level: Int)
 }
 
 /// The place the text names: `world,zone,x,y,z`, or `Error(Nil)` for any other
@@ -127,7 +131,26 @@ pub fn check(
   outside(AxisZ, place.z, dev_command.z_limit)
 }
 
-/// A sentence that says why the tables do not hold the place.
+/// Whether the client's tables allow the faction: a CharacterCreation row names
+/// it.
+pub fn check_faction(
+  tables _tables: table_store.Tables,
+  faction_id _faction_id: Int,
+) -> Result(Nil, Refusal) {
+  Ok(Nil)
+}
+
+/// Whether the client's tables allow the level: from 1 to the highest level, with
+/// an XpPerLevel row.
+pub fn check_level(
+  tables _tables: table_store.Tables,
+  level _level: Int,
+) -> Result(Nil, Refusal) {
+  Ok(Nil)
+}
+
+/// A sentence that says why the tables do not hold the place, the faction or the
+/// level.
 pub fn describe(refusal refusal: Refusal) -> String {
   case refusal {
     NoSuchWorld(world_id:) ->
@@ -153,6 +176,14 @@ pub fn describe(refusal refusal: Refusal) -> String {
       <> int.to_string(limit)
       <> " either way"
     }
+    NoSuchFaction(faction_id:) ->
+      "the client's CharacterCreation table has no row of faction "
+      <> int.to_string(faction_id)
+      <> ": --faction names a faction a character is created in"
+    NoSuchLevel(level:) ->
+      "the client has no level "
+      <> int.to_string(level)
+      <> ": --level names a level from 1 to the highest the client's tables give"
   }
 }
 

@@ -17,6 +17,7 @@ import bots/sitting_bot/ability
 import bots/sitting_bot/creature_book
 import bots/sitting_bot/seat_rule.{type Place, Place}
 import genesis_prime/character/chat/dev_command
+import genesis_prime/character/experience
 import genesis_prime/data/language_file
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/movement_command
@@ -31,6 +32,7 @@ import genesis_prime/data/message/unit_movement
 import genesis_prime/data/message/unit_position_command.{UnitPositionCommand}
 import genesis_prime/data/world/start_place
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
+import genesis_prime/platform/store/sql as store_sql
 import genesis_prime/platform/store/store.{AccountId}
 import genesis_prime/shared/creature/creature_spawn
 import genesis_prime/shared/creature/static_object
@@ -42,6 +44,7 @@ import gleam/int
 import gleam/list
 import gleam/option
 import gleam/result
+import load/load_player
 import pog
 import shared/creature/spawn_support
 import support/character_support
@@ -497,6 +500,238 @@ pub fn equipping_the_bot_deletes_the_tiers_it_had_saved_so_it_enters_with_no_poi
     as "a tier saved before the equip would count against the new level's points, so the equip takes it with the action bar"
   assert amp_rows(pool) == []
     as "an AMP saved before the equip may be of the old class, whose whole list the entry would drop, so the equip takes it too"
+}
+
+/// What the character holds on its action bars: each row's set, slot and Spell4Base id.
+fn slot_rows(pool: pog.Connection) -> List(#(Int, Int, Int)) {
+  saved_rows(
+    pool:,
+    query: "select action_set, slot, spell4_base_id from character_action_slot order by action_set, slot",
+    row: {
+      use set <- decode.field(0, decode.int)
+      use slot <- decode.field(1, decode.int)
+      use base <- decode.field(2, decode.int)
+      decode.success(#(set, slot, base))
+    },
+  )
+}
+
+/// The bot's faction, level, saved experience and saved health, as stored.
+fn bot_numbers(
+  pool: pog.Connection,
+) -> List(#(Int, Int, option.Option(Int), option.Option(Int))) {
+  saved_rows(
+    pool:,
+    query: "select faction_id, level, experience, health from character where name = 'Sitting Bot'",
+    row: {
+      use faction <- decode.field(0, decode.int)
+      use level <- decode.field(1, decode.int)
+      use experience <- decode.field(2, decode.optional(decode.int))
+      use health <- decode.field(3, decode.optional(decode.int))
+      decode.success(#(faction, level, experience, health))
+    },
+  )
+}
+
+/// Puts the bot's four numbers where the test starts: faction 167, level 1, 500
+/// experience and 77 health.
+fn seed_bot_numbers(pool: pog.Connection, seat: sitting_bot.Seat) -> Nil {
+  let assert Ok(_) =
+    pog.query(
+      "update character set faction_id = 167, level = 1, experience = 500, health = 77 where character_id = "
+      <> int.to_string(seat.character_id),
+    )
+    |> pog.execute(pool)
+    as "the bot's numbers were seeded"
+  Nil
+}
+
+/// What the login makes of the bot's character: the faction, the level, the experience
+/// and the health it enters with. The query is the login's own (`load_character.sql`)
+/// and the experience is `experience.entering`'s, so a NULL experience enters at its
+/// level's `minXpForLevel`. The query raises the character's session epoch, as a login
+/// does.
+fn login_reads(
+  pool: pog.Connection,
+  seat: sitting_bot.Seat,
+) -> #(Int, Int, Int, option.Option(Int)) {
+  let assert [account_id] =
+    saved_rows(
+      pool:,
+      query: "select account_id from account where login_name = '"
+        <> seat.account.login_name
+        <> "'",
+      row: decode.at([0], decode.int),
+    )
+    as "the bot's account is one row"
+  let assert Ok(returned) =
+    store_sql.load_character(pool, seat.character_id, account_id)
+    as "the login's query read"
+  let assert [loaded] = returned.rows as "the bot's character is one row"
+  let assert Ok(entering) =
+    experience.entering(
+      tables: fixture_tables.shared(),
+      level: loaded.level,
+      saved: loaded.experience,
+    )
+    as "the level has an XpPerLevel row"
+  #(loaded.faction_id, loaded.level, entering, loaded.health)
+}
+
+pub fn faction_and_level_are_written_alone_and_the_login_reads_them_back_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let pool = pool()
+  insert_named(pool, "Zed Qu")
+  let assert Ok(seat) = sitting_bot.seat(pool:, near: "Zed Qu")
+  // The bot holds action sets of its own: tiers, AMPs and bar slots.
+  let id = int.to_string(seat.character_id)
+  let assert Ok(_) =
+    pog.query(
+      "insert into character_ability_tier (character_id, action_set, spell4_base_id, tier) values ("
+      <> id
+      <> ", 0, 20684, 3), ("
+      <> id
+      <> ", 2, 20718, 2)",
+    )
+    |> pog.execute(pool)
+    as "the bot's tiers were inserted"
+  let assert Ok(_) =
+    pog.query(
+      "insert into character_action_amp (character_id, action_set, eldan_augmentation_id) values ("
+      <> id
+      <> ", 0, 220), ("
+      <> id
+      <> ", 2, 221)",
+    )
+    |> pog.execute(pool)
+    as "the bot's AMPs were inserted"
+  let assert Ok(_) =
+    pog.query(
+      "insert into character_action_slot (character_id, action_set, slot, spell4_base_id) values ("
+      <> id
+      <> ", 0, 0, 20684), ("
+      <> id
+      <> ", 2, 3, 20718)",
+    )
+    |> pog.execute(pool)
+    as "the bot's bar slots were inserted"
+  let seeded = #(167, 1, option.Some(500), option.Some(77))
+  seed_bot_numbers(pool, seat)
+  let items = bot_items(pool)
+  assert list.length(items) == 7
+    as "the bot holds its seven Novice items before any change"
+  // Each row starts from the seeded numbers. The numbers are read as stored first;
+  // everything else of the bot must be as it was, which is shown by putting the four
+  // numbers back and comparing every saved row of the bot. Then the same change is made
+  // again and the login reads the bot, since a login raises the session epoch.
+  // XpPerLevel row 10's minXpForLevel is 23860.
+  let rows = [
+    #(
+      option.None,
+      option.Some(10),
+      #(167, 10, option.None, option.None),
+      #(167, 10, 23_860, option.None),
+      "--level alone: the faction stays, and the saved experience and health are cleared",
+    ),
+    #(
+      option.Some(166),
+      option.None,
+      #(166, 1, option.Some(500), option.Some(77)),
+      #(166, 1, 500, option.Some(77)),
+      "--faction alone: the level, the experience and the health stay",
+    ),
+    #(
+      option.Some(166),
+      option.Some(10),
+      #(166, 10, option.None, option.None),
+      #(166, 10, 23_860, option.None),
+      "both",
+    ),
+    #(
+      option.None,
+      option.None,
+      seeded,
+      #(167, 1, 500, option.Some(77)),
+      "neither",
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let #(faction_id, level, stored, entering, reason) = row
+    seed_bot_numbers(pool, seat)
+    // A login of an earlier row raised the session epoch, so each row takes its own.
+    let before = bot_rows(pool)
+    assert sitting_bot.change_faction_and_level(
+        pool:,
+        seat:,
+        faction_id:,
+        level:,
+      )
+      == Ok(Nil)
+      as reason
+    assert bot_numbers(pool) == [stored] as { "stored: " <> reason }
+    assert bot_items(pool) == items as { "the items stay: " <> reason }
+    assert tier_rows(pool) == [#(0, 20_684, 3), #(2, 20_718, 2)]
+      as { "the ability tiers stay: " <> reason }
+    assert amp_rows(pool) == [#(0, 220), #(2, 221)]
+      as { "the AMPs stay: " <> reason }
+    assert slot_rows(pool) == [#(0, 0, 20_684), #(2, 3, 20_718)]
+      as { "the bar slots stay: " <> reason }
+    seed_bot_numbers(pool, seat)
+    assert bot_rows(pool) == before
+      as {
+        "no other column or row of the bot or its account changed: " <> reason
+      }
+    let assert Ok(Nil) =
+      sitting_bot.change_faction_and_level(pool:, seat:, faction_id:, level:)
+    assert login_reads(pool, seat) == entering
+      as { "the login reads it back: " <> reason }
+  })
+  // Another login name finds no character of that account, so the first write finds no
+  // row and nothing is written.
+  seed_bot_numbers(pool, seat)
+  let before = bot_rows(pool)
+  let not_the_bots =
+    sitting_bot.Seat(
+      ..seat,
+      account: load_player.Account(..seat.account, login_name: "another-login"),
+    )
+  assert sitting_bot.change_faction_and_level(
+      pool:,
+      seat: not_the_bots,
+      faction_id: option.Some(166),
+      level: option.Some(10),
+    )
+    == Error(dev_database.NotChanged("the bot's character has no row"))
+    as "a character of another account is not changed"
+  assert sitting_bot.change_faction_and_level(
+      pool:,
+      seat: not_the_bots,
+      faction_id: option.None,
+      level: option.Some(10),
+    )
+    == Error(dev_database.NotChanged("the bot's character has no row"))
+    as "a level for a character of another account is not written"
+  assert bot_rows(pool) == before as "nothing was written for another account"
+  // A constraint that refuses level 10 makes the second write fail, so the first,
+  // the faction, is undone with it.
+  let assert Ok(_) =
+    pog.query(
+      "alter table character add constraint character_level_is_not_ten check (level <> 10)",
+    )
+    |> pog.execute(pool)
+    as "the constraint was added"
+  assert sitting_bot.change_faction_and_level(
+      pool:,
+      seat:,
+      faction_id: option.Some(166),
+      level: option.Some(10),
+    )
+    == Error(dev_database.Refused(constraint: "character_level_is_not_ten"))
+    as "the database refuses the level"
+  assert bot_numbers(pool) == [seeded]
+    as "the faction written before the refused level is not kept"
+  assert bot_rows(pool) == before
+    as "no row of the bot or its account changed when the second write failed"
 }
 
 // ---- the sitting bot on the whole server ----
@@ -1170,6 +1405,8 @@ pub fn the_near_arguments_the_soak_script_passes_parse_as_before_test() -> Nil {
       bot_name: "Soak Bot 1",
       press: option.None,
       stage: sitting_bot.PrepareOnly,
+      faction: option.None,
+      level: option.None,
       ports: soak_ports,
     ))
     as "the soak's prepare run"
@@ -1184,6 +1421,8 @@ pub fn the_near_arguments_the_soak_script_passes_parse_as_before_test() -> Nil {
       bot_name: "Soak Bot 1",
       press: option.None,
       stage: sitting_bot.SitPrepared,
+      faction: option.None,
+      level: option.None,
       ports: soak_ports,
     ))
     as "the soak's prepared run"
@@ -1195,9 +1434,199 @@ pub fn the_near_arguments_the_soak_script_passes_parse_as_before_test() -> Nil {
       bot_name: "Sitting Bot",
       press: option.None,
       stage: sitting_bot.PrepareAndSit,
+      faction: option.None,
+      level: option.None,
       ports: Ports(sts_port: 6600, auth_port: 23_115, game_port: 24_000),
     ))
     as "a bot beside a character follows 2 s behind when no walk is given"
+}
+
+/// The faction and the level an argument list asks for.
+fn faction_and_level_of(
+  arguments: List(String),
+) -> Result(#(option.Option(Int), option.Option(Int)), sitting_bot.Usage) {
+  sitting_bot.parse_arguments(arguments)
+  |> result.map(fn(options) { #(options.faction, options.level) })
+}
+
+pub fn faction_and_level_arguments_are_read_or_refused_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // No client rule governs a tool's arguments: that --faction takes the Faction2 id (166,
+  // the Dominion, or 167, the Exiles), that --level takes a whole number, and the
+  // refusals with --prepare, --prepared and --press are this project's own contract
+  // (marked guesses), which the module doc of the tool states. The arguments read as
+  // whole numbers here; which numbers the client's tables allow is the seat rule's
+  // check (`seat_rule_test`).
+  let near = ["--near", "Zed Qu"]
+  let with = fn(more: List(String)) { list.append(near, more) }
+  let rows = [
+    #(
+      with(["--faction", "166"]),
+      Ok(#(option.Some(166), option.None)),
+      "the Dominion's Faction2 id, with no level",
+    ),
+    #(
+      with(["--faction", "167"]),
+      Ok(#(option.Some(167), option.None)),
+      "the Exiles' Faction2 id",
+    ),
+    #(
+      with(["--level", "1"]),
+      Ok(#(option.None, option.Some(1))),
+      "the lowest level, with no faction",
+    ),
+    #(
+      with(["--level", "50"]),
+      Ok(#(option.None, option.Some(50))),
+      "the highest level",
+    ),
+    #(
+      with(["--level", "10", "--faction", "166"]),
+      Ok(#(option.Some(166), option.Some(10))),
+      "both, in either order",
+    ),
+    #(
+      [
+        "--place",
+        "870,1217,-7835.5,-947.84,-320.55",
+        "--faction",
+        "167",
+        "--level",
+        "7",
+      ],
+      Ok(#(option.Some(167), option.Some(7))),
+      "a place run is a full run, so it takes both",
+    ),
+    #(
+      with([]),
+      Ok(#(option.None, option.None)),
+      "neither is given: the bot's faction and level stay as they are",
+    ),
+    #(
+      with(["--faction", "165"]),
+      Ok(#(option.Some(165), option.None)),
+      "a whole number is read; the table check refuses 165, which no CharacterCreation row names",
+    ),
+    #(
+      with(["--faction", "0"]),
+      Ok(#(option.Some(0), option.None)),
+      "a whole number is read; the table check refuses 0",
+    ),
+    #(
+      with(["--faction", "-1"]),
+      Ok(#(option.Some(-1), option.None)),
+      "a minus sign is read; the table check refuses -1",
+    ),
+    #(
+      with(["--faction", "168"]),
+      Ok(#(option.Some(168), option.None)),
+      "a whole number is read; the table check refuses 168",
+    ),
+    #(
+      with(["--level", "0"]),
+      Ok(#(option.None, option.Some(0))),
+      "a whole number is read; the table check refuses 0",
+    ),
+    #(
+      with(["--level", "51"]),
+      Ok(#(option.None, option.Some(51))),
+      "a whole number is read; the table check refuses 51, above the highest level",
+    ),
+    #(
+      with(["--level", "-1"]),
+      Ok(#(option.None, option.Some(-1))),
+      "a minus sign is read; the table check refuses -1",
+    ),
+    #(
+      with(["--faction", "Dominion"]),
+      Error(sitting_bot.NotAFaction(text: "Dominion")),
+      "a word is refused: the faction is the Faction2 id, not its name",
+    ),
+    #(
+      with(["--faction", ""]),
+      Error(sitting_bot.NotAFaction(text: "")),
+      "a blank faction",
+    ),
+    #(
+      with(["--faction", "166.5"]),
+      Error(sitting_bot.NotAFaction(text: "166.5")),
+      "a faction is a whole number",
+    ),
+    #(
+      with(["--level", "ten"]),
+      Error(sitting_bot.NotALevel(text: "ten")),
+      "a word is no level",
+    ),
+    #(
+      with(["--level", ""]),
+      Error(sitting_bot.NotALevel(text: "")),
+      "a blank level",
+    ),
+    #(
+      with(["--level", "1.5"]),
+      Error(sitting_bot.NotALevel(text: "1.5")),
+      "a level is a whole number",
+    ),
+    #(
+      with(["--faction"]),
+      Error(sitting_bot.MissingValue(flag: "--faction")),
+      "--faction with no value",
+    ),
+    #(
+      with(["--level"]),
+      Error(sitting_bot.MissingValue(flag: "--level")),
+      "--level with no value",
+    ),
+    #(
+      with(["--faction", "166", "--faction", "167"]),
+      Error(sitting_bot.FactionTwice),
+      "two --faction options are refused, not the last taken",
+    ),
+    #(
+      with(["--faction", "166", "--faction", "166"]),
+      Error(sitting_bot.FactionTwice),
+      "two --faction options are refused whatever their values",
+    ),
+    #(
+      with(["--level", "1", "--level", "2"]),
+      Error(sitting_bot.LevelTwice),
+      "two --level options are refused, not the last taken",
+    ),
+    #(
+      with(["--faction", "166", "--prepare"]),
+      Error(sitting_bot.FactionAndLevelAreForTheFullRun),
+      "--prepare is the preparation, not the sitting, and --faction is for the full run",
+    ),
+    #(
+      with(["--level", "10", "--prepare"]),
+      Error(sitting_bot.FactionAndLevelAreForTheFullRun),
+      "--level with --prepare",
+    ),
+    #(
+      with(["--faction", "166", "--prepared"]),
+      Error(sitting_bot.FactionAndLevelAreForTheFullRun),
+      "--prepared sits a bot already prepared, and --faction would change it after its preparation",
+    ),
+    #(
+      with(["--level", "10", "--prepared"]),
+      Error(sitting_bot.FactionAndLevelAreForTheFullRun),
+      "--level with --prepared",
+    ),
+    #(
+      with(["--faction", "166", "--press", "Blast", "--at", "Zed Qu"]),
+      Error(sitting_bot.FactionAndLevelAreForTheFullRun),
+      "--press makes the bot a class, a level and a faction of its own",
+    ),
+    #(
+      with(["--level", "10", "--press", "Blast", "--at", "Zed Qu"]),
+      Error(sitting_bot.FactionAndLevelAreForTheFullRun),
+      "--level with --press",
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let #(arguments, expected, reason) = row
+    assert faction_and_level_of(arguments) == expected as reason
+  })
 }
 
 pub fn a_place_schedule_has_no_whisper_and_stand_has_no_move_test() -> Nil {

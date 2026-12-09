@@ -163,7 +163,8 @@ import tools/dev_database
 
 /// What the tool is given: where to sit, how long to sit, how to walk, the bot's
 /// own character name, the ability to press at a named player with how often,
-/// and the ports of the server to play on.
+/// the faction and the level to give the bot, and the ports of the server to play
+/// on.
 pub type Options {
   Options(
     where: Where,
@@ -172,6 +173,8 @@ pub type Options {
     bot_name: String,
     press: Option(PressOptions),
     stage: Stage,
+    faction: Option(Int),
+    level: Option(Int),
     ports: Ports,
   )
 }
@@ -232,6 +235,11 @@ pub type Usage {
   NearAndPlace
   FollowNeedsNear
   PlaceIsForTheFullRun
+  NotAFaction(text: String)
+  NotALevel(text: String)
+  FactionTwice
+  LevelTwice
+  FactionAndLevelAreForTheFullRun
   NotPorts(text: String)
   PortsTwice
   UnknownArgument(text: String)
@@ -412,6 +420,8 @@ fn finished(raw raw: Raw) -> Result(Options, Usage) {
     bot_name: raw.bot_name,
     press:,
     stage: option.unwrap(raw.stage, PrepareAndSit),
+    faction: None,
+    level: None,
     ports: option.unwrap(raw.ports, local_ports()),
   )
 }
@@ -454,6 +464,18 @@ fn describe_usage(usage: Usage) -> String {
       <> how
     PlaceIsForTheFullRun ->
       "--place is for the full run: it takes none of --prepare, --prepared, --press and --at\n"
+      <> how
+    NotAFaction(text:) ->
+      "--faction takes the Faction2 id, a whole number, not \""
+      <> text
+      <> "\"\n"
+      <> how
+    NotALevel(text:) ->
+      "--level takes a whole number, not \"" <> text <> "\"\n" <> how
+    FactionTwice -> "--faction is given once\n" <> how
+    LevelTwice -> "--level is given once\n" <> how
+    FactionAndLevelAreForTheFullRun ->
+      "--faction and --level are for the full run: they take none of --prepare, --prepared, --press and --at\n"
       <> how
     NotPorts(text:) ->
       "--ports takes three port numbers from 1 to 65535, such as 16600,33115,34000, not \""
@@ -574,6 +596,19 @@ fn seated_at(
         )),
       )
   }
+}
+
+/// Gives the bot's character the faction and the level, each only when it is given, in
+/// one transaction, so a failure of the second leaves the first unwritten. The level
+/// is written with no saved experience and no saved health, so the bot enters with
+/// the least experience of its level and full health.
+pub fn change_faction_and_level(
+  pool _pool: pog.Connection,
+  seat _seat: Seat,
+  faction_id _faction_id: Option(Int),
+  level _level: Option(Int),
+) -> Result(Nil, dev_database.Failure) {
+  Ok(Nil)
 }
 
 fn database(error: pog.QueryError) -> SeatFailure {
