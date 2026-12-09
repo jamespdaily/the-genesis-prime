@@ -30,8 +30,11 @@
 import bots/sitting_bot/sql
 import genesis_prime/data/language_file.{type LanguageFile}
 import genesis_prime/data/table/class
-import genesis_prime/data/table/id.{type ClassId, ClassId, Spell4BaseId}
+import genesis_prime/data/table/id.{
+  type ClassId, ClassId, Spell4BaseId, Spell4Id,
+}
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/spell4
 import genesis_prime/data/table/spell4_base
 import genesis_prime/platform/store/sql as store_sql
 import genesis_prime/root/table_loader/server_table
@@ -82,21 +85,67 @@ pub fn load_tables() -> Result(table_store.Tables, LoadFailure) {
 /// the language file of the client's other files.
 pub fn load() -> Result(Known, LoadFailure) {
   use tables <- result.try(load_tables())
-  use language <- result.map(
-    language_file.read_file(file: table_folder.language_path())
-    |> result.map_error(fn(failure) {
-      case failure {
-        language_file.Unreadable(file:, reason:) ->
-          LanguageUnreadable(file:, reason:)
-        language_file.Refused(refusal:) ->
-          LanguageUnreadable(
-            file: table_folder.language_path(),
-            reason: language_file.describe(refusal:),
-          )
-      }
-    }),
-  )
+  use language <- result.map(read_language(path: table_folder.language_path()))
   Known(tables:, language:)
+}
+
+/// The language file at the path, or why it could not be read.
+fn read_language(path path: String) -> Result(LanguageFile, LoadFailure) {
+  language_file.read_file(file: path)
+  |> result.map_error(fn(failure) {
+    case failure {
+      language_file.Unreadable(file:, reason:) ->
+        LanguageUnreadable(file:, reason:)
+      language_file.Refused(refusal:) ->
+        LanguageUnreadable(file: path, reason: language_file.describe(refusal:))
+    }
+  })
+}
+
+/// What names a spell: the Spell4 and Spell4Base rows and the language file's texts.
+pub type SpellNames {
+  SpellNames(tables: table_store.Tables, language: LanguageFile)
+}
+
+/// The names of the tables and the language file a run already loaded.
+pub fn spell_names_of(known known: Known) -> SpellNames {
+  SpellNames(tables: known.tables, language: known.language)
+}
+
+/// Reads the names of the spells from the client's folders: the Spell4 and Spell4Base
+/// tables and the language file, and no other table.
+pub fn load_spell_names() -> Result(SpellNames, LoadFailure) {
+  load_spell_names_from(
+    tables: table_folder.path(),
+    language: table_folder.language_path(),
+  )
+}
+
+/// `load_spell_names` from the folder of the tables and the language file at the path.
+pub fn load_spell_names_from(
+  tables tables: String,
+  language language: String,
+) -> Result(SpellNames, LoadFailure) {
+  use tables <- result.try(
+    table_store.read(
+      from: tables,
+      entries: [spell4.entry(), spell4_base.entry()],
+      requirements: [],
+      derivations: [],
+    )
+    |> result.map_error(TablesUnreadable),
+  )
+  use language <- result.map(read_language(path: language))
+  SpellNames(tables:, language:)
+}
+
+/// The names of the spells in tables already read, with the language file of the
+/// client's other files.
+pub fn spell_names_in(
+  tables tables: table_store.Tables,
+) -> Result(SpellNames, LoadFailure) {
+  use language <- result.map(read_language(path: table_folder.language_path()))
+  SpellNames(tables:, language:)
 }
 
 /// A sentence that says why the tables or the language file are not there.
@@ -112,22 +161,63 @@ pub fn describe_load_failure(failure: LoadFailure) -> String {
   }
 }
 
-/// The name of an ability's Spell4Base row, or its id as text when the row or
-/// the text is missing.
-fn name_of(known known: Known, spell4_base_id spell4_base_id: Int) -> String {
-  let name =
-    spell4_base.get(tables: known.tables, id: Spell4BaseId(spell4_base_id))
+/// What the client's text gives as the name of a spell.
+pub type SpellName {
+  /// The spell's text.
+  Named(text: String)
+  /// The spell has a text, and it is empty or only spaces.
+  Blank
+  /// The spell has no row, its Spell4Base has none, or the language file has no text for it.
+  Missing
+}
+
+/// The name of the Spell4 with this id: its Spell4Base's name text in the language file.
+pub fn spell_name(
+  names names: SpellNames,
+  spell4_id spell4_id: Int,
+) -> SpellName {
+  case spell4.get(tables: names.tables, id: Spell4Id(spell4_id)) {
+    Ok(row) ->
+      base_name(
+        names:,
+        spell4_base_id: spell4.spell4_base_id_base_spell(row).value,
+      )
+    Error(Nil) -> Missing
+  }
+}
+
+/// The name of an ability's Spell4Base row: its text in the language file.
+fn base_name(
+  names names: SpellNames,
+  spell4_base_id spell4_base_id: Int,
+) -> SpellName {
+  let text =
+    spell4_base.get(tables: names.tables, id: Spell4BaseId(spell4_base_id))
     |> result.replace_error(Nil)
     |> result.try(fn(row) {
       language_file.text(
-        file: known.language,
+        file: names.language,
         text_id: spell4_base.localized_text_id_name(row).value,
       )
       |> result.replace_error(Nil)
     })
-  case name {
-    Ok(Some(text)) -> text
-    Ok(None) | Error(Nil) -> int.to_string(spell4_base_id)
+  case text {
+    Ok(Some(text)) ->
+      case string.trim(text) {
+        "" -> Blank
+        _ -> Named(text:)
+      }
+    Ok(None) | Error(Nil) -> Missing
+  }
+}
+
+/// The name of an ability's Spell4Base row, or its id as text when the row or
+/// the text is missing.
+fn name_of(known known: Known, spell4_base_id spell4_base_id: Int) -> String {
+  case base_name(names: spell_names_of(known:), spell4_base_id:) {
+    Named(text:) -> text
+    Blank -> ""
+    Missing -> int.to_string(spell4_base_id)
   }
 }
 
