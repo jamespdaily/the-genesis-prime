@@ -3,7 +3,7 @@
 The tool needs unicorn, so each test runs it as a subprocess under $GENESIS_ORACLE_PYTHON (the venv that
 scripts/setup/oracle_venv.sh builds); this file itself runs on the system python. Expected values come from
 the fact records named at each test (WildStar64.exe, SHA-256 565c2fa1...fe0b10), not from the tool.
-Run: scripts/workflow/with_env python3 -I test_client_oracle.py
+Run: scripts/workflow/with_env python3 -I .claude/skills/decoding-the-client/scripts/test_client_oracle.py
 """
 
 import hashlib
@@ -23,8 +23,10 @@ import check_support as cs  # noqa: E402
 import ghidra_env  # noqa: E402
 
 TOOL = SCRIPTS / "client_oracle.py"
-INITIALISER_A = 0x14006C290  # static initialiser that registers 1,104 ids (the Map's fact 1, measured)
-INITIALISER_B = 0x1400A8190  # static initialiser that registers 28 ids (the Map's fact 1, measured)
+PLANTED_CODE = 0x140001000  # the first code address of the fake image the import-fault test builds: not a client fact
+PLANTED_RETURN = 0x140001006  # the address after its 6-byte call: not a client fact
+INITIALISER_A = 0x14006C290  # static initialiser that registers 1,104 ids (client fact record 0x1403309a0)
+INITIALISER_B = 0x1400A8190  # static initialiser that registers 28 ids (client fact record 0x1403309a0)
 WHOLE, UNREAD, REFUSED = "ACCEPTED whole", "ACCEPTED with unread bits", "REFUSED"
 
 # vector.opcode.0xf1.body: 3 (2 bits), 0x12345678 (32 bits), 0xAB (8 bits), 500 (32 bits) = 74 bits
@@ -118,7 +120,7 @@ class ClientOracleTest(unittest.TestCase):
         self.assertEqual(len({r["id"] for r in rows}), 1132)
         self.assertEqual(sum(1 for r in rows if r["reader"]), 766)  # the same record: 35 + 731 = 766 with a reader
         self.assertEqual(sum(1 for r in rows if r["writer"]), 401)  # the same record: 401 with a writer
-        self.assertEqual(len({r["reader"] for r in rows if r["reader"]}), 462)  # the Map's fact 1, measured
+        self.assertEqual(len({r["reader"] for r in rows if r["reader"]}), 462)  # measured by running the two initialisers; no fact record holds the distinct-reader count
         self.assertEqual(sum(1 for r in rows if r["initialiser"] == INITIALISER_A), 1104)
         self.assertEqual(sum(1 for r in rows if r["initialiser"] == INITIALISER_B), 28)
 
@@ -132,7 +134,7 @@ class ClientOracleTest(unittest.TestCase):
         rows = {r["id"]: r for r in table_rows()}
         absent = next(i for i in range(0x4000, 0x5000) if i not in rows)
         self.assertEqual(check(absent, b"\0")["result"], "not_registered")
-        # 0xF2 is registered with a writer and no reader (the Map's fact 17: the writer-only ids)
+        # 0xF2 is registered with a writer and no reader (measured from the table: the client never receives it)
         self.assertTrue(rows[0xF2]["writer"] and not rows[0xF2]["reader"])
         result = check(0xF2, b"\0")
         self.assertEqual(result["result"], "no_reader")
@@ -154,7 +156,7 @@ class ClientOracleTest(unittest.TestCase):
                 self.assertEqual(result["result"], REFUSED)
                 self.assertEqual(result["hresult"], 0x80070026)
                 self.assertEqual(result["bits_read"], bits)
-        # a realm count of 0xffffffff in 0x761 (bytes 8 to 11): the client's own text (the Map's fact 9, measured)
+        # a realm count of 0xffffffff in 0x761 (bytes 8 to 11): the client's own text (measured on the exe)
         corrupt = check(0x761, BODY_761[:8] + b"\xff\xff\xff\xff" + BODY_761[12:])
         self.assertEqual(corrupt["result"], REFUSED)
         self.assertEqual((corrupt["hresult"], corrupt["bits_read"]), (0x80004005, 96))
@@ -191,18 +193,20 @@ print(json.dumps({
     "import": run(bytes.fromhex("ff15fa070000c3"), {BASE + 0x1800: "kernel32.dll!NotStubbed"}),
     "cap": run(bytes.fromhex("ebfe"), {}),
     "plain": run(bytes.fromhex("b82a000000c3"), {}),
+    "unmapped": run(bytes.fromhex("48a10000000000000000c3"), {}),
     "real": co.Oracle(ClientPE(job["exe"])).check(0xF1, bytes.fromhex(job["body"]), cap=10),
 }))
 """,
             {"exe": str(cs.client_exe()), "body": BODY_F1.hex()},
         )
         # call [rip+0x7fa] at the image base + 0x1000 reads the slot at base + 0x1800 and returns to base + 0x1006
-        # (spelled from the base: a 0x14... literal here would need a fact record, and a fake image has none)
         self.assertIn("kernel32.dll!NotStubbed", answer["import"]["fault"])
-        self.assertIn(hex(0x140000000 + 0x1006), answer["import"]["fault"])
-        # jmp $ at 0x140001000 never ends
+        self.assertIn(hex(PLANTED_RETURN), answer["import"]["fault"])
+        # jmp $ at the code start never ends
         self.assertIn("instruction cap", answer["cap"]["fault"])
-        self.assertIn("0x140001000", answer["cap"]["fault"])
+        self.assertIn(hex(PLANTED_CODE), answer["cap"]["fault"])
+        # mov rax, [0] reads unmapped memory: the CPU's error is a fault with the address, never a verdict
+        self.assertIn("CPU error", answer["unmapped"]["fault"])
         self.assertEqual(answer["plain"], {"returned": 42})  # mov eax, 42; ret: the machine does return
         self.assertEqual(answer["real"]["result"], "fault")
         self.assertIn("instruction cap", answer["real"]["why"])
@@ -222,7 +226,7 @@ print(json.dumps({
                     self.assertEqual(done.stdout, "")
 
     def test_a_restored_machine_gives_the_results_of_a_fresh_one_on_the_sample_of_checks(self):
-        # 0 of 2,772 checks differ over all readers (the Map's fact 15); this is the cheap guard of that measurement
+        # 0 of 2,772 checks differed over all readers when measured; this is the cheap guard of that measurement
         first = lowest_id_of_each_reader(table_rows())
         sample = [first[reader] for reader in random.Random(1).sample(sorted(first), 40)]
         pairs = run_snippet(
@@ -245,8 +249,8 @@ print(json.dumps(pairs))
         self.assertEqual([pair for pair in pairs if pair[0] != pair[1]], [])
 
     def test_every_reader_of_the_table_runs_on_six_bodies_without_a_fault(self):
-        # the Map's fact 12: 462 readers x 6 bodies, 0 faults after the five stand-ins (the Map counted three; the
-        # TlsGetValue and TlsSetValue pair on AllocateMessageSpace's error path made the other two)
+        # 462 readers x 6 bodies, 0 faults when measured with the five stand-ins (the TlsGetValue and TlsSetValue
+        # pair on AllocateMessageSpace's error path are two of the five)
         rows = table_rows()
         first = lowest_id_of_each_reader(rows)
         self.assertEqual(len(first), 462)
@@ -269,7 +273,9 @@ print(json.dumps({str(i): [oracle.check(i, bytes.fromhex(b)) for b in job["bodie
         for special in (0x30101, 0x30201):  # the two readers that faulted before the TEB, the log and the chain stand-ins
             with self.subTest(special=hex(special)):
                 self.assertTrue(by_id[special]["reader"])
-                self.assertEqual(len(answer[str(first[by_id[special]["reader"]])]), 6)
+                own = answer[str(first[by_id[special]["reader"]])]
+                self.assertEqual(len(own), 6)
+                self.assertEqual({r["result"] for r in own} - {WHOLE, UNREAD, REFUSED}, set())
 
 
 if __name__ == "__main__":

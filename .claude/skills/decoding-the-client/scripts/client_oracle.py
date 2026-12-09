@@ -202,7 +202,7 @@ class Oracle:
     def check(self, message_id, data, cap=INSTRUCTION_CAP):
         row = self.table.get(message_id)
         if row is None:
-            why = ("ids 0, 1 and 2 are the network layer's own: the dispatcher handles them (0x140331990)" if message_id < 3
+            why = ("ids 0, 1 and 2 are the network layer's own: the dispatcher handles them (0x140331990)" if 0 <= message_id < 3
                    else "the id is not in the table the client's initialisers register")
             return {"result": "not_registered", "id": message_id, "why": why}
         if not row.reader:
