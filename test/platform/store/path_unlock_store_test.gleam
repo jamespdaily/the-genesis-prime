@@ -15,7 +15,6 @@
 ////   condition on the amount is what a race meets. A test transaction holds the contested row,
 ////   the store's statement starts on another connection and waits, and the test commits.
 
-import genesis_prime/platform/store/sql
 import genesis_prime/platform/store/store.{
   type AccountId, type CharacterId, type SessionEpoch, AccountId,
   CharacterCreated, CharacterLoaded, CurrencySet, ForItems, ForWorld, Items,
@@ -31,7 +30,6 @@ import pog
 import support/account_race_support.{type Scene, type Seated}
 import support/character_support
 import support/database_support
-import support/table_lock_support
 import tools/owned_test
 
 /// The fee two requests race for: GameFormula 2365's `dataint0`.
@@ -412,25 +410,12 @@ fn two_characters_of_one_account_with_tokens_for_one() -> Nil {
   // and the other re-reads the new total and finds no row.
   let scene = account_race_support.scene(paths: [0, 1], tokens: fee)
   let assert [first, second] = scene.characters as "two characters"
-  let open =
-    table_lock_support.hold_open(
-      pool: scene.store.pool,
-      work: account_race_support.lock_the_token_row(scene),
-    )
-  let first_replies =
-    account_race_support.start(
-      scene:,
-      request: unlocking(scene:, character: first, path: 2, held: fee),
-    )
-  let second_replies =
-    account_race_support.start(
-      scene:,
-      request: unlocking(scene:, character: second, path: 3, held: fee),
-    )
-  account_race_support.await_waiting(scene:, count: 2)
-  table_lock_support.release_lock(open)
-  let first_answer = account_race_support.answered(first_replies)
-  let second_answer = account_race_support.answered(second_replies)
+  let assert [first_answer, second_answer] =
+    account_race_support.asked_over_the_token_row(scene:, requests: [
+      unlocking(scene:, character: first, path: 2, held: fee),
+      unlocking(scene:, character: second, path: 3, held: fee),
+    ])
+    as "an answer to each request"
   let set = ForItems(CurrencySet(amount: 0))
   let not_saved = ForItems(ItemsNotSaved)
   let #(masks, tokens) = masks_and_tokens(scene:)
@@ -455,27 +440,11 @@ fn an_unlock_racing_a_turn_in_add() -> Nil {
   // read 100, starts: the add stays whole, and the unlock finds no row.
   let scene = account_race_support.scene(paths: [0], tokens: 100)
   let assert [character] = scene.characters as "one character"
-  let AccountId(account_number) = scene.account
-  let open =
-    table_lock_support.hold_open(pool: scene.store.pool, work: fn(connection) {
-      let assert Ok(_) =
-        sql.add_account_currency(
-          connection,
-          account_number,
-          [account_race_support.token_type],
-          [10],
-        )
-        as "the turn-in's add was written"
-      Nil
-    })
-  let replies =
-    account_race_support.start(
+  assert account_race_support.asked_during_a_turn_in_add(
       scene:,
       request: unlocking(scene:, character:, path: 2, held: 100),
     )
-  account_race_support.await_waiting(scene:, count: 1)
-  table_lock_support.release_lock(open)
-  assert account_race_support.answered(replies) == ForItems(ItemsNotSaved)
+    == ForItems(ItemsNotSaved)
     as "the unlock that read 100 finds the row changed"
   assert masks_and_tokens(scene:) == #([1], Some(110))
     as "the add is kept whole and the mask is unchanged"
@@ -487,26 +456,12 @@ fn an_old_login_racing_the_new_epoch() -> Nil {
   // for it, and once the login commits the request's epoch is no longer the current one.
   let scene = account_race_support.scene(paths: [0], tokens: 100)
   let assert [character] = scene.characters as "one character"
-  let AccountId(account_number) = scene.account
-  let open =
-    table_lock_support.hold_open(pool: scene.store.pool, work: fn(connection) {
-      let assert Ok(_) =
-        sql.load_character(
-          connection,
-          store.character_id_number(character.id),
-          account_number,
-        )
-        as "the new login took the character"
-      Nil
-    })
-  let replies =
-    account_race_support.start(
+  assert account_race_support.asked_during_a_new_login(
       scene:,
+      character:,
       request: unlocking(scene:, character:, path: 2, held: 100),
     )
-  account_race_support.await_waiting(scene:, count: 1)
-  table_lock_support.release_lock(open)
-  assert account_race_support.answered(replies) == ForItems(ItemsNotSaved)
+    == ForItems(ItemsNotSaved)
     as "the old login's request finds a newer epoch"
   assert masks_and_tokens(scene:) == #([1], Some(100)) as "nothing changed"
   account_store_support.stop(scene.store)
@@ -519,19 +474,11 @@ fn a_replay_after_the_commit() -> Nil {
   let scene = account_race_support.scene(paths: [0], tokens: 100)
   let assert [character] = scene.characters as "one character"
   let request = unlocking(scene:, character:, path: 2, held: 100)
-  let open =
-    table_lock_support.hold_open(
-      pool: scene.store.pool,
-      work: account_race_support.lock_the_token_row(scene),
-    )
-  let first_replies = account_race_support.start(scene:, request:)
-  let second_replies = account_race_support.start(scene:, request:)
-  account_race_support.await_waiting(scene:, count: 2)
-  table_lock_support.release_lock(open)
-  let answers = [
-    account_race_support.answered(first_replies),
-    account_race_support.answered(second_replies),
-  ]
+  let answers =
+    account_race_support.asked_over_the_token_row(scene:, requests: [
+      request,
+      request,
+    ])
   assert list.contains(answers, ForItems(CurrencySet(amount: 40)))
     && list.contains(answers, ForItems(ItemsNotSaved))
     as "one request unlocked and the other found no row"

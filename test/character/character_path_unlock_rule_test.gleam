@@ -59,13 +59,6 @@ fn unlock_request(
   ))
 }
 
-fn tokens_of(state state: State) -> Int {
-  account_currency.held(
-    account_currencies: state.account_currencies,
-    account_currency_type_id: support.service_token,
-  )
-}
-
 pub fn a_path_unlock_sends_the_frames_the_decision_calls_for_and_asks_the_store_only_when_allowed_test() -> Nil {
   use <- owned_test.run(60_000)
   // Each refusal is exactly one 0x06BE with the whole mask (0b0101: paths 0 and 2), no 0x0967
@@ -101,7 +94,7 @@ pub fn a_path_unlock_sends_the_frames_the_decision_calls_for_and_asks_the_store_
       assert support.asked(outs:) == [] as { why <> ": the store is not asked" }
       assert after.unlocked_paths == 0b0101
         as { why <> ": the mask is as it was" }
-      assert tokens_of(state: after) == tokens
+      assert support.tokens_of(state: after) == tokens
         as { why <> ": the tokens are as they were" }
       assert after.asking == None as { why <> ": no ask is pending" }
     },
@@ -138,7 +131,7 @@ pub fn a_path_unlock_sends_the_frames_the_decision_calls_for_and_asks_the_store_
     as "nothing is written before the answer"
   assert asking.unlocked_paths == 0b0101
     as "the mask changes only at the answer"
-  assert tokens_of(state: asking) == 100
+  assert support.tokens_of(state: asking) == 100
     as "the tokens change only at the answer"
   // The saved answer writes the new total, then the new mask with result 0, and replaces the
   // mask and the snapshot.
@@ -158,7 +151,7 @@ pub fn a_path_unlock_sends_the_frames_the_decision_calls_for_and_asks_the_store_
     as "the saved unlock writes 0x0967 and then 0x06BE(0, the new mask)"
   assert support.asked(outs:) == [] as "a saved unlock asks nothing more"
   assert saved.unlocked_paths == 0b1101 as "the mask is replaced"
-  assert tokens_of(state: saved) == 40
+  assert support.tokens_of(state: saved) == 40
     as "the snapshot holds the total the store saved"
   assert saved.asking == None as "the ask is over"
   an_unsaved_unlock_ends_the_connection_with_the_state_kept()
@@ -191,7 +184,7 @@ fn an_unsaved_unlock_ends_the_connection_with_the_state_kept() -> Nil {
       assert driver.link_frames(outs:) == []
         as { why <> ": nothing is written" }
       assert after.unlocked_paths == 0b0101 as { why <> ": the mask is kept" }
-      assert tokens_of(state: after) == 100
+      assert support.tokens_of(state: after) == 100
         as { why <> ": the tokens are kept" }
     },
   )

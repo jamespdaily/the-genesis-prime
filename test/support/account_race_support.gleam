@@ -21,6 +21,7 @@ import pog
 import support/already_there
 import support/character_support
 import support/event_wait
+import support/table_lock_support
 import tools/open_wait
 
 /// The service token's account currency type.
@@ -167,4 +168,70 @@ pub fn lock_the_token_row(scene scene: Scene) -> fn(pog.Connection) -> Nil {
       as "the token row was locked"
     Nil
   }
+}
+
+/// The answers to `requests`, in the order given, each started while a transaction of the
+/// test holds the account's token row: they all wait for it together, and the first to get it
+/// goes first.
+pub fn asked_over_the_token_row(
+  scene scene: Scene,
+  requests requests: List(store.Request),
+) -> List(store.Answer) {
+  let open =
+    table_lock_support.hold_open(
+      pool: scene.store.pool,
+      work: lock_the_token_row(scene),
+    )
+  let replies = list.map(requests, fn(request) { start(scene:, request:) })
+  await_waiting(scene:, count: list.length(requests))
+  table_lock_support.release_lock(open)
+  list.map(replies, answered)
+}
+
+/// The answer to `request`, started while a turn-in's add of 10 tokens is written and not yet
+/// committed.
+pub fn asked_during_a_turn_in_add(
+  scene scene: Scene,
+  request request: store.Request,
+) -> store.Answer {
+  let AccountId(account_number) = scene.account
+  let open =
+    table_lock_support.hold_open(pool: scene.store.pool, work: fn(connection) {
+      let assert Ok(_) =
+        sql.add_account_currency(connection, account_number, [token_type], [
+          10,
+        ])
+        as "the turn-in's add was written"
+      Nil
+    })
+  let replies = start(scene:, request:)
+  await_waiting(scene:, count: 1)
+  table_lock_support.release_lock(open)
+  answered(replies)
+}
+
+/// The answer to `request`, started while a new login of `character` has raised the epoch and
+/// holds the character's row, so the request's epoch is no longer the current one once the
+/// login commits.
+pub fn asked_during_a_new_login(
+  scene scene: Scene,
+  character character: Seated,
+  request request: store.Request,
+) -> store.Answer {
+  let AccountId(account_number) = scene.account
+  let open =
+    table_lock_support.hold_open(pool: scene.store.pool, work: fn(connection) {
+      let assert Ok(_) =
+        sql.load_character(
+          connection,
+          store.character_id_number(character.id),
+          account_number,
+        )
+        as "the new login took the character"
+      Nil
+    })
+  let replies = start(scene:, request:)
+  await_waiting(scene:, count: 1)
+  table_lock_support.release_lock(open)
+  answered(replies)
 }

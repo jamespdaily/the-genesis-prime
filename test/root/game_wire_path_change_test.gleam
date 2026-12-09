@@ -25,7 +25,6 @@ import genesis_prime/data/world/start_place
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/sql
 import genesis_prime/platform/store/store.{PathExperience}
-import gleam/dynamic/decode
 import gleam/list
 import platform/store/account_store_support
 import pog
@@ -34,19 +33,8 @@ import support/driven_time
 import support/game_wire_support.{new_player_at_level, read_settled, send_play}
 import support/login_support
 import support/path_change_support.{path_frame, result_frame, zone_of_episodes}
-import support/path_unlock_support.{service_token, total_frame}
+import support/path_unlock_support.{account_of, service_token, total_frame}
 import tools/owned_test
-
-/// The account that holds the character, as the database has it.
-fn account_of(pool pool: pog.Connection, character character: Int) -> Int {
-  let assert Ok(pog.Returned(rows: [account], ..)) =
-    pog.query("select account_id from character where character_id = $1")
-    |> pog.parameter(pog.int(character))
-    |> pog.returning(decode.at([0], decode.int))
-    |> pog.execute(pool)
-    as "the character's account was read"
-  account
-}
 
 fn request(path path: Int, pays pays: Int) -> BitArray {
   bit_stream.must(

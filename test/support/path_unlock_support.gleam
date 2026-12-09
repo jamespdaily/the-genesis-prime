@@ -20,8 +20,10 @@ import genesis_prime/platform/store/store.{
   CharacterCreated, NewCharacter, PathExperience, PlaceSaved,
 }
 import genesis_prime/shared/unit/unit_facts.{type Facts, Facts, OwnLife}
+import gleam/dynamic/decode
 import gleam/list
 import platform/store/account_store_support.{type Stored, Stored}
+import pog
 import support/character_tables
 import support/facts_support
 import support/tradeskill_learn_support as learning
@@ -196,4 +198,15 @@ pub fn the_ask(outs outs: List(Out)) -> store.Request {
   let assert [request] = asked(outs:)
     as "an allowed request asks the store once"
   request
+}
+
+/// The account that holds the character, as the database has it.
+pub fn account_of(pool pool: pog.Connection, character character: Int) -> Int {
+  let assert Ok(pog.Returned(rows: [account], ..)) =
+    pog.query("select account_id from character where character_id = $1")
+    |> pog.parameter(pog.int(character))
+    |> pog.returning(decode.at([0], decode.int))
+    |> pog.execute(pool)
+    as "the character's account was read"
+  account
 }
