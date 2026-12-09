@@ -50,6 +50,15 @@ import gleam/string
 /// The Creature2 id check 1 judges: the Explosives Expert of the combat sitting.
 pub const explosives_expert = 25_828
 
+/// The creature checks 3 and 4 judge: Creature2 24054, the Scrab Striker.
+pub const scrab_striker = 24_054
+
+/// The splines the routes are built of: the Explosives Expert's 7149, then the spawns of the Scrab Striker.
+pub const named_splines = [7149, 6705, 6707, 6708, 6706]
+
+/// The milliseconds between two places of a scan.
+pub const scan_step_ms = 100
+
 /// The Spline2 id of the Explosives Expert's route, the one spline `routes_read` keeps.
 const explosives_expert_spline = 7149
 
@@ -590,4 +599,60 @@ pub fn gaps() -> List(gap.Entry) {
       missing: "check 1 does not judge a kind 5 with no Time before it, a start position other than 0, or a Time that runs backwards, and a pair across a change of world is not told apart from one in a world",
     ),
   ]
+}
+
+/// The biggest step between two places of a scan, and the route's own time of the place it began at.
+pub type Step {
+  Step(size: Float, from_ms: Int)
+}
+
+/// What a scan of a walk found: the biggest step between two places `step_ms` apart, and the retrace gap.
+pub type Scan {
+  Scan(step_ms: Int, step: Step, retrace_gap: Float)
+}
+
+/// What a walk's places show from `from_ms` to `until_ms`, taken every `step_ms`.
+pub fn scan(
+  place_at _place_at: fn(Int) -> creature_route.Vector,
+  from_ms from_ms: Int,
+  until_ms _until_ms: Int,
+  step_ms step_ms: Int,
+) -> Scan {
+  Scan(step_ms:, step: Step(size: 0.0, from_ms:), retrace_gap: 0.0)
+}
+
+/// What check 3 says of one scan of a walk at `speed`.
+pub fn lap_judged(scan _scan: Scan, speed _speed: Float) -> Verdict {
+  NotSeen
+}
+
+/// What check 4 says of one scan of a walk at `speed`.
+pub fn trip_judged(scan _scan: Scan, speed _speed: Float) -> Verdict {
+  NotSeen
+}
+
+/// What check 3 says of the watch.
+pub fn lap_verdict(watch _watch: Watch) -> Verdict {
+  NotSeen
+}
+
+/// What check 4 says of the watch.
+pub fn trip_verdict(watch _watch: Watch) -> Verdict {
+  NotSeen
+}
+
+/// The line of check 3.
+pub fn lap_line(
+  watch _watch: Watch,
+  creatures _creatures: creature_book.Book,
+) -> String {
+  ""
+}
+
+/// The line of check 4.
+pub fn trip_line(
+  watch _watch: Watch,
+  creatures _creatures: creature_book.Book,
+) -> String {
+  ""
 }

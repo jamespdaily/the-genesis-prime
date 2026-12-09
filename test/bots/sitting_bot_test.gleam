@@ -1111,9 +1111,9 @@ fn check_lines_of(
   #(lines, last_events)
 }
 
-/// What a sitting that ended must have reported of the eight checks, though no creature was
-/// near: the numbers are those of the sitting list's checks 1, 7, 13, 14, 16, 17, 21 and 23.
-fn assert_eight_unjudged_lines(
+/// What a sitting that ended must have reported of the ten checks, though no creature was
+/// near: the numbers are those of the sitting list's checks 1, 3, 4, 7, 13, 14, 16, 17, 21 and 23.
+fn assert_ten_unjudged_lines(
   events events: List(sitting_bot.Event),
   ended ended: String,
 ) -> Nil {
@@ -1125,6 +1125,8 @@ fn assert_eight_unjudged_lines(
     })
     == [
       "check 1",
+      "check 3",
+      "check 4",
       "check 7",
       "check 13",
       "check 14",
@@ -1142,7 +1144,7 @@ fn assert_eight_unjudged_lines(
     as {
       "a sitting that ended "
       <> ended
-      <> " reports the eight lines last, before it gives its tally for the summary"
+      <> " reports the ten lines last, before it gives its tally for the summary"
     }
   assert list.all(lines, fn(line) { !string.contains(line, "PASS") })
     as {
@@ -1184,7 +1186,7 @@ pub fn a_sitting_that_ends_prints_one_line_per_check_before_its_summary_and_none
       from: finished,
       what: "the bot to end when its time is up",
     )
-  assert_eight_unjudged_lines(
+  assert_ten_unjudged_lines(
     events: already_there.drained(
       from: events,
       because: "the bot sent each event before it gave its tally, which the test took",
@@ -1208,7 +1210,7 @@ pub fn a_sitting_that_ends_prints_one_line_per_check_before_its_summary_and_none
   send_sigterm()
   let _tally =
     open_wait.received(from: finished, what: "the bot to end on SIGTERM")
-  assert_eight_unjudged_lines(
+  assert_ten_unjudged_lines(
     events: already_there.drained(
       from: events,
       because: "the bot sent each event before it gave its tally, which the test took",
@@ -1247,7 +1249,7 @@ pub fn a_sitting_that_ends_prints_one_line_per_check_before_its_summary_and_none
       from: finished,
       what: "the bot to end when the server ends its connection",
     )
-  assert_eight_unjudged_lines(
+  assert_ten_unjudged_lines(
     events: already_there.drained(
       from: events,
       because: "the bot sent each event before it gave its tally, which the test took",
@@ -2377,9 +2379,9 @@ pub fn a_creature_shown_in_a_frame_the_bot_reads_is_in_sight_in_its_check_line_t
     )
   let check_17_after = fn(frames) {
     let sitting = list.fold(frames, seated_for_the_checks(), sitting_bot.read)
-    let assert [_, _, _, _, _, line, _, _] =
+    let assert [_, _, _, _, _, _, _, line, _, _] =
       sitting_bot.checks_report(sitting:, now_ms: long_after_ms)
-      as "the report has a line for each of the eight checks"
+      as "the report has a line for each of the ten checks"
     line
   }
   assert check_17_after([guard_shown])
@@ -2436,9 +2438,9 @@ fn fight_lines_after(
   frames frames: List(Frame),
 ) -> #(String, String) {
   let sitting = list.fold(frames, sitting, sitting_bot.read)
-  let assert [_, check_7, check_13, ..] =
+  let assert [_, _, _, check_7, check_13, ..] =
     sitting_bot.checks_report(sitting:, now_ms: long_after_ms)
-    as "the report has the lines of checks 7 and 13 after check 1's"
+    as "the report has the lines of checks 7 and 13 after those of checks 1, 3 and 4"
   #(check_7, check_13)
 }
 
@@ -2628,8 +2630,9 @@ fn check_14_line(
   sitting sitting: sitting_bot.Sitting,
   now_ms now_ms: Int,
 ) -> String {
-  let assert [_, _, _, line, ..] = sitting_bot.checks_report(sitting:, now_ms:)
-    as "the report has the line of check 14 after those of checks 1, 7 and 13"
+  let assert [_, _, _, _, _, line, ..] =
+    sitting_bot.checks_report(sitting:, now_ms:)
+    as "the report has the line of check 14 after those of checks 1, 3, 4, 7 and 13"
   line
 }
 
@@ -2861,7 +2864,7 @@ pub fn a_creature_walk_reaches_check_1_through_the_frames_the_bot_reads_after_th
     as {
       "the contrast: a third walk that restarts the old one fails: " <> line
     }
-  // Check 1 is the first of the eight lines, and the lines after it are the other checks'.
+  // Check 1 is the first of the ten lines, checks 3 and 4 follow it, and the other checks come after them.
   let sitting =
     list.fold(
       [shown, walk(1000, 0), walk(6000, 5000)],
@@ -2874,13 +2877,124 @@ pub fn a_creature_walk_reaches_check_1_through_the_frames_the_bot_reads_after_th
       sitting_bot.read,
     )
   let report = sitting_bot.checks_report(sitting:, now_ms: long_after_ms)
-  assert list.length(report) == 8
-    as "the report has one line for each of eight checks"
-  assert list.map(list.take(report, 2), fn(line) {
+  assert list.length(report) == 10
+    as "the report has one line for each of ten checks"
+  assert list.map(list.take(report, 4), fn(line) {
       string.split(line, " (") |> list.first |> result.unwrap("")
     })
-    == ["check 1", "check 7"]
-    as "check 1's line comes first and check 7's after it"
+    == ["check 1", "check 3", "check 4", "check 7"]
+    as "check 1's line comes first, the lines of checks 3 and 4 after it, and check 7's after them"
+}
+
+/// The unit ids of the two Scrab Strikers in the frames below.
+const loop_unit_id = 0x5101
+
+const trip_unit_id = 0x5102
+
+/// The lines of checks 3 and 4 the bot reports after reading these frames in order, with check 1's line before them.
+fn lap_and_trip_lines_after(
+  frames frames: List(Frame),
+) -> #(String, String, String) {
+  let sitting =
+    list.fold(
+      frames,
+      seated_at(
+        walk: sitting_bot.Stand,
+        faction_id: faction_level.dominion_faction,
+        started_ms: 0,
+        routes: sitting_walk_support.fixture_routes(),
+      ),
+      sitting_bot.read,
+    )
+  let assert [check_1, check_3, check_4, ..] =
+    sitting_bot.checks_report(sitting:, now_ms: long_after_ms)
+    as "the report has the lines of checks 3 and 4 directly after check 1's"
+  #(check_1, check_3, check_4)
+}
+
+pub fn the_bot_judges_lap_and_trip_from_the_kind_5s_of_two_walkers_of_creature_24054_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Creature2 24054 (the Scrab Striker) is the creature checks 3 and 4 judge. One unit of it
+  // walks spline 6705 in mode 2 (a loop of the fixture rows) and another walks spline 6708 in
+  // mode 1 (a back and forth one), both at the 2.5 units a second its spawns use. The 0x0638
+  // frames are built by the generated encoder and the creature is booked by its 0x0262, so a
+  // PASS here means the frames reached the rules with the unit and the booked creature.
+  let shown = fn(unit_id) {
+    tutorial_bot_support.created_creature(
+      unit_id:,
+      creature_id: creature_watch.scrab_striker,
+    )
+  }
+  let walk = fn(unit_id, spline_id, mode) {
+    sitting_walk_support.walk_frame(
+      unit_id:,
+      commands: sitting_walk_support.walk(
+        time: 1000,
+        kind_5: sitting_walk_support.kind_5_at(
+          spline_id:,
+          mode:,
+          time_offset: 0,
+          speed: sitting_walk_support.striker_speed,
+        ),
+      ),
+    )
+  }
+  let says = fn(line, check, verdict, words) {
+    string.starts_with(line, check <> " (")
+    && string.contains(line, ": " <> verdict <> ". ")
+    && string.contains(line, words)
+  }
+  let loop_shown = shown(loop_unit_id)
+  let trip_shown = shown(trip_unit_id)
+  let loop_walk = walk(loop_unit_id, 6705, 2)
+  let trip_walk = walk(trip_unit_id, 6708, 1)
+  let #(check_1, check_3, check_4) =
+    lap_and_trip_lines_after(frames: [
+      loop_shown,
+      trip_shown,
+      loop_walk,
+      trip_walk,
+    ])
+  assert string.starts_with(check_1, "check 1 (")
+    as { "check 1's line comes first: " <> check_1 }
+  assert says(check_3, "check 3", "PASS", "spline 6705 at speed 2.5")
+    as { "a loop walked by a booked Scrab Striker passes check 3: " <> check_3 }
+  assert says(check_3, "check 3", "PASS", "Routes scanned: 1, from 1 kind 5s.")
+    as { "the loop is the one route check 3 scanned: " <> check_3 }
+  assert says(check_4, "check 4", "PASS", "spline 6708 at speed 2.5")
+    as {
+      "a back and forth walk by a booked Scrab Striker passes check 4: "
+      <> check_4
+    }
+  assert says(check_4, "check 4", "PASS", "Routes scanned: 1, from 1 kind 5s.")
+    as { "the trip is the one route check 4 scanned: " <> check_4 }
+  // Each check reads its own mode: with only the trip's walk, check 3 saw nothing.
+  let #(_, check_3, check_4) =
+    lap_and_trip_lines_after(frames: [trip_shown, trip_walk])
+  assert says(check_3, "check 3", "NOT SEEN", "kind 5s read: 1.")
+    as { "a trip's kind 5 is not a lap: " <> check_3 }
+  assert says(check_4, "check 4", "PASS", "spline 6708")
+    as { "the trip alone passes check 4: " <> check_4 }
+  let #(_, check_3, check_4) =
+    lap_and_trip_lines_after(frames: [loop_shown, loop_walk])
+  assert says(check_3, "check 3", "PASS", "spline 6705")
+    as { "the loop alone passes check 3: " <> check_3 }
+  assert says(check_4, "check 4", "NOT SEEN", "kind 5s read: 1.")
+    as { "a loop's kind 5 is not a trip: " <> check_4 }
+  // Walks read before the 0x0262, a creature shown that walked no route, and no frame judge nothing.
+  let not_seen = fn(frames, why) {
+    let #(_, check_3, check_4) = lap_and_trip_lines_after(frames:)
+    assert says(check_3, "check 3", "NOT SEEN", "")
+      as { why <> ": check 3 says NOT SEEN: " <> check_3 }
+    assert says(check_4, "check 4", "NOT SEEN", "")
+      as { why <> ": check 4 says NOT SEEN: " <> check_4 }
+  }
+  not_seen(
+    [loop_walk, trip_walk, loop_shown, trip_shown],
+    "walks read before the 0x0262 are not the creature's",
+  )
+  not_seen([loop_shown, trip_shown], "creatures shown that walked no route")
+  not_seen([], "no frame")
 }
 
 pub fn a_spells_name_comes_from_the_clients_tables_and_text_and_a_blank_or_missing_one_is_found_test() -> Nil {
