@@ -77,6 +77,7 @@ import genesis_prime/data/message/move_speed_setting
 import genesis_prime/data/message/network_report
 import genesis_prime/data/message/own_auctions_request
 import genesis_prime/data/message/own_commodity_orders_request
+import genesis_prime/data/message/path_unlock_request
 import genesis_prime/data/message/play_character
 import genesis_prime/data/message/player_movement
 import genesis_prime/data/message/pre_game_activity
@@ -481,6 +482,14 @@ const table = [
     action_set_save.message_id,
     InsideWorldMessage,
     LimitedActionSet,
+    CharacterAfterUnit,
+    [LifeFact],
+    [AtWorld],
+  ),
+  Row(
+    path_unlock_request.message_id,
+    InsideWorldMessage,
+    PathUnlock,
     CharacterAfterUnit,
     [LifeFact],
     [AtWorld],
