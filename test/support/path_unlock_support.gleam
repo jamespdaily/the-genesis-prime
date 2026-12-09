@@ -6,7 +6,9 @@ import connection/game_connection_dev_command_store_support as store_support
 import genesis_prime/character/account_currency
 import genesis_prime/character/character.{type State}
 import genesis_prime/character/character_ask
-import genesis_prime/character/character_rule.{type Out, type Rules, Ask, ToLink}
+import genesis_prime/character/character_rule.{
+  type Out, type Rules, Ask, ToLink, ToUnit,
+}
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/message as character_message
 import genesis_prime/character/world_entry
@@ -20,10 +22,12 @@ import genesis_prime/platform/store/store.{
   CharacterCreated, NewCharacter, PathExperience, PlaceSaved,
 }
 import genesis_prime/shared/unit/unit_facts.{type Facts, Facts, OwnLife}
+import genesis_prime/unit/message as unit_message
 import gleam/dynamic/decode
 import gleam/list
 import platform/store/account_store_support.{type Stored, Stored}
 import pog
+import support/character_rule_driver_support as driver
 import support/character_tables
 import support/facts_support
 import support/tradeskill_learn_support as learning
@@ -191,6 +195,42 @@ pub fn answered(
     rules:,
     outcome: character_ask.Answered(answer: store.ForItems(answer:)),
   )
+}
+
+/// The copies the outs send the unit, as the unit takes them.
+pub fn copies_sent(
+  outs outs: List(Out),
+) -> List(unit_message.CharacterMessage) {
+  list.filter_map(outs, fn(out) {
+    case out {
+      ToUnit(unit_message.Copy(..) as message) -> Ok(message)
+      _ -> Error(Nil)
+    }
+  })
+}
+
+/// The rule's step on the unit's `Applied` of each copy `outs` send (`driver.applied_each`): the
+/// state after all the steps, and `outs` followed by what each step wrote. An intent that changed
+/// a copy settles at its `Applied` (`barrier`), so a test that reads what a saved answer settles
+/// reads these.
+pub fn applied(
+  state state: State,
+  rules rules: Rules,
+  outs outs: List(Out),
+) -> #(State, List(Out)) {
+  let #(state, then) = driver.applied_each(state:, rules:, outs:)
+  #(state, list.append(outs, then))
+}
+
+/// The rule's step on the store's answer, then on the unit's `Applied` of each copy the answer
+/// sent (`applied`).
+pub fn answered_and_applied(
+  state state: State,
+  rules rules: Rules,
+  answer answer: store.ItemsAnswer,
+) -> #(State, List(Out)) {
+  let #(answered, outs) = answered(state:, rules:, answer:)
+  applied(state: answered, rules:, outs:)
 }
 
 /// The one store request an allowed request asks.

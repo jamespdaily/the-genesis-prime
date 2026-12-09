@@ -106,6 +106,7 @@ fn derived(life life: player_life.Life) -> Derived {
 fn start(
   character character: Int,
   identity identity: Identity,
+  path path: Int,
   arrival arrival: Arrival,
   revisions revisions: Revisions,
   move_seq move_seq: Int,
@@ -125,6 +126,7 @@ fn start(
     quests: entered.copies.quests,
     items: entered.copies.items,
     gear: entered.copies.gear,
+    path:,
     revisions:,
     move_seq:,
     report_seq: move_seq + 1,
@@ -146,7 +148,6 @@ pub fn a_new_unit_starts_with_the_identity_and_the_copies_it_is_given_test() -> 
       class_id: ClassId(4),
       faction_id: 166,
       gender: 0,
-      path: 3,
     )
   let cassian =
     Identity(
@@ -154,7 +155,6 @@ pub fn a_new_unit_starts_with_the_identity_and_the_copies_it_is_given_test() -> 
       class_id: ClassId(1),
       faction_id: 167,
       gender: 1,
-      path: 0,
     )
   let rows = [
     // #(start, life, readiness, reason)
@@ -162,8 +162,16 @@ pub fn a_new_unit_starts_with_the_identity_and_the_copies_it_is_given_test() -> 
       start(
         character: 3,
         identity: human,
+        path: 3,
         arrival: ArrivesFromPlay,
-        revisions: Revisions(bars: 0, level: 0, quests: 0, items: 0, gear: 0),
+        revisions: Revisions(
+          bars: 0,
+          level: 0,
+          quests: 0,
+          items: 0,
+          gear: 0,
+          path: 0,
+        ),
         move_seq: 0,
       ),
       unit_take_support.life_entering(saved: None),
@@ -174,8 +182,16 @@ pub fn a_new_unit_starts_with_the_identity_and_the_copies_it_is_given_test() -> 
       start(
         character: 3,
         identity: human,
+        path: 3,
         arrival: ArrivesFromWorld,
-        revisions: Revisions(bars: 4, level: 2, quests: 6, items: 9, gear: 3),
+        revisions: Revisions(
+          bars: 4,
+          level: 2,
+          quests: 6,
+          items: 9,
+          gear: 3,
+          path: 5,
+        ),
         move_seq: 41,
       ),
       unit_take_support.life_entering(saved: None),
@@ -186,8 +202,16 @@ pub fn a_new_unit_starts_with_the_identity_and_the_copies_it_is_given_test() -> 
       start(
         character: 8,
         identity: cassian,
+        path: 0,
         arrival: ArrivesFromPlay,
-        revisions: Revisions(bars: 1, level: 1, quests: 1, items: 1, gear: 1),
+        revisions: Revisions(
+          bars: 1,
+          level: 1,
+          quests: 1,
+          items: 1,
+          gear: 1,
+          path: 1,
+        ),
         move_seq: 3,
       ),
       unit_take_support.life_entering(saved: Some(0)),
@@ -198,8 +222,16 @@ pub fn a_new_unit_starts_with_the_identity_and_the_copies_it_is_given_test() -> 
       start(
         character: 9,
         identity: cassian,
+        path: 0,
         arrival: ArrivesFromPlay,
-        revisions: Revisions(bars: 0, level: 0, quests: 0, items: 0, gear: 0),
+        revisions: Revisions(
+          bars: 0,
+          level: 0,
+          quests: 0,
+          items: 0,
+          gear: 0,
+          path: 0,
+        ),
         move_seq: 5,
       ),
       unit_take_support.life_entering(saved: Some(100)),
@@ -221,6 +253,7 @@ pub fn a_new_unit_starts_with_the_identity_and_the_copies_it_is_given_test() -> 
     assert unit.copies.bars == start.bars as reason
     assert unit.copies.items == start.items as reason
     assert unit.copies.gear == start.gear as reason
+    assert unit.copies.path == start.path as reason
     assert unit.copies.unconfirmed == [] as reason
     assert unit.move_seq == start.move_seq as reason
     assert unit.report_seq == start.report_seq as reason
@@ -249,15 +282,22 @@ pub fn a_unit_starts_with_an_empty_cooldown_book_test() -> Nil {
       class_id: ClassId(4),
       faction_id: 166,
       gender: 0,
-      path: 3,
     )
   let unit =
     state.new(
       start: start(
         character: 1,
         identity:,
+        path: 3,
         arrival: ArrivesFromPlay,
-        revisions: Revisions(bars: 0, level: 0, quests: 0, items: 0, gear: 0),
+        revisions: Revisions(
+          bars: 0,
+          level: 0,
+          quests: 0,
+          items: 0,
+          gear: 0,
+          path: 0,
+        ),
         move_seq: 0,
       ),
       derived: derived(life: unit_take_support.life_entering(saved: None)),
