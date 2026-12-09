@@ -203,11 +203,13 @@ pub fn child(reply reply: Reply, name name: String) -> String {
 }
 
 /// The reply when the server accepted the request `request`, and else raises
-/// `socket_failure.Refused` for a reply of status 400 or more, whatever it holds: the library
-/// reads such a reply as an error reply (StsConnLib64.MT.dll!0x1800328f0), and its
-/// Error element's code is what the client's handlers act on (0x18002de60). `during` names
-/// the request and the code, or says the code is unknown (no Error element with a numeric
-/// `code`). `replies_read` is the replies of the connection already read before this one, a
+/// `socket_failure.Refused` for a whole reply of status 400 or more, whatever its Error
+/// element holds: the library reads such a reply as an error reply
+/// (StsConnLib64.MT.dll!0x1800328f0), and its Error element's code is what the client's
+/// handlers act on, except that a code of -1 becomes error 4 there (0x18002de60). `during`
+/// names the request and the code as the reply wrote it, or says the code is unknown (no Error
+/// element with a numeric `code`). A reply whose body `scripted_client.read_reply` cannot read
+/// is read as not whole yet and never reaches this function. `replies_read` is the replies of the connection already read before this one, a
 /// marked guess for the frames the refusal came after: the STS connection has no frame count
 /// of its own.
 pub fn accepted(
@@ -250,7 +252,8 @@ pub fn sts_connect(ports: Ports) -> StsClient {
 }
 
 /// LoginStart and the SRP answer: the reply to the answer, and what the client
-/// computed, for a password the client chooses.
+/// computed, for a password the client chooses. A server that refuses LoginStart or the
+/// answer ends it with `socket_failure.Refused`.
 pub fn srp_exchange(
   client client: StsClient,
   name name: String,

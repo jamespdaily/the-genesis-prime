@@ -107,7 +107,7 @@ import gleam/string
 /// 238 with a sitting bot at a place that stands: a standing bot's connection sends no 0x0637 while a circling one sends one every 125 ms, so the server's relay of a unit's movement to a player in sight shows the difference only over a real socket. No layer below holds the bot's walk, the socket and the server's relay together.
 /// 239 with a sitting bot that ends: the bot's report of the four casts checks comes when its time is up, when the node gets SIGTERM and when the server ends its connection, each only over a real socket and the server's own close. No layer below holds the bot's read loop, its three ends and the server's close together.
 /// 240 with the owned titles: the 0x018B of the entry burst holding a stored title, the 0x018A a development grant writes, and the 0x018B of the next login holding both after a real drop. No layer below holds the grant's store save, the drop and the entry burst's list together under a listener.
-/// 241 with a login the server refuses: the scripted client's STS login raises a typed refusal for an unknown name at LoginStart and for a wrong password at KeyData, each read from the reply the real login server writes after a failed SRP step. No layer below holds the STS reply as the real login server writes it after a failed SRP step.
+/// 241 with a login the server refuses: the scripted client's STS login raises a typed refusal for an unknown name at LoginStart and for a wrong password at KeyData. No layer below runs the scripted client's STS flow against the real server, so none shows the refusal raised at the request the server refused.
 pub const ceiling = 241
 
 /// A function that starts the server's listener or application.
