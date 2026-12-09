@@ -21,6 +21,7 @@ import bots/socket_read
 import genesis_prime/character/chat/dev_command
 import genesis_prime/character/experience
 import genesis_prime/data/language_file
+import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/chat_channel_joined.{ChatChannelJoined}
 import genesis_prime/data/message/combat_result
 import genesis_prime/data/message/damage_type
@@ -35,6 +36,8 @@ import genesis_prime/data/message/unit_create_player
 import genesis_prime/data/message/unit_destroyed
 import genesis_prime/data/message/unit_movement
 import genesis_prime/data/message/unit_position_command.{UnitPositionCommand}
+import genesis_prime/data/message/unit_target.{UnitTarget}
+import genesis_prime/data/message/unit_threat.{UnitThreat}
 import genesis_prime/data/world/start_place
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/store/sql as store_sql
@@ -1095,15 +1098,26 @@ fn check_lines_of(
   #(lines, last_events)
 }
 
-/// What a sitting that ended must have reported of the four checks, though no creature was
-/// near: the numbers are those of the sitting list's checks 16, 17, 21 and 23.
-fn assert_four_unjudged_lines(
+/// What a sitting that ended must have reported of the six checks, though no creature was
+/// near: the numbers are those of the sitting list's checks 7, 13, 16, 17, 21 and 23.
+fn assert_six_unjudged_lines(
   events events: List(sitting_bot.Event),
   ended ended: String,
 ) -> Nil {
   let #(lines, at_the_end) = check_lines_of(events:)
-  assert list.map(lines, fn(line) { string.slice(line, 0, 8) })
-    == ["check 16", "check 17", "check 21", "check 23"]
+  assert list.map(lines, fn(line) {
+      let assert Ok(#(check, _title)) = string.split_once(line, " (")
+        as "a check's line names its number, then its title in brackets"
+      check
+    })
+    == [
+      "check 7",
+      "check 13",
+      "check 16",
+      "check 17",
+      "check 21",
+      "check 23",
+    ]
     as {
       "a sitting that ended "
       <> ended
@@ -1113,7 +1127,7 @@ fn assert_four_unjudged_lines(
     as {
       "a sitting that ended "
       <> ended
-      <> " reports the four lines last, before it gives its tally for the summary"
+      <> " reports the six lines last, before it gives its tally for the summary"
     }
   assert list.all(lines, fn(line) { !string.contains(line, "PASS") })
     as {
@@ -1155,7 +1169,7 @@ pub fn a_sitting_that_ends_prints_one_line_per_check_before_its_summary_and_none
       from: finished,
       what: "the bot to end when its time is up",
     )
-  assert_four_unjudged_lines(
+  assert_six_unjudged_lines(
     events: already_there.drained(
       from: events,
       because: "the bot sent each event before it gave its tally, which the test took",
@@ -1179,7 +1193,7 @@ pub fn a_sitting_that_ends_prints_one_line_per_check_before_its_summary_and_none
   send_sigterm()
   let _tally =
     open_wait.received(from: finished, what: "the bot to end on SIGTERM")
-  assert_four_unjudged_lines(
+  assert_six_unjudged_lines(
     events: already_there.drained(
       from: events,
       because: "the bot sent each event before it gave its tally, which the test took",
@@ -1218,7 +1232,7 @@ pub fn a_sitting_that_ends_prints_one_line_per_check_before_its_summary_and_none
       from: finished,
       what: "the bot to end when the server ends its connection",
     )
-  assert_four_unjudged_lines(
+  assert_six_unjudged_lines(
     events: already_there.drained(
       from: events,
       because: "the bot sent each event before it gave its tally, which the test took",
@@ -2176,6 +2190,11 @@ fn tech_hit_on(
 /// that has read nothing since: a connection to a peer that writes nothing, a standing
 /// bot, and the language file naming Spell4 2764 "Plasma Shot" and no other spell.
 fn seated_for_the_checks() -> sitting_bot.Sitting {
+  seated_walking(walk: sitting_bot.Stand)
+}
+
+/// The bot as `seated_for_the_checks` gives it, walking by `walk`.
+fn seated_walking(walk walk: sitting_bot.Walk) -> sitting_bot.Sitting {
   let place = Place(world_id: 3460, world_zone_id: 6009, x: 1.0, y: 2.0, z: 3.0)
   let burst = [
     unit_support.player_created_frame(
@@ -2209,10 +2228,7 @@ fn seated_for_the_checks() -> sitting_bot.Sitting {
       place:,
     ),
     where: sitting_bot.At(place:),
-    schedule: sitting_bot.client_schedule(
-      walk: sitting_bot.Stand,
-      where: sitting_bot.At(place:),
-    ),
+    schedule: sitting_bot.client_schedule(walk:, where: sitting_bot.At(place:)),
     names: names_from(texts: [#(plasma_shot_text_id, "Plasma Shot")]),
     started_ms: 0,
     for_ms: 60_000,
@@ -2319,8 +2335,9 @@ pub fn a_creature_shown_in_a_frame_the_bot_reads_is_in_sight_in_its_check_line_t
     )
   let check_17_after = fn(frames) {
     let sitting = list.fold(frames, seated_for_the_checks(), sitting_bot.read)
-    let assert [_, line, _, _] = sitting_bot.checks_report(sitting:)
-      as "the report has a line for each of the four checks"
+    let assert [_, _, _, line, _, _] =
+      sitting_bot.checks_report(sitting:, now_ms: long_after_ms)
+      as "the report has a line for each of the six checks"
     line
   }
   assert check_17_after([guard_shown])
@@ -2329,6 +2346,164 @@ pub fn a_creature_shown_in_a_frame_the_bot_reads_is_in_sight_in_its_check_line_t
   assert check_17_after([])
     == "check 17 (real damage from a guard): NOT SEEN. Ellevar Guard (Creature2 30280) was not in sight."
     as "with no frame the guard is not in sight"
+}
+
+// ---- what the bot's fight step makes of the strikes and signs a creature gives ----
+
+/// A Megatech Battlebot, the creature of check 7 in the sitting list (Creature2 24099).
+const megatech_battlebot = 24_099
+
+/// Commander Durek, the creature of check 13 in the sitting list (Creature2 11066).
+const commander_durek = 11_066
+
+/// A time on the bot's clock later than any window of the checks, by a wide margin: a
+/// seated bot books creatures at the real clock, so the report is read from far after
+/// them.
+const long_after_ms = 1_000_000_000_000_000
+
+/// The 0x0908 by which the unit targets another with this threat, as the server builds it
+/// (`viewers.gleam`).
+fn targeted_frame(
+  unit_id unit_id: Int,
+  target_unit_id target_unit_id: Int,
+  threat threat: Int,
+) -> Frame {
+  Frame(
+    message_id: unit_target.message_id,
+    body: bit_stream.must(
+      UnitTarget(unit_id:, target_unit_id:, threat:),
+      unit_target.encode,
+    ),
+  )
+}
+
+/// The 0x090A by which the unit holds this threat toward another, as the server builds it
+/// (`viewers.gleam`).
+fn threat_frame(
+  unit_id unit_id: Int,
+  other_unit_id other_unit_id: Int,
+  threat threat: Int,
+) -> Frame {
+  Frame(
+    message_id: unit_threat.message_id,
+    body: bit_stream.must(
+      UnitThreat(unit_id:, other_unit_id:, threat:),
+      unit_threat.encode,
+    ),
+  )
+}
+
+/// The lines of checks 7 and 13 that the bot reports after reading these frames in order,
+/// from a time after every window.
+fn fight_lines_after(
+  sitting sitting: sitting_bot.Sitting,
+  frames frames: List(Frame),
+) -> #(String, String) {
+  let sitting = list.fold(frames, sitting, sitting_bot.read)
+  let assert [check_7, check_13, ..] =
+    sitting_bot.checks_report(sitting:, now_ms: long_after_ms)
+    as "the report starts with the lines of checks 7 and 13"
+  #(check_7, check_13)
+}
+
+pub fn a_dominion_bots_entry_and_the_frames_it_reads_reach_checks_7_and_13_through_its_faction_and_the_booked_creatures_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The seated bot's entry shows a Dominion player (character_support.character, faction
+  // 166), so a PASS or a FAIL here means the unit id and the faction of the entry's
+  // 0x0262 reached the rule, and the creatures the later 0x0262 frames show reached the
+  // book it judges by.
+  let battlebot_shown =
+    tutorial_bot_support.created_creature(
+      unit_id: checked_guard_unit_id,
+      creature_id: megatech_battlebot,
+    )
+  let durek_shown =
+    tutorial_bot_support.created_creature(
+      unit_id: checked_guard_unit_id,
+      creature_id: commander_durek,
+    )
+  let battlebot_strikes = [
+    battlebot_shown,
+    cast_support.creature_cast_started(
+      cast_id: 1,
+      caster: checked_guard_unit_id,
+      spell4_id: plasma_shot_spell4,
+      target_unit_id: checked_bot_unit_id,
+      place: frame_place(),
+    ),
+    cast_support.creature_cast_went(
+      cast_id: 1,
+      place: frame_place(),
+      struck: tech_hit_on(unit_id: checked_bot_unit_id, amount: 30),
+    ),
+  ]
+  // Sitting list, check 7: "Pass: it walks into range and strikes you."
+  let #(check_7, check_13) =
+    fight_lines_after(
+      sitting: seated_for_the_checks(),
+      frames: battlebot_strikes,
+    )
+  assert string.starts_with(check_7, "check 7 ")
+    && string.contains(check_7, ": PASS. ")
+    as {
+      "a Battlebot's strike on the Dominion bot passes check 7: " <> check_7
+    }
+  assert string.starts_with(check_13, "check 13 ")
+    && string.contains(check_13, ": NOT SEEN. ")
+    as { "no Durek in sight leaves check 13 unseen: " <> check_13 }
+  // Check 13: "Pass: he stands and does not attack you." "Fail: he attacks."
+  let #(check_7, check_13) =
+    fight_lines_after(sitting: seated_for_the_checks(), frames: [
+      durek_shown,
+      targeted_frame(
+        unit_id: checked_guard_unit_id,
+        target_unit_id: checked_bot_unit_id,
+        threat: 5,
+      ),
+    ])
+  assert string.contains(check_13, ": FAIL. ")
+    as { "a 0x0908 from Durek naming the bot fails check 13: " <> check_13 }
+  assert string.contains(check_7, ": NOT SEEN. ")
+    as { "no Battlebot in sight leaves check 7 unseen: " <> check_7 }
+  let #(_check_7, check_13) =
+    fight_lines_after(sitting: seated_for_the_checks(), frames: [
+      durek_shown,
+      threat_frame(
+        unit_id: checked_guard_unit_id,
+        other_unit_id: checked_bot_unit_id,
+        threat: 5,
+      ),
+    ])
+  assert string.contains(check_13, ": FAIL. ")
+    as { "a 0x090A from Durek naming the bot fails check 13: " <> check_13 }
+  // A 0x089A names no target, so it is no sign.
+  let #(_check_7, check_13) =
+    fight_lines_after(sitting: seated_for_the_checks(), frames: [
+      durek_shown,
+      frames.combat_state_frame(unit_id: checked_guard_unit_id, in_combat: True),
+    ])
+  assert !string.contains(check_13, "FAIL") && string.contains(check_13, "PASS")
+    as {
+      "a 0x089A alone is no sign, so Durek in sight long enough passes: "
+      <> check_13
+    }
+  // A bot that follows walks, and neither check judges a bot that walks.
+  let #(check_7, check_13) =
+    fight_lines_after(
+      sitting: seated_walking(walk: sitting_bot.Follow(delay_ms: 2000)),
+      frames: list.append(battlebot_strikes, [
+        durek_shown,
+        targeted_frame(
+          unit_id: checked_guard_unit_id,
+          target_unit_id: checked_bot_unit_id,
+          threat: 5,
+        ),
+      ]),
+    )
+  assert string.contains(check_7, ": NOT SEEN. ")
+    as { "a walking bot is not judged by check 7: " <> check_7 }
+  assert string.contains(check_13, ": NOT SEEN. ")
+    as { "a walking bot is not judged by check 13: " <> check_13 }
 }
 
 pub fn a_spells_name_comes_from_the_clients_tables_and_text_and_a_blank_or_missing_one_is_found_test() -> Nil {

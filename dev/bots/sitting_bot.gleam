@@ -155,6 +155,7 @@ import bots/sitting_bot/ability
 import bots/sitting_bot/cast_checks
 import bots/sitting_bot/creature_book
 import bots/sitting_bot/effects.{type Book, type Effect}
+import bots/sitting_bot/fight_checks
 import bots/sitting_bot/follow.{type Following}
 import bots/sitting_bot/seat_rule.{type Place, Place}
 import bots/sitting_bot/sql
@@ -1314,6 +1315,7 @@ pub opaque type Sitting {
     book: Book,
     creatures: creature_book.Book,
     checks: cast_checks.State,
+    fights: fight_checks.State,
     started_ms: Int,
     ends_ms: Int,
     report: fn(Event) -> Nil,
@@ -1367,9 +1369,11 @@ pub fn sit(
       list.fold(burst, sitting, fn(sitting, frame) { told(sitting:, frame:) }),
     )
   let sitting =
-    list.fold(checks_report(sitting:), sitting, fn(sitting, line) {
-      note_and_report(sitting:, event: Checked(line:))
-    })
+    list.fold(
+      checks_report(sitting:, now_ms: since_start_ms(sitting:)),
+      sitting,
+      fn(sitting, line) { note_and_report(sitting:, event: Checked(line:)) },
+    )
   game_client.close(game:)
   let _closed = mug.shutdown(auth)
   sitting.tally
@@ -1389,6 +1393,7 @@ pub fn sitting_in(
   for_ms for_ms: Int,
   report report: fn(Event) -> Nil,
 ) -> Sitting {
+  let player = game_client.unit_create_player_in(frames: burst)
   Sitting(
     game:,
     have:,
@@ -1407,9 +1412,13 @@ pub fn sitting_in(
     tally: nothing_yet(),
     book: effects.new_book(),
     creatures: creature_book.new(),
-    checks: cast_checks.new(
-      own_unit_id: game_client.unit_create_player_in(frames: burst).unit_id,
-      name_of: fn(spell4_id) { ability.spell_name(names:, spell4_id:) },
+    checks: cast_checks.new(own_unit_id: player.unit_id, name_of: fn(spell4_id) {
+      ability.spell_name(names:, spell4_id:)
+    }),
+    fights: fight_checks.new(
+      own_unit_id: player.unit_id,
+      own_faction_id: player.tail.faction_id,
+      standing: schedule.walk == Stand,
     ),
     started_ms:,
     ends_ms: started_ms + for_ms,
@@ -1422,9 +1431,20 @@ pub fn checks_of(sitting sitting: Sitting) -> cast_checks.State {
   sitting.checks
 }
 
-/// The line for each check of the casts, in order, as the sitting prints them at its end.
-pub fn checks_report(sitting sitting: Sitting) -> List(String) {
-  cast_checks.lines(state: sitting.checks, creatures: sitting.creatures)
+/// The line for each check, in order, as the sitting prints them at its end: the fight
+/// checks' (7 and 13) at `now_ms` since the sitting began, then the cast checks'.
+pub fn checks_report(
+  sitting sitting: Sitting,
+  now_ms now_ms: Int,
+) -> List(String) {
+  list.append(
+    fight_checks.lines(
+      state: sitting.fights,
+      creatures: sitting.creatures,
+      now_ms:,
+    ),
+    cast_checks.lines(state: sitting.checks, creatures: sitting.creatures),
+  )
 }
 
 /// The bag index the entry's 0x0111 messages give the ability to press: the
@@ -1629,8 +1649,13 @@ fn casts_told(
   #(book, checks, received)
 }
 
+/// The time since the sitting began on the bot's clock, in milliseconds.
+fn since_start_ms(sitting sitting: Sitting) -> Int {
+  runtime.now().monotonic_ms - sitting.started_ms
+}
+
 fn note_and_report(sitting sitting: Sitting, event event: Event) -> Sitting {
-  let elapsed_ms = runtime.now().monotonic_ms - sitting.started_ms
+  let elapsed_ms = since_start_ms(sitting:)
   let #(creatures, event) =
     booked(creatures: sitting.creatures, event:, at_ms: elapsed_ms)
   let #(tally, shown) = note(tally: sitting.tally, event:)
