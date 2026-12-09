@@ -190,7 +190,7 @@ pub fn the_achievement_gaps_are_listed_with_their_reason_test() -> Nil {
     ),
     #("type 5 progress of a group", "gets nothing"),
     #("type 8 and type 16 progress of a group", "gets nothing"),
-    #("progress of types 5, 8 and 16 that a crash", "repeats nothing"),
+    #("progress of types 5, 8, 16 and 44 that a crash", "repeats nothing"),
     #(
       "type 5 progress of the 42 rows",
       "the 10 rows behind type 290 are never ticked",
@@ -228,27 +228,6 @@ pub fn the_achievement_gaps_are_listed_with_their_reason_test() -> Nil {
   })
 }
 
-/// The words of a line, in lower case, with its punctuation read as spaces.
-fn words_of(text text: String) -> List(String) {
-  string.lowercase(text)
-  |> string.replace(",", " ")
-  |> string.replace(":", " ")
-  |> string.replace(";", " ")
-  |> string.replace("(", " ")
-  |> string.replace(")", " ")
-  |> string.split(" ")
-}
-
-/// Whether a line carries a change-log word (`writing-code`: "now", "no longer", "used to", "not
-/// yet", "for now", "so far"), which dates the code instead of saying what it does.
-fn dates_itself(text text: String) -> Bool {
-  let lower = string.lowercase(text)
-  list.contains(words_of(text:), "now")
-  || list.any(["no longer", "used to", "not yet", "so far"], fn(phrase) {
-    string.contains(lower, phrase)
-  })
-}
-
 pub fn the_gap_lines_say_type_44_is_earned_and_state_what_it_leaves_out_test() -> Nil {
   use <- owned_test.run(10_000)
   use <- unitest.tags(["registry", "coverage", "gaps"])
@@ -279,8 +258,18 @@ pub fn the_gap_lines_say_type_44_is_earned_and_state_what_it_leaves_out_test() -
   )
   list.each(
     [
-      #("type 44 progress of the recipes", "learned before the earn rule"),
-      #("type 44 progress that a failed save loses", "is not tried again"),
+      #(
+        "type 44 progress of a recipe the character already holds",
+        "whose answer was not seen",
+      ),
+      #(
+        "progress of types 5, 8, 16 and 44 that a crash",
+        "a save the store refuses is not tried again",
+      ),
+      #(
+        "progress of types 5, 8, 16 and 44 that a crash",
+        "a recipe is learned once, so the slot it owed stays unset",
+      ),
       #("type 44 progress of the 24 rows", "exactly 1"),
       #("type 44 progress of a recipe", "no item teaches"),
     ],
@@ -303,11 +292,6 @@ pub fn the_gap_lines_say_type_44_is_earned_and_state_what_it_leaves_out_test() -
         as { subject <> ": the coverage measure prints it" }
     },
   )
-  list.each(entered, fn(entry) {
-    assert !dates_itself(text: entry.missing)
-      as {
-        "a gap line says what is missing, not when it changed: "
-        <> entry.missing
-      }
-  })
+  assert gaps.breaches(entries: entered) == []
+    as "a gap line says what is missing, not when it changed, and no entry is blank or listed twice"
 }

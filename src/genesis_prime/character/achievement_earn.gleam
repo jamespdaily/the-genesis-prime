@@ -281,7 +281,8 @@ pub fn indexed(
   |> list.sort(int.compare)
 }
 
-/// The number a subject holds in its kind: the quest, creature or WorldZone it names.
+/// The number a subject holds in its kind: the quest, creature, WorldZone or TradeskillSchematic2
+/// row it names.
 fn number_of(subject: Subject) -> Int {
   case subject {
     Quest(quest_id:) -> quest_id

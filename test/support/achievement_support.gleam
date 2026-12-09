@@ -117,29 +117,30 @@ pub fn listing(id id: Int, quests quests: List(Int)) -> Listed {
   )
 }
 
+/// The same, of this achievement type, whose slots name these objects: the one shape the
+/// listings below name for each type.
+fn typed_listing(
+  id id: Int,
+  type_id type_id: Int,
+  objects objects: List(Int),
+) -> Listed {
+  Listed(..listing(id:, quests: objects), achievement_type_id: type_id)
+}
+
 /// The same, a type 5 achievement whose slots name these creatures (Creature2 rows).
 pub fn creature_listing(id id: Int, creatures creatures: List(Int)) -> Listed {
-  Listed(
-    ..listing(id:, quests: creatures),
-    achievement_type_id: creature_checklist_type,
-  )
+  typed_listing(id:, type_id: creature_checklist_type, objects: creatures)
 }
 
 /// The same, a type 8 achievement whose slots name these WorldZone rows.
 pub fn zone_listing(id id: Int, zones zones: List(Int)) -> Listed {
-  Listed(
-    ..listing(id:, quests: zones),
-    achievement_type_id: zone_checklist_type,
-  )
+  typed_listing(id:, type_id: zone_checklist_type, objects: zones)
 }
 
 /// The same, a type 16 achievement whose slots name these creatures (Creature2 rows), each one
 /// used rather than killed.
 pub fn use_listing(id id: Int, creatures creatures: List(Int)) -> Listed {
-  Listed(
-    ..listing(id:, quests: creatures),
-    achievement_type_id: use_checklist_type,
-  )
+  typed_listing(id:, type_id: use_checklist_type, objects: creatures)
 }
 
 /// The same, a type 44 achievement whose slots name these TradeskillSchematic2 rows, each one
@@ -148,10 +149,7 @@ pub fn schematic_listing(
   id id: Int,
   schematics schematics: List(Int),
 ) -> Listed {
-  Listed(
-    ..listing(id:, quests: schematics),
-    achievement_type_id: schematic_checklist_type,
-  )
+  typed_listing(id:, type_id: schematic_checklist_type, objects: schematics)
 }
 
 /// Runs the body on the fixture's tables with these achievements added, built on the body's

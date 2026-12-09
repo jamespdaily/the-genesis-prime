@@ -151,11 +151,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Achievements",
-      missing: "type 44 progress of the recipes a character learned before the earn rule: they are not backfilled, so a recipe learned earlier ticks no slot, and a recipe is learned once, so its slot is not ticked later",
-    ),
-    gap.Entry(
-      area: "Achievements",
-      missing: "type 44 progress that a failed save loses: a save the store refuses, or whose answer is not seen, is not tried again, and a recipe is learned once, so the bit it owed stays unset; the next play loads what the store holds",
+      missing: "type 44 progress of a recipe the character already holds at world entry: the saved recipes are not read against the type 44 slots, so a recipe whose learn was saved without its slot (saved by a server that did not earn the slot, or by a learn or a spend whose answer was not seen, which ends the connection with the write possibly committed) ticks no slot, and a recipe is learned once, so its slot is not ticked later",
     ),
     gap.Entry(
       area: "Achievements",
@@ -175,7 +171,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Achievements",
-      missing: "progress of types 5, 8 and 16 that a crash or a lost answer loses: the creatures a kill owes, the zones a report owes and the creatures a use owes wait for the end of the input, and a save whose answer is not seen ends the connection with the write possibly committed, so the end save holds no achievements and repeats nothing; the next play loads what the store holds",
+      missing: "progress of types 5, 8, 16 and 44 that a crash or a lost answer loses: the creatures a kill owes, the zones a report owes, the creatures a use owes and the slots a learn or a spend of a recipe owes wait for the end of the input, a save the store refuses is not tried again, and a save whose answer is not seen ends the connection with the write possibly committed, so the end save holds no achievements and repeats nothing; a recipe is learned once, so the slot it owed stays unset; the next play loads what the store holds",
     ),
     gap.Entry(
       area: "Achievements",
