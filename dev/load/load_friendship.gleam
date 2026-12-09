@@ -424,6 +424,7 @@ fn create_targets(
           game:,
           name:,
           creation_id: load_player.warrior_creation_id,
+          labels: load_player.exile_labels,
         )
       Nil
     })
