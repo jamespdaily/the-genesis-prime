@@ -97,8 +97,10 @@ pub type Outcome {
 }
 
 /// Plays one row. `limit_ms` is the row's time limit on the clock of `hooks`; `stood_in` says
-/// which quests the server credits itself; `dir` holds the `rows` folder. Returns only after
-/// the worker is dead and the file, if any, is written.
+/// which quests the server credits itself; `dir` holds the `rows` folder. A limit of 0 or less
+/// starts no worker and writes no file: its deadline is already past, so the rule would stop
+/// the row at once as `row time limit <N> ms`, as if the row had run out of its time. Returns
+/// only after the worker is dead and the file, if any, is written.
 pub fn run(
   row row: bot_measure.Row,
   stood_in stood_in: fn(Int) -> Bool,
@@ -112,6 +114,12 @@ pub fn run(
       NotWritten(
         words: "the older file of the row cannot be removed: "
         <> simplifile.describe_error(error),
+      )
+    Ok(Nil) if limit_ms <= 0 ->
+      NotWritten(
+        words: "the row time limit must be above 0 ms and is "
+        <> int.to_string(limit_ms)
+        <> " ms: no worker started",
       )
     Ok(Nil) -> {
       let started = hooks.now_ms()

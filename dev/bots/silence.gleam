@@ -9,7 +9,7 @@ pub type Silence {
   /// A read gives all the server has written: the plan decides from an absence.
   Final
   /// A read may come before the server's answer: the absence is pending for `wait_ms`, by
-  /// the clock `now`, which gives milliseconds.
+  /// the clock `now`, which gives milliseconds and must not run backwards.
   Open(wait_ms: Int, now: fn() -> Int)
 }
 
