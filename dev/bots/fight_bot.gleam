@@ -171,9 +171,11 @@ fn unstruck_message(
   <> health
 }
 
-/// Whether the fight's frames show the target struck or missed by a go. A RapidTap ability's
-/// first tap strikes too: its base proxies a Damage 1 spell (Spell4Effects 177146 to Spell4
-/// 70033, 83776 to 38767), so a press that struck nothing is never excused.
+/// Whether the frames it is given show the target struck or missed by a go. A RapidTap
+/// ability's first tap strikes too: its base proxies a Damage 1 spell (Spell4Effects 177146
+/// to Spell4 70033, 83776 to 38767), so a press that struck nothing is never excused. The
+/// fight gives it the frames read after a press was sent and no others (`presses_at_most`),
+/// so a go read before a press was sent never answers it.
 pub fn struck_or_missed(seen seen: List(Frame), target target: Int) -> Bool {
   list.any(game_client.go_targets_in(frames: seen), fn(go) {
     list.contains(go.1, target)
@@ -302,6 +304,14 @@ fn state_told(frames frames: List(Frame), unit unit: Int) -> Bool {
 
 /// The same, at most `presses` presses: the frames read and the bytes beyond, the
 /// target's death among them or not, or the press the server refused.
+///
+/// A press is answered by a go or a miss on the target, or a refusal of its client cast id,
+/// among the frames read after its 0x9a was sent: its own read and, under an open silence, the
+/// reads it waits for. The go (0x7f4) and the miss (0x7fb) carry the server's cast id and never
+/// the client id the press sent, and a RapidTap press's damage go is a Proxy child's with an
+/// id of its own, so the frames are told apart by when they were read and not by cast id. A go
+/// of an earlier press that is read after this press was sent still answers it: a gap, held by
+/// no test. The deaths and the health the fight reads are of every frame it has read.
 pub fn presses_at_most(
   ability ability: Ability,
   aim aim: fn(List(Frame)) -> Nil,
@@ -333,7 +343,7 @@ pub fn presses_at_most(
   // read: the read that holds none of them is pending until the silence's wait ends.
   let answered = fn(frames) {
     refusals_in(frames:, cast_id:) != []
-    || struck_or_missed(seen: list.append(seen, frames), target:)
+    || struck_or_missed(seen: frames, target:)
   }
   let #(pressed, have) = case answered(pressed) {
     True -> #(pressed, have)
@@ -366,7 +376,7 @@ pub fn presses_at_most(
     )),
   )
   let seen = list.append(seen, pressed)
-  assert struck_or_missed(seen:, target:)
+  assert struck_or_missed(seen: pressed, target:)
     as unstruck_message(target:, cast_id:, pressed:, seen:)
   // After a press that is not the last, a target neither dead nor at 0 nor seen to live is
   // pending under an open silence, so a press is not pressed again on a quiet read.

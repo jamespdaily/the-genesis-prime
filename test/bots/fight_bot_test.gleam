@@ -510,7 +510,7 @@ pub fn a_deflected_press_leaves_its_target_alive_and_is_pressed_again_under_open
     },
   )
   // The miss comes in a later read than the press's go: the fight reads on to it, for the
-  // first press and for the second, whose answer is already told by the first press's go.
+  // first press and for the second, whose answer is told by its own go.
   list.each([1, 2, open_wait_ms], fn(later) {
     let row = "the miss in read " <> int.to_string(later) <> " after the go"
     let first =
@@ -593,20 +593,16 @@ pub fn a_deflected_press_leaves_its_target_alive_and_is_pressed_again_under_open
 
 /// How many gos (0x7f4) among the frames name the target.
 fn gos_on_the_target(frames frames: List(Frame)) -> Int {
-  list.length(
-    list.filter(game_client.go_targets_in(frames:), fn(go) {
-      list.contains(go.1, target)
-    }),
-  )
+  list.count(game_client.go_targets_in(frames:), fn(go) {
+    list.contains(go.1, target)
+  })
 }
 
 /// How many misses (0x7fb) among the frames name the target.
 fn misses_on_the_target(frames frames: List(Frame)) -> Int {
-  list.length(
-    list.filter(game_client.missed_in(frames:), fn(missed) {
-      list.contains(missed.1, target)
-    }),
-  )
+  list.count(game_client.missed_in(frames:), fn(missed) {
+    list.contains(missed.1, target)
+  })
 }
 
 pub fn a_go_or_miss_read_before_a_press_was_sent_never_answers_it_under_open_or_final_silence_test() -> Nil {
