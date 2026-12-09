@@ -11,8 +11,6 @@ import bots/sitting_bot/cast_checks.{
 }
 import bots/sitting_bot/creature_book
 import bots/sitting_bot/effects.{type Effect, type Row}
-import genesis_prime/data/message/combat_result
-import genesis_prime/data/message/damage_type
 import genesis_prime/data/table/loader/store
 import genesis_prime/data/table/spell4
 import genesis_prime/data/table/spell4_base
@@ -22,6 +20,7 @@ import gleam/string
 import support/fixture_tables
 import support/language_file_support
 import support/planted_table
+import support/sitting_effect_support
 import tools/owned_test
 
 const bot_unit_id = 0x3001
@@ -79,41 +78,6 @@ fn judged(
   })
 }
 
-fn started(cast_id cast_id: Int, spell4_id spell4_id: Int) -> Effect {
-  effects.CastStarted(
-    cast_id:,
-    spell4_id:,
-    root_spell4_id: spell4_id,
-    parent_spell4_id: 0,
-    caster_unit_id: creature_unit_id,
-  )
-}
-
-fn went(
-  cast_id cast_id: Int,
-  spell4_id spell4_id: Int,
-  rows rows: List(#(Int, List(Row))),
-) -> Effect {
-  effects.CastWent(cast_id:, spell4_id:, phase: 0, rows:)
-}
-
-fn hit(
-  amount amount: Int,
-  overkill overkill: Int,
-  absorbed absorbed: Int,
-  shield_absorbed shield_absorbed: Int,
-) -> Row {
-  effects.Described(
-    effect_id: 1,
-    damage_type: damage_type.Tech,
-    amount:,
-    overkill:,
-    absorbed:,
-    shield_absorbed:,
-    combat_result: combat_result.to_value(combat_result.Hit),
-  )
-}
-
 /// The rule after the effects, read in order, with a creature of `creature_id` booked
 /// under the unit that casts them, and every spell named `name`.
 fn state_after(
@@ -154,8 +118,14 @@ fn strike(
 ) -> List(Finding) {
   cast_checks.findings(
     state_after(creature_id:, name:, effects: [
-      started(cast_id: 1, spell4_id:),
-      went(cast_id: 1, spell4_id:, rows: [#(bot_unit_id, rows)]),
+      sitting_effect_support.cast_started(
+        cast_id: 1,
+        spell4_id:,
+        caster_unit_id: creature_unit_id,
+      ),
+      sitting_effect_support.cast_went(cast_id: 1, spell4_id:, rows: [
+        #(bot_unit_id, rows),
+      ]),
     ]),
   )
 }
@@ -168,7 +138,13 @@ pub fn a_hit_on_the_bot_by_a_watched_guard_is_judged_by_its_spell_its_damage_and
     let struck = fn(verdict) {
       [#(check, verdict, creature_unit_id, Some(bot_unit_id))]
     }
-    let plain = hit(amount: 12, overkill: 0, absorbed: 0, shield_absorbed: 0)
+    let plain =
+      sitting_effect_support.hit(
+        amount: 12,
+        overkill: 0,
+        absorbed: 0,
+        shield_absorbed: 0,
+      )
     // Sitting list, checks 17, 21 and 23: "Pass: ... the hit does damage and names
     // "Plasma Shot" (Spell4 2764)."
     assert judged(
@@ -177,7 +153,13 @@ pub fn a_hit_on_the_bot_by_a_watched_guard_is_judged_by_its_spell_its_damage_and
       == struck(Pass)
       as { creature_name <> ": a rifle hit of 12 named Plasma Shot passes" }
     // "Fail: the hit does 0 damage or shows a blank spell name."
-    let nothing = hit(amount: 0, overkill: 0, absorbed: 0, shield_absorbed: 0)
+    let nothing =
+      sitting_effect_support.hit(
+        amount: 0,
+        overkill: 0,
+        absorbed: 0,
+        shield_absorbed: 0,
+      )
     assert judged(
         strike(creature_id:, spell4_id: rifle, name: plasma_shot, rows: [
           nothing,
@@ -250,10 +232,18 @@ pub fn a_hit_on_the_bot_by_a_watched_guard_is_judged_by_its_spell_its_damage_and
     assert judged(
         cast_checks.findings(
           state_after_by(creature_id:, name_of: rifle_named, effects: [
-            started(cast_id: 1, spell4_id: deprecated_shot),
-            went(cast_id: 1, spell4_id: deprecated_shot, rows: [
-              #(bot_unit_id, [plain]),
-            ]),
+            sitting_effect_support.cast_started(
+              cast_id: 1,
+              spell4_id: deprecated_shot,
+              caster_unit_id: creature_unit_id,
+            ),
+            sitting_effect_support.cast_went(
+              cast_id: 1,
+              spell4_id: deprecated_shot,
+              rows: [
+                #(bot_unit_id, [plain]),
+              ],
+            ),
           ]),
         ),
       )
@@ -265,8 +255,14 @@ pub fn a_hit_on_the_bot_by_a_watched_guard_is_judged_by_its_spell_its_damage_and
     // A row on another unit is not a strike on the bot.
     assert cast_checks.findings(
         state_after(creature_id:, name: plasma_shot, effects: [
-          started(cast_id: 1, spell4_id: rifle),
-          went(cast_id: 1, spell4_id: rifle, rows: [#(other_unit_id, [plain])]),
+          sitting_effect_support.cast_started(
+            cast_id: 1,
+            spell4_id: rifle,
+            caster_unit_id: creature_unit_id,
+          ),
+          sitting_effect_support.cast_went(cast_id: 1, spell4_id: rifle, rows: [
+            #(other_unit_id, [plain]),
+          ]),
         ]),
       )
       == []
@@ -276,7 +272,13 @@ pub fn a_hit_on_the_bot_by_a_watched_guard_is_judged_by_its_spell_its_damage_and
     // The client's damage description (0x1400946c0, 0x140563dc0) shows the health
     // damage less the overkill, with the shield and the absorption as figures of their
     // own, so a hit of 50 with 20 over shows 30.
-    let killing = hit(amount: 50, overkill: 20, absorbed: 0, shield_absorbed: 0)
+    let killing =
+      sitting_effect_support.hit(
+        amount: 50,
+        overkill: 20,
+        absorbed: 0,
+        shield_absorbed: 0,
+      )
     let assert [killed] =
       strike(creature_id:, spell4_id: rifle, name: plasma_shot, rows: [killing])
       as "a killing hit gives one finding"
@@ -286,7 +288,13 @@ pub fn a_hit_on_the_bot_by_a_watched_guard_is_judged_by_its_spell_its_damage_and
       }
     // A hit the shield and the absorption took is damage too (the sum is the tool's
     // marked guess).
-    let taken = hit(amount: 0, overkill: 0, absorbed: 5, shield_absorbed: 3)
+    let taken =
+      sitting_effect_support.hit(
+        amount: 0,
+        overkill: 0,
+        absorbed: 5,
+        shield_absorbed: 3,
+      )
     let assert [absorbed] =
       strike(creature_id:, spell4_id: rifle, name: plasma_shot, rows: [taken])
       as "an absorbed hit gives one finding"
@@ -313,7 +321,11 @@ pub fn a_creature_of_check_16_is_judged_by_the_spell_it_starts_and_the_line_name
     judged(
       cast_checks.findings(
         state_after(creature_id:, name: Named("x"), effects: [
-          started(cast_id: 1, spell4_id:),
+          sitting_effect_support.cast_started(
+            cast_id: 1,
+            spell4_id:,
+            caster_unit_id: creature_unit_id,
+          ),
         ]),
       ),
     )
@@ -349,7 +361,11 @@ pub fn a_creature_of_check_16_is_judged_by_the_spell_it_starts_and_the_line_name
   let assert [line, ..] =
     cast_checks.lines(
       state: state_after(creature_id: farmhand, name: Named("x"), effects: [
-        started(cast_id: 1, spell4_id: rifle),
+        sitting_effect_support.cast_started(
+          cast_id: 1,
+          spell4_id: rifle,
+          caster_unit_id: creature_unit_id,
+        ),
       ]),
       creatures: creature_book.new(),
     )
@@ -362,12 +378,24 @@ pub fn a_creature_of_check_16_is_judged_by_the_spell_it_starts_and_the_line_name
 
 pub fn a_check_that_saw_no_case_never_prints_pass_test() -> Nil {
   use <- owned_test.run(5000)
-  let plain = hit(amount: 12, overkill: 0, absorbed: 0, shield_absorbed: 0)
+  let plain =
+    sitting_effect_support.hit(
+      amount: 12,
+      overkill: 0,
+      absorbed: 0,
+      shield_absorbed: 0,
+    )
   let plasma_shot = Named("Plasma Shot")
   let at_the_bot = fn(spell4_id) {
     [
-      started(cast_id: 1, spell4_id:),
-      went(cast_id: 1, spell4_id:, rows: [#(bot_unit_id, [plain])]),
+      sitting_effect_support.cast_started(
+        cast_id: 1,
+        spell4_id:,
+        caster_unit_id: creature_unit_id,
+      ),
+      sitting_effect_support.cast_went(cast_id: 1, spell4_id:, rows: [
+        #(bot_unit_id, [plain]),
+      ]),
     ]
   }
   let creatures_of_the_checks = [
@@ -473,10 +501,19 @@ pub fn a_creature_the_book_has_sighted_reads_as_in_sight_in_a_cast_check_line_an
       creature_id: ellevar_guard,
       name: Named("Plasma Shot"),
       effects: [
-        started(cast_id: 1, spell4_id: rifle),
-        went(cast_id: 1, spell4_id: rifle, rows: [
+        sitting_effect_support.cast_started(
+          cast_id: 1,
+          spell4_id: rifle,
+          caster_unit_id: creature_unit_id,
+        ),
+        sitting_effect_support.cast_went(cast_id: 1, spell4_id: rifle, rows: [
           #(bot_unit_id, [
-            hit(amount: 12, overkill: 0, absorbed: 0, shield_absorbed: 0),
+            sitting_effect_support.hit(
+              amount: 12,
+              overkill: 0,
+              absorbed: 0,
+              shield_absorbed: 0,
+            ),
           ]),
         ]),
       ],
@@ -555,10 +592,19 @@ pub fn a_spells_name_for_the_checks_comes_from_the_spell_rows_and_the_language_f
           creature_id: 30_280,
           name_of: fn(spell4_id) { ability.spell_name(names:, spell4_id:) },
           effects: [
-            started(cast_id: 1, spell4_id:),
-            went(cast_id: 1, spell4_id:, rows: [
+            sitting_effect_support.cast_started(
+              cast_id: 1,
+              spell4_id:,
+              caster_unit_id: creature_unit_id,
+            ),
+            sitting_effect_support.cast_went(cast_id: 1, spell4_id:, rows: [
               #(bot_unit_id, [
-                hit(amount: 12, overkill: 0, absorbed: 0, shield_absorbed: 0),
+                sitting_effect_support.hit(
+                  amount: 12,
+                  overkill: 0,
+                  absorbed: 0,
+                  shield_absorbed: 0,
+                ),
               ]),
             ]),
           ],

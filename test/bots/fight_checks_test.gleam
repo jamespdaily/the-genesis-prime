@@ -11,10 +11,9 @@ import bots/sitting_bot/cast_checks.{type Verdict, Fail, NotSeen, Pass}
 import bots/sitting_bot/creature_book
 import bots/sitting_bot/effects.{type Effect}
 import bots/sitting_bot/fight_checks.{QuestGiverQuiet, StrikesStandingPlayer}
-import genesis_prime/data/message/combat_result
-import genesis_prime/data/message/damage_type
 import gleam/list
 import gleam/string
+import support/sitting_effect_support
 import tools/owned_test
 
 const bot_unit_id = 0x3001
@@ -107,36 +106,28 @@ fn guard_shown() -> Shown {
   )
 }
 
-/// One Tech hit as a go's row, the kind the bot reads from a creature's strike.
-fn hit_row() -> effects.Row {
-  effects.Described(
-    effect_id: 1,
-    damage_type: damage_type.Tech,
-    amount: 12,
-    overkill: 0,
-    absorbed: 0,
-    shield_absorbed: 0,
-    combat_result: combat_result.to_value(combat_result.Hit),
-  )
-}
-
 fn cast_started(
   cast_id cast_id: Int,
   caster_unit_id caster_unit_id: Int,
 ) -> Effect {
-  effects.CastStarted(
+  sitting_effect_support.cast_started(
     cast_id:,
     spell4_id: rifle,
-    root_spell4_id: rifle,
-    parent_spell4_id: 0,
     caster_unit_id:,
   )
 }
 
-/// A go of the cast with one row on `unit_id`.
+/// A go of the cast with one hit as its row on `unit_id`.
 fn cast_went_on(cast_id cast_id: Int, unit_id unit_id: Int) -> Effect {
-  effects.CastWent(cast_id:, spell4_id: rifle, phase: 0, rows: [
-    #(unit_id, [hit_row()]),
+  sitting_effect_support.cast_went(cast_id:, spell4_id: rifle, rows: [
+    #(unit_id, [
+      sitting_effect_support.hit(
+        amount: 12,
+        overkill: 0,
+        absorbed: 0,
+        shield_absorbed: 0,
+      ),
+    ]),
   ])
 }
 
