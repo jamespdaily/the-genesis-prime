@@ -17,6 +17,7 @@
 ////   (`opcode.0x7fc`); a bot's read that finds nothing is no answer.
 
 import bots/aside_kind
+import bots/bot_frames
 import bots/bot_measure
 import bots/fight_plan
 import bots/game_client.{type Game}
@@ -3906,13 +3907,7 @@ fn pressed_units(sent sent: List(Frame)) -> List(Int) {
 
 /// The units the scripted server counted so far, in the run's process.
 fn counted_so_far(counted counted: process.Subject(Int)) -> List(Int) {
-  let units =
-    already_there.drained(
-      from: counted,
-      because: "the peer counted the units itself, in this process",
-    )
-  list.each(units, process.send(counted, _))
-  units
+  recorded(in: counted)
 }
 
 /// The mask of a checklist: the bit of each of `units`, at its position, that is in `counted`.
@@ -4931,15 +4926,14 @@ fn creature_press_run(
 
 /// The client cast ids of the tool presses (0x9D) among these messages, in order.
 fn tool_presses_in(sent sent: List(Frame)) -> List(Int) {
-  list.filter_map(sent, fn(frame) {
-    case frame.message_id == cast_objective_ability.message_id {
-      True ->
-        cast_objective_ability.decode(frame.body)
-        |> result.map(fn(press) { press.client_cast_id })
-        |> result.replace_error(Nil)
-      False -> Error(Nil)
-    }
-  })
+  list.map(
+    bot_frames.decoded(
+      sent,
+      cast_objective_ability.message_id,
+      cast_objective_ability.decode,
+    ),
+    fn(press) { press.client_cast_id },
+  )
 }
 
 /// The run before the landing of quest 5041, whose slot 0 is the press of a tool (Spell4 28447)
