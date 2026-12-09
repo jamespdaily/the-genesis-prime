@@ -31,9 +31,7 @@
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/relayed_movement
 import genesis_prime/data/message/unit_create_creature
-import genesis_prime/data/message/unit_create_player
 import genesis_prime/data/message/unit_death_state.{UnitDeathState}
-import genesis_prime/data/message/unit_destroyed.{UnitDestroyed}
 import genesis_prime/data/message/unit_health.{UnitHealth}
 import genesis_prime/data/message/unit_movement.{UnitMovement}
 import genesis_prime/data/message/unit_position_command.{UnitPositionCommand}
@@ -46,12 +44,12 @@ import genesis_prime/shared/combat/strike_tell
 import genesis_prime/shared/creature/creature_unit
 import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/spell/telegraph_entries
-import genesis_prime/shared/unit/player_unit
 import genesis_prime/shared/unit/unit_news.{PeerNews, Removed}
 import genesis_prime/unit/cast/frame as cast_frame
 import genesis_prime/unit/exchange.{
   type StaySent, SentByFoe, SentByMap, SentByPeer, SentByTarget,
 }
+import genesis_prime/unit/sight/frames
 import gleam/bool
 import gleam/dict
 import gleam/erlang/process.{type Pid}
@@ -74,7 +72,6 @@ import load/load_sight
 import shared/creature/legal_order_support
 import shared/creature/spawn_support
 import support/already_there
-import support/character_support
 import support/fixture_tables
 import support/game_connection_support as connection_support
 import support/place_support
@@ -787,26 +784,7 @@ pub fn the_maps_queue_is_read_by_the_second_and_a_mailbox_by_the_kind_of_its_mes
 
 /// The 0x262 of the player `unit_id`.
 fn player_created(unit_id unit_id: Int) -> Frame {
-  let place =
-    place_support.at(
-      world_id: 3460,
-      world_zone_id: 6009,
-      x: 1.0,
-      y: 2.0,
-      z: 3.0,
-    )
-  let record =
-    player_unit.create(
-      unit: unit_support.bare_unit(
-        character: character_support.character(number: unit_id),
-        place:,
-        unit_id:,
-        body: [],
-      ),
-      realm_id: 1,
-    )
-  let assert Ok(body) = unit_create_player.encode(record) as "0x262 encodes"
-  Frame(message_id: 0x0262, body:)
+  unit_support.player_created_frame(unit_id:, place: a_place())
 }
 
 /// The 0x262 of the Battle Beast as the creature `unit_id`.
@@ -826,10 +804,7 @@ fn creature_created(unit_id unit_id: Int) -> Frame {
 
 /// The 0x355 of `unit_id`.
 fn removed(unit_id unit_id: Int) -> Frame {
-  let assert Ok(body) =
-    unit_destroyed.encode(UnitDestroyed(unit_id:, chest_world_object_delay: 0))
-    as "a 0x355 encodes"
-  Frame(message_id: 0x0355, body:)
+  frames.unit_removed_frame(unit_id:)
 }
 
 /// The 0x937 of `unit_id`.

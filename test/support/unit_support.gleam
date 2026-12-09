@@ -6,12 +6,15 @@ import genesis_prime/data/message/item_visual.{type ItemVisual}
 import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/start_place.{type Place}
+import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store.{type Character}
 import genesis_prime/shared/item/item_property.{ItemProperties}
 import genesis_prime/shared/item/loadout.{type Loadout, Loadout}
 import genesis_prime/shared/unit/player_unit.{type PlayerUnit}
+import genesis_prime/shared/unit/unit_frame
 import gleam/dict
 import gleam/option.{None}
+import support/character_support
 
 /// A loadout of no armor, no ability, no drawn piece and gear that gives
 /// nothing, with a weapon in the weapon slot.
@@ -67,4 +70,19 @@ pub fn novice_unit(
     )
     as "the tables hold a Novice set for the class and faction"
   player_unit.new(character:, place:, unit_id:, body:, loadout:)
+}
+
+/// The 0x262 of the player `unit_id` at `place`, written as the map writes a unit
+/// that comes into sight: the unit of `character_support.character(number: unit_id)`
+/// with `bare_loadout` and no worn piece.
+pub fn player_created_frame(unit_id unit_id: Int, place place: Place) -> Frame {
+  unit_frame.unit_created_frame(unit: player_unit.create(
+    unit: bare_unit(
+      character: character_support.character(number: unit_id),
+      place:,
+      unit_id:,
+      body: [],
+    ),
+    realm_id: 1,
+  ))
 }
