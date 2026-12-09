@@ -15,7 +15,7 @@ import genesis_prime/platform/store/store.{
   CreateCharacter, Created, DeleteItem, ForMove, ForSelect, ForWorld,
   HeldTradeskill, LoadCharacter, LookEntry, MergeItems, Move, MoveItems,
   NewCharacter, SavePlace, Select, SellToVendor, SetAccountCurrency, SetCurrency,
-  SpendItem, SplitItem, TurnInQuest, World,
+  SpendItem, SplitItem, TurnInQuest, UnlockPath, World,
 }
 import genesis_prime/platform/store/worker
 import gleam/dynamic/decode
@@ -499,6 +499,8 @@ pub fn own_request(
       SetAccountCurrency(..request, account_id:, character_id:, session_epoch:)
     TurnInQuest(..) ->
       TurnInQuest(..request, account_id:, character_id:, session_epoch:)
+    UnlockPath(..) ->
+      UnlockPath(..request, account_id:, character_id:, session_epoch:)
   }
 }
 

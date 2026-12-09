@@ -4,6 +4,7 @@
 import genesis_prime/character/character_state
 import genesis_prime/character/item/currency
 import genesis_prime/character/path_gain
+import genesis_prime/character/path_window
 import genesis_prime/character/quest/collect_source
 import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/character/quest/rotation_essence_reward
@@ -49,6 +50,8 @@ import gleam/list
 /// - The AccountCurrencyType row of each RewardRotationEssence row, the currency a rotation
 ///   essence reward adds to (genesis_prime/character/quest/rotation_essence_reward).
 /// - The PathLevel row of each path's highest level (genesis_prime/character/path_gain).
+/// - GameFormula row 2365 and the AccountCurrencyType row of the Service Token, the cost and
+///   the currency of a path unlock (genesis_prime/character/path_window).
 /// - No Spell4CCConditions row asks for a held state: ccStateFlagsRequired is 0
 ///   (genesis_prime/shared/spell/crowd_control).
 pub fn all() -> List(store.Requirement) {
@@ -69,5 +72,6 @@ pub fn all() -> List(store.Requirement) {
     bind_creature.requirements(),
     rotation_essence_reward.requirements(),
     path_gain.requirements(),
+    path_window.requirements(),
   ])
 }

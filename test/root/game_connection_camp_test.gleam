@@ -235,6 +235,9 @@ pub fn after_a_camp_a_play_request_enters_the_world_again_as_a_new_unit_with_the
             residence: None,
             rest_experience: 0,
             path_experience: character_support.no_path_experience,
+            unlocked_paths: character_support.only_its_own_path(
+              character: game_connection_support.world_character(),
+            ),
             saved_at_unix_ms: world_entry_support.saved_at_entry(),
           )),
         ),

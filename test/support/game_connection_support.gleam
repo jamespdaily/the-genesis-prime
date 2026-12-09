@@ -821,6 +821,7 @@ pub fn joining_holding_rested(
           residence: None,
           rest_experience:,
           path_experience: character_support.no_path_experience,
+          unlocked_paths: character_support.only_its_own_path(character:),
           saved_at_unix_ms: world_entry_support.saved_at_entry()
             - seconds_away
             * 1000,
@@ -1375,6 +1376,7 @@ pub fn entered_stocking_with_quests(
             residence: None,
             rest_experience: 0,
             path_experience: character_support.no_path_experience,
+            unlocked_paths: character_support.only_its_own_path(character:),
             saved_at_unix_ms: world_entry_support.saved_at_entry(),
           )),
         ),
@@ -2753,6 +2755,7 @@ pub fn entered_with_dev_commands(
             residence: None,
             rest_experience: 0,
             path_experience: character_support.no_path_experience,
+            unlocked_paths: character_support.only_its_own_path(character:),
             saved_at_unix_ms: world_entry_support.saved_at_entry(),
           )),
         ),

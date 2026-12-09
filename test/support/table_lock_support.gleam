@@ -7,7 +7,8 @@ import gleam/erlang/process
 import pog
 import tools/open_wait
 
-/// A lock on a table held by a transaction of another connection.
+/// A lock on a table, or the rows a transaction took, held by a transaction of another
+/// connection.
 pub type Lock {
   Lock(release: process.Subject(Nil), committed: process.Subject(Nil))
 }
@@ -15,18 +16,30 @@ pub type Lock {
 /// Locks `table` in a transaction of another connection of `pool`, until `release_lock`.
 /// Returns once the lock is held.
 pub fn lock_table(pool pool: pog.Connection, table table: String) -> Lock {
-  let locked = process.new_subject()
+  hold_open(pool:, work: fn(connection) {
+    let assert Ok(_) =
+      pog.query("lock table " <> table <> " in access exclusive mode")
+      |> pog.execute(connection)
+      as "the table was locked"
+    Nil
+  })
+}
+
+/// Runs `work` in a transaction of another connection of `pool` and holds what it took
+/// until `release_lock`. Returns once `work` has run.
+pub fn hold_open(
+  pool pool: pog.Connection,
+  work work: fn(pog.Connection) -> Nil,
+) -> Lock {
+  let held = process.new_subject()
   let committed = process.new_subject()
-  let _locker =
+  let _holder =
     process.spawn(fn() {
       let release = process.new_subject()
       let assert Ok(Nil) =
         pog.transaction(pool, fn(connection) {
-          let assert Ok(_) =
-            pog.query("lock table " <> table <> " in access exclusive mode")
-            |> pog.execute(connection)
-            as "the table was locked"
-          process.send(locked, release)
+          work(connection)
+          process.send(held, release)
           let Nil =
             open_wait.received(
               from: release,
@@ -34,10 +47,10 @@ pub fn lock_table(pool pool: pog.Connection, table table: String) -> Lock {
             )
           Ok(Nil)
         })
-        as "the locking transaction ran"
+        as "the holding transaction ran"
       process.send(committed, Nil)
     })
-  let release = open_wait.received(from: locked, what: "the table is locked")
+  let release = open_wait.received(from: held, what: "the lock is held")
   Lock(release:, committed:)
 }
 

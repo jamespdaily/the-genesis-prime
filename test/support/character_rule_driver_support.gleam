@@ -172,6 +172,16 @@ pub fn achievement_saves(outs outs: List(Out)) -> List(Out) {
   })
 }
 
+/// Whether the outs end the connection.
+pub fn ends(outs outs: List(Out)) -> Bool {
+  list.any(outs, fn(out) {
+    case out {
+      Ends(..) -> True
+      _ -> False
+    }
+  })
+}
+
 /// Whether the outs ask or end the connection, which a unit's event may not do.
 pub fn asks_or_ends(outs outs: List(Out)) -> Bool {
   list.any(outs, fn(out) {

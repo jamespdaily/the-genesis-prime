@@ -25,6 +25,7 @@ import genesis_prime/character/experience.{
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/item/inventory
 import genesis_prime/character/message as character_message
+import genesis_prime/character/path_window
 import genesis_prime/character/quest/objective
 import genesis_prime/character/quest/quest_log
 import genesis_prime/character/quest/quest_turn_in
@@ -1248,6 +1249,8 @@ fn items_reading(
       character_ask.ReadGranting(grant:, answer:)
     character_ask.Spending(ref:, item:, spend:, facts:, teaches:) ->
       character_ask.ReadSpending(ref:, item:, spend:, facts:, teaches:, answer:)
+    character_ask.Unlocking(unlock:, seq:) ->
+      character_ask.ReadUnlocking(unlock:, seq:, answer:)
     _ -> panic as "a kind of ask that asks the store for the items"
   })
 }
@@ -1367,6 +1370,16 @@ fn item_asks() -> List(#(String, character_ask.Kind)) {
       facts: facts_support.none(),
       teaches: [],
     )
+  let unlocking =
+    character_ask.Unlocking(
+      unlock: path_window.Unlock(
+        held_paths: 0b0001,
+        paths_after: 0b0101,
+        held: 100,
+        after: 40,
+      ),
+      seq: 6,
+    )
   [
     #("a delete", moving),
     #("a move", a_move(inventory.Moved(moves: [], moved: []))),
@@ -1386,6 +1399,7 @@ fn item_asks() -> List(#(String, character_ask.Kind)) {
     #("a currency set", granting),
     #("an account currency set", granting_account),
     #("a spend", spending),
+    #("a path unlock", unlocking),
   ]
 }
 
@@ -1649,6 +1663,15 @@ pub fn each_character_ask_ends_by_its_row_for_each_outcome_test() -> Nil {
       "the spend of a charge of the item 50",
       "a spend",
       store.ItemsSaved,
+    ),
+    // A path unlock whose store finds the held mask or total changed, refuses it or does not
+    // answer ends the connection with the saved state kept: the next login loads it.
+    #(
+      "a path unlock",
+      ask("a path unlock"),
+      "the path unlock to the mask 5",
+      "a path unlock",
+      store.CurrencySet(amount: 40),
     ),
   ]
   list.each(item_kinds, fn(entry) {
