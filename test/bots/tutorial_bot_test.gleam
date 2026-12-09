@@ -1906,50 +1906,7 @@ pub fn the_turret_fight_consumes_its_guard_data_test() -> Nil {
   // The first wait of a turret fight is the attack tick: the injected record's interval is
   // what the clock moves by (the peer writes no charge, so the run ends there).
   let waits_of = fn(interval_ms) {
-    let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
-    let turret = 0x3001
-    tutorial_bot_support.write_frames(peer:, frames: [
-      unit_target_frame(unit_id: turret, target_unit_id: 1),
-    ])
-    let entry =
-      list.flatten([
-        tutorial_bot_support.entry_with(
-          quest_id: 10_518,
-          bag: tutorial_bot_support.medic_bag,
-        ),
-        list.map([#(0, 5), #(1, 1), #(2, 1), #(3, 1)], fn(credit) {
-          quest_plan_support.credited(
-            quest: 10_518,
-            slot: credit.0,
-            progress: credit.1,
-          )
-        }),
-        tutorial_bot_support.standing_beside_the_player(
-          unit_id: turret,
-          creature_id: 73_494,
-        ),
-        // The turret's guard cast: Spell4 85474 (creature_kind 73494).
-        [
-          cast_frame.started_frame(start: started(
-            cast_id: 60,
-            spell4_id: 85_474,
-            root: 85_474,
-            caster: turret,
-          )),
-        ],
-      ])
-    let tables = fixture_tables.shared()
-    let run =
-      run_over_peer(
-        peer:,
-        entry:,
-        sources: quest_plan.Sources(
-          ..quest_plan_support.sources_over(tables:),
-          kinds: quest_plan_support.kinds_over(tables:, interval_ms:),
-        ),
-        route_start: 10_518,
-        answer: fn(_) { [] },
-      )
+    let run = turret_run_before_the_landing(watching: unwatched(), interval_ms:)
     let assert Stuck(stuck) = run.ended
       as "no charge came, so the fight cannot go on"
     assert string.contains(stuck.reason, "opened no charge")
@@ -3687,44 +3644,6 @@ pub fn a_press_after_a_halted_turret_fight_sends_a_new_cast_id_test() -> Nil {
   // unanswered, its break without the turret's immunity log, its stun that broke no charge)
   // sets its quest aside and the run goes on to the accept of 3480 and the press on its
   // creature (Creature2 11070, unit 0x2400): that press has an id no press before it had.
-  let turret_unit = 0x3001
-  let own = exile_unit()
-  let before_the_turret = [#(0, 5), #(1, 1), #(2, 1), #(3, 1)]
-  let landing = [
-    quest_plan_support.told(quest: 10_518, state: 1),
-    ..list.flatten([
-      list.map(before_the_turret, fn(credit) {
-        quest_plan_support.credited(
-          quest: 10_518,
-          slot: credit.0,
-          progress: credit.1,
-        )
-      }),
-      tutorial_bot_support.standing_beside_the_player(
-        unit_id: turret_unit,
-        creature_id: 73_494,
-      ),
-      // The guard (cast 60) is up and the first charge (cast 50) is open when the fight begins.
-      [
-        cast_frame.started_frame(start: started(
-          cast_id: 60,
-          spell4_id: 85_474,
-          root: 85_474,
-          caster: turret_unit,
-        )),
-        cast_frame.started_frame(start: started(
-          cast_id: 50,
-          spell4_id: 85_469,
-          root: 85_469,
-          caster: turret_unit,
-        )),
-      ],
-      tutorial_bot_support.standing_beside_the_player(
-        unit_id: 0x2400,
-        creature_id: 11_070,
-      ),
-    ])
-  ]
   // Each row: the frames the server writes after the interrupting press with that client
   // cast id, and the words of the halt it ends in.
   let rows = [
@@ -3744,44 +3663,8 @@ pub fn a_press_after_a_halted_turret_fight_sends_a_new_cast_id_test() -> Nil {
   ]
   list.each(rows, fn(row) {
     let #(label, after_the_interrupt, halt_words) = row
-    let first = fn(peer, sent: List(Frame)) -> List(Frame) {
-      let interrupts =
-        cast_ids_of(
-          frames: list.filter(sent, fn(frame) {
-            frame.message_id == cast_ability.message_id
-          }),
-        )
-      let accepted =
-        list.any(sent, fn(frame) { frame.message_id == quest_accept.message_id })
-      case interrupts, accepted, talked_to(sent:, unit: 0x2200) {
-        [client_cast_id, ..], _, _ -> after_the_interrupt(client_cast_id)
-        [], True, _ -> [quest_plan_support.told(quest: 3480, state: 1)]
-        // The turn-in of the departure quest is the last step before the fight; the turret's
-        // aggro on the player is read from the connection, so it is written now.
-        [], False, True -> {
-          tutorial_bot_support.write_frames(peer:, frames: [
-            unit_target_frame(unit_id: turret_unit, target_unit_id: own),
-          ])
-          []
-        }
-        [], False, False -> []
-      }
-    }
-    let tables = fixture_tables.shared()
     let run =
-      departure_run_answering(
-        watching: unwatched(),
-        quest: 10_528,
-        terminal: 73_606,
-        spell4_id: 34_680,
-        sources: quest_plan_support.zone_sources_over(
-          tables:,
-          spawned: quest_plan_support.everyone_spawned(tables:),
-        ),
-        landing: list.append(exile_landing(), landing),
-        spawned: [73_606, 53_532, 11_061, 73_494, 11_070],
-        first:,
-      )
+      turret_run_past_the_landing(watching: unwatched(), after_the_interrupt:)
     let assert Played(played) = run.ended
       as { label <> ": the halt is past the landing, so the run goes on" }
     let assert [halted, ..] = played.aside
@@ -3805,8 +3688,12 @@ pub fn a_press_after_a_halted_turret_fight_sends_a_new_cast_id_test() -> Nil {
 
 /// The run of the turret step of quest 10518 before the landing: the four slots before the kill
 /// are credited and the turret (Creature2 73494, unit 0x3001) stands beside the player with its
-/// guard cast up, so the turret is the plan's first action, and the peer writes nothing after.
-fn turret_run_before_the_landing(watching watching: Watching) -> PeerRun {
+/// guard cast up (Spell4 85474, creature_kind 73494), so the turret is the plan's first action,
+/// and the peer writes nothing after. The turret's attack tick is `interval_ms`.
+fn turret_run_before_the_landing(
+  watching watching: Watching,
+  interval_ms interval_ms: Int,
+) -> PeerRun {
   let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
   let turret = 0x3001
   tutorial_bot_support.write_frames(peer:, frames: [
@@ -3845,7 +3732,7 @@ fn turret_run_before_the_landing(watching watching: Watching) -> PeerRun {
     entry:,
     sources: quest_plan.Sources(
       ..quest_plan_support.sources_over(tables:),
-      kinds: quest_plan_support.kinds_over(tables:, interval_ms: 3000),
+      kinds: quest_plan_support.kinds_over(tables:, interval_ms:),
     ),
     route_start: 10_518,
     watching:,
@@ -3854,10 +3741,15 @@ fn turret_run_before_the_landing(watching watching: Watching) -> PeerRun {
 }
 
 /// The run of the turret step of quest 10518 past the landing, after the turn-in of the
-/// departure quest 10528: the landing holds the turret as above and the creature of 3480 (unit
-/// 0x2400), whose accept comes after the turret's quest. The turret's aggro on the player is
-/// written once the turn-in has talked to the receiver, and the accept of 3480 is told.
-fn turret_run_past_the_landing(watching watching: Watching) -> PeerRun {
+/// departure quest 10528: the landing holds the turret as above, its first charge (cast 50)
+/// open, and the creature of 3480 (unit 0x2400), whose accept comes after the turret's quest.
+/// The turret's aggro on the player is read from the connection, so it is written once the
+/// turn-in has talked to the receiver (the last step before the fight). The frames the server
+/// writes after the interrupting press with a client cast id are `after_the_interrupt` of it.
+fn turret_run_past_the_landing(
+  watching watching: Watching,
+  after_the_interrupt after_the_interrupt: fn(Int) -> List(Frame),
+) -> PeerRun {
   let turret_unit = 0x3001
   let own = exile_unit()
   let landing =
@@ -3881,6 +3773,12 @@ fn turret_run_past_the_landing(watching watching: Watching) -> PeerRun {
           root: 85_474,
           caster: turret_unit,
         )),
+        cast_frame.started_frame(start: started(
+          cast_id: 50,
+          spell4_id: 85_469,
+          root: 85_469,
+          caster: turret_unit,
+        )),
       ],
       tutorial_bot_support.standing_beside_the_player(
         unit_id: 0x2400,
@@ -3888,17 +3786,24 @@ fn turret_run_past_the_landing(watching watching: Watching) -> PeerRun {
       ),
     ])
   let first = fn(peer, sent: List(Frame)) -> List(Frame) {
+    let interrupts =
+      cast_ids_of(
+        frames: list.filter(sent, fn(frame) {
+          frame.message_id == cast_ability.message_id
+        }),
+      )
     let accepted =
       list.any(sent, fn(frame) { frame.message_id == quest_accept.message_id })
-    case accepted, talked_to(sent:, unit: 0x2200) {
-      True, _ -> [quest_plan_support.told(quest: 3480, state: 1)]
-      False, True -> {
+    case interrupts, accepted, talked_to(sent:, unit: 0x2200) {
+      [client_cast_id, ..], _, _ -> after_the_interrupt(client_cast_id)
+      [], True, _ -> [quest_plan_support.told(quest: 3480, state: 1)]
+      [], False, True -> {
         tutorial_bot_support.write_frames(peer:, frames: [
           unit_target_frame(unit_id: turret_unit, target_unit_id: own),
         ])
         []
       }
-      False, False -> []
+      [], False, False -> []
     }
   }
   let tables = fixture_tables.shared()
@@ -3929,8 +3834,16 @@ pub fn a_plan_that_reaches_a_turret_under_open_silence_ends_with_the_typed_stop_
   let stop = tutorial_bot.TurretFlowNotOnARealClock(creature_id: 73_494)
   list.each(
     [
-      #("before the landing", turret_run_before_the_landing(watching: open)),
-      #("past the landing", turret_run_past_the_landing(watching: open)),
+      #(
+        "before the landing",
+        turret_run_before_the_landing(watching: open, interval_ms: 3000),
+      ),
+      #(
+        "past the landing",
+        turret_run_past_the_landing(watching: open, after_the_interrupt: fn(_) {
+          []
+        }),
+      ),
     ],
     fn(row) {
       let #(label, run) = row
