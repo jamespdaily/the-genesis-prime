@@ -1,6 +1,7 @@
-//// What the tests of the sitting bot's check of a creature's walk (check 1) share: the kind 5 a server writes for a
-//// routed creature, the 0x0638 frame that carries it, and the two spline tables' fixture rows (Spline2 7149, the
-//// route of Creature2 25828 whose eight nodes the check rebuilds).
+//// What the tests of the sitting bot's checks of a creature's walk (checks 1, 3 and 4) share: the kind 5 a server
+//// writes for a routed creature, the 0x0638 frame that carries it, and the two spline tables' fixture rows (Spline2
+//// 7149, the route of Creature2 25828 whose eight nodes check 1 rebuilds, and the four routes of Creature2 24054
+//// that checks 3 and 4 scan).
 
 import bots/sitting_bot/creature_watch
 import genesis_prime/data/message/float32
@@ -28,15 +29,28 @@ import support/planted_table
 /// The spline the Explosives Expert (Creature2 25828) walks.
 pub const spline = 7149
 
-/// The speed of the walks the tests send, 10.0 units a second.
+/// The speed of the walks of Creature2 24054's spawns in the play database, 2.5 units a second.
+pub const striker_speed = 2.5
+
+/// The speed of the walks of check 1's tests, 10.0 units a second.
 const speed = 10.0
 
-/// A kind 5 of `spline_id` at the walk mode and time offset, at the speed of `speed`, from the start of the spline
+/// A kind 5 of `spline_id` at the walk mode and time offset, at 10.0 units a second, from the start of the spline
 /// (start position 0), with no offset from the spline.
 pub fn kind_5(
   spline_id spline_id: Int,
   mode mode: Int,
   time_offset time_offset: Int,
+) -> MovementKind5 {
+  kind_5_at(spline_id:, mode:, time_offset:, speed:)
+}
+
+/// A kind 5 as `kind_5` makes it, at `speed` units a second.
+pub fn kind_5_at(
+  spline_id spline_id: Int,
+  mode mode: Int,
+  time_offset time_offset: Int,
+  speed speed: Float,
 ) -> MovementKind5 {
   MovementKind5(
     spline_id:,
@@ -125,8 +139,12 @@ pub fn fixture_rows() -> #(List(Spline2), List(Spline2Node)) {
   #(spline2.all(tables), spline2_node.all(tables))
 }
 
-/// The routes the bot holds from the fixture rows, the one spline of `spline` named.
+/// The routes the bot holds from the fixture rows, the splines the bot names (`creature_watch.named_splines`).
 pub fn fixture_routes() -> creature_watch.Routes {
   let #(splines, nodes) = fixture_rows()
-  creature_watch.routes_from(splines:, nodes:, named: [spline])
+  creature_watch.routes_from(
+    splines:,
+    nodes:,
+    named: creature_watch.named_splines,
+  )
 }

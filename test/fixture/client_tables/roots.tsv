@@ -2145,6 +2145,10 @@ Creature2	72077	a creature with a spawn row in the landing worlds 426 and 1387, 
 Creature2	73334	a creature with a spawn row in the landing worlds 426 and 1387, which the bot measure loads	game_wire_quest_test
 Spline2	22868	a route of the three spawns of the world-data fixture, which the importer and the content load read	import_world_data_test
 Spline2	7149	a route of Creature2 25828, the Explosives Expert of the combat sitting, whose eight nodes (243876 to 243883) the sitting bot's check of a creature's new walk rebuilds	creature_watch_test
+Spline2	6705	a route of a Scrab Striker (Creature2 24054) that loops, whose first and last travelled nodes are 0.04 apart, which the sitting bot's check of a lap rebuilds	creature_watch_test, sitting_bot_test
+Spline2	6707	a route of a Scrab Striker (Creature2 24054) that loops, whose first and last travelled nodes are 0.31 apart, which the sitting bot's check of a lap rebuilds	creature_watch_test
+Spline2	6708	a route of a Scrab Striker (Creature2 24054) that goes back and forth, whose first and last travelled nodes are 56.48 apart, which the sitting bot's checks of a lap and of a trip rebuild	creature_watch_test, sitting_bot_test
+Spline2	6706	a route of a Scrab Striker (Creature2 24054) that goes back and forth, whose first and last travelled nodes are 79.02 apart, which the sitting bot's check of a trip rebuilds	creature_watch_test
 Quest2	3777	collect quest whose type 4 objective 2 (item 6998, count 8) has the type 1 reward pane 7534	collect_source_test
 Quest2	6571	collect quest whose type 4 objective has the type 11 reward pane 10427	collect_source_test
 Quest2	5474	collect quest whose type 4 objective has the reward pane 6364	collect_source_test
