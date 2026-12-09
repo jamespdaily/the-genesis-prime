@@ -512,9 +512,10 @@ pub type ChecklistClass {
   LinkOnly
   /// A creature of the group has an activate spell with a prerequisite on the player, and no
   /// creature of the group has a column the bot can press: each such column fails for a player
-  /// under no cast, or holds a condition the server's check does not read. The server counts a
-  /// use of any unit of the group whatever spell it casts, so a creature whose first column
-  /// is gated may still be counted when a later spell is not.
+  /// under no cast, holds a condition the server's check does not read, or is one the check
+  /// passes to a spell with no Activate effect (`is_a_step`). The server counts a use of any
+  /// unit of the group whatever spell it casts, so a creature whose first column is gated may
+  /// still be counted when a later spell is not.
   GatedByPrerequisite
 }
 
@@ -984,7 +985,7 @@ pub fn describe(reason reason: Reason) -> String {
         LinkOnly ->
           " is a checklist and its creatures are offered only through a quest link"
         GatedByPrerequisite ->
-          " is a checklist and a creature it counts has an activate spell with a prerequisite of the player that the bot cannot pass for a player under no cast"
+          " is a checklist and a creature it counts has an activate spell with a prerequisite of the player that the bot cannot pass for a player under no cast, or passes only to a spell with no Activate effect"
       }
     NoNextQuest -> "no quest is open, granted or eligible"
   }
@@ -1641,9 +1642,10 @@ fn class_without_way(
 }
 
 /// The press of one creature a checklist counts: the creature's column for a player under no
-/// cast (`first_column_of`), when its prerequisite is 0 or the server's check passes it, with
-/// the cast time of that press; none for a creature with no such column, a column whose
-/// prerequisite the check cannot judge (`NotRead`) or no Spell4 row to give its cast time.
+/// cast (`first_column_of`), when its prerequisite is 0 or the server's check passes it and
+/// the column is a step (`is_a_step`), with the cast time of that press; none for a creature
+/// with no such column, a column whose prerequisite the check cannot judge (`NotRead`), a
+/// column that is no step or no Spell4 row to give its cast time.
 fn way_of(
   tables tables: table_store.Tables,
   creature creature: Int,
@@ -1653,6 +1655,7 @@ fn way_of(
     when: verdict_of(tables:, column:) != prerequisite.Passes,
     return: Error(Nil),
   )
+  use <- bool.guard(when: !is_a_step(tables:, column:), return: Error(Nil))
   use cast_ms <- result.map(cast_ms_of(
     tables:,
     activation:,
@@ -1756,6 +1759,32 @@ fn use_or_press(
   case activation_cast_ms(tables:, creature:) {
     Ok(cast_ms) -> Press(quest_id:, slot:, creature:, cast_ms:)
     Error(Nil) -> UseUnit(quest_id:, slot:, creature:)
+  }
+}
+
+/// Whether a column the server's check passes is a step the checklist counts. A column with no
+/// prerequisite is the creature's own press. A column a prerequisite passes is one branch of a
+/// creature that holds several, and is a step only when its spell holds an Activate effect
+/// (Spell4Effects.effectType 7, `activate.Planned.effects`), as the spell of every such column
+/// the client's type 10 and 14 checklists reach does but the "Fail" spells of the patients of
+/// the quest 4760 checklist, which hold RavelSignal effects only. A spell the plans cannot
+/// plan holds no known Activate effect.
+fn is_a_step(
+  tables tables: table_store.Tables,
+  column column: activate.Column,
+) -> Bool {
+  use <- bool.guard(when: column.prerequisite_id == 0, return: True)
+  case
+    activate.planned_of(
+      activations: activate.activations(tables:),
+      spell4_id: column.spell4_id,
+    )
+  {
+    Ok(activate.Planned(effects: [_, ..], ..)) -> True
+    Ok(activate.Planned(..))
+    | Ok(activate.NoSpell4Row)
+    | Ok(activate.CannotBePlanned(..))
+    | Error(Nil) -> False
   }
 }
 
