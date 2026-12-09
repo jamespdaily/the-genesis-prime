@@ -22,8 +22,11 @@ import bots/fight_plan
 import bots/game_client.{type Game}
 import bots/quest_bot
 import bots/quest_plan
+import bots/silence
+import bots/socket_failure
 import bots/socket_read
 import bots/tutorial_bot.{Units}
+import exception
 import genesis_prime/data/message/cast_ability
 import genesis_prime/data/message/cast_activate
 import genesis_prime/data/message/cast_objective_ability
@@ -65,6 +68,7 @@ import genesis_prime/data/table/quest2
 import genesis_prime/data/world/start_place
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/unit/cast/frame as cast_frame
+import gleam/bool
 import gleam/dict
 import gleam/erlang/process
 import gleam/int
@@ -590,14 +594,47 @@ pub fn a_press_that_strikes_damage_with_its_stun_needs_the_turrets_immunity_log_
 }
 
 /// What a run over a scripted peer left: how it ended, every message the client sent, the
-/// reads it made through the environment's reading and each move of the clock it asked for.
+/// reads it made through the environment's reading and each move of the clock it asked for. A
+/// run that raised a socket failure (`raised`) has no ending of its own: its `ended` is a
+/// `Stuck` that says so, which no test of a run that returned reads.
 type PeerRun {
   PeerRun(
     ended: Result(tutorial_bot.Played, tutorial_bot.Stuck),
+    raised: Option(socket_failure.Failure),
     sent: List(Frame),
     reads: Int,
     advances: List(Int),
   )
+}
+
+/// What a run over a scripted peer adds to the bot's environment and to its end: where it ends
+/// (`until`), whether an absence is final or pending for `open_for_ms` of an injected clock
+/// that moves `step_ms` at each read the run makes (`silence`), and what it records of the
+/// frames the bot takes in (`heard`).
+type Watching {
+  Watching(
+    until: fn(quest_plan.Log) -> Bool,
+    open_for_ms: Option(Int),
+    step_ms: Int,
+    heard: fn(List(Frame), List(quest_plan.Aside)) -> Nil,
+  )
+}
+
+/// A run that ends at its last action, reads an absence as final and records nothing: the
+/// in-process measure's.
+fn unwatched() -> Watching {
+  Watching(
+    until: tutorial_bot_support.never,
+    open_for_ms: None,
+    step_ms: 0,
+    heard: fn(_, _) { Nil },
+  )
+}
+
+/// A run that treats an absence as pending for `wait_ms` of a clock that moves `step_ms` at
+/// each read, so a wait of 10 ms and a step of 1 ms is ten reads.
+fn open_for(wait_ms wait_ms: Int, step_ms step_ms: Int) -> Watching {
+  Watching(..unwatched(), open_for_ms: Some(wait_ms), step_ms:)
 }
 
 /// Plays the entry over a scripted peer. `answer` is given the messages the client sent
@@ -635,45 +672,82 @@ fn run_over_peer_knowing(
     entry:,
     sources:,
     route_start:,
-    until: tutorial_bot_support.never,
+    watching: unwatched(),
     answer:,
   )
 }
 
-/// `run_over_peer_knowing` that ends where `until` holds of what the server told.
+/// `run_over_peer_knowing` that ends where `watching.until` holds of what the server told,
+/// reads an absence as `watching` says, and records what it takes in. A socket failure the
+/// bot raises is in the run's `raised`; any other crash is the test's own.
 fn run_over_peer_until(
   spawns spawns: Option(set.Set(Int)),
   peer peer: tutorial_bot_support.Peer,
   entry entry: List(Frame),
   sources sources: quest_plan.Sources,
   route_start route_start: Int,
-  until until: fn(quest_plan.Log) -> Bool,
+  watching watching: Watching,
   answer answer: fn(List(Frame)) -> List(Frame),
 ) -> PeerRun {
   let reads = process.new_subject()
   let advances = process.new_subject()
+  let ticks = process.new_subject()
   let env =
-    tutorial_bot_support.env_with(
-      spawns:,
-      sources:,
-      advance: fn(ms) { process.send(advances, ms) },
-      reading: fn(_, have) {
-        process.send(reads, Nil)
-        #(answer(tutorial_bot_support.take_sent(peer)), have)
+    tutorial_bot.Env(
+      ..tutorial_bot_support.env_with(
+        spawns:,
+        sources:,
+        advance: fn(ms) { process.send(advances, ms) },
+        reading: fn(_, have) {
+          process.send(reads, Nil)
+          process.send(ticks, Nil)
+          #(answer(tutorial_bot_support.take_sent(peer)), have)
+        },
+      ),
+      silence: case watching.open_for_ms {
+        None -> silence.Final
+        Some(wait_ms) ->
+          silence.Open(wait_ms:, now: fn() {
+            count(of: ticks) * watching.step_ms
+          })
       },
+      heard: watching.heard,
     )
-  let ended =
-    tutorial_bot.play(
-      game: peer.game,
-      have: <<>>,
-      entry:,
-      env:,
-      route_start:,
-      start_zone: tutorial_bot_support.start_zone(),
-      until:,
-    )
+  let played =
+    exception.rescue(fn() {
+      tutorial_bot.play(
+        game: peer.game,
+        have: <<>>,
+        entry:,
+        env:,
+        route_start:,
+        start_zone: tutorial_bot_support.start_zone(),
+        until: watching.until,
+      )
+    })
+  let #(ended, raised) = case played {
+    Ok(ended) -> #(ended, None)
+    Error(caught) ->
+      case socket_failure.caught(caught) {
+        Ok(failure) -> #(
+          Error(
+            tutorial_bot.Stuck(
+              step: "the run raised a socket failure",
+              reason: "the failure is in the run's raised field",
+              frames: [],
+            ),
+          ),
+          Some(failure),
+        )
+        Error(Nil) ->
+          panic as {
+            "the run crashed with no socket failure: " <> string.inspect(caught)
+          }
+      }
+  }
   PeerRun(
     ended:,
+    raised:,
     sent: tutorial_bot_support.all_sent(peer),
     reads: list.length(already_there.drained(
       from: reads,
@@ -818,8 +892,11 @@ fn answering_in_turn(
 
 /// A run of quest 3781 over the fixture, whose only slot is a stand-in (QuestObjective 4880
 /// of type 5), that ends where the plan's next action is the quest's turn-in. The peer gives
-/// each read the frames `reads` hold for it.
-fn stand_in_run(reads reads: List(List(Frame))) -> PeerRun {
+/// each read the frames `reads` hold for it, and the run reads an absence as `silence` says.
+fn stand_in_run(
+  silence silence: Watching,
+  reads reads: List(List(Frame)),
+) -> PeerRun {
   let sources = quest_plan_support.sources()
   run_over_peer_until(
     spawns: None,
@@ -830,7 +907,7 @@ fn stand_in_run(reads reads: List(List(Frame))) -> PeerRun {
     ),
     sources:,
     route_start: 3781,
-    until: fn(log) {
+    watching: Watching(..silence, until: fn(log) {
       case quest_plan.next(sources:, log:) {
         quest_plan.TurnIn(quest_id: 3781, ..) -> True
         quest_plan.Accept(..)
@@ -850,103 +927,255 @@ fn stand_in_run(reads reads: List(List(Frame))) -> PeerRun {
         | quest_plan.Finished
         | quest_plan.Stop(..) -> False
       }
-    },
+    }),
     answer: answering_in_turn(reads),
   )
 }
 
+/// The server's credit of the only slot of quest 3781, QuestObjective 4880 of type 5, which no
+/// script of the server's sets plays: a stand-in, so the bot sends nothing for it and waits
+/// for this credit. The quest's receivers are Creature2 12959 and 16622 (their
+/// `questIdReceive05` and `questIdReceive15`).
+fn credit_of_3781() -> Frame {
+  quest_plan_support.credited(
+    quest: 3781,
+    slot: 0,
+    progress: quest_plan_support.done_progress(quest: 3781, slot: 0),
+  )
+}
+
+/// The messages of a move, a talk and a turn-in the run sent: a wait on a stand-in sends none.
+fn stand_in_acts(run run: PeerRun) -> List(Frame) {
+  list.filter(run.sent, fn(frame) {
+    list.contains([0x0637, 0x07EA, 0x035D], frame.message_id)
+  })
+}
+
+/// Asserts that the run of `stand_in_run` ended at the quest's turn-in, with nothing sent.
+fn ended_at_the_turn_in(run run: PeerRun, row row: String) -> Nil {
+  let turn_in = quest_plan.TurnIn(quest_id: 3781, receivers: [12_959, 16_622])
+  let assert Ok(played) = run.ended
+    as { row <> ": the credit ends the wait, the run does not fail" }
+  assert played.stopped == None as { row <> ": a stand-in is no stop" }
+  assert quest_plan.next(
+      sources: quest_plan_support.sources(),
+      log: quest_plan_support.heard(frames: played.frames),
+    )
+    == turn_in
+    as { row <> ": the credit brings the same turn-in" }
+  assert stand_in_acts(run:) == []
+    as { row <> ": the wait moved, talked and turned in nothing" }
+}
+
 pub fn a_wait_on_a_stand_in_slot_ends_by_the_slots_credit_or_by_the_bound_test() -> Nil {
   use <- owned_test.run(60_000)
-  // Quest 3781 holds one slot, QuestObjective 4880 of type 5, which no script of the
-  // server's sets plays: it is a stand-in, so the bot sends nothing for it and waits for the
-  // server's credit of that slot. Its receivers are Creature2 12959 and 16622 (their
-  // `questIdReceive05` and `questIdReceive15`).
-  let credit =
-    quest_plan_support.credited(
-      quest: 3781,
-      slot: 0,
-      progress: quest_plan_support.done_progress(quest: 3781, slot: 0),
-    )
-  let turn_in = quest_plan.TurnIn(quest_id: 3781, receivers: [12_959, 16_622])
-  let acts = fn(run: PeerRun) -> List(Frame) {
-    list.filter(run.sent, fn(frame) {
-      list.contains([0x0637, 0x07EA, 0x035D], frame.message_id)
-    })
-  }
-  let ended_at_the_turn_in = fn(run: PeerRun, row: String) {
-    let assert Ok(played) = run.ended
-      as { row <> ": the credit ends the wait, the run does not fail" }
-    assert played.stopped == None as { row <> ": a stand-in is no stop" }
-    assert quest_plan.next(
-        sources: quest_plan_support.sources(),
-        log: quest_plan_support.heard(frames: played.frames),
-      )
-      == turn_in
-      as { row <> ": the credit brings the same turn-in" }
-    assert acts(run) == []
-      as { row <> ": the wait moved, talked and turned in nothing" }
-  }
+  // Quest 3781's one slot is a stand-in: the bot waits for the server's credit of it.
+  let credit = credit_of_3781()
   // The credit comes in the entry's answer: the first action is already the turn-in.
   ended_at_the_turn_in(
-    stand_in_run(reads: [[credit]]),
-    "credit in the entry's read",
+    run: stand_in_run(silence: unwatched(), reads: [[credit]]),
+    row: "credit in the entry's read",
   )
   // The credit comes in a read the wait makes.
   ended_at_the_turn_in(
-    stand_in_run(reads: [[], [credit]]),
-    "credit in a later read",
+    run: stand_in_run(silence: unwatched(), reads: [[], [credit]]),
+    row: "credit in a later read",
   )
   // No credit comes: the bound ends the wait. Before the landing that fails the run, named by
   // the quest's step.
-  let never = stand_in_run(reads: [])
+  let never = stand_in_run(silence: unwatched(), reads: [])
   let assert Error(stuck) = never.ended
     as "a wait the server never credits ends the run before the landing"
   assert string.starts_with(stuck.step, "3781: ")
     as { "the step names its quest: " <> stuck.step }
   assert string.contains(stuck.reason, "brought no relevant change")
     as { "the reason is the bound's: " <> stuck.reason }
-  assert acts(never) == []
+  assert stand_in_acts(run: never) == []
     as "the bound ends the wait with nothing sent for the slot"
   // Past the landing the same wait sets the quest aside at its slot, and the run goes on.
-  // The edit makes both slots of 3480, the zone's lowest quest, type 5, and takes from
-  // Creature2 11070 its link to slot 0 (its prerequisite 2672), so no creature links them
-  // and they are stand-ins.
+  with_3480_a_stand_in(fn(tables) {
+    let run =
+      run_past_the_landing_over(
+        watching: unwatched(),
+        tables:,
+        more: [],
+        spawned: [],
+        first: answering_the_accept_of_3480(credit_on_read: None),
+      )
+    let assert Ok(played) = run.ended
+      as "a wait that runs out past the landing does not fail the run"
+    assert played.stopped == None as "no stop ends the run"
+    let assert Ok(aside) =
+      list.find(played.aside, fn(aside) { aside.quest_id == 3480 })
+      as "3480 is set aside"
+    assert aside.slot == Some(0) as "at the slot the wait was for"
+    assert string.starts_with(aside.reason, "stuck at 3480: ")
+      as { "with the step named: " <> aside.reason }
+    assert string.contains(aside.reason, "brought no relevant change")
+      as { "and the bound's reason: " <> aside.reason }
+  })
+}
+
+/// Runs `body` over the fixture whose quest 3480, the zone's lowest quest, has both slots of
+/// type 5 and whose Creature2 11070 has lost its link to slot 0 (its prerequisite 2672), so no
+/// creature links the slots and they are stand-ins.
+fn with_3480_a_stand_in(body body: fn(store.Tables) -> Nil) -> Nil {
   fixture_tables.changes(
     edits: [
       #("QuestObjective", 4470, [#("type", Integer(5))]),
       #("QuestObjective", 4565, [#("type", Integer(5))]),
       #("Creature2", 11_070, [#("prerequisiteIdAnimState", Integer(0))]),
     ],
-    body: fn(tables) {
+    body:,
+  )
+}
+
+/// The peer's `first` of a run past the landing: the accept of 3480 is told (state 1), and,
+/// when `credit_on_read` is the number `n`, the `n`th read after that one holds the server's
+/// credit of slot 0.
+fn answering_the_accept_of_3480(
+  credit_on_read credit_on_read: Option(Int),
+) -> fn(tutorial_bot_support.Peer, List(Frame)) -> List(Frame) {
+  let accepted = process.new_subject()
+  let waited = process.new_subject()
+  fn(_peer, sent: List(Frame)) {
+    let accepts =
+      list.any(sent, fn(frame) { frame.message_id == quest_accept.message_id })
+    case accepts, count(of: accepted), credit_on_read {
+      True, _, _ -> {
+        process.send(accepted, Nil)
+        [quest_plan_support.told(quest: 3480, state: 1)]
+      }
+      False, 0, _ | False, _, None -> []
+      False, _, Some(nth) -> {
+        process.send(waited, Nil)
+        case count(of: waited) == nth {
+          True -> [
+            quest_plan_support.credited(
+              quest: 3480,
+              slot: 0,
+              progress: quest_plan_support.done_progress(quest: 3480, slot: 0),
+            ),
+          ]
+          False -> []
+        }
+      }
+    }
+  }
+}
+
+/// The wait of the `Open` rows in milliseconds, over a clock that moves 1 ms at each read the
+/// run makes: ten reads, which is more than the plan's three.
+const open_wait_ms = 10
+
+/// What a hook of `Env.heard` was called with: the frames of a read and the quests set aside.
+type Heard =
+  #(List(Frame), List(quest_plan.Aside))
+
+/// A `heard` hook that sends each call to the subject, in the run's process.
+fn recording(
+  into heard: process.Subject(Heard),
+) -> fn(List(Frame), List(quest_plan.Aside)) -> Nil {
+  fn(frames, aside) { process.send(heard, #(frames, aside)) }
+}
+
+/// The calls the hook of `recording` got, in order.
+fn heard_so_far(heard heard: process.Subject(Heard)) -> List(Heard) {
+  already_there.drained(
+    from: heard,
+    because: "the bot called the hook itself, in this process",
+  )
+}
+
+/// The reads of a wait on quest 3781's stand-in slot in which the credit is the `nth` that
+/// the wait makes: the entry's read comes first and holds nothing.
+fn credit_at_read(nth nth: Int) -> List(List(Frame)) {
+  list.flatten([[[]], list.repeat([], nth - 1), [[credit_of_3781()]]])
+}
+
+/// Asserts that the run raised `Silent` for the wait on `waiting_for`, which the bot's own
+/// rule bounded at `open_wait_ms`, and that no stop or game verdict ended it.
+fn raised_silent(
+  run run: PeerRun,
+  waiting_for waiting_for: String,
+  row row: String,
+) -> Nil {
+  assert run.raised
+    == Some(socket_failure.Silent(waiting_for:, wait_ms: open_wait_ms))
+    as { row <> ": a wait that ran out is the tool's timeout" }
+}
+
+pub fn under_open_silence_a_late_answer_is_brought_and_one_that_never_comes_raises_silent_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Under `Open` the plan's three reads are no bound: the credit of the stand-in slot of 3781
+  // is brought in whichever read it comes while the clock (1 ms a read) is under the wait of
+  // 10 ms, and a credit on the read where the clock reaches the wait is brought too, since
+  // evidence is judged before time. With none by then the run raises `Silent`, not the
+  // `Blocked` or stop the same absence is under `Final`.
+  let open = open_for(wait_ms: open_wait_ms, step_ms: 1)
+  let waiting_for = "3781: await the server's credit of a stand-in, slot 0"
+  let credited =
+    list.map([1, 2, 5, open_wait_ms - 1, open_wait_ms], fn(nth) {
+      #(
+        nth,
+        "credit on read " <> int.to_string(nth),
+        stand_in_run(silence: open, reads: credit_at_read(nth:)),
+      )
+    })
+  list.each(credited, fn(row) { ended_at_the_turn_in(run: row.2, row: row.1) })
+  let too_late =
+    stand_in_run(silence: open, reads: credit_at_read(nth: open_wait_ms + 1))
+  let never = stand_in_run(silence: open, reads: [])
+  raised_silent(
+    run: too_late,
+    waiting_for:,
+    row: "credit one read after the wait",
+  )
+  raised_silent(run: never, waiting_for:, row: "no credit")
+  assert stand_in_acts(run: never) == [] as "the wait sent nothing for the slot"
+  // The wait read ten times and no more: the credit on the tenth read is the last it brings,
+  // and the run that gets none stops at the same read count.
+  let assert [#(_, _, at_the_wait), ..] = list.reverse(credited)
+  assert never.reads == at_the_wait.reads
+    as "the wait that ran out read as often as the one the tenth read answered"
+  assert too_late.reads == at_the_wait.reads
+    as "the credit one read late was never read"
+  // Past the landing the same wait raises as well: the quest is not set aside, and the
+  // hook's list of quests set aside never holds it.
+  with_3480_a_stand_in(fn(tables) {
+    let past_the_landing = fn(credit_on_read) {
+      let heard = process.new_subject()
       let run =
         run_past_the_landing_over(
+          watching: Watching(..open, heard: recording(into: heard)),
           tables:,
           more: [],
           spawned: [],
-          first: fn(_, sent) {
-            case
-              list.any(sent, fn(frame) {
-                frame.message_id == quest_accept.message_id
-              })
-            {
-              True -> [quest_plan_support.told(quest: 3480, state: 1)]
-              False -> []
-            }
-          },
+          first: answering_the_accept_of_3480(credit_on_read:),
         )
-      let assert Ok(played) = run.ended
-        as "a wait that runs out past the landing does not fail the run"
-      assert played.stopped == None as "no stop ends the run"
-      let assert Ok(aside) =
-        list.find(played.aside, fn(aside) { aside.quest_id == 3480 })
-        as "3480 is set aside"
-      assert aside.slot == Some(0) as "at the slot the wait was for"
-      assert string.starts_with(aside.reason, "stuck at 3480: ")
-        as { "with the step named: " <> aside.reason }
-      assert string.contains(aside.reason, "brought no relevant change")
-        as { "and the bound's reason: " <> aside.reason }
-    },
-  )
+      #(run, heard_so_far(heard:))
+    }
+    let #(silent, heard) = past_the_landing(None)
+    raised_silent(
+      run: silent,
+      waiting_for: "3480: await the server's credit of a stand-in, slot 0",
+      row: "no credit past the landing",
+    )
+    assert list.length(sent_of(run: silent, id: quest_accept.message_id)) == 1
+      as "the accept of 3480 was sent once and no other quest's after it"
+    assert list.all(heard, fn(call) {
+      list.all(call.1, fn(aside) { aside.quest_id != 3480 })
+    })
+      as "the quest is not set aside"
+    // A credit of slot 0 on the fifth read is brought, though the plan's three reads are
+    // spent: the wait that raises is the one for slot 1.
+    let #(late, _) = past_the_landing(Some(5))
+    raised_silent(
+      run: late,
+      waiting_for: "3480: await the server's credit of a stand-in, slot 1",
+      row: "slot 0 credited on the fifth read, none for slot 1",
+    )
+  })
 }
 
 /// 10527 with slots 0 to 3 credited, whose open slot 4 is the press of projector 73735
@@ -1147,6 +1376,7 @@ fn departure_run(
   spawned spawned: List(Int),
 ) -> PeerRun {
   departure_run_answering(
+    watching: unwatched(),
     quest:,
     terminal:,
     spell4_id:,
@@ -1161,6 +1391,7 @@ fn departure_run(
 /// before the run's own answers: the frames it gives, when it gives any, are the reading, and
 /// nothing else is answered then; it may write to the peer.
 fn departure_run_answering(
+  watching watching: Watching,
   quest quest: Int,
   terminal terminal: Int,
   spell4_id spell4_id: Int,
@@ -1243,12 +1474,13 @@ fn departure_run_answering(
       }
     }
   }
-  run_over_peer_knowing(
+  run_over_peer_until(
     spawns: Some(set.from_list(spawned)),
     peer:,
     entry:,
     sources:,
     route_start: quest,
+    watching:,
     answer: fn(sent) {
       case first(peer, sent) {
         [] -> answered(sent)
@@ -1322,17 +1554,24 @@ fn run_past_the_landing_with(
   more more: List(Frame),
   spawned spawned: List(Int),
 ) -> PeerRun {
-  run_past_the_landing_answering(more:, spawned:, first: fn(_, _) { [] })
+  run_past_the_landing_answering(
+    more:,
+    spawned:,
+    first: fn(_, _) { [] },
+    watching: unwatched(),
+  )
 }
 
 /// `run_past_the_landing_with` where `first` is asked about the peer and the messages the
 /// client sent before the run's own answers (`departure_run_answering`).
 fn run_past_the_landing_answering(
+  watching watching: Watching,
   more more: List(Frame),
   spawned spawned: List(Int),
   first first: fn(tutorial_bot_support.Peer, List(Frame)) -> List(Frame),
 ) -> PeerRun {
   run_past_the_landing_over(
+    watching:,
     tables: fixture_tables.shared(),
     more:,
     spawned:,
@@ -1342,12 +1581,14 @@ fn run_past_the_landing_answering(
 
 /// `run_past_the_landing_answering` over these tables.
 fn run_past_the_landing_over(
+  watching watching: Watching,
   tables tables: store.Tables,
   more more: List(Frame),
   spawned spawned: List(Int),
   first first: fn(tutorial_bot_support.Peer, List(Frame)) -> List(Frame),
 ) -> PeerRun {
   departure_run_answering(
+    watching:,
     quest: 10_528,
     terminal: 73_606,
     spell4_id: 34_680,
@@ -2423,6 +2664,7 @@ pub fn a_press_refused_after_the_bots_death_names_its_killer_test() -> Nil {
   let own = exile_unit()
   let run =
     departure_run_answering(
+      watching: unwatched(),
       quest: 10_528,
       terminal: 73_606,
       spell4_id: 34_680,
@@ -2463,6 +2705,7 @@ pub fn a_press_refused_after_the_bots_death_names_its_killer_test() -> Nil {
   // there the offer is answered: the refused press is no stop, and the run goes on.
   let run =
     run_killed_at(
+      watching: unwatched(),
       spots: [the_press_of_3480_kills(kills: 1)],
       aftermath: Revives(dying_again: 0),
       more: [],
@@ -2691,25 +2934,29 @@ type Aftermath {
   /// Offers Wake Here with this cooldown, and writes the unit back with the window closed in the
   /// first read the bot makes while it waits.
   ClosedWhileWaiting(cooldown_ms: Int)
+  /// Writes nothing to the first `reads` reads after the bot sent its choice (the read that
+  /// answers it is the first), and writes the unit back, once, in the next.
+  AnswersAfter(reads: Int)
 }
 
 /// The Wake Here cooldown the peer's offers hold.
 fn cooldown_of(aftermath aftermath: Aftermath) -> Int {
   case aftermath {
-    Refuses | Revives(..) -> 0
+    Refuses | Revives(..) | AnswersAfter(..) -> 0
     WaitedOut(cooldown_ms:) | ClosedWhileWaiting(cooldown_ms:) -> cooldown_ms
   }
 }
 
 /// What a scripted peer that kills the bot has written and read, counted in the run's process:
-/// the deaths it wrote, the choices it read, the reads in which the bot waited for the offer
-/// and the windows it closed.
+/// the deaths it wrote, the choices it read, the reads in which the bot waited for the offer,
+/// the windows it closed and the reads after a choice that it left unanswered.
 type Tally {
   Tally(
     deaths: process.Subject(Nil),
     choices: process.Subject(Nil),
     waits: process.Subject(Nil),
     closes: process.Subject(Nil),
+    silent: process.Subject(Nil),
   )
 }
 
@@ -2728,6 +2975,7 @@ fn killing_at(
       choices: process.new_subject(),
       waits: process.new_subject(),
       closes: process.new_subject(),
+      silent: process.new_subject(),
     )
   fn(peer, sent: List(Frame)) -> List(Frame) {
     let accepted =
@@ -2799,7 +3047,12 @@ fn to_a_choice(
       process.send(tally.deaths, Nil)
       list.append(coming_back(own:), dying(own:, cooldown_ms: 0))
     }
-    Revives(..) | WaitedOut(..) | ClosedWhileWaiting(..) -> coming_back(own:)
+    AnswersAfter(reads:) if reads > 0 -> {
+      process.send(tally.silent, Nil)
+      []
+    }
+    Revives(..) | WaitedOut(..) | ClosedWhileWaiting(..) | AnswersAfter(..) ->
+      coming_back(own:)
   }
 }
 
@@ -2814,6 +3067,7 @@ fn to_a_wait(
   let standing =
     count(of: tally.deaths) > count(of: tally.choices) + count(of: tally.closes)
   case standing, aftermath {
+    _, AnswersAfter(reads:) -> to_a_late_answer(own:, reads:, tally:)
     False, _ | True, Refuses | True, Revives(..) -> []
     True, ClosedWhileWaiting(..) -> {
       process.send(tally.closes, Nil)
@@ -2830,18 +3084,36 @@ fn to_a_wait(
   }
 }
 
+/// What the peer writes to a read the bot makes once it sent its choice and the answer is late:
+/// nothing in the first `reads` reads after the choice (the choice's own read counted by
+/// `to_a_choice`), then the unit back, once. A read before the choice is the offer's wait.
+fn to_a_late_answer(
+  own own: Int,
+  reads reads: Int,
+  tally tally: Tally,
+) -> List(Frame) {
+  use <- bool.guard(when: count(of: tally.choices) == 0, return: [])
+  process.send(tally.silent, Nil)
+  case count(of: tally.silent) == reads + 1 {
+    True -> coming_back(own:)
+    False -> []
+  }
+}
+
 /// The run of the Exile's departure past the landing, over the peer that kills the bot at the
 /// deadly steps; `more` are frames the landing holds besides the zone's, and the bot knows a
 /// spawn of the creatures `spawned` besides the terminal, the receiver and the giver of 3480
 /// and the creature it presses for 3480 (Creature2 11070, unit 0x2400, standing beside the
 /// player).
 fn run_killed_at(
+  watching watching: Watching,
   spots spots: List(Deadly),
   aftermath aftermath: Aftermath,
   more more: List(Frame),
   spawned spawned: List(Int),
 ) -> PeerRun {
   run_past_the_landing_answering(
+    watching:,
     more: list.append(
       tutorial_bot_support.standing_beside_the_player(
         unit_id: 0x2400,
@@ -2885,6 +3157,7 @@ pub fn a_bot_that_dies_after_the_landing_answers_the_offer_and_plays_the_next_st
   let own = exile_unit()
   let run =
     run_killed_at(
+      watching: unwatched(),
       spots: [the_press_of_3480_kills(kills: 1)],
       aftermath: Revives(dying_again: 0),
       more: [],
@@ -2934,6 +3207,7 @@ pub fn the_bot_answers_the_control_the_server_gives_its_ghost_and_its_body_with_
   // the body's after it, and before the press it plays next.
   let run =
     run_killed_at(
+      watching: unwatched(),
       spots: [the_press_of_3480_kills(kills: 1)],
       aftermath: Revives(dying_again: 0),
       more: [],
@@ -2971,6 +3245,7 @@ pub fn a_second_death_in_the_answers_frames_is_answered_with_the_next_offer_test
   // and the server did take the choice. The next offer is answered, and the quest is resumed.
   let run =
     run_killed_at(
+      watching: unwatched(),
       spots: [the_press_of_3480_kills(kills: 1)],
       aftermath: Revives(dying_again: 1),
       more: [],
@@ -2992,6 +3267,7 @@ pub fn a_second_death_in_the_answers_frames_is_answered_with_the_next_offer_test
   // answer's frames: the bot answers the first two and stops at the third, naming its killer.
   let run =
     run_killed_at(
+      watching: unwatched(),
       spots: [the_press_of_3480_kills(kills: 1)],
       aftermath: Revives(dying_again: 2),
       more: [],
@@ -3020,6 +3296,7 @@ pub fn a_bot_that_waits_for_the_countdown_chooses_once_after_it_test() -> Nil {
   // and again; the peer ends the run at the fourth wait.
   let run =
     run_killed_at(
+      watching: unwatched(),
       spots: [the_press_of_3480_kills(kills: 1)],
       aftermath: WaitedOut(cooldown_ms: 4000),
       more: [],
@@ -3052,6 +3329,7 @@ pub fn a_bot_whose_unit_is_back_before_the_countdown_ends_sends_no_choice_test()
   // none, and the unit is alive: the bot sends no 0x15a, and plays the quest on.
   let run =
     run_killed_at(
+      watching: unwatched(),
       spots: [the_press_of_3480_kills(kills: 1)],
       aftermath: ClosedWhileWaiting(cooldown_ms: 4000),
       more: [],
@@ -3083,6 +3361,7 @@ pub fn a_bot_that_dies_on_the_same_quest_three_times_stops_naming_the_quest_and_
     )
   let run =
     run_killed_at(
+      watching: unwatched(),
       spots: [the_press_of_3480_kills(kills: 3)],
       aftermath: Revives(dying_again: 0),
       more: [],
@@ -3112,6 +3391,7 @@ pub fn a_bot_that_dies_on_the_same_quest_three_times_stops_naming_the_quest_and_
   // answered.
   let run =
     run_killed_at(
+      watching: unwatched(),
       spots: [
         the_talk_of_3170_kills(kills: 2),
         the_press_of_3480_kills(kills: 2),
@@ -3143,6 +3423,7 @@ pub fn a_refusal_of_the_choice_stops_the_bot_with_the_servers_answer_test() -> N
   // answers the bot's choice with nothing and the unit stays dead.
   let run =
     run_killed_at(
+      watching: unwatched(),
       spots: [the_press_of_3480_kills(kills: 1)],
       aftermath: Refuses,
       more: [],
@@ -3377,6 +3658,7 @@ pub fn a_press_after_a_halted_turret_fight_sends_a_new_cast_id_test() -> Nil {
     let tables = fixture_tables.shared()
     let run =
       departure_run_answering(
+        watching: unwatched(),
         quest: 10_528,
         terminal: 73_606,
         spell4_id: 34_680,
@@ -3648,6 +3930,7 @@ pub fn a_checklist_with_fewer_units_than_its_count_stops_with_no_unit_after_pres
       let counting = counting_presses(quest: 3480, slot: 0, units: [0x2400])
       let run =
         run_past_the_landing_over(
+          watching: unwatched(),
           tables:,
           more: tutorial_bot_support.standing_beside_the_player(
             unit_id: 0x2400,
@@ -3712,4 +3995,173 @@ pub fn the_bots_tool_press_is_the_clients_0x9d_with_cast_id_spell_and_unit_test(
     && press.spell4_id == 28_447
     && press.target_unit_id == 40
     as "the cast id, the spell and the unit survive the codec"
+}
+
+/// The run over the peer that kills the bot once at the press of 3480 and answers its choice
+/// as `aftermath` says, that ends where the press's credit of slot 0 is told: the quests after
+/// it are another test's, and under `Open` each absence they hold is a wait.
+fn killed_once_at_the_press(
+  watching watching: Watching,
+  aftermath aftermath: Aftermath,
+) -> PeerRun {
+  run_killed_at(
+    watching: Watching(..watching, until: fn(log) {
+      quest_plan.progress_of(log:, quest_id: 3480, slot: 0) > 0
+    }),
+    spots: [the_press_of_3480_kills(kills: 1)],
+    aftermath:,
+    more: [],
+    spawned: [],
+  )
+}
+
+pub fn under_open_silence_a_death_is_answered_a_late_come_back_is_awaited_and_none_raises_silent_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The first press of 3480's creature kills the bot's unit and the server offers (choices 3,
+  // no countdown). Under `Open` the bot sends its 0x15a once and reads until the 0x88c marks
+  // the unit alive again, whichever read holds it, while the clock (1 ms a read) is under the
+  // wait of 10 ms; with none by then it raises `Silent`, not `ChoiceRefused`, which `Final`
+  // gives for the same absence. A unit marked dead is the plan's, not a timeout: the death
+  // is answered.
+  let open = open_for(wait_ms: open_wait_ms, step_ms: 1)
+  let answered_at_once =
+    killed_once_at_the_press(watching: open, aftermath: Revives(dying_again: 0))
+  let answered_late =
+    killed_once_at_the_press(watching: open, aftermath: AnswersAfter(reads: 3))
+  let never_answered =
+    killed_once_at_the_press(watching: open, aftermath: Refuses)
+  list.each(
+    [
+      #("answered at once", answered_at_once),
+      #("answered after three quiet reads", answered_late),
+    ],
+    fn(row) {
+      let #(name, run) = row
+      assert run.raised == None
+        as { name <> ": a death that is answered raises nothing" }
+      let assert Ok(played) = run.ended as { name <> ": the run does not fail" }
+      assert played.stopped == None as { name <> ": no stop ends the run" }
+      assert list.length(choices_sent(run:)) == 1
+        as { name <> ": one 0x15a, not sent again while the bot waits" }
+    },
+  )
+  raised_silent(
+    run: never_answered,
+    waiting_for: "the answer to resurrection choice 1",
+    row: "no alive frame",
+  )
+  assert list.length(choices_sent(run: never_answered)) == 1
+    as "the choice was sent once before the wait ran out"
+  assert never_answered.reads > answered_late.reads
+    as "the wait for an answer that never comes read until the clock ran out"
+}
+
+pub fn every_frame_the_bot_takes_in_reaches_the_heard_hook_in_order_and_a_set_aside_reaches_the_next_one_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // `took` is the one intake: the frames of each read, whether `settle`, `read_until` or a
+  // `quest_bot` read through `Env.reading` made it, go to `Env.heard` in order with the quests
+  // set aside so far.
+  let heard = process.new_subject()
+  let run =
+    run_past_the_landing_answering(
+      watching: Watching(..unwatched(), heard: recording(into: heard)),
+      more: [],
+      spawned: [],
+      first: fn(_, _) { [] },
+    )
+  let assert Ok(played) = run.ended as "the run goes on to its end"
+  let calls = heard_so_far(heard:)
+  assert list.flat_map(calls, fn(call) { call.0 }) == played.frames
+    as "the frames the hook got, in order, are every frame the run holds"
+  assert list.any(calls, fn(call) {
+    call.0 == [quest_plan_support.told(quest: 10_528, state: 3)]
+  })
+    as "the answer of the bot's talk, read through the environment's reading, reached the hook alone"
+  assert list.any(calls, fn(call) {
+    list.any(call.0, fn(frame) { frame.message_id == 0x00AD })
+  })
+    as "the landing's frames, read until the chat channel's, reached the hook"
+  // The quests set aside: each list the hook got is the head of the list the run ends with,
+  // the first quest set aside reaches it, and it lags the bot by one set-aside at most (the one
+  // the bot sets aside after its last read).
+  let quests = fn(asides: List(quest_plan.Aside)) {
+    list.map(asides, fn(aside) { aside.quest_id })
+  }
+  let ended_with = quests(played.aside)
+  assert ended_with != [] as "the run sets quests aside"
+  let lists = list.map(calls, fn(call) { quests(call.1) })
+  assert list.all(lists, fn(heard_aside) {
+    list.take(ended_with, list.length(heard_aside)) == heard_aside
+  })
+    as "the aside list the hook got is never out of order or ahead of the run's"
+  assert list.any(lists, fn(heard_aside) {
+    list.take(ended_with, 1) == list.take(heard_aside, 1)
+  })
+    as "the first quest set aside reaches the next call"
+  let assert Ok(last) = list.last(lists)
+  assert list.length(ended_with) - list.length(last) <= 1
+    as "the hook lags the bot by one set-aside at most"
+}
+
+pub fn under_open_silence_a_grant_that_comes_late_is_awaited_and_none_ends_the_wait_as_under_final_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Once 10528 is turned in at the landing's receiver the plan waits for the server's grant of
+  // the next quest. Under `Open` a grant on the fifth read is brought, though the plan's
+  // three reads are spent; with none by the wait of 10 ms the wait ends as it does under
+  // `Final` (the end of a route has no grant): the plan goes on to take 3480, and no `Silent`
+  // is raised. The run ends where the log holds 3480 or the plan's next action is its accept.
+  let tables = fixture_tables.shared()
+  let sources =
+    quest_plan_support.zone_sources_over(
+      tables:,
+      spawned: quest_plan_support.everyone_spawned(tables:),
+    )
+  let at_3480 = fn(log) {
+    list.contains(quest_plan.quest_ids(log:), 3480)
+    || quest_plan.named(action: quest_plan.next(sources:, log:))
+    == Some(#(3480, None))
+  }
+  let run_with = fn(silence: Watching, first) {
+    run_past_the_landing_answering(
+      watching: Watching(..silence, until: at_3480),
+      more: [],
+      spawned: [],
+      first:,
+    )
+  }
+  let open = open_for(wait_ms: open_wait_ms, step_ms: 1)
+  let granting_on_read = fn(nth) {
+    let turned_in = process.new_subject()
+    let waited = process.new_subject()
+    fn(_peer, sent: List(Frame)) {
+      case talked_to(sent:, unit: 0x2200), count(of: turned_in) {
+        True, _ -> {
+          process.send(turned_in, Nil)
+          []
+        }
+        False, 0 -> []
+        False, _ -> {
+          process.send(waited, Nil)
+          case count(of: waited) == nth {
+            True -> [quest_plan_support.told(quest: 3480, state: 1)]
+            False -> []
+          }
+        }
+      }
+    }
+  }
+  let late = run_with(open, granting_on_read(5))
+  let none = run_with(open, fn(_, _) { [] })
+  let as_final = run_with(unwatched(), fn(_, _) { [] })
+  assert late.raised == None as "a grant on the fifth read raises nothing"
+  assert none.raised == None
+    as "no grant by the wait is no Silent: the wait ends as under Final"
+  let assert Ok(_) = late.ended
+    as "the late grant is brought and the run ends Ok"
+  let assert Ok(_) = none.ended as "the wait with no grant ends Ok"
+  let assert Ok(_) = as_final.ended as "the run under Final ends Ok"
+  assert late.reads < none.reads
+    as "the wait with no grant read on until the clock ran out"
+  assert as_final.reads < none.reads
+    as "Final's wait is the plan's three reads, shorter than the wait of 10 ms"
 }

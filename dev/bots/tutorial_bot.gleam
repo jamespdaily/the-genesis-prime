@@ -37,6 +37,7 @@ import bots/fight_plan
 import bots/game_client.{type Game}
 import bots/quest_bot
 import bots/quest_plan
+import bots/silence.{type Silence}
 import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/client_control_granted
@@ -86,6 +87,12 @@ pub type Env {
     places: Dict(Int, List(#(Float, Float, Float))),
     /// The tables, projector landings and creature kinds the plan reads.
     sources: quest_plan.Sources,
+    /// Whether a read that held no answer is the end of the server's writing (`Final`) or
+    /// only the answer not yet come (`Open`).
+    silence: Silence,
+    /// Called with the frames of each read the bot takes in, and the quests it has set aside
+    /// so far.
+    heard: fn(List(Frame), List(quest_plan.Aside)) -> Nil,
   )
 }
 
