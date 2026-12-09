@@ -105,7 +105,8 @@ import gleam/string
 /// 236 with a sitting bot shown a creature by the server over a real socket: the server's own 0x0262 of a Megatech Battlebot reaches the bot's log through the bot's read loop, before the line a player says after the server has settled. No layer below holds the server's picture of the creature, the socket and the bot's read loop together.
 /// 237 with the path change: the 0x06B2, the one store request that writes the path and its time (and debits the fee inside the cooldown), and the 0x06B3, 0x0967 and 0x06BC written in that order with the path log after them. No layer below holds the unit's forwarded combat fact, the store's commit and the frames' order together under a listener.
 /// 238 with a sitting bot at a place that stands: a standing bot's connection sends no 0x0637 while a circling one sends one every 125 ms, so the server's relay of a unit's movement to a player in sight shows the difference only over a real socket. No layer below holds the bot's walk, the socket and the server's relay together.
-pub const ceiling = 238
+/// 239 with a sitting bot that ends: the bot's report of the four casts checks comes when its time is up, when the node gets SIGTERM and when the server ends its connection, each only over a real socket and the server's own close. No layer below holds the bot's read loop, its three ends and the server's close together.
+pub const ceiling = 239
 
 /// A function that starts the server's listener or application.
 pub type Starter {

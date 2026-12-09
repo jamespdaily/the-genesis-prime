@@ -14,11 +14,16 @@ import bots/game_client
 import bots/login_client.{Ports}
 import bots/sitting_bot
 import bots/sitting_bot/ability
+import bots/sitting_bot/cast_checks
 import bots/sitting_bot/creature_book
 import bots/sitting_bot/seat_rule.{type Place, Place}
+import bots/socket_read
 import genesis_prime/character/chat/dev_command
 import genesis_prime/character/experience
 import genesis_prime/data/language_file
+import genesis_prime/data/message/chat_channel_joined.{ChatChannelJoined}
+import genesis_prime/data/message/combat_result
+import genesis_prime/data/message/damage_type
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/movement_command
 import genesis_prime/data/message/movement_rotation.{MovementRotation}
@@ -34,9 +39,13 @@ import genesis_prime/data/world/start_place
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/store/sql as store_sql
 import genesis_prime/platform/store/store.{AccountId}
+import genesis_prime/shared/combat/hit
 import genesis_prime/shared/creature/creature_spawn
 import genesis_prime/shared/creature/static_object
 import genesis_prime/shared/item/item_property
+import genesis_prime/shared/spell/telegraph_entries
+import genesis_prime/unit/cast/frame as cast_frame
+import genesis_prime/unit/cast/state as cast_state
 import genesis_prime/unit/sight/frames
 import gleam/dynamic/decode
 import gleam/erlang/process
@@ -48,6 +57,7 @@ import gleam/string
 import load/load_player
 import pog
 import shared/creature/spawn_support
+import support/already_there
 import support/character_support
 import support/database_support
 import support/driven_time
@@ -56,6 +66,7 @@ import support/game_wire_support.{
   type Seat, Seat, beast_place, new_player, send_play, unit_of, wait_for_frame,
   world_with_spawns,
 }
+import support/language_file_support
 import support/login_support
 import support/message_support
 import support/place_support
@@ -65,6 +76,7 @@ import tools/add_account
 import tools/dev_database
 import tools/open_wait
 import tools/owned_test
+import unit/cast/cast_support
 import unitest
 
 /// A pool on a migrated database of the test's own.
@@ -393,20 +405,36 @@ pub fn a_place_seat_puts_the_bot_at_the_place_and_seating_again_moves_it_test() 
     as "one account and one character for the bot"
 }
 
-/// A language file with no entries: the bot's equip reads only the tables.
-fn empty_language() -> language_file.LanguageFile {
+/// A language file holding these texts by id.
+fn language_with(
+  texts texts: List(#(Int, String)),
+) -> language_file.LanguageFile {
   let assert Ok(file) =
-    language_file.read(bytes: <<
-      "XETL":utf8,
-      0:size(480),
-      0:32,
-      0:32,
-      0:64,
-      0:64,
-      0:64,
-    >>)
-    as "a header with no entries and no text is a language file"
+    language_file.read(bytes: language_file_support.bytes(texts:))
+    as "the bytes of a language file with these texts read as one"
   file
+}
+
+/// The fixture's tables and a language file with no entries: the bot's equip reads
+/// only the tables, and `fixture_names` finds no spell's name.
+fn fixture_known() -> ability.Known {
+  ability.Known(
+    tables: fixture_tables.shared(),
+    language: language_with(texts: []),
+  )
+}
+
+/// The names of the fixture's tables and of a language file holding `texts`.
+fn names_from(texts texts: List(#(Int, String))) -> ability.SpellNames {
+  ability.SpellNames(
+    tables: fixture_tables.shared(),
+    language: language_with(texts:),
+  )
+}
+
+/// The names of the fixture's tables and of a language file with no entries.
+fn fixture_names() -> ability.SpellNames {
+  names_from(texts: [])
 }
 
 /// What a query on the saved rows of the test's characters reads, each row by `row`.
@@ -487,10 +515,7 @@ pub fn equipping_the_bot_deletes_the_tiers_it_had_saved_so_it_enters_with_no_poi
   let assert Ok(Nil) =
     ability.equip(
       pool:,
-      known: ability.Known(
-        tables: fixture_tables.shared(),
-        language: empty_language(),
-      ),
+      known: fixture_known(),
       character_id: seat.character_id,
       login_name: seat.account.login_name,
       choice:,
@@ -789,6 +814,7 @@ pub fn a_sitting_bot_and_a_player_see_each_other_appear_hear_each_others_say_lin
             press: option.None,
           ),
           // Past the test's deadline: only the stop can end the bot inside it.
+          names: fixture_names(),
           for_ms: 300_000,
           report: fn(event) { process.send(events, event) },
         ),
@@ -883,6 +909,7 @@ pub fn a_sitting_bot_that_follows_replays_the_named_players_moves_test() -> Nil 
             )),
             press: option.None,
           ),
+          names: fixture_names(),
           for_ms: 60_000,
           report: fn(_event) { Nil },
         ),
@@ -986,6 +1013,7 @@ pub fn a_sigterm_to_the_node_ends_the_sitting_bot_which_leaves_and_gives_its_tal
             where: sitting_bot.Beside(name: "Zed Qu"),
           ),
           // Past the test's deadline: only the stop can end the bot inside it.
+          names: fixture_names(),
           for_ms: 300_000,
           report: fn(_event) { Nil },
         ),
@@ -1010,16 +1038,204 @@ pub fn a_sigterm_to_the_node_ends_the_sitting_bot_which_leaves_and_gives_its_tal
   login_support.stop(started)
 }
 
+/// Starts a sitting bot beside the player Zed Qu that reports each event to `events` and
+/// gives its tally to `finished` when it ends. With `on_sigterm` the bot ends on the
+/// node's SIGTERM, as the tool's own run does.
+fn sit_beside_zed(
+  started started: login_support.Started,
+  seat seat: sitting_bot.Seat,
+  for_ms for_ms: Int,
+  on_sigterm on_sigterm: Bool,
+  events events: process.Subject(sitting_bot.Event),
+  finished finished: process.Subject(sitting_bot.Tally),
+) -> Nil {
+  let _bot =
+    process.spawn_unlinked(fn() {
+      case on_sigterm {
+        True -> sitting_bot.stop_on_sigterm(process.self())
+        False -> Nil
+      }
+      process.send(
+        finished,
+        sitting_bot.sit(
+          ports: login_support.ports(started),
+          seat:,
+          where: sitting_bot.Beside(name: "Zed Qu"),
+          schedule: sitting_bot.client_schedule(
+            walk: sitting_bot.client_circle,
+            where: sitting_bot.Beside(name: "Zed Qu"),
+          ),
+          names: fixture_names(),
+          for_ms:,
+          report: fn(event) { process.send(events, event) },
+        ),
+      )
+    })
+  Nil
+}
+
+/// The lines of the events that are a check's line, in the order they were reported, and
+/// whether they are the last events reported.
+fn check_lines_of(
+  events events: List(sitting_bot.Event),
+) -> #(List(String), Bool) {
+  let lines =
+    list.filter_map(events, fn(event) {
+      case event {
+        sitting_bot.Checked(line:) -> Ok(line)
+        _ -> Error(Nil)
+      }
+    })
+  let last_events =
+    list.drop(events, list.length(events) - list.length(lines))
+    |> list.all(fn(event) {
+      case event {
+        sitting_bot.Checked(..) -> True
+        _ -> False
+      }
+    })
+  #(lines, last_events)
+}
+
+/// What a sitting that ended must have reported of the four checks, though no creature was
+/// near: the numbers are those of the sitting list's checks 16, 17, 21 and 23.
+fn assert_four_unjudged_lines(
+  events events: List(sitting_bot.Event),
+  ended ended: String,
+) -> Nil {
+  let #(lines, at_the_end) = check_lines_of(events:)
+  assert list.map(lines, fn(line) { string.slice(line, 0, 8) })
+    == ["check 16", "check 17", "check 21", "check 23"]
+    as {
+      "a sitting that ended "
+      <> ended
+      <> " reports one line per check, in the list's order, each once"
+    }
+  assert at_the_end
+    as {
+      "a sitting that ended "
+      <> ended
+      <> " reports the four lines last, before it gives its tally for the summary"
+    }
+  assert list.all(lines, fn(line) { !string.contains(line, "PASS") })
+    as {
+      "a sitting that ended "
+      <> ended
+      <> " with no creature in sight says no PASS"
+    }
+  Nil
+}
+
+pub fn a_sitting_that_ends_prints_one_line_per_check_before_its_summary_and_none_says_pass_when_nothing_was_in_sight_test() -> Nil {
+  use <- owned_test.run(120_000)
+  // The bot's SIGTERM handler replaces OTP's while it sits, so no other test may be
+  // running.
+  use <- unitest.tag("serial")
+  let time = driven_time.new()
+  let started = login_support.start(time:)
+  let #(zed, zed_character) =
+    new_player(started:, number: 1, character_name: "Zed Qu")
+  send_play(game: zed, character_id: zed_character)
+  let #(_burst, zed_have) = game_client.read_entry_kept(game: zed, have: <<>>)
+  let pool = pog.named_connection(started.settings.pool.pool_name)
+  let assert Ok(seat) = sitting_bot.seat(pool:, near: "Zed Qu")
+    as "the bot is seated near the player"
+  let zed_seat = Seat(game: zed, have: zed_have, zone_channel: 0)
+  // Time is up.
+  let events = process.new_subject()
+  let finished = process.new_subject()
+  sit_beside_zed(
+    started:,
+    seat:,
+    for_ms: 400,
+    on_sigterm: False,
+    events:,
+    finished:,
+  )
+  let _tally =
+    open_wait.received(
+      from: finished,
+      what: "the bot to end when its time is up",
+    )
+  assert_four_unjudged_lines(
+    events: already_there.drained(
+      from: events,
+      because: "the bot sent each event before it gave its tally, which the test took",
+    ),
+    ended: "when its time was up",
+  )
+  let #(_appeared, zed_seat) =
+    wait_for_frame(seat: zed_seat, message_id: 0x0262)
+  let #(_gone, zed_seat) = wait_for_frame(seat: zed_seat, message_id: 0x0355)
+  // The node gets SIGTERM.
+  sit_beside_zed(
+    started:,
+    seat:,
+    for_ms: 300_000,
+    on_sigterm: True,
+    events:,
+    finished:,
+  )
+  let #(_appeared, zed_seat) =
+    wait_for_frame(seat: zed_seat, message_id: 0x0262)
+  send_sigterm()
+  let _tally =
+    open_wait.received(from: finished, what: "the bot to end on SIGTERM")
+  assert_four_unjudged_lines(
+    events: already_there.drained(
+      from: events,
+      because: "the bot sent each event before it gave its tally, which the test took",
+    ),
+    ended: "on SIGTERM",
+  )
+  restore_signal_handler()
+  let #(_gone, zed_seat) = wait_for_frame(seat: zed_seat, message_id: 0x0355)
+  // The server ends the connection.
+  sit_beside_zed(
+    started:,
+    seat:,
+    for_ms: 300_000,
+    on_sigterm: False,
+    events:,
+    finished:,
+  )
+  let #(_appeared, _zed_seat) =
+    wait_for_frame(seat: zed_seat, message_id: 0x0262)
+  // The server's end must find the bot sitting, past its entry: the bot hears the
+  // player's say only once it reads the map's messages.
+  game_client.say(game: zed, text: "hello bot", chat_message_id: 1)
+  let heard_by_bot =
+    sitting_bot.LineHeard(line: game_client.HeardLine(
+      channel_type: 4,
+      channel_id: 0,
+      sender: "Zed Qu",
+      text: "hello bot",
+    ))
+  let _before_the_end =
+    events_until(events:, seen: [], done: list.contains(_, heard_by_bot))
+  game_client.close(game: zed)
+  login_support.stop(started)
+  let _tally =
+    open_wait.received(
+      from: finished,
+      what: "the bot to end when the server ends its connection",
+    )
+  assert_four_unjudged_lines(
+    events: already_there.drained(
+      from: events,
+      because: "the bot sent each event before it gave its tally, which the test took",
+    ),
+    ended: "when the server ended its connection",
+  )
+}
+
 // ---- a prepared bot ----
 
 /// The equipment of a press of Charged Shot (Spell4Base 20684, class 4, level
 /// 20) at faction 166, as the ability test above builds it.
 fn charged_shot() -> sitting_bot.Equipment {
   sitting_bot.Equipment(
-    known: ability.Known(
-      tables: fixture_tables.shared(),
-      language: empty_language(),
-    ),
+    known: fixture_known(),
     choice: ability.Choice(
       class_id: 4,
       level: 20,
@@ -1860,6 +2076,7 @@ pub fn a_creature_the_server_shows_the_bot_reaches_the_book_and_the_log_test() -
             press: option.None,
           ),
           // Past the test's deadline: only the stop can end the bot inside it.
+          names: fixture_names(),
           for_ms: 300_000,
           report: fn(event) { process.send(events, event) },
         ),
@@ -1910,6 +2127,229 @@ pub fn a_creature_the_server_shows_the_bot_reaches_the_book_and_the_log_test() -
   login_support.stop(started)
 }
 
+// ---- what the bot's cast step makes of the casts a creature sends ----
+
+/// The unit id the bot's own unit has in the frames below.
+const checked_bot_unit_id = 0x3001
+
+const checked_guard_unit_id = 0x2001
+
+const checked_other_unit_id = 0x4001
+
+/// An Ellevar Guard (Creature2 30280), the creature of check 17 in the sitting list.
+const ellevar_guard = 30_280
+
+/// Spell4 2764, "Plasma Shot": the rifle auto-attack of the guards of checks 17, 21 and 23.
+const plasma_shot_spell4 = 2764
+
+/// The text id of Spell4 2764's name: Spell4Base 2764's localizedTextIdName
+/// (test/fixture/client_tables/Spell4.tsv and Spell4Base.tsv).
+const plasma_shot_text_id = 42_079
+
+/// The 0x07FF of cast `cast_id` of the unit `caster`, as the server's creature cast sender
+/// builds it.
+fn creature_cast_started(
+  cast_id cast_id: Int,
+  caster caster: Int,
+  spell4_id spell4_id: Int,
+) -> Frame {
+  cast_frame.started_frame(start: cast_frame.creature_started(
+    cast_id:,
+    spell4_id:,
+    caster_unit_id: caster,
+    target_unit_id: checked_bot_unit_id,
+    place: frame_place(),
+    opening: telegraph_entries.none,
+  ))
+}
+
+/// The 0x07F4 of cast `cast_id`, as the server's creature go sender builds it, whose one
+/// Tech hit of `amount` lands on the player `unit_id`.
+fn creature_cast_went(
+  cast_id cast_id: Int,
+  on unit_id: Int,
+  amount amount: Int,
+) -> Frame {
+  cast_frame.went_frame(
+    go: cast_frame.creature_went(
+      cast_id:,
+      phase: 0,
+      place: frame_place(),
+      struck: [
+        cast_support.hit_with(
+          unit_id:,
+          unit: cast_state.HitPlayer,
+          descriptions: [
+            hit.Description(
+              spell4_effects_id: 1,
+              delay_ms: 0,
+              damage: cast_support.landed_damage(
+                amount:,
+                killed: 0,
+                combat_result: combat_result.Hit,
+                damage_type: damage_type.Tech,
+              ),
+            ),
+          ],
+          controls: [],
+          ticking: [],
+        ),
+      ],
+    ),
+  )
+}
+
+/// The bot seated in a world whose entry shows it as the unit `checked_bot_unit_id`,
+/// that has read nothing since: a connection to a peer that writes nothing, a standing
+/// bot, and the language file naming Spell4 2764 "Plasma Shot" and no other spell.
+fn seated_for_the_checks() -> sitting_bot.Sitting {
+  let place = Place(world_id: 3460, world_zone_id: 6009, x: 1.0, y: 2.0, z: 3.0)
+  let burst = [
+    unit_support.player_created_frame(
+      unit_id: checked_bot_unit_id,
+      place: frame_place(),
+    ),
+    message_support.encoded_frame(
+      0x01BC,
+      chat_channel_joined.encode(ChatChannelJoined(
+        channel_type: 9,
+        channel_id: 1,
+        name: "",
+        unread_4: 0,
+        custom_channel_slot: 0,
+        unread_6: 0,
+      )),
+    ),
+  ]
+  sitting_bot.sitting_in(
+    game: tutorial_bot_support.peer_game(limit: socket_read.Open),
+    have: <<>>,
+    burst:,
+    seat: sitting_bot.Seat(
+      character_id: 1,
+      account: load_player.Account(
+        login_name: "checker",
+        password: "unused",
+        seed: 1,
+        character_name: "Checker",
+      ),
+      place:,
+    ),
+    where: sitting_bot.At(place:),
+    schedule: sitting_bot.client_schedule(
+      walk: sitting_bot.Stand,
+      where: sitting_bot.At(place:),
+    ),
+    names: names_from(texts: [#(plasma_shot_text_id, "Plasma Shot")]),
+    started_ms: 0,
+    for_ms: 60_000,
+    report: fn(_event) { Nil },
+  )
+}
+
+/// The cases the checks judged from these frames, read as the bot reads them: each
+/// frame in order through `sitting_bot.read` on a seated bot, which books the creatures
+/// the frame shows before it takes the casts it tells.
+fn judged_from(
+  frames frames: List(Frame),
+) -> List(#(cast_checks.Check, cast_checks.Verdict, Int, option.Option(Int))) {
+  let sitting = list.fold(frames, seated_for_the_checks(), sitting_bot.read)
+  list.map(
+    cast_checks.findings(state: sitting_bot.checks_of(sitting:)),
+    fn(finding) {
+      #(
+        finding.check,
+        finding.verdict,
+        finding.caster_unit_id,
+        finding.target_unit_id,
+      )
+    },
+  )
+}
+
+pub fn a_cast_the_bot_reads_reaches_the_rule_with_its_caster_and_the_bots_unit_id_test() -> Nil {
+  use <- owned_test.run(5000)
+  let guard_shown =
+    tutorial_bot_support.created_creature(
+      unit_id: checked_guard_unit_id,
+      creature_id: ellevar_guard,
+    )
+  let started =
+    creature_cast_started(
+      cast_id: 1,
+      caster: checked_guard_unit_id,
+      spell4_id: plasma_shot_spell4,
+    )
+  assert judged_from(frames: [
+      guard_shown,
+      started,
+      creature_cast_went(cast_id: 1, on: checked_bot_unit_id, amount: 30),
+    ])
+    == [
+      #(
+        cast_checks.GuardDamage,
+        cast_checks.Pass,
+        checked_guard_unit_id,
+        option.Some(checked_bot_unit_id),
+      ),
+    ]
+    as "a booked guard's Plasma Shot that hit the bot for 30 is one verdict, with the guard's unit as caster and the bot's as target (CastStarted holds caster_unit_id, CastWent holds none)"
+  assert judged_from(frames: [
+      guard_shown,
+      started,
+      creature_cast_went(cast_id: 1, on: checked_other_unit_id, amount: 30),
+    ])
+    == []
+    as "a strike on another unit than the bot decides nothing"
+  assert judged_from(frames: [
+      guard_shown,
+      started,
+      creature_cast_went(cast_id: 9, on: checked_bot_unit_id, amount: 30),
+    ])
+    == []
+    as "a 0x07F4 whose cast id was never started reads as spell 0 and decides nothing"
+  assert judged_from(frames: [
+      started,
+      creature_cast_went(cast_id: 1, on: checked_bot_unit_id, amount: 30),
+    ])
+    == []
+    as "a strike by a unit the creature book does not hold decides nothing"
+}
+
+pub fn a_spells_name_comes_from_the_clients_tables_and_text_and_a_blank_or_missing_one_is_found_test() -> Nil {
+  use <- owned_test.run(5000)
+  assert ability.spell_name(
+      names: names_from(texts: [#(plasma_shot_text_id, "Plasma Shot")]),
+      spell4_id: plasma_shot_spell4,
+    )
+    == ability.Named("Plasma Shot")
+    as "Spell4 2764's name is the text of its Spell4Base's name text id"
+  assert ability.spell_name(
+      names: names_from(texts: [#(plasma_shot_text_id, "")]),
+      spell4_id: plasma_shot_spell4,
+    )
+    == ability.Blank
+    as "a spell whose text is empty is found blank"
+  assert ability.spell_name(
+      names: names_from(texts: [#(plasma_shot_text_id, "  ")]),
+      spell4_id: plasma_shot_spell4,
+    )
+    == ability.Blank
+    as "a spell whose text is only spaces is found blank"
+  assert ability.spell_name(
+      names: names_from(texts: []),
+      spell4_id: plasma_shot_spell4,
+    )
+    == ability.Missing
+    as "a spell whose text the language file lacks is found missing, never its id as text"
+  assert ability.spell_name(
+      names: names_from(texts: [#(plasma_shot_text_id, "Plasma Shot")]),
+      spell4_id: 999_999_999,
+    )
+    == ability.Missing
+    as "an id with no Spell4 row is found missing, never its id as text"
+}
+
 // ---- a sitting bot at a place ----
 
 /// What the player saw of a bot at a place, over one run: how many 0x0638 of the bot's
@@ -1956,6 +2396,7 @@ fn a_place_run(
             press: option.None,
           ),
           // Past the test's deadline: only the stop can end the bot inside it.
+          names: fixture_names(),
           for_ms: 300_000,
           report: fn(_event) { Nil },
         ),
