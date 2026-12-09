@@ -7,11 +7,41 @@
 //// 0x07FF started ─▶ took ─▶ findings ─▶ lines (one per check, at the end)
 //// 0x07F4 went    ─▶ took
 //// ```
+////
+//// - **The creatures and spells are the sitting list's** (the 26-check list, comment
+////   7537196600 on #1690): check 16 the Vandarin Farmhand (Creature2 24175) and Reaper
+////   (24176); 17 the Ellevar Guard (30280); 21 Corporal Bridgewater (18917) and the
+////   Exile Guard (20400); 23 the Dominion Guard (38638) and the Ranged Guard (38640).
+//// - **Check 16 reads a cast's start (0x07FF).** The Farmhand holds a rifle and the
+////   Reaper claws, so the spells that pass are Spell4 2764 and Spell4 2605 and 2607
+////   (`creature_attack_guess.spells_of`); the class punch 5649 fails either, and the
+////   Reaper's swing of the rifle fails. The table is the server's own guess, and range
+////   is not judged.
+//// - **Checks 17, 21 and 23 read a go (0x07F4) of Spell4 2764 that has a row on the
+////   bot's unit.** The hit passes when it does damage and the spell's name in the
+////   client's text is "Plasma Shot" (Spell4 2764 names Spell4Base 2764, whose text
+////   42079 is "Plasma Shot"); a hit of 0 or a blank, missing or other name fails. The
+////   damage is the amount less the overkill, with the absorption and the shield's
+////   absorption as damage of their own (the client's damage description shows each
+////   figure, 0x1400946c0 `ReadDamageDescription`, 0x140563dc0 `LogEffectResult`).
+//// - **A check passes when each creature it names has a case that passed and none
+////   failed**: the list says "each strikes" and "they strike". A check that saw no
+////   case, or only some, says NOT SEEN and never PASS.
+//// - A cast is judged by the creature the book holds for its caster when it starts, so
+////   a creature the bot was never shown decides nothing.
 
-import bots/sitting_bot/ability.{type SpellName}
+import bots/sitting_bot/ability.{type SpellName, Blank, Missing, Named}
 import bots/sitting_bot/creature_book
-import bots/sitting_bot/effects.{type Effect}
-import gleam/option.{type Option}
+import bots/sitting_bot/effects.{type Effect, type Row}
+import genesis_prime/data/message/damage_type
+import gleam/bool
+import gleam/dict.{type Dict}
+import gleam/int
+import gleam/list
+import gleam/option.{type Option, None, Some}
+import gleam/result
+import gleam/set.{type Set}
+import gleam/string
 
 /// A check of the combat sitting that the casts decide.
 pub type Check {
@@ -28,13 +58,14 @@ pub type Verdict {
   NotSeen
 }
 
-/// One case a check judged: the creature's unit that cast, the unit the cast hit
-/// (none for a check that reads only a cast's start), and the sentence that says
-/// what was found.
+/// One case a check judged: the Creature2 id of the creature that cast, its unit, the
+/// unit the cast hit (none for a check that reads only a cast's start), and the
+/// sentence that says what was found.
 pub type Finding {
   Finding(
     check: Check,
     verdict: Verdict,
+    creature_id: Int,
     caster_unit_id: Int,
     target_unit_id: Option(Int),
     what: String,
@@ -46,9 +77,27 @@ pub opaque type State {
   State(
     own_unit_id: Int,
     name_of: fn(Int) -> SpellName,
+    casts: Dict(Int, Cast),
+    shown: Set(Int),
     findings: List(Finding),
   )
 }
+
+/// A cast of a creature a check names, as its 0x07FF gave it, kept until its 0x07FE.
+type Cast {
+  Cast(creature: Watched, caster_unit_id: Int, spell4_id: Int)
+}
+
+/// A creature a check names, with the name the sitting list gives it.
+type Watched {
+  Watched(check: Check, creature_id: Int, name: String)
+}
+
+/// Spell4 2764, the Humanoid Shared Rifle auto-attack, that checks 17, 21 and 23 judge.
+const rifle = 2764
+
+/// What the client's text calls Spell4 2764 (sitting list, checks 17, 21 and 23).
+const plasma_shot = "Plasma Shot"
 
 /// A rule that has read nothing, for the bot with this unit id, finding a spell's name
 /// by `name_of`.
@@ -56,7 +105,13 @@ pub fn new(
   own_unit_id own_unit_id: Int,
   name_of name_of: fn(Int) -> SpellName,
 ) -> State {
-  State(own_unit_id:, name_of:, findings: [])
+  State(
+    own_unit_id:,
+    name_of:,
+    casts: dict.new(),
+    shown: set.new(),
+    findings: [],
+  )
 }
 
 /// The checks, in the order the sitting list numbers them.
@@ -64,18 +119,216 @@ pub fn all() -> List(Check) {
   [PunchingAndTheRifle, GuardDamage, ExileGuardDamage, GrimvaultGuardDamage]
 }
 
+/// The creatures each check names (the sitting list's text for the check).
+fn watched() -> List(Watched) {
+  [
+    Watched(PunchingAndTheRifle, 24_175, "Vandarin Farmhand"),
+    Watched(PunchingAndTheRifle, 24_176, "Vandarin Reaper"),
+    Watched(GuardDamage, 30_280, "Ellevar Guard"),
+    Watched(ExileGuardDamage, 18_917, "Corporal Bridgewater"),
+    Watched(ExileGuardDamage, 20_400, "Exile Guard"),
+    Watched(GrimvaultGuardDamage, 38_638, "Dominion Guard"),
+    Watched(GrimvaultGuardDamage, 38_640, "Ranged Guard"),
+  ]
+}
+
+/// How check 16 judges the spell a creature starts, none when it decides nothing. The
+/// table is the server's own guess: the Farmhand's rifle and the Reaper's claws
+/// (`creature_attack_guess.spells_of`) pass, the class punch 5649 fails both, and the
+/// Reaper's rifle fails.
+fn check_16_spell(
+  creature_id creature_id: Int,
+  spell4_id spell4_id: Int,
+) -> Option(Verdict) {
+  case creature_id, spell4_id {
+    24_175, 2764 -> Some(Pass)
+    24_175, 5649 -> Some(Fail)
+    24_176, 2605 | 24_176, 2607 -> Some(Pass)
+    24_176, 5649 | 24_176, 2764 -> Some(Fail)
+    _, _ -> None
+  }
+}
+
 /// The state after a creature of this Creature2 id is shown to the bot.
-pub fn shown(state state: State, creature_id _creature_id: Int) -> State {
-  state
+pub fn shown(state state: State, creature_id creature_id: Int) -> State {
+  State(..state, shown: set.insert(state.shown, creature_id))
 }
 
 /// The state after an effect the bot is told, judging the cases it completes.
 pub fn took(
   state state: State,
-  effect _effect: Effect,
-  creatures _creatures: creature_book.Book,
+  effect effect: Effect,
+  creatures creatures: creature_book.Book,
 ) -> State {
-  state
+  case effect {
+    effects.CastStarted(cast_id:, spell4_id:, caster_unit_id:, ..) ->
+      started(state:, creatures:, cast_id:, spell4_id:, caster_unit_id:)
+    effects.CastWent(cast_id:, rows:, ..) -> went(state:, cast_id:, rows:)
+    effects.CastFinished(cast_id:, ..) ->
+      State(..state, casts: dict.delete(state.casts, cast_id))
+    effects.PressRefused(..)
+    | effects.PressConfirmed(..)
+    | effects.CastTicked(..)
+    | effects.TargetsRemoved(..)
+    | effects.OwnHealth(..)
+    | effects.UnitStat(..)
+    | effects.PropertiesChanged(..) -> state
+  }
+}
+
+/// A cast that starts: kept when a creature a check names casts it, and judged at once
+/// by check 16.
+fn started(
+  state state: State,
+  creatures creatures: creature_book.Book,
+  cast_id cast_id: Int,
+  spell4_id spell4_id: Int,
+  caster_unit_id caster_unit_id: Int,
+) -> State {
+  let creature =
+    creature_book.creature_of(book: creatures, unit_id: caster_unit_id)
+    |> result.try(fn(creature_id) {
+      list.find(watched(), fn(named) { named.creature_id == creature_id })
+    })
+  case creature {
+    Error(Nil) -> state
+    Ok(creature) -> {
+      let cast = Cast(creature:, caster_unit_id:, spell4_id:)
+      let kept = State(..state, casts: dict.insert(state.casts, cast_id, cast))
+      case creature.check {
+        PunchingAndTheRifle ->
+          case check_16_spell(creature.creature_id, spell4_id) {
+            Some(verdict) -> add(kept, started_finding(cast:, verdict:))
+            None -> kept
+          }
+        GuardDamage | ExileGuardDamage | GrimvaultGuardDamage -> kept
+      }
+    }
+  }
+}
+
+fn started_finding(cast cast: Cast, verdict verdict: Verdict) -> Finding {
+  let outcome = case verdict {
+    Pass -> ", one of its own"
+    Fail | NotSeen -> ", which it should not cast"
+  }
+  Finding(
+    check: cast.creature.check,
+    verdict:,
+    creature_id: cast.creature.creature_id,
+    caster_unit_id: cast.caster_unit_id,
+    target_unit_id: None,
+    what: who(cast)
+      <> " started Spell4 "
+      <> int.to_string(cast.spell4_id)
+      <> outcome,
+  )
+}
+
+/// A cast that goes off: judged by checks 17, 21 and 23 when a creature a check names
+/// cast the rifle and a row of it is on the bot's unit.
+fn went(
+  state state: State,
+  cast_id cast_id: Int,
+  rows rows: List(#(Int, List(Row))),
+) -> State {
+  case hit_finding(state:, cast_id:, rows:) {
+    Ok(finding) -> add(state, finding)
+    Error(Nil) -> state
+  }
+}
+
+fn hit_finding(
+  state state: State,
+  cast_id cast_id: Int,
+  rows rows: List(#(Int, List(Row))),
+) -> Result(Finding, Nil) {
+  use cast <- result.try(dict.get(state.casts, cast_id))
+  use <- bool.guard(
+    cast.spell4_id != rifle || cast.creature.check == PunchingAndTheRifle,
+    Error(Nil),
+  )
+  let on_the_bot = list.filter(rows, fn(pair) { pair.0 == state.own_unit_id })
+  use <- bool.guard(list.is_empty(on_the_bot), Error(Nil))
+  let damage =
+    list.fold(on_the_bot, 0, fn(sum, pair) {
+      list.fold(pair.1, sum, fn(sum, row) { sum + damage_of(row) })
+    })
+  let problems =
+    list.flatten([
+      case damage > 0 {
+        True -> []
+        False -> ["the hit does 0 damage"]
+      },
+      case state.name_of(rifle) {
+        Named(text:) if text == plasma_shot -> []
+        Named(text:) -> ["the spell is named \"" <> text <> "\""]
+        Blank -> ["the spell name is blank"]
+        Missing -> ["the client's text has no name for the spell"]
+      },
+    ])
+  let #(verdict, outcome) = case problems {
+    [] -> #(
+      Pass,
+      " \"" <> plasma_shot <> "\" for " <> int.to_string(damage) <> " damage",
+    )
+    _ -> #(Fail, ": " <> string.join(problems, " and "))
+  }
+  Ok(Finding(
+    check: cast.creature.check,
+    verdict:,
+    creature_id: cast.creature.creature_id,
+    caster_unit_id: cast.caster_unit_id,
+    target_unit_id: Some(state.own_unit_id),
+    what: who(cast)
+      <> " hit unit "
+      <> int.to_string(state.own_unit_id)
+      <> " with Spell4 "
+      <> int.to_string(rifle)
+      <> outcome,
+  ))
+}
+
+/// The damage a row shows: for a hit, the amount less the overkill (the client's damage
+/// description shows the health damage less the overkill), with the absorption and the
+/// shield's absorption as figures of their own; a heal or a row with no numbers shows
+/// none.
+fn damage_of(row: Row) -> Int {
+  case row {
+    effects.Described(
+      damage_type: damage_type.Physical,
+      amount:,
+      overkill:,
+      absorbed:,
+      shield_absorbed:,
+      ..,
+    )
+    | effects.Described(
+        damage_type: damage_type.Tech,
+        amount:,
+        overkill:,
+        absorbed:,
+        shield_absorbed:,
+        ..,
+      )
+    | effects.Described(
+        damage_type: damage_type.Magic,
+        amount:,
+        overkill:,
+        absorbed:,
+        shield_absorbed:,
+        ..,
+      ) -> amount - overkill + absorbed + shield_absorbed
+    effects.Described(..) | effects.EffectBit(..) -> 0
+  }
+}
+
+fn who(cast: Cast) -> String {
+  cast.creature.name <> " (unit " <> int.to_string(cast.caster_unit_id) <> ")"
+}
+
+fn add(state: State, finding: Finding) -> State {
+  State(..state, findings: [finding, ..state.findings])
 }
 
 /// The cases judged so far, the newest first.
@@ -83,12 +336,69 @@ pub fn findings(state state: State) -> List(Finding) {
   state.findings
 }
 
-/// What a check says of the cases judged.
-pub fn verdict(state _state: State, check _check: Check) -> Verdict {
-  NotSeen
+/// What a creature a check names has shown: a case that failed, else one that passed,
+/// else none, with the sentence that says so.
+fn status(state: State, creature: Watched) -> #(Verdict, String) {
+  let own =
+    list.filter(state.findings, fn(finding) {
+      finding.check == creature.check
+      && finding.creature_id == creature.creature_id
+    })
+  case
+    list.find(own, fn(finding) { finding.verdict == Fail }),
+    list.find(own, fn(finding) { finding.verdict == Pass })
+  {
+    Ok(failed), _ -> #(Fail, failed.what)
+    Error(Nil), Ok(passed) -> #(Pass, passed.what)
+    Error(Nil), Error(Nil) -> {
+      let name =
+        creature.name <> " (Creature2 " <> int.to_string(creature.creature_id)
+      case set.contains(state.shown, creature.creature_id) {
+        True -> #(NotSeen, name <> ") was in sight and judged nothing")
+        False -> #(NotSeen, name <> ") was not in sight")
+      }
+    }
+  }
+}
+
+/// What a check says: failed when a case failed, passed when each creature it names has
+/// a case that passed, else NOT SEEN.
+pub fn verdict(state state: State, check check: Check) -> Verdict {
+  let verdicts =
+    list.filter(watched(), fn(creature) { creature.check == check })
+    |> list.map(fn(creature) { status(state, creature).0 })
+  case list.contains(verdicts, Fail), list.all(verdicts, fn(v) { v == Pass }) {
+    True, _ -> Fail
+    False, True -> Pass
+    False, False -> NotSeen
+  }
 }
 
 /// The line for each check, in order, that a person at the sitting reads at its end.
-pub fn lines(state _state: State) -> List(String) {
-  []
+pub fn lines(state state: State) -> List(String) {
+  list.map(all(), fn(check) { line(state:, check:) })
+}
+
+fn line(state state: State, check check: Check) -> String {
+  let #(title, note) = case check {
+    PunchingAndTheRifle -> #(
+      "check 16 (punching and the rifle)",
+      " The cast table (the Farmhand's rifle 2764, the Reaper's claws 2605 and 2607, neither the punch 5649) is the server's own guess, and range is not judged.",
+    )
+    GuardDamage -> #("check 17 (real damage from a guard)", "")
+    ExileGuardDamage -> #("check 21 (real damage from an Exile guard)", "")
+    GrimvaultGuardDamage -> #(
+      "check 23 (real damage from a Grimvault guard)",
+      "",
+    )
+  }
+  let word = case verdict(state:, check:) {
+    Pass -> "PASS"
+    Fail -> "FAIL"
+    NotSeen -> "NOT SEEN"
+  }
+  let sentences =
+    list.filter(watched(), fn(creature) { creature.check == check })
+    |> list.map(fn(creature) { status(state, creature).1 <> "." })
+  title <> ": " <> word <> ". " <> string.join(sentences, " ") <> note
 }

@@ -1187,6 +1187,18 @@ pub fn a_sitting_that_ends_prints_one_line_per_check_before_its_summary_and_none
   )
   let #(_appeared, _zed_seat) =
     wait_for_frame(seat: zed_seat, message_id: 0x0262)
+  // The server's end must find the bot sitting, past its entry: the bot hears the
+  // player's say only once it reads the map's messages.
+  game_client.say(game: zed, text: "hello bot", chat_message_id: 1)
+  let heard_by_bot =
+    sitting_bot.LineHeard(line: game_client.HeardLine(
+      channel_type: 4,
+      channel_id: 0,
+      sender: "Zed Qu",
+      text: "hello bot",
+    ))
+  let _before_the_end =
+    events_until(events:, seen: [], done: list.contains(_, heard_by_bot))
   game_client.close(game: zed)
   login_support.stop(started)
   let _tally =

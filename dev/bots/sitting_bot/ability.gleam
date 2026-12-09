@@ -30,8 +30,11 @@
 import bots/sitting_bot/sql
 import genesis_prime/data/language_file.{type LanguageFile}
 import genesis_prime/data/table/class
-import genesis_prime/data/table/id.{type ClassId, ClassId, Spell4BaseId}
+import genesis_prime/data/table/id.{
+  type ClassId, ClassId, Spell4BaseId, Spell4Id,
+}
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/spell4
 import genesis_prime/data/table/spell4_base
 import genesis_prime/platform/store/sql as store_sql
 import genesis_prime/root/table_loader/server_table
@@ -123,14 +126,23 @@ pub type SpellName {
 }
 
 /// The name of the Spell4 with this id: its Spell4Base's name text in the language file.
-pub fn spell_name(known _known: Known, spell4_id _spell4_id: Int) -> SpellName {
-  Missing
+pub fn spell_name(known known: Known, spell4_id spell4_id: Int) -> SpellName {
+  case spell4.get(tables: known.tables, id: Spell4Id(spell4_id)) {
+    Ok(row) ->
+      base_name(
+        known:,
+        spell4_base_id: spell4.spell4_base_id_base_spell(row).value,
+      )
+    Error(Nil) -> Missing
+  }
 }
 
-/// The name of an ability's Spell4Base row, or its id as text when the row or
-/// the text is missing.
-fn name_of(known known: Known, spell4_base_id spell4_base_id: Int) -> String {
-  let name =
+/// The name of an ability's Spell4Base row: its text in the language file.
+fn base_name(
+  known known: Known,
+  spell4_base_id spell4_base_id: Int,
+) -> SpellName {
+  let text =
     spell4_base.get(tables: known.tables, id: Spell4BaseId(spell4_base_id))
     |> result.replace_error(Nil)
     |> result.try(fn(row) {
@@ -140,9 +152,23 @@ fn name_of(known known: Known, spell4_base_id spell4_base_id: Int) -> String {
       )
       |> result.replace_error(Nil)
     })
-  case name {
-    Ok(Some(text)) -> text
-    Ok(None) | Error(Nil) -> int.to_string(spell4_base_id)
+  case text {
+    Ok(Some(text)) ->
+      case string.trim(text) {
+        "" -> Blank
+        _ -> Named(text:)
+      }
+    Ok(None) | Error(Nil) -> Missing
+  }
+}
+
+/// The name of an ability's Spell4Base row, or its id as text when the row or
+/// the text is missing.
+fn name_of(known known: Known, spell4_base_id spell4_base_id: Int) -> String {
+  case base_name(known:, spell4_base_id:) {
+    Named(text:) -> text
+    Blank -> ""
+    Missing -> int.to_string(spell4_base_id)
   }
 }
 

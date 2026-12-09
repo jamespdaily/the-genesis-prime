@@ -101,6 +101,13 @@
 ////   `--faction` or `--level` gives them (a new bot is class 1, faction 167), so a
 ////   person presses at it; a spell refused
 ////   between factions (99) never reaches it.
+//// - It judges the casts it is told for checks 16, 17, 21 and 23 of the combat
+////   sitting (`bots/sitting_bot/cast_checks`) and prints one line for each, in that
+////   order, when the run ends and before the summary: PASS, FAIL or NOT SEEN. A
+////   check that saw no case never says PASS. The line of check 16 says its cast
+////   table is the server's own guess and that range is not judged. A spell's name is
+////   read from the client's tables and language file, so every run reads them
+////   (about 7 s), as a `--press` run does.
 //// - `--press` and `--at` come together. Before the bot is seated, the faction of
 ////   the `--at` character is read, and the ability is found among what each class
 ////   holds at that faction (`bots/sitting_bot/ability`: a name in en-US.bin
@@ -129,8 +136,9 @@
 //// - It ends after `--minutes` (30 when not given), on SIGTERM, or when the
 ////   server closes its connection. It prints the node's process id when it starts
 ////   (`stop with: kill <pid>`): SIGTERM must go to that pid, since `gleam run`
-////   does not pass a signal on to the node it starts. When it ends it closes its
-////   own connection, so the player sees its unit go, and prints how many lines
+////   does not pass a signal on to the node it starts. When it ends it prints the
+////   four check lines, closes its own connection, so the player sees its unit go,
+////   and prints how many lines
 ////   it sent, answers it got, lines it heard, units it was shown, effects it was
 ////   told and presses it sent. The Erlang runtime cannot catch Ctrl-C (SIGINT) as
 ////   a signal: it opens the VM's break menu, whose `a` ends the node with the
@@ -857,6 +865,10 @@ pub fn gaps() -> List(gap.Entry) {
       area: "Sitting bot place",
       missing: "a quiet bot at a place: it sends one chat line every 10 s, on Say, Yell, Emote and Zone in turn, as a bot beside a character does, and no option turns the lines off",
     ),
+    gap.Entry(
+      area: "Sitting bot casts",
+      missing: "the range of check 16: a Farmhand or a Reaper is judged by the spell it starts alone, so a rifle shot fired from close by passes, where the sitting list says the Farmhand shows its rifle at range",
+    ),
   ]
 }
 
@@ -1361,13 +1373,19 @@ pub fn sit(
       ends_ms: started_ms + for_ms,
       report:,
     )
-  let tally =
+  let sitting =
     keep_sitting(
       list.fold(burst, sitting, fn(sitting, frame) { told(sitting:, frame:) }),
     )
+  let sitting =
+    list.fold(
+      cast_checks.lines(state: sitting.checks),
+      sitting,
+      fn(sitting, line) { note_and_report(sitting:, event: Checked(line:)) },
+    )
   game_client.close(game:)
   let _closed = mug.shutdown(auth)
-  tally
+  sitting.tally
 }
 
 /// The bag index the entry's 0x0111 messages give the ability to press: the
@@ -1387,10 +1405,10 @@ fn bag_index_of(burst burst: List(Frame), press press: Press) -> Int {
   bag_index
 }
 
-fn keep_sitting(sitting: Sitting) -> Tally {
+fn keep_sitting(sitting: Sitting) -> Sitting {
   let now_ms = runtime.now().monotonic_ms
   case stop_requested() || now_ms >= sitting.ends_ms {
-    True -> sitting.tally
+    True -> sitting
     False -> {
       let elapsed_ms = now_ms - sitting.started_ms
       let #(due_ms, duty) =
@@ -1424,7 +1442,7 @@ fn keep_sitting(sitting: Sitting) -> Tally {
               note_and_report(
                 sitting:,
                 event: ServerEnded(reason: mug.describe_error(error)),
-              ).tally
+              )
           }
       }
     }
@@ -1561,10 +1579,14 @@ fn told(sitting sitting: Sitting, frame frame: Frame) -> Sitting {
 pub fn casts_told(
   frame frame: Frame,
   book book: Book,
-  creatures _creatures: creature_book.Book,
+  creatures creatures: creature_book.Book,
   checks checks: cast_checks.State,
 ) -> #(Book, cast_checks.State, List(Effect)) {
   let #(book, received) = effects.read(book:, frame:)
+  let checks =
+    list.fold(received, checks, fn(checks, effect) {
+      cast_checks.took(state: checks, effect:, creatures:)
+    })
   #(book, checks, received)
 }
 
@@ -1579,10 +1601,38 @@ fn note_and_report(sitting sitting: Sitting, event event: Event) -> Sitting {
   Sitting(
     ..sitting,
     creatures:,
+    checks: sighted(checks: sitting.checks, event:),
     tally:,
     following: option.map(sitting.following, followed(_, event:, elapsed_ms:)),
     target_unit_id: pressed_at(sitting:, event:),
   )
+}
+
+/// The checks after the event: a creature shown is in sight, and nothing else the
+/// bot sees changes them (the casts do, through `casts_told`).
+fn sighted(
+  checks checks: cast_checks.State,
+  event event: Event,
+) -> cast_checks.State {
+  case event {
+    CreatureShown(creature_id:, ..) ->
+      cast_checks.shown(state: checks, creature_id:)
+    UnitShown(..)
+    | CreatureRepeated(..)
+    | UnitRemoved(..)
+    | UnitMoved(..)
+    | LineSent(..)
+    | LineHeard(..)
+    | NameLookupNeeded(..)
+    | LineAccepted(..)
+    | LineRefused(..)
+    | WhisperFailed(..)
+    | EffectReceived(..)
+    | PressSent(..)
+    | PressSkipped(..)
+    | ServerEnded(..)
+    | Checked(..) -> checks
+  }
 }
 
 /// The creature book after the event, and the event the bot goes on with: a
