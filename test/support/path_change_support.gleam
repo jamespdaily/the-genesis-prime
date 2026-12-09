@@ -21,11 +21,11 @@ import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/step/step.{type Now, Now}
 import genesis_prime/platform/store/store
 import genesis_prime/shared/player/path_log
-import genesis_prime/shared/unit/unit_facts.{type Facts, Facts, OwnLife}
+import genesis_prime/shared/unit/unit_facts.{type Facts, Facts}
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/set
-import support/facts_support
+import support/path_unlock_support as unlock_support
 import support/place_support
 
 /// The clock of the tests' entries, in Unix milliseconds.
@@ -123,8 +123,7 @@ pub fn log_frames(
 
 /// The facts the unit read at `place`, with the fight flag as given.
 pub fn facts(in_combat in_combat: Bool, place place: Place) -> Facts {
-  let none = facts_support.none()
-  Facts(..none, life: OwnLife(..none.life, in_combat:), place:)
+  Facts(..unlock_support.facts(in_combat:), place:)
 }
 
 /// The request for `path`, with the pay flag, that the unit forwarded as intent `seq` at

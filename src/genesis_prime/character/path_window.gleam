@@ -193,6 +193,16 @@ pub fn decide(
   }
 }
 
+/// The Service Token total the account holds, 0 when it has no row.
+pub fn tokens_held(
+  account_currencies account_currencies: account_currency.AccountCurrencies,
+) -> Int {
+  account_currency.held(
+    account_currencies:,
+    account_currency_type_id: service_token_type,
+  )
+}
+
 /// The frames of a saved unlock, in the order they are written: the new token total, then the
 /// new mask with result 0.
 pub fn saved_frames(unlock unlock: Unlock) -> List(Frame) {

@@ -3698,6 +3698,40 @@ fn tradeskill_answered(
   }
 }
 
+/// A path request the client never asks for: the intent settles at once with nothing sent, and
+/// the step logs `text`.
+fn path_request_ignored(
+  state state: State,
+  seq seq: Int,
+  text text: String,
+) -> #(State, List(Out)) {
+  intent_settled(
+    state:,
+    seq:,
+    before: [Log(level: LogWarning, text:)],
+    frames: [],
+    told: quiet,
+    copied: [],
+  )
+}
+
+/// A path request the window refuses: the intent settles at once with `frame`, the one frame
+/// that carries the code.
+fn path_request_refused(
+  state state: State,
+  seq seq: Int,
+  frame frame: Frame,
+) -> #(State, List(Out)) {
+  intent_settled(
+    state:,
+    seq:,
+    before: [],
+    frames: [frame],
+    told: quiet,
+    copied: [],
+  )
+}
+
 /// The client's 0x06BD for `path`, decided by `path_window.decide` against the combat fact the
 /// unit forwarded with it, the character's mask and its Service Token total: a path the client
 /// never asks for is logged and answered with nothing, a refusal is one 0x06BE with the code
@@ -3729,9 +3763,8 @@ fn path_unlock_asked(
           path:,
           in_combat: facts.life.in_combat,
           unlocked_paths: state.unlocked_paths,
-          tokens: account_currency.held(
+          tokens: path_window.tokens_held(
             account_currencies: state.account_currencies,
-            account_currency_type_id: path_window.service_token_type,
           ),
         ),
       )
@@ -3746,28 +3779,15 @@ fn path_unlock_decided(
   decision decision: path_window.Decision,
 ) -> #(State, List(Out)) {
   case decision {
-    path_window.Ignored(text:) ->
-      intent_settled(
-        state:,
-        seq:,
-        before: [Log(level: LogWarning, text:)],
-        frames: [],
-        told: quiet,
-        copied: [],
-      )
+    path_window.Ignored(text:) -> path_request_ignored(state:, seq:, text:)
     path_window.Refused(code:) ->
-      intent_settled(
+      path_request_refused(
         state:,
         seq:,
-        before: [],
-        frames: [
-          path_window.result_frame(
-            result: code,
-            unlocked_paths: state.unlocked_paths,
-          ),
-        ],
-        told: quiet,
-        copied: [],
+        frame: path_window.result_frame(
+          result: code,
+          unlocked_paths: state.unlocked_paths,
+        ),
       )
     path_window.Asks(unlock:) ->
       asks_store(
@@ -3913,9 +3933,8 @@ fn path_change_asked(
           current_path: state.loaded.path,
           unlocked_paths: state.unlocked_paths,
           changed_at: state.path_changed_at,
-          tokens: account_currency.held(
+          tokens: path_window.tokens_held(
             account_currencies: state.account_currencies,
-            account_currency_type_id: path_window.service_token_type,
           ),
           now: step.unix_milliseconds(now:),
         ),
@@ -3933,22 +3952,12 @@ fn path_change_decided(
 ) -> #(State, List(Out)) {
   case decision {
     path_window.ChangeIgnored(text:) ->
-      intent_settled(
-        state:,
-        seq:,
-        before: [Log(level: LogWarning, text:)],
-        frames: [],
-        told: quiet,
-        copied: [],
-      )
+      path_request_ignored(state:, seq:, text:)
     path_window.ChangeRefused(code:) ->
-      intent_settled(
+      path_request_refused(
         state:,
         seq:,
-        before: [],
-        frames: [path_window.change_result_frame(result: code)],
-        told: quiet,
-        copied: [],
+        frame: path_window.change_result_frame(result: code),
       )
     path_window.ChangeAsks(change:) ->
       asks_store(
