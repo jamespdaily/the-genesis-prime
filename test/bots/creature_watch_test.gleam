@@ -47,6 +47,7 @@ import support/connection_rule_support as support
 import support/creature_news_support
 import support/fixture_tables
 import support/owned_key
+import support/place_support
 import support/planted_table
 import support/route_walk_support as route_support
 import support/sitting_walk_support as walks
@@ -123,14 +124,6 @@ fn pass_ms(routes routes: creature_watch.Routes) -> Int {
   float.truncate(
     creature_route.seconds(route: route_in_mode(routes:, mode: 1)) *. 1000.0,
   )
-}
-
-fn near(
-  first first: Float,
-  second second: Float,
-  within within: Float,
-) -> Bool {
-  float.absolute_value(first -. second) <=. within
 }
 
 // ---------------------------------------------------------------- A1
@@ -535,8 +528,8 @@ fn assert_lines() -> Nil {
     as "the line counts the return pairs"
   assert string.contains(restart, "entry pairs 0")
     as "and the entry pairs apart"
-  assert string.contains(restart, "biggest gap was 96.4")
-    as "the line says the biggest gap"
+  assert string.contains(restart, "biggest gap was 96.39 units")
+    as "the line says the biggest gap: the node 1 to node 6 chord is 96.40, and the old walk shifted 1 ms toward the pass end is the smallest of the three gaps"
   assert string.contains(restart, "a return pair")
     as "and the kind of pair that had it"
   let good =
@@ -599,10 +592,9 @@ pub fn the_route_a_kind_5_names_is_built_from_the_spline_rows_with_the_speed_off
       speed: float32.to_bits(5.0),
     )
   let assert Ok(slow) = creature_watch.route_of(routes:, kind_5: slower)
-  assert near(
+  assert place_support.near(
     creature_route.seconds(route: slow),
     2.0 *. creature_route.seconds(route:),
-    0.001,
   )
     as "half the speed takes twice the time"
   let loop = route_in_mode(routes:, mode: 2)
@@ -618,15 +610,13 @@ pub fn the_route_a_kind_5_names_is_built_from_the_spline_rows_with_the_speed_off
   let assert Ok(beside) = creature_watch.route_of(routes:, kind_5: offset)
   assert creature_route.offset_of(route: beside) == #(2.0, 0.0, 4.0)
     as "offset bits 0x4000, 0 and 0x4400 are 2.0, 0.0 and 4.0"
-  assert near(
+  let apart =
     creature_route.distance(
       creature_route.drawn_at(route: beside, elapsed_ms: 5000),
       creature_route.drawn_at(route:, elapsed_ms: 5000),
-    ),
-    4.4721,
-    0.001,
-  )
-    as "the place is the offset's length from the same route with none"
+    )
+  assert place_support.near(apart *. apart, 20.0)
+    as "the place is the offset's length from the same route with none: 2 squared plus 4 squared"
   // A spline the routes do not hold is refused, and so is a speed that is no number.
   assert creature_watch.route_of(
       routes:,

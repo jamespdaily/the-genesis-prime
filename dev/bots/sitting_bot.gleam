@@ -101,12 +101,20 @@
 ////   `--faction` or `--level` gives them (a new bot is class 1, faction 167), so a
 ////   person presses at it; a spell refused
 ////   between factions (99) never reaches it.
+//// - It judges the walks of creatures it is told for check 1 of the combat sitting
+////   (`bots/sitting_bot/creature_watch`): a 0x0638 of a unit the bot holds as
+////   Creature2 25828 (the Explosives Expert) that carries a kind 5 is compared with
+////   the unit's last kind 5 at the new one's Time, and the new walk must start within
+////   0.5 units of where the old one stood (an entry pair has no other 0x0638 of the
+////   unit between its two kind 5s, a return pair has one). Its line comes first, PASS,
+////   FAIL or NOT SEEN. The Spline2 and Spline2Node files of `GENESIS_TABLE_DIR` are
+////   read once when the run starts, for the Explosives Expert's spline only.
 //// - It judges the fight frames, tags and casts it is told for checks 7, 13 and 14 of
 ////   the combat sitting (`bots/sitting_bot/fight_checks`: a Battlebot strikes a
 ////   standing Dominion bot, Commander Durek stays quiet beside it, and Grim is tagged
 ////   for other players after another unit strikes it first) and prints their three
-////   lines first, each PASS, FAIL or NOT SEEN: an Exile bot or one that walks says
-////   NOT SEEN for checks 7 and 13, and a FAIL of check 7 names the faction the
+////   lines after check 1's, each PASS, FAIL or NOT SEEN: an Exile bot or one that
+////   walks says NOT SEEN for checks 7 and 13, and a FAIL of check 7 names the faction the
 ////   Battlebot was shown with. Check 14 passes when the server sent a tag by another
 ////   unit for Grim, in a 0x093E or in the tail of Grim's 0x0262, and fails when the
 ////   first strike by another unit on Grim was read 5 s before the report with none.
@@ -150,7 +158,7 @@
 ////   server closes its connection. It prints the node's process id when it starts
 ////   (`stop with: kill <pid>`): SIGTERM must go to that pid, since `gleam run`
 ////   does not pass a signal on to the node it starts. When it ends it prints the
-////   seven check lines, closes its own connection, so the player sees its unit go,
+////   eight check lines, closes its own connection, so the player sees its unit go,
 ////   and prints how many lines
 ////   it sent, answers it got, lines it heard, units it was shown, effects it was
 ////   told and presses it sent. The Erlang runtime cannot catch Ctrl-C (SIGINT) as
@@ -201,6 +209,7 @@ import mug
 import pog
 import tools/add_account
 import tools/dev_database
+import tools/table_folder
 
 // ---- what the bot is run with ----
 
@@ -911,6 +920,7 @@ pub fn gaps() -> List(gap.Entry) {
       missing: "the bot's distance from the Battlebot or from Commander Durek: it is not measured, and a creature that has left still counts as first shown, so a creature far from the bot or gone counts as in the window of check 7 or check 13",
     ),
   ]
+  |> list.append(creature_watch.gaps())
 }
 
 /// How many of each duty the bot has done.
@@ -1474,20 +1484,24 @@ pub fn checks_of(sitting sitting: Sitting) -> cast_checks.State {
   sitting.checks
 }
 
-/// The line for each check, in order, as the sitting prints them at its end: the fight
-/// checks' (7 and 13) at `now_ms` since the sitting began, then the cast checks'.
+/// The line for each check, in order, as the sitting prints them at its end: check 1's,
+/// the fight checks' (7, 13 and 14) at `now_ms` since the sitting began, then the cast
+/// checks'.
 pub fn checks_report(
   sitting sitting: Sitting,
   now_ms now_ms: Int,
 ) -> List(String) {
-  list.append(
-    fight_checks.lines(
-      state: sitting.fights,
-      creatures: sitting.creatures,
-      now_ms:,
-    ),
-    cast_checks.lines(state: sitting.checks, creatures: sitting.creatures),
-  )
+  [
+    creature_watch.line(watch: sitting.watch, creatures: sitting.creatures),
+    ..list.append(
+      fight_checks.lines(
+        state: sitting.fights,
+        creatures: sitting.creatures,
+        now_ms:,
+      ),
+      cast_checks.lines(state: sitting.checks, creatures: sitting.creatures),
+    )
+  ]
 }
 
 /// The bag index the entry's 0x0111 messages give the ability to press: the
@@ -1794,6 +1808,7 @@ fn note_and_report(sitting sitting: Sitting, event event: Event) -> Sitting {
   Sitting(
     ..sitting,
     creatures:,
+    watch: walk_watched(sitting:, creatures:, event:),
     tally:,
     following: option.map(sitting.following, followed(_, event:, elapsed_ms:)),
     target_unit_id: pressed_at(sitting:, event:),
@@ -1839,6 +1854,41 @@ pub fn booked(
     | PressSkipped(..)
     | ServerEnded(..)
     | Checked(..) -> #(creatures, event)
+  }
+}
+
+/// The walk watch after the event: a unit's 0x0638 commands are read against the creature
+/// book as it stands after the event's own booking, and a unit removed drops its last walk.
+fn walk_watched(
+  sitting sitting: Sitting,
+  creatures creatures: creature_book.Book,
+  event event: Event,
+) -> creature_watch.Watch {
+  case event {
+    UnitMoved(unit_id:, commands:, ..) ->
+      creature_watch.took_move(
+        watch: sitting.watch,
+        routes: sitting.routes,
+        creatures:,
+        unit_id:,
+        commands:,
+      )
+    UnitRemoved(unit_id:) ->
+      creature_watch.removed(watch: sitting.watch, unit_id:)
+    UnitShown(..)
+    | CreatureShown(..)
+    | CreatureRepeated(..)
+    | LineSent(..)
+    | LineHeard(..)
+    | NameLookupNeeded(..)
+    | LineAccepted(..)
+    | LineRefused(..)
+    | WhisperFailed(..)
+    | EffectReceived(..)
+    | PressSent(..)
+    | PressSkipped(..)
+    | ServerEnded(..)
+    | Checked(..) -> sitting.watch
   }
 }
 
@@ -2077,6 +2127,12 @@ fn sit_run(
   loaded loaded: Option(table_store.Tables),
 ) -> Result(String, Failure) {
   use names <- result.try(names_of(equipment:, loaded:))
+  use routes <- result.try(
+    creature_watch.routes_read(folder: table_folder.path())
+    |> result.map_error(fn(error) {
+      TablesNotLoaded(failure: ability.TablesUnreadable(error:))
+    }),
+  )
   stop_on_sigterm(process.self())
   print("stop with: kill " <> os_pid())
   let tally =
@@ -2089,7 +2145,7 @@ fn sit_run(
         press:,
       ),
       names:,
-      routes: creature_watch.routes_from(splines: [], nodes: [], named: []),
+      routes:,
       for_ms: options.minutes * 60_000,
       report: fn(event) { print(describe(event)) },
     )
