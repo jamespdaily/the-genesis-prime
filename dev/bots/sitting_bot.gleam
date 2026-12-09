@@ -159,6 +159,7 @@ import bots/game_client.{type Chatter, type Game, type HeardLine}
 import bots/login_client.{type Ports, Ports}
 import bots/sitting_bot/ability
 import bots/sitting_bot/cast_checks
+import bots/sitting_bot/cast_tracker
 import bots/sitting_bot/creature_book
 import bots/sitting_bot/effects.{type Book, type Effect}
 import bots/sitting_bot/fight_checks
@@ -1337,6 +1338,7 @@ pub opaque type Sitting {
     tally: Tally,
     book: Book,
     creatures: creature_book.Book,
+    tracker: cast_tracker.Tracker,
     checks: cast_checks.State,
     fights: fight_checks.State,
     started_ms: Int,
@@ -1387,10 +1389,7 @@ pub fn sit(
       for_ms:,
       report:,
     )
-  let sitting =
-    keep_sitting(
-      list.fold(burst, sitting, fn(sitting, frame) { told(sitting:, frame:) }),
-    )
+  let sitting = keep_sitting(read_burst(sitting, burst))
   let sitting =
     list.fold(
       checks_report(sitting:, now_ms: since_start_ms(sitting:)),
@@ -1435,6 +1434,7 @@ pub fn sitting_in(
     tally: nothing_yet(),
     book: effects.new_book(),
     creatures: creature_book.new(),
+    tracker: cast_tracker.new(),
     checks: cast_checks.new(own_unit_id: player.unit_id, name_of: fn(spell4_id) {
       ability.spell_name(names:, spell4_id:)
     }),
@@ -1642,52 +1642,42 @@ pub fn read(sitting: Sitting, frame: Frame) -> Sitting {
   |> told(frame:)
 }
 
+/// The sitting after the frames of the entry's burst, which it takes as `read` takes a
+/// frame, but without booking the creatures they show.
+pub fn read_burst(sitting: Sitting, burst: List(Frame)) -> Sitting {
+  list.fold(burst, sitting, fn(sitting, frame) { told(sitting:, frame:) })
+}
+
 /// Takes the casts, heals, buffs, vitals and fight frames a message of the server tells.
 /// A frame `read` takes finds the creature book holding the creatures it shows, as `read`
-/// booked its events first; the entry's burst books nothing, as `sit` calls this for each
-/// of its frames directly.
+/// booked its events first; the entry's burst books nothing, as `read_burst` calls this
+/// for each of its frames directly.
 fn told(sitting sitting: Sitting, frame frame: Frame) -> Sitting {
-  let #(book, checks, received) =
-    casts_told(
-      frame:,
-      book: sitting.book,
-      creatures: sitting.creatures,
-      checks: sitting.checks,
-    )
+  let at_ms = since_start_ms(sitting:)
   let fights =
-    fights_told(
-      frame:,
-      fights: sitting.fights,
-      creatures: sitting.creatures,
-      received:,
-    )
-  list.fold(
-    received,
-    Sitting(..sitting, book:, checks:, fights:),
-    fn(sitting, effect) {
-      note_and_report(sitting:, event: EffectReceived(effect:))
-    },
-  )
+    fights_told(frame:, fights: sitting.fights, creatures: sitting.creatures)
+  let #(book, received) = effects.read(book: sitting.book, frame:)
+  list.fold(received, Sitting(..sitting, book:, fights:), fn(sitting, effect) {
+    cast_told(sitting:, effect:, at_ms:)
+  })
+  |> list.fold(received, _, fn(sitting, effect) {
+    note_and_report(sitting:, event: EffectReceived(effect:))
+  })
 }
 
 /// What a message of the server tells the fight checks, read in the order it came: the
 /// faction a creature is shown with (when the book holds the unit as that creature, so a
-/// repeat under another Creature2 id adds none), the casts it is and the target or
-/// threat it is (0x0908 and 0x090A: the only fight frames the rule reads).
+/// repeat under another Creature2 id adds none) and the target or threat it is (0x0908
+/// and 0x090A: the only fight frames the rule reads).
 fn fights_told(
   frame frame: Frame,
   fights fights: fight_checks.State,
   creatures creatures: creature_book.Book,
-  received received: List(Effect),
 ) -> fight_checks.State {
   let fights = case frame.message_id {
     0x0262 -> shown_with_faction(fights:, frame:, creatures:)
     _ -> fights
   }
-  let fights =
-    list.fold(received, fights, fn(fights, effect) {
-      fight_checks.took_cast(state: fights, effect:, creatures:)
-    })
   let fight_events = case frame.message_id {
     0x0908 | 0x090A -> game_client.fight_in(frames: [frame])
     _ -> []
@@ -1722,20 +1712,32 @@ fn shown_with_faction(
   )
 }
 
-/// What a message of the server tells of casts: the effects it is, the cast book
-/// after them and the checks after each effect is read in the order it came.
-fn casts_told(
-  frame frame: Frame,
-  book book: Book,
-  creatures creatures: creature_book.Book,
-  checks checks: cast_checks.State,
-) -> #(Book, cast_checks.State, List(Effect)) {
-  let #(book, received) = effects.read(book:, frame:)
-  let checks =
-    list.fold(received, checks, fn(checks, effect) {
-      cast_checks.took(state: checks, effect:, creatures:)
-    })
-  #(book, checks, received)
+/// The sitting after a cast effect: the tracker takes it first, then each rule reads it
+/// with the tracker as it is after it, `at_ms` after the sitting began.
+fn cast_told(
+  sitting sitting: Sitting,
+  effect effect: Effect,
+  at_ms at_ms: Int,
+) -> Sitting {
+  let creatures = sitting.creatures
+  let tracker = cast_tracker.took(tracker: sitting.tracker, effect:, creatures:)
+  Sitting(
+    ..sitting,
+    tracker:,
+    fights: fight_checks.took_cast(
+      state: sitting.fights,
+      effect:,
+      tracker:,
+      creatures:,
+      at_ms:,
+    ),
+    checks: cast_checks.took(
+      state: sitting.checks,
+      effect:,
+      tracker:,
+      creatures:,
+    ),
+  )
 }
 
 /// The time since the sitting began on the bot's clock, in milliseconds.

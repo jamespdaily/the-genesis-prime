@@ -44,6 +44,7 @@
 
 import bots/game_client.{type FightEvent}
 import bots/sitting_bot/cast_checks.{type Verdict, Fail, NotSeen, Pass}
+import bots/sitting_bot/cast_tracker
 import bots/sitting_bot/creature_book
 import bots/sitting_bot/effects.{type Effect}
 import genesis_prime/shared/unit/faction_level
@@ -58,6 +59,14 @@ import gleam/result
 pub type Check {
   StrikesStandingPlayer
   QuestGiverQuiet
+  StruckCreatureTagged
+}
+
+/// How a tag reached the bot: a 0x093E when it was made, or the tail of the 0x0262 that
+/// showed the creature after it was made.
+pub type How {
+  Live
+  OnArrival
 }
 
 /// How a unit that the book holds as Durek shows it is after the bot.
@@ -121,7 +130,7 @@ pub fn new(
 
 /// The checks, in the order the sitting list numbers them.
 pub fn all() -> List(Check) {
-  [StrikesStandingPlayer, QuestGiverQuiet]
+  [StrikesStandingPlayer, QuestGiverQuiet, StruckCreatureTagged]
 }
 
 /// Whether a check names the creature.
@@ -153,7 +162,9 @@ pub fn took_creature(
 pub fn took_cast(
   state state: State,
   effect effect: Effect,
+  tracker _tracker: cast_tracker.Tracker,
   creatures creatures: creature_book.Book,
+  at_ms _at_ms: Int,
 ) -> State {
   case effect {
     effects.CastStarted(cast_id:, spell4_id:, caster_unit_id:, ..) ->
@@ -169,6 +180,17 @@ pub fn took_cast(
     | effects.UnitStat(..)
     | effects.PropertiesChanged(..) -> state
   }
+}
+
+/// The state after a tag the bot is told for a unit (a stub: it reads none).
+pub fn took_tag(
+  state state: State,
+  unit_id _unit_id: Int,
+  tagger_unit_id _tagger_unit_id: Int,
+  how _how: How,
+  creatures _creatures: creature_book.Book,
+) -> State {
+  state
 }
 
 /// A cast that starts: kept when a unit the book holds as a creature a check names casts it.
@@ -313,6 +335,7 @@ fn judged(
   case check {
     StrikesStandingPlayer -> strike_judged(state:, creatures:, now_ms:)
     QuestGiverQuiet -> quiet_judged(state:, creatures:, now_ms:)
+    StruckCreatureTagged -> #(NotSeen, "nothing was judged.")
   }
 }
 
@@ -462,6 +485,8 @@ pub fn line(
       "check 7 (a Battlebot strikes a player who stands still)"
     QuestGiverQuiet ->
       "check 13 (a quest giver that used to attack stays quiet)"
+    StruckCreatureTagged ->
+      "check 14 (a creature a player struck first is tagged for other players)"
   }
   let #(verdict, sentence) = judged(state:, creatures:, now_ms:, check:)
   title <> ": " <> cast_checks.word(verdict:) <> ". " <> sentence

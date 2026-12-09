@@ -9,6 +9,7 @@ import bots/sitting_bot/cast_checks.{
   type Check, type Finding, type Verdict, ExileGuardDamage, Fail,
   GrimvaultGuardDamage, GuardDamage, NotSeen, Pass, PunchingAndTheRifle,
 }
+import bots/sitting_bot/cast_tracker
 import bots/sitting_bot/creature_book
 import bots/sitting_bot/effects.{type Effect, type Row}
 import genesis_prime/data/table/loader/store
@@ -101,11 +102,27 @@ fn state_after_by(
       unit_id: creature_unit_id,
       creature_id:,
     )
-  list.fold(
-    effects,
-    cast_checks.new(own_unit_id: bot_unit_id, name_of:),
-    fn(state, effect) { cast_checks.took(state:, effect:, creatures:) },
+  taken(
+    state: cast_checks.new(own_unit_id: bot_unit_id, name_of:),
+    effects:,
+    creatures:,
   )
+}
+
+/// The rule after the effects, read in order as the sitting bot reads them: the tracker
+/// takes each effect first, then the rule reads it with the tracker as it is after it.
+fn taken(
+  state state: cast_checks.State,
+  effects effects: List(Effect),
+  creatures creatures: creature_book.Book,
+) -> cast_checks.State {
+  let #(state, _tracker) =
+    list.fold(effects, #(state, cast_tracker.new()), fn(taken, effect) {
+      let #(state, tracker) = taken
+      let tracker = cast_tracker.took(tracker:, effect:, creatures:)
+      #(cast_checks.took(state:, effect:, tracker:, creatures:), tracker)
+    })
+  state
 }
 
 /// The findings of a creature's strike on the bot: its start and its go with `rows` on
@@ -426,14 +443,13 @@ pub fn a_check_that_saw_no_case_never_prints_pass_test() -> Nil {
     #(
       "a hit by a creature that is not booked",
       fn(_creature_id) {
-        list.fold(
-          at_the_bot(rifle),
-          cast_checks.new(own_unit_id: bot_unit_id, name_of: fn(_spell4_id) {
-            plasma_shot
-          }),
-          fn(state, effect) {
-            cast_checks.took(state:, effect:, creatures: creature_book.new())
-          },
+        taken(
+          state: cast_checks.new(
+            own_unit_id: bot_unit_id,
+            name_of: fn(_spell4_id) { plasma_shot },
+          ),
+          effects: at_the_bot(rifle),
+          creatures: creature_book.new(),
         )
       },
       nothing_sighted,

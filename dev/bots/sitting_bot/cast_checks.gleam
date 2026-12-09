@@ -37,6 +37,7 @@
 ////   a first sighting for its Creature2 id, and as not in sight when it has none.
 
 import bots/sitting_bot/ability.{type SpellName, Blank, Missing, Named}
+import bots/sitting_bot/cast_tracker
 import bots/sitting_bot/creature_book
 import bots/sitting_bot/effects.{type Effect, type Row}
 import genesis_prime/data/message/damage_type
@@ -164,6 +165,7 @@ fn check_16_spell(
 pub fn took(
   state state: State,
   effect effect: Effect,
+  tracker _tracker: cast_tracker.Tracker,
   creatures creatures: creature_book.Book,
 ) -> State {
   case effect {

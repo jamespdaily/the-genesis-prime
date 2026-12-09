@@ -36,10 +36,12 @@ import genesis_prime/data/message/unit_create_player
 import genesis_prime/data/message/unit_destroyed
 import genesis_prime/data/message/unit_movement
 import genesis_prime/data/message/unit_position_command.{UnitPositionCommand}
+import genesis_prime/data/message/unit_tag.{UnitTag}
 import genesis_prime/data/message/unit_target.{UnitTarget}
 import genesis_prime/data/message/unit_threat.{UnitThreat}
 import genesis_prime/data/world/start_place
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
+import genesis_prime/platform/step/runtime
 import genesis_prime/platform/store/sql as store_sql
 import genesis_prime/platform/store/store.{AccountId}
 import genesis_prime/shared/combat/hit
@@ -1099,9 +1101,9 @@ fn check_lines_of(
   #(lines, last_events)
 }
 
-/// What a sitting that ended must have reported of the six checks, though no creature was
-/// near: the numbers are those of the sitting list's checks 7, 13, 16, 17, 21 and 23.
-fn assert_six_unjudged_lines(
+/// What a sitting that ended must have reported of the seven checks, though no creature was
+/// near: the numbers are those of the sitting list's checks 7, 13, 14, 16, 17, 21 and 23.
+fn assert_seven_unjudged_lines(
   events events: List(sitting_bot.Event),
   ended ended: String,
 ) -> Nil {
@@ -1114,6 +1116,7 @@ fn assert_six_unjudged_lines(
     == [
       "check 7",
       "check 13",
+      "check 14",
       "check 16",
       "check 17",
       "check 21",
@@ -1128,7 +1131,7 @@ fn assert_six_unjudged_lines(
     as {
       "a sitting that ended "
       <> ended
-      <> " reports the six lines last, before it gives its tally for the summary"
+      <> " reports the seven lines last, before it gives its tally for the summary"
     }
   assert list.all(lines, fn(line) { !string.contains(line, "PASS") })
     as {
@@ -1170,7 +1173,7 @@ pub fn a_sitting_that_ends_prints_one_line_per_check_before_its_summary_and_none
       from: finished,
       what: "the bot to end when its time is up",
     )
-  assert_six_unjudged_lines(
+  assert_seven_unjudged_lines(
     events: already_there.drained(
       from: events,
       because: "the bot sent each event before it gave its tally, which the test took",
@@ -1194,7 +1197,7 @@ pub fn a_sitting_that_ends_prints_one_line_per_check_before_its_summary_and_none
   send_sigterm()
   let _tally =
     open_wait.received(from: finished, what: "the bot to end on SIGTERM")
-  assert_six_unjudged_lines(
+  assert_seven_unjudged_lines(
     events: already_there.drained(
       from: events,
       because: "the bot sent each event before it gave its tally, which the test took",
@@ -1233,7 +1236,7 @@ pub fn a_sitting_that_ends_prints_one_line_per_check_before_its_summary_and_none
       from: finished,
       what: "the bot to end when the server ends its connection",
     )
-  assert_six_unjudged_lines(
+  assert_seven_unjudged_lines(
     events: already_there.drained(
       from: events,
       because: "the bot sent each event before it gave its tally, which the test took",
@@ -2205,6 +2208,17 @@ fn seated_of_faction(
   walk walk: sitting_bot.Walk,
   faction_id faction_id: Int,
 ) -> sitting_bot.Sitting {
+  seated_at(walk:, faction_id:, started_ms: 0)
+}
+
+/// The bot as `seated_of_faction` gives it, seated at `started_ms` on the real clock the
+/// bot reads (`runtime.now().monotonic_ms`, which is negative on this machine): a bot
+/// seated at 0 reads each frame at a time far before 0.
+fn seated_at(
+  walk walk: sitting_bot.Walk,
+  faction_id faction_id: Int,
+  started_ms started_ms: Int,
+) -> sitting_bot.Sitting {
   let place = Place(world_id: 3460, world_zone_id: 6009, x: 1.0, y: 2.0, z: 3.0)
   let burst = [
     unit_support.character_created_frame(
@@ -2244,7 +2258,7 @@ fn seated_of_faction(
     where: sitting_bot.At(place:),
     schedule: sitting_bot.client_schedule(walk:, where: sitting_bot.At(place:)),
     names: names_from(texts: [#(plasma_shot_text_id, "Plasma Shot")]),
-    started_ms: 0,
+    started_ms:,
     for_ms: 60_000,
     report: fn(_event) { Nil },
   )
@@ -2349,9 +2363,9 @@ pub fn a_creature_shown_in_a_frame_the_bot_reads_is_in_sight_in_its_check_line_t
     )
   let check_17_after = fn(frames) {
     let sitting = list.fold(frames, seated_for_the_checks(), sitting_bot.read)
-    let assert [_, _, _, line, _, _] =
+    let assert [_, _, _, _, line, _, _] =
       sitting_bot.checks_report(sitting:, now_ms: long_after_ms)
-      as "the report has a line for each of the six checks"
+      as "the report has a line for each of the seven checks"
     line
   }
   assert check_17_after([guard_shown])
@@ -2575,6 +2589,147 @@ pub fn a_dominion_bots_entry_and_the_frames_it_reads_reach_checks_7_and_13_throu
     as { "a walking bot is not judged by check 7: " <> check_7 }
   assert string.contains(check_13, ": NOT SEEN. ")
     as { "a walking bot is not judged by check 13: " <> check_13 }
+}
+
+/// Grim, the creature of check 14 in the sitting list (Creature2 36754).
+const grim = 36_754
+
+/// The 0x093E by which the unit `tagger_unit_id` tags the unit, as `viewers.gleam` builds
+/// it (a group id of 0).
+fn tag_frame(
+  unit_id unit_id: Int,
+  tagger_unit_id tagger_unit_id: Int,
+) -> Frame {
+  Frame(
+    message_id: unit_tag.message_id,
+    body: bit_stream.must(
+      UnitTag(unit_id:, tagger_unit_id:, group_id: 0),
+      unit_tag.encode,
+    ),
+  )
+}
+
+/// The line of check 14 that the bot reports at `now_ms` on its clock after reading these
+/// frames in order.
+fn check_14_after(
+  sitting sitting: sitting_bot.Sitting,
+  frames frames: List(Frame),
+  now_ms now_ms: Int,
+) -> String {
+  check_14_line(sitting: list.fold(frames, sitting, sitting_bot.read), now_ms:)
+}
+
+fn check_14_line(
+  sitting sitting: sitting_bot.Sitting,
+  now_ms now_ms: Int,
+) -> String {
+  let assert [_, _, line, ..] = sitting_bot.checks_report(sitting:, now_ms:)
+    as "the report has the line of check 14 after those of checks 7 and 13"
+  line
+}
+
+pub fn a_tag_frame_a_tagged_grim_0x262_and_a_strike_the_bot_reads_decide_check_14_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The bot's clock is the real one, so the bot is seated at its reading, and a report at
+  // 0 ms is 0 s after a strike the bot has just read (the wait is open) and
+  // `long_after_ms` is far past it. A frame the server's own senders build: the 0x093E from
+  // the generated encoder as `viewers.gleam` builds it, the 0x0262 tail from
+  // `creature_unit.with_tagger` and the cast frames of a person's strike.
+  let seated = fn() {
+    seated_at(
+      walk: sitting_bot.Stand,
+      faction_id: faction_level.dominion_faction,
+      started_ms: runtime.now().monotonic_ms,
+    )
+  }
+  let grim_shown =
+    tutorial_bot_support.created_creature(
+      unit_id: checked_guard_unit_id,
+      creature_id: grim,
+    )
+  let grim_shown_tagged =
+    tutorial_bot_support.created_creature_tagged(
+      unit_id: checked_guard_unit_id,
+      creature_id: grim,
+      tagger_unit_id: checked_other_unit_id,
+    )
+  let says = fn(line, verdict, words) {
+    string.starts_with(line, "check 14 ")
+    && string.contains(line, ": " <> verdict <> ". ")
+    && string.contains(line, words)
+  }
+  // Check 14: "a creature a player struck first is tagged for other players."
+  let line =
+    check_14_after(sitting: seated(), frames: [grim_shown_tagged], now_ms: 0)
+  assert says(line, "PASS", "the server sent the tag on arrival")
+    as { "a Grim whose 0x0262 names a tagger passes check 14: " <> line }
+  let line = check_14_after(sitting: seated(), frames: [grim_shown], now_ms: 0)
+  assert says(line, "NOT SEEN", "Grim (Creature2 36754) was first shown")
+    as { "a Grim whose 0x0262 names no tagger is not seen tagged: " <> line }
+  let tag =
+    tag_frame(
+      unit_id: checked_guard_unit_id,
+      tagger_unit_id: checked_other_unit_id,
+    )
+  let line =
+    check_14_after(sitting: seated(), frames: [grim_shown, tag], now_ms: 0)
+  assert says(line, "PASS", "the server sent the tag live")
+    as { "a 0x093E after Grim's 0x0262 passes check 14: " <> line }
+  let line =
+    check_14_after(sitting: seated(), frames: [tag, grim_shown], now_ms: 0)
+  assert says(line, "NOT SEEN", "was first shown")
+    as {
+      "a 0x093E before Grim's 0x0262 is for a unit the bot does not know, as the client ignores it: "
+      <> line
+    }
+  // A person's strike on Grim: a 0x07FF and a 0x07F4 of a unit the book does not hold.
+  let strike = [
+    cast_support.creature_cast_started(
+      cast_id: 1,
+      caster: checked_other_unit_id,
+      spell4_id: plasma_shot_spell4,
+      target_unit_id: checked_guard_unit_id,
+      place: frame_place(),
+    ),
+    cast_support.creature_cast_went(
+      cast_id: 1,
+      place: frame_place(),
+      struck: tech_hit_on(unit_id: checked_guard_unit_id, amount: 30),
+    ),
+  ]
+  let struck = list.fold([grim_shown, ..strike], seated(), sitting_bot.read)
+  let line = check_14_line(sitting: struck, now_ms: 0)
+  assert says(line, "NOT SEEN", "of the 5 s the check waits for a tag")
+    as { "a strike the bot has just read leaves the wait open: " <> line }
+  let line = check_14_line(sitting: struck, now_ms: long_after_ms)
+  assert says(line, "FAIL", "no tag arrived")
+    as { "a strike with no tag long after it fails check 14: " <> line }
+  // The creature of another Creature2 id under Grim's unit id is a repeat the book keeps
+  // as Grim, so its tail's tagger is not a tag of Grim.
+  let line =
+    check_14_after(
+      sitting: seated(),
+      frames: [
+        grim_shown,
+        tutorial_bot_support.created_creature_tagged(
+          unit_id: checked_guard_unit_id,
+          creature_id: ellevar_guard,
+          tagger_unit_id: checked_other_unit_id,
+        ),
+      ],
+      now_ms: long_after_ms,
+    )
+  assert says(line, "NOT SEEN", "was first shown")
+    as { "a repeat of Grim's unit for another creature tags nothing: " <> line }
+  // The entry's burst books no creature (the limit checks 7 and 13 have), so a Grim tagged
+  // in it is not seen tagged, where the same frame read after the entry passes.
+  let line =
+    check_14_line(
+      sitting: sitting_bot.read_burst(seated(), [grim_shown_tagged]),
+      now_ms: long_after_ms,
+    )
+  assert says(line, "NOT SEEN", "Grim (Creature2 36754) was not in sight.")
+    as { "a Grim tagged in the entry's burst is not seen: " <> line }
 }
 
 pub fn a_spells_name_comes_from_the_clients_tables_and_text_and_a_blank_or_missing_one_is_found_test() -> Nil {
