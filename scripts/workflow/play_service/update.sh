@@ -75,14 +75,22 @@
 # taker is still writing it). control.sh and database.sh stop take the same lock. The hold
 # ($state/held) is looked at once the lock is held, not before: a hold made while the run took
 # its lock (stop.sh --hold writes it without the lock) ends the run, which releases the lock.
-# Needs git, gh (logged in: it reads the commit's
-# check runs; the build holds no login), podman, and ~/.genesis-prime/play-service/
+# Needs git, gh (it reads the commit's check runs; the build holds no login), podman, and
+# ~/.genesis-prime/play-service/
 # config.sh from install.sh: the remote, the repository and, to follow a branch
 # other than main before it merges, a `branch=` line. Exits 0 when it did nothing
 # or deployed, 1 when a step failed (the log says which; a server that did not
 # come up is replaced by the last good one). A deploy whose server does not come up
 # posts one line to the Discord channel (alert in lib.sh): the commit, how it failed and
 # whether the last good revision is back up. The restart of an unchanged commit posts none.
+#
+# GitHub is asked only as jamespdaily, never as gh's active login (a work account on Jim's Mac,
+# and this job starts by itself with nothing in its environment but PATH): with the GH_TOKEN of
+# the environment when it has one, else with that login's token from `gh auth token --user
+# jamespdaily` (a local read). The token is exported, so git's credential helper (gh) gives the
+# same token to a fetch or a clone. With neither, the log says so, GitHub is not asked, nothing
+# is built, the server is still restarted when it needs it, and the run ends with status 1.
+#
 # A lock or hold that has stood over an hour posts one line naming its holder, whether the
 # holder's process runs and the command that releases it; the updater never takes a lock
 # or a hold over. The age is the mtime of the lock's owner record (of the lock folder when
@@ -364,8 +372,25 @@ if [ ! -s "$state/good" ] && [ -n "$deployed_commit" ] && [ "$running" = true ];
   echo "$deployed_commit" >"$state/good"
 fi
 
+# GitHub is asked only as jamespdaily (see the header above): the GH_TOKEN of the environment, else
+# that login's token. gh's active login is a work account that must never reach this project,
+# and git's credential helper (gh) gives GH_TOKEN to a fetch or a clone too.
+github_login_missing=
+if [ -z "${GH_TOKEN:-}" ]; then
+  GH_TOKEN=$(gh auth token --user jamespdaily 2>/dev/null) || GH_TOKEN=
+fi
+if [ -n "$GH_TOKEN" ]; then
+  export GH_TOKEN
+else
+  unset GH_TOKEN
+  github_login_missing=1
+  log_once "gh holds no token for jamespdaily; GitHub is not asked and nothing is built"
+fi
+
 main_commit=
-if [ -n "${GENESIS_PLAY_REEXEC:-}" ]; then
+if [ -n "$github_login_missing" ]; then
+  :
+elif [ -n "${GENESIS_PLAY_REEXEC:-}" ]; then
   main_commit=$GENESIS_PLAY_REEXEC
 elif ! main_commit=$(remote_head); then
   log_once "could not read $branch from $remote; nothing built"
@@ -441,3 +466,4 @@ if [ -n "$main_commit" ] && [ "$main_commit" != "$deployed_commit" ]; then
 fi
 
 restart_when_needed
+[ -z "$github_login_missing" ]

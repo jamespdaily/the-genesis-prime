@@ -21,6 +21,7 @@ import genesis_prime/platform/socket/cipher
 import genesis_prime/platform/socket/encrypted_frame.{AuthWrapper}
 import genesis_prime/platform/socket/frame.{type Frame}
 import gleam/bit_array
+import gleam/bool
 import gleam/crypto
 import gleam/int
 import gleam/option.{type Option, None, Some}
@@ -201,6 +202,37 @@ pub fn child(reply reply: Reply, name name: String) -> String {
   text
 }
 
+/// The reply when the server accepted the request `request`, and else raises
+/// `socket_failure.Refused` for a whole reply of status 400 or more, whatever its Error
+/// element holds: the library reads such a reply as an error reply
+/// (StsConnLib64.MT.dll!0x1800328f0), and its Error element's code is what the client's
+/// handlers act on, except that a code of -1 becomes error 4 there (0x18002de60). `during`
+/// names the request and the code as the reply wrote it, or says the code is unknown (no Error
+/// element with a numeric `code`). A reply whose body `scripted_client.read_reply` cannot read
+/// is read as not whole yet and never reaches this function. `replies_read` is the replies of the connection already read before this one, a
+/// marked guess for the frames the refusal came after: the STS connection has no frame count
+/// of its own.
+pub fn accepted(
+  reply reply: Reply,
+  request request: String,
+  replies_read replies_read: Int,
+) -> Reply {
+  use <- bool.guard(when: reply.status < 400, return: reply)
+  let code = case reply.error_code {
+    Some(code) -> "Error " <> int.to_string(code)
+    None -> "an error whose code is unknown"
+  }
+  socket_failure.fail(socket_failure.Refused(
+    during: "the STS "
+      <> request
+      <> " request, which the server answered with status "
+      <> int.to_string(reply.status)
+      <> " and "
+      <> code,
+    frames_seen: replies_read,
+  ))
+}
+
 /// Starts an STS connection with the one-way Connect the library sends first,
 /// whose reads wait without a limit of their own.
 pub fn sts_connect(ports: Ports) -> StsClient {
@@ -220,7 +252,8 @@ pub fn sts_connect(ports: Ports) -> StsClient {
 }
 
 /// LoginStart and the SRP answer: the reply to the answer, and what the client
-/// computed, for a password the client chooses.
+/// computed, for a password the client chooses. A server that refuses LoginStart or the
+/// answer ends it with `socket_failure.Refused`.
 pub fn srp_exchange(
   client client: StsClient,
   name name: String,
@@ -249,7 +282,14 @@ fn srp_answer(
   seed seed: Int,
 ) -> #(Heard, scripted_client.Exchange) {
   let assert Ok(server_key_data) =
-    bit_array.base64_decode(child(reply: started.reply, name: "KeyData"))
+    bit_array.base64_decode(child(
+      reply: accepted(
+        reply: started.reply,
+        request: "LoginStart",
+        replies_read: 0,
+      ),
+      name: "KeyData",
+    ))
     as "KeyData is base64"
   let secret = crypto.hash(crypto.Sha256, <<seed:size(64)>>)
   let assert Ok(exchange) =
@@ -267,7 +307,17 @@ fn srp_answer(
         ),
       ]),
     )
-  #(answered, exchange)
+  #(
+    Heard(
+      ..answered,
+      reply: accepted(
+        reply: answered.reply,
+        request: "KeyData",
+        replies_read: 1,
+      ),
+    ),
+    exchange,
+  )
 }
 
 /// The order in which a client writes its first two requests.
@@ -367,8 +417,10 @@ pub fn sts_login_in_order(
       command: "LoginFinish",
       body: sts_xml.Empty("Request"),
     )
-  let user_id = child(reply: finished.reply, name: "UserId")
-  assert child(reply: finished.reply, name: "AuthType") == "0"
+  let finished_reply =
+    accepted(reply: finished.reply, request: "LoginFinish", replies_read: 2)
+  let user_id = child(reply: finished_reply, name: "UserId")
+  assert child(reply: finished_reply, name: "AuthType") == "0"
     as "StsConnLib64.MT.dll!0x1800043d0: AuthType 0 is a finished login"
   let listed =
     ask(

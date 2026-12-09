@@ -20,7 +20,9 @@
 # (exec of pg_isready), machine.start, network.exists, image.exists and image.prune,
 # build, images, rmi, postgres.make (run -d --name, no --replace), server (run
 # --replace), migrate (run --rm with an --entrypoint other than /bin/sh), scan
-# (run --rm --entrypoint /bin/sh), connections (lsof) and checks (every gh call).
+# (run --rm --entrypoint /bin/sh), connections (lsof), token (gh auth ...: what `gh auth token --user
+# LOGIN` prints) and checks (every other gh call). Each gh call also adds a line to $FAKE_DIR/gh.tokens,
+# `TOKEN ARGUMENTS`, where TOKEN is the GH_TOKEN the call was given (`unset` when none).
 # A `server` call also writes its environment to $FAKE_DIR/server.env.
 # Each call also adds a line to $FAKE_DIR/holds, `held` or `free`, for whether the play service's
 # hold file ($GENESIS_HOME/play-service/held) stood when the call was made: line n answers line n
@@ -51,7 +53,8 @@ key=unplanned
 if [ "$tool" = lsof ]; then
   key=connections
 elif [ "$tool" = gh ]; then
-  key=checks
+  printf '%s %s\n' "${GH_TOKEN-unset}" "$*" >>"$fakes/gh.tokens"
+  if [ "$1" = auth ]; then key=token; else key=checks; fi
 elif [ "$tool" = erl ]; then
   key=server
 elif [ "$tool" = createdb ] || [ "$tool" = dropdb ] || [ "$tool" = launchctl ] || [ "$tool" = migrate ]; then

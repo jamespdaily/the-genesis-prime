@@ -6,9 +6,10 @@ pull requests with their checks, the play server (ports 23115, 6600 and 24000), 
 sitting, the two watchers, and the newest "Where it stands" comment of the milestone parents.
 Each part is capped at 10 s and prints "unreachable" when it fails, so it never fails a
 session. For a watcher that is not running it prints the exact command to start as a
-background Bash job.
+background Bash job. Every gh call runs as LOGIN (see gh below), never as gh's active login.
 """
 import concurrent.futures
+import functools
 import json
 import os
 import re
@@ -16,6 +17,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+LOGIN = "jamespdaily"
 CAP_SECONDS = 10
 PORTS = (23115, 6600, 24000)
 DISCORD_CHANNEL = "1567245238521831534"
@@ -27,12 +29,29 @@ STANDS_LINES = 15
 LINE_WIDTH = 170
 
 
-def run(command, cwd=None, cap_seconds=CAP_SECONDS):
+def run(command, cwd=None, cap_seconds=CAP_SECONDS, env=None):
     """The standard output of a command, within the cap; raises when it fails."""
     done = subprocess.run(
-        command, capture_output=True, text=True, timeout=cap_seconds, cwd=cwd, check=True
+        command, capture_output=True, text=True, timeout=cap_seconds, cwd=cwd, env=env, check=True
     )
     return done.stdout
+
+
+@functools.cache
+def login_token():
+    """The token gh holds for LOGIN (a local read, no network); raises when it holds none."""
+    token = run(["gh", "auth", "token", "--user", LOGIN]).strip()
+    if not token:
+        raise RuntimeError(f"gh holds no token for {LOGIN}")
+    return token
+
+
+def gh(arguments):
+    """The standard output of `gh ARGUMENTS`, run as LOGIN: with the GH_TOKEN of the environment when
+    it has one, else LOGIN's token. This hook starts by itself, and gh's active login on Jim's
+    laptop is a work account that must never reach this project; with no token, no call is made."""
+    token = os.environ.get("GH_TOKEN") or login_token()
+    return run(["gh", *arguments], env={**os.environ, "GH_TOKEN": token})
 
 
 def part(name, function):
@@ -65,7 +84,7 @@ def check_state(rollup):
 def open_pull_requests():
     """The open pull requests as (number, title, head branch, check state)."""
     rows = json.loads(
-        run(["gh", "pr", "list", "--limit", "200", "--json", "number,title,headRefName,statusCheckRollup"])
+        gh(["pr", "list", "--limit", "200", "--json", "number,title,headRefName,statusCheckRollup"])
     )
     return [(row["number"], row["title"], row["headRefName"], check_state(row["statusCheckRollup"])) for row in rows]
 
@@ -179,7 +198,7 @@ def watchers():
 
 def milestone_comment(number):
     """The newest 'Where it stands' comment of one issue as (created, number, body), or None."""
-    data = json.loads(run(["gh", "issue", "view", str(number), "--json", "comments"]))
+    data = json.loads(gh(["issue", "view", str(number), "--json", "comments"]))
     stands = [c for c in data["comments"] if c["body"].startswith("**Where it stands")]
     if not stands:
         return None
@@ -194,7 +213,7 @@ def milestone_parents(milestones):
 
 
 def where_it_stands():
-    parents = milestone_parents(json.loads(run(["gh", "api", "repos/{owner}/{repo}/milestones?state=open&per_page=100"])))
+    parents = milestone_parents(json.loads(gh(["api", "repos/{owner}/{repo}/milestones?state=open&per_page=100"])))
     with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
         found = [c for c in pool.map(lambda n: part_safe(milestone_comment, n), parents) if c]
     if not found:

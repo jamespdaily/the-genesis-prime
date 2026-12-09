@@ -248,6 +248,21 @@ pub fn prepare(
     fn(key) { support.plant(scene:, key:, answer: quiet) },
   )
   plant_checks(scene:, exit: 0, output: "completed:success\n")
+  plant_login(scene:, exit: 0, output: "planted-token\n")
+}
+
+/// Plants what the fake `gh auth token --user LOGIN` does: its exit status and
+/// the token it prints.
+pub fn plant_login(
+  scene scene: Scene,
+  exit exit: Int,
+  output output: String,
+) -> Nil {
+  support.plant(
+    scene:,
+    key: "token",
+    answer: Answer(exits: [exit], output:, error: ""),
+  )
 }
 
 /// Plants what the fake `gh` answers to any call: its exit status and what it
@@ -266,13 +281,21 @@ pub fn plant_checks(
 
 /// One run of the installed `update.sh`.
 pub fn run_update(scene: Scene) -> Ran {
+  run_update_with(scene, [])
+}
+
+/// One run of the installed `update.sh` with these extra environment variables.
+pub fn run_update_with(scene: Scene, extra: List(#(String, String))) -> Ran {
   support.run_script(
     scene:,
     script: installed_folder(scene) <> "/update.sh",
-    extra: [
-      #("GENESIS_PLAY_UP_SECONDS", "2"),
-      #("GENESIS_PLAY_POLL_SECONDS", "0"),
-    ],
+    extra: list.append(
+      [
+        #("GENESIS_PLAY_UP_SECONDS", "2"),
+        #("GENESIS_PLAY_POLL_SECONDS", "0"),
+      ],
+      extra,
+    ),
   )
 }
 

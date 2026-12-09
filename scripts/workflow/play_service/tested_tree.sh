@@ -8,16 +8,19 @@
 # its jobs) and by update.sh (the play server deploys the merge without waiting for
 # its own run).
 #
-# Asks GitHub (gh, logged in or with GH_TOKEN) for the commit's tree and parents, and
+# Asks GitHub (gh, with the GH_TOKEN of the environment: update.sh exports jamespdaily's,
+# the check workflow its own) for the commit's tree and parents, and
 # for each parent its check runs: every job named has run on it, every run ended
 # `success` and carries the notice with COMMIT's tree. Prints the parent that
 # qualifies and exits 0; exits 1 when none does (a run from before the notice existed
-# does not), 2 when GitHub could not be asked.
+# does not), 2 when GitHub could not be asked, which includes a GH_TOKEN that is not
+# set: gh's own active login is a work account on Jim's Mac and is never used here.
 #
 # Usage: tested_tree.sh owner/repo COMMIT check tools
 set -euo pipefail
 
 [ "$#" -ge 3 ] || { echo "usage: tested_tree.sh REPOSITORY COMMIT JOB..." >&2; exit 2; }
+[ -n "${GH_TOKEN:-}" ] || { echo "tested_tree.sh: GH_TOKEN is not set; GitHub is not asked" >&2; exit 2; }
 repository=$1
 commit=$2
 shift 2

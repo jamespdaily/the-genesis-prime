@@ -17,8 +17,8 @@
 #
 # The first update.sh run builds the image, applies the migrations and starts the
 # server container, so the server's ports (6600, 23115, 24000) must be free by
-# then: stop any server of another kind first. Needs podman, gh (logged in), git,
-# psql and pg_dump.
+# then: stop any server of another kind first. Needs podman, gh (holding a token for
+# jamespdaily, the only login update.sh uses), git, psql and pg_dump.
 #
 # Two optional names in env.sh turn on the failed-deploy alert, and install.sh makes
 # neither: GENESIS_PLAY_ALERT_CHANNEL (the Discord channel id) and
@@ -41,7 +41,7 @@ say() {
 for tool in podman gh git psql pg_dump openssl; do
   command -v "$tool" >/dev/null || { echo "install: $tool is not installed" >&2; exit 1; }
 done
-gh auth status >/dev/null 2>&1 || { echo "install: gh is not logged in (update.sh reads the commits' check runs)" >&2; exit 1; }
+[ -n "$(gh auth token --user jamespdaily 2>/dev/null)" ] || { echo "install: gh holds no token for jamespdaily (update.sh reads the commits' check runs as that login only)" >&2; exit 1; }
 
 mkdir -p "$home"
 touch "$home/env.sh"
