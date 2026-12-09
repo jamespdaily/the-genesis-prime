@@ -1367,7 +1367,9 @@ pub fn sit(
       creatures: creature_book.new(),
       checks: cast_checks.new(
         own_unit_id: game_client.unit_create_player_in(frames: burst).unit_id,
-        name_of: fn(spell4_id) { ability.spell_name(known:, spell4_id:) },
+        name_of: fn(spell4_id) {
+          ability.spell_name(names: ability.spell_names_of(known:), spell4_id:)
+        },
       ),
       started_ms:,
       ends_ms: started_ms + for_ms,

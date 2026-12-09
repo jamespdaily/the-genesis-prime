@@ -2263,38 +2263,38 @@ pub fn a_spells_name_comes_from_the_clients_tables_and_text_and_a_blank_or_missi
   // Spell4 2764 names Spell4Base 2764, whose localizedTextIdName is 42079
   // (test/fixture/client_tables/Spell4.tsv and Spell4Base.tsv).
   let plasma_shot_text_id = 42_079
-  let known_with = fn(texts) {
-    ability.Known(
+  let names_with = fn(texts) {
+    ability.SpellNames(
       tables: fixture_tables.shared(),
       language: language_with(texts:),
     )
   }
   assert ability.spell_name(
-      known: known_with([#(plasma_shot_text_id, "Plasma Shot")]),
+      names: names_with([#(plasma_shot_text_id, "Plasma Shot")]),
       spell4_id: plasma_shot_spell4,
     )
     == ability.Named("Plasma Shot")
     as "Spell4 2764's name is the text of its Spell4Base's name text id"
   assert ability.spell_name(
-      known: known_with([#(plasma_shot_text_id, "")]),
+      names: names_with([#(plasma_shot_text_id, "")]),
       spell4_id: plasma_shot_spell4,
     )
     == ability.Blank
     as "a spell whose text is empty is found blank"
   assert ability.spell_name(
-      known: known_with([#(plasma_shot_text_id, "  ")]),
+      names: names_with([#(plasma_shot_text_id, "  ")]),
       spell4_id: plasma_shot_spell4,
     )
     == ability.Blank
     as "a spell whose text is only spaces is found blank"
   assert ability.spell_name(
-      known: known_with([]),
+      names: names_with([]),
       spell4_id: plasma_shot_spell4,
     )
     == ability.Missing
     as "a spell whose text the language file lacks is found missing, never its id as text"
   assert ability.spell_name(
-      known: known_with([#(plasma_shot_text_id, "Plasma Shot")]),
+      names: names_with([#(plasma_shot_text_id, "Plasma Shot")]),
       spell4_id: 999_999_999,
     )
     == ability.Missing

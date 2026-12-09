@@ -13,9 +13,15 @@ import bots/sitting_bot/creature_book
 import bots/sitting_bot/effects.{type Effect, type Row}
 import genesis_prime/data/message/combat_result
 import genesis_prime/data/message/damage_type
+import genesis_prime/data/table/loader/store
+import genesis_prime/data/table/spell4
+import genesis_prime/data/table/spell4_base
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/string
+import support/fixture_tables
+import support/language_file_support
+import support/planted_table
 import tools/owned_test
 
 const bot_unit_id = 0x3001
@@ -115,6 +121,16 @@ fn state_after(
   name name: SpellName,
   effects effects: List(Effect),
 ) -> cast_checks.State {
+  state_after_by(creature_id:, name_of: fn(_spell4_id) { name }, effects:)
+}
+
+/// The rule after the effects, as `state_after` gives it, with each spell named by
+/// `name_of`.
+fn state_after_by(
+  creature_id creature_id: Int,
+  name_of name_of: fn(Int) -> SpellName,
+  effects effects: List(Effect),
+) -> cast_checks.State {
   let #(creatures, _added) =
     creature_book.shown(
       book: creature_book.new(),
@@ -123,7 +139,7 @@ fn state_after(
     )
   list.fold(
     effects,
-    cast_checks.new(own_unit_id: bot_unit_id, name_of: fn(_spell4_id) { name }),
+    cast_checks.new(own_unit_id: bot_unit_id, name_of:),
     fn(state, effect) { cast_checks.took(state:, effect:, creatures:) },
   )
 }
@@ -189,7 +205,9 @@ pub fn a_hit_on_the_bot_by_a_watched_guard_is_judged_by_its_spell_its_damage_and
       as {
         creature_name <> ": another name for Spell4 2764 is not Plasma Shot"
       }
-    // The list judges the rifle only: a hit by another named spell decides nothing.
+    // The list passes the rifle only, but a hit that does 0 or shows no name fails
+    // whichever spell it is: the guards' deprecated auto-attack (7504, which does 0
+    // and has no text) is the failure the checks exist to find.
     assert strike(
         creature_id:,
         spell4_id: deprecated_shot,
@@ -197,7 +215,53 @@ pub fn a_hit_on_the_bot_by_a_watched_guard_is_judged_by_its_spell_its_damage_and
         rows: [plain],
       )
       == []
-      as { creature_name <> ": a hit by another spell decides nothing" }
+      as { creature_name <> ": a hit by another named spell decides nothing" }
+    assert judged(
+        strike(creature_id:, spell4_id: deprecated_shot, name: Blank, rows: [
+          plain,
+        ]),
+      )
+      == struck(Fail)
+      as { creature_name <> ": a hit by a spell with a blank name fails" }
+    assert judged(
+        strike(creature_id:, spell4_id: deprecated_shot, name: Missing, rows: [
+          plain,
+        ]),
+      )
+      == struck(Fail)
+      as { creature_name <> ": a hit by a spell with no name fails" }
+    assert judged(
+        strike(
+          creature_id:,
+          spell4_id: deprecated_shot,
+          name: Named("Quick Shot"),
+          rows: [nothing],
+        ),
+      )
+      == struck(Fail)
+      as { creature_name <> ": a hit of 0 by another named spell fails" }
+    // The name judged is the cast's own spell's: the rifle is named, 7504 is not.
+    let rifle_named = fn(spell4_id) {
+      case spell4_id == rifle {
+        True -> plasma_shot
+        False -> Missing
+      }
+    }
+    assert judged(
+        cast_checks.findings(
+          state_after_by(creature_id:, name_of: rifle_named, effects: [
+            started(cast_id: 1, spell4_id: deprecated_shot),
+            went(cast_id: 1, spell4_id: deprecated_shot, rows: [
+              #(bot_unit_id, [plain]),
+            ]),
+          ]),
+        ),
+      )
+      == struck(Fail)
+      as {
+        creature_name
+        <> ": a hit by 7504 is judged by 7504's name, not the rifle's"
+      }
     // A row on another unit is not a strike on the bot.
     assert cast_checks.findings(
         state_after(creature_id:, name: plasma_shot, effects: [
@@ -373,4 +437,60 @@ pub fn a_check_that_saw_no_case_never_prints_pass_test() -> Nil {
         as { case_name <> ": the lines name the creatures that were not seen" }
     })
   })
+}
+
+pub fn a_spells_name_for_the_checks_comes_from_the_spell_rows_and_the_language_file_alone_test() -> Nil {
+  use <- owned_test.run(20_000)
+  // The folder holds the Spell4 and Spell4Base rows and no other table. Spell4 2764
+  // names Spell4Base 2764 (text 42079, "Plasma Shot"); Spell4 7504 names Spell4Base
+  // 6565, whose text 90484 the language file lacks (test/fixture/client_tables).
+  let spell_tables = [spell4.entry(), spell4_base.entry()]
+  use language <- language_file_support.with_texts([#(42_079, "Plasma Shot")])
+  use folder <- planted_table.in_folder(
+    list.map(spell_tables, fn(entry) {
+      fixture_tables.file(store.schema(entry))
+    }),
+  )
+  let assert Ok(names) =
+    ability.load_spell_names_from(tables: folder, language:)
+    as "the names read from the two spell tables and the language file"
+  let struck_with = fn(spell4_id) {
+    judged(
+      cast_checks.findings(
+        state_after_by(
+          creature_id: 30_280,
+          name_of: fn(spell4_id) { ability.spell_name(names:, spell4_id:) },
+          effects: [
+            started(cast_id: 1, spell4_id:),
+            went(cast_id: 1, spell4_id:, rows: [
+              #(bot_unit_id, [
+                hit(amount: 12, overkill: 0, absorbed: 0, shield_absorbed: 0),
+              ]),
+            ]),
+          ],
+        ),
+      ),
+    )
+  }
+  assert struck_with(rifle)
+    == [#(GuardDamage, Pass, creature_unit_id, Some(bot_unit_id))]
+    as "a guard's rifle hit passes on the names of the two spell tables alone"
+  assert struck_with(deprecated_shot)
+    == [#(GuardDamage, Fail, creature_unit_id, Some(bot_unit_id))]
+    as "a guard's hit by 7504 fails: its text is not in the language file"
+  // A missing table or file is a typed failure, never a crash.
+  use only_one <- planted_table.in_folder([
+    fixture_tables.file(store.schema(spell4.entry())),
+  ])
+  assert case ability.load_spell_names_from(tables: only_one, language:) {
+    Error(ability.TablesUnreadable(..)) -> True
+    Ok(_) | Error(ability.LanguageUnreadable(..)) -> False
+  }
+    as "a folder without the Spell4Base table is a tables failure"
+  let absent = folder <> "/absent.bin"
+  assert case ability.load_spell_names_from(tables: folder, language: absent) {
+    Error(ability.LanguageUnreadable(file:, ..)) -> file == absent
+    Ok(_) | Error(ability.TablesUnreadable(..)) -> False
+  }
+    as "a language file that is not there is a failure that names the file"
 }
