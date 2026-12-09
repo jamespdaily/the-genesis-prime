@@ -7,7 +7,7 @@
 ////   (`dev_command.gleam`): x and z to 32768, y to 2048, either sign, the edge itself
 ////   accepted.
 //// - `!go` orders its refusals world first, then zone, then position
-////   (`dev_command.go_refusal`).
+////   (`dev_command.check_place`).
 
 import bots/sitting_bot/seat_rule.{NoSuchWorld, NoSuchZone, OutsideTheBox, Place}
 import genesis_prime/character/chat/dev_command.{AxisX, AxisY, AxisZ}

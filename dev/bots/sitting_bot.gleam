@@ -48,13 +48,15 @@
 //// - It logs in and enters the world as the load player does
 ////   (`load/load_player`), reports the zone it stands in (0xF2) as the
 ////   client does when its terrain loads, and walks. `--walk follow` (the
-////   default) replays the named character's own movement commands 2 s later, on
-////   the same path (`bots/sitting_bot/follow`), so the bot walks on the
+////   default beside a character, refused at a place) replays the named
+////   character's own movement commands 2 s later, on the same path
+////   (`bots/sitting_bot/follow`), so the bot walks on the
 ////   ground the real client walked, animated by the commands that client sent,
 ////   and stands still while the character does. `--walk circle` walks a
 ////   circle of 3 units through its place, a move (0x0637) every 125 ms, the
 ////   client's own send interval (opcode.0xf1), for when no one is there to
-////   follow.
+////   follow. `--walk stand` (the default at a place) sends no move, as a
+////   player standing still sends none (opcode.0x637).
 //// - Every 10 s it sends one chat line in turn on Say, Yell, Emote and Zone, each
 ////   text naming the channel and the number of the line ("bot say 1"), and every
 ////   30 s a whisper to the named character ("bot whisper 1"). Its chat message
@@ -130,6 +132,7 @@ import bots/sitting_bot/effects.{type Book, type Effect}
 import bots/sitting_bot/follow.{type Following}
 import bots/sitting_bot/seat_rule.{type Place, Place}
 import bots/sitting_bot/sql
+import genesis_prime/data/gap
 import genesis_prime/data/message/chat_channel_result
 import genesis_prime/data/message/chat_line_accepted
 import genesis_prime/data/message/chat_result
@@ -693,6 +696,16 @@ pub fn client_schedule(walk walk: Walk, where where: Where) -> Schedule {
     },
     press: None,
   )
+}
+
+/// What the sitting bot's schedule leaves undone.
+pub fn gaps() -> List(gap.Entry) {
+  [
+    gap.Entry(
+      area: "Sitting bot place",
+      missing: "a quiet bot at a place: it sends one chat line every 10 s, on Say, Yell, Emote and Zone in turn, as a bot beside a character does, and no option turns the lines off",
+    ),
+  ]
 }
 
 /// How many of each duty the bot has done.

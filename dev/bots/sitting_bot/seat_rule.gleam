@@ -9,11 +9,11 @@
 ////   whole numbers, then x, y and z as whole numbers or decimals, each of digits with
 ////   an optional minus sign and an optional point between digits. A blank, a letter or
 ////   a space makes it no place. The form is the tool's own choice.
-//// - The refusals are those of `!go` for the same place
-////   (`genesis_prime/character/chat/dev_command`): the World row first, then the
-////   WorldZone row, then the first axis of x, y and z outside the box the client keeps a
-////   unit's position in (0x1405b5070). The box's three limits are `!go`'s own, and a
-////   position on its edge is accepted.
+//// - The refusals are those of `!go` for the same place: `check` calls
+////   `dev_command.check_place`, which `!go` calls too. It gives the World row first,
+////   then the WorldZone row, then the first axis of x, y and z outside the box the
+////   client keeps a unit's position in (0x1405b5070), with `!go`'s own limits; a
+////   position on the edge is accepted.
 
 import genesis_prime/character/chat/dev_command.{type Axis}
 import genesis_prime/data/gap
