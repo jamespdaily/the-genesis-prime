@@ -165,6 +165,7 @@ import bots/sitting_bot/ability
 import bots/sitting_bot/cast_checks
 import bots/sitting_bot/cast_tracker
 import bots/sitting_bot/creature_book
+import bots/sitting_bot/creature_watch
 import bots/sitting_bot/effects.{type Book, type Effect}
 import bots/sitting_bot/fight_checks
 import bots/sitting_bot/follow.{type Following}
@@ -1350,6 +1351,8 @@ pub opaque type Sitting {
     tally: Tally,
     book: Book,
     creatures: creature_book.Book,
+    routes: creature_watch.Routes,
+    watch: creature_watch.Watch,
     tracker: cast_tracker.Tracker,
     checks: cast_checks.State,
     fights: fight_checks.State,
@@ -1376,6 +1379,7 @@ pub fn sit(
   where where: Where,
   schedule schedule: Schedule,
   names names: ability.SpellNames,
+  routes routes: creature_watch.Routes,
   for_ms for_ms: Int,
   report report: fn(Event) -> Nil,
 ) -> Tally {
@@ -1397,6 +1401,7 @@ pub fn sit(
       where:,
       schedule:,
       names:,
+      routes:,
       started_ms:,
       for_ms:,
       report:,
@@ -1423,6 +1428,7 @@ pub fn sitting_in(
   where where: Where,
   schedule schedule: Schedule,
   names names: ability.SpellNames,
+  routes routes: creature_watch.Routes,
   started_ms started_ms: Int,
   for_ms for_ms: Int,
   report report: fn(Event) -> Nil,
@@ -1446,6 +1452,8 @@ pub fn sitting_in(
     tally: nothing_yet(),
     book: effects.new_book(),
     creatures: creature_book.new(),
+    routes:,
+    watch: creature_watch.new(),
     tracker: cast_tracker.new(),
     checks: cast_checks.new(own_unit_id: player.unit_id, name_of: fn(spell4_id) {
       ability.spell_name(names:, spell4_id:)
@@ -2081,6 +2089,7 @@ fn sit_run(
         press:,
       ),
       names:,
+      routes: creature_watch.routes_from(splines: [], nodes: [], named: []),
       for_ms: options.minutes * 60_000,
       report: fn(event) { print(describe(event)) },
     )
