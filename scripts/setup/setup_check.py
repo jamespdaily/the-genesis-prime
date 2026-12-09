@@ -12,6 +12,8 @@ client and the client query process are not checked there.
 GENESIS_NO_QUERY_PROCESS=1 marks a machine that has the client's files
 and no Ghidra, such as CI with the client's data (scripts/data/client_data.sh): the
 client query process is not checked there, the client's files still are.
+GENESIS_NO_ORACLE=1 marks a machine that runs no client oracle, such as a CI leg other than
+client-suite: the oracle's venv (scripts/setup/oracle_venv.sh) is not checked there.
 
 Usage: ./setup-check
 """
@@ -80,6 +82,12 @@ def _tool(machine: Machine, tool: str, name: str, command: list[str], pattern: s
     pinned = tool_versions(machine)[tool]
     part = "%s %s" % (name, pinned)
     fix = "install %s %s, the version in .tool-versions (asdf install %s %s%s)" % (name, pinned, tool, pinned, also)
+    return _pinned(machine, part, pinned, fix, command, pattern)
+
+
+def _pinned(machine: Machine, part: str, pinned: str, fix: str, command: list[str], pattern: str) -> list[Missing]:
+    """One Missing unless `command` succeeds and prints, on a line `pattern` matches with the version as
+    its first group, the pinned version."""
     code, output = machine.run(command)
     if code != 0:
         return [Missing(part, "nothing" if code == 127 else _first_line(output), fix)]
@@ -312,6 +320,34 @@ def check_query_process(machine: Machine) -> list[Missing]:
     return missing + [_query_failure(line.strip()) for line in output.splitlines() if line.strip()]
 
 
+ORACLE_REQUIREMENTS = Path("scripts") / "setup" / "oracle-requirements.txt"
+ORACLE_SCRIPT = "scripts/setup/oracle_venv.sh"
+# Run by the oracle's venv python. A failure leaves one line that says why (a traceback's first line
+# does not), so the Missing's `found` is that line.
+ORACLE_SNIPPET = """
+import sys
+try:
+    import unicorn
+except ImportError as failure:
+    sys.exit("%s: %s" % (type(failure).__name__, failure))
+print(unicorn.__version__)
+"""
+
+
+def check_oracle(machine: Machine) -> list[Missing]:
+    """The client oracle's venv: GENESIS_ORACLE_PYTHON runs and imports unicorn at the version
+    scripts/setup/oracle-requirements.txt pins (the one place that holds it)."""
+    python = machine.env.get("GENESIS_ORACLE_PYTHON")
+    if not python:
+        return [Missing("GENESIS_ORACLE_PYTHON for the client oracle", "nothing",
+                        "run %s, then add export GENESIS_ORACLE_PYTHON=$HOME/.genesis-prime/oracle-venv/bin/python to env.sh"
+                        " (GENESIS_HOME/env.sh)" % ORACLE_SCRIPT)]
+    pinned = re.search(r"(?m)^unicorn==(\S+)", (machine.repository / ORACLE_REQUIREMENTS).read_text())[1]
+    part = "unicorn %s in %s, the python GENESIS_ORACLE_PYTHON names for the client oracle" % (pinned, python)
+    fix = "run %s, which builds the venv from %s" % (ORACLE_SCRIPT, ORACLE_REQUIREMENTS.as_posix())
+    return _pinned(machine, part, pinned, fix, [python, "-I", "-c", ORACLE_SNIPPET], r"^(\d[\w.]*)\s*$")
+
+
 def check_table_folder(machine: Machine) -> list[Missing]:
     """One Missing for the table folder (extract_tables.table_folder) when it
     does not hold every table the client's index lists under DB/, naming each
@@ -413,7 +449,8 @@ def check_distribution(machine: Machine) -> list[Missing]:
 
 def check_all(machine: Machine) -> list[Missing]:
     """Every part's check, in order, skipping the client's parts where
-    GENESIS_NO_CLIENT=1 and the query process's where GENESIS_NO_QUERY_PROCESS=1.
+    GENESIS_NO_CLIENT=1, the query process's where GENESIS_NO_QUERY_PROCESS=1 and the oracle's venv
+    where GENESIS_NO_ORACLE=1.
     The world data's runs only where GENESIS_WORLD_DATA is set."""
     checks = [check_gleam, check_erlang, check_rebar, check_manifest, check_postgres, check_distribution,
               check_world_data]
@@ -421,6 +458,8 @@ def check_all(machine: Machine) -> list[Missing]:
         checks += [check_client, check_table_folder]
         if machine.env.get("GENESIS_NO_QUERY_PROCESS") != "1":
             checks.append(check_query_process)
+        if machine.env.get("GENESIS_NO_ORACLE") != "1":
+            checks.append(check_oracle)
     return [missing for check in checks for missing in check(machine)]
 
 
