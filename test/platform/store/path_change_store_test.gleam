@@ -32,10 +32,7 @@ import gleam/order
 import gleam/string
 import platform/store/account_store_support.{type Store}
 import pog
-import support/account_race_support.{
-  type Scene, type Seated, answered, await_waiting, insert_total,
-  lock_the_token_row, scene, start, token_type,
-}
+import support/account_race_support.{type Scene, type Seated}
 import support/character_support
 import support/database_support
 import support/table_lock_support
@@ -96,7 +93,9 @@ pub fn change_path_sets_the_path_and_the_time_and_debits_the_fee_together_only_f
   // The character's path is 2 and it holds paths 0 and 2 (mask 5) when the rows start; a
   // paid change goes to path 0 at the time 5,000.
   let other_total = #(6, 7)
-  let with_tokens = fn(amount) { [other_total, #(token_type, amount)] }
+  let with_tokens = fn(amount) {
+    [other_total, #(account_race_support.token_type, amount)]
+  }
   let set = fn(amount) { ForItems(CurrencySet(amount:)) }
   let not_saved = ForItems(ItemsNotSaved)
   let totals = fn(tokens: Option(Int)) {
@@ -447,7 +446,7 @@ pub fn change_path_sets_the_path_and_the_time_and_debits_the_fee_together_only_f
       ))
     let AccountId(account_number) = account
     let AccountId(other_number) = other_account
-    insert_total(
+    account_race_support.insert_total(
       store:,
       account: account_number,
       kind: other_total.0,
@@ -455,18 +454,28 @@ pub fn change_path_sets_the_path_and_the_time_and_debits_the_fee_together_only_f
     )
     case row.tokens {
       Some(amount) ->
-        insert_total(store:, account: account_number, kind: token_type, amount:)
+        account_race_support.insert_total(
+          store:,
+          account: account_number,
+          kind: account_race_support.token_type,
+          amount:,
+        )
       None -> Nil
     }
     // Another account holds the same currency and a character of its own.
-    insert_total(store:, account: other_number, kind: token_type, amount: 40)
+    account_race_support.insert_total(
+      store:,
+      account: other_number,
+      kind: account_race_support.token_type,
+      amount: 40,
+    )
     let others =
       Saved(
         path: 1,
         mask: 2,
         changed_at: None,
         experience: [0, 0, 0, 0],
-        totals: [#(token_type, 40)],
+        totals: [#(account_race_support.token_type, 40)],
       )
     let stale =
       account_store_support.login_epoch(store:, account:, character_id:)
@@ -497,7 +506,7 @@ pub fn change_path_sets_the_path_and_the_time_and_debits_the_fee_together_only_f
           unlocked_paths: row.mask,
           held_changed_at: row.held_at,
           changed_at_after: row.at_after,
-          account_currency_type_id: token_type,
+          account_currency_type_id: account_race_support.token_type,
           fee: row.fee,
           held: row.held,
           after: row.after,
@@ -607,7 +616,7 @@ fn changing(
     unlocked_paths: both(character.path, to),
     held_changed_at: None,
     changed_at_after: 5000,
-    account_currency_type_id: token_type,
+    account_currency_type_id: account_race_support.token_type,
     fee:,
     held:,
     after: held - fee,
@@ -653,7 +662,7 @@ fn paths_and_tokens(
   let tokens = case
     list.key_find(
       account_race_support.totals_of(store: scene.store, account: scene.account),
-      token_type,
+      account_race_support.token_type,
     )
   {
     Ok(amount) -> Some(amount)
@@ -666,25 +675,28 @@ fn two_characters_of_one_account_with_tokens_for_one() -> Nil {
   // Both characters ask to change with the 10 tokens the account holds, from the total they
   // both read, and wait for the token row together: the first to get it debits, and the other
   // re-reads the new total and finds no row.
-  let scene = scene(paths: [0, 1], tokens: fee)
+  let scene = account_race_support.scene(paths: [0, 1], tokens: fee)
   unlock_for_all(scene:, to: [2, 3])
   let assert [first, second] = scene.characters as "two characters"
   let open =
     table_lock_support.hold_open(
       pool: scene.store.pool,
-      work: lock_the_token_row(scene),
+      work: account_race_support.lock_the_token_row(scene),
     )
   let first_replies =
-    start(scene:, request: changing(scene:, character: first, to: 2, held: fee))
+    account_race_support.start(
+      scene:,
+      request: changing(scene:, character: first, to: 2, held: fee),
+    )
   let second_replies =
-    start(
+    account_race_support.start(
       scene:,
       request: changing(scene:, character: second, to: 3, held: fee),
     )
-  await_waiting(scene:, count: 2)
+  account_race_support.await_waiting(scene:, count: 2)
   table_lock_support.release_lock(open)
-  let first_answer = answered(first_replies)
-  let second_answer = answered(second_replies)
+  let first_answer = account_race_support.answered(first_replies)
+  let second_answer = account_race_support.answered(second_replies)
   let set = ForItems(CurrencySet(amount: 0))
   let not_saved = ForItems(ItemsNotSaved)
   let #(rows, tokens) = paths_and_tokens(scene:)
@@ -709,22 +721,30 @@ fn two_characters_of_one_account_with_tokens_for_one() -> Nil {
 fn a_change_racing_a_turn_in_add() -> Nil {
   // A turn-in's add of 10 tokens is written and not yet committed when the change, which
   // read 100, starts: the add stays whole, and the change finds no row.
-  let scene = scene(paths: [0], tokens: 100)
+  let scene = account_race_support.scene(paths: [0], tokens: 100)
   unlock_for_all(scene:, to: [2])
   let assert [character] = scene.characters as "one character"
   let AccountId(account_number) = scene.account
   let open =
     table_lock_support.hold_open(pool: scene.store.pool, work: fn(connection) {
       let assert Ok(_) =
-        sql.add_account_currency(connection, account_number, [token_type], [10])
+        sql.add_account_currency(
+          connection,
+          account_number,
+          [account_race_support.token_type],
+          [10],
+        )
         as "the turn-in's add was written"
       Nil
     })
   let replies =
-    start(scene:, request: changing(scene:, character:, to: 2, held: 100))
-  await_waiting(scene:, count: 1)
+    account_race_support.start(
+      scene:,
+      request: changing(scene:, character:, to: 2, held: 100),
+    )
+  account_race_support.await_waiting(scene:, count: 1)
   table_lock_support.release_lock(open)
-  assert answered(replies) == ForItems(ItemsNotSaved)
+  assert account_race_support.answered(replies) == ForItems(ItemsNotSaved)
     as "the change that read 100 finds the row changed"
   assert paths_and_tokens(scene:) == #([#(0, None)], Some(110))
     as "the add is kept whole and the path is unchanged"
@@ -734,7 +754,7 @@ fn a_change_racing_a_turn_in_add() -> Nil {
 fn an_old_login_racing_the_new_epoch() -> Nil {
   // A new login raises the epoch and holds the character's row: the old login's change waits
   // for it, and once the login commits the request's epoch is no longer the current one.
-  let scene = scene(paths: [0], tokens: 100)
+  let scene = account_race_support.scene(paths: [0], tokens: 100)
   unlock_for_all(scene:, to: [2])
   let assert [character] = scene.characters as "one character"
   let AccountId(account_number) = scene.account
@@ -750,10 +770,13 @@ fn an_old_login_racing_the_new_epoch() -> Nil {
       Nil
     })
   let replies =
-    start(scene:, request: changing(scene:, character:, to: 2, held: 100))
-  await_waiting(scene:, count: 1)
+    account_race_support.start(
+      scene:,
+      request: changing(scene:, character:, to: 2, held: 100),
+    )
+  account_race_support.await_waiting(scene:, count: 1)
   table_lock_support.release_lock(open)
-  assert answered(replies) == ForItems(ItemsNotSaved)
+  assert account_race_support.answered(replies) == ForItems(ItemsNotSaved)
     as "the old login's request finds a newer epoch"
   assert paths_and_tokens(scene:) == #([#(0, None)], Some(100))
     as "nothing changed"
@@ -764,20 +787,23 @@ fn a_replay_after_the_commit() -> Nil {
   // The same request twice, while the token row is held: one of them is the first and
   // commits, and the other finds the path and the total changed. A third, asked after both
   // are answered, is a replay of a committed change and finds no row either.
-  let scene = scene(paths: [0], tokens: 100)
+  let scene = account_race_support.scene(paths: [0], tokens: 100)
   unlock_for_all(scene:, to: [2])
   let assert [character] = scene.characters as "one character"
   let request = changing(scene:, character:, to: 2, held: 100)
   let open =
     table_lock_support.hold_open(
       pool: scene.store.pool,
-      work: lock_the_token_row(scene),
+      work: account_race_support.lock_the_token_row(scene),
     )
-  let first_replies = start(scene:, request:)
-  let second_replies = start(scene:, request:)
-  await_waiting(scene:, count: 2)
+  let first_replies = account_race_support.start(scene:, request:)
+  let second_replies = account_race_support.start(scene:, request:)
+  account_race_support.await_waiting(scene:, count: 2)
   table_lock_support.release_lock(open)
-  let answers = [answered(first_replies), answered(second_replies)]
+  let answers = [
+    account_race_support.answered(first_replies),
+    account_race_support.answered(second_replies),
+  ]
   assert list.contains(answers, ForItems(CurrencySet(amount: 90)))
     && list.contains(answers, ForItems(ItemsNotSaved))
     as "one request changed and the other found no row"
