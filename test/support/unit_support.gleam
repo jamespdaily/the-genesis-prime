@@ -76,13 +76,22 @@ pub fn novice_unit(
 /// that comes into sight: the unit of `character_support.character(number: unit_id)`
 /// with `bare_loadout` and no worn piece.
 pub fn player_created_frame(unit_id unit_id: Int, place place: Place) -> Frame {
+  character_created_frame(
+    character: character_support.character(number: unit_id),
+    unit_id:,
+    place:,
+  )
+}
+
+/// The 0x262 of the character as the player `unit_id` at `place`, as `player_created_frame`
+/// writes it.
+pub fn character_created_frame(
+  character character: Character,
+  unit_id unit_id: Int,
+  place place: Place,
+) -> Frame {
   unit_frame.unit_created_frame(unit: player_unit.create(
-    unit: bare_unit(
-      character: character_support.character(number: unit_id),
-      place:,
-      unit_id:,
-      body: [],
-    ),
+    unit: bare_unit(character:, place:, unit_id:, body: []),
     realm_id: 1,
   ))
 }

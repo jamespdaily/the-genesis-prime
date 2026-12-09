@@ -46,6 +46,7 @@ import genesis_prime/shared/combat/hit
 import genesis_prime/shared/creature/creature_spawn
 import genesis_prime/shared/creature/static_object
 import genesis_prime/shared/item/item_property
+import genesis_prime/shared/unit/faction_level
 import genesis_prime/unit/cast/state as cast_state
 import genesis_prime/unit/sight/frames
 import gleam/dynamic/decode
@@ -2195,9 +2196,22 @@ fn seated_for_the_checks() -> sitting_bot.Sitting {
 
 /// The bot as `seated_for_the_checks` gives it, walking by `walk`.
 fn seated_walking(walk walk: sitting_bot.Walk) -> sitting_bot.Sitting {
+  seated_of_faction(walk:, faction_id: faction_level.dominion_faction)
+}
+
+/// The bot as `seated_for_the_checks` gives it, walking by `walk`, whose entry shows a
+/// player of this faction.
+fn seated_of_faction(
+  walk walk: sitting_bot.Walk,
+  faction_id faction_id: Int,
+) -> sitting_bot.Sitting {
   let place = Place(world_id: 3460, world_zone_id: 6009, x: 1.0, y: 2.0, z: 3.0)
   let burst = [
-    unit_support.player_created_frame(
+    unit_support.character_created_frame(
+      character: store.Character(
+        ..character_support.character(number: checked_bot_unit_id),
+        faction_id:,
+      ),
       unit_id: checked_bot_unit_id,
       place: frame_place(),
     ),
@@ -2409,9 +2423,12 @@ fn fight_lines_after(
 pub fn a_dominion_bots_entry_and_the_frames_it_reads_reach_checks_7_and_13_through_its_faction_and_the_booked_creatures_test() -> Nil {
   use <- owned_test.run(5000)
   // The seated bot's entry shows a Dominion player (character_support.character, faction
-  // 166), so a PASS or a FAIL here means the unit id and the faction of the entry's
-  // 0x0262 reached the rule, and the creatures the later 0x0262 frames show reached the
-  // book it judges by.
+  // 166). A check 7 PASS and a check 13 FAIL here mean the entry's unit id reached the
+  // rule (a strike or a target names that unit) and the creatures of the later 0x0262
+  // frames reached the book it judges by. The rows with a faction hold that the entry's
+  // faction reached the rule (an Exile bot says NOT SEEN, naming 167, where a Dominion
+  // bot is judged) and that a creature's own 0x0262 faction reached it (a FAIL names
+  // the faction 234 of the Battlebot's tail).
   let battlebot_shown =
     tutorial_bot_support.created_creature(
       unit_id: checked_guard_unit_id,
@@ -2486,6 +2503,60 @@ pub fn a_dominion_bots_entry_and_the_frames_it_reads_reach_checks_7_and_13_throu
     as {
       "a 0x089A alone is no sign, so Durek in sight long enough passes: "
       <> check_13
+    }
+  // Check 7's FAIL names the faction of the Battlebot's own 0x0262: Creature2 24099's
+  // factionId is 234.
+  let battlebot_of_234 =
+    tutorial_bot_support.created_creature_of_faction(
+      unit_id: checked_guard_unit_id,
+      creature_id: megatech_battlebot,
+      faction_id: 234,
+    )
+  let #(check_7, _check_13) =
+    fight_lines_after(sitting: seated_for_the_checks(), frames: [
+      battlebot_of_234,
+    ])
+  assert string.contains(check_7, ": FAIL. ")
+    && string.contains(check_7, "faction 234")
+    as {
+      "a Battlebot that struck no one in the wait fails check 7 and names the faction of its 0x0262: "
+      <> check_7
+    }
+  // A bot whose entry shows an Exile (faction 167) stands, and both checks say so with
+  // the faction, though a Battlebot and Durek are shown and no strike or sign came.
+  let #(check_7, check_13) =
+    fight_lines_after(
+      sitting: seated_of_faction(
+        walk: sitting_bot.Stand,
+        faction_id: faction_level.exile_faction,
+      ),
+      frames: [
+        battlebot_of_234,
+        tutorial_bot_support.created_creature_of_faction(
+          unit_id: checked_other_unit_id,
+          creature_id: commander_durek,
+          faction_id: 171,
+        ),
+      ],
+    )
+  assert string.contains(check_7, ": NOT SEEN. ")
+    && string.contains(check_7, "faction 167")
+    as { "an Exile bot is not judged by check 7: " <> check_7 }
+  assert string.contains(check_13, ": NOT SEEN. ")
+    && string.contains(check_13, "faction 167")
+    as { "an Exile bot is not judged by check 13: " <> check_13 }
+  // A 0x0937 is a frame the fight rule does not read, so one whose body does not decode
+  // changes no line (`game_client.fight_in` asserts that a 0x0937 decodes).
+  let #(check_7, check_13) =
+    fight_lines_after(sitting: seated_for_the_checks(), frames: [
+      battlebot_of_234,
+      Frame(message_id: 0x0937, body: <<>>),
+    ])
+  assert string.contains(check_7, ": FAIL. ")
+    as { "a 0x0937 that does not decode leaves check 7 as it was: " <> check_7 }
+  assert string.contains(check_13, ": NOT SEEN. ")
+    as {
+      "a 0x0937 that does not decode leaves check 13 as it was: " <> check_13
     }
   // A bot that follows walks, and neither check judges a bot that walks.
   let #(check_7, check_13) =

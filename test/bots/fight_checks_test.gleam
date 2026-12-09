@@ -232,14 +232,14 @@ pub fn a_battlebot_that_strikes_the_standing_dominion_bot_passes_check_7_and_one
       unstruck,
       shown_at_ms + check_7_window_ms - 100,
       NotSeen,
-      "179 s",
+      "was first shown 179 s before this report, of the 180 s the check waits for a strike.",
     ),
     #(
       "no strike 180 s after the Battlebot was first shown",
       unstruck,
       shown_at_ms + check_7_window_ms,
       Fail,
-      "faction 234",
+      "(shown with faction 234) was first shown 180 s before this report and did not strike the bot; the bot's distance from it was not measured.",
     ),
     #(
       "a strike that comes after the 180 s",
@@ -366,8 +366,20 @@ pub fn a_quest_giver_that_stays_quiet_for_10_s_in_sight_passes_check_13_and_one_
   // Durek was shown, is the tool's guess. A target or a threat of 0 removes the entry
   // (schema.toml, 0x0908 and 0x090A), so it is no sign.
   assert_rows(QuestGiverQuiet, [
-    #("shown 10 s with no sign", quiet, after_10_s, Pass, "10 s"),
-    #("shown 9.9 s", quiet, after_10_s - 100, NotSeen, "9 s"),
+    #(
+      "shown 10 s with no sign",
+      quiet,
+      after_10_s,
+      Pass,
+      "was first shown 10 s before this report and did not target, threaten or hit the bot; the bot's distance from him was not measured.",
+    ),
+    #(
+      "shown 9.9 s",
+      quiet,
+      after_10_s - 100,
+      NotSeen,
+      "was first shown 9 s before this report, of the 10 s the check needs with no sign.",
+    ),
     #(
       "a target naming the bot with threat 5",
       Scene(..quiet, fights: [
@@ -405,7 +417,7 @@ pub fn a_quest_giver_that_stays_quiet_for_10_s_in_sight_passes_check_13_and_one_
       ]),
       after_10_s,
       Pass,
-      "10 s",
+      "was first shown 10 s before this report",
     ),
     #(
       "a threat naming the bot with threat 0",
@@ -418,7 +430,7 @@ pub fn a_quest_giver_that_stays_quiet_for_10_s_in_sight_passes_check_13_and_one_
       ]),
       after_10_s,
       Pass,
-      "10 s",
+      "was first shown 10 s before this report",
     ),
     #(
       "a go with a row on the bot from a cast Durek started",
@@ -438,7 +450,7 @@ pub fn a_quest_giver_that_stays_quiet_for_10_s_in_sight_passes_check_13_and_one_
       ]),
       after_10_s,
       Pass,
-      "10 s",
+      "was first shown 10 s before this report",
     ),
     #(
       "a target on another unit than the bot",
@@ -451,7 +463,7 @@ pub fn a_quest_giver_that_stays_quiet_for_10_s_in_sight_passes_check_13_and_one_
       ]),
       after_10_s,
       Pass,
-      "10 s",
+      "was first shown 10 s before this report",
     ),
     #(
       "a target naming the bot by a unit booked as another creature",
@@ -464,7 +476,7 @@ pub fn a_quest_giver_that_stays_quiet_for_10_s_in_sight_passes_check_13_and_one_
       ]),
       after_10_s,
       Pass,
-      "10 s",
+      "was first shown 10 s before this report",
     ),
     #(
       "a fight state alone",
@@ -473,7 +485,7 @@ pub fn a_quest_giver_that_stays_quiet_for_10_s_in_sight_passes_check_13_and_one_
       ]),
       after_10_s,
       Pass,
-      "10 s",
+      "was first shown 10 s before this report",
     ),
     #("Durek not shown", nothing_told(), after_10_s, NotSeen, "not in sight"),
     #(
