@@ -34,6 +34,7 @@ import gleam/list
 import gleam/option.{None, Some}
 import support/character_rule_driver_support as driver
 import support/friendship_support
+import support/tradeskill_learn_support
 import tools/owned_test
 
 const frame_0x18a = 0x018A
@@ -53,14 +54,6 @@ fn granted(
   driver.steps(state:, rules:, messages: [
     character_message.TitleGranted(title_id:),
   ])
-}
-
-fn answered(
-  state state: State,
-  rules rules: Rules,
-  outcome outcome: character_ask.Outcome,
-) -> #(State, List(Out)) {
-  driver.steps(state:, rules:, messages: [character_message.Answered(outcome)])
 }
 
 fn the_ask(
@@ -102,7 +95,11 @@ pub fn a_grant_saves_then_sends_0x18a_when_the_store_answers_test() -> Nil {
   // The two answers that leave the row in the table.
   list.each([TitleSaved, TitleAlreadyStored], fn(answer) {
     let #(after, outs) =
-      answered(state: asking, rules:, outcome: the_store_says(answer:))
+      tradeskill_learn_support.answered(
+        state: asking,
+        rules:,
+        outcome: the_store_says(answer:),
+      )
     assert after.titles == [HeldTitle(title_id: 1, revoked: False)]
       as "the set gains the title, not revoked"
     assert after.asking == None as "and the ask is over"
@@ -129,7 +126,11 @@ pub fn a_grant_saves_then_sends_0x18a_when_the_store_answers_test() -> Nil {
   })
   // A later login that holds the character.
   let #(not_held, not_held_outs) =
-    answered(state: asking, rules:, outcome: the_store_says(TitleNotHeld))
+    tradeskill_learn_support.answered(
+      state: asking,
+      rules:,
+      outcome: the_store_says(TitleNotHeld),
+    )
   assert not_held.titles == [] && not_held.asking == None
     as "TitleNotHeld: nothing changed and the ask is over"
   assert driver.written_ids(not_held_outs) == [frame_0x1c8]
@@ -146,7 +147,7 @@ pub fn a_grant_saves_then_sends_0x18a_when_the_store_answers_test() -> Nil {
     as "one warning that names the cause"
   // A value the table refused.
   let #(refused, refused_outs) =
-    answered(
+    tradeskill_learn_support.answered(
       state: asking,
       rules:,
       outcome: the_store_says(TitleRefused(
@@ -169,7 +170,11 @@ pub fn a_grant_saves_then_sends_0x18a_when_the_store_answers_test() -> Nil {
     as "one error line that names the constraint the table named"
   // An unanswered write may have committed.
   let #(unanswered, ended) =
-    answered(state: asking, rules:, outcome: EndedBeforeAnswer)
+    tradeskill_learn_support.answered(
+      state: asking,
+      rules:,
+      outcome: EndedBeforeAnswer,
+    )
   assert ended
     == [
       Ends(

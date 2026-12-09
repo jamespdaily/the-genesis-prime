@@ -62,7 +62,7 @@ pub fn the_entry_drops_a_bind_point_with_no_row_test() -> Nil {
           why
           <> ": the entry asks the store nothing for a bind, whatever it holds: the saved value is left alone"
         }
-      let warnings = support.warnings_of(effects:)
+      let warnings = world_entry.warnings_of(effects:)
       case stored == held {
         True -> {
           assert warnings == [] as { why <> ": no warning" }

@@ -15,8 +15,11 @@
 ////   the player sees. Marked choice of the server: right after the 0xAE list.
 
 import character/world_entry_support as support
+import genesis_prime/character/character
+import genesis_prime/character/world_entry
 import genesis_prime/data/message/owned_title_entry.{OwnedTitleEntry}
 import genesis_prime/platform/store/store.{HeldTitle}
+import genesis_prime/unit/state as unit_state
 import gleam/list
 import gleam/string
 import support/character_tables
@@ -28,7 +31,9 @@ const message_0x018b = 0x018B
 
 /// The effects of a play of a level 3 Medic whom the store holds these titles for, in order, and
 /// the player and unit the play builds.
-fn play(held held: List(store.HeldTitle)) {
+fn play(
+  held held: List(store.HeldTitle),
+) -> #(List(world_entry.Effect), character.State, unit_state.State) {
   support.entry_with_titles(
     tables: character_tables.shared(),
     character: support.character(class: 4, faction: 166, level: 3),
@@ -68,18 +73,18 @@ pub fn the_owned_titles_list_follows_the_achievements_list_in_a_play_and_is_left
     |> list.take(2)
     == [message_0x00ae, message_0x018b]
     as "the list is the frame right after the achievements list"
-  assert support.warnings_of(effects:) == []
+  assert world_entry.warnings_of(effects:) == []
     as "a title with a row and no lifetime is left out of nothing, so nothing is logged"
   let rejoin = support.rejoining_effects(character: played, entered:)
   assert support.owned_title_lists(frames: support.frames_of(effects: rejoin))
     == []
     as "a join from inside the world keeps the set the client holds, so it sends no list"
-  assert support.warnings_of(effects: rejoin) == [] as "and logs nothing"
+  assert world_entry.warnings_of(effects: rejoin) == [] as "and logs nothing"
   let #(none, _, _) = play(held: [])
   assert support.owned_title_lists(frames: support.frames_of(effects: none))
     == []
     as "a character with no title is sent no 0x18B: the client's set is empty at a play, so a count of 0 would add nothing"
-  assert support.warnings_of(effects: none) == []
+  assert world_entry.warnings_of(effects: none) == []
   // Titles the table cannot send: 4 and 46 are rows with a lifetime (120 and 600 seconds), 441
   // has no row.
   let #(effects, played, entered) =
@@ -111,7 +116,7 @@ pub fn the_owned_titles_list_follows_the_achievements_list_in_a_play_and_is_left
       ],
     ]
     as "the entry of title 4 and of title 46 (rows with a lifetime of 120 and 600 seconds) and of title 441 (no row) is not sent, the others are, in the saved order"
-  let warnings = support.warnings_of(effects:)
+  let warnings = world_entry.warnings_of(effects:)
   assert list.length(warnings) == 3 as "one line for each title left out"
   let line_for = fn(id, reason) {
     list.filter(warnings, fn(text) {
@@ -132,9 +137,9 @@ pub fn the_owned_titles_list_follows_the_achievements_list_in_a_play_and_is_left
   assert support.owned_title_lists(frames: support.frames_of(effects: all_out.0))
     == []
     as "when every saved title is left out no frame is sent, not a list of count 0"
-  assert list.length(support.warnings_of(effects: all_out.0)) == 2
+  assert list.length(world_entry.warnings_of(effects: all_out.0)) == 2
     as "and each is logged"
   let rejoin = support.rejoining_effects(character: played, entered:)
-  assert support.warnings_of(effects: rejoin) == []
+  assert world_entry.warnings_of(effects: rejoin) == []
     as "a join logs no title: it sends none"
 }

@@ -1535,18 +1535,6 @@ pub fn pool_on_entry(
   entered.rest_experience
 }
 
-/// The warnings among an entry's effects, in order.
-pub fn warnings_of(effects effects: List(world_entry.Effect)) -> List(String) {
-  list.filter_map(effects, fn(effect) {
-    case effect {
-      world_entry.Warn(text:) -> Ok(text)
-      world_entry.Send(..)
-      | world_entry.AskStore(..)
-      | world_entry.AskMap(..) -> Error(Nil)
-    }
-  })
-}
-
 /// The frames among an entry's effects, in order.
 pub fn frames_of(effects effects: List(world_entry.Effect)) -> List(Frame) {
   world_entry.frames_of(effects:)
