@@ -16,25 +16,15 @@ import bots/game_client
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/path_unlock_request.{PathUnlockRequest}
 import genesis_prime/platform/store/sql
-import gleam/dynamic/decode
 import gleam/list
 import pog
 import support/driven_time
 import support/game_wire_support.{new_player_at_level, read_settled, send_play}
 import support/login_support
-import support/path_unlock_support.{result_frame, service_token, total_frame}
-import tools/owned_test
-
-/// The account that holds the character, as the database has it.
-fn account_of(pool pool: pog.Connection, character character: Int) -> Int {
-  let assert Ok(pog.Returned(rows: [account], ..)) =
-    pog.query("select account_id from character where character_id = $1")
-    |> pog.parameter(pog.int(character))
-    |> pog.returning(decode.at([0], decode.int))
-    |> pog.execute(pool)
-    as "the character's account was read"
-  account
+import support/path_unlock_support.{
+  account_of, result_frame, service_token, total_frame,
 }
+import tools/owned_test
 
 fn request(path path: Int) -> BitArray {
   bit_stream.must(PathUnlockRequest(path:), path_unlock_request.encode)

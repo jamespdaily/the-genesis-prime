@@ -268,6 +268,8 @@ fn taken(message message: ClientMessage) -> Taken {
       )
     client_message.PathUnlockRequest(message:) ->
       ByCharacter(character.PathUnlock(request: message))
+    client_message.PathChangeRequest(message:) ->
+      ByCharacter(character.PathChange(request: message))
     client_message.Ping(..)
     | client_message.Pong(..)
     | client_message.CloseNotice(..)
@@ -277,7 +279,6 @@ fn taken(message message: ClientMessage) -> Taken {
     | client_message.CreateCharacter(..)
     | client_message.ChooseRealm(..)
     | client_message.TitleShowRequest(..)
-    | client_message.PathChangeRequest(..)
     | client_message.TakeMeHomeRequest(..) -> Outside
   }
 }

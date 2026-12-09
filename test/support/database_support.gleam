@@ -205,6 +205,22 @@ pub fn migrate(
   )
 }
 
+/// The files of `priv/migrations`, each its name and its text, in name order: the `extra` of
+/// `migrate_over` for a test that applies some of them, and the rest later.
+pub fn migration_files() -> List(#(String, String)) {
+  let folder = "priv/migrations"
+  let assert Ok(names) = simplifile.read_directory(folder)
+    as "the migration folder"
+  names
+  |> list.filter(string.ends_with(_, ".sql"))
+  |> list.sort(string.compare)
+  |> list.map(fn(name) {
+    let assert Ok(text) = simplifile.read(folder <> "/" <> name)
+      as "a migration file"
+    #(name, text)
+  })
+}
+
 /// Runs a copy of the script on `database` beside a folder of migration files: the real first
 /// one, which makes `schema_migration`, and `extra`, each a path under the folder and the
 /// file's text. The script reads `priv/migrations` from the folder two levels above it, so the

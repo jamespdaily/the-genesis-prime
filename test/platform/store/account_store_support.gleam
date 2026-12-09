@@ -11,11 +11,11 @@ import genesis_prime/platform/login/guid
 import genesis_prime/platform/service/service.{ToWorker}
 import genesis_prime/platform/store/sql
 import genesis_prime/platform/store/store.{
-  type AccountId, AccountId, BuyFromVendor, CharacterCreated, CharacterLoaded,
-  CreateCharacter, Created, DeleteItem, ForMove, ForSelect, ForWorld,
-  HeldTradeskill, LoadCharacter, LookEntry, MergeItems, Move, MoveItems,
-  NewCharacter, SavePlace, Select, SellToVendor, SetAccountCurrency, SetCurrency,
-  SpendItem, SplitItem, TurnInQuest, UnlockPath, World,
+  type AccountId, AccountId, BuyFromVendor, ChangePath, CharacterCreated,
+  CharacterLoaded, CreateCharacter, Created, DeleteItem, ForMove, ForSelect,
+  ForWorld, HeldTradeskill, LoadCharacter, LookEntry, MergeItems, Move,
+  MoveItems, NewCharacter, SavePlace, Select, SellToVendor, SetAccountCurrency,
+  SetCurrency, SpendItem, SplitItem, TurnInQuest, UnlockPath, World,
 }
 import genesis_prime/platform/store/worker
 import gleam/dynamic/decode
@@ -501,6 +501,8 @@ pub fn own_request(
       TurnInQuest(..request, account_id:, character_id:, session_epoch:)
     UnlockPath(..) ->
       UnlockPath(..request, account_id:, character_id:, session_epoch:)
+    ChangePath(..) ->
+      ChangePath(..request, account_id:, character_id:, session_epoch:)
   }
 }
 
@@ -741,4 +743,23 @@ pub fn character_int(
     as { "the " <> column <> " was read" }
   let assert [value] = returned.rows as "the character exists"
   value
+}
+
+/// The named column of the character's row set to `value`, as a test seeds a state the
+/// server reaches by a longer way. The table's checks still apply.
+pub fn set_character_int(
+  pool pool: pog.Connection,
+  column column: String,
+  character_id character_id: Int,
+  value value: Int,
+) -> Nil {
+  let assert Ok(_) =
+    pog.query(
+      "update character set " <> column <> " = $2 where character_id = $1",
+    )
+    |> pog.parameter(pog.int(character_id))
+    |> pog.parameter(pog.int(value))
+    |> pog.execute(pool)
+    as { "the " <> column <> " was set" }
+  Nil
 }

@@ -4,7 +4,7 @@
 //// ```
 //// store.CharacterLoaded.account_currencies ─▶ from_held ─▶ AccountCurrencies ─▶ held(id)
 //// store.TurnedIn.account_currencies        ─▶ saved(held, totals) ─▶ AccountCurrencies
-//// store.CurrencySet (the account command)  ─▶ saved(held, [total]) ─▶ AccountCurrencies
+//// store.CurrencySet (the account command)  ─▶ saved_total(held, id, total) ─▶ AccountCurrencies
 //// AccountCurrencies ─▶ held(id) ─▶ total_frame(id, total) ─▶ 0x0967 (one total's new value)
 //// ```
 ////
@@ -63,6 +63,17 @@ pub fn saved(
       dict.insert(amounts, total.account_currency_type_id, total.amount)
     }),
   )
+}
+
+/// The totals after a save of one currency: `saved` with that currency's total alone.
+pub fn saved_total(
+  account_currencies account_currencies: AccountCurrencies,
+  account_currency_type_id account_currency_type_id: Int,
+  amount amount: Int,
+) -> AccountCurrencies {
+  saved(account_currencies:, totals: [
+    store.HeldAccountCurrency(account_currency_type_id:, amount:),
+  ])
 }
 
 /// The 0x0967 that tells the client an account currency's new total. The client stores the

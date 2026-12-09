@@ -466,13 +466,13 @@ fn the_groups_hold_every_quest_once(
   accounts: List(#(String, quest_plan.Refusals)),
 ) -> Nil {
   let table_rows = list.length(quest2.all(fixture_tables.shared()))
-  assert table_rows == 521 as "the Quest2 fixture has 521 rows"
+  assert table_rows == 522 as "the Quest2 fixture has 522 rows"
   list.each(accounts, fn(account) {
     let #(key, refusals) = account
     assert quest_plan.counted(refusals:) == table_rows
       as {
         key
-        <> ": its outside, held, refused and offered quests are the 521 rows"
+        <> ": its outside, held, refused and offered quests are the 522 rows"
       }
   })
 }

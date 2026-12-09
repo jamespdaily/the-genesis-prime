@@ -410,6 +410,211 @@ order by made.item_guid;
   |> pog.execute(db)
 }
 
+/// A row you get from running the `change_path_free` query
+/// defined in `./src/genesis_prime/platform/store/sql/change_path_free.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type ChangePathFreeRow {
+  ChangePathFreeRow(character_id: Int)
+}
+
+/// A path changed with no fee, in one statement: the character `$1` of the account `$2` changes
+/// its active path from `$4` to `$5` and the time of its last change from `$7` (-1 for never)
+/// to `$8`. It changes nothing and returns no row unless the character is still held by the
+/// login that asks (its `session_epoch` is still the `$3` that login was told,
+/// load_character.sql) and holds exactly the path `$4`, the mask `$6` and the time `$7`. It
+/// reads and changes no account row. The account's id is in the statement, as for a load.
+///
+/// A value the character table's checks refuse (a mask without the new path's bit, migration
+/// 0077, or a negative time, migration 0078) fails the statement. The mask is only read: a
+/// change of the path never changes the paths held.
+///
+/// The statement runs after lock_character_for_save.sql in one transaction, so it waits for a
+/// login that is raising the epoch and then reads the epoch that login stored.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn change_path_free(
+  db: pog.Connection,
+  character_id: Int,
+  character_account_id: Int,
+  character_session_epoch: Int,
+  character_path: Int,
+  arg_5: Int,
+  character_unlocked_paths: Int,
+  arg_7: Int,
+  arg_8: Int,
+) -> Result(pog.Returned(ChangePathFreeRow), pog.QueryError) {
+  let decoder = {
+    use character_id <- decode.field(0, decode.int)
+    decode.success(ChangePathFreeRow(character_id:))
+  }
+
+  "-- A path changed with no fee, in one statement: the character `$1` of the account `$2` changes
+-- its active path from `$4` to `$5` and the time of its last change from `$7` (-1 for never)
+-- to `$8`. It changes nothing and returns no row unless the character is still held by the
+-- login that asks (its `session_epoch` is still the `$3` that login was told,
+-- load_character.sql) and holds exactly the path `$4`, the mask `$6` and the time `$7`. It
+-- reads and changes no account row. The account's id is in the statement, as for a load.
+--
+-- A value the character table's checks refuse (a mask without the new path's bit, migration
+-- 0077, or a negative time, migration 0078) fails the statement. The mask is only read: a
+-- change of the path never changes the paths held.
+--
+-- The statement runs after lock_character_for_save.sql in one transaction, so it waits for a
+-- login that is raising the epoch and then reads the epoch that login stored.
+update character
+set path = $5, path_changed_at = $8::bigint
+where character.character_id = $1
+  and character.account_id = $2
+  and character.session_epoch = $3
+  and character.path = $4
+  and character.unlocked_paths = $6
+  and character.path_changed_at is not distinct from nullif($7::bigint, -1)
+returning character.character_id;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(character_id))
+  |> pog.parameter(pog.int(character_account_id))
+  |> pog.parameter(pog.int(character_session_epoch))
+  |> pog.parameter(pog.int(character_path))
+  |> pog.parameter(pog.int(arg_5))
+  |> pog.parameter(pog.int(character_unlocked_paths))
+  |> pog.parameter(pog.int(arg_7))
+  |> pog.parameter(pog.int(arg_8))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `change_path_paid` query
+/// defined in `./src/genesis_prime/platform/store/sql/change_path_paid.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type ChangePathPaidRow {
+  ChangePathPaidRow(amount: Int)
+}
+
+/// A path changed with the cooldown skipped for a fee, in one statement: the character `$1` of
+/// the account `$2` changes its active path from `$4` to `$5` and the time of its last change
+/// from `$7` (-1 for never) to `$8`, and the account's total of the account currency type `$9`
+/// is lowered from `$10` to `$11`, all or none. It changes nothing and returns no row unless
+/// the character is still held by the login that asks (its `session_epoch` is still the `$3`
+/// that login was told, load_character.sql), the character holds exactly the path `$4`, the
+/// mask `$6` and the time `$7`, the account has a row for the currency that holds exactly `$10`
+/// (a missing row reads as 0, which no fee can be paid from, so none is made), `$11` is `$10`
+/// less the fee `$12`, and `$11` is not below 0. The account's id is in the statement, as for a
+/// load. The row it returns holds the total after the debit.
+///
+/// The path's update takes its rows from the debit's, and the debit takes its row from the
+/// character's conditions, so one cannot happen without the other. A value the character
+/// table's checks refuse (a mask without the new path's bit, migration 0077, or a negative
+/// time, migration 0078) fails the statement, which rolls the debit back with it. The mask is
+/// only read: a change of the path never changes the paths held.
+///
+/// The statement runs after lock_character_for_save.sql in one transaction, so it waits for a
+/// login that is raising the epoch and then reads the epoch that login stored. The total is the
+/// account's, shared by its other characters, whose own statements do not wait for this one:
+/// the debit's own condition on the amount keeps a second character's spend from using the same
+/// tokens, as unlock_path.sql's does.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn change_path_paid(
+  db: pog.Connection,
+  character_id: Int,
+  character_account_id: Int,
+  character_session_epoch: Int,
+  character_path: Int,
+  arg_5: Int,
+  character_unlocked_paths: Int,
+  arg_7: Int,
+  arg_8: Int,
+  account_currency_type_id: Int,
+  arg_10: Int,
+  arg_11: Int,
+  arg_12: Int,
+) -> Result(pog.Returned(ChangePathPaidRow), pog.QueryError) {
+  let decoder = {
+    use amount <- decode.field(0, decode.int)
+    decode.success(ChangePathPaidRow(amount:))
+  }
+
+  "-- A path changed with the cooldown skipped for a fee, in one statement: the character `$1` of
+-- the account `$2` changes its active path from `$4` to `$5` and the time of its last change
+-- from `$7` (-1 for never) to `$8`, and the account's total of the account currency type `$9`
+-- is lowered from `$10` to `$11`, all or none. It changes nothing and returns no row unless
+-- the character is still held by the login that asks (its `session_epoch` is still the `$3`
+-- that login was told, load_character.sql), the character holds exactly the path `$4`, the
+-- mask `$6` and the time `$7`, the account has a row for the currency that holds exactly `$10`
+-- (a missing row reads as 0, which no fee can be paid from, so none is made), `$11` is `$10`
+-- less the fee `$12`, and `$11` is not below 0. The account's id is in the statement, as for a
+-- load. The row it returns holds the total after the debit.
+--
+-- The path's update takes its rows from the debit's, and the debit takes its row from the
+-- character's conditions, so one cannot happen without the other. A value the character
+-- table's checks refuse (a mask without the new path's bit, migration 0077, or a negative
+-- time, migration 0078) fails the statement, which rolls the debit back with it. The mask is
+-- only read: a change of the path never changes the paths held.
+--
+-- The statement runs after lock_character_for_save.sql in one transaction, so it waits for a
+-- login that is raising the epoch and then reads the epoch that login stored. The total is the
+-- account's, shared by its other characters, whose own statements do not wait for this one:
+-- the debit's own condition on the amount keeps a second character's spend from using the same
+-- tokens, as unlock_path.sql's does.
+with allowed as (
+  select character.character_id
+  from character
+  where character.character_id = $1
+    and character.account_id = $2
+    and character.session_epoch = $3
+    and character.path = $4
+    and character.unlocked_paths = $6
+    and character.path_changed_at is not distinct from nullif($7::bigint, -1)
+    and $11::bigint = $10::bigint - $12::bigint
+    and $11::bigint >= 0
+),
+debited as (
+  update account_currency
+  set amount = $11::bigint
+  from allowed
+  where account_currency.account_id = $2
+    and account_currency.account_currency_type_id = $9
+    and account_currency.amount = $10::bigint
+  returning account_currency.amount
+),
+changed as (
+  update character
+  set path = $5, path_changed_at = $8::bigint
+  from debited
+  where character.character_id = $1
+  returning character.character_id
+)
+select debited.amount
+from debited, changed;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(character_id))
+  |> pog.parameter(pog.int(character_account_id))
+  |> pog.parameter(pog.int(character_session_epoch))
+  |> pog.parameter(pog.int(character_path))
+  |> pog.parameter(pog.int(arg_5))
+  |> pog.parameter(pog.int(character_unlocked_paths))
+  |> pog.parameter(pog.int(arg_7))
+  |> pog.parameter(pog.int(arg_8))
+  |> pog.parameter(pog.int(account_currency_type_id))
+  |> pog.parameter(pog.int(arg_10))
+  |> pog.parameter(pog.int(arg_11))
+  |> pog.parameter(pog.int(arg_12))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `create_character` query
 /// defined in `./src/genesis_prime/platform/store/sql/create_character.sql`.
 ///
@@ -1314,6 +1519,7 @@ pub type LoadCharacterRow {
     scientist_experience: Int,
     explorer_experience: Int,
     unlocked_paths: Int,
+    path_changed_at: Option(Int),
     saved_at_unix_ms: Int,
   )
 }
@@ -1321,7 +1527,8 @@ pub type LoadCharacterRow {
 /// The account's character with this id, as the world's entry needs it: the
 /// same columns as the list, with the saved place and the saved health and
 /// experience (NULL when none was saved) and the bind point (0 when none was set, migration
-/// 0061), the rested pool, the experience on each of the four paths (migration 0076), the unlocked paths (migration 0077) and the time of the last save in Unix milliseconds
+/// 0061), the rested pool, the experience on each of the four paths (migration 0076), the unlocked paths (migration 0077), the time of the last path change in Unix milliseconds
+/// (`path_changed_at`, NULL for a character that never changed its path, migration 0078) and the time of the last save in Unix milliseconds
 /// (`saved_at_unix_ms`, the whole milliseconds of `last_saved_at`, which the create
 /// and a save write from the time they are given: the entry works out the time away
 /// from its own recorded clock and this time, so the database's clock enters it only
@@ -1374,7 +1581,8 @@ pub fn load_character(
     use scientist_experience <- decode.field(27, decode.int)
     use explorer_experience <- decode.field(28, decode.int)
     use unlocked_paths <- decode.field(29, decode.int)
-    use saved_at_unix_ms <- decode.field(30, decode.int)
+    use path_changed_at <- decode.field(30, decode.optional(decode.int))
+    use saved_at_unix_ms <- decode.field(31, decode.int)
     decode.success(LoadCharacterRow(
       character_id:,
       session_epoch:,
@@ -1406,6 +1614,7 @@ pub fn load_character(
       scientist_experience:,
       explorer_experience:,
       unlocked_paths:,
+      path_changed_at:,
       saved_at_unix_ms:,
     ))
   }
@@ -1413,7 +1622,8 @@ pub fn load_character(
   "-- The account's character with this id, as the world's entry needs it: the
 -- same columns as the list, with the saved place and the saved health and
 -- experience (NULL when none was saved) and the bind point (0 when none was set, migration
--- 0061), the rested pool, the experience on each of the four paths (migration 0076), the unlocked paths (migration 0077) and the time of the last save in Unix milliseconds
+-- 0061), the rested pool, the experience on each of the four paths (migration 0076), the unlocked paths (migration 0077), the time of the last path change in Unix milliseconds
+-- (`path_changed_at`, NULL for a character that never changed its path, migration 0078) and the time of the last save in Unix milliseconds
 -- (`saved_at_unix_ms`, the whole milliseconds of `last_saved_at`, which the create
 -- and a save write from the time they are given: the entry works out the time away
 -- from its own recorded clock and this time, so the database's clock enters it only
@@ -1460,6 +1670,7 @@ returning
   scientist_experience,
   explorer_experience,
   unlocked_paths,
+  path_changed_at,
   floor(extract(epoch from last_saved_at) * 1000)::bigint as saved_at_unix_ms;
 "
   |> pog.query
