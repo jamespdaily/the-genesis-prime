@@ -1372,6 +1372,7 @@ pub fn slot_action(
       collect(sources:, quest_id:, slot:, objective:)
     objective_kind.Unconditional
     | objective_kind.ServerChecklist
+    | objective_kind.ServerGroupChecklist(..)
     | objective_kind.CastSpell(..)
     | objective_kind.KillByCluster(..)
     | objective_kind.FinishQuest(..)
@@ -1756,7 +1757,7 @@ fn use_or_press(
 
 /// The creature's activation and its first activate column that holds a spell; none for a
 /// creature with no activate spell.
-fn first_column_of(
+pub fn first_column_of(
   tables tables: table_store.Tables,
   creature creature: Int,
 ) -> Result(#(activate.Creature, activate.Column), Nil) {

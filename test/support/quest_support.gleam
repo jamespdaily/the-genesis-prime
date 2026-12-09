@@ -252,6 +252,19 @@ pub fn used_of(log log: QuestLog, quest_id quest_id: Int) -> List(#(Int, Int)) {
   }
 }
 
+/// The stored progress of the quest's objectives, as the log is saved: none for a quest that is
+/// not active.
+pub fn progress_of(log log: QuestLog, quest_id quest_id: Int) -> List(Int) {
+  case
+    list.find(quest_log.rows(log:, now_ms: 0), fn(row) {
+      row.quest_id == quest_id
+    })
+  {
+    Ok(ActiveRow(active: ActiveQuest(progress:, ..), ..)) -> progress
+    Ok(CompletedRow(..)) | Ok(KnownRow(..)) | Error(Nil) -> []
+  }
+}
+
 /// The number of objectives the quest's Quest2 row names.
 pub fn objective_count(quest_id quest_id: Int) -> Int {
   let assert Ok(row) =
@@ -385,6 +398,38 @@ pub fn with_objectives_reaching(
       }
     })
   fixture_tables.on_rows(rows:, reaching: roots, body:)
+}
+
+/// Runs the body on the fixture's tables with TargetGroup `group` added as the client's rows of
+/// a one-creature group hold it (type 1, the one creature `creature`; a copy of the fixture's
+/// TargetGroup 14425), and with these QuestObjective cells changed (the objective's id, the
+/// column and its new value). The fixture holds the rows of the quests it reaches, not every
+/// group the client has.
+pub fn with_group(
+  group group: Int,
+  creature creature: Int,
+  edits edits: List(#(Int, String, Int)),
+  body body: fn(table_store.Tables) -> a,
+) -> a {
+  let planted =
+    fixture_tables.add(
+      rows: fixture_tables.rows(),
+      table: "TargetGroup",
+      copy_of: 14_425,
+      id: group,
+      with: [#("data0", Integer(creature))],
+    )
+  let edited =
+    list.fold(edits, planted, fn(rows, edit) {
+      use rows <- result.try(rows)
+      fixture_tables.change(rows:, table: "QuestObjective", id: edit.0, with: [
+        #(edit.1, Integer(edit.2)),
+      ])
+    })
+  case edited {
+    Ok(rows) -> fixture_tables.on_rows(rows:, reaching: [], body:)
+    Error(refusal) -> panic as fixture_tables.describe(refusal)
+  }
 }
 
 /// A log of the quest, accepted, with these objectives (by index) done: each at its count

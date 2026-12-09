@@ -1328,6 +1328,7 @@ fn advance_event(
       unit_id:,
       creature_id:,
       spawn_id:,
+      checklist_index: _,
       alive_at_press:,
       by_item:,
     ) ->

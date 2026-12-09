@@ -51,6 +51,11 @@ pub type Kind {
   /// Type 10 or 13: a checklist whose progress comes only from the server
   /// (`QuestObjective.type.10`, `0x1405517a0`); its data is not read.
   ServerChecklist
+  /// Type 10 whose data names a TargetGroup: a checklist of the units of the group, one
+  /// bit for each. The client offers an interact with such a unit
+  /// (`QuestObjective.type.10`) and says nothing of the world event that counts it, so
+  /// the server's own guess is a use or a kill of the unit.
+  ServerGroupChecklist(target_group_id: TargetGroupId)
   /// Type 11: cast a spell a number of times (`QuestObjective.type.11`); the data is a
   /// Spell4 id, or 0 or an id with no row in a few rows.
   CastSpell(spell4_id: Spell4Id)
@@ -166,6 +171,7 @@ pub fn used_creature(kind: Kind) -> Result(Creature2Id, Nil) {
     | Scripted
     | KillGroup(_)
     | ServerChecklist
+    | ServerGroupChecklist(_)
     | CastSpell(_)
     | ChecklistUse(_)
     | KillByCluster(_)
@@ -195,6 +201,7 @@ pub fn visited_zone(kind: Kind) -> Result(WorldZoneId, Nil) {
     | Scripted
     | KillGroup(_)
     | ServerChecklist
+    | ServerGroupChecklist(_)
     | CastSpell(_)
     | UseCreature(_)
     | ChecklistUse(_)
@@ -224,6 +231,7 @@ pub fn cast_spell(kind: Kind) -> Result(Spell4Id, Nil) {
     | Scripted
     | KillGroup(_)
     | ServerChecklist
+    | ServerGroupChecklist(_)
     | UseCreature(_)
     | ChecklistUse(_)
     | KillByCluster(_)
@@ -254,6 +262,7 @@ pub fn used_group(kind: Kind) -> Result(TargetGroupId, Nil) {
     | Scripted
     | KillGroup(_)
     | ServerChecklist
+    | ServerGroupChecklist(_)
     | CastSpell(_)
     | UseCreature(_)
     | ChecklistUse(_)
@@ -284,6 +293,7 @@ pub fn used_checklist_group(kind: Kind) -> Result(TargetGroupId, Nil) {
     | Scripted
     | KillGroup(_)
     | ServerChecklist
+    | ServerGroupChecklist(_)
     | CastSpell(_)
     | UseCreature(_)
     | KillByCluster(_)
@@ -314,6 +324,7 @@ pub fn placed_target(kind: Kind) -> Result(PlacedTarget, Nil) {
     | CollectItem(_)
     | Scripted
     | ServerChecklist
+    | ServerGroupChecklist(_)
     | CastSpell(_)
     | UseCreature(_)
     | ChecklistUse(_)
@@ -343,6 +354,7 @@ pub fn talked_creature(kind: Kind) -> Result(Creature2Id, Nil) {
     | Scripted
     | KillGroup(_)
     | ServerChecklist
+    | ServerGroupChecklist(_)
     | CastSpell(_)
     | UseCreature(_)
     | ChecklistUse(_)
@@ -374,6 +386,7 @@ pub fn talked_checklist_group(kind: Kind) -> Result(TargetGroupId, Nil) {
     | Scripted
     | KillGroup(_)
     | ServerChecklist
+    | ServerGroupChecklist(_)
     | CastSpell(_)
     | UseCreature(_)
     | ChecklistUse(_)
@@ -402,6 +415,7 @@ pub fn collected_item(kind: Kind) -> Result(Item2Id, Nil) {
     | Scripted
     | KillGroup(_)
     | ServerChecklist
+    | ServerGroupChecklist(_)
     | CastSpell(_)
     | UseCreature(_)
     | ChecklistUse(_)
@@ -445,6 +459,7 @@ pub fn output_schematic(
     | Scripted
     | KillGroup(_)
     | ServerChecklist
+    | ServerGroupChecklist(_)
     | CastSpell(_)
     | UseCreature(_)
     | ChecklistUse(_)
@@ -473,6 +488,7 @@ pub fn finished_quest(kind: Kind) -> Result(Quest2Id, Nil) {
     | Scripted
     | KillGroup(_)
     | ServerChecklist
+    | ServerGroupChecklist(_)
     | CastSpell(_)
     | UseCreature(_)
     | ChecklistUse(_)
@@ -503,6 +519,7 @@ pub fn is_linked_use(kind: Kind) -> Bool {
     | CollectItem(_)
     | KillGroup(_)
     | ServerChecklist
+    | ServerGroupChecklist(_)
     | CastSpell(_)
     | UseCreature(_)
     | ChecklistUse(_)
@@ -533,6 +550,7 @@ pub fn kills_by_cluster(kind: Kind) -> Bool {
     | Scripted
     | KillGroup(_)
     | ServerChecklist
+    | ServerGroupChecklist(_)
     | CastSpell(_)
     | UseCreature(_)
     | ChecklistUse(_)
@@ -563,6 +581,7 @@ pub fn kills_by_difficulty(kind: Kind) -> Result(Creature2DifficultyId, Nil) {
     | Scripted
     | KillGroup(_)
     | ServerChecklist
+    | ServerGroupChecklist(_)
     | CastSpell(_)
     | UseCreature(_)
     | ChecklistUse(_)
@@ -598,6 +617,7 @@ pub fn checklist_target(kind: Kind) -> Result(ChecklistTarget, Nil) {
     | Scripted
     | KillGroup(_)
     | ServerChecklist
+    | ServerGroupChecklist(_)
     | CastSpell(_)
     | UseCreature(_)
     | KillByCluster(_)
@@ -625,6 +645,7 @@ pub fn is_kill(kind: Kind) -> Bool {
     | CollectItem(_)
     | Scripted
     | ServerChecklist
+    | ServerGroupChecklist(_)
     | CastSpell(_)
     | UseCreature(_)
     | ChecklistUse(_)
@@ -654,6 +675,7 @@ pub fn is_virtual_item(kind: Kind) -> Bool {
     | Scripted
     | KillGroup(_)
     | ServerChecklist
+    | ServerGroupChecklist(_)
     | CastSpell(_)
     | UseCreature(_)
     | ChecklistUse(_)
@@ -694,6 +716,7 @@ pub fn is_checklist(
     | CollectItem(_)
     | Scripted
     | KillGroup(_)
+    | ServerGroupChecklist(_)
     | CastSpell(_)
     | UseCreature(_)
     | KillByCluster(_)
@@ -739,6 +762,7 @@ pub fn is_counted(type_number type_number: Int) -> Bool {
     | KillByDifficulty(_) -> True
     Unconditional
     | ServerChecklist
+    | ServerGroupChecklist(_)
     | KillByCluster(_)
     | Placeholder
     | Unread(_) -> False

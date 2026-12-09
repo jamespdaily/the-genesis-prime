@@ -36,6 +36,7 @@ import genesis_prime/shared/creature/creature_kind
 import genesis_prime/shared/creature/creature_quest
 import genesis_prime/shared/player/top_zone
 import genesis_prime/shared/quest/objective_link
+import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/quest/quest_row
 import genesis_prime/shared/spell/activate
 import genesis_prime/shared/spell/spell_plan
@@ -1927,7 +1928,7 @@ pub fn an_unlinked_type_32_slot_in_the_counted_set_plans_a_kill_and_the_others_s
   })
 }
 
-/// A type 14 objective of a quest of the client's tables: the quest, the slot it holds the
+/// A checklist objective of a quest of the client's tables: the quest, the slot it holds the
 /// objective at, the quest's slot count, and the objective.
 type Checklist {
   Checklist(
@@ -1938,9 +1939,12 @@ type Checklist {
   )
 }
 
-/// Each type 14 objective that a quest of the tables holds, once for each slot that holds
-/// it, in quest then slot order.
-fn type_14_slots(tables tables: table_store.Tables) -> List(Checklist) {
+/// Each objective of a quest of the tables whose kind `keep` accepts, once for each slot that
+/// holds it, in quest then slot order.
+fn checklist_slots(
+  tables tables: table_store.Tables,
+  keep keep: fn(objective_kind.Kind) -> Bool,
+) -> List(Checklist) {
   quest2.all(tables)
   |> list.flat_map(fn(row) {
     let quest_id = { quest2.id(row) }.value
@@ -1957,9 +1961,24 @@ fn type_14_slots(tables tables: table_store.Tables) -> List(Checklist) {
       Error(..) -> []
     }
   })
-  |> list.filter(fn(found) {
-    case found.objective.kind {
+  |> list.filter(fn(found) { keep(found.objective.kind) })
+}
+
+/// Each type 14 objective that a quest of the tables holds.
+fn type_14_slots(tables tables: table_store.Tables) -> List(Checklist) {
+  checklist_slots(tables:, keep: fn(kind) {
+    case kind {
       objective_kind.ChecklistUse(..) -> True
+      _ -> False
+    }
+  })
+}
+
+/// Each type 10 objective that names a TargetGroup and that a quest of the tables holds.
+fn type_10_group_slots(tables tables: table_store.Tables) -> List(Checklist) {
+  checklist_slots(tables:, keep: fn(kind) {
+    case kind {
+      objective_kind.ServerGroupChecklist(..) -> True
       _ -> False
     }
   })
@@ -1978,10 +1997,26 @@ type Worked {
   Other
 }
 
+/// Whether the server's check of the column's prerequisite fails for a player under no cast
+/// and holding no state (`prerequisite.bare_subject`), the check `activate.pick` makes of a
+/// column.
+fn fails_for_no_cast(
+  tables tables: table_store.Tables,
+  column column: activate.Column,
+) -> Bool {
+  column.prerequisite_id != 0
+  && activate.checker(
+    activations: activate.activations(tables:),
+    subject: prerequisite.bare_subject(),
+  )(column.prerequisite_id)
+  == prerequisite.Fails
+}
+
 /// What the client's rows make of the objective, worked out from its group's creatures and
 /// their activate columns (`activate.creature_of`) without the planner: a visit when the
 /// server's own predicate says so, else a press of each listed creature whose first column
-/// with a spell has no prerequisite, else a stop naming why none does.
+/// with a spell that the check of its prerequisite does not fail for a player under no cast
+/// has no prerequisite, else a stop naming why none does.
 fn worked_out(
   tables tables: table_store.Tables,
   objective objective: quest_row.Objective,
@@ -1989,8 +2024,9 @@ fn worked_out(
   let assert Ok(row) =
     quest_objective.get(tables:, id: QuestObjectiveId(objective.objective_id))
     as "the objective's row is in the tables"
-  let assert objective_kind.ChecklistUse(target_group_id:) = objective.kind
-    as "the objective is of type 14"
+  let assert Ok(target_group_id) =
+    objective_kind.used_checklist_group(objective.kind)
+    as "the objective is a checklist of a group's units, of type 10 or 14"
   use <- bool.guard(
     place_objective.is_place_counted(tables:, objective: row),
     Visits,
@@ -2005,7 +2041,11 @@ fn worked_out(
   let columns = fn(row) { activate.creature_of(row).columns }
   let ways =
     list.filter_map(rows, fn(found) {
-      case list.find(columns(found.1), fn(column) { column.spell4_id != 0 }) {
+      let taken =
+        list.find(columns(found.1), fn(column) {
+          column.spell4_id != 0 && !fails_for_no_cast(tables:, column:)
+        })
+      case taken {
         Ok(column) if column.prerequisite_id == 0 -> Ok(found.0)
         Ok(..) | Error(Nil) -> Error(Nil)
       }
@@ -2205,6 +2245,157 @@ pub fn a_press_the_planner_plans_for_a_checklist_is_a_use_the_server_counts_test
     })
   assert uncounted_visits == []
     as "each visit is an objective the server counts a visit for"
+}
+
+pub fn a_type_10_group_objective_is_planned_as_a_press_of_the_cannon_at_the_cast_time_of_its_ungated_column_test() -> Nil {
+  // deadline: 5 s measured: the planner over the fixture tables with one group planted
+  use <- owned_test.run(60_000)
+  // Quest 3487 slot 0 is QuestObjective 4489 (type 10, count 4) over TargetGroup 1322, the
+  // one creature Creature2 11251 (the fixture holds no row of the group, so it is planted as
+  // the client's row has it). The creature's spell4IdActivate00 is Spell4 56641, gated by
+  // Prerequisite 23269 (`prerequisiteTypeId0` 15, comparison 2, value 56662: the player is
+  // under a cast of 56662), which fails for a player under no cast; spell4IdActivate01 is
+  // Spell4 56661 with no prerequisite, castTime 4000 (`table_rows -- Creature2 11251`,
+  // `-- Prerequisite 23269`, `-- Spell4 56661`).
+  use tables <- quest_support.with_group(
+    group: 1322,
+    creature: 11_251,
+    edits: [],
+  )
+  list.each([0, 0b0011], fn(bits) {
+    let action =
+      quest_plan.next(
+        sources: quest_plan_support.sources_over(tables:),
+        log: quest_plan_support.heard(frames: quest_plan_support.holding_at(
+          quest: 3487,
+          slot: 0,
+          progress: bits,
+        )),
+      )
+    assert action == PressOneOf(3487, 0, [Way(creature: 11_251, cast_ms: 4000)])
+      as {
+        "the cannon is pressed with the bits "
+        <> int.to_string(bits)
+        <> " set, at the cast time of its second column"
+      }
+  })
+}
+
+pub fn every_type_10_objective_that_names_a_group_is_a_press_or_a_named_stop_test() -> Nil {
+  use <- owned_test.run(600_000)
+  use <- unitest.guard(client_tables.present())
+  // Over the client's whole tables, each type 10 objective whose data is not 0 that a quest
+  // holds (15 objectives of 14 quests: 4489, 6989, 7038, 9820, 10392, 15858, 16257, 16300,
+  // 16337, 16438, 16476, 17898, 18020, 18021 and 19132, from `table_rows -- QuestObjective
+  // type=10`) is planned as the rows say (`worked_out`). The server counts no visit for
+  // one, so none is a visit. A difference lists its quest, slot and both plans.
+  let tables = client_tables.shared()
+  let slots = type_10_group_slots(tables:)
+  assert list.length(slots) == 15
+    as "the tables hold 15 type 10 objectives with a group in a quest"
+  let planned =
+    list.map(slots, fn(found) { #(found, planned_as(tables:, found:)) })
+  let differing =
+    list.filter_map(planned, fn(pair) {
+      let expected = worked_out(tables:, objective: { pair.0 }.objective)
+      case pair.1 == expected {
+        True -> Error(Nil)
+        False -> Ok(#({ pair.0 }.quest_id, { pair.0 }.slot, pair.1, expected))
+      }
+    })
+  assert differing == []
+    as {
+      "the objectives planned other than the rows say, as quest, slot, planned and expected: "
+      <> string.inspect(differing)
+    }
+  assert list.all(planned, fn(pair) { pair.1 != Visits && pair.1 != Other })
+    as "a type 10 objective is a press or a named stop, never a visit"
+  let cannon = list.find(planned, fn(pair) { { pair.0 }.quest_id == 3487 })
+  assert cannon |> result.map(fn(pair) { pair.1 }) == Ok(Presses([11_251]))
+    as "quest 3487's objective is a press of Creature2 11251"
+}
+
+pub fn the_bot_takes_the_column_the_server_picks_for_a_player_holding_no_cast_and_counts_each_press_it_cannot_judge_test() -> Nil {
+  use <- owned_test.run(600_000)
+  use <- unitest.guard(client_tables.present())
+  // Over every Creature2 that a plan of the client's whole tables presses (a `Press`, or a
+  // way of a `PressOneOf`, of any slot's first action), the spell of the bot's column is the
+  // one `activate.pick` gives for the same subject (a player under no cast, holding no
+  // state), unless the pick is `Unread`: a column's prerequisite the check cannot judge,
+  // which the bot takes as it takes a column whose check passes. Those creatures are counted.
+  let tables = client_tables.shared()
+  let sources = quest_plan_support.sources_over(tables:)
+  let activations = activate.activations(tables:)
+  let check =
+    activate.checker(activations:, subject: prerequisite.bare_subject())
+  let pick_of = fn(creature: Int) {
+    let assert Ok(row) = creature2.get(tables:, id: Creature2Id(creature))
+      as "a creature a plan presses is a row of the tables"
+    activate.pick(
+      creature: activate.creature_of(row:),
+      default_spell: activations.default_spell,
+      check:,
+    )
+  }
+  assert quest_plan.first_column_of(tables:, creature: 11_251)
+    |> result.map(fn(found) { { found.1 }.spell4_id })
+    == Ok(56_661)
+    as "the cannon's column is its second: the first is gated by a prerequisite that fails for a player under no cast"
+  assert pick_of(11_251) == activate.Picked(spell4_id: 56_661)
+  let pressed =
+    quest2.all(tables)
+    |> list.flat_map(fn(row) {
+      let quest_id = { quest2.id(row) }.value
+      case quest_row.quest_of(tables:, id: quest_id) {
+        Ok(quest) ->
+          list.index_map(quest.objectives, fn(objective, slot) {
+            quest_plan.slot_action(
+              sources:,
+              quest_id:,
+              slot:,
+              objective:,
+              stored: 0,
+            )
+          })
+        Error(..) -> []
+      }
+    })
+    |> list.flat_map(fn(action) {
+      case action {
+        Press(creature:, ..) -> [creature]
+        PressOneOf(ways:, ..) -> list.map(ways, fn(way) { way.creature })
+        _ -> []
+      }
+    })
+    |> list.unique
+  assert list.contains(pressed, 11_251)
+    as "the cannon is among the creatures the plans press"
+  let differing =
+    list.filter_map(pressed, fn(creature) {
+      let column =
+        quest_plan.first_column_of(tables:, creature:)
+        |> result.map(fn(found) { { found.1 }.spell4_id })
+      case pick_of(creature), column {
+        activate.Unread(..), _ -> Error(Nil)
+        activate.Picked(spell4_id:), Ok(taken) if spell4_id == taken ->
+          Error(Nil)
+        picked, _ -> Ok(#(creature, picked, column))
+      }
+    })
+  assert differing == []
+    as {
+      "the creatures whose bot column is not the pick, as creature, pick and column: "
+      <> string.inspect(differing)
+    }
+  let unread =
+    list.filter(pressed, fn(creature) {
+      case pick_of(creature) {
+        activate.Unread(..) -> True
+        _ -> False
+      }
+    })
+  assert list.length(unread) == -1
+    as { "the creatures whose pick is Unread: " <> string.inspect(unread) }
 }
 
 // The quests the bot takes by who stands to receive them. The client gives a unit the turn-in

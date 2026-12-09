@@ -15,21 +15,32 @@
 ////   type 94 condition (comparison 2) on quest 7153's objective 0: the spell is picked
 ////   while the unit's checklist bit is clear, and the default spell 8 once it is set.
 
+import character/world_entry_support
 import connection/intent_support
+import genesis_prime/character/message as character_message
+import genesis_prime/data/message/cast_activate.{CastActivate}
+import genesis_prime/data/message/cast_result
 import genesis_prime/data/message/client_activate_unit.{ClientActivateUnit}
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{Creature2Id}
-import genesis_prime/platform/step/step.{LogWarning}
+import genesis_prime/data/world/spawn_id.{SpawnId}
+import genesis_prime/platform/step/step.{LogWarning, Now}
+import genesis_prime/root/server
 import genesis_prime/shared/quest/objective_link
 import genesis_prime/shared/quest/quest_view.{type QuestView}
 import genesis_prime/shared/spell/activate
+import genesis_prime/shared/unit/unit_news.{CastStarted}
 import genesis_prime/unit/cast/cast
 import genesis_prime/unit/cast/press as cast_press
 import genesis_prime/unit/cast/state.{type Effect} as cast_state
+import genesis_prime/unit/out as unit_out
+import genesis_prime/unit/spell/casting
 import gleam/dict
-import gleam/option.{None}
+import gleam/list
+import gleam/option.{None, Some}
 import gleam/string
 import support/fixture_tables
+import support/game_connection_support
 import support/place_support
 import support/quest_support
 import tools/owned_test
@@ -44,6 +55,10 @@ const a_market_terminal = 34_758
 const a_linked_creature = 10_036
 
 const market_quest = 7153
+
+const a_cannon = 11_251
+
+const clients_cast_id = 9
 
 const its_unit = 5000
 
@@ -388,4 +403,157 @@ pub fn a_use_of_a_creature_with_no_open_link_is_refused_test() -> Nil {
     |> refusal_text
   assert string.contains(text, "link")
     as "objective 4242 is done: the client offers the creature nothing, so the use is logged and counts nothing"
+}
+
+/// The right-click of the cannon (Creature2 11251) of unit 5000, which stands one unit east of
+/// the standing caster at the spawn 18042 and holds the bit `checklist_index` of a checklist
+/// objective, taken by the rule at the time.
+fn cannon_clicked(
+  state state: cast_state.State,
+  checklist_index checklist_index: Int,
+  at ms: Int,
+) -> #(cast_state.State, List(Effect)) {
+  let tables = fixture_tables.shared()
+  let assert Ok(row) = creature2.get(tables:, id: Creature2Id(a_cannon))
+    as "the fixture holds the cannon's row"
+  let target =
+    activate.Usable(
+      spawn_id: SpawnId(18_042),
+      creature_id: a_cannon,
+      creature: activate.creature_of(row:),
+      checklist_index:,
+      link: activate.NoLink,
+      body: activate.Body(
+        place: place_support.at(
+          world_id: 3460,
+          world_zone_id: 6009,
+          x: 4097.0,
+          y: 0.0,
+          z: 512.0,
+        ),
+        radius: unit_radius,
+      ),
+      alive: True,
+      in_combat: False,
+      held: [],
+      unit_states: [],
+      withheld: None,
+    )
+  let assert Ok(body) =
+    cast_activate.encode(CastActivate(
+      client_cast_id: clients_cast_id,
+      target_unit_id: its_unit,
+    ))
+    as "the message fits"
+  let assert Ok(taken) =
+    cast.activate(
+      cast: state,
+      press: intent_support.activation(body:),
+      caster: standing(),
+      activations: activate.activations(tables:),
+      target_of: fn(unit_id) {
+        case unit_id == its_unit {
+          True -> target
+          False -> activate.Unseen
+        }
+      },
+      caster_radius:,
+      now: support.at(ms:),
+    )
+    as "a right-click of a unit in range is taken"
+  taken
+}
+
+/// The activations the state holds, by cast id.
+fn activations_held(
+  state state: cast_state.State,
+) -> List(cast_state.Activating) {
+  list.filter_map(dict.values(state.casts), fn(live) {
+    case live.activation {
+      Some(activating) -> Ok(activating)
+      None -> Error(Nil)
+    }
+  })
+}
+
+pub fn a_press_of_a_cannon_of_creature_11251_picks_spell_56661_and_counts_its_use_at_the_final_go_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Creature2 11251: activate column 0 is Spell4 56641 behind Prerequisite 23269 (a type 15
+  // condition, which a player under no cast fails), column 1 is Spell4 56661 behind none
+  // (castTime 4000), and its own activateSpellCastTime is 0, so the go waits the spell's 4000.
+  let #(state, pressed) =
+    cannon_clicked(state: cast_state.new(), checklist_index: 3, at: 1000)
+  let assert [CastStarted(start: started)] = support.tells(effects: pressed)
+    as "the map is told the start once"
+  assert started.spell4_id == 56_661
+    as "the pick is column 1, Spell4 56661: column 0's prerequisite fails for a player under no cast"
+  assert support.activations(effects: pressed) == []
+    as "no use is counted at the press"
+  assert list.map(support.started_timers(effects: pressed), fn(timer) {
+      timer.1
+    })
+    == [4000]
+    as "the go waits the spell's 4000 ms"
+  let assert [activating] = activations_held(state:)
+    as "the press holds one activation"
+  assert activating.checklist_index == 3
+    && activating.unit_id == its_unit
+    && activating.creature_id == a_cannon
+    && activating.spawn_id == SpawnId(18_042)
+    as "the activation carries the unit's index and spawn, the bit its use sets"
+  // The final go raises the one use, once, at 4000 ms after the press.
+  let #(_, fired) = support.run_timers(state:, effects: pressed, from_ms: 1000)
+  let activated =
+    list.flat_map(fired, fn(step) { support.activations(effects: step.1) })
+  let assert [#(unit_id, creature_id, alive_at_press, by_item, Some(_))] =
+    activated
+    as "the final go raises one use, by the cast"
+  assert unit_id == its_unit
+    && creature_id == a_cannon
+    && alive_at_press
+    && !by_item
+    as "of the cannon, which lived at the press"
+  assert list.map(fired, fn(step) { step.0 })
+    |> list.any(fn(at_ms) { at_ms == 5000 })
+    as "at 5000 ms"
+  // A cancel before the go counts nothing.
+  let id = support.pressed_id(effects: pressed)
+  let assert Ok(#(_, cancelled)) =
+    support.cancelled(
+      state:,
+      cast_id: id,
+      reason: cast_result.SpellCancelled,
+      bit: 1,
+      at: 3000,
+    )
+    as "the client's 0x801 is taken"
+  assert support.activations(effects: cancelled) == []
+    && support.cancelled_timers(effects: cancelled) != []
+    as "a cancelled press counts no use and its go timer is cancelled"
+  // The target gone from the picture before the go counts nothing: the go's use finds no
+  // unit to credit.
+  let #(_, entered) = world_entry_support.entering(class_id: 1, level: 1)
+  let rules = server.unit_rules_of(settings: game_connection_support.settings())
+  let #(_, outs) =
+    casting.cast_effects(
+      entered:,
+      rules:,
+      now: Now(monotonic_ms: 5000, filetime: 0),
+      effects: [
+        cast_state.Activated(
+          unit_id: its_unit,
+          creature_id: a_cannon,
+          alive_at_press: True,
+          by_item: False,
+          cast_id: Some(id),
+        ),
+      ],
+    )
+  assert list.all(outs, fn(out) {
+    case out {
+      unit_out.ToCharacter(message: character_message.Event(..)) -> False
+      _ -> True
+    }
+  })
+    as "a use of a unit the picture no longer shows tells the character no event"
 }

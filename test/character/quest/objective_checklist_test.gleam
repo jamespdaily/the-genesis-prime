@@ -9,7 +9,15 @@
 ////   the data of a type 28 one a PathSoldierActivate row whose `creature2Id` is the
 ////   unit; the objective is a checklist when that row's mode is 1 or 2.
 ////
+//// - `QuestObjective.type.10`, `QuestObjectiveCountsUnit` (`0x140550c50`): a type 10 objective
+////   whose data is not 0 is a checklist the client offers an interact for; the world event
+////   the server counts for it is the server's own guess (a use or a kill of a unit of the
+////   data's TargetGroup, one bit for each spawn).
+////
 //// The client's rows in the fixture:
+//// - quest 3487: objective 0 is 4489 (type 10, data 1322, count 4). The fixture holds no
+////   TargetGroup 1322, so the tests add it as the client's row has it: a type 1 group of the
+////   one creature Creature2 11251.
 //// - quest 10520: objective 0 is 21294 (type 14, TargetGroup 14425, count 3); 14425 is
 ////   a type 1 group of Creature2 73500. Creature 73464 is in no group of a checklist.
 //// - quest 5261: objective 7647 (type 28, PathSoldierActivate 37, count 4); row 37 is
@@ -20,11 +28,12 @@ import genesis_prime/character/quest/objective.{
 }
 import genesis_prime/character/quest/quest_log
 import genesis_prime/data/table/creature2
-import genesis_prime/data/table/id.{Creature2Id, Faction2Id}
+import genesis_prime/data/table/id.{
+  Creature2DifficultyId, Creature2Id, Faction2Id,
+}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/target_group
-import genesis_prime/platform/store/store.{ActiveQuest, ActiveRow}
-import genesis_prime/shared/quest/objective_event.{Used}
+import genesis_prime/shared/quest/objective_event.{Killed, Used}
 import genesis_prime/shared/quest/quest_row
 import genesis_prime/shared/quest/quest_view
 import gleam/list
@@ -44,6 +53,14 @@ const path_quest = 5261
 const path_creature = 35_249
 
 const outsider = 73_464
+
+const cannon_quest = 3487
+
+const cannon = 11_251
+
+const cannon_group = 1322
+
+const cannon_objective = 4489
 
 /// The unit of a creature as the client's group test reads it: its Creature2 id, the
 /// Faction2 its 0x262 gave it (these tests give 0) and its row's UnitRace.
@@ -83,11 +100,7 @@ fn fresh_log() -> quest_log.QuestLog {
 
 /// The stored progress of the quest's objectives, as the log is saved.
 fn stored(log log: quest_log.QuestLog, quest_id quest_id: Int) -> List(Int) {
-  let assert [ActiveRow(active: ActiveQuest(progress:, ..), ..)] =
-    quest_log.rows(log:, now_ms: 0)
-    |> list.filter(fn(row) { row.quest_id == quest_id })
-    as "the quest is in the active list"
-  progress
+  quest_support.progress_of(log:, quest_id:)
 }
 
 /// The progress the client shows for the quest's objective 0 (`0x1406113b0`).
@@ -432,4 +445,186 @@ pub fn a_use_that_sets_a_new_type_28_bit_releases_the_unit_test() -> Nil {
     )
     == Advanced(log: first.log, effects: [])
     as "the unit whose bit is set counts nothing and releases nothing"
+}
+
+/// Runs the body on the fixture's tables with TargetGroup 1322 added as the client's row has
+/// it (a type 1 group of Creature2 11251) and with these cells of QuestObjective 4489 changed
+/// (the column and its new value).
+fn with_cannon_group(
+  edits edits: List(#(String, Int)),
+  body body: fn(table_store.Tables) -> a,
+) -> a {
+  quest_support.with_group(
+    group: cannon_group,
+    creature: cannon,
+    edits: list.map(edits, fn(edit) { #(cannon_objective, edit.0, edit.1) }),
+    body:,
+  )
+}
+
+/// The log of quest 3487 accepted with this stored progress for objective 0 (the mask).
+fn cannon_log(mask mask: Int) -> quest_log.QuestLog {
+  quest_support.log_of(rows: [
+    quest_support.accepted(quest_id: cannon_quest, progress: [mask, 0, 0]),
+  ])
+}
+
+fn killed(
+  tables tables: table_store.Tables,
+  creature creature: Int,
+  index index: Int,
+) -> objective_event.Event {
+  Killed(
+    target: unit_of(tables:, creature:),
+    checklist_index: index,
+    difficulty: Creature2DifficultyId(0),
+    hostile: True,
+  )
+}
+
+fn advanced(
+  tables tables: table_store.Tables,
+  log log: quest_log.QuestLog,
+  event event: objective_event.Event,
+) -> objective.Advanced {
+  objective.advance(
+    reused: set.new(),
+    log:,
+    tables:,
+    event:,
+    now_ms: 0,
+    scripts: objective.no_rows(),
+  )
+}
+
+pub fn a_use_of_a_unit_of_the_group_sets_its_bit_and_four_bits_finish_objective_4489_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use tables <- with_cannon_group([])
+  let assert Ok(quest) = quest_row.quest_of(tables:, id: cannon_quest)
+    as "the fixture holds the quest"
+  let step = fn(log: quest_log.QuestLog, index: Int, mask: Int) {
+    let counted =
+      advanced(tables:, log:, event: used(tables:, creature: cannon, index:))
+    assert counted.effects
+      == [
+        SendProgress(quest_id: cannon_quest, objective_index: 0, progress: mask),
+        ReleaseUnit(unit_id: index),
+      ]
+      as "a use of a unit of TargetGroup 1322 sets the bit of its index; 0x361 carries the whole mask (0x140611680)"
+    assert stored(log: counted.log, quest_id: cannon_quest) == [mask, 0, 0]
+      as "the stored progress of objective 0 is the mask"
+    counted.log
+  }
+  let one = step(cannon_log(mask: 0), 0, 1)
+  let two = step(one, 1, 3)
+  let three = step(two, 2, 7)
+  assert !quest_view.objective_done(
+    view: quest_log.view(log: three),
+    quest:,
+    index: 0,
+  )
+    as "three bits of a count of 4 leave the objective open (0x1406115a0)"
+  assert shown(log: three, tables:, quest_id: cannon_quest) == 3
+    as "the client shows the three bits set (0x1406113b0)"
+  let four = step(three, 3, 15)
+  assert quest_view.objective_done(
+    view: quest_log.view(log: four),
+    quest:,
+    index: 0,
+  )
+    as "the fourth bit reaches the count of 4 (0x1406115a0)"
+  assert shown(log: four, tables:, quest_id: cannon_quest) == 4
+}
+
+pub fn a_kill_of_a_unit_of_the_group_sets_the_bit_of_its_index_and_a_use_and_a_kill_of_one_unit_count_once_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use tables <- with_cannon_group([])
+  let killed_at = fn(index) { killed(tables:, creature: cannon, index:) }
+  let used_at = fn(index) { used(tables:, creature: cannon, index:) }
+  let kill = advanced(tables:, log: cannon_log(mask: 0), event: killed_at(2))
+  assert kill.effects
+    == [SendProgress(quest_id: cannon_quest, objective_index: 0, progress: 4)]
+    as "a kill of a unit of the group sets the bit of the index the kill carries, and releases no unit (marked guess)"
+  assert stored(log: kill.log, quest_id: cannon_quest) == [4, 0, 0]
+  assert shown(log: kill.log, tables:, quest_id: cannon_quest) == 1
+  assert advanced(tables:, log: kill.log, event: used_at(2))
+    == Advanced(log: kill.log, effects: [])
+    as "a use of the unit a kill counted counts nothing: one bit for one unit (marked guess)"
+  let used = advanced(tables:, log: kill.log, event: used_at(1))
+  assert advanced(tables:, log: used.log, event: killed_at(1))
+    == Advanced(log: used.log, effects: [])
+    as "a kill of the unit a use counted counts nothing"
+  assert advanced(tables:, log: used.log, event: killed_at(2))
+    == Advanced(log: used.log, effects: [])
+    as "nor does a second kill at a set bit"
+  let both = advanced(tables:, log: used.log, event: killed_at(3))
+  assert stored(log: both.log, quest_id: cannon_quest) == [14, 0, 0]
+    as "the bits of indexes 1, 2 and 3: a use and a kill of one unit set one bit between them"
+}
+
+pub fn a_type_10_group_objective_counts_nothing_for_a_stranger_a_counted_bit_or_an_unplaced_unit_and_the_data_0_and_type_13_rows_count_no_unit_test() -> Nil {
+  use <- owned_test.run(120_000)
+  let counts_nothing = fn(
+    edits: List(#(String, Int)),
+    creature: Int,
+    index: Int,
+    mask: Int,
+    row: String,
+  ) {
+    use tables <- with_cannon_group(edits)
+    let log = cannon_log(mask:)
+    assert advanced(tables:, log:, event: used(tables:, creature:, index:))
+      == Advanced(log:, effects: [])
+      as { row <> ", by a use" }
+    assert advanced(tables:, log:, event: killed(tables:, creature:, index:))
+      == Advanced(log:, effects: [])
+      as { row <> ", by a kill" }
+  }
+  let control = {
+    use tables <- with_cannon_group([])
+    let log = cannon_log(mask: 0)
+    let by_use =
+      advanced(tables:, log:, event: used(tables:, creature: cannon, index: 0))
+    let by_kill =
+      advanced(
+        tables:,
+        log:,
+        event: killed(tables:, creature: cannon, index: 0),
+      )
+    #(by_use.effects, by_kill.effects)
+  }
+  let first =
+    SendProgress(quest_id: cannon_quest, objective_index: 0, progress: 1)
+  assert control == #([first, ReleaseUnit(unit_id: 0)], [first])
+    as "control: the objective as the client has it counts a unit of the group at index 0, by a use and by a kill"
+  counts_nothing([], outsider, 1, 0, "a unit outside TargetGroup 1322")
+  counts_nothing([], cannon, 2, 4, "a unit whose bit is set")
+  counts_nothing([], cannon, -1, 0, "a unit with no place in the picture")
+  counts_nothing([#("data", 0)], cannon, 0, 0, "a type 10 row with data 0")
+  counts_nothing(
+    [#("data", 18_876)],
+    cannon,
+    0,
+    0,
+    "a type 10 row whose data names no TargetGroup row",
+  )
+  counts_nothing([#("type", 13)], cannon, 0, 0, "a type 13 row")
+}
+
+pub fn a_kill_of_a_unit_whose_bit_is_set_is_counted_already_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use tables <- with_cannon_group([])
+  let quest = quest_view.quest_of(tables:, quest_id: cannon_quest)
+  let view = quest_log.view(log: cannon_log(mask: 4))
+  let counted_already = fn(index) {
+    objective.counted_already(
+      view:,
+      quest:,
+      index: 0,
+      event: killed(tables:, creature: cannon, index:),
+    )
+  }
+  assert counted_already(2)
+    as "bit 2 is set in objective 0's mask: a kill at index 2 is counted already"
+  assert !counted_already(1) as "bit 1 is clear: a kill at index 1 is not"
 }

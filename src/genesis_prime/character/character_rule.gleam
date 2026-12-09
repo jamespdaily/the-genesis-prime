@@ -1757,6 +1757,7 @@ fn event_taken(
       let event =
         objective_event.Killed(
           target: killed_unit(rules:, credit:, row:),
+          checklist_index: -1,
           difficulty: creature2.creature2_difficulty_id(row),
           hostile: killed_hostile(state:, rules:, credit:),
         )

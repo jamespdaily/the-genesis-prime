@@ -451,3 +451,37 @@ pub fn the_flares_and_huts_of_the_measure_worlds_hold_distinct_indexes_for_their
     },
   )
 }
+
+pub fn the_four_cannons_of_creature_11251_hold_distinct_checklist_indexes_for_objective_4489_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Objective 4489 (quest 3487 slot 0) is a type 10 checklist of TargetGroup 1322, which is
+  // Creature2 11251, count 4. The measure's world data holds four spawns of the creature; a
+  // count of 4 needs four bits apart (0x140611680), and the world database's index is
+  // dropped at import and worked out from the tables here. The fixture holds no TargetGroup
+  // 1322, so the test adds the client's row.
+  use tables <- quest_support.with_group(
+    group: 1322,
+    creature: 11_251,
+    edits: [],
+  )
+  let numbers = measure_spawns_of(creature: 11_251)
+  assert numbers == [18_039, 18_040, 18_041, 18_042]
+    as "the measure's world data holds the four cannons"
+  let spawns = spawns_of(tables:, creature: 11_251, numbers:)
+  let indexes = checklist_index.assign(tables:, candidates: spawns)
+  assert indexes_of(indexes:, numbers:) == [0, 1, 2, 3]
+    as "each cannon takes the lowest index no other target of objective 4489 holds, in spawn order"
+  assert quest_support.objective_at(tables:, quest_id: 3487, index: 0).count
+    == 4
+    as "the count of objective 4489 is the four bits"
+  let found =
+    checklist_index.checklists(tables:, candidates: spawns)
+    |> list.filter(fn(checklist) { checklist.objective_id == 4489 })
+  assert list.map(found, fn(checklist) {
+      list.sort(checklist.targets, fn(a, b) {
+        int.compare(spawn_number(a), spawn_number(b))
+      })
+    })
+    == [[SpawnId(18_039), SpawnId(18_040), SpawnId(18_041), SpawnId(18_042)]]
+    as "objective 4489 is a checklist whose targets are the four cannons"
+}

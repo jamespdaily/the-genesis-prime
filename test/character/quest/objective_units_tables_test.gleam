@@ -155,6 +155,7 @@ fn expected(
     | objective_kind.ChecklistActivate(_)
     | objective_kind.ChecklistTalk(_)
     | objective_kind.ServerChecklist
+    | objective_kind.ServerGroupChecklist(_)
     | objective_kind.TalkTo(_)
     | objective_kind.KillCreature(_)
     | objective_kind.KillGroup(_)
@@ -311,6 +312,7 @@ pub fn every_creature_an_objective_lists_is_counted_by_its_use_test() -> Nil {
         | objective_kind.ChecklistActivate(_)
         | objective_kind.ChecklistTalk(_)
         | objective_kind.ServerChecklist
+        | objective_kind.ServerGroupChecklist(_)
         | objective_kind.TalkTo(_)
         | objective_kind.KillCreature(_)
         | objective_kind.KillGroup(_)

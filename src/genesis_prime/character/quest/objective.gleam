@@ -283,7 +283,7 @@ fn counted_by(
 /// bit is set in a checklist objective's mask (`0x140611680`: the client marks the unit
 /// only then), or the objective has counted this unit of the map run
 /// (`quest_view.is_used`; an objective in `reused` keeps no such record).
-fn counted_already(
+pub fn counted_already(
   view view: QuestView,
   quest quest: quest_row.Quest,
   index index: Int,
@@ -562,7 +562,7 @@ pub fn counts(
           None -> False
         }
       }
-    Killed(target:, difficulty:, hostile:) -> {
+    Killed(target:, difficulty:, hostile:, ..) -> {
       let by_data = case objective_kind.placed_target(objective.kind) {
         Ok(objective_kind.OneCreature(creature2_id:)) ->
           creature2_id == target.creature_id

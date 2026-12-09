@@ -1956,6 +1956,7 @@ fn activation_checked(
       unit_id:,
       creature_id:,
       spawn_id:,
+      checklist_index: 0,
       alive_at_press:,
       by_item:,
       effects:,
@@ -6479,6 +6480,7 @@ fn activation_counted_with(activating activating: Activating) -> AdvanceWith {
     unit_id: activating.unit_id,
     creature_id: activating.creature_id,
     spawn_id: activating.spawn_id,
+    checklist_index: activating.checklist_index,
     alive_at_press: activating.alive_at_press,
     by_item: activating.by_item,
   )

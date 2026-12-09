@@ -143,6 +143,7 @@ fn serving(
             tables:,
             event: objective_event.Killed(
               target: unit,
+              checklist_index: -1,
               difficulty: creature2.creature2_difficulty_id(row),
               hostile: False,
             ),
