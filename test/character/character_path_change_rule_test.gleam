@@ -237,7 +237,6 @@ pub fn a_path_change_sends_the_frames_the_decision_calls_for_and_asks_the_store_
   a_paid_change_asks_then_writes_the_frames_in_order()
   a_free_change_asks_with_no_fee_and_writes_no_total()
   an_unsaved_change_ends_the_connection_with_the_state_kept()
-  an_answer_that_does_not_fit_the_change_ends_the_connection_with_the_state_kept()
   two_requests_are_each_decided_on_their_own()
 }
 
@@ -399,52 +398,27 @@ fn a_free_change_asks_with_no_fee_and_writes_no_total() -> Nil {
   })
 }
 
-/// A store answer that saved nothing, or a refusal of the database, ends the connection with
-/// the path, the time and the tokens kept.
+/// A store answer that saved nothing, a refusal of the database, or an answer of the other kind
+/// than the change asked for ends the connection with the path, the time and the tokens kept and
+/// tells the unit nothing. A free change (fee 0) saves its items only, and a paid change saves the
+/// account's currency as well (`CurrencySet`), so the answer of one is not the answer of the other.
 fn an_unsaved_change_ends_the_connection_with_the_state_kept() -> Nil {
+  let entry = support.entry_time()
+  let paid_at = Some(entry - 1_000_000)
   list.each(
     [
       #(
+        None,
+        False,
         store.ItemsNotSaved,
         "the held state or the login was not the saved one",
       ),
       #(
+        None,
+        False,
         store.SaveRefused(constraint: "c"),
         "a check of the database refused the value",
       ),
-    ],
-    fn(row) {
-      let #(answer, why) = row
-      let #(state, rules) =
-        holding(path: 3, mask: 0b1101, tokens: Some(100), changed_at: None)
-      let #(asking, _) =
-        requested(
-          state:,
-          rules:,
-          seq: 1,
-          path: 2,
-          pays: False,
-          in_combat: False,
-        )
-      let #(after, outs) =
-        unlock_support.answered(state: asking, rules:, answer:)
-      assert driver.ends(outs:) as { why <> ": the connection ends" }
-      assert unlock_support.settled(outs:) == []
-        as { why <> ": no frame settles the intent" }
-      assert driver.link_frames(outs:) == []
-        as { why <> ": nothing is written" }
-      assert_unchanged(after:, before: state, why:)
-    },
-  )
-}
-
-/// A store answer of the other kind than the change asked for ends the connection with the state
-/// kept: a free change (fee 0) saves its items only, and a paid change saves the account's
-/// currency as well (`CurrencySet`), so the answer of one is not the answer of the other.
-fn an_answer_that_does_not_fit_the_change_ends_the_connection_with_the_state_kept() -> Nil {
-  let entry = support.entry_time()
-  list.each(
-    [
       #(
         None,
         False,
@@ -452,7 +426,7 @@ fn an_answer_that_does_not_fit_the_change_ends_the_connection_with_the_state_kep
         "a free change, answered with a total",
       ),
       #(
-        Some(entry - 1_000_000),
+        paid_at,
         True,
         store.ItemsSaved,
         "a paid change, answered with items only",
@@ -462,15 +436,15 @@ fn an_answer_that_does_not_fit_the_change_ends_the_connection_with_the_state_kep
       let #(changed_at, pays, answer, why) = row
       let #(state, rules) =
         holding(path: 3, mask: 0b1101, tokens: Some(100), changed_at:)
-      let #(asking, outs) =
+      let #(asking, _) =
         requested(state:, rules:, seq: 1, path: 2, pays:, in_combat: False)
-      assert unlock_support.asked(outs:) != []
-        as { why <> ": the store is asked" }
       let #(after, outs) =
         unlock_support.answered(state: asking, rules:, answer:)
       assert driver.ends(outs:) as { why <> ": the connection ends" }
       assert unlock_support.settled(outs:) == []
         as { why <> ": no frame settles the intent" }
+      assert driver.link_frames(outs:) == []
+        as { why <> ": nothing is written" }
       assert unlock_support.copies_sent(outs:) == []
         as { why <> ": the unit is told nothing" }
       assert_unchanged(after:, before: state, why:)
