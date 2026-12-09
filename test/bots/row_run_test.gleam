@@ -24,6 +24,7 @@ import bots/socket_failure.{Closed, ConnectFailed, Refused, SendFailed, Silent}
 import bots/tutorial_bot
 import genesis_prime/platform/socket/frame.{type Frame}
 import gleam/erlang/process.{type Pid, type Subject}
+import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/string
@@ -300,14 +301,15 @@ pub fn the_receive_is_asked_for_the_time_left_and_for_zero_at_and_after_the_dead
   })
 }
 
-/// Runs the Exile Warrior's row to an ending with no file, with an older file of its key in
-/// place, and gives its words. The hooks wait for the worker's own messages and run `first`
-/// before the first receive; they are made after the mailbox is counted, since they send a
-/// message to this process that the run takes.
+/// Runs the Exile Warrior's row, with the time limit `limit_ms`, to an ending with no file,
+/// with an older file of its key in place, and gives its words. The hooks wait for the
+/// worker's own messages and run `first` before the first receive; they are made after the
+/// mailbox is counted, since they send a message to this process that the run takes.
 fn no_file_words(
   folder folder: String,
   work work: Work,
   first first: fn() -> Nil,
+  limit_ms limit_ms: Int,
 ) -> String {
   let path = folder <> key_file
   let assert Ok(Nil) = simplifile.create_directory_all(folder <> "/rows")
@@ -318,7 +320,7 @@ fn no_file_words(
       folder:,
       work:,
       hooks: row_support.waiting_hooks(first:),
-      limit_ms: 600_000,
+      limit_ms:,
     )
   assert simplifile.is_file(path) == Ok(False)
     as "the older file of the key is gone"
@@ -335,9 +337,12 @@ pub fn a_worker_that_crashes_exits_normal_without_a_report_or_is_killed_from_out
   recording_support.in_folder(fn(folder) {
     let ended_with = "the row worker ended with "
     let panicked =
-      no_file_words(folder:, work: fn(_) { panic as "planted bug" }, first: fn() {
-        Nil
-      })
+      no_file_words(
+        folder:,
+        work: fn(_) { panic as "planted bug" },
+        first: fn() { Nil },
+        limit_ms: 600_000,
+      )
     assert string.starts_with(panicked, ended_with)
       && string.contains(panicked, "planted bug")
       as panicked
@@ -350,6 +355,7 @@ pub fn a_worker_that_crashes_exits_normal_without_a_report_or_is_killed_from_out
           wait_for_ever()
         },
         first: fn() { Nil },
+        limit_ms: 600_000,
       )
     assert normal == ended_with <> "normal and sent no report"
 
@@ -362,6 +368,7 @@ pub fn a_worker_that_crashes_exits_normal_without_a_report_or_is_killed_from_out
           wait_for_ever()
         },
         first: fn() { process.kill(process.receive_forever(pids)) },
+        limit_ms: 600_000,
       )
     assert killed == ended_with <> "killed and sent no report"
 
@@ -451,10 +458,46 @@ pub fn a_typed_socket_failure_is_the_rows_ending_and_a_bug_in_the_bot_keeps_its_
     ]
     list.each(bugs, fn(bug) {
       let #(reason, play) = bug
-      let words = no_file_words(folder:, work: play, first: fn() { Nil })
+      let words =
+        no_file_words(
+          folder:,
+          work: play,
+          first: fn() { Nil },
+          limit_ms: 600_000,
+        )
       assert string.starts_with(words, "the row worker ended with ")
         && string.contains(words, reason)
         as words
+    })
+  })
+}
+
+pub fn a_row_limit_of_zero_or_less_is_refused_before_a_worker_starts_test() -> Nil {
+  use <- owned_test.run(30_000)
+  recording_support.in_folder(fn(folder) {
+    let frames = row_support.route_frames(faction_id: bot_measure.exile_faction)
+    list.each([0, -1], fn(limit_ms) {
+      let calls = process.new_subject()
+      let words =
+        no_file_words(
+          folder:,
+          work: fn(_) {
+            process.send(calls, Nil)
+            Ok(row_support.played(frames:, stopped: None, aside: []))
+          },
+          first: fn() { Nil },
+          limit_ms:,
+        )
+      assert string.contains(words, "limit")
+        && string.contains(words, int.to_string(limit_ms) <> " ms")
+        && string.contains(words, "above 0")
+        as words
+      assert already_there.drained(
+          from: calls,
+          because: "the work sent each call to this process, and no worker is alive",
+        )
+        == []
+        as "no worker ran the work"
     })
   })
 }

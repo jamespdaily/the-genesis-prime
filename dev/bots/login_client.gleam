@@ -201,6 +201,16 @@ pub fn child(reply reply: Reply, name name: String) -> String {
   text
 }
 
+/// The reply when the server accepted the request, and else raises
+/// `socket_failure.Refused`. Not yet written: it gives the reply whatever its status.
+pub fn accepted(
+  reply reply: Reply,
+  request _request: String,
+  replies_read _replies_read: Int,
+) -> Reply {
+  reply
+}
+
 /// Starts an STS connection with the one-way Connect the library sends first,
 /// whose reads wait without a limit of their own.
 pub fn sts_connect(ports: Ports) -> StsClient {

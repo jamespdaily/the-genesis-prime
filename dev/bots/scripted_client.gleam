@@ -111,10 +111,10 @@ pub fn reconnect_read(name name: String) -> BitArray {
   <<login_start:bits, connect:bits>>
 }
 
-/// A reply the library reads: its status, the sequence it answers and its
-/// root element.
+/// A reply the library reads: its status, the sequence it answers, its root element and, for
+/// an error reply, the code of its Error element.
 pub type Reply {
-  Reply(status: Int, sequence: Int, root: Element)
+  Reply(status: Int, sequence: Int, root: Element, error_code: Option(Int))
 }
 
 /// The reply in the bytes: `STS/1.0 <code> <text>`, the `s` header with R, the
@@ -135,7 +135,7 @@ pub fn read_reply(bytes: BitArray) -> Result(Reply, Nil) {
       use root <- result.map(
         sts_xml.parse(<<body:utf8>>) |> result.replace_error(Nil),
       )
-      Reply(status:, sequence:, root:)
+      Reply(status:, sequence:, root:, error_code: None)
     }
     _ -> Error(Nil)
   }
