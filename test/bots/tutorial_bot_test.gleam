@@ -4161,10 +4161,8 @@ pub fn every_frame_the_bot_takes_in_reaches_the_heard_hook_in_order_and_a_set_as
   })
     as "the landing's frames, read until the chat channel's, reached the hook"
   // The quests set aside: each list the hook got is the head of the list the run ends with, and
-  // the first quest set aside reaches the next call. The list of a call is the bot's at that
-  // read, so quests set aside after the last read reach no call: this run sets aside 9 quests
-  // and the last call carries 7, the 2 others (10067, 10138) being set aside after the last read.
-  // `Played.aside` is the final list.
+  // the first quest set aside reaches a call. The list of a call is the bot's at that read, so
+  // quests set aside after the last read reach no call; `Played.aside` is the final list.
   let quests = fn(asides: List(quest_plan.Aside)) {
     list.map(asides, fn(aside) { aside.quest_id })
   }
@@ -4178,7 +4176,68 @@ pub fn every_frame_the_bot_takes_in_reaches_the_heard_hook_in_order_and_a_set_as
   assert list.any(lists, fn(heard_aside) {
     list.take(ended_with, 1) == list.take(heard_aside, 1)
   })
-    as "the first quest set aside reaches the next call"
+    as "the first quest set aside reaches a call"
+  // A quest set aside reaches the next call: 3480's wait for a stand-in's credit that never
+  // comes ends in its set-aside, and nothing is sent while the bot waits, so the first message it
+  // sends after the accept is the plan's next step, and the read it is sent in is the first
+  // read after the set-aside.
+  with_3480_a_stand_in(fn(tables) {
+    let seen = process.new_subject()
+    let accepting = answering_the_accept_of_3480(credit_on_read: None)
+    let run =
+      run_past_the_landing_over(
+        watching: Watching(..unwatched(), heard: fn(_, aside) {
+          process.send(seen, Called(aside: quests(aside)))
+        }),
+        tables:,
+        more: [],
+        spawned: [],
+        first: fn(peer, sent) {
+          process.send(
+            seen,
+            Asked(sent: list.map(sent, fn(f) { f.message_id })),
+          )
+          accepting(peer, sent)
+        },
+      )
+    let assert Ok(_) = run.ended as "the run goes on to its end"
+    let #(until_the_accept, from_the_accept) =
+      list.split_while(
+        already_there.drained(
+          from: seen,
+          because: "the run asked and called the hook itself, in this process",
+        ),
+        fn(event) { event != Asked(sent: [quest_accept.message_id]) },
+      )
+    let #(waiting, moved_on) =
+      list.split_while(list.drop(from_the_accept, 1), fn(event) {
+        case event {
+          Asked(sent: []) | Called(..) -> True
+          Asked(..) -> False
+        }
+      })
+    let has_3480 = fn(event) {
+      case event {
+        Called(aside:) -> list.contains(aside, 3480)
+        Asked(..) -> False
+      }
+    }
+    assert list.contains(waiting, Asked(sent: []))
+      as "the bot waited for the credit, reading with nothing sent"
+    assert !list.any(list.append(until_the_accept, waiting), has_3480)
+      as "no call carries 3480 until the bot moves on from its wait"
+    let assert [Asked(..), Called(aside:), ..] = moved_on
+      as "the read that carries the bot's next message is called"
+    assert list.contains(aside, 3480)
+      as "the first call after the set-aside carries 3480"
+  })
+}
+
+/// What a run over a scripted peer saw, in order: a read, with the ids of the messages the client
+/// sent before it, and a call of `Env.heard`, with the quests it carried as set aside.
+type Seen {
+  Asked(sent: List(Int))
+  Called(aside: List(Int))
 }
 
 pub fn under_open_silence_a_grant_that_comes_late_is_awaited_and_none_ends_the_wait_as_under_final_test() -> Nil {
