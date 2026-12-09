@@ -6,7 +6,9 @@ import connection/game_connection_dev_command_store_support as store_support
 import genesis_prime/character/account_currency
 import genesis_prime/character/character.{type State}
 import genesis_prime/character/character_ask
-import genesis_prime/character/character_rule.{type Out, type Rules, Ask, ToLink}
+import genesis_prime/character/character_rule.{
+  type Out, type Rules, Ask, ToLink, ToUnit,
+}
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/message as character_message
 import genesis_prime/character/world_entry
@@ -19,7 +21,9 @@ import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/store/store.{
   CharacterCreated, NewCharacter, PathExperience, PlaceSaved,
 }
+import genesis_prime/shared/unit/copy
 import genesis_prime/shared/unit/unit_facts.{type Facts, Facts, OwnLife}
+import genesis_prime/unit/message as unit_message
 import gleam/dynamic/decode
 import gleam/list
 import platform/store/account_store_support.{type Stored, Stored}
@@ -191,6 +195,46 @@ pub fn answered(
     rules:,
     outcome: character_ask.Answered(answer: store.ForItems(answer:)),
   )
+}
+
+/// The copies the outs send the unit, as the unit takes them.
+pub fn copies_sent(
+  outs outs: List(Out),
+) -> List(unit_message.CharacterMessage) {
+  list.filter_map(outs, fn(out) {
+    case out {
+      ToUnit(unit_message.Copy(..) as message) -> Ok(message)
+      _ -> Error(Nil)
+    }
+  })
+}
+
+/// The rule's step on the store's answer, then on the unit's `Applied` of each copy the answer
+/// sent, in the order sent: the outs of all the steps. An intent that changed a copy settles at
+/// its `Applied` (`barrier`), so a test that reads what a saved answer settles reads these.
+pub fn answered_and_applied(
+  state state: State,
+  rules rules: Rules,
+  answer answer: store.ItemsAnswer,
+) -> #(State, List(Out)) {
+  let #(answered, outs) = answered(state:, rules:, answer:)
+  list.fold(copies_sent(outs:), #(answered, outs), fn(held, message) {
+    let #(state, outs) = held
+    let assert unit_message.Copy(revision:, change:, ..) = message
+      as "copies_sent holds copies"
+    let #(applied, then) =
+      character_rule.step(
+        state:,
+        rules:,
+        now: world_entry_support.now(),
+        message: character_message.Applied(
+          from: state.unit,
+          kind: copy.kind_of(change:),
+          revision:,
+        ),
+      )
+    #(applied, list.append(outs, then))
+  })
 }
 
 /// The one store request an allowed request asks.
