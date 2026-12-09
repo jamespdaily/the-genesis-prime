@@ -67,12 +67,13 @@ fn read_whole(text: String) -> Result(Int, Nil) {
 }
 
 /// A whole number or a decimal, as a float: digits with an optional point and
-/// digits after it, after an optional minus sign.
+/// digits after it, after an optional minus sign. A number too large for a float is
+/// no place: Erlang's float parse refuses it.
 fn read_coordinate(text: String) -> Result(Float, Nil) {
   case string.split(unsigned(text), ".") {
     [whole] ->
       case digits(whole) {
-        True -> result.map(int.parse(text), int.to_float)
+        True -> float.parse(text <> ".0")
         False -> Error(Nil)
       }
     [whole, fraction] ->
