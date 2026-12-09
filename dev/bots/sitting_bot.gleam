@@ -101,14 +101,18 @@
 ////   `--faction` or `--level` gives them (a new bot is class 1, faction 167), so a
 ////   person presses at it; a spell refused
 ////   between factions (99) never reaches it.
-//// - It judges the fight frames and casts it is told for checks 7 and 13 of the combat
-////   sitting (`bots/sitting_bot/fight_checks`: a Battlebot strikes a standing
-////   Dominion bot, and Commander Durek stays quiet beside it) and prints their two
+//// - It judges the fight frames, tags and casts it is told for checks 7, 13 and 14 of
+////   the combat sitting (`bots/sitting_bot/fight_checks`: a Battlebot strikes a
+////   standing Dominion bot, Commander Durek stays quiet beside it, and Grim is tagged
+////   for other players after another unit strikes it first) and prints their three
 ////   lines first, each PASS, FAIL or NOT SEEN: an Exile bot or one that walks says
-////   NOT SEEN, and a FAIL of check 7 names the faction the Battlebot was shown with.
+////   NOT SEEN for checks 7 and 13, and a FAIL of check 7 names the faction the
+////   Battlebot was shown with. Check 14 passes when the server sent a tag by another
+////   unit for Grim, in a 0x093E or in the tail of Grim's 0x0262, and fails when the
+////   first strike by another unit on Grim was read 5 s before the report with none.
 //// - It judges the casts it is told for checks 16, 17, 21 and 23 of the combat
 ////   sitting (`bots/sitting_bot/cast_checks`) and prints one line for each, in that
-////   order, after those two when the run ends and before the summary: PASS, FAIL
+////   order, after those three when the run ends and before the summary: PASS, FAIL
 ////   or NOT SEEN. A check that saw no case never says PASS, and its line says for
 ////   each creature it names whether the bot was shown it (the creature book's
 ////   first sighting). The
@@ -146,7 +150,7 @@
 ////   server closes its connection. It prints the node's process id when it starts
 ////   (`stop with: kill <pid>`): SIGTERM must go to that pid, since `gleam run`
 ////   does not pass a signal on to the node it starts. When it ends it prints the
-////   six check lines, closes its own connection, so the player sees its unit go,
+////   seven check lines, closes its own connection, so the player sees its unit go,
 ////   and prints how many lines
 ////   it sent, answers it got, lines it heard, units it was shown, effects it was
 ////   told and presses it sent. The Erlang runtime cannot catch Ctrl-C (SIGINT) as
@@ -892,6 +896,14 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Sitting bot fights",
       missing: "what counts as a strike of the Battlebot or a sign of Commander Durek: a target entry for the bot in the go of their cast counts whatever it holds, so a heal counts, and so does an entry whose rows the bot cannot read",
+    ),
+    gap.Entry(
+      area: "Sitting bot fights",
+      missing: "the creatures the entry's burst shows: the burst books none, so a Battlebot, Commander Durek or Grim shown there says NOT SEEN for check 7, 13 or 14, and a tag in the tail of a 0x0262 of the burst is not read",
+    ),
+    gap.Entry(
+      area: "Sitting bot fights",
+      missing: "the nameplate of check 14: the bot reads that the server sent a tag by another unit for Grim, not what the client draws for it, so a nameplate that stays white after the tag is judged by the person, as is a first strike that kills Grim, which tags nobody",
     ),
     gap.Entry(
       area: "Sitting bot fights",
@@ -1666,18 +1678,34 @@ fn told(sitting sitting: Sitting, frame frame: Frame) -> Sitting {
 }
 
 /// What a message of the server tells the fight checks, read in the order it came: the
-/// faction a creature is shown with (when the book holds the unit as that creature, so a
-/// repeat under another Creature2 id adds none) and the target or threat it is (0x0908
-/// and 0x090A: the only fight frames the rule reads).
+/// faction and the tagger a creature is shown with (when the book holds the unit as that
+/// creature, so a repeat under another Creature2 id adds none), the tag made for a unit
+/// (0x093E) and the target or threat a unit is (0x0908 and 0x090A: the only fight frames
+/// the rule reads).
 fn fights_told(
   frame frame: Frame,
   fights fights: fight_checks.State,
   creatures creatures: creature_book.Book,
 ) -> fight_checks.State {
   let fights = case frame.message_id {
-    0x0262 -> shown_with_faction(fights:, frame:, creatures:)
+    0x0262 -> creatures_shown(fights:, frame:, creatures:)
     _ -> fights
   }
+  let tags = case frame.message_id {
+    0x093E -> game_client.tags_in(frames: [frame])
+    _ -> []
+  }
+  let fights =
+    list.fold(tags, fights, fn(fights, tag) {
+      let #(unit_id, tagger_unit_id, _group_id) = tag
+      fight_checks.took_tag(
+        state: fights,
+        unit_id:,
+        tagger_unit_id:,
+        how: fight_checks.Live,
+        creatures:,
+      )
+    })
   let fight_events = case frame.message_id {
     0x0908 | 0x090A -> game_client.fight_in(frames: [frame])
     _ -> []
@@ -1688,8 +1716,8 @@ fn fights_told(
 }
 
 /// The fight checks after a 0x0262: a creature the book holds under the Creature2 id the
-/// frame names is shown with the faction its tail gives.
-fn shown_with_faction(
+/// frame names is shown with the faction and the tagger its tail gives.
+fn creatures_shown(
   fights fights: fight_checks.State,
   frame frame: Frame,
   creatures creatures: creature_book.Book,
@@ -1707,6 +1735,12 @@ fn shown_with_faction(
         state: fights,
         creature_id: unit.creature_id,
         faction_id: unit.tail.faction_id,
+      )
+      |> fight_checks.took_tag(
+        unit_id: unit.unit_id,
+        tagger_unit_id: unit.tail.tagged_by_unit_id,
+        how: fight_checks.OnArrival,
+        creatures:,
       )
     },
   )

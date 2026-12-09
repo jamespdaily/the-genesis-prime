@@ -674,8 +674,10 @@ pub fn a_tag_another_unit_made_reaches_the_bot_live_or_on_arrival_and_a_strike_o
     Shown(..grim_shown(), unit_id: second_creature_unit_id)
   // Sitting list, check 14: "a creature a player struck first is tagged for other
   // players". The client sets a unit's tagger from a 0x093E or the tail of its 0x0262
-  // (SetUnitTagger 0x14045bcd0), ignores an unknown unit and its own, and clears the tag
-  // when both ids are 0 (schema.toml 0x093E). The list gives no time between the strike
+  // (SetUnitTagger 0x14045bcd0), ignores a 0x093E for an unknown unit or for the player's
+  // own unit (HandleWorldMessage, case 0x1403ed98f), and clears the tag when both ids are
+  // 0 (schema.toml 0x093E). The check reads a tag another unit made, so a tag by the bot's
+  // own unit is no case (the tool's choice). The list gives no time between the strike
   // and the tag; the 5 s, counted from the go the bot saw, is the tool's guess.
   assert_rows(StruckCreatureTagged, [
     #(
@@ -693,11 +695,24 @@ pub fn a_tag_another_unit_made_reaches_the_bot_live_or_on_arrival_and_a_strike_o
       "the server sent the tag on arrival",
     ),
     #(
-      "a tag naming the bot's own unit, which the client ignores",
+      "a tag made by the bot's own unit",
       Scene(..unstruck, tags: [
         Tagged(
           unit_id: creature_unit_id,
           tagger_unit_id: bot_unit_id,
+          how: fight_checks.Live,
+        ),
+      ]),
+      shown_at_ms + 1000,
+      NotSeen,
+      "the bot read no strike on it by another unit",
+    ),
+    #(
+      "a tag for the bot's own unit, which the client ignores",
+      Scene(..unstruck, tags: [
+        Tagged(
+          unit_id: bot_unit_id,
+          tagger_unit_id: other_unit_id,
           how: fight_checks.Live,
         ),
       ]),
