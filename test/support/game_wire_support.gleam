@@ -1057,6 +1057,7 @@ pub fn kills_the_target_at_slot_0(
       recharge_ms: 0,
       game:,
       have:,
+      caster: game_client.unit_create_player_in(frames:).unit_id,
       target: target.unit_id,
       cast_id: 1,
       seen: [],
