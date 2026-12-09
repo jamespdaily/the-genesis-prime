@@ -41,9 +41,10 @@
 ////   1 to 9 and 11 to 18), a total above the same column limit; for `go`, a World, WorldZone or
 ////   WorldLocation2 id with no row and a position outside the box the client
 ////   clamps a unit's drawn position to (x and z -32768 to 32768, y -2048 to 2048,
-////   `0x1405b5070`), compared as whole numbers so a number of any length is a
-////   refusal. A named place is checked by its row's own world, zone and position,
-////   as a coordinate place is.
+////   `0x1405b5070`), by `check_place`, which the sitting bot's `--place` calls too; a
+////   whole number is held one past its limit before the comparison, so a number of
+////   any length is a refusal. A named place is checked by its row's own world, zone
+////   and position, as a coordinate place is.
 //// - **A proxy item is refused**: the client reads its stack limit and its
 ////   deletable flag from another item, and the server reads the item's own row
 ////   (`item_property.is_proxy`, Item2 flags 0x4000), so a given one could be
@@ -405,9 +406,7 @@ pub fn checked(
           ))
       }
     Go(destination:) ->
-      go_refusal(destination:, tables:)
-      |> option.map(Error)
-      |> option.unwrap(Ok(command))
+      go_refusal(destination:, tables:) |> result.replace(command)
     CompleteQuest(quest2_id:) ->
       case quest2.get(tables:, id: quest2_id) {
         Ok(_) -> Ok(command)
@@ -471,72 +470,116 @@ pub fn place_of(
   }
 }
 
-/// The first refusal of a `!go` destination, or `None` when the tables allow it.
+/// The first refusal of a `!go` destination, or `Ok` when the tables allow it.
 fn go_refusal(
   destination destination: Destination,
   tables tables: table_store.Tables,
-) -> Option(Refusal) {
+) -> Result(Nil, Refusal) {
   case destination {
     Coordinates(world_id:, world_zone_id:, x:, y:, z:) ->
-      located(world_id:, world_zone_id:, tables:, outside: [
-        #(AxisX, x, x < -x_limit || x > x_limit),
-        #(AxisY, y, y < -y_limit || y > y_limit),
-        #(AxisZ, z, z < -z_limit || z > z_limit),
-      ])
-    Named(world_location2_id:) ->
-      case named_row(world_location2_id:, tables:) {
-        Error(refusal) -> Some(refusal)
-        Ok(row) ->
-          located(
-            world_id: row.world_id,
-            world_zone_id: row.world_zone_id,
-            tables:,
-            outside: [
-              #(
-                AxisX,
-                float.truncate(row.position0),
-                row.position0 <. int.to_float(-x_limit)
-                  || row.position0 >. int.to_float(x_limit),
-              ),
-              #(
-                AxisY,
-                float.truncate(row.position1),
-                row.position1 <. int.to_float(-y_limit)
-                  || row.position1 >. int.to_float(y_limit),
-              ),
-              #(
-                AxisZ,
-                float.truncate(row.position2),
-                row.position2 <. int.to_float(-z_limit)
-                  || row.position2 >. int.to_float(z_limit),
-              ),
-            ],
-          )
-      }
+      check_place(
+        tables:,
+        world_id:,
+        world_zone_id:,
+        x: held_near_the_box(AxisX, x),
+        y: held_near_the_box(AxisY, y),
+        z: held_near_the_box(AxisZ, z),
+      )
+      |> result.map_error(
+        go_refusal_of(_, fn(axis, _) {
+          case axis {
+            AxisX -> x
+            AxisY -> y
+            AxisZ -> z
+          }
+        }),
+      )
+    Named(world_location2_id:) -> {
+      use row <- result.try(named_row(world_location2_id:, tables:))
+      check_place(
+        tables:,
+        world_id: row.world_id,
+        world_zone_id: row.world_zone_id,
+        x: row.position0,
+        y: row.position1,
+        z: row.position2,
+      )
+      |> result.map_error(
+        go_refusal_of(_, fn(_, coordinate) { float.truncate(coordinate) }),
+      )
+    }
   }
 }
 
-/// The refusal for a world or zone with no row, or else for the first axis whose
-/// coordinate is outside the box (`outside`: the axis, its whole number, and
-/// whether it is outside).
-fn located(
+/// The `!go` refusal for what `check_place` refused; `whole` gives the whole number
+/// `!go` names for the coordinate beyond the box, from its axis and its float.
+fn go_refusal_of(
+  refusal refusal: PlaceRefusal,
+  whole whole: fn(Axis, Float) -> Int,
+) -> Refusal {
+  case refusal {
+    NoWorldRow(world_id:) -> WorldHasNoRow(world_id:)
+    NoWorldZoneRow(world_zone_id:) -> WorldZoneHasNoRow(world_zone_id:)
+    BeyondTheBox(axis:, coordinate:) ->
+      PositionOutsideTheBox(axis:, coordinate: whole(axis, coordinate))
+  }
+}
+
+/// The whole number as a float, held within one past the axis's limit: a number of
+/// 309 digits or more has no float, and any number past the limit is outside the box
+/// alike.
+fn held_near_the_box(axis axis: Axis, whole whole: Int) -> Float {
+  let past = axis_limit(axis:).1 + 1
+  int.to_float(int.clamp(whole, min: -past, max: past))
+}
+
+/// Why the client's tables and box do not hold a place.
+pub type PlaceRefusal {
+  /// No World row has the id.
+  NoWorldRow(world_id: Int)
+  /// No WorldZone row has the id.
+  NoWorldZoneRow(world_zone_id: Int)
+  /// The coordinate on `axis` is outside the box.
+  BeyondTheBox(axis: Axis, coordinate: Float)
+}
+
+/// `Ok` when the client's tables hold the place and the box takes its position,
+/// else the first refusal: the World row, then the WorldZone row, then the first of
+/// x, y and z outside the box. `!go` and the sitting bot's `--place` both call it.
+pub fn check_place(
+  tables tables: table_store.Tables,
   world_id world_id: Int,
   world_zone_id world_zone_id: Int,
-  tables tables: table_store.Tables,
-  outside outside: List(#(Axis, Int, Bool)),
-) -> Option(Refusal) {
-  case
-    world.get(tables:, id: WorldId(world_id)),
+  x x: Float,
+  y y: Float,
+  z z: Float,
+) -> Result(Nil, PlaceRefusal) {
+  use _ <- result.try(
+    world.get(tables:, id: WorldId(world_id))
+    |> result.replace_error(NoWorldRow(world_id:)),
+  )
+  use _ <- result.try(
     world_zone.get(tables:, id: WorldZoneId(world_zone_id))
-  {
-    Error(Nil), _ -> Some(WorldHasNoRow(world_id:))
-    Ok(_), Error(Nil) -> Some(WorldZoneHasNoRow(world_zone_id:))
-    Ok(_), Ok(_) ->
-      list.find(outside, fn(axis) { axis.2 })
-      |> result.map(fn(axis) {
-        PositionOutsideTheBox(axis: axis.0, coordinate: axis.1)
-      })
-      |> option.from_result
+    |> result.replace_error(NoWorldZoneRow(world_zone_id:)),
+  )
+  let outside = fn(position: #(Axis, Float)) {
+    let limit = int.to_float(axis_limit(axis: position.0).1)
+    position.1 <. -1.0 *. limit || position.1 >. limit
+  }
+  [#(AxisX, x), #(AxisY, y), #(AxisZ, z)]
+  |> list.find(outside)
+  |> result.map(fn(position) {
+    Error(BeyondTheBox(axis: position.0, coordinate: position.1))
+  })
+  |> result.unwrap(Ok(Nil))
+}
+
+/// The name of the axis and the most its coordinate may be either way in the box.
+pub fn axis_limit(axis axis: Axis) -> #(String, Int) {
+  case axis {
+    AxisX -> #("x", x_limit)
+    AxisY -> #("y", y_limit)
+    AxisZ -> #("z", z_limit)
   }
 }
 
@@ -551,11 +594,11 @@ fn named_row(
 
 /// The box a position is clamped to by the client (`0x1405b5070`): x and z to
 /// 32768 either way, y to 2048.
-pub const x_limit = 32_768
+const x_limit = 32_768
 
-pub const z_limit = 32_768
+const z_limit = 32_768
 
-pub const y_limit = 2048
+const y_limit = 2048
 
 /// The summon of the creature the units spell, at the level when there is one.
 fn summon(
@@ -762,11 +805,7 @@ pub fn describe(refusal refusal: Refusal) -> String {
       <> int.to_string(world_location2_id)
       <> " is not in the client's tables"
     PositionOutsideTheBox(axis:, coordinate:) -> {
-      let #(name, limit) = case axis {
-        AxisX -> #("x", x_limit)
-        AxisY -> #("y", y_limit)
-        AxisZ -> #("z", z_limit)
-      }
+      let #(name, limit) = axis_limit(axis:)
       "!go: "
       <> name
       <> " "

@@ -15,12 +15,9 @@
 ////   unit's position in (0x1405b5070). The box's three limits are `!go`'s own, and a
 ////   position on its edge is accepted.
 
-import genesis_prime/character/chat/dev_command.{type Axis, AxisX, AxisY, AxisZ}
+import genesis_prime/character/chat/dev_command.{type Axis}
 import genesis_prime/data/gap
-import genesis_prime/data/table/id.{WorldId, WorldZoneId}
 import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/data/table/world
-import genesis_prime/data/table/world_zone
 import gleam/float
 import gleam/int
 import gleam/list
@@ -100,30 +97,27 @@ fn digits(text: String) -> Bool {
 }
 
 /// Whether the client's tables hold the place: the World row, the WorldZone row and a
-/// position inside the box.
+/// position inside the box, as `dev_command.check_place` gives it for `!go`.
 pub fn check(
   tables tables: table_store.Tables,
   place place: Place,
 ) -> Result(Nil, Refusal) {
-  use _ <- result.try(
-    world.get(tables:, id: WorldId(place.world_id))
-    |> result.replace_error(NoSuchWorld(world_id: place.world_id)),
+  dev_command.check_place(
+    tables:,
+    world_id: place.world_id,
+    world_zone_id: place.world_zone_id,
+    x: place.x,
+    y: place.y,
+    z: place.z,
   )
-  use _ <- result.try(
-    world_zone.get(tables:, id: WorldZoneId(place.world_zone_id))
-    |> result.replace_error(NoSuchZone(world_zone_id: place.world_zone_id)),
-  )
-  let outside = fn(axis: Axis, coordinate: Float, limit: Int) {
-    case
-      coordinate <. int.to_float(-limit) || coordinate >. int.to_float(limit)
-    {
-      True -> Error(OutsideTheBox(axis:, coordinate:))
-      False -> Ok(Nil)
+  |> result.map_error(fn(refusal) {
+    case refusal {
+      dev_command.NoWorldRow(world_id:) -> NoSuchWorld(world_id:)
+      dev_command.NoWorldZoneRow(world_zone_id:) -> NoSuchZone(world_zone_id:)
+      dev_command.BeyondTheBox(axis:, coordinate:) ->
+        OutsideTheBox(axis:, coordinate:)
     }
-  }
-  use _ <- result.try(outside(AxisX, place.x, dev_command.x_limit))
-  use _ <- result.try(outside(AxisY, place.y, dev_command.y_limit))
-  outside(AxisZ, place.z, dev_command.z_limit)
+  })
 }
 
 /// A sentence that says why the tables do not hold the place.
@@ -138,11 +132,7 @@ pub fn describe(refusal refusal: Refusal) -> String {
       <> int.to_string(world_zone_id)
       <> ": --place names a zone the client holds"
     OutsideTheBox(axis:, coordinate:) -> {
-      let #(name, limit) = case axis {
-        AxisX -> #("x", dev_command.x_limit)
-        AxisY -> #("y", dev_command.y_limit)
-        AxisZ -> #("z", dev_command.z_limit)
-      }
+      let #(name, limit) = dev_command.axis_limit(axis:)
       name
       <> " "
       <> float.to_string(coordinate)
