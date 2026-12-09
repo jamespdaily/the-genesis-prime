@@ -41,9 +41,9 @@ echo "{name} $*" >> "{calls}"
 """
 PLANTED_PYTHON = RECORDER + """if [ "$1 $2" = "-m venv" ]; then
   for last in "$@"; do :; done
-  for each in "$@"; do [ "$each" = --clear ] && rm -rf "$last"; done
-  mkdir -p "$last/bin"
-  cp "{venv_python}" "$last/bin/python"
+  for each in "$@"; do [ "$each" = --clear ] && /bin/rm -rf "$last"; done
+  /bin/mkdir -p "$last/bin"
+  /bin/cp "{venv_python}" "$last/bin/python"
 fi
 """
 

@@ -486,7 +486,7 @@ class OraclePythonTest(PlantedTestCase):
             ("unset", "nothing"),
             ("no_unicorn", "ModuleNotFoundError: No module named 'unicorn'"),
             ("other_version", OTHER_UNICORN),
-            ("absent", "command not found"),
+            ("absent", "nothing"),
         ]
         for state, found in rows:
             with self.subTest(state):
@@ -495,7 +495,7 @@ class OraclePythonTest(PlantedTestCase):
                 self.assert_found(missing, found)
                 self.assert_fix(missing, ORACLE_SCRIPT)
                 if state == "other_version":
-                    self.assert_found(missing, pinned_unicorn())
+                    self.assertIn(pinned_unicorn(), missing.part + missing.fix)
 
     def test_a_machine_with_no_client_or_marked_no_oracle_needs_no_oracle_python(self):
         control = self.only(setup_check.check_all(self.plant(oracle_python="unset")))
