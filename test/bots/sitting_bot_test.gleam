@@ -44,6 +44,7 @@ import gleam/int
 import gleam/list
 import gleam/option
 import gleam/result
+import gleam/string
 import load/load_player
 import pog
 import shared/creature/spawn_support
@@ -1217,6 +1218,7 @@ pub fn place_arguments_are_read_or_refused_test() -> Nil {
       z: -320.55,
     )
   let at_the_map_place = sitting_bot.At(place: map_place)
+  let long_whole = string.repeat("9", times: 400)
   let rows = [
     #(
       ["--place", place_text],
@@ -1317,6 +1319,11 @@ pub fn place_arguments_are_read_or_refused_test() -> Nil {
       ["--place", "1.5,2,3,4,5"],
       Error(sitting_bot.NotAPlace(text: "1.5,2,3,4,5")),
       "a world is a whole number",
+    ),
+    #(
+      ["--place", "1,2," <> long_whole <> ",4,5"],
+      Error(sitting_bot.NotAPlace(text: "1,2," <> long_whole <> ",4,5")),
+      "a whole number of 400 digits is more than any float holds: no place, not a crash",
     ),
     #(
       ["--place", place_text, "--place", place_text],

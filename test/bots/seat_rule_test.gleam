@@ -7,7 +7,7 @@
 ////   (`dev_command.gleam`): x and z to 32768, y to 2048, either sign, the edge itself
 ////   accepted.
 //// - `!go` orders its refusals world first, then zone, then position
-////   (`dev_command.go_refusal`).
+////   (`dev_command.check_place`).
 //// - The faction and the level of `--faction` and `--level`: the client's
 ////   CharacterCreation table names the factions a character is made in (Faction2 166 and
 ////   167, with 164 and 186 rows of its 350; 165 is their parent and has none), and its

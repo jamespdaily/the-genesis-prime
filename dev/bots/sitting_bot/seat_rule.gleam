@@ -11,11 +11,11 @@
 ////   whole numbers, then x, y and z as whole numbers or decimals, each of digits with
 ////   an optional minus sign and an optional point between digits. A blank, a letter or
 ////   a space makes it no place. The form is the tool's own choice.
-//// - The refusals are those of `!go` for the same place
-////   (`genesis_prime/character/chat/dev_command`): the World row first, then the
-////   WorldZone row, then the first axis of x, y and z outside the box the client keeps a
-////   unit's position in (0x1405b5070). The box's three limits are `!go`'s own, and a
-////   position on its edge is accepted.
+//// - The refusals are those of `!go` for the same place: `check` calls
+////   `dev_command.check_place`, which `!go` calls too. It gives the World row first,
+////   then the WorldZone row, then the first axis of x, y and z outside the box the
+////   client keeps a unit's position in (0x1405b5070), with `!go`'s own limits; a
+////   position on the edge is accepted.
 //// - A faction is allowed when a CharacterCreation row names it as its `factionId`,
 ////   which is how the client's character creation lists the factions a character is
 ////   made in (Faction2 166 and 167; their parent 165 has no row). A level is allowed
@@ -23,14 +23,11 @@
 ////   XpPerLevel holds its row, which `character/experience.entering` needs at world
 ////   entry. The two arguments' form, whole numbers, is the tool's own choice.
 
-import genesis_prime/character/chat/dev_command.{type Axis, AxisX, AxisY, AxisZ}
+import genesis_prime/character/chat/dev_command.{type Axis}
 import genesis_prime/character/experience
 import genesis_prime/data/gap
 import genesis_prime/data/table/character_creation
-import genesis_prime/data/table/id.{WorldId, WorldZoneId}
 import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/data/table/world
-import genesis_prime/data/table/world_zone
 import genesis_prime/shared/player/level
 import gleam/float
 import gleam/int
@@ -38,6 +35,7 @@ import gleam/list
 import gleam/option.{None}
 import gleam/result
 import gleam/string
+import tools/table_generator/naming
 
 /// A place in a world: the world and zone rows and the position (y is up).
 pub type Place {
@@ -83,12 +81,13 @@ pub fn read_whole(text: String) -> Result(Int, Nil) {
 }
 
 /// A whole number or a decimal, as a float: digits with an optional point and
-/// digits after it, after an optional minus sign.
+/// digits after it, after an optional minus sign. A number too large for a float is
+/// no place: Erlang's float parse refuses it.
 fn read_coordinate(text: String) -> Result(Float, Nil) {
   case string.split(unsigned(text), ".") {
     [whole] ->
       case digits(whole) {
-        True -> result.map(int.parse(text), int.to_float)
+        True -> float.parse(text <> ".0")
         False -> Error(Nil)
       }
     [whole, fraction] ->
@@ -110,37 +109,31 @@ fn unsigned(text: String) -> String {
 
 /// Whether the text is one or more digits and nothing else.
 fn digits(text: String) -> Bool {
-  text != ""
-  && list.all(string.to_graphemes(text), fn(character) {
-    string.contains("0123456789", character)
-  })
+  text != "" && list.all(string.to_graphemes(text), naming.is_digit)
 }
 
 /// Whether the client's tables hold the place: the World row, the WorldZone row and a
-/// position inside the box.
+/// position inside the box, as `dev_command.check_place` gives it for `!go`.
 pub fn check(
   tables tables: table_store.Tables,
   place place: Place,
 ) -> Result(Nil, Refusal) {
-  use _ <- result.try(
-    world.get(tables:, id: WorldId(place.world_id))
-    |> result.replace_error(NoSuchWorld(world_id: place.world_id)),
+  dev_command.check_place(
+    tables:,
+    world_id: place.world_id,
+    world_zone_id: place.world_zone_id,
+    x: place.x,
+    y: place.y,
+    z: place.z,
   )
-  use _ <- result.try(
-    world_zone.get(tables:, id: WorldZoneId(place.world_zone_id))
-    |> result.replace_error(NoSuchZone(world_zone_id: place.world_zone_id)),
-  )
-  let outside = fn(axis: Axis, coordinate: Float, limit: Int) {
-    case
-      coordinate <. int.to_float(-limit) || coordinate >. int.to_float(limit)
-    {
-      True -> Error(OutsideTheBox(axis:, coordinate:))
-      False -> Ok(Nil)
+  |> result.map_error(fn(refusal) {
+    case refusal {
+      dev_command.NoWorldRow(world_id:) -> NoSuchWorld(world_id:)
+      dev_command.NoWorldZoneRow(world_zone_id:) -> NoSuchZone(world_zone_id:)
+      dev_command.BeyondTheBox(axis:, coordinate:) ->
+        OutsideTheBox(axis:, coordinate:)
     }
-  }
-  use _ <- result.try(outside(AxisX, place.x, dev_command.x_limit))
-  use _ <- result.try(outside(AxisY, place.y, dev_command.y_limit))
-  outside(AxisZ, place.z, dev_command.z_limit)
+  })
 }
 
 /// Whether the client's tables allow the faction: a CharacterCreation row names
@@ -188,11 +181,7 @@ pub fn describe(refusal refusal: Refusal) -> String {
       <> int.to_string(world_zone_id)
       <> ": --place names a zone the client holds"
     OutsideTheBox(axis:, coordinate:) -> {
-      let #(name, limit) = case axis {
-        AxisX -> #("x", dev_command.x_limit)
-        AxisY -> #("y", dev_command.y_limit)
-        AxisZ -> #("z", dev_command.z_limit)
-      }
+      let #(name, limit) = dev_command.axis_limit(axis:)
       name
       <> " "
       <> float.to_string(coordinate)

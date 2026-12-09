@@ -40,6 +40,7 @@ import bots/quest_plan
 import bots/silence.{type Silence}
 import bots/socket_failure
 import genesis_prime/character/quest/quest_turn_in
+import genesis_prime/data/gap
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/client_control_granted
 import genesis_prime/data/message/combat_log_immunity
@@ -156,6 +157,10 @@ pub type Stop {
   /// no 0x88c with the dead bit clear in the `frame_count` frames it wrote after it (a refused
   /// 0x15a gets no answer frame).
   ChoiceRefused(choice: Int, offered: Int, frame_count: Int)
+  /// The plan reached the turret of this Creature2 while the bot reads an absence as pending
+  /// (`silence.Open`, a real socket): the turret flow moves the server's clock and waits on its
+  /// processes, which a real socket cannot do, so the bot sent no press for it.
+  TurretFlowNotOnARealClock(creature_id: Int)
 }
 
 /// The unit whose cast last struck the bot and the Creature2 the bot saw it created as.
@@ -214,6 +219,10 @@ pub fn describe(stop stop: Stop) -> String {
       <> " and its unit stayed dead: the server wrote "
       <> int.to_string(frame_count)
       <> " frames after the choice and none marked the unit alive"
+    TurretFlowNotOnARealClock(creature_id:) ->
+      "turret flow not played on a real clock: the bot reached the turret Creature2 "
+      <> int.to_string(creature_id)
+      <> " and sent no press"
   }
 }
 
@@ -233,7 +242,8 @@ fn struck_by(killer killer: Option(Killer)) -> String {
 
 /// The kind a halt of this stop, past the landing, sets its quest aside under, so the run goes
 /// on (the stop names what a quest needs); none for a stop that ends the run (it names the
-/// bot's unit, loadout or fight), and for a plan's stop that names no quest. A plan's stop has
+/// bot's unit, loadout, fight or clock: every later turret step would meet the same stop), and
+/// for a plan's stop that names no quest. A plan's stop has
 /// the kind of its own reason (`quest_plan.set_aside_kind`); a creature with no spawn row is the
 /// kind of a receiver with none, which is the same symptom.
 pub fn sets_quest_aside(stop stop: Stop) -> Option(aside_kind.Kind) {
@@ -249,8 +259,19 @@ pub fn sets_quest_aside(stop stop: Stop) -> Option(aside_kind.Kind) {
     | RepeatedDeath(..)
     | NoChoiceOffered(..)
     | ChoiceRefused(..)
-    | ChargeNotBroken(..) -> None
+    | ChargeNotBroken(..)
+    | TurretFlowNotOnARealClock(..) -> None
   }
+}
+
+/// What the row bot leaves unplayed, for the coverage measure.
+pub fn gaps() -> List(gap.Entry) {
+  [
+    gap.Entry(
+      area: "Row bot",
+      missing: "the turret flow is not played over a real socket: a bot that treats a quiet window as pending ends at its first turret step with a stop and sends no press",
+    ),
+  ]
 }
 
 /// The presses of the killer that fit in an opening of `opening_ms`, and the time they use
@@ -720,7 +741,13 @@ fn answering(
   halt halt: Halt,
 ) -> Result(Bot, Halt) {
   case bot.offer {
-    None -> without_offer(bot:, halt:)
+    None ->
+      without_offer(
+        bot:,
+        action:,
+        halt:,
+        waiting_for: "the offer for the death of the bot's unit",
+      )
     Some(offer) -> {
       let quest = option.map(quest_plan.named(action:), fn(at) { at.0 })
       let deaths = result.unwrap(dict.get(bot.deaths, quest), or: 0) + 1
@@ -734,7 +761,13 @@ fn answering(
       )
       use chosen <- result.try(chosen(bot:, offer:, waited_ms: 0))
       case chosen {
-        Closed(bot:) -> without_offer(bot:, halt:)
+        Closed(bot:) ->
+          without_offer(
+            bot:,
+            action:,
+            halt:,
+            waiting_for: "the bot's unit alive after its offer closed",
+          )
         Chose(bot:, offer:, choice:) ->
           after_the_choice(bot:, offer:, choice:, action:, halt:)
       }
@@ -780,34 +813,26 @@ fn the_answer(
   halt halt: Halt,
   since since: Int,
 ) -> Result(Bot, Halt) {
-  let written = newest_read(bot: answered)
-  let came_back =
-    list.contains(game_client.deaths_in(frames: written), #(answered.own, False))
-  case is_dead(bot: answered), came_back {
+  case is_dead(bot: answered), unit_came_back(bot: answered) {
     True, False ->
-      case awaited(bot: answered, since:, news_decides: False) {
-        silence.Pending ->
-          the_answer(
-            bot: settle_answering_controls(answered),
-            offer:,
-            choice:,
-            action:,
-            halt:,
-            since:,
-          )
-        silence.TimedOut(wait_ms:) ->
-          socket_failure.fail(socket_failure.Silent(
-            waiting_for: "the answer to resurrection choice "
-              <> int.to_string(choice),
-            wait_ms:,
-          ))
-        silence.PlanDecides ->
+      case
+        waited_since(
+          bot: answered,
+          since:,
+          found: fn(read) { !is_dead(bot: read) || unit_came_back(bot: read) },
+          waiting_for: "the answer to resurrection choice "
+            <> int.to_string(choice),
+        )
+      {
+        Ok(read) ->
+          the_answer(bot: read, offer:, choice:, action:, halt:, since:)
+        Error(bot) ->
           Error(Stopped(
-            bot: answered,
+            bot:,
             stop: ChoiceRefused(
               choice:,
               offered: offer.choices,
-              frame_count: list.length(written),
+              frame_count: list.length(newest_read(bot:)),
             ),
           ))
       }
@@ -816,11 +841,38 @@ fn the_answer(
   }
 }
 
-/// The bot that holds no offer to answer: alive, it goes on; dead, the halt stands, from this
-/// bot, since a bot that cannot be brought back cannot go on.
-fn without_offer(bot bot: Bot, halt halt: Halt) -> Result(Bot, Halt) {
+/// Whether the newest read holds the 0x88c that brings the bot's own unit back (the dead bit
+/// clear).
+fn unit_came_back(bot bot: Bot) -> Bool {
+  list.contains(game_client.deaths_in(frames: newest_read(bot:)), #(
+    bot.own,
+    False,
+  ))
+}
+
+/// The bot that holds no offer to answer: alive, it goes on. Dead, where the silence is `Final`
+/// the halt stands, from this bot, since a bot that cannot be brought back cannot go on. Where
+/// it is `Open` the bot reads again for an offer or its unit alive (`waited_for`, which names
+/// `waiting_for` when the wait runs out): an offer is answered (`answering`), a unit alive goes
+/// on.
+fn without_offer(
+  bot bot: Bot,
+  action action: quest_plan.Action,
+  halt halt: Halt,
+  waiting_for waiting_for: String,
+) -> Result(Bot, Halt) {
   use <- bool.guard(when: !is_dead(bot:), return: Ok(bot))
-  Error(in_halt(halt:, change: fn(_) { bot }))
+  let offered_or_alive = fn(read: Bot) {
+    option.is_some(read.offer) || !is_dead(bot: read)
+  }
+  case waited_for(bot:, found: offered_or_alive, waiting_for:) {
+    Error(bot) -> Error(in_halt(halt:, change: fn(_) { bot }))
+    Ok(read) ->
+      case is_dead(bot: read) {
+        True -> answering(bot: read, action:, halt:)
+        False -> Ok(read)
+      }
+  }
 }
 
 /// What the wait for an offer's countdown came to.
@@ -943,7 +995,14 @@ fn carry_out(
       project(bot, creature:, landing: place, cast_ms:)
     quest_plan.Slay(creatures:, ..) -> slay(bot:, creatures:, kills: 1)
     quest_plan.DestroyTurret(creature:, kind:, ..) ->
-      destroy_a_turret(bot, turret: creature, kind:)
+      case bot.env.silence {
+        silence.Final -> destroy_a_turret(bot, turret: creature, kind:)
+        silence.Open(..) ->
+          Error(Stopped(
+            bot:,
+            stop: TurretFlowNotOnARealClock(creature_id: creature),
+          ))
+      }
     quest_plan.Depart(terminal:, window_base:, ..) -> {
       use bot <- result.try(depart(bot, terminal:, window_base:))
       case bot.env.sources.zone_family {
@@ -1063,6 +1122,47 @@ fn awaited(
     elapsed_ms: silence.clock(silence: bot.env.silence) - since,
     news_decides:,
   )
+}
+
+/// The bot after the first read that satisfies `found`, where the silence is `Open`: it reads
+/// again, answering each 0x636 the read holds, until a read does or the silence's wait, which
+/// began when the bot came here, runs out. That raises `socket_failure.Silent` for `waiting_for`:
+/// the tool's timeout, never a game verdict. Evidence is judged before time, so a read that
+/// satisfies `found` in the last moment of the wait counts. Where the silence is `Final` the
+/// bot reads nothing and the bot as it is comes back as the `Error`, for the caller's rule to
+/// decide from the absence. The caller folds the reads into the log (`heard_since`).
+fn waited_for(
+  bot bot: Bot,
+  found found: fn(Bot) -> Bool,
+  waiting_for waiting_for: String,
+) -> Result(Bot, Bot) {
+  waited_since(
+    bot:,
+    since: silence.clock(silence: bot.env.silence),
+    found:,
+    waiting_for:,
+  )
+}
+
+/// `waited_for` for a wait that began `since` milliseconds on the silence's clock.
+fn waited_since(
+  bot bot: Bot,
+  since since: Int,
+  found found: fn(Bot) -> Bool,
+  waiting_for waiting_for: String,
+) -> Result(Bot, Bot) {
+  case awaited(bot:, since:, news_decides: False) {
+    silence.PlanDecides -> Error(bot)
+    silence.TimedOut(wait_ms:) ->
+      socket_failure.fail(socket_failure.Silent(waiting_for:, wait_ms:))
+    silence.Pending -> {
+      let read = settle_answering_controls(bot)
+      case found(read) {
+        True -> Ok(read)
+        False -> waited_since(bot: read, since:, found:, waiting_for:)
+      }
+    }
+  }
 }
 
 /// The end of a wait for the action's evidence that ran out after `wait_ms`: the tool's
