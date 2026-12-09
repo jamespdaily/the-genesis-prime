@@ -1057,7 +1057,7 @@ pub fn gaps() -> List(gap.Entry) {
         <> float.to_string(jump_margin)
         <> " units, and check 4 a retrace gap up to "
         <> float.to_string(allowed_retrace)
-        <> " units; a smaller jump is not found, and neither is a creature that stands at a lap's end (check 4 finds one that stands at a turn long enough for the retrace gap to pass its limit)",
+        <> " units; a smaller jump is not found, and neither is a creature that stands at a lap's end or at a turn; the retrace gap compares each place with its mirror about the middle of the scan, and the route code draws a back-and-forth walk's return as exactly that mirror, so the gap finds a route drawn another way and cannot fail on a route the server builds from the client's tables",
     ),
     gap.Entry(
       area:,
