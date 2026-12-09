@@ -9,6 +9,7 @@
 ////   and 4 (`Quest2.questRepeatPeriodEnum`).
 //// - **No row:** 32000, which fits the 15 bits of the message and names no Quest2 row.
 
+import genesis_prime/character/quest/objective
 import genesis_prime/character/quest/quest.{type Asker, Asker}
 import genesis_prime/character/quest/quest_log.{type QuestLog}
 import genesis_prime/data/kind/objective_kind
@@ -31,6 +32,7 @@ import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
+import gleam/set
 import support/character_tables
 import support/fixture_tables
 import support/planted_table.{Integer}
@@ -235,6 +237,23 @@ pub fn accepted_with_used(
         UsedSpawn(objective_index: one.0, spawn_id: one.1)
       }),
     ),
+  )
+}
+
+/// The log and effects after this event, with no unit reused and no script row: what
+/// `objective.advance` gives at the time 0.
+pub fn advanced(
+  tables tables: table_store.Tables,
+  log log: QuestLog,
+  event event: objective_event.Event,
+) -> objective.Advanced {
+  objective.advance(
+    reused: set.new(),
+    log:,
+    tables:,
+    event:,
+    now_ms: 0,
+    scripts: objective.no_rows(),
   )
 }
 

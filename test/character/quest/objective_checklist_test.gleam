@@ -481,21 +481,6 @@ fn killed(
   )
 }
 
-fn advanced(
-  tables tables: table_store.Tables,
-  log log: quest_log.QuestLog,
-  event event: objective_event.Event,
-) -> objective.Advanced {
-  objective.advance(
-    reused: set.new(),
-    log:,
-    tables:,
-    event:,
-    now_ms: 0,
-    scripts: objective.no_rows(),
-  )
-}
-
 pub fn a_use_of_a_unit_of_the_group_sets_its_bit_and_four_bits_finish_objective_4489_test() -> Nil {
   use <- owned_test.run(60_000)
   use tables <- with_cannon_group([])
@@ -503,7 +488,11 @@ pub fn a_use_of_a_unit_of_the_group_sets_its_bit_and_four_bits_finish_objective_
     as "the fixture holds the quest"
   let step = fn(log: quest_log.QuestLog, index: Int, mask: Int) {
     let counted =
-      advanced(tables:, log:, event: used(tables:, creature: cannon, index:))
+      quest_support.advanced(
+        tables:,
+        log:,
+        event: used(tables:, creature: cannon, index:),
+      )
     assert counted.effects
       == [
         SendProgress(quest_id: cannon_quest, objective_index: 0, progress: mask),
@@ -540,23 +529,28 @@ pub fn a_kill_of_a_unit_of_the_group_sets_the_bit_of_its_index_and_a_use_and_a_k
   use tables <- with_cannon_group([])
   let killed_at = fn(index) { killed(tables:, creature: cannon, index:) }
   let used_at = fn(index) { used(tables:, creature: cannon, index:) }
-  let kill = advanced(tables:, log: cannon_log(mask: 0), event: killed_at(2))
+  let kill =
+    quest_support.advanced(
+      tables:,
+      log: cannon_log(mask: 0),
+      event: killed_at(2),
+    )
   assert kill.effects
     == [SendProgress(quest_id: cannon_quest, objective_index: 0, progress: 4)]
     as "a kill of a unit of the group sets the bit of the index the kill carries, and releases no unit (marked guess)"
   assert stored(log: kill.log, quest_id: cannon_quest) == [4, 0, 0]
   assert shown(log: kill.log, tables:, quest_id: cannon_quest) == 1
-  assert advanced(tables:, log: kill.log, event: used_at(2))
+  assert quest_support.advanced(tables:, log: kill.log, event: used_at(2))
     == Advanced(log: kill.log, effects: [])
     as "a use of the unit a kill counted counts nothing: one bit for one unit (marked guess)"
-  let used = advanced(tables:, log: kill.log, event: used_at(1))
-  assert advanced(tables:, log: used.log, event: killed_at(1))
+  let used = quest_support.advanced(tables:, log: kill.log, event: used_at(1))
+  assert quest_support.advanced(tables:, log: used.log, event: killed_at(1))
     == Advanced(log: used.log, effects: [])
     as "a kill of the unit a use counted counts nothing"
-  assert advanced(tables:, log: used.log, event: killed_at(2))
+  assert quest_support.advanced(tables:, log: used.log, event: killed_at(2))
     == Advanced(log: used.log, effects: [])
     as "nor does a second kill at a set bit"
-  let both = advanced(tables:, log: used.log, event: killed_at(3))
+  let both = quest_support.advanced(tables:, log: used.log, event: killed_at(3))
   assert stored(log: both.log, quest_id: cannon_quest) == [14, 0, 0]
     as "the bits of indexes 1, 2 and 3: a use and a kill of one unit set one bit between them"
 }
@@ -572,10 +566,18 @@ pub fn a_type_10_group_objective_counts_nothing_for_a_stranger_a_counted_bit_or_
   ) {
     use tables <- with_cannon_group(edits)
     let log = cannon_log(mask:)
-    assert advanced(tables:, log:, event: used(tables:, creature:, index:))
+    assert quest_support.advanced(
+        tables:,
+        log:,
+        event: used(tables:, creature:, index:),
+      )
       == Advanced(log:, effects: [])
       as { row <> ", by a use" }
-    assert advanced(tables:, log:, event: killed(tables:, creature:, index:))
+    assert quest_support.advanced(
+        tables:,
+        log:,
+        event: killed(tables:, creature:, index:),
+      )
       == Advanced(log:, effects: [])
       as { row <> ", by a kill" }
   }
@@ -583,9 +585,13 @@ pub fn a_type_10_group_objective_counts_nothing_for_a_stranger_a_counted_bit_or_
     use tables <- with_cannon_group([])
     let log = cannon_log(mask: 0)
     let by_use =
-      advanced(tables:, log:, event: used(tables:, creature: cannon, index: 0))
+      quest_support.advanced(
+        tables:,
+        log:,
+        event: used(tables:, creature: cannon, index: 0),
+      )
     let by_kill =
-      advanced(
+      quest_support.advanced(
         tables:,
         log:,
         event: killed(tables:, creature: cannon, index: 0),
