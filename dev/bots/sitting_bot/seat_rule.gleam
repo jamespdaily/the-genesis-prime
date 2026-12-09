@@ -1,8 +1,10 @@
-//// The place a sitting bot is told to stand at (`--place`): what text names it,
-//// and whether the client's tables hold it.
+//// What a sitting bot is told to stand at (`--place`), to be (`--faction`) and to
+//// be at (`--level`): what text names it, and whether the client's tables allow it.
 ////
 //// ```
-//// "world,zone,x,y,z" ─▶ read_place ─▶ Place ─▶ check(tables) ─▶ Ok | Refusal
+//// "world,zone,x,y,z" ─▶ read_place ─▶ Place ─▶ check(tables)         ─┐
+//// faction id         ─▶ read_whole ─▶ Int   ─▶ check_faction(tables) ─┼▶ Ok | Refusal
+//// level              ─▶ read_whole ─▶ Int   ─▶ check_level(tables)   ─┘
 //// ```
 ////
 //// - The text is five fields split at commas: the World row and the WorldZone row as
@@ -14,13 +16,23 @@
 ////   then the WorldZone row, then the first axis of x, y and z outside the box the
 ////   client keeps a unit's position in (0x1405b5070), with `!go`'s own limits; a
 ////   position on the edge is accepted.
+//// - A faction is allowed when a CharacterCreation row names it as its `factionId`,
+////   which is how the client's character creation lists the factions a character is
+////   made in (Faction2 166 and 167; their parent 165 has no row). A level is allowed
+////   from 1 to the highest level (`shared/player/level.highest_level`) when
+////   XpPerLevel holds its row, which `character/experience.entering` needs at world
+////   entry. The two arguments' form, whole numbers, is the tool's own choice.
 
 import genesis_prime/character/chat/dev_command.{type Axis}
+import genesis_prime/character/experience
 import genesis_prime/data/gap
+import genesis_prime/data/table/character_creation
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/shared/player/level
 import gleam/float
 import gleam/int
 import gleam/list
+import gleam/option.{None}
 import gleam/result
 import gleam/string
 import tools/table_generator/naming
@@ -38,6 +50,10 @@ pub type Refusal {
   NoSuchZone(world_zone_id: Int)
   /// The coordinate on `axis` is outside the box.
   OutsideTheBox(axis: Axis, coordinate: Float)
+  /// No CharacterCreation row names the faction.
+  NoSuchFaction(faction_id: Int)
+  /// The level is below 1, above the highest level, or has no XpPerLevel row.
+  NoSuchLevel(level: Int)
 }
 
 /// The place the text names: `world,zone,x,y,z`, or `Error(Nil)` for any other
@@ -57,7 +73,7 @@ pub fn read_place(text: String) -> Result(Place, Nil) {
 }
 
 /// A whole number: digits, after an optional minus sign.
-fn read_whole(text: String) -> Result(Int, Nil) {
+pub fn read_whole(text: String) -> Result(Int, Nil) {
   case digits(unsigned(text)) {
     True -> int.parse(text)
     False -> Error(Nil)
@@ -120,7 +136,46 @@ pub fn check(
   })
 }
 
-/// A sentence that says why the tables do not hold the place.
+/// Whether the client's tables allow the faction: a CharacterCreation row names
+/// it.
+pub fn check_faction(
+  tables tables: table_store.Tables,
+  faction_id faction_id: Int,
+) -> Result(Nil, Refusal) {
+  let named =
+    list.any(character_creation.all(tables), fn(row) {
+      row.faction_id == faction_id
+    })
+  case named {
+    True -> Ok(Nil)
+    False -> Error(NoSuchFaction(faction_id:))
+  }
+}
+
+/// Whether the client's tables allow the level: from 1 to the highest level, with
+/// an XpPerLevel row.
+pub fn check_level(
+  tables tables: table_store.Tables,
+  level wanted: Int,
+) -> Result(Nil, Refusal) {
+  case level.highest_level(tables) {
+    Ok(highest) ->
+      case
+        wanted >= 1
+        && wanted <= highest
+        && result.is_ok(experience.entering(tables:, level: wanted, saved: None))
+      {
+        True -> Ok(Nil)
+        False -> Error(NoSuchLevel(level: wanted))
+      }
+    // The tables do not load without the row that gives the highest level, so a
+    // loaded table never gets here; the level is refused all the same.
+    Error(Nil) -> Error(NoSuchLevel(level: wanted))
+  }
+}
+
+/// A sentence that says why the tables do not hold the place, the faction or the
+/// level.
 pub fn describe(refusal refusal: Refusal) -> String {
   case refusal {
     NoSuchWorld(world_id:) ->
@@ -142,6 +197,14 @@ pub fn describe(refusal refusal: Refusal) -> String {
       <> int.to_string(limit)
       <> " either way"
     }
+    NoSuchFaction(faction_id:) ->
+      "the client's CharacterCreation table has no row of faction "
+      <> int.to_string(faction_id)
+      <> ": --faction names a faction a character is created in"
+    NoSuchLevel(level:) ->
+      "the client has no level "
+      <> int.to_string(level)
+      <> ": --level names a level from 1 to the highest the client's tables give"
   }
 }
 

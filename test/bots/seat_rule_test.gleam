@@ -8,9 +8,20 @@
 ////   accepted.
 //// - `!go` orders its refusals world first, then zone, then position
 ////   (`dev_command.check_place`).
+//// - The faction and the level of `--faction` and `--level`: the client's
+////   CharacterCreation table names the factions a character is made in (Faction2 166 and
+////   167, with 164 and 186 rows of its 350; 165 is their parent and has none), and its
+////   GameFormula row 145 gives the highest level, 50, whose XpPerLevel row, like each
+////   level's from 1, is in the table (201 rows).
 
-import bots/sitting_bot/seat_rule.{NoSuchWorld, NoSuchZone, OutsideTheBox, Place}
+import bots/sitting_bot/seat_rule.{
+  NoSuchFaction, NoSuchLevel, NoSuchWorld, NoSuchZone, OutsideTheBox, Place,
+}
 import genesis_prime/character/chat/dev_command.{AxisX, AxisY, AxisZ}
+import genesis_prime/data/table/character_creation
+import genesis_prime/data/table/loader/store
+import genesis_prime/data/table/xp_per_level
+import gleam/int
 import gleam/list
 import gleam/result
 import support/client_tables
@@ -160,5 +171,105 @@ pub fn a_place_the_tables_hold_is_accepted_and_one_they_do_not_is_refused_test()
         |> result.map_error(fn(refusal) { seat_rule.describe(refusal:) })
       })
     assert checked == Ok(Nil) as { "the Map's place " <> text <> " is held" }
+  })
+}
+
+pub fn a_faction_or_level_the_tables_do_not_allow_is_refused_test() -> Nil {
+  use <- owned_test.run(300_000)
+  let tables = fixture_tables.shared()
+  // The fixture's tables hold the client's CharacterCreation rows of both factions and
+  // its XpPerLevel rows 1 to 201, and GameFormula row 145 gives 50.
+  let factions = [
+    #(166, Ok(Nil), "the Dominion has CharacterCreation rows"),
+    #(167, Ok(Nil), "the Exiles have CharacterCreation rows"),
+    #(
+      165,
+      Error(NoSuchFaction(faction_id: 165)),
+      "Faction2 165 is the parent of both, and no CharacterCreation row names it",
+    ),
+    #(0, Error(NoSuchFaction(faction_id: 0)), "no row names faction 0"),
+    #(
+      -1,
+      Error(NoSuchFaction(faction_id: -1)),
+      "no row names a negative faction",
+    ),
+    #(168, Error(NoSuchFaction(faction_id: 168)), "no row names faction 168"),
+  ]
+  list.each(factions, fn(row) {
+    let #(faction_id, expected, reason) = row
+    assert seat_rule.check_faction(tables:, faction_id:) == expected as reason
+  })
+  let levels = [
+    #(1, Ok(Nil), "the lowest level"),
+    #(10, Ok(Nil), "a level in between"),
+    #(50, Ok(Nil), "the highest level, GameFormula 145's dataint0"),
+    #(0, Error(NoSuchLevel(level: 0)), "below the lowest level"),
+    #(
+      51,
+      Error(NoSuchLevel(level: 51)),
+      "above the highest level, though XpPerLevel has a row 51",
+    ),
+    #(-1, Error(NoSuchLevel(level: -1)), "a negative level"),
+  ]
+  list.each(levels, fn(row) {
+    let #(level, expected, reason) = row
+    assert seat_rule.check_level(tables:, level:) == expected as reason
+  })
+  // The check reads the tables: take every CharacterCreation row of faction 166 away and
+  // 166 is refused while 167 is not; take the XpPerLevel row of level 7 away and level 7
+  // is refused while 6 is not.
+  let dominion_rows =
+    list.filter_map(character_creation.all(tables), fn(row) {
+      case row.faction_id == 166 {
+        True -> Ok(row.id)
+        False -> Error(Nil)
+      }
+    })
+  let assert Ok(edited) =
+    store.edit(
+      tables:,
+      with: [
+        store.remove_rows(character_creation.entry(), ids: dominion_rows),
+        store.remove_rows(xp_per_level.entry(), ids: [7]),
+      ],
+      requirements: [],
+      derivations: [],
+    )
+    as "the rows were removed"
+  assert seat_rule.check_faction(tables: edited, faction_id: 166)
+    == Error(NoSuchFaction(faction_id: 166))
+    as "a faction with no CharacterCreation row is refused"
+  assert seat_rule.check_faction(tables: edited, faction_id: 167) == Ok(Nil)
+    as "the other faction is still allowed"
+  assert seat_rule.check_level(tables: edited, level: 7)
+    == Error(NoSuchLevel(level: 7))
+    as "a level with no XpPerLevel row is refused"
+  assert seat_rule.check_level(tables: edited, level: 6) == Ok(Nil)
+    as "the level before it is still allowed"
+  // The rows above run on the fixture; these read the client's own files (CI has none).
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.shared()
+  let rows = character_creation.all(tables)
+  assert list.length(rows) == 350
+    && list.count(rows, fn(row) { row.faction_id == 166 }) == 164
+    && list.count(rows, fn(row) { row.faction_id == 167 }) == 186
+    && list.count(rows, fn(row) {
+      row.faction_id != 166 && row.faction_id != 167
+    })
+    == 0
+    as "the client's CharacterCreation rows name 166 164 times and 167 186 times, of 350"
+  assert list.length(xp_per_level.all(tables)) == 201
+    as "the client's XpPerLevel table has 201 rows"
+  list.each(factions, fn(row) {
+    let #(faction_id, expected, reason) = row
+    assert seat_rule.check_faction(tables:, faction_id:) == expected as reason
+  })
+  list.each(levels, fn(row) {
+    let #(level, expected, reason) = row
+    assert seat_rule.check_level(tables:, level:) == expected as reason
+  })
+  int.range(from: 1, to: 51, with: Nil, run: fn(_, level) {
+    assert seat_rule.check_level(tables:, level:) == Ok(Nil)
+      as "every level from 1 to 50 is allowed"
   })
 }

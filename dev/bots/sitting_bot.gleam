@@ -3,7 +3,7 @@
 //// character appear in the same map, move, talk and leave.
 ////
 //// ```
-//// gleam run -m bots/sitting_bot -- --near "<character name>" | --place WORLD,ZONE,X,Y,Z [--minutes N] [--walk follow|circle|stand] [--as "<bot character name>"] [--press "<ability name or Spell4Base id>" --at "<character name>" [--press-every SECONDS]] [--ports STS,AUTH,GAME] [--prepare | --prepared]
+//// gleam run -m bots/sitting_bot -- --near "<character name>" | --place WORLD,ZONE,X,Y,Z [--minutes N] [--walk follow|circle|stand] [--as "<bot character name>"] [--press "<ability name or Spell4Base id>" --at "<character name>" [--press-every SECONDS]] [--faction ID] [--level N] [--ports STS,AUTH,GAME] [--prepare | --prepared]
 //// ```
 ////
 //// ```
@@ -34,6 +34,19 @@
 ////   tables are read from `GENESIS_TABLE_DIR` (about 7 s). `--place` is for the full
 ////   run: with `--near`, `--prepare`, `--prepared` or `--press` it is refused. Its walk
 ////   is `stand` unless `--walk circle` is given, and `--walk follow` is refused.
+//// - `--faction ID` and `--level N`, each given once, make the bot's character that
+////   faction and that level with no `--press`. The faction is the Faction2 id of a
+////   CharacterCreation row (166, the Dominion, or 167, the Exiles), no word names it;
+////   a faction change does not change the items, so the bot keeps the set it has. The
+////   level is from 1 to the highest the client's tables give (50) and needs its
+////   XpPerLevel row; it is written with no saved experience and no saved health, so the
+////   bot enters with the least experience of that level and full health. A number the
+////   client's tables do not allow (`bots/sitting_bot/seat_rule`) refuses the run before
+////   anything is written, and both are written in one transaction after the bot is
+////   seated, each guarded by the login name. The tables are read from `GENESIS_TABLE_DIR`
+////   (about 7 s). They are for the full run, with `--near` or `--place`: with `--prepare`,
+////   `--prepared` or `--press` they are refused. The arguments' form is the tool's own
+////   choice, not the client's.
 ////
 //// - The bot is the account `sitting-bot` with its character `Sitting Bot`, made
 ////   on the first run and used again after it, in one transaction that leaves one
@@ -84,8 +97,9 @@
 ////   property change (0x093A), which is how a buff sets and restores them. A line
 ////   names the spell and caster as the cast's own 0x07FF gave them
 ////   (`bots/sitting_bot/effects`). Without `--press` the bot presses
-////   nothing and stays as its last run left its class, level and faction (a new
-////   bot is class 1, faction 167), so a person presses at it; a spell refused
+////   nothing and stays as its last run left its class, level and faction, unless
+////   `--faction` or `--level` gives them (a new bot is class 1, faction 167), so a
+////   person presses at it; a spell refused
 ////   between factions (99) never reaches it.
 //// - `--press` and `--at` come together. Before the bot is seated, the faction of
 ////   the `--at` character is read, and the ability is found among what each class
@@ -166,7 +180,8 @@ import tools/dev_database
 
 /// What the tool is given: where to sit, how long to sit, how to walk, the bot's
 /// own character name, the ability to press at a named player with how often,
-/// and the ports of the server to play on.
+/// the faction and the level to give the bot, and the ports of the server to play
+/// on.
 pub type Options {
   Options(
     where: Where,
@@ -175,6 +190,8 @@ pub type Options {
     bot_name: String,
     press: Option(PressOptions),
     stage: Stage,
+    faction: Option(Int),
+    level: Option(Int),
     ports: Ports,
   )
 }
@@ -235,6 +252,11 @@ pub type Usage {
   NearAndPlace
   FollowNeedsNear
   PlaceIsForTheFullRun
+  NotAFaction(text: String)
+  NotALevel(text: String)
+  FactionTwice
+  LevelTwice
+  FactionAndLevelAreForTheFullRun
   NotPorts(text: String)
   PortsTwice
   UnknownArgument(text: String)
@@ -258,6 +280,8 @@ type Raw {
     at: Option(String),
     press_every_s: Int,
     stage: Option(Stage),
+    faction: Option(Int),
+    level: Option(Int),
     ports: Option(Ports),
   )
 }
@@ -282,6 +306,8 @@ pub fn parse_arguments(arguments: List(String)) -> Result(Options, Usage) {
       at: None,
       press_every_s: default_press_every_s,
       stage: None,
+      faction: None,
+      level: None,
       ports: None,
     ),
   )
@@ -296,13 +322,16 @@ fn parse(
     ["--near", name, ..rest] if name != "" ->
       parse(arguments: rest, raw: Raw(..raw, near: Some(name)))
     ["--near", ..] -> Error(MissingNear)
-    ["--place", text, ..rest] ->
-      case raw.place, seat_rule.read_place(text) {
-        Some(_), _ -> Error(PlaceTwice)
-        None, Ok(place) ->
-          parse(arguments: rest, raw: Raw(..raw, place: Some(place)))
-        None, Error(Nil) -> Error(NotAPlace(text:))
-      }
+    ["--place", text, ..rest] -> {
+      use place <- result.try(read_once(
+        given: raw.place,
+        text:,
+        read: seat_rule.read_place,
+        twice: PlaceTwice,
+        not_read: NotAPlace,
+      ))
+      parse(arguments: rest, raw: Raw(..raw, place: Some(place)))
+    }
     ["--place"] -> Error(MissingValue(flag: "--place"))
     ["--minutes", text, ..rest] ->
       case int.parse(text) {
@@ -335,17 +364,59 @@ fn parse(
         Ok(_) | Error(Nil) -> Error(NotSeconds(text:))
       }
     ["--press-every"] -> Error(NotSeconds(text: ""))
-    ["--ports", text, ..rest] ->
-      case raw.ports, read_ports(text) {
-        Some(_), _ -> Error(PortsTwice)
-        None, Ok(ports) ->
-          parse(arguments: rest, raw: Raw(..raw, ports: Some(ports)))
-        None, Error(Nil) -> Error(NotPorts(text:))
-      }
+    ["--faction", text, ..rest] -> {
+      use faction_id <- result.try(read_once(
+        given: raw.faction,
+        text:,
+        read: seat_rule.read_whole,
+        twice: FactionTwice,
+        not_read: NotAFaction,
+      ))
+      parse(arguments: rest, raw: Raw(..raw, faction: Some(faction_id)))
+    }
+    ["--faction"] -> Error(MissingValue(flag: "--faction"))
+    ["--level", text, ..rest] -> {
+      use level <- result.try(read_once(
+        given: raw.level,
+        text:,
+        read: seat_rule.read_whole,
+        twice: LevelTwice,
+        not_read: NotALevel,
+      ))
+      parse(arguments: rest, raw: Raw(..raw, level: Some(level)))
+    }
+    ["--level"] -> Error(MissingValue(flag: "--level"))
+    ["--ports", text, ..rest] -> {
+      use ports <- result.try(read_once(
+        given: raw.ports,
+        text:,
+        read: read_ports,
+        twice: PortsTwice,
+        not_read: NotPorts,
+      ))
+      parse(arguments: rest, raw: Raw(..raw, ports: Some(ports)))
+    }
     ["--ports"] -> Error(MissingValue(flag: "--ports"))
     ["--prepare", ..rest] -> staged(rest:, raw:, stage: PrepareOnly)
     ["--prepared", ..rest] -> staged(rest:, raw:, stage: SitPrepared)
     [other, ..] -> Error(UnknownArgument(text: other))
+  }
+}
+
+/// The value of a flag that is given once: `twice` when the flag was `given` already,
+/// `not_read` with the text when `read` cannot read it. Which values the client's tables
+/// allow is for `seat_rule`'s checks, not the arguments'.
+fn read_once(
+  given given: Option(value),
+  text text: String,
+  read read: fn(String) -> Result(value, Nil),
+  twice twice: Usage,
+  not_read not_read: fn(String) -> Usage,
+) -> Result(value, Usage) {
+  case given, read(text) {
+    Some(_), _ -> Error(twice)
+    None, Ok(value) -> Ok(value)
+    None, Error(Nil) -> Error(not_read(text))
   }
 }
 
@@ -397,6 +468,17 @@ fn finished(raw raw: Raw) -> Result(Options, Usage) {
       Error(PlaceIsForTheFullRun)
     At(..), None, None, None | Beside(..), _, _, _ -> Ok(Nil)
   })
+  use Nil <- result.try(
+    case
+      option.is_some(raw.faction) || option.is_some(raw.level),
+      option.is_some(raw.stage)
+      || option.is_some(raw.ability)
+      || option.is_some(raw.at)
+    {
+      True, True -> Error(FactionAndLevelAreForTheFullRun)
+      True, False | False, _ -> Ok(Nil)
+    },
+  )
   use press <- result.map(case raw.ability, raw.at {
     None, None -> Ok(None)
     Some(_), None -> Error(PressNeedsAt)
@@ -415,13 +497,15 @@ fn finished(raw raw: Raw) -> Result(Options, Usage) {
     bot_name: raw.bot_name,
     press:,
     stage: option.unwrap(raw.stage, PrepareAndSit),
+    faction: raw.faction,
+    level: raw.level,
     ports: option.unwrap(raw.ports, local_ports()),
   )
 }
 
 fn describe_usage(usage: Usage) -> String {
   let how =
-    "usage: gleam run -m bots/sitting_bot -- --near \"<character name>\" | --place WORLD,ZONE,X,Y,Z [--minutes N] [--walk follow|circle|stand] [--as \"<bot character name>\"] [--press \"<ability name or Spell4Base id>\" --at \"<character name>\" [--press-every SECONDS]] [--ports STS,AUTH,GAME] [--prepare | --prepared]"
+    "usage: gleam run -m bots/sitting_bot -- --near \"<character name>\" | --place WORLD,ZONE,X,Y,Z [--minutes N] [--walk follow|circle|stand] [--as \"<bot character name>\"] [--press \"<ability name or Spell4Base id>\" --at \"<character name>\" [--press-every SECONDS]] [--faction ID] [--level N] [--ports STS,AUTH,GAME] [--prepare | --prepared]"
   case usage {
     MissingNear -> "no character to sit near is named\n" <> how
     NotMinutes(text:) ->
@@ -457,6 +541,18 @@ fn describe_usage(usage: Usage) -> String {
       <> how
     PlaceIsForTheFullRun ->
       "--place is for the full run: it takes none of --prepare, --prepared, --press and --at\n"
+      <> how
+    NotAFaction(text:) ->
+      "--faction takes the Faction2 id, a whole number, not \""
+      <> text
+      <> "\"\n"
+      <> how
+    NotALevel(text:) ->
+      "--level takes a whole number, not \"" <> text <> "\"\n" <> how
+    FactionTwice -> "--faction is given once\n" <> how
+    LevelTwice -> "--level is given once\n" <> how
+    FactionAndLevelAreForTheFullRun ->
+      "--faction and --level are for the full run: they take none of --prepare, --prepared, --press and --at\n"
       <> how
     NotPorts(text:) ->
       "--ports takes three port numbers from 1 to 65535, such as 16600,33115,34000, not \""
@@ -555,8 +651,8 @@ fn seated_at(
 ) -> Result(Seat, SeatFailure) {
   let bot = account_of(character_name:)
   use character_id <- result.try(bot_character(pool:, bot:))
-  use rows <- result.try(
-    sql.seat_character(
+  use Nil <- result.try(
+    one_row(sql.seat_character(
       pool,
       character_id,
       place.world_id,
@@ -565,17 +661,72 @@ fn seated_at(
       place.y,
       place.z,
       bot.login_name,
-    )
-    |> result.map_error(database),
+    ))
+    |> result.map_error(fn(failure) { Database(failure:) }),
   )
-  case rows.rows {
-    [_] -> Ok(Seat(character_id:, account: bot, place:))
-    _ ->
-      Error(
-        Database(failure: dev_database.NotChanged(
-          "the bot's character has no row",
-        )),
+  Ok(Seat(character_id:, account: bot, place:))
+}
+
+/// Gives the bot's character the faction and the level, each only when it is given, in
+/// one transaction, so a failure of the second leaves the first unwritten. The faction is
+/// written alone: the bot's class, items and action sets stay. The level is written with
+/// no saved experience and no saved health, so the bot enters with the least experience
+/// of its level and full health. A character that is not a character of the bot's account
+/// has no row to write and is refused.
+pub fn change_faction_and_level(
+  pool pool: pog.Connection,
+  seat seat: Seat,
+  faction_id faction_id: Option(Int),
+  level level: Option(Int),
+) -> Result(Nil, dev_database.Failure) {
+  case faction_id, level {
+    None, None -> Ok(Nil)
+    _, _ ->
+      dev_database.transaction(
+        db: pool,
+        deadline_ms: dev_database.default_timeout_ms,
+        work: fn(connection) {
+          use Nil <- result.try(case faction_id {
+            Some(faction_id) ->
+              one_row(sql.set_bot_faction(
+                connection,
+                seat.character_id,
+                faction_id,
+                seat.account.login_name,
+              ))
+            None -> Ok(Nil)
+          })
+          case level {
+            Some(level) ->
+              one_row(sql.set_bot_level(
+                connection,
+                seat.character_id,
+                level,
+                seat.account.login_name,
+              ))
+            None -> Ok(Nil)
+          }
+        },
       )
+      |> result.map_error(
+        dev_database.error_of(_, wrap: fn(failure) { failure }),
+      )
+  }
+}
+
+/// `Ok` when the update wrote the one row it names, and else the failure the database
+/// gave or the failure of a character that is not the bot's.
+fn one_row(
+  written: Result(pog.Returned(row), pog.QueryError),
+) -> Result(Nil, dev_database.Failure) {
+  case result.map_error(written, dev_database.failure_of(error: _)) {
+    Ok(returned) ->
+      case returned.rows {
+        [_] -> Ok(Nil)
+        [] | [_, _, ..] ->
+          Error(dev_database.NotChanged("the bot's character has no row"))
+      }
+    Error(failure) -> Error(failure)
   }
 }
 
@@ -1537,6 +1688,10 @@ pub type Failure {
   NoOneAbility(refusal: ability.Refusal)
   /// The bot's character could not be made a holder of the ability.
   NotEquipped(failure: dev_database.Failure)
+  /// The client's tables do not allow the faction or the level.
+  ChangeRefused(refusal: seat_rule.Refusal)
+  /// The bot's faction or level could not be written.
+  NotWritten(failure: dev_database.Failure)
 }
 
 /// The client's own ports, on this machine: the play server listens on them
@@ -1563,18 +1718,47 @@ fn run() -> Result(String, Failure) {
       prepared_seat(pool:, character_name: options.bot_name)
       |> result.map(fn(seat) { #(seat, press_of(equipment:)) })
       |> result.map_error(NotSeated)
-    PrepareAndSit, Beside(name:) | PrepareOnly, Beside(name:) ->
+    PrepareAndSit, Beside(name:) | PrepareOnly, Beside(name:) -> {
+      use Nil <- result.try(case options.faction, options.level {
+        None, None -> Ok(Nil)
+        Some(_), _ | None, Some(_) -> {
+          use tables <- result.try(
+            ability.load_tables() |> result.map_error(TablesNotLoaded),
+          )
+          check_changes(tables:, options:)
+        }
+      })
       prepare(pool:, near: name, character_name: options.bot_name, equipment:)
       |> result.map(fn(prepared) { #(prepared.seat, prepared.press) })
+    }
     PrepareAndSit, At(place:) | PrepareOnly, At(place:) -> {
       use tables <- result.try(
         ability.load_tables() |> result.map_error(TablesNotLoaded),
       )
+      use Nil <- result.try(check_changes(tables:, options:))
       seat_at(pool:, place:, tables:, character_name: options.bot_name)
       |> result.map(fn(seat) { #(seat, press_of(equipment:)) })
       |> result.map_error(NotSeated)
     }
   })
+  use Nil <- result.try(
+    change_faction_and_level(
+      pool:,
+      seat:,
+      faction_id: options.faction,
+      level: options.level,
+    )
+    |> result.map_error(NotWritten),
+  )
+  list.each(
+    option.values([
+      option.map(options.faction, fn(faction_id) {
+        "faction " <> int.to_string(faction_id)
+      }),
+      option.map(options.level, fn(level) { "level " <> int.to_string(level) }),
+    ]),
+    fn(given) { print("gave " <> options.bot_name <> " " <> given) },
+  )
   let verb = case options.stage {
     SitPrepared -> "sitting the prepared "
     PrepareOnly -> "prepared "
@@ -1606,6 +1790,25 @@ fn run() -> Result(String, Failure) {
         <> " in GENESIS_RECORD_ACCOUNTS, start the sitting, then run the bot with --prepared",
       )
     PrepareAndSit | SitPrepared -> sit_run(options:, seat:, press:)
+  }
+}
+
+/// Checks the faction and the level the run gives against the client's tables, before
+/// anything is written.
+fn check_changes(
+  tables tables: table_store.Tables,
+  options options: Options,
+) -> Result(Nil, Failure) {
+  use Nil <- result.try(case options.faction {
+    Some(faction_id) ->
+      seat_rule.check_faction(tables:, faction_id:)
+      |> result.map_error(ChangeRefused)
+    None -> Ok(Nil)
+  })
+  case options.level {
+    Some(level) ->
+      seat_rule.check_level(tables:, level:) |> result.map_error(ChangeRefused)
+    None -> Ok(Nil)
   }
 }
 
@@ -1808,5 +2011,11 @@ fn describe_failure(failure: Failure) -> String {
     NoOneAbility(refusal:) -> ability.describe_refusal(refusal)
     NotEquipped(failure:) ->
       dev_database.describe(failure:, change: "equip the sitting bot")
+    ChangeRefused(refusal:) -> seat_rule.describe(refusal:)
+    NotWritten(failure:) ->
+      dev_database.describe(
+        failure:,
+        change: "give the sitting bot its faction and level",
+      )
   }
 }
