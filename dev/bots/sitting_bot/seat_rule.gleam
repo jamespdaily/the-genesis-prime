@@ -26,6 +26,7 @@ import gleam/int
 import gleam/list
 import gleam/result
 import gleam/string
+import tools/table_generator/naming
 
 /// A place in a world: the world and zone rows and the position (y is up).
 pub type Place {
@@ -95,10 +96,7 @@ fn unsigned(text: String) -> String {
 
 /// Whether the text is one or more digits and nothing else.
 fn digits(text: String) -> Bool {
-  text != ""
-  && list.all(string.to_graphemes(text), fn(character) {
-    string.contains("0123456789", character)
-  })
+  text != "" && list.all(string.to_graphemes(text), naming.is_digit)
 }
 
 /// Whether the client's tables hold the place: the World row, the WorldZone row and a
