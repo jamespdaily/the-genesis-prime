@@ -8,6 +8,34 @@
 //// the store's answer (the total after)             ─▶ saved_frames ─▶ 0x0967(type 9, total), 0x06BE(0, new mask)
 //// ```
 ////
+//// The change of the active path to an unlocked one, the client's request 0x06B2, its result
+//// 0x06B3 and the 0x06BC that shows the new path (`opcode.0x6b2`, `opcode.0x6b3`,
+//// `opcode.0x6bc`):
+////
+//// ```
+//// 0x06B2(path, flag), in combat?, path, mask, time, tokens ─▶ decide_change ─▶ ChangeIgnored       no frame, one log line
+////                                                                           ChangeRefused(code)  one 0x06B3(code)
+////                                                                           ChangeAsks(Change)   the store sets path, time, tokens
+//// the store's answer ─▶ change_saved_frames ─▶ 0x06B3(0), 0x0967 (a paid change), 0x06BC, the path log
+//// ```
+////
+//// - **The check follows the client's own sender and caller**: a path below 4, then combat
+////   (0x3F), then the active path (1, the server's own code), then a path not unlocked (0xA5),
+////   then the cooldown: running with the flag clear is 0xA6, running with the flag set and fewer
+////   tokens than the fee is 0xA4, running with the flag set and the fee held is a paid change;
+////   a cooldown that ran out, or no change ever made, is a free change.
+////   The cooldown and the fee are GameFormula 2366's `dataint0` (seconds) and `dataint01`.
+//// - **A change time after the clock is a running cooldown**: the clock may have stepped back.
+//// - **A change after the cooldown is free whatever the flag** (a marked guess: the client's
+////   code does not say what the server does with a set flag once the cooldown ran out).
+//// - **The days of the 0x06BC** are minus the time since the last change over a day, never above
+////   0, and -1 when no change was made: the client takes its last change as now plus the days
+////   (`opcode.0x6bc`).
+//// - **A saved change sends** 0x06B3 with 0 first (the client clears its pending change), then
+////   the new total for a paid change, then the 0x06BC of the new path (the handler of 0x06B3
+////   does not check for a missing path, so the path comes straight after), then the path log of
+////   the place. The order of the 0x0967 and the log is the server's choice.
+////
 //// - **The check follows the client's own sender and caller**: a path below 4, then combat
 ////   (0x3F), then a path already unlocked (0xA2), then fewer tokens than the cost (0xA3).
 //// - **The cost** is GameFormula 2365's `dataint0` (60), paid in AccountCurrencyType 9,
@@ -20,22 +48,48 @@
 
 import genesis_prime/character/account_currency
 import genesis_prime/data/message/bit_stream
+import genesis_prime/data/message/float32
+import genesis_prime/data/message/path_change_result.{PathChangeResult}
 import genesis_prime/data/message/path_unlock_result.{PathUnlockResult}
+import genesis_prime/data/message/player_path.{PlayerPath}
 import genesis_prime/data/table/account_currency_type
 import genesis_prime/data/table/game_formula
 import genesis_prime/data/table/id.{AccountCurrencyTypeId, GameFormulaId}
 import genesis_prime/data/table/loader/formula_requirement
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
+import genesis_prime/platform/store/store
+import gleam/float
 import gleam/int
-import gleam/option.{type Option}
+import gleam/list
+import gleam/option.{type Option, None, Some}
 import gleam/result
 
 /// The AccountCurrencyType of the Service Token, the currency an unlock is paid in.
 pub const service_token_type = 9
 
 /// The GameFormula row whose `dataint0` is the token cost of an unlock (`opcode.0x6bd`).
-const cost_formula = 2365
+pub const cost_formula = 2365
+
+/// The GameFormula row whose `dataint0` is the cooldown of a path change in seconds and whose
+/// `dataint01` is the tokens that skip it (`opcode.0x6b2`).
+const change_formula = 2366
+
+/// The result of a path the character holds already as its active path: the server's own code,
+/// since the client's sender never sends it.
+const same_path_code = 1
+
+/// The result of a path the character has not unlocked (Path_Locked 165).
+const locked_code = 0xA5
+
+/// The result of a change inside the cooldown without the flag (Path_ChangeOnCooldown 166).
+const on_cooldown_code = 0xA6
+
+/// The result of a paid change with fewer tokens than the fee (Path_InsufficientFunds 164).
+const change_too_few_tokens_code = 0xA4
+
+/// The milliseconds of a day, the unit of the days 0x06BC carries.
+const day_ms = 86_400_000
 
 /// The result the client's caller sends when the character is in combat.
 const in_combat_code = 0x3F
@@ -63,13 +117,17 @@ pub type Unlock {
   Unlock(held_paths: Int, paths_after: Int, held: Int, after: Int)
 }
 
-/// What the tables must hold at load for the unlock: GameFormula row 2365 and the
-/// AccountCurrencyType row of the Service Token.
+/// What the tables must hold at load for the unlock and the change: GameFormula rows 2365 and
+/// 2366 and the AccountCurrencyType row of the Service Token.
 pub fn requirements() -> List(table_store.Requirement) {
   [
     formula_requirement.row_present(
       from_table: "the path unlock's cost",
       id: cost_formula,
+    ),
+    formula_requirement.row_present(
+      from_table: "the path change's terms",
+      id: change_formula,
     ),
     table_store.Requirement(
       from_table: "the path unlock's currency",
@@ -115,7 +173,7 @@ pub fn decide(
 ) -> Decision {
   let bit = int.bitwise_shift_left(1, path)
   let held = int.bitwise_and(unlocked_paths, bit) != 0
-  case path < 0 || path > 3 {
+  case path > 3 {
     True ->
       Ignored(
         text: "a path unlock for path "
@@ -201,11 +259,17 @@ pub type Change {
 pub fn change_terms(
   tables tables: table_store.Tables,
 ) -> Result(ChangeTerms, Nil) {
-  let _ = tables
-  panic as "the path change's terms are not built"
+  result.map(
+    game_formula.get(tables:, id: GameFormulaId(change_formula)),
+    fn(row) {
+      ChangeTerms(cooldown_ms: row.dataint0 * 1000, fee: row.dataint01)
+    },
+  )
 }
 
-/// The decision on a request to change to `path`, with the pay flag the client sent.
+/// The decision on a request to change to `path`, with the pay flag the client sent: from the
+/// character's combat flag, its active path, its unlocked-paths mask, the time of its last
+/// change and its Service Token total, at `now` in Unix milliseconds.
 pub fn decide_change(
   terms terms: ChangeTerms,
   path path: Int,
@@ -217,35 +281,121 @@ pub fn decide_change(
   tokens tokens: Int,
   now now: Int,
 ) -> ChangeDecision {
-  let _ = #(
-    terms,
-    path,
-    pays_to_skip_cooldown,
-    in_combat,
-    current_path,
-    unlocked_paths,
-    changed_at,
-    tokens,
-    now,
-  )
-  panic as "the path change's decision is not built"
+  let unlocked =
+    int.bitwise_and(unlocked_paths, int.bitwise_shift_left(1, path)) != 0
+  let cooling = case changed_at {
+    Some(at) -> now - at < terms.cooldown_ms
+    None -> False
+  }
+  let change = fn(fee) {
+    ChangeAsks(Change(
+      held_path: current_path,
+      path_after: path,
+      unlocked_paths:,
+      held_changed_at: changed_at,
+      changed_at_after: now,
+      fee:,
+      held: tokens,
+      after: tokens - fee,
+    ))
+  }
+  case path > 3 {
+    True ->
+      ChangeIgnored(
+        text: "a path change for path "
+        <> int.to_string(path)
+        <> ", which the client never asks for",
+      )
+    False if in_combat -> ChangeRefused(code: in_combat_code)
+    False if path == current_path -> ChangeRefused(code: same_path_code)
+    False if !unlocked -> ChangeRefused(code: locked_code)
+    False if !cooling -> change(0)
+    False if !pays_to_skip_cooldown -> ChangeRefused(code: on_cooldown_code)
+    False if tokens < terms.fee ->
+      ChangeRefused(code: change_too_few_tokens_code)
+    False -> change(terms.fee)
+  }
 }
 
 /// The days 0x06BC carries: minus the time since the last change over a day, never above 0,
-/// and -1 when no change was ever made.
+/// and -1 when no change was ever made. The client takes the time of its last change as now
+/// plus the days.
 pub fn change_days(changed_at changed_at: Option(Int), now now: Int) -> Float {
-  let _ = #(changed_at, now)
-  panic as "the days of the path change are not built"
+  case changed_at {
+    None -> -1.0
+    Some(at) if now - at <= 0 -> 0.0
+    Some(at) -> float.negate(int.to_float(now - at) /. int.to_float(day_ms))
+  }
 }
 
 /// The 0x06B3 of `result`.
 pub fn change_result_frame(result result: Int) -> Frame {
-  let _ = result
-  panic as "the path change's result frame is not built"
+  Frame(
+    message_id: path_change_result.message_id,
+    body: bit_stream.must(PathChangeResult(result:), path_change_result.encode),
+  )
+}
+
+/// The 0x06BC of the active `path`, the experience on each of the four paths, the unlocked
+/// mask and the `days` since the last change.
+pub fn path_frame(
+  path path: Int,
+  experience experience: store.PathExperience,
+  unlocked_paths unlocked_paths: Int,
+  days days: Float,
+) -> Frame {
+  Frame(
+    message_id: player_path.message_id,
+    body: bit_stream.must(
+      PlayerPath(
+        path:,
+        soldier_experience: experience.soldier,
+        settler_experience: experience.settler,
+        scientist_experience: experience.scientist,
+        explorer_experience: experience.explorer,
+        unlocked_paths:,
+        last_path_change_days: float32.to_bits(days),
+      ),
+      player_path.encode,
+    ),
+  )
+}
+
+/// The frames of a saved change, in the order they are written: 0x06B3 with 0, the new total
+/// for a paid change (`change.after`), the 0x06BC of the new path with the days 0.0 (the change
+/// is made at this moment), then `path_log`, the frames of the new path's log.
+pub fn change_saved_frames(
+  change change: Change,
+  experience experience: store.PathExperience,
+  path_log path_log: List(Frame),
+) -> List(Frame) {
+  list.flatten([
+    [change_result_frame(result: 0)],
+    case change.fee > 0 {
+      True -> [
+        account_currency.total_frame(
+          account_currency_type_id: service_token_type,
+          total: change.after,
+        ),
+      ]
+      False -> []
+    },
+    [
+      path_frame(
+        path: change.path_after,
+        experience:,
+        unlocked_paths: change.unlocked_paths,
+        days: change_days(
+          changed_at: Some(change.changed_at_after),
+          now: change.changed_at_after,
+        ),
+      ),
+    ],
+    path_log,
+  ])
 }
 
 /// The name of a path change in a log line or a refusal: the change to the path it saves.
 pub fn change_named(change change: Change) -> String {
-  let _ = change
-  panic as "the path change's name is not built"
+  "the path change to path " <> int.to_string(change.path_after)
 }
