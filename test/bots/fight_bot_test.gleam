@@ -15,6 +15,7 @@ import genesis_prime/data/message/combat_result
 import genesis_prime/data/message/spell_cast_refused.{SpellCastRefused}
 import genesis_prime/data/message/spell_go.{SpellGo}
 import genesis_prime/data/message/spell_position.{SpellPosition}
+import genesis_prime/data/message/spell_started.{SpellStarted}
 import genesis_prime/data/message/spell_target_info.{SpellTargetInfo}
 import genesis_prime/data/message/unit_death_state.{UnitDeathState}
 import genesis_prime/data/message/unit_health.{UnitHealth}
@@ -46,8 +47,13 @@ fn opened() -> Frame {
 }
 
 fn go_on(unit_id unit_id: Int) -> Frame {
+  go_of_cast(cast_id: 5, unit_id:)
+}
+
+/// The go (0x7f4) of the server's cast `cast_id` on the unit.
+fn go_of_cast(cast_id cast_id: Int, unit_id unit_id: Int) -> Frame {
   cast_frame.went_frame(go: SpellGo(
-    cast_id: 5,
+    cast_id:,
     ignore_cooldown: 0,
     destination: SpellPosition(x: 0, y: 0, z: 0),
     targets: [
@@ -583,4 +589,182 @@ pub fn a_deflected_press_leaves_its_target_alive_and_is_pressed_again_under_open
   let assert Went(_) = final.ended as "a deflect under Final goes on"
   assert final.presses_sent == 2 && final.reads == 2
     as "Final presses again after a deflect, one read for each press"
+}
+
+/// How many gos (0x7f4) among the frames name the target.
+fn gos_on_the_target(frames frames: List(Frame)) -> Int {
+  list.length(
+    list.filter(game_client.go_targets_in(frames:), fn(go) {
+      list.contains(go.1, target)
+    }),
+  )
+}
+
+/// How many misses (0x7fb) among the frames name the target.
+fn misses_on_the_target(frames frames: List(Frame)) -> Int {
+  list.length(
+    list.filter(game_client.missed_in(frames:), fn(missed) {
+      list.contains(missed.1, target)
+    }),
+  )
+}
+
+pub fn a_go_or_miss_read_before_a_press_was_sent_never_answers_it_under_open_or_final_silence_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // A press is answered by what was read after it was sent. Press 1's read holds a go on the
+  // target and the target's health, so press 1 is answered, its state is told and the fight
+  // presses again with no state wait; press 2 is the last press, so no state wait follows it.
+  // Press 1's go is read before press 2 was sent: it answers press 2 in no row. Read 1 is press
+  // 1's, read 2 is press 2's, and the wait for press 2's answer makes the reads after it.
+  let first = [
+    go_on(unit_id: target),
+    health(unit_id: target, health: 50, dead: 0),
+  ]
+  let second_cast_id = first_cast_id + 1
+  let open = Some(open_wait_ms)
+  let words =
+    "a go or miss on unit "
+    <> int.to_string(target)
+    <> " from the press with client cast id "
+    <> int.to_string(second_cast_id)
+  let silent =
+    Raised(socket_failure.Silent(waiting_for: words, wait_ms: open_wait_ms))
+  // Open silence: press 2's own go, or its own miss, in a read after its press ends the wait
+  // at that read, and the earlier press's go is among the frames beside it.
+  list.each([1, 5, open_wait_ms], fn(later) {
+    let read = 2 + later
+    let go_row = "press 2's go in read " <> int.to_string(read)
+    let run =
+      fought(
+        open_for: open,
+        presses: 2,
+        reads: reads_of(at: [#(1, first), #(read, [go_on(unit_id: target)])]),
+      )
+    let assert Went(seen) = run.ended
+      as { go_row <> ": the fight goes on to the press's own go" }
+    assert gos_on_the_target(frames: seen) == 2
+      as { go_row <> ": both presses' gos are among the frames" }
+    assert run.presses_sent == 2 as { go_row <> ": two presses are sent" }
+    assert run.reads == read
+      as { go_row <> ": the fight stops reading at the press's own go" }
+    let miss_row = "press 2's miss in read " <> int.to_string(read)
+    let run =
+      fought(
+        open_for: open,
+        presses: 2,
+        reads: reads_of(at: [
+          #(1, first),
+          #(read, [deflect(unit_id: target, cast_id: second_cast_id)]),
+        ]),
+      )
+    let assert Went(seen) = run.ended
+      as { miss_row <> ": the fight goes on to the press's own miss" }
+    assert misses_on_the_target(frames: seen) == 1
+      as { miss_row <> ": the miss is among the frames" }
+    assert run.presses_sent == 2 as { miss_row <> ": two presses are sent" }
+    assert run.reads == read
+      as { miss_row <> ": the fight stops reading at the press's own miss" }
+  })
+  // Open silence: no answer of its own in the press's read or the wait is the timeout naming
+  // press 2, whatever press 1's go said.
+  list.each(
+    [
+      #("nothing read for press 2", []),
+      #("press 2's go one read after the wait", [
+        #(2 + open_wait_ms + 1, [go_on(unit_id: target)]),
+      ]),
+      #("press 2's read holds a go on another unit only", [
+        #(2, [go_on(unit_id: other)]),
+      ]),
+    ],
+    fn(row) {
+      let run =
+        fought(
+          open_for: open,
+          presses: 2,
+          reads: reads_of(at: [#(1, first), ..row.1]),
+        )
+      assert run.ended == silent
+        as { row.0 <> ": an earlier press's go is no answer to press 2" }
+      assert run.presses_sent == 2 as { row.0 <> ": both presses are sent" }
+      assert run.reads == 2 + open_wait_ms
+        as { row.0 <> ": the wait made ten reads after press 2's own" }
+    },
+  )
+  // Guard: the go of a RapidTap press's damage is the Proxy child's, a cast with an id other
+  // than the one the 0x7fd files the press under. A join on the root cast would stop every
+  // RapidTap killer; a go on the target read after the press answers it.
+  let pressed_cast =
+    SpellStarted(
+      cast_id: 70,
+      spell4_id: 38_765,
+      root_spell4_id: 38_765,
+      parent_spell4_id: 0,
+      caster_unit_id: 0x3003,
+      caster_item_level: 0,
+      primary_target_unit_id: 0,
+      position: SpellPosition(x: 0, y: 0, z: 0),
+      yaw: 0,
+      initial_positions: [],
+      telegraph_positions: [],
+      own_cast: 1,
+      creature_activate: 0,
+    )
+  let proxy_child = go_of_cast(cast_id: 71, unit_id: target)
+  let guarded =
+    fought(
+      open_for: open,
+      presses: 2,
+      reads: reads_of(at: [
+        #(1, first),
+        #(2, [
+          cast_frame.confirmed_frame(
+            client_cast_id: second_cast_id,
+            start: pressed_cast,
+          ),
+          proxy_child,
+        ]),
+      ]),
+    )
+  let assert Went(_) = guarded.ended
+    as "a go of the Proxy child on the target answers the press"
+  assert guarded.presses_sent == 2 && guarded.reads == 2
+    as "the Proxy child's go ends the press's read: no wait"
+  // Final silence: press 2's read alone answers it, and with no go or miss on the target in it
+  // the fight crashes with the assert's message naming press 2.
+  list.each(
+    [
+      #("a health read only", [health(unit_id: target, health: 40, dead: 0)]),
+      #("a go on another unit only", [go_on(unit_id: other)]),
+    ],
+    fn(row) {
+      let run =
+        fought(
+          open_for: None,
+          presses: 2,
+          reads: reads_of(at: [#(1, first), #(2, row.1)]),
+        )
+      let assert Crashed(message) = run.ended
+        as { row.0 <> ": an earlier press's go is no answer to press 2" }
+      assert string.contains(message, "strikes it or is shown missing it")
+        as { row.0 <> ": the assert's own message: " <> message }
+      assert string.contains(
+        message,
+        "client cast id " <> int.to_string(second_cast_id),
+      )
+        as { row.0 <> ": the message names press 2: " <> message }
+      assert run.reads == 2 as { row.0 <> ": Final reads once for each press" }
+    },
+  )
+  let own =
+    fought(
+      open_for: None,
+      presses: 2,
+      reads: reads_of(at: [
+        #(1, first),
+        #(2, [go_on(unit_id: target), death(unit_id: target)]),
+      ]),
+    )
+  let assert Went(_) = own.ended as "press 2's own go is its answer under Final"
+  assert own.presses_sent == 2 as "both presses are sent under Final"
 }
