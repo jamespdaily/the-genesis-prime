@@ -15,9 +15,7 @@
 ////   unit's position in (0x1405b5070). The box's three limits are `!go`'s own, and a
 ////   position on its edge is accepted.
 
-import genesis_prime/character/chat/dev_command.{
-  type Axis, AxisX, AxisY, AxisZ, x_limit, y_limit, z_limit,
-}
+import genesis_prime/character/chat/dev_command.{type Axis, AxisX, AxisY, AxisZ}
 import genesis_prime/data/gap
 import genesis_prime/data/table/id.{WorldId, WorldZoneId}
 import genesis_prime/data/table/loader/store as table_store
@@ -124,9 +122,9 @@ pub fn check(
       False -> Ok(Nil)
     }
   }
-  use _ <- result.try(outside(AxisX, place.x, x_limit))
-  use _ <- result.try(outside(AxisY, place.y, y_limit))
-  outside(AxisZ, place.z, z_limit)
+  use _ <- result.try(outside(AxisX, place.x, dev_command.x_limit))
+  use _ <- result.try(outside(AxisY, place.y, dev_command.y_limit))
+  outside(AxisZ, place.z, dev_command.z_limit)
 }
 
 /// A sentence that says why the tables do not hold the place.
@@ -142,9 +140,9 @@ pub fn describe(refusal refusal: Refusal) -> String {
       <> ": --place names a zone the client holds"
     OutsideTheBox(axis:, coordinate:) -> {
       let #(name, limit) = case axis {
-        AxisX -> #("x", x_limit)
-        AxisY -> #("y", y_limit)
-        AxisZ -> #("z", z_limit)
+        AxisX -> #("x", dev_command.x_limit)
+        AxisY -> #("y", dev_command.y_limit)
+        AxisZ -> #("z", dev_command.z_limit)
       }
       name
       <> " "

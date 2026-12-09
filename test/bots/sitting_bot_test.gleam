@@ -1580,11 +1580,11 @@ fn a_place_run(
     game_client.read_until(game: player, have:, found: fn(frames) {
       list.any(frames, fn(frame) {
         case frame.message_id == 0x0355 {
-          True ->
-            case unit_destroyed.decode(frame.body) {
-              Ok(destroyed) -> destroyed.unit_id == bot_unit
-              Error(_) -> False
-            }
+          True -> {
+            let assert Ok(destroyed) = unit_destroyed.decode(frame.body)
+              as "0x355 decodes"
+            destroyed.unit_id == bot_unit
+          }
           False -> False
         }
       })
