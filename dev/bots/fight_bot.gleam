@@ -320,11 +320,12 @@ fn state_told(frames frames: List(Frame), unit unit: Int) -> Bool {
 /// id of its own, so the frames are told apart by when they were read and not by cast id. A go
 /// of an earlier press that is read after this press was sent still answers it: a gap, held by
 /// no test. The death of the `caster`, the unit that presses, among those frames answers it too:
-/// a RapidTap press's damage is a Proxy child that the Proxy's tick starts after the base go,
-/// and the tick reads the caster's gates again (`unit/cast/tick.gleam`), so a caster killed in
-/// between starts no child and the press strikes nothing. The fight then presses again, the
-/// server refuses the dead caster's press (`CasterCannotBeDead`, `unit/cast/press.gleam`
-/// `verdict`) and the fight ends with that refusal. The deaths and the health the fight reads
+/// a RapidTap press's damage is a Proxy child (Spell4Effects 177146: tickTime 0, delayTime 266)
+/// that a timer starts 266 ms after the base go, and the caster's death cancels that timer
+/// (`cast.died`, `cast_tick.left`), so a caster killed in between starts no child and the press
+/// strikes nothing. The fight then presses again, the server refuses the dead caster's press
+/// (`CasterCannotBeDead`, `unit/cast/press.gleam` `verdict`, Spell4 32078's caster conditions
+/// row 43) and the fight ends with that refusal. The deaths and the health the fight reads
 /// are of every frame it has read.
 pub fn presses_at_most(
   ability ability: Ability,
@@ -392,9 +393,7 @@ pub fn presses_at_most(
     )),
   )
   let seen = list.append(seen, pressed)
-  assert struck_or_missed(seen: pressed, target:)
-    || died_in(frames: pressed, unit: caster)
-    as unstruck_message(target:, cast_id:, pressed:, seen:)
+  assert answered(pressed) as unstruck_message(target:, cast_id:, pressed:, seen:)
   // After a press that is not the last, a target neither dead nor at 0 nor seen to live is
   // pending under an open silence, so a press is not pressed again on a quiet read.
   let #(seen, have) = case

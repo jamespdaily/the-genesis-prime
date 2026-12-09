@@ -771,12 +771,13 @@ pub fn a_go_or_miss_read_before_a_press_was_sent_never_answers_it_under_open_or_
   let assert Went(_) = own.ended as "press 2's own go is its answer under Final"
   assert own.presses_sent == 2 as "both presses are sent under Final"
   // The caster's death: a RapidTap press's base go names no unit and its damage is the go of
-  // a Proxy child that the Proxy's tick starts after it, a tick that reads the caster's life
-  // again (Spell4 caster conditions row 1, mask 225, the dead bit). A caster killed between
-  // the base go and the tick starts no child, so the press struck nothing and no go on the
-  // target will come: the caster's death among the press's own frames answers it, as a
-  // go, a miss or a refusal does. The next press of a dead caster is refused
-  // (`CasterCannotBeDead`) and the fight ends with that refusal.
+  // a Proxy child (Spell4Effects 177146: tickTime 0, delayTime 266) that a timer starts
+  // 266 ms after it, a timer the caster's death cancels (`cast.died`, `cast_tick.left`). A
+  // caster killed between the base go and that timer starts no child, so the press struck
+  // nothing and no go on the target will come: the caster's death among the press's own
+  // frames answers it, as a go, a miss or a refusal does. The next press of a dead caster is
+  // refused (`CasterCannotBeDead`, Spell4 32078's caster conditions row 43) and the fight ends
+  // with that refusal.
   let base_go = go_of_cast(cast_id: 70, units: [])
   let creature_strikes_the_caster = go_of_cast(cast_id: 80, units: [caster])
   let killed = [base_go, creature_strikes_the_caster, death(unit_id: caster)]
