@@ -179,7 +179,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Achievements",
-      missing: "type 1 progress of a counter of more than one kill: Achievement 3567 (value 50) and the type 2 rows of a value over 1 wait for part-way progress, which no rule writes, so a kill of their creature changes none of them",
+      missing: "type 1 progress of a counter of more than one kill: Achievement 3567 (value 50) waits for part-way progress, which no rule writes, so a kill of its creature does not change it",
     ),
     gap.Entry(
       area: "Achievements",
