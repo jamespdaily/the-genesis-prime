@@ -34,8 +34,10 @@ pub type Failure {
   /// them.
   Silent(waiting_for: String, wait_ms: Int)
   /// The server refused the client while it was `during` something, after `frames_seen`
-  /// frames. No site raises it: the login flow has no check of the server's refusal, so a
-  /// refused login crashes at the first value it lacks.
+  /// frames. The STS login raises it for a reply of status 400 or more at LoginStart, KeyData
+  /// and LoginFinish (`login_client.accepted`), naming the request and the Error code; for an
+  /// STS refusal `frames_seen` counts the replies already read, 0, 1 or 2. That is the
+  /// only site that raises it.
   Refused(during: String, frames_seen: Int)
 }
 

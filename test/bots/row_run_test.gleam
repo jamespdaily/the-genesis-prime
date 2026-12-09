@@ -302,26 +302,20 @@ pub fn the_receive_is_asked_for_the_time_left_and_for_zero_at_and_after_the_dead
 }
 
 /// Runs the Exile Warrior's row, with the time limit `limit_ms`, to an ending with no file,
-/// with an older file of its key in place, and gives its words. The hooks wait for the
-/// worker's own messages and run `first` before the first receive; they are made after the
-/// mailbox is counted, since they send a message to this process that the run takes.
+/// with an older file of its key in place, and gives its words. `hooks` is called after the
+/// mailbox is counted, since hooks that send a message to this process (`waiting_hooks`) send
+/// one that the run takes.
 fn no_file_words(
   folder folder: String,
   work work: Work,
-  first first: fn() -> Nil,
+  hooks hooks: fn() -> Hooks,
   limit_ms limit_ms: Int,
 ) -> String {
   let path = folder <> key_file
   let assert Ok(Nil) = simplifile.create_directory_all(folder <> "/rows")
   let assert Ok(Nil) = simplifile.write(path, "an older line of this key\n")
   let before = mailbox_support.queued(process.self())
-  let outcome =
-    run_with(
-      folder:,
-      work:,
-      hooks: row_support.waiting_hooks(first:),
-      limit_ms:,
-    )
+  let outcome = run_with(folder:, work:, hooks: hooks(), limit_ms:)
   assert simplifile.is_file(path) == Ok(False)
     as "the older file of the key is gone"
   assert mailbox_support.queued(process.self()) == before
@@ -340,7 +334,7 @@ pub fn a_worker_that_crashes_exits_normal_without_a_report_or_is_killed_from_out
       no_file_words(
         folder:,
         work: fn(_) { panic as "planted bug" },
-        first: fn() { Nil },
+        hooks: fn() { row_support.waiting_hooks(first: fn() { Nil }) },
         limit_ms: 600_000,
       )
     assert string.starts_with(panicked, ended_with)
@@ -354,7 +348,7 @@ pub fn a_worker_that_crashes_exits_normal_without_a_report_or_is_killed_from_out
           process.send_exit(process.self())
           wait_for_ever()
         },
-        first: fn() { Nil },
+        hooks: fn() { row_support.waiting_hooks(first: fn() { Nil }) },
         limit_ms: 600_000,
       )
     assert normal == ended_with <> "normal and sent no report"
@@ -367,7 +361,11 @@ pub fn a_worker_that_crashes_exits_normal_without_a_report_or_is_killed_from_out
           process.send(pids, process.self())
           wait_for_ever()
         },
-        first: fn() { process.kill(process.receive_forever(pids)) },
+        hooks: fn() {
+          row_support.waiting_hooks(first: fn() {
+            process.kill(process.receive_forever(pids))
+          })
+        },
         limit_ms: 600_000,
       )
     assert killed == ended_with <> "killed and sent no report"
@@ -462,7 +460,7 @@ pub fn a_typed_socket_failure_is_the_rows_ending_and_a_bug_in_the_bot_keeps_its_
         no_file_words(
           folder:,
           work: play,
-          first: fn() { Nil },
+          hooks: fn() { row_support.waiting_hooks(first: fn() { Nil }) },
           limit_ms: 600_000,
         )
       assert string.starts_with(words, "the row worker ended with ")
@@ -485,7 +483,7 @@ pub fn a_row_limit_of_zero_or_less_is_refused_before_a_worker_starts_test() -> N
             process.send(calls, Nil)
             Ok(row_support.played(frames:, stopped: None, aside: []))
           },
-          first: fn() { Nil },
+          hooks: fn() { deadline_after(told: 0) },
           limit_ms:,
         )
       assert string.contains(words, "limit")

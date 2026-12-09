@@ -24,6 +24,7 @@ import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/string
+import xmlm
 
 /// The bytes of a request as the library writes it.
 pub fn request(
@@ -111,8 +112,9 @@ pub fn reconnect_read(name name: String) -> BitArray {
   <<login_start:bits, connect:bits>>
 }
 
-/// A reply the library reads: its status, the sequence it answers, its root element and, for
-/// an error reply, the code of its Error element.
+/// A reply the library reads: its status, the sequence it answers, its root element and, when
+/// the root is an Error element with a numeric `code` attribute, that code (the library reads
+/// the attributes of an Error element and `sts_xml.Element` keeps none).
 pub type Reply {
   Reply(status: Int, sequence: Int, root: Element, error_code: Option(Int))
 }
@@ -132,13 +134,44 @@ pub fn read_reply(bytes: BitArray) -> Result(Reply, Nil) {
         when: bit_array.byte_size(<<body:utf8>>) != length,
         return: Error(Nil),
       )
-      use root <- result.map(
+      use root <- result.try(
         sts_xml.parse(<<body:utf8>>) |> result.replace_error(Nil),
       )
-      Reply(status:, sequence:, root:, error_code: None)
+      use error_code <- result.map(error_code_of(root:, body:))
+      Reply(status:, sequence:, root:, error_code:)
     }
     _ -> Error(Nil)
   }
+}
+
+/// The `code` of an error reply's root element, named Error with a numeric `code`
+/// attribute (StsConnLib64.MT.dll!0x18002de60); nothing for any other root. A body the reader
+/// cannot read is `Error(Nil)`.
+fn error_code_of(
+  root root: Element,
+  body body: String,
+) -> Result(Option(Int), Nil) {
+  use <- bool.guard(when: root.name != "Error", return: Ok(None))
+  xmlm.from_string(body)
+  |> xmlm.with_namespace_callback(fn(prefix) { Some(prefix) })
+  |> xmlm.document_tree(code_of_tag, fn(_text) { None })
+  |> result.map(fn(parsed) {
+    let #(_dtd, code, _input) = parsed
+    code
+  })
+  |> result.replace_error(Nil)
+}
+
+/// The code an element's tag names when it is the Error element; the document tree's
+/// root is the one element that matters, so what lies in it is left.
+fn code_of_tag(tag: xmlm.Tag, _contents: List(Option(Int))) -> Option(Int) {
+  list.find_map(tag.attributes, fn(attribute) {
+    case attribute.name.local {
+      "code" -> int.parse(attribute.value)
+      _ -> Error(Nil)
+    }
+  })
+  |> option.from_result
 }
 
 fn status_of(line: String) -> Result(Int, Nil) {

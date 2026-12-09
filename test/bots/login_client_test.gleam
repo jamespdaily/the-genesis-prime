@@ -10,6 +10,7 @@
 ////   whole-server test reads the replies the real login server writes after a failed step.
 
 import bots/login_client.{type Ports}
+import bots/row_rule
 import bots/scripted_client.{type Reply}
 import bots/socket_failure.{type Failure}
 import bots/socket_read
@@ -19,6 +20,7 @@ import gleam/erlang/process
 import gleam/int
 import gleam/list
 import gleam/string
+import root/ask_support
 import support/driven_time
 import support/login_support
 import support/login_vectors as vector
@@ -37,6 +39,18 @@ type Reading {
   /// It raises a refusal whose `during` holds every one of these words, after `frames_seen`
   /// replies.
   Raised(words: List(String), frames_seen: Int)
+}
+
+/// How a piece of work ended, when it did not end as the test expected.
+fn ending_words(ended: Result(a, Result(Failure, Exception))) -> String {
+  case ended {
+    Ok(_) -> "it gave a value"
+    Error(Ok(failure)) -> row_rule.describe_failure(failure)
+    Error(Error(exception.Errored(raised))) ->
+      "a bug of the bot: " <> ask_support.panic_message(raised)
+    Error(Error(exception.Thrown(_))) -> "a throw"
+    Error(Error(exception.Exited(_))) -> "an exit"
+  }
 }
 
 /// A reply in the library's text: `STS/1.0 <status>`, the `s` header with R, the `l` header,
@@ -124,7 +138,7 @@ pub fn a_reply_of_status_400_or_more_is_a_refusal_whatever_it_holds_and_a_good_r
           as { why <> ": " <> during }
         assert seen == frames_seen as { why <> ": the replies already read" }
       }
-      _, _ -> panic as { why <> ": " <> string.inspect(ended) }
+      _, _ -> panic as { why <> ": " <> ending_words(ended) }
     }
   })
 }
@@ -174,7 +188,7 @@ pub fn a_login_the_server_refuses_raises_refused_naming_the_request_test() -> Ni
         assert frames_seen == replies_read
           as { why <> ": the replies read before the refusal" }
       }
-      other -> panic as { why <> ": " <> string.inspect(other) }
+      other -> panic as { why <> ": " <> ending_words(other) }
     }
   })
   login_support.stop(started)
