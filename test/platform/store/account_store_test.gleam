@@ -1061,7 +1061,7 @@ pub fn a_stored_character_with_world_0_loads_as_no_place_test() -> Nil {
   let AccountId(id) = account
   let assert Ok(pog.Returned(rows: [character_id], ..)) =
     pog.query(
-      "insert into character (account_id, name, gender, race_id, class_id, faction_id, level, path, world_id, world_zone_id, position_x, position_y, position_z) values ($1, 'Ab Cd', 1, 1, 1, 167, 1, 0, 0, 0, 0, 0, 0) returning character_id",
+      "insert into character (account_id, name, gender, race_id, class_id, faction_id, level, path, world_id, world_zone_id, position_x, position_y, position_z, unlocked_paths) values ($1, 'Ab Cd', 1, 1, 1, 167, 1, 0, 0, 0, 0, 0, 0, 1) returning character_id",
     )
     |> pog.parameter(pog.int(id))
     |> pog.returning(decode.at([0], decode.int))
@@ -1135,7 +1135,7 @@ pub fn the_table_refuses_a_character_with_no_world_that_has_a_zone_or_a_position
   let AccountId(id) = account
   let insert = fn(name, world_id, world_zone_id, x, y, z) {
     pog.query(
-      "insert into character (account_id, name, gender, race_id, class_id, faction_id, level, path, world_id, world_zone_id, position_x, position_y, position_z) values ($1, $2, 1, 1, 1, 167, 1, 0, $3, $4, $5, $6, $7)",
+      "insert into character (account_id, name, gender, race_id, class_id, faction_id, level, path, world_id, world_zone_id, position_x, position_y, position_z, unlocked_paths) values ($1, $2, 1, 1, 1, 167, 1, 0, $3, $4, $5, $6, $7, 1)",
     )
     |> pog.parameter(pog.int(id))
     |> pog.parameter(pog.text(name))
@@ -1405,7 +1405,7 @@ pub fn the_table_refuses_a_look_whose_labels_and_values_differ_in_number_and_a_t
   let AccountId(id) = account
   let insert = fn(labels, values, bones) {
     pog.query(
-      "insert into character (account_id, name, gender, race_id, class_id, faction_id, level, path, world_id, world_zone_id, position_x, position_y, position_z, look_labels, look_values, bones) values ($1, 'Ab Cd', 1, 1, 1, 167, 1, 0, 0, 0, 0, 0, 0, $2::bigint[], $3::bigint[], $4::bigint[])",
+      "insert into character (account_id, name, gender, race_id, class_id, faction_id, level, path, world_id, world_zone_id, position_x, position_y, position_z, look_labels, look_values, bones, unlocked_paths) values ($1, 'Ab Cd', 1, 1, 1, 167, 1, 0, 0, 0, 0, 0, 0, $2::bigint[], $3::bigint[], $4::bigint[], 1)",
     )
     |> pog.parameter(pog.int(id))
     |> pog.parameter(pog.array(pog.int, labels))

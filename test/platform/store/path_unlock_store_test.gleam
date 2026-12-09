@@ -820,7 +820,7 @@ pub fn a_migration_over_existing_characters_gives_each_the_mask_of_its_own_path_
   assert printed(
       shared:,
       database:,
-      query: "select string_agg(conname, ' ' order by conname) from pg_constraint where conrelid = 'character'::regclass and conname like 'character_unlocked_paths%'",
+      query: "select string_agg(conname, ' ' order by conname) from pg_constraint where conrelid = 'character'::regclass and contype = 'c' and conname like 'character_unlocked_paths%'",
     )
     == has_the_active_path <> " " <> four_bits
     as "both checks are enforced after the backfill"

@@ -296,6 +296,7 @@ pub type CharactersOfAccountsNamedRow {
     settler_experience: Int,
     scientist_experience: Int,
     explorer_experience: Int,
+    unlocked_paths: Int,
     last_saved_at_unix_ms: Int,
   )
 }
@@ -307,7 +308,8 @@ pub type CharactersOfAccountsNamedRow {
 /// login, what the character list shows, where it stands and which way it faces,
 /// its look and bones, its rename mark, the health and the experience it was
 /// saved with (NULL when none was), its bind point (0 when it never bound), its
-/// rested experience pool and the time of its last save (`last_saved_at_unix_ms`,
+/// rested experience pool, the mask of the paths it has unlocked and the time of
+/// its last save (`last_saved_at_unix_ms`,
 /// in whole Unix milliseconds, the precision load_character.sql answers it at: a
 /// replay applies the fixture later than the recording, and the entry counts the
 /// time away from the recorded clock and this saved time, so the fixture keeps the
@@ -353,7 +355,8 @@ pub fn characters_of_accounts_named(
     use settler_experience <- decode.field(28, decode.int)
     use scientist_experience <- decode.field(29, decode.int)
     use explorer_experience <- decode.field(30, decode.int)
-    use last_saved_at_unix_ms <- decode.field(31, decode.int)
+    use unlocked_paths <- decode.field(31, decode.int)
+    use last_saved_at_unix_ms <- decode.field(32, decode.int)
     decode.success(CharactersOfAccountsNamedRow(
       character_id:,
       account_id:,
@@ -386,6 +389,7 @@ pub fn characters_of_accounts_named(
       settler_experience:,
       scientist_experience:,
       explorer_experience:,
+      unlocked_paths:,
       last_saved_at_unix_ms:,
     ))
   }
@@ -397,7 +401,8 @@ pub fn characters_of_accounts_named(
 -- login, what the character list shows, where it stands and which way it faces,
 -- its look and bones, its rename mark, the health and the experience it was
 -- saved with (NULL when none was), its bind point (0 when it never bound), its
--- rested experience pool and the time of its last save (`last_saved_at_unix_ms`,
+-- rested experience pool, the mask of the paths it has unlocked and the time of
+-- its last save (`last_saved_at_unix_ms`,
 -- in whole Unix milliseconds, the precision load_character.sql answers it at: a
 -- replay applies the fixture later than the recording, and the entry counts the
 -- time away from the recorded clock and this saved time, so the fixture keeps the
@@ -435,6 +440,7 @@ select
   settler_experience,
   scientist_experience,
   explorer_experience,
+  unlocked_paths,
   floor(extract(epoch from last_saved_at) * 1000)::bigint
     as last_saved_at_unix_ms
 from character

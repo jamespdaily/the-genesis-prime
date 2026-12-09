@@ -107,7 +107,6 @@ import genesis_prime/platform/store/store.{
 }
 import gleam/bool
 import gleam/erlang/process.{type Name}
-import gleam/int
 import gleam/json.{type Json}
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -1005,7 +1004,27 @@ fn items(
         held:,
         after:,
       )
-    UnlockPath(..) -> Ok(ItemsNotSaved)
+    UnlockPath(
+      account_id:,
+      character_id:,
+      session_epoch:,
+      held_paths:,
+      paths_after:,
+      account_currency_type_id:,
+      held:,
+      after:,
+    ) ->
+      unlock_path(
+        pool:,
+        account_id:,
+        character_id:,
+        session_epoch:,
+        held_paths:,
+        paths_after:,
+        account_currency_type_id:,
+        held:,
+        after:,
+      )
     TurnInQuest(
       account_id:,
       character_id:,
@@ -1412,6 +1431,44 @@ fn set_account_currency(
       character_id,
       account_id,
       store.session_epoch_number(session_epoch),
+      account_currency_type_id,
+      held,
+      after,
+    )
+  })
+  |> items_answer(saved: fn(rows) {
+    case rows {
+      [first, ..] -> CurrencySet(amount: first.amount)
+      [] -> ItemsNotSaved
+    }
+  })
+}
+
+/// A path unlocked and paid for: unlock_path.sql, answered with `CurrencySet` and the total
+/// the account holds after the debit when the statement set the mask and lowered the total,
+/// and with `ItemsNotSaved` when it changed nothing. A mask the character table's checks refuse
+/// is `SaveRefused` with the check's name, with the tokens kept (`items_answer`).
+fn unlock_path(
+  pool pool: pog.Connection,
+  account_id account_id: store.AccountId,
+  character_id character_id: store.CharacterId,
+  session_epoch session_epoch: store.SessionEpoch,
+  held_paths held_paths: Int,
+  paths_after paths_after: Int,
+  account_currency_type_id account_currency_type_id: Int,
+  held held: Int,
+  after after: Int,
+) -> Result(ItemsAnswer, Nil) {
+  let AccountId(account_id) = account_id
+  let character_id = store.character_id_number(character_id)
+  locked(pool:, account_id:, character_id:, statement: fn(connection) {
+    sql.unlock_path(
+      connection,
+      character_id,
+      account_id,
+      store.session_epoch_number(session_epoch),
+      held_paths,
+      paths_after,
       account_currency_type_id,
       held,
       after,
@@ -2288,7 +2345,7 @@ fn load_character(
           scientist: row.scientist_experience,
           explorer: row.explorer_experience,
         ),
-        unlocked_paths: int.bitwise_shift_left(1, row.path),
+        unlocked_paths: row.unlocked_paths,
         saved_at_unix_ms: row.saved_at_unix_ms,
       )
     }

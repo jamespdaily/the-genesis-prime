@@ -5,7 +5,8 @@
 -- login, what the character list shows, where it stands and which way it faces,
 -- its look and bones, its rename mark, the health and the experience it was
 -- saved with (NULL when none was), its bind point (0 when it never bound), its
--- rested experience pool and the time of its last save (`last_saved_at_unix_ms`,
+-- rested experience pool, the mask of the paths it has unlocked and the time of
+-- its last save (`last_saved_at_unix_ms`,
 -- in whole Unix milliseconds, the precision load_character.sql answers it at: a
 -- replay applies the fixture later than the recording, and the entry counts the
 -- time away from the recorded clock and this saved time, so the fixture keeps the
@@ -43,6 +44,7 @@ select
   settler_experience,
   scientist_experience,
   explorer_experience,
+  unlocked_paths,
   floor(extract(epoch from last_saved_at) * 1000)::bigint
     as last_saved_at_unix_ms
 from character
