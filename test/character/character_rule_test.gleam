@@ -64,7 +64,7 @@ import genesis_prime/shared/player/after_save
 import genesis_prime/shared/spell/sprint as sprint_rule
 import genesis_prime/shared/unit/copy.{
   type Kind, type Revisions, BarsChanged, BarsKind, GearKind, ItemsKind,
-  LevelChanged, LevelKind, QuestsKind, Revisions,
+  LevelChanged, LevelKind, PathChanged, PathKind, QuestsKind, Revisions,
 }
 import genesis_prime/shared/unit/unit_carried
 import genesis_prime/shared/unit/unit_facts
@@ -120,11 +120,13 @@ pub fn a_copy_is_applied_only_above_the_held_revision_for_each_copy_kind_test() 
   let items_change =
     copy.ItemsChanged(items: [a_bag_item()], answered: 0, schematics: set.new())
   let gear_change = copy.GearChanged(gear: a_weapon_gear())
-  // The held revisions of the five kinds, the copy's revision and change, then what the unit
+  let path_change = PathChanged(path: 2)
+  // The held revisions of the six kinds, the copy's revision and change, then what the unit
   // holds after: Ok(copies) when applied, Error(held revision of the kind) when not.
   let held_at = fn(bars, level, quests, items, gear) {
-    Revisions(bars:, level:, quests:, items:, gear:)
+    Revisions(bars:, level:, quests:, items:, gear:, path: 0)
   }
+  let path_at = fn(path) { Revisions(..held_at(0, 0, 0, 0, 0), path:) }
   let rows = [
     #(
       "bars: a revision above the held one is applied",
@@ -243,6 +245,24 @@ pub fn a_copy_is_applied_only_above_the_held_revision_for_each_copy_kind_test() 
       #(2, gear_change),
       Error(3),
     ),
+    #(
+      "path: a revision above the held one is applied",
+      path_at(2),
+      #(3, path_change),
+      Ok(Copies(..a_unit_holding(revisions: path_at(3)), path: 2)),
+    ),
+    #(
+      "path: the held revision again is not applied",
+      path_at(3),
+      #(3, path_change),
+      Error(3),
+    ),
+    #(
+      "path: an older revision is not applied, whatever the other kinds hold",
+      Revisions(..held_at(9, 9, 9, 9, 9), path: 3),
+      #(2, path_change),
+      Error(3),
+    ),
   ]
   list.each(rows, fn(row) {
     let #(name, revisions, #(revision, change), then) = row
@@ -271,6 +291,7 @@ pub fn a_copy_of_any_kind_is_applied_over_unconfirmed_spends_and_keeps_them_test
         quests: 0,
         items: 0,
         gear: 0,
+        path: 0,
       )),
       unconfirmed: [spend],
     )
@@ -280,6 +301,7 @@ pub fn a_copy_of_any_kind_is_applied_over_unconfirmed_spends_and_keeps_them_test
   let rows = [
     #("bars", BarsChanged(bars: amps), Copies(..held, bars: amps)),
     #("quests", copy.QuestsChanged(quests: no_quests()), held),
+    #("path", PathChanged(path: 2), Copies(..held, path: 2)),
     #(
       "gear",
       copy.GearChanged(gear: a_weapon_gear()),
@@ -314,6 +336,7 @@ fn a_unit_holding(revisions revisions: Revisions) -> Copies {
     quests: no_quests(),
     items: [],
     gear: no_gear(),
+    path: 0,
     revisions:,
     unconfirmed: [],
     answered: 0,
@@ -350,6 +373,7 @@ fn fresh() -> Barrier {
     quests: 0,
     items: 0,
     gear: 0,
+    path: 0,
   ))
 }
 
@@ -436,7 +460,14 @@ pub fn a_client_intent_is_settled_only_after_the_unit_applied_each_copy_it_chang
       "the Copy went to the unit that left, then the new unit: its start ends the wait, and the answer the copy carried is written first (review L1)",
       [
         Decide(1, [bars_1], [frame(0x1)]),
-        Reattach(Revisions(bars: 1, level: 0, quests: 0, items: 0, gear: 0)),
+        Reattach(Revisions(
+          bars: 1,
+          level: 0,
+          quests: 0,
+          items: 0,
+          gear: 0,
+          path: 0,
+        )),
       ],
       [
         nothing,
@@ -446,7 +477,14 @@ pub fn a_client_intent_is_settled_only_after_the_unit_applied_each_copy_it_chang
     #(
       "the new unit first, the old unit's late Applied after: nothing waits, nothing is released",
       [
-        Reattach(Revisions(bars: 1, level: 0, quests: 0, items: 0, gear: 0)),
+        Reattach(Revisions(
+          bars: 1,
+          level: 0,
+          quests: 0,
+          items: 0,
+          gear: 0,
+          path: 0,
+        )),
         Apply(BarsKind, 1),
       ],
       [nothing, nothing],
@@ -459,6 +497,34 @@ pub fn a_client_intent_is_settled_only_after_the_unit_applied_each_copy_it_chang
   ]
   let items_1 = Wait(kind: ItemsKind, revision: 1, before: [frame(0x569)])
   let gear_1 = Wait(kind: GearKind, revision: 1, before: [])
+  let path_1 = Wait(kind: PathKind, revision: 1, before: [])
+  let path_rows = [
+    #(
+      "a path copy: settled at its Applied, not before",
+      [Decide(1, [path_1], [frame(0x1)]), Apply(PathKind, 1)],
+      [nothing, settled(1, [frame(0x1)])],
+    ),
+    #(
+      "an Applied of another kind does not end a wait on the path",
+      [Decide(1, [path_1], []), Apply(GearKind, 1), Apply(PathKind, 1)],
+      [nothing, nothing, settled(1, [])],
+    ),
+    #(
+      "the Copy of the path went to the unit that left, then the new unit: its start ends the wait",
+      [
+        Decide(1, [path_1], [frame(0x1)]),
+        Reattach(Revisions(
+          bars: 0,
+          level: 0,
+          quests: 0,
+          items: 0,
+          gear: 0,
+          path: 1,
+        )),
+      ],
+      [nothing, settled(1, [frame(0x1)])],
+    ),
+  ]
   let item_rows = [
     #(
       "items and gear: not settled until both are applied (items first)",
@@ -487,7 +553,14 @@ pub fn a_client_intent_is_settled_only_after_the_unit_applied_each_copy_it_chang
       "the Copy of the items went to the unit that left, then the new unit: its start ends both waits, and the 0x569 the items copy carried is written first",
       [
         Decide(1, [items_1, gear_1], [frame(0x1)]),
-        Reattach(Revisions(bars: 0, level: 0, quests: 0, items: 1, gear: 1)),
+        Reattach(Revisions(
+          bars: 0,
+          level: 0,
+          quests: 0,
+          items: 1,
+          gear: 1,
+          path: 0,
+        )),
       ],
       [
         nothing,
@@ -495,7 +568,7 @@ pub fn a_client_intent_is_settled_only_after_the_unit_applied_each_copy_it_chang
       ],
     ),
   ]
-  list.each(list.append(rows, item_rows), fn(row) {
+  list.each(list.flatten([rows, item_rows, path_rows]), fn(row) {
     let #(name, moves, releases) = row
     assert run(moves) == releases as name
   })
@@ -507,10 +580,22 @@ pub fn a_client_intent_is_settled_only_after_the_unit_applied_each_copy_it_chang
     barrier.sent(barrier: sent, kind: ItemsKind)
   assert #(items_revision, gear_revision, next_items_revision) == #(1, 1, 2)
     as "each kind's revision is counted from its own"
-  assert sent.sent == Revisions(bars: 0, level: 0, quests: 0, items: 2, gear: 1)
+  assert sent.sent
+    == Revisions(bars: 0, level: 0, quests: 0, items: 2, gear: 1, path: 0)
     as "the other kinds' revisions do not move"
   assert sent.level_wait == None
     as "an item or gear copy holds none of the character's frames"
+  // A path copy is counted from its own as well. Only `LevelKind` sets the level wait
+  // (`barrier.sent`): the path copy holds the intent that changed it, and so the client's next
+  // frame until its Applied, and sets no wait of the level kind (an earlier level wait still
+  // holds frames).
+  let #(sent, path_revision) = barrier.sent(barrier: fresh(), kind: PathKind)
+  assert path_revision == 1 as "the first path copy is revision 1"
+  assert sent.sent
+    == Revisions(bars: 0, level: 0, quests: 0, items: 0, gear: 0, path: 1)
+    as "the other kinds' revisions do not move"
+  assert sent.level_wait == None
+    as "a path copy sets no level wait: only a level does, and the path copy holds its own intent"
 }
 
 /// The Applied of an address that is not the attached unit is dropped by the character before
@@ -2229,10 +2314,7 @@ pub fn an_event_or_a_timer_during_a_character_ask_is_taken_after_the_answer_in_i
   let kill = driver.a_kill_of(creature: the_scientist, from: unit)
   let #(kill_first, outs) =
     driver.steps(state: after_a_save, rules:, messages: [kill, abandon()])
-  assert list.contains(
-    settled_ids(state: kill_first, rules:, unit:, outs:),
-    0x035C,
-  )
+  assert list.contains(settled_ids(state: kill_first, rules:, outs:), 0x035C)
     as "a kill and then an abandon: the abandon answers 0x35c, when the unit applied the quests"
   let #(abandon_first, outs) =
     driver.steps(state: after_a_save, rules:, messages: [abandon(), kill])
@@ -2470,26 +2552,13 @@ fn items_during_an_ask() -> Nil {
 }
 
 /// The ids of the frames the client's intent is settled with once the unit applied each copy the
-/// outs sent: the `Applied` of each is taken, and the `Settled` it releases is read.
+/// outs sent (`driver.applied_each`).
 fn settled_ids(
   state state: character.State,
   rules rules: Rules,
-  unit unit: unit_address.UnitAddress,
   outs outs: List(Out),
 ) -> List(Int) {
-  let applied =
-    list.filter_map(outs, fn(out) {
-      case out {
-        ToUnit(unit_message.Copy(revision:, change:, ..)) ->
-          Ok(character_message.Applied(
-            from: unit,
-            kind: copy.kind_of(change:),
-            revision:,
-          ))
-        _ -> Error(Nil)
-      }
-    })
-  let #(_, released) = driver.steps(state:, rules:, messages: applied)
+  let #(_, released) = driver.applied_each(state:, rules:, outs:)
   list.flat_map(released, fn(out) {
     case out {
       ToLink(link_message.Settled(frames:, ..)) -> cast_support.ids(frames:)

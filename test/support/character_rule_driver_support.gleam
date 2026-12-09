@@ -209,6 +209,38 @@ pub fn steps(
   })
 }
 
+/// The rule's step on the unit's `Applied` of each copy `outs` send, in the order sent, each from
+/// the state the one before left: the state after all the steps, and the outs of every step in
+/// order (not `outs` themselves). An intent that changed a copy settles at its `Applied`
+/// (`barrier`), so a test that reads what a step settles, or the frames it writes once the unit
+/// applied what it was sent, reads these.
+pub fn applied_each(
+  state state: character.State,
+  rules rules: Rules,
+  outs outs: List(Out),
+) -> #(character.State, List(Out)) {
+  list.fold(outs, #(state, []), fn(so_far, out) {
+    case out {
+      ToUnit(unit_message.Copy(revision:, change:, ..)) -> {
+        let #(state, written) = so_far
+        let #(applied, then) =
+          character_rule.step(
+            state:,
+            rules:,
+            now: world_entry_support.now(),
+            message: character_message.Applied(
+              from: state.unit,
+              kind: copy.kind_of(change:),
+              revision:,
+            ),
+          )
+        #(applied, list.append(written, then))
+      }
+      _ -> so_far
+    }
+  })
+}
+
 /// A kill of the creature Creature2 `creature`, told by the unit `from`: the event the unit
 /// tells the character when a blow of the player killed it. The unit has no faction.
 pub fn a_kill_of(
@@ -388,7 +420,7 @@ pub fn a_chatter() -> #(State, Rules, copy.Revisions) {
   #(
     State(..entered.character, chat:),
     rules,
-    Revisions(bars: 0, level: 0, quests: 0, items: 0, gear: 0),
+    Revisions(bars: 0, level: 0, quests: 0, items: 0, gear: 0, path: 0),
   )
 }
 

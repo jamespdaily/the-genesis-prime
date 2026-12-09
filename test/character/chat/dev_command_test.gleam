@@ -731,7 +731,7 @@ pub fn a_line_the_grammar_or_the_tables_refuse_is_refused_and_answered_with_what
         "!go 22 1189 " <> huge_digits <> " 2 3",
         PositionOutsideTheBox(axis: AxisX, coordinate: huge),
         "!go: x " <> huge_digits <> " is outside -32768 to 32768",
-        "a coordinate of any length parses and the box refuses it as a whole number, with no conversion to a float",
+        "a coordinate of any length parses; the check holds it one past the limit before it is a float, and the refusal names the whole number",
       ),
       #(
         "!go 22 1189 0 -2049 0",

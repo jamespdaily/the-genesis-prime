@@ -39,8 +39,9 @@
 ////   Forwarded(seq, PathChange, facts) ─▶ path_window.decide_change: a path above 3 ─▶ a log line,
 ////        no frame; a refusal ─▶ Settled(one 0x06B3 with the code); allowed ─▶ Ask(Changing) (one
 ////        store request: the path, the time and, when the cooldown runs, the token debit); its
-////        answer: CurrencySet or ItemsSaved ─▶ Settled(0x06B3(0), 0x0967 when paid, 0x06BC, the
-////        path log of the zone); ItemsNotSaved and SaveRefused ─▶ Ends, the state kept
+////        answer: CurrencySet (a paid change) or ItemsSaved (a free one) ─▶ Copy(Path), then at
+////        the unit's Applied Settled(0x06B3(0), 0x0967 when paid, 0x06BC, the path log of the
+////        zone); the other answer, ItemsNotSaved and SaveRefused ─▶ Ends, the state kept
 ////   Learn(from, schematic) ─▶ Ask(Learning) when the table has the recipe and the set lacks it;
 ////        its answer: Added or AlreadyStored ─▶ the set, one 0x085F and Copy(Items); NotHeld and
 ////        SchematicRefused ─▶ a log line (genesis_prime/character/tradeskill/schematic_book)
@@ -204,7 +205,7 @@ import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/spell/spell_tier
 import genesis_prime/shared/unit/copy.{
   BarsChanged, GearChanged, GearKind, ItemsChanged, LevelChanged, LevelKind,
-  QuestsChanged,
+  PathChanged, QuestsChanged,
 }
 import genesis_prime/shared/unit/faction_level
 import genesis_prime/shared/unit/interaction_player
@@ -2648,10 +2649,10 @@ fn collect_owed_by(
   )
 }
 
-/// The subjects an event names, queued behind those owed already, each only when a slot names it:
-/// the achievements whose slots name them are ticked at the end of the input
-/// (`achievements_started`), as an ask is not the unit's event's to make. A subject no slot names
-/// owes nothing, so an event that names only those fires no completion.
+/// The subjects an event names, queued behind those owed already, each only when a slot or a
+/// counter of one kill names it: the achievements that name them are ticked at the end of the
+/// input (`achievements_started`), as an ask is not the unit's event's to make. A subject nothing
+/// names owes nothing, so an event that names only those fires no completion.
 fn achievements_owed_by(
   state state: State,
   rules rules: Rules,
@@ -2659,7 +2660,7 @@ fn achievements_owed_by(
 ) -> State {
   let named =
     list.filter(subjects, fn(subject) {
-      achievement_earn.slots_of(tables: rules.tables, subject:) != []
+      achievement_earn.names(tables: rules.tables, subject:)
     })
   State(..state, achievements_owed: list.append(state.achievements_owed, named))
 }
@@ -3984,13 +3985,16 @@ fn path_change_decided(
 }
 
 /// The store answered a path change. `CurrencySet` is the total the account holds after a paid
-/// change's debit and `ItemsSaved` a free change's write: the character's path, the time of its
-/// change and (when paid) the snapshot take it, and the intent settles with 0x06B3, the new
-/// total when a fee was paid, 0x06BC with the new path, and the path log of the zone the
-/// character stands in, as at the world entry. A request that found the login or the held state
-/// changed, or that the database refused, ends the connection with the path, the time and the
-/// tokens kept, because the client holds what the character held when it asked and no frame
-/// repairs it.
+/// change's debit and `ItemsSaved` a free change's write, and each answers only its own kind of
+/// change: the character's path, the time of its change and (when paid) the snapshot take it, the
+/// unit is given the new path, and the intent settles when the unit applied it, with 0x06B3, the
+/// new total when a fee was paid, 0x06BC with the new path, and the path log of the zone the
+/// character stands in, as at the world entry. The client's next frame waits for that, so a cast
+/// it sends next is decided by a unit that holds the new path, and the unit's sight was rechecked
+/// in the step that applied it. A request that found the
+/// login or the held state changed, that the database refused, or that the store answered as it
+/// answers the other kind of change, ends the connection with the path, the time and the tokens
+/// kept, because the client holds what the character held when it asked and no frame repairs it.
 fn change_answered(
   state state: State,
   rules rules: Rules,
@@ -4001,15 +4005,21 @@ fn change_answered(
 ) -> #(State, List(Out)) {
   let named = path_window.change_named(change:)
   let saved = fn(change: path_window.Change, account_currencies) {
+    let #(copied, out, wait) =
+      copy_sent(
+        state: State(
+          ..state,
+          loaded: store.Character(..state.loaded, path: change.path_after),
+          path_changed_at: Some(change.changed_at_after),
+          account_currencies:,
+        ),
+        change: PathChanged(path: change.path_after),
+        before: [],
+      )
     intent_settled(
-      state: State(
-        ..state,
-        loaded: store.Character(..state.loaded, path: change.path_after),
-        path_changed_at: Some(change.changed_at_after),
-        account_currencies:,
-      ),
+      state: copied,
       seq:,
-      before: [],
+      before: [out],
       frames: path_window.change_saved_frames(
         change:,
         experience: state.path_experience,
@@ -4023,11 +4033,12 @@ fn change_answered(
         )),
       ),
       told: quiet,
-      copied: [],
+      copied: [wait],
     )
   }
+  let paid = store.path_change_paid(fee: change.fee)
   case answer {
-    store.CurrencySet(amount:) ->
+    store.CurrencySet(amount:) if paid ->
       saved(
         path_window.Change(..change, after: amount),
         account_currency.saved_total(
@@ -4036,8 +4047,10 @@ fn change_answered(
           amount:,
         ),
       )
-    store.ItemsSaved -> saved(change, state.account_currencies)
-    store.ItemsNotSaved
+    store.ItemsSaved if !paid -> saved(change, state.account_currencies)
+    store.CurrencySet(..)
+    | store.ItemsSaved
+    | store.ItemsNotSaved
     | store.SaveRefused(..)
     | store.ItemMade(..)
     | store.Bought(..)

@@ -188,9 +188,22 @@ pub fn the_achievement_gaps_are_listed_with_their_reason_test() -> Nil {
       "achievement progress of every type but",
       "44 (a checklist of recipes, ticked by the character learning one)",
     ),
-    #("type 5 progress of a group", "gets nothing"),
+    #(
+      "achievement progress of every type but",
+      "1 (a counter of kills, completed by the one kill of a creature)",
+    ),
+    #("type 1 and type 5 progress of a group", "gets nothing"),
     #("type 8 and type 16 progress of a group", "gets nothing"),
-    #("progress of types 5, 8, 16 and 44 that a crash", "repeats nothing"),
+    #("progress of types 1, 5, 8, 16 and 44 that a crash", "repeats nothing"),
+    #(
+      "type 1 progress of a counter of more than one kill",
+      "waits for part-way progress",
+    ),
+    #("type 1 progress of Achievement 2606", "no kill of its creature ticks it"),
+    #(
+      "type 1 progress in play",
+      "86 of the 95 creatures the type 1 rows name have no spawn row",
+    ),
     #(
       "type 5 progress of the 42 rows",
       "the 10 rows behind type 290 are never ticked",
@@ -245,6 +258,7 @@ pub fn the_gap_lines_say_type_44_is_earned_and_state_what_it_leaves_out_test() -
     as "type 44 is earned, so the first line does not say it is not"
   list.each(
     [
+      "1 (a counter of kills, completed by the one kill of a creature)",
       "5 (a checklist of creatures, ticked by a kill)",
       "6 (a checklist of quests)",
       "8 (a checklist of zones, ticked by a report of the zone or of a zone inside it)",
@@ -263,11 +277,11 @@ pub fn the_gap_lines_say_type_44_is_earned_and_state_what_it_leaves_out_test() -
         "whose answer was not seen",
       ),
       #(
-        "progress of types 5, 8, 16 and 44 that a crash",
+        "progress of types 1, 5, 8, 16 and 44 that a crash",
         "a save the store refuses is not tried again",
       ),
       #(
-        "progress of types 5, 8, 16 and 44 that a crash",
+        "progress of types 1, 5, 8, 16 and 44 that a crash",
         "a recipe is learned once, so the slot it owed stays unset",
       ),
       #("type 44 progress of the 24 rows", "exactly 1"),

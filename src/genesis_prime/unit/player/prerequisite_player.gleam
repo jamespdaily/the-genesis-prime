@@ -30,7 +30,7 @@ pub fn of(
     tables:,
     race_id: entered.identity.race_id,
     class_id: entered.identity.class_id,
-    path: entered.identity.path,
+    path: entered.copies.path,
     gender: entered.identity.gender,
     world_id: entered.map.world_id,
     zone: start_place.world_zone_id(movement.place(state: entered.movement)),

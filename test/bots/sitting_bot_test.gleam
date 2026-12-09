@@ -12,9 +12,12 @@
 
 import bots/game_client
 import bots/login_client.{Ports}
-import bots/sitting_bot.{Place}
+import bots/sitting_bot
 import bots/sitting_bot/ability
 import bots/sitting_bot/creature_book
+import bots/sitting_bot/seat_rule.{type Place, Place}
+import genesis_prime/character/chat/dev_command
+import genesis_prime/character/experience
 import genesis_prime/data/language_file
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/movement_command
@@ -29,6 +32,7 @@ import genesis_prime/data/message/unit_movement
 import genesis_prime/data/message/unit_position_command.{UnitPositionCommand}
 import genesis_prime/data/world/start_place
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
+import genesis_prime/platform/store/sql as store_sql
 import genesis_prime/platform/store/store.{AccountId}
 import genesis_prime/shared/creature/creature_spawn
 import genesis_prime/shared/creature/static_object
@@ -40,6 +44,8 @@ import gleam/int
 import gleam/list
 import gleam/option
 import gleam/result
+import gleam/string
+import load/load_player
 import pog
 import shared/creature/spawn_support
 import support/character_support
@@ -281,6 +287,112 @@ pub fn a_named_character_with_no_saved_place_is_refused_test() -> Nil {
     as "world 0 is no place, so there is no world to seat the bot in"
 }
 
+pub fn a_refused_place_writes_nothing_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let pool = pool()
+  insert_named(pool, "Zed Qu")
+  let tables = fixture_tables.shared()
+  let accounts = count(pool, "account")
+  let characters = count(pool, "character")
+  // World 99999 and zone 999999 are no rows of the tables, and the world is named
+  // first when both are absent, as `!go` orders it.
+  let rows = [
+    #(
+      Place(world_id: 99_999, world_zone_id: 1100, x: 1.5, y: 2.5, z: 3.5),
+      seat_rule.NoSuchWorld(world_id: 99_999),
+      "a world the tables do not hold",
+    ),
+    #(
+      Place(world_id: 22, world_zone_id: 999_999, x: 1.5, y: 2.5, z: 3.5),
+      seat_rule.NoSuchZone(world_zone_id: 999_999),
+      "a zone the tables do not hold",
+    ),
+    #(
+      Place(world_id: 22, world_zone_id: 1100, x: 32_768.5, y: 2.5, z: 3.5),
+      seat_rule.OutsideTheBox(axis: dev_command.AxisX, coordinate: 32_768.5),
+      "a position outside the box",
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let #(place, refusal, reason) = row
+    assert sitting_bot.seat_at(
+        pool:,
+        place:,
+        tables:,
+        character_name: "Sitting Bot",
+      )
+      == Error(sitting_bot.PlaceRefused(refusal:))
+      as reason
+    assert count(pool, "account") == accounts
+      && count(pool, "character") == characters
+      && bot_rows(pool) == []
+      as { "nothing is written for " <> reason }
+  })
+}
+
+/// The bot character's facing, yaw, pitch and roll.
+fn bot_rotation(pool: pog.Connection) -> List(#(Float, Float, Float)) {
+  saved_rows(
+    pool:,
+    query: "select rotation_yaw::float8, rotation_pitch::float8, rotation_roll::float8 from character where name = 'Sitting Bot'",
+    row: {
+      use yaw <- decode.field(0, decode.float)
+      use pitch <- decode.field(1, decode.float)
+      use roll <- decode.field(2, decode.float)
+      decode.success(#(yaw, pitch, roll))
+    },
+  )
+}
+
+pub fn a_place_seat_puts_the_bot_at_the_place_and_seating_again_moves_it_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let pool = pool()
+  let tables = fixture_tables.shared()
+  // The positions are exact in 32 bits, as the character's columns are real.
+  let first = Place(world_id: 1387, world_zone_id: 1100, x: 1.5, y: 2.5, z: 3.5)
+  let second =
+    Place(
+      world_id: 870,
+      world_zone_id: 1217,
+      x: -7835.5,
+      y: -947.75,
+      z: -320.25,
+    )
+  let assert Ok(seated) =
+    sitting_bot.seat_at(
+      pool:,
+      place: first,
+      tables:,
+      character_name: "Sitting Bot",
+    )
+    as "a place the tables hold is seated, with no character to name"
+  assert seated.place == first
+  assert bot_row(pool) == #("Sitting Bot", 1387, 1100, 1.5, 2.5, 3.5)
+    as "the bot's row holds the place, the position as decimals"
+  assert bot_rotation(pool) == [#(0.0, 0.0, 0.0)]
+    as "the bot faces the way an unsaved character does"
+  let assert Ok(_) =
+    pog.query(
+      "update character set rotation_yaw = 1.5, rotation_pitch = 0.5, rotation_roll = 0.25 where name = 'Sitting Bot'",
+    )
+    |> pog.execute(pool)
+  let assert Ok(again) =
+    sitting_bot.seat_at(
+      pool:,
+      place: second,
+      tables:,
+      character_name: "Sitting Bot",
+    )
+  assert again.character_id == seated.character_id
+    as "the same character, not a second one"
+  assert bot_row(pool) == #("Sitting Bot", 870, 1217, -7835.5, -947.75, -320.25)
+    as "seating again moves the bot to the new place and leaves nothing of the old"
+  assert bot_rotation(pool) == [#(0.0, 0.0, 0.0)]
+    as "and faces it the same way again"
+  assert count(pool, "account") == 1 && count(pool, "character") == 1
+    as "one account and one character for the bot"
+}
+
 /// A language file with no entries: the bot's equip reads only the tables.
 fn empty_language() -> language_file.LanguageFile {
   let assert Ok(file) =
@@ -391,6 +503,238 @@ pub fn equipping_the_bot_deletes_the_tiers_it_had_saved_so_it_enters_with_no_poi
     as "an AMP saved before the equip may be of the old class, whose whole list the entry would drop, so the equip takes it too"
 }
 
+/// What the character holds on its action bars: each row's set, slot and Spell4Base id.
+fn slot_rows(pool: pog.Connection) -> List(#(Int, Int, Int)) {
+  saved_rows(
+    pool:,
+    query: "select action_set, slot, spell4_base_id from character_action_slot order by action_set, slot",
+    row: {
+      use set <- decode.field(0, decode.int)
+      use slot <- decode.field(1, decode.int)
+      use base <- decode.field(2, decode.int)
+      decode.success(#(set, slot, base))
+    },
+  )
+}
+
+/// The bot's faction, level, saved experience and saved health, as stored.
+fn bot_numbers(
+  pool: pog.Connection,
+) -> List(#(Int, Int, option.Option(Int), option.Option(Int))) {
+  saved_rows(
+    pool:,
+    query: "select faction_id, level, experience, health from character where name = 'Sitting Bot'",
+    row: {
+      use faction <- decode.field(0, decode.int)
+      use level <- decode.field(1, decode.int)
+      use experience <- decode.field(2, decode.optional(decode.int))
+      use health <- decode.field(3, decode.optional(decode.int))
+      decode.success(#(faction, level, experience, health))
+    },
+  )
+}
+
+/// Puts the bot's four numbers where the test starts: faction 167, level 1, 500
+/// experience and 77 health.
+fn seed_bot_numbers(pool: pog.Connection, seat: sitting_bot.Seat) -> Nil {
+  let assert Ok(_) =
+    pog.query(
+      "update character set faction_id = 167, level = 1, experience = 500, health = 77 where character_id = "
+      <> int.to_string(seat.character_id),
+    )
+    |> pog.execute(pool)
+    as "the bot's numbers were seeded"
+  Nil
+}
+
+/// What the login makes of the bot's character: the faction, the level, the experience
+/// and the health it enters with. The query is the login's own (`load_character.sql`)
+/// and the experience is `experience.entering`'s, so a NULL experience enters at its
+/// level's `minXpForLevel`. The query raises the character's session epoch, as a login
+/// does.
+fn login_reads(
+  pool: pog.Connection,
+  seat: sitting_bot.Seat,
+) -> #(Int, Int, Int, option.Option(Int)) {
+  let assert [account_id] =
+    saved_rows(
+      pool:,
+      query: "select account_id from account where login_name = '"
+        <> seat.account.login_name
+        <> "'",
+      row: decode.at([0], decode.int),
+    )
+    as "the bot's account is one row"
+  let assert Ok(returned) =
+    store_sql.load_character(pool, seat.character_id, account_id)
+    as "the login's query read"
+  let assert [loaded] = returned.rows as "the bot's character is one row"
+  let assert Ok(entering) =
+    experience.entering(
+      tables: fixture_tables.shared(),
+      level: loaded.level,
+      saved: loaded.experience,
+    )
+    as "the level has an XpPerLevel row"
+  #(loaded.faction_id, loaded.level, entering, loaded.health)
+}
+
+pub fn faction_and_level_are_written_alone_and_the_login_reads_them_back_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let pool = pool()
+  insert_named(pool, "Zed Qu")
+  let assert Ok(seat) = sitting_bot.seat(pool:, near: "Zed Qu")
+  // The bot holds action sets of its own: tiers, AMPs and bar slots.
+  let id = int.to_string(seat.character_id)
+  let assert Ok(_) =
+    pog.query(
+      "insert into character_ability_tier (character_id, action_set, spell4_base_id, tier) values ("
+      <> id
+      <> ", 0, 20684, 3), ("
+      <> id
+      <> ", 2, 20718, 2)",
+    )
+    |> pog.execute(pool)
+    as "the bot's tiers were inserted"
+  let assert Ok(_) =
+    pog.query(
+      "insert into character_action_amp (character_id, action_set, eldan_augmentation_id) values ("
+      <> id
+      <> ", 0, 220), ("
+      <> id
+      <> ", 2, 221)",
+    )
+    |> pog.execute(pool)
+    as "the bot's AMPs were inserted"
+  let assert Ok(_) =
+    pog.query(
+      "insert into character_action_slot (character_id, action_set, slot, spell4_base_id) values ("
+      <> id
+      <> ", 0, 0, 20684), ("
+      <> id
+      <> ", 2, 3, 20718)",
+    )
+    |> pog.execute(pool)
+    as "the bot's bar slots were inserted"
+  let seeded = #(167, 1, option.Some(500), option.Some(77))
+  seed_bot_numbers(pool, seat)
+  let items = bot_items(pool)
+  assert list.length(items) == 7
+    as "the bot holds its seven Novice items before any change"
+  // Each row starts from the seeded numbers. The numbers are read as stored first;
+  // everything else of the bot must be as it was, which is shown by putting the four
+  // numbers back and comparing every saved row of the bot. Then the same change is made
+  // again and the login reads the bot, since a login raises the session epoch.
+  // XpPerLevel row 10's minXpForLevel is 23860.
+  let rows = [
+    #(
+      option.None,
+      option.Some(10),
+      #(167, 10, option.None, option.None),
+      #(167, 10, 23_860, option.None),
+      "--level alone: the faction stays, and the saved experience and health are cleared",
+    ),
+    #(
+      option.Some(166),
+      option.None,
+      #(166, 1, option.Some(500), option.Some(77)),
+      #(166, 1, 500, option.Some(77)),
+      "--faction alone: the level, the experience and the health stay",
+    ),
+    #(
+      option.Some(166),
+      option.Some(10),
+      #(166, 10, option.None, option.None),
+      #(166, 10, 23_860, option.None),
+      "both",
+    ),
+    #(
+      option.None,
+      option.None,
+      seeded,
+      #(167, 1, 500, option.Some(77)),
+      "neither",
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let #(faction_id, level, stored, entering, reason) = row
+    seed_bot_numbers(pool, seat)
+    // A login of an earlier row raised the session epoch, so each row takes its own.
+    let before = bot_rows(pool)
+    assert sitting_bot.change_faction_and_level(
+        pool:,
+        seat:,
+        faction_id:,
+        level:,
+      )
+      == Ok(Nil)
+      as reason
+    assert bot_numbers(pool) == [stored] as { "stored: " <> reason }
+    assert bot_items(pool) == items as { "the items stay: " <> reason }
+    assert tier_rows(pool) == [#(0, 20_684, 3), #(2, 20_718, 2)]
+      as { "the ability tiers stay: " <> reason }
+    assert amp_rows(pool) == [#(0, 220), #(2, 221)]
+      as { "the AMPs stay: " <> reason }
+    assert slot_rows(pool) == [#(0, 0, 20_684), #(2, 3, 20_718)]
+      as { "the bar slots stay: " <> reason }
+    seed_bot_numbers(pool, seat)
+    assert bot_rows(pool) == before
+      as {
+        "no other column or row of the bot or its account changed: " <> reason
+      }
+    let assert Ok(Nil) =
+      sitting_bot.change_faction_and_level(pool:, seat:, faction_id:, level:)
+    assert login_reads(pool, seat) == entering
+      as { "the login reads it back: " <> reason }
+  })
+  // Another login name finds no character of that account, so the first write finds no
+  // row and nothing is written.
+  seed_bot_numbers(pool, seat)
+  let before = bot_rows(pool)
+  let not_the_bots =
+    sitting_bot.Seat(
+      ..seat,
+      account: load_player.Account(..seat.account, login_name: "another-login"),
+    )
+  assert sitting_bot.change_faction_and_level(
+      pool:,
+      seat: not_the_bots,
+      faction_id: option.Some(166),
+      level: option.Some(10),
+    )
+    == Error(dev_database.NotChanged("the bot's character has no row"))
+    as "a character of another account is not changed"
+  assert sitting_bot.change_faction_and_level(
+      pool:,
+      seat: not_the_bots,
+      faction_id: option.None,
+      level: option.Some(10),
+    )
+    == Error(dev_database.NotChanged("the bot's character has no row"))
+    as "a level for a character of another account is not written"
+  assert bot_rows(pool) == before as "nothing was written for another account"
+  // A constraint that refuses level 10 makes the second write fail, so the first,
+  // the faction, is undone with it.
+  let assert Ok(_) =
+    pog.query(
+      "alter table character add constraint character_level_is_not_ten check (level <> 10)",
+    )
+    |> pog.execute(pool)
+    as "the constraint was added"
+  assert sitting_bot.change_faction_and_level(
+      pool:,
+      seat:,
+      faction_id: option.Some(166),
+      level: option.Some(10),
+    )
+    == Error(dev_database.Refused(constraint: "character_level_is_not_ten"))
+    as "the database refuses the level"
+  assert bot_numbers(pool) == [seeded]
+    as "the faction written before the refused level is not kept"
+  assert bot_rows(pool) == before
+    as "no row of the bot or its account changed when the second write failed"
+}
+
 // ---- the sitting bot on the whole server ----
 
 /// Every event the bot reports, in order, up to and including the first for
@@ -434,11 +778,14 @@ pub fn a_sitting_bot_and_a_player_see_each_other_appear_hear_each_others_say_lin
         sitting_bot.sit(
           ports: login_support.ports(started),
           seat:,
-          near: "Zed Qu",
+          where: sitting_bot.Beside(name: "Zed Qu"),
           schedule: sitting_bot.Schedule(
             walk: sitting_bot.client_circle,
             chat_every_ms: 300,
-            whisper_every_ms: 600,
+            whisper: option.Some(sitting_bot.Whispering(
+              to: "Zed Qu",
+              every_ms: 600,
+            )),
             press: option.None,
           ),
           // Past the test's deadline: only the stop can end the bot inside it.
@@ -526,11 +873,14 @@ pub fn a_sitting_bot_that_follows_replays_the_named_players_moves_test() -> Nil 
         sitting_bot.sit(
           ports: login_support.ports(started),
           seat:,
-          near: "Zed Qu",
+          where: sitting_bot.Beside(name: "Zed Qu"),
           schedule: sitting_bot.Schedule(
             walk: sitting_bot.Follow(delay_ms: 200),
             chat_every_ms: 600_000,
-            whisper_every_ms: 600_000,
+            whisper: option.Some(sitting_bot.Whispering(
+              to: "Zed Qu",
+              every_ms: 600_000,
+            )),
             press: option.None,
           ),
           for_ms: 60_000,
@@ -630,8 +980,11 @@ pub fn a_sigterm_to_the_node_ends_the_sitting_bot_which_leaves_and_gives_its_tal
         sitting_bot.sit(
           ports: login_support.ports(started),
           seat:,
-          near: "Zed Qu",
-          schedule: sitting_bot.client_schedule(walk: sitting_bot.client_circle),
+          where: sitting_bot.Beside(name: "Zed Qu"),
+          schedule: sitting_bot.client_schedule(
+            walk: sitting_bot.client_circle,
+            where: sitting_bot.Beside(name: "Zed Qu"),
+          ),
           // Past the test's deadline: only the stop can end the bot inside it.
           for_ms: 300_000,
           report: fn(_event) { Nil },
@@ -838,6 +1191,522 @@ pub fn the_sitting_bots_ports_option_reads_three_ports_or_the_clients_own_test()
   })
 }
 
+/// The place, the walk and the stage an argument list makes, for the rows that read
+/// what a place run is.
+fn run_of(
+  arguments: List(String),
+) -> Result(
+  #(sitting_bot.Where, sitting_bot.Walk, sitting_bot.Stage),
+  sitting_bot.Usage,
+) {
+  sitting_bot.parse_arguments(arguments)
+  |> result.map(fn(options) { #(options.where, options.walk, options.stage) })
+}
+
+pub fn place_arguments_are_read_or_refused_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // No client rule governs a tool's arguments: the text form, the default walk at a
+  // place and the refusals with --prepare, --prepared and --press are this project's
+  // own contract (marked guesses), which the module doc of the tool states.
+  let place_text = "870,1217,-7835.5,-947.84,-320.55"
+  let map_place =
+    Place(
+      world_id: 870,
+      world_zone_id: 1217,
+      x: -7835.5,
+      y: -947.84,
+      z: -320.55,
+    )
+  let at_the_map_place = sitting_bot.At(place: map_place)
+  let long_whole = string.repeat("9", times: 400)
+  let rows = [
+    #(
+      ["--place", place_text],
+      Ok(#(at_the_map_place, sitting_bot.Stand, sitting_bot.PrepareAndSit)),
+      "decimals are read as floats, and a place with no walk given stands",
+    ),
+    #(
+      ["--place", "1387,1100,1,2,3"],
+      Ok(#(
+        sitting_bot.At(place: Place(
+          world_id: 1387,
+          world_zone_id: 1100,
+          x: 1.0,
+          y: 2.0,
+          z: 3.0,
+        )),
+        sitting_bot.Stand,
+        sitting_bot.PrepareAndSit,
+      )),
+      "whole numbers are read as floats: Erlang's float parse refuses \"5056\"",
+    ),
+    #(
+      ["--place", "22,327,-5,-6,-7"],
+      Ok(#(
+        sitting_bot.At(place: Place(
+          world_id: 22,
+          world_zone_id: 327,
+          x: -5.0,
+          y: -6.0,
+          z: -7.0,
+        )),
+        sitting_bot.Stand,
+        sitting_bot.PrepareAndSit,
+      )),
+      "a minus sign on a whole number",
+    ),
+    #(
+      ["--walk", "circle", "--place", place_text],
+      Ok(#(
+        at_the_map_place,
+        sitting_bot.client_circle,
+        sitting_bot.PrepareAndSit,
+      )),
+      "a place may circle, and the order of the options does not matter",
+    ),
+    #(
+      ["--place", place_text, "--walk", "stand"],
+      Ok(#(at_the_map_place, sitting_bot.Stand, sitting_bot.PrepareAndSit)),
+      "stand is a walk that may be given",
+    ),
+    #(
+      ["--place", place_text, "--walk", "follow"],
+      Error(sitting_bot.FollowNeedsNear),
+      "follow replays a named character, and a place names none",
+    ),
+    #(
+      ["--place", "1,2,3,4"],
+      Error(sitting_bot.NotAPlace(text: "1,2,3,4")),
+      "four fields",
+    ),
+    #(
+      ["--place", "1,2,3,4,5,6"],
+      Error(sitting_bot.NotAPlace(text: "1,2,3,4,5,6")),
+      "six fields",
+    ),
+    #(["--place", ""], Error(sitting_bot.NotAPlace(text: "")), "a blank"),
+    #(
+      ["--place", "1,2,,4,5"],
+      Error(sitting_bot.NotAPlace(text: "1,2,,4,5")),
+      "a blank field",
+    ),
+    #(
+      ["--place", "a,2,3,4,5"],
+      Error(sitting_bot.NotAPlace(text: "a,2,3,4,5")),
+      "a letter in the world",
+    ),
+    #(
+      ["--place", "1,2,3,4,x"],
+      Error(sitting_bot.NotAPlace(text: "1,2,3,4,x")),
+      "a letter in z",
+    ),
+    #(
+      ["--place", "1, 2,3,4,5"],
+      Error(sitting_bot.NotAPlace(text: "1, 2,3,4,5")),
+      "a space",
+    ),
+    #(
+      ["--place", "1,2,3,4,1e3"],
+      Error(sitting_bot.NotAPlace(text: "1,2,3,4,1e3")),
+      "an exponent is no form of the text",
+    ),
+    #(
+      ["--place", "1,2,3.,4,5"],
+      Error(sitting_bot.NotAPlace(text: "1,2,3.,4,5")),
+      "a point with no digit after it",
+    ),
+    #(
+      ["--place", "1.5,2,3,4,5"],
+      Error(sitting_bot.NotAPlace(text: "1.5,2,3,4,5")),
+      "a world is a whole number",
+    ),
+    #(
+      ["--place", "1,2," <> long_whole <> ",4,5"],
+      Error(sitting_bot.NotAPlace(text: "1,2," <> long_whole <> ",4,5")),
+      "a whole number of 400 digits is more than any float holds: no place, not a crash",
+    ),
+    #(
+      ["--place", place_text, "--place", place_text],
+      Error(sitting_bot.PlaceTwice),
+      "two --place options are refused, not the last taken",
+    ),
+    #(
+      ["--place", place_text, "--near", "Zed Qu"],
+      Error(sitting_bot.NearAndPlace),
+      "both --near and --place, the place first",
+    ),
+    #(
+      ["--near", "Zed Qu", "--place", place_text],
+      Error(sitting_bot.NearAndPlace),
+      "both --near and --place, the name first",
+    ),
+    #(["--place"], Error(sitting_bot.MissingValue(flag: "--place")), "no value"),
+    #([], Error(sitting_bot.MissingNear), "neither --near nor --place"),
+    #(
+      ["--minutes", "5"],
+      Error(sitting_bot.MissingNear),
+      "other options and neither --near nor --place",
+    ),
+    #(
+      ["--place", place_text, "--prepare"],
+      Error(sitting_bot.PlaceIsForTheFullRun),
+      "--prepare would seat nothing and --place is the seat",
+    ),
+    #(
+      ["--place", place_text, "--prepared"],
+      Error(sitting_bot.PlaceIsForTheFullRun),
+      "--prepared would take the place from a seat already made, and ignore this one",
+    ),
+    #(
+      ["--place", place_text, "--press", "Blast", "--at", "Zed Qu"],
+      Error(sitting_bot.PlaceIsForTheFullRun),
+      "--press is for a bot beside the player it presses at",
+    ),
+    #(
+      ["--near", "Zed Qu", "--walk", "stand"],
+      Ok(#(
+        sitting_bot.Beside(name: "Zed Qu"),
+        sitting_bot.Stand,
+        sitting_bot.PrepareAndSit,
+      )),
+      "a bot beside a character may stand",
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let #(arguments, expected, reason) = row
+    assert run_of(arguments) == expected as reason
+  })
+  let assert Ok(options) =
+    sitting_bot.parse_arguments([
+      "--place",
+      place_text,
+      "--as",
+      "Place Bot",
+      "--minutes",
+      "7",
+      "--ports",
+      "1,2,3",
+    ])
+  assert options.bot_name == "Place Bot"
+    && options.minutes == 7
+    && options.ports == Ports(sts_port: 1, auth_port: 2, game_port: 3)
+    && options.press == option.None
+    as "the other options read as they do beside a character"
+}
+
+pub fn the_near_arguments_the_soak_script_passes_parse_as_before_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // The soak script (scripts/workflow/soak/run.sh) starts each bot with these: the
+  // options are what the parse gave before --place, a bot beside the character that
+  // follows, 2 s behind, when no walk is given.
+  let soak_ports = Ports(sts_port: 16_600, auth_port: 33_115, game_port: 34_000)
+  let near = sitting_bot.Beside(name: "Zed Qu")
+  assert sitting_bot.parse_arguments([
+      "--near", "Zed Qu", "--as", "Soak Bot 1", "--walk", "circle", "--minutes",
+      "30", "--prepare", "--ports", "16600,33115,34000",
+    ])
+    == Ok(sitting_bot.Options(
+      where: near,
+      minutes: 30,
+      walk: sitting_bot.client_circle,
+      bot_name: "Soak Bot 1",
+      press: option.None,
+      stage: sitting_bot.PrepareOnly,
+      faction: option.None,
+      level: option.None,
+      ports: soak_ports,
+    ))
+    as "the soak's prepare run"
+  assert sitting_bot.parse_arguments([
+      "--near", "Zed Qu", "--as", "Soak Bot 1", "--walk", "circle", "--minutes",
+      "30", "--prepared", "--ports", "16600,33115,34000",
+    ])
+    == Ok(sitting_bot.Options(
+      where: near,
+      minutes: 30,
+      walk: sitting_bot.client_circle,
+      bot_name: "Soak Bot 1",
+      press: option.None,
+      stage: sitting_bot.SitPrepared,
+      faction: option.None,
+      level: option.None,
+      ports: soak_ports,
+    ))
+    as "the soak's prepared run"
+  assert sitting_bot.parse_arguments(["--near", "Zed Qu"])
+    == Ok(sitting_bot.Options(
+      where: near,
+      minutes: 30,
+      walk: sitting_bot.Follow(delay_ms: 2000),
+      bot_name: "Sitting Bot",
+      press: option.None,
+      stage: sitting_bot.PrepareAndSit,
+      faction: option.None,
+      level: option.None,
+      ports: Ports(sts_port: 6600, auth_port: 23_115, game_port: 24_000),
+    ))
+    as "a bot beside a character follows 2 s behind when no walk is given"
+}
+
+/// The faction and the level an argument list asks for.
+fn faction_and_level_of(
+  arguments: List(String),
+) -> Result(#(option.Option(Int), option.Option(Int)), sitting_bot.Usage) {
+  sitting_bot.parse_arguments(arguments)
+  |> result.map(fn(options) { #(options.faction, options.level) })
+}
+
+pub fn faction_and_level_arguments_are_read_or_refused_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // No client rule governs a tool's arguments: that --faction takes the Faction2 id (166,
+  // the Dominion, or 167, the Exiles), that --level takes a whole number, and the
+  // refusals with --prepare, --prepared and --press are this project's own contract
+  // (marked guesses), which the module doc of the tool states. The arguments read as
+  // whole numbers here; which numbers the client's tables allow is the seat rule's
+  // check (`seat_rule_test`).
+  let near = ["--near", "Zed Qu"]
+  let with = fn(more: List(String)) { list.append(near, more) }
+  let rows = [
+    #(
+      with(["--faction", "166"]),
+      Ok(#(option.Some(166), option.None)),
+      "the Dominion's Faction2 id, with no level",
+    ),
+    #(
+      with(["--faction", "167"]),
+      Ok(#(option.Some(167), option.None)),
+      "the Exiles' Faction2 id",
+    ),
+    #(
+      with(["--level", "1"]),
+      Ok(#(option.None, option.Some(1))),
+      "the lowest level, with no faction",
+    ),
+    #(
+      with(["--level", "50"]),
+      Ok(#(option.None, option.Some(50))),
+      "the highest level",
+    ),
+    #(
+      with(["--level", "10", "--faction", "166"]),
+      Ok(#(option.Some(166), option.Some(10))),
+      "both, in either order",
+    ),
+    #(
+      [
+        "--place",
+        "870,1217,-7835.5,-947.84,-320.55",
+        "--faction",
+        "167",
+        "--level",
+        "7",
+      ],
+      Ok(#(option.Some(167), option.Some(7))),
+      "a place run is a full run, so it takes both",
+    ),
+    #(
+      with([]),
+      Ok(#(option.None, option.None)),
+      "neither is given: the bot's faction and level stay as they are",
+    ),
+    #(
+      with(["--faction", "165"]),
+      Ok(#(option.Some(165), option.None)),
+      "a whole number is read; the table check refuses 165, which no CharacterCreation row names",
+    ),
+    #(
+      with(["--faction", "0"]),
+      Ok(#(option.Some(0), option.None)),
+      "a whole number is read; the table check refuses 0",
+    ),
+    #(
+      with(["--faction", "-1"]),
+      Ok(#(option.Some(-1), option.None)),
+      "a minus sign is read; the table check refuses -1",
+    ),
+    #(
+      with(["--faction", "168"]),
+      Ok(#(option.Some(168), option.None)),
+      "a whole number is read; the table check refuses 168",
+    ),
+    #(
+      with(["--level", "0"]),
+      Ok(#(option.None, option.Some(0))),
+      "a whole number is read; the table check refuses 0",
+    ),
+    #(
+      with(["--level", "51"]),
+      Ok(#(option.None, option.Some(51))),
+      "a whole number is read; the table check refuses 51, above the highest level",
+    ),
+    #(
+      with(["--level", "-1"]),
+      Ok(#(option.None, option.Some(-1))),
+      "a minus sign is read; the table check refuses -1",
+    ),
+    #(
+      with(["--faction", "Dominion"]),
+      Error(sitting_bot.NotAFaction(text: "Dominion")),
+      "a word is refused: the faction is the Faction2 id, not its name",
+    ),
+    #(
+      with(["--faction", ""]),
+      Error(sitting_bot.NotAFaction(text: "")),
+      "a blank faction",
+    ),
+    #(
+      with(["--faction", "166.5"]),
+      Error(sitting_bot.NotAFaction(text: "166.5")),
+      "a faction is a whole number",
+    ),
+    #(
+      with(["--level", "ten"]),
+      Error(sitting_bot.NotALevel(text: "ten")),
+      "a word is no level",
+    ),
+    #(
+      with(["--level", ""]),
+      Error(sitting_bot.NotALevel(text: "")),
+      "a blank level",
+    ),
+    #(
+      with(["--level", "1.5"]),
+      Error(sitting_bot.NotALevel(text: "1.5")),
+      "a level is a whole number",
+    ),
+    #(
+      with(["--faction"]),
+      Error(sitting_bot.MissingValue(flag: "--faction")),
+      "--faction with no value",
+    ),
+    #(
+      with(["--level"]),
+      Error(sitting_bot.MissingValue(flag: "--level")),
+      "--level with no value",
+    ),
+    #(
+      with(["--faction", "166", "--faction", "167"]),
+      Error(sitting_bot.FactionTwice),
+      "two --faction options are refused, not the last taken",
+    ),
+    #(
+      with(["--faction", "166", "--faction", "166"]),
+      Error(sitting_bot.FactionTwice),
+      "two --faction options are refused whatever their values",
+    ),
+    #(
+      with(["--level", "1", "--level", "2"]),
+      Error(sitting_bot.LevelTwice),
+      "two --level options are refused, not the last taken",
+    ),
+    #(
+      with(["--faction", "166", "--prepare"]),
+      Error(sitting_bot.FactionAndLevelAreForTheFullRun),
+      "--prepare is the preparation, not the sitting, and --faction is for the full run",
+    ),
+    #(
+      with(["--level", "10", "--prepare"]),
+      Error(sitting_bot.FactionAndLevelAreForTheFullRun),
+      "--level with --prepare",
+    ),
+    #(
+      with(["--faction", "166", "--prepared"]),
+      Error(sitting_bot.FactionAndLevelAreForTheFullRun),
+      "--prepared sits a bot already prepared, and --faction would change it after its preparation",
+    ),
+    #(
+      with(["--level", "10", "--prepared"]),
+      Error(sitting_bot.FactionAndLevelAreForTheFullRun),
+      "--level with --prepared",
+    ),
+    #(
+      with(["--faction", "166", "--press", "Blast", "--at", "Zed Qu"]),
+      Error(sitting_bot.FactionAndLevelAreForTheFullRun),
+      "--press makes the bot a class, a level and a faction of its own",
+    ),
+    #(
+      with(["--level", "10", "--press", "Blast", "--at", "Zed Qu"]),
+      Error(sitting_bot.FactionAndLevelAreForTheFullRun),
+      "--level with --press",
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let #(arguments, expected, reason) = row
+    assert faction_and_level_of(arguments) == expected as reason
+  })
+}
+
+pub fn a_place_schedule_has_no_whisper_and_stand_has_no_move_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // The whisper is to the character the bot sits beside; a place names none. The
+  // client sends no movement for a standing player (opcode.0x637), so a standing
+  // schedule is a walk with no move; the run itself is proven on a server in
+  // a_standing_bot_sends_no_movement_and_a_circling_bot_does_the_same_run_test.
+  let place =
+    sitting_bot.At(place: Place(
+      world_id: 870,
+      world_zone_id: 1217,
+      x: -7835.5,
+      y: -947.84,
+      z: -320.55,
+    ))
+  let beside = sitting_bot.Beside(name: "Zed Qu")
+  let whisper =
+    option.Some(sitting_bot.Whispering(to: "Zed Qu", every_ms: 30_000))
+  let rows = [
+    #(
+      sitting_bot.client_schedule(
+        walk: sitting_bot.Follow(delay_ms: 2000),
+        where: beside,
+      ),
+      sitting_bot.Schedule(
+        walk: sitting_bot.Follow(delay_ms: 2000),
+        chat_every_ms: 10_000,
+        whisper:,
+        press: option.None,
+      ),
+      "beside a character: the whisper goes to that character every 30 s",
+    ),
+    #(
+      sitting_bot.client_schedule(
+        walk: sitting_bot.client_circle,
+        where: beside,
+      ),
+      sitting_bot.Schedule(
+        walk: sitting_bot.client_circle,
+        chat_every_ms: 10_000,
+        whisper:,
+        press: option.None,
+      ),
+      "beside a character, circling: the same whisper",
+    ),
+    #(
+      sitting_bot.client_schedule(walk: sitting_bot.Stand, where: place),
+      sitting_bot.Schedule(
+        walk: sitting_bot.Stand,
+        chat_every_ms: 10_000,
+        whisper: option.None,
+        press: option.None,
+      ),
+      "at a place, standing: chat lines and no whisper and no move",
+    ),
+    #(
+      sitting_bot.client_schedule(walk: sitting_bot.client_circle, where: place),
+      sitting_bot.Schedule(
+        walk: sitting_bot.client_circle,
+        chat_every_ms: 10_000,
+        whisper: option.None,
+        press: option.None,
+      ),
+      "at a place, circling: a move every 125 ms and no whisper",
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let #(schedule, expected, reason) = row
+    assert schedule == expected as reason
+  })
+}
+
 // ---- the creatures the sitting bot is shown ----
 
 /// The place the creature frames stand at: the frames' own, which no test here reads.
@@ -980,11 +1849,14 @@ pub fn a_creature_the_server_shows_the_bot_reaches_the_book_and_the_log_test() -
         sitting_bot.sit(
           ports: login_support.ports(started),
           seat:,
-          near: "Zed Qu",
+          where: sitting_bot.Beside(name: "Zed Qu"),
           schedule: sitting_bot.Schedule(
             walk: sitting_bot.client_circle,
             chat_every_ms: 300,
-            whisper_every_ms: 600,
+            whisper: option.Some(sitting_bot.Whispering(
+              to: "Zed Qu",
+              every_ms: 600,
+            )),
             press: option.None,
           ),
           // Past the test's deadline: only the stop can end the bot inside it.
@@ -1034,6 +1906,155 @@ pub fn a_creature_the_server_shows_the_bot_reaches_the_book_and_the_log_test() -
       from: finished,
       what: "the bot to end when asked to stop",
     )
+  game_client.close(game: zed)
+  login_support.stop(started)
+}
+
+// ---- a sitting bot at a place ----
+
+/// What the player saw of a bot at a place, over one run: how many 0x0638 of the bot's
+/// unit and how many chat lines from its name.
+type Seen {
+  Seen(moves: Int, lines: Int)
+}
+
+/// Seats a bot of this name at the place, sits it with `walk` and a chat line every
+/// 100 ms, and reads on the player's connection until the bot's fifth line; a walk
+/// that moves is read on until its first move too. Then stops the bot, waits until
+/// the player sees its unit go, and gives what the player saw up to the fifth line
+/// and the connection's bytes.
+fn a_place_run(
+  started started: login_support.Started,
+  place place: Place,
+  character_name character_name: String,
+  walk walk: sitting_bot.Walk,
+  player player: game_client.Game,
+  have have: BitArray,
+) -> #(Seen, BitArray) {
+  let pool = pog.named_connection(started.settings.pool.pool_name)
+  let assert Ok(seat) =
+    sitting_bot.seat_at(
+      pool:,
+      place:,
+      tables: fixture_tables.shared(),
+      character_name:,
+    )
+    as "the place is one the fixture tables hold"
+  let finished = process.new_subject()
+  let bot =
+    process.spawn_unlinked(fn() {
+      process.send(
+        finished,
+        sitting_bot.sit(
+          ports: login_support.ports(started),
+          seat:,
+          where: sitting_bot.At(place:),
+          schedule: sitting_bot.Schedule(
+            walk:,
+            chat_every_ms: 100,
+            whisper: option.None,
+            press: option.None,
+          ),
+          // Past the test's deadline: only the stop can end the bot inside it.
+          for_ms: 300_000,
+          report: fn(_event) { Nil },
+        ),
+      )
+    })
+  let moves_of = fn(frames: List(Frame), unit_id: Int) {
+    list.count(frames, fn(frame) {
+      case frame.message_id == 0x0638 {
+        True -> {
+          let assert Ok(moved) = unit_movement.decode(frame.body)
+            as "0x638 decodes"
+          moved.unit_id == unit_id
+        }
+        False -> False
+      }
+    })
+  }
+  let unit_of_bot = fn(frames: List(Frame)) {
+    list.find_map(frames, fn(frame) {
+      case frame.message_id == 0x0262 {
+        True ->
+          case unit_create_player.decode(frame.body) {
+            Ok(unit) if unit.name == character_name -> Ok(unit.unit_id)
+            Ok(_) | Error(_) -> Error(Nil)
+          }
+        False -> Error(Nil)
+      }
+    })
+  }
+  let lines_of = fn(frames: List(Frame)) {
+    list.count(frames, fn(frame) {
+      case game_client.heard_line(frame:) {
+        Ok(line) -> line.sender == character_name
+        Error(Nil) -> False
+      }
+    })
+  }
+  let wants_a_move = walk != sitting_bot.Stand
+  let #(frames, have) =
+    game_client.read_until(game: player, have:, found: fn(frames) {
+      lines_of(frames) >= 5
+      && case unit_of_bot(frames), wants_a_move {
+        Ok(_), False -> True
+        Ok(unit_id), True -> moves_of(frames, unit_id) >= 1
+        Error(Nil), _ -> False
+      }
+    })
+  let assert Ok(bot_unit) = unit_of_bot(frames)
+    as "the player is shown the bot's unit before its fifth line"
+  let seen = Seen(moves: moves_of(frames, bot_unit), lines: lines_of(frames))
+  sitting_bot.request_stop(bot)
+  let _tally =
+    open_wait.received(
+      from: finished,
+      what: "the bot to end when asked to stop",
+    )
+  let #(_frames, have) =
+    game_client.read_until(game: player, have:, found: fn(frames) {
+      list.contains(game_wire_support.destroyed_units(frames:), bot_unit)
+    })
+  #(seen, have)
+}
+
+pub fn a_standing_bot_sends_no_movement_and_a_circling_bot_does_the_same_run_test() -> Nil {
+  use <- owned_test.run(120_000)
+  // A client sends no movement while its player stands (opcode.0x637), and sends one
+  // every 125 ms while it moves (opcode.0xf1); the circle is the second and stand the
+  // first. The place is the player's own, so the bot's lines reach the player.
+  let time = driven_time.new()
+  let started = login_support.start(time:)
+  let #(zed, zed_character) =
+    new_player(started:, number: 1, character_name: "Zed Qu")
+  send_play(game: zed, character_id: zed_character)
+  let #(_burst, zed_have) = game_client.read_entry_kept(game: zed, have: <<>>)
+  let place = Place(world_id: 1387, world_zone_id: 1100, x: 1.5, y: 2.5, z: 3.5)
+  let #(standing, have) =
+    a_place_run(
+      started:,
+      place:,
+      character_name: "Standing Bot",
+      walk: sitting_bot.Stand,
+      player: zed,
+      have: zed_have,
+    )
+  let #(circling, _have) =
+    a_place_run(
+      started:,
+      place:,
+      character_name: "Circling Bot",
+      walk: sitting_bot.client_circle,
+      player: zed,
+      have:,
+    )
+  assert circling.lines >= 5 && circling.moves >= 1
+    as "the control: the same run with the circle walk, the player reads five lines and sees the bot's unit move"
+  assert standing.lines >= 5
+    as "the verdict is read at the bot's fifth line, which the player did read"
+  assert standing.moves == 0
+    as "a standing bot sends no movement, so the player sees none of its unit"
   game_client.close(game: zed)
   login_support.stop(started)
 }

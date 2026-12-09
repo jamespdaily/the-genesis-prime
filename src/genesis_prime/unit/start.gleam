@@ -21,16 +21,11 @@ import gleam/option.{type Option}
 import gleam/set.{type Set}
 
 /// What the character is, as the unit's rules read it: its race, class and faction (the
-/// client's formulas, the prerequisites and the cast's targets read them), its gender and
-/// path (the prerequisites). It is the same for the unit's life.
+/// client's formulas, the prerequisites and the cast's targets read them) and its gender (the
+/// prerequisites). It is the same for the unit's life; the path is not here, because a path
+/// window change moves it (`UnitStart.path`, then the unit's `Copies.path`).
 pub type Identity {
-  Identity(
-    race_id: RaceId,
-    class_id: ClassId,
-    faction_id: Int,
-    gender: Int,
-    path: Int,
-  )
+  Identity(race_id: RaceId, class_id: ClassId, faction_id: Int, gender: Int)
 }
 
 /// Which way the player comes into a world: a play from character select, or a join from
@@ -94,6 +89,9 @@ pub type UnitStart {
     items: List(HeldItem),
     schematics: Set(Int),
     gear: Gear,
+    /// The character's path (0 to 3) as the store holds it at the start: the unit's own copy of it
+    /// follows a change in the path window (`PathKind`).
+    path: Int,
     revisions: Revisions,
     /// The counters of the connection's life the unit goes on from: the move sequence
     /// number, the number of its last report, the movement kinds already logged as not
