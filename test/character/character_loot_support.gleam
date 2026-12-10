@@ -3,6 +3,7 @@
 
 import character/quest/quest_turn_in_support
 import character/world_entry_support
+import genesis_prime/character/character.{type State, Rolling, WaitingPurchase}
 import genesis_prime/character/character_ask
 import genesis_prime/character/character_rule.{
   type Out, Ask, Draw, Ends, Log, ToLink, ToUnit,
@@ -101,6 +102,20 @@ pub fn asked_item(outs outs: List(Out)) -> Result(Int, Nil) {
   }
 }
 
+/// The item a drop's pick chose: the item the store is asked for, or, for an item whose made
+/// stack rolls its random stats first, the purchase that waits for the roll.
+pub fn picked_item(
+  state state: State,
+  outs outs: List(Out),
+) -> Result(Int, Nil) {
+  case asked_item(outs:), state.rolling {
+    Ok(item), _ -> Ok(item)
+    Error(Nil), Some(Rolling(waiting: WaitingPurchase(purchase:, ..), ..)) ->
+      Ok(purchase.item2_id.value)
+    Error(Nil), _ -> Error(Nil)
+  }
+}
+
 /// The log lines among the outs, with the connection's end counted as the line it carries.
 pub fn lines(outs outs: List(Out)) -> List(String) {
   list.filter_map(outs, fn(out) {
@@ -163,3 +178,21 @@ pub fn lists_for(
     as "the list's rows are the tables'"
   lists
 }
+
+/// The word that is the first of the points `point` of the weights `total` laid end to end.
+pub fn first_word_at(point point: Int, total total: Int) -> Int {
+  { point * 4_294_967_296 + total - 1 } / total
+}
+
+/// The page of the Coldburrow Xenobreeder (creature 36884): each item with its recorded weight,
+/// the Head first.
+pub const xenobreeder_page = [
+  #(6954, 83),
+  #(8195, 12),
+  #(14_516, 23),
+  #(50_806, 4),
+  #(50_848, 1),
+  #(50_867, 1),
+  #(50_882, 1),
+  #(51_172, 1),
+]
