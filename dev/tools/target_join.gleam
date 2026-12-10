@@ -7,10 +7,11 @@
 //// gleam run -m tools/target_join -- <folder>...
 //// ```
 ////
-//// The client's SetPlayerTarget (0x14055b0e0) returns without storing a target
-//// or sending 0x0185 for a unit whose word 0x28, the row's `uiFlags`, has bit
-//// 0x4000 (`combatant.refused_as_target`), so no recording may hold a send at
-//// such a unit. A send that does disproves that reading.
+//// The client's SetPlayerTarget (0x14055b0e0) stops, without storing a target
+//// or sending 0x0185, for a unit whose word 0x28, the row's `uiFlags`, has bit
+//// 0x4000 (`combatant.refused_as_target`; record `0x14039d4a0.faction`), so no
+//// recording may hold a send at such a unit. A send that does disproves that
+//// reading. The 0x0185 message itself is `opcode.0x185`.
 ////
 //// ```
 //// folders ─▶ recording_dump.read_folders, one folder at a time ─▶ each connection's messages
@@ -25,7 +26,10 @@
 //// - **A create with a Creature2 id** is a creature, static, door, mailbox, bind
 ////   point or portal unit (`schema.toml`); a player or a ghost has none.
 //// - **The counts** are messages, printed for each folder and, for several
-////   folders, for all of them: the total, then one line per class that has any.
+////   folders, for all of them: the total, then one line per class that has any,
+////   then the control, "flagged units created", the creature creates whose
+////   row is flagged, so that no flagged send is told apart from no flagged
+////   creature in view.
 //// - **Only the units' messages are decoded** (the creates and the destroy);
 ////   every other message of the server is kept as bytes.
 //// - It exits with 1 when any send is at a flagged unit, 2 when no folder is
@@ -73,6 +77,12 @@ pub type Class {
   NoRow
   /// A body that is not the 4 bytes of a unit id.
   Malformed
+}
+
+/// What the join counted over some connections: the target messages by class,
+/// and the creature creates whose Creature2 row the client refuses as a target.
+pub type Joined {
+  Joined(sends: Dict(Class, Int), flagged_units: Int)
 }
 
 /// What the run printed and how it ends.
@@ -123,14 +133,19 @@ pub fn run(
           summary: fn(opened) { join(opened, row:) },
         )
       let all =
-        list.fold(read.folders, dict.new(), fn(all, folder) {
-          dict.combine(all, folder.1, int.add)
-        })
+        list.fold(
+          read.folders,
+          Joined(sends: dict.new(), flagged_units: 0),
+          fn(all, folder) { added(all, folder.1) },
+        )
       let scopes = case read.folders {
         [_] -> read.folders
         _ -> list.append(read.folders, [#("all folders", all)])
       }
-      let #(status, problems) = case total(all), dict.has_key(all, Flagged) {
+      let #(status, problems) = case
+        total(all.sends),
+        dict.has_key(all.sends, Flagged)
+      {
         0, _ -> #(3, [
           "no target message read from " <> string.join(folders, ", "),
           ..read.problems
@@ -155,19 +170,23 @@ fn total(counted: Dict(Class, Int)) -> Int {
 }
 
 /// The printed lines of one scope: its total, then a line for each class that
-/// has a send, in print order.
-fn counts(scope: #(String, Dict(Class, Int))) -> List(String) {
-  let #(name, counted) = scope
-  let line = fn(words: String, count: Int) {
-    name <> "  " <> words <> "  messages: " <> int.to_string(count)
+/// has a send, in print order, then the count of flagged units created.
+fn counts(scope: #(String, Joined)) -> List(String) {
+  let #(name, joined) = scope
+  let line = fn(words: String, unit: String, count: Int) {
+    name <> "  " <> words <> "  " <> unit <> ": " <> int.to_string(count)
   }
   let classes =
-    dict.to_list(counted)
+    dict.to_list(joined.sends)
     |> list.sort(fn(first, second) {
       int.compare(label(first.0).0, label(second.0).0)
     })
-    |> list.map(fn(class) { line(label(class.0).1, class.1) })
-  [line("total", total(counted)), ..classes]
+    |> list.map(fn(class) { line(label(class.0).1, "messages", class.1) })
+  list.flatten([
+    [line("total", "messages", total(joined.sends))],
+    classes,
+    [line("flagged units created", "units", joined.flagged_units)],
+  ])
 }
 
 /// Where a class prints among the others, and the words it prints as.
@@ -183,17 +202,27 @@ fn label(class: Class) -> #(Int, String) {
   }
 }
 
-/// How many target messages of each class there are across the connections,
-/// from each connection's messages and the Creature2 row of an id
-/// (`Error(Nil)` for an id with no row). Each connection is joined to its own
-/// creates.
+/// How many target messages of each class there are across the connections
+/// and how many creature creates are of a flagged row, from each connection's
+/// messages and the Creature2 row of an id (`Error(Nil)` for an id with no
+/// row). Each connection is joined to its own creates.
 pub fn join(
   connections: List(List(Opened)),
   row row: fn(Int) -> Result(Creature2, Nil),
-) -> Dict(Class, Int) {
-  list.fold(connections, dict.new(), fn(all, opened) {
-    dict.combine(all, connection_counts(opened, row:), int.add)
-  })
+) -> Joined {
+  list.fold(
+    connections,
+    Joined(sends: dict.new(), flagged_units: 0),
+    fn(all, opened) { added(all, connection_counts(opened, row:)) },
+  )
+}
+
+/// Two counts added.
+fn added(first: Joined, second: Joined) -> Joined {
+  Joined(
+    sends: dict.combine(first.sends, second.sends, int.add),
+    flagged_units: first.flagged_units + second.flagged_units,
+  )
 }
 
 /// What a connection was told of a unit: its Creature2 id, `None` for a unit
@@ -204,24 +233,54 @@ type Units =
 fn connection_counts(
   opened: List(Opened),
   row row: fn(Int) -> Result(Creature2, Nil),
-) -> Dict(Class, Int) {
-  let #(_, counted) =
-    list.fold(opened, #(dict.new(), dict.new()), fn(state, opened) {
-      let #(units, counted) = state
-      case opened.reading, opened.direction, opened.message_id {
-        ServerSent(message:), _, _ -> #(told(units, message), counted)
-        _, ClientToServer, id if id == target_message_id -> #(
-          units,
-          dict.upsert(
-            counted,
-            target_class(opened.body, units:, row:),
-            fn(found) { option.unwrap(found, 0) + 1 },
-          ),
-        )
-        _, _, _ -> state
+) -> Joined {
+  let #(_, joined) =
+    list.fold(
+      opened,
+      #(dict.new(), Joined(sends: dict.new(), flagged_units: 0)),
+      fn(state, opened) {
+        let #(units, joined) = state
+        case opened.reading, opened.direction, opened.message_id {
+          ServerSent(message:), _, _ -> #(
+            told(units, message),
+            Joined(
+              ..joined,
+              flagged_units: joined.flagged_units
+                + flagged_creature_create(message, row:),
+            ),
+          )
+          _, ClientToServer, id if id == target_message_id -> #(
+            units,
+            Joined(
+              ..joined,
+              sends: dict.upsert(
+                joined.sends,
+                target_class(opened.body, units:, row:),
+                fn(found) { option.unwrap(found, 0) + 1 },
+              ),
+            ),
+          )
+          _, _, _ -> state
+        }
+      },
+    )
+  joined
+}
+
+/// 1 for the create of a creature whose row the client refuses as a target,
+/// else 0.
+fn flagged_creature_create(
+  message: ServerMessage,
+  row row: fn(Int) -> Result(Creature2, Nil),
+) -> Int {
+  case message {
+    server_message.UnitCreateCreature(message) ->
+      case row_class(row(message.creature_id)) {
+        Flagged -> 1
+        _ -> 0
       }
-    })
-  counted
+    _ -> 0
+  }
 }
 
 /// The units after the server's message: a create sets its unit, a destroy

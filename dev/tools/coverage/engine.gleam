@@ -637,7 +637,7 @@ fn messages() -> EngineDeclaration {
     missing: [
       Missing(
         type_number: 0x0185,
-        reason: "the target the player chose (the unit id, 0 to clear) has no row: it is not stored, no unit is told of it and nothing is answered, and a target at a creature whose Creature2 row has 0x4000 in its uiFlags, which the client never sends (SetPlayerTarget 0x14055b0e0), is not refused yet",
+        reason: "No rule reads client message 0x0185 (the target the player chose: the unit id, 0 to clear), so it is logged as unhandled. The client's SetPlayerTarget (0x14055b0e0) refuses a unit with uiFlags 0x4000 and a Hostile unit with a stealth level above 1 (0x14039d4a0.faction); the server refuses neither.",
         fact_key: "opcode.0x185",
       ),
     ],

@@ -1,9 +1,9 @@
 //// The target join reads each target message (0x0185) the client sent against
 //// the creature the message names. Expected values come from these places.
 //// - SetPlayerTarget 0x14055b0e0: the body is the 32-bit unit id of the
-////   target and 0 clears it; the function returns before it stores a target or
-////   sends 0x0185 for a unit whose word 0x28, the Creature2 row's `uiFlags`,
-////   has bit 0x4000 (`opcode.0x185`).
+////   target and 0 clears it (`opcode.0x185`); the function stops, without
+////   storing a target or sending 0x0185, for a unit whose word 0x28, the
+////   Creature2 row's `uiFlags`, has bit 0x4000 (`0x14039d4a0.faction`).
 //// - The create layouts of `schema.toml` (0x0262): a creature, static, door,
 ////   mailbox, bind point and portal unit carry a Creature2 id; a player and a
 ////   ghost carry none. A destroy (0x0355) removes the unit. A unit id belongs to
@@ -313,6 +313,11 @@ pub fn join_class_test() -> Nil {
       counted: [#(NoCreate, 1)],
     ),
     Row(
+      shows: "a create of another unit, as a world entry sends the player's, leaves a unit as it is",
+      connections: [[creature(10, flagged), player(11), target(10)]],
+      counted: [#(Flagged, 1)],
+    ),
+    Row(
       shows: "a unit id never created has no create, and a destroy of another unit leaves a unit as it is",
       connections: [
         [creature(10, flagged), destroyed(11), target(12), target(10)],
@@ -347,7 +352,7 @@ pub fn join_class_test() -> Nil {
     ),
   ]
   list.each(rows, fn(example) {
-    assert target_join.join(example.connections, row:)
+    assert target_join.join(example.connections, row:).sends
       == dict.from_list(example.counted)
       as example.shows
   })
@@ -400,6 +405,29 @@ fn planted_folder(folder: String) -> Nil {
   )
 }
 
+/// A folder holding one game connection that sent a message other than 0x0185.
+fn untargeted_folder(folder: String) -> Nil {
+  support.write(
+    folder:,
+    connections: [
+      support.Planted(
+        rule: game_connection.rule_name,
+        seed: support.seed(1),
+        ordinal: 1,
+      ),
+    ],
+    steps: [
+      support.In(0, support.now_at(1), Accepted),
+      support.In(
+        0,
+        support.now_at(2),
+        Read(support.sent(id: 0x0FFF, body: <<>>)),
+      ),
+      support.Closed(0, Client),
+    ],
+  )
+}
+
 pub fn target_counts_test() -> Nil {
   use <- owned_test.run(30_000)
   use folder <- recording_support.in_folder
@@ -410,10 +438,33 @@ pub fn target_counts_test() -> Nil {
       folder <> "  total  messages: 2",
       folder <> "  clear  messages: 1",
       folder <> "  flagged  messages: 1",
+      folder <> "  flagged units created  units: 1",
     ]
-    as "the total and the two counts, one flagged send and one clear, each with its unit and its folder"
+    as "the total and the two counts, one flagged send and one clear, then the one flagged creature created, each with its unit and its folder"
   assert outcome.status == 1
     as "a send at a unit whose row has 0x4000 ends with 1"
+}
+
+pub fn flagged_units_created_test() -> Nil {
+  use <- owned_test.run(5000)
+  let joined =
+    target_join.join(
+      [
+        [
+          creature(1, flagged),
+          creature(2, not_flagged),
+          creature(3, flagged),
+          creature(4, no_row),
+          player(5),
+          static(6, flagged),
+        ],
+        [creature(1, flagged)],
+      ],
+      row:,
+    )
+  assert joined.flagged_units == 3
+    as "the creature creates of a flagged row, over both connections: not a not flagged one, one with no row, a player, or a static"
+  assert joined.sends == dict.new() as "and no target message is counted"
 }
 
 pub fn target_exit_test() -> Nil {
@@ -427,8 +478,23 @@ pub fn target_exit_test() -> Nil {
     as "no folder ends with 2"
   use empty <- recording_support.in_folder
   let none = target_join.run([empty], row: unflagged)
-  assert none.status == 3 as "a folder that holds no target message ends with 3"
-  assert none.lines == [empty <> "  total  messages: 0"]
+  assert none.status == 3 as "a folder with no recording read ends with 3"
+  assert none.lines
+    == [
+      empty <> "  total  messages: 0",
+      empty <> "  flagged units created  units: 0",
+    ]
+    as "and prints its total of 0"
+  use untargeted <- recording_support.in_folder
+  untargeted_folder(untargeted)
+  let read = target_join.run([untargeted], row: unflagged)
+  assert read.status == 3
+    as "a folder with a recording read and no 0x0185 message ends with 3"
+  assert read.lines
+    == [
+      untargeted <> "  total  messages: 0",
+      untargeted <> "  flagged units created  units: 0",
+    ]
     as "and prints its total of 0"
 }
 
@@ -442,8 +508,12 @@ pub fn target_gap_test() -> Nil {
   assert gap.fact_key == "opcode.0x185"
   assert !list.contains(engine.handled_client_message_ids(), 0x0185)
     as "no rule names 0x0185"
-  assert string.contains(gap.reason, "not refused yet")
-    && string.contains(gap.reason, "0x4000")
-    as "the gap says a target at a 0x4000 creature is not refused yet"
+  assert string.contains(gap.reason, "No rule reads client message 0x0185")
+    && string.contains(gap.reason, "logged as unhandled")
+    as "the gap says no rule reads the message and it is logged as unhandled"
+  assert string.contains(gap.reason, "uiFlags 0x4000")
+    && string.contains(gap.reason, "stealth level above 1")
+    && string.contains(gap.reason, "the server refuses neither")
+    as "the gap names both refusals of the client and says the server makes neither"
   assert !string.contains(gap.reason, "#") as "the gap names no issue"
 }

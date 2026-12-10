@@ -36,7 +36,6 @@
 
 import argv
 import genesis_prime/data/message/client_message
-import genesis_prime/platform/recording/wire_recording.{type Recording}
 import genesis_prime/platform/socket/frame
 import gleam/dict.{type Dict}
 import gleam/int
@@ -57,6 +56,11 @@ type Unhandled {
   Unhandled(message_id: Int, count: Int, name: Option(String))
 }
 
+/// What `rank` makes of some folders.
+pub type Ranking {
+  Ranking(lines: List(String), problems: List(String), read: Bool)
+}
+
 /// Prints the ranking of the folders the arguments name.
 pub fn main() -> Nil {
   case argv.load().arguments {
@@ -67,20 +71,11 @@ pub fn main() -> Nil {
       dev_exit.halt(2)
     }
     folders -> {
-      let read =
-        recording_dump.read_folders(
-          folders,
-          decode_server: no_server,
-          summary: counted,
-        )
-      list.each(read.problems, io.println_error)
-      case read.read {
+      let ranking = rank(folders)
+      list.each(ranking.problems, io.println_error)
+      case ranking.read {
         False -> dev_exit.halt(1)
-        True ->
-          list.map(read.folders, fn(folder) { folder.1 })
-          |> list.fold(dict.new(), merged)
-          |> ranked
-          |> list.each(io.println)
+        True -> list.each(ranking.lines, io.println)
       }
     }
   }
@@ -91,16 +86,25 @@ fn no_server(_message_id: Int) -> Bool {
   False
 }
 
-/// The printed lines of the client's messages no rule names, most frequent
-/// first and by opcode among equals, and a sentence for each connection whose
-/// bytes stopped reading, and one for each connection that has no closing line
-/// yet.
-pub fn ranking(
-  connections: List(#(String, Recording)),
-) -> #(List(String), List(String)) {
-  let #(opened, problems) =
-    recording_dump.read_connections(connections, decode_server: no_server)
-  #(ranked(counted(opened)), problems)
+/// The ranking of the folders: the printed lines of the client's messages no
+/// rule names, most frequent first and by opcode among equals, the counts of
+/// the folders added; the sentences for each file that did not read, each
+/// connection whose bytes stopped reading and each connection that has no
+/// closing line yet; and whether any connection read.
+pub fn rank(folders: List(String)) -> Ranking {
+  let read =
+    recording_dump.read_folders(
+      folders,
+      decode_server: no_server,
+      summary: counted,
+    )
+  Ranking(
+    lines: list.map(read.folders, fn(folder) { folder.1 })
+      |> list.fold(dict.new(), merged)
+      |> ranked,
+    problems: read.problems,
+    read: read.read,
+  )
 }
 
 /// The messages of a folder's connections that no rule names, counted by id.
