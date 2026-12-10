@@ -36,7 +36,6 @@ import genesis_prime/character/item/equip_requirement.{
 }
 import genesis_prime/character/item/inventory
 import genesis_prime/data/message/item_place.{ItemPlace}
-import genesis_prime/data/table/character_creation
 import genesis_prime/data/table/class
 import genesis_prime/data/table/id.{
   ClassId, Item2CategoryId, Item2FamilyId, Item2Id, Item2TypeId,
@@ -51,6 +50,7 @@ import genesis_prime/data/table/item_slot
 import genesis_prime/data/table/item_special
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/shared/item/item_property
+import genesis_prime/shared/item/loadout
 import genesis_prime/shared/quest/prerequisite.{Player}
 import gleam/bool
 import gleam/int
@@ -575,8 +575,7 @@ fn outcome_of_verdict(verdict: Verdict) -> Outcome {
 /// The profiles of the tables: each distinct (faction, race, class) of an enabled CharacterCreation
 /// row that is not costume-only, with its class's item proficiencies.
 fn profiles(tables tables: table_store.Tables) -> List(Profile) {
-  character_creation.all(tables)
-  |> list.filter(fn(row) { row.enabled && !row.costume_only })
+  loadout.playable_rows(tables:)
   |> list.map(fn(row) {
     let assert Ok(class) = class.get(tables:, id: ClassId(row.class_id))
       as "the class of a creation row is in the tables"

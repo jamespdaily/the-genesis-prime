@@ -32,6 +32,7 @@ import genesis_prime/platform/store/store.{
 }
 import genesis_prime/root/server
 import genesis_prime/shared/item/appearance
+import genesis_prime/shared/item/loadout
 import genesis_prime/shared/player/character_creation
 import genesis_prime/unit/creature/creature_registry
 import genesis_prime/unit/movement/movement
@@ -377,10 +378,8 @@ pub fn marker_creature_settled(
 pub fn novice_and_veteran_rows(
   tables: table_store.Tables,
 ) -> List(creation_table.CharacterCreation) {
-  list.filter(creation_table.all(tables), fn(row) {
-    row.enabled
-    && !row.costume_only
-    && list.contains(
+  list.filter(loadout.playable_rows(tables:), fn(row) {
+    list.contains(
       [Novice, Veteran],
       start_place.start(enum_value: row.character_creation_start_enum),
     )
