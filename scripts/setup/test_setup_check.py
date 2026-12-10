@@ -5,7 +5,7 @@ and a `run` function that answers commands from a table, so no test touches the
 real install.
 
 Expected values and their sources:
-- Gleam 1.19.2, OTP 29.1.3 and rebar3 3.28.0: the repository's .tool-versions
+- Gleam 1.19.2, OTP 29.2 and rebar3 3.28.1: the repository's .tool-versions
   (read from it here); the Gleam range ">= 1.19.2 and < 2.0.0" is gleam.toml's
   `gleam` field.
 - Ghidra 12.2, JDK 25, Python 3.13, PyGhidra 3.2.0 and the client's SHA-256:
@@ -28,7 +28,7 @@ Expected values and their sources:
 What a planted command answers (the contract the checks run against):
 - a missing tool answers (127, "command not found: NAME");
 - `gleam ...` answers "gleam X.Y.Z"; `erl ...` answers the full OTP version
-  alone ("29.1.3"); `rebar3 ...` answers "rebar 3.28.0 on Erlang/OTP 29 Erts 17.1.1";
+  alone ("29.2"); `rebar3 ...` answers "rebar 3.28.1 on Erlang/OTP 29 Erts 17.1.1";
 - `git ... ls-files ...` answers the file's name when it is tracked; when it is
   not, `--error-unmatch` fails with exit 1 and without it the output is empty;
 - `psql ...` answers each of the words server_version_num, server_version,
@@ -100,8 +100,8 @@ def pinned_tool_versions() -> dict[str, str]:
 
 PINS = pinned_tool_versions()
 GLEAM = PINS["gleam"]  # 1.19.2
-OTP = PINS["erlang"]  # 29.1.3
-REBAR = PINS["rebar"]  # 3.28.0
+OTP = PINS["erlang"]  # 29.2
+REBAR = PINS["rebar"]  # 3.28.1
 TARGET_BUILD = 16042  # client_archive.target_build: GetVersionInfo 0x1406f8360 returns 0x3eaa
 POSTGRES_MAJOR = "18"  # Jim's choice
 SPAWN_TSV = b"id\tentity_type\n1\t0\n"
