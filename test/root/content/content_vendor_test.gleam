@@ -4,7 +4,7 @@
 //// - The seven vendors and their 150 stock rows are Jabbithole's npc pages (version
 ////   "launch", Sells tab), the one record of vendor stock: the client's tables hold none
 ////   (`vendor.stock_gap`). The counts are the committed rows'; Supplier Ingavak
-////   (Creature2 28739) sells the 22 items of list A in the order its page gives them.
+////   (Creature2 28739) sells the 21 items of list A that are not stand-ins, in the order its page gives them.
 //// - Issue 2101: an Item2 row with flags 0x4000 is a stand-in, which the client calls deprecated
 ////   (`Item:IsDeprecated` 0x14041ca70) and so never equips; the load leaves such a row out of
 ////   a vendor's stock, and a vendor left with no stock stays a vendor with an empty window.
@@ -36,7 +36,7 @@ pub fn the_load_puts_each_vendors_stock_in_its_term_test() -> Nil {
   let assert Ok(ingavak) =
     vendor.get(vendors:, creature_id: id.Creature2Id(28_739))
     as "Supplier Ingavak sells"
-  assert list.length(ingavak.items) == 22
+  assert list.length(ingavak.items) == 21
   assert list.map(ingavak.items, fn(stocked) {
       let Item2Id(item) = stocked.item_id
       #(stocked.position, item)
@@ -44,13 +44,15 @@ pub fn the_load_puts_each_vendors_stock_in_its_term_test() -> Nil {
     == list.index_map(vendor_support.ingavaks_items, fn(item, index) {
       #(index + 1, item)
     })
-    as "list A, each item at its place on the page"
+    |> list.filter(fn(placed) { placed.1 != 12_078 })
+    as "list A, each item at its place on the page, but for the stand-in 12078 at place 1"
   let stocked =
     list.fold(creatures, 0, fn(total, creature_id) {
       let assert Ok(each) = vendor.get(vendors:, creature_id:)
       total + list.length(each.items)
     })
-  assert stocked == 150 as "the seven pages' rows: 21, 21, 22, 21, 22, 22, 21"
+  assert stocked == 147
+    as "the seven pages' rows: 21 each, the three pages of 22 having lost the stand-in 12078 at place 1"
 }
 
 pub fn a_vendor_row_the_tables_refuse_fails_the_load_test() -> Nil {

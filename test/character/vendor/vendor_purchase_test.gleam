@@ -8,13 +8,13 @@
 ////   Vendor_NotAVendor, 17 Vendor_TooFar, 20 Vendor_NotEnoughCash, 24 Vendor_NoQuantity,
 ////   27 Item_InventoryFull, 57 Player_CantDoWhileDead.
 //// - `vendor.start_zone_prices`: the window shows 67 credits for Item2 14838, 13 for
-////   20791 and 20 for 12078 (`item_price_test`).
+////   20791 and 30 for 12044 (`item_price_test`).
 //// - The Item2 rows (`fixture_tables`, the client's own): 14838 stacks to 50 and a lot
 ////   is 1 item (buyFromVendorStackCount 1); 20791 stacks to 99 and a lot is 5 items
 ////   (Vendor.lua l.437 to 452: price times the stack size times the spinner).
 //// - Item2 14838 and 20791 hold maxCharges 1, so what a buy of them makes holds 1 charge
 ////   (`opcode.0x111.charges`).
-//// - The stock is Dorian Walker's, from `vendor_support`: position 1 is Item2 12078, 2 is
+//// - The stock is Dorian Walker's, from `vendor_support`: position 1 is Item2 12044, 2 is
 ////   14838 and 3 is 20791, and unit 40 is his unit in the player's picture.
 //// - `opcode.0x7ea`: the vendor-open checks the buy repeats are the 0x7EA's, with the
 ////   reach of 9.0 between the two edges.
@@ -78,7 +78,7 @@ import tools/owned_test
 import unit/life/player_life_support
 
 /// The positions of the stock in `vendor_support.items`.
-const position_12078 = 1
+const position_12044 = 1
 
 const position_14838 = 2
 
@@ -456,7 +456,7 @@ pub fn an_id_the_vendor_does_not_sell_is_refused_with_unknown_item_test() -> Nil
 pub fn a_quantity_of_0_is_refused_with_no_quantity_test() -> Nil {
   use <- owned_test.run(10_000)
   assert vendor_support.codes(
-      effects: refused(scene: scene(unique_id: position_12078, quantity: 0)),
+      effects: refused(scene: scene(unique_id: position_12044, quantity: 0)),
     )
     == [24]
     as "enum 24, Vendor_NoQuantity"
@@ -647,9 +647,9 @@ pub fn a_buy_the_store_did_not_save_sends_db_failure_and_keeps_credits_and_items
 
 pub fn a_buy_is_priced_from_the_vendor_now_at_the_unit_not_the_one_the_window_opened_on_test() -> Nil {
   use <- owned_test.run(10_000)
-  // The window opened while the unit was a vendor selling 12078, 14838 and 20791 at
+  // The window opened while the unit was a vendor selling 12044, 14838 and 20791 at
   // positions 1 to 3 (67 credits for 14838 at position 2); the unit is now a vendor selling
-  // 20791, 12078 and 14838, whose position 2 is 12078 at the 20 the window of that vendor
+  // 20791, 12044 and 14838, whose position 2 is 12044 at the 30 the window of that vendor
   // shows (`item_price_test`). The buy repeats the 0x7EA's checks against the unit as it is
   // now (opcode.0x7ea), so it is the stock the checks read that the buy is made from.
   let scene =
@@ -657,15 +657,15 @@ pub fn a_buy_is_priced_from_the_vendor_now_at_the_unit_not_the_one_the_window_op
       ..scene(unique_id: position_14838, quantity: 1),
       vendors: vendor_support.stocking_items(creature_ids: [74_812], items: [
         20_791,
-        12_078,
+        12_044,
         14_838,
       ]),
     )
   let purchase = asked(scene:)
-  assert purchase.item2_id == Item2Id(12_078)
-    as "position 2 of the vendor now at the unit is 12078"
-  assert purchase.cost == 20
-    as "the price of 12078, not the 67 of the old window's 14838"
+  assert purchase.item2_id == Item2Id(12_044)
+    as "position 2 of the vendor now at the unit is 12044"
+  assert purchase.cost == 30
+    as "the price of 12044, not the 67 of the old window's 14838"
 }
 
 pub fn a_buy_back_takes_the_entry_price_and_returns_its_items_test() -> Nil {
@@ -822,13 +822,13 @@ pub fn a_buy_back_takes_the_entry_price_and_returns_its_items_test() -> Nil {
 pub fn a_buy_back_works_at_a_vendor_other_than_the_one_sold_to_test() -> Nil {
   use <- owned_test.run(10_000)
   // `opcode.0xbb`: the list is the player's, not a vendor's, and an entry names no vendor.
-  // The vendor at the unit now sells only 20791 and 12078, neither the entry's Item2 14838.
+  // The vendor at the unit now sells only 20791 and 12044, neither the entry's Item2 14838.
   let other =
     Scene(
       ..buying_back(buyback_id: 2),
       vendors: vendor_support.stocking_items(creature_ids: [74_812], items: [
         20_791,
-        12_078,
+        12_044,
       ]),
     )
   let purchase = asked_back(scene: other)
@@ -858,16 +858,15 @@ type ChargeCase {
 /// The position of an item in Dorian Walker's stock.
 fn stock_position(item2_id: Int) -> Int {
   case item2_id {
-    12_078 -> position_12078
+    12_044 -> position_12044
     14_838 -> position_14838
     _ -> position_20791
   }
 }
 
 /// What a bought item is made with (`opcode.0x111.charges`: the client refuses to use a
-/// charged item that holds none): the row's maxCharges, 0 for a row with none and for a
-/// proxy row. The stock is Dorian Walker's: position 1 is the proxy 12078 (own maxCharges
-/// 1, so a plain buy must make it with 0), 2 is 14838 (stacks to 50, maxCharges 1) and 3 is
+/// charged item that holds none): the row's maxCharges, 0 for a row with none. The stock is
+/// Dorian Walker's: position 1 is 12044, 2 is 14838 (stacks to 50, maxCharges 1) and 3 is
 /// 20791 (stacks to 99, 5 to a lot, maxCharges 1). A row is changed where the client's own
 /// rows hold no such case; each case lists the charges of the stacks made and the stacks
 /// grown.
@@ -915,16 +914,6 @@ pub fn a_bought_item_is_made_with_its_rows_charges_test() -> Nil {
       ],
       made: [],
       grown: 1,
-    ),
-    ChargeCase(
-      why: "a proxy row with its own maxCharges of 5",
-      item2_id: 12_078,
-      quantity: 1,
-      max_charges: 5,
-      max_stack: None,
-      held: [],
-      made: [0],
-      grown: 0,
     ),
     ChargeCase(
       why: "a row with no charges",
