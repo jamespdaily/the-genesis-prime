@@ -242,6 +242,49 @@ fn file_name(path: String) -> String {
   }
 }
 
+/// The messages of each game or auth connection, both ways and in the order of
+/// its lines (the platform login's bytes are ciphered, so its connections are
+/// left out), and a sentence for each connection whose bytes stopped reading,
+/// then one for each connection that has no closing line yet.
+pub fn read_connections(
+  connections: List(#(String, Recording)),
+) -> #(List(List(Opened)), List(String)) {
+  let exchanges =
+    list.filter_map(connections, fn(connection) {
+      let #(name, recording) = connection
+      case recording.header.rule == sts_connection.rule_name {
+        True -> Error(Nil)
+        False -> Ok(recorded_message.exchange(name:, recording:))
+      }
+    })
+  let stopped =
+    list.filter_map(exchanges, fn(exchange) {
+      case exchange.stopped {
+        Some(recorded_message.NotRead(connection:, line:, problem:)) ->
+          Ok(
+            connection
+            <> " stopped reading at line "
+            <> int.to_string(line)
+            <> ": "
+            <> inspected(problem),
+          )
+        None -> Error(Nil)
+      }
+    })
+  let unfinished =
+    list.filter_map(connections, fn(connection) {
+      let #(name, recording) = connection
+      case recording.closing {
+        None -> Ok(name <> " has no closing line yet")
+        Some(_) -> Error(Nil)
+      }
+    })
+  #(
+    list.map(exchanges, fn(exchange) { exchange.opened }),
+    list.append(stopped, unfinished),
+  )
+}
+
 /// Every message of the connections, in the order of their sequence numbers.
 pub fn entries(
   connections connections: List(#(String, Recording)),

@@ -32,7 +32,6 @@
 
 import argv
 import genesis_prime/data/message/client_message
-import genesis_prime/platform/login/sts_connection
 import genesis_prime/platform/recording/wire_recording.{type Recording}
 import genesis_prime/platform/socket/frame
 import gleam/dict.{type Dict}
@@ -95,16 +94,9 @@ pub fn ranking(
   connections: List(#(String, Recording)),
 ) -> #(List(String), List(String)) {
   let handled = engine.handled_client_message_ids()
-  let exchanges =
-    list.filter_map(connections, fn(connection) {
-      let #(name, recording) = connection
-      case recording.header.rule == sts_connection.rule_name {
-        True -> Error(Nil)
-        False -> Ok(recorded_message.exchange(name:, recording:))
-      }
-    })
+  let #(opened, problems) = recording_dump.read_connections(connections)
   let counted =
-    list.flat_map(exchanges, fn(exchange) { exchange.opened })
+    list.flatten(opened)
     |> list.filter(fn(opened) {
       opened.direction == ClientToServer
       && !list.contains(handled, opened.message_id)
@@ -116,29 +108,7 @@ pub fn ranking(
       int.compare(second.count, first.count)
       |> order.break_tie(int.compare(first.message_id, second.message_id))
     })
-  let stopped =
-    list.filter_map(exchanges, fn(exchange) {
-      case exchange.stopped {
-        Some(recorded_message.NotRead(connection:, line:, problem:)) ->
-          Ok(
-            connection
-            <> " stopped reading at line "
-            <> int.to_string(line)
-            <> ": "
-            <> inspected(problem),
-          )
-        None -> Error(Nil)
-      }
-    })
-  let unfinished =
-    list.filter_map(connections, fn(connection) {
-      let #(name, recording) = connection
-      case recording.closing {
-        None -> Ok(name <> " has no closing line yet")
-        Some(_) -> Error(Nil)
-      }
-    })
-  #(list.map(ranked, line), list.append(stopped, unfinished))
+  #(list.map(ranked, line), problems)
 }
 
 fn count(
@@ -189,9 +159,3 @@ const groups = [
   // The store-catalog request (opcode.0x82d).
   #(0x082D, "the store: no roadmap system"),
 ]
-
-/// A problem as the runtime prints it, for a person reading why a connection
-/// stopped.
-fn inspected(value: value) -> String {
-  string.inspect(value)
-}
