@@ -20,11 +20,14 @@ least experience and full health (the same clearing the sitting bot's level chan
 rows (items, actions, quests) are the ones of the character it was. A live sweep with this option (level
 50 Exile Esper) saved a profile that the client reported as level 50, race 1, class 3, faction 167.
 
-    python3 -I session_character.py statement <spec> <account>   prints the SQL
-    python3 -I session_character.py variables <spec> <account>   prints one name=value line per psql variable
+    python3 -I session_character.py check <spec>           exits 2, saying why, unless <spec> names a character
+    python3 -I session_character.py plan <spec> <account>  prints one name=value line per psql variable, an
+                                                           empty line, then the SQL
 
-The statement ends in `returning`: session.sh requires exactly one returned row, so an account with no
-character or a place that names no character stops the session before the client starts.
+The place name is matched as the character table's unique index matches names (any case, under the ICU
+root collation: migration 0005, dev/bots/sitting_bot/sql/account_character.sql). The statement ends in
+`returning`: session.sh requires exactly one returned row, so an account with no character or a place
+that names no character stops the session before the client starts.
 """
 
 import re
@@ -87,7 +90,7 @@ set race_id = {HUMAN}, class_id = {character.class_id}, faction_id = {character.
 from (
   select world_id, world_zone_id, position_x, position_y, position_z, rotation_yaw, rotation_pitch, rotation_roll
   from character
-  where name = :'place'
+  where lower(name collate "und-x-icu") = lower(:'place' collate "und-x-icu")
     and account_id = (select account_id from account where login_name = :'account')
 ) as place
 where character.character_id = (
@@ -101,19 +104,21 @@ returning character.character_id;
 
 
 def main(argv):
-    if len(argv) != 4 or argv[1] not in ("statement", "variables"):
+    command = argv[1] if len(argv) > 1 else None
+    if (command, len(argv)) not in (("check", 3), ("plan", 4)):
         print(__doc__.split("\n\n")[0], file=sys.stderr)
         return 2
     try:
-        statement, variables = update_statement(parse(argv[2]), argv[3])
+        character = parse(argv[2])
     except ValueError as error:
         print(f"session_character: {error}", file=sys.stderr)
         return 2
-    if argv[1] == "statement":
-        print(statement, end="")
-    else:
+    if command == "plan":
+        statement, variables = update_statement(character, argv[3])
         for name, value in variables.items():
             print(f"{name}={value}")
+        print()
+        print(statement, end="")
     return 0
 
 

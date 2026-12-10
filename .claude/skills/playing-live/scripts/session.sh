@@ -3,13 +3,12 @@
 # focus, no person. It records the session and checks what the client saw against the database.
 #
 #   session.sh <folder>            runs the session; <folder> must be empty or new
-#   session.sh [--character <spec>] [--equip-probe [all] | --equip] <folder>
+#   session.sh [--character <spec>] [--equip] <folder>
 #                                  --character: the run plays the character <spec> names (faction,
 #                                  class, level, place; session_character.py's header lists them)
-#                                  --equip-probe, --equip: the same run with GenesisEquip's probe or
-#                                  sweep in place of GenesisReport (report.sh install --equip-probe or
-#                                  --equip) and no verdict: the folder keeps the add-on's XML and
-#                                  report.json
+#                                  --equip: the same run with GenesisEquip's sweep in place of
+#                                  GenesisReport (report.sh install --equip) and no verdict: the
+#                                  folder keeps the add-on's XML and report.json
 #   session.sh --verdict <folder>  only the verdict, on a folder a session left; needs no PC
 #   session.sh --recover           ends a run that was cut off and releases its lock
 #
@@ -69,18 +68,14 @@ set -euo pipefail
 
 usage() { sed -n '2,14p' "$0" >&2; exit 2; }
 
-# The options before the folder: the add-on's mode for report.sh (equip) and the character to play.
-equip=()
+# The options before the folder: whether the add-on is the equip sweep, and the character to play.
+equip=no
 character=
 while [ $# -gt 0 ]; do
   case $1 in
-    --equip-probe)
-      [ ${#equip[@]} -eq 0 ] || usage
-      equip=(--equip-probe)
-      if [ "${2:-}" = all ]; then equip+=(all); shift; fi ;;
     --equip)
-      [ ${#equip[@]} -eq 0 ] || usage
-      equip=(--equip) ;;
+      [ "$equip" = no ] || usage
+      equip=yes ;;
     --character)
       [ $# -gt 1 ] && [ -z "$character" ] || usage
       character=$2
@@ -95,12 +90,12 @@ case ${1:-} in
   -* | "") usage ;;
   *) [ $# -eq 1 ] || usage; mode=session; folder=$1 ;;
 esac
-{ { [ ${#equip[@]} -eq 0 ] && [ -z "$character" ]; } || [ "$mode" = session ]; } || usage
+{ { [ "$equip" = no ] && [ -z "$character" ]; } || [ "$mode" = session ]; } || usage
 
 scripts=$(cd "$(dirname "$0")" && pwd)
 cd "$scripts/../../../.."
 if [ -n "$character" ]; then
-  python3 -I "$scripts/session_character.py" statement "$character" "x" > /dev/null || exit 2
+  python3 -I "$scripts/session_character.py" check "$character" || exit 2
 fi
 . scripts/setup/environment.sh
 : "${GENESIS_PLAY_ACCOUNT:?set GENESIS_PLAY_ACCOUNT (the account the client logs in with) in ~/.genesis-prime/env.sh}"
@@ -188,7 +183,7 @@ wait_until() {
 
 server_said() { grep -qF -- "$1" "$server_log"; }
 
-report_in() { "$scripts/report.sh" collect ${equip[@]+"${equip[0]}"} "$folder" > /dev/null; }
+report_in() { "$scripts/report.sh" collect $([ "$equip" = yes ] && echo --equip) "$folder" > /dev/null; }
 
 # Records the server's VM, the one beam.smp child of the launcher, with its start time.
 record_vm() {
@@ -549,11 +544,12 @@ export PGDATABASE=$run_database
 
 if [ -n "$character" ]; then
   step "making the first listed character the one named: $character"
-  python3 -I "$scripts/session_character.py" statement "$character" "$GENESIS_PLAY_ACCOUNT" > "$work/character.sql"
+  python3 -I "$scripts/session_character.py" plan "$character" "$GENESIS_PLAY_ACCOUNT" > "$work/character.plan"
   character_variables=()
-  while IFS= read -r line; do
+  while IFS= read -r line && [ -n "$line" ]; do
     character_variables+=(-v "$line")
-  done < <(python3 -I "$scripts/session_character.py" variables "$character" "$GENESIS_PLAY_ACCOUNT")
+  done < "$work/character.plan"
+  sed '1,/^$/d' "$work/character.plan" > "$work/character.sql"
   updated=$(psql -X -q -A -t -v ON_ERROR_STOP=1 -d "$run_database" "${character_variables[@]}" -f "$work/character.sql" 2>&1) \
     || fail "the character update failed: $updated"
   [ "$(grep -c . <<< "$updated")" -eq 1 ] \
@@ -577,7 +573,7 @@ record_vm
 
 step "installing the report addon, starting the client log and the client"
 mark addon_touched 1
-"$scripts/report.sh" install ${equip[@]+"${equip[@]}"}
+"$scripts/report.sh" install $([ "$equip" = yes ] && echo --equip)
 "$scripts/client-log.sh" start "$folder"
 mark client_touched 1
 "$scripts/client.sh" start | tee "$folder/client-start.txt"
@@ -596,19 +592,13 @@ step "playing the first character"
 # GenesisReport.lua), so polling starts after 12 s.
 step "waiting for the report"
 sleep 12
-if [ ${#equip[@]} -eq 0 ]; then
-  wait_until 3 90 "the report" report_in
-else
-  # The probe runs its ranges in one Lua call each, then reloads, then runs them again; the sweep
-  # runs once. Neither takes minutes (the probe's whole-range run took 0.15 s).
-  wait_until 3 300 "the equip add-on's save" report_in
-fi
+wait_until 3 90 "the report" report_in
 
 step "collecting the client's log and ending the session"
 "$scripts/client-log.sh" collect "$folder"
 stop_run || fail "the session's cleanup failed"
 
-if [ ${#equip[@]} -gt 0 ]; then
+if [ "$equip" = yes ]; then
   step "the add-on's save is in $folder; an equip session has no verdict, and $folder/Logs and $folder/Errors are kept (they name the PC's machine)"
   exit 0
 fi

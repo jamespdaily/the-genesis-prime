@@ -11,7 +11,6 @@ from pathlib import Path
 import session_character
 
 CHARACTER_CREATION = Path(__file__).resolve().parents[4] / "test" / "fixture" / "client_tables" / "CharacterCreation.tsv"
-HUMAN = 1
 
 
 class CharacterOptionTest(unittest.TestCase):
@@ -37,7 +36,7 @@ class CharacterOptionTest(unittest.TestCase):
         for faction, class_name in pairs:
             with self.subTest(faction=faction, class_name=class_name):
                 character = session_character.parse(f"faction={faction},class={class_name},level=1,place=Sitting Botter")
-                self.assertIn((character.faction_id, character.class_id, HUMAN), rows)
+                self.assertIn((character.faction_id, character.class_id, session_character.HUMAN), rows)
 
         # What names no character the client allows is refused.
         for bad in (
