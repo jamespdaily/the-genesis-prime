@@ -24,6 +24,7 @@
 ////   67630 has no spawn, so none of the seven places of 9730 and 10099 holds a unit.
 
 import genesis_prime/character/quest/place_objective
+import genesis_prime/data/kind/objective_kind
 import genesis_prime/data/table/id.{QuestObjectiveId}
 import genesis_prime/data/table/quest_objective
 import genesis_prime/root/content/spawn as content_spawn
@@ -40,6 +41,7 @@ import support/client_tables
 import support/content_support
 import support/database_support
 import support/fixture_tables
+import support/planted_table.{Integer}
 import tools/import_world_data
 import tools/owned_test
 import unitest
@@ -165,4 +167,82 @@ pub fn places_of_a_place_counted_objective_are_its_direction_entries_test() -> N
   assert places_of(21_294) == [51_698, 51_699, 51_700]
   // 21271 (type 22) names no direction.
   assert places_of(21_271) == []
+}
+
+/// A type 10 objective whose data names a TargetGroup is a checklist the server advances, and
+/// the player's presence at one of its places counts nothing: the five rows of the client that
+/// name a questDirectionId (9820, 15858, 16300, 16337 and 16476) are not place-counted, and
+/// neither is a row that is a place-counted type 14 objective but for its type.
+pub fn a_type_10_group_objective_is_not_counted_by_standing_at_a_direction_test() -> Nil {
+  // deadline: 10 s measured: the client's tables are read once for the run, and the fixture's
+  use <- owned_test.run(120_000)
+  let fixture = fixture_tables.shared()
+  let place_counted = fn(tables, id) {
+    let assert Ok(row) = quest_objective.get(tables:, id: QuestObjectiveId(id))
+      as "the tables hold the objective"
+    place_objective.is_place_counted(tables:, objective: row)
+  }
+  // Control: QuestObjective 21294 (type 14, TargetGroup 14425) is counted by presence, so the
+  // refusal of the same row as a type 10 is the type's and not the group's.
+  assert place_counted(fixture, 21_294)
+    as "the type 14 row over a group of creatures never offered is place-counted"
+  fixture_tables.changed(
+    table: "QuestObjective",
+    id: 21_294,
+    with: [#("type", Integer(10))],
+    body: fn(tables) {
+      let assert Ok(row) =
+        quest_objective.get(tables:, id: QuestObjectiveId(21_294))
+        as "the edited tables hold the objective"
+      assert objective_kind.of_row(row)
+        == objective_kind.ServerGroupChecklist(
+          target_group_id: id.TargetGroupId(row.data),
+        )
+        as "the edited row reads as a type 10 checklist of its group"
+      assert !place_objective.is_place_counted(tables:, objective: row)
+        as "the same row as a type 10 is not counted by standing at its places"
+    },
+  )
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.with_content_tables()
+  let named = [
+    4489,
+    7038,
+    9820,
+    15_858,
+    16_257,
+    16_300,
+    16_337,
+    16_438,
+    16_476,
+    19_132,
+  ]
+  list.each(named, fn(objective_id) {
+    let assert Ok(row) =
+      quest_objective.get(tables:, id: QuestObjectiveId(objective_id))
+      as "the client's tables hold the objective"
+    assert row.type_ == 10 && row.data != 0
+    assert objective_kind.of_row(row)
+      == objective_kind.ServerGroupChecklist(target_group_id: id.TargetGroupId(
+        row.data,
+      ))
+      as "a type 10 row that names a group reads as a group checklist"
+    assert !place_objective.is_place_counted(tables:, objective: row)
+      as "and is not place-counted"
+  })
+  let with_a_direction =
+    list.filter(named, fn(objective_id) {
+      let assert Ok(row) =
+        quest_objective.get(tables:, id: QuestObjectiveId(objective_id))
+        as "the client's tables hold the objective"
+      row.quest_direction_id != 0
+    })
+  assert with_a_direction == [9820, 15_858, 16_300, 16_337, 16_476]
+    as "five of the ten name a questDirectionId"
+  assert list.all(
+    quest_objective.all(tables)
+      |> list.filter(fn(row) { row.type_ == 10 && row.data != 0 }),
+    fn(row) { !place_objective.is_place_counted(tables:, objective: row) },
+  )
+    as "none of the 15 type 10 rows with data is place-counted, the five whose data names no group included"
 }

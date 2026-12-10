@@ -17,6 +17,11 @@
 ////   (`0x140611680`). A use or a cast at a unit counts each unit once (`quest_log.used`;
 ////   the client keeps no per-unit record, `0x1405517a0`, so the once is the server's
 ////   choice), except an objective in `reused` (`objective_units.reused`).
+//// - A type 10 objective whose data names a TargetGroup (`QuestObjective.type.10`) is a
+////   checklist of the group's units, and a use or a kill of a unit of the group sets its bit
+////   (`counts`; the client names no event for it, so which event counts is the server's
+////   guess). A kill releases no unit and takes the index of the dead unit as the picture
+////   shows it.
 //// - A use that counts a unit new to an objective also releases it (`ReleaseUnit`); a
 ////   departures terminal (`departures.is_terminal`) and a creature that gives or receives a
 ////   quest none of whose objectives counts it (`stays_for_another_quest`) stay.
@@ -89,6 +94,7 @@ import gleam/list
 import gleam/option.{None, Some}
 import gleam/result
 import gleam/set.{type Set}
+import gleam/string
 
 /// The QuestObjective flag that hides an objective from the player
 /// (`QuestObjective.flags.8`); it does not change whether the objective is done.
@@ -282,8 +288,9 @@ fn counted_by(
 /// Whether the objective at `index` has counted the unit of the event already: the unit's
 /// bit is set in a checklist objective's mask (`0x140611680`: the client marks the unit
 /// only then), or the objective has counted this unit of the map run
-/// (`quest_view.is_used`; an objective in `reused` keeps no such record).
-fn counted_already(
+/// (`quest_view.is_used`; an objective in `reused` keeps no such record). A kill counts
+/// by the bit alone: it keeps no record of the unit.
+pub fn counted_already(
   view view: QuestView,
   quest quest: quest_row.Quest,
   index index: Int,
@@ -297,7 +304,9 @@ fn counted_already(
       || quest_view.is_used(view:, quest:, index:, unit: unit.spawn_id)
     Cast(target: Some(CastTarget(ref: SpawnedUnit(spawn_id:, ..), ..)), ..) ->
       quest_view.is_used(view:, quest:, index:, unit: spawn_id)
-    Killed(..) | Cast(target: None, ..) -> False
+    Killed(checklist_index:, ..) ->
+      quest_view.is_marked(view:, quest:, index:, bit: checklist_index)
+    Cast(target: None, ..) -> False
   }
 }
 
@@ -339,9 +348,10 @@ pub fn advance(
               }
             },
             checklist_index: case event {
-              TalkedTo(checklist_index:, ..) | Used(checklist_index:, ..) ->
-                checklist_index
-              Killed(..) | Cast(..) -> -1
+              TalkedTo(checklist_index:, ..)
+              | Used(checklist_index:, ..)
+              | Killed(checklist_index:, ..) -> checklist_index
+              Cast(..) -> -1
             },
             used_unit: case event {
               Used(unit:, ..)
@@ -562,7 +572,7 @@ pub fn counts(
           None -> False
         }
       }
-    Killed(target:, difficulty:, hostile:) -> {
+    Killed(target:, difficulty:, hostile:, ..) -> {
       let by_data = case objective_kind.placed_target(objective.kind) {
         Ok(objective_kind.OneCreature(creature2_id:)) ->
           creature2_id == target.creature_id
@@ -580,8 +590,18 @@ pub fn counts(
         Ok(lowest) -> hostile && difficulty.value >= lowest.value
         Error(Nil) -> False
       }
+      // A type 10 objective with a group counts a kill of a unit of the group as it counts
+      // a use: the client names no event for it (a guess).
+      let by_checklist = case
+        objective_kind.killed_checklist_group(objective.kind)
+      {
+        Ok(group) ->
+          target_group.contains(tables:, group: group.value, unit: target)
+        Error(Nil) -> False
+      }
       by_data
       || by_rank
+      || by_checklist
       || killed_in_pane(tables:, objective:, target:, scripts:)
     }
   }
@@ -1754,6 +1774,23 @@ pub fn frames(effects effects: List(Effect)) -> List(Frame) {
   })
 }
 
+/// The type 10 objectives whose TargetGroup holds fewer spawns in the world (the world
+/// database's stored rows and the units the server places) than the objective's count. Each
+/// unit sets one bit, and a checklist is no objective in `objective_units.reused`, so none of
+/// them reaches its count. The list is measured by objective_spawn_test
+/// the_type_10_objectives_with_fewer_targets_than_their_count_are_the_ones_the_gap_names_test.
+pub const short_group_objectives: List(Int) = [
+  7038, 16_257, 16_300, 16_337, 16_438, 16_476, 19_132,
+]
+
+/// The gap of those objectives, in the words of the coverage measure's type 10 reason and of
+/// `gaps`.
+pub fn short_group_gap() -> String {
+  "an objective whose TargetGroup holds fewer units in the world than its count never reaches its count, since each unit sets one bit: the type 10 objectives "
+  <> string.join(list.map(short_group_objectives, int.to_string), with: ", ")
+  <> ", over the world database's stored spawns and the units the server places; open: whether the world database's spawns for them are incomplete and, for 16438, which has one unit against a count of 3, whether a respawn of that unit sets a second bit"
+}
+
 /// What the objectives count differently from the client, or by a guess.
 pub fn gaps() -> List(gap.Entry) {
   [
@@ -1763,7 +1800,16 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Quest objectives",
-      missing: "a kill that counts for a type 15 objective by a unit's cluster, for which the server has no unit data: only a kill by the objective's reward pane counts",
+      missing: "a kill that counts for one of the 26 type 15 rows by a unit's cluster, for which the server has no unit data: only a kill by the objective's reward pane counts",
+    ),
+    gap.Entry(
+      area: "Quest objectives",
+      missing: "what raises a type 10 objective whose data names a TargetGroup: the client names no world event for it, so a use or a kill of a unit of the group sets the unit's bit, one bit for each spawn, as the server's guess; a kill of a unit the player's picture does not show has no bit and counts nothing",
+    ),
+    gap.Entry(area: "Quest objectives", missing: short_group_gap()),
+    gap.Entry(
+      area: "Quest objectives",
+      missing: "what raises the 37 type 10 rows with data 0, the 5 type 10 rows whose data names no TargetGroup row and the 3 type 13 rows: their data names no unit, so no use or kill counts for them and only the server sets their progress",
     ),
     gap.Entry(
       area: "Quest objectives",

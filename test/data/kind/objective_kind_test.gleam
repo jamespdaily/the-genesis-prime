@@ -15,9 +15,9 @@ import genesis_prime/data/kind/objective_kind.{
   type Kind, CastSpell, ChecklistActivate, ChecklistTalk, ChecklistUse,
   CollectItem, CollectVirtualItem, CraftItem, FinishQuest, GroupOf,
   KillByCluster, KillByDifficulty, KillCreature, KillGroup, ObtainSchematic,
-  OneCreature, Placeholder, ReachPlace, Scripted, ServerChecklist, TalkTo,
-  Unconditional, UnitOfSoldier, UnitsOfGroup, Unread, UseCreature, UseGroup,
-  VisitZone,
+  OneCreature, Placeholder, ReachPlace, Scripted, ServerChecklist,
+  ServerGroupChecklist, TalkTo, Unconditional, UnitOfSoldier, UnitsOfGroup,
+  Unread, UseCreature, UseGroup, VisitZone,
 }
 import genesis_prime/data/table/id.{
   Creature2DifficultyId, Creature2Id, Item2Id, PathSoldierActivateId, Quest2Id,
@@ -49,7 +49,7 @@ pub fn objective_kind_decodes_each_handled_type_to_its_variant_test() -> Nil {
     #(4, CollectItem(Item2Id(data))),
     #(5, Scripted),
     #(8, KillGroup(TargetGroupId(data))),
-    #(10, ServerChecklist),
+    #(10, ServerGroupChecklist(TargetGroupId(data))),
     #(11, CastSpell(Spell4Id(data))),
     #(12, UseCreature(Creature2Id(data))),
     #(13, ServerChecklist),
@@ -79,6 +79,8 @@ pub fn objective_kind_decodes_each_handled_type_to_its_variant_test() -> Nil {
         <> " decodes to its variant with its data"
       }
   })
+  assert objective_kind.kind_of(type_number: 10, data: 0) == ServerChecklist
+    as "QuestObjective.type.10 with data 0 names no group: a checklist the server alone fills"
 }
 
 pub fn objective_kind_gives_unread_the_number_for_a_type_it_does_not_handle_test() -> Nil {
@@ -165,6 +167,11 @@ pub fn objective_kind_checklist_kinds_are_10_13_14_18_and_the_path_soldier_pair_
         <> " is no checklist when no PathSoldierActivate row is named"
       }
   })
+  assert objective_kind.is_checklist(
+    tables:,
+    kind: objective_kind.kind_of(type_number: 10, data:),
+  )
+    as "0x1405517a0: type 10 is a checklist when its data names a group, as it is when its data is 0"
   let others =
     list.filter(numbers_to_60(), fn(type_number) {
       !list.contains([10, 13, 14, 18, 27, 28], type_number)
@@ -292,12 +299,12 @@ pub fn objective_kind_used_group_is_type_23_test() -> Nil {
   )
 }
 
-pub fn objective_kind_used_checklist_group_is_type_14_test() -> Nil {
+pub fn objective_kind_used_checklist_group_is_type_10_with_data_or_14_test() -> Nil {
   use <- owned_test.run(10_000)
   assert_answers(
     accessor: objective_kind.used_checklist_group,
-    yes: [#(14, TargetGroupId(data))],
-    evidence: "QuestObjective.type.14 is a use of each unit of the TargetGroup its data names, counted as bits (0x1405517a0)",
+    yes: [#(10, TargetGroupId(data)), #(14, TargetGroupId(data))],
+    evidence: "QuestObjective.type.14 is a use of each unit of the TargetGroup its data names, counted as bits (0x1405517a0), and so is QuestObjective.type.10 when its data is not 0",
   )
 }
 
@@ -314,18 +321,51 @@ pub fn objective_kind_placed_target_is_a_kill_of_type_2_8_or_16_test() -> Nil {
   )
 }
 
-pub fn objective_kind_checklist_target_is_a_group_for_14_and_18_and_a_soldier_for_27_and_28_test() -> Nil {
+pub fn objective_kind_checklist_target_is_a_group_for_10_14_and_18_and_a_soldier_for_27_and_28_test() -> Nil {
   use <- owned_test.run(10_000)
   assert_answers(
     accessor: objective_kind.checklist_target,
     yes: [
+      #(10, UnitsOfGroup(TargetGroupId(data))),
       #(14, UnitsOfGroup(TargetGroupId(data))),
       #(18, UnitsOfGroup(TargetGroupId(data))),
       #(27, UnitOfSoldier(PathSoldierActivateId(data))),
       #(28, UnitOfSoldier(PathSoldierActivateId(data))),
     ],
-    evidence: "0x1405517a0 counts 14 and 18 by the units of the TargetGroup in the data (QuestObjective.type.14, QuestObjective.type.18) and 27 and 28 by the unit of the PathSoldierActivate row in the data (QuestObjective.type.28); 10 and 13 take their progress from the server only",
+    evidence: "0x1405517a0 counts 14 and 18 by the units of the TargetGroup in the data (QuestObjective.type.14, QuestObjective.type.18) and 27 and 28 by the unit of the PathSoldierActivate row in the data (QuestObjective.type.28); 10 counts by the units of the TargetGroup in its data when that is not 0 (the server's guess, QuestObjective.type.10 names no event), and 13 takes its progress from the server only",
   )
+}
+
+pub fn a_type_10_row_with_a_group_decodes_to_a_group_checklist_and_the_other_type_10_and_13_rows_do_not_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let tables = fixture_tables.shared()
+  let group = TargetGroupId(1322)
+  let grouped = objective_kind.kind_of(type_number: 10, data: group.value)
+  assert grouped == ServerGroupChecklist(group)
+    as "QuestObjective 4489: type 10 with data 1322 names the TargetGroup 1322"
+  assert objective_kind.is_checklist(tables:, kind: grouped)
+    as "0x1405517a0: a type 10 objective is a checklist"
+  assert objective_kind.used_checklist_group(grouped) == Ok(group)
+    as "the units of the group are the bits of the checklist"
+  assert objective_kind.checklist_target(grouped) == Ok(UnitsOfGroup(group))
+    as "a bit is a unit of the group"
+  list.each([#(10, 0), #(13, 0), #(13, group.value)], fn(row) {
+    let kind = objective_kind.kind_of(type_number: row.0, data: row.1)
+    let name =
+      "type " <> int.to_string(row.0) <> " data " <> int.to_string(row.1)
+    assert kind == ServerChecklist
+      as { name <> " names no group: a checklist the server alone fills" }
+    assert objective_kind.is_checklist(tables:, kind:)
+      as { name <> " is a checklist (0x1405517a0)" }
+    assert objective_kind.used_checklist_group(kind) == Error(Nil)
+      as { name <> " has no group to use" }
+    assert objective_kind.checklist_target(kind) == Error(Nil)
+      as { name <> " has no unit to target" }
+  })
+  assert objective_kind.is_counted(10)
+    as "a type 10 objective with a group is advanced by a unit's use or kill"
+  assert !objective_kind.is_counted(13)
+    as "no event advances a type 13 objective"
 }
 
 pub fn type_38_rows_decode_test() -> Nil {

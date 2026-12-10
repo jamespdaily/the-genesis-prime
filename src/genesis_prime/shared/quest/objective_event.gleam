@@ -18,13 +18,14 @@ pub type SpawnedUnit {
 }
 
 /// What the player did to a creature: talked to it, used it or killed it (the unit as
-/// the client's group test reads it), with the unit's checklist index for the first two
-/// (the bit the unit stands for in a checklist objective's mask), or cast a spell, at a
-/// unit or, for a spell aimed at the caster, at none. A use is by an item (`by_item`) when
-/// the player's item spell hit the creature and not the creature's own activate spell: the
-/// objectives that count the creature's own activate cast (types 5 and 32) take only the
-/// latter. A kill also carries the unit's Creature2 difficulty id and whether the player's
-/// faction is Hostile to the unit (`hostile`), which a type 46 objective reads.
+/// the client's group test reads it), with the unit's checklist index (the bit the unit
+/// stands for in a checklist objective's mask; -1 for a killed unit the picture does not
+/// show), or cast a spell, at a unit or, for a spell aimed at the caster, at none. A use
+/// is by an item (`by_item`) when the player's item spell hit the creature and not the
+/// creature's own activate spell: the objectives that count the creature's own activate
+/// cast (types 5 and 32) take only the latter. A kill also carries the unit's Creature2
+/// difficulty id and whether the player's faction is Hostile to the unit (`hostile`),
+/// which a type 46 objective reads.
 pub type Event {
   TalkedTo(target: target_group.Unit, checklist_index: Int)
   Used(
@@ -35,6 +36,7 @@ pub type Event {
   )
   Killed(
     target: target_group.Unit,
+    checklist_index: Int,
     difficulty: Creature2DifficultyId,
     hostile: Bool,
   )

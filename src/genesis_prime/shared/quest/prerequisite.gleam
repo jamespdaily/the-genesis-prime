@@ -752,16 +752,18 @@ pub fn of_creature(facts facts: CreatureFacts) -> Subject {
   )
 }
 
-/// A subject that holds only this difficulty: under no cast, out of combat, with
-/// no vital and no roll. A creature's side checks the prerequisites of its
-/// attack's effects against it (genesis_prime/shared/creature/creature_attack).
-pub fn of_difficulty(difficulty difficulty: Int) -> Subject {
+/// A subject that holds nothing: under no cast, out of combat, with no vital, no roll, no
+/// position, no player, no faction, no quest log and no creature. A condition that reads any
+/// of those is `NotRead`, except type 94 (target counted), which with no creature is decided
+/// as the client decides it (`0x14049f5b0`): comparison 2 passes and any other fails. One
+/// that reads the subject's casts (type 15) is decided as for a unit under no cast.
+pub fn bare_subject() -> Subject {
   Subject(
     under: [],
     second_unit: None,
     in_combat: False,
     vitals: dict.new(),
-    difficulty: Some(difficulty),
+    difficulty: None,
     stealthed: None,
     resource_slots: None,
     rolls: [],
@@ -774,6 +776,13 @@ pub fn of_difficulty(difficulty difficulty: Int) -> Subject {
     checker: None,
     first_unit: UnknownUnit,
   )
+}
+
+/// A subject that holds only this difficulty: under no cast, out of combat, with
+/// no vital and no roll. A creature's side checks the prerequisites of its
+/// attack's effects against it (genesis_prime/shared/creature/creature_attack).
+pub fn of_difficulty(difficulty difficulty: Int) -> Subject {
+  Subject(..bare_subject(), difficulty: Some(difficulty))
 }
 
 /// A subject that is a player about to wear an item: its factions and the player's

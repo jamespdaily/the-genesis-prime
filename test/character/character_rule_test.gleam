@@ -6,6 +6,7 @@
 //// gives 0x169) and the rows each table names, never from the rule under test.
 
 import character/ability/limited_action_set_support as limited
+import character/character_loot_support as loot
 import character/quest/dorian_support
 import character/quest/quest_turn_in_support
 import character/world_entry_support
@@ -55,6 +56,7 @@ import genesis_prime/platform/store/store.{AccountId}
 import genesis_prime/shared/chat/chat_channel
 import genesis_prime/shared/chat/chat_tell.{type Line, Line, Said, Speaker}
 import genesis_prime/shared/combat/kill_credit.{Credit}
+import genesis_prime/shared/creature/creature_combat.{Hostile}
 import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/deadline_timer
 import genesis_prime/shared/item/gear
@@ -74,6 +76,7 @@ import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/movement/movement
 import genesis_prime/unit/player/copies.{type Copies, Applied, Copies, Stale}
 import genesis_prime/unit/sight/shown
+import gleam/dict
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/result
@@ -84,6 +87,7 @@ import support/character_rule_driver_support.{type Player, Player, Seen} as driv
 import support/character_tables
 import support/facts_support
 import support/game_connection_support
+import support/message_support
 import support/quest_support
 import support/worn_item_support
 import tools/owned_test
@@ -4478,4 +4482,66 @@ pub fn a_unit_that_fails_leaves_the_place_it_last_stood_at_to_be_saved_test() ->
   assert place == there as "the place the unit last stood at is the one saved"
   assert after.pulling == None && after.pull_counter == failed.pull_counter
     as "no pull is out and none was counted"
+}
+
+/// The creature a kill credit names as the picture shows it: dead, at this checklist index.
+fn dead_cannon(index index: Int) -> unit_facts.Fact {
+  unit_facts.Creature(talkable: unit_facts.Talkable(
+    creature_id: Creature2Id(11_251),
+    faction_id: 219,
+    checklist_index: index,
+    place: facts_support.none().place,
+    hit_radius: 3.0,
+    alive: False,
+    hostile_to: Hostile(exile: True, dominion: False),
+  ))
+}
+
+/// A kill the character takes gives the counted event the checklist index of the dead unit as the
+/// picture holds it (`facts.units`, by the unit id of the credit, 7 in these tests): a creature
+/// stays in the picture dead (`shown.fact_of`), and its index is the bit a checklist objective
+/// marks. A unit the picture does not show has none, and counts nothing for a type 10 group
+/// objective (a marked guess).
+pub fn a_kill_the_character_takes_gives_the_counted_event_the_index_of_the_dead_unit_in_the_picture_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use tables <- quest_support.with_group(
+    group: 1322,
+    creature: 11_251,
+    edits: [],
+  )
+  let #(entered, rules) =
+    driver.a_player_in(tables:, level: 3, quests: [
+      quest_support.accepted(quest_id: 3487, progress: [0, 0, 0]),
+    ])
+  let killed_with = fn(units: List(#(Int, unit_facts.Fact))) -> List(
+    #(Int, BitArray),
+  ) {
+    let #(_, outs) =
+      driver.steps(state: entered.character, rules:, messages: [
+        driver.a_kill_told_with(
+          creature: 11_251,
+          faction: 219,
+          from: entered.unit.address,
+          facts: unit_facts.Facts(
+            ..facts_support.none(),
+            units: dict.from_list(units),
+          ),
+        ),
+      ])
+    loot.quest_frames(outs:)
+  }
+  assert killed_with([#(7, dead_cannon(index: 3))])
+    == [
+      message_support.quest_progress_frame(quest: 3487, index: 0, progress: 8),
+    ]
+    as "the dead unit shows index 3: its bit 3 is set, and 0x361 carries the mask 8"
+  assert killed_with([#(7, dead_cannon(index: 1)), #(9, dead_cannon(index: 2))])
+    == [
+      message_support.quest_progress_frame(quest: 3487, index: 0, progress: 2),
+    ]
+    as "the unit the credit names is the one whose index counts, not another unit of the picture"
+  assert killed_with([#(9, dead_cannon(index: 2))]) == []
+    as "a dead unit the picture does not show has no index and counts nothing (marked guess)"
+  assert killed_with([#(7, unit_facts.AnotherPlayer)]) == []
+    as "a picture entry that is no creature holds no index and counts nothing"
 }

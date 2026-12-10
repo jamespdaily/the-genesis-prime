@@ -15,7 +15,10 @@
 //// - The server's choices, in the cast rule's doc: a timer once armed is not cancelled by the
 ////   cast's end or the caster's death, and each cast counts its own rows.
 
+import character/world_entry_support
 import connection/intent_support
+import genesis_prime/character/message as character_message
+import genesis_prime/character/quest/objective
 import genesis_prime/data/message/cast_activate.{CastActivate}
 import genesis_prime/data/message/cast_objective_ability.{CastObjectiveAbility}
 import genesis_prime/data/message/cast_result
@@ -23,7 +26,10 @@ import genesis_prime/data/message/spell_go
 import genesis_prime/data/table/id
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/spawn_id.{SpawnId}
+import genesis_prime/platform/step/step.{Now}
+import genesis_prime/root/server
 import genesis_prime/shared/quest/objective_advance.{Advance}
+import genesis_prime/shared/quest/objective_event
 import genesis_prime/shared/spell/activate.{type Target}
 import genesis_prime/shared/spell/spell_plan.{type Spell}
 import genesis_prime/shared/spell/spend
@@ -31,13 +37,17 @@ import genesis_prime/unit/cast/cast
 import genesis_prime/unit/cast/state.{
   type Effect, type State, WithCast, WithNothing, WithUse,
 } as cast_state
+import genesis_prime/unit/out as unit_out
+import genesis_prime/unit/spell/casting
 import genesis_prime/unit/spell/shortcut_spell
 import gleam/list
-import gleam/option.{None}
+import gleam/option.{None, Some}
 import gleam/set
 import gleam/string
 import support/fixture_tables
+import support/game_connection_support
 import support/planted_table.{Integer}
+import support/quest_plan_support
 import support/quest_support
 import support/spell_tables
 import tools/owned_test
@@ -454,6 +464,7 @@ pub fn an_advance_carries_the_use_or_cast_it_was_made_with_test() -> Nil {
       spawn_id: SpawnId(1),
       unit_id: items.its_unit,
       creature_id: 26_462,
+      checklist_index: 0,
       alive_at_press: True,
       by_item: False,
     )
@@ -515,6 +526,7 @@ pub fn an_advance_carries_the_use_or_cast_it_was_made_with_test() -> Nil {
               spawn_id: SpawnId(1),
               unit_id: items.its_unit,
               creature_id: items.a_slaver_shack,
+              checklist_index: 0,
               alive_at_press: True,
               by_item: True,
             ),
@@ -721,6 +733,7 @@ pub fn a_childs_rows_count_with_the_use_or_cast_of_the_cast_that_started_it_test
           spawn_id: SpawnId(1),
           unit_id: items.its_unit,
           creature_id: 26_462,
+          checklist_index: 0,
           alive_at_press: True,
           by_item: False,
         ),
@@ -770,4 +783,89 @@ pub fn an_activation_spell_holding_a_proxy_aimed_at_the_primary_target_is_refuse
     as "and the warning names the row"
   assert support.started_in(effects:) == []
     as "no cast starts, so no child starts on the creature"
+}
+
+pub fn a_delayed_use_of_a_unit_that_left_the_picture_keeps_the_checklist_index_of_the_press_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The press named unit 77 of Creature2 11251 at spawn 18042, whose 0x262 carried the
+  // checklist index 3 (the fourth cannon of quest 3487's objective 4489, TargetGroup 1322,
+  // planted as the client's row has it). The row of the cast comes after the go, when the
+  // unit is no longer in the picture (`entered.shown` holds none): the rebuilt use still
+  // carries the index of the press, and the bit it sets is the unit's own.
+  let #(_, entered) = world_entry_support.entering(class_id: 1, level: 1)
+  let rules = server.unit_rules_of(settings: game_connection_support.settings())
+  let #(_, outs) =
+    casting.cast_effects(
+      entered:,
+      rules:,
+      now: Now(monotonic_ms: 1000, filetime: 0),
+      effects: [
+        cast_state.QuestAdvanced(
+          advances: [],
+          with: WithUse(
+            unit_id: 77,
+            creature_id: 11_251,
+            spawn_id: SpawnId(18_042),
+            checklist_index: 3,
+            alive_at_press: True,
+            by_item: False,
+          ),
+        ),
+      ],
+    )
+  let told =
+    list.filter_map(outs, fn(out) {
+      case out {
+        unit_out.ToCharacter(message: character_message.Event(
+          event: character_message.Advanced(with: Some(used), ..),
+          ..,
+        )) -> Ok(used)
+        _ -> Error(Nil)
+      }
+    })
+  let assert [used] = told
+    as "the delayed row tells the character one use of the unit"
+  let assert objective_event.Used(checklist_index:, unit:, ..) = used
+    as "the rebuilt event is a use"
+  assert checklist_index == 3 as "the use carries the index of the press, not 0"
+  assert unit
+    == objective_event.SpawnedUnit(unit_id: 77, spawn_id: SpawnId(18_042))
+    as "and the unit and spawn the press named"
+  use tables <- quest_support.with_group(
+    group: 1322,
+    creature: 11_251,
+    edits: [],
+  )
+  let advance = fn(log, event) {
+    objective.advance(
+      reused: set.new(),
+      log:,
+      tables:,
+      event:,
+      now_ms: 0,
+      scripts: objective.no_rows(),
+    )
+  }
+  let log =
+    quest_support.log_of(rows: [
+      quest_support.accepted(quest_id: 3487, progress: [0, 0, 0]),
+    ])
+  let counted = advance(log, used)
+  assert list.contains(counted.effects, objective.ReleaseUnit(unit_id: 77))
+    as "the use counts a unit new to the objective"
+  assert quest_support.progress_of(log: counted.log, quest_id: 3487)
+    == [0b1000, 0, 0]
+    as "the bit it sets is the fourth, the index of the press"
+  let killed =
+    objective_event.Killed(
+      target: quest_plan_support.unit_of(tables:, creature: 11_251),
+      checklist_index: 3,
+      difficulty: id.Creature2DifficultyId(0),
+      hostile: True,
+    )
+  let again = advance(counted.log, killed)
+  assert again.effects == []
+    as "a kill of the same spawn, seen again at index 3, marks no second bit"
+  assert quest_support.progress_of(log: again.log, quest_id: 3487)
+    == [0b1000, 0, 0]
 }

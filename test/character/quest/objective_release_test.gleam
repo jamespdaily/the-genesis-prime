@@ -154,12 +154,12 @@ pub fn every_creature_a_quest_names_as_giver_or_receiver_is_kept_test() -> Nil {
   let counted = counted_cases(tables:, scripts:)
   let #(released, kept) =
     list.partition(counted, fn(case_) { is_released(tables:, scripts:, case_:) })
-  assert list.length(counted) == 29
-    as "29 objective cases count a use of a creature that gives or receives a quest"
+  assert list.length(counted) == 30
+    as "30 objective cases count a use of a creature that gives or receives a quest"
   assert released == quest_objects
-    as "the 22 cases released are those whose creature gives and receives only quests whose objectives count it; the 7 others stay"
+    as "the 22 cases released are those whose creature gives and receives only quests whose objectives count it; the 8 others stay"
   assert kept == people
-    as "the cases kept are Dorian Walker, Artemis Zin, 4369's three, 6353 and 4359"
+    as "the cases kept are Dorian Walker, Artemis Zin, 4369's three, 6353, 8993's third objective and 4359"
 }
 
 /// The (quest, objective index, creature) cases whose creature gives and receives only
@@ -197,13 +197,17 @@ const quest_objects = [
 /// The cases whose creature gives or receives a quest none of whose objectives counts it:
 /// 10529 and 10533 count Dorian Walker and Artemis Zin, who give 10525 and 10526 among
 /// others; 4369's three and 6353 and 4359 count a creature that receives or gives another
-/// quest.
+/// quest. Quest 8993's objective 16257 (type 10, a checklist of TargetGroup 1, which holds
+/// Creature2 1 and three others) counts Creature2 1 as 6353's objective 9748 (type 12) does:
+/// that creature receives quest 5524, which Quest2 has no row for, so none of its objectives
+/// counts it.
 const people = [
   #(4359, 0, 15_883),
   #(4369, 0, 15_790),
   #(4369, 1, 15_784),
   #(4369, 2, 15_782),
   #(6353, 0, 1),
+  #(8993, 2, 1),
   #(10_529, 0, 73_491),
   #(10_533, 0, 74_861),
 ]

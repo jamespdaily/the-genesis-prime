@@ -61,6 +61,7 @@ fn hostile_kill(
     as "the tables hold the killed creature"
   objective_event.Killed(
     target: quest_support.unit_of(creature:),
+    checklist_index: -1,
     difficulty: creature2.creature2_difficulty_id(row),
     hostile: True,
   )

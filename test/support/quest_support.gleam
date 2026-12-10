@@ -9,6 +9,7 @@
 ////   and 4 (`Quest2.questRepeatPeriodEnum`).
 //// - **No row:** 32000, which fits the 15 bits of the message and names no Quest2 row.
 
+import genesis_prime/character/quest/objective
 import genesis_prime/character/quest/quest.{type Asker, Asker}
 import genesis_prime/character/quest/quest_log.{type QuestLog}
 import genesis_prime/data/kind/objective_kind
@@ -31,6 +32,7 @@ import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
+import gleam/set
 import support/character_tables
 import support/fixture_tables
 import support/planted_table.{Integer}
@@ -238,17 +240,54 @@ pub fn accepted_with_used(
   )
 }
 
-/// The objects the log's rows say the quest's objectives have counted, as objective index
-/// and spawn id in the order the rows hold them: none for a quest that is not active.
-pub fn used_of(log log: QuestLog, quest_id quest_id: Int) -> List(#(Int, Int)) {
+/// The log and effects after this event, with no unit reused and no script row: what
+/// `objective.advance` gives at the time 0.
+pub fn advanced(
+  tables tables: table_store.Tables,
+  log log: QuestLog,
+  event event: objective_event.Event,
+) -> objective.Advanced {
+  objective.advance(
+    reused: set.new(),
+    log:,
+    tables:,
+    event:,
+    now_ms: 0,
+    scripts: objective.no_rows(),
+  )
+}
+
+/// The quest's row in the log when the quest is active.
+fn active_in(
+  log log: QuestLog,
+  quest_id quest_id: Int,
+) -> Result(store.ActiveQuest, Nil) {
   case
     list.find(quest_log.rows(log:, now_ms: 0), fn(row) {
       row.quest_id == quest_id
     })
   {
-    Ok(ActiveRow(active: ActiveQuest(used:, ..), ..)) ->
+    Ok(ActiveRow(active:, ..)) -> Ok(active)
+    Ok(CompletedRow(..)) | Ok(KnownRow(..)) | Error(Nil) -> Error(Nil)
+  }
+}
+
+/// The objects the log's rows say the quest's objectives have counted, as objective index
+/// and spawn id in the order the rows hold them: none for a quest that is not active.
+pub fn used_of(log log: QuestLog, quest_id quest_id: Int) -> List(#(Int, Int)) {
+  case active_in(log:, quest_id:) {
+    Ok(ActiveQuest(used:, ..)) ->
       list.map(used, fn(one) { #(one.objective_index, one.spawn_id) })
-    Ok(CompletedRow(..)) | Ok(KnownRow(..)) | Error(Nil) -> []
+    Error(Nil) -> []
+  }
+}
+
+/// The stored progress of the quest's objectives, as the log is saved: none for a quest that is
+/// not active.
+pub fn progress_of(log log: QuestLog, quest_id quest_id: Int) -> List(Int) {
+  case active_in(log:, quest_id:) {
+    Ok(ActiveQuest(progress:, ..)) -> progress
+    Error(Nil) -> []
   }
 }
 
@@ -385,6 +424,51 @@ pub fn with_objectives_reaching(
       }
     })
   fixture_tables.on_rows(rows:, reaching: roots, body:)
+}
+
+/// Runs the body on the fixture's tables with TargetGroup `group` as the client's rows of a
+/// one-creature group hold it (type 1, the one creature `creature`), and with these
+/// QuestObjective cells changed (the objective's id, the column and its new value). A group
+/// the fixture holds takes the creature in its first cell; a group it lacks is added as a copy
+/// of the fixture's TargetGroup 14425. The fixture holds the rows of the quests it reaches,
+/// not every group the client has.
+pub fn with_group(
+  group group: Int,
+  creature creature: Int,
+  edits edits: List(#(Int, String, Int)),
+  body body: fn(table_store.Tables) -> a,
+) -> a {
+  let cells = [#("data0", Integer(creature))]
+  let planted = case
+    fixture_tables.change(
+      rows: fixture_tables.rows(),
+      table: "TargetGroup",
+      id: group,
+      with: cells,
+    )
+  {
+    Ok(rows) -> Ok(rows)
+    Error(fixture_tables.NoRow(..)) ->
+      fixture_tables.add(
+        rows: fixture_tables.rows(),
+        table: "TargetGroup",
+        copy_of: 14_425,
+        id: group,
+        with: cells,
+      )
+    Error(refusal) -> Error(refusal)
+  }
+  let edited =
+    list.fold(edits, planted, fn(rows, edit) {
+      use rows <- result.try(rows)
+      fixture_tables.change(rows:, table: "QuestObjective", id: edit.0, with: [
+        #(edit.1, Integer(edit.2)),
+      ])
+    })
+  case edited {
+    Ok(rows) -> fixture_tables.on_rows(rows:, reaching: [], body:)
+    Error(refusal) -> panic as fixture_tables.describe(refusal)
+  }
 }
 
 /// A log of the quest, accepted, with these objectives (by index) done: each at its count

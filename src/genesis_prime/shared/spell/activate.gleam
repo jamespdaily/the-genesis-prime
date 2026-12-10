@@ -156,6 +156,17 @@ pub type Pick {
   Unread(prerequisite_type: Int)
 }
 
+/// What `check` says of a column's prerequisite: a column with none (0) passes.
+pub fn column_verdict(
+  column column: Column,
+  check check: fn(Int) -> prerequisite.Verdict,
+) -> prerequisite.Verdict {
+  case column.prerequisite_id {
+    0 -> prerequisite.Passes
+    prerequisite_id -> check(prerequisite_id)
+  }
+}
+
 /// The spell the creature casts: the first column whose prerequisite is 0 or whose
 /// `check` passes, else `default_spell`; spell 0 is no activate spell.
 pub fn pick(
@@ -165,15 +176,11 @@ pub fn pick(
 ) -> Pick {
   let chosen =
     list.try_fold(creature.columns, default_spell, fn(default, column) {
-      case column.prerequisite_id {
-        0 -> Error(Ok(column.spell4_id))
-        prerequisite_id ->
-          case check(prerequisite_id) {
-            prerequisite.Passes -> Error(Ok(column.spell4_id))
-            prerequisite.Fails -> Ok(default)
-            prerequisite.NotRead(prerequisite_type:) ->
-              Error(Error(prerequisite_type))
-          }
+      case column_verdict(column:, check:) {
+        prerequisite.Passes -> Error(Ok(column.spell4_id))
+        prerequisite.Fails -> Ok(default)
+        prerequisite.NotRead(prerequisite_type:) ->
+          Error(Error(prerequisite_type))
       }
     })
   case chosen {

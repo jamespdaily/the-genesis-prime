@@ -439,6 +439,7 @@ TargetGroup	14425	type 1 group of Creature2 73500	checklist_index_test
 TargetGroup	14368	type 1 group of Creature2 73422	checklist_index_test, objective_checklist_test
 TargetGroup	14369	type 1 group of Creature2 73662, the targets of the type 18 objective 21332 of quest 10525	game_wire_quest_test
 TargetGroup	2766	type 1 group of Creature2 26016	
+TargetGroup	1322	type 1 group of Creature2 11251, the targets of the type 10 objective 4489 of quest 3487	game_wire_quest_test
 Creature2	73500	Primal Manifestation, three spawns in World 3460, no activate spell	checklist_index_test
 Creature2	73422	creature of the type 18 objectives 21319 and 21378	checklist_index_test, objective_checklist_test
 Creature2	26016	creature of the type 14 objective 8782, activate spell 1817	
