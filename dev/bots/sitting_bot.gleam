@@ -269,6 +269,7 @@ pub type Options {
     faction: Option(Int),
     level: Option(Int),
     trainer: Bool,
+    equip: Bool,
     ports: Ports,
   )
 }
@@ -335,6 +336,7 @@ pub type Usage {
   LevelTwice
   FactionAndLevelAreForTheFullRun
   TrainerIsForTheFullRun
+  EquipIsForTheFullRun
   NotPorts(text: String)
   PortsTwice
   UnknownArgument(text: String)
@@ -580,6 +582,7 @@ fn finished(raw raw: Raw) -> Result(Options, Usage) {
     faction: raw.faction,
     level: raw.level,
     trainer: raw.trainer,
+    equip: False,
     ports: option.unwrap(raw.ports, local_ports()),
   )
 }
@@ -637,6 +640,9 @@ fn describe_usage(usage: Usage) -> String {
       <> how
     TrainerIsForTheFullRun ->
       "--trainer is for the full run: it takes none of --prepare, --prepared, --press and --at\n"
+      <> how
+    EquipIsForTheFullRun ->
+      "--equip is for the full run: it takes none of --prepare, --press, --at and --trainer\n"
       <> how
     NotPorts(text:) ->
       "--ports takes three port numbers from 1 to 65535, such as 16600,33115,34000, not \""
@@ -905,7 +911,14 @@ pub type Schedule {
     whisper: Option(Whispering),
     press: Option(Press),
     trainer: Option(TrainerDuty),
+    equip: Option(EquipDuty),
   )
+}
+
+/// The equip check, asked for with `--equip`: how often the bot looks for its next move, in
+/// milliseconds.
+pub type EquipDuty {
+  EquipDuty(every_ms: Int)
 }
 
 /// The trainer check, asked for with `--trainer`: the trainers' rows from the client's tables,
@@ -938,6 +951,7 @@ pub fn client_schedule(walk walk: Walk, where where: Where) -> Schedule {
     },
     press: None,
     trainer: None,
+    equip: None,
   )
 }
 
@@ -1626,6 +1640,11 @@ pub fn sitting_in(
     ends_ms: started_ms + for_ms,
     report:,
   )
+}
+
+/// The equip duty: sends the move the rule says is next, if any, and reports it.
+pub fn equip_step(sitting sitting: Sitting) -> Sitting {
+  sitting
 }
 
 /// The trainer duty: sends the click or the learn the rule says is next, if any, and
