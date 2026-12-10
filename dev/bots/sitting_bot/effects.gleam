@@ -25,6 +25,7 @@
 //// - Gap: 0x937 (another unit's health) is not read; the bot's own vitals are
 ////   0x92f and 0x938.
 
+import bots/bot_frames
 import bots/game_client
 import bots/item_bot
 import genesis_prime/data/message/combat_result
@@ -213,42 +214,55 @@ pub fn read(book book: Book, frame frame: Frame) -> #(Book, List(Effect)) {
       book,
       list.filter_map(game_client.fight_in(frames: [frame]), vitals_effect),
     )
-    0x0569 -> {
-      let assert Ok(moved) = item_moved.decode(frame.body) as "0x569 decodes"
-      let place = item_bot.place_of(value: moved.place)
-      #(book, [
-        ItemMoved(
-          item_guid: moved.item_guid,
-          location: place.location,
-          bag_index: place.bag_index,
-        ),
-      ])
-    }
-    0x0568 -> {
-      let assert Ok(swapped) = items_swapped.decode(frame.body)
-        as "0x568 decodes"
-      #(book, [
-        ItemsSwapped(
-          first_guid: swapped.first_guid,
-          second_guid: swapped.second_guid,
-        ),
-      ])
-    }
-    0x056A -> {
-      let assert Ok(failed) = item_action_failed.decode(frame.body)
-        as "0x56a decodes"
-      #(book, [ItemRefused(code: failed.code)])
-    }
-    0x0933 -> {
-      let assert Ok(changed) = unit_item_visuals_changed.decode(frame.body)
-        as "0x933 decodes"
-      #(book, [
-        LookChanged(
-          unit_id: changed.unit_id,
-          slots: list.map(changed.item_visuals, fn(visual) { visual.slot }),
-        ),
-      ])
-    }
+    0x0569 -> #(
+      book,
+      bot_frames.decoded([frame], item_moved.message_id, item_moved.decode)
+        |> list.map(fn(moved) {
+          let place = item_bot.place_of(value: moved.place)
+          ItemMoved(
+            item_guid: moved.item_guid,
+            location: place.location,
+            bag_index: place.bag_index,
+          )
+        }),
+    )
+    0x0568 -> #(
+      book,
+      bot_frames.decoded(
+        [frame],
+        items_swapped.message_id,
+        items_swapped.decode,
+      )
+        |> list.map(fn(swapped) {
+          ItemsSwapped(
+            first_guid: swapped.first_guid,
+            second_guid: swapped.second_guid,
+          )
+        }),
+    )
+    0x056A -> #(
+      book,
+      bot_frames.decoded(
+        [frame],
+        item_action_failed.message_id,
+        item_action_failed.decode,
+      )
+        |> list.map(fn(failed) { ItemRefused(code: failed.code) }),
+    )
+    0x0933 -> #(
+      book,
+      bot_frames.decoded(
+        [frame],
+        unit_item_visuals_changed.message_id,
+        unit_item_visuals_changed.decode,
+      )
+        |> list.map(fn(changed) {
+          LookChanged(
+            unit_id: changed.unit_id,
+            slots: list.map(changed.item_visuals, fn(visual) { visual.slot }),
+          )
+        }),
+    )
     _ -> #(book, [])
   }
 }

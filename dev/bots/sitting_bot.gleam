@@ -3,7 +3,7 @@
 //// character appear in the same map, move, talk and leave.
 ////
 //// ```
-//// gleam run -m bots/sitting_bot -- --near "<character name>" | --place WORLD,ZONE,X,Y,Z [--minutes N] [--walk follow|circle|stand] [--as "<bot character name>"] [--press "<ability name or Spell4Base id>" --at "<character name>" [--press-every SECONDS]] [--faction ID] [--level N] [--trainer] [--ports STS,AUTH,GAME] [--prepare | --prepared]
+//// gleam run -m bots/sitting_bot -- --near "<character name>" | --place WORLD,ZONE,X,Y,Z [--minutes N] [--walk follow|circle|stand] [--as "<bot character name>"] [--press "<ability name or Spell4Base id>" --at "<character name>" [--press-every SECONDS]] [--faction ID] [--level N] [--trainer] [--equip] [--ports STS,AUTH,GAME] [--prepare | --prepared]
 //// ```
 ////
 //// ```
@@ -60,6 +60,16 @@
 ////   (`--faction` and `--level` are how a bot gets the level and the side), and is refused
 ////   with `--prepare`, `--prepared`, `--press` and `--at`, as `--place` is. The tables are
 ////   read from `GENESIS_TABLE_DIR` (about 7 s).
+//// - `--equip` adds the equip check to the run: each second the bot sends the next move of one of
+////   the seven pieces of its worn Novice set (`bots/sitting_bot/equip_checks`: chest, legs,
+////   shoulder, feet, hands, shield, weapon), off to the first empty slot of its bag (0x0182),
+////   waits for the answer and then moves it back. The report has one line for each piece:
+////   PASS when the 0x0569 for the item came, with the 0x0933 and the 0x093A of the bot's own
+////   unit that the piece needs, in either order, FAIL when one is missing after 5 s, the move
+////   was refused (0x056A) or the server swapped the item (0x0568), and NOT SEEN when no move
+////   was sent. It takes `--near` or `--place`, `--walk`, `--minutes`, `--as`, `--prepared`,
+////   `--faction`, `--level` and `--ports`, and is refused with `--prepare`, `--press`, `--at`
+////   and `--trainer`.
 ////
 //// - The bot is the account `sitting-bot` with its character `Sitting Bot`, made
 ////   on the first run and used again after it, in one transaction that leaves one
@@ -201,6 +211,7 @@
 import argv
 import bots/bot_frames
 import bots/game_client.{type Chatter, type Game, type HeardLine}
+import bots/item_bot
 import bots/login_client.{type Ports, Ports}
 import bots/sitting_bot/ability
 import bots/sitting_bot/cast_checks
@@ -208,6 +219,7 @@ import bots/sitting_bot/cast_tracker
 import bots/sitting_bot/creature_book
 import bots/sitting_bot/creature_watch
 import bots/sitting_bot/effects.{type Book, type Effect}
+import bots/sitting_bot/equip_checks
 import bots/sitting_bot/fight_checks
 import bots/sitting_bot/follow.{type Following}
 import bots/sitting_bot/seat_rule.{type Place, Place}
@@ -218,6 +230,7 @@ import genesis_prime/data/gap
 import genesis_prime/data/message/chat_channel_result
 import genesis_prime/data/message/chat_line_accepted
 import genesis_prime/data/message/chat_result
+import genesis_prime/data/message/item_move
 import genesis_prime/data/message/profession_entry.{type ProfessionEntry}
 import genesis_prime/data/message/professions_list
 import genesis_prime/data/message/relayed_movement
@@ -363,6 +376,7 @@ type Raw {
     faction: Option(Int),
     level: Option(Int),
     trainer: Bool,
+    equip: Bool,
     ports: Option(Ports),
   )
 }
@@ -390,6 +404,7 @@ pub fn parse_arguments(arguments: List(String)) -> Result(Options, Usage) {
       faction: None,
       level: None,
       trainer: False,
+      equip: False,
       ports: None,
     ),
   )
@@ -470,6 +485,7 @@ fn parse(
     ["--level"] -> Error(MissingValue(flag: "--level"))
     ["--trainer", ..rest] ->
       parse(arguments: rest, raw: Raw(..raw, trainer: True))
+    ["--equip", ..rest] -> parse(arguments: rest, raw: Raw(..raw, equip: True))
     ["--ports", text, ..rest] -> {
       use ports <- result.try(read_once(
         given: raw.ports,
@@ -561,6 +577,16 @@ fn finished(raw raw: Raw) -> Result(Options, Usage) {
     Error(FactionAndLevelAreForTheFullRun),
   )
   use <- bool.guard(partial && raw.trainer, Error(TrainerIsForTheFullRun))
+  use <- bool.guard(
+    raw.equip
+      && {
+      raw.stage == Some(PrepareOnly)
+      || option.is_some(raw.ability)
+      || option.is_some(raw.at)
+      || raw.trainer
+    },
+    Error(EquipIsForTheFullRun),
+  )
   use press <- result.map(case raw.ability, raw.at {
     None, None -> Ok(None)
     Some(_), None -> Error(PressNeedsAt)
@@ -582,14 +608,14 @@ fn finished(raw raw: Raw) -> Result(Options, Usage) {
     faction: raw.faction,
     level: raw.level,
     trainer: raw.trainer,
-    equip: False,
+    equip: raw.equip,
     ports: option.unwrap(raw.ports, local_ports()),
   )
 }
 
 fn describe_usage(usage: Usage) -> String {
   let how =
-    "usage: gleam run -m bots/sitting_bot -- --near \"<character name>\" | --place WORLD,ZONE,X,Y,Z [--minutes N] [--walk follow|circle|stand] [--as \"<bot character name>\"] [--press \"<ability name or Spell4Base id>\" --at \"<character name>\" [--press-every SECONDS]] [--faction ID] [--level N] [--trainer] [--ports STS,AUTH,GAME] [--prepare | --prepared]"
+    "usage: gleam run -m bots/sitting_bot -- --near \"<character name>\" | --place WORLD,ZONE,X,Y,Z [--minutes N] [--walk follow|circle|stand] [--as \"<bot character name>\"] [--press \"<ability name or Spell4Base id>\" --at \"<character name>\" [--press-every SECONDS]] [--faction ID] [--level N] [--trainer] [--equip] [--ports STS,AUTH,GAME] [--prepare | --prepared]"
   case usage {
     MissingNear -> "no character to sit near is named\n" <> how
     NotMinutes(text:) ->
@@ -995,6 +1021,10 @@ pub fn gaps() -> List(gap.Entry) {
       missing: "the wait for the reply is this tooling's marked guess (5 s for the 0x0860); the choice of tradeskill is the first the trainer lists that the server's learn rule lets the bot learn, so a bot that holds every tradeskill they list says NOT SEEN, since the server then has nothing to teach it, and a bot at the most tradeskills sends the learn as a swap naming a held trade to drop, as the trainer window does (the server drops it, so a reused character loses a trade for each run); the window the client draws for the trainer is not judged",
     ),
     gap.Entry(
+      area: "Sitting bot equip",
+      missing: "the wait for the replies to a move is this tooling's marked guess (5 s for the 0x0569, 0x0933 and 0x093A of each move); only the seven worn Novice pieces are moved, off to the first empty bag slot and back, so the equip of an item from the bag that the client's rule allows or refuses is not judged, and neither is what the client draws for a piece that comes back",
+    ),
+    gap.Entry(
       area: "Sitting bot fights",
       missing: "the bot's distance from the Battlebot or from Commander Durek: it is not measured, and a creature that has left still counts as first shown, so a creature far from the bot or gone counts as in the window of check 7 or check 13",
     ),
@@ -1004,7 +1034,14 @@ pub fn gaps() -> List(gap.Entry) {
 
 /// How many of each duty the bot has done.
 type Done {
-  Done(moves: Int, lines: Int, whispers: Int, presses: Int, trainers: Int)
+  Done(
+    moves: Int,
+    lines: Int,
+    whispers: Int,
+    presses: Int,
+    trainers: Int,
+    equips: Int,
+  )
 }
 
 /// A chat line to send: its channel and its text.
@@ -1024,6 +1061,8 @@ type Duty {
   PressAt(number: Int)
   /// The bot's `number`th look for its next trainer step, counting from 1.
   TrainerStep(number: Int)
+  /// The bot's `number`th look for its next equip move, counting from 1.
+  EquipStep(number: Int)
 }
 
 /// The channels the chat lines go on, in turn.
@@ -1049,8 +1088,8 @@ fn chat_line(number: Int) -> Line {
 
 /// The next duty and the time it is due, in milliseconds from the start: the
 /// first move of a circle is due at 0, the first chat line, the first whisper and
-/// the first press and the first trainer step after one of their own intervals. Duties due
-/// together go chat, whisper, press, trainer step, move.
+/// the first press, the first trainer step and the first equip step after one of their own
+/// intervals. Duties due together go chat, whisper, press, trainer step, equip step, move.
 /// A follow walk has no move duty: its moves are replays (`follow`). A standing
 /// bot has none either.
 fn next_duty(schedule schedule: Schedule, done done: Done) -> #(Int, Duty) {
@@ -1058,6 +1097,7 @@ fn next_duty(schedule schedule: Schedule, done done: Done) -> #(Int, Duty) {
   let whisper = done.whispers + 1
   let presses = done.presses + 1
   let trainers = done.trainers + 1
+  let equips = done.equips + 1
   let whispers = case schedule.whisper {
     Some(whispering) -> [
       #(
@@ -1077,12 +1117,17 @@ fn next_duty(schedule schedule: Schedule, done done: Done) -> #(Int, Duty) {
     ]
     None -> []
   }
+  let equip_due = case schedule.equip {
+    Some(equip) -> [#(equips * equip.every_ms, EquipStep(number: equips))]
+    None -> []
+  }
   let talks =
     list.flatten([
       [#(line * schedule.chat_every_ms, Chat(line: chat_line(line)))],
       whispers,
       press_due,
       trainer_due,
+      equip_due,
     ])
   let candidates = case schedule.walk {
     Circle(move_every_ms:) ->
@@ -1108,6 +1153,7 @@ fn after(done done: Done, duty duty: Duty) -> Done {
     Whisper(..) -> Done(..done, whispers: done.whispers + 1)
     PressAt(..) -> Done(..done, presses: done.presses + 1)
     TrainerStep(..) -> Done(..done, trainers: done.trainers + 1)
+    EquipStep(..) -> Done(..done, equips: done.equips + 1)
   }
 }
 
@@ -1187,6 +1233,16 @@ pub type Event {
   LearnSent(tradeskill_id: Int)
   /// The first 0x0860 for the tradeskill the bot's learn named.
   LearnAnswered(tradeskill_id: Int)
+  /// A move of a worn piece the bot sent (0x0182): the piece's name and the places it leaves
+  /// and goes to, as location and bag index.
+  EquipMoveSent(
+    piece: String,
+    item_guid: Int,
+    from_location: Int,
+    from_index: Int,
+    to_location: Int,
+    to_index: Int,
+  )
   /// The server ended the connection.
   ServerEnded(reason: String)
   /// A line the bot ends with for one check of the combat sitting: PASS, FAIL or
@@ -1232,6 +1288,7 @@ fn of_unit(event: Event) -> OfUnit {
     | TrainerClicked(..)
     | LearnSent(..)
     | LearnAnswered(..)
+    | EquipMoveSent(..)
     | ServerEnded(..)
     | Checked(..) -> Other
   }
@@ -1295,6 +1352,7 @@ fn note(tally tally: Tally, event event: Event) -> #(Tally, Bool) {
     | TrainerClicked(..)
     | LearnSent(..)
     | LearnAnswered(..)
+    | EquipMoveSent(..)
     | ServerEnded(..)
     | Checked(..) -> #(tally, True)
   }
@@ -1378,6 +1436,26 @@ fn describe(event: Event) -> String {
       "sent learn 0x0857: tradeskill " <> int.to_string(tradeskill_id)
     LearnAnswered(tradeskill_id:) ->
       "answer 0x0860: tradeskill " <> int.to_string(tradeskill_id)
+    EquipMoveSent(
+      piece:,
+      item_guid:,
+      from_location:,
+      from_index:,
+      to_location:,
+      to_index:,
+    ) ->
+      "sent equip move 0x0182: "
+      <> piece
+      <> " item "
+      <> int.to_string(item_guid)
+      <> " from "
+      <> int.to_string(from_location)
+      <> "/"
+      <> int.to_string(from_index)
+      <> " to "
+      <> int.to_string(to_location)
+      <> "/"
+      <> int.to_string(to_index)
     ServerEnded(reason:) -> "the server ended the connection: " <> reason
     Checked(line:) -> line
   }
@@ -1518,6 +1596,7 @@ pub opaque type Sitting {
     checks: cast_checks.State,
     fights: fight_checks.State,
     trainers: Option(trainer_checks.State),
+    equips: Option(equip_checks.State),
     started_ms: Int,
     ends_ms: Int,
     report: fn(Event) -> Nil,
@@ -1610,7 +1689,14 @@ pub fn sitting_in(
     },
     bag_index: option.map(schedule.press, bag_index_of(burst:, press: _)),
     target_unit_id: None,
-    done: Done(moves: 0, lines: 0, whispers: 0, presses: 0, trainers: 0),
+    done: Done(
+      moves: 0,
+      lines: 0,
+      whispers: 0,
+      presses: 0,
+      trainers: 0,
+      equips: 0,
+    ),
     tally: nothing_yet(),
     book: effects.new_book(),
     creatures: creature_book.new(),
@@ -1636,6 +1722,12 @@ pub fn sitting_in(
         )),
       )
     }),
+    equips: option.map(schedule.equip, fn(_duty) {
+      equip_checks.new(
+        own_unit_id: player.unit_id,
+        items: game_client.items_in(frames: burst),
+      )
+    }),
     started_ms:,
     ends_ms: started_ms + for_ms,
     report:,
@@ -1644,7 +1736,35 @@ pub fn sitting_in(
 
 /// The equip duty: sends the move the rule says is next, if any, and reports it.
 pub fn equip_step(sitting sitting: Sitting) -> Sitting {
-  sitting
+  case sitting.equips {
+    None -> sitting
+    Some(state) -> {
+      let at_ms = since_start_ms(sitting:)
+      case equip_checks.next_step(state:, now_ms: at_ms) {
+        None -> sitting
+        Some(step) -> {
+          let equip_checks.Move(piece:, item_guid:, from:, to:) = step
+          game_client.send_world(
+            game: sitting.game,
+            message_id: item_move.message_id,
+            body: item_bot.move_body(from:, to:),
+          )
+          let state = equip_checks.sent(state:, step:, at_ms:)
+          note_and_report(
+            sitting: Sitting(..sitting, equips: Some(state)),
+            event: EquipMoveSent(
+              piece: piece.name,
+              item_guid:,
+              from_location: from.location,
+              from_index: from.bag_index,
+              to_location: to.location,
+              to_index: to.bag_index,
+            ),
+          )
+        }
+      }
+    }
+  }
 }
 
 /// The trainer duty: sends the click or the learn the rule says is next, if any, and
@@ -1704,8 +1824,8 @@ pub fn checks_of(sitting sitting: Sitting) -> cast_checks.State {
 
 /// The line for each check, in order, as the sitting prints them at its end: check 1's,
 /// check 3's, check 4's, check 10's and check 12b's, the fight checks' (7, 13 and 14) at
-/// `now_ms` since the sitting began, then the cast checks', then the trainer check's when the
-/// sitting was asked for it.
+/// `now_ms` since the sitting began, then the cast checks', then the trainer check's and the
+/// equip check's (one line for each piece) when the sitting was asked for them.
 pub fn checks_report(
   sitting sitting: Sitting,
   now_ms now_ms: Int,
@@ -1745,6 +1865,11 @@ pub fn checks_report(
     Some(state) -> [
       trainer_checks.line(state:, creatures: sitting.creatures, now_ms:),
     ]
+    None -> []
+  })
+  |> list.append(case sitting.equips {
+    Some(state) ->
+      list.map(equip_checks.outcomes(state:, now_ms:), equip_checks.line)
     None -> []
   })
 }
@@ -1872,6 +1997,7 @@ fn perform(sitting sitting: Sitting, duty duty: Duty) -> Sitting {
       press_at(sitting:, press:)
     }
     TrainerStep(..) -> trainer_step(sitting:)
+    EquipStep(..) -> equip_step(sitting:)
     Whisper(number:, to:) -> {
       let text = "bot whisper " <> int.to_string(number)
       let #(chatter, chat_message_id) =
@@ -1944,6 +2070,44 @@ fn told(sitting sitting: Sitting, frame frame: Frame) -> Sitting {
     note_and_report(sitting:, event: EffectReceived(effect:))
   })
   |> trainer_told(frame:)
+  |> list.fold(received, _, fn(sitting, effect) {
+    equip_told(sitting:, effect:, at_ms:)
+  })
+}
+
+/// The equip check after an effect: the answer to a move, 0x0569, 0x0568 or 0x056A, or the
+/// bot's own stats or look.
+fn equip_told(
+  sitting sitting: Sitting,
+  effect effect: Effect,
+  at_ms at_ms: Int,
+) -> Sitting {
+  case sitting.equips {
+    None -> sitting
+    Some(state) -> {
+      let state = case effect {
+        effects.ItemMoved(item_guid:, ..) ->
+          equip_checks.took_moved(state:, item_guid:, at_ms:)
+        effects.ItemsSwapped(first_guid:, second_guid:) ->
+          equip_checks.took_swapped(state:, first_guid:, second_guid:, at_ms:)
+        effects.ItemRefused(code:) ->
+          equip_checks.took_refused(state:, code:, at_ms:)
+        effects.PropertiesChanged(unit_id:, properties:) ->
+          equip_checks.took_properties(
+            state:,
+            unit_id:,
+            property_ids: list.map(properties, fn(property) {
+              property.property_id
+            }),
+            at_ms:,
+          )
+        effects.LookChanged(unit_id:, slots:) ->
+          equip_checks.took_look(state:, unit_id:, slots:, at_ms:)
+        _ -> state
+      }
+      Sitting(..sitting, equips: Some(state))
+    }
+  }
 }
 
 /// The trainer check after a message of the server: the bot's own level on a rise (0x0938; its level at entry is in its own 0x0262), the
@@ -2430,6 +2594,10 @@ fn sit_run(
         ..client_schedule(walk: options.walk, where: options.where),
         press:,
         trainer:,
+        equip: case options.equip {
+          True -> Some(EquipDuty(every_ms: equip_every_ms))
+          False -> None
+        },
       ),
       names:,
       routes:,
@@ -2438,6 +2606,10 @@ fn sit_run(
     )
   Ok(summary(tally))
 }
+
+/// How often the bot looks for its next equip move, in milliseconds: this tooling's own pace,
+/// one look a second.
+const equip_every_ms = 1000
 
 /// How often the bot looks for its next trainer step, in milliseconds: this tooling's own
 /// pace, one look a second.
