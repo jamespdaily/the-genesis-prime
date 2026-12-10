@@ -262,34 +262,12 @@ pub fn only_keeps_the_order_and_weights_of_the_rest_test() -> Nil {
     as "the weights are the record's counts as recorded, in the record's order, and the page's kills and rank guess stay"
 }
 
-/// The page of the Coldburrow Xenobreeder: each item with its recorded weight, the Head first.
-const xenobreeder = [
-  #(6954, 83),
-  #(8195, 12),
-  #(14_516, 23),
-  #(50_806, 4),
-  #(50_848, 1),
-  #(50_867, 1),
-  #(50_882, 1),
-  #(51_172, 1),
-]
-
 fn xenobreeder_list() -> DropList {
-  let rows =
-    list.map(xenobreeder, fn(item) {
-      Row(
-        creature_id: 36_884,
-        list_id: 1,
-        kills: 20,
-        rank_guess: False,
-        item2_id: Some(item.0),
-        drops: Some(item.1),
-      )
-    })
-  let assert Ok(lists) =
-    creature_drop.select(rows:, tables: character_tables.shared())
-    as "the page's rows are the tables'"
-  let assert Ok(list) = creature_drop.get(lists:, creature_id: 36_884)
+  let assert Ok(list) =
+    creature_drop.get(
+      lists: loot.lists_for(creature: 36_884, items: loot.xenobreeder_page),
+      creature_id: 36_884,
+    )
     as "the page is a list"
   list
 }
@@ -306,7 +284,9 @@ pub fn a_faction_filter_on_a_drop_list_keeps_the_recorded_weights_and_none_when_
   let assert Some(dominion) = creature_drop.only(list: page, keep: allowed(166))
     as "seven items are left"
   assert dominion.drops
-    == list.map(list.drop(xenobreeder, 1), fn(item) { Drop(item.0, item.1) })
+    == list.map(list.drop(loot.xenobreeder_page, 1), fn(item) {
+      Drop(item.0, item.1)
+    })
     && dominion.total_weight == 43
     as "the weights are the record's and the total is their sum, 126 less the Head's 83"
   // An Exile player keeps the whole page.

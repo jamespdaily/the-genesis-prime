@@ -183,3 +183,16 @@ pub fn lists_for(
 pub fn first_word_at(point point: Int, total total: Int) -> Int {
   { point * 4_294_967_296 + total - 1 } / total
 }
+
+/// The page of the Coldburrow Xenobreeder (creature 36884): each item with its recorded weight,
+/// the Head first.
+pub const xenobreeder_page = [
+  #(6954, 83),
+  #(8195, 12),
+  #(14_516, 23),
+  #(50_806, 4),
+  #(50_848, 1),
+  #(50_867, 1),
+  #(50_882, 1),
+  #(51_172, 1),
+]

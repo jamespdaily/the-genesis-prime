@@ -298,7 +298,49 @@ const union_creature = 27_411
 /// share, the first of the second's, and the last.
 const words = [0, 3_221_225_471, 3_221_225_472, 4_294_967_295]
 
-/// What the store is asked for when a kill of the creature draws and the draw is answered
+/// A kill of the creature by a player of this faction, as the player holds the quests and items,
+/// up to the draw it asks for: the player waiting for the word, the rules and what the store is
+/// asked.
+fn killed(
+  faction faction: Int,
+  creature creature: Int,
+  items items: List(#(Int, Int)),
+  quests quests: List(store.QuestRow),
+  held held: List(store.HeldItem),
+) -> #(State, Rules, List(Out)) {
+  let #(entered, rules) =
+    driver.a_player_of_faction(
+      tables: character_tables.shared(),
+      faction:,
+      level: 3,
+      quests:,
+    )
+  let listed = Rules(..rules, drops: loot.lists_for(creature:, items:))
+  let player =
+    State(
+      ..entered.character,
+      items: list.append(held, entered.character.items),
+    )
+  let #(waiting, outs) =
+    driver.steps(state: player, rules: listed, messages: [
+      driver.a_kill_of(creature:, from: entered.unit.address),
+      loot.end_of_input(),
+    ])
+  #(waiting, listed, outs)
+}
+
+/// The draw answered with the word, from the player waiting for it: what the store is asked.
+fn draw_with(
+  waiting waiting: State,
+  rules rules: Rules,
+  word word: Int,
+) -> #(State, List(Out)) {
+  driver.steps(state: waiting, rules:, messages: [
+    loot.drawn(<<word:size(32)>>),
+  ])
+}
+
+/// What the store is asked when a kill of the creature draws and the draw is answered
 /// with this word, as the player holds the quests and items.
 fn dropped(
   creature creature: Int,
@@ -307,19 +349,9 @@ fn dropped(
   held held: List(store.HeldItem),
   word word: Int,
 ) -> #(State, Rules, List(Out)) {
-  let #(entered, rules) = driver.a_player_with(quests:)
-  let listed = Rules(..rules, drops: loot.lists_for(creature:, items:))
-  let player =
-    State(
-      ..entered.character,
-      items: list.append(held, entered.character.items),
-    )
-  let #(after, outs) =
-    driver.steps(state: player, rules: listed, messages: [
-      driver.a_kill_of(creature:, from: entered.unit.address),
-      loot.end_of_input(),
-      loot.drawn(<<word:size(32)>>),
-    ])
+  let #(waiting, listed, _) =
+    killed(faction: driver.player_faction, creature:, items:, quests:, held:)
+  let #(after, outs) = draw_with(waiting:, rules: listed, word:)
   #(after, listed, outs)
 }
 
@@ -509,22 +541,7 @@ pub fn a_refused_list_lets_the_next_owed_drop_start_test() -> Nil {
   // The first kill's list holds only the scrap, which this player may not be given; the second
   // kill's list holds an ordinary item. When the first draw is answered and nothing is left to
   // pick, the second owed drop asks for its own entropy at once, not at some later input.
-  let rows = fn(creature, list_id, item) {
-    Row(
-      creature_id: creature,
-      list_id:,
-      kills: 20,
-      rank_guess: False,
-      item2_id: Some(item),
-      drops: Some(3),
-    )
-  }
-  let assert Ok(lists) =
-    creature_drop.select(
-      rows: [rows(union_creature, 1, scrap), rows(beast, 2, 14_838)],
-      tables: character_tables.shared(),
-    )
-    as "the two lists' rows are the tables'"
+  let lists = two_lists(first: union_creature, first_item: scrap)
   let #(entered, rules) = driver.a_player_with(quests: [])
   let listed = Rules(..rules, drops: lists)
   let #(waiting, first) =
@@ -626,41 +643,55 @@ const head = 6954
 /// The Coldburrow Xenobreeder.
 const xenobreeder = 36_884
 
-/// The page of the Xenobreeder: each item with its recorded weight, the Head first.
-const xenobreeder_page = [
-  #(6954, 83),
-  #(8195, 12),
-  #(14_516, 23),
-  #(50_806, 4),
-  #(50_848, 1),
-  #(50_867, 1),
-  #(50_882, 1),
-  #(51_172, 1),
-]
+/// A kill of the Xenobreeder by a player of this faction, up to the draw it asks for.
+fn xenobreeder_killed(
+  faction faction: Int,
+  page page: List(#(Int, Int)),
+) -> #(State, Rules, List(Out)) {
+  killed(faction:, creature: xenobreeder, items: page, quests: [], held: [])
+}
 
-/// A kill of the Xenobreeder by a player of this faction, and the draw answered with the word:
-/// what the store is asked for.
+/// `xenobreeder_killed` and the draw answered with the word: what the store is asked.
 fn xenobreeder_kill(
   faction faction: Int,
   page page: List(#(Int, Int)),
   word word: Int,
 ) -> #(State, Rules, List(Out)) {
-  let #(entered, rules) =
-    driver.a_player_of_faction(
-      tables: character_tables.shared(),
-      faction:,
-      level: 3,
-      quests: [],
-    )
-  let listed =
-    Rules(..rules, drops: loot.lists_for(creature: xenobreeder, items: page))
-  let #(after, outs) =
-    driver.steps(state: entered.character, rules: listed, messages: [
-      driver.a_kill_of(creature: xenobreeder, from: entered.unit.address),
-      loot.end_of_input(),
-      loot.drawn(<<word:size(32)>>),
-    ])
+  let #(waiting, listed, _) = xenobreeder_killed(faction:, page:)
+  let #(after, outs) = draw_with(waiting:, rules: listed, word:)
   #(after, listed, outs)
+}
+
+/// The item the draw gives when the word answers it, from the player waiting for it.
+fn picked_with(
+  waiting waiting: State,
+  rules rules: Rules,
+  word word: Int,
+) -> Result(Int, Nil) {
+  let #(after, outs) = draw_with(waiting:, rules:, word:)
+  loot.picked_item(state: after, outs:)
+}
+
+/// Two lists of one item each, the first of the creature and the second of a beast: the lists
+/// as the tables hold them.
+fn two_lists(first first: Int, first_item first_item: Int) -> DropLists {
+  let rows = fn(creature, list_id, item) {
+    Row(
+      creature_id: creature,
+      list_id:,
+      kills: 20,
+      rank_guess: False,
+      item2_id: Some(item),
+      drops: Some(3),
+    )
+  }
+  let assert Ok(lists) =
+    creature_drop.select(
+      rows: [rows(first, 1, first_item), rows(beast, 2, 14_838)],
+      tables: character_tables.shared(),
+    )
+    as "the two lists' rows are the tables'"
+  lists
 }
 
 pub fn a_dominion_kill_of_the_xenobreeder_never_drops_the_head_at_any_entropy_word_test() -> Nil {
@@ -675,11 +706,9 @@ pub fn a_dominion_kill_of_the_xenobreeder_never_drops_the_head_at_any_entropy_wo
     #(41, 50_882),
     #(42, 51_172),
   ]
-  let picks = fn(word) {
-    let #(after, _, outs) =
-      xenobreeder_kill(faction: 166, page: xenobreeder_page, word:)
-    loot.picked_item(state: after, outs:)
-  }
+  let #(waiting, listed, _) =
+    xenobreeder_killed(faction: 166, page: loot.xenobreeder_page)
+  let picks = fn(word) { picked_with(waiting:, rules: listed, word:) }
   // The first word, a middle word and the last word: never the Head, whose share of the whole
   // page is the first 83 of 126.
   assert picks(0) == Ok(8195)
@@ -719,11 +748,9 @@ pub fn a_dominion_kill_of_the_xenobreeder_never_drops_the_head_at_any_entropy_wo
 
 pub fn an_exile_kill_of_the_xenobreeder_can_drop_the_head_test() -> Nil {
   use <- owned_test.run(20_000)
-  let picks = fn(word) {
-    let #(after, _, outs) =
-      xenobreeder_kill(faction: 167, page: xenobreeder_page, word:)
-    loot.picked_item(state: after, outs:)
-  }
+  let #(waiting, listed, _) =
+    xenobreeder_killed(faction: 167, page: loot.xenobreeder_page)
+  let picks = fn(word) { picked_with(waiting:, rules: listed, word:) }
   // The whole page of the record, the Head first with 83 of 126.
   let head_edge = loot.first_word_at(point: 83, total: 126)
   assert picks(0) == Ok(head) as "the first word gives the Head"
@@ -734,9 +761,10 @@ pub fn an_exile_kill_of_the_xenobreeder_can_drop_the_head_test() -> Nil {
   assert picks(4_294_967_295) == Ok(51_172)
   // The faction is what lets it through: the same word on the same page gives a Dominion player
   // another item.
-  let #(after, _, outs) =
-    xenobreeder_kill(faction: 166, page: xenobreeder_page, word: 0)
-  assert loot.picked_item(state: after, outs:) != Ok(head)
+  let #(dominion, dominion_rules, _) =
+    xenobreeder_killed(faction: 166, page: loot.xenobreeder_page)
+  assert picked_with(waiting: dominion, rules: dominion_rules, word: 0)
+    != Ok(head)
     as "the word that gives an Exile player the Head does not give it to a Dominion player"
 }
 
@@ -745,22 +773,7 @@ pub fn a_list_whose_items_are_all_withheld_grants_nothing_and_the_next_owed_drop
   // The first kill's list holds the Head alone, which a Dominion player may not be given; the
   // second kill's list holds an ordinary item. The first draw is answered with nothing to pick,
   // and the second owed drop asks for its entropy at once.
-  let rows = fn(creature, list_id, item) {
-    Row(
-      creature_id: creature,
-      list_id:,
-      kills: 20,
-      rank_guess: False,
-      item2_id: Some(item),
-      drops: Some(3),
-    )
-  }
-  let assert Ok(lists) =
-    creature_drop.select(
-      rows: [rows(xenobreeder, 1, head), rows(beast, 2, 14_838)],
-      tables: character_tables.shared(),
-    )
-    as "the two lists' rows are the tables'"
+  let lists = two_lists(first: xenobreeder, first_item: head)
   let #(entered, rules) = driver.a_player_with(quests: [])
   let listed = Rules(..rules, drops: lists)
   let #(waiting, first) =
@@ -783,23 +796,8 @@ pub fn a_list_whose_items_are_all_withheld_grants_nothing_and_the_next_owed_drop
     as "the Head is withheld, nothing is granted, no log, and the second starts at once"
   assert after.rolling != None
   // The same list for an Exile player grants the Head.
-  let #(exile, rules) =
-    driver.a_player_of_faction(
-      tables: character_tables.shared(),
-      faction: 167,
-      level: 3,
-      quests: [],
-    )
-  let #(_, outs) =
-    driver.steps(
-      state: exile.character,
-      rules: Rules(..rules, drops: lists),
-      messages: [
-        driver.a_kill_of(creature: xenobreeder, from: exile.unit.address),
-        loot.end_of_input(),
-        loot.drawn(<<0:size(32)>>),
-      ],
-    )
+  let #(_, _, outs) =
+    xenobreeder_kill(faction: 167, page: [#(head, 3)], word: 0)
   assert loot.asked_item(outs:) == Ok(head)
     as "an Exile player is given the Head of the same list"
   // A Dominion player's list of the Head alone, with no second drop, leaves nothing waiting and
@@ -821,20 +819,7 @@ pub fn the_faction_is_judged_at_entropy_time_from_the_loaded_character_test() ->
   use <- owned_test.run(10_000)
   let page = [#(head, 3), #(14_838, 1)]
   let kill_then = fn(faction: Int, to: Int) {
-    let #(entered, rules) =
-      driver.a_player_of_faction(
-        tables: character_tables.shared(),
-        faction:,
-        level: 3,
-        quests: [],
-      )
-    let listed =
-      Rules(..rules, drops: loot.lists_for(creature: xenobreeder, items: page))
-    let #(waiting, outs) =
-      driver.steps(state: entered.character, rules: listed, messages: [
-        driver.a_kill_of(creature: xenobreeder, from: entered.unit.address),
-        loot.end_of_input(),
-      ])
+    let #(waiting, listed, outs) = xenobreeder_killed(faction:, page:)
     assert list.contains(outs, Draw(count: 4))
       as "the kill draws whatever the faction is"
     let changed =
@@ -842,10 +827,7 @@ pub fn the_faction_is_judged_at_entropy_time_from_the_loaded_character_test() ->
         ..waiting,
         loaded: store.Character(..waiting.loaded, faction_id: to),
       )
-    let #(_, outs) =
-      driver.steps(state: changed, rules: listed, messages: [
-        loot.drawn(<<0:32>>),
-      ])
+    let #(_, outs) = draw_with(waiting: changed, rules: listed, word: 0)
     loot.asked_item(outs:)
   }
   assert kill_then(167, 166) == Ok(14_838)

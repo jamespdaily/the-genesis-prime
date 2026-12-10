@@ -46,7 +46,7 @@ const either_item = 4861
 /// An item that starts no quest.
 const plain_item = 14_838
 
-/// An activation item with its quest and the quest's enum, as the tables hold them.
+/// An activation item with its Quest2 row, as the tables hold them.
 type Start {
   Start(item: Int, quest: Quest2)
 }

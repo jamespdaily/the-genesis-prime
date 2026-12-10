@@ -23,6 +23,7 @@
 ////   quests of the other four need none.
 
 import genesis_prime/data/content/refusal.{Refusal, RowId}
+import genesis_prime/data/gap
 import genesis_prime/root/content/content
 import genesis_prime/root/content/creature_drop as content_creature_drop
 import genesis_prime/shared/creature/creature_drop.{Drop, DropList}
@@ -216,20 +217,7 @@ join (values
   )
     as "16136 is on two lists, and 4861 and 18062 are one list each: a retired list counts nowhere, and a vendor item counts in neither class"
   // A database with no list with a quest item counts none.
-  let plain = database_support.new_database(on: database_support.shared())
-  without_the_xenobreeder(database: plain)
-  content_support.change(
-    database: plain,
-    sql: "insert into creature_drop_list (creature_id, kills, page_url, captured, source) values (28739, 10, 'u', '20170902095552', 'server_choice');
-insert into creature_drop (list_id, kills, source, item2_id, drops) values ("
-      <> content_support.list_of(creature: 28_739)
-      <> ", 10, 'server_choice', 14838, 3);",
-  )
-  let assert Ok(none) =
-    loot.row(
-      db: content_support.connect(database: plain),
-      tables: fixture_tables.shared(),
-    )
+  let none = plain_row()
   assert string.contains(
     none,
     "Quest items on drop lists: gated items 0 (on 0 lists), ungated items 0 (on 0 lists)",
@@ -240,11 +228,7 @@ insert into creature_drop (list_id, kills, source, item2_id, drops) values ("
 pub fn the_gap_line_says_what_is_true_test() -> Nil {
   use <- owned_test.run(5000)
   use <- unitest.tag("gaps")
-  let about_quest_items =
-    list.filter(creature_drop.gaps(), fn(entry) {
-      string.contains(entry.missing, "quest items")
-    })
-  let assert [entry] = about_quest_items as "one gap line is about quest items"
+  let entry = quest_item_gap()
   assert entry.area == "Loot drops"
   // What is still missing, each named: a start or gate item and an item with no client tie roll
   // for any player (Jim's decision of 2026-12-03), and a quest item's stack is not capped at
@@ -344,20 +328,7 @@ join (values
   )
     as "the line counts each faction's withheld items, the lists they empty and the items not judged; a retired list counts nowhere"
   // A database with no quest-start item on a list withholds none.
-  let plain = database_support.new_database(on: database_support.shared())
-  without_the_xenobreeder(database: plain)
-  content_support.change(
-    database: plain,
-    sql: "insert into creature_drop_list (creature_id, kills, page_url, captured, source) values (28739, 10, 'u', '20170902095552', 'server_choice');
-insert into creature_drop (list_id, kills, source, item2_id, drops) values ("
-      <> content_support.list_of(creature: 28_739)
-      <> ", 10, 'server_choice', 14838, 3);",
-  )
-  let assert Ok(none) =
-    loot.row(
-      db: content_support.connect(database: plain),
-      tables: fixture_tables.shared(),
-    )
+  let none = plain_row()
   assert string.contains(
     none,
     "Quest-start items withheld by faction: Dominion players: list items 0, items 0 (on 0 lists), lists left empty 0; Exile players: list items 0, items 0 (on 0 lists), lists left empty 0; items of a quest for either faction withheld from none: 0; withheld items whose quest also needs the player's state, not judged: 0\n",
@@ -368,11 +339,7 @@ insert into creature_drop (list_id, kills, source, item2_id, drops) values ("
 pub fn the_quest_item_gap_line_states_the_narrowed_gap_test() -> Nil {
   use <- owned_test.run(5000)
   use <- unitest.tag("gaps")
-  let assert [entry] =
-    list.filter(creature_drop.gaps(), fn(entry) {
-      string.contains(entry.missing, "quest items")
-    })
-    as "one gap line is about quest items"
+  let entry = quest_item_gap()
   // The faction of a quest-start item is judged; the rest of what the client's CanAcceptQuest
   // reads about the player is not.
   list.each(
@@ -395,4 +362,34 @@ pub fn the_quest_item_gap_line_states_the_narrowed_gap_test() -> Nil {
     "an activation), and those with no client tie, still drop to any player",
   )
     as "the old line said an activation item drops to any player, which the faction no longer allows"
+}
+
+/// The row measured over a database whose one list holds an item that is no quest item.
+fn plain_row() -> String {
+  let plain = database_support.new_database(on: database_support.shared())
+  without_the_xenobreeder(database: plain)
+  content_support.change(
+    database: plain,
+    sql: "insert into creature_drop_list (creature_id, kills, page_url, captured, source) values (28739, 10, 'u', '20170902095552', 'server_choice');
+insert into creature_drop (list_id, kills, source, item2_id, drops) values ("
+      <> content_support.list_of(creature: 28_739)
+      <> ", 10, 'server_choice', 14838, 3);",
+  )
+  let assert Ok(text) =
+    loot.row(
+      db: content_support.connect(database: plain),
+      tables: fixture_tables.shared(),
+    )
+    as "the row is measured"
+  text
+}
+
+/// The one gap entry about quest items.
+fn quest_item_gap() -> gap.Entry {
+  let assert [entry] =
+    list.filter(creature_drop.gaps(), fn(entry) {
+      string.contains(entry.missing, "quest items")
+    })
+    as "one gap line is about quest items"
+  entry
 }

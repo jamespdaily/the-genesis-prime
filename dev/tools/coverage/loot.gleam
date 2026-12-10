@@ -80,6 +80,7 @@ pub fn row(
   let without_list = list.length(solo) - with_list
   let listed = list.filter(solo, fn(entry) { entry.1.0 })
   let guessed = list.count(listed, fn(entry) { entry.1.1 })
+  let held = held_items(rows: drop_rows)
   "Loot: "
   <> int.to_string(with_list)
   <> " of "
@@ -92,23 +93,26 @@ pub fn row(
   <> ", rank guess "
   <> int.to_string(guessed)
   <> "\n"
-  <> quest_item_line(tables:, rows: drop_rows)
-  <> withheld_line(tables:, rows: drop_rows)
+  <> quest_item_line(tables:, held:)
+  <> withheld_line(tables:, held:)
   <> gaps.render(entries: creature_drop.gaps())
+}
+
+/// The distinct (list, item) pairs the lists hold.
+fn held_items(rows rows: List(creature_drop.Row)) -> List(#(Int, Item2Id)) {
+  list.filter_map(rows, fn(row) {
+    option.to_result(row.item2_id, Nil)
+    |> result.map(fn(item) { #(row.list_id, Item2Id(item)) })
+  })
+  |> list.unique
 }
 
 /// The line that counts the quest items on the lists by class: the distinct items and the
 /// lists that hold at least one.
 fn quest_item_line(
   tables tables: Tables,
-  rows rows: List(creature_drop.Row),
+  held held: List(#(Int, Item2Id)),
 ) -> String {
-  let held =
-    list.filter_map(rows, fn(row) {
-      option.to_result(row.item2_id, Nil)
-      |> result.map(fn(item) { #(row.list_id, Item2Id(item)) })
-    })
-    |> list.unique
   let gated =
     list.filter(held, fn(pair) {
       collect_source.quest_item(tables:, item: pair.1)
@@ -125,21 +129,13 @@ fn quest_item_line(
   <> "\n"
 }
 
-/// The line that counts the quest-start items a drop withholds from each faction: per faction the
-/// distinct (list, item) pairs, the distinct items and the lists that hold one, and the lists
-/// whose every item is withheld; then the items of a quest for either faction on a list, and
-/// the withheld items whose quest also needs the player's state (`quest_start_item.conditions`),
-/// which a drop does not judge.
+/// "Quest-start items withheld by faction: Dominion players: <count>; Exile players: <count>;
+/// items of a quest for either faction withheld from none: N; withheld items whose quest also needs
+/// the player's state, not judged: M".
 fn withheld_line(
   tables tables: Tables,
-  rows rows: List(creature_drop.Row),
+  held held: List(#(Int, Item2Id)),
 ) -> String {
-  let held =
-    list.filter_map(rows, fn(row) {
-      option.to_result(row.item2_id, Nil)
-      |> result.map(fn(item) { #(row.list_id, item) })
-    })
-    |> list.unique
   let withheld_dominion =
     quest_start_item.withheld_from(
       tables:,
@@ -150,52 +146,47 @@ fn withheld_line(
       tables:,
       faction: faction_level.exile_faction,
     )
-  let either = quest_start_item.open_to_either(tables:)
-  let withheld = set.union(withheld_dominion, withheld_exile)
+  let on_a_list =
+    list.map(held, fn(pair) { pair.1.value })
+    |> set.from_list
+  let either =
+    set.intersection(quest_start_item.open_to_either(tables:), on_a_list)
   let not_judged =
-    list.filter(held, fn(pair) {
-      set.contains(withheld, pair.1)
-      && quest_start_item.conditions(tables:, item: Item2Id(pair.1)) != []
+    set.union(withheld_dominion, withheld_exile)
+    |> set.intersection(on_a_list)
+    |> set.filter(fn(item) {
+      quest_start_item.conditions(tables:, item: Item2Id(item)) != []
     })
-    |> list.map(fn(pair) { pair.1 })
-    |> list.unique
-  let on_a_list = fn(items: Set(Int)) {
-    list.filter(held, fn(pair) { set.contains(items, pair.1) })
-  }
   "Quest-start items withheld by faction: Dominion players: "
   <> withheld_count(held:, withheld: withheld_dominion)
   <> "; Exile players: "
   <> withheld_count(held:, withheld: withheld_exile)
   <> "; items of a quest for either faction withheld from none: "
-  <> int.to_string(list.length(distinct_items(on_a_list(either))))
+  <> int.to_string(set.size(either))
   <> "; withheld items whose quest also needs the player's state, not judged: "
-  <> int.to_string(list.length(not_judged))
+  <> int.to_string(set.size(not_judged))
   <> "\n"
 }
 
 /// "list items N, items M (on L lists), lists left empty E" for the items a faction is withheld.
 fn withheld_count(
-  held held: List(#(Int, Int)),
+  held held: List(#(Int, Item2Id)),
   withheld withheld: Set(Int),
 ) -> String {
-  let kept = list.filter(held, fn(pair) { set.contains(withheld, pair.1) })
-  let lists = list.map(kept, fn(pair) { pair.0 }) |> list.unique
+  let kept =
+    list.filter(held, fn(pair) { set.contains(withheld, pair.1.value) })
   let empty =
-    list.count(lists, fn(list_id) {
-      list.all(held, fn(pair) {
-        pair.0 != list_id || set.contains(withheld, pair.1)
-      })
+    list.group(held, fn(pair) { pair.0 })
+    |> dict.filter(fn(_, items) {
+      list.all(items, fn(pair) { set.contains(withheld, pair.1.value) })
     })
+    |> dict.size
   "list items "
   <> int.to_string(list.length(kept))
   <> ", items "
-  <> class_count(list.map(kept, fn(pair) { #(pair.0, Item2Id(pair.1)) }))
+  <> class_count(kept)
   <> ", lists left empty "
   <> int.to_string(empty)
-}
-
-fn distinct_items(held: List(#(Int, Int))) -> List(Int) {
-  list.map(held, fn(pair) { pair.1 }) |> list.unique
 }
 
 /// "N (on M lists)": the distinct items of the class and the distinct lists that hold one.

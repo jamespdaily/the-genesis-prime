@@ -17,6 +17,7 @@ import genesis_prime/data/table/id.{type Item2Id, Quest2Id}
 import genesis_prime/data/table/item2
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/quest2.{type Quest2}
+import genesis_prime/shared/unit/faction_level
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
@@ -102,19 +103,33 @@ pub fn withheld_from(
   tables tables: table_store.Tables,
   faction faction: Int,
 ) -> Set(Int) {
-  table_store.derived(tables:, key: starts_key)
-  |> dict.filter(fn(_, started) {
+  starts_where(tables:, holds: fn(started) {
     !quest.allows_faction(quest: started, faction:)
   })
-  |> dict.keys
-  |> set.from_list
 }
 
-/// The items whose quest is for either faction (questPlayerFactionEnum 2), which a drop gives to any
+/// The items whose quest both the Dominion and the Exile may take, which a drop gives to any
 /// player.
 pub fn open_to_either(tables tables: table_store.Tables) -> Set(Int) {
+  starts_where(tables:, holds: fn(started) {
+    quest.allows_faction(
+      quest: started,
+      faction: faction_level.dominion_faction,
+    )
+    && quest.allows_faction(
+      quest: started,
+      faction: faction_level.exile_faction,
+    )
+  })
+}
+
+/// The items whose quest holds the test.
+fn starts_where(
+  tables tables: table_store.Tables,
+  holds holds: fn(Quest2) -> Bool,
+) -> Set(Int) {
   table_store.derived(tables:, key: starts_key)
-  |> dict.filter(fn(_, started) { started.quest_player_faction_enum == 2 })
+  |> dict.filter(fn(_, started) { holds(started) })
   |> dict.keys
   |> set.from_list
 }
