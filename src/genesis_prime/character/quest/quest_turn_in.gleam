@@ -103,6 +103,9 @@
 //// | the same message while the store works | held, then taken against the new log |
 //// | the server's completion of a quest not Achieved, or one a creature receives or the communicator turns in | a logged refusal |
 //// | the server's completion of a quest with a reward choice | the fixed rewards only, the quest Completed |
+//// | a reward item row names a deprecated item (`item_property.is_deprecated`) | the row is left out, the other rewards arrive and the quest completes; the coverage line counts the rows |
+//// | a choice id names a deprecated item row of the quest, and no other choice row is left | the turn-in completes with the fixed rewards and nothing for the choice |
+//// | a choice id names a deprecated item row of the quest, and another choice row is left | a logged refusal, as for any id not offered |
 //// | the server's completion with no room for a reward item | 0x106 code 27, the quest stays Achieved |
 
 import genesis_prime/character/account_currency.{type AccountCurrencies}
@@ -602,16 +605,29 @@ fn rewarded(
   let #(choices, fixed) = list.partition(rows, is_choice)
   use chosen <- result.try(case choosing {
     FixedRewardsOnly -> Ok(None)
-    Chosen(reward_id:) ->
-      chosen_reward(
-        turning:,
-        reward_id:,
-        choices:,
-        asker:,
-        progress:,
-        item_proficiencies:,
-        tables:,
-      )
+    Chosen(reward_id:) -> {
+      let kept =
+        list.filter(choices, fn(reward) {
+          !is_deprecated_item(tables:, reward:)
+        })
+      // The client's window lists the deprecated rows too, so when no other row is left a row
+      // of the quest is answered with no item; while one is left, a deprecated row is no choice.
+      case
+        kept == [] && list.any(choices, fn(reward) { reward.id == reward_id })
+      {
+        True -> Ok(None)
+        False ->
+          chosen_reward(
+            turning:,
+            reward_id:,
+            choices: kept,
+            asker:,
+            progress:,
+            item_proficiencies:,
+            tables:,
+          )
+      }
+    }
   })
   use <- bool.guard(
     when: list.any(fixed, fn(reward) {
@@ -980,9 +996,20 @@ fn is_credits(reward: Quest2Reward) -> Bool {
   == quest_reward_kind.Money(currency: currency_kind.Credits)
 }
 
-/// Where each item the rewards give goes: the amounts of one Item2 added together, placed
-/// in order of first appearance, each against the items as the one before it left them.
-/// `NoRoom` when an Item2 does not fit.
+/// Whether a reward row is an item row whose item is deprecated, which no turn-in hands over.
+pub fn is_deprecated_item(
+  tables tables: table_store.Tables,
+  reward reward: Quest2Reward,
+) -> Bool {
+  case quest_reward_kind.given_item(quest_reward_kind.of_row(reward)) {
+    Ok(item) -> item_property.is_deprecated(tables:, item:)
+    Error(Nil) -> False
+  }
+}
+
+/// Where each item the rewards give goes, but for the deprecated ones, which are left out: the
+/// amounts of one Item2 added together, placed in order of first appearance, each against the
+/// items as the one before it left them. `NoRoom` when an Item2 does not fit.
 fn place_items(
   turning turning: String,
   given given: List(Quest2Reward),
@@ -991,7 +1018,8 @@ fn place_items(
   unix_ms unix_ms: Int,
 ) -> Result(List(store.Placed), Stop) {
   let wanted =
-    list.fold(given, [], fn(wanted, reward) {
+    list.filter(given, fn(reward) { !is_deprecated_item(tables:, reward:) })
+    |> list.fold([], fn(wanted, reward) {
       case quest_reward_kind.given_item(quest_reward_kind.of_row(reward)) {
         Error(Nil) -> wanted
         Ok(item2_id) ->

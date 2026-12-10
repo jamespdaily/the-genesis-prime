@@ -28,6 +28,10 @@
 ////   Xenobreeder, Creature2 36884, records eight items of weights 83, 12, 23, 4, 1, 1, 1 and 1,
 ////   the Head first. Without the Head the seven keep their weights, a total of 43, and the first
 ////   word of the share that starts at `s` of that total is the ceiling of `s x 2^32 / 43`.
+//// - Item2 12078 is deprecated (`item_property.is_deprecated`) and 14838 is not. A drop never
+////   gives a deprecated item (Jim, 2026-12-10), and the weights of the others stay as recorded;
+////   a list left with only deprecated items is no list, so its kill owes no draw and the next
+////   kill's drop starts.
 //// - A kill is the unit's event, and an event may not ask (`connection/character` `written`):
 ////   the kill owes the drop and the end of the input, `Completing`, starts it, as it starts a
 ////   quest the server completes (`quest_turn_in_test`). The host sends it after each input of
@@ -696,32 +700,33 @@ fn two_lists(first first: Int, first_item first_item: Int) -> DropLists {
 
 pub fn a_dominion_kill_of_the_xenobreeder_never_drops_the_head_at_any_entropy_word_test() -> Nil {
   use <- owned_test.run(20_000)
-  // The seven items that are left, each with the first word of its share of the total of 43.
+  // The six items that are left, each with the first word of its share of the total of 20: the
+  // page's 14516 is a deprecated item (Item2.flags 0x4000), which the load leaves out with the
+  // others' weights kept.
   let left = [
     #(0, 8195),
-    #(12, 14_516),
-    #(35, 50_806),
-    #(39, 50_848),
-    #(40, 50_867),
-    #(41, 50_882),
-    #(42, 51_172),
+    #(12, 50_806),
+    #(16, 50_848),
+    #(17, 50_867),
+    #(18, 50_882),
+    #(19, 51_172),
   ]
   let #(waiting, listed, _) =
     xenobreeder_killed(faction: 166, page: loot.xenobreeder_page)
   let picks = fn(word) { picked_with(waiting:, rules: listed, word:) }
-  // The first word, a middle word and the last word: never the Head, whose share of the whole
-  // page is the first 83 of 126.
+  // The first word, a middle word and the last word: never the Head, whose share of the loaded
+  // page is the first 83 of 103.
   assert picks(0) == Ok(8195)
     as "the first word gives the first item left, not the Head"
-  assert picks(2_147_483_648) == Ok(14_516)
-    as "the middle word is at point 21 of 43, the second item's share"
+  assert picks(2_147_483_648) == Ok(8195)
+    as "the middle word is at point 10 of 20, still the first item's share"
   assert picks(4_294_967_295) == Ok(51_172)
     as "the last word gives the last item"
   // Each edge of the shares of the seven: the last word before it, the item before; the word
   // itself, the item.
   list.each(list.zip(left, list.drop(left, 1)), fn(pair) {
     let #(#(_, before), #(start, item)) = pair
-    let word = loot.first_word_at(point: start, total: 43)
+    let word = loot.first_word_at(point: start, total: 20)
     assert picks(word - 1) == Ok(before)
       as {
         "the word "
@@ -737,9 +742,9 @@ pub fn a_dominion_kill_of_the_xenobreeder_never_drops_the_head_at_any_entropy_wo
         <> int.to_string(item)
       }
   })
-  // The words that gave the Head on the whole page, the first 83 of 126 of them, give an item
-  // of the seven.
-  let head_edge = loot.first_word_at(point: 83, total: 126)
+  // The words that gave the Head on the loaded page, the first 83 of 103 of them, give an item
+  // of the six.
+  let head_edge = loot.first_word_at(point: 83, total: 103)
   list.each([0, 1000, head_edge - 1], fn(word) {
     assert picks(word) != Ok(head)
       as { "the word " <> int.to_string(word) <> " does not give the Head" }
@@ -751,13 +756,13 @@ pub fn an_exile_kill_of_the_xenobreeder_can_drop_the_head_test() -> Nil {
   let #(waiting, listed, _) =
     xenobreeder_killed(faction: 167, page: loot.xenobreeder_page)
   let picks = fn(word) { picked_with(waiting:, rules: listed, word:) }
-  // The whole page of the record, the Head first with 83 of 126.
-  let head_edge = loot.first_word_at(point: 83, total: 126)
+  // The whole loaded page, the Head first with 83 of 103 (the deprecated item 14516's 23 is out).
+  let head_edge = loot.first_word_at(point: 83, total: 103)
   assert picks(0) == Ok(head) as "the first word gives the Head"
   assert picks(head_edge - 1) == Ok(head)
     as "the last word of the Head's share gives the Head"
   assert picks(head_edge) == Ok(8195)
-    as "the first word after the Head's share gives the next item, by the whole page's weights"
+    as "the first word after the Head's share gives the next item, by the loaded page's weights"
   assert picks(4_294_967_295) == Ok(51_172)
   // The faction is what lets it through: the same word on the same page gives a Dominion player
   // another item.
@@ -836,4 +841,89 @@ pub fn the_faction_is_judged_at_entropy_time_from_the_loaded_character_test() ->
     as "the character is an Exile one when the word comes: the Head is let through"
   assert kill_then(166, 166) == Ok(14_838)
   assert kill_then(167, 167) == Ok(head)
+}
+
+/// A deprecated item (Item2 flags 0x4000) of the fixture.
+const stand_in = 12_078
+
+pub fn stand_in_never_drawn_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let #(waiting, listed, _) =
+    killed(
+      faction: driver.player_faction,
+      creature: beast,
+      items: [#(stand_in, 5), #(14_838, 3)],
+      quests: [],
+      held: [],
+    )
+  // The first word falls in the deprecated item's share of the whole record (5 of 8), the middle one at
+  // its edge and the last in the plain item's: every one gives the plain item.
+  list.each(
+    [
+      0,
+      loot.first_word_at(point: 4, total: 8),
+      loot.first_word_at(point: 5, total: 8),
+      2_147_483_648,
+      4_294_967_295,
+    ],
+    fn(word) {
+      assert picked_with(waiting:, rules: listed, word:) == Ok(14_838)
+        as {
+          "the word "
+          <> int.to_string(word)
+          <> " gives the plain item, never the deprecated item"
+        }
+    },
+  )
+}
+
+pub fn only_stand_ins_gives_nothing_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // The first kill's list holds a deprecated item alone; the second kill's list holds an ordinary item.
+  let lists = two_lists(first: xenobreeder, first_item: stand_in)
+  let #(entered, rules) = driver.a_player_with(quests: [])
+  let listed = Rules(..rules, drops: lists)
+  let #(waiting, first) =
+    driver.steps(state: entered.character, rules: listed, messages: [
+      driver.a_kill_of(creature: xenobreeder, from: entered.unit.address),
+      loot.end_of_input(),
+    ])
+  assert first == []
+    as "a list of deprecated items only is no list: nothing is owed"
+  assert waiting.loot_owed == [] && waiting.rolling == None
+  let #(_, second) =
+    driver.steps(state: waiting, rules: listed, messages: [
+      driver.a_kill_of(creature: beast, from: entered.unit.address),
+      loot.end_of_input(),
+    ])
+  assert second == [Draw(count: 4)]
+    as "the next kill's drop starts at once, with no log line"
+}
+
+pub fn stand_in_and_faction_keeps_compose_test() -> Nil {
+  use <- owned_test.run(20_000)
+  // The Head (an Exile quest's item), a deprecated item and a plain item, the Head first.
+  let page = [#(head, 3), #(stand_in, 3), #(14_838, 3)]
+  let #(waiting, listed, _) = xenobreeder_killed(faction: 166, page:)
+  list.each([0, 2_147_483_648, 4_294_967_295], fn(word) {
+    assert picked_with(waiting:, rules: listed, word:) == Ok(14_838)
+      as {
+        "a Dominion player: the word "
+        <> int.to_string(word)
+        <> " skips the Head by faction and the deprecated item by item, and the third stays"
+      }
+  })
+  // An Exile player may have the Head, but not the deprecated item.
+  let #(exile, exile_rules, _) = xenobreeder_killed(faction: 167, page:)
+  list.each([0, 2_147_483_648, 4_294_967_295], fn(word) {
+    assert picked_with(waiting: exile, rules: exile_rules, word:)
+      != Ok(stand_in)
+      as {
+        "an Exile player: the word "
+        <> int.to_string(word)
+        <> " never gives the deprecated item"
+      }
+  })
+  assert picked_with(waiting: exile, rules: exile_rules, word: 0) == Ok(head)
+    as "the Head stays for an Exile player"
 }

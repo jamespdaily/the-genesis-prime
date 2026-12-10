@@ -1125,3 +1125,42 @@ pub fn no_novice_loadout_item_has_a_random_stat_entry_test() -> Nil {
     })
   })
 }
+
+pub fn starting_gear_holds_no_stand_in_test() -> Nil {
+  use <- owned_test.run(120_000)
+  use <- unitest.tag("real_tables")
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.shared()
+  // Only the Novice (PreTutorial, start enum 4) rows of a player's class and faction are
+  // given (`loadout.build`); the other start enums name items nothing hands out.
+  let rows =
+    character_creation.all(tables)
+    |> list.filter(fn(row) {
+      row.character_creation_start_enum == 4 && row.enabled && !row.costume_only
+    })
+  assert rows != [] as "the client's CharacterCreation holds Novice starts"
+  let named = list.flat_map(rows, fn(row) { loadout.items_of(row:) })
+  assert named != [] as "the rows name starting items"
+  let worn =
+    list.flat_map(rows, fn(row) {
+      case
+        loadout.of(
+          tables:,
+          class_id: ClassId(row.class_id),
+          faction_id: row.faction_id,
+        )
+      {
+        Ok(loadout) -> [
+          loadout.weapon,
+          ..list.map(loadout.armor, fn(equipped) { equipped.item })
+        ]
+        Error(Nil) -> []
+      }
+    })
+  assert worn != [] as "the Novice starts have a loadout"
+  let deprecated =
+    list.append(list.map(named, Item2Id), worn)
+    |> list.filter(fn(item) { item_property.is_deprecated(tables:, item:) })
+  assert deprecated == []
+    as "no item a character starts with, named by CharacterCreation or worn by its loadout, is deprecated"
+}

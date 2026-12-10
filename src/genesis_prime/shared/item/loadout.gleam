@@ -111,8 +111,8 @@ type Loadouts {
 /// (`Item2.novice_set`).
 const novice_start = 4
 
-/// The item columns of a CharacterCreation row, in order.
-fn items_of(row row: CharacterCreation) -> List(Int) {
+/// The item columns of a CharacterCreation row, in order, but for the empty ones.
+pub fn items_of(row row: CharacterCreation) -> List(Int) {
   [
     row.item_id0,
     row.item_id01,

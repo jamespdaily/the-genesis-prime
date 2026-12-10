@@ -89,6 +89,7 @@ import support/facts_support
 import support/game_connection_support
 import support/message_support
 import support/quest_support
+import support/vendor_support
 import support/worn_item_support
 import tools/owned_test
 import unit/cast/cast_support
@@ -4544,4 +4545,40 @@ pub fn a_kill_the_character_takes_gives_the_counted_event_the_index_of_the_dead_
     as "a dead unit the picture does not show has no index and counts nothing (marked guess)"
   assert killed_with([#(7, unit_facts.AnotherPlayer)]) == []
     as "a picture entry that is no creature holds no index and counts nothing"
+}
+
+pub fn grant_refuses_stand_in_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Item2 12078 holds flags 0x4000, a deprecated item (`item_property.is_deprecated`): a grant
+  // of it is refused with one system line, and the buy, buy back and drop of one are
+  // `vendor_purchase_test`'s.
+  let #(entered, rules) = driver.a_player_with(quests: [])
+  let rules = Rules(..rules, dev_commands: True)
+  let facts =
+    facts_support.at(
+      picture: vendor_support.picture_with_walker(gap: 1.0),
+      now_ms: 0,
+    )
+  let #(after, outs) =
+    driver.steps(state: entered.character, rules:, messages: [
+      character_message.ItemsGiven(
+        facts:,
+        item2_id: Item2Id(12_078),
+        count: 1,
+        logged_as: "dev command !item 12078 1",
+      ),
+    ])
+  assert driver.written_ids(outs:)
+    == [chat.system_line_frame(text: "").message_id]
+    as "Given: one system line says so"
+  assert !list.any(outs, fn(out) {
+    case out {
+      Ask(..) | character_rule.Draw(..) -> True
+      _ -> False
+    }
+  })
+    as "nothing is asked of the store"
+  assert after.items == entered.character.items as "the bags are as they were"
+  assert !list.any(driver.logs(outs:), fn(log) { log.0 == LogInfo })
+    as "no 'gave' log line is written for a grant that was refused"
 }

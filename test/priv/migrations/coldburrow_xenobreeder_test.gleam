@@ -53,6 +53,9 @@ const xenobreeder = 36_884
 
 const head = 6954
 
+/// The list's one deprecated item, which the loaded list leaves out.
+const canvas_cloth = 14_516
+
 /// The address of the zone-1 page, where the position comes from.
 const position_page = "http://www.jabbithole.com/npcs/coldburrow-xenobreeder-1"
 
@@ -242,14 +245,15 @@ pub fn a_xenobreeder_row_starts_hostile_to_both_factions_with_its_drop_list_load
     == Ok(DropList(
       creature_id: xenobreeder,
       observed_kills: 126,
-      drops: list.map(items, fn(item) { Drop(item2_id: item.0, weight: item.1) }),
-      total_weight: 126,
+      drops: list.filter(items, fn(item) { item.0 != canvas_cloth })
+        |> list.map(fn(item) { Drop(item2_id: item.0, weight: item.1) }),
+      total_weight: 103,
       rank_guess: False,
     ))
-    as "its loaded list holds the 8 items in item order, over the 126 kills"
+    as "its loaded list holds the 7 items in item order but Canvas Cloth, a deprecated item (Item2 flags 0x4000) no drop gives, whose 23 leaves the total at 103, over the 126 kills"
 }
 
-pub fn the_pick_over_the_xenobreeders_list_gives_the_head_up_to_word_2829224488_test() -> Nil {
+pub fn the_pick_over_the_xenobreeders_list_gives_the_head_up_to_word_3460993063_test() -> Nil {
   use <- owned_test.run(60_000)
   let database = database_support.new_database(on: database_support.shared())
   let #(loaded, key) = content_support.load(database:)
@@ -264,10 +268,10 @@ pub fn the_pick_over_the_xenobreeders_list_gives_the_head_up_to_word_2829224488_
     creature_drop.pick(list: weights, entropy: <<word:size(32)>>)
   }
   assert pick(0) == head as "word 0 falls at point 0: the Head"
-  assert pick(2_829_224_488) == head
-    as "word 2829224488 falls at point 82, the Head's last (2829224488 x 126 / 2^32 = 82.99999998, whole part 82)"
-  assert pick(2_829_224_489) == 8195
-    as "word 2829224489 falls at point 83, the first of Small Skeech Fetish"
+  assert pick(3_460_993_063) == head
+    as "word 3460993063 falls at point 82, the Head's last (3460993063 x 103 / 2^32 = 82.99999998, whole part 82; Canvas Cloth, deprecated, is not in the list)"
+  assert pick(3_460_993_064) == 8195
+    as "word 3460993064 falls at point 83, the first of Small Skeech Fetish"
   assert pick(4_294_967_295) == 51_172
-    as "the last word falls at point 125, the last item"
+    as "the last word falls at point 102, the last item"
 }

@@ -62,7 +62,7 @@ pub fn a_spawn_is_a_vendor_exactly_when_its_creature_id_is_in_the_vendors_creatu
         VendorRow(creature_id, 1.0, 1.0)
       }),
       items: list.map(sellers, fn(creature_id) {
-        ItemRow(creature_id, 1, 12_078)
+        ItemRow(creature_id, 1, 12_044)
       }),
       tables:,
     )
