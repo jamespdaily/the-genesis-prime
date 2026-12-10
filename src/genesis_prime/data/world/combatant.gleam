@@ -281,7 +281,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Creatures the client refuses as a target",
-      missing: "a creature whose Creature2 uiFlags have bit 0x4000 never aggroes, strikes or holds a threat entry, but its area pick (`area_pickable`) and its `attackable` are as for any other creature: no client rule removes it from an area hit, and no recording shows a player hit one. A kill-named one of faction 219 (Creature2 26326, 26327, 26630, 58265 and 58281, among them the Skeledroid Scrapper and the Reaper) stays Hostile and Attackable through `friendly_kill_target`, a server choice, so an area spell reaches it though it never fights",
+      missing: "a creature whose Creature2 uiFlags have bit 0x4000 never aggroes, strikes or holds a threat entry, but its area pick (`area_pickable`) and its `attackable` are as for any other creature: no client rule removes it from an area hit, and no recording shows a player hit one. The five kill-named ones with spawns are the Skeledroid Scrappers 26326, 26327 and 26630 (faction 219, kept Hostile and Attackable through `friendly_kill_target`, a server choice) and the Ultraform Reapers 58265 and 58281 (faction 198): an area spell reaches each though none fights",
     ),
     gap.Entry(
       area: "Creatures drawn dead",
