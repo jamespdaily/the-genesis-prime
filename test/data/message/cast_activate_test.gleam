@@ -20,7 +20,6 @@
 //// - `cast.csi_server_flow`, `csi.after_result`, `opcode.0x7fe.csi`: the client never ends the
 ////   cast; the server's go and finish, or 0x7f9 146 and the finish, end it.
 
-import genesis_prime/data/message/cast_activate.{CastActivate}
 import genesis_prime/data/message/cast_result
 import genesis_prime/shared/quest/objective_link
 import genesis_prime/shared/quest/quest_view.{type QuestView}
@@ -30,13 +29,11 @@ import genesis_prime/shared/spell/activate.{
 }
 import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/unit/unit_news.{CastStarted}
-import genesis_prime/unit/cast/cast
 import genesis_prime/unit/cast/press as cast_press
 import genesis_prime/unit/cast/state.{type Effect, type State} as cast_state
 import support/fixture_tables
 import unit/cast/cast_support as support
 
-import connection/intent_support
 import genesis_prime/data/message/crowd_control_state
 import genesis_prime/data/message/interaction_result.{type InteractionResult}
 import genesis_prime/data/message/spell_cast_confirmed
@@ -216,20 +213,14 @@ fn right_click_by(
   target target: Target,
   at ms: Int,
 ) -> Result(#(State, List(Effect)), cast_state.Refusal) {
-  let assert Ok(body) =
-    cast_activate.encode(CastActivate(
-      client_cast_id: clients_cast_id,
-      target_unit_id: unit_id,
-    ))
-    as "the message fits"
-  cast.activate(
-    cast: state,
-    press: intent_support.activation(body:),
+  support.right_click_by(
     caster:,
+    state:,
     activations:,
-    target_of: sees_only(target:),
+    unit_id:,
+    seen: sees_only(target:),
     caster_radius:,
-    now: support.at(ms:),
+    at: ms,
   )
 }
 

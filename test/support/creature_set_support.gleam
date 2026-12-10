@@ -46,6 +46,7 @@ pub fn counted(
     tables:,
     event: objective_event.Killed(
       target: unit,
+      checklist_index: -1,
       difficulty: Creature2DifficultyId(0),
       hostile: False,
     ),

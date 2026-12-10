@@ -369,6 +369,7 @@ fn killed_of_rank(
       unit_race_id: UnitRaceId(0),
       set_id: 0,
     ),
+    checklist_index: -1,
     difficulty: Creature2DifficultyId(difficulty),
     hostile:,
   )

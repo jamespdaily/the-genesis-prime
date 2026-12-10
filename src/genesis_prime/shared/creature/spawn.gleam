@@ -1153,7 +1153,7 @@ fn checklist_indexes(
 }
 
 /// The unit a spawn of the creature at the faction is, for the checklist objectives that count it.
-fn checklist_candidate(
+pub fn checklist_candidate(
   spawn_id spawn_id: SpawnId,
   creature creature: Creature2,
   faction_id faction_id: Int,

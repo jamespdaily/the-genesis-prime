@@ -244,6 +244,7 @@ pub fn every_type_5_and_32_slot_the_planner_plays_is_one_the_server_counts_and_e
           tables:,
           event: objective_event.Killed(
             target: quest_plan_support.unit_of(tables:, creature:),
+            checklist_index: -1,
             difficulty: Creature2DifficultyId(0),
             hostile: False,
           ),

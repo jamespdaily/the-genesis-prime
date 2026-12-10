@@ -164,6 +164,7 @@ fn killed_5006() -> objective_event.Event {
       unit_race_id: UnitRaceId(0),
       set_id: 0,
     ),
+    checklist_index: -1,
     difficulty: Creature2DifficultyId(0),
     hostile: False,
   )

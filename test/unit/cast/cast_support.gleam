@@ -11,6 +11,7 @@
 import bots/game_client
 import connection/intent_support
 import genesis_prime/data/message/cancel_cast.{CancelCast}
+import genesis_prime/data/message/cast_activate.{CastActivate}
 import genesis_prime/data/message/cast_result.{type CastResult}
 import genesis_prime/data/message/client_side_interaction_result.{
   ClientSideInteractionResult,
@@ -44,7 +45,7 @@ import genesis_prime/data/table/id.{
   type Spell4BaseId, type Spell4EffectsId, Creature2Id, Item2Id, ItemDisplayId,
   ItemSlotId, Spell4BaseId, Spell4EffectsId, Spell4Id, UnitProperty2Id,
 }
-import genesis_prime/data/world/spawn_id.{SpawnId}
+import genesis_prime/data/world/spawn_id.{type SpawnId, SpawnId}
 import genesis_prime/data/world/start_place
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{
@@ -999,6 +1000,34 @@ pub fn timer_numbers(timers timers: List(TimerId)) -> List(Int) {
 /// The input time: a monotonic time, the system time 0.
 pub fn at(ms ms: Int) -> Now {
   Now(monotonic_ms: ms, filetime: 0)
+}
+
+/// The right-click (the client's cast activate message, its cast id 9) of the unit `unit_id`
+/// by this caster at the time, when the caster's picture shows the units `seen` gives.
+pub fn right_click_by(
+  caster caster: Caster,
+  state state: State,
+  activations activations: activate.Activations,
+  unit_id unit_id: Int,
+  seen seen: fn(Int) -> activate.Target,
+  caster_radius caster_radius: Float,
+  at ms: Int,
+) -> Result(#(State, List(Effect)), cast_state.Refusal) {
+  let assert Ok(body) =
+    cast_activate.encode(CastActivate(
+      client_cast_id: 9,
+      target_unit_id: unit_id,
+    ))
+    as "the message fits"
+  cast.activate(
+    cast: state,
+    press: intent_support.activation(body:),
+    caster:,
+    activations:,
+    target_of: seen,
+    caster_radius:,
+    now: at(ms:),
+  )
 }
 
 /// What the connection does after each input: the held procs fire for the events the input
@@ -3304,11 +3333,29 @@ pub fn usable_at(
   x x: Float,
   radius radius: Float,
 ) -> activate.Target {
-  activate.Usable(
+  usable_spawn_at(
+    creature_id:,
     spawn_id: SpawnId(1),
+    checklist_index: 0,
+    x:,
+    radius:,
+  )
+}
+
+/// A usable creature as `usable_at` has it, standing at this spawn and holding this bit
+/// (`checklist_index`) of a checklist objective.
+pub fn usable_spawn_at(
+  creature_id creature_id: Int,
+  spawn_id spawn_id: SpawnId,
+  checklist_index checklist_index: Int,
+  x x: Float,
+  radius radius: Float,
+) -> activate.Target {
+  activate.Usable(
+    spawn_id:,
     creature_id:,
     creature: creature_of(creature_id:),
-    checklist_index: 0,
+    checklist_index:,
     link: activate.NoLink,
     body: activate.Body(
       place: place_support.at(

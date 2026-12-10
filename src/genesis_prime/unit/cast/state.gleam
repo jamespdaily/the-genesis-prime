@@ -340,6 +340,9 @@ pub type AdvanceWith {
     unit_id: Int,
     creature_id: Int,
     spawn_id: SpawnId,
+    /// The unit's bit in a checklist objective of the player's quest (`Spawn.checklist_index`),
+    /// read when the press was taken, or -1 for a unit that holds none.
+    checklist_index: Int,
     alive_at_press: Bool,
     by_item: Bool,
   )
@@ -988,6 +991,9 @@ pub type Activating {
     creature_id: Int,
     /// The spawn the unit stands at, which a quest objective remembers a use of it by.
     spawn_id: SpawnId,
+    /// The unit's bit in a checklist objective of the player's quest (`Spawn.checklist_index`),
+    /// read when the press was taken, or -1 for a unit that holds none.
+    checklist_index: Int,
     /// Whether the unit lived at the press. The client cancels the cast only when its
     /// target dies during it (`SetUnitDeathState` 0x14045e740), not when the target was
     /// dead at the press.

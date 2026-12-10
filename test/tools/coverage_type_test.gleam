@@ -19,6 +19,7 @@
 //// - The decoded and missing types, with each reason, are the fact file's records
 ////   (`Spell4Effects.effectType.N`, `Prerequisite.prerequisiteTypeId.N`).
 
+import genesis_prime/character/quest/objective
 import genesis_prime/data/table/class
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/eldan_augmentation
@@ -2492,6 +2493,42 @@ pub fn type_38_is_handled_with_a_gap_that_names_the_rows_it_cannot_count_test() 
     key: gap.fact_key,
   )
     as "the fact the type rests on is a record the fact file holds"
+}
+
+pub fn type_10_is_handled_with_a_gap_that_names_the_rows_it_cannot_count_test() -> Nil {
+  use <- owned_test.run(10_000)
+  use <- unitest.tag("coverage")
+  let declared = coverage_support.engine_named("Quest objectives")
+  assert engine.handles(engine: declared, type_number: 10)
+    as "type 10 is handled: a use or a kill of a unit of the objective's TargetGroup sets the unit's bit"
+  let entries = list.filter(declared.partial, fn(gap) { gap.type_number == 10 })
+  let assert [gap] = entries as "type 10 has one partial entry"
+  assert gap.fact_key == "QuestObjective.type.10"
+  assert string.contains(gap.reason, "does not name the world event")
+    as "the gap says the client names no event, so the use and the kill are a guess"
+  assert string.contains(gap.reason, "rows with data 0")
+    as "the gap names the rows whose progress only the server sets"
+  assert string.contains(gap.reason, "names no TargetGroup row")
+    as "and the rows whose data names no group"
+  assert string.contains(gap.reason, "never reaches its count")
+    as "the gap says an objective whose group holds fewer units than its count never finishes"
+  assert objective.short_group_objectives != []
+    as "the gap names the objectives that hold fewer units than their count"
+  list.each(objective.short_group_objectives, fn(objective_id) {
+    assert string.contains(gap.reason, int.to_string(objective_id))
+      as { "the gap names objective " <> int.to_string(objective_id) }
+  })
+  assert string.contains(gap.reason, "a respawn of that unit sets a second bit")
+    as "and the open question of the one-unit objective 16438: is the spawn data incomplete, or does a respawn set a second bit"
+  assert coverage_support.has_record(
+    facts: coverage_support.fact_file(),
+    key: gap.fact_key,
+  )
+    as "the fact the type rests on is a record the fact file holds"
+  assert !engine.handles(engine: declared, type_number: 13)
+    as "type 13 stays unhandled"
+  assert !engine.handles(engine: declared, type_number: 15)
+    as "type 15 stays unhandled: it needs a cluster id the server sets"
 }
 
 pub fn type_46_is_handled_with_a_gap_that_names_the_threat_list_test() -> Nil {

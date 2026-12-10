@@ -23,14 +23,14 @@
 import genesis_prime/data/table/id.{Spell4Id}
 import genesis_prime/data/table/prerequisite as prerequisite_table
 import genesis_prime/shared/quest/prerequisite.{
-  type Subject, AtLeast, AtMost, Equal, Fails, Greater, Less, NeverRelation,
-  NotEqual, NotRead, Passes, Subject, Vital,
+  AtLeast, AtMost, Equal, Fails, Greater, Less, NeverRelation, NotEqual, NotRead,
+  Passes, Subject, Vital,
 }
 import genesis_prime/shared/spell/lasting
 import gleam/dict
 import gleam/int
 import gleam/list
-import gleam/option.{None, Some}
+import gleam/option.{Some}
 import shared/quest/prerequisite_support
 import tools/owned_test
 
@@ -66,29 +66,6 @@ fn row_43812() -> prerequisite_table.Prerequisite {
   ])
 }
 
-/// A subject under no cast, out of combat, holding no vital, difficulty or stealth,
-/// with no roll.
-fn bare() -> Subject {
-  Subject(
-    under: [],
-    second_unit: None,
-    in_combat: False,
-    vitals: dict.new(),
-    rolls: [],
-    difficulty: None,
-    stealthed: None,
-    resource_slots: None,
-    positions: prerequisite.NotPlaced,
-    factions: None,
-    player: None,
-    quests: None,
-    creature_index: None,
-    seen: prerequisite.WholeUnit,
-    checker: None,
-    first_unit: prerequisite.UnknownUnit,
-  )
-}
-
 fn check(
   row: prerequisite_table.Prerequisite,
   under: List(Int),
@@ -96,7 +73,7 @@ fn check(
   prerequisite_support.check(
     row: row,
     subject: Subject(
-      ..bare(),
+      ..prerequisite.bare_subject(),
       under: list.map(under, fn(spell4_id) {
         lasting.Held(
           spell4_id: Spell4Id(spell4_id),
@@ -286,7 +263,7 @@ pub fn comparisons_read_unsigned_32_bit_numbers_test() -> Nil {
 
 pub fn type_28_passes_in_combat_by_comparison_1_and_out_of_it_by_comparison_2_test() -> Nil {
   use <- owned_test.run(5000)
-  let in_combat = Subject(..bare(), in_combat: True)
+  let in_combat = Subject(..prerequisite.bare_subject(), in_combat: True)
   let comparison = fn(code) {
     prerequisite_support.row(id: 903, flags: 0, conditions: [#(28, code, 0, 0)])
   }
@@ -297,8 +274,14 @@ pub fn type_28_passes_in_combat_by_comparison_1_and_out_of_it_by_comparison_2_te
     == #(Passes, Fails)
     as "Prerequisite.prerequisiteTypeId.28: in combat, comparison 1 passes and 2 fails"
   assert #(
-      prerequisite_support.check(row: comparison(1), subject: bare()),
-      prerequisite_support.check(row: comparison(2), subject: bare()),
+      prerequisite_support.check(
+        row: comparison(1),
+        subject: prerequisite.bare_subject(),
+      ),
+      prerequisite_support.check(
+        row: comparison(2),
+        subject: prerequisite.bare_subject(),
+      ),
     )
     == #(Fails, Passes)
     as "out of combat the reverse"
@@ -323,9 +306,18 @@ pub fn challenge_with_no_record_is_not_in_cooldown_test() -> Nil {
     ])
   }
   assert #(
-      prerequisite_support.check(row: comparison(1), subject: bare()),
-      prerequisite_support.check(row: comparison(2), subject: bare()),
-      prerequisite_support.check(row: comparison(3), subject: bare()),
+      prerequisite_support.check(
+        row: comparison(1),
+        subject: prerequisite.bare_subject(),
+      ),
+      prerequisite_support.check(
+        row: comparison(2),
+        subject: prerequisite.bare_subject(),
+      ),
+      prerequisite_support.check(
+        row: comparison(3),
+        subject: prerequisite.bare_subject(),
+      ),
     )
     == #(Fails, Passes, Fails)
     as "Prerequisite.prerequisiteTypeId.125, 0x14049fac0: a challenge the server has sent no record for is not in cooldown, so comparison 1 fails, 2 passes and any other fails"
@@ -334,7 +326,7 @@ pub fn challenge_with_no_record_is_not_in_cooldown_test() -> Nil {
         #(125, 2, 328, 0),
         #(11, 1, 328, 0),
       ]),
-      subject: bare(),
+      subject: prerequisite.bare_subject(),
     )
     == Passes
     as "Prerequisite 9358 (type 125 comparison 2 on challenge 328, or nested row 328, which has no row and fails) passes through its first condition"
@@ -349,9 +341,18 @@ pub fn challenge_with_no_record_is_not_active_and_not_unlocked_test() -> Nil {
       ])
     }
     #(
-      prerequisite_support.check(row: row(1), subject: bare()),
-      prerequisite_support.check(row: row(2), subject: bare()),
-      prerequisite_support.check(row: row(3), subject: bare()),
+      prerequisite_support.check(
+        row: row(1),
+        subject: prerequisite.bare_subject(),
+      ),
+      prerequisite_support.check(
+        row: row(2),
+        subject: prerequisite.bare_subject(),
+      ),
+      prerequisite_support.check(
+        row: row(3),
+        subject: prerequisite.bare_subject(),
+      ),
     )
   }
   assert comparisons(69) == #(Fails, Passes, Fails)
@@ -363,7 +364,7 @@ pub fn challenge_with_no_record_is_not_active_and_not_unlocked_test() -> Nil {
         #(74, 2, 328, 0),
         #(69, 1, 328, 0),
       ]),
-      subject: bare(),
+      subject: prerequisite.bare_subject(),
     )
     == Passes
     as "Prerequisite 18822 (type 74 comparison 2 on challenge 328, or type 69 comparison 1 on it) passes through its first condition"
@@ -376,7 +377,7 @@ pub fn type_37_compares_its_roll_with_the_value_by_the_comparison_test() -> Nil 
   let rolled = fn(roll) {
     prerequisite_support.check(
       row: chance,
-      subject: Subject(..bare(), rolls: [roll]),
+      subject: Subject(..prerequisite.bare_subject(), rolls: [roll]),
     )
   }
   assert #(rolled(49), rolled(50), rolled(51)) == #(Passes, Passes, Fails)
@@ -406,17 +407,20 @@ pub fn each_type_37_condition_takes_a_roll_of_its_own_in_order_test() -> Nil {
     == 2
   assert prerequisite_support.check(
       row: both,
-      subject: Subject(..bare(), rolls: [10, 95]),
+      subject: Subject(..prerequisite.bare_subject(), rolls: [10, 95]),
     )
     == Passes
     as "Prerequisite.prerequisiteTypeId.37: the client draws each time a condition is tested: 10 is at most 50 and 95 at least 90"
   assert prerequisite_support.check(
       row: both,
-      subject: Subject(..bare(), rolls: [95, 10]),
+      subject: Subject(..prerequisite.bare_subject(), rolls: [95, 10]),
     )
     == Fails
     as "the first roll is the first condition's"
-  assert prerequisite_support.check(row: both, subject: bare())
+  assert prerequisite_support.check(
+      row: both,
+      subject: prerequisite.bare_subject(),
+    )
     == NotRead(prerequisite_type: 37)
     as "no roll given is a roll the server does not have"
 }
@@ -440,7 +444,10 @@ pub fn a_draw_of_4_bytes_makes_a_roll_of_1_plus_the_floor_of_100_times_it_test()
 pub fn type_71_compares_the_vitals_percentage_of_its_maximum_test() -> Nil {
   use <- owned_test.run(5000)
   let held = fn(current, maximum) {
-    Subject(..bare(), vitals: dict.from_list([#(6, Vital(current:, maximum:))]))
+    Subject(
+      ..prerequisite.bare_subject(),
+      vitals: dict.from_list([#(6, Vital(current:, maximum:))]),
+    )
   }
   let comparison = fn(code) {
     prerequisite_support.row(id: 4918, flags: 0, conditions: [
@@ -478,7 +485,10 @@ pub fn type_71_compares_the_vitals_percentage_of_its_maximum_test() -> Nil {
 pub fn a_health_percent_gate_compares_the_units_health_with_its_maximum_test() -> Nil {
   use <- owned_test.run(5000)
   let held = fn(current, maximum) {
-    prerequisite.with_health(subject: bare(), health: Vital(current:, maximum:))
+    prerequisite.with_health(
+      subject: prerequisite.bare_subject(),
+      health: Vital(current:, maximum:),
+    )
   }
   let gate = fn(code) {
     prerequisite_support.row(id: 13_985, flags: 0, conditions: [
@@ -521,7 +531,10 @@ pub fn a_health_percent_gate_compares_the_units_health_with_its_maximum_test() -
         as reason
     },
   )
-  assert prerequisite_support.check(row: gate(6), subject: bare())
+  assert prerequisite_support.check(
+      row: gate(6),
+      subject: prerequisite.bare_subject(),
+    )
     == NotRead(prerequisite_type: 40)
     as "a unit that holds no health is not read"
   assert prerequisite_support.check(
@@ -538,7 +551,7 @@ pub fn type_73_compares_the_current_value_cut_toward_zero_test() -> Nil {
   use <- owned_test.run(5000)
   let held =
     Subject(
-      ..bare(),
+      ..prerequisite.bare_subject(),
       vitals: dict.from_list([#(6, Vital(current: 99.9, maximum: 1000.0))]),
     )
   let comparison = fn(code, value) {
@@ -561,7 +574,7 @@ pub fn type_71_with_something_held_of_a_zero_maximum_is_beyond_every_value_test(
   use <- owned_test.run(5000)
   let held =
     Subject(
-      ..bare(),
+      ..prerequisite.bare_subject(),
       vitals: dict.from_list([#(6, Vital(current: 5.0, maximum: 0.0))]),
     )
   let comparison = fn(code) {
@@ -577,7 +590,7 @@ pub fn type_71_with_something_held_of_a_zero_maximum_is_beyond_every_value_test(
 pub fn type_179_compares_the_units_difficulty_with_the_object_id_not_the_value_test() -> Nil {
   use <- owned_test.run(5000)
   let of_difficulty = fn(difficulty) {
-    Subject(..bare(), difficulty: Some(difficulty))
+    Subject(..prerequisite.bare_subject(), difficulty: Some(difficulty))
   }
   let comparison = fn(code) {
     prerequisite_support.row(id: 30_526, flags: 0, conditions: [
@@ -624,7 +637,7 @@ pub fn type_179_with_no_difficulty_held_is_not_read_test() -> Nil {
       row: prerequisite_support.row(id: 30_526, flags: 0, conditions: [
         #(179, 6, 6, 0),
       ]),
-      subject: bare(),
+      subject: prerequisite.bare_subject(),
     )
     == NotRead(prerequisite_type: 179)
     as "a subject with no unit difficulty, a player's, leaves type 179 to the client"
@@ -636,7 +649,7 @@ pub fn a_vital_the_server_does_not_hold_is_not_read_test() -> Nil {
       row: prerequisite_support.row(id: 1, flags: 0, conditions: [
         #(73, 1, 15, 0),
       ]),
-      subject: bare(),
+      subject: prerequisite.bare_subject(),
     )
     == NotRead(prerequisite_type: 73)
     as "no vital is held, so type 73 cannot read vital 15 (Focus), which no rule of the server holds"
@@ -644,7 +657,7 @@ pub fn a_vital_the_server_does_not_hold_is_not_read_test() -> Nil {
       row: prerequisite_support.row(id: 1, flags: 0, conditions: [
         #(71, 1, 1, 100),
       ]),
-      subject: bare(),
+      subject: prerequisite.bare_subject(),
     )
     == NotRead(prerequisite_type: 71)
     as "type 71 of Health with none held"
@@ -653,7 +666,7 @@ pub fn a_vital_the_server_does_not_hold_is_not_read_test() -> Nil {
         #(73, 1, 15, 0),
         #(28, 2, 0, 0),
       ]),
-      subject: bare(),
+      subject: prerequisite.bare_subject(),
     )
     == Passes
     as "under OR a passing condition decides the row whatever an unread vital would give"

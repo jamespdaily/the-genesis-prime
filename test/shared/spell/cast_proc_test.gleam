@@ -2535,6 +2535,7 @@ pub fn a_casts_role_decides_whether_its_go_raises_a_landing_test() -> Nil {
           spawn_id: SpawnId(1),
           unit_id: 31,
           creature_id: 1,
+          checklist_index: 0,
           alive_at_press: True,
           by_item: False,
           effects: [],
