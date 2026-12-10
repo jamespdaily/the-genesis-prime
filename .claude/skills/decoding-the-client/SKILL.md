@@ -21,7 +21,7 @@ A client fact is decoded once and saved as a record in one fact file, `reference
 
 ## Texts, UI files and call paths
 
-Run these with `~/.genesis-prime/env.sh` read.
+Run these in a shell that has run `. scripts/setup/environment.sh`: env.sh alone does not set `GENESIS_ORACLE_PYTHON`, which the oracle line below uses.
 
 - A text by id, or every text holding some words: `python3.13 -I scripts/client_files.py text <id>...` or `text --search <words>`. Never write a reader of en-US.bin or dump it to search it.
 - The UI folder's files (forms, Lua, art) and en-US.bin: `scripts/client_files.py extract`, then `check` once per session; search the folder it names rather than writing a puller of the archive.

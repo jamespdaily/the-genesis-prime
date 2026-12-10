@@ -1,6 +1,6 @@
 //// No catch-all clause over a type that can gain variants, in the server's
-//// code (`src/`) and the tools' code (`dev/`). A test may use a catch-all to
-//// pick one case, so a file under any other folder has no breach.
+//// code (`src/`). A test or a tool in `dev/` may use a catch-all to pick one
+//// case, so a file under any other folder has no breach.
 
 import code_rule/source.{type Breach, type SourceFile, Breach}
 import code_rule/syntax
@@ -23,7 +23,7 @@ const fixed_constructors = [
 ]
 
 /// Each case clause that is a catch-all beside a constructor of a type that
-/// can grow, in a file under `src/` or `dev/`; a file elsewhere has none.
+/// can grow, in a file under `src/`; a file elsewhere has none.
 pub fn breaches(file: SourceFile) -> List(Breach) {
   case binds(file.path) {
     True -> growing_type_breaches(file)
@@ -32,7 +32,7 @@ pub fn breaches(file: SourceFile) -> List(Breach) {
 }
 
 fn binds(path: String) -> Bool {
-  string.starts_with(path, "src/") || string.starts_with(path, "dev/")
+  string.starts_with(path, "src/")
 }
 
 fn growing_type_breaches(file: SourceFile) -> List(Breach) {

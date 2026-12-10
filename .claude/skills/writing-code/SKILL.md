@@ -14,7 +14,7 @@ description: Sets this project's conventions for code - Gleam first, and Erlang,
 
 Split for shared state and shared types, not for length alone.
 
-- Name and split modules by game domain, not by kind (no `types`, `rules` or `utils`); keep modules out of a folder named for another package. Module names are singular, and all sit under the package's own directory.
+- Name and split modules by game domain, not by kind (no `types`, `rules` or `utils`); keep modules out of a folder named for another package. All modules sit under the package's own directory.
 - A type with rules of its own sits behind a small API, so other modules cannot build an invalid value. A feature with its own state, rules and effects gets its own module, even when one process runs it.
 - Each feature module has its own effect type; a process's effect type wraps its features' effects, and its state holds one field per feature. A shell module sits beside its rule module (the designing-processes skill).
 - Weigh a large module by its real cost: build time after a change, how much agents read, cross-topic bugs, branches editing one file.
@@ -50,12 +50,12 @@ A comment describes the code as it stands, for a person reading it, and reads tr
 
 ## Gleam build
 
-- `./check fast` runs `gleam format --check`, builds with warnings as errors, and runs glinter as configured under `[tools.glinter]` in `gleam.toml`. A rule turned off or a finding suppressed there carries its reason.
+- `./check fast` is the gate before a push (its header lists the parts). A glinter rule turned off or a finding suppressed under `[tools.glinter]` in `gleam.toml` carries its reason.
 - Development tool config goes in `gleam.toml` under `[tools.<name>]`.
 
 ## Gleam types and data
 
-- No catch-all `_` over a type that can gain variants in `src/` and `dev/` (`test/code_rule/catch_all.gleam`); a test may use `_` to pick one case.
+- No catch-all `_` over a type that can gain variants in `src/` (`test/code_rule/catch_all.gleam`); a test or a tool in `dev/` may use `_` to pick one case.
 - Decode every enum once at the edge (packet, row, table load) into a custom type with an `Other(id)` case, bit flags and states included.
 - Make invalid states impossible: fields that belong together sit in one variant. A `Bool` stays for a yes-or-no function, an answer read by its field name, a guard, a table or packet flag passed on, or a codec primitive; it becomes a type naming its states when callers pass a bare `True` or `False` by position.
 - None is `Option`, not 0, -1 or an empty string.
