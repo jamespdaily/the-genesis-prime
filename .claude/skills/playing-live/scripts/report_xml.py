@@ -87,6 +87,16 @@ def convert(text):
     return read_table(root)
 
 
+def convert_equip(text):
+    """The report of a GenesisEquip sweep save (see main_equip), checked as a whole sweep."""
+    raise NotImplementedError("convert_equip")
+
+
+def check_equip(report, started_unix):
+    """Raises ValueError, saying why, unless the sweep report is complete and was saved at or after started_unix."""
+    raise NotImplementedError("check_equip")
+
+
 def check_timeline(report, installed_at):
     """Raises ValueError, saying why, unless the report is a timeline from the install at installed_at."""
     if not isinstance(report, dict) or report.get("bTimeline") is not True:
