@@ -77,7 +77,6 @@ import support/language_file_support
 import support/login_support
 import support/message_support
 import support/place_support
-import support/quest_plan_support
 import support/sitting_trainer_support
 import support/sitting_walk_support
 import support/trainer_support
@@ -2292,6 +2291,7 @@ fn seated_at(
     faction_id:,
     started_ms:,
     routes:,
+    level: 1,
     trainer: option.None,
     report: fn(_event) { Nil },
   )
@@ -2305,6 +2305,7 @@ fn seated_on(
   faction_id faction_id: Int,
   started_ms started_ms: Int,
   routes routes: creature_watch.Routes,
+  level level: Int,
   trainer trainer: option.Option(sitting_bot.TrainerDuty),
   report report: fn(sitting_bot.Event) -> Nil,
 ) -> sitting_bot.Sitting {
@@ -2314,6 +2315,7 @@ fn seated_on(
       character: store.Character(
         ..character_support.character(number: checked_bot_unit_id),
         faction_id:,
+        level:,
       ),
       unit_id: checked_bot_unit_id,
       place: frame_place(),
@@ -3409,10 +3411,12 @@ pub fn a_standing_bot_sends_no_movement_and_a_circling_bot_does_the_same_run_tes
 /// (faction 170, trainer column -1 in the fixture), whom a Dominion player may click.
 const trainer_unit_id = 0x2002
 
-/// The bot seated as a Dominion player on a scripted peer, with the trainer duty over the
-/// fixture's rows, telling each event to `events`.
+/// The bot seated as a Dominion player of this level on a scripted peer, with the trainer duty
+/// over the fixture's rows, telling each event to `events`. The level is the one in the bot's own
+/// 0x0262 of the entry, where the server tells it (0x0938 comes only on a rise).
 fn seated_to_train(
   peer peer: tutorial_bot_support.Peer,
+  level level: Int,
   events events: process.Subject(sitting_bot.Event),
 ) -> sitting_bot.Sitting {
   seated_on(
@@ -3421,6 +3425,7 @@ fn seated_to_train(
     faction_id: faction_level.dominion_faction,
     started_ms: 0,
     routes: no_routes(),
+    level:,
     trainer: option.Some(sitting_bot.TrainerDuty(
       rows: sitting_trainer_support.rows(),
       every_ms: 1000,
@@ -3440,21 +3445,21 @@ fn trainer_line(sitting sitting: sitting_bot.Sitting) -> String {
 
 pub fn a_bot_below_level_10_sends_no_click_and_says_not_seen_test() -> Nil {
   use <- owned_test.run(5000)
-  // The server refuses a trainer window below level 10 (`interaction`'s level gate), so a
-  // bot told level 9 sends nothing and the check says so; told level 10, it clicks.
+  // The server refuses a trainer window below level 10 (`interaction`'s level gate), and tells
+  // a bot its level at entry in its own 0x0262, with no 0x0938 (that comes on a rise): a bot
+  // seated at level 9 sends nothing and the check says so; one seated at level 10 clicks.
+  let trixion_shown = [
+    tutorial_bot_support.created_creature(
+      unit_id: trainer_unit_id,
+      creature_id: trainer_support.trixion,
+    ),
+  ]
   let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
   let events = process.new_subject()
-  let sitting = seated_to_train(peer:, events:)
   let sitting =
     list.fold(
-      [
-        quest_plan_support.level_told(unit: checked_bot_unit_id, level: 9),
-        tutorial_bot_support.created_creature(
-          unit_id: trainer_unit_id,
-          creature_id: trainer_support.trixion,
-        ),
-      ],
-      sitting,
+      trixion_shown,
+      seated_to_train(peer:, events:, level: 9),
       sitting_bot.read,
     )
   let sitting = sitting_bot.trainer_step(sitting:)
@@ -3465,15 +3470,17 @@ pub fn a_bot_below_level_10_sends_no_click_and_says_not_seen_test() -> Nil {
     as "no click is not a pass"
   assert string.contains(line, "level 9")
     as "the line says the level that held the click back"
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
   let sitting =
-    sitting_bot.read(
-      sitting,
-      quest_plan_support.level_told(unit: checked_bot_unit_id, level: 10),
+    list.fold(
+      trixion_shown,
+      seated_to_train(peer:, events:, level: 10),
+      sitting_bot.read,
     )
   let _sitting = sitting_bot.trainer_step(sitting:)
   let assert [Frame(message_id: 0x07EA, ..)] =
     tutorial_bot_support.take_sent(peer:)
-    as "a bot of level 10 sends the click on the trainer"
+    as "a bot seated at level 10 sends the click on the trainer, told its level by no 0x0938"
   Nil
 }
 
@@ -3484,7 +3491,7 @@ pub fn a_bot_told_it_holds_a_hobby_and_one_trade_still_learns_a_second_test() ->
   // second: it clicks, then learns the first the trainer lists that it lacks.
   let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
   let events = process.new_subject()
-  let sitting = seated_to_train(peer:, events:)
+  let sitting = seated_to_train(peer:, events:, level: 10)
   let assert [held, second, ..] =
     sitting_trainer_support.listed_by_every_trainer()
     as "the fixture's trainer lists at least two tradeskills"
@@ -3496,7 +3503,6 @@ pub fn a_bot_told_it_holds_a_hobby_and_one_trade_still_learns_a_second_test() ->
     list.fold(
       list.flatten([
         [
-          quest_plan_support.level_told(unit: checked_bot_unit_id, level: 10),
           tutorial_bot_support.created_creature(
             unit_id: trainer_unit_id,
             creature_id: trainer_support.trixion,
@@ -3524,6 +3530,52 @@ pub fn a_bot_told_it_holds_a_hobby_and_one_trade_still_learns_a_second_test() ->
     as "the check judges a case"
 }
 
+pub fn a_bot_told_it_holds_two_trades_learns_by_a_swap_test() -> Nil {
+  use <- owned_test.run(5000)
+  // At the most the server takes a learn only with a trade to drop
+  // (`tradeskill_book.learn`, `replaced_id` an active taught entry), as the trainer window
+  // sends it: a bot told (0x0856) it holds two trades learns a third and names one it holds.
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  let events = process.new_subject()
+  let sitting = seated_to_train(peer:, events:, level: 10)
+  let assert [first, second, third, ..] =
+    sitting_trainer_support.listed_by_every_trainer()
+    as "the fixture's trainer lists at least three tradeskills"
+  let book = [
+    store.HeldTradeskill(tradeskill_id: first, experience: 0, active: True),
+    store.HeldTradeskill(tradeskill_id: second, experience: 0, active: True),
+  ]
+  let sitting =
+    list.fold(
+      [
+        tutorial_bot_support.created_creature(
+          unit_id: trainer_unit_id,
+          creature_id: trainer_support.trixion,
+        ),
+        ..tradeskill_book.login_list(
+          book:,
+          learned: set.new(),
+          tables: fixture_tables.shared(),
+        )
+      ],
+      sitting,
+      sitting_bot.read,
+    )
+  let sitting = sitting_bot.trainer_step(sitting:)
+  let sitting = sitting_bot.trainer_step(sitting:)
+  let assert [Frame(message_id: 0x07EA, ..), Frame(message_id: 0x0857, body:)] =
+    tutorial_bot_support.take_sent(peer:)
+    as "a bot at the most sends the click, then the learn"
+  let assert Ok(learn) = tradeskill_learn.decode(body)
+  assert learn.learn_id == third
+    as "it learns the first listed tradeskill it lacks"
+  assert learn.replaced_id == first
+    as "and names a trade it holds, which the server takes at the most"
+  assert !string.contains(trainer_line(sitting:), "NOT SEEN")
+    as "the check judges a case"
+  Nil
+}
+
 pub fn the_sitting_bot_records_a_learn_reply_once_not_per_frame_test() -> Nil {
   use <- owned_test.run(5000)
   // The reply to a learn is one 0x0860 for the tradeskill the bot asked for. The server
@@ -3531,11 +3583,10 @@ pub fn the_sitting_bot_records_a_learn_reply_once_not_per_frame_test() -> Nil {
   // answer, and none for a tradeskill it did not ask for.
   let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
   let events = process.new_subject()
-  let sitting = seated_to_train(peer:, events:)
+  let sitting = seated_to_train(peer:, events:, level: 10)
   let sitting =
     list.fold(
       [
-        quest_plan_support.level_told(unit: checked_bot_unit_id, level: 10),
         tutorial_bot_support.created_creature(
           unit_id: trainer_unit_id,
           creature_id: trainer_support.trixion,

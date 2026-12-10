@@ -51,10 +51,7 @@ fn bot_of(faction_id faction_id: Int) -> trainer_checks.State {
     rows: sitting_trainer_support.rows(),
     own_unit_id: bot_unit,
     own_faction_id: faction_id,
-  )
-  |> trainer_checks.took_level(
-    unit_id: bot_unit,
-    level: interaction.trainer_level,
+    level: Some(interaction.trainer_level),
   )
 }
 
@@ -69,7 +66,7 @@ fn learning() -> #(trainer_checks.State, Int) {
   assert unit_id == trainer_support.unit
     && creature_id == trainer_support.trixion
   let state = trainer_checks.sent(state:, step: click, at_ms: click_at_ms)
-  let assert Some(Learn(tradeskill_id:) as learn) =
+  let assert Some(Learn(tradeskill_id:, ..) as learn) =
     trainer_checks.next_step(state:, creatures:)
     as "after the click the bot learns"
   #(trainer_checks.sent(state:, step: learn, at_ms: learn_at_ms), tradeskill_id)
@@ -277,18 +274,20 @@ pub fn a_hobby_and_one_trade_held_still_learns_a_second_test() -> Nil {
     as "a bot holding a hobby and one trade clicks the trainer"
   let state = trainer_checks.sent(state:, step: click, at_ms: click_at_ms)
   assert trainer_checks.next_step(state:, creatures:)
-    == Some(Learn(tradeskill_id: second))
+    == Some(Learn(tradeskill_id: second, replaced_id: 0))
     as "and learns the first listed tradeskill it does not hold"
 }
 
 /// A bot that holds two trades the trainer teaches is at the most the server's learn rule
-/// allows, so the server refuses every learn: the bot sends no click and says NOT SEEN with
-/// that reason, and a bot that holds one trade does not say it.
-pub fn a_bot_at_the_most_tradeskills_says_not_seen_with_that_reason_test() -> Nil {
+/// allows, so a learn with no drop is refused. The trainer window sends a swap there, and the
+/// server takes one (`tradeskill_book.learn` with `replaced_id` an active taught entry), so the
+/// bot clicks, then learns the first tradeskill it lacks and names a trade it holds to drop. A
+/// bot that holds one trade names none.
+pub fn a_bot_at_the_most_tradeskills_learns_by_a_swap_test() -> Nil {
   use <- owned_test.run(5000)
-  let assert [first, second, ..] =
+  let assert [first, second, third, ..] =
     sitting_trainer_support.listed_by_every_trainer()
-    as "a trainer of column -1 lists at least two tradeskills"
+    as "a trainer of column -1 lists at least three tradeskills"
   let creatures = shown([#(trainer_support.unit, trainer_support.trixion)])
   let held = fn(tradeskill_ids) {
     list.map(tradeskill_ids, fn(tradeskill_id) {
@@ -298,20 +297,95 @@ pub fn a_bot_at_the_most_tradeskills_says_not_seen_with_that_reason_test() -> Ni
   let state =
     bot_of(faction_id: dominion)
     |> trainer_checks.took_held(held: held([first, second]))
-  assert trainer_checks.next_step(state:, creatures:) == option.None
-    as "a bot at the most sends no click"
-  let line = trainer_checks.line(state:, creatures:, now_ms: 1_000_000_000)
-  assert string.starts_with(line, "trainer click: NOT SEEN.")
-  assert string.contains(line, "holds the most tradeskills a character may")
-    as "the line says the bot is at the most"
+  let assert Some(Click(..) as click) =
+    trainer_checks.next_step(state:, creatures:)
+    as "a bot at the most clicks the trainer, it is not refused for being there"
+  let state = trainer_checks.sent(state:, step: click, at_ms: click_at_ms)
+  assert trainer_checks.next_step(state:, creatures:)
+    == Some(Learn(tradeskill_id: third, replaced_id: first))
+    as "and learns the first tradeskill it lacks, dropping a trade it holds"
+  let one =
+    bot_of(faction_id: dominion)
+    |> trainer_checks.took_held(held: held([first]))
+  let assert Some(Click(..) as click) =
+    trainer_checks.next_step(state: one, creatures:)
+  let one = trainer_checks.sent(state: one, step: click, at_ms: click_at_ms)
+  assert trainer_checks.next_step(state: one, creatures:)
+    == Some(Learn(tradeskill_id: second, replaced_id: 0))
+    as "a bot below the most names none to drop"
+}
+
+/// A bot that holds every tradeskill the trainer lists has none to learn: it sends no click and
+/// says so.
+pub fn a_bot_that_holds_every_listed_tradeskill_says_not_seen_with_that_reason_test() -> Nil {
+  use <- owned_test.run(5000)
+  let creatures = shown([#(trainer_support.unit, trainer_support.trixion)])
   let state =
     bot_of(faction_id: dominion)
     |> trainer_checks.took_held(
-      held: held(sitting_trainer_support.listed_by_every_trainer()),
+      held: list.map(
+        sitting_trainer_support.listed_by_every_trainer(),
+        fn(tradeskill_id) {
+          store.HeldTradeskill(tradeskill_id:, experience: 0, active: True)
+        },
+      ),
     )
+  assert trainer_checks.next_step(state:, creatures:) == option.None
+    as "a bot that holds what the trainer lists sends no click"
   let line = trainer_checks.line(state:, creatures:, now_ms: 1_000_000_000)
-  assert !string.contains(line, "holds the most")
-    as "a bot that holds what the trainers list is not at the most"
+  assert string.starts_with(line, "trainer click: NOT SEEN.")
+  assert string.contains(line, "holds every tradeskill")
+    as "the line says the bot holds them"
+}
+
+// ---- the level the rule starts from ----
+
+/// The bot's level is told at entry in its own 0x0262, which the rule is given at the start; a
+/// 0x0938 of its own unit changes it on a rise and one of another unit does not.
+pub fn the_level_the_rule_starts_from_gates_the_click_and_a_rise_lifts_it_test() -> Nil {
+  use <- owned_test.run(5000)
+  let creatures = shown([#(trainer_support.unit, trainer_support.trixion)])
+  let bot = fn(level) {
+    trainer_checks.new(
+      rows: sitting_trainer_support.rows(),
+      own_unit_id: bot_unit,
+      own_faction_id: dominion,
+      level:,
+    )
+  }
+  let below = bot(Some(interaction.trainer_level - 1))
+  assert trainer_checks.next_step(state: below, creatures:) == option.None
+    as "a bot told level 9 at entry sends no click"
+  assert string.contains(
+    trainer_checks.line(state: below, creatures:, now_ms: 1_000_000_000),
+    "level 9",
+  )
+    as "and says the level that held it back"
+  let risen =
+    trainer_checks.took_level(
+      state: below,
+      unit_id: bot_unit,
+      level: interaction.trainer_level,
+    )
+  assert option.is_some(trainer_checks.next_step(state: risen, creatures:))
+    as "a rise to level 10 lets it click"
+  let other =
+    trainer_checks.took_level(
+      state: below,
+      unit_id: bot_unit + 1,
+      level: interaction.trainer_level,
+    )
+  assert trainer_checks.next_step(state: other, creatures:) == option.None
+    as "another unit's level is not the bot's"
+  let told = bot(Some(interaction.trainer_level))
+  assert option.is_some(trainer_checks.next_step(state: told, creatures:))
+    as "a bot told level 10 at entry clicks with no 0x0938"
+  let unknown = bot(option.None)
+  assert string.contains(
+    trainer_checks.line(state: unknown, creatures:, now_ms: 1_000_000_000),
+    "level was not told",
+  )
+    as "a bot with no level says so"
 }
 
 /// A trainer the bot was shown and that has since left its picture is not "not clicked yet":

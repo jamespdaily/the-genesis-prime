@@ -82,8 +82,8 @@ pub type Rows {
 pub type Step {
   /// A click (0x07EA, kind 43) on the unit the book holds as this trainer.
   Click(unit_id: Int, creature_id: Int)
-  /// A learn (0x0857) of a tradeskill, no tradeskill to drop.
-  Learn(tradeskill_id: Int)
+  /// A learn (0x0857) of a tradeskill, naming `replaced_id` to drop (0 for none).
+  Learn(tradeskill_id: Int, replaced_id: Int)
 }
 
 /// What the rule has read and sent.
@@ -152,6 +152,7 @@ pub fn new(
   rows rows: Rows,
   own_unit_id own_unit_id: Int,
   own_faction_id own_faction_id: Int,
+  level _level: Option(Int),
 ) -> State {
   let #(hostile, friendly) =
     list.partition(rows.trainers, fn(trainer) {
@@ -239,7 +240,7 @@ pub fn next_step(
       })
       |> result.try(learn_of(state:, trainer: _))
       |> option.from_result
-      |> option.map(Learn)
+      |> option.map(fn(tradeskill_id) { Learn(tradeskill_id:, replaced_id: 0) })
     Nothing ->
       candidate(state:, creatures:)
       |> result.map(fn(found) {
@@ -255,7 +256,7 @@ pub fn sent(state state: State, step step: Step, at_ms at_ms: Int) -> State {
   case step, state.progress {
     Click(creature_id:, ..), Nothing ->
       State(..state, progress: Clicked(creature_id:))
-    Learn(tradeskill_id:), Clicked(creature_id:) ->
+    Learn(tradeskill_id:, ..), Clicked(creature_id:) ->
       State(
         ..state,
         progress: Learned(

@@ -1614,6 +1614,7 @@ pub fn sitting_in(
         rows: duty.rows,
         own_unit_id: player.unit_id,
         own_faction_id: player.tail.faction_id,
+        level: option.None,
       )
     }),
     started_ms:,
@@ -1647,11 +1648,11 @@ fn trainer_stepped(
           )
           TrainerClicked(unit_id:, creature_id:)
         }
-        trainer_checks.Learn(tradeskill_id:) -> {
+        trainer_checks.Learn(tradeskill_id:, replaced_id:) -> {
           let assert Ok(body) =
             tradeskill_learn.encode(TradeskillLearn(
               learn_id: tradeskill_id,
-              replaced_id: 0,
+              replaced_id:,
             ))
             as "0x857 encodes"
           game_client.send_world(
