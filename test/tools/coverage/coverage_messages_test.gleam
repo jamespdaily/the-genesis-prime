@@ -145,10 +145,8 @@ pub fn dropped_ids_are_handled_and_the_missing_replies_are_stated_test() -> Nil 
       [wire.Closed(0, Client)],
     ]),
   )
-  let #(lines, stopped) =
-    wire.load(folder).connections
-    |> list.map(fn(connection) { #(connection.name, connection.recording) })
-    |> unhandled_ranking.ranking
+  let ranking = unhandled_ranking.rank([folder])
+  let #(lines, stopped) = #(ranking.lines, ranking.problems)
   assert stopped == [] as "the recording reads whole"
   let ranked =
     list.map(lines, fn(line) {

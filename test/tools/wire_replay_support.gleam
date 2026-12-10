@@ -441,7 +441,7 @@ pub fn read_committed(rule: String) -> recorded_message.Sent {
 /// of the recording, read by the server's decoders.
 pub fn committed_exchange(rule: String) -> recorded_message.Exchange {
   let #(name, recording) = committed(rule)
-  recorded_message.exchange(name:, recording:)
+  recorded_message.exchange(name:, recording:, decode_server: fn(_) { True })
 }
 
 /// The messages the client sent on the connection of `rule` in the committed

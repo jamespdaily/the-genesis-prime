@@ -96,9 +96,8 @@ fn planted_ranking(folder: String) -> #(List(String), List(String)) {
       support.Closed(2, Client),
     ],
   )
-  support.load(folder).connections
-  |> list.map(fn(connection) { #(connection.name, connection.recording) })
-  |> unhandled_ranking.ranking
+  let ranking = unhandled_ranking.rank([folder])
+  #(ranking.lines, ranking.problems)
 }
 
 /// The words of a ranked line: its count, opcode, group and name.
@@ -118,6 +117,25 @@ pub fn the_ranking_counts_each_unhandled_message_across_the_connections_most_fre
       ["1", "0x082D", "the store: no roadmap system", "no decoder"],
     ]
     as "0x0FFF 3 times, 0x07CC twice (once inside the carrier 0x038C), and 0x0FFE twice, listed by opcode among equals; the ping, the wrapper and the carrier are handled, and the server's write is no message of the client"
+}
+
+pub fn the_counts_of_two_folders_are_added_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use first <- recording_support.in_folder
+  use second <- recording_support.in_folder
+  let #(_, _) = planted_ranking(first)
+  let #(_, _) = planted_ranking(second)
+  let ranking = unhandled_ranking.rank([first, second])
+  assert list.map(ranking.lines, columns)
+    == [
+      ["6", "0x0FFF", "no group", "no decoder"],
+      ["4", "0x07CC", "no group", "no decoder"],
+      ["4", "0x0FFE", "no group", "no decoder"],
+      ["2", "0x082D", "the store: no roadmap system", "no decoder"],
+    ]
+    as "each folder's counts are added to the other's"
+  assert list.length(ranking.problems) == 2
+    as "the cut connection of each folder is named"
 }
 
 pub fn a_connection_whose_bytes_stop_is_named_and_the_messages_before_it_are_counted_test() -> Nil {
@@ -155,11 +173,9 @@ pub fn a_folder_with_no_unhandled_message_ranks_nothing_test() -> Nil {
       support.Closed(0, Client),
     ],
   )
-  let connections =
-    support.load(folder).connections
-    |> list.map(fn(connection) { #(connection.name, connection.recording) })
-  assert unhandled_ranking.ranking(connections) == #([], [])
-    as "a ping is the network layer's"
+  let ranking = unhandled_ranking.rank([folder])
+  assert ranking.lines == [] && ranking.problems == [] && ranking.read
+    as "a ping is the network layer's, and the folder read"
   assert recording_dump.load(folder).1 == [] as "the folder reads whole"
 }
 
@@ -189,10 +205,10 @@ pub fn a_recording_with_no_closing_line_is_counted_and_named_as_unfinished_test(
       ),
     ],
   )
-  let #(connections, unread) = recording_dump.load(folder)
-  assert unread == []
+  assert recording_dump.load(folder).1 == []
     as "a recording still being written reads up to its last whole line"
-  let #(lines, notes) = unhandled_ranking.ranking(connections)
+  let ranking = unhandled_ranking.rank([folder])
+  let #(lines, notes) = #(ranking.lines, ranking.problems)
   assert list.map(lines, columns) == [["2", "0x0FFF", "no group", "no decoder"]]
     as "the messages read before the end are counted"
   let assert [note] = notes as "one connection is unfinished"

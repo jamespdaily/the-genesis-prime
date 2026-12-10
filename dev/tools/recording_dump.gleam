@@ -242,6 +242,94 @@ fn file_name(path: String) -> String {
   }
 }
 
+/// What each folder's recordings made of `summary`, the sentences for what did
+/// not read, and whether any connection read.
+pub type Folders(a) {
+  Folders(folders: List(#(String, a)), problems: List(String), read: Bool)
+}
+
+/// Reads the folders one after another: loads its recordings, reads its
+/// connections (`read_connections`) and keeps only what `summary` makes of
+/// their messages, so a folder's recordings are garbage before the next
+/// folder loads. The sentences name each file that did not read and each
+/// connection whose bytes stopped, and, when no connection of any folder read,
+/// the folders.
+pub fn read_folders(
+  folders: List(String),
+  decode_server decode_server: fn(Int) -> Bool,
+  summary summary: fn(List(List(Opened))) -> a,
+) -> Folders(a) {
+  let read =
+    list.map(folders, fn(folder) {
+      let #(connections, unread) = load(path: folder)
+      let #(opened, stopped) = read_connections(connections, decode_server:)
+      #(
+        #(folder, summary(opened)),
+        list.append(list.map(unread, describe_unread), stopped),
+        connections != [],
+      )
+    })
+  let read_any = list.any(read, fn(folder) { folder.2 })
+  let problems = list.flat_map(read, fn(folder) { folder.1 })
+  Folders(
+    folders: list.map(read, fn(folder) { folder.0 }),
+    problems: case read_any {
+      True -> problems
+      False -> [
+        "no recording read from " <> string.join(folders, ", "),
+        ..problems
+      ]
+    },
+    read: read_any,
+  )
+}
+
+/// The messages of each game or auth connection, both ways and in the order of
+/// its lines (the platform login's bytes are ciphered, so its connections are
+/// left out), a server message decoded only when `decode_server` says so of its
+/// number, and a sentence for each connection whose bytes stopped reading,
+/// then one for each connection that has no closing line yet.
+pub fn read_connections(
+  connections: List(#(String, Recording)),
+  decode_server decode_server: fn(Int) -> Bool,
+) -> #(List(List(Opened)), List(String)) {
+  let exchanges =
+    list.filter_map(connections, fn(connection) {
+      let #(name, recording) = connection
+      case recording.header.rule == sts_connection.rule_name {
+        True -> Error(Nil)
+        False ->
+          Ok(recorded_message.exchange(name:, recording:, decode_server:))
+      }
+    })
+  let stopped =
+    list.filter_map(exchanges, fn(exchange) {
+      case exchange.stopped {
+        Some(recorded_message.NotRead(connection:, line:, problem:)) ->
+          Ok(
+            connection
+            <> " stopped reading at line "
+            <> int.to_string(line)
+            <> ": "
+            <> inspected(problem),
+          )
+        None -> Error(Nil)
+      }
+    })
+  let unfinished =
+    list.filter_map(connections, fn(connection) {
+      let #(name, recording) = connection
+      case recording.closing {
+        None -> Ok(name <> " has no closing line yet")
+        Some(_) -> Error(Nil)
+      }
+    })
+  #(
+    list.map(exchanges, fn(exchange) { exchange.opened }),
+    list.append(stopped, unfinished),
+  )
+}
+
 /// Every message of the connections, in the order of their sequence numbers.
 pub fn entries(
   connections connections: List(#(String, Recording)),
@@ -310,7 +398,10 @@ fn connection_entries(
   let read = case recording.header.rule == sts_connection.rule_name {
     True -> platform_login_entries(name:, recording:, entry:)
     False -> {
-      let exchange = recorded_message.exchange(name:, recording:)
+      let exchange =
+        recorded_message.exchange(name:, recording:, decode_server: fn(_) {
+          True
+        })
       let messages =
         list.map(exchange.opened, fn(opened) {
           let #(message_name, fields) = named(opened:, names:)
@@ -357,6 +448,10 @@ fn named(opened opened: Opened, names names: Names) -> #(String, String) {
     recorded_message.ServerSent(message:) -> #(
       server_message.name(message),
       record_of(message, names),
+    )
+    recorded_message.Undecoded -> #(
+      "undecoded",
+      int.to_string(bit_array.byte_size(opened.body)) <> " bytes",
     )
     recorded_message.WithoutDecoder -> #(
       "unhandled",
