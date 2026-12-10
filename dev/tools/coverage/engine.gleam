@@ -634,7 +634,13 @@ fn messages() -> EngineDeclaration {
     ],
     unread_rows: no_unread_rows,
     unread_starting_rows: no_unread_starting_rows,
-    missing: [],
+    missing: [
+      Missing(
+        type_number: 0x0185,
+        reason: "No rule reads client message 0x0185 (the target the player chose: the unit id, 0 to clear), so it is logged as unhandled. The client's SetPlayerTarget (0x14055b0e0) refuses a unit with uiFlags 0x4000 and a Hostile unit with a stealth level above 1 (0x14039d4a0.faction); the server refuses neither.",
+        fact_key: "opcode.0x185",
+      ),
+    ],
     starting_abilities: None,
   )
 }
