@@ -91,7 +91,7 @@ fn word(verdict verdict: Verdict) -> String {
 
 /// A bot that sent no click judged no case: it says NOT SEEN, with the reason, whether or not
 /// the trainer was shown, and never PASS or FAIL.
-pub fn a_trainer_check_with_no_click_sent_says_not_seen_test() {
+pub fn a_trainer_check_with_no_click_sent_says_not_seen_test() -> Nil {
   let nothing_shown = shown([])
   let state = bot_of(faction_id: dominion)
   assert trainer_checks.verdict(state:, now_ms: 1_000_000_000) == NotSeen
@@ -123,7 +123,7 @@ pub fn a_trainer_check_with_no_click_sent_says_not_seen_test() {
 /// Click, then learn of a tradeskill the trainer lists, then 0x0860 for that tradeskill: the
 /// server held the window, so PASS. Creature2 36167 has the trainer column -1, which lists every
 /// trainable tradeskill (`tradeskill_trainer.listed`), and the rule picks the first.
-pub fn a_click_then_learn_then_a_reply_for_that_spell_passes_test() {
+pub fn a_click_then_learn_then_a_reply_for_that_spell_passes_test() -> Nil {
   let #(state, tradeskill_id) = learning()
   let assert [first, ..] = listed_by_every_trainer()
   assert tradeskill_id == first
@@ -149,7 +149,7 @@ pub fn a_click_then_learn_then_a_reply_for_that_spell_passes_test() {
 /// A learn with no 0x0860 inside the window means the window was not held
 /// (`tradeskill_trainer.admits` answers a learn with no window with nothing): FAIL. The window
 /// is a marked guess of 5 s.
-pub fn a_click_then_learn_with_no_reply_in_the_window_fails_test() {
+pub fn a_click_then_learn_with_no_reply_in_the_window_fails_test() -> Nil {
   let #(state, _) = learning()
   assert trainer_checks.verdict(
       state:,
@@ -184,7 +184,7 @@ pub fn a_click_then_learn_with_no_reply_in_the_window_fails_test() {
 
 /// A 0x0860 for a tradeskill other than the one the learn named is not the learn's reply: it
 /// does not pass the check, inside the window or after it.
-pub fn a_reply_for_another_spell_does_not_pass_the_check_test() {
+pub fn a_reply_for_another_spell_does_not_pass_the_check_test() -> Nil {
   let #(state, tradeskill_id) = learning()
   let assert Ok(other) =
     listed_by_every_trainer()
@@ -210,7 +210,7 @@ pub fn a_reply_for_another_spell_does_not_pass_the_check_test() {
 /// Dominion player), and Molli (71172) has 171, which 685 makes Hostile to a Dominion player.
 /// The server refuses a click on a Hostile creature, and the client sends none, so a bot of
 /// the other faction says NOT SEEN and sends nothing.
-pub fn an_exile_bot_at_a_dominion_trainer_says_not_seen_not_fail_test() {
+pub fn an_exile_bot_at_a_dominion_trainer_says_not_seen_not_fail_test() -> Nil {
   let trainers = [
     #(36_168, 170, True),
     #(36_447, 170, True),

@@ -1667,6 +1667,7 @@ pub fn the_near_arguments_the_soak_script_passes_parse_as_before_test() -> Nil {
       stage: sitting_bot.PrepareOnly,
       faction: option.None,
       level: option.None,
+      trainer: False,
       ports: soak_ports,
     ))
     as "the soak's prepare run"
@@ -1683,6 +1684,7 @@ pub fn the_near_arguments_the_soak_script_passes_parse_as_before_test() -> Nil {
       stage: sitting_bot.SitPrepared,
       faction: option.None,
       level: option.None,
+      trainer: False,
       ports: soak_ports,
     ))
     as "the soak's prepared run"
@@ -1696,6 +1698,7 @@ pub fn the_near_arguments_the_soak_script_passes_parse_as_before_test() -> Nil {
       stage: sitting_bot.PrepareAndSit,
       faction: option.None,
       level: option.None,
+      trainer: False,
       ports: Ports(sts_port: 6600, auth_port: 23_115, game_port: 24_000),
     ))
     as "a bot beside a character follows 2 s behind when no walk is given"
@@ -1887,6 +1890,40 @@ pub fn faction_and_level_arguments_are_read_or_refused_test() -> Nil {
     let #(arguments, expected, reason) = row
     assert faction_and_level_of(arguments) == expected as reason
   })
+}
+
+pub fn the_trainer_flag_is_for_the_full_run_and_nothing_else_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The flag asks for the trainer check in a run that sits: it takes the walk, the faction and
+  // the level, and the preparation, the prepared run and the press, which seat or equip the
+  // bot by another way, are refused with it. The sentences and the combinations are this
+  // tool's own choice.
+  let trainer_of = fn(arguments) {
+    sitting_bot.parse_arguments(arguments)
+    |> result.map(fn(options) { options.trainer })
+  }
+  let place = "--place 1387,1100,1.5,2.5,3.5" |> string.split(" ")
+  let near = ["--near", "Zed Qu"]
+  assert trainer_of(
+      list.append(place, ["--faction", "166", "--level", "10", "--trainer"]),
+    )
+    == Ok(True)
+    as "a bot at a place takes the faction, the level and the flag"
+  assert trainer_of(list.append(near, ["--trainer"])) == Ok(True)
+    as "a bot beside a character takes the flag"
+  assert trainer_of(near) == Ok(False) as "the flag is off unless given"
+  list.each(
+    [
+      ["--prepare"],
+      ["--prepared"],
+      ["--press", "Blast", "--at", "Zed Qu"],
+    ],
+    fn(other) {
+      assert trainer_of(list.flatten([near, ["--trainer"], other]))
+        == Error(sitting_bot.TrainerIsForTheFullRun)
+        as "the flag is refused with a run that is not the full one"
+    },
+  )
 }
 
 pub fn a_place_schedule_has_no_whisper_and_stand_has_no_move_test() -> Nil {

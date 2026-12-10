@@ -88,6 +88,21 @@ pub fn first_sighting(
   dict.get(book.first_shown, creature_id)
 }
 
+/// A unit the book holds as this Creature2 id: the lowest unit id when it holds several,
+/// so the choice does not depend on the order of the dictionary.
+pub fn unit_of(
+  book book: Book,
+  creature_id creature_id: Int,
+) -> Result(Int, Nil) {
+  dict.fold(book.creatures, Error(Nil), fn(found, unit_id, held) {
+    case held == creature_id, found {
+      False, _ -> found
+      True, Ok(lowest) -> Ok(int.min(lowest, unit_id))
+      True, Error(Nil) -> Ok(unit_id)
+    }
+  })
+}
+
 /// The Creature2 id the book holds for the unit.
 pub fn creature_of(book book: Book, unit_id unit_id: Int) -> Result(Int, Nil) {
   dict.get(book.creatures, unit_id)
