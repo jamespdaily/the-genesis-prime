@@ -33,7 +33,7 @@ Test list (with a Design and its review when needed), shape (when processes chan
 - For a change the client sees, trace the client's code from the step's messages to the visible goal; each check on that path is a test.
 - Weigh at least two options; reject one only on a measured cost or a client fact. Take the one that removes the cause for every case shown.
 - Before approving, settle the review's open questions and trace every input the changed process takes.
-- Steps that share no function run at once; parts that share one are one build. At most two builders and two test runs run at once.
+- Steps that share no function run at once; parts that share one are one build. At most three builders and two test runs run at once (Jim, 2026-12-10: the Mac has memory for a third builder; the test runs share one Postgres).
 - A step that builds on an unmerged step stacks on its branch (`gh stack link`, then `gh stack merge`); the base merges main at each builder session's start (no CI runs on a conflict).
 
 ## The shape
