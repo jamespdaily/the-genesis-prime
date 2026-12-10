@@ -2,21 +2,18 @@
 # Brings back what the client's own Lua sees of a login: the player's state and the errors the
 # addons raised, which the client's log file does not record.
 #
-#   report.sh install [--with-broken] [--timeline [minutes]] [--equip-probe [all] | --equip]
+#   report.sh install [--with-broken] [--timeline [minutes] | --equip]
 #                                      writes the GenesisReport addon to the PC's Addons folder, with
 #                                      the names of the addons the PC has installed, and deletes any
 #                                      old report; --with-broken also installs GenesisBroken, an addon
 #                                      that fails on load, for the check that errors come back;
 #                                      --timeline (minutes, a whole number from 1 to 600, 20 when
 #                                      left out) puts the addon in timeline mode, for a fight a
-#                                      person plays by hand; --equip-probe installs GenesisEquip
-#                                      instead of GenesisReport, in probe mode: it times the client's
-#                                      equip questions over the ids 1 to 100, 1 to 1000 and 1 to 10000
-#                                      (the ranges' numbers), or with `all` over 1 to the last id of
-#                                      the client's Item2 table, cold, then warm after a reload;
-#                                      --equip installs GenesisEquip in sweep mode instead: it asks
-#                                      the client's equip question of every id from 1 to the last
-#                                      Item2 id and saves one answer string for the character
+#                                      person plays by hand; --equip installs GenesisEquip in
+#                                      place of GenesisReport: it asks the client's equip question of
+#                                      every id from 1 to the last Item2 id and saves one answer
+#                                      string for the character. --timeline and --equip are exclusive,
+#                                      and --equip takes no --with-broken.
 #   report.sh collect [--by-hand] <folder>
 #                                      copies the report back into <folder> (a name that does not
 #                                      start with --), converts it to <folder>/report.json and
@@ -32,13 +29,9 @@
 #                                      shows as one), in place of the JSON
 #   report.sh collect --equip <folder>
 #                                      copies GenesisEquip's sweep save back into <folder> as the XML and
-#                                      report.json (report_xml.py --equip), refusing, copying nothing,
-#                                      a save that report_xml.py does not accept
-#   report.sh collect --equip-probe <folder>
-#                                      copies GenesisEquip's probe save back into <folder> as the XML and
-#                                      report.json, refusing one that is unfinished (no bReported = true,
-#                                      set after the second pass) or was captured before the client
-#                                      that client.sh recorded started
+#                                      report.json (report_xml.py --equip: the save is finished, made after
+#                                      the client started and by the install now on the PC, and is a sweep
+#                                      of the right shape), refusing, copying nothing, one that is not
 #   report.sh remove                   deletes the addons from the PC
 #
 # Needs GENESIS_PLAY_PC (user@host), read from ~/.genesis-prime/env.sh when it is there. The addon
@@ -69,63 +62,57 @@
 # --by-hand reads GenesisReportInstalledAt back from the addon still installed on the PC and
 # compares it with the report's nInstalledAt, so a report left by an earlier install is refused.
 #
-# Equip add-on: install --equip-probe or --equip puts GenesisEquip (its own folder, with
-# GenesisEquipOptions.lua holding GenesisEquipInstalledAt and the ranges or the last id) in place of
-# GenesisReport. Its save is GenesisEquip_0_Acct.xml, collected by the same steps as the report's:
-# the XML crosses as base64, is converted by report_xml.py to JSON, and is refused unless bReported
-# is true and nReportedAt is not before the client's start (a sweep save is checked whole by
-# report_xml.py --equip). There is no GenesisReport in that session.
+# Equip add-on: install --equip puts GenesisEquip (its own folder, with GenesisEquipOptions.lua holding
+# GenesisEquipInstalledAt and the last id of the sweep) in place of GenesisReport. Its save is
+# GenesisEquip_0_Acct.xml, collected by the same steps as the report's: the XML crosses as base64 and
+# report_xml.py accepts it (--equip) and converts it to JSON. collect --equip reads
+# GenesisEquipInstalledAt back from the addon still installed on the PC, as --by-hand does for the
+# timeline's. There is no GenesisReport in that session.
 set -euo pipefail
 
-usage() { sed -n '5,42p' "$0" >&2; exit 2; }
+usage() { sed -n '5,35p' "$0" >&2; exit 2; }
 
 command=${1:-}
 addons=(GenesisReport)
 timeline_minutes=
-by_hand=no
-equip=
-save_addon=GenesisReport
-sweep=no
+# What the addon does: none (one snapshot), timeline (install --timeline, collect --by-hand) or equip
+# (install --equip, collect --equip). One mode per run.
+mode=none
 case "$command" in
   install)
     shift
+    with_broken=no
     while [ $# -gt 0 ]; do
       case "$1" in
-        --with-broken) addons+=(GenesisBroken) ;;
+        --with-broken) with_broken=yes ;;
         --timeline)
+          [ "$mode" = none ] || usage
+          mode=timeline
           timeline_minutes=20
           if [ $# -gt 1 ] && [[ $2 != --* ]]; then
             { [[ $2 =~ ^[1-9][0-9]{0,2}$ ]] && [ "$2" -le 600 ]; } || usage
             timeline_minutes=$2
             shift
           fi ;;
-        --equip-probe)
-          [ -z "$equip" ] || usage
-          addons=("${addons[@]/GenesisReport/GenesisEquip}")
-          equip=ranges
-          if [ $# -gt 1 ] && [[ $2 != --* ]]; then
-            [ "$2" = all ] || usage
-            equip=all
-            shift
-          fi ;;
         --equip)
-          [ -z "$equip" ] || usage
-          addons=("${addons[@]/GenesisReport/GenesisEquip}")
-          equip=sweep ;;
+          [ "$mode" = none ] || usage
+          mode=equip ;;
         *) usage ;;
       esac
       shift
-    done ;;
+    done
+    if [ "$mode" = equip ]; then
+      [ "$with_broken" = no ] || usage
+      addons=(GenesisEquip)
+    elif [ "$with_broken" = yes ]; then
+      addons+=(GenesisBroken)
+    fi ;;
   collect)
     if [ $# -eq 3 ] && [ "$2" = --by-hand ]; then
-      by_hand=yes
-      set -- collect "$3"
-    elif [ $# -eq 3 ] && [ "$2" = --equip-probe ]; then
-      save_addon=GenesisEquip
+      mode=timeline
       set -- collect "$3"
     elif [ $# -eq 3 ] && [ "$2" = --equip ]; then
-      save_addon=GenesisEquip
-      sweep=yes
+      mode=equip
       set -- collect "$3"
     fi
     [ $# -eq 2 ] || usage
@@ -178,7 +165,21 @@ if (Test-Path $xml) {
     stage=$pc_tmp/stage
     mkdir -p "$stage"
     for addon in "${addons[@]}"; do cp -R "$pc_dir/$addon" "$stage/$addon"; done
-    if [ -z "$equip" ]; then
+    if [ "$mode" = equip ]; then
+      # The sweep ends at the last id of the client's Item2 table: its lookup count (the u64 at offset
+      # 72 of the 96-byte header, tbl_file.gleam) is the last id plus one.
+      table_dir=$(cd "$pc_dir/../../../.." && . scripts/setup/environment.sh && printf %s "${GENESIS_TABLE_DIR:?the client tables are not set up}")
+      last_id=$(python3 -I -c '
+import struct, sys
+header = open(sys.argv[1], "rb").read(96)
+print(struct.unpack_from("<Q", header, 72)[0] - 1)' "$table_dir/Item2.tbl")
+      [[ $last_id =~ ^[1-9][0-9]*$ ]] || { echo "report: Item2.tbl gave the last id '$last_id'" >&2; exit 1; }
+      {
+        echo '-- Written by report.sh install --equip: what GenesisEquip does.'
+        echo "GenesisEquipInstalledAt = $installed_at"
+        echo "GenesisEquipSweepLastId = $last_id"
+      } > "$stage/GenesisEquip/GenesisEquipOptions.lua"
+    else
       {
         echo '-- Written by report.sh install: the addons whose errors GenesisReport sweeps.'
         echo 'GenesisReportAddons ='
@@ -188,32 +189,11 @@ if (Test-Path $xml) {
           printf '\t"%s",\n' "${name//\"/\\\"}"
         done
         echo '}'
-        if [ -n "$timeline_minutes" ]; then
+        if [ "$mode" = timeline ]; then
           echo "GenesisReportTimelineMinutes = $timeline_minutes"
           echo "GenesisReportInstalledAt = $installed_at"
         fi
       } > "$stage/GenesisReport/GenesisReportAddons.lua"
-    else
-      # The ranges end at the last id of the client's Item2 table: its lookup count (the u64 at
-      # offset 72 of the 96-byte header, tbl_file.gleam) is the last id plus one.
-      ranges='{ 1, 100 }, { 1, 1000 }, { 1, 10000 }'
-      if [ "$equip" != ranges ]; then
-        last_id=$(python3 -I -c '
-import struct, sys
-header = open(sys.argv[1], "rb").read(96)
-print(struct.unpack_from("<Q", header, 72)[0] - 1)' "${GENESIS_TABLE_DIR:-${GENESIS_HOME:-$HOME/.genesis-prime}/tables}/Item2.tbl")
-        [[ $last_id =~ ^[1-9][0-9]*$ ]] || { echo "report: Item2.tbl gave the last id '$last_id'" >&2; exit 1; }
-        ranges="{ 1, $last_id }"
-      fi
-      {
-        echo '-- Written by report.sh install --equip-probe or --equip: what GenesisEquip does.'
-        echo "GenesisEquipInstalledAt = $installed_at"
-        if [ "$equip" = sweep ]; then
-          echo "GenesisEquipSweepLastId = $last_id"
-        else
-          echo "GenesisEquipProbeRanges = { $ranges }"
-        fi
-      } > "$stage/GenesisEquip/GenesisEquipOptions.lua"
     fi
 
     # One ssh into the PC's cmd.exe: clears the old addons and the old report (del /S searches the
@@ -223,37 +203,45 @@ print(struct.unpack_from("<Q", header, 72)[0] - 1)' "${GENESIS_TABLE_DIR:-${GENE
     cmd+=" & del /S /Q \"$base\\AddonSaveData\\GenesisReport_*.xml\" \"$base\\AddonSaveData\\GenesisEquip_*.xml\" >NUL 2>&1 & tar -xf - -C \"$base\\Addons\""
     COPYFILE_DISABLE=1 tar -cf - -C "$stage" "${addons[@]}" | ssh "${options[@]}" "$GENESIS_PLAY_PC" "$cmd" \
       || { echo "report: could not copy the addons to the PC; run report.sh remove" >&2; exit 1; }
-    if [ "$equip" = sweep ]; then
+    if [ "$mode" = equip ]; then
       echo "installed ${addons[*]} in $base\\Addons; GenesisEquip sweeps the ids 1 to $last_id (installed at PC Unix time $installed_at)"
-    elif [ -n "$equip" ]; then
-      echo "installed ${addons[*]} in $base\\Addons; GenesisEquip probes the ranges $ranges (installed at PC Unix time $installed_at)"
     else
       echo "installed ${addons[*]} in $base\\Addons; GenesisReport sweeps ${#names[@]} addon names"
     fi
-    if [ -n "$timeline_minutes" ]; then
+    if [ "$mode" = timeline ]; then
       echo "GenesisReport records a timeline of $timeline_minutes minutes (installed at PC Unix time $installed_at)"
     fi ;;
 
   collect)
     folder=$2
-    # --by-hand: the PowerShell also prints the install's time from the addon still on the PC.
+    # What the PC's addon says of its own install, which a save must carry (nInstalledAt), and the
+    # addon whose save this is.
+    save_addon=GenesisReport
     installed_ps=
     missing='the addon writes it when it reloads the interface, about 10 s after the character is in'
-    if [ "$sweep" = yes ]; then
-      missing='the sweep writes it when it reloads the interface, about 10 s after the character is in'
-    elif [ "$save_addon" = GenesisEquip ]; then
-      missing='the probe writes it at each of its two reloads, about 10 s after the character is in and the ranges have run'
-    fi
-    if [ "$by_hand" = yes ]; then
-      installed_ps='$options = Join-Path $base "Addons\GenesisReport\GenesisReportAddons.lua"
+    case "$mode" in
+      timeline)
+        installed_options='GenesisReport\GenesisReportAddons.lua'
+        installed_name=GenesisReportInstalledAt
+        installed_flag=--timeline
+        missing='in timeline mode the client writes it on a reload (/reloadui, or 30 s after a fight ends) and when the world is torn down (camp)' ;;
+      equip)
+        save_addon=GenesisEquip
+        installed_options='GenesisEquip\GenesisEquipOptions.lua'
+        installed_name=GenesisEquipInstalledAt
+        installed_flag=--equip
+        missing='the sweep writes it when it reloads the interface, about 10 s after the character is in' ;;
+    esac
+    if [ "$mode" != none ]; then
+      # The PowerShell also prints the install's time from the addon still on the PC.
+      installed_ps='$options = Join-Path $base "Addons\'"$installed_options"'"
 $installed = $null
-if (Test-Path $options) { $installed = Select-String -Path $options -Pattern "^GenesisReportInstalledAt = (\d+)$" }
-if (-not $installed) { throw "the GenesisReport on the PC has no GenesisReportInstalledAt; install it with --timeline" }
+if (Test-Path $options) { $installed = Select-String -Path $options -Pattern "^'"$installed_name"' = (\d+)$" }
+if (-not $installed) { throw "the '"$installed_options"' on the PC has no '"$installed_name"'; install it with '"$installed_flag"'" }
 $installed.Matches[0].Groups[1].Value'
-      missing='in timeline mode the client writes it on a reload (/reloadui, or 30 s after a fight ends) and when the world is torn down (camp)'
-    else
-      read_state
     fi
+    # The client's start (a file time in UTC), which a timeline's own install time stands in for.
+    [ "$mode" = timeline ] || read_state
     out=$(report_ps '$saved = Join-Path $base "AddonSaveData"
 $found = @()
 if (Test-Path $saved) { $found = @(Get-ChildItem $saved -Recurse -File -Filter "'"$save_addon"'_0_*.xml") }
@@ -265,54 +253,35 @@ $found[0].Name
     name=$(sed -n 1p <<< "$out")
     [[ $name =~ ^${save_addon}_0_[A-Za-z0-9_.-]*\.xml$ ]] || { echo "report: the PC named the report '$name'" >&2; exit 1; }
     xml=$pc_tmp/$name
-    if [ "$by_hand" = yes ]; then
+    if [ "$mode" = none ]; then
+      sed 1d <<< "$out" | base64 --decode > "$xml"
+    else
       pc_installed_at=$(sed -n 2p <<< "$out")
       [[ $pc_installed_at =~ ^[0-9]+$ ]] || { echo "report: the PC gave the install time '$pc_installed_at'" >&2; exit 1; }
       sed 1,2d <<< "$out" | base64 --decode > "$xml"
-    else
-      sed 1d <<< "$out" | base64 --decode > "$xml"
-    fi
-    if [ "$sweep" = yes ]; then
-      # The client's start as Unix seconds: a file time counts 100 ns from 1601-01-01.
-      python3 -I "$pc_dir/report_xml.py" --equip "$xml" "$((started / 10000000 - 11644473600))" > "$pc_tmp/report.json" \
-        || { echo "report: $name is not accepted, so nothing was copied" >&2; exit 1; }
-      mkdir -p "$folder"
-      cp "$xml" "$folder/$name"
-      cp "$pc_tmp/report.json" "$folder/report.json"
-      echo "report: $name accepted ($(wc -c < "$folder/report.json") bytes of JSON)"
-      exit 0
-    fi
-    python3 -I "$pc_dir/report_xml.py" "$xml" > "$pc_tmp/report.json"
-
-    if [ "$by_hand" = yes ]; then
-      python3 -I "$pc_dir/report_xml.py" --timeline "$pc_tmp/report.json" "$pc_installed_at" > "$pc_tmp/timeline.txt" \
-        || { echo "report: $name is not accepted, so nothing was copied" >&2; exit 1; }
-      mkdir -p "$folder"
-      cp "$xml" "$folder/$name"
-      cp "$pc_tmp/report.json" "$folder/report.json"
-      cp "$pc_tmp/timeline.txt" "$folder/timeline.txt"
-      cat "$folder/timeline.txt"
-      exit 0
     fi
 
-    # The client's start as Unix seconds: a file time counts 100 ns from 1601-01-01.
-    started_unix=$((started / 10000000 - 11644473600))
-    read -r reported reported_at < <(python3 -I -c '
-import json, sys
-report = json.load(open(sys.argv[1]))
-print(report.get("bReported") is True, report.get("nReportedAt", 0))' "$pc_tmp/report.json")
-    if [ "$reported" != True ]; then
-      echo "report: $name is unfinished (no bReported = true); the addon saves it when it reloads the interface, about 10 s after the character is in, so nothing was copied" >&2
-      exit 1
-    fi
-    if [ "$reported_at" -lt "$started_unix" ]; then
-      echo "report: $name was captured at Unix time $reported_at, before the client started at $started_unix; it belongs to an earlier session, so nothing was copied" >&2
-      exit 1
-    fi
+    # report_xml.py accepts the save by the rule of its kind (check_saved, and the kind's own checks),
+    # and prints nothing to the folder when it does not.
+    started_unix=$((${started:-0} / 10000000 - 11644473600))
+    refused() { echo "report: $name is not accepted, so nothing was copied" >&2; exit 1; }
+    case "$mode" in
+      equip) python3 -I "$pc_dir/report_xml.py" --equip "$xml" "$started_unix" "$pc_installed_at" > "$pc_tmp/report.json" || refused ;;
+      timeline)
+        python3 -I "$pc_dir/report_xml.py" "$xml" > "$pc_tmp/report.json"
+        python3 -I "$pc_dir/report_xml.py" --timeline "$pc_tmp/report.json" "$pc_installed_at" > "$pc_tmp/timeline.txt" || refused ;;
+      none)
+        python3 -I "$pc_dir/report_xml.py" "$xml" > "$pc_tmp/report.json"
+        python3 -I "$pc_dir/report_xml.py" --accept "$pc_tmp/report.json" "$started_unix" || refused ;;
+    esac
     mkdir -p "$folder"
     cp "$xml" "$folder/$name"
     cp "$pc_tmp/report.json" "$folder/report.json"
-    cat "$folder/report.json" ;;
+    case "$mode" in
+      equip) echo "report: $name accepted ($(wc -c < "$folder/report.json") bytes of JSON)" ;;
+      timeline) cp "$pc_tmp/timeline.txt" "$folder/timeline.txt"; cat "$folder/timeline.txt" ;;
+      none) cat "$folder/report.json" ;;
+    esac ;;
 
   remove)
     out=$(report_ps "Refuse-When-Running

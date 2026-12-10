@@ -1,8 +1,9 @@
 """Converts the XML the client saves for an addon (AddonSaveData\\<addon>_<n>_<level>.xml) to JSON.
 
     python3 -I report_xml.py <file.xml>
+    python3 -I report_xml.py --accept <report.json> <client_started_unix>
     python3 -I report_xml.py --timeline <report.json> <installed_at>
-    python3 -I report_xml.py --equip <file.xml> <client_started_unix>
+    python3 -I report_xml.py --equip <file.xml> <client_started_unix> [<installed_at>]
 
 The first form's JSON goes to standard output. The format is the one SaveAddonObject writes (fact 0x140185f30):
 a <Document> holding one <N> per table entry; K="key" gives a string key and F="n" a number key;
@@ -11,7 +12,11 @@ T is the value's type (t table, n number, s string, b boolean); V is the value (
 <Document/>. A table whose keys are the numbers 1 to n is a JSON list; any other table is a JSON
 object with its keys as text, which an empty table is too.
 
-The second form reads the JSON of a GenesisReport timeline (the addon's timeline mode, written
+The second form accepts the JSON of a GenesisReport report by its flag and its time: bReported is true and
+nReportedAt is not before <client_started_unix> (the start report.sh collect reads from client.pid, as
+Unix seconds), and prints nothing.
+
+The third form reads the JSON of a GenesisReport timeline (the addon's timeline mode, written
 by report.sh install --timeline) and prints one line per entry:
 
     <UTC time> game <seconds> <poll|event[ in|out]> combat <true|false> resource <n>/<max>
@@ -30,17 +35,17 @@ addon installed now, so the report is from this install and not an earlier one, 
 never go back and none is before nInstalledAt or after nReportedAt (the addon's os.time() at its
 save).
 
-The third form reads GenesisEquip's sweep save (report.sh install --equip) and prints it as JSON when it
-is accepted: bSweep and bReported are true, the keys are exactly bSweep, bReported, nReportedAt,
-nInstalledAt, nFirstId, nLastId, strAnswers and tProfile, strAnswers has one character per id from
-nFirstId to nLastId (0 to 3 for 2 * IsEquippable + CanEquip, x for an id the client has no item data
-for), nReportedAt is not before <client_started_unix> (the start report.sh collect reads from
-client.pid), and tProfile holds the name, race, class, faction, level and gender the client gave for
-the logged-in character.
+The fourth form reads GenesisEquip's sweep save (report.sh install --equip) and prints it as JSON when it
+is accepted: bSweep is true, the keys are exactly bSweep, bReported, nReportedAt, nInstalledAt, nFirstId,
+nLastId, strAnswers and tProfile, strAnswers has one character per id from nFirstId to nLastId (0 to 3
+for 2 * IsEquippable + CanEquip, x for an id the client has no item data for), tProfile holds the name,
+race, class, faction, level and gender the client gave for the logged-in character, and the save passes
+the one rule every save passes (check_saved): bReported is true, nReportedAt is not before
+<client_started_unix>, and nInstalledAt is <installed_at> when that is given.
 
-Exits 1, printing nothing to standard output, on a file that is not a saved-addon document, on a
-timeline the second form does not accept and on a sweep the third does not (the reason on standard
-error).
+Exits 1, printing nothing to standard output, on a file that is not a saved-addon document, on a report
+the second form does not accept, on a timeline the third does not and on a sweep the fourth does not (the
+reason on standard error).
 """
 
 import datetime
@@ -102,15 +107,37 @@ EQUIP_PROFILE = {"strName": str, "nRaceId": int, "nClassId": int, "nFactionId": 
 EQUIP_ANSWER_CHARACTERS = "0123x"
 
 
+def check_saved(report, started_unix=None, installed_at=None):
+    """The rule every saved report passes, whichever add-on wrote it: raises ValueError, saying why, unless
+    bReported is true (the add-on sets it just before its reload), nReportedAt is not before started_unix
+    when that is given (the client's start, Unix seconds: the client restores an earlier report and saves it
+    again, so only the report's own time tells a session's from an earlier one's), and nInstalledAt is
+    installed_at when that is given (the install on the PC now, not an earlier one)."""
+    if not isinstance(report, dict) or report.get("bReported") is not True:
+        raise ValueError("the save is unfinished (no bReported = true); the addon saves it when it reloads the interface")
+    if started_unix is not None:
+        reported_at = report.get("nReportedAt")
+        if isinstance(reported_at, bool) or not isinstance(reported_at, (int, float)):
+            raise ValueError("the save has no nReportedAt")
+        if reported_at < started_unix:
+            raise ValueError(
+                f"the save was made at Unix time {reported_at}, before the client started at {started_unix}; "
+                "it belongs to an earlier session"
+            )
+    if installed_at is not None and report.get("nInstalledAt") != installed_at:
+        raise ValueError(
+            f"the save is from the install at Unix time {report.get('nInstalledAt')}, "
+            f"not the one now on the PC ({installed_at}); it belongs to an earlier session"
+        )
+
+
 def convert_equip(text):
-    """The report of a GenesisEquip sweep save, checked as a whole sweep: finished (bReported), exactly
-    the keys the add-on writes, and an answer string of one character per id from nFirstId to nLastId,
-    each 0 to 3 or x. ValueError, saying why, otherwise."""
+    """The report of a GenesisEquip sweep save, checked as a sweep: bSweep, exactly the keys the add-on
+    writes, and an answer string of one character per id from nFirstId to nLastId, each 0 to 3 or x.
+    ValueError, saying why, otherwise."""
     report = convert(text)
     if not isinstance(report, dict) or report.get("bSweep") is not True:
         raise ValueError("not a sweep save (no bSweep = true); install with --equip")
-    if report.get("bReported") is not True:
-        raise ValueError("the sweep is unfinished (no bReported = true)")
     if set(report) != EQUIP_KEYS:
         raise ValueError(f"the sweep save has the keys {sorted(report)}, not {sorted(EQUIP_KEYS)}")
     for key in ("nReportedAt", "nInstalledAt", "nFirstId", "nLastId"):
@@ -133,14 +160,10 @@ def convert_equip(text):
     return report
 
 
-def check_equip(report, started_unix):
-    """Raises ValueError, saying why, unless the sweep report was saved at or after started_unix and
-    holds each fact of the character the client reported (tProfile)."""
-    if report["nReportedAt"] < started_unix:
-        raise ValueError(
-            f"the sweep was saved at Unix time {report['nReportedAt']}, before the client started at {started_unix}; "
-            "it belongs to an earlier session"
-        )
+def check_equip(report, started_unix, installed_at=None):
+    """Raises ValueError, saying why, unless the sweep report passes check_saved and holds each fact of
+    the character the client reported (tProfile)."""
+    check_saved(report, started_unix, installed_at)
     profile = report["tProfile"]
     if not isinstance(profile, dict):
         raise ValueError("tProfile holds no facts")
@@ -154,16 +177,10 @@ def check_timeline(report, installed_at):
     """Raises ValueError, saying why, unless the report is a timeline from the install at installed_at."""
     if not isinstance(report, dict) or report.get("bTimeline") is not True:
         raise ValueError("not a timeline report (no bTimeline = true); install with --timeline")
-    if report.get("bReported") is not True:
-        raise ValueError("the timeline holds no entries (no bReported = true)")
+    check_saved(report, installed_at=installed_at)
     entries = report.get("arTimeline")
     if not isinstance(entries, list) or not entries:
         raise ValueError("the timeline holds no entries")
-    if report.get("nInstalledAt") != installed_at:
-        raise ValueError(
-            f"the timeline is from the install at Unix time {report.get('nInstalledAt')}, "
-            f"not the one now on the PC ({installed_at}); it belongs to an earlier session"
-        )
     reported_at = report.get("nReportedAt")
     if not isinstance(reported_at, (int, float)):
         raise ValueError("the timeline has no nReportedAt")
@@ -227,11 +244,22 @@ def main_timeline(arguments):
     return 0
 
 
+def main_accept(arguments):
+    try:
+        with open(arguments[2], encoding="utf-8") as saved:
+            report = json.load(saved)
+        check_saved(report, int(arguments[3]))
+    except (OSError, ValueError) as error:
+        print(f"report_xml: {arguments[2]}: {error}", file=sys.stderr)
+        return 1
+    return 0
+
+
 def main_equip(arguments):
     try:
         with open(arguments[2], encoding="utf-8") as saved:
             report = convert_equip(saved.read())
-        check_equip(report, int(arguments[3]))
+        check_equip(report, int(arguments[3]), int(arguments[4]) if len(arguments) == 5 else None)
     except (OSError, ValueError, ElementTree.ParseError) as error:
         print(f"report_xml: {arguments[2]}: {error}", file=sys.stderr)
         return 1
@@ -242,12 +270,15 @@ def main_equip(arguments):
 def main(arguments):
     if len(arguments) == 4 and arguments[1] == "--timeline":
         return main_timeline(arguments)
-    if len(arguments) == 4 and arguments[1] == "--equip":
+    if len(arguments) in (4, 5) and arguments[1] == "--equip":
         return main_equip(arguments)
+    if len(arguments) == 4 and arguments[1] == "--accept":
+        return main_accept(arguments)
     if len(arguments) != 2:
         print("usage: python3 -I report_xml.py <file.xml>\n"
+              "       python3 -I report_xml.py --accept <report.json> <client_started_unix>\n"
               "       python3 -I report_xml.py --timeline <report.json> <installed_at>\n"
-              "       python3 -I report_xml.py --equip <file.xml> <client_started_unix>", file=sys.stderr)
+              "       python3 -I report_xml.py --equip <file.xml> <client_started_unix> [<installed_at>]", file=sys.stderr)
         return 2
     try:
         with open(arguments[1], encoding="utf-8") as saved:

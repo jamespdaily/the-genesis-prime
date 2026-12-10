@@ -2519,13 +2519,10 @@ class PartRunTest(unittest.TestCase):
         self.assertFalse([c for c in run.commands if "--tag client_rows" in c], run.commands)
 
     def test_check_discovers_the_playing_live_python_tests(self):
-        # The client-suite part runs the playing-live scripts' tests (report_xml.py, session_character.py),
-        # with and without the client, beside the client scripts' own.
-        for client in (False, True):
-            with self.subTest(client=client):
-                run = part_run_of(("client-suite",), client)
-                self.assertEqual(run.done.returncode, 0, run.output)
-                self.assertIn(PLAYING_LIVE_SUITE_PYTHON, run.commands)
+        # The client-suite part's commands are compared with CLIENT_SUITE_PYTHON (here and in PART_RUNS),
+        # with and without the client, so this line makes the playing-live scripts' tests (report_xml.py,
+        # session_character.py) part of what the check must run.
+        self.assertIn(PLAYING_LIVE_SUITE_PYTHON, CLIENT_SUITE_PYTHON)
 
     def test_the_squirrel_part_run_makes_the_migrated_database_first_and_drops_it(self):
         run = part_run_of(("squirrel",), False)
