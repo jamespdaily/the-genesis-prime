@@ -64,10 +64,11 @@
 ////   the seven pieces of its worn Novice set (`bots/sitting_bot/equip_checks`: chest, legs,
 ////   shoulder, feet, hands, shield, weapon), off to the first empty slot of its bag (0x0182),
 ////   waits for the answer and then moves it back. The report has one line for each piece:
-////   PASS when the 0x0569 for the item came, with the 0x0933 and the 0x093A of the bot's own
-////   unit that the piece needs, in either order, FAIL when one is missing after 5 s, the move
-////   was refused (0x056A) or the server swapped the item (0x0568), and NOT SEEN when no move
-////   was sent. It takes `--near` or `--place`, `--walk`, `--minutes`, `--as`, `--prepared`,
+////   PASS when the 0x0569 for the item came, with the 0x0933 of the bot's own unit that empties
+////   the piece's slot (display 0) after the move off and shows it (a display that is not 0) after
+////   the move back, and the 0x093A that names one of the piece's properties, in either order,
+////   FAIL when one is missing after 5 s, the move was refused (0x056A) or the server swapped
+////   the item (0x0568), and NOT SEEN when no move was sent. It takes `--near` or `--place`, `--walk`, `--minutes`, `--as`, `--prepared`,
 ////   `--faction`, `--level` and `--ports`, and is refused with `--prepare`, `--press`, `--at`
 ////   and `--trainer`.
 ////
@@ -1017,7 +1018,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Sitting bot equip",
-      missing: "only the seven worn Novice pieces are moved, off to the first empty bag slot and back, so the equip of an item from the bag that the client's rule allows or refuses is not judged, and neither is what the client draws for a piece that comes back",
+      missing: "only the seven worn Novice pieces are moved, off to the first empty bag slot and back, so the equip of an item from the bag that the client's rule allows or refuses is not judged, and neither is what the client draws for a piece that comes back: the 0x0933 of a move back is judged only as a display that is not 0 at the piece's slot, not as the piece's own display",
     ),
     gap.Entry(
       area: "Sitting bot replies",

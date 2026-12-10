@@ -16,12 +16,17 @@
 //// - The look follows in 0x0933 {unit, item visuals}, whose slot is the piece's ItemSlot id, and
 ////   the stats in 0x093A {unit, properties}. A move is judged on a 0x093A of the bot's own unit
 ////   that names one of the piece's property ids (any one counts) and, when the piece is drawn,
-////   on a 0x0933 of its slot. The shield is not drawn, so its move says nothing in a 0x0933.
-////   The order of the two is not judged.
+////   on a 0x0933 of its slot: display 0 after a move off, which empties the slot, and a display
+////   that is not 0 after a move back (`opcode.0x933.empty_display`). The shield is not drawn,
+////   so its move says nothing in a 0x0933. The order of the two is not judged.
 //// - A bag index is the lowest set bit of its ItemSlot row's `equippedSlotFlags`; each row's id
 ////   is the 0x0933 slot.
-//// - The property ids are this check's own marked values: the ones a move of the piece is
-////   expected to change, no record or client table gives them.
+//// - The property ids are the ones the server gives a worn Novice piece (`gear.bases`):
+////   `Item2.novice_set` names what each piece gives (the armour Assault Rating, Base Health and
+////   Armor; the weapon Assault and Support Rating; the shield its four shield properties) and
+////   `player.level1_gear_properties` gives the ids 7, 35, 36, 42, 41, 175, 176 and 178. The
+////   client never sums items into a unit, so which of them a move changes is this check's own
+////   marked guess.
 //// - The wait for a reply is `cast_checks.reply_window_ms`, a marked guess of this tooling.
 //// - Gap: only worn Novice pieces are moved; a piece that is not worn is said so, and the
 ////   ability and other bags are not touched.
@@ -129,13 +134,15 @@ pub fn own_unit_id(state state: State) -> Int {
   state.own_unit_id
 }
 
-/// The bag slots that hold an item: those at the start, changed by each move that was answered
-/// by 0x0569, the oldest first.
+/// The bag slots that hold an item: those at the start, changed by each move off that was
+/// answered by 0x0569 or whose answer did not come (a late answer is not read, but the server
+/// may have moved the item, so its slot is not offered to another piece) and by each move back
+/// that was answered by 0x0569, the oldest first.
 fn occupied(state: State) -> Set(Int) {
   list.fold(list.reverse(state.legs), state.bag, fn(held, leg) {
     let Move(from:, to:, ..) = leg.step
-    case leg.answer, to.location == bag_location {
-      Some(Moved), True -> set.insert(held, to.bag_index)
+    case leg.answer, moves_off(leg.step) {
+      Some(Moved), True | None, True -> set.insert(held, to.bag_index)
       Some(Moved), False -> set.delete(held, from.bag_index)
       _, _ -> held
     }
@@ -232,7 +239,8 @@ pub fn sent(state state: State, step step: Step, at_ms at_ms: Int) -> State {
 /// The state after the bot reads a reply at `at_ms`. Every reply belongs to the move in flight,
 /// and only inside its window: a 0x0569 or 0x0568 when it names the item, a 0x056A when the move
 /// is not yet answered (the client does not read the guid it carries), the stats when they name
-/// one of the piece's property ids, the look when it names the slot of the piece.
+/// one of the piece's property ids, the look when it names the slot of the piece with display 0
+/// after a move off and a display that is not 0 after a move back.
 pub fn took(
   state state: State,
   effect effect: EquipEffect,
@@ -276,14 +284,22 @@ pub fn took(
       in_flight(
         state,
         at_ms,
-        fn(leg) {
-          list.any(visuals, fn(visual) {
-            visual.0 == leg.step.piece.item_slot_id
-          })
-        },
+        fn(leg) { list.any(visuals, shows_direction(leg, _)) },
         fn(leg) { Leg(..leg, look: True) },
       )
   }
+}
+
+/// Whether the visual is the look the move should bring: the piece's slot with display 0 after
+/// a move off, and with a display that is not 0 after a move back (`opcode.0x933.empty_display`).
+fn shows_direction(leg: Leg, visual: #(Int, Int)) -> Bool {
+  let #(slot, display) = visual
+  slot == leg.step.piece.item_slot_id && { display == 0 } == moves_off(leg.step)
+}
+
+/// Whether the move is a move off to the bag, not a move back to the worn slot.
+fn moves_off(step: Step) -> Bool {
+  step.to.location == bag_location
 }
 
 fn unanswered(leg: Leg) -> Bool {
@@ -352,7 +368,7 @@ fn outcome_of(state: State, piece: Piece, now_ms: Int) -> Outcome {
 /// What the replies to one move say: the verdict and the reason.
 fn judge(leg: Leg, now_ms: Int) -> #(Verdict, String) {
   let Move(piece:, item_guid:, from:, to:) = leg.step
-  let off = to.location == bag_location
+  let off = moves_off(leg.step)
   let item = "item " <> int.to_string(item_guid)
   let move =
     "the move "
@@ -383,17 +399,19 @@ fn judge(leg: Leg, now_ms: Int) -> #(Verdict, String) {
     Some(Moved) | None ->
       case settled(leg, now_ms) {
         False -> #(NotSeen, "still waiting for the replies to " <> move)
-        True -> judge_replies(leg, piece:, move:)
+        True -> judge_replies(leg, piece:, move:, off:)
       }
   }
 }
 
 /// What the replies to a settled move say: no answer is NOT SEEN, an answer with a missing
-/// 0x093A or a missing 0x0933 of a drawn piece is FAIL.
+/// 0x093A or a missing 0x0933 of a drawn piece (display 0 for a move off, not 0 for a move back)
+/// is FAIL.
 fn judge_replies(
   leg: Leg,
   piece piece: Piece,
   move move: String,
+  off off: Bool,
 ) -> #(Verdict, String) {
   let window = int.to_string(cast_checks.reply_window_ms) <> " ms"
   case leg.answer {
@@ -412,7 +430,11 @@ fn judge_replies(
         True -> []
         False -> [
           "no 0x0933 of the bot's own unit named slot "
-          <> int.to_string(piece.item_slot_id),
+          <> int.to_string(piece.item_slot_id)
+          <> case off {
+            True -> " with display 0"
+            False -> " with a display that is not 0"
+          },
         ]
       }
       case list.append(stats, look) {

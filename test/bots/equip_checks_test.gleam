@@ -5,7 +5,8 @@
 //// follows in 0x0933 (`opcode.0x933`) and its stats in 0x093A (`opcode.0x93a`). The bag index
 //// of each piece is the lowest set bit of its ItemSlot row's `equippedSlotFlags` (the
 //// fixture's ItemSlot table), and the 0x0933 slot is its ItemSlot id. The stat ids a piece
-//// moves are the check's own marked values. The wait for a reply is
+//// moves are those of `Item2.novice_set` and `player.level1_gear_properties` that `gear.bases`
+//// sends; which of them a move changes is the check's own marked guess. The wait for a reply is
 //// `cast_checks.reply_window_ms`, this tooling's marked guess, and the sentences are its own
 //// wording.
 
