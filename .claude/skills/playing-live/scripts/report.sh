@@ -3,13 +3,21 @@
 # addons raised, which the client's log file does not record.
 #
 #   report.sh install [--with-broken] [--timeline [minutes]]
+#   report.sh install --errors-only [--with-broken]
 #                                      writes the GenesisReport addon to the PC's Addons folder, with
 #                                      the names of the addons the PC has installed, and deletes any
 #                                      old report; --with-broken also installs GenesisBroken, an addon
 #                                      that fails on load, for the check that errors come back;
 #                                      --timeline (minutes, a whole number from 1 to 600, 20 when
 #                                      left out) puts the addon in timeline mode, for a fight a
-#                                      person plays by hand
+#                                      person plays by hand;
+#                                      --errors-only installs the GenesisErrors addon instead, for a
+#                                      hand sitting in which the person's client records the addon
+#                                      errors it meets (the addon has no timer beyond one sweep 5 s
+#                                      after load, and never reloads); it clears an older
+#                                      GenesisErrors folder and save, and stays installed for later
+#                                      sittings. install without --errors-only leaves GenesisErrors
+#                                      and its save alone. --errors-only with --timeline is refused
 #   report.sh collect [--by-hand] <folder>
 #                                      copies the report back into <folder> (a name that does not
 #                                      start with --), converts it to <folder>/report.json and
@@ -23,8 +31,20 @@
 #                                      one line per entry and an end line (when saved, the last
 #                                      entry's time, whether the minutes ran out: a save made mid-fight
 #                                      shows as one), in place of the JSON
-#   report.sh remove                   deletes both addons from the PC
+#   report.sh collect --errors <folder>
+#                                      for a GenesisErrors sitting: copies the save back into
+#                                      <folder>, converts it to <folder>/errors.json and prints, with
+#                                      no client.pid needed, one line per error (first..last UTC, how
+#                                      many times, the addon, the text) and an end line (report_xml.py
+#                                      --errors); with no error it prints "no errors met; saved <UTC>".
+#                                      The client writes the save when the person types /reloadui (the
+#                                      one way proven), so with no file it refuses, copying nothing
+#   report.sh remove                   deletes the GenesisReport, GenesisErrors and GenesisBroken addons
+#                                      from the PC
 #
+# GenesisErrors (errors-only) writes GenesisErrors_0_Acct.xml, which collect --errors finds the same way;
+# its nSavedAt says when it was saved, and report_xml.py --errors checks the shape. The client's
+# restore merges earlier entries, so one file spans the reloads of a sitting.
 # Needs GENESIS_PLAY_PC (user@host), read from ~/.genesis-prime/env.sh when it is there. The addon
 # reloads the interface once per entry, so it is installed only for a session and removed after it.
 # install and remove refuse, changing nothing, while any WildStar64 process runs: the client reads
@@ -54,18 +74,21 @@
 # compares it with the report's nInstalledAt, so a report left by an earlier install is refused.
 set -euo pipefail
 
-usage() { sed -n '5,27p' "$0" >&2; exit 2; }
+usage() { awk 'NR >= 5 { print } /^#   report.sh remove/ { getline; print; exit }' "$0" >&2; exit 2; }
 
 command=${1:-}
-addons=(GenesisReport)
+with_broken=no
+errors_only=no
 timeline_minutes=
 by_hand=no
+errors=no
 case "$command" in
   install)
     shift
     while [ $# -gt 0 ]; do
       case "$1" in
-        --with-broken) addons+=(GenesisBroken) ;;
+        --with-broken) with_broken=yes ;;
+        --errors-only) errors_only=yes ;;
         --timeline)
           timeline_minutes=20
           if [ $# -gt 1 ] && [[ $2 != --* ]]; then
@@ -76,8 +99,13 @@ case "$command" in
         *) usage ;;
       esac
       shift
-    done ;;
+    done
+    [ "$errors_only" = no ] || [ -z "$timeline_minutes" ] || usage ;;
   collect)
+    if [ $# -eq 3 ] && [ "$2" = --errors ]; then
+      errors=yes
+      set -- collect "$3"
+    fi
     if [ $# -eq 3 ] && [ "$2" = --by-hand ]; then
       by_hand=yes
       set -- collect "$3"
@@ -89,11 +117,23 @@ case "$command" in
   *) usage ;;
 esac
 
+# The addons this install puts on the PC, the folders it clears first and the saves it deletes.
+if [ "$errors_only" = yes ]; then
+  addons=(GenesisErrors)
+  save_prefix=GenesisErrors
+else
+  addons=(GenesisReport)
+  save_prefix=GenesisReport
+fi
+[ "$with_broken" = no ] || addons+=(GenesisBroken)
+cleared=("${addons[@]}")
+[ "$errors_only" = yes ] || cleared=(GenesisReport GenesisBroken)
+
 tool=report
 . "$(dirname "$0")/pc.sh"
 
-# Every addon folder this script can put on the PC, which install and remove clear first.
-known=(GenesisReport GenesisBroken)
+# Every addon folder this script can put on the PC, which remove clears.
+known=(GenesisReport GenesisErrors GenesisBroken)
 ps_known=$(printf "'%s', " "${known[@]}")
 ps_known=${ps_known%, }
 
@@ -133,8 +173,8 @@ if (Test-Path $xml) {
     mkdir -p "$stage"
     for addon in "${addons[@]}"; do cp -R "$pc_dir/$addon" "$stage/$addon"; done
     {
-      echo '-- Written by report.sh install: the addons whose errors GenesisReport sweeps.'
-      echo 'GenesisReportAddons ='
+      echo "-- Written by report.sh install: the addons whose errors $save_prefix sweeps."
+      echo "${save_prefix}Addons ="
       echo '{'
       for name in "${names[@]}"; do
         name=${name//\\/\\\\}
@@ -145,22 +185,43 @@ if (Test-Path $xml) {
         echo "GenesisReportTimelineMinutes = $timeline_minutes"
         echo "GenesisReportInstalledAt = $installed_at"
       fi
-    } > "$stage/GenesisReport/GenesisReportAddons.lua"
+    } > "$stage/$save_prefix/${save_prefix}Addons.lua"
 
     # One ssh into the PC's cmd.exe: clears the old addons and the old report (del /S searches the
     # account folders), then unpacks the selected addons from the tar on standard input.
     cmd="mkdir \"$base\\Addons\" 2>NUL"
-    for name in "${known[@]}"; do cmd+=" & rmdir /S /Q \"$base\\Addons\\$name\" 2>NUL"; done
-    cmd+=" & del /S /Q \"$base\\AddonSaveData\\GenesisReport_*.xml\" >NUL 2>&1 & tar -xf - -C \"$base\\Addons\""
+    for name in "${cleared[@]}"; do cmd+=" & rmdir /S /Q \"$base\\Addons\\$name\" 2>NUL"; done
+    cmd+=" & del /S /Q \"$base\\AddonSaveData\\${save_prefix}_*.xml\" >NUL 2>&1 & tar -xf - -C \"$base\\Addons\""
     COPYFILE_DISABLE=1 tar -cf - -C "$stage" "${addons[@]}" | ssh "${options[@]}" "$GENESIS_PLAY_PC" "$cmd" \
       || { echo "report: could not copy the addons to the PC; run report.sh remove" >&2; exit 1; }
-    echo "installed ${addons[*]} in $base\\Addons; GenesisReport sweeps ${#names[@]} addon names"
+    echo "installed ${addons[*]} in $base\\Addons; $save_prefix sweeps ${#names[@]} addon names"
     if [ -n "$timeline_minutes" ]; then
       echo "GenesisReport records a timeline of $timeline_minutes minutes (installed at PC Unix time $installed_at)"
     fi ;;
 
   collect)
     folder=$2
+    if [ "$errors" = yes ]; then
+      out=$(report_ps '$saved = Join-Path $base "AddonSaveData"
+$found = @()
+if (Test-Path $saved) { $found = @(Get-ChildItem $saved -Recurse -File -Filter "GenesisErrors_0_*.xml") }
+if ($found.Count -eq 0) { throw "there is no GenesisErrors_0_*.xml under $saved; the client writes it when the person types /reloadui (the one way proven) or the world is torn down, and an addon that was never installed or a client that ended without saving leaves none" }
+if ($found.Count -gt 1) { throw ("more than one errors save: " + ($found.FullName -join ", ")) }
+$found[0].Name
+[Convert]::ToBase64String([IO.File]::ReadAllBytes($found[0].FullName))')
+      name=$(sed -n 1p <<< "$out")
+      [[ $name =~ ^GenesisErrors_0_[A-Za-z0-9_.-]*\.xml$ ]] || { echo "report: the PC named the errors save '$name'" >&2; exit 1; }
+      sed 1d <<< "$out" | base64 --decode > "$pc_tmp/$name"
+      python3 -I "$pc_dir/report_xml.py" "$pc_tmp/$name" > "$pc_tmp/errors.json"
+      python3 -I "$pc_dir/report_xml.py" --errors "$pc_tmp/errors.json" > "$pc_tmp/errors.txt" \
+        || { echo "report: $name is not accepted, so nothing was copied" >&2; exit 1; }
+      mkdir -p "$folder"
+      cp "$pc_tmp/$name" "$folder/$name"
+      cp "$pc_tmp/errors.json" "$folder/errors.json"
+      cp "$pc_tmp/errors.txt" "$folder/errors.txt"
+      cat "$folder/errors.txt"
+      exit 0
+    fi
     # --by-hand: the PowerShell also prints the install's time from the addon still on the PC.
     installed_ps=
     missing='the addon writes it when it reloads the interface, about 10 s after the character is in'
@@ -234,5 +295,5 @@ foreach (\$name in $ps_known) {
     \"removed \$path\"
   }
 }")
-    if [ -z "$out" ]; then echo "no GenesisReport or GenesisBroken addon on the PC; nothing was changed"; else echo "$out"; fi ;;
+    if [ -z "$out" ]; then echo "no GenesisReport, GenesisErrors or GenesisBroken addon on the PC; nothing was changed"; else echo "$out"; fi ;;
 esac

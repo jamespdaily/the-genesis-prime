@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Addon Name="GenesisErrors" Author="genesis-prime" Version="1" APIVersion="16">
+  <Script Name="GenesisErrorsAddons.lua"/>
+  <Script Name="GenesisErrors.lua"/>
+</Addon>
