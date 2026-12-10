@@ -700,32 +700,33 @@ fn two_lists(first first: Int, first_item first_item: Int) -> DropLists {
 
 pub fn a_dominion_kill_of_the_xenobreeder_never_drops_the_head_at_any_entropy_word_test() -> Nil {
   use <- owned_test.run(20_000)
-  // The seven items that are left, each with the first word of its share of the total of 43.
+  // The six items that are left, each with the first word of its share of the total of 20: the
+  // page's 14516 is a stand-in (Item2.flags 0x4000), which the load leaves out with the
+  // others' weights kept.
   let left = [
     #(0, 8195),
-    #(12, 14_516),
-    #(35, 50_806),
-    #(39, 50_848),
-    #(40, 50_867),
-    #(41, 50_882),
-    #(42, 51_172),
+    #(12, 50_806),
+    #(16, 50_848),
+    #(17, 50_867),
+    #(18, 50_882),
+    #(19, 51_172),
   ]
   let #(waiting, listed, _) =
     xenobreeder_killed(faction: 166, page: loot.xenobreeder_page)
   let picks = fn(word) { picked_with(waiting:, rules: listed, word:) }
-  // The first word, a middle word and the last word: never the Head, whose share of the whole
-  // page is the first 83 of 126.
+  // The first word, a middle word and the last word: never the Head, whose share of the loaded
+  // page is the first 83 of 103.
   assert picks(0) == Ok(8195)
     as "the first word gives the first item left, not the Head"
-  assert picks(2_147_483_648) == Ok(14_516)
-    as "the middle word is at point 21 of 43, the second item's share"
+  assert picks(2_147_483_648) == Ok(8195)
+    as "the middle word is at point 10 of 20, still the first item's share"
   assert picks(4_294_967_295) == Ok(51_172)
     as "the last word gives the last item"
   // Each edge of the shares of the seven: the last word before it, the item before; the word
   // itself, the item.
   list.each(list.zip(left, list.drop(left, 1)), fn(pair) {
     let #(#(_, before), #(start, item)) = pair
-    let word = loot.first_word_at(point: start, total: 43)
+    let word = loot.first_word_at(point: start, total: 20)
     assert picks(word - 1) == Ok(before)
       as {
         "the word "
@@ -741,9 +742,9 @@ pub fn a_dominion_kill_of_the_xenobreeder_never_drops_the_head_at_any_entropy_wo
         <> int.to_string(item)
       }
   })
-  // The words that gave the Head on the whole page, the first 83 of 126 of them, give an item
-  // of the seven.
-  let head_edge = loot.first_word_at(point: 83, total: 126)
+  // The words that gave the Head on the loaded page, the first 83 of 103 of them, give an item
+  // of the six.
+  let head_edge = loot.first_word_at(point: 83, total: 103)
   list.each([0, 1000, head_edge - 1], fn(word) {
     assert picks(word) != Ok(head)
       as { "the word " <> int.to_string(word) <> " does not give the Head" }
@@ -755,13 +756,13 @@ pub fn an_exile_kill_of_the_xenobreeder_can_drop_the_head_test() -> Nil {
   let #(waiting, listed, _) =
     xenobreeder_killed(faction: 167, page: loot.xenobreeder_page)
   let picks = fn(word) { picked_with(waiting:, rules: listed, word:) }
-  // The whole page of the record, the Head first with 83 of 126.
-  let head_edge = loot.first_word_at(point: 83, total: 126)
+  // The whole loaded page, the Head first with 83 of 103 (the stand-in 14516's 23 is out).
+  let head_edge = loot.first_word_at(point: 83, total: 103)
   assert picks(0) == Ok(head) as "the first word gives the Head"
   assert picks(head_edge - 1) == Ok(head)
     as "the last word of the Head's share gives the Head"
   assert picks(head_edge) == Ok(8195)
-    as "the first word after the Head's share gives the next item, by the whole page's weights"
+    as "the first word after the Head's share gives the next item, by the loaded page's weights"
   assert picks(4_294_967_295) == Ok(51_172)
   // The faction is what lets it through: the same word on the same page gives a Dominion player
   // another item.

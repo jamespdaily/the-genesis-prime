@@ -9,6 +9,8 @@
 //// - The Coldburrow Xenobreeder (Creature2 36884) page records eight items of weights 83, 12,
 ////   23, 4, 1, 1, 1 and 1, the first Xenobreeder's Head (Item2 6954), which starts quest 3783
 ////   (Item2 `quest2IdActivation`), an Exile quest (Quest2 `questPlayerFactionEnum` 0).
+//// - The Xenobreeder page's Item2 14516 holds flags 0x4000, so the load leaves it out and the
+////   list's weights are 83, 12, 4, 1, 1, 1 and 1 (total 103).
 //// - Issue 2101: Item2 12078 holds flags 0x4000 (a stand-in, the client's "deprecated" item,
 ////   `Item:IsDeprecated` 0x14041ca70) and 14838 and 20791 do not; a keep that refuses a stand-in
 ////   leaves the others with the recorded weights, as the faction keep does.
@@ -55,8 +57,8 @@ pub fn the_load_check_names_the_list_that_fails_test() -> Nil {
   let assert Ok(lists) =
     creature_drop.select(
       rows: [
-        item_row(creature: 28_739, list: 7, item: 12_078, drops: 5),
-        item_row(creature: 28_739, list: 7, item: 14_838, drops: 3),
+        item_row(creature: 28_739, list: 7, item: 14_838, drops: 5),
+        item_row(creature: 28_739, list: 7, item: 20_791, drops: 3),
       ],
       tables:,
     )
@@ -65,7 +67,7 @@ pub fn the_load_check_names_the_list_that_fails_test() -> Nil {
     == Ok(DropList(
       creature_id: 28_739,
       observed_kills: 20,
-      drops: [Drop(12_078, 5), Drop(14_838, 3)],
+      drops: [Drop(14_838, 5), Drop(20_791, 3)],
       total_weight: 8,
       rank_guess: False,
     ))
@@ -283,16 +285,20 @@ pub fn a_faction_filter_on_a_drop_list_keeps_the_recorded_weights_and_none_when_
     fn(item) { quest_start_item.allows(tables:, faction:, item: Item2Id(item)) }
   }
   let page = xenobreeder_list()
-  assert page.total_weight == 126
-  // A Dominion player: the Head is out, the seven others keep their recorded weights in order.
+  assert page.total_weight == 103
+    as "the page's 126 less the stand-in 14516's 23"
+  // A Dominion player: the Head is out, the six others keep their recorded weights in order.
   let assert Some(dominion) = creature_drop.only(list: page, keep: allowed(166))
-    as "seven items are left"
+    as "six items are left"
   assert dominion.drops
-    == list.map(list.drop(loot.xenobreeder_page, 1), fn(item) {
-      Drop(item.0, item.1)
+    == list.filter_map(list.drop(loot.xenobreeder_page, 1), fn(item) {
+      case item.0 {
+        14_516 -> Error(Nil)
+        _ -> Ok(Drop(item.0, item.1))
+      }
     })
-    && dominion.total_weight == 43
-    as "the weights are the record's and the total is their sum, 126 less the Head's 83"
+    && dominion.total_weight == 20
+    as "the weights are the record's and the total is their sum, 103 less the Head's 83"
   // An Exile player keeps the whole page.
   assert creature_drop.only(list: page, keep: allowed(167)) == Some(page)
     as "the Head is the Exile quest's: an Exile player's page is the page as it was"

@@ -19,6 +19,7 @@
 //// | a list names a Creature2 the client's table lacks | the load stops, naming `creature_drop_list` and the list |
 //// | a row names an Item2 the client's table lacks | the load stops, naming `creature_drop` and the list and item |
 //// | a list has no row | the load stops, naming `creature_drop_list` and the list |
+//// | every row of a list names a stand-in item | the list is left out, so its creature drops nothing, and the coverage line counts it |
 
 import genesis_prime/data/content/refusal.{type Refusal, Refusal, RowId, RowName}
 import genesis_prime/data/gap
@@ -26,6 +27,7 @@ import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{Creature2Id, Item2Id}
 import genesis_prime/data/table/item2
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/shared/item/item_property
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
@@ -142,7 +144,10 @@ pub fn creatures(lists lists: DropLists) -> List(Int) {
 
 /// The lists of the rows over the client's tables, or every refusal: a list whose
 /// Creature2 row the tables lack, a row whose Item2 row they lack and a list with no row.
-/// The rows are in creature then item order, as the load's query gives them.
+/// A row whose item is a stand-in (`item_property.stand_in`) is left out and the weights of
+/// the other rows stay as the record gives them; a list left with no row by that has no list
+/// at all, so its creature owes no draw. The rows are in creature then item order, as the
+/// load's query gives them.
 pub fn select(
   rows rows: List(Row),
   tables tables: table_store.Tables,
@@ -152,16 +157,16 @@ pub fn select(
     |> list.map(fn(chunk) { list_of(chunk:, tables:) })
     |> result.partition
   case list.flatten(list.reverse(refusals)) {
-    [] -> Ok(DropLists(by_creature: dict.from_list(lists)))
+    [] -> Ok(DropLists(by_creature: dict.from_list(option.values(lists))))
     refusals -> Error(refusals)
   }
 }
 
-/// One list from the rows of one `list_id`.
+/// One list from the rows of one `list_id`, none when every row is a stand-in.
 fn list_of(
   chunk chunk: List(Row),
   tables tables: table_store.Tables,
-) -> Result(#(Int, DropList), List(Refusal)) {
+) -> Result(Option(#(Int, DropList)), List(Refusal)) {
   case chunk {
     [] -> Error([])
     [first, ..] -> list_of_rows(first:, chunk:, tables:)
@@ -172,7 +177,7 @@ fn list_of_rows(
   first first: Row,
   chunk chunk: List(Row),
   tables tables: table_store.Tables,
-) -> Result(#(Int, DropList), List(Refusal)) {
+) -> Result(Option(#(Int, DropList)), List(Refusal)) {
   let creature_refusals = case
     creature2.get(tables:, id: Creature2Id(first.creature_id))
   {
@@ -213,19 +218,31 @@ fn list_of_rows(
     [_, ..] -> []
   }
   case list.flatten([creature_refusals, item_refusals, empty_refusals]) {
-    [] -> {
-      let drops = list.map(items, fn(item) { item.1 })
-      Ok(#(
-        first.creature_id,
-        DropList(
-          creature_id: first.creature_id,
-          observed_kills: first.kills,
-          drops:,
-          total_weight: list.fold(drops, 0, fn(sum, drop) { sum + drop.weight }),
-          rank_guess: first.rank_guess,
-        ),
-      ))
-    }
+    [] ->
+      case
+        list.filter(items, fn(item) {
+          !item_property.stand_in(tables:, item: Item2Id(item.1.item2_id))
+        })
+      {
+        [] -> Ok(None)
+        kept -> {
+          let drops = list.map(kept, fn(item) { item.1 })
+          Ok(
+            Some(#(
+              first.creature_id,
+              DropList(
+                creature_id: first.creature_id,
+                observed_kills: first.kills,
+                drops:,
+                total_weight: list.fold(drops, 0, fn(sum, drop) {
+                  sum + drop.weight
+                }),
+                rank_guess: first.rank_guess,
+              ),
+            )),
+          )
+        }
+      }
     refusals -> Error(refusals)
   }
 }
@@ -246,10 +263,24 @@ pub type Skipped {
 
 /// What `select` leaves out of the rows over the client's tables.
 pub fn skipped(
-  rows _rows: List(Row),
-  tables _tables: table_store.Tables,
+  rows rows: List(Row),
+  tables tables: table_store.Tables,
 ) -> Skipped {
-  Skipped(rows: 0, items: 0, emptied: 0)
+  let stand_in = fn(item: #(Int, Drop)) {
+    item_property.stand_in(tables:, item: Item2Id({ item.1 }.item2_id))
+  }
+  let chunks =
+    list.chunk(rows, fn(row) { row.list_id })
+    |> list.map(fn(chunk) { list.filter_map(chunk, fn(row) { item_of(row:) }) })
+  let left_out = list.flatten(chunks) |> list.filter(stand_in)
+  Skipped(
+    rows: list.length(left_out),
+    items: list.unique(list.map(left_out, fn(item) { { item.1 }.item2_id }))
+      |> list.length,
+    emptied: list.count(chunks, fn(items) {
+      items != [] && list.all(items, stand_in)
+    }),
+  )
 }
 
 /// What the drop lists leave undone, for the coverage measure.

@@ -386,7 +386,7 @@ pub fn a_worn_item_with_an_unread_branch_warns_with_the_reason_and_no_issue_test
         as "it is listed unread"
       assert gear.warnings(gear: worn, known: None)
         == [
-          "the worn item 99001 gives no properties: the item 99001 is not read: its flags hold 0x4000, so the client takes its fields from a proxy item",
+          "the worn item 99001 gives no properties: the item 99001 is not read: its flags hold 0x4000, so the client takes its fields from a proxy item; no drop, vendor or reward gives such an item, which is skipped",
         ]
         as "the warning of a proxy item ends at its reason too"
       Nil

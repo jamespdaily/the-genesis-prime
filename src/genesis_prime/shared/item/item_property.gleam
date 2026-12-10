@@ -254,7 +254,7 @@ fn why(gap gap: Gap) -> String {
   case gap {
     PvpItem -> "it is a PvP item"
     ProxyItem ->
-      "its flags hold 0x4000, so the client takes its fields from a proxy item"
+      "its flags hold 0x4000, so the client takes its fields from a proxy item; no drop, vendor or reward gives such an item, which is skipped"
     ResourceMaximum ->
       "its budget gives a ResourceMax property, whose base the player's class resource sets"
     SupportBeyondRange -> "its supportPowerPercentage is beyond -1 to 1"

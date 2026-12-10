@@ -19,6 +19,9 @@
 ////   empty; with the items of a quest for either faction and every quest-start item on a list,
 ////   locked or for either faction, whose quest also needs the player's state, which a drop does
 ////   not judge.
+//// - **The stand-in items skipped** (`creature_drop.skipped`) are the rows of the lists whose item
+////   the client calls deprecated, the distinct items, and the lists left with no row, which the
+////   load leaves out (`item_property.stand_in`).
 //// - **No reason is given per creature:** why a creature has no list is the import run's
 ////   `--list` report.
 ////
@@ -96,6 +99,7 @@ pub fn row(
   <> "\n"
   <> quest_item_line(tables:, held:)
   <> withheld_line(tables:, held:)
+  <> stand_in_line(tables:, rows: drop_rows)
   <> gaps.render(entries: creature_drop.gaps())
 }
 
@@ -165,6 +169,21 @@ fn withheld_line(
   <> int.to_string(set.size(either))
   <> "; quest-start items whose quest also needs the player's state, not judged: "
   <> int.to_string(set.size(not_judged))
+  <> "\n"
+}
+
+/// "Stand-in items skipped on drop lists: rows N, items M, lists left empty E".
+fn stand_in_line(
+  tables tables: Tables,
+  rows rows: List(creature_drop.Row),
+) -> String {
+  let skipped = creature_drop.skipped(rows:, tables:)
+  "Stand-in items skipped on drop lists: rows "
+  <> int.to_string(skipped.rows)
+  <> ", items "
+  <> int.to_string(skipped.items)
+  <> ", lists left empty "
+  <> int.to_string(skipped.emptied)
   <> "\n"
 }
 

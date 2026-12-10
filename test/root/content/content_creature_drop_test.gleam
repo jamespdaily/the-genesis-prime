@@ -73,7 +73,7 @@ insert into creature_drop (list_id, kills, source, item2_id, drops) values ("
       <> content_support.list_of(creature: 28_739)
       <> ", 20, 'server_choice', 14838, 3), ("
       <> content_support.list_of(creature: 28_739)
-      <> ", 20, 'server_choice', 12078, 5);",
+      <> ", 20, 'server_choice', 20791, 5);",
   )
   let #(loaded, key) = content_support.load(database:)
   assert loaded == Ok(Nil) as "a database with a good list loads"
@@ -84,7 +84,7 @@ insert into creature_drop (list_id, kills, source, item2_id, drops) values ("
     == Ok(DropList(
       creature_id: 28_739,
       observed_kills: 20,
-      drops: [Drop(12_078, 5), Drop(14_838, 3)],
+      drops: [Drop(14_838, 3), Drop(20_791, 5)],
       total_weight: 8,
       rank_guess: False,
     ))
@@ -97,7 +97,7 @@ insert into creature_drop (list_id, kills, source, item2_id, drops) values ("
 insert into creature_drop_list (creature_id, kills, page_url, captured, source, import_id, rank_guess) values (28739, 20, 'u', '20170902095552', 'retail_record', 1, true);
 insert into creature_drop (list_id, kills, source, item2_id, drops) values ("
       <> content_support.list_of(creature: 28_739)
-      <> ", 20, 'retail_record', 12078, 5);",
+      <> ", 20, 'retail_record', 14838, 5);",
   )
   let #(guess_loaded, guess_key) = content_support.load(database: guessed)
   assert guess_loaded == Ok(Nil) as "a database with a guessed list loads"
