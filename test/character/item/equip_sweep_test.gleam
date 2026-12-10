@@ -69,6 +69,9 @@ const bag_flag = 0x100
 
 const slot_flag = 0x400
 
+/// The Item2Family (runes) that has no ItemSlot.
+const family_without_slot = 33
+
 /// Item2.flags 0x4000.
 const proxy_flag = 0x4000
 
@@ -92,7 +95,8 @@ type Record {
     race_mask: Int,
     class_mask: Int,
     faction: Int,
-    /// The item's own prerequisite, or its ItemSpecial's, is set.
+    /// The item's own prerequisite, or its ItemSpecial's (kept only with a spell4IdOnActivate,
+    /// as `item_property` reads it), is set.
     prerequisite: Bool,
     /// The bit mask of the ItemProficiency row of the category; 0 for no row.
     proficiency_mask: Int,
@@ -165,7 +169,11 @@ fn record(tables tables: table_store.Tables, row row: Item2) -> Record {
     0 -> 0
     special_id ->
       case item_special.get(tables:, id: ItemSpecialId(special_id)) {
-        Ok(special) -> special.prerequisite_id_generic00
+        Ok(special) ->
+          case special.spell4_id_on_activate {
+            0 -> 0
+            _ -> special.prerequisite_id_generic00
+          }
         Error(Nil) -> 0
       }
   }
@@ -971,8 +979,11 @@ pub fn every_bag_row_goes_only_to_a_bag_slot_and_no_other_item_does_test() -> Ni
     == []
     as "no equippable item that is not a bag holds a slot bit from 17 to 30"
   assert list.filter(bags, fn(record) { record.slot_flags != 0 })
-    |> list.all(in_bag_slots)
-    as "a bag with slot flags holds bits from 17 to 30"
+    |> list.all(fn(record) {
+      in_bag_slots(record)
+      && int.bitwise_and(record.slot_flags, int.bitwise_not(bag_slot_bits)) == 0
+    })
+    as "a bag with slot flags holds bits from 17 to 30 and no other bit"
 }
 
 pub fn a_row_that_requires_a_faction_is_refused_to_the_other_faction_test() -> Nil {
@@ -1044,22 +1055,91 @@ pub fn the_sweep_counts_every_cell_it_does_not_judge_and_names_why_test() -> Nil
       && item_special.get(tables:, id: ItemSpecialId(row.item_special_id00))
       == Error(Nil)
     })
+  // FillItemInfo 0x1404445d0 also returns 0x80004005 for slot flags without the joined flag
+  // 0x400 on a row that is not family 33, and for a quest2IdActivation with an ItemSpecial that
+  // has a spell4IdOnActivate (counted without the call's own parameter, so a superset).
+  let rows_and_records = list.zip(rows, real_records())
+  let slot_flags_without_slot_flag =
+    list.count(rows_and_records, fn(pair) {
+      let #(row, record) = pair
+      !is_deprecated(row)
+      && record.slot_flags != 0
+      && !is_slotted(record)
+      && row.item2_family_id != family_without_slot
+    })
+  let activation_with_spell =
+    list.count(rows, fn(row) {
+      row.quest2_id_activation != 0
+      && case
+        item_special.get(tables:, id: ItemSpecialId(row.item_special_id00))
+      {
+        Ok(special) -> special.spell4_id_on_activate != 0
+        Error(Nil) -> False
+      }
+    })
+  assert list.filter(real_records(), fn(record) {
+      is_slotted(record) && record.prerequisite
+    })
+    |> list.map(fn(record) { record.item2_id })
+    |> list.sort(int.compare)
+    == [
+      12_631,
+      16_051,
+      17_978,
+      19_023,
+      19_024,
+      19_025,
+      19_026,
+      22_154,
+      22_155,
+      22_156,
+      22_157,
+      22_158,
+      22_159,
+      22_160,
+      22_161,
+      73_672,
+      74_914,
+      74_915,
+      74_916,
+      74_917,
+      74_918,
+      74_919,
+      77_689,
+      81_259,
+      81_260,
+      81_261,
+      81_262,
+      81_263,
+      81_264,
+      83_649,
+      83_650,
+      83_651,
+      83_652,
+      83_653,
+      83_654,
+      90_054,
+      90_055,
+      90_056,
+      90_057,
+      90_058,
+      90_059,
+    ]
+    as "the slotted rows whose own or ItemSpecial prerequisite the evaluator decides: no cell of them is judged, so a row swapped in or out of this list is seen"
   assert #(
-      list.count(real_records(), fn(record) {
-        is_slotted(record) && record.prerequisite
-      }),
       requirement.prerequisite,
       slot.bank,
       slot.prerequisite,
       slot.combat,
-      list.length(rows) * 2 * 17,
       out_of_range,
       missing_special,
+      slot_flags_without_slot_flag,
+      activation_with_spell,
       list.count(rows, is_deprecated),
       list.count(rows, fn(row) { row.faction2_id_required != 0 }),
     )
-    == #(41, 2592, 1420, 36, 39_944, 2_451_604, 0, 0, 13_086, 0)
-    as "not judged: slotted rows with a prerequisite and the cells that reach it (the evaluator, state) in the requirement sweep and in the slot sweep; bank bag slot cells (the unlocked bank slots, state); fitting cells outside slots 16 to 30 (63 in combat); cells at locations 8 and 9, indices 0 to 16 (no names, the leaf test); rows with supportPowerPercentage outside -1..1 and with no ItemSpecial row (FillItemInfo returns 0x80004005, none); proxies, built from a source row FUN_140444550 may refuse; rows that require a faction"
+    == #(2592, 1420, 36, 39_944, 0, 0, 0, 0, 13_086, 0)
+    as "not judged: cells that reach a prerequisite in the requirement sweep and in the slot sweep (the evaluator, state); bank cells (a fitting cell at location 0, index 21 to 30, rests on the unlocked bank slots, state); combat cells (a fitting cell at location 0, index 0 to 15, which the client answers 63 in combat); rows the client fails to build (FillItemInfo 0x1404445d0 returns 0x80004005): supportPowerPercentage outside -1..1, no ItemSpecial row, slot flags without the joined 0x400 outside family 33, quest2IdActivation with an on-activate ItemSpecial. Its BuildItemProperties call and 0x14040ec60, 0x14040efb0 and 0x14040eed0 are not read for a failure. Also: proxies, built from a source row FUN_140444550 may refuse; rows that require a faction. Cells at locations 8 and 9 are not asked by the sweep, so none is counted (the unit rows hold their leaf)"
 }
 
 pub fn the_sweep_fails_when_the_server_rule_is_changed_on_one_row_test() -> Nil {
