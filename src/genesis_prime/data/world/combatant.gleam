@@ -73,10 +73,10 @@ import gleam/string
 const drawn_dead_flag = 0x100
 
 /// The Creature2 uiFlags bit that makes the client refuse a player's target at the unit
-/// (`Creature2.uiFlags.bit14`; `SetPlayerTarget`, `0x14055b0e0`, on the uiFlags `SetUnitCreature`,
-/// `0x140458a40`, copies from the row). The client gives such a unit a Hostile disposition only
-/// while it holds a threat entry (`GetUnitDispositionTo`, `0x14045a950`): scenery or a script
-/// actor.
+/// (`SetPlayerTarget`, `0x14055b0e0`; the refusal is stated in the clause of record
+/// `0x14039d4a0.faction`, on the uiFlags `SetUnitCreature`, `0x140458a40`, copies from the row).
+/// A creature of a Friendly faction (219) shows Hostile only while it holds a threat entry
+/// (`GetUnitDispositionTo`, `0x14045a950`): scenery or a script actor.
 const untargetable_ui_flag = 0x4000
 
 /// The Creature2 flags bit that lets only a creature's own activate spell, or a spell whose
@@ -281,7 +281,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Creatures the client refuses as a target",
-      missing: "a creature whose Creature2 uiFlags have bit 0x4000 never aggroes, strikes or holds a threat entry, but its area pick (`area_pickable`) and its `attackable` are as for any other creature: no client rule removes it from an area hit, and no recording shows a player hit one. a kill-named one of faction 219 (Creature2 26326 Skeledroid Scrapper, and the Reaper) stays Hostile and Attackable through `friendly_kill_target`, a server choice, so an area spell reaches it though it never fights",
+      missing: "a creature whose Creature2 uiFlags have bit 0x4000 never aggroes, strikes or holds a threat entry, but its area pick (`area_pickable`) and its `attackable` are as for any other creature: no client rule removes it from an area hit, and no recording shows a player hit one. A kill-named one of faction 219 (Creature2 26326, 26327, 26630, 58265 and 58281, among them the Skeledroid Scrapper and the Reaper) stays Hostile and Attackable through `friendly_kill_target`, a server choice, so an area spell reaches it though it never fights",
     ),
     gap.Entry(
       area: "Creatures drawn dead",

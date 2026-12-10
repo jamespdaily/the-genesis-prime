@@ -2225,7 +2225,9 @@ pub fn the_coverage_line_counts_creatures_with_ui_flags_0x4000_armed_to_fight_te
     creature_attack_guess.untargetable_ui_report(
       tables:,
       kills: set.from_list([14_676]),
-      has_attack_row: fn(creature_id) { creature_id == 73_464 },
+      has_attack_row: fn(creature_id) {
+        creature_id == 73_464 || creature_id == 11_061
+      },
       rows: [
         spawn_of(1, 73_464, 0),
         spawn_of(2, 73_464, 0),
