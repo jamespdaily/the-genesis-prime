@@ -2,6 +2,7 @@
 
     python3 -I report_xml.py <file.xml>
     python3 -I report_xml.py --timeline <report.json> <installed_at>
+    python3 -I report_xml.py --equip <file.xml> <client_started_unix>
 
 The first form's JSON goes to standard output. The format is the one SaveAddonObject writes (fact 0x140185f30):
 a <Document> holding one <N> per table entry; K="key" gives a string key and F="n" a number key;
@@ -29,8 +30,17 @@ addon installed now, so the report is from this install and not an earlier one, 
 never go back and none is before nInstalledAt or after nReportedAt (the addon's os.time() at its
 save).
 
-Exits 1, printing nothing to standard output, on a file that is not a saved-addon document, and
-on a timeline the second form does not accept (the reason on standard error).
+The third form reads GenesisEquip's sweep save (report.sh install --equip) and prints it as JSON when it
+is accepted: bSweep and bReported are true, the keys are exactly bSweep, bReported, nReportedAt,
+nInstalledAt, nFirstId, nLastId, strAnswers and tProfile, strAnswers has one character per id from
+nFirstId to nLastId (0 to 3 for 2 * IsEquippable + CanEquip, x for an id the client has no item data
+for), nReportedAt is not before <client_started_unix> (the start report.sh collect reads from
+client.pid), and tProfile holds the name, race, class, faction, level and gender the client gave for
+the logged-in character.
+
+Exits 1, printing nothing to standard output, on a file that is not a saved-addon document, on a
+timeline the second form does not accept and on a sweep the third does not (the reason on standard
+error).
 """
 
 import datetime
@@ -87,14 +97,57 @@ def convert(text):
     return read_table(root)
 
 
+EQUIP_KEYS = {"bSweep", "bReported", "nReportedAt", "nInstalledAt", "nFirstId", "nLastId", "strAnswers", "tProfile"}
+EQUIP_PROFILE = {"strName": str, "nRaceId": int, "nClassId": int, "nFactionId": int, "nLevel": int, "nGender": int}
+EQUIP_ANSWER_CHARACTERS = "0123x"
+
+
 def convert_equip(text):
-    """The report of a GenesisEquip sweep save (see main_equip), checked as a whole sweep."""
-    raise NotImplementedError("convert_equip")
+    """The report of a GenesisEquip sweep save, checked as a whole sweep: finished (bReported), exactly
+    the keys the add-on writes, and an answer string of one character per id from nFirstId to nLastId,
+    each 0 to 3 or x. ValueError, saying why, otherwise."""
+    report = convert(text)
+    if not isinstance(report, dict) or report.get("bSweep") is not True:
+        raise ValueError("not a sweep save (no bSweep = true); install with --equip")
+    if report.get("bReported") is not True:
+        raise ValueError("the sweep is unfinished (no bReported = true)")
+    if set(report) != EQUIP_KEYS:
+        raise ValueError(f"the sweep save has the keys {sorted(report)}, not {sorted(EQUIP_KEYS)}")
+    for key in ("nReportedAt", "nInstalledAt", "nFirstId", "nLastId"):
+        if not isinstance(report[key], int) or isinstance(report[key], bool):
+            raise ValueError(f"{key} is not a whole number: {report[key]!r}")
+    answers = report["strAnswers"]
+    if not isinstance(answers, str):
+        raise ValueError(f"strAnswers is not text: {answers!r}")
+    ids = report["nLastId"] - report["nFirstId"] + 1
+    if len(answers) != ids:
+        raise ValueError(
+            f"strAnswers holds {len(answers)} characters but the ids {report['nFirstId']} to {report['nLastId']} are {ids}"
+        )
+    for index, character in enumerate(answers):
+        if character not in EQUIP_ANSWER_CHARACTERS:
+            raise ValueError(
+                f"strAnswers character {index + 1} (id {report['nFirstId'] + index}) is {character!r}, "
+                f"not one of {', '.join(EQUIP_ANSWER_CHARACTERS)}"
+            )
+    return report
 
 
 def check_equip(report, started_unix):
-    """Raises ValueError, saying why, unless the sweep report is complete and was saved at or after started_unix."""
-    raise NotImplementedError("check_equip")
+    """Raises ValueError, saying why, unless the sweep report was saved at or after started_unix and
+    holds each fact of the character the client reported (tProfile)."""
+    if report["nReportedAt"] < started_unix:
+        raise ValueError(
+            f"the sweep was saved at Unix time {report['nReportedAt']}, before the client started at {started_unix}; "
+            "it belongs to an earlier session"
+        )
+    profile = report["tProfile"]
+    if not isinstance(profile, dict):
+        raise ValueError("tProfile holds no facts")
+    for key, kind in EQUIP_PROFILE.items():
+        value = profile.get(key)
+        if not isinstance(value, kind) or isinstance(value, bool):
+            raise ValueError(f"tProfile lacks {key} as {kind.__name__} (the client gave {value!r})")
 
 
 def check_timeline(report, installed_at):
@@ -174,12 +227,27 @@ def main_timeline(arguments):
     return 0
 
 
+def main_equip(arguments):
+    try:
+        with open(arguments[2], encoding="utf-8") as saved:
+            report = convert_equip(saved.read())
+        check_equip(report, int(arguments[3]))
+    except (OSError, ValueError, ElementTree.ParseError) as error:
+        print(f"report_xml: {arguments[2]}: {error}", file=sys.stderr)
+        return 1
+    print(json.dumps(report, indent=2))
+    return 0
+
+
 def main(arguments):
     if len(arguments) == 4 and arguments[1] == "--timeline":
         return main_timeline(arguments)
+    if len(arguments) == 4 and arguments[1] == "--equip":
+        return main_equip(arguments)
     if len(arguments) != 2:
         print("usage: python3 -I report_xml.py <file.xml>\n"
-              "       python3 -I report_xml.py --timeline <report.json> <installed_at>", file=sys.stderr)
+              "       python3 -I report_xml.py --timeline <report.json> <installed_at>\n"
+              "       python3 -I report_xml.py --equip <file.xml> <client_started_unix>", file=sys.stderr)
         return 2
     try:
         with open(arguments[1], encoding="utf-8") as saved:

@@ -5,9 +5,16 @@
 -- (0x140417f60) and CanEquip() (0x140417fc0) are the questions the client's own UI asks (a red
 -- "can't equip" is IsEquippable() and not CanEquip(): UI/CommDisplay/CommDisplay.lua line 512).
 --
--- GenesisEquipOptions.lua, written by report.sh install --equip-probe, holds the mode and its
--- numbers. This file starts with the probe: it times chunks of ids, because the loop time of the
--- whole range is not measured anywhere.
+-- GenesisEquipOptions.lua, written by report.sh install --equip-probe or --equip, holds the mode and
+-- its numbers: GenesisEquipSweepLastId makes the sweep, GenesisEquipProbeRanges the probe.
+--
+-- Sweep mode. Once the character is loaded and its model is in (as GenesisReport waits, plus
+-- knReadySeconds), one poll asks both questions of every id from 1 to GenesisEquipSweepLastId in one
+-- loop (the probe's run of 93,022 ids took about 0.15 s, with no stall), builds one answer character per
+-- id, saves the string with the player's own facts and asks for a reload so the client writes it. The
+-- character for an id is 0 to 3 for 2 * IsEquippable + CanEquip, and x where Item.GetDataFromId gives
+-- nil. A reload makes a fresh Lua state: OnRestore takes the finished sweep back, so the save made when
+-- the world is torn down holds it again and nothing is asked twice.
 --
 -- Probe mode. GenesisEquipProbeRanges lists id ranges {first, last}; once the character is loaded and
 -- its model is in (as GenesisReport waits, plus knReadySeconds), the first pass runs one range per
@@ -34,6 +41,7 @@ local GenesisEquip =
 	arRuns = {},
 	bFinished = false,
 	bReloadAsked = false,
+	tSweepSaved = nil,
 }
 
 local knPollSeconds = 1.0
@@ -81,6 +89,52 @@ local function HeapKilobytes()
 		return NumberOrNil(collectgarbage("count"))
 	end
 	return nil
+end
+
+-----------------------------------------------------------------------------------------------
+-- Sweep
+-----------------------------------------------------------------------------------------------
+
+-- The answer character of one id: "x" where the client has no item data, else 2 * IsEquippable +
+-- CanEquip as a digit.
+local function AnswerOf(nId)
+	local itemData = Item.GetDataFromId(nId)
+	if itemData == nil then
+		return "x"
+	end
+	local nAnswer = 0
+	if itemData:IsEquippable() then
+		nAnswer = nAnswer + 2
+	end
+	if itemData:CanEquip() then
+		nAnswer = nAnswer + 1
+	end
+	return tostring(nAnswer)
+end
+
+-- The sweep: every id from 1 to GenesisEquipSweepLastId, then the save and the reload.
+function GenesisEquip:OnSweepPoll(tProfile)
+	if self.bReloadAsked then
+		return
+	end
+	local arAnswers = {}
+	for nId = 1, GenesisEquipSweepLastId do
+		arAnswers[nId] = AnswerOf(nId)
+	end
+	self.bReloadAsked = true
+	self.tSweepSaved =
+	{
+		bSweep = true,
+		bReported = true,
+		nReportedAt = os.time(),
+		nInstalledAt = NumberOrNil(GenesisEquipInstalledAt),
+		nFirstId = 1,
+		nLastId = GenesisEquipSweepLastId,
+		strAnswers = table.concat(arAnswers),
+		tProfile = tProfile,
+	}
+	self.bFinished = true
+	RequestReloadUI()
 end
 
 -----------------------------------------------------------------------------------------------
@@ -167,7 +221,11 @@ function GenesisEquip:OnPoll()
 		self.nReadySince = nNow
 	end
 	if nNow - self.nReadySince >= knReadySeconds then
-		self:OnProbePoll()
+		if GenesisEquipSweepLastId ~= nil then
+			self:OnSweepPoll(tProfile)
+		else
+			self:OnProbePoll()
+		end
 	end
 end
 
@@ -175,6 +233,15 @@ end
 function GenesisEquip:OnSave(eLevel)
 	if eLevel ~= GameLib.CodeEnumAddonSaveLevel.Account then
 		return nil
+	end
+	if GenesisEquipSweepLastId ~= nil then
+		-- Until the sweep has run the save says so (bReported is false), so collect refuses it.
+		return self.tSweepSaved or
+		{
+			bSweep = true,
+			bReported = false,
+			nInstalledAt = NumberOrNil(GenesisEquipInstalledAt),
+		}
 	end
 	return
 	{
@@ -192,6 +259,14 @@ end
 -- Takes back the runs of the same install, so the second pass adds to the first pass's.
 function GenesisEquip:OnRestore(eLevel, tData)
 	if eLevel ~= GameLib.CodeEnumAddonSaveLevel.Account then
+		return
+	end
+	if GenesisEquipSweepLastId ~= nil then
+		if type(tData) == "table" and tData.bSweep == true and tData.bReported == true
+			and NumberOrNil(tData.nInstalledAt) == NumberOrNil(GenesisEquipInstalledAt) then
+			self.tSweepSaved = tData
+			self.bFinished = true
+		end
 		return
 	end
 	if type(tData) == "table" and tData.bProbe == true and type(tData.arRuns) == "table"
