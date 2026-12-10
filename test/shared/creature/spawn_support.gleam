@@ -143,10 +143,25 @@ pub fn loaded(creature_id creature_id: Int, level level: Int) -> Spawn {
 
 /// The Skeledroid Scrapper (Creature2 26326, faction 219, named by QuestObjective 17740) as
 /// the load builds it at level 1, as spawn `number` standing at `x` of Warfare Woods: a
-/// creature that fights on sight whatever its Friendly faction says.
+/// creature whose uiFlags 0x4020 make it take no part in combat.
 pub fn skeledroid_scrapper(number number: Int, x x: Float) -> Spawn {
+  at_warfare_woods(creature_id: 26_326, number:, x:)
+}
+
+/// The Augmented Spider (Creature2 32983, faction 219, named by QuestObjective 12606, uiFlags 0)
+/// as the load builds it at level 1, as spawn `number` standing at `x` of Warfare Woods: a
+/// creature that fights on sight whatever its Friendly faction says.
+pub fn augmented_spider(number number: Int, x x: Float) -> Spawn {
+  at_warfare_woods(creature_id: 32_983, number:, x:)
+}
+
+fn at_warfare_woods(
+  creature_id creature_id: Int,
+  number number: Int,
+  x x: Float,
+) -> Spawn {
   Spawn(
-    ..loaded(creature_id: 26_326, level: 1),
+    ..loaded(creature_id:, level: 1),
     id: SpawnId(number),
     place: place_support.at(
       world_id: 3460,

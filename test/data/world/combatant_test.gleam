@@ -187,13 +187,7 @@ fn fights_with_no_kill_name(
   creature creature: creature2.Creature2,
   has_attack_row has_attack_row: Bool,
 ) -> Bool {
-  combatant.fights(
-    kill_named: set.new(),
-    has_attack_row:,
-    no_strike: False,
-    gives_or_receives_quest: creature_quest.gives_or_receives_quest(creature),
-    creature:,
-  )
+  fights_of(creature:, kill_named: set.new(), has_attack_row:)
 }
 
 pub fn a_creature_that_gives_or_receives_a_quest_with_no_attack_row_does_not_fight_test() -> Nil {
@@ -253,16 +247,160 @@ pub fn a_quest_giver_a_kill_objective_names_still_fights_with_no_attack_row_test
   assert creature_quest.gives_or_receives_quest(creature)
     as "the edited row gives a quest"
   let fights = fn(kills) {
-    combatant.fights(
+    fights_of(
+      creature:,
       kill_named: combatant.kill_named(tables:, kills:),
       has_attack_row: False,
-      no_strike: False,
-      gives_or_receives_quest: creature_quest.gives_or_receives_quest(creature),
-      creature:,
     )
   }
   assert fights(set.from_list([pane_kill]))
     as "the kill table names it by its pane, so it fights as a giver with no attack row"
   assert !fights(set.new())
     as "with its row not accepted nothing names it and it stays out of combat"
+}
+
+/// The Skeledroid Scrapper: uiFlags 16416 (0x4020), faction 219, named by QuestObjective 17740.
+const scrapper = 26_326
+
+const scrapper_kill = 17_740
+
+/// The Virtual Battle Beast: an ordinary enemy (flags bit 0 clear, uiFlags 0) that fights with
+/// no attack row, no quest and no kill objective.
+const beast = 73_464
+
+fn fights_of(
+  creature creature: creature2.Creature2,
+  kill_named kill_named: set.Set(Int),
+  has_attack_row has_attack_row: Bool,
+) -> Bool {
+  combatant.fights(
+    kill_named:,
+    has_attack_row:,
+    no_strike: False,
+    gives_or_receives_quest: creature_quest.gives_or_receives_quest(creature),
+    creature:,
+  )
+}
+
+pub fn a_kill_named_creature_with_ui_flags_0x4020_and_faction_219_does_not_fight_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = fixture_tables.shared()
+  let creature = row_of(tables:, creature_id: scrapper)
+  assert creature.ui_flags == 16_416 && creature.faction_id == 219
+    as "Creature2 26326 has uiFlags 16416 (0x4020: bit 0x4000 refuses a target, bit 0x20 hides the nameplate) and faction 219"
+  let kill_named =
+    combatant.kill_named(tables:, kills: set.from_list([scrapper_kill]))
+  assert set.contains(kill_named, scrapper)
+    as "QuestObjective 17740 names the Scrapper"
+  assert !fights_of(creature:, kill_named:, has_attack_row: False)
+    as "no kill name arms a creature the client refuses a target"
+}
+
+/// Whether the creature of the shared tables' row, its uiFlags set to `ui_flags`, fights over
+/// these inputs.
+fn edited_fights(
+  creature_id creature_id: Int,
+  ui_flags ui_flags: Int,
+  kill_named kill_named: set.Set(Int),
+  has_attack_row has_attack_row: Bool,
+) -> Bool {
+  let row = row_of(tables: fixture_tables.shared(), creature_id:)
+  fights_of(
+    creature: creature2.Creature2(..row, ui_flags:),
+    kill_named:,
+    has_attack_row:,
+  )
+}
+
+/// Whether the beast, its uiFlags set to `ui_flags`, fights with no kill name.
+fn beast_fights(
+  ui_flags ui_flags: Int,
+  has_attack_row has_attack_row: Bool,
+) -> Bool {
+  edited_fights(
+    creature_id: beast,
+    ui_flags:,
+    kill_named: set.new(),
+    has_attack_row:,
+  )
+}
+
+pub fn a_creature_with_only_ui_flags_0x4000_and_no_attack_row_does_not_fight_test() -> Nil {
+  use <- owned_test.run(60_000)
+  assert beast_fights(ui_flags: 0, has_attack_row: False)
+    as "the same row without the bit fights: the bit is the only difference"
+  assert !beast_fights(ui_flags: 0x4000, has_attack_row: False)
+    as "with bit 0x4000 it does not"
+}
+
+pub fn a_creature_with_ui_flags_0x4000_and_an_attack_row_does_not_fight_test() -> Nil {
+  use <- owned_test.run(60_000)
+  assert beast_fights(ui_flags: 0, has_attack_row: True)
+    as "the same row without the bit fights"
+  assert !beast_fights(ui_flags: 0x4000, has_attack_row: True)
+    as "an attack row of its own does not rescue it"
+}
+
+pub fn a_creature_with_ui_flags_0x4000_that_a_kill_objective_names_does_not_fight_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let kill_named =
+    combatant.kill_named(
+      tables: fixture_tables.shared(),
+      kills: set.from_list([pane_kill]),
+    )
+  let fights = fn(ui_flags) {
+    edited_fights(
+      creature_id: pane_creature,
+      ui_flags:,
+      kill_named:,
+      has_attack_row: False,
+    )
+  }
+  assert fights(0) as "the pane's creature, kill-named, fights"
+  assert !fights(0x4000) as "with bit 0x4000 the kill objective does not arm it"
+}
+
+pub fn a_creature_with_ui_flags_0x4000_that_gives_a_quest_does_not_fight_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let fights = fn(ui_flags) {
+    edited_fights(
+      creature_id: quest_giver,
+      ui_flags:,
+      kill_named: set.new(),
+      has_attack_row: True,
+    )
+  }
+  assert fights(0)
+    as "Creature2 11061, a quest giver with an attack row, fights"
+  assert !fights(0x4000)
+    as "with bit 0x4000 it does not: the attack row that keeps a quest giver fighting does not rescue it"
+}
+
+pub fn a_creature_with_ui_flags_0x20_but_not_0x4000_fights_as_before_test() -> Nil {
+  use <- owned_test.run(60_000)
+  assert beast_fights(ui_flags: 0x20, has_attack_row: False)
+    as "bit 0x20 hides the nameplate (LuaUnitShouldShowNamePlate, 0x140649c40) and changes nothing else"
+}
+
+pub fn a_creature_with_ui_flags_0x4100_does_not_fight_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let kill_named =
+    combatant.kill_named(
+      tables: fixture_tables.shared(),
+      kills: set.from_list([pane_kill]),
+    )
+  let fights = fn(ui_flags) {
+    edited_fights(
+      creature_id: pane_creature,
+      ui_flags:,
+      kill_named:,
+      has_attack_row: False,
+    )
+  }
+  assert fights(0x100)
+    as "a kill-named lying body fights (the rule of the type 2, 8 and 16 objectives)"
+  assert !fights(0x4100)
+    as "with bit 0x4000 as well it does not: the untargetable cut comes before the kill name"
+  assert !beast_fights(ui_flags: 0x4100, has_attack_row: True)
+    as "and an unnamed one stays out as the lying-body rule alone had it"
 }
