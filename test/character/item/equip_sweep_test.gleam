@@ -53,7 +53,6 @@ import gleam/bool
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
-import gleam/string
 import support/client_tables
 import support/database_support
 import support/fixture_tables
@@ -267,11 +266,19 @@ fn requirement_answer(
   Passes
 }
 
+fn show_why(why: Why) -> String {
+  case why {
+    BankBagSlot -> "BankBagSlot"
+    UnnamedLocation -> "UnnamedLocation"
+    Prerequisite -> "Prerequisite"
+  }
+}
+
 fn show_slot(slot: Slot) -> String {
   case slot {
     Fits -> "fits"
     NotValidForSlot -> "refused 31"
-    Unjudged(why:) -> "not judged: " <> string.inspect(why)
+    Unjudged(why:) -> "not judged: " <> show_why(why)
   }
 }
 
@@ -279,7 +286,7 @@ fn show_answer(answer: Answer) -> String {
   case answer {
     Passes -> "wearable"
     Code(code:) -> "refused " <> int.to_string(code)
-    Withheld(why:) -> "not judged: " <> string.inspect(why)
+    Withheld(why:) -> "not judged: " <> show_why(why)
   }
 }
 
@@ -307,10 +314,8 @@ fn note(
   found found: List(Disagreement),
   disagreement disagreement: Disagreement,
 ) -> List(Disagreement) {
-  case list.length(found) < shown {
-    True -> list.append(found, [disagreement])
-    False -> found
-  }
+  use <- bool.guard(when: list.length(found) >= shown, return: found)
+  list.append(found, [disagreement])
 }
 
 /// What a sweep of the slot rule counted, over the destinations of location 0.
@@ -339,10 +344,8 @@ fn indices(first: Int, last: Int) -> List(Int) {
 }
 
 fn one_if(condition: Bool) -> Int {
-  case condition {
-    True -> 1
-    False -> 0
-  }
+  use <- bool.guard(when: condition, return: 1)
+  0
 }
 
 fn destinations() -> List(#(Int, Int)) {
@@ -389,8 +392,10 @@ fn server_slot(tables tables: table_store.Tables) -> Asking {
     {
       Ok(Nil) | Error(inventory.Unread(..)) -> Ok(False)
       Error(inventory.Code(code:)) -> Ok(code == not_valid_for_slot)
-      Error(inventory.Broken(refusal:)) ->
-        Error("broken: " <> string.inspect(refusal))
+      Error(inventory.Broken(inventory.NoItemRow(..))) ->
+        Error("broken: no row")
+      Error(inventory.Broken(inventory.EquipCheckBroken(error:, ..))) ->
+        Error("broken: " <> equip_requirement.describe(error:))
     }
   }
 }
