@@ -198,6 +198,7 @@ import bots/sitting_bot/fight_checks
 import bots/sitting_bot/follow.{type Following}
 import bots/sitting_bot/seat_rule.{type Place, Place}
 import bots/sitting_bot/sql
+import bots/sitting_bot/trainer_checks
 import genesis_prime/data/gap
 import genesis_prime/data/message/chat_channel_result
 import genesis_prime/data/message/chat_line_accepted
@@ -874,7 +875,14 @@ pub type Schedule {
     chat_every_ms: Int,
     whisper: Option(Whispering),
     press: Option(Press),
+    trainer: Option(TrainerDuty),
   )
+}
+
+/// The trainer check, asked for with `--trainer`: the trainers' rows from the client's tables,
+/// and how often the bot looks for its next step, in milliseconds.
+pub type TrainerDuty {
+  TrainerDuty(rows: trainer_checks.Rows, every_ms: Int)
 }
 
 /// A whisper to the player named `to`, every `every_ms`.
@@ -900,6 +908,7 @@ pub fn client_schedule(walk walk: Walk, where where: Where) -> Schedule {
       At(..) -> None
     },
     press: None,
+    trainer: None,
   )
 }
 
@@ -1110,6 +1119,12 @@ pub type Event {
   )
   /// A press that was due and sent nothing, since the player is not in sight.
   PressSkipped(target_name: String)
+  /// A click on a trainer the bot sent (0x07EA, kind 43).
+  TrainerClicked(unit_id: Int, creature_id: Int)
+  /// A learn the bot sent (0x0857).
+  LearnSent(tradeskill_id: Int)
+  /// The first 0x0860 for the tradeskill the bot's learn named.
+  LearnAnswered(tradeskill_id: Int)
   /// The server ended the connection.
   ServerEnded(reason: String)
   /// A line the bot ends with for one check of the combat sitting: PASS, FAIL or
@@ -1152,6 +1167,9 @@ fn of_unit(event: Event) -> OfUnit {
     | EffectReceived(..)
     | PressSent(..)
     | PressSkipped(..)
+    | TrainerClicked(..)
+    | LearnSent(..)
+    | LearnAnswered(..)
     | ServerEnded(..)
     | Checked(..) -> Other
   }
@@ -1212,6 +1230,9 @@ fn note(tally tally: Tally, event event: Event) -> #(Tally, Bool) {
     | CreatureRepeated(..)
     | NameLookupNeeded(..)
     | PressSkipped(..)
+    | TrainerClicked(..)
+    | LearnSent(..)
+    | LearnAnswered(..)
     | ServerEnded(..)
     | Checked(..) -> #(tally, True)
   }
@@ -1286,6 +1307,15 @@ fn describe(event: Event) -> String {
       <> target_name
     PressSkipped(target_name:) ->
       "press skipped: " <> target_name <> " is not in sight"
+    TrainerClicked(unit_id:, creature_id:) ->
+      "sent trainer click 0x07EA kind 43: unit "
+      <> int.to_string(unit_id)
+      <> " Creature2 "
+      <> int.to_string(creature_id)
+    LearnSent(tradeskill_id:) ->
+      "sent learn 0x0857: tradeskill " <> int.to_string(tradeskill_id)
+    LearnAnswered(tradeskill_id:) ->
+      "answer 0x0860: tradeskill " <> int.to_string(tradeskill_id)
     ServerEnded(reason:) -> "the server ended the connection: " <> reason
     Checked(line:) -> line
   }
@@ -1536,6 +1566,11 @@ pub fn sitting_in(
     ends_ms: started_ms + for_ms,
     report:,
   )
+}
+
+/// The trainer duty: sends the click or the learn the rule says is next, if any.
+pub fn trainer_step(sitting _sitting: Sitting) -> Sitting {
+  panic as "stub: the trainer duty is not built yet"
 }
 
 /// What the sitting's checks of the casts have judged.

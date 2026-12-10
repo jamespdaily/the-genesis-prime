@@ -10,7 +10,7 @@
 //// - The tool's contract, its module doc: `--near` names the character.
 //// - A character with no saved place is world 0 (tools/add_character).
 
-import bots/game_client
+import bots/game_client.{type Game}
 import bots/login_client.{Ports}
 import bots/sitting_bot
 import bots/sitting_bot/ability
@@ -18,9 +18,12 @@ import bots/sitting_bot/cast_checks
 import bots/sitting_bot/creature_book
 import bots/sitting_bot/creature_watch
 import bots/sitting_bot/seat_rule.{type Place, Place}
+import bots/sitting_bot/trainer_checks
 import bots/socket_read
 import genesis_prime/character/chat/dev_command
 import genesis_prime/character/experience
+import genesis_prime/character/tradeskill/tradeskill_book
+import genesis_prime/character/tradeskill/tradeskill_trainer
 import genesis_prime/data/language_file
 import genesis_prime/data/message/chat_channel_joined.{ChatChannelJoined}
 import genesis_prime/data/message/combat_result
@@ -74,6 +77,7 @@ import support/language_file_support
 import support/login_support
 import support/message_support
 import support/place_support
+import support/quest_plan_support
 import support/sitting_walk_support
 import support/tutorial_bot_support
 import support/unit_support
@@ -822,6 +826,7 @@ pub fn a_sitting_bot_and_a_player_see_each_other_appear_hear_each_others_say_lin
               every_ms: 600,
             )),
             press: option.None,
+            trainer: option.None,
           ),
           // Past the test's deadline: only the stop can end the bot inside it.
           names: fixture_names(),
@@ -919,6 +924,7 @@ pub fn a_sitting_bot_that_follows_replays_the_named_players_moves_test() -> Nil 
               every_ms: 600_000,
             )),
             press: option.None,
+            trainer: option.None,
           ),
           names: fixture_names(),
           routes: no_routes(),
@@ -1911,6 +1917,7 @@ pub fn a_place_schedule_has_no_whisper_and_stand_has_no_move_test() -> Nil {
         chat_every_ms: 10_000,
         whisper:,
         press: option.None,
+        trainer: option.None,
       ),
       "beside a character: the whisper goes to that character every 30 s",
     ),
@@ -1924,6 +1931,7 @@ pub fn a_place_schedule_has_no_whisper_and_stand_has_no_move_test() -> Nil {
         chat_every_ms: 10_000,
         whisper:,
         press: option.None,
+        trainer: option.None,
       ),
       "beside a character, circling: the same whisper",
     ),
@@ -1934,6 +1942,7 @@ pub fn a_place_schedule_has_no_whisper_and_stand_has_no_move_test() -> Nil {
         chat_every_ms: 10_000,
         whisper: option.None,
         press: option.None,
+        trainer: option.None,
       ),
       "at a place, standing: chat lines and no whisper and no move",
     ),
@@ -1944,6 +1953,7 @@ pub fn a_place_schedule_has_no_whisper_and_stand_has_no_move_test() -> Nil {
         chat_every_ms: 10_000,
         whisper: option.None,
         press: option.None,
+        trainer: option.None,
       ),
       "at a place, circling: a move every 125 ms and no whisper",
     ),
@@ -2105,6 +2115,7 @@ pub fn a_creature_the_server_shows_the_bot_reaches_the_book_and_the_log_test() -
               every_ms: 600,
             )),
             press: option.None,
+            trainer: option.None,
           ),
           // Past the test's deadline: only the stop can end the bot inside it.
           names: fixture_names(),
@@ -2236,6 +2247,28 @@ fn seated_at(
   started_ms started_ms: Int,
   routes routes: creature_watch.Routes,
 ) -> sitting_bot.Sitting {
+  seated_on(
+    game: tutorial_bot_support.peer_game(limit: socket_read.Open),
+    walk:,
+    faction_id:,
+    started_ms:,
+    routes:,
+    trainer: option.None,
+    report: fn(_event) { Nil },
+  )
+}
+
+/// The bot as `seated_at` gives it, on this connection, with this trainer duty, telling
+/// each event it reports to `report`.
+fn seated_on(
+  game game: Game,
+  walk walk: sitting_bot.Walk,
+  faction_id faction_id: Int,
+  started_ms started_ms: Int,
+  routes routes: creature_watch.Routes,
+  trainer trainer: option.Option(sitting_bot.TrainerDuty),
+  report report: fn(sitting_bot.Event) -> Nil,
+) -> sitting_bot.Sitting {
   let place = Place(world_id: 3460, world_zone_id: 6009, x: 1.0, y: 2.0, z: 3.0)
   let burst = [
     unit_support.character_created_frame(
@@ -2259,7 +2292,7 @@ fn seated_at(
     ),
   ]
   sitting_bot.sitting_in(
-    game: tutorial_bot_support.peer_game(limit: socket_read.Open),
+    game:,
     have: <<>>,
     burst:,
     seat: sitting_bot.Seat(
@@ -2273,12 +2306,15 @@ fn seated_at(
       place:,
     ),
     where: sitting_bot.At(place:),
-    schedule: sitting_bot.client_schedule(walk:, where: sitting_bot.At(place:)),
+    schedule: sitting_bot.Schedule(
+      ..sitting_bot.client_schedule(walk:, where: sitting_bot.At(place:)),
+      trainer:,
+    ),
     names: names_from(texts: [#(plasma_shot_text_id, "Plasma Shot")]),
     routes:,
     started_ms:,
     for_ms: 60_000,
-    report: fn(_event) { Nil },
+    report:,
   )
 }
 
@@ -3220,6 +3256,7 @@ fn a_place_run(
             chat_every_ms: 100,
             whisper: option.None,
             press: option.None,
+            trainer: option.None,
           ),
           // Past the test's deadline: only the stop can end the bot inside it.
           names: fixture_names(),
@@ -3325,4 +3362,140 @@ pub fn a_standing_bot_sends_no_movement_and_a_circling_bot_does_the_same_run_tes
     as "a standing bot sends no movement, so the player sees none of its unit"
   game_client.close(game: zed)
   login_support.stop(started)
+}
+
+// ---- what the bot's trainer duty sends and records ----
+
+/// The creature unit the trainer is in the frames below: Adjutant Trixion, Creature2 36167
+/// (faction 170, trainer column -1 in the fixture), whom a Dominion player may click.
+const trainer_unit_id = 0x2002
+
+const adjutant_trixion = 36_167
+
+/// The bot seated as a Dominion player on a scripted peer, with the trainer duty over the
+/// fixture's rows, telling each event to `events`.
+fn seated_to_train(
+  peer peer: tutorial_bot_support.Peer,
+  events events: process.Subject(sitting_bot.Event),
+) -> sitting_bot.Sitting {
+  let assert Ok(rows) = trainer_checks.rows_of(fixture_tables.shared())
+    as "the fixture holds the eight trainers' rows"
+  seated_on(
+    game: peer.game,
+    walk: sitting_bot.Stand,
+    faction_id: faction_level.dominion_faction,
+    started_ms: 0,
+    routes: no_routes(),
+    trainer: option.Some(sitting_bot.TrainerDuty(rows:, every_ms: 1000)),
+    report: process.send(events, _),
+  )
+}
+
+/// The line of the trainer check in the sitting's report.
+fn trainer_line(sitting sitting: sitting_bot.Sitting) -> String {
+  let assert Ok(line) =
+    sitting_bot.checks_report(sitting:, now_ms: long_after_ms)
+    |> list.find(string.starts_with(_, "trainer click:"))
+    as "the report has the trainer check's line"
+  line
+}
+
+pub fn a_bot_below_level_10_sends_no_click_and_says_not_seen_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The server refuses a trainer window below level 10 (`interaction`'s level gate), so a
+  // bot told level 9 sends nothing and the check says so; told level 10, it clicks.
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  let events = process.new_subject()
+  let sitting = seated_to_train(peer:, events:)
+  let sitting =
+    list.fold(
+      [
+        quest_plan_support.level_told(unit: checked_bot_unit_id, level: 9),
+        tutorial_bot_support.created_creature(
+          unit_id: trainer_unit_id,
+          creature_id: adjutant_trixion,
+        ),
+      ],
+      sitting,
+      sitting_bot.read,
+    )
+  let sitting = sitting_bot.trainer_step(sitting:)
+  assert tutorial_bot_support.take_sent(peer:) == []
+    as "a bot of level 9 sends no click"
+  let line = trainer_line(sitting:)
+  assert string.starts_with(line, "trainer click: NOT SEEN.")
+    as "no click is not a pass"
+  assert string.contains(line, "level 9")
+    as "the line says the level that held the click back"
+  let sitting =
+    sitting_bot.read(
+      sitting,
+      quest_plan_support.level_told(unit: checked_bot_unit_id, level: 10),
+    )
+  let _sitting = sitting_bot.trainer_step(sitting:)
+  let assert [Frame(message_id: 0x07EA, ..)] =
+    tutorial_bot_support.take_sent(peer:)
+    as "a bot of level 10 sends the click on the trainer"
+  Nil
+}
+
+pub fn the_sitting_bot_records_a_learn_reply_once_not_per_frame_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The reply to a learn is one 0x0860 for the tradeskill the bot asked for. The server
+  // may send more 0x0860 (the same entry again, another tradeskill's): the bot books one
+  // answer, and none for a tradeskill it did not ask for.
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  let events = process.new_subject()
+  let sitting = seated_to_train(peer:, events:)
+  let sitting =
+    list.fold(
+      [
+        quest_plan_support.level_told(unit: checked_bot_unit_id, level: 10),
+        tutorial_bot_support.created_creature(
+          unit_id: trainer_unit_id,
+          creature_id: adjutant_trixion,
+        ),
+      ],
+      sitting,
+      sitting_bot.read,
+    )
+  let sitting = sitting_bot.trainer_step(sitting:)
+  let sitting = sitting_bot.trainer_step(sitting:)
+  let assert [Frame(message_id: 0x07EA, ..), Frame(message_id: 0x0857, ..)] =
+    tutorial_bot_support.take_sent(peer:)
+    as "the bot sent the click, then the learn"
+  let assert [asked, other, ..] =
+    tradeskill_trainer.listed(
+      tables: fixture_tables.shared(),
+      trainer_column: -1,
+    )
+    as "the fixture's trainer lists at least two tradeskills"
+  let answer = fn(tradeskill_id: Int) {
+    tradeskill_book.frame(entry: store.HeldTradeskill(
+      tradeskill_id:,
+      experience: 0,
+      active: True,
+    ))
+  }
+  let sitting =
+    list.fold(
+      [answer(asked.value), answer(asked.value), answer(other.value)],
+      sitting,
+      sitting_bot.read,
+    )
+  let answered =
+    already_there.drained(
+      from: events,
+      because: "the bot reported each event while it read the frames, in this process",
+    )
+    |> list.filter(fn(event) {
+      case event {
+        sitting_bot.LearnAnswered(..) -> True
+        _ -> False
+      }
+    })
+  assert answered == [sitting_bot.LearnAnswered(tradeskill_id: asked.value)]
+    as "three 0x0860 are one answer, for the tradeskill the bot asked for"
+  assert string.starts_with(trainer_line(sitting:), "trainer click: PASS.")
+    as "the answer to the learn passes the check"
 }
