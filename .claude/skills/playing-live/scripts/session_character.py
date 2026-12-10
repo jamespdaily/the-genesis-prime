@@ -1,11 +1,43 @@
 """The character option of session.sh: which character a session plays.
 
-    --character faction=exile,class=esper,level=50,place=Sitting Botter
+    session.sh --character faction=exile,class=esper,level=50,place=Sitting Botter <folder>
 
-Not written yet.
+The option names four things, each once and in any order:
+
+    faction  exile or dominion (CharacterCreation factionId 167 or 166)
+    class    warrior, engineer, esper, medic, stalker or spellslinger (classId 1, 2, 3, 4, 5 or 7)
+    level    a whole number from 1 to 50
+    place    the name of a character of the account whose saved place (world, zone, position and
+             rotation) the played character takes
+
+The character is always a human (raceId 1): every faction and class above has a human row in the
+client's CharacterCreation table, which test_session_character.py reads. The run plays the first
+character the select screen lists, which is the account's first by character_id (list_characters.sql
+orders by it, and the client's Enter plays the first in the list), so session.sh rewrites that row in
+the run's own database copy with the statement below: race, class, faction and level as named, the
+place of the named character, and experience and health cleared, so the server gives the level's
+least experience and full health (the same clearing the sitting bot's level change uses). Its other
+rows (items, actions, quests) are the ones of the character it was. A live sweep with this option (level
+50 Exile Esper) saved a profile that the client reported as level 50, race 1, class 3, faction 167.
+
+    python3 -I session_character.py statement <spec> <account>   prints the SQL
+    python3 -I session_character.py variables <spec> <account>   prints one name=value line per psql variable
+
+The statement ends in `returning`: session.sh requires exactly one returned row, so an account with no
+character or a place that names no character stops the session before the client starts.
 """
 
+import re
+import sys
 from dataclasses import dataclass
+
+FACTIONS = {"exile": 167, "dominion": 166}
+CLASSES = {"warrior": 1, "engineer": 2, "esper": 3, "medic": 4, "stalker": 5, "spellslinger": 7}
+HUMAN = 1
+MAX_LEVEL = 50
+KEYS = ("faction", "class", "level", "place")
+# character.name is 1 to 32 characters (character_name_shown_by_the_client, migration 0002).
+MAX_NAME = 32
 
 
 @dataclass(frozen=True)
@@ -21,9 +53,69 @@ class Character:
 
 def parse(spec):
     """The Character the option's text names; ValueError, saying why, for text that names none the client allows."""
-    raise NotImplementedError("parse")
+    given = {}
+    for part in spec.split(","):
+        key, equals, value = part.partition("=")
+        if not equals or key not in KEYS:
+            raise ValueError(f"{part!r} is not one of faction=, class=, level= or place=")
+        if key in given:
+            raise ValueError(f"{key} is named twice")
+        given[key] = value
+    for key in KEYS:
+        if key not in given:
+            raise ValueError(f"{key} is not named")
+    if given["faction"] not in FACTIONS:
+        raise ValueError(f"faction {given['faction']!r} is not one of {', '.join(FACTIONS)}")
+    if given["class"] not in CLASSES:
+        raise ValueError(f"class {given['class']!r} is not one of {', '.join(CLASSES)}")
+    if not re.fullmatch(r"[0-9]{1,3}", given["level"]) or not 1 <= int(given["level"]) <= MAX_LEVEL:
+        raise ValueError(f"level {given['level']!r} is not a whole number from 1 to {MAX_LEVEL}")
+    place = given["place"]
+    if not 1 <= len(place) <= MAX_NAME or not place.isprintable():
+        raise ValueError(f"place {place!r} is not a character name of 1 to {MAX_NAME} printable characters")
+    return Character(FACTIONS[given["faction"]], CLASSES[given["class"]], int(given["level"]), place)
 
 
 def update_statement(character, account):
     """The SQL that makes the account's first listed character this one, and the psql variables it names."""
-    raise NotImplementedError("update_statement")
+    statement = f"""update character
+set race_id = {HUMAN}, class_id = {character.class_id}, faction_id = {character.faction_id},
+    level = {character.level}, experience = null, health = null,
+    world_id = place.world_id, world_zone_id = place.world_zone_id,
+    position_x = place.position_x, position_y = place.position_y, position_z = place.position_z,
+    rotation_yaw = place.rotation_yaw, rotation_pitch = place.rotation_pitch, rotation_roll = place.rotation_roll
+from (
+  select world_id, world_zone_id, position_x, position_y, position_z, rotation_yaw, rotation_pitch, rotation_roll
+  from character
+  where name = :'place'
+    and account_id = (select account_id from account where login_name = :'account')
+) as place
+where character.character_id = (
+  select character_id from character
+  where account_id = (select account_id from account where login_name = :'account')
+  order by character_id limit 1
+)
+returning character.character_id;
+"""
+    return statement, {"account": account, "place": character.place}
+
+
+def main(argv):
+    if len(argv) != 4 or argv[1] not in ("statement", "variables"):
+        print(__doc__.split("\n\n")[0], file=sys.stderr)
+        return 2
+    try:
+        statement, variables = update_statement(parse(argv[2]), argv[3])
+    except ValueError as error:
+        print(f"session_character: {error}", file=sys.stderr)
+        return 2
+    if argv[1] == "statement":
+        print(statement, end="")
+    else:
+        for name, value in variables.items():
+            print(f"{name}={value}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

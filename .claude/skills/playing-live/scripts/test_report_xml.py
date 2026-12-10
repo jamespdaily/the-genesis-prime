@@ -3,7 +3,9 @@
 Run: python3 -I -m unittest discover -s .claude/skills/playing-live/scripts -p 'test_*.py'
 
 The XML is the saved-addon format of fact 0x140185f30 (what report_xml.py's header describes): an <N>
-per table entry, K the string key, T the type, V the value.
+per table entry, K the string key, T the type, V the value. sweep_xml lays its entries out as the client
+wrote them in the live sitting that saved a sweep for a level 50 Exile Esper (the XML declaration, one
+entry per line, the client's key order), with a short answer string in place of the 93,022 characters.
 """
 
 import contextlib
@@ -20,30 +22,33 @@ ANSWERS = "0x1230x0000013"
 PROFILE = {"strName": "Sitting Botter", "nRaceId": 1, "nClassId": 3, "nFactionId": 167, "nLevel": 50, "nGender": 1}
 
 
-def entry(key, kind, value):
-    """One <N> of a table's entries; a table's value is the text of its own <N> children."""
+def entry(key, kind, value, indent="    "):
+    """One <N> of a table's entries; a table's value is the entries inside it."""
     if kind == "t":
-        return f'<N K="{key}" T="t">{value}</N>'
+        return f'{indent}<N K="{key}" T="t">\n{value}\n{indent}</N>' if value else f'{indent}<N K="{key}" T="t"/>'
     shown = {True: "+", False: "-"}.get(value, value) if kind == "b" else value
-    return f'<N K="{key}" T="{kind}" V="{shown}"/>'
+    return f'{indent}<N K="{key}" T="{kind}" V="{shown}"/>'
 
 
 def sweep_xml(answers=ANSWERS, last_id=None, reported_at=STARTED + 60, profile=PROFILE):
-    """The XML the client writes for GenesisEquip's finished sweep."""
+    """The XML the client wrote for GenesisEquip's finished sweep, as the first recorded sitting's file
+    holds it: the XML declaration, one entry per line, the entries in the client's own order."""
     last_id = len(ANSWERS) if last_id is None else last_id
-    facts = "".join(entry(key, "s" if isinstance(value, str) else "n", value) for key, value in profile.items())
-    return (
-        "<Document>"
-        + entry("bSweep", "b", True)
-        + entry("bReported", "b", True)
-        + entry("nReportedAt", "n", reported_at)
-        + entry("nInstalledAt", "n", STARTED - 100)
-        + entry("nFirstId", "n", 1)
-        + entry("nLastId", "n", last_id)
-        + entry("strAnswers", "s", answers)
-        + entry("tProfile", "t", facts)
-        + "</Document>"
+    facts = "\n".join(
+        entry(key, "s" if isinstance(value, str) else "n", value, indent="        ")
+        for key, value in profile.items()
     )
+    entries = [
+        entry("nFirstId", "n", 1),
+        entry("strAnswers", "s", answers),
+        entry("bSweep", "b", True),
+        entry("tProfile", "t", facts),
+        entry("nInstalledAt", "n", STARTED - 100),
+        entry("nLastId", "n", last_id),
+        entry("nReportedAt", "n", reported_at),
+        entry("bReported", "b", True),
+    ]
+    return '<?xml version="1.0" encoding="UTF-8"?>\n<Document>\n' + "\n".join(entries) + "\n</Document>\n"
 
 
 def run_equip(xml):
