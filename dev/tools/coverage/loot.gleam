@@ -14,6 +14,10 @@
 ////   objective needs: `collect_source.quest_item`) and ungated (family 24 with no such link, so
 ////   a start or gate item or one no row ties, which still drops to any player). An item counts
 ////   once however many lists hold it, and each class says on how many lists it is.
+//// - **The withheld quest-start items** are counted per faction (`quest_start_item.withheld_from`):
+////   the list items, the distinct items and their lists, and the lists a faction would find
+////   empty; with the items of a quest for either faction and the withheld items whose quest
+////   also needs the player's state, which a drop does not judge.
 //// - **No reason is given per creature:** why a creature has no list is the import run's
 ////   `--list` report.
 ////
@@ -21,6 +25,7 @@
 //// and `PGDATABASE`); when they cannot be read the row says so.
 
 import genesis_prime/character/quest/collect_source
+import genesis_prime/character/quest/quest_start_item
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/creature2_difficulty
 import genesis_prime/data/table/id.{type Item2Id, Creature2Id, Item2Id}
@@ -28,11 +33,13 @@ import genesis_prime/data/table/loader/store.{type Tables}
 import genesis_prime/root/content/creature_drop as content_creature_drop
 import genesis_prime/shared/creature/creature_drop
 import genesis_prime/shared/creature/creature_unit_type
+import genesis_prime/shared/unit/faction_level
 import gleam/dict
 import gleam/int
 import gleam/list
 import gleam/option
 import gleam/result
+import gleam/set.{type Set}
 import pog
 import tools/coverage/gaps
 import tools/coverage/play_row
@@ -86,6 +93,7 @@ pub fn row(
   <> int.to_string(guessed)
   <> "\n"
   <> quest_item_line(tables:, rows: drop_rows)
+  <> withheld_line(tables:, rows: drop_rows)
   <> gaps.render(entries: creature_drop.gaps())
 }
 
@@ -117,12 +125,79 @@ fn quest_item_line(
   <> "\n"
 }
 
-/// The line that counts the quest-start items a drop withholds from each faction: a stub.
-pub fn withheld_line(
-  tables _tables: Tables,
-  rows _rows: List(creature_drop.Row),
+/// The line that counts the quest-start items a drop withholds from each faction: per faction the
+/// distinct (list, item) pairs, the distinct items and the lists that hold one, and the lists
+/// whose every item is withheld; then the items of a quest for either faction on a list, and
+/// the withheld items whose quest also needs the player's state (`quest_start_item.conditions`),
+/// which a drop does not judge.
+fn withheld_line(
+  tables tables: Tables,
+  rows rows: List(creature_drop.Row),
 ) -> String {
-  ""
+  let held =
+    list.filter_map(rows, fn(row) {
+      option.to_result(row.item2_id, Nil)
+      |> result.map(fn(item) { #(row.list_id, item) })
+    })
+    |> list.unique
+  let withheld_dominion =
+    quest_start_item.withheld_from(
+      tables:,
+      faction: faction_level.dominion_faction,
+    )
+  let withheld_exile =
+    quest_start_item.withheld_from(
+      tables:,
+      faction: faction_level.exile_faction,
+    )
+  let either = quest_start_item.open_to_either(tables:)
+  let withheld = set.union(withheld_dominion, withheld_exile)
+  let not_judged =
+    list.filter(held, fn(pair) {
+      set.contains(withheld, pair.1)
+      && quest_start_item.conditions(tables:, item: Item2Id(pair.1)) != []
+    })
+    |> list.map(fn(pair) { pair.1 })
+    |> list.unique
+  let on_a_list = fn(items: Set(Int)) {
+    list.filter(held, fn(pair) { set.contains(items, pair.1) })
+  }
+  "Quest-start items withheld by faction: Dominion players: "
+  <> withheld_count(held:, withheld: withheld_dominion)
+  <> "; Exile players: "
+  <> withheld_count(held:, withheld: withheld_exile)
+  <> "; items of a quest for either faction withheld from none: "
+  <> int.to_string(list.length(distinct_items(on_a_list(either))))
+  <> "; withheld items whose quest also needs the player's state, not judged: "
+  <> int.to_string(list.length(not_judged))
+  <> "\n"
+}
+
+/// "list items N, items M (on L lists), lists left empty E" for the items a faction is withheld.
+fn withheld_count(
+  held held: List(#(Int, Int)),
+  withheld withheld: Set(Int),
+) -> String {
+  let kept = list.filter(held, fn(pair) { set.contains(withheld, pair.1) })
+  let lists = list.map(kept, fn(pair) { pair.0 }) |> list.unique
+  let empty =
+    list.count(lists, fn(list_id) {
+      list.all(held, fn(pair) {
+        pair.0 != list_id || set.contains(withheld, pair.1)
+      })
+    })
+  "list items "
+  <> int.to_string(list.length(kept))
+  <> ", items "
+  <> int.to_string(list.length(distinct_items(kept)))
+  <> " (on "
+  <> int.to_string(list.length(lists))
+  <> " lists), lists left empty "
+  <> int.to_string(empty)
+}
+
+fn distinct_items(held: List(#(Int, Int))) -> List(Int) {
+  list.map(held, fn(pair) { pair.1 }) |> list.unique
 }
 
 /// "N (on M lists)": the distinct items of the class and the distinct lists that hold one.

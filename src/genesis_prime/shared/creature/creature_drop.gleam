@@ -259,7 +259,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Loot drops",
-      missing: "quest items on a list: a quest item that a collect objective names (Item2Family 24) drops only to a player whose open objective still needs it; the items of that family that a quest's start or gate needs (a preq_item or an activation), and those with no client tie, still drop to any player, and a quest item stack is the loot_stack_count of an ordinary drop, not capped at the shortage",
+      missing: "quest items on a list: a quest item that a collect objective names (Item2Family 24) drops only to a player whose open objective still needs it; an item that starts a quest (an activation) is withheld from a player whose faction the quest refuses (CanAcceptQuest's faction check), but the other conditions of CanAcceptQuest (level, prerequisite quests and prerequisiteId, exclusions, repeat period) are not judged, so such an item still drops to a player who fails them; the items of that family that a quest's gate needs (a preq_item), and those with no client tie, still drop to any player, and a quest item stack is the loot_stack_count of an ordinary drop, not capped at the shortage",
     ),
     gap.Entry(
       area: "Loot drops",

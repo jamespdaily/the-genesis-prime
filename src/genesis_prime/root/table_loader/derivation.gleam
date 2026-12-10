@@ -7,6 +7,7 @@ import genesis_prime/character/experience
 import genesis_prime/character/quest/collect_source
 import genesis_prime/character/quest/communicator
 import genesis_prime/character/quest/objective_action
+import genesis_prime/character/quest/quest_start_item
 import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/character/quest/tool_objective
 import genesis_prime/character/residence/skyplot_plots
@@ -68,6 +69,9 @@ import gleam/set.{type Set}
 /// - The quest items: each item of Item2Family 24 that a type 4 objective names, which a drop gives
 ///   only to a player whose open objective needs it, whose missing Item2Family 24 row fails the load
 ///   (genesis_prime/character/quest/collect_source).
+/// - The quest-start items: each item that sets Item2 `quest2IdActivation` with the row of its quest,
+///   which a drop reads for the quest's faction rule, whose missing Quest2 row fails the load
+///   (genesis_prime/character/quest/quest_start_item).
 /// - The passed-in value: the family-33 budget curve at each level 0 to 150, whose missing
 ///   GameFormula rows fail the load (genesis_prime/unit/spell/passed_in_value).
 /// - The naming spells: the Spell4 ids whose description names each quest, the spells of cast
@@ -138,6 +142,7 @@ pub fn all() -> List(store.Derivation) {
     objective_link.derivation(),
     objective_action.derivation(),
     collect_source.derivation(),
+    quest_start_item.derivation(),
     passed_in_value.derivation(),
     tool_link.derivation(),
     shortcut_spell.derivation(tool_spells: tool_objective.candidate_spells),
