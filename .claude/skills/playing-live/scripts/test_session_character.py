@@ -56,6 +56,17 @@ class CharacterOptionTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     session_character.parse(bad)
 
+    def test_the_session_character_option_finds_the_place_name_in_any_case_as_the_name_index_does(self):
+        # The sitting bot finds a character by name as character's unique index does (any case, under the ICU
+        # root collation: migration 0005, dev/bots/sitting_bot/sql/account_character.sql), so place=sitting
+        # botter names the character Sitting Botter.
+        character = session_character.parse("faction=exile,class=esper,level=50,place=sitting botter")
+        self.assertEqual(character.place, "sitting botter")
+        statement, variables = session_character.update_statement(character, account="play-account")
+        self.assertEqual(variables["place"], "sitting botter")
+        self.assertIn("""lower(name collate "und-x-icu") = lower(:'place' collate "und-x-icu")""", statement)
+        self.assertNotIn("name = :'place'", statement)
+
 
 if __name__ == "__main__":
     unittest.main()
