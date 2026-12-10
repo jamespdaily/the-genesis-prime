@@ -162,6 +162,21 @@ pub fn select(
   )
 }
 
+/// What `select` leaves out of the item rows because the item is a stand-in: the rows and the
+/// vendors left with no stock.
+pub type Skipped {
+  Skipped(rows: Int, emptied: Int)
+}
+
+/// What `select` leaves out of the rows over the client's tables.
+pub fn skipped(
+  vendors _vendors: List(VendorRow),
+  items _items: List(ItemRow),
+  tables _tables: table_store.Tables,
+) -> Skipped {
+  Skipped(rows: 0, emptied: 0)
+}
+
 /// The creature's items in position order, each at the price its vendor's buy multiplier gives
 /// its buy price.
 fn stock_of(priced: List(#(ItemRow, Int)), vendor: VendorRow) -> List(Stocked) {

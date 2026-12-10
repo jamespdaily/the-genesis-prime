@@ -25,17 +25,24 @@ import envoy
 import genesis_prime/character/quest/collect_source
 import genesis_prime/data/gap
 import genesis_prime/data/kind/objective_kind
+import genesis_prime/data/table/creature2
 import genesis_prime/data/table/item2
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/quest2
 import genesis_prime/map/objective_spawn
+import genesis_prime/root/content/tutorial_quest
+import genesis_prime/shared/creature/creature_quest
+import genesis_prime/shared/item/item_property
 import genesis_prime/shared/quest/quest_row
 import gleam/int
 import gleam/list
 import gleam/result
+import gleam/set.{type Set}
 import gleam/string
 import support/client_tables
 import support/collect_placement_support as collect
+import support/content_support
+import support/database_support
 import support/fixture_tables
 import support/planted_table.{Integer}
 import tools/coverage/collect_class
@@ -215,4 +222,48 @@ pub fn the_coverage_measure_lists_what_the_placement_does_for_each_linked_collec
     )
       as "the printed measure names each group with its count"
   })
+}
+
+/// The quests a player can start: a creature of the client's tables gives one (Creature2
+/// questIdGiven00 to 24), an item starts one (Item2 `quest2IdActivation`), or a tutorial row
+/// lists one.
+fn startable_quests(
+  tables tables: table_store.Tables,
+  database database: String,
+) -> Set(Int) {
+  let assert Ok(tutorial) =
+    tutorial_quest.rows(db: content_support.connect(database:))
+    as "the tutorial rows of the migrations are read"
+  let given =
+    creature2.all(tables)
+    |> list.flat_map(creature_quest.given_quest_ids)
+  let started =
+    item2.all(tables) |> list.map(fn(row) { row.quest2_id_activation })
+  let listed = list.map(tutorial, fn(row) { row.quest_id })
+  list.flatten([given, started, listed])
+  |> list.filter(fn(quest_id) { quest_id != 0 })
+  |> set.from_list
+}
+
+pub fn stand_in_collect_objectives_unobtainable_test() -> Nil {
+  // deadline: the client's whole tables and a migrated database are read once
+  use <- owned_test.run(600_000)
+  use <- unitest.tag("real_tables")
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.every_table()
+  let database = database_support.new_database(on: database_support.shared())
+  let startable = startable_quests(tables:, database:)
+  // A collect objective names an Item2 row, which the item's flags 0x4000 make a stand-in the
+  // client calls deprecated (`Item:IsDeprecated` 0x14041ca70): no drop, vendor or reward gives
+  // it, so the objective can be done only if the item comes another way. Jim, 2026-12-10: no
+  // exception; the quest of such an objective must be one no player can start.
+  let reachable =
+    list.filter(with_an_item_row(tables:), fn(found) {
+      let assert Ok(item2_id) = objective_kind.collected_item({ found.2 }.kind)
+      item_property.stand_in(tables:, item: item2_id)
+      && set.contains(startable, found.0)
+    })
+    |> list.map(fn(found) { #(found.0, found.1, { found.2 }.kind) })
+  assert reachable == []
+    as "a quest a player can start has a collect objective that names a stand-in item"
 }

@@ -9,6 +9,9 @@
 //// - The Coldburrow Xenobreeder (Creature2 36884) page records eight items of weights 83, 12,
 ////   23, 4, 1, 1, 1 and 1, the first Xenobreeder's Head (Item2 6954), which starts quest 3783
 ////   (Item2 `quest2IdActivation`), an Exile quest (Quest2 `questPlayerFactionEnum` 0).
+//// - Issue 2101: Item2 12078 holds flags 0x4000 (a stand-in, the client's "deprecated" item,
+////   `Item:IsDeprecated` 0x14041ca70) and 14838 and 20791 do not; a keep that refuses a stand-in
+////   leaves the others with the recorded weights, as the faction keep does.
 //// - `only` (issue 1745): a pick falls at the point `word x total_weight / 2^32` of the weights
 ////   in order (`pick`), so the word 2^32 - 1 falls at total - 1 for any total up to 2^32, and the
 ////   first word of an item's share after a share of `w` of a total `t` is the ceiling of
@@ -22,6 +25,7 @@ import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/shared/creature/creature_drop.{
   type DropList, Drop, DropList, Row,
 }
+import genesis_prime/shared/item/item_property
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
@@ -301,4 +305,23 @@ pub fn a_faction_filter_on_a_drop_list_keeps_the_recorded_weights_and_none_when_
   let head_alone = DropList(..page, drops: [Drop(6954, 83)], total_weight: 83)
   assert creature_drop.only(list: head_alone, keep: allowed(166)) == None
     as "every item withheld: no list, which never reaches pick"
+}
+
+pub fn only_keeps_other_weights_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let tables = character_tables.shared()
+  let plain = fn(item) { !item_property.stand_in(tables:, item: Item2Id(item)) }
+  let assert Some(kept) = creature_drop.only(list: three(), keep: plain)
+    as "two plain items are left"
+  assert kept.drops == [Drop(14_838, 3), Drop(20_791, 2)]
+    && kept.total_weight == 5
+    as "the stand-in 12078 is out and 14838 and 20791 keep the weights 3 and 2 the record gives, in order"
+  list.each([0, 2_576_980_377, 4_294_967_295], fn(word) {
+    assert creature_drop.pick(list: kept, entropy: <<word:size(32)>>) != 12_078
+      as "no word picks the stand-in"
+  })
+  let stand_ins_only =
+    DropList(..three(), drops: [Drop(12_078, 5)], total_weight: 5)
+  assert creature_drop.only(list: stand_ins_only, keep: plain) == None
+    as "a list of stand-ins only has no list left"
 }

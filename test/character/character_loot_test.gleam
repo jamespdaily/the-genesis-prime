@@ -28,6 +28,10 @@
 ////   Xenobreeder, Creature2 36884, records eight items of weights 83, 12, 23, 4, 1, 1, 1 and 1,
 ////   the Head first. Without the Head the seven keep their weights, a total of 43, and the first
 ////   word of the share that starts at `s` of that total is the ceiling of `s x 2^32 / 43`.
+//// - Issue 2101: Item2 12078 holds flags 0x4000, a stand-in the client calls deprecated
+////   (`Item:IsDeprecated` 0x14041ca70) and so never equips; 14838 does not. A drop never gives a
+////   stand-in (Jim, 2026-12-10), and the weights of the others stay as recorded; a list left with
+////   only stand-ins is no list, so its kill owes no draw and the next kill's drop starts.
 //// - A kill is the unit's event, and an event may not ask (`connection/character` `written`):
 ////   the kill owes the drop and the end of the input, `Completing`, starts it, as it starts a
 ////   quest the server completes (`quest_turn_in_test`). The host sends it after each input of
@@ -836,4 +840,88 @@ pub fn the_faction_is_judged_at_entropy_time_from_the_loaded_character_test() ->
     as "the character is an Exile one when the word comes: the Head is let through"
   assert kill_then(166, 166) == Ok(14_838)
   assert kill_then(167, 167) == Ok(head)
+}
+
+/// A stand-in item (Item2 flags 0x4000) of the fixture.
+const stand_in = 12_078
+
+pub fn stand_in_never_drawn_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let #(waiting, listed, _) =
+    killed(
+      faction: driver.player_faction,
+      creature: beast,
+      items: [#(stand_in, 5), #(14_838, 3)],
+      quests: [],
+      held: [],
+    )
+  // The first word falls in the stand-in's share of the whole record (5 of 8), the middle one at
+  // its edge and the last in the plain item's: every one gives the plain item.
+  list.each(
+    [
+      0,
+      loot.first_word_at(point: 4, total: 8),
+      loot.first_word_at(point: 5, total: 8),
+      2_147_483_648,
+      4_294_967_295,
+    ],
+    fn(word) {
+      assert picked_with(waiting:, rules: listed, word:) == Ok(14_838)
+        as {
+          "the word "
+          <> int.to_string(word)
+          <> " gives the plain item, never the stand-in"
+        }
+    },
+  )
+}
+
+pub fn only_stand_ins_gives_nothing_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // The first kill's list holds a stand-in alone; the second kill's list holds an ordinary item.
+  let lists = two_lists(first: xenobreeder, first_item: stand_in)
+  let #(entered, rules) = driver.a_player_with(quests: [])
+  let listed = Rules(..rules, drops: lists)
+  let #(waiting, first) =
+    driver.steps(state: entered.character, rules: listed, messages: [
+      driver.a_kill_of(creature: xenobreeder, from: entered.unit.address),
+      loot.end_of_input(),
+    ])
+  assert first == [] as "a list of stand-ins only is no list: nothing is owed"
+  assert waiting.loot_owed == [] && waiting.rolling == None
+  let #(_, second) =
+    driver.steps(state: waiting, rules: listed, messages: [
+      driver.a_kill_of(creature: beast, from: entered.unit.address),
+      loot.end_of_input(),
+    ])
+  assert second == [Draw(count: 4)]
+    as "the next kill's drop starts at once, with no log line"
+}
+
+pub fn stand_in_and_faction_keeps_compose_test() -> Nil {
+  use <- owned_test.run(20_000)
+  // The Head (an Exile quest's item), a stand-in and a plain item, the Head first.
+  let page = [#(head, 3), #(stand_in, 3), #(14_838, 3)]
+  let #(waiting, listed, _) = xenobreeder_killed(faction: 166, page:)
+  list.each([0, 2_147_483_648, 4_294_967_295], fn(word) {
+    assert picked_with(waiting:, rules: listed, word:) == Ok(14_838)
+      as {
+        "a Dominion player: the word "
+        <> int.to_string(word)
+        <> " skips the Head by faction and the stand-in by item, and the third stays"
+      }
+  })
+  // An Exile player may have the Head, but not the stand-in.
+  let #(exile, exile_rules, _) = xenobreeder_killed(faction: 167, page:)
+  list.each([0, 2_147_483_648, 4_294_967_295], fn(word) {
+    assert picked_with(waiting: exile, rules: exile_rules, word:)
+      != Ok(stand_in)
+      as {
+        "an Exile player: the word "
+        <> int.to_string(word)
+        <> " never gives the stand-in"
+      }
+  })
+  assert picked_with(waiting: exile, rules: exile_rules, word: 0) == Ok(head)
+    as "the Head stays for an Exile player"
 }

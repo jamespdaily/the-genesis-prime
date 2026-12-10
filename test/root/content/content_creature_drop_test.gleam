@@ -14,6 +14,12 @@
 ////   named by objective 10224; 4861 (a quest start item) and 18062 (named by no row) are of the
 ////   family and named by no type 4 objective, so they drop for any player; 14838 and 12078 are
 ////   of other families. The row counts each class's distinct items and the lists that hold one.
+//// - Issue 2101: an Item2 row with flags 0x4000 is a stand-in, which the client calls deprecated
+////   (`Item:IsDeprecated` 0x14041ca70) and a player never gets from a drop. Item2 12078 and 29213
+////   are stand-ins of the committed fixture; 7343, 27601, 27602 and 27663 are stand-ins of the
+////   client's real tables (the play report of 2026-12-09: the Warped Iron Breastplate is 7343).
+////   The load leaves such a row out; a list left with none is no list and is counted, which the
+////   refusal "the list has no row" (a list with no item row at all) is not.
 //// - Issue 2102: a drop never gives an item that starts a quest of the other faction
 ////   (`quest_start_item`; the client's `CanAcceptQuest` 0x140552550, faction check 0x1405529c0:
 ////   Quest2 `questPlayerFactionEnum` 0 for Exiles only, 1 for Dominion only, 2 for both). The
@@ -24,11 +30,16 @@
 
 import genesis_prime/data/content/refusal.{Refusal, RowId}
 import genesis_prime/data/gap
+import genesis_prime/data/table/id.{Item2Id}
+import genesis_prime/data/table/loader/store
 import genesis_prime/root/content/content
 import genesis_prime/root/content/creature_drop as content_creature_drop
 import genesis_prime/shared/creature/creature_drop.{Drop, DropList}
+import genesis_prime/shared/item/item_property
 import gleam/list
 import gleam/string
+import support/character_tables
+import support/client_tables
 import support/content_support
 import support/database_support
 import support/fixture_tables
@@ -393,4 +404,140 @@ fn quest_item_gap() -> gap.Entry {
     })
     as "one gap line is about quest items"
   entry
+}
+
+/// Every loaded list's items that are stand-ins over these tables.
+fn stand_ins_held(
+  key key: store.Key,
+  tables tables: store.Tables,
+) -> List(#(Int, Int)) {
+  let lists = content_creature_drop.lists(key:)
+  list.flat_map(creature_drop.creatures(lists:), fn(creature_id) {
+    let assert Ok(held) = creature_drop.get(lists:, creature_id:)
+    list.filter_map(held.drops, fn(drop) {
+      case item_property.stand_in(tables:, item: Item2Id(drop.item2_id)) {
+        True -> Ok(#(creature_id, drop.item2_id))
+        False -> Error(Nil)
+      }
+    })
+  })
+}
+
+pub fn loaded_drops_hold_no_stand_in_test() -> Nil {
+  use <- owned_test.run(300_000)
+  use <- unitest.tag("real_tables")
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.with_content_tables()
+  let database = database_support.new_database(on: database_support.shared())
+  without_the_xenobreeder(database:)
+  // A list of the stand-ins of the play report and one plain item, and a list of one stand-in.
+  content_support.change(
+    database:,
+    sql: "insert into creature_drop_list (creature_id, kills, page_url, captured, source) values (28739, 20, 'u', '20170902095552', 'server_choice'), (10125, 20, 'u', '20170902095552', 'server_choice');
+insert into creature_drop (list_id, kills, source, item2_id, drops)
+select list.id, 20, 'server_choice', item.item2_id, item.drops
+from creature_drop_list as list
+join (values
+  (28739, 7343, 9), (28739, 27601, 8), (28739, 14838, 3), (28739, 27602, 7), (28739, 27663, 6),
+  (10125, 27663, 5)
+) as item (creature_id, item2_id, drops) on item.creature_id = list.creature_id;",
+  )
+  let #(loaded, key) = content_support.load_over(database:, tables:)
+  assert loaded == Ok(Nil) as "a list of stand-ins loads: the rows are left out"
+  assert stand_ins_held(key:, tables:) == []
+    as "no loaded list holds an item whose Item2 flags have 0x4000"
+  let lists = content_creature_drop.lists(key:)
+  assert creature_drop.get(lists:, creature_id: 28_739)
+    == Ok(DropList(
+      creature_id: 28_739,
+      observed_kills: 20,
+      drops: [Drop(14_838, 3)],
+      total_weight: 3,
+      rank_guess: False,
+    ))
+    as "the plain item keeps its recorded weight and the four stand-ins are out"
+  assert creature_drop.get(lists:, creature_id: 10_125) == Error(Nil)
+    as "a list of one stand-in is no list"
+}
+
+pub fn empty_after_skip_counted_test() -> Nil {
+  use <- owned_test.run(120_000)
+  let database = database_support.new_database(on: database_support.shared())
+  without_the_xenobreeder(database:)
+  // 28739 holds a stand-in (12078) beside a plain item; 10125 holds that stand-in alone; 11705 holds
+  // two stand-ins; 16645 has a list with no row at all.
+  content_support.change(
+    database:,
+    sql: "insert into creature_drop_list (creature_id, kills, page_url, captured, source) values (28739, 20, 'u', '20170902095552', 'server_choice'), (10125, 20, 'u', '20170902095552', 'server_choice'), (11705, 20, 'u', '20170902095552', 'server_choice');
+insert into creature_drop (list_id, kills, source, item2_id, drops)
+select list.id, 20, 'server_choice', item.item2_id, item.drops
+from creature_drop_list as list
+join (values
+  (28739, 12078, 5), (28739, 14838, 3), (10125, 12078, 2), (11705, 12078, 1), (11705, 29213, 1)
+) as item (creature_id, item2_id, drops) on item.creature_id = list.creature_id;",
+  )
+  let #(loaded, key) = content_support.load(database:)
+  assert loaded == Ok(Nil)
+    as "a list left empty by the skip is not the refusal of a list with no row"
+  let lists = content_creature_drop.lists(key:)
+  assert creature_drop.get(lists:, creature_id: 10_125) == Error(Nil)
+    && creature_drop.get(lists:, creature_id: 11_705) == Error(Nil)
+    as "a list of stand-ins only is no list"
+  let assert Ok(rows) =
+    content_creature_drop.rows(content_support.connect(database:))
+  assert creature_drop.skipped(rows:, tables: character_tables.content_tables())
+    == creature_drop.Skipped(rows: 4, items: 2, emptied: 2)
+    as "four rows name a stand-in (12078 on three lists, 29213 on one), two items, and two lists are left with none"
+  // A list with no row at all stays the load's refusal.
+  let bare = database_support.new_database(on: database_support.shared())
+  content_support.change(
+    database: bare,
+    sql: "insert into creature_drop_list (creature_id, kills, page_url, captured, source) values (28739, 20, 'u', '20170902095552', 'server_choice');",
+  )
+  let #(refused, _) = content_support.load(database: bare)
+  let assert Error(content.Refused(refusals:)) = refused
+    as "a list with no row stops the load"
+  assert list.any(refusals, fn(refusal) {
+    refusal.rule == "the list has no row"
+  })
+    as "the refusal for a list with no row stays"
+}
+
+pub fn loot_line_counts_skipped_test() -> Nil {
+  use <- owned_test.run(120_000)
+  use <- unitest.tag("gaps")
+  let measured = database_support.new_database(on: database_support.shared())
+  without_the_xenobreeder(database: measured)
+  content_support.change(
+    database: measured,
+    sql: "insert into creature_drop_list (creature_id, kills, page_url, captured, source) values (28739, 20, 'u', '20170902095552', 'server_choice'), (10125, 20, 'u', '20170902095552', 'server_choice'), (11705, 20, 'u', '20170902095552', 'server_choice');
+insert into creature_drop (list_id, kills, source, item2_id, drops)
+select list.id, 20, 'server_choice', item.item2_id, item.drops
+from creature_drop_list as list
+join (values
+  (28739, 12078, 5), (28739, 14838, 3), (10125, 12078, 2), (11705, 12078, 1), (11705, 29213, 1)
+) as item (creature_id, item2_id, drops) on item.creature_id = list.creature_id;",
+  )
+  let assert Ok(text) =
+    loot.row(
+      db: content_support.connect(database: measured),
+      tables: fixture_tables.shared(),
+    )
+    as "the row is measured"
+  assert string.contains(
+    text,
+    "Stand-in items skipped on drop lists: rows 4, items 2, lists left empty 2",
+  )
+    as "four rows name a stand-in, of two items, and two lists are left with none"
+  // The gap about the item's properties says the loot skips the item, not that it can be dropped.
+  let proxy_gaps =
+    list.filter(item_property.gaps(), fn(entry) {
+      string.contains(entry.missing, "0x4000")
+    })
+  assert list.length(proxy_gaps) == 1
+  assert list.all(proxy_gaps, fn(entry) {
+    string.contains(entry.missing, "skipped")
+    && !string.contains(entry.missing, "can be dropped")
+  })
+    as "the proxy gap says a drop, a vendor and a reward skip the item"
 }

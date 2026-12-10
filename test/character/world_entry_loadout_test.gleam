@@ -1125,3 +1125,65 @@ pub fn no_novice_loadout_item_has_a_random_stat_entry_test() -> Nil {
     })
   })
 }
+
+pub fn starting_gear_holds_no_stand_in_test() -> Nil {
+  use <- owned_test.run(120_000)
+  use <- unitest.tag("real_tables")
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.shared()
+  // An item whose Item2 flags have 0x4000 is a stand-in, which the client calls deprecated
+  // (`Item:IsDeprecated` 0x14041ca70) and never equips (issue 2101).
+  // Only the Novice (PreTutorial, start enum 4) rows of a player's class and faction are
+  // given (`loadout.build`); the other start enums name items nothing hands out.
+  let rows =
+    character_creation.all(tables)
+    |> list.filter(fn(row) {
+      row.character_creation_start_enum == 4 && row.enabled && !row.costume_only
+    })
+  assert rows != [] as "the client's CharacterCreation holds Novice starts"
+  let named =
+    list.flat_map(rows, fn(row) {
+      [
+        row.item_id0,
+        row.item_id01,
+        row.item_id02,
+        row.item_id03,
+        row.item_id04,
+        row.item_id05,
+        row.item_id06,
+        row.item_id07,
+        row.item_id08,
+        row.item_id09,
+        row.item_id010,
+        row.item_id011,
+        row.item_id012,
+        row.item_id013,
+        row.item_id014,
+        row.item_id015,
+      ]
+    })
+    |> list.filter(fn(item2_id) { item2_id != 0 })
+  assert named != [] as "the rows name starting items"
+  let worn =
+    list.flat_map(rows, fn(row) {
+      case
+        loadout.of(
+          tables:,
+          class_id: ClassId(row.class_id),
+          faction_id: row.faction_id,
+        )
+      {
+        Ok(loadout) -> [
+          loadout.weapon,
+          ..list.map(loadout.armor, fn(equipped) { equipped.item })
+        ]
+        Error(Nil) -> []
+      }
+    })
+  assert worn != [] as "the Novice starts have a loadout"
+  let stand_ins =
+    list.append(list.map(named, Item2Id), worn)
+    |> list.filter(fn(item) { item_property.stand_in(tables:, item:) })
+  assert stand_ins == []
+    as "no item a character starts with, named by CharacterCreation or worn by its loadout, is a stand-in"
+}

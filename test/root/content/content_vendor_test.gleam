@@ -5,6 +5,9 @@
 ////   "launch", Sells tab), the one record of vendor stock: the client's tables hold none
 ////   (`vendor.stock_gap`). The counts are the committed rows'; Supplier Ingavak
 ////   (Creature2 28739) sells the 22 items of list A in the order its page gives them.
+//// - Issue 2101: an Item2 row with flags 0x4000 is a stand-in, which the client calls deprecated
+////   (`Item:IsDeprecated` 0x14041ca70) and so never equips; the load leaves such a row out of
+////   a vendor's stock, and a vendor left with no stock stays a vendor with an empty window.
 //// - A row the client's tables lack stops the load, naming the table, the row and the
 ////   rule: AddVendorItem drops an item whose Item2 row is missing (`0x14047aba0`), and
 ////   CLAUDE.md fails the load on a missing row.
@@ -14,7 +17,9 @@ import genesis_prime/data/content/refusal.{Refusal}
 import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/root/content/content
 import genesis_prime/root/content/vendor as content_vendor
+import genesis_prime/shared/item/item_property
 import gleam/list
+import support/character_tables
 import support/content_support
 import support/database_support
 import support/vendor_support
@@ -76,4 +81,35 @@ pub fn a_vendor_row_the_tables_refuse_fails_the_load_test() -> Nil {
       ),
     ]
     as "each refused row is named by its table and row, with the rule"
+}
+
+pub fn loaded_vendor_rows_hold_no_stand_in_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let database = database_support.new_database(on: database_support.shared())
+  // A vendor row of its own whose only item is the stand-in 12078.
+  content_support.change(
+    database:,
+    sql: "insert into vendor (creature_id, source) values (10125, 'server_choice');
+insert into vendor_item (creature_id, position, item_id, source) values (10125, 1, 12078, 'server_choice')",
+  )
+  let #(loaded, key) = content_support.load(database:)
+  assert loaded == Ok(Nil) as "stand-in rows are left out, not refused"
+  let vendors = content_vendor.vendors(key:)
+  let tables = character_tables.content_tables()
+  let held =
+    list.flat_map(vendor.creatures(vendors:), fn(creature_id) {
+      let assert Ok(each) = vendor.get(vendors:, creature_id:)
+      list.filter_map(each.items, fn(stocked) {
+        case item_property.stand_in(tables:, item: stocked.item_id) {
+          True -> Ok(#(creature_id, stocked.item_id))
+          False -> Error(Nil)
+        }
+      })
+    })
+  assert held == []
+    as "no loaded stock row is an item whose Item2 flags have 0x4000, as Supplier Ingavak's list A held 12078"
+  let assert Ok(alone) =
+    vendor.get(vendors:, creature_id: id.Creature2Id(10_125))
+    as "a vendor whose only item was a stand-in is still a vendor"
+  assert alone.items == [] as "with an empty window"
 }

@@ -72,6 +72,7 @@ import support/character_tables
 import support/facts_support
 import support/fixture_tables
 import support/game_connection_support as connection_support
+import support/planted_table
 import support/vendor_support
 import tools/owned_test
 import unit/life/player_life_support
@@ -1982,4 +1983,28 @@ pub fn a_given_items_answer_sends_the_stack_frames_with_reason_4_then_one_system
       assert line.text == bit_stream.utf16_units("not given: 5 x Item2 14838")
     },
   )
+}
+
+/// An item whose Item2 row holds flags 0x4000 is a stand-in, which the client calls deprecated
+/// (`Item:IsDeprecated` 0x14041ca70) and never equips: a buy or a buy back of one is answered
+/// 14 Vendor_UnknownItem and nothing is asked of the store. The stock holds 14838 as the load
+/// built it, and the tables the buy reads then flag it, so the buy meets the stand-in the load
+/// would have left out.
+pub fn buying_stand_in_refused_test() -> Nil {
+  use <- owned_test.run(10_000)
+  use tables <- fixture_tables.changed(table: "Item2", id: 14_838, with: [
+    #("flags", planted_table.Integer(0x4000)),
+  ])
+  assert refused(
+      scene: Scene(..scene(unique_id: position_14838, quantity: 1), tables:),
+    )
+    == [Refuse(code: 14)]
+    as "the buy of the stand-in is answered 14 and the store is not asked"
+  let #(effects, _) =
+    refused_back(scene: Scene(..buying_back(buyback_id: 2), tables:))
+  assert effects == [Refuse(code: 14)]
+    as "the buy back of a stand-in the player sold is answered 14 too"
+  assert asked(scene: scene(unique_id: position_20791, quantity: 1)).item2_id
+    == Item2Id(20_791)
+    as "an item whose row has no such flag is still bought"
 }

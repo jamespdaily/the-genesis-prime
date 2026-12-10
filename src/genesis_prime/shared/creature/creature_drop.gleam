@@ -238,6 +238,20 @@ fn item_of(row row: Row) -> Result(#(Int, Drop), Nil) {
   }
 }
 
+/// What the load leaves out of the rows because the item is a stand-in: the rows, the distinct
+/// items and the lists that held only stand-ins.
+pub type Skipped {
+  Skipped(rows: Int, items: Int, emptied: Int)
+}
+
+/// What `select` leaves out of the rows over the client's tables.
+pub fn skipped(
+  rows _rows: List(Row),
+  tables _tables: table_store.Tables,
+) -> Skipped {
+  Skipped(rows: 0, items: 0, emptied: 0)
+}
+
 /// What the drop lists leave undone, for the coverage measure.
 pub fn gaps() -> List(gap.Entry) {
   [

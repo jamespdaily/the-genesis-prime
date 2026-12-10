@@ -201,7 +201,7 @@ pub fn derivation() -> table_store.Derivation {
 }
 
 /// The Quest2Reward rows of a quest, in record order.
-fn rewards_of(
+pub fn rewards_of(
   tables tables: table_store.Tables,
   quest_id quest_id: Int,
 ) -> List(Quest2Reward) {
