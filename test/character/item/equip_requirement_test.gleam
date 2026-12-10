@@ -163,6 +163,26 @@ pub fn a_faction_other_than_the_items_is_refused_wrong_faction_test() -> Nil {
     as "the item's own faction passes, and level 3 reaches its required level"
 }
 
+pub fn one_shared_proficiency_bit_is_enough_for_an_items_mask_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // 0x1403ca2b0 returns the character's proficiencies ANDed with the mask, so any shared bit
+  // passes. No ItemProficiency row has two bits (each mask is one bit), so the row of 1229's
+  // category (ItemProficiency 3, mask 4) is edited to mask 6, bits 2 and 4: the Engineer's 66
+  // holds bit 2 and lacks bit 4.
+  use tables <- fixture_tables.changed(table: "ItemProficiency", id: 3, with: [
+    #("bitMask", Integer(6)),
+  ])
+  let assert Ok(verdict) =
+    equip_requirement.check(
+      tables:,
+      item2_id: Item2Id(1229),
+      wearer: equip_requirement_support.engineer(),
+    )
+    as "the rows are in the tables"
+  assert verdict == Wearable
+    as "0x1403ca2b0: a mask of bits 2 and 4 passes a wearer holding bit 2 only"
+}
+
 pub fn an_equip_prerequisite_is_read_or_refused_and_logged_test() -> Nil {
   use <- owned_test.run(10_000)
   // 90054's prerequisite 18276 is Equal 1 on the gender (type 10): the player
