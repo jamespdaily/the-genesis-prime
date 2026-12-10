@@ -187,13 +187,7 @@ fn fights_with_no_kill_name(
   creature creature: creature2.Creature2,
   has_attack_row has_attack_row: Bool,
 ) -> Bool {
-  combatant.fights(
-    kill_named: set.new(),
-    has_attack_row:,
-    no_strike: False,
-    gives_or_receives_quest: creature_quest.gives_or_receives_quest(creature),
-    creature:,
-  )
+  fights_of(creature:, kill_named: set.new(), has_attack_row:)
 }
 
 pub fn a_creature_that_gives_or_receives_a_quest_with_no_attack_row_does_not_fight_test() -> Nil {
