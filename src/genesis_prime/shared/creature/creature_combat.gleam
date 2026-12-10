@@ -143,7 +143,8 @@ pub type InterruptArmor {
 /// (Creature2DisplayInfo.hitRadius), whom it may be attacked by, whom it fights on
 /// sight, its defence, its own attack, the auto-attacks it strikes with after it in turn,
 /// its specials and its Interrupt Armor. `fights` is False for a creature that takes no part in
-/// combat (genesis_prime/data/world/combatant): a lying body (`Creature2.uiFlags.bit8`), or one a
+/// combat (genesis_prime/data/world/combatant): a creature the client refuses as a target
+/// (`Creature2.uiFlags` 0x4000), a lying body (`Creature2.uiFlags.bit8`), or one a
 /// player cannot target (`Creature2.flags.bit0`) or that gives or receives a quest, with no
 /// attack row of its own, that no kill objective counts, or a prop, Jabbit or Splorg no retail
 /// page gives an attack (the kill-named ones too). It aggroes no one, and no approach or strike

@@ -3097,14 +3097,85 @@ pub fn every_creature2_row_with_flags_bit_0_and_no_kind_row_or_kill_objective_st
   let stopped_ids = set.from_list(list.map(stopped, fn(row) { row.id }))
   let others = list.filter(rows, fn(row) { !set.contains(stopped_ids, row.id) })
   assert list.all(others, fn(row) {
-    fights(row) == { !drawn_dead(row) || set.contains(kill_named, row.id) }
+    fights(row)
+    == {
+      !combatant.refused_as_target(row)
+      && { !drawn_dead(row) || set.contains(kill_named, row.id) }
+    }
   })
-    as "every other row fights as the lying-body rule alone decides"
+    as "every other row fights as the lying-body rule decides, but for a row whose uiFlags have bit 0x4000, which never does"
   assert list.all(rows, fn(row) {
     combatant.area_pickable(kill_named:, creature: row)
     == { !drawn_dead(row) || set.contains(kill_named, row.id) }
   })
     as "no row's area pick follows its flags bit 0 or its attack row: only the lying-body rule decides it"
+}
+
+pub fn a_creature_with_ui_flags_0x4000_keeps_its_area_pick_and_attackable_answers_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The client refuses a player's target click at such a creature (`SetPlayerTarget`,
+  // 0x14055b0e0) and no rule read removes it from an area hit, so the load leaves who may
+  // pick it or attack it as the lying-body rule and the faction have them (a stated gap in
+  // `combatant.gaps`). The Virtual Battle Beast is an ordinary enemy.
+  let combat_with = fn(ui_flags) {
+    use tables <- fixture_tables.changed(table: "Creature2", id: 73_464, with: [
+      #("uiFlags", Integer(ui_flags)),
+    ])
+    combat_over(tables:, creature_id: 73_464, kinds: spawn_support.kinds())
+  }
+  let plain = combat_with(0)
+  let flagged = combat_with(0x4000)
+  assert plain.fights && !flagged.fights
+    as "the bit is the only difference: the flagged creature takes no part in combat"
+  assert flagged.area_pickable == plain.area_pickable && flagged.area_pickable
+    as "an area still picks it"
+  assert flagged.attackable == plain.attackable
+    as "its faction still says who may attack it"
+  assert flagged.hostile_to == plain.hostile_to as "and who it is Hostile to"
+  assert combat_with(0x4100).area_pickable == combat_with(0x100).area_pickable
+    as "the bit changes no lying body's area pick: the lying-body rule alone decides it"
+}
+
+pub fn every_creature2_row_with_ui_flags_0x4000_stays_out_of_fights_test() -> Nil {
+  use <- owned_test.run(120_000)
+  use <- unitest.tag("real_tables")
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.shared()
+  let kill_named =
+    combatant.kill_named(
+      tables,
+      kills: content_support.objective_ids(table: kill_objective.table),
+    )
+  // The most arming inputs: an attack row of its own, and the row's own quest columns.
+  let armed =
+    creature2.all(tables)
+    |> list.filter(combatant.refused_as_target)
+    |> list.filter(fn(row) {
+      combatant.fights(
+        kill_named:,
+        has_attack_row: True,
+        no_strike: False,
+        gives_or_receives_quest: creature_quest.gives_or_receives_quest(row),
+        creature: row,
+      )
+    })
+    |> list.map(fn(row) { row.id })
+  assert armed == []
+    as {
+      "Creature2 rows with uiFlags bit 0x4000 that the server arms to fight: "
+      <> string.join(list.map(armed, int.to_string), ", ")
+    }
+}
+
+pub fn the_ui_flags_0x4000_sweep_covers_4221_creature2_rows_test() -> Nil {
+  use <- owned_test.run(120_000)
+  use <- unitest.tag("real_tables")
+  use <- unitest.guard(client_tables.present())
+  let rows = creature2.all(client_tables.shared())
+  assert list.length(rows) == 56_369 as "Creature2.tbl holds 56,369 rows"
+  assert list.count(rows, fn(row) { int.bitwise_and(row.ui_flags, 0x4000) != 0 })
+    == 4221
+    as "4,221 of them carry uiFlags bit 0x4000: the sweep never passes on an empty set"
 }
 
 pub fn every_creature2_row_that_gives_or_receives_a_quest_with_no_kind_row_or_kill_objective_stays_out_of_fights_test() -> Nil {
@@ -3136,16 +3207,17 @@ pub fn every_creature2_row_that_gives_or_receives_a_quest_with_no_kind_row_or_ki
   assert givers != []
     as "Creature2.tbl holds creatures that give or receive a quest"
   assert list.all(givers, fn(row) {
-    fights(row) == set.contains(kill_named, row.id)
+    fights(row)
+    == { set.contains(kill_named, row.id) && !combatant.refused_as_target(row) }
   })
-    as "a creature that gives or receives a quest fights only when a kill objective names it"
+    as "a creature that gives or receives a quest fights only when a kill objective names it, and never with uiFlags bit 0x4000"
   assert list.all(others, fn(row) {
     let ordinary =
       int.bitwise_and(row.flags, 0x1) == 0
       && int.bitwise_and(row.ui_flags, 0x100) == 0
-    !ordinary || fights(row)
+    !ordinary || combatant.refused_as_target(row) || fights(row)
   })
-    as "a row that gives and receives no quest, has flags bit 0 clear and is not drawn dead fights: the cut widens to no other row"
+    as "a row that gives and receives no quest, has flags bit 0 clear and is not drawn dead fights, but for a row with uiFlags bit 0x4000: the cut widens to no other row"
 }
 
 pub fn a_bit_0_creature_the_retail_record_gives_a_row_fights_with_it_and_without_it_only_if_a_kill_objective_names_it_test() -> Nil {
@@ -3186,9 +3258,13 @@ pub fn a_bit_0_creature_the_retail_record_gives_a_row_fights_with_it_and_without
   ]
   assert list.length(retail_strikers) == 132
     as "the retail record's strikers among the creatures a player cannot target"
-  let fights = fn(creature_id, kinds) {
+  let row_of = fn(creature_id) {
     let assert Ok(row) = creature2.get(tables, Creature2Id(creature_id))
       as "the creature has a Creature2 row"
+    row
+  }
+  let fights = fn(creature_id, kinds) {
+    let row = row_of(creature_id)
     assert int.bitwise_and(row.flags, 0x1) != 0
       && int.bitwise_and(row.ui_flags, 0x100) == 0
       as "the creature has flags bit 0 and not uiFlags bit 8"
@@ -3202,15 +3278,19 @@ pub fn a_bit_0_creature_the_retail_record_gives_a_row_fights_with_it_and_without
       creature: row,
     )
   }
+  let refused = fn(creature_id) {
+    combatant.refused_as_target(row_of(creature_id))
+  }
   list.each(retail_strikers, fn(creature_id) {
     assert fights(
-      creature_id,
-      spawn_support.kinds_with_autos(creature_id:, spell4_ids: [5649]),
-    )
-      as "with its retail row it fights"
+        creature_id,
+        spawn_support.kinds_with_autos(creature_id:, spell4_ids: [5649]),
+      )
+      == !refused(creature_id)
+      as "with its retail row it fights, but for a creature whose uiFlags have bit 0x4000"
     assert fights(creature_id, spawn_support.kinds())
-      == set.contains(kill_named, creature_id)
-      as "without it, only a kill objective keeps it fighting"
+      == { set.contains(kill_named, creature_id) && !refused(creature_id) }
+      as "without it, only a kill objective keeps it fighting, and never with uiFlags bit 0x4000"
   })
   assert list.filter(retail_strikers, fn(creature_id) {
       set.contains(kill_named, creature_id)
@@ -3249,8 +3329,10 @@ pub fn only_a_creature_the_client_draws_dead_and_no_kill_objective_names_stays_o
   assert list.map(list.filter(bodies, fights), fn(row) { row.id })
     == [37_640, 37_641, 37_642]
     as "of the 969, only the three Augmented XAS Scientists (Dead) are named by a kill objective of the client's tables (QuestObjective 16224 and 16231, types 8 and 16 over TargetGroups that list them); the world database spawns none of the three; the bodies a faction or race group names stay out of fights, as the \"[CORPSE] Nursery\" bodies (Creature2 54312 to 54314, QuestObjective 18873) and quest giver 11067 (QuestObjective 18988) do"
-  assert list.all(others, fights)
-    as "no row with bit 8 clear is kept out of fights"
+  assert list.all(others, fn(row) {
+    fights(row) != combatant.refused_as_target(row)
+  })
+    as "no row with bit 8 clear is kept out of fights, but for a row with uiFlags bit 0x4000"
 }
 
 pub fn a_creature_that_never_fights_keeps_its_factions_hostility_and_who_may_attack_it_test() -> Nil {
@@ -3584,6 +3666,23 @@ pub fn a_creature_with_a_chosen_faction_row_stays_out_and_keeps_that_faction_tes
     as "the boss is summoned with its chosen faction"
   assert boss.faction_id == 233 && boss.base_faction_id == 233
     as "the boss keeps its chosen faction 233, whose own levels make it Hostile to both"
+}
+
+pub fn the_scrapper_stays_hostile_and_attackable_to_both_player_factions_and_never_fights_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Creature2 26326 is faction 219 (Friendly to both player factions), kill-named, with uiFlags
+  // 0x4020: its bit 0x4000 takes it out of `combatant.fights`, so it starts no fight, but
+  // `friendly_kill_target` is unchanged (a stated choice of Jim's, 2026-12-10), so the load
+  // still makes it Hostile to and attackable by both player factions, as an area spell reaches it.
+  let scrapper = spawn_support.loaded(creature_id: 26_326, level: 1)
+  assert scrapper.faction_id == 219 && !scrapper.combat.fights
+    as "the Scrapper keeps faction 219 and takes no part in combat"
+  assert scrapper.combat.hostile_to
+    == creature_combat.Hostile(exile: True, dominion: True)
+    as "it stays Hostile to both player factions"
+  assert scrapper.combat.attackable
+    == creature_combat.Attackable(exile: True, dominion: True)
+    as "and attackable by both"
 }
 
 pub fn a_creature_that_fights_on_sight_is_loaded_hostile_to_and_attackable_by_both_player_factions_test() -> Nil {

@@ -2199,3 +2199,58 @@ pub fn the_gaps_text_says_a_page_by_name_whose_pages_disagree_or_list_no_auto_at
     },
   )
 }
+
+pub fn the_coverage_line_counts_creatures_with_ui_flags_0x4000_armed_to_fight_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("coverage")
+  // Creature2.uiFlags bit 0x4000: the client refuses a player's target at the unit
+  // (`SetPlayerTarget`, 0x14055b0e0). Three creatures get it: 73464 (an ordinary enemy, with an
+  // attack row of its own and two NonPlayer spawns), 28256 (named by QuestObjective 14676, one
+  // Turret spawn) and 11061 (a quest giver, one spawn of unit type 10, which fights no one).
+  // Each is the most arming case of its kind, so the line counts 0 armed only while the rule
+  // `combatant.fights` takes the bit before every other input.
+  use tables <- fixture_tables.changes(edits: [
+    #("Creature2", 73_464, [#("uiFlags", Integer(0x4000))]),
+    #("Creature2", 28_256, [#("uiFlags", Integer(0x4000))]),
+    #("Creature2", 11_061, [#("uiFlags", Integer(0x4000))]),
+  ])
+  let flagged =
+    list.count(creature2.all(tables), fn(row) {
+      int.bitwise_and(row.ui_flags, 0x4000) != 0
+    })
+  let spawn_of = fn(number, creature_id, entity_type) {
+    spawn.Row(..spawn_support.beast_row(number:), creature_id:, entity_type:)
+  }
+  let line =
+    creature_attack_guess.untargetable_ui_report(
+      tables:,
+      kills: set.from_list([14_676]),
+      has_attack_row: fn(creature_id) {
+        creature_id == 73_464 || creature_id == 11_061
+      },
+      rows: [
+        spawn_of(1, 73_464, 0),
+        spawn_of(2, 73_464, 0),
+        spawn_of(3, 28_256, 13),
+        spawn_of(4, 11_061, 10),
+      ],
+    )
+  assert string.contains(line, "combatant.fights") as "the line names the rule"
+  assert string.contains(line, "uiFlags has bit 0x4000")
+    as "and the client's bit"
+  assert string.contains(
+    line,
+    "armed to fight: 0 of " <> int.to_string(flagged) <> " Creature2 rows",
+  )
+    as {
+      "no flagged row is armed, of " <> int.to_string(flagged) <> ": " <> line
+    }
+  assert string.contains(
+    line,
+    "(3 with world spawns, 2 of those with a fighter spawn)",
+  )
+    as {
+      "the spawns are counted by creature, and a fighter spawn is unit type 0 or 13: "
+      <> line
+    }
+}

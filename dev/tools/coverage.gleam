@@ -1040,6 +1040,17 @@ fn spawn_coverage_text(
         fn(line) { "- " <> line },
       ),
       list.map(strikers, fn(line) { "- " <> line }),
+      [
+        "- "
+        <> creature_attack_guess.untargetable_ui_report(
+          tables:,
+          kills:,
+          has_attack_row: fn(creature2_id) {
+            creature_kind.has_row(kinds:, creature2_id:)
+          },
+          rows:,
+        ),
+      ],
       ["", "Attack guesses, by creature:"],
       list.map(
         creature_attack_guess.report(

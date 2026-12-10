@@ -17,6 +17,8 @@
 ////                                                        starts a fight (creature_fight)
 //// ```
 ////
+//// - A creature whose uiFlags has bit 0x4000 (`refused_as_target`) fights no one, whatever else
+////   names it or gives it a row; the rule reads this first.
 //// - A creature whose uiFlags has bit 8 is created dead-posed at health 0, whatever health
 ////   its 0x262 carries, and no health write changes it (`Creature2.uiFlags.bit8`,
 ////   `0x140456960`, `0x1404602e0`). The server keeps such a creature standing, so the client
@@ -70,6 +72,13 @@ import gleam/string
 /// The Creature2 uiFlags bit the client draws a lying body by (`Creature2.uiFlags.bit8`).
 const drawn_dead_flag = 0x100
 
+/// The Creature2 uiFlags bit that makes the client refuse a player's target at the unit
+/// (`SetPlayerTarget`, `0x14055b0e0`; the refusal is stated in the clause of record
+/// `0x14039d4a0.faction`, on the uiFlags `SetUnitCreature`, `0x140458a40`, copies from the row).
+/// A creature of a Friendly faction (219) shows Hostile only while it holds a threat entry
+/// (`GetUnitDispositionTo`, `0x14045a950`): scenery or a script actor.
+const untargetable_ui_flag = 0x4000
+
 /// The Creature2 flags bit that lets only a creature's own activate spell, or a spell whose
 /// cast group names it, target it (`Creature2.flags.bit0`, `0x1403b44b0`).
 const untargetable_flag = 0x1
@@ -107,8 +116,15 @@ pub fn untargetable(creature creature: Creature2) -> Bool {
   int.bitwise_and(creature.flags, untargetable_flag) != 0
 }
 
-/// Whether the creature of the Creature2 row takes part in combat. A creature a kill objective
-/// names does (`kill_named`). Any other does not when the client draws it as a lying body, or
+/// Whether the client refuses a player's target at the creature of the Creature2 row (its uiFlags
+/// have bit 0x4000).
+pub fn refused_as_target(creature creature: Creature2) -> Bool {
+  int.bitwise_and(creature.ui_flags, untargetable_ui_flag) != 0
+}
+
+/// Whether the creature of the Creature2 row takes part in combat. Never when
+/// `refused_as_target`, whatever names it or holds a row for it. A creature a kill
+/// objective names does (`kill_named`). Any other does not when the client draws it as a lying body, or
 /// when it has no attack row of its own (`has_attack_row`, `creature_kind.has_row`) and either
 /// its flags have bit 0 (a player cannot target it) or it gives or receives a quest
 /// (`gives_or_receives_quest`, `creature_quest.gives_or_receives_quest`): the client holds no
@@ -126,7 +142,8 @@ pub fn fights(
 ) -> Bool {
   let unarmed_bystander =
     !has_attack_row && { untargetable(creature:) || gives_or_receives_quest }
-  !no_strike
+  !refused_as_target(creature:)
+  && !no_strike
   && area_pickable(kill_named:, creature:)
   && { set.contains(kill_named, creature.id) || !unarmed_bystander }
 }
@@ -150,8 +167,9 @@ fn has_activate_spell(creature: Creature2) -> Bool {
 }
 
 /// Whether the creature is a targetable, kill-named creature of Friendly To All with no chosen
-/// faction (`has_override`, a `creature_faction` row): the creatures that fight on sight but for
-/// the activate-spell guess.
+/// faction (`has_override`, a `creature_faction` row): the creatures made Hostile and attackable
+/// but for the activate-spell guess. It does not read `refused_as_target`: a creature with
+/// uiFlags bit 0x4000 in the class stays Hostile and attackable and never fights.
 fn friendly_kill_target(
   kill_named kill_named: Set(Int),
   has_override has_override: Bool,
@@ -163,8 +181,9 @@ fn friendly_kill_target(
   && !has_override
 }
 
-/// Whether the creature of the Creature2 row fights a player on sight whatever its faction
-/// says. A kill objective names the creature and a player can target it, yet its faction is
+/// Whether the creature of the Creature2 row is Hostile and attackable whatever its faction
+/// says (`fights` still decides whether it fights: one with uiFlags bit 0x4000 never does). A
+/// kill objective names the creature and a player can target it, yet its faction is
 /// Friendly To All, so it is neither Hostile (the map sends it no `Approached`) nor attackable
 /// (no area pick reaches it) and no player could fight it. A creature with a chosen faction
 /// keeps that faction's reach. A creature with an activate spell stays out: a server guess,
@@ -258,7 +277,11 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Creatures that fight on sight",
-      missing: "only a creature of faction 219 fights on sight; a kill-named, targetable creature of another faction Friendly to both player factions (Creature2 7537, faction 539, and 30896, faction 342) is still not Hostile and not attackable, so no player fights it",
+      missing: "only a creature of faction 219 is made Hostile and attackable on sight (one with uiFlags bit 0x4000 still never fights); a kill-named, targetable creature of another faction Friendly to both player factions (Creature2 7537, faction 539, and 30896, faction 342) is still not Hostile and not attackable, so no player fights it",
+    ),
+    gap.Entry(
+      area: "Creatures the client refuses as a target",
+      missing: "a creature whose Creature2 uiFlags have bit 0x4000 never aggroes, strikes or holds a threat entry, but its area pick (`area_pickable`) and its `attackable` are as for any other creature: no client rule removes it from an area hit, and no recording shows a player hit one. The five kill-named ones with spawns are the Skeledroid Scrappers 26326, 26327 and 26630 (faction 219, kept Hostile and Attackable through `friendly_kill_target`, a server choice) and the Ultraform Reapers 58265 and 58281 (faction 198): an area spell reaches each though none fights",
     ),
     gap.Entry(
       area: "Creatures drawn dead",
