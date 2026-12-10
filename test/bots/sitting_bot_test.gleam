@@ -18,12 +18,10 @@ import bots/sitting_bot/cast_checks
 import bots/sitting_bot/creature_book
 import bots/sitting_bot/creature_watch
 import bots/sitting_bot/seat_rule.{type Place, Place}
-import bots/sitting_bot/trainer_checks
 import bots/socket_read
 import genesis_prime/character/chat/dev_command
 import genesis_prime/character/experience
 import genesis_prime/character/tradeskill/tradeskill_book
-import genesis_prime/character/tradeskill/tradeskill_trainer
 import genesis_prime/data/language_file
 import genesis_prime/data/message/chat_channel_joined.{ChatChannelJoined}
 import genesis_prime/data/message/combat_result
@@ -34,6 +32,7 @@ import genesis_prime/data/message/movement_rotation.{MovementRotation}
 import genesis_prime/data/message/movement_state_flags
 import genesis_prime/data/message/movement_velocity
 import genesis_prime/data/message/relayed_movement
+import genesis_prime/data/message/tradeskill_learn
 import genesis_prime/data/message/unit_create_ghost
 import genesis_prime/data/message/unit_create_player
 import genesis_prime/data/message/unit_destroyed
@@ -60,6 +59,7 @@ import gleam/int
 import gleam/list
 import gleam/option
 import gleam/result
+import gleam/set
 import gleam/string
 import load/load_player
 import pog
@@ -78,7 +78,9 @@ import support/login_support
 import support/message_support
 import support/place_support
 import support/quest_plan_support
+import support/sitting_trainer_support
 import support/sitting_walk_support
+import support/trainer_support
 import support/tutorial_bot_support
 import support/unit_support
 import tools/add_account
@@ -3407,23 +3409,22 @@ pub fn a_standing_bot_sends_no_movement_and_a_circling_bot_does_the_same_run_tes
 /// (faction 170, trainer column -1 in the fixture), whom a Dominion player may click.
 const trainer_unit_id = 0x2002
 
-const adjutant_trixion = 36_167
-
 /// The bot seated as a Dominion player on a scripted peer, with the trainer duty over the
 /// fixture's rows, telling each event to `events`.
 fn seated_to_train(
   peer peer: tutorial_bot_support.Peer,
   events events: process.Subject(sitting_bot.Event),
 ) -> sitting_bot.Sitting {
-  let assert Ok(rows) = trainer_checks.rows_of(fixture_tables.shared())
-    as "the fixture holds the eight trainers' rows"
   seated_on(
     game: peer.game,
     walk: sitting_bot.Stand,
     faction_id: faction_level.dominion_faction,
     started_ms: 0,
     routes: no_routes(),
-    trainer: option.Some(sitting_bot.TrainerDuty(rows:, every_ms: 1000)),
+    trainer: option.Some(sitting_bot.TrainerDuty(
+      rows: sitting_trainer_support.rows(),
+      every_ms: 1000,
+    )),
     report: process.send(events, _),
   )
 }
@@ -3450,7 +3451,7 @@ pub fn a_bot_below_level_10_sends_no_click_and_says_not_seen_test() -> Nil {
         quest_plan_support.level_told(unit: checked_bot_unit_id, level: 9),
         tutorial_bot_support.created_creature(
           unit_id: trainer_unit_id,
-          creature_id: adjutant_trixion,
+          creature_id: trainer_support.trixion,
         ),
       ],
       sitting,
@@ -3476,6 +3477,53 @@ pub fn a_bot_below_level_10_sends_no_click_and_says_not_seen_test() -> Nil {
   Nil
 }
 
+pub fn a_bot_told_it_holds_a_hobby_and_one_trade_still_learns_a_second_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The server counts only the tradeskills a trainer teaches (`tradeskill_book.learn`), so a
+  // bot told (0x0856) it holds Cooking (a hobby, Tradeskill 2) and one trade is still taught a
+  // second: it clicks, then learns the first the trainer lists that it lacks.
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  let events = process.new_subject()
+  let sitting = seated_to_train(peer:, events:)
+  let assert [held, second, ..] =
+    sitting_trainer_support.listed_by_every_trainer()
+    as "the fixture's trainer lists at least two tradeskills"
+  let book = [
+    store.HeldTradeskill(tradeskill_id: 2, experience: 0, active: True),
+    store.HeldTradeskill(tradeskill_id: held, experience: 0, active: True),
+  ]
+  let sitting =
+    list.fold(
+      list.flatten([
+        [
+          quest_plan_support.level_told(unit: checked_bot_unit_id, level: 10),
+          tutorial_bot_support.created_creature(
+            unit_id: trainer_unit_id,
+            creature_id: trainer_support.trixion,
+          ),
+        ],
+        tradeskill_book.login_list(
+          book:,
+          learned: set.new(),
+          tables: fixture_tables.shared(),
+        ),
+      ]),
+      sitting,
+      sitting_bot.read,
+    )
+  let sitting = sitting_bot.trainer_step(sitting:)
+  let sitting = sitting_bot.trainer_step(sitting:)
+  let assert [Frame(message_id: 0x07EA, ..), Frame(message_id: 0x0857, body:)] =
+    tutorial_bot_support.take_sent(peer:)
+    as "a bot holding a hobby and one trade sends the click, then the learn"
+  let assert Ok(learn) = tradeskill_learn.decode(body)
+    as "the bot's learn is one the client's reader reads"
+  assert learn.learn_id == second
+    as "it learns the first listed tradeskill it lacks"
+  assert !string.contains(trainer_line(sitting:), "NOT SEEN")
+    as "the check judges a case"
+}
+
 pub fn the_sitting_bot_records_a_learn_reply_once_not_per_frame_test() -> Nil {
   use <- owned_test.run(5000)
   // The reply to a learn is one 0x0860 for the tradeskill the bot asked for. The server
@@ -3490,7 +3538,7 @@ pub fn the_sitting_bot_records_a_learn_reply_once_not_per_frame_test() -> Nil {
         quest_plan_support.level_told(unit: checked_bot_unit_id, level: 10),
         tutorial_bot_support.created_creature(
           unit_id: trainer_unit_id,
-          creature_id: adjutant_trixion,
+          creature_id: trainer_support.trixion,
         ),
       ],
       sitting,
@@ -3502,10 +3550,7 @@ pub fn the_sitting_bot_records_a_learn_reply_once_not_per_frame_test() -> Nil {
     tutorial_bot_support.take_sent(peer:)
     as "the bot sent the click, then the learn"
   let assert [asked, other, ..] =
-    tradeskill_trainer.listed(
-      tables: fixture_tables.shared(),
-      trainer_column: -1,
-    )
+    sitting_trainer_support.listed_by_every_trainer()
     as "the fixture's trainer lists at least two tradeskills"
   let answer = fn(tradeskill_id: Int) {
     tradeskill_book.frame(entry: store.HeldTradeskill(
@@ -3516,7 +3561,7 @@ pub fn the_sitting_bot_records_a_learn_reply_once_not_per_frame_test() -> Nil {
   }
   let sitting =
     list.fold(
-      [answer(asked.value), answer(asked.value), answer(other.value)],
+      [answer(asked), answer(asked), answer(other)],
       sitting,
       sitting_bot.read,
     )
@@ -3531,7 +3576,7 @@ pub fn the_sitting_bot_records_a_learn_reply_once_not_per_frame_test() -> Nil {
         _ -> False
       }
     })
-  assert answered == [sitting_bot.LearnAnswered(tradeskill_id: asked.value)]
+  assert answered == [sitting_bot.LearnAnswered(tradeskill_id: asked)]
     as "three 0x0860 are one answer, for the tradeskill the bot asked for"
   assert string.starts_with(trainer_line(sitting:), "trainer click: PASS.")
     as "the answer to the learn passes the check"

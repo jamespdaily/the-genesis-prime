@@ -16,7 +16,6 @@ import genesis_prime/data/message/client_side_interaction_result.{
 import genesis_prime/data/message/experience_gained.{type ExperienceGained}
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/held_item.{type HeldItem}
-import genesis_prime/data/message/interaction_request.{InteractionRequest}
 import genesis_prime/data/message/interaction_result.{type InteractionResult}
 import genesis_prime/data/message/item_added
 import genesis_prime/data/message/item_place.{ItemPlace}
@@ -105,15 +104,9 @@ pub fn talk(
   read read: Reading,
   unit_id unit_id: Int,
 ) -> #(Answer, BitArray) {
-  let body =
-    encoded(
-      result: interaction_request.encode(InteractionRequest(
-        unit_id:,
-        kind: quest_talk_kind,
-      )),
-      message: "0x7EA encodes",
-    )
-  acted(game:, have:, read:, message_id: interaction_request.message_id, body:)
+  game_client.click(game:, unit_id:, kind: quest_talk_kind)
+  let #(frames, have) = read(game, have)
+  #(answer_in(frames:), have)
 }
 
 /// Mentions the quest, which the client sends for a quest it holds no state of

@@ -31,6 +31,7 @@ import genesis_prime/data/message/combat_result
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/game_hello_reply.{GameHelloReply}
 import genesis_prime/data/message/innate_index_set
+import genesis_prime/data/message/interaction_request.{InteractionRequest}
 import genesis_prime/data/message/item_added
 import genesis_prime/data/message/movement_command.{type MovementCommand}
 import genesis_prime/data/message/movement_rotation.{MovementRotation}
@@ -355,6 +356,15 @@ pub fn send_world(
   body body: BitArray,
 ) -> Nil {
   send(game:, message_id: 0x038C, body: world_message_body(message_id:, body:))
+}
+
+/// Sends a click on a unit as the client does (0x07EA): `kind` is the interaction the client
+/// marks the unit with.
+pub fn click(game game: Game, unit_id unit_id: Int, kind kind: Int) -> Nil {
+  let assert Ok(body) =
+    interaction_request.encode(InteractionRequest(unit_id:, kind:))
+    as "0x7EA encodes"
+  send_world(game:, message_id: interaction_request.message_id, body:)
 }
 
 /// Sends world messages, in the order given, in one socket write, so the connection takes them

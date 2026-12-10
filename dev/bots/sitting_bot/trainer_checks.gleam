@@ -25,20 +25,25 @@
 //// - **The trainers are the eight of the sitting list** (`trainer_ids`); each row's faction
 ////   and trainer column come from the client's Creature2 table. A trainer lists the tradeskills
 ////   its column gives (`tradeskill_trainer.listed`).
-//// - **The choice of spell is a marked guess:** the first tradeskill the clicked trainer lists
-////   that the bot does not hold, in the table's order. A bot that holds the two tradeskills a
-////   character may have is refused a plain learn (`tradeskill_book.learn`), so it says NOT SEEN
-////   with that reason and sends no learn.
+//// - **The choice of spell follows the server's learn rule:** the first tradeskill the clicked
+////   trainer lists for which `tradeskill_book.learn` of the bot's held tradeskills (0x0856)
+////   answers Learned, so a hobby or Runecrafting the bot holds is not counted against it, as
+////   the server does not count it. A bot the rule refuses every listed tradeskill (at the most,
+////   or holding all that are listed) says NOT SEEN with that reason and sends no learn.
 //// - **The wait for 0x0860 is a marked guess:** `reply_window_ms` after the learn is sent. A
 ////   0x0860 is read whenever it comes, so one after the FAIL turns it to PASS; one for another
-////   tradeskill decides nothing.
+////   tradeskill decides nothing. No 0x0860 follows a learn the server held no window for and
+////   also one it refused (`tradeskill_book.learn` answers Refused), so a FAIL names both.
 
 import bots/sitting_bot/cast_checks.{type Verdict, Fail, NotSeen, Pass}
 import bots/sitting_bot/creature_book
+import genesis_prime/character/interaction
+import genesis_prime/character/tradeskill/tradeskill_book
 import genesis_prime/character/tradeskill/tradeskill_trainer
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{Creature2Id}
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/platform/store/store
 import genesis_prime/shared/unit/faction_level
 import gleam/bool
 import gleam/int
@@ -53,16 +58,9 @@ pub const trainer_ids = [
   36_168, 36_447, 71_171, 36_167, 41_107, 41_115, 36_457, 71_172,
 ]
 
-/// The level the client marks a trainer's unit from (`0x140479560.trainer_kinds`).
-pub const trainer_level = 10
-
 /// How long after the learn is sent the bot waits for a 0x0860, in milliseconds. A marked
 /// guess: the check has no figure from the client or a recording.
 pub const reply_window_ms = 5000
-
-/// The most tradeskills a character holds active at once, past which a plain learn is
-/// refused (`tradeskill_book.learn`).
-const most_held = 2
 
 /// One of the sitting list's trainers, as the client's tables hold it: its faction and the
 /// Tradeskill ids its column lists.
@@ -70,9 +68,14 @@ pub type Trainer {
   Trainer(creature_id: Int, faction_id: Int, listed: List(Int))
 }
 
-/// The trainers, and the faction levels that say which of them a player may click.
+/// The trainers, the faction levels that say which of them a player may click and the tables
+/// the server's learn rule reads.
 pub type Rows {
-  Rows(levels: faction_level.Levels, trainers: List(Trainer))
+  Rows(
+    tables: table_store.Tables,
+    levels: faction_level.Levels,
+    trainers: List(Trainer),
+  )
 }
 
 /// What the bot sends next.
@@ -86,18 +89,38 @@ pub type Step {
 /// What the rule has read and sent.
 pub opaque type State {
   State(
-    rows: Rows,
+    tables: table_store.Tables,
+    own_unit_id: Int,
     own_faction_id: Int,
+    friendly: List(Trainer),
+    hostile: List(Trainer),
     level: Option(Int),
-    held: List(Int),
+    held: List(store.HeldTradeskill),
     progress: Progress,
   )
 }
 
 type Progress {
   Nothing
-  Clicked(unit_id: Int, creature_id: Int)
+  Clicked(creature_id: Int)
   Learned(creature_id: Int, tradeskill_id: Int, sent_ms: Int, replied: Bool)
+}
+
+/// Why the bot has no trainer to click.
+pub type Reason {
+  LevelNotTold
+  BelowLevel(level: Int)
+  NoneShown
+  /// Every trainer the bot was shown is Hostile to its faction.
+  AllShownHostile(shown: List(Trainer))
+  /// The server's learn rule refuses the bot each tradeskill the trainers it was shown list,
+  /// because it holds the most a character may.
+  AtMaxTradeskills(shown: List(Trainer))
+  /// The trainers the bot was shown list nothing the server's learn rule lets it learn, and it
+  /// is not at the most: it holds what they list.
+  HoldsEveryListed(shown: List(Trainer))
+  /// The bot was shown trainers it could learn from, and none is in its picture now.
+  ShownAndLeft(shown: List(Trainer))
 }
 
 /// The eight trainers' rows from the client's tables, or the Creature2 id of the first the
@@ -120,60 +143,119 @@ pub fn rows_of(tables tables: table_store.Tables) -> Result(Rows, Int) {
       })
     }),
   )
-  Rows(levels: faction_level.build(tables:), trainers:)
+  Rows(tables:, levels: faction_level.build(tables:), trainers:)
 }
 
-/// A rule that has read and sent nothing, for a bot of this faction.
-pub fn new(rows rows: Rows, own_faction_id own_faction_id: Int) -> State {
-  State(rows:, own_faction_id:, level: None, held: [], progress: Nothing)
+/// A rule that has read and sent nothing, for the bot of this unit and faction. The trainers
+/// are split once into those the bot's faction may click and those Hostile to it.
+pub fn new(
+  rows rows: Rows,
+  own_unit_id own_unit_id: Int,
+  own_faction_id own_faction_id: Int,
+) -> State {
+  let #(hostile, friendly) =
+    list.partition(rows.trainers, fn(trainer) {
+      faction_level.hostile(
+        levels: rows.levels,
+        from: own_faction_id,
+        to: trainer.faction_id,
+      )
+    })
+  State(
+    tables: rows.tables,
+    own_unit_id:,
+    own_faction_id:,
+    friendly:,
+    hostile:,
+    level: None,
+    held: [],
+    progress: Nothing,
+  )
 }
 
-/// The state after the bot's level is told (0x0938, stat 10).
-pub fn took_level(state state: State, level level: Int) -> State {
+/// The state after a level is told (0x0938, stat 10) of a unit: the bot's own is kept, any
+/// other is not the bot's.
+pub fn took_level(
+  state state: State,
+  unit_id unit_id: Int,
+  level level: Int,
+) -> State {
+  use <- bool.guard(unit_id != state.own_unit_id, state)
   State(..state, level: Some(level))
 }
 
-/// The state after the tradeskills the bot holds active are told (0x0856).
-pub fn took_held(state state: State, held held: List(Int)) -> State {
+/// The state after the tradeskills the bot holds are told (0x0856), active or not.
+pub fn took_held(
+  state state: State,
+  held held: List(store.HeldTradeskill),
+) -> State {
   State(..state, held:)
 }
 
-/// What to send next, from the creatures in sight: nothing until the bot is of level 10, and
-/// then a click on a trainer the book holds that is not Hostile to the bot's faction and
-/// teaches a tradeskill the bot lacks, then a learn of the first such tradeskill. Nothing again
-/// once the learn is sent.
+/// The trainer to click and the unit the book holds it as: the first trainer, in the table's
+/// order, the bot was shown and is in its picture, that is not Hostile to the bot's faction
+/// and lists a tradeskill the server's learn rule lets the bot learn; or why there is none.
+/// The bot must be level 10 or more first (`interaction.trainer_level`).
+pub fn candidate(
+  state state: State,
+  creatures creatures: creature_book.Book,
+) -> Result(#(Trainer, Int), Reason) {
+  use level <- result.try(option.to_result(state.level, LevelNotTold))
+  use <- bool.guard(
+    level < interaction.trainer_level,
+    Error(BelowLevel(level:)),
+  )
+  let friendly = list.filter(state.friendly, is_shown(creatures:, trainer: _))
+  let hostile = list.filter(state.hostile, is_shown(creatures:, trainer: _))
+  use <- bool.guard(friendly == [] && hostile == [], Error(NoneShown))
+  use <- bool.guard(friendly == [], Error(AllShownHostile(shown: hostile)))
+  let teaching =
+    list.filter(friendly, fn(trainer) {
+      result.is_ok(learn_of(state:, trainer:))
+    })
+  use <- bool.guard(teaching == [], case at_max(state:, trainers: friendly) {
+    True -> Error(AtMaxTradeskills(shown: friendly))
+    False -> Error(HoldsEveryListed(shown: friendly))
+  })
+  list.find_map(teaching, fn(trainer) {
+    creature_book.unit_of(book: creatures, creature_id: trainer.creature_id)
+    |> result.map(fn(unit_id) { #(trainer, unit_id) })
+  })
+  |> result.replace_error(ShownAndLeft(shown: teaching))
+}
+
+/// What to send next, from the creatures in sight: the click on the trainer `candidate`
+/// gives, then a learn of the tradeskill the server's rule lets the bot learn from it.
+/// Nothing once the learn is sent.
 pub fn next_step(
   state state: State,
   creatures creatures: creature_book.Book,
 ) -> Option(Step) {
   case state.progress {
     Learned(..) -> None
-    Clicked(creature_id:, ..) ->
-      trainer_of(state:, creature_id:)
-      |> result.try(first_to_learn(state:, trainer: _))
+    Clicked(creature_id:) ->
+      list.find(state.friendly, fn(trainer) {
+        trainer.creature_id == creature_id
+      })
+      |> result.try(learn_of(state:, trainer: _))
       |> option.from_result
       |> option.map(Learn)
-    Nothing -> {
-      use <- bool.guard(!old_enough(state), None)
-      list.find_map(state.rows.trainers, fn(trainer) {
-        use <- bool.guard(is_hostile(state:, trainer:), Error(Nil))
-        use _ <- result.try(first_to_learn(state:, trainer:))
-        creature_book.unit_of(book: creatures, creature_id: trainer.creature_id)
-        |> result.map(fn(unit_id) {
-          Click(unit_id:, creature_id: trainer.creature_id)
-        })
+    Nothing ->
+      candidate(state:, creatures:)
+      |> result.map(fn(found) {
+        let #(trainer, unit_id) = found
+        Click(unit_id:, creature_id: trainer.creature_id)
       })
       |> option.from_result
-    }
   }
 }
 
 /// The state after a step is sent at `at_ms` on the bot's clock.
 pub fn sent(state state: State, step step: Step, at_ms at_ms: Int) -> State {
   case step, state.progress {
-    Click(unit_id:, creature_id:), Nothing ->
-      State(..state, progress: Clicked(unit_id:, creature_id:))
-    Learn(tradeskill_id:), Clicked(creature_id:, ..) ->
+    Click(creature_id:, ..), Nothing ->
+      State(..state, progress: Clicked(creature_id:))
+    Learn(tradeskill_id:), Clicked(creature_id:) ->
       State(
         ..state,
         progress: Learned(
@@ -216,10 +298,11 @@ pub fn verdict(state state: State, now_ms now_ms: Int) -> Verdict {
   case state.progress {
     Learned(replied: True, ..) -> Pass
     Learned(sent_ms:, replied: False, ..) ->
-      case now_ms - sent_ms >= reply_window_ms {
-        True -> Fail
-        False -> NotSeen
-      }
+      bool.guard(
+        when: now_ms - sent_ms < reply_window_ms,
+        return: NotSeen,
+        otherwise: fn() { Fail },
+      )
     Nothing | Clicked(..) -> NotSeen
   }
 }
@@ -249,64 +332,58 @@ pub fn line(
       <> int.to_string(tradeskill_id)
       <> " and read no 0x0860 for it in "
       <> int.to_string(reply_window_ms)
-      <> " ms, so the server did not hold the window (the bot's distance from the trainer is not measured: beyond 9 units the server holds none)"
+      <> " ms, so the server took no learn: it held no window (the bot's distance from the trainer is not measured: beyond 9 units the server holds none) or it refused the learn"
     Learned(tradeskill_id:, ..), _ ->
       "the learn of tradeskill "
       <> int.to_string(tradeskill_id)
       <> " was sent and no 0x0860 for it has been read yet"
-    Clicked(creature_id:, ..), _ ->
+    Clicked(creature_id:), _ ->
       "the bot clicked Creature2 "
       <> int.to_string(creature_id)
       <> " and has not sent a learn yet"
-    Nothing, _ -> unseen_reason(state:, creatures:)
+    Nothing, _ ->
+      case candidate(state:, creatures:) {
+        Ok(#(trainer, _)) ->
+          "the trainer the bot was shown (Creature2 "
+          <> int.to_string(trainer.creature_id)
+          <> ") has not been clicked yet"
+        Error(reason) -> reason_text(state:, reason:)
+      }
   }
 }
 
 /// Why a bot that sent nothing judged nothing.
-fn unseen_reason(
-  state state: State,
-  creatures creatures: creature_book.Book,
-) -> String {
-  let shown =
-    list.filter(state.rows.trainers, fn(trainer) {
-      creature_book.first_sighting(
-        book: creatures,
-        creature_id: trainer.creature_id,
-      )
-      |> result.is_ok
-    })
-  let friendly =
-    list.filter(shown, fn(trainer) { !is_hostile(state:, trainer:) })
-  case state.level, shown, friendly {
-    None, _, _ -> "the bot's level was not told (0x0938), so no click was sent"
-    Some(level), _, _ if level < trainer_level ->
+fn reason_text(state state: State, reason reason: Reason) -> String {
+  case reason {
+    LevelNotTold ->
+      "the bot's level was not told (0x0938), so no click was sent"
+    BelowLevel(level:) ->
       "the bot is level "
       <> int.to_string(level)
       <> ", below "
-      <> int.to_string(trainer_level)
+      <> int.to_string(interaction.trainer_level)
       <> ", and the client marks no trainer for a click below it, so none was sent"
-    Some(_), [], _ ->
+    NoneShown ->
       "the bot was not shown any of the trainers "
-      <> ids_text(state.rows.trainers)
-    Some(_), _, [] ->
+      <> string.join(list.map(trainer_ids, int.to_string), ", ")
+    AllShownHostile(shown:) ->
       "every trainer the bot was shown ("
       <> ids_text(shown)
       <> ") is Hostile to its faction "
       <> int.to_string(state.own_faction_id)
       <> ", and the client sends no click for one"
-    Some(_), _, _ ->
-      case list.any(friendly, fn(trainer) { is_teaching(state:, trainer:) }) {
-        True ->
-          "a trainer the bot was shown ("
-          <> ids_text(friendly)
-          <> ") has not been clicked yet"
-        False ->
-          "the bot holds "
-          <> int.to_string(list.length(state.held))
-          <> " tradeskills and the trainers it was shown teach none it lacks, or it holds "
-          <> int.to_string(most_held)
-          <> " and a plain learn is refused, so none was sent"
-      }
+    AtMaxTradeskills(shown:) ->
+      "the bot holds the most tradeskills a character may, so the server's learn rule refuses it every tradeskill the trainers it was shown ("
+      <> ids_text(shown)
+      <> ") list, and no learn was sent"
+    HoldsEveryListed(shown:) ->
+      "the bot holds every tradeskill the trainers it was shown ("
+      <> ids_text(shown)
+      <> ") list that the server's learn rule would let it learn, so none was sent"
+    ShownAndLeft(shown:) ->
+      "a trainer the bot was shown ("
+      <> ids_text(shown)
+      <> ") has left its picture, so no click was sent"
   }
 }
 
@@ -315,42 +392,47 @@ fn ids_text(trainers: List(Trainer)) -> String {
   |> string.join(", ")
 }
 
-fn old_enough(state: State) -> Bool {
-  case state.level {
-    Some(level) -> level >= trainer_level
-    None -> False
-  }
-}
-
-fn is_hostile(state state: State, trainer trainer: Trainer) -> Bool {
-  faction_level.hostile(
-    levels: state.rows.levels,
-    from: state.own_faction_id,
-    to: trainer.faction_id,
-  )
-}
-
-fn trainer_of(
-  state state: State,
-  creature_id creature_id: Int,
-) -> Result(Trainer, Nil) {
-  list.find(state.rows.trainers, fn(trainer) {
-    trainer.creature_id == creature_id
-  })
-}
-
-fn is_teaching(state state: State, trainer trainer: Trainer) -> Bool {
-  result.is_ok(first_to_learn(state:, trainer:))
-}
-
-/// The first tradeskill the trainer lists that the bot does not hold, when the bot holds fewer
-/// than the most a character may (a marked guess: see the module's notes).
-fn first_to_learn(
-  state state: State,
+fn is_shown(
+  creatures creatures: creature_book.Book,
   trainer trainer: Trainer,
-) -> Result(Int, Nil) {
-  use <- bool.guard(list.length(state.held) >= most_held, Error(Nil))
+) -> Bool {
+  creature_book.first_sighting(
+    book: creatures,
+    creature_id: trainer.creature_id,
+  )
+  |> result.is_ok
+}
+
+/// The first tradeskill the trainer lists for which the server's learn rule lets the bot learn,
+/// naming none to drop.
+fn learn_of(state state: State, trainer trainer: Trainer) -> Result(Int, Nil) {
   list.find(trainer.listed, fn(tradeskill_id) {
-    !list.contains(state.held, tradeskill_id)
+    case learn(state:, tradeskill_id:) {
+      tradeskill_book.Learned(..) -> True
+      tradeskill_book.AlreadyActive | tradeskill_book.Refused(..) -> False
+    }
   })
+}
+
+/// Whether the server's learn rule refuses a tradeskill any of the trainers lists because the
+/// bot holds the most.
+fn at_max(state state: State, trainers trainers: List(Trainer)) -> Bool {
+  list.any(trainers, fn(trainer) {
+    list.any(trainer.listed, fn(tradeskill_id) {
+      learn(state:, tradeskill_id:)
+      == tradeskill_book.Refused(tradeskill_book.AtMax)
+    })
+  })
+}
+
+fn learn(
+  state state: State,
+  tradeskill_id tradeskill_id: Int,
+) -> tradeskill_book.Learn {
+  tradeskill_book.learn(
+    book: state.held,
+    tables: state.tables,
+    tradeskill_id:,
+    replaced_id: 0,
+  )
 }

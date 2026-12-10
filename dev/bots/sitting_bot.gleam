@@ -212,11 +212,12 @@ import bots/sitting_bot/follow.{type Following}
 import bots/sitting_bot/seat_rule.{type Place, Place}
 import bots/sitting_bot/sql
 import bots/sitting_bot/trainer_checks
+import genesis_prime/character/interaction
 import genesis_prime/data/gap
 import genesis_prime/data/message/chat_channel_result
 import genesis_prime/data/message/chat_line_accepted
 import genesis_prime/data/message/chat_result
-import genesis_prime/data/message/interaction_request.{InteractionRequest}
+import genesis_prime/data/message/profession_entry.{type ProfessionEntry}
 import genesis_prime/data/message/professions_list
 import genesis_prime/data/message/relayed_movement
 import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
@@ -228,6 +229,7 @@ import genesis_prime/data/message/whisper_failed
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/runtime
+import genesis_prime/platform/store/store
 import genesis_prime/shared/chat/chat_channel.{type ChannelType}
 import gleam/bool
 import gleam/erlang/process.{type Pid}
@@ -546,28 +548,15 @@ fn finished(raw raw: Raw) -> Result(Options, Usage) {
       Error(PlaceIsForTheFullRun)
     At(..), None, None, None | Beside(..), _, _, _ -> Ok(Nil)
   })
-  use Nil <- result.try(
-    case
-      option.is_some(raw.faction) || option.is_some(raw.level),
-      option.is_some(raw.stage)
-      || option.is_some(raw.ability)
-      || option.is_some(raw.at)
-    {
-      True, True -> Error(FactionAndLevelAreForTheFullRun)
-      True, False | False, _ -> Ok(Nil)
-    },
+  let partial =
+    option.is_some(raw.stage)
+    || option.is_some(raw.ability)
+    || option.is_some(raw.at)
+  use <- bool.guard(
+    partial && { option.is_some(raw.faction) || option.is_some(raw.level) },
+    Error(FactionAndLevelAreForTheFullRun),
   )
-  use Nil <- result.try(
-    case
-      raw.trainer,
-      option.is_some(raw.stage)
-      || option.is_some(raw.ability)
-      || option.is_some(raw.at)
-    {
-      True, True -> Error(TrainerIsForTheFullRun)
-      True, False | False, _ -> Ok(Nil)
-    },
-  )
+  use <- bool.guard(partial && raw.trainer, Error(TrainerIsForTheFullRun))
   use press <- result.map(case raw.ability, raw.at {
     None, None -> Ok(None)
     Some(_), None -> Error(PressNeedsAt)
@@ -983,11 +972,11 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Sitting bot trainers",
-      missing: "the bot's distance from the trainer: it is not measured, so a trainer check that says FAIL may be a bot more than 9 units from the trainer, where the server holds no window",
+      missing: "the bot's distance from the trainer: it is not measured, and a learn the server refuses is answered with no 0x0860 as a learn with no window is, so a trainer check that says FAIL may be a bot more than 9 units from the trainer (the server holds no window) or a learn the server refused (a tradeskill it does not teach, or a bot at the most)",
     ),
     gap.Entry(
       area: "Sitting bot trainers",
-      missing: "the choice of tradeskill and the wait for the reply are this tooling's marked guesses (the first tradeskill the trainer lists that the bot does not hold, and 5 s for the 0x0860), and a bot that holds two tradeskills, or all the trainer lists, says NOT SEEN, since the server then has nothing to teach it; the window the client draws for the trainer is not judged",
+      missing: "the wait for the reply is this tooling's marked guess (5 s for the 0x0860); the choice of tradeskill is the first the trainer lists that the server's learn rule lets the bot learn, so a bot the rule refuses every listed tradeskill says NOT SEEN, since the server then has nothing to teach it; the window the client draws for the trainer is not judged",
     ),
     gap.Entry(
       area: "Sitting bot fights",
@@ -1513,7 +1502,6 @@ pub opaque type Sitting {
     checks: cast_checks.State,
     fights: fight_checks.State,
     trainers: Option(trainer_checks.State),
-    own_unit_id: Int,
     started_ms: Int,
     ends_ms: Int,
     report: fn(Event) -> Nil,
@@ -1624,10 +1612,10 @@ pub fn sitting_in(
     trainers: option.map(schedule.trainer, fn(duty) {
       trainer_checks.new(
         rows: duty.rows,
+        own_unit_id: player.unit_id,
         own_faction_id: player.tail.faction_id,
       )
     }),
-    own_unit_id: player.unit_id,
     started_ms:,
     ends_ms: started_ms + for_ms,
     report:,
@@ -1652,16 +1640,10 @@ fn trainer_stepped(
     Some(step) -> {
       let event = case step {
         trainer_checks.Click(unit_id:, creature_id:) -> {
-          let assert Ok(body) =
-            interaction_request.encode(InteractionRequest(
-              unit_id:,
-              kind: trainer_click_kind,
-            ))
-            as "0x7EA encodes"
-          game_client.send_world(
+          game_client.click(
             game: sitting.game,
-            message_id: interaction_request.message_id,
-            body:,
+            unit_id:,
+            kind: interaction.trainer_kind,
           )
           TrainerClicked(unit_id:, creature_id:)
         }
@@ -1689,10 +1671,6 @@ fn trainer_stepped(
     }
   }
 }
-
-/// The kind the client's click on a tradeskill trainer sends in 0x07EA
-/// (`genesis_prime/character/interaction`).
-const trainer_click_kind = 43
 
 /// What the sitting's checks of the casts have judged.
 pub fn checks_of(sitting sitting: Sitting) -> cast_checks.State {
@@ -1958,57 +1936,78 @@ fn trainer_read(
   state state: trainer_checks.State,
   frame frame: Frame,
 ) -> Sitting {
-  let state =
-    list.fold(
-      game_client.levels_in(frames: [frame], units: [sitting.own_unit_id]),
-      state,
-      fn(state, level) { trainer_checks.took_level(state:, level:) },
-    )
-  let state =
-    list.fold(
-      bot_frames.decoded(
-        [frame],
-        professions_list.message_id,
-        professions_list.decode,
-      ),
-      state,
-      fn(state, list) {
-        trainer_checks.took_held(
-          state:,
-          held: list.professions
-            |> list.filter(fn(entry) { int.bitwise_and(entry.active, 1) == 1 })
-            |> list.map(fn(entry) { entry.tradeskill_id }),
-        )
-      },
-    )
-  let #(state, answered) =
-    list.fold(
-      bot_frames.decoded(
-        [frame],
-        tradeskill_update.message_id,
-        tradeskill_update.decode,
-      ),
-      #(state, []),
-      fn(taken, update) {
-        let #(state, answered) = taken
-        let tradeskill_id = update.entry.tradeskill_id
-        let after = trainer_checks.took_update(state:, tradeskill_id:)
-        case
-          trainer_checks.replied(state:),
-          trainer_checks.replied(state: after)
-        {
-          False, True -> #(after, [tradeskill_id, ..answered])
-          _, _ -> #(after, answered)
+  case frame.message_id {
+    0x0938 ->
+      list.fold(game_client.fight_in(frames: [frame]), state, fn(state, event) {
+        case event {
+          game_client.LevelIs(unit_id:, level:) ->
+            trainer_checks.took_level(state:, unit_id:, level:)
+          _ -> state
         }
-      },
-    )
-  list.fold(
-    list.reverse(answered),
-    Sitting(..sitting, trainers: Some(state)),
-    fn(sitting, tradeskill_id) {
-      note_and_report(sitting:, event: LearnAnswered(tradeskill_id:))
-    },
-  )
+      })
+      |> trainer_kept(sitting:)
+    0x0856 ->
+      case
+        bot_frames.decoded(
+          [frame],
+          professions_list.message_id,
+          professions_list.decode,
+        )
+      {
+        [listed] ->
+          trainer_checks.took_held(
+            state:,
+            held: list.map(listed.professions, fn(entry) {
+              store.HeldTradeskill(
+                tradeskill_id: entry.tradeskill_id,
+                experience: entry.experience,
+                active: int.bitwise_and(entry.active, 1) == 1,
+              )
+            }),
+          )
+          |> trainer_kept(sitting:)
+        _ -> sitting
+      }
+    0x0860 ->
+      case
+        bot_frames.decoded(
+          [frame],
+          tradeskill_update.message_id,
+          tradeskill_update.decode,
+        )
+      {
+        [update] -> trainer_answered(sitting:, state:, entry: update.entry)
+        _ -> sitting
+      }
+    _ -> sitting
+  }
+}
+
+/// The sitting after a 0x0860: the check keeps it when it is the reply to the learn, which is
+/// reported once, not for each frame that repeats it.
+fn trainer_answered(
+  sitting sitting: Sitting,
+  state state: trainer_checks.State,
+  entry entry: ProfessionEntry,
+) -> Sitting {
+  let after =
+    trainer_checks.took_update(state:, tradeskill_id: entry.tradeskill_id)
+  let sitting = trainer_kept(after, sitting:)
+  case trainer_checks.replied(state:), trainer_checks.replied(state: after) {
+    False, True ->
+      note_and_report(
+        sitting:,
+        event: LearnAnswered(tradeskill_id: entry.tradeskill_id),
+      )
+    _, _ -> sitting
+  }
+}
+
+fn trainer_kept(
+  state: trainer_checks.State,
+  sitting sitting: Sitting,
+) -> Sitting {
+  Sitting(..sitting, trainers: Some(state))
 }
 
 /// What a message of the server tells the fight checks, read in the order it came: the
