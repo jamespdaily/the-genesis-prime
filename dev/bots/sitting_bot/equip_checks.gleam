@@ -272,11 +272,15 @@ pub fn took(
         },
         fn(leg) { Leg(..leg, stats: True) },
       )
-    effects.EquipLook(slots:) ->
+    effects.EquipLook(visuals:) ->
       in_flight(
         state,
         at_ms,
-        fn(leg) { list.contains(slots, leg.step.piece.item_slot_id) },
+        fn(leg) {
+          list.any(visuals, fn(visual) {
+            visual.0 == leg.step.piece.item_slot_id
+          })
+        },
         fn(leg) { Leg(..leg, look: True) },
       )
   }

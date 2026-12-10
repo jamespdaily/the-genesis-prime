@@ -126,8 +126,22 @@ fn sent_at(
   #(equip_checks.sent(state:, step:, at_ms: now_ms), step)
 }
 
+/// The display a Novice piece shows when it is worn: any one that is not 0.
+const worn_display = 4321
+
+/// The 0x0933 a server sends for the move: the piece's slot emptied (display 0) by a move off,
+/// and shown with its display by a move back (`opcode.0x933.empty_display`).
+fn look_of(step: equip_checks.Step) -> effects.EquipEffect {
+  let Move(piece:, to:, ..) = step
+  let display = case to.location == equip_checks.bag_location {
+    True -> 0
+    False -> worn_display
+  }
+  EquipLook(visuals: [#(piece.item_slot_id, display)])
+}
+
 /// The state after a step of the piece is sent at `at_ms`, and answered by 0x0569, a 0x093A of
-/// the ids and, when the piece is drawn, a 0x0933 of its slot.
+/// the ids and, when the piece is drawn, the 0x0933 of its direction.
 fn answered(
   state state: State,
   at_ms at_ms: Int,
@@ -140,7 +154,7 @@ fn answered(
     |> took(EquipMoved(item_guid:), at_ms + 100)
     |> took(EquipStats(property_ids:), at_ms + 200)
   let state = case piece.drawn {
-    True -> took(state, EquipLook(slots: [piece.item_slot_id]), at_ms + 300)
+    True -> took(state, look_of(step), at_ms + 300)
     False -> state
   }
   #(state, step)
@@ -238,6 +252,54 @@ pub fn a_drawn_piece_moved_with_no_visual_frame_fails_test() -> Nil {
   assert outcome.verdict == Fail
   assert string.contains(outcome.reason, "0x0933")
     as "the reason names the look the bot never saw"
+  assert string.contains(outcome.reason, "slot 1")
+    as "the reason names the slot the bot never saw"
+}
+
+/// The look is judged by display as well as slot: a move off must show the slot emptied
+/// (display 0), so a 0x0933 that names the slot with the Novice display still set is no look,
+/// and the line says which display it needed.
+pub fn a_move_off_whose_look_keeps_the_display_fails_test() -> Nil {
+  use <- owned_test.run(5000)
+  let state = only("chest")
+  let #(state, step) = sent_at(state:, now_ms: sent_ms)
+  let Move(item_guid:, ..) = step
+  let state =
+    state
+    |> took(EquipMoved(item_guid:), answered_ms)
+    |> took(EquipStats(property_ids: [7]), stats_ms)
+    |> took(EquipLook(visuals: [#(1, worn_display)]), look_ms)
+  let outcome = outcome_of(state:, name: "chest", now_ms: later_ms)
+  assert outcome.verdict == Fail
+    as "a slot that still shows its display after the move off is not emptied"
+  assert string.contains(outcome.reason, "0x0933")
+    as "the reason names the look"
+  assert string.contains(outcome.reason, "slot 1")
+    as "the reason names the slot"
+  assert string.contains(outcome.reason, "display 0")
+    as "the reason says the display it needed"
+}
+
+/// A move back must show the slot with a display, so a 0x0933 that names the slot with display 0
+/// is no look.
+pub fn a_move_back_whose_look_stays_empty_fails_test() -> Nil {
+  use <- owned_test.run(5000)
+  let #(state, _) =
+    answered(state: only("chest"), at_ms: sent_ms, property_ids: [7])
+  let #(state, step) = sent_at(state:, now_ms: sent_ms + 1000)
+  let Move(item_guid:, ..) = step
+  let state =
+    state
+    |> took(EquipMoved(item_guid:), sent_ms + 1100)
+    |> took(EquipStats(property_ids: [7]), sent_ms + 1200)
+    |> took(EquipLook(visuals: [#(1, 0)]), sent_ms + 1300)
+  let outcome = outcome_of(state:, name: "chest", now_ms: later_ms)
+  assert outcome.verdict == Fail
+    as "a slot still empty after the move back is not redrawn"
+  assert string.contains(outcome.reason, "slot 1")
+    as "the reason names the slot"
+  assert string.contains(outcome.reason, "display")
+    as "the reason says it needed a display"
 }
 
 // ---- a move that is refused ----
@@ -290,7 +352,7 @@ pub fn an_equip_with_no_stats_frame_fails_test() -> Nil {
   let state =
     state
     |> took(EquipMoved(item_guid:), answered_ms)
-    |> took(EquipLook(slots: [1]), look_ms)
+    |> took(EquipLook(visuals: [#(1, 0)]), look_ms)
   let outcome = outcome_of(state:, name: "chest", now_ms: later_ms)
   assert outcome.verdict == Fail
   assert string.contains(outcome.reason, "0x093A")
@@ -313,7 +375,7 @@ pub fn a_stats_frame_for_another_unit_does_not_count_test() -> Nil {
     state
     |> took(EquipMoved(item_guid:), answered_ms)
     |> read(other_stats, stats_ms)
-    |> took(EquipLook(slots: [1]), look_ms)
+    |> took(EquipLook(visuals: [#(1, 0)]), look_ms)
   assert outcome_of(state:, name: "chest", now_ms: later_ms).verdict == Fail
 }
 
@@ -328,7 +390,7 @@ pub fn a_stats_frame_naming_none_of_the_pieces_properties_does_not_count_test() 
     state
     |> took(EquipMoved(item_guid:), answered_ms)
     |> took(EquipStats(property_ids: [41, 175, 176, 178]), stats_ms)
-    |> took(EquipLook(slots: [1]), look_ms)
+    |> took(EquipLook(visuals: [#(1, 0)]), look_ms)
   assert outcome_of(state:, name: "chest", now_ms: later_ms).verdict == Fail
 }
 
@@ -363,7 +425,7 @@ pub fn an_answer_for_another_item_does_not_count_test() -> Nil {
     |> took(EquipMoved(item_guid: 999), answered_ms)
     |> took(EquipSwapped(first_guid: 998, second_guid: 997), answered_ms)
     |> took(EquipStats(property_ids: [7]), stats_ms)
-    |> took(EquipLook(slots: [1]), look_ms)
+    |> took(EquipLook(visuals: [#(1, 0)]), look_ms)
   let outcome = outcome_of(state:, name: "chest", now_ms: later_ms)
   assert outcome.verdict == NotSeen
   assert string.contains(outcome.reason, "no answer")
@@ -388,6 +450,30 @@ pub fn a_late_answer_after_the_window_says_not_seen_test() -> Nil {
   assert string.contains(outcome.reason, "no answer")
 }
 
+/// A move off answered after its window is not credited, but the item did leave its slot: the
+/// next piece does not target the bag slot the first one holds.
+pub fn a_move_off_answered_after_the_window_still_holds_its_bag_slot_test() -> Nil {
+  use <- owned_test.run(5000)
+  let state = bot_wearing(pieces: ["chest", "legs"], bag: [])
+  let #(state, first) = sent_at(state:, now_ms: sent_ms)
+  let Move(item_guid:, ..) = first
+  let state =
+    took(
+      state,
+      EquipMoved(item_guid:),
+      sent_ms + cast_checks.reply_window_ms + 200,
+    )
+  let assert Some(Move(piece:, to:, ..)) =
+    equip_checks.next_step(
+      state:,
+      now_ms: sent_ms + cast_checks.reply_window_ms + 300,
+    )
+    as "the window has ended, so the next piece goes"
+  assert piece.name == "legs"
+  assert to == ItemPlace(location: 1, bag_index: 1)
+    as "the chest sits in bag slot 0, so the legs go to the next free slot"
+}
+
 // ---- the order of the moves ----
 
 /// The client refuses a move for 10 s after another, so the next move goes only after the last
@@ -398,7 +484,7 @@ pub fn the_next_move_goes_only_after_the_last_answer_or_the_window_test() -> Nil
   let #(state, first) = sent_at(state:, now_ms: sent_ms)
   assert equip_checks.next_step(state:, now_ms: sent_ms + 1) == None
     as "nothing goes while the first move waits"
-  let Move(item_guid:, piece:, ..) = first
+  let Move(item_guid:, ..) = first
   let answered = took(state, EquipMoved(item_guid:), answered_ms)
   assert equip_checks.next_step(state: answered, now_ms: answered_ms + 1)
     == None
@@ -406,7 +492,7 @@ pub fn the_next_move_goes_only_after_the_last_answer_or_the_window_test() -> Nil
   let settled =
     answered
     |> took(EquipStats(property_ids: [7]), stats_ms)
-    |> took(EquipLook(slots: [piece.item_slot_id]), look_ms)
+    |> took(look_of(first), look_ms)
   let assert Some(Move(piece: back_piece, item_guid: back_guid, ..)) =
     equip_checks.next_step(state: settled, now_ms: look_ms + 1)
     as "the move back goes once the replies are in"
@@ -444,6 +530,28 @@ pub fn the_first_empty_bag_slot_is_the_target_test() -> Nil {
   assert to == ItemPlace(location: 1, bag_index: 2)
     as "the first of the 16 bag slots that holds nothing"
   assert equip_checks.bag_slots == 16
+}
+
+/// With all 16 bag slots full there is no slot to move to: no move is sent, and the piece says
+/// NOT SEEN with that reason, not FAIL.
+pub fn a_bag_with_every_slot_full_says_not_seen_for_want_of_a_slot_test() -> Nil {
+  use <- owned_test.run(5000)
+  let state =
+    bot_wearing(
+      pieces: ["chest"],
+      bag: list.index_map(
+        list.repeat(Nil, equip_checks.bag_slots),
+        fn(_, index) {
+          loadout_support.item(location: 1, index:, id: 800 + index)
+        },
+      ),
+    )
+  assert equip_checks.next_step(state:, now_ms: sent_ms) == None
+    as "no move goes with no empty slot"
+  let chest = outcome_of(state:, name: "chest", now_ms: later_ms)
+  assert chest.verdict == NotSeen
+  assert string.contains(chest.reason, "no empty bag slot")
+    as "the reason says there is no empty bag slot"
 }
 
 // ---- the join to the client's table ----

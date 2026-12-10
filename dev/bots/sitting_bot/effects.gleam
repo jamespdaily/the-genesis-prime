@@ -215,8 +215,9 @@ pub type EquipEffect {
   EquipRefused(code: Int)
   /// 0x093A of the bot's own unit: the UnitProperty2 ids it changes.
   EquipStats(property_ids: List(Int))
-  /// 0x0933 of the bot's own unit: the ItemSlot ids whose look it changes.
-  EquipLook(slots: List(Int))
+  /// 0x0933 of the bot's own unit: each visual it sets, the ItemSlot id and the ItemDisplay id
+  /// (0 empties the slot, `opcode.0x933.empty_display`).
+  EquipLook(visuals: List(#(Int, Int)))
 }
 
 /// The equip replies a message of the server is: the answers to a move whoever's they are
@@ -266,7 +267,9 @@ pub fn read_equip(
       |> list.filter(fn(changed) { changed.unit_id == own_unit_id })
       |> list.map(fn(changed) {
         EquipLook(
-          slots: list.map(changed.item_visuals, fn(visual) { visual.slot }),
+          visuals: list.map(changed.item_visuals, fn(visual) {
+            #(visual.slot, visual.display_id)
+          }),
         )
       })
     _ -> []

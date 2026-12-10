@@ -3718,10 +3718,13 @@ fn moved_frame(
   )
 }
 
-/// The 0x0933 that shows the bot's own unit with this slot's display emptied.
-fn look_frame(slot slot: Int) -> Frame {
+/// The display a worn Novice piece shows: any one that is not 0.
+const worn_display = 4321
+
+/// The 0x0933 that shows the bot's own unit with this slot at this display (0 empties it).
+fn look_frame(slot slot: Int, display display: Int) -> Frame {
   frames.item_visuals_frame(unit_id: checked_bot_unit_id, item_visuals: [
-    ItemVisual(slot:, display_id: 0, item_color_set_id: 0, dye: 0),
+    ItemVisual(slot:, display_id: display, item_color_set_id: 0, dye: 0),
   ])
 }
 
@@ -3742,7 +3745,11 @@ fn answers_to_a_move(
 ) -> List(Frame) {
   let assert [property_id, ..] = piece.property_ids
   let moved = moved_frame(item_guid: 500 + piece.bag_index, location:, index:)
-  let look = look_frame(slot: piece.item_slot_id)
+  let display = case location == equip_checks.bag_location {
+    True -> 0
+    False -> worn_display
+  }
+  let look = look_frame(slot: piece.item_slot_id, display:)
   let stats = stats_frame(property_id:)
   case look_first {
     True -> [moved, look, stats]
@@ -3856,6 +3863,55 @@ pub fn the_bot_reports_one_line_per_piece_test() -> Nil {
     as "a bot that moved nothing says so for each"
 }
 
+pub fn a_look_with_the_wrong_display_for_the_direction_fails_test() -> Nil {
+  use <- owned_test.run(5000)
+  // A 0x0933 must empty the slot on the move off and show a display on the move back, so a
+  // server that sends the slot with the wrong display fails the chest in either direction.
+  // A move off with the wrong display is not settled, so no move back goes: the line is read
+  // long after the window.
+  let chest = worn_piece("chest")
+  let items = [loadout_support.item(location: 0, index: 0, id: 500)]
+  let line_after = fn(off_display: Int, back_display: option.Option(Int)) {
+    let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+    let events = process.new_subject()
+    let sitting = seated_to_equip(peer:, items:, events:)
+    let step = fn(sitting, location, display) {
+      let sitting = sitting_bot.equip_step(sitting:)
+      let assert [_move] = tutorial_bot_support.take_sent(peer:)
+        as "the bot sends one move"
+      let assert [property_id, ..] = chest.property_ids
+      list.fold(
+        [
+          moved_frame(item_guid: 500, location:, index: 0),
+          look_frame(slot: chest.item_slot_id, display:),
+          stats_frame(property_id:),
+        ],
+        sitting,
+        sitting_bot.read,
+      )
+    }
+    let sitting = step(sitting, 1, off_display)
+    let sitting = case back_display {
+      option.Some(display) -> step(sitting, 0, display)
+      option.None -> sitting
+    }
+    let assert [line, ..] = equip_lines(sitting:)
+    line
+  }
+  assert string.starts_with(
+    line_after(0, option.Some(worn_display)),
+    "equip chest: PASS.",
+  )
+    as "the slot emptied on the move off and shown on the move back passes"
+  assert string.starts_with(
+    line_after(worn_display, option.None),
+    "equip chest: FAIL.",
+  )
+    as "a slot still showing its display after the move off fails"
+  assert string.starts_with(line_after(0, option.Some(0)), "equip chest: FAIL.")
+    as "a slot still empty after the move back fails"
+}
+
 pub fn equip_is_refused_with_press_at_prepare_and_trainer_test() -> Nil {
   use <- owned_test.run(5000)
   // The flag asks for the equip check in a run that sits. The run it cannot share is refused:
@@ -3903,7 +3959,7 @@ pub fn an_unrelated_items_move_in_the_window_does_not_count_test() -> Nil {
     list.fold(
       [
         moved_frame(item_guid: 999, location: 1, index: 0),
-        look_frame(slot: 1),
+        look_frame(slot: 1, display: 0),
         stats_frame(property_id: 7),
       ],
       sitting,
