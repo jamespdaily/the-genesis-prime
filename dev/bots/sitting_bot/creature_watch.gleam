@@ -40,8 +40,9 @@
 ////   walker, and a line pairs the walkers of the two creatures that share a spline and a walk mode. The pair is
 ////   read at equal server times from the later of the two Times, every 100 ms over one period of the route
 ////   (`walk_scan.pair_gap`): it passes when the smallest and the biggest gap are within 0.5 units of the gap the
-////   check expects (the distance of the offsets the two creatures are drawn with) and each walker's own steps
-////   are within the limit of check 3.
+////   check expects (the distance of the offsets on the ground, since a route's drawing keeps its height) and each
+////   walker's own steps are within the limit of check 3. A walker's route is scanned for its steps only, even in
+////   mode 1: no pair check reads a retrace gap.
 
 import bots/sitting_bot/cast_checks.{type Verdict, Fail, NotSeen, Pass}
 import bots/sitting_bot/creature_book
@@ -106,15 +107,20 @@ pub type PairCheck {
   BruiserWithSurvivor
 }
 
-/// The Creature2 ids whose units a pair check reads.
-const pair_creatures = [hound, houndmaster, bruiser, crash_survivor]
+/// The Creature2 ids whose units a pair check reads: the two creatures of each check.
+fn pair_creatures() -> List(Int) {
+  list.flat_map([HoundBesideMaster, BruiserWithSurvivor], fn(check) {
+    let spec = pair_spec(check:)
+    [spec.first.0, spec.second.0]
+  })
+}
 
 /// The spline check 12b admits: the loop of the Bruiser and the crash survivor.
 const survivor_spline = 2810
 
-/// The offset the hound of check 10 is drawn with, in units: the half floats 0x4000, 0 and 0x4400 of the kind 5s of
-/// the hounds of the play database's spawns 58746 to 58753, which the issue names as its evidence. Its master has
-/// none.
+/// The offset the hound of check 10 is drawn with, in units: the offset of the hounds of the play database's spawns
+/// 58746 to 58753, which the issue names as its evidence, as the kind 5 carries it in the half floats 0x4000, 0 and
+/// 0x4400. Its master has none.
 const hound_offset = #(2.0, 0.0, 4.0)
 
 /// No offset.
@@ -211,6 +217,11 @@ type Walk {
 type RouteKey =
   #(Int, Int, Int, #(Int, Int, Int))
 
+/// What one scan of a route is: the route's kind 5s and how the scan reads it (`Error` for a walk mode no check
+/// scans). A route read for its steps only and the same route read for its retrace gap too are two scans.
+type ScanKey =
+  #(RouteKey, Result(walk_scan.Reading, Nil))
+
 /// A distinct route, built and scanned once: the route, the speed its kind 5 carries, its period in whole
 /// milliseconds and what the scan of that period found.
 type Scanned {
@@ -252,7 +263,7 @@ pub opaque type Watch {
   Watch(
     summary: Summary,
     walks: Dict(Int, Walk),
-    routes_scanned: Dict(RouteKey, Scanned),
+    routes_scanned: Dict(ScanKey, Scanned),
     striker_routes: Dict(RouteKey, Int),
     walkers: Dict(Int, Walker),
     tallies: Dict(Int, Tally),
@@ -602,28 +613,31 @@ fn route_key(kind_5 kind_5: MovementKind5) -> RouteKey {
   )
 }
 
-/// How a walk mode's route is scanned: a loop (mode 2 or 5) for its steps, a back-and-forth route (mode 1) for its
-/// steps and its retrace gap; no other mode is scanned.
-fn reading_of(mode mode: Int) -> Result(walk_scan.Reading, Nil) {
+/// How a creature's route in a walk mode is scanned: a loop (mode 2 or 5) for its steps; a back-and-forth route
+/// (mode 1) for its steps and its retrace gap when the creature is the Scrab Striker (check 4 reads the retrace
+/// gap) and for its steps only when it is a creature of a pair check; no other mode is scanned.
+fn reading_of(
+  creature_id creature_id: Int,
+  mode mode: Int,
+) -> Result(walk_scan.Reading, Nil) {
   use <- bool.guard(
     when: list.contains(loop_modes, mode),
     return: Ok(walk_scan.Steps),
   )
-  use <- bool.guard(
-    when: mode == trip_mode,
-    return: Ok(walk_scan.StepsAndRetrace),
-  )
-  Error(Nil)
+  use <- bool.guard(when: mode != trip_mode, return: Error(Nil))
+  case creature_id == scrab_striker {
+    True -> Ok(walk_scan.StepsAndRetrace)
+    False -> Ok(walk_scan.Steps)
+  }
 }
 
-/// The period of a route in a mode that is scanned, in whole milliseconds, with the scan of it, or `Error` for
-/// another mode (or a route with no period). The scan runs from the route's own time 0 so that a back-and-forth
-/// route's middle is its far turn; a loop's takes one step more, so the step over the lap's end is taken.
+/// The period of a route, in whole milliseconds, with the scan of it read as `reading` says, or `Error` for a route
+/// with no period. The scan runs from the route's own time 0 so that a back-and-forth route's middle is its far
+/// turn; a loop's takes one step more, so the step over the lap's end is taken.
 fn route_scan(
   route route: Route,
-  mode mode: Int,
+  reading reading: walk_scan.Reading,
 ) -> Result(#(Int, walk_scan.Scan), Nil) {
-  use reading <- result.try(reading_of(mode:))
   use period <- result.map(
     creature_route.period_ms(route:) |> option.to_result(Nil),
   )
@@ -642,14 +656,17 @@ fn route_scan(
   #(period_ms, scan)
 }
 
-/// The route a kind 5 makes with its scan, built and scanned once for each distinct route (the spline, the mode,
-/// the speed and the offset it carries): a kind 5 of a route the watch holds is given what it holds.
+/// The route a kind 5 of a unit held as the creature makes with its scan, built and scanned once for each distinct
+/// route and reading (the spline, the mode, the speed and the offset it carries, and how the creature's check reads
+/// it): a kind 5 of a route the watch holds is given what it holds.
 fn route_scanned(
   watch watch: Watch,
   routes routes: Routes,
+  creature_id creature_id: Int,
   kind_5 kind_5: MovementKind5,
 ) -> #(Watch, Result(Scanned, NotScanned)) {
-  let key = route_key(kind_5:)
+  let reading = reading_of(creature_id:, mode: kind_5.mode)
+  let key = #(route_key(kind_5:), reading)
   case dict.get(watch.routes_scanned, key) {
     Ok(scanned) -> #(watch, Ok(scanned))
     Error(Nil) -> {
@@ -657,7 +674,8 @@ fn route_scanned(
         use #(route, speed) <- result.try(
           built(routes:, kind_5:) |> result.replace_error(NoRouteBuilt),
         )
-        route_scan(route:, mode: kind_5.mode)
+        use reading <- result.try(result.replace_error(reading, ModeNotScanned))
+        route_scan(route:, reading:)
         |> result.map(fn(scanned) {
           Scanned(route:, speed:, period_ms: scanned.0, scan: scanned.1)
         })
@@ -686,22 +704,19 @@ fn tallied(
   Watch(
     ..watch,
     tallies: dict.upsert(watch.tallies, creature_id, fn(held) {
-      change(option.unwrap(
-        held,
-        Tally(kind_5s: 0, refused: dict.new(), built_modes: dict.new()),
-      ))
+      change(option.unwrap(held, no_tally()))
     }),
   )
 }
 
 /// What the watch has tallied of the creature's kind 5s.
 fn tally_of(watch watch: Watch, creature_id creature_id: Int) -> Tally {
-  dict.get(watch.tallies, creature_id)
-  |> result.unwrap(Tally(
-    kind_5s: 0,
-    refused: dict.new(),
-    built_modes: dict.new(),
-  ))
+  dict.get(watch.tallies, creature_id) |> result.unwrap(no_tally())
+}
+
+/// The tally of a creature none of whose kind 5s was read.
+fn no_tally() -> Tally {
+  Tally(kind_5s: 0, refused: dict.new(), built_modes: dict.new())
 }
 
 /// The watch with one more kind 5 of the creature read.
@@ -730,7 +745,7 @@ fn took_route(
   creature_id creature_id: Int,
   kind_5 kind_5: MovementKind5,
 ) -> #(Watch, Result(Scanned, Nil)) {
-  let #(watch, found) = route_scanned(watch:, routes:, kind_5:)
+  let #(watch, found) = route_scanned(watch:, routes:, creature_id:, kind_5:)
   let built_mode = fn(watch) {
     tallied(watch:, creature_id:, change: fn(tally) {
       Tally(
@@ -787,7 +802,7 @@ fn took_paired(
   kind_5 kind_5: MovementKind5,
 ) -> Watch {
   use <- bool.guard(
-    when: !list.contains(pair_creatures, creature_id),
+    when: !list.contains(pair_creatures(), creature_id),
     return: watch,
   )
   let watch =
@@ -835,7 +850,12 @@ fn closest_first(
   |> list.filter_map(fn(held) {
     let #(key, kind_5s) = held
     use <- bool.guard(when: !list.contains(modes, key.1), return: Error(Nil))
-    use scanned <- result.map(dict.get(watch.routes_scanned, key))
+    use scanned <- result.map(
+      dict.get(watch.routes_scanned, #(
+        key,
+        reading_of(creature_id: scrab_striker, mode: key.1),
+      )),
+    )
     let lap = Lap(spline_id: key.0, mode: key.1, kind_5s:, scanned:)
     #(lap, walk_scan.margin(scan: scanned.scan, speed: scanned.speed))
   })
@@ -1274,6 +1294,7 @@ type Pairing {
     other_spline: Int,
     no_partner: Int,
     doubled: Int,
+    beside_doubled: Int,
   )
 }
 
@@ -1299,6 +1320,7 @@ fn pairing(watch watch: Watch, spec spec: PairSpec) -> Pairing {
       other_spline: list.length(other_spline),
       no_partner: 0,
       doubled: 0,
+      beside_doubled: 0,
     ),
     fn(pairing, key, group) {
       let of_creature = fn(creature_id) {
@@ -1314,6 +1336,12 @@ fn pairing(watch watch: Watch, spec spec: PairSpec) -> Pairing {
           Pairing(
             ..pairing,
             no_partner: pairing.no_partner + list.length(group),
+          )
+        [_], many | many, [_] ->
+          Pairing(
+            ..pairing,
+            doubled: pairing.doubled + list.length(many),
+            beside_doubled: pairing.beside_doubled + 1,
           )
         _, _ ->
           Pairing(..pairing, doubled: pairing.doubled + list.length(group))
@@ -1475,6 +1503,10 @@ pub fn pair_line(
         counted_words(
           count: pairing.doubled,
           words: "of a creature that has two units on its spline and mode",
+        ),
+        counted_words(
+          count: pairing.beside_doubled,
+          words: "beside a creature that has two units on its spline and mode",
         ),
       ]),
     ),

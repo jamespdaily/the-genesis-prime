@@ -147,13 +147,18 @@ pub fn pair_gap(
   until_ms until_ms: Int,
   step_ms step_ms: Int,
 ) -> Gap {
-  let first = from_ms
-  let start = creature_route.distance(place_a(first), place_b(first))
+  let size_at = fn(ms) { creature_route.distance(place_a(ms), place_b(ms)) }
+  // `times` always starts with `from_ms`; the first place starts the gap and the rest are read once each.
+  let #(first, rest) = case times(from_ms:, until_ms:, step_ms:) {
+    [first, ..rest] -> #(first, rest)
+    [] -> #(from_ms, [])
+  }
+  let start = size_at(first)
   list.fold(
-    times(from_ms:, until_ms:, step_ms:),
+    rest,
     Gap(smallest: start, smallest_ms: first, biggest: start, biggest_ms: first),
     fn(held, ms) {
-      let size = creature_route.distance(place_a(ms), place_b(ms))
+      let size = size_at(ms)
       let held = case size <. held.smallest {
         True -> Gap(..held, smallest: size, smallest_ms: ms)
         False -> held
@@ -166,13 +171,18 @@ pub fn pair_gap(
   )
 }
 
-/// The gap two walkers drawn with these offsets keep: the distance of the offsets, since two walkers at one place of
-/// one route stand that far apart.
+/// The gap two walkers drawn with these offsets keep: the distance of the offsets on the ground, since two walkers
+/// at one place of one route stand that far apart. The route's drawing applies an offset's x and z in the frame of
+/// its direction and keeps the route's height (`creature_route.drawn`), so an offset's y changes no gap.
 pub fn expected_gap(
   offset_a offset_a: Vector,
   offset_b offset_b: Vector,
 ) -> Float {
-  creature_route.distance(offset_a, offset_b)
+  creature_route.distance(#(offset_a.0, 0.0, offset_a.2), #(
+    offset_b.0,
+    0.0,
+    offset_b.2,
+  ))
 }
 
 /// The most the smallest or the biggest gap of a pair is from the gap the check expects.

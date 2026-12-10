@@ -2008,6 +2008,7 @@ pub fn the_two_walkers_of_spline_2810_close_their_lap_and_stay_together_and_pass
 }
 
 pub fn the_expected_gap_of_two_offsets_is_their_horizontal_distance_since_the_route_draws_no_offset_height_test() -> Nil {
+  use <- owned_test.run(60_000)
   // `creature_route.drawn` keeps the route's height and ignores the offset's y, so two walkers at one place of one
   // route stand apart by the horizontal distance of their offsets only.
   assert place_support.near(
