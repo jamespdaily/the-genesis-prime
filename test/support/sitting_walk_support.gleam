@@ -1,7 +1,8 @@
-//// What the tests of the sitting bot's checks of a creature's walk (checks 1, 3 and 4) share: the kind 5 a server
-//// writes for a routed creature, the 0x0638 frame that carries it, and the two spline tables' fixture rows (Spline2
-//// 7149, the route of Creature2 25828 whose eight nodes check 1 rebuilds, and the four routes of Creature2 24054
-//// that checks 3 and 4 scan).
+//// What the tests of the sitting bot's checks of a creature's walk (checks 1, 3, 4, 10 and 12b) share: the kind 5 a
+//// server writes for a routed creature, the 0x0638 frame that carries it, and the two spline tables' fixture rows
+//// (Spline2 7149, the route of Creature2 25828 whose eight nodes check 1 rebuilds, the four routes of Creature2 24054
+//// that checks 3 and 4 scan, the four routes of the hounds beside their masters that check 10 reads and the loop of
+//// the Bruiser and the crash survivor that check 12b reads).
 
 import bots/sitting_bot/creature_watch
 import genesis_prime/data/message/float32
@@ -31,6 +32,21 @@ pub const spline = 7149
 
 /// The speed of the walks of Creature2 24054's spawns in the play database, 2.5 units a second.
 pub const striker_speed = 2.5
+
+/// The speed of the walks of Creature2 25676's and 25677's spawns (the issue names the play database's spawns 58746 to
+/// 58753), 3.0 units a second.
+pub const pair_speed = 3.0
+
+/// The speed of the walks of Creature2 11945's and 51912's spawns 18138 and 18685 in the play database, 10.0 units a
+/// second.
+pub const loop_speed = 10.0
+
+/// No offset from the spline, in the kind 5's half-float bits.
+pub const no_offset = #(0, 0, 0)
+
+/// The offset of a hound's walk (Creature2 25676; the issue names the play database's spawns 58746 to 58753 as the
+/// evidence of its walks and its master's): (2, 0, 4), as the half floats' bits 0x4000, 0 and 0x4400.
+pub const hound_offset = #(0x4000, 0, 0x4400)
 
 /// The speed of the walks of check 1's tests, 10.0 units a second.
 const speed = 10.0
@@ -64,6 +80,22 @@ pub fn kind_5_at(
     blends: 0,
     unread_11: 0,
     unread_12: 0,
+  )
+}
+
+/// A kind 5 as `kind_5_at` makes it, drawn beside the spline by an offset of these three half floats' bits.
+pub fn kind_5_beside(
+  spline_id spline_id: Int,
+  mode mode: Int,
+  time_offset time_offset: Int,
+  speed speed: Float,
+  offset offset: #(Int, Int, Int),
+) -> MovementKind5 {
+  MovementKind5(
+    ..kind_5_at(spline_id:, mode:, time_offset:, speed:),
+    offset_x: offset.0,
+    offset_y: offset.1,
+    offset_z: offset.2,
   )
 }
 
