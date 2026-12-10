@@ -125,6 +125,10 @@ type Answer {
   Withheld(why: Why)
 }
 
+fn bit_set(mask mask: Int, bit bit: Int) -> Bool {
+  int.bitwise_and(mask, int.bitwise_shift_left(1, bit)) != 0
+}
+
 /// The record FillItemInfo builds for the row from the client's tables.
 fn record(tables tables: table_store.Tables, row row: Item2) -> Record {
   let assert Ok(type_row) =
@@ -193,8 +197,8 @@ fn is_bag(record: Record) -> Bool {
 }
 
 /// Whether the record is one the item may take a slot with (Item:IsEquippable 0x140417f60).
-fn is_equippable(_record: Record) -> Bool {
-  True
+fn is_equippable(record: Record) -> Bool {
+  int.bitwise_and(record.joined_flags, slot_flag) != 0 && record.slot_flags != 0
 }
 
 /// Item:IsDeprecated 0x14041ca70 of an Item2 row.
@@ -205,21 +209,62 @@ fn is_deprecated(row: Item2) -> Bool {
 /// CheckItemEquipSlot 0x1403b11b0 for the item at the place, `bag_slots` the bag slots the
 /// player has unlocked (GetUnlockedBagSlots), out of combat.
 fn slot_answer(
-  record _record: Record,
-  location _location: Int,
-  index _index: Int,
-  bag_slots _bag_slots: Int,
+  record record: Record,
+  location location: Int,
+  index index: Int,
+  bag_slots bag_slots: Int,
 ) -> Slot {
-  NotValidForSlot
+  use <- bool.guard(
+    when: int.bitwise_and(location, 0xfffffff6) != 0 || location == 1,
+    return: NotValidForSlot,
+  )
+  use <- bool.guard(when: location != 0, return: Unjudged(UnnamedLocation))
+  let misplaced_bag = is_bag(record) && { index < 17 || index > 30 }
+  let locked_bag_slot = index >= 17 && index <= 20 && bag_slots <= index - 17
+  let missing_bit = !bit_set(mask: record.slot_flags, bit: index)
+  case
+    misplaced_bag || locked_bag_slot || missing_bit || !is_equippable(record)
+  {
+    True -> NotValidForSlot
+    False ->
+      case index >= 21 && index <= 30 {
+        True -> Unjudged(BankBagSlot)
+        False -> Fits
+      }
+  }
+}
+
+/// Whether the mask is set and lacks the bit of the number (race or class, bit `number - 1`).
+fn excludes(mask mask: Int, number number: Int) -> Bool {
+  mask != 0 && !bit_set(mask:, bit: number - 1)
 }
 
 /// CheckEquipRequirements 0x1403b4710 for the item and the character at the level.
 fn requirement_answer(
-  record _record: Record,
-  profile _profile: Profile,
-  level _level: Int,
+  record record: Record,
+  profile profile: Profile,
+  level level: Int,
 ) -> Answer {
-  Code(0)
+  use <- bool.guard(
+    excludes(mask: record.race_mask, number: profile.race),
+    Code(39),
+  )
+  use <- bool.guard(
+    excludes(mask: record.class_mask, number: profile.class),
+    Code(40),
+  )
+  use <- bool.guard(
+    record.faction != 0 && record.faction != profile.faction,
+    Code(132),
+  )
+  use <- bool.guard(record.prerequisite, Withheld(Prerequisite))
+  use <- bool.guard(
+    record.proficiency_mask != 0
+      && int.bitwise_and(profile.proficiencies, record.proficiency_mask) == 0,
+    Code(41),
+  )
+  use <- bool.guard(level < record.level, Code(42))
+  Passes
 }
 
 fn show_slot(slot: Slot) -> String {
