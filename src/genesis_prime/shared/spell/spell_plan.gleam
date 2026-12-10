@@ -1934,8 +1934,16 @@ fn spell_throws_target(
 pub fn spells_that_throw_target(
   effects effects: List(spell4_effects.Spell4Effects),
 ) -> Set(Int) {
+  spells_where(effects:, holds: spell_throws_target)
+}
+
+/// The Spell4 ids of the rows in `effects` that hold alone under `holds`.
+fn spells_where(
+  effects effects: List(spell4_effects.Spell4Effects),
+  holds holds: fn(List(spell4_effects.Spell4Effects)) -> Bool,
+) -> Set(Int) {
   list.fold(effects, set.new(), fn(found, effect) {
-    case spell_throws_target(effects: [effect]) {
+    case holds([effect]) {
       True -> set.insert(found, effect.spell_id)
       False -> found
     }
@@ -2013,12 +2021,7 @@ pub fn spell_finds_allies(
 pub fn spells_that_hit_foes(
   effects effects: List(spell4_effects.Spell4Effects),
 ) -> Set(Int) {
-  list.fold(effects, set.new(), fn(found, effect) {
-    case spell_hits_foes(effects: [effect]) {
-      True -> set.insert(found, effect.spell_id)
-      False -> found
-    }
-  })
+  spells_where(effects:, holds: spell_hits_foes)
 }
 
 /// The Proxy that starts a spell as a child on each unit its area strikes: `spell4_id`
@@ -2449,6 +2452,20 @@ pub fn aim_values_read_text(target_flags target_flags: Int) -> String {
   "and only the values 1 to 7 are read; the client refuses 0"
 }
 
+/// The opening of an error about one effect row: the spell, the kind of the row and its id.
+fn effect_said(
+  spell4_id spell4_id: Int,
+  kind kind: String,
+  effect_id effect_id: Int,
+) -> String {
+  "the Spell4 row "
+  <> int.to_string(spell4_id)
+  <> " has a "
+  <> kind
+  <> " effect "
+  <> int.to_string(effect_id)
+}
+
 /// A sentence that says why the plans cannot be built, naming the table and the
 /// row, for the message the server stops with.
 pub fn describe(error error: PlanError) -> String {
@@ -2463,10 +2480,7 @@ pub fn describe(error error: PlanError) -> String {
       "the Proxy effects of an ability lead round a cycle of spells: "
       <> string_of(chain)
     ProxyAimNotRead(spell4_id:, effect_id:, target_flags:) ->
-      "the Spell4 row "
-      <> int.to_string(spell4_id)
-      <> " has a Proxy effect "
-      <> int.to_string(effect_id)
+      effect_said(spell4_id:, kind: "Proxy", effect_id:)
       <> " aimed by flags "
       <> int.to_string(target_flags)
       <> ", "
@@ -2492,26 +2506,17 @@ pub fn describe(error error: PlanError) -> String {
       <> int.to_string(spell4_id)
       <> " is a RapidTap or ChargeRelease ability with a thresholdTime of 0, which the client refuses"
     GainAimNotRead(spell4_id:, effect_id:, target_flags:) ->
-      "the Spell4 row "
-      <> int.to_string(spell4_id)
-      <> " has a VitalModifier effect "
-      <> int.to_string(effect_id)
+      effect_said(spell4_id:, kind: "VitalModifier", effect_id:)
       <> " aimed by flags "
       <> int.to_string(target_flags)
       <> ", and only one aimed at the caster is read"
     GainVitalNotRead(spell4_id:, effect_id:, vital:) ->
-      "the Spell4 row "
-      <> int.to_string(spell4_id)
-      <> " has a VitalModifier effect "
-      <> int.to_string(effect_id)
+      effect_said(spell4_id:, kind: "VitalModifier", effect_id:)
       <> " of vital "
       <> int.to_string(vital)
       <> ", and only vitals 5, 6, 8, 15 and a class's vitals 4, 12, 13, 14, 18 and 19 are read"
     GainShareNotRead(spell4_id:, effect_id:, vital:, data_bits05:) ->
-      "the Spell4 row "
-      <> int.to_string(spell4_id)
-      <> " has a VitalModifier effect "
-      <> int.to_string(effect_id)
+      effect_said(spell4_id:, kind: "VitalModifier", effect_id:)
       <> " of vital "
       <> int.to_string(vital)
       <> " with a share of the maximum of "
@@ -2554,10 +2559,7 @@ pub fn describe(error error: PlanError) -> String {
       <> int.to_string(helper)
       <> " holds no single ForcedMove row aimed at the units a strike hits without an apply prerequisite, so its move is not known"
     StruckMoveNotRead(spell4_id:, effect_id:, error:) ->
-      "the Spell4 row "
-      <> int.to_string(spell4_id)
-      <> " has a ForcedMove effect "
-      <> int.to_string(effect_id)
+      effect_said(spell4_id:, kind: "ForcedMove", effect_id:)
       <> " aimed at the units a strike hits that is no move: "
       <> case error {
         forced_move.UnknownKind(kind:, ..) ->
@@ -2576,45 +2578,34 @@ pub fn describe(error error: PlanError) -> String {
       <> int.to_string(comparison)
       <> ", and only 0 and 1 are read"
     ForceRemoveSelectorNotRead(spell4_id:, effect_id:, selector:) ->
-      "the Spell4 row "
-      <> int.to_string(spell4_id)
-      <> " has a SpellForceRemove effect "
-      <> int.to_string(effect_id)
+      effect_said(spell4_id:, kind: "SpellForceRemove", effect_id:)
       <> " of selector "
       <> int.to_string(selector)
       <> ", and only 1, 2 and 3 are read"
     ForceRemoveCountsDiffer(spell4_id:, effect_id:, data_bits03:, data_bits04:) ->
-      "the Spell4 row "
-      <> int.to_string(spell4_id)
-      <> " has a SpellForceRemove effect "
-      <> int.to_string(effect_id)
+      effect_said(spell4_id:, kind: "SpellForceRemove", effect_id:)
       <> " whose dataBits03 "
       <> int.to_string(data_bits03)
       <> " differs from its dataBits04 "
       <> int.to_string(data_bits04)
       <> ", and only a row where they agree is read"
     LastingAimNotRead(spell4_id:, effect_id:, target_flags:) ->
-      "the Spell4 row "
-      <> int.to_string(spell4_id)
-      <> " has a Fluff, SpellForceRemove, Scale, ItemVisualSwap or RavelSignal effect "
-      <> int.to_string(effect_id)
+      effect_said(
+        spell4_id:,
+        kind: "Fluff, SpellForceRemove, Scale, ItemVisualSwap or RavelSignal",
+        effect_id:,
+      )
       <> " aimed by flags "
       <> int.to_string(target_flags)
       <> ", "
       <> aim_values_read_text(target_flags:)
     ControlStateNotRead(spell4_id:, effect_id:, state:) ->
-      "the Spell4 row "
-      <> int.to_string(spell4_id)
-      <> " has a CCStateSet effect "
-      <> int.to_string(effect_id)
+      effect_said(spell4_id:, kind: "CCStateSet", effect_id:)
       <> " of state "
       <> int.to_string(state)
       <> ", and only the states 0 to 27 of Unit.CodeEnumCCState are read"
     ControlAimNotRead(spell4_id:, effect_id:, target_flags:) ->
-      "the Spell4 row "
-      <> int.to_string(spell4_id)
-      <> " has a CCStateSet effect "
-      <> int.to_string(effect_id)
+      effect_said(spell4_id:, kind: "CCStateSet", effect_id:)
       <> " aimed by flags "
       <> int.to_string(target_flags)
       <> ", "
@@ -2628,84 +2619,63 @@ pub fn describe(error error: PlanError) -> String {
       <> int.to_string(target_flags)
       <> ", which hold the caster and the area: a friendly spell's area finds the caster's allies, which the server does not read"
     PeriodicProxyAtAlliesNotRead(spell4_id:, effect_id:, named_spell4_id:) ->
-      "the Spell4 row "
-      <> int.to_string(spell4_id)
-      <> " has a Proxy effect "
-      <> int.to_string(effect_id)
+      effect_said(spell4_id:, kind: "Proxy", effect_id:)
       <> " that casts the Spell4 row "
       <> int.to_string(named_spell4_id)
       <> " every tickTime on the allies in its area, whom the server does not find"
     ProxyOnEachAllyAtSeveralGos(spell4_id:, effect_id:, gos:) ->
-      "the Spell4 row "
-      <> int.to_string(spell4_id)
-      <> " has a Proxy effect "
-      <> int.to_string(effect_id)
+      effect_said(spell4_id:, kind: "Proxy", effect_id:)
       <> " that starts a child on each ally in its area at "
       <> int.to_string(gos)
       <> " gos, and the texts say the child acts once"
     AlliesModifierGateNotRead(spell4_id:, effect_id:) ->
-      "the Spell4 row "
-      <> int.to_string(spell4_id)
-      <> " has a UnitPropertyModifier effect "
-      <> int.to_string(effect_id)
+      effect_said(spell4_id:, kind: "UnitPropertyModifier", effect_id:)
       <> " aimed at the area of a spell that finds the caster's allies and behind a target apply prerequisite, which the strike does not check for an ally"
     ControlPersistenceNotRead(spell4_id:, effect_id:) ->
-      "the Spell4 row "
-      <> int.to_string(spell4_id)
-      <> " has a CCStateSet effect "
-      <> int.to_string(effect_id)
+      effect_said(spell4_id:, kind: "CCStateSet", effect_id:)
       <> " on another unit kept through death or leaving by a persistence prerequisite, which the server does not read"
     ModifierPropertyHasNoRow(spell4_id:, effect_id:, property:) ->
-      "the Spell4 row "
-      <> int.to_string(spell4_id)
-      <> " has a UnitPropertyModifier or UnitPropertyConversion effect "
-      <> int.to_string(effect_id)
+      effect_said(
+        spell4_id:,
+        kind: "UnitPropertyModifier or UnitPropertyConversion",
+        effect_id:,
+      )
       <> " of property "
       <> int.to_string(property)
       <> ", which UnitProperty2 has no row for"
     ModifierPropertyBeyondClientSlots(spell4_id:, effect_id:, property:) ->
-      "the Spell4 row "
-      <> int.to_string(spell4_id)
-      <> " has a UnitPropertyModifier or UnitPropertyConversion effect "
-      <> int.to_string(effect_id)
+      effect_said(
+        spell4_id:,
+        kind: "UnitPropertyModifier or UnitPropertyConversion",
+        effect_id:,
+      )
       <> " of property "
       <> int.to_string(property)
       <> ", beyond the "
       <> int.to_string(unit_properties.client_property_slots)
       <> " property slots the client stores"
     ModifierNumberNotFinite(spell4_id:, effect_id:, column:) ->
-      "the Spell4 row "
-      <> int.to_string(spell4_id)
-      <> " has a UnitPropertyModifier or UnitPropertyConversion effect "
-      <> int.to_string(effect_id)
+      effect_said(
+        spell4_id:,
+        kind: "UnitPropertyModifier or UnitPropertyConversion",
+        effect_id:,
+      )
       <> " whose "
       <> column
       <> " is not a finite number"
     CooldownNumberNotFinite(spell4_id:, effect_id:) ->
-      "the Spell4 row "
-      <> int.to_string(spell4_id)
-      <> " has a ModifySpellCooldown effect "
-      <> int.to_string(effect_id)
+      effect_said(spell4_id:, kind: "ModifySpellCooldown", effect_id:)
       <> " whose dataBits03 is not a finite number"
     StealthAimNotRead(spell4_id:, effect_id:, target_flags:) ->
-      "the Spell4 row "
-      <> int.to_string(spell4_id)
-      <> " has a Stealth or RemoveStealth effect "
-      <> int.to_string(effect_id)
+      effect_said(spell4_id:, kind: "Stealth or RemoveStealth", effect_id:)
       <> " aimed by flags "
       <> int.to_string(target_flags)
       <> ", and only the caster alone is read"
     StealthTimedNotRead(spell4_id:, effect_id:) ->
-      "the Spell4 row "
-      <> int.to_string(spell4_id)
-      <> " has a Stealth effect "
-      <> int.to_string(effect_id)
+      effect_said(spell4_id:, kind: "Stealth", effect_id:)
       <> " with a delayTime or durationTime, and timed stealth is not built"
     StealthBreaksNotRead(spell4_id:, effect_id:, value:) ->
-      "the Spell4 row "
-      <> int.to_string(spell4_id)
-      <> " has a Stealth effect "
-      <> int.to_string(effect_id)
+      effect_said(spell4_id:, kind: "Stealth", effect_id:)
       <> " whose dataBits02 is "
       <> int.to_string(value)
       <> ", and only 0 and 1 say whether damage ends it"
@@ -2732,42 +2702,27 @@ pub fn describe(error error: PlanError) -> String {
       <> int.to_string(parameter_kind)
       <> ", which the plan does not read"
     HealNumberNotFinite(spell4_id:, effect_id:) ->
-      "the Spell4 row "
-      <> int.to_string(spell4_id)
-      <> " has a Heal or HealShields effect "
-      <> int.to_string(effect_id)
+      effect_said(spell4_id:, kind: "Heal or HealShields", effect_id:)
       <> " whose dataBits00 is not a finite number"
     HealUntilRemovedNotRead(spell4_id:, effect_id:) ->
-      "the Spell4 row "
-      <> int.to_string(spell4_id)
-      <> " has a periodic Heal or HealShields effect "
-      <> int.to_string(effect_id)
+      effect_said(spell4_id:, kind: "periodic Heal or HealShields", effect_id:)
       <> " that lasts until removed, which is not read"
     HealNoTick(spell4_id:, effect_id:, tick_ms:, duration_ms:) ->
-      "the Spell4 row "
-      <> int.to_string(spell4_id)
-      <> " has a periodic Heal or HealShields effect "
-      <> int.to_string(effect_id)
+      effect_said(spell4_id:, kind: "periodic Heal or HealShields", effect_id:)
       <> " with a tickTime of "
       <> int.to_string(tick_ms)
       <> " and a durationTime of "
       <> int.to_string(duration_ms)
       <> ", shorter than one tick"
     ProxyNoTick(spell4_id:, effect_id:, tick_ms:, duration_ms:) ->
-      "the Spell4 row "
-      <> int.to_string(spell4_id)
-      <> " has a Proxy effect "
-      <> int.to_string(effect_id)
+      effect_said(spell4_id:, kind: "Proxy", effect_id:)
       <> " with a tickTime of "
       <> int.to_string(tick_ms)
       <> " and a durationTime of "
       <> int.to_string(duration_ms)
       <> ", shorter than one tick"
     GainNoTick(spell4_id:, effect_id:, tick_ms:, duration_ms:) ->
-      "the Spell4 row "
-      <> int.to_string(spell4_id)
-      <> " has a VitalModifier effect "
-      <> int.to_string(effect_id)
+      effect_said(spell4_id:, kind: "VitalModifier", effect_id:)
       <> " with a tickTime of "
       <> int.to_string(tick_ms)
       <> " and a durationTime of "
@@ -2782,10 +2737,7 @@ pub fn describe(error error: PlanError) -> String {
       <> int.to_string(effect_id)
       <> " whose aim names that unit, and a heal on a struck unit is not built"
     InterruptArmorTakeBackNotRead(spell4_id:, effect_id:, value:) ->
-      "the Spell4 row "
-      <> int.to_string(spell4_id)
-      <> " has a ModifyInterruptArmor effect "
-      <> int.to_string(effect_id)
+      effect_said(spell4_id:, kind: "ModifyInterruptArmor", effect_id:)
       <> " whose dataBits01 is "
       <> int.to_string(value)
       <> ", and only 0 and 1 say whether the armor is taken back"
@@ -2837,10 +2789,7 @@ pub fn describe(error error: PlanError) -> String {
     AmpUnlocksClassAbility(unlocking:) ->
       amp_spec.describe_unlocking(unlocking:)
     ProcKindNotRead(spell4_id:, effect_id:, kind:) ->
-      "the Spell4 row "
-      <> int.to_string(spell4_id)
-      <> " has a Proc effect "
-      <> int.to_string(effect_id)
+      effect_said(spell4_id:, kind: "Proc", effect_id:)
       <> " of kind "
       <> int.to_string(kind)
       <> ", which is not read"
@@ -2860,20 +2809,14 @@ pub fn describe(error error: PlanError) -> String {
       <> int.to_string(creature2_id)
       <> ") is not built, so the Proc would land on the caster"
     ProcNotRead(spell4_id:, effect_id:, column:, value:) ->
-      "the Spell4 row "
-      <> int.to_string(spell4_id)
-      <> " has a Proc effect "
-      <> int.to_string(effect_id)
+      effect_said(spell4_id:, kind: "Proc", effect_id:)
       <> " whose "
       <> column
       <> " is "
       <> int.to_string(value)
       <> ", which is not read"
     DisguiseNotRead(spell4_id:, effect_id:, reason:) ->
-      "the Spell4 row "
-      <> int.to_string(spell4_id)
-      <> " has a DisguiseOutfit effect "
-      <> int.to_string(effect_id)
+      effect_said(spell4_id:, kind: "DisguiseOutfit", effect_id:)
       <> case reason {
         OutfitNeedsMessage0x905 -> " with an outfit, which only 0x905 draws"
         NamesNoDisplay -> " that names no ItemDisplay"
@@ -3086,9 +3029,7 @@ fn amps_planned(
     spell4_ids: roots.spells,
   ))
   AmpPlanSet(
-    planned: dict.from_list(
-      list.map(planned, fn(spell) { #(spell.spell4_id.value, spell) }),
-    ),
+    planned: by_spell4_id(spells: planned),
     left_out: list.append(
       left_out,
       list.map(roots.unlocking, fn(unlocking) {
@@ -3480,12 +3421,17 @@ fn plan_all(
       with_later: list.fold(later_planned, plans, fn(plans, spell) {
         plan_added(plans:, spell:)
       }),
-      standing: dict.from_list(
-        list.map(standing_planned, fn(spell) { #(spell.spell4_id.value, spell) }),
-      ),
+      standing: by_spell4_id(spells: standing_planned),
     ),
     left_out,
     standing_left_out,
+  )
+}
+
+/// The spells by the Spell4 id of each.
+fn by_spell4_id(spells spells: List(Spell)) -> Dict(Int, Spell) {
+  dict.from_list(
+    list.map(spells, fn(spell) { #(spell.spell4_id.value, spell) }),
   )
 }
 
@@ -3578,10 +3524,7 @@ fn with_alternate(
   sources sources: Sources,
   spell spell: Spell,
 ) -> Result(Spell, PlanError) {
-  use row <- result.try(
-    spell4.get(tables:, id: spell.spell4_id)
-    |> result.replace_error(NoRow(table: "Spell4", id: spell.spell4_id.value)),
-  )
+  use row <- result.try(spell4_row_of(tables:, id: spell.spell4_id))
   case row.spell4_id_mechanic_alternate_spell {
     0 -> Ok(spell)
     named -> {
@@ -3759,6 +3702,28 @@ pub type SpellFacts {
   SpellFacts(spell4_base_id: Spell4BaseId, groups: List(Int), school: Int)
 }
 
+/// The Spell4 row `id`; a load that lacks it fails with `NoRow`.
+fn spell4_row_of(
+  tables tables: table_store.Tables,
+  id id: Spell4Id,
+) -> Result(spell4.Spell4, PlanError) {
+  spell4.get(tables:, id:)
+  |> result.replace_error(NoRow(table: "Spell4", id: id.value))
+}
+
+/// The Spell4Base of a Spell4 row (`Spell4.spell4BaseIdBaseSpell`); a load that lacks it
+/// fails with `NoRow`.
+fn base_row_of(
+  tables tables: table_store.Tables,
+  row row: spell4.Spell4,
+) -> Result(spell4_base.Spell4Base, PlanError) {
+  spell4_base.get(tables:, id: Spell4BaseId(row.spell4_base_id_base_spell))
+  |> result.replace_error(NoRow(
+    table: "Spell4Base",
+    id: row.spell4_base_id_base_spell,
+  ))
+}
+
 /// The Spell4Base, groups and school of the spell `spell4_id` as a Proc's filters read them:
 /// its Spell4Base (`Spell4.spell4BaseIdBaseSpell`), the group ids of its Spell4GroupList row
 /// (`0x140561d80`), none for the list id 0, and its Spell4Base school. A Spell4, Spell4Base or group list row the tables lack is an error, so a
@@ -3767,17 +3732,8 @@ pub fn facts_of_spell4(
   tables tables: table_store.Tables,
   spell4_id spell4_id: Spell4Id,
 ) -> Result(SpellFacts, PlanError) {
-  use row <- result.try(
-    spell4.get(tables:, id: spell4_id)
-    |> result.replace_error(NoRow(table: "Spell4", id: spell4_id.value)),
-  )
-  use base <- result.try(
-    spell4_base.get(tables:, id: Spell4BaseId(row.spell4_base_id_base_spell))
-    |> result.replace_error(NoRow(
-      table: "Spell4Base",
-      id: row.spell4_base_id_base_spell,
-    )),
-  )
+  use row <- result.try(spell4_row_of(tables:, id: spell4_id))
+  use base <- result.try(base_row_of(tables:, row:))
   use groups <- result.map(case row.spell4_group_list_id {
     0 -> Ok([])
     list_id ->
@@ -3836,10 +3792,10 @@ pub fn chain_extended(
   chain chain: List(Int),
   spell4_id spell4_id: Int,
 ) -> Result(List(Int), PlanError) {
-  let chain = list.append(chain, [spell4_id])
-  case list.contains(list.take(chain, list.length(chain) - 1), spell4_id) {
-    True -> Error(ProxyCycle(chain:))
-    False -> Ok(chain)
+  let extended = list.append(chain, [spell4_id])
+  case list.contains(chain, spell4_id) {
+    True -> Error(ProxyCycle(chain: extended))
+    False -> Ok(extended)
   }
 }
 
@@ -3931,17 +3887,8 @@ fn spell_of(
   pressed pressed: Bool,
 ) -> Result(Spell, PlanError) {
   use chain <- result.try(chain_extended(chain:, spell4_id:))
-  use row <- result.try(
-    spell4.get(tables:, id: Spell4Id(spell4_id))
-    |> result.replace_error(NoRow(table: "Spell4", id: spell4_id)),
-  )
-  use base <- result.try(
-    spell4_base.get(tables:, id: Spell4BaseId(row.spell4_base_id_base_spell))
-    |> result.replace_error(NoRow(
-      table: "Spell4Base",
-      id: row.spell4_base_id_base_spell,
-    )),
-  )
+  use row <- result.try(spell4_row_of(tables:, id: Spell4Id(spell4_id)))
+  use base <- result.try(base_row_of(tables:, row:))
   use targeting <- result.try(targeting_read(
     tables:,
     base_id: Spell4BaseId(row.spell4_base_id_base_spell),
@@ -4364,12 +4311,7 @@ fn gain_row_of(
         target_flags: effect.target_flags,
       ))
   })
-  use condition <- result.try(condition_of(
-    tables:,
-    effect:,
-    reach: OnlyTheCaster,
-    data_bits06_names_a_gate: False,
-  ))
+  use condition <- result.try(caster_condition_of(tables:, effect:))
   let effect_id = Spell4EffectsId(effect.id)
   let phase_flags = effect.phase_flags
   let tag = tag_of(effect:)
@@ -4608,10 +4550,7 @@ fn control_of(
     )),
   )
   let until_removed = spell_effect.has_flag(flags: effect.flags, bit: 2)
-  let persists =
-    effect.prerequisite_id_caster_persistence != 0
-    || effect.prerequisite_id_target_persistence != 0
-    || effect.prerequisite_id_target_suspend != 0
+  let persists = behind_persistence(effect:)
   let past_the_caster = reaches_past_caster(aim:)
   use <- bool.guard(when: until_removed && past_the_caster, return: Ok(None))
   use Nil <- result.try(case past_the_caster && persists {
@@ -4716,11 +4655,7 @@ fn helper_row_move(
           || !aims_past_the_caster(effect: row),
         return: Error(not_read),
       )
-      forced_move.of_row(row:)
-      |> result.map(Some)
-      |> result.map_error(fn(error) {
-        StruckMoveNotRead(spell4_id: row.spell_id, effect_id: row.id, error:)
-      })
+      move_read(row:) |> result.map(Some)
     }
     [] | [_, _, ..] -> Error(not_read)
   }
@@ -5211,12 +5146,7 @@ fn forced_move_of(
   tables tables: table_store.Tables,
   effect effect: spell4_effects.Spell4Effects,
 ) -> Result(ForcedMove, PlanError) {
-  use condition <- result.map(condition_of(
-    tables:,
-    effect:,
-    reach: OnlyTheCaster,
-    data_bits06_names_a_gate: False,
-  ))
+  use condition <- result.map(caster_condition_of(tables:, effect:))
   ForcedMove(
     effect_id: Spell4EffectsId(effect.id),
     phase_flags: effect.phase_flags,
@@ -5224,6 +5154,17 @@ fn forced_move_of(
     condition:,
     tag: tag_of(effect:),
   )
+}
+
+/// A ForcedMove row's columns as a `forced_move.Move`; a row `forced_move.of_row` refuses
+/// fails the load as `StruckMoveNotRead`.
+fn move_read(
+  row row: spell4_effects.Spell4Effects,
+) -> Result(forced_move.Move, PlanError) {
+  forced_move.of_row(row:)
+  |> result.map_error(fn(error) {
+    StruckMoveNotRead(spell4_id: row.spell_id, effect_id: row.id, error:)
+  })
 }
 
 /// The part of a ForcedMove row that moves the units other than the caster (targetFlags
@@ -5239,16 +5180,7 @@ fn struck_move_of(
   effect effect: spell4_effects.Spell4Effects,
   aim aim: Aim,
 ) -> Result(StruckMove, PlanError) {
-  use move <- result.try(
-    forced_move.of_row(row: effect)
-    |> result.map_error(fn(error) {
-      StruckMoveNotRead(
-        spell4_id: effect.spell_id,
-        effect_id: effect.id,
-        error:,
-      )
-    }),
-  )
+  use move <- result.try(move_read(row: effect))
   use condition <- result.map(condition_of(
     tables:,
     effect:,
@@ -5281,12 +5213,7 @@ fn cooldown_modifier_of(
   effect effect: spell4_effects.Spell4Effects,
 ) -> Result(CooldownModifier, PlanError) {
   use operation <- result.try(cooldown_operation_of(spell4_id:, effect:))
-  use condition <- result.map(condition_of(
-    tables:,
-    effect:,
-    reach: OnlyTheCaster,
-    data_bits06_names_a_gate: False,
-  ))
+  use condition <- result.map(caster_condition_of(tables:, effect:))
   CooldownModifier(
     effect_id: Spell4EffectsId(effect.id),
     phase_flags: effect.phase_flags,
@@ -5319,12 +5246,7 @@ fn stealth_row_of(
   effect effect: spell4_effects.Spell4Effects,
 ) -> Result(StealthRow, PlanError) {
   use breaks <- result.try(stealth_read(spell4_id:, effect:))
-  use condition <- result.try(condition_of(
-    tables:,
-    effect:,
-    reach: OnlyTheCaster,
-    data_bits06_names_a_gate: False,
-  ))
+  use condition <- result.try(caster_condition_of(tables:, effect:))
   Ok(StealthRow(
     effect_id: Spell4EffectsId(effect.id),
     phase_flags: effect.phase_flags,
@@ -5383,12 +5305,7 @@ fn remove_stealth_row_of(
   effect effect: spell4_effects.Spell4Effects,
 ) -> Result(RemoveStealthRow, PlanError) {
   use Nil <- result.try(stealth_on_the_caster(spell4_id:, effect:))
-  use condition <- result.try(condition_of(
-    tables:,
-    effect:,
-    reach: OnlyTheCaster,
-    data_bits06_names_a_gate: False,
-  ))
+  use condition <- result.try(caster_condition_of(tables:, effect:))
   Ok(RemoveStealthRow(
     effect_id: Spell4EffectsId(effect.id),
     phase_flags: effect.phase_flags,
@@ -6362,9 +6279,7 @@ fn unit_state_left_out(
   ]
   case
     spell_effect.has_flag(flags: effect.flags, bit: 2),
-    effect.prerequisite_id_caster_persistence != 0
-    || effect.prerequisite_id_target_persistence != 0
-    || effect.prerequisite_id_target_suspend != 0,
+    behind_persistence(effect:),
     list.find(columns, fn(column) { column.1 != 0 })
   {
     True, _, _ -> Some(UnitStateUntilRemoved)
@@ -6934,12 +6849,7 @@ fn proc_read_with_gates(
   effect effect: spell4_effects.Spell4Effects,
   reading reading: ProcReading,
 ) -> Result(RowReading, PlanError) {
-  use condition <- result.try(condition_of(
-    tables:,
-    effect:,
-    reach: OnlyTheCaster,
-    data_bits06_names_a_gate: False,
-  ))
+  use condition <- result.try(caster_condition_of(tables:, effect:))
   use event_gate <- result.try(proc_gate_of(tables:, id: reading.event_gate))
   use holder_gate <- result.try(proc_gate_of(tables:, id: reading.holder_gate))
   let applied =
@@ -7676,6 +7586,27 @@ fn condition_of(
   }
 }
 
+/// `condition_of` for a row that reaches only the caster, whose dataBits06 names no gate.
+fn caster_condition_of(
+  tables tables: table_store.Tables,
+  effect effect: spell4_effects.Spell4Effects,
+) -> Result(Condition, PlanError) {
+  condition_of(
+    tables:,
+    effect:,
+    reach: OnlyTheCaster,
+    data_bits06_names_a_gate: False,
+  )
+}
+
+/// Whether the row names a persistence or suspend prerequisite: a caster persistence, a target
+/// persistence or a target suspend.
+fn behind_persistence(effect effect: spell4_effects.Spell4Effects) -> Bool {
+  effect.prerequisite_id_caster_persistence != 0
+  || effect.prerequisite_id_target_persistence != 0
+  || effect.prerequisite_id_target_suspend != 0
+}
+
 /// The condition of a row behind a target apply prerequisite: the creatures a row that
 /// reaches only struck units checks it itself when it reads only their own state, so the
 /// condition holds the caster gates alone, and else the cast rule checks it, where it can
@@ -7861,10 +7792,7 @@ fn periodic_proxy_finds_foes(
   effect effect: spell4_effects.Spell4Effects,
   named named: Int,
 ) -> Result(Nil, PlanError) {
-  use row <- result.try(
-    spell4.get(tables:, id: Spell4Id(named))
-    |> result.replace_error(NoRow(table: "Spell4", id: named)),
-  )
+  use row <- result.try(spell4_row_of(tables:, id: Spell4Id(named)))
   use targeting <- result.try(targeting_read(
     tables:,
     base_id: Spell4BaseId(row.spell4_base_id_base_spell),
