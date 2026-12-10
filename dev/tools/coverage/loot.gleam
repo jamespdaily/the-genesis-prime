@@ -189,10 +189,8 @@ fn withheld_count(
   "list items "
   <> int.to_string(list.length(kept))
   <> ", items "
-  <> int.to_string(list.length(distinct_items(kept)))
-  <> " (on "
-  <> int.to_string(list.length(lists))
-  <> " lists), lists left empty "
+  <> class_count(list.map(kept, fn(pair) { #(pair.0, Item2Id(pair.1)) }))
+  <> ", lists left empty "
   <> int.to_string(empty)
 }
 
