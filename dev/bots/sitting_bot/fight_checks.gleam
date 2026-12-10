@@ -216,7 +216,11 @@ pub fn took_cast(
     | effects.TargetsRemoved(..)
     | effects.OwnHealth(..)
     | effects.UnitStat(..)
-    | effects.PropertiesChanged(..) -> state
+    | effects.PropertiesChanged(..)
+    | effects.ItemMoved(..)
+    | effects.ItemsSwapped(..)
+    | effects.ItemRefused(..)
+    | effects.LookChanged(..) -> state
   }
 }
 
