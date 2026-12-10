@@ -1628,10 +1628,10 @@ pub fn a_server_completion_answered_saved_ends_with_0x35c_state_3_test() -> Nil 
     as "opcode.0x35c: the quest in state 3 with objective 0"
 }
 
-/// What a reward item is made with (`opcode.0x111.charges`): its row's maxCharges, 0 for a
-/// proxy row, and a reward onto a held stack changes only that stack's count. Quest 2909's
-/// choice row 2369 is changed to give each item (2509 holds 99 charges and one to a stack,
-/// 14838 stacks to 50 with 1 charge, 12078 is a proxy whose own row holds 1).
+/// What a reward item is made with (`opcode.0x111.charges`): its row's maxCharges, and a
+/// reward onto a held stack changes only that stack's count. Quest 2909's choice row 2369 is
+/// changed to give each item (2509 holds 99 charges and one to a stack, 14838 stacks to 50
+/// with 1 charge). A stand-in is never a reward (`quest_turn_in_reward_test`).
 pub fn a_reward_item_is_made_with_its_rows_charges_test() -> Nil {
   use <- owned_test.run(10_000)
   let cases = [
@@ -1644,7 +1644,6 @@ pub fn a_reward_item_is_made_with_its_rows_charges_test() -> Nil {
       [],
       1,
     ),
-    #("a proxy row", 12_078, 1, [], [0], 0),
   ]
   list.each(cases, fn(row) {
     let #(why, item2, amount, items, made, grown) = row

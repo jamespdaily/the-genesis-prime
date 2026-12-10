@@ -171,9 +171,16 @@ pub const message_id = quest_turn_in_message.message_id
 /// (`0x1405542b0`).
 const credits_formula = 530
 
-/// The Quest2Reward rows of each quest, in record order.
+/// The Quest2Reward rows of each quest, in record order, but for the item rows of a stand-in
+/// (an Item2 whose flags hold 0x4000, which the client calls deprecated and never equips,
+/// `Item:IsDeprecated` 0x14041ca70): no turn-in hands one over and no choice offers one, so
+/// a quest whose choices are all stand-ins offers none. The rows left out are kept by quest,
+/// as the client's own window still lists them.
 type Rewards {
-  Rewards(by_quest: Dict(Int, List(Quest2Reward)))
+  Rewards(
+    by_quest: Dict(Int, List(Quest2Reward)),
+    withheld: Dict(Int, List(Quest2Reward)),
+  )
 }
 
 /// The key of the rewards in the tables' store.
@@ -184,29 +191,51 @@ const rewards_key: table_store.DerivedKey(Rewards) =
 /// reads the quest's rows without a pass over the table.
 pub fn derivation() -> table_store.Derivation {
   table_store.derivation(key: rewards_key, build: fn(tables) {
-    Ok(
-      Rewards(
-        by_quest: list.fold(
-          list.reverse(quest2_reward.all(tables)),
-          dict.new(),
-          fn(by_quest, reward) {
-            dict.upsert(by_quest, reward.quest2_id, fn(found) {
-              [reward, ..option.unwrap(found, [])]
-            })
-          },
-        ),
-      ),
-    )
+    let #(withheld, kept) =
+      list.partition(quest2_reward.all(tables), fn(reward) {
+        is_stand_in(tables:, reward:)
+      })
+    Ok(Rewards(by_quest: by_quest(kept), withheld: by_quest(withheld)))
   })
 }
 
-/// The Quest2Reward rows of a quest, in record order.
+/// The rows grouped by quest, each quest's rows in the order they came.
+fn by_quest(rows rows: List(Quest2Reward)) -> Dict(Int, List(Quest2Reward)) {
+  list.fold(list.reverse(rows), dict.new(), fn(by_quest, reward) {
+    dict.upsert(by_quest, reward.quest2_id, fn(found) {
+      [reward, ..option.unwrap(found, [])]
+    })
+  })
+}
+
+/// Whether a reward row is an item row whose item is a stand-in.
+fn is_stand_in(
+  tables tables: table_store.Tables,
+  reward reward: Quest2Reward,
+) -> Bool {
+  case quest_reward_kind.given_item(quest_reward_kind.of_row(reward)) {
+    Ok(item) -> item_property.stand_in(tables:, item:)
+    Error(Nil) -> False
+  }
+}
+
+/// The Quest2Reward rows of a quest, in record order, with no stand-in item.
 pub fn rewards_of(
   tables tables: table_store.Tables,
   quest_id quest_id: Int,
 ) -> List(Quest2Reward) {
-  let Rewards(by_quest:) = table_store.derived(tables:, key: rewards_key)
+  let Rewards(by_quest:, ..) = table_store.derived(tables:, key: rewards_key)
   result.unwrap(dict.get(by_quest, quest_id), [])
+}
+
+/// The choice rows of a quest that are stand-ins and so left out of `rewards_of`.
+fn withheld_choices(
+  tables tables: table_store.Tables,
+  quest_id quest_id: Int,
+) -> List(Quest2Reward) {
+  let Rewards(withheld:, ..) = table_store.derived(tables:, key: rewards_key)
+  result.unwrap(dict.get(withheld, quest_id), [])
+  |> list.filter(is_choice)
 }
 
 /// The Quest2Reward rows of a quest the player chooses among (the choice flag), in record
@@ -607,6 +636,7 @@ fn rewarded(
         turning:,
         reward_id:,
         choices:,
+        withheld: withheld_choices(tables:, quest_id:),
         asker:,
         progress:,
         item_proficiencies:,
@@ -840,11 +870,14 @@ pub fn offered_choices(
 
 /// The choice row the reward id names: none when the quest has no choice rows (and the id
 /// is 0), else one of the rows the player is offered, which are the rows the wearer may
-/// equip, or the first row when no row is offered (as the client's dialog shows it).
+/// equip, or the first row when no row is offered (as the client's dialog shows it). A quest
+/// whose choice rows are all stand-ins offers none, yet the client's window lists them: the id
+/// of one of those gives nothing and the turn-in goes on.
 fn chosen_reward(
   turning turning: String,
   reward_id reward_id: Int,
   choices choices: List(Quest2Reward),
+  withheld withheld: List(Quest2Reward),
   asker asker: quest.Asker,
   progress progress: experience.Progress,
   item_proficiencies item_proficiencies: Int,
@@ -872,7 +905,11 @@ fn chosen_reward(
     [] ->
       case reward_id {
         0 -> Ok(None)
-        _ -> refused("which the quest has no choice for")
+        _ ->
+          case list.any(withheld, fn(reward) { reward.id == reward_id }) {
+            True -> Ok(None)
+            False -> refused("which the quest has no choice for")
+          }
       }
     _ -> {
       let offered = offered_choices(tables:, choices:, wearer:)

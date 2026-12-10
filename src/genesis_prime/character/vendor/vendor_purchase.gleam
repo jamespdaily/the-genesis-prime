@@ -36,6 +36,8 @@
 ////      the price's currency (credits for a stocked item, the entry's currency for a buy
 ////      back): 20 Vendor_NotEnoughCash
 ////   7. the items do not fit the usable inventory (`inventory.size`): 27 Item_InventoryFull
+////   A stand-in item (Item2 flags 0x4000, `Item:IsDeprecated` 0x14041ca70) is refused before
+////   the cash check: 14 for a buy or a buy back, as no stock holds it.
 ////   Cases 1 to 3 are a modified or stale client, answered and logged once for each reason
 ////   on the connection (a warning the first time, a debug line after): the picture can be
 ////   one news message stale, so the connection goes on.
@@ -489,6 +491,10 @@ fn asked(
   now_unix_ms now_unix_ms: Int,
   logged logged: Set(String),
 ) -> Result(Taken, Refusal) {
+  use <- bool.guard(
+    when: item_property.stand_in(tables:, item: item2_id),
+    return: Ok(stand_in(kind:, items_bought:, item2_id:, logged:)),
+  )
   let held = currency.held(currencies:, currency_type_id:)
   use <- bool.guard(
     when: cost > held,
@@ -613,6 +619,42 @@ fn full(
             text: "the drop of "
               <> quantity_text(items_bought:, item2_id:)
               <> " was lost: the bags have no room for it",
+          ),
+        ],
+        logged:,
+      )
+  }
+}
+
+/// The refusal of a stand-in (an Item2 whose flags hold 0x4000, which the client calls deprecated
+/// and never equips), whoever asks for it: a buy or a buy back is answered as an item the
+/// stock does not hold, and a command's or a drop's items are refused as for a full bag. The
+/// loaded stock, drops and rewards hold none, so this is the backstop for a row that reaches
+/// the grant another way.
+fn stand_in(
+  kind kind: Kind,
+  items_bought items_bought: Int,
+  item2_id item2_id: Item2Id,
+  logged logged: Set(String),
+) -> Taken {
+  let what = quantity_text(items_bought:, item2_id:)
+  case kind {
+    Bought | BoughtBack(..) -> refused(code: unknown_item, logged:)
+    Given ->
+      Refused(
+        effects: [
+          Send(chat.system_line_frame(
+            text: "stand-in item, not given: " <> what,
+          )),
+        ],
+        logged:,
+      )
+    Looted ->
+      Refused(
+        effects: [
+          Log(
+            level: LogInfo,
+            text: "the drop of " <> what <> " was lost: it is a stand-in item",
           ),
         ],
         logged:,
