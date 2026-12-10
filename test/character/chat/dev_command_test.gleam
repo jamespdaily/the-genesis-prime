@@ -939,19 +939,13 @@ pub fn a_coordinate_go_keeps_the_facing_it_is_given_and_a_named_go_takes_the_row
 
 pub fn give_item_refuses_stand_in_test() -> Nil {
   use <- owned_test.run(60_000)
-  // Item2 12078 and 29213 hold flags 0x4000: stand-ins, which the client calls deprecated
-  // (`Item:IsDeprecated` 0x14041ca70) and never equips (issue 2101, Jim 2026-12-10).
-  list.each([12_078, 29_213], fn(item2_id) {
-    let line = "!item " <> int.to_string(item2_id)
-    assert refused(line) == Error(ItemIsAProxy(item2_id: Item2Id(item2_id)))
-      as "the command refuses a stand-in"
-    assert refused(line <> " 3")
-      == Error(ItemIsAProxy(item2_id: Item2Id(item2_id)))
-      as "with a count too"
-    assert refused(line <> " 0")
-      == Error(ItemIsAProxy(item2_id: Item2Id(item2_id)))
-      as "a stand-in is refused as one before its count of 0 is"
-  })
+  // Item2 12078 holds flags 0x4000, a deprecated item; 29213 is a row of the table test above.
+  let proxy = Error(ItemIsAProxy(item2_id: Item2Id(12_078)))
+  assert refused("!item 12078") == proxy
+    as "the command refuses a deprecated item"
+  assert refused("!item 12078 3") == proxy as "with a count too"
+  assert refused("!item 12078 0") == proxy
+    as "a deprecated item is refused as one before its count of 0 is"
   assert refused("!item 90021")
     == Ok(GiveItem(item2_id: Item2Id(90_021), count: 1))
     as "an item with no such flag is given"

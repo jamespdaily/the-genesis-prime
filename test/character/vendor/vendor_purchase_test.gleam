@@ -51,7 +51,7 @@ import genesis_prime/data/message/vendor_buyback
 import genesis_prime/data/message/vendor_purchase as vendor_purchase_message
 import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/platform/step/step.{LogDebug, LogError, LogWarning}
+import genesis_prime/platform/step/step.{LogDebug, LogError, LogInfo, LogWarning}
 import genesis_prime/platform/store/store.{
   type HeldItem, AccountId, Bought, HeldItem, ItemsNotSaved, NewStack,
   SaveRefused, StackGrowth,
@@ -1974,11 +1974,10 @@ pub fn a_given_items_answer_sends_the_stack_frames_with_reason_4_then_one_system
   )
 }
 
-/// An item whose Item2 row holds flags 0x4000 is a stand-in, which the client calls deprecated
-/// (`Item:IsDeprecated` 0x14041ca70) and never equips: a buy or a buy back of one is answered
-/// 14 Vendor_UnknownItem and nothing is asked of the store. The stock holds 14838 as the load
-/// built it, and the tables the buy reads then flag it, so the buy meets the stand-in the load
-/// would have left out.
+/// An item whose Item2 row holds flags 0x4000 is deprecated (`item_property.is_deprecated`): a
+/// buy or a buy back of one is answered 14 Vendor_UnknownItem and a drop of one is lost, and
+/// nothing is asked of the store. The stock holds 14838 as the load built it, and the tables
+/// the buy reads then flag it, so the buy meets the item the load would have left out.
 pub fn buying_stand_in_refused_test() -> Nil {
   use <- owned_test.run(10_000)
   use tables <- fixture_tables.changed(table: "Item2", id: 14_838, with: [
@@ -1988,11 +1987,25 @@ pub fn buying_stand_in_refused_test() -> Nil {
       scene: Scene(..scene(unique_id: position_14838, quantity: 1), tables:),
     )
     == [Refuse(code: 14)]
-    as "the buy of the stand-in is answered 14 and the store is not asked"
+    as "the buy of the deprecated item is answered 14 and the store is not asked"
   let #(effects, _) =
     refused_back(scene: Scene(..buying_back(buyback_id: 2), tables:))
   assert effects == [Refuse(code: 14)]
-    as "the buy back of a stand-in the player sold is answered 14 too"
+    as "the buy back of one the player sold is answered 14 too"
+  let assert Ok(vendor_purchase.Refused(effects: lost, ..)) =
+    vendor_purchase.looted(
+      item2_id: Item2Id(14_838),
+      count: 1,
+      items: [],
+      currencies: vendor_support.credits(total: 0),
+      tables:,
+      now_unix_ms: 0,
+      logged: set.new(),
+    )
+    as "a drop of the deprecated item is refused, nothing is asked of the store"
+  let assert [Log(level: LogInfo, text:)] = lost
+    as "the lost drop is logged, as one for a full bag is"
+  assert string.contains(text, "was lost: it is a deprecated item")
   assert asked(scene: scene(unique_id: position_20791, quantity: 1)).item2_id
     == Item2Id(20_791)
     as "an item whose row has no such flag is still bought"

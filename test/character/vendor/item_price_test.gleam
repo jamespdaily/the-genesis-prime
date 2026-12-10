@@ -78,7 +78,7 @@ pub fn the_buy_price_of_each_stocked_item_is_the_price_the_client_shows_test() -
       #(13_148, 468),
       #(13_160, 468),
     ]
-    as "vendor.start_zone_prices: the 21 stocked items at multiplier 1.0, in the order of the page; 12078, the page's first, is a stand-in and is not stocked"
+    as "vendor.start_zone_prices: the 21 stocked items at multiplier 1.0, in the order of the page; 12078, the page's first, is deprecated and not stocked"
 }
 
 /// What a vendor pays for each item at the sell multiplier 1.0, over the committed tables.
@@ -180,8 +180,6 @@ pub fn a_proxy_item_takes_its_quality_from_the_proxy_row_test() -> Nil {
     )
     == Ok(20)
     as "0x1404445d0.proxy: Item2 12078 holds flag 0x4000, so its quality is Item2 74201's (2) and its power level its own; vendor.start_zone_prices shows 20"
-  assert priced(items: [12_078], buy_multiplier: 1.0) == []
-    as "0x14041ca70 (Item IsDeprecated): the flag 0x4000 marks a stand-in, which no vendor stocks, so the loaded vendor holds no row for it"
 }
 
 pub fn the_vendor_multiplier_scales_the_price_and_cuts_it_to_a_whole_credit_test() -> Nil {

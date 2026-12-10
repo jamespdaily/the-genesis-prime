@@ -31,12 +31,12 @@ import support/game_connection_support as connection_support
 import support/number_support
 import support/player_state_support
 
-/// The Item2 ids a test stocks: three of Supplier Ingavak's list that are not stand-ins
+/// The Item2 ids a test stocks: three of Supplier Ingavak's list that are not deprecated items
 /// (Item2 12078, his first, is one and no vendor stocks it), rows of the committed Item2 table.
 pub const items = [12_044, 14_838, 20_791]
 
 /// The 22 Item2 ids Supplier Ingavak (Creature2 28739) sells, in the order of his
-/// Jabbithole page, all rows of the committed Item2 table; the first, 12078, is a stand-in,
+/// Jabbithole page, all rows of the committed Item2 table; the first, 12078, is a deprecated item,
 /// which a vendor load leaves out.
 pub const ingavaks_items = [
   12_078, 14_838, 20_791, 13_176, 13_185, 13_194, 13_188, 12_044, 13_191, 13_179,

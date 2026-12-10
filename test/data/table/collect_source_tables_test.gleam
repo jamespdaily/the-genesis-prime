@@ -253,17 +253,16 @@ pub fn stand_in_collect_objectives_unobtainable_test() -> Nil {
   let tables = client_tables.every_table()
   let database = database_support.new_database(on: database_support.shared())
   let startable = startable_quests(tables:, database:)
-  // A collect objective names an Item2 row, which the item's flags 0x4000 make a stand-in the
-  // client calls deprecated (`Item:IsDeprecated` 0x14041ca70): no drop, vendor or reward gives
-  // it, so the objective can be done only if the item comes another way. Jim, 2026-12-10: no
-  // exception; the quest of such an objective must be one no player can start.
+  // A collect objective may name a deprecated item: no drop, vendor or reward gives one, so the
+  // objective can be done only if the item comes another way. Jim, 2026-12-10: no exception;
+  // the quest of such an objective must be one no player can start.
   let reachable =
     list.filter(with_an_item_row(tables:), fn(found) {
       let assert Ok(item2_id) = objective_kind.collected_item({ found.2 }.kind)
-      item_property.stand_in(tables:, item: item2_id)
+      item_property.is_deprecated(tables:, item: item2_id)
       && set.contains(startable, found.0)
     })
     |> list.map(fn(found) { #(found.0, found.1, { found.2 }.kind) })
   assert reachable == []
-    as "a quest a player can start has a collect objective that names a stand-in item"
+    as "a quest a player can start has a collect objective that names a deprecated item"
 }

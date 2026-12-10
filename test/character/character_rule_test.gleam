@@ -32,7 +32,6 @@ import genesis_prime/character/quest/quest_log
 import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/character/vendor/vendor_purchase
 import genesis_prime/character/vendor/vendor_sale
-import genesis_prime/character/vendor/vendor_trade
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/chat_channel_joined
 import genesis_prime/data/message/chat_line
@@ -41,8 +40,6 @@ import genesis_prime/data/message/chat_zone_named
 import genesis_prime/data/message/disconnect_reason
 import genesis_prime/data/message/item_move
 import genesis_prime/data/message/item_place
-import genesis_prime/data/message/vendor_buyback
-import genesis_prime/data/message/vendor_purchase as vendor_purchase_message
 import genesis_prime/data/table/id.{
   Creature2Id, EldanAugmentationId, Faction2Id, Item2Id,
 }
@@ -62,7 +59,6 @@ import genesis_prime/shared/combat/kill_credit.{Credit}
 import genesis_prime/shared/creature/creature_combat.{Hostile}
 import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/deadline_timer
-import genesis_prime/shared/item/buyback.{Buyback, BuybackEntry}
 import genesis_prime/shared/item/gear
 import genesis_prime/shared/item/item_charge
 import genesis_prime/shared/item/worn_gear
@@ -90,10 +86,8 @@ import support/character_intent_support
 import support/character_rule_driver_support.{type Player, Player, Seen} as driver
 import support/character_tables
 import support/facts_support
-import support/fixture_tables
 import support/game_connection_support
 import support/message_support
-import support/planted_table
 import support/quest_support
 import support/vendor_support
 import support/worn_item_support
@@ -4553,33 +4547,11 @@ pub fn a_kill_the_character_takes_gives_the_counted_event_the_index_of_the_dead_
     as "a picture entry that is no creature holds no index and counts nothing"
 }
 
-/// The ids of the frames a step answers a client message with: written at once or settled.
-fn answered_ids(outs outs: List(character_rule.Out)) -> List(Int) {
-  list.flat_map(outs, fn(out) {
-    case out {
-      ToLink(link_message.Settled(frames:, ..)) -> cast_support.ids(frames:)
-      ToLink(link_message.Frames(frames:)) -> cast_support.ids(frames:)
-      _ -> []
-    }
-  })
-}
-
-/// Whether the outs ask the store or ask the host for entropy: any grant that goes on does.
-fn goes_on(outs outs: List(character_rule.Out)) -> Bool {
-  list.any(outs, fn(out) {
-    case out {
-      Ask(..) | character_rule.Draw(..) -> True
-      _ -> False
-    }
-  })
-}
-
 pub fn grant_refuses_stand_in_test() -> Nil {
   use <- owned_test.run(60_000)
-  // An item with flags 0x4000 is a stand-in, which the client calls deprecated
-  // (`Item:IsDeprecated` 0x14041ca70). The vendor's stock holds Item2 14838 as the load built
-  // it, and the tables the rule reads then flag it, so a buy of it and a buy back of an entry
-  // of it meet the stand-in the load would have left out. 12078 is a stand-in of its own row.
+  // Item2 12078 holds flags 0x4000, a deprecated item (`item_property.is_deprecated`): a grant
+  // of it is refused with one system line, and the buy, buy back and drop of one are
+  // `vendor_purchase_test`'s.
   let #(entered, rules) = driver.a_player_with(quests: [])
   let rules = Rules(..rules, dev_commands: True)
   let facts =
@@ -4587,99 +4559,26 @@ pub fn grant_refuses_stand_in_test() -> Nil {
       picture: vendor_support.picture_with_walker(gap: 1.0),
       now_ms: 0,
     )
-  let selling =
-    State(
-      ..entered.character,
-      vendor: vendor_support.walkers_window(),
-      currencies: vendor_support.credits(total: 100_000),
-      buyback: Buyback(next_id: 4, entries: [
-        BuybackEntry(
-          buyback_id: 3,
-          item2_id: Item2Id(14_838),
-          quantity: 1,
-          currency_type_id: 1,
-          amount: 10,
-          words: store.ItemWords(
-            random_stats: 0,
-            charges: 0,
-            item_flags: 0,
-            expires_at_unix_ms: None,
-          ),
-        ),
-      ]),
-    )
-  let rules =
-    Rules(
-      ..rules,
-      quests: character_rule.QuestRules(
-        ..rules.quests,
-        vendors: vendor_support.stocking(creature_ids: [74_812]),
+  let #(after, outs) =
+    driver.steps(state: entered.character, rules:, messages: [
+      character_message.ItemsGiven(
+        facts:,
+        item2_id: Item2Id(12_078),
+        count: 1,
+        logged_as: "dev command !item 12078 1",
       ),
-    )
-  let plain_buy =
-    character_message.Forwarded(
-      seq: 1,
-      intent: intent_character.Purchase(
-        buy: vendor_purchase_message.VendorPurchase(unique_id: 2, quantity: 1),
-      ),
-      facts:,
-    )
-  let plain_back =
-    character_message.Forwarded(
-      seq: 2,
-      intent: intent_character.BuyBack(back: vendor_buyback.VendorBuyback(
-        buyback_id: 3,
-      )),
-      facts:,
-    )
-  let #(_, bought) =
-    driver.steps(state: selling, rules:, messages: [plain_buy, plain_back])
-  assert goes_on(bought)
-    as "an ordinary item is bought and bought back: the host is asked"
-  use flagged <- fixture_tables.changed(table: "Item2", id: 14_838, with: [
-    #("flags", planted_table.Integer(0x4000)),
-  ])
-  let rules = Rules(..rules, tables: flagged)
-  let refused = fn(message) {
-    let #(after, outs) =
-      driver.steps(state: selling, rules:, messages: [message])
-    assert !goes_on(outs) as "nothing is asked of the store"
-    assert after.items == selling.items as "the bags are as they were"
-    outs
-  }
-  assert answered_ids(refused(plain_buy)) == [0x106]
-    as "Bought: the buy is answered with the generic error 14"
-  assert answered_ids(refused(plain_back)) == [0x106]
-    as "BoughtBack: the buy back is answered with the generic error 14"
-  let line = chat.system_line_frame(text: "").message_id
-  let given =
-    refused(character_message.ItemsGiven(
-      facts:,
-      item2_id: Item2Id(12_078),
-      count: 1,
-      logged_as: "dev command !item 12078 1",
-    ))
-  assert answered_ids(given) == [line]
-    as "Given: one system line says so, and the command's info line is not logged"
-  assert !list.any(driver.logs(given), fn(log) { log.0 == LogInfo })
-    as "no 'gave' log line is written for a grant that was refused"
-  let looted =
-    vendor_purchase.looted(
-      item2_id: Item2Id(12_078),
-      count: 1,
-      items: selling.items,
-      currencies: selling.currencies,
-      tables: rules.tables,
-      now_unix_ms: 0,
-      logged: selling.logged,
-    )
-  let assert Ok(vendor_purchase.Refused(effects:, ..)) = looted
-    as "Looted: a stand-in a drop names is refused, and nothing is asked of the store"
-  assert list.any(effects, fn(effect) {
-    case effect {
-      vendor_trade.Log(..) -> True
+    ])
+  assert driver.written_ids(outs:)
+    == [chat.system_line_frame(text: "").message_id]
+    as "Given: one system line says so"
+  assert !list.any(outs, fn(out) {
+    case out {
+      Ask(..) | character_rule.Draw(..) -> True
       _ -> False
     }
   })
-    as "the lost drop is logged, as one for a full bag is"
+    as "nothing is asked of the store"
+  assert after.items == entered.character.items as "the bags are as they were"
+  assert !list.any(driver.logs(outs:), fn(log) { log.0 == LogInfo })
+    as "no 'gave' log line is written for a grant that was refused"
 }

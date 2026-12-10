@@ -1631,7 +1631,7 @@ pub fn a_server_completion_answered_saved_ends_with_0x35c_state_3_test() -> Nil 
 /// What a reward item is made with (`opcode.0x111.charges`): its row's maxCharges, and a
 /// reward onto a held stack changes only that stack's count. Quest 2909's choice row 2369 is
 /// changed to give each item (2509 holds 99 charges and one to a stack, 14838 stacks to 50
-/// with 1 charge). A stand-in is never a reward (`quest_turn_in_reward_test`).
+/// with 1 charge). A deprecated item is never a reward (`quest_turn_in_reward_test`).
 pub fn a_reward_item_is_made_with_its_rows_charges_test() -> Nil {
   use <- owned_test.run(10_000)
   let cases = [

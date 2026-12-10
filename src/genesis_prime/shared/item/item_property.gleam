@@ -254,7 +254,7 @@ fn why(gap gap: Gap) -> String {
   case gap {
     PvpItem -> "it is a PvP item"
     ProxyItem ->
-      "its flags hold 0x4000, so the client takes its fields from a proxy item; no drop, vendor or reward gives such an item, which is skipped"
+      "its flags hold 0x4000, so the client takes its fields from a proxy item"
     ResourceMaximum ->
       "its budget gives a ResourceMax property, whose base the player's class resource sets"
     SupportBeyondRange -> "its supportPowerPercentage is beyond -1 to 1"
@@ -530,10 +530,15 @@ pub fn is_proxy(item: item2.Item2) -> Bool {
   int.bitwise_and(item.flags, proxy_flag) != 0
 }
 
-/// Whether the item is a stand-in: an Item2 row that holds the proxy flag 0x4000, which the
-/// client calls deprecated (`Item:IsDeprecated` 0x14041ca70) and so never equips. An item with no
-/// row is none.
-pub fn stand_in(tables tables: table_store.Tables, item item: Item2Id) -> Bool {
+/// Whether the item is deprecated: an Item2 row that holds the proxy flag 0x4000, which the
+/// client calls deprecated (its method `Item:IsDeprecated`) and builds as a proxy
+/// (`0x1404445d0.proxy`), which fits no equipped slot. It tests the
+/// flag `is_proxy` tests and `ProxyItem` names, by id; an item with no row is none. No drop, vendor
+/// stock or quest reward hands a player such an item, and a grant of one is refused.
+pub fn is_deprecated(
+  tables tables: table_store.Tables,
+  item item: Item2Id,
+) -> Bool {
   case item2.get(tables:, id: item) {
     Ok(row) -> is_proxy(row)
     Error(Nil) -> False

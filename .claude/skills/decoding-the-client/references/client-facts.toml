@@ -7270,12 +7270,6 @@ grade = "fairly sure"
 gap = "Read from the decompile; what FUN_140444550 checks of a proxy's source row is not read."
 name = "FillItemInfo"
 
-["0x14041ca70"]
-statement = "The Lua method Item:IsDeprecated: true when bit 14 (0x4000) of the item record's word at 0x14c is set, false when it is clear, and nil for an item with no record. That word is Item2.flags, so an item whose Item2.flags has 0x4000 is deprecated: the same items the client builds as proxies (0x1404445d0.proxy)."
-proof = "Decompiled 0x14041ca70: the item record from 0x140417bf0 (param, 1); none pushes nil (the value slot's type word set to 0); else the word at record 0x14c is shifted right 14 and masked with 1 and pushed. The word: FillItemInfo 0x1404445d0 stores Item2.flags at record word 0x53 (0x53 x 4 = 0x14c). The name: the pair table at 0x140c58f40 holds, as (name pointer, function) pairs, IsDestroyOnLogout 0x14041cfa0, IsDestroyOnZone 0x14041d000, IsDeprecated 0x14041ca70 (the name string at its pointer read from the image) and IsSoulbound 0x140418cb0."
-grade = "sure"
-name = "ItemIsDeprecated"
-
 ["Item2.novice_set"]
 statement = "Each Novice (characterCreationStartEnum 4) set is five armor pieces (chest, legs, shoulder, feet, hands), a shield (Item2 8534 or 8535) and a weapon, every one at power level 2 with no budget, stat, special or imbuement. By the client's item formulas each set's items give: weapon Assault Rating 167.0625 and Support Rating 55.6875; the armor Assault Rating 9.0 + 9.0 + 7.2 + 5.4 + 5.4, Base Health 150 + 150 + 120 + 90 + 90 = 600, and Armor 250 (Warrior, Engineer: Item2Category 3), 200 (Medic, Stalker: category 2) or 150 (Esper, Spellslinger: category 1); the shield ShieldCapacityMax 450, ShieldRegenPct 0.15, ShieldRebootTime 5125 and ShieldMitigationMax 0.625. A class's two sets (CharacterCreation factionId 167 and 166) give the same values."
 proof = "`gleam run -m tools/table_rows -- CharacterCreation characterCreationStartEnum=4` (67 rows; two sets per class); `Item2 <id>` for the 44 items, `Item2Type`, `Item2Category`, `Item2Family`, `ItemSlot`. Weapons: family 2, types in slot 20 WeaponPrimary (armorModifier 0.75, equippedSlotFlags 0x10000), supportPowerPercentage -0.5; armor: family 1, supportPowerPercentage -1.0, types in slots 1, 2, 4, 5, 6; shields: family 15, type 53, slot 43 ArmorShields (0x8000); all families' flags 0x4e0 (0x400 set). Values by AddItemInnateRatings 0x14040df10, AddItemInnateArmor 0x14040e340, AddItemInnateBaseHealth 0x14040e3d0 and AddShieldItemProperties 0x14040dbf0."

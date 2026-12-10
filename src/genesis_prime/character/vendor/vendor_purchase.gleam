@@ -36,8 +36,9 @@
 ////      the price's currency (credits for a stocked item, the entry's currency for a buy
 ////      back): 20 Vendor_NotEnoughCash
 ////   7. the items do not fit the usable inventory (`inventory.size`): 27 Item_InventoryFull
-////   A stand-in item (Item2 flags 0x4000, `Item:IsDeprecated` 0x14041ca70) is refused before
-////   the cash check: 14 for a buy or a buy back, as no stock holds it.
+////   A deprecated item (`item_property.is_deprecated`) is refused before the cash check, as
+////   an item the stock does not hold (14) for a buy or a buy back: the load leaves it out of
+////   every stock, so only a changed table reaches this.
 ////   Cases 1 to 3 are a modified or stale client, answered and logged once for each reason
 ////   on the connection (a warning the first time, a debug line after): the picture can be
 ////   one news message stale, so the connection goes on.
@@ -492,8 +493,16 @@ fn asked(
   logged logged: Set(String),
 ) -> Result(Taken, Refusal) {
   use <- bool.guard(
-    when: item_property.stand_in(tables:, item: item2_id),
-    return: Ok(stand_in(kind:, items_bought:, item2_id:, logged:)),
+    when: item_property.is_deprecated(tables:, item: item2_id),
+    return: Ok(not_placed(
+      kind:,
+      items_bought:,
+      item2_id:,
+      logged:,
+      code: unknown_item,
+      said: "deprecated item, not given: ",
+      lost: "it is a deprecated item",
+    )),
   )
   let held = currency.held(currencies:, currency_type_id:)
   use <- bool.guard(
@@ -527,7 +536,16 @@ fn asked(
       words: store.ItemWords(..words, expires_at_unix_ms:),
     )
   {
-    Error(Nil) -> Ok(full(kind:, items_bought:, item2_id:, logged:))
+    Error(Nil) ->
+      Ok(not_placed(
+        kind:,
+        items_bought:,
+        item2_id:,
+        logged:,
+        code: inventory_full,
+        said: "bag full: no room for ",
+        lost: "the bags have no room for it",
+      ))
     Ok(#(grow, make)) -> {
       Ok(Asks(
         purchase: Purchase(
@@ -591,22 +609,25 @@ fn refused(code code: Int, logged logged: Set(String)) -> Taken {
   Refused(effects: [Refuse(code:)], logged:)
 }
 
-/// The refusal of items the inventory has no place for: the client's code for a buy, and for
-/// items a command gives one system line, as no 0x106 is a chat command's answer.
-fn full(
+/// The refusal of items that are not placed: the client's `code` for a buy, and for items a
+/// command gives one system line, `said` before the items, as no 0x106 is a chat command's
+/// answer; a drop is logged as lost, with `lost` as its reason.
+fn not_placed(
   kind kind: Kind,
   items_bought items_bought: Int,
   item2_id item2_id: Item2Id,
   logged logged: Set(String),
+  code code: Int,
+  said said: String,
+  lost lost: String,
 ) -> Taken {
   case kind {
-    Bought | BoughtBack(..) -> refused(code: inventory_full, logged:)
+    Bought | BoughtBack(..) -> refused(code:, logged:)
     Given ->
       Refused(
         effects: [
           Send(chat.system_line_frame(
-            text: "bag full: no room for "
-            <> quantity_text(items_bought:, item2_id:),
+            text: said <> quantity_text(items_bought:, item2_id:),
           )),
         ],
         logged:,
@@ -618,43 +639,8 @@ fn full(
             level: LogInfo,
             text: "the drop of "
               <> quantity_text(items_bought:, item2_id:)
-              <> " was lost: the bags have no room for it",
-          ),
-        ],
-        logged:,
-      )
-  }
-}
-
-/// The refusal of a stand-in (an Item2 whose flags hold 0x4000, which the client calls deprecated
-/// and never equips), whoever asks for it: a buy or a buy back is answered as an item the
-/// stock does not hold, and a command's or a drop's items are refused as for a full bag. The
-/// loaded stock, drops and rewards hold none, so this is the backstop for a row that reaches
-/// the grant another way.
-fn stand_in(
-  kind kind: Kind,
-  items_bought items_bought: Int,
-  item2_id item2_id: Item2Id,
-  logged logged: Set(String),
-) -> Taken {
-  let what = quantity_text(items_bought:, item2_id:)
-  case kind {
-    Bought | BoughtBack(..) -> refused(code: unknown_item, logged:)
-    Given ->
-      Refused(
-        effects: [
-          Send(chat.system_line_frame(
-            text: "stand-in item, not given: " <> what,
-          )),
-        ],
-        logged:,
-      )
-    Looted ->
-      Refused(
-        effects: [
-          Log(
-            level: LogInfo,
-            text: "the drop of " <> what <> " was lost: it is a stand-in item",
+              <> " was lost: "
+              <> lost,
           ),
         ],
         logged:,

@@ -19,7 +19,7 @@
 //// | a list names a Creature2 the client's table lacks | the load stops, naming `creature_drop_list` and the list |
 //// | a row names an Item2 the client's table lacks | the load stops, naming `creature_drop` and the list and item |
 //// | a list has no row | the load stops, naming `creature_drop_list` and the list |
-//// | every row of a list names a stand-in item | the list is left out, so its creature drops nothing, and the coverage line counts it |
+//// | an item of a list is deprecated (`item_property.is_proxy`) | the row is left out and the other weights stay; a list left with no row is left out, so its creature drops nothing, and the coverage line counts it |
 
 import genesis_prime/data/content/refusal.{type Refusal, Refusal, RowId, RowName}
 import genesis_prime/data/gap
@@ -144,10 +144,8 @@ pub fn creatures(lists lists: DropLists) -> List(Int) {
 
 /// The lists of the rows over the client's tables, or every refusal: a list whose
 /// Creature2 row the tables lack, a row whose Item2 row they lack and a list with no row.
-/// A row whose item is a stand-in (`item_property.stand_in`) is left out and the weights of
-/// the other rows stay as the record gives them; a list left with no row by that has no list
-/// at all, so its creature owes no draw. The rows are in creature then item order, as the
-/// load's query gives them.
+/// A row whose item is deprecated is left out by `only`, so a list left with no row has no list
+/// at all and its creature owes no draw. The rows are in creature then item order, as the load's query gives them.
 pub fn select(
   rows rows: List(Row),
   tables tables: table_store.Tables,
@@ -162,7 +160,7 @@ pub fn select(
   }
 }
 
-/// One list from the rows of one `list_id`, none when every row is a stand-in.
+/// One list from the rows of one `list_id`, none when every item is deprecated.
 fn list_of(
   chunk chunk: List(Row),
   tables tables: table_store.Tables,
@@ -193,9 +191,14 @@ fn list_of_rows(
     ]
   }
   let items = list.filter_map(chunk, fn(row) { item_of(row:) })
+  let looked =
+    list.map(items, fn(item) {
+      #(item, item2.get(tables:, id: Item2Id(item.1.item2_id)))
+    })
   let item_refusals =
-    list.filter_map(items, fn(item) {
-      case item2.get(tables:, id: Item2Id(item.1.item2_id)) {
+    list.filter_map(looked, fn(found) {
+      let #(item, row) = found
+      case row {
         Ok(_) -> Error(Nil)
         Error(Nil) ->
           Ok(Refusal(
@@ -218,31 +221,26 @@ fn list_of_rows(
     [_, ..] -> []
   }
   case list.flatten([creature_refusals, item_refusals, empty_refusals]) {
-    [] ->
-      case
-        list.filter(items, fn(item) {
-          !item_property.stand_in(tables:, item: Item2Id(item.1.item2_id))
+    [] -> {
+      let drops = list.map(items, fn(item) { item.1 })
+      let deprecated =
+        list.filter_map(looked, fn(found) {
+          case result.map(found.1, item_property.is_proxy) {
+            Ok(True) -> Ok({ found.0.1 }.item2_id)
+            _ -> Error(Nil)
+          }
         })
-      {
-        [] -> Ok(None)
-        kept -> {
-          let drops = list.map(kept, fn(item) { item.1 })
-          Ok(
-            Some(#(
-              first.creature_id,
-              DropList(
-                creature_id: first.creature_id,
-                observed_kills: first.kills,
-                drops:,
-                total_weight: list.fold(drops, 0, fn(sum, drop) {
-                  sum + drop.weight
-                }),
-                rank_guess: first.rank_guess,
-              ),
-            )),
-          )
-        }
-      }
+      DropList(
+        creature_id: first.creature_id,
+        observed_kills: first.kills,
+        drops:,
+        total_weight: list.fold(drops, 0, fn(sum, drop) { sum + drop.weight }),
+        rank_guess: first.rank_guess,
+      )
+      |> only(keep: fn(item2_id) { !list.contains(deprecated, item2_id) })
+      |> option.map(fn(list) { #(first.creature_id, list) })
+      |> Ok
+    }
     refusals -> Error(refusals)
   }
 }
@@ -253,34 +251,6 @@ fn item_of(row row: Row) -> Result(#(Int, Drop), Nil) {
     Some(item2_id), Some(weight) -> Ok(#(row.list_id, Drop(item2_id:, weight:)))
     _, _ -> Error(Nil)
   }
-}
-
-/// What the load leaves out of the rows because the item is a stand-in: the rows, the distinct
-/// items and the lists that held only stand-ins.
-pub type Skipped {
-  Skipped(rows: Int, items: Int, emptied: Int)
-}
-
-/// What `select` leaves out of the rows over the client's tables.
-pub fn skipped(
-  rows rows: List(Row),
-  tables tables: table_store.Tables,
-) -> Skipped {
-  let stand_in = fn(item: #(Int, Drop)) {
-    item_property.stand_in(tables:, item: Item2Id({ item.1 }.item2_id))
-  }
-  let chunks =
-    list.chunk(rows, fn(row) { row.list_id })
-    |> list.map(fn(chunk) { list.filter_map(chunk, fn(row) { item_of(row:) }) })
-  let left_out = list.flatten(chunks) |> list.filter(stand_in)
-  Skipped(
-    rows: list.length(left_out),
-    items: list.unique(list.map(left_out, fn(item) { { item.1 }.item2_id }))
-      |> list.length,
-    emptied: list.count(chunks, fn(items) {
-      items != [] && list.all(items, stand_in)
-    }),
-  )
 }
 
 /// What the drop lists leave undone, for the coverage measure.

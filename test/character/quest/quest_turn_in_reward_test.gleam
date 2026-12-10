@@ -16,6 +16,7 @@
 ////   added here, each a copy of Quest2Reward 2471 with the cells named.
 
 import character/quest/quest_turn_in_support as support
+import genesis_prime/character/quest/quest_reward_kind
 import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/character/vendor/vendor_trade.{Log}
 import genesis_prime/data/table/id.{Item2Id}
@@ -419,9 +420,9 @@ pub fn each_reward_kind_the_turn_in_leaves_out_is_worded_without_an_issue_and_ke
   assert set.to_list(logged) == ["contract reward"]
 }
 
-/// Item2 12078 holds flags 0x4000 (a stand-in, the client's deprecated item,
-/// `Item:IsDeprecated` 0x14041ca70); Item2 179 is an ordinary item the other tests place.
-const stand_in = 12_078
+/// Item2 12078 holds flags 0x4000, a deprecated item; Item2 179 is an ordinary item the other
+/// tests place.
+const deprecated = 12_078
 
 const plain = 179
 
@@ -458,65 +459,73 @@ pub fn reward_rows_hold_no_stand_in_test() -> Nil {
   use <- unitest.tags(["real_tables"])
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
-  let stand_in_rows =
-    quest2_reward.all(tables)
-    |> list.filter(fn(row) {
-      row.quest2_reward_type_id == 1
-      && item_property.stand_in(tables:, item: Item2Id(row.object_id))
-    })
-  assert list.length(stand_in_rows) == 26
-    as "the client's Quest2Reward holds 26 item rows of a stand-in (measured 2026-12-10), so the sweep has rows to refuse"
-  let kept =
+  let deprecated_row = fn(row: quest2_reward.Quest2Reward) {
+    case quest_reward_kind.given_item(quest_reward_kind.of_row(row)) {
+      Ok(item) -> item_property.is_deprecated(tables:, item:)
+      Error(Nil) -> False
+    }
+  }
+  let deprecated_rows = list.filter(quest2_reward.all(tables), deprecated_row)
+  assert list.length(deprecated_rows) == 26
+    as "the client's Quest2Reward holds 26 item rows of a deprecated item (measured 2026-12-10), so the sweep has rows to refuse"
+  let with_deprecated_choice =
     list.filter(quest2.all(tables), fn(quest) {
-      list.any(quest_turn_in.rewards_of(tables:, quest_id: quest.id), fn(row) {
-        row.quest2_reward_type_id == 1
-        && item_property.stand_in(tables:, item: Item2Id(row.object_id))
-      })
+      list.any(
+        quest_turn_in.choices_of(tables:, quest_id: quest.id),
+        deprecated_row,
+      )
     })
-    |> list.map(fn(quest) { quest.id })
-  assert kept == []
-    as "no quest's rewards (fixed or choice) hold an item row of a stand-in, which `0x140551c60` reads as an item and the client then cannot equip"
+  assert list.map(with_deprecated_choice, fn(quest) { quest.id })
+    == [3696, 3697, 8117]
+    as "the client's quests with a deprecated item among their choices (measured 2026-12-10)"
+  assert list.all(with_deprecated_choice, fn(quest) {
+    list.all(
+      quest_turn_in.choices_of(tables:, quest_id: quest.id),
+      deprecated_row,
+    )
+  })
+    as "each holds only deprecated choices, so the window the client shows names no real item the turn-in could give instead"
 }
 
 pub fn fixed_stand_in_reward_dropped_test() -> Nil {
   use <- owned_test.run(10_000)
   use taken <- taken_choosing(
     rewards: [
-      Reward(type_number: 1, object_id: stand_in, amount: 1, flags: 0),
+      Reward(type_number: 1, object_id: deprecated, amount: 1, flags: 0),
       Reward(type_number: 1, object_id: plain, amount: 1, flags: 0),
     ],
     chosen: option.None,
   )
   let assert quest_turn_in.Asks(turn_in:, effects:, ..) = taken
-    as "the turn-in completes: a stand-in among the fixed rows does not refuse it"
+    as "the turn-in completes: a deprecated item among the fixed rows does not refuse it"
   assert placed_ids(turn_in:) == [plain]
-    as "the fixed stand-in 12078 is dropped and the other reward 179 still arrives"
+    as "the fixed deprecated item 12078 is dropped and the other reward 179 still arrives"
   assert effects == [] as "nothing the player sees is left out"
 }
 
 pub fn choice_stand_in_not_offered_test() -> Nil {
   use <- owned_test.run(10_000)
   let rewards = [
-    Reward(type_number: 1, object_id: stand_in, amount: 1, flags: 1),
+    Reward(type_number: 1, object_id: deprecated, amount: 1, flags: 1),
     Reward(type_number: 1, object_id: plain, amount: 1, flags: 1),
   ]
   use taken <- taken_choosing(rewards:, chosen: option.Some(1))
   let assert quest_turn_in.Asks(turn_in:, ..) = taken
     as "the other choice is offered and taken"
   assert placed_ids(turn_in:) == [plain] as "choosing 179 places 179 alone"
-  use refused <- taken_choosing(rewards:, chosen: option.Some(0))
-  let assert quest_turn_in.Refused(effects:, ..) = refused
-    as "the stand-in's id is not offered, so a client that sends it is refused as any id not offered"
-  let assert [Log(text:, ..)] = effects as "one warning says why"
-  assert string.contains(text, "not a choice the player is offered")
+  use named <- taken_choosing(rewards:, chosen: option.Some(0))
+  let assert quest_turn_in.Asks(turn_in: named_turn_in, ..) = named
+    as "a client that names the deprecated choice, which its window still lists, completes the turn-in"
+  assert placed_ids(turn_in: named_turn_in) == []
+    as "the deprecated choice gives nothing, and no other choice is given in its place"
 }
 
 pub fn all_stand_in_choices_offer_none_test() -> Nil {
   use <- owned_test.run(10_000)
   let rewards = [
     Reward(type_number: 1, object_id: plain, amount: 1, flags: 0),
-    Reward(type_number: 1, object_id: stand_in, amount: 1, flags: 1),
-    Reward(type_number: 1, object_id: stand_in, amount: 2, flags: 1),
+    Reward(type_number: 1, object_id: deprecated, amount: 1, flags: 1),
+    Reward(type_number: 1, object_id: deprecated, amount: 2, flags: 1),
   ]
   let completes = fn(chosen) {
     use taken <- taken_choosing(rewards:, chosen:)
@@ -524,10 +533,8 @@ pub fn all_stand_in_choices_offer_none_test() -> Nil {
       as "the turn-in completes with the fixed rows only"
     placed_ids(turn_in:)
   }
-  assert completes(option.None) == [plain]
-    as "no choice named: the fixed 179 only"
   assert completes(option.Some(1)) == [plain]
-    as "a client that names one of the stand-in choices gets the fixed rows and nothing for the choice"
+    as "a client that names one of the deprecated choices gets the fixed rows and nothing for the choice"
   assert completes(option.Some(2)) == [plain]
-    as "likewise the second stand-in choice"
+    as "likewise the second deprecated choice"
 }

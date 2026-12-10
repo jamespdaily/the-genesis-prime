@@ -11,9 +11,7 @@
 ////   (Item2 `quest2IdActivation`), an Exile quest (Quest2 `questPlayerFactionEnum` 0).
 //// - The Xenobreeder page's Item2 14516 holds flags 0x4000, so the load leaves it out and the
 ////   list's weights are 83, 12, 4, 1, 1, 1 and 1 (total 103).
-//// - Issue 2101: Item2 12078 holds flags 0x4000 (a stand-in, the client's "deprecated" item,
-////   `Item:IsDeprecated` 0x14041ca70) and 14838 and 20791 do not; a keep that refuses a stand-in
-////   leaves the others with the recorded weights, as the faction keep does.
+//// - Item2 12078 is deprecated (`item_property.is_deprecated`) and 14838 and 20791 are not.
 //// - `only` (issue 1745): a pick falls at the point `word x total_weight / 2^32` of the weights
 ////   in order (`pick`), so the word 2^32 - 1 falls at total - 1 for any total up to 2^32, and the
 ////   first word of an item's share after a share of `w` of a total `t` is the ceiling of
@@ -27,7 +25,6 @@ import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/shared/creature/creature_drop.{
   type DropList, Drop, DropList, Row,
 }
-import genesis_prime/shared/item/item_property
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
@@ -286,7 +283,7 @@ pub fn a_faction_filter_on_a_drop_list_keeps_the_recorded_weights_and_none_when_
   }
   let page = xenobreeder_list()
   assert page.total_weight == 103
-    as "the page's 126 less the stand-in 14516's 23"
+    as "the page's 126 less the deprecated item 14516's 23"
   // A Dominion player: the Head is out, the six others keep their recorded weights in order.
   let assert Some(dominion) = creature_drop.only(list: page, keep: allowed(166))
     as "six items are left"
@@ -316,18 +313,32 @@ pub fn a_faction_filter_on_a_drop_list_keeps_the_recorded_weights_and_none_when_
 pub fn only_keeps_other_weights_test() -> Nil {
   use <- owned_test.run(10_000)
   let tables = character_tables.shared()
-  let plain = fn(item) { !item_property.stand_in(tables:, item: Item2Id(item)) }
-  let assert Some(kept) = creature_drop.only(list: three(), keep: plain)
-    as "two plain items are left"
+  // 12078 is deprecated; 14838 and 20791 are not. List 7 mixes them, list 8 holds the deprecated
+  // item alone, list 9 holds 14838 alone.
+  let assert Ok(lists) =
+    creature_drop.select(
+      rows: [
+        item_row(creature: 28_739, list: 7, item: 12_078, drops: 5),
+        item_row(creature: 28_739, list: 7, item: 14_838, drops: 3),
+        item_row(creature: 28_739, list: 7, item: 20_791, drops: 2),
+        item_row(creature: 10_125, list: 8, item: 12_078, drops: 4),
+        item_row(creature: 11_705, list: 9, item: 14_838, drops: 1),
+      ],
+      tables:,
+    )
+    as "a list of deprecated items loads: its rows are left out, not refused"
+  let assert Ok(kept) = creature_drop.get(lists:, creature_id: 28_739)
+    as "the mixed list is a list"
   assert kept.drops == [Drop(14_838, 3), Drop(20_791, 2)]
     && kept.total_weight == 5
-    as "the stand-in 12078 is out and 14838 and 20791 keep the weights 3 and 2 the record gives, in order"
+    as "14838 and 20791 keep the weights 3 and 2 the record gives, in order"
   list.each([0, 2_576_980_377, 4_294_967_295], fn(word) {
     assert creature_drop.pick(list: kept, entropy: <<word:size(32)>>) != 12_078
-      as "no word picks the stand-in"
+      as "no word picks the deprecated item"
   })
-  let stand_ins_only =
-    DropList(..three(), drops: [Drop(12_078, 5)], total_weight: 5)
-  assert creature_drop.only(list: stand_ins_only, keep: plain) == None
-    as "a list of stand-ins only has no list left"
+  assert creature_drop.get(lists:, creature_id: 10_125) == Error(Nil)
+    as "a list of deprecated items only is no list, so its creature owes no draw"
+  assert creature_drop.creatures(lists:) |> list.sort(int.compare)
+    == [11_705, 28_739]
+    as "the plain lists stay"
 }
