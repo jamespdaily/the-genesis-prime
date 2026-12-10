@@ -35,7 +35,7 @@
 ////   then names the first held trade the rule lets it drop and the check never runs out on a
 ////   reused character. A bot holding every tradeskill that is listed says NOT SEEN with that
 ////   reason and sends no learn.
-//// - **The wait for 0x0860 is a marked guess:** `reply_window_ms` after the learn is sent. A
+//// - **The wait for 0x0860 is a marked guess:** `cast_checks.reply_window_ms` after the learn is sent. A
 ////   0x0860 is read whenever it comes, so one after the FAIL turns it to PASS; one for another
 ////   tradeskill decides nothing. No 0x0860 follows a learn the server held no window for and
 ////   also one it refused (`tradeskill_book.learn` answers Refused), so a FAIL names both.
@@ -62,10 +62,6 @@ import gleam/string
 pub const trainer_ids = [
   36_168, 36_447, 71_171, 36_167, 41_107, 41_115, 36_457, 71_172,
 ]
-
-/// How long after the learn is sent the bot waits for a 0x0860, in milliseconds. A marked
-/// guess: the check has no figure from the client or a recording.
-pub const reply_window_ms = 5000
 
 /// One of the sitting list's trainers, as the client's tables hold it: its faction and the
 /// Tradeskill ids its column lists.
@@ -294,13 +290,13 @@ pub fn replied(state state: State) -> Bool {
 }
 
 /// What the check says at `now_ms` on the bot's clock: PASS once the reply is read, FAIL when
-/// none came `reply_window_ms` after the learn was sent, else NOT SEEN.
+/// none came `cast_checks.reply_window_ms` after the learn was sent, else NOT SEEN.
 pub fn verdict(state state: State, now_ms now_ms: Int) -> Verdict {
   case state.progress {
     Learned(replied: True, ..) -> Pass
     Learned(sent_ms:, replied: False, ..) ->
       bool.guard(
-        when: now_ms - sent_ms < reply_window_ms,
+        when: now_ms - sent_ms < cast_checks.reply_window_ms,
         return: NotSeen,
         otherwise: fn() { Fail },
       )
@@ -332,7 +328,7 @@ pub fn line(
       <> ", sent a learn of tradeskill "
       <> int.to_string(tradeskill_id)
       <> " and read no 0x0860 for it in "
-      <> int.to_string(reply_window_ms)
+      <> int.to_string(cast_checks.reply_window_ms)
       <> " ms, so the server took no learn: it held no window (the bot's distance from the trainer is not measured: beyond 9 units the server holds none) or it refused the learn"
     Learned(tradeskill_id:, ..), _ ->
       "the learn of tradeskill "

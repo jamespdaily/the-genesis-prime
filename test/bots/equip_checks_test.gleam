@@ -5,17 +5,23 @@
 //// follows in 0x0933 (`opcode.0x933`) and its stats in 0x093A (`opcode.0x93a`). The bag index
 //// of each piece is the lowest set bit of its ItemSlot row's `equippedSlotFlags` (the
 //// fixture's ItemSlot table), and the 0x0933 slot is its ItemSlot id. The stat ids a piece
-//// moves are the ones the server sends for it (`genesis_prime/unit/player/copy`,
-//// `shared/item/worn_visual`). The wait for a reply (5 s) is this tooling's marked guess, and
-//// the sentences are its own wording.
+//// moves are the check's own marked values. The wait for a reply is
+//// `cast_checks.reply_window_ms`, this tooling's marked guess, and the sentences are its own
+//// wording.
 
 import bots/sitting_bot/cast_checks.{Fail, NotSeen, Pass}
-import bots/sitting_bot/equip_checks.{type Outcome, type State, Move, Piece}
+import bots/sitting_bot/effects.{
+  EquipLook, EquipMoved, EquipRefused, EquipStats, EquipSwapped,
+}
+import bots/sitting_bot/equip_checks.{type Outcome, type State, Move}
 import genesis_prime/data/message/item_place.{ItemPlace}
 import genesis_prime/data/message/shared_item.{type SharedItem}
+import genesis_prime/data/message/unit_property.{UnitProperty}
 import genesis_prime/data/table/id.{ItemSlotId}
 import genesis_prime/data/table/item_slot
-import gleam/int
+import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/shared/item/item_property
+import genesis_prime/unit/sight/frames
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/string
@@ -40,26 +46,29 @@ const look_ms = 1300
 /// A time long after every window.
 const later_ms = 1_000_000_000
 
-/// The seven pieces of a Novice set as the client's tables and the server's own copy give
-/// them: the name, the bag index (lowest set bit of the ItemSlot row's flags), the ItemSlot id
-/// that is the 0x0933 slot, whether that slot is drawn, and the UnitProperty2 ids of the
-/// 0x093A, any one of which counts.
-fn table() -> List(equip_checks.Piece) {
-  [
-    Piece("chest", 0, 1, True, [7, 35, 42]),
-    Piece("legs", 1, 2, True, [7, 35, 42]),
-    Piece("shoulder", 3, 4, True, [7, 35, 42]),
-    Piece("feet", 4, 5, True, [7, 35, 42]),
-    Piece("hands", 5, 6, True, [7, 35, 42]),
-    Piece("shield", 15, 43, False, [41, 175, 176, 178]),
-    Piece("weapon", 16, 20, True, [35, 36]),
-  ]
-}
-
 fn named(name: String) -> equip_checks.Piece {
-  let assert Ok(piece) = list.find(table(), fn(piece) { piece.name == name })
+  let assert Ok(piece) =
+    list.find(equip_checks.pieces, fn(piece) { piece.name == name })
     as "the table names the piece"
   piece
+}
+
+/// The state after the rule reads this reply at `at_ms`.
+fn took(
+  state state: State,
+  effect effect: effects.EquipEffect,
+  at_ms at_ms: Int,
+) -> State {
+  equip_checks.took(state:, effect:, at_ms:)
+}
+
+/// The state after the rule reads the frame at `at_ms` as the bot's own unit does.
+fn read(state state: State, frame frame: Frame, at_ms at_ms: Int) -> State {
+  list.fold(
+    effects.read_equip(frame:, own_unit_id: bot_unit),
+    state,
+    fn(state, effect) { took(state, effect, at_ms) },
+  )
 }
 
 /// The guid of the item worn as this piece.
@@ -128,20 +137,10 @@ fn answered(
   let Move(piece:, item_guid:, ..) = step
   let state =
     state
-    |> equip_checks.took_moved(item_guid:, at_ms: at_ms + 100)
-    |> equip_checks.took_properties(
-      unit_id: bot_unit,
-      property_ids:,
-      at_ms: at_ms + 200,
-    )
+    |> took(EquipMoved(item_guid:), at_ms + 100)
+    |> took(EquipStats(property_ids:), at_ms + 200)
   let state = case piece.drawn {
-    True ->
-      equip_checks.took_look(
-        state:,
-        unit_id: bot_unit,
-        slots: [piece.item_slot_id],
-        at_ms: at_ms + 300,
-      )
+    True -> took(state, EquipLook(slots: [piece.item_slot_id]), at_ms + 300)
     False -> state
   }
   #(state, step)
@@ -156,7 +155,7 @@ pub fn an_equip_check_with_no_move_sent_says_not_seen_test() -> Nil {
   let state = bot_wearing(pieces: ["feet"], bag: [])
   let outcomes = equip_checks.outcomes(state:, now_ms: later_ms)
   assert list.map(outcomes, fn(outcome) { outcome.piece.name })
-    == list.map(table(), fn(piece) { piece.name })
+    == list.map(equip_checks.pieces, fn(piece) { piece.name })
     as "one outcome for each piece of the table, in its order"
   let feet = outcome_of(state:, name: "feet", now_ms: later_ms)
   assert feet.verdict == NotSeen as "a worn piece nothing was sent for"
@@ -177,9 +176,7 @@ pub fn an_equip_check_with_no_move_sent_says_not_seen_test() -> Nil {
 /// that names its slot, passes. The piece's guid and the places are the ones in the moves.
 pub fn a_worn_piece_moved_off_and_back_with_both_answers_and_stats_passes_test() -> Nil {
   use <- owned_test.run(5000)
-  assert equip_checks.pieces == table()
-    as "the rule moves the seven pieces of the table, in its order"
-  list.each(table(), fn(piece) {
+  list.each(equip_checks.pieces, fn(piece) {
     let state = only(piece.name)
     let assert [first, ..] = piece.property_ids
     let assert Ok(last) = list.last(piece.property_ids)
@@ -235,12 +232,8 @@ pub fn a_drawn_piece_moved_with_no_visual_frame_fails_test() -> Nil {
   let Move(item_guid:, ..) = step
   let state =
     state
-    |> equip_checks.took_moved(item_guid:, at_ms: answered_ms)
-    |> equip_checks.took_properties(
-      unit_id: bot_unit,
-      property_ids: [7],
-      at_ms: stats_ms,
-    )
+    |> took(EquipMoved(item_guid:), answered_ms)
+    |> took(EquipStats(property_ids: [7]), stats_ms)
   let outcome = outcome_of(state:, name: "chest", now_ms: later_ms)
   assert outcome.verdict == Fail
   assert string.contains(outcome.reason, "0x0933")
@@ -255,7 +248,7 @@ pub fn a_worn_piece_moved_and_refused_fails_naming_item_and_slot_test() -> Nil {
   use <- owned_test.run(5000)
   let state = only("chest")
   let #(state, _) = sent_at(state:, now_ms: sent_ms)
-  let state = equip_checks.took_refused(state:, code: 7, at_ms: answered_ms)
+  let state = took(state, EquipRefused(code: 7), answered_ms)
   let outcome = outcome_of(state:, name: "chest", now_ms: later_ms)
   assert outcome.verdict == Fail
   assert string.contains(outcome.reason, "item 500")
@@ -274,7 +267,7 @@ pub fn a_refused_re_equip_fails_and_says_the_piece_is_still_in_the_bag_test() ->
   let #(state, _) =
     answered(state: only("legs"), at_ms: sent_ms, property_ids: [7])
   let #(state, _) = sent_at(state:, now_ms: sent_ms + 1000)
-  let state = equip_checks.took_refused(state:, code: 7, at_ms: sent_ms + 1100)
+  let state = took(state, EquipRefused(code: 7), sent_ms + 1100)
   let outcome = outcome_of(state:, name: "legs", now_ms: later_ms)
   assert outcome.verdict == Fail
   assert string.contains(outcome.reason, "still in the bag")
@@ -296,8 +289,8 @@ pub fn an_equip_with_no_stats_frame_fails_test() -> Nil {
   let Move(item_guid:, ..) = step
   let state =
     state
-    |> equip_checks.took_moved(item_guid:, at_ms: answered_ms)
-    |> equip_checks.took_look(unit_id: bot_unit, slots: [1], at_ms: look_ms)
+    |> took(EquipMoved(item_guid:), answered_ms)
+    |> took(EquipLook(slots: [1]), look_ms)
   let outcome = outcome_of(state:, name: "chest", now_ms: later_ms)
   assert outcome.verdict == Fail
   assert string.contains(outcome.reason, "0x093A")
@@ -307,18 +300,20 @@ pub fn an_equip_with_no_stats_frame_fails_test() -> Nil {
 /// A 0x093A for another unit is not the bot's own stats.
 pub fn a_stats_frame_for_another_unit_does_not_count_test() -> Nil {
   use <- owned_test.run(5000)
+  let other_stats =
+    frames.properties_changed_frame(unit_id: other_unit, properties: [
+      UnitProperty(property_id: 7, base: 0, value: 0),
+    ])
+  assert effects.read_equip(frame: other_stats, own_unit_id: bot_unit) == []
+    as "the stats of another unit are dropped before they are built"
   let state = only("chest")
   let #(state, step) = sent_at(state:, now_ms: sent_ms)
   let Move(item_guid:, ..) = step
   let state =
     state
-    |> equip_checks.took_moved(item_guid:, at_ms: answered_ms)
-    |> equip_checks.took_properties(
-      unit_id: other_unit,
-      property_ids: [7],
-      at_ms: stats_ms,
-    )
-    |> equip_checks.took_look(unit_id: bot_unit, slots: [1], at_ms: look_ms)
+    |> took(EquipMoved(item_guid:), answered_ms)
+    |> read(other_stats, stats_ms)
+    |> took(EquipLook(slots: [1]), look_ms)
   assert outcome_of(state:, name: "chest", now_ms: later_ms).verdict == Fail
 }
 
@@ -331,13 +326,9 @@ pub fn a_stats_frame_naming_none_of_the_pieces_properties_does_not_count_test() 
   let Move(item_guid:, ..) = step
   let state =
     state
-    |> equip_checks.took_moved(item_guid:, at_ms: answered_ms)
-    |> equip_checks.took_properties(
-      unit_id: bot_unit,
-      property_ids: [41, 175, 176, 178],
-      at_ms: stats_ms,
-    )
-    |> equip_checks.took_look(unit_id: bot_unit, slots: [1], at_ms: look_ms)
+    |> took(EquipMoved(item_guid:), answered_ms)
+    |> took(EquipStats(property_ids: [41, 175, 176, 178]), stats_ms)
+    |> took(EquipLook(slots: [1]), look_ms)
   assert outcome_of(state:, name: "chest", now_ms: later_ms).verdict == Fail
 }
 
@@ -351,11 +342,10 @@ pub fn a_swap_answer_to_an_empty_destination_fails_test() -> Nil {
   let #(state, step) = sent_at(state:, now_ms: sent_ms)
   let Move(item_guid:, ..) = step
   let state =
-    equip_checks.took_swapped(
-      state:,
-      first_guid: item_guid,
-      second_guid: 777,
-      at_ms: answered_ms,
+    took(
+      state,
+      EquipSwapped(first_guid: item_guid, second_guid: 777),
+      answered_ms,
     )
   let outcome = outcome_of(state:, name: "chest", now_ms: later_ms)
   assert outcome.verdict == Fail
@@ -370,18 +360,10 @@ pub fn an_answer_for_another_item_does_not_count_test() -> Nil {
   let #(state, _) = sent_at(state:, now_ms: sent_ms)
   let state =
     state
-    |> equip_checks.took_moved(item_guid: 999, at_ms: answered_ms)
-    |> equip_checks.took_swapped(
-      first_guid: 998,
-      second_guid: 997,
-      at_ms: answered_ms,
-    )
-    |> equip_checks.took_properties(
-      unit_id: bot_unit,
-      property_ids: [7],
-      at_ms: stats_ms,
-    )
-    |> equip_checks.took_look(unit_id: bot_unit, slots: [1], at_ms: look_ms)
+    |> took(EquipMoved(item_guid: 999), answered_ms)
+    |> took(EquipSwapped(first_guid: 998, second_guid: 997), answered_ms)
+    |> took(EquipStats(property_ids: [7]), stats_ms)
+    |> took(EquipLook(slots: [1]), look_ms)
   let outcome = outcome_of(state:, name: "chest", now_ms: later_ms)
   assert outcome.verdict == NotSeen
   assert string.contains(outcome.reason, "no answer")
@@ -396,10 +378,10 @@ pub fn a_late_answer_after_the_window_says_not_seen_test() -> Nil {
   let #(state, step) = sent_at(state:, now_ms: sent_ms)
   let Move(item_guid:, ..) = step
   let state =
-    equip_checks.took_moved(
-      state:,
-      item_guid:,
-      at_ms: sent_ms + equip_checks.reply_window_ms + 1,
+    took(
+      state,
+      EquipMoved(item_guid:),
+      sent_ms + cast_checks.reply_window_ms + 1,
     )
   let outcome = outcome_of(state:, name: "chest", now_ms: later_ms)
   assert outcome.verdict == NotSeen
@@ -417,22 +399,14 @@ pub fn the_next_move_goes_only_after_the_last_answer_or_the_window_test() -> Nil
   assert equip_checks.next_step(state:, now_ms: sent_ms + 1) == None
     as "nothing goes while the first move waits"
   let Move(item_guid:, piece:, ..) = first
-  let answered = equip_checks.took_moved(state:, item_guid:, at_ms: answered_ms)
+  let answered = took(state, EquipMoved(item_guid:), answered_ms)
   assert equip_checks.next_step(state: answered, now_ms: answered_ms + 1)
     == None
     as "an answer with no stats and look yet is not the end"
   let settled =
     answered
-    |> equip_checks.took_properties(
-      unit_id: bot_unit,
-      property_ids: [7],
-      at_ms: stats_ms,
-    )
-    |> equip_checks.took_look(
-      unit_id: bot_unit,
-      slots: [piece.item_slot_id],
-      at_ms: look_ms,
-    )
+    |> took(EquipStats(property_ids: [7]), stats_ms)
+    |> took(EquipLook(slots: [piece.item_slot_id]), look_ms)
   let assert Some(Move(piece: back_piece, item_guid: back_guid, ..)) =
     equip_checks.next_step(state: settled, now_ms: look_ms + 1)
     as "the move back goes once the replies are in"
@@ -441,14 +415,14 @@ pub fn the_next_move_goes_only_after_the_last_answer_or_the_window_test() -> Nil
   // With no answer at all the window ends the wait, and the next piece goes.
   assert equip_checks.next_step(
       state:,
-      now_ms: sent_ms + equip_checks.reply_window_ms - 1,
+      now_ms: sent_ms + cast_checks.reply_window_ms - 1,
     )
     == None
     as "still inside the window"
   let assert Some(Move(piece: next, ..)) =
     equip_checks.next_step(
       state:,
-      now_ms: sent_ms + equip_checks.reply_window_ms,
+      now_ms: sent_ms + cast_checks.reply_window_ms,
     )
     as "the window has ended, so the next piece goes"
   assert next.name == "legs"
@@ -485,9 +459,10 @@ pub fn the_bag_index_to_slot_join_names_the_item_slot_table_test() -> Nil {
     let assert Ok(row) =
       item_slot.get(tables:, id: ItemSlotId(piece.item_slot_id))
       as { "the fixture has the ItemSlot row of " <> piece.name }
-    let lowest =
-      int.bitwise_and(row.equipped_slot_flags, -row.equipped_slot_flags)
-    assert lowest == int.bitwise_shift_left(1, piece.bag_index)
+    assert item_property.equipped_slot_index(
+        slot_flags: row.equipped_slot_flags,
+      )
+      == Ok(piece.bag_index)
       as { piece.name <> "'s bag index is the lowest set bit of its flags" }
   })
 }

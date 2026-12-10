@@ -17,6 +17,7 @@ import bots/sitting_bot/ability
 import bots/sitting_bot/cast_checks
 import bots/sitting_bot/creature_book
 import bots/sitting_bot/creature_watch
+import bots/sitting_bot/equip_checks
 import bots/sitting_bot/seat_rule.{type Place, Place}
 import bots/socket_read
 import genesis_prime/character/chat/dev_command
@@ -2326,7 +2327,7 @@ fn seated_on(
   routes routes: creature_watch.Routes,
   level level: Int,
   trainer trainer: option.Option(sitting_bot.TrainerDuty),
-  equip equip: option.Option(sitting_bot.EquipDuty),
+  equip equip: option.Option(Int),
   items items: List(SharedItem),
   report report: fn(sitting_bot.Event) -> Nil,
 ) -> sitting_bot.Sitting {
@@ -3661,22 +3662,23 @@ pub fn the_sitting_bot_records_a_learn_reply_once_not_per_frame_test() -> Nil {
 
 // ---- what the bot's equip duty sends and records ----
 
-/// The pieces of a Novice set the check moves, as `#(name, bag index, ItemSlot id, a property id
-/// of its 0x093A)`; the item worn at each bag index has the guid 500 plus the index.
-const worn_pieces = [
-  #("chest", 0, 1, 7),
-  #("legs", 1, 2, 7),
-  #("shoulder", 3, 4, 7),
-  #("feet", 4, 5, 7),
-  #("hands", 5, 6, 7),
-  #("shield", 15, 43, 41),
-  #("weapon", 16, 20, 35),
-]
+/// The piece of a Novice set the check moves with this name; the item worn at each bag index
+/// has the guid 500 plus the index.
+fn worn_piece(name: String) -> equip_checks.Piece {
+  let assert Ok(piece) =
+    list.find(equip_checks.pieces, fn(piece) { piece.name == name })
+    as "the check moves a piece of this name"
+  piece
+}
 
 /// The items worn as the seven pieces, at location 0.
 fn worn_novice() -> List(SharedItem) {
-  list.map(worn_pieces, fn(piece) {
-    loadout_support.item(location: 0, index: piece.1, id: 500 + piece.1)
+  list.map(equip_checks.pieces, fn(piece) {
+    loadout_support.item(
+      location: 0,
+      index: piece.bag_index,
+      id: 500 + piece.bag_index,
+    )
   })
 }
 
@@ -3695,7 +3697,7 @@ fn seated_to_equip(
     routes: no_routes(),
     level: 1,
     trainer: option.None,
-    equip: option.Some(sitting_bot.EquipDuty(every_ms: 1000)),
+    equip: option.Some(1000),
     items:,
     report: process.send(events, _),
   )
@@ -3733,14 +3735,15 @@ fn stats_frame(property_id property_id: Int) -> Frame {
 /// The frames the server sends for a move of the piece: 0x0569, then the look and the stats,
 /// or the stats and then the look when `look_first` is false.
 fn answers_to_a_move(
-  piece piece: #(String, Int, Int, Int),
+  piece piece: equip_checks.Piece,
   location location: Int,
   index index: Int,
   look_first look_first: Bool,
 ) -> List(Frame) {
-  let moved = moved_frame(item_guid: 500 + piece.1, location:, index:)
-  let look = look_frame(slot: piece.2)
-  let stats = stats_frame(property_id: piece.3)
+  let assert [property_id, ..] = piece.property_ids
+  let moved = moved_frame(item_guid: 500 + piece.bag_index, location:, index:)
+  let look = look_frame(slot: piece.item_slot_id)
+  let stats = stats_frame(property_id:)
   case look_first {
     True -> [moved, look, stats]
     False -> [moved, stats, look]
@@ -3780,16 +3783,18 @@ pub fn the_bot_sends_each_move_then_reads_its_answer_before_the_next_test() -> N
   let sitting = sitting_bot.equip_step(sitting:)
   assert tutorial_bot_support.take_sent(peer:) == []
     as "nothing goes while the move waits for its answer"
-  let chest = #("chest", 0, 1, 7)
+  let chest = worn_piece("chest")
   let sitting =
     list.fold(
       answers_to_a_move(piece: chest, location: 1, index: 0, look_first: True),
       sitting,
       sitting_bot.read,
     )
-  let _sitting = sitting_bot.equip_step(sitting:)
   let assert [back] = tutorial_bot_support.take_sent(peer:)
-    as "the answer lets the move back go"
+    as "the last reply lets the move back go at once, not at the next tick"
+  let _sitting = sitting_bot.equip_step(sitting:)
+  assert tutorial_bot_support.take_sent(peer:) == []
+    as "the tick sends nothing more while the move back waits"
   assert move_of(back)
     == item_move.ItemMove(
       from: ItemPlace(location: 1, bag_index: 0),
@@ -3805,7 +3810,7 @@ pub fn the_bot_judges_stats_and_visuals_in_either_order_test() -> Nil {
   list.each([True, False], fn(look_first) {
     let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
     let events = process.new_subject()
-    let chest = #("chest", 0, 1, 7)
+    let chest = worn_piece("chest")
     let items = [loadout_support.item(location: 0, index: 0, id: 500)]
     let sitting = seated_to_equip(peer:, items:, events:)
     let step = fn(sitting, location, index) {
@@ -3845,7 +3850,7 @@ pub fn the_bot_reports_one_line_per_piece_test() -> Nil {
       let assert Ok(name) = string.split(line, ":") |> list.first
       name
     })
-    == list.map(worn_pieces, fn(piece) { "equip " <> piece.0 })
+    == list.map(equip_checks.pieces, fn(piece) { "equip " <> piece.name })
     as "one line for each piece of the table, in its order, and none for another item"
   assert list.all(lines, string.contains(_, "NOT SEEN. no move was sent"))
     as "a bot that moved nothing says so for each"
@@ -3877,7 +3882,7 @@ pub fn equip_is_refused_with_press_at_prepare_and_trainer_test() -> Nil {
     ],
     fn(other) {
       assert equip_of(list.flatten([near, ["--equip"], other]))
-        == Error(sitting_bot.EquipIsForTheFullRun)
+        == Error(sitting_bot.EquipTakesNoPrepareOrPressOrTrainer)
         as "the flag is refused with a run that is not the full one"
     },
   )

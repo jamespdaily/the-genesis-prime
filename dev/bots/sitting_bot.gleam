@@ -231,6 +231,7 @@ import genesis_prime/data/message/chat_channel_result
 import genesis_prime/data/message/chat_line_accepted
 import genesis_prime/data/message/chat_result
 import genesis_prime/data/message/item_move
+import genesis_prime/data/message/item_place.{type ItemPlace}
 import genesis_prime/data/message/profession_entry.{type ProfessionEntry}
 import genesis_prime/data/message/professions_list
 import genesis_prime/data/message/relayed_movement
@@ -349,7 +350,7 @@ pub type Usage {
   LevelTwice
   FactionAndLevelAreForTheFullRun
   TrainerIsForTheFullRun
-  EquipIsForTheFullRun
+  EquipTakesNoPrepareOrPressOrTrainer
   NotPorts(text: String)
   PortsTwice
   UnknownArgument(text: String)
@@ -585,7 +586,7 @@ fn finished(raw raw: Raw) -> Result(Options, Usage) {
       || option.is_some(raw.at)
       || raw.trainer
     },
-    Error(EquipIsForTheFullRun),
+    Error(EquipTakesNoPrepareOrPressOrTrainer),
   )
   use press <- result.map(case raw.ability, raw.at {
     None, None -> Ok(None)
@@ -667,9 +668,8 @@ fn describe_usage(usage: Usage) -> String {
     TrainerIsForTheFullRun ->
       "--trainer is for the full run: it takes none of --prepare, --prepared, --press and --at\n"
       <> how
-    EquipIsForTheFullRun ->
-      "--equip is for the full run: it takes none of --prepare, --press, --at and --trainer\n"
-      <> how
+    EquipTakesNoPrepareOrPressOrTrainer ->
+      "--equip takes none of --prepare, --press, --at and --trainer\n" <> how
     NotPorts(text:) ->
       "--ports takes three port numbers from 1 to 65535, such as 16600,33115,34000, not \""
       <> text
@@ -929,7 +929,8 @@ fn bot_character(
 // ---- what the bot sends, and when ----
 
 /// How the bot walks and how often it does each other duty, in milliseconds,
-/// the whisper it makes and the press, if any.
+/// the whisper it makes and the press, if any. `equip` is how often the bot looks for its next
+/// equip move when `--equip` asked for the check.
 pub type Schedule {
   Schedule(
     walk: Walk,
@@ -937,14 +938,8 @@ pub type Schedule {
     whisper: Option(Whispering),
     press: Option(Press),
     trainer: Option(TrainerDuty),
-    equip: Option(EquipDuty),
+    equip: Option(Int),
   )
-}
-
-/// The equip check, asked for with `--equip`: how often the bot looks for its next move, in
-/// milliseconds.
-pub type EquipDuty {
-  EquipDuty(every_ms: Int)
 }
 
 /// The trainer check, asked for with `--trainer`: the trainers' rows from the client's tables,
@@ -1018,11 +1013,15 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Sitting bot trainers",
-      missing: "the wait for the reply is this tooling's marked guess (5 s for the 0x0860); the choice of tradeskill is the first the trainer lists that the server's learn rule lets the bot learn, so a bot that holds every tradeskill they list says NOT SEEN, since the server then has nothing to teach it, and a bot at the most tradeskills sends the learn as a swap naming a held trade to drop, as the trainer window does (the server drops it, so a reused character loses a trade for each run); the window the client draws for the trainer is not judged",
+      missing: "the choice of tradeskill is the first the trainer lists that the server's learn rule lets the bot learn, so a bot that holds every tradeskill they list says NOT SEEN, since the server then has nothing to teach it, and a bot at the most tradeskills sends the learn as a swap naming a held trade to drop, as the trainer window does (the server drops it, so a reused character loses a trade for each run); the window the client draws for the trainer is not judged",
     ),
     gap.Entry(
       area: "Sitting bot equip",
-      missing: "the wait for the replies to a move is this tooling's marked guess (5 s for the 0x0569, 0x0933 and 0x093A of each move); only the seven worn Novice pieces are moved, off to the first empty bag slot and back, so the equip of an item from the bag that the client's rule allows or refuses is not judged, and neither is what the client draws for a piece that comes back",
+      missing: "only the seven worn Novice pieces are moved, off to the first empty bag slot and back, so the equip of an item from the bag that the client's rule allows or refuses is not judged, and neither is what the client draws for a piece that comes back",
+    ),
+    gap.Entry(
+      area: "Sitting bot replies",
+      missing: "the wait for the server's answer to a message the bot sent is 5 s, this tooling's marked guess (`cast_checks.reply_window_ms`): the trainer's 0x0860, check 14's tag after a first strike and the equip's 0x0569, 0x0933 and 0x093A each use it, and the client gives no time",
     ),
     gap.Entry(
       area: "Sitting bot fights",
@@ -1107,20 +1106,19 @@ fn next_duty(schedule schedule: Schedule, done done: Done) -> #(Int, Duty) {
     ]
     None -> []
   }
-  let press_due = case schedule.press {
-    Some(press) -> [#(presses * press.every_ms, PressAt(number: presses))]
-    None -> []
-  }
-  let trainer_due = case schedule.trainer {
-    Some(trainer) -> [
-      #(trainers * trainer.every_ms, TrainerStep(number: trainers)),
-    ]
-    None -> []
-  }
-  let equip_due = case schedule.equip {
-    Some(equip) -> [#(equips * equip.every_ms, EquipStep(number: equips))]
-    None -> []
-  }
+  let press_due =
+    periodic(
+      option.map(schedule.press, fn(press) { press.every_ms }),
+      presses,
+      PressAt,
+    )
+  let trainer_due =
+    periodic(
+      option.map(schedule.trainer, fn(trainer) { trainer.every_ms }),
+      trainers,
+      TrainerStep,
+    )
+  let equip_due = periodic(schedule.equip, equips, EquipStep)
   let talks =
     list.flatten([
       [#(line * schedule.chat_every_ms, Chat(line: chat_line(line)))],
@@ -1143,6 +1141,19 @@ fn next_duty(schedule schedule: Schedule, done done: Done) -> #(Int, Duty) {
       False -> earliest
     }
   })
+}
+
+/// The `number`th time a duty is due, as the list `next_duty` takes: one entry at `number`
+/// intervals when the duty has an interval, none when it has not.
+fn periodic(
+  every_ms: Option(Int),
+  number: Int,
+  duty: fn(Int) -> Duty,
+) -> List(#(Int, Duty)) {
+  case every_ms {
+    Some(every_ms) -> [#(number * every_ms, duty(number))]
+    None -> []
+  }
 }
 
 /// What the bot has done after one more duty.
@@ -1235,14 +1246,7 @@ pub type Event {
   LearnAnswered(tradeskill_id: Int)
   /// A move of a worn piece the bot sent (0x0182): the piece's name and the places it leaves
   /// and goes to, as location and bag index.
-  EquipMoveSent(
-    piece: String,
-    item_guid: Int,
-    from_location: Int,
-    from_index: Int,
-    to_location: Int,
-    to_index: Int,
-  )
+  EquipMoveSent(piece: String, item_guid: Int, from: ItemPlace, to: ItemPlace)
   /// The server ended the connection.
   ServerEnded(reason: String)
   /// A line the bot ends with for one check of the combat sitting: PASS, FAIL or
@@ -1436,26 +1440,19 @@ fn describe(event: Event) -> String {
       "sent learn 0x0857: tradeskill " <> int.to_string(tradeskill_id)
     LearnAnswered(tradeskill_id:) ->
       "answer 0x0860: tradeskill " <> int.to_string(tradeskill_id)
-    EquipMoveSent(
-      piece:,
-      item_guid:,
-      from_location:,
-      from_index:,
-      to_location:,
-      to_index:,
-    ) ->
+    EquipMoveSent(piece:, item_guid:, from:, to:) ->
       "sent equip move 0x0182: "
       <> piece
       <> " item "
       <> int.to_string(item_guid)
       <> " from "
-      <> int.to_string(from_location)
+      <> int.to_string(from.location)
       <> "/"
-      <> int.to_string(from_index)
+      <> int.to_string(from.bag_index)
       <> " to "
-      <> int.to_string(to_location)
+      <> int.to_string(to.location)
       <> "/"
-      <> int.to_string(to_index)
+      <> int.to_string(to.bag_index)
     ServerEnded(reason:) -> "the server ended the connection: " <> reason
     Checked(line:) -> line
   }
@@ -1738,31 +1735,31 @@ pub fn sitting_in(
 pub fn equip_step(sitting sitting: Sitting) -> Sitting {
   case sitting.equips {
     None -> sitting
-    Some(state) -> {
-      let at_ms = since_start_ms(sitting:)
-      case equip_checks.next_step(state:, now_ms: at_ms) {
-        None -> sitting
-        Some(step) -> {
-          let equip_checks.Move(piece:, item_guid:, from:, to:) = step
-          game_client.send_world(
-            game: sitting.game,
-            message_id: item_move.message_id,
-            body: item_bot.move_body(from:, to:),
-          )
-          let state = equip_checks.sent(state:, step:, at_ms:)
-          note_and_report(
-            sitting: Sitting(..sitting, equips: Some(state)),
-            event: EquipMoveSent(
-              piece: piece.name,
-              item_guid:,
-              from_location: from.location,
-              from_index: from.bag_index,
-              to_location: to.location,
-              to_index: to.bag_index,
-            ),
-          )
-        }
-      }
+    Some(state) -> equip_stepped(sitting:, state:)
+  }
+}
+
+fn equip_stepped(
+  sitting sitting: Sitting,
+  state state: equip_checks.State,
+) -> Sitting {
+  let at_ms = since_start_ms(sitting:)
+  case equip_checks.next_step(state:, now_ms: at_ms) {
+    None -> sitting
+    Some(step) -> {
+      let equip_checks.Move(piece:, item_guid:, from:, to:) = step
+      game_client.send_world(
+        game: sitting.game,
+        message_id: item_move.message_id,
+        body: item_bot.move_body(from:, to:),
+      )
+      note_and_report(
+        sitting: Sitting(
+          ..sitting,
+          equips: Some(equip_checks.sent(state:, step:, at_ms:)),
+        ),
+        event: EquipMoveSent(piece: piece.name, item_guid:, from:, to:),
+      )
     }
   }
 }
@@ -2070,44 +2067,33 @@ fn told(sitting sitting: Sitting, frame frame: Frame) -> Sitting {
     note_and_report(sitting:, event: EffectReceived(effect:))
   })
   |> trainer_told(frame:)
-  |> list.fold(received, _, fn(sitting, effect) {
-    equip_told(sitting:, effect:, at_ms:)
-  })
+  |> equip_told(frame:)
 }
 
-/// The equip check after an effect: the answer to a move, 0x0569, 0x0568 or 0x056A, or the
-/// bot's own stats or look.
-fn equip_told(
-  sitting sitting: Sitting,
-  effect effect: Effect,
-  at_ms at_ms: Int,
-) -> Sitting {
+/// The equip check after a message of the server: the replies it reads (`effects.read_equip`)
+/// are taken in the order they come, and the next move goes at once when the last settled, not
+/// at the next tick of the duty, which is the retry once a window has ended.
+fn equip_told(sitting sitting: Sitting, frame frame: Frame) -> Sitting {
   case sitting.equips {
     None -> sitting
-    Some(state) -> {
-      let state = case effect {
-        effects.ItemMoved(item_guid:, ..) ->
-          equip_checks.took_moved(state:, item_guid:, at_ms:)
-        effects.ItemsSwapped(first_guid:, second_guid:) ->
-          equip_checks.took_swapped(state:, first_guid:, second_guid:, at_ms:)
-        effects.ItemRefused(code:) ->
-          equip_checks.took_refused(state:, code:, at_ms:)
-        effects.PropertiesChanged(unit_id:, properties:) ->
-          equip_checks.took_properties(
-            state:,
-            unit_id:,
-            property_ids: list.map(properties, fn(property) {
-              property.property_id
-            }),
-            at_ms:,
-          )
-        effects.LookChanged(unit_id:, slots:) ->
-          equip_checks.took_look(state:, unit_id:, slots:, at_ms:)
-        _ -> state
-      }
-      Sitting(..sitting, equips: Some(state))
-    }
+    Some(state) -> equip_read(sitting:, state:, frame:)
   }
+}
+
+fn equip_read(
+  sitting sitting: Sitting,
+  state state: equip_checks.State,
+  frame frame: Frame,
+) -> Sitting {
+  let read =
+    effects.read_equip(frame:, own_unit_id: equip_checks.own_unit_id(state:))
+  use <- bool.guard(list.is_empty(read), sitting)
+  let at_ms = since_start_ms(sitting:)
+  let state =
+    list.fold(read, state, fn(state, effect) {
+      equip_checks.took(state:, effect:, at_ms:)
+    })
+  equip_step(Sitting(..sitting, equips: Some(state)))
 }
 
 /// The trainer check after a message of the server: the bot's own level on a rise (0x0938; its level at entry is in its own 0x0262), the
@@ -2595,7 +2581,7 @@ fn sit_run(
         press:,
         trainer:,
         equip: case options.equip {
-          True -> Some(EquipDuty(every_ms: equip_every_ms))
+          True -> Some(step_every_ms)
           False -> None
         },
       ),
@@ -2607,13 +2593,9 @@ fn sit_run(
   Ok(summary(tally))
 }
 
-/// How often the bot looks for its next equip move, in milliseconds: this tooling's own pace,
-/// one look a second.
-const equip_every_ms = 1000
-
-/// How often the bot looks for its next trainer step, in milliseconds: this tooling's own
-/// pace, one look a second.
-const trainer_every_ms = 1000
+/// How often the bot looks for its next trainer step or equip move, in milliseconds: this
+/// tooling's own pace, one look a second.
+const step_every_ms = 1000
 
 /// The trainer duty `--trainer` asks for, from the tables the run loaded (it loads them for
 /// `--trainer`), or the first trainer the tables lack.
@@ -2626,7 +2608,7 @@ fn trainer_duty(
     True, Some(tables) ->
       trainer_checks.rows_of(tables:)
       |> result.map(fn(rows) {
-        Some(TrainerDuty(rows:, every_ms: trainer_every_ms))
+        Some(TrainerDuty(rows:, every_ms: step_every_ms))
       })
       |> result.map_error(fn(creature_id) { NoTrainerRow(creature_id:) })
     True, None -> panic as "a run with --trainer loads the tables"

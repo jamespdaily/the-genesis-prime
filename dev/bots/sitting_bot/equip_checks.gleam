@@ -2,7 +2,7 @@
 //// slot and back, and the replies the server sends judged.
 ////
 //// ```
-//// worn items ─▶ new ─▶ next_step ─▶ the bot sends 0x0182 ─▶ sent ─▶ took_* (replies) ─▶ outcomes
+//// worn items ─▶ new ─▶ next_step ─▶ the bot sends 0x0182 ─▶ sent ─▶ took (replies) ─▶ outcomes
 //// ```
 ////
 //// - The client sends one move at a time and refuses another for 10 s (PlayerBusy), until a
@@ -20,13 +20,14 @@
 ////   The order of the two is not judged.
 //// - A bag index is the lowest set bit of its ItemSlot row's `equippedSlotFlags`; each row's id
 ////   is the 0x0933 slot.
-//// - The property ids are the ones the server sends for the piece
-////   (`genesis_prime/unit/player/copy`), a marked guess of this tooling.
-//// - The wait for a reply, 5 s, is this tooling's marked guess.
+//// - The property ids are this check's own marked values: the ones a move of the piece is
+////   expected to change, no record or client table gives them.
+//// - The wait for a reply is `cast_checks.reply_window_ms`, a marked guess of this tooling.
 //// - Gap: only worn Novice pieces are moved; a piece that is not worn is said so, and the
 ////   ability and other bags are not touched.
 
 import bots/sitting_bot/cast_checks.{type Verdict, Fail, NotSeen, Pass}
+import bots/sitting_bot/effects.{type EquipEffect}
 import genesis_prime/data/message/item_place.{type ItemPlace, ItemPlace}
 import genesis_prime/data/message/shared_item.{type SharedItem}
 import gleam/bool
@@ -46,10 +47,6 @@ pub const bag_location = 1
 /// How many slots the bag of a new Novice has.
 pub const bag_slots = 16
 
-/// How long the bot waits for an answer and the frames that follow it, in milliseconds: this
-/// tooling's marked guess.
-pub const reply_window_ms = 5000
-
 /// A worn piece the check moves: the name, its bag index at the worn location, the ItemSlot id
 /// that is its 0x0933 slot, whether that slot is drawn, and the UnitProperty2 ids of the 0x093A
 /// of which any one counts.
@@ -63,13 +60,16 @@ pub type Piece {
   )
 }
 
+/// The UnitProperty2 ids of which a move of a piece of armour changes any one.
+const armour_properties = [7, 35, 42]
+
 /// The seven pieces of a Novice set, in the order they are moved.
 pub const pieces: List(Piece) = [
-  Piece("chest", 0, 1, True, [7, 35, 42]),
-  Piece("legs", 1, 2, True, [7, 35, 42]),
-  Piece("shoulder", 3, 4, True, [7, 35, 42]),
-  Piece("feet", 4, 5, True, [7, 35, 42]),
-  Piece("hands", 5, 6, True, [7, 35, 42]),
+  Piece("chest", 0, 1, True, armour_properties),
+  Piece("legs", 1, 2, True, armour_properties),
+  Piece("shoulder", 3, 4, True, armour_properties),
+  Piece("feet", 4, 5, True, armour_properties),
+  Piece("hands", 5, 6, True, armour_properties),
   Piece("shield", 15, 43, False, [41, 175, 176, 178]),
   Piece("weapon", 16, 20, True, [35, 36]),
 ]
@@ -80,26 +80,25 @@ pub type Step {
   Move(piece: Piece, item_guid: Int, from: ItemPlace, to: ItemPlace)
 }
 
-/// A move sent and what has been read of it.
-type Leg {
-  Leg(
-    step: Step,
-    sent_ms: Int,
-    moved: Bool,
-    swapped: Bool,
-    refused: Option(Int),
-    stats: Bool,
-    look: Bool,
-  )
+/// How the server answered a move: 0x0569, 0x0568 or 0x056A with its code.
+type Answer {
+  Moved
+  Swapped
+  Refused(code: Int)
 }
 
-/// What the rule has read and sent: the bot's unit, the items it wore at the start, the bag
-/// slots held, and the moves sent, the newest first.
+/// A move sent and what has been read of it: its answer, the stats and the look that followed.
+type Leg {
+  Leg(step: Step, sent_ms: Int, answer: Option(Answer), stats: Bool, look: Bool)
+}
+
+/// What the rule has read and sent: the bot's unit, the items it wore and the bag slots it held
+/// at the start, and the moves sent, the newest first.
 pub opaque type State {
   State(
     own_unit_id: Int,
     worn: List(SharedItem),
-    occupied: Set(Int),
+    bag: Set(Int),
     legs: List(Leg),
   )
 }
@@ -117,12 +116,30 @@ pub fn new(
   State(
     own_unit_id:,
     worn: list.filter(items, fn(item) { item.location == worn_location }),
-    occupied: items
+    bag: items
       |> list.filter(fn(item) { item.location == bag_location })
       |> list.map(fn(item) { item.bag_index })
       |> set.from_list,
     legs: [],
   )
+}
+
+/// The unit this rule reads the stats and the look of.
+pub fn own_unit_id(state state: State) -> Int {
+  state.own_unit_id
+}
+
+/// The bag slots that hold an item: those at the start, changed by each move that was answered
+/// by 0x0569, the oldest first.
+fn occupied(state: State) -> Set(Int) {
+  list.fold(list.reverse(state.legs), state.bag, fn(held, leg) {
+    let Move(from:, to:, ..) = leg.step
+    case leg.answer, to.location == bag_location {
+      Some(Moved), True -> set.insert(held, to.bag_index)
+      Some(Moved), False -> set.delete(held, from.bag_index)
+      _, _ -> held
+    }
+  })
 }
 
 /// The guid of the item worn as the piece, if the bot wears one.
@@ -133,13 +150,12 @@ fn worn_guid(state: State, piece: Piece) -> Result(Int, Nil) {
 
 /// The first bag slot that holds no item.
 fn first_empty(state: State) -> Result(Int, Nil) {
-  int.range(from: bag_slots - 1, to: -1, with: [], run: fn(empty, index) {
-    case set.contains(state.occupied, index) {
-      True -> empty
-      False -> [index, ..empty]
-    }
+  let held = occupied(state)
+  int.range(from: 0, to: bag_slots, with: [], run: fn(indexes, index) {
+    [index, ..indexes]
   })
-  |> list.first
+  |> list.reverse
+  |> list.find(fn(index) { !set.contains(held, index) })
 }
 
 /// The moves sent for the piece, the oldest first.
@@ -150,7 +166,7 @@ fn legs_of(state: State, piece: Piece) -> List(Leg) {
 }
 
 fn window_ends_ms(leg: Leg) -> Int {
-  leg.sent_ms + reply_window_ms
+  leg.sent_ms + cast_checks.reply_window_ms
 }
 
 /// Whether a frame read at `at_ms` is inside the window of the move.
@@ -158,22 +174,14 @@ fn inside(leg: Leg, at_ms: Int) -> Bool {
   at_ms >= leg.sent_ms && at_ms < window_ends_ms(leg)
 }
 
-/// Whether the move got an answer or a refusal.
-fn answered_or_refused(leg: Leg) -> Bool {
-  leg.moved || leg.swapped || option.is_some(leg.refused)
-}
-
-/// Whether the move is answered by 0x0569 and by nothing else.
-fn answered_clean(leg: Leg) -> Bool {
-  leg.moved && !leg.swapped && leg.refused == None
-}
-
 /// Whether the move waits for nothing more: refused, swapped, answered with its stats and its
 /// look (the look only of a drawn piece), or its window has ended.
 fn settled(leg: Leg, now_ms: Int) -> Bool {
-  option.is_some(leg.refused)
-  || leg.swapped
-  || { leg.moved && leg.stats && { leg.look || !leg.step.piece.drawn } }
+  case leg.answer {
+    Some(Refused(_)) | Some(Swapped) -> True
+    Some(Moved) -> leg.stats && { leg.look || !leg.step.piece.drawn }
+    None -> False
+  }
   || now_ms >= window_ends_ms(leg)
 }
 
@@ -205,7 +213,7 @@ fn step_of(state: State, piece: Piece) -> Result(Step, Nil) {
       )
     }
     [off] ->
-      case answered_clean(off) {
+      case off.answer == Some(Moved) {
         True -> Ok(Move(piece:, item_guid:, from: off.step.to, to: home))
         False -> Error(Nil)
       }
@@ -216,17 +224,66 @@ fn step_of(state: State, piece: Piece) -> Result(Step, Nil) {
 /// The state after a step is sent at `at_ms`.
 pub fn sent(state state: State, step step: Step, at_ms at_ms: Int) -> State {
   State(..state, legs: [
-    Leg(
-      step:,
-      sent_ms: at_ms,
-      moved: False,
-      swapped: False,
-      refused: None,
-      stats: False,
-      look: False,
-    ),
+    Leg(step:, sent_ms: at_ms, answer: None, stats: False, look: False),
     ..state.legs
   ])
+}
+
+/// The state after the bot reads a reply at `at_ms`. Every reply belongs to the move in flight,
+/// and only inside its window: a 0x0569 or 0x0568 when it names the item, a 0x056A when the move
+/// is not yet answered (the client does not read the guid it carries), the stats when they name
+/// one of the piece's property ids, the look when it names the slot of the piece.
+pub fn took(
+  state state: State,
+  effect effect: EquipEffect,
+  at_ms at_ms: Int,
+) -> State {
+  case effect {
+    effects.EquipMoved(item_guid:) ->
+      in_flight(
+        state,
+        at_ms,
+        fn(leg) { unanswered(leg) && leg.step.item_guid == item_guid },
+        fn(leg) { Leg(..leg, answer: Some(Moved)) },
+      )
+    effects.EquipSwapped(first_guid:, second_guid:) ->
+      in_flight(
+        state,
+        at_ms,
+        fn(leg) {
+          unanswered(leg)
+          && {
+            leg.step.item_guid == first_guid
+            || leg.step.item_guid == second_guid
+          }
+        },
+        fn(leg) { Leg(..leg, answer: Some(Swapped)) },
+      )
+    effects.EquipRefused(code:) ->
+      in_flight(state, at_ms, unanswered, fn(leg) {
+        Leg(..leg, answer: Some(Refused(code:)))
+      })
+    effects.EquipStats(property_ids:) ->
+      in_flight(
+        state,
+        at_ms,
+        fn(leg) {
+          list.any(property_ids, list.contains(leg.step.piece.property_ids, _))
+        },
+        fn(leg) { Leg(..leg, stats: True) },
+      )
+    effects.EquipLook(slots:) ->
+      in_flight(
+        state,
+        at_ms,
+        fn(leg) { list.contains(slots, leg.step.piece.item_slot_id) },
+        fn(leg) { Leg(..leg, look: True) },
+      )
+  }
+}
+
+fn unanswered(leg: Leg) -> Bool {
+  option.is_none(leg.answer)
 }
 
 /// The state with the move in flight changed by `change`, when a frame read at `at_ms` is inside
@@ -235,113 +292,15 @@ fn in_flight(
   state: State,
   at_ms: Int,
   wanted: fn(Leg) -> Bool,
-  change: fn(State, Leg) -> #(State, Leg),
+  change: fn(Leg) -> Leg,
 ) -> State {
   case state.legs {
     [leg, ..older] ->
       case inside(leg, at_ms) && wanted(leg) {
-        True -> {
-          let #(state, leg) = change(State(..state, legs: older), leg)
-          State(..state, legs: [leg, ..state.legs])
-        }
+        True -> State(..state, legs: [change(leg), ..older])
         False -> state
       }
     [] -> state
-  }
-}
-
-/// The state after a 0x0569 for the item guid: the answer to the move in flight when it names
-/// the item. The bag slot the item went to or left is booked.
-pub fn took_moved(
-  state state: State,
-  item_guid item_guid: Int,
-  at_ms at_ms: Int,
-) -> State {
-  in_flight(
-    state,
-    at_ms,
-    fn(leg) { leg.step.item_guid == item_guid && !answered_or_refused(leg) },
-    fn(state, leg) {
-      let Move(from:, to:, ..) = leg.step
-      let occupied = case to.location == bag_location {
-        True -> set.insert(state.occupied, to.bag_index)
-        False -> set.delete(state.occupied, from.bag_index)
-      }
-      #(State(..state, occupied:), Leg(..leg, moved: True))
-    },
-  )
-}
-
-/// The state after a 0x0568 of two items: the answer to the move in flight when it names the
-/// item.
-pub fn took_swapped(
-  state state: State,
-  first_guid first_guid: Int,
-  second_guid second_guid: Int,
-  at_ms at_ms: Int,
-) -> State {
-  in_flight(
-    state,
-    at_ms,
-    fn(leg) {
-      { leg.step.item_guid == first_guid || leg.step.item_guid == second_guid }
-      && !answered_or_refused(leg)
-    },
-    fn(state, leg) { #(state, Leg(..leg, swapped: True)) },
-  )
-}
-
-/// The state after a 0x056A with the code: the refusal of the move in flight, since the client
-/// does not read the guid it carries.
-pub fn took_refused(
-  state state: State,
-  code code: Int,
-  at_ms at_ms: Int,
-) -> State {
-  in_flight(state, at_ms, fn(leg) { !answered_or_refused(leg) }, fn(state, leg) {
-    #(state, Leg(..leg, refused: Some(code)))
-  })
-}
-
-/// The state after a 0x093A for the unit naming these UnitProperty2 ids: the stats of the move
-/// in flight when they are the bot's own and name one of the piece's ids.
-pub fn took_properties(
-  state state: State,
-  unit_id unit_id: Int,
-  property_ids property_ids: List(Int),
-  at_ms at_ms: Int,
-) -> State {
-  case unit_id == state.own_unit_id {
-    False -> state
-    True ->
-      in_flight(
-        state,
-        at_ms,
-        fn(leg) {
-          list.any(property_ids, list.contains(leg.step.piece.property_ids, _))
-        },
-        fn(state, leg) { #(state, Leg(..leg, stats: True)) },
-      )
-  }
-}
-
-/// The state after a 0x0933 for the unit naming these slots: the look of the move in flight when
-/// it is the bot's own and names the slot of the piece.
-pub fn took_look(
-  state state: State,
-  unit_id unit_id: Int,
-  slots slots: List(Int),
-  at_ms at_ms: Int,
-) -> State {
-  case unit_id == state.own_unit_id {
-    False -> state
-    True ->
-      in_flight(
-        state,
-        at_ms,
-        fn(leg) { list.contains(slots, leg.step.piece.item_slot_id) },
-        fn(state, leg) { #(state, Leg(..leg, look: True)) },
-      )
   }
 }
 
@@ -403,8 +362,8 @@ fn judge(leg: Leg, now_ms: Int) -> #(Verdict, String) {
     <> place(from)
     <> " to "
     <> place(to)
-  case leg.refused, leg.swapped {
-    Some(code), _ -> {
+  case leg.answer {
+    Some(Refused(code:)) -> {
       let refusal =
         move <> " was refused by 0x056A with code " <> int.to_string(code)
       case off {
@@ -412,12 +371,12 @@ fn judge(leg: Leg, now_ms: Int) -> #(Verdict, String) {
         False -> #(Fail, item <> " is still in the bag: " <> refusal)
       }
     }
-    None, True -> #(
+    Some(Swapped) -> #(
       Fail,
       move
         <> " was answered by a swap 0x0568, so the bot named an occupied slot, not an empty one",
     )
-    None, False ->
+    Some(Moved) | None ->
       case settled(leg, now_ms) {
         False -> #(NotSeen, "still waiting for the replies to " <> move)
         True -> judge_replies(leg, piece:, move:)
@@ -432,13 +391,9 @@ fn judge_replies(
   piece piece: Piece,
   move move: String,
 ) -> #(Verdict, String) {
-  let window = int.to_string(reply_window_ms) <> " ms"
-  case leg.moved {
-    False -> #(
-      NotSeen,
-      "no answer by 0x0569 to " <> move <> " came within " <> window,
-    )
-    True -> {
+  let window = int.to_string(cast_checks.reply_window_ms) <> " ms"
+  case leg.answer {
+    Some(Moved) -> {
       let stats = case leg.stats {
         True -> []
         False -> [
@@ -468,6 +423,10 @@ fn judge_replies(
         )
       }
     }
+    Some(_) | None -> #(
+      NotSeen,
+      "no answer by 0x0569 to " <> move <> " came within " <> window,
+    )
   }
 }
 

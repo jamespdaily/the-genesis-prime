@@ -138,13 +138,13 @@ pub fn a_click_then_learn_with_no_reply_in_the_window_fails_test() -> Nil {
   let #(state, tradeskill_id) = learning()
   assert trainer_checks.verdict(
       state:,
-      now_ms: learn_at_ms + trainer_checks.reply_window_ms - 1,
+      now_ms: learn_at_ms + cast_checks.reply_window_ms - 1,
     )
     == NotSeen
     as "inside the window the check waits"
   assert trainer_checks.verdict(
       state:,
-      now_ms: learn_at_ms + trainer_checks.reply_window_ms,
+      now_ms: learn_at_ms + cast_checks.reply_window_ms,
     )
     == Fail
     as "at the window's end the learn is unanswered"
@@ -152,7 +152,7 @@ pub fn a_click_then_learn_with_no_reply_in_the_window_fails_test() -> Nil {
     trainer_checks.line(
       state:,
       creatures: shown([#(trainer_support.unit, trainer_support.trixion)]),
-      now_ms: learn_at_ms + trainer_checks.reply_window_ms,
+      now_ms: learn_at_ms + cast_checks.reply_window_ms,
     )
   assert string.contains(line, "trainer click: FAIL.")
   assert string.contains(line, "distance from the trainer is not measured")
@@ -163,7 +163,7 @@ pub fn a_click_then_learn_with_no_reply_in_the_window_fails_test() -> Nil {
   let state = trainer_checks.took_update(state:, tradeskill_id:)
   assert trainer_checks.verdict(
       state:,
-      now_ms: learn_at_ms + 10 * trainer_checks.reply_window_ms,
+      now_ms: learn_at_ms + 10 * cast_checks.reply_window_ms,
     )
     == Pass
 }
@@ -183,7 +183,7 @@ pub fn a_reply_for_another_spell_does_not_pass_the_check_test() -> Nil {
     as "inside the window the other tradeskill's reply decides nothing"
   assert trainer_checks.verdict(
       state:,
-      now_ms: learn_at_ms + trainer_checks.reply_window_ms,
+      now_ms: learn_at_ms + cast_checks.reply_window_ms,
     )
     == Fail
     as "after the window the learn is unanswered"

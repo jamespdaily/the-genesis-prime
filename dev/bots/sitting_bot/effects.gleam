@@ -12,8 +12,6 @@
 ////   property changes (0x93a) are read here with the generated codecs, since
 ////   `game_client.Blow` keeps neither the damage type nor the overkill that tell
 ////   a heal and its overheal from a hit (opcode.0x7f4, opcode.0x7f8, opcode.0x93a).
-//// - The answers to an item move, 0x569, 0x568 and 0x56a, and a unit's look, 0x933, are read
-////   here with the generated codecs for the equip check (`bots/sitting_bot/equip_checks`).
 //// - A heal or a hit is a damage description of kind 1 in an effect's result; the
 ////   amount is its health damage with the overkill and the overheal its overkill
 ////   (the client logs them as `nHealAmount` and `nOverheal`, spell.heal_result_log).
@@ -24,6 +22,8 @@
 ////   spell 0, which no Spell4 row has.
 //// - Gap: 0x937 (another unit's health) is not read; the bot's own vitals are
 ////   0x92f and 0x938.
+//// - The replies the equip check judges are not effects: `read_equip` reads them for that check
+////   alone (`bots/sitting_bot/equip_checks`), so a run without it decodes none.
 
 import bots/bot_frames
 import bots/game_client
@@ -31,9 +31,6 @@ import bots/item_bot
 import genesis_prime/data/message/combat_result
 import genesis_prime/data/message/damage_type.{type DamageType}
 import genesis_prime/data/message/float32
-import genesis_prime/data/message/item_action_failed
-import genesis_prime/data/message/item_moved
-import genesis_prime/data/message/items_swapped
 import genesis_prime/data/message/spell_damage_description.{
   type SpellDamageDescription,
 }
@@ -134,17 +131,6 @@ pub type Effect {
   UnitStat(unit_id: Int, stat: String, value: Int)
   /// 0x93a: a unit's properties change, as a buff sets or restores them.
   PropertiesChanged(unit_id: Int, properties: List(Property))
-  /// 0x569: the item is at this place, the answer to a move onto an empty slot
-  /// (opcode.0x569).
-  ItemMoved(item_guid: Int, location: Int, bag_index: Int)
-  /// 0x568: two items traded places, the answer to a move onto an item (opcode.0x568).
-  ItemsSwapped(first_guid: Int, second_guid: Int)
-  /// 0x56a: the server refused an item action with this code. The guid it carries is one
-  /// the client does not read (opcode.0x56a), so it is not kept.
-  ItemRefused(code: Int)
-  /// 0x933: the unit's look changes in these slots, a display 0 emptying one
-  /// (opcode.0x933).
-  LookChanged(unit_id: Int, slots: List(Int))
 }
 
 /// The effects a message of the server is, none for a message this module does
@@ -214,56 +200,76 @@ pub fn read(book book: Book, frame frame: Frame) -> #(Book, List(Effect)) {
       book,
       list.filter_map(game_client.fight_in(frames: [frame]), vitals_effect),
     )
-    0x0569 -> #(
-      book,
-      bot_frames.decoded([frame], item_moved.message_id, item_moved.decode)
-        |> list.map(fn(moved) {
-          let place = item_bot.place_of(value: moved.place)
-          ItemMoved(
-            item_guid: moved.item_guid,
-            location: place.location,
-            bag_index: place.bag_index,
-          )
+    _ -> #(book, [])
+  }
+}
+
+/// A reply to an equip move that the equip check reads: the item moved, two items swapped, a
+/// refusal, and the bot's own unit's stats and look.
+pub type EquipEffect {
+  /// 0x0569: the item went to its place.
+  EquipMoved(item_guid: Int)
+  /// 0x0568: two items traded places.
+  EquipSwapped(first_guid: Int, second_guid: Int)
+  /// 0x056A: the server refused an item action, with its code.
+  EquipRefused(code: Int)
+  /// 0x093A of the bot's own unit: the UnitProperty2 ids it changes.
+  EquipStats(property_ids: List(Int))
+  /// 0x0933 of the bot's own unit: the ItemSlot ids whose look it changes.
+  EquipLook(slots: List(Int))
+}
+
+/// The equip replies a message of the server is: the answers to a move whoever's they are
+/// (0x0569, 0x0568, 0x056A, which `item_bot.answer_in` reads), and the stats (0x093A) and
+/// look (0x0933) of the unit `own_unit_id` only, since another unit's decide nothing and are
+/// dropped before anything is built. None for any other message.
+pub fn read_equip(
+  frame frame: Frame,
+  own_unit_id own_unit_id: Int,
+) -> List(EquipEffect) {
+  case frame.message_id {
+    0x0569 | 0x0568 | 0x056A -> {
+      let answer = item_bot.answer_in(frames: [frame])
+      list.flatten([
+        list.map(answer.moved, fn(moved) {
+          EquipMoved(item_guid: moved.item_guid)
         }),
-    )
-    0x0568 -> #(
-      book,
-      bot_frames.decoded(
-        [frame],
-        items_swapped.message_id,
-        items_swapped.decode,
-      )
-        |> list.map(fn(swapped) {
-          ItemsSwapped(
+        list.map(answer.swapped, fn(swapped) {
+          EquipSwapped(
             first_guid: swapped.first_guid,
             second_guid: swapped.second_guid,
           )
         }),
-    )
-    0x056A -> #(
-      book,
+        list.map(answer.refused, fn(failed) { EquipRefused(code: failed.code) }),
+      ])
+    }
+    0x093A ->
       bot_frames.decoded(
         [frame],
-        item_action_failed.message_id,
-        item_action_failed.decode,
+        unit_properties_changed.message_id,
+        unit_properties_changed.decode,
       )
-        |> list.map(fn(failed) { ItemRefused(code: failed.code) }),
-    )
-    0x0933 -> #(
-      book,
+      |> list.filter(fn(changed) { changed.unit_id == own_unit_id })
+      |> list.map(fn(changed) {
+        EquipStats(
+          property_ids: list.map(changed.properties, fn(property) {
+            property.property_id
+          }),
+        )
+      })
+    0x0933 ->
       bot_frames.decoded(
         [frame],
         unit_item_visuals_changed.message_id,
         unit_item_visuals_changed.decode,
       )
-        |> list.map(fn(changed) {
-          LookChanged(
-            unit_id: changed.unit_id,
-            slots: list.map(changed.item_visuals, fn(visual) { visual.slot }),
-          )
-        }),
-    )
-    _ -> #(book, [])
+      |> list.filter(fn(changed) { changed.unit_id == own_unit_id })
+      |> list.map(fn(changed) {
+        EquipLook(
+          slots: list.map(changed.item_visuals, fn(visual) { visual.slot }),
+        )
+      })
+    _ -> []
   }
 }
 
@@ -512,25 +518,6 @@ pub fn describe(effect: Effect) -> String {
             ", ",
           )
       }
-    ItemMoved(item_guid:, location:, bag_index:) ->
-      "item moved 0x569: item "
-      <> int.to_string(item_guid)
-      <> " at location "
-      <> int.to_string(location)
-      <> " index "
-      <> int.to_string(bag_index)
-    ItemsSwapped(first_guid:, second_guid:) ->
-      "items swapped 0x568: items "
-      <> int.to_string(first_guid)
-      <> " and "
-      <> int.to_string(second_guid)
-    ItemRefused(code:) ->
-      "item action refused 0x56a: code " <> int.to_string(code)
-    LookChanged(unit_id:, slots:) ->
-      "look 0x933: unit "
-      <> int.to_string(unit_id)
-      <> " slots "
-      <> string.join(list.map(slots, int.to_string), " ")
   }
 }
 

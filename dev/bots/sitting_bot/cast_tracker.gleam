@@ -64,11 +64,7 @@ pub fn took(
     | effects.TargetsRemoved(..)
     | effects.OwnHealth(..)
     | effects.UnitStat(..)
-    | effects.PropertiesChanged(..)
-    | effects.ItemMoved(..)
-    | effects.ItemsSwapped(..)
-    | effects.ItemRefused(..)
-    | effects.LookChanged(..) -> tracker
+    | effects.PropertiesChanged(..) -> tracker
   }
 }
 
