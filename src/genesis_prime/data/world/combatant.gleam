@@ -169,8 +169,8 @@ fn has_activate_spell(creature: Creature2) -> Bool {
   )
 }
 
-/// Whether the creature is a targetable, kill-named creature of Friendly To All with no chosen
-/// faction (`has_override`, a `creature_faction` row): the creatures that fight on sight but for
+/// Whether the creature is a targetable (neither its flags bit 0 nor its uiFlags bit 0x4000,
+/// `refused_as_target`), kill-named creature of Friendly To All with no chosen faction (`has_override`, a `creature_faction` row): the creatures that fight on sight but for
 /// the activate-spell guess.
 fn friendly_kill_target(
   kill_named kill_named: Set(Int),
@@ -180,6 +180,7 @@ fn friendly_kill_target(
   creature.faction_id == friendly_to_all_faction
   && set.contains(kill_named, creature.id)
   && !untargetable(creature:)
+  && !refused_as_target(creature:)
   && !has_override
 }
 
@@ -282,7 +283,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Creatures the client refuses as a target",
-      missing: "a creature whose Creature2 uiFlags have bit 0x4000 never aggroes, strikes or holds a threat entry, but its area pick (`area_pickable`) and its `attackable` are as for any other creature: no client rule removes it from an area hit, and no recording shows a player hit one. A kill-named one of faction 219 is still Hostile and Attackable through `friendly_kill_target`",
+      missing: "a creature whose Creature2 uiFlags have bit 0x4000 never aggroes, strikes or holds a threat entry, but its area pick (`area_pickable`) and its `attackable` are as for any other creature: no client rule removes it from an area hit, and no recording shows a player hit one.; a kill-named one of faction 219 is neither Hostile nor Attackable through `friendly_kill_target`, since the client refuses its target, so a load leaves it out as Friendly to both",
     ),
     gap.Entry(
       area: "Creatures drawn dead",

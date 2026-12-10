@@ -12071,12 +12071,17 @@ pub fn a_creature_that_fights_on_sight_takes_an_approached_at_rest_and_the_viewe
     as "0x908 (C, P, threat 1) and 0x89a (C, 1) to the viewer, then Threatened to P and the turn to P's unit"
 }
 
-/// The Skeledroid Scrapper (uiFlags 0x4020) at x = 0 started for these viewers, `Started` taken,
-/// whatever its load says of its faction.
-fn scrapper_as_loaded(viewers viewers: List(Int)) -> State {
+/// A beast of faction 709 with uiFlags 0x4000 at x = 0 started for these viewers, `Started`
+/// taken, after the check that its faction makes it Hostile to both player factions: only the
+/// client's refusal of a player's target at it stops it fighting.
+fn untargetable_as_loaded(viewers viewers: List(Int)) -> State {
+  let spawn = spawn_support.untargetable_beast(number: 1, x: 0.0)
+  assert spawn.combat.hostile_to
+    == creature_combat.Hostile(exile: True, dominion: True)
+    as "faction 709 makes the beast Hostile to both player factions"
   started_from(
     source: spawn_source.Stored(id: SpawnId(1)),
-    spawn: spawn_support.skeledroid_scrapper(number: 1, x: 0.0),
+    spawn:,
     kind: beast_kind(),
     viewers:,
     armor: creature_combat.NoArmor,
@@ -12085,7 +12090,7 @@ fn scrapper_as_loaded(viewers viewers: List(Int)) -> State {
 
 pub fn a_creature_with_ui_flags_0x4000_beside_a_dominion_player_starts_no_fight_and_a_hit_starts_none_test() -> Nil {
   use <- owned_test.run(10_000)
-  // Creature2 26326 has uiFlags 0x4020: the client refuses a player's target at it
+  // The beast has uiFlags 0x4000 (as Creature2 26326 has 0x4020): the client refuses a player's target at it
   // (`SetPlayerTarget`, 0x14055b0e0) and gives it no Hostile disposition without a threat entry
   // (`GetUnitDispositionTo`, 0x14045a950), so it neither notices a player nor answers a hit.
   let threat_lines = ["0x908", "0x89a", "Threatened", "Attacks"]
@@ -12096,7 +12101,7 @@ pub fn a_creature_with_ui_flags_0x4000_beside_a_dominion_player_starts_no_fight_
   }
   let #(state, noticed) =
     tell(
-      state: scrapper_as_loaded(viewers: [2]),
+      state: untargetable_as_loaded(viewers: [2]),
       at_ms: 0,
       message: approached(number: 2, x: 5.0, seq: 1),
     )

@@ -1162,13 +1162,15 @@ pub fn the_default_attack_gap_says_the_remaining_creatures_punch_as_a_guess_test
 pub fn the_coverage_measure_counts_the_creatures_that_fight_on_sight_and_the_four_left_out_by_the_activate_spell_guess_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("coverage")
-  // Fixture creatures: 26326, 32983 and 8125 are kill-named, targetable, of faction 219, with no
-  // activate spell; 33030, 42140 and 48517 are the same but for an activate spell.
+  // Fixture creatures: 32983 and 8125 are kill-named, targetable, of faction 219, with no
+  // activate spell and no uiFlags 0x4000 (26326 has it, so it is not of the class); 33030, 42140 and 48517 are the same but for an activate spell.
   let tables = fixture_tables.shared()
   let class =
     combatant.class_of(tables:, kills: set.new(), has_override: fn(_) { False })
-  assert list.all([8125, 26_326, 32_983], list.contains(class.fighting, _))
+  assert list.all([8125, 32_983], list.contains(class.fighting, _))
     as "a kill-named, targetable, Friendly To All creature with no activate spell fights on sight"
+  assert !list.contains(class.fighting, 26_326)
+    as "the Skeledroid Scrapper, whose uiFlags have 0x4000, is not of the class"
   assert list.all([33_030, 42_140, 48_517], list.contains(
     class.left_out_by_activate_spell,
     _,
@@ -1180,12 +1182,12 @@ pub fn the_coverage_measure_counts_the_creatures_that_fight_on_sight_and_the_fou
     as "no creature is in both lists"
   let overridden =
     combatant.class_of(tables:, kills: set.new(), has_override: fn(id) {
-      id == 26_326
+      id == 32_983
     })
-  assert !list.contains(overridden.fighting, 26_326)
+  assert !list.contains(overridden.fighting, 32_983)
     as "a creature with a chosen faction is out"
   let lines =
-    combatant.class_report(class:, spawned: set.from_list([26_326, 8125]))
+    combatant.class_report(class:, spawned: set.from_list([32_983, 8125]))
   let counted = fn(what: String, creatures: Int, spawns: Int) {
     list.any(lines, fn(line) {
       string.contains(line, what)
@@ -1203,7 +1205,7 @@ pub fn the_coverage_measure_counts_the_creatures_that_fight_on_sight_and_the_fou
     as "a line counts the creatures the activate-spell guess leaves out"
 }
 
-pub fn over_the_clients_tables_twenty_creatures_fight_on_sight_and_four_are_left_out_by_the_activate_spell_guess_test() -> Nil {
+pub fn over_the_clients_tables_seventeen_creatures_fight_on_sight_and_four_are_left_out_by_the_activate_spell_guess_test() -> Nil {
   use <- owned_test.run(300_000)
   use <- unitest.tags(["coverage", "real_tables"])
   use <- unitest.guard(client_tables.present())
@@ -1213,8 +1215,8 @@ pub fn over_the_clients_tables_twenty_creatures_fight_on_sight_and_four_are_left
       kills: content_support.objective_ids(table: kill_objective.table),
       has_override: fn(id) { list.contains([73_494, 74_862, 73_499], id) },
     )
-  assert list.length(class.fighting) == 20
-    as "the class is the 20 kill-named, targetable creatures of faction 219 with no activate spell or chosen faction"
+  assert list.length(class.fighting) == 17
+    as "the class is the 17 kill-named, targetable creatures of faction 219 with no uiFlags 0x4000, no activate spell and no chosen faction"
   assert list.sort(class.left_out_by_activate_spell, int.compare)
     == [33_030, 38_780, 42_140, 48_517]
     as "the four kill-named creatures with an activate spell are counted apart"

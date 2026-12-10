@@ -237,7 +237,7 @@ pub fn an_area_spell_whose_target_group_names_a_creature_that_never_fights_still
 
 pub fn an_area_picks_a_creature_that_fights_on_sight_for_either_faction_and_not_an_untargetable_one_of_its_faction_test() -> Nil {
   use <- owned_test.run(10_000)
-  // The Skeledroid Scrapper (Creature2 26326) is faction 219, Friendly to both player
+  // The Augmented Spider (Creature2 32983) is faction 219, Friendly to both player
   // factions, kill-named and targetable: the load makes it attackable by both. The Lifter
   // (Creature2 31320) is faction 219 and kill-named too but a player cannot target it
   // (flags bit 0), so it stays as its faction leaves it: attackable by no one.
@@ -246,7 +246,7 @@ pub fn an_area_picks_a_creature_that_fights_on_sight_for_either_faction_and_not_
       creature(x: 3.0, attackable: spawn.combat.attackable, alive: True)
     ShownCreature(..standing, area_pickable: spawn.combat.area_pickable)
   }
-  let scrapper = spawn_support.loaded(creature_id: 26_326, level: 1)
+  let spider = spawn_support.loaded(creature_id: 32_983, level: 1)
   let tables = fixture_tables.shared()
   let assert Ok(lifter_row) = creature2.get(tables, Creature2Id(31_320))
     as "the committed rows hold the Lifter"
@@ -263,18 +263,15 @@ pub fn an_area_picks_a_creature_that_fights_on_sight_for_either_faction_and_not_
   let assert ShownCreature(..) as lifter_standing =
     creature(x: 3.0, attackable: lifter_attackable, alive: True)
   let lifter =
-    ShownCreature(
-      ..lifter_standing,
-      area_pickable: scrapper.combat.area_pickable,
-    )
-  let picture = dict.from_list([#(1, shown_as(scrapper)), #(2, lifter)])
+    ShownCreature(..lifter_standing, area_pickable: spider.combat.area_pickable)
+  let picture = dict.from_list([#(1, shown_as(spider)), #(2, lifter)])
   list.each([Exile, Dominion], fn(faction) {
     assert list.map(
         shown.candidates(picture:, faction:, caster_unit_id: 7, now_ms: 0),
         fn(candidate) { candidate.unit_id },
       )
       == [1]
-      as "an area picks the Scrapper for a player of either faction and not the Lifter"
+      as "an area picks the Spider for a player of either faction and not the Lifter"
   })
 }
 
