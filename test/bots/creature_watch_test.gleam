@@ -2006,3 +2006,127 @@ pub fn the_two_walkers_of_spline_2810_close_their_lap_and_stay_together_and_pass
   )
     as "the expected gap of two walkers with no offset is 0"
 }
+
+pub fn the_expected_gap_of_two_offsets_is_their_horizontal_distance_since_the_route_draws_no_offset_height_test() -> Nil {
+  // `creature_route.drawn` keeps the route's height and ignores the offset's y, so two walkers at one place of one
+  // route stand apart by the horizontal distance of their offsets only.
+  assert place_support.near(
+    left: walk_scan.expected_gap(offset_a: #(0.0, 0.0, 0.0), offset_b: #(
+      3.0,
+      5.0,
+      4.0,
+    )),
+    right: 5.0,
+  )
+    as "offsets (0, 0, 0) and (3, 5, 4) are 5 apart on the ground, not 7.07"
+  assert place_support.near(
+    left: walk_scan.expected_gap(offset_a: #(2.0, 0.0, 4.0), offset_b: #(
+      2.0,
+      3.0,
+      4.0,
+    )),
+    right: 0.0,
+  )
+    as "offsets that differ in y only are 0 apart"
+}
+
+pub fn a_unit_beside_two_of_its_partners_kind_is_counted_as_beside_them_and_not_as_having_two_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let prefix =
+    "check 10 (a hound walks beside its houndmaster along the same path): "
+  assert_together_rows(check: creature_watch.HoundBesideMaster, prefix:, rows: [
+    TogetherRow(
+      name: "two hounds and one master on one spline and mode",
+      sent: [
+        hound_sent(unit_id: 7001, spline_id: 6885, offset: walks.hound_offset),
+        master_sent(unit_id: 7002, spline_id: 6885),
+        hound_sent(unit_id: 7003, spline_id: 6885, offset: walks.hound_offset),
+      ],
+      verdict: NotSeen,
+      words: [
+        " Not judged (units): 2 of a creature that has two units on its spline and mode, 1 beside a creature that has two units on its spline and mode.",
+      ],
+      absent: ["): PASS", "): FAIL", "3 of a creature"],
+    ),
+    TogetherRow(
+      name: "two hounds and two masters on one spline and mode",
+      sent: [
+        hound_sent(unit_id: 7001, spline_id: 6885, offset: walks.hound_offset),
+        master_sent(unit_id: 7002, spline_id: 6885),
+        hound_sent(unit_id: 7003, spline_id: 6885, offset: walks.hound_offset),
+        master_sent(unit_id: 7004, spline_id: 6885),
+      ],
+      verdict: NotSeen,
+      words: [
+        " Not judged (units): 4 of a creature that has two units on its spline and mode.",
+      ],
+      absent: ["): PASS", "): FAIL", "beside a creature"],
+    ),
+    TogetherRow(
+      name: "two hounds on one spline and a master on another",
+      sent: [
+        hound_sent(unit_id: 7001, spline_id: 6885, offset: walks.hound_offset),
+        hound_sent(unit_id: 7003, spline_id: 6885, offset: walks.hound_offset),
+        master_sent(unit_id: 7002, spline_id: 6883),
+      ],
+      verdict: NotSeen,
+      words: [" Not judged (units): 3 with no partner on its spline and mode."],
+      absent: ["): PASS", "): FAIL", "of a creature that has two units"],
+    ),
+  ])
+}
+
+pub fn a_pair_whose_unit_is_removed_is_no_pair_and_a_unit_shown_again_is_judged_anew_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let routes = walks.fixture_routes()
+  let #(watch, creatures) =
+    sent_watch(routes:, sent: [
+      hound_sent(unit_id: 7001, spline_id: 6885, offset: walks.hound_offset),
+      master_sent(unit_id: 7002, spline_id: 6885),
+    ])
+  let line = fn(watch) {
+    creature_watch.pair_line(
+      watch:,
+      creatures:,
+      check: creature_watch.HoundBesideMaster,
+    )
+  }
+  assert string.contains(line(watch), "): PASS. ") as line(watch)
+  let alone = creature_watch.removed(watch:, unit_id: 7001)
+  assert string.contains(line(alone), "): NOT SEEN. ") as line(alone)
+  assert string.contains(
+    line(alone),
+    " Not judged (units): 1 with no partner on its spline and mode.",
+  )
+    as line(alone)
+}
+
+pub fn a_master_and_a_striker_on_one_route_keep_what_each_checks_line_reads_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let routes = walks.fixture_routes()
+  // The same route key (spline, mode, speed, offset): the master's walk is read for its steps by check 10, the
+  // striker's for its steps and its retrace gap by check 4.
+  let on_one_route = fn(creature_id, unit_id) {
+    Sent(
+      unit_id:,
+      creature_id:,
+      spline_id: 6885,
+      mode: 1,
+      time: t0,
+      speed: walks.pair_speed,
+      offset: no_offset,
+    )
+  }
+  let #(watch, creatures) =
+    sent_watch(routes:, sent: [
+      on_one_route(creature_watch.houndmaster, 7001),
+      on_one_route(creature_watch.scrab_striker, 7002),
+    ])
+  let line =
+    creature_watch.route_line(
+      watch:,
+      creatures:,
+      check: creature_watch.TripRetracesItsLine,
+    )
+  assert string.contains(line, "a retrace gap of") as line
+}
