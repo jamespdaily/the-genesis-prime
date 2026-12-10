@@ -549,11 +549,9 @@ pub fn allowed_factions(quest quest: Quest2) -> List(Int) {
 }
 
 /// Whether a player of the faction may take the quest by its questPlayerFactionEnum (the client's
-/// faction check, 0x1405529c0). The client lets a quest for either (2) be taken by factions 166 and
-/// 167 only; this server lets any faction take it, its own choice (a gap, `gaps`).
+/// faction check, 0x1405529c0): a quest for either (2) is taken by factions 166 and 167 only.
 pub fn allows_faction(quest quest: Quest2, faction faction_id: Int) -> Bool {
-  quest.quest_player_faction_enum == 2
-  || list.contains(allowed_factions(quest:), faction_id)
+  list.contains(allowed_factions(quest:), faction_id)
 }
 
 /// Check 14: the quest's faction (`allows_faction`).
@@ -1018,10 +1016,6 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(area: "Quest acceptance", missing: gap_kind(gap: kind))
   })
   |> list.append([
-    gap.Entry(
-      area: "Quest acceptance",
-      missing: "a quest for either faction (questPlayerFactionEnum 2) is taken by a player of any faction here, where the client's faction check (0x1405529c0) lets only the Dominion (166) and the Exile (167) take it: the server's choice",
-    ),
     gap.Entry(
       area: "Quest acceptance",
       missing: "item locations 8 and 9, which the client counts for a quest's prerequisite item, are not named by any client text: the server places no item there and refuses a move there (the inventory's 3 to 99 guard), so its count there is 0 as the client's is",

@@ -1598,13 +1598,8 @@ pub fn every_quest_gap_kind_has_its_static_sentence_in_the_quest_gaps_test() -> 
   assert list.map(entries, fn(entry) { entry.missing })
     |> list.contains(locations_8_and_9)
     as "the entry for the item locations 8 and 9"
-  assert list.any(entries, fn(entry) {
-    entry.area == "Quest acceptance"
-    && string.contains(entry.missing, "questPlayerFactionEnum 2")
-  })
-    as "the entry for a quest for either faction, taken by any faction"
-  assert list.length(entries) == 6
-    as "the three kinds, the satchel's count, the locations 8 and 9 and the either-faction quest"
+  assert list.length(entries) == 5
+    as "the three kinds, the satchel's count and the locations 8 and 9"
   assert quest.gap_kind(gap: quest.PrerequisiteType(prerequisite_type: 118))
     == quest.gap_kind(gap: quest.PrerequisiteType(prerequisite_type: 7))
     as "the sentence of a kind is the same for every id"

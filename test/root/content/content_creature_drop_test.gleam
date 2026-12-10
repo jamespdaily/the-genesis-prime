@@ -321,17 +321,18 @@ join (values
   // 4 list items of 3 items on 2 lists, and no list is left empty. An Exile player is not
   // given 6359 (28739 and 11705) and 6643 (11705): 3 list items of 2 items on 2 lists, and
   // 11705 is left empty. 4861 is withheld from no one. 13042 and 6643 need more than the
-  // faction.
+  // faction, and 4861's quest needs level 9: three items not judged, the locked and the one for
+  // either faction alike.
   assert string.contains(
     text,
-    "Quest-start items withheld by faction: Dominion players: list items 4, items 3 (on 2 lists), lists left empty 0; Exile players: list items 3, items 2 (on 2 lists), lists left empty 1; items of a quest for either faction withheld from none: 1; withheld items whose quest also needs the player's state, not judged: 2\n",
+    "Quest-start items withheld by faction: Dominion players: list items 4, items 3 (on 2 lists), lists left empty 0; Exile players: list items 3, items 2 (on 2 lists), lists left empty 1; items of a quest for either faction withheld from none: 1; quest-start items whose quest also needs the player's state, not judged: 3\n",
   )
-    as "the line counts each faction's withheld items, the lists they empty and the items not judged; a retired list counts nowhere"
+    as "the line counts each faction's withheld items, the lists they empty and the quest-start items not judged, whichever faction their quest is for; a retired list counts nowhere"
   // A database with no quest-start item on a list withholds none.
   let none = plain_row()
   assert string.contains(
     none,
-    "Quest-start items withheld by faction: Dominion players: list items 0, items 0 (on 0 lists), lists left empty 0; Exile players: list items 0, items 0 (on 0 lists), lists left empty 0; items of a quest for either faction withheld from none: 0; withheld items whose quest also needs the player's state, not judged: 0\n",
+    "Quest-start items withheld by faction: Dominion players: list items 0, items 0 (on 0 lists), lists left empty 0; Exile players: list items 0, items 0 (on 0 lists), lists left empty 0; items of a quest for either faction withheld from none: 0; quest-start items whose quest also needs the player's state, not judged: 0\n",
   )
     as "no quest-start item on any list is counted as none"
 }

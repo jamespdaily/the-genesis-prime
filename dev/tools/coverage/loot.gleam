@@ -16,8 +16,9 @@
 ////   once however many lists hold it, and each class says on how many lists it is.
 //// - **The withheld quest-start items** are counted per faction (`quest_start_item.withheld_from`):
 ////   the list items, the distinct items and their lists, and the lists a faction would find
-////   empty; with the items of a quest for either faction and the withheld items whose quest
-////   also needs the player's state, which a drop does not judge.
+////   empty; with the items of a quest for either faction and every quest-start item on a list,
+////   locked or for either faction, whose quest also needs the player's state, which a drop does
+////   not judge.
 //// - **No reason is given per creature:** why a creature has no list is the import run's
 ////   `--list` report.
 ////
@@ -130,7 +131,7 @@ fn quest_item_line(
 }
 
 /// "Quest-start items withheld by faction: Dominion players: <count>; Exile players: <count>;
-/// items of a quest for either faction withheld from none: N; withheld items whose quest also needs
+/// items of a quest for either faction withheld from none: N; quest-start items whose quest also needs
 /// the player's state, not judged: M".
 fn withheld_line(
   tables tables: Tables,
@@ -152,8 +153,7 @@ fn withheld_line(
   let either =
     set.intersection(quest_start_item.open_to_either(tables:), on_a_list)
   let not_judged =
-    set.union(withheld_dominion, withheld_exile)
-    |> set.intersection(on_a_list)
+    on_a_list
     |> set.filter(fn(item) {
       quest_start_item.conditions(tables:, item: Item2Id(item)) != []
     })
@@ -163,7 +163,7 @@ fn withheld_line(
   <> withheld_count(held:, withheld: withheld_exile)
   <> "; items of a quest for either faction withheld from none: "
   <> int.to_string(set.size(either))
-  <> "; withheld items whose quest also needs the player's state, not judged: "
+  <> "; quest-start items whose quest also needs the player's state, not judged: "
   <> int.to_string(set.size(not_judged))
   <> "\n"
 }

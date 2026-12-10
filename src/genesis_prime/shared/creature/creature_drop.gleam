@@ -259,7 +259,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Loot drops",
-      missing: "quest items on a list: a quest item that a collect objective names (Item2Family 24) drops only to a player whose open objective still needs it; an item that starts a quest (an activation) is withheld from a player whose faction the quest refuses (CanAcceptQuest's faction check), but the other conditions of CanAcceptQuest (level, prerequisite quests and prerequisiteId, exclusions, repeat period) are not judged, so such an item still drops to a player who fails them; the items of that family that a quest's gate needs (a preq_item), and those with no client tie, still drop to any player, and a quest item stack is the loot_stack_count of an ordinary drop, not capped at the shortage",
+      missing: "quest items on a list: a quest item that a collect objective names (Item2Family 24) drops only to a player whose open objective still needs it; an item that starts a quest (an activation) is withheld from a player whose faction the quest refuses (CanAcceptQuest's faction check), but the other conditions of CanAcceptQuest (level, prerequisite quests and prerequisiteId, exclusions, repeat period) are not judged, so such an item still drops to a player who fails them; the items of that family that a quest's gate needs (a preq_item), and those with no client tie, still drop to any player, and a quest item stack is the loot_stack_count of an ordinary drop, not capped at the shortage; a quest's turn-in reward is not filtered, so quest 3524 (for either faction) gives item 6484, a reward row the client shows in its reward pane, which starts the Exile-only quest 3522, to a Dominion player who cannot use it",
     ),
     gap.Entry(
       area: "Loot drops",

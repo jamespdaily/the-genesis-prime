@@ -12,7 +12,8 @@
 ////   enums are 0 for 58 items, 1 for 62, 2 for 49 and none above. Of the 120 items of a locked
 ////   quest, the quests of 97 need a level above 1, of 5 a prerequisite quest, of 9 a
 ////   prerequisiteId, of 14 an exclusion and of 9 a repeat period, and 31 carry one of the last
-////   four; those depend on the player's state, so they are counted as not judged.
+////   four; those depend on the player's state, so they are counted as not judged. So are the
+////   items of a quest for either faction: 13 of the 49 carry one of those four.
 //// - The fixture holds all 120 locked items and one enum 2 item (4861), the rows the real
 ////   tables hold for them; the real-table test holds the other 48.
 
@@ -106,6 +107,8 @@ pub fn a_quest_start_item_is_allowed_by_the_clients_faction_rule_test() -> Nil {
       #(1, 168, False),
       #(0, 0, False),
       #(1, 0, False),
+      #(2, 168, False),
+      #(2, 0, False),
     ],
     fn(case_) {
       let #(enum, faction, allowed) = case_
@@ -147,6 +150,12 @@ pub fn a_quest_start_item_is_allowed_by_the_clients_faction_rule_test() -> Nil {
       item: Item2Id(either_item),
     )
     as "an item of a quest for either faction is allowed to both"
+  assert !quest_start_item.allows(
+    tables:,
+    faction: 168,
+    item: Item2Id(either_item),
+  )
+    as "and withheld from a faction that is neither 166 nor 167, as the client's check does"
 }
 
 pub fn a_fixture_load_with_the_quest_row_of_an_activation_item_removed_fails_test() -> Nil {
@@ -193,8 +202,8 @@ pub fn the_withheld_set_equals_the_items_whose_quest_is_locked_to_one_faction_te
     == dominion_only
     as "an Exile player is not given the Dominion quests' items"
   assert quest_start_item.withheld_from(tables:, faction: 168)
-    == set.union(exile_only, dominion_only)
-    as "a player of another faction is given neither"
+    == set.union(set.union(exile_only, dominion_only), of_enum(2))
+    as "a player of another faction is given none, those for either faction included, as the client's check refuses"
 }
 
 /// What a sweep over the activation items found.
@@ -210,8 +219,8 @@ type Sweep {
 }
 
 /// Each activation item of the tables for each faction: the server's answer against the
-/// client's rule read from the quest's enum, and the locked items whose quest also carries a
-/// condition of the player's state.
+/// client's rule read from the quest's enum, and the items, locked or for either faction, whose
+/// quest also carries a condition of the player's state.
 fn sweep(tables tables: table_store.Tables) -> Sweep {
   let held = starts(tables:)
   let disagreements =
@@ -243,7 +252,7 @@ fn sweep(tables tables: table_store.Tables) -> Sweep {
     list.count(held, fn(start) { wanted(start.quest.quest_player_faction_enum) })
   }
   let not_judged =
-    list.filter_map(list.filter(held, locked), fn(start) {
+    list.filter_map(held, fn(start) {
       case quest_start_item.conditions(tables:, item: Item2Id(start.item)) {
         [] -> Error(Nil)
         conditions -> Ok(#(start.item, conditions))
@@ -295,7 +304,7 @@ fn state_conditions(quest quest: Quest2) -> List(Condition) {
   ])
 }
 
-/// The locked items of the sweep whose quest carries any condition but the level.
+/// The items of the sweep whose quest carries any condition but the level.
 fn beyond_level(sweep sweep: Sweep) -> List(Int) {
   list.filter_map(sweep.not_judged, fn(found) {
     case list.any(found.1, fn(condition) { condition != Level }) {
@@ -319,18 +328,21 @@ pub fn every_locked_quest_start_item_is_withheld_from_the_other_faction_only_tes
   assert #(found.activations, found.locked, found.either, found.above_two)
     == #(121, 120, 1, 0)
     as "the fixture holds the 120 locked items and one for either faction"
-  // The items that need the player's state too are counted, never dropped from the count:
-  // each condition's count and the items with any but the level.
-  assert carrying(sweep: found, condition: Level) == 97
+  // The items that need the player's state too are counted, never dropped from the count, the
+  // locked ones and the one for either faction alike: each condition's count and the items with
+  // any but the level. Quest 2417, of the one for either faction, needs level 9 only.
+  assert carrying(sweep: found, condition: Level) == 98
   assert carrying(sweep: found, condition: PrerequisiteQuests) == 5
   assert carrying(sweep: found, condition: PrerequisiteId) == 9
   assert carrying(sweep: found, condition: Exclusions) == 14
   assert carrying(sweep: found, condition: Periodic) == 9
   assert list.length(beyond_level(sweep: found)) == 31
-    as "31 of the 120 carry a condition besides the faction and the level"
+    as "31 of the 121 carry a condition besides the faction and the level"
+  assert list.contains(found.not_judged, #(either_item, [Level]))
+    as "the item for either faction is counted, with its level"
   assert list.sort(list.map(found.not_judged, fn(item) { item.0 }), int.compare)
     == list.sort(
-      list.filter_map(list.filter(starts(tables:), locked), fn(start) {
+      list.filter_map(starts(tables:), fn(start) {
         case state_conditions(quest: start.quest) {
           [] -> Error(Nil)
           _ -> Ok(start.item)
@@ -338,7 +350,7 @@ pub fn every_locked_quest_start_item_is_withheld_from_the_other_faction_only_tes
       }),
       int.compare,
     )
-    as "the not-judged list is the items whose quest columns name a condition of state"
+    as "the not-judged list is the items, locked or for either faction, whose quest columns name a condition of state"
 }
 
 pub fn every_quest_start_item_in_the_real_tables_agrees_with_the_clients_faction_rule_test() -> Nil {
@@ -351,6 +363,6 @@ pub fn every_quest_start_item_in_the_real_tables_agrees_with_the_clients_faction
   assert #(found.activations, found.locked, found.either, found.above_two)
     == #(169, 120, 49, 0)
     as "the client's tables hold 169 activation items: 58 Exile, 62 Dominion, 49 for either"
-  assert list.length(beyond_level(sweep: found)) == 31
-    as "31 of the 120 locked items carry a condition besides the faction and the level"
+  assert list.length(beyond_level(sweep: found)) == 44
+    as "44 of the 169 items carry a condition besides the faction and the level: 31 of the 120 locked and 13 of the 49 for either faction"
 }
