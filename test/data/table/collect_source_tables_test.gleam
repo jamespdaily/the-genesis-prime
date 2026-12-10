@@ -25,6 +25,7 @@ import envoy
 import genesis_prime/character/quest/collect_source
 import genesis_prime/data/gap
 import genesis_prime/data/kind/objective_kind
+import genesis_prime/data/table/communicator_messages
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/item2
 import genesis_prime/data/table/loader/store as table_store
@@ -225,8 +226,8 @@ pub fn the_coverage_measure_lists_what_the_placement_does_for_each_linked_collec
 }
 
 /// The quests a player can start: a creature of the client's tables gives one (Creature2
-/// questIdGiven00 to 24), an item starts one (Item2 `quest2IdActivation`), or a tutorial row
-/// lists one.
+/// questIdGiven00 to 24), an item starts one (Item2 `quest2IdActivation`), a communicator
+/// message delivers one (CommunicatorMessages `questIdDelivered`), or a tutorial row lists one.
 fn startable_quests(
   tables tables: table_store.Tables,
   database database: String,
@@ -239,8 +240,11 @@ fn startable_quests(
     |> list.flat_map(creature_quest.given_quest_ids)
   let started =
     item2.all(tables) |> list.map(fn(row) { row.quest2_id_activation })
+  let called =
+    communicator_messages.all(tables)
+    |> list.map(fn(row) { row.quest_id_delivered })
   let listed = list.map(tutorial, fn(row) { row.quest_id })
-  list.flatten([given, started, listed])
+  list.flatten([given, started, called, listed])
   |> list.filter(fn(quest_id) { quest_id != 0 })
   |> set.from_list
 }

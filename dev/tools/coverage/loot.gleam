@@ -31,8 +31,8 @@
 //// and `PGDATABASE`); when they cannot be read the row says so.
 
 import genesis_prime/character/quest/collect_source
-import genesis_prime/character/quest/quest_reward_kind
 import genesis_prime/character/quest/quest_start_item
+import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/creature2_difficulty
 import genesis_prime/data/table/id.{type Item2Id, Creature2Id, Item2Id}
@@ -195,11 +195,8 @@ fn deprecated_line(
 ) -> String {
   let deprecated = fn(item) { item_property.is_deprecated(tables:, item:) }
   let rewards =
-    list.count(quest2_reward.all(tables), fn(row) {
-      case quest_reward_kind.given_item(quest_reward_kind.of_row(row)) {
-        Ok(item) -> deprecated(item)
-        Error(Nil) -> False
-      }
+    list.count(quest2_reward.all(tables), fn(reward) {
+      quest_turn_in.is_deprecated_item(tables:, reward:)
     })
   "Deprecated items left out: drop lists: "
   <> withheld_count(held:, leaves_out: deprecated)

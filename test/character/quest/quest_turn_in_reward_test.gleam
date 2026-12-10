@@ -16,7 +16,6 @@
 ////   added here, each a copy of Quest2Reward 2471 with the cells named.
 
 import character/quest/quest_turn_in_support as support
-import genesis_prime/character/quest/quest_reward_kind
 import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/character/vendor/vendor_trade.{Log}
 import genesis_prime/data/table/id.{Item2Id}
@@ -25,7 +24,6 @@ import genesis_prime/data/table/quest2
 import genesis_prime/data/table/quest2_reward
 import genesis_prime/platform/step/step.{LogWarning}
 import genesis_prime/platform/store/store.{HeldTradeskill, NewStack, Placed}
-import genesis_prime/shared/item/item_property
 import gleam/list
 import gleam/option
 import gleam/set
@@ -459,11 +457,8 @@ pub fn reward_rows_hold_no_stand_in_test() -> Nil {
   use <- unitest.tags(["real_tables"])
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
-  let deprecated_row = fn(row: quest2_reward.Quest2Reward) {
-    case quest_reward_kind.given_item(quest_reward_kind.of_row(row)) {
-      Ok(item) -> item_property.is_deprecated(tables:, item:)
-      Error(Nil) -> False
-    }
+  let deprecated_row = fn(reward) {
+    quest_turn_in.is_deprecated_item(tables:, reward:)
   }
   let deprecated_rows = list.filter(quest2_reward.all(tables), deprecated_row)
   assert list.length(deprecated_rows) == 26
@@ -514,10 +509,9 @@ pub fn choice_stand_in_not_offered_test() -> Nil {
     as "the other choice is offered and taken"
   assert placed_ids(turn_in:) == [plain] as "choosing 179 places 179 alone"
   use named <- taken_choosing(rewards:, chosen: option.Some(0))
-  let assert quest_turn_in.Asks(turn_in: named_turn_in, ..) = named
-    as "a client that names the deprecated choice, which its window still lists, completes the turn-in"
-  assert placed_ids(turn_in: named_turn_in) == []
-    as "the deprecated choice gives nothing, and no other choice is given in its place"
+  let assert quest_turn_in.Refused(..) = named
+    as "a client that names the deprecated choice while another is left is refused, as for any id not offered"
+  Nil
 }
 
 pub fn all_stand_in_choices_offer_none_test() -> Nil {

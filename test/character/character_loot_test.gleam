@@ -843,7 +843,7 @@ pub fn the_faction_is_judged_at_entropy_time_from_the_loaded_character_test() ->
   assert kill_then(167, 167) == Ok(head)
 }
 
-/// A deprecated item item (Item2 flags 0x4000) of the fixture.
+/// A deprecated item (Item2 flags 0x4000) of the fixture.
 const stand_in = 12_078
 
 pub fn stand_in_never_drawn_test() -> Nil {

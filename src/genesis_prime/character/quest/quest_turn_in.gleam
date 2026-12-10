@@ -104,7 +104,8 @@
 //// | the server's completion of a quest not Achieved, or one a creature receives or the communicator turns in | a logged refusal |
 //// | the server's completion of a quest with a reward choice | the fixed rewards only, the quest Completed |
 //// | a reward item row names a deprecated item (`item_property.is_deprecated`) | the row is left out, the other rewards arrive and the quest completes; the coverage line counts the rows |
-//// | a choice id names a deprecated item row of the quest | the turn-in completes with the fixed rewards and nothing for the choice |
+//// | a choice id names a deprecated item row of the quest, and no other choice row is left | the turn-in completes with the fixed rewards and nothing for the choice |
+//// | a choice id names a deprecated item row of the quest, and another choice row is left | a logged refusal, as for any id not offered |
 //// | the server's completion with no room for a reward item | 0x106 code 27, the quest stays Achieved |
 
 import genesis_prime/character/account_currency.{type AccountCurrencies}
@@ -604,25 +605,29 @@ fn rewarded(
   let #(choices, fixed) = list.partition(rows, is_choice)
   use chosen <- result.try(case choosing {
     FixedRewardsOnly -> Ok(None)
-    Chosen(reward_id:) ->
-      case
-        list.any(choices, fn(reward) {
-          reward.id == reward_id && is_deprecated_item(tables:, reward:)
+    Chosen(reward_id:) -> {
+      let kept =
+        list.filter(choices, fn(reward) {
+          !is_deprecated_item(tables:, reward:)
         })
+      // The client's window lists the deprecated rows too, so when no other row is left a row
+      // of the quest is answered with no item; while one is left, a deprecated row is no choice.
+      case
+        kept == [] && list.any(choices, fn(reward) { reward.id == reward_id })
       {
-        // The client's window still lists the row, so its id is answered, with no item.
         True -> Ok(None)
         False ->
           chosen_reward(
             turning:,
             reward_id:,
-            choices:,
+            choices: kept,
             asker:,
             progress:,
             item_proficiencies:,
             tables:,
           )
       }
+    }
   })
   use <- bool.guard(
     when: list.any(fixed, fn(reward) {
@@ -992,7 +997,7 @@ fn is_credits(reward: Quest2Reward) -> Bool {
 }
 
 /// Whether a reward row is an item row whose item is deprecated, which no turn-in hands over.
-fn is_deprecated_item(
+pub fn is_deprecated_item(
   tables tables: table_store.Tables,
   reward reward: Quest2Reward,
 ) -> Bool {
