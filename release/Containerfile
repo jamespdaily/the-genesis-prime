@@ -19,7 +19,7 @@
 # password and the game address come in as environment variables when the
 # container starts.
 
-ARG ERLANG=docker.io/library/erlang:29.1.3-slim@sha256:548fb8fa9e0d627a1c58e398e949d68c46465f766ee5eac3ea406a861764f072
+ARG ERLANG=docker.io/library/erlang:29.2-slim@sha256:de31fab1ce58d55ab242276b97be0f116589e8ad3bb394556e436990670e6cb6
 
 FROM ${ERLANG} AS build
 RUN apt-get update && apt-get install -y --no-install-recommends \
