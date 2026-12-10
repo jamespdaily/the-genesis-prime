@@ -36,6 +36,9 @@
 ////      the price's currency (credits for a stocked item, the entry's currency for a buy
 ////      back): 20 Vendor_NotEnoughCash
 ////   7. the items do not fit the usable inventory (`inventory.size`): 27 Item_InventoryFull
+////   A deprecated item (`item_property.is_deprecated`) is refused before the cash check, as
+////   an item the stock does not hold (14) for a buy or a buy back: the load leaves it out of
+////   every stock, so only a changed table reaches this.
 ////   Cases 1 to 3 are a modified or stale client, answered and logged once for each reason
 ////   on the connection (a warning the first time, a debug line after): the picture can be
 ////   one news message stale, so the connection goes on.
@@ -489,6 +492,18 @@ fn asked(
   now_unix_ms now_unix_ms: Int,
   logged logged: Set(String),
 ) -> Result(Taken, Refusal) {
+  use <- bool.guard(
+    when: item_property.is_deprecated(tables:, item: item2_id),
+    return: Ok(not_placed(
+      kind:,
+      items_bought:,
+      item2_id:,
+      logged:,
+      code: unknown_item,
+      said: "deprecated item, not given: ",
+      lost: "it is a deprecated item",
+    )),
+  )
   let held = currency.held(currencies:, currency_type_id:)
   use <- bool.guard(
     when: cost > held,
@@ -521,7 +536,16 @@ fn asked(
       words: store.ItemWords(..words, expires_at_unix_ms:),
     )
   {
-    Error(Nil) -> Ok(full(kind:, items_bought:, item2_id:, logged:))
+    Error(Nil) ->
+      Ok(not_placed(
+        kind:,
+        items_bought:,
+        item2_id:,
+        logged:,
+        code: inventory_full,
+        said: "bag full: no room for ",
+        lost: "the bags have no room for it",
+      ))
     Ok(#(grow, make)) -> {
       Ok(Asks(
         purchase: Purchase(
@@ -585,22 +609,25 @@ fn refused(code code: Int, logged logged: Set(String)) -> Taken {
   Refused(effects: [Refuse(code:)], logged:)
 }
 
-/// The refusal of items the inventory has no place for: the client's code for a buy, and for
-/// items a command gives one system line, as no 0x106 is a chat command's answer.
-fn full(
+/// The refusal of items that are not placed: the client's `code` for a buy, and for items a
+/// command gives one system line, `said` before the items, as no 0x106 is a chat command's
+/// answer; a drop is logged as lost, with `lost` as its reason.
+fn not_placed(
   kind kind: Kind,
   items_bought items_bought: Int,
   item2_id item2_id: Item2Id,
   logged logged: Set(String),
+  code code: Int,
+  said said: String,
+  lost lost: String,
 ) -> Taken {
   case kind {
-    Bought | BoughtBack(..) -> refused(code: inventory_full, logged:)
+    Bought | BoughtBack(..) -> refused(code:, logged:)
     Given ->
       Refused(
         effects: [
           Send(chat.system_line_frame(
-            text: "bag full: no room for "
-            <> quantity_text(items_bought:, item2_id:),
+            text: said <> quantity_text(items_bought:, item2_id:),
           )),
         ],
         logged:,
@@ -612,7 +639,8 @@ fn full(
             level: LogInfo,
             text: "the drop of "
               <> quantity_text(items_bought:, item2_id:)
-              <> " was lost: the bags have no room for it",
+              <> " was lost: "
+              <> lost,
           ),
         ],
         logged:,

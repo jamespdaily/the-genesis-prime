@@ -225,11 +225,11 @@ const talk_to = 37
 const vendor_kind = 0x31
 
 /// The kind of a request to open a tradeskill trainer's window (`0x1403a71f0`).
-const trainer_kind = 43
+pub const trainer_kind = 43
 
 /// The lowest level at which the client marks a unit with the trainer kind
 /// (`0x140479560.trainer_kinds`).
-const trainer_level = 10
+pub const trainer_level = 10
 
 /// The kind, with unit 0, that ends an interaction (`opcode.0x7ea`).
 const end = 0x65

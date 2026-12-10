@@ -20,15 +20,19 @@ import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/character/vendor/vendor_trade.{Log}
 import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/quest2
+import genesis_prime/data/table/quest2_reward
 import genesis_prime/platform/step/step.{LogWarning}
 import genesis_prime/platform/store/store.{HeldTradeskill, NewStack, Placed}
 import gleam/list
 import gleam/option
 import gleam/set
 import gleam/string
+import support/client_tables
 import support/fixture_tables
 import support/planted_table.{Integer}
 import tools/owned_test
+import unitest
 
 const quest_id = 10_520
 
@@ -412,4 +416,119 @@ pub fn each_reward_kind_the_turn_in_leaves_out_is_worded_without_an_issue_and_ke
   assert effects == [Log(level: LogWarning, text: said("a contract reward"))]
     as "Quest2 flag 0x80000 is a contract, whose reward is left out"
   assert set.to_list(logged) == ["contract reward"]
+}
+
+/// Item2 12078 holds flags 0x4000, a deprecated item; Item2 179 is an ordinary item the other
+/// tests place.
+const deprecated = 12_078
+
+const plain = 179
+
+/// The turn-in of the rewards with the choice row at `chosen` (its index in the list) named by
+/// the message, or reward id 0 for none: the taken result.
+fn taken_choosing(
+  rewards rewards: List(Reward),
+  chosen chosen: option.Option(Int),
+  body body: fn(quest_turn_in.Taken) -> a,
+) -> a {
+  use tables <- with_rewards(rewards)
+  let scene = case chosen {
+    option.Some(index) ->
+      support.Scene(
+        ..support.scene(quest_id:),
+        reward_id: first_added_id + index,
+      )
+    option.None -> support.scene(quest_id:)
+  }
+  body(support.taken(scene:, tables:))
+}
+
+/// The item2 ids a turn-in places, in order.
+fn placed_ids(turn_in turn_in: quest_turn_in.TurnIn) -> List(Int) {
+  list.map(turn_in.placed, fn(placed) {
+    let Placed(Item2Id(item2_id), ..) = placed
+    item2_id
+  })
+}
+
+pub fn reward_rows_hold_no_stand_in_test() -> Nil {
+  // deadline: the client's whole tables are read once
+  use <- owned_test.run(300_000)
+  use <- unitest.tags(["real_tables"])
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.shared()
+  let deprecated_row = fn(reward) {
+    quest_turn_in.is_deprecated_item(tables:, reward:)
+  }
+  let deprecated_rows = list.filter(quest2_reward.all(tables), deprecated_row)
+  assert list.length(deprecated_rows) == 26
+    as "the client's Quest2Reward holds 26 item rows of a deprecated item (measured 2026-12-10), so the sweep has rows to refuse"
+  let with_deprecated_choice =
+    list.filter(quest2.all(tables), fn(quest) {
+      list.any(
+        quest_turn_in.choices_of(tables:, quest_id: quest.id),
+        deprecated_row,
+      )
+    })
+  assert list.map(with_deprecated_choice, fn(quest) { quest.id })
+    == [3696, 3697, 8117]
+    as "the client's quests with a deprecated item among their choices (measured 2026-12-10)"
+  assert list.all(with_deprecated_choice, fn(quest) {
+    list.all(
+      quest_turn_in.choices_of(tables:, quest_id: quest.id),
+      deprecated_row,
+    )
+  })
+    as "each holds only deprecated choices, so the window the client shows names no real item the turn-in could give instead"
+}
+
+pub fn fixed_stand_in_reward_dropped_test() -> Nil {
+  use <- owned_test.run(10_000)
+  use taken <- taken_choosing(
+    rewards: [
+      Reward(type_number: 1, object_id: deprecated, amount: 1, flags: 0),
+      Reward(type_number: 1, object_id: plain, amount: 1, flags: 0),
+    ],
+    chosen: option.None,
+  )
+  let assert quest_turn_in.Asks(turn_in:, effects:, ..) = taken
+    as "the turn-in completes: a deprecated item among the fixed rows does not refuse it"
+  assert placed_ids(turn_in:) == [plain]
+    as "the fixed deprecated item 12078 is dropped and the other reward 179 still arrives"
+  assert effects == [] as "nothing the player sees is left out"
+}
+
+pub fn choice_stand_in_not_offered_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let rewards = [
+    Reward(type_number: 1, object_id: deprecated, amount: 1, flags: 1),
+    Reward(type_number: 1, object_id: plain, amount: 1, flags: 1),
+  ]
+  use taken <- taken_choosing(rewards:, chosen: option.Some(1))
+  let assert quest_turn_in.Asks(turn_in:, ..) = taken
+    as "the other choice is offered and taken"
+  assert placed_ids(turn_in:) == [plain] as "choosing 179 places 179 alone"
+  use named <- taken_choosing(rewards:, chosen: option.Some(0))
+  let assert quest_turn_in.Refused(..) = named
+    as "a client that names the deprecated choice while another is left is refused, as for any id not offered"
+  Nil
+}
+
+pub fn all_stand_in_choices_offer_none_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let rewards = [
+    Reward(type_number: 1, object_id: plain, amount: 1, flags: 0),
+    Reward(type_number: 1, object_id: deprecated, amount: 1, flags: 1),
+    Reward(type_number: 1, object_id: deprecated, amount: 2, flags: 1),
+  ]
+  let completes = fn(chosen) {
+    use taken <- taken_choosing(rewards:, chosen:)
+    let assert quest_turn_in.Asks(turn_in:, ..) = taken
+      as "the turn-in completes with the fixed rows only"
+    placed_ids(turn_in:)
+  }
+  assert completes(option.Some(1)) == [plain]
+    as "a client that names one of the deprecated choices gets the fixed rows and nothing for the choice"
+  assert completes(option.Some(2)) == [plain]
+    as "likewise the second deprecated choice"
 }

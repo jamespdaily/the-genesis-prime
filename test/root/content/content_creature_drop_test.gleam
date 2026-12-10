@@ -14,13 +14,30 @@
 ////   named by objective 10224; 4861 (a quest start item) and 18062 (named by no row) are of the
 ////   family and named by no type 4 objective, so they drop for any player; 14838 and 12078 are
 ////   of other families. The row counts each class's distinct items and the lists that hold one.
+//// - A list's item that is deprecated (`item_property.is_deprecated`) is left out of the load: 12078
+////   and 29213 are of the committed fixture; 7343, 27601, 27602 and 27663 are of the client's real
+////   tables (the play report of 2026-12-09: the Warped Iron Breastplate is 7343). A list left
+////   with none is no list and is counted, which the refusal "the list has no row" (a list with
+////   no item row at all) is not.
+//// - Issue 2102: a drop never gives an item that starts a quest of the other faction
+////   (`quest_start_item`; the client's `CanAcceptQuest` 0x140552550, faction check 0x1405529c0:
+////   Quest2 `questPlayerFactionEnum` 0 for Exiles only, 1 for Dominion only, 2 for both). The
+////   fixture's rows: Item2 6954, 5607 and 13042 start quests of enum 0; 6359 and 6643 of enum 1;
+////   4861 of enum 2. The quests of 13042 (level above 1, a repeat period and a prerequisiteId)
+////   and 6643 (an exclusion) also need the player's state, which the drop does not judge; the
+////   quests of the other four need none.
 
 import genesis_prime/data/content/refusal.{Refusal, RowId}
+import genesis_prime/data/gap
+import genesis_prime/data/table/id.{Item2Id}
+import genesis_prime/data/table/loader/store
 import genesis_prime/root/content/content
 import genesis_prime/root/content/creature_drop as content_creature_drop
 import genesis_prime/shared/creature/creature_drop.{Drop, DropList}
+import genesis_prime/shared/item/item_property
 import gleam/list
 import gleam/string
+import support/client_tables
 import support/content_support
 import support/database_support
 import support/fixture_tables
@@ -54,7 +71,7 @@ insert into creature_drop (list_id, kills, source, item2_id, drops) values ("
       <> content_support.list_of(creature: 28_739)
       <> ", 20, 'server_choice', 14838, 3), ("
       <> content_support.list_of(creature: 28_739)
-      <> ", 20, 'server_choice', 12078, 5);",
+      <> ", 20, 'server_choice', 20791, 5);",
   )
   let #(loaded, key) = content_support.load(database:)
   assert loaded == Ok(Nil) as "a database with a good list loads"
@@ -65,7 +82,7 @@ insert into creature_drop (list_id, kills, source, item2_id, drops) values ("
     == Ok(DropList(
       creature_id: 28_739,
       observed_kills: 20,
-      drops: [Drop(12_078, 5), Drop(14_838, 3)],
+      drops: [Drop(14_838, 3), Drop(20_791, 5)],
       total_weight: 8,
       rank_guess: False,
     ))
@@ -78,7 +95,7 @@ insert into creature_drop (list_id, kills, source, item2_id, drops) values ("
 insert into creature_drop_list (creature_id, kills, page_url, captured, source, import_id, rank_guess) values (28739, 20, 'u', '20170902095552', 'retail_record', 1, true);
 insert into creature_drop (list_id, kills, source, item2_id, drops) values ("
       <> content_support.list_of(creature: 28_739)
-      <> ", 20, 'retail_record', 12078, 5);",
+      <> ", 20, 'retail_record', 14838, 5);",
   )
   let #(guess_loaded, guess_key) = content_support.load(database: guessed)
   assert guess_loaded == Ok(Nil) as "a database with a guessed list loads"
@@ -209,20 +226,7 @@ join (values
   )
     as "16136 is on two lists, and 4861 and 18062 are one list each: a retired list counts nowhere, and a vendor item counts in neither class"
   // A database with no list with a quest item counts none.
-  let plain = database_support.new_database(on: database_support.shared())
-  without_the_xenobreeder(database: plain)
-  content_support.change(
-    database: plain,
-    sql: "insert into creature_drop_list (creature_id, kills, page_url, captured, source) values (28739, 10, 'u', '20170902095552', 'server_choice');
-insert into creature_drop (list_id, kills, source, item2_id, drops) values ("
-      <> content_support.list_of(creature: 28_739)
-      <> ", 10, 'server_choice', 14838, 3);",
-  )
-  let assert Ok(none) =
-    loot.row(
-      db: content_support.connect(database: plain),
-      tables: fixture_tables.shared(),
-    )
+  let none = plain_row()
   assert string.contains(
     none,
     "Quest items on drop lists: gated items 0 (on 0 lists), ungated items 0 (on 0 lists)",
@@ -233,11 +237,7 @@ insert into creature_drop (list_id, kills, source, item2_id, drops) values ("
 pub fn the_gap_line_says_what_is_true_test() -> Nil {
   use <- owned_test.run(5000)
   use <- unitest.tag("gaps")
-  let about_quest_items =
-    list.filter(creature_drop.gaps(), fn(entry) {
-      string.contains(entry.missing, "quest items")
-    })
-  let assert [entry] = about_quest_items as "one gap line is about quest items"
+  let entry = quest_item_gap()
   assert entry.area == "Loot drops"
   // What is still missing, each named: a start or gate item and an item with no client tie roll
   // for any player (Jim's decision of 2026-12-03), and a quest item's stack is not capped at
@@ -294,4 +294,222 @@ pub fn the_coverage_measure_lists_the_loot_gaps_test() -> Nil {
   let assert [full] = about("full bag")
   assert string.contains(full, "lost")
     as "a drop that finds no room, or is not saved, is lost: no mail, no ground drop"
+}
+
+pub fn the_coverage_run_counts_the_withheld_quest_items_per_faction_test() -> Nil {
+  use <- owned_test.run(120_000)
+  let measured = database_support.new_database(on: database_support.shared())
+  without_the_xenobreeder(database: measured)
+  // Four lists. 28739 holds a vendor item, two Exile items (6954, 5607) and a Dominion item
+  // (6359); 10125 holds an Exile item (6954 again), one that needs more than the faction
+  // (13042) and a start item for either faction (4861); 11705 holds Dominion items only (6359
+  // again and 6643, which needs more than the faction). 12737's list is retired and counts
+  // nowhere.
+  content_support.change(
+    database: measured,
+    sql: "insert into retail_drop_import (input_sha256, lists_added, lists_retired, lists_kept) values (repeat('a', 64), 0, 0, 0);
+insert into creature_drop_list (creature_id, kills, page_url, captured, source) values (28739, 10, 'u', '20170902095552', 'server_choice'), (10125, 10, 'u', '20170902095552', 'server_choice'), (11705, 10, 'u', '20170902095552', 'server_choice');
+insert into creature_drop_list (creature_id, kills, page_url, captured, source, import_id, retired_by_import) values (12737, 10, 'u', '20170902095552', 'retail_record', 1, 1);
+insert into creature_drop (list_id, kills, source, item2_id, drops)
+select list.id, 10, item.source, item.item2_id, item.drops
+from creature_drop_list as list
+join (values
+  (28739, 'server_choice', 14838, 3), (28739, 'server_choice', 6954, 2), (28739, 'server_choice', 5607, 1), (28739, 'server_choice', 6359, 1),
+  (10125, 'server_choice', 6954, 2), (10125, 'server_choice', 13042, 1), (10125, 'server_choice', 4861, 1),
+  (11705, 'server_choice', 6359, 3), (11705, 'server_choice', 6643, 1),
+  (12737, 'retail_record', 6954, 1), (12737, 'retail_record', 6359, 1)
+) as item (creature_id, source, item2_id, drops) on item.creature_id = list.creature_id;",
+  )
+  let assert Ok(text) =
+    loot.row(
+      db: content_support.connect(database: measured),
+      tables: fixture_tables.shared(),
+    )
+    as "the row is measured"
+  // A Dominion player is not given 6954 (on 28739 and 10125), 5607 (28739) and 13042 (10125):
+  // 4 list items of 3 items on 2 lists, and no list is left empty. An Exile player is not
+  // given 6359 (28739 and 11705) and 6643 (11705): 3 list items of 2 items on 2 lists, and
+  // 11705 is left empty. 4861 is withheld from no one. 13042 and 6643 need more than the
+  // faction, and 4861's quest needs level 9: three items not judged, the locked and the one for
+  // either faction alike.
+  assert string.contains(
+    text,
+    "Quest-start items withheld by faction: Dominion players: list items 4, items 3 (on 2 lists), lists left empty 0; Exile players: list items 3, items 2 (on 2 lists), lists left empty 1; items of a quest for either faction withheld from none: 1; quest-start items whose quest also needs the player's state, not judged: 3\n",
+  )
+    as "the line counts each faction's withheld items, the lists they empty and the quest-start items not judged, whichever faction their quest is for; a retired list counts nowhere"
+  // A database with no quest-start item on a list withholds none.
+  let none = plain_row()
+  assert string.contains(
+    none,
+    "Quest-start items withheld by faction: Dominion players: list items 0, items 0 (on 0 lists), lists left empty 0; Exile players: list items 0, items 0 (on 0 lists), lists left empty 0; items of a quest for either faction withheld from none: 0; quest-start items whose quest also needs the player's state, not judged: 0\n",
+  )
+    as "no quest-start item on any list is counted as none"
+}
+
+pub fn the_quest_item_gap_line_states_the_narrowed_gap_test() -> Nil {
+  use <- owned_test.run(5000)
+  use <- unitest.tag("gaps")
+  let entry = quest_item_gap()
+  // The faction of a quest-start item is judged; the rest of what the client's CanAcceptQuest
+  // reads about the player is not.
+  list.each(
+    [
+      "faction",
+      "CanAcceptQuest",
+      "level",
+      "prerequisite",
+      "exclusion",
+      "repeat",
+      "not judged",
+    ],
+    fn(words) {
+      assert string.contains(entry.missing, words)
+        as { "the gap line names: " <> words }
+    },
+  )
+  assert !string.contains(
+    entry.missing,
+    "an activation), and those with no client tie, still drop to any player",
+  )
+    as "the old line said an activation item drops to any player, which the faction no longer allows"
+}
+
+/// The row measured over a database whose one list holds an item that is no quest item.
+fn plain_row() -> String {
+  let plain = database_support.new_database(on: database_support.shared())
+  without_the_xenobreeder(database: plain)
+  content_support.change(
+    database: plain,
+    sql: "insert into creature_drop_list (creature_id, kills, page_url, captured, source) values (28739, 10, 'u', '20170902095552', 'server_choice');
+insert into creature_drop (list_id, kills, source, item2_id, drops) values ("
+      <> content_support.list_of(creature: 28_739)
+      <> ", 10, 'server_choice', 14838, 3);",
+  )
+  let assert Ok(text) =
+    loot.row(
+      db: content_support.connect(database: plain),
+      tables: fixture_tables.shared(),
+    )
+    as "the row is measured"
+  text
+}
+
+/// The one gap entry about quest items.
+fn quest_item_gap() -> gap.Entry {
+  let assert [entry] =
+    list.filter(creature_drop.gaps(), fn(entry) {
+      string.contains(entry.missing, "quest items")
+    })
+    as "one gap line is about quest items"
+  entry
+}
+
+/// Every loaded list's items that are deprecated items over these tables.
+fn stand_ins_held(
+  key key: store.Key,
+  tables tables: store.Tables,
+) -> List(#(Int, Int)) {
+  let lists = content_creature_drop.lists(key:)
+  list.flat_map(creature_drop.creatures(lists:), fn(creature_id) {
+    let assert Ok(held) = creature_drop.get(lists:, creature_id:)
+    list.filter_map(held.drops, fn(drop) {
+      case item_property.is_deprecated(tables:, item: Item2Id(drop.item2_id)) {
+        True -> Ok(#(creature_id, drop.item2_id))
+        False -> Error(Nil)
+      }
+    })
+  })
+}
+
+pub fn loaded_drops_hold_no_stand_in_test() -> Nil {
+  use <- owned_test.run(300_000)
+  use <- unitest.tag("real_tables")
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.with_content_tables()
+  let database = database_support.new_database(on: database_support.shared())
+  without_the_xenobreeder(database:)
+  // A list of the deprecated items of the play report and one plain item, and a list of one deprecated item.
+  content_support.change(
+    database:,
+    sql: "insert into creature_drop_list (creature_id, kills, page_url, captured, source) values (28739, 20, 'u', '20170902095552', 'server_choice'), (10125, 20, 'u', '20170902095552', 'server_choice');
+insert into creature_drop (list_id, kills, source, item2_id, drops)
+select list.id, 20, 'server_choice', item.item2_id, item.drops
+from creature_drop_list as list
+join (values
+  (28739, 7343, 9), (28739, 27601, 8), (28739, 14838, 3), (28739, 27602, 7), (28739, 27663, 6),
+  (10125, 27663, 5)
+) as item (creature_id, item2_id, drops) on item.creature_id = list.creature_id;",
+  )
+  let #(loaded, key) = content_support.load_over(database:, tables:)
+  assert loaded == Ok(Nil)
+    as "a list of deprecated items loads: the rows are left out"
+  assert stand_ins_held(key:, tables:) == []
+    as "no loaded list holds an item whose Item2 flags have 0x4000"
+  let lists = content_creature_drop.lists(key:)
+  assert creature_drop.get(lists:, creature_id: 28_739)
+    == Ok(DropList(
+      creature_id: 28_739,
+      observed_kills: 20,
+      drops: [Drop(14_838, 3)],
+      total_weight: 3,
+      rank_guess: False,
+    ))
+    as "the plain item keeps its recorded weight and the four deprecated items are out"
+  assert creature_drop.get(lists:, creature_id: 10_125) == Error(Nil)
+    as "a list of one deprecated item is no list"
+}
+
+/// Three lists over the fixture: 28739 holds the deprecated 12078 beside a plain item, 10125 holds
+/// that item alone and 11705 holds two deprecated items (12078 and 29213).
+fn lists_with_deprecated_items(database database: String) -> Nil {
+  without_the_xenobreeder(database:)
+  content_support.change(
+    database:,
+    sql: "insert into creature_drop_list (creature_id, kills, page_url, captured, source) values (28739, 20, 'u', '20170902095552', 'server_choice'), (10125, 20, 'u', '20170902095552', 'server_choice'), (11705, 20, 'u', '20170902095552', 'server_choice');
+insert into creature_drop (list_id, kills, source, item2_id, drops)
+select list.id, 20, 'server_choice', item.item2_id, item.drops
+from creature_drop_list as list
+join (values
+  (28739, 12078, 5), (28739, 14838, 3), (10125, 12078, 2), (11705, 12078, 1), (11705, 29213, 1)
+) as item (creature_id, item2_id, drops) on item.creature_id = list.creature_id;",
+  )
+}
+
+pub fn empty_after_skip_counted_test() -> Nil {
+  use <- owned_test.run(120_000)
+  let database = database_support.new_database(on: database_support.shared())
+  lists_with_deprecated_items(database:)
+  let #(loaded, key) = content_support.load(database:)
+  assert loaded == Ok(Nil)
+    as "a list left empty by the skip is not the refusal of a list with no row"
+  let lists = content_creature_drop.lists(key:)
+  assert creature_drop.get(lists:, creature_id: 10_125) == Error(Nil)
+    && creature_drop.get(lists:, creature_id: 11_705) == Error(Nil)
+    as "a list of deprecated items only is no list"
+  assert creature_drop.get(lists:, creature_id: 28_739) != Error(Nil)
+    as "a list with a plain item stays"
+}
+
+pub fn loot_line_counts_skipped_test() -> Nil {
+  use <- owned_test.run(120_000)
+  use <- unitest.tag("gaps")
+  let measured = database_support.new_database(on: database_support.shared())
+  lists_with_deprecated_items(database: measured)
+  // A seller of its own whose only item is the deprecated 12078.
+  content_support.change(
+    database: measured,
+    sql: "insert into vendor (creature_id, source) values (10125, 'server_choice');
+insert into vendor_item (creature_id, position, item_id, source) values (10125, 1, 12078, 'server_choice')",
+  )
+  let assert Ok(text) =
+    loot.row(
+      db: content_support.connect(database: measured),
+      tables: fixture_tables.shared(),
+    )
+    as "the row is measured"
+  assert string.contains(
+    text,
+    "Deprecated items left out: drop lists: list items 4, items 2 (on 3 lists), lists left empty 2; vendor stock: list items 4, items 1 (on 4 lists), lists left empty 1; quest reward item rows: 0",
+  )
+    as "four list rows name a deprecated item, of two items, and two lists are left with none; the vendors count the same way (the 3 stock rows the migrations seed with 12078, and the seller of 12078 alone, left with no stock), and the fixture has no reward row of one"
 }

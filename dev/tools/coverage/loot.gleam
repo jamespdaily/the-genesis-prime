@@ -14,6 +14,16 @@
 ////   objective needs: `collect_source.quest_item`) and ungated (family 24 with no such link, so
 ////   a start or gate item or one no row ties, which still drops to any player). An item counts
 ////   once however many lists hold it, and each class says on how many lists it is.
+//// - **The withheld quest-start items** are counted per faction (`quest_start_item.withheld_from`):
+////   the list items, the distinct items and their lists, and the lists a faction would find
+////   empty; with the items of a quest for either faction and every quest-start item on a list,
+////   locked or for either faction, whose quest also needs the player's state, which a drop does
+////   not judge.
+//// - **The deprecated items left out** (`item_property.is_deprecated`) are counted where the load or
+////   the turn-in skips them: on the drop lists the list items, the distinct items and their
+////   lists, and the lists left with no row; in the vendors' stock the same, each vendor's stock
+////   counting as a list, so a vendor left with an empty window is counted; and the quest
+////   reward item rows. Each says its unit.
 //// - **No reason is given per creature:** why a creature has no list is the import run's
 ////   `--list` report.
 ////
@@ -21,18 +31,25 @@
 //// and `PGDATABASE`); when they cannot be read the row says so.
 
 import genesis_prime/character/quest/collect_source
+import genesis_prime/character/quest/quest_start_item
+import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/creature2_difficulty
 import genesis_prime/data/table/id.{type Item2Id, Creature2Id, Item2Id}
 import genesis_prime/data/table/loader/store.{type Tables}
+import genesis_prime/data/table/quest2_reward
 import genesis_prime/root/content/creature_drop as content_creature_drop
+import genesis_prime/root/content/vendor as content_vendor
 import genesis_prime/shared/creature/creature_drop
 import genesis_prime/shared/creature/creature_unit_type
+import genesis_prime/shared/item/item_property
+import genesis_prime/shared/unit/faction_level
 import gleam/dict
 import gleam/int
 import gleam/list
 import gleam/option
 import gleam/result
+import gleam/set
 import pog
 import tools/coverage/gaps
 import tools/coverage/play_row
@@ -54,7 +71,8 @@ pub fn row(
   tables tables: Tables,
 ) -> Result(String, pog.QueryError) {
   use returned <- result.try(sql.loot_creatures(db))
-  use drop_rows <- result.map(content_creature_drop.rows(db))
+  use drop_rows <- result.try(content_creature_drop.rows(db))
+  use vendor_rows <- result.map(content_vendor.item_rows(db))
   let fighting =
     list.filter(returned.rows, fn(row) {
       result.is_ok(creature_unit_type.of_entity_type(
@@ -73,6 +91,10 @@ pub fn row(
   let without_list = list.length(solo) - with_list
   let listed = list.filter(solo, fn(entry) { entry.1.0 })
   let guessed = list.count(listed, fn(entry) { entry.1.1 })
+  let held = held_items(rows: drop_rows)
+  let stocked =
+    list.map(vendor_rows, fn(row) { #(row.creature_id, Item2Id(row.item_id)) })
+    |> list.unique
   "Loot: "
   <> int.to_string(with_list)
   <> " of "
@@ -85,22 +107,27 @@ pub fn row(
   <> ", rank guess "
   <> int.to_string(guessed)
   <> "\n"
-  <> quest_item_line(tables:, rows: drop_rows)
+  <> quest_item_line(tables:, held:)
+  <> withheld_line(tables:, held:)
+  <> deprecated_line(tables:, held:, stocked:)
   <> gaps.render(entries: creature_drop.gaps())
+}
+
+/// The distinct (list, item) pairs the lists hold.
+fn held_items(rows rows: List(creature_drop.Row)) -> List(#(Int, Item2Id)) {
+  list.filter_map(rows, fn(row) {
+    option.to_result(row.item2_id, Nil)
+    |> result.map(fn(item) { #(row.list_id, Item2Id(item)) })
+  })
+  |> list.unique
 }
 
 /// The line that counts the quest items on the lists by class: the distinct items and the
 /// lists that hold at least one.
 fn quest_item_line(
   tables tables: Tables,
-  rows rows: List(creature_drop.Row),
+  held held: List(#(Int, Item2Id)),
 ) -> String {
-  let held =
-    list.filter_map(rows, fn(row) {
-      option.to_result(row.item2_id, Nil)
-      |> result.map(fn(item) { #(row.list_id, Item2Id(item)) })
-    })
-    |> list.unique
   let gated =
     list.filter(held, fn(pair) {
       collect_source.quest_item(tables:, item: pair.1)
@@ -115,6 +142,89 @@ fn quest_item_line(
   <> ", ungated items "
   <> class_count(ungated)
   <> "\n"
+}
+
+/// "Quest-start items withheld by faction: Dominion players: <count>; Exile players: <count>;
+/// items of a quest for either faction withheld from none: N; quest-start items whose quest also needs
+/// the player's state, not judged: M".
+fn withheld_line(
+  tables tables: Tables,
+  held held: List(#(Int, Item2Id)),
+) -> String {
+  let withheld_dominion =
+    quest_start_item.withheld_from(
+      tables:,
+      faction: faction_level.dominion_faction,
+    )
+  let withheld_exile =
+    quest_start_item.withheld_from(
+      tables:,
+      faction: faction_level.exile_faction,
+    )
+  let on_a_list =
+    list.map(held, fn(pair) { pair.1.value })
+    |> set.from_list
+  let either =
+    set.intersection(quest_start_item.open_to_either(tables:), on_a_list)
+  let not_judged =
+    on_a_list
+    |> set.filter(fn(item) {
+      quest_start_item.conditions(tables:, item: Item2Id(item)) != []
+    })
+  "Quest-start items withheld by faction: Dominion players: "
+  <> withheld_count(held:, leaves_out: fn(item) {
+    set.contains(withheld_dominion, item.value)
+  })
+  <> "; Exile players: "
+  <> withheld_count(held:, leaves_out: fn(item) {
+    set.contains(withheld_exile, item.value)
+  })
+  <> "; items of a quest for either faction withheld from none: "
+  <> int.to_string(set.size(either))
+  <> "; quest-start items whose quest also needs the player's state, not judged: "
+  <> int.to_string(set.size(not_judged))
+  <> "\n"
+}
+
+/// "Deprecated items left out: drop lists: list items N, items M (on L lists), lists left empty E;
+/// vendor stock: <the same, a vendor's stock as a list>; quest reward item rows: R".
+fn deprecated_line(
+  tables tables: Tables,
+  held held: List(#(Int, Item2Id)),
+  stocked stocked: List(#(Int, Item2Id)),
+) -> String {
+  let deprecated = fn(item) { item_property.is_deprecated(tables:, item:) }
+  let rewards =
+    list.count(quest2_reward.all(tables), fn(reward) {
+      quest_turn_in.is_deprecated_item(tables:, reward:)
+    })
+  "Deprecated items left out: drop lists: "
+  <> withheld_count(held:, leaves_out: deprecated)
+  <> "; vendor stock: "
+  <> withheld_count(held: stocked, leaves_out: deprecated)
+  <> "; quest reward item rows: "
+  <> int.to_string(rewards)
+  <> "\n"
+}
+
+/// "list items N, items M (on L lists), lists left empty E" for the items a faction is withheld.
+fn withheld_count(
+  held held: List(#(Int, Item2Id)),
+  leaves_out leaves_out: fn(Item2Id) -> Bool,
+) -> String {
+  let kept = list.filter(held, fn(pair) { leaves_out(pair.1) })
+  let empty =
+    list.group(held, fn(pair) { pair.0 })
+    |> dict.filter(fn(_, items) {
+      list.all(items, fn(pair) { leaves_out(pair.1) })
+    })
+    |> dict.size
+  "list items "
+  <> int.to_string(list.length(kept))
+  <> ", items "
+  <> class_count(kept)
+  <> ", lists left empty "
+  <> int.to_string(empty)
 }
 
 /// "N (on M lists)": the distinct items of the class and the distinct lists that hold one.

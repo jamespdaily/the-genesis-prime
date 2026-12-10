@@ -42,6 +42,7 @@ fn counted() -> objective.ScriptRows {
 fn killed(creature creature: Int) -> objective_event.Event {
   Killed(
     target: quest_support.unit_of(creature:),
+    checklist_index: -1,
     difficulty: Creature2DifficultyId(0),
     hostile: False,
   )

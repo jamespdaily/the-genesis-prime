@@ -211,6 +211,14 @@ pub fn a_kill_credit_while_entering_reads_the_loaded_quest_view_and_the_login_do
   let none = quest_support.view_of(rows: [])
   assert quest_view.reads_units(view: reading, tables:)
   assert !quest_view.reads_units(view: none, tables:)
+  // Quest 3487's objective 4489 is of type 10 with data 1322, a TargetGroup (QuestObjective.type.10):
+  // the server counts a use or a kill of a unit of the group, so a view holding it reads the units too.
+  let group_rows = [
+    quest_support.accepted(quest_id: 3487, progress: [0, 0, 0]),
+  ]
+  let group = quest_support.view_of(rows: group_rows)
+  assert quest_view.reads_units(view: group, tables:)
+    as "a type 10 objective that names a group reads the units of the picture"
   let credit =
     Credit(
       unit_id: 9,
@@ -250,12 +258,15 @@ pub fn a_kill_credit_while_entering_reads_the_loaded_quest_view_and_the_login_do
   assert kill_taken(reading) == 1
     as "a view that reads units gives the picture's"
   assert kill_taken(none) == 0 as "a view that reads none gives none"
+  assert kill_taken(group) == 1
+    as "a view holding a type 10 group objective gives the picture's: the kill's index is read from it"
   // The unit starts from the view as loaded, and the login (the settle, the reset, the tutorial
   // grant) does not change whether the view reads units, for each row of the fixture below.
   list.each(
     [
       #("no quest", []),
       #("a quest that counts units", reading_rows),
+      #("a quest that counts the units of a type 10 group", group_rows),
       #("a quest that counts none", [
         quest_support.accepted(quest_id: 1857, progress: [0]),
       ]),

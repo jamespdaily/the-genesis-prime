@@ -225,6 +225,7 @@ pub fn an_activation_of_a_pane_creature_counts_the_click_script_and_nothing_else
       why: "a kill of the pane creature",
       event: Killed(
         target: quest_support.unit_of(creature: pyrius),
+        checklist_index: -1,
         difficulty: Creature2DifficultyId(0),
         hostile: False,
       ),

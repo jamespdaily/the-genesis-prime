@@ -6,13 +6,22 @@
 ////   200001 and Item2 4000000 are no rows.
 //// - A list's weight total is the sum of its rows' drops, not its kills: the retail record
 ////   holds 158 lists whose drops sum below their kills.
+//// - The Coldburrow Xenobreeder (Creature2 36884) page records eight items of weights 83, 12,
+////   23, 4, 1, 1, 1 and 1, the first Xenobreeder's Head (Item2 6954), which starts quest 3783
+////   (Item2 `quest2IdActivation`), an Exile quest (Quest2 `questPlayerFactionEnum` 0).
+//// - The Xenobreeder page's Item2 14516 holds flags 0x4000, so the load leaves it out and the
+////   list's weights are 83, 12, 4, 1, 1, 1 and 1 (total 103).
+//// - Item2 12078 is deprecated (`item_property.is_deprecated`) and 14838 and 20791 are not.
 //// - `only` (issue 1745): a pick falls at the point `word x total_weight / 2^32` of the weights
 ////   in order (`pick`), so the word 2^32 - 1 falls at total - 1 for any total up to 2^32, and the
 ////   first word of an item's share after a share of `w` of a total `t` is the ceiling of
 ////   `w x 2^32 / t`. The weights stay the retail record's counts of kills that dropped the item:
 ////   a drop that is left out is not made up for by another's weight.
 
+import character/character_loot_support as loot
+import genesis_prime/character/quest/quest_start_item
 import genesis_prime/data/content/refusal.{Refusal, RowId, RowName}
+import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/shared/creature/creature_drop.{
   type DropList, Drop, DropList, Row,
 }
@@ -45,8 +54,8 @@ pub fn the_load_check_names_the_list_that_fails_test() -> Nil {
   let assert Ok(lists) =
     creature_drop.select(
       rows: [
-        item_row(creature: 28_739, list: 7, item: 12_078, drops: 5),
-        item_row(creature: 28_739, list: 7, item: 14_838, drops: 3),
+        item_row(creature: 28_739, list: 7, item: 14_838, drops: 5),
+        item_row(creature: 28_739, list: 7, item: 20_791, drops: 3),
       ],
       tables:,
     )
@@ -55,7 +64,7 @@ pub fn the_load_check_names_the_list_that_fails_test() -> Nil {
     == Ok(DropList(
       creature_id: 28_739,
       observed_kills: 20,
-      drops: [Drop(12_078, 5), Drop(14_838, 3)],
+      drops: [Drop(14_838, 5), Drop(20_791, 3)],
       total_weight: 8,
       rank_guess: False,
     ))
@@ -190,11 +199,6 @@ fn three() -> DropList {
   )
 }
 
-/// The word that is the first of the points `point` of the weights `total` laid end to end.
-fn first_word_at(point point: Int, total total: Int) -> Int {
-  { point * 4_294_967_296 + total - 1 } / total
-}
-
 pub fn only_leaves_the_kept_items_and_recomputes_the_total_weight_test() -> Nil {
   use <- owned_test.run(5000)
   let assert Some(kept) =
@@ -204,7 +208,7 @@ pub fn only_leaves_the_kept_items_and_recomputes_the_total_weight_test() -> Nil 
     && kept.drops == [Drop(12_078, 5), Drop(20_791, 2)]
     as "the total is 5 + 2, the sum of the weights left"
   // The words at the edges of each share, and the first and last word there are.
-  let second_share = first_word_at(point: 5, total: 7)
+  let second_share = loot.first_word_at(point: 5, total: 7)
   assert second_share == 3_067_833_783
     as "the first word of the second item's share of 7 is the ceiling of 5 x 2^32 / 7"
   list.each(
@@ -224,7 +228,11 @@ pub fn only_leaves_the_kept_items_and_recomputes_the_total_weight_test() -> Nil 
   )
   // The item that was left out is never the pick, at any edge of the full list's shares.
   list.each(
-    [0, first_word_at(point: 5, total: 10), first_word_at(point: 8, total: 10)],
+    [
+      0,
+      loot.first_word_at(point: 5, total: 10),
+      loot.first_word_at(point: 8, total: 10),
+    ],
     fn(word) {
       assert creature_drop.pick(list: kept, entropy: <<word:size(32)>>)
         != 14_838
@@ -255,4 +263,82 @@ pub fn only_keeps_the_order_and_weights_of_the_rest_test() -> Nil {
       rank_guess: True,
     )
     as "the weights are the record's counts as recorded, in the record's order, and the page's kills and rank guess stay"
+}
+
+fn xenobreeder_list() -> DropList {
+  let assert Ok(list) =
+    creature_drop.get(
+      lists: loot.lists_for(creature: 36_884, items: loot.xenobreeder_page),
+      creature_id: 36_884,
+    )
+    as "the page is a list"
+  list
+}
+
+pub fn a_faction_filter_on_a_drop_list_keeps_the_recorded_weights_and_none_when_all_are_withheld_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let tables = character_tables.shared()
+  let allowed = fn(faction) {
+    fn(item) { quest_start_item.allows(tables:, faction:, item: Item2Id(item)) }
+  }
+  let page = xenobreeder_list()
+  assert page.total_weight == 103
+    as "the page's 126 less the deprecated item 14516's 23"
+  // A Dominion player: the Head is out, the six others keep their recorded weights in order.
+  let assert Some(dominion) = creature_drop.only(list: page, keep: allowed(166))
+    as "six items are left"
+  assert dominion.drops
+    == list.filter_map(list.drop(loot.xenobreeder_page, 1), fn(item) {
+      case item.0 {
+        14_516 -> Error(Nil)
+        _ -> Ok(Drop(item.0, item.1))
+      }
+    })
+    && dominion.total_weight == 20
+    as "the weights are the record's and the total is their sum, 103 less the Head's 83"
+  // An Exile player keeps the whole page.
+  assert creature_drop.only(list: page, keep: allowed(167)) == Some(page)
+    as "the Head is the Exile quest's: an Exile player's page is the page as it was"
+  // The words that picked the Head spread over the rest by the rest's weights.
+  list.each([0, 4_294_967_295], fn(word) {
+    assert creature_drop.pick(list: dominion, entropy: <<word:size(32)>>)
+      != 6954
+  })
+  // A list of the Head alone has nothing left for a Dominion player.
+  let head_alone = DropList(..page, drops: [Drop(6954, 83)], total_weight: 83)
+  assert creature_drop.only(list: head_alone, keep: allowed(166)) == None
+    as "every item withheld: no list, which never reaches pick"
+}
+
+pub fn only_keeps_other_weights_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let tables = character_tables.shared()
+  // 12078 is deprecated; 14838 and 20791 are not. List 7 mixes them, list 8 holds the deprecated
+  // item alone, list 9 holds 14838 alone.
+  let assert Ok(lists) =
+    creature_drop.select(
+      rows: [
+        item_row(creature: 28_739, list: 7, item: 12_078, drops: 5),
+        item_row(creature: 28_739, list: 7, item: 14_838, drops: 3),
+        item_row(creature: 28_739, list: 7, item: 20_791, drops: 2),
+        item_row(creature: 10_125, list: 8, item: 12_078, drops: 4),
+        item_row(creature: 11_705, list: 9, item: 14_838, drops: 1),
+      ],
+      tables:,
+    )
+    as "a list of deprecated items loads: its rows are left out, not refused"
+  let assert Ok(kept) = creature_drop.get(lists:, creature_id: 28_739)
+    as "the mixed list is a list"
+  assert kept.drops == [Drop(14_838, 3), Drop(20_791, 2)]
+    && kept.total_weight == 5
+    as "14838 and 20791 keep the weights 3 and 2 the record gives, in order"
+  list.each([0, 2_576_980_377, 4_294_967_295], fn(word) {
+    assert creature_drop.pick(list: kept, entropy: <<word:size(32)>>) != 12_078
+      as "no word picks the deprecated item"
+  })
+  assert creature_drop.get(lists:, creature_id: 10_125) == Error(Nil)
+    as "a list of deprecated items only is no list, so its creature owes no draw"
+  assert creature_drop.creatures(lists:) |> list.sort(int.compare)
+    == [11_705, 28_739]
+    as "the plain lists stay"
 }

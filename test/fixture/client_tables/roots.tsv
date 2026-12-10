@@ -439,6 +439,7 @@ TargetGroup	14425	type 1 group of Creature2 73500	checklist_index_test
 TargetGroup	14368	type 1 group of Creature2 73422	checklist_index_test, objective_checklist_test
 TargetGroup	14369	type 1 group of Creature2 73662, the targets of the type 18 objective 21332 of quest 10525	game_wire_quest_test
 TargetGroup	2766	type 1 group of Creature2 26016	
+TargetGroup	1322	type 1 group of Creature2 11251, the targets of the type 10 objective 4489 of quest 3487	game_wire_quest_test
 Creature2	73500	Primal Manifestation, three spawns in World 3460, no activate spell	checklist_index_test
 Creature2	73422	creature of the type 18 objectives 21319 and 21378	checklist_index_test, objective_checklist_test
 Creature2	26016	creature of the type 14 objective 8782, activate spell 1817	
@@ -2149,6 +2150,11 @@ Spline2	6705	a route of a Scrab Striker (Creature2 24054) that loops, whose firs
 Spline2	6707	a route of a Scrab Striker (Creature2 24054) that loops, whose first and last travelled nodes are 0.31 apart, which the sitting bot's check of a lap rebuilds	creature_watch_test
 Spline2	6708	a route of a Scrab Striker (Creature2 24054) that goes back and forth, whose first and last travelled nodes are 56.48 apart, which the sitting bot's checks of a lap and of a trip rebuild	creature_watch_test, sitting_bot_test
 Spline2	6706	a route of a Scrab Striker (Creature2 24054) that goes back and forth, whose first and last travelled nodes are 79.02 apart, which the sitting bot's check of a trip rebuilds	creature_watch_test
+Spline2	6882	a route of the hound beside its master (Creature2 25676, 25677) with 9 nodes (237067 to 237075) walked back and forth, which the sitting bot's check of a hound beside its master rebuilds	creature_watch_test, sitting_bot_test
+Spline2	6883	a route of the hound beside its master (Creature2 25676, 25677) with 9 nodes (237076 to 237084) walked back and forth, which the sitting bot's check of a hound beside its master rebuilds	creature_watch_test, sitting_bot_test
+Spline2	6884	a route of the hound beside its master (Creature2 25676, 25677) with 11 nodes (237085 to 237095) walked back and forth, which the sitting bot's check of a hound beside its master rebuilds	creature_watch_test, sitting_bot_test
+Spline2	6885	a route of the hound beside its master (Creature2 25676, 25677) with 7 nodes (237096 to 237102) walked back and forth, which the sitting bot's check of a hound beside its master rebuilds	creature_watch_test, sitting_bot_test
+Spline2	2810	a route of the Bruiser and the crash survivor (Creature2 11945, 51912) that loops, with 87 nodes whose first and last travelled nodes (the 85 between its first and last) are 0.00 apart, which the sitting bot's check of two walkers on one loop rebuilds	creature_watch_test, sitting_bot_test
 Quest2	3777	collect quest whose type 4 objective 2 (item 6998, count 8) has the type 1 reward pane 7534	collect_source_test
 Quest2	6571	collect quest whose type 4 objective has the type 11 reward pane 10427	collect_source_test
 Quest2	5474	collect quest whose type 4 objective has the reward pane 6364	collect_source_test
@@ -2546,6 +2552,13 @@ Quest2	5044	the quest Prerequisite 6692 of quest 5041 asks completed (type 6)	ga
 Creature2	19938	Crafting Trainer Thorpe, a tradeskill trainer of faction 171 (Friendly to an Exile, Hostile to a Dominion player) whose trainer column is -1	interaction_trainer_test, tradeskill_trainer_gate_test, tradeskill_trainer_whole_server_test
 Creature2	36167	Adjutant Trixion, a tradeskill trainer of faction 170 whose trainer column is -1	interaction_trainer_test
 Creature2	36465	Adjutant Posca, a tradeskill trainer of faction 170 (Hostile to an Exile) whose trainer column is -1	tradeskill_trainer_whole_server_test
+Creature2	36168	Crafting Trainer Posca, one of the eight spawned tradeskill trainers of the sitting list, of faction 170 with trainer column -1	trainer_checks_test
+Creature2	36447	Adjutant Trixion, one of the eight spawned tradeskill trainers of the sitting list, of faction 170 with trainer column -1	trainer_checks_test
+Creature2	71171	Crafting Trainer Cryax, one of the eight spawned tradeskill trainers of the sitting list, of faction 170 with trainer column -1	trainer_checks_test
+Creature2	41107	Adjutant, one of the eight spawned tradeskill trainers of the sitting list, of faction 170 with trainer column -1	trainer_checks_test
+Creature2	71172	Crafting Trainer Molli, one of the eight spawned tradeskill trainers of the sitting list, of faction 171 with trainer column -1	trainer_checks_test
+Creature2	36457	Adjutant, one of the eight spawned tradeskill trainers of the sitting list, of faction 170 with trainer column -1	trainer_checks_test
+Creature2	41115	Adjutant Posca, one of the eight spawned tradeskill trainers of the sitting list, of faction 170 with trainer column -1	trainer_checks_test
 Creature2	31898	Archie the Architect, the one trainer whose column is a tradeskill id (17) and not -1	interaction_trainer_test, tradeskill_trainer_test
 Achievement	342	A counter achievement (type 12, value 1) whose entry holds a count in word A	world_entry_achievement_list_test
 Achievement	1059	A checklist achievement (type 6) whose entry holds checklist bits in words A and B	world_entry_achievement_list_test, game_connection_achievement_relog_test
@@ -2644,3 +2657,122 @@ HousingPlotInfo	554	plot 6 of property 35, plot type 2	skyplot_plots_test
 HousingPlugItem	531	Construction Yard: the plug of the house plot, HousingBuild 3	skyplot_plots_test
 HousingBuild	3	Private 2x2 Generic: the build of plug 531	skyplot_plots_test
 Quest2	4639	the quest completed before quest 4645, which a path change test completes so the quest behind the Explorer path is offered	character_path_change_rule_test
+Item2	5607	quest-start item of quest 2577, Exile only (questPlayerFactionEnum 0)	quest_start_item_test
+Item2	5615	quest-start item of quest 2563, Exile only (questPlayerFactionEnum 0)	quest_start_item_test
+Item2	6048	quest-start item of quest 3171, Dominion only (questPlayerFactionEnum 1)	quest_start_item_test
+Item2	6084	quest-start item of quest 3229, Exile only (questPlayerFactionEnum 0)	quest_start_item_test
+Item2	6359	quest-start item of quest 3351, Dominion only (questPlayerFactionEnum 1)	quest_start_item_test
+Item2	6362	quest-start item of quest 3352, Dominion only (questPlayerFactionEnum 1)	quest_start_item_test
+Item2	6367	quest-start item of quest 3355, Dominion only (questPlayerFactionEnum 1)	quest_start_item_test
+Item2	6378	quest-start item of quest 3357, Dominion only (questPlayerFactionEnum 1)	quest_start_item_test
+Item2	6441	quest-start item of quest 3449, Dominion only (questPlayerFactionEnum 1)	quest_start_item_test
+Item2	6442	quest-start item of quest 3450, Dominion only (questPlayerFactionEnum 1)	quest_start_item_test
+Item2	6443	quest-start item of quest 3451, Dominion only (questPlayerFactionEnum 1)	quest_start_item_test
+Item2	6444	quest-start item of quest 3452, Dominion only (questPlayerFactionEnum 1)	quest_start_item_test
+Item2	6472	quest-start item of quest 3482, Exile only (questPlayerFactionEnum 0)	quest_start_item_test
+Item2	6481	quest-start item of quest 3519, Exile only (questPlayerFactionEnum 0)	quest_start_item_test
+Item2	6482	quest-start item of quest 3520, Exile only (questPlayerFactionEnum 0)	quest_start_item_test
+Item2	6483	quest-start item of quest 3521, Exile only (questPlayerFactionEnum 0)	quest_start_item_test
+Item2	6484	quest-start item of quest 3522, Exile only (questPlayerFactionEnum 0)	quest_start_item_test
+Item2	6643	quest-start item of quest 3563, Dominion only (questPlayerFactionEnum 1)	quest_start_item_test
+Item2	6733	quest-start item of quest 3594, Dominion only (questPlayerFactionEnum 1)	quest_start_item_test
+Item2	6734	quest-start item of quest 3595, Dominion only (questPlayerFactionEnum 1)	quest_start_item_test
+Item2	6735	quest-start item of quest 3596, Dominion only (questPlayerFactionEnum 1)	quest_start_item_test
+Item2	6736	quest-start item of quest 3597, Dominion only (questPlayerFactionEnum 1)	quest_start_item_test
+Item2	6873	quest-start item of quest 3627, Dominion only (questPlayerFactionEnum 1)	quest_start_item_test
+Item2	6927	quest-start item of quest 3749, Exile only (questPlayerFactionEnum 0)	quest_start_item_test
+Item2	6937	quest-start item of quest 3769, Exile only (questPlayerFactionEnum 0)	quest_start_item_test
+Item2	7099	quest-start item of quest 3895, Exile only (questPlayerFactionEnum 0)	quest_start_item_test
+Item2	7256	quest-start item of quest 4123, Dominion only (questPlayerFactionEnum 1)	quest_start_item_test
+Item2	12262	quest-start item of quest 4461, Exile only (questPlayerFactionEnum 0)	quest_start_item_test
+Item2	12296	quest-start item of quest 4504, Exile only (questPlayerFactionEnum 0)	quest_start_item_test
+Item2	12297	quest-start item of quest 4503, Exile only (questPlayerFactionEnum 0)	quest_start_item_test
+Item2	12298	quest-start item of quest 4505, Exile only (questPlayerFactionEnum 0)	quest_start_item_test
+Item2	12299	quest-start item of quest 4513, Exile only (questPlayerFactionEnum 0)	quest_start_item_test
+Item2	12320	quest-start item of quest 4539, Exile only (questPlayerFactionEnum 0)	quest_start_item_test
+Item2	12523	quest-start item of quest 4832, Exile only (questPlayerFactionEnum 0)	quest_start_item_test
+Item2	12539	quest-start item of quest 4877, Exile only (questPlayerFactionEnum 0)	quest_start_item_test
+Item2	12648	quest-start item of quest 4968, Exile only (questPlayerFactionEnum 0)	quest_start_item_test
+Item2	12662	quest-start item of quest 4975, Exile only (questPlayerFactionEnum 0)	quest_start_item_test
+Item2	12758	quest-start item of quest 4988, Exile only (questPlayerFactionEnum 0)	quest_start_item_test
+Item2	12760	quest-start item of quest 4990, Exile only (questPlayerFactionEnum 0)	quest_start_item_test
+Item2	13042	quest-start item of quest 5240, Exile only (questPlayerFactionEnum 0)	quest_start_item_test
+Item2	13043	quest-start item of quest 5241, Exile only (questPlayerFactionEnum 0)	quest_start_item_test
+Item2	13044	quest-start item of quest 5242, Exile only (questPlayerFactionEnum 0)	quest_start_item_test
+Item2	13076	quest-start item of quest 5253, Exile only (questPlayerFactionEnum 0)	quest_start_item_test
+Item2	13096	quest-start item of quest 4793, Exile only (questPlayerFactionEnum 0)	quest_start_item_test
+Item2	13230	quest-start item of quest 5421, Dominion only (questPlayerFactionEnum 1)	quest_start_item_test
+Item2	13231	quest-start item of quest 5422, Dominion only (questPlayerFactionEnum 1)	quest_start_item_test
+Item2	13232	quest-start item of quest 5423, Dominion only (questPlayerFactionEnum 1)	quest_start_item_test
+Item2	13270	quest-start item of quest 5307, Exile only (questPlayerFactionEnum 0)	quest_start_item_test
+Item2	13390	quest-start item of quest 5477, Dominion only (questPlayerFactionEnum 1)	quest_start_item_test
+Item2	13393	quest-start item of quest 5361, Dominion only (questPlayerFactionEnum 1)	quest_start_item_test
+Item2	13955	quest-start item of quest 5520, Dominion only (questPlayerFactionEnum 1)	quest_start_item_test
+Item2	14007	quest-start item of quest 5610, Dominion only (questPlayerFactionEnum 1)	quest_start_item_test
+Item2	14201	quest-start item of quest 5678, Dominion only (questPlayerFactionEnum 1)	quest_start_item_test
+Item2	14241	quest-start item of quest 5728, Dominion only (questPlayerFactionEnum 1)	quest_start_item_test
+Item2	14398	quest-start item of quest 5787, Dominion only (questPlayerFactionEnum 1)	quest_start_item_test
+Item2	14770	quest-start item of quest 5939, Dominion only (questPlayerFactionEnum 1)	quest_start_item_test
+Item2	15028	quest-start item of quest 5863, Dominion only (questPlayerFactionEnum 1)	quest_start_item_test
+Item2	15031	quest-start item of quest 5967, Dominion only (questPlayerFactionEnum 1)	quest_start_item_test
+Item2	15092	quest-start item of quest 6013, Dominion only (questPlayerFactionEnum 1)	quest_start_item_test
+Item2	15393	quest-start item of quest 1177, Exile only (questPlayerFactionEnum 0)	quest_start_item_test
+Item2	15521	quest-start item of quest 6146, Dominion only (questPlayerFactionEnum 1)	quest_start_item_test
+Item2	15522	quest-start item of quest 6148, Dominion only (questPlayerFactionEnum 1)	quest_start_item_test
+Item2	15777	quest-start item of quest 6233, Dominion only (questPlayerFactionEnum 1)	quest_start_item_test
+Item2	15778	quest-start item of quest 6238, Exile only (questPlayerFactionEnum 0)	quest_start_item_test
+Item2	15961	quest-start item of quest 6309, Exile only (questPlayerFactionEnum 0)	quest_start_item_test
+Item2	16035	quest-start item of quest 6222, Exile only (questPlayerFactionEnum 0)	quest_start_item_test
+Item2	16037	quest-start item of quest 6166, Exile only (questPlayerFactionEnum 0)	quest_start_item_test
+Item2	16109	quest-start item of quest 5601, Dominion only (questPlayerFactionEnum 1)	quest_start_item_test
+Item2	16126	quest-start item of quest 6519, Dominion only (questPlayerFactionEnum 1)	quest_start_item_test
+Item2	16227	quest-start item of quest 6498, Dominion only (questPlayerFactionEnum 1)	quest_start_item_test
+Item2	17201	quest-start item of quest 6013, Dominion only (questPlayerFactionEnum 1)	quest_start_item_test
+Item2	17380	quest-start item of quest 6642, Dominion only (questPlayerFactionEnum 1)	quest_start_item_test
+Item2	17391	quest-start item of quest 6658, Dominion only (questPlayerFactionEnum 1)	quest_start_item_test
+Item2	17404	quest-start item of quest 6785, Dominion only (questPlayerFactionEnum 1)	quest_start_item_test
+Item2	17620	quest-start item of quest 6798, Dominion only (questPlayerFactionEnum 1)	quest_start_item_test
+Item2	17621	quest-start item of quest 6630, Exile only (questPlayerFactionEnum 0)	quest_start_item_test
+Item2	17811	quest-start item of quest 6813, Dominion only (questPlayerFactionEnum 1)	quest_start_item_test
+Item2	18063	quest-start item of quest 7026, Dominion only (questPlayerFactionEnum 1)	quest_start_item_test
+Item2	18064	quest-start item of quest 6907, Exile only (questPlayerFactionEnum 0)	quest_start_item_test
+Item2	18075	quest-start item of quest 7037, Dominion only (questPlayerFactionEnum 1)	quest_start_item_test
+Item2	18667	quest-start item of quest 6958, Exile only (questPlayerFactionEnum 0)	quest_start_item_test
+Item2	20474	quest-start item of quest 7349, Exile only (questPlayerFactionEnum 0)	quest_start_item_test
+Item2	20476	quest-start item of quest 7385, Exile only (questPlayerFactionEnum 0)	quest_start_item_test
+Item2	20757	quest-start item of quest 7509, Exile only (questPlayerFactionEnum 0)	quest_start_item_test
+Item2	20758	quest-start item of quest 7510, Dominion only (questPlayerFactionEnum 1)	quest_start_item_test
+Item2	20846	quest-start item of quest 7639, Exile only (questPlayerFactionEnum 0)	quest_start_item_test
+Item2	20847	quest-start item of quest 4970, Exile only (questPlayerFactionEnum 0)	quest_start_item_test
+Item2	20848	quest-start item of quest 7620, Exile only (questPlayerFactionEnum 0)	quest_start_item_test
+Item2	20862	quest-start item of quest 7886, Dominion only (questPlayerFactionEnum 1)	quest_start_item_test
+Item2	21354	quest-start item of quest 7947, Exile only (questPlayerFactionEnum 0)	quest_start_item_test
+Item2	21367	quest-start item of quest 7966, Dominion only (questPlayerFactionEnum 1)	quest_start_item_test
+Item2	21368	quest-start item of quest 7692, Dominion only (questPlayerFactionEnum 1)	quest_start_item_test
+Item2	21417	quest-start item of quest 7678, Dominion only (questPlayerFactionEnum 1)	quest_start_item_test
+Item2	21907	quest-start item of quest 9404, Dominion only (questPlayerFactionEnum 1)	quest_start_item_test
+Item2	21908	quest-start item of quest 8023, Dominion only (questPlayerFactionEnum 1)	quest_start_item_test
+Item2	22025	quest-start item of quest 6553, Dominion only (questPlayerFactionEnum 1)	quest_start_item_test
+Item2	22153	quest-start item of quest 8046, Exile only (questPlayerFactionEnum 0)	quest_start_item_test
+Item2	22851	quest-start item of quest 8368, Dominion only (questPlayerFactionEnum 1)	quest_start_item_test
+Item2	24260	quest-start item of quest 8268, Exile only (questPlayerFactionEnum 0)	quest_start_item_test
+Item2	26836	quest-start item of quest 8590, Dominion only (questPlayerFactionEnum 1)	quest_start_item_test
+Item2	26877	quest-start item of quest 8272, Dominion only (questPlayerFactionEnum 1)	quest_start_item_test
+Item2	26878	quest-start item of quest 8595, Exile only (questPlayerFactionEnum 0)	quest_start_item_test
+Item2	28737	quest-start item of quest 8849, Exile only (questPlayerFactionEnum 0)	quest_start_item_test
+Item2	28775	quest-start item of quest 8845, Exile only (questPlayerFactionEnum 0)	quest_start_item_test
+Item2	29202	quest-start item of quest 8134, Exile only (questPlayerFactionEnum 0)	quest_start_item_test
+Item2	29667	quest-start item of quest 8958, Exile only (questPlayerFactionEnum 0)	quest_start_item_test
+Item2	30396	quest-start item of quest 8959, Dominion only (questPlayerFactionEnum 1)	quest_start_item_test
+Item2	35256	quest-start item of quest 7880, Exile only (questPlayerFactionEnum 0)	quest_start_item_test
+Item2	35257	quest-start item of quest 7881, Dominion only (questPlayerFactionEnum 1)	quest_start_item_test
+Item2	38767	quest-start item of quest 9293, Dominion only (questPlayerFactionEnum 1)	quest_start_item_test
+Item2	38768	quest-start item of quest 9291, Exile only (questPlayerFactionEnum 0)	quest_start_item_test
+Item2	41240	quest-start item of quest 9428, Exile only (questPlayerFactionEnum 0)	quest_start_item_test
+Item2	42286	quest-start item of quest 9232, Dominion only (questPlayerFactionEnum 1)	quest_start_item_test
+Item2	42287	quest-start item of quest 9231, Exile only (questPlayerFactionEnum 0)	quest_start_item_test
+Item2	42365	quest-start item of quest 3166, Dominion only (questPlayerFactionEnum 1)	quest_start_item_test
+Item2	45900	quest-start item of quest 9581, Exile only (questPlayerFactionEnum 0)	quest_start_item_test
+Item2	45901	quest-start item of quest 9582, Dominion only (questPlayerFactionEnum 1)	quest_start_item_test
+Item2	49483	quest-start item of quest 9760, Exile only (questPlayerFactionEnum 0)	quest_start_item_test
+Item2	49484	quest-start item of quest 9761, Dominion only (questPlayerFactionEnum 1)	quest_start_item_test

@@ -1018,6 +1018,56 @@ pub fn fights_on_sight_report(
   )
 }
 
+/// The coverage line for the creatures whose uiFlags has bit 0x4000 (a player cannot target
+/// them): how many Creature2 rows carry it and how many of those the rule `combatant.fights`
+/// arms (`has_attack_row` says whether a creature holds an attack row of its own), then how many
+/// creatures have a stored spawn row and how many of those have a NonPlayer or Turret one.
+pub fn untargetable_ui_report(
+  tables tables: table_store.Tables,
+  kills kills: Set(Int),
+  has_attack_row has_attack_row: fn(Int) -> Bool,
+  rows rows: List(Row),
+) -> String {
+  let kill_named = combatant.kill_named(tables:, kills:)
+  let flagged = list.filter(creature2.all(tables), combatant.refused_as_target)
+  let armed =
+    list.count(flagged, fn(creature) {
+      combatant.fights(
+        kill_named:,
+        has_attack_row: has_attack_row(creature.id),
+        no_strike: False,
+        gives_or_receives_quest: creature_quest.gives_or_receives_quest(
+          creature,
+        ),
+        creature:,
+      )
+    })
+  let ids = set.from_list(list.map(flagged, fn(creature) { creature.id }))
+  let spawned =
+    list.filter(rows, fn(row) { set.contains(ids, row.creature_id) })
+  let fighters =
+    list.filter(spawned, fn(row) {
+      result.is_ok(creature_unit_type.of_entity_type(
+        entity_type: row.entity_type,
+      ))
+    })
+  let creatures_of = fn(rows: List(Row)) {
+    list.map(rows, fn(row) { row.creature_id })
+    |> set.from_list
+    |> set.size
+    |> int.to_string
+  }
+  "Creatures whose Creature2 uiFlags has bit 0x4000 (the client refuses a player's target; read by combatant.fights) armed to fight: "
+  <> int.to_string(armed)
+  <> " of "
+  <> int.to_string(list.length(flagged))
+  <> " Creature2 rows ("
+  <> creatures_of(spawned)
+  <> " with world spawns, "
+  <> creatures_of(fighters)
+  <> " of those with a fighter spawn)"
+}
+
 /// The coverage line for the creatures a player cannot target (Creature2 flags bit 0, no uiFlags
 /// bit 8) that have a stored attack row of their own (a creature_kind row above row 0, a
 /// creature_auto_attack row or a creature_special row) and a stored NonPlayer spawn at a faction

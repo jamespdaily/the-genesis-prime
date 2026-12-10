@@ -21,6 +21,7 @@
 //// | a vendor row names a Creature2 the client's table lacks | the load stops, naming `vendor` and the row |
 //// | an item row names an Item2 the client's table lacks | the load stops, naming `vendor_item` and the row |
 //// | an item row names a creature with no vendor row | the load stops, naming `vendor_item` and the row |
+//// | an item row's Item2 is deprecated (flags 0x4000, `item_property.is_proxy`) | the row is left out of the stock, and the coverage line counts it |
 //// | an item row's Item2 holds a buy lot (buyFromVendorStackCount) of 0 | the load stops, naming `vendor_item` and the row |
 //// | an item row's Item2 has no credit price (another currency, a tradeskill additive, a missing row of its price) | the load stops, naming `vendor_item` and the row (genesis_prime/character/vendor/item_price) |
 
@@ -32,10 +33,12 @@ import genesis_prime/data/table/id.{
 }
 import genesis_prime/data/table/item2
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/shared/item/item_property
 import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
+import gleam/option.{None, Some}
 import gleam/result
 
 /// One row of the vendor table as the load reads it.
@@ -76,7 +79,8 @@ pub fn none() -> Vendors {
 
 /// The vendors of the rows over the client's tables, or every refusal: a vendor whose
 /// Creature2 row the tables lack, an item whose Item2 row they lack, and an item of a
-/// creature that has no vendor row.
+/// creature that has no vendor row. A row whose item is deprecated is left out; a vendor left
+/// with no stock stays a vendor with an empty window.
 pub fn select(
   vendors vendors: List(VendorRow),
   items items: List(ItemRow),
@@ -127,21 +131,29 @@ pub fn select(
               <> int.to_string(row.item_id)
               <> " has no row in the client's table",
             ))
-          True, Ok(item) if item.buy_from_vendor_stack_count == 0 ->
-            Error(refused(
-              "Item2 "
-              <> int.to_string(row.item_id)
-              <> " holds a buy lot of 0, which would sell no items (opcode.0xbe, 0x14047aba0 copies the lot as it stands)",
-            ))
-          True, Ok(_) ->
-            item_price.base(tables:, item2_id: Item2Id(row.item_id))
-            |> result.map(fn(base) { #(row, base) })
-            |> result.map_error(fn(error) {
-              refused(item_price.describe(error:))
-            })
+          True, Ok(item) ->
+            case
+              item_property.is_proxy(item),
+              item.buy_from_vendor_stack_count
+            {
+              True, _ -> Ok(None)
+              False, 0 ->
+                Error(refused(
+                  "Item2 "
+                  <> int.to_string(row.item_id)
+                  <> " holds a buy lot of 0, which would sell no items (opcode.0xbe, 0x14047aba0 copies the lot as it stands)",
+                ))
+              False, _ ->
+                item_price.base(tables:, item2_id: Item2Id(row.item_id))
+                |> result.map(fn(base) { Some(#(row, base)) })
+                |> result.map_error(fn(error) {
+                  refused(item_price.describe(error:))
+                })
+            }
         }
       }),
     )
+  let priced = option.values(priced)
   let refusals = list.append(vendor_refusals, item_refusals)
   use <- bool.guard(when: refusals != [], return: Error(refusals))
   Ok(

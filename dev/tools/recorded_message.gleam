@@ -126,6 +126,9 @@ pub type Opened {
 pub type Reading {
   ClientSent(message: ClientMessage)
   ServerSent(message: ServerMessage)
+  /// A server message whose number the reader was told not to decode: its body
+  /// is kept in the `Opened`, unread.
+  Undecoded
   /// No message of the schema its sender sends has this number.
   WithoutDecoder
   /// The body is not the message its number names.
@@ -134,7 +137,8 @@ pub type Reading {
 
 /// The messages of the auth or a game connection both ways, in the order of
 /// the recording's lines, and what stopped the read when something did: every
-/// message before it is read.
+/// message before it is read, a server message `Undecoded` when the read was
+/// told to leave its number.
 pub type Exchange {
   Exchange(opened: List(Opened), stopped: Option(Failure))
 }
@@ -209,8 +213,14 @@ pub fn read(
 /// Every message of the auth or a game connection both ways, in the order of
 /// its lines. `name` is the connection's file. The platform login's bytes are
 /// ciphered after its KeyData request (`read` reads its clear requests), so it
-/// and any other rule stop at once with `RuleNotKnown`.
-pub fn exchange(name name: String, recording recording: Recording) -> Exchange {
+/// and any other rule stop at once with `RuleNotKnown`. A server message is
+/// decoded only when `decode_server` says so of its number; the read of the
+/// frames after it does not depend on that.
+pub fn exchange(
+  name name: String,
+  recording recording: Recording,
+  decode_server decode_server: fn(Int) -> Bool,
+) -> Exchange {
   let failure = fn(stopped: Stopped) {
     Some(NotRead(connection: name, line: stopped.0, problem: stopped.1))
   }
@@ -221,7 +231,10 @@ pub fn exchange(name name: String, recording recording: Recording) -> Exchange {
     Ok(Auth) | Ok(Game) -> {
       let chunks = numbered(recording)
       let #(walked, stopped) =
-        walk_chunks(chunks:, walk: start(game: connection_of(rule) == Ok(Game)))
+        walk_chunks(
+          chunks:,
+          walk: start(game: connection_of(rule) == Ok(Game), decode_server:),
+        )
       let stopped = case stopped {
         Error(stopped) -> Error(stopped)
         // A recording its writer has not closed may end inside a frame whose
@@ -362,7 +375,8 @@ fn read_frames(
     list.map(reads, fn(read) {
       Chunk(line: read.0, direction: ClientToServer, bytes: read.1)
     })
-  let #(walked, stopped) = walk_chunks(chunks:, walk: start(game:))
+  let #(walked, stopped) =
+    walk_chunks(chunks:, walk: start(game:, decode_server: fn(_) { False }))
   let opened = list.reverse(walked.opened)
   let not_decoded =
     list.find_map(opened, fn(opened) {
@@ -378,7 +392,8 @@ fn read_frames(
               ),
             ),
           ))
-        ClientSent(..) | ServerSent(..) | WithoutDecoder -> Error(Nil)
+        ClientSent(..) | ServerSent(..) | Undecoded | WithoutDecoder ->
+          Error(Nil)
       }
     })
   use <- result_or(not_decoded)
@@ -394,14 +409,16 @@ fn read_frames(
             body: opened.body,
             carried: opened.carried,
           ))
-        ServerSent(..) | WithoutDecoder | Malformed(..) -> Error(Nil)
+        ServerSent(..) | Undecoded | WithoutDecoder | Malformed(..) ->
+          Error(Nil)
       }
     }),
     without_decoder: list.filter_map(opened, fn(opened) {
       case opened.reading {
         WithoutDecoder ->
           Ok(Unread(line: opened.line, message_id: opened.message_id))
-        ClientSent(..) | ServerSent(..) | Malformed(..) -> Error(Nil)
+        ClientSent(..) | ServerSent(..) | Undecoded | Malformed(..) ->
+          Error(Nil)
       }
     }),
   ))
@@ -448,6 +465,7 @@ type Walk {
   Walk(
     cipher: Cipher,
     game: Bool,
+    decode_server: fn(Int) -> Bool,
     from_client: BitArray,
     from_server: BitArray,
     opened: List(Opened),
@@ -456,10 +474,14 @@ type Walk {
 
 /// A walk at the connection's start: the base key, as every connection that
 /// takes the client's wrapper starts.
-fn start(game game: Bool) -> Walk {
+fn start(
+  game game: Bool,
+  decode_server decode_server: fn(Int) -> Bool,
+) -> Walk {
   Walk(
     cipher: cipher.base(),
     game:,
+    decode_server:,
     from_client: <<>>,
     from_server: <<>>,
     opened: [],
@@ -548,7 +570,8 @@ fn decode(
   carried carried: Carried,
   depth depth: Int,
 ) -> Result(Walk, Halted) {
-  let reading = reading_of(direction:, inner:)
+  let reading =
+    reading_of(direction:, inner:, decode_server: walk.decode_server)
   let walk =
     Walk(..walk, opened: [
       Opened(
@@ -563,7 +586,7 @@ fn decode(
       ..walk.opened
     ])
   case reading {
-    ServerSent(..) | WithoutDecoder | Malformed(..) -> Ok(walk)
+    ServerSent(..) | Undecoded | WithoutDecoder | Malformed(..) -> Ok(walk)
     ClientSent(message:) ->
       case role_of(message) {
         Plain -> Ok(walk)
@@ -592,7 +615,11 @@ fn decode(
 }
 
 /// A message's body read by the decoders of its sender's messages.
-fn reading_of(direction direction: Direction, inner inner: Frame) -> Reading {
+fn reading_of(
+  direction direction: Direction,
+  inner inner: Frame,
+  decode_server decode_server: fn(Int) -> Bool,
+) -> Reading {
   case direction {
     ClientToServer ->
       case client_message.decode(inner.message_id, inner.body) {
@@ -601,10 +628,14 @@ fn reading_of(direction direction: Direction, inner inner: Frame) -> Reading {
         Error(client_message.Malformed(error:, ..)) -> Malformed(error:)
       }
     ServerToClient ->
-      case server_message.decode(inner.message_id, inner.body) {
-        Ok(message) -> ServerSent(message:)
-        Error(server_message.UnknownMessage(..)) -> WithoutDecoder
-        Error(server_message.Malformed(error:, ..)) -> Malformed(error:)
+      case decode_server(inner.message_id) {
+        False -> Undecoded
+        True ->
+          case server_message.decode(inner.message_id, inner.body) {
+            Ok(message) -> ServerSent(message:)
+            Error(server_message.UnknownMessage(..)) -> WithoutDecoder
+            Error(server_message.Malformed(error:, ..)) -> Malformed(error:)
+          }
       }
   }
 }

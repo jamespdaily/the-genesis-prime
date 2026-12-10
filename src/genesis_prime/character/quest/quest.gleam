@@ -548,13 +548,18 @@ pub fn allowed_factions(quest quest: Quest2) -> List(Int) {
   }
 }
 
-/// Check 14: the quest's faction (`allowed_factions`); a quest for either is taken by any
-/// faction.
+/// Whether a player of the faction may take the quest by its questPlayerFactionEnum (the client's
+/// faction check, 0x1405529c0): a quest for either (2) is taken by factions 166 and 167 only.
+pub fn allows_faction(quest quest: Quest2, faction faction_id: Int) -> Bool {
+  list.contains(allowed_factions(quest:), faction_id)
+}
+
+/// Check 14: the quest's faction (`allows_faction`).
 fn faction(quest quest: Quest2, asker asker: Asker) -> Result(Nil, Stop) {
-  let allowed =
-    quest.quest_player_faction_enum == 2
-    || list.contains(allowed_factions(quest:), asker.factions.current)
-  refuse_when(when: !allowed, code: wrong_faction)
+  refuse_when(
+    when: !allows_faction(quest:, faction: asker.factions.current),
+    code: wrong_faction,
+  )
 }
 
 /// Check 4: the race the quest needs, 0 for none.

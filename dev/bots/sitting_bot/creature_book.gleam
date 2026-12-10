@@ -26,6 +26,7 @@ import genesis_prime/data/gap
 import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/int
+import gleam/list
 
 /// The creatures the bot has been shown, by unit id, and the time each Creature2 id
 /// was first shown, by Creature2 id.
@@ -86,6 +87,17 @@ pub fn first_sighting(
   creature_id creature_id: Int,
 ) -> Result(Int, Nil) {
   dict.get(book.first_shown, creature_id)
+}
+
+/// A unit the book holds as this Creature2 id: the lowest unit id when it holds several,
+/// so the choice does not depend on the order of the dictionary.
+pub fn unit_of(
+  book book: Book,
+  creature_id creature_id: Int,
+) -> Result(Int, Nil) {
+  dict.filter(book.creatures, fn(_, held) { held == creature_id })
+  |> dict.keys
+  |> list.reduce(int.min)
 }
 
 /// The Creature2 id the book holds for the unit.

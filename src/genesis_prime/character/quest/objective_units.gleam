@@ -86,6 +86,7 @@ pub fn units_of(
     | objective_kind.ChecklistActivate(_)
     | objective_kind.ChecklistTalk(_)
     | objective_kind.ServerChecklist
+    | objective_kind.ServerGroupChecklist(_)
     | objective_kind.TalkTo(_)
     | objective_kind.KillCreature(_)
     | objective_kind.KillGroup(_)

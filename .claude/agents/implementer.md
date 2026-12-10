@@ -18,7 +18,7 @@ Use only recordings of this server or retail captures: a recording made against 
 
 To read the client's code (a function, a check, an opcode), start with `.claude/skills/decoding-the-client/scripts/client_trace.py`; read the saved C by hand only for what it cannot show.
 
-Your first commit holds the listed tests and a stub that compiles, and each listed test fails at it; the code comes in later commits. Run only the named tests.
+Your first commit holds the listed tests and a stub that compiles, and each listed test fails at it; the code comes in later commits.
 
 A bug fix's test fails on the bug before the fix: paste those lines. Other tests need no hand-made break; the first commit's stub failure is their proof.
 

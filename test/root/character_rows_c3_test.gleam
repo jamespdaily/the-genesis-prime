@@ -1702,7 +1702,7 @@ pub fn interaction_rows_2_test() -> Nil {
       unit_id: 40,
       tabs: [],
       items: [
-        stocked_item(unique_id: 1, item_id: 12_078),
+        stocked_item(unique_id: 1, item_id: 12_044),
         stocked_item(unique_id: 2, item_id: 14_838),
         stocked_item(unique_id: 3, item_id: 20_791),
       ],

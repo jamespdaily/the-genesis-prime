@@ -936,3 +936,17 @@ pub fn a_coordinate_go_keeps_the_facing_it_is_given_and_a_named_go_takes_the_row
   assert float.absolute_value(row_facing.pitch) <. 0.000001
   assert float.absolute_value(row_facing.roll) <. 0.000001
 }
+
+pub fn give_item_refuses_stand_in_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Item2 12078 holds flags 0x4000, a deprecated item; 29213 is a row of the table test above.
+  let proxy = Error(ItemIsAProxy(item2_id: Item2Id(12_078)))
+  assert refused("!item 12078") == proxy
+    as "the command refuses a deprecated item"
+  assert refused("!item 12078 3") == proxy as "with a count too"
+  assert refused("!item 12078 0") == proxy
+    as "a deprecated item is refused as one before its count of 0 is"
+  assert refused("!item 90021")
+    == Ok(GiveItem(item2_id: Item2Id(90_021), count: 1))
+    as "an item with no such flag is given"
+}

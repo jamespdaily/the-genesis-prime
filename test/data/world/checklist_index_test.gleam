@@ -368,7 +368,7 @@ pub fn every_checklist_objective_in_a_quest_has_distinct_indexes_for_its_count_t
     })
     |> list.sort(int.compare)
   }
-  // The twenty objectives that count no creature, by what leaves them none:
+  // The twenty-five objectives that count no creature, by what leaves them none:
   // - 1915 and 3673: TargetGroup 310 and 738 (type 1) name Creature2 ids 5138, 8354, 8335
   //   and 8334, which the Creature2 table has no row for.
   // - 3801, 4061, 5316, 6080, 6095, 8559, 13114, 15778, 15952, 16571, 16572, 17804 and
@@ -376,12 +376,15 @@ pub fn every_checklist_objective_in_a_quest_has_distinct_indexes_for_its_count_t
   // - 6218, 6298, 8895, 11515 and 11516: TargetGroup 1615, 1611, 2787, 3665 and 3666 are
   //   of type 9, which reads the unit's race, class and third tagged value, so no unit
   //   the server holds is a member.
+  // - 6989, 10392, 17898, 18020 and 18021: type 10 with data 18876, 30840, 56902, 56902 and
+  //   56902, which no TargetGroup row has.
   assert of_outcome("no creature counted")
     == [
-      1915, 3673, 3801, 4061, 5316, 6080, 6095, 6218, 6298, 8559, 8895, 11_515,
-      11_516, 13_114, 15_778, 15_952, 16_571, 16_572, 17_804, 18_154,
+      1915, 3673, 3801, 4061, 5316, 6080, 6095, 6218, 6298, 6989, 8559, 8895,
+      10_392, 11_515, 11_516, 13_114, 15_778, 15_952, 16_571, 16_572, 17_804,
+      17_898, 18_020, 18_021, 18_154,
     ]
-    as "the objectives that count no creature are the twenty listed above, and no others"
+    as "the objectives that count no creature are the twenty-five listed above, and no others"
   let count_of = fn(outcome) { list.length(of_outcome(outcome)) }
   assert #(
       count_of("distinct"),
@@ -389,7 +392,7 @@ pub fn every_checklist_objective_in_a_quest_has_distinct_indexes_for_its_count_t
       count_of("count above 32"),
       count_of("shared"),
     )
-    == #(432, 20, 2, 0)
+    == #(442, 25, 2, 0)
     as "objectives by outcome: distinct, listed with no creature counted, listed with a count above 32 (7207 and 7355), sharing indexes"
 }
 
@@ -450,4 +453,37 @@ pub fn the_flares_and_huts_of_the_measure_worlds_hold_distinct_indexes_for_their
         as { "the " <> name <> " reach the count of their objective" }
     },
   )
+}
+
+pub fn the_four_cannons_of_creature_11251_hold_distinct_checklist_indexes_for_objective_4489_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Objective 4489 (quest 3487 slot 0) is a type 10 checklist of TargetGroup 1322, which is
+  // Creature2 11251, count 4. The measure's world data holds four spawns of the creature; a
+  // count of 4 needs four bits apart (0x140611680), and the world database's index is
+  // dropped at import and worked out from the tables here.
+  use tables <- quest_support.with_group(
+    group: 1322,
+    creature: 11_251,
+    edits: [],
+  )
+  let numbers = measure_spawns_of(creature: 11_251)
+  assert numbers == [18_039, 18_040, 18_041, 18_042]
+    as "the measure's world data holds the four cannons"
+  let spawns = spawns_of(tables:, creature: 11_251, numbers:)
+  let indexes = checklist_index.assign(tables:, candidates: spawns)
+  assert indexes_of(indexes:, numbers:) == [0, 1, 2, 3]
+    as "each cannon takes the lowest index no other target of objective 4489 holds, in spawn order"
+  assert quest_support.objective_at(tables:, quest_id: 3487, index: 0).count
+    == 4
+    as "the count of objective 4489 is the four bits"
+  let found =
+    checklist_index.checklists(tables:, candidates: spawns)
+    |> list.filter(fn(checklist) { checklist.objective_id == 4489 })
+  assert list.map(found, fn(checklist) {
+      list.sort(checklist.targets, fn(a, b) {
+        int.compare(spawn_number(a), spawn_number(b))
+      })
+    })
+    == [[SpawnId(18_039), SpawnId(18_040), SpawnId(18_041), SpawnId(18_042)]]
+    as "objective 4489 is a checklist whose targets are the four cannons"
 }

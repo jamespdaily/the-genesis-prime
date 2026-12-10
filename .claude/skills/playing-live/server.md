@@ -16,6 +16,8 @@ The play server runs as a Podman container on Jim's Mac, rebuilt from main by a 
 export PGHOST=127.0.0.1 PGPORT=5434 PGUSER=postgres PGPASSWORD=$GENESIS_PLAY_PGPASSWORD PGDATABASE=genesis_play
 ```
 
+Set them after `. scripts/setup/environment.sh`, never before: env.sh may export `PGHOST`, `PGPORT` and `PGUSER` for the check's Postgres (here `/tmp`, 5433), so a source after the export, or `scripts/workflow/with_env <command>` with them already exported, points the tool at the check's database with no error. Through `with_env`, export them inside: `scripts/workflow/with_env sh -c 'export PGHOST=127.0.0.1 PGPORT=5434 PGUSER=postgres PGPASSWORD=$GENESIS_PLAY_PGPASSWORD PGDATABASE=genesis_play; gleam run -m tools/add_account ...'`.
+
 `./check` and the tests keep their own Postgres (`PGHOST=/tmp PGPORT=5433`) and never touch the play database. The updater applies each new `priv/migrations/*.sql` before it restarts the server; by hand, from the main checkout, with the variables above: `scripts/data/apply_migrations.sh genesis_play` (its header covers `--adopt`). The server refuses a database that lacks a migration, ran an edited one or has no migration record.
 
 ## A server by hand
@@ -40,6 +42,8 @@ The sitting's fixture holds the play account and the extra accounts of `GENESIS_
 1. Prepare the bot: `gleam run -m bots/sitting_bot -- --near "<character>" --prepare [--as ...] [--press ... --at ...]` (creates, seats and equips its character, connects nothing).
 2. Set `GENESIS_RECORD_ACCOUNTS` to the bot's account (`sitting-bot`, or the name `--as` gives), and start the sitting.
 3. Run the bot with `--prepared` and the same `--near`, `--as` and `--press` arguments: it changes no row before it logs in.
+
+The bot's `--place WORLD,ZONE,X,Y,Z` (in place of `--near`: no character to stand beside), `--faction ID` and `--level N` are for the full run only: each is refused with `--prepare`, `--prepared` and `--press`, so none fits the order above; the tool's header holds the limits.
 
 - `gleam run -m tools/recording_dump -- <folder or .jsonl> [--from <ms>] [--to <ms>] [--unit <id>]`: one line per message.
 - `gleam run -m tools/unhandled_ranking -- <folder>...`: the client's messages the server does not handle, most frequent first.

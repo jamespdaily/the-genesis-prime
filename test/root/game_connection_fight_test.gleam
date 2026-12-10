@@ -2794,19 +2794,19 @@ pub fn the_creature_tell_names_the_map_run_of_the_players_stay_with_its_sender_a
 
 pub fn an_exile_in_the_ring_of_a_creature_that_fights_on_sight_is_shown_it_as_friendly_then_targeted_by_it_and_released_at_its_death_test() -> Nil {
   use <- owned_test.run(10_000)
-  // The Skeledroid Scrapper (Creature2 26326, faction 219, Friendly to both player factions) is
+  // The Augmented Spider (Creature2 32983, faction 219, Friendly to both player factions) is
   // shown with its own faction, which the client reads as Friendly; the threat entry of 0x908 is
   // what makes it Hostile to the player (`GetUnitDispositionTo`), so 0x908 and 0x89a follow the
   // ring's `Approached`, and its death erases the entry.
-  let scrapper =
+  let spider =
     creature_spawn.Spawn(
-      ..spawn_support.skeledroid_scrapper(number: 1, x: 0.0),
+      ..spawn_support.augmented_spider(number: 1, x: 0.0),
       place: beast_spawn_place(),
     )
-  assert scrapper.combat.hostile_to
+  assert spider.combat.hostile_to
     == creature_combat.Hostile(exile: True, dominion: True)
-    as "the load makes the Scrapper Hostile to an Exile, so the map sends it the Approached"
-  let #(beast, started) = a_beast_of(scrapper)
+    as "the load makes the Spider Hostile to an Exile, so the map sends it the Approached"
+  let #(beast, started) = a_beast_of(spider)
   let #(exile, shown, _) =
     medic_takes(
       game_connection_support.in_world_as_exile(),
@@ -2815,7 +2815,7 @@ pub fn an_exile_in_the_ring_of_a_creature_that_fights_on_sight_is_shown_it_as_fr
   let assert [created] =
     game_connection_support.decoded(shown, 0x0262, unit_create_creature.decode)
     as "the creature is shown to the Exile"
-  assert created.creature_id == 26_326
+  assert created.creature_id == 32_983
     && created.tail.faction_id == 219
     && created.tail.base_faction_id == 219
     as "0x262 keeps the faction 219 the client reads as Friendly"

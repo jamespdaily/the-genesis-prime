@@ -6,6 +6,7 @@ import genesis_prime/character/item/currency
 import genesis_prime/character/path_gain
 import genesis_prime/character/path_window
 import genesis_prime/character/quest/collect_source
+import genesis_prime/character/quest/quest_start_item
 import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/character/quest/rotation_essence_reward
 import genesis_prime/character/vendor/vendor_sale
@@ -45,6 +46,8 @@ import gleam/list
 ///   terminals (genesis_prime/shared/player/departures).
 /// - The Creature2 row of each creature a collect objective's reward pane lists
 ///   (genesis_prime/character/quest/collect_source).
+/// - The Quest2 row of each quest an Item2 row starts by `quest2IdActivation`
+///   (genesis_prime/character/quest/quest_start_item).
 /// - The BindPoint row of each Creature2 row whose bindPointId is not 0
 ///   (genesis_prime/shared/creature/bind_creature).
 /// - The AccountCurrencyType row of each RewardRotationEssence row, the currency a rotation
@@ -69,6 +72,7 @@ pub fn all() -> List(store.Requirement) {
     vendor_sale.requirements(),
     quest_turn_in.requirements(),
     collect_source.requirements(),
+    quest_start_item.requirements(),
     bind_creature.requirements(),
     rotation_essence_reward.requirements(),
     path_gain.requirements(),

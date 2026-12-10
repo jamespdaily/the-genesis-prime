@@ -77,7 +77,7 @@ import genesis_prime/data/gap
 import genesis_prime/data/message/float32
 import genesis_prime/data/table/game_formula
 import genesis_prime/data/table/id.{
-  type ItemRandomStatGroupId, type UnitProperty2Id, GameFormulaId,
+  type Item2Id, type ItemRandomStatGroupId, type UnitProperty2Id, GameFormulaId,
   Item2CategoryId, Item2FamilyId, Item2Id, Item2TypeId, ItemBudgetId,
   ItemProficiencyId, ItemSlotId, ItemSpecialId, ItemStatId, PrerequisiteId,
   UnitProperty2Id,
@@ -528,6 +528,21 @@ fn slotting(
 /// (FillItemInfo 0x1404445d0, `0x1404445d0.proxy`).
 pub fn is_proxy(item: item2.Item2) -> Bool {
   int.bitwise_and(item.flags, proxy_flag) != 0
+}
+
+/// Whether the item is deprecated: an Item2 row that holds the proxy flag 0x4000, which the
+/// client calls deprecated (its method `Item:IsDeprecated`) and builds as a proxy
+/// (`0x1404445d0.proxy`), which fits no equipped slot. It tests the
+/// flag `is_proxy` tests and `ProxyItem` names, by id; an item with no row is none. No drop, vendor
+/// stock or quest reward hands a player such an item, and a grant of one is refused.
+pub fn is_deprecated(
+  tables tables: table_store.Tables,
+  item item: Item2Id,
+) -> Bool {
+  case item2.get(tables:, id: item) {
+    Ok(row) -> is_proxy(row)
+    Error(Nil) -> False
+  }
 }
 
 fn builder(

@@ -10,7 +10,7 @@
 //// - The tool's contract, its module doc: `--near` names the character.
 //// - A character with no saved place is world 0 (tools/add_character).
 
-import bots/game_client
+import bots/game_client.{type Game}
 import bots/login_client.{Ports}
 import bots/sitting_bot
 import bots/sitting_bot/ability
@@ -21,6 +21,7 @@ import bots/sitting_bot/seat_rule.{type Place, Place}
 import bots/socket_read
 import genesis_prime/character/chat/dev_command
 import genesis_prime/character/experience
+import genesis_prime/character/tradeskill/tradeskill_book
 import genesis_prime/data/language_file
 import genesis_prime/data/message/chat_channel_joined.{ChatChannelJoined}
 import genesis_prime/data/message/combat_result
@@ -31,6 +32,7 @@ import genesis_prime/data/message/movement_rotation.{MovementRotation}
 import genesis_prime/data/message/movement_state_flags
 import genesis_prime/data/message/movement_velocity
 import genesis_prime/data/message/relayed_movement
+import genesis_prime/data/message/tradeskill_learn
 import genesis_prime/data/message/unit_create_ghost
 import genesis_prime/data/message/unit_create_player
 import genesis_prime/data/message/unit_destroyed
@@ -57,6 +59,7 @@ import gleam/int
 import gleam/list
 import gleam/option
 import gleam/result
+import gleam/set
 import gleam/string
 import load/load_player
 import pog
@@ -74,7 +77,9 @@ import support/language_file_support
 import support/login_support
 import support/message_support
 import support/place_support
+import support/sitting_trainer_support
 import support/sitting_walk_support
+import support/trainer_support
 import support/tutorial_bot_support
 import support/unit_support
 import tools/add_account
@@ -822,6 +827,7 @@ pub fn a_sitting_bot_and_a_player_see_each_other_appear_hear_each_others_say_lin
               every_ms: 600,
             )),
             press: option.None,
+            trainer: option.None,
           ),
           // Past the test's deadline: only the stop can end the bot inside it.
           names: fixture_names(),
@@ -919,6 +925,7 @@ pub fn a_sitting_bot_that_follows_replays_the_named_players_moves_test() -> Nil 
               every_ms: 600_000,
             )),
             press: option.None,
+            trainer: option.None,
           ),
           names: fixture_names(),
           routes: no_routes(),
@@ -1111,9 +1118,9 @@ fn check_lines_of(
   #(lines, last_events)
 }
 
-/// What a sitting that ended must have reported of the ten checks, though no creature was
-/// near: the numbers are those of the sitting list's checks 1, 3, 4, 7, 13, 14, 16, 17, 21 and 23.
-fn assert_ten_unjudged_lines(
+/// What a sitting that ended must have reported of the twelve checks, though no creature was
+/// near: the numbers are those of the sitting list's checks 1, 3, 4, 10, 12b, 7, 13, 14, 16, 17, 21 and 23.
+fn assert_twelve_unjudged_lines(
   events events: List(sitting_bot.Event),
   ended ended: String,
 ) -> Nil {
@@ -1127,6 +1134,8 @@ fn assert_ten_unjudged_lines(
       "check 1",
       "check 3",
       "check 4",
+      "check 10",
+      "check 12b",
       "check 7",
       "check 13",
       "check 14",
@@ -1144,7 +1153,7 @@ fn assert_ten_unjudged_lines(
     as {
       "a sitting that ended "
       <> ended
-      <> " reports the ten lines last, before it gives its tally for the summary"
+      <> " reports the twelve lines last, before it gives its tally for the summary"
     }
   assert list.all(lines, fn(line) { !string.contains(line, "PASS") })
     as {
@@ -1186,7 +1195,7 @@ pub fn a_sitting_that_ends_prints_one_line_per_check_before_its_summary_and_none
       from: finished,
       what: "the bot to end when its time is up",
     )
-  assert_ten_unjudged_lines(
+  assert_twelve_unjudged_lines(
     events: already_there.drained(
       from: events,
       because: "the bot sent each event before it gave its tally, which the test took",
@@ -1210,7 +1219,7 @@ pub fn a_sitting_that_ends_prints_one_line_per_check_before_its_summary_and_none
   send_sigterm()
   let _tally =
     open_wait.received(from: finished, what: "the bot to end on SIGTERM")
-  assert_ten_unjudged_lines(
+  assert_twelve_unjudged_lines(
     events: already_there.drained(
       from: events,
       because: "the bot sent each event before it gave its tally, which the test took",
@@ -1249,7 +1258,7 @@ pub fn a_sitting_that_ends_prints_one_line_per_check_before_its_summary_and_none
       from: finished,
       what: "the bot to end when the server ends its connection",
     )
-  assert_ten_unjudged_lines(
+  assert_twelve_unjudged_lines(
     events: already_there.drained(
       from: events,
       because: "the bot sent each event before it gave its tally, which the test took",
@@ -1659,6 +1668,7 @@ pub fn the_near_arguments_the_soak_script_passes_parse_as_before_test() -> Nil {
       stage: sitting_bot.PrepareOnly,
       faction: option.None,
       level: option.None,
+      trainer: False,
       ports: soak_ports,
     ))
     as "the soak's prepare run"
@@ -1675,6 +1685,7 @@ pub fn the_near_arguments_the_soak_script_passes_parse_as_before_test() -> Nil {
       stage: sitting_bot.SitPrepared,
       faction: option.None,
       level: option.None,
+      trainer: False,
       ports: soak_ports,
     ))
     as "the soak's prepared run"
@@ -1688,6 +1699,7 @@ pub fn the_near_arguments_the_soak_script_passes_parse_as_before_test() -> Nil {
       stage: sitting_bot.PrepareAndSit,
       faction: option.None,
       level: option.None,
+      trainer: False,
       ports: Ports(sts_port: 6600, auth_port: 23_115, game_port: 24_000),
     ))
     as "a bot beside a character follows 2 s behind when no walk is given"
@@ -1881,6 +1893,40 @@ pub fn faction_and_level_arguments_are_read_or_refused_test() -> Nil {
   })
 }
 
+pub fn the_trainer_flag_is_for_the_full_run_and_nothing_else_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The flag asks for the trainer check in a run that sits: it takes the walk, the faction and
+  // the level, and the preparation, the prepared run and the press, which seat or equip the
+  // bot by another way, are refused with it. The sentences and the combinations are this
+  // tool's own choice.
+  let trainer_of = fn(arguments) {
+    sitting_bot.parse_arguments(arguments)
+    |> result.map(fn(options) { options.trainer })
+  }
+  let place = "--place 1387,1100,1.5,2.5,3.5" |> string.split(" ")
+  let near = ["--near", "Zed Qu"]
+  assert trainer_of(
+      list.append(place, ["--faction", "166", "--level", "10", "--trainer"]),
+    )
+    == Ok(True)
+    as "a bot at a place takes the faction, the level and the flag"
+  assert trainer_of(list.append(near, ["--trainer"])) == Ok(True)
+    as "a bot beside a character takes the flag"
+  assert trainer_of(near) == Ok(False) as "the flag is off unless given"
+  list.each(
+    [
+      ["--prepare"],
+      ["--prepared"],
+      ["--press", "Blast", "--at", "Zed Qu"],
+    ],
+    fn(other) {
+      assert trainer_of(list.flatten([near, ["--trainer"], other]))
+        == Error(sitting_bot.TrainerIsForTheFullRun)
+        as "the flag is refused with a run that is not the full one"
+    },
+  )
+}
+
 pub fn a_place_schedule_has_no_whisper_and_stand_has_no_move_test() -> Nil {
   use <- owned_test.run(10_000)
   // The whisper is to the character the bot sits beside; a place names none. The
@@ -1909,6 +1955,7 @@ pub fn a_place_schedule_has_no_whisper_and_stand_has_no_move_test() -> Nil {
         chat_every_ms: 10_000,
         whisper:,
         press: option.None,
+        trainer: option.None,
       ),
       "beside a character: the whisper goes to that character every 30 s",
     ),
@@ -1922,6 +1969,7 @@ pub fn a_place_schedule_has_no_whisper_and_stand_has_no_move_test() -> Nil {
         chat_every_ms: 10_000,
         whisper:,
         press: option.None,
+        trainer: option.None,
       ),
       "beside a character, circling: the same whisper",
     ),
@@ -1932,6 +1980,7 @@ pub fn a_place_schedule_has_no_whisper_and_stand_has_no_move_test() -> Nil {
         chat_every_ms: 10_000,
         whisper: option.None,
         press: option.None,
+        trainer: option.None,
       ),
       "at a place, standing: chat lines and no whisper and no move",
     ),
@@ -1942,6 +1991,7 @@ pub fn a_place_schedule_has_no_whisper_and_stand_has_no_move_test() -> Nil {
         chat_every_ms: 10_000,
         whisper: option.None,
         press: option.None,
+        trainer: option.None,
       ),
       "at a place, circling: a move every 125 ms and no whisper",
     ),
@@ -2103,6 +2153,7 @@ pub fn a_creature_the_server_shows_the_bot_reaches_the_book_and_the_log_test() -
               every_ms: 600,
             )),
             press: option.None,
+            trainer: option.None,
           ),
           // Past the test's deadline: only the stop can end the bot inside it.
           names: fixture_names(),
@@ -2234,12 +2285,37 @@ fn seated_at(
   started_ms started_ms: Int,
   routes routes: creature_watch.Routes,
 ) -> sitting_bot.Sitting {
+  seated_on(
+    game: tutorial_bot_support.peer_game(limit: socket_read.Open),
+    walk:,
+    faction_id:,
+    started_ms:,
+    routes:,
+    level: 1,
+    trainer: option.None,
+    report: fn(_event) { Nil },
+  )
+}
+
+/// The bot as `seated_at` gives it, on this connection, with this trainer duty, telling
+/// each event it reports to `report`.
+fn seated_on(
+  game game: Game,
+  walk walk: sitting_bot.Walk,
+  faction_id faction_id: Int,
+  started_ms started_ms: Int,
+  routes routes: creature_watch.Routes,
+  level level: Int,
+  trainer trainer: option.Option(sitting_bot.TrainerDuty),
+  report report: fn(sitting_bot.Event) -> Nil,
+) -> sitting_bot.Sitting {
   let place = Place(world_id: 3460, world_zone_id: 6009, x: 1.0, y: 2.0, z: 3.0)
   let burst = [
     unit_support.character_created_frame(
       character: store.Character(
         ..character_support.character(number: checked_bot_unit_id),
         faction_id:,
+        level:,
       ),
       unit_id: checked_bot_unit_id,
       place: frame_place(),
@@ -2257,7 +2333,7 @@ fn seated_at(
     ),
   ]
   sitting_bot.sitting_in(
-    game: tutorial_bot_support.peer_game(limit: socket_read.Open),
+    game:,
     have: <<>>,
     burst:,
     seat: sitting_bot.Seat(
@@ -2271,12 +2347,15 @@ fn seated_at(
       place:,
     ),
     where: sitting_bot.At(place:),
-    schedule: sitting_bot.client_schedule(walk:, where: sitting_bot.At(place:)),
+    schedule: sitting_bot.Schedule(
+      ..sitting_bot.client_schedule(walk:, where: sitting_bot.At(place:)),
+      trainer:,
+    ),
     names: names_from(texts: [#(plasma_shot_text_id, "Plasma Shot")]),
     routes:,
     started_ms:,
     for_ms: 60_000,
-    report: fn(_event) { Nil },
+    report:,
   )
 }
 
@@ -2379,9 +2458,9 @@ pub fn a_creature_shown_in_a_frame_the_bot_reads_is_in_sight_in_its_check_line_t
     )
   let check_17_after = fn(frames) {
     let sitting = list.fold(frames, seated_for_the_checks(), sitting_bot.read)
-    let assert [_, _, _, _, _, _, _, line, _, _] =
+    let assert [_, _, _, _, _, _, _, _, _, line, _, _] =
       sitting_bot.checks_report(sitting:, now_ms: long_after_ms)
-      as "the report has a line for each of the ten checks"
+      as "the report has a line for each of the twelve checks"
     line
   }
   assert check_17_after([guard_shown])
@@ -2438,9 +2517,9 @@ fn fight_lines_after(
   frames frames: List(Frame),
 ) -> #(String, String) {
   let sitting = list.fold(frames, sitting, sitting_bot.read)
-  let assert [_, _, _, check_7, check_13, ..] =
+  let assert [_, _, _, _, _, check_7, check_13, ..] =
     sitting_bot.checks_report(sitting:, now_ms: long_after_ms)
-    as "the report has the lines of checks 7 and 13 after those of checks 1, 3 and 4"
+    as "the report has the lines of checks 7 and 13 after those of checks 1, 3, 4, 10 and 12b"
   #(check_7, check_13)
 }
 
@@ -2630,9 +2709,9 @@ fn check_14_line(
   sitting sitting: sitting_bot.Sitting,
   now_ms now_ms: Int,
 ) -> String {
-  let assert [_, _, _, _, _, line, ..] =
+  let assert [_, _, _, _, _, _, _, line, ..] =
     sitting_bot.checks_report(sitting:, now_ms:)
-    as "the report has the line of check 14 after those of checks 1, 3, 4, 7 and 13"
+    as "the report has the line of check 14 after those of checks 1, 3, 4, 10, 12b, 7 and 13"
   line
 }
 
@@ -2868,16 +2947,17 @@ pub fn a_creature_walk_reaches_check_1_through_the_frames_the_bot_reads_after_th
     as {
       "the contrast: a third walk that restarts the old one fails: " <> line
     }
-  // Check 1 is the first of the ten lines, checks 3 and 4 follow it, and the other checks come after them.
+  // Check 1 is the first of the twelve lines, checks 3 and 4 follow it, then checks 10 and 12b, and the other checks
+  // come after them.
   let report =
     walk_report_after(frames: [shown, walk(1000, 0), walk(6000, 5000)])
-  assert list.length(report) == 10
-    as "the report has one line for each of ten checks"
-  assert list.map(list.take(report, 4), fn(line) {
+  assert list.length(report) == 12
+    as "the report has one line for each of twelve checks"
+  assert list.map(list.take(report, 6), fn(line) {
       string.split(line, " (") |> list.first |> result.unwrap("")
     })
-    == ["check 1", "check 3", "check 4", "check 7"]
-    as "check 1's line comes first, the lines of checks 3 and 4 after it, and check 7's after them"
+    == ["check 1", "check 3", "check 4", "check 10", "check 12b", "check 7"]
+    as "check 1's line comes first, the lines of checks 3 and 4 after it, those of checks 10 and 12b after them, and check 7's next"
 }
 
 /// The unit ids of the two Scrab Strikers in the frames below.
@@ -2885,13 +2965,35 @@ const loop_unit_id = 0x5101
 
 const trip_unit_id = 0x5102
 
-/// The lines of checks 3 and 4 the bot reports after reading these frames in order, with check 1's line before them.
-fn lap_and_trip_lines_after(
-  frames frames: List(Frame),
-) -> #(String, String, String) {
-  let assert [check_1, check_3, check_4, ..] = walk_report_after(frames:)
-    as "the report has the lines of checks 3 and 4 directly after check 1's"
-  #(check_1, check_3, check_4)
+/// Whether a report line is the line of `check` (such as "check 3"), says `verdict` (such as "PASS") and holds `words`.
+fn says(
+  line line: String,
+  check check: String,
+  verdict verdict: String,
+  words words: String,
+) -> Bool {
+  string.starts_with(line, check <> " (")
+  && string.contains(line, ": " <> verdict <> ". ")
+  && string.contains(line, words)
+}
+
+/// The lines of checks 1, 3, 4, 10 and 12b, which the bot's report holds first, in that order.
+type WalkLines {
+  WalkLines(
+    check_1: String,
+    check_3: String,
+    check_4: String,
+    check_10: String,
+    check_12b: String,
+  )
+}
+
+/// The lines of checks 1, 3, 4, 10 and 12b the bot reports after reading these frames in order.
+fn walk_lines_after(frames frames: List(Frame)) -> WalkLines {
+  let assert [check_1, check_3, check_4, check_10, check_12b, ..] =
+    walk_report_after(frames:)
+    as "the report has the lines of checks 1, 3, 4, 10 and 12b first, in that order"
+  WalkLines(check_1:, check_3:, check_4:, check_10:, check_12b:)
 }
 
 pub fn the_bot_judges_lap_and_trip_from_the_kind_5s_of_two_walkers_of_creature_24054_test() -> Nil {
@@ -2921,17 +3023,12 @@ pub fn the_bot_judges_lap_and_trip_from_the_kind_5s_of_two_walkers_of_creature_2
       ),
     )
   }
-  let says = fn(line, check, verdict, words) {
-    string.starts_with(line, check <> " (")
-    && string.contains(line, ": " <> verdict <> ". ")
-    && string.contains(line, words)
-  }
   let loop_shown = shown(loop_unit_id)
   let trip_shown = shown(trip_unit_id)
   let loop_walk = walk(loop_unit_id, 6705, 2)
   let trip_walk = walk(trip_unit_id, 6708, 1)
-  let #(check_1, check_3, check_4) =
-    lap_and_trip_lines_after(frames: [
+  let WalkLines(check_1:, check_3:, check_4:, ..) =
+    walk_lines_after(frames: [
       loop_shown,
       trip_shown,
       loop_walk,
@@ -2951,21 +3048,21 @@ pub fn the_bot_judges_lap_and_trip_from_the_kind_5s_of_two_walkers_of_creature_2
   assert says(check_4, "check 4", "PASS", "Routes scanned: 1, from 1 kind 5s.")
     as { "the trip is the one route check 4 scanned: " <> check_4 }
   // Each check reads its own mode: with only the trip's walk, check 3 saw nothing.
-  let #(_, check_3, check_4) =
-    lap_and_trip_lines_after(frames: [trip_shown, trip_walk])
+  let WalkLines(check_3:, check_4:, ..) =
+    walk_lines_after(frames: [trip_shown, trip_walk])
   assert says(check_3, "check 3", "NOT SEEN", "kind 5s read: 1.")
     as { "a trip's kind 5 is not a lap: " <> check_3 }
   assert says(check_4, "check 4", "PASS", "spline 6708")
     as { "the trip alone passes check 4: " <> check_4 }
-  let #(_, check_3, check_4) =
-    lap_and_trip_lines_after(frames: [loop_shown, loop_walk])
+  let WalkLines(check_3:, check_4:, ..) =
+    walk_lines_after(frames: [loop_shown, loop_walk])
   assert says(check_3, "check 3", "PASS", "spline 6705")
     as { "the loop alone passes check 3: " <> check_3 }
   assert says(check_4, "check 4", "NOT SEEN", "kind 5s read: 1.")
     as { "a loop's kind 5 is not a trip: " <> check_4 }
   // Walks read before the 0x0262, a creature shown that walked no route, and no frame judge nothing.
   let not_seen = fn(frames, why) {
-    let #(_, check_3, check_4) = lap_and_trip_lines_after(frames:)
+    let WalkLines(check_3:, check_4:, ..) = walk_lines_after(frames:)
     assert says(check_3, "check 3", "NOT SEEN", "")
       as { why <> ": check 3 says NOT SEEN: " <> check_3 }
     assert says(check_4, "check 4", "NOT SEEN", "")
@@ -2976,6 +3073,149 @@ pub fn the_bot_judges_lap_and_trip_from_the_kind_5s_of_two_walkers_of_creature_2
     "walks read before the 0x0262 are not the creature's",
   )
   not_seen([loop_shown, trip_shown], "creatures shown that walked no route")
+  not_seen([], "no frame")
+}
+
+/// The unit ids of the hound, its houndmaster, the Bruiser and the crash survivor in the frames below.
+const hound_unit_id = 0x5201
+
+const master_unit_id = 0x5202
+
+const bruiser_unit_id = 0x5203
+
+const survivor_unit_id = 0x5204
+
+pub fn the_bot_judges_a_pair_from_the_kind_5s_it_is_sent_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // A hound (Creature2 25676) and its houndmaster (25677) walk spline 6885 in mode 1 at 3.0 units a second, the
+  // hound drawn beside the route by the offset (2, 0, 4); the Bruiser (11945) and the crash survivor (51912) walk
+  // spline 2810 in mode 2 at 10.0, both with no offset. The frames are built by the generated encoder and each
+  // creature is booked by its 0x0262, so a PASS here means the frames reached the rules with the units, their
+  // booked creatures and the kind 5s' offsets.
+  let shown = fn(unit_id, creature_id) {
+    tutorial_bot_support.created_creature(unit_id:, creature_id:)
+  }
+  let walk = fn(unit_id, spline_id, mode, speed, offset) {
+    sitting_walk_support.walk_frame(
+      unit_id:,
+      commands: sitting_walk_support.walk(
+        time: 1000,
+        kind_5: sitting_walk_support.kind_5_beside(
+          spline_id:,
+          mode:,
+          time_offset: 0,
+          speed:,
+          offset:,
+        ),
+      ),
+    )
+  }
+  let hound_shown = shown(hound_unit_id, creature_watch.hound)
+  let master_shown = shown(master_unit_id, creature_watch.houndmaster)
+  let bruiser_shown = shown(bruiser_unit_id, creature_watch.bruiser)
+  let survivor_shown = shown(survivor_unit_id, creature_watch.crash_survivor)
+  let hound_walk = fn(offset) {
+    walk(hound_unit_id, 6885, 1, sitting_walk_support.pair_speed, offset)
+  }
+  let master_walk =
+    walk(
+      master_unit_id,
+      6885,
+      1,
+      sitting_walk_support.pair_speed,
+      sitting_walk_support.no_offset,
+    )
+  let bruiser_walk =
+    walk(
+      bruiser_unit_id,
+      2810,
+      2,
+      sitting_walk_support.loop_speed,
+      sitting_walk_support.no_offset,
+    )
+  let survivor_walk =
+    walk(
+      survivor_unit_id,
+      2810,
+      2,
+      sitting_walk_support.loop_speed,
+      sitting_walk_support.no_offset,
+    )
+  let WalkLines(check_4:, check_10:, check_12b:, ..) =
+    walk_lines_after(frames: [
+      hound_shown,
+      master_shown,
+      bruiser_shown,
+      survivor_shown,
+      hound_walk(sitting_walk_support.hound_offset),
+      master_walk,
+      bruiser_walk,
+      survivor_walk,
+    ])
+  assert string.starts_with(check_4, "check 4 (")
+    as {
+      "check 4's line comes before the lines of checks 10 and 12b: " <> check_4
+    }
+  assert says(check_10, "check 10", "PASS", "spline 6885 (mode 1)")
+    as { "a hound and its master the bot saw pass check 10: " <> check_10 }
+  assert says(check_10, "check 10", "PASS", "Pairs judged: 1, from 2 walks.")
+    as { "the pair is the one pair check 10 judged: " <> check_10 }
+  assert says(check_12b, "check 12b", "PASS", "spline 2810 (mode 2)")
+    as {
+      "a Bruiser and a crash survivor the bot saw pass check 12b: " <> check_12b
+    }
+  assert says(check_12b, "check 12b", "PASS", "Pairs judged: 1, from 2 walks.")
+    as { "the pair is the one pair check 12b judged: " <> check_12b }
+  // A hound sent the offset 0 stands on its master, which the real offset does not.
+  let WalkLines(check_10:, ..) =
+    walk_lines_after(frames: [
+      hound_shown,
+      master_shown,
+      hound_walk(sitting_walk_support.no_offset),
+      master_walk,
+    ])
+  assert says(check_10, "check 10", "FAIL", "spline 6885 (mode 1)")
+    as { "a hound drawn with offset 0 fails check 10: " <> check_10 }
+  // A walker alone is no pair, and each check reads its own creatures.
+  let WalkLines(check_10:, check_12b:, ..) =
+    walk_lines_after(frames: [
+      hound_shown,
+      hound_walk(sitting_walk_support.hound_offset),
+    ])
+  assert says(
+    check_10,
+    "check 10",
+    "NOT SEEN",
+    "The bot was never shown Creature2 25677 (the houndmaster).",
+  )
+    as { "a hound alone is not seen: " <> check_10 }
+  assert says(check_12b, "check 12b", "NOT SEEN", "The bot was never shown")
+    as { "no Bruiser and no survivor is not seen: " <> check_12b }
+  // Walks read before the 0x0262, creatures shown that walked no route, and no frame judge nothing.
+  let not_seen = fn(frames, why) {
+    let WalkLines(check_10:, check_12b:, ..) = walk_lines_after(frames:)
+    assert says(check_10, "check 10", "NOT SEEN", "")
+      as { why <> ": check 10 says NOT SEEN: " <> check_10 }
+    assert says(check_12b, "check 12b", "NOT SEEN", "")
+      as { why <> ": check 12b says NOT SEEN: " <> check_12b }
+  }
+  not_seen(
+    [
+      hound_walk(sitting_walk_support.hound_offset),
+      master_walk,
+      bruiser_walk,
+      survivor_walk,
+      hound_shown,
+      master_shown,
+      bruiser_shown,
+      survivor_shown,
+    ],
+    "walks read before the 0x0262 are not the creatures'",
+  )
+  not_seen(
+    [hound_shown, master_shown, bruiser_shown, survivor_shown],
+    "creatures shown that walked no route",
+  )
   not_seen([], "no frame")
 }
 
@@ -3057,6 +3297,7 @@ fn a_place_run(
             chat_every_ms: 100,
             whisper: option.None,
             press: option.None,
+            trainer: option.None,
           ),
           // Past the test's deadline: only the stop can end the bot inside it.
           names: fixture_names(),
@@ -3162,4 +3403,232 @@ pub fn a_standing_bot_sends_no_movement_and_a_circling_bot_does_the_same_run_tes
     as "a standing bot sends no movement, so the player sees none of its unit"
   game_client.close(game: zed)
   login_support.stop(started)
+}
+
+// ---- what the bot's trainer duty sends and records ----
+
+/// The creature unit the trainer is in the frames below: Adjutant Trixion, Creature2 36167
+/// (faction 170, trainer column -1 in the fixture), whom a Dominion player may click.
+const trainer_unit_id = 0x2002
+
+/// The bot seated as a Dominion player of this level on a scripted peer, with the trainer duty
+/// over the fixture's rows, telling each event to `events`. The level is the one in the bot's own
+/// 0x0262 of the entry, where the server tells it (0x0938 comes only on a rise).
+fn seated_to_train(
+  peer peer: tutorial_bot_support.Peer,
+  level level: Int,
+  events events: process.Subject(sitting_bot.Event),
+) -> sitting_bot.Sitting {
+  seated_on(
+    game: peer.game,
+    walk: sitting_bot.Stand,
+    faction_id: faction_level.dominion_faction,
+    started_ms: 0,
+    routes: no_routes(),
+    level:,
+    trainer: option.Some(sitting_bot.TrainerDuty(
+      rows: sitting_trainer_support.rows(),
+      every_ms: 1000,
+    )),
+    report: process.send(events, _),
+  )
+}
+
+/// The line of the trainer check in the sitting's report.
+fn trainer_line(sitting sitting: sitting_bot.Sitting) -> String {
+  let assert Ok(line) =
+    sitting_bot.checks_report(sitting:, now_ms: long_after_ms)
+    |> list.find(string.starts_with(_, "trainer click:"))
+    as "the report has the trainer check's line"
+  line
+}
+
+pub fn a_bot_below_level_10_sends_no_click_and_says_not_seen_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The server refuses a trainer window below level 10 (`interaction`'s level gate), and tells
+  // a bot its level at entry in its own 0x0262, with no 0x0938 (that comes on a rise): a bot
+  // seated at level 9 sends nothing and the check says so; one seated at level 10 clicks.
+  let trixion_shown = [
+    tutorial_bot_support.created_creature(
+      unit_id: trainer_unit_id,
+      creature_id: trainer_support.trixion,
+    ),
+  ]
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  let events = process.new_subject()
+  let sitting =
+    list.fold(
+      trixion_shown,
+      seated_to_train(peer:, events:, level: 9),
+      sitting_bot.read,
+    )
+  let sitting = sitting_bot.trainer_step(sitting:)
+  assert tutorial_bot_support.take_sent(peer:) == []
+    as "a bot of level 9 sends no click"
+  let line = trainer_line(sitting:)
+  assert string.starts_with(line, "trainer click: NOT SEEN.")
+    as "no click is not a pass"
+  assert string.contains(line, "level 9")
+    as "the line says the level that held the click back"
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  let sitting =
+    list.fold(
+      trixion_shown,
+      seated_to_train(peer:, events:, level: 10),
+      sitting_bot.read,
+    )
+  let _sitting = sitting_bot.trainer_step(sitting:)
+  let assert [Frame(message_id: 0x07EA, ..)] =
+    tutorial_bot_support.take_sent(peer:)
+    as "a bot seated at level 10 sends the click on the trainer, told its level by no 0x0938"
+  Nil
+}
+
+pub fn a_bot_told_it_holds_a_hobby_and_one_trade_still_learns_a_second_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The server counts only the tradeskills a trainer teaches (`tradeskill_book.learn`), so a
+  // bot told (0x0856) it holds Cooking (a hobby, Tradeskill 2) and one trade is still taught a
+  // second: it clicks, then learns the first the trainer lists that it lacks.
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  let events = process.new_subject()
+  let sitting = seated_to_train(peer:, events:, level: 10)
+  let assert [held, second, ..] =
+    sitting_trainer_support.listed_by_every_trainer()
+    as "the fixture's trainer lists at least two tradeskills"
+  let book = [
+    store.HeldTradeskill(tradeskill_id: 2, experience: 0, active: True),
+    store.HeldTradeskill(tradeskill_id: held, experience: 0, active: True),
+  ]
+  let sitting =
+    list.fold(
+      list.flatten([
+        [
+          tutorial_bot_support.created_creature(
+            unit_id: trainer_unit_id,
+            creature_id: trainer_support.trixion,
+          ),
+        ],
+        tradeskill_book.login_list(
+          book:,
+          learned: set.new(),
+          tables: fixture_tables.shared(),
+        ),
+      ]),
+      sitting,
+      sitting_bot.read,
+    )
+  let sitting = sitting_bot.trainer_step(sitting:)
+  let sitting = sitting_bot.trainer_step(sitting:)
+  let assert [Frame(message_id: 0x07EA, ..), Frame(message_id: 0x0857, body:)] =
+    tutorial_bot_support.take_sent(peer:)
+    as "a bot holding a hobby and one trade sends the click, then the learn"
+  let assert Ok(learn) = tradeskill_learn.decode(body)
+    as "the bot's learn is one the client's reader reads"
+  assert learn.learn_id == second
+    as "it learns the first listed tradeskill it lacks"
+  assert !string.contains(trainer_line(sitting:), "NOT SEEN")
+    as "the check judges a case"
+}
+
+pub fn a_bot_told_it_holds_two_trades_learns_by_a_swap_test() -> Nil {
+  use <- owned_test.run(5000)
+  // At the most the server takes a learn only with a trade to drop
+  // (`tradeskill_book.learn`, `replaced_id` an active taught entry), as the trainer window
+  // sends it: a bot told (0x0856) it holds two trades learns a third and names one it holds.
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  let events = process.new_subject()
+  let sitting = seated_to_train(peer:, events:, level: 10)
+  let assert [first, second, third, ..] =
+    sitting_trainer_support.listed_by_every_trainer()
+    as "the fixture's trainer lists at least three tradeskills"
+  let book = [
+    store.HeldTradeskill(tradeskill_id: first, experience: 0, active: True),
+    store.HeldTradeskill(tradeskill_id: second, experience: 0, active: True),
+  ]
+  let sitting =
+    list.fold(
+      [
+        tutorial_bot_support.created_creature(
+          unit_id: trainer_unit_id,
+          creature_id: trainer_support.trixion,
+        ),
+        ..tradeskill_book.login_list(
+          book:,
+          learned: set.new(),
+          tables: fixture_tables.shared(),
+        )
+      ],
+      sitting,
+      sitting_bot.read,
+    )
+  let sitting = sitting_bot.trainer_step(sitting:)
+  let sitting = sitting_bot.trainer_step(sitting:)
+  let assert [Frame(message_id: 0x07EA, ..), Frame(message_id: 0x0857, body:)] =
+    tutorial_bot_support.take_sent(peer:)
+    as "a bot at the most sends the click, then the learn"
+  let assert Ok(learn) = tradeskill_learn.decode(body)
+  assert learn.learn_id == third
+    as "it learns the first listed tradeskill it lacks"
+  assert learn.replaced_id == first
+    as "and names a trade it holds, which the server takes at the most"
+  assert !string.contains(trainer_line(sitting:), "NOT SEEN")
+    as "the check judges a case"
+  Nil
+}
+
+pub fn the_sitting_bot_records_a_learn_reply_once_not_per_frame_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The reply to a learn is one 0x0860 for the tradeskill the bot asked for. The server
+  // may send more 0x0860 (the same entry again, another tradeskill's): the bot books one
+  // answer, and none for a tradeskill it did not ask for.
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  let events = process.new_subject()
+  let sitting = seated_to_train(peer:, events:, level: 10)
+  let sitting =
+    list.fold(
+      [
+        tutorial_bot_support.created_creature(
+          unit_id: trainer_unit_id,
+          creature_id: trainer_support.trixion,
+        ),
+      ],
+      sitting,
+      sitting_bot.read,
+    )
+  let sitting = sitting_bot.trainer_step(sitting:)
+  let sitting = sitting_bot.trainer_step(sitting:)
+  let assert [Frame(message_id: 0x07EA, ..), Frame(message_id: 0x0857, ..)] =
+    tutorial_bot_support.take_sent(peer:)
+    as "the bot sent the click, then the learn"
+  let assert [asked, other, ..] =
+    sitting_trainer_support.listed_by_every_trainer()
+    as "the fixture's trainer lists at least two tradeskills"
+  let answer = fn(tradeskill_id: Int) {
+    tradeskill_book.frame(entry: store.HeldTradeskill(
+      tradeskill_id:,
+      experience: 0,
+      active: True,
+    ))
+  }
+  let sitting =
+    list.fold(
+      [answer(asked), answer(asked), answer(other)],
+      sitting,
+      sitting_bot.read,
+    )
+  let answered =
+    already_there.drained(
+      from: events,
+      because: "the bot reported each event while it read the frames, in this process",
+    )
+    |> list.filter(fn(event) {
+      case event {
+        sitting_bot.LearnAnswered(..) -> True
+        _ -> False
+      }
+    })
+  assert answered == [sitting_bot.LearnAnswered(tradeskill_id: asked)]
+    as "three 0x0860 are one answer, for the tradeskill the bot asked for"
+  assert string.starts_with(trainer_line(sitting:), "trainer click: PASS.")
+    as "the answer to the learn passes the check"
 }

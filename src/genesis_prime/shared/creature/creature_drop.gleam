@@ -19,6 +19,7 @@
 //// | a list names a Creature2 the client's table lacks | the load stops, naming `creature_drop_list` and the list |
 //// | a row names an Item2 the client's table lacks | the load stops, naming `creature_drop` and the list and item |
 //// | a list has no row | the load stops, naming `creature_drop_list` and the list |
+//// | an item of a list is deprecated (`item_property.is_proxy`) | the row is left out and the other weights stay; a list left with no row is left out, so its creature drops nothing, and the coverage line counts it |
 
 import genesis_prime/data/content/refusal.{type Refusal, Refusal, RowId, RowName}
 import genesis_prime/data/gap
@@ -26,6 +27,7 @@ import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{Creature2Id, Item2Id}
 import genesis_prime/data/table/item2
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/shared/item/item_property
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
@@ -142,7 +144,8 @@ pub fn creatures(lists lists: DropLists) -> List(Int) {
 
 /// The lists of the rows over the client's tables, or every refusal: a list whose
 /// Creature2 row the tables lack, a row whose Item2 row they lack and a list with no row.
-/// The rows are in creature then item order, as the load's query gives them.
+/// A row whose item is deprecated is left out by `only`, so a list left with no row has no list
+/// at all and its creature owes no draw. The rows are in creature then item order, as the load's query gives them.
 pub fn select(
   rows rows: List(Row),
   tables tables: table_store.Tables,
@@ -152,16 +155,16 @@ pub fn select(
     |> list.map(fn(chunk) { list_of(chunk:, tables:) })
     |> result.partition
   case list.flatten(list.reverse(refusals)) {
-    [] -> Ok(DropLists(by_creature: dict.from_list(lists)))
+    [] -> Ok(DropLists(by_creature: dict.from_list(option.values(lists))))
     refusals -> Error(refusals)
   }
 }
 
-/// One list from the rows of one `list_id`.
+/// One list from the rows of one `list_id`, none when every item is deprecated.
 fn list_of(
   chunk chunk: List(Row),
   tables tables: table_store.Tables,
-) -> Result(#(Int, DropList), List(Refusal)) {
+) -> Result(Option(#(Int, DropList)), List(Refusal)) {
   case chunk {
     [] -> Error([])
     [first, ..] -> list_of_rows(first:, chunk:, tables:)
@@ -172,7 +175,7 @@ fn list_of_rows(
   first first: Row,
   chunk chunk: List(Row),
   tables tables: table_store.Tables,
-) -> Result(#(Int, DropList), List(Refusal)) {
+) -> Result(Option(#(Int, DropList)), List(Refusal)) {
   let creature_refusals = case
     creature2.get(tables:, id: Creature2Id(first.creature_id))
   {
@@ -188,9 +191,14 @@ fn list_of_rows(
     ]
   }
   let items = list.filter_map(chunk, fn(row) { item_of(row:) })
+  let looked =
+    list.map(items, fn(item) {
+      #(item, item2.get(tables:, id: Item2Id(item.1.item2_id)))
+    })
   let item_refusals =
-    list.filter_map(items, fn(item) {
-      case item2.get(tables:, id: Item2Id(item.1.item2_id)) {
+    list.filter_map(looked, fn(found) {
+      let #(item, row) = found
+      case row {
         Ok(_) -> Error(Nil)
         Error(Nil) ->
           Ok(Refusal(
@@ -215,16 +223,23 @@ fn list_of_rows(
   case list.flatten([creature_refusals, item_refusals, empty_refusals]) {
     [] -> {
       let drops = list.map(items, fn(item) { item.1 })
-      Ok(#(
-        first.creature_id,
-        DropList(
-          creature_id: first.creature_id,
-          observed_kills: first.kills,
-          drops:,
-          total_weight: list.fold(drops, 0, fn(sum, drop) { sum + drop.weight }),
-          rank_guess: first.rank_guess,
-        ),
-      ))
+      let deprecated =
+        list.filter_map(looked, fn(found) {
+          case result.map(found.1, item_property.is_proxy) {
+            Ok(True) -> Ok({ found.0.1 }.item2_id)
+            _ -> Error(Nil)
+          }
+        })
+      DropList(
+        creature_id: first.creature_id,
+        observed_kills: first.kills,
+        drops:,
+        total_weight: list.fold(drops, 0, fn(sum, drop) { sum + drop.weight }),
+        rank_guess: first.rank_guess,
+      )
+      |> only(keep: fn(item2_id) { !list.contains(deprecated, item2_id) })
+      |> option.map(fn(list) { #(first.creature_id, list) })
+      |> Ok
     }
     refusals -> Error(refusals)
   }
@@ -259,7 +274,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Loot drops",
-      missing: "quest items on a list: a quest item that a collect objective names (Item2Family 24) drops only to a player whose open objective still needs it; the items of that family that a quest's start or gate needs (a preq_item or an activation), and those with no client tie, still drop to any player, and a quest item stack is the loot_stack_count of an ordinary drop, not capped at the shortage",
+      missing: "quest items on a list: a quest item that a collect objective names (Item2Family 24) drops only to a player whose open objective still needs it; an item that starts a quest (an activation) is withheld from a player whose faction the quest refuses (CanAcceptQuest's faction check), but the other conditions of CanAcceptQuest (level, prerequisite quests and prerequisiteId, exclusions, repeat period) are not judged, so such an item still drops to a player who fails them; the items of that family that a quest's gate needs (a preq_item), and those with no client tie, still drop to any player, and a quest item stack is the loot_stack_count of an ordinary drop, not capped at the shortage; a quest's turn-in reward is not filtered, so quest 3524 (for either faction) gives item 6484, a reward row the client shows in its reward pane, which starts the Exile-only quest 3522, to a Dominion player who cannot use it",
     ),
     gap.Entry(
       area: "Loot drops",

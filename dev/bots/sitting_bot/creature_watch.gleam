@@ -1,11 +1,13 @@
-//// Checks 1, 3 and 4 of the combat sitting for the sitting bot: a creature's new walk starts where its old
-//// one stood (check 1), a loop's next lap begins at its first point with no jump (check 3), and a
-//// back-and-forth walk goes to one end, turns and comes back on the same line with no jump (check 4).
+//// Checks 1, 3, 4, 10 and 12b of the combat sitting for the sitting bot: a creature's new walk starts where its old
+//// one stood (check 1), a loop's next lap begins at its first point with no jump (check 3), a back-and-forth walk
+//// goes to one end, turns and comes back on the same line with no jump (check 4), a hound walks beside its
+//// houndmaster along the same path (check 10) and two creatures on one loop walk the lap and keep their gap (the
+//// walk half of check 12b).
 ////
 //// ```text
-//// 0x0638 commands of a unit ─▶ took_move ─▶ Watch ─▶ verdict, line            (check 1)
-////                                  │                 lap_verdict, lap_line      (check 3)
-////                                  │                 trip_verdict, trip_line    (check 4)
+//// 0x0638 commands of a unit ─▶ took_move ─▶ Watch ─▶ verdict, line                          (check 1)
+////                                  │                 route_line                              (checks 3 and 4)
+////                                  │                 pair_line                               (checks 10 and 12b)
 ////                                  ▲
 ////        routes (Spline2, Spline2Node rows of the named splines)
 //// ```
@@ -25,16 +27,26 @@
 ////   Explosives Expert).
 //// - **Checks 3 and 4 judge Creature2 24054** (the Scrab Striker), by the mode its kind 5 carries: mode 2 or
 ////   5 (a loop) for check 3, mode 1 (back and forth) for check 4. Each distinct route a kind 5 of such a
-////   unit makes is scanned once (`scan`): the route's place every 100 ms from its own elapsed time 0
-////   over one period (a loop's one pass and one step more, so the step over the lap's end is taken; a
-////   back-and-forth route's two passes). Check 3 passes when no step is over the speed's travel in a
-////   step plus 0.5 units. Check 4 passes when that holds and the retrace gap is within 0.5 units: the
-////   mirror of the outward pass against the return pass about the far turn (a mode 1 route is a triangle
-////   wave in raw position, so the place after the turn is the place before it, as far from it in time).
-////   The scan starts at the route's own time 0, not at the walk's Time, so that the mirror is about the turn.
+////   unit makes is built and scanned once (`route_scanned`, then `walk_scan.scan`): the route's place every 100
+////   ms from its own elapsed time 0 over one period (a loop's one pass and one step more, so the step over the
+////   lap's end is taken; a back-and-forth route's two passes). Check 3 passes when no step is over the speed's
+////   travel in a step plus 0.5 units. Check 4 passes when that holds and the retrace gap is within 0.5 units:
+////   the mirror of the outward pass against the return pass about the far turn (a mode 1 route is a triangle
+////   wave in raw position, so the place after the turn is the place before it, as far from it in time). The
+////   scan starts at the route's own time 0, not at the walk's Time, so that the mirror is about the turn. A
+////   loop is scanned for its steps only: check 3 never reads a retrace gap.
+//// - **Checks 10 and 12b judge two creatures each**, the hound 25676 with its houndmaster 25677 and the
+////   Bruiser 11945 with the crash survivor 51912. A unit held as one of them keeps its last kind 5 as its
+////   walker, and a line pairs the walkers of the two creatures that share a spline and a walk mode. The pair is
+////   read at equal server times from the later of the two Times, every 100 ms over one period of the route
+////   (`walk_scan.pair_gap`): it passes when the smallest and the biggest gap are within 0.5 units of the gap the
+////   check expects (the distance of the offsets on the ground, since a route's drawing keeps its height) and each
+////   walker's own steps are within the limit of check 3. A walker's route is scanned for its steps only, even in
+////   mode 1: no pair check reads a retrace gap.
 
 import bots/sitting_bot/cast_checks.{type Verdict, Fail, NotSeen, Pass}
 import bots/sitting_bot/creature_book
+import bots/sitting_bot/walk_scan
 import genesis_prime/data/gap
 import genesis_prime/data/kind/spline_kind
 import genesis_prime/data/message/float32
@@ -67,22 +79,60 @@ pub const explosives_expert = 25_828
 /// The Creature2 id checks 3 and 4 judge: the Scrab Striker of the combat sitting.
 pub const scrab_striker = 24_054
 
-/// The Spline2 ids `routes_read` keeps: the Explosives Expert's route (7149) for check 1, and the four
-/// routes the Scrab Strikers of the sitting walk for checks 3 and 4: 6705 and 6707 (mode 2, loops), 6708 and
-/// 6706 (mode 1, back and forth).
-pub const named_splines = [7149, 6705, 6707, 6708, 6706]
+/// The Creature2 id of the hound of check 10.
+pub const hound = 25_676
 
-/// The milliseconds between two places of a route that checks 3 and 4 take. This tool's own guess.
-pub const scan_step_ms = 100
+/// The Creature2 id of the houndmaster of check 10.
+pub const houndmaster = 25_677
 
-/// The units a step may be over what the unit travels in it before check 3 or check 4 says it jumps. This
-/// tool's own guess: the client's own drawing of a route has no step of a size near it.
-const jump_margin = 0.5
+/// The Creature2 id of the Bruiser of check 12b.
+pub const bruiser = 11_945
 
-/// The biggest gap between where the outward pass of a back-and-forth walk stood and where the return pass
-/// stands at the same distance on the other side of the far turn that check 4 passes, in units. This tool's own
-/// guess, the same as `allowed_gap`.
-const allowed_retrace = 0.5
+/// The Creature2 id of the crash survivor of check 12b.
+pub const crash_survivor = 51_912
+
+/// The Spline2 ids `routes_read` keeps: the Explosives Expert's route (7149) for check 1, the four
+/// routes the Scrab Strikers of the sitting walk for checks 3 and 4 (6705 and 6707, mode 2, loops; 6708 and
+/// 6706, mode 1, back and forth), the four routes of the hounds beside their masters for check 10 (6882, 6883,
+/// 6884 and 6885, mode 1) and the loop of the Bruiser and the crash survivor for check 12b (2810, mode 2).
+pub const named_splines = [
+  7149, 6705, 6707, 6708, 6706, 6882, 6883, 6884, 6885, 2810,
+]
+
+/// The two checks that read two walkers together.
+pub type PairCheck {
+  /// Check 10: a hound walks beside its houndmaster along the same path.
+  HoundBesideMaster
+  /// The walk half of check 12b: two creatures on one loop walk the lap and keep their gap.
+  BruiserWithSurvivor
+}
+
+/// The Creature2 ids of a pair check's two creatures.
+fn pair_ids(check check: PairCheck) -> #(Int, Int) {
+  case check {
+    HoundBesideMaster -> #(hound, houndmaster)
+    BruiserWithSurvivor -> #(bruiser, crash_survivor)
+  }
+}
+
+/// The Creature2 ids whose units a pair check reads: the two creatures of each check.
+fn pair_creatures() -> List(Int) {
+  list.flat_map([HoundBesideMaster, BruiserWithSurvivor], fn(check) {
+    let ids = pair_ids(check:)
+    [ids.0, ids.1]
+  })
+}
+
+/// The spline check 12b admits: the loop of the Bruiser and the crash survivor.
+const survivor_spline = 2810
+
+/// The offset the hound of check 10 is drawn with, in units: the offset of the hounds of the play database's spawns
+/// 58746 to 58753, which the issue names as its evidence, as the kind 5 carries it in the half floats 0x4000, 0 and
+/// 0x4400. Its master has none.
+const hound_offset = #(2.0, 0.0, 4.0)
+
+/// No offset.
+const no_offset = #(0.0, 0.0, 0.0)
 
 /// The walk modes check 3 judges: 2 and 5, the two loops.
 const loop_modes = [2, 5]
@@ -151,20 +201,9 @@ pub type Biggest {
   Biggest(gap: Float, pair: Pair)
 }
 
-/// The biggest step between two places of a scan, and the route's own time of the place it began at.
-pub type Step {
-  Step(size: Float, from_ms: Int)
-}
-
-/// What a scan of one period of a walk found: the biggest step between two places `step_ms` apart, and the
-/// retrace gap, the biggest distance between a place and its mirror about the middle of the scan.
-pub type Scan {
-  Scan(step_ms: Int, step: Step, retrace_gap: Float)
-}
-
 /// What the watch has read and judged. `kind_5s` counts the kind 5s of units held as the
 /// Explosives Expert; `elsewhere` counts the kind 5s of units held as another creature or not in
-/// the bot's book, which are not read further.
+/// the bot's book, which are not read further for check 1.
 pub type Summary {
   Summary(
     kind_5s: Int,
@@ -183,25 +222,60 @@ type Walk {
 }
 
 /// The kind 5s that make one route: the spline, the walk mode, the speed's bits and the offset's bits.
-type LapKey =
+type RouteKey =
   #(Int, Int, Int, #(Int, Int, Int))
 
-/// A route of a kind 5 of a Scrab Striker, scanned once: the spline and mode it came with, its speed, how
-/// many kind 5s made it, and what the scan found.
-type Lap {
-  Lap(spline_id: Int, mode: Int, speed: Float, kind_5s: Int, scan: Scan)
+/// What one scan of a route is: the route's kind 5s and how the scan reads it (`Error` for a walk mode no check
+/// scans). A route read for its steps only and the same route read for its retrace gap too are two scans.
+type ScanKey =
+  #(RouteKey, Result(walk_scan.Reading, Nil))
+
+/// A distinct route, built and scanned once: the route, the speed its kind 5 carries, its period in whole
+/// milliseconds and what the scan of that period found.
+type Scanned {
+  Scanned(route: Route, speed: Float, period_ms: Int, scan: walk_scan.Scan)
 }
 
-/// What the watch has read of the kind 5s of the units held as Creature2 24054 for checks 3 and 4: those
-/// read, those no route is built from, those of a mode neither check judges, and the laps scanned.
-type Laps {
-  Laps(kind_5s: Int, no_route: Int, other_mode: Int, scanned: Dict(LapKey, Lap))
+/// Why a kind 5 has no scanned route.
+type NotScanned {
+  /// No route is built from the kind 5.
+  NoRouteBuilt
+  /// A route is built but its walk mode is one no check scans.
+  ModeNotScanned
 }
 
-/// What the bot has read of the walks of creatures: the summary, the last walk of each unit that holds
-/// one (check 1), and the routes the units held as Creature2 24054 walk (checks 3 and 4).
+/// What the watch has read of the kind 5s of the units held as one creature a walk check judges: those read, why
+/// some were refused, and the kind 5s whose route was built, counted by walk mode.
+type Tally {
+  Tally(kind_5s: Int, refused: Dict(Unjudged, Int), built_modes: Dict(Int, Int))
+}
+
+/// A unit held as a creature of a pair check, at its last kind 5: where it walks, the Time and the time offset
+/// of that kind 5 and the scanned route it makes.
+type Walker {
+  Walker(
+    creature_id: Int,
+    spline_id: Int,
+    mode: Int,
+    time: Int,
+    time_offset: Int,
+    scanned: Scanned,
+  )
+}
+
+/// What the bot has read of the walks of creatures: the summary and the last walk of each unit that holds one
+/// (check 1), each distinct route scanned and how many kind 5s of units held as Creature2 24054 made each (checks
+/// 3 and 4), the last kind 5 of each unit held as a creature of a pair check (checks 10 and 12b) and what was read of
+/// each creature's kind 5s.
 pub opaque type Watch {
-  Watch(summary: Summary, walks: Dict(Int, Walk), laps: Laps)
+  Watch(
+    summary: Summary,
+    walks: Dict(Int, Walk),
+    routes_scanned: Dict(ScanKey, Scanned),
+    striker_routes: Dict(RouteKey, Lap),
+    walkers: Dict(Int, Walker),
+    tallies: Dict(Int, Tally),
+  )
 }
 
 /// The routes of the splines `named` hold, from these rows of the Spline2 and Spline2Node tables.
@@ -316,7 +390,10 @@ pub fn new() -> Watch {
       not_judged: dict.new(),
     ),
     walks: dict.new(),
-    laps: Laps(kind_5s: 0, no_route: 0, other_mode: 0, scanned: dict.new()),
+    routes_scanned: dict.new(),
+    striker_routes: dict.new(),
+    walkers: dict.new(),
+    tallies: dict.new(),
   )
 }
 
@@ -352,10 +429,10 @@ fn kind_5s(
   list.reverse(found)
 }
 
-/// The watch after the 0x0638 commands of a unit. The bot's book says what the unit is: the
-/// kind 5s of the Explosives Expert are read, those of any other unit are only counted, and a
-/// 0x0638 with no kind 5 marks the unit's last walk as interrupted, so the pair after it is a
-/// return pair.
+/// The watch after the 0x0638 commands of a unit. The bot's book says what the unit is: the kind 5s of the
+/// Explosives Expert are read for check 1, those of a Scrab Striker for checks 3 and 4, those of a creature of a
+/// pair check for check 10 or check 12b, and those of any other unit are only counted. A 0x0638 with no kind 5
+/// marks the unit's last walk as interrupted, so the pair after it is a return pair.
 pub fn took_move(
   watch watch: Watch,
   routes routes: Routes,
@@ -371,8 +448,17 @@ pub fn took_move(
           Ok(creature_id) if creature_id == explosives_expert ->
             took_walk(watch:, routes:, unit_id:, time: one.0, kind_5: one.1)
           Ok(creature_id) if creature_id == scrab_striker ->
-            took_lap(watch: elsewhere(watch:), routes:, kind_5: one.1)
-          Ok(_) | Error(Nil) -> elsewhere(watch:)
+            took_striker(watch: elsewhere(watch:), routes:, kind_5: one.1)
+          Ok(creature_id) ->
+            took_paired(
+              watch: elsewhere(watch:),
+              routes:,
+              creature_id:,
+              unit_id:,
+              time: one.0,
+              kind_5: one.1,
+            )
+          Error(Nil) -> elsewhere(watch:)
         }
       })
   }
@@ -430,32 +516,42 @@ fn took_walk(
   }
 }
 
-/// The walk a kind 5 with this Time makes, or why it is not one: its start position must be 0
-/// (either sign) and a Time and a route must exist.
-fn walk_of(
-  routes routes: Routes,
+/// The Time of a kind 5 whose place the client's timing gives, or why it gives none: a Time must come before the
+/// kind 5 and its start position must be 0 (either sign).
+fn timed(
   time time: Option(Int),
   kind_5 kind_5: MovementKind5,
-) -> Result(Walk, Unjudged) {
+) -> Result(Int, Unjudged) {
   use time <- result.try(option.to_result(time, NoTime))
   use <- bool.guard(
     when: int.bitwise_and(kind_5.start_position, 0x7FFFFFFF) != 0,
     return: Error(StartNotZero),
   )
+  Ok(time)
+}
+
+/// The walk a kind 5 with this Time makes, or why it is not one: its Time and start position must give a place
+/// and a route must exist.
+fn walk_of(
+  routes routes: Routes,
+  time time: Option(Int),
+  kind_5 kind_5: MovementKind5,
+) -> Result(Walk, Unjudged) {
+  use time <- result.try(timed(time:, kind_5:))
   use route <- result.map(
     route_of(routes:, kind_5:) |> result.replace_error(NoRoute),
   )
   Walk(time:, offset: kind_5.time_offset, route:, interrupted: False)
 }
 
+/// The counts with one more under this key.
+fn count_up(counts counts: Dict(key, Int), key key: key) -> Dict(key, Int) {
+  dict.upsert(counts, key, fn(held) { option.unwrap(held, 0) + 1 })
+}
+
 /// The summary with one more of this kind not judged.
 fn not_judged(summary summary: Summary, why why: Unjudged) -> Summary {
-  Summary(
-    ..summary,
-    not_judged: dict.upsert(summary.not_judged, why, fn(held) {
-      option.unwrap(held, 0) + 1
-    }),
-  )
+  Summary(..summary, not_judged: count_up(counts: summary.not_judged, key: why))
 }
 
 /// The summary after the new walk is compared with the unit's last one at the new walk's Time.
@@ -515,205 +611,283 @@ fn wrapped(ms ms: Int) -> Int {
   int.bitwise_and(ms, time_wrap - 1)
 }
 
-/// The watch after a kind 5 of a unit held as Creature2 24054. A kind 5 that makes no route is counted as
-/// not judged, so is one of a mode neither check judges, and any other has its route scanned, once for each
-/// distinct route (the spline, the mode, the speed and the offset it carries).
-fn took_lap(
+/// A key of the route a kind 5 makes: the spline, the mode, the speed and the offset it carries.
+fn route_key(kind_5 kind_5: MovementKind5) -> RouteKey {
+  #(
+    kind_5.spline_id,
+    kind_5.mode,
+    kind_5.speed,
+    #(kind_5.offset_x, kind_5.offset_y, kind_5.offset_z),
+  )
+}
+
+/// How a creature's route in a walk mode is scanned: a loop (mode 2 or 5) for its steps; a back-and-forth route
+/// (mode 1) for its steps and its retrace gap when the creature is the Scrab Striker (check 4 reads the retrace
+/// gap) and for its steps only when it is a creature of a pair check; no other mode is scanned.
+fn reading_of(
+  creature_id creature_id: Int,
+  mode mode: Int,
+) -> Result(walk_scan.Reading, Nil) {
+  use <- bool.guard(
+    when: list.contains(loop_modes, mode),
+    return: Ok(walk_scan.Steps),
+  )
+  use <- bool.guard(when: mode != trip_mode, return: Error(Nil))
+  case creature_id == scrab_striker {
+    True -> Ok(walk_scan.StepsAndRetrace)
+    False -> Ok(walk_scan.Steps)
+  }
+}
+
+/// The period of a route walked in `mode`, in whole milliseconds, with the scan of it read as `reading` says, or
+/// `Error` for a route with no period. The scan runs from the route's own time 0 so that a back-and-forth route's
+/// middle is its far turn; a loop's takes one step more, so the step over the lap's end is taken.
+fn route_scan(
+  route route: Route,
+  mode mode: Int,
+  reading reading: walk_scan.Reading,
+) -> Result(#(Int, walk_scan.Scan), Nil) {
+  use period <- result.map(
+    creature_route.period_ms(route:) |> option.to_result(Nil),
+  )
+  let period_ms = float.round(period)
+  let scan =
+    walk_scan.scan(
+      place_at: fn(elapsed_ms) { creature_route.drawn_at(route:, elapsed_ms:) },
+      from_ms: 0,
+      until_ms: case list.contains(loop_modes, mode) {
+        True -> period_ms + walk_scan.scan_step_ms
+        False -> period_ms
+      },
+      step_ms: walk_scan.scan_step_ms,
+      reading:,
+    )
+  #(period_ms, scan)
+}
+
+/// The route a kind 5 of a unit held as the creature makes with its scan, built and scanned once for each distinct
+/// route and reading (the spline, the mode, the speed and the offset it carries, and how the creature's check reads
+/// it): a kind 5 of a route the watch holds is given what it holds.
+fn route_scanned(
+  watch watch: Watch,
+  routes routes: Routes,
+  creature_id creature_id: Int,
+  kind_5 kind_5: MovementKind5,
+) -> #(Watch, Result(Scanned, NotScanned)) {
+  let reading = reading_of(creature_id:, mode: kind_5.mode)
+  let key = #(route_key(kind_5:), reading)
+  case dict.get(watch.routes_scanned, key) {
+    Ok(scanned) -> #(watch, Ok(scanned))
+    Error(Nil) -> {
+      let found = {
+        use #(route, speed) <- result.try(
+          built(routes:, kind_5:) |> result.replace_error(NoRouteBuilt),
+        )
+        use reading <- result.try(result.replace_error(reading, ModeNotScanned))
+        route_scan(route:, mode: kind_5.mode, reading:)
+        |> result.map(fn(scanned) {
+          Scanned(route:, speed:, period_ms: scanned.0, scan: scanned.1)
+        })
+        |> result.replace_error(ModeNotScanned)
+      }
+      case found {
+        Ok(scanned) -> #(
+          Watch(
+            ..watch,
+            routes_scanned: dict.insert(watch.routes_scanned, key, scanned),
+          ),
+          found,
+        )
+        Error(NoRouteBuilt) | Error(ModeNotScanned) -> #(watch, found)
+      }
+    }
+  }
+}
+
+/// The watch with this change made to the tally of the creature's kind 5s.
+fn tallied(
+  watch watch: Watch,
+  creature_id creature_id: Int,
+  change change: fn(Tally) -> Tally,
+) -> Watch {
+  Watch(
+    ..watch,
+    tallies: dict.upsert(watch.tallies, creature_id, fn(held) {
+      change(option.unwrap(held, no_tally()))
+    }),
+  )
+}
+
+/// What the watch has tallied of the creature's kind 5s.
+fn tally_of(watch watch: Watch, creature_id creature_id: Int) -> Tally {
+  dict.get(watch.tallies, creature_id) |> result.unwrap(no_tally())
+}
+
+/// The tally of a creature none of whose kind 5s was read.
+fn no_tally() -> Tally {
+  Tally(kind_5s: 0, refused: dict.new(), built_modes: dict.new())
+}
+
+/// The watch with one more kind 5 of the creature read.
+fn read(watch watch: Watch, creature_id creature_id: Int) -> Watch {
+  tallied(watch:, creature_id:, change: fn(tally) {
+    Tally(..tally, kind_5s: tally.kind_5s + 1)
+  })
+}
+
+/// The watch with one more kind 5 of the creature refused for this reason.
+fn refused(
+  watch watch: Watch,
+  creature_id creature_id: Int,
+  why why: Unjudged,
+) -> Watch {
+  tallied(watch:, creature_id:, change: fn(tally) {
+    Tally(..tally, refused: count_up(counts: tally.refused, key: why))
+  })
+}
+
+/// The route a kind 5 of a unit held as the creature makes, with its scan, and the watch that tallies it: a kind
+/// 5 that makes no route is a refused one, and any other counts under its walk mode.
+fn took_route(
+  watch watch: Watch,
+  routes routes: Routes,
+  creature_id creature_id: Int,
+  kind_5 kind_5: MovementKind5,
+) -> #(Watch, Result(Scanned, Nil)) {
+  let #(watch, found) = route_scanned(watch:, routes:, creature_id:, kind_5:)
+  let built_mode = fn(watch) {
+    tallied(watch:, creature_id:, change: fn(tally) {
+      Tally(
+        ..tally,
+        built_modes: count_up(counts: tally.built_modes, key: kind_5.mode),
+      )
+    })
+  }
+  case found {
+    Ok(scanned) -> #(built_mode(watch), Ok(scanned))
+    Error(ModeNotScanned) -> #(built_mode(watch), Error(Nil))
+    Error(NoRouteBuilt) -> #(
+      refused(watch:, creature_id:, why: NoRoute),
+      Error(Nil),
+    )
+  }
+}
+
+/// The watch after a kind 5 of a unit held as Creature2 24054: its route is scanned once for each distinct route,
+/// and the kind 5 counts for the route it makes.
+fn took_striker(
   watch watch: Watch,
   routes routes: Routes,
   kind_5 kind_5: MovementKind5,
 ) -> Watch {
-  let laps = Laps(..watch.laps, kind_5s: watch.laps.kind_5s + 1)
-  let laps = case built(routes:, kind_5:) {
-    Error(NotHeld(..)) | Error(NotANumber) | Error(Refused(..)) ->
-      Laps(..laps, no_route: laps.no_route + 1)
-    Ok(#(route, speed)) -> {
-      let key = #(
-        kind_5.spline_id,
-        kind_5.mode,
-        kind_5.speed,
-        #(kind_5.offset_x, kind_5.offset_y, kind_5.offset_z),
+  case
+    took_route(
+      watch: read(watch:, creature_id: scrab_striker),
+      routes:,
+      creature_id: scrab_striker,
+      kind_5:,
+    )
+  {
+    #(watch, Ok(scanned)) ->
+      Watch(
+        ..watch,
+        striker_routes: dict.upsert(
+          watch.striker_routes,
+          route_key(kind_5:),
+          fn(held) {
+            let kind_5s = option.map(held, fn(lap) { lap.kind_5s })
+            Lap(
+              spline_id: kind_5.spline_id,
+              mode: kind_5.mode,
+              kind_5s: option.unwrap(kind_5s, 0) + 1,
+              scanned:,
+            )
+          },
+        ),
       )
-      case dict.get(laps.scanned, key), period_scan(route:, mode: kind_5.mode) {
-        Ok(lap), _ ->
-          Laps(
-            ..laps,
-            scanned: dict.insert(
-              laps.scanned,
-              key,
-              Lap(..lap, kind_5s: lap.kind_5s + 1),
-            ),
-          )
-        Error(Nil), Ok(scan) ->
-          Laps(
-            ..laps,
-            scanned: dict.insert(
-              laps.scanned,
-              key,
-              Lap(
+    #(watch, Error(Nil)) -> watch
+  }
+}
+
+/// The watch after a kind 5 of a unit held as another creature: one of a creature of a pair check becomes the
+/// unit's walker, in place of its last; a kind 5 that gives no walker leaves the unit with none.
+fn took_paired(
+  watch watch: Watch,
+  routes routes: Routes,
+  creature_id creature_id: Int,
+  unit_id unit_id: Int,
+  time time: Option(Int),
+  kind_5 kind_5: MovementKind5,
+) -> Watch {
+  use <- bool.guard(
+    when: !list.contains(pair_creatures(), creature_id),
+    return: watch,
+  )
+  let watch =
+    Watch(
+      ..read(watch:, creature_id:),
+      walkers: dict.delete(watch.walkers, unit_id),
+    )
+  case timed(time:, kind_5:) {
+    Error(why) -> refused(watch:, creature_id:, why:)
+    Ok(time) ->
+      case took_route(watch:, routes:, creature_id:, kind_5:) {
+        #(watch, Ok(scanned)) ->
+          Watch(
+            ..watch,
+            walkers: dict.insert(
+              watch.walkers,
+              unit_id,
+              Walker(
+                creature_id:,
                 spline_id: kind_5.spline_id,
                 mode: kind_5.mode,
-                speed:,
-                kind_5s: 1,
-                scan:,
+                time:,
+                time_offset: kind_5.time_offset,
+                scanned:,
               ),
             ),
           )
-        Error(Nil), Error(Nil) -> Laps(..laps, other_mode: laps.other_mode + 1)
+        #(watch, Error(Nil)) -> watch
       }
-    }
   }
-  Watch(..watch, laps:)
 }
 
-/// The scan of one period of a route in a mode check 3 or check 4 judges, or `Error` for another mode (or a
-/// route with no period). The scan runs from the route's own time 0 so that a back-and-forth route's middle is
-/// its far turn; a loop's takes one step more, so the step over the lap's end is taken.
-fn period_scan(route route: Route, mode mode: Int) -> Result(Scan, Nil) {
-  let is_loop = list.contains(loop_modes, mode)
-  use <- bool.guard(when: !is_loop && mode != trip_mode, return: Error(Nil))
-  use period <- result.map(
-    creature_route.period_ms(route:) |> option.to_result(Nil),
-  )
-  scan(
-    place_at: fn(elapsed_ms) { creature_route.drawn_at(route:, elapsed_ms:) },
-    from_ms: 0,
-    until_ms: float.round(period)
-      + case is_loop {
-      True -> scan_step_ms
-      False -> 0
-    },
-    step_ms: scan_step_ms,
-  )
+/// A distinct route scanned for check 3 or check 4, with how many kind 5s made it.
+type Lap {
+  Lap(spline_id: Int, mode: Int, kind_5s: Int, scanned: Scanned)
 }
 
-/// What a walk's places show from `from_ms` to `until_ms` (to the first whole step at or after it), taken
-/// every `step_ms` (at least 1): the biggest step between two places in a row, and the retrace gap, the
-/// biggest distance between a place at or before the middle of the scan and the place the same time after the
-/// middle (its mirror). The places are `place_at`'s, so a route, or any other walk, is scanned the same way.
-pub fn scan(
-  place_at place_at: fn(Int) -> Vector,
-  from_ms from_ms: Int,
-  until_ms until_ms: Int,
-  step_ms step_ms: Int,
-) -> Scan {
-  let step_ms = int.max(step_ms, 1)
-  let steps = { int.max(until_ms - from_ms, 0) + step_ms - 1 } / step_ms
-  // From the last step down to the first, so that each place is put in front of the later ones.
-  let places =
-    int.range(from: steps, to: -1, with: [], run: fn(places, index) {
-      let ms = from_ms + index * step_ms
-      [#(ms, place_at(ms)), ..places]
-    })
-  let step =
-    list.window_by_2(places)
-    |> list.fold(Step(size: 0.0, from_ms:), fn(biggest, pair) {
-      let #(#(ms, here), #(_, there)) = pair
-      let size = creature_route.distance(here, there)
-      case size >. biggest.size {
-        True -> Step(size:, from_ms: ms)
-        False -> biggest
-      }
-    })
-  let retrace_gap =
-    list.fold(places, 0.0, fn(biggest, sample) {
-      let #(ms, here) = sample
-      case 2 * ms <= from_ms + until_ms {
-        True ->
-          float.max(
-            biggest,
-            creature_route.distance(here, place_at(from_ms + until_ms - ms)),
-          )
-        False -> biggest
-      }
-    })
-  Scan(step_ms:, step:, retrace_gap:)
-}
-
-/// The most a step of `step_ms` of a walk at `speed` may be before check 3 or check 4 says it jumps: what
-/// the unit travels in it, plus the margin.
-fn step_limit(speed speed: Float, step_ms step_ms: Int) -> Float {
-  speed *. int.to_float(step_ms) /. 1000.0 +. jump_margin
-}
-
-/// How far under check 3's limit the biggest step of a scan of a walk at `speed` is; a negative number is over it.
-fn lap_margin(scan scan: Scan, speed speed: Float) -> Float {
-  step_limit(speed:, step_ms: scan.step_ms) -. scan.step.size
-}
-
-/// How far under check 4's limits a scan is: the least of the step's margin and the retrace gap's.
-fn trip_margin(scan scan: Scan, speed speed: Float) -> Float {
-  float.min(lap_margin(scan:, speed:), allowed_retrace -. scan.retrace_gap)
-}
-
-/// PASS for a margin of 0 or more, FAIL for one under 0.
-fn judged(margin margin: Float) -> Verdict {
-  use <- bool.guard(when: margin <. 0.0, return: Fail)
-  Pass
-}
-
-/// What check 3 says of one scan of a walk at `speed`: a biggest step over the speed's travel in a step
-/// plus 0.5 units is a FAIL, any other a PASS.
-pub fn lap_judged(scan scan: Scan, speed speed: Float) -> Verdict {
-  judged(margin: lap_margin(scan:, speed:))
-}
-
-/// What check 4 says of one scan of a walk at `speed`: a biggest step over the speed's travel in a step plus
-/// 0.5 units, or a retrace gap over 0.5, is a FAIL, any other a PASS.
-pub fn trip_judged(scan scan: Scan, speed speed: Float) -> Verdict {
-  judged(margin: trip_margin(scan:, speed:))
-}
-
-/// The routes scanned in these modes with how far under their limits each is, the closest to a limit first.
+/// The routes of the kind 5s of units held as Creature2 24054 in these modes with how far under their limits
+/// each is, the closest to a limit first.
 fn closest_first(
   watch watch: Watch,
   modes modes: List(Int),
-  margin margin: fn(Scan, Float) -> Float,
 ) -> List(#(Lap, Float)) {
-  dict.values(watch.laps.scanned)
+  dict.values(watch.striker_routes)
   |> list.filter(fn(lap) { list.contains(modes, lap.mode) })
-  |> list.map(fn(lap) { #(lap, margin(lap.scan, lap.speed)) })
+  |> list.map(fn(lap) {
+    #(lap, walk_scan.margin(scan: lap.scanned.scan, speed: lap.scanned.speed))
+  })
   |> list.sort(fn(first, second) {
     float.compare(first.1, second.1)
     |> order.break_tie(int.compare(first.0.spline_id, second.0.spline_id))
     |> order.break_tie(int.compare(first.0.mode, second.0.mode))
-    |> order.break_tie(float.compare(first.0.speed, second.0.speed))
+    |> order.break_tie(float.compare(
+      first.0.scanned.speed,
+      second.0.scanned.speed,
+    ))
   })
 }
 
-/// The verdict of a check from its routes, the closest to a limit first: none is NOT SEEN, the closest
-/// over its limit is a FAIL, any other a PASS.
-fn closest_verdict(closest closest: List(#(Lap, Float))) -> Verdict {
-  case closest {
-    [] -> NotSeen
-    [#(_, margin), ..] -> judged(margin:)
-  }
-}
-
-/// What check 3 says: no loop route scanned is NOT SEEN, one with a step over its limit is a FAIL, any other
-/// a PASS.
-pub fn lap_verdict(watch watch: Watch) -> Verdict {
-  closest_verdict(closest: closest_first(
-    watch:,
-    modes: loop_modes,
-    margin: lap_margin,
-  ))
-}
-
-/// What check 4 says: no back-and-forth route scanned is NOT SEEN, one with a step or a retrace gap over its
-/// limit is a FAIL, any other a PASS.
-pub fn trip_verdict(watch watch: Watch) -> Verdict {
-  closest_verdict(closest: closest_first(
-    watch:,
-    modes: [trip_mode],
-    margin: trip_margin,
-  ))
-}
-
-/// The watch with the unit's last walk dropped: a unit id the bot is told is removed starts anew,
+/// The watch with the unit's last walk and its walker dropped: a unit id the bot is told is removed starts anew,
 /// as the client creates a new unit for it.
 pub fn removed(watch watch: Watch, unit_id unit_id: Int) -> Watch {
-  Watch(..watch, walks: dict.delete(watch.walks, unit_id))
+  Watch(
+    ..watch,
+    walks: dict.delete(watch.walks, unit_id),
+    walkers: dict.delete(watch.walkers, unit_id),
+  )
 }
 
 /// What the watch has read and judged.
@@ -749,8 +923,7 @@ pub fn line(
     None ->
       unseen_sentence(
         creatures:,
-        creature_id: explosives_expert,
-        subject: expert_named(),
+        subjects: [#(explosives_expert, expert_named())],
         judged_nothing: "No pair of kind 5s of "
           <> expert_named()
           <> " was judged",
@@ -774,38 +947,52 @@ pub fn line(
       <> float.to_string(allowed_gap)
       <> " allowed."
   }
-  title
-  <> ": "
-  <> cast_checks.word(verdict: verdict(watch:))
-  <> ". "
-  <> sentence
-  <> not_judged_sentence(summary:)
+  report(
+    title:,
+    verdict: verdict(watch:),
+    sentence:,
+    not_judged: not_judged_sentence(summary:),
+  )
 }
 
 /// The creature check 1 judges, as a line names it.
 fn expert_named() -> String {
-  "Creature2 " <> int.to_string(explosives_expert) <> " (the Explosives Expert)"
+  creature_named(creature_id: explosives_expert, role: "Explosives Expert")
 }
 
 /// The creature checks 3 and 4 judge, as a line names them.
 fn striker_named() -> String {
-  "Creature2 " <> int.to_string(scrab_striker) <> " (the Scrab Striker)"
+  creature_named(creature_id: scrab_striker, role: "Scrab Striker")
 }
 
-/// What a line says when its check judged nothing: that the bot was never shown the creature (`subject`), or
-/// what was not judged of the `kind_5s` read.
+/// What a line says when its check judged nothing: that the bot was never shown the first of these creatures it has
+/// not been shown, or, when it was shown all, what was not judged of the `kind_5s` read.
 fn unseen_sentence(
   creatures creatures: creature_book.Book,
-  creature_id creature_id: Int,
-  subject subject: String,
+  subjects subjects: List(#(Int, String)),
   judged_nothing judged_nothing: String,
   kind_5s kind_5s: Int,
 ) -> String {
-  case creature_book.first_sighting(book: creatures, creature_id:) {
-    Error(Nil) -> "The bot was never shown " <> subject <> "."
-    Ok(_) ->
+  let never_shown =
+    list.find(subjects, fn(subject) {
+      creature_book.first_sighting(book: creatures, creature_id: subject.0)
+      |> result.is_error
+    })
+  case never_shown {
+    Ok(#(_, subject)) -> "The bot was never shown " <> subject <> "."
+    Error(Nil) ->
       judged_nothing <> "; kind 5s read: " <> int.to_string(kind_5s) <> "."
   }
+}
+
+/// A check's line: its title, its verdict, what it found and what it did not judge.
+fn report(
+  title title: String,
+  verdict verdict: Verdict,
+  sentence sentence: String,
+  not_judged not_judged: String,
+) -> String {
+  title <> ": " <> cast_checks.word(verdict:) <> ". " <> sentence <> not_judged
 }
 
 /// The units of a gap to two decimals.
@@ -825,22 +1012,17 @@ fn pair_name(pair pair: Pair) -> String {
 /// ran backwards is one pair; every other reason counts kind 5s, so each group names its own unit
 /// and no count is added to or set beside one of another unit.
 fn not_judged_sentence(summary summary: Summary) -> String {
-  let counted = fn(why, words) {
-    counted_words(
-      count: dict.get(summary.not_judged, why) |> result.unwrap(0),
-      words:,
-    )
-  }
   not_judged_group(
     unit: "pairs",
-    parts: counted(Backwards, "whose later Time ran backwards"),
+    parts: counted_words(
+      count: dict.get(summary.not_judged, Backwards) |> result.unwrap(0),
+      words: "whose later Time ran backwards",
+    ),
   )
   <> not_judged_group(
     unit: "kind 5s",
     parts: list.flatten([
-      counted(StartNotZero, "with a start position other than 0"),
-      counted(NoTime, "with no Time before it"),
-      counted(NoRoute, "with no route built from it"),
+      refused_words(refused: summary.not_judged),
       counted_words(
         count: summary.elsewhere,
         words: "of a unit held as another creature or not shown",
@@ -865,136 +1047,513 @@ fn not_judged_group(unit unit: String, parts parts: List(String)) -> String {
   }
 }
 
-/// The line a person reads for check 3: this project's own wording (a marked guess), the verdict, how many
-/// routes were scanned, the one closest to its limit and what was not judged. A check that scanned no route
-/// says so and never passes. A FAIL says that an open data loop jumps as the client draws it.
-pub fn lap_line(
+/// What was refused of kind 5s, by reason, as parts of a sentence of what was not judged.
+fn refused_words(refused refused: Dict(Unjudged, Int)) -> List(String) {
+  let counted = fn(why, words) {
+    counted_words(count: dict.get(refused, why) |> result.unwrap(0), words:)
+  }
+  list.flatten([
+    counted(StartNotZero, "with a start position other than 0"),
+    counted(NoTime, "with no Time before it"),
+    counted(NoRoute, "with no route built from it"),
+  ])
+}
+
+/// What was not judged of the kind 5s of the units held as these creatures, as a sentence that starts with a
+/// space, or nothing. Besides the kind 5s refused it counts those whose route was built in a walk mode the check
+/// does not read: a mode the other check of the pair judges (`other`, the check's number with its modes) is named
+/// with that check, and any other mode is named by the modes the checks judge.
+fn kind_5s_not_judged(
   watch watch: Watch,
-  creatures creatures: creature_book.Book,
+  creature_ids creature_ids: List(Int),
+  judged judged: List(Int),
+  other other: Option(#(Int, List(Int))),
 ) -> String {
-  let closest = closest_first(watch:, modes: loop_modes, margin: lap_margin)
-  let verdict = closest_verdict(closest:)
-  let sentence = case closest {
-    [] -> unseen_laps(watch:, creatures:, nothing: "No loop route of")
-    [#(lap, _), ..] ->
-      scanned_sentence(
-        closest:,
+  let tallies = list.map(creature_ids, tally_of(watch:, creature_id: _))
+  let refused =
+    list.fold(tallies, dict.new(), fn(counts, tally) {
+      dict.combine(counts, tally.refused, int.add)
+    })
+  let built =
+    list.fold(tallies, dict.new(), fn(counts, tally) {
+      dict.combine(counts, tally.built_modes, int.add)
+    })
+  let built_in = fn(modes) {
+    list.fold(modes, 0, fn(total, mode) {
+      total + { dict.get(built, mode) |> result.unwrap(0) }
+    })
+  }
+  let others = case other {
+    Some(#(_, modes)) -> modes
+    None -> []
+  }
+  let accounted = list.append(judged, others) |> list.sort(int.compare)
+  let other_modes =
+    dict.keys(built)
+    |> list.filter(fn(mode) { !list.contains(accounted, mode) })
+  not_judged_group(
+    unit: "kind 5s",
+    parts: list.flatten([
+      refused_words(refused:),
+      case other {
+        Some(#(number, modes)) ->
+          counted_words(
+            count: built_in(modes),
+            words: "of walk mode "
+              <> string.join(list.map(modes, int.to_string), " or ")
+              <> ", which check "
+              <> int.to_string(number)
+              <> " judges",
+          )
+        None -> []
+      },
+      counted_words(
+        count: built_in(other_modes),
+        words: "of a walk mode other than "
+          <> string.join(list.map(accounted, int.to_string), ", "),
+      ),
+    ]),
+  )
+}
+
+/// The two checks that read the routes of the Scrab Strikers.
+pub type RouteCheck {
+  /// Check 3: a loop's next lap begins at its first point with no jump.
+  LoopClosesItsLap
+  /// Check 4: a back-and-forth walk goes to one end, turns and comes back on the same line with no jump.
+  TripRetracesItsLine
+}
+
+/// What one route check says, as words and the modes it reads.
+type RouteSpec {
+  RouteSpec(
+    title: String,
+    number: Int,
+    modes: List(Int),
+    route: String,
+    period: String,
+    nothing: String,
+    fail_note: String,
+  )
+}
+
+/// The words and the walk modes of a route check.
+fn route_spec(check check: RouteCheck) -> RouteSpec {
+  case check {
+    LoopClosesItsLap ->
+      RouteSpec(
+        title: "check 3 (a loop's next lap begins at its first point with no jump)",
+        number: 3,
+        modes: loop_modes,
         route: "loop route (mode 2 or 5)",
         period: "one lap and a step",
+        nothing: "No loop route of",
+        fail_note: " A loop whose first and last nodes are 1 unit or more apart jumps at its lap's end as the client draws it ("
+          <> int.to_string(creature_route.jumping_open_loops)
+          <> " spawn routes of the world database are such loops), so this FAIL can be the data.",
       )
-      <> " The closest to its limit: spline "
+    TripRetracesItsLine ->
+      RouteSpec(
+        title: "check 4 (a back-and-forth walk goes to one end, turns and comes back on the same line with no jump)",
+        number: 4,
+        modes: [trip_mode],
+        route: "back-and-forth route (mode 1)",
+        period: "one period (two passes)",
+        nothing: "No back-and-forth route of",
+        fail_note: "",
+      )
+  }
+}
+
+/// The route check that reads the walk modes this one does not.
+fn other_route_check(check check: RouteCheck) -> RouteCheck {
+  case check {
+    LoopClosesItsLap -> TripRetracesItsLine
+    TripRetracesItsLine -> LoopClosesItsLap
+  }
+}
+
+/// The line a person reads for check 3 or check 4: this project's own wording (a marked guess), the verdict, how
+/// many routes were scanned, the one closest to its limits and what was not judged. A check that scanned no route
+/// says so and never passes. A FAIL of check 3 says that an open data loop jumps as the client draws it.
+pub fn route_line(
+  watch watch: Watch,
+  creatures creatures: creature_book.Book,
+  check check: RouteCheck,
+) -> String {
+  let spec = route_spec(check:)
+  let other = route_spec(check: other_route_check(check:))
+  let closest = closest_first(watch:, modes: spec.modes)
+  let verdict = case closest {
+    [] -> NotSeen
+    [#(_, margin), ..] -> walk_scan.verdict(margin:)
+  }
+  let sentence = case closest {
+    [] ->
+      unseen_sentence(
+        creatures:,
+        subjects: [#(scrab_striker, striker_named())],
+        judged_nothing: spec.nothing <> " " <> striker_named() <> " was scanned",
+        kind_5s: tally_of(watch:, creature_id: scrab_striker).kind_5s,
+      )
+    [#(lap, _), ..] ->
+      "Each distinct "
+      <> spec.route
+      <> " of "
+      <> striker_named()
+      <> " was scanned every "
+      <> int.to_string(walk_scan.scan_step_ms)
+      <> " ms of the route for "
+      <> spec.period
+      <> ". Routes scanned: "
+      <> int.to_string(list.length(closest))
+      <> ", from "
+      <> int.to_string(
+        list.fold(closest, 0, fn(total, held) { total + { held.0 }.kind_5s }),
+      )
+      <> " kind 5s. The closest to its limit"
+      <> case lap.scanned.scan.retrace_gap {
+        Some(_) -> "s"
+        None -> ""
+      }
+      <> ": spline "
       <> int.to_string(lap.spline_id)
       <> " at speed "
-      <> float.to_string(lap.speed)
+      <> float.to_string(lap.scanned.speed)
       <> ", a biggest step of "
-      <> step_sentence(lap:)
-      <> "."
+      <> step_sentence(scan: lap.scanned.scan, speed: lap.scanned.speed)
+      <> case lap.scanned.scan.retrace_gap {
+        Some(retrace_gap) ->
+          ", and a retrace gap of "
+          <> units(retrace_gap)
+          <> " units, "
+          <> within_or_over(size: retrace_gap, limit: walk_scan.allowed_retrace)
+          <> " the "
+          <> float.to_string(walk_scan.allowed_retrace)
+          <> " allowed."
+        None -> "."
+      }
       <> case verdict {
-        Fail ->
-          " A loop whose first and last nodes are 1 unit or more apart jumps at its lap's end as the client draws it ("
-          <> int.to_string(creature_route.jumping_open_loops)
-          <> " spawn routes of the world database are such loops), so this FAIL can be the data."
+        Fail -> spec.fail_note
         Pass | NotSeen -> ""
       }
   }
-  "check 3 (a loop's next lap begins at its first point with no jump): "
-  <> cast_checks.word(verdict:)
-  <> ". "
-  <> sentence
-  <> laps_not_judged_sentence(laps: watch.laps)
+  report(
+    title: spec.title,
+    verdict:,
+    sentence:,
+    not_judged: kind_5s_not_judged(
+      watch:,
+      creature_ids: [scrab_striker],
+      judged: spec.modes,
+      other: Some(#(other.number, other.modes)),
+    ),
+  )
 }
 
-/// The line a person reads for check 4: this project's own wording (a marked guess), the verdict, how many
-/// routes were scanned, the one closest to its limits and what was not judged. A check that scanned no
-/// route says so and never passes.
-pub fn trip_line(
-  watch watch: Watch,
-  creatures creatures: creature_book.Book,
-) -> String {
-  let closest = closest_first(watch:, modes: [trip_mode], margin: trip_margin)
-  let verdict = closest_verdict(closest:)
-  let sentence = case closest {
-    [] -> unseen_laps(watch:, creatures:, nothing: "No back-and-forth route of")
-    [#(lap, _), ..] ->
-      scanned_sentence(
-        closest:,
-        route: "back-and-forth route (mode 1)",
-        period: "one period (two passes)",
+/// What a pair check reads: how its line names itself, the two creatures with how a line names each, the one spline
+/// it admits (any when none) and the offsets its two creatures are drawn with.
+type PairSpec {
+  PairSpec(
+    title: String,
+    first: #(Int, String),
+    second: #(Int, String),
+    spline: Option(Int),
+    offsets: #(Vector, Vector),
+  )
+}
+
+/// The words, the creatures and the expected offsets of a pair check.
+fn pair_spec(check check: PairCheck) -> PairSpec {
+  let #(first, second) = pair_ids(check:)
+  case check {
+    HoundBesideMaster ->
+      PairSpec(
+        title: "check 10 (a hound walks beside its houndmaster along the same path)",
+        first: #(first, creature_named(creature_id: first, role: "hound")),
+        second: #(
+          second,
+          creature_named(creature_id: second, role: "houndmaster"),
+        ),
+        spline: None,
+        offsets: #(hound_offset, no_offset),
       )
-      <> " The closest to its limits: spline "
-      <> int.to_string(lap.spline_id)
-      <> " at speed "
-      <> float.to_string(lap.speed)
-      <> ", a biggest step of "
-      <> step_sentence(lap:)
-      <> ", and a retrace gap of "
-      <> units(lap.scan.retrace_gap)
-      <> " units, "
-      <> within_or_over(size: lap.scan.retrace_gap, limit: allowed_retrace)
-      <> " the "
-      <> float.to_string(allowed_retrace)
-      <> " allowed."
+    BruiserWithSurvivor ->
+      PairSpec(
+        title: "check 12b (the walk half: two creatures on one loop walk the lap and keep their gap)",
+        first: #(first, creature_named(creature_id: first, role: "Bruiser")),
+        second: #(
+          second,
+          creature_named(creature_id: second, role: "crash survivor"),
+        ),
+        spline: Some(survivor_spline),
+        offsets: #(no_offset, no_offset),
+      )
   }
-  "check 4 (a back-and-forth walk goes to one end, turns and comes back on the same line with no jump): "
-  <> cast_checks.word(verdict:)
-  <> ". "
-  <> sentence
-  <> laps_not_judged_sentence(laps: watch.laps)
 }
 
-/// What a line of check 3 or check 4 says when it scanned no route.
-fn unseen_laps(
+/// Two walkers, one of each creature of a pair check, on one spline and walk mode (the first's are the pair's).
+type Together {
+  Together(first: Walker, second: Walker)
+}
+
+/// How the walkers of a pair check's two creatures pair up: the pairs, and the walkers that are in none, by why.
+type Pairing {
+  Pairing(
+    judged: List(Together),
+    other_spline: Int,
+    no_partner: Int,
+    doubled: Int,
+    beside_doubled: Int,
+  )
+}
+
+/// The walkers of a pair check's two creatures, paired by spline and walk mode: a pair is exactly one walker of
+/// each creature; a spline and mode with none of one creature, or two of one, is no pair.
+fn pairing(watch watch: Watch, spec spec: PairSpec) -> Pairing {
+  let walkers =
+    dict.values(watch.walkers)
+    |> list.filter(fn(walker) {
+      walker.creature_id == spec.first.0 || walker.creature_id == spec.second.0
+    })
+  let #(admitted, other_spline) =
+    list.partition(walkers, fn(walker) {
+      case spec.spline {
+        Some(spline_id) -> walker.spline_id == spline_id
+        None -> True
+      }
+    })
+  dict.fold(
+    list.group(admitted, fn(walker) { #(walker.spline_id, walker.mode) }),
+    Pairing(
+      judged: [],
+      other_spline: list.length(other_spline),
+      no_partner: 0,
+      doubled: 0,
+      beside_doubled: 0,
+    ),
+    fn(pairing, _key, group) {
+      let of_creature = fn(creature_id) {
+        list.filter(group, fn(walker) { walker.creature_id == creature_id })
+      }
+      case of_creature(spec.first.0), of_creature(spec.second.0) {
+        [first], [second] ->
+          Pairing(..pairing, judged: [
+            Together(first:, second:),
+            ..pairing.judged
+          ])
+        [], _ | _, [] ->
+          Pairing(
+            ..pairing,
+            no_partner: pairing.no_partner + list.length(group),
+          )
+        [_], many | many, [_] ->
+          Pairing(
+            ..pairing,
+            doubled: pairing.doubled + list.length(many),
+            beside_doubled: pairing.beside_doubled + 1,
+          )
+        _, _ ->
+          Pairing(..pairing, doubled: pairing.doubled + list.length(group))
+      }
+    },
+  )
+}
+
+/// A pair read together: the smallest and biggest gap of the two walkers, the gap the check expects and how far
+/// under the pair's limits it is.
+type Read {
+  Read(together: Together, gap: walk_scan.Gap, expected: Float, margin: Float)
+}
+
+/// The pair's gap at equal server times from the later of the two Times, every 100 ms over one period of the first
+/// walker's route, against the gap the check expects (the distance of the offsets), and how far under its limits
+/// it is: the band round the expected gap and each walker's own steps.
+fn read_together(spec spec: PairSpec, together together: Together) -> Read {
+  let first = together.first
+  let second = together.second
+  // A walker is `since` ms into its route at the later Time: the other walker's start is that far before it.
+  let apart = wrapped(second.time - first.time)
+  let #(since_first, since_second) = case apart >= backwards_from {
+    True -> #(0, wrapped(first.time - second.time))
+    False -> #(apart, 0)
+  }
+  let place_of = fn(walker: Walker, since) {
+    fn(ms) {
+      creature_route.drawn_at(
+        route: walker.scanned.route,
+        elapsed_ms: wrapped(since + walker.time_offset + ms),
+      )
+    }
+  }
+  let gap =
+    walk_scan.pair_gap(
+      place_a: place_of(first, since_first),
+      place_b: place_of(second, since_second),
+      from_ms: 0,
+      until_ms: first.scanned.period_ms,
+      step_ms: walk_scan.scan_step_ms,
+    )
+  let expected =
+    walk_scan.expected_gap(offset_a: spec.offsets.0, offset_b: spec.offsets.1)
+  Read(
+    together:,
+    gap:,
+    expected:,
+    margin: walk_scan.pair_margin(gap:, expected:, walkers: [
+      #(first.scanned.scan, first.scanned.speed),
+      #(second.scanned.scan, second.scanned.speed),
+    ]),
+  )
+}
+
+/// The pairs read, the closest to a limit first.
+fn closest_pairs(
+  spec spec: PairSpec,
+  judged judged: List(Together),
+) -> List(Read) {
+  list.map(judged, read_together(spec:, together: _))
+  |> list.sort(fn(first, second) {
+    float.compare(first.margin, second.margin)
+    |> order.break_tie(int.compare(
+      first.together.first.spline_id,
+      second.together.first.spline_id,
+    ))
+    |> order.break_tie(int.compare(
+      first.together.first.mode,
+      second.together.first.mode,
+    ))
+  })
+}
+
+/// The line a person reads for check 10 or the walk half of check 12b: this project's own wording (a marked guess),
+/// the verdict, how many pairs were judged, the one closest to its limits and what was not judged. A check that
+/// judged no pair says so and never passes.
+pub fn pair_line(
   watch watch: Watch,
   creatures creatures: creature_book.Book,
-  nothing nothing: String,
+  check check: PairCheck,
 ) -> String {
-  unseen_sentence(
-    creatures:,
-    creature_id: scrab_striker,
-    subject: striker_named(),
-    judged_nothing: nothing <> " " <> striker_named() <> " was scanned",
-    kind_5s: watch.laps.kind_5s,
+  let spec = pair_spec(check:)
+  let pairing = pairing(watch:, spec:)
+  let closest = closest_pairs(spec:, judged: pairing.judged)
+  let verdict = case closest {
+    [] -> NotSeen
+    [read, ..] -> walk_scan.verdict(margin: read.margin)
+  }
+  let creature_ids = [spec.first.0, spec.second.0]
+  let other_spline_words = case spec.spline {
+    Some(spline_id) -> "on a spline other than " <> int.to_string(spline_id)
+    None -> "on another spline"
+  }
+  let sentence = case closest {
+    [] ->
+      unseen_sentence(
+        creatures:,
+        subjects: [spec.first, spec.second],
+        judged_nothing: "No pair of "
+          <> spec.first.1
+          <> " and "
+          <> spec.second.1
+          <> " was judged",
+        kind_5s: list.fold(creature_ids, 0, fn(total, creature_id) {
+          total + tally_of(watch:, creature_id:).kind_5s
+        }),
+      )
+    [read, ..] ->
+      "Each pair of walkers of "
+      <> spec.first.1
+      <> " and "
+      <> spec.second.1
+      <> " on one spline and walk mode was read at equal server times from the later of their Times, every "
+      <> int.to_string(walk_scan.scan_step_ms)
+      <> " ms over one period of the route. Pairs judged: "
+      <> int.to_string(list.length(closest))
+      <> ", from "
+      <> int.to_string(2 * list.length(closest))
+      <> " walks. The closest to its limits: spline "
+      <> int.to_string(read.together.first.spline_id)
+      <> " (mode "
+      <> int.to_string(read.together.first.mode)
+      <> "), a gap from "
+      <> units(read.gap.smallest)
+      <> " to "
+      <> units(read.gap.biggest)
+      <> " units, against the expected "
+      <> units(read.expected)
+      <> " and "
+      <> within_or_over(
+        size: walk_scan.gap_off(gap: read.gap, expected: read.expected),
+        limit: walk_scan.allowed_pair_band,
+      )
+      <> " the "
+      <> float.to_string(walk_scan.allowed_pair_band)
+      <> " allowed; the biggest step of a walker of the pair, "
+      <> {
+        let walker = worst_walker(together: read.together)
+        step_sentence(scan: walker.scanned.scan, speed: walker.scanned.speed)
+      }
+      <> "."
+  }
+  report(
+    title: spec.title,
+    verdict:,
+    sentence:,
+    not_judged: kind_5s_not_judged(
+      watch:,
+      creature_ids:,
+      judged: scanned_modes(),
+      other: None,
+    )
+      <> not_judged_group(
+      unit: "units",
+      parts: list.flatten([
+        counted_words(count: pairing.other_spline, words: other_spline_words),
+        counted_words(
+          count: pairing.no_partner,
+          words: "with no partner on its spline and mode",
+        ),
+        counted_words(
+          count: pairing.doubled,
+          words: "of a creature that has two units on its spline and mode",
+        ),
+        counted_words(
+          count: pairing.beside_doubled,
+          words: "beside a creature that has two units on its spline and mode",
+        ),
+      ]),
+    ),
   )
 }
 
-/// What was scanned, and how many routes the kind 5s made.
-fn scanned_sentence(
-  closest closest: List(#(Lap, Float)),
-  route route: String,
-  period period: String,
-) -> String {
-  "Each distinct "
-  <> route
-  <> " of "
-  <> striker_named()
-  <> " was scanned every "
-  <> int.to_string(scan_step_ms)
-  <> " ms of the route for "
-  <> period
-  <> ". Routes scanned: "
-  <> int.to_string(list.length(closest))
-  <> ", from "
-  <> int.to_string(
-    list.fold(closest, 0, fn(total, held) { total + { held.0 }.kind_5s }),
-  )
-  <> " kind 5s."
+/// The walker of a pair whose biggest step is the closest to its limit, the first when both are as close.
+fn worst_walker(together together: Together) -> Walker {
+  let margin_of = fn(walker: Walker) {
+    walk_scan.step_margin(
+      scan: walker.scanned.scan,
+      speed: walker.scanned.speed,
+    )
+  }
+  case margin_of(together.second) <. margin_of(together.first) {
+    True -> together.second
+    False -> together.first
+  }
 }
 
-/// The biggest step of a route and where it began, and whether it is within the limit.
-fn step_sentence(lap lap: Lap) -> String {
-  let step = lap.scan.step
-  let limit = step_limit(speed: lap.speed, step_ms: lap.scan.step_ms)
-  units(step.size)
+/// The biggest step of a scan and where it began, and whether it is within the limit of a walk at `speed`.
+fn step_sentence(scan scan: walk_scan.Scan, speed speed: Float) -> String {
+  let limit = walk_scan.step_limit(speed:, step_ms: scan.step_ms)
+  units(scan.step.size)
   <> " units (from "
-  <> int.to_string(step.from_ms)
+  <> int.to_string(scan.step.from_ms)
   <> " ms to "
-  <> int.to_string(step.from_ms + lap.scan.step_ms)
+  <> int.to_string(scan.step.from_ms + scan.step_ms)
   <> " ms of the route), "
-  <> within_or_over(size: step.size, limit:)
+  <> within_or_over(size: scan.step.size, limit:)
   <> " the "
   <> units(limit)
   <> " allowed (the speed's travel in a step plus "
-  <> float.to_string(jump_margin)
+  <> float.to_string(walk_scan.jump_margin)
   <> ")"
 }
 
@@ -1004,32 +1563,24 @@ fn within_or_over(size size: Float, limit limit: Float) -> String {
   "within"
 }
 
-/// What was not judged of the kind 5s of Creature2 24054, as a sentence that starts with a space, or nothing.
-fn laps_not_judged_sentence(laps laps: Laps) -> String {
-  not_judged_group(
-    unit: "kind 5s",
-    parts: list.flatten([
-      counted_words(count: laps.no_route, words: "with no route built from it"),
-      counted_words(
-        count: laps.other_mode,
-        words: "of a walk mode other than "
-          <> string.join(
-          list.map([trip_mode, ..loop_modes], int.to_string),
-          ", ",
-        ),
-      ),
-    ]),
-  )
+/// The creature as a line names it: its Creature2 id and its role in the sitting.
+fn creature_named(creature_id creature_id: Int, role role: String) -> String {
+  "Creature2 " <> int.to_string(creature_id) <> " (the " <> role <> ")"
 }
 
-/// What checks 1, 3 and 4 leave undone.
+/// The walk modes a check scans: 1 (back and forth) and the loops, 2 and 5.
+fn scanned_modes() -> List(Int) {
+  [trip_mode, ..loop_modes]
+}
+
+/// What checks 1, 3, 4, 10 and 12b leave undone.
 pub fn gaps() -> List(gap.Entry) {
   let area = "Sitting bot creature walks"
   let splines = string.join(list.map(named_splines, int.to_string), ", ")
   [
     gap.Entry(
       area:,
-      missing: "checks 1, 3 and 4 read where the server's own route code draws a creature, not where the client draws it, so a fault the two share is not found by them",
+      missing: "checks 1, 3, 4, 10 and 12b read where the server's own route code draws a creature, not where the client draws it, so a fault the two share is not found by them",
     ),
     gap.Entry(
       area:,
@@ -1047,21 +1598,39 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area:,
-      missing: "checks 3 and 4 judge a unit held as Creature2 24054 (the Scrab Striker) by the walk mode its kind 5 carries (2 or 5 for check 3, 1 for check 4), whatever mode the data names; a kind 5 of another mode is counted as not judged",
+      missing: "checks 3 and 4 judge a unit held as Creature2 24054 (the Scrab Striker) by the walk mode its kind 5 carries (2 or 5 for check 3, 1 for check 4), whatever mode the data names; a kind 5 of the other check's mode, or of another mode, is counted as not judged, and its line says which",
     ),
     gap.Entry(
       area:,
-      missing: "checks 3 and 4 scan a route every "
-        <> int.to_string(scan_step_ms)
+      missing: "checks 3, 4, 10 and 12b scan a route every "
+        <> int.to_string(walk_scan.scan_step_ms)
         <> " ms of its own time and pass a step up to what the unit travels in one scan step plus "
-        <> float.to_string(jump_margin)
+        <> float.to_string(walk_scan.jump_margin)
         <> " units, and check 4 a retrace gap up to "
-        <> float.to_string(allowed_retrace)
+        <> float.to_string(walk_scan.allowed_retrace)
         <> " units; a smaller jump is not found, and neither is a creature that stands at a lap's end or at a turn; the retrace gap compares each place with its mirror about the middle of the scan, and the route code draws a back-and-forth walk's return as exactly that mirror, so the gap finds a route drawn another way and cannot fail on a route the server builds from the client's tables",
     ),
     gap.Entry(
       area:,
       missing: "a loop whose first and last nodes are 1 unit or more apart jumps at its lap's end as the client draws it, so check 3 says FAIL for it",
+    ),
+    gap.Entry(
+      area:,
+      missing: "checks 10 and 12b read two kind 5s at equal server times from a place the route code draws for each, so they say the server sent the two walkers in step, not that the client draws them in step; a pair is read over one period of the first walker's route, and its gap is passed within "
+        <> float.to_string(walk_scan.allowed_pair_band)
+        <> " units of the gap the check expects, this tool's own guess",
+    ),
+    gap.Entry(
+      area:,
+      missing: "check 10 expects the gap of the offset (2, 0, 4) the play database's spawns 58746 to 58753 give the hound against the houndmaster's none, and check 12b expects a gap of 0 (the issue gives no offset for either creature, so 0 is this tool's own guess)",
+    ),
+    gap.Entry(
+      area:,
+      missing: "checks 10 and 12b judge the last kind 5 of each unit held as one of their creatures, paired with one of the other creature on the same spline and walk mode; two units of one creature on a spline and mode are not judged, a later 0x0638 of the unit with no kind 5 is not read, and a pair across a change of world is not told apart from one in a world",
+    ),
+    gap.Entry(
+      area:,
+      missing: "check 12b judges the walk of the Bruiser (Creature2 11945) and the crash survivor (Creature2 51912) on spline 2810 only; the half where the Bruiser strikes and returns is not judged, because the bot strikes nothing",
     ),
   ]
 }
