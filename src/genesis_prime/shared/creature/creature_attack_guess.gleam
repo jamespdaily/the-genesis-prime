@@ -1057,7 +1057,7 @@ pub fn untargetable_ui_report(
     |> set.size
     |> int.to_string
   }
-  "Creatures whose Creature2 uiFlags has bit 0x4000 (the client refuses a player's target; the rule combatant.fights arms none) armed to fight: "
+  "Creatures whose Creature2 uiFlags has bit 0x4000 (the client refuses a player's target; read by combatant.fights) armed to fight: "
   <> int.to_string(armed)
   <> " of "
   <> int.to_string(list.length(flagged))

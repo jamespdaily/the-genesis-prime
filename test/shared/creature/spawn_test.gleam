@@ -3149,7 +3149,7 @@ pub fn every_creature2_row_with_ui_flags_0x4000_stays_out_of_fights_test() -> Ni
   // The most arming inputs: an attack row of its own, and the row's own quest columns.
   let armed =
     creature2.all(tables)
-    |> list.filter(fn(row) { int.bitwise_and(row.ui_flags, 0x4000) != 0 })
+    |> list.filter(combatant.refused_as_target)
     |> list.filter(fn(row) {
       combatant.fights(
         kill_named:,
@@ -3258,9 +3258,13 @@ pub fn a_bit_0_creature_the_retail_record_gives_a_row_fights_with_it_and_without
   ]
   assert list.length(retail_strikers) == 132
     as "the retail record's strikers among the creatures a player cannot target"
-  let fights = fn(creature_id, kinds) {
+  let row_of = fn(creature_id) {
     let assert Ok(row) = creature2.get(tables, Creature2Id(creature_id))
       as "the creature has a Creature2 row"
+    row
+  }
+  let fights = fn(creature_id, kinds) {
+    let row = row_of(creature_id)
     assert int.bitwise_and(row.flags, 0x1) != 0
       && int.bitwise_and(row.ui_flags, 0x100) == 0
       as "the creature has flags bit 0 and not uiFlags bit 8"
@@ -3275,9 +3279,7 @@ pub fn a_bit_0_creature_the_retail_record_gives_a_row_fights_with_it_and_without
     )
   }
   let refused = fn(creature_id) {
-    let assert Ok(row) = creature2.get(tables, Creature2Id(creature_id))
-      as "the creature has a Creature2 row"
-    combatant.refused_as_target(row)
+    combatant.refused_as_target(row_of(creature_id))
   }
   list.each(retail_strikers, fn(creature_id) {
     assert fights(
