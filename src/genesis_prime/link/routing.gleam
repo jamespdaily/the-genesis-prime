@@ -862,9 +862,5 @@ pub fn gaps() -> List(gap.Entry) {
       area: "World messages",
       missing: "A 0x038C is not refused for a kind that does not match the message it carries: the client sends each message id at one kind (chat and whispers at 11, the store catalog request at 19), and the server takes any message at any of the three kinds.",
     ),
-    gap.Entry(
-      area: "World messages",
-      missing: "A 0x0185 target message (the unit id the player targets, 0 to clear) has no row, so the server logs it as unhandled: the target is not stored, no unit is told of it and nothing is answered. The client never sends one for a creature whose Creature2 row has 0x4000 in its flags (SetPlayerTarget returns before it stores a target), so the server has nothing to refuse.",
-    ),
   ]
 }

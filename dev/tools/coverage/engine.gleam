@@ -634,7 +634,13 @@ fn messages() -> EngineDeclaration {
     ],
     unread_rows: no_unread_rows,
     unread_starting_rows: no_unread_starting_rows,
-    missing: [],
+    missing: [
+      Missing(
+        type_number: 0x0185,
+        reason: "the target the player chose (the unit id, 0 to clear) has no row: it is not stored, no unit is told of it and nothing is answered, and a target at a creature whose Creature2 row has 0x4000 in its uiFlags, which the client never sends (SetPlayerTarget 0x14055b0e0), is not refused yet",
+        fact_key: "opcode.0x185",
+      ),
+    ],
     starting_abilities: None,
   )
 }

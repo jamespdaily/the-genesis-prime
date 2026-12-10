@@ -350,7 +350,7 @@ pub fn read(
   requirements requirements: List(Requirement),
   derivations derivations: List(Derivation),
 ) -> Result(Tables, LoadError) {
-  use tables <- result.try(read_entries(folder:, entries:))
+  use tables <- result.try(read_without_digest(folder:, entries:))
   use digest <- result.try(digest_folder(folder))
   check_and_derive(
     tables: Tables(..tables, digest:),
@@ -456,7 +456,7 @@ pub fn read_more(
   from folder: String,
   entries entries: List(Entry),
 ) -> Result(Tables, LoadError) {
-  use more <- result.map(read_entries(folder:, entries:))
+  use more <- result.map(read_without_digest(folder:, entries:))
   merge(tables:, more:)
 }
 
@@ -529,9 +529,11 @@ fn check_and_derive(
   })
 }
 
-/// Reads each entry's file in turn into tables of edits only, with no digest,
-/// or the first error.
-fn read_entries(
+/// Reads each entry's file in turn into tables of edits only, with no digest
+/// of the folder, no requirement checked and no derivation built, or the first
+/// error. A caller that reads rows and nothing of the folder's other files
+/// takes this in place of `read`, which reads and digests them all.
+pub fn read_without_digest(
   folder folder: String,
   entries entries: List(Entry),
 ) -> Result(Tables, LoadError) {

@@ -11,7 +11,7 @@
 //// the schema or `no decoder`.
 ////
 //// ```
-//// folders ─▶ recording_dump.load ─▶ recorded_message.exchange ─▶ the client's messages
+//// folders ─▶ recording_dump.read_folders (load, read_connections) ─▶ the client's messages
 ////         ─▶ those whose id no rule names (coverage/engine.handled_client_message_ids)
 ////         ─▶ counted by id ─▶ lines, most first
 //// ```
@@ -28,6 +28,10 @@
 ////   perhaps cut) is read up to its last whole line, counted, and named on
 ////   standard error as having no closing line yet.
 ////
+//// Each folder is read and counted before the next loads, and the counts of the
+//// folders are added. A server message is not decoded: only the client's are
+//// counted.
+////
 //// It exits with 2 when no folder is given and 1 when no recording reads.
 
 import argv
@@ -40,6 +44,7 @@ import gleam/io
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/order
+import gleam/set
 import gleam/string
 import tools/coverage/engine
 import tools/dev_exit
@@ -62,28 +67,28 @@ pub fn main() -> Nil {
       dev_exit.halt(2)
     }
     folders -> {
-      let loaded = list.map(folders, fn(folder) { recording_dump.load(folder) })
-      list.flat_map(loaded, fn(loaded) { loaded.1 })
-      |> list.each(fn(unread) {
-        io.println_error(recording_dump.describe_unread(unread))
-      })
-      case list.flat_map(loaded, fn(loaded) { loaded.0 }) {
-        [] -> {
-          io.println_error(
-            "no recording read from " <> string.join(folders, ", "),
-          )
-          dev_exit.halt(1)
-        }
-        connections -> print(ranking(connections))
+      let read =
+        recording_dump.read_folders(
+          folders,
+          decode_server: no_server,
+          summary: counted,
+        )
+      list.each(read.problems, io.println_error)
+      case read.read {
+        False -> dev_exit.halt(1)
+        True ->
+          list.map(read.folders, fn(folder) { folder.1 })
+          |> list.fold(dict.new(), merged)
+          |> ranked
+          |> list.each(io.println)
       }
     }
   }
 }
 
-fn print(ranking: #(List(String), List(String))) -> Nil {
-  let #(lines, stopped) = ranking
-  list.each(stopped, io.println_error)
-  list.each(lines, io.println)
+/// No server message is decoded: the ranking counts the client's.
+fn no_server(_message_id: Int) -> Bool {
+  False
 }
 
 /// The printed lines of the client's messages no rule names, most frequent
@@ -93,22 +98,41 @@ fn print(ranking: #(List(String), List(String))) -> Nil {
 pub fn ranking(
   connections: List(#(String, Recording)),
 ) -> #(List(String), List(String)) {
-  let handled = engine.handled_client_message_ids()
-  let #(opened, problems) = recording_dump.read_connections(connections)
-  let counted =
-    list.flatten(opened)
-    |> list.filter(fn(opened) {
-      opened.direction == ClientToServer
-      && !list.contains(handled, opened.message_id)
-    })
-    |> list.fold(dict.new(), count)
-  let ranked =
-    dict.values(counted)
-    |> list.sort(fn(first, second) {
-      int.compare(second.count, first.count)
-      |> order.break_tie(int.compare(first.message_id, second.message_id))
-    })
-  #(list.map(ranked, line), problems)
+  let #(opened, problems) =
+    recording_dump.read_connections(connections, decode_server: no_server)
+  #(ranked(counted(opened)), problems)
+}
+
+/// The messages of a folder's connections that no rule names, counted by id.
+fn counted(opened: List(List(Opened))) -> Dict(Int, Unhandled) {
+  let handled = set.from_list(engine.handled_client_message_ids())
+  list.flatten(opened)
+  |> list.filter(fn(opened) {
+    opened.direction == ClientToServer
+    && !set.contains(handled, opened.message_id)
+  })
+  |> list.fold(dict.new(), count)
+}
+
+/// The counts of two folders added.
+fn merged(
+  first: Dict(Int, Unhandled),
+  second: Dict(Int, Unhandled),
+) -> Dict(Int, Unhandled) {
+  dict.combine(first, second, fn(first, second) {
+    Unhandled(..first, count: first.count + second.count)
+  })
+}
+
+/// The printed lines of the counts, most frequent first and by opcode among
+/// equals.
+fn ranked(counted: Dict(Int, Unhandled)) -> List(String) {
+  dict.values(counted)
+  |> list.sort(fn(first, second) {
+    int.compare(second.count, first.count)
+    |> order.break_tie(int.compare(first.message_id, second.message_id))
+  })
+  |> list.map(line)
 }
 
 fn count(
@@ -118,6 +142,7 @@ fn count(
   let name = case opened.reading {
     recorded_message.ClientSent(message:) -> Some(client_message.name(message))
     recorded_message.ServerSent(..)
+    | recorded_message.Undecoded
     | recorded_message.WithoutDecoder
     | recorded_message.Malformed(..) -> None
   }
