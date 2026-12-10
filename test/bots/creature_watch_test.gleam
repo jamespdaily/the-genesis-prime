@@ -1218,11 +1218,12 @@ fn unscanned_rows(
 /// The route of one of Creature2 24054's splines, walked in `mode`, scanned from its time 0 for its period and
 /// `extra_ms` more.
 fn route_walked(
+  routes routes: creature_watch.Routes,
   spline_id spline_id: Int,
   mode mode: Int,
   extra_ms extra_ms: Int,
 ) -> Walked {
-  let route = striker_route(routes: walks.fixture_routes(), spline_id:, mode:)
+  let route = striker_route(routes:, spline_id:, mode:)
   Walked(
     place_at: fn(elapsed_ms) { creature_route.drawn_at(route:, elapsed_ms:) },
     until_ms: float.round(period_of(route:)) + extra_ms,
@@ -1231,8 +1232,9 @@ fn route_walked(
 
 pub fn a_loop_walked_one_lap_with_no_step_over_speed_times_step_plus_0_5_passes_check_3_test() -> Nil {
   use <- owned_test.run(60_000)
+  let routes = walks.fixture_routes()
   let lap_of = fn(spline_id) {
-    route_walked(spline_id:, mode: 2, extra_ms: step_ms)
+    route_walked(routes:, spline_id:, mode: 2, extra_ms: step_ms)
   }
   // The step over the lap's end begins at the last whole 100 ms of the lap.
   let lap_end = fn(spline_id) {
@@ -1425,7 +1427,10 @@ pub fn a_loop_walked_one_lap_with_no_step_over_speed_times_step_plus_0_5_passes_
 
 pub fn a_back_and_forth_walk_retraces_the_same_line_and_does_not_jump_and_passes_check_4_test() -> Nil {
   use <- owned_test.run(60_000)
-  let trip_of = fn(spline_id) { route_walked(spline_id:, mode: 1, extra_ms: 0) }
+  let routes = walks.fixture_routes()
+  let trip_of = fn(spline_id) {
+    route_walked(routes:, spline_id:, mode: 1, extra_ms: 0)
+  }
   let on_the_spot = "a trip at 2.5 units a second travels 0.25 in 100 ms"
   assert_scan_rows(rows: [
     ScanRow(
@@ -1573,10 +1578,6 @@ pub fn a_back_and_forth_walk_retraces_the_same_line_and_does_not_jump_and_passes
 // - The limits are this project's marked guesses: a gap within 0.5 of the expected one, a step of 100 ms and at
 //   most the speed's travel in a step plus 0.5 units, and the expected gap of 0 for check 12b.
 
-/// The speed of the walks of Creature2 11945's and 51912's spawns 18138 and 18685 in the play database, 10.0 units a
-/// second.
-const loop_speed = 10.0
-
 /// The Time of a kind 5 of a walker that starts late in a row: 1000 ms after the first walker's.
 const late_ms = 1000
 
@@ -1592,8 +1593,6 @@ type Sent {
     offset: #(Int, Int, Int),
   )
 }
-
-const no_offset = #(0, 0, 0)
 
 /// A hound of Creature2 25676 on a back-and-forth route, drawn beside the route by the offset.
 fn hound_sent(
@@ -1621,7 +1620,7 @@ fn master_sent(unit_id unit_id: Int, spline_id spline_id: Int) -> Sent {
     mode: 1,
     time: t0,
     speed: walks.pair_speed,
-    offset: no_offset,
+    offset: walks.no_offset,
   )
 }
 
@@ -1638,8 +1637,8 @@ fn looper_sent(
     spline_id:,
     mode: 2,
     time:,
-    speed: loop_speed,
-    offset: no_offset,
+    speed: walks.loop_speed,
+    offset: walks.no_offset,
   )
 }
 
@@ -1651,7 +1650,7 @@ const hound_splines = [6885, 6883, 6882, 6884]
 fn hound_pairs(bad_spline bad_spline: Int) -> List(Sent) {
   list.index_map(hound_splines, fn(spline_id, index) {
     let offset = case spline_id == bad_spline {
-      True -> no_offset
+      True -> walks.no_offset
       False -> walks.hound_offset
     }
     [
@@ -1732,7 +1731,7 @@ fn assert_together_rows(
 
 /// A gap that stays `size` units apart at every step.
 fn steady_gap(size size: Float) -> walk_scan.Gap {
-  walk_scan.Gap(smallest: size, smallest_ms: 0, biggest: size, biggest_ms: 0)
+  walk_scan.Gap(smallest: size, biggest: size)
 }
 
 /// The verdict of a pair whose gap is `gap`, against the expected gap and with no walker's own steps in it.
@@ -2115,7 +2114,7 @@ pub fn a_master_and_a_striker_on_one_route_keep_what_each_checks_line_reads_test
       mode: 1,
       time: t0,
       speed: walks.pair_speed,
-      offset: no_offset,
+      offset: walks.no_offset,
     )
   }
   let #(watch, creatures) =

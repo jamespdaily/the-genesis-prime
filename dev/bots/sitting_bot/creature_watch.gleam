@@ -107,11 +107,19 @@ pub type PairCheck {
   BruiserWithSurvivor
 }
 
+/// The Creature2 ids of a pair check's two creatures.
+fn pair_ids(check check: PairCheck) -> #(Int, Int) {
+  case check {
+    HoundBesideMaster -> #(hound, houndmaster)
+    BruiserWithSurvivor -> #(bruiser, crash_survivor)
+  }
+}
+
 /// The Creature2 ids whose units a pair check reads: the two creatures of each check.
 fn pair_creatures() -> List(Int) {
   list.flat_map([HoundBesideMaster, BruiserWithSurvivor], fn(check) {
-    let spec = pair_spec(check:)
-    [spec.first.0, spec.second.0]
+    let ids = pair_ids(check:)
+    [ids.0, ids.1]
   })
 }
 
@@ -264,7 +272,7 @@ pub opaque type Watch {
     summary: Summary,
     walks: Dict(Int, Walk),
     routes_scanned: Dict(ScanKey, Scanned),
-    striker_routes: Dict(RouteKey, Int),
+    striker_routes: Dict(RouteKey, Lap),
     walkers: Dict(Int, Walker),
     tallies: Dict(Int, Tally),
   )
@@ -631,11 +639,12 @@ fn reading_of(
   }
 }
 
-/// The period of a route, in whole milliseconds, with the scan of it read as `reading` says, or `Error` for a route
-/// with no period. The scan runs from the route's own time 0 so that a back-and-forth route's middle is its far
-/// turn; a loop's takes one step more, so the step over the lap's end is taken.
+/// The period of a route walked in `mode`, in whole milliseconds, with the scan of it read as `reading` says, or
+/// `Error` for a route with no period. The scan runs from the route's own time 0 so that a back-and-forth route's
+/// middle is its far turn; a loop's takes one step more, so the step over the lap's end is taken.
 fn route_scan(
   route route: Route,
+  mode mode: Int,
   reading reading: walk_scan.Reading,
 ) -> Result(#(Int, walk_scan.Scan), Nil) {
   use period <- result.map(
@@ -646,9 +655,9 @@ fn route_scan(
     walk_scan.scan(
       place_at: fn(elapsed_ms) { creature_route.drawn_at(route:, elapsed_ms:) },
       from_ms: 0,
-      until_ms: case reading {
-        walk_scan.Steps -> period_ms + walk_scan.scan_step_ms
-        walk_scan.StepsAndRetrace -> period_ms
+      until_ms: case list.contains(loop_modes, mode) {
+        True -> period_ms + walk_scan.scan_step_ms
+        False -> period_ms
       },
       step_ms: walk_scan.scan_step_ms,
       reading:,
@@ -675,7 +684,7 @@ fn route_scanned(
           built(routes:, kind_5:) |> result.replace_error(NoRouteBuilt),
         )
         use reading <- result.try(result.replace_error(reading, ModeNotScanned))
-        route_scan(route:, reading:)
+        route_scan(route:, mode: kind_5.mode, reading:)
         |> result.map(fn(scanned) {
           Scanned(route:, speed:, period_ms: scanned.0, scan: scanned.1)
         })
@@ -779,12 +788,21 @@ fn took_striker(
       kind_5:,
     )
   {
-    #(watch, Ok(_)) ->
+    #(watch, Ok(scanned)) ->
       Watch(
         ..watch,
-        striker_routes: count_up(
-          counts: watch.striker_routes,
-          key: route_key(kind_5:),
+        striker_routes: dict.upsert(
+          watch.striker_routes,
+          route_key(kind_5:),
+          fn(held) {
+            let kind_5s = option.map(held, fn(lap) { lap.kind_5s })
+            Lap(
+              spline_id: kind_5.spline_id,
+              mode: kind_5.mode,
+              kind_5s: option.unwrap(kind_5s, 0) + 1,
+              scanned:,
+            )
+          },
         ),
       )
     #(watch, Error(Nil)) -> watch
@@ -846,18 +864,10 @@ fn closest_first(
   watch watch: Watch,
   modes modes: List(Int),
 ) -> List(#(Lap, Float)) {
-  dict.to_list(watch.striker_routes)
-  |> list.filter_map(fn(held) {
-    let #(key, kind_5s) = held
-    use <- bool.guard(when: !list.contains(modes, key.1), return: Error(Nil))
-    use scanned <- result.map(
-      dict.get(watch.routes_scanned, #(
-        key,
-        reading_of(creature_id: scrab_striker, mode: key.1),
-      )),
-    )
-    let lap = Lap(spline_id: key.0, mode: key.1, kind_5s:, scanned:)
-    #(lap, walk_scan.margin(scan: scanned.scan, speed: scanned.speed))
+  dict.values(watch.striker_routes)
+  |> list.filter(fn(lap) { list.contains(modes, lap.mode) })
+  |> list.map(fn(lap) {
+    #(lap, walk_scan.margin(scan: lap.scanned.scan, speed: lap.scanned.speed))
   })
   |> list.sort(fn(first, second) {
     float.compare(first.1, second.1)
@@ -1062,15 +1072,15 @@ fn kind_5s_not_judged(
   let tallies = list.map(creature_ids, tally_of(watch:, creature_id: _))
   let refused =
     list.fold(tallies, dict.new(), fn(counts, tally) {
-      dict.fold(tally.refused, counts, fn(counts, why, count) {
-        dict.upsert(counts, why, fn(held) { option.unwrap(held, 0) + count })
-      })
+      dict.combine(counts, tally.refused, int.add)
+    })
+  let built =
+    list.fold(tallies, dict.new(), fn(counts, tally) {
+      dict.combine(counts, tally.built_modes, int.add)
     })
   let built_in = fn(modes) {
-    list.fold(tallies, 0, fn(total, tally) {
-      list.fold(modes, total, fn(total, mode) {
-        total + { dict.get(tally.built_modes, mode) |> result.unwrap(0) }
-      })
+    list.fold(modes, 0, fn(total, mode) {
+      total + { dict.get(built, mode) |> result.unwrap(0) }
     })
   }
   let others = case other {
@@ -1079,8 +1089,7 @@ fn kind_5s_not_judged(
   }
   let accounted = list.append(judged, others) |> list.sort(int.compare)
   let other_modes =
-    list.flat_map(tallies, fn(tally) { dict.keys(tally.built_modes) })
-    |> list.unique
+    dict.keys(built)
     |> list.filter(fn(mode) { !list.contains(accounted, mode) })
   not_judged_group(
     unit: "kind 5s",
@@ -1256,14 +1265,15 @@ type PairSpec {
 
 /// The words, the creatures and the expected offsets of a pair check.
 fn pair_spec(check check: PairCheck) -> PairSpec {
+  let #(first, second) = pair_ids(check:)
   case check {
     HoundBesideMaster ->
       PairSpec(
         title: "check 10 (a hound walks beside its houndmaster along the same path)",
-        first: #(hound, creature_named(creature_id: hound, role: "hound")),
+        first: #(first, creature_named(creature_id: first, role: "hound")),
         second: #(
-          houndmaster,
-          creature_named(creature_id: houndmaster, role: "houndmaster"),
+          second,
+          creature_named(creature_id: second, role: "houndmaster"),
         ),
         spline: None,
         offsets: #(hound_offset, no_offset),
@@ -1271,10 +1281,10 @@ fn pair_spec(check check: PairCheck) -> PairSpec {
     BruiserWithSurvivor ->
       PairSpec(
         title: "check 12b (the walk half: two creatures on one loop walk the lap and keep their gap)",
-        first: #(bruiser, creature_named(creature_id: bruiser, role: "Bruiser")),
+        first: #(first, creature_named(creature_id: first, role: "Bruiser")),
         second: #(
-          crash_survivor,
-          creature_named(creature_id: crash_survivor, role: "crash survivor"),
+          second,
+          creature_named(creature_id: second, role: "crash survivor"),
         ),
         spline: Some(survivor_spline),
         offsets: #(no_offset, no_offset),
@@ -1282,9 +1292,9 @@ fn pair_spec(check check: PairCheck) -> PairSpec {
   }
 }
 
-/// Two walkers, one of each creature of a pair check, on one spline and walk mode.
+/// Two walkers, one of each creature of a pair check, on one spline and walk mode (the first's are the pair's).
 type Together {
-  Together(spline_id: Int, mode: Int, first: Walker, second: Walker)
+  Together(first: Walker, second: Walker)
 }
 
 /// How the walkers of a pair check's two creatures pair up: the pairs, and the walkers that are in none, by why.
@@ -1322,14 +1332,14 @@ fn pairing(watch watch: Watch, spec spec: PairSpec) -> Pairing {
       doubled: 0,
       beside_doubled: 0,
     ),
-    fn(pairing, key, group) {
+    fn(pairing, _key, group) {
       let of_creature = fn(creature_id) {
         list.filter(group, fn(walker) { walker.creature_id == creature_id })
       }
       case of_creature(spec.first.0), of_creature(spec.second.0) {
         [first], [second] ->
           Pairing(..pairing, judged: [
-            Together(spline_id: key.0, mode: key.1, first:, second:),
+            Together(first:, second:),
             ..pairing.judged
           ])
         [], _ | _, [] ->
@@ -1406,10 +1416,13 @@ fn closest_pairs(
   |> list.sort(fn(first, second) {
     float.compare(first.margin, second.margin)
     |> order.break_tie(int.compare(
-      first.together.spline_id,
-      second.together.spline_id,
+      first.together.first.spline_id,
+      second.together.first.spline_id,
     ))
-    |> order.break_tie(int.compare(first.together.mode, second.together.mode))
+    |> order.break_tie(int.compare(
+      first.together.first.mode,
+      second.together.first.mode,
+    ))
   })
 }
 
@@ -1459,9 +1472,9 @@ pub fn pair_line(
       <> ", from "
       <> int.to_string(2 * list.length(closest))
       <> " walks. The closest to its limits: spline "
-      <> int.to_string(read.together.spline_id)
+      <> int.to_string(read.together.first.spline_id)
       <> " (mode "
-      <> int.to_string(read.together.mode)
+      <> int.to_string(read.together.first.mode)
       <> "), a gap from "
       <> units(read.gap.smallest)
       <> " to "

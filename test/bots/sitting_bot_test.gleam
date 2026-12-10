@@ -3008,10 +3008,6 @@ const bruiser_unit_id = 0x5203
 
 const survivor_unit_id = 0x5204
 
-/// The speed of the walks of Creature2 11945's and 51912's spawns 18138 and 18685 in the play database, 10.0 units a
-/// second.
-const loop_speed = 10.0
-
 pub fn the_bot_judges_a_pair_from_the_kind_5s_it_is_sent_test() -> Nil {
   use <- owned_test.run(60_000)
   // A hound (Creature2 25676) and its houndmaster (25677) walk spline 6885 in mode 1 at 3.0 units a second, the
@@ -3045,9 +3041,29 @@ pub fn the_bot_judges_a_pair_from_the_kind_5s_it_is_sent_test() -> Nil {
     walk(hound_unit_id, 6885, 1, sitting_walk_support.pair_speed, offset)
   }
   let master_walk =
-    walk(master_unit_id, 6885, 1, sitting_walk_support.pair_speed, #(0, 0, 0))
-  let bruiser_walk = walk(bruiser_unit_id, 2810, 2, loop_speed, #(0, 0, 0))
-  let survivor_walk = walk(survivor_unit_id, 2810, 2, loop_speed, #(0, 0, 0))
+    walk(
+      master_unit_id,
+      6885,
+      1,
+      sitting_walk_support.pair_speed,
+      sitting_walk_support.no_offset,
+    )
+  let bruiser_walk =
+    walk(
+      bruiser_unit_id,
+      2810,
+      2,
+      sitting_walk_support.loop_speed,
+      sitting_walk_support.no_offset,
+    )
+  let survivor_walk =
+    walk(
+      survivor_unit_id,
+      2810,
+      2,
+      sitting_walk_support.loop_speed,
+      sitting_walk_support.no_offset,
+    )
   let WalkLines(check_4:, check_10:, check_12b:, ..) =
     walk_lines_after(frames: [
       hound_shown,
@@ -3078,7 +3094,7 @@ pub fn the_bot_judges_a_pair_from_the_kind_5s_it_is_sent_test() -> Nil {
     walk_lines_after(frames: [
       hound_shown,
       master_shown,
-      hound_walk(#(0, 0, 0)),
+      hound_walk(sitting_walk_support.no_offset),
       master_walk,
     ])
   assert says(check_10, "check 10", "FAIL", "spline 6885 (mode 1)")

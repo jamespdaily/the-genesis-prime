@@ -37,6 +37,13 @@ pub const striker_speed = 2.5
 /// 58753), 3.0 units a second.
 pub const pair_speed = 3.0
 
+/// The speed of the walks of Creature2 11945's and 51912's spawns 18138 and 18685 in the play database, 10.0 units a
+/// second.
+pub const loop_speed = 10.0
+
+/// No offset from the spline, in the kind 5's half-float bits.
+pub const no_offset = #(0, 0, 0)
+
 /// The offset of a hound's walk (Creature2 25676; the issue names the play database's spawns 58746 to 58753 as the
 /// evidence of its walks and its master's): (2, 0, 4), as the half floats' bits 0x4000, 0 and 0x4400.
 pub const hound_offset = #(0x4000, 0, 0x4400)

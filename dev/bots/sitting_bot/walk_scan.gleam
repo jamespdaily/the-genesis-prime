@@ -46,10 +46,9 @@ pub type Scan {
   Scan(step_ms: Int, step: Step, retrace_gap: Option(Float))
 }
 
-/// The smallest and the biggest distance between two walks read at equal times, with the time of each (the first
-/// found when two are equal).
+/// The smallest and the biggest distance between two walks read at equal times.
 pub type Gap {
-  Gap(smallest: Float, smallest_ms: Int, biggest: Float, biggest_ms: Int)
+  Gap(smallest: Float, biggest: Float)
 }
 
 /// The times from `from_ms` to `until_ms` (to the first whole step at or after it), every `step_ms` (at least 1).
@@ -154,21 +153,17 @@ pub fn pair_gap(
     [] -> #(from_ms, [])
   }
   let start = size_at(first)
-  list.fold(
-    rest,
-    Gap(smallest: start, smallest_ms: first, biggest: start, biggest_ms: first),
-    fn(held, ms) {
-      let size = size_at(ms)
-      let held = case size <. held.smallest {
-        True -> Gap(..held, smallest: size, smallest_ms: ms)
-        False -> held
-      }
-      case size >. held.biggest {
-        True -> Gap(..held, biggest: size, biggest_ms: ms)
-        False -> held
-      }
-    },
-  )
+  list.fold(rest, Gap(smallest: start, biggest: start), fn(held, ms) {
+    let size = size_at(ms)
+    let held = case size <. held.smallest {
+      True -> Gap(..held, smallest: size)
+      False -> held
+    }
+    case size >. held.biggest {
+      True -> Gap(..held, biggest: size)
+      False -> held
+    }
+  })
 }
 
 /// The gap two walkers drawn with these offsets keep: the distance of the offsets on the ground, since two walkers
