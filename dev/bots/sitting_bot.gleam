@@ -48,10 +48,11 @@
 ////   `--prepared` or `--press` they are refused. The arguments' form is the tool's own
 ////   choice, not the client's.
 //// - `--trainer` adds the trainer check to the run: once the bot is told it is level 10 or
-////   more (`--level 10` or more gives it) and has been shown one of the eight tradeskill
+////   more (`--level 10` or more gives it, and its own 0x0262 at entry tells it) and has been shown one of the eight tradeskill
 ////   trainers that is not Hostile to its faction (`bots/sitting_bot/trainer_checks`), it
 ////   sends the click (0x07EA, kind 43) and then a learn (0x0857) of the first tradeskill
-////   that trainer lists and it does not hold, and the report's last line says PASS when the
+////   that trainer lists and it does not hold (naming a held trade to drop when it holds the
+////   most), and the report's last line says PASS when the
 ////   server answered with a 0x0860 for it, FAIL when none came in 5 s, and NOT SEEN when no
 ////   click or learn was made. The bot must stand within 9 units of the trainer: the server
 ////   holds no window farther, and the bot does not measure the distance. It takes `--near`
@@ -231,6 +232,7 @@ import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/runtime
 import genesis_prime/platform/store/store
 import genesis_prime/shared/chat/chat_channel.{type ChannelType}
+import genesis_prime/shared/unit/unit_fields
 import gleam/bool
 import gleam/erlang/process.{type Pid}
 import gleam/float
@@ -972,11 +974,11 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Sitting bot trainers",
-      missing: "the bot's distance from the trainer: it is not measured, and a learn the server refuses is answered with no 0x0860 as a learn with no window is, so a trainer check that says FAIL may be a bot more than 9 units from the trainer (the server holds no window) or a learn the server refused (a tradeskill it does not teach, or a bot at the most)",
+      missing: "the bot's distance from the trainer: it is not measured, and a learn the server refuses is answered with no 0x0860 as a learn with no window is, so a trainer check that says FAIL may be a bot more than 9 units from the trainer (the server holds no window) or a learn the server refused (a tradeskill it does not teach)",
     ),
     gap.Entry(
       area: "Sitting bot trainers",
-      missing: "the wait for the reply is this tooling's marked guess (5 s for the 0x0860); the choice of tradeskill is the first the trainer lists that the server's learn rule lets the bot learn, so a bot the rule refuses every listed tradeskill says NOT SEEN, since the server then has nothing to teach it; the window the client draws for the trainer is not judged",
+      missing: "the wait for the reply is this tooling's marked guess (5 s for the 0x0860); the choice of tradeskill is the first the trainer lists that the server's learn rule lets the bot learn, so a bot that holds every tradeskill they list says NOT SEEN, since the server then has nothing to teach it, and a bot at the most tradeskills sends the learn as a swap naming a held trade to drop, as the trainer window does (the server drops it, so a reused character loses a trade for each run); the window the client draws for the trainer is not judged",
     ),
     gap.Entry(
       area: "Sitting bot fights",
@@ -1614,7 +1616,10 @@ pub fn sitting_in(
         rows: duty.rows,
         own_unit_id: player.unit_id,
         own_faction_id: player.tail.faction_id,
-        level: option.None,
+        level: option.from_result(unit_fields.stat(
+          tail: player.tail,
+          stat_id: unit_fields.level_stat,
+        )),
       )
     }),
     started_ms:,
@@ -1922,7 +1927,7 @@ fn told(sitting sitting: Sitting, frame frame: Frame) -> Sitting {
   |> trainer_told(frame:)
 }
 
-/// The trainer check after a message of the server: the bot's own level (0x0938), the
+/// The trainer check after a message of the server: the bot's own level on a rise (0x0938; its level at entry is in its own 0x0262), the
 /// tradeskills it holds (0x0856) and the first 0x0860 for the tradeskill its learn named,
 /// which is reported once, not for each frame that repeats it.
 fn trainer_told(sitting sitting: Sitting, frame frame: Frame) -> Sitting {

@@ -383,7 +383,7 @@ pub fn the_level_the_rule_starts_from_gates_the_click_and_a_rise_lifts_it_test()
   let unknown = bot(option.None)
   assert string.contains(
     trainer_checks.line(state: unknown, creatures:, now_ms: 1_000_000_000),
-    "level was not told",
+    "told neither in its own 0x0262",
   )
     as "a bot with no level says so"
 }

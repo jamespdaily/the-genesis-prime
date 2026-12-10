@@ -2,7 +2,7 @@
 //// 7537196600 on #1690: a trainer stands, and a click on it opens its window).
 ////
 //// ```
-//// level (0x0938), held tradeskills (0x0856) ─▶ took_level, took_held ─┐
+//// level (own 0x0262, then 0x0938), held (0x0856) ─▶ new, took_level, took_held ─┐
 //// creature book (the trainers shown) ─────────▶ next_step ─▶ Click ──┤  one bot, one faction,
 ////                                                          ─▶ Learn ──┼─▶ one trainer, one learn
 //// 0x0860 for the learned tradeskill ──────────▶ took_update ─────────┤
@@ -17,7 +17,9 @@
 ////   tradeskill. PASS says that the server held the window; the window the client draws is not
 ////   judged.
 //// - **What the server needs for a click** is what the client would not send without: a
-////   level of 10 or more (`0x140479560.trainer_kinds`), a creature that is not Hostile to the
+////   level of 10 or more (`0x140479560.trainer_kinds`), which the bot reads from the stat 10 of
+////   its own 0x0262 at entry (`new`, as the server tells a level there and sends 0x0938 only on
+////   a rise, which `took_level` keeps), a creature that is not Hostile to the
 ////   player's faction, and reach (6.0 plus 3.0). The rule clicks only a trainer the bot
 ////   was shown that is not Hostile to its faction (`faction_level.hostile`), so an Exile bot
 ////   by a Dominion trainer says NOT SEEN, never FAIL: the client sends no click for it. The
@@ -28,8 +30,11 @@
 //// - **The choice of spell follows the server's learn rule:** the first tradeskill the clicked
 ////   trainer lists for which `tradeskill_book.learn` of the bot's held tradeskills (0x0856)
 ////   answers Learned, so a hobby or Runecrafting the bot holds is not counted against it, as
-////   the server does not count it. A bot the rule refuses every listed tradeskill (at the most,
-////   or holding all that are listed) says NOT SEEN with that reason and sends no learn.
+////   the server does not count it. At the most the trainer window sends a swap, and the server
+////   takes one (`tradeskill_book.learn` with `replaced_id` an active taught entry), so the learn
+////   then names the first held trade the rule lets it drop and the check never runs out on a
+////   reused character. A bot holding every tradeskill that is listed says NOT SEEN with that
+////   reason and sends no learn.
 //// - **The wait for 0x0860 is a marked guess:** `reply_window_ms` after the learn is sent. A
 ////   0x0860 is read whenever it comes, so one after the FAIL turns it to PASS; one for another
 ////   tradeskill decides nothing. No 0x0860 follows a learn the server held no window for and
@@ -82,7 +87,7 @@ pub type Rows {
 pub type Step {
   /// A click (0x07EA, kind 43) on the unit the book holds as this trainer.
   Click(unit_id: Int, creature_id: Int)
-  /// A learn (0x0857) of a tradeskill, naming `replaced_id` to drop (0 for none).
+  /// A learn (0x0857) of a tradeskill, naming `replaced_id` to drop (0 for none, below the most).
   Learn(tradeskill_id: Int, replaced_id: Int)
 }
 
@@ -113,11 +118,8 @@ pub type Reason {
   NoneShown
   /// Every trainer the bot was shown is Hostile to its faction.
   AllShownHostile(shown: List(Trainer))
-  /// The server's learn rule refuses the bot each tradeskill the trainers it was shown list,
-  /// because it holds the most a character may.
-  AtMaxTradeskills(shown: List(Trainer))
-  /// The trainers the bot was shown list nothing the server's learn rule lets it learn, and it
-  /// is not at the most: it holds what they list.
+  /// The trainers the bot was shown list nothing the server's learn rule lets it learn, with a
+  /// swap at the most: it holds what they list.
   HoldsEveryListed(shown: List(Trainer))
   /// The bot was shown trainers it could learn from, and none is in its picture now.
   ShownAndLeft(shown: List(Trainer))
@@ -146,13 +148,14 @@ pub fn rows_of(tables tables: table_store.Tables) -> Result(Rows, Int) {
   Rows(tables:, levels: faction_level.build(tables:), trainers:)
 }
 
-/// A rule that has read and sent nothing, for the bot of this unit and faction. The trainers
+/// A rule that has read and sent nothing, for the bot of this unit and faction, at `level`:
+/// the stat 10 of the bot's own 0x0262, or none if that holds none. The trainers
 /// are split once into those the bot's faction may click and those Hostile to it.
 pub fn new(
   rows rows: Rows,
   own_unit_id own_unit_id: Int,
   own_faction_id own_faction_id: Int,
-  level _level: Option(Int),
+  level level: Option(Int),
 ) -> State {
   let #(hostile, friendly) =
     list.partition(rows.trainers, fn(trainer) {
@@ -168,14 +171,14 @@ pub fn new(
     own_faction_id:,
     friendly:,
     hostile:,
-    level: None,
+    level:,
     held: [],
     progress: Nothing,
   )
 }
 
-/// The state after a level is told (0x0938, stat 10) of a unit: the bot's own is kept, any
-/// other is not the bot's.
+/// The state after a level is told (0x0938, stat 10, which the server sends on a rise) of a
+/// unit: the bot's own is kept, any other is not the bot's.
 pub fn took_level(
   state state: State,
   unit_id unit_id: Int,
@@ -214,10 +217,7 @@ pub fn candidate(
     list.filter(friendly, fn(trainer) {
       result.is_ok(learn_of(state:, trainer:))
     })
-  use <- bool.guard(teaching == [], case at_max(state:, trainers: friendly) {
-    True -> Error(AtMaxTradeskills(shown: friendly))
-    False -> Error(HoldsEveryListed(shown: friendly))
-  })
+  use <- bool.guard(teaching == [], Error(HoldsEveryListed(shown: friendly)))
   list.find_map(teaching, fn(trainer) {
     creature_book.unit_of(book: creatures, creature_id: trainer.creature_id)
     |> result.map(fn(unit_id) { #(trainer, unit_id) })
@@ -226,7 +226,8 @@ pub fn candidate(
 }
 
 /// What to send next, from the creatures in sight: the click on the trainer `candidate`
-/// gives, then a learn of the tradeskill the server's rule lets the bot learn from it.
+/// gives, then a learn of the tradeskill the server's rule lets the bot learn from it, naming
+/// a held trade to drop when it holds the most.
 /// Nothing once the learn is sent.
 pub fn next_step(
   state state: State,
@@ -240,7 +241,6 @@ pub fn next_step(
       })
       |> result.try(learn_of(state:, trainer: _))
       |> option.from_result
-      |> option.map(fn(tradeskill_id) { Learn(tradeskill_id:, replaced_id: 0) })
     Nothing ->
       candidate(state:, creatures:)
       |> result.map(fn(found) {
@@ -357,7 +357,7 @@ pub fn line(
 fn reason_text(state state: State, reason reason: Reason) -> String {
   case reason {
     LevelNotTold ->
-      "the bot's level was not told (0x0938), so no click was sent"
+      "the bot's level was told neither in its own 0x0262 at entry nor in a 0x0938, so no click was sent"
     BelowLevel(level:) ->
       "the bot is level "
       <> int.to_string(level)
@@ -373,14 +373,10 @@ fn reason_text(state state: State, reason reason: Reason) -> String {
       <> ") is Hostile to its faction "
       <> int.to_string(state.own_faction_id)
       <> ", and the client sends no click for one"
-    AtMaxTradeskills(shown:) ->
-      "the bot holds the most tradeskills a character may, so the server's learn rule refuses it every tradeskill the trainers it was shown ("
-      <> ids_text(shown)
-      <> ") list, and no learn was sent"
     HoldsEveryListed(shown:) ->
       "the bot holds every tradeskill the trainers it was shown ("
       <> ids_text(shown)
-      <> ") list that the server's learn rule would let it learn, so none was sent"
+      <> ") list that the server's learn rule would let it learn, even by a swap, so none was sent"
     ShownAndLeft(shown:) ->
       "a trainer the bot was shown ("
       <> ids_text(shown)
@@ -405,35 +401,45 @@ fn is_shown(
 }
 
 /// The first tradeskill the trainer lists for which the server's learn rule lets the bot learn,
-/// naming none to drop.
-fn learn_of(state state: State, trainer trainer: Trainer) -> Result(Int, Nil) {
-  list.find(trainer.listed, fn(tradeskill_id) {
-    case learn(state:, tradeskill_id:) {
+/// with the tradeskill to drop (`dropped`).
+fn learn_of(state state: State, trainer trainer: Trainer) -> Result(Step, Nil) {
+  list.find_map(trainer.listed, fn(tradeskill_id) {
+    dropped(state:, tradeskill_id:)
+    |> result.map(fn(replaced_id) { Learn(tradeskill_id:, replaced_id:) })
+  })
+}
+
+/// What a learn of the tradeskill names to drop, by the server's learn rule: 0 when it takes the
+/// learn as it is, else the first active held tradeskill it takes as the one to swap out (at the
+/// most), or none when no drop makes it learn.
+fn dropped(
+  state state: State,
+  tradeskill_id tradeskill_id: Int,
+) -> Result(Int, Nil) {
+  let held_active =
+    list.filter_map(state.held, fn(entry) {
+      case entry.active {
+        True -> Ok(entry.tradeskill_id)
+        False -> Error(Nil)
+      }
+    })
+  list.find([0, ..held_active], fn(replaced_id) {
+    case learn(state:, tradeskill_id:, replaced_id:) {
       tradeskill_book.Learned(..) -> True
       tradeskill_book.AlreadyActive | tradeskill_book.Refused(..) -> False
     }
   })
 }
 
-/// Whether the server's learn rule refuses a tradeskill any of the trainers lists because the
-/// bot holds the most.
-fn at_max(state state: State, trainers trainers: List(Trainer)) -> Bool {
-  list.any(trainers, fn(trainer) {
-    list.any(trainer.listed, fn(tradeskill_id) {
-      learn(state:, tradeskill_id:)
-      == tradeskill_book.Refused(tradeskill_book.AtMax)
-    })
-  })
-}
-
 fn learn(
   state state: State,
   tradeskill_id tradeskill_id: Int,
+  replaced_id replaced_id: Int,
 ) -> tradeskill_book.Learn {
   tradeskill_book.learn(
     book: state.held,
     tables: state.tables,
     tradeskill_id:,
-    replaced_id: 0,
+    replaced_id:,
   )
 }
