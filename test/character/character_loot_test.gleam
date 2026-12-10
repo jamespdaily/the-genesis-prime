@@ -20,6 +20,14 @@
 ////   the union 10427, quest 6571's reward pane) and 23428 (the pane 6364) are those the quests'
 ////   panes list. The weights stay the record's: with an item left out the others share the
 ////   total (`creature_drop_test`).
+//// - Issue 2102: a drop never gives an item that starts a quest (Item2 `quest2IdActivation`) whose
+////   Quest2 `questPlayerFactionEnum` the player's faction fails; the client's `UseQuestStartItem`
+////   0x14039c8a0 refuses such an item through `CanAcceptQuest` 0x140552550, whose faction check
+////   0x1405529c0 allows enum 0 to faction 167 (Exile) only and enum 1 to 166 (Dominion) only.
+////   Item2 6954 (Xenobreeder's Head) starts quest 3783, an enum 0 quest. The Coldburrow
+////   Xenobreeder, Creature2 36884, records eight items of weights 83, 12, 23, 4, 1, 1, 1 and 1,
+////   the Head first. Without the Head the seven keep their weights, a total of 43, and the first
+////   word of the share that starts at `s` of that total is the ceiling of `s x 2^32 / 43`.
 //// - A kill is the unit's event, and an event may not ask (`connection/character` `written`):
 ////   the kill owes the drop and the end of the input, `Completing`, starts it, as it starts a
 ////   quest the server completes (`quest_turn_in_test`). The host sends it after each input of
@@ -610,4 +618,245 @@ pub fn a_chompy_list_gives_the_tooth_only_to_quest_5474_test() -> Nil {
   // from the bags), so the Achieved state is read with the tooth held.
   assert tooth_held([achieved], holding(item2: 13_391, count: 1)) == Ok(14_838)
     as "quest 5474 Achieved: its count is full"
+}
+
+/// Xenobreeder's Head, the item of quest 3783, an Exile quest.
+const head = 6954
+
+/// The Coldburrow Xenobreeder.
+const xenobreeder = 36_884
+
+/// The page of the Xenobreeder: each item with its recorded weight, the Head first.
+const xenobreeder_page = [
+  #(6954, 83),
+  #(8195, 12),
+  #(14_516, 23),
+  #(50_806, 4),
+  #(50_848, 1),
+  #(50_867, 1),
+  #(50_882, 1),
+  #(51_172, 1),
+]
+
+/// The first word of the points `point` of the weights `total` laid end to end.
+fn first_word_at(point point: Int, total total: Int) -> Int {
+  { point * 4_294_967_296 + total - 1 } / total
+}
+
+/// A kill of the Xenobreeder by a player of this faction, and the draw answered with the word:
+/// what the store is asked for.
+fn xenobreeder_kill(
+  faction faction: Int,
+  page page: List(#(Int, Int)),
+  word word: Int,
+) -> #(State, Rules, List(Out)) {
+  let #(entered, rules) =
+    driver.a_player_of_faction(
+      tables: character_tables.shared(),
+      faction:,
+      level: 3,
+      quests: [],
+    )
+  let listed =
+    Rules(..rules, drops: loot.lists_for(creature: xenobreeder, items: page))
+  let #(after, outs) =
+    driver.steps(state: entered.character, rules: listed, messages: [
+      driver.a_kill_of(creature: xenobreeder, from: entered.unit.address),
+      loot.end_of_input(),
+      loot.drawn(<<word:size(32)>>),
+    ])
+  #(after, listed, outs)
+}
+
+pub fn a_dominion_kill_of_the_xenobreeder_never_drops_the_head_at_any_entropy_word_test() -> Nil {
+  use <- owned_test.run(20_000)
+  // The seven items that are left, each with the first word of its share of the total of 43.
+  let left = [
+    #(0, 8195),
+    #(12, 14_516),
+    #(35, 50_806),
+    #(39, 50_848),
+    #(40, 50_867),
+    #(41, 50_882),
+    #(42, 51_172),
+  ]
+  let picks = fn(word) {
+    let #(after, _, outs) =
+      xenobreeder_kill(faction: 166, page: xenobreeder_page, word:)
+    loot.picked_item(state: after, outs:)
+  }
+  // The first word, a middle word and the last word: never the Head, whose share of the whole
+  // page is the first 83 of 126.
+  assert picks(0) == Ok(8195)
+    as "the first word gives the first item left, not the Head"
+  assert picks(2_147_483_648) == Ok(14_516)
+    as "the middle word is at point 21 of 43, the second item's share"
+  assert picks(4_294_967_295) == Ok(51_172)
+    as "the last word gives the last item"
+  // Each edge of the shares of the seven: the last word before it, the item before; the word
+  // itself, the item.
+  list.each(list.zip(left, list.drop(left, 1)), fn(pair) {
+    let #(#(_, before), #(start, item)) = pair
+    let word = first_word_at(point: start, total: 43)
+    assert picks(word - 1) == Ok(before)
+      as {
+        "the word "
+        <> int.to_string(word - 1)
+        <> " is the last of "
+        <> int.to_string(before)
+      }
+    assert picks(word) == Ok(item)
+      as {
+        "the word "
+        <> int.to_string(word)
+        <> " is the first of "
+        <> int.to_string(item)
+      }
+  })
+  // The words that gave the Head on the whole page, the first 83 of 126 of them, give an item
+  // of the seven.
+  let head_edge = first_word_at(point: 83, total: 126)
+  list.each([0, 1000, head_edge - 1], fn(word) {
+    assert picks(word) != Ok(head)
+      as { "the word " <> int.to_string(word) <> " does not give the Head" }
+  })
+}
+
+pub fn an_exile_kill_of_the_xenobreeder_can_drop_the_head_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let picks = fn(word) {
+    let #(after, _, outs) =
+      xenobreeder_kill(faction: 167, page: xenobreeder_page, word:)
+    loot.picked_item(state: after, outs:)
+  }
+  // The whole page of the record, the Head first with 83 of 126.
+  let head_edge = first_word_at(point: 83, total: 126)
+  assert picks(0) == Ok(head) as "the first word gives the Head"
+  assert picks(head_edge - 1) == Ok(head)
+    as "the last word of the Head's share gives the Head"
+  assert picks(head_edge) == Ok(8195)
+    as "the first word after the Head's share gives the next item, by the whole page's weights"
+  assert picks(4_294_967_295) == Ok(51_172)
+  // The faction is what lets it through: the same word on the same page gives a Dominion player
+  // another item.
+  let #(after, _, outs) =
+    xenobreeder_kill(faction: 166, page: xenobreeder_page, word: 0)
+  assert loot.picked_item(state: after, outs:) != Ok(head)
+    as "the word that gives an Exile player the Head does not give it to a Dominion player"
+}
+
+pub fn a_list_whose_items_are_all_withheld_grants_nothing_and_the_next_owed_drop_starts_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // The first kill's list holds the Head alone, which a Dominion player may not be given; the
+  // second kill's list holds an ordinary item. The first draw is answered with nothing to pick,
+  // and the second owed drop asks for its entropy at once.
+  let rows = fn(creature, list_id, item) {
+    Row(
+      creature_id: creature,
+      list_id:,
+      kills: 20,
+      rank_guess: False,
+      item2_id: Some(item),
+      drops: Some(3),
+    )
+  }
+  let assert Ok(lists) =
+    creature_drop.select(
+      rows: [rows(xenobreeder, 1, head), rows(beast, 2, 14_838)],
+      tables: character_tables.shared(),
+    )
+    as "the two lists' rows are the tables'"
+  let #(entered, rules) = driver.a_player_with(quests: [])
+  let listed = Rules(..rules, drops: lists)
+  let #(waiting, first) =
+    driver.steps(state: entered.character, rules: listed, messages: [
+      driver.a_kill_of(creature: xenobreeder, from: entered.unit.address),
+      loot.end_of_input(),
+    ])
+  assert first == [Draw(count: 4)] as "the first owed drop asks for its entropy"
+  let #(both, _) =
+    driver.steps(state: waiting, rules: listed, messages: [
+      driver.a_kill_of(creature: beast, from: entered.unit.address),
+      loot.end_of_input(),
+    ])
+  assert both.loot_owed != [] as "the second waits its turn"
+  let #(after, outs) =
+    driver.steps(state: both, rules: listed, messages: [
+      loot.drawn(<<0:size(32)>>),
+    ])
+  assert outs == [Draw(count: 4)]
+    as "the Head is withheld, nothing is granted, no log, and the second starts at once"
+  assert after.rolling != None
+  // The same list for an Exile player grants the Head.
+  let #(exile, rules) =
+    driver.a_player_of_faction(
+      tables: character_tables.shared(),
+      faction: 167,
+      level: 3,
+      quests: [],
+    )
+  let #(_, outs) =
+    driver.steps(
+      state: exile.character,
+      rules: Rules(..rules, drops: lists),
+      messages: [
+        driver.a_kill_of(creature: xenobreeder, from: exile.unit.address),
+        loot.end_of_input(),
+        loot.drawn(<<0:size(32)>>),
+      ],
+    )
+  assert loot.asked_item(outs:) == Ok(head)
+    as "an Exile player is given the Head of the same list"
+  // A Dominion player's list of the Head alone, with no second drop, leaves nothing waiting and
+  // no error.
+  let #(after, _, outs) =
+    xenobreeder_kill(faction: 166, page: [#(head, 3)], word: 0)
+  assert after.rolling == None && after.loot_owed == []
+  assert !list.any(outs, loot.is_ask)
+  assert list.all(outs, fn(out) {
+    case out {
+      Log(..) | Ends(..) -> False
+      _ -> True
+    }
+  })
+    as "a list the player's faction withholds entirely is not an error and not a log line"
+}
+
+pub fn the_faction_is_judged_at_entropy_time_from_the_loaded_character_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let page = [#(head, 3), #(14_838, 1)]
+  let kill_then = fn(faction: Int, to: Int) {
+    let #(entered, rules) =
+      driver.a_player_of_faction(
+        tables: character_tables.shared(),
+        faction:,
+        level: 3,
+        quests: [],
+      )
+    let listed =
+      Rules(..rules, drops: loot.lists_for(creature: xenobreeder, items: page))
+    let #(waiting, outs) =
+      driver.steps(state: entered.character, rules: listed, messages: [
+        driver.a_kill_of(creature: xenobreeder, from: entered.unit.address),
+        loot.end_of_input(),
+      ])
+    assert list.contains(outs, Draw(count: 4))
+      as "the kill draws whatever the faction is"
+    let changed =
+      State(
+        ..waiting,
+        loaded: store.Character(..waiting.loaded, faction_id: to),
+      )
+    let #(_, outs) =
+      driver.steps(state: changed, rules: listed, messages: [
+        loot.drawn(<<0:32>>),
+      ])
+    loot.asked_item(outs:)
+  }
+  assert kill_then(167, 166) == Ok(14_838)
+    as "the character is a Dominion one when the word comes: the Head is left out"
+  assert kill_then(166, 167) == Ok(head)
+    as "the character is an Exile one when the word comes: the Head is let through"
+  assert kill_then(166, 166) == Ok(14_838)
+  assert kill_then(167, 167) == Ok(head)
 }

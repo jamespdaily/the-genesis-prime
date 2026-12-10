@@ -548,6 +548,11 @@ pub fn allowed_factions(quest quest: Quest2) -> List(Int) {
   }
 }
 
+/// Whether a player of the faction may take the quest by its questPlayerFactionEnum: a stub.
+pub fn allows_faction(quest _quest: Quest2, faction _faction_id: Int) -> Bool {
+  True
+}
+
 /// Check 14: the quest's faction (`allowed_factions`); a quest for either is taken by any
 /// faction.
 fn faction(quest quest: Quest2, asker asker: Asker) -> Result(Nil, Stop) {

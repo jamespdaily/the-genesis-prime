@@ -6,13 +6,18 @@
 ////   200001 and Item2 4000000 are no rows.
 //// - A list's weight total is the sum of its rows' drops, not its kills: the retail record
 ////   holds 158 lists whose drops sum below their kills.
+//// - The Coldburrow Xenobreeder (Creature2 36884) page records eight items of weights 83, 12,
+////   23, 4, 1, 1, 1 and 1, the first Xenobreeder's Head (Item2 6954), which starts quest 3783
+////   (Item2 `quest2IdActivation`), an Exile quest (Quest2 `questPlayerFactionEnum` 0).
 //// - `only` (issue 1745): a pick falls at the point `word x total_weight / 2^32` of the weights
 ////   in order (`pick`), so the word 2^32 - 1 falls at total - 1 for any total up to 2^32, and the
 ////   first word of an item's share after a share of `w` of a total `t` is the ceiling of
 ////   `w x 2^32 / t`. The weights stay the retail record's counts of kills that dropped the item:
 ////   a drop that is left out is not made up for by another's weight.
 
+import genesis_prime/character/quest/quest_start_item
 import genesis_prime/data/content/refusal.{Refusal, RowId, RowName}
+import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/shared/creature/creature_drop.{
   type DropList, Drop, DropList, Row,
 }
@@ -255,4 +260,65 @@ pub fn only_keeps_the_order_and_weights_of_the_rest_test() -> Nil {
       rank_guess: True,
     )
     as "the weights are the record's counts as recorded, in the record's order, and the page's kills and rank guess stay"
+}
+
+/// The page of the Coldburrow Xenobreeder: each item with its recorded weight, the Head first.
+const xenobreeder = [
+  #(6954, 83),
+  #(8195, 12),
+  #(14_516, 23),
+  #(50_806, 4),
+  #(50_848, 1),
+  #(50_867, 1),
+  #(50_882, 1),
+  #(51_172, 1),
+]
+
+fn xenobreeder_list() -> DropList {
+  let rows =
+    list.map(xenobreeder, fn(item) {
+      Row(
+        creature_id: 36_884,
+        list_id: 1,
+        kills: 20,
+        rank_guess: False,
+        item2_id: Some(item.0),
+        drops: Some(item.1),
+      )
+    })
+  let assert Ok(lists) =
+    creature_drop.select(rows:, tables: character_tables.shared())
+    as "the page's rows are the tables'"
+  let assert Ok(list) = creature_drop.get(lists:, creature_id: 36_884)
+    as "the page is a list"
+  list
+}
+
+pub fn a_faction_filter_on_a_drop_list_keeps_the_recorded_weights_and_none_when_all_are_withheld_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let tables = character_tables.shared()
+  let allowed = fn(faction) {
+    fn(item) { quest_start_item.allows(tables:, faction:, item: Item2Id(item)) }
+  }
+  let page = xenobreeder_list()
+  assert page.total_weight == 126
+  // A Dominion player: the Head is out, the seven others keep their recorded weights in order.
+  let assert Some(dominion) = creature_drop.only(list: page, keep: allowed(166))
+    as "seven items are left"
+  assert dominion.drops
+    == list.map(list.drop(xenobreeder, 1), fn(item) { Drop(item.0, item.1) })
+    && dominion.total_weight == 43
+    as "the weights are the record's and the total is their sum, 126 less the Head's 83"
+  // An Exile player keeps the whole page.
+  assert creature_drop.only(list: page, keep: allowed(167)) == Some(page)
+    as "the Head is the Exile quest's: an Exile player's page is the page as it was"
+  // The words that picked the Head spread over the rest by the rest's weights.
+  list.each([0, 4_294_967_295], fn(word) {
+    assert creature_drop.pick(list: dominion, entropy: <<word:size(32)>>)
+      != 6954
+  })
+  // A list of the Head alone has nothing left for a Dominion player.
+  let head_alone = DropList(..page, drops: [Drop(6954, 83)], total_weight: 83)
+  assert creature_drop.only(list: head_alone, keep: allowed(166)) == None
+    as "every item withheld: no list, which never reaches pick"
 }

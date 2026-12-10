@@ -117,6 +117,14 @@ fn quest_item_line(
   <> "\n"
 }
 
+/// The line that counts the quest-start items a drop withholds from each faction: a stub.
+pub fn withheld_line(
+  tables _tables: Tables,
+  rows _rows: List(creature_drop.Row),
+) -> String {
+  ""
+}
+
 /// "N (on M lists)": the distinct items of the class and the distinct lists that hold one.
 fn class_count(held: List(#(Int, Item2Id))) -> String {
   let items = list.map(held, fn(pair) { pair.1 }) |> list.unique

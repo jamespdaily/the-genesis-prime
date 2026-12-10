@@ -3,6 +3,7 @@
 
 import character/quest/quest_turn_in_support
 import character/world_entry_support
+import genesis_prime/character/character.{type State, Rolling, WaitingPurchase}
 import genesis_prime/character/character_ask
 import genesis_prime/character/character_rule.{
   type Out, Ask, Draw, Ends, Log, ToLink, ToUnit,
@@ -98,6 +99,20 @@ pub fn asked_item(outs outs: List(Out)) -> Result(Int, Nil) {
     Ok(Ask(request: store.Items(store.BuyFromVendor(item2_id:, ..)), ..)) ->
       Ok(item2_id.value)
     _ -> Error(Nil)
+  }
+}
+
+/// The item a drop's pick chose: the item the store is asked for, or, for an item whose made
+/// stack rolls its random stats first, the purchase that waits for the roll.
+pub fn picked_item(
+  state state: State,
+  outs outs: List(Out),
+) -> Result(Int, Nil) {
+  case asked_item(outs:), state.rolling {
+    Ok(item), _ -> Ok(item)
+    Error(Nil), Some(Rolling(waiting: WaitingPurchase(purchase:, ..), ..)) ->
+      Ok(purchase.item2_id.value)
+    Error(Nil), _ -> Error(Nil)
   }
 }
 

@@ -111,8 +111,17 @@ pub fn a_player_in(
   level level: Int,
   quests quests: List(store.QuestRow),
 ) -> #(Player, Rules) {
-  let character =
-    world_entry_support.character(class: 1, faction: player_faction, level:)
+  a_player_of_faction(tables:, faction: player_faction, level:, quests:)
+}
+
+/// `a_player_in` of the character's faction: 166 Dominion or 167 Exile.
+pub fn a_player_of_faction(
+  tables tables: table_store.Tables,
+  faction faction: Int,
+  level level: Int,
+  quests quests: List(store.QuestRow),
+) -> #(Player, Rules) {
+  let character = world_entry_support.character(class: 1, faction:, level:)
   let #(_, played, unit) =
     world_entry_support.entry_at_played(
       tables:,
