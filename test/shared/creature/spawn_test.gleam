@@ -3097,9 +3097,13 @@ pub fn every_creature2_row_with_flags_bit_0_and_no_kind_row_or_kill_objective_st
   let stopped_ids = set.from_list(list.map(stopped, fn(row) { row.id }))
   let others = list.filter(rows, fn(row) { !set.contains(stopped_ids, row.id) })
   assert list.all(others, fn(row) {
-    fights(row) == { !drawn_dead(row) || set.contains(kill_named, row.id) }
+    fights(row)
+    == {
+      !combatant.refused_as_target(row)
+      && { !drawn_dead(row) || set.contains(kill_named, row.id) }
+    }
   })
-    as "every other row fights as the lying-body rule alone decides"
+    as "every other row fights as the lying-body rule decides, but for a row whose uiFlags have bit 0x4000, which never does"
   assert list.all(rows, fn(row) {
     combatant.area_pickable(kill_named:, creature: row)
     == { !drawn_dead(row) || set.contains(kill_named, row.id) }
@@ -3128,9 +3132,8 @@ pub fn a_creature_with_ui_flags_0x4000_keeps_its_area_pick_and_attackable_answer
   assert flagged.attackable == plain.attackable
     as "its faction still says who may attack it"
   assert flagged.hostile_to == plain.hostile_to as "and who it is Hostile to"
-  let lying = combat_with(0x4100)
-  assert !lying.area_pickable
-    as "a lying body is still no area pick, as the lying-body rule has it"
+  assert combat_with(0x4100).area_pickable == combat_with(0x100).area_pickable
+    as "the bit changes no lying body's area pick: the lying-body rule alone decides it"
 }
 
 pub fn every_creature2_row_with_ui_flags_0x4000_stays_out_of_fights_test() -> Nil {
@@ -3204,16 +3207,17 @@ pub fn every_creature2_row_that_gives_or_receives_a_quest_with_no_kind_row_or_ki
   assert givers != []
     as "Creature2.tbl holds creatures that give or receive a quest"
   assert list.all(givers, fn(row) {
-    fights(row) == set.contains(kill_named, row.id)
+    fights(row)
+    == { set.contains(kill_named, row.id) && !combatant.refused_as_target(row) }
   })
-    as "a creature that gives or receives a quest fights only when a kill objective names it"
+    as "a creature that gives or receives a quest fights only when a kill objective names it, and never with uiFlags bit 0x4000"
   assert list.all(others, fn(row) {
     let ordinary =
       int.bitwise_and(row.flags, 0x1) == 0
       && int.bitwise_and(row.ui_flags, 0x100) == 0
-    !ordinary || fights(row)
+    !ordinary || combatant.refused_as_target(row) || fights(row)
   })
-    as "a row that gives and receives no quest, has flags bit 0 clear and is not drawn dead fights: the cut widens to no other row"
+    as "a row that gives and receives no quest, has flags bit 0 clear and is not drawn dead fights, but for a row with uiFlags bit 0x4000: the cut widens to no other row"
 }
 
 pub fn a_bit_0_creature_the_retail_record_gives_a_row_fights_with_it_and_without_it_only_if_a_kill_objective_names_it_test() -> Nil {
@@ -3270,15 +3274,21 @@ pub fn a_bit_0_creature_the_retail_record_gives_a_row_fights_with_it_and_without
       creature: row,
     )
   }
+  let refused = fn(creature_id) {
+    let assert Ok(row) = creature2.get(tables, Creature2Id(creature_id))
+      as "the creature has a Creature2 row"
+    combatant.refused_as_target(row)
+  }
   list.each(retail_strikers, fn(creature_id) {
     assert fights(
-      creature_id,
-      spawn_support.kinds_with_autos(creature_id:, spell4_ids: [5649]),
-    )
-      as "with its retail row it fights"
+        creature_id,
+        spawn_support.kinds_with_autos(creature_id:, spell4_ids: [5649]),
+      )
+      == !refused(creature_id)
+      as "with its retail row it fights, but for a creature whose uiFlags have bit 0x4000"
     assert fights(creature_id, spawn_support.kinds())
-      == set.contains(kill_named, creature_id)
-      as "without it, only a kill objective keeps it fighting"
+      == { set.contains(kill_named, creature_id) && !refused(creature_id) }
+      as "without it, only a kill objective keeps it fighting, and never with uiFlags bit 0x4000"
   })
   assert list.filter(retail_strikers, fn(creature_id) {
       set.contains(kill_named, creature_id)
@@ -3317,8 +3327,10 @@ pub fn only_a_creature_the_client_draws_dead_and_no_kill_objective_names_stays_o
   assert list.map(list.filter(bodies, fights), fn(row) { row.id })
     == [37_640, 37_641, 37_642]
     as "of the 969, only the three Augmented XAS Scientists (Dead) are named by a kill objective of the client's tables (QuestObjective 16224 and 16231, types 8 and 16 over TargetGroups that list them); the world database spawns none of the three; the bodies a faction or race group names stay out of fights, as the \"[CORPSE] Nursery\" bodies (Creature2 54312 to 54314, QuestObjective 18873) and quest giver 11067 (QuestObjective 18988) do"
-  assert list.all(others, fights)
-    as "no row with bit 8 clear is kept out of fights"
+  assert list.all(others, fn(row) {
+    fights(row) != combatant.refused_as_target(row)
+  })
+    as "no row with bit 8 clear is kept out of fights, but for a row with uiFlags bit 0x4000"
 }
 
 pub fn a_creature_that_never_fights_keeps_its_factions_hostility_and_who_may_attack_it_test() -> Nil {

@@ -12036,16 +12036,16 @@ pub fn a_creature_with_no_ground_handle_keeps_the_straight_path_test() -> Nil {
 }
 
 // A creature that fights on sight, though its faction is Friendly to both player factions: the
-// Skeledroid Scrapper (Creature2 26326, faction 219). The creature's rule does not read
+// Augmented Spider (Creature2 32983, faction 219). The creature's rule does not read
 // `hostile_to` (the map's ring does), so each row asserts the load's reach as its premise.
 
-/// A Skeledroid Scrapper at x = 0 started for these viewers, `Started` taken, after the check
+/// An Augmented Spider at x = 0 started for these viewers, `Started` taken, after the check
 /// that the load makes it Hostile to both player factions.
-fn scrapper(viewers viewers: List(Int)) -> State {
-  let spawn = spawn_support.skeledroid_scrapper(number: 1, x: 0.0)
+fn spider(viewers viewers: List(Int)) -> State {
+  let spawn = spawn_support.augmented_spider(number: 1, x: 0.0)
   assert spawn.combat.hostile_to
     == creature_combat.Hostile(exile: True, dominion: True)
-    as "the load makes the Scrapper Hostile to both player factions, which is why the map sends it an Approached"
+    as "the load makes the Spider Hostile to both player factions, which is why the map sends it an Approached"
   started_from(
     source: spawn_source.Stored(id: SpawnId(1)),
     spawn:,
@@ -12059,7 +12059,7 @@ pub fn a_creature_that_fights_on_sight_takes_an_approached_at_rest_and_the_viewe
   use <- owned_test.run(5000)
   let #(_, aggro) =
     tell(
-      state: scrapper(viewers: [2]),
+      state: spider(viewers: [2]),
       at_ms: 0,
       message: approached(number: 2, x: 5.0, seq: 1),
     )
@@ -12120,7 +12120,7 @@ pub fn a_creature_that_fights_on_sight_erases_its_entry_at_the_leash_circle_at_a
   let erased = ["0x90a(20, 0) to 2", "0x89a(0) to 2", "Released(7) to 2"]
   let aggroed = fn() {
     tell(
-      state: scrapper(viewers: [2]),
+      state: spider(viewers: [2]),
       at_ms: 0,
       message: approached(number: 2, x: 5.0, seq: 1),
     )

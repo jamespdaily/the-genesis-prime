@@ -2234,7 +2234,8 @@ pub fn the_coverage_line_counts_creatures_with_ui_flags_0x4000_armed_to_fight_te
       ],
     )
   assert string.contains(line, "combatant.fights") as "the line names the rule"
-  assert string.contains(line, "uiFlags bit 0x4000") as "and the client's bit"
+  assert string.contains(line, "uiFlags has bit 0x4000")
+    as "and the client's bit"
   assert string.contains(
     line,
     "armed to fight: 0 of " <> int.to_string(flagged) <> " Creature2 rows",
