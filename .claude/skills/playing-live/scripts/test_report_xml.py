@@ -1,4 +1,5 @@
-"""Tests of report_xml.py's equip sweep: the conversion of GenesisEquip's save and the checks collect makes.
+"""Tests of report_xml.py: the conversion of GenesisEquip's sweep save and the one acceptance collect makes of
+every kind of save (snapshot, timeline, equip).
 
 Run: python3 -I -m unittest discover -s .claude/skills/playing-live/scripts -p 'test_*.py'
 
@@ -59,15 +60,40 @@ def run_report_xml(*arguments):
     return status, out.getvalue(), err.getvalue()
 
 
-def run_equip(xml, installed_at=None):
-    """report_xml's --equip mode on the XML text, with the client started at STARTED (and the install at
-    installed_at when it is given): (status, stdout, stderr)."""
+def table_xml(table, indent="    "):
+    """The <N> entries of a Python table (dict keys are K, list positions F), as the client writes them."""
+    items = table.items() if isinstance(table, dict) else enumerate(table, start=1)
+    lines = []
+    for key, value in items:
+        shown = f'K="{key}"' if isinstance(table, dict) else f'F="{key}"'
+        if isinstance(value, (dict, list)):
+            lines.append(f'{indent}<N {shown} T="t">\n{table_xml(value, indent + "    ")}\n{indent}</N>')
+        elif isinstance(value, bool):
+            lines.append(f'{indent}<N {shown} T="b" V="{"+" if value else "-"}"/>')
+        else:
+            lines.append(f'{indent}<N {shown} T="{"s" if isinstance(value, str) else "n"}" V="{value}"/>')
+    return "\n".join(lines)
+
+
+def document(table):
+    """The XML of a saved table: a <Document> holding its entries."""
+    return '<?xml version="1.0" encoding="UTF-8"?>\n<Document>\n' + table_xml(table) + "\n</Document>\n"
+
+
+def run_save(kind, xml, **values):
+    """report_xml's --save mode for the kind on the XML text, with the values it is given (started_unix=,
+    installed_at=): (status, stdout, stderr)."""
     with tempfile.TemporaryDirectory() as folder:
-        path = os.path.join(folder, "GenesisEquip_0_Acct.xml")
+        path = os.path.join(folder, "saved.xml")
         with open(path, "w", encoding="utf-8") as saved:
             saved.write(xml)
-        given = [] if installed_at is None else [str(installed_at)]
-        return run_report_xml("--equip", path, str(STARTED), *given)
+        return run_report_xml("--save", kind, path, *(f"{name}={value}" for name, value in values.items()))
+
+
+def run_equip(xml, installed_at=INSTALLED):
+    """The equip kind on the XML text, with the client started at STARTED and the install on the PC at
+    installed_at: (status, stdout, stderr)."""
+    return run_save("equip", xml, started_unix=STARTED, installed_at=installed_at)
 
 
 class SweepConversionTest(unittest.TestCase):
@@ -129,20 +155,78 @@ class SweepCollectTest(unittest.TestCase):
         self.assertIn("earlier session", err)
 
     def test_collect_refuses_a_save_that_is_unfinished_or_older_than_the_client_start_in_every_kind(self):
+        # The snapshot (GenesisReport's own save) and the sweep pass the same rule, check_saved.
+        for report, accepted in (
+            ({"bReported": True, "nReportedAt": STARTED}, True),
+            ({"bReported": True, "nReportedAt": STARTED - 1}, False),
+            ({"bReported": False, "nReportedAt": STARTED + 1}, False),
+            ({"nReportedAt": STARTED + 1}, False),
+            ({"bReported": True}, False),
+        ):
+            with self.subTest(report=report):
+                status, out, err = run_save("snapshot", document(report), started_unix=STARTED)
+                self.assertEqual((status, bool(out)), (0 if accepted else 1, accepted), err)
+        status, out, err = run_equip(sweep_xml().replace('K="bReported" T="b" V="+"', 'K="bReported" T="b" V="-"'))
+        self.assertEqual((status, out), (1, ""))
+        self.assertIn("unfinished", err)
+
+    def test_collect_refuses_a_save_asked_for_with_the_wrong_values_for_its_kind(self):
+        # Each kind names the values it needs; one missing, extra or unknown is refused (status 2) and no
+        # value falls back to 0, so a kind that skipped the client's start never accepts an old save.
+        xml = sweep_xml()
+        status, out, err = run_save("equip", xml, started_unix=STARTED, installed_at=INSTALLED)
+        self.assertEqual((status, err), (0, ""), "the values the equip kind names are accepted")
+        for kind, given in (
+            ("equip", {"started_unix": STARTED}),
+            ("equip", {"installed_at": INSTALLED}),
+            ("snapshot", {}),
+            ("snapshot", {"started_unix": STARTED, "installed_at": INSTALLED}),
+            ("timeline", {"started_unix": STARTED}),
+            ("timeline", {}),
+            ("report", {"started_unix": STARTED}),
+        ):
+            with self.subTest(kind=kind, given=sorted(given)):
+                status, out, err = run_save(kind, xml, **given)
+                self.assertEqual((status, out), (2, ""))
+                self.assertIn("usage", err)
+
+
+class TimelineTest(unittest.TestCase):
+    ENTRY = {"nTime": INSTALLED + 10, "nGameTime": 5.5, "strSource": "poll", "bInCombat": False, "nResource": 5, "nMaxResource": 10}
+
+    def timeline(self, **changes):
+        report = {
+            "bTimeline": True, "bReported": True, "nInstalledAt": INSTALLED, "nReportedAt": INSTALLED + 20,
+            "bTimelineFinished": False, "arTimeline": [self.ENTRY],
+        }
+        return document({**report, **changes})
+
+    def test_report_xml_accepts_a_timeline_of_this_install_and_prints_its_lines(self):
+        status, out, err = run_save("timeline", self.timeline(), installed_at=INSTALLED)
+        self.assertEqual((status, err), (0, ""))
+        report = json.loads(out)
+        self.assertEqual(report["arTimeline"], [self.ENTRY])
         with tempfile.TemporaryDirectory() as folder:
             path = os.path.join(folder, "report.json")
-            for report, accepted in (
-                ({"bReported": True, "nReportedAt": STARTED}, True),
-                ({"bReported": True, "nReportedAt": STARTED - 1}, False),
-                ({"bReported": False, "nReportedAt": STARTED + 1}, False),
-                ({"nReportedAt": STARTED + 1}, False),
-                ({"bReported": True}, False),
-            ):
-                with self.subTest(report=report):
-                    with open(path, "w", encoding="utf-8") as saved:
-                        json.dump(report, saved)
-                    status, out, err = run_report_xml("--accept", path, str(STARTED))
-                    self.assertEqual((status, out == ""), (0 if accepted else 1, True), err)
+            with open(path, "w", encoding="utf-8") as saved:
+                saved.write(out)
+            status, lines, err = run_report_xml("--lines", path)
+        self.assertEqual((status, err), (0, ""))
+        first, last = lines.splitlines()
+        self.assertTrue(first.endswith("game 5.5 poll combat false resource 5/10"), first)
+        self.assertTrue(last.startswith("end saved ") and last.endswith("finished false"), last)
+
+    def test_report_xml_refuses_a_timeline_that_another_install_made_or_that_goes_back_in_time(self):
+        status, out, err = run_save("timeline", self.timeline(), installed_at=INSTALLED + 1)
+        self.assertEqual((status, out), (1, ""))
+        self.assertIn("earlier session", err)
+        early = dict(self.ENTRY, nTime=INSTALLED - 1)
+        status, out, err = run_save("timeline", self.timeline(arTimeline=[early]), installed_at=INSTALLED)
+        self.assertEqual((status, out), (1, ""))
+        self.assertIn("before", err)
+        status, out, err = run_save("timeline", self.timeline(bReported=False), installed_at=INSTALLED)
+        self.assertEqual((status, out), (1, ""))
+        self.assertIn("unfinished", err)
 
 
 if __name__ == "__main__":

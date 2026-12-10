@@ -3,14 +3,32 @@
 Run: python3 -I -m unittest discover -s .claude/skills/playing-live/scripts -p 'test_*.py'
 """
 
+import contextlib
 import csv
+import io
 import itertools
+import re
 import unittest
 from pathlib import Path
 
 import session_character
 
-CHARACTER_CREATION = Path(__file__).resolve().parents[4] / "test" / "fixture" / "client_tables" / "CharacterCreation.tsv"
+REPOSITORY = Path(__file__).resolve().parents[4]
+CHARACTER_CREATION = REPOSITORY / "test" / "fixture" / "client_tables" / "CharacterCreation.tsv"
+BOT_SQL = REPOSITORY / "dev" / "bots" / "sitting_bot" / "sql"
+
+
+def plan(spec):
+    """session_character.py plan <spec>: (status, stdout, stderr)."""
+    out, err = io.StringIO(), io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        status = session_character.main(["session_character.py", "plan", spec])
+    return status, out.getvalue(), err.getvalue()
+
+
+def words(text):
+    """The text with each run of white space as one space, so SQL laid out differently compares equal."""
+    return re.sub(r"\s+", " ", text)
 
 
 class CharacterOptionTest(unittest.TestCase):
@@ -20,14 +38,17 @@ class CharacterOptionTest(unittest.TestCase):
             character,
             session_character.Character(faction_id=167, class_id=3, level=50, place="Sitting Botter"),
         )
-        statement, variables = session_character.update_statement(character, account="play-account")
+        status, statement, err = plan("faction=exile,class=esper,level=50,place=Sitting Botter")
+        self.assertEqual((status, err), (0, ""))
         for wanted in ("race_id = 1", "class_id = 3", "faction_id = 167", "level = 50", "experience = null", "health = null"):
             self.assertIn(wanted, statement)
         # The character the select screen lists first (list_characters.sql: order by character_id), whose
-        # row the client's Enter plays; the place is another character's saved place, named by a variable.
+        # row the client's Enter plays; the account is the psql variable session.sh passes, and the place is
+        # the statement's own quoted text.
         self.assertIn("order by character_id limit 1", statement)
-        self.assertEqual(variables, {"account": "play-account", "place": "Sitting Botter"})
-        self.assertNotIn("Sitting Botter", statement)
+        self.assertIn(":'account'", statement)
+        self.assertIn("'Sitting Botter'", statement)
+        self.assertNotIn(":'place'", statement)
 
         # Its combinations: both factions and six classes, each a human CharacterCreation row of the client.
         with open(CHARACTER_CREATION, encoding="utf-8") as table:
@@ -59,12 +80,35 @@ class CharacterOptionTest(unittest.TestCase):
         # The sitting bot finds a character by name as character's unique index does (any case, under the ICU
         # root collation: migration 0005, dev/bots/sitting_bot/sql/account_character.sql), so place=sitting
         # botter names the character Sitting Botter.
-        character = session_character.parse("faction=exile,class=esper,level=50,place=sitting botter")
-        self.assertEqual(character.place, "sitting botter")
-        statement, variables = session_character.update_statement(character, account="play-account")
-        self.assertEqual(variables["place"], "sitting botter")
-        self.assertIn("""lower(name collate "und-x-icu") = lower(:'place' collate "und-x-icu")""", statement)
-        self.assertNotIn("name = :'place'", statement)
+        status, statement, err = plan("faction=exile,class=esper,level=50,place=sitting botter")
+        self.assertEqual((status, err), (0, ""))
+        self.assertIn("""lower(name collate "und-x-icu") = lower('sitting botter' collate "und-x-icu")""", statement)
+        self.assertNotIn("name = 'sitting botter'", statement)
+
+    def test_the_session_character_option_quotes_a_place_name_as_text_the_statement_cannot_leave(self):
+        status, statement, err = plan("faction=exile,class=esper,level=50,place=O'Neil'; drop table character; --")
+        self.assertEqual((status, err), (0, ""))
+        self.assertIn("lower('O''Neil''; drop table character; --' collate", statement)
+
+    def test_the_session_character_statement_matches_the_names_and_clears_the_level_as_the_sitting_bot_does(self):
+        # The statement keeps two rules the sitting bot's own SQL states (its files are $n-numbered query
+        # texts the bot's generated code runs, so they cannot be run here): a name is matched as the unique
+        # index matches it, and a level change clears the saved experience and health. A change to either
+        # there fails here until the statement follows.
+        status, statement, err = plan("faction=exile,class=esper,level=50,place=Sitting Botter")
+        self.assertEqual((status, err), (0, ""))
+        name_match = re.compile(r'lower\((\S*name) collate "und-x-icu"\) = lower\((\S+) collate "und-x-icu"\)')
+        for source in ("account_character", "character_place"):
+            with self.subTest(name_match=source):
+                found = name_match.search((BOT_SQL / f"{source}.sql").read_text(encoding="utf-8"))
+                self.assertIsNotNone(found)
+                self.assertTrue(re.fullmatch(r"(character\.)?name", found.group(1)), found.group(1))
+                self.assertRegex(found.group(2), r"^\$[0-9]$")
+        self.assertIsNotNone(name_match.search(statement))
+        for source in ("equip_bot_character", "set_bot_level"):
+            with self.subTest(clears=source):
+                self.assertIn("experience = null, health = null", words((BOT_SQL / f"{source}.sql").read_text(encoding="utf-8")))
+        self.assertIn("experience = null, health = null", words(statement))
 
 
 if __name__ == "__main__":
