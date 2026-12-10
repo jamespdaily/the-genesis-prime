@@ -3107,6 +3107,74 @@ pub fn every_creature2_row_with_flags_bit_0_and_no_kind_row_or_kill_objective_st
     as "no row's area pick follows its flags bit 0 or its attack row: only the lying-body rule decides it"
 }
 
+pub fn a_creature_with_ui_flags_0x4000_keeps_its_area_pick_and_attackable_answers_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The client refuses a player's target click at such a creature (`SetPlayerTarget`,
+  // 0x14055b0e0) and no rule read removes it from an area hit, so the load leaves who may
+  // pick it or attack it as the lying-body rule and the faction have them (a stated gap in
+  // `combatant.gaps`). The Virtual Battle Beast is an ordinary enemy.
+  let combat_with = fn(ui_flags) {
+    use tables <- fixture_tables.changed(table: "Creature2", id: 73_464, with: [
+      #("uiFlags", Integer(ui_flags)),
+    ])
+    combat_over(tables:, creature_id: 73_464, kinds: spawn_support.kinds())
+  }
+  let plain = combat_with(0)
+  let flagged = combat_with(0x4000)
+  assert plain.fights && !flagged.fights
+    as "the bit is the only difference: the flagged creature takes no part in combat"
+  assert flagged.area_pickable == plain.area_pickable && flagged.area_pickable
+    as "an area still picks it"
+  assert flagged.attackable == plain.attackable
+    as "its faction still says who may attack it"
+  assert flagged.hostile_to == plain.hostile_to as "and who it is Hostile to"
+  let lying = combat_with(0x4100)
+  assert !lying.area_pickable
+    as "a lying body is still no area pick, as the lying-body rule has it"
+}
+
+pub fn every_creature2_row_with_ui_flags_0x4000_stays_out_of_fights_test() -> Nil {
+  use <- owned_test.run(120_000)
+  use <- unitest.tag("real_tables")
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.shared()
+  let kill_named =
+    combatant.kill_named(
+      tables,
+      kills: content_support.objective_ids(table: kill_objective.table),
+    )
+  // The most arming inputs: an attack row of its own, and the row's own quest columns.
+  let armed =
+    creature2.all(tables)
+    |> list.filter(fn(row) { int.bitwise_and(row.ui_flags, 0x4000) != 0 })
+    |> list.filter(fn(row) {
+      combatant.fights(
+        kill_named:,
+        has_attack_row: True,
+        no_strike: False,
+        gives_or_receives_quest: creature_quest.gives_or_receives_quest(row),
+        creature: row,
+      )
+    })
+    |> list.map(fn(row) { row.id })
+  assert armed == []
+    as {
+      "Creature2 rows with uiFlags bit 0x4000 that the server arms to fight: "
+      <> string.join(list.map(armed, int.to_string), ", ")
+    }
+}
+
+pub fn the_ui_flags_0x4000_sweep_covers_4221_creature2_rows_test() -> Nil {
+  use <- owned_test.run(120_000)
+  use <- unitest.tag("real_tables")
+  use <- unitest.guard(client_tables.present())
+  let rows = creature2.all(client_tables.shared())
+  assert list.length(rows) == 56_369 as "Creature2.tbl holds 56,369 rows"
+  assert list.count(rows, fn(row) { int.bitwise_and(row.ui_flags, 0x4000) != 0 })
+    == 4221
+    as "4,221 of them carry uiFlags bit 0x4000: the sweep never passes on an empty set"
+}
+
 pub fn every_creature2_row_that_gives_or_receives_a_quest_with_no_kind_row_or_kill_objective_stays_out_of_fights_test() -> Nil {
   use <- owned_test.run(120_000)
   use <- unitest.tag("real_tables")
@@ -3584,6 +3652,20 @@ pub fn a_creature_with_a_chosen_faction_row_stays_out_and_keeps_that_faction_tes
     as "the boss is summoned with its chosen faction"
   assert boss.faction_id == 233 && boss.base_faction_id == 233
     as "the boss keeps its chosen faction 233, whose own levels make it Hostile to both"
+}
+
+pub fn the_scrapper_is_not_hostile_to_a_dominion_player_after_the_fix_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Creature2 26326 is faction 219, which is level 10 (Friendly) to both player factions, with
+  // uiFlags 0x4020: the client holds no threat entry for it (`GetUnitDispositionTo`,
+  // 0x14045a950), so no Hostile disposition. A load that left it Hostile would draw a red name
+  // on a creature that strikes no one.
+  let scrapper = spawn_support.loaded(creature_id: 26_326, level: 1)
+  assert scrapper.faction_id == 219 && !scrapper.combat.fights
+    as "the Scrapper keeps faction 219 and takes no part in combat"
+  assert scrapper.combat.hostile_to
+    == creature_combat.Hostile(exile: False, dominion: False)
+    as "it is Hostile to neither player faction"
 }
 
 pub fn a_creature_that_fights_on_sight_is_loaded_hostile_to_and_attackable_by_both_player_factions_test() -> Nil {

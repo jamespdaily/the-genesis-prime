@@ -12071,6 +12071,50 @@ pub fn a_creature_that_fights_on_sight_takes_an_approached_at_rest_and_the_viewe
     as "0x908 (C, P, threat 1) and 0x89a (C, 1) to the viewer, then Threatened to P and the turn to P's unit"
 }
 
+/// The Skeledroid Scrapper (uiFlags 0x4020) at x = 0 started for these viewers, `Started` taken,
+/// whatever its load says of its faction.
+fn scrapper_as_loaded(viewers viewers: List(Int)) -> State {
+  started_from(
+    source: spawn_source.Stored(id: SpawnId(1)),
+    spawn: spawn_support.skeledroid_scrapper(number: 1, x: 0.0),
+    kind: beast_kind(),
+    viewers:,
+    armor: creature_combat.NoArmor,
+  )
+}
+
+pub fn a_creature_with_ui_flags_0x4000_beside_a_dominion_player_starts_no_fight_and_a_hit_starts_none_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // Creature2 26326 has uiFlags 0x4020: the client refuses a player's target at it
+  // (`SetPlayerTarget`, 0x14055b0e0) and gives it no Hostile disposition without a threat entry
+  // (`GetUnitDispositionTo`, 0x14045a950), so it neither notices a player nor answers a hit.
+  let threat_lines = ["0x908", "0x89a", "Threatened", "Attacks"]
+  let holds_no_threat = fn(taken) {
+    list.all(said(taken), fn(line) {
+      !list.any(threat_lines, string.contains(line, _))
+    })
+  }
+  let #(state, noticed) =
+    tell(
+      state: scrapper_as_loaded(viewers: [2]),
+      at_ms: 0,
+      message: approached(number: 2, x: 5.0, seq: 1),
+    )
+  assert holds_no_threat(noticed)
+    as {
+      "a player in its reach starts no fight: "
+      <> string.join(said(noticed), ", ")
+    }
+  let #(_, struck) =
+    tell(
+      state:,
+      at_ms: 100,
+      message: strike_of(number: 2, cast_id: 2, blows: [#(1, 100, 1.0)]),
+    )
+  assert holds_no_threat(struck)
+    as { "a hit starts none: " <> string.join(said(struck), ", ") }
+}
+
 pub fn a_creature_that_fights_on_sight_erases_its_entry_at_the_leash_circle_at_a_players_death_at_its_own_death_and_at_an_unwatch_test() -> Nil {
   use <- owned_test.run(10_000)
   let erased = ["0x90a(20, 0) to 2", "0x89a(0) to 2", "Released(7) to 2"]

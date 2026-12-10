@@ -1018,6 +1018,19 @@ pub fn fights_on_sight_report(
   )
 }
 
+/// The coverage line for the creatures whose uiFlags has bit 0x4000 (a player cannot target
+/// them): how many Creature2 rows carry it and how many of those the rule `combatant.fights`
+/// arms (`has_attack_row` says whether a creature holds an attack row of its own), then how many
+/// creatures have a stored spawn row and how many of those have a NonPlayer or Turret one.
+pub fn untargetable_ui_report(
+  tables _tables: table_store.Tables,
+  kills _kills: Set(Int),
+  has_attack_row _has_attack_row: fn(Int) -> Bool,
+  rows _rows: List(Row),
+) -> String {
+  ""
+}
+
 /// The coverage line for the creatures a player cannot target (Creature2 flags bit 0, no uiFlags
 /// bit 8) that have a stored attack row of their own (a creature_kind row above row 0, a
 /// creature_auto_attack row or a creature_special row) and a stored NonPlayer spawn at a faction
