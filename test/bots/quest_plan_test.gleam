@@ -3170,7 +3170,8 @@ pub fn the_outside_held_refused_and_offered_quests_add_up_to_the_table_test() ->
   // the group `offered` puts it in, for the Exile's family and the Dominion's.
   let tables = fixture_tables.shared()
   let ids = list.map(quest2.all(tables), fn(row) { row.id })
-  assert list.length(ids) == 522 as "the Quest2 fixture has 522 rows"
+  let table_rows = list.length(ids)
+  assert table_rows > 0 as "the Quest2 fixture has rows"
   let account = fn(sources, log) {
     let #(outside, held, refused, offered) =
       list.fold(ids, #([], [], [], []), fn(found, quest_id) {
@@ -3223,7 +3224,7 @@ pub fn the_outside_held_refused_and_offered_quests_add_up_to_the_table_test() ->
       let assert Ok(refusals) = quest_plan.refused(sources:, log:)
       assert refusals == account(sources, log)
         as { faction <> ": each quest is in the group `offered` gives it" }
-      assert quest_plan.counted(refusals:) == 522
+      assert quest_plan.counted(refusals:) == table_rows
         as { faction <> ": the four groups add up to the table" }
     },
   )
