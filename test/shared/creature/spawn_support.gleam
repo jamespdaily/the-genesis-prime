@@ -61,7 +61,6 @@ import shared/player/zone_welcome_support
 import shared/spell/server_proxy_support
 import support/character_tables
 import support/database_support
-import support/fixture_tables
 import support/literal_area
 import support/owned_key
 import support/place_support
@@ -142,40 +141,27 @@ pub fn loaded(creature_id creature_id: Int, level level: Int) -> Spawn {
   loaded_over(checks: summon_checks(), creature_id:, level:)
 }
 
-/// The Virtual Battle Beast with the row's uiFlags 0x4000 and faction 709 (Hostile to both
-/// player factions) planted, as the load builds it at level 1, as spawn `number` standing at
-/// `x` of Warfare Woods: a creature whose faction would have it fight any player on sight but
-/// for the client's refusal of a player's target at it.
-pub fn untargetable_beast(number number: Int, x x: Float) -> Spawn {
-  use tables <- fixture_tables.changed(table: "Creature2", id: 73_464, with: [
-    #("uiFlags", planted_table.Integer(0x4000)),
-    #("factionId", planted_table.Integer(709)),
-  ])
-  at_warfare_woods(
-    loaded: loaded_over(
-      checks: summon_checks_over(tables:),
-      creature_id: 73_464,
-      level: 1,
-    ),
-    number:,
-    x:,
-  )
+/// The Skeledroid Scrapper (Creature2 26326, faction 219, named by QuestObjective 17740) as
+/// the load builds it at level 1, as spawn `number` standing at `x` of Warfare Woods: a
+/// creature whose uiFlags 0x4020 make it take no part in combat.
+pub fn skeledroid_scrapper(number number: Int, x x: Float) -> Spawn {
+  at_warfare_woods(creature_id: 26_326, number:, x:)
 }
 
 /// The Augmented Spider (Creature2 32983, faction 219, named by QuestObjective 12606, uiFlags 0)
 /// as the load builds it at level 1, as spawn `number` standing at `x` of Warfare Woods: a
 /// creature that fights on sight whatever its Friendly faction says.
 pub fn augmented_spider(number number: Int, x x: Float) -> Spawn {
-  at_warfare_woods(loaded: loaded(creature_id: 32_983, level: 1), number:, x:)
+  at_warfare_woods(creature_id: 32_983, number:, x:)
 }
 
 fn at_warfare_woods(
-  loaded loaded: Spawn,
+  creature_id creature_id: Int,
   number number: Int,
   x x: Float,
 ) -> Spawn {
   Spawn(
-    ..loaded,
+    ..loaded(creature_id:, level: 1),
     id: SpawnId(number),
     place: place_support.at(
       world_id: 3460,
