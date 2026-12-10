@@ -2,14 +2,18 @@
 # Brings back what the client's own Lua sees of a login: the player's state and the errors the
 # addons raised, which the client's log file does not record.
 #
-#   report.sh install [--with-broken] [--timeline [minutes]]
+#   report.sh install [--with-broken] [--timeline [minutes]] [--equip-probe [all]]
 #                                      writes the GenesisReport addon to the PC's Addons folder, with
 #                                      the names of the addons the PC has installed, and deletes any
 #                                      old report; --with-broken also installs GenesisBroken, an addon
 #                                      that fails on load, for the check that errors come back;
 #                                      --timeline (minutes, a whole number from 1 to 600, 20 when
 #                                      left out) puts the addon in timeline mode, for a fight a
-#                                      person plays by hand
+#                                      person plays by hand; --equip-probe installs GenesisEquip
+#                                      instead of GenesisReport, in probe mode: it times the client's
+#                                      equip questions over the ids 1 to 100, 1 to 1000 and 1 to 10000
+#                                      (the ranges' numbers), or with `all` over 1 to the last id of
+#                                      the client's Item2 table, cold, then warm after a reload
 #   report.sh collect [--by-hand] <folder>
 #                                      copies the report back into <folder> (a name that does not
 #                                      start with --), converts it to <folder>/report.json and
@@ -23,7 +27,12 @@
 #                                      one line per entry and an end line (when saved, the last
 #                                      entry's time, whether the minutes ran out: a save made mid-fight
 #                                      shows as one), in place of the JSON
-#   report.sh remove                   deletes both addons from the PC
+#   report.sh collect --equip-probe <folder>
+#                                      copies GenesisEquip's probe save back into <folder> as the XML and
+#                                      report.json, refusing one that is unfinished (no bReported = true,
+#                                      set after the second pass) or was captured before the client
+#                                      that client.sh recorded started
+#   report.sh remove                   deletes the addons from the PC
 #
 # Needs GENESIS_PLAY_PC (user@host), read from ~/.genesis-prime/env.sh when it is there. The addon
 # reloads the interface once per entry, so it is installed only for a session and removed after it.
@@ -52,14 +61,23 @@
 # Whether closing the client's window runs OnSave is not traced, so do not rely on it. collect
 # --by-hand reads GenesisReportInstalledAt back from the addon still installed on the PC and
 # compares it with the report's nInstalledAt, so a report left by an earlier install is refused.
+#
+# Equip probe: install --equip-probe puts GenesisEquip (its own folder, with GenesisEquipOptions.lua
+# holding GenesisEquipInstalledAt and the ranges) in place of GenesisReport. Its save is
+# GenesisEquip_0_Acct.xml, collected by the same steps as the report's: the XML crosses as base64, is
+# converted by report_xml.py to JSON, and is refused unless bReported is true and nReportedAt is not
+# before the client's start. There is no GenesisReport in that session, so session.sh has no report
+# to wait for.
 set -euo pipefail
 
-usage() { sed -n '5,27p' "$0" >&2; exit 2; }
+usage() { sed -n '5,35p' "$0" >&2; exit 2; }
 
 command=${1:-}
 addons=(GenesisReport)
 timeline_minutes=
 by_hand=no
+equip_probe=
+save_addon=GenesisReport
 case "$command" in
   install)
     shift
@@ -73,6 +91,14 @@ case "$command" in
             timeline_minutes=$2
             shift
           fi ;;
+        --equip-probe)
+          addons=("${addons[@]/GenesisReport/GenesisEquip}")
+          equip_probe=ranges
+          if [ $# -gt 1 ] && [[ $2 != --* ]]; then
+            [ "$2" = all ] || usage
+            equip_probe=all
+            shift
+          fi ;;
         *) usage ;;
       esac
       shift
@@ -80,6 +106,9 @@ case "$command" in
   collect)
     if [ $# -eq 3 ] && [ "$2" = --by-hand ]; then
       by_hand=yes
+      set -- collect "$3"
+    elif [ $# -eq 3 ] && [ "$2" = --equip-probe ]; then
+      save_addon=GenesisEquip
       set -- collect "$3"
     fi
     [ $# -eq 2 ] || usage
@@ -93,7 +122,7 @@ tool=report
 . "$(dirname "$0")/pc.sh"
 
 # Every addon folder this script can put on the PC, which install and remove clear first.
-known=(GenesisReport GenesisBroken)
+known=(GenesisReport GenesisBroken GenesisEquip)
 ps_known=$(printf "'%s', " "${known[@]}")
 ps_known=${ps_known%, }
 
@@ -132,29 +161,52 @@ if (Test-Path $xml) {
     stage=$pc_tmp/stage
     mkdir -p "$stage"
     for addon in "${addons[@]}"; do cp -R "$pc_dir/$addon" "$stage/$addon"; done
-    {
-      echo '-- Written by report.sh install: the addons whose errors GenesisReport sweeps.'
-      echo 'GenesisReportAddons ='
-      echo '{'
-      for name in "${names[@]}"; do
-        name=${name//\\/\\\\}
-        printf '\t"%s",\n' "${name//\"/\\\"}"
-      done
-      echo '}'
-      if [ -n "$timeline_minutes" ]; then
-        echo "GenesisReportTimelineMinutes = $timeline_minutes"
-        echo "GenesisReportInstalledAt = $installed_at"
+    if [ -z "$equip_probe" ]; then
+      {
+        echo '-- Written by report.sh install: the addons whose errors GenesisReport sweeps.'
+        echo 'GenesisReportAddons ='
+        echo '{'
+        for name in "${names[@]}"; do
+          name=${name//\\/\\\\}
+          printf '\t"%s",\n' "${name//\"/\\\"}"
+        done
+        echo '}'
+        if [ -n "$timeline_minutes" ]; then
+          echo "GenesisReportTimelineMinutes = $timeline_minutes"
+          echo "GenesisReportInstalledAt = $installed_at"
+        fi
+      } > "$stage/GenesisReport/GenesisReportAddons.lua"
+    else
+      # The probe's ranges end at the last id of the client's Item2 table: its lookup count (the u64 at
+      # offset 72 of the 96-byte header, tbl_file.gleam) is the last id plus one.
+      ranges='{ 1, 100 }, { 1, 1000 }, { 1, 10000 }'
+      if [ "$equip_probe" = all ]; then
+        last_id=$(python3 -I -c '
+import struct, sys
+header = open(sys.argv[1], "rb").read(96)
+print(struct.unpack_from("<Q", header, 72)[0] - 1)' "${GENESIS_TABLES_DIR:-$HOME/.genesis-prime/tables}/Item2.tbl")
+        [[ $last_id =~ ^[1-9][0-9]*$ ]] || { echo "report: Item2.tbl gave the last id '$last_id'" >&2; exit 1; }
+        ranges="{ 1, $last_id }"
       fi
-    } > "$stage/GenesisReport/GenesisReportAddons.lua"
+      {
+        echo '-- Written by report.sh install --equip-probe: the id ranges GenesisEquip times.'
+        echo "GenesisEquipInstalledAt = $installed_at"
+        echo "GenesisEquipProbeRanges = { $ranges }"
+      } > "$stage/GenesisEquip/GenesisEquipOptions.lua"
+    fi
 
     # One ssh into the PC's cmd.exe: clears the old addons and the old report (del /S searches the
     # account folders), then unpacks the selected addons from the tar on standard input.
     cmd="mkdir \"$base\\Addons\" 2>NUL"
     for name in "${known[@]}"; do cmd+=" & rmdir /S /Q \"$base\\Addons\\$name\" 2>NUL"; done
-    cmd+=" & del /S /Q \"$base\\AddonSaveData\\GenesisReport_*.xml\" >NUL 2>&1 & tar -xf - -C \"$base\\Addons\""
+    cmd+=" & del /S /Q \"$base\\AddonSaveData\\GenesisReport_*.xml\" \"$base\\AddonSaveData\\GenesisEquip_*.xml\" >NUL 2>&1 & tar -xf - -C \"$base\\Addons\""
     COPYFILE_DISABLE=1 tar -cf - -C "$stage" "${addons[@]}" | ssh "${options[@]}" "$GENESIS_PLAY_PC" "$cmd" \
       || { echo "report: could not copy the addons to the PC; run report.sh remove" >&2; exit 1; }
-    echo "installed ${addons[*]} in $base\\Addons; GenesisReport sweeps ${#names[@]} addon names"
+    if [ -n "$equip_probe" ]; then
+      echo "installed ${addons[*]} in $base\\Addons; GenesisEquip probes the ranges $ranges (installed at PC Unix time $installed_at)"
+    else
+      echo "installed ${addons[*]} in $base\\Addons; GenesisReport sweeps ${#names[@]} addon names"
+    fi
     if [ -n "$timeline_minutes" ]; then
       echo "GenesisReport records a timeline of $timeline_minutes minutes (installed at PC Unix time $installed_at)"
     fi ;;
@@ -164,6 +216,9 @@ if (Test-Path $xml) {
     # --by-hand: the PowerShell also prints the install's time from the addon still on the PC.
     installed_ps=
     missing='the addon writes it when it reloads the interface, about 10 s after the character is in'
+    if [ "$save_addon" = GenesisEquip ]; then
+      missing='the probe writes it at each of its two reloads, about 10 s after the character is in and the ranges have run'
+    fi
     if [ "$by_hand" = yes ]; then
       installed_ps='$options = Join-Path $base "Addons\GenesisReport\GenesisReportAddons.lua"
 $installed = $null
@@ -176,14 +231,14 @@ $installed.Matches[0].Groups[1].Value'
     fi
     out=$(report_ps '$saved = Join-Path $base "AddonSaveData"
 $found = @()
-if (Test-Path $saved) { $found = @(Get-ChildItem $saved -Recurse -File -Filter "GenesisReport_0_*.xml") }
-if ($found.Count -eq 0) { throw "there is no GenesisReport_0_*.xml under $saved; '"$missing"'" }
+if (Test-Path $saved) { $found = @(Get-ChildItem $saved -Recurse -File -Filter "'"$save_addon"'_0_*.xml") }
+if ($found.Count -eq 0) { throw "there is no '"$save_addon"'_0_*.xml under $saved; '"$missing"'" }
 if ($found.Count -gt 1) { throw ("more than one report: " + ($found.FullName -join ", ")) }
 $found[0].Name
 '"$installed_ps"'
 [Convert]::ToBase64String([IO.File]::ReadAllBytes($found[0].FullName))')
     name=$(sed -n 1p <<< "$out")
-    [[ $name =~ ^GenesisReport_0_[A-Za-z0-9_.-]*\.xml$ ]] || { echo "report: the PC named the report '$name'" >&2; exit 1; }
+    [[ $name =~ ^${save_addon}_0_[A-Za-z0-9_.-]*\.xml$ ]] || { echo "report: the PC named the report '$name'" >&2; exit 1; }
     xml=$pc_tmp/$name
     if [ "$by_hand" = yes ]; then
       pc_installed_at=$(sed -n 2p <<< "$out")
@@ -234,5 +289,5 @@ foreach (\$name in $ps_known) {
     \"removed \$path\"
   }
 }")
-    if [ -z "$out" ]; then echo "no GenesisReport or GenesisBroken addon on the PC; nothing was changed"; else echo "$out"; fi ;;
+    if [ -z "$out" ]; then echo "no GenesisReport, GenesisBroken or GenesisEquip addon on the PC; nothing was changed"; else echo "$out"; fi ;;
 esac
