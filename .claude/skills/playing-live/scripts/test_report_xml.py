@@ -210,7 +210,7 @@ class TimelineTest(unittest.TestCase):
             path = os.path.join(folder, "report.json")
             with open(path, "w", encoding="utf-8") as saved:
                 saved.write(out)
-            status, lines, err = run_report_xml("--lines", path)
+            status, lines, err = run_report_xml("--lines", path, f"installed_at={INSTALLED}")
         self.assertEqual((status, err), (0, ""))
         first, last = lines.splitlines()
         self.assertTrue(first.endswith("game 5.5 poll combat false resource 5/10"), first)

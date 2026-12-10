@@ -1,9 +1,8 @@
-"""Converts the XML the client saves for an addon (AddonSaveData\\<addon>_<n>_<level>.xml) to JSON.
+"""Converts the XML the client saves for an addon (AddonSaveData\\<addon>_<n>_<level>.xml) to JSON, and accepts it.
 
     python3 -I report_xml.py <file.xml>
-    python3 -I report_xml.py --accept <report.json> <client_started_unix>
-    python3 -I report_xml.py --timeline <report.json> <installed_at>
-    python3 -I report_xml.py --equip <file.xml> <client_started_unix> [<installed_at>]
+    python3 -I report_xml.py --save <kind> <file.xml> [started_unix=<n>] [installed_at=<n>]
+    python3 -I report_xml.py --lines <report.json> installed_at=<n>
 
 The first form's JSON goes to standard output. The format is the one SaveAddonObject writes (fact 0x140185f30):
 a <Document> holding one <N> per table entry; K="key" gives a string key and F="n" a number key;
@@ -12,12 +11,29 @@ T is the value's type (t table, n number, s string, b boolean); V is the value (
 <Document/>. A table whose keys are the numbers 1 to n is a JSON list; any other table is a JSON
 object with its keys as text, which an empty table is too.
 
-The second form accepts the JSON of a GenesisReport report by its flag and its time: bReported is true and
-nReportedAt is not before <client_started_unix> (the start report.sh collect reads from client.pid, as
-Unix seconds), and prints nothing.
+The second form converts the save of one kind, accepts it by the rule of its kind and prints its JSON. The
+kinds, each with the values it needs and no others (a missing, extra or repeated value is a usage error):
 
-The third form reads the JSON of a GenesisReport timeline (the addon's timeline mode, written
-by report.sh install --timeline) and prints one line per entry:
+    snapshot   GenesisReport's own report (started_unix)
+    timeline   GenesisReport's timeline mode, written by report.sh install --timeline (installed_at)
+    equip      GenesisEquip's sweep, written by report.sh install --equip (started_unix, installed_at)
+
+started_unix is the client's start (the start report.sh collect reads from client.pid, as Unix seconds)
+and installed_at the add-on's install on the PC now (Unix seconds). Every kind passes the one rule
+check_saved holds: bReported is true (the add-on sets it just before its reload), nReportedAt is not
+before started_unix when the kind has it, and nInstalledAt is installed_at when the kind has it. A kind
+adds its own checks:
+
+    timeline   bTimeline is true, the timeline holds entries, and their nTime never go back and none is
+               before nInstalledAt or after nReportedAt (the addon's os.time() at its save)
+    equip      bSweep is true, the keys are exactly bSweep, bReported, nReportedAt, nInstalledAt, nFirstId,
+               nLastId, strAnswers and tProfile, strAnswers has one character per id from nFirstId to
+               nLastId (0 to 3 for 2 * IsEquippable + CanEquip, x for an id the client has no item data
+               for), and tProfile holds the name, race, class, faction, level and gender the client gave
+               for the logged-in character
+
+The third form reads the JSON of a timeline (the second form's output), accepts it as the second form's
+timeline kind does and prints one line per entry:
 
     <UTC time> game <seconds> <poll|event[ in|out]> combat <true|false> resource <n>/<max>
 
@@ -29,27 +45,13 @@ A value the entry lacks prints as -. Lua errors the addons raised follow as line
 (finished is bTimelineFinished): a timeline saved while a fight ran has finished false and a last
 entry close to the save.
 
-It accepts the report by its own numbers, with no client start time: bTimeline and bReported are
-true, the timeline holds entries, nInstalledAt is the <installed_at> (Unix seconds on the PC) of the
-addon installed now, so the report is from this install and not an earlier one, the entries' nTime
-never go back and none is before nInstalledAt or after nReportedAt (the addon's os.time() at its
-save).
-
-The fourth form reads GenesisEquip's sweep save (report.sh install --equip) and prints it as JSON when it
-is accepted: bSweep is true, the keys are exactly bSweep, bReported, nReportedAt, nInstalledAt, nFirstId,
-nLastId, strAnswers and tProfile, strAnswers has one character per id from nFirstId to nLastId (0 to 3
-for 2 * IsEquippable + CanEquip, x for an id the client has no item data for), tProfile holds the name,
-race, class, faction, level and gender the client gave for the logged-in character, and the save passes
-the one rule every save passes (check_saved): bReported is true, nReportedAt is not before
-<client_started_unix>, and nInstalledAt is <installed_at> when that is given.
-
-Exits 1, printing nothing to standard output, on a file that is not a saved-addon document, on a report
-the second form does not accept, on a timeline the third does not and on a sweep the fourth does not (the
-reason on standard error).
+Exits 1, printing nothing to standard output, on a file that is not a saved-addon document or a save the kind
+does not accept (the reason on standard error), and 2 on a usage error.
 """
 
 import datetime
 import json
+import re
 import sys
 import xml.etree.ElementTree as ElementTree
 
@@ -107,18 +109,23 @@ EQUIP_PROFILE = {"strName": str, "nRaceId": int, "nClassId": int, "nFactionId": 
 EQUIP_ANSWER_CHARACTERS = "0123x"
 
 
+def whole(value, kind=int):
+    """Whether value is a kind (int by default), which a boolean is not although Python counts it as an int."""
+    return isinstance(value, kind) and not isinstance(value, bool)
+
+
 def check_saved(report, started_unix=None, installed_at=None):
     """The rule every saved report passes, whichever add-on wrote it: raises ValueError, saying why, unless
-    bReported is true (the add-on sets it just before its reload), nReportedAt is not before started_unix
+    bReported is true (the add-on sets it just before its reload), nReportedAt is a number, not before started_unix
     when that is given (the client's start, Unix seconds: the client restores an earlier report and saves it
     again, so only the report's own time tells a session's from an earlier one's), and nInstalledAt is
     installed_at when that is given (the install on the PC now, not an earlier one)."""
     if not isinstance(report, dict) or report.get("bReported") is not True:
         raise ValueError("the save is unfinished (no bReported = true); the addon saves it when it reloads the interface")
+    reported_at = report.get("nReportedAt")
+    if not whole(reported_at, (int, float)):
+        raise ValueError("the save has no nReportedAt")
     if started_unix is not None:
-        reported_at = report.get("nReportedAt")
-        if isinstance(reported_at, bool) or not isinstance(reported_at, (int, float)):
-            raise ValueError("the save has no nReportedAt")
         if reported_at < started_unix:
             raise ValueError(
                 f"the save was made at Unix time {reported_at}, before the client started at {started_unix}; "
@@ -141,7 +148,7 @@ def convert_equip(text):
     if set(report) != EQUIP_KEYS:
         raise ValueError(f"the sweep save has the keys {sorted(report)}, not {sorted(EQUIP_KEYS)}")
     for key in ("nReportedAt", "nInstalledAt", "nFirstId", "nLastId"):
-        if not isinstance(report[key], int) or isinstance(report[key], bool):
+        if not whole(report[key]):
             raise ValueError(f"{key} is not a whole number: {report[key]!r}")
     answers = report["strAnswers"]
     if not isinstance(answers, str):
@@ -151,16 +158,17 @@ def convert_equip(text):
         raise ValueError(
             f"strAnswers holds {len(answers)} characters but the ids {report['nFirstId']} to {report['nLastId']} are {ids}"
         )
-    for index, character in enumerate(answers):
-        if character not in EQUIP_ANSWER_CHARACTERS:
-            raise ValueError(
-                f"strAnswers character {index + 1} (id {report['nFirstId'] + index}) is {character!r}, "
-                f"not one of {', '.join(EQUIP_ANSWER_CHARACTERS)}"
-            )
+    bad = set(answers) - set(EQUIP_ANSWER_CHARACTERS)
+    if bad:
+        index = next(index for index, character in enumerate(answers) if character in bad)
+        raise ValueError(
+            f"strAnswers character {index + 1} (id {report['nFirstId'] + index}) is {answers[index]!r}, "
+            f"not one of {', '.join(EQUIP_ANSWER_CHARACTERS)}"
+        )
     return report
 
 
-def check_equip(report, started_unix, installed_at=None):
+def check_equip(report, started_unix, installed_at):
     """Raises ValueError, saying why, unless the sweep report passes check_saved and holds each fact of
     the character the client reported (tProfile)."""
     check_saved(report, started_unix, installed_at)
@@ -169,7 +177,7 @@ def check_equip(report, started_unix, installed_at=None):
         raise ValueError("tProfile holds no facts")
     for key, kind in EQUIP_PROFILE.items():
         value = profile.get(key)
-        if not isinstance(value, kind) or isinstance(value, bool):
+        if not whole(value, kind):
             raise ValueError(f"tProfile lacks {key} as {kind.__name__} (the client gave {value!r})")
 
 
@@ -181,9 +189,7 @@ def check_timeline(report, installed_at):
     entries = report.get("arTimeline")
     if not isinstance(entries, list) or not entries:
         raise ValueError("the timeline holds no entries")
-    reported_at = report.get("nReportedAt")
-    if not isinstance(reported_at, (int, float)):
-        raise ValueError("the timeline has no nReportedAt")
+    reported_at = report["nReportedAt"]
     previous = installed_at
     for index, entry in enumerate(entries, start=1):
         moment = entry.get("nTime") if isinstance(entry, dict) else None
@@ -230,64 +236,62 @@ def timeline_lines(report):
     return lines
 
 
-def main_timeline(arguments):
+# The kinds of save --save accepts: how to read the XML, the check of the kind and the values the check
+# takes (report.sh passes exactly these).
+SAVE_KINDS = {
+    "snapshot": (convert, check_saved, ("started_unix",)),
+    "timeline": (convert, check_timeline, ("installed_at",)),
+    "equip": (convert_equip, check_equip, ("started_unix", "installed_at")),
+}
+USAGE = """usage: python3 -I report_xml.py <file.xml>
+       python3 -I report_xml.py --save <snapshot|timeline|equip> <file.xml> [started_unix=<n>] [installed_at=<n>]
+                (snapshot takes started_unix, timeline installed_at, equip both: no other value)
+       python3 -I report_xml.py --lines <report.json> installed_at=<n>"""
+
+
+def values_of(names, given):
+    """The whole numbers of the name=<n> arguments in given, or None unless they are exactly the names."""
+    values = {}
+    for argument in given:
+        name, equals, text = argument.partition("=")
+        if not equals or name in values or not re.fullmatch(r"[0-9]+", text):
+            return None
+        values[name] = int(text)
+    return values if set(values) == set(names) else None
+
+
+def run(path, read, check, show):
+    """Reads the file at path, checks what read makes of its text and prints show of it: 0, or 1 with the reason
+    on standard error (nothing on standard output) when the file cannot be read or a check refuses it."""
     try:
-        installed_at = int(arguments[3])
-        with open(arguments[2], encoding="utf-8") as saved:
-            report = json.load(saved)
-        check_timeline(report, installed_at)
-        lines = timeline_lines(report)
-    except (OSError, ValueError) as error:
-        print(f"report_xml: {arguments[2]}: {error}", file=sys.stderr)
-        return 1
-    print("\n".join(lines))
-    return 0
-
-
-def main_accept(arguments):
-    try:
-        with open(arguments[2], encoding="utf-8") as saved:
-            report = json.load(saved)
-        check_saved(report, int(arguments[3]))
-    except (OSError, ValueError) as error:
-        print(f"report_xml: {arguments[2]}: {error}", file=sys.stderr)
-        return 1
-    return 0
-
-
-def main_equip(arguments):
-    try:
-        with open(arguments[2], encoding="utf-8") as saved:
-            report = convert_equip(saved.read())
-        check_equip(report, int(arguments[3]), int(arguments[4]) if len(arguments) == 5 else None)
+        with open(path, encoding="utf-8") as saved:
+            report = read(saved.read())
+        check(report)
+        text = show(report)
     except (OSError, ValueError, ElementTree.ParseError) as error:
-        print(f"report_xml: {arguments[2]}: {error}", file=sys.stderr)
+        print(f"report_xml: {path}: {error}", file=sys.stderr)
         return 1
-    print(json.dumps(report, indent=2))
+    print(text)
     return 0
 
 
 def main(arguments):
-    if len(arguments) == 4 and arguments[1] == "--timeline":
-        return main_timeline(arguments)
-    if len(arguments) in (4, 5) and arguments[1] == "--equip":
-        return main_equip(arguments)
-    if len(arguments) == 4 and arguments[1] == "--accept":
-        return main_accept(arguments)
-    if len(arguments) != 2:
-        print("usage: python3 -I report_xml.py <file.xml>\n"
-              "       python3 -I report_xml.py --accept <report.json> <client_started_unix>\n"
-              "       python3 -I report_xml.py --timeline <report.json> <installed_at>\n"
-              "       python3 -I report_xml.py --equip <file.xml> <client_started_unix> [<installed_at>]", file=sys.stderr)
-        return 2
-    try:
-        with open(arguments[1], encoding="utf-8") as saved:
-            report = convert(saved.read())
-    except (OSError, ValueError, ElementTree.ParseError) as error:
-        print(f"report_xml: {arguments[1]}: {error}", file=sys.stderr)
-        return 1
-    print(json.dumps(report, indent=2))
-    return 0
+    form = arguments[1] if len(arguments) > 1 else ""
+    as_json = lambda report: json.dumps(report, indent=2)
+    if form == "--save" and len(arguments) >= 4 and arguments[2] in SAVE_KINDS:
+        read, check, names = SAVE_KINDS[arguments[2]]
+        values = values_of(names, arguments[4:])
+        if values is not None:
+            return run(arguments[3], read, lambda report: check(report, **values), as_json)
+    elif form == "--lines" and len(arguments) == 4:
+        values = values_of(("installed_at",), arguments[3:])
+        if values is not None:
+            return run(arguments[2], json.loads, lambda report: check_timeline(report, **values),
+                       lambda report: "\n".join(timeline_lines(report)))
+    elif len(arguments) == 2 and not form.startswith("--"):
+        return run(form, convert, lambda report: None, as_json)
+    print(USAGE, file=sys.stderr)
+    return 2
 
 
 if __name__ == "__main__":

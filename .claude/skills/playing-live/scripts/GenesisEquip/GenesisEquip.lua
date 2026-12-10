@@ -26,7 +26,6 @@ require "Unit"
 
 local GenesisEquip =
 {
-	bFinished = false,
 	tSweepSaved = nil,
 }
 
@@ -71,9 +70,6 @@ function GenesisEquip:ReadProfile()
 	return tProfile, unitPlayer:GetOverheadAnchor() ~= nil
 end
 
--- The answer character of each digit 2 * IsEquippable + CanEquip.
-local arAnswerOfDigit = { [0] = "0", "1", "2", "3" }
-
 -- The sweep: every id from 1 to GenesisEquipSweepLastId, then the save and the reload. The answer
 -- character of an id is "x" where the client has no item data.
 function GenesisEquip:OnSweep(tProfile)
@@ -84,6 +80,7 @@ function GenesisEquip:OnSweep(tProfile)
 		if itemData == nil then
 			arAnswers[nId] = "x"
 		else
+			-- The answer digit is 2 * IsEquippable + CanEquip.
 			local nAnswer = 0
 			if itemData:IsEquippable() then
 				nAnswer = nAnswer + 2
@@ -91,7 +88,7 @@ function GenesisEquip:OnSweep(tProfile)
 			if itemData:CanEquip() then
 				nAnswer = nAnswer + 1
 			end
-			arAnswers[nId] = arAnswerOfDigit[nAnswer]
+			arAnswers[nId] = tostring(nAnswer)
 		end
 	end
 	self.tSweepSaved =
@@ -105,13 +102,12 @@ function GenesisEquip:OnSweep(tProfile)
 		strAnswers = table.concat(arAnswers),
 		tProfile = tProfile,
 	}
-	self.bFinished = true
 	RequestReloadUI()
 end
 
 -- Fact 0x1406f6800: IsCharacterLoaded is true once every world-loading stage has passed.
 function GenesisEquip:OnPoll()
-	if self.bFinished then
+	if self.tSweepSaved ~= nil then
 		self.timerPoll:Stop()
 		return
 	end
@@ -150,7 +146,6 @@ function GenesisEquip:OnRestore(eLevel, tData)
 	if type(tData) == "table" and tData.bSweep == true and tData.bReported == true
 		and NumberOrNil(tData.nInstalledAt) == nInstalledAt then
 		self.tSweepSaved = tData
-		self.bFinished = true
 	end
 end
 

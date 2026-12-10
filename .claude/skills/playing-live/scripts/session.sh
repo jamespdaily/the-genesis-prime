@@ -70,12 +70,14 @@ usage() { sed -n '2,14p' "$0" >&2; exit 2; }
 
 # The options before the folder: whether the add-on is the equip sweep, and the character to play.
 equip=no
+equip_flag=()
 character=
 while [ $# -gt 0 ]; do
   case $1 in
     --equip)
       [ "$equip" = no ] || usage
-      equip=yes ;;
+      equip=yes
+      equip_flag=(--equip) ;;
     --character)
       [ $# -gt 1 ] && [ -z "$character" ] || usage
       character=$2
@@ -183,7 +185,7 @@ wait_until() {
 
 server_said() { grep -qF -- "$1" "$server_log"; }
 
-report_in() { "$scripts/report.sh" collect $([ "$equip" = yes ] && echo --equip) "$folder" > /dev/null; }
+report_in() { "$scripts/report.sh" collect "${equip_flag[@]}" "$folder" > /dev/null; }
 
 # Records the server's VM, the one beam.smp child of the launcher, with its start time.
 record_vm() {
@@ -544,13 +546,8 @@ export PGDATABASE=$run_database
 
 if [ -n "$character" ]; then
   step "making the first listed character the one named: $character"
-  python3 -I "$scripts/session_character.py" plan "$character" "$GENESIS_PLAY_ACCOUNT" > "$work/character.plan"
-  character_variables=()
-  while IFS= read -r line && [ -n "$line" ]; do
-    character_variables+=(-v "$line")
-  done < "$work/character.plan"
-  sed '1,/^$/d' "$work/character.plan" > "$work/character.sql"
-  updated=$(psql -X -q -A -t -v ON_ERROR_STOP=1 -d "$run_database" "${character_variables[@]}" -f "$work/character.sql" 2>&1) \
+  python3 -I "$scripts/session_character.py" plan "$character" > "$work/character.sql"
+  updated=$(psql -X -q -A -t -v ON_ERROR_STOP=1 -v account="$GENESIS_PLAY_ACCOUNT" -d "$run_database" -f "$work/character.sql" 2>&1) \
     || fail "the character update failed: $updated"
   [ "$(grep -c . <<< "$updated")" -eq 1 ] \
     || fail "the character update changed $(grep -c . <<< "$updated") rows, not one: the account has no character, or the place names none"
@@ -573,7 +570,7 @@ record_vm
 
 step "installing the report addon, starting the client log and the client"
 mark addon_touched 1
-"$scripts/report.sh" install $([ "$equip" = yes ] && echo --equip)
+"$scripts/report.sh" install "${equip_flag[@]}"
 "$scripts/client-log.sh" start "$folder"
 mark client_touched 1
 "$scripts/client.sh" start | tee "$folder/client-start.txt"

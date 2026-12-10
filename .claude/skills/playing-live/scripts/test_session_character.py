@@ -86,9 +86,9 @@ class CharacterOptionTest(unittest.TestCase):
         self.assertNotIn("name = 'sitting botter'", statement)
 
     def test_the_session_character_option_quotes_a_place_name_as_text_the_statement_cannot_leave(self):
-        status, statement, err = plan("faction=exile,class=esper,level=50,place=O'Neil'; drop table character; --")
+        status, statement, err = plan("faction=exile,class=esper,level=50,place=a'; drop table t; --")
         self.assertEqual((status, err), (0, ""))
-        self.assertIn("lower('O''Neil''; drop table character; --' collate", statement)
+        self.assertIn("lower('a''; drop table t; --' collate", statement)
 
     def test_the_session_character_statement_matches_the_names_and_clears_the_level_as_the_sitting_bot_does(self):
         # The statement keeps two rules the sitting bot's own SQL states (its files are $n-numbered query
@@ -97,7 +97,7 @@ class CharacterOptionTest(unittest.TestCase):
         # there fails here until the statement follows.
         status, statement, err = plan("faction=exile,class=esper,level=50,place=Sitting Botter")
         self.assertEqual((status, err), (0, ""))
-        name_match = re.compile(r'lower\((\S*name) collate "und-x-icu"\) = lower\((\S+) collate "und-x-icu"\)')
+        name_match = re.compile(r'lower\((\S*name) collate "und-x-icu"\) = lower\((.+?) collate "und-x-icu"\)')
         for source in ("account_character", "character_place"):
             with self.subTest(name_match=source):
                 found = name_match.search((BOT_SQL / f"{source}.sql").read_text(encoding="utf-8"))
