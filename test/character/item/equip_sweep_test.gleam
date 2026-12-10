@@ -19,14 +19,18 @@
 ////   holds bit 0.
 //// - `0x140417f60` (Item:IsEquippable): the joined flags hold 0x400 and the slot flags are
 ////   non-zero. `0x14041ca70` (Item:IsDeprecated): Item2.flags bit 14, 0x4000.
-//// - The profiles are the 36 distinct (faction, race, class) of the non-costume CharacterCreation
-////   rows, with the item proficiencies of the class (`Class.startingItemProficiencies`), at two
-////   levels for each row: one below the row's level and the level itself.
+//// - The profiles are the 36 distinct (faction, race, class) of the enabled, non-costume
+////   CharacterCreation rows, with the item proficiencies of the class
+////   (`Class.startingItemProficiencies`). The requirement sweep compares each slotted row at two
+////   levels for each profile: one below the row's level and the level itself. The slot sweep asks
+////   the whole of the server's `wearable_at` (slot check, then requirements) for the Engineer
+////   profile at level 50.
 //// - The cells a table cannot decide are counted and named, never dropped: a prerequisite (the
 ////   evaluator's state), a bank bag slot, combat, locations 8 and 9, and the build failures of
 ////   FillItemInfo (0x80004005).
 
 import character/item/equip_requirement_support
+import character/item/item_flags_support
 import genesis_prime/character/item/equip_requirement.{
   type Verdict, type Wearer, PrerequisiteNotRead, Refused, Wearable, Wearer,
 }
@@ -46,13 +50,11 @@ import genesis_prime/data/table/item_proficiency
 import genesis_prime/data/table/item_slot
 import genesis_prime/data/table/item_special
 import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/platform/store/store
 import genesis_prime/shared/item/item_property
 import genesis_prime/shared/quest/prerequisite.{Player}
 import gleam/bool
 import gleam/int
 import gleam/list
-import gleam/option.{None, Some}
 import support/client_tables
 import support/database_support
 import support/fixture_tables
@@ -124,8 +126,21 @@ type Answer {
   Withheld(why: Why)
 }
 
+/// What one whole check ends with, the client's by the written rule and the server's:
+/// the item is allowed, refused with a code, or the server could not read the prerequisite.
+type Outcome {
+  Allows
+  Refuses(code: Int)
+  NotRead
+}
+
 fn bit_set(mask mask: Int, bit bit: Int) -> Bool {
   int.bitwise_and(mask, int.bitwise_shift_left(1, bit)) != 0
+}
+
+/// Item:IsDeprecated 0x14041ca70 of an Item2 row.
+fn is_deprecated(row: Item2) -> Bool {
+  int.bitwise_and(row.flags, proxy_flag) != 0
 }
 
 /// The record FillItemInfo builds for the row from the client's tables.
@@ -139,7 +154,7 @@ fn record(tables tables: table_store.Tables, row row: Item2) -> Record {
   let assert Ok(family) =
     item2_family.get(tables:, id: Item2FamilyId(row.item2_family_id))
     as "the row's Item2Family is in the tables"
-  let proxy = int.bitwise_and(row.flags, proxy_flag) != 0
+  let proxy = is_deprecated(row)
   let slot_row_flags = case
     item_slot.get(tables:, id: ItemSlotId(type_row.item_slot_id))
   {
@@ -190,19 +205,28 @@ fn record(tables tables: table_store.Tables, row row: Item2) -> Record {
   )
 }
 
+/// The records of the rows, each built once.
+fn records(
+  tables tables: table_store.Tables,
+  rows rows: List(Item2),
+) -> List(Record) {
+  list.map(rows, fn(row) { record(tables:, row:) })
+}
+
 /// Whether the record is a bag.
 fn is_bag(record: Record) -> Bool {
   int.bitwise_and(record.joined_flags, bag_flag) != 0
 }
 
-/// Whether the record is one the item may take a slot with (Item:IsEquippable 0x140417f60).
-fn is_equippable(record: Record) -> Bool {
-  int.bitwise_and(record.joined_flags, slot_flag) != 0 && record.slot_flags != 0
+/// Whether the record takes a slot at all: the joined flags hold 0x400 and the item is no proxy
+/// (a proxy's joined flags are 0x10004, which do not).
+fn is_slotted(record: Record) -> Bool {
+  int.bitwise_and(record.joined_flags, slot_flag) != 0
 }
 
-/// Item:IsDeprecated 0x14041ca70 of an Item2 row.
-fn is_deprecated(row: Item2) -> Bool {
-  int.bitwise_and(row.flags, proxy_flag) != 0
+/// Whether the record is one the item may take a slot with (Item:IsEquippable 0x140417f60).
+fn is_equippable(record: Record) -> Bool {
+  is_slotted(record) && record.slot_flags != 0
 }
 
 /// CheckItemEquipSlot 0x1403b11b0 for the item at the place, `bag_slots` the bag slots the
@@ -266,36 +290,41 @@ fn requirement_answer(
   Passes
 }
 
-fn show_why(why: Why) -> String {
-  case why {
-    BankBagSlot -> "BankBagSlot"
-    UnnamedLocation -> "UnnamedLocation"
-    Prerequisite -> "Prerequisite"
-  }
-}
-
-fn show_slot(slot: Slot) -> String {
-  case slot {
-    Fits -> "fits"
-    NotValidForSlot -> "refused 31"
-    Unjudged(why:) -> "not judged: " <> show_why(why)
-  }
-}
-
-fn show_answer(answer: Answer) -> String {
+/// The outcome of a requirement answer, or why it is not judged.
+fn outcome_of(answer: Answer) -> Result(Outcome, Why) {
   case answer {
-    Passes -> "wearable"
-    Code(code:) -> "refused " <> int.to_string(code)
-    Withheld(why:) -> "not judged: " <> show_why(why)
+    Passes -> Ok(Allows)
+    Code(code:) -> Ok(Refuses(code:))
+    Withheld(why:) -> Error(why)
   }
 }
 
-fn show_verdict(verdict: Result(Verdict, String)) -> String {
-  case verdict {
-    Ok(Wearable) -> "wearable"
-    Ok(Refused(code:)) -> "refused " <> int.to_string(code)
-    Ok(PrerequisiteNotRead(prerequisite_type:)) ->
-      "prerequisite of type " <> int.to_string(prerequisite_type) <> " not read"
+/// The whole of the client's check of an item at a place: the slot answer first, and the
+/// requirement answer only where the slot fits (the order of 0x1403b11b0), or why it is not judged.
+fn placed(
+  slot slot: Slot,
+  record record: Record,
+  profile profile: Profile,
+  level level: Int,
+) -> Result(Outcome, Why) {
+  case slot {
+    NotValidForSlot -> Ok(Refuses(code: not_valid_for_slot))
+    Unjudged(why:) -> Error(why)
+    Fits -> outcome_of(requirement_answer(record:, profile:, level:))
+  }
+}
+
+fn show_outcome(outcome: Outcome) -> String {
+  case outcome {
+    Allows -> "wearable"
+    Refuses(code:) -> "refused " <> int.to_string(code)
+    NotRead -> "prerequisite not read"
+  }
+}
+
+fn show_served(served: Result(Outcome, String)) -> String {
+  case served {
+    Ok(outcome) -> show_outcome(outcome)
     Error(reason) -> reason
   }
 }
@@ -307,40 +336,36 @@ type Disagreement {
   Disagreement(item2_id: Int, cell: String, client: String, server: String)
 }
 
-/// How many disagreements a tally keeps to show.
+/// How many disagreements a sweep keeps to show.
 const shown = 12
 
-fn note(
-  found found: List(Disagreement),
-  disagreement disagreement: Disagreement,
-) -> List(Disagreement) {
-  use <- bool.guard(when: list.length(found) >= shown, return: found)
-  list.append(found, [disagreement])
+/// What both sweeps count: the cells compared and the first cells where the server differs.
+type Found {
+  Found(judged: Int, first: List(Disagreement))
 }
 
-/// What a sweep of the slot rule counted, over the destinations of location 0.
-type SlotTally {
-  SlotTally(
-    /// Cells compared.
-    judged: Int,
-    /// Compared cells the written rule fits.
-    fitting: Int,
-    disagreements: Int,
-    first: List(Disagreement),
-    /// Cells at the bank bag slots 21 to 30 whose answer rests on the unlocked bank slots.
-    bank: Int,
-    /// Fitting cells outside the slots 16 to 30, which the client answers 63 in combat.
-    combat: Int,
-    /// Cells at locations 8 and 9, indices 0 to 16.
-    locations: Int,
+/// Compares the client's outcome with the server's for one cell; `cell` names it when they differ.
+fn compare(
+  found found: Found,
+  record record: Record,
+  cell cell: fn() -> String,
+  client client: Outcome,
+  server server: Result(Outcome, String),
+) -> Found {
+  let judged = found.judged + 1
+  use <- bool.guard(when: server == Ok(client), return: Found(..found, judged:))
+  use <- bool.guard(
+    when: list.length(found.first) >= shown,
+    return: Found(..found, judged:),
   )
-}
-
-/// The destinations of location 0 a sweep tries: indices 0 to 16 and 21 to 30 with 4 bag slots
-/// unlocked, the bag slots 17 to 20 with 0 to 4 unlocked.
-/// The indices first..last, both included, in ascending order.
-fn indices(first: Int, last: Int) -> List(Int) {
-  int.range(from: last, to: first - 1, with: [], run: list.prepend)
+  let disagreement =
+    Disagreement(
+      item2_id: record.item2_id,
+      cell: cell(),
+      client: show_outcome(client),
+      server: show_served(server),
+    )
+  Found(judged:, first: list.append(found.first, [disagreement]))
 }
 
 fn one_if(condition: Bool) -> Int {
@@ -348,6 +373,13 @@ fn one_if(condition: Bool) -> Int {
   0
 }
 
+/// The indices first..last, both included, in ascending order.
+fn indices(first: Int, last: Int) -> List(Int) {
+  int.range(from: last, to: first - 1, with: [], run: list.prepend)
+}
+
+/// The destinations of location 0 a sweep tries: indices 0 to 16 and 21 to 30 with 4 bag slots
+/// unlocked, the bag slots 17 to 20 with 0 to 4 unlocked.
 fn destinations() -> List(#(Int, Int)) {
   let bag_slots = indices(0, 4)
   list.flatten([
@@ -359,39 +391,75 @@ fn destinations() -> List(#(Int, Int)) {
   ])
 }
 
-/// Whether the server's slot check refuses the item at the index with the bag slots unlocked
-/// (31), or why it cannot answer.
-type Asking =
-  fn(Int, Int, Int) -> Result(Bool, String)
+/// The Engineer of the tests: Dominion, human, level 1 in the support's own wearer.
+fn engineer_profile() -> Profile {
+  let engineer = equip_requirement_support.engineer()
+  Profile(
+    faction: engineer.faction_id,
+    race: engineer.player.race_id,
+    class: engineer.player.class_id,
+    proficiencies: engineer.item_proficiencies,
+  )
+}
 
-/// The server's slot check: `wearable_at` for the Engineer of the tests, out of combat.
+/// The level of the wearer the slot sweep asks the server about.
+const slot_level = 50
+
+/// The wearer of a profile, at level 1 (the Engineer of the tests with the profile's race, class,
+/// faction and proficiencies).
+fn base_wearer(profile profile: Profile) -> Wearer {
+  let engineer = equip_requirement_support.engineer()
+  Wearer(
+    ..equip_requirement_support.of_class(
+      wearer: equip_requirement_support.of_race(
+        wearer: engineer,
+        race_id: profile.race,
+      ),
+      class_id: profile.class,
+    ),
+    faction_id: profile.faction,
+    item_proficiencies: profile.proficiencies,
+  )
+}
+
+/// The wearer at the level.
+fn at_level(wearer wearer: Wearer, level level: Int) -> Wearer {
+  Wearer(..wearer, level:, player: Player(..wearer.player, level:))
+}
+
+fn wearer_of(profile profile: Profile, level level: Int) -> Wearer {
+  at_level(wearer: base_wearer(profile:), level:)
+}
+
+/// What the server's slot check answers for the item at the index with the bag slots unlocked,
+/// or why it cannot answer.
+type Asking =
+  fn(Int, Int, Int) -> Result(Outcome, String)
+
+/// The server's slot check: `wearable_at` for the Engineer at level 50, out of combat.
 fn server_slot(tables tables: table_store.Tables) -> Asking {
+  let wearer = wearer_of(profile: engineer_profile(), level: slot_level)
   fn(item2_id, index, bag_slots) {
     let item =
-      store.HeldItem(
-        item_guid: 1,
-        item2_id: Item2Id(item2_id),
+      item_flags_support.held_with(
+        guid: 1,
+        item2: item2_id,
         location: 0,
         bag_index: index,
-        stack_count: 1,
-        words: store.ItemWords(
-          random_stats: 0,
-          charges: 0,
-          item_flags: 0,
-          expires_at_unix_ms: None,
-        ),
+        item_flags: 0,
       )
     case
       inventory.wearable_at(
         tables:,
-        wearer: equip_requirement_support.engineer(),
+        wearer:,
         bag_slots:,
         item:,
         to: ItemPlace(location: 0, bag_index: index),
       )
     {
-      Ok(Nil) | Error(inventory.Unread(..)) -> Ok(False)
-      Error(inventory.Code(code:)) -> Ok(code == not_valid_for_slot)
+      Ok(Nil) -> Ok(Allows)
+      Error(inventory.Code(code:)) -> Ok(Refuses(code:))
+      Error(inventory.Unread(..)) -> Ok(NotRead)
       Error(inventory.Broken(inventory.NoItemRow(..))) ->
         Error("broken: no row")
       Error(inventory.Broken(inventory.EquipCheckBroken(error:, ..))) ->
@@ -400,131 +468,115 @@ fn server_slot(tables tables: table_store.Tables) -> Asking {
   }
 }
 
+/// What a sweep of the slot rule counted, over the destinations of location 0.
+type SlotTally {
+  SlotTally(
+    found: Found,
+    /// Cells where the slot rule fits, whatever the requirements say.
+    fitting: Int,
+    /// Fitting cells outside the slots 16 to 30, which the client answers 63 in combat.
+    combat: Int,
+    /// Cells at the bank bag slots 21 to 30 whose answer rests on the unlocked bank slots.
+    bank: Int,
+    /// Fitting cells whose requirements reach a prerequisite, the evaluator's state.
+    prerequisite: Int,
+  )
+}
+
 fn slot_sweep(
-  tables tables: table_store.Tables,
-  rows rows: List(Item2),
+  records records: List(Record),
   asking asking: Asking,
 ) -> SlotTally {
   let cells = destinations()
+  let profile = engineer_profile()
   let empty =
     SlotTally(
-      judged: 0,
+      found: Found(judged: 0, first: []),
       fitting: 0,
-      disagreements: 0,
-      first: [],
-      bank: 0,
       combat: 0,
-      locations: 0,
+      bank: 0,
+      prerequisite: 0,
     )
-  list.fold(rows, empty, fn(tally, row) {
-    let record = record(tables:, row:)
-    let tally =
-      list.fold(cells, tally, fn(tally, cell) {
-        let #(index, bag_slots) = cell
-        let client = slot_answer(record:, location: 0, index:, bag_slots:)
-        case client {
-          Unjudged(_) -> SlotTally(..tally, bank: tally.bank + 1)
-          Fits | NotValidForSlot -> {
-            let server = asking(record.item2_id, index, bag_slots)
-            let agrees = server == Ok(client == NotValidForSlot)
-            let fitting = client == Fits
-            SlotTally(
-              ..tally,
-              judged: tally.judged + 1,
-              fitting: tally.fitting + one_if(fitting),
-              combat: tally.combat + one_if(fitting && index < 16),
-              disagreements: tally.disagreements + one_if(!agrees),
-              first: case agrees {
-                True -> tally.first
-                False ->
-                  note(
-                    found: tally.first,
-                    disagreement: Disagreement(
-                      item2_id: record.item2_id,
-                      cell: "index "
-                        <> int.to_string(index)
-                        <> ", "
-                        <> int.to_string(bag_slots)
-                        <> " bag slots",
-                      client: show_slot(client),
-                      server: case server {
-                        Ok(True) -> "refused 31"
-                        Ok(False) -> "not refused 31"
-                        Error(reason) -> reason
-                      },
-                    ),
-                  )
+  list.fold(records, empty, fn(tally, record) {
+    list.fold(cells, tally, fn(tally, cell) {
+      let #(index, bag_slots) = cell
+      let slot = slot_answer(record:, location: 0, index:, bag_slots:)
+      let fits = slot == Fits
+      let tally =
+        SlotTally(
+          ..tally,
+          fitting: tally.fitting + one_if(fits),
+          combat: tally.combat + one_if(fits && index < 16),
+        )
+      case placed(slot:, record:, profile:, level: slot_level) {
+        Ok(client) ->
+          SlotTally(
+            ..tally,
+            found: compare(
+              found: tally.found,
+              record:,
+              cell: fn() {
+                "index "
+                <> int.to_string(index)
+                <> ", "
+                <> int.to_string(bag_slots)
+                <> " bag slots"
               },
-            )
-          }
-        }
-      })
-    let unnamed =
-      list.count(
-        list.flat_map([8, 9], fn(location) {
-          list.map(indices(0, 16), fn(index) {
-            slot_answer(record:, location:, index:, bag_slots: 4)
-          })
-        }),
-        fn(slot) { slot == Unjudged(UnnamedLocation) },
-      )
-    SlotTally(..tally, locations: tally.locations + unnamed)
+              client:,
+              server: asking(record.item2_id, index, bag_slots),
+            ),
+          )
+        Error(BankBagSlot) -> SlotTally(..tally, bank: tally.bank + 1)
+        Error(Prerequisite) ->
+          SlotTally(..tally, prerequisite: tally.prerequisite + 1)
+        Error(UnnamedLocation) -> panic as "the sweep asks location 0 only"
+      }
+    })
   })
 }
 
 /// What a sweep of the requirement rule counted.
 type RequirementTally {
   RequirementTally(
-    /// Rows the rule applies to: the joined flags hold 0x400 and the row is no proxy.
-    rows: Int,
-    /// Cells compared.
-    judged: Int,
-    disagreements: Int,
-    first: List(Disagreement),
-    /// Rows with a prerequisite, own or ItemSpecial's.
-    prerequisite_rows: Int,
+    found: Found,
     /// Cells that reach the prerequisite check and so rest on the evaluator.
-    prerequisite_cells: Int,
+    prerequisite: Int,
+    /// Compared cells the written rule refuses 39 (race).
+    outside_race: Int,
+    /// Compared cells the written rule refuses 40 (class).
+    outside_class: Int,
   )
 }
 
-/// The server's verdict for an item and a wearer, or why it has none.
+/// The server's outcome for an item and a wearer, or why it has none.
 type Asked =
-  fn(Int, Wearer) -> Result(Verdict, String)
+  fn(Int, Wearer) -> Result(Outcome, String)
 
 fn server_verdict(tables tables: table_store.Tables) -> Asked {
   fn(item2_id, wearer) {
     case
       equip_requirement.check(tables:, item2_id: Item2Id(item2_id), wearer:)
     {
-      Ok(verdict) -> Ok(verdict)
+      Ok(verdict) -> Ok(outcome_of_verdict(verdict))
       Error(error) ->
         Error("no verdict: " <> equip_requirement.describe(error:))
     }
   }
 }
 
-fn wearer_of(profile profile: Profile, level level: Int) -> Wearer {
-  let engineer = equip_requirement_support.engineer()
-  Wearer(
-    ..engineer,
-    faction_id: profile.faction,
-    level:,
-    player: Player(
-      ..engineer.player,
-      race_id: profile.race,
-      class_id: profile.class,
-      level:,
-    ),
-    item_proficiencies: profile.proficiencies,
-  )
+fn outcome_of_verdict(verdict: Verdict) -> Outcome {
+  case verdict {
+    Wearable -> Allows
+    Refused(code:) -> Refuses(code:)
+    PrerequisiteNotRead(..) -> NotRead
+  }
 }
 
-/// The profiles of the tables: each distinct (faction, race, class) of a CharacterCreation row
-/// that is not costume-only, with its class's item proficiencies.
+/// The profiles of the tables: each distinct (faction, race, class) of an enabled CharacterCreation
+/// row that is not costume-only, with its class's item proficiencies.
 fn profiles(tables tables: table_store.Tables) -> List(Profile) {
   character_creation.all(tables)
-  |> list.filter(fn(row) { !row.costume_only })
+  |> list.filter(fn(row) { row.enabled && !row.costume_only })
   |> list.map(fn(row) {
     let assert Ok(class) = class.get(tables:, id: ClassId(row.class_id))
       as "the class of a creation row is in the tables"
@@ -539,100 +591,93 @@ fn profiles(tables tables: table_store.Tables) -> List(Profile) {
 }
 
 fn requirement_sweep(
-  tables tables: table_store.Tables,
-  rows rows: List(Item2),
+  records records: List(Record),
   profiles profiles: List(Profile),
   asked asked: Asked,
 ) -> RequirementTally {
+  let wearers =
+    list.map(profiles, fn(profile) { #(profile, base_wearer(profile:)) })
   let empty =
     RequirementTally(
-      rows: 0,
-      judged: 0,
-      disagreements: 0,
-      first: [],
-      prerequisite_rows: 0,
-      prerequisite_cells: 0,
+      found: Found(judged: 0, first: []),
+      prerequisite: 0,
+      outside_race: 0,
+      outside_class: 0,
     )
-  list.fold(rows, empty, fn(tally, row) {
-    let record = record(tables:, row:)
+  list.fold(records, empty, fn(tally, record) {
     use <- bool.guard(when: !is_slotted(record), return: tally)
-    let tally =
-      RequirementTally(
-        ..tally,
-        rows: tally.rows + 1,
-        prerequisite_rows: tally.prerequisite_rows + one_if(record.prerequisite),
-      )
-    list.fold(profiles, tally, fn(tally, profile) {
+    list.fold(wearers, tally, fn(tally, wearer) {
       list.fold([record.level - 1, record.level], tally, fn(tally, level) {
-        let client = requirement_answer(record:, profile:, level:)
-        case client {
-          Withheld(_) ->
-            RequirementTally(
-              ..tally,
-              prerequisite_cells: tally.prerequisite_cells + 1,
-            )
-          Passes | Code(_) -> {
-            let server = asked(record.item2_id, wearer_of(profile:, level:))
-            let agrees = case client, server {
-              Passes, Ok(Wearable) -> True
-              Code(code:), Ok(Refused(code: served)) -> code == served
-              _, _ -> False
-            }
-            RequirementTally(
-              ..tally,
-              judged: tally.judged + 1,
-              disagreements: tally.disagreements + one_if(!agrees),
-              first: case agrees {
-                True -> tally.first
-                False ->
-                  note(
-                    found: tally.first,
-                    disagreement: Disagreement(
-                      item2_id: record.item2_id,
-                      cell: "faction "
-                        <> int.to_string(profile.faction)
-                        <> " race "
-                        <> int.to_string(profile.race)
-                        <> " class "
-                        <> int.to_string(profile.class)
-                        <> " level "
-                        <> int.to_string(level),
-                      client: show_answer(client),
-                      server: show_verdict(server),
-                    ),
-                  )
-              },
-            )
-          }
-        }
+        requirement_cell(tally:, record:, wearer:, level:, asked:)
       })
     })
   })
 }
 
-/// Whether the record takes a slot at all: the joined flags hold 0x400 and the item is no proxy
-/// (a proxy's joined flags are 0x10004, which do not).
-fn is_slotted(record: Record) -> Bool {
-  int.bitwise_and(record.joined_flags, slot_flag) != 0
+/// One cell: the written answer for a profile at a level, against the server's.
+fn requirement_cell(
+  tally tally: RequirementTally,
+  record record: Record,
+  wearer wearer: #(Profile, Wearer),
+  level level: Int,
+  asked asked: Asked,
+) -> RequirementTally {
+  let #(profile, base) = wearer
+  case outcome_of(requirement_answer(record:, profile:, level:)) {
+    Ok(client) ->
+      RequirementTally(
+        found: compare(
+          found: tally.found,
+          record:,
+          cell: fn() { cell_words(profile:, level:) },
+          client:,
+          server: asked(record.item2_id, at_level(wearer: base, level:)),
+        ),
+        prerequisite: tally.prerequisite,
+        outside_race: tally.outside_race + one_if(client == Refuses(code: 39)),
+        outside_class: tally.outside_class + one_if(client == Refuses(code: 40)),
+      )
+    Error(Prerequisite) ->
+      RequirementTally(..tally, prerequisite: tally.prerequisite + 1)
+    Error(BankBagSlot) | Error(UnnamedLocation) -> tally
+  }
+}
+
+fn cell_words(profile profile: Profile, level level: Int) -> String {
+  "faction "
+  <> int.to_string(profile.faction)
+  <> " race "
+  <> int.to_string(profile.race)
+  <> " class "
+  <> int.to_string(profile.class)
+  <> " level "
+  <> int.to_string(level)
 }
 
 // -------------------------------------------------------------------- the real run
 
+/// The records of every Item2 row of the client's tables, built once for the run.
+fn real_records() -> List(Record) {
+  database_support.once("equip_sweep_records", fn() {
+    let tables = client_tables.shared()
+    records(tables:, rows: item2.all(tables))
+  })
+}
+
 /// The slot sweep of every Item2 row of the client's tables, read once for the run.
 fn real_slot_sweep() -> SlotTally {
   database_support.once("equip_sweep_slot", fn() {
-    let tables = client_tables.every_table()
-    slot_sweep(tables:, rows: item2.all(tables), asking: server_slot(tables:))
+    let tables = client_tables.shared()
+    slot_sweep(records: real_records(), asking: server_slot(tables:))
   })
 }
 
 /// The requirement sweep of every Item2 row of the client's tables, read once for the run.
 fn real_requirement_sweep() -> RequirementTally {
   database_support.once("equip_sweep_requirement", fn() {
-    let tables = client_tables.every_table()
+    let tables = client_tables.shared()
     requirement_sweep(
-      tables:,
-      rows: item2.all(tables),
+      records: real_records(),
       profiles: profiles(tables:),
       asked: server_verdict(tables:),
     )
@@ -741,12 +786,49 @@ pub fn the_written_client_rule_gives_the_clients_code_for_each_leaf_test() -> Ni
     assert slot_answer(record:, location:, index:, bag_slots:) == expected
       as what
   })
+  // Each row: what it shows, the item, the index, the character's level and the whole answer of
+  // 0x1403b11b0 for the Engineer: the slot answer first, then the requirements.
+  let whole = [
+    #("a fitting chest piece is allowed", chest, 1, 1, Ok(Allows)),
+    #(
+      "the requirements refuse where the slot fits",
+      Record(..chest, level: 30),
+      1,
+      29,
+      Ok(Refuses(42)),
+    ),
+    #(
+      "the slot refuses before the requirements",
+      Record(..chest, level: 30, race_mask: 4),
+      2,
+      1,
+      Ok(Refuses(31)),
+    ),
+    #(
+      "a prerequisite is the evaluator's",
+      Record(..chest, prerequisite: True),
+      1,
+      1,
+      Error(Prerequisite),
+    ),
+    #("a bank bag slot is the bank's", bag, 21, 1, Error(BankBagSlot)),
+  ]
+  list.each(whole, fn(row) {
+    let #(what, record, index, level, expected) = row
+    assert placed(
+        slot: slot_answer(record:, location: 0, index:, bag_slots: 4),
+        record:,
+        profile: engineer_profile(),
+        level:,
+      )
+      == expected
+      as what
+  })
 }
 
 pub fn the_written_requirement_rule_checks_race_class_faction_proficiency_level_in_the_clients_order_test() -> Nil {
   use <- owned_test.run(10_000)
-  let dominion_human_engineer =
-    Profile(faction: 166, race: 1, class: 2, proficiencies: 66)
+  let dominion_human_engineer = engineer_profile()
   // Each row: what it shows, the item, the character, its level and the answer of 0x1403b4710.
   let rows = [
     #("nothing is required", chest, dominion_human_engineer, 1, Passes),
@@ -832,11 +914,10 @@ pub fn every_item_row_agrees_with_the_clients_slot_rule_at_every_destination_tes
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
   let found = real_slot_sweep()
-  assert found.first == []
-    as "the server and the client's slot rule agree at every destination of every row"
-  assert found.disagreements == 0 as "no cell disagrees"
-  assert #(found.judged, found.fitting) == #(3_387_562, 47_756)
-    as "cells compared, and the cells among them where an item fits: 72,106 rows at 47 destinations less the bank bag slots the written rule cannot decide"
+  assert found.found.first == []
+    as "the server's whole answer, slot check then requirements, is the client's at every destination of every row"
+  assert #(found.found.judged, found.fitting) == #(3_387_526, 47_756)
+    as "cells compared, and the cells among them where the slot fits: 72,106 rows at 47 destinations less the bank bag slots and the prerequisite cells"
 }
 
 pub fn every_slotted_item_agrees_with_the_clients_requirement_rule_for_every_profile_test() -> Nil {
@@ -844,10 +925,10 @@ pub fn every_slotted_item_agrees_with_the_clients_requirement_rule_for_every_pro
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
   let found = real_requirement_sweep()
-  assert found.first == []
+  assert found.found.first == []
     as "the server and the client's requirement rule agree for every slotted row, profile and level"
-  assert found.disagreements == 0 as "no cell disagrees"
-  assert #(found.rows, found.judged) == #(46_533, 3_347_784)
+  assert #(list.count(real_records(), is_slotted), found.found.judged)
+    == #(46_533, 3_347_784)
     as "46,533 slotted rows at 36 profiles and two levels, less the cells that reach a prerequisite"
 }
 
@@ -855,11 +936,10 @@ pub fn every_proxy_row_is_refused_a_slot_and_is_not_equippable_test() -> Nil {
   use <- owned_test.run(600_000)
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
-  let tables = client_tables.every_table()
+  let tables = client_tables.shared()
   let proxies = list.filter(item2.all(tables), is_deprecated)
   assert list.length(proxies) == 13_086
     as "13,086 of the 72,106 Item2 rows hold flags 0x4000"
-  let asking = server_slot(tables:)
   let strays =
     list.filter(proxies, fn(row) {
       let record = record(tables:, row:)
@@ -867,41 +947,39 @@ pub fn every_proxy_row_is_refused_a_slot_and_is_not_equippable_test() -> Nil {
       || is_bag(record)
       || !item_property.is_deprecated(tables:, item: Item2Id(row.id))
       || list.any(indices(0, 20), fn(index) {
-        asking(row.id, index, 4) != Ok(True)
+        slot_answer(record:, location: 0, index:, bag_slots: 4)
+        != NotValidForSlot
       })
     })
   assert list.map(strays, fn(row) { row.id }) == []
-    as "a proxy is deprecated, not equippable and refused at every slot: its joined flags are 0x10004 and its slot flags 0 (FillItemInfo 0x1404445d0)"
+    as "a proxy is deprecated, not equippable and refused at every slot: its joined flags are 0x10004 and its slot flags 0 (FillItemInfo 0x1404445d0); the slot sweep compares the server at every one of these cells"
 }
 
 pub fn every_bag_row_goes_only_to_a_bag_slot_and_no_other_item_does_test() -> Nil {
   use <- owned_test.run(600_000)
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
-  let tables = client_tables.every_table()
-  let rows = item2.all(tables)
-  let #(bags, others) =
-    list.partition(rows, fn(row) { is_bag(record(tables:, row:)) })
+  let all = real_records()
+  let bags = list.filter(all, is_bag)
   assert list.length(bags) == 142 as "142 Item2 rows are bags"
-  let found = slot_sweep(tables:, rows: bags, asking: server_slot(tables:))
-  assert found.first == [] as "the server agrees with the client for every bag"
-  assert found.judged > 0 as "bags were compared"
-  let asking = server_slot(tables:)
-  let accepted = fn(rows: List(Item2), indices: List(Int)) {
-    list.filter(rows, fn(row) {
-      list.any(indices, fn(index) { asking(row.id, index, 4) == Ok(False) })
-    })
+  let bag_slot_bits = 0x7FFE0000
+  let in_bag_slots = fn(record: Record) {
+    int.bitwise_and(record.slot_flags, bag_slot_bits) != 0
   }
-  assert accepted(bags, indices(0, 16)) == []
-    as "a bag fits no slot below 17 (0x1403b11b0: 0xd < index - 0x11 gives 31)"
-  assert accepted(others, indices(17, 30)) == []
-    as "no item that is not a bag fits a slot from 17 to 30: none holds those bits"
+  assert list.filter(all, fn(record) {
+      is_equippable(record) && !is_bag(record) && in_bag_slots(record)
+    })
+    == []
+    as "no equippable item that is not a bag holds a slot bit from 17 to 30"
+  assert list.filter(bags, fn(record) { record.slot_flags != 0 })
+    |> list.all(in_bag_slots)
+    as "a bag with slot flags holds bits from 17 to 30"
 }
 
 pub fn a_row_that_requires_a_faction_is_refused_to_the_other_faction_test() -> Nil {
   use <- owned_test.run(10_000)
-  // No Item2 row of the client requires a faction (faction2IdRequired is 0 in every row), so
-  // the chest piece 50770 is edited to require faction 167.
+  // No Item2 row of the client requires a faction (the count test asserts it), so the chest
+  // piece 50770 is edited to require faction 167.
   use tables <- fixture_tables.changed(
     table: "Item2",
     id: fixture_tables.root(table: "Item2", id: 50_770),
@@ -911,13 +989,13 @@ pub fn a_row_that_requires_a_faction_is_refused_to_the_other_faction_test() -> N
   let all = profiles(tables:)
   let found =
     requirement_sweep(
-      tables:,
-      rows: [row],
+      records: [record(tables:, row:)],
       profiles: all,
       asked: server_verdict(tables:),
     )
-  assert found.first == [] as "the server and the written rule agree"
+  assert found.found.first == [] as "the server and the written rule agree"
   assert list.length(all) == 36 as "the tables hold the 36 profiles"
+  assert found.found.judged == 72 as "36 profiles at two levels"
   let refused =
     list.filter(all, fn(profile) {
       requirement_answer(record: record(tables:, row:), profile:, level: 50)
@@ -932,50 +1010,27 @@ pub fn a_row_with_a_race_or_class_mask_is_refused_to_a_player_outside_it_test() 
   use <- owned_test.run(600_000)
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
-  let tables = client_tables.every_table()
-  let all = profiles(tables:)
-  let rows = item2.all(tables)
-  let race_rows = list.filter(rows, fn(row) { row.race_required != 0 })
+  let slotted = list.filter(real_records(), is_slotted)
   let class_masks =
-    list.map(rows, fn(row) { row.class_required })
+    list.map(slotted, fn(record) { record.class_mask })
     |> list.filter(fn(mask) { mask != 0 })
     |> list.unique
-  let class_rows =
-    list.filter_map(class_masks, fn(mask) {
-      list.find(rows, fn(row) { row.class_required == mask })
-    })
-  assert #(list.length(race_rows), list.length(class_masks)) == #(9, 15)
-    as "the rows with a race mask, and the distinct class masks, in the client's Item2"
-  let asked = server_verdict(tables:)
-  let wrong =
-    list.flat_map(list.append(race_rows, class_rows), fn(row) {
-      let record = record(tables:, row:)
-      list.filter_map(all, fn(profile) {
-        let expected = case requirement_answer(record:, profile:, level: 50) {
-          Code(code: 39) -> Some(39)
-          Code(code: 40) -> Some(40)
-          _ -> None
-        }
-        let given = case asked(row.id, wearer_of(profile:, level: 50)) {
-          Ok(Refused(code: 39)) -> Some(39)
-          Ok(Refused(code: 40)) -> Some(40)
-          _ -> None
-        }
-        case expected == given {
-          True -> Error(Nil)
-          False -> Ok(#(row.id, profile))
-        }
-      })
-    })
-  assert wrong == []
-    as "a player outside a row's race or class mask is refused 39 or 40, and a player inside is not"
+  assert #(
+      list.count(slotted, fn(record) { record.race_mask != 0 }),
+      list.length(class_masks),
+    )
+    == #(1, 12)
+    as "the slotted rows with a race mask, and the distinct class masks of the slotted rows"
+  let found = real_requirement_sweep()
+  assert #(found.outside_race, found.outside_class) == #(48, 11_488)
+    as "the compared cells the written rule refuses 39 and 40, which the sweep found the server refuses the same"
 }
 
 pub fn the_sweep_counts_every_cell_it_does_not_judge_and_names_why_test() -> Nil {
   use <- owned_test.run(600_000)
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
-  let tables = client_tables.every_table()
+  let tables = client_tables.shared()
   let rows = item2.all(tables)
   let slot = real_slot_sweep()
   let requirement = real_requirement_sweep()
@@ -990,72 +1045,71 @@ pub fn the_sweep_counts_every_cell_it_does_not_judge_and_names_why_test() -> Nil
       && item_special.get(tables:, id: ItemSpecialId(row.item_special_id00))
       == Error(Nil)
     })
-  let proxies = list.count(rows, is_deprecated)
   assert #(
-      requirement.prerequisite_rows,
-      requirement.prerequisite_cells,
+      list.count(real_records(), fn(record) {
+        is_slotted(record) && record.prerequisite
+      }),
+      requirement.prerequisite,
       slot.bank,
+      slot.prerequisite,
       slot.combat,
-      slot.locations,
+      list.length(rows) * 2 * 17,
       out_of_range,
       missing_special,
-      proxies,
+      list.count(rows, is_deprecated),
+      list.count(rows, fn(row) { row.faction2_id_required != 0 }),
     )
-    == #(41, 2592, 1420, 39_944, 2_451_604, 0, 0, 13_086)
-    as "not judged: slotted rows with a prerequisite and the cells that reach it (the evaluator, state); bank bag slot cells (the unlocked bank slots, state); fitting cells outside slots 16 to 30 (63 in combat); cells at locations 8 and 9 (no names); rows with supportPowerPercentage outside -1..1 and with no ItemSpecial row (FillItemInfo returns 0x80004005, none); proxies, built from a source row FUN_140444550 may refuse"
+    == #(41, 2592, 1420, 36, 39_944, 2_451_604, 0, 0, 13_086, 0)
+    as "not judged: slotted rows with a prerequisite and the cells that reach it (the evaluator, state) in the requirement sweep and in the slot sweep; bank bag slot cells (the unlocked bank slots, state); fitting cells outside slots 16 to 30 (63 in combat); cells at locations 8 and 9, indices 0 to 16 (no names, the leaf test); rows with supportPowerPercentage outside -1..1 and with no ItemSpecial row (FillItemInfo returns 0x80004005, none); proxies, built from a source row FUN_140444550 may refuse; rows that require a faction"
 }
 
 pub fn the_sweep_fails_when_the_server_rule_is_changed_on_one_row_test() -> Nil {
   use <- owned_test.run(10_000)
   let tables = fixture_tables.shared()
-  let rows = item2.all(tables)
+  let all = records(tables:, rows: item2.all(tables))
   let chest_piece = 50_770
   let real_slot = server_slot(tables:)
   let slot_found =
-    slot_sweep(tables:, rows:, asking: fn(item2_id, index, bag_slots) {
+    slot_sweep(records: all, asking: fn(item2_id, index, bag_slots) {
       case item2_id == chest_piece && index == 0 {
-        True -> Ok(True)
+        True -> Ok(Refuses(code: 31))
         False -> real_slot(item2_id, index, bag_slots)
       }
     })
-  assert slot_found.disagreements == 1 as "one slot cell was changed"
-  assert slot_found.first
+  assert slot_found.found.first
     == [
       Disagreement(
         item2_id: chest_piece,
         cell: "index 0, 4 bag slots",
-        client: "fits",
+        client: "wearable",
         server: "refused 31",
       ),
     ]
-    as "the sweep names the changed cell"
+    as "the sweep names the one changed slot cell"
   let real_verdict = server_verdict(tables:)
   let requirement_found =
     requirement_sweep(
-      tables:,
-      rows:,
+      records: all,
       profiles: profiles(tables:),
       asked: fn(item2_id, wearer) {
         case item2_id == chest_piece && wearer.player.race_id == 1 {
-          True -> Ok(Refused(code: 42))
+          True -> Ok(Refuses(code: 42))
           False -> real_verdict(item2_id, wearer)
         }
       },
     )
-  assert requirement_found.disagreements > 0
+  assert requirement_found.found.first != []
     as "a verdict changed on one row is found"
-  assert list.all(requirement_found.first, fn(found) {
+  assert list.all(requirement_found.found.first, fn(found) {
     found.item2_id == chest_piece
   })
     as "only the changed row disagrees"
-  let real_found =
-    requirement_sweep(
-      tables:,
-      rows:,
+  assert requirement_sweep(
+      records: all,
       profiles: profiles(tables:),
       asked: real_verdict,
-    )
-  assert real_found.disagreements == 0
+    ).found.first
+    == []
     as "the unchanged server agrees on the same rows"
 }
 
@@ -1063,34 +1117,21 @@ pub fn a_row_whose_source_has_the_no_level_flag_is_worn_from_level_one_test() ->
   use <- owned_test.run(10_000)
   // FillItemInfo 0x1404445d0 gives the record level 1 when the row's flags hold bit 0 or its
   // requiredLevel is 0. The chest piece 50770 needs level 3; it is edited to hold bit 0 in one
-  // case and requiredLevel 0 in the other.
+  // case and requiredLevel 0 in the other. The sweep compares the server at level 0 and level 1.
   let assert Ok(original) =
     item2.get(tables: fixture_tables.shared(), id: Item2Id(50_770))
   let worn_from_level_one = fn(tables) {
     let assert Ok(row) = item2.get(tables:, id: Item2Id(50_770))
-    assert record(tables:, row:).level == 1 as "the written rule gives level 1"
-    let engineer = Profile(faction: 166, race: 1, class: 2, proficiencies: 66)
+    let record = record(tables:, row:)
+    assert record.level == 1 as "the written rule gives level 1"
     let found =
       requirement_sweep(
-        tables:,
-        rows: [row],
-        profiles: [engineer],
+        records: [record],
+        profiles: [engineer_profile()],
         asked: server_verdict(tables:),
       )
-    assert found.first == [] as "the server agrees at levels 0 and 1"
-    assert #(found.rows, found.judged) == #(1, 2) as "both levels are compared"
-    assert server_verdict(tables:)(
-        50_770,
-        wearer_of(profile: engineer, level: 1),
-      )
-      == Ok(Wearable)
-      as "a level 1 character wears it"
-    assert server_verdict(tables:)(
-        50_770,
-        wearer_of(profile: engineer, level: 0),
-      )
-      == Ok(Refused(code: 42))
-      as "a level 0 character does not"
+    assert found.found.first == [] as "the server agrees at levels 0 and 1"
+    assert found.found.judged == 2 as "both levels are compared"
   }
   use tables <- fixture_tables.changed(
     table: "Item2",
