@@ -27,7 +27,7 @@ Test list (with a Design and its review when needed), shape (when processes chan
 ## Design and test list
 
 - One fresh investigator per step maps the code it touches and drafts the list. Planning a milestone is a run of its own.
-- One case per decision the step adds, at the lowest layer that makes it; a decision that fits a table test is a row there, marked "row".
+- One case per decision the step adds, at the layer writing-tests names; a decision that fits a table test is a row, marked "row".
 - A whole-server test only for a new message, a new order across processes, or a client flow none walks yet; it raises the ceiling of `whole_server_rule`. Each listed test names its layer; one above the pure rule says why the rule cannot decide it, else it is a row of the rule's table test.
 - A Design, with one review before any code (`scripts/workflow/codex_review.sh ask`, else a `reviewer`), only for a step that adds or changes a process or plans over about 150 lines.
 - For a change the client sees, trace the client's code from the step's messages to the visible goal; each check on that path is a test.
@@ -51,13 +51,13 @@ A step that changes processes, supervision or what one process asks another gets
 
 - Run `scripts/workflow/test_list_check.py N BASE HEAD` first; a missing test goes to the fix round without a reviewer.
 - A comment not headed `**Hand-back** <branch> @ <commit>`, or a hand-back with a field missing, goes back to the builder.
-- One result review per build, on the pushed commit once CI is green on it: by Codex (`scripts/workflow/codex_review.sh code`, with the test list and design text in its prompt) for a diff under about 300 changed lines (not billed to Claude: Jim, 2026-12-01); by a `reviewer` for a larger or riskier one; either review also reads the diff for simplification, wasted work and whether the fix sits at the root cause (the reviewer's list names them; a Codex prompt says so; seen: neither the reviewer's list nor this line named them before, and a test wait built from timing drew findings in two review rounds before a root-cause read); a CI failure goes to the builder with the findings.
+- One result review per build, on the pushed commit once CI is green on it: by Codex (`scripts/workflow/codex_review.sh code`, with the test list and design text in its prompt) for a diff under about 300 changed lines (not billed to Claude: Jim, 2026-12-01); by a `reviewer` for a larger or riskier one; either review also reads the diff for simplification, wasted work and whether the fix sits at the root cause (the reviewer's list names them; a Codex prompt says so); a CI failure goes to the builder with the findings.
 - The coordinator reads every diff against the step's skills.
 
 ## The fix round
 
 - Check each finding against the code, then fix what holds in one round. A few-line fix the coordinator makes, tests and pushes; a larger round goes to a fresh implementer, never the first builder.
-- A bug the step caused is fixed before it merges, as is a test that hangs, depends on timing or lets a visible bug through. Other test and no-behaviour findings go to the next step in the area.
+- A bug the step caused is fixed before it merges. A test finding blocks the merge only as the reviewer's rule says; any other test and no-behaviour finding goes to the next step in the area.
 - A top finding caused by the last fix is a second failure with one cause.
 
 ## Failures, gaps and questions
@@ -80,7 +80,7 @@ When the client sees or sends something new, a goal's steps share one sitting af
 
 - A milestone has a parent issue with a measured end condition; its sub-issues are the steps, ordered by blocked-by links (`scripts/workflow/card.sh block`). File every issue with `scripts/workflow/card.sh file`.
 - Next step: biggest impact first (`gleam run -m tools/coverage`, `tools/unhandled_ranking`); a step handles a type for every row using it. The tutorial goal is last.
-- Eldan (`the-eldan-experiment`) and bezgelor are the map: each step's map names what they do for the mechanic as leads, marked with their source (CLAUDE.md, Authority). An Eldan fact is taken only once the client confirms it; a value bezgelor marks as sourced counts like a retail record where the client lacks the data or the rule. Seen: Jim had to ask for it in 19 sessions (43 times).
+- Each step's map names what Eldan (`the-eldan-experiment`) and bezgelor do for the mechanic as leads, each marked with its source (CLAUDE.md, Authority). Seen: Jim had to ask for it in 19 sessions (43 times).
 - A new issue states its proof (a failing test, a measurement, a client fact or Jim's ask), else it is a line on the parent. It ends with `Done when:` (one sentence) and, when no list exists yet, `Test list: not drafted`.
 - After each merge, post "Where it stands" from `scripts/workflow/where_it_stands.py PARENT`, and run it with `--body`.
 - At a milestone's close, post the coverage measure and cost per type (`scripts/workflow/step_measure.py --milestone`); a cost that did not fall goes to Jim.
