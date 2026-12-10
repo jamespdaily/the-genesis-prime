@@ -7,7 +7,7 @@
 ////   class are masks of bit `id - 1`; the required level is Item2.requiredLevel,
 ////   or 1 when it is 0 or Item2.flags holds bit 0.
 //// - `0x1403ca2b0` (HasItemProficiency): the character's item proficiencies must
-////   hold the mask of the ItemProficiency row of the item's category.
+////   share a bit with the mask of the ItemProficiency row of the item's category.
 //// - `Prerequisite.prerequisiteTypeId.10`, `.109`, `.19` and `.270`: the gender
 ////   (0 male, 1 female) and the world the equip prerequisites read, the tradeskill
 ////   tier (`0x14049f0f0`, which the server reads) and a loyalty, which it does not.
