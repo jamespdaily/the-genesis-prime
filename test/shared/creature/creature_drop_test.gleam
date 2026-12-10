@@ -15,6 +15,7 @@
 ////   `w x 2^32 / t`. The weights stay the retail record's counts of kills that dropped the item:
 ////   a drop that is left out is not made up for by another's weight.
 
+import character/character_loot_support as loot
 import genesis_prime/character/quest/quest_start_item
 import genesis_prime/data/content/refusal.{Refusal, RowId, RowName}
 import genesis_prime/data/table/id.{Item2Id}
@@ -195,11 +196,6 @@ fn three() -> DropList {
   )
 }
 
-/// The word that is the first of the points `point` of the weights `total` laid end to end.
-fn first_word_at(point point: Int, total total: Int) -> Int {
-  { point * 4_294_967_296 + total - 1 } / total
-}
-
 pub fn only_leaves_the_kept_items_and_recomputes_the_total_weight_test() -> Nil {
   use <- owned_test.run(5000)
   let assert Some(kept) =
@@ -209,7 +205,7 @@ pub fn only_leaves_the_kept_items_and_recomputes_the_total_weight_test() -> Nil 
     && kept.drops == [Drop(12_078, 5), Drop(20_791, 2)]
     as "the total is 5 + 2, the sum of the weights left"
   // The words at the edges of each share, and the first and last word there are.
-  let second_share = first_word_at(point: 5, total: 7)
+  let second_share = loot.first_word_at(point: 5, total: 7)
   assert second_share == 3_067_833_783
     as "the first word of the second item's share of 7 is the ceiling of 5 x 2^32 / 7"
   list.each(
@@ -229,7 +225,11 @@ pub fn only_leaves_the_kept_items_and_recomputes_the_total_weight_test() -> Nil 
   )
   // The item that was left out is never the pick, at any edge of the full list's shares.
   list.each(
-    [0, first_word_at(point: 5, total: 10), first_word_at(point: 8, total: 10)],
+    [
+      0,
+      loot.first_word_at(point: 5, total: 10),
+      loot.first_word_at(point: 8, total: 10),
+    ],
     fn(word) {
       assert creature_drop.pick(list: kept, entropy: <<word:size(32)>>)
         != 14_838

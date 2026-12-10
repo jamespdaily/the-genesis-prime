@@ -638,11 +638,6 @@ const xenobreeder_page = [
   #(51_172, 1),
 ]
 
-/// The first word of the points `point` of the weights `total` laid end to end.
-fn first_word_at(point point: Int, total total: Int) -> Int {
-  { point * 4_294_967_296 + total - 1 } / total
-}
-
 /// A kill of the Xenobreeder by a player of this faction, and the draw answered with the word:
 /// what the store is asked for.
 fn xenobreeder_kill(
@@ -697,7 +692,7 @@ pub fn a_dominion_kill_of_the_xenobreeder_never_drops_the_head_at_any_entropy_wo
   // itself, the item.
   list.each(list.zip(left, list.drop(left, 1)), fn(pair) {
     let #(#(_, before), #(start, item)) = pair
-    let word = first_word_at(point: start, total: 43)
+    let word = loot.first_word_at(point: start, total: 43)
     assert picks(word - 1) == Ok(before)
       as {
         "the word "
@@ -715,7 +710,7 @@ pub fn a_dominion_kill_of_the_xenobreeder_never_drops_the_head_at_any_entropy_wo
   })
   // The words that gave the Head on the whole page, the first 83 of 126 of them, give an item
   // of the seven.
-  let head_edge = first_word_at(point: 83, total: 126)
+  let head_edge = loot.first_word_at(point: 83, total: 126)
   list.each([0, 1000, head_edge - 1], fn(word) {
     assert picks(word) != Ok(head)
       as { "the word " <> int.to_string(word) <> " does not give the Head" }
@@ -730,7 +725,7 @@ pub fn an_exile_kill_of_the_xenobreeder_can_drop_the_head_test() -> Nil {
     loot.picked_item(state: after, outs:)
   }
   // The whole page of the record, the Head first with 83 of 126.
-  let head_edge = first_word_at(point: 83, total: 126)
+  let head_edge = loot.first_word_at(point: 83, total: 126)
   assert picks(0) == Ok(head) as "the first word gives the Head"
   assert picks(head_edge - 1) == Ok(head)
     as "the last word of the Head's share gives the Head"

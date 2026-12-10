@@ -178,3 +178,8 @@ pub fn lists_for(
     as "the list's rows are the tables'"
   lists
 }
+
+/// The word that is the first of the points `point` of the weights `total` laid end to end.
+pub fn first_word_at(point point: Int, total total: Int) -> Int {
+  { point * 4_294_967_296 + total - 1 } / total
+}
