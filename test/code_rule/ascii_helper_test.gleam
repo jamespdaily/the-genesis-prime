@@ -8,7 +8,7 @@ import code_rule/ascii_helper
 import code_rule/planted
 import code_rule/repository
 import code_rule/rule_report
-import code_rule/source.{SourceFile}
+import code_rule/source.{type SourceFile, SourceFile}
 import code_rule/syntax
 import gleam/int
 import gleam/list
@@ -29,11 +29,33 @@ fn set_lines(lines: List(String)) -> List(Int) {
   )
 }
 
-fn definition_lines(lines: List(String)) -> List(Int) {
-  planted.lines(
-    ascii_helper.definitions(planted.file("src/planted/site.gleam", lines)),
-  )
+/// The imports a planted file starts with, so that `ascii.`, `string.` and `list.` name the
+/// modules they stand for; the lines of a breach are counted after them.
+const imports = [
+  "import genesis_prime/data/ascii", "import gleam/list", "import gleam/string",
+]
+
+fn with_imports(lines: List(String)) -> SourceFile {
+  planted.file("src/planted/site.gleam", list.append(imports, lines))
 }
+
+fn after_imports(lines: List(Int)) -> List(Int) {
+  list.map(lines, fn(line) { line - list.length(imports) })
+}
+
+fn definition_lines(lines: List(String)) -> List(Int) {
+  planted.lines(ascii_helper.definitions(with_imports(lines)))
+  |> after_imports
+}
+
+fn alphabet_lines(lines: List(String)) -> List(Int) {
+  planted.lines(ascii_helper.alphabet_searches(with_imports(lines)))
+  |> after_imports
+}
+
+const small = "abcdefghijklmnopqrstuvwxyz"
+
+const capitals = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 
 pub fn a_spelled_out_set_of_the_digits_is_a_breach_test() -> Nil {
   use <- owned_test.run(5000)
@@ -123,6 +145,236 @@ pub fn text_that_holds_the_digits_as_data_or_part_of_them_is_no_set_test() -> Ni
   ]
   list.each(rows, fn(row) {
     assert set_lines(row.1) == [] as { "a breach for " <> row.0 }
+  })
+}
+
+pub fn a_search_in_a_spelled_out_alphabet_is_a_breach_test() -> Nil {
+  use <- owned_test.run(5000)
+  use <- unitest.tag("code_rule")
+  let search = fn(haystack: String) {
+    [
+      "fn f(g: String) -> Bool {",
+      "  string.contains(" <> haystack <> ", g)",
+      "}",
+    ]
+  }
+  let rows = [
+    #("the small letters", search("\"" <> small <> "\""), [2]),
+    #("the capitals", search("\"" <> capitals <> "\""), [2]),
+    #("both cases", search("\"" <> capitals <> small <> "\""), [2]),
+    #("the small letters and an underscore", search("\"" <> small <> "_\""), [2]),
+    #("the six hex letters", search("\"abcdef\""), [2]),
+    #("a run inside other characters", search("\"-_.abcdefg\""), [2]),
+    #(
+      "a label on the haystack",
+      [
+        "fn f(g: String) -> Bool {",
+        "  string.contains(does: \"" <> small <> "\", contain: g)",
+        "}",
+      ],
+      [2],
+    ),
+    #(
+      "a piped haystack",
+      [
+        "fn f(g: String) -> Bool {",
+        "  \"" <> small <> "\" |> string.contains(g)",
+        "}",
+      ],
+      [2],
+    ),
+    #(
+      "a list of the letters",
+      [
+        "fn f(g: String) -> Bool {",
+        "  list.contains(string.to_graphemes(\"" <> small <> "\"), g)",
+        "}",
+      ],
+      [2],
+    ),
+    #(
+      "a piped list of the letters",
+      [
+        "fn f(g: String) -> Bool {",
+        "  \"" <> small <> "\" |> string.to_graphemes |> list.contains(g)",
+        "}",
+      ],
+      [2],
+    ),
+    #(
+      "the module under another name",
+      [
+        "import gleam/string as text",
+        "fn f(g: String) -> Bool {",
+        "  text.contains(\"" <> small <> "\", g)",
+        "}",
+      ],
+      [3],
+    ),
+    #(
+      "a search on each of two lines",
+      [
+        "fn f(g: String) -> Bool {",
+        "  string.contains(\"" <> small <> "\", g)",
+        "    || string.contains(\"" <> capitals <> "\", g)",
+        "}",
+      ],
+      [2, 3],
+    ),
+  ]
+  list.each(rows, fn(row) {
+    assert alphabet_lines(row.1) == row.2 as { "wrong breaches for " <> row.0 }
+  })
+}
+
+pub fn an_alphabet_held_as_data_or_searched_for_is_no_breach_test() -> Nil {
+  use <- owned_test.run(5000)
+  use <- unitest.tag("code_rule")
+  let rows = [
+    #("a letter picked out of the alphabet by position", [
+      "fn f(index: Int) -> String {",
+      "  string.slice(\"" <> small <> "\", index % 26, 1)",
+      "}",
+    ]),
+    #("an alphabet bound to a name", [
+      "fn f(number: Int) -> String {",
+      "  let alphabet = \"" <> small <> "\"",
+      "  string.slice(alphabet, at_index: number / 26, length: 1)",
+      "}",
+    ]),
+    #("the graphemes of both cases as a list to build", [
+      "fn f(extra: List(String)) -> List(String) {",
+      "  list.append(string.to_graphemes(\""
+        <> capitals
+        <> small
+        <> "\"), extra)",
+      "}",
+    ]),
+    #("the alphabet as the needle", [
+      "fn f(text: String) -> Bool {",
+      "  string.contains(text, \"" <> small <> "\")",
+      "}",
+    ]),
+    #("five letters in order", [
+      "fn f(g: String) -> Bool { string.contains(\"abcde\", g) }",
+    ]),
+    #("the letters out of order", [
+      "fn f(g: String) -> Bool { string.contains(\"zyxwvu\", g) }",
+    ]),
+    #("a run inside a text that repeats characters", [
+      "fn f(g: String) -> Bool { string.contains(\"abcdef and abcdef\", g) }",
+    ]),
+    #("two separators", [
+      "fn f(g: String) -> Bool { string.contains(\"_-\", g) }",
+    ]),
+    #("a message", [
+      "fn f(g: String) -> Bool { string.contains(\"Unable to read the file\", g) }",
+    ]),
+    #("a list that holds one long string", [
+      "fn f(g: String) -> Bool { list.contains([\"" <> small <> "\"], g) }",
+    ]),
+    #("the alphabet in a comment", ["// the letters are " <> small]),
+  ]
+  list.each(rows, fn(row) {
+    assert alphabet_lines(row.1) == [] as { "a breach for " <> row.0 }
+  })
+  assert ascii_helper.alphabet_searches(SourceFile(
+      path: ascii_helper.home,
+      text: "fn f(g) { string.contains(\"" <> small <> "\", g) }\n",
+    ))
+    == []
+}
+
+pub fn an_is_word_that_only_mentions_ascii_is_a_breach_test() -> Nil {
+  use <- owned_test.run(5000)
+  use <- unitest.tag("code_rule")
+  let rows = [
+    #(
+      "the name in a string",
+      [
+        "fn is_word(g: String) -> Bool {",
+        "  g == \"_\" || string.contains(\"ascii.\", g)",
+        "}",
+      ],
+      [1],
+    ),
+    #(
+      "a call on a constant, not on the grapheme",
+      [
+        "fn is_word(g: String) -> Bool {",
+        "  g == \"_\" || ascii.is_digit(\"1\")",
+        "}",
+      ],
+      [1],
+    ),
+    #(
+      "the function named and not called",
+      [
+        "fn is_word(g: String) -> Bool {",
+        "  g == \"_\" || list.is_empty([ascii.is_digit])",
+        "}",
+      ],
+      [1],
+    ),
+    #(
+      "a call of another module with the grapheme",
+      [
+        "fn is_word(g: String) -> Bool {",
+        "  string.contains(\"x\", g) || string.is_empty(g)",
+        "}",
+      ],
+      [1],
+    ),
+    #(
+      "a call of ascii with another value",
+      [
+        "fn is_word(g: String) -> Bool {",
+        "  ascii.is_digit(string.uppercase(\"a\")) || g == \"-\"",
+        "}",
+      ],
+      [1],
+    ),
+  ]
+  list.each(rows, fn(row) {
+    assert definition_lines(row.1) == row.2
+      as { "wrong breaches for " <> row.0 }
+  })
+}
+
+pub fn an_is_word_that_calls_the_ascii_module_on_its_grapheme_however_named_is_no_breach_test() -> Nil {
+  use <- owned_test.run(5000)
+  use <- unitest.tag("code_rule")
+  let rows = [
+    #("the module under another name", [
+      "import genesis_prime/data/ascii as characters",
+      "fn is_word(g: String) -> Bool {",
+      "  characters.is_alphanumeric(g) || g == \"-\"",
+      "}",
+    ]),
+    #("the function imported by name", [
+      "import genesis_prime/data/ascii.{is_alphanumeric}",
+      "fn is_word(g: String) -> Bool {",
+      "  is_alphanumeric(g) || g == \"-\"",
+      "}",
+    ]),
+    #("the grapheme piped in", [
+      "fn is_word(g: String) -> Bool {",
+      "  { g |> ascii.is_alphanumeric } || g == \"-\"",
+      "}",
+    ]),
+    #("the grapheme under another name", [
+      "fn is_word(letter: String) -> Bool {",
+      "  ascii.is_alphanumeric(letter) || letter == \"-\"",
+      "}",
+    ]),
+    #("a labelled grapheme", [
+      "fn is_word(g: String) -> Bool {",
+      "  ascii.is_alphanumeric(grapheme: g) || g == \"-\"",
+      "}",
+    ]),
+  ]
+  list.each(rows, fn(row) {
+    assert definition_lines(row.1) == [] as { "a breach for " <> row.0 }
   })
 }
 
@@ -244,6 +496,18 @@ pub fn no_file_of_the_tree_spells_out_the_digits_outside_the_ascii_module_test()
     breaches: list.flat_map(
       repository.sources(under: ["src", "dev", "test"]),
       ascii_helper.digit_sets,
+    ),
+  )
+}
+
+pub fn no_file_of_the_tree_searches_a_spelled_out_alphabet_outside_the_ascii_module_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("code_rule")
+  rule_report.check_breaches(
+    rule: "ascii_helper alphabet searches",
+    breaches: list.flat_map(
+      repository.sources(under: ["src", "dev", "test"]),
+      ascii_helper.alphabet_searches,
     ),
   )
 }

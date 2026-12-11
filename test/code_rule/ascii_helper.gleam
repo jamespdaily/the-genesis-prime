@@ -57,6 +57,12 @@ pub fn definitions(file file: SourceFile) -> List(Breach) {
   }
 }
 
+/// Each string search in a spelled-out alphabet in the file, one breach on the line of the
+/// literal, in order.
+pub fn alphabet_searches(file _file: SourceFile) -> List(Breach) {
+  panic as "alphabet_searches is not written yet"
+}
+
 fn breaches_at(
   offsets: List(Int),
   file file: SourceFile,

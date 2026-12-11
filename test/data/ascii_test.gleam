@@ -4,15 +4,14 @@
 //// and a letter or digit of another script is not one either.
 
 import genesis_prime/data/ascii
+import genesis_prime/data/table/spell4
 import gleam/int
 import gleam/list
-import gleam/result
-import gleam/set
 import gleam/string
 import qcheck
-import simplifile
-import support/fixture_tables
+import support/client_tables
 import tools/owned_test
+import unitest
 
 /// The graphemes from the code points `first` to `last`.
 fn graphemes_from(first first: Int, to last: Int) -> List(String) {
@@ -124,39 +123,76 @@ pub fn over_any_ascii_code_point_the_tests_equal_the_ascii_ranges_test() -> Nil 
       as { "is_letter of code point " <> int.to_string(point) }
     assert ascii.is_alphanumeric(grapheme) == { digit || letter }
       as { "is_alphanumeric of code point " <> int.to_string(point) }
-    assert ascii.is_hex_digit(grapheme)
-      == { digit || in_range(point, 0x41, 0x46) || in_range(point, 0x61, 0x66) }
+    let small_hex = in_range(point, 0x61, 0x66)
+    let capital_hex = in_range(point, 0x41, 0x46)
+    assert ascii.is_hex_digit(grapheme) == { digit || capital_hex || small_hex }
       as { "is_hex_digit of code point " <> int.to_string(point) }
+    assert ascii.is_lowercase_hex_digit(grapheme) == { digit || small_hex }
+      as { "is_lowercase_hex_digit of code point " <> int.to_string(point) }
+    assert ascii.is_uppercase_hex_digit(grapheme) == { digit || capital_hex }
+      as { "is_uppercase_hex_digit of code point " <> int.to_string(point) }
+    assert ascii.is_capital_letter(grapheme) == in_range(point, 0x41, 0x5A)
+      as { "is_capital_letter of code point " <> int.to_string(point) }
+    assert ascii.is_identifier_character(grapheme)
+      == { digit || letter || point == 0x5F }
+      as { "is_identifier_character of code point " <> int.to_string(point) }
   })
 }
 
-/// Every grapheme the client's tables hold in the committed rows, once each.
-fn fixture_graphemes() -> List(String) {
-  let assert Ok(files) = simplifile.read_directory(fixture_tables.folder)
-    as "the fixture folder could not be listed"
-  list.flat_map(files, fn(file) {
-    let assert Ok(text) = simplifile.read(fixture_tables.folder <> "/" <> file)
-      as { "could not read " <> file }
-    string.to_graphemes(text)
-  })
-  |> set.from_list
-  |> set.to_list
+pub fn a_capital_letter_or_uppercase_hex_digit_is_in_the_capital_ranges_test() -> Nil {
+  use <- owned_test.run(5000)
+  let capitals = graphemes_from(first: 0x41, to: 0x5A)
+  let small = graphemes_from(first: 0x61, to: 0x7A)
+  let refused = ["@", "[", "é", "É", "", "AB", "_", "٣", "Ａ"]
+  answers(
+    list.flatten([all(capitals, True), all(small, False), all(refused, False)]),
+    answer: ascii.is_capital_letter,
+    name: "is_capital_letter",
+  )
+  let capital_hex = ["A", "B", "C", "D", "E", "F"]
+  answers(
+    list.flatten([
+      all(digits(), True),
+      all(capital_hex, True),
+      all(["a", "f", "G", "Z", "/", ":", "@", "", "AB", "٣"], False),
+    ]),
+    answer: ascii.is_uppercase_hex_digit,
+    name: "is_uppercase_hex_digit",
+  )
+}
+
+pub fn an_identifier_character_is_an_ascii_letter_digit_or_underscore_test() -> Nil {
+  use <- owned_test.run(5000)
+  let accepted = list.flatten([digits(), ["a", "Z", "m", "_"]])
+  let refused = ["-", "/", ":", "@", "`", "{", " ", "", "é", "٣", "__", "a_"]
+  answers(
+    list.append(all(accepted, True), all(refused, False)),
+    answer: ascii.is_identifier_character,
+    name: "is_identifier_character",
+  )
+}
+
+/// How many of the texts name a quest, and which texts the old and the new reading give a
+/// different answer for.
+fn compared(_texts: List(String)) -> #(Int, List(String)) {
+  #(0, [])
+}
+
+pub fn a_letter_of_another_script_beside_a_q_shows_in_the_comparison_test() -> Nil {
+  use <- owned_test.run(5000)
+  let planted = ["ÀQ5041", "Q5041À", "Q5041", "Q 5041 and Q6", "no quest here"]
+  assert compared(planted) == #(4, ["ÀQ5041", "Q5041À"])
+    as "a Q touched by a letter of another script is the one input where the old and the new reading differ"
 }
 
 pub fn over_the_clients_text_the_ascii_tests_answer_as_the_old_unicode_and_digit_tests_did_test() -> Nil {
-  use <- owned_test.run(10_000)
-  let graphemes = fixture_graphemes()
-  assert list.any(graphemes, ascii.is_digit)
-    as "the fixture holds a digit, so the proof reads something"
-  assert list.any(graphemes, ascii.is_letter)
-    as "the fixture holds a letter, so the proof reads something"
-  list.each(graphemes, fn(grapheme) {
-    let old_digit = result.is_ok(int.parse(grapheme))
-    let old_word =
-      old_digit || string.lowercase(grapheme) != string.uppercase(grapheme)
-    assert ascii.is_digit(grapheme) == old_digit
-      as { "is_digit differs on " <> string.inspect(grapheme) }
-    assert ascii.is_alphanumeric(grapheme) == old_word
-      as { "is_alphanumeric differs on " <> string.inspect(grapheme) }
-  })
+  use <- owned_test.run(60_000)
+  use <- unitest.guard(client_tables.present())
+  let descriptions =
+    list.map(spell4.all(client_tables.shared()), fn(row) { row.description })
+  let #(read, differing) = compared(descriptions)
+  assert read > 0
+    as "no Spell4 description names a quest, so the proof reads nothing"
+  assert differing == []
+    as { "the readings differ on " <> string.inspect(differing) }
 }

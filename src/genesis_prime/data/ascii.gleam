@@ -43,3 +43,18 @@ fn in_ranges(text: String, ranges: List(#(Int, Int))) -> Bool {
     _ -> False
   }
 }
+
+/// Whether the grapheme is one of `A` to `Z`.
+pub fn is_capital_letter(_grapheme: String) -> Bool {
+  panic as "is_capital_letter is not written yet"
+}
+
+/// Whether the grapheme is a digit or one of `A` to `F`.
+pub fn is_uppercase_hex_digit(_grapheme: String) -> Bool {
+  panic as "is_uppercase_hex_digit is not written yet"
+}
+
+/// Whether the grapheme is an ASCII letter, a digit or an underscore.
+pub fn is_identifier_character(_grapheme: String) -> Bool {
+  panic as "is_identifier_character is not written yet"
+}
