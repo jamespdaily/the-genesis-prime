@@ -1786,7 +1786,7 @@ pub fn the_exile_turret_is_attackable_by_exiles_only_test() -> Nil {
 pub fn a_turret_row_without_its_own_kind_stays_an_object_test() -> Nil {
   use <- owned_test.run(60_000)
   // The world database holds 241 type 13 rows, 40 of faction 170; a creature with no
-  // creature_kind row keeps being sent as an object, which a later step owns.
+  // creature_kind row keeps being sent as an object, which is not built.
   let selection =
     selected(rows: [
       spawn.Row(

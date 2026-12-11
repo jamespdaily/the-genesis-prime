@@ -307,10 +307,10 @@ fn module_of_the_row() -> Atom {
 }
 
 /// Source: the design's "Handler install and coverage" and its eight conditions;
-/// Source: measured, a handler added again with the same counters got 1 delivery, with other counters
+/// measured, a handler added again with the same counters got 1 delivery, with other counters
 /// 0, and `=:=` on the counters is false; a handler filter replaced under its id by another
 /// function or other arguments reads back changed; an anonymous fun reads back with a generated
-/// name, `-main/1-fun-3-`); OTP `logger_backend.erl:103-111`. Each row builds its own counters,
+/// name, `-main/1-fun-3-`; OTP `logger_backend.erl:103-111`. Each row builds its own counters,
 /// handler id and sampler, so one row's latch does not hide the next. The line in the gap is
 /// logged after the first report that must be null, so a callback that a change made raise
 /// cannot be the reason it is null.

@@ -239,7 +239,7 @@ fn report_generator() -> qcheck.Generator(Report) {
 }
 
 /// Source: the design's "The report": the eight fields, each with its consumer; the ninth,
-/// `tree`, belongs to a later step.
+/// `tree`, is the recursive part the generator below builds.
 pub fn a_report_encodes_to_its_fields_and_decodes_back_to_the_same_report_test() -> Nil {
   use <- owned_test.run(60_000)
   qcheck.given(report_generator(), fn(report) {

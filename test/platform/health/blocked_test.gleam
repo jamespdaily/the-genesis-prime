@@ -43,8 +43,6 @@ fn record_of(bytes: BitArray) -> report.Report {
 /// Source: measured, the design's "Failures of the write itself": with one raw
 /// writer blocked all five probes returned, with the file server held three of them blocked; a
 /// raw write runs in the caller on a dirty IO thread.
-/// writer blocked all five probes returned, with the file server held three of them blocked; a
-/// raw write runs in the caller on a dirty IO thread).
 pub fn a_sampler_blocked_in_the_truncating_open_holds_neither_the_file_server_nor_other_raw_writes_test() -> Nil {
   use <- owned_test.run(60_000)
   recording_support.in_folder(fn(folder) {
@@ -88,8 +86,6 @@ pub fn a_sampler_blocked_in_the_truncating_open_holds_neither_the_file_server_no
 /// Source: measured, a killed process ends, its thread stays until the OS returns
 /// it; an append writer blocked in `open_nif`, killed, released, gave `eof`; a write blocked on a
 /// full pipe landed the whole record after the drain; the design's "Failures of the write
-/// it; an append writer blocked in `open_nif`, killed, released, gave `eof`; a write blocked on a
-/// full pipe landed the whole record after the drain); the design's "Failures of the write
 /// itself" and its open question 6 (no guard against the second blocked call).
 pub fn a_blocked_write_ended_by_an_outside_kill_leaves_the_replacement_blocked_the_same_way_and_the_pipe_holding_one_whole_record_and_nothing_from_the_killed_call_test() -> Nil {
   use <- owned_test.run(60_000)

@@ -506,7 +506,6 @@ type Late {
 
 /// Source: measured, the design's "Late writes from a killed sampler": 130 bytes
 /// with the older record whole and the newer tail, 100 bytes the older record whole, 0 bytes;
-/// with the older record whole and the newer tail, 100 bytes the older record whole, 0 bytes);
 /// `unix_prim_file.c:147`. A regular file cannot hold a blocked open, so the late write is made
 /// by hand: tests 25 to 27 cover the blocked call itself. What a reader does with the older
 /// whole record is the next step's.

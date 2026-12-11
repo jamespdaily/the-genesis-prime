@@ -17,7 +17,7 @@
 ////   - 49023 (Spell4 28467), type 3, flags 5, a forced move; the spell's 49040 is a crowd
 ////     control row aimed at the area.
 //// - The server's choice: a heal reaches each unit its aim names once and heals
-////   only the caster; a heal on another unit waits for a later step.
+////   only the caster; a heal on another unit is not built.
 //// - `cast` module doc: a press makes the caster its own primary target
 ////   (`Spell4TargetMechanics.targetType`), so a cast whose primary target is a creature is
 ////   a child a Proxy starts on a struck unit (`ProxyTarget.OnEachStruck`); the tests of a
