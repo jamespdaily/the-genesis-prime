@@ -296,7 +296,7 @@ pub fn verdict(state state: State, now_ms now_ms: Int) -> Verdict {
     Learned(replied: True, ..) -> Pass
     Learned(sent_ms:, replied: False, ..) ->
       bool.guard(
-        when: now_ms - sent_ms < cast_checks.reply_window_ms,
+        when: now_ms < cast_checks.window_ends_ms(sent_ms:),
         return: NotSeen,
         otherwise: fn() { Fail },
       )
