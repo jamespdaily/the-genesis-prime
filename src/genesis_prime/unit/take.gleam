@@ -509,6 +509,10 @@ fn intended(
           held: state.held_target,
           tables: unit_settings.tables,
           picture: state.shown,
+          own_units: held_target.own_units(
+            unit_id: state.unit_id,
+            life: state.life,
+          ),
           unit_id: chosen.unit_id,
         )
       {

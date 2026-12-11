@@ -10,9 +10,11 @@
 //// ```
 ////
 //// - SetPlayerTarget 0x14055b0e0 (`opcode.0x185`): it returns when the id is the held one,
-////   stops for a unit whose word 0x28, the Creature2 row's `uiFlags`, has bit 0x4000, and
-////   never looks the unit up before it sends: an id the picture does not hold is sent, and
-////   the next frame's check of the held unit sends 0 for it (UpdateGame 0x1403e85d0).
+////   looks the unit up with FindUnit 0x1403d90d0 (at 0x14055b106) and checks the found unit
+////   only: a found unit whose word 0x28, the Creature2 row's `uiFlags`, has bit 0x4000 is
+////   stopped, and an id it cannot find is sent unchecked, and the next frame's check of the
+////   held unit sends 0 for it (UpdateGame 0x1403e85d0). It has no check against the player's
+////   own unit, which FindUnit finds, so the client holds a target on itself.
 //// - A unit that leaves clears it (RemoveUnit 0x1403d9590). A unit that dies clears it
 ////   (SetUnitDead 0x14045ec90 calls 0x14055afc0, which retargets): 26 of 26 deaths of a held
 ////   target in the sitting 2026-11-16-041106 were followed by a client 0 within 99 ms. Opcode
@@ -25,6 +27,7 @@ import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{type Creature2Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/combatant
+import genesis_prime/shared/unit/unit_id_range
 import genesis_prime/unit/life/player_life.{type LifeEvent}
 import genesis_prime/unit/sight/shown.{ShownCreature, ShownObject, ShownPlayer}
 import gleam/bool
@@ -39,36 +42,51 @@ pub type Refusal {
   RefusedAsTarget(creature_id: Creature2Id)
 }
 
-/// The target held after the client's 0x0185 for `unit_id`: none for 0 and for a unit the
-/// picture does not show (the client sends one it does not hold), the unit otherwise; the
-/// refusal for a unit whose row the client refuses. A shown creature or object whose
-/// Creature2 row the tables lack crashes the rule: the picture was made from the tables, so
-/// the row is missing only when the load is wrong.
+/// The units that are the player's own for its client: its unit, and its ghost while it is
+/// dead (the ghost exists for the dead player's client alone,
+/// genesis_prime/unit/life/player_life). The picture holds none of them.
+pub fn own_units(
+  unit_id unit_id: Int,
+  life life: player_life.Life,
+) -> List(Int) {
+  case player_life.state(life:) {
+    player_life.Alive -> [unit_id]
+    player_life.Dead -> [unit_id, unit_id_range.ghost_unit_id(unit_id:)]
+  }
+}
+
+/// The target held after the client's 0x0185 for `unit_id`: none for 0 and for a unit that is
+/// neither the player's own (`own_units`) nor in the picture (the client sends an id it cannot
+/// find, and holds none), the unit otherwise; the refusal for a unit whose row the client
+/// refuses. A shown creature or object whose Creature2 row the tables lack crashes the rule
+/// (`creature2.spawned`).
 pub fn chosen(
   held held: Option(Int),
   tables tables: table_store.Tables,
   picture picture: shown.Picture,
+  own_units own_units: List(Int),
   unit_id unit_id: Int,
 ) -> Result(Option(Int), Refusal) {
   case unit_id == 0, Some(unit_id) == held {
     True, _ -> Ok(None)
     False, True -> Ok(held)
     False, False ->
-      case dict.get(picture, unit_id) {
-        Error(Nil) -> Ok(None)
-        Ok(ShownPlayer(..)) -> Ok(Some(unit_id))
-        Ok(ShownCreature(creature_id:, ..))
-        | Ok(ShownObject(creature_id:, ..)) -> {
-          let row = case creature2.get(tables, creature_id) {
-            Ok(row) -> row
-            Error(Nil) ->
-              panic as "a unit the picture shows has its Creature2 row in the tables"
-          }
-          case combatant.refused_as_target(creature: row) {
+      case list.contains(own_units, unit_id), dict.get(picture, unit_id) {
+        True, _ -> Ok(Some(unit_id))
+        False, Error(Nil) -> Ok(None)
+        False, Ok(ShownPlayer(..)) -> Ok(Some(unit_id))
+        False, Ok(ShownCreature(creature_id:, ..))
+        | False, Ok(ShownObject(creature_id:, ..))
+        ->
+          case
+            combatant.refused_as_target(creature: creature2.spawned(
+              tables:,
+              creature_id:,
+            ))
+          {
             True -> Error(RefusedAsTarget(creature_id:))
             False -> Ok(Some(unit_id))
           }
-        }
       }
   }
 }
@@ -81,15 +99,14 @@ pub fn describe(refusal refusal: Refusal) -> String {
   <> " whose uiFlags have bit 0x4000, which the client's SetPlayerTarget never sends"
 }
 
-/// The target held after the health news of `unit_id`: the unit is dead for the client when the
-/// news has the dead bit and health 0.
+/// The target held after the health news of `unit_id`, which marked the unit `dead` or not
+/// (`shown.is_dead`).
 pub fn health_told(
   held held: Option(Int),
   unit_id unit_id: Int,
-  health health: Int,
   dead dead: Bool,
 ) -> Option(Int) {
-  use <- bool.guard(when: !{ dead && health == 0 }, return: held)
+  use <- bool.guard(when: !dead, return: held)
   unit_gone(held:, unit_id:)
 }
 
@@ -129,7 +146,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Target",
-      missing: "The type 7 branch of SetPlayerTarget (0x14055b0e0) is unread, and so is the refusal of a Hostile unit with a stealth level above 1 when GameFormula 0x303 is 0: the server holds the id a client sends for such a unit as for any other.",
+      missing: "The server does not refuse a Hostile unit with a stealth level above 1 as SetPlayerTarget (0x14055b0e0) does (GameFormula 0x303 is 0, so the refusal always applies), because it keeps no stealth level, and the type 7 branch of SetPlayerTarget is unread: the server holds the id a client sends for such a unit as for any other.",
     ),
     gap.Entry(
       area: "Target",

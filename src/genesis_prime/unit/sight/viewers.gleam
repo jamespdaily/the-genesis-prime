@@ -1406,7 +1406,8 @@ fn creature_news(
     return: #(entered, []),
   )
   let updated = case news {
-    unit_news.Health(health:, dead:) ->
+    unit_news.Health(health:, dead:) -> {
+      let dead = shown.is_dead(health:, dead:)
       unit_state.State(
         ..unit_state.with_shown_unit_changed(
           entered:,
@@ -1422,10 +1423,10 @@ fn creature_news(
         held_target: held_target.health_told(
           held: entered.held_target,
           unit_id:,
-          health:,
           dead:,
         ),
       )
+    }
     unit_news.Died ->
       unit_state.State(
         ..unit_state.with_shown_unit_changed(

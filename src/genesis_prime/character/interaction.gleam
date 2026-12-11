@@ -366,7 +366,7 @@ fn talked_to(
     hit_radius: unit_radius,
     ..,
   ) = talkable
-  let row = row_of(tables:, creature_id:)
+  let row = creature2.spawned(tables:, creature_id:)
   let unit =
     Unit(
       creature_id:,
@@ -422,16 +422,6 @@ fn clickable(
   Ok(talkable)
 }
 
-/// The Creature2 row of a shown unit, which is in the tables its spawn was loaded from.
-fn row_of(
-  tables tables: table_store.Tables,
-  creature_id creature_id: Creature2Id,
-) -> Creature2 {
-  let assert Ok(row) = creature2.get(tables, creature_id)
-    as "a shown unit's Creature2 row is in the tables its spawn was loaded from"
-  row
-}
-
 /// The tradeskill trainer's window the player may open: the unit is a shown creature or static
 /// object that is alive, not Hostile to the player, whose row holds a trainer column, for a
 /// player of at least the level the client marks a trainer from, within reach. The window lists
@@ -445,7 +435,7 @@ fn trainer_opened(
   use talkable <- result.try(clickable(unit_id:, player:, facts:))
   let unit_facts.Talkable(creature_id:, place:, hit_radius: unit_radius, ..) =
     talkable
-  let column = row_of(tables:, creature_id:).trade_skill_id_trainer
+  let column = creature2.spawned(tables:, creature_id:).trade_skill_id_trainer
   use <- bool.guard(
     when: column == 0,
     return: Error(NotATrainer(unit_id:, creature_id:)),

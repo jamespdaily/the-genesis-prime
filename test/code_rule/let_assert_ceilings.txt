@@ -36,7 +36,7 @@ genesis_prime/character/character_rule 2
 genesis_prime/character/character_state 1
 genesis_prime/character/chat/dev_command 3
 genesis_prime/character/experience 8
-genesis_prime/character/interaction 2
+genesis_prime/character/interaction 1
 genesis_prime/character/item/currency 1
 genesis_prime/character/item/random_stat 4
 genesis_prime/character/quest/click_objective 1
@@ -53,6 +53,7 @@ genesis_prime/connection/dev_command 1
 genesis_prime/data/language_file 2
 genesis_prime/data/message/float32 2
 genesis_prime/data/message/half_float 3
+genesis_prime/data/table/creature2 1
 genesis_prime/data/world/start_place 1
 genesis_prime/data/world/terrain 2
 genesis_prime/link/dropped 1

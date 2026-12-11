@@ -415,8 +415,8 @@ pub fn the_registry_states_each_clear_and_refusal_of_the_players_target_the_serv
     as "an entry says the player-type branch of that retarget is not mirrored"
   assert says(["range leash", "0x14055b960"])
     as "an entry says the range leash is not mirrored"
-  assert says(["type 7", "SetPlayerTarget"])
-    as "an entry says the type 7 branch of SetPlayerTarget is not mirrored"
+  assert says(["type 7", "SetPlayerTarget", "stealth level above 1"])
+    as "an entry says the type 7 branch of SetPlayerTarget and the refusal of a unit with a stealth level above 1 are not mirrored"
   assert says(["stealth", "0x14047dcf0"])
     as "an entry says the clear a stealth makes is not mirrored"
   assert says(["dialog", "0x140557c30"])

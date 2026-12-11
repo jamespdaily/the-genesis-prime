@@ -702,6 +702,12 @@ fn with_player_state(
   }
 }
 
+/// Whether the client marks a unit dead by a `Health` news: the dead bit is set and the health
+/// is 0 (opcode 0x937; SetUnitDead 0x14045ec90 is called for that pair only).
+pub fn is_dead(health health: Int, dead dead: Bool) -> Bool {
+  dead && health == 0
+}
+
 /// The picture with the shown player's health set by its owner's `Health` news and the player
 /// alive or dead by the news's dead bit; a creature, an object or a unit not shown is as it
 /// was (a creature's life is its own news's).

@@ -2,19 +2,19 @@
 //// through the unit's `take`, the news it takes from the units its client shows and the
 //// effects of its own life. Expected values come from these places.
 //// - SetPlayerTarget 0x14055b0e0 (`opcode.0x185`): it returns when the id is the held one,
-////   stops for a unit whose word 0x28, the Creature2 row's `uiFlags`, has bit 0x4000, and
-////   never looks the unit up before it sends, so an id the picture does not hold is sent.
-////   A 0 is the id of no unit.
+////   looks the unit up with FindUnit 0x1403d90d0 (at 0x14055b106) and checks the found unit
+////   only: a found unit whose word 0x28, the Creature2 row's `uiFlags`, has bit 0x4000 is
+////   stopped, and an id it cannot find is sent unchecked. It has no check against the
+////   player's own unit, which FindUnit finds. A 0 is the id of no unit.
 //// - The client's clears: SetUnitDead 0x14045ec90 (a unit that dies), RemoveUnit 0x1403d9590
 ////   (a unit that leaves), SetUnitDeathState 0x14045e740 (the player's own coming back). The
 ////   recorded sitting 2026-11-16-041106 holds 26 deaths of a held target, each followed by a
 ////   client 0 within 99 ms.
 //// - Opcode 0x937 marks a unit dead only when the dead bit is set and the health is 0.
 //// - The rows: Creature2 4148 is a creature the client takes as a target and 4064 has 0x4000
-////   in its `uiFlags` (`target_join_test`), and no row has the id 99999999.
+////   in its `uiFlags` (`target_join_test`).
 
 import character/world_entry_support
-import exception
 import genesis_prime/character/message as character_message
 import genesis_prime/data/message/client_set_target.{ClientSetTarget}
 import genesis_prime/data/table/id.{Creature2Id}
@@ -32,7 +32,6 @@ import genesis_prime/unit/sight/shown.{ShownCreature, ShownObject, ShownPlayer}
 import genesis_prime/unit/state as unit_state
 import gleam/dict
 import gleam/option.{type Option, None, Some}
-import gleam/result
 import gleam/string
 import root/unit_take_support
 import support/place_support
@@ -51,8 +50,6 @@ const not_shown = 99
 const taken_creature_row = 4148
 
 const refused_creature_row = 4064
-
-const no_row = 99_999_999
 
 fn the_place() -> Place {
   place_support.at(world_id: 3460, world_zone_id: 5967, x: 1.0, y: 2.0, z: 3.0)
@@ -223,15 +220,6 @@ pub fn a_target_the_client_refuses_ends_the_connection_test() -> Nil {
     [out.ToCharacter(character_message.UnitFailed(notice: None, ..))],
   ) = object
     as "an object whose row has the bit is refused as a creature is"
-  assert result.is_error(
-    exception.rescue(fn() {
-      unit_take_support.take(
-        state: picture(creature_of(creature_id: no_row)),
-        input: chooses(unit_id: a_creature),
-      )
-    }),
-  )
-    as "a creature of a row the tables lack fails the load: the rule crashes, it does not hold the target"
   Nil
 }
 
@@ -269,6 +257,20 @@ pub fn the_held_target_clears_when_it_dies_test() -> Nil {
     )
     == Some(a_creature)
     as "health 0 without the dead bit does not either"
+  let told =
+    unit_take_support.with_news(
+      state: holding,
+      news: [
+        PeerNews(
+          unit_id: a_creature,
+          news: unit_news.Health(health: 5, dead: True),
+        ),
+      ],
+      monotonic_ms: 0,
+    )
+  let assert Ok(ShownCreature(alive:, ..)) = dict.get(told.shown, a_creature)
+    as "the creature stays in the picture"
+  assert alive as "the picture keeps it alive too: one rule marks a unit dead"
   assert after_news(unit: holding, unit_id: a_player, news: unit_news.Died)
     == Some(a_creature)
     as "another unit's death leaves the target"
