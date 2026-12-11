@@ -60,6 +60,7 @@ import genesis_prime/unit/player/forward
 import genesis_prime/unit/player/innate_choice
 import genesis_prime/unit/player/leave as connection_leave
 import genesis_prime/unit/player/report as connection_report
+import genesis_prime/unit/sight/held_target
 import genesis_prime/unit/sight/unit_sent
 import genesis_prime/unit/sight/visibility_check
 import genesis_prime/unit/spell/casting as connection_casting
@@ -502,7 +503,20 @@ fn intended(
         activation:,
         use_targets: unit_settings.use_targets(state.copies.quests.view),
       )
-    intent_unit.TargetChosen(chosen: _) -> #(state, [])
+    intent_unit.TargetChosen(chosen:) ->
+      case
+        held_target.chosen(
+          held: state.held_target,
+          tables: unit_settings.tables,
+          picture: state.shown,
+          unit_id: chosen.unit_id,
+        )
+      {
+        Ok(held) -> #(unit_state.State(..state, held_target: held), [])
+        Error(refusal) -> #(state, [
+          out.End(text: held_target.describe(refusal:), notice: None),
+        ])
+      }
     intent_unit.ItemUsed(request:) ->
       connection_casting.item_use_message(
         entered: state,

@@ -19,6 +19,7 @@ import genesis_prime/character/message as character_message
 import genesis_prime/data/message/client_set_target.{ClientSetTarget}
 import genesis_prime/data/table/id.{Creature2Id}
 import genesis_prime/data/world/spawn_id.{SpawnId}
+import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/shared/creature/creature_combat.{Hostile}
 import genesis_prime/shared/unit/unit_news.{type News, PeerNews}
 import genesis_prime/unit/input as unit_input
@@ -52,7 +53,7 @@ const refused_creature_row = 4064
 
 const no_row = 99_999_999
 
-fn the_place() {
+fn the_place() -> Place {
   place_support.at(world_id: 3460, world_zone_id: 5967, x: 1.0, y: 2.0, z: 3.0)
 }
 

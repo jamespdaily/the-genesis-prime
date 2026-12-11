@@ -28,11 +28,11 @@ import genesis_prime/data/message/character_select_start.{
 import genesis_prime/data/message/choose_realm.{type ChooseRealm}
 import genesis_prime/data/message/choose_resurrection.{type ChooseResurrection}
 import genesis_prime/data/message/client_activate_unit.{type ClientActivateUnit}
-import genesis_prime/data/message/client_set_target.{type ClientSetTarget}
 import genesis_prime/data/message/client_control_echoed.{
   type ClientControlEchoed,
 }
 import genesis_prime/data/message/client_option.{type ClientOption}
+import genesis_prime/data/message/client_set_target.{type ClientSetTarget}
 import genesis_prime/data/message/client_side_interaction_result.{
   type ClientSideInteractionResult,
 }

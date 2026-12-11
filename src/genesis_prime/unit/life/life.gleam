@@ -88,6 +88,7 @@ import genesis_prime/unit/life/resource as connection_resource
 import genesis_prime/unit/life/resurrection
 import genesis_prime/unit/movement/movement
 import genesis_prime/unit/out.{type Out}
+import genesis_prime/unit/sight/held_target
 import genesis_prime/unit/spell/casting as connection_casting
 import genesis_prime/unit/spell/sprint_step
 import genesis_prime/unit/state as unit_state
@@ -296,6 +297,14 @@ pub fn carried(
     connection_resource.life_effects(entered:, effects:)
   let #(entered, sprint_written) =
     sprint_step.life_followed(entered:, unit_settings:, now:, effects:)
+  let entered =
+    unit_state.State(
+      ..entered,
+      held_target: held_target.life_followed(
+        held: entered.held_target,
+        events: player_life.life_events(effects:),
+      ),
+    )
   let #(entered, fired) =
     connection_casting.raised(entered:, unit_settings:, now:)
   #(

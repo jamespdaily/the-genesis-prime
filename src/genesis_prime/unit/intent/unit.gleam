@@ -22,10 +22,10 @@ import genesis_prime/data/message/cast_objective_ability.{
 }
 import genesis_prime/data/message/choose_resurrection.{type ChooseResurrection}
 import genesis_prime/data/message/client_activate_unit.{type ClientActivateUnit}
-import genesis_prime/data/message/client_set_target.{type ClientSetTarget}
 import genesis_prime/data/message/client_control_echoed.{
   type ClientControlEchoed,
 }
+import genesis_prime/data/message/client_set_target.{type ClientSetTarget}
 import genesis_prime/data/message/client_side_interaction_result.{
   type ClientSideInteractionResult,
 }

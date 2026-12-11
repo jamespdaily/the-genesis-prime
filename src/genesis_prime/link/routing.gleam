@@ -51,6 +51,7 @@ import genesis_prime/data/message/choose_resurrection
 import genesis_prime/data/message/client_activate_unit
 import genesis_prime/data/message/client_control_echoed
 import genesis_prime/data/message/client_option
+import genesis_prime/data/message/client_set_target
 import genesis_prime/data/message/client_side_interaction_result
 import genesis_prime/data/message/create_character_carrier
 import genesis_prime/data/message/credd_exchange_request
@@ -442,6 +443,14 @@ const table = [
     client_activate_unit.message_id,
     InsideWorldMessage,
     UnitActivation,
+    Unit,
+    [],
+    [AtWorld],
+  ),
+  Row(
+    client_set_target.message_id,
+    InsideWorldMessage,
+    Targeting,
     Unit,
     [],
     [AtWorld],
