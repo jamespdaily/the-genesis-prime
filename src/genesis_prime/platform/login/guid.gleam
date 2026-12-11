@@ -6,6 +6,7 @@
 //// 0x14003a620). The text is the usual 8-4-4-4-12 hexadecimal: its first group
 //// is the structure's 32-bit integer, so it is the first four bytes reversed.
 
+import genesis_prime/data/ascii
 import gleam/bit_array
 import gleam/int
 import gleam/list
@@ -76,7 +77,7 @@ fn hexadecimal(digits: String, refused: GuidError) -> Result(Int, GuidError) {
 }
 
 fn is_digit_or_dash(grapheme: String) -> Bool {
-  string.contains("0123456789abcdefABCDEF-", grapheme)
+  ascii.is_hex_digit(grapheme) || grapheme == "-"
 }
 
 /// The text of a GUID in lower-case hexadecimal, 8-4-4-4-12.

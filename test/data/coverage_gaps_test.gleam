@@ -4,6 +4,7 @@
 //// empty list says "no gaps". The registry's entries are checked by what they must be (plain,
 //// not repeated, free of change-log words) and for one fixed entry of the quest module.
 
+import genesis_prime/data/ascii
 import genesis_prime/data/gap.{Entry}
 import gleam/list
 import gleam/string
@@ -187,9 +188,7 @@ pub fn the_gaps_list_says_settle_stands_in_for_the_quest_and_broker_route_test()
     as "it names the quest route the command stands in for"
   assert string.contains(entry.missing, "broker")
     as "it names the broker route the command stands in for"
-  assert list.all(string.to_graphemes(entry.missing), fn(letter) {
-    !list.contains(["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"], letter)
-  })
+  assert !list.any(string.to_graphemes(entry.missing), ascii.is_digit)
     as "the sentence holds no digit, so it names no issue number"
   assert !string.contains(string.lowercase(entry.missing), "issue")
     as "and no word that points at an issue"

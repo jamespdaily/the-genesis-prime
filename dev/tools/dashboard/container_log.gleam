@@ -42,6 +42,7 @@
 //// that also cut the head of the cursor's own second shows that second's lines
 //// the cut took as already shown.
 
+import genesis_prime/data/ascii
 import gleam/bit_array
 import gleam/bool
 import gleam/int
@@ -229,22 +230,15 @@ fn is_a_token(token: String) -> Bool {
     ] ->
       list.all(
         [y1, y2, y3, y4, m1, m2, d1, d2, h1, h2, n1, n2, s1, s2],
-        is_a_digit,
+        ascii.is_digit,
       )
       && case zone {
         ["Z"] -> True
         [sign, z1, z2, ":", z3, z4] ->
           { sign == "+" || sign == "-" }
-          && list.all([z1, z2, z3, z4], is_a_digit)
+          && list.all([z1, z2, z3, z4], ascii.is_digit)
         _ -> False
       }
-    _ -> False
-  }
-}
-
-fn is_a_digit(character: String) -> Bool {
-  case character {
-    "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" -> True
     _ -> False
   }
 }
@@ -373,20 +367,13 @@ pub fn container_id(
   case string.split(text, "\n") {
     [id, ""] ->
       case
-        string.length(id) == 64 && list.all(string.to_graphemes(id), is_hex)
+        string.length(id) == 64
+        && list.all(string.to_graphemes(id), ascii.is_lowercase_hex_digit)
       {
         True -> Ok(id)
         False -> Error(Unreadable("unreadable answer"))
       }
     _ -> Error(Unreadable("unreadable answer"))
-  }
-}
-
-fn is_hex(character: String) -> Bool {
-  is_a_digit(character)
-  || case character {
-    "a" | "b" | "c" | "d" | "e" | "f" -> True
-    _ -> False
   }
 }
 
