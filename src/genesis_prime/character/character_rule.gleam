@@ -125,6 +125,7 @@ import genesis_prime/character/item/currency
 import genesis_prime/character/item/equip_requirement
 import genesis_prime/character/item/inventory
 import genesis_prime/character/item/wearer
+import genesis_prime/character/loot_holder
 import genesis_prime/character/message as character_message
 import genesis_prime/character/path_gain
 import genesis_prime/character/path_window
@@ -330,6 +331,8 @@ pub type Out {
   )
   /// Start or cancel the item expiry timer, for the earliest moment a held item runs out.
   MovesItemExpiry(move: DeadlineTimer)
+  /// Start or cancel the loot holder's timer, for the earliest moment a drop's corpse runs out.
+  MovesLootHolder(move: DeadlineTimer)
   /// Start the deadline of the pull numbered `request`: when it passes the host sends
   /// `ReportLate(request)`.
   StartsReportDeadline(request: Int)
@@ -1772,8 +1775,21 @@ fn event_taken(
         )
       let before = state.quests
       let #(state, told) = counted_by(state:, rules:, now:, facts:, event:)
-      let state = loot_owed_by(state:, rules:, credit:)
-      let state = collect_owed_by(state:, rules:, log: before, event:)
+      let corpse =
+        loot_holder.Corpse(
+          unit_id: credit.unit_id,
+          place: credit.place,
+          deadline_ms: now.monotonic_ms + credit.corpse_for_ms,
+        )
+      let state = loot_owed_by(state:, rules:, credit:, corpse:)
+      let state =
+        collect_owed_by(
+          state:,
+          rules:,
+          log: before,
+          event:,
+          corpse: Some(corpse),
+        )
       let state =
         achievements_owed_by(state:, rules:, subjects: [
           achievement_earn.Creature(credit.creature_id.value),
@@ -1798,7 +1814,14 @@ fn event_taken(
       let before = state.quests
       let #(state, told) =
         counted_by(state:, rules:, now:, facts:, event: counted)
-      let state = collect_owed_by(state:, rules:, log: before, event: counted)
+      let state =
+        collect_owed_by(
+          state:,
+          rules:,
+          log: before,
+          event: counted,
+          corpse: None,
+        )
       let state =
         achievements_owed_by(
           state:,
@@ -2603,6 +2626,7 @@ fn loot_owed_by(
   state state: State,
   rules rules: Rules,
   credit credit: Credit,
+  corpse corpse: loot_holder.Corpse,
 ) -> State {
   case
     creature_drop.get(lists: rules.drops, creature_id: credit.creature_id.value)
@@ -2614,7 +2638,7 @@ fn loot_owed_by(
         loot_owed: list.append(
           state.loot_owed,
           list.repeat(
-            character.Rolled(drops:),
+            character.Rolled(drops:, corpse:),
             rules.numbers.loot_items_per_kill,
           ),
         ),
@@ -2631,19 +2655,21 @@ fn collect_owed_by(
   rules rules: Rules,
   log log: quest_log.QuestLog,
   event event: objective_event.Event,
+  corpse corpse: Option(loot_holder.Corpse),
 ) -> State {
   let owed =
     collect_source.owed(
       view: quest_log.view(log:),
       tables: rules.tables,
       items: state.items,
+      holding: state.loot_holder,
       event:,
     )
   State(
     ..state,
     loot_owed: list.append(
       state.loot_owed,
-      list.map(owed, fn(item2_id) { character.Given(item2_id:) }),
+      list.map(owed, fn(item2_id) { character.Given(item2_id:, corpse:) }),
     ),
   )
 }
@@ -2708,20 +2734,21 @@ fn loot_started(
 ) -> #(State, List(Out)) {
   case state.loot_owed {
     [] -> #(state, [])
-    [character.Rolled(drops:), ..rest] ->
+    [character.Rolled(drops:, corpse:), ..rest] ->
       draws_or(
         state: State(..state, loot_owed: rest),
         count: creature_drop.pick_bytes,
-        waiting: character.WaitingLoot(drops:, facts:),
+        waiting: character.WaitingLoot(drops:, corpse:, facts:),
         otherwise: fn(state) { #(state, []) },
       )
-    [character.Given(item2_id:), ..rest] -> {
+    [character.Given(item2_id:, ..), ..rest] -> {
       let state = State(..state, loot_owed: rest)
       case
         collect_source.short(
           view: quest_log.view(log: state.quests),
           tables: rules.tables,
           items: state.items,
+          holding: state.loot_holder,
           item: item2_id,
         )
       {
@@ -2741,6 +2768,7 @@ fn loot_drawn(
   rules rules: Rules,
   now now: Now,
   drops drops: DropList,
+  corpse _corpse: loot_holder.Corpse,
   facts facts: unit_facts.Facts,
   entropy entropy: BitArray,
 ) -> #(State, List(Out)) {
@@ -2751,6 +2779,7 @@ fn loot_drawn(
       view:,
       tables: rules.tables,
       items: state.items,
+      holding: state.loot_holder,
       item: Item2Id(item),
     )
     && quest_start_item.allows(
@@ -2865,8 +2894,10 @@ fn drawn(
         seq:,
         entropy:,
       )
-    Some(character.Rolling(waiting: character.WaitingLoot(drops:, facts:), ..)) ->
-      loot_drawn(state:, rules:, now:, drops:, facts:, entropy:)
+    Some(character.Rolling(
+      waiting: character.WaitingLoot(drops:, corpse:, facts:),
+      ..,
+    )) -> loot_drawn(state:, rules:, now:, drops:, corpse:, facts:, entropy:)
     Some(character.Rolling(
       waiting: character.WaitingPurchase(purchase:, facts:, seq:),
       ..,
@@ -5175,6 +5206,19 @@ fn timer_fired(
           )
         }
       }
+    character_message.LootHolderTimer -> {
+      let loot_holder.Held(holder:, frames:, moves:) =
+        loot_holder.due(holder: state.loot_holder, now_ms: now.monotonic_ms)
+      let #(state, written) =
+        writing(state: State(..state, loot_holder: holder), frames:)
+      #(
+        state,
+        list.append(
+          written,
+          list.map(moves, fn(move) { MovesLootHolder(move:) }),
+        ),
+      )
+    }
     character_message.QuestDeadlineTimer -> {
       let #(log, botched) =
         quest_log.expire(log: state.quests, now_ms: now.monotonic_ms)

@@ -14,3 +14,14 @@ pub const unit_id_limit = 1_048_576
 pub fn ghost_unit_id(unit_id unit_id: Int) -> Int {
   unit_id_limit + unit_id
 }
+
+/// The first unit id of the loot a kill drops, and how many there are: above every ghost's
+/// id (`ghost_unit_id` stays below `2 * unit_id_limit`) and below the ids the client makes for
+/// its own units (0xC0000000, `0x14047f0c0`), so a loot id is neither a unit of the map nor a
+/// ghost nor a unit the client made.
+pub const loot_id_first = 2_097_152
+
+/// The loot id of the `counter`th drop of a character's holder.
+pub fn loot_id(counter _counter: Int) -> Int {
+  panic as "stub: the loot ids are not built yet"
+}

@@ -40,6 +40,7 @@ import shared/creature/spawn_support
 import support/connection_rule_support as support
 import support/inbound_support
 import support/map_spawn_support as spawns
+import support/place_support
 import support/world_watch_support
 import tools/owned_test
 
@@ -227,6 +228,8 @@ pub fn a_relay_from_an_address_that_ended_is_not_admitted_by_the_map_test() -> N
         creature_id: Creature2Id(73_464),
         faction_id: Faction2Id(1),
         level: 1,
+        place: place_support.live_character_place(),
+        corpse_for_ms: 60_000,
       )),
     ),
     #("Attacks", map_message.Fight(told: Attacks(tell: a_strike(unit_id:)))),

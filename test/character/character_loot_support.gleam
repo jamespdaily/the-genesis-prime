@@ -8,6 +8,7 @@ import genesis_prime/character/character_ask
 import genesis_prime/character/character_rule.{
   type Out, Ask, Draw, Ends, Log, ToLink, ToUnit,
 }
+import genesis_prime/character/loot_holder.{type Corpse, Corpse}
 import genesis_prime/character/message as character_message
 import genesis_prime/data/message/achievement_update
 import genesis_prime/link/message as link_message
@@ -21,6 +22,7 @@ import shared/item/item_expiry_support
 import support/character_rule_driver_support as driver
 import support/character_tables
 import support/facts_support
+import support/place_support
 import unit/cast/cast_support
 
 /// The frames the outs write to the link or put before the unit's copy.
@@ -196,3 +198,13 @@ pub const xenobreeder_page = [
   #(50_882, 1),
   #(51_172, 1),
 ]
+
+/// The corpse of the creature a kill of these tests (`driver.a_kill_of`) leaves: its unit, the place
+/// its credit names and the end of its corpse's time on the tests' clock.
+pub fn a_corpse() -> Corpse {
+  Corpse(
+    unit_id: driver.killed_unit_id,
+    place: place_support.live_character_place(),
+    deadline_ms: driver.corpse_for_ms,
+  )
+}

@@ -182,6 +182,7 @@ import genesis_prime/character/chat/chat
 import genesis_prime/character/experience
 import genesis_prime/character/friendship/friendship
 import genesis_prime/character/item/currency.{type Currencies}
+import genesis_prime/character/loot_holder
 import genesis_prime/character/path_window
 import genesis_prime/character/quest/objective
 import genesis_prime/character/quest/quest_log.{type QuestLog}
@@ -1543,6 +1544,7 @@ pub fn joined(
               leaving: None,
               rolling: None,
               loot_owed: [],
+              loot_holder: loot_holder.empty(),
               achievements_owed: [],
               logged: set.new(),
             ),

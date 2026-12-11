@@ -13,7 +13,7 @@
 //// unit ─ Forwarded(seq, intent, facts) ─▶ character          (the client's intent, after the unit read the facts)
 //// unit ─ Spend(from, ref, item_guid, facts) ─▶ character ─ Ask(SpendItem | DeleteItem) ─▶ Copy(Items, answered: ref)
 //// unit ─ Learn(from, schematic) ─▶ character ─ Ask(LearnSchematic) ─ Added ─▶ 0x085F
-//// timer ─ Timer(SaveTimer | QuestResetTimer | QuestDeadlineTimer), Expiring(facts) ─▶ character
+//// timer ─ Timer(SaveTimer | QuestResetTimer | QuestDeadlineTimer | LootHolderTimer), Expiring(facts) ─▶ character
 //// character ─ ReportNow(request) ─▶ unit ─ Reported(from, request, report) ─▶ character
 //// unit ─ Camped(from, report) | MapEnded(from, report) | UnitEnded(from) ─▶ character
 //// unit ─ MapChange(from, place, health, told) ─▶ character ─ Leave ─▶ unit, Leave(unit) ─▶ map
@@ -265,6 +265,8 @@ pub type Timer {
   QuestResetTimer
   /// The earliest running quest's time limit.
   QuestDeadlineTimer
+  /// The earliest moment a drop's corpse in the loot holder runs out.
+  LootHolderTimer
 }
 
 /// What an end writes and logs, besides the save of the player's place: a log

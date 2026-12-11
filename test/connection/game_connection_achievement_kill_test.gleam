@@ -51,6 +51,7 @@ import platform/store/account_store_support
 import support/achievement_support.{type Listed}
 import support/connection_rule_support as support
 import support/game_connection_support as connection_support
+import support/place_support
 import tools/owned_test
 
 /// The Virtual Battle Beast, the creature of the achievement and of the drop.
@@ -75,6 +76,8 @@ fn the_kill() -> step.Event(
       creature_id: Creature2Id(beast),
       faction_id: Faction2Id(0),
       level: 1,
+      place: place_support.live_character_place(),
+      corpse_for_ms: 60_000,
     )),
   )
 }

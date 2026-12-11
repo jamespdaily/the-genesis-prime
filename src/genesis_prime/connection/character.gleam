@@ -644,6 +644,19 @@ fn carried_out(
           ),
         ]),
       )
+    [character_rule.MovesLootHolder(move:), ..rest] ->
+      carried_out(
+        session:,
+        original:,
+        now:,
+        outs: rest,
+        written: list.append(written, [
+          connection_state.deadline_timer_move(
+            connection_state.loot_holder_timer,
+            move,
+          ),
+        ]),
+      )
     [character_rule.StartsReportDeadline(request:), ..rest] ->
       carried_out(
         session:,

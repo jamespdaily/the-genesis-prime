@@ -23,6 +23,7 @@ import gleam/option.{type Option}
 import shared/creature/spawn_support
 import support/character_tables
 import support/game_connection_support as support
+import support/place_support
 
 /// The unit id of the creature the credits name.
 pub const creature_unit_id = 7
@@ -41,6 +42,8 @@ pub fn credited_by_rule(
       creature_id: Creature2Id(creature_id),
       faction_id: Faction2Id(0),
       level: creature_level,
+      place: place_support.live_character_place(),
+      corpse_for_ms: 60_000,
     ),
     tables: character_tables.shared(),
     numbers: spawn_support.numbers,
@@ -96,6 +99,8 @@ pub fn credited_of_faction(
         creature_id: Creature2Id(creature_id),
         faction_id: Faction2Id(faction_id),
         level:,
+        place: place_support.live_character_place(),
+        corpse_for_ms: 60_000,
       )),
     ),
   )

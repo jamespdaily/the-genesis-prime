@@ -1611,7 +1611,7 @@ fn struck(
         ]
         Some(..), None | None, _ -> []
       }
-      let credit = credit_for(state:, tell:, reaction:)
+      let credit = credit_for(state:, tell:, reaction:, now_ms:)
       let state =
         State(
           ..state,
@@ -1693,6 +1693,7 @@ fn credit_for(
   state state: State,
   tell tell: StrikeTell,
   reaction reaction: creature_life.Reaction,
+  now_ms now_ms: Int,
 ) -> List(Effect(ServiceEffect(Outgoing))) {
   case reaction.corpse_for_ms, strike_tell.player_sender(tell:) {
     Some(..), Ok(address) -> [
@@ -1704,6 +1705,8 @@ fn credit_for(
           creature_id: state.settings.spawn.creature_id,
           faction_id: Faction2Id(state.settings.spawn.faction_id),
           level: state.settings.spawn.level,
+          place: creature_fight.place_at(state: state.fight, now_ms:),
+          corpse_for_ms: 0,
         )),
       ),
     ]

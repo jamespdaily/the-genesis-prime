@@ -42,6 +42,7 @@ import gleam/set
 import support/character_intent_support
 import support/character_tables
 import support/facts_support
+import support/place_support
 import support/quest_support
 import unit/cast/cast_support
 
@@ -250,6 +251,13 @@ pub fn applied_each(
   })
 }
 
+/// How long the corpse of a creature these tests kill lies, the respawn time of a kind in
+/// milliseconds: the deadline of its drops on the tests' clock, which stands at 0.
+pub const corpse_for_ms = 60_000
+
+/// The unit id of the creature a kill of these tests names (`a_kill_told_with`).
+pub const killed_unit_id = 7
+
 /// A kill of the creature Creature2 `creature`, told by the unit `from`: the event the unit
 /// tells the character when a blow of the player killed it. The unit has no faction.
 pub fn a_kill_of(
@@ -279,10 +287,12 @@ pub fn a_kill_told_with(
     from:,
     facts:,
     event: character_message.Killed(credit: Credit(
-      unit_id: 7,
+      unit_id: killed_unit_id,
       creature_id: Creature2Id(creature),
       faction_id: Faction2Id(faction),
       level: 1,
+      place: place_support.live_character_place(),
+      corpse_for_ms:,
     )),
   )
 }

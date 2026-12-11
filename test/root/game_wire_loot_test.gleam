@@ -1,17 +1,14 @@
-//// A kill drops an item into the killer's bags on the whole server: a Medic of level 1 kills a
-//// planted Beast whose drop list holds one item, and the client is written the kill's 0x1AC and
-//// then the item's 0x111 with the loot reason. Expected values come from these places.
+//// A kill puts its drop in the killer's holder on the whole server: a Medic of level 1 kills a
+//// planted Beast whose drop list holds one item, and the client is written the kill's 0x1AC, the
+//// loot notify 0x07F2 of the drop and the pickup unit 0x0262 of type 18, and no item frame 0x111.
+//// Expected values come from these places.
 //// - `Item.CodeEnumItemUpdateReason` 15 is Loot (client-facts "item.update_reason"): the 0x111's
-////   reason, which makes the client print "You receive [item]" in the loot channel.
-//// - Item2 14838 (the stimpack) stacks to 50 and has no random stat entry
-////   (`vendor_purchase_test`), so a pick of a one-item list needs no entropy of the roll.
+////   reason, which the drop no longer sends: the item reaches the bags only by the take.
+//// - The loot notify names the corpse as its owner and the loot of the pickup unit
+////   (`opcode.0x7f2`, 0x1403daf90), and the pickup unit's id is the loot id (0x1403a64f0).
 //// - A list of one item picks that item whatever the connection's seed is
 ////   (`creature_drop_test`): the entropy is fixed by the list.
 //// - The kill and its 0x1AC are as in `game_wire_item_test`.
-//// - Quest 1857 holds one objective, 1961 (a kill of one creature in the client's rows), which
-////   is made here a type 4 objective that names the stimpack, count 1: the client counts nothing
-////   for type 4 and the server sets it to the number held (`objective.settle`), so the drop's
-////   item counts as one 0x361 and the quest is Achieved (0x35C state 2).
 //// Every wait is for bytes the server writes, with a deadline a passing test never reaches.
 
 import bots/bot_frames
@@ -19,15 +16,13 @@ import bots/fight_bot
 import bots/game_client
 import bots/item_bot
 import genesis_prime/connection/state as connection_state
-import genesis_prime/data/message/quest_objective_progress.{
-  QuestObjectiveProgress,
-}
+import genesis_prime/data/message/loot_notify
+import genesis_prime/data/message/unit_create_pinata
 import genesis_prime/root/server
 import genesis_prime/shared/creature/creature_drop.{Row}
 import gleam/list
 import gleam/option.{Some}
-import gleam/set
-import pog
+import gleam/result
 import shared/creature/spawn_support
 import support/character_tables
 import support/driven_time
@@ -37,22 +32,14 @@ import support/game_wire_support.{
   without_paralytic_surges_recharge,
 }
 import support/login_support
-import support/planted_table
 import tools/owned_test
 
 const stimpack = 14_838
 
-const loot_reason = 15
-
-pub fn a_kill_drops_an_item_into_the_bags_through_the_whole_server_test() -> Nil {
+pub fn a_kill_sends_loot_notify_and_pickup_units_and_leaves_the_bags_alone_through_the_whole_server_test() -> Nil {
   use <- owned_test.run(120_000)
   use tables <- fixture_tables.changes(edits: [
     without_paralytic_surges_recharge,
-    #("QuestObjective", 1961, [
-      #("type", planted_table.Integer(4)),
-      #("data", planted_table.Integer(stimpack)),
-      #("count", planted_table.Integer(1)),
-    ]),
   ])
   let assert Ok(lists) =
     creature_drop.select(
@@ -80,7 +67,6 @@ pub fn a_kill_drops_an_item_into_the_bags_through_the_whole_server_test() -> Nil
             ..settings.game.settings,
             tables:,
             drops: lists,
-            held_objectives: set.from_list([1961]),
           ),
         ),
         world: server.World(
@@ -106,14 +92,6 @@ pub fn a_kill_drops_an_item_into_the_bags_through_the_whole_server_test() -> Nil
       class_id: 4,
       level: 1,
     )
-  let pool = pog.named_connection(started.settings.pool.pool_name)
-  let assert Ok(_) =
-    pog.query(
-      "insert into character_quest (character_id, quest_id, state, completed_at, placeholder_objective_id, tracked, done_mask, progress, quest_ms_left, objective_ms_left, kill_mask) values ($1, 1857, 1, null, 0, true, 0, '{0}', 0, '{0}', '{0,0,0,0,0,0}')",
-    )
-    |> pog.parameter(pog.int(character))
-    |> pog.execute(pool)
-    as "quest 1857 is accepted, its objective at 0 of 1"
   send_play(game:, character_id: character)
   let #(entry, have) =
     game_client.read_until(game:, have: <<>>, found: fn(frames) {
@@ -147,44 +125,32 @@ pub fn a_kill_drops_an_item_into_the_bags_through_the_whole_server_test() -> Nil
     game_client.read_until(game:, have:, found: fn(frames) {
       let ids =
         list.map(list.append(fight, frames), fn(frame) { frame.message_id })
-      list.contains(ids, 0x0111) && list.contains(ids, 0x035C)
+      list.contains(ids, loot_notify.message_id)
+      && list.contains(ids, unit_create_pinata.message_id)
     })
   let frames = list.append(fight, more)
-  let ids = list.map(frames, fn(frame) { frame.message_id })
-  let assert Ok(experience_at) = index_of(ids, 0x01AC)
-    as "the kill sends its 0x1AC"
-  let assert Ok(item_at) = index_of(ids, 0x0111) as "the kill drops an item"
-  assert experience_at < item_at as "the experience comes before the item"
-  let assert [dropped] = item_bot.answer_in(frames:).added
-    as "one item is added"
-  assert #(dropped.item.item_id, dropped.item.stack_count, dropped.reason)
-    == #(stimpack, 1, loot_reason)
-    as "the list's one item, one of it, with the loot reason 15"
-  assert dropped.item.location == 1
-    as "the drop is in the bags (location 1), a stand-in until the loot window"
-  // The collect objective that names the item counts it: one 0x361 at 1 of 1 and the quest's
-  // state 2 (Achieved), once the item is held.
-  let counted =
-    bot_frames.decoded(
-      frames,
-      quest_objective_progress.message_id,
-      quest_objective_progress.decode,
-    )
-  assert counted
-    == [
-      QuestObjectiveProgress(quest_id: 1857, objective_index: 0, progress: 1),
-    ]
-    as "opcode.0x361: the held stimpack counts for the type 4 objective"
+  let notifies =
+    bot_frames.decoded(frames, loot_notify.message_id, loot_notify.decode)
+  let assert [notify] = notifies as "one loot notify for the one drop"
+  assert notify.owner_unit_id == beast.unit_id
+    as "opcode.0x7f2: the loot is of the corpse, the unit the kill left"
+  let assert [item] = notify.items as "one item"
+  assert #(item.item_id, item.can_loot, item.explosion) == #(stimpack, 1, 0)
+    as "the list's one item, lootable, with no explosion (0x1403a64f0)"
+  let pickups =
+    list.filter_map(frames, fn(frame) {
+      case frame.message_id == unit_create_pinata.message_id {
+        True ->
+          unit_create_pinata.decode(frame.body) |> result.replace_error(Nil)
+        False -> Error(Nil)
+      }
+    })
+  let assert [pickup] = pickups
+    as "one 0x262 of type 18: the other 0x262s are of other types, which the pinata's reader refuses"
+  assert pickup.unit_id == item.loot_id && pickup.item_id == stimpack
+    as "the pickup unit's id is the loot id (0x1403a64f0), and it stands for the item"
+  assert item_bot.answer_in(frames:).added == []
+    as "the kill adds no item to the bags: no 0x111, reason 15 or other"
   game_client.close(game:)
   login_support.stop(started)
-}
-
-fn index_of(list list: List(Int), item item: Int) -> Result(Int, Nil) {
-  list.index_map(list, fn(value, index) { #(value, index) })
-  |> list.find_map(fn(pair) {
-    case pair.0 == item {
-      True -> Ok(pair.1)
-      False -> Error(Nil)
-    }
-  })
 }
