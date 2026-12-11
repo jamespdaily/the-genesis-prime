@@ -177,3 +177,26 @@ pub fn the_line_for_a_creature_names_its_unit_and_its_creature2_id_test() -> Nil
     == "creature unit 449 is no creature"
     as "id 0 reads as no creature, since the client builds a unit with none"
 }
+
+pub fn the_book_names_the_lowest_unit_it_holds_as_a_creature_and_none_after_its_removal_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let book =
+    list.fold(
+      [#(9, 36_167), #(4, 36_167), #(6, 71_172)],
+      creature_book.new(),
+      fn(book, unit) {
+        let #(book, _) =
+          creature_book.shown(book:, unit_id: unit.0, creature_id: unit.1)
+        book
+      },
+    )
+  assert creature_book.unit_of(book:, creature_id: 36_167) == Ok(4)
+    as "two units of one creature: the lowest unit id, whatever the dictionary's order"
+  assert creature_book.unit_of(book:, creature_id: 71_172) == Ok(6)
+    as "one unit of the creature"
+  assert creature_book.unit_of(book:, creature_id: 41_107) == Error(Nil)
+    as "a creature never shown has no unit"
+  let book = creature_book.gone(book:, unit_id: 4)
+  assert creature_book.unit_of(book:, creature_id: 36_167) == Ok(9)
+    as "after the lowest unit is removed, the other one"
+}

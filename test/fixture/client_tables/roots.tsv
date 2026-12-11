@@ -2552,6 +2552,13 @@ Quest2	5044	the quest Prerequisite 6692 of quest 5041 asks completed (type 6)	ga
 Creature2	19938	Crafting Trainer Thorpe, a tradeskill trainer of faction 171 (Friendly to an Exile, Hostile to a Dominion player) whose trainer column is -1	interaction_trainer_test, tradeskill_trainer_gate_test, tradeskill_trainer_whole_server_test
 Creature2	36167	Adjutant Trixion, a tradeskill trainer of faction 170 whose trainer column is -1	interaction_trainer_test
 Creature2	36465	Adjutant Posca, a tradeskill trainer of faction 170 (Hostile to an Exile) whose trainer column is -1	tradeskill_trainer_whole_server_test
+Creature2	36168	Crafting Trainer Posca, one of the eight spawned tradeskill trainers of the sitting list, of faction 170 with trainer column -1	trainer_checks_test
+Creature2	36447	Adjutant Trixion, one of the eight spawned tradeskill trainers of the sitting list, of faction 170 with trainer column -1	trainer_checks_test
+Creature2	71171	Crafting Trainer Cryax, one of the eight spawned tradeskill trainers of the sitting list, of faction 170 with trainer column -1	trainer_checks_test
+Creature2	41107	Adjutant, one of the eight spawned tradeskill trainers of the sitting list, of faction 170 with trainer column -1	trainer_checks_test
+Creature2	71172	Crafting Trainer Molli, one of the eight spawned tradeskill trainers of the sitting list, of faction 171 with trainer column -1	trainer_checks_test
+Creature2	36457	Adjutant, one of the eight spawned tradeskill trainers of the sitting list, of faction 170 with trainer column -1	trainer_checks_test
+Creature2	41115	Adjutant Posca, one of the eight spawned tradeskill trainers of the sitting list, of faction 170 with trainer column -1	trainer_checks_test
 Creature2	31898	Archie the Architect, the one trainer whose column is a tradeskill id (17) and not -1	interaction_trainer_test, tradeskill_trainer_test
 Achievement	342	A counter achievement (type 12, value 1) whose entry holds a count in word A	world_entry_achievement_list_test
 Achievement	1059	A checklist achievement (type 6) whose entry holds checklist bits in words A and B	world_entry_achievement_list_test, game_connection_achievement_relog_test

@@ -11,7 +11,6 @@ import genesis_prime/data/message/buyback_entry.{type BuybackEntry}
 import genesis_prime/data/message/buyback_removed
 import genesis_prime/data/message/currency_changed.{type CurrencyChanged}
 import genesis_prime/data/message/held_item.{type HeldItem}
-import genesis_prime/data/message/interaction_request.{InteractionRequest}
 import genesis_prime/data/message/item_action_failed.{type ItemActionFailed}
 import genesis_prime/data/message/item_added
 import genesis_prime/data/message/item_count_changed.{type ItemCountChanged}
@@ -124,14 +123,7 @@ pub fn open_vendor(
   have have: BitArray,
   unit_id unit_id: Int,
 ) -> #(VendorItems, BitArray) {
-  let assert Ok(body) =
-    interaction_request.encode(InteractionRequest(unit_id:, kind: 0x31))
-    as "0x7EA encodes"
-  game_client.send_world(
-    game:,
-    message_id: interaction_request.message_id,
-    body:,
-  )
+  game_client.click(game:, unit_id:, kind: 0x31)
   let #(frames, have) =
     game_client.read_until(game:, have:, found: fn(frames) {
       list.any(frames, fn(frame) { frame.message_id == vendor_items.message_id })
@@ -189,6 +181,14 @@ pub fn buy_back(
   acted(game:, have:, message_id: vendor_buyback.message_id, body:)
 }
 
+/// The body of the move of the item at one place to another: a move, an equip, an unequip, a
+/// merge or a swap, as the destination decides.
+pub fn move_body(from from: ItemPlace, to to: ItemPlace) -> BitArray {
+  let assert Ok(body) = item_move.encode(ItemMove(from:, to:))
+    as "0x182 encodes"
+  body
+}
+
 /// Moves the item at one place to another: a move, an equip, an unequip, a merge or a
 /// swap, as the destination decides.
 pub fn move(
@@ -197,9 +197,12 @@ pub fn move(
   from from: ItemPlace,
   to to: ItemPlace,
 ) -> #(Answer, BitArray) {
-  let assert Ok(body) = item_move.encode(ItemMove(from:, to:))
-    as "0x182 encodes"
-  acted(game:, have:, message_id: item_move.message_id, body:)
+  acted(
+    game:,
+    have:,
+    message_id: item_move.message_id,
+    body: move_body(from:, to:),
+  )
 }
 
 /// Splits `count` off the stack of the item guid into the place.

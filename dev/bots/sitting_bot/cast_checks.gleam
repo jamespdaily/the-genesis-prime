@@ -58,6 +58,11 @@ pub type Check {
   GrimvaultGuardDamage
 }
 
+/// How long a check waits for the server's answer to a message the bot sent, in milliseconds.
+/// The client gives no time, so this tooling picks one: a marked guess shared by the trainer,
+/// check 14 and the equip checks.
+pub const reply_window_ms = 5000
+
 /// What a check says: a case it judges passed or failed, or it saw no case.
 pub type Verdict {
   Pass

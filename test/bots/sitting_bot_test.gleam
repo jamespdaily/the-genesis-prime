@@ -10,32 +10,41 @@
 //// - The tool's contract, its module doc: `--near` names the character.
 //// - A character with no saved place is world 0 (tools/add_character).
 
-import bots/game_client
+import bots/game_client.{type Game}
 import bots/login_client.{Ports}
 import bots/sitting_bot
 import bots/sitting_bot/ability
 import bots/sitting_bot/cast_checks
 import bots/sitting_bot/creature_book
 import bots/sitting_bot/creature_watch
+import bots/sitting_bot/equip_checks
 import bots/sitting_bot/seat_rule.{type Place, Place}
 import bots/socket_read
 import genesis_prime/character/chat/dev_command
 import genesis_prime/character/experience
+import genesis_prime/character/tradeskill/tradeskill_book
 import genesis_prime/data/language_file
 import genesis_prime/data/message/chat_channel_joined.{ChatChannelJoined}
 import genesis_prime/data/message/combat_result
 import genesis_prime/data/message/damage_type
 import genesis_prime/data/message/float32
+import genesis_prime/data/message/item_move
+import genesis_prime/data/message/item_moved
+import genesis_prime/data/message/item_place.{ItemPlace}
+import genesis_prime/data/message/item_visual.{ItemVisual}
 import genesis_prime/data/message/movement_command
 import genesis_prime/data/message/movement_rotation.{MovementRotation}
 import genesis_prime/data/message/movement_state_flags
 import genesis_prime/data/message/movement_velocity
 import genesis_prime/data/message/relayed_movement
+import genesis_prime/data/message/shared_item.{type SharedItem}
+import genesis_prime/data/message/tradeskill_learn
 import genesis_prime/data/message/unit_create_ghost
 import genesis_prime/data/message/unit_create_player
 import genesis_prime/data/message/unit_destroyed
 import genesis_prime/data/message/unit_movement
 import genesis_prime/data/message/unit_position_command.{UnitPositionCommand}
+import genesis_prime/data/message/unit_property.{UnitProperty}
 import genesis_prime/data/message/unit_tag.{UnitTag}
 import genesis_prime/data/message/unit_target.{UnitTarget}
 import genesis_prime/data/message/unit_threat.{UnitThreat}
@@ -57,6 +66,7 @@ import gleam/int
 import gleam/list
 import gleam/option
 import gleam/result
+import gleam/set
 import gleam/string
 import load/load_player
 import pog
@@ -71,10 +81,13 @@ import support/game_wire_support.{
   world_with_spawns,
 }
 import support/language_file_support
+import support/loadout_support
 import support/login_support
 import support/message_support
 import support/place_support
+import support/sitting_trainer_support
 import support/sitting_walk_support
+import support/trainer_support
 import support/tutorial_bot_support
 import support/unit_support
 import tools/add_account
@@ -822,6 +835,8 @@ pub fn a_sitting_bot_and_a_player_see_each_other_appear_hear_each_others_say_lin
               every_ms: 600,
             )),
             press: option.None,
+            trainer: option.None,
+            equip: option.None,
           ),
           // Past the test's deadline: only the stop can end the bot inside it.
           names: fixture_names(),
@@ -919,6 +934,8 @@ pub fn a_sitting_bot_that_follows_replays_the_named_players_moves_test() -> Nil 
               every_ms: 600_000,
             )),
             press: option.None,
+            trainer: option.None,
+            equip: option.None,
           ),
           names: fixture_names(),
           routes: no_routes(),
@@ -1661,6 +1678,8 @@ pub fn the_near_arguments_the_soak_script_passes_parse_as_before_test() -> Nil {
       stage: sitting_bot.PrepareOnly,
       faction: option.None,
       level: option.None,
+      trainer: False,
+      equip: False,
       ports: soak_ports,
     ))
     as "the soak's prepare run"
@@ -1677,6 +1696,8 @@ pub fn the_near_arguments_the_soak_script_passes_parse_as_before_test() -> Nil {
       stage: sitting_bot.SitPrepared,
       faction: option.None,
       level: option.None,
+      trainer: False,
+      equip: False,
       ports: soak_ports,
     ))
     as "the soak's prepared run"
@@ -1690,6 +1711,8 @@ pub fn the_near_arguments_the_soak_script_passes_parse_as_before_test() -> Nil {
       stage: sitting_bot.PrepareAndSit,
       faction: option.None,
       level: option.None,
+      trainer: False,
+      equip: False,
       ports: Ports(sts_port: 6600, auth_port: 23_115, game_port: 24_000),
     ))
     as "a bot beside a character follows 2 s behind when no walk is given"
@@ -1883,6 +1906,40 @@ pub fn faction_and_level_arguments_are_read_or_refused_test() -> Nil {
   })
 }
 
+pub fn the_trainer_flag_is_for_the_full_run_and_nothing_else_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The flag asks for the trainer check in a run that sits: it takes the walk, the faction and
+  // the level, and the preparation, the prepared run and the press, which seat or equip the
+  // bot by another way, are refused with it. The sentences and the combinations are this
+  // tool's own choice.
+  let trainer_of = fn(arguments) {
+    sitting_bot.parse_arguments(arguments)
+    |> result.map(fn(options) { options.trainer })
+  }
+  let place = "--place 1387,1100,1.5,2.5,3.5" |> string.split(" ")
+  let near = ["--near", "Zed Qu"]
+  assert trainer_of(
+      list.append(place, ["--faction", "166", "--level", "10", "--trainer"]),
+    )
+    == Ok(True)
+    as "a bot at a place takes the faction, the level and the flag"
+  assert trainer_of(list.append(near, ["--trainer"])) == Ok(True)
+    as "a bot beside a character takes the flag"
+  assert trainer_of(near) == Ok(False) as "the flag is off unless given"
+  list.each(
+    [
+      ["--prepare"],
+      ["--prepared"],
+      ["--press", "Blast", "--at", "Zed Qu"],
+    ],
+    fn(other) {
+      assert trainer_of(list.flatten([near, ["--trainer"], other]))
+        == Error(sitting_bot.TrainerIsForTheFullRun)
+        as "the flag is refused with a run that is not the full one"
+    },
+  )
+}
+
 pub fn a_place_schedule_has_no_whisper_and_stand_has_no_move_test() -> Nil {
   use <- owned_test.run(10_000)
   // The whisper is to the character the bot sits beside; a place names none. The
@@ -1911,6 +1968,8 @@ pub fn a_place_schedule_has_no_whisper_and_stand_has_no_move_test() -> Nil {
         chat_every_ms: 10_000,
         whisper:,
         press: option.None,
+        trainer: option.None,
+        equip: option.None,
       ),
       "beside a character: the whisper goes to that character every 30 s",
     ),
@@ -1924,6 +1983,8 @@ pub fn a_place_schedule_has_no_whisper_and_stand_has_no_move_test() -> Nil {
         chat_every_ms: 10_000,
         whisper:,
         press: option.None,
+        trainer: option.None,
+        equip: option.None,
       ),
       "beside a character, circling: the same whisper",
     ),
@@ -1934,6 +1995,8 @@ pub fn a_place_schedule_has_no_whisper_and_stand_has_no_move_test() -> Nil {
         chat_every_ms: 10_000,
         whisper: option.None,
         press: option.None,
+        trainer: option.None,
+        equip: option.None,
       ),
       "at a place, standing: chat lines and no whisper and no move",
     ),
@@ -1944,6 +2007,8 @@ pub fn a_place_schedule_has_no_whisper_and_stand_has_no_move_test() -> Nil {
         chat_every_ms: 10_000,
         whisper: option.None,
         press: option.None,
+        trainer: option.None,
+        equip: option.None,
       ),
       "at a place, circling: a move every 125 ms and no whisper",
     ),
@@ -2105,6 +2170,8 @@ pub fn a_creature_the_server_shows_the_bot_reaches_the_book_and_the_log_test() -
               every_ms: 600,
             )),
             press: option.None,
+            trainer: option.None,
+            equip: option.None,
           ),
           // Past the test's deadline: only the stop can end the bot inside it.
           names: fixture_names(),
@@ -2236,12 +2303,41 @@ fn seated_at(
   started_ms started_ms: Int,
   routes routes: creature_watch.Routes,
 ) -> sitting_bot.Sitting {
+  seated_on(
+    game: tutorial_bot_support.peer_game(limit: socket_read.Open),
+    walk:,
+    faction_id:,
+    started_ms:,
+    routes:,
+    level: 1,
+    trainer: option.None,
+    equip: option.None,
+    items: [],
+    report: fn(_event) { Nil },
+  )
+}
+
+/// The bot as `seated_at` gives it, on this connection, with this trainer duty, telling
+/// each event it reports to `report`.
+fn seated_on(
+  game game: Game,
+  walk walk: sitting_bot.Walk,
+  faction_id faction_id: Int,
+  started_ms started_ms: Int,
+  routes routes: creature_watch.Routes,
+  level level: Int,
+  trainer trainer: option.Option(sitting_bot.TrainerDuty),
+  equip equip: option.Option(Int),
+  items items: List(SharedItem),
+  report report: fn(sitting_bot.Event) -> Nil,
+) -> sitting_bot.Sitting {
   let place = Place(world_id: 3460, world_zone_id: 6009, x: 1.0, y: 2.0, z: 3.0)
   let burst = [
     unit_support.character_created_frame(
       character: store.Character(
         ..character_support.character(number: checked_bot_unit_id),
         faction_id:,
+        level:,
       ),
       unit_id: checked_bot_unit_id,
       place: frame_place(),
@@ -2257,9 +2353,10 @@ fn seated_at(
         unread_6: 0,
       )),
     ),
+    ..list.map(items, fn(item) { loadout_support.added(item:) })
   ]
   sitting_bot.sitting_in(
-    game: tutorial_bot_support.peer_game(limit: socket_read.Open),
+    game:,
     have: <<>>,
     burst:,
     seat: sitting_bot.Seat(
@@ -2273,12 +2370,16 @@ fn seated_at(
       place:,
     ),
     where: sitting_bot.At(place:),
-    schedule: sitting_bot.client_schedule(walk:, where: sitting_bot.At(place:)),
+    schedule: sitting_bot.Schedule(
+      ..sitting_bot.client_schedule(walk:, where: sitting_bot.At(place:)),
+      trainer:,
+      equip:,
+    ),
     names: names_from(texts: [#(plasma_shot_text_id, "Plasma Shot")]),
     routes:,
     started_ms:,
     for_ms: 60_000,
-    report: fn(_event) { Nil },
+    report:,
   )
 }
 
@@ -3220,6 +3321,8 @@ fn a_place_run(
             chat_every_ms: 100,
             whisper: option.None,
             press: option.None,
+            trainer: option.None,
+            equip: option.None,
           ),
           // Past the test's deadline: only the stop can end the bot inside it.
           names: fixture_names(),
@@ -3325,4 +3428,547 @@ pub fn a_standing_bot_sends_no_movement_and_a_circling_bot_does_the_same_run_tes
     as "a standing bot sends no movement, so the player sees none of its unit"
   game_client.close(game: zed)
   login_support.stop(started)
+}
+
+// ---- what the bot's trainer duty sends and records ----
+
+/// The creature unit the trainer is in the frames below: Adjutant Trixion, Creature2 36167
+/// (faction 170, trainer column -1 in the fixture), whom a Dominion player may click.
+const trainer_unit_id = 0x2002
+
+/// The bot seated as a Dominion player of this level on a scripted peer, with the trainer duty
+/// over the fixture's rows, telling each event to `events`. The level is the one in the bot's own
+/// 0x0262 of the entry, where the server tells it (0x0938 comes only on a rise).
+fn seated_to_train(
+  peer peer: tutorial_bot_support.Peer,
+  level level: Int,
+  events events: process.Subject(sitting_bot.Event),
+) -> sitting_bot.Sitting {
+  seated_on(
+    game: peer.game,
+    walk: sitting_bot.Stand,
+    faction_id: faction_level.dominion_faction,
+    started_ms: 0,
+    routes: no_routes(),
+    level:,
+    trainer: option.Some(sitting_bot.TrainerDuty(
+      rows: sitting_trainer_support.rows(),
+      every_ms: 1000,
+    )),
+    equip: option.None,
+    items: [],
+    report: process.send(events, _),
+  )
+}
+
+/// The line of the trainer check in the sitting's report.
+fn trainer_line(sitting sitting: sitting_bot.Sitting) -> String {
+  let assert Ok(line) =
+    sitting_bot.checks_report(sitting:, now_ms: long_after_ms)
+    |> list.find(string.starts_with(_, "trainer click:"))
+    as "the report has the trainer check's line"
+  line
+}
+
+pub fn a_bot_below_level_10_sends_no_click_and_says_not_seen_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The server refuses a trainer window below level 10 (`interaction`'s level gate), and tells
+  // a bot its level at entry in its own 0x0262, with no 0x0938 (that comes on a rise): a bot
+  // seated at level 9 sends nothing and the check says so; one seated at level 10 clicks.
+  let trixion_shown = [
+    tutorial_bot_support.created_creature(
+      unit_id: trainer_unit_id,
+      creature_id: trainer_support.trixion,
+    ),
+  ]
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  let events = process.new_subject()
+  let sitting =
+    list.fold(
+      trixion_shown,
+      seated_to_train(peer:, events:, level: 9),
+      sitting_bot.read,
+    )
+  let sitting = sitting_bot.trainer_step(sitting:)
+  assert tutorial_bot_support.take_sent(peer:) == []
+    as "a bot of level 9 sends no click"
+  let line = trainer_line(sitting:)
+  assert string.starts_with(line, "trainer click: NOT SEEN.")
+    as "no click is not a pass"
+  assert string.contains(line, "level 9")
+    as "the line says the level that held the click back"
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  let sitting =
+    list.fold(
+      trixion_shown,
+      seated_to_train(peer:, events:, level: 10),
+      sitting_bot.read,
+    )
+  let _sitting = sitting_bot.trainer_step(sitting:)
+  let assert [Frame(message_id: 0x07EA, ..)] =
+    tutorial_bot_support.take_sent(peer:)
+    as "a bot seated at level 10 sends the click on the trainer, told its level by no 0x0938"
+  Nil
+}
+
+pub fn a_bot_told_it_holds_a_hobby_and_one_trade_still_learns_a_second_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The server counts only the tradeskills a trainer teaches (`tradeskill_book.learn`), so a
+  // bot told (0x0856) it holds Cooking (a hobby, Tradeskill 2) and one trade is still taught a
+  // second: it clicks, then learns the first the trainer lists that it lacks.
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  let events = process.new_subject()
+  let sitting = seated_to_train(peer:, events:, level: 10)
+  let assert [held, second, ..] =
+    sitting_trainer_support.listed_by_every_trainer()
+    as "the fixture's trainer lists at least two tradeskills"
+  let book = [
+    store.HeldTradeskill(tradeskill_id: 2, experience: 0, active: True),
+    store.HeldTradeskill(tradeskill_id: held, experience: 0, active: True),
+  ]
+  let sitting =
+    list.fold(
+      list.flatten([
+        [
+          tutorial_bot_support.created_creature(
+            unit_id: trainer_unit_id,
+            creature_id: trainer_support.trixion,
+          ),
+        ],
+        tradeskill_book.login_list(
+          book:,
+          learned: set.new(),
+          tables: fixture_tables.shared(),
+        ),
+      ]),
+      sitting,
+      sitting_bot.read,
+    )
+  let sitting = sitting_bot.trainer_step(sitting:)
+  let sitting = sitting_bot.trainer_step(sitting:)
+  let assert [Frame(message_id: 0x07EA, ..), Frame(message_id: 0x0857, body:)] =
+    tutorial_bot_support.take_sent(peer:)
+    as "a bot holding a hobby and one trade sends the click, then the learn"
+  let assert Ok(learn) = tradeskill_learn.decode(body)
+    as "the bot's learn is one the client's reader reads"
+  assert learn.learn_id == second
+    as "it learns the first listed tradeskill it lacks"
+  assert !string.contains(trainer_line(sitting:), "NOT SEEN")
+    as "the check judges a case"
+}
+
+pub fn a_bot_told_it_holds_two_trades_learns_by_a_swap_test() -> Nil {
+  use <- owned_test.run(5000)
+  // At the most the server takes a learn only with a trade to drop
+  // (`tradeskill_book.learn`, `replaced_id` an active taught entry), as the trainer window
+  // sends it: a bot told (0x0856) it holds two trades learns a third and names one it holds.
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  let events = process.new_subject()
+  let sitting = seated_to_train(peer:, events:, level: 10)
+  let assert [first, second, third, ..] =
+    sitting_trainer_support.listed_by_every_trainer()
+    as "the fixture's trainer lists at least three tradeskills"
+  let book = [
+    store.HeldTradeskill(tradeskill_id: first, experience: 0, active: True),
+    store.HeldTradeskill(tradeskill_id: second, experience: 0, active: True),
+  ]
+  let sitting =
+    list.fold(
+      [
+        tutorial_bot_support.created_creature(
+          unit_id: trainer_unit_id,
+          creature_id: trainer_support.trixion,
+        ),
+        ..tradeskill_book.login_list(
+          book:,
+          learned: set.new(),
+          tables: fixture_tables.shared(),
+        )
+      ],
+      sitting,
+      sitting_bot.read,
+    )
+  let sitting = sitting_bot.trainer_step(sitting:)
+  let sitting = sitting_bot.trainer_step(sitting:)
+  let assert [Frame(message_id: 0x07EA, ..), Frame(message_id: 0x0857, body:)] =
+    tutorial_bot_support.take_sent(peer:)
+    as "a bot at the most sends the click, then the learn"
+  let assert Ok(learn) = tradeskill_learn.decode(body)
+  assert learn.learn_id == third
+    as "it learns the first listed tradeskill it lacks"
+  assert learn.replaced_id == first
+    as "and names a trade it holds, which the server takes at the most"
+  assert !string.contains(trainer_line(sitting:), "NOT SEEN")
+    as "the check judges a case"
+  Nil
+}
+
+pub fn the_sitting_bot_records_a_learn_reply_once_not_per_frame_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The reply to a learn is one 0x0860 for the tradeskill the bot asked for. The server
+  // may send more 0x0860 (the same entry again, another tradeskill's): the bot books one
+  // answer, and none for a tradeskill it did not ask for.
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  let events = process.new_subject()
+  let sitting = seated_to_train(peer:, events:, level: 10)
+  let sitting =
+    list.fold(
+      [
+        tutorial_bot_support.created_creature(
+          unit_id: trainer_unit_id,
+          creature_id: trainer_support.trixion,
+        ),
+      ],
+      sitting,
+      sitting_bot.read,
+    )
+  let sitting = sitting_bot.trainer_step(sitting:)
+  let sitting = sitting_bot.trainer_step(sitting:)
+  let assert [Frame(message_id: 0x07EA, ..), Frame(message_id: 0x0857, ..)] =
+    tutorial_bot_support.take_sent(peer:)
+    as "the bot sent the click, then the learn"
+  let assert [asked, other, ..] =
+    sitting_trainer_support.listed_by_every_trainer()
+    as "the fixture's trainer lists at least two tradeskills"
+  let answer = fn(tradeskill_id: Int) {
+    tradeskill_book.frame(entry: store.HeldTradeskill(
+      tradeskill_id:,
+      experience: 0,
+      active: True,
+    ))
+  }
+  let sitting =
+    list.fold(
+      [answer(asked), answer(asked), answer(other)],
+      sitting,
+      sitting_bot.read,
+    )
+  let answered =
+    already_there.drained(
+      from: events,
+      because: "the bot reported each event while it read the frames, in this process",
+    )
+    |> list.filter(fn(event) {
+      case event {
+        sitting_bot.LearnAnswered(..) -> True
+        _ -> False
+      }
+    })
+  assert answered == [sitting_bot.LearnAnswered(tradeskill_id: asked)]
+    as "three 0x0860 are one answer, for the tradeskill the bot asked for"
+  assert string.starts_with(trainer_line(sitting:), "trainer click: PASS.")
+    as "the answer to the learn passes the check"
+}
+
+// ---- what the bot's equip duty sends and records ----
+
+/// The piece of a Novice set the check moves with this name; the item worn at each bag index
+/// has the guid 500 plus the index.
+fn worn_piece(name: String) -> equip_checks.Piece {
+  let assert Ok(piece) =
+    list.find(equip_checks.pieces, fn(piece) { piece.name == name })
+    as "the check moves a piece of this name"
+  piece
+}
+
+/// The items worn as the seven pieces, at location 0.
+fn worn_novice() -> List(SharedItem) {
+  list.map(equip_checks.pieces, fn(piece) {
+    loadout_support.item(
+      location: 0,
+      index: piece.bag_index,
+      id: 500 + piece.bag_index,
+    )
+  })
+}
+
+/// The bot seated as a player with these items, with the equip duty, telling each event to
+/// `events`.
+fn seated_to_equip(
+  peer peer: tutorial_bot_support.Peer,
+  items items: List(SharedItem),
+  events events: process.Subject(sitting_bot.Event),
+) -> sitting_bot.Sitting {
+  seated_on(
+    game: peer.game,
+    walk: sitting_bot.Stand,
+    faction_id: faction_level.dominion_faction,
+    started_ms: 0,
+    routes: no_routes(),
+    level: 1,
+    trainer: option.None,
+    equip: option.Some(1000),
+    items:,
+    report: process.send(events, _),
+  )
+}
+
+/// The 0x0569 for the item, placed at the location and index.
+fn moved_frame(
+  item_guid item_guid: Int,
+  location location: Int,
+  index index: Int,
+) -> Frame {
+  message_support.encoded_frame(
+    item_moved.message_id,
+    item_moved.encode(item_moved.ItemMoved(
+      item_guid:,
+      place: location * 256 + index,
+    )),
+  )
+}
+
+/// The display a worn Novice piece shows: any one that is not 0.
+const worn_display = 4321
+
+/// The 0x0933 that shows the bot's own unit with this slot at this display (0 empties it).
+fn look_frame(slot slot: Int, display display: Int) -> Frame {
+  frames.item_visuals_frame(unit_id: checked_bot_unit_id, item_visuals: [
+    ItemVisual(slot:, display_id: display, item_color_set_id: 0, dye: 0),
+  ])
+}
+
+/// The 0x093A for the bot's own unit that names this property.
+fn stats_frame(property_id property_id: Int) -> Frame {
+  frames.properties_changed_frame(unit_id: checked_bot_unit_id, properties: [
+    UnitProperty(property_id:, base: 0, value: 0),
+  ])
+}
+
+/// The frames the server sends for a move of the piece: 0x0569, then the look and the stats,
+/// or the stats and then the look when `look_first` is false.
+fn answers_to_a_move(
+  piece piece: equip_checks.Piece,
+  location location: Int,
+  index index: Int,
+  look_first look_first: Bool,
+) -> List(Frame) {
+  let assert [property_id, ..] = piece.property_ids
+  let moved = moved_frame(item_guid: 500 + piece.bag_index, location:, index:)
+  let display = case location == equip_checks.bag_location {
+    True -> 0
+    False -> worn_display
+  }
+  let look = look_frame(slot: piece.item_slot_id, display:)
+  let stats = stats_frame(property_id:)
+  case look_first {
+    True -> [moved, look, stats]
+    False -> [moved, stats, look]
+  }
+}
+
+/// The lines of the report that are of the equip check.
+fn equip_lines(sitting sitting: sitting_bot.Sitting) -> List(String) {
+  sitting_bot.checks_report(sitting:, now_ms: long_after_ms)
+  |> list.filter(string.starts_with(_, "equip "))
+}
+
+/// The move a frame the bot sent is.
+fn move_of(frame frame: Frame) -> item_move.ItemMove {
+  let assert Frame(message_id: 0x0182, body:) = frame as "the bot sent a 0x0182"
+  let assert Ok(move) = item_move.decode(body)
+    as "the bot's move is one the client's reader reads"
+  move
+}
+
+pub fn the_bot_sends_each_move_then_reads_its_answer_before_the_next_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The client sends one move at a time and refuses another for 10 s, so the bot sends the
+  // move off, waits for its answer, and only then sends the move back.
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  let events = process.new_subject()
+  let sitting = seated_to_equip(peer:, items: worn_novice(), events:)
+  let sitting = sitting_bot.equip_step(sitting:)
+  let assert [off] = tutorial_bot_support.take_sent(peer:)
+    as "the first step sends one move"
+  assert move_of(off)
+    == item_move.ItemMove(
+      from: ItemPlace(location: 0, bag_index: 0),
+      to: ItemPlace(location: 1, bag_index: 0),
+    )
+    as "the chest goes to the first empty bag slot"
+  let sitting = sitting_bot.equip_step(sitting:)
+  assert tutorial_bot_support.take_sent(peer:) == []
+    as "nothing goes while the move waits for its answer"
+  let chest = worn_piece("chest")
+  let sitting =
+    list.fold(
+      answers_to_a_move(piece: chest, location: 1, index: 0, look_first: True),
+      sitting,
+      sitting_bot.read,
+    )
+  let assert [back] = tutorial_bot_support.take_sent(peer:)
+    as "the last reply lets the move back go at once, not at the next tick"
+  let _sitting = sitting_bot.equip_step(sitting:)
+  assert tutorial_bot_support.take_sent(peer:) == []
+    as "the tick sends nothing more while the move back waits"
+  assert move_of(back)
+    == item_move.ItemMove(
+      from: ItemPlace(location: 1, bag_index: 0),
+      to: ItemPlace(location: 0, bag_index: 0),
+    )
+    as "the chest goes back to its own slot"
+}
+
+pub fn the_bot_judges_stats_and_visuals_in_either_order_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The server sends the look and the stats together and the client does not rely on their
+  // order, so a bot that reads either first passes the same.
+  list.each([True, False], fn(look_first) {
+    let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+    let events = process.new_subject()
+    let chest = worn_piece("chest")
+    let items = [loadout_support.item(location: 0, index: 0, id: 500)]
+    let sitting = seated_to_equip(peer:, items:, events:)
+    let step = fn(sitting, location, index) {
+      let sitting = sitting_bot.equip_step(sitting:)
+      let assert [_move] = tutorial_bot_support.take_sent(peer:)
+        as "the bot sends one move"
+      list.fold(
+        answers_to_a_move(piece: chest, location:, index:, look_first:),
+        sitting,
+        sitting_bot.read,
+      )
+    }
+    let sitting = step(sitting, 1, 0)
+    let sitting = step(sitting, 0, 0)
+    let assert [line, ..] = equip_lines(sitting:)
+    assert string.starts_with(line, "equip chest: PASS.")
+      as {
+        "the chest passes when look comes first: " <> string.inspect(look_first)
+      }
+  })
+}
+
+pub fn the_bot_reports_one_line_per_piece_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The report has one line for each of the seven pieces and none for another item the bot
+  // holds, whether worn or in the bag.
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  let events = process.new_subject()
+  let others = [
+    loadout_support.item(location: 0, index: 7, id: 900),
+    loadout_support.item(location: 1, index: 0, id: 901),
+  ]
+  let sitting =
+    seated_to_equip(peer:, items: list.append(worn_novice(), others), events:)
+  let lines = equip_lines(sitting:)
+  assert list.map(lines, fn(line) {
+      let assert Ok(name) = string.split(line, ":") |> list.first
+      name
+    })
+    == list.map(equip_checks.pieces, fn(piece) { "equip " <> piece.name })
+    as "one line for each piece of the table, in its order, and none for another item"
+  assert list.all(lines, string.contains(_, "NOT SEEN. no move was sent"))
+    as "a bot that moved nothing says so for each"
+}
+
+pub fn a_look_with_the_wrong_display_for_the_direction_fails_test() -> Nil {
+  use <- owned_test.run(5000)
+  // A 0x0933 must empty the slot on the move off and show a display on the move back, so a
+  // server that sends the slot with the wrong display fails the chest in either direction.
+  // A move off with the wrong display is not settled, so no move back goes: the line is read
+  // long after the window.
+  let chest = worn_piece("chest")
+  let items = [loadout_support.item(location: 0, index: 0, id: 500)]
+  let line_after = fn(off_display: Int, back_display: option.Option(Int)) {
+    let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+    let events = process.new_subject()
+    let sitting = seated_to_equip(peer:, items:, events:)
+    let step = fn(sitting, location, display) {
+      let sitting = sitting_bot.equip_step(sitting:)
+      let assert [_move] = tutorial_bot_support.take_sent(peer:)
+        as "the bot sends one move"
+      let assert [property_id, ..] = chest.property_ids
+      list.fold(
+        [
+          moved_frame(item_guid: 500, location:, index: 0),
+          look_frame(slot: chest.item_slot_id, display:),
+          stats_frame(property_id:),
+        ],
+        sitting,
+        sitting_bot.read,
+      )
+    }
+    let sitting = step(sitting, 1, off_display)
+    let sitting = case back_display {
+      option.Some(display) -> step(sitting, 0, display)
+      option.None -> sitting
+    }
+    let assert [line, ..] = equip_lines(sitting:)
+    line
+  }
+  assert string.starts_with(
+    line_after(0, option.Some(worn_display)),
+    "equip chest: PASS.",
+  )
+    as "the slot emptied on the move off and shown on the move back passes"
+  assert string.starts_with(
+    line_after(worn_display, option.None),
+    "equip chest: FAIL.",
+  )
+    as "a slot still showing its display after the move off fails"
+  assert string.starts_with(line_after(0, option.Some(0)), "equip chest: FAIL.")
+    as "a slot still empty after the move back fails"
+}
+
+pub fn equip_is_refused_with_press_at_prepare_and_trainer_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The flag asks for the equip check in a run that sits. The run it cannot share is refused:
+  // the preparation, the press and its target, and the trainer check, which also moves the
+  // bot's tradeskills. The combinations and sentences are this tool's own choice.
+  let equip_of = fn(arguments) {
+    sitting_bot.parse_arguments(arguments)
+    |> result.map(fn(options) { options.equip })
+  }
+  let near = ["--near", "Zed Qu"]
+  assert equip_of(list.append(near, ["--equip"])) == Ok(True)
+    as "a bot beside a character takes the flag"
+  assert equip_of(near) == Ok(False) as "the flag is off unless given"
+  assert equip_of(
+      list.append(["--place", "1387,1100,1.5,2.5,3.5"], ["--equip"]),
+    )
+    == Ok(True)
+    as "a bot at a place takes the flag"
+  list.each(
+    [
+      ["--prepare"],
+      ["--press", "Blast", "--at", "Zed Qu"],
+      ["--trainer"],
+    ],
+    fn(other) {
+      assert equip_of(list.flatten([near, ["--equip"], other]))
+        == Error(sitting_bot.EquipTakesNoPrepareOrPressOrTrainer)
+        as "the flag is refused with a run that is not the full one"
+    },
+  )
+}
+
+pub fn an_unrelated_items_move_in_the_window_does_not_count_test() -> Nil {
+  use <- owned_test.run(5000)
+  // A 0x0569 for an item the bot did not move, however it comes with the stats and look of
+  // the chest, is not the answer: the check keeps waiting and does not pass.
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  let events = process.new_subject()
+  let items = [loadout_support.item(location: 0, index: 0, id: 500)]
+  let sitting = seated_to_equip(peer:, items:, events:)
+  let sitting = sitting_bot.equip_step(sitting:)
+  let assert [_off] = tutorial_bot_support.take_sent(peer:)
+    as "the bot sends the move off"
+  let sitting =
+    list.fold(
+      [
+        moved_frame(item_guid: 999, location: 1, index: 0),
+        look_frame(slot: 1, display: 0),
+        stats_frame(property_id: 7),
+      ],
+      sitting,
+      sitting_bot.read,
+    )
+  let sitting = sitting_bot.equip_step(sitting:)
+  assert tutorial_bot_support.take_sent(peer:) == []
+    as "the move of another item is not the answer, so the move back waits"
+  let assert [line, ..] = equip_lines(sitting:)
+  assert string.starts_with(line, "equip chest: NOT SEEN.")
+    as "a move nothing answered is not a pass"
 }
