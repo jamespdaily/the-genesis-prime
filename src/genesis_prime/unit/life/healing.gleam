@@ -21,19 +21,19 @@ import genesis_prime/shared/spell/effect_kind
 import genesis_prime/unit/life/life_effect
 import genesis_prime/unit/life/player_life
 import genesis_prime/unit/out.{type Out}
-import genesis_prime/unit/rules.{type UnitRules}
 import genesis_prime/unit/state as unit_state
+import genesis_prime/unit/unit_settings.{type UnitSettings}
 
 /// The player's `vital` heals by `amount` (genesis_prime/unit/cast/cast `Heal`): the life is
 /// kept and what it decided is written to the player's client and told to its viewers.
 pub fn healed(
   entered entered: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
   vital vital: effect_kind.Vital,
   amount amount: Int,
 ) -> #(unit_state.State, List(Out)) {
-  life_effect.life_changed(entered:, rules:, now:, change: fn(entered) {
+  life_effect.life_changed(entered:, unit_settings:, now:, change: fn(entered) {
     player_life.healed(
       life: entered.life,
       vital:,

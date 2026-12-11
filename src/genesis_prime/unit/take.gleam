@@ -60,7 +60,6 @@ import genesis_prime/unit/player/forward
 import genesis_prime/unit/player/innate_choice
 import genesis_prime/unit/player/leave as connection_leave
 import genesis_prime/unit/player/report as connection_report
-import genesis_prime/unit/rules.{type UnitRules}
 import genesis_prime/unit/sight/unit_sent
 import genesis_prime/unit/sight/visibility_check
 import genesis_prime/unit/spell/casting as connection_casting
@@ -68,6 +67,7 @@ import genesis_prime/unit/spell/level_up_step
 import genesis_prime/unit/spell/sprint_step
 import genesis_prime/unit/stage.{Ended, Entered, Entering, Stopped}
 import genesis_prime/unit/state as unit_state
+import genesis_prime/unit/unit_settings.{type UnitSettings}
 import genesis_prime/unit/unit_timer
 import gleam/bool
 import gleam/list
@@ -78,11 +78,11 @@ import gleam/option.{None, Some}
 /// has begun, with the error logged and no message: the host takes the unit's loss).
 pub fn take(
   state state: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
   input input: unit_input.Input,
 ) -> #(unit_state.State, List(Out)) {
-  let #(next, outs) = decided(state:, rules:, now:, input:)
+  let #(next, outs) = decided(state:, unit_settings:, now:, input:)
   failed(after: next, outs:)
 }
 
@@ -94,19 +94,19 @@ pub fn take(
 /// leaves until the unit is a process; its own function and the unit's own are one.
 pub fn settled(
   state state: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
 ) -> #(unit_state.State, List(Out)) {
   let #(persisted, persisted_outs) =
-    connection_casting.persisted(entered: state, rules:, now:)
+    connection_casting.persisted(entered: state, unit_settings:, now:)
   let #(sprinted, sprint_outs) =
-    sprint_step.settled(entered: persisted, rules:, now:)
+    sprint_step.settled(entered: persisted, unit_settings:, now:)
   let #(compared, told) =
     connection_casting.creatures_settled(entered: sprinted)
   let #(checked, sight) =
     visibility_check.checked(
       entered: unit_state.State(..sprinted, cast: compared),
-      rules:,
+      unit_settings:,
     )
   #(checked, list.flatten([persisted_outs, sprint_outs, told, sight]))
 }
@@ -114,7 +114,7 @@ pub fn settled(
 /// What the unit does with `input`, before an `End` is turned into its last message.
 fn decided(
   state state: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
   input input: unit_input.Input,
 ) -> #(unit_state.State, List(Out)) {
@@ -124,21 +124,23 @@ fn decided(
         forward.forwarded(entered: state, now:, seq:, intent:)
       })
     unit_input.Intended(intent:) ->
-      while_alive(state:, then: fn() { intended(state:, rules:, now:, intent:) })
+      while_alive(state:, then: fn() {
+        intended(state:, unit_settings:, now:, intent:)
+      })
     unit_input.FromCharacter(message:) ->
-      from_character(state:, rules:, now:, message:)
+      from_character(state:, unit_settings:, now:, message:)
     unit_input.Sent(address:, sent:) ->
       while_alive(state:, then: fn() {
-        unit_sent.taken(entered: state, rules:, now:, address:, sent:)
+        unit_sent.taken(entered: state, unit_settings:, now:, address:, sent:)
       })
     unit_input.TimerFired(timer:) ->
       while_alive(state:, then: fn() {
-        unit_timer.fired(entered: state, rules:, now:, timer:)
+        unit_timer.fired(entered: state, unit_settings:, now:, timer:)
       })
-    unit_input.MapEnded -> finishing(state:, rules:, now:, end: MapEnd)
+    unit_input.MapEnded -> finishing(state:, unit_settings:, now:, end: MapEnd)
     unit_input.CharacterEnded ->
-      finishing(state:, rules:, now:, end: CharacterEnd)
-    unit_input.Left -> finishing(state:, rules:, now:, end: LeftByMap)
+      finishing(state:, unit_settings:, now:, end: CharacterEnd)
+    unit_input.Left -> finishing(state:, unit_settings:, now:, end: LeftByMap)
   }
 }
 
@@ -159,7 +161,7 @@ type End {
 /// A unit already stopped drops the input.
 fn finishing(
   state state: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
   end end: End,
 ) -> #(unit_state.State, List(Out)) {
@@ -169,7 +171,8 @@ fn finishing(
     // A unit that has left only reports: its end after the leave is its end whatever ended it.
     Ended -> last_message(state:, before: [], end: LeftByMap)
     Entered -> {
-      let #(left, cleanup) = connection_leave.left(entered: state, rules:, now:)
+      let #(left, cleanup) =
+        connection_leave.left(entered: state, unit_settings:, now:)
       last_message(state: left, before: cleanup, end:)
     }
   }
@@ -259,14 +262,21 @@ fn is_end(out out: Out) -> Bool {
 /// character, else the leaf of its kind.
 fn from_character(
   state state: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
   message message: unit_message.CharacterMessage,
 ) -> #(unit_state.State, List(Out)) {
   case message {
     unit_message.Copy(from:, revision:, change:, before:) ->
       attached(state:, from:, then: fn() {
-        holding(taken: copied(state:, rules:, now:, revision:, change:, before:))
+        holding(taken: copied(
+          state:,
+          unit_settings:,
+          now:,
+          revision:,
+          change:,
+          before:,
+        ))
       })
     unit_message.ReportNow(from:, request:) ->
       attached(state:, from:, then: fn() {
@@ -301,16 +311,18 @@ fn from_character(
           Entering(..) | Entered ->
             ending(
               state:,
-              taken: connection_leave.left(entered: state, rules:, now:),
+              taken: connection_leave.left(entered: state, unit_settings:, now:),
             )
           Ended | Stopped -> dropped(state:)
         }
       })
     unit_message.Begin(from:, block:, quests:) ->
-      begun(state:, rules:, now:, from:, block:, quests:)
+      begun(state:, unit_settings:, now:, from:, block:, quests:)
     unit_message.Place(from:, place:) ->
       attached(state:, from:, then: fn() {
-        while_alive(state:, then: fn() { placed(state:, rules:, now:, place:) })
+        while_alive(state:, then: fn() {
+          placed(state:, unit_settings:, now:, place:)
+        })
       })
     unit_message.Probe(from:, probe:) ->
       attached(state:, from:, then: fn() {
@@ -350,19 +362,19 @@ fn from_character(
 /// step, after the burst and before any frame of the character's (`entry` `begin_with`).
 fn begun(
   state state: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
   from from: CharacterAddress,
   block block: List(Frame),
   quests quests: copy.Quests,
 ) -> #(unit_state.State, List(Out)) {
   let #(unit, burst) =
-    entry.begin_with(state:, from:, block:, quests:, rules:, now:)
+    entry.begin_with(state:, from:, block:, quests:, unit_settings:, now:)
   case state.stage, unit.stage {
     Entering(..), Entered -> {
       let #(unit, standing) =
-        connection_casting.standing_changed(entered: unit, rules:, now:)
-      let #(unit, sprinting) = arrived(entered: unit, rules:, now:)
+        connection_casting.standing_changed(entered: unit, unit_settings:, now:)
+      let #(unit, sprinting) = arrived(entered: unit, unit_settings:, now:)
       #(unit, list.flatten([burst, standing, sprinting]))
     }
     Entering(..), Entering(..)
@@ -379,14 +391,14 @@ fn begun(
 /// (genesis_prime/shared/spell/sprint). A player that enters dead has no sprint.
 fn arrived(
   entered entered: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
 ) -> #(unit_state.State, List(Out)) {
   case player_life.state(life: entered.life) {
     player_life.Alive ->
       sprint_step.took(
         entered:,
-        rules:,
+        unit_settings:,
         now:,
         input: sprint_rule.Arrived(in_combat: False),
       )
@@ -398,21 +410,25 @@ fn arrived(
 /// client's 0x83c stops it, then the placement's frames and tells.
 fn placed(
   state state: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
   place place: Place,
 ) -> #(unit_state.State, List(Out)) {
   let #(stopped, stop) =
-    connection_casting.stopped_by_placement(entered: state, rules:, now:)
+    connection_casting.stopped_by_placement(
+      entered: state,
+      unit_settings:,
+      now:,
+    )
   let #(unit, moved) =
-    projector_step.placed_at(entered: stopped, rules:, now:, place:)
+    projector_step.placed_at(entered: stopped, unit_settings:, now:, place:)
   #(unit, list.append(stop, moved))
 }
 
 /// What the unit does with a message of the client's it decides itself.
 fn intended(
   state state: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
   intent intent: intent_unit.Intent,
 ) -> #(unit_state.State, List(Out)) {
@@ -422,11 +438,11 @@ fn intended(
       // `TerrainReady` makes no character step that asks: none makes a `RunCommand` (only
       // `chat.take` does) and no objective rule asks on them.
       let #(moved, outs, chosen) =
-        movement_step.take(entered: state, rules:, now:, movement:)
+        movement_step.take(entered: state, unit_settings:, now:, movement:)
       let #(raised, procs) =
         connection_casting.moved(
           entered: moved,
-          rules:,
+          unit_settings:,
           now:,
           from: state.movement,
         )
@@ -434,7 +450,7 @@ fn intended(
         Some(setting) ->
           sprint_step.took(
             entered: raised,
-            rules:,
+            unit_settings:,
             now:,
             input: sprint_rule.SettingChosen(setting:),
           )
@@ -442,36 +458,66 @@ fn intended(
       }
       #(sprinting, list.flatten([outs, procs, sprint_outs]))
     }
-    intent_unit.Camping(camp:) -> camped(state:, rules:, asked: camp)
+    intent_unit.Camping(camp:) -> camped(state:, unit_settings:, asked: camp)
     intent_unit.Casting(cast:) ->
-      connection_casting.cast_message(entered: state, rules:, now:, asked: cast)
+      connection_casting.cast_message(
+        entered: state,
+        unit_settings:,
+        now:,
+        asked: cast,
+      )
     intent_unit.Activating(press:) ->
-      connection_casting.activate_message(entered: state, rules:, now:, press:)
+      connection_casting.activate_message(
+        entered: state,
+        unit_settings:,
+        now:,
+        press:,
+      )
     intent_unit.Binding(press:) ->
-      connection_casting.bind_message(entered: state, rules:, now:, press:)
+      connection_casting.bind_message(
+        entered: state,
+        unit_settings:,
+        now:,
+        press:,
+      )
     intent_unit.Recalling(press:) ->
-      connection_casting.recall_message(entered: state, rules:, now:, press:)
+      connection_casting.recall_message(
+        entered: state,
+        unit_settings:,
+        now:,
+        press:,
+      )
     intent_unit.ShortcutPressed(press:) ->
-      connection_casting.shortcut_message(entered: state, rules:, now:, press:)
+      connection_casting.shortcut_message(
+        entered: state,
+        unit_settings:,
+        now:,
+        press:,
+      )
     intent_unit.UnitActivated(activation:) ->
       connection_casting.activate_unit_message(
         entered: state,
-        rules:,
+        unit_settings:,
         now:,
         activation:,
-        use_targets: rules.use_targets(state.copies.quests.view),
+        use_targets: unit_settings.use_targets(state.copies.quests.view),
       )
     intent_unit.ItemUsed(request:) ->
       connection_casting.item_use_message(
         entered: state,
-        rules:,
+        unit_settings:,
         now:,
         press: request,
       )
     intent_unit.ResurrectionChosen(choice:) ->
-      connection_life.life_message(entered: state, rules:, now:, chosen: choice)
+      connection_life.life_message(
+        entered: state,
+        unit_settings:,
+        now:,
+        chosen: choice,
+      )
     intent_unit.LevelReplayed(asked:) ->
-      level_up_step.take_message(entered: state, rules:, now:, asked:)
+      level_up_step.take_message(entered: state, unit_settings:, now:, asked:)
     intent_unit.InnateChosen(chosen:) ->
       case innate_choice.take(innate: state.loadout.innate, chosen:) {
         Ok(effects) -> #(
@@ -486,11 +532,11 @@ fn intended(
         ])
       }
     intent_unit.Dashing(kind:, direction:) ->
-      dash_step.take_message(entered: state, rules:, kind:, direction:)
+      dash_step.take_message(entered: state, unit_settings:, kind:, direction:)
     intent_unit.Sprinting(sprint:) ->
       sprint_step.took(
         entered: state,
-        rules:,
+        unit_settings:,
         now:,
         input: sprint_rule.KeyChanged(start: sprint.start == 1),
       )
@@ -502,11 +548,15 @@ fn intended(
 /// leave (it writes no frame), and a finish with no camp ends the connection.
 fn camped(
   state state: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   asked asked: intent_unit.Camp,
 ) -> #(unit_state.State, List(Out)) {
   case
-    camp.take(camp: state.camp, asked:, countdown_ms: rules.camp_countdown_ms)
+    camp.take(
+      camp: state.camp,
+      asked:,
+      countdown_ms: unit_settings.camp_countdown_ms,
+    )
   {
     Ok(#(running, effects)) -> #(
       unit_state.State(..state, camp: running),
@@ -531,7 +581,7 @@ fn camped(
 /// the unit cannot take ends the connection with reason 8.
 fn copied(
   state state: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
   revision revision: Int,
   change change: copy.Change,
@@ -540,7 +590,7 @@ fn copied(
   case
     connection_copy.applied(
       entered: state,
-      rules:,
+      unit_settings:,
       now:,
       revision:,
       change:,
@@ -554,9 +604,14 @@ fn copied(
       // A worn item that cut the Focus pool clamped the Focus, a fall the held procs fire for
       // before the standing spells follow the new gear.
       let #(fell, fired) =
-        connection_casting.raised(entered: done.state, rules:, now:)
+        connection_casting.raised(entered: done.state, unit_settings:, now:)
       let #(unit, standing) = case done.standing {
-        True -> connection_casting.standing_changed(entered: fell, rules:, now:)
+        True ->
+          connection_casting.standing_changed(
+            entered: fell,
+            unit_settings:,
+            now:,
+          )
         False -> #(fell, [])
       }
       #(

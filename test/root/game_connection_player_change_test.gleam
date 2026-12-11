@@ -32,13 +32,13 @@ import genesis_prime/unit/exchange
 import genesis_prime/unit/input as unit_input
 import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/out as unit_out
-import genesis_prime/unit/rules as unit_rules
 import genesis_prime/unit/sight/player_address.{
   type PlayerAddress, PlayerAddress,
 }
 import genesis_prime/unit/spell/casting
 import genesis_prime/unit/state as unit_state
 import genesis_prime/unit/take as unit_take
+import genesis_prime/unit/unit_settings
 import gleam/dict
 import gleam/list
 import map/map_support
@@ -88,8 +88,8 @@ fn entered() -> unit_state.State {
   world_entry_support.entered_after(clock_origin_ms: 600)
 }
 
-fn rules() -> unit_rules.UnitRules {
-  server.unit_rules_of(settings: support.settings())
+fn unit_settings() -> unit_settings.UnitSettings {
+  server.unit_settings_of(settings: support.settings())
 }
 
 /// What a tell to the ally's connection is, as the caster's connection sends it: to the
@@ -119,7 +119,12 @@ fn carried(
   effects effects: List(cast_state.Effect),
 ) -> List(Effect(step.ConnectionEffect(exchange.Request))) {
   let now = Now(monotonic_ms: 0, filetime: 0)
-  casting.cast_effects(entered: unit, rules: rules(), now:, effects:).1
+  casting.cast_effects(
+    entered: unit,
+    unit_settings: unit_settings(),
+    now:,
+    effects:,
+  ).1
   |> as_tells(unit:)
 }
 
@@ -240,7 +245,7 @@ pub fn a_change_the_cast_rule_tells_a_player_is_sent_to_the_map_for_that_players
   let #(_, outs) =
     unit_take.take(
       state: leaving,
-      rules: rules(),
+      unit_settings: unit_settings(),
       now: Now(monotonic_ms: 0, filetime: 0),
       input: unit_input.FromCharacter(message: unit_message.Leave(
         from: leaving.character,

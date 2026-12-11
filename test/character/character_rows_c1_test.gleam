@@ -351,17 +351,19 @@ pub fn chat_rows_3_test() -> Nil {
       ),
     )
   let player = world_entry_support.entered_after(clock_origin_ms: 600)
-  let rules = server.unit_rules_of(settings: game_connection_support.settings())
+  let unit_settings =
+    server.unit_settings_of(settings: game_connection_support.settings())
   let now = step.Now(monotonic_ms: 0, filetime: 0)
   let takes = fn(entered, news) {
-    let #(entered, outs) = viewers.viewer_takes(entered:, rules:, now:, news:)
+    let #(entered, outs) =
+      viewers.viewer_takes(entered:, unit_settings:, now:, news:)
     #(entered, out.frames(outs:))
   }
   let unseen = fn(entered) {
     let #(entered, outs) =
       viewers.map_sent(
         entered:,
-        rules:,
+        unit_settings:,
         now:,
         notice: map_message.UnitUnseen(
           unit_id: 40,
@@ -408,7 +410,7 @@ pub fn chat_rows_3_test() -> Nil {
 /// changes nothing and writes nothing.
 fn a_line_is_written_for_the_units_own_stay_only() -> Nil {
   let entered = world_entry_support.entered_after(clock_origin_ms: 600)
-  let rules = world_entry_support.unit_rules()
+  let unit_settings = world_entry_support.unit_settings()
   let now = world_entry_support.now()
   let said =
     chat_tell.Said(
@@ -431,7 +433,7 @@ fn a_line_is_written_for_the_units_own_stay_only() -> Nil {
   let #(after, outs) =
     unit_sent.taken(
       entered:,
-      rules:,
+      unit_settings:,
       now:,
       address: entered.address,
       sent: exchange.SentByLine(said:),
@@ -451,7 +453,7 @@ fn a_line_is_written_for_the_units_own_stay_only() -> Nil {
     )
   assert unit_sent.taken(
       entered:,
-      rules:,
+      unit_settings:,
       now:,
       address: earlier,
       sent: exchange.SentByLine(said:),

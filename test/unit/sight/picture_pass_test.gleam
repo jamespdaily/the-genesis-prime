@@ -43,11 +43,11 @@ import genesis_prime/unit/intent/unit as intent_unit
 import genesis_prime/unit/movement/movement
 import genesis_prime/unit/movement/movement_step
 import genesis_prime/unit/readiness
-import genesis_prime/unit/rules.{type UnitRules}
 import genesis_prime/unit/sight/facers
 import genesis_prime/unit/sight/shown.{ShownCreature, ShownObject, ShownPlayer}
 import genesis_prime/unit/sight/viewers
 import genesis_prime/unit/state as unit_state
+import genesis_prime/unit/unit_settings.{type UnitSettings}
 import gleam/dict
 import gleam/function
 import gleam/int
@@ -115,14 +115,14 @@ fn viewer_at_origin() -> unit_state.State {
 /// The unit after the owner of `unit_id` sent the viewer `news`, taken at monotonic time `now_ms`.
 fn peer(
   entered entered: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now_ms now_ms: Int,
   unit_id unit_id: Int,
   news news: unit_news.News,
 ) -> unit_state.State {
   viewers.viewer_takes(
     entered:,
-    rules:,
+    unit_settings:,
     now: now_at(now_ms),
     news: PeerNews(unit_id:, news:),
   ).0
@@ -159,14 +159,14 @@ fn player_at(
 /// The player `unit_id` told to the viewer and moved to `place`, as the viewer's flows do it.
 fn player_in_sight(
   entered entered: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   unit_id unit_id: Int,
   place place: Place,
 ) -> unit_state.State {
   player_at(
     entered: player_appeared(
       entered:,
-      rules:,
+      unit_settings:,
       unit_id:,
       generation: generation.first(),
     ),
@@ -179,13 +179,13 @@ fn player_in_sight(
 
 fn player_appeared(
   entered entered: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   unit_id unit_id: Int,
   generation generation: Generation,
 ) -> unit_state.State {
   peer(
     entered:,
-    rules:,
+    unit_settings:,
     now_ms: 0,
     unit_id:,
     news: player_appearing(
@@ -253,13 +253,13 @@ fn creature_appearing(
 /// The viewer's own move to `place`, taken by its movement at monotonic time `now_ms`.
 fn viewer_moves_to(
   entered entered: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now_ms now_ms: Int,
   place place: Place,
 ) -> unit_state.State {
   movement_step.take(
     entered:,
-    rules:,
+    unit_settings:,
     now: now_at(now_ms),
     movement: intent_unit.PlayerMoved(
       moves: PlayerMovement(client_clock: 1000, commands: [
@@ -327,7 +327,7 @@ const scene_creatures = [21, 22, 23, 24, 25, 26]
 /// - 26 at (-10, 10), facing one way (2.5);
 /// and the players 9 at (20, 0), 10 at (0, -20) and 11 at (20, 20), whom no creature but those
 /// face.
-fn scene(rules rules: UnitRules) -> unit_state.State {
+fn scene(unit_settings unit_settings: UnitSettings) -> unit_state.State {
   let creatures = [
     #(21, at(x: 10.0, z: 0.0), creature_turn.Unit(unit_id: 1)),
     #(22, at(x: -10.0, z: 0.0), creature_turn.Unit(unit_id: 10)),
@@ -343,9 +343,9 @@ fn scene(rules rules: UnitRules) -> unit_state.State {
   // The players come first: the move that places one resolves the creatures that face it.
   let with_players =
     viewer_at_origin()
-    |> player_in_sight(rules:, unit_id: 9, place: at(x: 20.0, z: 0.0))
-    |> player_in_sight(rules:, unit_id: 10, place: at(x: 0.0, z: -20.0))
-    |> player_in_sight(rules:, unit_id: 11, place: at(x: 20.0, z: 20.0))
+    |> player_in_sight(unit_settings:, unit_id: 9, place: at(x: 20.0, z: 0.0))
+    |> player_in_sight(unit_settings:, unit_id: 10, place: at(x: 0.0, z: -20.0))
+    |> player_in_sight(unit_settings:, unit_id: 11, place: at(x: 20.0, z: 20.0))
   list.fold(creatures, with_players, fn(entered, creature) {
     let #(unit_id, place, face) = creature
     installed(
@@ -410,13 +410,13 @@ fn assert_resolved_only(
 
 pub fn a_move_resolves_the_creatures_that_face_the_mover_only_test() -> Nil {
   use <- owned_test.run(20_000)
-  let rules = unit_take_support.the_rules()
-  let before = scene(rules:)
+  let unit_settings = unit_take_support.the_unit_settings()
+  let before = scene(unit_settings:)
   assert unit_state.viewer(entered: before).unit_id == 1
     as "the scene's viewer is unit 1"
   let viewer_moved =
     viewer_moves_to(
-      rules:,
+      unit_settings:,
       now_ms: 0,
       entered: before,
       place: at(x: 5.0, z: 5.0),
@@ -481,8 +481,8 @@ pub fn a_move_resolves_the_creatures_that_face_the_mover_only_test() -> Nil {
 
 pub fn a_creature_news_resolves_that_creature_test() -> Nil {
   use <- owned_test.run(20_000)
-  let rules = unit_take_support.the_rules()
-  let before = scene(rules:)
+  let unit_settings = unit_take_support.the_unit_settings()
+  let before = scene(unit_settings:)
   let walks = fn(from: Place, to: Place) {
     creature_path.Timed(first: #(0, from), rest: [#(1000, to)], turned_to: None)
   }
@@ -524,7 +524,8 @@ pub fn a_creature_news_resolves_that_creature_test() -> Nil {
   ]
   list.each(rows, fn(row) {
     let #(name, unit_id, news, place, resolved) = row
-    let after = peer(rules:, now_ms: 0, entered: before, unit_id:, news:)
+    let after =
+      peer(unit_settings:, now_ms: 0, entered: before, unit_id:, news:)
     assert shown.place_of(picture: after.shown, unit_id:, now_ms: 0)
       == Ok(place)
       as { name <> ": the path is the news's" }
@@ -540,8 +541,8 @@ pub fn a_creature_news_resolves_that_creature_test() -> Nil {
 
 pub fn a_face_news_updates_the_index_and_resolves_the_creature_test() -> Nil {
   use <- owned_test.run(20_000)
-  let rules = unit_take_support.the_rules()
-  let before = scene(rules:)
+  let unit_settings = unit_take_support.the_unit_settings()
+  let before = scene(unit_settings:)
   let player_9 = at(x: 20.0, z: 0.0)
   let player_10 = at(x: 0.0, z: -20.0)
   // #(name, the creature, the face it takes, who faces 9 after, who faces 10 after, the yaw the
@@ -600,7 +601,7 @@ pub fn a_face_news_updates_the_index_and_resolves_the_creature_test() -> Nil {
     let #(name, unit_id, face, facing_9, facing_10, yaw) = row
     let after =
       peer(
-        rules:,
+        unit_settings:,
         now_ms: 0,
         entered: before,
         unit_id:,
@@ -631,8 +632,8 @@ pub fn a_face_news_updates_the_index_and_resolves_the_creature_test() -> Nil {
 
 pub fn a_path_that_turns_the_creature_removes_it_from_the_index_test() -> Nil {
   use <- owned_test.run(20_000)
-  let rules = unit_take_support.the_rules()
-  let before = scene(rules:)
+  let unit_settings = unit_take_support.the_unit_settings()
+  let before = scene(unit_settings:)
   let turning = fn(place: Place) {
     unit_news.CreatureMoved(path: creature_path.Timed(
       first: #(0, place),
@@ -642,7 +643,7 @@ pub fn a_path_that_turns_the_creature_removes_it_from_the_index_test() -> Nil {
   }
   let unit_facer =
     peer(
-      rules:,
+      unit_settings:,
       now_ms: 0,
       entered: before,
       unit_id: 24,
@@ -659,7 +660,7 @@ pub fn a_path_that_turns_the_creature_removes_it_from_the_index_test() -> Nil {
     as "and the creatures that face another unit"
   let point_facer =
     peer(
-      rules:,
+      unit_settings:,
       now_ms: 0,
       entered: before,
       unit_id: 23,
@@ -678,7 +679,7 @@ pub fn a_path_that_turns_the_creature_removes_it_from_the_index_test() -> Nil {
   // The same path that does not turn the creature leaves it facing the unit.
   let straight =
     peer(
-      rules:,
+      unit_settings:,
       now_ms: 0,
       entered: before,
       unit_id: 24,
@@ -697,10 +698,10 @@ pub fn a_path_that_turns_the_creature_removes_it_from_the_index_test() -> Nil {
 
 pub fn an_appearance_that_replaces_a_facing_creature_leaves_the_index_test() -> Nil {
   use <- owned_test.run(20_000)
-  let rules = unit_take_support.the_rules()
+  let unit_settings = unit_take_support.the_unit_settings()
   // No flow of the viewer replaces an entry (an appearance is written only for a unit not shown),
   // so the writer that keeps the index is run on its own with the replacement.
-  let before = scene(rules:)
+  let before = scene(unit_settings:)
   let faceless =
     shown_creature_support.a_creature(
       at: at(x: 0.0, z: -10.0),
@@ -751,11 +752,11 @@ pub fn an_appearance_that_replaces_a_facing_creature_leaves_the_index_test() -> 
 
 pub fn a_removed_creature_leaves_the_index_and_a_removed_faced_unit_keeps_its_key_test() -> Nil {
   use <- owned_test.run(20_000)
-  let rules = unit_take_support.the_rules()
-  let before = scene(rules:)
+  let unit_settings = unit_take_support.the_unit_settings()
+  let before = scene(unit_settings:)
   let without_creature =
     peer(
-      rules:,
+      unit_settings:,
       now_ms: 0,
       entered: before,
       unit_id: 24,
@@ -768,7 +769,7 @@ pub fn a_removed_creature_leaves_the_index_and_a_removed_faced_unit_keeps_its_ke
   // A unit that was faced goes: the creatures keep facing it, and hold the yaw they held.
   let without_player =
     peer(
-      rules:,
+      unit_settings:,
       now_ms: 0,
       entered: before,
       unit_id: 9,
@@ -791,7 +792,7 @@ pub fn a_removed_creature_leaves_the_index_and_a_removed_faced_unit_keeps_its_ke
     player_at(
       now_ms: 0,
       entered: player_appeared(
-        rules:,
+        unit_settings:,
         entered: without_player,
         unit_id: 9,
         generation: sight,
@@ -809,10 +810,10 @@ pub fn a_removed_creature_leaves_the_index_and_a_removed_faced_unit_keeps_its_ke
 
 pub fn a_dead_mover_and_a_dead_creature_are_resolved_like_live_ones_test() -> Nil {
   use <- owned_test.run(20_000)
-  let rules = unit_take_support.the_rules()
+  let unit_settings = unit_take_support.the_unit_settings()
   let dead_player =
     unit_state.with_shown_unit_changed(
-      entered: scene(rules:),
+      entered: scene(unit_settings:),
       unit_id: 9,
       change: shown.with_alive(_, 9, False),
     )
@@ -832,7 +833,7 @@ pub fn a_dead_mover_and_a_dead_creature_are_resolved_like_live_ones_test() -> Ni
   let with_dead_creature =
     unit_state.with_shown_unit_changed(
       entered: installed(
-        entered: scene(rules:),
+        entered: scene(unit_settings:),
         unit_id: 27,
         entry: shown_creature_support.a_creature(
           at: at(x: 10.0, z: -10.0),
@@ -848,7 +849,7 @@ pub fn a_dead_mover_and_a_dead_creature_are_resolved_like_live_ones_test() -> Ni
     name: "the viewer moves, faced by a living and a dead creature",
     before: with_dead_creature,
     after: viewer_moves_to(
-      rules:,
+      unit_settings:,
       now_ms: 0,
       entered: with_dead_creature,
       place: at(x: 5.0, z: 5.0),
@@ -860,7 +861,7 @@ pub fn a_dead_mover_and_a_dead_creature_are_resolved_like_live_ones_test() -> Ni
     name: "a dead creature is placed",
     before: with_dead_creature,
     after: peer(
-      rules:,
+      unit_settings:,
       now_ms: 0,
       entered: with_dead_creature,
       unit_id: 27,
@@ -924,7 +925,7 @@ type World {
   World(
     state: unit_state.State,
     now_ms: Int,
-    rules: UnitRules,
+    unit_settings: UnitSettings,
     player: UnitCreatePlayer,
   )
 }
@@ -941,23 +942,23 @@ fn home_of(unit_id unit_id: Int) -> Place {
 
 /// The viewer at the origin, the creatures 21 to 24 at their homes facing nothing and the players
 /// 9 at (20, 0) and 10 at (0, -20), each told to the viewer as its owner tells it.
-fn model_scene(rules rules: UnitRules) -> World {
+fn model_scene(unit_settings unit_settings: UnitSettings) -> World {
   let state =
     list.fold([21, 22, 23, 24], viewer_at_origin(), fn(entered, unit_id) {
       peer(
         entered:,
-        rules:,
+        unit_settings:,
         now_ms: 0,
         unit_id:,
         news: creature_appearing(unit_id:, place: home_of(unit_id:)),
       )
     })
-    |> player_in_sight(rules:, unit_id: 9, place: at(x: 20.0, z: 0.0))
-    |> player_in_sight(rules:, unit_id: 10, place: at(x: 0.0, z: -20.0))
+    |> player_in_sight(unit_settings:, unit_id: 9, place: at(x: 20.0, z: 0.0))
+    |> player_in_sight(unit_settings:, unit_id: 10, place: at(x: 0.0, z: -20.0))
   World(
     state:,
     now_ms: 0,
-    rules:,
+    unit_settings:,
     player: game_connection_support.another_unit(),
   )
 }
@@ -967,11 +968,11 @@ fn model_scene(rules rules: UnitRules) -> World {
 /// appearance, a removal), `viewers.move_sent` for a player's move and `movement_step.take` for
 /// its own. They drop what names a unit the picture does not hold, as the old pass's step does.
 fn real_step(world world: World, event event: Event) -> World {
-  let World(state:, now_ms:, rules:, player:) = world
+  let World(state:, now_ms:, unit_settings:, player:) = world
   let told = fn(unit_id: Int, news: unit_news.News) {
     World(
       ..world,
-      state: peer(entered: state, rules:, now_ms:, unit_id:, news:),
+      state: peer(entered: state, unit_settings:, now_ms:, unit_id:, news:),
     )
   }
   case event {
@@ -995,7 +996,12 @@ fn real_step(world world: World, event event: Event) -> World {
     ViewerMoves(to:) ->
       World(
         ..world,
-        state: viewer_moves_to(entered: state, rules:, now_ms:, place: to),
+        state: viewer_moves_to(
+          entered: state,
+          unit_settings:,
+          now_ms:,
+          place: to,
+        ),
       )
     Forgets(unit:) -> told(unit, unit_news.Removed)
     Appears(unit:) ->
@@ -1364,7 +1370,7 @@ fn events() -> qcheck.Generator(List(Event)) {
 
 pub fn the_held_case_differs_from_the_old_pass_only_as_listed_test() -> Nil {
   use <- owned_test.run(20_000)
-  let scene = model_scene(rules: unit_take_support.the_rules())
+  let scene = model_scene(unit_settings: unit_take_support.the_unit_settings())
   let home = at(x: 10.0, z: 0.0)
   let faced_at = at(x: 20.0, z: 0.0)
   let moved_to = at(x: 0.0, z: 10.0)
@@ -1500,7 +1506,7 @@ pub fn the_held_case_differs_from_the_old_pass_only_as_listed_test() -> Nil {
 
 pub fn new_pass_matches_old_with_resolved_with_a_frozen_clock_test() -> Nil {
   use <- owned_test.run(60_000)
-  let scene = model_scene(rules: unit_take_support.the_rules())
+  let scene = model_scene(unit_settings: unit_take_support.the_unit_settings())
   let difference = fn(events, strict) {
     first_difference(scene:, spoil: unspoiled, events:, strict:)
   }
@@ -1603,7 +1609,7 @@ fn first_index_fault(
 
 pub fn the_index_equals_the_picture_after_every_step_test() -> Nil {
   use <- owned_test.run(60_000)
-  let scene = model_scene(rules: unit_take_support.the_rules())
+  let scene = model_scene(unit_settings: unit_take_support.the_unit_settings())
   assert index_fault(entered: scene.state) == None
     as "the scene's index is the one its picture's faces make"
   qcheck.given(events(), fn(drawn) {
@@ -1646,7 +1652,7 @@ fn facing_a_point(face face: Face) -> Bool {
 
 pub fn the_property_rejects_planted_wrong_passes_test() -> Nil {
   use <- owned_test.run(20_000)
-  let scene = model_scene(rules: unit_take_support.the_rules())
+  let scene = model_scene(unit_settings: unit_take_support.the_unit_settings())
   // A creature that faces the viewer, and the viewer moves onto the creature's own point: the
   // creature then shows the yaw it was stamped with.
   let viewer_walks_onto_it = [

@@ -79,7 +79,6 @@ import genesis_prime/unit/player/innate_choice
 import genesis_prime/unit/player/leave as connection_leave
 import genesis_prime/unit/player/report
 import genesis_prime/unit/readiness
-import genesis_prime/unit/rules.{type UnitRules, UnitRules}
 import genesis_prime/unit/sight/unit_sent
 import genesis_prime/unit/spell/casting as connection_casting
 import genesis_prime/unit/spell/level_up_step
@@ -88,6 +87,7 @@ import genesis_prime/unit/stage
 import genesis_prime/unit/start.{ArrivesFromPlay, ArrivesFromWorld}
 import genesis_prime/unit/state as unit_state
 import genesis_prime/unit/take as unit_take
+import genesis_prime/unit/unit_settings.{type UnitSettings, UnitSettings}
 import genesis_prime/unit/unit_timer
 import gleam/dict
 import gleam/float
@@ -264,7 +264,7 @@ fn copy_taken(
   let assert Ok(done) =
     connection_copy.applied(
       entered: state,
-      rules: unit_take_support.the_rules(),
+      unit_settings: unit_take_support.the_unit_settings(),
       now: world_entry_support.now(),
       revision:,
       change:,
@@ -275,7 +275,7 @@ fn copy_taken(
     True ->
       connection_casting.standing_changed(
         entered: done.state,
-        rules: unit_take_support.the_rules(),
+        unit_settings: unit_take_support.the_unit_settings(),
         now: world_entry_support.now(),
       )
     False -> #(done.state, [])
@@ -301,7 +301,7 @@ fn left_by(state state: unit_state.State) -> #(unit_state.State, List(Out)) {
   let #(unit, outs) =
     connection_leave.left(
       entered: state,
-      rules: unit_take_support.the_rules(),
+      unit_settings: unit_take_support.the_unit_settings(),
       now: world_entry_support.now(),
     )
   #(unit_entry.ended(state: unit), outs)
@@ -349,7 +349,7 @@ fn a_character_intent() -> intent_character.Intent {
 pub fn each_input_kind_reaches_the_leaf_of_its_kind_test() -> Nil {
   use <- owned_test.run(60_000)
   let unit = unit_take_support.entered()
-  let rules = unit_take_support.the_rules()
+  let unit_settings = unit_take_support.the_unit_settings()
   let now = world_entry_support.now()
   let #(revision, change, before) = a_bars_copy(state: unit)
   let said = Said(speaker: a_speaker(), line: a_line())
@@ -361,11 +361,16 @@ pub fn each_input_kind_reaches_the_leaf_of_its_kind_test() -> Nil {
       level: 3,
     )
   let moved =
-    movement_step.take(entered: unit, rules:, now:, movement: a_zone_change())
+    movement_step.take(
+      entered: unit,
+      unit_settings:,
+      now:,
+      movement: a_zone_change(),
+    )
   let procs =
     connection_casting.moved(
       entered: moved.0,
-      rules:,
+      unit_settings:,
       now:,
       from: unit.movement,
     )
@@ -374,7 +379,7 @@ pub fn each_input_kind_reaches_the_leaf_of_its_kind_test() -> Nil {
     camp.take(
       camp: unit.camp,
       asked: camp_asked,
-      countdown_ms: rules.camp_countdown_ms,
+      countdown_ms: unit_settings.camp_countdown_ms,
     )
     as "a camp request is answered with the countdown"
   let cast =
@@ -456,7 +461,12 @@ pub fn each_input_kind_reaches_the_leaf_of_its_kind_test() -> Nil {
       "Casting",
       unit,
       unit_input.Intended(intent: intent_unit.Casting(cast:)),
-      connection_casting.cast_message(entered: unit, rules:, now:, asked: cast),
+      connection_casting.cast_message(
+        entered: unit,
+        unit_settings:,
+        now:,
+        asked: cast,
+      ),
     ),
     #(
       "Activating",
@@ -464,7 +474,7 @@ pub fn each_input_kind_reaches_the_leaf_of_its_kind_test() -> Nil {
       unit_input.Intended(intent: intent_unit.Activating(press: activate)),
       connection_casting.activate_message(
         entered: unit,
-        rules:,
+        unit_settings:,
         now:,
         press: activate,
       ),
@@ -475,7 +485,7 @@ pub fn each_input_kind_reaches_the_leaf_of_its_kind_test() -> Nil {
       unit_input.Intended(intent: intent_unit.ShortcutPressed(press: shortcut)),
       connection_casting.shortcut_message(
         entered: unit,
-        rules:,
+        unit_settings:,
         now:,
         press: shortcut,
       ),
@@ -486,10 +496,10 @@ pub fn each_input_kind_reaches_the_leaf_of_its_kind_test() -> Nil {
       unit_input.Intended(intent: intent_unit.UnitActivated(activation:)),
       connection_casting.activate_unit_message(
         entered: unit,
-        rules:,
+        unit_settings:,
         now:,
         activation:,
-        use_targets: rules.use_targets(unit.copies.quests.view),
+        use_targets: unit_settings.use_targets(unit.copies.quests.view),
       ),
     ),
     #(
@@ -498,7 +508,7 @@ pub fn each_input_kind_reaches_the_leaf_of_its_kind_test() -> Nil {
       unit_input.Intended(intent: intent_unit.ItemUsed(request: item)),
       connection_casting.item_use_message(
         entered: unit,
-        rules:,
+        unit_settings:,
         now:,
         press: item,
       ),
@@ -507,7 +517,7 @@ pub fn each_input_kind_reaches_the_leaf_of_its_kind_test() -> Nil {
       "ResurrectionChosen",
       unit,
       unit_input.Intended(intent: intent_unit.ResurrectionChosen(choice: chosen)),
-      connection_life.life_message(entered: unit, rules:, now:, chosen:),
+      connection_life.life_message(entered: unit, unit_settings:, now:, chosen:),
     ),
     #(
       "LevelReplayed",
@@ -517,7 +527,7 @@ pub fn each_input_kind_reaches_the_leaf_of_its_kind_test() -> Nil {
       ),
       level_up_step.take_message(
         entered: unit,
-        rules:,
+        unit_settings:,
         now:,
         asked: ReplayLevelUp(level: 1),
       ),
@@ -547,7 +557,7 @@ pub fn each_input_kind_reaches_the_leaf_of_its_kind_test() -> Nil {
       )),
       dash_step.take_message(
         entered: unit,
-        rules:,
+        unit_settings:,
         kind: intent_unit.Press,
         direction: 1,
       ),
@@ -560,7 +570,7 @@ pub fn each_input_kind_reaches_the_leaf_of_its_kind_test() -> Nil {
       ),
       sprint_step.took(
         entered: unit,
-        rules:,
+        unit_settings:,
         now:,
         input: sprint_rule.KeyChanged(start: True),
       ),
@@ -635,10 +645,10 @@ pub fn each_input_kind_reaches_the_leaf_of_its_kind_test() -> Nil {
           state: starting,
           from: unit_take_support.the_character(),
           block: [],
-          rules:,
+          unit_settings:,
           now:,
         ),
-        rules:,
+        unit_settings:,
         now:,
       ),
     ),
@@ -648,7 +658,7 @@ pub fn each_input_kind_reaches_the_leaf_of_its_kind_test() -> Nil {
       unit_input.Sent(address: unit.address, sent: exchange.SentByKill(credit:)),
       unit_sent.taken(
         entered: unit,
-        rules:,
+        unit_settings:,
         now:,
         address: unit.address,
         sent: exchange.SentByKill(credit:),
@@ -660,7 +670,7 @@ pub fn each_input_kind_reaches_the_leaf_of_its_kind_test() -> Nil {
         family <> " timer",
         unit,
         unit_input.TimerFired(timer:),
-        unit_timer.fired(entered: unit, rules:, now:, timer:),
+        unit_timer.fired(entered: unit, unit_settings:, now:, timer:),
       )
     })
   ]
@@ -705,8 +715,8 @@ pub fn a_camp_message_takes_its_countdown_from_the_rules_and_a_finished_camp_tel
       let #(running, outs) =
         unit_take.take(
           state: unit,
-          rules: UnitRules(
-            ..unit_take_support.the_rules(),
+          unit_settings: UnitSettings(
+            ..unit_take_support.the_unit_settings(),
             camp_countdown_ms: countdown_ms,
           ),
           now: world_entry_support.now(),
@@ -969,7 +979,7 @@ fn the_matrix() -> List(
     fn(unit_state.State) -> #(unit_state.State, List(Out)),
   ),
 ) {
-  let rules = unit_take_support.the_rules()
+  let unit_settings = unit_take_support.the_unit_settings()
   let now = world_entry_support.now()
   let #(revision, change, before) =
     a_bars_copy(state: unit_take_support.entered())
@@ -1008,7 +1018,7 @@ fn the_matrix() -> List(
           camp.take(
             camp: unit.camp,
             asked: camp_asked,
-            countdown_ms: rules.camp_countdown_ms,
+            countdown_ms: unit_settings.camp_countdown_ms,
           )
           as "a camp request is answered"
         #(
@@ -1031,7 +1041,7 @@ fn the_matrix() -> List(
       fn(unit: unit_state.State) {
         unit_sent.taken(
           entered: unit,
-          rules:,
+          unit_settings:,
           now:,
           address: unit.address,
           sent: exchange.SentByKill(credit:),
@@ -1045,7 +1055,7 @@ fn the_matrix() -> List(
       fn(unit: unit_state.State) {
         unit_timer.fired(
           entered: unit,
-          rules:,
+          unit_settings:,
           now:,
           timer: unit_input.StrikeTimer,
         )
@@ -1152,10 +1162,10 @@ fn the_matrix() -> List(
             state: unit,
             from: unit_take_support.the_character(),
             block: [],
-            rules:,
+            unit_settings:,
             now:,
           ),
-          rules:,
+          unit_settings:,
           now:,
         )
       },
@@ -1167,16 +1177,16 @@ fn the_matrix() -> List(
 /// the sprint of the arrival.
 fn with_the_standing_and_the_sprint(
   begun begun: #(unit_state.State, List(Out)),
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
 ) -> #(unit_state.State, List(Out)) {
   let #(unit, burst) = begun
   let #(unit, standing) =
-    connection_casting.standing_changed(entered: unit, rules:, now:)
+    connection_casting.standing_changed(entered: unit, unit_settings:, now:)
   let #(unit, sprinting) =
     sprint_step.took(
       entered: unit,
-      rules:,
+      unit_settings:,
       now:,
       input: sprint_rule.Arrived(in_combat: False),
     )
@@ -1214,7 +1224,7 @@ pub fn an_input_held_while_entering_writes_after_the_burst_and_is_dropped_after_
             state: unit,
             from: unit_take_support.the_character(),
             block: [],
-            rules: unit_take_support.the_rules(),
+            unit_settings: unit_take_support.the_unit_settings(),
             now: world_entry_support.now(),
           )
       }
@@ -1655,7 +1665,7 @@ pub fn a_copy_the_unit_cannot_take_ends_the_connection_with_the_clients_reason_8
   let assert Error(error) =
     connection_copy.applied(
       entered: unit,
-      rules: unit_take_support.the_rules(),
+      unit_settings: unit_take_support.the_unit_settings(),
       now: world_entry_support.now(),
       revision:,
       change:,
@@ -1783,12 +1793,16 @@ fn settled_kind(out out: Out) -> Result(Settled, Nil) {
 pub fn a_step_ends_with_the_casts_that_stopped_persisting_ended_each_creature_told_and_the_sight_rechecked_in_that_order_test() -> Nil {
   use <- owned_test.run(20_000)
   let entered = unit_take_support.entered()
-  let rules = unit_take_support.rules_with_sight(unit: entered)
+  let unit_settings = unit_take_support.unit_settings_with_sight(unit: entered)
   let #(buff, hiding) =
     unit_take_support.hiding_past_its_persistence(unit: entered)
   // The unit is not in combat, so the cast's persistence has stopped holding.
   let #(after, outs) =
-    unit_take.settled(state: hiding, rules:, now: cast_support.at(ms: 1100))
+    unit_take.settled(
+      state: hiding,
+      unit_settings:,
+      now: cast_support.at(ms: 1100),
+    )
   assert list.filter_map(outs, settled_kind)
     == [
       FrameWritten(message_id: spell_failed.message_id),

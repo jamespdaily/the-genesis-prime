@@ -17,10 +17,10 @@ import genesis_prime/unit/cast/tick as cast_tick
 import genesis_prime/unit/life/player_life
 import genesis_prime/unit/life/resource as connection_resource
 import genesis_prime/unit/out.{type Out}
-import genesis_prime/unit/rules.{type UnitRules}
 import genesis_prime/unit/spell/casting as connection_casting
 import genesis_prime/unit/spell/strike
 import genesis_prime/unit/state as unit_state
+import genesis_prime/unit/unit_settings.{type UnitSettings}
 import gleam/list
 
 /// What the unit gives up as it leaves: its casts are ended and each creature is told, its
@@ -29,7 +29,7 @@ import gleam/list
 /// would have changed beyond it is dropped with the stay.
 pub fn left(
   entered entered: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
 ) -> #(unit_state.State, List(Out)) {
   let #(left, ended) = cast_tick.left(cast: entered.cast)
@@ -40,11 +40,16 @@ pub fn left(
   #(
     unit_state.State(..entered, cast: compared),
     list.flatten([
-      connection_casting.cast_effects(entered:, rules:, now:, effects: ended).1,
+      connection_casting.cast_effects(
+        entered:,
+        unit_settings:,
+        now:,
+        effects: ended,
+      ).1,
       told,
       connection_casting.carry_strike(
         entered:,
-        rules:,
+        unit_settings:,
         now:,
         effects: strike.left(strike: entered.strike).1,
       ).1,

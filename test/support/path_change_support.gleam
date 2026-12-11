@@ -33,10 +33,10 @@ import genesis_prime/unit/exchange
 import genesis_prime/unit/input as unit_input
 import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/out as unit_out
-import genesis_prime/unit/rules.{type UnitRules}
 import genesis_prime/unit/spell/casting
 import genesis_prime/unit/state as unit_state
 import genesis_prime/unit/take as unit_take
+import genesis_prime/unit/unit_settings.{type UnitSettings}
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
@@ -192,12 +192,12 @@ pub fn gate_of(path path: Int) -> Prerequisite {
 /// The unit's taker's step on a message of its character.
 pub fn copy_taken(
   unit unit: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   message message: unit_message.CharacterMessage,
 ) -> #(unit_state.State, List(unit_out.Out)) {
   unit_take.take(
     state: unit,
-    rules:,
+    unit_settings:,
     now: world_entry_support.now(),
     input: unit_input.FromCharacter(message:),
   )
@@ -206,13 +206,13 @@ pub fn copy_taken(
 /// The unit told `path` as the copy of `revision`, by the character it is attached to.
 pub fn told_path(
   unit unit: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   revision revision: Int,
   path path: Int,
 ) -> #(unit_state.State, List(unit_out.Out)) {
   copy_taken(
     unit:,
-    rules:,
+    unit_settings:,
     message: unit_message.Copy(
       from: unit.character,
       revision:,
@@ -246,7 +246,7 @@ pub fn pressed_for(
 ) -> List(Int) {
   let held =
     casting.caster_of(
-      tables: unit_take_support.the_rules().tables,
+      tables: unit_take_support.the_unit_settings().tables,
       entered: unit,
     )
   let #(_, effects) =

@@ -132,7 +132,7 @@ fn start_world_on(
       realm_id: 1,
       tables: character_tables.shared(),
       reach: service.watch_only(locate: locate(scope, _)),
-      unit_rules: world_entry_support.unit_rules(),
+      unit_settings: world_entry_support.unit_settings(),
       players: script.operating_system_player,
       unit_reach: service.watch_only(locate: locate(scope, _)),
     )

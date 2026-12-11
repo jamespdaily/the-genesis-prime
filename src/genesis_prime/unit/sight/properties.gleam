@@ -56,10 +56,10 @@ import genesis_prime/unit/life/life_effect
 import genesis_prime/unit/life/player_life
 import genesis_prime/unit/life/resource as connection_resource
 import genesis_prime/unit/out.{type Out}
-import genesis_prime/unit/rules.{type UnitRules}
 import genesis_prime/unit/sight/frames as connection_frames
 import genesis_prime/unit/state as unit_state
 import genesis_prime/unit/tell as unit_tell
+import genesis_prime/unit/unit_settings.{type UnitSettings}
 import gleam/list
 import gleam/option.{type Option}
 
@@ -67,14 +67,14 @@ import gleam/option.{type Option}
 /// `CasterChangeStarts`).
 pub fn started(
   entered entered: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
   source source: unit_properties.Source,
   modifier modifier: unit_properties.Modifier,
 ) -> #(unit_state.State, List(Out)) {
   changed(
     entered:,
-    rules:,
+    unit_settings:,
     now:,
     change: unit_properties.apply(properties: _, source:, modifier:),
     follow: player_life.properties_changed,
@@ -88,20 +88,25 @@ pub fn started(
 /// (`opcode.0x938.interrupt_armor`).
 pub fn ended(
   entered entered: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
   source source: unit_properties.Source,
 ) -> #(unit_state.State, List(Out)) {
   let #(properties, entries) =
     unit_properties.remove(properties: entered.properties, source:)
   let #(entered, armor) =
-    life_effect.life_changed(entered:, rules:, now:, change: fn(entered) {
-      player_life.armor_followed(life: entered.life, properties:)
-    })
+    life_effect.life_changed(
+      entered:,
+      unit_settings:,
+      now:,
+      change: fn(entered) {
+        player_life.armor_followed(life: entered.life, properties:)
+      },
+    )
   let #(entered, lowered) =
     changed_to(
       entered:,
-      rules:,
+      unit_settings:,
       now:,
       properties:,
       entries:,
@@ -115,14 +120,14 @@ pub fn ended(
 /// modifier's.
 pub fn rebased(
   entered entered: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
   bases bases: List(#(UnitProperty2Id, Float)),
   shield shield: Option(item_property.Shield),
 ) -> #(unit_state.State, List(Out)) {
   changed(
     entered:,
-    rules:,
+    unit_settings:,
     now:,
     change: unit_properties.rebased(properties: _, bases:),
     follow: fn(life, properties) {
@@ -136,7 +141,7 @@ pub fn rebased(
 /// viewer, then what the life writes.
 fn changed(
   entered entered: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
   change change: fn(unit_properties.Properties) ->
     #(unit_properties.Properties, List(unit_properties.Changed)),
@@ -144,7 +149,7 @@ fn changed(
     #(player_life.Life, List(player_life.Effect)),
 ) -> #(unit_state.State, List(Out)) {
   let #(properties, entries) = change(entered.properties)
-  changed_to(entered:, rules:, now:, properties:, entries:, follow:)
+  changed_to(entered:, unit_settings:, now:, properties:, entries:, follow:)
 }
 
 /// The unit `entered` with its properties now `properties`, which changed the `entries`: held
@@ -152,7 +157,7 @@ fn changed(
 /// everything told.
 fn changed_to(
   entered entered: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
   properties properties: unit_properties.Properties,
   entries entries: List(unit_properties.Changed),
@@ -169,7 +174,7 @@ fn changed_to(
       #(
         followed,
         list.append(
-          told(entered: updated, rules:, now:, entries:, life_effects:),
+          told(entered: updated, unit_settings:, now:, entries:, life_effects:),
           focus,
         ),
       )
@@ -181,7 +186,7 @@ fn changed_to(
 /// the life writes for its new maxima and regeneration.
 fn told(
   entered entered: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
   entries entries: List(unit_properties.Changed),
   life_effects life_effects: List(player_life.Effect),
@@ -200,6 +205,11 @@ fn told(
         news: unit_news.PropertiesChanged(properties: sent),
       )),
     ],
-    life_effect.life_effects(entered:, rules:, now:, effects: life_effects),
+    life_effect.life_effects(
+      entered:,
+      unit_settings:,
+      now:,
+      effects: life_effects,
+    ),
   ])
 }

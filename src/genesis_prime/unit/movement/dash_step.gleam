@@ -12,21 +12,21 @@ import genesis_prime/unit/life/player_life
 import genesis_prime/unit/life/resource as connection_resource
 import genesis_prime/unit/movement/dash
 import genesis_prime/unit/out.{type Out}
-import genesis_prime/unit/rules.{type UnitRules}
 import genesis_prime/unit/sight/frames as connection_frames
 import genesis_prime/unit/state as unit_state
+import genesis_prime/unit/unit_settings.{type UnitSettings}
 import gleam/option.{None}
 
 /// What the 0x015C or 0x00DE taken from inside 0x038C with the player in the world does.
 pub fn take_message(
   entered entered: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   kind kind: intent_unit.Kind,
   direction direction: Int,
 ) -> #(unit_state.State, List(Out)) {
   case
     dash.take(
-      dashes: dash.dashes(tables: rules.tables),
+      dashes: dash.dashes(tables: unit_settings.tables),
       kind:,
       life: player_life.state(life: entered.life),
       resources: entered.resources,

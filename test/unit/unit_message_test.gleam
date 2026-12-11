@@ -317,7 +317,7 @@ pub fn a_unit_derives_its_random_stream_from_the_base_seed_and_its_address_test(
             number:,
           ),
         ),
-        rules: unit_take_support.the_rules(),
+        unit_settings: unit_take_support.the_unit_settings(),
       )
       as "the tables hold the level's rows"
     random.bytes(random: unit.random, count: 32).1
@@ -477,7 +477,7 @@ fn hurt_unit() -> unit_state.State {
 fn cleanup_of(unit unit: unit_state.State) -> List(Out) {
   connection_leave.left(
     entered: unit,
-    rules: unit_take_support.the_rules(),
+    unit_settings: unit_take_support.the_unit_settings(),
     now: world_entry_support.now(),
   ).1
 }
@@ -781,7 +781,7 @@ pub fn a_begin_starts_the_standing_spells_in_its_own_step_after_the_burst_test()
   // (`cast.standing_changed`), in one step: the host adds none after it. The Engineer's
   // passive (Spell4 45000, `Class.spell4IdInnateAbilityPassive00`) is a standing spell every
   // entry starts.
-  let rules = unit_take_support.the_rules()
+  let unit_settings = unit_take_support.the_unit_settings()
   let now = world_entry_support.now()
   let #(unit_start, placement) =
     world_entry_support.start_inputs(class_id: 2, level: 1)
@@ -789,7 +789,7 @@ pub fn a_begin_starts_the_standing_spells_in_its_own_step_after_the_burst_test()
     unit_entry.start(
       start: UnitStart(..unit_start, arrival: start.ArrivesFromPlay),
       placement:,
-      rules:,
+      unit_settings:,
     )
     as "the tables hold the level's rows"
   let #(begun, burst) =
@@ -797,17 +797,17 @@ pub fn a_begin_starts_the_standing_spells_in_its_own_step_after_the_burst_test()
       state: entering,
       from: entering.character,
       block: [],
-      rules:,
+      unit_settings:,
       now:,
     )
   let #(standing_started, standing) =
-    connection_casting.standing_changed(entered: begun, rules:, now:)
+    connection_casting.standing_changed(entered: begun, unit_settings:, now:)
   assert standing != []
     as "an Engineer has a standing spell to start at its begin"
   let #(arrived, sprinting) =
     sprint_step.took(
       entered: standing_started,
-      rules:,
+      unit_settings:,
       now:,
       input: sprint_rule.Arrived(in_combat: False),
     )
@@ -847,14 +847,14 @@ pub fn a_placement_the_character_asks_stops_the_cast_and_places_the_unit_test() 
   // (`casting.stopped_by_placement`), then the placement's frames and tells
   // (`projector.placed_at`): one step of the unit, where a development command's `!go` placed
   // the player from the host.
-  let rules = unit_take_support.the_rules()
+  let unit_settings = unit_take_support.the_unit_settings()
   let now = world_entry_support.now()
   let unit = unit_take_support.entered()
   let place = player_life_support.place()
   let #(stopped, stop_outs) =
-    connection_casting.stopped_by_placement(entered: unit, rules:, now:)
+    connection_casting.stopped_by_placement(entered: unit, unit_settings:, now:)
   let #(placed, place_outs) =
-    projector_step.placed_at(entered: stopped, rules:, now:, place:)
+    projector_step.placed_at(entered: stopped, unit_settings:, now:, place:)
   assert place_outs != [] as "a placement writes its frames"
   let #(after, outs) =
     unit_take_support.take(

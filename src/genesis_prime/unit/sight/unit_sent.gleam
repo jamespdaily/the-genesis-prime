@@ -29,10 +29,10 @@ import genesis_prime/unit/exchange.{type StaySent}
 import genesis_prime/unit/life/landing as connection_landing
 import genesis_prime/unit/life/life as connection_life
 import genesis_prime/unit/out.{type Out}
-import genesis_prime/unit/rules.{type UnitRules}
 import genesis_prime/unit/sight/viewers as connection_viewers
 import genesis_prime/unit/spell/casting as connection_casting
 import genesis_prime/unit/state as unit_state
+import genesis_prime/unit/unit_settings.{type UnitSettings}
 import gleam/bool
 import gleam/option.{None, Some}
 
@@ -40,7 +40,7 @@ import gleam/option.{None, Some}
 /// address changes nothing.
 pub fn taken(
   entered entered: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
   address address: UnitAddress,
   sent sent: StaySent,
@@ -48,31 +48,45 @@ pub fn taken(
   use <- bool.guard(when: entered.address != address, return: #(entered, []))
   case sent {
     exchange.SentByMap(notice:) ->
-      connection_viewers.map_sent(entered:, rules:, now:, notice:)
+      connection_viewers.map_sent(entered:, unit_settings:, now:, notice:)
     exchange.SentByPeer(news:) ->
-      connection_viewers.viewer_takes(entered:, rules:, now:, news:)
+      connection_viewers.viewer_takes(entered:, unit_settings:, now:, news:)
     exchange.SentByMove(move:) ->
       connection_viewers.move_sent(entered:, now:, move:)
     exchange.SentByLine(said:) -> #(entered, line_written(entered:, said:))
     exchange.SentByFoe(fight:) ->
-      connection_life.foe_taken(entered:, rules:, now:, fight:)
+      connection_life.foe_taken(entered:, unit_settings:, now:, fight:)
     exchange.SentByTarget(answered:) ->
-      connection_casting.target_taken(entered:, rules:, now:, answered:)
+      connection_casting.target_taken(entered:, unit_settings:, now:, answered:)
     exchange.SentByPlayer(tell:) ->
       case tell {
         exchange.Strike(strike:) ->
-          connection_landing.struck(entered:, rules:, now:, strike:)
+          connection_landing.struck(entered:, unit_settings:, now:, strike:)
         exchange.Change(change:) ->
-          connection_landing.changed(entered:, rules:, now:, change:)
+          connection_landing.changed(entered:, unit_settings:, now:, change:)
         exchange.Answer(answered:) ->
-          connection_casting.player_taken(entered:, rules:, now:, answered:)
+          connection_casting.player_taken(
+            entered:,
+            unit_settings:,
+            now:,
+            answered:,
+          )
         exchange.Event(event:) ->
-          connection_casting.ally_event_taken(entered:, rules:, now:, event:)
+          connection_casting.ally_event_taken(
+            entered:,
+            unit_settings:,
+            now:,
+            event:,
+          )
       }
     exchange.SentByKill(credit:) -> #(entered, [
       out.ToCharacter(message: character_message.Event(
         from: entered.address,
-        facts: unit_state.event_facts_of(entered:, tables: rules.tables, now:),
+        facts: unit_state.event_facts_of(
+          entered:,
+          tables: unit_settings.tables,
+          now:,
+        ),
         event: character_message.Killed(credit:),
       )),
     ])

@@ -47,12 +47,12 @@ import genesis_prime/shared/unit/unit_news
 import genesis_prime/shared/unit/unit_properties
 import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/player/copies.{Applied, Stale}
-import genesis_prime/unit/rules.{type UnitRules}
 import genesis_prime/unit/sight/frames as connection_frames
 import genesis_prime/unit/sight/look as connection_look
 import genesis_prime/unit/sight/properties as connection_properties
 import genesis_prime/unit/state as unit_state
 import genesis_prime/unit/tell as unit_tell
+import genesis_prime/unit/unit_settings.{type UnitSettings}
 import gleam/int
 import gleam/list
 import gleam/option.{Some}
@@ -68,7 +68,7 @@ pub type Copied {
 /// cannot take it and the connection must end.
 pub fn applied(
   entered entered: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
   revision revision: Int,
   change change: Change,
@@ -92,7 +92,7 @@ pub fn applied(
           leveled(
             entered:,
             held:,
-            rules:,
+            unit_settings:,
             now:,
             level:,
             gear:,
@@ -128,7 +128,7 @@ pub fn applied(
             standing: False,
           ))
         GearChanged(gear:) ->
-          geared(entered:, held:, rules:, now:, gear:, written:)
+          geared(entered:, held:, unit_settings:, now:, gear:, written:)
       }
     }
   }
@@ -156,14 +156,14 @@ fn barred(
 fn leveled(
   entered entered: unit_state.State,
   held held: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
   level level: Int,
   gear worn: gear.Gear,
   after_stat after_stat: List(Frame),
   written written: List(Out),
 ) -> Result(Copied, gear.HealthError) {
-  let tables = rules.tables
+  let tables = unit_settings.tables
   case
     gear.bases(
       tables:,
@@ -214,7 +214,7 @@ fn leveled(
       let #(updated, followed) =
         connection_properties.rebased(
           entered: updated,
-          rules:,
+          unit_settings:,
           now:,
           bases:,
           shield: worn.properties.shield,
@@ -235,12 +235,12 @@ fn leveled(
 fn geared(
   entered entered: unit_state.State,
   held held: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
   gear worn: gear.Gear,
   written written: List(Out),
 ) -> Result(Copied, gear.HealthError) {
-  let tables = rules.tables
+  let tables = unit_settings.tables
   case
     gear.bases(
       tables:,
@@ -273,7 +273,7 @@ fn geared(
       let #(updated, properties_told) =
         connection_properties.rebased(
           entered: updated,
-          rules:,
+          unit_settings:,
           now:,
           bases:,
           shield: worn.properties.shield,

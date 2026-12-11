@@ -14,10 +14,10 @@ import genesis_prime/unit/exchange
 import genesis_prime/unit/input as unit_input
 import genesis_prime/unit/life/player_life
 import genesis_prime/unit/out.{type Out}
-import genesis_prime/unit/rules.{type UnitRules, UnitRules}
 import genesis_prime/unit/start.{type Arrival, ArrivesFromPlay, UnitStart}
 import genesis_prime/unit/state as unit_state
 import genesis_prime/unit/take as unit_take
+import genesis_prime/unit/unit_settings.{type UnitSettings, UnitSettings}
 import gleam/dict
 import gleam/list
 import gleam/option
@@ -26,8 +26,8 @@ import shared/quest/prerequisite_support
 import unit/cast/cast_support
 import unit/life/player_life_support
 
-pub fn the_rules() -> UnitRules {
-  world_entry_support.unit_rules()
+pub fn the_unit_settings() -> UnitSettings {
+  world_entry_support.unit_settings()
 }
 
 /// A Dominion Spellslinger of level 1 that is started and not begun.
@@ -43,7 +43,7 @@ pub fn entering_by(arrival arrival: Arrival) -> unit_state.State {
     unit_entry.start(
       start: UnitStart(..start, arrival:),
       placement:,
-      rules: the_rules(),
+      unit_settings: the_unit_settings(),
     )
     as "the tables hold the level's rows"
   unit
@@ -66,7 +66,7 @@ pub fn entered() -> unit_state.State {
       state: entering(),
       from: the_character(),
       block: [],
-      rules: the_rules(),
+      unit_settings: the_unit_settings(),
       now: world_entry_support.now(),
     )
   unit
@@ -87,7 +87,7 @@ pub fn take_at(
 ) -> #(unit_state.State, List(Out)) {
   unit_take.take(
     state:,
-    rules: the_rules(),
+    unit_settings: the_unit_settings(),
     now: Now(..world_entry_support.now(), monotonic_ms:),
     input:,
   )
@@ -117,7 +117,11 @@ pub fn with_news(
 pub fn settled(
   state state: unit_state.State,
 ) -> #(unit_state.State, List(Out)) {
-  unit_take.settled(state:, rules: the_rules(), now: world_entry_support.now())
+  unit_take.settled(
+    state:,
+    unit_settings: the_unit_settings(),
+    now: world_entry_support.now(),
+  )
 }
 
 /// The life of a player that enters at the health a save kept (`saved`), at the maximum of a
@@ -140,9 +144,9 @@ pub const sight_planted = 900_001
 pub const creature_told_of_the_cast = 9
 
 /// The rules with the planted prerequisite on the unit's world.
-pub fn rules_with_sight(unit unit: unit_state.State) -> UnitRules {
-  UnitRules(
-    ..the_rules(),
+pub fn unit_settings_with_sight(unit unit: unit_state.State) -> UnitSettings {
+  UnitSettings(
+    ..the_unit_settings(),
     visibility: dict.from_list([
       #(unit.map.world_id, [
         prerequisite_support.single(id: sight_planted, condition: #(
