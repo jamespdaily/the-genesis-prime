@@ -39,6 +39,7 @@ import genesis_prime/shared/player/top_zone
 import genesis_prime/shared/quest/objective_link
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/quest/quest_row
+import genesis_prime/shared/spell/ability_book
 import genesis_prime/shared/spell/activate
 import genesis_prime/shared/spell/spell_plan
 import gleam/bool
@@ -1790,6 +1791,30 @@ pub fn the_bots_wearer_holds_the_achievements_and_the_bag_the_connections_does_t
   assert list.contains(wearer.checker.book, Spell4BaseId(7575))
     as "the checker holds the class's ability bag, with the Recall item"
   assert wearer.checker.items == [] as "the bot holds no item the checks read"
+}
+
+pub fn the_bots_asker_reads_the_checker_the_connections_does_test() -> Nil {
+  // deadline: 5 s measured
+  use <- owned_test.run(60_000)
+  // The connection's asker takes the wearer's checker (`wearer.of`): the class's ability bag at
+  // the level and a copy of the achievements (`Some`). A checker with an empty bag or `None`
+  // answers a type-214 ability condition and an achievement condition differently from the
+  // server, so the quests the bot is offered would differ from the server's.
+  let tables = fixture_tables.shared()
+  let sources =
+    quest_plan_support.zone_sources_over(tables:, spawned: set.new())
+  let assert Some(family) = sources.zone_family
+    as "the sources hold a zone family"
+  let log = quest_plan_support.heard(frames: []) |> quest_plan.with_level(5)
+  let assert Ok(asker) = quest_plan.asker_of(sources:, family:, log:)
+  assert asker.checker.achievements == Some(dict.new())
+    as "the asker's checker holds a copy of the achievements, an empty one"
+  assert asker.checker.book
+    == ability_book.bag(loadout: family.loadout, level: 5, house_item: False)
+    as "the asker's checker holds the class's ability bag at the log's level"
+  assert asker.checker.book != [] as "the bag is not empty"
+  assert asker.player == quest_plan.wearer_of(tables:, family:, log:).player
+    as "the asker's player is the wearer's"
 }
 
 pub fn the_starting_zone_family_is_the_parent_chain_of_the_landing_zone_test() -> Nil {

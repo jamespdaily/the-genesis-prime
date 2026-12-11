@@ -342,7 +342,7 @@ const accept_checks = 0xffff_ddff
 /// What `can_accept` reads of the bot: its wearer's player (`wearer_of`: level, race, class,
 /// path, gender and place), its factions (`Family`), its log as the server's own rows (each
 /// quest in the state the bot was told) and no items or spells.
-fn asker_of(
+pub fn asker_of(
   sources sources: Sources,
   family family: Family,
   log log: Log,
