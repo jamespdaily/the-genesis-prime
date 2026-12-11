@@ -3,7 +3,7 @@
 //// character appear in the same map, move, talk and leave.
 ////
 //// ```
-//// gleam run -m bots/sitting_bot -- --near "<character name>" | --place WORLD,ZONE,X,Y,Z [--minutes N] [--walk follow|circle|stand] [--as "<bot character name>"] [--press "<ability name or Spell4Base id>" --at "<character name>" [--press-every SECONDS]] [--faction ID] [--level N] [--trainer] [--equip] [--drop CREATURE2_ID] [--ports STS,AUTH,GAME] [--prepare | --prepared]
+//// gleam run -m bots/sitting_bot -- --near "<character name>" | --place WORLD,ZONE,X,Y,Z [--minutes N] [--walk follow|circle|stand] [--as "<bot character name>"] [--press "<ability name or Spell4Base id>" --at "<character name>" [--press-every SECONDS]] [--faction ID] [--level N] [--trainer] [--equip] [--drop CREATURE2_ID] [--equip-answers FILE] [--ports STS,AUTH,GAME] [--prepare | --prepared]
 //// ```
 ////
 //// ```
@@ -82,6 +82,25 @@
 ////   reach. It takes `--near` or `--place`, `--walk`, `--minutes`, `--as`, `--trainer`,
 ////   `--faction`, `--level` and `--ports`, and is refused with `--prepare`, `--prepared`,
 ////   `--press`, `--at` and `--equip`. The tables are read from `GENESIS_TABLE_DIR` (about 7 s).
+//// - `--equip-answers FILE` adds the equip probes to the run (`bots/sitting_bot/probe_picks`,
+////   `bots/sitting_bot/probe_checks`). FILE is the `report.json` of a saved sweep of the client's
+////   own answer for each item (`strAnswers`, one character per id from `nFirstId`: 3 the client
+////   allows the equip, 2 it is equippable but a requirement fails, 0 it is not equippable). The
+////   file's profile (race, class, faction, level) must be the bot's, read after `--faction` and
+////   `--level` are written, else the run is refused before the bag is touched, as it is for a file
+////   that cannot be read. The bot's bag is then emptied and given the lowest-numbered item of each
+////   class the sweep has and the client's tables let the bot judge (the not-equippable one is a
+////   proxy row), and each second the bot sends one 0x0182 for the next, one at a time, at the slot
+////   the client's AutoEquip (0x140399de0) picks: the first empty slot of the item's slot flags,
+////   else the first of them. The report has one line for each class: an allowed item PASSes on a
+////   0x0569 or 0x0568 for it and FAILs on a 0x056A; a requirement-refused item PASSes on a 0x056A
+////   with a code that is not 0 and FAILs on a 0x0569 or 0x0568; a not-equippable item PASSes on
+////   a 0x056A of the code 31 (client check 0x1403b11b0). A class with no reply in 5 s says FAIL,
+////   and one with no item to send says NOT SEEN with the reason. A 0x0567 that comes while the
+////   probes run is counted on a line of its own. It takes `--near` or `--place`, `--walk`,
+////   `--minutes`, `--as`, `--faction`, `--level` and `--ports`, and is refused with `--prepare`,
+////   `--prepared`, `--press`, `--at`, `--equip`, `--drop` and `--trainer`. The tables are read from
+////   `GENESIS_TABLE_DIR` (about 7 s).
 ////
 //// - The bot is the account `sitting-bot` with its character `Sitting Bot`, made
 ////   on the first run and used again after it, in one transaction that leaves one
@@ -237,6 +256,8 @@ import bots/sitting_bot/effects.{type Book, type Effect}
 import bots/sitting_bot/equip_checks
 import bots/sitting_bot/fight_checks
 import bots/sitting_bot/follow.{type Following}
+import bots/sitting_bot/probe_checks
+import bots/sitting_bot/probe_picks
 import bots/sitting_bot/seat_rule.{type Place, Place}
 import bots/sitting_bot/sql
 import bots/sitting_bot/trainer_checks
@@ -246,6 +267,7 @@ import genesis_prime/data/gap
 import genesis_prime/data/message/chat_channel_result
 import genesis_prime/data/message/chat_line_accepted
 import genesis_prime/data/message/chat_result
+import genesis_prime/data/message/item_flags_changed
 import genesis_prime/data/message/item_move
 import genesis_prime/data/message/item_place.{type ItemPlace}
 import genesis_prime/data/message/profession_entry.{type ProfessionEntry}
@@ -260,8 +282,10 @@ import genesis_prime/data/message/whisper_failed
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/runtime
+import genesis_prime/platform/store/sql as store_sql
 import genesis_prime/platform/store/store
 import genesis_prime/shared/chat/chat_channel.{type ChannelType}
+import genesis_prime/shared/item/item_property
 import genesis_prime/shared/unit/unit_fields
 import gleam/bool
 import gleam/dict.{type Dict}
@@ -279,6 +303,7 @@ import gleam_community/maths
 import load/load_player.{type Account, Account}
 import mug
 import pog
+import simplifile
 import tools/add_account
 import tools/dev_database
 import tools/table_folder
@@ -407,6 +432,7 @@ type Raw {
     trainer: Bool,
     equip: Bool,
     drop: Option(Int),
+    equip_answers: Option(String),
     ports: Option(Ports),
   )
 }
@@ -436,6 +462,7 @@ pub fn parse_arguments(arguments: List(String)) -> Result(Options, Usage) {
       trainer: False,
       equip: False,
       drop: None,
+      equip_answers: None,
       ports: None,
     ),
   )
@@ -528,6 +555,13 @@ fn parse(
       parse(arguments: rest, raw: Raw(..raw, drop: Some(creature_id)))
     }
     ["--drop"] -> Error(MissingValue(flag: "--drop"))
+    ["--equip-answers", file, ..rest] if file != "" ->
+      case raw.equip_answers {
+        Some(_) -> Error(EquipAnswersTwice)
+        None ->
+          parse(arguments: rest, raw: Raw(..raw, equip_answers: Some(file)))
+      }
+    ["--equip-answers", ..] -> Error(MissingValue(flag: "--equip-answers"))
     ["--ports", text, ..rest] -> {
       use ports <- result.try(read_once(
         given: raw.ports,
@@ -634,6 +668,22 @@ fn finished(raw raw: Raw) -> Result(Options, Usage) {
     Error(DropIsForTheFullRun),
   )
   use <- bool.guard(option.is_some(raw.drop) && raw.equip, Error(DropAndEquip))
+  use <- bool.guard(
+    option.is_some(raw.equip_answers) && partial,
+    Error(EquipAnswersIsForTheFullRun),
+  )
+  use <- bool.guard(
+    option.is_some(raw.equip_answers) && raw.equip,
+    Error(EquipAnswersAndEquip),
+  )
+  use <- bool.guard(
+    option.is_some(raw.equip_answers) && option.is_some(raw.drop),
+    Error(EquipAnswersAndDrop),
+  )
+  use <- bool.guard(
+    option.is_some(raw.equip_answers) && raw.trainer,
+    Error(EquipAnswersAndTrainer),
+  )
   use press <- result.map(case raw.ability, raw.at {
     None, None -> Ok(None)
     Some(_), None -> Error(PressNeedsAt)
@@ -657,14 +707,14 @@ fn finished(raw raw: Raw) -> Result(Options, Usage) {
     trainer: raw.trainer,
     equip: raw.equip,
     drop: raw.drop,
-    equip_answers: None,
+    equip_answers: raw.equip_answers,
     ports: option.unwrap(raw.ports, local_ports()),
   )
 }
 
 fn describe_usage(usage: Usage) -> String {
   let how =
-    "usage: gleam run -m bots/sitting_bot -- --near \"<character name>\" | --place WORLD,ZONE,X,Y,Z [--minutes N] [--walk follow|circle|stand] [--as \"<bot character name>\"] [--press \"<ability name or Spell4Base id>\" --at \"<character name>\" [--press-every SECONDS]] [--faction ID] [--level N] [--trainer] [--equip] [--drop CREATURE2_ID] [--ports STS,AUTH,GAME] [--prepare | --prepared]"
+    "usage: gleam run -m bots/sitting_bot -- --near \"<character name>\" | --place WORLD,ZONE,X,Y,Z [--minutes N] [--walk follow|circle|stand] [--as \"<bot character name>\"] [--press \"<ability name or Spell4Base id>\" --at \"<character name>\" [--press-every SECONDS]] [--faction ID] [--level N] [--trainer] [--equip] [--drop CREATURE2_ID] [--equip-answers FILE] [--ports STS,AUTH,GAME] [--prepare | --prepared]"
   case usage {
     MissingNear -> "no character to sit near is named\n" <> how
     NotMinutes(text:) ->
@@ -997,16 +1047,85 @@ fn bot_character(
   }
 }
 
-/// Gives the bot's character the items with these Item2 ids in its bag, at slots 0 up, besides
-/// its Novice set worn, in one transaction.
-pub fn seat_probes(
-  pool _pool: pog.Connection,
-  seat _seat: Seat,
-  tables _tables: table_store.Tables,
-  item2_ids _item2_ids: List(Int),
-) -> Result(Nil, dev_database.Failure) {
-  Ok(Nil)
+/// The race, class, faction and level of the bot's character, as the client's equip answers
+/// depend on them.
+pub fn bot_profile(
+  pool pool: pog.Connection,
+  seat seat: Seat,
+) -> Result(probe_picks.Profile, dev_database.Failure) {
+  use returned <- result.try(
+    sql.bot_profile(pool, seat.character_id, seat.account.login_name)
+    |> result.map_error(dev_database.failure_of(error: _)),
+  )
+  case returned.rows {
+    [row] ->
+      Ok(probe_picks.Profile(
+        race_id: row.race_id,
+        class_id: row.class_id,
+        faction_id: row.faction_id,
+        level: row.level,
+      ))
+    [] | [_, _, ..] ->
+      Error(dev_database.NotChanged("the bot's character has no row"))
+  }
 }
+
+/// Gives the bot's character its Novice set worn and the items with these Item2 ids in its bag,
+/// at slots 0 up, in one transaction: every item it held, worn or in the bag, is taken first,
+/// so a run after another finds the same bag. Only a character of the bot's account is changed.
+pub fn seat_probes(
+  pool pool: pog.Connection,
+  seat seat: Seat,
+  tables tables: table_store.Tables,
+  item2_ids item2_ids: List(Int),
+) -> Result(Nil, dev_database.Failure) {
+  use charges <- result.try(
+    list.try_map(item2_ids, fn(item2_id) {
+      item_property.max_charges(tables:, item2_id:)
+      |> result.map_error(fn(error) {
+        dev_database.NotChanged(item_property.describe(error:))
+      })
+    }),
+  )
+  let login_name = seat.account.login_name
+  let query_failed = dev_database.failure_of(error: _)
+  dev_database.transaction(
+    db: pool,
+    deadline_ms: dev_database.default_timeout_ms,
+    work: fn(connection) {
+      use Nil <- result.try(
+        one_row(sql.bot_profile(connection, seat.character_id, login_name)),
+      )
+      use _ <- result.try(
+        sql.delete_bot_items(connection, seat.character_id, login_name)
+        |> result.map_error(query_failed),
+      )
+      use _ <- result.try(
+        sql.insert_bot_items(
+          connection,
+          login_name,
+          seat.account.character_name,
+        )
+        |> result.map_error(query_failed),
+      )
+      store_sql.create_character_items(
+        connection,
+        seat.character_id,
+        item2_ids,
+        list.map(item2_ids, fn(_) { probe_bag_location }),
+        list.index_map(item2_ids, fn(_, index) { index }),
+        list.map(item2_ids, fn(_) { 1 }),
+        charges,
+      )
+      |> result.map_error(query_failed)
+      |> result.replace(Nil)
+    },
+  )
+  |> result.map_error(dev_database.error_of(_, wrap: fn(failure) { failure }))
+}
+
+/// The location of the bag in `character_item`.
+const probe_bag_location = 1
 
 // ---- what the bot sends, and when ----
 
@@ -1022,6 +1141,18 @@ pub type Schedule {
     trainer: Option(TrainerDuty),
     equip: Option(Int),
     drop: Option(DropDuty),
+    probe: Option(ProbeDuty),
+  )
+}
+
+/// The equip probes, asked for with `--equip-answers`: the items the picker chose from the saved
+/// sweep, the reason for each kind it chose none of, and how often the bot looks for its next
+/// move, in milliseconds.
+pub type ProbeDuty {
+  ProbeDuty(
+    picks: List(probe_picks.Pick),
+    unseen: List(#(probe_checks.Kind, String)),
+    every_ms: Int,
   )
 }
 
@@ -1070,6 +1201,7 @@ pub fn client_schedule(walk walk: Walk, where where: Where) -> Schedule {
     trainer: None,
     equip: None,
     drop: None,
+    probe: None,
   )
 }
 
@@ -1114,7 +1246,15 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Sitting bot equip",
-      missing: "only the seven worn Novice pieces are moved, off to the first empty bag slot and back, so the equip of an item from the bag that the client's rule allows or refuses is not judged, and neither is what the client draws for a piece that comes back: the 0x0933 of a move back is judged only as a display that is not 0 at the piece's slot, not as the piece's own display",
+      missing: "`--equip` moves only the seven worn Novice pieces, off to the first empty bag slot and back, and judges what the client draws for a piece that comes back only as a 0x0933 display that is not 0 at the piece's slot, not as the piece's own display",
+    ),
+    gap.Entry(
+      area: "Sitting bot equip",
+      missing: "`--equip-answers` judges a refused requirement only as a 0x056A with a code that is not 0, not as the exact code the client's check gives (the codes come from several requirements, and the saved sweep holds only whether the client allows), so a server that refuses for another reason than the client's passes; a not-equippable item is judged as the exact code 31, at worn slot 0, the bot's own choice since the item has no slot of its own",
+    ),
+    gap.Entry(
+      area: "Sitting bot equip",
+      missing: "`--equip-answers` does not judge the look and the stats an equipped probe gives (the 0x0933 and the 0x093A), and it skips an item with a prerequisite, a bind-on-equip item, a unique-equipped item and bags, each counted in the NOT SEEN reason of its class, since the client's answer for them depends on more than the sweep holds; it also empties the bot's bag at each run, so the bag it had is gone",
     ),
     gap.Entry(
       area: "Sitting bot drops",
@@ -1130,7 +1270,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Sitting bot replies",
-      missing: "the wait for the server's answer to a message the bot sent is 5 s, this tooling's marked guess (`cast_checks.reply_window_ms`): the trainer's 0x0860, check 14's tag after a first strike and the equip's 0x0569, 0x0933 and 0x093A each use it, and the client gives no time",
+      missing: "the wait for the server's answer to a message the bot sent is 5 s, this tooling's marked guess (`cast_checks.reply_window_ms`): the trainer's 0x0860, check 14's tag after a first strike, the equip's 0x0569, 0x0933 and 0x093A and the equip probe's 0x0569, 0x0568 or 0x056A each use it, and the client gives no time",
     ),
     gap.Entry(
       area: "Sitting bot fights",
@@ -1150,6 +1290,7 @@ type Done {
     trainers: Int,
     equips: Int,
     drops: Int,
+    probes: Int,
   )
 }
 
@@ -1174,6 +1315,8 @@ type Duty {
   EquipStep(number: Int)
   /// The bot's `number`th look for its next press at the creature it kills, counting from 1.
   DropStep(number: Int)
+  /// The bot's `number`th look for its next equip probe, counting from 1.
+  ProbeStep(number: Int)
 }
 
 /// The channels the chat lines go on, in turn.
@@ -1201,7 +1344,7 @@ fn chat_line(number: Int) -> Line {
 /// first move of a circle is due at 0, the first chat line, the first whisper and
 /// the first press, the first trainer step, the first equip step and the first drop step after one of their
 /// own intervals. Duties due together go chat, whisper, press, trainer step, equip step, drop
-/// step, move.
+/// step, probe step, move.
 /// A follow walk has no move duty: its moves are replays (`follow`). A standing
 /// bot has none either.
 fn next_duty(schedule schedule: Schedule, done done: Done) -> #(Int, Duty) {
@@ -1211,6 +1354,7 @@ fn next_duty(schedule schedule: Schedule, done done: Done) -> #(Int, Duty) {
   let trainers = done.trainers + 1
   let equips = done.equips + 1
   let drops = done.drops + 1
+  let probes = done.probes + 1
   let whispers = case schedule.whisper {
     Some(whispering) -> [
       #(
@@ -1239,6 +1383,12 @@ fn next_duty(schedule schedule: Schedule, done done: Done) -> #(Int, Duty) {
       drops,
       DropStep,
     )
+  let probe_due =
+    periodic(
+      option.map(schedule.probe, fn(probe) { probe.every_ms }),
+      probes,
+      ProbeStep,
+    )
   let talks =
     list.flatten([
       [#(line * schedule.chat_every_ms, Chat(line: chat_line(line)))],
@@ -1247,6 +1397,7 @@ fn next_duty(schedule schedule: Schedule, done done: Done) -> #(Int, Duty) {
       trainer_due,
       equip_due,
       drop_due,
+      probe_due,
     ])
   let candidates = case schedule.walk {
     Circle(move_every_ms:) ->
@@ -1287,6 +1438,7 @@ fn after(done done: Done, duty duty: Duty) -> Done {
     TrainerStep(..) -> Done(..done, trainers: done.trainers + 1)
     EquipStep(..) -> Done(..done, equips: done.equips + 1)
     DropStep(..) -> Done(..done, drops: done.drops + 1)
+    ProbeStep(..) -> Done(..done, probes: done.probes + 1)
   }
 }
 
@@ -1717,6 +1869,7 @@ pub opaque type Sitting {
     trainers: Option(trainer_checks.State),
     equips: Option(equip_checks.State),
     drops: Option(Drops),
+    probes: Option(Probes),
     started_ms: Int,
     ends_ms: Int,
     report: fn(Event) -> Nil,
@@ -1817,6 +1970,7 @@ pub fn sitting_in(
       trainers: 0,
       equips: 0,
       drops: 0,
+      probes: 0,
     ),
     tally: nothing_yet(),
     book: effects.new_book(),
@@ -1863,10 +2017,31 @@ pub fn sitting_in(
         ready_ms: 0,
       )
     }),
+    probes: option.map(schedule.probe, fn(duty) {
+      let #(probes, unseen) =
+        probe_picks.probes_in(
+          picks: duty.picks,
+          items: game_client.items_in(frames: burst),
+        )
+      Probes(
+        state: probe_checks.new(
+          probes:,
+          unseen: list.append(duty.unseen, unseen),
+        ),
+        own_unit_id: player.unit_id,
+        flag_messages: 0,
+      )
+    }),
     started_ms:,
     ends_ms: started_ms + for_ms,
     report:,
   )
+}
+
+/// The equip probes at a sitting: what their rule has read and sent, the bot's own unit, and how
+/// many 0x0567 messages of a held item's flags came while the probes ran.
+type Probes {
+  Probes(state: probe_checks.State, own_unit_id: Int, flag_messages: Int)
 }
 
 /// The drop check at a sitting: its duty, what its rule has read, the press the bot kills with
@@ -1985,6 +2160,43 @@ fn equip_stepped(
   }
 }
 
+/// The probe duty: sends the move the rule says is next, if any, and reports it.
+pub fn probe_step(sitting sitting: Sitting) -> Sitting {
+  case sitting.probes {
+    None -> sitting
+    Some(probes) -> {
+      let at_ms = since_start_ms(sitting:)
+      case probe_checks.next_step(state: probes.state, now_ms: at_ms) {
+        None -> sitting
+        Some(step) -> {
+          game_client.send_world(
+            game: sitting.game,
+            message_id: item_move.message_id,
+            body: item_bot.move_body(from: step.from, to: step.to),
+          )
+          note_and_report(
+            sitting: Sitting(
+              ..sitting,
+              probes: Some(
+                Probes(
+                  ..probes,
+                  state: probe_checks.sent(state: probes.state, step:, at_ms:),
+                ),
+              ),
+            ),
+            event: EquipMoveSent(
+              piece: "probe " <> int.to_string(step.item2_id),
+              item_guid: step.item_guid,
+              from: step.from,
+              to: step.to,
+            ),
+          )
+        }
+      }
+    }
+  }
+}
+
 /// The trainer duty: sends the click or the learn the rule says is next, if any, and
 /// reports it.
 pub fn trainer_step(sitting sitting: Sitting) -> Sitting {
@@ -2088,6 +2300,21 @@ pub fn checks_report(
   |> list.append(case sitting.equips {
     Some(state) ->
       list.map(equip_checks.outcomes(state:, now_ms:), equip_checks.line)
+    None -> []
+  })
+  |> list.append(case sitting.probes {
+    Some(Probes(state:, flag_messages:, ..)) ->
+      list.append(
+        list.map(probe_checks.outcomes(state:, now_ms:), probe_checks.line),
+        case flag_messages {
+          0 -> []
+          _ -> [
+            "equip probe: "
+            <> int.to_string(flag_messages)
+            <> " messages 0x0567 came while the probes ran, which no probe item should cause",
+          ]
+        },
+      )
     None -> []
   })
   |> list.append(case sitting.drops {
@@ -2229,6 +2456,7 @@ fn perform(sitting sitting: Sitting, duty duty: Duty) -> Sitting {
     TrainerStep(..) -> trainer_step(sitting:)
     EquipStep(..) -> equip_step(sitting:)
     DropStep(..) -> drop_step(sitting:)
+    ProbeStep(..) -> probe_step(sitting:)
     Whisper(number:, to:) -> {
       let text = "bot whisper " <> int.to_string(number)
       let #(chatter, chat_message_id) =
@@ -2291,6 +2519,7 @@ fn told(sitting sitting: Sitting, frame frame: Frame) -> Sitting {
   })
   |> trainer_told(frame:)
   |> equip_told(frame:)
+  |> probe_told(frame:)
   |> drop_told(frame:)
 }
 
@@ -2323,6 +2552,38 @@ fn of_the_target(
     effects.DropDied(unit_id:) | effects.DropRevived(unit_id:) ->
       creature_book.creature_of(book: sitting.creatures, unit_id:)
       == Ok(drops.duty.creature_id)
+  }
+}
+
+/// The probes after a message of the server: the replies the rule reads (`effects.read_equip`)
+/// are taken in the order they come, a 0x0567 is counted, and the next probe goes at once when
+/// the last settled, not at the next tick of the duty.
+fn probe_told(sitting sitting: Sitting, frame frame: Frame) -> Sitting {
+  case sitting.probes {
+    None -> sitting
+    Some(probes) -> {
+      let read = effects.read_equip(frame:, own_unit_id: probes.own_unit_id)
+      let flag_messages = case
+        frame.message_id == item_flags_changed.message_id
+      {
+        True -> probes.flag_messages + 1
+        False -> probes.flag_messages
+      }
+      let at_ms = since_start_ms(sitting:)
+      let state =
+        list.fold(read, probes.state, fn(state, effect) {
+          probe_checks.took(state:, effect:, at_ms:)
+        })
+      let probed =
+        Sitting(
+          ..sitting,
+          probes: Some(Probes(..probes, state:, flag_messages:)),
+        )
+      case list.is_empty(read) {
+        True -> probed
+        False -> probe_step(sitting: probed)
+      }
+    }
   }
 }
 
@@ -2684,6 +2945,11 @@ pub type Failure {
   NotWritten(failure: dev_database.Failure)
   /// The client's tables lack the Creature2 row of a trainer the check clicks.
   NoTrainerRow(creature_id: Int)
+  /// The saved sweep `--equip-answers` names could not be read, or was made for another
+  /// character.
+  SweepRefused(file: String, refusal: probe_picks.Refusal)
+  /// The probe items could not be put in the bot's bag, or its profile could not be read.
+  ProbesNotSeated(failure: dev_database.Failure)
 }
 
 /// The client's own ports, on this machine: the play server listens on them
@@ -2704,6 +2970,7 @@ fn run() -> Result(String, Failure) {
     dev_database.connect()
     |> result.map_error(fn(failure) { NotSeated(Database(failure:)) }),
   )
+  use sweep <- result.try(sweep_of(options:))
   use equipment <- result.try(equipment_of(pool:, options:))
   use #(seat, press, loaded) <- result.try(case options.stage, options.where {
     SitPrepared, _ ->
@@ -2716,6 +2983,7 @@ fn run() -> Result(String, Failure) {
         || option.is_some(options.level)
         || options.trainer
         || option.is_some(options.drop)
+        || option.is_some(options.equip_answers)
       use loaded <- result.try(case needs_tables {
         False -> Ok(None)
         True -> {
@@ -2757,6 +3025,7 @@ fn run() -> Result(String, Failure) {
     ]),
     fn(given) { print("gave " <> options.bot_name <> " " <> given) },
   )
+  use probe <- result.try(probe_duty(pool:, seat:, loaded:, sweep:))
   let verb = case options.stage {
     SitPrepared -> "sitting the prepared "
     PrepareOnly -> "prepared "
@@ -2788,7 +3057,69 @@ fn run() -> Result(String, Failure) {
         <> " in GENESIS_RECORD_ACCOUNTS, start the sitting, then run the bot with --prepared",
       )
     PrepareAndSit | SitPrepared ->
-      sit_run(options:, seat:, press:, equipment:, loaded:)
+      sit_run(options:, seat:, press:, equipment:, loaded:, probe:)
+  }
+}
+
+/// The saved sweep `--equip-answers` names, read before anything is changed: a file that cannot
+/// be read or decoded refuses the run, so no probe goes against answers nobody can name.
+fn sweep_of(
+  options options: Options,
+) -> Result(Option(#(String, probe_picks.Sweep)), Failure) {
+  case options.equip_answers {
+    None -> Ok(None)
+    Some(file) -> {
+      use text <- result.try(
+        simplifile.read(file)
+        |> result.map_error(fn(error) {
+          SweepRefused(
+            file:,
+            refusal: probe_picks.Unreadable(why: simplifile.describe_error(
+              error,
+            )),
+          )
+        }),
+      )
+      probe_picks.read_sweep(text:)
+      |> result.map(fn(sweep) { Some(#(file, sweep)) })
+      |> result.map_error(fn(refusal) { SweepRefused(file:, refusal:) })
+    }
+  }
+}
+
+/// The probe duty `--equip-answers` asks for. The bot's profile, read after its faction and
+/// level are written, must be the one the sweep was saved for; then the picked items are put
+/// in its bag, in the order the picks go.
+fn probe_duty(
+  pool pool: pog.Connection,
+  seat seat: Seat,
+  loaded loaded: Option(table_store.Tables),
+  sweep sweep: Option(#(String, probe_picks.Sweep)),
+) -> Result(Option(ProbeDuty), Failure) {
+  case sweep, loaded {
+    None, _ -> Ok(None)
+    Some(#(file, sweep)), Some(tables) -> {
+      use bot <- result.try(
+        bot_profile(pool:, seat:) |> result.map_error(ProbesNotSeated),
+      )
+      use Nil <- result.try(
+        probe_picks.check_profile(sweep:, bot:)
+        |> result.map_error(fn(refusal) { SweepRefused(file:, refusal:) }),
+      )
+      let probe_picks.Picked(picks:, unseen:) =
+        probe_picks.picks(tables:, sweep:)
+      use Nil <- result.map(
+        seat_probes(
+          pool:,
+          seat:,
+          tables:,
+          item2_ids: list.map(picks, fn(pick) { pick.item2_id }),
+        )
+        |> result.map_error(ProbesNotSeated),
+      )
+      Some(ProbeDuty(picks:, unseen:, every_ms: step_every_ms))
+    }
+    Some(_), None -> panic as "a run with --equip-answers loads the tables"
   }
 }
 
@@ -2819,6 +3150,7 @@ fn sit_run(
   press press: Option(Press),
   equipment equipment: Equipment,
   loaded loaded: Option(table_store.Tables),
+  probe probe: Option(ProbeDuty),
 ) -> Result(String, Failure) {
   use names <- result.try(names_of(equipment:, loaded:))
   use trainer <- result.try(trainer_duty(options:, loaded:))
@@ -2845,6 +3177,7 @@ fn sit_run(
           False -> None
         },
         drop:,
+        probe:,
       ),
       names:,
       routes:,
@@ -3099,5 +3432,12 @@ fn describe_failure(failure: Failure) -> String {
       "the client's tables hold no Creature2 row "
       <> int.to_string(creature_id)
       <> ", a trainer the check clicks"
+    SweepRefused(file:, refusal:) ->
+      "the sweep " <> file <> ": " <> probe_picks.describe(refusal:)
+    ProbesNotSeated(failure:) ->
+      dev_database.describe(
+        failure:,
+        change: "put the probe items in the sitting bot's bag",
+      )
   }
 }

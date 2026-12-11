@@ -204,16 +204,37 @@ fn pick_from(
     [item2_id, ..rest] ->
       case judgeable(tables:, item2_id:) {
         Ok(slot_flags) -> Ok(Pick(kind:, item2_id:, slot_flags:))
-        Error(cause) ->
+        Error(skip) ->
           pick_from(
             tables:,
             kind:,
             ids: rest,
-            skipped: dict.upsert(skipped, cause, fn(count) {
+            skipped: dict.upsert(skipped, skip_text(skip:), fn(count) {
               option.unwrap(count, 0) + 1
             }),
           )
       }
+  }
+}
+
+/// Why an item cannot be judged by a probe.
+type Skip {
+  NoSlot
+  HasPrerequisite
+  IsBag
+  BindsOnEquip
+  IsUniqueEquipped
+  NoTableRow(why: String)
+}
+
+fn skip_text(skip skip: Skip) -> String {
+  case skip {
+    NoSlot -> "an item with no slot"
+    HasPrerequisite -> "an item with a prerequisite"
+    IsBag -> "a bag"
+    BindsOnEquip -> "a bind-on-equip item"
+    IsUniqueEquipped -> "a unique-equipped item"
+    NoTableRow(why:) -> why
   }
 }
 
@@ -223,8 +244,8 @@ fn pick_from(
 fn judgeable(
   tables tables: table_store.Tables,
   item2_id item2_id: Int,
-) -> Result(Int, String) {
-  let missing = fn(error) { item_property.describe(error:) }
+) -> Result(Int, Skip) {
+  let missing = fn(error) { NoTableRow(why: item_property.describe(error:)) }
   use slot_flags <- result.try(
     item_property.equipped_slot_flags(tables:, item2_id:)
     |> result.map_error(missing),
@@ -254,11 +275,11 @@ fn judgeable(
     binds,
     unique
   {
-    False, _, _, _, _ -> Error("an item with no slot")
-    _, [_, ..], _, _, _ -> Error("an item with a prerequisite")
-    _, _, Some(_), _, _ -> Error("a bag")
-    _, _, _, True, _ -> Error("a bind-on-equip item")
-    _, _, _, _, True -> Error("a unique-equipped item")
+    False, _, _, _, _ -> Error(NoSlot)
+    _, [_, ..], _, _, _ -> Error(HasPrerequisite)
+    _, _, Some(_), _, _ -> Error(IsBag)
+    _, _, _, True, _ -> Error(BindsOnEquip)
+    _, _, _, _, True -> Error(IsUniqueEquipped)
     _, [], None, False, False -> Ok(slot_flags)
   }
 }
