@@ -25,6 +25,7 @@
 import data/world/terrain_support
 import envoy
 import genesis_prime
+import genesis_prime/data/ascii
 import genesis_prime/data/table/loader/store
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place
@@ -363,9 +364,10 @@ pub fn a_bot_that_cannot_go_on_names_its_last_step_test() -> Nil {
     string.split_once(report, "\nseed connection 1 of the game listener: ")
     as report
   let digits = string.slice(after_label, 0, 64)
-  let hex = string.to_graphemes("0123456789ABCDEF")
   assert string.length(digits) == 64
-    && list.all(string.to_graphemes(digits), list.contains(hex, _))
+    && list.all(string.to_graphemes(digits), fn(digit) {
+      ascii.is_hex_digit(digit) && digit == string.uppercase(digit)
+    })
     as "the report holds the node's seed for its game connection, 64 hex digits"
 }
 

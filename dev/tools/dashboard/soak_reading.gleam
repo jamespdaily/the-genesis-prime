@@ -25,6 +25,7 @@
 ////   gap needs a heartbeat written at the launcher's start, a change to
 ////   `scripts/workflow/soak/run.sh`; the card cannot tell it from a start.
 
+import genesis_prime/data/ascii
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -140,18 +141,15 @@ fn failure_text(text: String) -> Bool {
 fn is_numbered(text: String, before: String, after: String) -> Bool {
   string.starts_with(text, before)
   && string.ends_with(text, after)
-  && is_digits(
+  && all_digits(
     text
     |> string.drop_start(string.length(before))
     |> string.drop_end(string.length(after)),
   )
 }
 
-fn is_digits(text: String) -> Bool {
-  text != ""
-  && list.all(string.to_graphemes(text), fn(character) {
-    string.contains("0123456789", character)
-  })
+fn all_digits(text: String) -> Bool {
+  text != "" && list.all(string.to_graphemes(text), ascii.is_digit)
 }
 
 /// What a bot's note says, for `bot <n> started`, `bot <n> ended` and `bot <n> ended
@@ -159,7 +157,7 @@ fn is_digits(text: String) -> Bool {
 fn bot_note(text: String) -> Option(String) {
   case string.split(text, " ") {
     ["bot", number, ..words] ->
-      case is_digits(number), words {
+      case all_digits(number), words {
         True, ["started"] -> Some("started")
         True, ["ended"] -> Some("ended")
         True, ["ended", "early"] -> Some("ended early")

@@ -30,6 +30,7 @@ import gleam/option.{Some}
 import gleam/result
 import gleam/set
 import gleam/string
+import tools/table_generator/naming
 
 /// How a variant is covered: by a test of the orders it arrives in, by the test of the
 /// decision its owner makes, or by the reason the relation does not read it.
@@ -466,18 +467,11 @@ fn public_test(
   })
 }
 
-fn is_identifier_character(character: String) -> Bool {
-  string.contains(
-    "_abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789",
-    character,
-  )
-}
-
 /// The identifiers of a text: its runs of letters, digits and underscores.
 fn identifiers(text: String) -> List(String) {
   string.to_graphemes(text)
   |> list.map(fn(grapheme) {
-    case is_identifier_character(grapheme) {
+    case naming.is_name_character(grapheme) {
       True -> grapheme
       False -> " "
     }

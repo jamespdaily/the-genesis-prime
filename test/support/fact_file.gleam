@@ -1,6 +1,7 @@
 //// The client's fact file read by the tests, so a test that states a client
 //// value takes it from the record that holds it and cannot differ from it.
 
+import genesis_prime/data/ascii
 import gleam/bit_array
 import gleam/bool
 import gleam/dict
@@ -161,7 +162,5 @@ fn run_from(
 fn is_whole_hexadecimal_bytes(word: String) -> Bool {
   word != ""
   && string.length(word) % 2 == 0
-  && list.all(string.to_graphemes(word), fn(digit) {
-    string.contains("0123456789abcdef", digit)
-  })
+  && list.all(string.to_graphemes(word), ascii.is_lowercase_hex_digit)
 }

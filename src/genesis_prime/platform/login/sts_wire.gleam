@@ -8,6 +8,7 @@
 //// request's sequence followed by `R`, the reply's last message
 //// (StsConnLib64.MT.dll!0x180024dd0, 0x1800277f0, 0x1800328f0).
 
+import genesis_prime/data/ascii
 import gleam/bit_array
 import gleam/bool
 import gleam/dict.{type Dict}
@@ -249,14 +250,10 @@ fn number(text: String) -> Result(Int, Nil) {
     when: text == "" || string.length(text) > 9,
     return: Error(Nil),
   )
-  case list.all(string.to_graphemes(text), is_digit) {
+  case list.all(string.to_graphemes(text), ascii.is_digit) {
     True -> int.parse(text)
     False -> Error(Nil)
   }
-}
-
-fn is_digit(grapheme: String) -> Bool {
-  string.contains("0123456789", grapheme)
 }
 
 /// The bytes of a reply: the status line, the `s` header, the `l` header, the

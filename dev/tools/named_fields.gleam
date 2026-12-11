@@ -23,6 +23,7 @@
 ////
 //// Bits that are infinity or not a number hold no float and print alone.
 
+import genesis_prime/data/ascii
 import genesis_prime/data/message/float32
 import gleam/dict.{type Dict}
 import gleam/float
@@ -33,7 +34,6 @@ import gleam/string
 import simplifile
 import tools/message_generator.{type ReadFailure, NotASchema, NotRead}
 import tools/message_schema.{type Kind, type Schema}
-import tools/table_generator/naming
 
 /// The fields of each generated message and record type, by its type name:
 /// each field's name and how its value is shown.
@@ -180,7 +180,7 @@ pub fn required(
 pub fn is_unread(name name: String) -> Bool {
   case string.split_once(name, "unread_") {
     Ok(#("", digits)) ->
-      digits != "" && list.all(string.to_graphemes(digits), naming.is_digit)
+      digits != "" && list.all(string.to_graphemes(digits), ascii.is_digit)
     Ok(#(_, _)) | Error(Nil) -> False
   }
 }

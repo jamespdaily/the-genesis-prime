@@ -1,9 +1,9 @@
-//// The ASCII character tests (`genesis_prime/platform/ascii`). Expected values are the ASCII
+//// The ASCII character tests (`genesis_prime/data/ascii`). Expected values are the ASCII
 //// table: the digits are U+0030 to U+0039, the capitals U+0041 to U+005A and the small letters
 //// U+0061 to U+007A. A grapheme is one character, so an empty text or a longer one is no digit,
 //// and a letter or digit of another script is not one either.
 
-import genesis_prime/platform/ascii
+import genesis_prime/data/ascii
 import gleam/int
 import gleam/list
 import gleam/result

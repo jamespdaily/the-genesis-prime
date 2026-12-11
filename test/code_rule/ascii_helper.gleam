@@ -1,5 +1,5 @@
 //// The ASCII-helper rule: the digit, letter, alphanumeric and hex tests of a grapheme live in
-//// `genesis_prime/platform/ascii` and nowhere else. Two things are a breach in any other file:
+//// `genesis_prime/data/ascii` and nowhere else. Two things are a breach in any other file:
 ////
 //// - a character set spelled out for a test: a string literal that holds the ten digits in
 ////   order and repeats no character (so a 64-digit hash, which repeats, is data and no set),
@@ -20,7 +20,7 @@ import glexer
 import glexer/token
 
 /// The one file that holds the tests.
-pub const home = "src/genesis_prime/platform/ascii.gleam"
+pub const home = "src/genesis_prime/data/ascii.gleam"
 
 const function_names = [
   "is_digit", "is_a_digit", "is_digits", "is_letter", "is_word",

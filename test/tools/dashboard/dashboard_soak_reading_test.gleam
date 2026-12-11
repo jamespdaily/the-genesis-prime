@@ -18,6 +18,7 @@ import tools/dashboard/soak_reading.{
   StoppedBySignal, StoppedForLiveSession, Unknown, WithoutRecord,
 }
 import tools/owned_test
+import tools/table_generator/naming
 
 /// The host's clock in every row, and the going run's id.
 const now = 1_796_490_881
@@ -657,12 +658,7 @@ fn numbered(text: String) -> String {
           "1"
           <> string.concat(
             string.to_graphemes(piece)
-            |> list.drop_while(fn(character) {
-              string.contains(
-                "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_",
-                character,
-              )
-            }),
+            |> list.drop_while(naming.is_name_character),
           )
         }),
       )

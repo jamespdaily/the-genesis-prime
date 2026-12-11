@@ -1,5 +1,5 @@
 //// The ASCII-helper rule. Expected values are the writing-code rule that one shared function
-//// replaces copies: `genesis_prime/platform/ascii` holds the digit, letter, alphanumeric and hex
+//// replaces copies: `genesis_prime/data/ascii` holds the digit, letter, alphanumeric and hex
 //// tests, and no other file spells out the ten digits as a set or defines a function for such a
 //// test. A string that holds the digits as data (a hash, a test vector: it repeats characters)
 //// is no set. Every case but the real tree is planted.
