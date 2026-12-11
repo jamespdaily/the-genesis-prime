@@ -11,10 +11,9 @@
 //// creature book (first sighting) ──────────────────────────┘        │ the bot's clock
 //// ```
 ////
-//// - **The creatures are the sitting list's** (the 26-check list, comment 7537196600 on
-////   #1690): check 7 names the Megatech Battlebot (Creature2 24099, factionId 234),
-////   check 13 Commander Durek (Creature2 11066, factionId 171) and check 14 Grim
-////   (Creature2 36754, factionId 171).
+//// - **The creatures are the sitting list's** (the 26-check list): check 7 names the Megatech
+////   Battlebot (Creature2 24099, factionId 234), check 13 Commander Durek (Creature2 11066,
+////   factionId 171) and check 14 Grim (Creature2 36754, factionId 171).
 //// - **Checks 7 and 13 judge a standing Dominion bot** (`faction_level.dominion_faction`):
 ////   Creature2 24099 is Neutral to Dominion in the Faction2Relationship walk, and Durek
 ////   is Hostile to it (row 685, level 0), so for an Exile bot or one that walks the

@@ -130,10 +130,10 @@ pub type State {
     chat: chat.Chat,
     saves: Saves,
     /// The unit the character is attached to: the only sender of an `Event` or `Applied` it
-    /// takes (the Design of #1483, 4.2a).
+    /// takes.
     unit: UnitAddress,
     /// The character as the unit knows it: the play the link numbered, which a message to the
-    /// unit names as its sender (the Design of #1483, 4.2a).
+    /// unit names as its sender.
     address: CharacterAddress,
     /// The loadout of the character's class and faction, which its ability book, class bar and
     /// bag read: the table data the map's answer to the join carries.
@@ -149,7 +149,7 @@ pub type State {
     /// (genesis_prime/unit/player/copies).
     spend_answered: Int,
     /// The newest report the attached unit gave, which a save falls back on when the unit's
-    /// answer is late or the unit ended (the Design of #1483, 4.4); none until the unit
+    /// answer is late or the unit ended; none until the unit
     /// reports, and none again when a new unit is attached.
     report: Option(Report),
     /// The report the character waits for: the request it sent (the number the save will
@@ -175,7 +175,7 @@ pub type State {
     /// answer, the shell takes no other input.
     asking: Option(character_ask.Kind),
     /// The leave the map has answered (`Left`), while the old unit's end is awaited: only then
-    /// does the camp end or the next join start (the Design of #1483, 4.7, R6). None at every
+    /// does the camp end or the next join start. None at every
     /// other time, and at each stay's start.
     leaving: Option(Leaving),
     /// The turn-in the character asked the host to draw entropy for (`Draw`), with the facts it

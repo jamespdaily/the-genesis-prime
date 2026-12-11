@@ -1,4 +1,4 @@
-//// What a unit leaves for the next stay of the connection (the Design of #1483, 4.2 and 4.7):
+//// What a unit leaves for the next stay of the connection:
 //// the counters a creature and a save compare across stays, and whether the client's moves had
 //// the player moving. A unit that ends gives it in its last message
 //// (genesis_prime/character/message `UnitEnded`), so the host needs no unit state to start the

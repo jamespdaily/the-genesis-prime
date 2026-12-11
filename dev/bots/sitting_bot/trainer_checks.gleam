@@ -1,5 +1,5 @@
-//// What a sitting bot says of the trainer checks of the sitting list (the 26-check list, comment
-//// 7537196600 on #1690: a trainer stands, and a click on it opens its window).
+//// What a sitting bot says of the trainer checks of the sitting list (the 26-check list: a trainer
+//// stands, and a click on it opens its window).
 ////
 //// ```
 //// level (own 0x0262, then 0x0938), held (0x0856) ─▶ new, took_level, took_held ─┐

@@ -8,10 +8,10 @@
 //// creature book (first sighting) ─────────────────────────────────┘
 //// ```
 ////
-//// - **The creatures and spells are the sitting list's** (the 26-check list, comment
-////   7537196600 on #1690): check 16 the Vandarin Farmhand (Creature2 24175) and Reaper
-////   (24176); 17 the Ellevar Guard (30280); 21 Corporal Bridgewater (18917) and the
-////   Exile Guard (20400); 23 the Dominion Guard (38638) and the Ranged Guard (38640).
+//// - **The creatures and spells are the sitting list's** (the 26-check list): check 16 the
+////   Vandarin Farmhand (Creature2 24175) and Reaper (24176); 17 the Ellevar Guard (30280); 21
+////   Corporal Bridgewater (18917) and the Exile Guard (20400); 23 the Dominion Guard (38638)
+////   and the Ranged Guard (38640).
 //// - **Check 16 reads a cast's start (0x07FF).** The Farmhand holds a rifle and the
 ////   Reaper claws, so the spells that pass are Spell4 2764 and Spell4 2605 and 2607
 ////   (`creature_attack_guess.spells_of`); the class punch 5649 fails either, and the

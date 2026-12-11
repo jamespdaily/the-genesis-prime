@@ -1,12 +1,12 @@
-//// What the character takes from the link: its inbox (the Design of #1483, 4.2).
+//// What the character takes from the link: its inbox.
 //// While the character is part of the connection's own process, the host
 //// delivers each message at once, in the order the link's step made it, with
 //// the link's effects before it. `Start` and `Stop` are taken by the connection
 //// (`link_host.to_character`), never by the character's rule.
 ////
 //// The unit's messages carry the unit's address, and the character takes one only from the
-//// unit it is attached to (4.2a). The character has no address of its own while it runs in the connection's process, so
-//// no message to the unit names it.
+//// unit it is attached to. The character has no address of its own while it runs in the
+//// connection's process, so no message to the unit names it.
 ////
 //// ```
 //// unit ─ Event(from, facts, Killed | Counted | Advanced | Moved) ─▶ character

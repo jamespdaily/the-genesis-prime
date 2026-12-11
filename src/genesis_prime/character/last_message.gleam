@@ -1,4 +1,4 @@
-//// Which messages to the character are a unit's last (the Design of #1483, 4.8): the one
+//// Which messages to the character are a unit's last: the one
 //// answer the host's port, the link's telling and the tests share. A unit ends with exactly one
 //// of them: `UnitEnded`, `MapEnded` or `UnitFailed`, or `UnitLost` when the host saw it stop with
 //// none.

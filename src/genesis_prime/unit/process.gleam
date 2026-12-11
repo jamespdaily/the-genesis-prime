@@ -1,4 +1,4 @@
-//// The unit as a process of its own (the Design of #1483, 4 and 5): the rule of a service shell
+//// The unit as a process of its own: the rule of a service shell
 //// (genesis_prime/platform/service/shell) that owns one player's unit for one stay, from the map's start
 //// to the unit's last message. It decides nothing the unit's taker does not (genesis_prime/unit/take):
 //// it turns what reaches the shell into the taker's `Input`, runs the after leaves, and turns
@@ -42,7 +42,7 @@
 ////   `CharacterEnded`; the supervisor's stop ─▶ `MapEnded` and `Stop`, inside `shutdown_ms`.
 //// - **Time** is the shell's: each step's `Now` is the clock's, or for a `TellStamped` the
 ////   player's script's reading of the stamp. The unit's draws come from `UnitStart.seed`, so
-////   no reading of the script's seed is here (D13).
+////   no reading of the script's seed is here.
 //// - **Gaps**: the `TellMap` of a request that is no tell of the map is an error line, and nothing
 ////   is sent.
 
@@ -76,7 +76,7 @@ pub const map_watch = step.WatchId(1)
 /// The watch on the player's connection, opened at `Started`.
 pub const character_watch = step.WatchId(2)
 
-/// The timer that ends a unit still `Entering` (D8). No family of the unit owns a negative id
+/// The timer that ends a unit still `Entering`. No family of the unit owns a negative id
 /// (`unit_timer.of`).
 pub const entry_deadline_timer = step.TimerId(-1)
 

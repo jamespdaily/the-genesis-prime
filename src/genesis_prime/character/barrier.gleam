@@ -1,4 +1,4 @@
-//// The character's side of the barrier (the Design of #1483, 4.3 and part 0 decision 1): what
+//// The character's side of the barrier: what
 //// keeps a client intent unsettled until the unit has applied each copy it changed, and what
 //// holds the character's own frames while a level is not yet applied. A pure rule over
 //// `Barrier`, which `character/character`'s `State` holds.
@@ -13,7 +13,7 @@
 //// ```
 ////
 //// - **The unit is the one that applied.** The character keeps the attached unit's address
-////   (`character.State.unit`) and drops a message from another (4.2a) before it reaches here.
+////   (`character.State.unit`) and drops a message from another before it reaches here.
 //// - **An `Applied` at or above a wait's revision ends it**: the unit applies a kind's copies in
 ////   revision order and never lowers its revision, so a later one says the earlier one was applied.
 //// - **A new unit ends every wait.** It is made with the character's revisions, so what was sent to

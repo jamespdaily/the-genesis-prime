@@ -1,4 +1,4 @@
-//// What the unit's rule takes, by what sent it (the Design of #1483, 4.2 and 4.3): the host's
+//// What the unit's rule takes, by what sent it: the host's
 //// messages (genesis_prime/unit/message), what the map and the peers send (`StaySent`), the
 //// unit's timers and the ends of its two watches. Types only (`code_rule/import_rule`, row
 //// `MessageModule`). It sits beside `unit/message` so that the game's `Request` can name what the

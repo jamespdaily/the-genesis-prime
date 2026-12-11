@@ -1,4 +1,4 @@
-//// The character's asks and how each ends (the Design of #1483, 4.8 and 4.9): one table, kind
+//// The character's asks and how each ends: one table, kind
 //// by outcome. A pure rule, read by genesis_prime/character/character_rule at an `Answered` and by
 //// the host, which waits for the answer.
 ////

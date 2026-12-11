@@ -1,5 +1,5 @@
 //// What the unit holds of the character's values it reads, each kind with the revision it was
-//// applied at (the Design of #1483, 4.3 and 4.5). A pure rule: a copy in, the new copies and
+//// applied at. A pure rule: a copy in, the new copies and
 //// what the unit writes out.
 ////
 //// ```

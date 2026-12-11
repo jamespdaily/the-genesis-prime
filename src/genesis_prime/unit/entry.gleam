@@ -1,4 +1,4 @@
-//// The unit's entry into a world (the Design of #1483, 4.6 "Entry in time"): the unit starts
+//// The unit's entry into a world: the unit starts
 //// from the character's `UnitStart` and the map's answer, and `begin` writes the burst the
 //// client orders, with the character's block between its first and last frames. The character
 //// builds the block and everything it keeps (genesis_prime/character/world_entry `joined`); nothing
