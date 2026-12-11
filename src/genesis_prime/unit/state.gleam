@@ -45,6 +45,7 @@ import genesis_prime/shared/unit/unit_fields
 import genesis_prime/shared/unit/unit_properties
 import genesis_prime/shared/unit/unit_report
 import genesis_prime/unit/cast/state as cast_state
+import genesis_prime/unit/combat_log_options
 import genesis_prime/unit/life/player_life
 import genesis_prime/unit/movement/movement
 import genesis_prime/unit/player/camp
@@ -118,6 +119,10 @@ pub type State {
     /// chunks held for the map's notice of their generation (genesis_prime/shared/unit/move_stamp).
     viewing: move_stamp.Viewing,
     movement: movement.State,
+    /// The combat log options the player's client sent: replaced by each of its 0xD5, 0x248
+    /// and 0x249, and none until the first 0xD5 of the stay
+    /// (genesis_prime/unit/combat_log_options).
+    combat_log: combat_log_options.Options,
     readiness: Readiness,
     life: player_life.Life,
     properties: unit_properties.Properties,
@@ -236,6 +241,7 @@ pub fn new(start start: UnitStart, derived derived: Derived) -> State {
     held_move: None,
     bind_held: start.bind_held,
     house_item: start.house_item,
+    combat_log: combat_log_options.none,
     stage: Entering(held: [], life: []),
   )
 }

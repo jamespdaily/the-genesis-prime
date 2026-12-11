@@ -38,6 +38,8 @@ import genesis_prime/data/message/client_side_interaction_result.{
 }
 import genesis_prime/data/message/client_wrapper.{type ClientWrapper}
 import genesis_prime/data/message/close_notice.{type CloseNotice}
+import genesis_prime/data/message/combat_log_flag.{type CombatLogFlag}
+import genesis_prime/data/message/combat_log_kinds.{type CombatLogKinds}
 import genesis_prime/data/message/create_character.{type CreateCharacter}
 import genesis_prime/data/message/create_character_carrier.{
   type CreateCharacterCarrier,
@@ -105,6 +107,7 @@ import genesis_prime/data/message/stuck_recall.{type StuckRecall}
 import genesis_prime/data/message/take_me_home_request.{type TakeMeHomeRequest}
 import genesis_prime/data/message/terrain_loaded.{type TerrainLoaded}
 import genesis_prime/data/message/title_show_request.{type TitleShowRequest}
+import genesis_prime/data/message/toggle_weapons.{type ToggleWeapons}
 import genesis_prime/data/message/trade_cancel.{type TradeCancel}
 import genesis_prime/data/message/tradeskill_learn.{type TradeskillLearn}
 import genesis_prime/data/message/vendor_buyback.{type VendorBuyback}
@@ -133,6 +136,8 @@ pub type ClientMessage {
   DeleteCharacter(message: DeleteCharacter)
   RenameCharacter(message: RenameCharacter)
   ChooseRealm(message: ChooseRealm)
+  CombatLogFlag(message: CombatLogFlag)
+  CombatLogKinds(message: CombatLogKinds)
   QuestAccept(message: QuestAccept)
   QuestTurnIn(message: QuestTurnIn)
   QuestRetry(message: QuestRetry)
@@ -151,6 +156,7 @@ pub type ClientMessage {
   WorldEntryOptions(message: WorldEntryOptions)
   MoveSpeedSetting(message: MoveSpeedSetting)
   Sprint(message: Sprint)
+  ToggleWeapons(message: ToggleWeapons)
   ImpactSeverity(message: ImpactSeverity)
   FellBelowFloor(message: FellBelowFloor)
   SendChatLine(message: SendChatLine)
@@ -249,6 +255,8 @@ pub fn decode(
     0x0786 ->
       decoded(body, message_id, rename_character.decode, RenameCharacter)
     0x07DF -> decoded(body, message_id, choose_realm.decode, ChooseRealm)
+    0x0248 -> decoded(body, message_id, combat_log_flag.decode, CombatLogFlag)
+    0x0249 -> decoded(body, message_id, combat_log_kinds.decode, CombatLogKinds)
     0x035B -> decoded(body, message_id, quest_accept.decode, QuestAccept)
     0x035D -> decoded(body, message_id, quest_turn_in.decode, QuestTurnIn)
     0x0365 -> decoded(body, message_id, quest_retry.decode, QuestRetry)
@@ -278,6 +286,7 @@ pub fn decode(
     0x063B ->
       decoded(body, message_id, move_speed_setting.decode, MoveSpeedSetting)
     0x017E -> decoded(body, message_id, sprint.decode, Sprint)
+    0x0177 -> decoded(body, message_id, toggle_weapons.decode, ToggleWeapons)
     0x00FB -> decoded(body, message_id, impact_severity.decode, ImpactSeverity)
     0x00FC -> decoded(body, message_id, fell_below_floor.decode, FellBelowFloor)
     0x01C3 -> decoded(body, message_id, send_chat_line.decode, SendChatLine)
@@ -421,6 +430,8 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     DeleteCharacter(message:) -> delete_character.encode(message)
     RenameCharacter(message:) -> rename_character.encode(message)
     ChooseRealm(message:) -> choose_realm.encode(message)
+    CombatLogFlag(message:) -> combat_log_flag.encode(message)
+    CombatLogKinds(message:) -> combat_log_kinds.encode(message)
     QuestAccept(message:) -> quest_accept.encode(message)
     QuestTurnIn(message:) -> quest_turn_in.encode(message)
     QuestRetry(message:) -> quest_retry.encode(message)
@@ -439,6 +450,7 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     WorldEntryOptions(message:) -> world_entry_options.encode(message)
     MoveSpeedSetting(message:) -> move_speed_setting.encode(message)
     Sprint(message:) -> sprint.encode(message)
+    ToggleWeapons(message:) -> toggle_weapons.encode(message)
     ImpactSeverity(message:) -> impact_severity.encode(message)
     FellBelowFloor(message:) -> fell_below_floor.encode(message)
     SendChatLine(message:) -> send_chat_line.encode(message)
@@ -514,6 +526,8 @@ pub fn message_id(message: ClientMessage) -> Int {
     DeleteCharacter(..) -> delete_character.message_id
     RenameCharacter(..) -> rename_character.message_id
     ChooseRealm(..) -> choose_realm.message_id
+    CombatLogFlag(..) -> combat_log_flag.message_id
+    CombatLogKinds(..) -> combat_log_kinds.message_id
     QuestAccept(..) -> quest_accept.message_id
     QuestTurnIn(..) -> quest_turn_in.message_id
     QuestRetry(..) -> quest_retry.message_id
@@ -532,6 +546,7 @@ pub fn message_id(message: ClientMessage) -> Int {
     WorldEntryOptions(..) -> world_entry_options.message_id
     MoveSpeedSetting(..) -> move_speed_setting.message_id
     Sprint(..) -> sprint.message_id
+    ToggleWeapons(..) -> toggle_weapons.message_id
     ImpactSeverity(..) -> impact_severity.message_id
     FellBelowFloor(..) -> fell_below_floor.message_id
     SendChatLine(..) -> send_chat_line.message_id
@@ -603,6 +618,8 @@ pub fn name(message: ClientMessage) -> String {
     DeleteCharacter(..) -> "delete_character"
     RenameCharacter(..) -> "rename_character"
     ChooseRealm(..) -> "choose_realm"
+    CombatLogFlag(..) -> "combat_log_flag"
+    CombatLogKinds(..) -> "combat_log_kinds"
     QuestAccept(..) -> "quest_accept"
     QuestTurnIn(..) -> "quest_turn_in"
     QuestRetry(..) -> "quest_retry"
@@ -621,6 +638,7 @@ pub fn name(message: ClientMessage) -> String {
     WorldEntryOptions(..) -> "world_entry_options"
     MoveSpeedSetting(..) -> "move_speed_setting"
     Sprint(..) -> "sprint"
+    ToggleWeapons(..) -> "toggle_weapons"
     ImpactSeverity(..) -> "impact_severity"
     FellBelowFloor(..) -> "fell_below_floor"
     SendChatLine(..) -> "send_chat_line"

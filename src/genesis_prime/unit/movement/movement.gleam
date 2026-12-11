@@ -406,9 +406,9 @@ fn relay(command: MovementCommand) -> Relay {
 /// What one movement message does to where the player stands: 0x0637 and 0x063B are
 /// checked as `moved` and `speed_setting` say; 0x063A and 0x00F2 give the WorldZone id
 /// they report; the others are taken and nothing more, since the server does nothing
-/// with their values: 0xD5 holds the client's world-entry options (input flags and
-/// combat log options), 0xFB an impact severity and 0xFC the fall below the floor. A
-/// refused command is the refusal that ends the connection.
+/// with their values: 0xFB an impact severity and 0xFC the fall below the floor. The
+/// combat log options (0xD5, 0x248, 0x249) never come here: the unit keeps them
+/// (`movement_step`). A refused command is the refusal that ends the connection.
 pub fn take(
   state state: State,
   movement movement: intent_unit.Movement,
@@ -428,7 +428,10 @@ pub fn take(
         world_zone_id: decoded.new_world_zone_id,
         by: ReportedByZoneChanged(old_world_zone_id: decoded.old_world_zone_id),
       ))
-    intent_unit.WorldEntryOptionsSent(..) -> Ok(Kept(state))
+    intent_unit.WorldEntryOptionsSent(..)
+    | intent_unit.CombatLogFlagSent(..)
+    | intent_unit.CombatLogKindsSent(..) ->
+      panic as "the combat log options are kept by movement_step and never reach the movement rule"
     intent_unit.TerrainReady(loaded: decoded) ->
       Ok(Reported(
         state: in_zone(state:, world_zone_id: decoded.world_zone_id),

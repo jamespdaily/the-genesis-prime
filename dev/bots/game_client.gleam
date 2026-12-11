@@ -85,6 +85,7 @@ import genesis_prime/data/message/unit_stat_interrupt_armor.{
   UnitStatInterruptArmor,
 }
 import genesis_prime/data/message/unit_stat_level.{UnitStatLevel}
+import genesis_prime/data/message/unit_stat_sheathed.{UnitStatSheathed}
 import genesis_prime/data/message/unit_stat_shield.{UnitStatShield}
 import genesis_prime/data/message/unit_tag
 import genesis_prime/data/message/unit_target
@@ -2126,6 +2127,9 @@ pub type FightEvent {
   InterruptArmorIs(unit_id: Int, armor: Int)
   /// 0x938 of stat 22: the unit's absorption (opcode.0x938).
   AbsorptionIs(unit_id: Int, absorption: Int)
+  /// 0x938 of stat 15: the unit's weapon is sheathed (non-zero) or drawn (0)
+  /// (`unit.weapon_sheathed`).
+  SheathedIs(unit_id: Int, sheathed: Int)
   /// 0x92f: the player's own health (opcode.0x92f).
   OwnHealthIs(unit_id: Int, health: Int)
   /// 0x638: the unit's command kinds in order, and the place the commands leave the
@@ -2210,7 +2214,7 @@ pub fn fight_in(frames frames: List(Frame)) -> List(FightEvent) {
       }
       0x0938 -> {
         let assert Ok(changed) = unit_stat_changed.decode(frame.body)
-          as "0x938 decodes: the server sends it only for stats 10, 20, 21 and 22"
+          as "0x938 decodes: the server sends it only for stats 10, 15, 20, 21 and 22"
         Ok(case changed.change {
           unit_stat_change.Level(UnitStatLevel(value:)) ->
             LevelIs(unit_id: changed.unit_id, level: value)
@@ -2220,6 +2224,8 @@ pub fn fight_in(frames frames: List(Frame)) -> List(FightEvent) {
             InterruptArmorIs(unit_id: changed.unit_id, armor: value)
           unit_stat_change.Absorption(UnitStatAbsorption(value:)) ->
             AbsorptionIs(unit_id: changed.unit_id, absorption: value)
+          unit_stat_change.Sheathed(UnitStatSheathed(value:)) ->
+            SheathedIs(unit_id: changed.unit_id, sheathed: value)
         })
       }
       0x092F -> {

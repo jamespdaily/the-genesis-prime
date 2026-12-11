@@ -612,6 +612,16 @@ fn messages() -> EngineDeclaration {
         fact_key: "opcode.0x18f",
       ),
       Missing(
+        type_number: 0x0248,
+        reason: "the flag the client sends when the player changes the option to hide other players is kept on the unit, but hide other players is not applied: the client's filter reads it with the unit field +0xd50, which the server does not model, so the server writes the entries of other players and the client hides them",
+        fact_key: "opcode.0xd5.combat_log_options",
+      ),
+      Missing(
+        type_number: 0x0249,
+        reason: "the kind word is applied to every combat log entry the server writes, but hide other players is not applied: the flag in 0xD5 and 0x248 is kept and hides nothing, since the client's filter reads it with the unit field +0xd50, which the server does not model",
+        fact_key: "opcode.0xd5.combat_log_options",
+      ),
+      Missing(
         type_number: 0x0269,
         reason: "the reply 0x26A is not sent, so the CREDD tab shows no price",
         fact_key: "opcode.0x269",

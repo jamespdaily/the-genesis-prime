@@ -326,6 +326,7 @@ pub fn took_fight(
     | game_client.ShieldIs(..)
     | game_client.InterruptArmorIs(..)
     | game_client.AbsorptionIs(..)
+    | game_client.SheathedIs(..)
     | game_client.OwnHealthIs(..)
     | game_client.Moves(..)
     | game_client.Went(..)

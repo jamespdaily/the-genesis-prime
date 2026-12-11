@@ -32,6 +32,8 @@ import genesis_prime/data/message/client_side_interaction_result.{
 }
 import genesis_prime/data/message/client_wrapper.{ClientWrapper}
 import genesis_prime/data/message/close_notice.{CloseNotice}
+import genesis_prime/data/message/combat_log_flag.{CombatLogFlag}
+import genesis_prime/data/message/combat_log_kinds.{CombatLogKinds}
 import genesis_prime/data/message/create_character.{CreateCharacter}
 import genesis_prime/data/message/create_character_carrier.{
   CreateCharacterCarrier,
@@ -99,6 +101,7 @@ import genesis_prime/data/message/stuck_recall.{StuckRecall}
 import genesis_prime/data/message/take_me_home_request.{TakeMeHomeRequest}
 import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
 import genesis_prime/data/message/title_show_request.{TitleShowRequest}
+import genesis_prime/data/message/toggle_weapons.{ToggleWeapons}
 import genesis_prime/data/message/trade_cancel.{TradeCancel}
 import genesis_prime/data/message/tradeskill_learn.{TradeskillLearn}
 import genesis_prime/data/message/vendor_buyback.{VendorBuyback}
@@ -394,12 +397,25 @@ pub fn client_samples() -> List(#(Int, client_message.ClientMessage)) {
       )),
     ),
     #(
+      0x0248,
+      client_message.CombatLogFlag(message: CombatLogFlag(
+        hides_other_players: 1,
+      )),
+    ),
+    #(
+      0x0249,
+      client_message.CombatLogKinds(message: CombatLogKinds(
+        hidden_kinds: 0x2001,
+      )),
+    ),
+    #(
       0x063B,
       client_message.MoveSpeedSetting(message: MoveSpeedSetting(move_speed: 2)),
     ),
     #(0x015C, client_message.Dash(message: Dash(direction: 4))),
     #(0x00DE, client_message.DashPress(message: DashPress(direction: 3))),
     #(0x017E, client_message.Sprint(message: Sprint(start: 1))),
+    #(0x0177, client_message.ToggleWeapons(message: ToggleWeapons(sheathe: 1))),
     #(
       0x00FB,
       client_message.ImpactSeverity(message: ImpactSeverity(

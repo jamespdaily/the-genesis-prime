@@ -97,6 +97,7 @@ import genesis_prime/unit/cast/cost as cast_cost
 import genesis_prime/unit/cast/heal as cast_heal
 import genesis_prime/unit/cast/press as cast_press
 import genesis_prime/unit/cast/proc as cast_proc
+import genesis_prime/unit/combat_log_options
 import genesis_prime/unit/creature/creature
 import genesis_prime/unit/creature/creature_control
 import genesis_prime/unit/creature/creature_fight
@@ -104,6 +105,7 @@ import genesis_prime/unit/life/heal_split
 import genesis_prime/unit/life/landing as connection_landing
 import genesis_prime/unit/movement/dash
 import genesis_prime/unit/movement/movement
+import genesis_prime/unit/player/weapons
 import genesis_prime/unit/sight/held_target
 import genesis_prime/unit/spell/item_use
 import genesis_prime/unit/spell/strike
@@ -187,6 +189,7 @@ pub fn registry() -> List(Entry) {
     class_resource.gaps(),
     dash.gaps(),
     sprint.gaps(),
+    weapons.gaps(),
     character_select.gaps(),
     cast_press.gaps(),
     activate.gaps(),
@@ -195,6 +198,7 @@ pub fn registry() -> List(Entry) {
     cast_control.gaps(),
     cast_cost.gaps(),
     cast_heal.gaps(),
+    combat_log_options.gaps(),
     cast_proc.gaps(),
     heal_split.gaps(),
     objective_spawn.gaps(),

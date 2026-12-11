@@ -108,7 +108,8 @@ import gleam/string
 /// 239 with a sitting bot that ends: the bot's report of the four casts checks comes when its time is up, when the node gets SIGTERM and when the server ends its connection, each only over a real socket and the server's own close. No layer below holds the bot's read loop, its three ends and the server's close together.
 /// 240 with the owned titles: the 0x018B of the entry burst holding a stored title, the 0x018A a development grant writes, and the 0x018B of the next login holding both after a real drop. No layer below holds the grant's store save, the drop and the entry burst's list together under a listener.
 /// 241 with a login the server refuses: the scripted client's STS login raises a typed refusal for an unknown name at LoginStart and for a wrong password at KeyData. No layer below runs the scripted client's STS flow against the real server, so none shows the refusal raised at the request the server refused.
-pub const ceiling = 241
+/// 242 with the weapons toggle seen by a viewer and a new stay: the first player's 0x0177 and the second player's entry burst ending with the first's 0x0262 holding the stat 15 the toggle stored, then the first player's re-entry after a camp, whose own 0x0262 and the second player's second 0x0262 of the first hold stat 15 at 1. No layer below holds the unit's stored state, the camp, the leave, the new unit's create and the viewer's creates together under a listener.
+pub const ceiling = 242
 
 /// A function that starts the server's listener or application.
 pub type Starter {

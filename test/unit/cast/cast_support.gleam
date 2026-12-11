@@ -1498,11 +1498,12 @@ pub fn cancelled_in(
   |> result.map(fn(step) { then_procs(step:, caster: caster(), at: ms) })
 }
 
-/// What the client is written, in order.
+/// What the client is written, in order, before the unit's combat log options hide any
+/// entry: a `SendLogged` frame is one the cast rule writes unless they hide its kind.
 pub fn writes(effects effects: List(Effect)) -> List(Frame) {
   list.filter_map(effects, fn(effect) {
     case effect {
-      cast_state.Send(frame:) -> Ok(frame)
+      cast_state.Send(frame:) | cast_state.SendLogged(frame:, ..) -> Ok(frame)
       _ -> Error(Nil)
     }
   })

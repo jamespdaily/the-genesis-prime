@@ -274,6 +274,7 @@ fn news_rows() -> List(Row) {
         "Shield",
         "Absorption",
         "Level",
+        "Sheathed",
         "UnitStateHeld",
         "UnitStateEnded",
         "PropertiesChanged",

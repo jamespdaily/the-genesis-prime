@@ -406,6 +406,8 @@ fn vitals_effect(event: game_client.FightEvent) -> Result(Effect, Nil) {
       Ok(UnitStat(unit_id:, stat: "interrupt armor", value: armor))
     game_client.AbsorptionIs(unit_id:, absorption:) ->
       Ok(UnitStat(unit_id:, stat: "absorption", value: absorption))
+    game_client.SheathedIs(unit_id:, sheathed:) ->
+      Ok(UnitStat(unit_id:, stat: "sheathed", value: sheathed))
     game_client.Targeted(..)
     | game_client.Threatens(..)
     | game_client.InCombat(..)

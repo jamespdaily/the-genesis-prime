@@ -193,7 +193,8 @@ fn is_other_stat(frame frame: Frame) -> Bool {
     unit_stat_change.Level(..) -> False
     unit_stat_change.Shield(..)
     | unit_stat_change.InterruptArmor(..)
-    | unit_stat_change.Absorption(..) -> True
+    | unit_stat_change.Absorption(..)
+    | unit_stat_change.Sheathed(..) -> True
   }
 }
 

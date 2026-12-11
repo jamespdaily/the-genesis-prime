@@ -3608,13 +3608,13 @@ fn fire(
           #(cast, list.append(ticks, ended))
         }
         StateEnd(spell4_id:, unit_id:, state:) -> #(cast, [
-          Send(frame: cast_frame.control_logged_frame(
+          cast_frame.control_logged(
             caster_unit_id: caster.unit_id,
             unit_id:,
             spell4_id:,
             state:,
             removed: True,
-          )),
+          ),
         ])
         ModifierStart(source:, change:) -> #(cast, [
           CasterChangeStarts(source:, change:),
@@ -5420,13 +5420,11 @@ fn go(
         list.filter_map(struck, fn(one) {
           case one {
             Immune(unit_id:, ..) ->
-              Ok(
-                Send(frame: cast_frame.immunity_logged_frame(
-                  caster_unit_id: caster.unit_id,
-                  unit_id:,
-                  spell4_id: spell.spell4_id,
-                )),
-              )
+              Ok(cast_frame.immunity_logged(
+                caster_unit_id: caster.unit_id,
+                unit_id:,
+                spell4_id: spell.spell4_id,
+              ))
             Hit(..) | Deflected(..) -> Error(Nil)
           }
         })
@@ -5437,14 +5435,12 @@ fn go(
               | Immune(unit_id:, armor_removed:, ..)
               if armor_removed > 0
             ->
-              Ok(
-                Send(frame: cast_frame.armor_logged_frame(
-                  caster_unit_id: caster.unit_id,
-                  unit_id:,
-                  spell4_id: spell.spell4_id,
-                  amount: armor_removed,
-                )),
-              )
+              Ok(cast_frame.armor_logged(
+                caster_unit_id: caster.unit_id,
+                unit_id:,
+                spell4_id: spell.spell4_id,
+                amount: armor_removed,
+              ))
             Hit(..) | Immune(..) | Deflected(..) -> Error(Nil)
           }
         })
