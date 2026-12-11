@@ -140,6 +140,8 @@ fn decided(
     | intent_unit.ControlEchoed(..), _, _
     | intent_unit.ZoneChanged(..), _, _
     | intent_unit.WorldEntryOptionsSent(..), _, _
+    | intent_unit.CombatLogFlagSent(..), _, _
+    | intent_unit.CombatLogKindsSent(..), _, _
     | intent_unit.SpeedChosen(..), _, _
     | intent_unit.TerrainReady(..), _, _
     | intent_unit.ImpactSeverityReported(..), _, _

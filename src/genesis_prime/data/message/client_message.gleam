@@ -37,6 +37,8 @@ import genesis_prime/data/message/client_side_interaction_result.{
 }
 import genesis_prime/data/message/client_wrapper.{type ClientWrapper}
 import genesis_prime/data/message/close_notice.{type CloseNotice}
+import genesis_prime/data/message/combat_log_flag.{type CombatLogFlag}
+import genesis_prime/data/message/combat_log_kinds.{type CombatLogKinds}
 import genesis_prime/data/message/create_character.{type CreateCharacter}
 import genesis_prime/data/message/create_character_carrier.{
   type CreateCharacterCarrier,
@@ -148,6 +150,8 @@ pub type ClientMessage {
   PlayerMovement(message: PlayerMovement)
   WorldZoneChanged(message: WorldZoneChanged)
   WorldEntryOptions(message: WorldEntryOptions)
+  CombatLogFlag(message: CombatLogFlag)
+  CombatLogKinds(message: CombatLogKinds)
   MoveSpeedSetting(message: MoveSpeedSetting)
   Sprint(message: Sprint)
   ImpactSeverity(message: ImpactSeverity)
@@ -273,6 +277,8 @@ pub fn decode(
       decoded(body, message_id, world_zone_changed.decode, WorldZoneChanged)
     0x00D5 ->
       decoded(body, message_id, world_entry_options.decode, WorldEntryOptions)
+    0x0248 -> decoded(body, message_id, combat_log_flag.decode, CombatLogFlag)
+    0x0249 -> decoded(body, message_id, combat_log_kinds.decode, CombatLogKinds)
     0x063B ->
       decoded(body, message_id, move_speed_setting.decode, MoveSpeedSetting)
     0x017E -> decoded(body, message_id, sprint.decode, Sprint)
@@ -433,6 +439,8 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     PlayerMovement(message:) -> player_movement.encode(message)
     WorldZoneChanged(message:) -> world_zone_changed.encode(message)
     WorldEntryOptions(message:) -> world_entry_options.encode(message)
+    CombatLogFlag(message:) -> combat_log_flag.encode(message)
+    CombatLogKinds(message:) -> combat_log_kinds.encode(message)
     MoveSpeedSetting(message:) -> move_speed_setting.encode(message)
     Sprint(message:) -> sprint.encode(message)
     ImpactSeverity(message:) -> impact_severity.encode(message)
@@ -525,6 +533,8 @@ pub fn message_id(message: ClientMessage) -> Int {
     PlayerMovement(..) -> player_movement.message_id
     WorldZoneChanged(..) -> world_zone_changed.message_id
     WorldEntryOptions(..) -> world_entry_options.message_id
+    CombatLogFlag(..) -> combat_log_flag.message_id
+    CombatLogKinds(..) -> combat_log_kinds.message_id
     MoveSpeedSetting(..) -> move_speed_setting.message_id
     Sprint(..) -> sprint.message_id
     ImpactSeverity(..) -> impact_severity.message_id
@@ -613,6 +623,8 @@ pub fn name(message: ClientMessage) -> String {
     PlayerMovement(..) -> "player_movement"
     WorldZoneChanged(..) -> "world_zone_changed"
     WorldEntryOptions(..) -> "world_entry_options"
+    CombatLogFlag(..) -> "combat_log_flag"
+    CombatLogKinds(..) -> "combat_log_kinds"
     MoveSpeedSetting(..) -> "move_speed_setting"
     Sprint(..) -> "sprint"
     ImpactSeverity(..) -> "impact_severity"

@@ -16,6 +16,7 @@
 
 import genesis_prime/connection/connection as game_connection
 import genesis_prime/platform/recording/wire_recording.{Accepted, Client, Read}
+import gleam/int
 import gleam/list
 import gleam/string
 import link/dropped_support.{type Recorded, Recorded}
@@ -152,4 +153,55 @@ pub fn dropped_ids_are_handled_and_the_missing_replies_are_stated_test() -> Nil 
     })
   assert ranked == ["0x0072"]
     as "the thirteen ids are taken, so only 0x0072, which no row takes yet, is ranked"
+}
+
+/// The client's two combat log option messages: each id with the fact record
+/// that holds its client evidence (the record the gap cites).
+const combat_log_option_ids = [0x0248, 0x0249]
+
+pub fn the_coverage_lists_0x248_and_0x249_as_handled_and_the_other_players_stand_in_as_a_gap_test() -> Nil {
+  use <- owned_test.run(30_000)
+  use <- unitest.tag("coverage")
+  let routing = coverage_support.engine_named("Client message routing")
+  let handled = engine.handled_client_message_ids()
+  list.each(combat_log_option_ids, fn(id) {
+    assert list.contains(handled, id)
+      as {
+        dropped_support.named(message_id: id)
+        <> " is a routing row, so the measure counts it"
+      }
+  })
+  let assert Measured(types:, ..) =
+    measurement.from_values(
+      engine: routing,
+      values: sent_message.all(),
+      starting: [],
+    )
+    as "the routing engine is measured over the ids the client sends"
+  // 78 ids were handled before the two rows; the client sends 352 ids.
+  assert list.length(types) == 352 as "the client sends 352 ids"
+  let handled_count =
+    list.count(types, fn(line) { measurement.is_handled(line.status) })
+  assert handled_count == 80
+    as { "80 of 352 ids are handled, not " <> int.to_string(handled_count) }
+  let facts = coverage_support.fact_file()
+  list.each(combat_log_option_ids, fn(id) {
+    let label = dropped_support.named(message_id: id)
+    let assert Ok(TypeLine(status:, ..)) =
+      list.find(types, fn(line) { line.type_number == id })
+      as { label <> " is an id the client sends" }
+    let assert HandledWithGap(reason:, fact_key:, ..) = status
+      as { label <> " is handled with a stated gap, not done" }
+    assert string.contains(reason, "hide other players is not applied")
+      as {
+        label
+        <> ": the reason says the other-players flag does nothing ("
+        <> reason
+        <> ")"
+      }
+    assert !string.contains(reason, "#")
+      as { label <> ": the reason names no issue" }
+    assert coverage_support.has_record(facts:, key: fact_key)
+      as { label <> ": the fact file holds no record " <> fact_key }
+  })
 }

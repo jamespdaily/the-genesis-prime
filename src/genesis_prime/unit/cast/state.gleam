@@ -179,6 +179,9 @@ pub type CasterChange {
 pub type Effect {
   /// Write a message to the caster's client.
   Send(frame: Frame)
+  /// Write a 0x247 combat log entry of this kind about this unit to the caster's client, unless
+  /// the caster's combat log options hide it (genesis_prime/unit/combat_log_options).
+  SendLogged(frame: Frame, kind: Int, unit_id: Int)
   /// Tell the news of a cast to the map once, which relays it to each player whose relation
   /// with the caster relays (`exchange.TellBroadcast`).
   Broadcast(news: News)
@@ -2002,6 +2005,7 @@ pub fn without_cancels(
     case effect {
       CancelTimer(timer:) -> !dict.has_key(kept, timer)
       Send(..)
+      | SendLogged(..)
       | Broadcast(..)
       | StartTimer(..)
       | Log(..)

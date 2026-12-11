@@ -55,9 +55,10 @@ import genesis_prime/shared/unit/unit_casts
 import genesis_prime/unit/cast/state.{
   type Aimed, type Caster, type CreatureEffect, type Effect, type Listed,
   type Refusal, type State, type Struck, Deflected, Hit, Immune, NoClientCastId,
-  NoInteractionWaits, NoItemSpell, NotSentByClient, Send, StateEnd,
+  NoInteractionWaits, NoItemSpell, NotSentByClient, Send, SendLogged, StateEnd,
   UnknownAnswer, UnknownCancel, UnknownRecallAction, WrongAnswerSpell,
 } as cast_state
+import genesis_prime/unit/combat_log_options
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -261,6 +262,35 @@ pub fn immunity_logged_frame(
       combat_log.encode,
     )
   Frame(message_id: combat_log.message_id, body:)
+}
+
+/// The effect that writes the type 18 entry of `immunity_logged_frame` to the caster, unless its
+/// combat log options hide the kind.
+pub fn immunity_logged(
+  caster_unit_id caster_unit_id: Int,
+  unit_id unit_id: Int,
+  spell4_id spell4_id: Spell4Id,
+) -> Effect {
+  SendLogged(
+    frame: immunity_logged_frame(caster_unit_id:, unit_id:, spell4_id:),
+    kind: combat_log_options.immunity,
+    unit_id: caster_unit_id,
+  )
+}
+
+/// The effect that writes the type 14 entry of `armor_logged_frame` to the caster, unless its
+/// combat log options hide the kind.
+pub fn armor_logged(
+  caster_unit_id caster_unit_id: Int,
+  unit_id unit_id: Int,
+  spell4_id spell4_id: Spell4Id,
+  amount amount: Int,
+) -> Effect {
+  SendLogged(
+    frame: armor_logged_frame(caster_unit_id:, unit_id:, spell4_id:, amount:),
+    kind: combat_log_options.modify_interrupt_armor,
+    unit_id: caster_unit_id,
+  )
 }
 
 /// 0x247 of type 14: the unit lost `amount` of its Interrupt Armor to the caster's

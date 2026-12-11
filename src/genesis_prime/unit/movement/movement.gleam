@@ -428,7 +428,9 @@ pub fn take(
         world_zone_id: decoded.new_world_zone_id,
         by: ReportedByZoneChanged(old_world_zone_id: decoded.old_world_zone_id),
       ))
-    intent_unit.WorldEntryOptionsSent(..) -> Ok(Kept(state))
+    intent_unit.WorldEntryOptionsSent(..)
+    | intent_unit.CombatLogFlagSent(..)
+    | intent_unit.CombatLogKindsSent(..) -> Ok(Kept(state))
     intent_unit.TerrainReady(loaded: decoded) ->
       Ok(Reported(
         state: in_zone(state:, world_zone_id: decoded.world_zone_id),

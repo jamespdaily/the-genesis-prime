@@ -689,6 +689,8 @@ fn role_of(message: ClientMessage) -> Role {
     | client_message.PlayerMovement(..)
     | client_message.WorldZoneChanged(..)
     | client_message.WorldEntryOptions(..)
+    | client_message.CombatLogFlag(..)
+    | client_message.CombatLogKinds(..)
     | client_message.MoveSpeedSetting(..)
     | client_message.ImpactSeverity(..)
     | client_message.FellBelowFloor(..)

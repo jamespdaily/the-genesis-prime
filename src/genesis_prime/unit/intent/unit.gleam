@@ -28,6 +28,8 @@ import genesis_prime/data/message/client_control_echoed.{
 import genesis_prime/data/message/client_side_interaction_result.{
   type ClientSideInteractionResult,
 }
+import genesis_prime/data/message/combat_log_flag.{type CombatLogFlag}
+import genesis_prime/data/message/combat_log_kinds.{type CombatLogKinds}
 import genesis_prime/data/message/fell_below_floor.{type FellBelowFloor}
 import genesis_prime/data/message/impact_severity.{type ImpactSeverity}
 import genesis_prime/data/message/innate_index_chosen.{type InnateIndexChosen}
@@ -89,6 +91,10 @@ pub type Movement {
   ZoneChanged(change: WorldZoneChanged)
   /// 0x00D5, the client's world-entry options.
   WorldEntryOptionsSent(options: WorldEntryOptions)
+  /// 0x0248, the client's combat log option that hides other players.
+  CombatLogFlagSent(flag: CombatLogFlag)
+  /// 0x0249, the client's combat log option kinds.
+  CombatLogKindsSent(kinds: CombatLogKinds)
   /// 0x063B, the client's move speed setting.
   SpeedChosen(setting: MoveSpeedSetting)
   /// 0x00F2, the terrain of the zone is loaded.
