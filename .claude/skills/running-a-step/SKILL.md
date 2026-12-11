@@ -31,6 +31,7 @@ Test list (with a Design and its review when needed), shape (when processes chan
 - A whole-server test only for a new message, a new order across processes, or a client flow none walks yet; it raises the ceiling of `whole_server_rule`. Each listed test names its layer; one above the pure rule says why the rule cannot decide it, else it is a row of the rule's table test.
 - A Design, with one review before any code (`scripts/workflow/codex_review.sh ask`, else a `reviewer`), only for a step that adds or changes a process or plans over about 150 lines.
 - For a change the client sees, trace the client's code from the step's messages to the visible goal; each check on that path is a test.
+- Every client address the step will cite in code has a fact record before the builder starts: the investigator or the client-decoder writes the missing ones, and Jim approves them in the batch with the test list. Seen: three pull requests of "Combat and creatures" (the table sweep, the equip add-on and the records pull request the sweep needed) failed the fact-checker in CI on a cited address with no record, each then waiting for Jim's approval.
 - Weigh at least two options; reject one only on a measured cost or a client fact. Take the one that removes the cause for every case shown.
 - Before approving, settle the review's open questions and trace every input the changed process takes.
 - Steps that share no function run at once; parts that share one are one build. At most three builders and two test runs run at once (Jim, 2026-12-10: the Mac has memory for a third builder; the test runs share one Postgres).
@@ -44,7 +45,7 @@ A step that changes processes, supervision or what one process asks another gets
 
 - One fresh local `implementer` per step, in its own worktree, never `isolation: remote`. Split a build over about 2 hours or 60 files first.
 - The coordinator opens the draft pull request before the builder starts.
-- The brief is a short block at the top of the issue's Test list section; the builder's prompt is one line naming the issue. It names the simplest mechanism and each test's layer, no line budget. Its headings are in [brief.md](brief.md). A brief asks for no more local runs than the implementer file; CI is the broad run.
+- The brief is a short block at the top of the issue's Test list section; the builder's prompt is one line naming the issue. It names the simplest mechanism and each test's layer, no line budget. Its headings are in [brief.md](brief.md). A brief asks for no more local runs than the implementer file, plus `./check part fact-checker` before the hand-back; CI is the broad run.
 - A scope change edits the Test list section in place; once the builder starts, changes go as a message.
 
 ## Reviews
