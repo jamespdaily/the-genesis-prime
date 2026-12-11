@@ -2,8 +2,9 @@
 //// (0x00E3, `opcode.0xe3`).
 //// - The client's chooser (`0x140397740`) reads the class's Class row: the spell
 ////   `spell4IdAttackPrimary00` when the player's equipped slot 16 holds an item, else
-////   `spell4IdAttackUnarmed00`. The three unnamed player states the chooser also reads
-////   (words +0x308, +0x318 and +0x458) are a listed gap.
+////   `spell4IdAttackUnarmed00`. The chooser also reads three counts of the
+////   player's active crowd-control effects (words +0x308 Disarm, +0x318 Silence, +0x458
+////   Subdue); the unarmed attack while disarmed or subdued is a listed gap.
 //// - A class's two spells are planned as pressed abilities, once at the tables' load: a
 ////   playable class with no Class row fails the load, and a spell whose tree cannot be
 ////   planned is kept with the plan's error, so its press is refused.
@@ -134,7 +135,7 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Default attack",
-      missing: "the unarmed choice under the three player states the client's chooser (0x140397740) also reads, the words +0x308, +0x318 and +0x458, which the client's code does not name; the server chooses the unarmed attack by whether slot 16 holds an item alone",
+      missing: "the unarmed attack while disarmed or subdued: the client's chooser (0x140397740) counts the player's active crowd-control effects, +0x308 Disarm, +0x318 Silence and +0x458 Subdue, and for a primary of school 1 or 2 (every class's) picks the unarmed attack when Disarm or Subdue is active; Silence never changes the choice; the server holds no crowd-control counts and chooses by whether slot 16 holds an item alone",
     ),
     gap.Entry(
       area: "Default attack",

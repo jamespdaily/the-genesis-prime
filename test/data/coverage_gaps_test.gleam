@@ -441,8 +441,11 @@ pub fn the_registry_states_what_the_auto_attack_press_does_not_mirror_test() -> 
       list.all(words, fn(word) { string.contains(entry.missing, word) })
     })
   }
-  assert says(["unarmed", "0x140397740", "0x308", "0x318", "0x458"])
-    as "an entry says the unarmed choice under the three unnamed player states the client's chooser reads is not mirrored"
+  assert says([
+    "unarmed attack while disarmed or subdued", "0x140397740", "Disarm",
+    "Silence", "Subdue", "never changes",
+  ])
+    as "an entry says the unarmed attack while disarmed or subdued is not mirrored, and that Silence never changes the choice"
   assert says(["tradeskill node", "UseItem", "0xE3"])
     as "an entry says a tradeskill node target is not mirrored: the client uses the item and sends no 0xE3"
   assert list.all(held, fn(entry) { !string.contains(entry.missing, "#") })
