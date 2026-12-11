@@ -45,6 +45,7 @@
 //// - **Orders are guesses**: the auto-attacks by their number in the description then the
 ////   Spell4 id, the specials as the page lists them.
 
+import genesis_prime/data/ascii
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{Creature2Id, Spell4Id}
 import genesis_prime/data/table/loader/store as table_store
@@ -695,9 +696,7 @@ fn number_of(row: spell4.Spell4) -> Int {
   case string.split_once(row.description, "#") {
     Ok(#(_, after)) ->
       string.to_graphemes(after)
-      |> list.take_while(fn(character) {
-        string.contains("0123456789", character)
-      })
+      |> list.take_while(ascii.is_digit)
       |> string.concat
       |> int.parse
       |> result.unwrap(unnumbered)
@@ -763,7 +762,7 @@ pub fn rule_of(refusal refusal: Refusal) -> String {
   string.to_graphemes(rule)
   |> list.fold(#([], False), fn(state, character) {
     let #(kept, in_number) = state
-    case string.contains("0123456789", character) {
+    case ascii.is_digit(character) {
       True ->
         case in_number {
           True -> state

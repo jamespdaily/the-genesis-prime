@@ -3,6 +3,7 @@
 //// `donutDrawDistance` is the field `donut_draw_distance`. A name that is a
 //// Gleam keyword gets a trailing underscore.
 
+import genesis_prime/data/ascii
 import gleam/list
 import gleam/string
 
@@ -39,8 +40,7 @@ fn snake_case(client_name: String) -> Result(String, NameError) {
 fn valid(letters: List(String)) -> Bool {
   case letters {
     [first, ..] ->
-      is_letter(first)
-      && list.all(letters, fn(letter) { is_name_character(letter) })
+      ascii.is_letter(first) && list.all(letters, ascii.is_identifier_character)
     [] -> False
   }
 }
@@ -51,27 +51,6 @@ fn is_upper(letter: String) -> Bool {
 
 fn is_lower(letter: String) -> Bool {
   letter != string.uppercase(letter) && letter == string.lowercase(letter)
-}
-
-/// Whether a grapheme is one of the ten ASCII digits.
-pub fn is_digit(letter: String) -> Bool {
-  list.contains(["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"], letter)
-}
-
-fn is_letter(letter: String) -> Bool {
-  letter_in_ascii(letter) && { is_upper(letter) || is_lower(letter) }
-}
-
-fn letter_in_ascii(letter: String) -> Bool {
-  case string.to_utf_codepoints(letter) {
-    [codepoint] -> string.utf_codepoint_to_int(codepoint) < 128
-    _ -> False
-  }
-}
-
-/// Whether a grapheme is an ASCII letter, a digit or an underscore.
-pub fn is_name_character(letter: String) -> Bool {
-  is_letter(letter) || is_digit(letter) || letter == "_"
 }
 
 /// The letters in lower case, in reverse, each with an underscore before it
@@ -88,7 +67,7 @@ fn split_words(
         False -> False
         True ->
           is_lower(previous)
-          || is_digit(previous)
+          || ascii.is_digit(previous)
           || { is_upper(previous) && next_is_lower(rest) }
       }
       let piece = case starts_word {

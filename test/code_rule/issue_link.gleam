@@ -18,11 +18,11 @@
 
 import code_rule/source.{type Breach, type SourceFile, Breach}
 import code_rule/syntax
+import genesis_prime/data/ascii
 import gleam/list
 import gleam/string
 import glexer
 import glexer/token
-import tools/table_generator/naming
 
 const rule_name = "issue_link"
 
@@ -100,7 +100,8 @@ fn names(form: Form, rest: String, before: String) -> Bool {
     True -> start == form.text
     False -> string.lowercase(start) == form.text
   }
-  let bounded = string.starts_with(form.text, "/") || !is_word(before)
+  let bounded =
+    string.starts_with(form.text, "/") || !ascii.is_alphanumeric(before)
   starts && bounded && number_after(string.drop_start(rest, length), form)
 }
 
@@ -118,7 +119,8 @@ fn number_after(text: String, form: Form) -> Bool {
   case text {
     Ok(text) -> {
       let #(digits, after) = take_digits(text, 0)
-      digits >= form.least_digits && !is_word(string.slice(after, 0, 1))
+      digits >= form.least_digits
+      && !ascii.is_alphanumeric(string.slice(after, 0, 1))
     }
     Error(Nil) -> False
   }
@@ -127,19 +129,10 @@ fn number_after(text: String, form: Form) -> Bool {
 fn take_digits(text: String, count: Int) -> #(Int, String) {
   case string.pop_grapheme(text) {
     Ok(#(grapheme, after)) ->
-      case naming.is_digit(grapheme) {
+      case ascii.is_digit(grapheme) {
         True -> take_digits(after, count + 1)
         False -> #(count, text)
       }
     Error(Nil) -> #(count, text)
   }
-}
-
-/// An ASCII letter or digit.
-fn is_word(grapheme: String) -> Bool {
-  grapheme != ""
-  && string.contains(
-    "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789",
-    grapheme,
-  )
 }

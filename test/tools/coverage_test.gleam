@@ -20,6 +20,7 @@
 ////   ids have a handler").
 
 import genesis_prime/character/quest/kill_objective
+import genesis_prime/data/ascii
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id
 import genesis_prime/data/table/item2
@@ -268,7 +269,7 @@ fn schema_of(table_name: String) -> Schema {
 fn stem_of(column: String) -> String {
   string.to_graphemes(column)
   |> list.reverse
-  |> list.drop_while(fn(grapheme) { result.is_ok(int.parse(grapheme)) })
+  |> list.drop_while(ascii.is_digit)
   |> list.reverse
   |> string.concat
 }

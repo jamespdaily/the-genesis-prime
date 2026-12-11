@@ -10,6 +10,7 @@
 //// on both a read and a write (Chrome 158); the ask of 2026-12-05.
 
 import code_rule/source
+import genesis_prime/data/ascii
 import gleam/int
 import gleam/list
 import gleam/option.{Some}
@@ -50,7 +51,7 @@ fn hex_colours(text: String) -> List(String) {
     [_, ..pieces] ->
       list.filter_map(pieces, fn(piece) {
         let graphemes = string.to_graphemes(piece)
-        let digits = list.take_while(graphemes, is_hex_digit)
+        let digits = list.take_while(graphemes, ascii.is_hex_digit)
         let next = list.drop(graphemes, list.length(digits)) |> list.first
         let wanted = list.contains([3, 4, 6, 8], list.length(digits))
         case wanted, next {
@@ -66,15 +67,8 @@ fn hex_colours(text: String) -> List(String) {
   }
 }
 
-fn is_hex_digit(grapheme: String) -> Bool {
-  string.contains("0123456789abcdefABCDEF", grapheme)
-}
-
 fn is_word(grapheme: String) -> Bool {
-  string.contains(
-    "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-",
-    grapheme,
-  )
+  ascii.is_alphanumeric(grapheme) || grapheme == "_" || grapheme == "-"
 }
 
 /// The colour functions called in `text`: `name(` with no word character before.
@@ -127,7 +121,10 @@ fn is_colour_property(property: String) -> Bool {
 /// A token of a colour property's value that is no raw colour: a role, the two
 /// colour keywords the dashboard allows, a width or a line style.
 fn is_colourless_token(token: String) -> Bool {
-  let width = string.contains("0123456789.", string.slice(token, 0, 1))
+  let width = case string.first(token) {
+    Ok(first) -> ascii.is_digit(first) || first == "."
+    Error(Nil) -> True
+  }
   let role = string.starts_with(token, "var(--") && string.ends_with(token, ")")
   width
   || role

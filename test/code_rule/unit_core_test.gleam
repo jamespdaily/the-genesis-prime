@@ -6,6 +6,7 @@
 import code_rule/repository
 import code_rule/source
 import code_rule/syntax
+import genesis_prime/data/ascii
 import gleam/int
 import gleam/list
 import gleam/string
@@ -28,11 +29,7 @@ fn written(text text: String, needle needle: String) -> Int {
   |> list.drop(1)
   |> list.filter(fn(rest) {
     case string.first(rest) {
-      Ok(letter) ->
-        !string.contains(
-          "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_",
-          letter,
-        )
+      Ok(letter) -> !ascii.is_identifier_character(letter)
       Error(Nil) -> True
     }
   })
