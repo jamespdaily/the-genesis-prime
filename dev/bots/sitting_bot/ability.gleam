@@ -36,8 +36,7 @@ import genesis_prime/data/table/id.{
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/spell4
 import genesis_prime/data/table/spell4_base
-import genesis_prime/platform/store/sql as store_sql
-import genesis_prime/platform/store/store.{type NewItem}
+import genesis_prime/platform/store/worker
 import genesis_prime/root/table_loader/server_table
 import genesis_prime/shared/item/loadout
 import genesis_prime/shared/player/character_creation
@@ -309,24 +308,6 @@ fn describe_choice(choice: Choice) -> String {
   <> ")"
 }
 
-/// Writes the items to the character's rows in `character_item`, all in one statement.
-pub fn create_items(
-  connection connection: pog.Connection,
-  character_id character_id: Int,
-  items items: List(NewItem),
-) -> Result(Nil, pog.QueryError) {
-  store_sql.create_character_items(
-    connection,
-    character_id,
-    list.map(items, fn(item) { item.item2_id.value }),
-    list.map(items, fn(item) { item.location }),
-    list.map(items, fn(item) { item.bag_index }),
-    list.map(items, fn(item) { item.stack_count }),
-    list.map(items, fn(item) { item.charges }),
-  )
-  |> result.replace(Nil)
-}
-
 /// Makes the bot's character a character of the choice's class and level in the
 /// faction, holding the class's Novice set, with no saved action bar, ability tier or AMP, in one
 /// transaction: all of it or none. Only a character of the account with the
@@ -367,7 +348,7 @@ pub fn equip(
     case changed.rows {
       [] -> Ok(False)
       [_, ..] ->
-        create_items(connection:, character_id:, items:)
+        worker.store_items(connection:, character_id:, items:)
         |> result.replace(True)
     }
   })

@@ -283,6 +283,7 @@ import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/runtime
 import genesis_prime/platform/store/store
+import genesis_prime/platform/store/worker
 import genesis_prime/shared/chat/chat_channel.{type ChannelType}
 import genesis_prime/shared/item/item_property
 import genesis_prime/shared/player/character_creation
@@ -1113,7 +1114,7 @@ pub fn seat_probes(
         )
         |> result.map_error(query_failed),
       )
-      ability.create_items(connection:, character_id: seat.character_id, items:)
+      worker.store_items(connection:, character_id: seat.character_id, items:)
       |> result.map_error(query_failed)
     },
   )
