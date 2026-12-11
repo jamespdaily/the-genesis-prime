@@ -742,7 +742,8 @@ pub fn wearable_at(
   let item2_id = item.item2_id.value
   use <- bool.guard(when: to.location != equipped, return: Ok(Nil))
   use slotted <- result.try(
-    item_property.is_slotted(tables:, item2_id:) |> result.replace_error(broken),
+    item_property.is_slotted(tables:, item2_id:)
+    |> result.replace_error(broken),
   )
   use <- bool.guard(
     when: !slotted

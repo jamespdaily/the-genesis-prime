@@ -611,6 +611,19 @@ pub fn is_slotted(
   !is_proxy(rows.item) && int.bitwise_and(rows.joined_flags, slotted_flag) != 0
 }
 
+/// Whether the item may take an equipped slot, as the client's own question has it
+/// (Item:IsEquippable 0x140417f60): `is_slotted`, and equipped slot flags other than 0. Only a
+/// missing row is an error.
+pub fn is_equippable(
+  tables tables: table_store.Tables,
+  item2_id item2_id: Int,
+) -> Result(Bool, ItemPropertyError) {
+  use slotted <- result.try(is_slotted(tables:, item2_id:))
+  use <- bool.guard(when: !slotted, return: Ok(False))
+  use flags <- result.map(equipped_slot_flags(tables:, item2_id:))
+  flags != 0
+}
+
 /// Whether only one of the item may be equipped: Item2.bindFlags holds bit 1
 /// (CheckItemMove 0x1403ad100, `Item2.bindFlags`). Only a missing row is an
 /// error.

@@ -10,6 +10,7 @@
 import genesis_prime/character/account_currency.{type AccountCurrencies}
 import genesis_prime/character/experience.{Progress}
 import genesis_prime/character/item/currency.{type Currencies}
+import genesis_prime/character/item/equip_requirement.{type Wearer, Wearer}
 import genesis_prime/character/quest/quest.{type Asker, Asker}
 import genesis_prime/character/quest/quest_turn_in.{type Taken}
 import genesis_prime/character/reputation_standing
@@ -181,7 +182,7 @@ pub fn taken(scene scene: Scene, tables tables: table_store.Tables) -> Taken {
     currencies: held_currencies(scene:),
     standings: reputation_standing.from_held(held: scene.reputations),
     tradeskills: scene.tradeskills,
-    item_proficiencies: scene.proficiencies,
+    wearer: wearer(scene:),
     tables:,
     unix_seconds:,
     logged: scene.logged,
@@ -208,6 +209,20 @@ pub fn asker(scene scene: Scene) -> Asker {
       ..prerequisite_support.empty_checker(),
       items: scene.items,
     ),
+  )
+}
+
+/// The player the turn-in's reward choice reads, as the connection's wearer is made from the
+/// same player: the asker's own player and checker, its current faction, the scene's level and
+/// the scene's item proficiencies.
+pub fn wearer(scene scene: Scene) -> Wearer {
+  let asker = asker(scene:)
+  Wearer(
+    faction_id: asker.factions.current,
+    level: scene.level,
+    player: asker.player,
+    item_proficiencies: scene.proficiencies,
+    checker: asker.checker,
   )
 }
 
@@ -300,7 +315,7 @@ pub fn server_taken(
     currencies: held_currencies(scene:),
     standings: reputation_standing.from_held(held: scene.reputations),
     tradeskills: scene.tradeskills,
-    item_proficiencies: scene.proficiencies,
+    wearer: wearer(scene:),
     tables:,
     unix_seconds:,
     logged: scene.logged,

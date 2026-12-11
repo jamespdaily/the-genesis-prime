@@ -64,7 +64,8 @@
 # compares it with the report's nInstalledAt, so a report left by an earlier install is refused.
 #
 # Equip add-on: install --equip puts GenesisEquip (its own folder, with GenesisEquipOptions.lua holding
-# GenesisEquipInstalledAt and the last id of the sweep) in place of GenesisReport. Its save is
+# GenesisEquipInstalledAt, the last id of the sweep and the build of the PC's Patch\ClientData.index, which
+# the add-on saves as nItem2Build) in place of GenesisReport. Its save is
 # GenesisEquip_0_Acct.xml, collected by the same steps as the report's: the XML crosses as base64 and
 # report_xml.py accepts it (--save equip) and converts it to JSON. collect --equip reads
 # GenesisEquipInstalledAt back from the addon still installed on the PC, as --by-hand does for the
@@ -191,10 +192,20 @@ import struct, sys
 header = open(sys.argv[1], "rb").read(96)
 print(struct.unpack_from("<Q", header, 72)[0] - 1)' "$table_dir/Item2.tbl")
           [[ $last_id =~ ^[1-9][0-9]*$ ]] || { echo "report: Item2.tbl gave the last id '$last_id'" >&2; exit 1; }
+          # The build of the PC client's own Item2 data: the build of its Patch\ClientData.index, which is
+          # where the Mac's tables come from (extract_tables.py), so the verdict can refuse answers of
+          # another build.
+          : "${GENESIS_PLAY_CLIENT_DIR:?set GENESIS_PLAY_CLIENT_DIR (the client install folder, for example C:\\WildStar-HD) in ~/.genesis-prime/env.sh}"
+          index_dir=$pc_tmp/index
+          mkdir -p "$index_dir"
+          ssh "${options[@]}" "$GENESIS_PLAY_PC" "tar -cf - -C \"$GENESIS_PLAY_CLIENT_DIR\" Patch/ClientData.index" | tar -xf - -C "$index_dir"
+          item2_build=$(python3 -I "$pc_dir/item2_build.py" pc "$index_dir/Patch/ClientData.index") || exit 1
+          [[ $item2_build =~ ^[1-9][0-9]*$ ]] || { echo "report: the PC's ClientData.index gave the build '$item2_build'" >&2; exit 1; }
           echo '-- Written by report.sh install --equip: what GenesisEquip does.'
           echo "GenesisEquipInstalledAt = $installed_at"
           echo "GenesisEquipSweepLastId = $last_id"
-          summary="GenesisEquip sweeps the ids 1 to $last_id (installed at PC Unix time $installed_at)" ;;
+          echo "GenesisEquipItem2Build = $item2_build"
+          summary="GenesisEquip sweeps the ids 1 to $last_id of Item2 build $item2_build (installed at PC Unix time $installed_at)" ;;
         *)
           echo '-- Written by report.sh install: the addons whose errors GenesisReport sweeps.'
           echo 'GenesisReportAddons ='

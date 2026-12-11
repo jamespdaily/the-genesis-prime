@@ -51,7 +51,6 @@ import genesis_prime/data/table/item_special
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/shared/item/item_property
 import genesis_prime/shared/item/loadout
-import genesis_prime/shared/quest/prerequisite.{Player}
 import gleam/bool
 import gleam/int
 import gleam/list
@@ -430,13 +429,8 @@ fn base_wearer(profile profile: Profile) -> Wearer {
   )
 }
 
-/// The wearer at the level.
-fn at_level(wearer wearer: Wearer, level level: Int) -> Wearer {
-  Wearer(..wearer, level:, player: Player(..wearer.player, level:))
-}
-
 fn wearer_of(profile profile: Profile, level level: Int) -> Wearer {
-  at_level(wearer: base_wearer(profile:), level:)
+  equip_requirement_support.at_level(wearer: base_wearer(profile:), level:)
 }
 
 /// What the server's slot check answers for the item at the index with the bag slots unlocked,
@@ -638,7 +632,10 @@ fn requirement_cell(
           record:,
           cell: fn() { cell_words(profile:, level:) },
           client:,
-          server: asked(record.item2_id, at_level(wearer: base, level:)),
+          server: asked(
+            record.item2_id,
+            equip_requirement_support.at_level(wearer: base, level:),
+          ),
         ),
         prerequisite: tally.prerequisite,
         outside_race: tally.outside_race + one_if(client == Refuses(code: 39)),

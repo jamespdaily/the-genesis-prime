@@ -1,12 +1,18 @@
 """Checks what a session brought back against the character the database saved.
 
     python3 -I session_verdict.py <session folder>
+    python3 -I session_verdict.py --equip <session folder>
 
 Reads <folder>/report.json (report.sh collect, from the client's state report), <folder>/failures.txt
 and <folder>/Errors (client-log.sh collect), <folder>/client-end.txt (what client.sh stop found, as
 session.sh writes it), and the saved row of the character the report names: the play account's
 character whose name equals the report's strName, read by psql from the database the PG* variables
 name. GENESIS_PLAY_ACCOUNT names the account.
+
+With --equip the report is GenesisEquip's sweep (report.sh collect --equip), compared with the server's
+line in <folder>/server-equip.txt (tools/equip_string); the failures, Errors and client-end checks hold too.
+The ids where the answers differ, the server did not read the prerequisite or the client has no row print
+up to 200 each, and <folder>/equip-ids.txt holds every one.
 
 Prints one line per check, "ok" or "FAIL" and what was compared, and exits 1 when any check fails.
 An input that cannot be read fails the check that needs it and no other. A value the report leaves
@@ -19,6 +25,10 @@ import os
 import re
 import subprocess
 import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import item2_build  # noqa: E402
 
 # How far the client's position may be from the saved place, in game units.
 POSITION_TOLERANCE = 1.0
@@ -185,27 +195,172 @@ def read_account():
     return account
 
 
+def client_checks(folder):
+    """The checks of the client's own health in any session: no failure logged, no error report, and
+    still running when client.sh stop came."""
+    return [single("the client logged no failure", lambda: failure_count(folder),
+                   lambda count: (count == 0, f"{count} failure line(s)")),
+            single("the client wrote no error report", lambda: error_reports(folder),
+                   lambda names: (not names, f"{len(names)} in Errors: {names}" if names
+                                  else "none in Errors")),
+            single("the client ran to the end of the session", lambda: client_end(folder),
+                   lambda found: (found == "closed", "client.sh stop closed it" if found == "closed"
+                                  else "client.sh stop found it no longer running"))]
+
+
 def run(folder):
     """The checks of the session in the folder, as (label, ok, detail) lines."""
     checks = judged("the report is read", lambda: read_report(folder),
                     lambda report: judged("the account is known", read_account,
                                           lambda account: report_checks(report, account)))
-    checks += [single("the client logged no failure", lambda: failure_count(folder),
-                      lambda count: (count == 0, f"{count} failure line(s)")),
-               single("the client wrote no error report", lambda: error_reports(folder),
-                      lambda names: (not names, f"{len(names)} in Errors: {names}" if names
-                                     else "none in Errors")),
-               single("the client ran to the end of the session", lambda: client_end(folder),
-                      lambda found: (found == "closed", "client.sh stop closed it" if found == "closed"
-                                     else "client.sh stop found it no longer running"))]
+    return checks + client_checks(folder)
+
+
+# The most ids of one kind the equip verdict prints; the folder's file of ids has every one.
+LISTED_IDS = 200
+EQUIP_IDS_FILE = "equip-ids.txt"
+
+# The digits the add-on writes, and those the server writes: the server adds ? for an id it cannot judge.
+CLIENT_ANSWERS = "0123x"
+SERVER_ANSWERS = "0123x?"
+
+
+def read_equip_report(folder):
+    """The equip report in report.json: a finished sweep that starts at id 1, with its answers."""
+    try:
+        with open(os.path.join(folder, "report.json"), encoding="utf-8") as file:
+            report = json.load(file)
+    except (OSError, ValueError) as error:
+        raise InputError(f"report.json: {error}") from error
+    if not isinstance(report, dict):
+        raise InputError("report.json is not an object")
+    if report.get("bSweep") is not True or report.get("bReported") is not True:
+        raise InputError(f"bSweep = {report.get('bSweep')!r}, bReported = {report.get('bReported')!r}")
+    if report.get("nFirstId") != 1:
+        raise InputError(f"nFirstId = {report.get('nFirstId')!r}, not 1")
+    answers = report.get("strAnswers")
+    if not isinstance(answers, str) or set(answers) - set(CLIENT_ANSWERS):
+        raise InputError("strAnswers is not a string of the digits 0 to 3 and x")
+    return report
+
+
+def read_server_equip(folder):
+    """The server's line in server-equip.txt as ((race, gender, faction, class, level), digits)."""
+    try:
+        with open(os.path.join(folder, "server-equip.txt"), encoding="utf-8") as file:
+            fields = file.read().split()
+    except OSError as error:
+        raise InputError(f"server-equip.txt: {error}") from error
+    if len(fields) != 6 or not all(field.isdigit() for field in fields[:5]) or set(fields[5]) - set(SERVER_ANSWERS):
+        raise InputError(
+            "server-equip.txt is not '<race> <gender> <faction> <class> <level> <digits of 0 to 3, x and ?>'"
+        )
+    return tuple(int(field) for field in fields[:5]), fields[5]
+
+
+def build_check(report):
+    """The check that the add-on saved the build of the Mac's tables."""
+    label = "the add-on saved the Mac's Item2 build"
+    mac = item2_build.mac_build()
+    saved = report.get("nItem2Build")
+    if saved is None:
+        return (label, False, f"the report has no nItem2Build; Mac {mac}")
+    return (label, saved == mac, f"client {saved}, Mac {mac}")
+
+
+def profile_check(report, server_profile):
+    """The check that the report's character is the one the server's string is for."""
+    label = "the report holds the profile the server's string is for"
+    profile = report.get("tProfile")
+    if not isinstance(profile, dict):
+        return (label, False, "the report has no tProfile")
+    keys = ("nRaceId", "nGender", "nFactionId", "nClassId", "nLevel")
+    client = tuple(profile.get(key) for key in keys)
+    text = lambda values: (f"race {values[0]}, gender {values[1]}, faction {values[2]}, class {values[3]}, "
+                           f"level {values[4]}")
+    if client != server_profile:
+        return (label, False, f"client {text(client)}; server {text(server_profile)}")
+    return (label, True, text(client))
+
+
+def equip_class(client, server):
+    """How one id's answers compare: "equal", "unread" (the server cannot judge it), "no row" (the
+    client has none, the server answers) or "differs"."""
+    if client == server:
+        return "equal"
+    if server == "?":
+        return "unread"
+    if client == "x" and server in "0123":
+        return "no row"
+    return "differs"
+
+
+def equip_checks(folder):
+    """The checks of an equip sitting in the folder, as (label, ok, detail) lines: those of the
+    answers, then those of the client's health."""
+    return judged("the report is read", lambda: read_equip_report(folder),
+                  lambda report: equip_report_checks(folder, report)) + client_checks(folder)
+
+
+def equip_report_checks(folder, report):
+    """The checks of a readable equip report. A build that is not the Mac's, a server string that cannot
+    be read, a profile that is not the server's and strings of unequal length each end the checks
+    there: no comparison of the answers is made across them."""
+    checks = [("the report is read", True, f"{len(report['strAnswers'])} answers"), build_check(report)]
+    if not checks[-1][1]:
+        return checks
+    return checks + judged("the server's string is read", lambda: read_server_equip(folder),
+                           lambda server: compare_equip(folder, report, *server))
+
+
+def compare_equip(folder, report, server_profile, server_answers):
+    """The profile and length checks, and when they pass the comparison of each id's answers."""
+    client_answers = report["strAnswers"]
+    checks = [profile_check(report, server_profile),
+              ("the client's string is as long as the server's", len(client_answers) == len(server_answers),
+               f"client {len(client_answers)}, server {len(server_answers)}")]
+    if not all(ok for _, ok, _ in checks):
+        return checks
+    kinds = {"equal": [], "unread": [], "no row": [], "differs": []}
+    for index, (client, server) in enumerate(zip(client_answers, server_answers), start=1):
+        kinds[equip_class(client, server)].append((index, client, server))
+    checks.append(("the counts add up", True,
+                   f"{len(client_answers)} ids = {len(kinds['equal'])} equal + {len(kinds['differs'])} differ"
+                   f" + {len(kinds['unread'])} server did not read + {len(kinds['no row'])} client has no row"))
+    checks.append(single("the ids are saved in the folder", lambda: write_equip_ids(folder, kinds),
+                         lambda path: (True, f"every id not equal is in {path}")))
+    for kind, listing in (("differs", lambda i, c, s: (f"id {i} differs", False, f"client {c}, server {s}")),
+                          ("unread", lambda i, c, s: (f"id {i}", True, f"server did not read: client says {c}")),
+                          ("no row", lambda i, c, s: (f"id {i}", True, "client has no row"))):
+        checks += [listing(*entry) for entry in kinds[kind][:LISTED_IDS]]
+        if len(kinds[kind]) > LISTED_IDS:
+            checks.append((f"the list of ids with {kind} is cut", True,
+                           f"{LISTED_IDS} of {len(kinds[kind])} shown; all are in {EQUIP_IDS_FILE}"))
     return checks
 
 
+def write_equip_ids(folder, kinds):
+    """Writes every id of the kinds that are not equal to <folder>/equip-ids.txt, one per line as
+    "<kind> <id> client <answer> server <answer>", and returns the file's path."""
+    path = os.path.join(folder, EQUIP_IDS_FILE)
+    try:
+        with open(path, "w", encoding="utf-8") as file:
+            for kind in ("differs", "unread", "no row"):
+                for index, client, server in kinds[kind]:
+                    file.write(f"{kind} {index} client {client} server {server}\n")
+    except OSError as error:
+        raise InputError(f"{EQUIP_IDS_FILE}: {error}") from error
+    return path
+
+
 def main(arguments):
-    if len(arguments) != 2:
-        print("usage: python3 -I session_verdict.py <session folder>", file=sys.stderr)
+    if len(arguments) == 3 and arguments[1] == "--equip":
+        checks = equip_checks(arguments[2])
+    elif len(arguments) == 2:
+        checks = run(arguments[1])
+    else:
+        print("usage: python3 -I session_verdict.py [--equip] <session folder>", file=sys.stderr)
         return 2
-    checks = run(arguments[1])
     for label, ok, detail in checks:
         print(f"{'ok  ' if ok else 'FAIL'} {label}: {detail}")
     return 0 if all(ok for _, ok, _ in checks) else 1

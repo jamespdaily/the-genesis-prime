@@ -7,8 +7,16 @@
 #                                  --character: the run plays the character <spec> names (faction,
 #                                  class, level, place; session_character.py's header lists them)
 #                                  --equip: the same run with GenesisEquip's sweep in place of
-#                                  GenesisReport (report.sh install --equip) and no verdict: the
-#                                  folder keeps the add-on's XML and report.json
+#                                  GenesisReport (report.sh install --equip), which needs --character:
+#                                  the run's database copy then holds that character in full (gender 0,
+#                                  path 0, no items, tradeskills, achievements, quests or residence), the
+#                                  server's answer for it is written to <folder>/server-equip.txt
+#                                  (tools/equip_string) and the verdict is the equip verdict
+#                                  (session_verdict.py --equip): the client's answer for each item id
+#                                  against the server's, where any difference fails; the folder keeps
+#                                  the add-on's XML, report.json and equip-ids.txt (every id not equal)
+#   session.sh --equip --verdict <folder>
+#                                  only the equip verdict, on a folder an equip session left
 #   session.sh --verdict <folder>  only the verdict, on a folder a session left; needs no PC
 #   session.sh --recover           ends a run that was cut off and releases its lock
 #
@@ -66,7 +74,7 @@
 # client's first request on it.
 set -euo pipefail
 
-usage() { sed -n '2,14p' "$0" >&2; exit 2; }
+usage() { awk 'NR > 1 { if (!/^#/) exit; print }' "$0" >&2; exit 2; }
 
 # The options before the folder: whether the add-on is the equip sweep, and the character to play.
 equip=no
@@ -92,7 +100,11 @@ case ${1:-} in
   -* | "") usage ;;
   *) [ $# -eq 1 ] || usage; mode=session; folder=$1 ;;
 esac
-{ { [ "$equip" = no ] && [ -z "$character" ]; } || [ "$mode" = session ]; } || usage
+{ { [ "$equip" = no ] && [ -z "$character" ]; } || [ "$mode" = session ] \
+  || { [ "$mode" = verdict ] && [ "$equip" = yes ] && [ -z "$character" ]; }; } || usage
+# An equip session compares with the server's answer for a character the run defines in full, so it
+# plays the one --character names.
+{ [ "$mode" != session ] || [ "$equip" = no ] || [ -n "$character" ]; } || usage
 
 scripts=$(cd "$(dirname "$0")" && pwd)
 cd "$scripts/../../../.."
@@ -109,7 +121,7 @@ tool=session
 . "$scripts/live_lock.sh"
 
 # The verdict on <folder>, printed and saved in it; fails when any check does.
-verdict() { python3 -I "$scripts/session_verdict.py" "$folder" | tee "$folder/verdict.txt"; }
+verdict() { python3 -I "$scripts/session_verdict.py" ${equip_flag[@]+"${equip_flag[@]}"} "$folder" | tee "$folder/verdict.txt"; }
 
 if [ "$mode" = verdict ]; then
   [ -d "$folder" ] || { echo "session: $folder is not a folder" >&2; exit 2; }
@@ -546,11 +558,18 @@ export PGDATABASE=$run_database
 
 if [ -n "$character" ]; then
   step "making the first listed character the one named: $character"
-  python3 -I "$scripts/session_character.py" plan "$character" > "$work/character.sql"
+  plan=plan
+  [ "$equip" = no ] || plan=plan-equip
+  python3 -I "$scripts/session_character.py" $plan "$character" > "$work/character.sql"
   updated=$(psql -X -q -A -t -v ON_ERROR_STOP=1 -v account="$GENESIS_PLAY_ACCOUNT" -d "$run_database" -f "$work/character.sql" 2>&1) \
     || fail "the character update failed: $updated"
   [ "$(grep -c . <<< "$updated")" -eq 1 ] \
     || fail "the character update changed $(grep -c . <<< "$updated") rows, not one: the account has no character, or the place names none"
+  if [ "$equip" = yes ]; then
+    step "the server's equip answer for the character, in $folder/server-equip.txt"
+    gleam run -m tools/equip_string -- $(python3 -I "$scripts/session_character.py" profile "$character") > "$folder/server-equip.txt" \
+      || fail "tools/equip_string failed"
+  fi
 fi
 
 step "starting the server in record mode into $folder"
@@ -595,10 +614,6 @@ step "collecting the client's log and ending the session"
 "$scripts/client-log.sh" collect "$folder"
 stop_run || fail "the session's cleanup failed"
 
-if [ "$equip" = yes ]; then
-  step "the add-on's save is in $folder; an equip session has no verdict, and $folder/Logs and $folder/Errors are kept (they name the PC's machine)"
-  exit 0
-fi
 step "the verdict"
 status=0
 verdict || status=$?
