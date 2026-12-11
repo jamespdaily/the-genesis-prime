@@ -16,6 +16,7 @@
 
 import code_rule/source.{type Breach, type SourceFile, Breach}
 import code_rule/syntax
+import genesis_prime/data/ascii
 import glance
 import gleam/int
 import gleam/list
@@ -192,7 +193,10 @@ fn longest_run(points: List(Int)) -> Int {
 }
 
 fn is_letter_code(point: Int) -> Bool {
-  { 0x41 <= point && point <= 0x5A } || { 0x61 <= point && point <= 0x7A }
+  case string.utf_codepoint(point) {
+    Ok(codepoint) -> ascii.is_letter(string.from_utf_codepoints([codepoint]))
+    Error(Nil) -> False
+  }
 }
 
 fn breaches_at(
