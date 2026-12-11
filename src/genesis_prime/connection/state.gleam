@@ -293,8 +293,9 @@ pub const item_expiry_timer = TimerId(13)
 
 /// The timer that fires when the earliest moment a drop's corpse in the player's loot holder
 /// runs out comes, while the player is in the world (genesis_prime/character/loot_holder
-/// `next_deadline`).
-pub const loot_holder_timer = TimerId(14)
+/// `next_deadline`). Its number is the next free one after the unit's own timers
+/// (`class_resource` 4 to 7 and 14 to 16, `player_life` 8 and 9), as they share the host's numbers.
+pub const loot_holder_timer = TimerId(17)
 
 /// The first timer number of the report deadlines. A cast family's range (`cast_state.owns`, every
 /// number from its first timer) covers these numbers too, so the host reads a timer as a report deadline

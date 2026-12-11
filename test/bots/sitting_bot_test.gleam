@@ -60,6 +60,7 @@ import genesis_prime/shared/creature/creature_spawn
 import genesis_prime/shared/creature/static_object
 import genesis_prime/shared/item/item_property
 import genesis_prime/shared/unit/faction_level
+import genesis_prime/shared/unit/unit_frame
 import genesis_prime/unit/cast/state as cast_state
 import genesis_prime/unit/sight/frames
 import gleam/dict
@@ -2086,7 +2087,7 @@ pub fn a_creature_0x0262_frame_gives_a_creature_event_and_other_units_give_none_
     as "a ghost's 0x262 gives no creature event"
   assert sitting_bot.events_of(object_created(unit_id: 449)) == []
     as "a static object's 0x262 gives no creature event"
-  assert sitting_bot.events_of(frames.unit_removed_frame(unit_id: 449))
+  assert sitting_bot.events_of(unit_frame.unit_removed_frame(unit_id: 449))
     == [sitting_bot.UnitRemoved(unit_id: 449)]
     as "a 0x355 gives the unit's removal"
   let #(book, events) = read_by_bot(frames: [battlebot])
@@ -2116,14 +2117,14 @@ pub fn a_creature_0x0262_frame_gives_a_creature_event_and_other_units_give_none_
     read_by_bot(frames: [
       battlebot,
       unit_support.player_created_frame(unit_id: 450, place: frame_place()),
-      frames.unit_removed_frame(unit_id: 449),
+      unit_frame.unit_removed_frame(unit_id: 449),
     ])
   assert creature_book.creature_of(book:, unit_id: 449) == Error(Nil)
     as "the unit's 0x355 drops it from the book"
   let #(book, events) =
     read_by_bot(frames: [
       battlebot,
-      frames.unit_removed_frame(unit_id: 449),
+      unit_frame.unit_removed_frame(unit_id: 449),
       tutorial_bot_support.created_creature(unit_id: 449, creature_id: 25_676),
     ])
   assert creature_book.creature_of(book:, unit_id: 449) == Ok(25_676)
@@ -2882,7 +2883,7 @@ pub fn a_creature_walk_reaches_check_1_through_the_frames_the_bot_reads_after_th
       unit_id: walking_unit_id,
       creature_id: creature_watch.explosives_expert,
     )
-  let removed = frames.unit_removed_frame(unit_id: walking_unit_id)
+  let removed = unit_frame.unit_removed_frame(unit_id: walking_unit_id)
   let walk = fn(time, offset) {
     sitting_walk_support.walk_frame(
       unit_id: walking_unit_id,

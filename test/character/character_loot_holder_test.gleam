@@ -354,13 +354,6 @@ pub fn loot_ids_stay_above_the_ghost_range_below_the_client_made_range_and_never
   // (0x14047f0c0); 0x1405fe2f0 skips id 0.
   let ghosts_end = 2 * unit_id_range.unit_id_limit
   let client_made = 0xC0000000
-  use counter <- qcheck.given(qcheck.bounded_int(from: 0, to: 1_000_000))
-  let id = unit_id_range.loot_id(counter:)
-  assert id >= ghosts_end && id < client_made
-    as "above every ghost's id and below the client-made ones"
-  assert id != 0 as "0x1405fe2f0 skips id 0"
-  assert unit_id_range.loot_id(counter: counter + 1) != id
-    as "the next drop's id is another"
   // The holder gives the ids from one counter, so the drops of one character never repeat.
   let #(entered, rules) = driver.a_player_with(quests: [])
   let rules = listed(rules:, creature: beast)
@@ -383,6 +376,13 @@ pub fn loot_ids_stay_above_the_ghost_range_below_the_client_made_range_and_never
   assert list.length(ids) == 4 && list.length(list.unique(ids)) == 4
     as "four drops, four ids"
   assert list.all(ids, fn(id) { id >= ghosts_end && id < client_made })
+  use counter <- qcheck.given(qcheck.bounded_int(from: 0, to: 1_000_000))
+  let id = unit_id_range.loot_id(counter:)
+  assert id >= ghosts_end && id < client_made
+    as "above every ghost's id and below the client-made ones"
+  assert id != 0 as "0x1405fe2f0 skips id 0"
+  assert unit_id_range.loot_id(counter: counter + 1) != id
+    as "the next drop's id is another"
 }
 
 pub fn a_pickup_unit_stands_at_the_corpse_place_and_names_each_tail_value_test() -> Nil {

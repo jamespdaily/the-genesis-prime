@@ -831,6 +831,8 @@ fn timer_due(
       connection_world.quest_deadline_due(session:, now:)
     _ if timer == connection_state.item_expiry_timer ->
       connection_world.item_expiry_due(session:, now:)
+    _ if timer == connection_state.loot_holder_timer ->
+      connection_world.loot_holder_due(session:, now:)
     _ ->
       case connection_state.report_deadline_of(timer:) {
         Ok(request) ->

@@ -3,7 +3,7 @@
 
 import character/quest/quest_turn_in_support
 import character/world_entry_support
-import genesis_prime/character/character.{type State, Rolling, WaitingPurchase}
+import genesis_prime/character/character.{type State}
 import genesis_prime/character/character_ask
 import genesis_prime/character/character_rule.{
   type Out, Ask, Draw, Ends, Log, ToLink, ToUnit,
@@ -18,6 +18,7 @@ import genesis_prime/shared/creature/creature_drop.{type DropLists, Row}
 import genesis_prime/unit/message as unit_message
 import gleam/list
 import gleam/option.{None, Some}
+import gleam/result
 import shared/item/item_expiry_support
 import support/character_rule_driver_support as driver
 import support/character_tables
@@ -104,18 +105,12 @@ pub fn asked_item(outs outs: List(Out)) -> Result(Int, Nil) {
   }
 }
 
-/// The item a drop's pick chose: the item the store is asked for, or, for an item whose made
-/// stack rolls its random stats first, the purchase that waits for the roll.
-pub fn picked_item(
-  state state: State,
-  outs outs: List(Out),
-) -> Result(Int, Nil) {
-  case asked_item(outs:), state.rolling {
-    Ok(item), _ -> Ok(item)
-    Error(Nil), Some(Rolling(waiting: WaitingPurchase(purchase:, ..), ..)) ->
-      Ok(purchase.item2_id.value)
-    Error(Nil), _ -> Error(Nil)
-  }
+/// The item of the first drop the character's holder holds: what a kill's pick gave, before the
+/// collect item the same kill may owe behind it. A kill never asks the store, so the holder is
+/// where the pick shows.
+pub fn held_item(state state: State) -> Result(Int, Nil) {
+  list.first(state.loot_holder.drops)
+  |> result.map(fn(drop) { drop.item2_id.value })
 }
 
 /// The log lines among the outs, with the connection's end counted as the line it carries.

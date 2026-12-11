@@ -286,11 +286,11 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Loot drops",
-      missing: "the loot window, the pickup and the vacuum: a drop is not shown to the client in a window and is not picked up by a player's own action; a kill puts the picked item straight into the bags of the killer, a stand-in until the loot window step exists",
+      missing: "the take and the vacuum: a kill puts each drop in the killer's holder and sends it to the client as a loot notify and a pickup unit, but a take by the player's own action, the vacuum and the removal of a unit after a take are missing, so a drop stays in the holder until its corpse ends; a drop lives as long as its corpse (a server guess, no client or retail value is known); the drops are lost without a word at a logout, a map change or a camp (the client removes its units at a world change, so the pickup units go; that it also empties its loot manager then is not read, so the silent clear at a map change is a guess); the roll time is sent as 0 and the master list as empty; whether the client's loot spray needs a parent unit is a question",
     ),
     gap.Entry(
       area: "Loot drops",
-      missing: "a drop that meets a full bag, or a store that does not save it, is lost with one log line: no mail and no drop left on the ground",
+      missing: "a drop that meets a full bag stays in the holder: what the take does with it is missing",
     ),
     gap.Entry(
       area: "Loot drops",

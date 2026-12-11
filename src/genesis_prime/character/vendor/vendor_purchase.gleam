@@ -143,8 +143,7 @@ pub type Kind {
   /// Items a development command gives: a purchase of no cost with no vendor, shown with
   /// the Cheat reason, whose answer writes no credit frame and ends in a system line.
   Given
-  /// Items a creature's death drops into the killer's bags (a stand-in until the loot window
-  /// step exists): a purchase of no cost with no vendor, shown with the Loot reason, whose answer
+  /// Items a use of a creature gives into the player's bags: a purchase of no cost with no vendor, shown with the Loot reason, whose answer
   /// writes no credit frame and no system line, and whose failures are log lines only.
   Looted
 }

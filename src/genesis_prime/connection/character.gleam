@@ -17,7 +17,7 @@
 ////                          name is in the registry's group (`AskPresence`) ─▶ `Presence`, which ends the step
 ////   Ask(request, kind)  ─▶ the connection waits for the answer (a status for the kind: TurningIn, SavingPlace, MovingItem, Buying, Selling, Granting, Spending)
 ////   AskMap(message, kind) ─▶ the connection waits for the map's answer (Summoning, LeavingMap)
-////   CancelsStayTimers   ─▶ the character's four timers cancelled
+////   CancelsStayTimers   ─▶ the character's five timers cancelled
 ////   Joins(place, ..)    ─▶ handed back (`connection_chat.Rejoin`) for the world module to join
 ////   Goes(destination, facts, residence) ─▶ handed back (`connection_chat.Went`) for the dev commands' module
 ////   SaveDone, Ends, StopsWaiting ─▶ what an ended ask leaves to its caller

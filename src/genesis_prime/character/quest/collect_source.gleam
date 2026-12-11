@@ -20,7 +20,7 @@
 //// - **Only the pane's creatures.** A pane that lists no creature (a faction or race test)
 ////   names no holder, so it gives nothing.
 //// - **One item for each event and item.** Two open objectives for one item take the
-////   shortage once, and the shortage of an objective is its count less what the bags hold.
+////   shortage once, and the shortage of an objective is its count less what the bags and the loot holder hold.
 //// - **The objective must be open and its quest Accepted.** A quest Achieved (state 2) has
 ////   its count full, though an objective's bit may not be set (`quest_view.state`).
 //// - **An item with no Item2 row** cannot be held, so it is owed nothing (`gaps`).

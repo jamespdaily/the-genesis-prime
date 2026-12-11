@@ -3,13 +3,21 @@
 //// knows it by and the moment its corpse's time runs out. The rule that keeps them is pure:
 //// state and the time in, the new holder, the frames and the timer's move out.
 
+import genesis_prime/data/message/bit_stream
+import genesis_prime/data/message/loot_item.{LootItem}
+import genesis_prime/data/message/loot_notify.{LootNotify}
+import genesis_prime/data/message/loot_remove.{LootRemove}
+import genesis_prime/data/message/unit_create_pinata
 import genesis_prime/data/table/id.{type Item2Id}
 import genesis_prime/data/world/start_place.{type Place}
-import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/shared/deadline_timer.{type DeadlineTimer}
+import genesis_prime/shared/unit/pinata_unit
+import genesis_prime/shared/unit/unit_frame
+import genesis_prime/shared/unit/unit_id_range
 import gleam/int
 import gleam/list
-import gleam/option.{type Option}
+import gleam/option.{type Option, None}
 
 /// The corpse a drop lies at: the unit id of the killed creature, where it lay and when, on
 /// the character's monotonic clock, its corpse's time runs out.
@@ -55,23 +63,122 @@ pub fn count_of(holder holder: Holder, item2_id item2_id: Item2Id) -> Int {
   })
 }
 
-/// A drop of `count` of the item at `corpse`, put in the holder at `now_ms`.
+/// A drop of `count` of the item at `corpse`, put in the holder at `now_ms`: the client is sent
+/// the loot notify of the one item, then the pickup unit it names, and the timer moves when the
+/// drop's corpse ends before the earliest deadline so far. Source: `opcode.0x7f2` (one 0x07F2
+/// registers the items under their loot ids, here each drop's own so the spray is one bit per
+/// drop), `0x1403a64f0` (the pickup unit must be a pinata whose id the loot manager holds).
 pub fn hold(
-  holder _holder: Holder,
-  corpse _corpse: Corpse,
-  item2_id _item2_id: Item2Id,
-  count _count: Int,
-  now_ms _now_ms: Int,
+  holder holder: Holder,
+  corpse corpse: Corpse,
+  item2_id item2_id: Item2Id,
+  count count: Int,
+  now_ms now_ms: Int,
 ) -> Held {
-  panic as "stub: the holder's hold is not built yet"
+  let loot_id = unit_id_range.loot_id(counter: holder.given)
+  let drop = Drop(loot_id:, item2_id:, count:, corpse:)
+  let held =
+    Holder(drops: list.append(holder.drops, [drop]), given: holder.given + 1)
+  Held(
+    holder: held,
+    frames: [notify_frame(drop:), pickup_frame(drop:)],
+    moves: moved(before: holder, after: held, now_ms:),
+  )
 }
 
-/// The timer fired at `now_ms`: the drops whose corpse's time has run out are gone.
-pub fn due(holder _holder: Holder, now_ms _now_ms: Int) -> Held {
-  panic as "stub: the holder's due is not built yet"
+/// The timer fired at `now_ms`: the drops whose corpse's time has run out are gone, and the
+/// client is sent one loot remove for each corpse that ran out and one removal of each pickup
+/// unit (0x1405ff100 removes the loot by its owner, 0x14007c340 reads the bit of a removal only
+/// for a unit of type 1, so a pinata's removal names the unit and a bit of 0). A holder left
+/// with drops has the timer started again for the next deadline.
+pub fn due(holder holder: Holder, now_ms now_ms: Int) -> Held {
+  let #(gone, kept) =
+    list.partition(holder.drops, fn(drop) { drop.corpse.deadline_ms <= now_ms })
+  let after = Holder(..holder, drops: kept)
+  let owners = list.map(gone, fn(drop) { drop.corpse.unit_id }) |> list.unique
+  let removes =
+    list.map(owners, fn(owner_unit_id) {
+      Frame(
+        message_id: loot_remove.message_id,
+        body: bit_stream.must(LootRemove(owner_unit_id:), loot_remove.encode),
+      )
+    })
+  let removals =
+    list.map(gone, fn(drop) {
+      unit_frame.unit_removed_frame(unit_id: drop.loot_id)
+    })
+  Held(
+    holder: after,
+    frames: list.append(removes, removals),
+    // The timer that fired is not running, so it starts again for what is left.
+    moves: deadline_timer.moved(
+      before: None,
+      after: next_deadline(holder: after),
+      now_ms:,
+    ),
+  )
 }
 
-/// The holder with its drops given up without a word, for a stay that ends.
-pub fn cleared(holder _holder: Holder) -> Holder {
-  panic as "stub: the holder's clear is not built yet"
+/// The holder with its drops given up without a word, for a stay that ends. The count of loot
+/// ids given stays, so an id is not given twice.
+pub fn cleared(holder holder: Holder) -> Holder {
+  Holder(..holder, drops: [])
+}
+
+fn moved(
+  before before: Holder,
+  after after: Holder,
+  now_ms now_ms: Int,
+) -> List(DeadlineTimer) {
+  deadline_timer.moved(
+    before: next_deadline(holder: before),
+    after: next_deadline(holder: after),
+    now_ms:,
+  )
+}
+
+fn notify_frame(drop drop: Drop) -> Frame {
+  let item =
+    LootItem(
+      loot_id: drop.loot_id,
+      loot_type: 0,
+      item_id: drop.item2_id.value,
+      amount: drop.count,
+      can_loot: 1,
+      requires_roll: 0,
+      master_only: 0,
+      explosion: 0,
+      roll_time_ms: 0,
+      circuit_random: 0,
+      glyph_random: 0,
+      item_quality_id: 0,
+      master_list: [],
+    )
+  Frame(
+    message_id: loot_notify.message_id,
+    body: bit_stream.must(
+      LootNotify(
+        owner_unit_id: drop.corpse.unit_id,
+        parent_unit_id: 0,
+        explosion: 0,
+        items: [item],
+      ),
+      loot_notify.encode,
+    ),
+  )
+}
+
+fn pickup_frame(drop drop: Drop) -> Frame {
+  Frame(
+    message_id: unit_create_pinata.message_id,
+    body: bit_stream.must(
+      pinata_unit.create(
+        item2_id: drop.item2_id,
+        count: drop.count,
+        loot_id: drop.loot_id,
+        place: drop.corpse.place,
+      ),
+      unit_create_pinata.encode,
+    ),
+  )
 }
