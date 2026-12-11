@@ -12,10 +12,10 @@ import genesis_prime/unit/life/player_life
 import genesis_prime/unit/movement/movement
 import genesis_prime/unit/movement/movement_step
 import genesis_prime/unit/out.{type Out}
-import genesis_prime/unit/rules.{type UnitRules}
 import genesis_prime/unit/sight/frames as connection_frames
 import genesis_prime/unit/state as unit_state
 import genesis_prime/unit/tell as unit_tell
+import genesis_prime/unit/unit_settings.{type UnitSettings}
 import gleam/list
 
 /// What player_life decided, as the unit's outs: its own unit's messages to its client, its
@@ -23,7 +23,7 @@ import gleam/list
 /// player's place now. The casts' end and the Holocrypt are `life_carried`'s.
 pub fn life_effects(
   entered entered: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
   effects effects: List(player_life.Effect),
 ) -> List(Out) {
@@ -50,7 +50,7 @@ pub fn life_effects(
           place: movement.place(entered.movement),
           seq: entered.move_seq,
           hit_radius: hit_radius.of_playing(
-            tables: rules.tables,
+            tables: unit_settings.tables,
             race_id: entered.identity.race_id,
           ),
         ),
@@ -72,12 +72,12 @@ pub fn life_effects(
 /// life decided carried out (`life_effects`).
 pub fn life_changed(
   entered entered: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
   change change: fn(unit_state.State) ->
     #(player_life.Life, List(player_life.Effect)),
 ) -> #(unit_state.State, List(Out)) {
   let #(life, effects) = change(entered)
   let changed = unit_state.State(..entered, life:)
-  #(changed, life_effects(entered:, rules:, now:, effects:))
+  #(changed, life_effects(entered:, unit_settings:, now:, effects:))
 }

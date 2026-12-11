@@ -30,21 +30,21 @@ import genesis_prime/shared/unit/unit_properties
 import genesis_prime/unit/life/life_effect
 import genesis_prime/unit/life/player_life
 import genesis_prime/unit/out.{type Out}
-import genesis_prime/unit/rules.{type UnitRules}
 import genesis_prime/unit/state as unit_state
+import genesis_prime/unit/unit_settings.{type UnitSettings}
 
 /// The player's life takes the pool of the cast effect `source` (genesis_prime/unit/cast/cast
 /// `Absorb`): the life is kept and what it decided is written to the player's client and
 /// told to its viewers.
 pub fn started(
   entered entered: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
   source source: unit_properties.Source,
   amount amount: Int,
   mask mask: Int,
 ) -> #(unit_state.State, List(Out)) {
-  life_effect.life_changed(entered:, rules:, now:, change: fn(entered) {
+  life_effect.life_changed(entered:, unit_settings:, now:, change: fn(entered) {
     player_life.absorb_started(life: entered.life, source:, amount:, mask:)
   })
 }
@@ -54,11 +54,11 @@ pub fn started(
 /// the life holds nothing for changes nothing.
 pub fn ended(
   entered entered: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
   source source: unit_properties.Source,
 ) -> #(unit_state.State, List(Out)) {
-  life_effect.life_changed(entered:, rules:, now:, change: fn(entered) {
+  life_effect.life_changed(entered:, unit_settings:, now:, change: fn(entered) {
     player_life.absorb_ended(life: entered.life, source:)
   })
 }

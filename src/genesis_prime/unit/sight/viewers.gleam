@@ -231,7 +231,6 @@ import genesis_prime/unit/life/life as connection_life
 import genesis_prime/unit/life/player_life
 import genesis_prime/unit/movement/movement
 import genesis_prime/unit/out.{type Out}
-import genesis_prime/unit/rules.{type UnitRules}
 import genesis_prime/unit/sight/frames as connection_frames
 import genesis_prime/unit/sight/held_changes
 import genesis_prime/unit/sight/player_address
@@ -241,6 +240,7 @@ import genesis_prime/unit/spell/casting as connection_casting
 import genesis_prime/unit/spell/client_casts
 import genesis_prime/unit/spell/strike
 import genesis_prime/unit/state as unit_state
+import genesis_prime/unit/unit_settings.{type UnitSettings}
 import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/int
@@ -265,7 +265,7 @@ import gleam/set
 /// entry.
 pub fn map_sent(
   entered entered: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
   notice notice: map_message.Notice,
 ) -> #(unit_state.State, List(Out)) {
@@ -321,15 +321,16 @@ pub fn map_sent(
                   <> int.to_string(generation.number(generation: held)),
               ),
             ])
-            order.Eq | order.Gt -> viewer_unseen(entered:, rules:, now:, by:)
+            order.Eq | order.Gt ->
+              viewer_unseen(entered:, unit_settings:, now:, by:)
           }
-        Error(Nil) -> viewer_unseen(entered:, rules:, now:, by:)
+        Error(Nil) -> viewer_unseen(entered:, unit_settings:, now:, by:)
       }
     map_message.PlayerUnseen(unit_id:, generation:) ->
-      unit_departed(entered:, rules:, now:, unit_id:, generation:)
+      unit_departed(entered:, unit_settings:, now:, unit_id:, generation:)
     map_message.UnitUnseen(unit_id:, generation: _) -> {
       let #(entered, removal) =
-        unit_removed(entered:, rules:, now:, unit_id:, keeping: [])
+        unit_removed(entered:, unit_settings:, now:, unit_id:, keeping: [])
       #(entered, list.append(removal.written, removal.ended))
     }
     map_message.Gone(unit_id:) -> {
@@ -342,7 +343,7 @@ pub fn map_sent(
             entered: unit_state.State(..entered, life:, viewing:),
             unit_id:,
           ),
-          rules:,
+          unit_settings:,
           now:,
           unit_id:,
           keeping: [],
@@ -350,14 +351,14 @@ pub fn map_sent(
       let #(released, released_outs, _) =
         connection_life.carried(
           entered: removed,
-          rules:,
+          unit_settings:,
           now:,
           effects: by_life,
         )
       let #(entered, held_ended) =
         connection_landing.caster_removed(
           entered: released,
-          rules:,
+          unit_settings:,
           now:,
           unit_id:,
         )
@@ -390,7 +391,7 @@ pub fn map_sent(
               picture,
               unit_id,
               object_shown(
-                tables: rules.tables,
+                tables: unit_settings.tables,
                 spawn_id:,
                 created:,
                 world_place: movement.place(entered.movement),
@@ -416,7 +417,7 @@ pub fn map_sent(
         list.fold(shown_ids, #(entered, []), fn(so_far, unit_id) {
           let #(entered, removals) = so_far
           let #(entered, removal) =
-            unit_removed(entered:, rules:, now:, unit_id:, keeping: [])
+            unit_removed(entered:, unit_settings:, now:, unit_id:, keeping: [])
           #(entered, list.append(removals, [removal]))
         })
       #(
@@ -521,7 +522,7 @@ pub fn player_appeared(
 /// (0x1403d9590).
 pub fn viewer_takes(
   entered entered: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
   news news: unit_news.PeerNews,
 ) -> #(unit_state.State, List(Out)) {
@@ -622,7 +623,7 @@ pub fn viewer_takes(
             _,
             unit_id,
             ShownPlayer(state: player_appeared(
-              tables: rules.tables,
+              tables: unit_settings.tables,
               entered:,
               unit:,
             )),
@@ -684,7 +685,7 @@ pub fn viewer_takes(
     }
     unit_news.Removed -> {
       let #(entered, written) =
-        unit_left(entered:, rules:, now:, unit_id:, logged: [])
+        unit_left(entered:, unit_settings:, now:, unit_id:, logged: [])
       #(entered, written)
     }
     unit_news.CastStarted(start:) -> {
@@ -757,7 +758,7 @@ pub fn viewer_takes(
     unit_news.CastWent(go:) ->
       written_cast_frame(
         entered:,
-        rules:,
+        unit_settings:,
         now:,
         cast_id: go.cast_id,
         frame: cast_frame.went_frame(go:),
@@ -766,7 +767,7 @@ pub fn viewer_takes(
     unit_news.CastMissed(missed:) ->
       written_cast_frame(
         entered:,
-        rules:,
+        unit_settings:,
         now:,
         cast_id: missed.cast_id,
         frame: cast_frame.missed_frame(missed:),
@@ -775,7 +776,7 @@ pub fn viewer_takes(
     unit_news.CastTicked(tick:) ->
       written_cast_frame(
         entered:,
-        rules:,
+        unit_settings:,
         now:,
         cast_id: tick.cast_id,
         frame: cast_frame.ticked_frame(tick:),
@@ -784,7 +785,7 @@ pub fn viewer_takes(
     unit_news.CastTargetsRemoved(removed:, destroyed:) ->
       written_cast_frame(
         entered:,
-        rules:,
+        unit_settings:,
         now:,
         cast_id: removed.cast_id,
         frame: cast_frame.targets_removed_frame(removed:),
@@ -793,7 +794,7 @@ pub fn viewer_takes(
     unit_news.CastStackRemoved(removed:) ->
       written_cast_frame(
         entered:,
-        rules:,
+        unit_settings:,
         now:,
         cast_id: removed.cast_id,
         frame: cast_frame.stack_removed_frame(removed:),
@@ -802,7 +803,7 @@ pub fn viewer_takes(
     unit_news.CastInterrupted(cast_id:) ->
       written_cast_frames(
         entered:,
-        rules:,
+        unit_settings:,
         now:,
         cast_id:,
         frames: [
@@ -814,7 +815,7 @@ pub fn viewer_takes(
     unit_news.CastFinished(cast_id:) ->
       written_cast_frame(
         entered:,
-        rules:,
+        unit_settings:,
         now:,
         cast_id:,
         frame: cast_frame.finished_frame(cast_id:),
@@ -1127,7 +1128,7 @@ fn refusal_logged(unit_id unit_id: Int) -> Out {
 /// finished before its 0x355 (`unit_removed`), after the lines `logged`.
 fn unit_left(
   entered entered: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
   unit_id unit_id: Int,
   logged logged: List(Out),
@@ -1147,7 +1148,7 @@ fn unit_left(
       },
     )
   let #(entered, removal) =
-    unit_removed(entered:, rules:, now:, unit_id:, keeping: kept)
+    unit_removed(entered:, unit_settings:, now:, unit_id:, keeping: kept)
   #(entered, list.flatten([logged, removal.written, removal.ended]))
 }
 
@@ -1159,7 +1160,7 @@ fn unit_left(
 /// `UnseenBy` of the same pair, so the unit's player is still among the viewers here.
 fn unit_departed(
   entered entered: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
   unit_id unit_id: Int,
   generation generation: Generation,
@@ -1170,7 +1171,7 @@ fn unit_departed(
   let #(entered, removed) =
     unit_left(
       entered:,
-      rules:,
+      unit_settings:,
       now:,
       unit_id:,
       logged: moves_dropped_logged(unit_id:, dropped:),
@@ -1182,7 +1183,7 @@ fn unit_departed(
       fn(so_far, by) {
         let #(entered, ended) = so_far
         let #(entered, more) =
-          connection_landing.caster_unseen(entered:, rules:, now:, by:)
+          connection_landing.caster_unseen(entered:, unit_settings:, now:, by:)
         #(entered, list.append(ended, more))
       },
     )
@@ -1197,13 +1198,13 @@ fn unit_departed(
 /// map's order of the two is not the rule's to assume.
 fn viewer_unseen(
   entered entered: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
   by by: UnitAddress,
 ) -> #(unit_state.State, List(Out)) {
   connection_landing.caster_unseen(
     entered: viewers_changed(entered:, change: dict.delete(_, by)),
-    rules:,
+    unit_settings:,
     now:,
     by:,
   )
@@ -1551,7 +1552,7 @@ fn life_news(
 /// the client drops a message that names a cast it does not hold.
 fn written_cast_frame(
   entered entered: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
   cast_id cast_id: Int,
   frame frame: Frame,
@@ -1559,7 +1560,7 @@ fn written_cast_frame(
 ) -> #(unit_state.State, List(Out)) {
   written_cast_frames(
     entered:,
-    rules:,
+    unit_settings:,
     now:,
     cast_id:,
     frames: [frame],
@@ -1572,7 +1573,7 @@ fn written_cast_frame(
 /// none of its caster's frames); the cast is forgotten after them when `forgetting`.
 fn written_cast_frames(
   entered entered: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
   cast_id cast_id: Int,
   frames frames: List(Frame),
@@ -1590,7 +1591,7 @@ fn written_cast_frames(
           casts: entered.client_casts,
           cast_id:,
           now_ms: now.monotonic_ms,
-          hold_ms: rules.ask_deadline_ms,
+          hold_ms: unit_settings.ask_deadline_ms,
         ),
       )
     False -> entered
@@ -1614,7 +1615,7 @@ pub type Removal {
 /// end a unit through it: the first keeps the casts a held change keeps, the others none.
 pub fn unit_removed(
   entered entered: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
   unit_id unit_id: Int,
   keeping keeping: List(Int),
@@ -1627,7 +1628,7 @@ pub fn unit_removed(
   let #(after, ended) =
     cast_loses_unit(
       entered: casts_orphaned(entered: forgotten, cast_ids: keeping),
-      rules:,
+      unit_settings:,
       now:,
       unit_id:,
     )
@@ -1969,7 +1970,7 @@ fn unit_forgotten(
 /// the new cast state and what the cast rule asks written.
 fn cast_loses_unit(
   entered entered: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
   unit_id unit_id: Int,
 ) -> #(unit_state.State, List(Out)) {
@@ -1981,7 +1982,7 @@ fn cast_loses_unit(
     )
   connection_casting.cast_effects(
     entered: connection_casting.with_cast(entered:, cast: updated),
-    rules:,
+    unit_settings:,
     now:,
     effects:,
   )

@@ -200,7 +200,7 @@ fn started(
         start_creature: fn(_creature) { Error(service.SupervisorNotRunning) },
         start_unit: fn(_launch) { Error(service.SupervisorNotRunning) },
       ),
-      unit_rules: world_entry_support.unit_rules(),
+      unit_settings: world_entry_support.unit_settings(),
       players: script.operating_system_player,
       unit_reach: service.watch_only(locate: fn(address) {
         locate(connections:, units:, address:)

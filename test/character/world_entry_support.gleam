@@ -41,9 +41,9 @@ import genesis_prime/shared/unit/player_unit
 import genesis_prime/unit/entry as unit_entry
 import genesis_prime/unit/movement/movement
 import genesis_prime/unit/out as unit_out
-import genesis_prime/unit/rules.{type UnitRules, UnitRules}
 import genesis_prime/unit/start.{type Placement, type UnitStart}
 import genesis_prime/unit/state as unit_state
+import genesis_prime/unit/unit_settings.{type UnitSettings, UnitSettings}
 import gleam/dict.{type Dict}
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -1742,8 +1742,8 @@ pub fn only_frame(
 }
 
 /// The settings the unit's start reads, as the connection's tests make them.
-pub fn unit_rules() -> UnitRules {
-  UnitRules(
+pub fn unit_settings() -> UnitSettings {
+  UnitSettings(
     tables: character_tables.shared(),
     zone_welcomes: zone_welcome_support.none(),
     projector_landings: projector_support.landings(),
@@ -1805,7 +1805,7 @@ pub fn played_in(joined joined: world_entry.Joined) -> Played {
   ) = joined
     as "the map's answer to the join puts the player in the world"
   let assert Ok(unit) =
-    unit_entry.start(start:, placement:, rules: unit_rules())
+    unit_entry.start(start:, placement:, unit_settings: unit_settings())
     as "the tables hold the level's rows"
   let #(entered, outs) =
     unit_entry.begin_with(
@@ -1813,7 +1813,7 @@ pub fn played_in(joined joined: world_entry.Joined) -> Played {
       from: character.address,
       block:,
       quests: character.sent_quests,
-      rules: unit_rules(),
+      unit_settings: unit_settings(),
       now: now(),
     )
   Played(

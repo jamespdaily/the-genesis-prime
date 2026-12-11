@@ -26,10 +26,10 @@ import genesis_prime/unit/life/player_life
 import genesis_prime/unit/life/resource as connection_resource
 import genesis_prime/unit/movement/departures as connection_departures
 import genesis_prime/unit/out.{type Out}
-import genesis_prime/unit/rules.{type UnitRules}
 import genesis_prime/unit/spell/casting as connection_casting
 import genesis_prime/unit/spell/strike
 import genesis_prime/unit/state as unit_state
+import genesis_prime/unit/unit_settings.{type UnitSettings}
 import gleam/list
 
 /// The family that owns `timer`, or `Error(Nil)` when no family of the unit does.
@@ -56,22 +56,24 @@ pub fn of(timer timer: TimerId) -> Result(Timer, Nil) {
 /// terminal's leave.
 pub fn fired(
   entered entered: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
   timer timer: Timer,
 ) -> #(unit_state.State, List(Out)) {
   case timer {
     input.CastTimer(timer:) ->
-      connection_casting.cast_due(entered:, rules:, now:, timer:)
-    input.StrikeTimer -> connection_casting.strike_due(entered:, rules:, now:)
+      connection_casting.cast_due(entered:, unit_settings:, now:, timer:)
+    input.StrikeTimer ->
+      connection_casting.strike_due(entered:, unit_settings:, now:)
     input.ResourceTimer(timer:) -> {
       let #(entered, written) =
         connection_resource.timer_fired(entered:, timer:)
-      let #(entered, fired) = connection_casting.raised(entered:, rules:, now:)
+      let #(entered, fired) =
+        connection_casting.raised(entered:, unit_settings:, now:)
       #(entered, list.append(written, fired))
     }
     input.RegenerationTimer(timer:) ->
-      connection_life.regeneration_due(entered:, rules:, now:, timer:)
+      connection_life.regeneration_due(entered:, unit_settings:, now:, timer:)
     input.DeparturesTimer -> connection_departures.due(entered:)
   }
 }

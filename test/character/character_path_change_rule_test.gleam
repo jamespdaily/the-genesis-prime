@@ -602,7 +602,7 @@ pub fn a_cast_after_a_path_change_is_decided_against_the_new_path_test() -> Nil 
   let #(unit, unit_outs) =
     support.copy_taken(
       unit: player.unit,
-      rules: unit_take_support.the_rules(),
+      unit_settings: unit_take_support.the_unit_settings(),
       message:,
     )
   assert support.applied_by(outs: unit_outs) == [#(copy.PathKind, 1)]

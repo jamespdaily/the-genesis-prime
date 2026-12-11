@@ -42,13 +42,13 @@ import genesis_prime/unit/life/life_effect
 import genesis_prime/unit/life/player_life
 import genesis_prime/unit/movement/movement
 import genesis_prime/unit/out.{type Out}
-import genesis_prime/unit/rules.{type UnitRules}
 import genesis_prime/unit/sight/held_changes
 import genesis_prime/unit/sight/look as connection_look
 import genesis_prime/unit/sight/properties as connection_properties
 import genesis_prime/unit/spell/client_casts
 import genesis_prime/unit/state as unit_state
 import genesis_prime/unit/tell as unit_tell
+import genesis_prime/unit/unit_settings.{type UnitSettings}
 import gleam/bool
 import gleam/dict
 import gleam/list
@@ -57,7 +57,7 @@ import gleam/list
 /// the caster's unit, before the player's own news.
 pub fn struck(
   entered entered: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
   strike strike: strike_tell.PlayerStrike,
 ) -> #(unit_state.State, List(Out)) {
@@ -68,7 +68,7 @@ pub fn struck(
       strike:,
     )
   let #(entered, news) =
-    life_effect.life_changed(entered:, rules:, now:, change: fn(_) {
+    life_effect.life_changed(entered:, unit_settings:, now:, change: fn(_) {
       #(life, effects)
     })
   let answer =
@@ -88,18 +88,24 @@ pub fn struck(
 /// life's.
 pub fn started(
   entered entered: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
   source source: unit_properties.Source,
   change change: player_change.Told,
 ) -> #(unit_state.State, List(Out)) {
   case change {
     player_change.Applies(change: player_change.Property(modifier:)) ->
-      connection_properties.started(entered:, rules:, now:, source:, modifier:)
+      connection_properties.started(
+        entered:,
+        unit_settings:,
+        now:,
+        source:,
+        modifier:,
+      )
     player_change.Applies(change: player_change.Absorb(amount:, mask:)) ->
       connection_absorption.started(
         entered:,
-        rules:,
+        unit_settings:,
         now:,
         source:,
         amount:,
@@ -114,15 +120,15 @@ pub fn started(
 /// a source it does not hold.
 pub fn ended(
   entered entered: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
   source source: unit_properties.Source,
 ) -> #(unit_state.State, List(Out)) {
   let #(entered, properties) =
-    connection_properties.ended(entered:, rules:, now:, source:)
+    connection_properties.ended(entered:, unit_settings:, now:, source:)
   let #(entered, look) = connection_look.ended(entered:, source:)
   let #(entered, absorption) =
-    connection_absorption.ended(entered:, rules:, now:, source:)
+    connection_absorption.ended(entered:, unit_settings:, now:, source:)
   #(entered, list.flatten([properties, look, absorption]))
 }
 
@@ -132,7 +138,7 @@ pub fn ended(
 /// a source of the cast, and starts the cast for the viewers (`cast_went`).
 pub fn changed(
   entered entered: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
   change change: player_change.PlayerChange,
 ) -> #(unit_state.State, List(Out)) {
@@ -151,7 +157,7 @@ pub fn changed(
       {
         player_life.Alive, Ok(viewer) -> {
           let #(started, effects) =
-            started(entered:, rules:, now:, source:, change:)
+            started(entered:, unit_settings:, now:, source:, change:)
           let #(held, _) =
             held_changes.started(
               held: started.held,
@@ -173,7 +179,7 @@ pub fn changed(
           let #(entered, effects) =
             ended(
               entered: unit_state.State(..entered, held:),
-              rules:,
+              unit_settings:,
               now:,
               source:,
             )
@@ -243,27 +249,29 @@ fn cast_went(
 /// source of a spell that outlives sight stays.
 pub fn caster_unseen(
   entered entered: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
   by by: UnitAddress,
 ) -> #(unit_state.State, List(Out)) {
-  released_ended(entered:, rules:, now:, release: held_changes.released_unseen(
-    held: _,
-    by:,
-  ))
+  released_ended(
+    entered:,
+    unit_settings:,
+    now:,
+    release: held_changes.released_unseen(held: _, by:),
+  )
 }
 
 /// The unit `unit_id` is gone (the map's `Gone`): each source whose caster it is is taken
 /// off, in the order they started, whether or not its spell outlives sight.
 pub fn caster_removed(
   entered entered: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
   unit_id unit_id: Int,
 ) -> #(unit_state.State, List(Out)) {
   released_ended(
     entered:,
-    rules:,
+    unit_settings:,
     now:,
     release: held_changes.released_with_unit(held: _, unit_id:),
   )
@@ -306,17 +314,17 @@ pub fn events_told(
 /// order they started.
 pub fn ended_at_death(
   entered entered: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
 ) -> #(unit_state.State, List(Out)) {
-  released_ended(entered:, rules:, now:, release: fn(held) {
+  released_ended(entered:, unit_settings:, now:, release: fn(held) {
     #(held_changes.new(), held_changes.all(held:))
   })
 }
 
 fn released_ended(
   entered entered: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
   release release: fn(held_changes.Held) ->
     #(held_changes.Held, List(unit_properties.Source)),
@@ -328,7 +336,7 @@ fn released_ended(
       #(unit_state.State(..entered, held:), []),
       fn(so_far, source) {
         let #(entered, done) = so_far
-        let #(entered, more) = ended(entered:, rules:, now:, source:)
+        let #(entered, more) = ended(entered:, unit_settings:, now:, source:)
         #(entered, list.append(done, more))
       },
     )

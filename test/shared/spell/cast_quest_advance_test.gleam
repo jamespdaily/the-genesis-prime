@@ -793,11 +793,12 @@ pub fn a_delayed_use_of_a_unit_that_left_the_picture_keeps_the_checklist_index_o
   // unit is no longer in the picture (`entered.shown` holds none): the rebuilt use still
   // carries the index of the press, and the bit it sets is the unit's own.
   let #(_, entered) = world_entry_support.entering(class_id: 1, level: 1)
-  let rules = server.unit_rules_of(settings: game_connection_support.settings())
+  let unit_settings =
+    server.unit_settings_of(settings: game_connection_support.settings())
   let #(_, outs) =
     casting.cast_effects(
       entered:,
-      rules:,
+      unit_settings:,
       now: Now(monotonic_ms: 1000, filetime: 0),
       effects: [
         cast_state.QuestAdvanced(

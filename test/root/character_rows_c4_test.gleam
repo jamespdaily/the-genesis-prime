@@ -87,9 +87,9 @@ import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/out as unit_out
 import genesis_prime/unit/player/copy as connection_copy
 import genesis_prime/unit/player/prerequisite_player
-import genesis_prime/unit/rules as unit_rules
 import genesis_prime/unit/spell/casting
 import genesis_prime/unit/state as unit_state
+import genesis_prime/unit/unit_settings
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/set
@@ -627,7 +627,7 @@ fn properties_of_a_rise(
   let assert Ok(done) =
     connection_copy.applied(
       entered:,
-      rules: world_entry_support.unit_rules(),
+      unit_settings: world_entry_support.unit_settings(),
       now: world_entry_support.now(),
       revision:,
       change:,
@@ -754,8 +754,8 @@ fn pressed_at_entry(
   let caster = casting.caster_of(tables: character_tables.shared(), entered:)
   let #(_, effects) =
     cast_support.pressed_in(
-      plans: unit_rules.held_plans(
-        rules: world_entry_support.unit_rules(),
+      plans: unit_settings.held_plans(
+        unit_settings: world_entry_support.unit_settings(),
         entered:,
       ),
       state: cast_state.new(),
@@ -1138,8 +1138,8 @@ pub fn innate_rows_1_test() -> Nil {
     casting.wanted_of(
       entered: rejoined,
       tables:,
-      plans: unit_rules.held_plans(
-        rules: world_entry_support.unit_rules(),
+      plans: unit_settings.held_plans(
+        unit_settings: world_entry_support.unit_settings(),
         entered: rejoined,
       ),
     )
@@ -1478,15 +1478,15 @@ fn unit_after_a_builder_save(
     ])
   let assert [ToUnit(unit_message.Copy(revision:, change:, before:, ..))] = outs
     as "the save changes the bars: one copy"
-  let unit_rules = world_entry_support.unit_rules()
+  let unit_settings = world_entry_support.unit_settings()
   let now = world_entry_support.now()
   // The unit starts its standing spells at the entry, before any save.
   let #(standing_at_entry, _) =
-    casting.standing_changed(entered: entered.unit, rules: unit_rules, now:)
+    casting.standing_changed(entered: entered.unit, unit_settings:, now:)
   let assert Ok(done) =
     connection_copy.applied(
       entered: standing_at_entry,
-      rules: unit_rules,
+      unit_settings:,
       now:,
       revision:,
       change:,
@@ -1494,7 +1494,7 @@ fn unit_after_a_builder_save(
     )
     as "the unit takes the copy"
   let #(unit, standing) =
-    casting.standing_changed(entered: done.state, rules: unit_rules, now:)
+    casting.standing_changed(entered: done.state, unit_settings:, now:)
   #(
     unit,
     before,
@@ -1547,8 +1547,8 @@ pub fn action_set_copy_rows_1_test() -> Nil {
   let tier_of_the_surge = fn(unit: unit_state.State) {
     let assert Ok(spell) =
       spell_plan.in_plans(
-        plans: unit_rules.held_plans(
-          rules: world_entry_support.unit_rules(),
+        plans: unit_settings.held_plans(
+          unit_settings: world_entry_support.unit_settings(),
           entered: unit,
         ),
         base: Spell4BaseId(26_543),

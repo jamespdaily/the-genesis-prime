@@ -453,7 +453,7 @@ fn taken(
   let #(state, outs, _) =
     movement_step.take(
       entered:,
-      rules: world_entry_support.unit_rules(),
+      unit_settings: world_entry_support.unit_settings(),
       now: world_entry_support.now(),
       movement: intent_support.movement(message_id:, body:),
     )

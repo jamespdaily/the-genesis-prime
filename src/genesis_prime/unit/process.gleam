@@ -59,12 +59,12 @@ import genesis_prime/unit/input as unit_input
 import genesis_prime/unit/mail.{type Mail, type Outgoing}
 import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/out.{type Out}
-import genesis_prime/unit/rules.{type UnitRules}
 import genesis_prime/unit/stage.{Entered, Entering}
 import genesis_prime/unit/start.{type UnitLaunch}
 import genesis_prime/unit/state as unit_state
 import genesis_prime/unit/take
 import genesis_prime/unit/tell as unit_tell
+import genesis_prime/unit/unit_settings.{type UnitSettings}
 import genesis_prime/unit/unit_timer
 import gleam/list
 import gleam/option.{None, Some}
@@ -80,11 +80,11 @@ pub const character_watch = step.WatchId(2)
 /// (`unit_timer.of`).
 pub const entry_deadline_timer = step.TimerId(-1)
 
-/// What the unit's shell is started with: the unit as `entry.start` made it, the rules it
+/// What the unit's shell is started with: the unit as `entry.start` made it, the settings it
 /// reads, the connection it sends to and the time a `Begin` may be awaited.
 pub type Settings {
   Settings(
-    rules: UnitRules,
+    unit_settings: UnitSettings,
     unit: unit_state.State,
     link: ConnectionId,
     entry_deadline_ms: Int,
@@ -101,15 +101,15 @@ pub opaque type State {
 /// supervisor reports as a failed start (`UnitNotStarted`).
 pub fn settings(
   launch launch: UnitLaunch,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   entry_deadline_ms entry_deadline_ms: Int,
 ) -> Result(Settings, entry.Fault) {
   use unit <- result.map(entry.start(
     start: launch.start,
     placement: launch.placement,
-    rules:,
+    unit_settings:,
   ))
-  Settings(rules:, unit:, link: launch.link, entry_deadline_ms:)
+  Settings(unit_settings:, unit:, link: launch.link, entry_deadline_ms:)
 }
 
 /// The rule's name in a recording's line of a unit's input (the shell field) and in the
@@ -237,12 +237,12 @@ fn taking(
   now now: Now,
   input input: unit_input.Input,
 ) -> #(State, List(Effect(step.ServiceEffect(Outgoing)))) {
-  let rules = state.settings.rules
+  let unit_settings = state.settings.unit_settings
   let held = entry.held(state: state.unit)
-  let #(unit, outs) = take.take(state: state.unit, rules:, now:, input:)
+  let #(unit, outs) = take.take(state: state.unit, unit_settings:, now:, input:)
   let #(unit, settled) = case unit.stage {
     Entering(..) | Entered | stage.Ended -> {
-      let #(settled, outs) = take.settled(state: unit, rules:, now:)
+      let #(settled, outs) = take.settled(state: unit, unit_settings:, now:)
       entry.holding(state: settled, outs:)
     }
     stage.Stopped -> #(unit, [])
