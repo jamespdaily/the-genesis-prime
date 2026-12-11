@@ -64,15 +64,13 @@ fn equippable(
   tables tables: table_store.Tables,
   item2_id item2_id: Int,
 ) -> Bool {
-  let assert Ok(slotted) = item_property.is_slotted(tables:, item2_id:)
-    as "the load requires the type, category and family rows of every Item2 row"
-  case slotted {
-    False -> False
-    True -> {
-      let assert Ok(slot_flags) =
-        item_property.equipped_slot_flags(tables:, item2_id:)
-        as "a slotted row has the slot row of its type"
-      slot_flags != 0
-    }
+  case item_property.is_slotted(tables:, item2_id:) {
+    Ok(False) -> False
+    Ok(True) ->
+      case item_property.equipped_slot_flags(tables:, item2_id:) {
+        Ok(slot_flags) -> slot_flags != 0
+        Error(error) -> panic as item_property.describe(error:)
+      }
+    Error(error) -> panic as item_property.describe(error:)
   }
 }

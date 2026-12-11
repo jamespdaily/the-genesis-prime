@@ -54,6 +54,8 @@ pub type ProfileError {
   UnknownClass(class_id: Int)
   /// No CharacterCreation row gives the class and faction a loadout.
   NoLoadout(class_id: Int, faction_id: Int)
+  /// The training world is not a World row (world 0).
+  NoPlace
 }
 
 /// The race of the pinned character: Human, which every class and both factions have.
@@ -79,18 +81,16 @@ pub fn character_of(profile: Profile) -> store.Character {
 }
 
 /// The place the pinned character stands at: the origin of the training world.
-fn place() -> start_place.Place {
-  let assert Ok(place) =
-    start_place.place(
-      world_id: start_place.training_world,
-      world_zone_id: 0,
-      x: 0.0,
-      y: 0.0,
-      z: 0.0,
-      facing: start_place.unturned,
-    )
-    as "the training world is a world"
-  place
+fn place() -> Result(start_place.Place, ProfileError) {
+  start_place.place(
+    world_id: start_place.training_world,
+    world_zone_id: 0,
+    x: 0.0,
+    y: 0.0,
+    z: 0.0,
+    facing: start_place.unturned,
+  )
+  |> result.replace_error(NoPlace)
 }
 
 /// The wearer of the profile's character, built by the shared builder from what the character
@@ -103,7 +103,7 @@ pub fn wearer_of(
     class.get(tables:, id: ClassId(profile.class_id))
     |> result.replace_error(UnknownClass(class_id: profile.class_id)),
   )
-  use held_loadout <- result.map(
+  use held_loadout <- result.try(
     loadout.of(
       tables:,
       class_id: ClassId(profile.class_id),
@@ -114,6 +114,7 @@ pub fn wearer_of(
       faction_id: profile.faction_id,
     )),
   )
+  use place <- result.map(place())
   wearer.of(
     loaded: character_of(profile),
     items: [],
@@ -122,7 +123,7 @@ pub fn wearer_of(
     achievements: [],
     loadout: held_loadout,
     tables:,
-    place: place(),
+    place:,
   )
 }
 
@@ -153,6 +154,7 @@ pub fn describe(error error: ProfileError) -> String {
       <> " and faction "
       <> int.to_string(faction_id)
       <> " a loadout"
+    NoPlace -> "the training world is not a World row"
   }
 }
 
