@@ -22,6 +22,7 @@
 ////   a creature) is refused.
 //// - **The ground** is the files of the terrain folder the load read.
 
+import genesis_prime/data/ascii
 import genesis_prime/data/table/loader/store.{type Key}
 import gleam/list
 import gleam/option.{type Option}
@@ -65,9 +66,7 @@ pub fn of(key key: Key) -> Option(Manifest) {
 /// Whether the text is a SHA-256 as the server writes it: 64 lower-case hex digits.
 pub fn is_sha256(text text: String) -> Bool {
   string.length(text) == 64
-  && list.all(string.to_graphemes(text), fn(digit) {
-    string.contains("0123456789abcdef", digit)
-  })
+  && list.all(string.to_graphemes(text), ascii.is_lowercase_hex_digit)
 }
 
 /// Why a manifest is not one, or `Ok` when every digest is a SHA-256 and the row

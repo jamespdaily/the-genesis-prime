@@ -77,6 +77,7 @@
 ////   coverage run take the kinds from `attack_rows`: the stored rows that are not set aside,
 ////   then the guesses, before `creature_kind.select`.
 
+import genesis_prime/data/ascii
 import genesis_prime/data/gap
 import genesis_prime/data/table/creature2.{type Creature2}
 import genesis_prime/data/table/id.{
@@ -531,11 +532,11 @@ pub fn species_of(
 
 fn species_in(text text: String) -> Result(Species, Nil) {
   string.to_graphemes(text)
-  |> list.chunk(by: is_letter)
+  |> list.chunk(by: ascii.is_letter)
   |> list.filter_map(fn(chunk) {
     case chunk {
       [first, ..] ->
-        case is_letter(first) {
+        case ascii.is_letter(first) {
           True -> Ok(string.lowercase(string.concat(chunk)))
           False -> Error(Nil)
         }
@@ -552,10 +553,6 @@ fn species_in(text text: String) -> Result(Species, Nil) {
       _ -> Error(Nil)
     }
   })
-}
-
-fn is_letter(grapheme grapheme: String) -> Bool {
-  string.contains("abcdefghijklmnopqrstuvwxyz", string.lowercase(grapheme))
 }
 
 /// The spells of a species for a creature of this archetype, in turn: the client names each in

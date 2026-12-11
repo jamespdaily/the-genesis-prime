@@ -23,6 +23,7 @@
 //// A report ends at the next header or at a blank line; that is the reader's
 //// to say (`log_lines`), since a blank line is not part of the report.
 
+import genesis_prime/data/ascii
 import gleam/bit_array
 import gleam/bool
 import gleam/list
@@ -118,18 +119,8 @@ pub fn severity(title: Title) -> Severity {
 fn is_a_title_word(name: String) -> Bool {
   name != ""
   && list.all(string.split(name, " "), fn(word) {
-    word != "" && list.all(string.to_graphemes(word), is_a_capital_letter)
+    word != "" && list.all(string.to_graphemes(word), ascii.is_capital_letter)
   })
-}
-
-fn is_a_capital_letter(character: String) -> Bool {
-  case string.to_utf_codepoints(character) {
-    [code] -> {
-      let number = string.utf_codepoint_to_int(code)
-      number >= 0x41 && number <= 0x5A
-    }
-    _ -> False
-  }
 }
 
 /// What follows `==== ` in a header: `D-Mon-YYYY::HH:MM:SS.ffffff ===`, with
@@ -151,9 +142,9 @@ fn is_a_moment(moment: String) -> Bool {
 fn is_a_date(date: String) -> Bool {
   case string.split(date, "-") {
     [day, month, year] ->
-      is_digits(text: day, from: 1, to: 2)
+      digits_between(text: day, from: 1, to: 2)
       && list.contains(months, month)
-      && is_digits(text: year, from: 4, to: 4)
+      && digits_between(text: year, from: 4, to: 4)
     _ -> False
   }
 }
@@ -161,12 +152,12 @@ fn is_a_date(date: String) -> Bool {
 fn is_a_time(time: String) -> Bool {
   case string.split(time, ".") {
     [clock, microseconds] ->
-      is_digits(text: microseconds, from: 6, to: 6)
+      digits_between(text: microseconds, from: 6, to: 6)
       && case string.split(clock, ":") {
         [hours, minutes, seconds] ->
-          is_digits(text: hours, from: 2, to: 2)
-          && is_digits(text: minutes, from: 2, to: 2)
-          && is_digits(text: seconds, from: 2, to: 2)
+          digits_between(text: hours, from: 2, to: 2)
+          && digits_between(text: minutes, from: 2, to: 2)
+          && digits_between(text: seconds, from: 2, to: 2)
         _ -> False
       }
     _ -> False
@@ -179,19 +170,11 @@ const months = [
   "Dec",
 ]
 
-fn is_digits(text text: String, from least: Int, to most: Int) -> Bool {
+fn digits_between(text text: String, from least: Int, to most: Int) -> Bool {
   let size = string.length(text)
   size >= least
   && size <= most
-  && list.all(string.to_graphemes(text), is_a_digit)
-}
-
-/// Whether the character is one of `0` to `9`.
-pub fn is_a_digit(character: String) -> Bool {
-  case character {
-    "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" -> True
-    _ -> False
-  }
+  && list.all(string.to_graphemes(text), ascii.is_digit)
 }
 
 /// A report that has read its header line.
