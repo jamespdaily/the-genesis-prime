@@ -2195,6 +2195,11 @@ pub fn times_of(
   list.map(starts, fn(start) { start.0 })
 }
 
+/// The Spell4 id of each cast the effects start, in order.
+pub fn started_spell4_ids(effects effects: List(Effect)) -> List(Int) {
+  list.map(started_in(effects:), fn(start) { start.spell4_id })
+}
+
 /// Each 0x7ff the effects write, decoded.
 pub fn started_in(
   effects effects: List(Effect),

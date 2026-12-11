@@ -130,11 +130,6 @@ fn refused_as(effects effects: List(Effect)) -> List(#(Int, Int)) {
   })
 }
 
-/// The Spell4 id of each cast the effects start.
-fn started_spells(effects effects: List(Effect)) -> List(Int) {
-  list.map(support.started_in(effects:), fn(start) { start.spell4_id })
-}
-
 pub fn default_attack_casts_at_the_held_target_without_a_client_cast_id_test() -> Nil {
   use <- owned_test.run(5000)
   let #(_, effects) =
@@ -145,7 +140,7 @@ pub fn default_attack_casts_at_the_held_target_without_a_client_cast_id_test() -
       target_of: support.creature_in_sight,
       at: 1000,
     )
-  assert started_spells(effects:) == [55_533]
+  assert support.started_spell4_ids(effects:) == [55_533]
     as "opcode.0xe3, 0x140397740: Medic with an item in slot 16 casts Class.spell4IdAttackPrimary00, 55533, at the held target"
   assert !list.contains(support.written_ids(effects:), 0x07FD)
     as "the client sends no cast id, so there is no pending cast to confirm: no 0x7fd"
@@ -166,7 +161,7 @@ pub fn default_attack_without_a_held_target_is_refused_91_test() -> Nil {
     )
   assert refused_as(effects:) == [#(0, 91)]
     as "0x1403ae8c0: no target is 91; the client cast id of a refusal is 0, as a held key's"
-  assert started_spells(effects:) == [] as "nothing starts"
+  assert support.started_spell4_ids(effects:) == [] as "nothing starts"
   assert state == cast_state.new()
     as "the refusal leaves the cast state as it was"
 }
@@ -183,7 +178,7 @@ pub fn default_attack_at_an_unseen_target_is_refused_test() -> Nil {
     )
   assert refused_as(effects:) == [#(0, 91)]
     as "a held target the picture does not show is 91, as a press at it is (press.at_a_unit)"
-  assert started_spells(effects:) == [] as "nothing starts"
+  assert support.started_spell4_ids(effects:) == [] as "nothing starts"
 }
 
 /// What the checks of the press at another player refuse the attack with, as the rule's
@@ -255,7 +250,8 @@ pub fn default_attack_is_judged_like_a_held_key_test() -> Nil {
         <> int.to_string(expected)
         <> ")"
       }
-    assert started_spells(effects:) == [] as { why <> ": nothing starts" }
+    assert support.started_spell4_ids(effects:) == []
+      as { why <> ": nothing starts" }
   })
 }
 
@@ -269,7 +265,8 @@ pub fn default_attack_starts_the_global_cooldown_by_kind_test() -> Nil {
       target_of: support.creature_in_sight,
       at: 1000,
     )
-  assert started_spells(effects:) == [55_533] as "the armed Medic casts 55533"
+  assert support.started_spell4_ids(effects:) == [55_533]
+    as "the armed Medic casts 55533"
   assert state.global_cooldown_ends_ms == None
     as "Spell4 55533 is kind 2: refused while the global cooldown runs, and starts none (0x14046afc0)"
   let #(state, effects) =
@@ -280,19 +277,22 @@ pub fn default_attack_starts_the_global_cooldown_by_kind_test() -> Nil {
       target_of: support.creature_in_sight,
       at: 1000,
     )
-  assert started_spells(effects:) == [26_434] as "the unarmed Medic casts 26434"
+  assert support.started_spell4_ids(effects:) == [26_434]
+    as "the unarmed Medic casts 26434"
   assert state.global_cooldown_ends_ms == Some(2000)
     as "Spell4 26434 is kind 0 with SpellCoolDown 129: it starts the global cooldown of 1000 ms"
 }
 
 pub fn default_attack_while_casting_goes_through_the_press_funnel_test() -> Nil {
   use <- owned_test.run(5000)
+  // The unarmed attack, 26434, is stopped by a cast under way; the armed Medic's, 55533,
+  // ignores casting (`Spell.ignores_casting`) and meets only the cooldowns.
   let #(state, _) =
     support.pressed(state: cast_state.new(), bag_index: 0, target: 0, at: 1000)
   let assert Ok(#(held, effects)) =
     taken(
       state:,
-      caster: at_the_creature(),
+      caster: unarmed(at_the_creature()),
       bit: 1,
       target_of: support.creature_in_sight,
       at: 1750,
@@ -309,7 +309,7 @@ pub fn default_attack_while_casting_goes_through_the_press_funnel_test() -> Nil 
   let #(_, effects) =
     pressed(
       state:,
-      caster: at_the_creature(),
+      caster: unarmed(at_the_creature()),
       bit: 1,
       target_of: support.creature_in_sight,
       at: 1700,
@@ -330,7 +330,7 @@ pub fn default_attack_bit_is_ignored_test() -> Nil {
         at: 1000,
       )
     #(
-      started_spells(effects:),
+      support.started_spell4_ids(effects:),
       support.written_ids(effects:),
       refused_as(effects:),
       state.global_cooldown_ends_ms,
@@ -353,7 +353,7 @@ pub fn a_second_default_attack_inside_the_global_cooldown_is_refused_test() -> N
       target_of: support.creature_in_sight,
       at: 1000,
     )
-  assert started_spells(effects:) == [26_434]
+  assert support.started_spell4_ids(effects:) == [26_434]
     as "the first attack casts 26434, kind 0 with a global cooldown of 1000 ms"
   list.each([200, 400], fn(after_ms) {
     let #(_, effects) =
@@ -370,6 +370,6 @@ pub fn a_second_default_attack_inside_the_global_cooldown_is_refused_test() -> N
         <> int.to_string(after_ms)
         <> " ms after the first, with more than the queue window of the 1000 ms left, is refused 14"
       }
-    assert started_spells(effects:) == [] as "and starts nothing"
+    assert support.started_spell4_ids(effects:) == [] as "and starts nothing"
   })
 }

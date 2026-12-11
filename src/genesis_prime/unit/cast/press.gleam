@@ -823,6 +823,7 @@ pub fn resolved(
             stage: None,
             proxied: True,
             primary_target: OnCaster,
+            default_attack: False,
             logs:,
           )
         None ->
@@ -833,6 +834,7 @@ pub fn resolved(
             stage: None,
             proxied: False,
             primary_target: OnCaster,
+            default_attack: False,
             logs:,
           )
       })
@@ -890,6 +892,7 @@ pub fn resolved_by_threshold(
           stage: None,
           proxied: False,
           primary_target: OnCaster,
+          default_attack: False,
           logs: [],
         ),
       )
@@ -906,6 +909,7 @@ pub fn resolved_by_threshold(
           },
           proxied: False,
           primary_target: OnCaster,
+          default_attack: False,
           logs: [],
         )
       })

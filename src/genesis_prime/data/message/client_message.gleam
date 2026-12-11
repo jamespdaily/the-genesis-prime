@@ -171,8 +171,8 @@ pub type ClientMessage {
   CastObjectiveAbility(message: CastObjectiveAbility)
   ClientActivateUnit(message: ClientActivateUnit)
   ClientSetTarget(message: ClientSetTarget)
-  ClientDefaultAttack(message: ClientDefaultAttack)
   AbilityHold(message: AbilityHold)
+  ClientDefaultAttack(message: ClientDefaultAttack)
   ItemMove(message: ItemMove)
   ItemSplit(message: ItemSplit)
   ItemDelete(message: ItemDelete)
@@ -310,6 +310,7 @@ pub fn decode(
       decoded(body, message_id, client_activate_unit.decode, ClientActivateUnit)
     0x0185 ->
       decoded(body, message_id, client_set_target.decode, ClientSetTarget)
+    0x04DB -> decoded(body, message_id, ability_hold.decode, AbilityHold)
     0x00E3 ->
       decoded(
         body,
@@ -317,7 +318,6 @@ pub fn decode(
         client_default_attack.decode,
         ClientDefaultAttack,
       )
-    0x04DB -> decoded(body, message_id, ability_hold.decode, AbilityHold)
     0x0182 -> decoded(body, message_id, item_move.decode, ItemMove)
     0x017D -> decoded(body, message_id, item_split.decode, ItemSplit)
     0x0149 -> decoded(body, message_id, item_delete.decode, ItemDelete)
@@ -473,8 +473,8 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     CastObjectiveAbility(message:) -> cast_objective_ability.encode(message)
     ClientActivateUnit(message:) -> client_activate_unit.encode(message)
     ClientSetTarget(message:) -> client_set_target.encode(message)
-    ClientDefaultAttack(message:) -> client_default_attack.encode(message)
     AbilityHold(message:) -> ability_hold.encode(message)
+    ClientDefaultAttack(message:) -> client_default_attack.encode(message)
     ItemMove(message:) -> item_move.encode(message)
     ItemSplit(message:) -> item_split.encode(message)
     ItemDelete(message:) -> item_delete.encode(message)
@@ -570,8 +570,8 @@ pub fn message_id(message: ClientMessage) -> Int {
     CastObjectiveAbility(..) -> cast_objective_ability.message_id
     ClientActivateUnit(..) -> client_activate_unit.message_id
     ClientSetTarget(..) -> client_set_target.message_id
-    ClientDefaultAttack(..) -> client_default_attack.message_id
     AbilityHold(..) -> ability_hold.message_id
+    ClientDefaultAttack(..) -> client_default_attack.message_id
     ItemMove(..) -> item_move.message_id
     ItemSplit(..) -> item_split.message_id
     ItemDelete(..) -> item_delete.message_id
@@ -663,8 +663,8 @@ pub fn name(message: ClientMessage) -> String {
     CastObjectiveAbility(..) -> "cast_objective_ability"
     ClientActivateUnit(..) -> "client_activate_unit"
     ClientSetTarget(..) -> "client_set_target"
-    ClientDefaultAttack(..) -> "client_default_attack"
     AbilityHold(..) -> "ability_hold"
+    ClientDefaultAttack(..) -> "client_default_attack"
     ItemMove(..) -> "item_move"
     ItemSplit(..) -> "item_split"
     ItemDelete(..) -> "item_delete"

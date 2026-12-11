@@ -524,6 +524,7 @@ pub const unit_fact_features = [
   #("unit/cast/cast", [
     0x009A,
     0x04DB,
+    0x00E3,
     0x0801,
     0x0805,
     0x0097,

@@ -874,7 +874,9 @@ pub type TickingOn {
 /// press opens), which stage of the ability's open threshold it casts (none for the
 /// ability's own spell), whether the spell is a Proxy of a press that has no threshold
 /// time (cast as the press itself, so its own threshold opens), the unit the press names
-/// as the cast's primary target, and the debug lines the resolve gave.
+/// as the cast's primary target, whether it is the client's auto-attack press (0xE3, which
+/// starts no hold: it casts once, and its cast id is the server's), and the debug lines the
+/// resolve gave.
 pub type Resolution {
   Resolution(
     spell: Spell,
@@ -883,6 +885,7 @@ pub type Resolution {
     stage: Option(Int),
     proxied: Bool,
     primary_target: PressTarget,
+    default_attack: Bool,
     logs: List(Effect),
   )
 }

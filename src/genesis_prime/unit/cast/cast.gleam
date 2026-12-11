@@ -114,6 +114,7 @@ import genesis_prime/unit/cast/state.{
 } as cast_state
 import genesis_prime/unit/cast/tick as cast_tick
 import genesis_prime/unit/intent/unit as intent_unit
+import genesis_prime/unit/spell/class_attack
 import genesis_prime/unit/spell/item_use
 import genesis_prime/unit/spell/proc
 import genesis_prime/unit/spell/shortcut_spell
@@ -145,7 +146,8 @@ pub fn take(
       pressed(cast:, press:, caster:, plans:, target_of:, now:)
     intent_unit.KeyHeld(hold:) ->
       key_held(cast:, change: hold, caster:, plans:, target_of:, now:)
-    intent_unit.DefaultAttack(attack: _) -> Ok(#(cast, []))
+    intent_unit.DefaultAttack(attack: _) ->
+      Ok(default_attack(cast:, caster:, target_of:, now_ms:))
     intent_unit.Cancelled(cancel:) ->
       cancelled(cast:, cancel:, caster:, now:)
       |> result.map(fn(taken) { released(taken:, caster:, now_ms:) })
@@ -2830,6 +2832,87 @@ fn pressed(
   }
 }
 
+/// The client's click on the auto attack (0xE3, `opcode.0xe3`): one cast of the class's
+/// attack at the target the client last set, which the client's chooser (`0x140397740`)
+/// names and its press judges as a press at that unit (`0x1403ae8c0`). The client sends no
+/// release and no repeat, so the bit is not read, and no cast id, so the press is made as a
+/// held key's is: the server mints the cast id, no 0x7fd is written and a refusal carries the
+/// client cast id 0. It starts no hold. A class the tables hold no attacks of, or an attack
+/// the server cannot plan, is refused as an unknown spell.
+fn default_attack(
+  cast cast: State,
+  caster caster: Caster,
+  target_of target_of: fn(Int) -> activate.Target,
+  now_ms now_ms: Int,
+) -> #(State, List(Effect)) {
+  let unknown = fn(spell4_id) {
+    cast_frame.refused_unknown(client_cast_id: 0, spell4_id:)
+  }
+  case
+    option.map(caster.attacks, class_attack.chosen(
+      attacks: _,
+      weapon: caster.weapon,
+    ))
+  {
+    None -> #(cast, [unknown(0)])
+    Some(class_attack.Attack(spell4_id:, plan: Error(why))) -> {
+      let #(cast, logs) =
+        cast_state.logged_once(
+          cast:,
+          key: UnbuiltSpell(spell4_id.value),
+          log: fn() {
+            Log(
+              level: LogWarning,
+              text: "the auto-attack spell with Spell4 "
+                <> int.to_string(spell4_id.value)
+                <> " is not built: "
+                <> spell_plan.describe(error: why),
+            )
+          },
+        )
+      #(cast, list.append(logs, [unknown(spell4_id.value)]))
+    }
+    Some(class_attack.Attack(plan: Ok(spell), ..)) ->
+      case
+        cast_press.at_a_unit(
+          spell:,
+          named: option.unwrap(caster.held_target, 0),
+          caster_unit_id: caster.unit_id,
+          target_of:,
+        ),
+        cast_press.resolved(
+          cast:,
+          caster:,
+          bag_spell: spell.spell4_id,
+          ability: spell,
+        )
+      {
+        Error(PressRefused(result:)), _
+        | Error(PressNotBuilt(result:, ..)), _
+        -> #(cast, [
+          cast_frame.refused(
+            client_cast_id: 0,
+            spell4_id: spell.spell4_id.value,
+            result:,
+          ),
+        ])
+        Ok(_), Error(Nil) -> #(cast, [unknown(spell.spell4_id.value)])
+        Ok(target), Ok(resolution) ->
+          press_of(
+            cast:,
+            caster:,
+            now_ms:,
+            client_cast_id: None,
+            resolution: Resolution(
+              ..resolution,
+              primary_target: target,
+              default_attack: True,
+            ),
+          )
+      }
+  }
+}
+
 /// The key of an ability goes down (held 1) or up (held 0). The client's reader
 /// refuses a body longer or shorter than the message (`opcode.0x4db`), which ends
 /// the connection, and a bag index with no ability is answered as a 0x9a's is,
@@ -3043,9 +3126,10 @@ fn repeat_after(
 }
 
 /// What a press of a spell comes to: the client's refusal, a held press or a
-/// cast that starts. A press with no client cast id is a held key's (0x4DB): the
-/// server mints the cast id, no 0x7fd is written, a refusal carries the client
-/// cast id 0, and a cooldown or a current cast is waited for by the hold itself.
+/// cast that starts. A press with no client cast id is a held key's (0x4DB) or the
+/// auto attack's (0xE3): the server mints the cast id, no 0x7fd is written, a refusal
+/// carries the client cast id 0, and a cooldown or a current cast is waited for by the
+/// hold itself, or for the auto attack by one queued press (`Resolution.default_attack`).
 fn press_of(
   cast cast: State,
   caster caster: Caster,
@@ -3129,9 +3213,9 @@ fn press_resolved(
   case judged {
     Accept(paid:) -> {
       let payments = paid.payments
-      let cast = case client_cast_id {
-        Some(_) -> cast
-        None ->
+      let cast = case client_cast_id, resolution.default_attack {
+        Some(_), _ | None, True -> cast
+        None, False ->
           cast_press.hold_started(
             cast:,
             ability: resolution.ability,
@@ -3201,8 +3285,9 @@ fn press_resolved(
     ])
     Hold(wait_ms:) ->
       case client_cast_id, is_release {
-        None, False -> repeat_after(cast:, wait_ms:)
-        Some(_), _ | None, True -> {
+        None, False if !resolution.default_attack ->
+          repeat_after(cast:, wait_ms:)
+        _, _ -> {
           let #(cast, _, start) =
             cast_state.armed(cast:, due: StartHeld, after_ms: wait_ms)
           #(
@@ -3216,8 +3301,8 @@ fn press_resolved(
       }
     HoldForCast ->
       case client_cast_id, is_release {
-        None, False -> #(cast, [])
-        Some(_), _ | None, True -> #(
+        None, False if !resolution.default_attack -> #(cast, [])
+        _, _ -> #(
           State(
             ..cast,
             held: Some(Held(client_cast_id:, resolution:, until: CastClears)),

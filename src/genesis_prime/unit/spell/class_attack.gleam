@@ -8,15 +8,17 @@
 ////   playable class with no Class row fails the load, and a spell whose tree cannot be
 ////   planned is kept with the plan's error, so its press is refused.
 
+import genesis_prime/data/gap
 import genesis_prime/data/table/class
 import genesis_prime/data/table/id.{type Item2Id, type Spell4Id, ClassId}
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/spell4
 import genesis_prime/shared/spell/class_resource
 import genesis_prime/shared/spell/spell_plan.{type Spell}
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
-import gleam/option.{type Option}
+import gleam/option.{type Option, None, Some}
 import gleam/result
 
 /// A class's two attacks.
@@ -37,7 +39,40 @@ const key: table_store.DerivedKey(Dict(Int, Attacks)) =
 /// The load's check that each playable class has a Class row and that its two attack
 /// spells have Spell4 rows.
 pub fn requirements() -> List(table_store.Requirement) {
-  []
+  [
+    attack_requirement(
+      column: "spell4IdAttackPrimary00",
+      of: class.spell4_id_attack_primary00,
+    ),
+    attack_requirement(
+      column: "spell4IdAttackUnarmed00",
+      of: class.spell4_id_attack_unarmed00,
+    ),
+  ]
+}
+
+/// The Spell4 rows a column of the playable classes' Class rows names and the Spell4
+/// table lacks; a class with no Class row is left to the Class requirement of
+/// genesis_prime/character/character_state.
+fn attack_requirement(
+  column column: String,
+  of attack_of: fn(class.Class) -> Spell4Id,
+) -> table_store.Requirement {
+  table_store.Requirement(
+    from_table: "Class",
+    column:,
+    to_table: "Spell4",
+    missing: fn(tables) {
+      class_resource.playable_class_ids()
+      |> list.filter_map(fn(class_id) {
+        class.get(tables:, id: ClassId(class_id)) |> result.map(attack_of)
+      })
+      |> list.filter(fn(spell4_id) {
+        result.is_error(spell4.get(tables:, id: spell4_id))
+      })
+      |> list.map(fn(spell4_id) { spell4_id.value })
+    },
+  )
 }
 
 /// The attacks of each playable class as a value the tables' load builds once.
@@ -88,7 +123,26 @@ pub fn chosen(
   attacks attacks: Attacks,
   weapon weapon: Option(Item2Id),
 ) -> Attack {
-  weapon
-  |> option.map(fn(_) { attacks.unarmed })
-  |> option.unwrap(attacks.unarmed)
+  case weapon {
+    Some(_) -> attacks.primary
+    None -> attacks.unarmed
+  }
+}
+
+/// What the auto-attack press does not mirror of the client's.
+pub fn gaps() -> List(gap.Entry) {
+  [
+    gap.Entry(
+      area: "Default attack",
+      missing: "the unarmed choice under the three player states the client's chooser (0x140397740) also reads, the words +0x308, +0x318 and +0x458, which the client's code does not name; the server chooses the unarmed attack by whether slot 16 holds an item alone",
+    ),
+    gap.Entry(
+      area: "Default attack",
+      missing: "a press at a tradeskill node: the client casts the tool's UseItem and sends no 0xE3, so the server has no node case",
+    ),
+    gap.Entry(
+      area: "Default attack",
+      missing: "the Warrior's and the Stalker's armed attacks: the Warrior's spell tree holds a vital modifier of a vital the server does not read, and the Stalker's holds a Proxy effect that names a spell the client's table has no row for, so the server does not plan either and refuses their armed press",
+    ),
+  ]
 }
