@@ -21,6 +21,7 @@ import genesis_prime/data/table/id.{Creature2Id}
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/shared/creature/creature_combat.{Hostile}
+import genesis_prime/shared/unit/unit_id_range
 import genesis_prime/shared/unit/unit_news.{type News, PeerNews}
 import genesis_prime/unit/input as unit_input
 import genesis_prime/unit/intent/unit as intent_unit
@@ -163,6 +164,31 @@ pub fn a_target_not_in_the_picture_holds_none_test() -> Nil {
     )
     == #(None, [])
     as "it replaces the target held before it, which the client has left"
+  Nil
+}
+
+/// SetPlayerTarget 0x14055b0e0 has no check against the player's own unit, and FindUnit
+/// 0x1403d90d0 finds it, so the client holds a click on its own portrait or the target-self
+/// key. The picture never holds the player's own unit.
+pub fn a_target_on_the_players_own_unit_is_held_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let alive = seeing(held: None)
+  assert after_choosing(unit: alive, unit_id: alive.unit_id)
+    == #(Some(alive.unit_id), [])
+    as "the player's own unit is held, though the picture does not show it"
+  let dead =
+    unit_state.State(
+      ..seeing(held: None),
+      life: unit_take_support.life_entering(saved: Some(0)),
+    )
+  assert after_choosing(unit: dead, unit_id: dead.unit_id)
+    == #(Some(dead.unit_id), [])
+    as "the body of a dead player is its own unit still"
+  let ghost = unit_id_range.ghost_unit_id(unit_id: dead.unit_id)
+  assert after_choosing(unit: dead, unit_id: ghost) == #(Some(ghost), [])
+    as "the ghost, a unit of the dead player's client, is held"
+  assert after_choosing(unit: alive, unit_id: ghost) == #(None, [])
+    as "the ghost does not exist while the player is alive: the client sends the id and holds none"
   Nil
 }
 
