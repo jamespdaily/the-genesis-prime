@@ -162,6 +162,10 @@ fn taken(message message: ClientMessage) -> Taken {
       ByUnit(unit.Moving(unit.ZoneChanged(change:)))
     client_message.WorldEntryOptions(message: options) ->
       ByUnit(unit.Moving(unit.WorldEntryOptionsSent(options:)))
+    client_message.CombatLogFlag(message: flag) ->
+      ByUnit(unit.Moving(unit.CombatLogFlagSent(flag:)))
+    client_message.CombatLogKinds(message: kinds) ->
+      ByUnit(unit.Moving(unit.CombatLogKindsSent(kinds:)))
     client_message.MoveSpeedSetting(message: setting) ->
       ByUnit(unit.Moving(unit.SpeedChosen(setting:)))
     client_message.TerrainLoaded(message: loaded) ->

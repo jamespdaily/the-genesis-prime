@@ -211,8 +211,8 @@ import genesis_prime/unit/cast/state.{
   Immune, Log, Look, ModifierEnd, ModifierStart, NodesEnd, OtherPlayerCastWent,
   OtherPlayerChangeEnds, OtherPlayerChangeStarts, Pay, PlayerChangeEnd, ProcDue,
   ProcHold, QuestAdvanceDue, QuestAdvanced, Recalled, RepeatHeld, RestrictionEnd,
-  Send, ShortcutCast, StartChild, StartHeld, StartTimer, State, StateEnd,
-  StealthChanged, Strike, TargetChangeEnds, TargetChangeStarts,
+  Send, SendLogged, ShortcutCast, StartChild, StartHeld, StartTimer, State,
+  StateEnd, StealthChanged, Strike, TargetChangeEnds, TargetChangeStarts,
   TargetModifierStart, Tick, TickStrike, WindowEnd,
 } as cast_state
 import genesis_prime/unit/cast/tick as cast_tick
@@ -271,6 +271,7 @@ pub fn heals_landed(
       CasterChangeStarts(change: HeldChange(..), ..)
       | CasterChangeStarts(change: Look(..), ..) -> []
       Send(..)
+      | SendLogged(..)
       | Broadcast(..)
       | StartTimer(..)
       | CancelTimer(..)
@@ -317,6 +318,7 @@ pub fn resources_spent(
           holder: None,
         ))
       Send(..)
+      | SendLogged(..)
       | Broadcast(..)
       | StartTimer(..)
       | CancelTimer(..)

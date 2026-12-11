@@ -37,6 +37,8 @@ import genesis_prime/data/message/client_side_interaction_result.{
 }
 import genesis_prime/data/message/client_wrapper.{type ClientWrapper}
 import genesis_prime/data/message/close_notice.{type CloseNotice}
+import genesis_prime/data/message/combat_log_flag.{type CombatLogFlag}
+import genesis_prime/data/message/combat_log_kinds.{type CombatLogKinds}
 import genesis_prime/data/message/create_character.{type CreateCharacter}
 import genesis_prime/data/message/create_character_carrier.{
   type CreateCharacterCarrier,
@@ -133,6 +135,8 @@ pub type ClientMessage {
   DeleteCharacter(message: DeleteCharacter)
   RenameCharacter(message: RenameCharacter)
   ChooseRealm(message: ChooseRealm)
+  CombatLogFlag(message: CombatLogFlag)
+  CombatLogKinds(message: CombatLogKinds)
   QuestAccept(message: QuestAccept)
   QuestTurnIn(message: QuestTurnIn)
   QuestRetry(message: QuestRetry)
@@ -249,6 +253,8 @@ pub fn decode(
     0x0786 ->
       decoded(body, message_id, rename_character.decode, RenameCharacter)
     0x07DF -> decoded(body, message_id, choose_realm.decode, ChooseRealm)
+    0x0248 -> decoded(body, message_id, combat_log_flag.decode, CombatLogFlag)
+    0x0249 -> decoded(body, message_id, combat_log_kinds.decode, CombatLogKinds)
     0x035B -> decoded(body, message_id, quest_accept.decode, QuestAccept)
     0x035D -> decoded(body, message_id, quest_turn_in.decode, QuestTurnIn)
     0x0365 -> decoded(body, message_id, quest_retry.decode, QuestRetry)
@@ -420,6 +426,8 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     DeleteCharacter(message:) -> delete_character.encode(message)
     RenameCharacter(message:) -> rename_character.encode(message)
     ChooseRealm(message:) -> choose_realm.encode(message)
+    CombatLogFlag(message:) -> combat_log_flag.encode(message)
+    CombatLogKinds(message:) -> combat_log_kinds.encode(message)
     QuestAccept(message:) -> quest_accept.encode(message)
     QuestTurnIn(message:) -> quest_turn_in.encode(message)
     QuestRetry(message:) -> quest_retry.encode(message)
@@ -513,6 +521,8 @@ pub fn message_id(message: ClientMessage) -> Int {
     DeleteCharacter(..) -> delete_character.message_id
     RenameCharacter(..) -> rename_character.message_id
     ChooseRealm(..) -> choose_realm.message_id
+    CombatLogFlag(..) -> combat_log_flag.message_id
+    CombatLogKinds(..) -> combat_log_kinds.message_id
     QuestAccept(..) -> quest_accept.message_id
     QuestTurnIn(..) -> quest_turn_in.message_id
     QuestRetry(..) -> quest_retry.message_id
@@ -602,6 +612,8 @@ pub fn name(message: ClientMessage) -> String {
     DeleteCharacter(..) -> "delete_character"
     RenameCharacter(..) -> "rename_character"
     ChooseRealm(..) -> "choose_realm"
+    CombatLogFlag(..) -> "combat_log_flag"
+    CombatLogKinds(..) -> "combat_log_kinds"
     QuestAccept(..) -> "quest_accept"
     QuestTurnIn(..) -> "quest_turn_in"
     QuestRetry(..) -> "quest_retry"

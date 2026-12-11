@@ -102,6 +102,7 @@ import genesis_prime/unit/cast/press as cast_press
 import genesis_prime/unit/cast/proc as cast_proc
 import genesis_prime/unit/cast/state as cast_state
 import genesis_prime/unit/cast/tick as cast_tick
+import genesis_prime/unit/combat_log_options
 import genesis_prime/unit/exchange
 import genesis_prime/unit/intent/unit as intent_unit
 import genesis_prime/unit/life/heal_split
@@ -1521,6 +1522,16 @@ fn effect_carried(
   let tables = unit_settings.tables
   case effect {
     cast_state.Send(frame:) -> #(entered, [out.Write(frame:)])
+    cast_state.SendLogged(frame:, kind:, unit_id:) -> #(
+      entered,
+      combat_log_options.written(
+        options: entered.combat_log,
+        kind:,
+        unit_id:,
+        own_unit_id: entered.unit_id,
+        frame:,
+      ),
+    )
     cast_state.Broadcast(news:) -> #(entered, [broadcast(entered:, news:)])
     cast_state.StartTimer(timer:, after_ms:) -> #(entered, [
       out.StartTimer(timer:, after_ms:),

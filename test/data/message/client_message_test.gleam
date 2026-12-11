@@ -31,6 +31,8 @@ import genesis_prime/data/message/client_side_interaction_result.{
 }
 import genesis_prime/data/message/client_wrapper.{ClientWrapper}
 import genesis_prime/data/message/close_notice.{CloseNotice}
+import genesis_prime/data/message/combat_log_flag.{CombatLogFlag}
+import genesis_prime/data/message/combat_log_kinds.{CombatLogKinds}
 import genesis_prime/data/message/create_character.{CreateCharacter}
 import genesis_prime/data/message/create_character_carrier.{
   CreateCharacterCarrier,
@@ -391,6 +393,18 @@ pub fn client_samples() -> List(#(Int, client_message.ClientMessage)) {
         input_flags: 1,
         combat_log_hides_other_players: 0,
         combat_log_hidden_kinds: 3,
+      )),
+    ),
+    #(
+      0x0248,
+      client_message.CombatLogFlag(message: CombatLogFlag(
+        hides_other_players: 1,
+      )),
+    ),
+    #(
+      0x0249,
+      client_message.CombatLogKinds(message: CombatLogKinds(
+        hidden_kinds: 0x2001,
       )),
     ),
     #(

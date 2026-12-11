@@ -52,6 +52,8 @@ import genesis_prime/data/message/client_activate_unit
 import genesis_prime/data/message/client_control_echoed
 import genesis_prime/data/message/client_option
 import genesis_prime/data/message/client_side_interaction_result
+import genesis_prime/data/message/combat_log_flag
+import genesis_prime/data/message/combat_log_kinds
 import genesis_prime/data/message/create_character_carrier
 import genesis_prime/data/message/credd_exchange_request
 import genesis_prime/data/message/dash
@@ -351,6 +353,22 @@ const table = [
   ),
   Row(
     world_entry_options.message_id,
+    InsideWorldMessage,
+    Movement,
+    Unit,
+    [],
+    [AtWorld],
+  ),
+  Row(
+    combat_log_flag.message_id,
+    InsideWorldMessage,
+    Movement,
+    Unit,
+    [],
+    [AtWorld],
+  ),
+  Row(
+    combat_log_kinds.message_id,
     InsideWorldMessage,
     Movement,
     Unit,

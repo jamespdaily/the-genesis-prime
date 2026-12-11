@@ -30,6 +30,8 @@ import genesis_prime/data/message/client_control_echoed.{ClientControlEchoed}
 import genesis_prime/data/message/client_side_interaction_result.{
   ClientSideInteractionResult,
 }
+import genesis_prime/data/message/combat_log_flag.{CombatLogFlag}
+import genesis_prime/data/message/combat_log_kinds.{CombatLogKinds}
 import genesis_prime/data/message/dash.{Dash}
 import genesis_prime/data/message/dash_press.{DashPress}
 import genesis_prime/data/message/fell_below_floor.{FellBelowFloor}
@@ -102,6 +104,8 @@ fn rows() -> List(Row) {
       combat_log_hides_other_players: 0,
       combat_log_hidden_kinds: 0,
     )
+  let flag = CombatLogFlag(hides_other_players: 1)
+  let kinds = CombatLogKinds(hidden_kinds: 0x2001)
   let speed = MoveSpeedSetting(move_speed: 1)
   let terrain = TerrainLoaded(world_zone_id: 5)
   let impact = ImpactSeverity(impact_severity: 2)
@@ -174,6 +178,18 @@ fn rows() -> List(Row) {
       encoded: world_entry_options.encode(options),
       expected: unit.Moving(unit.WorldEntryOptionsSent(options)),
       why: "0x00D5 is the client's world-entry options",
+    ),
+    row(
+      message_id: 0x0248,
+      encoded: combat_log_flag.encode(flag),
+      expected: unit.Moving(unit.CombatLogFlagSent(flag)),
+      why: "0x0248 is the client's combat log flag",
+    ),
+    row(
+      message_id: 0x0249,
+      encoded: combat_log_kinds.encode(kinds),
+      expected: unit.Moving(unit.CombatLogKindsSent(kinds)),
+      why: "0x0249 is the client's combat log kind word",
     ),
     row(
       message_id: 0x063B,

@@ -455,6 +455,26 @@ fields = [
 ]
 
 [[message]]
+id = 0x0248
+name = "combat_log_flag"
+direction = "client_to_server"
+evidence = "opcode.0xd5.combat_log_options"
+summary = "the client's combat log flag word (game 0x7ba4) after the player changed cmbtlog.disableOtherPlayers; the client sets or clears bit 0 only, so the word is 0 or 1, and the writer 0x14007d010 has no reader"
+fields = [
+  { name = "hides_other_players", kind = "unsigned_below", bits = 32, limit = 2, evidence = "0x14007d010", named_by = "opcode.0xd5.combat_log_options" },
+]
+
+[[message]]
+id = 0x0249
+name = "combat_log_kinds"
+direction = "client_to_server"
+evidence = "opcode.0xd5.combat_log_options"
+summary = "the client's combat log kind word (game 0x7ba8) after the player changed one of the 13 other combat log options; each of its 14 bits hides the entries of the kinds the filter 0x1403c2ee0 maps to it, and the writer 0x14007d010 has no reader"
+fields = [
+  { name = "hidden_kinds", kind = "unsigned_below", bits = 32, limit = 0x4000, evidence = "0x14007d010", named_by = "opcode.0xd5.combat_log_options" },
+]
+
+[[message]]
 id = 0x0262
 name = "unit_create_player"
 direction = "server_to_client"

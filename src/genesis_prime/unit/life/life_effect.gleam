@@ -8,6 +8,7 @@
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/step/step.{type Now}
 import genesis_prime/shared/combat/hit_radius
+import genesis_prime/unit/combat_log_options
 import genesis_prime/unit/life/player_life
 import genesis_prime/unit/movement/movement
 import genesis_prime/unit/movement/movement_step
@@ -29,6 +30,15 @@ pub fn life_effects(
 ) -> List(Out) {
   list.flat_map(effects, fn(effect) {
     case effect {
+      // The client's combat log options can hide the death entry (kind 22).
+      player_life.ToClient(written: player_life.OwnDeathLogged as written) ->
+        combat_log_options.written(
+          options: entered.combat_log,
+          kind: combat_log_options.death,
+          unit_id: entered.unit_id,
+          own_unit_id: entered.unit_id,
+          frame: connection_frames.own_unit_frame(entered:, now:, written:),
+        )
       player_life.ToClient(written:) -> [
         out.Write(connection_frames.own_unit_frame(entered:, now:, written:)),
       ]
