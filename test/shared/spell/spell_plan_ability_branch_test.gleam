@@ -275,7 +275,7 @@ pub fn every_branch_resolves_to_the_tier_1_row_of_its_base_and_never_to_the_same
 
 pub fn the_proxy_rows_read_as_a_spell4_id_that_name_a_base_too_are_counted_test() -> Nil {
   use <- owned_test.run(300_000)
-  use <- unitest.tag("client_rows")
+  use <- unitest.tags(["client_rows", "gaps"])
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let rows =
