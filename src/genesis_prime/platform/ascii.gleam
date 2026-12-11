@@ -1,33 +1,45 @@
 //// The ASCII character tests of the server's text: a digit, a letter, a letter or digit and
-//// a hexadecimal digit, each on one grapheme.
+//// a hexadecimal digit, each on one grapheme. A text that is empty or longer than one grapheme
+//// is none of them, and so is a letter or digit of another script: the names, links and
+//// numbers the server reads are written in ASCII, and the client's own text holds no letter
+//// of another script beside them.
+
+import gleam/list
+import gleam/string
 
 /// Whether the grapheme is one of `0` to `9`.
 pub fn is_digit(grapheme: String) -> Bool {
-  let _ = grapheme
-  panic as "is_digit is not written yet"
+  in_ranges(grapheme, [#(0x30, 0x39)])
 }
 
 /// Whether the grapheme is one of `a` to `z` or `A` to `Z`.
 pub fn is_letter(grapheme: String) -> Bool {
-  let _ = grapheme
-  panic as "is_letter is not written yet"
+  in_ranges(grapheme, [#(0x41, 0x5A), #(0x61, 0x7A)])
 }
 
 /// Whether the grapheme is an ASCII letter or digit.
 pub fn is_alphanumeric(grapheme: String) -> Bool {
-  let _ = grapheme
-  panic as "is_alphanumeric is not written yet"
+  in_ranges(grapheme, [#(0x30, 0x39), #(0x41, 0x5A), #(0x61, 0x7A)])
 }
 
 /// Whether the grapheme is a digit or one of `a` to `f` or `A` to `F`.
 pub fn is_hex_digit(grapheme: String) -> Bool {
-  let _ = grapheme
-  panic as "is_hex_digit is not written yet"
+  in_ranges(grapheme, [#(0x30, 0x39), #(0x41, 0x46), #(0x61, 0x66)])
 }
 
 /// Whether the grapheme is a digit or one of `a` to `f`, the hex digits of a lower-case
 /// text such as a digest.
 pub fn is_lowercase_hex_digit(grapheme: String) -> Bool {
-  let _ = grapheme
-  panic as "is_lowercase_hex_digit is not written yet"
+  in_ranges(grapheme, [#(0x30, 0x39), #(0x61, 0x66)])
+}
+
+/// Whether the text is one code point and it lies within one of the ranges, ends included.
+fn in_ranges(text: String, ranges: List(#(Int, Int))) -> Bool {
+  case string.to_utf_codepoints(text) {
+    [codepoint] -> {
+      let point = string.utf_codepoint_to_int(codepoint)
+      list.any(ranges, fn(range) { range.0 <= point && point <= range.1 })
+    }
+    _ -> False
+  }
 }
