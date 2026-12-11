@@ -110,9 +110,10 @@ EQUIP_CLEARED_TABLES = ("character_item", "character_tradeskill", "character_ach
 
 def update_statement(character, equip=False):
     """The SQL that makes the account's first listed character this one: the account is the psql variable
-    account (the play account's login name). For an equip sitting it also sets gender and path to 0 and
+    account (the play account's login name). For an equip sitting it also sets gender and path to 0 (with
+    the unlocked mask of path 0, which the table's check requires) and
     the place to the origin of the training world, which the named place's character must still exist for."""
-    defined = "gender = 0, path = 0,\n    " if equip else ""
+    defined = "gender = 0, path = 0, unlocked_paths = 1,\n    " if equip else ""
     if equip:
         placed = f"""world_id = {TRAINING_WORLD}, world_zone_id = 0,
     position_x = 0, position_y = 0, position_z = 0,

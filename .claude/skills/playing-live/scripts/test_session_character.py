@@ -135,6 +135,12 @@ class CharacterOptionTest(unittest.TestCase):
         for wanted in (f"race_id = {race}", f"gender = {gender}", f"path = {path}", "class_id = 3",
                        "faction_id = 167", "level = 50"):
             self.assertIn(wanted, statement)
+        # The character table's own check (migration 0077) holds that the unlocked mask has the active
+        # path's bit, so a statement that sets the path sets the mask with it (a live sitting met the
+        # refusal when only the path was set).
+        migration = (REPOSITORY / "priv" / "migrations" / "0077_character_unlocked_paths.sql").read_text(encoding="utf-8")
+        self.assertIn("check ((unlocked_paths & (1 << path::int)) <> 0)", migration)
+        self.assertIn(f"unlocked_paths = {1 << int(path)}", statement)
         # Its place: the origin of the training world's zone 0, not the named character's, as the tool
         # places its character.
         place = start_place_source()
