@@ -3158,21 +3158,32 @@ fn settled_or_written(
 // ---- the held items: moves, buys, sales, a currency set, the items that run out ----
 
 /// The player the equip checks and the quest checks read, from the shared builder
-/// (`wearer.of`), which the session's equip comparison builds its character with as well.
+/// (`wearer.of`), which the session's equip comparison and the bots' reward prediction build their wearer with as well.
 fn wearer_of(
   state state: State,
   rules rules: Rules,
   place place: start_place.Place,
 ) -> equip_requirement.Wearer {
+  let loaded = state.loaded
   wearer.of(
-    loaded: state.loaded,
-    items: state.items,
-    house_item: state.house_item,
-    tradeskills: state.tradeskills,
-    achievements: state.achievements,
-    loadout: rules.loadout,
     tables: rules.tables,
-    place:,
+    faction_id: loaded.faction_id,
+    level: loaded.level,
+    race_id: loaded.race_id,
+    class_id: loaded.class_id,
+    path: loaded.path,
+    gender: loaded.gender,
+    world_id: start_place.world_id(place),
+    zone: start_place.world_zone_id(place),
+    checker: wearer.checker_of(
+      tables: rules.tables,
+      level: loaded.level,
+      items: state.items,
+      house_item: state.house_item,
+      tradeskills: state.tradeskills,
+      achievements: state.achievements,
+      loadout: rules.loadout,
+    ),
   )
 }
 

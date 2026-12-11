@@ -18,10 +18,6 @@ const builders = [
     "the type's own module",
   ),
   #("src/genesis_prime/character/item/wearer.gleam", "the shared builder"),
-  #(
-    "dev/bots/quest_plan.gleam",
-    "gap: a bot has no character row, items, loadout or place for `wearer.of`, so it builds its own wearer with an empty checker (no items, no achievements) to predict the reward choices the server offers",
-  ),
 ]
 
 pub fn one_builder_makes_every_wearer_test() -> Nil {

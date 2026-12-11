@@ -57,7 +57,7 @@
 import bots/aside_kind
 import bots/bot_frames
 import bots/refusal_kind
-import genesis_prime/character/item/equip_requirement.{Wearer}
+import genesis_prime/character/item/equip_requirement.{type Wearer, Wearer}
 import genesis_prime/character/quest/collect_source
 import genesis_prime/character/quest/objective
 import genesis_prime/character/quest/place_objective
@@ -72,7 +72,7 @@ import genesis_prime/data/message/quest_objective_progress
 import genesis_prime/data/message/quest_state
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{
-  Creature2Id, Quest2Id, QuestObjectiveId, Spell4Id,
+  type ClassId, type RaceId, Creature2Id, Quest2Id, QuestObjectiveId, Spell4Id,
 }
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/quest2
@@ -85,6 +85,7 @@ import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store
 import genesis_prime/shared/creature/creature_kind
 import genesis_prime/shared/creature/creature_quest
+import genesis_prime/shared/item/loadout.{type Loadout}
 import genesis_prime/shared/player/departures
 import genesis_prime/shared/quest/objective_link
 import genesis_prime/shared/quest/prerequisite
@@ -144,6 +145,15 @@ pub type Family {
   Family(
     zones: List(Int),
     spawned: Set(Int),
+    race_id: RaceId,
+    class_id: ClassId,
+    path: Int,
+    gender: Int,
+    /// The landing world and zone.
+    world_id: Int,
+    zone: Int,
+    /// The loadout of the class and faction, whose bag the wearer's checker holds.
+    loadout: Loadout,
     player: prerequisite.Player,
     factions: prerequisite.Factions,
     /// The class's item proficiency mask (`character_state.item_proficiencies`), which decides
@@ -2034,6 +2044,16 @@ fn brought(
     Depart(..) -> after.departed
     Pass(..) | Finished | Stop(..) -> True
   }
+}
+
+/// The wearer of a bot at the level of its log in the family: the one `wearer.of` builds from
+/// the bot's facts, as the connection builds it from the character's.
+pub fn wearer_of(
+  tables tables: table_store.Tables,
+  family family: Family,
+  log log: Log,
+) -> Wearer {
+  todo as "the bot's wearer is not written yet"
 }
 
 /// The reward choices the server offers the bot at its level for the quest's choice rows, by

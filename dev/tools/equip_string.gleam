@@ -120,15 +120,26 @@ pub fn wearer_of(
     )),
   )
   use place <- result.map(place())
+  let loaded = character_of(profile)
   wearer.of(
-    loaded: character_of(profile),
-    items: [],
-    house_item: False,
-    tradeskills: [],
-    achievements: [],
-    loadout: held_loadout,
     tables:,
-    place:,
+    faction_id: loaded.faction_id,
+    level: loaded.level,
+    race_id: loaded.race_id,
+    class_id: loaded.class_id,
+    path: loaded.path,
+    gender: loaded.gender,
+    world_id: start_place.world_id(place),
+    zone: start_place.world_zone_id(place),
+    checker: wearer.checker_of(
+      tables:,
+      level: loaded.level,
+      items: [],
+      house_item: False,
+      tradeskills: [],
+      achievements: [],
+      loadout: held_loadout,
+    ),
   )
 }
 

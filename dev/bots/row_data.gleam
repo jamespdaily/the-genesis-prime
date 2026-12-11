@@ -30,6 +30,7 @@ import genesis_prime/root/content/game_number as content_game_number
 import genesis_prime/root/content/spawn as content_spawn
 import genesis_prime/root/server
 import genesis_prime/shared/creature/spawn.{type WorldSpawns}
+import genesis_prime/shared/item/loadout
 import genesis_prime/shared/player/top_zone
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/spell/spell_area
@@ -180,6 +181,8 @@ pub type Missing {
   NoCreationRow(creation_id: Int)
   /// `start_place.of` has no place for the row's faction, race and start.
   NoStartPlace(creation_id: Int)
+  /// No CharacterCreation row of the Novice start gives the row's class and faction a loadout.
+  NoLoadout(class_id: Int, faction_id: Int)
 }
 
 /// The words for what a row's tables lack.
@@ -190,6 +193,11 @@ pub fn describe_missing(missing missing: Missing) -> String {
     NoStartPlace(creation_id:) ->
       "no start place for the faction, race and start of CharacterCreation row "
       <> int.to_string(creation_id)
+    NoLoadout(class_id:, faction_id:) ->
+      "no loadout for class "
+      <> int.to_string(class_id)
+      <> " and faction "
+      <> int.to_string(faction_id)
   }
 }
 
@@ -212,10 +220,28 @@ pub fn setup(
   let landing_world = start_place.world_id(landing)
   let landing_zone = start_place.world_zone_id(landing)
   let in_the_landing_world = creatures_in(settings:, world_id: landing_world)
+  use held_loadout <- result.try(
+    loadout.of(
+      tables:,
+      class_id: ClassId(row.class_id),
+      faction_id: row.faction_id,
+    )
+    |> result.replace_error(NoLoadout(
+      class_id: row.class_id,
+      faction_id: row.faction_id,
+    )),
+  )
   let family =
     quest_plan.Family(
       zones: top_zone.chain_or_zone(tables:, world_zone_id: landing_zone),
       spawned: in_the_landing_world,
+      race_id: creation_table.race_id(creation),
+      class_id: ClassId(row.class_id),
+      path: 1,
+      gender: creation.sex,
+      world_id: landing_world,
+      zone: landing_zone,
+      loadout: held_loadout,
       player: prerequisite.player_of(
         tables:,
         race_id: creation_table.race_id(creation),

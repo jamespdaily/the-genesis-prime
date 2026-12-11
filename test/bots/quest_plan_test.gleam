@@ -23,7 +23,7 @@ import genesis_prime/character/quest/virtual_pane
 import genesis_prime/data/kind/objective_kind
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{
-  Creature2Id, Quest2Id, QuestObjectiveId, Spell4Id,
+  ClassId, Creature2Id, Quest2Id, QuestObjectiveId, Spell4BaseId, Spell4Id,
 }
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/quest2
@@ -42,6 +42,7 @@ import genesis_prime/shared/quest/quest_row
 import genesis_prime/shared/spell/activate
 import genesis_prime/shared/spell/spell_plan
 import gleam/bool
+import gleam/dict
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
@@ -1725,7 +1726,8 @@ pub fn the_reward_the_bot_chooses_is_one_the_server_offers_the_class_test() -> N
   use <- owned_test.run(60_000)
   // 3480's first choice row is Quest2Reward 1676 (Item2 30459, ItemProficiency 3, mask 4); the
   // Engineer's Class.startingItemProficiencies is 0x42, which has no bit 4, so the server
-  // offers it only the rows its mask allows and refuses a turn-in that names 1676.
+  // offers it only the rows its mask allows and refuses a turn-in that names 1676. The bot's
+  // class is the fact it holds, and the mask is the class's row.
   let tables = fixture_tables.shared()
   let choices = quest_turn_in.choices_of(tables:, quest_id: 3480)
   let assert [first, ..] = choices
@@ -1736,7 +1738,7 @@ pub fn the_reward_the_bot_chooses_is_one_the_server_offers_the_class_test() -> N
   let engineer =
     quest_plan.Sources(
       ..sources,
-      zone_family: Some(quest_plan.Family(..family, item_proficiencies: 0x42)),
+      zone_family: Some(quest_plan.Family(..family, class_id: ClassId(2))),
     )
   let log = quest_plan_support.heard(frames: [])
   let offered = quest_plan.offered_choices(sources: engineer, log:, choices:)
@@ -1746,6 +1748,48 @@ pub fn the_reward_the_bot_chooses_is_one_the_server_offers_the_class_test() -> N
   let medic = quest_plan.offered_choices(sources:, log:, choices:)
   assert list.contains(list.map(medic, fn(reward) { reward.id }), 1676)
     as "the Medic (bit 4) is offered the first row"
+}
+
+pub fn the_bots_wearer_has_the_level_of_its_log_in_the_wearer_and_its_player_test() -> Nil {
+  // deadline: 5 s measured
+  use <- owned_test.run(60_000)
+  // The connection makes the wearer's level and its player's level the character's one level
+  // (`wearer.of`), and a condition on the unit's level (prerequisite type 1) reads the player's.
+  // No client choice row has a prerequisite on its item, so the choices the bot is offered do
+  // not show it: the wearer does.
+  let tables = fixture_tables.shared()
+  let assert Some(family) =
+    quest_plan_support.zone_sources_over(tables:, spawned: set.new()).zone_family
+    as "the sources hold a zone family"
+  let log = quest_plan_support.heard(frames: []) |> quest_plan.with_level(5)
+  let wearer = quest_plan.wearer_of(tables:, family:, log:)
+  assert wearer.level == 5 as "the wearer is at the level of the bot's log"
+  assert wearer.player.level == 5
+    as "the player the prerequisites read is at that level, not at level 1"
+  assert wearer.player.class_id == 4 && wearer.player.race_id == 1
+    as "the wearer holds the bot's class and race"
+  assert wearer.faction_id == family.factions.current
+    as "the wearer holds the bot's faction"
+}
+
+pub fn the_bots_wearer_holds_the_achievements_and_the_bag_the_connections_does_test() -> Nil {
+  // deadline: 5 s measured
+  use <- owned_test.run(60_000)
+  // The connection's checker holds a copy of the achievements (`Some`, however few) and the
+  // class's ability bag, which holds the Recall item (Spell4Base 7575); `None` is a check that
+  // does not read an achievement, a different answer. No client choice row has a prerequisite
+  // on its item, so the choices do not show it: the wearer does.
+  let tables = fixture_tables.shared()
+  let assert Some(family) =
+    quest_plan_support.zone_sources_over(tables:, spawned: set.new()).zone_family
+    as "the sources hold a zone family"
+  let log = quest_plan_support.heard(frames: [])
+  let wearer = quest_plan.wearer_of(tables:, family:, log:)
+  assert wearer.checker.achievements == Some(dict.new())
+    as "the checker holds a copy of the achievements, an empty one"
+  assert list.contains(wearer.checker.book, Spell4BaseId(7575))
+    as "the checker holds the class's ability bag, with the Recall item"
+  assert wearer.checker.items == [] as "the bot holds no item the checks read"
 }
 
 pub fn the_starting_zone_family_is_the_parent_chain_of_the_landing_zone_test() -> Nil {
