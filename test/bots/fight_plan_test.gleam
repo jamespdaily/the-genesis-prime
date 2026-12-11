@@ -215,6 +215,21 @@ pub fn a_loadout_with_no_damaging_ability_or_no_interrupter_is_a_stop_with_the_s
   })
 }
 
+/// The sitting bot's own bag at level 10 and at level 50 holds Spell4Base 28756 in slot 5, which
+/// no class's level-1 ability is (the live run of 2026-12-11); the killer comes from the bases
+/// the plans do hold, as the drop check needs only one press.
+pub fn the_killer_is_chosen_among_the_bases_the_plans_hold_test() -> Nil {
+  use <- owned_test.run(5000)
+  let assert Ok(killer) =
+    fight_plan.killer(
+      bag: [#(0, 19_102), #(5, 28_756)],
+      rows: rows(aggro: 10.0),
+    )
+    as "an unplanned base in the bag is no reason to press nothing"
+  assert #(killer.bag_index, killer.spell4_base_id) == #(0, 19_102)
+    as "the ESPer's Telekinetic Strike in slot 0"
+}
+
 pub fn a_bag_frame_that_names_a_base_the_rows_do_not_hold_is_an_execution_failure_test() -> Nil {
   use <- owned_test.run(5000)
   assert fight_plan.plan(
