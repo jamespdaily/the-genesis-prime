@@ -8,6 +8,7 @@
 //// message.
 
 import genesis_prime/data/message/bit_stream.{type DecodeError, type EncodeError}
+import gleam/result
 
 /// The message's number.
 pub const message_id = 0x0177
@@ -28,6 +29,9 @@ pub fn encode(message: ToggleWeapons) -> Result(BitArray, EncodeError) {
 }
 
 /// The message read from the bytes of a body, or why they are not one.
-pub fn decode(_body: BitArray) -> Result(ToggleWeapons, DecodeError) {
-  Error(bit_stream.EndOfData)
+pub fn decode(body: BitArray) -> Result(ToggleWeapons, DecodeError) {
+  let reader = bit_stream.new_reader(body)
+  use #(sheathe, reader) <- result.try(bit_stream.read_unsigned(reader, 1))
+  use Nil <- result.try(bit_stream.finish_reading(reader))
+  Ok(ToggleWeapons(sheathe:))
 }

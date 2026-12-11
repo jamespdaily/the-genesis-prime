@@ -534,6 +534,7 @@ pub const unit_fact_features = [
   #("unit/life/resurrection", [0x015A]),
   #("unit/movement/dash", [0x015C, 0x00DE]),
   #("unit/spell/sprint_step", [0x017E]),
+  #("unit/player/weapons", [0x0177]),
   #("unit/player/innate_choice", [0x016F]),
   #("character/chat/chat", [0x01C3, 0x01D4]),
   #("unit/spell/level_up", [0x07A5]),

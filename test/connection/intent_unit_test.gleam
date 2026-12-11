@@ -355,6 +355,8 @@ pub fn every_row_of_the_routing_table_the_unit_owns_decodes_to_its_intent_or_is_
     })
     |> list.sort(int.compare)
   assert owned
-    == list.map(rows(), fn(row) { row.message_id }) |> list.sort(int.compare)
-    as "the unit's rows of the routing table are the rows of this test"
+    == list.map(rows(), fn(row) { row.message_id })
+    |> list.unique
+    |> list.sort(int.compare)
+    as "the unit's rows of the routing table are the rows of this test (a message with two bodies has two rows here and one in the table)"
 }

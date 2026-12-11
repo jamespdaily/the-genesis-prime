@@ -965,8 +965,12 @@ pub fn viewer_takes(
         out.Write(connection_frames.level_frame(unit_id:, level:)),
       ])
     }
-    // Stub: a sheathed news writes nothing yet.
-    unit_news.Sheathed(..) -> #(entered, [])
+    unit_news.Sheathed(sheathed:) -> {
+      use <- bool.guard(when: !shown, return: #(entered, []))
+      #(entered, [
+        out.Write(connection_frames.sheathed_frame(unit_id:, sheathed:)),
+      ])
+    }
     unit_news.PropertiesChanged(properties:) -> {
       use <- bool.guard(when: !shown, return: #(entered, []))
       let entered =

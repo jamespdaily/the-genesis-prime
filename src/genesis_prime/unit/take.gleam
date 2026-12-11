@@ -60,6 +60,7 @@ import genesis_prime/unit/player/forward
 import genesis_prime/unit/player/innate_choice
 import genesis_prime/unit/player/leave as connection_leave
 import genesis_prime/unit/player/report as connection_report
+import genesis_prime/unit/player/weapons
 import genesis_prime/unit/sight/unit_sent
 import genesis_prime/unit/sight/visibility_check
 import genesis_prime/unit/spell/casting as connection_casting
@@ -540,8 +541,7 @@ fn intended(
         now:,
         input: sprint_rule.KeyChanged(start: sprint.start == 1),
       )
-    // Stub: the toggle changes nothing yet.
-    intent_unit.ToggledWeapons(..) -> #(state, [])
+    intent_unit.ToggledWeapons(toggle:) -> weapons.took(entered: state, toggle:)
   }
 }
 

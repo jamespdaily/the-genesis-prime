@@ -23,7 +23,7 @@ pub type UnitStatSheathed {
 /// Writes the record's fields to the stream.
 pub fn write(writer writer: Writer, record record: UnitStatSheathed) -> Writer {
   writer
-  |> bit_stream.write_constant("stat", 16, 5)
+  |> bit_stream.write_constant("stat", 15, 5)
   |> bit_stream.write_unsigned("value", record.value, 32)
 }
 
@@ -31,7 +31,7 @@ pub fn write(writer writer: Writer, record record: UnitStatSheathed) -> Writer {
 pub fn read(
   reader: Reader,
 ) -> Result(#(UnitStatSheathed, Reader), DecodeError) {
-  use reader <- result.try(bit_stream.read_constant(reader, "stat", 5, 16))
+  use reader <- result.try(bit_stream.read_constant(reader, "stat", 5, 15))
   use #(value, reader) <- result.try(bit_stream.read_unsigned(reader, 32))
   Ok(#(UnitStatSheathed(value:), reader))
 }
