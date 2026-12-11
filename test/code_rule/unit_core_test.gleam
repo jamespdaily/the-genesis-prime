@@ -6,11 +6,11 @@
 import code_rule/repository
 import code_rule/source
 import code_rule/syntax
+import genesis_prime/data/ascii
 import gleam/int
 import gleam/list
 import gleam/string
 import tools/owned_test
-import tools/table_generator/naming
 
 /// The text of a function of a source file: from its `fn name(` to the first closing brace that
 /// starts a line.
@@ -29,7 +29,7 @@ fn written(text text: String, needle needle: String) -> Int {
   |> list.drop(1)
   |> list.filter(fn(rest) {
     case string.first(rest) {
-      Ok(letter) -> !naming.is_name_character(letter)
+      Ok(letter) -> !ascii.is_identifier_character(letter)
       Error(Nil) -> True
     }
   })

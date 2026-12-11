@@ -365,9 +365,7 @@ pub fn a_bot_that_cannot_go_on_names_its_last_step_test() -> Nil {
     as report
   let digits = string.slice(after_label, 0, 64)
   assert string.length(digits) == 64
-    && list.all(string.to_graphemes(digits), fn(digit) {
-      ascii.is_hex_digit(digit) && digit == string.uppercase(digit)
-    })
+    && list.all(string.to_graphemes(digits), ascii.is_uppercase_hex_digit)
     as "the report holds the node's seed for its game connection, 64 hex digits"
 }
 

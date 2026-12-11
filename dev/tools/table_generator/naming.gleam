@@ -40,8 +40,7 @@ fn snake_case(client_name: String) -> Result(String, NameError) {
 fn valid(letters: List(String)) -> Bool {
   case letters {
     [first, ..] ->
-      ascii.is_letter(first)
-      && list.all(letters, fn(letter) { is_name_character(letter) })
+      ascii.is_letter(first) && list.all(letters, ascii.is_identifier_character)
     [] -> False
   }
 }
@@ -52,11 +51,6 @@ fn is_upper(letter: String) -> Bool {
 
 fn is_lower(letter: String) -> Bool {
   letter != string.uppercase(letter) && letter == string.lowercase(letter)
-}
-
-/// Whether a grapheme is an ASCII letter, a digit or an underscore.
-pub fn is_name_character(letter: String) -> Bool {
-  ascii.is_alphanumeric(letter) || letter == "_"
 }
 
 /// The letters in lower case, in reverse, each with an underscore before it

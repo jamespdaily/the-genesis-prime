@@ -32,6 +32,7 @@
 import code_rule/repository
 import code_rule/source.{type Breach, type SourceFile, Breach, SourceFile}
 import code_rule/syntax
+import genesis_prime/data/ascii
 import genesis_prime/data/gap
 import glance
 import gleam/bool
@@ -39,7 +40,6 @@ import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/string
-import tools/table_generator/naming
 
 /// One row of the rule's table: what a file may not do.
 pub type Rule {
@@ -365,11 +365,11 @@ fn follows_as_a_name(before before: String, parts parts: List(String)) -> Bool {
     [] -> False
     [part, ..later] -> {
       let ends_a_name = case list.last(string.to_graphemes(before)) {
-        Ok(character) -> naming.is_name_character(character)
+        Ok(character) -> ascii.is_identifier_character(character)
         Error(Nil) -> False
       }
       let starts_a_name = case string.to_graphemes(part) {
-        [character, ..] -> naming.is_name_character(character)
+        [character, ..] -> ascii.is_identifier_character(character)
         [] -> False
       }
       case ends_a_name || starts_a_name {

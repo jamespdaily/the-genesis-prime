@@ -119,18 +119,8 @@ pub fn severity(title: Title) -> Severity {
 fn is_a_title_word(name: String) -> Bool {
   name != ""
   && list.all(string.split(name, " "), fn(word) {
-    word != "" && list.all(string.to_graphemes(word), is_a_capital_letter)
+    word != "" && list.all(string.to_graphemes(word), ascii.is_capital_letter)
   })
-}
-
-fn is_a_capital_letter(character: String) -> Bool {
-  case string.to_utf_codepoints(character) {
-    [code] -> {
-      let number = string.utf_codepoint_to_int(code)
-      number >= 0x41 && number <= 0x5A
-    }
-    _ -> False
-  }
 }
 
 /// What follows `==== ` in a header: `D-Mon-YYYY::HH:MM:SS.ffffff ===`, with

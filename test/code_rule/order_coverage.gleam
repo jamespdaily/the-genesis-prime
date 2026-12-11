@@ -22,6 +22,7 @@
 
 import code_rule/source.{type SourceFile}
 import code_rule/syntax
+import genesis_prime/data/ascii
 import glance
 import gleam/bool
 import gleam/dict
@@ -30,7 +31,6 @@ import gleam/option.{Some}
 import gleam/result
 import gleam/set
 import gleam/string
-import tools/table_generator/naming
 
 /// How a variant is covered: by a test of the orders it arrives in, by the test of the
 /// decision its owner makes, or by the reason the relation does not read it.
@@ -471,7 +471,7 @@ fn public_test(
 fn identifiers(text: String) -> List(String) {
   string.to_graphemes(text)
   |> list.map(fn(grapheme) {
-    case naming.is_name_character(grapheme) {
+    case ascii.is_identifier_character(grapheme) {
       True -> grapheme
       False -> " "
     }

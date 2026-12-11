@@ -5,6 +5,7 @@
 //// runs, copied into the rows as `t=` lines; a row whose text only run.sh's own
 //// call gives (no run of this host has written it yet) says so in its name.
 
+import genesis_prime/data/ascii
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -18,7 +19,6 @@ import tools/dashboard/soak_reading.{
   StoppedBySignal, StoppedForLiveSession, Unknown, WithoutRecord,
 }
 import tools/owned_test
-import tools/table_generator/naming
 
 /// The host's clock in every row, and the going run's id.
 const now = 1_796_490_881
@@ -658,7 +658,7 @@ fn numbered(text: String) -> String {
           "1"
           <> string.concat(
             string.to_graphemes(piece)
-            |> list.drop_while(naming.is_name_character),
+            |> list.drop_while(ascii.is_identifier_character),
           )
         }),
       )
