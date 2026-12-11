@@ -31,6 +31,10 @@ def words(text):
     return re.sub(r"\s+", " ", text)
 
 
+def start_place_source():
+    return (REPOSITORY / "src" / "genesis_prime" / "data" / "world" / "start_place.gleam").read_text(encoding="utf-8")
+
+
 class CharacterOptionTest(unittest.TestCase):
     def test_the_session_character_option_names_faction_class_level_and_place(self):
         character = session_character.parse("faction=exile,class=esper,level=50,place=Sitting Botter")
@@ -120,6 +124,14 @@ class CharacterOptionTest(unittest.TestCase):
         # tools/equip_string's character: race 1, gender 0, path 0, and none of what a character earns.
         for wanted in ("race_id = 1", "gender = 0", "path = 0", "class_id = 3", "faction_id = 167", "level = 50"):
             self.assertIn(wanted, statement)
+        # Its place: the origin of the training world's zone 0, not the named character's.
+        place = start_place_source()
+        self.assertIn(f"pub const training_world = {session_character.TRAINING_WORLD}\n", place)
+        for wanted in ("world_id = 3460, world_zone_id = 0", "position_x = 0, position_y = 0, position_z = 0",
+                       "rotation_yaw = 0, rotation_pitch = 0, rotation_roll = 0"):
+            self.assertIn(wanted, statement)
+        self.assertNotIn("place.position_x", statement)
+        self.assertIn("place.position_x", session_character.update_statement(session_character.parse(spec)))
         migrations = "".join(path.read_text(encoding="utf-8") for path in (REPOSITORY / "priv" / "migrations").glob("*.sql"))
         for table in session_character.EQUIP_CLEARED_TABLES:
             with self.subTest(table=table):

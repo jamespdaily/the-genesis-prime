@@ -1906,16 +1906,25 @@ fn killed_hostile(
   )
 }
 
-/// The player's quests as the checks of the quest rules read them, at `place`: the character's
-/// own row and level (the unit's stat 10 is the same number), its factions (a player's unit is
-/// made with the character's faction as both, and nothing changes either), the world and zone
-/// of the place, the items it holds and its ability book.
+/// The player's quests as the checks of the quest rules read them, at `place`: the wearer's
+/// own player and checker (`wearer.of`: the character's row and level, the world and zone of
+/// the place, the items it holds and its ability book), its factions (a player's unit is made
+/// with the character's faction as both, and nothing changes either), the log and the
+/// standings.
 fn asker_of(
   state state: State,
   rules rules: Rules,
   place place: start_place.Place,
 ) -> quest.Asker {
-  let wearer = wearer_of(state:, rules:, place:)
+  asker_from(state:, wearer: wearer_of(state:, rules:, place:))
+}
+
+/// The asker made from a wearer that is already built, so a caller that needs both builds the
+/// wearer once.
+fn asker_from(
+  state state: State,
+  wearer wearer: equip_requirement.Wearer,
+) -> quest.Asker {
   quest.Asker(
     player: wearer.player,
     factions: Factions(
@@ -2355,10 +2364,11 @@ fn turn_in_asked(
   message message: quest_turn_in_message.QuestTurnIn,
 ) -> #(State, List(Out)) {
   let tables = rules.tables
+  let wearer = wearer_of(state:, rules:, place: facts.place)
   case
     quest_turn_in.take(
       message:,
-      asker: asker_of(state:, rules:, place: facts.place),
+      asker: asker_from(state:, wearer:),
       standing: standing_of(state:, place: facts.place),
       facts:,
       progress: Progress(
@@ -2369,7 +2379,7 @@ fn turn_in_asked(
       currencies: state.currencies,
       standings: state.standings,
       tradeskills: state.tradeskills,
-      wearer: wearer_of(state:, rules:, place: facts.place),
+      wearer:,
       life: facts.life,
       tables:,
       unix_seconds: unix_seconds_of(now:),
@@ -2415,10 +2425,11 @@ fn completing(
     [quest_id, ..rest], None, None -> {
       let state = State(..state, completing: rest)
       let tables = rules.tables
+      let wearer = wearer_of(state:, rules:, place: facts.place)
       case
         quest_turn_in.completed_by_server(
           quest_id:,
-          asker: asker_of(state:, rules:, place: facts.place),
+          asker: asker_from(state:, wearer:),
           progress: Progress(
             experience: state.experience,
             level: state.loaded.level,
@@ -2427,7 +2438,7 @@ fn completing(
           currencies: state.currencies,
           standings: state.standings,
           tradeskills: state.tradeskills,
-          wearer: wearer_of(state:, rules:, place: facts.place),
+          wearer:,
           tables:,
           unix_seconds: unix_seconds_of(now:),
           unix_ms: step.unix_milliseconds(now:),

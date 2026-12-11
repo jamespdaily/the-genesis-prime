@@ -6,11 +6,10 @@ Run: python3 -I -m unittest discover -s .claude/skills/playing-live/scripts -p '
 The two strings hold one character for each item id from 1: the add-on's "0123x" (the digit is
 2 * Item:IsEquippable + Item:CanEquip, x is an id the client has no row for, 0x140416000) and the server's
 "0123x?" (? is an id whose prerequisite the server does not read). A report is the add-on's save as
-report_xml.py converts it; the server's file is the tool's one line, "<faction> <class> <level> <digits>".
+report_xml.py converts it; the server's file is the tool's one line, "<race> <gender> <faction> <class> <level> <digits>".
 """
 
 import contextlib
-import importlib.util
 import io
 import json
 import os
@@ -19,17 +18,13 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import item2_build
 import session_verdict
 
-REPOSITORY = Path(__file__).resolve().parents[4]
-SPEC = importlib.util.spec_from_file_location("extract_tables", REPOSITORY / "scripts" / "setup" / "extract_tables.py")
-EXTRACT = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(EXTRACT)
-
-# The build of the Mac's tables: extract_tables refuses any other.
-BUILD = EXTRACT.TARGET_BUILD
+# The build of the Mac's tables.
+BUILD = item2_build.mac_build()
 PROFILE = {"nFactionId": 166, "nClassId": 1, "nLevel": 30, "nRaceId": 1, "nGender": 0, "strName": "Grozim Vroc"}
-SERVER_PROFILE = "166 1 30"
+SERVER_PROFILE = "1 0 166 1 30"
 
 # (client, server) of each id from 1, and what the verdict makes of the pair.
 PAIRS = [
@@ -95,12 +90,18 @@ class EquipVerdictTest(unittest.TestCase):
             [line for line in lines if line.startswith("FAIL the report holds the profile")],
             ["FAIL the report holds the profile the server's string is for: the report has no tProfile"],
         )
-        # A profile of another class than the server's string.
-        status, lines = verdict([("3", "3")], profile=dict(PROFILE, nClassId=2))
-        self.assertEqual(status, 1)
-        self.assertIn(
-            "FAIL the report holds the profile the server's string is for: client faction 166, class 2, level 30; "
-            "server faction 166, class 1, level 30", lines)
+        # A profile of another class, race or gender than the server's string.
+        for key, other, client_text in (
+            ("nClassId", 2, "race 1, gender 0, faction 166, class 2, level 30"),
+            ("nRaceId", 4, "race 4, gender 0, faction 166, class 1, level 30"),
+            ("nGender", 1, "race 1, gender 1, faction 166, class 1, level 30"),
+        ):
+            with self.subTest(key=key):
+                status, lines = verdict([("3", "3")], profile=dict(PROFILE, **{key: other}))
+                self.assertEqual(status, 1)
+                self.assertIn(
+                    f"FAIL the report holds the profile the server's string is for: client {client_text}; "
+                    "server race 1, gender 0, faction 166, class 1, level 30", lines)
 
     def test_a_proxy_row_the_client_calls_equippable_fails(self):
         # A proxy row (Item2.flags 0x4000) has slot flags 0 in the server and is not equippable: digit 0.

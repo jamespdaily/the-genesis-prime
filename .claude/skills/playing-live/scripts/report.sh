@@ -199,15 +199,7 @@ print(struct.unpack_from("<Q", header, 72)[0] - 1)' "$table_dir/Item2.tbl")
           index_dir=$pc_tmp/index
           mkdir -p "$index_dir"
           ssh "${options[@]}" "$GENESIS_PLAY_PC" "tar -cf - -C \"$GENESIS_PLAY_CLIENT_DIR\" Patch/ClientData.index" | tar -xf - -C "$index_dir"
-          item2_build=$(python3 -I -c '
-import importlib.util, sys
-spec = importlib.util.spec_from_file_location("extract_tables", sys.argv[1])
-extract_tables = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(extract_tables)
-build, why = extract_tables.build_of_index(open(sys.argv[2], "rb").read())
-if build is None:
-    sys.exit("ClientData.index is not an archive index: " + why)
-print(build)' "$pc_dir/../../../../scripts/setup/extract_tables.py" "$index_dir/Patch/ClientData.index")
+          item2_build=$(python3 -I "$pc_dir/item2_build.py" pc "$index_dir/Patch/ClientData.index") || exit 1
           [[ $item2_build =~ ^[1-9][0-9]*$ ]] || { echo "report: the PC's ClientData.index gave the build '$item2_build'" >&2; exit 1; }
           echo '-- Written by report.sh install --equip: what GenesisEquip does.'
           echo "GenesisEquipInstalledAt = $installed_at"

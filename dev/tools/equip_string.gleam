@@ -8,15 +8,17 @@
 //// ```
 //// profile ─▶ the pinned character (race 1, path 0, gender 0, nothing held)
 ////         ─▶ wearer.of, the builder the connection's equip and turn-in checks use
-////         ─▶ the digit of each id 1..last Item2 id ─▶ one line: <faction> <class> <level> <digits>
+////         ─▶ the digit of each id 1..last Item2 id
+////         ─▶ one line: <race> <gender> <faction> <class> <level> <digits>
 //// ```
 ////
 //// - **The pinned character** is what `session.sh --equip` forces in the run's database copy, so
 ////   the add-on's answers and this string describe one character: Human, the profile's faction,
-////   class and level, path 0, male, no items, no tradeskills, no achievements, no quests.
-//// - **The place** is the training world's, at its origin: the checks read the player's world and
-////   zone only for a prerequisite of that kind, and the session's character stands in the world
-////   its row names (`start_place.training_world`).
+////   class and level, path 0, male, no items, no tradeskills, no achievements, no quests. The
+////   line names its race and gender, which the verdict compares with the ones the client reports.
+//// - **The place** is the origin of the training world's zone 0 (`start_place.training_world`):
+////   the checks read the player's world and zone only for a prerequisite of that kind, and
+////   `session_character.py plan-equip` stands the played character there.
 //// - **The range** is the add-on's: 1 to the last Item2 id (it reads the table header's count).
 //// - **A profile the tables cannot describe** (a class with no Class row, or no loadout for the
 ////   class and faction) has no string: the tool prints why on standard error and exits 1. A bad
@@ -61,13 +63,16 @@ pub type ProfileError {
 /// The race of the pinned character: Human, which every class and both factions have.
 const pinned_race = 1
 
+/// The gender of the pinned character: male (0).
+const pinned_gender = 0
+
 /// The character the profile pins: Human, male, path 0, with the profile's faction, class and
 /// level, and no place of its own (the place is given to the builder).
-pub fn character_of(profile: Profile) -> store.Character {
+fn character_of(profile: Profile) -> store.Character {
   store.Character(
     character_id: store.character_id(1),
     name: "Equip Profile",
-    gender: 0,
+    gender: pinned_gender,
     race_id: RaceId(pinned_race),
     class_id: ClassId(profile.class_id),
     faction_id: profile.faction_id,
@@ -132,13 +137,18 @@ pub fn last_id(tables: table_store.Tables) -> Int {
   list.fold(item2.all(tables), 0, fn(last, row) { int.max(last, row.id) })
 }
 
+/// The ids the add-on sweeps: 1 to the last Item2 id.
+pub fn ids(tables: table_store.Tables) -> List(Int) {
+  int.range(from: last_id(tables), to: 0, with: [], run: list.prepend)
+}
+
 /// The string of the profile: the digit of each id from 1 to the last Item2 id.
 pub fn string_of(
   tables tables: table_store.Tables,
   profile profile: Profile,
 ) -> Result(String, ProfileError) {
   use wearer <- result.map(wearer_of(tables:, profile:))
-  int.range(from: last_id(tables), to: 0, with: [], run: list.prepend)
+  ids(tables)
   |> list.map(fn(item2_id) { equip_digit.digit_of(tables:, item2_id:, wearer:) })
   |> string.concat
 }
@@ -167,46 +177,64 @@ fn profile_of(arguments: List(String)) -> Result(Profile, Nil) {
   }
 }
 
-pub fn main() -> Nil {
-  let folder = table_folder.path()
-  case profile_of(argv.load().arguments) {
-    Error(Nil) -> {
-      io.println_error(
-        "usage: gleam run -m tools/equip_string -- <faction> <class> <level>",
+/// Why the tool stops: the text for standard error and the exit status.
+type Failure {
+  Failure(status: Int, text: String)
+}
+
+/// The line the tool prints: the pinned character's race, gender, faction, class and level,
+/// then the string.
+fn line_of(profile profile: Profile, text text: String) -> String {
+  [
+    pinned_race,
+    pinned_gender,
+    profile.faction_id,
+    profile.class_id,
+    profile.level,
+  ]
+  |> list.map(int.to_string)
+  |> list.append([text])
+  |> string.join(" ")
+}
+
+fn run(
+  arguments arguments: List(String),
+  folder folder: String,
+) -> Result(String, Failure) {
+  use profile <- result.try(
+    profile_of(arguments)
+    |> result.replace_error(Failure(
+      status: 2,
+      text: "usage: gleam run -m tools/equip_string -- <faction> <class> <level>",
+    )),
+  )
+  use tables <- result.try(
+    server_table.read(from: folder)
+    |> result.map_error(fn(error) {
+      Failure(
+        status: 3,
+        text: "the client's tables did not load from "
+          <> folder
+          <> ": "
+          <> table_store.describe(error)
+          <> "; run python3.13 -I scripts/setup/extract_tables.py",
       )
-      dev_exit.halt(2)
+    }),
+  )
+  string_of(tables:, profile:)
+  |> result.map(line_of(profile:, text: _))
+  |> result.map_error(fn(error) { Failure(status: 1, text: describe(error:)) })
+}
+
+pub fn main() -> Nil {
+  case run(arguments: argv.load().arguments, folder: table_folder.path()) {
+    Ok(line) -> {
+      io.println(line)
+      dev_exit.halt(0)
     }
-    Ok(profile) ->
-      case server_table.read(from: folder) {
-        Error(error) -> {
-          io.println_error(
-            "the client's tables did not load from "
-            <> folder
-            <> ": "
-            <> table_store.describe(error)
-            <> "; run python3.13 -I scripts/setup/extract_tables.py",
-          )
-          dev_exit.halt(3)
-        }
-        Ok(tables) ->
-          case string_of(tables:, profile:) {
-            Ok(text) -> {
-              io.println(
-                int.to_string(profile.faction_id)
-                <> " "
-                <> int.to_string(profile.class_id)
-                <> " "
-                <> int.to_string(profile.level)
-                <> " "
-                <> text,
-              )
-              dev_exit.halt(0)
-            }
-            Error(error) -> {
-              io.println_error(describe(error:))
-              dev_exit.halt(1)
-            }
-          }
-      }
+    Error(Failure(status:, text:)) -> {
+      io.println_error(text)
+      dev_exit.halt(status)
+    }
   }
 }

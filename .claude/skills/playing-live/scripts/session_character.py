@@ -31,10 +31,11 @@ rows (items, actions, quests) are the ones of the character it was. A live sweep
 
 An equip sitting (session.sh --equip) compares the client's equip answers with the server's, which
 tools/equip_string computes for a character it defines in full: race 1, the profile's faction, class and
-level, gender 0, path 0, no items, tradeskills, achievements or quests, and no residence (the House item).
-plan-equip makes the played character that one: the update also sets gender and path to 0, and the rows
-of the character's item, tradeskill, achievement, quest and residence tables are deleted. The tool's
-character and this one are tested to be the same.
+level, gender 0, path 0, no items, tradeskills, achievements or quests, and no residence (the House item),
+standing at the origin of the training world's zone 0. plan-equip makes the played character that one: the
+update also sets gender and path to 0 and the place to that origin (the place name then only has to name a
+character, as it does for plan), and the rows of the character's item, tradeskill, achievement, quest and
+residence tables are deleted. The tool's character and this one are tested to be the same.
 
 The place name is matched as the character table's unique index matches names (any case, under the ICU
 root collation: migration 0005, dev/bots/sitting_bot/sql/account_character.sql), and the clearing of the
@@ -52,6 +53,8 @@ from dataclasses import dataclass
 FACTIONS = {"exile": 167, "dominion": 166}
 CLASSES = {"warrior": 1, "engineer": 2, "esper": 3, "medic": 4, "stalker": 5, "spellslinger": 7}
 HUMAN = 1
+# start_place.training_world (World.3460): tools/equip_string's pinned character stands at its origin.
+TRAINING_WORLD = 3460
 MAX_LEVEL = 50
 KEYS = ("faction", "class", "level", "place")
 # character.name is 1 to 32 characters (character_name_shown_by_the_client, migration 0002).
@@ -107,14 +110,21 @@ EQUIP_CLEARED_TABLES = ("character_item", "character_tradeskill", "character_ach
 
 def update_statement(character, equip=False):
     """The SQL that makes the account's first listed character this one: the account is the psql variable
-    account (the play account's login name). For an equip sitting it also sets gender and path to 0."""
+    account (the play account's login name). For an equip sitting it also sets gender and path to 0 and
+    the place to the origin of the training world, which the named place's character must still exist for."""
     defined = "gender = 0, path = 0,\n    " if equip else ""
+    if equip:
+        placed = f"""world_id = {TRAINING_WORLD}, world_zone_id = 0,
+    position_x = 0, position_y = 0, position_z = 0,
+    rotation_yaw = 0, rotation_pitch = 0, rotation_roll = 0"""
+    else:
+        placed = """world_id = place.world_id, world_zone_id = place.world_zone_id,
+    position_x = place.position_x, position_y = place.position_y, position_z = place.position_z,
+    rotation_yaw = place.rotation_yaw, rotation_pitch = place.rotation_pitch, rotation_roll = place.rotation_roll"""
     statement = f"""update character
 set {defined}race_id = {HUMAN}, class_id = {character.class_id}, faction_id = {character.faction_id},
     level = {character.level}, experience = null, health = null,
-    world_id = place.world_id, world_zone_id = place.world_zone_id,
-    position_x = place.position_x, position_y = place.position_y, position_z = place.position_z,
-    rotation_yaw = place.rotation_yaw, rotation_pitch = place.rotation_pitch, rotation_roll = place.rotation_roll
+    {placed}
 from (
   select world_id, world_zone_id, position_x, position_y, position_z, rotation_yaw, rotation_pitch, rotation_roll
   from character

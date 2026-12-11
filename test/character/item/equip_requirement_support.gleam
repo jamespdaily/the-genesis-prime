@@ -41,6 +41,11 @@ pub fn in_world(wearer wearer: Wearer, world_id world_id: Int) -> Wearer {
   Wearer(..wearer, player: Player(..wearer.player, world_id:))
 }
 
+/// The wearer at the level: the level is held in the wearer and in its player.
+pub fn at_level(wearer wearer: Wearer, level level: Int) -> Wearer {
+  Wearer(..wearer, level:, player: Player(..wearer.player, level:))
+}
+
 /// The wearer of the gender (0 male, 1 female).
 pub fn of_gender(wearer wearer: Wearer, gender gender: Int) -> Wearer {
   Wearer(..wearer, player: Player(..wearer.player, gender:))

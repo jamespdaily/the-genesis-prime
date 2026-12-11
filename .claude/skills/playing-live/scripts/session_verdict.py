@@ -20,8 +20,10 @@ import os
 import re
 import subprocess
 import sys
-from importlib import util as importlib_util
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import item2_build  # noqa: E402
 
 # How far the client's position may be from the saved place, in game units.
 POSITION_TOLERANCE = 1.0
@@ -212,16 +214,6 @@ CLIENT_ANSWERS = "0123x"
 SERVER_ANSWERS = "0123x?"
 
 
-def mac_item2_build():
-    """The Item2 build of the Mac's tables: the one extract_tables.py, which writes them, refuses
-    any other than."""
-    path = Path(__file__).resolve().parents[4] / "scripts" / "setup" / "extract_tables.py"
-    spec = importlib_util.spec_from_file_location("extract_tables", path)
-    module = importlib_util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module.TARGET_BUILD
-
-
 def read_equip_report(folder):
     """The equip report in report.json: a finished sweep that starts at id 1, with its answers."""
     try:
@@ -242,25 +234,27 @@ def read_equip_report(folder):
 
 
 def read_server_equip(folder):
-    """The server's line in server-equip.txt as ((faction, class, level), digits)."""
+    """The server's line in server-equip.txt as ((race, gender, faction, class, level), digits)."""
     try:
         with open(os.path.join(folder, "server-equip.txt"), encoding="utf-8") as file:
             fields = file.read().split()
     except OSError as error:
         raise InputError(f"server-equip.txt: {error}") from error
-    if len(fields) != 4 or not all(field.isdigit() for field in fields[:3]) or set(fields[3]) - set(SERVER_ANSWERS):
-        raise InputError("server-equip.txt is not '<faction> <class> <level> <digits of 0 to 3, x and ?>'")
-    return tuple(int(field) for field in fields[:3]), fields[3]
+    if len(fields) != 6 or not all(field.isdigit() for field in fields[:5]) or set(fields[5]) - set(SERVER_ANSWERS):
+        raise InputError(
+            "server-equip.txt is not '<race> <gender> <faction> <class> <level> <digits of 0 to 3, x and ?>'"
+        )
+    return tuple(int(field) for field in fields[:5]), fields[5]
 
 
 def build_check(report):
     """The check that the add-on saved the build of the Mac's tables."""
     label = "the add-on saved the Mac's Item2 build"
-    mac = mac_item2_build()
+    mac = item2_build.mac_build()
     saved = report.get("nItem2Build")
     if saved is None:
         return (label, False, f"the report has no nItem2Build; Mac {mac}")
-    return (label, saved == mac, f"client {saved}, Mac {mac}" if saved != mac else f"{saved}")
+    return (label, saved == mac, f"client {saved}, Mac {mac}")
 
 
 def profile_check(report, server_profile):
@@ -269,9 +263,10 @@ def profile_check(report, server_profile):
     profile = report.get("tProfile")
     if not isinstance(profile, dict):
         return (label, False, "the report has no tProfile")
-    keys = ("nFactionId", "nClassId", "nLevel")
+    keys = ("nRaceId", "nGender", "nFactionId", "nClassId", "nLevel")
     client = tuple(profile.get(key) for key in keys)
-    text = lambda values: f"faction {values[0]}, class {values[1]}, level {values[2]}"
+    text = lambda values: (f"race {values[0]}, gender {values[1]}, faction {values[2]}, class {values[3]}, "
+                           f"level {values[4]}")
     if client != server_profile:
         return (label, False, f"client {text(client)}; server {text(server_profile)}")
     return (label, True, text(client))

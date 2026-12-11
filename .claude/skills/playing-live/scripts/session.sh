@@ -74,7 +74,7 @@
 # client's first request on it.
 set -euo pipefail
 
-usage() { sed -n '2,22p' "$0" >&2; exit 2; }
+usage() { awk 'NR > 1 { if (!/^#/) exit; print }' "$0" >&2; exit 2; }
 
 # The options before the folder: whether the add-on is the equip sweep, and the character to play.
 equip=no

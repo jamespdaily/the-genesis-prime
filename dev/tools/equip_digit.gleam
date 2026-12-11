@@ -29,48 +29,29 @@ import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/data/table/item2
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/shared/item/item_property
+import gleam/bool
 
 /// The digit of the item id for the wearer: "0", "2" or "3" (never "1": the client's CanEquip
-/// needs IsEquippable), "x" for an id with no row, "?" for one the server cannot judge.
+/// needs IsEquippable), "x" for an id with no row, "?" for one the server cannot judge. A row
+/// the join cannot read is a table the load should have refused, so it stops the tool.
 pub fn digit_of(
   tables tables: table_store.Tables,
   item2_id item2_id: Int,
   wearer wearer: Wearer,
 ) -> String {
-  case item2.get(tables:, id: Item2Id(item2_id)) {
-    Error(Nil) -> "x"
-    Ok(_) ->
-      case equippable(tables:, item2_id:) {
-        False -> "0"
-        True ->
-          case
-            equip_requirement.check(
-              tables:,
-              item2_id: Item2Id(item2_id),
-              wearer:,
-            )
-          {
-            Ok(Wearable) -> "3"
-            Ok(Refused(code: _)) -> "2"
-            Ok(PrerequisiteNotRead(prerequisite_type: _)) -> "?"
-            Error(error) -> panic as equip_requirement.describe(error:)
-          }
-      }
-  }
-}
-
-/// IsEquippable (0x140417f60): the item may take an equipped slot at all, and has slot flags.
-fn equippable(
-  tables tables: table_store.Tables,
-  item2_id item2_id: Int,
-) -> Bool {
-  case item_property.is_slotted(tables:, item2_id:) {
-    Ok(False) -> False
-    Ok(True) ->
-      case item_property.equipped_slot_flags(tables:, item2_id:) {
-        Ok(slot_flags) -> slot_flags != 0
-        Error(error) -> panic as item_property.describe(error:)
-      }
+  use <- bool.guard(
+    when: item2.get(tables:, id: Item2Id(item2_id)) == Error(Nil),
+    return: "x",
+  )
+  let equippable = case item_property.is_equippable(tables:, item2_id:) {
+    Ok(equippable) -> equippable
     Error(error) -> panic as item_property.describe(error:)
+  }
+  use <- bool.guard(when: !equippable, return: "0")
+  case equip_requirement.check(tables:, item2_id: Item2Id(item2_id), wearer:) {
+    Ok(Wearable) -> "3"
+    Ok(Refused(code: _)) -> "2"
+    Ok(PrerequisiteNotRead(prerequisite_type: _)) -> "?"
+    Error(error) -> panic as equip_requirement.describe(error:)
   }
 }

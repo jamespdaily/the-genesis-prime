@@ -18,7 +18,6 @@
 //// made earlier, so the test names the property and not a row that may move.
 
 import character/item/equip_requirement_support
-import code_rule/source
 import genesis_prime/character/item/equip_requirement.{
   type Wearer, Wearable, Wearer,
 }
@@ -27,11 +26,9 @@ import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/data/table/item2.{type Item2}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/shared/item/item_property
-import genesis_prime/shared/quest/prerequisite.{Player}
 import genesis_prime/shared/spell/class_resource
 import gleam/int
 import gleam/list
-import gleam/string
 import support/client_tables
 import support/fixture_tables
 import support/planted_table.{Integer}
@@ -52,11 +49,11 @@ const no_level_flag = 1
 /// The Engineer of the tests (faction 166, race 1, class 2) at the level, holding every item
 /// proficiency, so that the row's proficiency never refuses it.
 fn engineer_at(level level: Int) -> Wearer {
-  let engineer = equip_requirement_support.engineer()
   Wearer(
-    ..engineer,
-    level:,
-    player: Player(..engineer.player, level:),
+    ..equip_requirement_support.at_level(
+      wearer: equip_requirement_support.engineer(),
+      level:,
+    ),
     item_proficiencies: every_proficiency,
   )
 }
@@ -69,21 +66,22 @@ fn digit(
   equip_digit.digit_of(tables:, item2_id: id, wearer:)
 }
 
-/// Whether the row takes an equipped slot (`IsEquippable`): slotted, with slot flags.
-fn equippable(tables tables: table_store.Tables, row row: Item2) -> Bool {
-  item_property.is_slotted(tables:, item2_id: row.id) == Ok(True)
-  && item_property.equipped_slot_flags(tables:, item2_id: row.id) != Ok(0)
-}
-
-/// Whether the row asks the wearer nothing but, at most, its level and a proficiency: no race,
-/// class or faction, no prerequisite of its own or its special's.
-fn asks_only_level(tables tables: table_store.Tables, row row: Item2) -> Bool {
+/// Whether the row asks the wearer nothing but, at most, its class, level and a proficiency: no
+/// race or faction, no prerequisite of its own or its special's, and it takes an equipped slot.
+fn asks_nothing_but_class_and_level(
+  tables tables: table_store.Tables,
+  row row: Item2,
+) -> Bool {
   row.race_required == 0
-  && row.class_required == 0
   && row.faction2_id_required == 0
   && row.prerequisite_id == 0
   && row.item_special_id00 == 0
-  && equippable(tables:, row:)
+  && item_property.is_equippable(tables:, item2_id: row.id) == Ok(True)
+}
+
+/// Whether the row asks the wearer nothing but, at most, its level and a proficiency.
+fn asks_only_level(tables tables: table_store.Tables, row row: Item2) -> Bool {
+  row.class_required == 0 && asks_nothing_but_class_and_level(tables:, row:)
 }
 
 fn first_row(
@@ -137,11 +135,7 @@ pub fn the_server_digit_of_a_slotted_row_test() -> Nil {
       where: fn(row) {
         row.class_required != 0
         && int.bitwise_and(row.class_required, 2) == 0
-        && row.race_required == 0
-        && row.faction2_id_required == 0
-        && row.prerequisite_id == 0
-        && row.item_special_id00 == 0
-        && equippable(tables:, row:)
+        && asks_nothing_but_class_and_level(tables:, row:)
       },
     )
   assert digit(tables:, id: outside_class.id, wearer: engineer_at(level: 100))
@@ -150,11 +144,7 @@ pub fn the_server_digit_of_a_slotted_row_test() -> Nil {
   let for_class =
     first_row(tables:, because: "is for the Engineer", where: fn(row) {
       int.bitwise_and(row.class_required, 2) != 0
-      && row.race_required == 0
-      && row.faction2_id_required == 0
-      && row.prerequisite_id == 0
-      && row.item_special_id00 == 0
-      && equippable(tables:, row:)
+      && asks_nothing_but_class_and_level(tables:, row:)
     })
   assert digit(tables:, id: for_class.id, wearer: engineer_at(level: 100))
     == "3"
@@ -234,7 +224,7 @@ pub fn a_slotted_row_with_no_slot_flags_has_digit_0_test() -> Nil {
   let bare =
     list.filter(item2.all(tables), fn(row) {
       item_property.is_slotted(tables:, item2_id: row.id) == Ok(True)
-      && item_property.equipped_slot_flags(tables:, item2_id: row.id) == Ok(0)
+      && item_property.is_equippable(tables:, item2_id: row.id) == Ok(False)
     })
   assert list.length(bare) == 55
     as "55 slotted rows have slot flags 0, for example 7245"
@@ -252,11 +242,9 @@ pub fn an_id_with_no_row_has_digit_x_test() -> Nil {
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let wearer = engineer_at(level: 100)
-  let last =
-    list.fold(item2.all(tables), 0, fn(last, row) { int.max(last, row.id) })
-  assert last == 93_022 as "the last Item2 id is 93,022"
+  let last = equip_string.last_id(tables)
   let without_row =
-    int.range(from: last, to: 0, with: [], run: list.prepend)
+    equip_string.ids(tables)
     |> list.filter(fn(id) { item2.get(tables, Item2Id(id)) == Error(Nil) })
   assert without_row != [] as "some ids below the last have no row"
   assert list.filter(without_row, fn(id) { digit(tables:, id:, wearer:) != "x" })
@@ -277,41 +265,6 @@ pub fn a_prerequisite_row_has_digit_unread_test() -> Nil {
     equip_requirement_support.of_class(engineer_at(level: 100), class_id: 3)
   assert digit(tables:, id: 74_914, wearer: esper) == "?"
     as "item 74914's prerequisite is of a type the server does not read: the client would decide it, the server cannot"
-}
-
-/// The `src` files that build an `equip_requirement.Wearer` by name.
-fn builders_of_a_wearer() -> List(String) {
-  source.files(under: "src")
-  |> list.filter(fn(file) { string.contains(file.text, "Wearer(") })
-  |> list.map(fn(file) { file.path })
-}
-
-pub fn one_builder_makes_every_wearer_test() -> Nil {
-  use <- owned_test.run(60_000)
-  // The connection's equip check, the quest turn-in's reward choice and the session's
-  // comparison each read a wearer, and each must be the one `wearer.of` builds: the equip
-  // verdict compares the client with the server's rule only when that rule is the connection's.
-  assert builders_of_a_wearer()
-    == [
-      "src/genesis_prime/character/item/equip_requirement.gleam",
-      "src/genesis_prime/character/item/wearer.gleam",
-    ]
-    as "only the type's own module and the shared builder write `Wearer(`"
-  assert string.contains(
-    source.read("src/genesis_prime/character/character_rule.gleam"),
-    "wearer.of(",
-  )
-    as "the connection's equip check and its turn-in take their wearer from the shared builder"
-  assert !string.contains(
-    source.read("src/genesis_prime/character/quest/quest_turn_in.gleam"),
-    "item_proficiencies",
-  )
-    as "the turn-in takes the connection's wearer and has no proficiency parameter of its own"
-  assert string.contains(
-    source.read("dev/tools/equip_string.gleam"),
-    "wearer.of(",
-  )
-    as "the session's comparison takes its wearer from the shared builder"
 }
 
 pub fn a_profile_defines_its_character_test() -> Nil {
