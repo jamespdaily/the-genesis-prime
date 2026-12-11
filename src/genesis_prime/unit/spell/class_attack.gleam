@@ -147,7 +147,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Default attack",
-      missing: "a Proxy's dataBits06 gate is not read, and a Proxy row with dataBits08 0 is read as a Spell4 id, though 6,777 such rows name a number that is both a Spell4 id and a Spell4Base id; only a row with dataBits08 1 is read as a Spell4Base id",
+      missing: "the tier of an ability branch: the client resolves an ability to a Spell4 row at a tier (`GetSpellIdForTier`, 0x1407a1440), but the tier the player holds is not read, and a Proxy that names an ability is planned at tier 1 of its base, the server's inference, since the client never resolves these Proxies",
     ),
   ]
 }
