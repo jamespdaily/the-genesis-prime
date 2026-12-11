@@ -1,7 +1,7 @@
 //// The collect objectives of the client's quests (`QuestObjective.type.4`) against what the server
 //// gives them (`genesis_prime/character/quest/collect_source`) and the coverage measure's classes
 //// (`tools/coverage/collect_class`). Expected values come from these places.
-//// - The Map artifact of issue 1718 (2026-12-03), read with `table_rows -- QuestObjective type=4`
+//// - The Map artifact (2026-12-03), read with `table_rows -- QuestObjective type=4`
 ////   joined to `Quest2`, `Item2`, `TargetGroup`, `Creature2` and `Prerequisite`: a collect
 ////   objective a quest's slot names is of one class by where its item can come from.
 ////   - B: a creature is linked to it (`questAnimStateId`, Prerequisite type 43 of comparison 1,

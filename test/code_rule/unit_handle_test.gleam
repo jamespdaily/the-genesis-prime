@@ -1,4 +1,4 @@
-//// The host holds the unit as a handle (the Design of #1483, 4.2 and 4.4; part 10c): a module that
+//// The host holds the unit as a handle (the Design, 4.2 and 4.4; part 10c): a module that
 //// holds the connection's session (it imports `genesis_prime/connection/state`, or is that
 //// module) imports neither the unit's state nor its taker, so it reads no field of the unit and
 //// steps none: the unit is a process of its own, and the host holds its address and what the

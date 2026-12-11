@@ -1,7 +1,7 @@
 //// The map's sight of the creatures that walk a route (`genesis_prime/map/map`, `genesis_prime/shared/unit/sight`
 //// `sees_within`, `genesis_prime/shared/creature/spawn_cell`), run as the pure rule it is. Expected values come
 //// from these places.
-//// - Sight: 1024 units, in three dimensions, inclusive (the decision on issue 272, `unit.range`).
+//// - Sight: 1024 units, in three dimensions, inclusive (the sight decision, `unit.range`).
 //// - The Design (section 7, D1): a player sees a creature that walks a route whenever it is within sight of the
 ////   sphere that holds the route, with no tracking of where in it the creature is; the spawn sits in every cell
 ////   the sphere touches, and each spawn is found once however many cells it is in; no ring holds it in this step.
@@ -772,7 +772,7 @@ pub fn the_gate_is_inside_the_sight_sphere_test() -> Nil {
   use <- owned_test.run(120_000)
   // The sphere of sight holds the bound plus 1,024, the gate the bound plus 65: a player at the gate's edge sees the
   // spawn, so its viewer exists before the notice. 1,365 is the largest bound of the route rows' gates (1,430 less
-  // the pad) the measurement of issue 1719 found.
+  // the pad). Source: measured, the route rows' gates.
   use #(radius, direction) <- qcheck.given(qcheck.tuple2(
     qcheck.bounded_int(from: 1, to: 1365),
     qcheck.bounded_int(from: 0, to: 5),

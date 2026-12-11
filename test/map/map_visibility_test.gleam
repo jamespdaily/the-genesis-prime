@@ -6,7 +6,7 @@
 ////   73707 (the Start Arrow) holds prerequisiteIdVisibility 41803, 73619 (the
 ////   hoverboard hologram) 41795 and 72051 (the other arrows) 0, shown to every
 ////   player.
-//// - The design of issue 601 (its "Design" artifact, design C): the map holds each
+//// - The design (its "Design" section, design C): the map holds each
 ////   player's hidden set, leaves a unit whose prerequisite is in it out of the
 ////   player's sight, and, when the set changes, shows and hides the units in the
 ////   player's sight with the unit ids they keep. A creature of a hidden spawn takes

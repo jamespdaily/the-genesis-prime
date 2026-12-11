@@ -1,14 +1,14 @@
 //// Who sees whom in a map (`genesis_prime/map/map`, `sight`), run as the
 //// pure rule it is: inputs in, new state and effects out. Expected values come
 //// from these places.
-//// - The sight range: 1024 units, 3D, at most (the decision on issue 272, from
+//// - The sight range: 1024 units, 3D, at most (the sight decision, from
 ////   `unit.range`: the client removes no unit by distance and draws out to
 ////   lod.viewDistance, 256 to 1024). A pair at exactly 1024.0 sees; 1024.01
 ////   does not.
 //// - Unit ids: never 0 (a 0x262 with unit id 0 becomes the controlled unit,
 ////   0x1403d9760) and never given twice (the client does nothing for a unit it
 ////   has, 0x1403d9760).
-//// - The design of issue 272 (the map's doc comment): the map decides sight and
+//// - The design of the sight step (the map's doc comment): the map decides sight and
 ////   sends the client no unit and no move; a pair that comes into sight is sent
 ////   `Watched` both ways in one step, a pair that leaves it `Unwatched`, and a
 ////   player whose connection ended is `Gone` to each player that saw it, which

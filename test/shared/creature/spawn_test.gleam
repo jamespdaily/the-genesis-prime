@@ -2,7 +2,7 @@
 //// (`genesis_prime/shared/creature/spawn`, `select`), run as the pure function it is:
 //// rows and the client's tables in, the spawns that start, the refusals and the
 //// coverage out. Expected values come from these places.
-//// - The decode of issue 375 (its facts `world_data.entity_type`,
+//// - The decode of the world spawns (its facts `world_data.entity_type`,
 ////   `world_data.creature_disposition`, `world_data.spawn_checks`, `0x140649e20`,
 ////   `0x140787760`, `0x140717560`, `0x1403ad540`): only NonPlayer rows start; a
 ////   row Friendly to both player factions, a row whose creature
@@ -1786,7 +1786,7 @@ pub fn the_exile_turret_is_attackable_by_exiles_only_test() -> Nil {
 pub fn a_turret_row_without_its_own_kind_stays_an_object_test() -> Nil {
   use <- owned_test.run(60_000)
   // The world database holds 241 type 13 rows, 40 of faction 170; a creature with no
-  // creature_kind row keeps being sent as an object, which #336 owns.
+  // creature_kind row keeps being sent as an object, which is not built.
   let selection =
     selected(rows: [
       spawn.Row(

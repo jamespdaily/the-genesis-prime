@@ -3351,7 +3351,7 @@ pub fn a_targeted_cast_counts_only_a_unit_in_the_reward_pane_test() -> Nil {
 pub fn a_targeted_cast_with_no_pane_counts_any_unit_test() -> Nil {
   use <- owned_test.run(60_000)
   // QuestObjective 4098 (quest 3145, Spell4 7103, count 10) has reward pane 0, so any
-  // unit counts (issue 724's decision 2c); TargetGroup 836, its spell's cast group, lists
+  // unit counts (decision 2c of the quest-target design); TargetGroup 836, its spell's cast group, lists
   // 9369 and not 24571.
   use tables <- quest_support.with_objectives(edits: [])
   let first =
@@ -3420,7 +3420,7 @@ pub fn a_pane_only_row_counts_its_pane_unit_test() -> Nil {
 pub fn a_self_aimed_cast_still_counts_with_no_target_test() -> Nil {
   use <- owned_test.run(60_000)
   // Quest 7618's objective 13884 (Spell4 40471) is aimed at the caster, so its cast
-  // names no unit (issue 724's decision 2c).
+  // names no unit (decision 2c of the quest-target design).
   use tables <- quest_support.with_objectives(edits: [])
   assert used_by(
       log: quest_support.log_of(rows: [

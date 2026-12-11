@@ -1,7 +1,7 @@
 //// The coverage rule of the health report (`genesis_prime/platform/health/coverage`): the
 //// report shows the logger's counts only while the handler has seen every warning since it was
 //// installed, and one failed check hides them for the rest of the VM. Evidence for each row:
-//// the design on issue 1805 (comment "Design", "Handler install and coverage"), which lists
+//// the step's design (comment "Design", "Handler install and coverage"), which lists
 //// the measured delivery of one event to a counting handler for each stopping setting, and OTP
 //// `logger_backend.erl:28-60,88-136`, `logger_config.erl:56-72`.
 

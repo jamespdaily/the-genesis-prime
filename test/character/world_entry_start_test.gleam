@@ -1,4 +1,4 @@
-//// The start a join builds for its unit (part 10a of #1483; the Design's D1, S2): everything the
+//// The start a join builds for its unit (part 10a; the Design's D1, S2): everything the
 //// unit starts from beside the map's answer, built from the character's rows and the tables
 //// alone, so the map can start the unit at its own `Join`. Layer: the pure world entry rule, no
 //// process. Expected values come from the rows the store holds for the character (its items,

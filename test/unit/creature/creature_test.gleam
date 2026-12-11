@@ -5,7 +5,7 @@
 ////   failure table): told `Watched(by)` it sends that connection its 0x262; told
 ////   `Unwatched(by)` its 0x355, if that connection was a viewer; it watches its
 ////   map run and stops with it.
-//// - Design C (the Design artifact of issue 274, section 2): every message about a
+//// - Design C (the design, section 2): every message about a
 ////   unit comes from its owner's process, so the 0x262 and the 0x355 are the
 ////   creature's own sends, to the viewer's connection.
 //// - The map's clock: `server_time_estimate_start` is the milliseconds since the
@@ -1807,7 +1807,7 @@ pub fn armor_modifier_changes_creature_mitigation_test() -> Nil {
     as "Armor 150 mitigates the strike: 50 becomes 20"
 }
 
-// ---- a thrown creature (issue 788) ----
+// ---- a thrown creature ----
 //
 // The throw of Spell4Effects 73826: kind 4 (away from a unit), 10 m, a flight of 375 ms,
 // flags 0 (the row's columns), the reference unit 5 behind the creature along x.
@@ -1963,7 +1963,7 @@ pub fn the_flight_end_timer_has_its_own_id_test() -> Nil {
     as "firing it lands the creature, which, with no player near, starts nothing"
 }
 
-// ---- a strike's gates (issue 817) ----
+// ---- a strike's gates ----
 //
 // The expected values are the Creature2 row 73464's (`table_rows -- Creature2 73464`:
 // level 1, faction 1441, creature2DifficultyId 1) and the client's comparison codes
@@ -2811,7 +2811,7 @@ pub fn a_run_only_creature_that_is_despawned_stops_at_its_corpse_timer_test() ->
     as "each viewer was sent its 0x355 at the removal: no second one, and no 0x262 that stands it again"
 }
 
-// ---- held unit states (issue 795) ----
+// ---- held unit states ----
 //
 // A go's UnitStateSet rows (Spell4Effects type 15) reach the Beast as `UnitStates`; state 6
 // (row 64365's, Spell4 32683 "Stun/Immune - 8 seconds": 8500 ms) is read as one that blocks

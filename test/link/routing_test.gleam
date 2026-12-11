@@ -13,7 +13,7 @@
 ////   (`opcode.0x241`), and which is read in the world too.
 //// - The owner of each message is where its decision lives, and the facts its
 ////   rule reads are the unit facts in the signature of the feature's `take`
-////   (the map of issue 1483's part 5, section 2): the link owns the hello, 0x038C,
+////   (the map of the design's part 5, section 2): the link owns the hello, 0x038C,
 ////   character select, the request to play and the dropped messages; the unit owns
 ////   what moves, casts, camps, dashes and chooses an innate or a way back from
 ////   death, from its own state; the character owns chat, the level fanfare and the

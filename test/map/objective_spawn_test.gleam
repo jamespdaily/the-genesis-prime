@@ -27,10 +27,10 @@
 //// - `movement_command.kind_14.facing`: yaw 0 faces -z, so a unit of yaw a faces
 ////   (-sin a, -cos a) in (x, z).
 //// - The scope is the worlds the server holds spawns for: the worlds of the stored
-////   rows (issue 602's fix round); a marker in another world is skipped and
+////   rows (the step's fix round); a marker in another world is skipped and
 ////   reported, so these tests store one row in World 3460, where the fixture's
 ////   markers are, and creature 4064 (in no kill objective) stands in it.
-//// - The ring, the slot order and the ids are the design's (issue 602): a count
+//// - The ring, the slot order and the ids are the design's: a count
 ////   above 1 at a marker puts its slots on the circle of half the marker's
 ////   radius, the slot i of k at the angle 2 pi i / k from the +x axis towards +z,
 ////   each facing the centre; the creatures of a group take the slots in the

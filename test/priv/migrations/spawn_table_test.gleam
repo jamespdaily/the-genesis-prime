@@ -8,7 +8,7 @@
 //// - The location mark (migration 0070): a quest giver import stands a creature at the first of
 ////   the N locations its retail page lists and records N when it is two or more; only a row a
 ////   run wrote may hold it.
-//// - The design of the world spawns (the Design artifact of issue 375, section
+//// - The design of the world spawns (its section
 ////   0): a row of the world database names its row in the file and any other row
 ////   has a source that is a content source; a source row is in the table once;
 ////   an import's file hash is 64 lower-case hex characters and its rows count is

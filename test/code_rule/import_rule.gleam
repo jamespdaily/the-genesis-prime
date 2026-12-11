@@ -448,7 +448,7 @@ pub type Rule {
   CharacterIdMakers
   /// Each constructor of the type `type_name` in the unit's message module has a field
   /// `field` of the type `field_type`: a message of the character names its sender, so the unit
-  /// takes it only from the character it is attached to (the Design of #1483, 4.2a).
+  /// takes it only from the character it is attached to (the Design, 4.2a).
   SenderNamed(type_name: String, field: String, field_type: String)
 }
 

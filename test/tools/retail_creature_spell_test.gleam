@@ -13,7 +13,7 @@
 ////   Radiant Sharpshot, Mistymurk Guard and Dominion Guard, Slice (22659) and Dice (22660)
 ////   for Wayward Guardian, Dice for Hungry Thermock Citizen. Mistymurk Guard's page lists
 ////   the shared scythe attacks 44262 and 44263 and the rifle 44267 as well.
-//// - Issue 1762, decision 2026-12-03: a `[DEPR_AUTO-ATTACK]` spell is taken only for a
+//// - Decision 2026-12-03: a `[DEPR_AUTO-ATTACK]` spell is taken only for a
 ////   creature with no other auto-attack row; the creatures that have one keep their rows.
 ////   The untargetable hostile creatures that gain a row start to attack.
 //// - Creature2 flags bit 0 means a player cannot target the creature

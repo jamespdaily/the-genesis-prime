@@ -3,7 +3,7 @@
 //// whole file back as a report only when it is exactly one good record. The dashboard is a
 //// development tool, so the client has no say: expected values come from OTP's documented
 //// behaviour (`erlang:statistics(scheduler_wall_time)`, `erlang:crc32/1`) and from the design on
-//// issue 1805 (comment "Design"), named in each test.
+//// the step's design (comment "Design"), named in each test.
 
 import genesis_prime/platform/health/report.{
   type Counts, type Reading, type Report, Counts, Failing, FirstFailure,
@@ -239,7 +239,7 @@ fn report_generator() -> qcheck.Generator(Report) {
 }
 
 /// Source: the design's "The report": the eight fields, each with its consumer; the ninth,
-/// `tree`, is #1807's.
+/// `tree`, is the recursive part the generator below builds.
 pub fn a_report_encodes_to_its_fields_and_decodes_back_to_the_same_report_test() -> Nil {
   use <- owned_test.run(60_000)
   qcheck.given(report_generator(), fn(report) {
@@ -255,8 +255,8 @@ pub fn a_report_encodes_to_its_fields_and_decodes_back_to_the_same_report_test()
   })
 }
 
-/// Source: issue 1139 "The server's log never holds the database password, even when a
-/// database connection crashes" (open): no text in a report.
+/// Source: the open issue on the server's log, "The server's log never holds the database password, even when a
+/// database connection crashes": no text in a report.
 pub fn a_report_holds_only_numbers_and_the_fixed_field_names_test() -> Nil {
   use <- owned_test.run(30_000)
   let names = [
@@ -301,7 +301,7 @@ pub fn a_report_holds_only_numbers_and_the_fixed_field_names_test() -> Nil {
   )
 }
 
-/// A record's JSON as an earlier server wrote it (issue 1806): eight fields, no `tree`.
+/// A record's JSON as an earlier server wrote it: eight fields, no `tree`.
 const written_before_the_tree =
   "{\"v\":1,\"generation\":2,\"seq\":12,\"uptime_ms\":61000,\"busy_share\":0.25,\"memory_bytes\":93211234,\"processes\":412,\"log\":{\"warning\":3,\"error\":1,\"critical_or_worse\":0}"
 
@@ -396,7 +396,7 @@ fn bytes_state_sh_reads() -> Int {
 }
 
 /// Source: `scripts/workflow/play_service/state.sh:345` (`head -c 4096`: a longer file is cut and
-/// reads as unreadable); the 193 and 326 bytes of #1806; the design review measured 678 bytes for
+/// reads as unreadable); 193 and 326 bytes in earlier measurements; the design review measured 678 bytes for
 /// this report. It frames through the production encoder, so a change on either side fails it.
 pub fn the_largest_report_with_every_supervisor_listed_frames_to_fewer_bytes_than_state_sh_reads_test() -> Nil {
   use <- owned_test.run(30_000)

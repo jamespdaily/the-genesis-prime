@@ -19,7 +19,7 @@
 ////   1.0, 86177 100.0 ("Full Heal") and 161906 holds no amount.
 //// - `Spell4Effects.effectType.26.dataBits06`: five level-1 Proxies name a
 ////   Prerequisite in dataBits06, which gates them against the caster.
-//// - The design of issue 418: a gain of a child started at each struck unit is
+//// - The design: a gain of a child started at each struck unit is
 ////   given once per go of its parent, so the plan moves it onto the Proxy.
 
 import genesis_prime/data/table/id.{Spell4BaseId, Spell4EffectsId}

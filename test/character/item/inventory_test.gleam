@@ -1024,7 +1024,7 @@ pub fn a_merge_past_the_stack_limit_fills_the_target_and_keeps_the_rest_test() -
 pub fn a_move_onto_a_full_stack_or_an_item_that_does_not_stack_swaps_test() -> Nil {
   use <- owned_test.run(10_000)
   // Each row: what it is, the item in slot 1, the item in slot 2. A 0x182 of
-  // slot 1 onto slot 2 is #579's swap for each.
+  // slot 1 onto slot 2 is the swap for each.
   let rows = [
     #(
       "a full target",

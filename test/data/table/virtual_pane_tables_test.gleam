@@ -1,7 +1,7 @@
 //// The type 32 objectives (a virtual item) of the client's quests that no creature links
 //// against what the server counts by their reward pane
 //// (`genesis_prime/character/quest/virtual_pane`). Expected values come from these places.
-//// - The Map of issue 1909 (2026-12-06, tables of 2026-12-05), read with
+//// - The Map (2026-12-06, tables of 2026-12-05), read with
 ////   `table_rows -- QuestObjective type=32` joined to `Quest2`, `TargetGroup`, `Creature2`:
 ////   677 type 32 slots in 522 quests; 380 of them in 306 quests that no Creature2 row links
 ////   (`Creature2.questAnimStateId`, Prerequisite type 43); of the 380, 47 have the pane group

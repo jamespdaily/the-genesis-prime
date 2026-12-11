@@ -1,7 +1,7 @@
 //// The collector's rule for one row of the bot (`bots/row_rule`): what the row's worker has
 //// told it, the one ending it decides, and the numbers and words of the line that ending is
 //// written as. Expected values come from these places.
-//// - The decisions are the arbitration table of the "Redesign" comment on issue 2018, part 2.3:
+//// - The decisions are the arbitration table of the "Redesign" design, part 2.3:
 ////   the first of a report and the deadline decides, the verdict is published after the
 ////   worker's end, a worker that ends with no report is no file.
 //// - The numbers of a row come from the frames and the public functions of `bots/bot_measure`

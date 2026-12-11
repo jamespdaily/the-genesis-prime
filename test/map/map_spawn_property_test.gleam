@@ -2,7 +2,7 @@
 //// run with the shell's part played by the test: a creature that is told `Retire`
 //// ends cleanly, the sweep and each spawn's restart timer fire when due on a clock
 //// the test owns, and a creature may crash. Expected values come from these places.
-//// - The design of the world spawns (the Design artifact of issue 375, sections 3
+//// - The design of the world spawns (its sections 3
 ////   and 5, test 18): a spawn has a running creature exactly when a player sees it
 ////   or no player has seen it for less than 70 s (60 s of idle stop and a sweep
 ////   every 10 s); the players who see a live spawn are exactly the viewers the map
