@@ -143,7 +143,11 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Default attack",
-      missing: "the Warrior's and the Stalker's armed attacks: the Warrior's spell tree holds a vital modifier of a vital the server does not read, and the Stalker's holds a Proxy effect that names a spell the client's table has no row for, so the server does not plan either and refuses their armed press",
+      missing: "a Proxy gated by a prerequisite of type 221 (the player's active ability bar holds, or does not hold, an ability): the cast does not read type 221, so a press of the Warrior's or the Stalker's attack starts the parent and no child, as the other four classes' attacks do",
+    ),
+    gap.Entry(
+      area: "Default attack",
+      missing: "a Proxy's dataBits06 gate is not read, and a Proxy row with dataBits08 0 is read as a Spell4 id, though 6,777 such rows name a number that is both a Spell4 id and a Spell4Base id; only a row with dataBits08 1 is read as a Spell4Base id",
     ),
   ]
 }

@@ -3852,26 +3852,55 @@ pub fn chain_extended(
 
 /// Whether a Proxy row's dataBits00 is an ability's Spell4Base id and not a Spell4 id: the
 /// row's dataBits08 is 1 (`Spell4Effects.effectType.26.base`).
-pub fn proxy_names_a_base(effect _effect: spell4_effects.Spell4Effects) -> Bool {
-  False
+pub fn proxy_names_a_base(effect effect: spell4_effects.Spell4Effects) -> Bool {
+  effect.data_bits08 == 1
 }
 
-/// The Spell4 id a Proxy row names as its child: dataBits00, else dataBits01 when
-/// dataBits00 is 0 and the Spell4 table has that row, else 0, which names nothing. The client
-/// gives a Proxy no behaviour of its own, so the rows are the only evidence of the name
-/// (`Spell4Effects.effectType.26.periodic`: 1,701 of the 1,808 rows with dataBits00 0 hold a
-/// Spell4 row in dataBits01). Every reader of a Proxy's child asks this.
+/// The Spell4 id a Proxy row names as its child. A row that names an ability
+/// (`proxy_names_a_base`) names the Spell4 row of tierIndex 1 of the Spell4Base in
+/// dataBits00, or 0 when the base has none. Any other row names dataBits00, else dataBits01
+/// when dataBits00 is 0 and the Spell4 table has that row, else 0, which names nothing. The
+/// client gives a Proxy no behaviour of its own, so the rows are the only evidence of the
+/// name (`Spell4Effects.effectType.26.periodic`: 1,701 of the 1,808 rows with dataBits00 0
+/// hold a Spell4 row in dataBits01). Every reader of a Proxy's child asks this.
 pub fn proxy_named(
   tables tables: table_store.Tables,
   effect effect: spell4_effects.Spell4Effects,
 ) -> Int {
-  case effect.data_bits00 {
-    0 ->
+  case proxy_names_a_base(effect:), effect.data_bits00 {
+    True, base ->
+      case
+        list.find(spell4.all(tables), fn(row) {
+          row.spell4_base_id_base_spell == base && row.tier_index == 1
+        })
+      {
+        Ok(row) -> row.id
+        Error(Nil) -> 0
+      }
+    False, 0 ->
       case spell4.get(tables:, id: Spell4Id(effect.data_bits01)) {
         Ok(_) -> effect.data_bits01
         Error(Nil) -> 0
       }
-    named -> named
+    False, named -> named
+  }
+}
+
+/// `proxy_named`, or `ProxyBaseHasNoTier1` when the row names an ability whose Spell4Base
+/// has no Spell4 row of tierIndex 1: such a row is not skipped.
+fn proxy_child_of(
+  tables tables: table_store.Tables,
+  spell4_id spell4_id: Int,
+  effect effect: spell4_effects.Spell4Effects,
+) -> Result(Int, PlanError) {
+  case proxy_named(tables:, effect:), proxy_names_a_base(effect:) {
+    0, True ->
+      Error(ProxyBaseHasNoTier1(
+        spell4_id:,
+        effect_id: effect.id,
+        base: effect.data_bits00,
+      ))
+    named, _ -> Ok(named)
   }
 }
 
@@ -3889,10 +3918,11 @@ fn proxy_of(
   condition condition: Condition,
   period period: Option(Periodic),
 ) -> Result(Proxy, PlanError) {
+  use named <- result.try(proxy_child_of(tables:, spell4_id:, effect:))
   use child <- result.map(spell_of(
     tables:,
     sources:,
-    spell4_id: proxy_named(tables:, effect:),
+    spell4_id: named,
     chain:,
     threshold_costs: [],
     struck_by: case target {
@@ -7788,7 +7818,7 @@ fn proxy_reading(
   spell4_id spell4_id: Int,
   effect effect: spell4_effects.Spell4Effects,
 ) -> Result(RowReading, PlanError) {
-  let named = proxy_named(tables:, effect:)
+  use named <- result.try(proxy_child_of(tables:, spell4_id:, effect:))
   use <- bool.guard(named == 0, return: Ok(LeftOut(why: ProxyNamesNoSpell)))
   use <- bool.guard(
     when: effect.tick_time == 0

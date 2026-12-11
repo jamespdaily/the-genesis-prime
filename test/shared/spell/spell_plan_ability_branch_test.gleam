@@ -14,7 +14,7 @@
 ////     The bases are Relentless Strikes (Spell4 32078) and Menacing Strike (61053); Spell4
 ////     39339 is a deprecated Spellslinger spell whose Spell4Effects row 85996 changes vital 9.
 ////   - Type 221 is a test of the player's active action set for the ability: comparison 1 is
-////     held and 2 is not held (`0x1404a2100` case 0xdd, `0x14049d6d0`); the word it compares
+////     held and 2 is not held (`0x1404a2100` case 0xdd); the word it compares
 ////     is read as a Spell4Base id, which fits all 15 gated rows (a reading of the data,
 ////     fairly sure).
 //// - The Spell4 table: a base's tier 1 row is its row with tierIndex 1 (`GetSpellIdForTier`
