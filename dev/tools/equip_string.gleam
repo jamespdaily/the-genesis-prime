@@ -99,15 +99,11 @@ pub fn wearer_of(
     gender: pinned_gender,
     world_id: start_place.training_world,
     zone: pinned_zone,
-    checker: wearer.checker_of(
-      tables:,
-      level: profile.level,
-      items: [],
-      house_item: False,
-      tradeskills: [],
-      achievements: [],
-      loadout: held_loadout,
-    ),
+    items: [],
+    house_item: False,
+    tradeskills: [],
+    achievements: [],
+    loadout: held_loadout,
   )
 }
 

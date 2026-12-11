@@ -17,7 +17,7 @@ import genesis_prime/character/item/wearer
 import genesis_prime/data/table/id.{ClassId, Item2Id, RaceId, Spell4BaseId}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/store/store
-import genesis_prime/shared/quest/prerequisite
+import genesis_prime/shared/spell/ability_book
 import gleam/dict
 import gleam/list
 import gleam/option.{None, Some}
@@ -26,46 +26,48 @@ import shared/spell/ability_book_support
 import support/fixture_tables
 import tools/owned_test
 
-/// The wearer of a Human with these facts at world 426, zone 648, holding nothing.
+/// The wearer of a Human at a faction, world and zone, holding nothing, with the loadout of
+/// its class.
 fn wearing(
   tables tables: table_store.Tables,
+  faction_id faction_id: Int,
   class_id class_id: Int,
   level level: Int,
+  world_id world_id: Int,
+  zone zone: Int,
 ) -> Wearer {
   wearer.of(
     tables:,
-    faction_id: 167,
+    faction_id:,
     level:,
     race_id: RaceId(1),
     class_id: ClassId(class_id),
     path: 3,
     gender: 1,
-    world_id: 426,
-    zone: 648,
-    checker: holding(tables:, level:),
-  )
-}
-
-fn holding(
-  tables tables: table_store.Tables,
-  level level: Int,
-) -> prerequisite.Checker {
-  wearer.checker_of(
-    tables:,
-    level:,
+    world_id:,
+    zone:,
     items: [],
     house_item: False,
     tradeskills: [],
     achievements: [],
-    loadout: ability_book_support.loadout_of(tables:, class_id: 2),
+    loadout: ability_book_support.loadout_of(tables:, class_id:),
   )
+}
+
+/// The wearer of a Dominion Human at world 426, zone 648, holding nothing.
+fn exiled(
+  tables tables: table_store.Tables,
+  class_id class_id: Int,
+  level level: Int,
+) -> Wearer {
+  wearing(tables:, faction_id: 167, class_id:, level:, world_id: 426, zone: 648)
 }
 
 pub fn a_wearer_holds_each_fact_it_is_given_test() -> Nil {
   // deadline: 5 s measured
   use <- owned_test.run(60_000)
   let tables = fixture_tables.shared()
-  let engineer = wearing(tables:, class_id: 2, level: 7)
+  let engineer = exiled(tables:, class_id: 2, level: 7)
   assert engineer.faction_id == 167 as "the faction is the one given"
   assert engineer.level == 7 as "the level is the one given"
   assert engineer.player.level == 7
@@ -79,27 +81,21 @@ pub fn a_wearer_holds_each_fact_it_is_given_test() -> Nil {
     as "the zone and its parent, the zone first (WorldZone 648 has parent 35)"
   assert engineer.item_proficiencies == 0x42
     as "the Engineer's Class.startingItemProficiencies is 66"
-  assert wearing(tables:, class_id: 4, level: 7).item_proficiencies == 260
+  assert exiled(tables:, class_id: 4, level: 7).item_proficiencies == 260
     as "the Medic's Class.startingItemProficiencies is 260"
   let upper =
-    wearer.of(
+    wearing(
       tables:,
       faction_id: 166,
+      class_id: 2,
       level: 1,
-      race_id: RaceId(1),
-      class_id: ClassId(2),
-      path: 0,
-      gender: 0,
       world_id: 870,
       zone: 1411,
-      checker: holding(tables:, level: 1),
     )
   assert upper.player.zones == [1411, 1305, 1304]
     as "a zone with two parents walks to the top (WorldZone 1411, 1305, 1304)"
   assert upper.faction_id == 166 && upper.player.world_id == 870
     as "another faction and world are held as given"
-  assert upper.checker == holding(tables:, level: 1)
-    as "the checker is the one given, not another"
 }
 
 pub fn a_wearers_level_and_its_players_level_are_one_number_test() -> Nil {
@@ -107,9 +103,17 @@ pub fn a_wearers_level_and_its_players_level_are_one_number_test() -> Nil {
   use <- owned_test.run(60_000)
   let tables = fixture_tables.shared()
   qcheck.given(qcheck.bounded_int(from: 1, to: 50), fn(level) {
-    let built = wearing(tables:, class_id: 2, level:)
+    let built = exiled(tables:, class_id: 4, level:)
     assert built.level == level && built.player.level == level
       as "the wearer's level and its player's level are the level given"
+    let bag =
+      ability_book.bag(
+        loadout: ability_book_support.loadout_of(tables:, class_id: 4),
+        level:,
+        house_item: False,
+      )
+    assert built.checker.book == bag
+      as "the checker's ability bag is the class's bag at that same level (the Medic's bag grows with the level: SpellLevel rows at levels 6 and above)"
   })
 }
 

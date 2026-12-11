@@ -339,9 +339,10 @@ fn offered_rows(
 /// mentioned by the bot first (`Accept.mention`).
 const accept_checks = 0xffff_ddff
 
-/// What `can_accept` reads of the bot: its wearer's player (`wearer_of`: level, race, class,
-/// path, gender and place), its factions (`Family`), its log as the server's own rows (each
-/// quest in the state the bot was told) and no items or spells.
+/// What `can_accept` reads of the bot: its wearer's player and checker (`wearer_of`: level, race,
+/// class, path, gender and place; the class's ability bag and a copy of the achievements, as the
+/// connection's asker holds them), its factions (`Family`) and its log as the server's own rows
+/// (each quest in the state the bot was told).
 pub fn asker_of(
   sources sources: Sources,
   family family: Family,
@@ -364,22 +365,16 @@ pub fn asker_of(
     })
   case quest_log.from_rows(rows:, tables: sources.tables) {
     Error(refused) -> Error(refused)
-    Ok(held) ->
+    Ok(held) -> {
+      let wearer = wearer_of(tables: sources.tables, family:, log:)
       Ok(quest_rule.Asker(
-        player: wearer_of(tables: sources.tables, family:, log:).player,
+        player: wearer.player,
         factions: family.factions,
         log: held,
         standings: reputation_standing.none(),
-        checker: prerequisite.Checker(
-          items: [],
-          book: [],
-          world_difficulty: prerequisite.world_difficulty,
-          in_duel: prerequisite.in_duel,
-          healthy_gaming_state: prerequisite.healthy_gaming_state,
-          tradeskill_tiers: prerequisite.no_tradeskill_tiers(),
-          achievements: None,
-        ),
+        checker: wearer.checker,
       ))
+    }
   }
 }
 
@@ -2063,15 +2058,11 @@ pub fn wearer_of(
     gender: family.gender,
     world_id: family.world_id,
     zone: family.zone,
-    checker: wearer.checker_of(
-      tables:,
-      level: log.level,
-      items: [],
-      house_item: False,
-      tradeskills: [],
-      achievements: [],
-      loadout: family.loadout,
-    ),
+    items: [],
+    house_item: False,
+    tradeskills: [],
+    achievements: [],
+    loadout: family.loadout,
   )
 }
 

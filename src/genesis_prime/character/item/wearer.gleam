@@ -4,12 +4,14 @@
 //// differently from the others, and the comparison would stop being a check of the connection.
 ////
 //// ```
-//// faction, level, race, class, path, gender, world, zone, checker
+//// faction, level, race, class, path, gender, world, zone
 ////   ─▶ the player facts the prerequisites read (prerequisite.player_of)
-////   ─▶ the class's item proficiencies ─▶ Wearer
+////   ─▶ the class's item proficiencies
 ////
 //// level, items, house item, tradeskills, achievements, loadout
 ////   ─▶ the checker: items, ability bag, tradeskill tiers, achievements
+////
+//// both ─▶ Wearer
 //// ```
 ////
 //// The faction and level are the character's own: a player's unit is made with the character's
@@ -31,7 +33,8 @@ import gleam/option.{Some}
 
 /// The wearer of a character with these facts at a world and zone: its faction and level, the
 /// facts the prerequisites read (race and class among them, and the world and the zone with its
-/// parents), the class's item proficiencies and the checker the caller holds.
+/// parents), the class's item proficiencies and the checker of what it holds (`checker_of`),
+/// built at the same level.
 pub fn of(
   tables tables: table_store.Tables,
   faction_id faction_id: Int,
@@ -42,7 +45,11 @@ pub fn of(
   gender gender: Int,
   world_id world_id: Int,
   zone zone: Int,
-  checker checker: prerequisite.Checker,
+  items items: List(store.HeldItem),
+  house_item house_item: Bool,
+  tradeskills tradeskills: List(store.HeldTradeskill),
+  achievements achievements: List(store.HeldAchievement),
+  loadout loadout: Loadout,
 ) -> Wearer {
   Wearer(
     faction_id:,
@@ -58,7 +65,15 @@ pub fn of(
       level:,
     ),
     item_proficiencies: character_state.item_proficiencies(tables:, class_id:),
-    checker:,
+    checker: checker_of(
+      tables:,
+      level:,
+      items:,
+      house_item:,
+      tradeskills:,
+      achievements:,
+      loadout:,
+    ),
   )
 }
 

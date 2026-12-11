@@ -14,6 +14,7 @@ import bots/quest_plan.{
   PressOneOf, Project, ReadAgain, Slay, StateOf, Stop, Talk, TurnIn,
   UnhandledObjective, UseTool, UseUnit, Visit, Way,
 }
+import genesis_prime/character/item/equip_requirement.{type Wearer}
 import genesis_prime/character/quest/objective
 import genesis_prime/character/quest/place_objective
 import genesis_prime/character/quest/quest as quest_rule
@@ -1751,6 +1752,16 @@ pub fn the_reward_the_bot_chooses_is_one_the_server_offers_the_class_test() -> N
     as "the Medic (bit 4) is offered the first row"
 }
 
+/// The zone family of the fixture's bot, and its wearer at the level of a log of that level.
+fn bot_wearer(level level: Int) -> #(quest_plan.Family, Wearer) {
+  let tables = fixture_tables.shared()
+  let assert Some(family) =
+    quest_plan_support.zone_sources_over(tables:, spawned: set.new()).zone_family
+    as "the sources hold a zone family"
+  let log = quest_plan_support.heard(frames: []) |> quest_plan.with_level(level)
+  #(family, quest_plan.wearer_of(tables:, family:, log:))
+}
+
 pub fn the_bots_wearer_has_the_level_of_its_log_in_the_wearer_and_its_player_test() -> Nil {
   // deadline: 5 s measured
   use <- owned_test.run(60_000)
@@ -1758,12 +1769,7 @@ pub fn the_bots_wearer_has_the_level_of_its_log_in_the_wearer_and_its_player_tes
   // (`wearer.of`), and a condition on the unit's level (prerequisite type 1) reads the player's.
   // No client choice row has a prerequisite on its item, so the choices the bot is offered do
   // not show it: the wearer does.
-  let tables = fixture_tables.shared()
-  let assert Some(family) =
-    quest_plan_support.zone_sources_over(tables:, spawned: set.new()).zone_family
-    as "the sources hold a zone family"
-  let log = quest_plan_support.heard(frames: []) |> quest_plan.with_level(5)
-  let wearer = quest_plan.wearer_of(tables:, family:, log:)
+  let #(family, wearer) = bot_wearer(level: 5)
   assert wearer.level == 5 as "the wearer is at the level of the bot's log"
   assert wearer.player.level == 5
     as "the player the prerequisites read is at that level, not at level 1"
@@ -1780,12 +1786,7 @@ pub fn the_bots_wearer_holds_the_achievements_and_the_bag_the_connections_does_t
   // class's ability bag, which holds the Recall item (Spell4Base 7575); `None` is a check that
   // does not read an achievement, a different answer. No client choice row has a prerequisite
   // on its item, so the choices do not show it: the wearer does.
-  let tables = fixture_tables.shared()
-  let assert Some(family) =
-    quest_plan_support.zone_sources_over(tables:, spawned: set.new()).zone_family
-    as "the sources hold a zone family"
-  let log = quest_plan_support.heard(frames: [])
-  let wearer = quest_plan.wearer_of(tables:, family:, log:)
+  let #(_, wearer) = bot_wearer(level: 1)
   assert wearer.checker.achievements == Some(dict.new())
     as "the checker holds a copy of the achievements, an empty one"
   assert list.contains(wearer.checker.book, Spell4BaseId(7575))
