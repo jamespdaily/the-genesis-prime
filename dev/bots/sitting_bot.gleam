@@ -73,7 +73,7 @@
 ////   and `--trainer`.
 //// - `--drop <Creature2 id>` adds the drop check to the run (`bots/sitting_bot/drop_checks`): each
 ////   second the bot presses the first ability of its bag that strikes at no cost and no recharge
-////   (`fight_plan.killer`) at the nearest unit of that creature it has seen, until `kills_wanted`
+////   (`fight_plan.killer`) at the lowest-numbered unit of that creature it has seen and not been told dead, until `kills_wanted`
 ////   (10, a marked guess) have died. The report's last line says PASS when a quest-start item
 ////   was granted by a 0x0111 of the reason 15 (loot) and the item's quest is for the bot's own
 ////   faction alone (Quest2 `questPlayerFactionEnum`, the client's check 0x1405529c0), FAIL when
@@ -624,7 +624,7 @@ fn finished(raw raw: Raw) -> Result(Options, Usage) {
     Error(EquipTakesNoPrepareOrPressOrTrainer),
   )
   use <- bool.guard(
-    option.is_some(raw.drop) && { partial || option.is_some(raw.ability) },
+    option.is_some(raw.drop) && partial,
     Error(DropIsForTheFullRun),
   )
   use <- bool.guard(option.is_some(raw.drop) && raw.equip, Error(DropAndEquip))
@@ -1088,7 +1088,11 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Sitting bot drops",
-      missing: "the bot does not walk to the creature it kills: it presses at the nearest unit of the creature it has seen, so a creature beyond the press's reach is never struck and the check says NOT SEEN, and a corpse stays the bot's target until the unit is removed",
+      missing: "the bot does not walk to the creature it kills: it presses at the lowest-numbered unit of the creature it has seen and not been told dead (the book holds no positions), so when that unit is beyond the press's reach it is pressed at every second for the whole sitting, no reachable unit of the creature is tried, and the check says NOT SEEN",
+    ),
+    gap.Entry(
+      area: "Sitting bot drops",
+      missing: "a loot grant that grows a stack the bot already holds: the server writes it as a 0x017F of the reason 15, which the drop check does not read, and a `--drop` run does not clear the bag, so a stackable quest-start item left by an earlier run shows as NOT SEEN, which hides a FAIL for a withheld item (item 6954 stacks to 1, so the Xenobreeder run is not affected)",
     ),
     gap.Entry(
       area: "Sitting bot drops",
@@ -1847,7 +1851,7 @@ type Drops {
   )
 }
 
-/// The drop duty: presses the killer at the creature's nearest unit when the rule wants a
+/// The drop duty: presses the killer at the creature's lowest-numbered living unit when the rule wants a
 /// kill, the press is ready and the unit is not dead, and reports it.
 pub fn drop_step(sitting sitting: Sitting) -> Sitting {
   case sitting.drops {
