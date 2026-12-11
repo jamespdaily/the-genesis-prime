@@ -41,7 +41,7 @@ fn entering(
     unit_entry.start(
       start: UnitStart(..start, saved_health:, arrival:, moving:),
       placement:,
-      rules: world_entry_support.unit_rules(),
+      unit_settings: world_entry_support.unit_settings(),
     )
     as "the tables hold the level's rows"
   unit
@@ -137,7 +137,7 @@ pub fn the_entry_burst_is_written_in_the_clients_order_test() -> Nil {
         state: unit,
         from: the_character(),
         block:,
-        rules: world_entry_support.unit_rules(),
+        unit_settings: world_entry_support.unit_settings(),
         now: world_entry_support.now(),
       )
     assert ids(outs:)
@@ -200,7 +200,7 @@ pub fn the_unit_holds_its_own_writes_while_entering_and_writes_them_after_the_bu
       state: unit,
       from: the_character(),
       block: a_play_block(),
-      rules: world_entry_support.unit_rules(),
+      unit_settings: world_entry_support.unit_settings(),
       now: world_entry_support.now(),
     )
   assert unit_entry.held(state: before_begin) == [create, news, notice]
@@ -229,7 +229,7 @@ pub fn a_leave_asked_during_entering_ends_the_unit_without_a_burst_test() -> Nil
     let #(unit, left) =
       connection_leave.left(
         entered: unit,
-        rules: world_entry_support.unit_rules(),
+        unit_settings: world_entry_support.unit_settings(),
         now: world_entry_support.now(),
       )
     assert ids(outs: left) == [] as "an entering unit's leave writes no frame"
@@ -241,7 +241,7 @@ pub fn a_leave_asked_during_entering_ends_the_unit_without_a_burst_test() -> Nil
         state: ended,
         from: the_character(),
         block: a_play_block(),
-        rules: world_entry_support.unit_rules(),
+        unit_settings: world_entry_support.unit_settings(),
         now: world_entry_support.now(),
       )
     assert ids(outs:) == [] as reason
@@ -269,7 +269,7 @@ pub fn a_leave_asked_during_entering_ends_the_unit_without_a_burst_test() -> Nil
       state: unit,
       from: the_character(),
       block: [],
-      rules: world_entry_support.unit_rules(),
+      unit_settings: world_entry_support.unit_settings(),
       now: world_entry_support.now(),
     )
   assert ids(outs: first) != [] as "the first Begin writes the burst"
@@ -278,7 +278,7 @@ pub fn a_leave_asked_during_entering_ends_the_unit_without_a_burst_test() -> Nil
       state: begun,
       from: the_character(),
       block: [],
-      rules: world_entry_support.unit_rules(),
+      unit_settings: world_entry_support.unit_settings(),
       now: world_entry_support.now(),
     )
   assert ids(outs: second) == [] as "a second Begin writes nothing"
@@ -287,7 +287,7 @@ pub fn a_leave_asked_during_entering_ends_the_unit_without_a_burst_test() -> Nil
       state: unit,
       from: CharacterAddress(play: 99),
       block: [],
-      rules: world_entry_support.unit_rules(),
+      unit_settings: world_entry_support.unit_settings(),
       now: world_entry_support.now(),
     )
   assert ids(outs: other) == []
@@ -309,14 +309,14 @@ pub fn a_leave_of_an_entered_unit_writes_no_burst_and_ends_the_unit_test() -> Ni
       state: unit,
       from: the_character(),
       block: a_play_block(),
-      rules: world_entry_support.unit_rules(),
+      unit_settings: world_entry_support.unit_settings(),
       now: world_entry_support.now(),
     )
   assert entered.stage == stage.Entered as "the burst began the unit"
   let #(left, outs) =
     connection_leave.left(
       entered:,
-      rules: world_entry_support.unit_rules(),
+      unit_settings: world_entry_support.unit_settings(),
       now: world_entry_support.now(),
     )
   assert list.all(outs, fn(out) {
@@ -340,7 +340,7 @@ pub fn a_leave_of_an_entered_unit_writes_no_burst_and_ends_the_unit_test() -> Ni
       state: ended,
       from: the_character(),
       block: a_play_block(),
-      rules: world_entry_support.unit_rules(),
+      unit_settings: world_entry_support.unit_settings(),
       now: world_entry_support.now(),
     )
   assert ids(outs: again) == [] as "a Begin after the end writes no burst"

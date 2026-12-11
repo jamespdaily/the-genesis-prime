@@ -5,7 +5,7 @@
 //// state. The ability trees, the activate spells, the cast-a-spell objectives' spells and the
 //// level-up fanfares are worked out from the tables where they are read (`plans`,
 //// `held_plans`, `activations`, `shortcut_spells`, `level_ups`). The host makes it from the connection's
-//// settings (genesis_prime/connection/state `unit_rules`); nothing here changes in a stay.
+//// settings (genesis_prime/connection/state `unit_settings`); nothing here changes in a stay.
 
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/game_number.{type GameNumbers}
@@ -28,8 +28,8 @@ import genesis_prime/unit/state as unit_state
 import gleam/dict.{type Dict}
 
 /// The settings the unit reads.
-pub type UnitRules {
-  UnitRules(
+pub type UnitSettings {
+  UnitSettings(
     /// The client's game tables: a race's hit radius, the gear's bases, the level's properties.
     tables: table_store.Tables,
     /// The Tutorial row each WorldZone shows when the player lands in it or walks into it
@@ -67,10 +67,10 @@ pub type UnitRules {
 
 /// The ability trees the cast rule reads for the standing spells, every ability at tier 1: the
 /// client's, with the server's Proxies planted into them. A press reads `held_plans`.
-pub fn plans(rules rules: UnitRules) -> spell_plan.Plans {
+pub fn plans(unit_settings unit_settings: UnitSettings) -> spell_plan.Plans {
   server_proxy.planted_into(
-    plans: spell_plan.plans_with_later(rules.tables),
-    proxies: rules.server_proxies,
+    plans: spell_plan.plans_with_later(unit_settings.tables),
+    proxies: unit_settings.server_proxies,
   )
 }
 
@@ -78,10 +78,10 @@ pub fn plans(rules rules: UnitRules) -> spell_plan.Plans {
 /// holds in the active set put under each ability they hold above tier 1
 /// (genesis_prime/shared/spell/held_tier), then the server's Proxies planted into those plans.
 pub fn held_plans(
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   entered entered: unit_state.State,
 ) -> spell_plan.Plans {
-  let tables = rules.tables
+  let tables = unit_settings.tables
   server_proxy.planted_into(
     plans: with_item_spells(
       plans: held_tier.plans_of(
@@ -90,9 +90,9 @@ pub fn held_plans(
         tiers: spell_tier.tiers(tables),
         held: entered.copies.bars.held_tiers,
       ),
-      activations: activations(rules:),
+      activations: activations(unit_settings:),
     ),
-    proxies: rules.server_proxies,
+    proxies: unit_settings.server_proxies,
   )
 }
 
@@ -123,17 +123,23 @@ fn with_item_spells(
 
 /// The activate spells' plans and prerequisites the cast rule reads
 /// (genesis_prime/shared/spell/activate).
-pub fn activations(rules rules: UnitRules) -> activate.Activations {
-  activate.activations(tables: rules.tables)
+pub fn activations(
+  unit_settings unit_settings: UnitSettings,
+) -> activate.Activations {
+  activate.activations(tables: unit_settings.tables)
 }
 
 /// The plans of the spells the cast-a-spell objectives name
 /// (genesis_prime/unit/spell/shortcut_spell).
-pub fn shortcut_spells(rules rules: UnitRules) -> shortcut_spell.Shortcuts {
-  shortcut_spell.shortcuts(tables: rules.tables)
+pub fn shortcut_spells(
+  unit_settings unit_settings: UnitSettings,
+) -> shortcut_spell.Shortcuts {
+  shortcut_spell.shortcuts(tables: unit_settings.tables)
 }
 
 /// The plans of the level-up fanfares (genesis_prime/unit/spell/level_up).
-pub fn level_ups(rules rules: UnitRules) -> level_up.Fanfares {
-  level_up.fanfares(tables: rules.tables)
+pub fn level_ups(
+  unit_settings unit_settings: UnitSettings,
+) -> level_up.Fanfares {
+  level_up.fanfares(tables: unit_settings.tables)
 }

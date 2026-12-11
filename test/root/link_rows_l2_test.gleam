@@ -248,7 +248,7 @@ fn begun_at(
     unit_entry.start(
       start: UnitStart(..start, place:),
       placement:,
-      rules: world_entry_support.unit_rules(),
+      unit_settings: world_entry_support.unit_settings(),
     )
     as "the tables hold the level's rows"
   let #(begun, outs) =
@@ -256,7 +256,7 @@ fn begun_at(
       state: unit,
       from: start.character,
       block: [],
-      rules: world_entry_support.unit_rules(),
+      unit_settings: world_entry_support.unit_settings(),
       now: world_entry_support.now(),
     )
   #(begun, unit_out.frames(outs:))

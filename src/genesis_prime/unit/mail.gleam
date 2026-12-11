@@ -1,6 +1,6 @@
-//// What the unit sends the host and what the unit process is sent, by who takes it (the Design
-//// of #1483, 4.2 and 4.2a): each message names the unit that sent it, and the host drops one
-//// from a unit it is not attached to. Types only (`code_rule/import_rule`, row `MessageModule`).
+//// What the unit sends the host and what the unit process is sent, by who takes it: each message
+//// names the unit that sent it, and the host drops one from a unit it is not attached to. Types
+//// only (`code_rule/import_rule`, row `MessageModule`).
 ////
 //// ```
 //// unit ─ Entered(from, frames) ─▶ link   the burst: the unit is attached, the character's held frames follow

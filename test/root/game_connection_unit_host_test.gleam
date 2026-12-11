@@ -151,7 +151,7 @@ pub fn the_host_watches_the_unit_and_the_unit_watches_the_host_and_its_map_test(
   let assert Ok(settings) =
     unit_process.settings(
       launch:,
-      rules: unit_take_support.the_rules(),
+      unit_settings: unit_take_support.the_unit_settings(),
       entry_deadline_ms: 10_000,
     )
     as "the tables hold the unit's rows"
@@ -459,7 +459,7 @@ pub fn the_news_the_unit_took_while_entering_is_written_after_the_characters_cha
       let assert Ok(settings) =
         unit_process.settings(
           launch:,
-          rules: unit_take_support.the_rules(),
+          unit_settings: unit_take_support.the_unit_settings(),
           entry_deadline_ms: 10_000,
         )
         as "the tables hold the unit's rows"
@@ -1012,7 +1012,7 @@ pub fn a_unit_that_dies_in_the_entry_window_gives_the_entry_report_equal_to_the_
         stamp:,
         writer: None,
       ),
-      rules: unit_take_support.the_rules(),
+      unit_settings: unit_take_support.the_unit_settings(),
       entry_deadline_ms: 10_000,
     )
     as "the tables hold the unit's rows"

@@ -1,4 +1,4 @@
-//// The character's rule (the Design of #1483, 4.2): a message in, the new state and what to
+//// The character's rule: a message in, the new state and what to
 //// carry out, in order: experience, level and bars, quests and objectives, the turn-in and the
 //// save, and the items, currencies, vendors and items that run out.
 ////
@@ -58,7 +58,7 @@
 ////   Answered(outcome) ─▶ genesis_prime/character/character_ask, then the kind's rule reads the answer
 //// ```
 ////
-//// - **A message of the unit is taken only from the attached unit** (`State.unit`, Design 4.2a):
+//// - **A message of the unit is taken only from the attached unit** (`State.unit`):
 ////   `Event`, `Spend` and `Applied` from another address are dropped with a log line.
 //// - **The character decides and the unit applies.** The level, experience, bars, points spent,
 ////   items and what they give are the character's; the unit reads the level as its stat 10 and
@@ -300,8 +300,8 @@ pub type Out {
   /// connection's) and waits for the answer in `Joining`. It ends the step.
   Joins(place: Place, health: Option(Int), told: Option(String))
   /// The character's four timers (the save, the quest reset, the quest deadline and the item
-  /// expiry) are cancelled: the stay is ending (the Design of #1483, 4.2: they are the
-  /// character's, so the unit's `Leave` does not end them).
+  /// expiry) are cancelled: the stay is ending (they are the character's, so the unit's `Leave`
+  /// does not end them).
   CancelsStayTimers
   /// Start the timer that saves the player's place.
   StartsSaveTimer
@@ -347,7 +347,7 @@ pub type Out {
 
 /// One message in, the new state and what to carry out, in order. While a leave is out, every
 /// message of the leaving unit but its end is dropped: the map's answer and the unit's last
-/// messages come from two senders and in either order (the Design of #1483, 4.2a, R6).
+/// messages come from two senders and in either order.
 pub fn step(
   state state: State,
   rules rules: Rules,
@@ -607,7 +607,7 @@ fn taken(
 /// gave the character its address and the place it entered at as the first report held, so a unit
 /// that ends before it reports still has its place saved): it was made with the revisions the
 /// character holds, so a copy sent to the unit that left leaves no barrier waiting, and what
-/// the barrier held goes out after the unit's burst (the Design of #1483, 4.2, 4.3).
+/// the barrier held goes out after the unit's burst.
 pub fn attached(state state: State) -> #(State, List(Out)) {
   let #(barrier, release) =
     barrier.reattached(barrier: state.barrier, revisions: state.barrier.sent)
@@ -5323,7 +5323,7 @@ fn last_report_taken(
 }
 
 /// A trigger of the character's own that reads the unit's facts fired: the unit is asked for
-/// them, and the trigger is taken as the input it was when the answer comes (Design 4.5, D2). A
+/// them, and the trigger is taken as the input it was when the answer comes. A
 /// trigger that fires again while its probe is out sends none.
 fn fired(
   state state: State,

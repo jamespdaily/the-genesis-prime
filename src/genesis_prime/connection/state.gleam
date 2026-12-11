@@ -228,7 +228,7 @@ pub type Status {
   Waiting(holder: Holder, on: Waiting)
 }
 
-/// What the one status that waits is waiting on (the Design of #1483, 4.9): it replaces a status
+/// What the one status that waits is waiting on: it replaces a status
 /// for each ask, so a status missing from one of the lists that named them was a bug of its own.
 ///
 /// ```

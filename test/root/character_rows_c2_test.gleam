@@ -512,7 +512,7 @@ fn unit_takes(
   let #(standing, _) =
     casting.standing_changed(
       entered: unit,
-      rules: world_entry_support.unit_rules(),
+      unit_settings: world_entry_support.unit_settings(),
       now: world_entry_support.now(),
     )
   let #(_, made) =
@@ -523,7 +523,7 @@ fn unit_takes(
           let assert Ok(connection_copy.Copied(state:, outs:, standing:)) =
             connection_copy.applied(
               entered: unit,
-              rules: world_entry_support.unit_rules(),
+              unit_settings: world_entry_support.unit_settings(),
               now: world_entry_support.now(),
               revision:,
               change:,
@@ -534,7 +534,7 @@ fn unit_takes(
             True ->
               casting.standing_changed(
                 entered: state,
-                rules: world_entry_support.unit_rules(),
+                unit_settings: world_entry_support.unit_settings(),
                 now: world_entry_support.now(),
               )
             False -> #(state, [])
@@ -1097,13 +1097,13 @@ pub fn inventory_rows_7_test() -> Nil {
       unit_entry.start(
         start: UnitStart(..start, saved_health:),
         placement:,
-        rules: world_entry_support.unit_rules(),
+        unit_settings: world_entry_support.unit_settings(),
       )
       as "the tables hold the level's rows"
     let #(_, outs) =
       unit_take.take(
         state: unit,
-        rules: world_entry_support.unit_rules(),
+        unit_settings: world_entry_support.unit_settings(),
         now: world_entry_support.now(),
         input: unit_input.FromCharacter(message: unit_message.Begin(
           from: played.address,
@@ -2267,7 +2267,7 @@ pub fn departures_rows_3_test() -> Nil {
     let #(after, outs) =
       connection_objective.used(
         entered: unit,
-        rules: world_entry_support.unit_rules(),
+        unit_settings: world_entry_support.unit_settings(),
         now: world_entry_support.now(),
         target:,
         event:,
@@ -2342,7 +2342,7 @@ pub fn departures_rows_4_test() -> Nil {
     let #(after, outs, _) =
       movement_step.take(
         entered: unit_state.State(..entered, readiness:),
-        rules: world_entry_support.unit_rules(),
+        unit_settings: world_entry_support.unit_settings(),
         now: world_entry_support.now(),
         movement: intent_unit.PlayerMoved(
           moves: PlayerMovement(client_clock: 1000, commands: [
@@ -2431,7 +2431,7 @@ fn counted_at_the_go(
   let #(_, outs) =
     casting.cast_effects(
       entered: unit_state.State(..unit_take_support.entered(), shown: picture),
-      rules: unit_take_support.the_rules(),
+      unit_settings: unit_take_support.the_unit_settings(),
       now: world_entry_support.now(),
       effects: [
         cast_state.Activated(

@@ -41,10 +41,10 @@ import genesis_prime/unit/movement/in_world_move
 import genesis_prime/unit/movement/movement
 import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/readiness
-import genesis_prime/unit/rules.{type UnitRules}
 import genesis_prime/unit/sight/frames
 import genesis_prime/unit/state as unit_state
 import genesis_prime/unit/tell as unit_tell
+import genesis_prime/unit/unit_settings.{type UnitSettings}
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -75,16 +75,16 @@ type Taken {
 /// the move speed setting the movement rule accepted from a 0x063B, which the sprint follows.
 pub fn take(
   entered entered: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
   movement movement: intent_unit.Movement,
 ) -> #(unit_state.State, List(Out), Option(Int)) {
-  let taken = decided(entered:, rules:, now:, movement:)
+  let taken = decided(entered:, unit_settings:, now:, movement:)
   #(
     taken.state,
     list.flatten([
       taken.before,
-      zone_told(entered:, rules:, now:, zone: taken.zone),
+      zone_told(entered:, unit_settings:, now:, zone: taken.zone),
       taken.after,
     ]),
     taken.chosen,
@@ -95,7 +95,7 @@ pub fn take(
 /// the unit `entered` as it was before the message.
 fn zone_told(
   entered entered: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
   zone zone: Option(ZoneReport),
 ) -> List(Out) {
@@ -105,7 +105,11 @@ fn zone_told(
       out.ToCharacter(
         message: character_message.Event(
           from: entered.address,
-          facts: unit_state.event_facts_of(entered:, tables: rules.tables, now:),
+          facts: unit_state.event_facts_of(
+            entered:,
+            tables: unit_settings.tables,
+            now:,
+          ),
           event: case by {
             movement.ReportedByTerrainReady ->
               character_message.TerrainReady(world_zone_id:)
@@ -120,7 +124,7 @@ fn zone_told(
 
 fn decided(
   entered entered: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
   movement movement: intent_unit.Movement,
 ) -> Taken {
@@ -140,14 +144,14 @@ fn decided(
     | intent_unit.TerrainReady(..), _, _
     | intent_unit.ImpactSeverityReported(..), _, _
     | intent_unit.FellBelowFloor(..), _, _
-    -> body_moving(entered:, rules:, now:, movement:)
+    -> body_moving(entered:, unit_settings:, now:, movement:)
   }
 }
 
 /// A movement message of the player's body, taken by the movement rule.
 fn body_moving(
   entered entered: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
   movement movement: intent_unit.Movement,
 ) -> Taken {
@@ -217,7 +221,7 @@ fn body_moving(
         | movement.ReportedByZoneChanged(..), _
         -> #(moved, [])
       }
-      let welcomes = rules.zone_welcomes
+      let welcomes = unit_settings.zone_welcomes
       let welcome = case by {
         movement.ReportedByTerrainReady ->
           zone_welcome.on_terrain_loaded(welcomes:, world_zone_id:)
@@ -234,7 +238,7 @@ fn body_moving(
         before: ready,
         zone: Some(ZoneReport(world_zone_id:, by:)),
         after: list.append(list.map(welcome, out.Write), [
-          moved_event(entered: told_ready, rules:, now:),
+          moved_event(entered: told_ready, unit_settings:, now:),
         ]),
       )
     }
@@ -299,7 +303,7 @@ fn body_moving(
                     place:,
                     seq: move_seq,
                     hit_radius: hit_radius.of_playing(
-                      tables: rules.tables,
+                      tables: unit_settings.tables,
                       race_id: entered.identity.race_id,
                     ),
                   )
@@ -314,7 +318,7 @@ fn body_moving(
               to: place,
             )
           {
-            True -> [moved_event(entered: moved, rules:, now:)]
+            True -> [moved_event(entered: moved, unit_settings:, now:)]
             False -> []
           },
         ]),
@@ -328,12 +332,16 @@ fn body_moving(
 /// the facts the unit reads now.
 fn moved_event(
   entered entered: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
 ) -> Out {
   out.ToCharacter(character_message.Event(
     from: entered.address,
-    facts: unit_state.event_facts_of(entered:, tables: rules.tables, now:),
+    facts: unit_state.event_facts_of(
+      entered:,
+      tables: unit_settings.tables,
+      now:,
+    ),
     event: character_message.Moved,
   ))
 }

@@ -1,4 +1,4 @@
-//// The unit's entry into a world (the Design of #1483, 4.6 "Entry in time"): the unit starts
+//// The unit's entry into a world: the unit starts
 //// from the character's `UnitStart` and the map's answer, and `begin` writes the burst the
 //// client orders, with the character's block between its first and last frames. The character
 //// builds the block and everything it keeps (genesis_prime/character/world_entry `joined`); nothing
@@ -64,10 +64,10 @@ import genesis_prime/unit/life/player_life
 import genesis_prime/unit/movement/movement
 import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/player/copies
-import genesis_prime/unit/rules.{type UnitRules}
 import genesis_prime/unit/stage.{Ended, Entered, Entering, Stopped}
 import genesis_prime/unit/start.{type Placement, type UnitStart}
 import genesis_prime/unit/state as unit_state
+import genesis_prime/unit/unit_settings.{type UnitSettings}
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/result
@@ -96,14 +96,14 @@ pub type Fault {
 pub fn start(
   start start: UnitStart,
   placement placement: Placement,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
 ) -> Result(unit_state.State, Fault) {
-  let tables = rules.tables
+  let tables = unit_settings.tables
   let worn = start.gear
   let level = unit_state.level_in(unit: placement.unit)
   let assert Ok(resource) =
     class_resource.of_class(
-      classes: rules.class_resources,
+      classes: unit_settings.class_resources,
       class_id: start.identity.class_id,
     )
     as "character creation makes only playable classes, and the content load refuses a table with no resource for one"
@@ -150,7 +150,7 @@ pub fn start(
       max_health:,
       shield: full_shield(unit:),
       regeneration: player_life.regeneration(
-        numbers: rules.numbers,
+        numbers: unit_settings.numbers,
         properties:,
         shield: worn.properties.shield,
       ),
@@ -196,7 +196,7 @@ pub fn begin(
   state state: unit_state.State,
   from from: CharacterAddress,
   block block: List(Frame),
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
 ) -> #(unit_state.State, List(Out)) {
   case state.stage {
@@ -217,7 +217,7 @@ pub fn begin(
           control_at_entry(life: state.life, unit_id: state.unit_id),
           connection_life_effect.life_effects(
             entered:,
-            rules:,
+            unit_settings:,
             now:,
             effects: life_effects,
           ),
@@ -253,7 +253,7 @@ pub fn begin_with(
   from from: CharacterAddress,
   block block: List(Frame),
   quests quests: copy.Quests,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
 ) -> #(unit_state.State, List(Out)) {
   let settled = case state.stage {
@@ -261,7 +261,7 @@ pub fn begin_with(
       unit_state.State(..state, copies: copies.Copies(..state.copies, quests:))
     Entering(..) | Entered | Ended | Stopped -> state
   }
-  begin(state: settled, from:, block:, rules:, now:)
+  begin(state: settled, from:, block:, unit_settings:, now:)
 }
 
 fn dropped(

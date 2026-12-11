@@ -1,4 +1,4 @@
-//// What the link takes from the character: its inbox (the Design of #1483, 4.2).
+//// What the link takes from the character: its inbox.
 //// While the character is part of the connection's own process, the host
 //// delivers each message at once, in the order the character's step made it,
 //// before the next input is taken. The constructors are those the host uses.

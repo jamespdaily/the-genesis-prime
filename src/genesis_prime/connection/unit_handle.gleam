@@ -1,6 +1,6 @@
-//// The unit as the host holds it once the unit is a process of its own (the Design of #1483, 4.2
-//// and 4.4): an address and the facts the host was given when it started, never a field of the
-//// unit's state. The host asks nothing of the unit; what it used to read it is told by a message.
+//// The unit as the host holds it once the unit is a process of its own: an address and the facts
+//// the host was given when it started, never a field of the unit's state. The host asks nothing
+//// of the unit; what it used to read it is told by a message.
 ////
 //// ```
 //// map ─ Joined(placement) ─▶ host: started(placement, character)        attachment Starting

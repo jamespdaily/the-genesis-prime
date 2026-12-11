@@ -39,8 +39,8 @@ import genesis_prime/unit/cast/cast
 import genesis_prime/unit/cast/state as cast_state
 import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/player/copies
-import genesis_prime/unit/rules.{type UnitRules}
 import genesis_prime/unit/state as unit_state
+import genesis_prime/unit/unit_settings.{type UnitSettings}
 import gleam/list
 import gleam/option.{Some}
 
@@ -57,13 +57,13 @@ pub type Release =
 /// spends nothing but teaches recipes tells the character `Learn` for each instead.
 pub fn pressed(
   entered entered: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
   press press: cast_state.ItemPress,
   start start: cast_state.ActivationStart,
   release release: Release,
 ) -> #(unit_state.State, List(Out)) {
-  let tables = rules.tables
+  let tables = unit_settings.tables
   let assert Ok(item) =
     item_lookup.held_at(items: entered.copies.items, place: press.place)
     as "the cast rule started the press on the item held at its place"

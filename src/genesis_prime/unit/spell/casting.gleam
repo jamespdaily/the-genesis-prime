@@ -155,7 +155,6 @@ import genesis_prime/shared/unit/unit_news
 import genesis_prime/unit/life/player_life
 import genesis_prime/unit/movement/movement
 import genesis_prime/unit/out.{type Out}
-import genesis_prime/unit/rules.{type UnitRules} as unit_rules
 import genesis_prime/unit/sight/player_address
 import genesis_prime/unit/sight/shown
 import genesis_prime/unit/spell/passed_in_value
@@ -163,6 +162,7 @@ import genesis_prime/unit/spell/spell_surge
 import genesis_prime/unit/spell/strike
 import genesis_prime/unit/state as unit_state
 import genesis_prime/unit/tell as unit_tell
+import genesis_prime/unit/unit_settings.{type UnitSettings}
 import gleam/bit_array
 import gleam/bool
 import gleam/dict
@@ -179,17 +179,18 @@ import gleam/result
 /// (`activate_target`).
 pub fn cast_message(
   entered entered: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
   asked asked: intent_unit.Cast,
 ) -> #(unit_state.State, List(Out)) {
-  let WorldCast(caster:, target_of:, ..) = world_cast(rules:, now:, entered:)
+  let WorldCast(caster:, target_of:, ..) =
+    world_cast(unit_settings:, now:, entered:)
   case
     cast.take(
       cast: entered.cast,
       asked:,
       caster:,
-      plans: unit_rules.held_plans(rules:, entered:),
+      plans: unit_settings.held_plans(unit_settings:, entered:),
       target_of:,
       now:,
     )
@@ -197,7 +198,7 @@ pub fn cast_message(
     Ok(#(updated, effects)) ->
       cast_effects(
         entered: with_cast(entered:, cast: updated),
-        rules:,
+        unit_settings:,
         now:,
         effects:,
       )
@@ -212,16 +213,16 @@ pub fn cast_message(
 /// refuses or starts the activate cast, and a refusal of the frame ends the connection.
 pub fn activate_message(
   entered entered: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
   press press: CastActivate,
 ) -> #(unit_state.State, List(Out)) {
-  pressed(entered:, rules:, now:, decide: fn(world_cast) {
+  pressed(entered:, unit_settings:, now:, decide: fn(world_cast) {
     cast.activate(
       cast: entered.cast,
       press:,
       caster: world_cast.caster,
-      activations: unit_rules.activations(rules:),
+      activations: unit_settings.activations(unit_settings:),
       target_of: world_cast.target_of,
       caster_radius: world_cast.caster_radius,
       now:,
@@ -234,16 +235,16 @@ pub fn activate_message(
 /// last go raises the bind, which `effect_carried` sends to the character.
 pub fn bind_message(
   entered entered: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
   press press: CastBindPoint,
 ) -> #(unit_state.State, List(Out)) {
-  pressed(entered:, rules:, now:, decide: fn(world_cast) {
+  pressed(entered:, unit_settings:, now:, decide: fn(world_cast) {
     cast.bind(
       cast: entered.cast,
       press:,
       caster: world_cast.caster,
-      activations: unit_rules.activations(rules:),
+      activations: unit_settings.activations(unit_settings:),
       target_of: world_cast.target_of,
       caster_radius: world_cast.caster_radius,
       now:,
@@ -257,16 +258,16 @@ pub fn bind_message(
 /// character.
 pub fn recall_message(
   entered entered: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
   press press: StuckRecall,
 ) -> #(unit_state.State, List(Out)) {
-  pressed(entered:, rules:, now:, decide: fn(world_cast) {
+  pressed(entered:, unit_settings:, now:, decide: fn(world_cast) {
     cast.recall(
       cast: entered.cast,
       press:,
       caster: world_cast.caster,
-      activations: unit_rules.activations(rules:),
+      activations: unit_settings.activations(unit_settings:),
       now:,
     )
   })
@@ -276,16 +277,16 @@ pub fn recall_message(
 /// carried out on the unit, and a refusal of the frame ends the connection.
 fn pressed(
   entered entered: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
   decide decide: fn(WorldCast) ->
     Result(#(cast_state.State, List(cast_state.Effect)), cast_state.Refusal),
 ) -> #(unit_state.State, List(Out)) {
-  case decide(world_cast(rules:, now:, entered:)) {
+  case decide(world_cast(unit_settings:, now:, entered:)) {
     Ok(#(updated, effects)) ->
       cast_effects(
         entered: with_cast(entered:, cast: updated),
-        rules:,
+        unit_settings:,
         now:,
         effects:,
       )
@@ -303,13 +304,13 @@ fn pressed(
 /// the connection.
 pub fn item_use_message(
   entered entered: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
   press press: item_use_message.ItemUse,
 ) -> #(unit_state.State, List(Out)) {
-  let tables = rules.tables
+  let tables = unit_settings.tables
   let WorldCast(caster:, caster_radius:, target_of:) =
-    world_cast(rules:, now:, entered:)
+    world_cast(unit_settings:, now:, entered:)
   case
     cast.use_item(
       cast: entered.cast,
@@ -343,8 +344,8 @@ pub fn item_use_message(
           prerequisite:,
         )
       },
-      activations: unit_rules.activations(rules:),
-      shortcuts: unit_rules.shortcut_spells(rules:),
+      activations: unit_settings.activations(unit_settings:),
+      shortcuts: unit_settings.shortcut_spells(unit_settings:),
       item_cast_of: fn(item) {
         cast_state.Item(
           item_level: passed_in_value.level_of_item(tables:, item2_id: item),
@@ -362,19 +363,19 @@ pub fn item_use_message(
     Ok(cast_state.Frames(cast: updated, effects:)) ->
       cast_effects(
         entered: with_cast(entered:, cast: updated),
-        rules:,
+        unit_settings:,
         now:,
         effects:,
       )
     Ok(cast_state.Started(press:, start:)) ->
       connection_item_spend.pressed(
         entered:,
-        rules:,
+        unit_settings:,
         now:,
         press:,
         start:,
         release: fn(entered, effects) {
-          cast_effects(entered:, rules:, now:, effects:)
+          cast_effects(entered:, unit_settings:, now:, effects:)
         },
       )
     Error(refusal) -> #(entered, [
@@ -390,21 +391,21 @@ pub fn item_use_message(
 /// objectives (`cast.ShortcutCast`). A refusal of the frame ends the connection.
 pub fn shortcut_message(
   entered entered: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
   press press: CastObjectiveAbility,
 ) -> #(unit_state.State, List(Out)) {
-  let tables = rules.tables
+  let tables = unit_settings.tables
   let WorldCast(caster:, caster_radius:, target_of:) =
-    world_cast(rules:, now:, entered:)
+    world_cast(unit_settings:, now:, entered:)
   case
     cast.shortcut(
       cast: entered.cast,
       press:,
       caster:,
-      shortcuts: unit_rules.shortcut_spells(rules:),
+      shortcuts: unit_settings.shortcut_spells(unit_settings:),
       held: entered.copies.quests.held_buttons,
-      activations: unit_rules.activations(rules:),
+      activations: unit_settings.activations(unit_settings:),
       target_of:,
       in_cast_group: fn(group, unit_id) {
         shown.in_group(tables:, picture: entered.shown, group:, unit_id:)
@@ -416,7 +417,7 @@ pub fn shortcut_message(
     Ok(#(updated, effects)) ->
       cast_effects(
         entered: with_cast(entered:, cast: updated),
-        rules:,
+        unit_settings:,
         now:,
         effects:,
       )
@@ -438,10 +439,10 @@ type WorldCast {
 
 fn world_cast(
   entered entered: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
 ) -> WorldCast {
-  let tables = rules.tables
+  let tables = unit_settings.tables
   let caster = caster_of(tables:, entered:)
   // The player's Race row is in the tables (the load fails otherwise), so a missing one
   // crashes.
@@ -466,7 +467,7 @@ fn world_cast(
       now_ms: now.monotonic_ms,
       link_of: link_of(
         tables:,
-        activations: unit_rules.activations(rules:),
+        activations: unit_settings.activations(unit_settings:),
         state: entered.cast,
         caster:,
       ),
@@ -481,7 +482,7 @@ fn world_cast(
 /// quest log builds it.
 pub fn activate_unit_message(
   entered entered: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
   activation activation: ClientActivateUnit,
   use_targets use_targets: fn(
@@ -490,7 +491,7 @@ pub fn activate_unit_message(
     objective_event.SpawnedUnit,
   ) -> Bool,
 ) -> #(unit_state.State, List(Out)) {
-  let tables = rules.tables
+  let tables = unit_settings.tables
   let caster = caster_of(tables:, entered:)
   // The player's Race row is in the tables (the load fails otherwise), so a missing one
   // crashes.
@@ -502,14 +503,14 @@ pub fn activate_unit_message(
       cast: entered.cast,
       used: activation,
       caster:,
-      activations: unit_rules.activations(rules:),
+      activations: unit_settings.activations(unit_settings:),
       unit_of: used_unit(
         tables:,
         picture: entered.shown,
         use_targets:,
         link_of: link_of(
           tables:,
-          activations: unit_rules.activations(rules:),
+          activations: unit_settings.activations(unit_settings:),
           state: entered.cast,
           caster:,
         ),
@@ -517,7 +518,7 @@ pub fn activate_unit_message(
       ),
       caster_radius:,
     )
-  cast_effects(entered:, rules:, now:, effects:)
+  cast_effects(entered:, unit_settings:, now:, effects:)
 }
 
 /// What the creature or object a 0xb3 names is to the player, from the units the client
@@ -651,29 +652,29 @@ fn link_of(
 /// is written for it (genesis_prime/unit/movement/projector_step).
 fn projector_moved(
   entered entered: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
   creature_id creature_id: Creature2Id,
   link link: activate.Link,
 ) -> #(unit_state.State, List(Out)) {
-  projector_step.moved(entered:, rules:, now:, creature_id:, link:)
+  projector_step.moved(entered:, unit_settings:, now:, creature_id:, link:)
 }
 
 /// Whether the player's quest log opens the link of the creature a go used, as the press
 /// saw it (`link_of`).
 fn projector_link(
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   entered entered: unit_state.State,
   target target: target_group.Unit,
   unit_id unit_id: Int,
   checklist_index checklist_index: Int,
 ) -> activate.Link {
-  let tables = rules.tables
+  let tables = unit_settings.tables
   case creature2.get(tables:, id: target.creature_id) {
     Ok(row) ->
       link_of(
         tables:,
-        activations: unit_rules.activations(rules:),
+        activations: unit_settings.activations(unit_settings:),
         state: entered.cast,
         caster: caster_of(tables:, entered:),
       )(unit_id, row, checklist_index)
@@ -807,13 +808,13 @@ fn usable(
 /// (genesis_prime/unit/spell/strike).
 pub fn target_taken(
   entered entered: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
   answered answered: Answered,
 ) -> #(unit_state.State, List(Out)) {
   let #(updated, effects) =
     strike.answered(strike: entered.strike, answer: answered, now:)
-  round_carried(entered:, rules:, now:, updated:, effects:)
+  round_carried(entered:, unit_settings:, now:, updated:, effects:)
 }
 
 /// A healed player's answer to a heal this player told in this stay (`stay_sent`): filed
@@ -821,13 +822,13 @@ pub fn target_taken(
 /// (genesis_prime/unit/spell/strike `player_answered`).
 pub fn player_taken(
   entered entered: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
   answered answered: PlayerAnswered,
 ) -> #(unit_state.State, List(Out)) {
   let #(updated, effects) =
     strike.player_answered(strike: entered.strike, answer: answered, now:)
-  round_carried(entered:, rules:, now:, updated:, effects:)
+  round_carried(entered:, unit_settings:, now:, updated:, effects:)
 }
 
 /// The events of a blow on the ally `event.unit_id` that its connection told this caster
@@ -838,7 +839,7 @@ pub fn player_taken(
 /// nothing.
 pub fn ally_event_taken(
   entered entered: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
   event event: PlayerEvent,
 ) -> #(unit_state.State, List(Out)) {
@@ -851,7 +852,7 @@ pub fn ally_event_taken(
         events: event.events,
       ),
     ),
-    rules:,
+    unit_settings:,
     now:,
   )
 }
@@ -859,14 +860,14 @@ pub fn ally_event_taken(
 /// The strike state an answer left and the effects it asked for, carried out in order.
 fn round_carried(
   entered entered: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
   updated updated: strike.State,
   effects effects: List(strike.Effect),
 ) -> #(unit_state.State, List(Out)) {
   carry_strike(
     entered: with_strike(entered:, strike: updated),
-    rules:,
+    unit_settings:,
     now:,
     effects:,
   )
@@ -876,13 +877,13 @@ fn round_carried(
 /// units that answered (genesis_prime/unit/spell/strike `timer_fired`).
 pub fn strike_due(
   entered entered: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
 ) -> #(unit_state.State, List(Out)) {
   let #(updated, effects) = strike.timer_fired(strike: entered.strike, now:)
   carry_strike(
     entered: with_strike(entered:, strike: updated),
-    rules:,
+    unit_settings:,
     now:,
     effects:,
   )
@@ -891,7 +892,7 @@ pub fn strike_due(
 /// A timer of the player's cast rule fired: its go, child cast or held press.
 pub fn cast_due(
   entered entered: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
   timer timer: TimerId,
 ) -> #(unit_state.State, List(Out)) {
@@ -899,12 +900,12 @@ pub fn cast_due(
     cast.timer_fired(
       cast: entered.cast,
       timer:,
-      caster: caster_of(tables: rules.tables, entered:),
+      caster: caster_of(tables: unit_settings.tables, entered:),
       now:,
     )
   cast_effects(
     entered: with_cast(entered:, cast: updated),
-    rules:,
+    unit_settings:,
     now:,
     effects:,
   )
@@ -915,7 +916,7 @@ pub fn cast_due(
 /// persistence column it changes nothing and draws nothing.
 pub fn persisted(
   entered entered: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
 ) -> #(unit_state.State, List(Out)) {
   use <- bool.guard(
@@ -925,12 +926,12 @@ pub fn persisted(
   let #(updated, ended) =
     cast.persisted(
       cast: entered.cast,
-      caster: caster_of(tables: rules.tables, entered:),
+      caster: caster_of(tables: unit_settings.tables, entered:),
       now:,
     )
   cast_effects(
     entered: with_cast(entered:, cast: updated),
-    rules:,
+    unit_settings:,
     now:,
     effects: ended,
   )
@@ -1211,23 +1212,27 @@ pub fn wanted_of(
 /// cast's are.
 pub fn standing_changed(
   entered entered: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
 ) -> #(unit_state.State, List(Out)) {
   let wanted =
-    wanted_of(entered:, tables: rules.tables, plans: unit_rules.plans(rules:))
+    wanted_of(
+      entered:,
+      tables: unit_settings.tables,
+      plans: unit_settings.plans(unit_settings:),
+    )
   let #(logged, unbuilt) =
     cast.standing_unbuilt(cast: entered.cast, spell4_ids: wanted.left_out)
   let #(changed, decided) =
     cast.standing_changed(
       cast: logged,
-      caster: caster_of(tables: rules.tables, entered:),
+      caster: caster_of(tables: unit_settings.tables, entered:),
       wanted: wanted.standing,
       now:,
     )
   cast_effects(
     entered: with_cast(entered:, cast: changed),
-    rules:,
+    unit_settings:,
     now:,
     effects: list.flatten([wanted.warnings, unbuilt, decided]),
   )
@@ -1382,26 +1387,26 @@ fn advance_event(
 /// asked, which selects and strikes its targets (`strike_begins`).
 pub fn cast_effects(
   entered entered: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
   effects effects: List(cast_state.Effect),
 ) -> #(unit_state.State, List(Out)) {
-  carried_out(entered:, rules:, now:, effects:)
-  |> procs_fired(rules:, now:)
+  carried_out(entered:, unit_settings:, now:, effects:)
+  |> procs_fired(unit_settings:, now:)
 }
 
 /// A step of the cast rule asked for by another part of the unit: the rule's new cast state kept
 /// in the unit, and the effects it decided carried out (`cast_effects`).
 pub fn cast_carried(
   entered entered: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
   taken taken: #(cast_state.State, List(cast_state.Effect)),
 ) -> #(unit_state.State, List(Out)) {
   let #(updated, effects) = taken
   cast_effects(
     entered: with_cast(entered:, cast: updated),
-    rules:,
+    unit_settings:,
     now:,
     effects:,
   )
@@ -1413,10 +1418,10 @@ pub fn cast_carried(
 /// nothing.
 pub fn raised(
   entered entered: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
 ) -> #(unit_state.State, List(Out)) {
-  procs_fired(done: #(entered, []), rules:, now:)
+  procs_fired(done: #(entered, []), unit_settings:, now:)
 }
 
 /// The held procs fire for a start of moving: the player's movement is not moving in `from`,
@@ -1424,7 +1429,7 @@ pub fn raised(
 /// (`movement.started_moving`). Nothing is raised, and nothing drawn, when it is not.
 pub fn moved(
   entered entered: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
   from from: movement.State,
 ) -> #(unit_state.State, List(Out)) {
@@ -1437,7 +1442,7 @@ pub fn moved(
       entered:,
       cast: cast.raised(cast: entered.cast, facts: [cast_state.StartedMoving]),
     ),
-    rules:,
+    unit_settings:,
     now:,
   )
 }
@@ -1447,7 +1452,7 @@ pub fn moved(
 /// move's frames. Nothing when the activation moved no one or made no cast.
 fn stopped_by_move(
   entered entered: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
   cast_id cast_id: Option(Int),
   moved moved: List(Out),
@@ -1458,7 +1463,7 @@ fn stopped_by_move(
         cast.activation_stopped(cast: entered.cast, cast_id:)
       carried_out(
         entered: with_cast(entered:, cast: stopped),
-        rules:,
+        unit_settings:,
         now:,
         effects:,
       )
@@ -1472,18 +1477,18 @@ fn stopped_by_move(
 /// frames. A player with no current cast changes nothing.
 pub fn stopped_by_placement(
   entered entered: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
 ) -> #(unit_state.State, List(Out)) {
   let #(stopped, effects) =
     cast.stopped_by_placement(
       cast: entered.cast,
-      caster: caster_of(tables: rules.tables, entered:),
+      caster: caster_of(tables: unit_settings.tables, entered:),
       now:,
     )
   cast_effects(
     entered: with_cast(entered:, cast: stopped),
-    rules:,
+    unit_settings:,
     now:,
     effects:,
   )
@@ -1494,13 +1499,14 @@ pub fn stopped_by_placement(
 /// effects to end (`cast_effects`).
 fn carried_out(
   entered entered: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
   effects effects: List(cast_state.Effect),
 ) -> #(unit_state.State, List(Out)) {
   list.fold(effects, #(entered, []), fn(so_far, effect) {
     let #(entered, done) = so_far
-    let #(entered, more) = effect_carried(entered:, rules:, now:, effect:)
+    let #(entered, more) =
+      effect_carried(entered:, unit_settings:, now:, effect:)
     #(entered, list.append(done, more))
   })
 }
@@ -1508,11 +1514,11 @@ fn carried_out(
 /// One effect of the cast rule carried out on the unit as it is.
 fn effect_carried(
   entered entered: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
   effect effect: cast_state.Effect,
 ) -> #(unit_state.State, List(Out)) {
-  let tables = rules.tables
+  let tables = unit_settings.tables
   case effect {
     cast_state.Send(frame:) -> #(entered, [out.Write(frame:)])
     cast_state.Broadcast(news:) -> #(entered, [broadcast(entered:, news:)])
@@ -1521,11 +1527,12 @@ fn effect_carried(
     ])
     cast_state.CancelTimer(timer:) -> #(entered, [out.CancelTimer(timer:)])
     cast_state.Log(level:, text:) -> #(entered, [out.Log(level:, text:)])
-    cast_state.Strike(asked:) -> strike_begins(entered:, rules:, now:, asked:)
+    cast_state.Strike(asked:) ->
+      strike_begins(entered:, unit_settings:, now:, asked:)
     cast_state.TickStrike(asked:) ->
-      tick_strike_begins(entered:, rules:, now:, asked:)
+      tick_strike_begins(entered:, unit_settings:, now:, asked:)
     cast_state.FindProxyTickUnits(asked:) ->
-      proxy_tick_units_found(entered:, rules:, now:, asked:)
+      proxy_tick_units_found(entered:, unit_settings:, now:, asked:)
     cast_state.Bound(bind_point_id:) -> #(entered, [
       out.ToCharacter(message: character_message.Bind(
         from: entered.address,
@@ -1552,24 +1559,30 @@ fn effect_carried(
           // objective it opens; the move follows the count's writes.
           let link =
             projector_link(
-              rules:,
+              unit_settings:,
               entered:,
               target:,
               unit_id:,
               checklist_index:,
             )
           let #(entered, counted) =
-            connection_objective.used(entered:, rules:, now:, target:, event:)
+            connection_objective.used(
+              entered:,
+              unit_settings:,
+              now:,
+              target:,
+              event:,
+            )
           let #(entered, moved) =
             projector_moved(
               entered:,
-              rules:,
+              unit_settings:,
               now:,
               creature_id: target.creature_id,
               link:,
             )
           let #(entered, stopped) =
-            stopped_by_move(entered:, rules:, now:, cast_id:, moved:)
+            stopped_by_move(entered:, unit_settings:, now:, cast_id:, moved:)
           #(entered, list.flatten([counted, stopped, moved]))
         }
         Error(Nil) -> #(entered, [])
@@ -1579,13 +1592,13 @@ fn effect_carried(
       // counts for no objective, as a use does.
       case cast_event(tables:, entered:, spell4_id:, target:) {
         Ok(event) ->
-          connection_objective.counted(entered:, rules:, now:, event:)
+          connection_objective.counted(entered:, unit_settings:, now:, event:)
         Error(Nil) -> #(entered, [])
       }
     cast_state.QuestAdvanced(advances:, with:) ->
       connection_objective.advanced(
         entered:,
-        rules:,
+        unit_settings:,
         now:,
         advances:,
         with: advance_event(tables:, entered:, with:),
@@ -1599,17 +1612,17 @@ fn effect_carried(
     ) ->
       connection_landing.started(
         entered:,
-        rules:,
+        unit_settings:,
         now:,
         source:,
         change: player_change.Applies(change:),
       )
     cast_state.CasterChangeStarts(change: cast_state.Heal(vital:, amount:), ..) ->
-      connection_healing.healed(entered:, rules:, now:, vital:, amount:)
+      connection_healing.healed(entered:, unit_settings:, now:, vital:, amount:)
     cast_state.CasterChangeStarts(source:, change: cast_state.Look(disguise:)) ->
       connection_look.started(entered:, source:, disguise:)
     cast_state.CasterChangeEnds(source:) ->
-      connection_landing.ended(entered:, rules:, now:, source:)
+      connection_landing.ended(entered:, unit_settings:, now:, source:)
     cast_state.OtherPlayerChangeStarts(
       address:,
       source:,
@@ -1689,7 +1702,7 @@ fn effect_carried(
     ])
     cast_state.ForcedMoveStarts(unit_id:, life:, move:) -> {
       let #(entered, tell) =
-        creature_thrown(entered:, rules:, unit_id:, life:, move:)
+        creature_thrown(entered:, unit_settings:, unit_id:, life:, move:)
       #(entered, [tell])
     }
     cast_state.CreatureDespawns(unit_id:, life:, went_at_ms:, delay_ms:) -> #(
@@ -1756,7 +1769,7 @@ fn tell_creature(
 /// an input with nothing pending draws nothing and makes no second call.
 fn procs_fired(
   done done: #(unit_state.State, List(Out)),
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
 ) -> #(unit_state.State, List(Out)) {
   let #(entered, written) = done
@@ -1782,7 +1795,7 @@ fn procs_fired(
       let #(updated, fired) =
         cast.procs_fire(
           cast: entered.cast,
-          caster: caster_of(tables: rules.tables, entered:),
+          caster: caster_of(tables: unit_settings.tables, entered:),
           now:,
           poses: shown.poses_of(
             picture: entered.shown,
@@ -1802,7 +1815,7 @@ fn procs_fired(
       let #(entered, more) =
         cast_effects(
           entered: with_cast(entered:, cast: updated),
-          rules:,
+          unit_settings:,
           now:,
           effects: fired,
         )
@@ -1833,7 +1846,7 @@ const proc_word_bytes = 4
 /// draw.
 fn creature_thrown(
   entered entered: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   unit_id unit_id: Int,
   life life: Int,
   move move: forced_move.Move,
@@ -1843,7 +1856,7 @@ fn creature_thrown(
     forced_move.Reference(
       place: movement.place(entered.movement),
       radius: hit_radius.of_playing(
-        tables: rules.tables,
+        tables: unit_settings.tables,
         race_id: entered.identity.race_id,
       ),
     )
@@ -1903,12 +1916,12 @@ fn creature_holds_unit_states(
 /// its round (genesis_prime/unit/spell/strike).
 fn strike_begins(
   entered entered: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
   asked asked: cast_state.GoAsked,
 ) -> #(unit_state.State, List(Out)) {
-  let tables = rules.tables
-  let attacker = attacker_of(rules:, entered:)
+  let tables = unit_settings.tables
+  let attacker = attacker_of(unit_settings:, entered:)
   let selection =
     strike.select(
       asked:,
@@ -1953,7 +1966,7 @@ fn strike_begins(
     )
   strike_carried_out(
     entered: with_strike(entered:, strike: updated),
-    rules:,
+    unit_settings:,
     now:,
     effects:,
   )
@@ -1963,7 +1976,7 @@ fn strike_begins(
 /// with the caster's rolls drawn from the unit's stream as a go's are.
 fn tick_strike_begins(
   entered entered: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
   asked asked: cast_state.TickAsked,
 ) -> #(unit_state.State, List(Out)) {
@@ -1973,14 +1986,14 @@ fn tick_strike_begins(
     strike.begin_tick(
       strike: entered.strike,
       asked:,
-      attacker: attacker_of(rules:, entered:),
-      formulas: rating.formulas(tables: rules.tables),
+      attacker: attacker_of(unit_settings:, entered:),
+      formulas: rating.formulas(tables: unit_settings.tables),
       entropy:,
       now:,
     )
   strike_carried_out(
     entered: with_strike(entered:, strike: updated),
-    rules:,
+    unit_settings:,
     now:,
     effects:,
   )
@@ -1993,15 +2006,15 @@ fn tick_strike_begins(
 /// place of the ask. No creature is asked and nothing waits.
 fn proxy_tick_units_found(
   entered entered: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
   asked asked: cast_state.ProxyTickAsked,
 ) -> #(unit_state.State, List(Out)) {
-  let tables = rules.tables
+  let tables = unit_settings.tables
   let unit_ids =
     strike.select_proxy_tick(
       asked:,
-      attacker: attacker_of(rules:, entered:),
+      attacker: attacker_of(unit_settings:, entered:),
       picture: entered.shown,
       areas: spell_area.areas(tables:),
       now_ms: now.monotonic_ms,
@@ -2028,7 +2041,7 @@ fn proxy_tick_units_found(
     )
   carried_out(
     entered: with_cast(entered:, cast: updated),
-    rules:,
+    unit_settings:,
     now:,
     effects:,
   )
@@ -2039,7 +2052,7 @@ fn proxy_tick_units_found(
 /// Support Rating), its health and shield as they are now (a formula's caster kinds
 /// read them) and its properties.
 fn attacker_of(
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   entered entered: unit_state.State,
 ) -> strike.Attacker {
   let place = movement.place(entered.movement)
@@ -2053,11 +2066,11 @@ fn attacker_of(
     place:,
     move_seq: entered.move_seq,
     hit_radius: hit_radius.of_playing(
-      tables: rules.tables,
+      tables: unit_settings.tables,
       race_id: entered.identity.race_id,
     ),
     faction:,
-    stats: stats_of(tables: rules.tables, entered:),
+    stats: stats_of(tables: unit_settings.tables, entered:),
     vitals: player_life.vitals(life: entered.life),
     properties: entered.properties,
     players_in_sight: player_address.in_sight(
@@ -2081,19 +2094,19 @@ pub fn with_strike(
 /// line.
 pub fn carry_strike(
   entered entered: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
   effects effects: List(strike.Effect),
 ) -> #(unit_state.State, List(Out)) {
-  strike_carried_out(entered:, rules:, now:, effects:)
-  |> procs_fired(rules:, now:)
+  strike_carried_out(entered:, unit_settings:, now:, effects:)
+  |> procs_fired(unit_settings:, now:)
 }
 
 /// The strike's effects carried out in order, with no proc fired: a strike begun inside the
 /// effect that asked for it leaves the pending events to the input's end (`cast_effects`).
 fn strike_carried_out(
   entered entered: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
   effects effects: List(strike.Effect),
 ) -> #(unit_state.State, List(Out)) {
@@ -2137,13 +2150,13 @@ fn strike_carried_out(
         let #(updated, cast_effects_out) =
           cast.went(
             cast: entered.cast,
-            caster: caster_of(tables: rules.tables, entered:),
+            caster: caster_of(tables: unit_settings.tables, entered:),
             now:,
             cast_id: asked.cast_id,
             phase: asked.phase,
             spell: result.map(
               spell_area.of_spell(
-                areas: spell_area.areas(tables: rules.tables),
+                areas: spell_area.areas(tables: unit_settings.tables),
                 spell4_id: asked.spell4_id,
               ),
               fn(area) { area.spell },
@@ -2170,7 +2183,7 @@ fn strike_carried_out(
           )
         carried_out(
           entered: with_cast(entered:, cast: updated),
-          rules:,
+          unit_settings:,
           now:,
           effects: cast_effects_out,
         )
@@ -2179,14 +2192,14 @@ fn strike_carried_out(
         let #(updated, cast_effects_out) =
           cast.ticked(
             cast: entered.cast,
-            caster: caster_of(tables: rules.tables, entered:),
+            caster: caster_of(tables: unit_settings.tables, entered:),
             now:,
             asked:,
             struck:,
           )
         carried_out(
           entered: with_cast(entered:, cast: updated),
-          rules:,
+          unit_settings:,
           now:,
           effects: cast_effects_out,
         )

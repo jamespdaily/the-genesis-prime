@@ -1,5 +1,5 @@
 //// What the unit's rule returns beside its new state: the one vocabulary of what it does, in
-//// the order it does it (the Design of #1483, 4.6 and 6.1). Types only.
+//// the order it does it. Types only.
 ////
 //// ```
 //// unit rule: state, input ─▶ #(state, List(Out))

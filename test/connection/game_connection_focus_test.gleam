@@ -568,7 +568,8 @@ pub fn a_focus_payment_or_a_pool_cut_raises_focus_drops_and_a_refill_tick_does_n
   // A Warrior holds no Focus: paying Kinetic Energy moves its class slot, which is no fall
   // of Focus.
   let #(_, entered) = world_entry_support.entering(class_id: 1, level: 1)
-  let rules = server.unit_rules_of(settings: game_connection_support.settings())
+  let unit_settings =
+    server.unit_settings_of(settings: game_connection_support.settings())
   let now = Now(monotonic_ms: 1000, filetime: 0)
   let #(gained, _) =
     casting.cast_effects(
@@ -576,7 +577,7 @@ pub fn a_focus_payment_or_a_pool_cut_raises_focus_drops_and_a_refill_tick_does_n
         ..entered,
         cast: with_focus_drops_row(cast: entered.cast),
       ),
-      rules:,
+      unit_settings:,
       now:,
       effects: [
         cast_state.Gain(
@@ -586,7 +587,7 @@ pub fn a_focus_payment_or_a_pool_cut_raises_focus_drops_and_a_refill_tick_does_n
       ],
     )
   let #(spent, outs) =
-    casting.cast_effects(entered: gained, rules:, now:, effects: [
+    casting.cast_effects(entered: gained, unit_settings:, now:, effects: [
       cast_state.Pay(payments: [
         class_resource.Payment(slot: 1, amount: 100),
       ]),

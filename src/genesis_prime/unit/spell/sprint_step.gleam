@@ -12,11 +12,11 @@ import genesis_prime/unit/cast/cast
 import genesis_prime/unit/cast/state as cast_state
 import genesis_prime/unit/life/player_life
 import genesis_prime/unit/out.{type Out}
-import genesis_prime/unit/rules.{type UnitRules}
 import genesis_prime/unit/sight/frames as connection_frames
 import genesis_prime/unit/spell/casting as connection_casting
 import genesis_prime/unit/spell/sprint_spell
 import genesis_prime/unit/state as unit_state
+import genesis_prime/unit/unit_settings.{type UnitSettings}
 import gleam/bool
 import gleam/float
 import gleam/int
@@ -25,7 +25,7 @@ import gleam/list
 /// What an input of the sprint rule does to the unit: the rule's effects, carried out in order.
 pub fn took(
   entered entered: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
   input input: sprint.Input,
 ) -> #(unit_state.State, List(Out)) {
@@ -35,7 +35,7 @@ pub fn took(
     #(unit_state.State(..entered, sprint: ruled), []),
     fn(so_far, effect) {
       let #(entered, outs) = so_far
-      let #(entered, more) = carried(entered:, rules:, now:, effect:)
+      let #(entered, more) = carried(entered:, unit_settings:, now:, effect:)
       #(entered, list.append(outs, more))
     },
   )
@@ -46,7 +46,7 @@ pub fn took(
 /// death and the coming back it is written are the rule's `Died` and `Arrived`.
 pub fn life_followed(
   entered entered: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
   effects effects: List(player_life.Effect),
 ) -> #(unit_state.State, List(Out)) {
@@ -61,7 +61,7 @@ pub fn life_followed(
         player_life.Died -> sprint.Died
         player_life.CameBack -> sprint.Arrived(in_combat: False)
       }
-      let #(entered, more) = took(entered:, rules:, now:, input:)
+      let #(entered, more) = took(entered:, unit_settings:, now:, input:)
       #(entered, list.append(outs, more))
     },
   )
@@ -69,7 +69,7 @@ pub fn life_followed(
 
 fn carried(
   entered entered: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
   effect effect: sprint.Effect,
 ) -> #(unit_state.State, List(Out)) {
@@ -77,35 +77,39 @@ fn carried(
     sprint.StartCast ->
       connection_casting.cast_carried(
         entered:,
-        rules:,
+        unit_settings:,
         now:,
         taken: cast.level_up_started(
           cast: entered.cast,
-          caster: connection_casting.caster_of(tables: rules.tables, entered:),
-          spell: sprint_spell.spell(tables: rules.tables),
+          caster: connection_casting.caster_of(
+            tables: unit_settings.tables,
+            entered:,
+          ),
+          spell: sprint_spell.spell(tables: unit_settings.tables),
           now:,
         ),
       )
     sprint.EndCast ->
       connection_casting.cast_carried(
         entered:,
-        rules:,
+        unit_settings:,
         now:,
         taken: cast.sprint_ended(
           cast: entered.cast,
-          spell: sprint_spell.spell(tables: rules.tables),
+          spell: sprint_spell.spell(tables: unit_settings.tables),
           now:,
         ),
       )
-    sprint.StartCombatCast -> combat_cast_started(entered:, rules:, now:)
+    sprint.StartCombatCast ->
+      combat_cast_started(entered:, unit_settings:, now:)
     sprint.EndCombatCast ->
       connection_casting.cast_carried(
         entered:,
-        rules:,
+        unit_settings:,
         now:,
         taken: cast.sprint_ended(
           cast: entered.cast,
-          spell: sprint_spell.combat_spell(tables: rules.tables),
+          spell: sprint_spell.combat_spell(tables: unit_settings.tables),
           now:,
         ),
       )
@@ -119,19 +123,27 @@ fn carried(
 /// usual cause), and the rule told the cast is gone so its next press asks again.
 fn combat_cast_started(
   entered entered: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
 ) -> #(unit_state.State, List(Out)) {
   case
     cast.sprint_started(
       cast: entered.cast,
-      caster: connection_casting.caster_of(tables: rules.tables, entered:),
-      spell: sprint_spell.combat_spell(tables: rules.tables),
+      caster: connection_casting.caster_of(
+        tables: unit_settings.tables,
+        entered:,
+      ),
+      spell: sprint_spell.combat_spell(tables: unit_settings.tables),
       now:,
     )
   {
     Ok(decided) ->
-      connection_casting.cast_carried(entered:, rules:, now:, taken: decided)
+      connection_casting.cast_carried(
+        entered:,
+        unit_settings:,
+        now:,
+        taken: decided,
+      )
     Error(refusal) -> {
       let #(result, detail) = case refusal {
         cast_state.PressRefused(result:) -> #(result, "")
@@ -146,7 +158,7 @@ fn combat_cast_started(
           slot: class_resource.sprint_slot,
         )
       let #(entered, gone) =
-        took(entered:, rules:, now:, input: sprint.CombatCastGone)
+        took(entered:, unit_settings:, now:, input: sprint.CombatCastGone)
       #(
         entered,
         list.flatten([
@@ -178,15 +190,15 @@ fn combat_cast_started(
 /// rule's `CombatCastGone`, so the next press starts it again.
 pub fn settled(
   entered entered: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
 ) -> #(unit_state.State, List(Out)) {
   let gone =
     sprint.combat_cast(state: entered.sprint)
     && !cast.spell_stands(
       cast: entered.cast,
-      spell: sprint_spell.combat_spell(tables: rules.tables),
+      spell: sprint_spell.combat_spell(tables: unit_settings.tables),
     )
   use <- bool.guard(when: !gone, return: #(entered, []))
-  took(entered:, rules:, now:, input: sprint.CombatCastGone)
+  took(entered:, unit_settings:, now:, input: sprint.CombatCastGone)
 }

@@ -100,7 +100,7 @@ fn unit_process_settings() -> unit_process.Settings {
   let assert Ok(settings) =
     unit_process.settings(
       launch: launch(),
-      rules: unit_take_support.the_rules(),
+      unit_settings: unit_take_support.the_unit_settings(),
       entry_deadline_ms: 10_000,
     )
     as "the tables hold the level's rows"
@@ -457,7 +457,7 @@ fn started_world_for(
         unit_supervisor.start_process(
           start:,
           registry:,
-          rules: unit_take_support.the_rules(),
+          unit_settings: unit_take_support.the_unit_settings(),
           entry_deadline_ms:,
           shutdown_ms: 1000,
           players:,
@@ -698,7 +698,7 @@ pub fn an_end_out_of_the_unit_sends_its_writes_then_unit_failed_with_the_notice_
   let assert Error(error) =
     connection_copy.applied(
       entered: unit,
-      rules: unit_take_support.the_rules(),
+      unit_settings: unit_take_support.the_unit_settings(),
       now:,
       revision:,
       change:,
@@ -823,7 +823,7 @@ pub fn a_unit_that_has_not_begun_runs_the_settled_leaves_and_holds_their_writes_
   let assert Ok(settings) =
     unit_process.settings(
       launch: launch(),
-      rules: unit_take_support.rules_with_sight(unit: entering),
+      unit_settings: unit_take_support.unit_settings_with_sight(unit: entering),
       entry_deadline_ms: 10_000,
     )
     as "the tables hold the level's rows"

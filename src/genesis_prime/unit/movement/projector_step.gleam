@@ -31,8 +31,8 @@ import genesis_prime/unit/movement/in_world_move
 import genesis_prime/unit/movement/movement_step
 import genesis_prime/unit/movement/projector
 import genesis_prime/unit/out.{type Out}
-import genesis_prime/unit/rules.{type UnitRules}
 import genesis_prime/unit/state as unit_state
+import genesis_prime/unit/unit_settings.{type UnitSettings}
 import gleam/list
 
 /// The unit and what is written after the cast of the creature `creature_id` went, with the
@@ -40,14 +40,14 @@ import gleam/list
 /// the player's faction when the projector is offered, or the unit as it is.
 pub fn moved(
   entered entered: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
   creature_id creature_id: Creature2Id,
   link link: Link,
 ) -> #(unit_state.State, List(Out)) {
   case
     projector.landing(
-      landings: rules.projector_landings,
+      landings: unit_settings.projector_landings,
       creature_id:,
       faction_id: entered.unit.tail.faction_id,
       link:,
@@ -57,7 +57,7 @@ pub fn moved(
       entered,
       [],
     )
-    Ok(place) -> placed_at(entered:, rules:, now:, place:)
+    Ok(place) -> placed_at(entered:, unit_settings:, now:, place:)
   }
 }
 
@@ -66,7 +66,7 @@ pub fn moved(
 /// fighting the player.
 pub fn placed_at(
   entered entered: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
   place place: Place,
 ) -> #(unit_state.State, List(Out)) {
@@ -76,7 +76,7 @@ pub fn placed_at(
   let placed = unit_state.State(..placed, move_seq: echo_value)
   let hit_radius =
     hit_radius.of_playing(
-      tables: rules.tables,
+      tables: unit_settings.tables,
       race_id: placed.identity.race_id,
     )
   #(
