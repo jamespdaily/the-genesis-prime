@@ -11,19 +11,19 @@
 //// creature book (first sighting) ──────────────────────────┘        │ the bot's clock
 //// ```
 ////
-//// - **The creatures are the sitting list's** (the 26-check list): check 7 names the Megatech
+//// - **The creatures are the ones the checks name**: check 7 names the Megatech
 ////   Battlebot (Creature2 24099, factionId 234), check 13 Commander Durek (Creature2 11066,
 ////   factionId 171) and check 14 Grim (Creature2 36754, factionId 171).
 //// - **Checks 7 and 13 judge a standing Dominion bot** (`faction_level.dominion_faction`):
 ////   Creature2 24099 is Neutral to Dominion in the Faction2Relationship walk, and Durek
 ////   is Hostile to it (row 685, level 0), so for an Exile bot or one that walks the
-////   list's case is not the bot's, and both checks say NOT SEEN with the reason. Check
+////   the case the check judges is not the bot's, and both checks say NOT SEEN with the reason. Check
 ////   14 judges any bot: the tag the client reads is the same for each.
 //// - **A strike or a sign is read whenever it comes, and the clock only closes a
 ////   wait.** Check 7 passes when a cast of a unit the book holds as the Battlebot goes
 ////   with a target entry for the bot, whatever rows the entry holds (a hit, a miss, a
 ////   heal, or rows the bot cannot read, which `effects.read` keeps as an empty list:
-////   the list says "strikes" and gives no damage); without one it says FAIL once the
+////   the check asks for a strike, not for damage); without one it says FAIL once the
 ////   book first sighted its Creature2 id 180 s before the report, and NOT SEEN before.
 ////   Check 13 fails at the first sign that Durek is after the bot: a 0x0908 or 0x090A
 ////   from a unit the book holds as Durek that names the bot with a threat above 0 (a
@@ -44,7 +44,7 @@
 ////   a unit the book holds as Grim, by a unit the book did not hold as a creature when
 ////   the cast started and that is not the bot. A tag is read whenever it comes, so one
 ////   after the FAIL turns it to PASS. A strike on a unit the book no longer holds as
-////   Grim says NOT SEEN. The 5 s is this tooling's marked guess: the list gives no time
+////   Grim says NOT SEEN. The 5 s is this tooling's marked guess: no source gives a time
 ////   between the strike and the tag. The server tags only a strike that leaves Grim
 ////   fighting, so a first strike that kills Grim tags nobody, and the FAIL line says so.
 //// - **A window counts from the first time the book sighted the Creature2 id**, anywhere
@@ -53,8 +53,8 @@
 ////   as in the window. So a sentence says the creature "was first shown" that long
 ////   before the report, never that it "has been in sight", and the FAIL of check 7 and
 ////   the PASS of check 13 say that the distance was not measured.
-//// - **The 180 s and the 10 s are this tooling's marked guesses**: the list gives check
-////   7 a median of 11 s and a p90 of 50 s for the wait and check 13 no time at all.
+//// - **The 180 s and the 10 s are this tooling's marked guesses**: no source gives a
+////   time for check 13, and for check 7's wait only a median of 11 s and a p90 of 50 s.
 //// - **A creature the bot was not shown** (no first sighting in the book) says NOT SEEN,
 ////   never PASS. A 0x089A (`InCombat`) names no target and decides nothing.
 //// - **A FAIL of check 7 names the faction the Battlebot was shown with** (the first
@@ -130,18 +130,18 @@ const battlebot = 24_099
 const durek = 11_066
 
 /// How long check 7 waits for a strike, in milliseconds from the first time the Battlebot
-/// was shown: the sitting list gives no time for its FAIL (a marked guess).
+/// was shown: no source gives a time for its FAIL (a marked guess).
 const check_7_window_ms = 180_000
 
 /// How long check 13 needs with no sign, in milliseconds from the first time Durek was
-/// shown: the sitting list gives no time for its PASS (a marked guess).
+/// shown: no source gives a time for its PASS (a marked guess).
 const check_13_window_ms = 10_000
 
 /// Grim of check 14 (Creature2 36754, factionId 171).
 const grim = 36_754
 
 /// How long check 14 waits for a tag after the first strike on Grim, in milliseconds from
-/// the go the bot read: the sitting list gives no time between them (a marked guess).
+/// the go the bot read: no source gives a time between them (a marked guess).
 const check_14_window_ms = cast_checks.reply_window_ms
 
 /// A rule that has read nothing, for the bot with this unit id and faction, that
@@ -163,7 +163,7 @@ pub fn new(
   )
 }
 
-/// The checks, in the order the sitting list numbers them.
+/// The checks, in the order of their check numbers.
 pub fn all() -> List(Check) {
   [StrikesStandingPlayer, QuestGiverQuiet, StruckCreatureTagged]
 }
@@ -173,7 +173,7 @@ fn is_named(creature_id: Int) -> Bool {
   creature_id == battlebot || creature_id == durek
 }
 
-/// The name the sitting list gives a creature a check names.
+/// The name the lines of a check print for a creature it names.
 fn name_of(creature_id: Int) -> String {
   use <- bool.guard(creature_id == battlebot, "Megatech Battlebot")
   use <- bool.guard(creature_id == grim, "Grim")
@@ -353,8 +353,8 @@ fn pointed(
   }
 }
 
-/// What a check says at `now_ms` on the bot's clock: NOT SEEN for a bot the list's case
-/// is not the bot's, else what the check has read.
+/// What a check says at `now_ms` on the bot's clock: NOT SEEN for checks 7 and 13 when the bot
+/// is not a standing Dominion bot, else what the check has read.
 pub fn verdict(
   state state: State,
   creatures creatures: creature_book.Book,

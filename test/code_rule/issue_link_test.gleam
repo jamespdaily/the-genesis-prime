@@ -78,23 +78,29 @@ pub fn a_comment_that_numbers_a_game_thing_is_no_breach_test() -> Nil {
 pub fn a_string_is_no_comment_test() -> Nil {
   use <- owned_test.run(5000)
   use <- unitest.tag("code_rule")
-  let no_breach = [
-    #("a number in a string", ["pub const a = \"see #1483\""]),
-    #("a comment in a string", ["pub const a = \"// issue 12\""]),
-    #("a multi-line string", [
-      "pub const a = \"first",
-      "// see #1483",
-      "last\"",
-    ]),
-    #("a URL in a string", ["pub const a = \"http://x/issues/5\""]),
+  let rows = [
+    #("a number in a string", ["pub const a = \"see #1483\""], []),
+    #("a comment in a string", ["pub const a = \"// issue 12\""], []),
+    #(
+      "a multi-line string",
+      ["pub const a = \"first", "// see #1483", "last\""],
+      [],
+    ),
+    #("a URL in a string", ["pub const a = \"http://x/issues/5\""], []),
+    #(
+      "a comment after a string",
+      ["pub const a = \"http://x/issues/5\" // see #1483"],
+      [1],
+    ),
+    #(
+      "a comment after a string that looks like a comment",
+      ["pub const a = \"// issue 12\" // as issue 12 says"],
+      [1],
+    ),
   ]
-  list.each(no_breach, fn(row) {
-    assert lines_of(row.1) == [] as { "a breach for " <> row.0 }
+  list.each(rows, fn(row) {
+    assert lines_of(row.1) == row.2 as { "wrong breaches for " <> row.0 }
   })
-  assert lines_of(["pub const a = \"http://x/issues/5\" // see #1483"]) == [1]
-    as "a comment after a string was not read"
-  assert lines_of(["pub const a = \"// issue 12\" // as issue 12 says"]) == [1]
-    as "a comment after a string that looks like a comment was not read"
 }
 
 pub fn no_comment_in_src_or_dev_names_an_issue_or_pull_request_test() -> Nil {

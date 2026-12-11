@@ -1,5 +1,5 @@
-//// What a sitting bot says of the trainer checks of the sitting list (the 26-check list: a trainer
-//// stands, and a click on it opens its window).
+//// What a sitting bot says of the trainer checks: a trainer stands, and a click on it
+//// opens its window.
 ////
 //// ```
 //// level (own 0x0262, then 0x0938), held (0x0856) ─▶ new, took_level, took_held ─┐
@@ -24,7 +24,7 @@
 ////   was shown that is not Hostile to its faction (`faction_level.hostile`), so an Exile bot
 ////   by a Dominion trainer says NOT SEEN, never FAIL: the client sends no click for it. The
 ////   bot's distance from the trainer is not measured, so a FAIL says that too.
-//// - **The trainers are the eight of the sitting list** (`trainer_ids`); each row's faction
+//// - **The trainers are eight** (`trainer_ids`); each row's faction
 ////   and trainer column come from the client's Creature2 table. A trainer lists the tradeskills
 ////   its column gives (`tradeskill_trainer.listed`).
 //// - **The choice of spell follows the server's learn rule:** the first tradeskill the clicked
@@ -57,13 +57,13 @@ import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/string
 
-/// The Creature2 ids of the eight trainers the sitting list names: seven Dominion-friendly
+/// The Creature2 ids of the eight trainers the checks name: seven Dominion-friendly
 /// (faction 170) and Molli (71172), Exile-friendly (faction 171).
 pub const trainer_ids = [
   36_168, 36_447, 71_171, 36_167, 41_107, 41_115, 36_457, 71_172,
 ]
 
-/// One of the sitting list's trainers, as the client's tables hold it: its faction and the
+/// One of those trainers, as the client's tables hold it: its faction and the
 /// Tradeskill ids its column lists.
 pub type Trainer {
   Trainer(creature_id: Int, faction_id: Int, listed: List(Int))
