@@ -106,6 +106,7 @@ pub fn the_schema_generates_one_module_for_each_message_and_record_and_the_clien
       "src/genesis_prime/data/message/camp_countdown.gleam",
       "src/genesis_prime/data/message/camp_finished.gleam",
       "src/genesis_prime/data/message/camp_request.gleam",
+      "src/genesis_prime/data/message/cancel_buff.gleam",
       "src/genesis_prime/data/message/cancel_cast.gleam",
       "src/genesis_prime/data/message/cast_ability.gleam",
       "src/genesis_prime/data/message/cast_activate.gleam",

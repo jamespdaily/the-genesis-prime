@@ -455,3 +455,21 @@ pub fn the_registry_states_what_the_auto_attack_press_does_not_mirror_test() -> 
   assert list.all(held, fn(entry) { !string.contains(entry.missing, "#") })
     as "no entry names an issue"
 }
+
+pub fn the_registry_states_what_the_buff_cancel_does_not_end_test() -> Nil {
+  use <- owned_test.run(5000)
+  use <- unitest.tags(["coverage", "gaps"])
+  let held =
+    list.filter(gaps.registry(), fn(entry) { entry.area == "Buff cancel" })
+  let says = fn(words: List(String)) {
+    list.any(held, fn(entry) {
+      list.all(words, fn(word) { string.contains(entry.missing, word) })
+    })
+  }
+  assert says(["a buff another caster cast", "ends nothing", "bezgelor"])
+    as "an entry says a click on a buff another caster cast ends nothing, and that ending only the player's own node is bezgelor's value"
+  assert says(["a live channel", "guess", "only the node"])
+    as "an entry says a live channel's reaction to the click is the server's guess"
+  assert list.all(held, fn(entry) { !string.contains(entry.missing, "#") })
+    as "no entry names an issue"
+}

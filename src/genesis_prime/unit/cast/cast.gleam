@@ -152,6 +152,7 @@ pub fn take(
     intent_unit.Cancelled(cancel:) ->
       cancelled(cast:, cancel:, caster:, now:)
       |> result.map(fn(taken) { released(taken:, caster:, now_ms:) })
+    intent_unit.BuffCancelled(cancel: _) -> Ok(#(cast, []))
     intent_unit.Answered(answer:) ->
       answered(cast:, answer:, caster:, now_ms:)
       |> result.map(fn(taken) { released(taken:, caster:, now_ms:) })

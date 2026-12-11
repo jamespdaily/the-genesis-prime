@@ -18,6 +18,7 @@ import genesis_prime/connection/intent
 import genesis_prime/data/message/ability_hold.{AbilityHold}
 import genesis_prime/data/message/camp_finished.{CampFinished}
 import genesis_prime/data/message/camp_request.{CampRequest}
+import genesis_prime/data/message/cancel_buff.{CancelBuff}
 import genesis_prime/data/message/cancel_cast.{CancelCast}
 import genesis_prime/data/message/cast_ability.{CastAbility}
 import genesis_prime/data/message/cast_activate.{CastActivate}
@@ -274,6 +275,14 @@ fn rows() -> List(Row) {
       why: "0x0801 is the cancel of a cast",
     ),
     row(
+      message_id: 0x0802,
+      encoded: cancel_buff.encode(CancelBuff(cast_id: 2_147_485_752)),
+      expected: unit.Casting(
+        unit.BuffCancelled(CancelBuff(cast_id: 2_147_485_752)),
+      ),
+      why: "0x0802 is the click on a buff icon",
+    ),
+    row(
       message_id: 0x0805,
       encoded: client_side_interaction_result.encode(answer),
       expected: unit.Casting(unit.Answered(answer)),
@@ -410,4 +419,22 @@ pub fn every_row_of_the_routing_table_the_unit_owns_decodes_to_its_intent_or_is_
     |> list.unique
     |> list.sort(int.compare)
     as "the unit's rows of the routing table are the rows of this test (a message with two bodies has two rows here and one in the table)"
+}
+
+/// The click on a buff icon is the unit's cast intent, taken from the body the client's
+/// writer gives (`opcode.0x802`), and a body of the wrong length ends the connection.
+pub fn intent_cancel_buff_test() -> Nil {
+  use <- owned_test.run(5000)
+  assert intent.for_unit(message_id: 0x0802, body: <<0x38, 0x08, 0x00, 0x80>>)
+    == Ok(
+      unit.Casting(
+        unit.BuffCancelled(cancel: CancelBuff(cast_id: 2_147_485_752)),
+      ),
+    )
+    as "message 0x0802 is the unit's cast intent, which names the cast"
+  assert intent_support.refused_as_undecoded(
+    outcome: intent.for_unit(message_id: 0x0802, body: <<0x38, 0x08, 0x00>>),
+    message_id: 0x0802,
+  )
+    as "a body that ends inside the u32 is refused under its own id"
 }

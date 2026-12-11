@@ -106,6 +106,32 @@ import gleam/result
 import gleam/set.{type Set}
 import gleam/string
 
+/// A spell's class (`Spell4Base.spellClass`), the column the client's buff bars read for
+/// whether the aura may be ended by a click (`opcode.0x802`).
+pub type SpellClass {
+  /// 14: a buff the client lets the player cancel with a right click.
+  BuffNonDispelRightClickOk
+  /// 36
+  BuffDispellable
+  /// 37
+  BuffNonDispellable
+  /// 38
+  DebuffDispellable
+  /// 39
+  DebuffNonDispellable
+  OtherSpellClass(id: Int)
+}
+
+/// The class `Spell4Base.spellClass` names.
+pub fn spell_class_of(spell_class: Int) -> SpellClass {
+  OtherSpellClass(id: spell_class)
+}
+
+/// Whether the client sends a buff cancel for an aura of this class (`opcode.0x802`).
+pub fn cancelable_by_click(_class: SpellClass) -> Bool {
+  False
+}
+
 /// How a spell is cast (`Spell.CodeEnumCastMethod`, Spell4Base.castMethod).
 pub type CastMethod {
   Normal
@@ -418,6 +444,8 @@ pub type Spell {
     /// The spell's school (`Spell4Base.school`, `Spell.CodeEnumSchool`): 0 Spell, 1 Melee,
     /// 2 Ranged, 3 Unarmed.
     school: Int,
+    /// The spell's class (`Spell4Base.spellClass`).
+    class: SpellClass,
     /// Whom the spell may be cast at (`Spell4Base`'s Spell4TargetMechanics and
     /// Spell4ValidTargets rows), which a press at a unit is judged by.
     targeting: target_mechanic.Targeting,
@@ -4132,6 +4160,7 @@ fn spell_of(
       spell4_id: Spell4Id(spell4_id),
       spell4_base_id: Spell4BaseId(row.spell4_base_id_base_spell),
       school: base.school,
+      class: spell_class_of(base.spell_class),
       targeting:,
       method:,
       cast_time_ms: row.cast_time,

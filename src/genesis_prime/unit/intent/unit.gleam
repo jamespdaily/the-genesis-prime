@@ -13,6 +13,7 @@
 import genesis_prime/data/message/ability_hold.{type AbilityHold}
 import genesis_prime/data/message/camp_finished.{type CampFinished}
 import genesis_prime/data/message/camp_request.{type CampRequest}
+import genesis_prime/data/message/cancel_buff.{type CancelBuff}
 import genesis_prime/data/message/cancel_cast.{type CancelCast}
 import genesis_prime/data/message/cast_ability.{type CastAbility}
 import genesis_prime/data/message/cast_activate.{type CastActivate}
@@ -135,6 +136,8 @@ pub type Cast {
   DefaultAttack(attack: ClientDefaultAttack)
   /// 0x0801, the client ends one of its player's casts.
   Cancelled(cancel: CancelCast)
+  /// 0x0802, the client's click on a buff icon: the cast whose aura the player ends.
+  BuffCancelled(cancel: CancelBuff)
   /// 0x0805, the client's answer to its client-side interaction of a cast.
   Answered(answer: ClientSideInteractionResult)
 }

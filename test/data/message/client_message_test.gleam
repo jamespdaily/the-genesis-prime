@@ -12,6 +12,7 @@ import genesis_prime/data/message/action_set_tier_change.{ActionSetTierChange}
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/camp_finished.{CampFinished}
 import genesis_prime/data/message/camp_request.{CampRequest}
+import genesis_prime/data/message/cancel_buff.{CancelBuff}
 import genesis_prime/data/message/cancel_cast.{CancelCast}
 import genesis_prime/data/message/cast_ability.{CastAbility}
 import genesis_prime/data/message/cast_activate.{CastActivate}
@@ -575,6 +576,10 @@ pub fn client_samples() -> List(#(Int, client_message.ClientMessage)) {
         reason: cast_result.SpellCancelled,
         cancelled: 1,
       )),
+    ),
+    #(
+      0x0802,
+      client_message.CancelBuff(message: CancelBuff(cast_id: 0x80002804)),
     ),
     #(
       0x0805,

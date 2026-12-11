@@ -63,7 +63,7 @@ import unit/cast/cast_support as support
 // ---- the planted spells ----
 
 /// A Fluff effect aimed by `aim`: no delay, lasting as `lasts` says.
-fn fluff(
+pub fn fluff(
   id id: Int,
   aim aim: spell_plan.Aim,
   lasts lasts: lasts.Lasts,
@@ -80,7 +80,7 @@ fn fluff(
 
 /// A spell of no cast time and no cooldown, global cooldown kind 3, whose go holds
 /// these Fluff effects.
-fn buff(
+pub fn buff(
   spell4_id spell4_id: Int,
   base base: Int,
   lasting lasting: List(spell_plan.Lasting),
@@ -779,7 +779,7 @@ pub fn a_node_removed_with_its_unit_leaves_the_casts_other_nodes_test() -> Nil {
 /// A planted Channeled spell on bag index 11 with the pulses at `initial_delay_ms`
 /// plus each `pulse_time_ms` up to `max_time_ms`, a cast bar and a cooldown of 5000,
 /// whose go holds these Fluff effects.
-fn channel(
+pub fn channel(
   lasting lasting: List(spell_plan.Lasting),
   channel channel: spell_plan.Channel,
 ) -> Spell {
