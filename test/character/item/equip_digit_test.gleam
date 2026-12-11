@@ -18,6 +18,7 @@
 //// made earlier, so the test names the property and not a row that may move.
 
 import character/item/equip_requirement_support
+import code_rule/source
 import genesis_prime/character/item/equip_requirement.{
   type Wearer, Wearable, Wearer,
 }
@@ -31,7 +32,6 @@ import genesis_prime/shared/spell/class_resource
 import gleam/int
 import gleam/list
 import gleam/string
-import simplifile
 import support/client_tables
 import support/fixture_tables
 import support/planted_table.{Integer}
@@ -279,21 +279,11 @@ pub fn a_prerequisite_row_has_digit_unread_test() -> Nil {
     as "item 74914's prerequisite is of a type the server does not read: the client would decide it, the server cannot"
 }
 
-/// The text of a source file, which must read.
-fn source(path path: String) -> String {
-  let assert Ok(text) = simplifile.read(path)
-    as { "the source file reads: " <> path }
-  text
-}
-
 /// The `src` files that build an `equip_requirement.Wearer` by name.
 fn builders_of_a_wearer() -> List(String) {
-  let assert Ok(names) = simplifile.get_files("src") as "the src folder lists"
-  list.filter(names, fn(name) {
-    string.ends_with(name, ".gleam")
-    && string.contains(source(path: name), "Wearer(")
-  })
-  |> list.sort(string.compare)
+  source.files(under: "src")
+  |> list.filter(fn(file) { string.contains(file.text, "Wearer(") })
+  |> list.map(fn(file) { file.path })
 }
 
 pub fn one_builder_makes_every_wearer_test() -> Nil {
@@ -308,17 +298,17 @@ pub fn one_builder_makes_every_wearer_test() -> Nil {
     ]
     as "only the type's own module and the shared builder write `Wearer(`"
   assert string.contains(
-    source(path: "src/genesis_prime/character/character_rule.gleam"),
+    source.read("src/genesis_prime/character/character_rule.gleam"),
     "wearer.of(",
   )
     as "the connection's equip check and its turn-in take their wearer from the shared builder"
   assert !string.contains(
-    source(path: "src/genesis_prime/character/quest/quest_turn_in.gleam"),
+    source.read("src/genesis_prime/character/quest/quest_turn_in.gleam"),
     "item_proficiencies",
   )
     as "the turn-in takes the connection's wearer and has no proficiency parameter of its own"
   assert string.contains(
-    source(path: "dev/tools/equip_string.gleam"),
+    source.read("dev/tools/equip_string.gleam"),
     "wearer.of(",
   )
     as "the session's comparison takes its wearer from the shared builder"
