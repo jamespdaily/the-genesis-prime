@@ -393,7 +393,8 @@ pub fn presses_at_most(
     )),
   )
   let seen = list.append(seen, pressed)
-  assert answered(pressed) as unstruck_message(target:, cast_id:, pressed:, seen:)
+  assert answered(pressed)
+    as unstruck_message(target:, cast_id:, pressed:, seen:)
   // After a press that is not the last, a target neither dead nor at 0 nor seen to live is
   // pending under an open silence, so a press is not pressed again on a quiet read.
   let #(seen, have) = case

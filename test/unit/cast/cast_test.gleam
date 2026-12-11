@@ -774,9 +774,11 @@ pub fn a_spellslinger_under_desperation_fires_61166_at_15_percent_focus_not_at_1
   }
   let pool = 1000.0
   let focus_at = fn(focus: Float) {
-    support.caster_holding(
-      resources: support.focus_after_fall(class_id: 7, from: pool, to: focus),
-    )
+    support.caster_holding(resources: support.focus_after_fall(
+      class_id: 7,
+      from: pool,
+      to: focus,
+    ))
   }
   let standing = focus_at(pool)
   let #(state, effects) =
