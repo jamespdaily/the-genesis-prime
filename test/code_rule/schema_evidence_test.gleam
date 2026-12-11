@@ -1050,24 +1050,6 @@ fn assert_owners_are_traced(owners: List(String)) -> Nil {
     as "CLAUDE.md: every field of a message the server sends is traced or open: each field of these owners is named by a fact or open with its question"
 }
 
-pub fn the_connection_and_realm_messages_carry_no_untraced_field_test() -> Nil {
-  use <- owned_test.run(10_000)
-  use <- unitest.tag("code_rule")
-  assert_owners_are_traced(connection_and_realm_owners)
-}
-
-pub fn the_spell_cast_messages_carry_no_untraced_field_test() -> Nil {
-  use <- owned_test.run(10_000)
-  use <- unitest.tag("code_rule")
-  assert_owners_are_traced(spell_cast_owners)
-}
-
-pub fn the_unit_and_chat_messages_carry_no_untraced_field_test() -> Nil {
-  use <- owned_test.run(10_000)
-  use <- unitest.tag("code_rule")
-  assert_owners_are_traced(unit_and_chat_owners)
-}
-
 /// The owners of the item, vendor, currency, pet and reputation messages the
 /// server sends, each a message or a record of the schema.
 const item_and_vendor_owners = [
@@ -1075,12 +1057,6 @@ const item_and_vendor_owners = [
   "player_character_state", "player_pet", "reputation_list",
   "reward_property_modifier", "shared_item", "vendor_item", "vendor_tab",
 ]
-
-pub fn the_item_and_vendor_messages_carry_no_untraced_field_test() -> Nil {
-  use <- owned_test.run(10_000)
-  use <- unitest.tag("code_rule")
-  assert_owners_are_traced(item_and_vendor_owners)
-}
 
 /// The owners of the movement commands the client's reader takes in 0x637 and
 /// that no other list holds (kinds 3 to 29), the half-float vector their keys
@@ -1094,20 +1070,39 @@ const client_movement_owners = [
   "movement_half_vector", "world_entry_options", "impact_severity",
 ]
 
-pub fn the_client_movement_messages_carry_no_untraced_field_test() -> Nil {
-  use <- owned_test.run(10_000)
-  use <- unitest.tag("code_rule")
-  assert_owners_are_traced(client_movement_owners)
-}
-
 /// The owners of the loot messages the server sends, each a message or a record of the schema.
 const loot_owners = [
   "loot_notify", "loot_item", "loot_master_entry", "loot_remove",
   "unit_create_pinata",
 ]
 
-pub fn the_loot_messages_carry_no_untraced_field_test() -> Nil {
+/// Every group of owners above, so the schema is read and the fact keys loaded once.
+const owner_groups = [
+  connection_and_realm_owners, spell_cast_owners, unit_and_chat_owners,
+  item_and_vendor_owners, client_movement_owners, loot_owners,
+]
+
+pub fn the_messages_carry_no_untraced_field_test() -> Nil {
   use <- owned_test.run(10_000)
   use <- unitest.tag("code_rule")
-  assert_owners_are_traced(loot_owners)
+  assert_owners_are_traced(list.flatten(owner_groups))
+}
+
+/// The pickup check 0x1403a64f0 refuses a loot whose entry word 0x48 is not zero, and 0x1405fe2f0
+/// fills that word from the item's explosion bit, so the bit is named by that check and is not open.
+pub fn the_loot_items_explosion_bit_is_named_by_the_pickup_check_test() -> Nil {
+  use <- owned_test.run(10_000)
+  use <- unitest.tag("code_rule")
+  let assert Ok(text) =
+    simplifile.read("src/genesis_prime/data/message/schema.toml")
+    as "the schema file could not be read"
+  let assert Ok(schema) = message_schema.parse(text)
+    as "the schema file is not a schema"
+  let assert Ok(fields) = message_schema.fields_of(schema:, owner: "loot_item")
+    as "no owner named loot_item in the schema"
+  let assert Ok(explosion) =
+    list.find(fields, fn(field) { field.name == "explosion" })
+    as "loot_item has an explosion field"
+  assert #(explosion.named_by, explosion.open) == #(Some("0x1403a64f0"), None)
+    as "the item's explosion bit is named by the pickup check 0x1403a64f0, which refuses a loot with it set"
 }
