@@ -1134,10 +1134,8 @@ pub fn starting_gear_holds_no_stand_in_test() -> Nil {
   // Only the Novice (PreTutorial, start enum 4) rows of a player's class and faction are
   // given (`loadout.build`); the other start enums name items nothing hands out.
   let rows =
-    character_creation.all(tables)
-    |> list.filter(fn(row) {
-      row.character_creation_start_enum == 4 && row.enabled && !row.costume_only
-    })
+    loadout.playable_rows(tables:)
+    |> list.filter(fn(row) { row.character_creation_start_enum == 4 })
   assert rows != [] as "the client's CharacterCreation holds Novice starts"
   let named = list.flat_map(rows, fn(row) { loadout.items_of(row:) })
   assert named != [] as "the rows name starting items"
