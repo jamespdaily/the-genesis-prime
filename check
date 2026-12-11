@@ -335,6 +335,7 @@ if [ "$mode" = fast ]; then
 fi
 
 client_scripts=.claude/skills/decoding-the-client/scripts
+live_scripts=.claude/skills/playing-live/scripts
 
 # How many module groups `gleam test` runs at once; each also runs up to one test
 # per scheduler at once. 2 is the default: with the parts beside each other the
@@ -1242,12 +1243,13 @@ literal_area_check() {
   return 0
 }
 
-# The client scripts' tests that need no Ghidra, then, where the client's files are (not
+# The client scripts' and the playing-live scripts' tests that need no Ghidra, then, where the client's files are (not
 # GENESIS_NO_CLIENT=1), the committed list of the tooltip tokens and the committed client
 # rows against a fresh read of them. The rows' test starts on the code gleam-build built.
 client_suite() {
   local status=0
   env GENESIS_INTEGRATION=0 python3.13 -I -m unittest discover -s "$client_scripts" -p 'test_*.py' || status=1
+  python3.13 -I -m unittest discover -s "$live_scripts" -p 'test_*.py' || status=1
   if [ "${GENESIS_NO_CLIENT:-}" != 1 ]; then
     python3.13 -I "$client_scripts/client_files.py" tokens --check || status=1
     if wait_for_status gleam-build; then
