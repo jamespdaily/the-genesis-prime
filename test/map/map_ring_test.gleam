@@ -1,7 +1,7 @@
 //// The map's rings (`genesis_prime/map/map`): which ready players stand within
 //// a hostile creature's aggro range, told to the creature as `Approached` and
 //// `Withdrew`. Expected values come from these places.
-//// - The design of step F (the Design artifact of issue 367, section 1, option C and
+//// - The design of step F (its section 1, option C and
 ////   options 1 and 8): a ready player crossing into a hostile Live creature's ring
 ////   sends one `Approached` with its place and its move's sequence number, crossing
 ////   out one `Withdrew`, moving inside or outside nothing; only after its client's
@@ -275,7 +275,7 @@ pub fn a_player_ready_before_any_move_of_its_stay_is_approached_with_the_connect
     as "the Approached carries move 5, not 0: a creature holding move 5 of the earlier stay takes it"
 }
 
-// ---- a stealthed player (issue 483) ----
+// ---- a stealthed player ----
 
 /// What the step sends creatures as `Approached`: the number of the player's address,
 /// its unit, the place's x and the move's sequence number, in the order sent.
@@ -752,9 +752,9 @@ pub fn a_ready_player_in_a_ring_that_leaves_or_whose_connection_ends_alive_or_de
   })
 }
 
-// A player's death (issue 496): the connection tells the map `LifeChanged`; a dead
+// A player's death: the connection tells the map `LifeChanged`; a dead
 // player stands in no ring, and each creature it sees is sent `PlayerDied`. A dead
-// player's rings are a server choice (the Design of issue 496, section 2): the client
+// player's rings are a server choice (the Design, section 2): the client
 // holds no creature rule, and a dead unit is struck by nothing
 // (`Spell4ValidTargets.targetBitmask`). A creature that is Neutral to a player fights
 // only by that player's strike (`0x1403ad540`).

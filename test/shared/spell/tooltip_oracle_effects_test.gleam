@@ -1435,9 +1435,9 @@ fn cost_outcomes(rows rows: Rows) -> List(Outcome) {
 // ------------------------------------------------------------------------- tests
 
 /// The tokens that name rows no go of the ability strikes: 196652 is the surged spell of
-/// Quick Draw, which no plan casts until Spell Surge casts it (#520), and 123743 is the
+/// Quick Draw, which no plan casts until Spell Surge casts it, and 123743 is the
 /// damage row of Eradication ExoSuit's spell 52370, started by a Proc of a kind the plan does
-/// not read (`ProcKindNotRead`, spell 52371), which ticking and proc effects of #336's work
+/// not read (`ProcKindNotRead`, spell 52371), which the ticking and proc effects work
 /// would read.
 const input_gaps = [
   Gap(ability: 27_638, token: "eff=196652.input0pct", issue: "#520"),
@@ -1447,7 +1447,7 @@ const input_gaps = [
 /// The tokens whose row the rule does not read, each until the issue whose planned work
 /// closes it. Types 3 (ForcedMove), 14 (Proc) and 24 (ForcedAction) are none of the types
 /// this oracle reads, and row 229304 is held by spell 45000, which Proxy 104216 of the unplanned spell 44999
-/// casts; #336 names forced moves, crowd control and ticking effects, and no issue names
+/// casts; the ticking-effects issue names forced moves, crowd control and ticking effects, and no issue names
 /// procs or forced actions, so those rows are put to the coordinator with the hand-back.
 const effect_gaps = [
   Gap(ability: 20_325, token: "eff=67776.data02int", issue: "#336"),
@@ -1458,7 +1458,7 @@ const effect_gaps = [
 ]
 
 /// The aoeTc token of Eradication ExoSuit's Proc spell 52370, which no plan strikes with
-/// until procs are read (#336).
+/// until procs are read.
 const target_cap_gaps = [
   Gap(ability: 31_779, token: "spell=52370.aoetc", issue: "#336"),
 ]

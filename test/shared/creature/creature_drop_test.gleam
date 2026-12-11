@@ -12,7 +12,7 @@
 //// - The Xenobreeder page's Item2 14516 holds flags 0x4000, so the load leaves it out and the
 ////   list's weights are 83, 12, 4, 1, 1, 1 and 1 (total 103).
 //// - Item2 12078 is deprecated (`item_property.is_deprecated`) and 14838 and 20791 are not.
-//// - `only` (issue 1745): a pick falls at the point `word x total_weight / 2^32` of the weights
+//// - `only`: a pick falls at the point `word x total_weight / 2^32` of the weights
 ////   in order (`pick`), so the word 2^32 - 1 falls at total - 1 for any total up to 2^32, and the
 ////   first word of an item's share after a share of `w` of a total `t` is the ceiling of
 ////   `w x 2^32 / t`. The weights stay the retail record's counts of kills that dropped the item:

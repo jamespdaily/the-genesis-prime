@@ -1,7 +1,7 @@
 //// A kill or a use that owes a collect objective its item (`genesis_prime/character/quest/collect_source`),
 //// carried out by the character's rule (`genesis_prime/character/character_rule`). Expected values
 //// come from these places.
-//// - Jim's decisions of 2026-12-03 (issue 1718): a kill of a creature of an open collect
+//// - Jim's decisions of 2026-12-03: a kill of a creature of an open collect
 ////   objective's reward pane gives 1 of the objective's item while the held count is short of
 ////   the objective's count; the item reaches the bags as a loot grant, `Item.CodeEnumItemUpdateReason`
 ////   15 (`client-facts` "item.update_reason"), and the client counts nothing for a type 4

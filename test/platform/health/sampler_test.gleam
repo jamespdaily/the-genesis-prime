@@ -3,7 +3,7 @@
 //// the file, and what the status supervisor's end does to its parent. The ticks are driven by
 //// hand (`health_support`), so no test names a clock. The dashboard is a development tool, so
 //// the client has no say: the evidence is OTP's documented behaviour and the measurements on
-//// issue 1805 (comment "Design"), named in each test.
+//// the step's design (comment "Design"), named in each test.
 
 import genesis_prime/platform/health/health
 import genesis_prime/platform/health/report.{type Report, Counts, Report}
@@ -438,7 +438,7 @@ pub fn a_failed_write_warns_once_leaves_the_sampler_alive_and_the_next_tick_that
 
 /// Source: OTP `supervisor.erl:1441` (a supervisor that exceeds its restart intensity ends with
 /// reason `shutdown`; a temporary child that ends is not restarted and its end does not count
-/// against its parent); measured the same shape (v2) on issue 1805.
+/// against its parent); measured the same shape (v2).
 pub fn a_sampler_that_runs_out_of_restarts_ends_its_status_supervisor_and_the_parent_keeps_its_children_and_its_budget_test() -> Nil {
   use <- owned_test.run(30_000)
   recording_support.in_folder(fn(folder) {
@@ -504,7 +504,8 @@ type Late {
   OpenOnly
 }
 
-/// Source: measured on issue 1805 (the design's "Late writes from a killed sampler": 130 bytes
+/// Source: measured, the design's "Late writes from a killed sampler": 130 bytes
+/// with the older record whole and the newer tail, 100 bytes the older record whole, 0 bytes;
 /// with the older record whole and the newer tail, 100 bytes the older record whole, 0 bytes);
 /// `unix_prim_file.c:147`. A regular file cannot hold a blocked open, so the late write is made
 /// by hand: tests 25 to 27 cover the blocked call itself. What a reader does with the older

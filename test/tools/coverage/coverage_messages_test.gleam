@@ -9,9 +9,6 @@
 ////   `opcode.0x269` reply 0x26A, `opcode.0x18f` the trade begun by 0x192,
 ////   `opcode.0x180` the scanbot unit, `opcode.0x570` reply 0x56F, `opcode.0x12b`
 ////   the type 1 shared-challenge preference).
-//// - The owning issues, as the step's design assigns them: the economy and loot
-////   work #58, the paths and titles work #55, the player and account work #60
-////   and the public events and challenges work #52.
 //// - 0x0072 is an id the client sends that no row takes yet, so the measure
 ////   counts it and the ranking lists it.
 //// - The planted folder is written and read back as `unhandled_ranking_test`'s

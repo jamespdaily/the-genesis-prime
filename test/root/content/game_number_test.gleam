@@ -1,6 +1,6 @@
 //// The game_number table and its checks (`genesis_prime/data/world/game_number`,
 //// `genesis_prime/root/content/game_number`). Expected values come from these places.
-//// - The design of step F (the Design artifact of issue 367, section 2): the four
+//// - The design of step F (its section 2): the four
 ////   seeded rows, aggro_range 10 units (no client range, `creature.ai_data`),
 ////   leash_range 55 units (the objective circle's radius, WorldLocation2 51739),
 ////   aggro_threat 1 threat (any threat above 0 shows hostile, `0x14045a950`) and

@@ -2078,7 +2078,7 @@ pub fn a_lasting_row_aimed_by_other_flags_or_behind_a_target_prerequisite_is_cou
   use <- owned_test.run(10_000)
   use <- unitest.tag("coverage")
   // Planted per type: flags 1 (read), 6 (read), 3 (read: the caster and the primary target),
-  // 7 (refused: its area bit in a spell that hits no foes, #834), 1 behind target apply
+  // 7 (refused: its area bit in a spell that hits no foes), 1 behind target apply
   // prerequisite 11311 (not applied) and 3 behind one (both).
   let rows = [#(1, 0), #(6, 0), #(3, 0), #(7, 0), #(1, 11_311), #(3, 11_311)]
   list.each(

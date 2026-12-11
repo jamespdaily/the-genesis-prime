@@ -705,7 +705,7 @@ pub fn the_weapon_kinds_6_and_9_are_not_read_test() -> Nil {
   use <- owned_test.run(5000)
   // The client's labels for the parameter kinds (0x140b0b580, printed by 0x1404de8d0 as
   // "[%.*f%% %s]") name 6 "Weapon" (text 184461) and 9 "Weapon DPS" (text 209247): the
-  // caster's weapon damage, which the server does not read yet (#807).
+  // caster's weapon damage, which the server does not read yet.
   assert damage.unread(formula: client_formula(id: 49_028))
     == Some(Unread(parameter_kind: 6))
     as "row 49028: kind 6 x 2.25 beside its Strength x 1.0"

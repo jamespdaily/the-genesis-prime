@@ -2,7 +2,7 @@
 //// pipe, and a write-only open of a pipe waits for a reader, so the sampler's call cannot return
 //// until the test opens a reader (`slot_pipe`). The tests wait by event, never for a time. The
 //// dashboard is a development tool, so the client has no say: the evidence is OTP's file and
-//// supervisor behaviour and the measurements on issue 1805 (comment "Design"), named in each
+//// supervisor behaviour and the measurements of the step's design (comment "Design"), named in each
 //// test.
 
 import genesis_prime/platform/health/health.{Tick}
@@ -40,7 +40,9 @@ fn record_of(bytes: BitArray) -> report.Report {
   found
 }
 
-/// Source: measured on issue 1805 (the design's "Failures of the write itself": with one raw
+/// Source: measured, the design's "Failures of the write itself": with one raw
+/// writer blocked all five probes returned, with the file server held three of them blocked; a
+/// raw write runs in the caller on a dirty IO thread.
 /// writer blocked all five probes returned, with the file server held three of them blocked; a
 /// raw write runs in the caller on a dirty IO thread).
 pub fn a_sampler_blocked_in_the_truncating_open_holds_neither_the_file_server_nor_other_raw_writes_test() -> Nil {
@@ -83,7 +85,9 @@ pub fn a_sampler_blocked_in_the_truncating_open_holds_neither_the_file_server_no
   })
 }
 
-/// Source: measured on issue 1805 (a killed process ends, its thread stays until the OS returns
+/// Source: measured, a killed process ends, its thread stays until the OS returns
+/// it; an append writer blocked in `open_nif`, killed, released, gave `eof`; a write blocked on a
+/// full pipe landed the whole record after the drain; the design's "Failures of the write
 /// it; an append writer blocked in `open_nif`, killed, released, gave `eof`; a write blocked on a
 /// full pipe landed the whole record after the drain); the design's "Failures of the write
 /// itself" and its open question 6 (no guard against the second blocked call).
@@ -127,8 +131,8 @@ pub fn a_blocked_write_ended_by_an_outside_kill_leaves_the_replacement_blocked_t
 }
 
 /// Source: OTP `supervisor.erl` (a supervisor that ends sends each child `exit(Pid, shutdown)`
-/// and waits for its shutdown time before it kills); measured on issue 1805 (a process blocked in
-/// a raw write ended within 300 ms of `exit(shutdown)`). The shutdown time passed through the
+/// and waits for its shutdown time before it kills); measured, a process blocked in
+/// a raw write ended within 300 ms of `exit(shutdown)`. The shutdown time passed through the
 /// settings is 60,000 ms, so no race with the production 1000 ms is possible. The wait has no
 /// limit of its own, so an exit the sampler ignores shows as the test's deadline, never as a
 /// pass. No clock is read.

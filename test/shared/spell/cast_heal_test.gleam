@@ -893,7 +893,7 @@ pub fn a_heal_aimed_at_another_unit_lands_nothing_test() -> Nil {
   // A Proxy of the parent starts the child that holds the heal aimed at the primary
   // target: on the caster that is the caster, on each struck unit it is that unit. The
   // plan refuses the second from the client's tables; this builds it to show the rule's
-  // own answer (`Spell4ValidTargets.targetBitmask`; other players come with #570).
+  // own answer (`Spell4ValidTargets.targetBitmask`; other players come with a later step).
   let child =
     support.with_effects(
       spell: support.child(spell4_id: 90_001, base: 90_001),

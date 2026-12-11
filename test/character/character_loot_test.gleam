@@ -1,7 +1,7 @@
 //// A creature's death drops one item from its record into the killer's bags, decided by the
 //// character's rule (`genesis_prime/character/character_rule`). Expected values come from these
 //// places.
-//// - Jim's decisions of 2026-12-02 (issues 1354 and 1717): a kill drops one item of the
+//// - Jim's decisions of 2026-12-02: a kill drops one item of the
 ////   creature's list, count one, a creature with no list drops nothing, and until the loot
 ////   window step exists the item goes straight into the bags.
 //// - `Item.CodeEnumItemUpdateReason` 15 is Loot (`client-facts` "item.update_reason"): a 0x111
@@ -12,7 +12,7 @@
 ////   (`creature_drop_test`).
 //// - The shell takes no input during an ask, and answers a `Draw` at once, so a second kill
 ////   meets a decision that waits only in a rule test; the rule must not lose it.
-//// - Issue 1745: a drop gives an item of the client's "Quest Item" family (Item2Family 24, text
+//// - A drop gives an item of the client's "Quest Item" family (Item2Family 24, text
 ////   190358) that a type 4 objective names only to a player with an open objective of an
 ////   Accepted quest that is short of it, judged when the entropy arrives. Item2 16136 (Eldan
 ////   Scrap) is quest 6571's objective 10224, item 20785 is quest 7422's objective 13917 (count
@@ -20,7 +20,7 @@
 ////   the union 10427, quest 6571's reward pane) and 23428 (the pane 6364) are those the quests'
 ////   panes list. The weights stay the record's: with an item left out the others share the
 ////   total (`creature_drop_test`).
-//// - Issue 2102: a drop never gives an item that starts a quest (Item2 `quest2IdActivation`) whose
+//// - A drop never gives an item that starts a quest (Item2 `quest2IdActivation`) whose
 ////   Quest2 `questPlayerFactionEnum` the player's faction fails; the client's `UseQuestStartItem`
 ////   0x14039c8a0 refuses such an item through `CanAcceptQuest` 0x140552550, whose faction check
 ////   0x1405529c0 allows enum 0 to faction 167 (Exile) only and enum 1 to 166 (Dominion) only.

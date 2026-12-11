@@ -1,5 +1,5 @@
 //// The unit's taker (genesis_prime/unit/take): what the unit does with each input by what it is,
-//// the stage the unit is in and who sent it (the Design of #1483, 4.2, 4.2a, 4.4, 4.6 and 4.7).
+//// the stage the unit is in and who sent it (the Design, 4.2, 4.2a, 4.4, 4.6 and 4.7).
 //// Layer: the pure unit rule, no process, except the one row that proves a panic ends its process.
 //// Expected values come from these places.
 //// - The leaf of each kind (`connection/movement`, `casting`, `copy`, `report`, `leave`,

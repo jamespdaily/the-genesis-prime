@@ -1,5 +1,5 @@
 //// The unit's side of the messages it exchanges with the link and the character while it still
-//// runs inside the host (part 10a of #1483; the Design's 4.2, 4.2a, 4.5, 4.7, 4.8 and 6.5):
+//// runs inside the host (part 10a; the Design's 4.2, 4.2a, 4.5, 4.7, 4.8 and 6.5):
 //// the probe the character's own triggers use, the settled quest copy `Begin` carries, the
 //// unit's own random stream, the move the character bounces, the cleanup that runs once
 //// whichever of `Leave` and `Left` comes first, and the one terminal message a unit that has

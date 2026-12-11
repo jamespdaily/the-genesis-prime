@@ -3,7 +3,7 @@
 //// when it is set (and the looker's file beside it: `looker_start_test` holds the rest). The
 //// lookup is planted here, since the environment is shared by every test.
 //// The dashboard is a development tool, so the client has no say: the evidence is
-//// `sitting.record_folder` (which reads the variable) and the design on issue 1805 ("Start
+//// `sitting.record_folder` (which reads the variable) and the step's design ("Start
 //// arguments", "Publication").
 
 import genesis_prime

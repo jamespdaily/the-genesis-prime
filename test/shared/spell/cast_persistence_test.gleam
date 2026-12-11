@@ -622,7 +622,7 @@ pub fn a_cast_whose_type_15_persistence_names_another_casts_spell_ends_in_the_sa
 /// 25729) starts it, and the plans hold the level-1 abilities only, so no cast can
 /// hold group 704 yet
 /// (`no_level_1_ability_casts_empowering_probes_or_holds_a_group_704_cast_test`). The
-/// tiers above 1 are `#336`'s ("each class's spells to level 50").
+/// tiers above 1 belong to the step on each class's spells ("each class's spells to level 50").
 pub fn an_empowering_probes_buff_persists_while_its_caster_holds_a_group_704_cast_and_ends_without_one_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
@@ -695,7 +695,7 @@ pub fn no_level_1_ability_casts_empowering_probes_or_holds_a_group_704_cast_test
   // tierIndex 5, base 25729) starts 83174, and Spell4 41534 (Empowering Probes Buff, base
   // 25730, spellDuration 0, spell4GroupListId 979, whose spellGroupId06 is 704) is the
   // buff of group 704. The plans hold each class's level-1 abilities, and base 25729 is not
-  // one of them, so the tiers above 1 and the abilities of levels above 1 are `#336`'s
+  // one of them, so the tiers above 1 and the abilities of levels above 1 belong to the step on each class's spells
   // ("each class's spells to level 50").
   let plans = spell_plan.plans(client_tables.shared())
   assert spell_plan.in_plans(plans:, base: Spell4BaseId(25_729)) == Error(Nil)

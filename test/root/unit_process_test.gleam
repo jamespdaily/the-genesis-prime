@@ -1,6 +1,6 @@
 //// The unit's process rule (genesis_prime/unit/process): what each input of the service shell
 //// makes of the unit's taker and what the outs become, and the process tests of the unit
-//// supervisor, the registry and the shell (the Design of #1483, 4 and 5, D7 to D13).
+//// supervisor, the registry and the shell (the Design, 4 and 5, D7 to D13).
 
 import character/world_entry_support
 import genesis_prime/character/barrier

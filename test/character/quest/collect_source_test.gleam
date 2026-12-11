@@ -2,7 +2,7 @@
 //// Expected values come from these places.
 //// - `QuestObjective.type.4`: the client counts nothing for a collect objective, it shows the
 ////   count of the item held (`quest.held_count`), and no client table gives the item to a
-////   player (Map of issue 1718, section 1: no Quest2 push, no Spell4Effects give or loot
+////   player (the Map, section 1: no Quest2 push, no Spell4Effects give or loot
 ////   effect, no type 42 row on a type 4 objective). So a source is the server's rule, which
 ////   Jim approved on 2026-12-03: a kill of a creature of an open type 4 objective's reward pane
 ////   (the pane the client reads for a kill objective, `0x140550c50`, which counts nothing for a
@@ -21,7 +21,7 @@
 ////   pane 8503 and is also linked by a creature.
 //// - Quests 9058 and 9059: objectives 16312 and 16315 (item 81821, count 5), edited to the pane
 ////   7534.
-//// - Issue 1745, Map of 2026-12-03 over the client's tables: Item2Family 24 is the client's "Quest
+//// - The Map of 2026-12-03 over the client's tables: Item2Family 24 is the client's "Quest
 ////   Item" family (text 190358). A drop leaves out an item of that family that a type 4 objective
 ////   names, unless an open objective of an Accepted quest still needs it (`short`). Iron Chunk
 ////   12542 and Omni-Plasm 14781 (family 27), Tarnished Eldan Gift 38769 and Encrypted Datashard

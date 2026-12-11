@@ -1,6 +1,6 @@
 //// The classes' resources the tests' connections are made with: the rows of
-//// migrations 0011, 0012, 0018 and 0048, as the steps' designs give them (issues 403,
-//// 418, 419 and 945, their values), selected as the content load selects them, and
+//// migrations 0011, 0012, 0018 and 0048, as the steps' designs give them (their
+//// values), selected as the content load selects them, and
 //// the player's properties a class enters with. A test's expected values name the
 //// design or the client, never this module.
 
