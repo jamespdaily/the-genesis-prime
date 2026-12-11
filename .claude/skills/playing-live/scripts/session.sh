@@ -185,7 +185,7 @@ wait_until() {
 
 server_said() { grep -qF -- "$1" "$server_log"; }
 
-report_in() { "$scripts/report.sh" collect "${equip_flag[@]}" "$folder" > /dev/null; }
+report_in() { "$scripts/report.sh" collect ${equip_flag[@]+"${equip_flag[@]}"} "$folder" > /dev/null; }
 
 # Records the server's VM, the one beam.smp child of the launcher, with its start time.
 record_vm() {
@@ -570,7 +570,7 @@ record_vm
 
 step "installing the report addon, starting the client log and the client"
 mark addon_touched 1
-"$scripts/report.sh" install "${equip_flag[@]}"
+"$scripts/report.sh" install ${equip_flag[@]+"${equip_flag[@]}"}
 "$scripts/client-log.sh" start "$folder"
 mark client_touched 1
 "$scripts/client.sh" start | tee "$folder/client-start.txt"
