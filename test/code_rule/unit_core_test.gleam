@@ -1,4 +1,4 @@
-//// The unit's core, read as code (the Design of #1483, 4.1 and 4.2): each input the unit takes has
+//// The unit's core, read as code (the Design, 4.1 and 4.2): each input the unit takes has
 //// one row where it is taken, and the unit never asks. Expected values: the variants of the
 //// unit's own types (`unit/message`, `unit/intent/unit`) and the unit's folder (the unit
 //// level's modules) are the second source; the source of the unit's modules is read as text.
@@ -146,7 +146,7 @@ const asks = [
   "genesis_prime/connection/character", "Waiting(holder", "Asked(character",
 ]
 
-/// The unit never asks (the Design of #1483, 4.1): its messages and outs have no ask or wait
+/// The unit never asks (the Design, 4.1): its messages and outs have no ask or wait
 /// variant, and no module of the unit level names an ask, the character's host or a wait. The
 /// unit tells the map and the character and goes on.
 pub fn the_unit_never_asks_test() -> Nil {

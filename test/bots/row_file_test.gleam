@@ -4,8 +4,8 @@
 //// - `look_file_test` is the model: the same write by a temporary name and a rename, and the
 ////   same measurement in `look_file`'s header (400 renames, no cut read).
 //// - A rename replaces the name in one step (POSIX `rename`, which `simplifile.rename` calls as
-////   `file:rename`); a cut of a line is a whole wrong run (the "Redesign" comment on issue 2018,
-////   part 2.5: 254 of about 400 cuts of an Exile line parse as a complete wrong run), so only the
+////   `file:rename`); a cut of a line is a whole wrong run (Source: measured, 254 of about 400
+////   cuts of an Exile line parse as a complete wrong run), so only the
 ////   writer can promise a whole line.
 //// - A file error is returned, never raised, and is a tool failure: no file, the error's words
 ////   (`simplifile.describe_error`).

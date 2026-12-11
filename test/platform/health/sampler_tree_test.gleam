@@ -3,7 +3,7 @@
 //// tick, and the report the sampler wrote read back. The dashboard is a development tool, so the
 //// client has no say: the evidence is OTP's `supervisor.erl` (:1213-1224 a factory supervisor's
 //// count, :2262-2300 its private restart history), `gen.erl:252-257` (a call's alias) and the
-//// measurements on issue 1807, named in each test.
+//// measurements of the sampler-tree step, named in each test.
 
 import genesis_prime
 import genesis_prime/platform/health/health.{type Tick, Tick, Watched}

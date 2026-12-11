@@ -2,7 +2,7 @@
 //// resource held, paid, refilled over time, stopped by death and set to its start
 //// by coming back, and the content rows it is selected from. Expected values come
 //// from these places, never from the rule:
-//// - The step's design (issue 403, the Design artifact's values table): Warrior
+//// - The step's design (its values table): Warrior
 ////   slot 1 max 1000 start 0; Engineer slot 1 max 100 start 0; Esper slot 1 max 5
 ////   start 0; Medic slot 1 max 4 start 4, all 4 back 3 s after leaving combat (a
 ////   server choice); Stalker slot 3 max 100 start 100, +7 a second in and out of
@@ -12,14 +12,14 @@
 //// - The client: a resource slot is a 32-bit float the server sets by 0x935
 ////   (`opcode.0x935`, `opcode.0x262.resource_stats`); the starts are the client's
 ////   texts (`LocalizedEnum.CRB_StalkerResource`).
-//// - The design of issue 418 (its Design artifact's Evidence): a gain is the
+//// - The design (its Evidence): a gain is the
 ////   VitalModifier's dataBits02 into the slot of its vital (`Spell4Effects.effectType.1`),
 ////   clamped to the max; the Warrior's Kinetic Energy drains 150 a second from 1.5 s
 ////   after the last gain, in and out of combat (a server choice), ticked once a second
 ////   (a server choice); the Esper's Psi Points go to 0 ten seconds after it leaves
 ////   combat (a retail record).
 //// - The design's rows of migrations 0011, 0012 and 0018, with their names and units.
-//// - The design of issue 945 (a server choice): Focus is a pool of 1000 points at every
+//// - The design (a server choice): Focus is a pool of 1000 points at every
 ////   level plus what worn items add (UnitProperty2 5), held by the classes whose level
 ////   grants cost it, full at entry and when coming back; it recovers each 500 ms
 ////   (GameFormula 88) by the maximum x the share x 0.5, the share being UnitProperty2 108
@@ -303,7 +303,7 @@ pub fn leaving_the_world_cancels_every_timer_and_writes_nothing_test() -> Nil {
   assert left == [CancelTimer(timer: class_resource.regen_timer)]
 }
 
-// ---- issue 418: gains, the Warrior's drain and the Esper's empty ----
+// ---- gains, the Warrior's drain and the Esper's empty ----
 
 fn gain(
   resources resources: Resources,
@@ -473,7 +473,7 @@ pub fn death_cancels_the_drain_and_empty_timers_and_coming_back_sets_0_test() ->
   assert back_again == [] as "already at its start, 0: no change sent"
 }
 
-// ---- issue 419: the Engineer's Volatility empties after combat ----
+// ---- the Engineer's Volatility empties after combat ----
 
 pub fn an_engineer_leaving_combat_with_30_volatility_empties_5_seconds_later_test() -> Nil {
   use <- owned_test.run(5000)

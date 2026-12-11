@@ -7,7 +7,7 @@
 ////   block is Fodder, Minion, Grunt, Challenger, Superior, Prime and groupValue 0, 5, 20, 40
 ////   is Solo, Group, a 20-man raid and a 40-man raid (the rows and their title texts). The
 ////   test reads the rows of the committed fixture.
-//// - Jim's decisions on #1354: a creature with two matching pages, or one matching page
+//// - Jim's decisions: a creature with two matching pages, or one matching page
 ////   with a Drops tab and another without, is left out (2026-12-02); a rank difference
 ////   with no better-fitting same-name creature still takes the page, counted as a guess,
 ////   and a group difference does not (2026-12-03).

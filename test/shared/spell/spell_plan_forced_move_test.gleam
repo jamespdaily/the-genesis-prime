@@ -135,7 +135,7 @@ pub fn a_row_aimed_at_the_primary_target_or_the_area_is_read_test() -> Nil {
     },
   )
   // 3, 5 and 7 include the caster: the caster's part is the `ForcedMove` and the part
-  // past the caster, the primary target's, the area's or both, is a `StruckMove` (#794).
+  // past the caster, the primary target's, the area's or both, is a `StruckMove`.
   list.each(
     [
       #(3, spell_plan.AimsAtPrimaryTarget),

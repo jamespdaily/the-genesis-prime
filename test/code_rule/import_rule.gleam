@@ -448,7 +448,7 @@ pub type Rule {
   CharacterIdMakers
   /// Each constructor of the type `type_name` in the unit's message module has a field
   /// `field` of the type `field_type`: a message of the character names its sender, so the unit
-  /// takes it only from the character it is attached to (the Design of #1483, 4.2a).
+  /// takes it only from the character it is attached to (the Design, 4.2a).
   SenderNamed(type_name: String, field: String, field_type: String)
 }
 
@@ -494,10 +494,6 @@ pub const character_id_makers = [
   #(
     "src/genesis_prime/character/character_rule.gleam",
     "the client's character info request names the character by its number on the wire",
-  ),
-  #(
-    "dev/tools/equip_string.gleam",
-    "the equip comparison's character is pinned by its profile and has no database row",
   ),
   #(
     "dev/load/load_walk.gleam",

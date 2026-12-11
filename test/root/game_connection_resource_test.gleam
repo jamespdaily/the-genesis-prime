@@ -4,7 +4,7 @@
 //// the client (`opcode.0x935`: a 32-bit unit, a 5-bit stat, a float; stat n + 2
 //// is slot n, `opcode.0x262.resource_stats`), the client's row
 //// (`table_rows -- Spell4 38779`: Impale costs 35 of type 8, slot 3) and the step's
-//// design (issue 403: the Stalker's 100 Suit Power, +7 each second) and its
+//// design (the Stalker's 100 Suit Power, +7 each second) and its
 //// Impale, which goes at once and pays at its accept, and Gamma Rays (a cast time of
 //// 1250 ms), which pays at its go (`Spell4.innateCost0.timing`). The seed's draws are those of `genesis_prime/platform/random` (each draw takes
 //// whole 32-byte blocks of HMAC-SHA256 of the seed), and a strike's rolls are 12

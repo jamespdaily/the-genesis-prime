@@ -9,7 +9,7 @@
 ////   (the solo ranks Fodder to Prime, the rows of `Creature2Difficulty`). Creature2 10125,
 ////   11705, 16645, 13802 and 12737 have difficulty 1 in the fixture, so 12737 and 13800 are
 ////   edited to difficulty 6 (a Turret row) and 13823 to difficulty 7 (a Group Fodder row).
-//// - Issue 1745: a list item of the client's "Quest Item" family (Item2Family 24) that a type 4
+//// - A list item of the client's "Quest Item" family (Item2Family 24) that a type 4
 ////   objective names is gated: a drop gives it only to a player who needs it. Item2 16136 is
 ////   named by objective 10224; 4861 (a quest start item) and 18062 (named by no row) are of the
 ////   family and named by no type 4 objective, so they drop for any player; 14838 and 12078 are
@@ -19,7 +19,7 @@
 ////   tables (the play report of 2026-12-09: the Warped Iron Breastplate is 7343). A list left
 ////   with none is no list and is counted, which the refusal "the list has no row" (a list with
 ////   no item row at all) is not.
-//// - Issue 2102: a drop never gives an item that starts a quest of the other faction
+//// - A drop never gives an item that starts a quest of the other faction
 ////   (`quest_start_item`; the client's `CanAcceptQuest` 0x140552550, faction check 0x1405529c0:
 ////   Quest2 `questPlayerFactionEnum` 0 for Exiles only, 1 for Dominion only, 2 for both). The
 ////   fixture's rows: Item2 6954, 5607 and 13042 start quests of enum 0; 6359 and 6643 of enum 1;

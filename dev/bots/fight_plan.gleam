@@ -111,7 +111,7 @@ pub fn describe(error error: PlanError) -> String {
       <> int.to_string(bag_index)
       <> " holds Spell4Base "
       <> int.to_string(spell4_base_id)
-      <> ", which the plans do not"
+      <> ", which the plans do not hold"
   }
 }
 
@@ -151,12 +151,19 @@ pub fn plan(
 }
 
 /// The killer alone, for a bot that strikes and crowd-controls nothing: the press `plan` would
-/// choose as its killer, or why the bag holds none.
+/// choose as its killer among the bases the plans hold, or why those hold none. A bag slot whose
+/// base no plan holds is left out of the choice and of the bag a refusal names, since the press
+/// needs one ability and not the whole bag (a bot's own bag holds bases beyond the level-1
+/// abilities the plans cover).
 pub fn killer(
   bag bag: List(#(Int, Int)),
   rows rows: Rows,
 ) -> Result(Press, PlanError) {
-  use #(ordered, held) <- result.try(held_in(bag:, rows:))
+  let planned =
+    list.filter(bag, fn(entry) {
+      spell_plan.in_plans(rows.plans, Spell4BaseId(entry.1)) |> result.is_ok
+    })
+  use #(ordered, held) <- result.try(held_in(bag: planned, rows:))
   killer_of(ordered:, held:, rows:)
 }
 

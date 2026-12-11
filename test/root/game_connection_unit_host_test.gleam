@@ -3,7 +3,7 @@
 //// ends the connection with reason 8 when the unit is lost, ended without a leave or never
 //// started, and drops every message of a unit it does not hold. The unit's own decisions are
 //// `unit_take_test`'s and `unit_process_test`'s. Expected values come from these places.
-//// - The Design of #1483, 4.2, 4.2a and 4.8 (D11): the host takes the unit's end from its last
+//// - The Design, 4.2, 4.2a and 4.8 (D11): the host takes the unit's end from its last
 ////   message, a watch end with none is the unit's loss, and a message of another unit is dropped.
 //// - The client: 0x036A with reason 8 is "Lost connection with user server"
 ////   (`disconnect_reason.LostUserServer`), which the host tells when the unit is gone.
@@ -1116,7 +1116,7 @@ pub fn a_unit_killed_before_its_left_leaves_the_leave_answered_and_the_camp_fini
     as "the client is told reason 8"
 }
 
-// ---- an end while the periodic save's pull is out (#1944) ----
+// ---- an end while the periodic save's pull is out ----
 
 /// The connection in the world with the periodic save's pull out: the save timer fired, the unit
 /// was told to report (request 1), its deadline runs and the unit has not answered.
@@ -1183,7 +1183,7 @@ fn the_save_answered(
 
 pub fn an_end_while_the_periodic_pull_is_out_supersedes_the_pull_and_saves_without_a_panic_test() -> Nil {
   use <- owned_test.run(20_000)
-  // The soak's two crashes (#1944): the save timer fired and the peer closed 0.71 ms later
+  // The soak's two crashes: the save timer fired and the peer closed 0.71 ms later
   // (recording `genesis_prime.game.connection-1593931.jsonl`, `timer_fired` at sequence 1754829,
   // `peer_closed` at 1754832) or 1.86 ms later (`genesis_prime.game.connection-755906.jsonl`, 933342
   // and 933345), with no report between. The end's save supersedes the pull that is out

@@ -5,7 +5,6 @@ import bots/quest_plan.{
   type Action, type Family, type Log, type Scripts, type Sources, Family, Press,
   Scripts, Sources, UseUnit,
 }
-import genesis_prime/character/character_state
 import genesis_prime/character/quest/arrival_objective
 import genesis_prime/character/quest/click_objective
 import genesis_prime/character/quest/held_objective
@@ -25,6 +24,7 @@ import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/data/world/target_group
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/shared/creature/creature_kind
+import genesis_prime/shared/item/loadout
 import genesis_prime/shared/player/top_zone
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/quest/quest_row
@@ -273,24 +273,20 @@ fn family_over(
   world_id world_id: Int,
   zone zone: Int,
 ) -> Family {
+  let assert Ok(held_loadout) =
+    loadout.of(tables:, class_id: ClassId(4), faction_id: faction)
+    as "the fixture holds a loadout for the class and faction"
   Family(
     zones: top_zone.chain_or_zone(tables:, world_zone_id: zone),
     spawned:,
-    player: prerequisite.player_of(
-      tables:,
-      race_id: RaceId(1),
-      class_id: ClassId(4),
-      path: 1,
-      gender: 0,
-      world_id:,
-      zone:,
-      level: 1,
-    ),
+    race_id: RaceId(1),
+    class_id: ClassId(4),
+    path: 1,
+    gender: 0,
+    world_id:,
+    zone:,
+    loadout: held_loadout,
     factions: prerequisite.Factions(current: faction, base: faction),
-    item_proficiencies: character_state.item_proficiencies(
-      tables:,
-      class_id: ClassId(4),
-    ),
   )
 }
 

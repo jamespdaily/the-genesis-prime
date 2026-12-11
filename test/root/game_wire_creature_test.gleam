@@ -122,7 +122,7 @@ fn planted_creatures_in(
 
 // ------------------------------------------- death and coming back, on the whole server
 //
-// Expected values come from the design of step G (issue 368: test 12, the
+// Expected values come from the design of step G (test 12, the
 // coming back's frames of tests 8 and 9) and these places: the client's Death
 // addon sends 0x15a {its unit, 1 or 2, 0} for Wake Here and the Holocrypt
 // (`lua.GameLib.RezType`); Wake Here writes 0x92f, 0x938, 0x88c, 0x1b3, 0x355,

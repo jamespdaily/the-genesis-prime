@@ -18,7 +18,6 @@
 import bots/bot_measure.{type Row}
 import bots/fight_plan
 import bots/quest_plan
-import genesis_prime/character/character_state
 import genesis_prime/data/table/character_creation as creation_table
 import genesis_prime/data/table/id.{
   type Creature2Id, CharacterCreationId, ClassId,
@@ -30,6 +29,7 @@ import genesis_prime/root/content/game_number as content_game_number
 import genesis_prime/root/content/spawn as content_spawn
 import genesis_prime/root/server
 import genesis_prime/shared/creature/spawn.{type WorldSpawns}
+import genesis_prime/shared/item/loadout
 import genesis_prime/shared/player/top_zone
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/spell/spell_area
@@ -165,7 +165,7 @@ pub type Setup {
     /// The zone of the place the row's character starts in, which the bot reports leaving.
     start_zone: Int,
     /// `sources`, with the zone family of the landing: its zone chain, the creatures spawned
-    /// in the landing world and the player the row makes.
+    /// in the landing world and the facts of the player the row makes.
     sources: quest_plan.Sources,
     /// The Creature2 ids the loaded spawns of the training world and the landing world hold.
     spawns: Set(Int),
@@ -180,6 +180,8 @@ pub type Missing {
   NoCreationRow(creation_id: Int)
   /// `start_place.of` has no place for the row's faction, race and start.
   NoStartPlace(creation_id: Int)
+  /// No CharacterCreation row of the Novice start gives the row's class and faction a loadout.
+  NoLoadout(class_id: Int, faction_id: Int)
 }
 
 /// The words for what a row's tables lack.
@@ -190,12 +192,17 @@ pub fn describe_missing(missing missing: Missing) -> String {
     NoStartPlace(creation_id:) ->
       "no start place for the faction, race and start of CharacterCreation row "
       <> int.to_string(creation_id)
+    NoLoadout(class_id:, faction_id:) ->
+      "no loadout for class "
+      <> int.to_string(class_id)
+      <> " and faction "
+      <> int.to_string(faction_id)
   }
 }
 
 /// A row's setup over the tables and the settings the server loaded: the landing its faction
 /// and race take from the tutorial (`veteran_landing_of`), the start zone, the family of that
-/// landing's zones and the player the row's creation makes (level 1, path 1), and the spawns
+/// landing's zones and the facts of the player the row's creation makes (path 1), and the spawns
 /// and places of the worlds the bot plays in.
 pub fn setup(
   tables tables: table_store.Tables,
@@ -212,27 +219,31 @@ pub fn setup(
   let landing_world = start_place.world_id(landing)
   let landing_zone = start_place.world_zone_id(landing)
   let in_the_landing_world = creatures_in(settings:, world_id: landing_world)
+  use held_loadout <- result.try(
+    loadout.of(
+      tables:,
+      class_id: ClassId(row.class_id),
+      faction_id: row.faction_id,
+    )
+    |> result.replace_error(NoLoadout(
+      class_id: row.class_id,
+      faction_id: row.faction_id,
+    )),
+  )
   let family =
     quest_plan.Family(
       zones: top_zone.chain_or_zone(tables:, world_zone_id: landing_zone),
       spawned: in_the_landing_world,
-      player: prerequisite.player_of(
-        tables:,
-        race_id: creation_table.race_id(creation),
-        class_id: ClassId(row.class_id),
-        path: 1,
-        gender: creation.sex,
-        world_id: landing_world,
-        zone: landing_zone,
-        level: 1,
-      ),
+      race_id: creation_table.race_id(creation),
+      class_id: ClassId(row.class_id),
+      path: 1,
+      gender: creation.sex,
+      world_id: landing_world,
+      zone: landing_zone,
+      loadout: held_loadout,
       factions: prerequisite.Factions(
         current: row.faction_id,
         base: row.faction_id,
-      ),
-      item_proficiencies: character_state.item_proficiencies(
-        tables:,
-        class_id: ClassId(row.class_id),
       ),
     )
   Ok(Setup(

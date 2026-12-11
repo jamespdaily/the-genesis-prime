@@ -961,7 +961,7 @@ fn in_order_of_the_answers(frames frames: List(Frame)) -> List(Int) {
 ///   connection's own answers to frames read in one write.
 /// - **No order between the buy's frames and the kills' frames is asserted**: the unit takes the
 ///   kills while the connection waits on the store, so its frames can come before the buy's.
-///   The client needs none (part 0 of #1483, rows D and E: 0x1AC and the objective frames read
+///   The client needs none (part 0, rows D and E: 0x1AC and the objective frames read
 ///   no unit, and no row orders a vendor buy's 0x111 or the window against a kill's frames). Row C,
 ///   the one order the client's result depends on, is a level rise's 0x938 before the
 ///   objective frames; no 0x938 is written here, as the player stays at level 1.

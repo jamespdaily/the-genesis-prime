@@ -4,7 +4,7 @@
 //// - A stealthed player stands in no ring: the server's choice, since the client holds no rule
 ////   (`UnitProperty2.stealth_detection`).
 //// - A dead player stands in no ring and the creatures it sees are sent `PlayerDied`
-////   instead of `Withdrew`: a server choice (the Design of issue 496, section 2); a
+////   instead of `Withdrew`: a server choice (the Design, section 2); a
 ////   dead unit is struck by nothing (`Spell4ValidTargets.targetBitmask`).
 //// - The ring rule (`genesis_prime/map/map` module doc): a ready player is in
 ////   a hostile creature's ring while within the aggro range of its place, and the map

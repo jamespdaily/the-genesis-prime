@@ -130,7 +130,7 @@ class CharacterOptionTest(unittest.TestCase):
         tool = equip_string_source()
         race = re.search(r"const pinned_race = (\d+)", tool).group(1)
         gender = re.search(r"const pinned_gender = (\d+)", tool).group(1)
-        path = re.search(r"^\s+path: (\d+),$", tool, re.MULTILINE).group(1)
+        path = re.search(r"const pinned_path = (\d+)", tool).group(1)
         self.assertEqual((race, gender, path), (str(session_character.HUMAN), "0", "0"))
         for wanted in (f"race_id = {race}", f"gender = {gender}", f"path = {path}", "class_id = 3",
                        "faction_id = 167", "level = 50"):
@@ -146,9 +146,9 @@ class CharacterOptionTest(unittest.TestCase):
         place = start_place_source()
         self.assertIn(f"pub const training_world = {session_character.TRAINING_WORLD}\n", place)
         self.assertIn("world_id: start_place.training_world,", tool)
-        origin = re.search(r"world_zone_id: (\d+),\s+x: (-?[\d.]+),\s+y: (-?[\d.]+),\s+z: (-?[\d.]+),", tool)
-        self.assertEqual(origin.groups(), ("0", "0.0", "0.0", "0.0"))
-        for wanted in (f"world_id = {session_character.TRAINING_WORLD}, world_zone_id = {origin.group(1)}",
+        zone = re.search(r"const pinned_zone = (\d+)", tool).group(1)
+        self.assertEqual(zone, "0")
+        for wanted in (f"world_id = {session_character.TRAINING_WORLD}, world_zone_id = {zone}",
                        "position_x = 0, position_y = 0, position_z = 0",
                        "rotation_yaw = 0, rotation_pitch = 0, rotation_roll = 0"):
             self.assertIn(wanted, statement)

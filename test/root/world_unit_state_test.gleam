@@ -365,7 +365,7 @@ const goes = #([], [0x07FD])
 pub fn a_unit_state_outlives_the_casters_leaving_test() -> Nil {
   use <- owned_test.run(60_000)
   use tables <- press_tables(flags: hostile_flags)
-  // The creature owns the end (the Design artifact of issue 795, option A): the caster's
+  // The creature owns the end (the Design, option A): the caster's
   // connection is not needed after the tell.
   let watched = world_watch_support.watched_by_two(respawn_ms: 60_000)
   let unit_id = watched.beast.unit_id

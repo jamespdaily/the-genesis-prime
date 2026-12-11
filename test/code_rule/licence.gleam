@@ -1,5 +1,5 @@
 //// The licence rule: every package the project uses carries a licence the
-//// project accepts, and the project's own licence is AGPL-3.0 (#306).
+//// project accepts, and the project's own licence is AGPL-3.0.
 
 import code_rule/project_file
 import code_rule/source

@@ -653,7 +653,7 @@ pub fn the_unit_forwards_each_event_as_a_character_message_test() -> Nil {
 /// A client intent the character decides is forwarded by the unit with the facts it reads when it
 /// takes it: its place, and its life with whether it is dead and in a fight and the health a save
 /// keeps (genesis_prime/shared/unit/unit_facts). The unit is not changed, and a later news does not
-/// reach a forwarded intent (the Design of #1483, 4.5, X3). Health 736 is the class-4 level-1
+/// reach a forwarded intent (the Design, 4.5, X3). Health 736 is the class-4 level-1
 /// character's, as in the report rows below.
 pub fn a_client_intent_the_character_decides_is_forwarded_with_the_facts_read_when_taken_test() -> Nil {
   use <- owned_test.run(20_000)
@@ -896,7 +896,7 @@ fn standing_at(place: start_place.Place) -> unit_facts.Fact {
 
 /// The unit answers a pull of its place and health with its next report number, the place it
 /// stands at now and the health a save keeps: 0 while dead (`player_life.saved_health`, the
-/// design of #1483, 4.4).
+/// design, 4.4).
 pub fn a_report_is_answered_with_the_place_and_health_at_the_answer_test() -> Nil {
   use <- owned_test.run(20_000)
   let entered = state.State(..entered(), life: player_life_support.alive())
@@ -972,7 +972,7 @@ pub fn a_report_is_answered_with_the_place_and_health_at_the_answer_test() -> Ni
 
 /// A send names the unit it was sent to, and the unit takes it only when that is its own address:
 /// one sent to an earlier unit (before a camp or the Holocrypt) changes nothing and writes
-/// nothing (the Design of #1483, 4.2a). Taken for its own, the same send does its kind's work.
+/// nothing (the Design, 4.2a). Taken for its own, the same send does its kind's work.
 pub fn a_send_to_an_earlier_units_address_is_dropped_and_one_to_its_own_is_taken_test() -> Nil {
   use <- owned_test.run(20_000)
   let entered = entered()

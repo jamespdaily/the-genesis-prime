@@ -1037,7 +1037,7 @@ pub fn an_ask_of_a_run_when_maps_does_not_answer_in_time_is_sent_nowhere_and_lef
 /// A map gives each join an address of its own: a player that leaves and joins again holds a new
 /// address, and the unit registry, which finds the unit process by the address, holds no member of
 /// the earlier one once that unit has ended, so a message sent to the earlier address reaches no
-/// process (the Design of #1483, 4.2a and 6.2).
+/// process (the Design, 4.2a and 6.2).
 pub fn the_map_issues_each_address_once_and_the_unit_registry_holds_no_member_of_an_earlier_one_test() -> Nil {
   use <- owned_test.run(30_000)
   let time = driven_time.new()

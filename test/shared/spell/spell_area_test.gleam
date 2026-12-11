@@ -1788,7 +1788,7 @@ pub fn until_removed_periodic_rows_are_left_out_test() -> Nil {
   use <- owned_test.run(60_000)
   // No spell of a level-1 tree holds a damage row with a tickTime, so Mind Burst's second
   // damage row (61994, tickTime 0 in the client) is given one, with flags bit 2: the row
-  // lasts until removed, which no schedule ends (issue 803).
+  // lasts until removed, which no schedule ends.
   let area =
     mind_burst_with(table: "Spell4Effects", id: 61_994, with: [
       #("tickTime", Integer(1000)),
@@ -2176,7 +2176,7 @@ pub fn a_client_damage_row_naming_a_vital_kind_is_read_test() -> Nil {
   // 0x140566ad0: type 7 is the target's max health. Kick's damage row with that one
   // parameter builds, and the measure reads it while it aims past the caster. Aimed at the
   // caster alone (targetFlags 1) the row loads but strikes nobody, so the measure does not
-  // count it as read (#831).
+  // count it as read.
   let vital = area_tables.Kick(..area_tables.kick(), parameters: [#(7, 0.5)])
   let assert Ok(_) = area_tables.built(kick: vital)
     as "the area load builds a row that names a vital kind"
@@ -2191,7 +2191,7 @@ pub fn a_client_damage_row_naming_a_vital_kind_is_read_test() -> Nil {
 
 pub fn a_vital_kind_row_that_lasts_until_removed_is_still_left_out_test() -> Nil {
   use <- owned_test.run(60_000)
-  // A periodic row with flags bit 2 and no durationTime has no schedule (#803), whatever
+  // A periodic row with flags bit 2 and no durationTime has no schedule, whatever
   // its formula names.
   assert spell_area.damage_row_of(
       tables: fixture_tables.shared(),

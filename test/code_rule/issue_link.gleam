@@ -1,7 +1,7 @@
-//// No comment in the source names an issue or a pull request. The repository
-//// keeps its reasoning in the code, the tests and the checks, so a pointer to
-//// an issue or pull request in a `//`, `///` or `////` comment is a pointer
-//// to something that is not the code.
+//// No comment in the repository's Gleam files names an issue or a pull
+//// request. The repository keeps its reasoning in the code, the tests and the
+//// checks, so a pointer to an issue or pull request in a `//`, `///` or `////`
+//// comment is a pointer to something that is not the code.
 ////
 //// The text is lexed with glexer, the one reader here that cannot take a
 //// string for a comment. A comment is read only when it holds the text of one

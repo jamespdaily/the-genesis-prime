@@ -5,7 +5,7 @@
 //// - The Design (section 5, every transition out of a route; section 6, the leash centre; section 8, a struck
 ////   patroller): the first strike stands the creature at its place on the route (`CreaturePlaced`, the viewers'
 ////   reset bit set by the viewer) before `chase` is asked, the leash circle is centred where it was first hit and
-////   the walk home goes straight to the spawn point; step 2 of the route-return work (#1720) replaces that walk
+////   the walk home goes straight to the spawn point; the next step of the route-return work replaces that walk
 ////   by a run to where the route's clock has got to and a walk on from there (the choice is this project's own
 ////   [guess]: the client holds no rule for a return to a route), with the walk to the spawn point kept for a creature
 ////   the route is not caught by within 60 s.

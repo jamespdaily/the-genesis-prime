@@ -1,6 +1,6 @@
 //// When a periodic row's ticks land (`genesis_prime/shared/spell/ticking`). The schedule is the
 //// server's own guess (`spell.tick_timing`: the client never times a tick), decided on
-//// issue 336: tick k lands delay + k * tickTime after the go, for k from 1 to
+//// the tick design: tick k lands delay + k * tickTime after the go, for k from 1 to
 //// durationTime / tickTime rounded down.
 
 import genesis_prime/data/table/id.{Spell4EffectsId}

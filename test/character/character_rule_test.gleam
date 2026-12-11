@@ -1,4 +1,4 @@
-//// The character's rule for experience, level and the bars (part 7a1 of #1483; the Design's
+//// The character's rule for experience, level and the bars (part 7a1; the Design's
 //// 4.3 and 4.6, part 0 row C and decision 1, and the review of the shape). Each decision is a
 //// row of a table at the layer that makes it: the unit's copy rule, the barrier, the rule's
 //// step. Expected values come from the Design's text, the opcodes the existing tests name

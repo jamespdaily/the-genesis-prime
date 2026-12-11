@@ -27,7 +27,7 @@ import support/login_support
 import tools/owned_test
 import unitest
 
-/// How long the map's sends are held in these tests: the delay that made the race of #1409
+/// How long the map's sends are held in these tests: the delay that made the earlier race
 /// happen on demand.
 const delay_ms = 150
 
