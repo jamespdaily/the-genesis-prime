@@ -1,6 +1,6 @@
 //// What a player's unit holds while it is in the world: the state the unit's rule takes and
 //// returns, beside the character's (genesis_prime/character/character `State`); the connection's
-//// status holds both (the Design of #1483, 4.1 and 4.5).
+//// status holds both.
 ////
 //// ```
 //// character.State                        unit/state.State
@@ -69,7 +69,7 @@ import gleam/set.{type Set}
 pub type State {
   State(
     /// The character the unit is attached to: the only sender of a character's message it
-    /// takes (the Design of #1483, 4.2a).
+    /// takes.
     character: CharacterAddress,
     identity: Identity,
     /// The sequence number of the last 0x637 the unit's player's connection accepted and told:
@@ -298,7 +298,7 @@ pub fn event_facts_of(
 }
 
 /// The unit with its report counter raised, and the report of the unit now: the place it stands
-/// at and the health a save keeps (the Design of #1483, 4.4).
+/// at and the health a save keeps.
 pub fn reported(entered entered: State) -> #(State, unit_report.Report) {
   let revision = entered.report_seq + 1
   #(

@@ -8,10 +8,10 @@
 //// creature book (first sighting) ─────────────────────────────────┘
 //// ```
 ////
-//// - **The creatures and spells are the sitting list's** (the 26-check list, comment
-////   7537196600 on #1690): check 16 the Vandarin Farmhand (Creature2 24175) and Reaper
-////   (24176); 17 the Ellevar Guard (30280); 21 Corporal Bridgewater (18917) and the
-////   Exile Guard (20400); 23 the Dominion Guard (38638) and the Ranged Guard (38640).
+//// - **Each check names its creatures**: check 16 the
+////   Vandarin Farmhand (Creature2 24175) and Reaper (24176); 17 the Ellevar Guard (30280); 21
+////   Corporal Bridgewater (18917) and the Exile Guard (20400); 23 the Dominion Guard (38638)
+////   and the Ranged Guard (38640).
 //// - **Check 16 reads a cast's start (0x07FF).** The Farmhand holds a rifle and the
 ////   Reaper claws, so the spells that pass are Spell4 2764 and Spell4 2605 and 2607
 ////   (`creature_attack_guess.spells_of`); the class punch 5649 fails either, and the
@@ -29,7 +29,7 @@
 ////   shield's absorption to it, so that a hit they take in full still counts as
 ////   damage; the client's text does not say they do.
 //// - **A check passes when each creature it names has a case that passed and none
-////   failed**: the list says "each strikes" and "they strike". A check that saw no
+////   failed**: a check that names several creatures wants each to strike. A check that saw no
 ////   case, or only some, says NOT SEEN and never PASS.
 //// - A cast is judged by the creature the book held for its caster when it started (the
 ////   cast tracker saves it), so a creature the bot was never shown decides nothing, and
@@ -99,7 +99,7 @@ type Cast {
   Cast(creature: Watched, caster_unit_id: Int, spell4_id: Int)
 }
 
-/// A creature a check names, with the name the sitting list gives it.
+/// A creature a check names, with the name its lines print.
 type Watched {
   Watched(check: Check, creature_id: Int, name: String)
 }
@@ -107,7 +107,7 @@ type Watched {
 /// Spell4 2764, the Humanoid Shared Rifle auto-attack, that checks 17, 21 and 23 judge.
 const rifle = 2764
 
-/// What the client's text calls Spell4 2764 (sitting list, checks 17, 21 and 23).
+/// What the client's text calls Spell4 2764, the name checks 17, 21 and 23 require.
 const plasma_shot = "Plasma Shot"
 
 /// Spell4 5649, the unarmed punch of the default attack row
@@ -126,12 +126,12 @@ pub fn new(
   State(own_unit_id:, name_of:, findings: [])
 }
 
-/// The checks, in the order the sitting list numbers them.
+/// The checks, in the order of their check numbers.
 pub fn all() -> List(Check) {
   [PunchingAndTheRifle, GuardDamage, ExileGuardDamage, GrimvaultGuardDamage]
 }
 
-/// The creatures each check names (the sitting list's text for the check).
+/// The creatures each check names.
 fn watched() -> List(Watched) {
   [
     Watched(PunchingAndTheRifle, farmhand, "Vandarin Farmhand"),

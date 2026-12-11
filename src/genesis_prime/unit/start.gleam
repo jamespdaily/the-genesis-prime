@@ -1,4 +1,4 @@
-//// What a unit starts from (the Design of #1483, 4.1 and 4.6): who the character is, which way it
+//// What a unit starts from: who the character is, which way it
 //// arrives, what the map's answer gives and what the character gives the unit it asks the map to
 //// start. Types only (`code_rule/import_rule`, row `MessageModule`): the unit's start, the map's
 //// join and the world entry all name them, so they sit below each of the three.
@@ -100,17 +100,17 @@ pub type UnitStart {
     report_seq: Int,
     unrelayed_logged: Set(Int),
     sprint_setting: Int,
-    /// The seed of the unit's random stream (the Design of #1483, 6.5).
+    /// The seed of the unit's random stream.
     seed: BitArray,
   )
 }
 
-/// What the unit supervisor starts one unit process from (the Design of #1483, 4.1, D1 and D6):
+/// What the unit supervisor starts one unit process from:
 /// the character's start, the map's placement, the connection the unit sends its writes and
 /// its messages for the character to, and the accept ordinal of that connection, by which the
 /// unit's shell finds the script of its player (`platform/socket/script` `Players`): its clock, its
 /// timers and the hooks a replay counts its work with. The unit's draws come from
-/// `start.seed` and never from the script's seed (D13).
+/// `start.seed` and never from the script's seed.
 pub type UnitLaunch {
   UnitLaunch(
     start: UnitStart,

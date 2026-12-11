@@ -1,6 +1,6 @@
-//// The unit's taker: the one function that decides every input of the unit (the Design of #1483,
-//// 4.2 and 4.2a), by what it is, the stage the unit is in and who sent it. The host carries the
-//// outs it returns; it decides nothing.
+//// The unit's taker: the one function that decides every input of the unit, by what it is, the
+//// stage the unit is in and who sent it. The host carries the outs it returns; it decides
+//// nothing.
 ////
 //// ```
 //// Input ─▶ take(state, rules, now) ─▶ #(state, List(Out))
@@ -86,13 +86,12 @@ pub fn take(
   failed(after: next, outs:)
 }
 
-/// What the unit does after each input it has taken and has not stopped on (the Design of
-/// #1483, D7), in this order: the casts whose persistence stopped holding end
-/// (`casting.persisted`), the sprint rule is told of a combat cast that ended with them
-/// (`sprint_step.settled`), each creature is told what the casts now hold on it
-/// (`casting.creatures_settled`, with the cast state it compared kept), and the sight is
-/// rechecked (`visibility_check.checked`). The host's `input_settled` runs the same leaves until
-/// the unit is a process; its own function and the unit's own are one.
+/// What the unit does after each input it has taken and has not stopped on, in this order: the
+/// casts whose persistence stopped holding end (`casting.persisted`), the sprint rule is told of
+/// a combat cast that ended with them (`sprint_step.settled`), each creature is told what the
+/// casts now hold on it (`casting.creatures_settled`, with the cast state it compared kept), and
+/// the sight is rechecked (`visibility_check.checked`). The host's `input_settled` runs the same
+/// leaves until the unit is a process; its own function and the unit's own are one.
 pub fn settled(
   state state: unit_state.State,
   rules rules: UnitRules,
@@ -154,10 +153,10 @@ type End {
 }
 
 /// A unit that ends (`Left`, `MapEnded`, `CharacterEnded`) gives up its stay once and sends its
-/// last message, with the final report taken after the cleanup, and stops (Design 4.7 and 4.8,
-/// D10 and D11). Whichever of the leave and the end comes first runs the cleanup: a unit already
-/// left only reports. A unit that has not begun ends silent: the client was given nothing and
-/// the character's entry report stands. A unit already stopped drops the input.
+/// last message, with the final report taken after the cleanup, and stops. Whichever of the leave
+/// and the end comes first runs the cleanup: a unit already left only reports. A unit that has
+/// not begun ends silent: the client was given nothing and the character's entry report stands.
+/// A unit already stopped drops the input.
 fn finishing(
   state state: unit_state.State,
   rules rules: UnitRules,

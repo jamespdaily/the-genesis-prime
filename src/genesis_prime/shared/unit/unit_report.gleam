@@ -1,4 +1,4 @@
-//// What the unit reports of itself for a save (the Design of #1483, 4.4): the place it stands at
+//// What the unit reports of itself for a save: the place it stands at
 //// and the health a save keeps, with the unit's own count of its reports. Types only; the
 //// messages that carry it are genesis_prime/character/message (`Reported`, `Camped`,
 //// `MapEnded`), and the character keeps the newest one it took
