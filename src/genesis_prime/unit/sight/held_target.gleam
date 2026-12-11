@@ -23,10 +23,10 @@
 ////   does not.
 
 import genesis_prime/data/gap
-import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{type Creature2Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/combatant
+import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/unit/unit_id_range
 import genesis_prime/unit/life/player_life.{type LifeEvent}
 import genesis_prime/unit/sight/shown.{ShownCreature, ShownObject, ShownPlayer}
@@ -59,7 +59,7 @@ pub fn own_units(
 /// neither the player's own (`own_units`) nor in the picture (the client sends an id it cannot
 /// find, and holds none), the unit otherwise; the refusal for a unit whose row the client
 /// refuses. A shown creature or object whose Creature2 row the tables lack crashes the rule
-/// (`creature2.spawned`).
+/// (`spawn.row_of_spawned`).
 pub fn chosen(
   held held: Option(Int),
   tables tables: table_store.Tables,
@@ -79,7 +79,7 @@ pub fn chosen(
         | False, Ok(ShownObject(creature_id:, ..))
         ->
           case
-            combatant.refused_as_target(creature: creature2.spawned(
+            combatant.refused_as_target(creature: spawn.row_of_spawned(
               tables:,
               creature_id:,
             ))

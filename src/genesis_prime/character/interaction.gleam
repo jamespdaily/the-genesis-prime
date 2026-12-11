@@ -93,6 +93,7 @@ import genesis_prime/platform/step/step.{type LogLevel, LogDebug, LogWarning}
 import genesis_prime/shared/combat/area
 import genesis_prime/shared/combat/hit_radius
 import genesis_prime/shared/creature/creature_quest
+import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/unit/interaction_player
 import genesis_prime/shared/unit/unit_facts.{type Facts}
 import gleam/bool
@@ -366,7 +367,7 @@ fn talked_to(
     hit_radius: unit_radius,
     ..,
   ) = talkable
-  let row = creature2.spawned(tables:, creature_id:)
+  let row = spawn.row_of_spawned(tables:, creature_id:)
   let unit =
     Unit(
       creature_id:,
@@ -435,7 +436,8 @@ fn trainer_opened(
   use talkable <- result.try(clickable(unit_id:, player:, facts:))
   let unit_facts.Talkable(creature_id:, place:, hit_radius: unit_radius, ..) =
     talkable
-  let column = creature2.spawned(tables:, creature_id:).trade_skill_id_trainer
+  let column =
+    spawn.row_of_spawned(tables:, creature_id:).trade_skill_id_trainer
   use <- bool.guard(
     when: column == 0,
     return: Error(NotATrainer(unit_id:, creature_id:)),

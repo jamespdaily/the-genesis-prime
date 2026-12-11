@@ -53,7 +53,6 @@ genesis_prime/connection/dev_command 1
 genesis_prime/data/language_file 2
 genesis_prime/data/message/float32 2
 genesis_prime/data/message/half_float 3
-genesis_prime/data/table/creature2 1
 genesis_prime/data/world/start_place 1
 genesis_prime/data/world/terrain 2
 genesis_prime/link/dropped 1
@@ -79,7 +78,7 @@ genesis_prime/shared/creature/creature_auto_attack 1
 genesis_prime/shared/creature/creature_kind 1
 genesis_prime/shared/creature/creature_path 2
 genesis_prime/shared/creature/creature_special 1
-genesis_prime/shared/creature/spawn 3
+genesis_prime/shared/creature/spawn 4
 genesis_prime/shared/item/appearance 1
 genesis_prime/shared/item/gear 2
 genesis_prime/shared/player/character_creation 2

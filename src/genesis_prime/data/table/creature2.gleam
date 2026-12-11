@@ -695,18 +695,6 @@ pub fn get(
   store.row(tables, key, id.value)
 }
 
-/// The Creature2 row of a unit a spawn made. The spawn was loaded from these tables, and a
-/// spawn whose row is missing fails the load (genesis_prime/shared/creature/spawn), so the
-/// unit has its row and a missing one is a broken invariant: the caller crashes.
-pub fn spawned(
-  tables tables: store.Tables,
-  creature_id creature_id: Creature2Id,
-) -> Creature2 {
-  let assert Ok(row) = get(tables, creature_id)
-    as "a spawned unit's Creature2 row is in the tables its spawn was loaded from"
-  row
-}
-
 /// Every row of the Creature2 table, in id order.
 pub fn all(tables: store.Tables) -> List(Creature2) {
   store.rows(tables, key)
