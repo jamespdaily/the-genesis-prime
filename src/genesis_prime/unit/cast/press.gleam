@@ -95,20 +95,21 @@ import genesis_prime/unit/cast/frame as cast_frame
 import genesis_prime/unit/cast/gate as cast_gate
 import genesis_prime/unit/cast/press_target
 import genesis_prime/unit/cast/state.{
-  type AimedPress, type Caster, type Effect, type Interaction, type PressRefusal,
-  type PressTarget, type Refusal, type Resolution, type Role, type State,
-  type Threshold, type Unbuilt, type Verdict, Accept, Activation,
-  AnswerSucceeded, AwaitingAnswer, Base, CancelTimer, CannotTell, ChargeLevel,
-  Child, CooldownModifierEnds, CooldownModifierStarts, DroppedControls,
-  DroppedDespawns, DroppedLeftOut, DroppedSignals, DroppedUnitStates, Finish,
-  ForcedMoveStart, GateFails, Go, Hold, HoldForCast, Holding, Log, ModifierEnd,
-  ModifierStart, NoInteraction, NodesEnd, NotBuilt, OnCaster, OnPlayer, Passive,
-  PlayerChangeEnd, PressRefused, ProcDue, QuestAdvanceDue, Refuse, RepeatHeld,
-  Resolution, RestrictionEnd, Shortcut, Stage, StartChild, StartHeld, Starts,
-  State, StateEnd, TargetModifierStart, Tick, UnbuiltItemSpell,
-  UnbuiltPlayerTarget, UnbuiltShortcut, UnbuiltSpell, UnbuiltStandingSpell,
-  Unheld, Unpaid, UnreadItemPrerequisite, UnreadLinkPrerequisite,
-  UnreadPrerequisite, UnreadShortcutPick, UnreadSpend, WindowEnd,
+  type AimedPress, type Caster, type Effect, type Interaction, type PressOrigin,
+  type PressRefusal, type PressTarget, type Refusal, type Resolution, type Role,
+  type State, type Threshold, type Unbuilt, type Verdict, Accept, Activation,
+  AnswerSucceeded, AutoAttack, AwaitingAnswer, Base, CancelTimer, CannotTell,
+  ChargeLevel, Child, ClientCast, CooldownModifierEnds, CooldownModifierStarts,
+  DroppedControls, DroppedDespawns, DroppedLeftOut, DroppedSignals,
+  DroppedUnitStates, Finish, ForcedMoveStart, GateFails, Go, HeldKey, Hold,
+  HoldForCast, Holding, Log, ModifierEnd, ModifierStart, NoInteraction, NodesEnd,
+  NotBuilt, OnCaster, OnPlayer, Passive, PlayerChangeEnd, PressRefused, ProcDue,
+  QuestAdvanceDue, Refuse, RepeatHeld, Resolution, RestrictionEnd, Shortcut,
+  Stage, StartChild, StartHeld, Starts, State, StateEnd, TargetModifierStart,
+  Tick, UnbuiltItemSpell, UnbuiltPlayerTarget, UnbuiltShortcut, UnbuiltSpell,
+  UnbuiltStandingSpell, Unheld, Unpaid, UnreadItemPrerequisite,
+  UnreadLinkPrerequisite, UnreadPrerequisite, UnreadShortcutPick, UnreadSpend,
+  WindowEnd,
 } as cast_state
 import genesis_prime/unit/cast/tick as cast_tick
 import genesis_prime/unit/sight/player_state.{type PlayerState}
@@ -539,7 +540,6 @@ pub fn not_built_refusal(
   result result: cast_result.CastResult,
   why why: String,
 ) -> Result(#(State, List(Effect)), Refusal) {
-  let refusal = cast_frame.refused(client_cast_id:, spell4_id:, result:)
   let what = case key {
     UnbuiltShortcut(..) | UnreadShortcutPick(..) | UnbuiltPlayerTarget(..) ->
       "the shortcut cast of Spell4 "
@@ -555,6 +555,31 @@ pub fn not_built_refusal(
     | DroppedLeftOut(..)
     | DroppedControls(..) -> "the activate cast of Spell4 "
   }
+  Ok(not_built_refused(
+    cast:,
+    client_cast_id:,
+    spell4_id:,
+    key:,
+    result:,
+    what:,
+    why:,
+  ))
+}
+
+/// The refusal of a cast the server does not build, written as the client's 0x7fc for
+/// `client_cast_id` and logged once for `key` as `what` (which ends in "Spell4 ") says
+/// of the spell. The `result` is the server's choice for a spell it does not build: no check
+/// of the client's names one, and the callers send 285 (IllegalSpellCast) for such a spell.
+pub fn not_built_refused(
+  cast cast: State,
+  client_cast_id client_cast_id: Int,
+  spell4_id spell4_id: Int,
+  key key: Unbuilt,
+  result result: cast_result.CastResult,
+  what what: String,
+  why why: String,
+) -> #(State, List(Effect)) {
+  let refusal = cast_frame.refused(client_cast_id:, spell4_id:, result:)
   let #(cast, logs) =
     cast_state.logged_once(cast:, key:, log: fn() {
       Log(
@@ -567,7 +592,7 @@ pub fn not_built_refusal(
           <> int.to_string(cast_result.to_value(result)),
       )
     })
-  Ok(#(cast, list.append(logs, [refusal])))
+  #(cast, list.append(logs, [refusal]))
 }
 
 /// The spell a press of the ability casts: under Spell Surge, the alternate the ability
@@ -823,7 +848,6 @@ pub fn resolved(
             stage: None,
             proxied: True,
             primary_target: OnCaster,
-            default_attack: False,
             logs:,
           )
         None ->
@@ -834,7 +858,6 @@ pub fn resolved(
             stage: None,
             proxied: False,
             primary_target: OnCaster,
-            default_attack: False,
             logs:,
           )
       })
@@ -892,7 +915,6 @@ pub fn resolved_by_threshold(
           stage: None,
           proxied: False,
           primary_target: OnCaster,
-          default_attack: False,
           logs: [],
         ),
       )
@@ -909,7 +931,6 @@ pub fn resolved_by_threshold(
           },
           proxied: False,
           primary_target: OnCaster,
-          default_attack: False,
           logs: [],
         )
       })
@@ -938,15 +959,16 @@ pub fn hold_started(
 }
 
 /// A refusal of a press written; a refused held key stops its hold, which the
-/// client does not know (it shows the failure and goes on holding).
+/// client does not know (it shows the failure and goes on holding). A client's press and
+/// the auto attack's leave a hold as it is.
 pub fn refused_hold(
   cast cast: State,
-  client_cast_id client_cast_id: Option(Int),
+  origin origin: PressOrigin,
   ability ability: Spell,
   effects effects: List(Effect),
 ) -> #(State, List(Effect)) {
-  case client_cast_id, cast.holding {
-    None, Some(Holding(ability: held, ..)) ->
+  case origin, cast.holding {
+    HeldKey, Some(Holding(ability: held, ..)) ->
       case is_held(held:, ability:) {
         True -> {
           let #(cast, cancels) = stop_holding(cast:)
@@ -954,7 +976,7 @@ pub fn refused_hold(
         }
         False -> #(cast, effects)
       }
-    Some(_), _ | None, None -> #(cast, effects)
+    HeldKey, None | ClientCast(..), _ | AutoAttack, _ -> #(cast, effects)
   }
 }
 

@@ -42,8 +42,9 @@ import genesis_prime/data/message/spell_target_info.{
 import genesis_prime/data/message/spell_targets_removed
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{
-  type Spell4BaseId, type Spell4EffectsId, Creature2Id, Item2Id, ItemDisplayId,
-  ItemSlotId, Spell4BaseId, Spell4EffectsId, Spell4Id, UnitProperty2Id,
+  type Item2Id, type Spell4BaseId, type Spell4EffectsId, Creature2Id, Item2Id,
+  ItemDisplayId, ItemSlotId, Spell4BaseId, Spell4EffectsId, Spell4Id,
+  UnitProperty2Id,
 }
 import genesis_prime/data/world/spawn_id.{type SpawnId, SpawnId}
 import genesis_prime/data/world/start_place
@@ -588,6 +589,14 @@ pub fn attacks_of(class_id class_id: Int) -> class_attack.Attacks {
   attacks
 }
 
+/// The attack the class's auto-attack press casts, with an item in slot 16 or without.
+pub fn attack_of(
+  class_id class_id: Int,
+  weapon weapon: Option(Item2Id),
+) -> class_attack.Attack {
+  class_attack.chosen(attacks: attacks_of(class_id:), weapon:)
+}
+
 /// The player 7 with the abilities above and its weapon, standing at the live character's place, holding `full_slot_1`.
 pub fn caster() -> Caster {
   let place = place_support.live_character_place()
@@ -598,7 +607,7 @@ pub fn caster() -> Caster {
     book: list.append(abilities(), [Spell4BaseId(52_215), Spell4BaseId(20_685)]),
     surge_spell: Spell4Id(47_439),
     weapon: Some(Item2Id(81_351)),
-    attacks: Some(attacks_of(class_id: 1)),
+    attack: Some(attack_of(class_id: 1, weapon: Some(Item2Id(81_351)))),
     held_target: None,
     players_in_sight: dict.new(),
     other_players: dict.new(),

@@ -88,27 +88,28 @@ import genesis_prime/unit/cast/state.{
   type Activating, type ActivationStart, type AdvanceWith, type Aimed,
   type AimedPress, type Applied, type Caster, type Effect, type Fact,
   type HeldProc, type Holder, type Interaction, type ItemAtPlace, type ItemPress,
-  type Lingering, type Listed, type Live, type Paid, type PressRefusal,
-  type PressTarget, type PressedFrom, type ProcHold, type ProxyTickAsked,
-  type Reached, type Refusal, type Resolution, type Restricting, type Role,
-  type Standing, type StandingKey, type State, type Struck, type TargetVerdict,
-  type TickAsked, type Used, type UsedUnit, Accept, Activated, Activating,
-  Activation, ActivationStart, Aimed, AimedPress, AnswerSucceeded,
-  AwaitingAnswer, Base, Bound, Broadcast, CannotTell, CastClears,
-  CasterChangeEnds, CasterChangeStarts, ChargeLevel, Child, CooldownEnds,
-  CooldownKept, CooldownModifierEnds, CooldownModifierStarts, Deflected,
-  Described, Finish, ForcedMoveStart, Frames, GateFails, Go, GoAsked, Healing,
-  Held, HeldProc, Hit, Hold, HoldForCast, Holding, Immune, Item, ItemAtPlace,
-  ItemPress, Lingering, Listed, Live, Log, ModifierEnd, ModifierStart,
-  NoClientCastId, NoInteraction, NoInteractionWaits, NoItemSpell, NodesEnd,
-  NotBuilt, NotSentByClient, OnCaster, OnPlayer, Passive, Plain, PlayerChangeEnd,
-  PressNotBuilt, PressRefused, PressedAt, ProcDue, QuestAdvanceDue,
-  QuestAdvanced, QuestButton, Reached, Recall, Recalled, Refuse, RepeatHeld,
-  Resolution, ResourceMoved, RestrictionEnd, Send, Shortcut, ShortcutCast, Stage,
-  Standing, StandingKey, StartChild, StartHeld, Started, StartedMoving, Starts,
-  State, StateEnd, StealthChanged, Strike, TargetModifierStart, Threshold, Tick,
-  UnbuiltItemSpell, UnbuiltShortcut, UnbuiltSpell, UnbuiltStandingSpell,
-  UnknownAnswer, UnknownCancel, UnknownRecallAction, UnreadItemPrerequisite,
+  type Lingering, type Listed, type Live, type Paid, type PressOrigin,
+  type PressRefusal, type PressTarget, type PressedFrom, type ProcHold,
+  type ProxyTickAsked, type Reached, type Refusal, type Resolution,
+  type Restricting, type Role, type Standing, type StandingKey, type State,
+  type Struck, type TargetVerdict, type TickAsked, type Used, type UsedUnit,
+  Accept, Activated, Activating, Activation, ActivationStart, Aimed, AimedPress,
+  AnswerSucceeded, AutoAttack, AwaitingAnswer, Base, Bound, Broadcast,
+  CannotTell, CastClears, CasterChangeEnds, CasterChangeStarts, ChargeLevel,
+  Child, ClientCast, CooldownEnds, CooldownKept, CooldownModifierEnds,
+  CooldownModifierStarts, Deflected, Described, Finish, ForcedMoveStart, Frames,
+  GateFails, Go, GoAsked, Healing, Held, HeldKey, HeldProc, Hit, Hold,
+  HoldForCast, Holding, Immune, Item, ItemAtPlace, ItemPress, Lingering, Listed,
+  Live, Log, ModifierEnd, ModifierStart, NoClientCastId, NoInteraction,
+  NoInteractionWaits, NoItemSpell, NodesEnd, NotBuilt, NotSentByClient, OnCaster,
+  OnPlayer, Passive, Plain, PlayerChangeEnd, PressNotBuilt, PressRefused,
+  PressedAt, ProcDue, QuestAdvanceDue, QuestAdvanced, QuestButton, Reached,
+  Recall, Recalled, Refuse, RepeatHeld, Resolution, ResourceMoved,
+  RestrictionEnd, Send, Shortcut, ShortcutCast, Stage, Standing, StandingKey,
+  StartChild, StartHeld, Started, StartedMoving, Starts, State, StateEnd,
+  StealthChanged, Strike, TargetModifierStart, Threshold, Tick, UnbuiltItemSpell,
+  UnbuiltShortcut, UnbuiltSpell, UnbuiltStandingSpell, UnknownAnswer,
+  UnknownCancel, UnknownRecallAction, UnreadItemPrerequisite,
   UnreadLinkPrerequisite, UnreadPrerequisite, UnreadShortcutPick, UsedUnit,
   WindowEnd, WithCast, WithNothing, WithUse, WrongAnswerSpell,
 } as cast_state
@@ -2728,7 +2729,7 @@ fn released(
   let #(cast, effects) = taken
   let caster = cast_cost.after_payments(caster:, effects:)
   case cast.held {
-    Some(Held(client_cast_id:, resolution:, until: CastClears)) ->
+    Some(Held(origin:, resolution:, until: CastClears)) ->
       case cast.current {
         None -> {
           let #(cast, started) =
@@ -2736,7 +2737,7 @@ fn released(
               cast: State(..cast, held: None),
               caster:,
               now_ms:,
-              client_cast_id:,
+              origin:,
               resolution:,
             )
           #(cast, list.append(effects, started))
@@ -2800,86 +2801,89 @@ fn pressed(
             ]),
           )
         Ok(resolution) ->
-          Ok(
-            case
-              cast_press.at_a_unit(
-                spell: resolution.ability,
-                named: press.target_unit_id,
-                caster_unit_id: caster.unit_id,
-                target_of:,
-              )
-            {
-              Ok(primary_target) ->
-                press_of(
-                  cast:,
-                  caster:,
-                  now_ms: now.monotonic_ms,
-                  client_cast_id: Some(press.client_cast_id),
-                  resolution: Resolution(..resolution, primary_target:),
-                )
-              Error(refusal) ->
-                refused_press(
-                  cast:,
-                  client_cast_id: Some(press.client_cast_id),
-                  spell: resolution.ability,
-                  ability: resolution.ability,
-                  refusal:,
-                )
-            },
-          )
+          Ok(pressed_at(
+            cast:,
+            caster:,
+            now_ms: now.monotonic_ms,
+            origin: ClientCast(client_cast_id: press.client_cast_id),
+            named: press.target_unit_id,
+            target_of:,
+            resolution:,
+          ))
       }
     }
   }
 }
 
+/// A resolved press at the unit it names: the press at the unit's judged target, or the
+/// refusal of the client's own target check (`press_target.judge`). A client's 0x9a and the
+/// auto attack's 0xE3 both end here, so they refuse the same.
+fn pressed_at(
+  cast cast: State,
+  caster caster: Caster,
+  now_ms now_ms: Int,
+  origin origin: PressOrigin,
+  named named: Int,
+  target_of target_of: fn(Int) -> activate.Target,
+  resolution resolution: Resolution,
+) -> #(State, List(Effect)) {
+  case
+    cast_press.at_a_unit(
+      spell: resolution.ability,
+      named:,
+      caster_unit_id: caster.unit_id,
+      target_of:,
+    )
+  {
+    Ok(primary_target) ->
+      press_of(
+        cast:,
+        caster:,
+        now_ms:,
+        origin:,
+        resolution: Resolution(..resolution, primary_target:),
+      )
+    Error(refusal) ->
+      refused_press(
+        cast:,
+        origin:,
+        spell: resolution.ability,
+        ability: resolution.ability,
+        refusal:,
+      )
+  }
+}
+
 /// The client's click on the auto attack (0xE3, `opcode.0xe3`): one cast of the class's
 /// attack at the target the client last set, which the client's chooser (`0x140397740`)
-/// names and its press judges as a press at that unit (`0x1403ae8c0`). The client sends no
-/// release and no repeat, so the bit is not read, and no cast id, so the press is made as a
-/// held key's is: the server mints the cast id, no 0x7fd is written and a refusal carries the
-/// client cast id 0. It starts no hold. A class the tables hold no attacks of, or an attack
-/// the server cannot plan, is refused as an unknown spell.
+/// names (`Caster.attack`) and its press judges as a press at that unit (`0x1403ae8c0`). The
+/// client sends no release and no repeat, so the bit is not read, and no cast id, so the
+/// press is made as a held key's is: the server mints the cast id, no 0x7fd is written and
+/// a refusal carries the client cast id 0. It starts no hold. A class the tables hold no
+/// attacks of is refused as an unknown spell; an attack the server cannot plan is refused
+/// as any unbuilt spell is (`press.not_built_refused`).
 fn default_attack(
   cast cast: State,
   caster caster: Caster,
   target_of target_of: fn(Int) -> activate.Target,
   now_ms now_ms: Int,
 ) -> #(State, List(Effect)) {
-  let unknown = fn(spell4_id) {
-    cast_frame.refused_unknown(client_cast_id: 0, spell4_id:)
-  }
-  case
-    option.map(caster.attacks, class_attack.chosen(
-      attacks: _,
-      weapon: caster.weapon,
-    ))
-  {
-    None -> #(cast, [unknown(0)])
-    Some(class_attack.Attack(spell4_id:, plan: Error(why))) -> {
-      let #(cast, logs) =
-        cast_state.logged_once(
-          cast:,
-          key: UnbuiltSpell(spell4_id.value),
-          log: fn() {
-            Log(
-              level: LogWarning,
-              text: "the auto-attack spell with Spell4 "
-                <> int.to_string(spell4_id.value)
-                <> " is not built: "
-                <> spell_plan.describe(error: why),
-            )
-          },
-        )
-      #(cast, list.append(logs, [unknown(spell4_id.value)]))
-    }
-    Some(class_attack.Attack(plan: Ok(spell), ..)) ->
+  case caster.attack {
+    None -> #(cast, [
+      cast_frame.refused_unknown(client_cast_id: 0, spell4_id: 0),
+    ])
+    Some(class_attack.Attack(spell4_id:, plan: Error(why))) ->
+      cast_press.not_built_refused(
+        cast:,
+        client_cast_id: 0,
+        spell4_id: spell4_id.value,
+        key: UnbuiltSpell(spell4_id.value),
+        result: cast_result.IllegalSpellCast,
+        what: "the auto-attack spell with Spell4 ",
+        why: "is not built: " <> spell_plan.describe(error: why),
+      )
+    Some(class_attack.Attack(spell4_id:, plan: Ok(spell))) ->
       case
-        cast_press.at_a_unit(
-          spell:,
-          named: option.unwrap(caster.held_target, 0),
-          caster_unit_id: caster.unit_id,
-          target_of:,
-        ),
         cast_press.resolved(
           cast:,
           caster:,
@@ -2887,27 +2891,21 @@ fn default_attack(
           ability: spell,
         )
       {
-        Error(PressRefused(result:)), _
-        | Error(PressNotBuilt(result:, ..)), _
-        -> #(cast, [
-          cast_frame.refused(
+        Error(Nil) -> #(cast, [
+          cast_frame.refused_unknown(
             client_cast_id: 0,
-            spell4_id: spell.spell4_id.value,
-            result:,
+            spell4_id: spell4_id.value,
           ),
         ])
-        Ok(_), Error(Nil) -> #(cast, [unknown(spell.spell4_id.value)])
-        Ok(target), Ok(resolution) ->
-          press_of(
+        Ok(resolution) ->
+          pressed_at(
             cast:,
             caster:,
             now_ms:,
-            client_cast_id: None,
-            resolution: Resolution(
-              ..resolution,
-              primary_target: target,
-              default_attack: True,
-            ),
+            origin: AutoAttack,
+            named: option.unwrap(caster.held_target, 0),
+            target_of:,
+            resolution:,
           )
       }
   }
@@ -2977,13 +2975,7 @@ fn key_down_at(
   {
     Ok(target) -> cast_press.key_down(cast:, ability:, target:)
     Error(refusal) ->
-      refused_press(
-        cast:,
-        client_cast_id: None,
-        spell: swapped,
-        ability:,
-        refusal:,
-      )
+      refused_press(cast:, origin: HeldKey, spell: swapped, ability:, refusal:)
   }
 }
 
@@ -3025,7 +3017,7 @@ fn key_up(
         ])
         Ok(resolution) -> {
           let #(cast, released) =
-            press_of(cast:, caster:, now_ms:, client_cast_id: None, resolution:)
+            press_of(cast:, caster:, now_ms:, origin: HeldKey, resolution:)
           #(cast, list.append(cancels, released))
         }
       }
@@ -3103,7 +3095,7 @@ fn next_cast(
     True, _ -> #(cast, [])
     False, True -> repeat_after(cast:, wait_ms:)
     False, False ->
-      press_of(cast:, caster:, now_ms:, client_cast_id: None, resolution:)
+      press_of(cast:, caster:, now_ms:, origin: HeldKey, resolution:)
   }
 }
 
@@ -3127,14 +3119,14 @@ fn repeat_after(
 
 /// What a press of a spell comes to: the client's refusal, a held press or a
 /// cast that starts. A press with no client cast id is a held key's (0x4DB) or the
-/// auto attack's (0xE3): the server mints the cast id, no 0x7fd is written, a refusal
-/// carries the client cast id 0, and a cooldown or a current cast is waited for by the
-/// hold itself, or for the auto attack by one queued press (`Resolution.default_attack`).
+/// auto attack's (0xE3) (`PressOrigin`): the server mints the cast id, no 0x7fd is written,
+/// a refusal carries the client cast id 0, and a cooldown or a current cast is waited for by
+/// the hold itself, or for the auto attack by one queued press.
 fn press_of(
   cast cast: State,
   caster caster: Caster,
   now_ms now_ms: Int,
-  client_cast_id client_cast_id: Option(Int),
+  origin origin: PressOrigin,
   resolution resolution: Resolution,
 ) -> #(State, List(Effect)) {
   let #(cast, effects) =
@@ -3142,7 +3134,7 @@ fn press_of(
       cast:,
       caster:,
       now_ms:,
-      client_cast_id:,
+      origin:,
       resolution: Resolution(..resolution, logs: []),
     )
   #(cast, list.append(resolution.logs, effects))
@@ -3161,7 +3153,7 @@ fn press_resolved(
   cast cast: State,
   caster caster: Caster,
   now_ms now_ms: Int,
-  client_cast_id client_cast_id: Option(Int),
+  origin origin: PressOrigin,
   resolution resolution: Resolution,
 ) -> #(State, List(Effect)) {
   let spell = resolution.spell
@@ -3169,7 +3161,7 @@ fn press_resolved(
   let held = option.is_some(cast.held)
   let refusal = fn(result) {
     cast_frame.refused(
-      client_cast_id: option.unwrap(client_cast_id, 0),
+      client_cast_id: cast_state.refusal_cast_id(origin:),
       spell4_id: spell.spell4_id.value,
       result:,
     )
@@ -3213,9 +3205,9 @@ fn press_resolved(
   case judged {
     Accept(paid:) -> {
       let payments = paid.payments
-      let cast = case client_cast_id, resolution.default_attack {
-        Some(_), _ | None, True -> cast
-        None, False ->
+      let cast = case origin {
+        ClientCast(..) | AutoAttack -> cast
+        HeldKey ->
           cast_press.hold_started(
             cast:,
             ability: resolution.ability,
@@ -3236,7 +3228,7 @@ fn press_resolved(
             root: resolution.ability.spell4_id,
             parent: None,
             primary_target:,
-            client_cast_id:,
+            client_cast_id: cast_state.client_cast_id_of(origin:),
             role: Base(
               ability: case resolution.proxied {
                 True -> spell
@@ -3256,7 +3248,7 @@ fn press_resolved(
             root: resolution.ability.spell4_id,
             parent: Some(resolution.ability.spell4_id),
             primary_target:,
-            client_cast_id:,
+            client_cast_id: cast_state.client_cast_id_of(origin:),
             role: Stage(ability: resolution.ability, index:),
             spent: paid.spent,
             reserved:,
@@ -3267,7 +3259,7 @@ fn press_resolved(
     Refuse(result:) ->
       refused_press(
         cast:,
-        client_cast_id:,
+        origin:,
         spell:,
         ability: resolution.ability,
         refusal: PressRefused(result:),
@@ -3275,7 +3267,7 @@ fn press_resolved(
     NotBuilt(result:, why:) ->
       refused_press(
         cast:,
-        client_cast_id:,
+        origin:,
         spell:,
         ability: resolution.ability,
         refusal: PressNotBuilt(result:, why:),
@@ -3284,28 +3276,27 @@ fn press_resolved(
       refusal(cast_result.SpellAlreadyCasting),
     ])
     Hold(wait_ms:) ->
-      case client_cast_id, is_release {
-        None, False if !resolution.default_attack ->
-          repeat_after(cast:, wait_ms:)
-        _, _ -> {
+      case origin, is_release {
+        HeldKey, False -> repeat_after(cast:, wait_ms:)
+        ClientCast(..), _ | AutoAttack, _ | HeldKey, True -> {
           let #(cast, _, start) =
             cast_state.armed(cast:, due: StartHeld, after_ms: wait_ms)
           #(
             State(
               ..cast,
-              held: Some(Held(client_cast_id:, resolution:, until: CooldownEnds)),
+              held: Some(Held(origin:, resolution:, until: CooldownEnds)),
             ),
             [start],
           )
         }
       }
     HoldForCast ->
-      case client_cast_id, is_release {
-        None, False if !resolution.default_attack -> #(cast, [])
-        _, _ -> #(
+      case origin, is_release {
+        HeldKey, False -> #(cast, [])
+        ClientCast(..), _ | AutoAttack, _ | HeldKey, True -> #(
           State(
             ..cast,
-            held: Some(Held(client_cast_id:, resolution:, until: CastClears)),
+            held: Some(Held(origin:, resolution:, until: CastClears)),
           ),
           [],
         )
@@ -3314,50 +3305,37 @@ fn press_resolved(
 }
 
 /// A press refused before it starts a cast, written as the client's 0x7fc for the client's
-/// cast id (0 for a held key's) and, for a press the server does not build, logged once
-/// for the spell. A refused repeat of a held key ends the hold.
+/// cast id (0 for a held key's or the auto attack's) and, for a press the server does not
+/// build, logged once for the spell. A refused repeat of a held key ends the hold.
 fn refused_press(
   cast cast: State,
-  client_cast_id client_cast_id: Option(Int),
+  origin origin: PressOrigin,
   spell spell: Spell,
   ability ability: Spell,
   refusal refusal: PressRefusal,
 ) -> #(State, List(Effect)) {
-  let refused = fn(result) {
-    cast_frame.refused(
-      client_cast_id: option.unwrap(client_cast_id, 0),
-      spell4_id: spell.spell4_id.value,
-      result:,
-    )
-  }
+  let client_cast_id = cast_state.refusal_cast_id(origin:)
   case refusal {
     PressRefused(result:) ->
-      cast_press.refused_hold(cast:, client_cast_id:, ability:, effects: [
-        refused(result),
+      cast_press.refused_hold(cast:, origin:, ability:, effects: [
+        cast_frame.refused(
+          client_cast_id:,
+          spell4_id: spell.spell4_id.value,
+          result:,
+        ),
       ])
     PressNotBuilt(result:, why:) -> {
-      let #(cast, logs) =
-        cast_state.logged_once(
+      let #(cast, effects) =
+        cast_press.not_built_refused(
           cast:,
+          client_cast_id:,
+          spell4_id: spell.spell4_id.value,
           key: UnbuiltSpell(spell.spell4_id.value),
-          log: fn() {
-            Log(
-              level: LogWarning,
-              text: "the ability with Spell4 "
-                <> int.to_string(spell.spell4_id.value)
-                <> " "
-                <> why
-                <> ": it is refused with "
-                <> int.to_string(cast_result.to_value(result)),
-            )
-          },
+          result:,
+          what: "the ability with Spell4 ",
+          why:,
         )
-      cast_press.refused_hold(
-        cast:,
-        client_cast_id:,
-        ability:,
-        effects: list.append(logs, [refused(result)]),
-      )
+      cast_press.refused_hold(cast:, origin:, ability:, effects:)
     }
   }
 }
@@ -3729,12 +3707,12 @@ fn fire(
         StartHeld ->
           case cast.held {
             None -> #(cast, [])
-            Some(Held(client_cast_id:, resolution:, ..)) ->
+            Some(Held(origin:, resolution:, ..)) ->
               press_of(
                 cast: State(..cast, held: None),
                 caster:,
                 now_ms:,
-                client_cast_id:,
+                origin:,
                 resolution:,
               )
           }

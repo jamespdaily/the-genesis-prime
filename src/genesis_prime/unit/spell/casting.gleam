@@ -993,7 +993,7 @@ pub fn caster_of(
     ),
     surge_spell: spell_surge.spell(tables:),
     weapon: entered.copies.gear.weapon,
-    attacks: attacks_of(tables:, entered:),
+    attack: attack_of(tables:, entered:),
     held_target: entered.held_target,
     players_in_sight: player_address.in_sight(
       viewers: entered.viewers,
@@ -1043,13 +1043,18 @@ pub fn caster_of(
   )
 }
 
-/// The attacks of the player's class; none when the class is not a playable one.
-fn attacks_of(
+/// The attack the player's auto-attack press casts: its class's primary one with an item
+/// in slot 16, else its unarmed one; none when the class is not a playable one.
+fn attack_of(
   tables tables: table_store.Tables,
   entered entered: unit_state.State,
-) -> Option(class_attack.Attacks) {
+) -> Option(class_attack.Attack) {
   class_attack.of_class(tables:, class_id: entered.identity.class_id.value)
   |> option.from_result
+  |> option.map(class_attack.chosen(
+    attacks: _,
+    weapon: entered.copies.gear.weapon,
+  ))
 }
 
 /// What the player's damage and heals read of it: its level, its Assault and Support
