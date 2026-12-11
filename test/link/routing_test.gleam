@@ -57,6 +57,7 @@ const cast_rows = [
   #(0x04DB, routing.Cast),
   #(0x00E3, routing.Cast),
   #(0x0801, routing.Cast),
+  #(0x0802, routing.Cast),
   #(0x0805, routing.Cast),
 ]
 
@@ -130,6 +131,25 @@ pub fn every_message_id_is_in_one_row_test() -> Nil {
     )
   assert list.length(ids) == list.length(list.unique(ids))
     as "a message id is one row, so one feature takes it"
+}
+
+/// The click on a buff icon goes through `SendWorldMessage` (the sender 0x14039cda0), so it
+/// arrives inside 0x038C with the player in the world, and the unit takes it as a cast
+/// message (`opcode.0x802`).
+pub fn routing_cancel_buff_row_test() -> Nil {
+  use <- owned_test.run(5000)
+  assert routing.route(AtWorld, InsideWorldMessage, 0x0802) == Ok(routing.Cast)
+    as "0x0802 is a cast row in the world"
+  assert routing.route(AtCharacterSelect, InsideWorldMessage, 0x0802)
+    == Error(Nil)
+    as "0x0802 is not taken in character select"
+  assert routing.route(AtWorld, OnItsOwn, 0x0802) == Error(Nil)
+    as "0x0802 is not taken outside 0x038C"
+  let assert Ok(routed) =
+    routing.placed(arrival: InsideWorldMessage, message_id: 0x0802)
+    as "0x0802 has a row"
+  assert routed.owner == Unit as "the unit decides it"
+  assert routed.reads == [] as "the cast rule reads no unit fact for it"
 }
 
 pub fn the_press_the_hold_and_the_cancel_of_a_cast_are_rows_taken_inside_0x038c_with_the_player_in_the_world_test() -> Nil {
@@ -424,6 +444,7 @@ const owners = [
   #(InsideWorldMessage, 0x04DB, Unit, []),
   #(InsideWorldMessage, 0x00E3, Unit, []),
   #(InsideWorldMessage, 0x0801, Unit, []),
+  #(InsideWorldMessage, 0x0802, Unit, []),
   #(InsideWorldMessage, 0x0805, Unit, []),
   #(InsideWorldMessage, 0x0097, Unit, []),
   #(InsideWorldMessage, 0x0098, Unit, []),
