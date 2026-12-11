@@ -108,6 +108,11 @@ pub fn withheld_from(
   })
 }
 
+/// The quest each quest-start item starts, by Item2 id.
+pub fn quests(tables tables: table_store.Tables) -> Dict(Int, Quest2) {
+  table_store.derived(tables:, key: starts_key)
+}
+
 /// The items whose quest both the Dominion and the Exile may take, which a drop gives to any
 /// player.
 pub fn open_to_either(tables tables: table_store.Tables) -> Set(Int) {

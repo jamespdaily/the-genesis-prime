@@ -26,7 +26,6 @@ import genesis_prime/data/gap
 import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/int
-import gleam/list
 
 /// The creatures the bot has been shown, by unit id, and the time each Creature2 id
 /// was first shown, by Creature2 id.
@@ -95,9 +94,22 @@ pub fn unit_of(
   book book: Book,
   creature_id creature_id: Int,
 ) -> Result(Int, Nil) {
-  dict.filter(book.creatures, fn(_, held) { held == creature_id })
-  |> dict.keys
-  |> list.reduce(int.min)
+  unit_where(book:, creature_id:, keep: fn(_) { True })
+}
+
+/// The lowest unit id the book holds as this Creature2 id among those `keep` accepts.
+pub fn unit_where(
+  book book: Book,
+  creature_id creature_id: Int,
+  keep keep: fn(Int) -> Bool,
+) -> Result(Int, Nil) {
+  dict.fold(book.creatures, Error(Nil), fn(lowest, unit_id, held) {
+    case held == creature_id && keep(unit_id), lowest {
+      True, Ok(known) -> Ok(int.min(known, unit_id))
+      True, Error(Nil) -> Ok(unit_id)
+      False, _ -> lowest
+    }
+  })
 }
 
 /// The Creature2 id the book holds for the unit.

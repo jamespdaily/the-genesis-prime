@@ -241,6 +241,7 @@ import bots/sitting_bot/seat_rule.{type Place, Place}
 import bots/sitting_bot/sql
 import bots/sitting_bot/trainer_checks
 import genesis_prime/character/interaction
+import genesis_prime/character/quest/quest_start_item
 import genesis_prime/data/gap
 import genesis_prime/data/message/chat_channel_result
 import genesis_prime/data/message/chat_line_accepted
@@ -256,9 +257,7 @@ import genesis_prime/data/message/tradeskill_update
 import genesis_prime/data/message/unit_destroyed
 import genesis_prime/data/message/unit_movement
 import genesis_prime/data/message/whisper_failed
-import genesis_prime/data/table/item2
 import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/data/table/quest2
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/runtime
 import genesis_prime/platform/store/store
@@ -1859,50 +1858,64 @@ pub fn drop_step(sitting sitting: Sitting) -> Sitting {
 
 fn drop_stepped(sitting sitting: Sitting, drops drops: Drops) -> Sitting {
   let at_ms = since_start_ms(sitting:)
+  use <- bool.guard(
+    !drop_checks.wants_a_press(state: drops.state) || at_ms < drops.ready_ms,
+    sitting,
+  )
   let unit =
-    creature_book.unit_of(
+    creature_book.unit_where(
       book: sitting.creatures,
       creature_id: drops.duty.creature_id,
+      keep: fn(unit_id) { drop_checks.alive(state: drops.state, unit_id:) },
     )
   case drops.killer, unit {
     Ok(killer), Ok(unit_id) ->
-      case
-        drop_checks.wants_a_press(state: drops.state)
-        && at_ms >= drops.ready_ms
-        && drop_checks.alive(state: drops.state, unit_id:)
-      {
-        False -> sitting
-        True -> {
-          let client_cast_id = sitting.tally.presses_sent + 2
-          game_client.press_ability(
-            game: sitting.game,
-            client_cast_id:,
-            bag_index: killer.bag_index,
-            target: unit_id,
-          )
-          note_and_report(
-            sitting: Sitting(
-              ..sitting,
-              drops: Some(
-                Drops(
-                  ..drops,
-                  state: drop_checks.pressed(state: drops.state, unit_id:),
-                  ready_ms: at_ms + killer.wait_ms,
-                ),
-              ),
+      send_press(
+        sitting: Sitting(
+          ..sitting,
+          drops: Some(
+            Drops(
+              ..drops,
+              state: drop_checks.pressed(state: drops.state, unit_id:),
+              ready_ms: at_ms + killer.wait_ms,
             ),
-            event: PressSent(
-              client_cast_id:,
-              bag_index: killer.bag_index,
-              spell4_base_id: killer.spell4_base_id,
-              target_unit_id: unit_id,
-              target_name: "Creature2 " <> int.to_string(drops.duty.creature_id),
-            ),
-          )
-        }
-      }
+          ),
+        ),
+        bag_index: killer.bag_index,
+        spell4_base_id: killer.spell4_base_id,
+        target_unit_id: unit_id,
+        target_name: "Creature2 " <> int.to_string(drops.duty.creature_id),
+      )
     _, _ -> sitting
   }
+}
+
+/// Sends the press and reports it. The client's cast ids start at 2 and count up
+/// (0x140c1e71c).
+fn send_press(
+  sitting sitting: Sitting,
+  bag_index bag_index: Int,
+  spell4_base_id spell4_base_id: Int,
+  target_unit_id target_unit_id: Int,
+  target_name target_name: String,
+) -> Sitting {
+  let client_cast_id = sitting.tally.presses_sent + 2
+  game_client.press_ability(
+    game: sitting.game,
+    client_cast_id:,
+    bag_index:,
+    target: target_unit_id,
+  )
+  note_and_report(
+    sitting:,
+    event: PressSent(
+      client_cast_id:,
+      bag_index:,
+      spell4_base_id:,
+      target_unit_id:,
+      target_name:,
+    ),
+  )
 }
 
 /// The equip duty: sends the move the rule says is next, if any, and reports it.
@@ -2195,30 +2208,19 @@ fn perform(sitting sitting: Sitting, duty duty: Duty) -> Sitting {
 }
 
 /// Presses the ability at the named player's unit, or reports that the player is
-/// not in sight. The client's cast ids start at 2 and count up (0x140c1e71c).
+/// not in sight.
 fn press_at(sitting sitting: Sitting, press press: Press) -> Sitting {
   let assert Some(bag_index) = sitting.bag_index
     as "a bot that presses found its ability's bag index at its entry"
   case sitting.target_unit_id {
-    Some(target_unit_id) -> {
-      let client_cast_id = sitting.tally.presses_sent + 2
-      game_client.press_ability(
-        game: sitting.game,
-        client_cast_id:,
-        bag_index:,
-        target: target_unit_id,
-      )
-      note_and_report(
+    Some(target_unit_id) ->
+      send_press(
         sitting:,
-        event: PressSent(
-          client_cast_id:,
-          bag_index:,
-          spell4_base_id: press.spell4_base_id,
-          target_unit_id:,
-          target_name: press.at,
-        ),
+        bag_index:,
+        spell4_base_id: press.spell4_base_id,
+        target_unit_id:,
+        target_name: press.at,
       )
-    }
     None ->
       note_and_report(sitting:, event: PressSkipped(target_name: press.at))
   }
@@ -2265,11 +2267,28 @@ fn drop_told(sitting sitting: Sitting, frame frame: Frame) -> Sitting {
     None -> sitting
     Some(drops) -> {
       let state =
-        list.fold(effects.read_drop(frame:), drops.state, fn(state, effect) {
+        effects.read_drop(frame:)
+        |> list.filter(of_the_target(sitting:, drops:, effect: _))
+        |> list.fold(drops.state, fn(state, effect) {
           drop_checks.took(state:, effect:)
         })
       Sitting(..sitting, drops: Some(Drops(..drops, state:)))
     }
+  }
+}
+
+/// Whether the effect belongs to the drop check: a grant does, and a death or revival does
+/// when the unit is one the book holds as the target creature.
+fn of_the_target(
+  sitting sitting: Sitting,
+  drops drops: Drops,
+  effect effect: effects.DropEffect,
+) -> Bool {
+  case effect {
+    effects.DropGranted(..) -> True
+    effects.DropDied(unit_id:) | effects.DropRevived(unit_id:) ->
+      creature_book.creature_of(book: sitting.creatures, unit_id:)
+      == Ok(drops.duty.creature_id)
   }
 }
 
@@ -2631,8 +2650,6 @@ pub type Failure {
   NotWritten(failure: dev_database.Failure)
   /// The client's tables lack the Creature2 row of a trainer the check clicks.
   NoTrainerRow(creature_id: Int)
-  /// The client's tables lack the Quest2 row a quest-start item starts.
-  NoQuestRow(item_id: Int, quest_id: Int)
 }
 
 /// The client's own ports, on this machine: the play server listens on them
@@ -2660,22 +2677,21 @@ fn run() -> Result(String, Failure) {
       |> result.map(fn(seat) { #(seat, press_of(equipment:), None) })
       |> result.map_error(NotSeated)
     PrepareAndSit, Beside(name:) | PrepareOnly, Beside(name:) -> {
-      use loaded <- result.try(
-        case options.faction, options.level, options.trainer, options.drop {
-          None, None, False, None -> Ok(None)
-          Some(_), _, _, _
-          | None, Some(_), _, _
-          | None, None, True, _
-          | None, None, False, Some(_)
-          -> {
-            use tables <- result.try(
-              ability.load_tables() |> result.map_error(TablesNotLoaded),
-            )
-            use Nil <- result.map(check_changes(tables:, options:))
-            Some(tables)
-          }
-        },
-      )
+      let needs_tables =
+        option.is_some(options.faction)
+        || option.is_some(options.level)
+        || options.trainer
+        || option.is_some(options.drop)
+      use loaded <- result.try(case needs_tables {
+        False -> Ok(None)
+        True -> {
+          use tables <- result.try(
+            ability.load_tables() |> result.map_error(TablesNotLoaded),
+          )
+          use Nil <- result.map(check_changes(tables:, options:))
+          Some(tables)
+        }
+      })
       prepare(pool:, near: name, character_name: options.bot_name, equipment:)
       |> result.map(fn(prepared) { #(prepared.seat, prepared.press, loaded) })
     }
@@ -2772,7 +2788,7 @@ fn sit_run(
 ) -> Result(String, Failure) {
   use names <- result.try(names_of(equipment:, loaded:))
   use trainer <- result.try(trainer_duty(options:, loaded:))
-  use drop <- result.try(drop_duty(options:, loaded:))
+  let drop = drop_duty(options:, loaded:)
   use routes <- result.try(
     creature_watch.routes_read(folder: table_folder.path())
     |> result.map_error(fn(error) {
@@ -2826,37 +2842,25 @@ fn trainer_duty(
   }
 }
 
-/// The drop duty `--drop` asks for, from the tables the run loaded (it loads them for `--drop`):
-/// the Quest2 `questPlayerFactionEnum` of each Item2 that starts a quest, and the rows the
-/// killer is chosen from. The aggro ring only sets how far the bot stands, which the bot does
+/// The drop duty `--drop` asks for, from the tables the run loaded (it loads them for `--drop`;
+/// a missing Quest2 row of a quest-start item fails that load): the Quest2
+/// `questPlayerFactionEnum` of each Item2 that starts a quest, and the rows the killer is
+/// chosen from. The aggro ring only sets how far the bot stands, which the bot does
 /// not use, so the tables' own is not read.
 fn drop_duty(
   options options: Options,
   loaded loaded: Option(table_store.Tables),
-) -> Result(Option(DropDuty), Failure) {
+) -> Option(DropDuty) {
   case options.drop, loaded {
-    None, _ -> Ok(None)
+    None, _ -> None
     Some(creature_id), Some(tables) ->
-      item2.all(tables)
-      |> list.filter(fn(row) { row.quest2_id_activation != 0 })
-      |> list.try_map(fn(row) {
-        quest2.get(tables:, id: item2.quest2_id_activation(row))
-        |> result.map(fn(quest) {
-          #(item2.id(row).value, quest.quest_player_faction_enum)
-        })
-        |> result.replace_error(NoQuestRow(
-          item_id: item2.id(row).value,
-          quest_id: row.quest2_id_activation,
-        ))
-      })
-      |> result.map(fn(quest_items) {
-        Some(DropDuty(
-          creature_id:,
-          quest_items: dict.from_list(quest_items),
-          rows: row_data.rows_over(tables:, aggro_range_metres: 0.0),
-          every_ms: step_every_ms,
-        ))
-      })
+      Some(DropDuty(
+        creature_id:,
+        quest_items: quest_start_item.quests(tables:)
+          |> dict.map_values(fn(_, quest) { quest.quest_player_faction_enum }),
+        rows: row_data.rows_over(tables:, aggro_range_metres: 0.0),
+        every_ms: step_every_ms,
+      ))
     Some(_), None -> panic as "a run with --drop loads the tables"
   }
 }
@@ -3061,11 +3065,5 @@ fn describe_failure(failure: Failure) -> String {
       "the client's tables hold no Creature2 row "
       <> int.to_string(creature_id)
       <> ", a trainer the check clicks"
-    NoQuestRow(item_id:, quest_id:) ->
-      "the client's tables hold no Quest2 row "
-      <> int.to_string(quest_id)
-      <> ", the quest item "
-      <> int.to_string(item_id)
-      <> " starts"
   }
 }

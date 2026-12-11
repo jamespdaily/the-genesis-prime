@@ -29,7 +29,8 @@ import bots/sitting_bot/effects.{type DropEffect}
 import genesis_prime/shared/unit/faction_level
 import gleam/dict.{type Dict}
 import gleam/int
-import gleam/list
+import gleam/option.{type Option, None, Some}
+import gleam/result
 import gleam/set.{type Set}
 
 /// How many kills the bot makes before it stops pressing, a marked guess of this tooling: the
@@ -39,7 +40,11 @@ pub const kills_wanted = 10
 
 /// What the rule has read: the bot's faction, the quest enum of each quest-start item, the
 /// units the bot pressed at and has not seen die, the units it has seen die and not live again,
-/// the kills counted, and the quest-start items granted, the newest first.
+/// the kills counted, and the first granted quest-start item that the quest allows the bot and
+/// the first that it withholds.
+///
+/// The rule keeps every death it is told: the shell tells it the deaths of the target
+/// creature's units alone.
 pub opaque type State {
   State(
     own_faction_id: Int,
@@ -47,7 +52,8 @@ pub opaque type State {
     pressed: Set(Int),
     dead: Set(Int),
     kills: Int,
-    granted: List(Int),
+    first_allowed: Option(Int),
+    first_withheld: Option(Int),
   )
 }
 
@@ -68,7 +74,8 @@ pub fn new(
     pressed: set.new(),
     dead: set.new(),
     kills: 0,
-    granted: [],
+    first_allowed: None,
+    first_withheld: None,
   )
 }
 
@@ -96,9 +103,23 @@ pub fn took(state state: State, effect effect: DropEffect) -> State {
     effects.DropRevived(unit_id:) ->
       State(..state, dead: set.delete(state.dead, unit_id))
     effects.DropGranted(item2_id:) ->
-      case dict.has_key(state.quest_items, item2_id) {
-        True -> State(..state, granted: [item2_id, ..state.granted])
-        False -> state
+      case
+        result.try(dict.get(state.quest_items, item2_id), allowed(
+          state.own_faction_id,
+          _,
+        ))
+      {
+        Ok(True) ->
+          State(
+            ..state,
+            first_allowed: option.or(state.first_allowed, Some(item2_id)),
+          )
+        Ok(False) ->
+          State(
+            ..state,
+            first_withheld: option.or(state.first_withheld, Some(item2_id)),
+          )
+        Error(Nil) -> state
       }
   }
 }
@@ -125,27 +146,11 @@ fn allowed(own_faction_id: Int, faction_enum: Int) -> Result(Bool, Nil) {
   }
 }
 
-/// The granted items the quest allows the bot and those it withholds, each once.
-fn judged(state: State) -> #(List(Int), List(Int)) {
-  let items = list.unique(list.reverse(state.granted))
-  let judge = fn(wanted) {
-    list.filter(items, fn(item2_id) {
-      case dict.get(state.quest_items, item2_id) {
-        Ok(faction_enum) ->
-          allowed(state.own_faction_id, faction_enum) == Ok(wanted)
-        Error(Nil) -> False
-      }
-    })
-  }
-  #(judge(True), judge(False))
-}
-
 /// The outcome of the check.
 pub fn outcome(state state: State) -> Outcome {
-  let #(allowed, withheld) = judged(state)
   let faction = "faction " <> int.to_string(state.own_faction_id)
-  case allowed, withheld {
-    _, [first, ..] ->
+  case state.first_allowed, state.first_withheld {
+    _, Some(first) ->
       Outcome(
         verdict: Fail,
         reason: "item "
@@ -154,7 +159,7 @@ pub fn outcome(state state: State) -> Outcome {
           <> faction
           <> " (client check 0x1405529c0)",
       )
-    [first, ..], [] ->
+    Some(first), None ->
       Outcome(
         verdict: Pass,
         reason: "item "
@@ -163,7 +168,7 @@ pub fn outcome(state state: State) -> Outcome {
           <> faction
           <> " alone (client check 0x1405529c0)",
       )
-    [], [] ->
+    None, None ->
       Outcome(verdict: NotSeen, reason: case state.kills {
         0 -> "no kill was made, so no drop was waited for"
         1 -> "1 kill made, and no quest item of one faction arrived"

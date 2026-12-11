@@ -30,6 +30,7 @@
 import bots/bot_frames
 import bots/game_client
 import bots/item_bot
+import genesis_prime/character/vendor/vendor_purchase
 import genesis_prime/data/message/combat_result
 import genesis_prime/data/message/damage_type.{type DamageType}
 import genesis_prime/data/message/float32
@@ -290,10 +291,6 @@ pub type DropEffect {
   DropGranted(item2_id: Int)
 }
 
-/// The reason of a 0x0111 that adds an item a creature's drop gives (Item.CodeEnumItemUpdateReason
-/// 15, Loot), the reason the server gives it (`vendor_purchase`).
-pub const loot_reason = 15
-
 /// The drop messages a frame is: a unit marked dead or alive by a 0x088C, and the item a 0x0111 of the
 /// reason 15 adds. An item added for another reason is no drop.
 pub fn read_drop(frame frame: Frame) -> List(DropEffect) {
@@ -308,7 +305,9 @@ pub fn read_drop(frame frame: Frame) -> List(DropEffect) {
       })
     0x0111 ->
       bot_frames.decoded([frame], item_added.message_id, item_added.decode)
-      |> list.filter(fn(added) { added.held_item.reason == loot_reason })
+      |> list.filter(fn(added) {
+        added.held_item.reason == vendor_purchase.loot_reason
+      })
       |> list.map(fn(added) {
         DropGranted(item2_id: added.held_item.item.item_id)
       })

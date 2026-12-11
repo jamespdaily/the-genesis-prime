@@ -24,6 +24,7 @@ import genesis_prime/character/chat/dev_command
 import genesis_prime/character/experience
 import genesis_prime/character/tradeskill/tradeskill_book
 import genesis_prime/data/language_file
+import genesis_prime/data/message/cast_ability
 import genesis_prime/data/message/chat_channel_joined.{ChatChannelJoined}
 import genesis_prime/data/message/combat_result
 import genesis_prime/data/message/damage_type
@@ -41,6 +42,7 @@ import genesis_prime/data/message/shared_item.{type SharedItem}
 import genesis_prime/data/message/tradeskill_learn
 import genesis_prime/data/message/unit_create_ghost
 import genesis_prime/data/message/unit_create_player
+import genesis_prime/data/message/unit_death_state.{UnitDeathState}
 import genesis_prime/data/message/unit_destroyed
 import genesis_prime/data/message/unit_movement
 import genesis_prime/data/message/unit_position_command.{UnitPositionCommand}
@@ -4018,7 +4020,7 @@ fn seated_to_drop(
     game: peer.game,
     walk: sitting_bot.Stand,
     faction_id: faction_level.dominion_faction,
-    started_ms: 0,
+    started_ms: runtime.now().monotonic_ms,
     routes: no_routes(),
     level: 1,
     trainer: option.None,
@@ -4032,9 +4034,45 @@ fn seated_to_drop(
       rows: tutorial_bot_support.fight_rows(),
       every_ms: 1000,
     )),
-    items: [],
+    items: warrior_bag(),
     report: process.send(events, _),
   )
+}
+
+/// The Warrior's level-1 abilities at bag index 0 to 2 (location 4), whose first, Relentless
+/// Strikes, strikes at no cost and no recharge (`fight_plan_test`).
+fn warrior_bag() -> List(SharedItem) {
+  [
+    loadout_support.item(location: 4, index: 0, id: 18_309),
+    loadout_support.item(location: 4, index: 1, id: 37_968),
+    loadout_support.item(location: 4, index: 2, id: 38_017),
+  ]
+}
+
+/// The 0x088C that marks the unit dead.
+fn dead_frame(unit_id unit_id: Int) -> Frame {
+  let assert Ok(body) =
+    unit_death_state.encode(UnitDeathState(
+      unit_id:,
+      dead: 1,
+      unread_3: 0,
+      health: 0,
+    ))
+    as "0x88c encodes"
+  Frame(message_id: 0x088C, body:)
+}
+
+/// The units the bot's presses among these frames name, in order.
+fn pressed_at(frames frames: List(Frame)) -> List(Int) {
+  list.filter_map(frames, fn(frame) {
+    case frame.message_id {
+      0x009A ->
+        cast_ability.decode(frame.body)
+        |> result.map(fn(press) { press.target_unit_id })
+        |> result.replace_error(Nil)
+      _ -> Error(Nil)
+    }
+  })
 }
 
 /// The lines of the report that are of the drop check.
@@ -4147,4 +4185,37 @@ pub fn drop_takes_a_creature_and_is_refused_with_press_prepare_and_equip_test() 
   assert drop_of(list.flatten([near, ["--drop", "7", "--trainer"]]))
     == Ok(option.Some(7))
     as "the trainer check and the drop check share a run"
+}
+
+pub fn the_drop_press_goes_to_a_unit_not_told_dead_and_not_to_a_corpse_test() -> Nil {
+  use <- owned_test.run(5000)
+  // Two units of the creature are shown, the lower dead: the bot presses at the other, not at the
+  // corpse that would block every living unit of the creature, and presses at none when both are
+  // dead.
+  let creature_units = [
+    tutorial_bot_support.created_creature(
+      unit_id: 4,
+      creature_id: dropping_creature,
+    ),
+    tutorial_bot_support.created_creature(
+      unit_id: 9,
+      creature_id: dropping_creature,
+    ),
+  ]
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  let events = process.new_subject()
+  let shown =
+    list.fold(creature_units, seated_to_drop(peer:, events:), sitting_bot.read)
+  let one_dead = sitting_bot.read(shown, dead_frame(unit_id: 4))
+  let _sitting = sitting_bot.drop_step(sitting: one_dead)
+  assert pressed_at(frames: tutorial_bot_support.take_sent(peer:)) == [9]
+    as "the living unit is pressed at, though a lower unit id is dead"
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  let both_dead =
+    list.fold(creature_units, seated_to_drop(peer:, events:), sitting_bot.read)
+    |> sitting_bot.read(dead_frame(unit_id: 4))
+    |> sitting_bot.read(dead_frame(unit_id: 9))
+  let _sitting = sitting_bot.drop_step(sitting: both_dead)
+  assert pressed_at(frames: tutorial_bot_support.take_sent(peer:)) == []
+    as "no press goes to a corpse"
 }
