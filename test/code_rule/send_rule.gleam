@@ -32,6 +32,7 @@
 import code_rule/repository
 import code_rule/source.{type Breach, type SourceFile, Breach, SourceFile}
 import code_rule/syntax
+import genesis_prime/data/ascii
 import genesis_prime/data/gap
 import glance
 import gleam/bool
@@ -351,22 +352,6 @@ pub fn gap_entries_naming_an_audience(
   |> list.map(fn(entry) { string.slice(entry.missing, 0, 60) })
 }
 
-fn is_name_character(character: String) -> Bool {
-  case character {
-    "_" -> True
-    _ ->
-      string.lowercase(character) != string.uppercase(character)
-      || is_digit(character)
-  }
-}
-
-fn is_digit(character: String) -> Bool {
-  case int.parse(character) {
-    Ok(_) -> True
-    Error(Nil) -> False
-  }
-}
-
 /// Whether the text holds `word` as a name: not as a part of a longer one.
 fn names_word(text text: String, word word: String) -> Bool {
   case string.split(text, word) {
@@ -380,11 +365,11 @@ fn follows_as_a_name(before before: String, parts parts: List(String)) -> Bool {
     [] -> False
     [part, ..later] -> {
       let ends_a_name = case list.last(string.to_graphemes(before)) {
-        Ok(character) -> is_name_character(character)
+        Ok(character) -> ascii.is_identifier_character(character)
         Error(Nil) -> False
       }
       let starts_a_name = case string.to_graphemes(part) {
-        [character, ..] -> is_name_character(character)
+        [character, ..] -> ascii.is_identifier_character(character)
         [] -> False
       }
       case ends_a_name || starts_a_name {

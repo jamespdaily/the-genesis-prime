@@ -712,6 +712,7 @@ fn role_of(message: ClientMessage) -> Role {
     | client_message.Dash(..)
     | client_message.DashPress(..)
     | client_message.Sprint(..)
+    | client_message.ToggleWeapons(..)
     | client_message.CastBindPoint(..)
     | client_message.StuckRecall(..)
     | client_message.ActionSetSave(..)

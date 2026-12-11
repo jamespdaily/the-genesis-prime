@@ -47,6 +47,7 @@ import genesis_prime/data/message/replay_level_up.{ReplayLevelUp}
 import genesis_prime/data/message/sprint.{Sprint}
 import genesis_prime/data/message/stuck_recall.{StuckRecall}
 import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
+import genesis_prime/data/message/toggle_weapons.{ToggleWeapons}
 import genesis_prime/data/message/world_entry_options.{WorldEntryOptions}
 import genesis_prime/data/message/world_zone_changed.{WorldZoneChanged}
 import genesis_prime/link/routing.{InsideWorldMessage}
@@ -322,6 +323,18 @@ fn rows() -> List(Row) {
       expected: unit.Sprinting(sprint: Sprint(start: 1)),
       why: "0x017E is the sprint key",
     ),
+    row(
+      message_id: 0x0177,
+      encoded: toggle_weapons.encode(ToggleWeapons(sheathe: 1)),
+      expected: unit.ToggledWeapons(toggle: ToggleWeapons(sheathe: 1)),
+      why: "0x0177 is the weapons toggle, bit 1 sheathes",
+    ),
+    row(
+      message_id: 0x0177,
+      encoded: toggle_weapons.encode(ToggleWeapons(sheathe: 0)),
+      expected: unit.ToggledWeapons(toggle: ToggleWeapons(sheathe: 0)),
+      why: "0x0177 is the weapons toggle, bit 0 draws",
+    ),
   ]
 }
 
@@ -358,6 +371,8 @@ pub fn every_row_of_the_routing_table_the_unit_owns_decodes_to_its_intent_or_is_
     })
     |> list.sort(int.compare)
   assert owned
-    == list.map(rows(), fn(row) { row.message_id }) |> list.sort(int.compare)
-    as "the unit's rows of the routing table are the rows of this test"
+    == list.map(rows(), fn(row) { row.message_id })
+    |> list.unique
+    |> list.sort(int.compare)
+    as "the unit's rows of the routing table are the rows of this test (a message with two bodies has two rows here and one in the table)"
 }

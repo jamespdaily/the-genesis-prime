@@ -5,6 +5,7 @@
 //// `localized_text_id` LocalizedText ids. When more than one table's name fits,
 //// the longest wins.
 
+import genesis_prime/data/ascii
 import gleam/dict.{type Dict}
 import gleam/list
 import gleam/string
@@ -65,7 +66,7 @@ pub fn names_an_id(column: String) -> Bool {
 fn is_id_word(word: String) -> Bool {
   case string.to_graphemes(word) {
     ["i", "d"] -> True
-    ["i", "d", digit, ..] -> string.contains("0123456789", digit)
+    ["i", "d", digit, ..] -> ascii.is_digit(digit)
     _ -> False
   }
 }

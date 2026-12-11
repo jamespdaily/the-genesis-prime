@@ -22,6 +22,7 @@
 
 import code_rule/source.{type SourceFile}
 import code_rule/syntax
+import genesis_prime/data/ascii
 import glance
 import gleam/bool
 import gleam/dict
@@ -466,18 +467,11 @@ fn public_test(
   })
 }
 
-fn is_identifier_character(character: String) -> Bool {
-  string.contains(
-    "_abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789",
-    character,
-  )
-}
-
 /// The identifiers of a text: its runs of letters, digits and underscores.
 fn identifiers(text: String) -> List(String) {
   string.to_graphemes(text)
   |> list.map(fn(grapheme) {
-    case is_identifier_character(grapheme) {
+    case ascii.is_identifier_character(grapheme) {
       True -> grapheme
       False -> " "
     }

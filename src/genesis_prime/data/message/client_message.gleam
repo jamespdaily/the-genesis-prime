@@ -106,6 +106,7 @@ import genesis_prime/data/message/stuck_recall.{type StuckRecall}
 import genesis_prime/data/message/take_me_home_request.{type TakeMeHomeRequest}
 import genesis_prime/data/message/terrain_loaded.{type TerrainLoaded}
 import genesis_prime/data/message/title_show_request.{type TitleShowRequest}
+import genesis_prime/data/message/toggle_weapons.{type ToggleWeapons}
 import genesis_prime/data/message/trade_cancel.{type TradeCancel}
 import genesis_prime/data/message/tradeskill_learn.{type TradeskillLearn}
 import genesis_prime/data/message/vendor_buyback.{type VendorBuyback}
@@ -154,6 +155,7 @@ pub type ClientMessage {
   WorldEntryOptions(message: WorldEntryOptions)
   MoveSpeedSetting(message: MoveSpeedSetting)
   Sprint(message: Sprint)
+  ToggleWeapons(message: ToggleWeapons)
   ImpactSeverity(message: ImpactSeverity)
   FellBelowFloor(message: FellBelowFloor)
   SendChatLine(message: SendChatLine)
@@ -282,6 +284,7 @@ pub fn decode(
     0x063B ->
       decoded(body, message_id, move_speed_setting.decode, MoveSpeedSetting)
     0x017E -> decoded(body, message_id, sprint.decode, Sprint)
+    0x0177 -> decoded(body, message_id, toggle_weapons.decode, ToggleWeapons)
     0x00FB -> decoded(body, message_id, impact_severity.decode, ImpactSeverity)
     0x00FC -> decoded(body, message_id, fell_below_floor.decode, FellBelowFloor)
     0x01C3 -> decoded(body, message_id, send_chat_line.decode, SendChatLine)
@@ -443,6 +446,7 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     WorldEntryOptions(message:) -> world_entry_options.encode(message)
     MoveSpeedSetting(message:) -> move_speed_setting.encode(message)
     Sprint(message:) -> sprint.encode(message)
+    ToggleWeapons(message:) -> toggle_weapons.encode(message)
     ImpactSeverity(message:) -> impact_severity.encode(message)
     FellBelowFloor(message:) -> fell_below_floor.encode(message)
     SendChatLine(message:) -> send_chat_line.encode(message)
@@ -537,6 +541,7 @@ pub fn message_id(message: ClientMessage) -> Int {
     WorldEntryOptions(..) -> world_entry_options.message_id
     MoveSpeedSetting(..) -> move_speed_setting.message_id
     Sprint(..) -> sprint.message_id
+    ToggleWeapons(..) -> toggle_weapons.message_id
     ImpactSeverity(..) -> impact_severity.message_id
     FellBelowFloor(..) -> fell_below_floor.message_id
     SendChatLine(..) -> send_chat_line.message_id
@@ -627,6 +632,7 @@ pub fn name(message: ClientMessage) -> String {
     WorldEntryOptions(..) -> "world_entry_options"
     MoveSpeedSetting(..) -> "move_speed_setting"
     Sprint(..) -> "sprint"
+    ToggleWeapons(..) -> "toggle_weapons"
     ImpactSeverity(..) -> "impact_severity"
     FellBelowFloor(..) -> "fell_below_floor"
     SendChatLine(..) -> "send_chat_line"

@@ -26,6 +26,7 @@
 ////   share an asset share its files' binaries, which live off the heap: a term holds
 ////   a map and a reference to each file, never its bytes.
 
+import genesis_prime/data/ascii
 import genesis_prime/data/content/refusal.{type Refusal, Refusal, RowId}
 import genesis_prime/data/table/loader/store.{type Key}
 import genesis_prime/data/table/world.{type World}
@@ -98,9 +99,7 @@ fn read_asset(path: String) -> Result(Ground, ReadError) {
 fn area_of_name(name: String) -> Result(#(Int, Int), Nil) {
   let stem = string.remove_suffix(name, ".heights")
   let lower_case_hex =
-    list.all(string.to_graphemes(stem), fn(digit) {
-      string.contains("0123456789abcdef", digit)
-    })
+    list.all(string.to_graphemes(stem), ascii.is_lowercase_hex_digit)
   use <- bool.guard(!{ string.length(stem) == 4 && lower_case_hex }, Error(Nil))
   use row <- result.try(int.base_parse(string.slice(stem, 0, 2), 16))
   use column <- result.try(int.base_parse(string.slice(stem, 2, 2), 16))

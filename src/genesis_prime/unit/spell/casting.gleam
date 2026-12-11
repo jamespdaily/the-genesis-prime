@@ -2278,6 +2278,7 @@ pub fn creature_news_frames(
     | unit_news.InterruptArmor(..)
     | unit_news.Absorption(..)
     | unit_news.Level(..)
+    | unit_news.Sheathed(..)
     | unit_news.PropertiesChanged(..)
     | unit_news.Stealth(..)
     | unit_news.LookChanged(..)

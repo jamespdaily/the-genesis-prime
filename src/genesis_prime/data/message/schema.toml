@@ -1205,6 +1205,16 @@ fields = [
 ]
 
 [[message]]
+id = 0x0177
+name = "toggle_weapons"
+direction = "client_to_server"
+evidence = "opcode.0x177"
+summary = "the player pressed the ToggleWeapons key: 1 sheathes the weapon and 0 draws it; the client has already applied it to its own unit"
+fields = [
+  { name = "sheathe", kind = "unsigned", bits = 1, evidence = "opcode.0x177", named_by = "opcode.0x177" },
+]
+
+[[message]]
 id = 0x00FB
 name = "impact_severity"
 direction = "client_to_server"
@@ -3071,12 +3081,12 @@ never_tags = [
 open_tags = [
   { tag = 0, question = "health: what builds it: the client sets no health from it, but for the player's own unit raises UI_HealthChanged with the value and the unit's real health; when that notification is needed is not settled", named_by = "opcode.0x938.all_stats" },
   { tag = 11, question = "effective_level: what builds it: mentoring, which is not built; the name MentorLevel is a lead from the earlier server, not the client's", named_by = "opcode.0x938.all_stats" },
-  { tag = 15, question = "sheathed: what the server sends on the toggle key (0x177): that it echoes the key to other players as stat 15 is a guess; the client reads it with ApplyUnitStat case 15 (0x140470650)", named_by = "unit.weapon_sheathed" },
   { tag = 17, question = "cluster: what builds it: unit clusters, which are not built", named_by = "opcode.0x938.all_stats" },
   { tag = 26, question = "integer stored at unit 0x50: what builds it: nothing is known, the client does not read its meaning", named_by = "opcode.0x938.all_stats" },
 ]
 variants = [
   { tag = 10, name = "level", record = "unit_stat_level", named_by = "opcode.0x938" },
+  { tag = 15, name = "sheathed", record = "unit_stat_sheathed", named_by = "unit.weapon_sheathed" },
   { tag = 20, name = "shield", record = "unit_stat_shield", named_by = "opcode.0x938.resource_stats" },
   { tag = 21, name = "interrupt_armor", record = "unit_stat_interrupt_armor", named_by = "opcode.0x938.interrupt_armor" },
   { tag = 22, name = "absorption", record = "unit_stat_absorption", named_by = "opcode.0x938" },
@@ -3089,6 +3099,15 @@ summary = "a 0x938 of stat 10: the unit's level, which the client raises"
 fields = [
   { name = "stat", kind = "constant", bits = 5, value = 10, evidence = "opcode.0x938", named_by = "opcode.0x938" },
   { name = "value", kind = "unsigned", bits = 32, evidence = "opcode.0x938", named_by = "opcode.0x938" },
+]
+
+[[record]]
+name = "unit_stat_sheathed"
+evidence = "unit.weapon_sheathed"
+summary = "a 0x938 of stat 15: the unit's weapon is sheathed (non-zero) or drawn (0), which the client reads with ApplyUnitStat case 15 (0x140470650); that the server sends it for the toggle key is client code, retail unchecked"
+fields = [
+  { name = "stat", kind = "constant", bits = 5, value = 15, evidence = "opcode.0x938", named_by = "unit.weapon_sheathed" },
+  { name = "value", kind = "unsigned", bits = 32, evidence = "opcode.0x938", named_by = "unit.weapon_sheathed" },
 ]
 
 [[record]]

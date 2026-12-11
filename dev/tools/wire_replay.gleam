@@ -83,6 +83,7 @@
 //// stops answering (tools/wire_replay/table) fails as `TableLost`.
 
 import genesis_prime/connection/connection as game_connection
+import genesis_prime/data/ascii
 import genesis_prime/data/content/manifest.{type Manifest}
 import genesis_prime/data/message/client_message
 import genesis_prime/data/message/server_message
@@ -126,7 +127,6 @@ import tools/log_capture.{type Capture}
 import tools/message_generator
 import tools/named_fields.{type Names}
 import tools/recorded_message
-import tools/table_generator/naming
 import tools/wire_replay/table.{type Recorded, Recorded} as replay_table
 
 /// One recorded connection: the name of its file and what it holds.
@@ -2066,7 +2066,7 @@ fn deepest_name(field: String, recorded: String, written: String) -> String {
     )
   case list.drop_while(shared, fn(character) { character != ":" }) {
     [":", ..before] ->
-      case list.take_while(before, naming.is_name_character) {
+      case list.take_while(before, ascii.is_identifier_character) {
         [] -> field
         reversed -> field <> "." <> string.concat(list.reverse(reversed))
       }

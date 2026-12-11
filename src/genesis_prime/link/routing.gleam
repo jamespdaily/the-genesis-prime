@@ -8,7 +8,7 @@
 ////                                                 ─▶ Hello, CharacterSelect, WorldEntry or WorldMessage
 //// the frame inside 0x038C                    ─▶ route(stage, InsideWorldMessage, id)
 ////                                                 ─▶ Movement, Camp, Chat, Cast,
-////                                                    Activation, Binding, Recall, Shortcut, UnitActivation, ItemUse, Life, Innate, LevelUp, Dash, DashPress, Sprint, LimitedActionSet, Interaction, Quest,
+////                                                    Activation, Binding, Recall, Shortcut, UnitActivation, ItemUse, Life, Innate, LevelUp, Dash, DashPress, Sprint, Weapons, LimitedActionSet, Interaction, Quest,
 ////                                                    QuestTurnIn, Inventory, VendorPurchase, VendorBuyback, VendorSale, VendorSellJunk, TradeskillLearn, Info, Friendship, PathUnlock, PathChange or Dropped
 //// a message with no row, or one not taken at the stage ─▶ Error(Nil): the rule logs it as unhandled
 //// ```
@@ -100,6 +100,7 @@ import genesis_prime/data/message/sprint
 import genesis_prime/data/message/statistic_event
 import genesis_prime/data/message/stuck_recall
 import genesis_prime/data/message/terrain_loaded
+import genesis_prime/data/message/toggle_weapons
 import genesis_prime/data/message/trade_cancel
 import genesis_prime/data/message/tradeskill_learn as tradeskill_learn_message
 import genesis_prime/data/message/vendor_buyback
@@ -166,6 +167,8 @@ pub type Feature {
   DashPress
   /// The player's sprint key, 0x017E (genesis_prime/shared/spell/sprint).
   Sprint
+  /// The player's weapons toggle, 0x0177 (genesis_prime/unit/player/weapons).
+  Weapons
   /// The ability builder's Save, 0x00B1 (genesis_prime/character/ability/limited_action_set).
   LimitedActionSet
   /// The player's request to talk to a unit, and the client's note that a dialog
@@ -500,6 +503,14 @@ const table = [
   Row(dash.message_id, InsideWorldMessage, Dash, Unit, [], [AtWorld]),
   Row(dash_press.message_id, InsideWorldMessage, DashPress, Unit, [], [AtWorld]),
   Row(sprint.message_id, InsideWorldMessage, Sprint, Unit, [], [AtWorld]),
+  Row(
+    toggle_weapons.message_id,
+    InsideWorldMessage,
+    Weapons,
+    Unit,
+    [],
+    [AtWorld],
+  ),
   Row(
     action_set_save.message_id,
     InsideWorldMessage,

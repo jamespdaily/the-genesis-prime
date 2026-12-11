@@ -18,6 +18,7 @@
 
 import code_rule/source.{type Breach, type SourceFile, Breach}
 import code_rule/syntax
+import genesis_prime/data/ascii
 import glance
 import gleam/list
 import gleam/option.{Some}
@@ -102,14 +103,8 @@ pub fn breaches(
 fn words(text: String) -> List(String) {
   string.lowercase(text)
   |> string.to_graphemes
-  |> list.chunk(fn(letter) {
-    string.contains("abcdefghijklmnopqrstuvwxyz", letter)
-  })
-  |> list.filter(fn(chunk) {
-    list.all(chunk, fn(letter) {
-      string.contains("abcdefghijklmnopqrstuvwxyz", letter)
-    })
-  })
+  |> list.chunk(ascii.is_letter)
+  |> list.filter(list.all(_, ascii.is_letter))
   |> list.map(string.concat)
 }
 

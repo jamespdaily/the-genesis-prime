@@ -152,6 +152,8 @@ pub type News {
   /// client shows the unit. A player's connection sends it for its own unit when a
   /// kill's experience crosses a level (genesis_prime/character/experience).
   Level(level: Int)
+  /// The unit's weapon is sheathed (True) or drawn (False): the toggle key's state.
+  Sheathed(sheathed: Bool)
   /// The unit holds a crowd-control state: 0x87f with the instance id of the effect the
   /// caster's go listed (opcode.0x87f), written when the viewer's client shows the unit.
   CrowdControlApplied(state: CrowdControlState, instance_id: Int)

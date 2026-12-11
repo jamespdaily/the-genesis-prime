@@ -4,6 +4,7 @@
 //// module reads it for the generator and for the rule that every field names
 //// its evidence.
 
+import genesis_prime/data/ascii
 import gleam/dict.{type Dict}
 import gleam/float
 import gleam/int
@@ -882,12 +883,7 @@ fn upper_camel_case(name: String) -> Bool {
   case string.to_graphemes(name) {
     [first, ..rest] ->
       first != string.lowercase(first)
-      && list.all([first, ..rest], fn(letter) {
-        string.contains(
-          "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789",
-          letter,
-        )
-      })
+      && list.all([first, ..rest], ascii.is_alphanumeric)
     [] -> False
   }
 }

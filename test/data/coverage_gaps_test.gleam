@@ -4,6 +4,7 @@
 //// empty list says "no gaps". The registry's entries are checked by what they must be (plain,
 //// not repeated, free of change-log words) and for one fixed entry of the quest module.
 
+import genesis_prime/data/ascii
 import genesis_prime/data/gap.{Entry}
 import gleam/list
 import gleam/string
@@ -111,6 +112,10 @@ pub fn the_registry_holds_the_spell_plans_and_the_creatures_entries_test() -> Ni
       area: "Creature crowd control",
       missing: "a crowd-control state held by a creature when a viewer arrives: the viewer is not told of it, since the 0x262 does not carry it",
     ),
+    Entry(
+      area: "Weapons toggle",
+      missing: "a refusal of a toggle while the unit is mounted, in a vehicle or holds an emote the client blocks it for (the guards before the send at 0x1404da9d0 read the unit's state and its current emote and are not mapped to game terms): the server stores and tells the toggle of every living player",
+    ),
   ]
   list.each(known, fn(entry) {
     assert list.contains(entries, entry) as entry.missing
@@ -183,9 +188,7 @@ pub fn the_gaps_list_says_settle_stands_in_for_the_quest_and_broker_route_test()
     as "it names the quest route the command stands in for"
   assert string.contains(entry.missing, "broker")
     as "it names the broker route the command stands in for"
-  assert list.all(string.to_graphemes(entry.missing), fn(letter) {
-    !list.contains(["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"], letter)
-  })
+  assert !list.any(string.to_graphemes(entry.missing), ascii.is_digit)
     as "the sentence holds no digit, so it names no issue number"
   assert !string.contains(string.lowercase(entry.missing), "issue")
     as "and no word that points at an issue"

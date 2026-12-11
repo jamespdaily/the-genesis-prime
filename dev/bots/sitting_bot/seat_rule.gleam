@@ -25,6 +25,7 @@
 
 import genesis_prime/character/chat/dev_command.{type Axis}
 import genesis_prime/character/experience
+import genesis_prime/data/ascii
 import genesis_prime/data/gap
 import genesis_prime/data/table/character_creation
 import genesis_prime/data/table/loader/store as table_store
@@ -35,7 +36,6 @@ import gleam/list
 import gleam/option.{None}
 import gleam/result
 import gleam/string
-import tools/table_generator/naming
 
 /// A place in a world: the world and zone rows and the position (y is up).
 pub type Place {
@@ -109,7 +109,7 @@ fn unsigned(text: String) -> String {
 
 /// Whether the text is one or more digits and nothing else.
 fn digits(text: String) -> Bool {
-  text != "" && list.all(string.to_graphemes(text), naming.is_digit)
+  text != "" && list.all(string.to_graphemes(text), ascii.is_digit)
 }
 
 /// Whether the client's tables hold the place: the World row, the WorldZone row and a
