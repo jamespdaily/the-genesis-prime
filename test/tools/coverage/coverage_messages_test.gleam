@@ -178,12 +178,12 @@ pub fn the_coverage_lists_0x248_and_0x249_as_handled_and_the_other_players_stand
       starting: [],
     )
     as "the routing engine is measured over the ids the client sends"
-  // 79 ids were handled before the two rows (78, then the weapons toggle), 81 on main with the combat log options, 82 with the set-target message; the client sends 352 ids.
+  // 79 ids were handled before the two rows (78, then the weapons toggle), 81 on main with the combat log options, 82 with the set-target message, 83 with the auto-attack; the client sends 352 ids.
   assert list.length(types) == 352 as "the client sends 352 ids"
   let handled_count =
     list.count(types, fn(line) { measurement.is_handled(line.status) })
-  assert handled_count == 82
-    as { "82 of 352 ids are handled, not " <> int.to_string(handled_count) }
+  assert handled_count == 83
+    as { "83 of 352 ids are handled, not " <> int.to_string(handled_count) }
   let facts = coverage_support.fact_file()
   list.each(combat_log_option_ids, fn(id) {
     let label = dropped_support.named(message_id: id)

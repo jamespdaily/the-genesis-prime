@@ -54,6 +54,7 @@ import genesis_prime/shared/unit/unit_properties
 import genesis_prime/unit/life/heal_split
 import genesis_prime/unit/sight/player_address.{type PlayerAddress}
 import genesis_prime/unit/sight/player_state.{type PlayerState}
+import genesis_prime/unit/spell/class_attack
 import genesis_prime/unit/spell/shortcut_spell
 import gleam/bool
 import gleam/dict.{type Dict}
@@ -87,6 +88,13 @@ pub type Caster {
     surge_spell: Spell4Id,
     /// The item in the equipped slot 16, when there is one.
     weapon: Option(Item2Id),
+    /// The primary and the unarmed attack of the player's class, which the client's
+    /// auto-attack press casts (genesis_prime/unit/spell/class_attack); none for a
+    /// class the tables hold no attacks of, which refuses the press.
+    attacks: Option(class_attack.Attacks),
+    /// The unit id the client's last set-target message named, none for no target
+    /// (genesis_prime/unit/sight/held_target), which an auto-attack press casts at.
+    held_target: Option(Int),
     /// The other players in the player's sight, by unit id, with what a tell to each is
     /// addressed by (genesis_prime/unit/sight/player_address): the units a press can name as
     /// its target.

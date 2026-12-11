@@ -25,6 +25,9 @@ import genesis_prime/data/message/client_activate_unit.{type ClientActivateUnit}
 import genesis_prime/data/message/client_control_echoed.{
   type ClientControlEchoed,
 }
+import genesis_prime/data/message/client_default_attack.{
+  type ClientDefaultAttack,
+}
 import genesis_prime/data/message/client_set_target.{type ClientSetTarget}
 import genesis_prime/data/message/client_side_interaction_result.{
   type ClientSideInteractionResult,
@@ -128,6 +131,8 @@ pub type Cast {
   /// 0x04DB, the key or button of an ability goes down or up under the client's
   /// hold-to-continue-casting setting.
   KeyHeld(hold: AbilityHold)
+  /// 0x00E3, the client's auto-attack press: the class's primary attack at the held target.
+  DefaultAttack(attack: ClientDefaultAttack)
   /// 0x0801, the client ends one of its player's casts.
   Cancelled(cancel: CancelCast)
   /// 0x0805, the client's answer to its client-side interaction of a cast.

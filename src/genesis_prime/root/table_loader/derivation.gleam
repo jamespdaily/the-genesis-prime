@@ -31,6 +31,7 @@ import genesis_prime/shared/spell/spell_tier
 import genesis_prime/shared/unit/faction_level
 import genesis_prime/shared/unit/unit_properties
 import genesis_prime/unit/movement/dash
+import genesis_prime/unit/spell/class_attack
 import genesis_prime/unit/spell/level_up
 import genesis_prime/unit/spell/passed_in_value
 import genesis_prime/unit/spell/shortcut_spell
@@ -89,6 +90,9 @@ import gleam/set.{type Set}
 /// - The sprints: the plan of Spell4 80529, the cast the server starts for a player out of
 ///   combat, and of Spell4 1316, the cast the client's key makes in combat, built after the
 ///   ability trees' sources (genesis_prime/unit/spell/sprint_spell).
+/// - The class attacks: the plan of the primary and the unarmed attack of each playable class, the
+///   casts the client's auto-attack press makes, built after the ability trees' sources
+///   (genesis_prime/unit/spell/class_attack).
 /// - The faction levels: each faction's parent and the level of each pair of factions
 ///   that has a relationship (genesis_prime/shared/unit/faction_level).
 /// - The communicator's index: the CommunicatorMessages rows of each quest they
@@ -149,6 +153,7 @@ pub fn all() -> List(store.Derivation) {
     level_up.derivation(),
     sprint_spell.derivation(),
     sprint_spell.combat_derivation(),
+    class_attack.derivation(),
     dash.derivation(),
     limited_action_set.derivation(),
     amp_spec.derivation(),

@@ -27,6 +27,7 @@ import genesis_prime/data/message/cast_result
 import genesis_prime/data/message/choose_resurrection.{ChooseResurrection}
 import genesis_prime/data/message/client_activate_unit.{ClientActivateUnit}
 import genesis_prime/data/message/client_control_echoed.{ClientControlEchoed}
+import genesis_prime/data/message/client_default_attack.{ClientDefaultAttack}
 import genesis_prime/data/message/client_set_target.{ClientSetTarget}
 import genesis_prime/data/message/client_side_interaction_result.{
   ClientSideInteractionResult,
@@ -245,6 +246,26 @@ fn rows() -> List(Row) {
       encoded: ability_hold.encode(hold),
       expected: unit.Casting(unit.KeyHeld(hold)),
       why: "0x04DB is the hold of an ability's key",
+    ),
+    row(
+      message_id: 0x00E3,
+      encoded: client_default_attack.encode(ClientDefaultAttack(
+        button_pressed: 1,
+      )),
+      expected: unit.Casting(
+        unit.DefaultAttack(ClientDefaultAttack(button_pressed: 1)),
+      ),
+      why: "0x00E3 with the bit 1 is the press of the auto-attack, which the unit casts",
+    ),
+    row(
+      message_id: 0x00E3,
+      encoded: client_default_attack.encode(ClientDefaultAttack(
+        button_pressed: 0,
+      )),
+      expected: unit.Casting(
+        unit.DefaultAttack(ClientDefaultAttack(button_pressed: 0)),
+      ),
+      why: "0x00E3 with the bit 0 is the same press: the bit is read and ignored",
     ),
     row(
       message_id: 0x0801,

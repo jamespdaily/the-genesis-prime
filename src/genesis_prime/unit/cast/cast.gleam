@@ -145,6 +145,7 @@ pub fn take(
       pressed(cast:, press:, caster:, plans:, target_of:, now:)
     intent_unit.KeyHeld(hold:) ->
       key_held(cast:, change: hold, caster:, plans:, target_of:, now:)
+    intent_unit.DefaultAttack(attack: _) -> Ok(#(cast, []))
     intent_unit.Cancelled(cancel:) ->
       cancelled(cast:, cancel:, caster:, now:)
       |> result.map(fn(taken) { released(taken:, caster:, now_ms:) })

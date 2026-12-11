@@ -20,6 +20,7 @@ import genesis_prime/shared/item/item_property
 import genesis_prime/shared/player/departures
 import genesis_prime/shared/player/level
 import genesis_prime/shared/spell/crowd_control
+import genesis_prime/unit/spell/class_attack
 import gleam/list
 
 /// Each required column. A feature that follows a column adds it here, with
@@ -57,6 +58,8 @@ import gleam/list
 ///   the currency of a path unlock (genesis_prime/character/path_window).
 /// - No Spell4CCConditions row asks for a held state: ccStateFlagsRequired is 0
 ///   (genesis_prime/shared/spell/crowd_control).
+/// - A Class row for each playable class and a Spell4 row for each of its two attack spells
+///   (genesis_prime/unit/spell/class_attack).
 pub fn all() -> List(store.Requirement) {
   list.flatten([
     departures.requirements(),
@@ -68,6 +71,7 @@ pub fn all() -> List(store.Requirement) {
     dropped.requirements(),
     item_property.requirements(),
     hit_radius.requirements(),
+    class_attack.requirements(),
     currency.requirements(),
     vendor_sale.requirements(),
     quest_turn_in.requirements(),

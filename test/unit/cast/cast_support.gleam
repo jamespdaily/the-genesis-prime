@@ -86,6 +86,7 @@ import genesis_prime/unit/cast/proc as cast_proc
 import genesis_prime/unit/cast/state.{type Caster, type Effect, type State} as cast_state
 import genesis_prime/unit/cast/tick as cast_tick
 import genesis_prime/unit/life/heal_split
+import genesis_prime/unit/spell/class_attack
 import gleam/dict
 import gleam/float
 import gleam/int
@@ -579,6 +580,14 @@ pub fn standing_holder(
   ])
 }
 
+/// The attacks of the class the fixture tables hold (genesis_prime/unit/spell/class_attack).
+pub fn attacks_of(class_id class_id: Int) -> class_attack.Attacks {
+  let assert Ok(attacks) =
+    class_attack.of_class(tables: fixture_tables.shared(), class_id:)
+    as "the fixture tables hold the attacks of each playable class"
+  attacks
+}
+
 /// The player 7 with the abilities above and its weapon, standing at the live character's place, holding `full_slot_1`.
 pub fn caster() -> Caster {
   let place = place_support.live_character_place()
@@ -589,6 +598,8 @@ pub fn caster() -> Caster {
     book: list.append(abilities(), [Spell4BaseId(52_215), Spell4BaseId(20_685)]),
     surge_spell: Spell4Id(47_439),
     weapon: Some(Item2Id(81_351)),
+    attacks: Some(attacks_of(class_id: 1)),
+    held_target: None,
     players_in_sight: dict.new(),
     other_players: dict.new(),
     hit_radius: place_support.player_hit_radius,

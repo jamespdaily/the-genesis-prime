@@ -430,3 +430,21 @@ pub fn the_registry_states_each_clear_and_refusal_of_the_players_target_the_serv
   assert list.all(held, fn(entry) { !string.contains(entry.missing, "#") })
     as "no entry names an issue"
 }
+
+pub fn the_registry_states_what_the_auto_attack_press_does_not_mirror_test() -> Nil {
+  use <- owned_test.run(5000)
+  use <- unitest.tags(["coverage", "gaps"])
+  let held =
+    list.filter(gaps.registry(), fn(entry) { entry.area == "Default attack" })
+  let says = fn(words: List(String)) {
+    list.any(held, fn(entry) {
+      list.all(words, fn(word) { string.contains(entry.missing, word) })
+    })
+  }
+  assert says(["unarmed", "0x140397740", "0x308", "0x318", "0x458"])
+    as "an entry says the unarmed choice under the three unnamed player states the client's chooser reads is not mirrored"
+  assert says(["tradeskill node", "UseItem", "0xE3"])
+    as "an entry says a tradeskill node target is not mirrored: the client uses the item and sends no 0xE3"
+  assert list.all(held, fn(entry) { !string.contains(entry.missing, "#") })
+    as "no entry names an issue"
+}
