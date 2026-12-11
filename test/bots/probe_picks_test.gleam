@@ -12,7 +12,7 @@
 //// 0x1403b11b0 refuses with 31. Whether the probe judges an item is this tool's own choice.
 
 import bots/sitting_bot/probe_checks.{Allowed, NotEquippable, RequirementRefused}
-import bots/sitting_bot/probe_picks.{type Picked, type Profile, Profile}
+import bots/sitting_bot/probe_picks.{type Profile, Profile}
 import genesis_prime/shared/item/item_property
 import gleam/int
 import gleam/list
@@ -51,7 +51,10 @@ fn save_of(
 }
 
 /// What the probe picks from a save that begins at the id and holds these answers.
-fn picked(first_id first_id: Int, answers answers: String) -> Picked {
+fn picked(
+  first_id first_id: Int,
+  answers answers: String,
+) -> List(Result(probe_picks.Pick, probe_checks.Missing)) {
   let assert Ok(sweep) =
     probe_picks.read_sweep(text: save_of(
       profile: warrior(),
@@ -62,20 +65,40 @@ fn picked(first_id first_id: Int, answers answers: String) -> Picked {
   probe_picks.picks(tables: client_tables.shared(), sweep:)
 }
 
+/// What the picker gives for the kind: its pick or the reason for none.
+fn result_of(
+  found found: List(Result(probe_picks.Pick, probe_checks.Missing)),
+  kind kind: probe_checks.Kind,
+) -> Result(probe_picks.Pick, probe_checks.Missing) {
+  let assert Ok(result) =
+    list.find(found, fn(result) {
+      case result {
+        Ok(pick) -> pick.kind == kind
+        Error(missing) -> missing.kind == kind
+      }
+    })
+    as "the picker gives a result for each kind"
+  result
+}
+
 /// The Item2 id picked for the kind, if any.
 fn pick_of(
-  picked picked: Picked,
+  found found: List(Result(probe_picks.Pick, probe_checks.Missing)),
   kind kind: probe_checks.Kind,
 ) -> Result(Int, Nil) {
-  list.find(picked.picks, fn(pick) { pick.kind == kind })
+  result_of(found, kind)
   |> result.map(fn(pick) { pick.item2_id })
+  |> result.replace_error(Nil)
 }
 
 /// The reason the kind has no pick, if it has none.
-fn reason_of(picked picked: Picked, kind kind: probe_checks.Kind) -> String {
-  case list.find(picked.unseen, fn(row) { row.0 == kind }) {
-    Ok(#(_, reason)) -> reason
-    Error(Nil) -> ""
+fn reason_of(
+  found found: List(Result(probe_picks.Pick, probe_checks.Missing)),
+  kind kind: probe_checks.Kind,
+) -> String {
+  case result_of(found, kind) {
+    Error(missing) -> missing.reason
+    Ok(_) -> ""
   }
 }
 
@@ -96,12 +119,21 @@ pub fn the_lowest_id_of_each_digit_is_picked_test() -> Nil {
     as "the line of a kind with no pick says why"
   // Ids no row of the tables holds are skipped, however the save answers them.
   let beyond = picked(first_id: 999_999_990, answers: "3203")
-  assert beyond.picks == [] as "an id the tables hold no row for is no pick"
+  assert list.all(beyond, result.is_error)
+    as "an id the tables hold no row for is no pick"
   assert string.contains(reason_of(beyond, Allowed), "no row")
     as "the reason names the missing row"
   // A save with no data for any id gives nothing to pick.
   let nothing = picked(first_id: 81_344, answers: "xxx")
-  assert nothing.picks == [] as "a save with no data for any id gives no pick"
+  assert list.all(nothing, result.is_error)
+    as "a save with no data for any id gives no pick"
+  // The kinds come in the order they are probed, which the probe rule trusts.
+  assert list.map(nothing, fn(result) {
+      let assert Error(missing) = result as "no pick"
+      missing.kind
+    })
+    == [Allowed, RequirementRefused, NotEquippable]
+    as "the allowed kind first, then the requirement-refused, then the not-equippable"
 }
 
 pub fn items_the_probe_cannot_judge_are_skipped_test() -> Nil {

@@ -4287,17 +4287,26 @@ pub fn equip_answers_options_test() -> Nil {
   assert answers_of(
       list.flatten([near, ["--equip-answers", "a.json", "--equip"]]),
     )
-    == Error(sitting_bot.EquipAnswersAndEquip)
+    == Error(sitting_bot.FlagsExclude(
+      first: "--equip-answers",
+      second: "--equip",
+    ))
     as "the probes and the move of the worn pieces are two checks of one bag"
   assert answers_of(
       list.flatten([near, ["--equip-answers", "a.json", "--drop", "7"]]),
     )
-    == Error(sitting_bot.EquipAnswersAndDrop)
+    == Error(sitting_bot.FlagsExclude(
+      first: "--equip-answers",
+      second: "--drop",
+    ))
     as "the probes and the drop check are two checks of one bag"
   assert answers_of(
       list.flatten([near, ["--equip-answers", "a.json", "--trainer"]]),
     )
-    == Error(sitting_bot.EquipAnswersAndTrainer)
+    == Error(sitting_bot.FlagsExclude(
+      first: "--equip-answers",
+      second: "--trainer",
+    ))
     as "the probes and the trainer check are two runs"
 }
 
@@ -4364,14 +4373,28 @@ pub fn the_seat_holds_the_probes_test() -> Nil {
     list.append(novice, [#(8534, 1, 0), #(81_359, 1, 1), #(81_344, 1, 2)])
   let assert Ok(seat) = sitting_bot.seat(pool:, near: "Zed Qu")
     as "the bot is seated"
-  assert sitting_bot.seat_probes(pool:, seat:, tables:, item2_ids: probes)
+  let assert Ok(profile) = sitting_bot.bot_profile(pool:, seat:)
+    as "the bot's profile is read"
+  assert sitting_bot.seat_probes(
+      pool:,
+      seat:,
+      tables:,
+      profile:,
+      item2_ids: probes,
+    )
     == Ok(Nil)
     as "the probes are seated"
   assert bot_places(pool) == expected
     as "the bot holds its Novice set worn and the three probes in bag slots 0 to 2"
   let assert Ok(seat) = sitting_bot.seat(pool:, near: "Zed Qu")
     as "the bot is seated again"
-  assert sitting_bot.seat_probes(pool:, seat:, tables:, item2_ids: probes)
+  assert sitting_bot.seat_probes(
+      pool:,
+      seat:,
+      tables:,
+      profile:,
+      item2_ids: probes,
+    )
     == Ok(Nil)
     as "the probes are seated again"
   assert bot_places(pool) == expected

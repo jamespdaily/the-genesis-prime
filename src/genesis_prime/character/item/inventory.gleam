@@ -195,8 +195,9 @@ const db_failure = 5
 /// 30 Item_Unique.
 const item_unique = 30
 
-/// 31 Item_NotValidforSlot.
-const not_valid_for_slot = 31
+/// 31 Item_NotValidforSlot: the code of the client's slot check, 0x1403b11b0, for an item whose
+/// slot flags hold no slot. The equip probe (`bots/sitting_bot/probe_checks`) judges against it.
+pub const not_valid_for_slot = 31
 
 /// 35 Item_BagMustBeEmpty.
 const bag_must_be_empty = 35

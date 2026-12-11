@@ -63,6 +63,16 @@ pub type Check {
 /// check 14 and the equip checks.
 pub const reply_window_ms = 5000
 
+/// When the wait for the answer to a message sent at `sent_ms` ends.
+pub fn window_ends_ms(sent_ms sent_ms: Int) -> Int {
+  sent_ms + reply_window_ms
+}
+
+/// Whether a frame read at `at_ms` is inside the window of a message sent at `sent_ms`.
+pub fn inside_window(sent_ms sent_ms: Int, at_ms at_ms: Int) -> Bool {
+  at_ms >= sent_ms && at_ms < window_ends_ms(sent_ms:)
+}
+
 /// What a check says: a case it judges passed or failed, or it saw no case.
 pub type Verdict {
   Pass

@@ -10,9 +10,11 @@
 //// `cast_checks.reply_window_ms` gives, 5000 ms, a marked guess of this tool.
 
 import bots/sitting_bot/cast_checks.{Fail, NotSeen, Pass}
-import bots/sitting_bot/effects.{EquipMoved, EquipRefused, EquipSwapped}
+import bots/sitting_bot/effects.{
+  EquipFlagged, EquipMoved, EquipRefused, EquipSwapped,
+}
 import bots/sitting_bot/probe_checks.{
-  type Outcome, type Probe, type State, Allowed, NotEquippable, Probe,
+  type Outcome, type Probe, type State, Allowed, Missing, NotEquippable, Probe,
   RequirementRefused,
 }
 import genesis_prime/data/message/item_place.{ItemPlace}
@@ -35,47 +37,51 @@ fn bag(index index: Int) -> item_place.ItemPlace {
   ItemPlace(location: 1, bag_index: index)
 }
 
-fn allowed() -> Probe {
+/// The probe of a kind: its item, its guid and the bag slot it is in, bound for worn slot 0.
+fn probe(
+  kind kind: probe_checks.Kind,
+  item2_id item2_id: Int,
+  item_guid item_guid: Int,
+  bag_index bag_index: Int,
+) -> Probe {
   Probe(
-    kind: Allowed,
-    item2_id: 81_359,
-    item_guid: allowed_guid,
-    from: bag(index: 0),
+    kind:,
+    item2_id:,
+    item_guid:,
+    from: bag(index: bag_index),
     to: worn(index: 0),
   )
 }
 
+fn allowed() -> Probe {
+  probe(kind: Allowed, item2_id: 81_359, item_guid: allowed_guid, bag_index: 0)
+}
+
 fn requirement_refused() -> Probe {
-  Probe(
+  probe(
     kind: RequirementRefused,
     item2_id: 6411,
     item_guid: refused_guid,
-    from: bag(index: 1),
-    to: worn(index: 0),
+    bag_index: 1,
   )
 }
 
 fn not_equippable() -> Probe {
-  Probe(
+  probe(
     kind: NotEquippable,
     item2_id: 7343,
     item_guid: not_equippable_guid,
-    from: bag(index: 2),
-    to: worn(index: 0),
+    bag_index: 2,
   )
 }
 
 /// A rule that holds the three probes and has sent nothing.
 fn fresh() -> State {
-  probe_checks.new(
-    probes: [allowed(), requirement_refused(), not_equippable()],
-    unseen: [],
-  )
-}
-
-/// The state after the rule sends the probe at `at_ms`.
-fn sent(state state: State, probe probe: Probe, at_ms at_ms: Int) -> State {
-  probe_checks.sent(state:, step: probe, at_ms:)
+  probe_checks.new(plan: [
+    Ok(allowed()),
+    Ok(requirement_refused()),
+    Ok(not_equippable()),
+  ])
 }
 
 /// The outcome the rule gives for the kind at `now_ms`.
@@ -93,22 +99,19 @@ fn outcome_of(
 
 /// A rule that sent the probe at 0 ms and read the reply at 100 ms.
 fn answered(probe probe: Probe, reply reply: effects.EquipEffect) -> State {
-  fresh()
-  |> sent(probe:, at_ms: 0)
+  probe_checks.sent(state: fresh(), step: probe, at_ms: 0)
   |> probe_checks.took(effect: reply, at_ms: 100)
+}
+
+/// The outcome for the probe's kind at 200 ms, after the reply to it at 100 ms.
+fn judged(probe probe: Probe, reply reply: effects.EquipEffect) -> Outcome {
+  outcome_of(state: answered(probe:, reply:), kind: probe.kind, now_ms: 200)
 }
 
 pub fn an_allowed_probe_moved_passes_test() -> Nil {
   use <- owned_test.run(5000)
   let outcome =
-    outcome_of(
-      state: answered(
-        probe: allowed(),
-        reply: EquipMoved(item_guid: allowed_guid),
-      ),
-      kind: Allowed,
-      now_ms: 200,
-    )
+    judged(probe: allowed(), reply: EquipMoved(item_guid: allowed_guid))
   assert outcome.verdict == Pass
     as "a 0x0569 for the item the client allows is the server agreeing with it"
   assert string.starts_with(
@@ -124,13 +127,9 @@ pub fn an_allowed_probe_swapped_passes_test() -> Nil {
   // goes to the slot the client's AutoEquip names, which is a taken one when every slot of the
   // item holds a piece, and the client then shows a swap, 0x0568.
   let outcome =
-    outcome_of(
-      state: answered(
-        probe: allowed(),
-        reply: EquipSwapped(first_guid: allowed_guid, second_guid: 7777),
-      ),
-      kind: Allowed,
-      now_ms: 200,
+    judged(
+      probe: allowed(),
+      reply: EquipSwapped(first_guid: allowed_guid, second_guid: 7777),
     )
   assert outcome.verdict == Pass
     as "a swap of the probe with the piece in its slot is an accepted equip"
@@ -138,12 +137,7 @@ pub fn an_allowed_probe_swapped_passes_test() -> Nil {
 
 pub fn an_allowed_probe_refused_fails_test() -> Nil {
   use <- owned_test.run(5000)
-  let outcome =
-    outcome_of(
-      state: answered(probe: allowed(), reply: EquipRefused(code: 42)),
-      kind: Allowed,
-      now_ms: 200,
-    )
+  let outcome = judged(probe: allowed(), reply: EquipRefused(code: 42))
   assert outcome.verdict == Fail
     as "the client allows the item, so a refusal is the server's own error"
   assert string.contains(outcome.reason, "42")
@@ -162,14 +156,7 @@ pub fn a_requirement_refused_probe_refused_passes_test() -> Nil {
   list.each(rows, fn(row) {
     let #(code, why) = row
     let outcome =
-      outcome_of(
-        state: answered(
-          probe: requirement_refused(),
-          reply: EquipRefused(code:),
-        ),
-        kind: RequirementRefused,
-        now_ms: 200,
-      )
+      judged(probe: requirement_refused(), reply: EquipRefused(code:))
     assert outcome.verdict == Pass
       as { "a non-zero refusal for " <> why <> " agrees with the client" }
   })
@@ -178,13 +165,9 @@ pub fn a_requirement_refused_probe_refused_passes_test() -> Nil {
 pub fn a_requirement_refused_probe_equipped_fails_test() -> Nil {
   use <- owned_test.run(5000)
   let moved =
-    outcome_of(
-      state: answered(
-        probe: requirement_refused(),
-        reply: EquipMoved(item_guid: refused_guid),
-      ),
-      kind: RequirementRefused,
-      now_ms: 200,
+    judged(
+      probe: requirement_refused(),
+      reply: EquipMoved(item_guid: refused_guid),
     )
   assert moved.verdict == Fail as "an equip of what the client refuses fails"
   assert string.contains(
@@ -193,13 +176,9 @@ pub fn a_requirement_refused_probe_equipped_fails_test() -> Nil {
   )
     as "the reason says what went wrong"
   let swapped =
-    outcome_of(
-      state: answered(
-        probe: requirement_refused(),
-        reply: EquipSwapped(first_guid: refused_guid, second_guid: 7777),
-      ),
-      kind: RequirementRefused,
-      now_ms: 200,
+    judged(
+      probe: requirement_refused(),
+      reply: EquipSwapped(first_guid: refused_guid, second_guid: 7777),
     )
   assert swapped.verdict == Fail
     as "a swap of the item into a slot is an equip all the same"
@@ -226,12 +205,7 @@ pub fn a_not_equippable_probe_test() -> Nil {
   ]
   list.each(rows, fn(row) {
     let #(reply, verdict, name) = row
-    let outcome =
-      outcome_of(
-        state: answered(probe: not_equippable(), reply:),
-        kind: NotEquippable,
-        now_ms: 200,
-      )
+    let outcome = judged(probe: not_equippable(), reply:)
     assert outcome.verdict == verdict as name
   })
 }
@@ -247,7 +221,7 @@ pub fn a_probe_with_no_reply_test() -> Nil {
     "no move was sent",
   )
     as "the reason says no move was sent"
-  let waiting = sent(state: fresh(), probe: allowed(), at_ms: 1000)
+  let waiting = probe_checks.sent(state: fresh(), step: allowed(), at_ms: 1000)
   let window = cast_checks.reply_window_ms
   assert outcome_of(state: waiting, kind: Allowed, now_ms: 1000 + window - 1).verdict
     == NotSeen
@@ -274,7 +248,7 @@ pub fn probes_go_one_at_a_time_test() -> Nil {
   assert kind_of(probe_checks.next_step(state: fresh(), now_ms: 0))
     == Some(Allowed)
     as "the allowed probe goes first"
-  let one = sent(state: fresh(), probe: allowed(), at_ms: 0)
+  let one = probe_checks.sent(state: fresh(), step: allowed(), at_ms: 0)
   assert probe_checks.next_step(state: one, now_ms: 100) == None
     as "no next step while one awaits its answer"
   assert probe_checks.next_step(
@@ -298,7 +272,12 @@ pub fn probes_go_one_at_a_time_test() -> Nil {
   assert kind_of(probe_checks.next_step(state: answered_one, now_ms: 100))
     == Some(RequirementRefused)
     as "an answer frees the next at once"
-  let two = sent(state: answered_one, probe: requirement_refused(), at_ms: 200)
+  let two =
+    probe_checks.sent(
+      state: answered_one,
+      step: requirement_refused(),
+      at_ms: 200,
+    )
   assert probe_checks.next_step(state: two, now_ms: 300) == None
     as "the second awaits its answer too"
   let answered_two =
@@ -306,20 +285,12 @@ pub fn probes_go_one_at_a_time_test() -> Nil {
   assert kind_of(probe_checks.next_step(state: answered_two, now_ms: 300))
     == Some(NotEquippable)
     as "the not-equippable one goes last"
-  let three = sent(state: answered_two, probe: not_equippable(), at_ms: 400)
+  let three =
+    probe_checks.sent(state: answered_two, step: not_equippable(), at_ms: 400)
   let answered_three =
     probe_checks.took(state: three, effect: EquipRefused(code: 31), at_ms: 500)
   assert probe_checks.next_step(state: answered_three, now_ms: 500) == None
     as "no probe is left after the third"
-  // The order is the kinds', not the order the probes were given in.
-  let reversed =
-    probe_checks.new(
-      probes: [not_equippable(), requirement_refused(), allowed()],
-      unseen: [],
-    )
-  assert kind_of(probe_checks.next_step(state: reversed, now_ms: 0))
-    == Some(Allowed)
-    as "the probes go in the order of their kinds, however they were given"
 }
 
 pub fn another_guids_answer_is_not_the_probes_test() -> Nil {
@@ -338,4 +309,47 @@ pub fn another_guids_answer_is_not_the_probes_test() -> Nil {
   assert outcome_of(state: swapped_elsewhere, kind: Allowed, now_ms: window).verdict
     == Fail
     as "a 0x0568 that names neither guid is no answer either"
+}
+
+pub fn a_kind_with_no_probe_keeps_its_reason_test() -> Nil {
+  use <- owned_test.run(5000)
+  let state =
+    probe_checks.new(plan: [
+      Ok(allowed()),
+      Error(Missing(kind: RequirementRefused, reason: "no id of this kind")),
+      Ok(not_equippable()),
+    ])
+  let outcome = outcome_of(state:, kind: RequirementRefused, now_ms: 100_000)
+  assert outcome.verdict == NotSeen
+    as "a kind the plan holds no probe of is not seen, however late"
+  assert outcome.reason == "no id of this kind"
+    as "its reason is the one the plan gave"
+  let one = probe_checks.sent(state:, step: allowed(), at_ms: 0)
+  let answered_one =
+    probe_checks.took(
+      state: one,
+      effect: EquipMoved(item_guid: allowed_guid),
+      at_ms: 100,
+    )
+  assert option.map(
+      probe_checks.next_step(state: answered_one, now_ms: 100),
+      fn(probe: Probe) { probe.kind },
+    )
+    == Some(NotEquippable)
+    as "the probe after a missing kind goes next"
+}
+
+pub fn flags_messages_while_the_probes_run_are_reported_test() -> Nil {
+  use <- owned_test.run(5000)
+  assert list.length(probe_checks.lines(state: fresh(), now_ms: 0)) == 3
+    as "with no 0x0567 the lines are the three kinds'"
+  let flagged =
+    fresh()
+    |> probe_checks.took(effect: EquipFlagged(item_guid: 1), at_ms: 10)
+    |> probe_checks.took(effect: EquipFlagged(item_guid: 2), at_ms: 20)
+  let lines = probe_checks.lines(state: flagged, now_ms: 0)
+  assert list.length(lines) == 4
+    as "each message of 0x0567 is counted, in one more line"
+  assert list.any(lines, string.contains(_, "2 messages 0x0567 came"))
+    as "the line gives the count of messages"
 }

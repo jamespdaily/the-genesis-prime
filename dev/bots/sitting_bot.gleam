@@ -267,7 +267,6 @@ import genesis_prime/data/gap
 import genesis_prime/data/message/chat_channel_result
 import genesis_prime/data/message/chat_line_accepted
 import genesis_prime/data/message/chat_result
-import genesis_prime/data/message/item_flags_changed
 import genesis_prime/data/message/item_move
 import genesis_prime/data/message/item_place.{type ItemPlace}
 import genesis_prime/data/message/profession_entry.{type ProfessionEntry}
@@ -279,13 +278,14 @@ import genesis_prime/data/message/tradeskill_update
 import genesis_prime/data/message/unit_destroyed
 import genesis_prime/data/message/unit_movement
 import genesis_prime/data/message/whisper_failed
+import genesis_prime/data/table/id.{ClassId, Item2Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/runtime
-import genesis_prime/platform/store/sql as store_sql
 import genesis_prime/platform/store/store
 import genesis_prime/shared/chat/chat_channel.{type ChannelType}
 import genesis_prime/shared/item/item_property
+import genesis_prime/shared/player/character_creation
 import genesis_prime/shared/unit/unit_fields
 import gleam/bool
 import gleam/dict.{type Dict}
@@ -401,9 +401,8 @@ pub type Usage {
   DropAndEquip
   EquipAnswersTwice
   EquipAnswersIsForTheFullRun
-  EquipAnswersAndEquip
-  EquipAnswersAndDrop
-  EquipAnswersAndTrainer
+  /// Two flags the run does not take together, each named with its dashes.
+  FlagsExclude(first: String, second: String)
   NotPorts(text: String)
   PortsTwice
   UnknownArgument(text: String)
@@ -668,21 +667,19 @@ fn finished(raw raw: Raw) -> Result(Options, Usage) {
     Error(DropIsForTheFullRun),
   )
   use <- bool.guard(option.is_some(raw.drop) && raw.equip, Error(DropAndEquip))
+  let answers = option.is_some(raw.equip_answers)
+  use <- bool.guard(answers && partial, Error(EquipAnswersIsForTheFullRun))
   use <- bool.guard(
-    option.is_some(raw.equip_answers) && partial,
-    Error(EquipAnswersIsForTheFullRun),
+    answers && raw.equip,
+    Error(FlagsExclude(first: "--equip-answers", second: "--equip")),
   )
   use <- bool.guard(
-    option.is_some(raw.equip_answers) && raw.equip,
-    Error(EquipAnswersAndEquip),
+    answers && option.is_some(raw.drop),
+    Error(FlagsExclude(first: "--equip-answers", second: "--drop")),
   )
   use <- bool.guard(
-    option.is_some(raw.equip_answers) && option.is_some(raw.drop),
-    Error(EquipAnswersAndDrop),
-  )
-  use <- bool.guard(
-    option.is_some(raw.equip_answers) && raw.trainer,
-    Error(EquipAnswersAndTrainer),
+    answers && raw.trainer,
+    Error(FlagsExclude(first: "--equip-answers", second: "--trainer")),
   )
   use press <- result.map(case raw.ability, raw.at {
     None, None -> Ok(None)
@@ -783,14 +780,8 @@ fn describe_usage(usage: Usage) -> String {
     EquipAnswersIsForTheFullRun ->
       "--equip-answers is for the full run: it takes none of --prepare, --prepared, --press and --at\n"
       <> how
-    EquipAnswersAndEquip ->
-      "--equip-answers and --equip are two checks of one bag, not one run\n"
-      <> how
-    EquipAnswersAndDrop ->
-      "--equip-answers and --drop are two checks of one bag, not one run\n"
-      <> how
-    EquipAnswersAndTrainer ->
-      "--equip-answers and --trainer are two runs, not one\n" <> how
+    FlagsExclude(first:, second:) ->
+      first <> " and " <> second <> " are two runs, not one\n" <> how
     NotPorts(text:) ->
       "--ports takes three port numbers from 1 to 65535, such as 16600,33115,34000, not \""
       <> text
@@ -951,20 +942,27 @@ pub fn change_faction_and_level(
   }
 }
 
+/// The one row a query returned, else the failure the database gave or the failure of a
+/// character that is not the bot's.
+fn single_row(
+  returned: Result(pog.Returned(row), pog.QueryError),
+) -> Result(row, dev_database.Failure) {
+  use returned <- result.try(
+    result.map_error(returned, dev_database.failure_of(error: _)),
+  )
+  case returned.rows {
+    [row] -> Ok(row)
+    [] | [_, _, ..] ->
+      Error(dev_database.NotChanged("the bot's character has no row"))
+  }
+}
+
 /// `Ok` when the update wrote the one row it names, and else the failure the database
 /// gave or the failure of a character that is not the bot's.
 fn one_row(
   written: Result(pog.Returned(row), pog.QueryError),
 ) -> Result(Nil, dev_database.Failure) {
-  case result.map_error(written, dev_database.failure_of(error: _)) {
-    Ok(returned) ->
-      case returned.rows {
-        [_] -> Ok(Nil)
-        [] | [_, _, ..] ->
-          Error(dev_database.NotChanged("the bot's character has no row"))
-      }
-    Error(failure) -> Error(failure)
-  }
+  single_row(written) |> result.replace(Nil)
 }
 
 fn database(error: pog.QueryError) -> SeatFailure {
@@ -1053,79 +1051,74 @@ pub fn bot_profile(
   pool pool: pog.Connection,
   seat seat: Seat,
 ) -> Result(probe_picks.Profile, dev_database.Failure) {
-  use returned <- result.try(
-    sql.bot_profile(pool, seat.character_id, seat.account.login_name)
-    |> result.map_error(dev_database.failure_of(error: _)),
+  use row <- result.map(
+    single_row(sql.bot_profile(pool, seat.character_id, seat.account.login_name)),
   )
-  case returned.rows {
-    [row] ->
-      Ok(probe_picks.Profile(
-        race_id: row.race_id,
-        class_id: row.class_id,
-        faction_id: row.faction_id,
-        level: row.level,
-      ))
-    [] | [_, _, ..] ->
-      Error(dev_database.NotChanged("the bot's character has no row"))
-  }
+  probe_picks.Profile(
+    race_id: row.race_id,
+    class_id: row.class_id,
+    faction_id: row.faction_id,
+    level: row.level,
+  )
 }
 
-/// Gives the bot's character its Novice set worn and the items with these Item2 ids in its bag,
-/// at slots 0 up, in one transaction: every item it held, worn or in the bag, is taken first,
-/// so a run after another finds the same bag. Only a character of the bot's account is changed.
+/// Gives the bot's character the Novice set of its class and faction worn and the items with
+/// these Item2 ids in its bag, at slots 0 up, in one transaction: every item it held, worn or in
+/// the bag, is taken first, so a run after another finds the same bag. The profile is the bot's
+/// own, read by `bot_profile`; only the items of a character of the bot's account are taken.
 pub fn seat_probes(
   pool pool: pog.Connection,
   seat seat: Seat,
   tables tables: table_store.Tables,
+  profile profile: probe_picks.Profile,
   item2_ids item2_ids: List(Int),
 ) -> Result(Nil, dev_database.Failure) {
-  use charges <- result.try(
-    list.try_map(item2_ids, fn(item2_id) {
+  use probes <- result.try(
+    list.index_map(item2_ids, fn(item2_id, bag_index) {
       item_property.max_charges(tables:, item2_id:)
+      |> result.map(fn(charges) {
+        store.NewItem(
+          item2_id: Item2Id(item2_id),
+          location: equip_checks.bag_location,
+          bag_index:,
+          stack_count: 1,
+          charges:,
+        )
+      })
       |> result.map_error(fn(error) {
         dev_database.NotChanged(item_property.describe(error:))
       })
-    }),
+    })
+    |> result.all,
   )
-  let login_name = seat.account.login_name
+  let items =
+    list.append(
+      character_creation.novice_items(
+        tables:,
+        class_id: ClassId(profile.class_id),
+        faction_id: profile.faction_id,
+      ),
+      probes,
+    )
   let query_failed = dev_database.failure_of(error: _)
   dev_database.transaction(
     db: pool,
     deadline_ms: dev_database.default_timeout_ms,
     work: fn(connection) {
-      use Nil <- result.try(
-        one_row(sql.bot_profile(connection, seat.character_id, login_name)),
-      )
       use _ <- result.try(
-        sql.delete_bot_items(connection, seat.character_id, login_name)
-        |> result.map_error(query_failed),
-      )
-      use _ <- result.try(
-        sql.insert_bot_items(
+        sql.delete_bot_items(
           connection,
-          login_name,
-          seat.account.character_name,
+          seat.character_id,
+          seat.account.login_name,
         )
         |> result.map_error(query_failed),
       )
-      store_sql.create_character_items(
-        connection,
-        seat.character_id,
-        item2_ids,
-        list.map(item2_ids, fn(_) { probe_bag_location }),
-        list.index_map(item2_ids, fn(_, index) { index }),
-        list.map(item2_ids, fn(_) { 1 }),
-        charges,
-      )
+      ability.create_items(connection:, character_id: seat.character_id, items:)
       |> result.map_error(query_failed)
-      |> result.replace(Nil)
     },
   )
   |> result.map_error(dev_database.error_of(_, wrap: fn(failure) { failure }))
 }
-
-/// The location of the bag in `character_item`.
-const probe_bag_location = 1
 
 // ---- what the bot sends, and when ----
 
@@ -1145,13 +1138,12 @@ pub type Schedule {
   )
 }
 
-/// The equip probes, asked for with `--equip-answers`: the items the picker chose from the saved
-/// sweep, the reason for each kind it chose none of, and how often the bot looks for its next
+/// The equip probes, asked for with `--equip-answers`: for each kind the item the picker chose
+/// from the saved sweep or the reason it chose none, and how often the bot looks for its next
 /// move, in milliseconds.
 pub type ProbeDuty {
   ProbeDuty(
-    picks: List(probe_picks.Pick),
-    unseen: List(#(probe_checks.Kind, String)),
+    picks: List(Result(probe_picks.Pick, probe_checks.Missing)),
     every_ms: Int,
   )
 }
@@ -1518,14 +1510,20 @@ pub type Event {
   LearnSent(tradeskill_id: Int)
   /// The first 0x0860 for the tradeskill the bot's learn named.
   LearnAnswered(tradeskill_id: Int)
-  /// A move of a worn piece the bot sent (0x0182): the piece's name and the places it leaves
-  /// and goes to, as location and bag index.
-  EquipMoveSent(piece: String, item_guid: Int, from: ItemPlace, to: ItemPlace)
+  /// A move of a worn piece or a probe item the bot sent (0x0182): what it moves and the places
+  /// it leaves and goes to, as location and bag index.
+  EquipMoveSent(of: MoveOf, item_guid: Int, from: ItemPlace, to: ItemPlace)
   /// The server ended the connection.
   ServerEnded(reason: String)
   /// A line the bot ends with for one check of the combat sitting: PASS, FAIL or
   /// NOT SEEN (`bots/sitting_bot/fight_checks`, `bots/sitting_bot/cast_checks`).
   Checked(line: String)
+}
+
+/// What a move of the bot's (0x0182) moves: a piece of its worn set, or the item of a probe.
+pub type MoveOf {
+  OfPiece(name: String)
+  OfProbe(kind: probe_checks.Kind, item2_id: Int)
 }
 
 /// What an event says about one unit, for the readers that follow a unit's
@@ -1714,9 +1712,12 @@ fn describe(event: Event) -> String {
       "sent learn 0x0857: tradeskill " <> int.to_string(tradeskill_id)
     LearnAnswered(tradeskill_id:) ->
       "answer 0x0860: tradeskill " <> int.to_string(tradeskill_id)
-    EquipMoveSent(piece:, item_guid:, from:, to:) ->
+    EquipMoveSent(of:, item_guid:, from:, to:) ->
       "sent equip move 0x0182: "
-      <> piece
+      <> case of {
+        OfPiece(name:) -> name
+        OfProbe(item2_id:, ..) -> "probe " <> int.to_string(item2_id)
+      }
       <> " item "
       <> int.to_string(item_guid)
       <> " from "
@@ -1869,7 +1870,7 @@ pub opaque type Sitting {
     trainers: Option(trainer_checks.State),
     equips: Option(equip_checks.State),
     drops: Option(Drops),
-    probes: Option(Probes),
+    probes: Option(probe_checks.State),
     started_ms: Int,
     ends_ms: Int,
     report: fn(Event) -> Nil,
@@ -2018,30 +2019,15 @@ pub fn sitting_in(
       )
     }),
     probes: option.map(schedule.probe, fn(duty) {
-      let #(probes, unseen) =
-        probe_picks.probes_in(
-          picks: duty.picks,
-          items: game_client.items_in(frames: burst),
-        )
-      Probes(
-        state: probe_checks.new(
-          probes:,
-          unseen: list.append(duty.unseen, unseen),
-        ),
-        own_unit_id: player.unit_id,
-        flag_messages: 0,
-      )
+      probe_checks.new(plan: probe_picks.probes_in(
+        picks: duty.picks,
+        items: game_client.items_in(frames: burst),
+      ))
     }),
     started_ms:,
     ends_ms: started_ms + for_ms,
     report:,
   )
-}
-
-/// The equip probes at a sitting: what their rule has read and sent, the bot's own unit, and how
-/// many 0x0567 messages of a held item's flags came while the probes ran.
-type Probes {
-  Probes(state: probe_checks.State, own_unit_id: Int, flag_messages: Int)
 }
 
 /// The drop check at a sitting: its duty, what its rule has read, the press the bot kills with
@@ -2144,17 +2130,15 @@ fn equip_stepped(
     None -> sitting
     Some(step) -> {
       let equip_checks.Move(piece:, item_guid:, from:, to:) = step
-      game_client.send_world(
-        game: sitting.game,
-        message_id: item_move.message_id,
-        body: item_bot.move_body(from:, to:),
-      )
-      note_and_report(
+      send_move(
         sitting: Sitting(
           ..sitting,
           equips: Some(equip_checks.sent(state:, step:, at_ms:)),
         ),
-        event: EquipMoveSent(piece: piece.name, item_guid:, from:, to:),
+        of: OfPiece(name: piece.name),
+        item_guid:,
+        from:,
+        to:,
       )
     }
   }
@@ -2164,37 +2148,40 @@ fn equip_stepped(
 pub fn probe_step(sitting sitting: Sitting) -> Sitting {
   case sitting.probes {
     None -> sitting
-    Some(probes) -> {
+    Some(state) -> {
       let at_ms = since_start_ms(sitting:)
-      case probe_checks.next_step(state: probes.state, now_ms: at_ms) {
+      case probe_checks.next_step(state:, now_ms: at_ms) {
         None -> sitting
-        Some(step) -> {
-          game_client.send_world(
-            game: sitting.game,
-            message_id: item_move.message_id,
-            body: item_bot.move_body(from: step.from, to: step.to),
-          )
-          note_and_report(
+        Some(step) ->
+          send_move(
             sitting: Sitting(
               ..sitting,
-              probes: Some(
-                Probes(
-                  ..probes,
-                  state: probe_checks.sent(state: probes.state, step:, at_ms:),
-                ),
-              ),
+              probes: Some(probe_checks.sent(state:, step:, at_ms:)),
             ),
-            event: EquipMoveSent(
-              piece: "probe " <> int.to_string(step.item2_id),
-              item_guid: step.item_guid,
-              from: step.from,
-              to: step.to,
-            ),
+            of: OfProbe(kind: step.kind, item2_id: step.item2_id),
+            item_guid: step.item_guid,
+            from: step.from,
+            to: step.to,
           )
-        }
       }
     }
   }
+}
+
+/// Sends the move of one item (0x0182) and reports it.
+fn send_move(
+  sitting sitting: Sitting,
+  of of: MoveOf,
+  item_guid item_guid: Int,
+  from from: ItemPlace,
+  to to: ItemPlace,
+) -> Sitting {
+  game_client.send_world(
+    game: sitting.game,
+    message_id: item_move.message_id,
+    body: item_bot.move_body(from:, to:),
+  )
+  note_and_report(sitting:, event: EquipMoveSent(of:, item_guid:, from:, to:))
 }
 
 /// The trainer duty: sends the click or the learn the rule says is next, if any, and
@@ -2303,18 +2290,7 @@ pub fn checks_report(
     None -> []
   })
   |> list.append(case sitting.probes {
-    Some(Probes(state:, flag_messages:, ..)) ->
-      list.append(
-        list.map(probe_checks.outcomes(state:, now_ms:), probe_checks.line),
-        case flag_messages {
-          0 -> []
-          _ -> [
-            "equip probe: "
-            <> int.to_string(flag_messages)
-            <> " messages 0x0567 came while the probes ran, which no probe item should cause",
-          ]
-        },
-      )
+    Some(state) -> probe_checks.lines(state:, now_ms:)
     None -> []
   })
   |> list.append(case sitting.drops {
@@ -2555,34 +2531,21 @@ fn of_the_target(
   }
 }
 
-/// The probes after a message of the server: the replies the rule reads (`effects.read_equip`)
-/// are taken in the order they come, a 0x0567 is counted, and the next probe goes at once when
-/// the last settled, not at the next tick of the duty.
+/// The probes after a message of the server: the replies the rule reads (`effects.read_probe`)
+/// are taken in the order they come, and the next probe goes at once when one was answered, not
+/// at the next tick of the duty.
 fn probe_told(sitting sitting: Sitting, frame frame: Frame) -> Sitting {
   case sitting.probes {
     None -> sitting
-    Some(probes) -> {
-      let read = effects.read_equip(frame:, own_unit_id: probes.own_unit_id)
-      let flag_messages = case
-        frame.message_id == item_flags_changed.message_id
-      {
-        True -> probes.flag_messages + 1
-        False -> probes.flag_messages
-      }
+    Some(state) -> {
+      let read = effects.read_probe(frame:)
+      use <- bool.guard(list.is_empty(read), sitting)
       let at_ms = since_start_ms(sitting:)
       let state =
-        list.fold(read, probes.state, fn(state, effect) {
+        list.fold(read, state, fn(state, effect) {
           probe_checks.took(state:, effect:, at_ms:)
         })
-      let probed =
-        Sitting(
-          ..sitting,
-          probes: Some(Probes(..probes, state:, flag_messages:)),
-        )
-      case list.is_empty(read) {
-        True -> probed
-        False -> probe_step(sitting: probed)
-      }
+      probe_step(Sitting(..sitting, probes: Some(state)))
     }
   }
 }
@@ -2972,41 +2935,52 @@ fn run() -> Result(String, Failure) {
   )
   use sweep <- result.try(sweep_of(options:))
   use equipment <- result.try(equipment_of(pool:, options:))
-  use #(seat, press, loaded) <- result.try(case options.stage, options.where {
-    SitPrepared, _ ->
-      prepared_seat(pool:, character_name: options.bot_name)
-      |> result.map(fn(seat) { #(seat, press_of(equipment:), None) })
-      |> result.map_error(NotSeated)
-    PrepareAndSit, Beside(name:) | PrepareOnly, Beside(name:) -> {
-      let needs_tables =
-        option.is_some(options.faction)
-        || option.is_some(options.level)
-        || options.trainer
-        || option.is_some(options.drop)
-        || option.is_some(options.equip_answers)
-      use loaded <- result.try(case needs_tables {
-        False -> Ok(None)
-        True -> {
-          use tables <- result.try(
-            ability.load_tables() |> result.map_error(TablesNotLoaded),
+  use #(seat, press, loaded, probing) <- result.try(
+    case options.stage, options.where {
+      SitPrepared, _ ->
+        prepared_seat(pool:, character_name: options.bot_name)
+        |> result.map(fn(seat) { #(seat, press_of(equipment:), None, None) })
+        |> result.map_error(NotSeated)
+      PrepareAndSit, Beside(name:) | PrepareOnly, Beside(name:) -> {
+        let needs_tables =
+          option.is_some(options.faction)
+          || option.is_some(options.level)
+          || options.trainer
+          || option.is_some(options.drop)
+          || option.is_some(options.equip_answers)
+        use #(loaded, probing) <- result.try(case needs_tables {
+          False -> Ok(#(None, None))
+          True -> {
+            use tables <- result.try(
+              ability.load_tables() |> result.map_error(TablesNotLoaded),
+            )
+            use Nil <- result.map(check_changes(tables:, options:))
+            #(Some(tables), probing_of(sweep:, tables:))
+          }
+        })
+        prepare(pool:, near: name, character_name: options.bot_name, equipment:)
+        |> result.map(fn(prepared) {
+          #(prepared.seat, prepared.press, loaded, probing)
+        })
+      }
+      PrepareAndSit, At(place:) | PrepareOnly, At(place:) -> {
+        use tables <- result.try(
+          ability.load_tables() |> result.map_error(TablesNotLoaded),
+        )
+        use Nil <- result.try(check_changes(tables:, options:))
+        seat_at(pool:, place:, tables:, character_name: options.bot_name)
+        |> result.map(fn(seat) {
+          #(
+            seat,
+            press_of(equipment:),
+            Some(tables),
+            probing_of(sweep:, tables:),
           )
-          use Nil <- result.map(check_changes(tables:, options:))
-          Some(tables)
-        }
-      })
-      prepare(pool:, near: name, character_name: options.bot_name, equipment:)
-      |> result.map(fn(prepared) { #(prepared.seat, prepared.press, loaded) })
-    }
-    PrepareAndSit, At(place:) | PrepareOnly, At(place:) -> {
-      use tables <- result.try(
-        ability.load_tables() |> result.map_error(TablesNotLoaded),
-      )
-      use Nil <- result.try(check_changes(tables:, options:))
-      seat_at(pool:, place:, tables:, character_name: options.bot_name)
-      |> result.map(fn(seat) { #(seat, press_of(equipment:), Some(tables)) })
-      |> result.map_error(NotSeated)
-    }
-  })
+        })
+        |> result.map_error(NotSeated)
+      }
+    },
+  )
   use Nil <- result.try(
     change_faction_and_level(
       pool:,
@@ -3025,7 +2999,7 @@ fn run() -> Result(String, Failure) {
     ]),
     fn(given) { print("gave " <> options.bot_name <> " " <> given) },
   )
-  use probe <- result.try(probe_duty(pool:, seat:, loaded:, sweep:))
+  use probe <- result.try(probe_duty(pool:, seat:, probing:))
   let verb = case options.stage {
     SitPrepared -> "sitting the prepared "
     PrepareOnly -> "prepared "
@@ -3087,18 +3061,32 @@ fn sweep_of(
   }
 }
 
+/// What a run with `--equip-answers` holds once the tables are loaded: the saved sweep, the
+/// file it came from and the tables its picks are judged on.
+type Probing {
+  Probing(file: String, sweep: probe_picks.Sweep, tables: table_store.Tables)
+}
+
+fn probing_of(
+  sweep sweep: Option(#(String, probe_picks.Sweep)),
+  tables tables: table_store.Tables,
+) -> Option(Probing) {
+  option.map(sweep, fn(saved) {
+    Probing(file: saved.0, sweep: saved.1, tables:)
+  })
+}
+
 /// The probe duty `--equip-answers` asks for. The bot's profile, read after its faction and
 /// level are written, must be the one the sweep was saved for; then the picked items are put
 /// in its bag, in the order the picks go.
 fn probe_duty(
   pool pool: pog.Connection,
   seat seat: Seat,
-  loaded loaded: Option(table_store.Tables),
-  sweep sweep: Option(#(String, probe_picks.Sweep)),
+  probing probing: Option(Probing),
 ) -> Result(Option(ProbeDuty), Failure) {
-  case sweep, loaded {
-    None, _ -> Ok(None)
-    Some(#(file, sweep)), Some(tables) -> {
+  case probing {
+    None -> Ok(None)
+    Some(Probing(file:, sweep:, tables:)) -> {
       use bot <- result.try(
         bot_profile(pool:, seat:) |> result.map_error(ProbesNotSeated),
       )
@@ -3106,20 +3094,21 @@ fn probe_duty(
         probe_picks.check_profile(sweep:, bot:)
         |> result.map_error(fn(refusal) { SweepRefused(file:, refusal:) }),
       )
-      let probe_picks.Picked(picks:, unseen:) =
-        probe_picks.picks(tables:, sweep:)
+      let picks = probe_picks.picks(tables:, sweep:)
       use Nil <- result.map(
         seat_probes(
           pool:,
           seat:,
           tables:,
-          item2_ids: list.map(picks, fn(pick) { pick.item2_id }),
+          profile: bot,
+          item2_ids: list.filter_map(picks, fn(pick) {
+            result.map(pick, fn(picked) { picked.item2_id })
+          }),
         )
         |> result.map_error(ProbesNotSeated),
       )
-      Some(ProbeDuty(picks:, unseen:, every_ms: step_every_ms))
+      Some(ProbeDuty(picks:, every_ms: step_every_ms))
     }
-    Some(_), None -> panic as "a run with --equip-answers loads the tables"
   }
 }
 

@@ -3,18 +3,17 @@
 //// and the server's answer to each judged against the client's.
 ////
 //// ```
-//// probes ─▶ new ─▶ next_step ─▶ the bot sends 0x0182 ─▶ sent ─▶ took (reply) ─▶ outcomes
+//// plan ─▶ new ─▶ next_step ─▶ the bot sends 0x0182 ─▶ sent ─▶ took (reply) ─▶ outcomes, lines
 //// ```
 
 import bots/sitting_bot/cast_checks.{type Verdict, Fail, NotSeen, Pass}
-import bots/sitting_bot/effects.{
-  type EquipEffect, EquipMoved, EquipRefused, EquipSwapped,
-}
+import bots/sitting_bot/effects.{type EquipEffect, EquipFlagged}
+import bots/sitting_bot/equip_checks.{type Answer, Refused}
+import genesis_prime/character/item/inventory
 import genesis_prime/data/message/item_place.{type ItemPlace}
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
-import gleam/result
 
 /// How the client answers for an item: allowed, equippable with a requirement that fails, or
 /// not equippable.
@@ -35,22 +34,22 @@ pub type Probe {
   )
 }
 
-/// How the server answered a move: 0x0569, 0x0568 or 0x056A with its code.
-type Answer {
-  Moved
-  Swapped
-  Refused(code: Int)
-}
-
 /// A move sent and its answer, if one came in the window.
 type Leg {
   Leg(probe: Probe, sent_ms: Int, answer: Option(Answer))
 }
 
-/// What the rule has read and sent: the probes in the order of their kinds, the reason for each
-/// kind that has none, and the moves sent, the newest first.
+/// A kind the plan holds no probe of, and why.
+pub type Missing {
+  Missing(kind: Kind, reason: String)
+}
+
+/// What the rule has read and sent: the plan, a probe or the reason for none for each kind in
+/// the order the kinds are probed (the allowed one first, so a refusal of the others is read
+/// against a bot that has equipped), the moves sent, the newest first, and how many messages
+/// of a held item's flags came.
 pub opaque type State {
-  State(probes: List(Probe), unseen: List(#(Kind, String)), legs: List(Leg))
+  State(plan: List(Result(Probe, Missing)), legs: List(Leg), flags: Int)
 }
 
 /// What the check says of one kind.
@@ -58,32 +57,14 @@ pub type Outcome {
   Outcome(kind: Kind, verdict: Verdict, reason: String)
 }
 
-/// A rule that has sent nothing, with these probes and the reason for each kind it has none of.
-pub fn new(
-  probes probes: List(Probe),
-  unseen unseen: List(#(Kind, String)),
-) -> State {
-  State(
-    probes: list.sort(probes, fn(a, b) {
-      int.compare(rank(kind: a.kind), rank(kind: b.kind))
-    }),
-    unseen:,
-    legs: [],
-  )
-}
-
-/// The place of a kind in the order the probes go: the allowed one first, so a refusal of the
-/// others is read against a bot that has equipped.
-fn rank(kind kind: Kind) -> Int {
-  case kind {
-    Allowed -> 0
-    RequirementRefused -> 1
-    NotEquippable -> 2
-  }
+/// A rule that has sent nothing, with this plan: the probe or the missing kind of each kind, in
+/// the order the kinds are probed.
+pub fn new(plan plan: List(Result(Probe, Missing))) -> State {
+  State(plan:, legs: [], flags: 0)
 }
 
 /// The name of a kind in a line.
-fn kind_name(kind kind: Kind) -> String {
+pub fn kind_name(kind kind: Kind) -> String {
   case kind {
     Allowed -> "allowed"
     RequirementRefused -> "requirement refused"
@@ -91,17 +72,15 @@ fn kind_name(kind kind: Kind) -> String {
   }
 }
 
-/// The client's code of the slot check for an item that has no slot, 31.
-const not_valid_for_slot = 31
-
 /// Whether the move of the leg has an answer or its window is over.
 fn settled(leg leg: Leg, now_ms now_ms: Int) -> Bool {
   option.is_some(leg.answer)
-  || now_ms >= leg.sent_ms + cast_checks.reply_window_ms
+  || now_ms >= cast_checks.window_ends_ms(sent_ms: leg.sent_ms)
 }
 
 /// The move to send next at `now_ms`, if any: none while the last one awaits its answer or its
-/// window, else the first probe, in the order of the kinds, that was not sent.
+/// window, else the first probe not yet sent. The probes go one at a time in the order of the
+/// plan, so the moves sent are the first of them.
 pub fn next_step(state state: State, now_ms now_ms: Int) -> Option(Probe) {
   let waiting = case state.legs {
     [leg, ..] -> !settled(leg:, now_ms:)
@@ -110,9 +89,9 @@ pub fn next_step(state state: State, now_ms now_ms: Int) -> Option(Probe) {
   case waiting {
     True -> None
     False ->
-      list.find(state.probes, fn(probe) {
-        !list.any(state.legs, fn(leg) { leg.probe.kind == probe.kind })
-      })
+      list.filter_map(state.plan, fn(planned) { planned })
+      |> list.drop(list.length(state.legs))
+      |> list.first
       |> option.from_result
   }
 }
@@ -125,64 +104,57 @@ pub fn sent(state state: State, step step: Probe, at_ms at_ms: Int) -> State {
   ])
 }
 
-/// The state after the bot reads a reply at `at_ms`. The answer of the move last sent is the
-/// 0x0569 or 0x0568 that names its item, or the 0x056A that comes while it waits; a reply after
-/// its window, for another item, or of another kind is not read.
+/// The state after the bot reads a reply at `at_ms`. A flags change of a held item is counted.
+/// The answer of the move last sent is the 0x0569 or 0x0568 that names its item, or the 0x056A
+/// that comes while it waits (`equip_checks.answer_to`); a reply after its window, for another
+/// item, or of another kind is not read.
 pub fn took(
   state state: State,
   effect effect: EquipEffect,
   at_ms at_ms: Int,
 ) -> State {
-  case state.legs {
-    [Leg(answer: None, ..) as leg, ..rest]
-      if at_ms < leg.sent_ms + cast_checks.reply_window_ms
-    ->
-      case answer_of(probe: leg.probe, effect:) {
-        Some(answer) ->
+  case effect, state.legs {
+    EquipFlagged(..), _ -> State(..state, flags: state.flags + 1)
+    _, [Leg(answer: None, ..) as leg, ..rest] ->
+      case
+        cast_checks.inside_window(sent_ms: leg.sent_ms, at_ms:),
+        equip_checks.answer_to(effect:, item_guid: leg.probe.item_guid)
+      {
+        True, Some(answer) ->
           State(..state, legs: [Leg(..leg, answer: Some(answer)), ..rest])
-        None -> state
+        _, _ -> state
       }
-    _ -> state
-  }
-}
-
-/// The answer a reply is for the probe, if it is one.
-fn answer_of(probe probe: Probe, effect effect: EquipEffect) -> Option(Answer) {
-  case effect {
-    EquipMoved(item_guid:) if item_guid == probe.item_guid -> Some(Moved)
-    EquipSwapped(first_guid:, second_guid:)
-      if first_guid == probe.item_guid || second_guid == probe.item_guid
-    -> Some(Swapped)
-    EquipRefused(code:) -> Some(Refused(code:))
-    _ -> None
+    _, _ -> state
   }
 }
 
 /// The outcome of each kind at `now_ms`, in the order the kinds are probed.
 pub fn outcomes(state state: State, now_ms now_ms: Int) -> List(Outcome) {
-  list.map([Allowed, RequirementRefused, NotEquippable], fn(kind) {
-    case list.find(state.legs, fn(leg) { leg.probe.kind == kind }) {
-      Ok(leg) -> judged(leg:, now_ms:)
-      Error(Nil) -> unsent(state:, kind:)
+  list.map(state.plan, fn(planned) {
+    case planned {
+      Ok(probe) ->
+        case list.find(state.legs, fn(leg) { leg.probe.kind == probe.kind }) {
+          Ok(leg) -> judged(leg:, now_ms:)
+          Error(Nil) ->
+            Outcome(
+              kind: probe.kind,
+              verdict: NotSeen,
+              reason: "no move was sent",
+            )
+        }
+      Error(Missing(kind:, reason:)) ->
+        Outcome(kind:, verdict: NotSeen, reason:)
     }
   })
-}
-
-/// The outcome of a kind whose move was not sent: the picker's reason when it had no probe.
-fn unsent(state state: State, kind kind: Kind) -> Outcome {
-  let reason = case list.any(state.probes, fn(probe) { probe.kind == kind }) {
-    True -> "no move was sent"
-    False ->
-      list.key_find(state.unseen, kind)
-      |> result.unwrap("the bot was given no probe of this kind")
-  }
-  Outcome(kind:, verdict: NotSeen, reason:)
 }
 
 /// The outcome of a kind whose move was sent.
 fn judged(leg leg: Leg, now_ms now_ms: Int) -> Outcome {
   let probe = leg.probe
   let item = "item " <> int.to_string(probe.item2_id)
+  let refused = fn(code) {
+    "the server refused " <> item <> " with code " <> int.to_string(code)
+  }
   let #(verdict, reason) = case leg.answer, probe.kind {
     None, _ ->
       case settled(leg:, now_ms:) {
@@ -198,10 +170,6 @@ fn judged(leg leg: Leg, now_ms now_ms: Int) -> Outcome {
           "the reply to the move of " <> item <> " may still come",
         )
       }
-    Some(Moved), Allowed | Some(Swapped), Allowed -> #(
-      Pass,
-      "the server equipped " <> item <> ", which the client allows",
-    )
     Some(Refused(code:)), Allowed -> #(
       Fail,
       "the client allows "
@@ -209,36 +177,27 @@ fn judged(leg leg: Leg, now_ms now_ms: Int) -> Outcome {
         <> " and the server refused it with code "
         <> int.to_string(code),
     )
+    Some(_), Allowed -> #(
+      Pass,
+      "the server equipped " <> item <> ", which the client allows",
+    )
     Some(Refused(code:)), RequirementRefused if code != 0 -> #(
       Pass,
-      "the server refused "
-        <> item
-        <> " with code "
-        <> int.to_string(code)
-        <> ", as the client refuses it",
+      refused(code) <> ", as the client refuses it",
     )
-    Some(Refused(code:)), RequirementRefused -> #(
-      Fail,
-      "the server refused " <> item <> " with code " <> int.to_string(code),
-    )
-    Some(Moved), _ | Some(Swapped), _ -> #(
-      Fail,
-      "the server equipped what the client refuses: " <> item,
-    )
-    Some(Refused(code:)), NotEquippable if code == not_valid_for_slot -> #(
-      Pass,
-      "the server refused "
-        <> item
-        <> " with code 31, the client's own code of the slot check",
-    )
+    Some(Refused(code:)), RequirementRefused -> #(Fail, refused(code))
+    Some(Refused(code:)), NotEquippable
+      if code == inventory.not_valid_for_slot
+    -> #(Pass, refused(code) <> ", the client's own code of the slot check")
     Some(Refused(code:)), NotEquippable -> #(
       Fail,
-      "the server refused "
-        <> item
-        <> " with code "
-        <> int.to_string(code)
+      refused(code)
         <> ", the client's check of the slot gives "
-        <> int.to_string(not_valid_for_slot),
+        <> int.to_string(inventory.not_valid_for_slot),
+    )
+    Some(_), _ -> #(
+      Fail,
+      "the server equipped what the client refuses: " <> item,
     )
   }
   Outcome(kind: probe.kind, verdict:, reason:)
@@ -252,4 +211,18 @@ pub fn line(outcome outcome: Outcome) -> String {
   <> cast_checks.word(verdict: outcome.verdict)
   <> ". "
   <> outcome.reason
+}
+
+/// The lines a person reads: each kind's, then one for the messages of a held item's flags that
+/// came while the probes ran, if any came, which no probe item should cause.
+pub fn lines(state state: State, now_ms now_ms: Int) -> List(String) {
+  list.map(outcomes(state:, now_ms:), line)
+  |> list.append(case state.flags {
+    0 -> []
+    flags -> [
+      "equip probe: "
+      <> int.to_string(flags)
+      <> " messages 0x0567 came while the probes ran, which no probe item should cause",
+    ]
+  })
 }
