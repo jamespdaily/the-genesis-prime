@@ -31,7 +31,6 @@ import genesis_prime/data/message/ability_tier
 import genesis_prime/data/message/action_set
 import genesis_prime/data/message/action_shortcut.{ActionShortcut}
 import genesis_prime/data/table/action_slot_prereq
-import genesis_prime/data/table/character_creation
 import genesis_prime/data/table/eldan_augmentation
 import genesis_prime/data/table/game_formula
 import genesis_prime/data/table/id.{
@@ -1460,12 +1459,8 @@ fn novice_loadouts(
   tables tables: table_store.Tables,
 ) -> List(#(Int, Int, loadout.Loadout)) {
   let pairs =
-    character_creation.all(tables)
-    |> list.filter(fn(row) {
-      row.character_creation_start_enum == novice_start
-      && row.enabled
-      && !row.costume_only
-    })
+    loadout.playable_rows(tables:)
+    |> list.filter(fn(row) { row.character_creation_start_enum == novice_start })
     |> list.map(fn(row) { #(row.class_id, row.faction_id) })
     |> list.unique
   assert pairs != [] as "the client's CharacterCreation holds Novice starts"

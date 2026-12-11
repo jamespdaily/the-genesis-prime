@@ -191,14 +191,14 @@ pub fn offered(
   }
 }
 
-/// Whether the wearer has the item's proficiency: an item that needs none is allowed.
+/// Whether the wearer has the item's proficiency: an item that needs none is allowed, and any
+/// one bit shared with the mask is enough (HasItemProficiency 0x1403ca2b0 returns the AND).
 fn proficient(
   required required: item_property.EquipRequirements,
   wearer wearer: Wearer,
 ) -> Bool {
   required.proficiency_mask == 0
-  || int.bitwise_and(required.proficiency_mask, wearer.item_proficiencies)
-  == required.proficiency_mask
+  || int.bitwise_and(required.proficiency_mask, wearer.item_proficiencies) != 0
 }
 
 /// Whether a mask of races or classes, bit `number - 1` for each, allows the

@@ -76,6 +76,7 @@ HERE = Path(__file__).resolve().parent
 REPOSITORY = HERE.parent.parent
 CHECK = REPOSITORY / "check"
 SCRIPTS = Path(".claude") / "skills" / "decoding-the-client" / "scripts"
+LIVE_SCRIPTS = Path(".claude") / "skills" / "playing-live" / "scripts"
 PYTHON = shutil.which("python3.13")
 
 RUNNABLE = PYTHON is not None and shutil.which("bash") is not None and CHECK.is_file()
@@ -403,6 +404,11 @@ class PlantedCheckCase(unittest.TestCase):
         scripts.mkdir(parents=True)
         for name in ("check_support.py", "query_client.py", "ghidra_env.py", "formulas_by_hand.py"):
             shutil.copyfile(REPOSITORY / SCRIPTS / name, scripts / name)
+        live_scripts = repository / LIVE_SCRIPTS
+        live_scripts.mkdir(parents=True)
+        (live_scripts / "test_planted_live.py").write_text(
+            "import unittest\n\n\nclass Planted(unittest.TestCase):\n    def test_passes(self):\n        pass\n"
+        )
         self.plant_integration_test(fails=False)
         tools = self.root / "tools"
         executable(tools / "gleam", GLEAM_STUB)
@@ -2352,7 +2358,10 @@ def python_commands(commands: list[str]) -> list[str]:
 
 BUILD = "gleam build --warnings-as-errors"
 FORMAT = "gleam format --check src test dev"
-CLIENT_SUITE_PYTHON = ["python3.13 -I -m unittest discover -s .claude/skills/decoding-the-client/scripts -p test_*.py"]
+PLAYING_LIVE_SUITE_PYTHON = "python3.13 -I -m unittest discover -s .claude/skills/playing-live/scripts -p test_*.py"
+CLIENT_SUITE_PYTHON = sorted(
+    ["python3.13 -I -m unittest discover -s .claude/skills/decoding-the-client/scripts -p test_*.py", PLAYING_LIVE_SUITE_PYTHON]
+)
 CLIENT_SUITE_PYTHON_WITH_CLIENT = sorted(
     CLIENT_SUITE_PYTHON + ["python3.13 -I .claude/skills/decoding-the-client/scripts/client_files.py tokens --check"]
 )
@@ -2508,6 +2517,15 @@ class PartRunTest(unittest.TestCase):
         run = part_run_of(("client-suite",), False)
         self.assertEqual(python_commands(run.commands), CLIENT_SUITE_PYTHON)
         self.assertFalse([c for c in run.commands if "--tag client_rows" in c], run.commands)
+
+    def test_check_discovers_the_playing_live_python_tests(self):
+        # The playing-live scripts' tests (report_xml.py, session_character.py) are part of what the
+        # client-suite part runs, with the client and without it.
+        for client in (False, True):
+            with self.subTest(client=client):
+                run = part_run_of(("client-suite",), client)
+                self.assertEqual(run.done.returncode, 0, run.output)
+                self.assertIn(PLAYING_LIVE_SUITE_PYTHON, python_commands(run.commands))
 
     def test_the_squirrel_part_run_makes_the_migrated_database_first_and_drops_it(self):
         run = part_run_of(("squirrel",), False)
