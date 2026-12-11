@@ -1,7 +1,7 @@
 //// The routing table (`genesis_prime/link/routing`). Expected values come
 //// from these places.
 //// - The ids of the client's messages: the movement messages 0x0637, 0x063A,
-////   0x00D5, 0x063B, 0x00F2, 0x00FB and 0x00FC and the camp messages 0x00BF
+////   0x00D5, 0x0248, 0x0249, 0x063B, 0x00F2, 0x00FB and 0x00FC and the camp messages 0x00BF
 ////   and 0x00C0 are the ones the client sends inside 0x038C with the player in
 ////   the world (opcode.0x38c; the movement and camp modules' doc comments), and
 ////   0x058F, 0x07E0, 0x07DD, 0x025C, 0x0352, 0x0786 and 0x038C the ones it
@@ -41,6 +41,8 @@ const movement_rows = [
   #(0x0637, routing.Movement),
   #(0x063A, routing.Movement),
   #(0x00D5, routing.Movement),
+  #(0x0248, routing.Movement),
+  #(0x0249, routing.Movement),
   #(0x063B, routing.Movement),
   #(0x00F2, routing.Movement),
   #(0x00FB, routing.Movement),
@@ -392,9 +394,12 @@ const owners = [
   #(InsideWorldMessage, 0x0637, Unit, []),
   #(InsideWorldMessage, 0x063A, Unit, []),
   #(InsideWorldMessage, 0x00D5, Unit, []),
+  #(InsideWorldMessage, 0x0248, Unit, []),
+  #(InsideWorldMessage, 0x0249, Unit, []),
   #(InsideWorldMessage, 0x063B, Unit, []),
   #(InsideWorldMessage, 0x00F2, Unit, []),
   #(InsideWorldMessage, 0x00FB, Unit, []),
+  #(InsideWorldMessage, 0x0177, Unit, []),
   #(InsideWorldMessage, 0x00FC, Unit, []),
   #(InsideWorldMessage, 0x0635, Unit, []),
   #(InsideWorldMessage, 0x00BF, Unit, []),

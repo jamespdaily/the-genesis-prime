@@ -55,9 +55,10 @@ import genesis_prime/shared/unit/unit_casts
 import genesis_prime/unit/cast/state.{
   type Aimed, type Caster, type CreatureEffect, type Effect, type Listed,
   type Refusal, type State, type Struck, Deflected, Hit, Immune, NoClientCastId,
-  NoInteractionWaits, NoItemSpell, NotSentByClient, Send, StateEnd,
+  NoInteractionWaits, NoItemSpell, NotSentByClient, Send, SendLogged, StateEnd,
   UnknownAnswer, UnknownCancel, UnknownRecallAction, WrongAnswerSpell,
 } as cast_state
+import genesis_prime/unit/combat_log_options
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -125,7 +126,7 @@ pub fn control_ended_frame(
   Frame(message_id: unit_cc_state_ended.message_id, body:)
 }
 
-/// The caster's combat log of the states a go landed: an entry for each (0x247 of
+/// The caster's combat log of the states a go landed (each entry unless the caster's combat log options hide its kind): an entry for each (0x247 of
 /// type 1, removed 0), with the type 19 entry of the interrupt right after it for a state
 /// that broke a cast (`strike_tell.ControlLanded.interrupted`), and a timer for each state's end entry (removed 1) at the time
 /// the creature holds it until (`opcode.0x247.cc_state`). A state's end entry is never
@@ -152,22 +153,26 @@ pub fn states_logged(
       list.flatten([
         effects,
         [
-          Send(frame: control_logged_frame(
+          control_logged(
             caster_unit_id: caster.unit_id,
             unit_id:,
             spell4_id:,
             state:,
             removed: False,
-          )),
+          ),
         ],
         case landed.interrupted {
           Some(strike_tell.Interrupted(spell4_id: interrupted)) -> [
-            Send(frame: interrupt_logged_frame(
-              caster_unit_id: caster.unit_id,
-              unit_id:,
-              interrupting_spell4_id: spell4_id,
-              interrupted_spell4_id: interrupted,
-            )),
+            SendLogged(
+              frame: interrupt_logged_frame(
+                caster_unit_id: caster.unit_id,
+                unit_id:,
+                interrupting_spell4_id: spell4_id,
+                interrupted_spell4_id: interrupted,
+              ),
+              kind: combat_log_options.interrupted,
+              unit_id: caster.unit_id,
+            ),
           ]
           None -> []
         },
@@ -204,6 +209,28 @@ fn interrupt_logged_frame(
       combat_log.encode,
     )
   Frame(message_id: combat_log.message_id, body:)
+}
+
+/// The effect that writes the type 1 entry of `control_logged_frame` to the caster, unless its
+/// combat log options hide the kind.
+pub fn control_logged(
+  caster_unit_id caster_unit_id: Int,
+  unit_id unit_id: Int,
+  spell4_id spell4_id: Spell4Id,
+  state state: CrowdControlState,
+  removed removed: Bool,
+) -> Effect {
+  SendLogged(
+    frame: control_logged_frame(
+      caster_unit_id:,
+      unit_id:,
+      spell4_id:,
+      state:,
+      removed:,
+    ),
+    kind: combat_log_options.cc_state,
+    unit_id: caster_unit_id,
+  )
 }
 
 /// 0x247 of type 1: the state set on the unit by the caster's spell, or ended. The
@@ -261,6 +288,35 @@ pub fn immunity_logged_frame(
       combat_log.encode,
     )
   Frame(message_id: combat_log.message_id, body:)
+}
+
+/// The effect that writes the type 18 entry of `immunity_logged_frame` to the caster, unless its
+/// combat log options hide the kind.
+pub fn immunity_logged(
+  caster_unit_id caster_unit_id: Int,
+  unit_id unit_id: Int,
+  spell4_id spell4_id: Spell4Id,
+) -> Effect {
+  SendLogged(
+    frame: immunity_logged_frame(caster_unit_id:, unit_id:, spell4_id:),
+    kind: combat_log_options.immunity,
+    unit_id: caster_unit_id,
+  )
+}
+
+/// The effect that writes the type 14 entry of `armor_logged_frame` to the caster, unless its
+/// combat log options hide the kind.
+pub fn armor_logged(
+  caster_unit_id caster_unit_id: Int,
+  unit_id unit_id: Int,
+  spell4_id spell4_id: Spell4Id,
+  amount amount: Int,
+) -> Effect {
+  SendLogged(
+    frame: armor_logged_frame(caster_unit_id:, unit_id:, spell4_id:, amount:),
+    kind: combat_log_options.modify_interrupt_armor,
+    unit_id: caster_unit_id,
+  )
 }
 
 /// 0x247 of type 14: the unit lost `amount` of its Interrupt Armor to the caster's

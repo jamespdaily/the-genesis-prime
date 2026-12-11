@@ -303,7 +303,8 @@ fn absorptions_written(
       unit_stat_change.Absorption(UnitStatAbsorption(value:)) -> Ok(value)
       unit_stat_change.Shield(..)
       | unit_stat_change.InterruptArmor(..)
-      | unit_stat_change.Level(..) -> Error(Nil)
+      | unit_stat_change.Level(..)
+      | unit_stat_change.Sheathed(..) -> Error(Nil)
     }
   })
 }
@@ -358,7 +359,8 @@ fn armor_written_by(frame frame: Frame) -> List(ArmorWrite) {
         ]
         unit_stat_change.Shield(..)
         | unit_stat_change.Absorption(..)
-        | unit_stat_change.Level(..) -> []
+        | unit_stat_change.Level(..)
+        | unit_stat_change.Sheathed(..) -> []
       }
     }
     _ -> []

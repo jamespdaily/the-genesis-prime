@@ -55,9 +55,9 @@ import genesis_prime/unit/cast/state.{
   CasterChangeEnds, CasterChangeStarts, CreatureControlsEnd, CreatureDespawns,
   CreatureHoldsUnitStates, FindProxyTickUnits, ForcedMoveStarts, Gain, Log,
   NotBuilt, OtherPlayerCastWent, OtherPlayerChangeEnds, OtherPlayerChangeStarts,
-  Paid, Pay, QuestAdvanced, Recalled, Refuse, Send, ShortcutCast, StartTimer,
-  StealthChanged, Strike, TargetChangeEnds, TargetChangeStarts, TickStrike,
-  Unheld, Unpaid, UnreadSpend,
+  Paid, Pay, QuestAdvanced, Recalled, Refuse, Send, SendLogged, ShortcutCast,
+  StartTimer, StealthChanged, Strike, TargetChangeEnds, TargetChangeStarts,
+  TickStrike, Unheld, Unpaid, UnreadSpend,
 }
 import gleam/bool
 import gleam/dict
@@ -373,6 +373,7 @@ pub fn after_payments(
         Pay(payments:) -> class_resource.paid(resources:, payments:)
         Gain(gains:, ..) -> class_resource.gain(resources:, gains:).0
         Send(..)
+        | SendLogged(..)
         | Broadcast(..)
         | StartTimer(..)
         | CancelTimer(..)

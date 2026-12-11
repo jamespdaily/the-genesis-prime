@@ -926,8 +926,8 @@ const combat_and_stat_rows = [
       1, 2, 3, 4, 5, 6, 7, 8, 9, 12, 13, 14, 16, 18, 19, 23, 24, 25, 27, 28, 29,
       30, 31,
     ],
-    open: [0, 11, 15, 17, 26],
-    reason: "union-kinds.md: the client reads stats 0 to 31; 23 of the 28 lacking stats are NEVER by 0x938, five wait for their systems or for a question (stat 15, sheathed: what the server sends on the toggle key)",
+    open: [0, 11, 17, 26],
+    reason: "union-kinds.md: the client reads stats 0 to 31; 23 of the 27 lacking stats are NEVER by 0x938, four wait for their systems or for a question",
   ),
   TagRow(
     union: "unit_stat_value",

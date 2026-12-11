@@ -13,6 +13,7 @@ import genesis_prime/data/message/unit_stat_interrupt_armor.{
   type UnitStatInterruptArmor,
 }
 import genesis_prime/data/message/unit_stat_level.{type UnitStatLevel}
+import genesis_prime/data/message/unit_stat_sheathed.{type UnitStatSheathed}
 import genesis_prime/data/message/unit_stat_shield.{type UnitStatShield}
 import gleam/pair
 import gleam/result
@@ -54,18 +55,18 @@ import gleam/result
 /// the fact file's `opcode.0x938.all_stats`); 11 (effective_level: what builds
 /// it: mentoring, which is not built; the name MentorLevel is a lead from the
 /// earlier server, not the client's) (layout so far in the fact file's
-/// `opcode.0x938.all_stats`); 15 (sheathed: what the server sends on the toggle
-/// key (0x177): that it echoes the key to other players as stat 15 is a guess;
-/// the client reads it with ApplyUnitStat case 15 (0x140470650)) (layout so far
-/// in the fact file's `unit.weapon_sheathed`); 17 (cluster: what builds it:
-/// unit clusters, which are not built) (layout so far in the fact file's
-/// `opcode.0x938.all_stats`); 26 (integer stored at unit 0x50: what builds it:
-/// nothing is known, the client does not read its meaning) (layout so far in
-/// the fact file's `opcode.0x938.all_stats`).
+/// `opcode.0x938.all_stats`); 17 (cluster: what builds it: unit clusters, which
+/// are not built) (layout so far in the fact file's `opcode.0x938.all_stats`);
+/// 26 (integer stored at unit 0x50: what builds it: nothing is known, the
+/// client does not read its meaning) (layout so far in the fact file's
+/// `opcode.0x938.all_stats`).
 pub type UnitStatChange {
   /// Kind 10, read by `unit_stat_level`. The fact file's `opcode.0x938` names
   /// the kind.
   Level(UnitStatLevel)
+  /// Kind 15, read by `unit_stat_sheathed`. The fact file's
+  /// `unit.weapon_sheathed` names the kind.
+  Sheathed(UnitStatSheathed)
   /// Kind 20, read by `unit_stat_shield`. The fact file's
   /// `opcode.0x938.resource_stats` names the kind.
   Shield(UnitStatShield)
@@ -81,6 +82,7 @@ pub type UnitStatChange {
 pub fn write(writer writer: Writer, record record: UnitStatChange) -> Writer {
   case record {
     Level(variant) -> unit_stat_level.write(writer, variant)
+    Sheathed(variant) -> unit_stat_sheathed.write(writer, variant)
     Shield(variant) -> unit_stat_shield.write(writer, variant)
     InterruptArmor(variant) -> unit_stat_interrupt_armor.write(writer, variant)
     Absorption(variant) -> unit_stat_absorption.write(writer, variant)
@@ -92,6 +94,10 @@ pub fn read(reader: Reader) -> Result(#(UnitStatChange, Reader), DecodeError) {
   use kind <- result.try(bit_stream.peek_unsigned(reader, 5))
   case kind {
     10 -> reader |> unit_stat_level.read |> result.map(pair.map_first(_, Level))
+    15 ->
+      reader
+      |> unit_stat_sheathed.read
+      |> result.map(pair.map_first(_, Sheathed))
     20 ->
       reader
       |> unit_stat_shield.read

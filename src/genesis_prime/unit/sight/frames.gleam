@@ -59,6 +59,7 @@ import genesis_prime/data/message/unit_stat_interrupt_armor.{
   UnitStatInterruptArmor,
 }
 import genesis_prime/data/message/unit_stat_level.{UnitStatLevel}
+import genesis_prime/data/message/unit_stat_sheathed.{UnitStatSheathed}
 import genesis_prime/data/message/unit_stat_shield.{UnitStatShield}
 import genesis_prime/data/message/unit_stealth.{UnitStealth}
 import genesis_prime/data/world/start_place.{type Place}
@@ -257,6 +258,15 @@ pub fn level_frame(unit_id unit_id: Int, level level: Int) -> Frame {
   )
 }
 
+/// 0x938 of stat 15: the unit's weapon is sheathed (1) or drawn (0), which the client applies
+/// with `SetUnitSheathed` (`unit.weapon_sheathed`, `0x140470650`).
+pub fn sheathed_frame(unit_id unit_id: Int, sheathed sheathed: Bool) -> Frame {
+  stat_frame(
+    unit_id:,
+    change: unit_stat_change.Sheathed(UnitStatSheathed(value: bit(sheathed))),
+  )
+}
+
 /// 0x938 of stat 21: the unit's current Interrupt Armor, which the client clamps to 0 and
 /// the unit's maximum (`opcode.0x938.interrupt_armor`).
 pub fn interrupt_armor_frame(unit_id unit_id: Int, armor armor: Int) -> Frame {
@@ -438,17 +448,10 @@ fn creature_moved_frame(
   moved_frame(
     unit_id:,
     server_time_ms:,
-    reset: bool_bit(replaces_route),
+    reset: bit(replaces_route),
     kept: 1,
     commands:,
   )
-}
-
-fn bool_bit(set: Bool) -> Int {
-  case set {
-    True -> 1
-    False -> 0
-  }
 }
 
 fn moved_frame(

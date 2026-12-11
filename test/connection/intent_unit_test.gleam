@@ -30,6 +30,8 @@ import genesis_prime/data/message/client_control_echoed.{ClientControlEchoed}
 import genesis_prime/data/message/client_side_interaction_result.{
   ClientSideInteractionResult,
 }
+import genesis_prime/data/message/combat_log_flag.{CombatLogFlag}
+import genesis_prime/data/message/combat_log_kinds.{CombatLogKinds}
 import genesis_prime/data/message/dash.{Dash}
 import genesis_prime/data/message/dash_press.{DashPress}
 import genesis_prime/data/message/fell_below_floor.{FellBelowFloor}
@@ -45,6 +47,7 @@ import genesis_prime/data/message/replay_level_up.{ReplayLevelUp}
 import genesis_prime/data/message/sprint.{Sprint}
 import genesis_prime/data/message/stuck_recall.{StuckRecall}
 import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
+import genesis_prime/data/message/toggle_weapons.{ToggleWeapons}
 import genesis_prime/data/message/world_entry_options.{WorldEntryOptions}
 import genesis_prime/data/message/world_zone_changed.{WorldZoneChanged}
 import genesis_prime/link/routing.{InsideWorldMessage}
@@ -101,6 +104,8 @@ fn rows() -> List(Row) {
       combat_log_hides_other_players: 0,
       combat_log_hidden_kinds: 0,
     )
+  let flag = CombatLogFlag(hides_other_players: 1)
+  let kinds = CombatLogKinds(hidden_kinds: 0x2001)
   let speed = MoveSpeedSetting(move_speed: 1)
   let terrain = TerrainLoaded(world_zone_id: 5)
   let impact = ImpactSeverity(impact_severity: 2)
@@ -173,6 +178,18 @@ fn rows() -> List(Row) {
       encoded: world_entry_options.encode(options),
       expected: unit.Moving(unit.WorldEntryOptionsSent(options)),
       why: "0x00D5 is the client's world-entry options",
+    ),
+    row(
+      message_id: 0x0248,
+      encoded: combat_log_flag.encode(flag),
+      expected: unit.Moving(unit.CombatLogFlagSent(flag)),
+      why: "0x0248 is the client's combat log flag",
+    ),
+    row(
+      message_id: 0x0249,
+      encoded: combat_log_kinds.encode(kinds),
+      expected: unit.Moving(unit.CombatLogKindsSent(kinds)),
+      why: "0x0249 is the client's combat log kind word",
     ),
     row(
       message_id: 0x063B,
@@ -306,6 +323,18 @@ fn rows() -> List(Row) {
       expected: unit.Sprinting(sprint: Sprint(start: 1)),
       why: "0x017E is the sprint key",
     ),
+    row(
+      message_id: 0x0177,
+      encoded: toggle_weapons.encode(ToggleWeapons(sheathe: 1)),
+      expected: unit.ToggledWeapons(toggle: ToggleWeapons(sheathe: 1)),
+      why: "0x0177 is the weapons toggle, bit 1 sheathes",
+    ),
+    row(
+      message_id: 0x0177,
+      encoded: toggle_weapons.encode(ToggleWeapons(sheathe: 0)),
+      expected: unit.ToggledWeapons(toggle: ToggleWeapons(sheathe: 0)),
+      why: "0x0177 is the weapons toggle, bit 0 draws",
+    ),
   ]
 }
 
@@ -342,6 +371,8 @@ pub fn every_row_of_the_routing_table_the_unit_owns_decodes_to_its_intent_or_is_
     })
     |> list.sort(int.compare)
   assert owned
-    == list.map(rows(), fn(row) { row.message_id }) |> list.sort(int.compare)
-    as "the unit's rows of the routing table are the rows of this test"
+    == list.map(rows(), fn(row) { row.message_id })
+    |> list.unique
+    |> list.sort(int.compare)
+    as "the unit's rows of the routing table are the rows of this test (a message with two bodies has two rows here and one in the table)"
 }
