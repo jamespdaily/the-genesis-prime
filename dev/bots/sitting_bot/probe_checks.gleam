@@ -5,6 +5,18 @@
 //// ```
 //// plan ─▶ new ─▶ next_step ─▶ the bot sends 0x0182 ─▶ sent ─▶ took (reply) ─▶ outcomes, lines
 //// ```
+////
+//// - An allowed item passes on a 0x0569 or a 0x0568 that names it, and fails on a 0x056A
+////   (`CanEquip` 0x140417fc0; the swap of a taken slot is 0x0568, `opcode.0x568`).
+//// - An item equippable with a requirement that fails passes on a 0x056A with a code that is not
+////   0, and fails on an equip (the codes of the client's requirement check 0x1403b4710 are 39,
+////   40, 41, 42, 132 and 144). Code 2, PlayerBusy, is not a refusal of the requirement
+////   (`opcode.0x182`): it leaves the kind not seen.
+//// - An item that is not equippable passes only on code 31, Item_NotValidforSlot (the slot
+////   check 0x1403b11b0 at location 0, whose slot flags are 0 for such an item, 0x140417f60).
+//// - A 0x056A names no item, so it is the answer of the move last sent and not yet answered
+////   (`equip_checks.answer_to`); the wait is `cast_checks.reply_window_ms`.
+//// - A 0x0567 for a probe item is counted, and no probe item should cause one.
 
 import bots/sitting_bot/cast_checks.{type Verdict, Fail, NotSeen, Pass}
 import bots/sitting_bot/effects.{type EquipEffect, EquipFlagged}
@@ -47,7 +59,7 @@ pub type Missing {
 /// What the rule has read and sent: the plan, a probe or the reason for none for each kind in
 /// the order the kinds are probed (the allowed one first, so a refusal of the others is read
 /// against a bot that has equipped), the moves sent, the newest first, and how many messages
-/// of a held item's flags came.
+/// of a probe item's flags came.
 pub opaque type State {
   State(plan: List(Result(Probe, Missing)), legs: List(Leg), flags: Int)
 }
@@ -89,11 +101,16 @@ pub fn next_step(state state: State, now_ms now_ms: Int) -> Option(Probe) {
   case waiting {
     True -> None
     False ->
-      list.filter_map(state.plan, fn(planned) { planned })
+      probes(state:)
       |> list.drop(list.length(state.legs))
       |> list.first
       |> option.from_result
   }
+}
+
+/// The probes of the plan, in the order the kinds are probed.
+fn probes(state state: State) -> List(Probe) {
+  list.filter_map(state.plan, fn(planned) { planned })
 }
 
 /// The state after a probe is sent at `at_ms`.
@@ -104,7 +121,7 @@ pub fn sent(state state: State, step step: Probe, at_ms at_ms: Int) -> State {
   ])
 }
 
-/// The state after the bot reads a reply at `at_ms`. A flags change of a held item is counted.
+/// The state after the bot reads a reply at `at_ms`. A flags change of a probe item is counted.
 /// The answer of the move last sent is the 0x0569 or 0x0568 that names its item, or the 0x056A
 /// that comes while it waits (`equip_checks.answer_to`); a reply after its window, for another
 /// item, or of another kind is not read.
@@ -114,7 +131,13 @@ pub fn took(
   at_ms at_ms: Int,
 ) -> State {
   case effect, state.legs {
-    EquipFlagged(..), _ -> State(..state, flags: state.flags + 1)
+    EquipFlagged(item_guid:), _ ->
+      case
+        list.any(probes(state:), fn(probe) { probe.item_guid == item_guid })
+      {
+        True -> State(..state, flags: state.flags + 1)
+        False -> state
+      }
     _, [Leg(answer: None, ..) as leg, ..rest] ->
       case
         cast_checks.inside_window(sent_ms: leg.sent_ms, at_ms:),
@@ -181,6 +204,12 @@ fn judged(leg leg: Leg, now_ms now_ms: Int) -> Outcome {
       Pass,
       "the server equipped " <> item <> ", which the client allows",
     )
+    Some(Refused(code:)), RequirementRefused if code == inventory.player_busy -> #(
+      NotSeen,
+      "the server answered PlayerBusy for "
+        <> item
+        <> ", which the client gives for a move sent while another waits, not for a requirement",
+    )
     Some(Refused(code:)), RequirementRefused if code != 0 -> #(
       Pass,
       refused(code) <> ", as the client refuses it",
@@ -213,8 +242,8 @@ pub fn line(outcome outcome: Outcome) -> String {
   <> outcome.reason
 }
 
-/// The lines a person reads: each kind's, then one for the messages of a held item's flags that
-/// came while the probes ran, if any came, which no probe item should cause.
+/// The lines a person reads: each kind's, then one for the messages of a probe item's flags that
+/// came during the sitting, if any came, which no probe item should cause.
 pub fn lines(state state: State, now_ms now_ms: Int) -> List(String) {
   list.map(outcomes(state:, now_ms:), line)
   |> list.append(case state.flags {
@@ -222,7 +251,7 @@ pub fn lines(state state: State, now_ms now_ms: Int) -> List(String) {
     flags -> [
       "equip probe: "
       <> int.to_string(flags)
-      <> " messages 0x0567 came while the probes ran, which no probe item should cause",
+      <> " messages 0x0567 for a probe item came during the sitting, which no probe item should cause",
     ]
   })
 }

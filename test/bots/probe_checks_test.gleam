@@ -339,17 +339,45 @@ pub fn a_kind_with_no_probe_keeps_its_reason_test() -> Nil {
     as "the probe after a missing kind goes next"
 }
 
-pub fn flags_messages_while_the_probes_run_are_reported_test() -> Nil {
+pub fn flags_messages_of_a_probe_item_are_reported_test() -> Nil {
   use <- owned_test.run(5000)
   assert list.length(probe_checks.lines(state: fresh(), now_ms: 0)) == 3
     as "with no 0x0567 the lines are the three kinds'"
   let flagged =
     fresh()
-    |> probe_checks.took(effect: EquipFlagged(item_guid: 1), at_ms: 10)
-    |> probe_checks.took(effect: EquipFlagged(item_guid: 2), at_ms: 20)
+    |> probe_checks.took(
+      effect: EquipFlagged(item_guid: allowed_guid),
+      at_ms: 10,
+    )
+    |> probe_checks.took(
+      effect: EquipFlagged(item_guid: not_equippable_guid),
+      at_ms: 20,
+    )
   let lines = probe_checks.lines(state: flagged, now_ms: 0)
   assert list.length(lines) == 4
-    as "each message of 0x0567 is counted, in one more line"
-  assert list.any(lines, string.contains(_, "2 messages 0x0567 came"))
+    as "each message of 0x0567 for a probe item is counted, in one more line"
+  assert list.any(lines, string.contains(
+    _,
+    "2 messages 0x0567 for a probe item",
+  ))
     as "the line gives the count of messages"
+}
+
+pub fn flags_messages_of_another_item_are_not_counted_test() -> Nil {
+  use <- owned_test.run(5000)
+  let flagged =
+    fresh()
+    |> probe_checks.took(effect: EquipFlagged(item_guid: 9999), at_ms: 10)
+  assert list.length(probe_checks.lines(state: flagged, now_ms: 0)) == 3
+    as "a 0x0567 for an item that is no probe is not what the check looks for"
+}
+
+pub fn a_busy_refusal_is_not_a_requirement_refusal_test() -> Nil {
+  use <- owned_test.run(5000)
+  // Code 2 is PlayerBusy (`opcode.0x182`): the client gives it for a move sent while another
+  // waits, so it says nothing of the item's requirement.
+  let outcome =
+    judged(probe: requirement_refused(), reply: EquipRefused(code: 2))
+  assert outcome.verdict == NotSeen
+    as "a PlayerBusy refusal is not the client's refusal of a requirement"
 }

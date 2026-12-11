@@ -186,8 +186,9 @@ const inventory_slots = 96
 /// `GameLib.CodeEnumGenericError`): 1 Params.
 const params = 1
 
-/// 2 PlayerBusy.
-const player_busy = 2
+/// 2 PlayerBusy: the client's answer for a move sent while another waits for its own, and for a
+/// bank move with the bank closed (`opcode.0x182`).
+pub const player_busy = 2
 
 /// 5 DbFailure.
 const db_failure = 5
@@ -196,7 +197,7 @@ const db_failure = 5
 const item_unique = 30
 
 /// 31 Item_NotValidforSlot: the code of the client's slot check, 0x1403b11b0, for an item whose
-/// slot flags hold no slot. The equip probe (`bots/sitting_bot/probe_checks`) judges against it.
+/// slot flags hold no slot.
 pub const not_valid_for_slot = 31
 
 /// 35 Item_BagMustBeEmpty.

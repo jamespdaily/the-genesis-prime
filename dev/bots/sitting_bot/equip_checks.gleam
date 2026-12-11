@@ -257,17 +257,19 @@ pub fn took(
     effects.EquipMoved(..)
     | effects.EquipSwapped(..)
     | effects.EquipRefused(..) ->
-      in_flight(
-        state,
-        at_ms,
-        fn(leg) {
-          unanswered(leg)
-          && option.is_some(answer_to(effect:, item_guid: leg.step.item_guid))
-        },
-        fn(leg) {
-          Leg(..leg, answer: answer_to(effect:, item_guid: leg.step.item_guid))
-        },
-      )
+      case state.legs {
+        [leg, ..older] ->
+          case
+            unanswered(leg)
+            && cast_checks.inside_window(sent_ms: leg.sent_ms, at_ms:),
+            answer_to(effect:, item_guid: leg.step.item_guid)
+          {
+            True, Some(answer) ->
+              State(..state, legs: [Leg(..leg, answer: Some(answer)), ..older])
+            _, _ -> state
+          }
+        [] -> state
+      }
     effects.EquipFlagged(..) -> state
     effects.EquipStats(property_ids:) ->
       in_flight(

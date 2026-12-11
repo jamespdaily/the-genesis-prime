@@ -2742,8 +2742,7 @@ fn held_items(
   })
 }
 
-/// Stores the new character's items on the transaction's connection. The sitting bot's tool
-/// stores the items of its own character with it.
+/// Stores the new character's items on the transaction's connection.
 pub fn store_items(
   connection connection: pog.Connection,
   character_id character_id: Int,
