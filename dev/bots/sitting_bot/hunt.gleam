@@ -8,7 +8,11 @@
 //// ```
 
 import bots/sitting_bot/creature_book
-import gleam/option.{type Option, None}
+import gleam/dict.{type Dict}
+import gleam/int
+import gleam/list
+import gleam/option.{type Option, None, Some}
+import gleam/set.{type Set}
 
 /// What the hunt has the bot send.
 pub type Send {
@@ -53,8 +57,23 @@ pub const attack_every_ms = 1000
 pub const deadline_ms = 120_000
 
 /// What the hunt has decided and been told.
+///
+/// - The target is held from the step that sends it until its death or its removal from
+///   sight; the dead set keeps every unit told dead, so a second news of one death changes
+///   nothing.
+/// - Each step does one thing: it looks for a target, or presses, or ends.
 pub opaque type Hunt {
-  Hunt(creature_id: Int, kills_wanted: Int)
+  Hunt(
+    creature_id: Int,
+    kills_wanted: Int,
+    target: Option(Int),
+    drawn: Bool,
+    last_attack_ms: Option(Int),
+    dead: Set(Int),
+    kills: Int,
+    refusals: Dict(Int, Int),
+    ending: Option(Ending),
+  )
 }
 
 /// A hunt of the creature with this Creature2 id that ends after `kills_wanted` kills.
@@ -62,39 +81,151 @@ pub fn new(
   creature_id creature_id: Int,
   kills_wanted kills_wanted: Int,
 ) -> Hunt {
-  Hunt(creature_id:, kills_wanted:)
+  Hunt(
+    creature_id:,
+    kills_wanted:,
+    target: None,
+    drawn: False,
+    last_attack_ms: None,
+    dead: set.new(),
+    kills: 0,
+    refusals: dict.new(),
+    ending: None,
+  )
 }
 
 /// The hunt after the server told it something.
-pub fn took(hunt hunt: Hunt, heard _heard: Heard) -> Hunt {
-  hunt
+pub fn took(hunt hunt: Hunt, heard heard: Heard) -> Hunt {
+  case heard {
+    Died(unit_id:) -> Hunt(..hunt, dead: set.insert(hunt.dead, unit_id))
+    Revived(unit_id:) -> Hunt(..hunt, dead: set.delete(hunt.dead, unit_id))
+    Refused(result:) ->
+      Hunt(
+        ..hunt,
+        refusals: dict.upsert(hunt.refusals, result, fn(count) {
+          option.unwrap(count, 0) + 1
+        }),
+      )
+    OwnDied ->
+      case hunt.ending {
+        None -> Hunt(..hunt, ending: Some(OwnDeath))
+        Some(_) -> hunt
+      }
+  }
 }
 
-/// What the hunt sends at `at_ms` since the sitting began, and the hunt after it.
+/// What the hunt sends at `at_ms` since the sitting began, and the hunt after it. A hunt
+/// that has ended sends nothing; a dead bot sends nothing either.
 pub fn step(
   hunt hunt: Hunt,
-  creatures _creatures: creature_book.Book,
-  at_ms _at_ms: Int,
+  creatures creatures: creature_book.Book,
+  at_ms at_ms: Int,
 ) -> #(Hunt, List(Send)) {
-  #(hunt, [])
+  case hunt.ending, hunt.target {
+    Some(_), _ -> #(hunt, [])
+    None, Some(unit_id) ->
+      case set.contains(hunt.dead, unit_id) {
+        True -> killed(hunt)
+        False ->
+          case at_ms >= deadline_ms {
+            True -> timed_out(hunt)
+            False ->
+              case creature_book.creature_of(creatures, unit_id) {
+                // The client holds no unit to target once it is removed: nothing is sent
+                // for it, and the next step looks again.
+                Error(Nil) -> #(Hunt(..hunt, target: None), [])
+                Ok(_) -> press(hunt, at_ms)
+              }
+          }
+      }
+    None, None ->
+      case at_ms >= deadline_ms {
+        True -> timed_out(hunt)
+        False -> look(hunt, creatures)
+      }
+  }
+}
+
+/// The target is dead: it is cleared, and the last kill sheathes the weapons.
+fn killed(hunt: Hunt) -> #(Hunt, List(Send)) {
+  let kills = hunt.kills + 1
+  let hunt = Hunt(..hunt, target: None, kills:)
+  case kills >= hunt.kills_wanted {
+    True -> #(Hunt(..hunt, ending: Some(Killed)), [
+      ClearTarget,
+      SheatheWeapons,
+    ])
+    False -> #(hunt, [ClearTarget])
+  }
+}
+
+/// The deadline came: the target, when one is held, is cleared and the weapons, when
+/// drawn, are sheathed.
+fn timed_out(hunt: Hunt) -> #(Hunt, List(Send)) {
+  let clear = case hunt.target {
+    Some(_) -> [ClearTarget]
+    None -> []
+  }
+  let sheathe = case hunt.drawn {
+    True -> [SheatheWeapons]
+    False -> []
+  }
+  #(
+    Hunt(..hunt, target: None, ending: Some(TimedOut)),
+    list.append(clear, sheathe),
+  )
+}
+
+/// A held, living target: the press is sent when it has not been, or a second has passed.
+fn press(hunt: Hunt, at_ms: Int) -> #(Hunt, List(Send)) {
+  let due = case hunt.last_attack_ms {
+    None -> True
+    Some(last) -> at_ms - last >= attack_every_ms
+  }
+  case due {
+    True -> #(Hunt(..hunt, last_attack_ms: Some(at_ms)), [Attack])
+    False -> #(hunt, [])
+  }
+}
+
+/// No target is held: the lowest living unit of the hunted creature is targeted, and the
+/// weapons are drawn before the first.
+fn look(hunt: Hunt, creatures: creature_book.Book) -> #(Hunt, List(Send)) {
+  let found =
+    creature_book.unit_where(
+      book: creatures,
+      creature_id: hunt.creature_id,
+      keep: fn(unit_id) { !set.contains(hunt.dead, unit_id) },
+    )
+  case found {
+    Error(Nil) -> #(hunt, [])
+    Ok(unit_id) -> {
+      let held =
+        Hunt(..hunt, target: Some(unit_id), drawn: True, last_attack_ms: None)
+      case hunt.drawn {
+        True -> #(held, [SetTarget(unit_id:)])
+        False -> #(held, [DrawWeapons, SetTarget(unit_id:)])
+      }
+    }
+  }
 }
 
 /// The results the server refused the press with, each with how many times, by result.
-pub fn refusals(hunt _hunt: Hunt) -> List(#(Int, Int)) {
-  []
+pub fn refusals(hunt hunt: Hunt) -> List(#(Int, Int)) {
+  dict.to_list(hunt.refusals) |> list.sort(fn(a, b) { int.compare(a.0, b.0) })
 }
 
 /// How many kills the hunt has made.
-pub fn kills(hunt _hunt: Hunt) -> Int {
-  0
+pub fn kills(hunt hunt: Hunt) -> Int {
+  hunt.kills
 }
 
 /// Why the hunt ended, when it has.
-pub fn ending(hunt _hunt: Hunt) -> Option(Ending) {
-  None
+pub fn ending(hunt hunt: Hunt) -> Option(Ending) {
+  hunt.ending
 }
 
 /// The unit the hunt holds as its target, when it holds one.
-pub fn target(hunt _hunt: Hunt) -> Option(Int) {
-  None
+pub fn target(hunt hunt: Hunt) -> Option(Int) {
+  hunt.target
 }

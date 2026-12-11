@@ -226,7 +226,10 @@ pub fn the_hunt_ends_after_its_kills_or_a_deadline_test() -> Nil {
   let book = book_of(units: [#(11, hunted)])
   // The 120 s deadline is a marked guess; the sitting's clock counts it.
   assert hunt.deadline_ms == 120_000 as "the deadline is 120 s"
-  let killed = told(hunting(kills: 1), [hunt.Died(unit_id: 11)])
+  // A unit that dies before the hunt holds it is no kill of the hunt's, so the target comes
+  // first.
+  let #(targeting, _) = stepped(hunting(kills: 1), book, at_ms: 0)
+  let killed = told(targeting, [hunt.Died(unit_id: 11)])
   let #(killed, _) = stepped(killed, book, at_ms: 10)
   assert hunt.ending(hunt: killed) == Some(hunt.Killed) as "one kill ends it"
   let #(running, _) = stepped(hunting(kills: 1), book, at_ms: 0)
