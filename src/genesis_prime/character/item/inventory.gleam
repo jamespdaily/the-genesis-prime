@@ -146,7 +146,7 @@ pub type Refusal {
 
 /// Why a move does not pass the checks: the code of the check it breaks, which
 /// the client is answered with, or a refusal that ends the connection.
-type Stop {
+pub type Stop {
   Code(code: Int)
   /// A prerequisite of the item rests on a condition type the server does not
   /// read: the client would decide it, so the move is refused with 144 and logged.
@@ -729,7 +729,7 @@ fn unique_at(
 /// The slot fit and the requirements of one item going to an equipped place, in
 /// the client's order (the equip slot check 0x1403b11b0, then the requirements);
 /// any other place passes.
-fn wearable_at(
+pub fn wearable_at(
   tables tables: table_store.Tables,
   wearer wearer: Wearer,
   bag_slots bag_slots: Int,

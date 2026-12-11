@@ -345,7 +345,8 @@ const unique_equipped_flag = 2
 const bind_on_equip_flag = 16
 
 /// Item2.flags bit 0: the item needs level 1 whatever its required level says
-/// (0x1403b4710).
+/// (FillItemInfo 0x1404445d0 stores the required level only when this bit is clear
+/// and the level is not 0; CheckEquipRequirements 0x1403b4710 reads the stored level).
 const no_level_flag = 1
 
 /// The equipped slot flags of the shield slot, ArmorShields.

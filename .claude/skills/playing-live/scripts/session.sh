@@ -3,6 +3,12 @@
 # focus, no person. It records the session and checks what the client saw against the database.
 #
 #   session.sh <folder>            runs the session; <folder> must be empty or new
+#   session.sh [--character <spec>] [--equip] <folder>
+#                                  --character: the run plays the character <spec> names (faction,
+#                                  class, level, place; session_character.py's header lists them)
+#                                  --equip: the same run with GenesisEquip's sweep in place of
+#                                  GenesisReport (report.sh install --equip) and no verdict: the
+#                                  folder keeps the add-on's XML and report.json
 #   session.sh --verdict <folder>  only the verdict, on a folder a session left; needs no PC
 #   session.sh --recover           ends a run that was cut off and releases its lock
 #
@@ -60,17 +66,39 @@
 # client's first request on it.
 set -euo pipefail
 
-usage() { sed -n '2,7p' "$0" >&2; exit 2; }
+usage() { sed -n '2,14p' "$0" >&2; exit 2; }
 
+# The options before the folder: whether the add-on is the equip sweep, and the character to play.
+equip=no
+equip_flag=()
+character=
+while [ $# -gt 0 ]; do
+  case $1 in
+    --equip)
+      [ "$equip" = no ] || usage
+      equip=yes
+      equip_flag=(--equip) ;;
+    --character)
+      [ $# -gt 1 ] && [ -z "$character" ] || usage
+      character=$2
+      shift ;;
+    *) break ;;
+  esac
+  shift
+done
 case ${1:-} in
   --verdict) [ $# -eq 2 ] || usage; mode=verdict; folder=$2 ;;
   --recover) [ $# -eq 1 ] || usage; mode=recover; folder= ;;
   -* | "") usage ;;
   *) [ $# -eq 1 ] || usage; mode=session; folder=$1 ;;
 esac
+{ { [ "$equip" = no ] && [ -z "$character" ]; } || [ "$mode" = session ]; } || usage
 
 scripts=$(cd "$(dirname "$0")" && pwd)
 cd "$scripts/../../../.."
+if [ -n "$character" ]; then
+  python3 -I "$scripts/session_character.py" check "$character" || exit 2
+fi
 . scripts/setup/environment.sh
 : "${GENESIS_PLAY_ACCOUNT:?set GENESIS_PLAY_ACCOUNT (the account the client logs in with) in ~/.genesis-prime/env.sh}"
 export GENESIS_PLAY_ACCOUNT
@@ -157,7 +185,7 @@ wait_until() {
 
 server_said() { grep -qF -- "$1" "$server_log"; }
 
-report_in() { "$scripts/report.sh" collect "$folder" > /dev/null; }
+report_in() { "$scripts/report.sh" collect ${equip_flag[@]+"${equip_flag[@]}"} "$folder" > /dev/null; }
 
 # Records the server's VM, the one beam.smp child of the launcher, with its start time.
 record_vm() {
@@ -516,6 +544,15 @@ step "making the run database"
 make_run_database
 export PGDATABASE=$run_database
 
+if [ -n "$character" ]; then
+  step "making the first listed character the one named: $character"
+  python3 -I "$scripts/session_character.py" plan "$character" > "$work/character.sql"
+  updated=$(psql -X -q -A -t -v ON_ERROR_STOP=1 -v account="$GENESIS_PLAY_ACCOUNT" -d "$run_database" -f "$work/character.sql" 2>&1) \
+    || fail "the character update failed: $updated"
+  [ "$(grep -c . <<< "$updated")" -eq 1 ] \
+    || fail "the character update changed $(grep -c . <<< "$updated") rows, not one: the account has no character, or the place names none"
+fi
+
 step "starting the server in record mode into $folder"
 # The launcher waits for the go file, so its pid and start time are recorded before the server runs
 # anything; it gives up when this script is gone.
@@ -533,7 +570,7 @@ record_vm
 
 step "installing the report addon, starting the client log and the client"
 mark addon_touched 1
-"$scripts/report.sh" install
+"$scripts/report.sh" install ${equip_flag[@]+"${equip_flag[@]}"}
 "$scripts/client-log.sh" start "$folder"
 mark client_touched 1
 "$scripts/client.sh" start | tee "$folder/client-start.txt"
@@ -558,6 +595,10 @@ step "collecting the client's log and ending the session"
 "$scripts/client-log.sh" collect "$folder"
 stop_run || fail "the session's cleanup failed"
 
+if [ "$equip" = yes ]; then
+  step "the add-on's save is in $folder; an equip session has no verdict, and $folder/Logs and $folder/Errors are kept (they name the PC's machine)"
+  exit 0
+fi
 step "the verdict"
 status=0
 verdict || status=$?
