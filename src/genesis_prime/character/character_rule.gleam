@@ -50,9 +50,9 @@
 ////        ─▶ the id is the character's and one 0x016D tells the client (`opcode.0x16d`);
 ////        BindNotHeld and BindRefused ─▶ a log line and no frame
 ////   Completing(facts) ─▶ the next quest the server owes the player completed: Draw, then Ask;
-////        with none owed, the next drop a kill owes: Draw(4) for its pick, Drawn ─▶ the bags are
-////        asked for the picked item (reason 15 in the answer), or the drop is lost with one log line
-////   Timer(SaveTimer | QuestResetTimer | QuestDeadlineTimer), Save(then)
+////        with none owed, the next drop a kill owes: Draw(4) for its pick, Drawn ─▶ the picked item is
+////        put in the holder and sent to the client (a loot notify and a pickup unit)
+////   Timer(SaveTimer | QuestResetTimer | QuestDeadlineTimer | LootHolderTimer), Save(then)
 ////        ─▶ ToUnit(ReportNow(request)); Reported(from, request, report) ─▶ Ask(SavingPlace)
 ////   Camped, MapEnded, UnitEnded, ReportLate ─▶ the save rows
 ////   Answered(outcome) ─▶ genesis_prime/character/character_ask, then the kind's rule reads the answer
@@ -83,24 +83,23 @@
 ////   waits for it: a creature with a list owes the killer one pick of it for each item a kill
 ////   drops (`State.loot_owed`), and the end of the input starts the first when nothing else
 ////   waits (`Completing`: no ask out, no draw being answered). The pick takes 4 bytes of the
-////   connection's stream (`creature_drop.pick`); the picked item is asked of the store as a
-////   purchase of no cost (`vendor_purchase.looted`), and its answer shows the item with the loot
-////   reason 15. The creature's list is a retail record, so every dropped value is marked: the
-////   items and weights by their rows' `source`, the count per kill and the stack count as
-////   `game_number` rows of source `server_choice` (migration 0057).
+////   connection's stream (`creature_drop.pick`); the picked item is put in the killer's holder
+////   (`loot_holder`), which sends the loot notify and the pickup unit and asks nothing of the
+////   bags, a full bag included. The holder's one timer ends the drops of a corpse when the corpse
+////   ends, and a map change, a camp or a logout gives them up. The creature's list is a retail
+////   record, so every dropped value is marked: the items and weights by their rows' `source`,
+////   the count per kill and the stack count as `game_number` rows of source `server_choice`
+////   (migration 0057).
 ////
-//// | Point of a drop | What happens |
-//// |---|---|
 //// | a kill of a creature with no list | nothing is owed |
-//// | a kill or a use that gives a collect objective its item | 1 of the item is owed, behind the drop; at its turn it is given only if an open objective is still short of it, as a drop is: the same ask, reason 15, no roll |
+//// | a kill or a use that gives a collect objective its item | 1 of the item is owed, behind the drop; at its turn it is given only if an open objective is still short of it (what the holder holds counts): a kill's item goes to the holder as a drop does, a use's to the bags by the ask of a purchase of no cost, reason 15; no roll |
 //// | a kill taken while a draw, an ask or an earlier drop waits | the drop is queued behind it and started at a later end of input, one at a time, never overwriting the one that waits |
 //// | the roll is made, and the list holds a quest item (Item2Family 24 that a type 4 objective names) | the item is left out of the pick unless an open objective of an Accepted quest is still short of it, judged with the state when the entropy arrives, not when the kill happened; the rest are picked by their recorded weights (`creature_drop.only`) |
 //// | the roll is made, and the list holds an item that starts a quest (Item2 `quest2IdActivation`) whose faction rule (Quest2 `questPlayerFactionEnum`) refuses the player's faction | the item is left out of the pick, judged with the character's faction when the entropy arrives; the rest keep their recorded weights; the quest's other conditions (level, prerequisites, exclusions, repeat period) are not judged (`quest_start_item`) |
 //// | every item of the list is left out | nothing is picked, asked or logged as an error: the drop is over and the next owed item starts |
-//// | the bags have no room for the picked item | one info log line, nothing asked, nothing held, no 0x106 and no frame |
-//// | the store saved nothing (`ItemsNotSaved`) or refused the row (`SaveRefused`) | one warning or error log line, items as before, no frame |
-//// | the store is unavailable, gives no answer in time or ends | the connection ends as for every item ask; the store's one statement finished or rolled back, so the next login holds the item once or not at all |
-//// | the connection ends between the draw and the answer | the same: the request is one statement under the login's epoch, which a later login's epoch fences out, so a request asked again saves nothing |
+//// | the bags have no room for the picked item | the drop is put in the holder all the same; the bags are not touched |
+//// | the corpse's time runs out | the holder's timer fires: one loot remove for the corpse and one removal of each of its pickup units are sent |
+//// | a use of a creature gives a collect item | the bags are asked as for a purchase of no cost: no room is one info log line, `ItemsNotSaved` or `SaveRefused` one warning or error line, and a store that does not answer ends the connection |
 //// | the picked item's Item2 row is missing | cannot happen: the load refuses the list (`creature_drop.select`), and a row that went missing ends the connection as a purchase's does |
 
 import genesis_prime/character/ability/ability_book_frame
@@ -125,6 +124,7 @@ import genesis_prime/character/item/currency
 import genesis_prime/character/item/equip_requirement
 import genesis_prime/character/item/inventory
 import genesis_prime/character/item/wearer
+import genesis_prime/character/loot_holder
 import genesis_prime/character/message as character_message
 import genesis_prime/character/path_gain
 import genesis_prime/character/path_window
@@ -299,8 +299,8 @@ pub type Out {
   /// world to take the player there (`world_entry.rejoining`: the unit's own movement is the
   /// connection's) and waits for the answer in `Joining`. It ends the step.
   Joins(place: Place, health: Option(Int), told: Option(String))
-  /// The character's four timers (the save, the quest reset, the quest deadline and the item
-  /// expiry) are cancelled: the stay is ending (they are the character's, so the unit's `Leave`
+  /// The character's five timers (the save, the quest reset, the quest deadline, the item
+  /// expiry and the loot holder) are cancelled: the stay is ending (they are the character's, so the unit's `Leave`
   /// does not end them).
   CancelsStayTimers
   /// Start the timer that saves the player's place.
@@ -330,6 +330,8 @@ pub type Out {
   )
   /// Start or cancel the item expiry timer, for the earliest moment a held item runs out.
   MovesItemExpiry(move: DeadlineTimer)
+  /// Start or cancel the loot holder's timer, for the earliest moment a drop's corpse runs out.
+  MovesLootHolder(move: DeadlineTimer)
   /// Start the deadline of the pull numbered `request`: when it passes the host sends
   /// `ReportLate(request)`.
   StartsReportDeadline(request: Int)
@@ -752,13 +754,13 @@ fn map_change_taken(
 }
 
 /// What the character gives up as the stay ends, in the order main's `world_left` gave it: its
-/// chat groups, whispers and zone channel (`chat.left`), its four timers, and the unit's own
-/// leave (its viewers, casts, strikes and regeneration, the host's `ToUnit(Leave)`).
+/// chat groups, whispers and zone channel (`chat.left`), the drops in its holder, its five timers,
+/// and the unit's own leave (its viewers, casts, strikes and regeneration, the host's `ToUnit(Leave)`).
 fn left_behind(state state: State) -> #(State, List(Out)) {
   let #(state, chat_outs) =
     chat_decided(state:, chat: state.chat, effects: chat.left(state.chat))
   #(
-    state,
+    State(..state, loot_holder: loot_holder.cleared(holder: state.loot_holder)),
     list.append(chat_outs, [
       ToUnit(unit_message.Leave(from: state.address)),
       CancelsStayTimers,
@@ -1772,8 +1774,21 @@ fn event_taken(
         )
       let before = state.quests
       let #(state, told) = counted_by(state:, rules:, now:, facts:, event:)
-      let state = loot_owed_by(state:, rules:, credit:)
-      let state = collect_owed_by(state:, rules:, log: before, event:)
+      let corpse =
+        loot_holder.Corpse(
+          unit_id: credit.unit_id,
+          place: credit.place,
+          deadline_ms: now.monotonic_ms + credit.corpse_for_ms,
+        )
+      let state = loot_owed_by(state:, rules:, credit:, corpse:)
+      let state =
+        collect_owed_by(
+          state:,
+          rules:,
+          log: before,
+          event:,
+          corpse: Some(corpse),
+        )
       let state =
         achievements_owed_by(state:, rules:, subjects: [
           achievement_earn.Creature(credit.creature_id.value),
@@ -1798,7 +1813,14 @@ fn event_taken(
       let before = state.quests
       let #(state, told) =
         counted_by(state:, rules:, now:, facts:, event: counted)
-      let state = collect_owed_by(state:, rules:, log: before, event: counted)
+      let state =
+        collect_owed_by(
+          state:,
+          rules:,
+          log: before,
+          event: counted,
+          corpse: None,
+        )
       let state =
         achievements_owed_by(
           state:,
@@ -2603,6 +2625,7 @@ fn loot_owed_by(
   state state: State,
   rules rules: Rules,
   credit credit: Credit,
+  corpse corpse: loot_holder.Corpse,
 ) -> State {
   case
     creature_drop.get(lists: rules.drops, creature_id: credit.creature_id.value)
@@ -2614,7 +2637,7 @@ fn loot_owed_by(
         loot_owed: list.append(
           state.loot_owed,
           list.repeat(
-            character.Rolled(drops:),
+            character.Rolled(drops:, corpse:),
             rules.numbers.loot_items_per_kill,
           ),
         ),
@@ -2631,19 +2654,21 @@ fn collect_owed_by(
   rules rules: Rules,
   log log: quest_log.QuestLog,
   event event: objective_event.Event,
+  corpse corpse: Option(loot_holder.Corpse),
 ) -> State {
   let owed =
     collect_source.owed(
       view: quest_log.view(log:),
       tables: rules.tables,
       items: state.items,
+      holding: state.loot_holder,
       event:,
     )
   State(
     ..state,
     loot_owed: list.append(
       state.loot_owed,
-      list.map(owed, fn(item2_id) { character.Given(item2_id:) }),
+      list.map(owed, fn(item2_id) { character.Given(item2_id:, corpse:) }),
     ),
   )
 }
@@ -2708,24 +2733,39 @@ fn loot_started(
 ) -> #(State, List(Out)) {
   case state.loot_owed {
     [] -> #(state, [])
-    [character.Rolled(drops:), ..rest] ->
+    [character.Rolled(drops:, corpse:), ..rest] ->
       draws_or(
         state: State(..state, loot_owed: rest),
         count: creature_drop.pick_bytes,
-        waiting: character.WaitingLoot(drops:, facts:),
+        waiting: character.WaitingLoot(drops:, corpse:, facts:),
         otherwise: fn(state) { #(state, []) },
       )
-    [character.Given(item2_id:), ..rest] -> {
+    [character.Given(item2_id:, corpse:), ..rest] -> {
       let state = State(..state, loot_owed: rest)
       case
         collect_source.short(
           view: quest_log.view(log: state.quests),
           tables: rules.tables,
           items: state.items,
+          holding: state.loot_holder,
           item: item2_id,
         )
       {
-        True -> loot_granted(state:, rules:, now:, item2_id:, count: 1, facts:)
+        True ->
+          case corpse {
+            Some(corpse) ->
+              loot_held(
+                state:,
+                rules:,
+                now:,
+                corpse:,
+                item2_id:,
+                count: 1,
+                facts:,
+              )
+            None ->
+              loot_granted(state:, rules:, now:, item2_id:, count: 1, facts:)
+          }
         False -> loot_started(state:, rules:, now:, facts:)
       }
     }
@@ -2741,6 +2781,7 @@ fn loot_drawn(
   rules rules: Rules,
   now now: Now,
   drops drops: DropList,
+  corpse corpse: loot_holder.Corpse,
   facts facts: unit_facts.Facts,
   entropy entropy: BitArray,
 ) -> #(State, List(Out)) {
@@ -2751,6 +2792,7 @@ fn loot_drawn(
       view:,
       tables: rules.tables,
       items: state.items,
+      holding: state.loot_holder,
       item: Item2Id(item),
     )
     && quest_start_item.allows(
@@ -2761,10 +2803,11 @@ fn loot_drawn(
   }
   case creature_drop.only(list: drops, keep:) {
     Some(rollable_drops) ->
-      loot_granted(
+      loot_held(
         state:,
         rules:,
         now:,
+        corpse:,
         item2_id: Item2Id(creature_drop.pick(list: rollable_drops, entropy:)),
         count: rules.numbers.loot_stack_count,
         facts:,
@@ -2773,8 +2816,42 @@ fn loot_drawn(
   }
 }
 
+/// The drop of `count` of the item is put in the holder at the corpse it came from, and the
+/// client is sent it; the bags are not asked, a full bag included. The next owed item goes on
+/// at once, as the holder asks nothing.
+fn loot_held(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  corpse corpse: loot_holder.Corpse,
+  item2_id item2_id: Item2Id,
+  count count: Int,
+  facts facts: unit_facts.Facts,
+) -> #(State, List(Out)) {
+  let loot_holder.Held(holder:, frames:, moves:) =
+    loot_holder.hold(
+      holder: state.loot_holder,
+      corpse:,
+      item2_id:,
+      count:,
+      now_ms: now.monotonic_ms,
+    )
+  let #(state, written) =
+    writing(state: State(..state, loot_holder: holder), frames:)
+  let #(state, next) = loot_started(state:, rules:, now:, facts:)
+  #(
+    state,
+    list.flatten([
+      written,
+      list.map(moves, fn(move) { MovesLootHolder(move:) }),
+      next,
+    ]),
+  )
+}
+
 /// The bags are asked to hold `count` of the item, as for a purchase of no cost. A bag with no
-/// room loses the item with one log line.
+/// room loses the item with one log line. Only an item a use gave comes here: a kill's drops
+/// go to the holder.
 fn loot_granted(
   state state: State,
   rules rules: Rules,
@@ -2865,8 +2942,10 @@ fn drawn(
         seq:,
         entropy:,
       )
-    Some(character.Rolling(waiting: character.WaitingLoot(drops:, facts:), ..)) ->
-      loot_drawn(state:, rules:, now:, drops:, facts:, entropy:)
+    Some(character.Rolling(
+      waiting: character.WaitingLoot(drops:, corpse:, facts:),
+      ..,
+    )) -> loot_drawn(state:, rules:, now:, drops:, corpse:, facts:, entropy:)
     Some(character.Rolling(
       waiting: character.WaitingPurchase(purchase:, facts:, seq:),
       ..,
@@ -5175,6 +5254,19 @@ fn timer_fired(
           )
         }
       }
+    character_message.LootHolderTimer -> {
+      let loot_holder.Held(holder:, frames:, moves:) =
+        loot_holder.due(holder: state.loot_holder, now_ms: now.monotonic_ms)
+      let #(state, written) =
+        writing(state: State(..state, loot_holder: holder), frames:)
+      #(
+        state,
+        list.append(
+          written,
+          list.map(moves, fn(move) { MovesLootHolder(move:) }),
+        ),
+      )
+    }
     character_message.QuestDeadlineTimer -> {
       let #(log, botched) =
         quest_log.expire(log: state.quests, now_ms: now.monotonic_ms)
@@ -5243,7 +5335,15 @@ fn pull(
       // unit's after its casts ended, and a stop or a lost save still leaves the creatures told.
       let #(state, before) = case then {
         after_save.Camped -> left_behind(state:)
-        after_save.Playing | after_save.Leaving(..) -> #(state, [])
+        // A logout ends the connection, and the drops in the holder end with it.
+        after_save.Leaving(..) -> #(
+          State(
+            ..state,
+            loot_holder: loot_holder.cleared(holder: state.loot_holder),
+          ),
+          [],
+        )
+        after_save.Playing -> #(state, [])
       }
       let superseded = case state.pulling {
         Some(character.Pulling(request: out, ..)) -> [

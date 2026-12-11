@@ -20,11 +20,12 @@
 //// - **Only the pane's creatures.** A pane that lists no creature (a faction or race test)
 ////   names no holder, so it gives nothing.
 //// - **One item for each event and item.** Two open objectives for one item take the
-////   shortage once, and the shortage of an objective is its count less what the bags hold.
+////   shortage once, and the shortage of an objective is its count less what the bags and the loot holder hold.
 //// - **The objective must be open and its quest Accepted.** A quest Achieved (state 2) has
 ////   its count full, though an objective's bit may not be set (`quest_view.state`).
 //// - **An item with no Item2 row** cannot be held, so it is owed nothing (`gaps`).
 
+import genesis_prime/character/loot_holder.{type Holder}
 import genesis_prime/character/quest/quest
 import genesis_prime/character/quest/quest_log
 import genesis_prime/data/gap
@@ -84,11 +85,12 @@ pub fn owed(
   view view: QuestView,
   tables tables: table_store.Tables,
   items items: List(HeldItem),
+  holding holding: Holder,
   event event: Event,
 ) -> List(Item2Id) {
   case event {
     Killed(target:, ..) ->
-      shortages(view:, tables:, items:)
+      shortages(view:, tables:, items:, holding:)
       |> list.filter(fn(found) {
         let #(_, _, objective, _) = found
         pane_lists_creatures(tables:, objective:)
@@ -102,7 +104,7 @@ pub fn owed(
     Used(target:, unit:, by_item: False, ..) ->
       linked_uses(view:, tables:, target:, spawn: unit.spawn_id)
       |> list.filter(fn(found) {
-        quest.held_count(items:, item2_id: found.3) < { found.2 }.count
+        held(items:, holding:, item: found.3) < { found.2 }.count
       })
       |> items_of
     Used(by_item: True, ..)
@@ -117,9 +119,12 @@ pub fn short(
   view view: QuestView,
   tables tables: table_store.Tables,
   items items: List(HeldItem),
+  holding holding: Holder,
   item item: Item2Id,
 ) -> Bool {
-  list.any(shortages(view:, tables:, items:), fn(found) { found.3 == item })
+  list.any(shortages(view:, tables:, items:, holding:), fn(found) {
+    found.3 == item
+  })
 }
 
 /// The Item2Family of the client's "Quest Item" items (localized text 190358).
@@ -186,9 +191,10 @@ pub fn rollable(
   view view: QuestView,
   tables tables: table_store.Tables,
   items items: List(HeldItem),
+  holding holding: Holder,
   item item: Item2Id,
 ) -> Bool {
-  !quest_item(tables:, item:) || short(view:, tables:, items:, item:)
+  !quest_item(tables:, item:) || short(view:, tables:, items:, holding:, item:)
 }
 
 /// Whether the unit is one a use of gives an open collect objective its item: a creature a
@@ -311,16 +317,29 @@ fn open_collects(
   })
 }
 
-/// The open collect objectives the held items do not fill yet.
+/// The open collect objectives the held items and the drops that lie for the player do not
+/// fill yet.
 fn shortages(
   view view: QuestView,
   tables tables: table_store.Tables,
   items items: List(HeldItem),
+  holding holding: Holder,
 ) -> List(#(Int, Int, quest_row.Objective, Item2Id)) {
   open_collects(view:, tables:)
   |> list.filter(fn(found) {
-    quest.held_count(items:, item2_id: found.3) < { found.2 }.count
+    held(items:, holding:, item: found.3) < { found.2 }.count
   })
+}
+
+/// How many of the item the player holds: in the bags (`quest.held_count`) and in the drops
+/// that lie for the player, which the take will put there.
+fn held(
+  items items: List(HeldItem),
+  holding holding: Holder,
+  item item: Item2Id,
+) -> Int {
+  quest.held_count(items:, item2_id: item)
+  + loot_holder.count_of(holder: holding, item2_id: item)
 }
 
 fn items_of(

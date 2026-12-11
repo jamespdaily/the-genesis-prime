@@ -63,6 +63,7 @@ import support/game_wire_support
 import support/gate_rule
 import support/login_support
 import support/mailbox_support
+import support/place_support
 import support/planted_table
 import support/recording_support
 import support/vendor_support
@@ -901,6 +902,8 @@ fn kill_told(unit_id unit_id: Int) -> map_message.Outgoing {
         creature_id: Creature2Id(quest_1857_creature),
         faction_id: Faction2Id(0),
         level: 1,
+        place: place_support.live_character_place(),
+        corpse_for_ms: 60_000,
       )),
     ),
   )

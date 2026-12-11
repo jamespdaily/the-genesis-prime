@@ -44,7 +44,6 @@ import genesis_prime/data/message/unit_create_portal
 import genesis_prime/data/message/unit_create_static
 import genesis_prime/data/message/unit_create_tail.{UnitCreateTail}
 import genesis_prime/data/message/unit_death_state.{UnitDeathState}
-import genesis_prime/data/message/unit_destroyed.{UnitDestroyed}
 import genesis_prime/data/message/unit_float_stat_changed.{UnitFloatStatChanged}
 import genesis_prime/data/message/unit_item_visuals_changed.{
   UnitItemVisualsChanged,
@@ -219,7 +218,8 @@ pub fn own_unit_frame(
       ghost_created_frame(entered:, place:, now:)
     player_life.OwnResurrectionWindow(dead:) ->
       resurrection_window_frame(ghost_unit_id:, dead:)
-    player_life.GhostRemoved -> unit_removed_frame(unit_id: ghost_unit_id)
+    player_life.GhostRemoved ->
+      unit_frame.unit_removed_frame(unit_id: ghost_unit_id)
     player_life.ControlGiven(to: player_life.ControlGhost) ->
       unit_frame.control_granted_frame(unit_id: ghost_unit_id)
     player_life.ControlGiven(to: player_life.ControlBody) ->
@@ -855,15 +855,4 @@ pub fn object_created_frame(unit unit: Created) -> Frame {
         body: bit_stream.must(message, unit_create_portal.encode),
       )
   }
-}
-
-/// 0x355 for another player's unit or a creature, with its one bit 0
-/// (opcode.0x355).
-pub fn unit_removed_frame(unit_id unit_id: Int) -> Frame {
-  let body =
-    bit_stream.must(
-      UnitDestroyed(unit_id:, chest_world_object_delay: 0),
-      unit_destroyed.encode,
-    )
-  Frame(message_id: unit_destroyed.message_id, body:)
 }

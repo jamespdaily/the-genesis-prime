@@ -62,6 +62,7 @@ import genesis_prime/character/character_ask
 import genesis_prime/character/character_frame
 import genesis_prime/character/character_rule
 import genesis_prime/character/chat/chat
+import genesis_prime/character/loot_holder
 import genesis_prime/character/message as character_message
 import genesis_prime/character/quest/quest_log
 import genesis_prime/character/world_entry
@@ -160,6 +161,20 @@ fn outside_the_world(
   }
 }
 
+/// A timer of the stay fired: the character decides it as its own message while the player is in
+/// the world, and a firing outside the world is dropped (the timers are cancelled with the
+/// stay).
+fn fired_in_the_world(
+  session session: Session,
+  now now: Now,
+  message message: character_message.Message,
+) -> exchange.Handled(Session) {
+  case connection_state.in_the_world(session.status) {
+    option.Some(_) -> connection_character.taken(session:, now:, message:)
+    option.None -> outside_the_world(session:, now:)
+  }
+}
+
 /// The save timer fired: the player's place is saved and the timer started
 /// again, and the player goes on playing once the store answers. The timer
 /// runs only while the player is in the world.
@@ -167,15 +182,11 @@ pub fn save_due(
   session session: Session,
   now now: Now,
 ) -> exchange.Handled(Session) {
-  case connection_state.in_the_world(session.status) {
-    option.Some(_) ->
-      connection_character.taken(
-        session:,
-        now:,
-        message: character_message.Timer(timer: character_message.SaveTimer),
-      )
-    option.None -> outside_the_world(session:, now:)
-  }
+  fired_in_the_world(
+    session:,
+    now:,
+    message: character_message.Timer(timer: character_message.SaveTimer),
+  )
 }
 
 /// What the quest log says about the reset time, decided by the character as its reset timer's
@@ -220,17 +231,11 @@ pub fn quest_reset_due(
   session session: Session,
   now now: Now,
 ) -> exchange.Handled(Session) {
-  case connection_state.in_the_world(session.status) {
-    option.Some(_) ->
-      connection_character.taken(
-        session:,
-        now:,
-        message: character_message.Timer(
-          timer: character_message.QuestResetTimer,
-        ),
-      )
-    option.None -> outside_the_world(session:, now:)
-  }
+  fired_in_the_world(
+    session:,
+    now:,
+    message: character_message.Timer(timer: character_message.QuestResetTimer),
+  )
 }
 
 /// The quest deadline timer fired: every quest whose time has run out is botched
@@ -242,27 +247,24 @@ pub fn quest_deadline_due(
   session session: Session,
   now now: Now,
 ) -> exchange.Handled(Session) {
-  case connection_state.in_the_world(session.status) {
-    option.Some(_) ->
-      connection_character.taken(
-        session:,
-        now:,
-        message: character_message.Timer(
-          timer: character_message.QuestDeadlineTimer,
-        ),
-      )
-    option.None -> outside_the_world(session:, now:)
-  }
+  fired_in_the_world(
+    session:,
+    now:,
+    message: character_message.Timer(
+      timer: character_message.QuestDeadlineTimer,
+    ),
+  )
 }
 
-/// The effects that start the quest deadline timer for the earliest time limit of the log and the
-/// item expiry timer for the earliest moment a held item runs out, when no timer runs: at entry
-/// and when the claim is made again.
+/// The effects that start the quest deadline timer for the earliest time limit of the log, the
+/// item expiry timer for the earliest moment a held item runs out and the loot holder timer for
+/// the earliest moment a drop's corpse ends, when no timer runs: at entry and when the claim is
+/// made again.
 fn stay_timers_started(
   character character: character.State,
   now now: Now,
 ) -> List(Decided) {
-  list.append(
+  list.flatten([
     list.map(
       deadline_timer.moved(
         before: option.None,
@@ -275,7 +277,18 @@ fn stay_timers_started(
       ),
     ),
     item_expiry_started(character:, now:),
-  )
+    list.map(
+      deadline_timer.moved(
+        before: option.None,
+        after: loot_holder.next_deadline(holder: character.loot_holder),
+        now_ms: now.monotonic_ms,
+      ),
+      connection_effects.MovesDeadlineTimer(
+        connection_state.loot_holder_timer,
+        _,
+      ),
+    ),
+  ])
 }
 
 /// The effects that start the item expiry timer for the earliest moment a held item runs out,
@@ -302,19 +315,30 @@ pub fn item_expiry_due(
   session session: Session,
   now now: Now,
 ) -> exchange.Handled(Session) {
-  case connection_state.in_the_world(session.status) {
-    option.Some(_) ->
-      connection_character.taken(
-        session:,
-        now:,
-        message: character_message.Fired(trigger: character_message.ItemExpiry),
-      )
-    option.None -> outside_the_world(session:, now:)
-  }
+  fired_in_the_world(
+    session:,
+    now:,
+    message: character_message.Fired(trigger: character_message.ItemExpiry),
+  )
+}
+
+/// The loot holder timer fired: the drops whose corpse's time has run out are taken out of the
+/// holder, the client is told of each (genesis_prime/character/loot_holder `due`), and the timer
+/// starts again for the next deadline. A firing before the earliest deadline only starts the
+/// timer again.
+pub fn loot_holder_due(
+  session session: Session,
+  now now: Now,
+) -> exchange.Handled(Session) {
+  fired_in_the_world(
+    session:,
+    now:,
+    message: character_message.Timer(timer: character_message.LootHolderTimer),
+  )
 }
 
 /// The link paused the character because Sessions went away: the player's save, quest
-/// reset, quest deadline and item expiry timers are cancelled until `Resume`. Only a
+/// reset, quest deadline, item expiry and loot holder timers are cancelled until `Resume`. Only a
 /// player in the world is paused: a character in an ask, which the shell takes no watch
 /// end in, is a bug; one that holds no player has nothing to pause.
 pub fn paused(

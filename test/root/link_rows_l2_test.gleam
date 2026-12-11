@@ -158,6 +158,8 @@ fn a_kill_taken_after_the_answer_of_a_buy_counts_once() -> Nil {
           creature_id: Creature2Id(73_464),
           faction_id: Faction2Id(0),
           level: 1,
+          place: place_support.live_character_place(),
+          corpse_for_ms: 60_000,
         )),
       ),
     ])
