@@ -45,16 +45,18 @@ fn in_ranges(text: String, ranges: List(#(Int, Int))) -> Bool {
 }
 
 /// Whether the grapheme is one of `A` to `Z`.
-pub fn is_capital_letter(_grapheme: String) -> Bool {
-  panic as "is_capital_letter is not written yet"
+pub fn is_capital_letter(grapheme: String) -> Bool {
+  in_ranges(grapheme, [#(0x41, 0x5A)])
 }
 
-/// Whether the grapheme is a digit or one of `A` to `F`.
-pub fn is_uppercase_hex_digit(_grapheme: String) -> Bool {
-  panic as "is_uppercase_hex_digit is not written yet"
+/// Whether the grapheme is a digit or one of `A` to `F`, the hex digits of an upper-case
+/// text such as a seed.
+pub fn is_uppercase_hex_digit(grapheme: String) -> Bool {
+  in_ranges(grapheme, [#(0x30, 0x39), #(0x41, 0x46)])
 }
 
-/// Whether the grapheme is an ASCII letter, a digit or an underscore.
-pub fn is_identifier_character(_grapheme: String) -> Bool {
-  panic as "is_identifier_character is not written yet"
+/// Whether the grapheme is an ASCII letter, a digit or an underscore, the characters of a
+/// Gleam name.
+pub fn is_identifier_character(grapheme: String) -> Bool {
+  is_alphanumeric(grapheme) || grapheme == "_"
 }

@@ -5,8 +5,10 @@
 
 import genesis_prime/data/ascii
 import genesis_prime/data/table/spell4
+import genesis_prime/shared/quest/tool_link
 import gleam/int
 import gleam/list
+import gleam/result
 import gleam/string
 import qcheck
 import support/client_tables
@@ -172,10 +174,55 @@ pub fn an_identifier_character_is_an_ascii_letter_digit_or_underscore_test() -> 
   )
 }
 
+/// The quest tokens of a text as `tool_link` read them before the digit and letter tests
+/// became ASCII: the old tokenizer, kept here only to be compared with the new one. A digit is
+/// one of `0` to `9`; a letter or digit of any script beside the Q touches it.
+fn old_quest_tokens(text: String) -> List(Int) {
+  old_scan(rest: string.to_graphemes(text), after_word: False, found: [])
+}
+
+fn old_scan(
+  rest rest: List(String),
+  after_word after_word: Bool,
+  found found: List(Int),
+) -> List(Int) {
+  case rest {
+    [] -> list.reverse(found)
+    ["Q", ..after] if !after_word -> {
+      let #(digits, tail) = list.split_while(after, old_is_digit)
+      let touched = case tail {
+        [next, ..] -> old_is_alphanumeric(next)
+        [] -> False
+      }
+      case digits, touched, int.parse(string.concat(digits)) {
+        [_, ..], False, Ok(quest_id) ->
+          old_scan(rest: tail, after_word: False, found: [quest_id, ..found])
+        _, _, _ -> old_scan(rest: after, after_word: True, found:)
+      }
+    }
+    [grapheme, ..after] ->
+      old_scan(rest: after, after_word: old_is_alphanumeric(grapheme), found:)
+  }
+}
+
+fn old_is_digit(grapheme: String) -> Bool {
+  result.is_ok(int.parse(grapheme))
+}
+
+fn old_is_alphanumeric(grapheme: String) -> Bool {
+  old_is_digit(grapheme)
+  || string.lowercase(grapheme) != string.uppercase(grapheme)
+}
+
 /// How many of the texts name a quest, and which texts the old and the new reading give a
 /// different answer for.
-fn compared(_texts: List(String)) -> #(Int, List(String)) {
-  #(0, [])
+fn compared(texts: List(String)) -> #(Int, List(String)) {
+  let read = list.count(texts, fn(text) { tool_link.quest_tokens(text) != [] })
+  let differing =
+    list.filter(texts, fn(text) {
+      old_quest_tokens(text) != tool_link.quest_tokens(text)
+    })
+  #(read, differing)
 }
 
 pub fn a_letter_of_another_script_beside_a_q_shows_in_the_comparison_test() -> Nil {
