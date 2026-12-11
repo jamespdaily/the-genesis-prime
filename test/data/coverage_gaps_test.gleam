@@ -111,6 +111,10 @@ pub fn the_registry_holds_the_spell_plans_and_the_creatures_entries_test() -> Ni
       area: "Creature crowd control",
       missing: "a crowd-control state held by a creature when a viewer arrives: the viewer is not told of it, since the 0x262 does not carry it",
     ),
+    Entry(
+      area: "Weapons toggle",
+      missing: "a refusal of a toggle while the unit is mounted, in a vehicle or holds an emote the client blocks it for (the guards before the send at 0x1404da9d0 read the unit's state and its current emote and are not mapped to game terms): the server stores and tells the toggle of every living player",
+    ),
   ]
   list.each(known, fn(entry) {
     assert list.contains(entries, entry) as entry.missing

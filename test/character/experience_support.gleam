@@ -165,7 +165,8 @@ pub fn level_writes(taken taken: ConnectionStep(Request)) -> List(#(Int, Int)) {
         Ok(#(message.unit_id, value))
       unit_stat_change.Shield(..)
       | unit_stat_change.InterruptArmor(..)
-      | unit_stat_change.Absorption(..) -> Error(Nil)
+      | unit_stat_change.Absorption(..)
+      | unit_stat_change.Sheathed(..) -> Error(Nil)
     }
   })
 }

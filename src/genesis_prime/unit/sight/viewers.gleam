@@ -562,6 +562,7 @@ pub fn viewer_takes(
     | unit_news.InterruptArmor(..)
     | unit_news.Absorption(..)
     | unit_news.Level(..)
+    | unit_news.Sheathed(..)
     | unit_news.PropertiesChanged(..)
     | unit_news.Stealth(..)
     | unit_news.LookChanged(..)
@@ -964,6 +965,8 @@ pub fn viewer_takes(
         out.Write(connection_frames.level_frame(unit_id:, level:)),
       ])
     }
+    // Stub: a sheathed news writes nothing yet.
+    unit_news.Sheathed(..) -> #(entered, [])
     unit_news.PropertiesChanged(properties:) -> {
       use <- bool.guard(when: !shown, return: #(entered, []))
       let entered =
@@ -1456,6 +1459,7 @@ fn creature_news(
     | unit_news.InterruptArmor(..)
     | unit_news.Absorption(..)
     | unit_news.Level(..)
+    | unit_news.Sheathed(..)
     | unit_news.PropertiesChanged(..)
     | unit_news.Stealth(..)
     | unit_news.LookChanged(..)
@@ -1539,6 +1543,7 @@ fn life_news(
     | unit_news.InterruptArmor(..)
     | unit_news.Absorption(..)
     | unit_news.Level(..)
+    | unit_news.Sheathed(..)
     | unit_news.PropertiesChanged(..)
     | unit_news.Stealth(..)
     | unit_news.LookChanged(..)

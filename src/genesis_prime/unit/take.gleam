@@ -540,6 +540,8 @@ fn intended(
         now:,
         input: sprint_rule.KeyChanged(start: sprint.start == 1),
       )
+    // Stub: the toggle changes nothing yet.
+    intent_unit.ToggledWeapons(..) -> #(state, [])
   }
 }
 

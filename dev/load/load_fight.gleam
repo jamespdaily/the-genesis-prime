@@ -1044,6 +1044,7 @@ fn sign_of(news: unit_news.News) -> Result(load_round.Sign, Nil) {
     | unit_news.InterruptArmor(..)
     | unit_news.Absorption(..)
     | unit_news.Level(..)
+    | unit_news.Sheathed(..)
     | unit_news.CrowdControlApplied(..)
     | unit_news.CrowdControlEnded(..)
     | unit_news.CasterRestrictionApplied(..)

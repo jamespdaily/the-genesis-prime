@@ -304,6 +304,8 @@ pub type TwoEntered {
     started: login_support.Started,
     first: game_client.Game,
     second: game_client.Game,
+    /// The first player's character id, which it plays again after a camp.
+    first_character: Int,
     second_character: Int,
     /// The first client's whole entry burst.
     first_burst: List(Frame),
@@ -615,6 +617,7 @@ fn two_players_enter_reading(
     started:,
     first:,
     second:,
+    first_character:,
     second_character:,
     first_burst:,
     first_acted:,

@@ -145,6 +145,7 @@ fn of_news(unit_id unit_id: Int, news news: News) -> Told {
     | unit_news.InterruptArmor(..)
     | unit_news.Absorption(..)
     | unit_news.Level(..)
+    | unit_news.Sheathed(..)
     | unit_news.CrowdControlApplied(..)
     | unit_news.CrowdControlEnded(..)
     | unit_news.CasterRestrictionApplied(..)
