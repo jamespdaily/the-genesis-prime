@@ -8,6 +8,9 @@
 import bots/game_client.{type Game}
 import bots/login_client
 import bots/socket_read
+import genesis_prime/data/message/unit_stat_change
+import genesis_prime/data/message/unit_stat_changed.{UnitStatChanged}
+import genesis_prime/data/message/unit_stat_sheathed.{UnitStatSheathed}
 import genesis_prime/platform/socket/encrypted_frame.{GameWrapper}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/unit/sight/frames
@@ -212,4 +215,31 @@ pub fn a_read_until_waits_for_the_rest_of_a_message_that_arrives_in_parts_test()
     == #([frames.unit_removed_frame(unit_id: 5)], <<>>)
     as "the message, though its bytes came in two reads"
   game_client.close(game:)
+}
+
+/// The 0x938 that changes the weapon state (stat 15) of the unit to this value.
+fn sheathed_frame(unit_id unit_id: Int, value value: Int) -> Frame {
+  let assert Ok(body) =
+    unit_stat_changed.encode(UnitStatChanged(
+      unit_id:,
+      change: unit_stat_change.Sheathed(UnitStatSheathed(value:)),
+    ))
+    as "the stat change encodes"
+  Frame(message_id: 0x0938, body:)
+}
+
+pub fn a_stat_15_of_another_players_unit_reaches_the_bot_as_its_weapons_state_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The client's ApplyUnitStat case 15 reads the integer: non-zero sheathes the unit, 0 draws
+  // it. The server tells the stat to the other players only, so the bot's own unit is not read.
+  let frames = [
+    sheathed_frame(unit_id: 9, value: 1),
+    sheathed_frame(unit_id: 9, value: 0),
+    sheathed_frame(unit_id: 77, value: 0),
+    Frame(message_id: 0x0001, body: <<>>),
+  ]
+  assert game_client.sheathed_in(frames:, own_unit_id: 77) == [#(9, 1), #(9, 0)]
+    as "unit 9's two states in order, the bot's own unit 77 ignored, a non-stat frame ignored"
+  assert game_client.sheathed_in(frames:, own_unit_id: 9) == [#(77, 0)]
+    as "another own unit ignores that unit's states"
 }

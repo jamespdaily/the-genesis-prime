@@ -6,12 +6,15 @@
 //// count of ids at 11 and at 19.
 
 import bots/game_client
+import bots/socket_read
 import genesis_prime/data/message/send_chat_line
 import genesis_prime/data/message/send_whisper
 import genesis_prime/data/message/world_message
-import genesis_prime/platform/socket/frame
+import genesis_prime/platform/socket/frame.{Frame}
 import gleam/int
 import gleam/list
+import gleam/option.{Some}
+import support/tutorial_bot_support
 import tools/owned_test
 
 pub fn each_message_id_goes_at_the_kind_of_the_sender_the_client_uses_test() -> Nil {
@@ -57,4 +60,26 @@ pub fn sixty_five_ids_go_at_11_and_twenty_three_at_19_and_none_at_another_kind_t
   assert count(11) == 65 as "the 58 ids of SendWorldMessageKind0B and 7 more"
   assert count(19) == 23 as "the ids of SendGameMessageKind13"
   assert count(3) == 0x10000 - 65 - 23 as "every other id is at 3"
+}
+
+pub fn the_bots_target_attack_and_weapon_sends_are_the_clients_bytes_test() -> Nil {
+  use <- owned_test.run(5000)
+  // Each body is what the client's own sender writes: 0x185 the unit id in 32 bits (546 is
+  // 0x222; 0 clears the target), 0xE3 the button bit 1, 0x177 the sheathe bit (0 draws, 1
+  // sheathes); each rides the 0x38C at kind 3, the kind of SendWorldMessage.
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  game_client.set_target(game: peer.game, unit_id: 546)
+  game_client.set_target(game: peer.game, unit_id: 0)
+  game_client.default_attack(game: peer.game)
+  game_client.toggle_weapons(game: peer.game, sheathe: False)
+  game_client.toggle_weapons(game: peer.game, sheathe: True)
+  assert tutorial_bot_support.take_sent_kinded(peer:)
+    == [
+      #(Some(3), Frame(message_id: 0x0185, body: <<0x22, 0x02, 0x00, 0x00>>)),
+      #(Some(3), Frame(message_id: 0x0185, body: <<0, 0, 0, 0>>)),
+      #(Some(3), Frame(message_id: 0x00E3, body: <<1>>)),
+      #(Some(3), Frame(message_id: 0x0177, body: <<0>>)),
+      #(Some(3), Frame(message_id: 0x0177, body: <<1>>)),
+    ]
+    as "target 546, target 0, the default attack, draw and sheathe, each at kind 3"
 }

@@ -355,6 +355,7 @@ fn cast_effect(
       root_spell4_id:,
       parent_spell4_id:,
       caster_unit_id:,
+      ..,
     ) -> #(
       Book(started: dict.insert(
         book.started,

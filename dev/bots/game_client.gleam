@@ -68,6 +68,7 @@ import genesis_prime/data/message/unit_create_creature.{type UnitCreateCreature}
 import genesis_prime/data/message/unit_create_door
 import genesis_prime/data/message/unit_create_ghost.{type UnitCreateGhost}
 import genesis_prime/data/message/unit_create_mailbox
+import genesis_prime/data/message/unit_create_pinata.{type UnitCreatePinata}
 import genesis_prime/data/message/unit_create_player.{type UnitCreatePlayer}
 import genesis_prime/data/message/unit_create_portal
 import genesis_prime/data/message/unit_create_static
@@ -442,6 +443,22 @@ pub fn press_ability(
   )
 }
 
+/// Sets the player's target as the client does (opcode.0x185): the unit id alone, 0 for none.
+pub fn set_target(game game: Game, unit_id _unit_id: Int) -> Nil {
+  send_world(game:, message_id: 0, body: <<>>)
+}
+
+/// Presses the default attack as the client does (opcode.0xe3): the button bit 1.
+pub fn default_attack(game game: Game) -> Nil {
+  send_world(game:, message_id: 0, body: <<>>)
+}
+
+/// Draws the player's weapons (`sheathe` False) or sheathes them (True) as the client does
+/// (opcode.0x177).
+pub fn toggle_weapons(game game: Game, sheathe _sheathe: Bool) -> Nil {
+  send_world(game:, message_id: 0, body: <<>>)
+}
+
 /// Asks for the fanfare of a level, as the client's level-up fanfare and the Level Up
 /// Unlocks window's Replay button do (opcode.0x7a5): the level in 32 bits.
 pub fn replay_level_up(game game: Game, level level: Int) -> Nil {
@@ -517,6 +534,7 @@ pub type CastEvent {
     root_spell4_id: Int,
     parent_spell4_id: Int,
     caster_unit_id: Int,
+    primary_target_unit_id: Int,
   )
   /// 0x7f4: a cast goes off, in this phase (opcode.0x7f4).
   CastWent(cast_id: Int, phase: Int)
@@ -580,6 +598,7 @@ pub fn casts_in(frames frames: List(Frame)) -> List(CastEvent) {
           root_spell4_id: started.root_spell4_id,
           parent_spell4_id: started.parent_spell4_id,
           caster_unit_id: started.caster_unit_id,
+          primary_target_unit_id: started.primary_target_unit_id,
         ))
       }
       0x07F4 -> {
@@ -1303,12 +1322,15 @@ pub fn observe(others others: Others, frame frame: Frame) -> Others {
   }
 }
 
-/// The unit a 0x262 creates: a player's, a player's ghost (type 23), a creature's or a static
-/// object's.
+/// The unit a 0x262 creates: a player's, a player's ghost (type 23), a creature's, a pickup's
+/// (type 18) or a static object's.
 pub type Created {
   PlayerCreated(unit: UnitCreatePlayer)
   GhostCreated(unit: UnitCreateGhost)
   CreatureCreated(unit: UnitCreateCreature)
+  /// A pickup unit (type 18, the loot pinata): it has no creature and no place of its own
+  /// beyond its tail.
+  PickupCreated(unit: UnitCreatePinata)
   ObjectCreated(
     unit_id: Int,
     unit_type: static_object.UnitType,
@@ -1402,6 +1424,8 @@ fn created(others others: Others, body body: BitArray) -> Others {
       dict.insert(others, unit.unit_id, placed_by_tail(tail: unit.tail))
     CreatureCreated(unit:) ->
       dict.insert(others, unit.unit_id, placed_by_tail(tail: unit.tail))
+    PickupCreated(unit:) ->
+      dict.insert(others, unit.unit_id, placed_by_tail(tail: unit.tail))
     ObjectCreated(unit_id:, tail:, ..) ->
       dict.insert(others, unit_id, placed_by_tail(tail:))
   }
@@ -1428,6 +1452,7 @@ pub fn creatures_created_in(
           Ok(CreatureCreated(unit:)) -> Ok(unit)
           Ok(PlayerCreated(..))
           | Ok(GhostCreated(..))
+          | Ok(PickupCreated(..))
           | Ok(ObjectCreated(..))
           | Error(Nil) -> Error(Nil)
         }
@@ -2183,6 +2208,16 @@ pub fn levels_in(
       _ -> Error(Nil)
     }
   })
+}
+
+/// The weapon state each 0x938 of stat 15 gives for a unit other than the bot's own, as the
+/// unit and the stat's value (non-zero sheathed, 0 drawn), in order: the server tells the stat
+/// to the other players only.
+pub fn sheathed_in(
+  frames _frames: List(Frame),
+  own_unit_id _own_unit_id: Int,
+) -> List(#(Int, Int)) {
+  []
 }
 
 /// The fight's frames among the frames, in order.

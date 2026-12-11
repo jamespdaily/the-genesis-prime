@@ -77,6 +77,7 @@ import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/set
 import gleam/string
+import load/load_sight
 import support/already_there
 import support/fixture_tables
 import support/message_support
@@ -5401,4 +5402,36 @@ pub fn a_walk_waits_at_each_empty_place_and_tries_the_next_and_raises_silent_aft
     run: final,
     row: "under Final the unit shown at the second place",
   )
+}
+
+pub fn every_reader_of_a_created_unit_has_an_arm_for_a_pickup_unit_test() -> Nil {
+  use <- owned_test.run(5000)
+  // A pickup unit (type 18, the loot pinata) is neither a player nor a creature: each reader of
+  // a 0x262 takes it without a crash and counts it as neither.
+  let pickup = tutorial_bot_support.created_pickup(unit_id: 0x2001)
+  let units = heard([pickup])
+  assert units.creatures == dict.new()
+    as "the tutorial bot books no creature for a pickup"
+  assert tutorial_bot.nearest(units:, from: beast_at, creatures: [battle_beast])
+    == Error(Nil)
+    as "and finds no creature to fight at it"
+  let sight =
+    load_sight.read(
+      sight: load_sight.new(own_unit_id: 1),
+      frame: pickup,
+      at_us: 0,
+    )
+  assert load_sight.players_shown(sights: [sight]) == 0
+    as "the load sight counts no player shown for a pickup"
+  assert sight.shown == set.new() as "and holds no unit shown"
+  let others = game_client.observe(others: dict.new(), frame: pickup)
+  assert dict.keys(others) == [0x2001]
+    as "observe holds the pickup at its place, as it holds a static object"
+  assert game_client.creatures_created_in(frames: [pickup]) == []
+    as "no creature is taken from it"
+  assert case game_client.created_unit(body: pickup.body) {
+    Ok(game_client.PickupCreated(unit:)) -> unit.unit_id == 0x2001
+    _ -> False
+  }
+    as "the client's reader of 0x262 names it a pickup with its unit id"
 }

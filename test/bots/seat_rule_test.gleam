@@ -13,9 +13,13 @@
 ////   167, with 164 and 186 rows of its 350; 165 is their parent and has none), and its
 ////   GameFormula row 145 gives the highest level, 50, whose XpPerLevel row, like each
 ////   level's from 1, is in the table (201 rows).
+//// - The creature of `--hunt`: the fixture's Creature2 rows hold 4064 with 0x4000 in its
+////   `uiFlags` (the client refuses a player's target at it) and 4148 without; no row has the
+////   id 99999999 (`target_join_test`).
 
 import bots/sitting_bot/seat_rule.{
-  NoSuchFaction, NoSuchLevel, NoSuchWorld, NoSuchZone, OutsideTheBox, Place,
+  NoSuchCreature, NoSuchFaction, NoSuchLevel, NoSuchWorld, NoSuchZone,
+  NotATarget, OutsideTheBox, Place,
 }
 import genesis_prime/character/chat/dev_command.{AxisX, AxisY, AxisZ}
 import genesis_prime/data/table/character_creation
@@ -271,5 +275,28 @@ pub fn a_faction_or_level_the_tables_do_not_allow_is_refused_test() -> Nil {
   int.range(from: 1, to: 51, with: Nil, run: fn(_, level) {
     assert seat_rule.check_level(tables:, level:) == Ok(Nil)
       as "every level from 1 to 50 is allowed"
+  })
+}
+
+pub fn a_hunt_is_refused_for_a_creature_the_client_would_not_target_or_that_has_no_row_test() -> Nil {
+  use <- owned_test.run(300_000)
+  let tables = fixture_tables.shared()
+  let creatures = [
+    #(4064, Error(NotATarget(creature_id: 4064)), "its uiFlags have bit 0x4000"),
+    #(4148, Ok(Nil), "its uiFlags have no bit 0x4000"),
+    #(
+      99_999_999,
+      Error(NoSuchCreature(creature_id: 99_999_999)),
+      "no Creature2 row has the id",
+    ),
+  ]
+  list.each(creatures, fn(row) {
+    let #(creature_id, expected, reason) = row
+    assert seat_rule.check_creature(tables:, creature_id:) == expected as reason
+  })
+  list.each([4064, 99_999_999], fn(creature_id) {
+    let assert Error(refusal) = seat_rule.check_creature(tables:, creature_id:)
+    assert seat_rule.describe(refusal:) != ""
+      as "each refusal has a sentence that says why"
   })
 }

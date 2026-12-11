@@ -257,6 +257,8 @@ import bots/sitting_bot/effects.{type Book, type Effect}
 import bots/sitting_bot/equip_checks
 import bots/sitting_bot/fight_checks
 import bots/sitting_bot/follow.{type Following}
+import bots/sitting_bot/hunt
+import bots/sitting_bot/hunt_checks
 import bots/sitting_bot/probe_checks
 import bots/sitting_bot/probe_picks
 import bots/sitting_bot/seat_rule.{type Place, Place}
@@ -330,6 +332,8 @@ pub type Options {
     trainer: Bool,
     equip: Bool,
     drop: Option(Int),
+    hunt: Option(Int),
+    weapons_of: Option(String),
     equip_answers: Option(String),
     ports: Ports,
   )
@@ -401,6 +405,11 @@ pub type Usage {
   NotACreature(text: String)
   DropTwice
   DropIsForTheFullRun
+  NotAHunt(text: String)
+  HuntTwice
+  WeaponsOfTwice
+  /// `--hunt` or `--weapons-of`, named with its dashes, is for the full run.
+  HuntIsForTheFullRun(flag: String)
   EquipAnswersTwice
   EquipAnswersIsForTheFullRun
   /// Two flags the run does not take together, each named with its dashes.
@@ -433,6 +442,8 @@ type Raw {
     trainer: Bool,
     equip: Bool,
     drop: Option(Int),
+    hunt: Option(Int),
+    weapons_of: Option(String),
     equip_answers: Option(String),
     ports: Option(Ports),
   )
@@ -463,6 +474,8 @@ pub fn parse_arguments(arguments: List(String)) -> Result(Options, Usage) {
       trainer: False,
       equip: False,
       drop: None,
+      hunt: None,
+      weapons_of: None,
       equip_answers: None,
       ports: None,
     ),
@@ -709,6 +722,8 @@ fn finished(raw raw: Raw) -> Result(Options, Usage) {
     trainer: raw.trainer,
     equip: raw.equip,
     drop: raw.drop,
+    hunt: raw.hunt,
+    weapons_of: raw.weapons_of,
     equip_answers: raw.equip_answers,
     ports: option.unwrap(raw.ports, local_ports()),
   )
@@ -776,6 +791,17 @@ fn describe_usage(usage: Usage) -> String {
       <> "\"\n"
       <> how
     DropTwice -> "--drop is given once\n" <> how
+    NotAHunt(text:) ->
+      "--hunt takes the Creature2 id of the creature to kill, a whole number, not \""
+      <> text
+      <> "\"\n"
+      <> how
+    HuntTwice -> "--hunt is given once\n" <> how
+    WeaponsOfTwice -> "--weapons-of is given once\n" <> how
+    HuntIsForTheFullRun(flag:) ->
+      flag
+      <> " is for the full run: it takes none of --prepare, --prepared, --press and --at\n"
+      <> how
     DropIsForTheFullRun ->
       "--drop is for the full run: it takes none of --prepare, --prepared, --press and --at\n"
       <> how
@@ -1145,6 +1171,7 @@ pub type CheckDuty {
   EquipCheck(every_ms: Int)
   DropCheck(DropDuty)
   ProbeCheck(ProbeDuty)
+  HuntCheck(HuntDuty)
 }
 
 /// How often the bot looks for the check's next step, in milliseconds.
@@ -1154,6 +1181,7 @@ fn check_every_ms(check check: CheckDuty) -> Int {
     EquipCheck(every_ms:) -> every_ms
     DropCheck(duty) -> duty.every_ms
     ProbeCheck(duty) -> duty.every_ms
+    HuntCheck(duty) -> duty.every_ms
   }
 }
 
@@ -1165,6 +1193,13 @@ pub type ProbeDuty {
     picks: List(Result(probe_picks.Pick, probe_checks.Missing)),
     every_ms: Int,
   )
+}
+
+/// The hunt, asked for with `--hunt` (the Creature2 id of the creature to kill) and the player
+/// whose weapons the bot watches, asked for with `--weapons-of`, and how often the bot looks for
+/// its next step, in milliseconds.
+pub type HuntDuty {
+  HuntDuty(creature_id: Option(Int), weapons_of: Option(String), every_ms: Int)
 }
 
 /// The quest-item drop check, asked for with `--drop`: the Creature2 id of the creature the bot
@@ -1493,6 +1528,9 @@ pub type Event {
   /// A move of a worn piece or a probe item the bot sent (0x0182): what it moves and the places
   /// it leaves and goes to, as location and bag index.
   EquipMoveSent(of: MoveOf, item_guid: Int, from: ItemPlace, to: ItemPlace)
+  /// A message of the hunt the bot sent: a target, a press of the default attack or a weapon
+  /// toggle.
+  HuntSent(send: hunt.Send)
   /// The server ended the connection.
   ServerEnded(reason: String)
   /// A line the bot ends with for one check of the combat sitting: PASS, FAIL or
@@ -1545,6 +1583,7 @@ fn of_unit(event: Event) -> OfUnit {
     | LearnSent(..)
     | LearnAnswered(..)
     | EquipMoveSent(..)
+    | HuntSent(..)
     | ServerEnded(..)
     | Checked(..) -> Other
   }
@@ -1609,6 +1648,7 @@ fn note(tally tally: Tally, event event: Event) -> #(Tally, Bool) {
     | LearnSent(..)
     | LearnAnswered(..)
     | EquipMoveSent(..)
+    | HuntSent(..)
     | ServerEnded(..)
     | Checked(..) -> #(tally, True)
   }
@@ -1708,8 +1748,20 @@ fn describe(event: Event) -> String {
       <> int.to_string(to.location)
       <> "/"
       <> int.to_string(to.bag_index)
+    HuntSent(send:) -> "sent " <> describe_hunt_send(send:)
     ServerEnded(reason:) -> "the server ended the connection: " <> reason
     Checked(line:) -> line
+  }
+}
+
+/// What the hunt's message says: its message id and what it does.
+fn describe_hunt_send(send send: hunt.Send) -> String {
+  case send {
+    hunt.DrawWeapons -> "weapons toggle 0x0177: draw"
+    hunt.SetTarget(unit_id:) -> "target 0x0185: unit " <> int.to_string(unit_id)
+    hunt.ClearTarget -> "target 0x0185: none"
+    hunt.Attack -> "default attack 0x00E3"
+    hunt.SheatheWeapons -> "weapons toggle 0x0177: sheathe"
   }
 }
 
@@ -1759,7 +1811,7 @@ pub fn events_of(frame: Frame) -> List(Event) {
   case frame.message_id {
     0x0262 -> {
       let assert Ok(created) = game_client.created_unit(body: frame.body)
-        as "0x0262 decodes as a player's, a creature's or a static object's"
+        as "0x0262 decodes as a player's, a creature's, a pickup's or a static object's"
       case created {
         game_client.PlayerCreated(unit:) -> [
           UnitShown(unit_id: unit.unit_id, name: unit.name),
@@ -1767,7 +1819,9 @@ pub fn events_of(frame: Frame) -> List(Event) {
         game_client.CreatureCreated(unit:) -> [
           CreatureShown(unit_id: unit.unit_id, creature_id: unit.creature_id),
         ]
-        game_client.GhostCreated(..) | game_client.ObjectCreated(..) -> []
+        game_client.GhostCreated(..)
+        | game_client.PickupCreated(..)
+        | game_client.ObjectCreated(..) -> []
       }
     }
     0x0638 -> {
@@ -1991,6 +2045,18 @@ pub fn sitting_in(
             ),
             ready_ms: 0,
           ))
+        HuntCheck(duty) ->
+          RunningHunt(Hunting(
+            duty:,
+            hunt: option.map(duty.creature_id, fn(creature_id) {
+              hunt.new(creature_id:, kills_wanted: hunt.kills_wanted)
+            }),
+            checks: hunt_checks.new(
+              own_unit_id: player.unit_id,
+              creature_id: duty.creature_id,
+              watching: duty.weapons_of,
+            ),
+          ))
         ProbeCheck(duty) ->
           RunningProbe(
             probe_checks.new(plan: probe_picks.probes_in(
@@ -2018,8 +2084,15 @@ type Drops {
   )
 }
 
+/// The hunt at a sitting: its duty, the rule that decides what the bot sends (none for a bot that
+/// only watches) and what the checks have read.
+type Hunting {
+  Hunting(duty: HuntDuty, hunt: Option(hunt.Hunt), checks: hunt_checks.State)
+}
+
 /// A check the sitting runs, with what its rule has read.
 type RunningCheck {
+  RunningHunt(Hunting)
   RunningTrainer(trainer_checks.State)
   RunningEquip(equip_checks.State)
   RunningDrop(Drops)
@@ -2075,6 +2148,7 @@ fn step(
     RunningEquip(state) -> equip_stepped(sitting:, state:)
     RunningDrop(drops) -> drop_stepped(sitting:, drops:)
     RunningProbe(state) -> probe_stepped(sitting:, state:)
+    RunningHunt(hunting) -> #(sitting, RunningHunt(hunting))
   }
 }
 
@@ -2312,6 +2386,8 @@ fn check_lines(
     RunningEquip(state) ->
       list.map(equip_checks.outcomes(state:, now_ms:), equip_checks.line)
     RunningProbe(state) -> probe_checks.lines(state:, now_ms:)
+    RunningHunt(Hunting(checks:, ..)) ->
+      hunt_checks.lines(state: checks, now_ms:)
     RunningDrop(Drops(state:, killer:, ..)) -> [
       drop_checks.line(drop_checks.outcome(state:))
       <> case killer {
@@ -2530,6 +2606,7 @@ fn check_told(
       RunningDrop(drop_read(sitting:, drops:, frame:)),
     )
     RunningProbe(state) -> probe_read(sitting:, state:, frame:)
+    RunningHunt(hunting) -> #(sitting, RunningHunt(hunting))
   }
 }
 
