@@ -23,7 +23,7 @@ import tools/owned_test
 const medic_attacks = [55_533, 26_434]
 
 /// A Medic that has sent the client's 0x0185 for a hostile creature that stands at its own
-/// place, and then sends the 0xE3 with the body 01 the recording holds: the unit starts the
+/// place, and then sends the 0xE3 with the body 00 that 32 of the 33 recorded sends carry: the unit starts the
 /// class's attack at the creature and the connection writes its cast frames, with no 0x7fd.
 pub fn a_default_attack_cast_runs_through_the_unit_shell_test() -> Nil {
   use <- owned_test.run(60_000)
@@ -60,7 +60,7 @@ pub fn a_default_attack_cast_runs_through_the_unit_shell_test() -> Nil {
       event: step.OwnEvent(
         step.Read(
           connection_support.world_message(message_id: 0x00E3, body: <<
-            1,
+            0,
           >>),
         ),
       ),

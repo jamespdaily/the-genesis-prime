@@ -13,7 +13,8 @@
 
 import genesis_prime/data/message/cast_result
 import genesis_prime/data/message/client_default_attack.{ClientDefaultAttack}
-import genesis_prime/data/message/spell_cast_refused
+import genesis_prime/data/table/id.{Spell4Id}
+import genesis_prime/data/table/spell4
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/spell/activate
 import genesis_prime/shared/unit/faction_level.{Hostile}
@@ -29,6 +30,7 @@ import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import map/map_support
+import support/fixture_tables
 import support/player_state_support
 import tools/owned_test
 import unit/cast/cast_support as support
@@ -42,7 +44,7 @@ fn holding(target target: Option(Int)) -> Caster {
   let scene = support.caster()
   cast_state.Caster(
     ..scene,
-    attacks: Some(support.attacks_of(class_id: 4)),
+    attack: Some(support.attack_of(class_id: 4, weapon: scene.weapon)),
     player: prerequisite.Player(..scene.player, class_id: 4),
     held_target: target,
   )
@@ -55,7 +57,11 @@ fn at_the_creature() -> Caster {
 
 /// The caster with no item in slot 16.
 fn unarmed(caster caster: Caster) -> Caster {
-  cast_state.Caster(..caster, weapon: None)
+  cast_state.Caster(
+    ..caster,
+    weapon: None,
+    attack: Some(support.attack_of(class_id: 4, weapon: None)),
+  )
 }
 
 /// The caster holding the other player, who is in its sight as `player` is.
@@ -120,11 +126,7 @@ fn pressed(
 /// The refusals the effects write, as the client reads them: the client cast id and the
 /// result's number.
 fn refused_as(effects effects: List(Effect)) -> List(#(Int, Int)) {
-  support.decoded_in(
-    effects:,
-    message_id: spell_cast_refused.message_id,
-    decode: spell_cast_refused.decode,
-  )
+  support.refused_in(effects:)
   |> list.map(fn(refused) {
     #(refused.client_cast_id, cast_result.to_value(refused.result))
   })
@@ -255,6 +257,76 @@ pub fn default_attack_is_judged_like_a_held_key_test() -> Nil {
   })
 }
 
+pub fn the_medic_attacks_have_the_cooldown_kinds_the_press_relies_on_test() -> Nil {
+  use <- owned_test.run(5000)
+  let tables = fixture_tables.shared()
+  let assert Ok(armed) = spell4.get(tables:, id: Spell4Id(55_533))
+    as "the Spell4 row of the armed Medic attack"
+  let assert Ok(bare) = spell4.get(tables:, id: Spell4Id(26_434))
+    as "the Spell4 row of the unarmed Medic attack"
+  assert armed.global_cooldown_enum == 2
+    as "55533 has globalCooldownEnum 2: refused while the global cooldown runs, and starts none"
+  assert armed.spell_cool_down == 0 as "55533 has no cooldown of its own"
+  assert bare.global_cooldown_enum == 0
+    as "26434 has globalCooldownEnum 0: it starts the global cooldown"
+  assert bare.spell_cool_down_id_global == 129
+    as "26434 reads SpellCoolDown 129, the 1000 ms global cooldown"
+}
+
+pub fn an_armed_warrior_or_stalker_default_attack_is_refused_as_not_built_test() -> Nil {
+  use <- owned_test.run(5000)
+  list.each([#(1, 55_543), #(5, 55_198)], fn(class_and_spell) {
+    let #(class_id, spell4_id) = class_and_spell
+    let scene = at_the_creature()
+    let caster =
+      cast_state.Caster(
+        ..scene,
+        attack: Some(support.attack_of(class_id:, weapon: scene.weapon)),
+        player: prerequisite.Player(..scene.player, class_id:),
+      )
+    assert { support.attack_of(class_id:, weapon: scene.weapon) }.spell4_id.value
+      == spell4_id
+      as "the armed primary attack of the class is the one the Class row names"
+    let #(_, effects) =
+      pressed(
+        state: cast_state.new(),
+        caster:,
+        bit: 0,
+        target_of: support.creature_in_sight,
+        at: 1000,
+      )
+    assert refused_as(effects:) == [#(0, 285)]
+      as "an attack the server cannot build is refused with the result 285 the server picks for every unbuilt spell, with client cast id 0"
+    assert support.started_spell4_ids(effects:) == [] as "and starts nothing"
+  })
+}
+
+pub fn two_quick_armed_default_attacks_both_cast_test() -> Nil {
+  use <- owned_test.run(5000)
+  let caster = at_the_creature()
+  let #(state, effects) =
+    pressed(
+      state: cast_state.new(),
+      caster:,
+      bit: 0,
+      target_of: support.creature_in_sight,
+      at: 1000,
+    )
+  assert support.started_spell4_ids(effects:) == [55_533]
+    as "the first armed press casts 55533"
+  let #(_, effects) =
+    pressed(
+      state:,
+      caster:,
+      bit: 0,
+      target_of: support.creature_in_sight,
+      at: 1200,
+    )
+  assert support.started_spell4_ids(effects:) == [55_533]
+    as "a second armed press 0.2 s later casts too: 55533 is kind 2 and starts no global cooldown, so nothing is running"
+  assert refused_as(effects:) == [] as "and nothing is refused"
+}
+
 pub fn default_attack_starts_the_global_cooldown_by_kind_test() -> Nil {
   use <- owned_test.run(5000)
   let #(state, effects) =
@@ -337,7 +409,7 @@ pub fn default_attack_bit_is_ignored_test() -> Nil {
     )
   }
   assert run(0) == run(1)
-    as "opcode.0xe3: the client sends a 1 on every click, with no release message; the server reads one 0xE3 as one attack, whatever the bit"
+    as "opcode.0xe3: the client usually writes 0 and writes 1 while its hold setting is on (32 of the 33 recorded sends are 0), with no release message; the server ignores the bit and reads one 0xE3 as one attack"
   let #(started, _, _, _) = run(0)
   assert started == [55_533] as "and the bit 0 attack casts"
 }

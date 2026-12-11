@@ -448,6 +448,10 @@ pub fn the_registry_states_what_the_auto_attack_press_does_not_mirror_test() -> 
     as "an entry says the unarmed attack while disarmed or subdued is not mirrored, and that Silence never changes the choice"
   assert says(["tradeskill node", "UseItem", "0xE3"])
     as "an entry says a tradeskill node target is not mirrored: the client uses the item and sends no 0xE3"
+  assert says([
+    "the Warrior's and the Stalker's armed attacks", "vital modifier", "Proxy",
+  ])
+    as "an entry says the Warrior's and the Stalker's armed attacks are not built, and why"
   assert list.all(held, fn(entry) { !string.contains(entry.missing, "#") })
     as "no entry names an issue"
 }
