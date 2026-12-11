@@ -844,9 +844,9 @@ pub fn every_client_item_of_the_four_kinds_is_read_or_refused_only_for_another_g
 }
 
 /// Every wearable client row is given, or is `Unread` for one of the gaps that remain.
-/// A row is wearable when it is no proxy (Item2.flags 0x4000, which issue 1052 closes) and
+/// A row is wearable when it is no proxy (Item2.flags 0x4000, an open gap) and
 /// its slot flags are not 0, as the client's slot rows say. The remaining gaps are
-/// flags 0x8000, PvP, worked out here from the column and open under issue 56, and the
+/// flags 0x8000, PvP, worked out here from the column and open, and the
 /// budget's own (an ItemStat kind no row holds, a support beyond its range, a resource
 /// maximum). The counts are the coverage measure of items' properties: 46,842 wearable
 /// rows, 42,343 given, 4,497 PvP and 2 for the budget's own gaps.

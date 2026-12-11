@@ -1,7 +1,7 @@
 //// The spawns that start in each world from the whole world database, loaded
 //// through the content load with the client's real tables. Expected values come
 //// from these places.
-//// - The decode of issue 375 (its facts `world_data.creature_disposition` and
+//// - The decode of the world spawns (its facts `world_data.creature_disposition` and
 ////   `world_data.spawn_checks`), re-run by a scratch Python reimplementation of
 ////   the selection (a quest creature starts whatever else it links to, and
 ////   whether or not a player faction may attack it) that gave 40,043 with the

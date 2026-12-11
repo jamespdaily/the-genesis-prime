@@ -1663,7 +1663,7 @@ type AllyEvent {
   AllyDies
 }
 
-/// The Design's end paths of #570 Part 7, and `landing.changed`, `caster_unseen`,
+/// The Design's end paths of the held-cast step (Part 7), and `landing.changed`, `caster_unseen`,
 /// `caster_removed` and `ended_at_death`: when the ledger's last source of a cast leaves,
 /// the ally tells the map `HeldCastEnded` with the cast id, once per cast, in cast id order,
 /// after what it writes for its own client; the map relays it to the viewers that remain. The

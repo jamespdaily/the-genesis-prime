@@ -2,7 +2,7 @@
 //// player first sees their spawn and stopped when no player has for the idle stop
 //// (`genesis_prime/unit/creature/creature`, `creature_supervisor`,
 //// `creature_registry`). Expected values come from these places.
-//// - The design of the world spawns (the Design artifact of issue 375, sections 3
+//// - The design of the world spawns (its sections 3
 ////   and 6): a creature runs only while a player sees its spawn and up to the idle
 ////   stop after; it is found by `Creature(map, incarnation, unit_id, life)` from the
 ////   moment it is started, and not any more once it ended; a spawn stopped and seen
@@ -422,9 +422,9 @@ pub fn a_summoned_creature_that_crashes_under_its_supervisor_is_gone_to_the_play
 
 // ---- a property modifier a player's cast puts on a creature ----
 
-// ---- a thrown creature, seen by a watching client (issue 788) ----
+// ---- a thrown creature, seen by a watching client ----
 
-// ---- a despawn a player's cast puts on a creature (issue 793) ----
+// ---- a despawn a player's cast puts on a creature ----
 
 /// The despawn row the plan reads from planted columns of one of the client's rows
 /// (`table_rows -- Spell4Effects 56028 99864 119478`), each aimed at the target

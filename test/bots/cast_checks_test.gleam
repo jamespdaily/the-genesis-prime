@@ -1,7 +1,7 @@
 //// What the sitting bot's rule for the cast checks of the combat sitting
 //// (`bots/sitting_bot/cast_checks`) says of the casts a creature sends: checks 16, 17,
 //// 21 and 23. Expected values come from the sitting list's text for each check (the
-//// 26-check list, comment 7537196600 on #1690), the client's Spell4 rows and
+//// 26-check list), the client's Spell4 rows and
 //// `creature_attack_guess.spells_of`; each test names the one it uses.
 
 import bots/sitting_bot/ability.{type SpellName, Blank, Missing, Named}

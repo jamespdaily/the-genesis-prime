@@ -1,4 +1,4 @@
-//// The optimistic item spend at the layers that decide it (part 7b2 of #1483; the Design's 4.6,
+//// The optimistic item spend at the layers that decide it (part 7b2; the Design's 4.6,
 //// R9, R12, R13, part 0 rows F to I and decision 2): the unit's pure press and copy rule
 //// (`copies.predicted`, `copies.take`) and the character's pure `Spend` rule
 //// (`character_rule.step`), driven by a small scene that carries the messages between them

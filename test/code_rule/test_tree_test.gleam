@@ -1,5 +1,5 @@
-//// The test-tree rule. Expected values are the approved test list on the tests-mirror issue
-//// (#1649): a test module sits in the folder of the code it tests, so the tree of `test/` mirrors
+//// The test-tree rule. Expected values are the approved test list of the tests-mirror step:
+//// a test module sits in the folder of the code it tests, so the tree of `test/` mirrors
 //// the tree of `src/genesis_prime` and `dev`. Every case but the two tree tests is planted.
 
 import code_rule/planted

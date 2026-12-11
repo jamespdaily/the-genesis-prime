@@ -774,7 +774,7 @@ pub fn the_holocrypt_comes_back_as_wake_here_then_leaves_the_map_and_joins_at_th
     as "a viewer at the start place is sent the player's 0x262 there"
 }
 
-/// The rest of a read belongs to the stay it was sent in (the Design of #1483, 4.2): the client
+/// The rest of a read belongs to the stay it was sent in (the Design, 4.2): the client
 /// is a ghost until the join's 0xAD and sends its move and a second choice in the read that holds
 /// the first, and the host tells the old stay's unit all three. A real unit takes them before its
 /// `Leave` (the unit's message to the character is taken after the read's step): the first choice
@@ -1516,7 +1516,7 @@ pub fn a_player_dead_at_camp_enters_again_dead_at_the_body_and_a_character_never
     as "at full health"
 }
 
-// ------------------------------------------- the map is told the life (issue 496)
+// ------------------------------------------- the map is told the life
 //
 // What the connection tells its map when its player dies or wakes: a tell to the run of
 // the player's map, for the player's connection (`map/map` `LifeChanged`), so the map

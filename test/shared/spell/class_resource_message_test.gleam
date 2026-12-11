@@ -9,12 +9,12 @@
 ////   n for slots 0 to 6), `0x1404584b0` (a property's base and value),
 ////   `0x1400975b0` and `opcode.0x935` (0x935 is a 32-bit unit, a 5-bit stat and a
 ////   float), `opcode.0x938.resource_stats` (0x938 of stats 2 to 9 zeroes the slot).
-//// - The step's design (issue 403, the Design artifact's values table): each
+//// - The step's design (its values table): each
 ////   class's slot, maximum and start.
 //// - The bit stream writes each field from its lowest bit up, in field order, as
 ////   the client's reader reads it (the 0x938 vector of combat_message_vector_test).
 ////
-//// - The design of issue 945: Focus is stat 1 (`ApplyUnitStat` 0x1403d9a60 case 1,
+//// - The design: Focus is stat 1 (`ApplyUnitStat` 0x1403d9a60 case 1,
 ////   `SetUnitStatsFromCreate` 0x140458140 case 1: the float form only, at the unit's
 ////   +0x218) with its maximum as property 5 (`GetMaxFocus` 0x14064a810), for the
 ////   classes whose level grants cost it, at the pool of 1000 (the server's choice).

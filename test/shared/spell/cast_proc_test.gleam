@@ -3182,7 +3182,7 @@ pub fn a_heal_that_moves_nothing_still_raises_a_heal_test() -> Nil {
 pub fn no_critical_heal_is_raised_while_heals_never_crit_test() -> Nil {
   use <- owned_test.run(60_000)
   // The 69 kind-147 rows are read and silent: no heal is rolled a critical until the issue
-  // that closes this gap (issue 830), so a heal raises only the plain heal.
+  // that closes this gap, so a heal raises only the plain heal.
   let steps =
     healed_steps(health: 500, rows: [heal(id: 1, delay_ms: 0)], procs: [
       firing(
@@ -3809,7 +3809,7 @@ pub fn the_stalkers_178239_takes_no_effect_from_its_own_hits_test() -> Nil {
   assert !cast_proc.has_pending(cast: state)
 }
 
-// ---- part A of the triggers (issue 792) ----
+// ---- part A of the triggers ----
 //
 // Every reading here is a guess: no client code reads a Proc row, so the kinds rest on the texts of
 // `Spell4Effects.effectType.14.dataBits00.fairly_sure`. The tests show what the server does
@@ -4028,7 +4028,7 @@ pub fn proc_heal_received_fires_test() -> Nil {
   use <- owned_test.run(60_000)
   // Spell4Effects.effectType.14.dataBits00.fairly_sure: kind 21 is 'receives a heal' (text
   // 569376 'On Taking a Heal'). Only a heal the holder lands on itself counts: a heal aimed
-  // at another unit lands nothing (the rule's own answer, issue 570).
+  // at another unit lands nothing (the rule's own answer).
   let steps =
     healed_steps(health: 500, rows: [heal(id: 1, delay_ms: 0)], procs: [
       firing(

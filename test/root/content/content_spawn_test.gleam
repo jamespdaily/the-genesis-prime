@@ -9,7 +9,7 @@
 ////   (Creature2 36884, faction 463 = Creature2.factionId, display 24656 = the one entry of
 ////   Creature2DisplayGroupEntry group 27243, no stats), in world 426. The query reads in
 ////   world and id order, so world 426 comes before world 3460.
-//// - The design of the world spawns (the Design artifact of issue 375, section 1):
+//// - The design of the world spawns (its section 1):
 ////   a selection's spawns are put once, one term for each world, and read by the
 ////   world's id; a world with none has no term and no spawns.
 

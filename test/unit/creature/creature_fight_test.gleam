@@ -2,7 +2,7 @@
 //// creature's own rule (`genesis_prime/unit/creature/creature`) as the pure rule it is:
 //// its messages and timers in, its sends out. Expected values come from these
 //// places.
-//// - The design of step F (the Design artifact of issue 367, section 1, and its
+//// - The design of step F (its section 1, and its
 ////   shape review): aggro from a viewer's `Approached` while resting; threat from a
 ////   strike, damage times the effect's threatMultiplier; the top entry is the
 ////   target; the chase stops `chase_stop_fraction` x reach short of the target and
@@ -1510,7 +1510,7 @@ pub fn a_ring_at_a_start_puts_every_ring_player_into_near_and_aggroes_the_viewer
     as "the dead player is no longer near"
 }
 
-// Stealth (issue 483): the map tells a creature `Withdrew` for a player that enters
+// Stealth: the map tells a creature `Withdrew` for a player that enters
 // stealth. The creature's rule is not changed; these tests hold what the step relies
 // on. The server's choice: a
 // creature keeps fighting a stealthed player already on its threat list, and does not
@@ -1604,11 +1604,11 @@ fn near_player_is_not_aggroed_and_one_approached_again_is(
     as "approached again before the home timer, it is aggroed"
 }
 
-// A player's death (issue 496): the killing answer, the refusal and the map's
+// A player's death: the killing answer, the refusal and the map's
 // `PlayerDied` each take the player out of the creature's `near` and its threat
 // list, so no timer aggroes the body. Evidence: `Spell4ValidTargets.targetBitmask`
-// (a dead unit is struck by nothing); the rest is the server's choice (the Design of
-// issue 496, section 2); a threat of 0 erases an entry (`opcode.0x90a`).
+// (a dead unit is struck by nothing); the rest is the server's choice (the design,
+// section 2); a threat of 0 erases an entry (`opcode.0x90a`).
 
 pub fn a_creature_that_kills_its_only_target_in_its_ring_does_not_aggro_the_body_at_its_home_timer_test() -> Nil {
   use <- owned_test.run(5000)
@@ -5445,7 +5445,7 @@ pub fn a_viewer_arriving_while_the_turret_is_opened_is_told_the_opening_with_the
 // holding Stun, Knockdown or Knockback casts nothing is a retail record (WildStar wiki,
 // Combat, "Moment of Opportunity"). The server's choice is that a state of any kind
 // landing during a charge breaks it. A Sim-Turret starts no charge while it holds any
-// other state either, as before: a gap, issue 801.
+// other state either, as before: a gap.
 
 /// The Beast fought by player 2 standing `x` units off from 0 ms and struck by player 2 at
 /// 500 ms with this state for 2500 ms: the state, the step of the aggro and the step of the
@@ -5677,7 +5677,7 @@ pub fn a_turret_holding_any_other_state_starts_no_charge_test() -> Nil {
     as "once the Snare has ended the next tick charges"
 }
 
-// ---- a thrown creature (issue 788) ----
+// ---- a thrown creature ----
 //
 // The throws below are one row's worth: kind 4 (away from the reference unit), 10 m, a
 // flight of 375 ms, flags 0 (the columns of Spell4Effects 73826), the reference unit 5

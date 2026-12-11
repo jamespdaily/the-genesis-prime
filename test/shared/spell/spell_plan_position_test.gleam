@@ -11,7 +11,7 @@
 //// - `-- Spell4Effects spellId=39426` and `spellId=39427`: each child holds one damage effect,
 ////   86304 and 86308, aimed at the primary target (targetFlags 2) in phase 1, and no area row
 ////   of its own, so each strikes the unit it is made on.
-//// - `Spell4Effects.effectType.1` and the design of issue 418: a gain of a child started at
+//// - `Spell4Effects.effectType.1` and the design: a gain of a child started at
 ////   each struck unit is given once for each go of its parent; the plan moves it onto the
 ////   Proxy, and a Proxy that may start no child on some unit has none to give.
 

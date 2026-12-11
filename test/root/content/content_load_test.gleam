@@ -1,6 +1,6 @@
 //// The content load at start (`genesis_prime/root/content/content`), run on databases of the
 //// test's own. Expected values come from these places.
-//// - The design of the world spawns (the Design artifact of issue 375, sections 1
+//// - The design of the world spawns (its sections 1
 ////   and 6): the load waits for the database as readiness does and the tree
 ////   starts after it; a database whose migrations differ stops the start with the
 ////   difference; a refused row stops the start with the reason, and every refusal

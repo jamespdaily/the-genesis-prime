@@ -7,7 +7,7 @@
 //// - The struck creature's own subject (`prerequisite.of_creature`) reads its level, class,
 ////   factions, combat, vitals and difficulty, so the types a struck unit leaves unread are
 ////   the three that read every caster's casts on it, 15, 59 and 129, which the creature
-////   holds only once issue 569 moves the casts into it. Type 50 reads the caster's casts, which
+////   holds only once the casts move into it. Type 50 reads the caster's casts, which
 ////   the subject holds, and type 37 draws a roll for each test and reads none of the unit's
 ////   state (`Prerequisite.prerequisiteTypeId.15`, `.59`, `.129`, `.37`).
 

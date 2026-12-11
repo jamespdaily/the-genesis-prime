@@ -353,8 +353,8 @@ pub fn row_aimed_at_struck_units_is_planned_test() -> Nil {
 pub fn a_row_aimed_at_the_caster_and_others_is_read_for_the_caster_and_for_the_others_test() -> Nil {
   use <- owned_test.run(60_000)
   // 3, 5 and 7 hold the caster's bit and others' (449 rows, `Spell4Effects.targetFlags`):
-  // the row is two, the caster's change and the others' change (#794); the stacking of
-  // casters' modifiers on one creature is not built (#569).
+  // the row is two, the caster's change and the others' change; the stacking of
+  // casters' modifiers on one creature is not built.
   let change =
     Change(
       property: UnitProperty2Id(102),

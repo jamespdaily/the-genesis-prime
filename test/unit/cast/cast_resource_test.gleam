@@ -11,7 +11,7 @@
 //// - The client's rows (`table_rows -- Spell4 38779 41276 32809 29874 58524`):
 ////   Impale 35 of type 8, Electrocute 8 of type 6, Mind Burst 1 of type 6, Gamma
 ////   Rays 2 of type 18 (the Medic's slots 1 to 5), Rampage slot 1 at least 250.
-//// - The step's design (issue 403): the classes' maxima and starts. A cost is paid at
+//// - The step's design: the classes' maxima and starts. A cost is paid at
 ////   the cast's first go, which is the accept for a spell that goes at once
 ////   (`cast_cost_timing_test`).
 //// The bag indices are `cast_support.abilities`'.

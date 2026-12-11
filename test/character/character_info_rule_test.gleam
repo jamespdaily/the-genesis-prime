@@ -1,4 +1,4 @@
-//// The character rule's answer to the client's 0x0597 (the Design of #1948): the lookup is one ask
+//// The character rule's answer to the client's 0x0597 (the Design): the lookup is one ask
 //// of the store, the 0x0599 is written from the row the store found and from whether the
 //// registry holds the character, and a request that names no character this realm holds is
 //// answered not found with result 1. Expected values come from `opcode.0x597` and `opcode.0x599`

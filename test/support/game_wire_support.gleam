@@ -813,7 +813,7 @@ pub fn with_world_data_on_ground(
 // objective05: `table_rows -- Quest2 10518`), so its progress is the 0x361 of index 5
 // (opcode.0x361). The client's marker 51740 is at (-142.06599, -860.46375, 556.80902)
 // with radius 38 in World 3460, zone 5967 (`table_rows -- WorldLocation2 51740`);
-// the ring of the design (issue 602) is the circle of half that radius, the slot i of
+// the ring of the design is the circle of half that radius, the slot i of
 // 3 at the angle 2 pi i / 3 from the +x axis towards +z, the group's creatures in
 // order: 73492, 73567, 73492. Creature2 73492 has factionId 170 and no
 // prerequisite, hostile to the Exile (Faction2Relationship 686: 167 and 170, level

@@ -1,6 +1,6 @@
 //// What a map answers to a `Look` (`genesis_prime/map/map`), run as the pure rule it is:
 //// inputs in, new state and effects out. Expected values come from these places.
-//// - Issue 1910 and Jim's decision of 2026-12-06 on it: a look is a read, so it changes
+//// - Jim's decision of 2026-12-06 on the look: a look is a read, so it changes
 ////   nothing and asks no creature process; a creature's dot is the spawn's own place (its
 ////   home), not where the creature walks; a dormant spawn, which has no entry in the map's
 ////   state, is not in the look.

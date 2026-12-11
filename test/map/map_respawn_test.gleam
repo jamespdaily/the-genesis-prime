@@ -1,7 +1,7 @@
 //// A creature's next life, started by its map (`genesis_prime/map/map`), run as the
 //// pure rule it is: inputs in, new state and effects out, the clock driven through the
 //// inputs' times. Expected values come from these places.
-//// - The Design of run A (issue 1410), 4.1 and 4.2: a creature that lay dead until its
+//// - The Design of run A, 4.1 and 4.2: a creature that lay dead until its
 ////   corpse timer tells its map `Expired` and stops; the map holds the spawn `Respawning`
 ////   and starts the next life under the same unit id when the creature ends, for the
 ////   players who see the spawn then, with fresh relations under generations it never gave

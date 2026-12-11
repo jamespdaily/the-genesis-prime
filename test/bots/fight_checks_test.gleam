@@ -1,8 +1,8 @@
 //// What the sitting bot's rule for the fight checks of the combat sitting
 //// (`bots/sitting_bot/fight_checks`) says of the strikes and signs a creature gives a
 //// standing Dominion bot (checks 7 and 13) and of the tag another unit makes (check 14).
-//// Expected values come from the sitting list's text for each check (the 26-check list,
-//// comment 7537196600 on #1690), the client's Creature2, Faction2 and Faction2Relationship
+//// Expected values come from the sitting list's text for each check (the 26-check list),
+//// the client's Creature2, Faction2 and Faction2Relationship
 //// rows and the frames' schema; each test names the one it uses. The three windows (180 s,
 //// 10 s and 5 s) are this tooling's marked guesses, and the sentences are its own wording.
 

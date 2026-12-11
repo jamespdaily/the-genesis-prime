@@ -880,7 +880,7 @@ fn only_effect_area(
 /// to before `with_loaded` loads them. The fixture holds only the server's tables,
 /// so the coverage walk's two are not in it: EldanAugmentation is empty, and
 /// LevelUpUnlock holds one planted row, 26, the level the walk's gates read.
-/// Gap: LevelUpUnlock 26 is planted, not the client's row (issue 326).
+/// Gap: LevelUpUnlock 26 is planted, not the client's row.
 pub fn fixture_rows() -> Rows {
   // The planted row 26 holds the client's levelUpUnlockSystemEnum 0 and level 10
   // (`table_rows -- LevelUpUnlock 26`); its other columns read 0, where the client's

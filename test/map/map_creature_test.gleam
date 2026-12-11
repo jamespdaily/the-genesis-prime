@@ -1,7 +1,7 @@
 //// The creatures a map starts and stops as players see spawns
 //// (`genesis_prime/map/map`), run as the pure rule it is: inputs in, new
 //// state and effects out. Expected values come from these places.
-//// - The design of the world spawns (the Design artifact of issue 375, sections 3
+//// - The design of the world spawns (its sections 3
 ////   and 6): a creature starts when its spawn gets its first viewer, with the
 ////   spawn's unit id and a life, its watch's number; it stops when no player has
 ////   seen it for the idle stop, found by a sweep every 10 s, so between 60 and 70
@@ -13,7 +13,7 @@
 //// - Sight (`genesis_prime/shared/unit/sight`): 1024 units, 3D, inclusive.
 //// - Unit ids: never 0 (a 0x262 with unit id 0 becomes the controlled unit,
 ////   0x1403d9760), never given to two units at once, and below 2^20 (the cast id is
-////   built from the unit id, issue 274's design, section 3); a unit id is reused
+////   built from the unit id, the unit-id design, section 3); a unit id is reused
 ////   after a clean stop (`opcode.0x262`, `death.creature_respawn`) and never after
 ////   a crash, which sent `Gone`.
 //// - The idle stop, the sweep and the respawn time are the server's choices

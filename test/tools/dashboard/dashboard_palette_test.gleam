@@ -255,7 +255,7 @@ pub fn every_light_pair_is_as_readable_as_its_dark_pair_or_wcag_aa_test() -> Nil
   use <- owned_test.run(5000)
 
   // The contrast helper is the WCAG formula: black on white is 21 to 1, and
-  // #767676 on white is 4.54 to 1 (the lightest grey that passes 4.5 on white).
+  // the grey 0x767676 on white is 4.54 to 1 (the lightest grey that passes 4.5 on white).
   let black = Colour(red: 0, green: 0, blue: 0, alpha: 1.0)
   let white = Colour(red: 255, green: 255, blue: 255, alpha: 1.0)
   let grey = Colour(red: 0x76, green: 0x76, blue: 0x76, alpha: 1.0)

@@ -101,8 +101,8 @@ pub fn install_registers_one_handler_with_this_modules_callback_and_this_runs_co
   health_logger_support.release_logger(held)
 }
 
-/// Source: measured on issue 1805 (`logger:add_handler` with a held id gives
-/// `{error, {already_exist, Id}}` and the first config stays); `show_info_lines` and
+/// Source: measured, `logger:add_handler` with a held id gives
+/// `{error, {already_exist, Id}}` and the first config stays; `show_info_lines` and
 /// `keep_mailboxes_out_of_crash_reports` make the same infinite-timeout logger call first
 /// (`genesis_prime_step_runtime_ffi.erl:13-17,27-28`; OTP `logger_server.erl:378-387`), so a
 /// logger that is blocked or gone at install adds no class of its own. It changes no level or
@@ -306,11 +306,11 @@ fn module_of_the_row() -> Atom {
   atom.create("health_logger_support_ffi")
 }
 
-/// Source: the design's "Handler install and coverage" and its eight conditions; measured on
-/// issue 1805 (a handler added again with the same counters got 1 delivery, with other counters
+/// Source: the design's "Handler install and coverage" and its eight conditions;
+/// measured, a handler added again with the same counters got 1 delivery, with other counters
 /// 0, and `=:=` on the counters is false; a handler filter replaced under its id by another
 /// function or other arguments reads back changed; an anonymous fun reads back with a generated
-/// name, `-main/1-fun-3-`); OTP `logger_backend.erl:103-111`. Each row builds its own counters,
+/// name, `-main/1-fun-3-`; OTP `logger_backend.erl:103-111`. Each row builds its own counters,
 /// handler id and sampler, so one row's latch does not hide the next. The line in the gap is
 /// logged after the first report that must be null, so a callback that a change made raise
 /// cannot be the reason it is null.

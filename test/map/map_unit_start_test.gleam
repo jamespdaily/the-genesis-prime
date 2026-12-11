@@ -1,5 +1,5 @@
 //// What the map does to start the unit of each join and to end it, run as the pure rule it is
-//// (the Design of #1483, 4.2 and D9): the join ends its step in `StartUnit`, the answer and the
+//// (the Design, 4.2 and D9): the join ends its step in `StartUnit`, the answer and the
 //// sends are the step that takes the unit's start, a start that failed is answered
 //// `UnitFailedToStart` with nobody told, a leave and a second join tell the unit `Left`, and a
 //// unit that ends is removed as a connection that ended was. Expected values are the Design's

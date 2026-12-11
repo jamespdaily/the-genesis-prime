@@ -7,7 +7,7 @@
 //// - `opcode.0x7ff` and `opcode.0x7fe`: the cast starts as a 0x7FF naming the spell and ends
 ////   with a 0x7FE of its cast id.
 //// - `opcode.0x93a`: the property rides in a 0x93A of the player's own unit.
-//// - The start and the end are the server's marked guess (issue 1493): it casts 80529 itself at
+//// - The start and the end are the server's marked guess: it casts 80529 itself at
 ////   setting 2 and ends it when combat starts.
 //// Every wait is for bytes the server writes, with a deadline a passing test never reaches.
 

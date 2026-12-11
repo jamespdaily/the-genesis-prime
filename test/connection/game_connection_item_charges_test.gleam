@@ -10,7 +10,7 @@
 //// - `opcode.0x7fc`: a cast the server will not start is answered with the client's cast
 ////   id, the spell and a result; the spend that was not saved is the server's failure, 1
 ////   (`UnableToCreateSpell`).
-//// - The order of the press (the approval of 2026-11-29 on #1483, Design 4.6 option C): the inventory
+//// - The order of the press (the approval of 2026-11-29, Design 4.6 option C): the inventory
 ////   frame, then the cast's effects (`opcode.0x7fd`, then the go and the finish, `opcode.0x7f4`,
 ////   `opcode.0x7fe`), at the press's time; the store's answer follows.
 //// - `step.EffectsThenAsk`: the shell takes no input while an ask is out, so a frame the

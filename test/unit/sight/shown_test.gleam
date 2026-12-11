@@ -1003,7 +1003,7 @@ pub fn no_creature_with_a_face_comes_back_with_every_entry_unchanged_test() -> N
 
 pub fn a_unit_face_gets_the_bearing_to_the_viewer_and_to_another_player_test() -> Nil {
   use <- owned_test.run(5000)
-  // #432: the creature on the origin faces the viewer's unit 500, 10 along -x (a quarter
+  // The creature on the origin faces the viewer's unit 500, 10 along -x (a quarter
   // turn), or player 501, which the picture puts 10 along +x once a position command did (minus
   // a quarter turn); a unit it has no place for leaves the yaw as it was.
   let input =
@@ -1080,7 +1080,7 @@ pub fn a_unit_face_gets_the_bearing_to_the_viewer_and_to_another_player_test() -
 
 pub fn a_point_face_gets_the_bearing_to_the_point_test() -> Nil {
   use <- owned_test.run(5000)
-  // #432: the creature on the origin faces a point 10 along -z (straight ahead, yaw 0) or 10
+  // The creature on the origin faces a point 10 along -z (straight ahead, yaw 0) or 10
   // along -x (a quarter turn); a point on its own ground point leaves the yaw it held.
   let input =
     dict.from_list([

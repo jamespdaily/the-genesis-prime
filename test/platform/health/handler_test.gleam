@@ -105,7 +105,7 @@ pub fn the_handler_given_an_event_it_cannot_read_returns_ok_and_the_logger_keeps
 
 /// Source: OTP `logger_server` error shapes, measured: `{already_exist, Id}` for an id held and
 /// `{invalid_handler, {function_not_exported, ..}}` for a module without `log/2`. Review 2
-/// finding 4 on issue 1805: the text of a refusal must not print the handler's config.
+/// Review finding 4: the text of a refusal must not print the handler's config.
 pub fn a_boot_error_is_described_by_the_handler_id_and_the_reason_and_holds_no_config_value_test() -> Nil {
   use <- owned_test.run(30_000)
   let id = atom.create("health_boot_error_handler")
@@ -145,7 +145,7 @@ pub fn a_boot_error_is_described_by_the_handler_id_and_the_reason_and_holds_no_c
     as "a reason that is a map: no config value"
 }
 
-/// Source: the CI run of pull request 1838, job `gleam-test 1/3`: `a_killed_sampler_leaves_..._test`
+/// Source: the CI run of a pull request, job `gleam-test 1/3`: `a_killed_sampler_leaves_..._test`
 /// read `{counts,0,1,0}` in its report of attempt 1, an error line another test logged after
 /// `health.install` added the handler and before the test added its domain filter. OTP
 /// `logger_backend.erl:46-54` reads a handler's config once and runs its filters and callback in

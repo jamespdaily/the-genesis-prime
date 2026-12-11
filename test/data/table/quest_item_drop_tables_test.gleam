@@ -3,7 +3,7 @@
 //// Expected values come from these places.
 //// - `Item2Family` 24 is the client's "Quest Item" family (localized text 190358). An item of it
 ////   that a type 4 objective (`QuestObjective.type.4`) names is a quest item the drop gives only
-////   to a player who needs it (Jim's decision of 2026-12-03, issue 1745).
+////   to a player who needs it (Jim's decision of 2026-12-03).
 //// - Item2 6998 (quest 3777's objective 4859), 13391 (quest 5474's 8080), 16136 (quest 6571's
 ////   10224) and 20785 (quest 7422's 13917) are of family 24 and named by those objectives.
 //// - Item2 12542, 14781, 38769, 40490 and 13567 are named by type 4 objectives and are of other

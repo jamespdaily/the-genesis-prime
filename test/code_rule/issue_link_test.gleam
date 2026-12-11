@@ -5,7 +5,8 @@
 //// or `PR` and a number, or an issues or pull URL with a number, is a breach.
 //// A string literal holds text, never a comment, so a string that looks like
 //// a comment is no breach. Game text such as "Auto-Attack #1" (Spell4 33251)
-//// is no citation. Every case but the real tree is planted.
+//// is no citation. Every case but the real tree is planted. The real tree is
+//// the Gleam files of `src`, `test` and `dev`.
 
 import code_rule/issue_link
 import code_rule/planted
@@ -103,13 +104,43 @@ pub fn a_string_is_no_comment_test() -> Nil {
   })
 }
 
-pub fn no_comment_in_src_or_dev_names_an_issue_or_pull_request_test() -> Nil {
+/// The rule reads a file by its text and never by its path. This row pins that
+/// a path filter added later cannot drop the test tree: it fails only then.
+pub fn a_comment_in_a_test_file_is_a_breach_test() -> Nil {
+  use <- owned_test.run(5000)
+  use <- unitest.tag("code_rule")
+  let rows = [
+    #("a plain comment", ["// see #1483"]),
+    #("a doc comment", ["/// see #1483"]),
+    #("a module comment", ["//// see #1483"]),
+    #("a comment after code", ["pub const x = 1 // see #1483"]),
+  ]
+  list.each(rows, fn(row) {
+    assert planted.lines(
+        issue_link.breaches(planted.file("test/planted/x_test.gleam", row.1)),
+      )
+      == [1]
+      as { "no breach in a test file for " <> row.0 }
+  })
+}
+
+/// The real-tree test below reads the test tree, so it must find it.
+pub fn the_test_tree_is_read_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("code_rule")
+  let paths =
+    list.map(repository.sources(under: ["test"]), fn(file) { file.path })
+  assert list.contains(paths, "test/code_rule/issue_link_test.gleam")
+    as "the test tree does not hold this file"
+}
+
+pub fn no_comment_names_an_issue_or_pull_request_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("code_rule")
   rule_report.check_breaches(
     rule: "issue_link",
     breaches: list.flat_map(
-      repository.sources(under: ["src", "dev"]),
+      repository.sources(under: ["src", "test", "dev"]),
       issue_link.breaches,
     ),
   )
