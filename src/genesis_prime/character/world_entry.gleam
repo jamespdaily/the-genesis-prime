@@ -182,7 +182,7 @@ import genesis_prime/character/chat/chat
 import genesis_prime/character/experience
 import genesis_prime/character/friendship/friendship
 import genesis_prime/character/item/currency.{type Currencies}
-import genesis_prime/character/loot_holder
+import genesis_prime/character/loot_holder.{type Holder}
 import genesis_prime/character/path_window
 import genesis_prime/character/quest/objective
 import genesis_prime/character/quest/quest_log.{type QuestLog}
@@ -383,6 +383,10 @@ pub opaque type State {
     /// (genesis_prime/character/bind_point_held); a map change keeps the stay's own.
     bind_point_id: Int,
     buyback: Buyback,
+    /// The loot holder the stay carries into the new world: a play starts it empty, and a map
+    /// change keeps only its count of loot ids given, so an id the client may still know is not
+    /// given to a new drop (genesis_prime/character/loot_holder `cleared`).
+    loot_holder: Holder,
     map: MapId,
     entry: Entry,
     hidden: Set(PrerequisiteId),
@@ -1208,6 +1212,7 @@ fn joining_a_play(
               residence:,
               bind_point_id: bind_point.held,
               buyback: Buyback(next_id: 1, entries: []),
+              loot_holder: loot_holder.empty(),
               connection:,
               entry: PlayEntry(
                 character_state: frame,
@@ -1312,6 +1317,7 @@ pub fn joined(
       residence:,
       bind_point_id:,
       buyback:,
+      loot_holder:,
       map:,
       entry:,
       hidden:,
@@ -1544,7 +1550,7 @@ pub fn joined(
               leaving: None,
               rolling: None,
               loot_owed: [],
-              loot_holder: loot_holder.empty(),
+              loot_holder:,
               achievements_owed: [],
               logged: set.new(),
             ),
@@ -2055,6 +2061,7 @@ pub fn rejoining(
     residence: character.residence,
     bind_point_id: character.bind_point_id,
     buyback: character.buyback,
+    loot_holder: loot_holder.cleared(holder: character.loot_holder),
     connection:,
     entry: InWorldEntry(completing: character.completing, told:),
     tables:,
@@ -2093,6 +2100,7 @@ fn joining(
   residence residence: Option(store.HeldResidence),
   bind_point_id bind_point_id: Int,
   buyback buyback: Buyback,
+  loot_holder loot_holder: Holder,
   connection connection: ConnectionId,
   entry entry: Entry,
   tables tables: table_store.Tables,
@@ -2136,6 +2144,7 @@ fn joining(
       residence:,
       bind_point_id:,
       buyback:,
+      loot_holder:,
       map:,
       entry:,
       hidden:,
