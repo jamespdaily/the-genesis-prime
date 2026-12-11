@@ -27,6 +27,8 @@ import genesis_prime/data/message/chat_line
 import genesis_prime/data/message/chat_line_accepted.{type ChatLineAccepted}
 import genesis_prime/data/message/choose_resurrection.{ChooseResurrection}
 import genesis_prime/data/message/client_control_echoed.{ClientControlEchoed}
+import genesis_prime/data/message/client_default_attack.{ClientDefaultAttack}
+import genesis_prime/data/message/client_set_target.{ClientSetTarget}
 import genesis_prime/data/message/combat_result
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/game_hello_reply.{GameHelloReply}
@@ -62,6 +64,7 @@ import genesis_prime/data/message/spell_threshold_index
 import genesis_prime/data/message/spell_threshold_opened
 import genesis_prime/data/message/start_movement
 import genesis_prime/data/message/static_unit_type
+import genesis_prime/data/message/toggle_weapons.{ToggleWeapons}
 import genesis_prime/data/message/unit_combat_state
 import genesis_prime/data/message/unit_create_bind_point
 import genesis_prime/data/message/unit_create_creature.{type UnitCreateCreature}
@@ -444,19 +447,32 @@ pub fn press_ability(
 }
 
 /// Sets the player's target as the client does (opcode.0x185): the unit id alone, 0 for none.
-pub fn set_target(game game: Game, unit_id _unit_id: Int) -> Nil {
-  send_world(game:, message_id: 0, body: <<>>)
+pub fn set_target(game game: Game, unit_id unit_id: Int) -> Nil {
+  let assert Ok(body) = client_set_target.encode(ClientSetTarget(unit_id:))
+    as "a target's unit id is 32 bits"
+  send_world(game:, message_id: client_set_target.message_id, body:)
 }
 
 /// Presses the default attack as the client does (opcode.0xe3): the button bit 1.
 pub fn default_attack(game game: Game) -> Nil {
-  send_world(game:, message_id: 0, body: <<>>)
+  let assert Ok(body) =
+    client_default_attack.encode(ClientDefaultAttack(button_pressed: 1))
+    as "the button is one bit"
+  send_world(game:, message_id: client_default_attack.message_id, body:)
 }
 
 /// Draws the player's weapons (`sheathe` False) or sheathes them (True) as the client does
 /// (opcode.0x177).
-pub fn toggle_weapons(game game: Game, sheathe _sheathe: Bool) -> Nil {
-  send_world(game:, message_id: 0, body: <<>>)
+pub fn toggle_weapons(game game: Game, sheathe sheathe: Bool) -> Nil {
+  let assert Ok(body) =
+    toggle_weapons.encode(
+      ToggleWeapons(sheathe: case sheathe {
+        True -> 1
+        False -> 0
+      }),
+    )
+    as "the sheathe bit is one bit"
+  send_world(game:, message_id: toggle_weapons.message_id, body:)
 }
 
 /// Asks for the fanfare of a level, as the client's level-up fanfare and the Level Up
@@ -1351,6 +1367,9 @@ pub fn created_unit(body body: BitArray) -> Result(Created, Nil) {
   |> result.lazy_or(fn() {
     unit_create_creature.decode(body) |> result.map(CreatureCreated)
   })
+  |> result.lazy_or(fn() {
+    unit_create_pinata.decode(body) |> result.map(PickupCreated)
+  })
   |> result.replace_error(Nil)
   |> result.lazy_or(fn() { object_created(body:) })
 }
@@ -2214,10 +2233,16 @@ pub fn levels_in(
 /// unit and the stat's value (non-zero sheathed, 0 drawn), in order: the server tells the stat
 /// to the other players only.
 pub fn sheathed_in(
-  frames _frames: List(Frame),
-  own_unit_id _own_unit_id: Int,
+  frames frames: List(Frame),
+  own_unit_id own_unit_id: Int,
 ) -> List(#(Int, Int)) {
-  []
+  list.filter_map(fight_in(frames:), fn(event) {
+    case event {
+      SheathedIs(unit_id:, sheathed:) if unit_id != own_unit_id ->
+        Ok(#(unit_id, sheathed))
+      _ -> Error(Nil)
+    }
+  })
 }
 
 /// The fight's frames among the frames, in order.

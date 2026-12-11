@@ -28,7 +28,10 @@ import genesis_prime/character/experience
 import genesis_prime/data/ascii
 import genesis_prime/data/gap
 import genesis_prime/data/table/character_creation
+import genesis_prime/data/table/creature2
+import genesis_prime/data/table/id
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/world/combatant
 import genesis_prime/shared/player/level
 import gleam/float
 import gleam/int
@@ -182,10 +185,17 @@ pub fn check_level(
 /// holds the id, and the client does not refuse a player's target at it
 /// (`combatant.refused_as_target`).
 pub fn check_creature(
-  tables _tables: table_store.Tables,
-  creature_id _creature_id: Int,
+  tables tables: table_store.Tables,
+  creature_id creature_id: Int,
 ) -> Result(Nil, Refusal) {
-  Ok(Nil)
+  use creature <- result.try(
+    creature2.get(tables, id.Creature2Id(creature_id))
+    |> result.replace_error(NoSuchCreature(creature_id:)),
+  )
+  case combatant.refused_as_target(creature:) {
+    True -> Error(NotATarget(creature_id:))
+    False -> Ok(Nil)
+  }
 }
 
 /// A sentence that says why the tables do not hold the place, the faction, the
