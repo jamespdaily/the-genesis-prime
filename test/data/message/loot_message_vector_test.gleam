@@ -96,7 +96,7 @@ fn assert_notify(name: String, message: loot_notify.LootNotify) -> Nil {
 
 pub fn loot_notify_matches_client_reader_test() -> Nil {
   use <- owned_test.run(5000)
-  // No item: the owner, the parent, the explosion bit and a count of 0, 72 bits, 9 bytes.
+  // No item: the owner, the parent, the explosion bit and a count of 0, 97 bits, 13 bytes.
   assert_notify(
     "0x7f2 with no item",
     LootNotify(owner_unit_id: 77, parent_unit_id: 0, explosion: 0, items: []),
@@ -145,7 +145,7 @@ pub fn loot_notify_matches_client_reader_test() -> Nil {
     decode: loot_notify.decode,
   )
   // A byte after the last item is left unread.
-  assert loot_notify.decode(<<0, 0, 0, 0, 0, 0, 0, 0, 0, 0>>)
+  assert loot_notify.decode(<<0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0>>)
     == Error(bit_stream.TrailingBytes(1))
     as "a byte after the list is left unread"
 }
