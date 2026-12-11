@@ -38,6 +38,7 @@ import genesis_prime/data/message/replay_level_up.{type ReplayLevelUp}
 import genesis_prime/data/message/sprint.{type Sprint}
 import genesis_prime/data/message/stuck_recall.{type StuckRecall}
 import genesis_prime/data/message/terrain_loaded.{type TerrainLoaded}
+import genesis_prime/data/message/toggle_weapons.{type ToggleWeapons}
 import genesis_prime/data/message/world_entry_options.{type WorldEntryOptions}
 import genesis_prime/data/message/world_zone_changed.{type WorldZoneChanged}
 
@@ -79,6 +80,8 @@ pub type Intent {
   Dashing(kind: Kind, direction: Int)
   /// 0x017E, the sprint key's start or stop.
   Sprinting(sprint: Sprint)
+  /// 0x0177, the weapons toggle key: 1 sheathes the weapon, 0 draws it.
+  ToggledWeapons(toggle: ToggleWeapons)
 }
 
 /// The messages of the player's movement, which the client sends inside 0x038C.

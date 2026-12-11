@@ -95,7 +95,8 @@ fn written(steps steps: List(ConnectionStep(Request))) -> List(Int) {
       unit_stat_change.Absorption(UnitStatAbsorption(value:)) -> Ok(value)
       unit_stat_change.Shield(..)
       | unit_stat_change.InterruptArmor(..)
-      | unit_stat_change.Level(..) -> Error(Nil)
+      | unit_stat_change.Level(..)
+      | unit_stat_change.Sheathed(..) -> Error(Nil)
     }
   })
 }
