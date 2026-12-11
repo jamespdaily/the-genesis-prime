@@ -17,12 +17,17 @@
 //// The caller gives plain facts, so a caller with no stored character (a tool, a bot) builds no
 //// character row to call it.
 
-import genesis_prime/character/item/equip_requirement.{type Wearer}
+import genesis_prime/character/character_state
+import genesis_prime/character/item/equip_requirement.{type Wearer, Wearer}
+import genesis_prime/character/tradeskill/tradeskill_book
 import genesis_prime/data/table/id.{type ClassId, type RaceId}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/store/store
 import genesis_prime/shared/item/loadout.{type Loadout}
+import genesis_prime/shared/player/achievement_book
 import genesis_prime/shared/quest/prerequisite
+import genesis_prime/shared/spell/ability_book
+import gleam/option.{Some}
 
 /// The wearer of a character with these facts at a world and zone: its faction and level, the
 /// facts the prerequisites read (race and class among them, and the world and the zone with its
@@ -39,7 +44,22 @@ pub fn of(
   zone zone: Int,
   checker checker: prerequisite.Checker,
 ) -> Wearer {
-  todo as "the builder is not written yet"
+  Wearer(
+    faction_id:,
+    level:,
+    player: prerequisite.player_of(
+      tables:,
+      race_id:,
+      class_id:,
+      path:,
+      gender:,
+      world_id:,
+      zone:,
+      level:,
+    ),
+    item_proficiencies: character_state.item_proficiencies(tables:, class_id:),
+    checker:,
+  )
 }
 
 /// What a character of this level holds that the checks read: the items it holds, its ability
@@ -54,5 +74,13 @@ pub fn checker_of(
   achievements achievements: List(store.HeldAchievement),
   loadout loadout: Loadout,
 ) -> prerequisite.Checker {
-  todo as "the checker is not written yet"
+  prerequisite.Checker(
+    items:,
+    book: ability_book.bag(loadout:, level:, house_item:),
+    world_difficulty: prerequisite.world_difficulty,
+    in_duel: prerequisite.in_duel,
+    healthy_gaming_state: prerequisite.healthy_gaming_state,
+    tradeskill_tiers: tradeskill_book.tiers(book: tradeskills, tables:),
+    achievements: Some(achievement_book.view(tables:, held: achievements)),
+  )
 }

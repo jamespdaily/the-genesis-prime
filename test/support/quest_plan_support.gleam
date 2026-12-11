@@ -5,7 +5,6 @@ import bots/quest_plan.{
   type Action, type Family, type Log, type Scripts, type Sources, Family, Press,
   Scripts, Sources, UseUnit,
 }
-import genesis_prime/character/character_state
 import genesis_prime/character/quest/arrival_objective
 import genesis_prime/character/quest/click_objective
 import genesis_prime/character/quest/held_objective
@@ -287,21 +286,7 @@ fn family_over(
     world_id:,
     zone:,
     loadout: held_loadout,
-    player: prerequisite.player_of(
-      tables:,
-      race_id: RaceId(1),
-      class_id: ClassId(4),
-      path: 1,
-      gender: 0,
-      world_id:,
-      zone:,
-      level: 1,
-    ),
     factions: prerequisite.Factions(current: faction, base: faction),
-    item_proficiencies: character_state.item_proficiencies(
-      tables:,
-      class_id: ClassId(4),
-    ),
   )
 }
 

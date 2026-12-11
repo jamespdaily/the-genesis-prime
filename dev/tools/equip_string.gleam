@@ -6,7 +6,7 @@
 //// ```
 ////
 //// ```
-//// profile ─▶ the pinned character (race 1, path 0, gender 0, nothing held)
+//// profile ─▶ the pinned facts (race 1, path 0, gender 0, nothing held)
 ////         ─▶ wearer.of, the builder the connection's equip and turn-in checks use
 ////         ─▶ the digit of each id 1..last Item2 id
 ////         ─▶ one line: <race> <gender> <faction> <class> <level> <digits>
@@ -32,13 +32,11 @@ import genesis_prime/data/table/id.{ClassId, RaceId}
 import genesis_prime/data/table/item2
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/start_place
-import genesis_prime/platform/store/store
 import genesis_prime/root/table_loader/server_table
 import genesis_prime/shared/item/loadout
 import gleam/int
 import gleam/io
 import gleam/list
-import gleam/option
 import gleam/result
 import gleam/string
 import tools/dev_exit
@@ -56,8 +54,6 @@ pub type ProfileError {
   UnknownClass(class_id: Int)
   /// No CharacterCreation row gives the class and faction a loadout.
   NoLoadout(class_id: Int, faction_id: Int)
-  /// The place of the training world is refused: `start_place.place` takes no world 0.
-  NoPlace
 }
 
 /// The race of the pinned character: Human, which every class and both factions have.
@@ -66,37 +62,11 @@ const pinned_race = 1
 /// The gender of the pinned character: male (0).
 const pinned_gender = 0
 
-/// The character the profile pins: Human, male, path 0, with the profile's faction, class and
-/// level, and no place of its own (the place is given to the builder).
-fn character_of(profile: Profile) -> store.Character {
-  store.Character(
-    character_id: store.character_id(1),
-    name: "Equip Profile",
-    gender: pinned_gender,
-    race_id: RaceId(pinned_race),
-    class_id: ClassId(profile.class_id),
-    faction_id: profile.faction_id,
-    level: profile.level,
-    path: 0,
-    place: option.None,
-    look: [],
-    bones: [],
-    naming: store.NameStands,
-  )
-}
+/// The path of the pinned character: 0.
+const pinned_path = 0
 
-/// The place the pinned character stands at: the origin of the training world.
-fn place() -> Result(start_place.Place, ProfileError) {
-  start_place.place(
-    world_id: start_place.training_world,
-    world_zone_id: 0,
-    x: 0.0,
-    y: 0.0,
-    z: 0.0,
-    facing: start_place.unturned,
-  )
-  |> result.replace_error(NoPlace)
-}
+/// The zone of the pinned character: the origin of the training world is in zone 0.
+const pinned_zone = 0
 
 /// The wearer of the profile's character, built by the shared builder from what the character
 /// holds (nothing) and its class's loadout.
@@ -108,7 +78,7 @@ pub fn wearer_of(
     class.get(tables:, id: ClassId(profile.class_id))
     |> result.replace_error(UnknownClass(class_id: profile.class_id)),
   )
-  use held_loadout <- result.try(
+  use held_loadout <- result.map(
     loadout.of(
       tables:,
       class_id: ClassId(profile.class_id),
@@ -119,21 +89,19 @@ pub fn wearer_of(
       faction_id: profile.faction_id,
     )),
   )
-  use place <- result.map(place())
-  let loaded = character_of(profile)
   wearer.of(
     tables:,
-    faction_id: loaded.faction_id,
-    level: loaded.level,
-    race_id: loaded.race_id,
-    class_id: loaded.class_id,
-    path: loaded.path,
-    gender: loaded.gender,
-    world_id: start_place.world_id(place),
-    zone: start_place.world_zone_id(place),
+    faction_id: profile.faction_id,
+    level: profile.level,
+    race_id: RaceId(pinned_race),
+    class_id: ClassId(profile.class_id),
+    path: pinned_path,
+    gender: pinned_gender,
+    world_id: start_place.training_world,
+    zone: pinned_zone,
     checker: wearer.checker_of(
       tables:,
-      level: loaded.level,
+      level: profile.level,
       items: [],
       house_item: False,
       tradeskills: [],
@@ -175,7 +143,6 @@ pub fn describe(error error: ProfileError) -> String {
       <> " and faction "
       <> int.to_string(faction_id)
       <> " a loadout"
-    NoPlace -> "world 0 is no place"
   }
 }
 

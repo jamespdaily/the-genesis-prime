@@ -18,7 +18,6 @@
 import bots/bot_measure.{type Row}
 import bots/fight_plan
 import bots/quest_plan
-import genesis_prime/character/character_state
 import genesis_prime/data/table/character_creation as creation_table
 import genesis_prime/data/table/id.{
   type Creature2Id, CharacterCreationId, ClassId,
@@ -166,7 +165,7 @@ pub type Setup {
     /// The zone of the place the row's character starts in, which the bot reports leaving.
     start_zone: Int,
     /// `sources`, with the zone family of the landing: its zone chain, the creatures spawned
-    /// in the landing world and the player the row makes.
+    /// in the landing world and the facts of the player the row makes.
     sources: quest_plan.Sources,
     /// The Creature2 ids the loaded spawns of the training world and the landing world hold.
     spawns: Set(Int),
@@ -203,7 +202,7 @@ pub fn describe_missing(missing missing: Missing) -> String {
 
 /// A row's setup over the tables and the settings the server loaded: the landing its faction
 /// and race take from the tutorial (`veteran_landing_of`), the start zone, the family of that
-/// landing's zones and the player the row's creation makes (level 1, path 1), and the spawns
+/// landing's zones and the facts of the player the row's creation makes (path 1), and the spawns
 /// and places of the worlds the bot plays in.
 pub fn setup(
   tables tables: table_store.Tables,
@@ -242,23 +241,9 @@ pub fn setup(
       world_id: landing_world,
       zone: landing_zone,
       loadout: held_loadout,
-      player: prerequisite.player_of(
-        tables:,
-        race_id: creation_table.race_id(creation),
-        class_id: ClassId(row.class_id),
-        path: 1,
-        gender: creation.sex,
-        world_id: landing_world,
-        zone: landing_zone,
-        level: 1,
-      ),
       factions: prerequisite.Factions(
         current: row.faction_id,
         base: row.faction_id,
-      ),
-      item_proficiencies: character_state.item_proficiencies(
-        tables:,
-        class_id: ClassId(row.class_id),
       ),
     )
   Ok(Setup(

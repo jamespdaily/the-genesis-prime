@@ -57,7 +57,8 @@
 import bots/aside_kind
 import bots/bot_frames
 import bots/refusal_kind
-import genesis_prime/character/item/equip_requirement.{type Wearer, Wearer}
+import genesis_prime/character/item/equip_requirement.{type Wearer}
+import genesis_prime/character/item/wearer
 import genesis_prime/character/quest/collect_source
 import genesis_prime/character/quest/objective
 import genesis_prime/character/quest/place_objective
@@ -139,8 +140,9 @@ pub type Scripts {
 
 /// The starting zone the plan goes on in: the WorldZone ids of the landing zone and its
 /// parents (`top_zone.chain_or_zone`, the zone first), the Creature2 ids that have a spawn in
-/// the landing world, what a Prerequisite row reads of the bot besides its level and its
-/// log (its race, class, path, gender and factions), and its item proficiencies.
+/// the landing world, and the facts of the bot the server's checks read besides its level and
+/// its log (its race, class, path, gender, the landing world and zone, its loadout and its
+/// factions), from which `wearer_of` builds the wearer.
 pub type Family {
   Family(
     zones: List(Int),
@@ -154,11 +156,7 @@ pub type Family {
     zone: Int,
     /// The loadout of the class and faction, whose bag the wearer's checker holds.
     loadout: Loadout,
-    player: prerequisite.Player,
     factions: prerequisite.Factions,
-    /// The class's item proficiency mask (`character_state.item_proficiencies`), which decides
-    /// the reward choices the server offers.
-    item_proficiencies: Int,
   )
 }
 
@@ -341,9 +339,9 @@ fn offered_rows(
 /// mentioned by the bot first (`Accept.mention`).
 const accept_checks = 0xffff_ddff
 
-/// What `can_accept` reads of the bot: its level, race, class, path, gender and factions
-/// (`Family`), its log as the server's own rows (each quest in the state the bot was told) and
-/// no items or spells.
+/// What `can_accept` reads of the bot: its wearer's player (`wearer_of`: level, race, class,
+/// path, gender and place), its factions (`Family`), its log as the server's own rows (each
+/// quest in the state the bot was told) and no items or spells.
 fn asker_of(
   sources sources: Sources,
   family family: Family,
@@ -368,7 +366,7 @@ fn asker_of(
     Error(refused) -> Error(refused)
     Ok(held) ->
       Ok(quest_rule.Asker(
-        player: prerequisite.Player(..family.player, level: log.level),
+        player: wearer_of(tables: sources.tables, family:, log:).player,
         factions: family.factions,
         log: held,
         standings: reputation_standing.none(),
@@ -2047,13 +2045,34 @@ fn brought(
 }
 
 /// The wearer of a bot at the level of its log in the family: the one `wearer.of` builds from
-/// the bot's facts, as the connection builds it from the character's.
+/// the bot's facts, as the connection builds it from the character's. The bot holds no item,
+/// no residence and no tradeskill or achievement, so its checker holds the class's ability bag
+/// and an empty copy of the achievements.
 pub fn wearer_of(
   tables tables: table_store.Tables,
   family family: Family,
   log log: Log,
 ) -> Wearer {
-  todo as "the bot's wearer is not written yet"
+  wearer.of(
+    tables:,
+    faction_id: family.factions.current,
+    level: log.level,
+    race_id: family.race_id,
+    class_id: family.class_id,
+    path: family.path,
+    gender: family.gender,
+    world_id: family.world_id,
+    zone: family.zone,
+    checker: wearer.checker_of(
+      tables:,
+      level: log.level,
+      items: [],
+      house_item: False,
+      tradeskills: [],
+      achievements: [],
+      loadout: family.loadout,
+    ),
+  )
 }
 
 /// The reward choices the server offers the bot at its level for the quest's choice rows, by
@@ -2070,21 +2089,7 @@ pub fn offered_choices(
       quest_turn_in.offered_choices(
         tables: sources.tables,
         choices:,
-        wearer: Wearer(
-          faction_id: family.factions.current,
-          level: log.level,
-          player: family.player,
-          item_proficiencies: family.item_proficiencies,
-          checker: prerequisite.Checker(
-            items: [],
-            book: [],
-            world_difficulty: prerequisite.world_difficulty,
-            in_duel: prerequisite.in_duel,
-            healthy_gaming_state: prerequisite.healthy_gaming_state,
-            tradeskill_tiers: prerequisite.no_tradeskill_tiers(),
-            achievements: None,
-          ),
-        ),
+        wearer: wearer_of(tables: sources.tables, family:, log:),
       )
   }
 }

@@ -17,12 +17,12 @@ import genesis_prime/character/item/wearer
 import genesis_prime/data/table/id.{ClassId, Item2Id, RaceId, Spell4BaseId}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/store/store
-import genesis_prime/shared/item/loadout
 import genesis_prime/shared/quest/prerequisite
 import gleam/dict
 import gleam/list
 import gleam/option.{None, Some}
 import qcheck
+import shared/spell/ability_book_support
 import support/fixture_tables
 import tools/owned_test
 
@@ -57,19 +57,8 @@ fn holding(
     house_item: False,
     tradeskills: [],
     achievements: [],
-    loadout: loadout_of(tables:, class_id: 2, faction_id: 166),
+    loadout: ability_book_support.loadout_of(tables:, class_id: 2),
   )
-}
-
-fn loadout_of(
-  tables tables: table_store.Tables,
-  class_id class_id: Int,
-  faction_id faction_id: Int,
-) -> loadout.Loadout {
-  let assert Ok(held) =
-    loadout.of(tables:, class_id: ClassId(class_id), faction_id:)
-    as "the fixture holds a loadout for the class and faction"
-  held
 }
 
 pub fn a_wearer_holds_each_fact_it_is_given_test() -> Nil {
@@ -128,7 +117,7 @@ pub fn the_checker_holds_what_the_character_holds_test() -> Nil {
   // deadline: 5 s measured
   use <- owned_test.run(60_000)
   let tables = fixture_tables.shared()
-  let engineer = loadout_of(tables:, class_id: 2, faction_id: 166)
+  let engineer = ability_book_support.loadout_of(tables:, class_id: 2)
   let checker = fn(items, house_item, tradeskills, achievements) {
     wearer.checker_of(
       tables:,
