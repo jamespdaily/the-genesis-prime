@@ -603,11 +603,12 @@ pub fn a_press_of_a_cannon_of_creature_11251_picks_spell_56641_and_counts_its_us
   // The target gone from the picture before the go counts nothing: the go's use finds no
   // unit to credit.
   let #(_, entered) = world_entry_support.entering(class_id: 1, level: 1)
-  let rules = server.unit_rules_of(settings: game_connection_support.settings())
+  let unit_settings =
+    server.unit_settings_of(settings: game_connection_support.settings())
   let #(_, outs) =
     casting.cast_effects(
       entered:,
-      rules:,
+      unit_settings:,
       now: Now(monotonic_ms: 5000, filetime: 0),
       effects: [
         cast_state.Activated(

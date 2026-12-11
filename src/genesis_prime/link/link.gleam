@@ -1,4 +1,4 @@
-//// The link's rule (the Design of #1483, 4.1 and 4.2): the stages of the
+//// The link's rule: the stages of the
 //// client's login with no player in the world: the hello, the session key, the
 //// claim on Sessions and its wait, and character select. A pure rule: a state
 //// and an input in, the new state and what to carry out out.
@@ -121,7 +121,7 @@ pub type Resume {
   ResumeRefused(character_id: Int)
 }
 
-/// Where the link is: the stages of the Design's table 4.2 that have no player.
+/// Where the link is: the stages that have no player.
 pub type Stage {
   /// The hello is sent; 0x058F is awaited.
   AwaitingHelloReply
@@ -158,7 +158,7 @@ pub opaque type State {
     /// The client intents the link forwarded to the character, and the one it waits on.
     intents: Intents,
     /// The unit the character holds the player with, as far as the link knows it: the frames the
-    /// character writes wait until that unit has entered (Design 4.2, T21).
+    /// character writes wait until that unit has entered.
     unit: Attachment,
   )
 }
@@ -183,7 +183,7 @@ pub type Held {
 /// The numbers of the client intents of the character's features, which the link gives from 1
 /// over a connection, and the one it has forwarded and not yet seen settled. While one is
 /// unsettled the link takes no client frame (`asking`): the next frame is judged after the
-/// character's changes the intent made are applied by the unit (the Design of #1483, 4.3).
+/// character's changes the intent made are applied by the unit.
 pub type Intents {
   Intents(numbered: Int, unsettled: Option(Int))
 }

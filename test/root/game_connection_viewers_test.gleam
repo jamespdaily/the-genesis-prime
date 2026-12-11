@@ -3796,7 +3796,9 @@ fn viewing_unit_removed(
   let #(unit, removal) =
     viewers.unit_removed(
       entered:,
-      rules: server.unit_rules_of(settings: game_connection_support.settings()),
+      unit_settings: server.unit_settings_of(
+        settings: game_connection_support.settings(),
+      ),
       now:,
       unit_id:,
       keeping:,

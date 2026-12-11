@@ -52,6 +52,51 @@ where account.login_name = $1
   |> pog.execute(db)
 }
 
+/// A row you get from running the `bot_profile` query
+/// defined in `./dev/bots/sitting_bot/sql/bot_profile.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type BotProfileRow {
+  BotProfileRow(race_id: Int, class_id: Int, faction_id: Int, level: Int)
+}
+
+/// The race, class, faction and level of the character with this id ($1), of the account with
+/// this login name ($2): the facts the client's own equip answers depend on. No character of
+/// that id of that account gives no row.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn bot_profile(
+  db: pog.Connection,
+  character_id: Int,
+  arg_2: String,
+) -> Result(pog.Returned(BotProfileRow), pog.QueryError) {
+  let decoder = {
+    use race_id <- decode.field(0, decode.int)
+    use class_id <- decode.field(1, decode.int)
+    use faction_id <- decode.field(2, decode.int)
+    use level <- decode.field(3, decode.int)
+    decode.success(BotProfileRow(race_id:, class_id:, faction_id:, level:))
+  }
+
+  "-- The race, class, faction and level of the character with this id ($1), of the account with
+-- this login name ($2): the facts the client's own equip answers depend on. No character of
+-- that id of that account gives no row.
+select race_id, class_id, faction_id, level
+from character
+where character_id = $1
+  and account_id in (select account_id from account where login_name = $2);
+"
+  |> pog.query
+  |> pog.parameter(pog.int(character_id))
+  |> pog.parameter(pog.text(arg_2))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `character_faction` query
 /// defined in `./dev/bots/sitting_bot/sql/character_faction.sql`.
 ///

@@ -838,9 +838,7 @@ pub fn a_sitting_bot_and_a_player_see_each_other_appear_hear_each_others_say_lin
               every_ms: 600,
             )),
             press: option.None,
-            trainer: option.None,
-            equip: option.None,
-            drop: option.None,
+            checks: [],
           ),
           // Past the test's deadline: only the stop can end the bot inside it.
           names: fixture_names(),
@@ -938,9 +936,7 @@ pub fn a_sitting_bot_that_follows_replays_the_named_players_moves_test() -> Nil 
               every_ms: 600_000,
             )),
             press: option.None,
-            trainer: option.None,
-            equip: option.None,
-            drop: option.None,
+            checks: [],
           ),
           names: fixture_names(),
           routes: no_routes(),
@@ -1686,6 +1682,7 @@ pub fn the_near_arguments_the_soak_script_passes_parse_as_before_test() -> Nil {
       trainer: False,
       equip: False,
       drop: option.None,
+      equip_answers: option.None,
       ports: soak_ports,
     ))
     as "the soak's prepare run"
@@ -1705,6 +1702,7 @@ pub fn the_near_arguments_the_soak_script_passes_parse_as_before_test() -> Nil {
       trainer: False,
       equip: False,
       drop: option.None,
+      equip_answers: option.None,
       ports: soak_ports,
     ))
     as "the soak's prepared run"
@@ -1721,6 +1719,7 @@ pub fn the_near_arguments_the_soak_script_passes_parse_as_before_test() -> Nil {
       trainer: False,
       equip: False,
       drop: option.None,
+      equip_answers: option.None,
       ports: Ports(sts_port: 6600, auth_port: 23_115, game_port: 24_000),
     ))
     as "a bot beside a character follows 2 s behind when no walk is given"
@@ -1976,9 +1975,7 @@ pub fn a_place_schedule_has_no_whisper_and_stand_has_no_move_test() -> Nil {
         chat_every_ms: 10_000,
         whisper:,
         press: option.None,
-        trainer: option.None,
-        equip: option.None,
-        drop: option.None,
+        checks: [],
       ),
       "beside a character: the whisper goes to that character every 30 s",
     ),
@@ -1992,9 +1989,7 @@ pub fn a_place_schedule_has_no_whisper_and_stand_has_no_move_test() -> Nil {
         chat_every_ms: 10_000,
         whisper:,
         press: option.None,
-        trainer: option.None,
-        equip: option.None,
-        drop: option.None,
+        checks: [],
       ),
       "beside a character, circling: the same whisper",
     ),
@@ -2005,9 +2000,7 @@ pub fn a_place_schedule_has_no_whisper_and_stand_has_no_move_test() -> Nil {
         chat_every_ms: 10_000,
         whisper: option.None,
         press: option.None,
-        trainer: option.None,
-        equip: option.None,
-        drop: option.None,
+        checks: [],
       ),
       "at a place, standing: chat lines and no whisper and no move",
     ),
@@ -2018,9 +2011,7 @@ pub fn a_place_schedule_has_no_whisper_and_stand_has_no_move_test() -> Nil {
         chat_every_ms: 10_000,
         whisper: option.None,
         press: option.None,
-        trainer: option.None,
-        equip: option.None,
-        drop: option.None,
+        checks: [],
       ),
       "at a place, circling: a move every 125 ms and no whisper",
     ),
@@ -2182,9 +2173,7 @@ pub fn a_creature_the_server_shows_the_bot_reaches_the_book_and_the_log_test() -
               every_ms: 600,
             )),
             press: option.None,
-            trainer: option.None,
-            equip: option.None,
-            drop: option.None,
+            checks: [],
           ),
           // Past the test's deadline: only the stop can end the bot inside it.
           names: fixture_names(),
@@ -2323,9 +2312,7 @@ fn seated_at(
     started_ms:,
     routes:,
     level: 1,
-    trainer: option.None,
-    equip: option.None,
-    drop: option.None,
+    checks: [],
     items: [],
     report: fn(_event) { Nil },
   )
@@ -2340,9 +2327,7 @@ fn seated_on(
   started_ms started_ms: Int,
   routes routes: creature_watch.Routes,
   level level: Int,
-  trainer trainer: option.Option(sitting_bot.TrainerDuty),
-  equip equip: option.Option(Int),
-  drop drop: option.Option(sitting_bot.DropDuty),
+  checks checks: List(sitting_bot.CheckDuty),
   items items: List(SharedItem),
   report report: fn(sitting_bot.Event) -> Nil,
 ) -> sitting_bot.Sitting {
@@ -2387,9 +2372,7 @@ fn seated_on(
     where: sitting_bot.At(place:),
     schedule: sitting_bot.Schedule(
       ..sitting_bot.client_schedule(walk:, where: sitting_bot.At(place:)),
-      trainer:,
-      equip:,
-      drop:,
+      checks:,
     ),
     names: names_from(texts: [#(plasma_shot_text_id, "Plasma Shot")]),
     routes:,
@@ -3337,9 +3320,7 @@ fn a_place_run(
             chat_every_ms: 100,
             whisper: option.None,
             press: option.None,
-            trainer: option.None,
-            equip: option.None,
-            drop: option.None,
+            checks: [],
           ),
           // Past the test's deadline: only the stop can end the bot inside it.
           names: fixture_names(),
@@ -3468,12 +3449,12 @@ fn seated_to_train(
     started_ms: 0,
     routes: no_routes(),
     level:,
-    trainer: option.Some(sitting_bot.TrainerDuty(
-      rows: sitting_trainer_support.rows(),
-      every_ms: 1000,
-    )),
-    equip: option.None,
-    drop: option.None,
+    checks: [
+      sitting_bot.TrainerCheck(sitting_bot.TrainerDuty(
+        rows: sitting_trainer_support.rows(),
+        every_ms: 1000,
+      )),
+    ],
     items: [],
     report: process.send(events, _),
   )
@@ -3507,7 +3488,7 @@ pub fn a_bot_below_level_10_sends_no_click_and_says_not_seen_test() -> Nil {
       seated_to_train(peer:, events:, level: 9),
       sitting_bot.read,
     )
-  let sitting = sitting_bot.trainer_step(sitting:)
+  let sitting = sitting_bot.check_step(sitting:, index: 0)
   assert tutorial_bot_support.take_sent(peer:) == []
     as "a bot of level 9 sends no click"
   let line = trainer_line(sitting:)
@@ -3522,7 +3503,7 @@ pub fn a_bot_below_level_10_sends_no_click_and_says_not_seen_test() -> Nil {
       seated_to_train(peer:, events:, level: 10),
       sitting_bot.read,
     )
-  let _sitting = sitting_bot.trainer_step(sitting:)
+  let _sitting = sitting_bot.check_step(sitting:, index: 0)
   let assert [Frame(message_id: 0x07EA, ..)] =
     tutorial_bot_support.take_sent(peer:)
     as "a bot seated at level 10 sends the click on the trainer, told its level by no 0x0938"
@@ -3562,8 +3543,8 @@ pub fn a_bot_told_it_holds_a_hobby_and_one_trade_still_learns_a_second_test() ->
       sitting,
       sitting_bot.read,
     )
-  let sitting = sitting_bot.trainer_step(sitting:)
-  let sitting = sitting_bot.trainer_step(sitting:)
+  let sitting = sitting_bot.check_step(sitting:, index: 0)
+  let sitting = sitting_bot.check_step(sitting:, index: 0)
   let assert [Frame(message_id: 0x07EA, ..), Frame(message_id: 0x0857, body:)] =
     tutorial_bot_support.take_sent(peer:)
     as "a bot holding a hobby and one trade sends the click, then the learn"
@@ -3606,8 +3587,8 @@ pub fn a_bot_told_it_holds_two_trades_learns_by_a_swap_test() -> Nil {
       sitting,
       sitting_bot.read,
     )
-  let sitting = sitting_bot.trainer_step(sitting:)
-  let sitting = sitting_bot.trainer_step(sitting:)
+  let sitting = sitting_bot.check_step(sitting:, index: 0)
+  let sitting = sitting_bot.check_step(sitting:, index: 0)
   let assert [Frame(message_id: 0x07EA, ..), Frame(message_id: 0x0857, body:)] =
     tutorial_bot_support.take_sent(peer:)
     as "a bot at the most sends the click, then the learn"
@@ -3640,8 +3621,8 @@ pub fn the_sitting_bot_records_a_learn_reply_once_not_per_frame_test() -> Nil {
       sitting,
       sitting_bot.read,
     )
-  let sitting = sitting_bot.trainer_step(sitting:)
-  let sitting = sitting_bot.trainer_step(sitting:)
+  let sitting = sitting_bot.check_step(sitting:, index: 0)
+  let sitting = sitting_bot.check_step(sitting:, index: 0)
   let assert [Frame(message_id: 0x07EA, ..), Frame(message_id: 0x0857, ..)] =
     tutorial_bot_support.take_sent(peer:)
     as "the bot sent the click, then the learn"
@@ -3714,9 +3695,7 @@ fn seated_to_equip(
     started_ms: 0,
     routes: no_routes(),
     level: 1,
-    trainer: option.None,
-    equip: option.Some(1000),
-    drop: option.None,
+    checks: [sitting_bot.EquipCheck(every_ms: 1000)],
     items:,
     report: process.send(events, _),
   )
@@ -3805,7 +3784,7 @@ pub fn the_bot_sends_each_move_then_reads_its_answer_before_the_next_test() -> N
   let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
   let events = process.new_subject()
   let sitting = seated_to_equip(peer:, items: worn_novice(), events:)
-  let sitting = sitting_bot.equip_step(sitting:)
+  let sitting = sitting_bot.check_step(sitting:, index: 0)
   let assert [off] = tutorial_bot_support.take_sent(peer:)
     as "the first step sends one move"
   assert move_of(off)
@@ -3814,7 +3793,7 @@ pub fn the_bot_sends_each_move_then_reads_its_answer_before_the_next_test() -> N
       to: ItemPlace(location: 1, bag_index: 0),
     )
     as "the chest goes to the first empty bag slot"
-  let sitting = sitting_bot.equip_step(sitting:)
+  let sitting = sitting_bot.check_step(sitting:, index: 0)
   assert tutorial_bot_support.take_sent(peer:) == []
     as "nothing goes while the move waits for its answer"
   let chest = worn_piece("chest")
@@ -3826,7 +3805,7 @@ pub fn the_bot_sends_each_move_then_reads_its_answer_before_the_next_test() -> N
     )
   let assert [back] = tutorial_bot_support.take_sent(peer:)
     as "the last reply lets the move back go at once, not at the next tick"
-  let _sitting = sitting_bot.equip_step(sitting:)
+  let _sitting = sitting_bot.check_step(sitting:, index: 0)
   assert tutorial_bot_support.take_sent(peer:) == []
     as "the tick sends nothing more while the move back waits"
   assert move_of(back)
@@ -3848,7 +3827,7 @@ pub fn the_bot_judges_stats_and_visuals_in_either_order_test() -> Nil {
     let items = [loadout_support.item(location: 0, index: 0, id: 500)]
     let sitting = seated_to_equip(peer:, items:, events:)
     let step = fn(sitting, location, index) {
-      let sitting = sitting_bot.equip_step(sitting:)
+      let sitting = sitting_bot.check_step(sitting:, index: 0)
       let assert [_move] = tutorial_bot_support.take_sent(peer:)
         as "the bot sends one move"
       list.fold(
@@ -3903,7 +3882,7 @@ pub fn a_look_with_the_wrong_display_for_the_direction_fails_test() -> Nil {
     let events = process.new_subject()
     let sitting = seated_to_equip(peer:, items:, events:)
     let step = fn(sitting, location, display) {
-      let sitting = sitting_bot.equip_step(sitting:)
+      let sitting = sitting_bot.check_step(sitting:, index: 0)
       let assert [_move] = tutorial_bot_support.take_sent(peer:)
         as "the bot sends one move"
       let assert [property_id, ..] = chest.property_ids
@@ -3979,7 +3958,7 @@ pub fn an_unrelated_items_move_in_the_window_does_not_count_test() -> Nil {
   let events = process.new_subject()
   let items = [loadout_support.item(location: 0, index: 0, id: 500)]
   let sitting = seated_to_equip(peer:, items:, events:)
-  let sitting = sitting_bot.equip_step(sitting:)
+  let sitting = sitting_bot.check_step(sitting:, index: 0)
   let assert [_off] = tutorial_bot_support.take_sent(peer:)
     as "the bot sends the move off"
   let sitting =
@@ -3992,7 +3971,7 @@ pub fn an_unrelated_items_move_in_the_window_does_not_count_test() -> Nil {
       sitting,
       sitting_bot.read,
     )
-  let sitting = sitting_bot.equip_step(sitting:)
+  let sitting = sitting_bot.check_step(sitting:, index: 0)
   assert tutorial_bot_support.take_sent(peer:) == []
     as "the move of another item is not the answer, so the move back waits"
   let assert [line, ..] = equip_lines(sitting:)
@@ -4023,17 +4002,17 @@ fn seated_to_drop(
     started_ms: runtime.now().monotonic_ms,
     routes: no_routes(),
     level: 1,
-    trainer: option.None,
-    equip: option.None,
-    drop: option.Some(sitting_bot.DropDuty(
-      creature_id: dropping_creature,
-      quest_items: dict.from_list([
-        #(dominion_quest_item, 1),
-        #(exile_quest_item, 0),
-      ]),
-      rows: tutorial_bot_support.fight_rows(),
-      every_ms: 1000,
-    )),
+    checks: [
+      sitting_bot.DropCheck(sitting_bot.DropDuty(
+        creature_id: dropping_creature,
+        quest_items: dict.from_list([
+          #(dominion_quest_item, 1),
+          #(exile_quest_item, 0),
+        ]),
+        rows: tutorial_bot_support.fight_rows(),
+        every_ms: 1000,
+      )),
+    ],
     items: warrior_bag(),
     report: process.send(events, _),
   )
@@ -4125,9 +4104,7 @@ pub fn the_sitting_bot_reads_a_reason_15_grant_as_a_quest_item_grant_test() -> N
       started_ms: 0,
       routes: no_routes(),
       level: 1,
-      trainer: option.None,
-      equip: option.None,
-      drop: option.None,
+      checks: [],
       items: [],
       report: fn(_event) { Nil },
     )
@@ -4180,7 +4157,7 @@ pub fn drop_takes_a_creature_and_is_refused_with_press_prepare_and_equip_test() 
     },
   )
   assert drop_of(list.flatten([near, ["--drop", "7", "--equip"]]))
-    == Error(sitting_bot.DropAndEquip)
+    == Error(sitting_bot.FlagsExclude(first: "--drop", second: "--equip"))
     as "the drop and the equip check are two runs"
   assert drop_of(list.flatten([near, ["--drop", "7", "--trainer"]]))
     == Ok(option.Some(7))
@@ -4207,7 +4184,7 @@ pub fn the_drop_press_goes_to_a_unit_not_told_dead_and_not_to_a_corpse_test() ->
   let shown =
     list.fold(creature_units, seated_to_drop(peer:, events:), sitting_bot.read)
   let one_dead = sitting_bot.read(shown, dead_frame(unit_id: 4))
-  let _sitting = sitting_bot.drop_step(sitting: one_dead)
+  let _sitting = sitting_bot.check_step(sitting: one_dead, index: 0)
   assert pressed_at(frames: tutorial_bot_support.take_sent(peer:)) == [9]
     as "the living unit is pressed at, though a lower unit id is dead"
   let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
@@ -4215,7 +4192,177 @@ pub fn the_drop_press_goes_to_a_unit_not_told_dead_and_not_to_a_corpse_test() ->
     list.fold(creature_units, seated_to_drop(peer:, events:), sitting_bot.read)
     |> sitting_bot.read(dead_frame(unit_id: 4))
     |> sitting_bot.read(dead_frame(unit_id: 9))
-  let _sitting = sitting_bot.drop_step(sitting: both_dead)
+  let _sitting = sitting_bot.check_step(sitting: both_dead, index: 0)
   assert pressed_at(frames: tutorial_bot_support.take_sent(peer:)) == []
     as "no press goes to a corpse"
+}
+
+pub fn equip_answers_options_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The flag names the saved sweep the equip probes are read from, in a run that sits and moves
+  // items in its bag: the run it cannot share is refused, as `--drop` is, each with a variant of
+  // its own. The combinations and sentences are this tool's own choice.
+  let answers_of = fn(arguments) {
+    sitting_bot.parse_arguments(arguments)
+    |> result.map(fn(options) { options.equip_answers })
+  }
+  let near = ["--near", "Zed Qu"]
+  assert answers_of(list.append(near, ["--equip-answers", "sweep/report.json"]))
+    == Ok(option.Some("sweep/report.json"))
+    as "a bot beside a character takes the file"
+  assert answers_of(near) == Ok(option.None) as "the flag is off unless given"
+  assert answers_of(
+      list.append(["--place", "1387,1100,1.5,2.5,3.5"], [
+        "--equip-answers",
+        "report.json",
+      ]),
+    )
+    == Ok(option.Some("report.json"))
+    as "a bot at a place takes the flag"
+  assert answers_of(list.append(near, ["--equip-answers"]))
+    == Error(sitting_bot.MissingValue(flag: "--equip-answers"))
+    as "the flag takes a value"
+  assert answers_of(list.append(near, ["--equip-answers", ""]))
+    == Error(sitting_bot.MissingValue(flag: "--equip-answers"))
+    as "an empty value is no file"
+  assert answers_of(
+      list.append(near, [
+        "--equip-answers",
+        "a.json",
+        "--equip-answers",
+        "b.json",
+      ]),
+    )
+    == Error(sitting_bot.EquipAnswersTwice)
+    as "the flag is given once"
+  list.each(
+    [
+      ["--prepare"],
+      ["--prepared"],
+      ["--press", "Blast", "--at", "Zed Qu"],
+      ["--at", "Zed Qu"],
+    ],
+    fn(other) {
+      assert answers_of(
+          list.flatten([near, ["--equip-answers", "a.json"], other]),
+        )
+        == Error(sitting_bot.EquipAnswersIsForTheFullRun)
+        as "the flag is refused with a run that is not the full one"
+    },
+  )
+  assert answers_of(
+      list.flatten([near, ["--equip-answers", "a.json", "--equip"]]),
+    )
+    == Error(sitting_bot.FlagsExclude(
+      first: "--equip-answers",
+      second: "--equip",
+    ))
+    as "the probes and the move of the worn pieces are two checks of one bag"
+  assert answers_of(
+      list.flatten([near, ["--equip-answers", "a.json", "--drop", "7"]]),
+    )
+    == Error(sitting_bot.FlagsExclude(
+      first: "--equip-answers",
+      second: "--drop",
+    ))
+    as "the probes and the drop check are two checks of one bag"
+  assert answers_of(
+      list.flatten([near, ["--equip-answers", "a.json", "--trainer"]]),
+    )
+    == Error(sitting_bot.FlagsExclude(
+      first: "--equip-answers",
+      second: "--trainer",
+    ))
+    as "the probes and the trainer check are two runs"
+}
+
+pub fn the_equip_gap_entry_names_the_probe_gaps_test() -> Nil {
+  use <- owned_test.run(5000)
+  use <- unitest.tags(["registry", "coverage", "gaps"])
+  let equip_entries =
+    sitting_bot.gaps()
+    |> list.filter(fn(entry) { entry.area == "Sitting bot equip" })
+    |> list.map(fn(entry) { entry.missing })
+  let text = string.join(equip_entries, "\n")
+  assert equip_entries != [] as "the equip check states its gaps"
+  assert !string.contains(text, "from the bag")
+    as "an equip from the bag is judged by the probes, so no entry says it is not"
+  // Each gap of the probes, one word or phrase of each.
+  let stated = [
+    #("exact", "the code of a requirement refusal"),
+    #("0x0933", "the look of an equipped probe"),
+    #("0x093A", "its stats"),
+    #("prerequisite", "an item with a prerequisite"),
+    #("bind-on-equip", "an item that binds"),
+    #("unique-equipped", "an item of which one may be worn"),
+    #("bags", "a bag"),
+  ]
+  list.each(stated, fn(row) {
+    let #(word, what) = row
+    assert string.contains(text, word) as { "the entry names " <> what }
+  })
+}
+
+/// What the bot's bag and worn items hold, as Item2 id, location and bag index.
+fn bot_places(pool: pog.Connection) -> List(#(Int, Int, Int)) {
+  let assert Ok(returned) =
+    pog.query(
+      "select item2_id, location::int, bag_index from character_item join character using (character_id) where character.name = 'Sitting Bot' order by location, bag_index",
+    )
+    |> pog.returning({
+      use item2_id <- decode.field(0, decode.int)
+      use location <- decode.field(1, decode.int)
+      use bag_index <- decode.field(2, decode.int)
+      decode.success(#(item2_id, location, bag_index))
+    })
+    |> pog.execute(pool)
+    as "the places read"
+  returned.rows
+}
+
+pub fn the_seat_holds_the_probes_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let pool = pool()
+  insert_named(pool, "Zed Qu")
+  let tables = fixture_tables.shared()
+  let probes = [8534, 81_359, 81_344]
+  let novice = [
+    #(81_359, 0, 0),
+    #(81_344, 0, 1),
+    #(81_381, 0, 3),
+    #(81_345, 0, 4),
+    #(81_380, 0, 5),
+    #(8534, 0, 15),
+    #(81_346, 0, 16),
+  ]
+  let expected =
+    list.append(novice, [#(8534, 1, 0), #(81_359, 1, 1), #(81_344, 1, 2)])
+  let assert Ok(seat) = sitting_bot.seat(pool:, near: "Zed Qu")
+    as "the bot is seated"
+  let assert Ok(profile) = sitting_bot.bot_profile(pool:, seat:)
+    as "the bot's profile is read"
+  assert sitting_bot.seat_probes(
+      pool:,
+      seat:,
+      tables:,
+      profile:,
+      item2_ids: probes,
+    )
+    == Ok(Nil)
+    as "the probes are seated"
+  assert bot_places(pool) == expected
+    as "the bot holds its Novice set worn and the three probes in bag slots 0 to 2"
+  let assert Ok(seat) = sitting_bot.seat(pool:, near: "Zed Qu")
+    as "the bot is seated again"
+  assert sitting_bot.seat_probes(
+      pool:,
+      seat:,
+      tables:,
+      profile:,
+      item2_ids: probes,
+    )
+    == Ok(Nil)
+    as "the probes are seated again"
+  assert bot_places(pool) == expected
+    as "a second seat gives the same rows, and no probe twice"
 }

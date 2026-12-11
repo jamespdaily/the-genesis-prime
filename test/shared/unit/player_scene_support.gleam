@@ -190,8 +190,8 @@ pub fn enter(
     Error(Nil) -> {
       // The scene's units are made from the scene's tables, as its connections are accepted
       // with them (`connection_support.accepted` does this for the tests' own).
-      unit_driver.use_rules(
-        rules: server.unit_rules_of(settings: settings(scene:)),
+      unit_driver.use_unit_settings(
+        unit_settings: server.unit_settings_of(settings: settings(scene:)),
       )
       let accepted =
         connection_support.feed(

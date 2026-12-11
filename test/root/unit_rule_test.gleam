@@ -1,6 +1,6 @@
 //// The pure rule of a player's unit (`genesis_prime/unit/state`): how a unit starts, from what
 //// the character gave it (`UnitStart`) and what the map and the tables gave the host
-//// (`Derived`), and what its leaf rules decide from its state and `UnitRules`: a resource timer,
+//// (`Derived`), and what its leaf rules decide from its state and `UnitSettings`: a resource timer,
 //// a movement message, the answer to a report. Layer: pure rule, no process.
 
 import character/world_entry_support
@@ -437,7 +437,7 @@ pub fn each_unit_timer_family_is_taken_by_its_owner_test() -> Nil {
     let #(_, outs) =
       unit_timer.fired(
         entered: unit,
-        rules: world_entry_support.unit_rules(),
+        unit_settings: world_entry_support.unit_settings(),
         now: world_entry_support.now(),
         timer:,
       )
@@ -447,7 +447,7 @@ pub fn each_unit_timer_family_is_taken_by_its_owner_test() -> Nil {
   let #(left, _) =
     unit_timer.fired(
       entered: landed,
-      rules: world_entry_support.unit_rules(),
+      unit_settings: world_entry_support.unit_settings(),
       now: world_entry_support.now(),
       timer: input.DeparturesTimer,
     )
@@ -464,7 +464,7 @@ pub fn each_unit_timer_family_is_taken_by_its_owner_test() -> Nil {
   let #(after, outs) =
     unit_timer.fired(
       entered: hurt,
-      rules: world_entry_support.unit_rules(),
+      unit_settings: world_entry_support.unit_settings(),
       now: world_entry_support.now(),
       timer: input.RegenerationTimer(timer: TimerId(8)),
     )
@@ -494,7 +494,7 @@ pub fn the_unit_forwards_each_event_as_a_character_message_test() -> Nil {
   let taken =
     movement_step.take(
       entered:,
-      rules: world_entry_support.unit_rules(),
+      unit_settings: world_entry_support.unit_settings(),
       now: world_entry_support.now(),
       movement: intent_unit.ZoneChanged(change: WorldZoneChanged(
         old_world_zone_id: 1,
@@ -554,7 +554,7 @@ pub fn the_unit_forwards_each_event_as_a_character_message_test() -> Nil {
     #(
       unit_sent.taken(
         entered:,
-        rules: world_entry_support.unit_rules(),
+        unit_settings: world_entry_support.unit_settings(),
         now:,
         address: entered.address,
         sent: exchange.SentByKill(credit:),
@@ -565,7 +565,7 @@ pub fn the_unit_forwards_each_event_as_a_character_message_test() -> Nil {
     #(
       connection_objective.used(
         entered:,
-        rules: world_entry_support.unit_rules(),
+        unit_settings: world_entry_support.unit_settings(),
         now:,
         target:,
         event: used,
@@ -576,7 +576,7 @@ pub fn the_unit_forwards_each_event_as_a_character_message_test() -> Nil {
     #(
       connection_objective.counted(
         entered:,
-        rules: world_entry_support.unit_rules(),
+        unit_settings: world_entry_support.unit_settings(),
         now:,
         event: objective_event.Cast(spell4_id: Spell4Id(1), target: None),
       ).1,
@@ -589,7 +589,7 @@ pub fn the_unit_forwards_each_event_as_a_character_message_test() -> Nil {
     #(
       connection_objective.counted(
         entered:,
-        rules: world_entry_support.unit_rules(),
+        unit_settings: world_entry_support.unit_settings(),
         now:,
         event: objective_event.TalkedTo(target:, checklist_index: 2),
       ).1,
@@ -602,7 +602,7 @@ pub fn the_unit_forwards_each_event_as_a_character_message_test() -> Nil {
     #(
       connection_objective.advanced(
         entered:,
-        rules: world_entry_support.unit_rules(),
+        unit_settings: world_entry_support.unit_settings(),
         now:,
         advances:,
         with: Some(used),
@@ -634,7 +634,7 @@ pub fn the_unit_forwards_each_event_as_a_character_message_test() -> Nil {
   let #(_, loaded, _) =
     movement_step.take(
       entered:,
-      rules: world_entry_support.unit_rules(),
+      unit_settings: world_entry_support.unit_settings(),
       now:,
       movement: intent_unit.TerrainReady(loaded: TerrainLoaded(world_zone_id: 2)),
     )
@@ -909,7 +909,7 @@ pub fn a_report_is_answered_with_the_place_and_health_at_the_answer_test() -> Ni
     unit_entry.start(
       start: UnitStart(..entry_start, saved_health: Some(100)),
       placement:,
-      rules: world_entry_support.unit_rules(),
+      unit_settings: world_entry_support.unit_settings(),
     )
     as "the tables hold the level's rows"
   let rows = [
@@ -1027,7 +1027,7 @@ pub fn a_send_to_an_earlier_units_address_is_dropped_and_one_to_its_own_is_taken
     let dropped =
       unit_sent.taken(
         entered:,
-        rules: world_entry_support.unit_rules(),
+        unit_settings: world_entry_support.unit_settings(),
         now: world_entry_support.now(),
         address: earlier,
         sent:,
@@ -1037,7 +1037,7 @@ pub fn a_send_to_an_earlier_units_address_is_dropped_and_one_to_its_own_is_taken
     let #(after, outs) =
       unit_sent.taken(
         entered:,
-        rules: world_entry_support.unit_rules(),
+        unit_settings: world_entry_support.unit_settings(),
         now: world_entry_support.now(),
         address: entered.address,
         sent:,
@@ -1058,7 +1058,7 @@ pub fn a_map_change_and_a_camp_are_the_characters_messages_after_the_units_last_
   let #(after, outs) =
     connection_life.life_message(
       entered: dead,
-      rules: world_entry_support.unit_rules(),
+      unit_settings: world_entry_support.unit_settings(),
       now: world_entry_support.now(),
       chosen: ChooseResurrection(
         unit_id: dead.unit_id,

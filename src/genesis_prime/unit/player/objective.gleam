@@ -25,8 +25,8 @@ import genesis_prime/shared/player/departures
 import genesis_prime/shared/quest/objective_advance
 import genesis_prime/shared/quest/objective_event
 import genesis_prime/unit/out.{type Out}
-import genesis_prime/unit/rules.{type UnitRules}
 import genesis_prime/unit/state as unit_state
+import genesis_prime/unit/unit_settings.{type UnitSettings}
 import gleam/list
 import gleam/option.{type Option, Some}
 
@@ -39,18 +39,18 @@ import gleam/option.{type Option, Some}
 /// (`objective_event.Used`).
 pub fn used(
   entered entered: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
   target target: target_group.Unit,
   event event: objective_event.Event,
 ) -> #(unit_state.State, List(Out)) {
   let landing =
     departures.landing(
-      tables: rules.tables,
+      tables: unit_settings.tables,
       quests: entered.copies.quests.view,
       creature_id: target.creature_id,
     )
-  let #(entered, told) = counted(entered:, rules:, now:, event:)
+  let #(entered, told) = counted(entered:, unit_settings:, now:, event:)
   case landing {
     Ok(place) -> #(
       unit_state.State(..entered, departing: Some(place)),
@@ -68,11 +68,11 @@ pub fn used(
 /// The unit and what it does after the player did this to a creature: the character is told.
 pub fn counted(
   entered entered: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
   event event: objective_event.Event,
 ) -> #(unit_state.State, List(Out)) {
-  told(entered:, rules:, now:, event: character_message.Counted(event:))
+  told(entered:, unit_settings:, now:, event: character_message.Counted(event:))
 }
 
 /// The unit and what it does after a cast's QuestAdvanceObjective rows advanced the player's
@@ -80,14 +80,14 @@ pub fn counted(
 /// when it made one: the character is told.
 pub fn advanced(
   entered entered: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
   advances advances: List(objective_advance.Advance),
   with with: Option(objective_event.Event),
 ) -> #(unit_state.State, List(Out)) {
   told(
     entered:,
-    rules:,
+    unit_settings:,
     now:,
     event: character_message.Advanced(advances:, with:),
   )
@@ -96,14 +96,18 @@ pub fn advanced(
 /// The unit's event for the character, with the facts the unit reads now.
 fn told(
   entered entered: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
   event event: character_message.Event,
 ) -> #(unit_state.State, List(Out)) {
   #(entered, [
     out.ToCharacter(message: character_message.Event(
       from: entered.address,
-      facts: unit_state.event_facts_of(entered:, tables: rules.tables, now:),
+      facts: unit_state.event_facts_of(
+        entered:,
+        tables: unit_settings.tables,
+        now:,
+      ),
       event:,
     )),
   ])

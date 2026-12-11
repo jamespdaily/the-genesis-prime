@@ -179,10 +179,10 @@ import genesis_prime/unit/exchange.{
 }
 import genesis_prime/unit/mail as unit_mail
 import genesis_prime/unit/registry.{type UnitRegistry} as unit_registry
-import genesis_prime/unit/rules.{type UnitRules, UnitRules}
 import genesis_prime/unit/start
 import genesis_prime/unit/supervisor as unit_supervisor
 import genesis_prime/unit/tell as unit_tell
+import genesis_prime/unit/unit_settings.{type UnitSettings, UnitSettings}
 import gleam/dict
 import gleam/erlang/process.{type Name, type Pid, type Subject}
 import gleam/list
@@ -797,7 +797,7 @@ fn world(
     realm_id: settings.game.settings.realm_id,
     tables: settings.game.settings.tables,
     reach: connection_reach(settings, fn(_to, _outgoing) { Error(Nil) }),
-    unit_rules: unit_rules_of(settings: settings.game.settings),
+    unit_settings: unit_settings_of(settings: settings.game.settings),
     players: settings.game.players,
     unit_reach: connection_reach(settings, fn(_to, outgoing) {
       unit_sent_to_a_connection(outgoing:)
@@ -829,7 +829,7 @@ pub fn add_world(
   realm_id realm_id: Int,
   tables tables: table_store.Tables,
   reach reach: Reach(map_message.Outgoing),
-  unit_rules unit_rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   players players: Players,
   unit_reach unit_reach: Reach(unit_mail.Outgoing),
 ) -> supervisor.Builder {
@@ -856,7 +856,7 @@ pub fn add_world(
       start: fn(start: unit_supervisor.UnitProcessStart) {
         start_unit_process(
           world:,
-          unit_rules:,
+          unit_settings:,
           players:,
           reach: unit_reach,
           start:,
@@ -1093,7 +1093,7 @@ fn unit_sent_to_a_connection(
 /// ordinal.
 fn start_unit_process(
   world world: World,
-  unit_rules unit_rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   players players: Players,
   reach reach: Reach(unit_mail.Outgoing),
   start start: unit_supervisor.UnitProcessStart,
@@ -1101,7 +1101,7 @@ fn start_unit_process(
   unit_supervisor.start_process(
     start:,
     registry: world.units,
-    rules: unit_rules,
+    unit_settings:,
     entry_deadline_ms: world.unit_entry_deadline_ms,
     shutdown_ms: world.unit_shutdown_ms,
     players:,
@@ -1452,10 +1452,10 @@ fn serve(
 
 /// What the unit's rules read of the game's settings, which a unit that is a process of its own
 /// is started with.
-pub fn unit_rules_of(
+pub fn unit_settings_of(
   settings settings: connection_state.Settings,
-) -> UnitRules {
-  UnitRules(
+) -> UnitSettings {
+  UnitSettings(
     tables: settings.tables,
     zone_welcomes: settings.zone_welcomes,
     projector_landings: settings.projector_landings,

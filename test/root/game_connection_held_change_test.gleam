@@ -1024,7 +1024,7 @@ pub fn the_allys_ledger_clears_every_caster_at_its_death_test() -> Nil {
     let #(after, _) =
       connection_landing.ended_at_death(
         entered: held_by_a_player_in_the_world,
-        rules: server.unit_rules_of(settings: support.settings()),
+        unit_settings: server.unit_settings_of(settings: support.settings()),
         now:,
       )
     assert held_changes.all(held: after.held) == []

@@ -23,9 +23,9 @@ import genesis_prime/shared/quest/visibility
 import genesis_prime/unit/cast/tick as cast_tick
 import genesis_prime/unit/exchange
 import genesis_prime/unit/out.{type Out}
-import genesis_prime/unit/rules.{type UnitRules}
 import genesis_prime/unit/spell/casting as connection_casting
 import genesis_prime/unit/state as unit_state
+import genesis_prime/unit/unit_settings.{type UnitSettings}
 import gleam/bool
 import gleam/dict
 import gleam/result
@@ -35,10 +35,10 @@ import gleam/result
 /// otherwise.
 pub fn checked(
   entered entered: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
 ) -> #(unit_state.State, List(Out)) {
   let prerequisites =
-    dict.get(rules.visibility, entered.map.world_id)
+    dict.get(unit_settings.visibility, entered.map.world_id)
     |> result.unwrap([])
   use <- bool.guard(when: prerequisites == [], return: #(entered, []))
   let hidden =
@@ -46,7 +46,10 @@ pub fn checked(
       prerequisites:,
       subject: cast_tick.subject_of(
         cast: entered.cast,
-        caster: connection_casting.caster_of(tables: rules.tables, entered:),
+        caster: connection_casting.caster_of(
+          tables: unit_settings.tables,
+          entered:,
+        ),
       ),
     )
   use <- bool.guard(when: hidden == entered.hidden, return: #(entered, []))

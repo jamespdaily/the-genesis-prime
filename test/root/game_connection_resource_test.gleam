@@ -477,7 +477,7 @@ pub fn a_gain_of_a_fired_cast_moves_the_resource_and_raises_no_resource_event_te
       let #(after, outs) =
         casting.cast_effects(
           entered: unit_state.State(..entered, cast: held),
-          rules: server.unit_rules_of(
+          unit_settings: server.unit_settings_of(
             settings: game_connection_support.settings(),
           ),
           now:,

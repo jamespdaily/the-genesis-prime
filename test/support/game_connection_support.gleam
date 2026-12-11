@@ -248,7 +248,9 @@ pub fn step(
 ) -> #(game_connection.State, ConnectionStep(Request)) {
   unit_driver.step(
     state:,
-    default_rules: fn() { server.unit_rules_of(settings: settings()) },
+    default_unit_settings: fn() {
+      server.unit_settings_of(settings: settings())
+    },
     input:,
   )
 }
@@ -321,7 +323,9 @@ fn joined(
 pub fn accepted(
   settings: game_connection.Settings,
 ) -> #(game_connection.State, ConnectionStep(Request)) {
-  unit_driver.use_rules(rules: server.unit_rules_of(settings:))
+  unit_driver.use_unit_settings(unit_settings: server.unit_settings_of(
+    settings:,
+  ))
   feed(
     state: game_connection.new(settings),
     event: step.OwnEvent(step.Accepted(

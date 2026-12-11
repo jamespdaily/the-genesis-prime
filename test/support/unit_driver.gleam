@@ -49,11 +49,11 @@ import genesis_prime/unit/exchange.{
 import genesis_prime/unit/input as unit_input
 import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/out.{type Out}
-import genesis_prime/unit/rules.{type UnitRules}
 import genesis_prime/unit/stage
 import genesis_prime/unit/start.{type UnitStart, Placement}
 import genesis_prime/unit/state as unit_state
 import genesis_prime/unit/take
+import genesis_prime/unit/unit_settings.{type UnitSettings}
 import genesis_prime/unit/unit_timer
 import gleam/bool
 import gleam/dynamic.{type Dynamic}
@@ -100,7 +100,7 @@ type Sending {
 }
 
 /// The unit beside a connection state, with what it sent the host while the host asked. The
-/// rules the units are stepped with are the test's (`use_rules`), not kept with each unit: every
+/// rules the units are stepped with are the test's (`use_unit_settings`), not kept with each unit: every
 /// step keeps its unit under its state, and the tables the rules hold are far larger than the unit.
 type Held {
   Held(unit: unit_state.State, waiting: List(Sending), link: step.ConnectionId)
@@ -117,7 +117,7 @@ type Run {
   Run(
     state: game_connection.State,
     held: Option(Held),
-    rules: UnitRules,
+    unit_settings: UnitSettings,
     effects: List(Effect(ConnectionEffect(Request))),
     ask: Option(Ask(Request)),
     joined: Option(Answered),
@@ -134,20 +134,22 @@ type Answered {
   Answered(joined: map_message.Outgoing, join: Join)
 }
 
-/// The connection's step on `input`, with the unit beside it. `default_rules` makes the rules
-/// of a test that set none (`use_rules`); it is a function because building a test's rules
+/// The connection's step on `input`, with the unit beside it. `default_unit_settings` makes the rules
+/// of a test that set none (`use_unit_settings`); it is a function because building a test's rules
 /// reads whole tables, which a step must not do each time.
 pub fn step(
   state state: game_connection.State,
-  default_rules default_rules: fn() -> UnitRules,
+  default_unit_settings default_unit_settings: fn() -> UnitSettings,
   input input: Input(ConnectionEvent(Message, Answer)),
 ) -> #(game_connection.State, ConnectionStep(Request)) {
-  let rules = case recall_dynamic("the rules the units are started with") {
-    Ok(rules) -> uncoerce(rules)
+  let unit_settings = case
+    recall_dynamic("the unit_settings the units are started with")
+  {
+    Ok(unit_settings) -> uncoerce(unit_settings)
     Error(Nil) -> {
-      let rules = default_rules()
-      use_rules(rules:)
-      rules
+      let unit_settings = default_unit_settings()
+      use_unit_settings(unit_settings:)
+      unit_settings
     }
   }
   let held = recall(state)
@@ -155,7 +157,7 @@ pub fn step(
     Run(
       state:,
       held:,
-      rules:,
+      unit_settings:,
       effects: [],
       ask: None,
       joined: None,
@@ -286,7 +288,7 @@ fn started(run run: Run, address address: UnitAddress) -> Run {
       ) = joined
         as "the host watches the unit of the answer it took"
       assert joined_address == address
-      let rules = run.rules
+      let unit_settings = run.unit_settings
       let assert Ok(made) =
         unit_entry.start(
           start: join.start,
@@ -298,7 +300,7 @@ fn started(run run: Run, address address: UnitAddress) -> Run {
             loadout:,
             clock_origin_ms:,
           ),
-          rules:,
+          unit_settings:,
         )
         as "the tables hold the unit's rows"
       Run(
@@ -336,12 +338,12 @@ fn unit_takes(
   let before = held.unit.stage
   let held_while_entering = unit_entry.held(state: held.unit)
   let #(unit, outs) =
-    take.take(state: held.unit, rules: run.rules, now:, input:)
+    take.take(state: held.unit, unit_settings: run.unit_settings, now:, input:)
   let #(unit, settled) = case unit.stage {
     stage.Stopped -> #(unit, [])
     stage.Entering(..) | stage.Entered | stage.Ended -> {
       let #(settled_state, settled_outs) =
-        take.settled(state: unit, rules: run.rules, now:)
+        take.settled(state: unit, unit_settings: run.unit_settings, now:)
       unit_entry.holding(state: settled_state, outs: settled_outs)
     }
   }
@@ -660,8 +662,8 @@ fn remember_join(run run: Run, ask ask: Option(Ask(Request))) -> Run {
 
 /// The rules the units of this test are made and stepped with from now on, which are those of the
 /// settings its connection is accepted with.
-pub fn use_rules(rules rules: UnitRules) -> Nil {
-  replace_dynamic("the rules the units are started with", rules)
+pub fn use_unit_settings(unit_settings unit_settings: UnitSettings) -> Nil {
+  replace_dynamic("the unit_settings the units are started with", unit_settings)
 }
 
 /// The unit beside `state` replaced by `unit`, which made `outs` at `now` by a rule a test runs on
@@ -679,7 +681,7 @@ pub fn carried_outs(
     Run(
       state:,
       held: Some(Held(..held, unit:)),
-      rules: recalled_rules(),
+      unit_settings: recalled_unit_settings(),
       effects: [],
       ask: None,
       joined: None,
@@ -711,11 +713,11 @@ pub fn replying_after_the_tells(make make: fn() -> a) -> a {
   made
 }
 
-fn recalled_rules() -> UnitRules {
-  case recall_dynamic("the rules the units are started with") {
-    Ok(rules) -> uncoerce(rules)
+fn recalled_unit_settings() -> UnitSettings {
+  case recall_dynamic("the unit_settings the units are started with") {
+    Ok(unit_settings) -> uncoerce(unit_settings)
     Error(Nil) ->
-      panic as "a unit stands beside a state, so a step has set the rules"
+      panic as "a unit stands beside a state, so a step has set the unit_settings"
   }
 }
 

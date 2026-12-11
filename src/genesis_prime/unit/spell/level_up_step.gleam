@@ -9,22 +9,22 @@ import genesis_prime/data/message/replay_level_up.{type ReplayLevelUp}
 import genesis_prime/platform/step/step.{type Now, LogDebug}
 import genesis_prime/unit/cast/cast
 import genesis_prime/unit/out.{type Out}
-import genesis_prime/unit/rules.{type UnitRules} as unit_rules
 import genesis_prime/unit/spell/casting as connection_casting
 import genesis_prime/unit/spell/level_up
 import genesis_prime/unit/state as unit_state
+import genesis_prime/unit/unit_settings.{type UnitSettings}
 import gleam/option.{None}
 
 /// What the 0x07A5 taken from inside 0x038C with the player in the world does.
 pub fn take_message(
   entered entered: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
   asked asked: ReplayLevelUp,
 ) -> #(unit_state.State, List(Out)) {
   case
     level_up.take(
-      fanfares: unit_rules.level_ups(rules:),
+      fanfares: unit_settings.level_ups(unit_settings:),
       player_level: unit_state.level_of(entered:),
       asked:,
     )
@@ -36,13 +36,16 @@ pub fn take_message(
       let #(started, decided) =
         cast.level_up_started(
           cast: entered.cast,
-          caster: connection_casting.caster_of(tables: rules.tables, entered:),
+          caster: connection_casting.caster_of(
+            tables: unit_settings.tables,
+            entered:,
+          ),
           spell:,
           now:,
         )
       connection_casting.cast_effects(
         entered: connection_casting.with_cast(entered:, cast: started),
-        rules:,
+        unit_settings:,
         now:,
         effects: decided,
       )

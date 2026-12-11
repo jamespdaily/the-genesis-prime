@@ -86,10 +86,26 @@ pub type Step {
 }
 
 /// How the server answered a move: 0x0569, 0x0568 or 0x056A with its code.
-type Answer {
+pub type Answer {
   Moved
   Swapped
   Refused(code: Int)
+}
+
+/// The answer a reply is to the move of the item, if it is one: a 0x0569 that names the item, a
+/// 0x0568 that names it as either of its two, or a 0x056A, whose guid the client does not read.
+pub fn answer_to(
+  effect effect: EquipEffect,
+  item_guid item_guid: Int,
+) -> Option(Answer) {
+  case effect {
+    effects.EquipMoved(item_guid: moved) if moved == item_guid -> Some(Moved)
+    effects.EquipSwapped(first_guid:, second_guid:)
+      if first_guid == item_guid || second_guid == item_guid
+    -> Some(Swapped)
+    effects.EquipRefused(code:) -> Some(Refused(code:))
+    _ -> None
+  }
 }
 
 /// A move sent and what has been read of it: its answer, the stats and the look that followed.
@@ -172,15 +188,6 @@ fn legs_of(state: State, piece: Piece) -> List(Leg) {
   |> list.reverse
 }
 
-fn window_ends_ms(leg: Leg) -> Int {
-  leg.sent_ms + cast_checks.reply_window_ms
-}
-
-/// Whether a frame read at `at_ms` is inside the window of the move.
-fn inside(leg: Leg, at_ms: Int) -> Bool {
-  at_ms >= leg.sent_ms && at_ms < window_ends_ms(leg)
-}
-
 /// Whether the move waits for nothing more: refused, swapped, answered with its stats and its
 /// look (the look only of a drawn piece), or its window has ended.
 fn settled(leg: Leg, now_ms: Int) -> Bool {
@@ -189,7 +196,7 @@ fn settled(leg: Leg, now_ms: Int) -> Bool {
     Some(Moved) -> leg.stats && { leg.look || !leg.step.piece.drawn }
     None -> False
   }
-  || now_ms >= window_ends_ms(leg)
+  || now_ms >= cast_checks.window_ends_ms(sent_ms: leg.sent_ms)
 }
 
 /// The move to send next at `now_ms` on the bot's clock, if any: none while the last move waits,
@@ -247,30 +254,23 @@ pub fn took(
   at_ms at_ms: Int,
 ) -> State {
   case effect {
-    effects.EquipMoved(item_guid:) ->
-      in_flight(
-        state,
-        at_ms,
-        fn(leg) { unanswered(leg) && leg.step.item_guid == item_guid },
-        fn(leg) { Leg(..leg, answer: Some(Moved)) },
-      )
-    effects.EquipSwapped(first_guid:, second_guid:) ->
-      in_flight(
-        state,
-        at_ms,
-        fn(leg) {
-          unanswered(leg)
-          && {
-            leg.step.item_guid == first_guid
-            || leg.step.item_guid == second_guid
+    effects.EquipMoved(..)
+    | effects.EquipSwapped(..)
+    | effects.EquipRefused(..) ->
+      case state.legs {
+        [leg, ..older] ->
+          case
+            unanswered(leg)
+            && cast_checks.inside_window(sent_ms: leg.sent_ms, at_ms:),
+            answer_to(effect:, item_guid: leg.step.item_guid)
+          {
+            True, Some(answer) ->
+              State(..state, legs: [Leg(..leg, answer: Some(answer)), ..older])
+            _, _ -> state
           }
-        },
-        fn(leg) { Leg(..leg, answer: Some(Swapped)) },
-      )
-    effects.EquipRefused(code:) ->
-      in_flight(state, at_ms, unanswered, fn(leg) {
-        Leg(..leg, answer: Some(Refused(code:)))
-      })
+        [] -> state
+      }
+    effects.EquipFlagged(..) -> state
     effects.EquipStats(property_ids:) ->
       in_flight(
         state,
@@ -316,7 +316,9 @@ fn in_flight(
 ) -> State {
   case state.legs {
     [leg, ..older] ->
-      case inside(leg, at_ms) && wanted(leg) {
+      case
+        cast_checks.inside_window(sent_ms: leg.sent_ms, at_ms:) && wanted(leg)
+      {
         True -> State(..state, legs: [change(leg), ..older])
         False -> state
       }

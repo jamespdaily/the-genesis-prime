@@ -36,7 +36,7 @@ import genesis_prime/data/table/id.{
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/spell4
 import genesis_prime/data/table/spell4_base
-import genesis_prime/platform/store/sql as store_sql
+import genesis_prime/platform/store/worker
 import genesis_prime/root/table_loader/server_table
 import genesis_prime/shared/item/loadout
 import genesis_prime/shared/player/character_creation
@@ -348,15 +348,7 @@ pub fn equip(
     case changed.rows {
       [] -> Ok(False)
       [_, ..] ->
-        store_sql.create_character_items(
-          connection,
-          character_id,
-          list.map(items, fn(item) { item.item2_id.value }),
-          list.map(items, fn(item) { item.location }),
-          list.map(items, fn(item) { item.bag_index }),
-          list.map(items, fn(item) { item.stack_count }),
-          list.map(items, fn(item) { item.charges }),
-        )
+        worker.store_items(connection:, character_id:, items:)
         |> result.replace(True)
     }
   })

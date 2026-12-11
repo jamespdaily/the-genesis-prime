@@ -1,6 +1,6 @@
-//// The unit's side of the character's pull of its place and health on the game connection (the
-//// Design of #1483, 4.4): the character asks when it saves, and the unit answers with its own,
-//// which the character takes before the host takes its next input.
+//// The unit's side of the character's pull of its place and health on the game connection: the
+//// character asks when it saves, and the unit answers with its own, which the character takes
+//// before the host takes its next input.
 ////
 //// ```
 //// ToUnit(ReportNow(request)) ─▶ pulled ─▶ ToCharacter(Reported(from: the unit, request, Report(revision, place, health)))

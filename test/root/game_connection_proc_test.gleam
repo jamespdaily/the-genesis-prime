@@ -43,11 +43,11 @@ import genesis_prime/shared/unit/unit_news.{CastStarted}
 import genesis_prime/shared/unit/unit_properties.{Source}
 import genesis_prime/unit/cast/state as cast_state
 import genesis_prime/unit/exchange.{type Answer, type Message, type Request}
-import genesis_prime/unit/rules as unit_rules
 import genesis_prime/unit/sight/player_address.{PlayerAddress}
 import genesis_prime/unit/sight/shown
 import genesis_prime/unit/spell/casting
 import genesis_prime/unit/state as unit_state
+import genesis_prime/unit/unit_settings
 import gleam/dict
 import gleam/float
 import gleam/int
@@ -1083,7 +1083,7 @@ pub fn a_tell_of_an_allys_event_draws_its_chance_words_from_the_casters_seed_and
     let #(caster, _) =
       casting.ally_event_taken(
         entered: caster,
-        rules: unit_rules(),
+        unit_settings: unit_settings(),
         now: Now(monotonic_ms: 1500, filetime: 0),
         event: ally_blow_tell(blows: 2),
       )
@@ -1098,7 +1098,7 @@ pub fn a_tell_of_an_allys_event_draws_its_chance_words_from_the_casters_seed_and
     let #(caster, _) =
       casting.ally_event_taken(
         entered: caster,
-        rules: unit_rules(),
+        unit_settings: unit_settings(),
         now: Now(monotonic_ms: 5000, filetime: 0),
         event: ally_blow_tell(blows: 1),
       )
@@ -1115,7 +1115,7 @@ pub fn a_tell_of_an_allys_event_draws_its_chance_words_from_the_casters_seed_and
   let #(after, outs) =
     casting.ally_event_taken(
       entered: caster,
-      rules: unit_rules(),
+      unit_settings: unit_settings(),
       now: Now(monotonic_ms: 1500, filetime: 0),
       event: strike_tell.PlayerEvent(..ally_blow_tell(blows: 1), unit_id: 99),
     )
@@ -1125,6 +1125,6 @@ pub fn a_tell_of_an_allys_event_draws_its_chance_words_from_the_casters_seed_and
   assert after.random == caster.random as "and draws nothing from the seed"
 }
 
-fn unit_rules() -> unit_rules.UnitRules {
-  server.unit_rules_of(settings: connection_support.settings())
+fn unit_settings() -> unit_settings.UnitSettings {
+  server.unit_settings_of(settings: connection_support.settings())
 }

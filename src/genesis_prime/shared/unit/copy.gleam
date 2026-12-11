@@ -1,7 +1,7 @@
-//// What the character copies to the unit and the unit applies (the Design of #1483, 4.3 and
-//// 4.5): the kinds of copy, what each holds and the revision of each kind. Pure vocabulary
-//// that both processes read; the messages that carry it are genesis_prime/unit/message
-//// (`Copy`) and genesis_prime/character/message (`Applied`).
+//// What the character copies to the unit and the unit applies: the kinds of copy, what each
+//// holds and the revision of each kind. Pure vocabulary that both processes read; the messages
+//// that carry it are genesis_prime/unit/message (`Copy`) and genesis_prime/character/message
+//// (`Applied`).
 ////
 //// - **A copy is the character's value of something the unit reads**, with a revision of its
 ////   own kind that the character counts up. The unit applies a copy only above the revision it
@@ -26,7 +26,7 @@
 //// - **An items copy names the last `Spend` the character answered** (`answered`, the `ref` the
 ////   unit numbered it by, applied or refused): the unit applies the spends it holds above that
 ////   `ref` on top of the copy's items, so a copy that crosses a press never gives the charge
-////   back (genesis_prime/unit/player/copies, the Design of #1483, 4.6).
+////   back (genesis_prime/unit/player/copies).
 
 import genesis_prime/data/table/id.{type EldanAugmentationId, type Spell4BaseId}
 import genesis_prime/platform/socket/frame.{type Frame}

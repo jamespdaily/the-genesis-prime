@@ -63,7 +63,8 @@ pub fn the_updater_asks_nothing_of_github_and_ends_with_status_1_when_gh_holds_n
     push_a_commit(scene)
     let ran = update.run_update(scene)
     let story = update.story(scene, ran)
-    assert ran.status == 1 as { name <> ": status " <> int.to_string(ran.status) <> ": " <> story }
+    assert ran.status == 1
+      as { name <> ": status " <> int.to_string(ran.status) <> ": " <> story }
     assert string.contains(
       support.log_of(scene),
       "gh holds no token for jamespdaily",

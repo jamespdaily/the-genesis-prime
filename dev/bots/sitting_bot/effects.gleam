@@ -35,6 +35,7 @@ import genesis_prime/data/message/combat_result
 import genesis_prime/data/message/damage_type.{type DamageType}
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/item_added
+import genesis_prime/data/message/item_flags_changed
 import genesis_prime/data/message/spell_damage_description.{
   type SpellDamageDescription,
 }
@@ -208,8 +209,8 @@ pub fn read(book book: Book, frame frame: Frame) -> #(Book, List(Effect)) {
   }
 }
 
-/// A reply to an equip move that the equip check reads: the item moved, two items swapped, a
-/// refusal, and the bot's own unit's stats and look.
+/// A reply to an equip move that the equip checks read: the item moved, two items swapped, a
+/// refusal, a held item's flags changed, and the bot's own unit's stats and look.
 pub type EquipEffect {
   /// 0x0569: the item went to its place.
   EquipMoved(item_guid: Int)
@@ -217,6 +218,8 @@ pub type EquipEffect {
   EquipSwapped(first_guid: Int, second_guid: Int)
   /// 0x056A: the server refused an item action, with its code.
   EquipRefused(code: Int)
+  /// 0x0567: a held item's flags byte changed.
+  EquipFlagged(item_guid: Int)
   /// 0x093A of the bot's own unit: the UnitProperty2 ids it changes.
   EquipStats(property_ids: List(Int))
   /// 0x0933 of the bot's own unit: each visual it sets, the ItemSlot id and the ItemDisplay id
@@ -233,21 +236,7 @@ pub fn read_equip(
   own_unit_id own_unit_id: Int,
 ) -> List(EquipEffect) {
   case frame.message_id {
-    0x0569 | 0x0568 | 0x056A -> {
-      let answer = item_bot.answer_in(frames: [frame])
-      list.flatten([
-        list.map(answer.moved, fn(moved) {
-          EquipMoved(item_guid: moved.item_guid)
-        }),
-        list.map(answer.swapped, fn(swapped) {
-          EquipSwapped(
-            first_guid: swapped.first_guid,
-            second_guid: swapped.second_guid,
-          )
-        }),
-        list.map(answer.refused, fn(failed) { EquipRefused(code: failed.code) }),
-      ])
-    }
+    0x0569 | 0x0568 | 0x056A -> answers_in(frame:)
     0x093A ->
       bot_frames.decoded(
         [frame],
@@ -276,6 +265,38 @@ pub fn read_equip(
           }),
         )
       })
+    _ -> []
+  }
+}
+
+/// The answers to a move a 0x0569, 0x0568 or 0x056A holds, whoever's move it is.
+fn answers_in(frame frame: Frame) -> List(EquipEffect) {
+  let answer = item_bot.answer_in(frames: [frame])
+  list.flatten([
+    list.map(answer.moved, fn(moved) { EquipMoved(item_guid: moved.item_guid) }),
+    list.map(answer.swapped, fn(swapped) {
+      EquipSwapped(
+        first_guid: swapped.first_guid,
+        second_guid: swapped.second_guid,
+      )
+    }),
+    list.map(answer.refused, fn(failed) { EquipRefused(code: failed.code) }),
+  ])
+}
+
+/// The equip replies a message of the server is to the equip probes, which read the answers to a
+/// move (0x0569, 0x0568, 0x056A) and each flags change of a held item (0x0567), and nothing of
+/// the unit's stats and look, so those frames are not decoded. None for any other message.
+pub fn read_probe(frame frame: Frame) -> List(EquipEffect) {
+  case frame.message_id {
+    0x0569 | 0x0568 | 0x056A -> answers_in(frame:)
+    0x0567 ->
+      bot_frames.decoded(
+        [frame],
+        item_flags_changed.message_id,
+        item_flags_changed.decode,
+      )
+      |> list.map(fn(changed) { EquipFlagged(item_guid: changed.item_guid) })
     _ -> []
   }
 }

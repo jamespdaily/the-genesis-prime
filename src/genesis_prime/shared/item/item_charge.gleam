@@ -1,5 +1,5 @@
 //// What a use of an item spends, as a pure rule on the held item, and the sequence of the
-//// spend between the unit, the character and the store (the Design of #1483, 4.6, option C).
+//// spend between the unit, the character and the store.
 ////
 //// ```
 //// 0x943 ─▶ unit: cast.use_item checks it once, at the press, against the unit's items
@@ -163,7 +163,7 @@ pub fn spent(
 }
 
 /// The frames that tell the client an item as the character holds it (`held`) after the unit
-/// showed it as `predicted` (the true frame of a `Correction`, the Design of #1483, 4.6): 0x17f
+/// showed it as `predicted` (the true frame of a `Correction`): 0x17f
 /// and 0xca with the character's count and charges when both hold it; 0x148 when only the unit
 /// holds it; 0x111 when only the character does; none when neither. The values are absolute, so
 /// the frames are right whatever the client was last told. The reasons are the spend's own

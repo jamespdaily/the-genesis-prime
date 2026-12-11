@@ -1,10 +1,9 @@
-//// The one writer of a recorded connection's file, for every shell of the player (the Design of
-//// #1483, D5, and the 9a review's finding 1). A player has two shells once the unit is a
-//// process, and both write lines of one file: each line's sequence must grow down the file
-//// (`wire_recording.read` refuses one that does not), and two shells that each took a sequence
-//// from `runtime.unique_id` and appended after could write them out of order. This actor takes
-//// the sequence and appends the line in one handler, so the order it takes the lines is the
-//// file's order and it is the file's one owner.
+//// The one writer of a recorded connection's file, for every shell of the player. A player has
+//// two shells once the unit is a process, and both write lines of one file: each line's sequence
+//// must grow down the file (`wire_recording.read` refuses one that does not), and two shells
+//// that each took a sequence from `runtime.unique_id` and appended after could write them out of
+//// order. This actor takes the sequence and appends the line in one handler, so the order it
+//// takes the lines is the file's order and it is the file's one owner.
 ////
 //// ```
 //// a shell that holds a Writer:  taken(at, input) | sent(bytes) | closed(by)  ─ call ─▶ writer ─▶ appended, its sequence

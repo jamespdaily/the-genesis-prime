@@ -88,10 +88,10 @@ import genesis_prime/unit/life/resource as connection_resource
 import genesis_prime/unit/life/resurrection
 import genesis_prime/unit/movement/movement
 import genesis_prime/unit/out.{type Out}
-import genesis_prime/unit/rules.{type UnitRules}
 import genesis_prime/unit/spell/casting as connection_casting
 import genesis_prime/unit/spell/sprint_step
 import genesis_prime/unit/state as unit_state
+import genesis_prime/unit/unit_settings.{type UnitSettings}
 import gleam/list
 import gleam/option.{None}
 import gleam/result
@@ -101,7 +101,7 @@ import gleam/result
 /// own stream.
 pub fn foe_taken(
   entered entered: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
   fight fight: strike_tell.Fight,
 ) -> #(unit_state.State, List(Out)) {
@@ -130,7 +130,7 @@ pub fn foe_taken(
           defence: player_life.defence(
             properties: entered.properties,
             level: unit_state.level_of(entered:),
-            formulas: rating.formulas(tables: rules.tables),
+            formulas: rating.formulas(tables: unit_settings.tables),
           ),
           strike: tell,
           rolls:,
@@ -141,7 +141,7 @@ pub fn foe_taken(
   }
   life_carried(
     entered: unit_state.State(..entered, life:, random:),
-    rules:,
+    unit_settings:,
     now:,
     effects:,
   )
@@ -151,11 +151,11 @@ pub fn foe_taken(
 /// the tick's news to the player and its viewers, and the next tick's timer.
 pub fn regeneration_due(
   entered entered: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
   timer timer: TimerId,
 ) -> #(unit_state.State, List(Out)) {
-  life_effect.life_changed(entered:, rules:, now:, change: fn(entered) {
+  life_effect.life_changed(entered:, unit_settings:, now:, change: fn(entered) {
     player_life.timer_fired(life: entered.life, timer:)
   })
 }
@@ -165,7 +165,7 @@ pub fn regeneration_due(
 /// out (`life_carried`); a refusal is a warning that changes nothing.
 pub fn life_message(
   entered entered: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
   chosen chosen: ChooseResurrection,
 ) -> #(unit_state.State, List(Out)) {
@@ -175,7 +175,7 @@ pub fn life_message(
     Ok(#(life, effects)) ->
       life_carried(
         entered: unit_state.State(..entered, life:),
-        rules:,
+        unit_settings:,
         now:,
         effects:,
       )
@@ -194,14 +194,14 @@ pub fn life_message(
 /// last.
 fn life_carried(
   entered entered: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
   effects effects: List(player_life.Effect),
 ) -> #(unit_state.State, List(Out)) {
   let #(entered, written, to_the_holocrypt) =
-    carried(entered:, rules:, now:, effects:)
+    carried(entered:, unit_settings:, now:, effects:)
   case to_the_holocrypt {
-    True -> leaving_for_the_holocrypt(entered:, rules:, before: written)
+    True -> leaving_for_the_holocrypt(entered:, unit_settings:, before: written)
     False -> #(entered, written)
   }
 }
@@ -213,7 +213,7 @@ fn life_carried(
 /// (`CombatLeft`), as the last release by a creature's own tell does.
 pub fn carried(
   entered entered: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
   effects effects: List(player_life.Effect),
 ) -> #(unit_state.State, List(Out), Bool) {
@@ -225,31 +225,31 @@ pub fn carried(
           let #(entered, more) =
             connection_casting.cast_carried(
               entered:,
-              rules:,
+              unit_settings:,
               now:,
               taken: cast.died(
                 cast: entered.cast,
                 caster: connection_casting.caster_of(
-                  tables: rules.tables,
+                  tables: unit_settings.tables,
                   entered:,
                 ),
                 now:,
               ),
             )
           let #(entered, held) =
-            connection_landing.ended_at_death(entered:, rules:, now:)
+            connection_landing.ended_at_death(entered:, unit_settings:, now:)
           #(entered, list.flatten([written, more, held]), to_the_holocrypt)
         }
         player_life.CombatLeft -> {
           let #(entered, more) =
             connection_casting.cast_carried(
               entered:,
-              rules:,
+              unit_settings:,
               now:,
               taken: cast.combat_left(
                 cast: entered.cast,
                 caster: connection_casting.caster_of(
-                  tables: rules.tables,
+                  tables: unit_settings.tables,
                   entered:,
                 ),
                 now:,
@@ -259,7 +259,7 @@ pub fn carried(
         }
         player_life.BlowTaken(striker:, took:) -> {
           let #(entered, more) =
-            blow_carried(entered:, rules:, now:, striker:, took:)
+            blow_carried(entered:, unit_settings:, now:, striker:, took:)
           #(entered, list.append(written, more), to_the_holocrypt)
         }
         player_life.GoToHolocrypt -> #(entered, written, True)
@@ -284,7 +284,9 @@ pub fn carried(
           entered,
           list.append(
             written,
-            life_effect.life_effects(entered:, rules:, now:, effects: [effect]),
+            life_effect.life_effects(entered:, unit_settings:, now:, effects: [
+              effect,
+            ]),
           ),
           to_the_holocrypt,
         )
@@ -293,8 +295,9 @@ pub fn carried(
   let #(entered, resource_written) =
     connection_resource.life_effects(entered:, effects:)
   let #(entered, sprint_written) =
-    sprint_step.life_followed(entered:, rules:, now:, effects:)
-  let #(entered, fired) = connection_casting.raised(entered:, rules:, now:)
+    sprint_step.life_followed(entered:, unit_settings:, now:, effects:)
+  let #(entered, fired) =
+    connection_casting.raised(entered:, unit_settings:, now:)
   #(
     entered,
     list.flatten([written, resource_written, sprint_written, fired]),
@@ -311,7 +314,7 @@ pub fn carried(
 /// (`landing.events_told`).
 fn blow_carried(
   entered entered: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
   striker striker: strike_tell.Striker,
   took took: player_life.Took,
@@ -319,15 +322,18 @@ fn blow_carried(
   case striker {
     strike_tell.PlayerStriker(..) -> #(entered, [])
     strike_tell.CreatureStriker(unit_id:, spell4_id:) -> {
-      let caster = connection_casting.caster_of(tables: rules.tables, entered:)
-      case spell_plan.facts_of_spell4(tables: rules.tables, spell4_id:) {
+      let caster =
+        connection_casting.caster_of(tables: unit_settings.tables, entered:)
+      case
+        spell_plan.facts_of_spell4(tables: unit_settings.tables, spell4_id:)
+      {
         Ok(facts) -> {
           let spell = cast_proc.event_spell_of_facts(spell4_id:, facts:)
           let blow = blow_of(striker: unit_id, spell:, took:)
           let #(after, own) =
             connection_casting.cast_carried(
               entered:,
-              rules:,
+              unit_settings:,
               now:,
               taken: cast.blow_taken(cast: entered.cast, caster:, now:, blow:),
             )
@@ -343,7 +349,14 @@ fn blow_carried(
           )
         }
         Error(error) ->
-          blow_without_facts(entered:, rules:, now:, caster:, took:, error:)
+          blow_without_facts(
+            entered:,
+            unit_settings:,
+            now:,
+            caster:,
+            took:,
+            error:,
+          )
       }
     }
   }
@@ -372,7 +385,7 @@ fn blow_of(
 /// skipped and logged, and a blow that lowered something still breaks stealth.
 fn blow_without_facts(
   entered entered: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
   caster caster: cast_state.Caster,
   took took: player_life.Took,
@@ -381,7 +394,7 @@ fn blow_without_facts(
   let #(entered, more) =
     connection_casting.cast_carried(
       entered:,
-      rules:,
+      unit_settings:,
       now:,
       taken: cast.blow_taken_without_spell(
         cast: entered.cast,
@@ -411,12 +424,12 @@ fn blow_without_facts(
 /// select. The place is saved by the next stay's timer.
 fn leaving_for_the_holocrypt(
   entered entered: unit_state.State,
-  rules rules: UnitRules,
+  unit_settings unit_settings: UnitSettings,
   before before: List(Out),
 ) -> #(unit_state.State, List(Out)) {
   let place =
     start_place.holocrypt(
-      tables: rules.tables,
+      tables: unit_settings.tables,
       faction_id: entered.identity.faction_id,
       race_id: entered.identity.race_id,
       world_id: start_place.world_id(movement.place(entered.movement)),
