@@ -13,6 +13,7 @@
 //// holds a fifo for its input. No value of the real `env.sh` is read: the
 //// password is planted in the scene's own `env.sh`.
 
+import genesis_prime/data/ascii
 import gleam/bit_array
 import gleam/int
 import gleam/list
@@ -135,7 +136,7 @@ fn changes_of(ran ran: Ran, commit commit: String) -> String {
 /// digits.
 fn is_hash(text text: String) -> Bool {
   string.length(text) >= 12
-  && list.all(string.to_graphemes(text), string.contains("0123456789abcdef", _))
+  && list.all(string.to_graphemes(text), ascii.is_lowercase_hex_digit)
 }
 
 /// Writes the content of the planted checkout's tracked file.

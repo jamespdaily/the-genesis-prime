@@ -26,6 +26,7 @@
 ////   (`named_by`, or `open`), a never tag or an open tag.
 
 import code_rule/source.{type Breach, type SourceFile, Breach}
+import genesis_prime/data/ascii
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -219,8 +220,7 @@ fn is_position_name(name: String) -> Bool {
   case string.remove_prefix(name, "field_") {
     "" -> False
     digits ->
-      name != digits
-      && list.all(string.to_graphemes(digits), string.contains("0123456789", _))
+      name != digits && list.all(string.to_graphemes(digits), ascii.is_digit)
   }
 }
 

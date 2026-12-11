@@ -38,6 +38,7 @@
 //// not hide would be kept; the status is raw (0, 1, 2 and 137 are numbers
 //// here), its words and the age are the Coverage page's.
 
+import genesis_prime/data/ascii
 import gleam/bit_array
 import gleam/int
 import gleam/list
@@ -433,7 +434,5 @@ fn field_of(line line: String, name name: String) -> String {
 /// Whether the text is git's name of a commit: 40 lower-case hex digits.
 fn is_a_commit(text text: String) -> Bool {
   string.length(text) == 40
-  && list.all(string.to_graphemes(text), fn(digit) {
-    string.contains("0123456789abcdef", digit)
-  })
+  && list.all(string.to_graphemes(text), ascii.is_lowercase_hex_digit)
 }

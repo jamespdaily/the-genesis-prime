@@ -21,6 +21,7 @@
 //// - No link: none names the quest, several name it and none has the pane as its cast group, or
 ////   two have the pane as their cast group.
 
+import genesis_prime/data/ascii
 import genesis_prime/data/kind/objective_kind
 import genesis_prime/data/table/id.{Spell4BaseId, Spell4Id}
 import genesis_prime/data/table/loader/store as table_store
@@ -158,9 +159,9 @@ fn scan(
   case rest {
     [] -> list.reverse(found)
     ["Q", ..after] if !after_word -> {
-      let #(digits, tail) = list.split_while(after, is_digit)
+      let #(digits, tail) = list.split_while(after, ascii.is_digit)
       let touched = case tail {
-        [next, ..] -> is_alphanumeric(next)
+        [next, ..] -> ascii.is_alphanumeric(next)
         [] -> False
       }
       case digits, touched, int.parse(string.concat(digits)) {
@@ -170,17 +171,6 @@ fn scan(
       }
     }
     [grapheme, ..after] ->
-      scan(rest: after, after_word: is_alphanumeric(grapheme), found:)
+      scan(rest: after, after_word: ascii.is_alphanumeric(grapheme), found:)
   }
-}
-
-fn is_digit(grapheme: String) -> Bool {
-  case grapheme {
-    "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" -> True
-    _ -> False
-  }
-}
-
-fn is_alphanumeric(grapheme: String) -> Bool {
-  is_digit(grapheme) || string.lowercase(grapheme) != string.uppercase(grapheme)
 }

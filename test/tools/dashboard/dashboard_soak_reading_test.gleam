@@ -5,6 +5,7 @@
 //// runs, copied into the rows as `t=` lines; a row whose text only run.sh's own
 //// call gives (no run of this host has written it yet) says so in its name.
 
+import genesis_prime/data/ascii
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -657,12 +658,7 @@ fn numbered(text: String) -> String {
           "1"
           <> string.concat(
             string.to_graphemes(piece)
-            |> list.drop_while(fn(character) {
-              string.contains(
-                "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_",
-                character,
-              )
-            }),
+            |> list.drop_while(ascii.is_identifier_character),
           )
         }),
       )

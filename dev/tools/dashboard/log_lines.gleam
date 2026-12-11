@@ -45,6 +45,7 @@
 //// The chunks a read was cut into never change the entries; the module's
 //// property tests hold that.
 
+import genesis_prime/data/ascii
 import gleam/bit_array
 import gleam/bool
 import gleam/list
@@ -500,12 +501,11 @@ fn postgres_word(text: String) -> Result(String, Nil) {
   use #(process, after) <- result.try(string.split_once(rest, "] "))
   use #(word, _) <- result.try(string.split_once(after, ":"))
   let starts_with_a_digit = case string.first(stamp) {
-    Ok(first) -> otp_report.is_a_digit(first)
+    Ok(first) -> ascii.is_digit(first)
     Error(Nil) -> False
   }
   let is_a_process_number =
-    process != ""
-    && list.all(string.to_graphemes(process), otp_report.is_a_digit)
+    process != "" && list.all(string.to_graphemes(process), ascii.is_digit)
   case starts_with_a_digit && is_a_process_number {
     True -> Ok(word)
     False -> Error(Nil)
@@ -585,7 +585,7 @@ fn is_a_bash_error(text: String) -> Bool {
     [_, ..after] ->
       list.any(after, fn(rest) {
         let digits =
-          string.to_graphemes(rest) |> list.take_while(otp_report.is_a_digit)
+          string.to_graphemes(rest) |> list.take_while(ascii.is_digit)
         digits != []
         && string.starts_with(
           string.drop_start(rest, list.length(digits)),
