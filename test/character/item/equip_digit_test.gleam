@@ -163,9 +163,11 @@ pub fn the_server_digit_of_a_slotted_row_test() -> Nil {
   let needing_proficiency =
     first_row(tables:, because: "needs a proficiency", where: fn(row) {
       asks_only_level(tables:, row:)
-      && case item_property.equip_requirements(tables:, item2_id: row.id) {
-        Ok(required) -> required.proficiency_mask != 0
-        Error(_) -> False
+      && {
+        let assert Ok(required) =
+          item_property.equip_requirements(tables:, item2_id: row.id)
+          as "every Item2 row has its category"
+        required.proficiency_mask != 0
       }
     })
   let without = Wearer(..engineer_at(level: 100), item_proficiencies: 0)
@@ -270,7 +272,10 @@ pub fn a_prerequisite_row_has_digit_unread_test() -> Nil {
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
-  assert digit(tables:, id: 74_914, wearer: engineer_at(level: 100)) == "?"
+  // Item 74914 requires class 3 (class mask 4) and level 1, then prerequisite 39260.
+  let esper =
+    equip_requirement_support.of_class(engineer_at(level: 100), class_id: 3)
+  assert digit(tables:, id: 74_914, wearer: esper) == "?"
     as "item 74914's prerequisite is of a type the server does not read: the client would decide it, the server cannot"
 }
 

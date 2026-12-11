@@ -112,7 +112,7 @@ import genesis_prime/character/account_currency.{type AccountCurrencies}
 import genesis_prime/character/experience
 import genesis_prime/character/interaction
 import genesis_prime/character/item/currency.{type Currencies}
-import genesis_prime/character/item/equip_requirement.{type Wearer, Wearer}
+import genesis_prime/character/item/equip_requirement.{type Wearer}
 import genesis_prime/character/item/inventory
 import genesis_prime/character/item/random_stat
 import genesis_prime/character/quest/communicator
@@ -323,7 +323,7 @@ pub fn take(
   currencies currencies: Currencies,
   standings standings: Standings,
   tradeskills tradeskills: List(store.HeldTradeskill),
-  item_proficiencies item_proficiencies: Int,
+  wearer wearer: Wearer,
   life life: OwnLife,
   tables tables: table_store.Tables,
   unix_seconds unix_seconds: Int,
@@ -341,7 +341,7 @@ pub fn take(
       currencies:,
       standings:,
       tradeskills:,
-      item_proficiencies:,
+      wearer:,
       tables:,
       unix_seconds:,
       unix_ms:,
@@ -387,7 +387,7 @@ pub fn completed_by_server(
   currencies currencies: Currencies,
   standings standings: Standings,
   tradeskills tradeskills: List(store.HeldTradeskill),
-  item_proficiencies item_proficiencies: Int,
+  wearer wearer: Wearer,
   tables tables: table_store.Tables,
   unix_seconds unix_seconds: Int,
   unix_ms unix_ms: Int,
@@ -434,7 +434,7 @@ pub fn completed_by_server(
         currencies:,
         standings:,
         tradeskills:,
-        item_proficiencies:,
+        wearer:,
         tables:,
         unix_ms:,
       )
@@ -481,7 +481,7 @@ fn checked(
   currencies currencies: Currencies,
   standings standings: Standings,
   tradeskills tradeskills: List(store.HeldTradeskill),
-  item_proficiencies item_proficiencies: Int,
+  wearer wearer: Wearer,
   tables tables: table_store.Tables,
   unix_seconds unix_seconds: Int,
   unix_ms unix_ms: Int,
@@ -532,7 +532,7 @@ fn checked(
     currencies:,
     standings:,
     tradeskills:,
-    item_proficiencies:,
+    wearer:,
     tables:,
     unix_ms:,
   )
@@ -596,7 +596,7 @@ fn rewarded(
   currencies currencies: Currencies,
   standings standings: Standings,
   tradeskills tradeskills: List(store.HeldTradeskill),
-  item_proficiencies item_proficiencies: Int,
+  wearer wearer: Wearer,
   tables tables: table_store.Tables,
   unix_ms unix_ms: Int,
 ) -> Result(#(TurnIn, List(#(String, String))), Stop) {
@@ -617,15 +617,7 @@ fn rewarded(
       {
         True -> Ok(None)
         False ->
-          chosen_reward(
-            turning:,
-            reward_id:,
-            choices: kept,
-            asker:,
-            progress:,
-            item_proficiencies:,
-            tables:,
-          )
+          chosen_reward(turning:, reward_id:, choices: kept, wearer:, tables:)
       }
     }
   })
@@ -861,9 +853,7 @@ fn chosen_reward(
   turning turning: String,
   reward_id reward_id: Int,
   choices choices: List(Quest2Reward),
-  asker asker: quest.Asker,
-  progress progress: experience.Progress,
-  item_proficiencies item_proficiencies: Int,
+  wearer wearer: Wearer,
   tables tables: table_store.Tables,
 ) -> Result(Option(Quest2Reward), Stop) {
   let refused = fn(why) {
@@ -876,14 +866,6 @@ fn chosen_reward(
         <> why,
     ))
   }
-  let wearer =
-    Wearer(
-      faction_id: asker.factions.current,
-      level: progress.level,
-      player: asker.player,
-      item_proficiencies:,
-      checker: asker.checker,
-    )
   case choices {
     [] ->
       case reward_id {

@@ -112,7 +112,6 @@ import genesis_prime/character/barrier.{type Release, type Wait, Settled, Wait}
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask
 import genesis_prime/character/character_frame
-import genesis_prime/character/character_state
 import genesis_prime/character/chat/chat
 import genesis_prime/character/chat/dev_command
 import genesis_prime/character/experience.{
@@ -125,6 +124,7 @@ import genesis_prime/character/interaction
 import genesis_prime/character/item/currency
 import genesis_prime/character/item/equip_requirement
 import genesis_prime/character/item/inventory
+import genesis_prime/character/item/wearer
 import genesis_prime/character/message as character_message
 import genesis_prime/character/path_gain
 import genesis_prime/character/path_window
@@ -1915,43 +1915,16 @@ fn asker_of(
   rules rules: Rules,
   place place: start_place.Place,
 ) -> quest.Asker {
-  let level = state.loaded.level
+  let wearer = wearer_of(state:, rules:, place:)
   quest.Asker(
-    player: prerequisite.player_of(
-      tables: rules.tables,
-      race_id: state.loaded.race_id,
-      class_id: state.loaded.class_id,
-      path: state.loaded.path,
-      gender: state.loaded.gender,
-      world_id: start_place.world_id(place),
-      zone: start_place.world_zone_id(place),
-      level:,
-    ),
+    player: wearer.player,
     factions: Factions(
       current: state.loaded.faction_id,
       base: state.loaded.faction_id,
     ),
     log: state.quests,
     standings: state.standings,
-    checker: prerequisite.Checker(
-      items: state.items,
-      book: ability_book.bag(
-        loadout: rules.loadout,
-        level:,
-        house_item: state.house_item,
-      ),
-      world_difficulty: prerequisite.world_difficulty,
-      in_duel: prerequisite.in_duel,
-      healthy_gaming_state: prerequisite.healthy_gaming_state,
-      tradeskill_tiers: tradeskill_book.tiers(
-        book: state.tradeskills,
-        tables: rules.tables,
-      ),
-      achievements: Some(achievement_book.view(
-        tables: rules.tables,
-        held: state.achievements,
-      )),
-    ),
+    checker: wearer.checker,
   )
 }
 
@@ -2396,10 +2369,7 @@ fn turn_in_asked(
       currencies: state.currencies,
       standings: state.standings,
       tradeskills: state.tradeskills,
-      item_proficiencies: character_state.item_proficiencies(
-        tables:,
-        class_id: state.loaded.class_id,
-      ),
+      wearer: wearer_of(state:, rules:, place: facts.place),
       life: facts.life,
       tables:,
       unix_seconds: unix_seconds_of(now:),
@@ -2457,10 +2427,7 @@ fn completing(
           currencies: state.currencies,
           standings: state.standings,
           tradeskills: state.tradeskills,
-          item_proficiencies: character_state.item_proficiencies(
-            tables:,
-            class_id: state.loaded.class_id,
-          ),
+          wearer: wearer_of(state:, rules:, place: facts.place),
           tables:,
           unix_seconds: unix_seconds_of(now:),
           unix_ms: step.unix_milliseconds(now:),
@@ -3179,24 +3146,22 @@ fn settled_or_written(
 
 // ---- the held items: moves, buys, sales, a currency set, the items that run out ----
 
-/// The player the equip checks read: its faction and level, the facts the prerequisites read
-/// (race and class among them) at `place`, the items it holds and its ability book, and the
-/// class's item proficiencies.
+/// The player the equip checks and the quest checks read, from the shared builder
+/// (`wearer.of`), which the session's equip comparison builds its character with as well.
 fn wearer_of(
   state state: State,
   rules rules: Rules,
   place place: start_place.Place,
 ) -> equip_requirement.Wearer {
-  let asker = asker_of(state:, rules:, place:)
-  equip_requirement.Wearer(
-    faction_id: state.loaded.faction_id,
-    level: state.loaded.level,
-    player: asker.player,
-    checker: asker.checker,
-    item_proficiencies: character_state.item_proficiencies(
-      tables: rules.tables,
-      class_id: state.loaded.class_id,
-    ),
+  wearer.of(
+    loaded: state.loaded,
+    items: state.items,
+    house_item: state.house_item,
+    tradeskills: state.tradeskills,
+    achievements: state.achievements,
+    loadout: rules.loadout,
+    tables: rules.tables,
+    place:,
   )
 }
 
