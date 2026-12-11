@@ -742,3 +742,56 @@ pub fn a_map_change_a_camp_or_a_logout_clears_the_holder_and_cancels_its_timer_w
       }
   })
 }
+
+pub fn a_drop_after_a_map_change_gets_a_loot_id_not_given_before_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(entered, rules) = driver.a_player_with(quests: [])
+  let rules = listed(rules:, creature: beast)
+  let #(before, _) =
+    a_drop_at(
+      state: entered.character,
+      rules:,
+      at_ms: 0,
+      kill: driver.a_kill_of(creature: beast, from: entered.unit.address),
+    )
+  let assert [first] = before.loot_holder.drops
+    as "the first drop is in the holder"
+  let there =
+    place_support.at(
+      world_id: 3460,
+      world_zone_id: 6009,
+      x: 500.0,
+      y: 0.0,
+      z: 0.0,
+    )
+  let #(left, _) =
+    run(state: before, rules:, at_ms: 1000, messages: [
+      character_message.MapChange(
+        from: entered.unit.address,
+        move: character_message.Move(
+          place: there,
+          health: None,
+          told: None,
+          kind: character_message.Ordered,
+        ),
+      ),
+    ])
+  // The map's join answers with a new unit and builds the character's state again.
+  let #(joined, unit, _) =
+    world_entry_support.rejoined_at(
+      character: left,
+      entered: entered.unit,
+      landing: there,
+    )
+  let #(after, _) =
+    a_drop_at(
+      state: joined,
+      rules:,
+      at_ms: 2000,
+      kill: driver.a_kill_of(creature: beast, from: unit.address),
+    )
+  let assert [second] = after.loot_holder.drops
+    as "the drop after the map change is the only one held: the map change cleared the first"
+  assert second.loot_id != first.loot_id
+    as "an id given before the map change is not given again: the client may still know it"
+}
