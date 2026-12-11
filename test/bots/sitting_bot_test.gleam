@@ -1686,6 +1686,7 @@ pub fn the_near_arguments_the_soak_script_passes_parse_as_before_test() -> Nil {
       trainer: False,
       equip: False,
       drop: option.None,
+      equip_answers: option.None,
       ports: soak_ports,
     ))
     as "the soak's prepare run"
@@ -1705,6 +1706,7 @@ pub fn the_near_arguments_the_soak_script_passes_parse_as_before_test() -> Nil {
       trainer: False,
       equip: False,
       drop: option.None,
+      equip_answers: option.None,
       ports: soak_ports,
     ))
     as "the soak's prepared run"
@@ -1721,6 +1723,7 @@ pub fn the_near_arguments_the_soak_script_passes_parse_as_before_test() -> Nil {
       trainer: False,
       equip: False,
       drop: option.None,
+      equip_answers: option.None,
       ports: Ports(sts_port: 6600, auth_port: 23_115, game_port: 24_000),
     ))
     as "a bot beside a character follows 2 s behind when no walk is given"
@@ -4218,4 +4221,151 @@ pub fn the_drop_press_goes_to_a_unit_not_told_dead_and_not_to_a_corpse_test() ->
   let _sitting = sitting_bot.drop_step(sitting: both_dead)
   assert pressed_at(frames: tutorial_bot_support.take_sent(peer:)) == []
     as "no press goes to a corpse"
+}
+
+pub fn equip_answers_options_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The flag names the saved sweep the equip probes are read from, in a run that sits and moves
+  // items in its bag: the run it cannot share is refused, as `--drop` is, each with a variant of
+  // its own. The combinations and sentences are this tool's own choice.
+  let answers_of = fn(arguments) {
+    sitting_bot.parse_arguments(arguments)
+    |> result.map(fn(options) { options.equip_answers })
+  }
+  let near = ["--near", "Zed Qu"]
+  assert answers_of(list.append(near, ["--equip-answers", "sweep/report.json"]))
+    == Ok(option.Some("sweep/report.json"))
+    as "a bot beside a character takes the file"
+  assert answers_of(near) == Ok(option.None) as "the flag is off unless given"
+  assert answers_of(
+      list.append(["--place", "1387,1100,1.5,2.5,3.5"], [
+        "--equip-answers",
+        "report.json",
+      ]),
+    )
+    == Ok(option.Some("report.json"))
+    as "a bot at a place takes the flag"
+  assert answers_of(list.append(near, ["--equip-answers"]))
+    == Error(sitting_bot.MissingValue(flag: "--equip-answers"))
+    as "the flag takes a value"
+  assert answers_of(list.append(near, ["--equip-answers", ""]))
+    == Error(sitting_bot.MissingValue(flag: "--equip-answers"))
+    as "an empty value is no file"
+  assert answers_of(
+      list.append(near, [
+        "--equip-answers",
+        "a.json",
+        "--equip-answers",
+        "b.json",
+      ]),
+    )
+    == Error(sitting_bot.EquipAnswersTwice)
+    as "the flag is given once"
+  list.each(
+    [
+      ["--prepare"],
+      ["--prepared"],
+      ["--press", "Blast", "--at", "Zed Qu"],
+      ["--at", "Zed Qu"],
+    ],
+    fn(other) {
+      assert answers_of(
+          list.flatten([near, ["--equip-answers", "a.json"], other]),
+        )
+        == Error(sitting_bot.EquipAnswersIsForTheFullRun)
+        as "the flag is refused with a run that is not the full one"
+    },
+  )
+  assert answers_of(
+      list.flatten([near, ["--equip-answers", "a.json", "--equip"]]),
+    )
+    == Error(sitting_bot.EquipAnswersAndEquip)
+    as "the probes and the move of the worn pieces are two checks of one bag"
+  assert answers_of(
+      list.flatten([near, ["--equip-answers", "a.json", "--drop", "7"]]),
+    )
+    == Error(sitting_bot.EquipAnswersAndDrop)
+    as "the probes and the drop check are two checks of one bag"
+  assert answers_of(
+      list.flatten([near, ["--equip-answers", "a.json", "--trainer"]]),
+    )
+    == Error(sitting_bot.EquipAnswersAndTrainer)
+    as "the probes and the trainer check are two runs"
+}
+
+pub fn the_equip_gap_entry_names_the_probe_gaps_test() -> Nil {
+  use <- owned_test.run(5000)
+  use <- unitest.tags(["registry", "coverage", "gaps"])
+  let equip_entries =
+    sitting_bot.gaps()
+    |> list.filter(fn(entry) { entry.area == "Sitting bot equip" })
+    |> list.map(fn(entry) { entry.missing })
+  let text = string.join(equip_entries, "\n")
+  assert equip_entries != [] as "the equip check states its gaps"
+  assert !string.contains(text, "from the bag")
+    as "an equip from the bag is judged by the probes, so no entry says it is not"
+  // Each gap of the probes, one word or phrase of each.
+  let stated = [
+    #("exact", "the code of a requirement refusal"),
+    #("0x0933", "the look of an equipped probe"),
+    #("0x093A", "its stats"),
+    #("prerequisite", "an item with a prerequisite"),
+    #("bind-on-equip", "an item that binds"),
+    #("unique-equipped", "an item of which one may be worn"),
+    #("bags", "a bag"),
+  ]
+  list.each(stated, fn(row) {
+    let #(word, what) = row
+    assert string.contains(text, word) as { "the entry names " <> what }
+  })
+}
+
+/// What the bot's bag and worn items hold, as Item2 id, location and bag index.
+fn bot_places(pool: pog.Connection) -> List(#(Int, Int, Int)) {
+  let assert Ok(returned) =
+    pog.query(
+      "select item2_id, location::int, bag_index from character_item join character using (character_id) where character.name = 'Sitting Bot' order by location, bag_index",
+    )
+    |> pog.returning({
+      use item2_id <- decode.field(0, decode.int)
+      use location <- decode.field(1, decode.int)
+      use bag_index <- decode.field(2, decode.int)
+      decode.success(#(item2_id, location, bag_index))
+    })
+    |> pog.execute(pool)
+    as "the places read"
+  returned.rows
+}
+
+pub fn the_seat_holds_the_probes_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let pool = pool()
+  insert_named(pool, "Zed Qu")
+  let tables = fixture_tables.shared()
+  let probes = [8534, 81_359, 81_344]
+  let novice = [
+    #(81_359, 0, 0),
+    #(81_344, 0, 1),
+    #(81_381, 0, 3),
+    #(81_345, 0, 4),
+    #(81_380, 0, 5),
+    #(8534, 0, 15),
+    #(81_346, 0, 16),
+  ]
+  let expected =
+    list.append(novice, [#(8534, 1, 0), #(81_359, 1, 1), #(81_344, 1, 2)])
+  let assert Ok(seat) = sitting_bot.seat(pool:, near: "Zed Qu")
+    as "the bot is seated"
+  assert sitting_bot.seat_probes(pool:, seat:, tables:, item2_ids: probes)
+    == Ok(Nil)
+    as "the probes are seated"
+  assert bot_places(pool) == expected
+    as "the bot holds its Novice set worn and the three probes in bag slots 0 to 2"
+  let assert Ok(seat) = sitting_bot.seat(pool:, near: "Zed Qu")
+    as "the bot is seated again"
+  assert sitting_bot.seat_probes(pool:, seat:, tables:, item2_ids: probes)
+    == Ok(Nil)
+    as "the probes are seated again"
+  assert bot_places(pool) == expected
+    as "a second seat gives the same rows, and no probe twice"
 }

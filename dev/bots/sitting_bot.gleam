@@ -302,6 +302,7 @@ pub type Options {
     trainer: Bool,
     equip: Bool,
     drop: Option(Int),
+    equip_answers: Option(String),
     ports: Ports,
   )
 }
@@ -373,6 +374,11 @@ pub type Usage {
   DropTwice
   DropIsForTheFullRun
   DropAndEquip
+  EquipAnswersTwice
+  EquipAnswersIsForTheFullRun
+  EquipAnswersAndEquip
+  EquipAnswersAndDrop
+  EquipAnswersAndTrainer
   NotPorts(text: String)
   PortsTwice
   UnknownArgument(text: String)
@@ -651,6 +657,7 @@ fn finished(raw raw: Raw) -> Result(Options, Usage) {
     trainer: raw.trainer,
     equip: raw.equip,
     drop: raw.drop,
+    equip_answers: None,
     ports: option.unwrap(raw.ports, local_ports()),
   )
 }
@@ -722,6 +729,18 @@ fn describe_usage(usage: Usage) -> String {
       <> how
     DropAndEquip ->
       "--drop and --equip are two checks of one bag, not one run\n" <> how
+    EquipAnswersTwice -> "--equip-answers is given once\n" <> how
+    EquipAnswersIsForTheFullRun ->
+      "--equip-answers is for the full run: it takes none of --prepare, --prepared, --press and --at\n"
+      <> how
+    EquipAnswersAndEquip ->
+      "--equip-answers and --equip are two checks of one bag, not one run\n"
+      <> how
+    EquipAnswersAndDrop ->
+      "--equip-answers and --drop are two checks of one bag, not one run\n"
+      <> how
+    EquipAnswersAndTrainer ->
+      "--equip-answers and --trainer are two runs, not one\n" <> how
     NotPorts(text:) ->
       "--ports takes three port numbers from 1 to 65535, such as 16600,33115,34000, not \""
       <> text
@@ -976,6 +995,17 @@ fn bot_character(
         )),
       )
   }
+}
+
+/// Gives the bot's character the items with these Item2 ids in its bag, at slots 0 up, besides
+/// its Novice set worn, in one transaction.
+pub fn seat_probes(
+  pool _pool: pog.Connection,
+  seat _seat: Seat,
+  tables _tables: table_store.Tables,
+  item2_ids _item2_ids: List(Int),
+) -> Result(Nil, dev_database.Failure) {
+  Ok(Nil)
 }
 
 // ---- what the bot sends, and when ----
