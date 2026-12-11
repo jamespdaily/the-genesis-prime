@@ -3086,8 +3086,8 @@ name = "unit_stat_sheathed"
 evidence = "unit.weapon_sheathed"
 summary = "a 0x938 of stat 15: the unit's weapon is sheathed (non-zero) or drawn (0), which the client reads with ApplyUnitStat case 15 (0x140470650); that the server sends it for the toggle key is client code, retail unchecked"
 fields = [
-  { name = "stat", kind = "constant", bits = 5, value = 15, evidence = "unit.weapon_sheathed", named_by = "unit.weapon_sheathed" },
-  { name = "value", kind = "unsigned", bits = 32, evidence = "unit.weapon_sheathed", named_by = "unit.weapon_sheathed" },
+  { name = "stat", kind = "constant", bits = 5, value = 15, evidence = "opcode.0x938", named_by = "unit.weapon_sheathed" },
+  { name = "value", kind = "unsigned", bits = 32, evidence = "opcode.0x938", named_by = "unit.weapon_sheathed" },
 ]
 
 [[record]]

@@ -263,12 +263,7 @@ pub fn level_frame(unit_id unit_id: Int, level level: Int) -> Frame {
 pub fn sheathed_frame(unit_id unit_id: Int, sheathed sheathed: Bool) -> Frame {
   stat_frame(
     unit_id:,
-    change: unit_stat_change.Sheathed(
-      UnitStatSheathed(value: case sheathed {
-        True -> 1
-        False -> 0
-      }),
-    ),
+    change: unit_stat_change.Sheathed(UnitStatSheathed(value: bit(sheathed))),
   )
 }
 
@@ -453,17 +448,10 @@ fn creature_moved_frame(
   moved_frame(
     unit_id:,
     server_time_ms:,
-    reset: bool_bit(replaces_route),
+    reset: bit(replaces_route),
     kept: 1,
     commands:,
   )
-}
-
-fn bool_bit(set: Bool) -> Int {
-  case set {
-    True -> 1
-    False -> 0
-  }
 }
 
 fn moved_frame(

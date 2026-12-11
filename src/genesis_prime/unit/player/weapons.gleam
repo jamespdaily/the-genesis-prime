@@ -35,24 +35,20 @@ pub fn took(
   case player_life.state(life: entered.life) {
     player_life.Dead -> #(entered, [])
     player_life.Alive -> {
-      let sheathed = toggle.sheathe == 1
-      let sheathed_value = case sheathed {
-        True -> 1
-        False -> 0
-      }
       let unit =
         player_unit.with_integer_stat(
           record: entered.unit,
           stat_id: unit_fields.sheathed_stat,
-          value: sheathed_value,
+          value: toggle.sheathe,
         )
-      let news = unit_news.Sheathed(sheathed:)
+      let news = unit_news.Sheathed(sheathed: toggle.sheathe == 1)
       let next = unit_state.State(..entered, unit:)
       #(next, [out.TellMap(request: tell.broadcast(entered: next, news:))])
     }
   }
 }
 
+/// What the weapons toggle leaves undone, for the coverage measure.
 pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
