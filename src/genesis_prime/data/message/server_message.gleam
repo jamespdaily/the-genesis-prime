@@ -85,6 +85,8 @@ import genesis_prime/data/message/items_swapped.{type ItemsSwapped}
 import genesis_prime/data/message/leave_world.{type LeaveWorld}
 import genesis_prime/data/message/login_accepted.{type LoginAccepted}
 import genesis_prime/data/message/login_refused.{type LoginRefused}
+import genesis_prime/data/message/loot_notify.{type LootNotify}
+import genesis_prime/data/message/loot_remove.{type LootRemove}
 import genesis_prime/data/message/max_character_level.{type MaxCharacterLevel}
 import genesis_prime/data/message/movement_send_interval.{
   type MovementSendInterval,
@@ -166,6 +168,7 @@ import genesis_prime/data/message/unit_create_creature.{type UnitCreateCreature}
 import genesis_prime/data/message/unit_create_door.{type UnitCreateDoor}
 import genesis_prime/data/message/unit_create_ghost.{type UnitCreateGhost}
 import genesis_prime/data/message/unit_create_mailbox.{type UnitCreateMailbox}
+import genesis_prime/data/message/unit_create_pinata.{type UnitCreatePinata}
 import genesis_prime/data/message/unit_create_player.{type UnitCreatePlayer}
 import genesis_prime/data/message/unit_create_portal.{type UnitCreatePortal}
 import genesis_prime/data/message/unit_create_static.{type UnitCreateStatic}
@@ -337,6 +340,9 @@ pub type ServerMessage {
   HousingResidences(message: HousingResidences)
   HousingPlots(message: HousingPlots)
   HousingResult(message: HousingResult)
+  LootNotify(message: LootNotify)
+  LootRemove(message: LootRemove)
+  UnitCreatePinata(message: UnitCreatePinata)
 }
 
 /// Why a body is not a message the server sends.
@@ -450,6 +456,9 @@ pub fn decode(
       })
       |> result.lazy_or(fn() {
         decoded(body, message_id, unit_create_ghost.decode, UnitCreateGhost)
+      })
+      |> result.lazy_or(fn() {
+        decoded(body, message_id, unit_create_pinata.decode, UnitCreatePinata)
       })
       |> result.lazy_or(fn() {
         decoded(body, message_id, unit_create_static.decode, UnitCreateStatic)
@@ -707,6 +716,8 @@ pub fn decode(
       decoded(body, message_id, housing_residences.decode, HousingResidences)
     0x04E1 -> decoded(body, message_id, housing_plots.decode, HousingPlots)
     0x0536 -> decoded(body, message_id, housing_result.decode, HousingResult)
+    0x07F2 -> decoded(body, message_id, loot_notify.decode, LootNotify)
+    0x08A1 -> decoded(body, message_id, loot_remove.decode, LootRemove)
     _ -> Error(UnknownMessage(message_id:))
   }
 }
@@ -851,6 +862,9 @@ pub fn name(message: ServerMessage) -> String {
     HousingResidences(..) -> "housing_residences"
     HousingPlots(..) -> "housing_plots"
     HousingResult(..) -> "housing_result"
+    LootNotify(..) -> "loot_notify"
+    LootRemove(..) -> "loot_remove"
+    UnitCreatePinata(..) -> "unit_create_pinata"
   }
 }
 

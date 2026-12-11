@@ -20713,3 +20713,93 @@ statement = "Item:IsDeprecated (Lua). True when the item's own Item2.flags hold 
 proof = "Saved C 0x14041ca70.c (hash 73a2c399c3faf4ef) and query.py disassemble 0x14041ca70: 0x14041ca7e call 0x140417bf0 (item record from Lua argument 1); 0x14041ca86 jz 0x14041cab3 (mov [rax+8], 0: nil); 0x14041ca88 mov edx, [rax+0x14c] (record word 0x53, Item2.flags); 0x14041ca97 shr edx, 0xe; 0x14041caa2 and edx, 1; 0x14041ca9a mov [r8+8], 1 (a boolean). For a proxy, word 0x53 is the GameFormula 1214 row's flags with bit 14 set (0x1404448c4 test [own+0x7c], 0x4000; 0x1404448cc bts eax, 0xe; 0x1404448d0 mov [rdi+0x14c], eax); otherwise the own row's flags, so the bit is the own row's in both cases. Lua name: bytes at 0x140c58f40 = name pointer 0x140af91d8 ('IsDeprecated'), function 0x14041ca70."
 grade = "sure"
 name = "Lua_Item_IsDeprecated"
+
+# Loot messages: the loot notify 0x7f2, the loot remove 0x8a1 and the pickup unit's create
+
+["opcode.0x7f2"]
+statement = "Message 0x7f2 (2034), game server to client: the loot list of one unit. Body, in order: the owner unit id (32 bits); the parent unit id (32 bits); an explosion bit; a count of 32 bits; then per item, in 0x48-byte records, the loot id, the loot type, the item id and the amount (32 bits each); four bits (can loot, requires roll, a bit no use of which was found, and an explosion bit, which makes the loot untakeable: the pickup check 0x1403a64f0 refuses a loot with it set); the roll time (32 bits); a 64-bit value; two 32-bit values (the last of which is the item's quality in Eldan's lead); and a 32-bit count of master-loot candidates, each a realm id of 14 bits and a character id of 64 bits. The client has no writer for it."
+proof = "Registered in 0x14006c290 line 1073: id 0x7f2, record 0x18, reader 0x1400a4b20 (no writer, no sizer). Reader 0x1400a4b20 (saved C 8eb22adb6de47956): ReadBits32 0x20 at +0, ReadBits32 0x20 at +4, ReadBits32 1 at +8, ReadBits32 0x20 at +0xc (the count), a space of count * 0x48 bytes, and per item 0x1400a4920. Item reader 0x1400a4920: ReadBits32 0x20 at +0, +4, +8, +0xc; ReadBits32 1 at +0x10, +0x14, +0x18, +0x1c; ReadBits32 0x20 at +0x20; ReadUint64 at +0x28; ReadBits32 0x20 at +0x30, +0x34 and +0x38 (the count of master-loot candidates, a space of count * 0x10 bytes), then ReadRealmCharacterId (0x1400852f0: 14 bits, then 64) per candidate. Dispatched by HandleWorldMessage 0x1403ec6a0 at its case 0x1403ef681, which calls 0x1403daf90. That handler calls 0x1405fe2f0 once on the loot manager (game 0x7d90) for the whole message, which copies each item into the manager's map keyed by the loot id (0x1403daf90.c line 13; the saved C shows only the manager as an argument, and 0x14047f0c0 passes the same function a one-item message, so the message is its second argument); then it finds the unit named by the owner id (FindUnit), keeps the parent id at the unit's 0x36a8, and passes each item to 0x14047f0c0 with the message's explosion bit. 0x14047f0c0 (0x14047f0c0.c lines 34 to 52) calls 0x1405fe2f0 again only when that explosion bit is set, with a one-item message, after it has replaced the item's key at the unit's 0x3628 by a client-made id (++DAT_140c6588c | 0xc0000000); with the bit clear it only queues the pinata bit (FUN_140481060 on the unit's 0x3628)."
+grade = "fairly sure"
+gap = "The layout's widths are sure. What the item's third bit, its 64-bit value and its two last 32-bit values do is not read: 0x1405fe2f0 copies them into the manager's entry (entry words 0x20, 0x24, 0x50 and the rest) and no use of them was found. The item's explosion bit is the entry's word 0x48, which the pickup check 0x1403a64f0 requires to be 0. With the message's explosion bit set, the client files each item under an id it makes itself, so a later message that names the server's loot id would not find it; what 0x14047f210 does with the bit is not read."
+
+["0x1400a4b20"]
+statement = "Reads message 0x7f2's body, the loot list of a unit: the owner unit id, the parent unit id, the explosion bit and the count of items, then each item with 0x1400a4920."
+proof = "Decompiled (saved C 8eb22adb6de47956): ReadBits32 widths 0x20, 0x20, 1, 0x20 at +0, +4, +8, +0xc; AllocateMessageSpace of count * 0x48; per item a call to 0x1400a4920. A null record gives 0x80004005. Registered as the reader of message 0x7f2 at 0x14006c290 line 1073."
+grade = "sure"
+name = "ReadLootNotify"
+
+["0x1400a4920"]
+statement = "Reads one loot item of message 0x7f2 (and the reader of message 0x8a0, which holds one item): four 32-bit values, four one-bit values, a 32-bit value, a 64-bit value, three 32-bit values, the last a count of master-loot candidates, each a realm id and a character id."
+proof = "Decompiled (saved C 8eb22adb6de47956): ReadBits32 0x20 at +0, +4, +8, +0xc; ReadBits32 1 at +0x10, +0x14, +0x18, +0x1c; ReadBits32 0x20 at +0x20; ReadUint64 at +0x28; ReadBits32 0x20 at +0x30, +0x34, +0x38; AllocateMessageSpace of the count * 0x10 bytes at +0x40; ReadRealmCharacterId per candidate. Registered as the reader of message 0x8a0 at 0x14006c290 line 1072."
+grade = "sure"
+name = "ReadLootItem"
+
+["0x1403daf90"]
+statement = "Handles message 0x7f2 in HandleWorldMessage: hands the whole message to the loot manager's 0x1405fe2f0 once, finds the unit named by the owner id, keeps the parent unit id at the unit's 0x36a8, and for each item calls 0x14047f0c0 with the message's explosion bit; when the explosion bit is set, or the unit's state at 0x80 is 5 with 0x250 zero, it also calls 0x14047f210 with that bit."
+proof = "Saved C 0x1403daf90.c (8eb22adb6de47956): line 13 FUN_1405fe2f0 once with the manager at game 0x7d90 (the message is its second argument, which the decompile leaves out); FindUnit(*param_2); *(lVar1 + 0x36a8) = param_2[1]; a loop over param_2[3] items of 0x48 bytes calling 0x14047f0c0(unit, item, param_2[2]); 0x14047f210 when param_2[2] != 0 or the state test holds. The parent id's use: 0x14045f080 tests the unit's 0x36a8 for not zero; the scale use that follows is a lead (see that record)."
+grade = "fairly sure"
+gap = "What 0x14047f210 does with the explosion bit (it starts the spray of the loot's items) is not read."
+name = "HandleLootNotify"
+
+["0x1405fe2f0"]
+statement = "The loot manager's insert: copies each item of a loot list into the manager's map keyed by the loot id (the loot type, item id, amount, the can-loot bit at the entry's 0x4c, the roll time plus the client's time base at 0x54), looks the item up by its loot type in the Item, VirtualItem, LootSpell or AccountItem table (types 0, 6, 7 and 8), and puts the loot id into the roll set (the manager's 0x40) when the requires-roll bit is not zero, or takes it out when it is zero, and into the master-loot set (0x60) when the master list is not empty."
+proof = "Saved C 0x1405fe2f0.c (2580df99bb1ce2aa) lines 150-330: iStack_cc = item+4, uStack_d0 = item+8, uStack_94 = item+0xc (stored at the entry's 0x44), uStack_8c = item+0x10 (0x4c), uStack_90 = item+0x1c (0x48), local_88 = item+0x18 (0x50), iStack_84 = item+0x20 + DAT_140c636a8 (0x54); the tables are looked up for types 6 (VirtualItem), 7 (LootSpell) and 8 (AccountItem); the item+0x14 test chooses between a find in the set at +0x48 with an erase from +0x40 and an insert into +0x40; the item+0x38 test between a find in +0x68 with an insert at +0x60 and a copy of the candidates."
+grade = "fairly sure"
+gap = "The reads of the manager's sets by other code (which function raises the roll window) were not followed."
+name = "LootManagerInsert"
+
+["0x140659190"]
+statement = "Builds the Lua table of one loot entry for the UI (the loot tooltip and the loot roll windows): eLootItemType is the entry's loot type, bCanLoot its can-loot bit, nTimeLeft its roll time minus the client's time base (so the value the server sent), and by the loot type a different part: 0 an Item (itemLoot, with nCount from the amount), 2 and 9 a currency (monCurrency, the amount), 6 a VirtualItem (tVirtualItem), 7 a LootSpell (strName, strDescription, tAbility), 8 an AccountItem (tAccountItem)."
+proof = "Saved C 0x140659190.c: switch on the entry's 0x34 (lines 94 to 275: case 0 with L'nCount' and L'itemLoot', 2 and 9 with L'monCurrency', 6 L'tVirtualItem', 7 L'strName', L'strDescription' and L'tAbility', 8 L'tAccountItem'; any other value is the default, which returns an empty value); L'eLootItemType' at line 304 from the entry's 0x34, L'bCanLoot' at 313 from the entry's 0x74 (the item's can-loot bit), L'nTimeLeft' at 353 from the entry's 0x7c minus DAT_140c636a8 (0x1405fe2f0 adds the same base). UI/NeedVsGreed/NeedVsGreed.lua line 166: math.floor(nTimeLeft / 1000) is shown as minutes and seconds, so the roll time is in milliseconds."
+grade = "fairly sure"
+gap = "Which UI event reads the table and what the pickup of a type 9 entry shows were not followed; the table's other fields (strName for types other than 7) were not listed."
+name = "BuildLootEntryTable"
+
+["0x14045f080"]
+statement = "Updates a unit's loot spray: for the unit the world field 0x3610 names, when that unit's 0x36a8 (the parent unit id of message 0x7f2) is not zero, a second unit is looked up with FindUnit and its scale (or its race's) takes the place of the first unit's, for the spray's size; the parent unit id is the lead for which unit that is."
+proof = "Saved C 0x14045f080.c (c46bd29540ae9b90) lines 236 to 262: FindUnit(DAT_140c65898, *(param_1 + 0x3610)); GetUnitScale of it times the field at 0xd08's 0x8c; then `*(int *)(lVar7 + 0x36a8) != 0` (shown) and a second FindUnit whose scale replaces the first; the saved C drops that second call's argument (line 256 reads `FindUnit(DAT_140c65898)`), so that it is the parent id at 0x36a8 is inferred, not shown."
+grade = "fairly sure"
+gap = "Which unit the field 0x3610 names was not traced; the argument of the second FindUnit (the parent id is the lead) is not in the saved C and needs the disassembly."
+name = "UpdateLootSpray"
+
+["opcode.0x8a1"]
+statement = "Message 0x8a1 (2209), game server to client: the loot of one unit is gone. Body: the owner unit id, 32 bits. The client removes the owner's entry from its loot manager and takes its loot ids out of the roll and master-loot sets, then raises its throttled UI events."
+proof = "Registered in 0x14006c290 line 1074: id 0x8a1, record 4, reader ReadMessage0591Body (0x14007ab50, one 32-bit value), no writer. Dispatched by HandleWorldMessage 0x1403ec6a0 at its case 0x1403ef6b7, which calls 0x1405ff100 with the manager at game 0x7d90 and the value."
+grade = "fairly sure"
+gap = "The two throttled events' Lua names were not read; the layout (one 32-bit value) is sure."
+
+["0x1405ff100"]
+statement = "The loot manager's removal by owner id: finds the owner's entry in the manager's map, takes each of the owner's loot ids out of the roll set and the master-loot set and the entries, erases the owner's entry and raises the two throttled UI events when a set changed; returns 1 when one did."
+proof = "Saved C 0x1405ff100.c (2580df99bb1ce2aa): a find of param_2 in the tree at param_1 + 8; per loot id of the entry (node 0x28, count 0x30) a find and erase in the trees at param_1 + 0x68 and param_1 + 0x48, a call 0x1405ff990 on param_1 + 0x20, then 0x1405ffea0 on the owner's node; RaiseThrottledUiEvent at the game's 0x7340 object when a set changed."
+grade = "fairly sure"
+gap = "What the events raised do for the UI was not followed; the removal's effect on the entry map is read from the call 0x1405ff990 and 0x1405ffea0 only by their arguments."
+name = "LootManagerRemoveOwner"
+
+["0x140096540"]
+statement = "Reads the type data of message 0x262 for unit type 18 (PinataLoot): the Creature2 id (18 bits), an item id (32 bits), a 32-bit count and a loot type (4 bits)."
+proof = "Decompiled (saved C 8eb22adb6de47956): ReadBits32 width 0x12 at +0, 0x20 at +4, 0x20 at +8, 4 at +0xc; a null record gives 0x80004005. It is entry 18 of the pointer table at 0x140c1ea30 (see the fact on message 0x262's type data). InitUnitFromCreate 0x140456960, case 0x12: the unit's name is the text of the loot type's table row for the item id (6 VirtualItem, 7 LootSpell, 0 Item, 2 the text 0x20d3f, 8 AccountItem, 9 AccountCurrency), or the creature's own name when the row is missing or the loot type is another; the count is not read. After the switch (0x140456960.c lines 755 to 774) a non-zero Creature2 id with no FindCreatureInfo row reports an error and returns 0x80004005 when the case set the flag, as case 0x12 does (bVar4 = true, line 343), so the create fails; an id of 0 takes the path with no lookup."
+grade = "fairly sure"
+gap = "What the count does is not read: no use of the record's 0x10 in the case for type 18 was found."
+name = "ReadPinataLootTypeData"
+
+["0x1403a64f0"]
+statement = "Whether the player may take a loot unit: no when the unit is the player's own or not a pinata (unit type 18), when the player unit is missing or its 0x250 is not zero (dead), when the loot manager holds no entry under the unit's id, when the entry's LootSpell row (loot type 7) has the flag bit 0 of its byte at +8, when the entry's explosion bit (message 0x7f2's item bit) is set, or when its can-loot bit is zero; otherwise yes when the loot type is 2 (cash) or 0x14039d230 agrees."
+proof = "Saved C 0x1403a64f0.c (8eb22adb6de47956): return 0 when param_2 == 0, param_2 == the player unit at game 0x78, the player is 0, *(player + 0x250) != 0, or *(param_2 + 0x80) != 0x12 (the unit type); lVar3 = FUN_1403967f0(manager at game 0x7d90, *(param_2 + 8)) (0x1403967f0 finds the map node of that id and returns node + 0x28, the entry 0x1405fe2f0 fills; 0 when absent); return 0 when `*(lVar3 + 0x30) != 0 && (*(byte *)(*(lVar3 + 0x30) + 8) & 1)` (0x1405fe2f0.c lines 186 to 198 fetch the LootSpell row of a type 7 loot there, 0 otherwise), when `*(int *)(lVar3 + 0x48) != 0` (0x1405fe2f0.c line 156 `uStack_90 = item + 0x1c`, line 246 stores it at 0x48: the item's fourth bit, the explosion bit), or when `*(int *)(lVar3 + 0x4c) == 0` (line 157 `uStack_8c = item + 0x10`, line 247: the can-loot bit); then return 1 when `*(int *)(lVar3 + 0xc) == 2` (the entry's loot type, from item + 4) or FUN_14039d230(game, unit) is not zero."
+grade = "fairly sure"
+gap = "What 0x14039d230 checks (the conditions of a loot that is not cash) was not read, nor what bit 0 of the LootSpell row's byte at +8 means."
+name = "CanTakeLoot"
+
+["vector.opcode.0x7f2.body"]
+statement = "Message 0x7f2's body read by the client: owner unit id 77, parent unit id 12, explosion bit 1 and two items, the first (loot id 5, loot type 0, item id 1005, amount 5, can loot 1, requires roll 1, master-only bit 0, explosion bit 1, roll time 30000, 64-bit value 123456789, 32-bit values 4000000000 and 77, no master candidates), the second (loot id 6, loot type 2, item id 1006, otherwise the same, with two master candidates: realm 16383 with character 0xFFFFFFFFFFFFFFFF, and realm 1 with character 99) are the 904 bits 4d000000 0c000000 05000000 0a000000 00000000 da070000 0a000000 16a60e00 a0a279eb 00000000 000065cd bd090000 00000000 c0000000 40000000 c07d0000 a0000000 6061ea00 002a9ab7 0e000000 000050d6 dc9b0000 00040000 00feffff ffffffff ffffff00 600c0000 00000000 00 (113 bytes), which the reader takes whole, 901 bits read and 3 bits of padding."
+proof = "The client's own reader through scripts/client_oracle.py check 2034 on these bytes (2026-12-11, the oracle's runs on the 2150 branch): result 'ACCEPTED whole', padding_bits 3, bits_read 901, total_bits 904, id 2034. The bytes are the server's codec output for those values (test/data/message/loot_message_vector_test.gleam asserts them against the codec). The reader the client ran is 0x1400a4b20, with 0x1400a4920 for each item, the layout of opcode.0x7f2."
+grade = "sure"
+
+["vector.opcode.0x8a1.body"]
+statement = "Message 0x8a1's body read by the client: owner unit id 77 is the 32 bits 4d000000 (4 bytes), which the reader takes whole."
+proof = "The client's own reader through scripts/client_oracle.py check 2209 on these bytes (2026-12-11): result 'ACCEPTED whole', padding_bits 0, bits_read 32, total_bits 32, id 2209. The reader the client ran, 0x14007ab50 reads one 32-bit value, the layout of opcode.0x8a1; test/data/message/loot_message_vector_test.gleam asserts the bytes against the codec."
+grade = "sure"
+
+["vector.opcode.0x262.pinata"]
+statement = "Message 0x262's body read by the client for a pinata: unit id 4242, type 18, Creature2 id 262143, item id 1234, count 3, loot type 15, then a tail with no stats, movement commands, properties or item visuals and zero in every other value are the 536 bits 92100000 d2ffffd2 04000003 0000000f 00000000 00000000 00000000 00000000 00000000 00000000 00000000 20000000 00000000 00002000 00000000 00000000 000000 (67 bytes), which the reader takes whole, 535 bits read and 1 bit of padding. With Creature2 id 7 and loot type 0 the bytes are 92100000 d20100d2 04000003 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 20000000 00000000 00002000 00000000 00000000 000000, also taken whole."
+proof = "The client's own reader through scripts/client_oracle.py check 610 on each of the two bodies (2026-12-11): result 'ACCEPTED whole', padding_bits 1, bits_read 535, total_bits 536, id 610. The bytes are the server's codec output (unit_create_pinata.encode) for those values; the layout is that of 0x140096540 and the type table of opcode.0x262; test/data/message/loot_message_vector_test.gleam asserts the first body against the codec, and test/data/message/unit_create_message_test.gleam reads the second as a pinata."
+grade = "sure"
