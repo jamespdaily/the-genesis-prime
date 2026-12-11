@@ -3369,15 +3369,18 @@ fn cancelled(
   Ok(#(cast, list.append(stopped, effects)))
 }
 
-/// The client's 0x802, a click on the icon of an aura of the player's (`opcode.0x802`): the
-/// client sends it only for a spell of class 14 or 36, and for a method 10 cast only when
-/// the player is its primary target (`spell_plan.cancelable_by_click`). It ends the player's
-/// own node of the named cast and no other (bezgelor's value, a marked guess: the client
-/// reads no answer, and the node of the cast on another unit stays). A live channel is ended
-/// as a lingering cast is, its node only (a guess). A cast of another caster is not ended
-/// (a listed gap). An id that holds no cast or no node of the player's, or a class the
-/// client does not send a click for, is dropped with a debug line and the connection goes on
-/// (a second click of the same icon arrives after the first ended the node).
+/// The client's 0x802, a right-click on a buff icon in the beneficial buff bar of the target
+/// frame (`opcode.0x802`), whose unit is any the player targets: the player, an ally or a
+/// creature. The client sends it only for a spell of class 14 or 36, and for a method 10 cast
+/// only when the player is its primary target (`spell_plan.cancelable_by_click`). It ends the
+/// player's own node of the named cast and no other (bezgelor's value, a marked guess: the
+/// client reads no answer, and the node of the cast on another unit stays). A live channel is
+/// ended as a lingering cast is, its node only (a guess). The rule reads only the player's own
+/// cast state, so a cast of another caster is not ended, and nor is a cast of the player's
+/// whose node the player does not hold, such as its heal over time on an ally (listed gaps).
+/// An id that holds no cast or no node of the player's, or a class the client does not send a
+/// click for, is dropped with a debug line and the connection goes on (a second click of the
+/// same icon arrives after the first ended the node).
 fn buff_cancelled(
   cast cast: State,
   cancel cancel: CancelBuff,
@@ -7259,7 +7262,11 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Buff cancel",
-      missing: "A click on a buff another caster cast ends nothing, because the client's 0x802 names the cast and the server ends only the player's own node of it, which is bezgelor's value and a marked guess; the nodes of the cast on other units stay.",
+      missing: "A click on a buff another caster cast ends nothing: the server holds that cast in the caster's state, and nothing carries an end from one unit to another.",
+    ),
+    gap.Entry(
+      area: "Buff cancel",
+      missing: "A click ends only the player's own node of the cast, which is bezgelor's value and a marked guess, so the nodes of the cast on other units stay; a click on the player's own buff shown on another unit's target frame, such as its heal over time on an ally, ends nothing.",
     ),
     gap.Entry(
       area: "Buff cancel",

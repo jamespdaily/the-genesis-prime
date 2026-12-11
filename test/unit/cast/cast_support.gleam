@@ -87,6 +87,7 @@ import genesis_prime/unit/cast/press as cast_press
 import genesis_prime/unit/cast/proc as cast_proc
 import genesis_prime/unit/cast/state.{type Caster, type Effect, type State} as cast_state
 import genesis_prime/unit/cast/tick as cast_tick
+import genesis_prime/unit/intent/unit as intent_unit
 import genesis_prime/unit/life/heal_split
 import genesis_prime/unit/spell/class_attack
 import gleam/dict
@@ -1509,15 +1510,12 @@ pub fn cancelled_in(
   bit bit: Int,
   at ms: Int,
 ) -> Result(#(State, List(Effect)), cast_state.Refusal) {
-  cast.take(
-    target_of: nothing_shown,
-    cast: state,
-    asked: intent_support.cancelled(body: cancel_body(cast_id:, reason:, bit:)),
-    caster: caster(),
+  taken_in(
     plans:,
-    now: at(ms:),
+    state:,
+    asked: intent_support.cancelled(body: cancel_body(cast_id:, reason:, bit:)),
+    at: ms,
   )
-  |> result.map(fn(step) { then_procs(step:, caster: caster(), at: ms) })
 }
 
 /// The client's 0x802 for the cast `cast_id` at the time, taken by the rule with these plans
@@ -1530,10 +1528,21 @@ pub fn buff_cancelled_in(
 ) -> Result(#(State, List(Effect)), cast_state.Refusal) {
   let assert Ok(body) = cancel_buff.encode(CancelBuff(cast_id:))
     as "the click fits the message"
+  taken_in(plans:, state:, asked: intent_support.buff_cancelled(body:), at: ms)
+}
+
+/// The cast intent `asked` at the time, taken by the rule with these plans for the default
+/// caster, the unit's procs then run.
+fn taken_in(
+  plans plans: Plans,
+  state state: State,
+  asked asked: intent_unit.Cast,
+  at ms: Int,
+) -> Result(#(State, List(Effect)), cast_state.Refusal) {
   cast.take(
     target_of: nothing_shown,
     cast: state,
-    asked: intent_support.buff_cancelled(body:),
+    asked:,
     caster: caster(),
     plans:,
     now: at(ms:),

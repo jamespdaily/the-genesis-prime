@@ -1,12 +1,13 @@
 //// Generated from `schema.toml` by `tools/generate_messages`;
 //// never edited by hand.
 ////
-//// Message 0x0802 (cancel_buff), client to server: the client asks to end an
-//// aura of its own player's by clicking its icon: the server's cast id of the
-//// cast that applied it, sent only for a spell of class 14 or 36 (and, for a
-//// method 10 cast, only when the player is its primary target); the client
-//// reads no answer. Its fields are listed in `schema.toml` with the client's
-//// evidence, and the fact file's `opcode.0x802` names the message.
+//// Message 0x0802 (cancel_buff), client to server: the client asks to end a
+//// buff by right-clicking its icon on the target frame, whose unit is any the
+//// player targets: the server's cast id of the cast that applied it, sent only
+//// for a spell of class 14 or 36 (and, for a method 10 cast, only when the
+//// player is its primary target); the client reads no answer. Its fields are
+//// listed in `schema.toml` with the client's evidence, and the fact file's
+//// `opcode.0x802` names the message.
 
 import genesis_prime/data/message/bit_stream.{type DecodeError, type EncodeError}
 import gleam/result
