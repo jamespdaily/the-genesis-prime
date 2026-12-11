@@ -17,7 +17,9 @@ import bots/sitting_bot/ability
 import bots/sitting_bot/cast_checks
 import bots/sitting_bot/creature_book
 import bots/sitting_bot/creature_watch
+import bots/sitting_bot/effects
 import bots/sitting_bot/equip_checks
+import bots/sitting_bot/hunt
 import bots/sitting_bot/seat_rule.{type Place, Place}
 import bots/socket_read
 import genesis_prime/character/chat/dev_command
@@ -1683,6 +1685,8 @@ pub fn the_near_arguments_the_soak_script_passes_parse_as_before_test() -> Nil {
       trainer: False,
       equip: False,
       drop: option.None,
+      hunt: option.None,
+      weapons_of: option.None,
       equip_answers: option.None,
       ports: soak_ports,
     ))
@@ -1703,6 +1707,8 @@ pub fn the_near_arguments_the_soak_script_passes_parse_as_before_test() -> Nil {
       trainer: False,
       equip: False,
       drop: option.None,
+      hunt: option.None,
+      weapons_of: option.None,
       equip_answers: option.None,
       ports: soak_ports,
     ))
@@ -1720,6 +1726,8 @@ pub fn the_near_arguments_the_soak_script_passes_parse_as_before_test() -> Nil {
       trainer: False,
       equip: False,
       drop: option.None,
+      hunt: option.None,
+      weapons_of: option.None,
       equip_answers: option.None,
       ports: Ports(sts_port: 6600, auth_port: 23_115, game_port: 24_000),
     ))
@@ -2225,6 +2233,225 @@ pub fn a_creature_the_server_shows_the_bot_reaches_the_book_and_the_log_test() -
       from: finished,
       what: "the bot to end when asked to stop",
     )
+  game_client.close(game: zed)
+  login_support.stop(started)
+}
+
+/// The hunt events among the bot's events, in the order the bot reported them.
+fn hunt_sends_of(events events: List(sitting_bot.Event)) -> List(hunt.Send) {
+  list.filter_map(events, fn(event) {
+    case event {
+      sitting_bot.HuntSent(send:) -> Ok(send)
+      _ -> Error(Nil)
+    }
+  })
+}
+
+/// What the test waits for while the bot hunts: an event it reports, or the end of its sitting.
+type HuntWait {
+  Reported(sitting_bot.Event)
+  SittingEnded
+}
+
+/// Every event the bot reports, in order, up to the first for which `done` holds of what has
+/// been seen so far. The server's clock runs a second after each event the bot reports, so
+/// the server answers what the bot has sent; the bot's own events pace the test. The test
+/// fails when the bot's sitting ends first or `rounds` events pass.
+fn events_while_time_runs(
+  events events: process.Subject(sitting_bot.Event),
+  finished finished: process.Subject(sitting_bot.Tally),
+  time time: driven_time.Time,
+  seen seen: List(sitting_bot.Event),
+  rounds rounds: Int,
+  done done: fn(List(sitting_bot.Event)) -> Bool,
+) -> List(sitting_bot.Event) {
+  case done(seen), rounds {
+    True, _ -> list.reverse(seen)
+    False, 0 ->
+      panic as "the bot's hunt did not end within the events the test allows"
+    False, _ ->
+      case
+        open_wait.selected(
+          selector: process.new_selector()
+            |> process.select_map(events, Reported)
+            |> process.select_map(finished, fn(_tally) { SittingEnded }),
+          what: "the bot's report of what the test waits for, or the end of its sitting",
+        )
+      {
+        SittingEnded -> panic as "the bot's sitting ended before its hunt did"
+        Reported(event) -> {
+          driven_time.advance(time:, ms: 1000)
+          let later =
+            already_there.drained(
+              from: events,
+              because: "the test reads what the bot reported while the server's clock ran",
+            )
+          events_while_time_runs(
+            events:,
+            finished:,
+            time:,
+            seen: list.append(list.reverse(later), [event, ..seen]),
+            rounds: rounds - 1,
+            done:,
+          )
+        }
+      }
+  }
+}
+
+pub fn a_hunting_bot_draws_targets_auto_attacks_and_kills_a_creature_test() -> Nil {
+  use <- owned_test.run(120_000)
+  let time = driven_time.new()
+  // A Megatech Battlebot (Creature2 24099) with 1 health, 3 from the place the bot is
+  // seated at, that does not respawn inside the test: one press of the bot's armed attack
+  // kills it.
+  let battlebot =
+    creature_spawn.Spawn(
+      ..spawn_support.megatech_battlebot(),
+      health: 1,
+      place: beast_place(x: 1.5, z: 0.5),
+    )
+  let started =
+    game_wire_support.world_with_spawns_respawning(
+      spawns: [battlebot],
+      respawn_ms: 3_600_000,
+      tables: fixture_tables.shared(),
+      time:,
+    )
+  let #(zed, zed_character) =
+    new_player(started:, number: 1, character_name: "Zed Qu")
+  send_play(game: zed, character_id: zed_character)
+  let #(_burst, _zed_have) = game_client.read_entry_kept(game: zed, have: <<>>)
+  let pool = pog.named_connection(started.settings.pool.pool_name)
+  let assert Ok(seat) = sitting_bot.seat(pool:, near: "Zed Qu")
+    as "the bot is seated near the player"
+  // The bot is a Medic (class 4), whose armed attack 55533 the server plans; the bot's
+  // own options give no class.
+  let assert Ok(_) =
+    pog.query("update character set class_id = 4 where name = 'Sitting Bot'")
+    |> pog.execute(pool)
+    as "the bot's character is made a Medic"
+  let events = process.new_subject()
+  let finished = process.new_subject()
+  // The bot ends when its own time is up, 10 s after it began: the stop check judges that no
+  // press follows the last one for 3 s of the bot's own clock, which only passes in real
+  // time, and the bot's own end is the one wait for it.
+  let _bot =
+    process.spawn_unlinked(fn() {
+      process.send(
+        finished,
+        sitting_bot.sit(
+          ports: login_support.ports(started),
+          seat:,
+          where: sitting_bot.Beside(name: "Zed Qu"),
+          schedule: sitting_bot.Schedule(
+            walk: sitting_bot.Stand,
+            chat_every_ms: 300_000,
+            whisper: option.None,
+            press: option.None,
+            checks: [
+              sitting_bot.HuntCheck(sitting_bot.HuntDuty(
+                creature_id: option.Some(24_099),
+                weapons_of: option.None,
+                every_ms: 250,
+              )),
+            ],
+          ),
+          names: fixture_names(),
+          routes: no_routes(),
+          for_ms: 10_000,
+          report: fn(event) { process.send(events, event) },
+        ),
+      )
+    })
+  let seen =
+    events_while_time_runs(
+      events:,
+      finished:,
+      time:,
+      seen: [],
+      rounds: 200,
+      done: fn(seen) {
+        list.contains(hunt_sends_of(list.reverse(seen)), hunt.SheatheWeapons)
+      },
+    )
+  let sends = hunt_sends_of(seen)
+  let assert [hunt.DrawWeapons, hunt.SetTarget(unit_id: target), ..after] =
+    sends
+    as "the bot draws its weapons, then targets the creature it was shown"
+  assert list.contains(
+    seen,
+    sitting_bot.CreatureShown(unit_id: target, creature_id: 24_099),
+  )
+    as "the unit the bot targets is the Battlebot the server showed it"
+  let assert [hunt.Attack, ..after_the_first_attack] = after
+    as "the first auto-attack follows the target"
+  assert list.all(after_the_first_attack, fn(send) {
+    send == hunt.Attack
+    || send == hunt.ClearTarget
+    || send == hunt.SheatheWeapons
+  })
+    as "after the first press the bot sends presses, then its clear and its sheathe"
+  assert list.drop(sends, list.length(sends) - 2)
+    == [hunt.ClearTarget, hunt.SheatheWeapons]
+    as "the bot clears its target and sheathes after the death, and sends nothing after"
+  let casts =
+    list.filter_map(seen, fn(event) {
+      case event {
+        sitting_bot.EffectReceived(effects.CastStarted(
+          spell4_id:,
+          caster_unit_id:,
+          ..,
+        )) -> Ok(#(spell4_id, caster_unit_id))
+        _ -> Error(Nil)
+      }
+    })
+  assert list.any(casts, fn(cast) { cast.0 == 55_533 && cast.1 != target })
+    as "the server starts the Medic's armed attack 55533 with the bot's unit as its caster"
+  assert list.any(seen, fn(event) {
+    case event {
+      sitting_bot.EffectReceived(effects.CastWent(rows:, ..)) ->
+        list.any(rows, fn(row) { row.0 == target })
+      _ -> False
+    }
+  })
+    as "the server's cast goes off at the creature's unit"
+  let _tally =
+    open_wait.received(
+      from: finished,
+      what: "the bot to end when its time is up",
+    )
+  let drained =
+    already_there.drained(
+      from: events,
+      because: "the bot sent each event before it gave its tally, which the test took",
+    )
+  assert hunt_sends_of(drained) == []
+    as "no press, clear or sheathe goes after the sheathe"
+  let lines =
+    list.filter_map(drained, fn(event) {
+      case event {
+        sitting_bot.Checked(line:) ->
+          case string.starts_with(line, "hunt ") {
+            True -> Ok(line)
+            False -> Error(Nil)
+          }
+        _ -> Error(Nil)
+      }
+    })
+  assert list.map(lines, fn(line) {
+      let assert Ok(#(verdict, _reason)) = string.split_once(line, ". ")
+        as "a check's line is its name and verdict, then its reason"
+      verdict
+    })
+    == [
+      "hunt target: PASS",
+      "hunt weapons: NOT SEEN",
+      "hunt auto-attack: PASS",
+      "hunt stop: PASS",
+      "hunt kill: PASS",
+    ]
+    as "the target, auto-attack, stop and kill lines say PASS, in order, and the weapons line says NOT SEEN, since no second bot watched it"
   game_client.close(game: zed)
   login_support.stop(started)
 }
@@ -4366,4 +4593,233 @@ pub fn the_seat_holds_the_probes_test() -> Nil {
     as "the probes are seated again"
   assert bot_places(pool) == expected
     as "a second seat gives the same rows, and no probe twice"
+}
+
+// ---- the hunt: a bot that targets, draws its weapons, auto-attacks and kills ----
+
+const hunted_creature = 24_099
+
+/// The bot as the hunt of the Battlebot seats it, on the real clock, with the Warrior's bag.
+fn seated_to_hunt(
+  peer peer: tutorial_bot_support.Peer,
+  events events: process.Subject(sitting_bot.Event),
+) -> sitting_bot.Sitting {
+  seated_on(
+    game: peer.game,
+    walk: sitting_bot.Stand,
+    faction_id: faction_level.dominion_faction,
+    started_ms: runtime.now().monotonic_ms,
+    routes: no_routes(),
+    level: 1,
+    checks: [
+      sitting_bot.HuntCheck(sitting_bot.HuntDuty(
+        creature_id: option.Some(hunted_creature),
+        weapons_of: option.None,
+        every_ms: 250,
+      )),
+    ],
+    items: warrior_bag(),
+    report: process.send(events, _),
+  )
+}
+
+/// The lines of the report that are of the hunt.
+fn hunt_lines(sitting sitting: sitting_bot.Sitting) -> List(String) {
+  report_lines(sitting:, starting: "hunt ")
+}
+
+pub fn a_pickup_unit_0x262_is_read_and_does_not_crash_the_bot_test() -> Nil {
+  use <- owned_test.run(5000)
+  // A pickup unit (type 18) is a loot pinata: the bot reads its 0x262 as no creature and no
+  // player, and says nothing of it as a creature.
+  let pickup = tutorial_bot_support.created_pickup(unit_id: 0x2002)
+  assert sitting_bot.events_of(pickup) == []
+    as "a pickup's 0x262 gives no creature and no player event"
+  let #(book, events) = read_by_bot(frames: [pickup])
+  assert events == [] as "the bot books it as no event"
+  assert creature_book.creature_of(book:, unit_id: 0x2002) == Error(Nil)
+    as "and holds no creature for its unit"
+  assert game_client.observe(others: dict.new(), frame: pickup)
+    |> dict.keys
+    == [0x2002]
+    as "the observer holds it at its place"
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  let sitting =
+    sitting_bot.read(
+      seated_to_hunt(peer:, events: process.new_subject()),
+      pickup,
+    )
+  assert hunt_lines(sitting:) != []
+    as "a sitting that read it goes on and reports its hunt"
+  assert tutorial_bot_support.take_sent(peer:) == []
+    as "and it sent nothing for the pickup"
+}
+
+pub fn hunt_arguments_are_read_or_refused_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // The flags are this tool's own contract: --hunt takes a Creature2 id, once, in a full run
+  // that is not the equip, drop or trainer run; --weapons-of takes the name of the player whose
+  // weapons the bot watches, once, in a full run. The sentences are the tool's own choice.
+  let hunt_of = fn(arguments) {
+    sitting_bot.parse_arguments(arguments)
+    |> result.map(fn(options) { #(options.hunt, options.weapons_of) })
+  }
+  let near = ["--near", "Zed Qu"]
+  let with = fn(more: List(String)) { list.append(near, more) }
+  assert hunt_of(with(["--hunt", "24099"]))
+    == Ok(#(option.Some(24_099), option.None))
+    as "a bot beside a character takes the creature"
+  assert hunt_of(["--place", "1387,1100,1.5,2.5,3.5", "--hunt", "24099"])
+    == Ok(#(option.Some(24_099), option.None))
+    as "a bot at a place takes it"
+  assert hunt_of(near) == Ok(#(option.None, option.None))
+    as "both are off unless given"
+  assert hunt_of(with(["--hunt", "Battlebot"]))
+    == Error(sitting_bot.NotAHunt(text: "Battlebot"))
+    as "a name is no Creature2 id"
+  assert hunt_of(with(["--hunt", "1", "--hunt", "2"]))
+    == Error(sitting_bot.HuntTwice)
+    as "the flag is given once"
+  assert hunt_of(with(["--hunt"]))
+    == Error(sitting_bot.MissingValue(flag: "--hunt"))
+    as "the flag takes a value"
+  list.each(
+    [["--prepare"], ["--prepared"], ["--press", "Blast", "--at", "Zed Qu"]],
+    fn(other) {
+      assert hunt_of(list.flatten([near, ["--hunt", "24099"], other]))
+        == Error(sitting_bot.HuntIsForTheFullRun(flag: "--hunt"))
+        as "the flag is refused with a run that is not the full one"
+    },
+  )
+  list.each(
+    [
+      #("--drop", ["--drop", "7"]),
+      #("--trainer", ["--trainer"]),
+      #("--equip", ["--equip"]),
+      #("--equip-answers", ["--equip-answers", "a.json"]),
+    ],
+    fn(row) {
+      let #(flag, other) = row
+      assert hunt_of(list.flatten([near, ["--hunt", "24099"], other]))
+        == Error(sitting_bot.FlagsExclude(first: "--hunt", second: flag))
+        as { "the hunt and " <> flag <> " are two runs" }
+    },
+  )
+  assert hunt_of(with(["--weapons-of", "Hunter"]))
+    == Ok(#(option.None, option.Some("Hunter")))
+    as "a bot beside a character watches the player named"
+  assert hunt_of(with(["--weapons-of"]))
+    == Error(sitting_bot.MissingValue(flag: "--weapons-of"))
+    as "the flag takes a name"
+  assert hunt_of(with(["--weapons-of", ""]))
+    == Error(sitting_bot.MissingValue(flag: "--weapons-of"))
+    as "an empty name is no name"
+  assert hunt_of(with(["--weapons-of", "A", "--weapons-of", "B"]))
+    == Error(sitting_bot.WeaponsOfTwice)
+    as "the flag is given once"
+  assert hunt_of(with(["--weapons-of", "Hunter", "--prepare"]))
+    == Error(sitting_bot.HuntIsForTheFullRun(flag: "--weapons-of"))
+    as "it is refused with a run that is not the full one"
+}
+
+/// The messages the bot sent as (message id, body) pairs.
+fn sent_bodies(peer peer: tutorial_bot_support.Peer) -> List(#(Int, BitArray)) {
+  list.map(tutorial_bot_support.take_sent(peer:), fn(frame) {
+    #(frame.message_id, frame.body)
+  })
+}
+
+pub fn the_frames_the_bot_reads_reach_the_hunt_and_its_sends_follow_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The creature's 0x262 lets the hunt draw the weapons and target the unit; the next tick presses
+  // the default attack; the bot's own cast start at the unit and the creature's 0x88C reach the
+  // hunt, which then clears the target and sheathes the weapons. 0x185 holds the unit id (0x2001)
+  // in 32 bits, 0xE3 the button bit, 0x177 the sheathe bit.
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  let creature_unit = 0x2001
+  let sitting = seated_to_hunt(peer:, events: process.new_subject())
+  assert sent_bodies(peer:) == []
+    as "a bot that has seen no creature sends nothing"
+  let sitting =
+    sitting_bot.read(
+      sitting,
+      tutorial_bot_support.created_creature(
+        unit_id: creature_unit,
+        creature_id: hunted_creature,
+      ),
+    )
+  assert sent_bodies(peer:)
+    == [#(0x0177, <<0>>), #(0x0185, <<0x01, 0x20, 0x00, 0x00>>)]
+    as "the creature's 0x262: the weapons drawn, then the unit targeted"
+  let sitting = sitting_bot.check_step(sitting:, index: 0)
+  assert sent_bodies(peer:) == [#(0x00E3, <<1>>)]
+    as "the next tick: the default attack"
+  let sitting =
+    sitting_bot.read(
+      sitting,
+      cast_support.creature_cast_started(
+        cast_id: 1,
+        caster: checked_bot_unit_id,
+        spell4_id: 55_533,
+        target_unit_id: creature_unit,
+        place: frame_place(),
+      ),
+    )
+  assert sent_bodies(peer:) == [] as "the cast start sends nothing"
+  let sitting = sitting_bot.read(sitting, dead_frame(unit_id: creature_unit))
+  assert sent_bodies(peer:) == [#(0x0185, <<0, 0, 0, 0>>), #(0x0177, <<1>>)]
+    as "the creature's 0x88C: the target cleared, the weapons sheathed"
+  assert hunt_lines(sitting:)
+    |> list.map(string.split(_, ". "))
+    |> list.map(list.first)
+    == [
+      Ok("hunt target: PASS"),
+      Ok("hunt weapons: NOT SEEN"),
+      Ok("hunt auto-attack: PASS"),
+      Ok("hunt stop: PASS"),
+      Ok("hunt kill: PASS"),
+    ]
+    as "the lines say what the bot read, long after the press: the target and the press answered by the cast, no cast after it, the kill read"
+}
+
+pub fn a_run_without_hunt_still_prints_the_twelve_lines_and_no_hunt_line_test() -> Nil {
+  use <- owned_test.run(5000)
+  let plain = seated_for_the_checks()
+  let report = sitting_bot.checks_report(sitting: plain, now_ms: long_after_ms)
+  assert list.length(report) == 12
+    as "a run with no --hunt prints the twelve lines"
+  assert hunt_lines(sitting: plain) == [] as "and no hunt line"
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  let hunting = seated_to_hunt(peer:, events: process.new_subject())
+  assert list.length(sitting_bot.checks_report(
+      sitting: hunting,
+      now_ms: long_after_ms,
+    ))
+    == 17
+    as "a run with --hunt prints the twelve and the five hunt lines after them"
+  assert list.length(hunt_lines(sitting: hunting)) == 5
+    as "five lines are of the hunt"
+}
+
+pub fn the_hunt_gaps_are_listed_test() -> Nil {
+  use <- owned_test.run(5000)
+  use <- unitest.tags(["registry", "coverage", "gaps"])
+  let hunt_entries =
+    sitting_bot.gaps()
+    |> list.filter(fn(entry) { entry.area == "Sitting bot hunt" })
+    |> list.map(fn(entry) { entry.missing })
+  let text = string.join(hunt_entries, "\n")
+  assert hunt_entries != [] as "the hunt states its gaps"
+  let stated = [
+    #("approach", "the bot's walk to the creature"),
+    #("cadence", "the one-second press, a guess"),
+    #("120 s", "the deadline, a guess"),
+    #("Creature2 id", "a creature named by its Creature2 id only"),
+    #("cast it brings", "the target judged only by the cast it brings"),
+    #("combat log", "the combat log option the bot does not send"),
+  ]
+  list.each(stated, fn(row) {
+    let #(word, what) = row
+    assert string.contains(text, word) as { "the entry names " <> what }
+  })
 }

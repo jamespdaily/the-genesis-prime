@@ -110,7 +110,8 @@ import gleam/string
 /// 241 with a login the server refuses: the scripted client's STS login raises a typed refusal for an unknown name at LoginStart and for a wrong password at KeyData. No layer below runs the scripted client's STS flow against the real server, so none shows the refusal raised at the request the server refused.
 /// 242 with the weapons toggle seen by a viewer and a new stay: the first player's 0x0177 and the second player's entry burst ending with the first's 0x0262 holding the stat 15 the toggle stored, then the first player's re-entry after a camp, whose own 0x0262 and the second player's second 0x0262 of the first hold stat 15 at 1. No layer below holds the unit's stored state, the camp, the leave, the new unit's create and the viewer's creates together under a listener.
 /// 243 with the client's auto-attack press (0xE3), a new message and a new cast flow: a Medic that holds a target and is sent the 14 presses of the recording 2026-11-07-001217 with their recorded gaps is answered with the class's attack casts and no 0x7fd. No layer below holds the target the 0x0185 sets, the class's attack the 0xE3 chooses and the cast frames the socket reads together under a listener.
-pub const ceiling = 243
+/// 244 with a hunting bot: a Medic bot that draws its weapons, targets a creature, presses the auto-attack until the creature dies, clears its target and sheathes, with the target, auto-attack, stop and kill lines each judged by what the server writes to the bot's socket. No layer below holds the bot's sends, the server's cast and death frames, and the bot's reading of them together under a listener.
+pub const ceiling = 244
 
 /// A function that starts the server's listener or application.
 pub type Starter {

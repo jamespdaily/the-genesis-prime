@@ -130,6 +130,7 @@ pub fn the_bot_takes_a_static_objects_0x262_as_an_object_and_not_a_creature_test
         Ok(game_client.PlayerCreated(..))
         | Ok(game_client.GhostCreated(..))
         | Ok(game_client.CreatureCreated(..))
+        | Ok(game_client.PickupCreated(..))
         | Error(Nil) -> Error(Nil)
       }
     })

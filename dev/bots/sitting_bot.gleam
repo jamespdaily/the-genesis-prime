@@ -3,7 +3,7 @@
 //// character appear in the same map, move, talk and leave.
 ////
 //// ```
-//// gleam run -m bots/sitting_bot -- --near "<character name>" | --place WORLD,ZONE,X,Y,Z [--minutes N] [--walk follow|circle|stand] [--as "<bot character name>"] [--press "<ability name or Spell4Base id>" --at "<character name>" [--press-every SECONDS]] [--faction ID] [--level N] [--trainer] [--equip] [--drop CREATURE2_ID] [--equip-answers FILE] [--ports STS,AUTH,GAME] [--prepare | --prepared]
+//// gleam run -m bots/sitting_bot -- --near "<character name>" | --place WORLD,ZONE,X,Y,Z [--minutes N] [--walk follow|circle|stand] [--as "<bot character name>"] [--press "<ability name or Spell4Base id>" --at "<character name>" [--press-every SECONDS]] [--faction ID] [--level N] [--trainer] [--equip] [--drop CREATURE2_ID] [--hunt CREATURE2_ID] [--weapons-of "<character name>"] [--equip-answers FILE] [--ports STS,AUTH,GAME] [--prepare | --prepared]
 //// ```
 ////
 //// ```
@@ -82,6 +82,21 @@
 ////   reach. It takes `--near` or `--place`, `--walk`, `--minutes`, `--as`, `--trainer`,
 ////   `--faction`, `--level` and `--ports`, and is refused with `--prepare`, `--prepared`,
 ////   `--press`, `--at` and `--equip`. The tables are read from `GENESIS_TABLE_DIR` (about 7 s).
+//// - `--hunt <Creature2 id>` adds the hunt and its five checks (`bots/sitting_bot/hunt`,
+////   `bots/sitting_bot/hunt_checks`): when the bot is shown a creature of that id it draws its
+////   weapons (0x0177), targets the lowest-numbered living unit of the id (0x0185), presses the
+////   default attack (0x00E3, kind 3 like the others) each second until the creature is dead
+////   (0x088C), then clears the target (0x0185 with id 0) and sheathes the weapons. The lines are
+////   `hunt target`, `hunt weapons`, `hunt auto-attack`, `hunt stop` and `hunt kill`, each PASS,
+////   FAIL or NOT SEEN; the weapons line says NOT SEEN for the hunter's own weapons, which the
+////   server tells to other players only. The sitting goes on after the hunt until its minutes
+////   are up. The bot must be seated within the press's reach. The creature must be a Creature2 row
+////   the client allows as a target, else the run is refused before the bot is touched. It takes
+////   what `--drop` takes, and is refused with `--prepare`, `--prepared`, `--press`, `--at`,
+////   `--equip`, `--drop`, `--trainer` and `--equip-answers`.
+//// - `--weapons-of "<character name>"` makes the bot a witness: it reads the weapons state (the stat
+////   15 of 0x0938) the server tells it of that player, and its one line, `hunt weapons`, says
+////   PASS when the weapons were drawn and then sheathed. It is for the hunter's run beside it.
 //// - `--equip-answers FILE` adds the equip probes to the run (`bots/sitting_bot/probe_picks`,
 ////   `bots/sitting_bot/probe_checks`). FILE is the `report.json` of a saved sweep of the client's
 ////   own answer for each item (`strAnswers`, one character per id from `nFirstId`: 3 the client
@@ -257,6 +272,8 @@ import bots/sitting_bot/effects.{type Book, type Effect}
 import bots/sitting_bot/equip_checks
 import bots/sitting_bot/fight_checks
 import bots/sitting_bot/follow.{type Following}
+import bots/sitting_bot/hunt
+import bots/sitting_bot/hunt_checks
 import bots/sitting_bot/probe_checks
 import bots/sitting_bot/probe_picks
 import bots/sitting_bot/seat_rule.{type Place, Place}
@@ -330,6 +347,8 @@ pub type Options {
     trainer: Bool,
     equip: Bool,
     drop: Option(Int),
+    hunt: Option(Int),
+    weapons_of: Option(String),
     equip_answers: Option(String),
     ports: Ports,
   )
@@ -401,6 +420,11 @@ pub type Usage {
   NotACreature(text: String)
   DropTwice
   DropIsForTheFullRun
+  NotAHunt(text: String)
+  HuntTwice
+  WeaponsOfTwice
+  /// `--hunt` or `--weapons-of`, named with its dashes, is for the full run.
+  HuntIsForTheFullRun(flag: String)
   EquipAnswersTwice
   EquipAnswersIsForTheFullRun
   /// Two flags the run does not take together, each named with its dashes.
@@ -433,6 +457,8 @@ type Raw {
     trainer: Bool,
     equip: Bool,
     drop: Option(Int),
+    hunt: Option(Int),
+    weapons_of: Option(String),
     equip_answers: Option(String),
     ports: Option(Ports),
   )
@@ -463,6 +489,8 @@ pub fn parse_arguments(arguments: List(String)) -> Result(Options, Usage) {
       trainer: False,
       equip: False,
       drop: None,
+      hunt: None,
+      weapons_of: None,
       equip_answers: None,
       ports: None,
     ),
@@ -556,6 +584,23 @@ fn parse(
       parse(arguments: rest, raw: Raw(..raw, drop: Some(creature_id)))
     }
     ["--drop"] -> Error(MissingValue(flag: "--drop"))
+    ["--hunt", text, ..rest] -> {
+      use creature_id <- result.try(read_once(
+        given: raw.hunt,
+        text:,
+        read: seat_rule.read_whole,
+        twice: HuntTwice,
+        not_read: NotAHunt,
+      ))
+      parse(arguments: rest, raw: Raw(..raw, hunt: Some(creature_id)))
+    }
+    ["--hunt"] -> Error(MissingValue(flag: "--hunt"))
+    ["--weapons-of", name, ..rest] if name != "" ->
+      case raw.weapons_of {
+        Some(_) -> Error(WeaponsOfTwice)
+        None -> parse(arguments: rest, raw: Raw(..raw, weapons_of: Some(name)))
+      }
+    ["--weapons-of", ..] -> Error(MissingValue(flag: "--weapons-of"))
     ["--equip-answers", file, ..rest] if file != "" ->
       case raw.equip_answers {
         Some(_) -> Error(EquipAnswersTwice)
@@ -686,6 +731,26 @@ fn finished(raw raw: Raw) -> Result(Options, Usage) {
     answers && raw.trainer,
     Error(FlagsExclude(first: "--equip-answers", second: "--trainer")),
   )
+  use <- bool.guard(
+    option.is_some(raw.hunt) && partial,
+    Error(HuntIsForTheFullRun(flag: "--hunt")),
+  )
+  use <- bool.guard(
+    option.is_some(raw.weapons_of) && partial,
+    Error(HuntIsForTheFullRun(flag: "--weapons-of")),
+  )
+  use <- bool.guard(
+    option.is_some(raw.hunt)
+      && { option.is_some(raw.drop) || raw.trainer || raw.equip || answers },
+    Error(
+      FlagsExclude(first: "--hunt", second: case raw {
+        Raw(drop: Some(_), ..) -> "--drop"
+        Raw(trainer: True, ..) -> "--trainer"
+        Raw(equip: True, ..) -> "--equip"
+        _ -> "--equip-answers"
+      }),
+    ),
+  )
   use press <- result.map(case raw.ability, raw.at {
     None, None -> Ok(None)
     Some(_), None -> Error(PressNeedsAt)
@@ -709,6 +774,8 @@ fn finished(raw raw: Raw) -> Result(Options, Usage) {
     trainer: raw.trainer,
     equip: raw.equip,
     drop: raw.drop,
+    hunt: raw.hunt,
+    weapons_of: raw.weapons_of,
     equip_answers: raw.equip_answers,
     ports: option.unwrap(raw.ports, local_ports()),
   )
@@ -716,7 +783,7 @@ fn finished(raw raw: Raw) -> Result(Options, Usage) {
 
 fn describe_usage(usage: Usage) -> String {
   let how =
-    "usage: gleam run -m bots/sitting_bot -- --near \"<character name>\" | --place WORLD,ZONE,X,Y,Z [--minutes N] [--walk follow|circle|stand] [--as \"<bot character name>\"] [--press \"<ability name or Spell4Base id>\" --at \"<character name>\" [--press-every SECONDS]] [--faction ID] [--level N] [--trainer] [--equip] [--drop CREATURE2_ID] [--equip-answers FILE] [--ports STS,AUTH,GAME] [--prepare | --prepared]"
+    "usage: gleam run -m bots/sitting_bot -- --near \"<character name>\" | --place WORLD,ZONE,X,Y,Z [--minutes N] [--walk follow|circle|stand] [--as \"<bot character name>\"] [--press \"<ability name or Spell4Base id>\" --at \"<character name>\" [--press-every SECONDS]] [--faction ID] [--level N] [--trainer] [--equip] [--drop CREATURE2_ID] [--hunt CREATURE2_ID] [--weapons-of \"<character name>\"] [--equip-answers FILE] [--ports STS,AUTH,GAME] [--prepare | --prepared]"
   case usage {
     MissingNear -> "no character to sit near is named\n" <> how
     NotMinutes(text:) ->
@@ -776,6 +843,17 @@ fn describe_usage(usage: Usage) -> String {
       <> "\"\n"
       <> how
     DropTwice -> "--drop is given once\n" <> how
+    NotAHunt(text:) ->
+      "--hunt takes the Creature2 id of the creature to kill, a whole number, not \""
+      <> text
+      <> "\"\n"
+      <> how
+    HuntTwice -> "--hunt is given once\n" <> how
+    WeaponsOfTwice -> "--weapons-of is given once\n" <> how
+    HuntIsForTheFullRun(flag:) ->
+      flag
+      <> " is for the full run: it takes none of --prepare, --prepared, --press and --at\n"
+      <> how
     DropIsForTheFullRun ->
       "--drop is for the full run: it takes none of --prepare, --prepared, --press and --at\n"
       <> how
@@ -1145,6 +1223,7 @@ pub type CheckDuty {
   EquipCheck(every_ms: Int)
   DropCheck(DropDuty)
   ProbeCheck(ProbeDuty)
+  HuntCheck(HuntDuty)
 }
 
 /// How often the bot looks for the check's next step, in milliseconds.
@@ -1154,6 +1233,7 @@ fn check_every_ms(check check: CheckDuty) -> Int {
     EquipCheck(every_ms:) -> every_ms
     DropCheck(duty) -> duty.every_ms
     ProbeCheck(duty) -> duty.every_ms
+    HuntCheck(duty) -> duty.every_ms
   }
 }
 
@@ -1165,6 +1245,13 @@ pub type ProbeDuty {
     picks: List(Result(probe_picks.Pick, probe_checks.Missing)),
     every_ms: Int,
   )
+}
+
+/// The hunt, asked for with `--hunt` (the Creature2 id of the creature to kill) and the player
+/// whose weapons the bot watches, asked for with `--weapons-of`, and how often the bot looks for
+/// its next step, in milliseconds.
+pub type HuntDuty {
+  HuntDuty(creature_id: Option(Int), weapons_of: Option(String), every_ms: Int)
 }
 
 /// The quest-item drop check, asked for with `--drop`: the Creature2 id of the creature the bot
@@ -1275,6 +1362,26 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Sitting bot drops",
       missing: "the number of kills: the bot stops pressing after `drop_checks.kills_wanted` (10) kills, this tooling's marked guess, since the client gives no count and the drop's chance is the server's own; a quest whose Quest2 `questPlayerFactionEnum` is 2 (both factions) is no evidence, so its item never passes, and no creature that drops a Dominion-only quest item is named",
+    ),
+    gap.Entry(
+      area: "Sitting bot hunt",
+      missing: "the bot's walk to the creature: it does not approach, it targets and presses at the lowest-numbered living unit of the Creature2 id it has been shown (the book holds no positions), so a creature out of the press's reach is pressed at every second until the 120 s deadline and the kill check says FAIL",
+    ),
+    gap.Entry(
+      area: "Sitting bot hunt",
+      missing: "the cadence of the press and the deadline: one press each second and 120 s for the kill are this tooling's marked guesses; the client gives neither",
+    ),
+    gap.Entry(
+      area: "Sitting bot hunt",
+      missing: "the hunt of a creature named by its Creature2 id only: a creature the bot is shown for that id is the one hunted, whatever its faction or level, and a kill is judged by the first creature of the id that dies after a cast of the bot's at it",
+    ),
+    gap.Entry(
+      area: "Sitting bot hunt",
+      missing: "the target judged only by the cast it brings: the bot reads no answer to its 0x0185, so a target the server took is told by the cast start at that unit and a target it refused by the refusal 91, and a bot with no cast ability (a class whose default attack the server has not built, refused 285 until the plan for the Warrior and the Stalker merges) cannot pass it",
+    ),
+    gap.Entry(
+      area: "Sitting bot hunt",
+      missing: "the weapons check of the bot's own unit: the server tells the stat of a unit's drawn weapons to the other players only, so a hunter's weapons are judged by a second bot (`--weapons-of`), and the combat log option, which the bot does not send, is not read",
     ),
     gap.Entry(
       area: "Sitting bot replies",
@@ -1493,6 +1600,9 @@ pub type Event {
   /// A move of a worn piece or a probe item the bot sent (0x0182): what it moves and the places
   /// it leaves and goes to, as location and bag index.
   EquipMoveSent(of: MoveOf, item_guid: Int, from: ItemPlace, to: ItemPlace)
+  /// A message of the hunt the bot sent: a target, a press of the default attack or a weapon
+  /// toggle.
+  HuntSent(send: hunt.Send)
   /// The server ended the connection.
   ServerEnded(reason: String)
   /// A line the bot ends with for one check of the combat sitting: PASS, FAIL or
@@ -1545,6 +1655,7 @@ fn of_unit(event: Event) -> OfUnit {
     | LearnSent(..)
     | LearnAnswered(..)
     | EquipMoveSent(..)
+    | HuntSent(..)
     | ServerEnded(..)
     | Checked(..) -> Other
   }
@@ -1609,6 +1720,7 @@ fn note(tally tally: Tally, event event: Event) -> #(Tally, Bool) {
     | LearnSent(..)
     | LearnAnswered(..)
     | EquipMoveSent(..)
+    | HuntSent(..)
     | ServerEnded(..)
     | Checked(..) -> #(tally, True)
   }
@@ -1708,8 +1820,20 @@ fn describe(event: Event) -> String {
       <> int.to_string(to.location)
       <> "/"
       <> int.to_string(to.bag_index)
+    HuntSent(send:) -> "sent " <> describe_hunt_send(send:)
     ServerEnded(reason:) -> "the server ended the connection: " <> reason
     Checked(line:) -> line
+  }
+}
+
+/// What the hunt's message says: its message id and what it does.
+fn describe_hunt_send(send send: hunt.Send) -> String {
+  case send {
+    hunt.DrawWeapons -> "weapons toggle 0x0177: draw"
+    hunt.SetTarget(unit_id:) -> "target 0x0185: unit " <> int.to_string(unit_id)
+    hunt.ClearTarget -> "target 0x0185: none"
+    hunt.Attack -> "default attack 0x00E3"
+    hunt.SheatheWeapons -> "weapons toggle 0x0177: sheathe"
   }
 }
 
@@ -1759,7 +1883,7 @@ pub fn events_of(frame: Frame) -> List(Event) {
   case frame.message_id {
     0x0262 -> {
       let assert Ok(created) = game_client.created_unit(body: frame.body)
-        as "0x0262 decodes as a player's, a creature's or a static object's"
+        as "0x0262 decodes as a player's, a creature's, a pickup's or a static object's"
       case created {
         game_client.PlayerCreated(unit:) -> [
           UnitShown(unit_id: unit.unit_id, name: unit.name),
@@ -1767,7 +1891,9 @@ pub fn events_of(frame: Frame) -> List(Event) {
         game_client.CreatureCreated(unit:) -> [
           CreatureShown(unit_id: unit.unit_id, creature_id: unit.creature_id),
         ]
-        game_client.GhostCreated(..) | game_client.ObjectCreated(..) -> []
+        game_client.GhostCreated(..)
+        | game_client.PickupCreated(..)
+        | game_client.ObjectCreated(..) -> []
       }
     }
     0x0638 -> {
@@ -1991,6 +2117,19 @@ pub fn sitting_in(
             ),
             ready_ms: 0,
           ))
+        HuntCheck(duty) ->
+          RunningHunt(Hunting(
+            duty:,
+            own_unit_id: player.unit_id,
+            hunt: option.map(duty.creature_id, fn(creature_id) {
+              hunt.new(creature_id:, kills_wanted: hunt.kills_wanted)
+            }),
+            checks: hunt_checks.new(
+              own_unit_id: player.unit_id,
+              creature_id: duty.creature_id,
+              watching: duty.weapons_of,
+            ),
+          ))
         ProbeCheck(duty) ->
           RunningProbe(
             probe_checks.new(plan: probe_picks.probes_in(
@@ -2018,8 +2157,20 @@ type Drops {
   )
 }
 
+/// The hunt at a sitting: its duty, the rule that decides what the bot sends (none for a bot that
+/// only watches) and what the checks have read.
+type Hunting {
+  Hunting(
+    duty: HuntDuty,
+    own_unit_id: Int,
+    hunt: Option(hunt.Hunt),
+    checks: hunt_checks.State,
+  )
+}
+
 /// A check the sitting runs, with what its rule has read.
 type RunningCheck {
+  RunningHunt(Hunting)
   RunningTrainer(trainer_checks.State)
   RunningEquip(equip_checks.State)
   RunningDrop(Drops)
@@ -2075,7 +2226,86 @@ fn step(
     RunningEquip(state) -> equip_stepped(sitting:, state:)
     RunningDrop(drops) -> drop_stepped(sitting:, drops:)
     RunningProbe(state) -> probe_stepped(sitting:, state:)
+    RunningHunt(hunting) -> hunt_stepped(sitting:, hunting:)
   }
+}
+
+/// The hunt sends what its rule says is next at the time since the sitting began, reports
+/// each message and hands it to the checks; an ending the rule reached is handed to them too.
+fn hunt_stepped(
+  sitting sitting: Sitting,
+  hunting hunting: Hunting,
+) -> #(Sitting, RunningCheck) {
+  case hunting.hunt {
+    None -> #(sitting, RunningHunt(hunting))
+    Some(running) -> {
+      let at_ms = since_start_ms(sitting:)
+      let #(running, sends) =
+        hunt.step(hunt: running, creatures: sitting.creatures, at_ms:)
+      let sitting = list.fold(sends, sitting, hunt_sent)
+      let checks =
+        list.fold(sends, hunting.checks, fn(checks, send) {
+          case send {
+            hunt.SetTarget(unit_id:) ->
+              hunt_checks.sent(
+                state: checks,
+                sent: hunt_checks.Targeted(unit_id:),
+                at_ms:,
+              )
+            hunt.Attack ->
+              hunt_checks.sent(state: checks, sent: hunt_checks.Pressed, at_ms:)
+            hunt.DrawWeapons | hunt.ClearTarget | hunt.SheatheWeapons -> checks
+          }
+        })
+      #(
+        sitting,
+        RunningHunt(
+          Hunting(
+            ..hunting,
+            hunt: Some(running),
+            checks: hunt_ended(
+              before: hunting.hunt,
+              after: running,
+              checks:,
+              at_ms:,
+            ),
+          ),
+        ),
+      )
+    }
+  }
+}
+
+/// The checks after the hunt's rule: when its ending is new, they are told it.
+fn hunt_ended(
+  before before: Option(hunt.Hunt),
+  after after: hunt.Hunt,
+  checks checks: hunt_checks.State,
+  at_ms at_ms: Int,
+) -> hunt_checks.State {
+  let was_over = case option.map(before, hunt.ending) {
+    Some(Some(_)) -> True
+    _ -> False
+  }
+  case hunt.ending(hunt: after), was_over {
+    Some(ending), False -> hunt_checks.ended(state: checks, ending:, at_ms:)
+    _, _ -> checks
+  }
+}
+
+/// Sends the hunt's message as the client does and reports it.
+fn hunt_sent(sitting: Sitting, send: hunt.Send) -> Sitting {
+  case send {
+    hunt.DrawWeapons ->
+      game_client.toggle_weapons(game: sitting.game, sheathe: False)
+    hunt.SheatheWeapons ->
+      game_client.toggle_weapons(game: sitting.game, sheathe: True)
+    hunt.SetTarget(unit_id:) ->
+      game_client.set_target(game: sitting.game, unit_id:)
+    hunt.ClearTarget -> game_client.set_target(game: sitting.game, unit_id: 0)
+    hunt.Attack -> game_client.default_attack(game: sitting.game)
+  }
+  note_and_report(sitting:, event: HuntSent(send:))
 }
 
 /// The drop duty presses the killer at the creature's lowest-numbered living unit when the rule wants a
@@ -2312,6 +2542,8 @@ fn check_lines(
     RunningEquip(state) ->
       list.map(equip_checks.outcomes(state:, now_ms:), equip_checks.line)
     RunningProbe(state) -> probe_checks.lines(state:, now_ms:)
+    RunningHunt(Hunting(checks:, ..)) ->
+      hunt_checks.lines(state: checks, now_ms:)
     RunningDrop(Drops(state:, killer:, ..)) -> [
       drop_checks.line(drop_checks.outcome(state:))
       <> case killer {
@@ -2375,14 +2607,38 @@ fn keep_sitting(sitting: Sitting) -> Sitting {
             Ok(#(frames, have)) ->
               keep_sitting(list.fold(frames, Sitting(..sitting, have:), read))
             Error(error) ->
-              note_and_report(
-                sitting:,
-                event: ServerEnded(reason: mug.describe_error(error)),
-              )
+              connection_closed(sitting:, reason: mug.describe_error(error))
           }
       }
     }
   }
+}
+
+/// The sitting after the server closed the connection for this reason: it is reported, and
+/// the hunt's checks, which end unjudged, say it.
+fn connection_closed(
+  sitting sitting: Sitting,
+  reason reason: String,
+) -> Sitting {
+  let sitting = note_and_report(sitting:, event: ServerEnded(reason:))
+  Sitting(
+    ..sitting,
+    running: list.map(sitting.running, fn(check) {
+      case check {
+        RunningHunt(hunting) ->
+          RunningHunt(
+            Hunting(
+              ..hunting,
+              checks: hunt_checks.closed(
+                state: hunting.checks,
+                reason: "the server ended the connection: " <> reason,
+              ),
+            ),
+          )
+        other -> other
+      }
+    }),
+  )
 }
 
 /// Sends the follow walk's next replay, which is due, as the bot's own 0x0637
@@ -2530,6 +2786,148 @@ fn check_told(
       RunningDrop(drop_read(sitting:, drops:, frame:)),
     )
     RunningProbe(state) -> probe_read(sitting:, state:, frame:)
+    RunningHunt(hunting) -> hunt_read(sitting:, hunting:, frame:)
+  }
+}
+
+/// The hunt after a message of the server.
+///
+/// - The checks read the bot's own cast starts and every refusal (0x07FC, 0x07FF), the
+///   deaths (0x088C, or 0x0937 of health 0) of the hunted creature's units, another
+///   player's weapons state (0x0938 of stat 15) and the players shown (0x0262).
+/// - The rule reads the refusals, and the deaths and revivals of the hunted creature's
+///   units and of the bot's own.
+/// - It steps at once when the message changes its choice (the hunted creature shown, a
+///   unit removed, a death), not at the duty's next tick, so the target is cleared and the
+///   weapons are sheathed as the death is read.
+fn hunt_read(
+  sitting sitting: Sitting,
+  hunting hunting: Hunting,
+  frame frame: Frame,
+) -> #(Sitting, RunningCheck) {
+  let at_ms = since_start_ms(sitting:)
+  let own = hunting.own_unit_id
+  let casts = game_client.casts_in(frames: [frame])
+  let deaths =
+    list.append(
+      game_client.deaths_in(frames: [frame]),
+      list.filter_map(game_client.fight_in(frames: [frame]), fn(event) {
+        case event {
+          game_client.HealthIs(unit_id:, health: 0) -> Ok(#(unit_id, True))
+          _ -> Error(Nil)
+        }
+      }),
+    )
+  let hunted_units =
+    list.filter(deaths, fn(death) {
+      Some(creature_book.creature_of(book: sitting.creatures, unit_id: death.0))
+      == option.map(hunting.duty.creature_id, Ok)
+    })
+  let heard =
+    list.flatten([
+      list.filter_map(casts, fn(event) {
+        case event {
+          game_client.CastStarted(caster_unit_id:, primary_target_unit_id:, ..) ->
+            Ok(hunt_checks.CastStart(
+              caster_unit_id:,
+              target_unit_id: primary_target_unit_id,
+            ))
+          game_client.CastRefused(result:, ..) ->
+            Ok(hunt_checks.CastRefused(result:))
+          _ -> Error(Nil)
+        }
+      }),
+      list.filter_map(hunted_units, fn(death) {
+        case death {
+          #(unit_id, True) -> Ok(hunt_checks.Died(unit_id:))
+          #(_, False) -> Error(Nil)
+        }
+      }),
+      list.map(
+        game_client.sheathed_in(frames: [frame], own_unit_id: own),
+        fn(read) { hunt_checks.WeaponsOf(unit_id: read.0, sheathed: read.1) },
+      ),
+      case frame.message_id, game_client.created_unit(body: frame.body) {
+        0x0262, Ok(game_client.PlayerCreated(unit:)) -> [
+          hunt_checks.Shown(unit_id: unit.unit_id, name: unit.name),
+        ]
+        _, _ -> []
+      },
+    ])
+  let checks =
+    list.fold(heard, hunting.checks, fn(checks, heard) {
+      hunt_checks.heard(state: checks, heard:, at_ms:)
+    })
+  let hunting = Hunting(..hunting, checks:)
+  case hunting.hunt {
+    None -> #(sitting, RunningHunt(hunting))
+    Some(running) -> {
+      let told =
+        list.flatten([
+          list.filter_map(casts, fn(event) {
+            case event {
+              game_client.CastRefused(result:, ..) -> Ok(hunt.Refused(result:))
+              _ -> Error(Nil)
+            }
+          }),
+          list.filter_map(deaths, fn(death) {
+            case death, death.0 == own {
+              #(_, True), True -> Ok(hunt.OwnDied)
+              #(_, False), True -> Error(Nil)
+              #(unit_id, True), False ->
+                case list.contains(hunted_units, death) {
+                  True -> Ok(hunt.Died(unit_id:))
+                  False -> Error(Nil)
+                }
+              #(unit_id, False), False ->
+                case list.contains(hunted_units, death) {
+                  True -> Ok(hunt.Revived(unit_id:))
+                  False -> Error(Nil)
+                }
+            }
+          }),
+        ])
+      let after =
+        list.fold(told, running, fn(running, heard) {
+          hunt.took(hunt: running, heard:)
+        })
+      let hunting =
+        Hunting(
+          ..hunting,
+          hunt: Some(after),
+          checks: hunt_ended(
+            before: Some(running),
+            after:,
+            checks: hunting.checks,
+            at_ms:,
+          ),
+        )
+      case hunt_changes_the_choice(hunting:, frame:, deaths:) {
+        True -> hunt_stepped(sitting:, hunting:)
+        False -> #(sitting, RunningHunt(hunting))
+      }
+    }
+  }
+}
+
+/// Whether the message is one the hunt steps at once for: a death, a unit removed, or the
+/// hunted creature shown.
+fn hunt_changes_the_choice(
+  hunting hunting: Hunting,
+  frame frame: Frame,
+  deaths deaths: List(#(Int, Bool)),
+) -> Bool {
+  case frame.message_id {
+    0x0355 -> True
+    0x0262 ->
+      list.any(events_of(frame), fn(event) {
+        case event {
+          CreatureShown(creature_id:, ..) ->
+            Some(creature_id) == hunting.duty.creature_id
+          _ -> False
+        }
+      })
+    _ -> deaths != []
   }
 }
 
@@ -2961,6 +3359,7 @@ fn run() -> Result(String, Failure) {
           || option.is_some(options.level)
           || options.trainer
           || option.is_some(options.drop)
+          || option.is_some(options.hunt)
           || option.is_some(options.equip_answers)
         use #(loaded, probing) <- result.try(case needs_tables {
           False -> Ok(#(None, None))
@@ -3138,9 +3537,15 @@ fn check_changes(
       |> result.map_error(ChangeRefused)
     None -> Ok(Nil)
   })
-  case options.level {
+  use Nil <- result.try(case options.level {
     Some(level) ->
       seat_rule.check_level(tables:, level:) |> result.map_error(ChangeRefused)
+    None -> Ok(Nil)
+  })
+  case options.hunt {
+    Some(creature_id) ->
+      seat_rule.check_creature(tables:, creature_id:)
+      |> result.map_error(ChangeRefused)
     None -> Ok(Nil)
   }
 }
@@ -3181,6 +3586,7 @@ fn sit_run(
             False -> None
           },
           option.map(drop, DropCheck),
+          option.map(hunt_duty(options:), HuntCheck),
           option.map(probe, ProbeCheck),
         ]),
       ),
@@ -3236,6 +3642,20 @@ fn drop_duty(
     Some(_), None -> panic as "a run with --drop loads the tables"
   }
 }
+
+/// The hunt duty `--hunt` and `--weapons-of` ask for: none when the run has neither, one tick
+/// each 250 ms, so a press due at the second is sent within a quarter of it.
+fn hunt_duty(options options: Options) -> Option(HuntDuty) {
+  case options.hunt, options.weapons_of {
+    None, None -> None
+    creature_id, weapons_of ->
+      Some(HuntDuty(creature_id:, weapons_of:, every_ms: hunt_every_ms))
+  }
+}
+
+/// How often the hunt looks for its next send, in milliseconds: this tooling's own pace, which
+/// the one-second press follows within a quarter of a second.
+const hunt_every_ms = 250
 
 /// What a press needs the bot to hold: the tables, the ability and the faction
 /// of the player pressed at.
