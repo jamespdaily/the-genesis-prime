@@ -29,9 +29,9 @@
 ////   as an undecoded gate is (`Prerequisite.prerequisiteTypeId`).
 
 import genesis_prime/data/table/id.{Spell4EffectsId, Spell4Id}
-import genesis_prime/data/table/spell4_effects
 import genesis_prime/data/table/loader/store
-import genesis_prime/shared/spell/spell_plan.{type PlanError, type Spell}
+import genesis_prime/data/table/spell4_effects
+import genesis_prime/shared/spell/spell_plan.{type PlanError}
 import gleam/int
 import gleam/list
 import gleam/result
@@ -39,25 +39,15 @@ import gleam/string
 import support/client_tables
 import support/fixture_tables
 import support/planted_table
+import support/spell_tables
 import tools/owned_test
 import unitest
-
-/// The client's spell `spell4_id` as the plan loads an ability.
-fn ability_of(
-  tables tables: store.Tables,
-  spell4_id spell4_id: Int,
-) -> Result(Spell, PlanError) {
-  spell_plan.ability_alone(
-    tables:,
-    sources: spell_plan.sources_of(tables:),
-    spell4_id:,
-  )
-}
 
 pub fn threshold_spell_with_no_threshold_time_loads_as_a_proxy_press_only_when_a_proxy_is_gated_test() -> Nil {
   use <- owned_test.run(60_000)
   let tables = fixture_tables.shared()
-  let assert Ok(press) = ability_of(tables:, spell4_id: 42_603)
+  let assert Ok(press) =
+    spell_tables.ability_planned_alone(tables:, spell4_id: 42_603)
     as "42603 plans as an ability: its Proxies are gated on the caster"
   assert list.map(press.press_proxies, fn(proxy) {
       #(proxy.effect_id, proxy.spell.spell4_id)
@@ -68,11 +58,13 @@ pub fn threshold_spell_with_no_threshold_time_loads_as_a_proxy_press_only_when_a
       #(Spell4EffectsId(96_993), Spell4Id(42_606)),
     ]
     as "the press holds the three gated Proxies of Spell4Effects 96985, 96992 and 96993 in row order (orderIndex 0, 1 and 2), each with the spell its dataBits00 names (0x1403d3520)"
-  let assert Error(rapid_tap) = ability_of(tables:, spell4_id: 1421)
+  let assert Error(rapid_tap) =
+    spell_tables.ability_planned_alone(tables:, spell4_id: 1421)
     as "1421 holds no Proxy"
   assert rapid_tap == spell_plan.NoThresholdTime(spell4_id: 1421)
     as "a RapidTap spell with thresholdTime 0 and no Proxy is refused as before (0x1403bfd60)"
-  let assert Error(charge_release) = ability_of(tables:, spell4_id: 30_646)
+  let assert Error(charge_release) =
+    spell_tables.ability_planned_alone(tables:, spell4_id: 30_646)
     as "30646 holds only a Proxy with no caster apply"
   assert charge_release == spell_plan.NoThresholdTime(spell4_id: 30_646)
     as "a ChargeRelease spell whose only Proxy has caster apply 0 is refused as before: the press skips that row (0x1403d35c3)"
@@ -88,7 +80,7 @@ pub fn proxy_press_whose_proxy_spell_cannot_be_planned_fails_the_load_test() -> 
     id: 96_992,
     with: [#("dataBits00", planted_table.Integer(missing))],
     body: fn(tables) {
-      assert ability_of(tables:, spell4_id: 42_603)
+      assert spell_tables.ability_planned_alone(tables:, spell4_id: 42_603)
         == Error(spell_plan.NoRow(table: "Spell4", id: missing))
         as "FindSpell 0x1403acd90 fails for a Spell4 id with no row, and the client then casts no Proxy; the load refuses the row so that path cannot be reached at run time"
     },
@@ -105,7 +97,7 @@ pub fn proxy_press_gate_holding_a_condition_type_the_server_does_not_read_is_ref
     id: 16_451,
     with: [#("prerequisiteTypeId0", planted_table.Integer(102))],
     body: fn(tables) {
-      assert ability_of(tables:, spell4_id: 42_603)
+      assert spell_tables.ability_planned_alone(tables:, spell4_id: 42_603)
         == Error(spell_plan.ApplyPrerequisiteNotRead(
           spell4_id: 42_603,
           effect_id: 96_992,
@@ -128,7 +120,8 @@ pub fn proxy_press_gate_that_needs_a_roll_or_the_second_unit_is_refused_at_load_
       id: 16_451,
       with: [#("prerequisiteTypeId0", planted_table.Integer(type_id))],
       body: fn(tables) {
-        let result = ability_of(tables:, spell4_id: 42_603)
+        let result =
+          spell_tables.ability_planned_alone(tables:, spell4_id: 42_603)
         assert result
           == Error(spell_plan.ApplyPrerequisiteNotRead(
             spell4_id: 42_603,
@@ -149,7 +142,10 @@ pub fn proxy_press_gate_that_needs_a_roll_or_the_second_unit_is_refused_at_load_
 /// The Spell4 id the child of Proxy row 96992 of the press spell 42603 plans as, or the load's
 /// error.
 fn child_named(tables tables: store.Tables) -> Result(Int, PlanError) {
-  use press <- result.try(ability_of(tables:, spell4_id: 42_603))
+  use press <- result.try(spell_tables.ability_planned_alone(
+    tables:,
+    spell4_id: 42_603,
+  ))
   let assert Ok(proxy) =
     list.find(press.press_proxies, fn(proxy) {
       proxy.effect_id == Spell4EffectsId(96_992)
@@ -280,7 +276,7 @@ pub fn every_press_spell_of_the_client_plans_but_the_two_the_plan_cannot_read_te
   let #(planned, refused) =
     spell_plan.press_spell_ids(tables:, sources:)
     |> list.map(fn(spell4_id) {
-      ability_of(tables:, spell4_id:)
+      spell_tables.ability_planned_alone(tables:, spell4_id:)
       |> result.map_error(fn(error) { #(spell4_id, error) })
     })
     |> result.partition

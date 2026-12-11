@@ -25,27 +25,16 @@ import genesis_prime/data/table/loader/store
 import genesis_prime/data/table/prerequisite
 import genesis_prime/data/table/spell4
 import genesis_prime/data/table/spell4_effects
-import genesis_prime/shared/spell/spell_plan.{type PlanError, type Spell}
+import genesis_prime/shared/spell/spell_plan.{type Spell}
 import gleam/int
 import gleam/list
 import gleam/result
 import gleam/string
 import support/client_tables
 import support/fixture_tables
+import support/spell_tables
 import tools/owned_test
 import unitest
-
-/// The client's spell `spell4_id` as the plan loads an ability.
-fn ability_of(
-  tables tables: store.Tables,
-  spell4_id spell4_id: Int,
-) -> Result(Spell, PlanError) {
-  spell_plan.ability_alone(
-    tables:,
-    sources: spell_plan.sources_of(tables:),
-    spell4_id:,
-  )
-}
 
 /// The Proxy children of a planned spell: the Proxy row and the Spell4 id it plans, by row.
 fn proxy_children(spell spell: Spell) -> List(#(Int, Int)) {
@@ -62,7 +51,10 @@ fn proxy_children(spell spell: Spell) -> List(#(Int, Int)) {
 pub fn the_stalkers_attack_plans_with_its_three_proxies_test() -> Nil {
   use <- owned_test.run(60_000)
   let assert Ok(attack) =
-    ability_of(tables: fixture_tables.shared(), spell4_id: 55_198)
+    spell_tables.ability_planned_alone(
+      tables: fixture_tables.shared(),
+      spell4_id: 55_198,
+    )
     as "Spell4 55198 plans: its Proxy 131697 names the Spell4Base 23148, whose tier 1 row is 38765"
   assert proxy_children(spell: attack)
     == [#(131_697, 38_765), #(131_698, 39_157), #(131_699, 2656)]
@@ -72,7 +64,10 @@ pub fn the_stalkers_attack_plans_with_its_three_proxies_test() -> Nil {
 pub fn the_warriors_attack_plans_with_its_three_proxies_test() -> Nil {
   use <- owned_test.run(60_000)
   let assert Ok(attack) =
-    ability_of(tables: fixture_tables.shared(), spell4_id: 55_543)
+    spell_tables.ability_planned_alone(
+      tables: fixture_tables.shared(),
+      spell4_id: 55_543,
+    )
     as "Spell4 55543 plans: the vital 9 row 85996 belongs to Spell4 39339, a Spellslinger spell its plan no longer reaches"
   assert proxy_children(spell: attack)
     == [#(132_546, 398), #(132_547, 32_078), #(132_548, 61_053)]
@@ -243,16 +238,17 @@ pub fn every_branch_resolves_to_the_tier_1_row_of_its_base_and_never_to_the_same
     })
   assert list.length(defaults) == 5
     as "the 5 default Proxies are read as Spell4 ids as before"
-  list.each(list.append(resolved, list.map(defaults, fn(row) { row.data_bits00 })), fn(
-    spell4_id,
-  ) {
-    let planned = ability_of(tables:, spell4_id:)
-    assert result.is_ok(planned)
-      as {
-        "Spell4 "
-        <> int.to_string(spell4_id)
-        <> " plans with no error: "
-        <> string.inspect(result.map(planned, fn(_) { Nil }))
-      }
-  })
+  list.each(
+    list.append(resolved, list.map(defaults, fn(row) { row.data_bits00 })),
+    fn(spell4_id) {
+      let planned = spell_tables.ability_planned_alone(tables:, spell4_id:)
+      assert result.is_ok(planned)
+        as {
+          "Spell4 "
+          <> int.to_string(spell4_id)
+          <> " plans with no error: "
+          <> string.inspect(result.map(planned, fn(_) { Nil }))
+        }
+    },
+  )
 }

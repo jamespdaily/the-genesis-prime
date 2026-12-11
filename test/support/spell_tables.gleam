@@ -1162,6 +1162,18 @@ pub fn planned_alone(
   )
 }
 
+/// The plan of one spell alone on these tables as a pressed ability, or why it fails.
+pub fn ability_planned_alone(
+  tables tables: table_store.Tables,
+  spell4_id spell4_id: Int,
+) -> Result(spell_plan.Spell, spell_plan.PlanError) {
+  spell_plan.ability_alone(
+    tables:,
+    sources: spell_plan.sources_of(tables:),
+    spell4_id:,
+  )
+}
+
 /// The client's Spell4Effects row in these tables.
 pub fn effect_row_in(
   tables tables: table_store.Tables,
