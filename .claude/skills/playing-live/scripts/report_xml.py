@@ -114,14 +114,19 @@ def whole(value, kind=int):
     return isinstance(value, kind) and not isinstance(value, bool)
 
 
+def check_finished(report):
+    """Raises ValueError unless the save says it is finished (bReported = true)."""
+    if not isinstance(report, dict) or report.get("bReported") is not True:
+        raise ValueError("the save is unfinished (no bReported = true); the addon saves it when it reloads the interface")
+
+
 def check_saved(report, started_unix=None, installed_at=None):
     """The rule every saved report passes, whichever add-on wrote it: raises ValueError, saying why, unless
     bReported is true (the add-on sets it just before its reload), nReportedAt is a number, not before started_unix
     when that is given (the client's start, Unix seconds: the client restores an earlier report and saves it
     again, so only the report's own time tells a session's from an earlier one's), and nInstalledAt is
     installed_at when that is given (the install on the PC now, not an earlier one)."""
-    if not isinstance(report, dict) or report.get("bReported") is not True:
-        raise ValueError("the save is unfinished (no bReported = true); the addon saves it when it reloads the interface")
+    check_finished(report)
     reported_at = report.get("nReportedAt")
     if not whole(reported_at, (int, float)):
         raise ValueError("the save has no nReportedAt")
@@ -145,6 +150,7 @@ def convert_equip(text):
     report = convert(text)
     if not isinstance(report, dict) or report.get("bSweep") is not True:
         raise ValueError("not a sweep save (no bSweep = true); install with --equip")
+    check_finished(report)
     if set(report) != EQUIP_KEYS:
         raise ValueError(f"the sweep save has the keys {sorted(report)}, not {sorted(EQUIP_KEYS)}")
     for key in ("nReportedAt", "nInstalledAt", "nFirstId", "nLastId"):

@@ -170,6 +170,14 @@ class SweepCollectTest(unittest.TestCase):
         self.assertEqual((status, out), (1, ""))
         self.assertIn("unfinished", err)
 
+    def test_collect_says_the_sweep_save_is_unfinished_for_the_save_the_addon_writes_before_its_sweep(self):
+        # GenesisEquip.lua writes {bSweep = true, bReported = false, nInstalledAt} before the sweep runs; the
+        # person reads that the save is unfinished, not which keys it lacks.
+        before_sweep = document({"bSweep": True, "bReported": False, "nInstalledAt": INSTALLED})
+        status, out, err = run_equip(before_sweep)
+        self.assertEqual((status, out), (1, ""))
+        self.assertIn("the save is unfinished", err)
+
     def test_collect_refuses_a_save_asked_for_with_the_wrong_values_for_its_kind(self):
         # Each kind names the values it needs; one missing, extra or unknown is refused (status 2) and no
         # value falls back to 0, so a kind that skipped the client's start never accepts an old save.
