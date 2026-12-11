@@ -181,6 +181,14 @@ pub fn buy_back(
   acted(game:, have:, message_id: vendor_buyback.message_id, body:)
 }
 
+/// The body of the move of the item at one place to another: a move, an equip, an unequip, a
+/// merge or a swap, as the destination decides.
+pub fn move_body(from from: ItemPlace, to to: ItemPlace) -> BitArray {
+  let assert Ok(body) = item_move.encode(ItemMove(from:, to:))
+    as "0x182 encodes"
+  body
+}
+
 /// Moves the item at one place to another: a move, an equip, an unequip, a merge or a
 /// swap, as the destination decides.
 pub fn move(
@@ -189,9 +197,12 @@ pub fn move(
   from from: ItemPlace,
   to to: ItemPlace,
 ) -> #(Answer, BitArray) {
-  let assert Ok(body) = item_move.encode(ItemMove(from:, to:))
-    as "0x182 encodes"
-  acted(game:, have:, message_id: item_move.message_id, body:)
+  acted(
+    game:,
+    have:,
+    message_id: item_move.message_id,
+    body: move_body(from:, to:),
+  )
 }
 
 /// Splits `count` off the stack of the item guid into the place.

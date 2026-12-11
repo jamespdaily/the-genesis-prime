@@ -143,7 +143,7 @@ const grim = 36_754
 
 /// How long check 14 waits for a tag after the first strike on Grim, in milliseconds from
 /// the go the bot read: the sitting list gives no time between them (a marked guess).
-const check_14_window_ms = 5000
+const check_14_window_ms = cast_checks.reply_window_ms
 
 /// A rule that has read nothing, for the bot with this unit id and faction, that
 /// stands or walks.
