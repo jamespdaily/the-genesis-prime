@@ -108,6 +108,7 @@ fn effect_row_of(error: PlanError) -> Refusal {
       NamesAStruckRow(effect_id:, kind: "an absorb")
     spell_plan.ProxyAimNotRead(effect_id:, ..)
     | spell_plan.ProxyBaseHasNoTier1(effect_id:, ..)
+    | spell_plan.ProxyBaseHasSeveralTier1(effect_id:, ..)
     | spell_plan.FriendlyAreaNotRead(effect_id:, ..)
     | spell_plan.PeriodicProxyAtAlliesNotRead(effect_id:, ..)
     | spell_plan.GainAimNotRead(effect_id:, ..)

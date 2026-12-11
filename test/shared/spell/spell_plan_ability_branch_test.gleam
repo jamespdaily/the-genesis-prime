@@ -20,10 +20,11 @@
 //// - The Spell4 table: a base's tier 1 row is its row with tierIndex 1 (`GetSpellIdForTier`
 ////   `0x1407a1440`).
 
-import genesis_prime/data/table/id
+import genesis_prime/data/table/id.{Spell4BaseId}
 import genesis_prime/data/table/loader/store
 import genesis_prime/data/table/prerequisite
 import genesis_prime/data/table/spell4
+import genesis_prime/data/table/spell4_base
 import genesis_prime/data/table/spell4_effects
 import genesis_prime/shared/spell/spell_plan.{type Spell}
 import gleam/int
@@ -177,8 +178,19 @@ pub fn every_type_221_proxy_is_a_default_or_an_ability_branch_test() -> Nil {
     as "dataBits08 is 1 on exactly 11 Proxy rows: the 10 branches and Spell4Effects 228322, which no type 221 gate holds"
 }
 
+/// Whether the number is the id of a Spell4 row whose own base is another number.
+fn names_another_spell(
+  tables tables: store.Tables,
+  number number: Int,
+) -> Bool {
+  case spell4.get(tables:, id: id.Spell4Id(number)) {
+    Ok(row) -> row.spell4_base_id_base_spell != number
+    Error(Nil) -> False
+  }
+}
+
 pub fn every_branch_resolves_to_the_tier_1_row_of_its_base_and_never_to_the_same_numbered_spell4_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(300_000)
   use <- unitest.tag("client_rows")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
@@ -210,10 +222,9 @@ pub fn every_branch_resolves_to_the_tier_1_row_of_its_base_and_never_to_the_same
         }
       // Spell4 ids and Spell4Base ids share one number range: the same number as a Spell4
       // id is a spell of another base, which the old reading planned.
-      case spell4.get(tables:, id: id.Spell4Id(row.data_bits00)) {
-        Ok(same_number) -> {
-          assert same_number.spell4_base_id_base_spell != row.data_bits00
-            && named != row.data_bits00
+      case names_another_spell(tables:, number: row.data_bits00) {
+        True -> {
+          assert named != row.data_bits00
             as {
               "Proxy "
               <> int.to_string(row.id)
@@ -223,10 +234,19 @@ pub fn every_branch_resolves_to_the_tier_1_row_of_its_base_and_never_to_the_same
             }
           Nil
         }
-        Error(Nil) -> Nil
+        False -> Nil
       }
       named
     })
+  assert flagged
+    |> list.filter(fn(row) {
+      names_another_spell(tables:, number: row.data_bits00)
+    })
+    |> list.map(fn(row) { row.data_bits00 })
+    |> list.unique
+    |> list.sort(int.compare)
+    == [18_309, 19_102, 21_613, 23_500, 25_623, 26_468, 27_638, 38_201, 39_339]
+    as "10 of the 11 rows name a number that is also the id of a Spell4 row of another base, 9 different numbers (27638 twice); the 11th, 23148, is no Spell4 id"
   assert list.length(list.unique(resolved)) == 10
     as "the 11 rows name 10 different spells: Spell4Effects 132830 and 228322 name the same base 27638"
   let defaults =
@@ -251,4 +271,27 @@ pub fn every_branch_resolves_to_the_tier_1_row_of_its_base_and_never_to_the_same
         }
     },
   )
+}
+
+pub fn the_proxy_rows_read_as_a_spell4_id_that_name_a_base_too_are_counted_test() -> Nil {
+  use <- owned_test.run(300_000)
+  use <- unitest.tag("client_rows")
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.shared()
+  let rows =
+    list.filter(proxies_of(tables:), fn(row) {
+      row.data_bits08 == 0
+      && row.data_bits00 != 0
+      && names_another_spell(tables:, number: row.data_bits00)
+      && result.is_ok(spell4_base.get(
+        tables:,
+        id: Spell4BaseId(row.data_bits00),
+      ))
+    })
+  assert list.length(rows) == 6767
+    as "6,767 Proxy rows with dataBits08 0 name a number that is the id of a Spell4 row of another base and also a Spell4Base id (the rows the plan reads as the Spell4 id)"
+  assert list.any(spell_plan.gaps(), fn(entry) {
+    string.contains(entry.missing, "6,767")
+  })
+    as "the Proxy child gap says the count the table holds: 6,767"
 }

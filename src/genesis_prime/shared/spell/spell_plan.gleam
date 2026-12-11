@@ -2256,6 +2256,14 @@ pub type PlanError {
   /// A Proxy effect names an ability by its Spell4Base (`proxy_names_a_base`), and the
   /// Spell4 table holds no row of that base with tierIndex 1.
   ProxyBaseHasNoTier1(spell4_id: Int, effect_id: Int, base: Int)
+  /// A Proxy effect names an ability by its Spell4Base, and the Spell4 table holds several
+  /// rows of that base with tierIndex 1 (`rows`, in id order): no one of them is chosen.
+  ProxyBaseHasSeveralTier1(
+    spell4_id: Int,
+    effect_id: Int,
+    base: Int,
+    rows: List(Int),
+  )
   /// A spell's innate cost is of a type whose check the client's code was not
   /// read for (`0x1403b3320`).
   UnreadCost(spell4_id: Int, cost_type: Int)
@@ -2529,6 +2537,12 @@ pub fn describe(error error: PlanError) -> String {
       <> " that names the ability of Spell4Base "
       <> int.to_string(base)
       <> ", which has no Spell4 row of tierIndex 1"
+    ProxyBaseHasSeveralTier1(spell4_id:, effect_id:, base:, rows:) ->
+      effect_said(spell4_id:, kind: "Proxy", effect_id:)
+      <> " that names the ability of Spell4Base "
+      <> int.to_string(base)
+      <> ", which has several Spell4 rows of tierIndex 1: "
+      <> string_of(rows)
     ProxyAimNotRead(spell4_id:, effect_id:, target_flags:) ->
       effect_said(spell4_id:, kind: "Proxy", effect_id:)
       <> " aimed by flags "
@@ -3348,6 +3362,7 @@ pub fn refusal_of(error error: PlanError) -> PlanRefusal {
     | AreaNotBuilt(..) -> PlanRefusal(outcome: LeavesOut, basis: Unbuilt)
     NoRow(..)
     | ProxyBaseHasNoTier1(..)
+    | ProxyBaseHasSeveralTier1(..)
     | StruckMoveNotRead(error: forced_move.NotAFloat(..), ..)
     | ChannelWithoutPulse(..)
     | NoThresholdTime(..)

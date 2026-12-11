@@ -197,8 +197,20 @@ pub fn a_proxy_with_no_base_flag_still_names_a_spell4_id_test() -> Nil {
   assert spell_plan.proxy_names_a_base(effect: row(131_698))
     && !spell_plan.proxy_names_a_base(effect: row(131_699))
     as "Proxy 131698 (dataBits08 1) names the Spell4Base 23500 and Proxy 131699, the default, has dataBits08 0"
-  assert spell_plan.proxy_named(tables:, effect: row(131_699)) == 2656
-    as "a Proxy with dataBits08 0 keeps today's reading: dataBits00 is the Spell4 id 2656"
+  // Kept edit: Spell4Effects 96992 made to name 39339 in dataBits00 with dataBits08 0.
+  // 39339 is a Spell4 id (a deprecated Spellslinger spell of base 23673) and a Spell4Base id
+  // (whose tier 1 row is Spell4 61053), so only the flag tells the readings apart.
+  fixture_tables.changed(
+    table: "Spell4Effects",
+    id: 96_992,
+    with: [#("dataBits00", planted_table.Integer(39_339))],
+    body: fn(tables) {
+      let assert Ok(row) =
+        spell4_effects.get(tables:, id: Spell4EffectsId(96_992))
+      assert spell_plan.proxy_named(tables:, effect: row) == 39_339
+        as "a Proxy with dataBits08 0 reads dataBits00 39339 as the Spell4 id, not as the base whose tier 1 row is 61053"
+    },
+  )
   // Kept edit: Spell4Effects 96992 made to name no Spell4 id in dataBits00 and Spell4 1421,
   // a row of the table, in dataBits01.
   fixture_tables.changed(
@@ -261,6 +273,48 @@ pub fn a_base_with_no_tier_1_row_fails_the_load_naming_the_base_test() -> Nil {
       let text = spell_plan.describe(error:)
       assert string.contains(text, "96992") && string.contains(text, "39339")
         as "the text names the Proxy row and the base"
+    },
+  )
+}
+
+pub fn a_base_with_two_tier_1_rows_fails_the_load_naming_both_rows_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let base = 400_000
+  // Kept edit: Spell4Effects 96992 made to name, as a Spell4Base, a number no Spell4 row
+  // holds as a base (outside the ability book, whose tiers the table load already refuses to
+  // repeat: `spell_tier`), and Spell4 2656 and 1421 made two tier 1 rows of it.
+  fixture_tables.changes(
+    edits: [
+      #("Spell4Effects", 96_992, [
+        #("dataBits00", planted_table.Integer(base)),
+        #("dataBits08", planted_table.Integer(1)),
+      ]),
+      #("Spell4", 2656, [
+        #("spell4BaseIdBaseSpell", planted_table.Integer(base)),
+        #("tierIndex", planted_table.Integer(1)),
+      ]),
+      #("Spell4", 1421, [
+        #("spell4BaseIdBaseSpell", planted_table.Integer(base)),
+        #("tierIndex", planted_table.Integer(1)),
+      ]),
+    ],
+    body: fn(tables) {
+      let assert Error(error) = child_named(tables:)
+        as "a base with two tier 1 rows does not plan: no row is chosen silently"
+      assert error
+        == spell_plan.ProxyBaseHasSeveralTier1(
+          spell4_id: 42_603,
+          effect_id: 96_992,
+          base:,
+          rows: [1421, 2656],
+        )
+        as "the error names the Proxy row, the base and both tier 1 rows, in id order"
+      let text = spell_plan.describe(error:)
+      assert string.contains(text, "96992")
+        && string.contains(text, "400000")
+        && string.contains(text, "1421")
+        && string.contains(text, "2656")
+        as "the text names the Proxy row, the base and both rows"
     },
   )
 }

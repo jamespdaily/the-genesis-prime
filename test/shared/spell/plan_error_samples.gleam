@@ -54,6 +54,11 @@ pub fn samples() -> List(Sample) {
     Sample(spell_plan.ProxyAimNotRead(1, 2, 0), True, aim_open),
     Sample(spell_plan.ProxyCycle([1]), True, Structure),
     Sample(spell_plan.ProxyBaseHasNoTier1(1, 2, 3), False, Structure),
+    Sample(
+      spell_plan.ProxyBaseHasSeveralTier1(1, 2, 3, [4, 5]),
+      False,
+      Structure,
+    ),
     Sample(spell_plan.UnreadCost(1, 2), True, Unbuilt),
     Sample(spell_plan.UnreadRequirement(1, 2), True, Unbuilt),
     Sample(spell_plan.GainAimNotRead(1, 2, 6), True, Unbuilt),
