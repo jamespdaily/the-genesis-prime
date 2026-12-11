@@ -5,8 +5,10 @@
 -- (0x140417f60) and CanEquip() (0x140417fc0) are the questions the client's own UI asks (a red
 -- "can't equip" is IsEquippable() and not CanEquip(): UI/CommDisplay/CommDisplay.lua line 512).
 --
--- GenesisEquipOptions.lua, written by report.sh install --equip, holds GenesisEquipInstalledAt and
--- GenesisEquipSweepLastId, the last id of the sweep.
+-- GenesisEquipOptions.lua, written by report.sh install --equip, holds GenesisEquipInstalledAt,
+-- GenesisEquipSweepLastId, the last id of the sweep, and GenesisEquipItem2Build, the build of the
+-- client's archive index (Patch\ClientData.index) the Item2 table comes from, which the sweep saves
+-- as nItem2Build so a verdict compares only answers of the build whose tables the server loads.
 --
 -- Once the character is loaded and its model is in (as GenesisReport waits, plus knReadySeconds), one
 -- poll asks both questions of every id from 1 to GenesisEquipSweepLastId in one loop (a probe on the
@@ -44,6 +46,7 @@ local function NumberOrNil(value)
 end
 
 local nInstalledAt = NumberOrNil(GenesisEquipInstalledAt)
+local nItem2Build = NumberOrNil(GenesisEquipItem2Build)
 
 function GenesisEquip:OnLoad()
 	self.timerPoll = ApolloTimer.Create(knPollSeconds, true, "OnPoll", self)
@@ -97,6 +100,7 @@ function GenesisEquip:OnSweep(tProfile)
 		bReported = true,
 		nReportedAt = os.time(),
 		nInstalledAt = nInstalledAt,
+		nItem2Build = nItem2Build,
 		nFirstId = 1,
 		nLastId = GenesisEquipSweepLastId,
 		strAnswers = table.concat(arAnswers),

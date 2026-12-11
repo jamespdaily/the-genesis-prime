@@ -110,6 +110,27 @@ class CharacterOptionTest(unittest.TestCase):
                 self.assertIn("experience = null, health = null", words((BOT_SQL / f"{source}.sql").read_text(encoding="utf-8")))
         self.assertIn("experience = null, health = null", words(statement))
 
+    def test_the_equip_plan_defines_the_character_the_tool_prints_for_and_empties_what_it_has_earned(self):
+        spec = "faction=exile,class=esper,level=50,place=Sitting Botter"
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            status = session_character.main(["session_character.py", "plan-equip", spec])
+        statement = out.getvalue()
+        self.assertEqual((status, err.getvalue()), (0, ""))
+        # tools/equip_string's character: race 1, gender 0, path 0, and none of what a character earns.
+        for wanted in ("race_id = 1", "gender = 0", "path = 0", "class_id = 3", "faction_id = 167", "level = 50"):
+            self.assertIn(wanted, statement)
+        migrations = "".join(path.read_text(encoding="utf-8") for path in (REPOSITORY / "priv" / "migrations").glob("*.sql"))
+        for table in session_character.EQUIP_CLEARED_TABLES:
+            with self.subTest(table=table):
+                self.assertIn(f"create table {table} (", migrations)
+                self.assertIn(f"delete from {table}\n", statement)
+        # The arguments of tools/equip_string.
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            status = session_character.main(["session_character.py", "profile", spec])
+        self.assertEqual((status, out.getvalue()), (0, "167 3 50\n"))
+
 
 if __name__ == "__main__":
     unittest.main()

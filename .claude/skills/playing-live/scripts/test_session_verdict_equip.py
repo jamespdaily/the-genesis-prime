@@ -134,7 +134,7 @@ class EquipVerdictTest(unittest.TestCase):
         status, lines = verdict(PAIRS)
         self.assertEqual(status, 1)
         # Each line is a check of the verdict and each id is a number: the output names no item.
-        known = [r"(ok  |FAIL) (the [A-Za-z0-9' ]+|id \d+( differs)?): .*"]
+        known = [r"(ok  |FAIL) (the [A-Za-z0-9' -]+|id \d+( differs)?): .*"]
         for line in lines:
             with self.subTest(line=line):
                 self.assertTrue(any(re.fullmatch(pattern, line) for pattern in known), line)

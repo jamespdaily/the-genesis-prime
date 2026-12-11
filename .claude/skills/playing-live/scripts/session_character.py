@@ -23,6 +23,18 @@ rows (items, actions, quests) are the ones of the character it was. A live sweep
     python3 -I session_character.py check <spec>   exits 2, saying why, unless <spec> names a character
     python3 -I session_character.py plan <spec>    prints the SQL, which session.sh runs with the psql
                                                    variable account set to the play account's login name
+    python3 -I session_character.py plan-equip <spec>
+                                                   the same SQL, then the character is defined in full for
+                                                   an equip sitting (below)
+    python3 -I session_character.py profile <spec> prints "<faction id> <class id> <level>", the arguments
+                                                   of tools/equip_string
+
+An equip sitting (session.sh --equip) compares the client's equip answers with the server's, which
+tools/equip_string computes for a character it defines in full: race 1, the profile's faction, class and
+level, gender 0, path 0, no items, tradeskills, achievements or quests, and no residence (the House item).
+plan-equip makes the played character that one: the update also sets gender and path to 0, and the rows
+of the character's item, tradeskill, achievement, quest and residence tables are deleted. The tool's
+character and this one are tested to be the same.
 
 The place name is matched as the character table's unique index matches names (any case, under the ICU
 root collation: migration 0005, dev/bots/sitting_bot/sql/account_character.sql), and the clearing of the
@@ -88,11 +100,17 @@ def sql_text(text):
     return "'" + text.replace("'", "''") + "'"
 
 
-def update_statement(character):
+# The tables that hold what a character has earned or been given, which an equip sitting empties: the
+# rows of tools/equip_string's character are none of these.
+EQUIP_CLEARED_TABLES = ("character_item", "character_tradeskill", "character_achievement", "character_quest", "residence")
+
+
+def update_statement(character, equip=False):
     """The SQL that makes the account's first listed character this one: the account is the psql variable
-    account (the play account's login name)."""
+    account (the play account's login name). For an equip sitting it also sets gender and path to 0."""
+    defined = "gender = 0, path = 0,\n    " if equip else ""
     statement = f"""update character
-set race_id = {HUMAN}, class_id = {character.class_id}, faction_id = {character.faction_id},
+set {defined}race_id = {HUMAN}, class_id = {character.class_id}, faction_id = {character.faction_id},
     level = {character.level}, experience = null, health = null,
     world_id = place.world_id, world_zone_id = place.world_zone_id,
     position_x = place.position_x, position_y = place.position_y, position_z = place.position_z,
@@ -113,9 +131,23 @@ returning character.character_id;
     return statement
 
 
+def clearing_statement():
+    """The SQL that empties the tables of EQUIP_CLEARED_TABLES for the account's first listed character."""
+    return "".join(
+        f"""delete from {table}
+where character_id = (
+  select character_id from character
+  where account_id = (select account_id from account where login_name = :'account')
+  order by character_id limit 1
+);
+"""
+        for table in EQUIP_CLEARED_TABLES
+    )
+
+
 def main(argv):
     command = argv[1] if len(argv) > 1 else None
-    if (command, len(argv)) not in (("check", 3), ("plan", 3)):
+    if (command, len(argv)) not in (("check", 3), ("plan", 3), ("plan-equip", 3), ("profile", 3)):
         print(__doc__.split("\n\n")[0], file=sys.stderr)
         return 2
     try:
@@ -125,6 +157,10 @@ def main(argv):
         return 2
     if command == "plan":
         print(update_statement(character), end="")
+    elif command == "plan-equip":
+        print(update_statement(character, equip=True) + clearing_statement(), end="")
+    elif command == "profile":
+        print(character.faction_id, character.class_id, character.level)
     return 0
 
 

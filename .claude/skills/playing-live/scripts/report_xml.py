@@ -26,7 +26,8 @@ adds its own checks:
 
     timeline   bTimeline is true, the timeline holds entries, and their nTime never go back and none is
                before nInstalledAt or after nReportedAt (the addon's os.time() at its save)
-    equip      bSweep is true, the keys are exactly bSweep, bReported, nReportedAt, nInstalledAt, nFirstId,
+    equip      bSweep is true, the keys are exactly bSweep, bReported, nReportedAt, nInstalledAt,
+               nItem2Build (the build of the client's archive index the Item2 table comes from), nFirstId,
                nLastId, strAnswers and tProfile, strAnswers has one character per id from nFirstId to
                nLastId (0 to 3 for 2 * IsEquippable + CanEquip, x for an id the client has no item data
                for), and tProfile holds the name, race, class, faction, level and gender the client gave
@@ -104,7 +105,8 @@ def convert(text):
     return read_table(root)
 
 
-EQUIP_KEYS = {"bSweep", "bReported", "nReportedAt", "nInstalledAt", "nFirstId", "nLastId", "strAnswers", "tProfile"}
+EQUIP_KEYS = {"bSweep", "bReported", "nReportedAt", "nInstalledAt", "nItem2Build", "nFirstId", "nLastId",
+              "strAnswers", "tProfile"}
 EQUIP_PROFILE = {"strName": str, "nRaceId": int, "nClassId": int, "nFactionId": int, "nLevel": int, "nGender": int}
 EQUIP_ANSWER_CHARACTERS = "0123x"
 
@@ -153,7 +155,7 @@ def convert_equip(text):
     check_finished(report)
     if set(report) != EQUIP_KEYS:
         raise ValueError(f"the sweep save has the keys {sorted(report)}, not {sorted(EQUIP_KEYS)}")
-    for key in ("nReportedAt", "nInstalledAt", "nFirstId", "nLastId"):
+    for key in ("nReportedAt", "nInstalledAt", "nItem2Build", "nFirstId", "nLastId"):
         if not whole(report[key]):
             raise ValueError(f"{key} is not a whole number: {report[key]!r}")
     answers = report["strAnswers"]
