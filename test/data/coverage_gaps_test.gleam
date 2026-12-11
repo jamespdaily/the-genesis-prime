@@ -431,7 +431,7 @@ pub fn the_registry_states_each_clear_and_refusal_of_the_players_target_the_serv
     as "no entry names an issue"
 }
 
-pub fn the_registry_states_what_the_auto_attack_press_does_not_mirror_test() -> Nil {
+pub fn the_default_attack_gap_names_what_is_left_test() -> Nil {
   use <- owned_test.run(5000)
   use <- unitest.tags(["coverage", "gaps"])
   let held =
@@ -448,10 +448,12 @@ pub fn the_registry_states_what_the_auto_attack_press_does_not_mirror_test() -> 
     as "an entry says the unarmed attack while disarmed or subdued is not mirrored, and that Silence never changes the choice"
   assert says(["tradeskill node", "UseItem", "0xE3"])
     as "an entry says a tradeskill node target is not mirrored: the client uses the item and sends no 0xE3"
-  assert says([
-    "the Warrior's and the Stalker's armed attacks", "vital modifier", "Proxy",
-  ])
-    as "an entry says the Warrior's and the Stalker's armed attacks are not built, and why"
+  assert !says(["the Warrior's and the Stalker's armed attacks"])
+    as "no entry says the Warrior's and the Stalker's armed attacks are not built: they plan"
+  assert says(["type 221", "active ability", "no child"])
+    as "an entry says the cast does not read prerequisite type 221 of the active ability bar, so a press starts the parent and no child"
+  assert says(["dataBits06", "dataBits08", "6,777", "Spell4Base"])
+    as "an entry says a Proxy's dataBits06 gate is not read, and a row with dataBits08 0 is read as a Spell4 id though 6,777 rows name a number that is also a Spell4Base id"
   assert list.all(held, fn(entry) { !string.contains(entry.missing, "#") })
     as "no entry names an issue"
 }

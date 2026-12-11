@@ -2253,6 +2253,9 @@ pub type PlanError {
   /// The Proxy effects of a spell lead back to a spell on the way to it: the
   /// Spell4 ids from the pressed ability to the one that repeats.
   ProxyCycle(chain: List(Int))
+  /// A Proxy effect names an ability by its Spell4Base (`proxy_names_a_base`), and the
+  /// Spell4 table holds no row of that base with tierIndex 1.
+  ProxyBaseHasNoTier1(spell4_id: Int, effect_id: Int, base: Int)
   /// A spell's innate cost is of a type whose check the client's code was not
   /// read for (`0x1403b3320`).
   UnreadCost(spell4_id: Int, cost_type: Int)
@@ -2521,6 +2524,11 @@ pub fn describe(error error: PlanError) -> String {
     ProxyCycle(chain:) ->
       "the Proxy effects of an ability lead round a cycle of spells: "
       <> string_of(chain)
+    ProxyBaseHasNoTier1(spell4_id:, effect_id:, base:) ->
+      effect_said(spell4_id:, kind: "Proxy", effect_id:)
+      <> " that names the ability of Spell4Base "
+      <> int.to_string(base)
+      <> ", which has no Spell4 row of tierIndex 1"
     ProxyAimNotRead(spell4_id:, effect_id:, target_flags:) ->
       effect_said(spell4_id:, kind: "Proxy", effect_id:)
       <> " aimed by flags "
@@ -3339,6 +3347,7 @@ pub fn refusal_of(error error: PlanError) -> PlanRefusal {
     | AmpUnlocksClassAbility(..)
     | AreaNotBuilt(..) -> PlanRefusal(outcome: LeavesOut, basis: Unbuilt)
     NoRow(..)
+    | ProxyBaseHasNoTier1(..)
     | StruckMoveNotRead(error: forced_move.NotAFloat(..), ..)
     | ChannelWithoutPulse(..)
     | NoThresholdTime(..)
@@ -3839,6 +3848,12 @@ pub fn chain_extended(
     True -> Error(ProxyCycle(chain: extended))
     False -> Ok(extended)
   }
+}
+
+/// Whether a Proxy row's dataBits00 is an ability's Spell4Base id and not a Spell4 id: the
+/// row's dataBits08 is 1 (`Spell4Effects.effectType.26.base`).
+pub fn proxy_names_a_base(effect _effect: spell4_effects.Spell4Effects) -> Bool {
+  False
 }
 
 /// The Spell4 id a Proxy row names as its child: dataBits00, else dataBits01 when

@@ -17,9 +17,12 @@ import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/result
+import gleam/string
+import support/client_tables
 import support/fixture_tables
 import support/planted_table
 import tools/owned_test
+import unitest
 
 /// Each playable class with its primary and unarmed Spell4 id.
 const attacks = [
@@ -51,6 +54,34 @@ pub fn default_attack_spell_is_chosen_by_class_and_weapon_test() -> Nil {
         "0x140397740: class "
         <> int.to_string(class_id)
         <> " with slot 16 empty casts its Class.spell4IdAttackUnarmed00"
+      }
+  })
+}
+
+pub fn every_playable_classs_attacks_plan_test() -> Nil {
+  use <- owned_test.run(120_000)
+  use <- unitest.tag("client_rows")
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.shared()
+  list.each(attacks, fn(row) {
+    let #(class_id, primary, unarmed) = row
+    let assert Ok(held) = class_attack.of_class(tables:, class_id:)
+      as "the client's tables built the attacks of each playable class"
+    assert held.primary.spell4_id.value == primary
+    assert held.unarmed.spell4_id.value == unarmed
+    assert result.is_ok(held.primary.plan)
+      as {
+        "class "
+        <> int.to_string(class_id)
+        <> "'s armed primary attack plans: "
+        <> string.inspect(held.primary.plan |> result.map(fn(_) { Nil }))
+      }
+    assert result.is_ok(held.unarmed.plan)
+      as {
+        "class "
+        <> int.to_string(class_id)
+        <> "'s unarmed attack plans: "
+        <> string.inspect(held.unarmed.plan |> result.map(fn(_) { Nil }))
       }
   })
 }

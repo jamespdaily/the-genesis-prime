@@ -16,11 +16,20 @@
 ////   - Spell4 1421: castMethod 6, thresholdTime 0, no Proxy row.
 ////   - Spell4 30646: castMethod 7 (ChargeRelease), thresholdTime 0, one Proxy row, 56164,
 ////     whose caster apply is 0.
+//// - A Proxy whose dataBits08 is 1 names an ability, not a spell: its dataBits00 is a Spell4Base
+////   id (the 11 rows, all in the six class attacks and the spell that starts one; the gate of a
+////   branch holds the same number as its "held" object, and the ability book is keyed by
+////   base, `GetSpellIdForTier` `0x1407a1440`). Its child is the tier 1 Spell4 row of that
+////   base: Spell4 39157 is Whiplash (base 23500) and Spell4 61053 is Menacing Strike (base
+////   39339), where Spell4 23500 is a Yeti test spell of base 10123 and Spell4 39339 is a
+////   deprecated Spellslinger spell of base 23673 (`table_rows -- Spell4 23500 39339 39157
+////   61053`). The client never resolves these Proxies, so the reading is of the data.
 //// - `prerequisite.press_unread_types`: a press gate whose check draws a roll (type 37)
 ////   or reads the unit the press names second (types 50, 60, 108 and 130) is refused at load,
 ////   as an undecoded gate is (`Prerequisite.prerequisiteTypeId`).
 
 import genesis_prime/data/table/id.{Spell4EffectsId, Spell4Id}
+import genesis_prime/data/table/spell4_effects
 import genesis_prime/data/table/loader/store
 import genesis_prime/shared/spell/spell_plan.{type PlanError, type Spell}
 import gleam/int
@@ -135,6 +144,129 @@ pub fn proxy_press_gate_that_needs_a_roll_or_the_second_unit_is_refused_at_load_
       },
     )
   })
+}
+
+/// The Spell4 id the child of Proxy row 96992 of the press spell 42603 plans as, or the load's
+/// error.
+fn child_named(tables tables: store.Tables) -> Result(Int, PlanError) {
+  use press <- result.try(ability_of(tables:, spell4_id: 42_603))
+  let assert Ok(proxy) =
+    list.find(press.press_proxies, fn(proxy) {
+      proxy.effect_id == Spell4EffectsId(96_992)
+    })
+    as "42603 holds the Proxy row 96992"
+  Ok(proxy.spell.spell4_id.value)
+}
+
+pub fn a_proxy_that_names_a_base_plans_the_spell4_row_of_that_base_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Kept edit: Spell4Effects 96992, the Proxy of 42603 gated by 16451, made to name the
+  // ability of a Spell4Base (dataBits08 1), the rows of the Stalker's and the Warrior's
+  // class attacks.
+  [#(23_500, 39_157), #(39_339, 61_053)]
+  |> list.each(fn(named) {
+    let #(base, tier_1) = named
+    fixture_tables.changed(
+      table: "Spell4Effects",
+      id: 96_992,
+      with: [
+        #("dataBits00", planted_table.Integer(base)),
+        #("dataBits08", planted_table.Integer(1)),
+      ],
+      body: fn(tables) {
+        assert child_named(tables:) == Ok(tier_1)
+          as {
+            "a Proxy with dataBits08 1 and dataBits00 "
+            <> int.to_string(base)
+            <> " plans the tier 1 Spell4 row of base "
+            <> int.to_string(base)
+            <> ", Spell4 "
+            <> int.to_string(tier_1)
+            <> ", not the Spell4 row numbered "
+            <> int.to_string(base)
+          }
+      },
+    )
+  })
+}
+
+pub fn a_proxy_with_no_base_flag_still_names_a_spell4_id_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = fixture_tables.shared()
+  let row = fn(id) {
+    let assert Ok(row) = spell4_effects.get(tables:, id: Spell4EffectsId(id))
+      as "the fixture holds the Stalker's Proxy rows"
+    row
+  }
+  assert spell_plan.proxy_names_a_base(effect: row(131_698))
+    && !spell_plan.proxy_names_a_base(effect: row(131_699))
+    as "Proxy 131698 (dataBits08 1) names the Spell4Base 23500 and Proxy 131699, the default, has dataBits08 0"
+  assert spell_plan.proxy_named(tables:, effect: row(131_699)) == 2656
+    as "a Proxy with dataBits08 0 keeps today's reading: dataBits00 is the Spell4 id 2656"
+  // Kept edit: Spell4Effects 96992 made to name no Spell4 id in dataBits00 and Spell4 1421,
+  // a row of the table, in dataBits01.
+  fixture_tables.changed(
+    table: "Spell4Effects",
+    id: 96_992,
+    with: [
+      #("dataBits00", planted_table.Integer(0)),
+      #("dataBits01", planted_table.Integer(1421)),
+    ],
+    body: fn(tables) {
+      let assert Ok(row) =
+        spell4_effects.get(tables:, id: Spell4EffectsId(96_992))
+      assert spell_plan.proxy_named(tables:, effect: row) == 1421
+        as "a Proxy with dataBits08 0 and no dataBits00 names the Spell4 row dataBits01 holds, as before"
+    },
+  )
+}
+
+pub fn a_base_with_no_tier_1_row_fails_the_load_naming_the_base_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let base = 400_000
+  // Kept edit: Spell4Effects 96992 made to name, as a Spell4Base, a number no Spell4 row
+  // holds as a base.
+  fixture_tables.changed(
+    table: "Spell4Effects",
+    id: 96_992,
+    with: [
+      #("dataBits00", planted_table.Integer(base)),
+      #("dataBits08", planted_table.Integer(1)),
+    ],
+    body: fn(tables) {
+      assert child_named(tables:)
+        == Error(spell_plan.ProxyBaseHasNoTier1(
+          spell4_id: 42_603,
+          effect_id: 96_992,
+          base:,
+        ))
+        as "a Proxy that names a base with no Spell4 row fails the load, naming the Proxy row and the base, and is not skipped"
+    },
+  )
+  // Kept edit: Spell4 61053, the tier 1 row of base 39339, made tier 2, so the base holds
+  // no tier 1 row.
+  fixture_tables.changes(
+    edits: [
+      #("Spell4Effects", 96_992, [
+        #("dataBits00", planted_table.Integer(39_339)),
+        #("dataBits08", planted_table.Integer(1)),
+      ]),
+      #("Spell4", 61_053, [#("tierIndex", planted_table.Integer(2))]),
+    ],
+    body: fn(tables) {
+      let assert Error(error) = child_named(tables:)
+      assert error
+        == spell_plan.ProxyBaseHasNoTier1(
+          spell4_id: 42_603,
+          effect_id: 96_992,
+          base: 39_339,
+        )
+        as "a base whose only rows are above tier 1 fails the same way"
+      let text = spell_plan.describe(error:)
+      assert string.contains(text, "96992") && string.contains(text, "39339")
+        as "the text names the Proxy row and the base"
+    },
+  )
 }
 
 // Reads the client's own tables, so the test runs alone in the client-suite part of
