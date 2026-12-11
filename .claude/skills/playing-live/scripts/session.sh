@@ -14,7 +14,7 @@
 #                                  (tools/equip_string) and the verdict is the equip verdict
 #                                  (session_verdict.py --equip): the client's answer for each item id
 #                                  against the server's, where any difference fails; the folder keeps
-#                                  the add-on's XML and report.json
+#                                  the add-on's XML, report.json and equip-ids.txt (every id not equal)
 #   session.sh --equip --verdict <folder>
 #                                  only the equip verdict, on a folder an equip session left
 #   session.sh --verdict <folder>  only the verdict, on a folder a session left; needs no PC

@@ -14,8 +14,9 @@
 ////   writes as `x`.
 //// - A prerequisite of the item that the server does not read gives `?`, which the add-on never
 ////   writes: id 74914's prerequisite is of a type the server does not evaluate.
-//// Rows are taken from the client's tables at test time by their columns, never by a count
-//// made earlier, so the test names the property and not a row that may move.
+//// Rows are taken from the client's tables at test time by their columns, so the test names the
+//// property and not a row that may move; the counts it asserts are those of the client's fixed
+//// Item2 build, which a new build must re-measure.
 
 import character/item/equip_requirement_support
 import genesis_prime/character/item/equip_requirement.{

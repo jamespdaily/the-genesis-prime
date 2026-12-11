@@ -56,7 +56,7 @@ pub type ProfileError {
   UnknownClass(class_id: Int)
   /// No CharacterCreation row gives the class and faction a loadout.
   NoLoadout(class_id: Int, faction_id: Int)
-  /// The training world is not a World row (world 0).
+  /// The place of the training world is refused: `start_place.place` takes no world 0.
   NoPlace
 }
 
@@ -164,7 +164,7 @@ pub fn describe(error error: ProfileError) -> String {
       <> " and faction "
       <> int.to_string(faction_id)
       <> " a loadout"
-    NoPlace -> "the training world is not a World row"
+    NoPlace -> "world 0 is no place"
   }
 }
 

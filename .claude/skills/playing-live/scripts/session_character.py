@@ -35,7 +35,7 @@ level, gender 0, path 0, no items, tradeskills, achievements or quests, and no r
 standing at the origin of the training world's zone 0. plan-equip makes the played character that one: the
 update also sets gender and path to 0 and the place to that origin (the place name then only has to name a
 character, as it does for plan), and the rows of the character's item, tradeskill, achievement, quest and
-residence tables are deleted. The tool's character and this one are tested to be the same.
+residence tables are deleted. The tool's race, gender, path and place are read from its source by the test, which fails when they differ from these.
 
 The place name is matched as the character table's unique index matches names (any case, under the ICU
 root collation: migration 0005, dev/bots/sitting_bot/sql/account_character.sql), and the clearing of the

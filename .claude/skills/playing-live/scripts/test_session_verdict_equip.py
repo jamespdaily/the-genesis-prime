@@ -44,7 +44,10 @@ PAIRS = [
 
 
 def write_folder(folder, pairs, build=BUILD, profile=PROFILE, server_profile=SERVER_PROFILE, client=None):
-    """A session folder: the add-on's report.json and the tool's server-equip.txt for the pairs."""
+    """A session folder: the add-on's report.json and the tool's server-equip.txt for the pairs, and
+    the files of a healthy client (no failure, no Errors folder, closed at the end)."""
+    Path(folder, "failures.txt").write_text("0 failure line(s)\n", encoding="utf-8")
+    Path(folder, "client-end.txt").write_text("closed\n", encoding="utf-8")
     answers = "".join(c for c, _ in pairs) if client is None else client
     report = {"bSweep": True, "bReported": True, "nFirstId": 1, "nLastId": len(answers), "strAnswers": answers}
     if build is not None:
@@ -55,14 +58,19 @@ def write_folder(folder, pairs, build=BUILD, profile=PROFILE, server_profile=SER
     Path(folder, "server-equip.txt").write_text(f"{server_profile} {''.join(s for _, s in pairs)}\n", encoding="utf-8")
 
 
+def run_equip(folder):
+    """session_verdict.py --equip on the folder: (status, output lines)."""
+    out, err = io.StringIO(), io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        status = session_verdict.main(["session_verdict.py", "--equip", folder])
+    return status, out.getvalue().splitlines()
+
+
 def verdict(pairs, **given):
     """session_verdict.py --equip on a folder written for the pairs: (status, output lines)."""
     with tempfile.TemporaryDirectory() as folder:
         write_folder(folder, pairs, **given)
-        out, err = io.StringIO(), io.StringIO()
-        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            status = session_verdict.main(["session_verdict.py", "--equip", folder])
-        return status, out.getvalue().splitlines()
+        return run_equip(folder)
 
 
 class EquipVerdictTest(unittest.TestCase):
@@ -143,6 +151,57 @@ class EquipVerdictTest(unittest.TestCase):
         self.assertEqual(len(differing), 3)
         for line in differing:
             self.assertRegex(line, r"FAIL id \d+ differs: client [0-3x?], server [0-3x?]")
+
+    def test_the_client_that_failed_or_wrote_an_error_report_or_was_gone_fails_the_sitting(self):
+        # The checks of the normal verdict hold for an equip sitting too, on every path of the checks:
+        # a sweep that compares clean, one that stops at a refused build, and one with no report at all.
+        for name, given in (("a clean sweep", {}), ("a refused build", {"build": BUILD - 1})):
+            for fault, label in (("Errors", "FAIL the client wrote no error report: 1 in Errors: ['crash.log']"),
+                                 ("failures.txt", "FAIL the client logged no failure: 2 failure line(s)"),
+                                 ("client-end.txt", "FAIL the client ran to the end of the session: "
+                                                    "client.sh stop found it no longer running")):
+                with self.subTest(sweep=name, fault=fault), tempfile.TemporaryDirectory() as folder:
+                    write_folder(folder, [("3", "3")], **given)
+                    if fault == "Errors":
+                        os.mkdir(os.path.join(folder, "Errors"))
+                        Path(folder, "Errors", "crash.log").write_text("x", encoding="utf-8")
+                    elif fault == "failures.txt":
+                        Path(folder, fault).write_text("a failure\nanother\n2 failure line(s)\n", encoding="utf-8")
+                    else:
+                        Path(folder, fault).write_text("gone\n", encoding="utf-8")
+                    status, lines = run_equip(folder)
+                    self.assertEqual(status, 1, lines)
+                    self.assertIn(label, lines)
+        with tempfile.TemporaryDirectory() as folder:
+            write_folder(folder, [("3", "3")])
+            os.remove(os.path.join(folder, "report.json"))
+            Path(folder, "client-end.txt").write_text("gone\n", encoding="utf-8")
+            status, lines = run_equip(folder)
+            self.assertEqual(status, 1)
+            self.assertEqual([line for line in lines if line.startswith("FAIL")][-1],
+                             "FAIL the client ran to the end of the session: client.sh stop found it no longer running")
+
+    def test_a_healthy_client_adds_three_passing_checks(self):
+        status, lines = verdict([("3", "3")])
+        self.assertEqual(status, 0, lines)
+        for label in ("the client logged no failure", "the client wrote no error report",
+                      "the client ran to the end of the session"):
+            self.assertEqual(len([line for line in lines if line.startswith(f"ok   {label}:")]), 1, label)
+
+    def test_more_than_200_differences_are_cut_on_the_screen_and_all_are_in_equip_ids_txt(self):
+        differing = 250
+        pairs = [("3", "0")] * differing + [("3", "?"), ("x", "3")]
+        with tempfile.TemporaryDirectory() as folder:
+            write_folder(folder, pairs)
+            status, lines = run_equip(folder)
+            saved = Path(folder, "equip-ids.txt").read_text(encoding="utf-8").splitlines()
+        self.assertEqual(status, 1)
+        self.assertEqual(len([line for line in lines if re.match(r"FAIL id \d+ differs", line)]), 200)
+        self.assertIn("ok   the list of ids with differs is cut: 200 of 250 shown; all are in equip-ids.txt", lines)
+        self.assertEqual(saved[0], "differs 1 client 3 server 0")
+        self.assertEqual(saved[differing - 1], f"differs {differing} client 3 server 0")
+        self.assertEqual(saved[differing:], [f"unread {differing + 1} client 3 server ?",
+                                             f"no row {differing + 2} client x server 3"])
 
 
 if __name__ == "__main__":

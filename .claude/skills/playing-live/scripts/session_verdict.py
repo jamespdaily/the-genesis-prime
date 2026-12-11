@@ -9,6 +9,11 @@ session.sh writes it), and the saved row of the character the report names: the 
 character whose name equals the report's strName, read by psql from the database the PG* variables
 name. GENESIS_PLAY_ACCOUNT names the account.
 
+With --equip the report is GenesisEquip's sweep (report.sh collect --equip), compared with the server's
+line in <folder>/server-equip.txt (tools/equip_string); the failures, Errors and client-end checks hold too.
+The ids where the answers differ, the server did not read the prerequisite or the client has no row print
+up to 200 each, and <folder>/equip-ids.txt holds every one.
+
 Prints one line per check, "ok" or "FAIL" and what was compared, and exits 1 when any check fails.
 An input that cannot be read fails the check that needs it and no other. A value the report leaves
 out fails its check; a table with no entry is empty, as report_xml.py writes it.
@@ -190,24 +195,30 @@ def read_account():
     return account
 
 
+def client_checks(folder):
+    """The checks of the client's own health in any session: no failure logged, no error report, and
+    still running when client.sh stop came."""
+    return [single("the client logged no failure", lambda: failure_count(folder),
+                   lambda count: (count == 0, f"{count} failure line(s)")),
+            single("the client wrote no error report", lambda: error_reports(folder),
+                   lambda names: (not names, f"{len(names)} in Errors: {names}" if names
+                                  else "none in Errors")),
+            single("the client ran to the end of the session", lambda: client_end(folder),
+                   lambda found: (found == "closed", "client.sh stop closed it" if found == "closed"
+                                  else "client.sh stop found it no longer running"))]
+
+
 def run(folder):
     """The checks of the session in the folder, as (label, ok, detail) lines."""
     checks = judged("the report is read", lambda: read_report(folder),
                     lambda report: judged("the account is known", read_account,
                                           lambda account: report_checks(report, account)))
-    checks += [single("the client logged no failure", lambda: failure_count(folder),
-                      lambda count: (count == 0, f"{count} failure line(s)")),
-               single("the client wrote no error report", lambda: error_reports(folder),
-                      lambda names: (not names, f"{len(names)} in Errors: {names}" if names
-                                     else "none in Errors")),
-               single("the client ran to the end of the session", lambda: client_end(folder),
-                      lambda found: (found == "closed", "client.sh stop closed it" if found == "closed"
-                                     else "client.sh stop found it no longer running"))]
-    return checks
+    return checks + client_checks(folder)
 
 
-# The most ids of one kind the equip verdict lists; the counts line has the rest.
+# The most ids of one kind the equip verdict prints; the folder's file of ids has every one.
 LISTED_IDS = 200
+EQUIP_IDS_FILE = "equip-ids.txt"
 
 # The digits the add-on writes, and those the server writes: the server adds ? for an id it cannot judge.
 CLIENT_ANSWERS = "0123x"
@@ -285,25 +296,29 @@ def equip_class(client, server):
 
 
 def equip_checks(folder):
-    """The checks of an equip sitting in the folder, as (label, ok, detail) lines. An input that cannot
-    be read, a build that is not the Mac's, a profile that is not the server's and strings of unequal
-    length each end the checks there: no comparison of the answers is made across them."""
-    try:
-        report = read_equip_report(folder)
-    except InputError as error:
-        return [("the report is read", False, str(error))]
-    checks = [("the report is read", True, f"{len(report['strAnswers'])} answers")]
-    checks.append(build_check(report))
+    """The checks of an equip sitting in the folder, as (label, ok, detail) lines: those of the
+    answers, then those of the client's health."""
+    return judged("the report is read", lambda: read_equip_report(folder),
+                  lambda report: equip_report_checks(folder, report)) + client_checks(folder)
+
+
+def equip_report_checks(folder, report):
+    """The checks of a readable equip report. A build that is not the Mac's, a server string that cannot
+    be read, a profile that is not the server's and strings of unequal length each end the checks
+    there: no comparison of the answers is made across them."""
+    checks = [("the report is read", True, f"{len(report['strAnswers'])} answers"), build_check(report)]
     if not checks[-1][1]:
         return checks
-    try:
-        server_profile, server_answers = read_server_equip(folder)
-    except InputError as error:
-        return checks + [("the server's string is read", False, str(error))]
+    return checks + judged("the server's string is read", lambda: read_server_equip(folder),
+                           lambda server: compare_equip(folder, report, *server))
+
+
+def compare_equip(folder, report, server_profile, server_answers):
+    """The profile and length checks, and when they pass the comparison of each id's answers."""
     client_answers = report["strAnswers"]
-    checks.append(profile_check(report, server_profile))
-    checks.append(("the client's string is as long as the server's", len(client_answers) == len(server_answers),
-                   f"client {len(client_answers)}, server {len(server_answers)}"))
+    checks = [profile_check(report, server_profile),
+              ("the client's string is as long as the server's", len(client_answers) == len(server_answers),
+               f"client {len(client_answers)}, server {len(server_answers)}")]
     if not all(ok for _, ok, _ in checks):
         return checks
     kinds = {"equal": [], "unread": [], "no row": [], "differs": []}
@@ -312,13 +327,30 @@ def equip_checks(folder):
     checks.append(("the counts add up", True,
                    f"{len(client_answers)} ids = {len(kinds['equal'])} equal + {len(kinds['differs'])} differ"
                    f" + {len(kinds['unread'])} server did not read + {len(kinds['no row'])} client has no row"))
+    checks.append(single("the ids are saved in the folder", lambda: write_equip_ids(folder, kinds),
+                         lambda path: (True, f"every id not equal is in {path}")))
     for kind, listing in (("differs", lambda i, c, s: (f"id {i} differs", False, f"client {c}, server {s}")),
                           ("unread", lambda i, c, s: (f"id {i}", True, f"server did not read: client says {c}")),
                           ("no row", lambda i, c, s: (f"id {i}", True, "client has no row"))):
         checks += [listing(*entry) for entry in kinds[kind][:LISTED_IDS]]
         if len(kinds[kind]) > LISTED_IDS:
-            checks.append((f"the list of ids with {kind} is cut", True, f"{LISTED_IDS} of {len(kinds[kind])} shown"))
+            checks.append((f"the list of ids with {kind} is cut", True,
+                           f"{LISTED_IDS} of {len(kinds[kind])} shown; all are in {EQUIP_IDS_FILE}"))
     return checks
+
+
+def write_equip_ids(folder, kinds):
+    """Writes every id of the kinds that are not equal to <folder>/equip-ids.txt, one per line as
+    "<kind> <id> client <answer> server <answer>", and returns the file's path."""
+    path = os.path.join(folder, EQUIP_IDS_FILE)
+    try:
+        with open(path, "w", encoding="utf-8") as file:
+            for kind in ("differs", "unread", "no row"):
+                for index, client, server in kinds[kind]:
+                    file.write(f"{kind} {index} client {client} server {server}\n")
+    except OSError as error:
+        raise InputError(f"{EQUIP_IDS_FILE}: {error}") from error
+    return path
 
 
 def main(arguments):

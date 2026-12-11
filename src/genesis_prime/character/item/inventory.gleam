@@ -739,12 +739,12 @@ pub fn wearable_at(
   let broken = Broken(NoItemRow(item2_id: item.item2_id))
   let item2_id = item.item2_id.value
   use <- bool.guard(when: to.location != equipped, return: Ok(Nil))
-  use equippable <- result.try(
-    item_property.is_equippable(tables:, item2_id:)
+  use slotted <- result.try(
+    item_property.is_slotted(tables:, item2_id:)
     |> result.replace_error(broken),
   )
   use <- bool.guard(
-    when: !equippable
+    when: !slotted
       || {
       in_bag_slots(to.bag_index) && to.bag_index - first_bag_slot >= bag_slots
     },
