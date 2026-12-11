@@ -27,7 +27,6 @@ import genesis_prime/data/message/reward_track_entry.{
   type RewardTrackEntry, RewardTrackEntry,
 }
 import genesis_prime/data/message/reward_tracks_reload.{RewardTracksReload}
-import genesis_prime/data/table/character_creation
 import genesis_prime/data/table/id.{PrerequisiteId, RewardTrackId}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/prerequisite as prerequisite_table
@@ -35,6 +34,7 @@ import genesis_prime/data/table/reward_track
 import genesis_prime/data/table/reward_track_rewards
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/store/store.{type HeldRewardTrack}
+import genesis_prime/shared/item/loadout
 import genesis_prime/shared/quest/prerequisite
 import gleam/bool
 import gleam/dict.{type Dict}
@@ -314,8 +314,7 @@ fn track_costs(
 /// The class and faction of each character a player can make: the enabled CharacterCreation
 /// rows, as the loadouts read them (`genesis_prime/shared/item/loadout`).
 fn players(tables tables: table_store.Tables) -> List(#(Int, Int)) {
-  character_creation.all(tables)
-  |> list.filter(fn(row) { row.enabled && !row.costume_only })
+  loadout.playable_rows(tables:)
   |> list.map(fn(row) { #(row.class_id, row.faction_id) })
   |> set.from_list
   |> set.to_list

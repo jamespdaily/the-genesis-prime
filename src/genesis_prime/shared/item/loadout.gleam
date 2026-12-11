@@ -231,16 +231,24 @@ fn describe(error error: LoadoutError) -> String {
 const loadouts_key: table_store.DerivedKey(Loadouts) =
   table_store.DerivedKey("Loadouts")
 
+/// The CharacterCreation rows a player can pick: enabled and not costume-only. Every reader of
+/// the character a player can make (the loadouts, the contract tracks, the equip sweep) takes
+/// its rows from here.
+pub fn playable_rows(
+  tables tables: table_store.Tables,
+) -> List(CharacterCreation) {
+  character_creation.all(tables)
+  |> list.filter(fn(row) { row.enabled && !row.costume_only })
+}
+
 fn build(
   tables: table_store.Tables,
   left_out: Set(Int),
 ) -> Result(Loadouts, LoadoutError) {
-  let rows = character_creation.all(tables)
+  let playable = playable_rows(tables:)
   let novice =
-    list.filter(rows, fn(row) {
+    list.filter(playable, fn(row) {
       row.character_creation_start_enum == novice_start
-      && row.enabled
-      && !row.costume_only
     })
   use Nil <- result.try(health_rows(tables:))
   use innates <- result.try(
@@ -263,8 +271,7 @@ fn build(
     }),
   )
   use Nil <- result.try(
-    list.try_each(rows, fn(row) {
-      use <- bool.guard(!row.enabled || row.costume_only, Ok(Nil))
+    list.try_each(playable, fn(row) {
       case dict.has_key(sets, #(row.class_id, row.faction_id)) {
         True -> Ok(Nil)
         False ->
