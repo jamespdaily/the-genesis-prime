@@ -141,28 +141,51 @@ pub fn plan(
   bag bag: List(#(Int, Int)),
   rows rows: Rows,
 ) -> Result(Plan, PlanError) {
-  // The Recall Ability item is in the bag for the Recall frame's button; it is no combat ability.
-  let ordered =
-    list.filter(bag, fn(entry) { entry.1 != recall_spells.recall_item_base })
-    |> list.sort(fn(left, right) { int.compare(left.0, right.0) })
-  use held <- result.try(
-    list.try_map(ordered, fn(entry) {
-      case spell_plan.in_plans(rows.plans, Spell4BaseId(entry.1)) {
-        Ok(spell) -> Ok(#(entry, spell))
-        Error(Nil) ->
-          Error(UnknownBase(bag_index: entry.0, spell4_base_id: entry.1))
-      }
-    }),
-  )
-  use killer <- result.try(
-    first_press(held, rows, strike: damage_delay_ms, free_of_recharge: True)
-    |> result.replace_error(NoKiller(bag: ordered)),
-  )
+  use #(ordered, held) <- result.try(held_in(bag:, rows:))
+  use killer <- result.try(killer_of(ordered:, held:, rows:))
   use interrupter <- result.map(
     first_press(held, rows, strike: control_delay_ms, free_of_recharge: False)
     |> result.replace_error(NoInterrupter(bag: ordered)),
   )
   Plan(killer:, interrupter:)
+}
+
+/// The killer alone, for a bot that strikes and crowd-controls nothing: the press `plan` would
+/// choose as its killer, or why the bag holds none.
+pub fn killer(
+  bag bag: List(#(Int, Int)),
+  rows rows: Rows,
+) -> Result(Press, PlanError) {
+  use #(ordered, held) <- result.try(held_in(bag:, rows:))
+  killer_of(ordered:, held:, rows:)
+}
+
+/// The bag in slot order without the Recall Ability item, and the plan of each slot's spell.
+fn held_in(
+  bag bag: List(#(Int, Int)),
+  rows rows: Rows,
+) -> Result(#(List(#(Int, Int)), List(#(#(Int, Int), Spell))), PlanError) {
+  // The Recall Ability item is in the bag for the Recall frame's button; it is no combat ability.
+  let ordered =
+    list.filter(bag, fn(entry) { entry.1 != recall_spells.recall_item_base })
+    |> list.sort(fn(left, right) { int.compare(left.0, right.0) })
+  list.try_map(ordered, fn(entry) {
+    case spell_plan.in_plans(rows.plans, Spell4BaseId(entry.1)) {
+      Ok(spell) -> Ok(#(entry, spell))
+      Error(Nil) ->
+        Error(UnknownBase(bag_index: entry.0, spell4_base_id: entry.1))
+    }
+  })
+  |> result.map(fn(held) { #(ordered, held) })
+}
+
+fn killer_of(
+  ordered ordered: List(#(Int, Int)),
+  held held: List(#(#(Int, Int), Spell)),
+  rows rows: Rows,
+) -> Result(Press, PlanError) {
+  first_press(held, rows, strike: damage_delay_ms, free_of_recharge: True)
+  |> result.replace_error(NoKiller(bag: ordered))
 }
 
 /// The distance nearest to `metres` at which the press strikes a creature.

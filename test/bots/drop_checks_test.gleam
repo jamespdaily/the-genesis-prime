@@ -14,6 +14,7 @@ import gleam/dict
 import gleam/int
 import gleam/list
 import gleam/string
+import tools/owned_test
 
 /// The Item2 ids of the items the tests grant, and the `questPlayerFactionEnum` of each one's
 /// quest.
@@ -66,6 +67,7 @@ fn reason_of(state: State) -> String {
 }
 
 pub fn a_drop_check_with_no_kill_made_says_not_seen_test() -> Nil {
+  use <- owned_test.run(5000)
   let state = bot_of(faction_id: faction_level.dominion_faction)
   assert verdict_of(state) == NotSeen as "a bot that made no kill saw nothing"
   assert string.contains(reason_of(state), "no kill")
@@ -84,6 +86,7 @@ pub fn a_drop_check_with_no_kill_made_says_not_seen_test() -> Nil {
 }
 
 pub fn a_quest_item_of_the_bots_own_faction_granted_passes_test() -> Nil {
+  use <- owned_test.run(5000)
   // The client's check 0x1405529c0: quest enum 1 allows the Dominion (166), 0 the Exiles (167).
   let dominion =
     took(bot_of(faction_id: faction_level.dominion_faction), [
@@ -114,6 +117,7 @@ pub fn a_quest_item_of_the_bots_own_faction_granted_passes_test() -> Nil {
 }
 
 pub fn a_quest_item_of_the_other_faction_granted_fails_test() -> Nil {
+  use <- owned_test.run(5000)
   let dominion =
     took(bot_of(faction_id: faction_level.dominion_faction), [
       DropDied(unit_id: creature_unit),
@@ -150,6 +154,7 @@ pub fn a_quest_item_of_the_other_faction_granted_fails_test() -> Nil {
 }
 
 pub fn kills_with_no_grant_at_all_stay_not_seen_test() -> Nil {
+  use <- owned_test.run(5000)
   // A drop is chance: the bot kills, nothing arrives, and the check cannot pass.
   let killed = [DropDied(unit_id: creature_unit)]
   let state =

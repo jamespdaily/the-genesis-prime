@@ -3,7 +3,7 @@
 //// character appear in the same map, move, talk and leave.
 ////
 //// ```
-//// gleam run -m bots/sitting_bot -- --near "<character name>" | --place WORLD,ZONE,X,Y,Z [--minutes N] [--walk follow|circle|stand] [--as "<bot character name>"] [--press "<ability name or Spell4Base id>" --at "<character name>" [--press-every SECONDS]] [--faction ID] [--level N] [--trainer] [--equip] [--ports STS,AUTH,GAME] [--prepare | --prepared]
+//// gleam run -m bots/sitting_bot -- --near "<character name>" | --place WORLD,ZONE,X,Y,Z [--minutes N] [--walk follow|circle|stand] [--as "<bot character name>"] [--press "<ability name or Spell4Base id>" --at "<character name>" [--press-every SECONDS]] [--faction ID] [--level N] [--trainer] [--equip] [--drop CREATURE2_ID] [--ports STS,AUTH,GAME] [--prepare | --prepared]
 //// ```
 ////
 //// ```
@@ -71,6 +71,17 @@
 ////   the item (0x0568), and NOT SEEN when no move was sent. It takes `--near` or `--place`, `--walk`, `--minutes`, `--as`, `--prepared`,
 ////   `--faction`, `--level` and `--ports`, and is refused with `--prepare`, `--press`, `--at`
 ////   and `--trainer`.
+//// - `--drop <Creature2 id>` adds the drop check to the run (`bots/sitting_bot/drop_checks`): each
+////   second the bot presses the first ability of its bag that strikes at no cost and no recharge
+////   (`fight_plan.killer`) at the nearest unit of that creature it has seen, until `kills_wanted`
+////   (10, a marked guess) have died. The report's last line says PASS when a quest-start item
+////   was granted by a 0x0111 of the reason 15 (loot) and the item's quest is for the bot's own
+////   faction alone (Quest2 `questPlayerFactionEnum`, the client's check 0x1405529c0), FAIL when
+////   the item's quest withholds it from the bot's faction, and NOT SEEN when no such item was
+////   granted. The bot does not walk to the creature: it must be seated within the press's
+////   reach. It takes `--near` or `--place`, `--walk`, `--minutes`, `--as`, `--trainer`,
+////   `--faction`, `--level` and `--ports`, and is refused with `--prepare`, `--prepared`,
+////   `--press`, `--at` and `--equip`. The tables are read from `GENESIS_TABLE_DIR` (about 7 s).
 ////
 //// - The bot is the account `sitting-bot` with its character `Sitting Bot`, made
 ////   on the first run and used again after it, in one transaction that leaves one
@@ -215,11 +226,13 @@ import bots/fight_plan
 import bots/game_client.{type Chatter, type Game, type HeardLine}
 import bots/item_bot
 import bots/login_client.{type Ports, Ports}
+import bots/row_data
 import bots/sitting_bot/ability
 import bots/sitting_bot/cast_checks
 import bots/sitting_bot/cast_tracker
 import bots/sitting_bot/creature_book
 import bots/sitting_bot/creature_watch
+import bots/sitting_bot/drop_checks
 import bots/sitting_bot/effects.{type Book, type Effect}
 import bots/sitting_bot/equip_checks
 import bots/sitting_bot/fight_checks
@@ -243,7 +256,9 @@ import genesis_prime/data/message/tradeskill_update
 import genesis_prime/data/message/unit_destroyed
 import genesis_prime/data/message/unit_movement
 import genesis_prime/data/message/whisper_failed
+import genesis_prime/data/table/item2
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/quest2
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/runtime
 import genesis_prime/platform/store/store
@@ -287,6 +302,7 @@ pub type Options {
     level: Option(Int),
     trainer: Bool,
     equip: Bool,
+    drop: Option(Int),
     ports: Ports,
   )
 }
@@ -354,6 +370,10 @@ pub type Usage {
   FactionAndLevelAreForTheFullRun
   TrainerIsForTheFullRun
   EquipTakesNoPrepareOrPressOrTrainer
+  NotACreature(text: String)
+  DropTwice
+  DropIsForTheFullRun
+  DropAndEquip
   NotPorts(text: String)
   PortsTwice
   UnknownArgument(text: String)
@@ -381,6 +401,7 @@ type Raw {
     level: Option(Int),
     trainer: Bool,
     equip: Bool,
+    drop: Option(Int),
     ports: Option(Ports),
   )
 }
@@ -409,6 +430,7 @@ pub fn parse_arguments(arguments: List(String)) -> Result(Options, Usage) {
       level: None,
       trainer: False,
       equip: False,
+      drop: None,
       ports: None,
     ),
   )
@@ -490,6 +512,17 @@ fn parse(
     ["--trainer", ..rest] ->
       parse(arguments: rest, raw: Raw(..raw, trainer: True))
     ["--equip", ..rest] -> parse(arguments: rest, raw: Raw(..raw, equip: True))
+    ["--drop", text, ..rest] -> {
+      use creature_id <- result.try(read_once(
+        given: raw.drop,
+        text:,
+        read: seat_rule.read_whole,
+        twice: DropTwice,
+        not_read: NotACreature,
+      ))
+      parse(arguments: rest, raw: Raw(..raw, drop: Some(creature_id)))
+    }
+    ["--drop"] -> Error(MissingValue(flag: "--drop"))
     ["--ports", text, ..rest] -> {
       use ports <- result.try(read_once(
         given: raw.ports,
@@ -591,6 +624,11 @@ fn finished(raw raw: Raw) -> Result(Options, Usage) {
     },
     Error(EquipTakesNoPrepareOrPressOrTrainer),
   )
+  use <- bool.guard(
+    option.is_some(raw.drop) && { partial || option.is_some(raw.ability) },
+    Error(DropIsForTheFullRun),
+  )
+  use <- bool.guard(option.is_some(raw.drop) && raw.equip, Error(DropAndEquip))
   use press <- result.map(case raw.ability, raw.at {
     None, None -> Ok(None)
     Some(_), None -> Error(PressNeedsAt)
@@ -613,13 +651,14 @@ fn finished(raw raw: Raw) -> Result(Options, Usage) {
     level: raw.level,
     trainer: raw.trainer,
     equip: raw.equip,
+    drop: raw.drop,
     ports: option.unwrap(raw.ports, local_ports()),
   )
 }
 
 fn describe_usage(usage: Usage) -> String {
   let how =
-    "usage: gleam run -m bots/sitting_bot -- --near \"<character name>\" | --place WORLD,ZONE,X,Y,Z [--minutes N] [--walk follow|circle|stand] [--as \"<bot character name>\"] [--press \"<ability name or Spell4Base id>\" --at \"<character name>\" [--press-every SECONDS]] [--faction ID] [--level N] [--trainer] [--equip] [--ports STS,AUTH,GAME] [--prepare | --prepared]"
+    "usage: gleam run -m bots/sitting_bot -- --near \"<character name>\" | --place WORLD,ZONE,X,Y,Z [--minutes N] [--walk follow|circle|stand] [--as \"<bot character name>\"] [--press \"<ability name or Spell4Base id>\" --at \"<character name>\" [--press-every SECONDS]] [--faction ID] [--level N] [--trainer] [--equip] [--drop CREATURE2_ID] [--ports STS,AUTH,GAME] [--prepare | --prepared]"
   case usage {
     MissingNear -> "no character to sit near is named\n" <> how
     NotMinutes(text:) ->
@@ -673,6 +712,17 @@ fn describe_usage(usage: Usage) -> String {
       <> how
     EquipTakesNoPrepareOrPressOrTrainer ->
       "--equip takes none of --prepare, --press, --at and --trainer\n" <> how
+    NotACreature(text:) ->
+      "--drop takes the Creature2 id of the creature to kill, a whole number, not \""
+      <> text
+      <> "\"\n"
+      <> how
+    DropTwice -> "--drop is given once\n" <> how
+    DropIsForTheFullRun ->
+      "--drop is for the full run: it takes none of --prepare, --prepared, --press and --at\n"
+      <> how
+    DropAndEquip ->
+      "--drop and --equip are two checks of one bag, not one run\n" <> how
     NotPorts(text:) ->
       "--ports takes three port numbers from 1 to 65535, such as 16600,33115,34000, not \""
       <> text
@@ -946,9 +996,10 @@ pub type Schedule {
   )
 }
 
-/// The quest-item drop check, a stub: the Creature2 id of the creature the bot kills, the
-/// Quest2 `questPlayerFactionEnum` of each quest-start item, the rows the killer is chosen from
-/// and how often the bot looks for its next press, in milliseconds.
+/// The quest-item drop check, asked for with `--drop`: the Creature2 id of the creature the bot
+/// kills, the Quest2 `questPlayerFactionEnum` of each quest-start item (Item2 id to enum), the
+/// rows the killer is chosen from and how often the bot looks for its next press, in
+/// milliseconds.
 pub type DropDuty {
   DropDuty(
     creature_id: Int,
@@ -1037,6 +1088,14 @@ pub fn gaps() -> List(gap.Entry) {
       missing: "only the seven worn Novice pieces are moved, off to the first empty bag slot and back, so the equip of an item from the bag that the client's rule allows or refuses is not judged, and neither is what the client draws for a piece that comes back: the 0x0933 of a move back is judged only as a display that is not 0 at the piece's slot, not as the piece's own display",
     ),
     gap.Entry(
+      area: "Sitting bot drops",
+      missing: "the bot does not walk to the creature it kills: it presses at the nearest unit of the creature it has seen, so a creature beyond the press's reach is never struck and the check says NOT SEEN, and a corpse stays the bot's target until the unit is removed",
+    ),
+    gap.Entry(
+      area: "Sitting bot drops",
+      missing: "the number of kills: the bot stops pressing after `drop_checks.kills_wanted` (10) kills, this tooling's marked guess, since the client gives no count and the drop's chance is the server's own; a quest whose Quest2 `questPlayerFactionEnum` is 2 (both factions) is no evidence, so its item never passes, and no creature that drops a Dominion-only quest item is named",
+    ),
+    gap.Entry(
       area: "Sitting bot replies",
       missing: "the wait for the server's answer to a message the bot sent is 5 s, this tooling's marked guess (`cast_checks.reply_window_ms`): the trainer's 0x0860, check 14's tag after a first strike and the equip's 0x0569, 0x0933 and 0x093A each use it, and the client gives no time",
     ),
@@ -1057,6 +1116,7 @@ type Done {
     presses: Int,
     trainers: Int,
     equips: Int,
+    drops: Int,
   )
 }
 
@@ -1079,6 +1139,8 @@ type Duty {
   TrainerStep(number: Int)
   /// The bot's `number`th look for its next equip move, counting from 1.
   EquipStep(number: Int)
+  /// The bot's `number`th look for its next press at the creature it kills, counting from 1.
+  DropStep(number: Int)
 }
 
 /// The channels the chat lines go on, in turn.
@@ -1104,8 +1166,9 @@ fn chat_line(number: Int) -> Line {
 
 /// The next duty and the time it is due, in milliseconds from the start: the
 /// first move of a circle is due at 0, the first chat line, the first whisper and
-/// the first press, the first trainer step and the first equip step after one of their own
-/// intervals. Duties due together go chat, whisper, press, trainer step, equip step, move.
+/// the first press, the first trainer step, the first equip step and the first drop step after one of their
+/// own intervals. Duties due together go chat, whisper, press, trainer step, equip step, drop
+/// step, move.
 /// A follow walk has no move duty: its moves are replays (`follow`). A standing
 /// bot has none either.
 fn next_duty(schedule schedule: Schedule, done done: Done) -> #(Int, Duty) {
@@ -1114,6 +1177,7 @@ fn next_duty(schedule schedule: Schedule, done done: Done) -> #(Int, Duty) {
   let presses = done.presses + 1
   let trainers = done.trainers + 1
   let equips = done.equips + 1
+  let drops = done.drops + 1
   let whispers = case schedule.whisper {
     Some(whispering) -> [
       #(
@@ -1136,6 +1200,12 @@ fn next_duty(schedule schedule: Schedule, done done: Done) -> #(Int, Duty) {
       TrainerStep,
     )
   let equip_due = periodic(schedule.equip, equips, EquipStep)
+  let drop_due =
+    periodic(
+      option.map(schedule.drop, fn(drop) { drop.every_ms }),
+      drops,
+      DropStep,
+    )
   let talks =
     list.flatten([
       [#(line * schedule.chat_every_ms, Chat(line: chat_line(line)))],
@@ -1143,6 +1213,7 @@ fn next_duty(schedule schedule: Schedule, done done: Done) -> #(Int, Duty) {
       press_due,
       trainer_due,
       equip_due,
+      drop_due,
     ])
   let candidates = case schedule.walk {
     Circle(move_every_ms:) ->
@@ -1182,6 +1253,7 @@ fn after(done done: Done, duty duty: Duty) -> Done {
     PressAt(..) -> Done(..done, presses: done.presses + 1)
     TrainerStep(..) -> Done(..done, trainers: done.trainers + 1)
     EquipStep(..) -> Done(..done, equips: done.equips + 1)
+    DropStep(..) -> Done(..done, drops: done.drops + 1)
   }
 }
 
@@ -1611,6 +1683,7 @@ pub opaque type Sitting {
     fights: fight_checks.State,
     trainers: Option(trainer_checks.State),
     equips: Option(equip_checks.State),
+    drops: Option(Drops),
     started_ms: Int,
     ends_ms: Int,
     report: fn(Event) -> Nil,
@@ -1710,6 +1783,7 @@ pub fn sitting_in(
       presses: 0,
       trainers: 0,
       equips: 0,
+      drops: 0,
     ),
     tally: nothing_yet(),
     book: effects.new_book(),
@@ -1742,10 +1816,93 @@ pub fn sitting_in(
         items: game_client.items_in(frames: burst),
       )
     }),
+    drops: option.map(schedule.drop, fn(duty) {
+      Drops(
+        duty:,
+        state: drop_checks.new(
+          own_faction_id: player.tail.faction_id,
+          quest_items: duty.quest_items,
+        ),
+        killer: fight_plan.killer(
+          bag: game_client.loadout_in(frames: burst).abilities,
+          rows: duty.rows,
+        ),
+        ready_ms: 0,
+      )
+    }),
     started_ms:,
     ends_ms: started_ms + for_ms,
     report:,
   )
+}
+
+/// The drop check at a sitting: its duty, what its rule has read, the press the bot kills with
+/// (or why its bag holds none) and the time since the sitting began at which the bot may press
+/// again.
+type Drops {
+  Drops(
+    duty: DropDuty,
+    state: drop_checks.State,
+    killer: Result(fight_plan.Press, fight_plan.PlanError),
+    ready_ms: Int,
+  )
+}
+
+/// The drop duty: presses the killer at the creature's nearest unit when the rule wants a
+/// kill, the press is ready and the unit is not dead, and reports it.
+pub fn drop_step(sitting sitting: Sitting) -> Sitting {
+  case sitting.drops {
+    None -> sitting
+    Some(drops) -> drop_stepped(sitting:, drops:)
+  }
+}
+
+fn drop_stepped(sitting sitting: Sitting, drops drops: Drops) -> Sitting {
+  let at_ms = since_start_ms(sitting:)
+  let unit =
+    creature_book.unit_of(
+      book: sitting.creatures,
+      creature_id: drops.duty.creature_id,
+    )
+  case drops.killer, unit {
+    Ok(killer), Ok(unit_id) ->
+      case
+        drop_checks.wants_a_press(state: drops.state)
+        && at_ms >= drops.ready_ms
+        && drop_checks.alive(state: drops.state, unit_id:)
+      {
+        False -> sitting
+        True -> {
+          let client_cast_id = sitting.tally.presses_sent + 2
+          game_client.press_ability(
+            game: sitting.game,
+            client_cast_id:,
+            bag_index: killer.bag_index,
+            target: unit_id,
+          )
+          note_and_report(
+            sitting: Sitting(
+              ..sitting,
+              drops: Some(
+                Drops(
+                  ..drops,
+                  state: drop_checks.pressed(state: drops.state, unit_id:),
+                  ready_ms: at_ms + killer.wait_ms,
+                ),
+              ),
+            ),
+            event: PressSent(
+              client_cast_id:,
+              bag_index: killer.bag_index,
+              spell4_base_id: killer.spell4_base_id,
+              target_unit_id: unit_id,
+              target_name: "Creature2 " <> int.to_string(drops.duty.creature_id),
+            ),
+          )
+        }
+      }
+    _, _ -> sitting
+  }
 }
 
 /// The equip duty: sends the move the rule says is next, if any, and reports it.
@@ -1886,6 +2043,18 @@ pub fn checks_report(
       list.map(equip_checks.outcomes(state:, now_ms:), equip_checks.line)
     None -> []
   })
+  |> list.append(case sitting.drops {
+    Some(Drops(state:, killer:, ..)) -> [
+      drop_checks.line(drop_checks.outcome(state:))
+      <> case killer {
+        Ok(_) -> ""
+        Error(error) ->
+          " The bot has no ability to kill with: "
+          <> fight_plan.describe(error:)
+      },
+    ]
+    None -> []
+  })
 }
 
 /// The bag index the entry's 0x0111 messages give the ability to press: the
@@ -2012,6 +2181,7 @@ fn perform(sitting sitting: Sitting, duty duty: Duty) -> Sitting {
     }
     TrainerStep(..) -> trainer_step(sitting:)
     EquipStep(..) -> equip_step(sitting:)
+    DropStep(..) -> drop_step(sitting:)
     Whisper(number:, to:) -> {
       let text = "bot whisper " <> int.to_string(number)
       let #(chatter, chat_message_id) =
@@ -2085,6 +2255,22 @@ fn told(sitting sitting: Sitting, frame frame: Frame) -> Sitting {
   })
   |> trainer_told(frame:)
   |> equip_told(frame:)
+  |> drop_told(frame:)
+}
+
+/// The drop check after a message of the server: the deaths, revivals and loot grants it reads
+/// (`effects.read_drop`) are taken in the order they come.
+fn drop_told(sitting sitting: Sitting, frame frame: Frame) -> Sitting {
+  case sitting.drops {
+    None -> sitting
+    Some(drops) -> {
+      let state =
+        list.fold(effects.read_drop(frame:), drops.state, fn(state, effect) {
+          drop_checks.took(state:, effect:)
+        })
+      Sitting(..sitting, drops: Some(Drops(..drops, state:)))
+    }
+  }
 }
 
 /// The equip check after a message of the server: the replies it reads (`effects.read_equip`)
@@ -2445,6 +2631,8 @@ pub type Failure {
   NotWritten(failure: dev_database.Failure)
   /// The client's tables lack the Creature2 row of a trainer the check clicks.
   NoTrainerRow(creature_id: Int)
+  /// The client's tables lack the Quest2 row a quest-start item starts.
+  NoQuestRow(item_id: Int, quest_id: Int)
 }
 
 /// The client's own ports, on this machine: the play server listens on them
@@ -2473,9 +2661,13 @@ fn run() -> Result(String, Failure) {
       |> result.map_error(NotSeated)
     PrepareAndSit, Beside(name:) | PrepareOnly, Beside(name:) -> {
       use loaded <- result.try(
-        case options.faction, options.level, options.trainer {
-          None, None, False -> Ok(None)
-          Some(_), _, _ | None, Some(_), _ | None, None, True -> {
+        case options.faction, options.level, options.trainer, options.drop {
+          None, None, False, None -> Ok(None)
+          Some(_), _, _, _
+          | None, Some(_), _, _
+          | None, None, True, _
+          | None, None, False, Some(_)
+          -> {
             use tables <- result.try(
               ability.load_tables() |> result.map_error(TablesNotLoaded),
             )
@@ -2580,6 +2772,7 @@ fn sit_run(
 ) -> Result(String, Failure) {
   use names <- result.try(names_of(equipment:, loaded:))
   use trainer <- result.try(trainer_duty(options:, loaded:))
+  use drop <- result.try(drop_duty(options:, loaded:))
   use routes <- result.try(
     creature_watch.routes_read(folder: table_folder.path())
     |> result.map_error(fn(error) {
@@ -2601,6 +2794,7 @@ fn sit_run(
           True -> Some(step_every_ms)
           False -> None
         },
+        drop:,
       ),
       names:,
       routes:,
@@ -2629,6 +2823,41 @@ fn trainer_duty(
       })
       |> result.map_error(fn(creature_id) { NoTrainerRow(creature_id:) })
     True, None -> panic as "a run with --trainer loads the tables"
+  }
+}
+
+/// The drop duty `--drop` asks for, from the tables the run loaded (it loads them for `--drop`):
+/// the Quest2 `questPlayerFactionEnum` of each Item2 that starts a quest, and the rows the
+/// killer is chosen from. The aggro ring only sets how far the bot stands, which the bot does
+/// not use, so the tables' own is not read.
+fn drop_duty(
+  options options: Options,
+  loaded loaded: Option(table_store.Tables),
+) -> Result(Option(DropDuty), Failure) {
+  case options.drop, loaded {
+    None, _ -> Ok(None)
+    Some(creature_id), Some(tables) ->
+      item2.all(tables)
+      |> list.filter(fn(row) { row.quest2_id_activation != 0 })
+      |> list.try_map(fn(row) {
+        quest2.get(tables:, id: item2.quest2_id_activation(row))
+        |> result.map(fn(quest) {
+          #(item2.id(row).value, quest.quest_player_faction_enum)
+        })
+        |> result.replace_error(NoQuestRow(
+          item_id: item2.id(row).value,
+          quest_id: row.quest2_id_activation,
+        ))
+      })
+      |> result.map(fn(quest_items) {
+        Some(DropDuty(
+          creature_id:,
+          quest_items: dict.from_list(quest_items),
+          rows: row_data.rows_over(tables:, aggro_range_metres: 0.0),
+          every_ms: step_every_ms,
+        ))
+      })
+    Some(_), None -> panic as "a run with --drop loads the tables"
   }
 }
 
@@ -2832,5 +3061,11 @@ fn describe_failure(failure: Failure) -> String {
       "the client's tables hold no Creature2 row "
       <> int.to_string(creature_id)
       <> ", a trainer the check clicks"
+    NoQuestRow(item_id:, quest_id:) ->
+      "the client's tables hold no Quest2 row "
+      <> int.to_string(quest_id)
+      <> ", the quest item "
+      <> int.to_string(item_id)
+      <> " starts"
   }
 }

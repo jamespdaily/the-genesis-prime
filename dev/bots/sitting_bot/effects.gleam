@@ -22,6 +22,8 @@
 ////   spell 0, which no Spell4 row has.
 //// - Gap: 0x937 (another unit's health) is not read; the bot's own vitals are
 ////   0x92f and 0x938.
+//// - The deaths and loot grants the quest-item drop check judges are not effects either: `read_drop`
+////   reads them for that check alone (`bots/sitting_bot/drop_checks`).
 //// - The replies the equip check judges are not effects: `read_equip` reads them for that check
 ////   alone (`bots/sitting_bot/equip_checks`), so a run without it decodes none.
 
@@ -31,6 +33,7 @@ import bots/item_bot
 import genesis_prime/data/message/combat_result
 import genesis_prime/data/message/damage_type.{type DamageType}
 import genesis_prime/data/message/float32
+import genesis_prime/data/message/item_added
 import genesis_prime/data/message/spell_damage_description.{
   type SpellDamageDescription,
 }
@@ -281,13 +284,36 @@ pub fn read_equip(
 pub type DropEffect {
   /// A 0x088C that marks the unit dead.
   DropDied(unit_id: Int)
+  /// A 0x088C that marks the unit alive.
+  DropRevived(unit_id: Int)
   /// A 0x0111 of the reason 15 (Loot) that adds the Item2.
   DropGranted(item2_id: Int)
 }
 
-/// The drop messages a frame is. A stub that reads none.
-pub fn read_drop(frame _frame: Frame) -> List(DropEffect) {
-  []
+/// The reason of a 0x0111 that adds an item a creature's drop gives (Item.CodeEnumItemUpdateReason
+/// 15, Loot), the reason the server gives it (`vendor_purchase`).
+pub const loot_reason = 15
+
+/// The drop messages a frame is: a unit marked dead or alive by a 0x088C, and the item a 0x0111 of the
+/// reason 15 adds. An item added for another reason is no drop.
+pub fn read_drop(frame frame: Frame) -> List(DropEffect) {
+  case frame.message_id {
+    0x088C ->
+      game_client.deaths_in(frames: [frame])
+      |> list.map(fn(death) {
+        case death {
+          #(unit_id, True) -> DropDied(unit_id:)
+          #(unit_id, False) -> DropRevived(unit_id:)
+        }
+      })
+    0x0111 ->
+      bot_frames.decoded([frame], item_added.message_id, item_added.decode)
+      |> list.filter(fn(added) { added.held_item.reason == loot_reason })
+      |> list.map(fn(added) {
+        DropGranted(item2_id: added.held_item.item.item_id)
+      })
+    _ -> []
+  }
 }
 
 /// The effect a cast message is, and the book after it: a start is kept, an end

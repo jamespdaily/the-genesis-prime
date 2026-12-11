@@ -1683,6 +1683,7 @@ pub fn the_near_arguments_the_soak_script_passes_parse_as_before_test() -> Nil {
       level: option.None,
       trainer: False,
       equip: False,
+      drop: option.None,
       ports: soak_ports,
     ))
     as "the soak's prepare run"
@@ -1701,6 +1702,7 @@ pub fn the_near_arguments_the_soak_script_passes_parse_as_before_test() -> Nil {
       level: option.None,
       trainer: False,
       equip: False,
+      drop: option.None,
       ports: soak_ports,
     ))
     as "the soak's prepared run"
@@ -1716,6 +1718,7 @@ pub fn the_near_arguments_the_soak_script_passes_parse_as_before_test() -> Nil {
       level: option.None,
       trainer: False,
       equip: False,
+      drop: option.None,
       ports: Ports(sts_port: 6600, auth_port: 23_115, game_port: 24_000),
     ))
     as "a bot beside a character follows 2 s behind when no walk is given"
@@ -4051,22 +4054,22 @@ pub fn the_sitting_bot_reads_a_reason_15_grant_as_a_quest_item_grant_test() -> N
       events:,
     )
   assert drop_lines(silent)
-    |> list.map(string.slice(_, 0, 28))
+    |> list.map(string.slice(_, 0, 26))
     == ["quest item drop: NOT SEEN."]
     as "no grant read is not seen"
   let entry =
     sitting_bot.read(silent, granted_frame(dominion_quest_item, reason: 49))
-  assert list.map(drop_lines(entry), string.slice(_, 0, 28))
+  assert list.map(drop_lines(entry), string.slice(_, 0, 26))
     == ["quest item drop: NOT SEEN."]
     as "an item added for the entry is no drop"
   let own =
     sitting_bot.read(silent, granted_frame(dominion_quest_item, reason: 15))
-  assert list.map(drop_lines(own), string.slice(_, 0, 24))
+  assert list.map(drop_lines(own), string.slice(_, 0, 22))
     == ["quest item drop: PASS."]
     as "a Dominion-only item dropped to a Dominion bot passes"
   let other =
     sitting_bot.read(silent, granted_frame(exile_quest_item, reason: 15))
-  assert list.map(drop_lines(other), string.slice(_, 0, 24))
+  assert list.map(drop_lines(other), string.slice(_, 0, 22))
     == ["quest item drop: FAIL."]
     as "an Exile-only item dropped to a Dominion bot fails"
   let off =
@@ -4089,4 +4092,52 @@ pub fn the_sitting_bot_reads_a_reason_15_grant_as_a_quest_item_grant_test() -> N
     ))
     == []
     as "a run with no --drop says nothing of drops"
+}
+
+pub fn drop_takes_a_creature_and_is_refused_with_press_prepare_and_equip_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The flag asks for the drop check in a run that sits. The run it cannot share is refused:
+  // the preparation, the press and its target, and the equip check, which moves items into the
+  // bag the loot arrives in. The combinations and sentences are this tool's own choice.
+  let drop_of = fn(arguments) {
+    sitting_bot.parse_arguments(arguments)
+    |> result.map(fn(options) { options.drop })
+  }
+  let near = ["--near", "Zed Qu"]
+  assert drop_of(list.append(near, ["--drop", "36884"]))
+    == Ok(option.Some(36_884))
+    as "a bot beside a character takes the creature"
+  assert drop_of(near) == Ok(option.None) as "the flag is off unless given"
+  assert drop_of(
+      list.append(["--place", "1387,1100,1.5,2.5,3.5"], ["--drop", "7"]),
+    )
+    == Ok(option.Some(7))
+    as "a bot at a place takes the flag"
+  assert drop_of(list.append(near, ["--drop", "Xeno"]))
+    == Error(sitting_bot.NotACreature(text: "Xeno"))
+    as "a name is no Creature2 id"
+  assert drop_of(list.append(near, ["--drop"]))
+    == Error(sitting_bot.MissingValue(flag: "--drop"))
+    as "the flag takes a value"
+  assert drop_of(list.append(near, ["--drop", "1", "--drop", "2"]))
+    == Error(sitting_bot.DropTwice)
+    as "the flag is given once"
+  list.each(
+    [
+      ["--prepare"],
+      ["--prepared"],
+      ["--press", "Blast", "--at", "Zed Qu"],
+    ],
+    fn(other) {
+      assert drop_of(list.flatten([near, ["--drop", "7"], other]))
+        == Error(sitting_bot.DropIsForTheFullRun)
+        as "the flag is refused with a run that is not the full one"
+    },
+  )
+  assert drop_of(list.flatten([near, ["--drop", "7", "--equip"]]))
+    == Error(sitting_bot.DropAndEquip)
+    as "the drop and the equip check are two runs"
+  assert drop_of(list.flatten([near, ["--drop", "7", "--trainer"]]))
+    == Ok(option.Some(7))
+    as "the trainer check and the drop check share a run"
 }
