@@ -3776,8 +3776,16 @@ fn answers_to_a_move(
 
 /// The lines of the report that are of the equip check.
 fn equip_lines(sitting sitting: sitting_bot.Sitting) -> List(String) {
+  report_lines(sitting:, starting: "equip ")
+}
+
+/// The lines of the report that start with the text.
+fn report_lines(
+  sitting sitting: sitting_bot.Sitting,
+  starting starting: String,
+) -> List(String) {
   sitting_bot.checks_report(sitting:, now_ms: long_after_ms)
-  |> list.filter(string.starts_with(_, "equip "))
+  |> list.filter(string.starts_with(_, starting))
 }
 
 /// The move a frame the bot sent is.
@@ -4031,8 +4039,7 @@ fn seated_to_drop(
 
 /// The lines of the report that are of the drop check.
 fn drop_lines(sitting sitting: sitting_bot.Sitting) -> List(String) {
-  sitting_bot.checks_report(sitting:, now_ms: long_after_ms)
-  |> list.filter(string.starts_with(_, "quest item drop"))
+  report_lines(sitting:, starting: "quest item drop")
 }
 
 /// The 0x0111 that adds the item for this reason.
