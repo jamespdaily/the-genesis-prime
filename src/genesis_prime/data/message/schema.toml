@@ -2907,6 +2907,16 @@ fields = [
 ]
 
 [[message]]
+id = 0x0802
+name = "cancel_buff"
+direction = "client_to_server"
+evidence = "opcode.0x802"
+summary = "the client asks to end an aura of its own player's by clicking its icon: the server's cast id of the cast that applied it, sent only for a spell of class 14 or 36 (and, for a method 10 cast, only when the player is its primary target); the client reads no answer"
+fields = [
+  { name = "cast_id", kind = "unsigned", bits = 32, evidence = "opcode.0x802", named_by = "opcode.0x802" },
+]
+
+[[message]]
 id = 0x0805
 name = "client_side_interaction_result"
 direction = "client_to_server"

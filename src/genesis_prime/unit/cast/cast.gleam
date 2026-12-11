@@ -41,6 +41,7 @@
 
 import genesis_prime/data/gap
 import genesis_prime/data/message/ability_hold
+import genesis_prime/data/message/cancel_buff.{type CancelBuff}
 import genesis_prime/data/message/cancel_cast.{type CancelCast, CancelCast}
 import genesis_prime/data/message/cast_ability
 import genesis_prime/data/message/cast_activate
@@ -152,7 +153,9 @@ pub fn take(
     intent_unit.Cancelled(cancel:) ->
       cancelled(cast:, cancel:, caster:, now:)
       |> result.map(fn(taken) { released(taken:, caster:, now_ms:) })
-    intent_unit.BuffCancelled(cancel: _) -> Ok(#(cast, []))
+    intent_unit.BuffCancelled(cancel:) ->
+      buff_cancelled(cast:, cancel:, caster:, now_ms:)
+      |> result.map(fn(taken) { released(taken:, caster:, now_ms:) })
     intent_unit.Answered(answer:) ->
       answered(cast:, answer:, caster:, now_ms:)
       |> result.map(fn(taken) { released(taken:, caster:, now_ms:) })
@@ -3364,6 +3367,65 @@ fn cancelled(
   let #(cast, effects) =
     cancelling(cast:, cancel:, caster:, now_ms: now.monotonic_ms)
   Ok(#(cast, list.append(stopped, effects)))
+}
+
+/// The client's 0x802, a click on the icon of an aura of the player's (`opcode.0x802`): the
+/// client sends it only for a spell of class 14 or 36, and for a method 10 cast only when
+/// the player is its primary target (`spell_plan.cancelable_by_click`). It ends the player's
+/// own node of the named cast and no other (bezgelor's value, a marked guess: the client
+/// reads no answer, and the node of the cast on another unit stays). A live channel is ended
+/// as a lingering cast is, its node only (a guess). A cast of another caster is not ended
+/// (a listed gap). An id that holds no cast or no node of the player's, or a class the
+/// client does not send a click for, is dropped with a debug line and the connection goes on
+/// (a second click of the same icon arrives after the first ended the node).
+fn buff_cancelled(
+  cast cast: State,
+  cancel cancel: CancelBuff,
+  caster caster: Caster,
+  now_ms now_ms: Int,
+) -> Result(#(State, List(Effect)), Refusal) {
+  let cast_id = cancel.cast_id
+  let dropped = fn(why) {
+    Ok(
+      #(cast, [
+        Log(
+          level: LogDebug,
+          text: "the client cancelled the buff of the cast "
+            <> int.to_string(cast_id)
+            <> ", which "
+            <> why,
+        ),
+      ]),
+    )
+  }
+  case cast_state.caster_of(cast_id) == caster.unit_id {
+    False -> dropped("is of another caster")
+    True ->
+      case cast_state.holder_of(cast:, cast_id:) {
+        Error(Nil) -> dropped("is not held")
+        Ok(holder) ->
+          case
+            spell_plan.cancelable_by_click(holder.spell.class),
+            holder.spell.method,
+            dict.has_key(holder.nodes, caster.unit_id)
+          {
+            False, _, _ ->
+              dropped("is of a class the client sends no click for")
+            _, spell_plan.OtherMethod(id: 10), _
+              if holder.primary_target != caster.unit_id
+            -> dropped("is a method 10 cast of another target")
+            _, _, False -> dropped("holds no node of the player's")
+            True, _, True ->
+              Ok(cast_proc.apply_removals(
+                cast:,
+                removals: [
+                  lasting.NodeOff(cast_id:, unit_id: caster.unit_id),
+                ],
+                now_ms:,
+              ))
+          }
+      }
+  }
 }
 
 /// The client's 0x805, the answer of the interaction an activate cast of castMethod 5
@@ -7194,6 +7256,14 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Casting",
       missing: "A proc held on an ally by a cast pressed from an item starts a child that reads no item's value and tells item level 0, because the entry held on an ally keeps no item; no cast of an item holds a Proc row on another player in the client's tables.",
+    ),
+    gap.Entry(
+      area: "Buff cancel",
+      missing: "A click on a buff another caster cast ends nothing, because the client's 0x802 names the cast and the server ends only the player's own node of it, which is bezgelor's value and a marked guess; the nodes of the cast on other units stay.",
+    ),
+    gap.Entry(
+      area: "Buff cancel",
+      missing: "A click during a live channel ends only the node, as a click on a lingering cast does, which is the server's guess: the client reads no answer, so how the channel reacts is not settled.",
     ),
   ]
 }

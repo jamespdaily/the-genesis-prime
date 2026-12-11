@@ -200,20 +200,27 @@ pub fn cancel_buff_of_one_of_two_casts_keeps_the_other_test() -> Nil {
   let second_id = support.pressed_id(effects: second)
   let assert [#(first_timer, 8000)] = support.started_timers(effects: first)
   let assert [#(second_timer, 8000)] = support.started_timers(effects: second)
-  let assert Ok(#(state, clicked)) =
+  let assert Ok(#(state_after, clicked)) =
     support.buff_cancelled_in(plans:, state:, cast_id: first_id, at: 2000)
   assert support.removed_targets(support.writes(effects: clicked))
     == [#(first_id, [7])]
     as "only the named cast's node goes"
+  let state_before = state
+  let state = state_after
   assert dict.has_key(state.lingering, second_id)
     as "the other cast still holds its node"
   assert dict.has_key(state.lingering, first_id) == False
   let #(_, late) = support.fired(state:, timer: first_timer, at: 9000)
   assert support.writes(effects: late) == []
+  // The other cast's timer is the one the press started, and it does what it does without
+  // the click.
   let #(_, ended) = support.fired(state:, timer: second_timer, at: 9500)
-  assert support.removed_targets(support.writes(effects: ended))
-    == [#(second_id, [7])]
-    as "the other cast ends by its own time"
+  let #(_, unclicked) =
+    support.fired(state: state_before, timer: second_timer, at: 9500)
+  assert support.writes(effects: ended) != []
+    as "the other cast's own timer still ends it"
+  assert support.writes(effects: ended) == support.writes(effects: unclicked)
+    as "the other cast ends by its own time as if no click had come"
 }
 
 pub fn cancel_buff_keeps_the_casts_nodes_on_other_units_test() -> Nil {
@@ -245,7 +252,7 @@ pub fn cancel_buff_keeps_the_casts_nodes_on_other_units_test() -> Nil {
       at: 1000,
     )
   let id = support.pressed_id(effects:)
-  let assert [#(timer, 8000)] = support.started_timers(effects:)
+  let assert [#(_, 8000)] = support.started_timers(effects:)
   let assert Ok(#(state, clicked)) =
     support.buff_cancelled_in(plans:, state:, cast_id: id, at: 2000)
   assert support.removed_targets(support.writes(effects: clicked))
@@ -253,10 +260,12 @@ pub fn cancel_buff_keeps_the_casts_nodes_on_other_units_test() -> Nil {
     as "the 0x811 names the player alone, not unit 20"
   assert dict.has_key(state.lingering, id)
     as "the cast still holds its node on unit 20"
-  let #(_, ended) = support.fired(state:, timer:, at: 9000)
-  assert support.removed_targets(support.writes(effects: ended))
-    == [#(id, [20])]
-    as "unit 20's node ends by its own time"
+  // The cast's node timer is started again for the node that stays.
+  let assert [#(timer, 7000)] = support.started_timers(effects: clicked)
+  let #(state, ended) = support.fired(state:, timer:, at: 9000)
+  assert support.finished_ids(support.writes(effects: ended)) == [id]
+    as "the cast's last node ends by its own time, and the cast finishes"
+  assert dict.has_key(state.lingering, id) == False
 }
 
 pub fn cancel_buff_class_not_cancelable_changes_nothing_test() -> Nil {

@@ -124,12 +124,26 @@ pub type SpellClass {
 
 /// The class `Spell4Base.spellClass` names.
 pub fn spell_class_of(spell_class: Int) -> SpellClass {
-  OtherSpellClass(id: spell_class)
+  case spell_class {
+    14 -> BuffNonDispelRightClickOk
+    36 -> BuffDispellable
+    37 -> BuffNonDispellable
+    38 -> DebuffDispellable
+    39 -> DebuffNonDispellable
+    other -> OtherSpellClass(id: other)
+  }
 }
 
-/// Whether the client sends a buff cancel for an aura of this class (`opcode.0x802`).
-pub fn cancelable_by_click(_class: SpellClass) -> Bool {
-  False
+/// Whether the client sends a buff cancel for an aura of this class: only 14 and 36
+/// (`opcode.0x802`).
+pub fn cancelable_by_click(class: SpellClass) -> Bool {
+  case class {
+    BuffNonDispelRightClickOk | BuffDispellable -> True
+    BuffNonDispellable
+    | DebuffDispellable
+    | DebuffNonDispellable
+    | OtherSpellClass(id: _) -> False
+  }
 }
 
 /// How a spell is cast (`Spell.CodeEnumCastMethod`, Spell4Base.castMethod).
