@@ -74,15 +74,6 @@ fn started_lingering(spell spell: Spell) -> #(State, Int) {
   #(state, start.cast_id)
 }
 
-fn debug_lines(effects effects: List(Effect)) -> List(String) {
-  list.filter_map(support.logs(effects:), fn(line) {
-    case line.0 == LogDebug {
-      True -> Ok(line.1)
-      False -> Error(Nil)
-    }
-  })
-}
-
 pub fn cancel_buff_ends_the_players_node_of_the_cast_test() -> Nil {
   use <- owned_test.run(5000)
   list.each(
@@ -287,7 +278,8 @@ pub fn cancel_buff_class_not_cancelable_changes_nothing_test() -> Nil {
         as { row.1 <> ": the connection stays" }
       assert support.writes(effects: clicked) == [] as row.1
       assert after == state as { row.1 <> ": the cast keeps its node" }
-      assert list.length(debug_lines(effects: clicked)) == 1
+      assert list.length(support.lines_at(level: LogDebug, effects: clicked))
+        == 1
         as { row.1 <> ": one debug line" }
     },
   )
@@ -328,7 +320,8 @@ pub fn cancel_buff_method_10_needs_the_player_as_primary_target_test() -> Nil {
   assert support.writes(effects: clicked) == []
     as "a method 10 cast at another unit changes nothing"
   assert after == at_another as "and its node stays"
-  assert list.length(debug_lines(effects: clicked)) == 1 as "with a debug line"
+  assert list.length(support.lines_at(level: LogDebug, effects: clicked)) == 1
+    as "with a debug line"
 }
 
 pub fn cancel_buff_unknown_cast_id_is_dropped_test() -> Nil {
@@ -350,7 +343,7 @@ pub fn cancel_buff_unknown_cast_id_is_dropped_test() -> Nil {
     as "an unknown cast id keeps the connection"
   assert support.writes(effects: clicked) == []
   assert after == state
-  assert list.length(debug_lines(effects: clicked)) == 1
+  assert list.length(support.lines_at(level: LogDebug, effects: clicked)) == 1
     as "a debug line says so"
 }
 
@@ -375,7 +368,8 @@ pub fn cancel_buff_twice_changes_nothing_test() -> Nil {
   assert support.writes(effects: second) == []
     as "the second click writes nothing"
   assert after == state
-  assert list.length(debug_lines(effects: second)) == 1 as "it is a debug line"
+  assert list.length(support.lines_at(level: LogDebug, effects: second)) == 1
+    as "it is a debug line"
 }
 
 pub fn cancel_buff_of_another_casters_cast_changes_nothing_test() -> Nil {
@@ -398,7 +392,7 @@ pub fn cancel_buff_of_another_casters_cast_changes_nothing_test() -> Nil {
   assert support.writes(effects: clicked) == []
     as "a buff another caster cast ends nothing"
   assert after == state
-  let assert [line] = debug_lines(effects: clicked)
+  let assert [line] = support.lines_at(level: LogDebug, effects: clicked)
   assert string.contains(line, "another caster")
     as "the debug line names the reason"
 }
