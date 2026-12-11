@@ -43,21 +43,9 @@ const collected = 13_391
 /// The item the kill's own drop gives.
 const dropped = 14_838
 
-/// Quest 5474 accepted with its one objective at 0 of 1.
-fn collecting() -> store.QuestRow {
-  quest_support.active(
-    quest_id: 5474,
-    state: 1,
-    placeholder: 0,
-    tracked: False,
-    done_mask: 0,
-    progress: [0],
-  )
-}
-
 pub fn a_kill_of_an_open_collect_objectives_creature_puts_its_item_in_the_holder_test() -> Nil {
   use <- owned_test.run(10_000)
-  let #(entered, rules) = driver.a_player_with(quests: [collecting()])
+  let #(entered, rules) = driver.a_player_with(quests: [loot.collecting()])
   // The kill itself asks nothing, and the end of the input holds the item at once: the item is
   // a fixed one, so no entropy is drawn.
   let #(killed, on_kill) =
@@ -93,7 +81,7 @@ pub fn a_kill_of_an_open_collect_objectives_creature_puts_its_item_in_the_holder
 
 pub fn a_kill_while_a_loot_draw_waits_gives_both_in_order_test() -> Nil {
   use <- owned_test.run(10_000)
-  let #(entered, rules) = driver.a_player_with(quests: [collecting()])
+  let #(entered, rules) = driver.a_player_with(quests: [loot.collecting()])
   let listed =
     Rules(
       ..rules,

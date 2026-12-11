@@ -24,6 +24,7 @@ import support/character_rule_driver_support as driver
 import support/character_tables
 import support/facts_support
 import support/place_support
+import support/quest_support
 import unit/cast/cast_support
 
 /// The frames the outs write to the link or put before the unit's copy.
@@ -201,5 +202,18 @@ pub fn a_corpse() -> Corpse {
     unit_id: driver.killed_unit_id,
     place: place_support.live_character_place(),
     deadline_ms: driver.corpse_for_ms,
+  )
+}
+
+/// Quest 5474 accepted with its one objective at 0 of 1: objective 8080 (item 13391) of the
+/// creature 23428's pane.
+pub fn collecting() -> store.QuestRow {
+  quest_support.active(
+    quest_id: 5474,
+    state: 1,
+    placeholder: 0,
+    tracked: False,
+    done_mask: 0,
+    progress: [0],
   )
 }

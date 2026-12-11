@@ -38,7 +38,6 @@ import genesis_prime/data/message/unit_destroyed
 import genesis_prime/data/table/id.{Creature2Id, Faction2Id, Item2Id}
 import genesis_prime/platform/address/unit_address
 import genesis_prime/platform/step/step.{type Now, Now}
-import genesis_prime/platform/store/store
 import genesis_prime/shared/combat/kill_credit.{Credit}
 import genesis_prime/shared/deadline_timer.{
   CancelDeadlineTimer, StartDeadlineTimer,
@@ -68,18 +67,6 @@ const collected = 13_391
 
 /// The item the lists give: Item2 14838 stacks to 50.
 const stimpack = 14_838
-
-/// Quest 5474 accepted with its one objective at 0 of 1.
-fn collecting() -> store.QuestRow {
-  quest_support.active(
-    quest_id: 5474,
-    state: 1,
-    placeholder: 0,
-    tracked: False,
-    done_mask: 0,
-    progress: [0],
-  )
-}
 
 /// The rules with the list of Creature2 `creature`: one item, the stimpack.
 fn listed(rules rules: Rules, creature creature: Int) -> Rules {
@@ -453,7 +440,7 @@ pub fn a_pickup_unit_stands_at_the_corpse_place_and_names_each_tail_value_test()
 pub fn a_kill_given_collect_item_goes_to_the_holder_and_a_use_given_one_to_the_bags_test() -> Nil {
   use <- owned_test.run(10_000)
   // The kill row: quest 5474's item for a kill of Creature2 23428, a grant of 1 with no roll.
-  let #(entered, rules) = driver.a_player_with(quests: [collecting()])
+  let #(entered, rules) = driver.a_player_with(quests: [loot.collecting()])
   let #(state, outs) =
     a_collect_at(
       state: entered.character,
@@ -545,7 +532,7 @@ pub fn a_kill_fills_the_holder_whatever_the_bags_hold_test() -> Nil {
 
 pub fn a_held_quest_item_counts_toward_the_objectives_need_test() -> Nil {
   use <- owned_test.run(10_000)
-  let #(entered, rules) = driver.a_player_with(quests: [collecting()])
+  let #(entered, rules) = driver.a_player_with(quests: [loot.collecting()])
   let unit = entered.unit.address
   let #(first, _) =
     a_collect_at(
@@ -583,7 +570,7 @@ pub fn the_deadline_clears_the_holder_and_sends_remove_and_a_removal_per_unit_te
   use <- owned_test.run(10_000)
   // Quest 5474's item and the creature's list make two drops of one corpse (unit 7, a deadline
   // of 1000 + 60000); a second corpse (unit 8) dies at 5000 and lies until 65000.
-  let #(entered, rules) = driver.a_player_with(quests: [collecting()])
+  let #(entered, rules) = driver.a_player_with(quests: [loot.collecting()])
   let rules = listed(rules:, creature: chompy)
   let unit = entered.unit.address
   let #(held, _) =
