@@ -11,13 +11,15 @@
 //// - `opcode.0x262`, reader 0x140096540, type 18: the unit id in 32 bits, the type in 6 bits, the
 ////   creature id in 18 bits, the item id and the item count in 32 bits each, the loot type in 4
 ////   bits, then the tail every unit type shares.
-//// None of the three has a vector in the fact file or in the recordings of this server, so the
-//// client's readers (run on these bytes with the client oracle, `client_oracle.py check`) are the
-//// evidence, and the byte-by-byte bodies are written out by hand.
+//// Each has a vector record in the fact file (`vector.opcode.0x7f2.body`, `vector.opcode.0x8a1.body`
+//// and `vector.opcode.0x262.pinata`): bytes of the server's codec that the client's own reader
+//// (`client_oracle.py check`) took whole, asserted below with `message_support.assert_vector`.
+//// None has a recording of this server. The other bodies here are written out by hand from the
+//// widths of the client's code, so the codec's own output is no part of their evidence.
 
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/loot_item.{type LootItem, LootItem}
-import genesis_prime/data/message/loot_master_entry.{LootMasterEntry}
+import genesis_prime/data/message/loot_master_entry.{type LootMasterEntry, LootMasterEntry}
 import genesis_prime/data/message/loot_notify.{LootNotify}
 import genesis_prime/data/message/loot_remove.{LootRemove}
 import genesis_prime/data/message/unit_create_pinata.{UnitCreatePinata}
@@ -150,6 +152,51 @@ pub fn loot_notify_matches_client_reader_test() -> Nil {
     as "a byte after the list is left unread"
 }
 
+/// The two items of `vector.opcode.0x7f2.body`: the first has no master candidate, the second is
+/// cash with two.
+fn vector_item(
+  loot_id: Int,
+  loot_type: Int,
+  master_list: List(LootMasterEntry),
+) -> LootItem {
+  LootItem(
+    ..item(loot_id),
+    loot_type:,
+    amount: 5,
+    requires_roll: 1,
+    explosion: 1,
+    roll_time_ms: 30_000,
+    circuit_random: 123_456_789,
+    glyph_random: 4_000_000_000,
+    item_quality_id: 77,
+    master_list:,
+  )
+}
+
+pub fn loot_notify_vector_the_client_reader_took_whole_test() -> Nil {
+  use <- owned_test.run(5000)
+  message_support.assert_vector(
+    name: "vector.opcode.0x7f2.body",
+    body: message_support.hex(
+      "4d0000000c000000050000000a00000000000000da0700000a00000016a60e00a0a279eb00000000000065cdbd09000000000000c000000040000000c07d0000a00000006061ea00002a9ab70e000000000050d6dc9b00000004000000feffffffffffffffffff00600c00000000000000",
+    ),
+    value: LootNotify(
+      owner_unit_id: 77,
+      parent_unit_id: 12,
+      explosion: 1,
+      items: [
+        vector_item(5, 0, []),
+        vector_item(6, 2, [
+          LootMasterEntry(realm_id: 16_383, character_id: 0xFFFFFFFFFFFFFFFF),
+          LootMasterEntry(realm_id: 1, character_id: 99),
+        ]),
+      ],
+    ),
+    encode: loot_notify.encode,
+    decode: loot_notify.decode,
+  )
+}
+
 pub fn loot_item_record_fields_round_trip_test() -> Nil {
   use <- owned_test.run(60_000)
   let unsigned = message_support.unsigned_of
@@ -192,6 +239,13 @@ pub fn loot_item_record_fields_round_trip_test() -> Nil {
 
 pub fn loot_remove_matches_client_reader_test() -> Nil {
   use <- owned_test.run(5000)
+  message_support.assert_vector(
+    name: "vector.opcode.0x8a1.body",
+    body: message_support.hex("4d000000"),
+    value: LootRemove(owner_unit_id: 77),
+    encode: loot_remove.encode,
+    decode: loot_remove.decode,
+  )
   // One 32-bit owner unit id, the first byte the lowest.
   message_support.assert_codec(
     name: "0x8a1 written byte by byte",
@@ -268,8 +322,17 @@ pub fn unit_create_pinata_matches_client_reader_test() -> Nil {
     encode: unit_create_pinata.encode,
     decode: unit_create_pinata.decode,
   )
+  message_support.assert_vector(
+    name: "vector.opcode.0x262.pinata",
+    body: message_support.hex(
+      "92100000d2ffffd2040000030000000f000000000000000000000000000000000000000000000000000000002000000000000000000020000000000000000000000000",
+    ),
+    value: message,
+    encode: unit_create_pinata.encode,
+    decode: unit_create_pinata.decode,
+  )
   // The type is 18 and no other value is the pinata: a body with type 4 is not one.
-  let assert Ok(door) =
+  let assert Ok(type_4) =
     bit_stream.new_writer()
     |> bit_stream.write_unsigned("unit_id", 4242, 32)
     |> bit_stream.write_unsigned("unit_type", 4, 6)
@@ -279,8 +342,8 @@ pub fn unit_create_pinata_matches_client_reader_test() -> Nil {
     |> bit_stream.write_unsigned("loot_type", 15, 4)
     |> unit_create_tail.write(tail())
     |> bit_stream.finish
-    as "the door body is written"
-  assert unit_create_pinata.decode(door)
+    as "the type 4 body is written"
+  assert unit_create_pinata.decode(type_4)
     == Error(bit_stream.UnexpectedValue(field: "unit_type", value: 4))
     as "a type 4 body is no pinata"
 }

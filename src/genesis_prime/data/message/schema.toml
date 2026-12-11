@@ -4321,7 +4321,7 @@ id = 0x07F2
 name = "loot_notify"
 direction = "server_to_client"
 evidence = "0x1400a4b20"
-summary = "the loot list of one unit: the owner unit id, the parent unit id, an explosion bit and a 32-bit count, then one item for each; the client keeps each item in its loot manager under the loot id, shows it by its loot type, and the loot owner's spray takes the scale of the parent unit (opcode.0x7f2)"
+summary = "the loot list of one unit: the owner unit id, the parent unit id, an explosion bit and a 32-bit count, then one item for each; the client keeps each item in its loot manager under the loot id and shows it by its loot type; a parent id that is not 0 is kept at the owner's 0x36a8, and its use in the owner's loot spray (the scale of the parent unit) is a lead the saved C shows only by the test of 0; with the explosion bit set the client files each item again under an id it makes itself, so a later message that names an item by the server's loot id cannot find it (opcode.0x7f2)"
 fields = [
   { name = "owner_unit_id", kind = "unsigned", bits = 32, evidence = "0x1400a4b20", named_by = "0x1403daf90" },
   { name = "parent_unit_id", kind = "unsigned", bits = 32, evidence = "0x1400a4b20", named_by = "0x14045f080" },
@@ -4332,7 +4332,7 @@ fields = [
 [[record]]
 name = "loot_item"
 evidence = "0x1400a4920"
-summary = "one loot of the 0x07F2 list: the loot id, the loot type (0 an item, 2 and 9 a currency, 6 a virtual item, 7 a loot spell, 8 an account item), the id in that type's table, the amount, the can-loot, requires-roll, one bit of no traced use and an explosion bit, the roll time in milliseconds, three values of no traced use and the master-loot candidates (opcode.0x7f2)"
+summary = "one loot of the 0x07F2 list: the loot id, the loot type (0 an item, 2 and 9 a currency, 6 a virtual item, 7 a loot spell, 8 an account item), the id in that type's table, the amount, the can-loot, requires-roll, one bit of no traced use and an explosion bit (a loot with it set cannot be taken: the pickup check refuses it), the roll time in milliseconds, three values of no traced use and the master-loot candidates (opcode.0x7f2)"
 fields = [
   { name = "loot_id", kind = "unsigned", bits = 32, evidence = "0x1400a4920", named_by = "0x1405fe2f0" },
   { name = "loot_type", kind = "unsigned", bits = 32, evidence = "0x1400a4920", named_by = "0x140659190" },
@@ -4341,7 +4341,7 @@ fields = [
   { name = "can_loot", kind = "unsigned", bits = 1, evidence = "0x1400a4920", named_by = "0x140659190" },
   { name = "requires_roll", kind = "unsigned", bits = 1, evidence = "0x1400a4920", named_by = "0x1405fe2f0" },
   { name = "master_only", kind = "unsigned", bits = 1, evidence = "0x1400a4920", open = "What does the client do with the third bit? 0x1405fe2f0 copies it to the entry's 0x50 and no use of it was found; Eldan's lead is that it marks loot only the master looter may take (0x1400a4920)." },
-  { name = "explosion", kind = "unsigned", bits = 1, evidence = "0x1400a4920", open = "What does the client do with the item's explosion bit? 0x1405fe2f0 copies it to the entry's 0x48 and no use of it was found (0x1400a4920)." },
+  { name = "explosion", kind = "unsigned", bits = 1, evidence = "0x1400a4920", named_by = "0x1403a64f0" },
   { name = "roll_time_ms", kind = "unsigned", bits = 32, evidence = "0x1400a4920", named_by = "0x140659190" },
   { name = "circuit_random", kind = "unsigned", bits = 64, evidence = "0x1400a4920", open = "What does the client do with the 64-bit value? 0x1405fe2f0 copies it into the entry and no use of it was found; Eldan's lead is that it is the random circuit data of a loot (0x1400a4920)." },
   { name = "glyph_random", kind = "unsigned", bits = 32, evidence = "0x1400a4920", open = "What does the client do with the first of the two 32-bit values? 0x1405fe2f0 copies it into the entry and no use of it was found; Eldan's lead is that it is the random glyph data of a loot (0x1400a4920)." },
@@ -4373,13 +4373,13 @@ id = 0x0262
 name = "unit_create_pinata"
 direction = "server_to_client"
 evidence = "0x140096540"
-summary = "creates a unit of type 18, a loot pinata: the Creature2 id, the item id and count of the loot it stands for and the loot type, whose table row names the unit; then the values of a player's create as a static object's"
+summary = "creates a unit of type 18, a loot pinata: the Creature2 id, which is 0 or a row the client has (else the client refuses the create), the item id and count of the loot it stands for and the loot type, whose table row names the unit (the creature's own name only when that row is missing), then the values of a player's create as a static object's (the stats; the movement commands; both factions; the world object the unit claims; the display info)"
 fields = [
   { name = "unit_id", kind = "unsigned", bits = 32, evidence = "0x140096fa0", named_by = "opcode.0x262" },
   { name = "unit_type", kind = "constant", bits = 6, value = 18, evidence = "0x140096fa0", named_by = "opcode.0x262" },
-  { name = "creature_id", kind = "unsigned", bits = 18, evidence = "0x140096540", named_by = "0x140096540" },
-  { name = "item_id", kind = "unsigned", bits = 32, evidence = "0x140096540", named_by = "0x140096540" },
+  { name = "creature_id", kind = "unsigned", bits = 18, evidence = "0x140096540", named_by = "0x140456960" },
+  { name = "item_id", kind = "unsigned", bits = 32, evidence = "0x140096540", named_by = "0x140456960" },
   { name = "item_count", kind = "unsigned", bits = 32, evidence = "0x140096540", open = "What does the client do with the pinata's count? The reader keeps it at the record's 0x10 and InitUnitFromCreate's case for type 18 does not read it (0x140096540)." },
-  { name = "loot_type", kind = "unsigned", bits = 4, evidence = "0x140096540", named_by = "0x140096540" },
+  { name = "loot_type", kind = "unsigned", bits = 4, evidence = "0x140096540", named_by = "0x140456960" },
   { name = "tail", kind = "record", record = "unit_create_tail", evidence = "0x140096fa0", named_by = "opcode.0x262" },
 ]

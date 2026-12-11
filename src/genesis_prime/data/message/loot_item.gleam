@@ -4,11 +4,11 @@
 //// A record inside a message body: one loot of the 0x07F2 list: the loot id,
 //// the loot type (0 an item, 2 and 9 a currency, 6 a virtual item, 7 a loot
 //// spell, 8 an account item), the id in that type's table, the amount, the
-//// can-loot, requires-roll, one bit of no traced use and an explosion bit, the
-//// roll time in milliseconds, three values of no traced use and the
-//// master-loot candidates (opcode.0x7f2). Its fields are listed in
-//// `schema.toml` with the client's evidence, and the fact file's `0x1400a4920`
-//// names the record.
+//// can-loot, requires-roll, one bit of no traced use and an explosion bit (a
+//// loot with it set cannot be taken: the pickup check refuses it), the roll
+//// time in milliseconds, three values of no traced use and the master-loot
+//// candidates (opcode.0x7f2). Its fields are listed in `schema.toml` with the
+//// client's evidence, and the fact file's `0x1400a4920` names the record.
 
 import genesis_prime/data/message/bit_stream.{
   type DecodeError, type Reader, type Writer,
@@ -31,8 +31,6 @@ pub type LootItem {
     /// to the entry's 0x50 and no use of it was found; Eldan's lead is that it
     /// marks loot only the master looter may take (0x1400a4920).
     master_only: Int,
-    /// Open: What does the client do with the item's explosion bit? 0x1405fe2f0
-    /// copies it to the entry's 0x48 and no use of it was found (0x1400a4920).
     explosion: Int,
     roll_time_ms: Int,
     /// Open: What does the client do with the 64-bit value? 0x1405fe2f0 copies

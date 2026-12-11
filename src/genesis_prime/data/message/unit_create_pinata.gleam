@@ -2,11 +2,14 @@
 //// never edited by hand.
 ////
 //// Message 0x0262 (unit_create_pinata), server to client: creates a unit of
-//// type 18, a loot pinata: the Creature2 id, the item id and count of the loot
-//// it stands for and the loot type, whose table row names the unit; then the
-//// values of a player's create as a static object's. Its fields are listed in
-//// `schema.toml` with the client's evidence, and the fact file's `0x140096540`
-//// names the message.
+//// type 18, a loot pinata: the Creature2 id, which is 0 or a row the client
+//// has (else the client refuses the create), the item id and count of the loot
+//// it stands for and the loot type, whose table row names the unit (the
+//// creature's own name only when that row is missing), then the values of a
+//// player's create as a static object's (the stats; the movement commands;
+//// both factions; the world object the unit claims; the display info). Its
+//// fields are listed in `schema.toml` with the client's evidence, and the fact
+//// file's `0x140096540` names the message.
 
 import genesis_prime/data/message/bit_stream.{type DecodeError, type EncodeError}
 import genesis_prime/data/message/unit_create_tail.{type UnitCreateTail}

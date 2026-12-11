@@ -4,10 +4,14 @@
 //// Message 0x07F2 (loot_notify), server to client: the loot list of one unit:
 //// the owner unit id, the parent unit id, an explosion bit and a 32-bit count,
 //// then one item for each; the client keeps each item in its loot manager
-//// under the loot id, shows it by its loot type, and the loot owner's spray
-//// takes the scale of the parent unit (opcode.0x7f2). Its fields are listed in
-//// `schema.toml` with the client's evidence, and the fact file's `0x1400a4b20`
-//// names the message.
+//// under the loot id and shows it by its loot type; a parent id that is not 0
+//// is kept at the owner's 0x36a8, and its use in the owner's loot spray (the
+//// scale of the parent unit) is a lead the saved C shows only by the test of
+//// 0; with the explosion bit set the client files each item again under an id
+//// it makes itself, so a later message that names an item by the server's loot
+//// id cannot find it (opcode.0x7f2). Its fields are listed in `schema.toml`
+//// with the client's evidence, and the fact file's `0x1400a4b20` names the
+//// message.
 
 import genesis_prime/data/message/bit_stream.{type DecodeError, type EncodeError}
 import genesis_prime/data/message/loot_item.{type LootItem}
