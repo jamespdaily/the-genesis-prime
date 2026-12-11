@@ -44,10 +44,13 @@ pub fn item(
 }
 
 pub fn added(item item: SharedItem) -> Frame {
+  added_for(item:, reason: 49)
+}
+
+/// The 0x111 that adds the item for this reason (15 is a creature's drop, 49 the entry's).
+pub fn added_for(item item: SharedItem, reason reason: Int) -> Frame {
   let assert Ok(body) =
-    item_added.encode(
-      item_added.ItemAdded(held_item: HeldItem(item:, reason: 49)),
-    )
+    item_added.encode(item_added.ItemAdded(held_item: HeldItem(item:, reason:)))
     as "0x111 encodes"
   Frame(message_id: item_added.message_id, body:)
 }

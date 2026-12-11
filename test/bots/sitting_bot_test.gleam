@@ -60,6 +60,7 @@ import genesis_prime/shared/item/item_property
 import genesis_prime/shared/unit/faction_level
 import genesis_prime/unit/cast/state as cast_state
 import genesis_prime/unit/sight/frames
+import gleam/dict
 import gleam/dynamic/decode
 import gleam/erlang/process
 import gleam/int
@@ -837,6 +838,7 @@ pub fn a_sitting_bot_and_a_player_see_each_other_appear_hear_each_others_say_lin
             press: option.None,
             trainer: option.None,
             equip: option.None,
+            drop: option.None,
           ),
           // Past the test's deadline: only the stop can end the bot inside it.
           names: fixture_names(),
@@ -936,6 +938,7 @@ pub fn a_sitting_bot_that_follows_replays_the_named_players_moves_test() -> Nil 
             press: option.None,
             trainer: option.None,
             equip: option.None,
+            drop: option.None,
           ),
           names: fixture_names(),
           routes: no_routes(),
@@ -1970,6 +1973,7 @@ pub fn a_place_schedule_has_no_whisper_and_stand_has_no_move_test() -> Nil {
         press: option.None,
         trainer: option.None,
         equip: option.None,
+        drop: option.None,
       ),
       "beside a character: the whisper goes to that character every 30 s",
     ),
@@ -1985,6 +1989,7 @@ pub fn a_place_schedule_has_no_whisper_and_stand_has_no_move_test() -> Nil {
         press: option.None,
         trainer: option.None,
         equip: option.None,
+        drop: option.None,
       ),
       "beside a character, circling: the same whisper",
     ),
@@ -1997,6 +2002,7 @@ pub fn a_place_schedule_has_no_whisper_and_stand_has_no_move_test() -> Nil {
         press: option.None,
         trainer: option.None,
         equip: option.None,
+        drop: option.None,
       ),
       "at a place, standing: chat lines and no whisper and no move",
     ),
@@ -2009,6 +2015,7 @@ pub fn a_place_schedule_has_no_whisper_and_stand_has_no_move_test() -> Nil {
         press: option.None,
         trainer: option.None,
         equip: option.None,
+        drop: option.None,
       ),
       "at a place, circling: a move every 125 ms and no whisper",
     ),
@@ -2172,6 +2179,7 @@ pub fn a_creature_the_server_shows_the_bot_reaches_the_book_and_the_log_test() -
             press: option.None,
             trainer: option.None,
             equip: option.None,
+            drop: option.None,
           ),
           // Past the test's deadline: only the stop can end the bot inside it.
           names: fixture_names(),
@@ -2312,6 +2320,7 @@ fn seated_at(
     level: 1,
     trainer: option.None,
     equip: option.None,
+    drop: option.None,
     items: [],
     report: fn(_event) { Nil },
   )
@@ -2328,6 +2337,7 @@ fn seated_on(
   level level: Int,
   trainer trainer: option.Option(sitting_bot.TrainerDuty),
   equip equip: option.Option(Int),
+  drop drop: option.Option(sitting_bot.DropDuty),
   items items: List(SharedItem),
   report report: fn(sitting_bot.Event) -> Nil,
 ) -> sitting_bot.Sitting {
@@ -2374,6 +2384,7 @@ fn seated_on(
       ..sitting_bot.client_schedule(walk:, where: sitting_bot.At(place:)),
       trainer:,
       equip:,
+      drop:,
     ),
     names: names_from(texts: [#(plasma_shot_text_id, "Plasma Shot")]),
     routes:,
@@ -3323,6 +3334,7 @@ fn a_place_run(
             press: option.None,
             trainer: option.None,
             equip: option.None,
+            drop: option.None,
           ),
           // Past the test's deadline: only the stop can end the bot inside it.
           names: fixture_names(),
@@ -3456,6 +3468,7 @@ fn seated_to_train(
       every_ms: 1000,
     )),
     equip: option.None,
+    drop: option.None,
     items: [],
     report: process.send(events, _),
   )
@@ -3698,6 +3711,7 @@ fn seated_to_equip(
     level: 1,
     trainer: option.None,
     equip: option.Some(1000),
+    drop: option.None,
     items:,
     report: process.send(events, _),
   )
@@ -3971,4 +3985,108 @@ pub fn an_unrelated_items_move_in_the_window_does_not_count_test() -> Nil {
   let assert [line, ..] = equip_lines(sitting:)
   assert string.starts_with(line, "equip chest: NOT SEEN.")
     as "a move nothing answered is not a pass"
+}
+
+// ---- what the bot reads of a creature's drop ----
+
+/// The Item2 ids of a Dominion-only and an Exile-only quest item, and the creature the bot
+/// kills for them.
+const dominion_quest_item = 6955
+
+const exile_quest_item = 6954
+
+const dropping_creature = 36_884
+
+/// The bot, a Dominion player, seated to kill the creature for quest items that its quest's
+/// `questPlayerFactionEnum` gives (1 Dominion only, 0 Exile only).
+fn seated_to_drop(
+  peer peer: tutorial_bot_support.Peer,
+  events events: process.Subject(sitting_bot.Event),
+) -> sitting_bot.Sitting {
+  seated_on(
+    game: peer.game,
+    walk: sitting_bot.Stand,
+    faction_id: faction_level.dominion_faction,
+    started_ms: 0,
+    routes: no_routes(),
+    level: 1,
+    trainer: option.None,
+    equip: option.None,
+    drop: option.Some(sitting_bot.DropDuty(
+      creature_id: dropping_creature,
+      quest_items: dict.from_list([
+        #(dominion_quest_item, 1),
+        #(exile_quest_item, 0),
+      ]),
+      rows: tutorial_bot_support.fight_rows(),
+      every_ms: 1000,
+    )),
+    items: [],
+    report: process.send(events, _),
+  )
+}
+
+/// The lines of the report that are of the drop check.
+fn drop_lines(sitting sitting: sitting_bot.Sitting) -> List(String) {
+  sitting_bot.checks_report(sitting:, now_ms: long_after_ms)
+  |> list.filter(string.starts_with(_, "quest item drop"))
+}
+
+/// The 0x0111 that adds the item for this reason.
+fn granted_frame(item2_id item2_id: Int, reason reason: Int) -> Frame {
+  loadout_support.added_for(
+    item: loadout_support.item(location: 1, index: 3, id: item2_id),
+    reason:,
+  )
+}
+
+pub fn the_sitting_bot_reads_a_reason_15_grant_as_a_quest_item_grant_test() -> Nil {
+  use <- owned_test.run(5000)
+  // A creature's drop is a 0x0111 of the reason 15 (Loot); the same item added at entry or by
+  // a purchase has another reason and is no drop.
+  let events = process.new_subject()
+  let silent =
+    seated_to_drop(
+      peer: tutorial_bot_support.scripted_peer(limit: socket_read.Open),
+      events:,
+    )
+  assert drop_lines(silent)
+    |> list.map(string.slice(_, 0, 28))
+    == ["quest item drop: NOT SEEN."]
+    as "no grant read is not seen"
+  let entry =
+    sitting_bot.read(silent, granted_frame(dominion_quest_item, reason: 49))
+  assert list.map(drop_lines(entry), string.slice(_, 0, 28))
+    == ["quest item drop: NOT SEEN."]
+    as "an item added for the entry is no drop"
+  let own =
+    sitting_bot.read(silent, granted_frame(dominion_quest_item, reason: 15))
+  assert list.map(drop_lines(own), string.slice(_, 0, 24))
+    == ["quest item drop: PASS."]
+    as "a Dominion-only item dropped to a Dominion bot passes"
+  let other =
+    sitting_bot.read(silent, granted_frame(exile_quest_item, reason: 15))
+  assert list.map(drop_lines(other), string.slice(_, 0, 24))
+    == ["quest item drop: FAIL."]
+    as "an Exile-only item dropped to a Dominion bot fails"
+  let off =
+    seated_on(
+      game: tutorial_bot_support.scripted_peer(limit: socket_read.Open).game,
+      walk: sitting_bot.Stand,
+      faction_id: faction_level.dominion_faction,
+      started_ms: 0,
+      routes: no_routes(),
+      level: 1,
+      trainer: option.None,
+      equip: option.None,
+      drop: option.None,
+      items: [],
+      report: fn(_event) { Nil },
+    )
+  assert drop_lines(sitting_bot.read(
+      off,
+      granted_frame(dominion_quest_item, reason: 15),
+    ))
+    == []
+    as "a run with no --drop says nothing of drops"
 }

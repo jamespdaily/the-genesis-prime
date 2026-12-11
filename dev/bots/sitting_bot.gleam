@@ -211,6 +211,7 @@
 
 import argv
 import bots/bot_frames
+import bots/fight_plan
 import bots/game_client.{type Chatter, type Game, type HeardLine}
 import bots/item_bot
 import bots/login_client.{type Ports, Ports}
@@ -249,6 +250,7 @@ import genesis_prime/platform/store/store
 import genesis_prime/shared/chat/chat_channel.{type ChannelType}
 import genesis_prime/shared/unit/unit_fields
 import gleam/bool
+import gleam/dict.{type Dict}
 import gleam/erlang/process.{type Pid}
 import gleam/float
 import gleam/int
@@ -940,6 +942,19 @@ pub type Schedule {
     press: Option(Press),
     trainer: Option(TrainerDuty),
     equip: Option(Int),
+    drop: Option(DropDuty),
+  )
+}
+
+/// The quest-item drop check, a stub: the Creature2 id of the creature the bot kills, the
+/// Quest2 `questPlayerFactionEnum` of each quest-start item, the rows the killer is chosen from
+/// and how often the bot looks for its next press, in milliseconds.
+pub type DropDuty {
+  DropDuty(
+    creature_id: Int,
+    quest_items: Dict(Int, Int),
+    rows: fight_plan.Rows,
+    every_ms: Int,
   )
 }
 
@@ -974,6 +989,7 @@ pub fn client_schedule(walk walk: Walk, where where: Where) -> Schedule {
     press: None,
     trainer: None,
     equip: None,
+    drop: None,
   )
 }
 

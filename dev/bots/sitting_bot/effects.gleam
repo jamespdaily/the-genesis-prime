@@ -276,6 +276,20 @@ pub fn read_equip(
   }
 }
 
+/// A message the quest-item drop check reads: a unit's death, and an item the server grants for
+/// a creature's drop.
+pub type DropEffect {
+  /// A 0x088C that marks the unit dead.
+  DropDied(unit_id: Int)
+  /// A 0x0111 of the reason 15 (Loot) that adds the Item2.
+  DropGranted(item2_id: Int)
+}
+
+/// The drop messages a frame is. A stub that reads none.
+pub fn read_drop(frame _frame: Frame) -> List(DropEffect) {
+  []
+}
+
 /// The effect a cast message is, and the book after it: a start is kept, an end
 /// is dropped.
 fn cast_effect(
