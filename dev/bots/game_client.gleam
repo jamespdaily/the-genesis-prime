@@ -45,6 +45,7 @@ import genesis_prime/data/message/resurrection_window.{type ResurrectionWindow}
 import genesis_prime/data/message/send_chat_line.{SendChatLine}
 import genesis_prime/data/message/send_whisper.{SendWhisper}
 import genesis_prime/data/message/server_hello
+import genesis_prime/data/message/shared_item.{type SharedItem}
 import genesis_prime/data/message/spell_cast_confirmed
 import genesis_prime/data/message/spell_cast_refused
 import genesis_prime/data/message/spell_effect_info
@@ -1961,6 +1962,17 @@ pub type Loadout {
   )
 }
 
+/// The items the 0x0111 messages among the frames add, in order, each with the place it is held at.
+pub fn items_in(frames frames: List(Frame)) -> List(SharedItem) {
+  decoded_in(
+    frames:,
+    message_id: item_added.message_id,
+    decode: item_added.decode,
+    name: "0x0111",
+  )
+  |> list.map(fn(added) { added.held_item.item })
+}
+
 /// The loadout the messages of an entry give (opcode.0x111.ability_bag: an item
 /// at location 4 is an ability, its item id the Spell4Base id and its bag index
 /// the slot a press names; lua.ActionBarFrame.InitializeBars: the weapon is the
@@ -1972,14 +1984,7 @@ pub type Loadout {
 /// item of the class's innate, which is in no action set, and points at it only
 /// after 0x19F, opcode.0x19f).
 pub fn loadout_in(frames frames: List(Frame)) -> Loadout {
-  let items =
-    decoded_in(
-      frames:,
-      message_id: item_added.message_id,
-      decode: item_added.decode,
-      name: "0x0111",
-    )
-    |> list.map(fn(added) { added.held_item.item })
+  let items = items_in(frames:)
   let weapon =
     list.find(items, fn(item) { item.location == 0 && item.bag_index == 16 })
     |> result.map(fn(item) { item.item_id })

@@ -22,8 +22,12 @@
 ////   spell 0, which no Spell4 row has.
 //// - Gap: 0x937 (another unit's health) is not read; the bot's own vitals are
 ////   0x92f and 0x938.
+//// - The replies the equip check judges are not effects: `read_equip` reads them for that check
+////   alone (`bots/sitting_bot/equip_checks`), so a run without it decodes none.
 
+import bots/bot_frames
 import bots/game_client
+import bots/item_bot
 import genesis_prime/data/message/combat_result
 import genesis_prime/data/message/damage_type.{type DamageType}
 import genesis_prime/data/message/float32
@@ -35,6 +39,7 @@ import genesis_prime/data/message/spell_effect_info.{type SpellEffectInfo}
 import genesis_prime/data/message/spell_effect_result
 import genesis_prime/data/message/spell_effect_tick
 import genesis_prime/data/message/spell_go
+import genesis_prime/data/message/unit_item_visuals_changed
 import genesis_prime/data/message/unit_properties_changed
 import genesis_prime/data/message/unit_property.{type UnitProperty}
 import genesis_prime/platform/socket/frame.{type Frame}
@@ -196,6 +201,78 @@ pub fn read(book book: Book, frame frame: Frame) -> #(Book, List(Effect)) {
       list.filter_map(game_client.fight_in(frames: [frame]), vitals_effect),
     )
     _ -> #(book, [])
+  }
+}
+
+/// A reply to an equip move that the equip check reads: the item moved, two items swapped, a
+/// refusal, and the bot's own unit's stats and look.
+pub type EquipEffect {
+  /// 0x0569: the item went to its place.
+  EquipMoved(item_guid: Int)
+  /// 0x0568: two items traded places.
+  EquipSwapped(first_guid: Int, second_guid: Int)
+  /// 0x056A: the server refused an item action, with its code.
+  EquipRefused(code: Int)
+  /// 0x093A of the bot's own unit: the UnitProperty2 ids it changes.
+  EquipStats(property_ids: List(Int))
+  /// 0x0933 of the bot's own unit: each visual it sets, the ItemSlot id and the ItemDisplay id
+  /// (0 empties the slot, `opcode.0x933.empty_display`).
+  EquipLook(visuals: List(#(Int, Int)))
+}
+
+/// The equip replies a message of the server is: the answers to a move whoever's they are
+/// (0x0569, 0x0568, 0x056A, which `item_bot.answer_in` reads), and the stats (0x093A) and
+/// look (0x0933) of the unit `own_unit_id` only, since another unit's decide nothing and are
+/// dropped before anything is built. None for any other message.
+pub fn read_equip(
+  frame frame: Frame,
+  own_unit_id own_unit_id: Int,
+) -> List(EquipEffect) {
+  case frame.message_id {
+    0x0569 | 0x0568 | 0x056A -> {
+      let answer = item_bot.answer_in(frames: [frame])
+      list.flatten([
+        list.map(answer.moved, fn(moved) {
+          EquipMoved(item_guid: moved.item_guid)
+        }),
+        list.map(answer.swapped, fn(swapped) {
+          EquipSwapped(
+            first_guid: swapped.first_guid,
+            second_guid: swapped.second_guid,
+          )
+        }),
+        list.map(answer.refused, fn(failed) { EquipRefused(code: failed.code) }),
+      ])
+    }
+    0x093A ->
+      bot_frames.decoded(
+        [frame],
+        unit_properties_changed.message_id,
+        unit_properties_changed.decode,
+      )
+      |> list.filter(fn(changed) { changed.unit_id == own_unit_id })
+      |> list.map(fn(changed) {
+        EquipStats(
+          property_ids: list.map(changed.properties, fn(property) {
+            property.property_id
+          }),
+        )
+      })
+    0x0933 ->
+      bot_frames.decoded(
+        [frame],
+        unit_item_visuals_changed.message_id,
+        unit_item_visuals_changed.decode,
+      )
+      |> list.filter(fn(changed) { changed.unit_id == own_unit_id })
+      |> list.map(fn(changed) {
+        EquipLook(
+          visuals: list.map(changed.item_visuals, fn(visual) {
+            #(visual.slot, visual.display_id)
+          }),
+        )
+      })
+    _ -> []
   }
 }
 
