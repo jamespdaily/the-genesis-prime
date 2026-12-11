@@ -698,6 +698,7 @@ fn role_of(message: ClientMessage) -> Role {
     | client_message.CastActivate(..)
     | client_message.CastObjectiveAbility(..)
     | client_message.ClientActivateUnit(..)
+    | client_message.ClientSetTarget(..)
     | client_message.ItemUse(..)
     | client_message.AbilityHold(..)
     | client_message.ItemMove(..)

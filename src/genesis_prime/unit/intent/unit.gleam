@@ -22,6 +22,7 @@ import genesis_prime/data/message/cast_objective_ability.{
 }
 import genesis_prime/data/message/choose_resurrection.{type ChooseResurrection}
 import genesis_prime/data/message/client_activate_unit.{type ClientActivateUnit}
+import genesis_prime/data/message/client_set_target.{type ClientSetTarget}
 import genesis_prime/data/message/client_control_echoed.{
   type ClientControlEchoed,
 }
@@ -65,6 +66,8 @@ pub type Intent {
   ShortcutPressed(press: CastObjectiveAbility)
   /// 0x00B3, the use of a unit whose creature has no activate spell.
   UnitActivated(activation: ClientActivateUnit)
+  /// 0x0185, the client's change of the player's target: the unit id, 0 for none.
+  TargetChosen(chosen: ClientSetTarget)
   /// 0x0943, the use of an item that casts a spell.
   ItemUsed(request: ItemUse)
   /// 0x07A5, the request for the fanfare of a level: it reads only the player's level, which

@@ -146,6 +146,7 @@ pub fn the_schema_generates_one_module_for_each_message_and_record_and_the_clien
       "src/genesis_prime/data/message/client_control_withdrawn.gleam",
       "src/genesis_prime/data/message/client_message.gleam",
       "src/genesis_prime/data/message/client_option.gleam",
+      "src/genesis_prime/data/message/client_set_target.gleam",
       "src/genesis_prime/data/message/client_side_interaction_result.gleam",
       "src/genesis_prime/data/message/client_wrapper.gleam",
       "src/genesis_prime/data/message/close_notice.gleam",

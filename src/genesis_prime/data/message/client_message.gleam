@@ -28,6 +28,7 @@ import genesis_prime/data/message/character_select_start.{
 import genesis_prime/data/message/choose_realm.{type ChooseRealm}
 import genesis_prime/data/message/choose_resurrection.{type ChooseResurrection}
 import genesis_prime/data/message/client_activate_unit.{type ClientActivateUnit}
+import genesis_prime/data/message/client_set_target.{type ClientSetTarget}
 import genesis_prime/data/message/client_control_echoed.{
   type ClientControlEchoed,
 }
@@ -160,6 +161,7 @@ pub type ClientMessage {
   ItemUse(message: ItemUse)
   CastObjectiveAbility(message: CastObjectiveAbility)
   ClientActivateUnit(message: ClientActivateUnit)
+  ClientSetTarget(message: ClientSetTarget)
   AbilityHold(message: AbilityHold)
   ItemMove(message: ItemMove)
   ItemSplit(message: ItemSplit)
@@ -293,6 +295,8 @@ pub fn decode(
       )
     0x00B3 ->
       decoded(body, message_id, client_activate_unit.decode, ClientActivateUnit)
+    0x0185 ->
+      decoded(body, message_id, client_set_target.decode, ClientSetTarget)
     0x04DB -> decoded(body, message_id, ability_hold.decode, AbilityHold)
     0x0182 -> decoded(body, message_id, item_move.decode, ItemMove)
     0x017D -> decoded(body, message_id, item_split.decode, ItemSplit)
@@ -445,6 +449,7 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     ItemUse(message:) -> item_use.encode(message)
     CastObjectiveAbility(message:) -> cast_objective_ability.encode(message)
     ClientActivateUnit(message:) -> client_activate_unit.encode(message)
+    ClientSetTarget(message:) -> client_set_target.encode(message)
     AbilityHold(message:) -> ability_hold.encode(message)
     ItemMove(message:) -> item_move.encode(message)
     ItemSplit(message:) -> item_split.encode(message)
@@ -537,6 +542,7 @@ pub fn message_id(message: ClientMessage) -> Int {
     ItemUse(..) -> item_use.message_id
     CastObjectiveAbility(..) -> cast_objective_ability.message_id
     ClientActivateUnit(..) -> client_activate_unit.message_id
+    ClientSetTarget(..) -> client_set_target.message_id
     AbilityHold(..) -> ability_hold.message_id
     ItemMove(..) -> item_move.message_id
     ItemSplit(..) -> item_split.message_id
@@ -625,6 +631,7 @@ pub fn name(message: ClientMessage) -> String {
     ItemUse(..) -> "item_use"
     CastObjectiveAbility(..) -> "cast_objective_ability"
     ClientActivateUnit(..) -> "client_activate_unit"
+    ClientSetTarget(..) -> "client_set_target"
     AbilityHold(..) -> "ability_hold"
     ItemMove(..) -> "item_move"
     ItemSplit(..) -> "item_split"

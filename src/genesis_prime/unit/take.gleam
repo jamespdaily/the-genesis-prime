@@ -502,6 +502,7 @@ fn intended(
         activation:,
         use_targets: unit_settings.use_targets(state.copies.quests.view),
       )
+    intent_unit.TargetChosen(chosen: _) -> #(state, [])
     intent_unit.ItemUsed(request:) ->
       connection_casting.item_use_message(
         entered: state,

@@ -400,3 +400,30 @@ pub fn the_registry_states_that_the_unprovoked_strike_of_the_creatures_that_figh
   })
     as "an entry says that a creature of Friendly To All that a kill objective names fights a player unprovoked by a server choice, a guess"
 }
+
+pub fn the_registry_states_each_clear_and_refusal_of_the_players_target_the_server_does_not_mirror_test() -> Nil {
+  use <- owned_test.run(5000)
+  use <- unitest.tags(["coverage", "gaps"])
+  let held = list.filter(gaps.registry(), fn(entry) { entry.area == "Target" })
+  let says = fn(words: List(String)) {
+    list.any(held, fn(entry) {
+      list.all(words, fn(word) { string.contains(entry.missing, word) })
+    })
+  }
+  assert says(["group retarget", "0x14055afc0"])
+    as "an entry says the group retarget a death makes is not mirrored"
+  assert says(["player-type branch", "0x14055afc0"])
+    as "an entry says the player-type branch of that retarget is not mirrored"
+  assert says(["range leash", "0x14055b960"])
+    as "an entry says the range leash is not mirrored"
+  assert says(["type 7", "SetPlayerTarget"])
+    as "an entry says the type 7 branch of SetPlayerTarget is not mirrored"
+  assert says(["stealth", "0x14047dcf0"])
+    as "an entry says the clear a stealth makes is not mirrored"
+  assert says(["dialog", "0x140557c30"])
+    as "an entry says the clear a dialog closing makes is not mirrored"
+  assert says(["cast", "target dies"])
+    as "an entry says the cast cancelled when its target dies is not mirrored"
+  assert list.all(held, fn(entry) { !string.contains(entry.missing, "#") })
+    as "no entry names an issue"
+}
