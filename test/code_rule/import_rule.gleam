@@ -496,6 +496,10 @@ pub const character_id_makers = [
     "the client's character info request names the character by its number on the wire",
   ),
   #(
+    "dev/tools/equip_string.gleam",
+    "the equip comparison's character is pinned by its profile and has no database row",
+  ),
+  #(
     "dev/load/load_walk.gleam",
     "a load run's character has a number it picked itself",
   ),
