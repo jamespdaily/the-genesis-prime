@@ -24,6 +24,10 @@ pub const message_id = 0x0262
 pub type UnitCreatePinata {
   UnitCreatePinata(
     unit_id: Int,
+    /// Open: Which Creature2 id should a pinata carry: the killed creature's,
+    /// or 0? The create is refused for an id the client has no row for and
+    /// accepts 0 (0x140096540); what the client does with a real id was not
+    /// traced here, and the server sends 0.
     creature_id: Int,
     item_id: Int,
     /// Open: What does the client do with the pinata's count? The reader keeps

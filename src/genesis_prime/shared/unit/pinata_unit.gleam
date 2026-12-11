@@ -12,8 +12,9 @@ import gleam/option.{None}
 
 /// Message 0x262 for a pinata of `count` of the item, as unit `loot_id`, at `place`. The tail
 /// has no health, level, stats or properties (the client's type 18 case reads none,
-/// `0x140096540`); the factions, the world object and socket, the display and the outfit are
-/// 0, and the server's time estimate is 0, which the reader settles.
+/// `0x140096540`); the Creature2 id is open (the schema asks which it should be) and is sent as 0;
+/// the factions, the world object and socket, the display and the outfit are 0, and the server's
+/// time estimate is 0, which the reader settles.
 pub fn create(
   item2_id item2_id: Item2Id,
   count count: Int,

@@ -4383,7 +4383,7 @@ evidence = "0x1400a4b20"
 summary = "the loot list of one unit: the owner unit id, the parent unit id, an explosion bit and a 32-bit count, then one item for each; the client keeps each item in its loot manager under the loot id and shows it by its loot type; a parent id that is not 0 is kept at the owner's 0x36a8, and its use in the owner's loot spray (the scale of the parent unit) is a lead the saved C shows only by the test of 0; with the explosion bit set the client files each item again under an id it makes itself, so a later message that names an item by the server's loot id cannot find it (opcode.0x7f2)"
 fields = [
   { name = "owner_unit_id", kind = "unsigned", bits = 32, evidence = "0x1400a4b20", named_by = "0x1403daf90" },
-  { name = "parent_unit_id", kind = "unsigned", bits = 32, evidence = "0x1400a4b20", named_by = "0x14045f080" },
+  { name = "parent_unit_id", kind = "unsigned", bits = 32, evidence = "0x1400a4b20", open = "Does the owner's loot spray need a parent unit id (the scale of the parent unit)? The client keeps a parent id that is not 0 at the owner's 0x36a8 and the saved C shows its use only by the test of 0 (0x1400a4b20); the server sends 0." },
   { name = "explosion", kind = "unsigned", bits = 1, evidence = "0x1400a4b20", named_by = "0x1403daf90" },
   { name = "items", kind = "array", count_bits = 32, element = "loot_item", evidence = "0x1400a4b20", named_by = "0x1403daf90" },
 ]
@@ -4436,7 +4436,7 @@ summary = "creates a unit of type 18, a loot pinata: the Creature2 id, which is 
 fields = [
   { name = "unit_id", kind = "unsigned", bits = 32, evidence = "0x140096fa0", named_by = "opcode.0x262" },
   { name = "unit_type", kind = "constant", bits = 6, value = 18, evidence = "0x140096fa0", named_by = "opcode.0x262" },
-  { name = "creature_id", kind = "unsigned", bits = 18, evidence = "0x140096540", named_by = "0x140456960" },
+  { name = "creature_id", kind = "unsigned", bits = 18, evidence = "0x140096540", open = "Which Creature2 id should a pinata carry: the killed creature's, or 0? The create is refused for an id the client has no row for and accepts 0 (0x140096540); what the client does with a real id was not traced here, and the server sends 0." },
   { name = "item_id", kind = "unsigned", bits = 32, evidence = "0x140096540", named_by = "0x140456960" },
   { name = "item_count", kind = "unsigned", bits = 32, evidence = "0x140096540", open = "What does the client do with the pinata's count? The reader keeps it at the record's 0x10 and InitUnitFromCreate's case for type 18 does not read it (0x140096540)." },
   { name = "loot_type", kind = "unsigned", bits = 4, evidence = "0x140096540", named_by = "0x140456960" },
