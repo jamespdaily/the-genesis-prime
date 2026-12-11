@@ -50,6 +50,7 @@ import genesis_prime/data/message/character_select_start
 import genesis_prime/data/message/choose_resurrection
 import genesis_prime/data/message/client_activate_unit
 import genesis_prime/data/message/client_control_echoed
+import genesis_prime/data/message/client_default_attack
 import genesis_prime/data/message/client_option
 import genesis_prime/data/message/client_set_target
 import genesis_prime/data/message/client_side_interaction_result
@@ -478,6 +479,14 @@ const table = [
   ),
   Row(item_use.message_id, InsideWorldMessage, ItemUse, Unit, [], [AtWorld]),
   Row(ability_hold.message_id, InsideWorldMessage, Cast, Unit, [], [AtWorld]),
+  Row(
+    client_default_attack.message_id,
+    InsideWorldMessage,
+    Cast,
+    Unit,
+    [],
+    [AtWorld],
+  ),
   Row(cancel_cast.message_id, InsideWorldMessage, Cast, Unit, [], [AtWorld]),
   Row(
     client_side_interaction_result.message_id,

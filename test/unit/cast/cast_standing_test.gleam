@@ -51,10 +51,6 @@ fn keyed(spell4_id spell4_id: Int) -> cast_state.StandingKey {
   cast_state.StandingKey(spell4_id:, from: None)
 }
 
-fn started_spells(effects effects: List(Effect)) -> List(Int) {
-  list.map(support.started_in(effects:), fn(start) { start.spell4_id })
-}
-
 fn started_ids(effects effects: List(Effect)) -> List(Int) {
   list.map(support.started_in(effects:), fn(start) { start.cast_id })
 }
@@ -75,7 +71,7 @@ pub fn standing_changed_starts_each_wanted_spell_not_yet_standing_in_list_order_
     standing(cast: cast_state.new(), caster:, wanted:, at: 1000)
   let assert [first_cast, _] = started_ids(effects:)
     as "the first call started two casts"
-  assert started_spells(effects:) == [first, second]
+  assert support.started_spell4_ids(effects:) == [first, second]
     as "two spells start two casts in list order, and the spell wanted twice starts once"
   assert dict.to_list(state.standing)
     == list.zip(started_ids(effects:), [
@@ -107,7 +103,7 @@ pub fn standing_changed_starts_each_wanted_spell_not_yet_standing_in_list_order_
     as "opcode.0x7fe, opcode.0x7ff: one call that drops a spell and adds another writes the 0x7fe of the first before the 0x7ff of the second"
   assert support.finished_ids(support.writes(effects: swap)) == [first_cast]
     as "the 0x7fe is the first spell's cast"
-  assert started_spells(effects: swap) == [third]
+  assert support.started_spell4_ids(effects: swap) == [third]
   assert set.from_list(dict.values(swapped.standing))
     == set.from_list([keyed(spell4_id: second), keyed(spell4_id: third)])
     as "the spell that was kept stands on, and the added one stands beside it"

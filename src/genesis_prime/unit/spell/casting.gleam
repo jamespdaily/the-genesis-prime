@@ -158,6 +158,7 @@ import genesis_prime/unit/movement/movement
 import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/sight/player_address
 import genesis_prime/unit/sight/shown
+import genesis_prime/unit/spell/class_attack
 import genesis_prime/unit/spell/passed_in_value
 import genesis_prime/unit/spell/spell_surge
 import genesis_prime/unit/spell/strike
@@ -992,6 +993,8 @@ pub fn caster_of(
     ),
     surge_spell: spell_surge.spell(tables:),
     weapon: entered.copies.gear.weapon,
+    attack: attack_of(tables:, entered:),
+    held_target: entered.held_target,
     players_in_sight: player_address.in_sight(
       viewers: entered.viewers,
       picture: entered.shown,
@@ -1038,6 +1041,20 @@ pub fn caster_of(
     checker: prerequisite_player.checker_of(entered:),
     bind_held: entered.bind_held,
   )
+}
+
+/// The attack the player's auto-attack press casts: its class's primary one with an item
+/// in slot 16, else its unarmed one; none when the class is not a playable one.
+fn attack_of(
+  tables tables: table_store.Tables,
+  entered entered: unit_state.State,
+) -> Option(class_attack.Attack) {
+  class_attack.of_class(tables:, class_id: entered.identity.class_id.value)
+  |> option.from_result
+  |> option.map(class_attack.chosen(
+    attacks: _,
+    weapon: entered.copies.gear.weapon,
+  ))
 }
 
 /// What the player's damage and heals read of it: its level, its Assault and Support

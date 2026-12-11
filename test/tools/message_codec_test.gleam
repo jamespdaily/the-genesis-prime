@@ -144,6 +144,7 @@ pub fn the_schema_generates_one_module_for_each_message_and_record_and_the_clien
       "src/genesis_prime/data/message/client_control_echoed.gleam",
       "src/genesis_prime/data/message/client_control_granted.gleam",
       "src/genesis_prime/data/message/client_control_withdrawn.gleam",
+      "src/genesis_prime/data/message/client_default_attack.gleam",
       "src/genesis_prime/data/message/client_message.gleam",
       "src/genesis_prime/data/message/client_option.gleam",
       "src/genesis_prime/data/message/client_set_target.gleam",

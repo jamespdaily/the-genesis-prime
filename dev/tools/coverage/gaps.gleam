@@ -107,6 +107,7 @@ import genesis_prime/unit/movement/dash
 import genesis_prime/unit/movement/movement
 import genesis_prime/unit/player/weapons
 import genesis_prime/unit/sight/held_target
+import genesis_prime/unit/spell/class_attack
 import genesis_prime/unit/spell/item_use
 import genesis_prime/unit/spell/strike
 import gleam/int
@@ -127,6 +128,7 @@ pub fn registry() -> List(Entry) {
     item_price.gaps(),
     reward_property.gaps(),
     item_use.gaps(),
+    class_attack.gaps(),
     random_stat.gaps(),
     target_group.gaps(),
     combatant.gaps(),

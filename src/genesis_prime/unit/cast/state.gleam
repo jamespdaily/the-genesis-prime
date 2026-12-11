@@ -54,6 +54,7 @@ import genesis_prime/shared/unit/unit_properties
 import genesis_prime/unit/life/heal_split
 import genesis_prime/unit/sight/player_address.{type PlayerAddress}
 import genesis_prime/unit/sight/player_state.{type PlayerState}
+import genesis_prime/unit/spell/class_attack
 import genesis_prime/unit/spell/shortcut_spell
 import gleam/bool
 import gleam/dict.{type Dict}
@@ -87,6 +88,13 @@ pub type Caster {
     surge_spell: Spell4Id,
     /// The item in the equipped slot 16, when there is one.
     weapon: Option(Item2Id),
+    /// The attack the client's auto-attack press casts: the player's class's primary one
+    /// with an item in slot 16, else its unarmed one (genesis_prime/unit/spell/class_attack);
+    /// none for a class the tables hold no attacks of, which refuses the press.
+    attack: Option(class_attack.Attack),
+    /// The unit id the client's last set-target message named, none for no target
+    /// (genesis_prime/unit/sight/held_target), which an auto-attack press casts at.
+    held_target: Option(Int),
     /// The other players in the player's sight, by unit id, with what a tell to each is
     /// addressed by (genesis_prime/unit/sight/player_address): the units a press can name as
     /// its target.
@@ -1133,10 +1141,33 @@ pub type Threshold {
   Threshold(ability: Spell, bag_spell: Spell4Id, index: Int, cast_id: Int)
 }
 
+/// Where a press of a bag spell comes from: the client's 0x9a, which names its own cast id; a
+/// held key's 0x4DB, which the server repeats until the key comes up; or the client's auto
+/// attack (0xE3), which casts once. The last two carry no client cast id: the server mints the
+/// cast id, no 0x7fd is written and a refusal carries the client cast id 0.
+pub type PressOrigin {
+  ClientCast(client_cast_id: Int)
+  HeldKey
+  AutoAttack
+}
+
 /// A press the client queued within 500 ms of a cooldown's end, or the server
 /// queues within 500 ms of the end of the current cast.
 pub type Held {
-  Held(client_cast_id: Option(Int), resolution: Resolution, until: HeldUntil)
+  Held(origin: PressOrigin, resolution: Resolution, until: HeldUntil)
+}
+
+/// The client cast id of the press, none for a held key's or the auto attack's.
+pub fn client_cast_id_of(origin origin: PressOrigin) -> Option(Int) {
+  case origin {
+    ClientCast(client_cast_id:) -> Some(client_cast_id)
+    HeldKey | AutoAttack -> None
+  }
+}
+
+/// The client cast id a refusal of the press carries: the client's own, else 0.
+pub fn refusal_cast_id(origin origin: PressOrigin) -> Int {
+  option.unwrap(client_cast_id_of(origin:), 0)
 }
 
 /// The ability whose key the player holds down: it casts when the key goes down

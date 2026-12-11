@@ -71,11 +71,6 @@ fn pressed(
   )
 }
 
-/// The Spell4 ids of the casts the effects start, in order.
-fn started_spells(effects effects: List(Effect)) -> List(Int) {
-  list.map(support.started_in(effects:), fn(start) { start.spell4_id })
-}
-
 pub fn a_stalkers_press_of_bag_index_3_casts_nano_skin_and_the_go_and_finish_follow_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
@@ -91,7 +86,7 @@ pub fn a_stalkers_press_of_bag_index_3_casts_nano_skin_and_the_go_and_finish_fol
     as "opcode.0x7fd: the press is confirmed first"
   assert list.contains(ids, 0x07F4) && list.contains(ids, 0x07FE)
     as "Spell4.46073 casts at once (castTime 0), goes, and its cast ends"
-  assert started_spells(effects:) == [38_784]
+  assert support.started_spell4_ids(effects:) == [38_784]
     as "Proxy 107792 starts 38784, Stealth - On: Prerequisite 7050 passes for a caster that is not stealthed (type 116, comparison 2)"
 }
 
@@ -168,7 +163,7 @@ pub fn a_held_key_of_bag_index_3_holds_the_innate_as_any_key_test() -> Nil {
       struck: [],
       rolls: [],
     )
-  assert started_spells(effects:) == [46_073, 38_784]
+  assert support.started_spell4_ids(effects:) == [46_073, 38_784]
     as "opcode.0x4db: the key goes down and casts 46073 with a 0x7ff in place of the 0x7fd (the client made no cast id), whose Proxy starts 38784"
   assert support.frames_of(message_id: 0x07FD, effects:) == []
     as "a held key is no press: the client has no cast id to confirm"
@@ -188,7 +183,7 @@ pub fn bag_index_4_holds_no_ability_and_is_refused_as_today_test() -> Nil {
     )
   assert support.refusal_results(effects:) == [4]
     as "a bag index past the items held is a spell the client's bag never names: 0x7fc with result 4 (spell unknown)"
-  assert started_spells(effects:) == []
+  assert support.started_spell4_ids(effects:) == []
 }
 
 // ---- unread rows ----
@@ -243,13 +238,13 @@ pub fn the_innates_go_lists_only_the_rows_the_server_reads_test() -> Nil {
   assert support.listed_effect_ids(effects: warrior) |> list.sort(int.compare)
     == [109_482, 127_652, 173_869, 173_911, 173_912]
     as "Spell4.46867's own go lists its type 73 row 173869, aimed at the caster; Proxy 127637 starts 42908 after 1 ms, whose go lists its three type 11 properties 127652, 173911 and 173912 and its type 18 row 109482 (Spell4Effects spellId=42908)"
-  assert started_spells(effects: warrior) == [42_908]
+  assert support.started_spell4_ids(effects: warrior) == [42_908]
     as "Proxies 147848 to 60915 and 210822 to 79875 are behind Prerequisites 24548 and 37438 (type 50, comparison 1: a live cast of an AMP's spell), which a caster with none fails"
   let esper =
     innate_pressed(bag: [19_102, 19_019, 19_022, 38_012], in_combat: True)
   assert support.listed_effect_ids(effects: esper) == [178_144, 199_192]
     as "Spell4.58586 holds Proxies 166935, 178143 and 204548 and the type 29 row 178144, aimed at the caster, which its own go lists; its children list the type 52 row 199192 of 76766, aimed at the primary target of a child made on the caster (Spell4Effects spellId=76766)"
-  assert started_spells(effects: esper)
+  assert support.started_spell4_ids(effects: esper)
     == [70_369, 76_766, 32_822, 32_822, 32_822, 32_822, 32_822]
     as "Proxy 166935 starts 70369 and Proxy 178143 starts 76766; Proxy 204548 to 78078 is behind Prerequisite 36531 (type 15, comparison 1: a live cast of Spell4 41590 on the caster), which a caster with no such cast fails; the periodic Proxy 178429 of 70369 (tickTime 1000, durationTime 5000) casts 32822 five times (text 504979: \"generate 1 Psi Point every 1s for 5s\")"
   // A Medic with 250 of its 450 shield, struck.
@@ -279,6 +274,6 @@ pub fn the_innates_go_lists_only_the_rows_the_server_reads_test() -> Nil {
   assert shown.description.damage_type == damage_type.HealShields
     && shown.description.health_damage_with_overkill == 60
     as "row 228914 is 0.3 x the missing shield: 0.3 x (450 - 250) = 60"
-  assert started_spells(effects: medic) == []
+  assert support.started_spell4_ids(effects: medic) == []
     as "Proxies 228915 and 228917 are behind Prerequisites 24356 and 24445 (type 15, comparison 1: an AMP's spell), which a caster with none fails"
 }

@@ -2172,6 +2172,16 @@ fields = [
 ]
 
 [[message]]
+id = 0x00E3
+name = "client_default_attack"
+direction = "client_to_server"
+evidence = "opcode.0xe3"
+summary = "the client's click on the auto attack: one bit, 1 for the key going down; the sender (0x140397850) sends it once per click, with no release message and no repeat, and makes no pending cast, so no 0x7fd is expected for it"
+fields = [
+  { name = "button_pressed", kind = "unsigned", bits = 1, evidence = "opcode.0xe3", named_by = "opcode.0xe3" },
+]
+
+[[message]]
 id = 0x0111
 name = "item_added"
 direction = "server_to_client"

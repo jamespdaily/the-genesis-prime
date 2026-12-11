@@ -24,6 +24,7 @@ import genesis_prime/data/message/choose_realm.{ChooseRealm}
 import genesis_prime/data/message/choose_resurrection.{ChooseResurrection}
 import genesis_prime/data/message/client_activate_unit.{ClientActivateUnit}
 import genesis_prime/data/message/client_control_echoed.{ClientControlEchoed}
+import genesis_prime/data/message/client_default_attack.{ClientDefaultAttack}
 import genesis_prime/data/message/client_message
 import genesis_prime/data/message/client_option.{ClientOption}
 import genesis_prime/data/message/client_set_target.{ClientSetTarget}
@@ -502,6 +503,12 @@ pub fn client_samples() -> List(#(Int, client_message.ClientMessage)) {
     #(
       0x0185,
       client_message.ClientSetTarget(message: ClientSetTarget(unit_id: 0x12345)),
+    ),
+    #(
+      0x00E3,
+      client_message.ClientDefaultAttack(message: ClientDefaultAttack(
+        button_pressed: 1,
+      )),
     ),
     #(
       0x04DB,

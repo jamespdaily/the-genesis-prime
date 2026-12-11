@@ -55,6 +55,7 @@ const camp_rows = [#(0x00BF, routing.Camp), #(0x00C0, routing.Camp)]
 const cast_rows = [
   #(0x009A, routing.Cast),
   #(0x04DB, routing.Cast),
+  #(0x00E3, routing.Cast),
   #(0x0801, routing.Cast),
   #(0x0805, routing.Cast),
 ]
@@ -421,6 +422,7 @@ const owners = [
   #(InsideWorldMessage, 0x00C0, Unit, []),
   #(InsideWorldMessage, 0x009A, Unit, []),
   #(InsideWorldMessage, 0x04DB, Unit, []),
+  #(InsideWorldMessage, 0x00E3, Unit, []),
   #(InsideWorldMessage, 0x0801, Unit, []),
   #(InsideWorldMessage, 0x0805, Unit, []),
   #(InsideWorldMessage, 0x0097, Unit, []),

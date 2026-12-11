@@ -31,6 +31,9 @@ import genesis_prime/data/message/client_activate_unit.{type ClientActivateUnit}
 import genesis_prime/data/message/client_control_echoed.{
   type ClientControlEchoed,
 }
+import genesis_prime/data/message/client_default_attack.{
+  type ClientDefaultAttack,
+}
 import genesis_prime/data/message/client_option.{type ClientOption}
 import genesis_prime/data/message/client_set_target.{type ClientSetTarget}
 import genesis_prime/data/message/client_side_interaction_result.{
@@ -169,6 +172,7 @@ pub type ClientMessage {
   ClientActivateUnit(message: ClientActivateUnit)
   ClientSetTarget(message: ClientSetTarget)
   AbilityHold(message: AbilityHold)
+  ClientDefaultAttack(message: ClientDefaultAttack)
   ItemMove(message: ItemMove)
   ItemSplit(message: ItemSplit)
   ItemDelete(message: ItemDelete)
@@ -307,6 +311,13 @@ pub fn decode(
     0x0185 ->
       decoded(body, message_id, client_set_target.decode, ClientSetTarget)
     0x04DB -> decoded(body, message_id, ability_hold.decode, AbilityHold)
+    0x00E3 ->
+      decoded(
+        body,
+        message_id,
+        client_default_attack.decode,
+        ClientDefaultAttack,
+      )
     0x0182 -> decoded(body, message_id, item_move.decode, ItemMove)
     0x017D -> decoded(body, message_id, item_split.decode, ItemSplit)
     0x0149 -> decoded(body, message_id, item_delete.decode, ItemDelete)
@@ -463,6 +474,7 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     ClientActivateUnit(message:) -> client_activate_unit.encode(message)
     ClientSetTarget(message:) -> client_set_target.encode(message)
     AbilityHold(message:) -> ability_hold.encode(message)
+    ClientDefaultAttack(message:) -> client_default_attack.encode(message)
     ItemMove(message:) -> item_move.encode(message)
     ItemSplit(message:) -> item_split.encode(message)
     ItemDelete(message:) -> item_delete.encode(message)
@@ -559,6 +571,7 @@ pub fn message_id(message: ClientMessage) -> Int {
     ClientActivateUnit(..) -> client_activate_unit.message_id
     ClientSetTarget(..) -> client_set_target.message_id
     AbilityHold(..) -> ability_hold.message_id
+    ClientDefaultAttack(..) -> client_default_attack.message_id
     ItemMove(..) -> item_move.message_id
     ItemSplit(..) -> item_split.message_id
     ItemDelete(..) -> item_delete.message_id
@@ -651,6 +664,7 @@ pub fn name(message: ClientMessage) -> String {
     ClientActivateUnit(..) -> "client_activate_unit"
     ClientSetTarget(..) -> "client_set_target"
     AbilityHold(..) -> "ability_hold"
+    ClientDefaultAttack(..) -> "client_default_attack"
     ItemMove(..) -> "item_move"
     ItemSplit(..) -> "item_split"
     ItemDelete(..) -> "item_delete"
