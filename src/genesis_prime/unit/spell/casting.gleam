@@ -1522,18 +1522,16 @@ fn effect_carried(
   let tables = unit_settings.tables
   case effect {
     cast_state.Send(frame:) -> #(entered, [out.Write(frame:)])
-    cast_state.SendLogged(frame:, kind:, unit_id:) ->
-      case
-        combat_log_options.shows(
-          options: entered.combat_log,
-          kind:,
-          unit_id:,
-          own_unit_id: entered.unit_id,
-        )
-      {
-        True -> #(entered, [out.Write(frame:)])
-        False -> #(entered, [])
-      }
+    cast_state.SendLogged(frame:, kind:, unit_id:) -> #(
+      entered,
+      combat_log_options.written(
+        options: entered.combat_log,
+        kind:,
+        unit_id:,
+        own_unit_id: entered.unit_id,
+        frame:,
+      ),
+    )
     cast_state.Broadcast(news:) -> #(entered, [broadcast(entered:, news:)])
     cast_state.StartTimer(timer:, after_ms:) -> #(entered, [
       out.StartTimer(timer:, after_ms:),

@@ -15,6 +15,8 @@
 //// and hides no entry here (`gaps`).
 
 import genesis_prime/data/gap
+import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/unit/out.{type Out}
 import gleam/int
 
 /// The two words the client keeps: the flag (game+0x7ba4, only bit 0 is ever set) and the
@@ -70,6 +72,21 @@ pub fn shows(
   case bit_of(kind) {
     Ok(bit) -> int.bitwise_and(options.hidden_kinds, bit) == 0
     Error(Nil) -> unit_id == own_unit_id
+  }
+}
+
+/// The write of one 0x247 entry for the player's client: the frame when `shows` says the entry
+/// is shown, nothing when the options hide it.
+pub fn written(
+  options options: Options,
+  kind kind: Int,
+  unit_id unit_id: Int,
+  own_unit_id own_unit_id: Int,
+  frame frame: Frame,
+) -> List(Out) {
+  case shows(options:, kind:, unit_id:, own_unit_id:) {
+    True -> [out.Write(frame:)]
+    False -> []
   }
 }
 

@@ -1505,20 +1505,16 @@ fn life_news(
         out.Write(connection_frames.death_state_frame(unit_id:, dead: False)),
       ],
     )
-    unit_news.DeathLogged ->
-      case
-        combat_log_options.shows(
-          options: entered.combat_log,
-          kind: combat_log_options.death,
-          unit_id:,
-          own_unit_id: entered.unit_id,
-        )
-      {
-        True -> #(entered, [
-          out.Write(connection_frames.combat_log_frame(unit_id:, died: True)),
-        ])
-        False -> #(entered, [])
-      }
+    unit_news.DeathLogged -> #(
+      entered,
+      combat_log_options.written(
+        options: entered.combat_log,
+        kind: combat_log_options.death,
+        unit_id:,
+        own_unit_id: entered.unit_id,
+        frame: connection_frames.combat_log_frame(unit_id:, died: True),
+      ),
+    )
     unit_news.CameBackLogged -> #(entered, [
       out.Write(connection_frames.combat_log_frame(unit_id:, died: False)),
     ])

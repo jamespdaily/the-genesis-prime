@@ -430,7 +430,8 @@ pub fn take(
       ))
     intent_unit.WorldEntryOptionsSent(..)
     | intent_unit.CombatLogFlagSent(..)
-    | intent_unit.CombatLogKindsSent(..) -> Ok(Kept(state))
+    | intent_unit.CombatLogKindsSent(..) ->
+      panic as "the combat log options are kept by movement_step and never reach the movement rule"
     intent_unit.TerrainReady(loaded: decoded) ->
       Ok(Reported(
         state: in_zone(state:, world_zone_id: decoded.world_zone_id),
