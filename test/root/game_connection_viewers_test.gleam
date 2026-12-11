@@ -115,6 +115,7 @@ import support/place_support
 import support/planted_table
 import support/player_state_support
 import support/quest_support
+import support/shown_creature_support
 import support/simple_unit_support
 import support/unit_driver
 import support/world_watch_support
@@ -4712,4 +4713,106 @@ pub fn a_viewer_writes_the_0x93e_of_a_creature_only_while_it_shows_it_test() -> 
   let #(_, again) = game_connection_support.feed(state, created_tagged(30))
   assert tagger_of_create(again) == #(30, 0)
     as "shown again, the create carries the tag the creature holds now"
+}
+
+/// The target the unit holds, which the client's 0x0185 set.
+fn held_target_of(state state: game_connection.State) -> Option(Int) {
+  let assert Some(unit) = unit_driver.unit_of(state)
+    as "the player is still in the world"
+  unit.held_target
+}
+
+/// The player in the world seeing creatures 40 and 41, which has sent the client's 0x0185 for
+/// creature 40, and the target it holds then.
+fn targeting_creature_40() -> #(game_connection.State, Option(Int)) {
+  let creature = fn() {
+    shown_creature_support.a_creature(
+      at: place_support.at(
+        world_id: 3460,
+        world_zone_id: 5967,
+        x: 1.0,
+        y: 2.0,
+        z: 3.0,
+      ),
+      face: None,
+      faced_yaw: None,
+    )
+  }
+  let seeing =
+    unit_driver.with_unit(
+      state: game_connection_support.in_world(),
+      change: fn(unit) {
+        unit_state.State(
+          ..unit,
+          shown: dict.from_list([#(40, creature()), #(41, creature())]),
+        )
+      },
+    )
+  let #(targeting, _) =
+    game_connection_support.read(
+      state: seeing,
+      bytes: game_connection_support.keyed_world_message(
+        message_id: 0x0185,
+        body: <<40:32-little>>,
+      ),
+    )
+  #(targeting, held_target_of(state: targeting))
+}
+
+pub fn the_held_target_clears_when_it_leaves_sight_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let #(_, held) = targeting_creature_40()
+  assert held == Some(40)
+    as "the client's 0x0185 for a creature the picture shows is held"
+  list.each(
+    [
+      #(
+        "a removal news",
+        game_connection_support.sent_by_a_peer(game_connection_support.news_of(
+          unit_id: 40,
+          news: Removed,
+        )),
+        None,
+      ),
+      #(
+        "the map's gone",
+        game_connection_support.sent_by_the_map(map_message.Gone(unit_id: 40)),
+        None,
+      ),
+      #(
+        "the map's objects unseen",
+        game_connection_support.sent_by_the_map(
+          map_message.ObjectsUnseen(unit_ids: [40]),
+        ),
+        None,
+      ),
+      #(
+        "the removal of another unit the client shows",
+        game_connection_support.sent_by_a_peer(game_connection_support.news_of(
+          unit_id: 41,
+          news: Removed,
+        )),
+        Some(40),
+      ),
+      #(
+        "the removal of a unit the client was not shown",
+        game_connection_support.sent_by_a_peer(game_connection_support.news_of(
+          unit_id: 77,
+          news: Removed,
+        )),
+        Some(40),
+      ),
+      #(
+        "the map's gone of a unit the client was not shown",
+        game_connection_support.sent_by_the_map(map_message.Gone(unit_id: 77)),
+        Some(40),
+      ),
+    ],
+    fn(row) {
+      let #(reason, event, expected) = row
+      let #(state, _) = targeting_creature_40()
+      let #(state, _) = game_connection_support.feed(state, event)
+      assert held_target_of(state:) == expected as reason
+    },
+  )
 }

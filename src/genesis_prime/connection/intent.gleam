@@ -194,6 +194,8 @@ fn taken(message message: ClientMessage) -> Taken {
       ByUnit(unit.ShortcutPressed(press:))
     client_message.ClientActivateUnit(message: activation) ->
       ByUnit(unit.UnitActivated(activation:))
+    client_message.ClientSetTarget(message: chosen) ->
+      ByUnit(unit.TargetChosen(chosen:))
     client_message.ItemUse(message: request) -> ByUnit(unit.ItemUsed(request:))
     client_message.ChooseResurrection(message: choice) ->
       ByUnit(unit.ResurrectionChosen(choice:))

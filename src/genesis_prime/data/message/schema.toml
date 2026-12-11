@@ -2150,6 +2150,16 @@ fields = [
 ]
 
 [[message]]
+id = 0x0185
+name = "client_set_target"
+direction = "client_to_server"
+evidence = "opcode.0x185"
+summary = "the client sets or clears the player's target: the unit id alone, 0 for none"
+fields = [
+  { name = "unit_id", kind = "unsigned", bits = 32, evidence = "opcode.0x185", named_by = "opcode.0x185" },
+]
+
+[[message]]
 id = 0x04DB
 name = "ability_hold"
 direction = "client_to_server"

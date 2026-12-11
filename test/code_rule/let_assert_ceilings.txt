@@ -36,7 +36,7 @@ genesis_prime/character/character_rule 2
 genesis_prime/character/character_state 1
 genesis_prime/character/chat/dev_command 3
 genesis_prime/character/experience 8
-genesis_prime/character/interaction 2
+genesis_prime/character/interaction 1
 genesis_prime/character/item/currency 1
 genesis_prime/character/item/random_stat 4
 genesis_prime/character/quest/click_objective 1
@@ -78,7 +78,7 @@ genesis_prime/shared/creature/creature_auto_attack 1
 genesis_prime/shared/creature/creature_kind 1
 genesis_prime/shared/creature/creature_path 2
 genesis_prime/shared/creature/creature_special 1
-genesis_prime/shared/creature/spawn 3
+genesis_prime/shared/creature/spawn 4
 genesis_prime/shared/item/appearance 1
 genesis_prime/shared/item/gear 2
 genesis_prime/shared/player/character_creation 2

@@ -27,6 +27,7 @@ import genesis_prime/data/message/cast_result
 import genesis_prime/data/message/choose_resurrection.{ChooseResurrection}
 import genesis_prime/data/message/client_activate_unit.{ClientActivateUnit}
 import genesis_prime/data/message/client_control_echoed.{ClientControlEchoed}
+import genesis_prime/data/message/client_set_target.{ClientSetTarget}
 import genesis_prime/data/message/client_side_interaction_result.{
   ClientSideInteractionResult,
 }
@@ -288,6 +289,18 @@ fn rows() -> List(Row) {
       why: "0x00B3 is the use of a unit with no activate spell",
     ),
     row(
+      message_id: 0x0185,
+      encoded: client_set_target.encode(ClientSetTarget(unit_id: 546)),
+      expected: unit.TargetChosen(ClientSetTarget(unit_id: 546)),
+      why: "0x0185 is the player's choice of the unit 546 as the target",
+    ),
+    row(
+      message_id: 0x0185,
+      encoded: client_set_target.encode(ClientSetTarget(unit_id: 0)),
+      expected: unit.TargetChosen(ClientSetTarget(unit_id: 0)),
+      why: "0x0185 with the unit 0 is the clear of the target",
+    ),
+    row(
       message_id: 0x0943,
       encoded: item_use.encode(item),
       expected: unit.ItemUsed(item),
@@ -359,7 +372,8 @@ pub fn every_row_of_the_routing_table_the_unit_owns_decodes_to_its_intent_or_is_
       }
     }
   })
-  // The rows are the table's rows of the unit, no more and no fewer.
+  // The rows are the table's rows of the unit, no more and no fewer; a message
+  // with two bodies (0x0185 names a unit, or 0 for none) has two rows.
   let owned =
     routing.message_ids(arrival: InsideWorldMessage)
     |> list.filter(fn(message_id) {

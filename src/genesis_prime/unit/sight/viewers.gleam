@@ -234,6 +234,7 @@ import genesis_prime/unit/movement/movement
 import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/sight/frames as connection_frames
 import genesis_prime/unit/sight/held_changes
+import genesis_prime/unit/sight/held_target
 import genesis_prime/unit/sight/player_address
 import genesis_prime/unit/sight/player_state.{type PlayerState, PlayerState}
 import genesis_prime/unit/sight/shown.{ShownCreature, ShownObject, ShownPlayer}
@@ -1413,25 +1414,37 @@ fn creature_news(
     return: #(entered, []),
   )
   let updated = case news {
-    unit_news.Health(health:, dead:) ->
-      unit_state.with_shown_unit_changed(
-        entered:,
-        unit_id:,
-        change: fn(picture) {
-          let picture = case dead {
-            True -> shown.with_alive(picture:, unit_id:, alive: False)
-            False -> picture
-          }
-          shown.with_player_health(picture:, unit_id:, health:, dead:)
-        },
+    unit_news.Health(health:, dead:) -> {
+      let dead = shown.is_dead(health:, dead:)
+      unit_state.State(
+        ..unit_state.with_shown_unit_changed(
+          entered:,
+          unit_id:,
+          change: fn(picture) {
+            let picture = case dead {
+              True -> shown.with_alive(picture:, unit_id:, alive: False)
+              False -> picture
+            }
+            shown.with_player_health(picture:, unit_id:, health:, dead:)
+          },
+        ),
+        held_target: held_target.health_told(
+          held: entered.held_target,
+          unit_id:,
+          dead:,
+        ),
       )
+    }
     unit_news.Died ->
-      unit_state.with_shown_unit_changed(
-        entered:,
-        unit_id:,
-        change: fn(picture) {
-          shown.with_alive(picture:, unit_id:, alive: False)
-        },
+      unit_state.State(
+        ..unit_state.with_shown_unit_changed(
+          entered:,
+          unit_id:,
+          change: fn(picture) {
+            shown.with_alive(picture:, unit_id:, alive: False)
+          },
+        ),
+        held_target: held_target.unit_gone(held: entered.held_target, unit_id:),
       )
     unit_news.CameBack
     | unit_news.DeathLogged
@@ -1963,8 +1976,8 @@ fn objects_shown(
 
 /// The unit no longer showing the unit, the casts of it forgotten (the client is
 /// written their finish before the unit's 0x355, `finishes_of_forgotten_casts`), the casts
-/// it listed no longer held for it (`client_casts.unit_forgotten`) and the news held for it
-/// dropped.
+/// it listed no longer held for it (`client_casts.unit_forgotten`), the news held for it
+/// dropped and the player's target cleared when it is the unit (`held_target.unit_gone`).
 fn unit_forgotten(
   entered entered: unit_state.State,
   unit_id unit_id: Int,
@@ -1980,6 +1993,7 @@ fn unit_forgotten(
       unit_id:,
     ),
     strike: strike.forget(strike: entered.strike, unit_id:),
+    held_target: held_target.unit_gone(held: entered.held_target, unit_id:),
   )
 }
 

@@ -106,6 +106,7 @@ import genesis_prime/unit/life/landing as connection_landing
 import genesis_prime/unit/movement/dash
 import genesis_prime/unit/movement/movement
 import genesis_prime/unit/player/weapons
+import genesis_prime/unit/sight/held_target
 import genesis_prime/unit/spell/item_use
 import genesis_prime/unit/spell/strike
 import gleam/int
@@ -208,6 +209,7 @@ pub fn registry() -> List(Entry) {
     creature_book.gaps(),
     tutorial_bot.gaps(),
     seat_rule.gaps(),
+    held_target.gaps(),
     sitting_bot.gaps(),
   ])
 }

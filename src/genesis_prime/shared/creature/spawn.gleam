@@ -2916,6 +2916,18 @@ fn display_in_group(
   |> result.replace_error(NoDisplayRow(display_info_id:))
 }
 
+/// The Creature2 row of a unit a spawn made. The load fails for a spawn whose row the tables lack
+/// (`valid_creature`), so a spawned unit has its row and a missing one is a broken invariant: the
+/// caller crashes and its supervisor rebuilds it from storage.
+pub fn row_of_spawned(
+  tables tables: table_store.Tables,
+  creature_id creature_id: Creature2Id,
+) -> Creature2 {
+  let assert Ok(row) = creature2.get(tables, creature_id)
+    as "a spawned unit's Creature2 row is in the tables its spawn was loaded from"
+  row
+}
+
 /// The creature's row, when the client would load it (`0x140485790`).
 fn valid_creature(
   catalog catalog: Catalog,

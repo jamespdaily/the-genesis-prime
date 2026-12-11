@@ -8,7 +8,7 @@
 ////                                                 ─▶ Hello, CharacterSelect, WorldEntry or WorldMessage
 //// the frame inside 0x038C                    ─▶ route(stage, InsideWorldMessage, id)
 ////                                                 ─▶ Movement, Camp, Chat, Cast,
-////                                                    Activation, Binding, Recall, Shortcut, UnitActivation, ItemUse, Life, Innate, LevelUp, Dash, DashPress, Sprint, Weapons, LimitedActionSet, Interaction, Quest,
+////                                                    Activation, Binding, Recall, Shortcut, UnitActivation, Targeting, ItemUse, Life, Innate, LevelUp, Dash, DashPress, Sprint, Weapons, LimitedActionSet, Interaction, Quest,
 ////                                                    QuestTurnIn, Inventory, VendorPurchase, VendorBuyback, VendorSale, VendorSellJunk, TradeskillLearn, Info, Friendship, PathUnlock, PathChange or Dropped
 //// a message with no row, or one not taken at the stage ─▶ Error(Nil): the rule logs it as unhandled
 //// ```
@@ -51,6 +51,7 @@ import genesis_prime/data/message/choose_resurrection
 import genesis_prime/data/message/client_activate_unit
 import genesis_prime/data/message/client_control_echoed
 import genesis_prime/data/message/client_option
+import genesis_prime/data/message/client_set_target
 import genesis_prime/data/message/client_side_interaction_result
 import genesis_prime/data/message/combat_log_flag
 import genesis_prime/data/message/combat_log_kinds
@@ -152,6 +153,8 @@ pub type Feature {
   /// The use of a unit whose creature has no activate spell, which the client sends at
   /// once with no cast (genesis_prime/unit/cast/cast `activate_unit`).
   UnitActivation
+  /// The client's change of the player's target, 0x0185 (genesis_prime/unit/sight/held_target).
+  Targeting
   /// The use of an item that casts a spell, 0x0943 (genesis_prime/unit/cast/cast `use_item`).
   ItemUse
   /// The player's choice of how to come back from death
@@ -461,6 +464,14 @@ const table = [
     client_activate_unit.message_id,
     InsideWorldMessage,
     UnitActivation,
+    Unit,
+    [],
+    [AtWorld],
+  ),
+  Row(
+    client_set_target.message_id,
+    InsideWorldMessage,
+    Targeting,
     Unit,
     [],
     [AtWorld],

@@ -103,6 +103,9 @@ pub type State {
     viewers: Dict(UnitAddress, player_address.Viewer),
     /// The units its own client shows (genesis_prime/unit/sight/shown).
     shown: shown.Picture,
+    /// The unit id the player's target is, which the client's last 0x0185 named and the
+    /// picture showed: none when it holds none (genesis_prime/unit/sight/held_target).
+    held_target: Option(Int),
     /// The pictured creatures that face each unit, derived from `shown`
     /// (genesis_prime/unit/sight/facers): every write of one unit of `shown` goes through
     /// `with_shown_unit_changed`; only the objects the sight inserts, which have no face, are
@@ -214,6 +217,7 @@ pub fn new(start start: UnitStart, derived derived: Derived) -> State {
     clock_origin_ms: derived.clock_origin_ms,
     viewers: dict.new(),
     shown: dict.new(),
+    held_target: None,
     facers: facers.new(),
     client_casts: client_casts.new(),
     gone: set.new(),

@@ -37,7 +37,6 @@ import genesis_prime/platform/socket/encrypted_frame
 import genesis_prime/shared/unit/unit_fields
 import gleam/dict
 import gleam/list
-import gleam/string
 import support/fixture_tables
 import support/recording_support
 import tools/coverage/engine
@@ -498,22 +497,12 @@ pub fn target_exit_test() -> Nil {
     as "and prints its total of 0"
 }
 
-pub fn target_gap_test() -> Nil {
+pub fn the_target_message_is_no_longer_a_gap_test() -> Nil {
   use <- owned_test.run(5000)
   use <- unitest.tags(["coverage"])
   let routing = coverage_support.engine_named("Client message routing")
-  let assert [gap] =
-    list.filter(routing.missing, fn(gap) { gap.type_number == 0x0185 })
-    as "the routing engine lists 0x0185 as a message the server does not handle"
-  assert gap.fact_key == "opcode.0x185"
-  assert !list.contains(engine.handled_client_message_ids(), 0x0185)
-    as "no rule names 0x0185"
-  assert string.contains(gap.reason, "No rule reads client message 0x0185")
-    && string.contains(gap.reason, "logged as unhandled")
-    as "the gap says no rule reads the message and it is logged as unhandled"
-  assert string.contains(gap.reason, "uiFlags 0x4000")
-    && string.contains(gap.reason, "stealth level above 1")
-    && string.contains(gap.reason, "the server refuses neither")
-    as "the gap names both refusals of the client and says the server makes neither"
-  assert !string.contains(gap.reason, "#") as "the gap names no issue"
+  assert !list.any(routing.missing, fn(gap) { gap.type_number == 0x0185 })
+    as "the routing engine lists no gap for 0x0185, a message a rule reads"
+  assert list.contains(engine.handled_client_message_ids(), 0x0185)
+    as "a rule names 0x0185"
 }

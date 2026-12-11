@@ -215,6 +215,21 @@ pub fn the_innate_choice_is_a_row_taken_inside_0x038c_with_the_player_in_the_wor
     as "it is not taken outside 0x038C"
 }
 
+pub fn the_target_change_is_a_row_taken_inside_0x038c_with_the_player_in_the_world_test() -> Nil {
+  use <- owned_test.run(5000)
+  assert routing.route(AtWorld, InsideWorldMessage, 0x0185)
+    == Ok(routing.Targeting)
+    as "0x0185 is the targeting row in the world (opcode.0x185: the client sends it from inside 0x038C like every message of the world)"
+  assert routing.route(AtCharacterSelect, InsideWorldMessage, 0x0185)
+    == Error(Nil)
+    as "it is not taken in character select: the player has no unit to target with"
+  assert routing.route(BeforeHelloReply, InsideWorldMessage, 0x0185)
+    == Error(Nil)
+    as "it is not taken before the hello reply"
+  assert routing.route(AtWorld, OnItsOwn, 0x0185) == Error(Nil)
+    as "it is not taken outside 0x038C"
+}
+
 const interaction_ids = [0x07EA, 0x0356]
 
 pub fn interaction_messages_route_to_interaction_test() -> Nil {
@@ -413,6 +428,7 @@ const owners = [
   #(InsideWorldMessage, 0x0831, Unit, []),
   #(InsideWorldMessage, 0x009D, Unit, []),
   #(InsideWorldMessage, 0x00B3, Unit, []),
+  #(InsideWorldMessage, 0x0185, Unit, []),
   #(InsideWorldMessage, 0x0943, Unit, []),
   #(InsideWorldMessage, 0x015A, Unit, []),
   #(InsideWorldMessage, 0x015C, Unit, []),

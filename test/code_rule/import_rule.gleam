@@ -538,6 +538,7 @@ pub const unit_fact_features = [
   #("unit/spell/sprint_step", [0x017E]),
   #("unit/player/weapons", [0x0177]),
   #("unit/player/innate_choice", [0x016F]),
+  #("unit/sight/held_target", [0x0185]),
   #("character/chat/chat", [0x01C3, 0x01D4]),
   #("unit/spell/level_up", [0x07A5]),
   #("character/quest/quest", [0x035B, 0x0365, 0x035A, 0x0360, 0x0364, 0x035E]),

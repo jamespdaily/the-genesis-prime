@@ -26,6 +26,7 @@ import genesis_prime/data/message/client_activate_unit.{ClientActivateUnit}
 import genesis_prime/data/message/client_control_echoed.{ClientControlEchoed}
 import genesis_prime/data/message/client_message
 import genesis_prime/data/message/client_option.{ClientOption}
+import genesis_prime/data/message/client_set_target.{ClientSetTarget}
 import genesis_prime/data/message/client_side_interaction_result.{
   ClientSideInteractionResult,
 }
@@ -497,6 +498,10 @@ pub fn client_samples() -> List(#(Int, client_message.ClientMessage)) {
       client_message.ClientActivateUnit(message: ClientActivateUnit(
         unit_id: 0x12345,
       )),
+    ),
+    #(
+      0x0185,
+      client_message.ClientSetTarget(message: ClientSetTarget(unit_id: 0x12345)),
     ),
     #(
       0x04DB,
