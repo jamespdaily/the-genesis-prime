@@ -186,6 +186,8 @@ fn taken(message message: ClientMessage) -> Taken {
       ByUnit(unit.Casting(unit.KeyHeld(hold:)))
     client_message.CancelCast(message: cancel) ->
       ByUnit(unit.Casting(unit.Cancelled(cancel:)))
+    client_message.CancelBuff(message: cancel) ->
+      ByUnit(unit.Casting(unit.BuffCancelled(cancel:)))
     client_message.ClientSideInteractionResult(message: answer) ->
       ByUnit(unit.Casting(unit.Answered(answer:)))
     client_message.CastActivate(message: press) ->

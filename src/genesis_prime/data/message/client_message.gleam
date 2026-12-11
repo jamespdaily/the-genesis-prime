@@ -12,6 +12,7 @@ import genesis_prime/data/message/action_set_save.{type ActionSetSave}
 import genesis_prime/data/message/bit_stream.{type DecodeError, type EncodeError}
 import genesis_prime/data/message/camp_finished.{type CampFinished}
 import genesis_prime/data/message/camp_request.{type CampRequest}
+import genesis_prime/data/message/cancel_buff.{type CancelBuff}
 import genesis_prime/data/message/cancel_cast.{type CancelCast}
 import genesis_prime/data/message/cast_ability.{type CastAbility}
 import genesis_prime/data/message/cast_activate.{type CastActivate}
@@ -182,6 +183,7 @@ pub type ClientMessage {
   InnateIndexChosen(message: InnateIndexChosen)
   ReplayLevelUp(message: ReplayLevelUp)
   CancelCast(message: CancelCast)
+  CancelBuff(message: CancelBuff)
   ClientSideInteractionResult(message: ClientSideInteractionResult)
   StuckRecall(message: StuckRecall)
   ChooseResurrection(message: ChooseResurrection)
@@ -328,6 +330,7 @@ pub fn decode(
       decoded(body, message_id, innate_index_chosen.decode, InnateIndexChosen)
     0x07A5 -> decoded(body, message_id, replay_level_up.decode, ReplayLevelUp)
     0x0801 -> decoded(body, message_id, cancel_cast.decode, CancelCast)
+    0x0802 -> decoded(body, message_id, cancel_buff.decode, CancelBuff)
     0x0805 ->
       decoded(
         body,
@@ -484,6 +487,7 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     InnateIndexChosen(message:) -> innate_index_chosen.encode(message)
     ReplayLevelUp(message:) -> replay_level_up.encode(message)
     CancelCast(message:) -> cancel_cast.encode(message)
+    CancelBuff(message:) -> cancel_buff.encode(message)
     ClientSideInteractionResult(message:) ->
       client_side_interaction_result.encode(message)
     StuckRecall(message:) -> stuck_recall.encode(message)
@@ -581,6 +585,7 @@ pub fn message_id(message: ClientMessage) -> Int {
     InnateIndexChosen(..) -> innate_index_chosen.message_id
     ReplayLevelUp(..) -> replay_level_up.message_id
     CancelCast(..) -> cancel_cast.message_id
+    CancelBuff(..) -> cancel_buff.message_id
     ClientSideInteractionResult(..) -> client_side_interaction_result.message_id
     StuckRecall(..) -> stuck_recall.message_id
     ChooseResurrection(..) -> choose_resurrection.message_id
@@ -674,6 +679,7 @@ pub fn name(message: ClientMessage) -> String {
     InnateIndexChosen(..) -> "innate_index_chosen"
     ReplayLevelUp(..) -> "replay_level_up"
     CancelCast(..) -> "cancel_cast"
+    CancelBuff(..) -> "cancel_buff"
     ClientSideInteractionResult(..) -> "client_side_interaction_result"
     StuckRecall(..) -> "stuck_recall"
     ChooseResurrection(..) -> "choose_resurrection"

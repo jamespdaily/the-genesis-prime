@@ -7,6 +7,7 @@
 
 import genesis_prime/connection/intent
 import genesis_prime/data/message/ability_hold
+import genesis_prime/data/message/cancel_buff
 import genesis_prime/data/message/cancel_cast
 import genesis_prime/data/message/cast_ability
 import genesis_prime/data/message/cast_activate.{type CastActivate}
@@ -77,6 +78,11 @@ pub fn held(body body: BitArray) -> Cast {
 /// A 0x801 with this body.
 pub fn cancelled(body body: BitArray) -> Cast {
   cast(message_id: cancel_cast.message_id, body:)
+}
+
+/// A 0x802 with this body.
+pub fn buff_cancelled(body body: BitArray) -> Cast {
+  cast(message_id: cancel_buff.message_id, body:)
 }
 
 /// A 0x805 with this body.
