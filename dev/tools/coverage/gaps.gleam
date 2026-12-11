@@ -97,6 +97,7 @@ import genesis_prime/unit/cast/cost as cast_cost
 import genesis_prime/unit/cast/heal as cast_heal
 import genesis_prime/unit/cast/press as cast_press
 import genesis_prime/unit/cast/proc as cast_proc
+import genesis_prime/unit/combat_log_options
 import genesis_prime/unit/creature/creature
 import genesis_prime/unit/creature/creature_control
 import genesis_prime/unit/creature/creature_fight
@@ -194,6 +195,7 @@ pub fn registry() -> List(Entry) {
     cast_control.gaps(),
     cast_cost.gaps(),
     cast_heal.gaps(),
+    combat_log_options.gaps(),
     cast_proc.gaps(),
     heal_split.gaps(),
     objective_spawn.gaps(),

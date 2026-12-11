@@ -225,6 +225,7 @@ import genesis_prime/shared/unit/unit_properties
 import genesis_prime/unit/cast/frame as cast_frame
 import genesis_prime/unit/cast/proc as cast_proc
 import genesis_prime/unit/cast/state as cast_state
+import genesis_prime/unit/combat_log_options
 import genesis_prime/unit/exchange
 import genesis_prime/unit/life/landing as connection_landing
 import genesis_prime/unit/life/life as connection_life
@@ -1480,7 +1481,8 @@ fn creature_news(
 /// A player's news of its own death that its viewer writes for a unit its client
 /// shows: 0x88c with the dead bit clear for `CameBack`, which marks the unit alive
 /// in the picture, and 0x247 of type 22 or 23 for `DeathLogged` and
-/// `CameBackLogged`. Dropped for a unit not shown.
+/// `CameBackLogged`. Dropped for a unit not shown, and the type 22 entry too when the
+/// player's combat log options hide the kind.
 fn life_news(
   entered entered: unit_state.State,
   unit_id unit_id: Int,
@@ -1503,9 +1505,20 @@ fn life_news(
         out.Write(connection_frames.death_state_frame(unit_id:, dead: False)),
       ],
     )
-    unit_news.DeathLogged -> #(entered, [
-      out.Write(connection_frames.combat_log_frame(unit_id:, died: True)),
-    ])
+    unit_news.DeathLogged ->
+      case
+        combat_log_options.shows(
+          options: entered.combat_log,
+          kind: combat_log_options.death,
+          unit_id:,
+          own_unit_id: entered.unit_id,
+        )
+      {
+        True -> #(entered, [
+          out.Write(connection_frames.combat_log_frame(unit_id:, died: True)),
+        ])
+        False -> #(entered, [])
+      }
     unit_news.CameBackLogged -> #(entered, [
       out.Write(connection_frames.combat_log_frame(unit_id:, died: False)),
     ])

@@ -8,6 +8,7 @@
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/step/step.{type Now}
 import genesis_prime/shared/combat/hit_radius
+import genesis_prime/unit/combat_log_options
 import genesis_prime/unit/life/player_life
 import genesis_prime/unit/movement/movement
 import genesis_prime/unit/movement/movement_step
@@ -27,8 +28,13 @@ pub fn life_effects(
   now now: Now,
   effects effects: List(player_life.Effect),
 ) -> List(Out) {
+  let death_hidden = !own_death_shown(entered:)
   list.flat_map(effects, fn(effect) {
     case effect {
+      // The client's combat log options hide kind 22 (`combat_log_options.shows`).
+      player_life.ToClient(written: player_life.OwnDeathLogged)
+        if death_hidden
+      -> []
       player_life.ToClient(written:) -> [
         out.Write(connection_frames.own_unit_frame(entered:, now:, written:)),
       ]
@@ -66,6 +72,16 @@ pub fn life_effects(
       | player_life.TellMap(..) -> []
     }
   })
+}
+
+/// Whether the player's client shows the type 22 entry of its own unit's death.
+fn own_death_shown(entered entered: unit_state.State) -> Bool {
+  combat_log_options.shows(
+    options: entered.combat_log,
+    kind: combat_log_options.death,
+    unit_id: entered.unit_id,
+    own_unit_id: entered.unit_id,
+  )
 }
 
 /// The unit with its life changed by `change`, which reads the unit as it stands, and what the

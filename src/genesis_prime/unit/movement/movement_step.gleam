@@ -34,6 +34,7 @@ import genesis_prime/shared/combat/hit_radius
 import genesis_prime/shared/player/zone_welcome
 import genesis_prime/shared/server_clock
 import genesis_prime/shared/unit/move_stamp
+import genesis_prime/unit/combat_log_options
 import genesis_prime/unit/exchange
 import genesis_prime/unit/intent/unit as intent_unit
 import genesis_prime/unit/life/player_life
@@ -139,15 +140,51 @@ fn decided(
     | intent_unit.PlayerMoved(..), player_life.Alive, readiness.ClientReady
     | intent_unit.ControlEchoed(..), _, _
     | intent_unit.ZoneChanged(..), _, _
-    | intent_unit.WorldEntryOptionsSent(..), _, _
-    | intent_unit.CombatLogFlagSent(..), _, _
-    | intent_unit.CombatLogKindsSent(..), _, _
     | intent_unit.SpeedChosen(..), _, _
     | intent_unit.TerrainReady(..), _, _
     | intent_unit.ImpactSeverityReported(..), _, _
     | intent_unit.FellBelowFloor(..), _, _
     -> body_moving(entered:, unit_settings:, now:, movement:)
+    intent_unit.WorldEntryOptionsSent(options:), _, _ ->
+      options_kept(
+        entered:,
+        combat_log: combat_log_options.world_entry(
+          hides_other_players: options.combat_log_hides_other_players,
+          hidden_kinds: options.combat_log_hidden_kinds,
+        ),
+      )
+    intent_unit.CombatLogFlagSent(flag:), _, _ ->
+      options_kept(
+        entered:,
+        combat_log: combat_log_options.flag_chosen(
+          options: entered.combat_log,
+          word: flag.hides_other_players,
+        ),
+      )
+    intent_unit.CombatLogKindsSent(kinds:), _, _ ->
+      options_kept(
+        entered:,
+        combat_log: combat_log_options.kinds_chosen(
+          options: entered.combat_log,
+          word: kinds.hidden_kinds,
+        ),
+      )
   }
+}
+
+/// The combat log options the client sent, kept on the unit: they move nothing, and
+/// `combat_log_options.shows` reads them where an entry is written.
+fn options_kept(
+  entered entered: unit_state.State,
+  combat_log combat_log: combat_log_options.Options,
+) -> Taken {
+  Taken(
+    chosen: None,
+    state: unit_state.State(..entered, combat_log:),
+    before: [],
+    zone: None,
+    after: [],
+  )
 }
 
 /// A movement message of the player's body, taken by the movement rule.

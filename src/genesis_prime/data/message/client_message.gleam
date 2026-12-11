@@ -134,6 +134,8 @@ pub type ClientMessage {
   DeleteCharacter(message: DeleteCharacter)
   RenameCharacter(message: RenameCharacter)
   ChooseRealm(message: ChooseRealm)
+  CombatLogFlag(message: CombatLogFlag)
+  CombatLogKinds(message: CombatLogKinds)
   QuestAccept(message: QuestAccept)
   QuestTurnIn(message: QuestTurnIn)
   QuestRetry(message: QuestRetry)
@@ -150,8 +152,6 @@ pub type ClientMessage {
   PlayerMovement(message: PlayerMovement)
   WorldZoneChanged(message: WorldZoneChanged)
   WorldEntryOptions(message: WorldEntryOptions)
-  CombatLogFlag(message: CombatLogFlag)
-  CombatLogKinds(message: CombatLogKinds)
   MoveSpeedSetting(message: MoveSpeedSetting)
   Sprint(message: Sprint)
   ImpactSeverity(message: ImpactSeverity)
@@ -251,6 +251,8 @@ pub fn decode(
     0x0786 ->
       decoded(body, message_id, rename_character.decode, RenameCharacter)
     0x07DF -> decoded(body, message_id, choose_realm.decode, ChooseRealm)
+    0x0248 -> decoded(body, message_id, combat_log_flag.decode, CombatLogFlag)
+    0x0249 -> decoded(body, message_id, combat_log_kinds.decode, CombatLogKinds)
     0x035B -> decoded(body, message_id, quest_accept.decode, QuestAccept)
     0x035D -> decoded(body, message_id, quest_turn_in.decode, QuestTurnIn)
     0x0365 -> decoded(body, message_id, quest_retry.decode, QuestRetry)
@@ -277,8 +279,6 @@ pub fn decode(
       decoded(body, message_id, world_zone_changed.decode, WorldZoneChanged)
     0x00D5 ->
       decoded(body, message_id, world_entry_options.decode, WorldEntryOptions)
-    0x0248 -> decoded(body, message_id, combat_log_flag.decode, CombatLogFlag)
-    0x0249 -> decoded(body, message_id, combat_log_kinds.decode, CombatLogKinds)
     0x063B ->
       decoded(body, message_id, move_speed_setting.decode, MoveSpeedSetting)
     0x017E -> decoded(body, message_id, sprint.decode, Sprint)
@@ -423,6 +423,8 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     DeleteCharacter(message:) -> delete_character.encode(message)
     RenameCharacter(message:) -> rename_character.encode(message)
     ChooseRealm(message:) -> choose_realm.encode(message)
+    CombatLogFlag(message:) -> combat_log_flag.encode(message)
+    CombatLogKinds(message:) -> combat_log_kinds.encode(message)
     QuestAccept(message:) -> quest_accept.encode(message)
     QuestTurnIn(message:) -> quest_turn_in.encode(message)
     QuestRetry(message:) -> quest_retry.encode(message)
@@ -439,8 +441,6 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     PlayerMovement(message:) -> player_movement.encode(message)
     WorldZoneChanged(message:) -> world_zone_changed.encode(message)
     WorldEntryOptions(message:) -> world_entry_options.encode(message)
-    CombatLogFlag(message:) -> combat_log_flag.encode(message)
-    CombatLogKinds(message:) -> combat_log_kinds.encode(message)
     MoveSpeedSetting(message:) -> move_speed_setting.encode(message)
     Sprint(message:) -> sprint.encode(message)
     ImpactSeverity(message:) -> impact_severity.encode(message)
@@ -517,6 +517,8 @@ pub fn message_id(message: ClientMessage) -> Int {
     DeleteCharacter(..) -> delete_character.message_id
     RenameCharacter(..) -> rename_character.message_id
     ChooseRealm(..) -> choose_realm.message_id
+    CombatLogFlag(..) -> combat_log_flag.message_id
+    CombatLogKinds(..) -> combat_log_kinds.message_id
     QuestAccept(..) -> quest_accept.message_id
     QuestTurnIn(..) -> quest_turn_in.message_id
     QuestRetry(..) -> quest_retry.message_id
@@ -533,8 +535,6 @@ pub fn message_id(message: ClientMessage) -> Int {
     PlayerMovement(..) -> player_movement.message_id
     WorldZoneChanged(..) -> world_zone_changed.message_id
     WorldEntryOptions(..) -> world_entry_options.message_id
-    CombatLogFlag(..) -> combat_log_flag.message_id
-    CombatLogKinds(..) -> combat_log_kinds.message_id
     MoveSpeedSetting(..) -> move_speed_setting.message_id
     Sprint(..) -> sprint.message_id
     ImpactSeverity(..) -> impact_severity.message_id
@@ -607,6 +607,8 @@ pub fn name(message: ClientMessage) -> String {
     DeleteCharacter(..) -> "delete_character"
     RenameCharacter(..) -> "rename_character"
     ChooseRealm(..) -> "choose_realm"
+    CombatLogFlag(..) -> "combat_log_flag"
+    CombatLogKinds(..) -> "combat_log_kinds"
     QuestAccept(..) -> "quest_accept"
     QuestTurnIn(..) -> "quest_turn_in"
     QuestRetry(..) -> "quest_retry"
@@ -623,8 +625,6 @@ pub fn name(message: ClientMessage) -> String {
     PlayerMovement(..) -> "player_movement"
     WorldZoneChanged(..) -> "world_zone_changed"
     WorldEntryOptions(..) -> "world_entry_options"
-    CombatLogFlag(..) -> "combat_log_flag"
-    CombatLogKinds(..) -> "combat_log_kinds"
     MoveSpeedSetting(..) -> "move_speed_setting"
     Sprint(..) -> "sprint"
     ImpactSeverity(..) -> "impact_severity"
