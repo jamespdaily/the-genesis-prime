@@ -24,6 +24,7 @@ import genesis_prime/character/chat/dev_command
 import genesis_prime/character/experience
 import genesis_prime/character/tradeskill/tradeskill_book
 import genesis_prime/data/language_file
+import genesis_prime/data/message/cast_ability
 import genesis_prime/data/message/chat_channel_joined.{ChatChannelJoined}
 import genesis_prime/data/message/combat_result
 import genesis_prime/data/message/damage_type
@@ -41,6 +42,7 @@ import genesis_prime/data/message/shared_item.{type SharedItem}
 import genesis_prime/data/message/tradeskill_learn
 import genesis_prime/data/message/unit_create_ghost
 import genesis_prime/data/message/unit_create_player
+import genesis_prime/data/message/unit_death_state.{UnitDeathState}
 import genesis_prime/data/message/unit_destroyed
 import genesis_prime/data/message/unit_movement
 import genesis_prime/data/message/unit_position_command.{UnitPositionCommand}
@@ -60,6 +62,7 @@ import genesis_prime/shared/item/item_property
 import genesis_prime/shared/unit/faction_level
 import genesis_prime/unit/cast/state as cast_state
 import genesis_prime/unit/sight/frames
+import gleam/dict
 import gleam/dynamic/decode
 import gleam/erlang/process
 import gleam/int
@@ -837,6 +840,7 @@ pub fn a_sitting_bot_and_a_player_see_each_other_appear_hear_each_others_say_lin
             press: option.None,
             trainer: option.None,
             equip: option.None,
+            drop: option.None,
           ),
           // Past the test's deadline: only the stop can end the bot inside it.
           names: fixture_names(),
@@ -936,6 +940,7 @@ pub fn a_sitting_bot_that_follows_replays_the_named_players_moves_test() -> Nil 
             press: option.None,
             trainer: option.None,
             equip: option.None,
+            drop: option.None,
           ),
           names: fixture_names(),
           routes: no_routes(),
@@ -1680,6 +1685,7 @@ pub fn the_near_arguments_the_soak_script_passes_parse_as_before_test() -> Nil {
       level: option.None,
       trainer: False,
       equip: False,
+      drop: option.None,
       ports: soak_ports,
     ))
     as "the soak's prepare run"
@@ -1698,6 +1704,7 @@ pub fn the_near_arguments_the_soak_script_passes_parse_as_before_test() -> Nil {
       level: option.None,
       trainer: False,
       equip: False,
+      drop: option.None,
       ports: soak_ports,
     ))
     as "the soak's prepared run"
@@ -1713,6 +1720,7 @@ pub fn the_near_arguments_the_soak_script_passes_parse_as_before_test() -> Nil {
       level: option.None,
       trainer: False,
       equip: False,
+      drop: option.None,
       ports: Ports(sts_port: 6600, auth_port: 23_115, game_port: 24_000),
     ))
     as "a bot beside a character follows 2 s behind when no walk is given"
@@ -1970,6 +1978,7 @@ pub fn a_place_schedule_has_no_whisper_and_stand_has_no_move_test() -> Nil {
         press: option.None,
         trainer: option.None,
         equip: option.None,
+        drop: option.None,
       ),
       "beside a character: the whisper goes to that character every 30 s",
     ),
@@ -1985,6 +1994,7 @@ pub fn a_place_schedule_has_no_whisper_and_stand_has_no_move_test() -> Nil {
         press: option.None,
         trainer: option.None,
         equip: option.None,
+        drop: option.None,
       ),
       "beside a character, circling: the same whisper",
     ),
@@ -1997,6 +2007,7 @@ pub fn a_place_schedule_has_no_whisper_and_stand_has_no_move_test() -> Nil {
         press: option.None,
         trainer: option.None,
         equip: option.None,
+        drop: option.None,
       ),
       "at a place, standing: chat lines and no whisper and no move",
     ),
@@ -2009,6 +2020,7 @@ pub fn a_place_schedule_has_no_whisper_and_stand_has_no_move_test() -> Nil {
         press: option.None,
         trainer: option.None,
         equip: option.None,
+        drop: option.None,
       ),
       "at a place, circling: a move every 125 ms and no whisper",
     ),
@@ -2172,6 +2184,7 @@ pub fn a_creature_the_server_shows_the_bot_reaches_the_book_and_the_log_test() -
             press: option.None,
             trainer: option.None,
             equip: option.None,
+            drop: option.None,
           ),
           // Past the test's deadline: only the stop can end the bot inside it.
           names: fixture_names(),
@@ -2312,6 +2325,7 @@ fn seated_at(
     level: 1,
     trainer: option.None,
     equip: option.None,
+    drop: option.None,
     items: [],
     report: fn(_event) { Nil },
   )
@@ -2328,6 +2342,7 @@ fn seated_on(
   level level: Int,
   trainer trainer: option.Option(sitting_bot.TrainerDuty),
   equip equip: option.Option(Int),
+  drop drop: option.Option(sitting_bot.DropDuty),
   items items: List(SharedItem),
   report report: fn(sitting_bot.Event) -> Nil,
 ) -> sitting_bot.Sitting {
@@ -2374,6 +2389,7 @@ fn seated_on(
       ..sitting_bot.client_schedule(walk:, where: sitting_bot.At(place:)),
       trainer:,
       equip:,
+      drop:,
     ),
     names: names_from(texts: [#(plasma_shot_text_id, "Plasma Shot")]),
     routes:,
@@ -3323,6 +3339,7 @@ fn a_place_run(
             press: option.None,
             trainer: option.None,
             equip: option.None,
+            drop: option.None,
           ),
           // Past the test's deadline: only the stop can end the bot inside it.
           names: fixture_names(),
@@ -3456,6 +3473,7 @@ fn seated_to_train(
       every_ms: 1000,
     )),
     equip: option.None,
+    drop: option.None,
     items: [],
     report: process.send(events, _),
   )
@@ -3698,6 +3716,7 @@ fn seated_to_equip(
     level: 1,
     trainer: option.None,
     equip: option.Some(1000),
+    drop: option.None,
     items:,
     report: process.send(events, _),
   )
@@ -3759,8 +3778,16 @@ fn answers_to_a_move(
 
 /// The lines of the report that are of the equip check.
 fn equip_lines(sitting sitting: sitting_bot.Sitting) -> List(String) {
+  report_lines(sitting:, starting: "equip ")
+}
+
+/// The lines of the report that start with the text.
+fn report_lines(
+  sitting sitting: sitting_bot.Sitting,
+  starting starting: String,
+) -> List(String) {
   sitting_bot.checks_report(sitting:, now_ms: long_after_ms)
-  |> list.filter(string.starts_with(_, "equip "))
+  |> list.filter(string.starts_with(_, starting))
 }
 
 /// The move a frame the bot sent is.
@@ -3971,4 +3998,224 @@ pub fn an_unrelated_items_move_in_the_window_does_not_count_test() -> Nil {
   let assert [line, ..] = equip_lines(sitting:)
   assert string.starts_with(line, "equip chest: NOT SEEN.")
     as "a move nothing answered is not a pass"
+}
+
+// ---- what the bot reads of a creature's drop ----
+
+/// The Item2 ids of a Dominion-only and an Exile-only quest item, and the creature the bot
+/// kills for them.
+const dominion_quest_item = 6955
+
+const exile_quest_item = 6954
+
+const dropping_creature = 36_884
+
+/// The bot, a Dominion player, seated to kill the creature for quest items that its quest's
+/// `questPlayerFactionEnum` gives (1 Dominion only, 0 Exile only).
+fn seated_to_drop(
+  peer peer: tutorial_bot_support.Peer,
+  events events: process.Subject(sitting_bot.Event),
+) -> sitting_bot.Sitting {
+  seated_on(
+    game: peer.game,
+    walk: sitting_bot.Stand,
+    faction_id: faction_level.dominion_faction,
+    started_ms: runtime.now().monotonic_ms,
+    routes: no_routes(),
+    level: 1,
+    trainer: option.None,
+    equip: option.None,
+    drop: option.Some(sitting_bot.DropDuty(
+      creature_id: dropping_creature,
+      quest_items: dict.from_list([
+        #(dominion_quest_item, 1),
+        #(exile_quest_item, 0),
+      ]),
+      rows: tutorial_bot_support.fight_rows(),
+      every_ms: 1000,
+    )),
+    items: warrior_bag(),
+    report: process.send(events, _),
+  )
+}
+
+/// The Warrior's level-1 abilities at bag index 0 to 2 (location 4), whose first, Relentless
+/// Strikes, strikes at no cost and no recharge (`fight_plan_test`).
+fn warrior_bag() -> List(SharedItem) {
+  [
+    loadout_support.item(location: 4, index: 0, id: 18_309),
+    loadout_support.item(location: 4, index: 1, id: 37_968),
+    loadout_support.item(location: 4, index: 2, id: 38_017),
+  ]
+}
+
+/// The 0x088C that marks the unit dead.
+fn dead_frame(unit_id unit_id: Int) -> Frame {
+  let assert Ok(body) =
+    unit_death_state.encode(UnitDeathState(
+      unit_id:,
+      dead: 1,
+      unread_3: 0,
+      health: 0,
+    ))
+    as "0x88c encodes"
+  Frame(message_id: 0x088C, body:)
+}
+
+/// The units the bot's presses among these frames name, in order.
+fn pressed_at(frames frames: List(Frame)) -> List(Int) {
+  list.filter_map(frames, fn(frame) {
+    case frame.message_id {
+      0x009A ->
+        cast_ability.decode(frame.body)
+        |> result.map(fn(press) { press.target_unit_id })
+        |> result.replace_error(Nil)
+      _ -> Error(Nil)
+    }
+  })
+}
+
+/// The lines of the report that are of the drop check.
+fn drop_lines(sitting sitting: sitting_bot.Sitting) -> List(String) {
+  report_lines(sitting:, starting: "quest item drop")
+}
+
+/// The 0x0111 that adds the item for this reason.
+fn granted_frame(item2_id item2_id: Int, reason reason: Int) -> Frame {
+  loadout_support.added_for(
+    item: loadout_support.item(location: 1, index: 3, id: item2_id),
+    reason:,
+  )
+}
+
+pub fn the_sitting_bot_reads_a_reason_15_grant_as_a_quest_item_grant_test() -> Nil {
+  use <- owned_test.run(5000)
+  // A creature's drop is a 0x0111 of the reason 15 (Loot); the same item added at entry or by
+  // a purchase has another reason and is no drop.
+  let events = process.new_subject()
+  let silent =
+    seated_to_drop(
+      peer: tutorial_bot_support.scripted_peer(limit: socket_read.Open),
+      events:,
+    )
+  assert drop_lines(silent)
+    |> list.map(string.slice(_, 0, 26))
+    == ["quest item drop: NOT SEEN."]
+    as "no grant read is not seen"
+  let entry =
+    sitting_bot.read(silent, granted_frame(dominion_quest_item, reason: 49))
+  assert list.map(drop_lines(entry), string.slice(_, 0, 26))
+    == ["quest item drop: NOT SEEN."]
+    as "an item added for the entry is no drop"
+  let own =
+    sitting_bot.read(silent, granted_frame(dominion_quest_item, reason: 15))
+  assert list.map(drop_lines(own), string.slice(_, 0, 22))
+    == ["quest item drop: PASS."]
+    as "a Dominion-only item dropped to a Dominion bot passes"
+  let other =
+    sitting_bot.read(silent, granted_frame(exile_quest_item, reason: 15))
+  assert list.map(drop_lines(other), string.slice(_, 0, 22))
+    == ["quest item drop: FAIL."]
+    as "an Exile-only item dropped to a Dominion bot fails"
+  let off =
+    seated_on(
+      game: tutorial_bot_support.scripted_peer(limit: socket_read.Open).game,
+      walk: sitting_bot.Stand,
+      faction_id: faction_level.dominion_faction,
+      started_ms: 0,
+      routes: no_routes(),
+      level: 1,
+      trainer: option.None,
+      equip: option.None,
+      drop: option.None,
+      items: [],
+      report: fn(_event) { Nil },
+    )
+  assert drop_lines(sitting_bot.read(
+      off,
+      granted_frame(dominion_quest_item, reason: 15),
+    ))
+    == []
+    as "a run with no --drop says nothing of drops"
+}
+
+pub fn drop_takes_a_creature_and_is_refused_with_press_prepare_and_equip_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The flag asks for the drop check in a run that sits. The run it cannot share is refused:
+  // the preparation, the press and its target, and the equip check, which moves items into the
+  // bag the loot arrives in. The combinations and sentences are this tool's own choice.
+  let drop_of = fn(arguments) {
+    sitting_bot.parse_arguments(arguments)
+    |> result.map(fn(options) { options.drop })
+  }
+  let near = ["--near", "Zed Qu"]
+  assert drop_of(list.append(near, ["--drop", "36884"]))
+    == Ok(option.Some(36_884))
+    as "a bot beside a character takes the creature"
+  assert drop_of(near) == Ok(option.None) as "the flag is off unless given"
+  assert drop_of(
+      list.append(["--place", "1387,1100,1.5,2.5,3.5"], ["--drop", "7"]),
+    )
+    == Ok(option.Some(7))
+    as "a bot at a place takes the flag"
+  assert drop_of(list.append(near, ["--drop", "Xeno"]))
+    == Error(sitting_bot.NotACreature(text: "Xeno"))
+    as "a name is no Creature2 id"
+  assert drop_of(list.append(near, ["--drop"]))
+    == Error(sitting_bot.MissingValue(flag: "--drop"))
+    as "the flag takes a value"
+  assert drop_of(list.append(near, ["--drop", "1", "--drop", "2"]))
+    == Error(sitting_bot.DropTwice)
+    as "the flag is given once"
+  list.each(
+    [
+      ["--prepare"],
+      ["--prepared"],
+      ["--press", "Blast", "--at", "Zed Qu"],
+    ],
+    fn(other) {
+      assert drop_of(list.flatten([near, ["--drop", "7"], other]))
+        == Error(sitting_bot.DropIsForTheFullRun)
+        as "the flag is refused with a run that is not the full one"
+    },
+  )
+  assert drop_of(list.flatten([near, ["--drop", "7", "--equip"]]))
+    == Error(sitting_bot.DropAndEquip)
+    as "the drop and the equip check are two runs"
+  assert drop_of(list.flatten([near, ["--drop", "7", "--trainer"]]))
+    == Ok(option.Some(7))
+    as "the trainer check and the drop check share a run"
+}
+
+pub fn the_drop_press_goes_to_a_unit_not_told_dead_and_not_to_a_corpse_test() -> Nil {
+  use <- owned_test.run(5000)
+  // Two units of the creature are shown, the lower dead: the bot presses at the other, not at the
+  // corpse that would block every living unit of the creature, and presses at none when both are
+  // dead.
+  let creature_units = [
+    tutorial_bot_support.created_creature(
+      unit_id: 4,
+      creature_id: dropping_creature,
+    ),
+    tutorial_bot_support.created_creature(
+      unit_id: 9,
+      creature_id: dropping_creature,
+    ),
+  ]
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  let events = process.new_subject()
+  let shown =
+    list.fold(creature_units, seated_to_drop(peer:, events:), sitting_bot.read)
+  let one_dead = sitting_bot.read(shown, dead_frame(unit_id: 4))
+  let _sitting = sitting_bot.drop_step(sitting: one_dead)
+  assert pressed_at(frames: tutorial_bot_support.take_sent(peer:)) == [9]
+    as "the living unit is pressed at, though a lower unit id is dead"
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  let both_dead =
+    list.fold(creature_units, seated_to_drop(peer:, events:), sitting_bot.read)
+    |> sitting_bot.read(dead_frame(unit_id: 4))
+    |> sitting_bot.read(dead_frame(unit_id: 9))
+  let _sitting = sitting_bot.drop_step(sitting: both_dead)
+  assert pressed_at(frames: tutorial_bot_support.take_sent(peer:)) == []
+    as "no press goes to a corpse"
 }

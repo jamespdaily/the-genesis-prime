@@ -225,7 +225,7 @@ const cheat_reason = 4
 
 /// The reason a dropped item is shown for (Item.CodeEnumItemUpdateReason 15, Loot): the client
 /// raises one loot-channel notice for it ("You receive [item]").
-const loot_reason = 15
+pub const loot_reason = 15
 
 /// What the client's 0x00BE is answered with: a refusal with the code of the first check it
 /// breaks, or the store's ask.
