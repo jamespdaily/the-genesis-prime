@@ -2146,6 +2146,7 @@ fn proxy_row_of(
     tag: spend.always,
     target: spell_plan.OnCaster,
     spell: proxy_child(),
+    ability: None,
     gains: [],
     period: Some(spell_plan.Periodic(schedule:, persistence: None)),
   )

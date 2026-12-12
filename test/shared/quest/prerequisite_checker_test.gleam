@@ -12,20 +12,32 @@
 ////   and (1, 1) Veteran.
 //// - `Prerequisite.prerequisiteTypeId.27`, `.30`, `.76`, `.142`, `.167` and `.295`: decided
 ////   without state (the stub slot 0x140001ba0 fails the five; 295 answers comparison 2).
+//// - `Prerequisite.prerequisiteTypeId.221` (0x1404a2100 case 0xdd, vtable +0x190, the scan of the active set): false
+////   unless the first unit is the player; else the twelve slots (0 to 11) of the player's active
+////   action set are scanned for the Spell4Base in the objectId (the slot word at +0x118):
+////   comparison 1 holds, 2 does not hold, any other fails. The rows: Prerequisite 23039, 23041
+////   and 23040 gate the Stalker's three Proxies of the primary attack on 23148 Shred, 23500
+////   Whiplash and 23505.
 //// - The client's Prerequisite table, whose every condition of the types the last test
 ////   lists is decided for a caster, and so is every type 44 condition (`0x14049ee40`) over a
 ////   TargetGroup that tests a unit's Creature2 id alone.
 
+import character/ability/limited_action_set_support
+import genesis_prime/character/ability/limited_action_set
 import genesis_prime/data/kind/target_group_kind
+import genesis_prime/data/table/id
 import genesis_prime/data/table/prerequisite as prerequisite_table
 import genesis_prime/data/table/target_group as target_group_table
 import genesis_prime/data/world/target_group
-import genesis_prime/shared/quest/prerequisite.{Fails, NotRead, Passes}
+import genesis_prime/shared/quest/prerequisite.{
+  Fails, NotRead, OtherPlayer, Passes, UnknownUnit,
+}
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import shared/quest/prerequisite_support
 import support/client_tables
+import support/fixture_tables
 import tools/owned_test
 import unitest
 
@@ -247,4 +259,163 @@ pub fn every_condition_of_the_nine_types_is_decided_test() -> Nil {
         <> " of the client's table"
       }
   })
+}
+
+pub fn type_221_reads_the_first_twelve_slots_of_the_active_bar_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let held = 18_309
+  let on = fn(bar) {
+    prerequisite_support.holding(held: [], second_unit: None)
+    |> prerequisite_support.barred(bar:)
+  }
+  let verdict = fn(comparison, subject) {
+    prerequisite_support.verdict(
+      condition: #(221, comparison, held, 0),
+      subject:,
+    )
+  }
+  let slot_5 = [0, 0, 0, 0, 0, held, 0, 0, 0, 0, 0, 0]
+  assert verdict(1, on(slot_5)) == Passes
+    as "comparison 1 passes when a slot of the bar holds the Spell4Base"
+  assert verdict(2, on(slot_5)) == Fails
+    as "comparison 2 fails when a slot holds it"
+  assert verdict(1, on([27_638, 20_684, 20_325])) == Fails
+    as "comparison 1 fails when no slot holds it"
+  assert verdict(2, on([27_638, 20_684, 20_325])) == Passes
+    as "comparison 2 passes when no slot holds it"
+  list.each([0, 3, 4], fn(comparison) {
+    assert verdict(comparison, on(slot_5)) == Fails
+      as "any comparison but 1 and 2 fails when a slot holds the Spell4Base"
+    assert verdict(comparison, on([])) == Fails
+      as "any comparison but 1 and 2 fails when no slot holds it"
+  })
+  let first = [27_638, 20_684, 20_325, 0, 0, 0, 0, 0, 0, 0, 0]
+  assert verdict(1, on(list.append(first, [held]))) == Passes
+    as "slot 11, the twelfth, is read"
+  assert verdict(1, on(list.append(first, [0, held]))) == Fails
+    as "slot 12, the thirteenth, is not read: the loop ends at 12"
+  assert verdict(2, on(list.append(first, [0, held]))) == Passes
+    as "so a base in slot 12 is not held"
+  // Another set: the saved sets hold the base in set 1, and the copy the unit reads holds the
+  // active set's bar alone.
+  let elsewhere = 30_828
+  let tables = fixture_tables.shared()
+  let class_id = 1
+  let judged =
+    limited_action_set_support.judged_with_rows(
+      tables:,
+      class_id:,
+      level: 50,
+      rows: limited_action_set_support.with_rows(
+        slots: limited_action_set_support.rows_of(set: 1, ids: [
+          elsewhere,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+        ]),
+        tiers: [],
+        amps: [],
+      ),
+    )
+  assert list.any(limited_action_set.rows(saved: judged.saved).slots, fn(row) {
+    row.action_set == 1 && row.spell4_base_id == Some(elsewhere)
+  })
+    as "the player saved the Spell4Base in set 1, so the check has a set that holds it to leave unread"
+  let active =
+    limited_action_set.held_bars(
+      saved: judged.saved,
+      class_bar: limited_action_set_support.class_abilities_of(
+        tables:,
+        class_id:,
+      ),
+    ).bar
+  assert !list.contains(active, Some(id.Spell4BaseId(elsewhere)))
+    as "the active set's bar does not hold what set 1 holds"
+  assert prerequisite_support.verdict(
+      condition: #(221, 1, elsewhere, 0),
+      subject: prerequisite_support.barred_by_slots(
+        subject: prerequisite_support.holding(held: [], second_unit: None),
+        slots: active,
+      ),
+    )
+    == Fails
+    as "a base in another set is not held"
+  list.each([OtherPlayer, UnknownUnit], fn(unit) {
+    list.each([1, 2], fn(comparison) {
+      list.each([slot_5, []], fn(bar) {
+        let subject = prerequisite_support.of_unit(subject: on(bar), unit:)
+        assert verdict(comparison, subject)
+          == case unit {
+            UnknownUnit -> NotRead(prerequisite_type: 221)
+            _ -> Fails
+          }
+          as "a unit that is not the player is false for both comparisons, whatever the bar holds; a unit the check cannot name is not read"
+      })
+    })
+  })
+  list.each([1, 2], fn(comparison) {
+    list.each([slot_5, []], fn(bar) {
+      assert verdict(
+          comparison,
+          prerequisite_support.of_unit(
+            subject: on(bar),
+            unit: prerequisite.NonPlayer(creature2_id: 15_727),
+          ),
+        )
+        == Fails
+        as "a creature is false for both comparisons, whatever the bar holds"
+    })
+  })
+  assert verdict(
+      1,
+      prerequisite_support.checked_by(
+        prerequisite_support.holding(held: [], second_unit: None),
+        items: [],
+        book: [held],
+        world_difficulty: 0,
+      ),
+    )
+    == NotRead(prerequisite_type: 221)
+    as "a check whose checker holds no copy of the bar does not read type 221, as 214 does not without a book"
+}
+
+pub fn a_branch_chain_starts_the_right_children_for_each_bar_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The Stalker's three Proxies of the primary attack are gated by Prerequisite 23039 (Shred
+  // 23148 held), 23041 (23148 not held and Whiplash 23500 held) and 23040 (23148 not held and
+  // 23505 not held), as the committed rows give them.
+  let shred = prerequisite_support.fixture_row(row: 23_039)
+  let whiplash = prerequisite_support.fixture_row(row: 23_041)
+  let default = prerequisite_support.fixture_row(row: 23_040)
+  let passing = fn(bar) {
+    let subject =
+      prerequisite_support.holding(held: [], second_unit: None)
+      |> prerequisite_support.barred(bar:)
+    list.filter_map(
+      [#("shred", shred), #("whiplash", whiplash), #("default", default)],
+      fn(gate) {
+        case prerequisite.check(prerequisite: gate.1, subject:) {
+          Passes -> Ok(gate.0)
+          Fails | NotRead(..) -> Error(Nil)
+        }
+      },
+    )
+  }
+  assert passing([23_148, 0, 0]) == ["shred"]
+    as "Shred on the bar: the Shred branch only"
+  assert passing([0, 23_500]) == ["whiplash", "default"]
+    as "Whiplash alone on the bar: the Whiplash branch and, because the default's gate names 23505 and not 23500, the default as well (the data as the table reads; open)"
+  assert passing([23_148, 23_500]) == ["shred"]
+    as "Shred and Whiplash: the Shred branch only"
+  assert passing([27_638, 20_684]) == ["default"]
+    as "neither on the bar: the default only"
+  assert passing([]) == ["default"] as "an empty bar: the default only"
 }

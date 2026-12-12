@@ -3,7 +3,7 @@
 
 import genesis_prime/data/message/achievement_entry.{AchievementEntry}
 import genesis_prime/data/table/id.{
-  Item2Id, PrerequisiteId, Spell4BaseId, Spell4Id,
+  type Spell4BaseId, Item2Id, PrerequisiteId, Spell4BaseId, Spell4Id,
 }
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/positional_requirement
@@ -418,6 +418,33 @@ pub fn checked_by(
   )
 }
 
+/// The twelve slots of a bar (or more), slot 0 first, for these Spell4Base ids: 0 is an empty slot.
+pub fn bar_slots(ids ids: List(Int)) -> List(Option(Spell4BaseId)) {
+  list.map(ids, fn(id) {
+    case id {
+      0 -> None
+      id -> option.Some(Spell4BaseId(id))
+    }
+  })
+}
+
+/// The subject whose checker holds only this bar: the Spell4Base ids of its slots, slot 0 first, 0
+/// for an empty slot.
+pub fn barred(subject subject: Subject, bar bar: List(Int)) -> Subject {
+  barred_by_slots(subject:, slots: bar_slots(ids: bar))
+}
+
+/// The subject whose checker holds only this bar, as the copy of the active set gives it.
+pub fn barred_by_slots(
+  subject subject: Subject,
+  slots slots: List(Option(Spell4BaseId)),
+) -> Subject {
+  Subject(
+    ..subject,
+    checker: option.Some(Checker(..empty_checker(), bar: option.Some(slots))),
+  )
+}
+
 /// The same subject with this first unit.
 pub fn of_unit(subject subject: Subject, unit unit: FirstUnit) -> Subject {
   Subject(..subject, first_unit: unit)
@@ -437,6 +464,7 @@ pub fn checker(
     in_duel: False,
     healthy_gaming_state: 0,
     tradeskill_tiers: dict.new(),
+    bar: None,
     achievements: None,
   )
 }

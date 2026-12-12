@@ -31,6 +31,7 @@ pub fn engineer() -> Wearer {
       in_duel: False,
       healthy_gaming_state: 0,
       tradeskill_tiers: prerequisite.no_tradeskill_tiers(),
+      bar: option.None,
       achievements: option.None,
     ),
   )

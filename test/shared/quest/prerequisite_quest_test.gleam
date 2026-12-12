@@ -803,6 +803,7 @@ fn refusals_of_press(caster caster: Caster) -> List(Int) {
 fn struck_children(caster caster: Caster) -> List(#(Int, Int)) {
   let proxy =
     Proxy(
+      ability: None,
       period: None,
       effect_id: Spell4EffectsId(83_818),
       delay_ms: 0,

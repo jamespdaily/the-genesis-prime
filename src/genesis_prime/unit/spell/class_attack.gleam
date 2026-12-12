@@ -147,11 +147,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Default attack",
-      missing: "a Proxy gated by a prerequisite of type 221 (the player's active ability bar holds, or does not hold, an ability): the cast does not read type 221, so a press of the Warrior's or the Stalker's attack starts the parent and no child, as the other four classes' attacks do",
-    ),
-    gap.Entry(
-      area: "Default attack",
-      missing: "the tier of an ability branch: the client resolves an ability to a Spell4 row at a tier (`GetSpellIdForTier`, 0x1407a1440), but the tier the player holds is not read, and a Proxy that names an ability is planned at tier 1 of its base, the server's inference, since the client never resolves these Proxies",
+      missing: "the child of an ability branch is a guess: the client never resolves a Proxy that names an ability (Spell4Effects dataBits08 1), so the server casts the child at the tier the player holds (`GetSpellIdForTier`, 0x1407a1440) and starts none, with one debug line, for an ability the plans do not hold",
     ),
   ]
 }

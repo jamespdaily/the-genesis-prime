@@ -80,7 +80,9 @@
 import genesis_prime/data/gap
 import genesis_prime/data/message/cast_result
 import genesis_prime/data/message/crowd_control_state.{type CrowdControlState}
-import genesis_prime/data/table/id.{type Spell4EffectsId, type Spell4Id}
+import genesis_prime/data/table/id.{
+  type Spell4BaseId, type Spell4EffectsId, type Spell4Id,
+}
 import genesis_prime/platform/step/step.{type TimerId, LogDebug, LogWarning}
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/spell/activate
@@ -658,6 +660,90 @@ pub fn ability_at(
       False -> spell_plan.in_plans(plans:, base:)
     }
   })
+}
+
+/// The spell with the child of each of its Proxies that names an ability (`Proxy.ability`) cast
+/// at the tier the player holds: the plan of that ability in `plans` where its Spell4 is not the
+/// one the Proxy planned (tier 1), else the Proxy as planned. A Proxy whose ability the plans
+/// do not hold is left out, and a debug line names it when the caster's bar holds it, since
+/// its gate then passes and the child is not started. The client never resolves these Proxies
+/// (`spell_plan.proxy_named`), so the tier the player holds is the server's choice, a guess.
+/// It serves only the class attacks' branch Proxies, which all target the caster (targetFlags
+/// 1): the swap replaces the Proxy's spell with the ability's plan and does not redo what
+/// `spell_plan.proxy_of` makes of a child it plans (its `struck_by` and the gains lifted onto
+/// the Proxy), which a Proxy on struck units would need.
+pub fn with_held_children(
+  spell spell: Spell,
+  caster caster: Caster,
+  plans plans: Plans,
+) -> #(Spell, List(Effect)) {
+  let proxies = spell_plan.payloads(spell:, as_kind: spell_plan.as_proxy)
+  case list.any(proxies, fn(proxy) { option.is_some(proxy.ability) }) {
+    False -> #(spell, [])
+    True -> {
+      let #(kept, logs) =
+        list.fold(proxies, #([], []), fn(so_far, proxy) {
+          let #(kept, logs) = so_far
+          case proxy.ability {
+            None -> #([proxy, ..kept], logs)
+            Some(base) ->
+              case planned_or_alternate(plans:, base:) {
+                Ok(held) if held.spell4_id == proxy.spell.spell4_id -> #(
+                  [proxy, ..kept],
+                  logs,
+                )
+                Ok(held) -> #(
+                  [spell_plan.Proxy(..proxy, spell: held), ..kept],
+                  logs,
+                )
+                Error(Nil) -> #(kept, case bar_holds(caster:, base:) {
+                  True -> [
+                    Log(
+                      level: LogDebug,
+                      text: "the Proxy effect "
+                        <> int.to_string(proxy.effect_id.value)
+                        <> " names the ability Spell4Base "
+                        <> int.to_string(base.value)
+                        <> ", which the plans do not hold, so it is not started",
+                    ),
+                    ..logs
+                  ]
+                  False -> logs
+                })
+              }
+          }
+        })
+      #(
+        spell_plan.with_proxies(spell:, proxies: list.reverse(kept)),
+        list.reverse(logs),
+      )
+    }
+  }
+}
+
+/// The plan of the ability the Spell4Base names: its own, or the alternate another ability
+/// holds when the plans hold the base only inside that ability (`Spell.alternate`).
+fn planned_or_alternate(
+  plans plans: Plans,
+  base base: Spell4BaseId,
+) -> Result(Spell, Nil) {
+  use _ <- result.try_recover(spell_plan.in_plans(plans:, base:))
+  dict.values(plans)
+  |> list.find_map(fn(spell) {
+    case spell.alternate {
+      Some(alternate) if alternate.spell4_base_id == base -> Ok(alternate)
+      _ -> Error(Nil)
+    }
+  })
+}
+
+/// Whether the caster's bar holds the ability, as the client's check of type 221 reads it
+/// (`prerequisite.bar_holds`); a caster whose bar is not read holds none.
+fn bar_holds(caster caster: Caster, base base: Spell4BaseId) -> Bool {
+  case caster.checker.bar {
+    Some(bar) -> prerequisite.bar_holds(bar:, base:)
+    None -> False
+  }
 }
 
 /// The primary target of a press of `spell` at the unit its message names, judged by the

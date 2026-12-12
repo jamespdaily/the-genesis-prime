@@ -50,7 +50,6 @@ import genesis_prime/shared/combat/proc_event
 import genesis_prime/shared/combat/strike_tell
 import genesis_prime/shared/spell/class_resource
 import genesis_prime/shared/spell/effect_kind
-import genesis_prime/shared/spell/held_tier
 import genesis_prime/shared/spell/lasting.{LastingRow}
 import genesis_prime/shared/spell/lasts
 import genesis_prime/shared/spell/spell_area
@@ -59,7 +58,6 @@ import genesis_prime/shared/spell/spell_plan.{
   BrokenByDamage, Died, EnteredStealth, InWindow, KeepsStealth, KeptOnDamage,
   LeftCombat, LeftStealth, ProcRow, RemoveStealthRow, Spell,
 }
-import genesis_prime/shared/spell/spell_tier
 import genesis_prime/shared/spell/spend
 import genesis_prime/shared/spell/ticking
 import genesis_prime/shared/unit/unit_news
@@ -83,6 +81,7 @@ import shared/quest/prerequisite_support
 import shared/spell/crowd_control_support
 import support/client_tables
 import support/place_support
+import support/spell_tables
 import tools/owned_test
 import unit/cast/cast_support as support
 import unitest
@@ -2653,6 +2652,7 @@ pub fn a_proc_fires_own_cast_raises_no_landing_so_a_landing_row_does_not_chain_b
   let child_in_333 = Spell(..cast_of_proc(spell4_id: 250_401), groups: [333])
   let to_child =
     spell_plan.Proxy(
+      ability: None,
       period: None,
       effect_id: Spell4EffectsId(90_002),
       delay_ms: 0,
@@ -2714,16 +2714,10 @@ pub fn a_proc_fires_own_cast_raises_no_landing_so_a_landing_row_does_not_chain_b
 // ---- the landing kinds, held through the tiers of the client's abilities ----
 
 /// The client's plans of every ability, later levels' included, with the abilities of these
-/// Spell4Base ids held at the tier given (`held_tier.plans_of`), as a player who bought the
+/// Spell4Base ids held at the tier given (`spell_tables.plans_held`), as a player who bought the
 /// tier casts them.
 fn plans_with_tiers(held held: List(#(Int, Int))) -> Plans {
-  let tables = client_tables.shared()
-  held_tier.plans_of(
-    plans: spell_plan.plans_with_later(tables),
-    tier_plans: spell_plan.tier_plans(tables),
-    tiers: spell_tier.tiers(tables),
-    held: list.map(held, fn(entry) { #(Spell4BaseId(entry.0), entry.1) }),
-  )
+  spell_tables.plans_held(tables: client_tables.shared(), held:)
 }
 
 /// A caster whose bag holds the abilities of these Spell4Base ids, in this order from bag
@@ -3989,6 +3983,7 @@ fn healed_through_a_child(
       kinds: [
         spell_plan.ProxyEffect(
           spell_plan.Proxy(
+            ability: None,
             period: None,
             effect_id: Spell4EffectsId(90_002),
             delay_ms: 0,
@@ -4873,6 +4868,7 @@ pub fn a_proxy_aimed_at_the_primary_target_of_a_proc_cast_at_another_unit_starts
   let fired =
     spell_plan.with_proxies(spell: cast_of_proc(spell4_id: 250_201), proxies: [
       spell_plan.Proxy(
+        ability: None,
         period: None,
         effect_id: Spell4EffectsId(90_002),
         delay_ms: 0,
@@ -5525,6 +5521,7 @@ pub fn a_spell_a_proc_fired_raises_no_event_that_fires_a_proc_test() -> Nil {
   let with_child =
     spell_plan.with_proxies(spell: hitter(school: 2), proxies: [
       spell_plan.Proxy(
+        ability: None,
         period: None,
         effect_id: Spell4EffectsId(90_002),
         delay_ms: 0,
@@ -6062,6 +6059,7 @@ fn proxy_of(
   period period: option.Option(spell_plan.Periodic),
 ) -> spell_plan.Proxy {
   spell_plan.Proxy(
+    ability: None,
     period:,
     effect_id: Spell4EffectsId(90_002),
     delay_ms:,
