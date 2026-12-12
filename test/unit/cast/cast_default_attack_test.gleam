@@ -450,7 +450,7 @@ pub fn a_saved_bar_changes_the_next_press_test() -> Nil {
       saved:,
       level: 50,
       body: limited_action_set_support.body(
-        ids: [20_325, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+        ids: [30_828, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
         set: 0,
       ),
     )
@@ -459,7 +459,7 @@ pub fn a_saved_bar_changes_the_next_press_test() -> Nil {
       class_id: warrior,
       saved:,
     )
-    == [20_325, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    == [30_828, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
     as "the second save is accepted: the bar no longer holds Relentless Strikes"
   let #(_, effects) =
     pressed_in(plans:, caster: caster_with(held(saved)), state:, at: 1500)

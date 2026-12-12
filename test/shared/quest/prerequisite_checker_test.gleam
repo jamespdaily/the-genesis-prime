@@ -298,6 +298,7 @@ pub fn type_221_reads_the_first_twelve_slots_of_the_active_bar_test() -> Nil {
     as "so a base in slot 12 is not held"
   // Another set: the saved sets hold the base in set 1, and the copy the unit reads holds the
   // active set's bar alone.
+  let elsewhere = 30_828
   let tables = fixture_tables.shared()
   let class_id = 1
   let judged =
@@ -307,7 +308,7 @@ pub fn type_221_reads_the_first_twelve_slots_of_the_active_bar_test() -> Nil {
       level: 50,
       rows: limited_action_set_support.with_rows(
         slots: limited_action_set_support.rows_of(set: 1, ids: [
-          held,
+          elsewhere,
           0,
           0,
           0,
@@ -325,7 +326,7 @@ pub fn type_221_reads_the_first_twelve_slots_of_the_active_bar_test() -> Nil {
       ),
     )
   assert list.any(limited_action_set.rows(saved: judged.saved).slots, fn(row) {
-    row.action_set == 1 && row.spell4_base_id == Some(held)
+    row.action_set == 1 && row.spell4_base_id == Some(elsewhere)
   })
     as "the player saved the Spell4Base in set 1, so the check has a set that holds it to leave unread"
   let active =
@@ -336,11 +337,11 @@ pub fn type_221_reads_the_first_twelve_slots_of_the_active_bar_test() -> Nil {
         class_id:,
       ),
     ).bar
-  assert !list.contains(active, Some(id.Spell4BaseId(held)))
+  assert !list.contains(active, Some(id.Spell4BaseId(elsewhere)))
     as "the active set's bar does not hold what set 1 holds"
-  assert verdict(
-      1,
-      prerequisite_support.barred_by_slots(
+  assert prerequisite_support.verdict(
+      condition: #(221, 1, elsewhere, 0),
+      subject: prerequisite_support.barred_by_slots(
         subject: prerequisite_support.holding(held: [], second_unit: None),
         slots: active,
       ),
