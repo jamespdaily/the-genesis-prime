@@ -2827,7 +2827,14 @@ fn hunt_read(
     list.flatten([
       list.filter_map(casts, fn(event) {
         case event {
-          game_client.CastStarted(caster_unit_id:, primary_target_unit_id:, ..) ->
+          // A spell a press's spell triggers names its parent; only the press's own start
+          // (parent 0) is a press the checks count: the Medic's one press starts six.
+          game_client.CastStarted(
+            caster_unit_id:,
+            primary_target_unit_id:,
+            parent_spell4_id: 0,
+            ..,
+          ) ->
             Ok(hunt_checks.CastStart(
               caster_unit_id:,
               target_unit_id: primary_target_unit_id,

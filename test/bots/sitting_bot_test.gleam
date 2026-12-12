@@ -41,6 +41,7 @@ import genesis_prime/data/message/movement_state_flags
 import genesis_prime/data/message/movement_velocity
 import genesis_prime/data/message/relayed_movement
 import genesis_prime/data/message/shared_item.{type SharedItem}
+import genesis_prime/data/message/spell_started.{SpellStarted}
 import genesis_prime/data/message/tradeskill_learn
 import genesis_prime/data/message/unit_create_ghost
 import genesis_prime/data/message/unit_create_player
@@ -61,8 +62,10 @@ import genesis_prime/shared/combat/hit
 import genesis_prime/shared/creature/creature_spawn
 import genesis_prime/shared/creature/static_object
 import genesis_prime/shared/item/item_property
+import genesis_prime/shared/spell/telegraph_entries
 import genesis_prime/shared/unit/faction_level
 import genesis_prime/shared/unit/unit_frame
+import genesis_prime/unit/cast/frame as cast_frame
 import genesis_prime/unit/cast/state as cast_state
 import genesis_prime/unit/sight/frames
 import gleam/dict
@@ -4766,6 +4769,25 @@ pub fn the_frames_the_bot_reads_reach_the_hunt_and_its_sends_follow_test() -> Ni
       ),
     )
   assert sent_bodies(peer:) == [] as "the cast start sends nothing"
+  // The press's spell triggers a spell: its start names the press's spell as its parent, and is
+  // not a second press the server made.
+  let triggered =
+    cast_frame.started_frame(
+      start: SpellStarted(
+        ..cast_frame.creature_started(
+          cast_id: 2,
+          spell4_id: 58_832,
+          caster_unit_id: checked_bot_unit_id,
+          target_unit_id: creature_unit,
+          place: frame_place(),
+          opening: telegraph_entries.none,
+        ),
+        root_spell4_id: 55_533,
+        parent_spell4_id: 55_533,
+      ),
+    )
+  let sitting = sitting_bot.read(sitting, triggered)
+  assert sent_bodies(peer:) == [] as "the triggered spell's start sends nothing"
   let sitting = sitting_bot.read(sitting, dead_frame(unit_id: creature_unit))
   assert sent_bodies(peer:) == [#(0x0185, <<0, 0, 0, 0>>), #(0x0177, <<1>>)]
     as "the creature's 0x88C: the target cleared, the weapons sheathed"

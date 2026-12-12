@@ -39,7 +39,8 @@ pub type Sent {
 
 /// What the server told that a check judges.
 pub type Heard {
-  /// 0x07FF: a unit starts a cast at a target.
+  /// 0x07FF: a unit starts a cast at a target, a cast of its own and not one a spell it
+  /// cast triggered (its parent Spell4 is 0).
   CastStart(caster_unit_id: Int, target_unit_id: Int)
   /// 0x07FC: a press was refused with this result.
   CastRefused(result: Int)
