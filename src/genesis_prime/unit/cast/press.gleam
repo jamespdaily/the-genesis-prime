@@ -668,10 +668,11 @@ pub fn at_a_unit(
   caster_unit_id caster_unit_id: Int,
   target_of target_of: fn(Int) -> activate.Target,
 ) -> Result(PressTarget, PressRefusal) {
-  at_a_unit_before(spell:, named:, caster_unit_id:, target_of:)
-  |> result.try(fn(_) {
-    panic as "the press names a creature in sight as the primary target: not built"
-  })
+  case at_a_unit_before(spell:, named:, caster_unit_id:, target_of:) {
+    Ok(_) ->
+      panic as "the press names a creature in sight as the primary target: not built"
+    Error(refusal) -> panic as { "not built: " <> string.inspect(refusal) }
+  }
 }
 
 fn at_a_unit_before(
