@@ -14,6 +14,8 @@
 ////   virtual item, item type, category, family and currency, and a row whose key is already
 ////   filed is skipped, so the first row in table order keeps it (the client's table builder
 ////   0x1404422f0).
+//// - A chest creature of 0 fails the load, though the client would use the default 17512 for it;
+////   no row of the client's tables has it, so do not copy this rule.
 
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/creature2_display_info

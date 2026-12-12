@@ -88,7 +88,7 @@ pub fn the_load_fails_when_a_chest_creature_has_no_display_group_entry_or_displa
   Nil
 }
 
-pub fn the_load_fails_when_the_default_row_or_a_cash_creature_is_missing_test() -> Nil {
+pub fn the_load_fails_when_the_default_creature_or_a_cash_creature_is_missing_test() -> Nil {
   use <- owned_test.run(60_000)
   // The chooser's default is the constant 17512 (0x1403da850), not a row of the table, so the
   // default row goes together with its creature (a creature a row names is required).
@@ -135,8 +135,21 @@ pub fn every_chest_creature_of_the_client_tables_has_a_display_with_an_asset_pat
     |> list.map(fn(row) { row.creature2_id_chest })
     |> list.append([17_512, 19_830, 19_828, 19_829, 19_831])
     |> list.unique
-  assert list.length(creatures) > 100
+  assert list.length(creatures) == 119
     as "LootPinataInfo names 119 chest creatures, and the five fixed ones are among them"
+  let entry_counts =
+    list.map(creatures, fn(creature_id) {
+      let assert Ok(creature) =
+        creature2.get(tables:, id: Creature2Id(creature_id))
+        as "the tables hold the chest creature"
+      list.count(creature2_display_group_entry.all(tables), fn(entry) {
+        entry.creature2_display_group_id == creature.creature2_display_group_id
+      })
+    })
+  assert list.count(entry_counts, fn(count) { count == 1 }) == 117
+    as "117 chest creatures have one display entry"
+  assert list.count(entry_counts, fn(count) { count == 6 }) == 2
+    as "2 chest creatures (58320 and 65527) have six display entries"
   list.each(creatures, fn(creature_id) {
     let assert Ok(look) = pinata_look.look_of_creature(tables:, creature_id:)
       as { "Creature2 " <> string.inspect(creature_id) <> " has a look" }
