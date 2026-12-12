@@ -298,7 +298,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Loot drops",
-      missing: "the range of a take: a click is held to 5.0 between the edges (IsUnitLootableInRange, 0x1403a6440) and a vacuum to 30.0 (GameFormula 326), while the client's take check (0x1403a64f0) admits 30.0 for any take; the pickup unit's radius is taken as 0.0 and the vacuum's range is counted between the same edges, both guesses; a drop of currency is taken at any range",
+      missing: "the range of a take: a click is held to 5.0 between the edges (IsUnitLootableInRange, 0x1403a6440) and a vacuum to 30.0 (GameFormula 326, CanTakeLoot 0x1403a64f0, which sets the client's can-vacuum flag); the pickup unit's radius is taken as 0.0 and the vacuum's range is counted between the same edges, both guesses; only a vacuum takes a drop of currency at any range, a click holds it to 5.0 too",
     ),
     gap.Entry(
       area: "Loot drops",

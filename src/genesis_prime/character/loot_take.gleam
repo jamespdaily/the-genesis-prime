@@ -8,16 +8,19 @@
 //// a vacuum (0x01AD)                              ─▶ vacuumed(...) ─▶ loot ids, in loot id order
 //// ```
 ////
-//// - **What a take must meet** is the client's take check (`0x1403a64f0`): the player is alive
-////   (`0x1403ad600` refuses a dead one), the holder holds the loot id, the drop's can-loot flag
-////   is set and its explosion flag is not; cash (loot type 2) is then taken at any distance.
-////   The player's crowd-control states and a ride on a taxi, which `0x1403ad600` also refuses,
-////   are not judged: the server holds neither (the loot drops' gaps in
-////   genesis_prime/shared/creature/creature_drop).
-//// - **A click's range** is `IsUnitLootableInRange` (`0x1403a6440`): 5.0 between the player's
-////   edge and the pickup unit's.
-//// - **A vacuum's range** is GameFormula 326's `datafloat0`, 30.0, read from the table, counted
-////   between the same edges; the vacuum takes every drop that meets the checks, in loot id order.
+//// - **What a click must meet** (every sender of 0x014F: `LootUnit` `0x14039cff0`, `CollectUnit`
+////   `0x14039d0f0` and the walk-over in `UpdateUnit` `0x140459330`): the player may act, which
+////   `CanPlayerCollect` (`0x1403ad600`) judges (it refuses a dead player; the crowd-control
+////   states and a ride on a taxi it also refuses are not judged, as the server holds neither: the
+////   loot drops' gaps in genesis_prime/shared/creature/creature_drop), no loot of the unit is
+////   pending, and `IsUnitLootableInRange` (`0x1403a6440`) holds: 5.0 between the player's edge
+////   and the pickup unit's, for every loot type, cash too. The holder must hold the loot id.
+//// - **What a vacuum must meet** is `CanTakeLoot` (`0x1403a64f0`), whose result sets the client's
+////   can-vacuum flag: the drop's can-loot flag set and its explosion flag clear; cash (loot type
+////   2) is then taken at any distance, other loot within GameFormula 326's `datafloat0`, 30.0,
+////   read from the table and counted between the same edges. The vacuum's senders (`0x140398400`
+////   and `0x14077ebf0`) test only that the player is alive and the can-vacuum flag is set; it takes every drop that meets the
+////   checks, in loot id order.
 //// - **The owner word** of a take is the corpse's unit id the loot manager holds for the pickup
 ////   unit (`0x14039cff0` writes the entry's owner field), so a take that names another owner
 ////   is not the player's.
@@ -42,13 +45,14 @@ pub const cash_loot_type = 2
 /// The range of a click's take, between the two edges: `IsUnitLootableInRange` (`0x1403a6440`).
 pub const click_range = 5.0
 
-/// The GameFormula row whose `datafloat0` is the range of a vacuum, and of the take check
-/// (`0x14039d230` reads the row `0x146`).
+/// The GameFormula row whose `datafloat0` is the range of a vacuum: `CanTakeLoot`
+/// (`0x1403a64f0`) reads the row 0x146 through `0x14039d230`.
 const range_formula = 326
 
 /// Why a take is not made.
 pub type Refusal {
-  /// The player is dead: `0x1403ad600` refuses.
+  /// The player is dead: `CanPlayerCollect` (`0x1403ad600`) refuses a click, and a vacuum's
+  /// senders send none.
   Dead
   /// The holder holds no drop of the loot id: another player's, one already taken or one whose
   /// corpse's time ran out.
@@ -57,9 +61,13 @@ pub type Refusal {
   OtherOwner
   /// The take has the one-item bit set.
   OneItem
-  /// The drop's can-loot flag is clear or its explosion flag is set (`0x1403a64f0`).
+  /// The drop's can-loot flag is clear or its explosion flag is set: `CanTakeLoot`
+  /// (`0x1403a64f0`) refuses such a loot for a vacuum. A click's own check reads the entry's
+  /// word 0x44, which the server does not hold, so the server applies these two flags to a
+  /// click too (a guess: no client click path was found that tests them).
   NotLootable
-  /// A click beyond the range of `IsUnitLootableInRange`.
+  /// A click beyond 5.0 between the edges, `IsUnitLootableInRange` (`0x1403a6440`), of any loot
+  /// type.
   OutOfReach
 }
 
@@ -106,8 +114,8 @@ pub fn vacuum_range(tables tables: table_store.Tables) -> Float {
 }
 
 /// The drop a click's take names, when the client's checks hold: the player alive, the holder's
-/// drop of the loot id at the corpse the take names, the bit clear, the drop lootable and, but
-/// for cash, within `click_range`.
+/// drop of the loot id at the corpse the take names, the bit clear, the drop lootable and within
+/// `click_range`, cash too.
 pub fn clicked(
   holder holder: Holder,
   take take: TakeLoot,
@@ -126,7 +134,7 @@ pub fn clicked(
       use <- must(that: take.one_item == 0, or: OneItem)
       use <- must(that: lootable(drop:), or: NotLootable)
       use <- must(
-        that: reaches(drop:, player:, tables:, range: click_range),
+        that: within(drop:, player:, tables:, range: click_range),
         or: OutOfReach,
       )
       Ok(drop)
@@ -148,7 +156,11 @@ pub fn vacuumed(
       let range = vacuum_range(tables:)
       holder.drops
       |> list.filter(fn(drop) {
-        lootable(drop:) && reaches(drop:, player:, tables:, range:)
+        lootable(drop:)
+        && {
+          drop.loot_type == cash_loot_type
+          || within(drop:, player:, tables:, range:)
+        }
       })
       |> list.map(fn(drop) { drop.loot_id })
       |> list.sort(by: int.compare)
@@ -166,23 +178,20 @@ fn must(
   then()
 }
 
-/// Whether the client's take check lets the drop be taken: its can-loot flag set and its explosion
-/// flag clear (`0x1403a64f0`).
+/// Whether the drop's can-loot flag is set and its explosion flag clear (`0x1403a64f0`).
 fn lootable(drop drop: Drop) -> Bool {
   drop.can_loot != 0 && drop.explosion == 0
 }
 
 /// Whether the drop is within `range` of the player, the distance counted between the two edges
-/// with a pickup unit's radius 0.0 (a guess: the client's pickup unit has no radius row read);
-/// cash is taken at any distance (`0x1403a64f0`).
-fn reaches(
+/// with a pickup unit's radius 0.0 (a guess: the client's pickup unit has no radius row read).
+fn within(
   drop drop: Drop,
   player player: interaction_player.Player,
   tables tables: table_store.Tables,
   range range: Float,
 ) -> Bool {
-  drop.loot_type == cash_loot_type
-  || interaction.within(
+  interaction.within(
     player:,
     tables:,
     place: drop.corpse.place,

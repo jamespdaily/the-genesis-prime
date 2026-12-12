@@ -28,9 +28,9 @@ pub type Corpse {
 
 /// A drop: the loot id its pickup unit and its window item are known by, the item and its
 /// count, and the corpse it lies at. `loot_type` is the client's: 0 an item, 2 cash, whose
-/// `item2_id` then holds the currency type id (`0x1403a64f0` takes a loot of type 2 with no
-/// further check). `can_loot` and `explosion` are the loot record's two flags the client's take
-/// check reads: it refuses a drop with `can_loot` 0 or `explosion` other than 0.
+/// `item2_id` then holds the currency type id (a vacuum takes a loot of type 2 at any range:
+/// `CanTakeLoot`, `0x1403a64f0`). `can_loot` and `explosion` are the loot record's two flags
+/// `CanTakeLoot` reads: it refuses a drop with `can_loot` 0 or `explosion` other than 0.
 pub type Drop {
   Drop(
     loot_id: Int,
