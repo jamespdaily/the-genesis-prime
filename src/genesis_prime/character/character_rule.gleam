@@ -1444,6 +1444,7 @@ fn forwarded(
       moved(state:, rules:, seq:, facts:, asked:)
     intent_character.Purchase(buy:) ->
       bought(state:, rules:, now:, seq:, facts:, buy:)
+    intent_character.LootTake(..) | intent_character.LootVacuum -> #(state, [])
     intent_character.BuyBack(back:) ->
       bought_back(state:, rules:, now:, seq:, facts:, back:)
     intent_character.Sale(asked:) -> sold(state:, rules:, seq:, facts:, asked:)

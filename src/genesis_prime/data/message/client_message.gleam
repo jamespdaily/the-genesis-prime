@@ -115,6 +115,8 @@ import genesis_prime/data/message/toggle_weapons.{type ToggleWeapons}
 import genesis_prime/data/message/trade_cancel.{type TradeCancel}
 import genesis_prime/data/message/tradeskill_learn.{type TradeskillLearn}
 import genesis_prime/data/message/vendor_buyback.{type VendorBuyback}
+import genesis_prime/data/message/loot_vacuum.{type LootVacuum}
+import genesis_prime/data/message/take_loot.{type TakeLoot}
 import genesis_prime/data/message/vendor_purchase.{type VendorPurchase}
 import genesis_prime/data/message/vendor_sale.{type VendorSale}
 import genesis_prime/data/message/vendor_sell_junk.{type VendorSellJunk}
@@ -203,6 +205,10 @@ pub type ClientMessage {
   InteractionRequest(message: InteractionRequest)
   DialogResponsesShown(message: DialogResponsesShown)
   VendorPurchase(message: VendorPurchase)
+  /// 0x014F, the client takes one loot entry.
+  TakeLoot(message: TakeLoot)
+  /// 0x01AD, the client takes all loot in range.
+  LootVacuum(message: LootVacuum)
   VendorSale(message: VendorSale)
   VendorBuyback(message: VendorBuyback)
   VendorSellJunk(message: VendorSellJunk)
@@ -385,6 +391,8 @@ pub fn decode(
         DialogResponsesShown,
       )
     0x00BE -> decoded(body, message_id, vendor_purchase.decode, VendorPurchase)
+    0x014F -> decoded(body, message_id, take_loot.decode, TakeLoot)
+    0x01AD -> decoded(body, message_id, loot_vacuum.decode, LootVacuum)
     0x0166 -> decoded(body, message_id, vendor_sale.decode, VendorSale)
     0x00BB -> decoded(body, message_id, vendor_buyback.decode, VendorBuyback)
     0x0167 -> decoded(body, message_id, vendor_sell_junk.decode, VendorSellJunk)
@@ -509,6 +517,8 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     InteractionRequest(message:) -> interaction_request.encode(message)
     DialogResponsesShown(message:) -> dialog_responses_shown.encode(message)
     VendorPurchase(message:) -> vendor_purchase.encode(message)
+    TakeLoot(message:) -> take_loot.encode(message)
+    LootVacuum(message:) -> loot_vacuum.encode(message)
     VendorSale(message:) -> vendor_sale.encode(message)
     VendorBuyback(message:) -> vendor_buyback.encode(message)
     VendorSellJunk(message:) -> vendor_sell_junk.encode(message)
@@ -605,6 +615,8 @@ pub fn message_id(message: ClientMessage) -> Int {
     InteractionRequest(..) -> interaction_request.message_id
     DialogResponsesShown(..) -> dialog_responses_shown.message_id
     VendorPurchase(..) -> vendor_purchase.message_id
+    TakeLoot(..) -> take_loot.message_id
+    LootVacuum(..) -> loot_vacuum.message_id
     VendorSale(..) -> vendor_sale.message_id
     VendorBuyback(..) -> vendor_buyback.message_id
     VendorSellJunk(..) -> vendor_sell_junk.message_id
@@ -699,6 +711,8 @@ pub fn name(message: ClientMessage) -> String {
     InteractionRequest(..) -> "interaction_request"
     DialogResponsesShown(..) -> "dialog_responses_shown"
     VendorPurchase(..) -> "vendor_purchase"
+    TakeLoot(..) -> "take_loot"
+    LootVacuum(..) -> "loot_vacuum"
     VendorSale(..) -> "vendor_sale"
     VendorBuyback(..) -> "vendor_buyback"
     VendorSellJunk(..) -> "vendor_sell_junk"

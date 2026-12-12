@@ -87,6 +87,7 @@ import genesis_prime/data/message/login_accepted.{type LoginAccepted}
 import genesis_prime/data/message/login_refused.{type LoginRefused}
 import genesis_prime/data/message/loot_notify.{type LootNotify}
 import genesis_prime/data/message/loot_remove.{type LootRemove}
+import genesis_prime/data/message/loot_taken.{type LootTaken}
 import genesis_prime/data/message/max_character_level.{type MaxCharacterLevel}
 import genesis_prime/data/message/movement_send_interval.{
   type MovementSendInterval,
@@ -342,6 +343,8 @@ pub type ServerMessage {
   HousingResult(message: HousingResult)
   LootNotify(message: LootNotify)
   LootRemove(message: LootRemove)
+  /// 0x08A5, one item of loot taken.
+  LootTaken(message: LootTaken)
   UnitCreatePinata(message: UnitCreatePinata)
 }
 
@@ -718,6 +721,7 @@ pub fn decode(
     0x0536 -> decoded(body, message_id, housing_result.decode, HousingResult)
     0x07F2 -> decoded(body, message_id, loot_notify.decode, LootNotify)
     0x08A1 -> decoded(body, message_id, loot_remove.decode, LootRemove)
+    0x08A5 -> decoded(body, message_id, loot_taken.decode, LootTaken)
     _ -> Error(UnknownMessage(message_id:))
   }
 }
@@ -864,6 +868,7 @@ pub fn name(message: ServerMessage) -> String {
     HousingResult(..) -> "housing_result"
     LootNotify(..) -> "loot_notify"
     LootRemove(..) -> "loot_remove"
+    LootTaken(..) -> "loot_taken"
     UnitCreatePinata(..) -> "unit_create_pinata"
   }
 }

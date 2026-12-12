@@ -3583,6 +3583,7 @@ pub fn a_development_command_is_run_by_the_process_that_owns_what_it_changes_tes
       picture: entered.unit.shown,
       life: entered.unit.life,
       place: movement.place(state: entered.unit.movement),
+      own_unit_id: entered.unit.unit_id,
       now_ms: 0,
     )
   let unit = entered.unit.address
