@@ -668,6 +668,10 @@ pub fn ability_at(
 /// do not hold is left out, and a debug line names it when the caster's bar holds it, since
 /// its gate then passes and the child is not started. The client never resolves these Proxies
 /// (`spell_plan.proxy_named`), so the tier the player holds is the server's choice, a guess.
+/// It serves only the class attacks' branch Proxies, which all target the caster (targetFlags
+/// 1): the swap replaces the Proxy's spell with the ability's plan and does not redo what
+/// `spell_plan.proxy_of` makes of a child it plans (its `struck_by` and the gains lifted onto
+/// the Proxy), which a Proxy on struck units would need.
 pub fn with_held_children(
   spell spell: Spell,
   caster caster: Caster,
@@ -733,9 +737,11 @@ fn planned_or_alternate(
   })
 }
 
+/// Whether the caster's bar holds the ability, as the client's check of type 221 reads it
+/// (`prerequisite.bar_holds`); a caster whose bar is not read holds none.
 fn bar_holds(caster caster: Caster, base base: Spell4BaseId) -> Bool {
   case caster.checker.bar {
-    Some(bar) -> list.contains(bar, Some(base))
+    Some(bar) -> prerequisite.bar_holds(bar:, base:)
     None -> False
   }
 }

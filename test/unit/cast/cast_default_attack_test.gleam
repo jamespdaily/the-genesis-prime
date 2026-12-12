@@ -309,25 +309,11 @@ fn armed(class_id class_id: Int, bar bar: List(Int)) -> Caster {
 }
 
 /// The client's plans of every ability, with these abilities (Spell4Base, tier) held at the tier
-/// given (`held_tier.plans_of`), as `unit_settings.held_plans` makes them. The fixture's
-/// SpellLevel rows leave out two branch abilities the client's table holds (Engineer 41426 and
-/// Esper 36009, levels 6 and 10), so they are planted as `plans_with_later` plans them from the
-/// full table.
+/// given (`held_tier.plans_of`), as `unit_settings.held_plans` makes them.
 fn plans_holding(held held: List(#(Int, Int))) -> Plans {
   let tables = fixture_tables.shared()
-  let sources = spell_plan.sources_of(tables:)
-  let planted =
-    list.fold(
-      [41_426, 36_009],
-      spell_plan.plans_with_later(tables),
-      fn(plans, spell4_id) {
-        let assert Ok(spell) =
-          spell_plan.ability_alone(tables:, sources:, spell4_id:)
-        dict.insert(plans, spell.spell4_base_id.value, spell)
-      },
-    )
   held_tier.plans_of(
-    plans: planted,
+    plans: spell_plan.plans_with_later(tables),
     tier_plans: spell_plan.tier_plans(tables),
     tiers: spell_tier.tiers(tables),
     held: list.map(held, fn(entry) { #(Spell4BaseId(entry.0), entry.1) }),
@@ -508,8 +494,13 @@ pub fn the_four_other_classes_start_their_real_children_test() -> Nil {
   // Each row: the class, then (bar, children started after the parent) for the default and for
   // each branch. The default has an empty bar; a class with no default starts none. The
   // Engineer's 25623 branch child 41426 holds a Proxy (Spell4Effects 179208) to 41090, which
-  // holds one to 76143, so those start with it.
+  // holds one to 76143, so those start with it. The Warrior's Menacing Strike branch (Proxy
+  // 132548, gate 23084) holds base 39339, whose tier 1 is 61053. The Stalker's Whiplash branch
+  // (Proxy 131698, gate 23041) holds base 23500, tier 1 39157; its default's gate 23040 asks only
+  // that neither 23148 nor 23505 be held, so the default 2656 starts with it too.
   let rows = [
+    #(warrior, [#([], [398]), #([39_339], [61_053])]),
+    #(stalker, [#([], [2656]), #([23_500], [39_157, 2656])]),
     #(medic, [#([], [42_340]), #([38_201], [58_832])]),
     #(engineer, [
       #([], [55_048]),

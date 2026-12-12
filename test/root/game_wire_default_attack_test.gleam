@@ -11,6 +11,8 @@ import genesis_prime/data/message/client_set_target.{ClientSetTarget}
 import genesis_prime/data/table/id.{Spell4Id}
 import genesis_prime/data/table/spell4
 import genesis_prime/shared/spell/spell_plan
+import genesis_prime/unit/cast/state as cast_state
+import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import support/character_tables
@@ -49,10 +51,12 @@ const child_of_the_bar = 58_832
 /// recorded send had.
 /// The Medic's bar holds 38201, so each cast of the primary attack 55533 starts the child
 /// 58832 too, whose global cooldown (kind 0, SpellCoolDown 159) starts at its 0x7ff
-/// (`0x14046afc0`, called by HandleSpellStart) and refuses the primary attack, which is
-/// kind 2, until it has run. A send that comes while it runs is refused with result 14, so
-/// the casts are the sends a whole cooldown after the last cast, which the test works out
-/// from the recorded times and the row's time.
+/// (`0x14046afc0`, called by HandleSpellStart). The client's press check (`0x1403b14c0`)
+/// refuses the primary attack, which is kind 2, with result 14 while that cooldown runs, and
+/// queues it (result 317) when `cast_state.queue_window_ms` (abilityQueueMax, 500 ms) or less
+/// is left. So a send is refused when more than 500 ms of the cooldown is left, and the casts
+/// are the sends after it ran out, which the test works out from the recorded times and the
+/// row's time. No recorded send falls in the queue window: the nearest, at 602844 ms, leaves 519.
 pub fn the_recorded_medic_default_attacks_replay_to_casts_test() -> Nil {
   use <- owned_test.run(120_000)
   let time = driven_time.new()
@@ -90,20 +94,26 @@ pub fn the_recorded_medic_default_attacks_replay_to_casts_test() -> Nil {
   let assert Ok(spell_plan.GlobalCooldown(starts_for_ms: Some(cooldown_ms), ..)) =
     spell_plan.global_cooldown_of(tables:, row: child_row)
     as "the child 58832 starts a global cooldown"
-  let #(cast_count, refused_count, _) =
-    list.fold(recorded_sends_ms, #(0, 0, None), fn(so_far, sent_at_ms) {
-      let #(cast_count, refused_count, last_cast_ms) = so_far
-      case last_cast_ms {
-        Some(last) if sent_at_ms - last < cooldown_ms -> #(
+  let #(cast_count, refused_count, queued_count, _) =
+    list.fold(recorded_sends_ms, #(0, 0, 0, None), fn(so_far, sent_at_ms) {
+      let #(cast_count, refused_count, queued_count, last_cast_ms) = so_far
+      let left_ms = case last_cast_ms {
+        Some(last) -> int.max(0, last + cooldown_ms - sent_at_ms)
+        None -> 0
+      }
+      case left_ms {
+        0 -> #(cast_count + 1, refused_count, queued_count, Some(sent_at_ms))
+        _ if left_ms > cast_state.queue_window_ms -> #(
           cast_count,
           refused_count + 1,
+          queued_count,
           last_cast_ms,
         )
-        _ -> #(cast_count + 1, refused_count, Some(sent_at_ms))
+        _ -> #(cast_count, refused_count, queued_count + 1, last_cast_ms)
       }
     })
-  assert cast_count == 6 && refused_count == 8
-    as "the recorded gaps against the child's cooldown give 6 casts and 8 sends inside a running cooldown"
+  assert cast_count == 6 && refused_count == 8 && queued_count == 0
+    as "the recorded gaps against the child's cooldown give 6 casts, 8 sends with more than 500 ms of it left, and none inside the queue window"
   let events = game_client.casts_in(frames: read)
   let started_spells =
     list.filter_map(events, fn(event) {

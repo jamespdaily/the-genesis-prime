@@ -3887,8 +3887,9 @@ pub fn proxy_names_a_base(effect effect: spell4_effects.Spell4Effects) -> Bool {
 /// dataBits00, the lowest id when the base has several (`proxy_child_of` refuses that), or
 /// 0 when it has none. Tier 1 is the server's inference: the client resolves a base and a
 /// tier to a row through `GetSpellIdForTier` (`0x1407a1440`, as `0x1403ba550` does for tier
-/// 1), but never resolves these Proxies, and the tier the player holds is not read. Any
-/// other row names dataBits00, else dataBits01 when dataBits00 is 0 and the Spell4 table
+/// 1), but never resolves these Proxies; the tier this names is tier 1, and a press swaps in
+/// the tier the player holds (`press.with_held_children`, the server's choice). Any other
+/// row names dataBits00, else dataBits01 when dataBits00 is 0 and the Spell4 table
 /// has that row, else 0, which names nothing. The client gives a Proxy no behaviour of its
 /// own, so the rows are the only evidence of the name (`Spell4Effects.effectType.26.periodic`:
 /// 1,701 of the 1,808 rows with dataBits00 0 hold a Spell4 row in dataBits01). Every reader

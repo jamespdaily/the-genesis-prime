@@ -834,8 +834,19 @@ const types_without_a_case = [
 /// The highest type the client's condition check has a case for (`0x1404a2100`).
 const highest_type = 295
 
-/// The slots of an action set the client scans for type 221: 0 to 11 (`0x1404a2100` case 0xdd).
-const bar_slots = 12
+/// How many slots a bar holds: the client's list of ids is exactly this long (`0x1407580e0`),
+/// and its check of type 221 scans slots 0 to 11 of it (`0x1404a2100` case 0xdd).
+pub const slots_in_a_bar = 12
+
+/// Whether a Spell4Base is in one of the slots of the bar, the scan the client's check of type
+/// 221 makes (`0x1404a2100` case 0xdd): the cast's choice of a class attack's branch
+/// (`unit/cast/press`) reads the bar by it too.
+pub fn bar_holds(
+  bar bar: List(Option(Spell4BaseId)),
+  base base: Spell4BaseId,
+) -> Bool {
+  list.contains(list.take(bar, slots_in_a_bar), Some(base))
+}
 
 /// Whether the client's condition check has no case for a number (`0x1404a2100`): the types it
 /// skips, and every number below 1 or above the highest.
@@ -2514,15 +2525,15 @@ fn condition_decided(
     BarHolds(comparison:, spell4_base_id:) -> #(
       rolls,
       case subject.first_unit, subject.checker {
+        // The client returns 0 (the condition fails) for a missing first unit
+        // (`0x1404a2100` case 0xdd); the server reads it as not read, as it does for the other
+        // conditions of a unit (214, 204, 269), which is its own choice.
         UnknownUnit, _ -> NotRead(prerequisite_type: 221)
         OtherPlayer, _ | NonPlayer(..), _ -> Fails
         TheChecker, Some(Checker(bar: Some(bar), ..)) ->
           equality_verdict(
             comparison:,
-            equal: list.contains(
-              list.take(bar, bar_slots),
-              Some(Spell4BaseId(spell4_base_id)),
-            ),
+            equal: bar_holds(bar:, base: Spell4BaseId(spell4_base_id)),
           )
         TheChecker, _ -> NotRead(prerequisite_type: 221)
       },

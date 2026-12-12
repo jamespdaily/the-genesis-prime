@@ -67,10 +67,6 @@ import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
 
-/// How many slots a bar holds: the client's list of ids is exactly this long
-/// (`0x1407580e0`).
-const slots_in_a_bar = 12
-
 /// The slots that hold abilities of the book: the eight large slots. Slots 8 and 9 are the
 /// gadget and the path ability; 10 and 11 are never filled (`opcode.0xb1`).
 const ability_slots = 8
@@ -233,7 +229,7 @@ pub fn bar_of(
     Error(Nil) ->
       Bar(slots: list.append(
         list.map(class_bar, Some),
-        list.repeat(None, slots_in_a_bar - list.length(class_bar)),
+        list.repeat(None, prerequisite.slots_in_a_bar - list.length(class_bar)),
       ))
   }
 }
@@ -383,7 +379,7 @@ pub fn entering(
     Saved(
       bars: dict.map_values(sets, fn(_, slot_ids) {
         Bar(
-          slots: list.repeat(Nil, slots_in_a_bar)
+          slots: list.repeat(Nil, prerequisite.slots_in_a_bar)
           |> list.index_map(fn(_, slot) {
             case dict.get(slot_ids, slot) {
               Ok(Some(id)) ->
@@ -494,7 +490,7 @@ fn slot_sets_of(
     value_of: fn(row) { row.spell4_base_id },
     outside_table: fn(row) {
       row.slot < 0
-      || row.slot >= slots_in_a_bar
+      || row.slot >= prerequisite.slots_in_a_bar
       || !fits_the_message(ability: row.spell4_base_id)
     },
   )
@@ -601,7 +597,7 @@ pub fn unlocks(tables tables: table_store.Tables) -> Unlocks {
 fn build(tables tables: table_store.Tables) -> Result(Unlocks, BuildError) {
   use by_slot <- result.try(
     list.try_fold(action_slot_prereq.all(tables), dict.new(), fn(by_slot, row) {
-      case row.slot_index >= 0 && row.slot_index < slots_in_a_bar {
+      case row.slot_index >= 0 && row.slot_index < prerequisite.slots_in_a_bar {
         False -> Error(NoSuchSlot(row_id: row.id, slot_index: row.slot_index))
         True ->
           case dict.has_key(by_slot, row.slot_index) {
@@ -611,7 +607,7 @@ fn build(tables tables: table_store.Tables) -> Result(Unlocks, BuildError) {
       }
     }),
   )
-  list.repeat(Nil, slots_in_a_bar)
+  list.repeat(Nil, prerequisite.slots_in_a_bar)
   |> list.index_map(fn(_, slot_index) { slot_index })
   |> list.try_map(fn(slot_index) {
     use row <- result.try(
@@ -656,7 +652,7 @@ fn describe_build(error error: BuildError) -> String {
       <> " names slot "
       <> int.to_string(slot_index)
       <> ", and a bar has slots 0 to "
-      <> int.to_string(slots_in_a_bar - 1)
+      <> int.to_string(prerequisite.slots_in_a_bar - 1)
     SlotRepeated(slot_index:) ->
       "the table ActionSlotPrereq has two rows for slot "
       <> int.to_string(slot_index)
@@ -944,7 +940,7 @@ fn fault_of(
 ) -> Result(Nil, Fault) {
   let ids = save.spell4_base_ids
   use <- bool.guard(
-    when: list.length(ids) != slots_in_a_bar,
+    when: list.length(ids) != prerequisite.slots_in_a_bar,
     return: Error(InvalidActionSetTable(ids: list.length(ids))),
   )
   use <- bool.guard(when: player.dead, return: Error(PlayerIsDead))
