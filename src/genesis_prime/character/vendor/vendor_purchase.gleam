@@ -185,6 +185,14 @@ pub type Taken {
   Asks(purchase: Purchase, logged: Set(String))
 }
 
+/// Whether the buy was refused with effects, so nothing is asked of the store.
+pub fn is_refused(taken taken: Taken) -> Bool {
+  case taken {
+    Refused(..) -> True
+    Asks(..) -> False
+  }
+}
+
 /// How the buy words and codes the refusals of its window and player: a dead player is 57
 /// and a dead vendor 16, and the window's reach applies (`opcode.0xbe`).
 const trade =

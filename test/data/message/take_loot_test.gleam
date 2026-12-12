@@ -21,7 +21,6 @@ import genesis_prime/data/message/loot_vacuum.{LootVacuum}
 import genesis_prime/data/message/take_loot.{TakeLoot}
 import gleam/list
 import gleam/option.{None, Some}
-import gleam/string
 import simplifile
 import support/message_support
 import tools/message_schema
@@ -136,10 +135,10 @@ pub fn take_and_vacuum_schema_evidence_test() -> Nil {
       list.find(schema.messages, fn(message) { message.name == name })
       as { name <> " is declared in the schema" }
     assert message.id == id as { name <> ": its message number" }
-    assert string.inspect(message.direction)
+    assert message.direction
       == case direction {
-        "client to server" -> "ClientToServer"
-        _ -> "ServerToClient"
+        "client to server" -> message_schema.ClientToServer
+        _ -> message_schema.ServerToClient
       }
       as { name <> ": the way it travels" }
     assert list.contains(fact_keys, message.evidence)

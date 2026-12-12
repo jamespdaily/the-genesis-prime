@@ -2970,12 +2970,18 @@ fn loot_take_started(
         )
       let #(state, outs) =
         purchase_decided(state:, rules:, facts:, seq: None, before: [], taken:)
-      case taken {
-        Ok(vendor_purchase.Refused(..)) -> {
+      // A refusal the rule cannot decide ends the connection, which `purchase_decided` wrote, so
+      // only a refusal with effects goes on to the next owed take.
+      let refused =
+        taken
+        |> result.map(vendor_purchase.is_refused)
+        |> result.unwrap(or: False)
+      case refused {
+        True -> {
           let #(state, more) = loot_started(state:, rules:, now:, facts:)
           #(state, list.append(outs, more))
         }
-        Ok(vendor_purchase.Asks(..)) | Error(_) -> #(state, outs)
+        False -> #(state, outs)
       }
     }
   }

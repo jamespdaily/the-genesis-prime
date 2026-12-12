@@ -64,7 +64,6 @@ import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/result
-import gleam/string
 import tools/owned_test
 
 /// What the body cut one byte short gives.
@@ -458,12 +457,9 @@ pub fn take_and_vacuum_routing_and_intent_rows_test() -> Nil {
         <> named
         <> " is decided by the character after the unit read the facts"
       }
-    assert list.sort(routed.reads, fn(left, right) {
-        string.compare(string.inspect(left), string.inspect(right))
-      })
-      == list.sort([routing.LifeFact, routing.PlaceFact], fn(left, right) {
-        string.compare(string.inspect(left), string.inspect(right))
-      })
+    assert list.length(routed.reads) == 2
+      && list.contains(routed.reads, routing.LifeFact)
+      && list.contains(routed.reads, routing.PlaceFact)
       as {
         "0x"
         <> named
