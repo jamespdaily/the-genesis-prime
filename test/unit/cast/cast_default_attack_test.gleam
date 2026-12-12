@@ -19,9 +19,7 @@ import genesis_prime/data/table/id.{Item2Id, Spell4BaseId, Spell4Id}
 import genesis_prime/data/table/spell4
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/spell/activate
-import genesis_prime/shared/spell/held_tier
 import genesis_prime/shared/spell/spell_plan.{type Plans}
-import genesis_prime/shared/spell/spell_tier
 import genesis_prime/shared/unit/faction_level.{Hostile}
 import genesis_prime/unit/cast/cast
 import genesis_prime/unit/cast/press_target
@@ -39,6 +37,7 @@ import map/map_support
 import shared/quest/prerequisite_support
 import support/fixture_tables
 import support/player_state_support
+import support/spell_tables
 import tools/owned_test
 import unit/cast/cast_support as support
 
@@ -309,15 +308,9 @@ fn armed(class_id class_id: Int, bar bar: List(Int)) -> Caster {
 }
 
 /// The client's plans of every ability, with these abilities (Spell4Base, tier) held at the tier
-/// given (`held_tier.plans_of`), as `unit_settings.held_plans` makes them.
+/// given, as `unit_settings.held_plans` makes them (`spell_tables.plans_held`).
 fn plans_holding(held held: List(#(Int, Int))) -> Plans {
-  let tables = fixture_tables.shared()
-  held_tier.plans_of(
-    plans: spell_plan.plans_with_later(tables),
-    tier_plans: spell_plan.tier_plans(tables),
-    tiers: spell_tier.tiers(tables),
-    held: list.map(held, fn(entry) { #(Spell4BaseId(entry.0), entry.1) }),
-  )
+  spell_tables.plans_held(tables: fixture_tables.shared(), held:)
 }
 
 /// The effects of one press of the caster's auto attack on the plans given.
