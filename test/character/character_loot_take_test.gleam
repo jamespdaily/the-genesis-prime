@@ -307,6 +307,57 @@ pub fn a_click_take_beyond_five_is_refused_and_within_is_accepted_test() -> Nil 
   })
 }
 
+pub fn a_click_take_of_cash_beyond_five_is_refused_and_a_vacuum_takes_cash_at_any_range_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let reach = 5.0 +. place_support.player_hit_radius
+  let cash_at = fn(distance) {
+    let #(held, rules) = holding(drops: [#(credits, 1, distance)])
+    let held =
+      take_support.made_cash(
+        state: held,
+        index: 0,
+        currency_type_id: credits,
+        amount: 250,
+      )
+    #(held, rules, take_support.drop_at(state: held, index: 0))
+  }
+  let asks_to_set = fn(outs) {
+    case list.last(outs) {
+      Ok(Ask(request: store.Items(store.SetCurrency(..)), ..)) -> True
+      _ -> False
+    }
+  }
+  // A click is held to 5.0 whatever the loot type (0x1403a6440 has no case for cash).
+  let rows = [
+    #(reach -. 0.01, True, "a click of cash just inside 5.0 between the edges"),
+    #(
+      reach +. 0.01,
+      False,
+      "a click of cash just outside 5.0 between the edges",
+    ),
+    #(500.0, False, "a click of cash 500 away"),
+  ]
+  list.each(rows, fn(row) {
+    let #(distance, accepted, why) = row
+    let #(held, rules, drop) = cash_at(distance)
+    let #(after, outs) =
+      take_support.input(state: held, rules:, message: take_support.take(drop:))
+    case accepted {
+      True -> {
+        assert asks_to_set(outs)
+          as { why <> ": the take is accepted and sets the currency" }
+        Nil
+      }
+      False -> take_support.unchanged(before: held, after:, outs:, why:)
+    }
+  })
+  // Only the vacuum takes cash at any range (0x1403a64f0 sets the can-vacuum flag).
+  let #(held, rules, _) = cash_at(500.0)
+  let #(_, outs) =
+    take_support.input(state: held, rules:, message: take_support.vacuum())
+  assert asks_to_set(outs) as "a vacuum takes the cash 500 away"
+}
+
 pub fn a_take_with_the_one_bit_is_refused_and_listed_test() -> Nil {
   use <- owned_test.run(10_000)
   use <- unitest.tag("gaps")
@@ -715,7 +766,9 @@ pub fn a_gear_item_is_taken_with_its_rolled_random_stat_word_test() -> Nil {
       state: asked,
       rules:,
       message: loot.answered(
-        store.Bought(amount: 0, made: [loot.made(item2: bracer, guid: 900, count: 1)]),
+        store.Bought(amount: 0, made: [
+          loot.made(item2: bracer, guid: 900, count: 1),
+        ]),
       ),
     )
   assert loot.ids(outs:) == [0x0111, 0x08A5]
