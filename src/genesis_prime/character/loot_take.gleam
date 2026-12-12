@@ -1,0 +1,191 @@
+//// The player's take (0x014F) and vacuum (0x01AD) of the loot the holder holds
+//// (genesis_prime/character/loot_holder): which drops the client's own checks would let it
+//// take. The rule is pure: the holder, the player and the tables in, the loot ids to take
+//// out. The sequence and the store's ask are genesis_prime/character/character_rule's.
+////
+//// ```text
+//// a take (0x014F: owner, loot id, one-item bit) ─▶ clicked(...) ─▶ Ok(drop) | Error(Refusal)
+//// a vacuum (0x01AD)                              ─▶ vacuumed(...) ─▶ loot ids, in loot id order
+//// ```
+////
+//// - **What a take must meet** is the client's take check (`0x1403a64f0`): the player is alive
+////   (`0x1403ad600` refuses a dead one), the holder holds the loot id, the drop's can-loot flag
+////   is set and its explosion flag is not; cash (loot type 2) is then taken at any distance.
+////   The player's crowd-control states and a ride on a taxi, which `0x1403ad600` also refuses,
+////   are not judged: the server holds neither (the loot drops' gaps in
+////   genesis_prime/shared/creature/creature_drop).
+//// - **A click's range** is `IsUnitLootableInRange` (`0x1403a6440`): 5.0 between the player's
+////   edge and the pickup unit's.
+//// - **A vacuum's range** is GameFormula 326's `datafloat0`, 30.0, read from the table, counted
+////   between the same edges; the vacuum takes every drop that meets the checks, in loot id order.
+//// - **The owner word** of a take is the corpse's unit id the loot manager holds for the pickup
+////   unit (`0x14039cff0` writes the entry's owner field), so a take that names another owner
+////   is not the player's.
+//// - **The one-item bit** is the loot window's take of one item; no client path of ours sends
+////   it set, and a take with it set is refused (listed there too).
+
+import genesis_prime/character/interaction
+import genesis_prime/character/loot_holder.{type Drop, type Holder}
+import genesis_prime/data/message/take_loot.{type TakeLoot}
+import genesis_prime/data/table/game_formula
+import genesis_prime/data/table/id.{GameFormulaId}
+import genesis_prime/data/table/loader/formula_requirement
+import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/shared/unit/interaction_player
+import gleam/int
+import gleam/list
+
+/// The client's loot type of cash: its entry holds a currency type id and an amount.
+pub const cash_loot_type = 2
+
+/// The range of a click's take, between the two edges: `IsUnitLootableInRange` (`0x1403a6440`).
+pub const click_range = 5.0
+
+/// The GameFormula row whose `datafloat0` is the range of a vacuum, and of the take check
+/// (`0x14039d230` reads the row `0x146`).
+const range_formula = 326
+
+/// Why a take is not made.
+pub type Refusal {
+  /// The player is dead: `0x1403ad600` refuses.
+  Dead
+  /// The holder holds no drop of the loot id: another player's, one already taken or one whose
+  /// corpse's time ran out.
+  NotHeld
+  /// The drop lies at another corpse than the take names.
+  OtherOwner
+  /// The take has the one-item bit set.
+  OneItem
+  /// The drop's can-loot flag is clear or its explosion flag is set (`0x1403a64f0`).
+  NotLootable
+  /// A click beyond the range of `IsUnitLootableInRange`.
+  OutOfReach
+}
+
+/// The words of a refusal for a log line.
+pub fn describe(refusal refusal: Refusal) -> String {
+  case refusal {
+    Dead -> "the player is dead"
+    NotHeld -> "the holder holds no such loot"
+    OtherOwner -> "the loot lies at another corpse"
+    OneItem -> "the one-item bit is set"
+    NotLootable -> "the loot is not lootable"
+    OutOfReach -> "the loot is beyond the click's range"
+  }
+}
+
+/// Whether the client's own checks would have refused to send the take, as when the loot is
+/// gone or the player is dead, which a take in flight meets; the refusals that are not this
+/// are a client the server does not know.
+pub fn expected(refusal refusal: Refusal) -> Bool {
+  case refusal {
+    Dead | NotHeld -> True
+    OtherOwner | OneItem | NotLootable | OutOfReach -> False
+  }
+}
+
+/// What the tables must hold at load: the GameFormula row of the vacuum's range.
+pub fn requirements() -> List(table_store.Requirement) {
+  [
+    formula_requirement.row_present(
+      from_table: "the range of the vacuum of held loot",
+      id: range_formula,
+    ),
+  ]
+}
+
+/// The range of a vacuum, between the player's edge and the pickup unit's.
+pub fn vacuum_range(tables tables: table_store.Tables) -> Float {
+  let assert Ok(row) =
+    game_formula.get(tables:, id: GameFormulaId(range_formula))
+    as "the load requires the vacuum's GameFormula row"
+  row.datafloat0
+}
+
+/// The drop a click's take names, when the client's checks hold: the player alive, the holder's
+/// drop of the loot id at the corpse the take names, the bit clear, the drop lootable and, but
+/// for cash, within `click_range`.
+pub fn clicked(
+  holder holder: Holder,
+  take take: TakeLoot,
+  dead dead: Bool,
+  player player: interaction_player.Player,
+  tables tables: table_store.Tables,
+) -> Result(Drop, Refusal) {
+  use <- must(that: !dead, or: Dead)
+  case loot_holder.find(holder:, loot_id: take.loot_id) {
+    Error(Nil) -> Error(NotHeld)
+    Ok(drop) -> {
+      use <- must(
+        that: drop.corpse.unit_id == take.owner_unit_id,
+        or: OtherOwner,
+      )
+      use <- must(that: take.one_item == 0, or: OneItem)
+      use <- must(that: lootable(drop:), or: NotLootable)
+      use <- must(
+        that: reaches(drop:, player:, tables:, range: click_range),
+        or: OutOfReach,
+      )
+      Ok(drop)
+    }
+  }
+}
+
+/// The loot ids a vacuum takes, in loot id order: each lootable drop that is cash or within the
+/// vacuum's range. None for a dead player.
+pub fn vacuumed(
+  holder holder: Holder,
+  dead dead: Bool,
+  player player: interaction_player.Player,
+  tables tables: table_store.Tables,
+) -> List(Int) {
+  case dead {
+    True -> []
+    False -> {
+      let range = vacuum_range(tables:)
+      holder.drops
+      |> list.filter(fn(drop) {
+        lootable(drop:) && reaches(drop:, player:, tables:, range:)
+      })
+      |> list.map(fn(drop) { drop.loot_id })
+      |> list.sort(by: int.compare)
+    }
+  }
+}
+
+/// The refusal `otherwise` unless the check holds.
+fn must(
+  that that: Bool,
+  or otherwise: Refusal,
+  then then: fn() -> Result(Drop, Refusal),
+) -> Result(Drop, Refusal) {
+  case that {
+    True -> then()
+    False -> Error(otherwise)
+  }
+}
+
+/// Whether the client's take check lets the drop be taken: its can-loot flag set and its explosion
+/// flag clear (`0x1403a64f0`).
+fn lootable(drop drop: Drop) -> Bool {
+  drop.can_loot != 0 && drop.explosion == 0
+}
+
+/// Whether the drop is within `range` of the player, the distance counted between the two edges
+/// with a pickup unit's radius 0.0 (a guess: the client's pickup unit has no radius row read);
+/// cash is taken at any distance (`0x1403a64f0`).
+fn reaches(
+  drop drop: Drop,
+  player player: interaction_player.Player,
+  tables tables: table_store.Tables,
+  range range: Float,
+) -> Bool {
+  drop.loot_type == cash_loot_type
+  || interaction.within(
+    player:,
+    tables:,
+    place: drop.corpse.place,
+    unit_radius: 0.0,
+    range:,
+  )
+}

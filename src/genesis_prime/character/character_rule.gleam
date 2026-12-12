@@ -125,6 +125,7 @@ import genesis_prime/character/item/equip_requirement
 import genesis_prime/character/item/inventory
 import genesis_prime/character/item/wearer
 import genesis_prime/character/loot_holder
+import genesis_prime/character/loot_take
 import genesis_prime/character/message as character_message
 import genesis_prime/character/path_gain
 import genesis_prime/character/path_window
@@ -158,6 +159,7 @@ import genesis_prime/data/message/path_change_request
 import genesis_prime/data/message/quest_turn_in as quest_turn_in_message
 import genesis_prime/data/message/recall_action.{type RecallAction}
 import genesis_prime/data/message/schematic_learned
+import genesis_prime/data/message/take_loot.{type TakeLoot}
 import genesis_prime/data/message/vendor_buyback
 import genesis_prime/data/message/vendor_purchase as vendor_purchase_message
 import genesis_prime/data/table/creature2
@@ -265,6 +267,17 @@ pub type QuestRules {
   )
 }
 
+/// The deadline timers the character moves: each is one timer of the connection, moved by the
+/// earliest moment its things run out.
+pub type Deadline {
+  /// The quests' deadlines.
+  OfQuests
+  /// The held items' expiry.
+  OfItems
+  /// The loot holder's corpses.
+  OfLoot
+}
+
 /// What one step decided, in order, for the host to carry out.
 pub type Out {
   /// A message for the link.
@@ -307,8 +320,9 @@ pub type Out {
   StartsSaveTimer
   /// Start the timer that fires at the next quest reset, in `after_ms`.
   StartsQuestResetTimer(after_ms: Int)
-  /// Start or cancel the quest deadline timer.
-  MovesQuestDeadline(move: DeadlineTimer)
+  /// Start or cancel the deadline timer of `timer`: the quests' deadline, the earliest moment a
+  /// held item runs out, or the earliest moment a drop's corpse runs out.
+  MovesDeadline(timer: Deadline, move: DeadlineTimer)
   /// A tell, watch, group join or log of the chat that the host carries out as it does for the
   /// entry's and the camp's. Never a `Send` (a frame goes to the link), a `TellSay` (it goes to
   /// the unit as `Say`) or a `RunCommand` (it is `RunCommand` here).
@@ -328,10 +342,6 @@ pub type Out {
     facts: unit_facts.Facts,
     residence: Option(store.HeldResidence),
   )
-  /// Start or cancel the item expiry timer, for the earliest moment a held item runs out.
-  MovesItemExpiry(move: DeadlineTimer)
-  /// Start or cancel the loot holder's timer, for the earliest moment a drop's corpse runs out.
-  MovesLootHolder(move: DeadlineTimer)
   /// Start the deadline of the pull numbered `request`: when it passes the host sends
   /// `ReportLate(request)`.
   StartsReportDeadline(request: Int)
@@ -886,6 +896,22 @@ fn read_store(
       sale_answered(state:, rules:, now:, sale:, facts:, seq:, answer:)
     character_ask.ReadGranting(grant:, answer:) ->
       grant_answered(state:, rules:, grant:, answer:)
+    character_ask.ReadTakingCash(
+      loot_id:,
+      currency_type_id:,
+      held:,
+      looter_unit_id:,
+      answer:,
+    ) ->
+      cash_taken_answered(
+        state:,
+        now:,
+        loot_id:,
+        currency_type_id:,
+        held:,
+        looter_unit_id:,
+        answer:,
+      )
     character_ask.ReadSpending(ref:, item:, spend:, facts:, teaches:, answer:) ->
       spend_answered(
         state:,
@@ -1175,6 +1201,7 @@ fn read_map(
     | character_ask.Buying(..)
     | character_ask.Selling(..)
     | character_ask.Granting(..)
+    | character_ask.TakingCash(..)
     | character_ask.Spending(..)
     | character_ask.Learning(..)
     | character_ask.Tradeskilling(..)
@@ -1444,7 +1471,10 @@ fn forwarded(
       moved(state:, rules:, seq:, facts:, asked:)
     intent_character.Purchase(buy:) ->
       bought(state:, rules:, now:, seq:, facts:, buy:)
-    intent_character.LootTake(..) | intent_character.LootVacuum -> #(state, [])
+    intent_character.LootTake(take:) ->
+      loot_take_asked(state:, rules:, seq:, facts:, take:)
+    intent_character.LootVacuum ->
+      loot_vacuum_asked(state:, rules:, seq:, facts:)
     intent_character.BuyBack(back:) ->
       bought_back(state:, rules:, now:, seq:, facts:, back:)
     intent_character.Sale(asked:) -> sold(state:, rules:, seq:, facts:, asked:)
@@ -1705,7 +1735,8 @@ fn tail_outs(
   state state: State,
   told told: Told,
 ) -> #(State, List(Out), List(Wait)) {
-  let moves = list.map(told.moves, fn(move) { MovesQuestDeadline(move:) })
+  let moves =
+    list.map(told.moves, fn(move) { MovesDeadline(timer: OfQuests, move:) })
   let current =
     character.quests_copy(quests: state.quests, buttons: state.buttons)
   let #(state, copied, waits) = case current != state.sent_quests {
@@ -2075,7 +2106,7 @@ fn quest_done(
             ),
           ],
           told,
-          list.map(moves, fn(move) { MovesQuestDeadline(move:) }),
+          list.map(moves, fn(move) { MovesDeadline(timer: OfQuests, move:) }),
           settled,
           said,
         ]),
@@ -2770,6 +2801,278 @@ fn loot_started(
         False -> loot_started(state:, rules:, now:, facts:)
       }
     }
+    [character.Taking(loot_id:), ..rest] ->
+      loot_take_started(
+        state: State(..state, loot_owed: rest),
+        rules:,
+        now:,
+        facts:,
+        loot_id:,
+      )
+  }
+}
+
+/// The client's 0x014F: a take the client's checks would not have sent is logged and settled
+/// (`loot_take.clicked`); one that holds owes the take of the drop, which the end of the input
+/// starts (`loot_take_started`) once nothing else is out.
+fn loot_take_asked(
+  state state: State,
+  rules rules: Rules,
+  seq seq: Int,
+  facts facts: unit_facts.Facts,
+  take take: TakeLoot,
+) -> #(State, List(Out)) {
+  case
+    loot_take.clicked(
+      holder: state.loot_holder,
+      take:,
+      dead: facts.life.dead,
+      player: standing_of(state:, place: facts.place),
+      tables: rules.tables,
+    )
+  {
+    Ok(drop) -> loot_taking_owed(state:, seq:, loot_ids: [drop.loot_id])
+    Error(refusal) ->
+      intent_settled(
+        state:,
+        seq:,
+        before: [
+          Log(
+            level: case loot_take.expected(refusal:) {
+              True -> LogDebug
+              False -> LogWarning
+            },
+            text: "the take of loot "
+              <> int.to_string(take.loot_id)
+              <> " was refused: "
+              <> loot_take.describe(refusal:),
+          ),
+        ],
+        frames: [],
+        told: quiet,
+        copied: [],
+      )
+  }
+}
+
+/// The client's 0x01AD: the takes of every drop in reach, in loot id order
+/// (`loot_take.vacuumed`).
+fn loot_vacuum_asked(
+  state state: State,
+  rules rules: Rules,
+  seq seq: Int,
+  facts facts: unit_facts.Facts,
+) -> #(State, List(Out)) {
+  loot_taking_owed(
+    state:,
+    seq:,
+    loot_ids: loot_take.vacuumed(
+      holder: state.loot_holder,
+      dead: facts.life.dead,
+      player: standing_of(state:, place: facts.place),
+      tables: rules.tables,
+    ),
+  )
+}
+
+/// The takes owed for the loot ids, but for any the character already owes or has out, and the
+/// intent settled: the drops stay in the holder until the store has saved each take.
+fn loot_taking_owed(
+  state state: State,
+  seq seq: Int,
+  loot_ids loot_ids: List(Int),
+) -> #(State, List(Out)) {
+  let new_ids =
+    list.filter(loot_ids, fn(loot_id) { !loot_taking(state:, loot_id:) })
+  intent_settled(
+    state: State(
+      ..state,
+      loot_owed: list.append(
+        state.loot_owed,
+        list.map(new_ids, fn(loot_id) { character.Taking(loot_id:) }),
+      ),
+    ),
+    seq:,
+    before: [],
+    frames: [],
+    told: quiet,
+    copied: [],
+  )
+}
+
+/// Whether the take of the loot id is owed, being rolled or out with the store.
+fn loot_taking(state state: State, loot_id loot_id: Int) -> Bool {
+  let item_take = vendor_purchase.Taking(loot_id:)
+  list.contains(state.loot_owed, character.Taking(loot_id:))
+  || case state.asking {
+    Some(character_ask.Buying(purchase:, ..)) -> purchase.kind == item_take
+    Some(character_ask.TakingCash(loot_id: asked, ..)) -> asked == loot_id
+    Some(_) | None -> False
+  }
+  || case state.rolling {
+    Some(character.Rolling(
+      waiting: character.WaitingPurchase(purchase:, ..),
+      ..,
+    )) -> purchase.kind == item_take
+    Some(_) | None -> False
+  }
+}
+
+/// The take of a drop the player asked for is started: a drop the holder no longer holds (its
+/// corpse ran out meanwhile) goes on to the next owed item; cash asks the store to set the
+/// currency, and an item asks for the stack as a purchase of no cost (`vendor_purchase.taking`).
+/// A bag with no room keeps the drop in the holder and goes on to the next owed item.
+fn loot_take_started(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  facts facts: unit_facts.Facts,
+  loot_id loot_id: Int,
+) -> #(State, List(Out)) {
+  case loot_holder.find(holder: state.loot_holder, loot_id:) {
+    Error(Nil) -> loot_started(state:, rules:, now:, facts:)
+    Ok(drop) if drop.loot_type == loot_take.cash_loot_type -> {
+      let currency_type_id = drop.item2_id.value
+      let held = currency.held(currencies: state.currencies, currency_type_id:)
+      asks_store(
+        state:,
+        request: store.Items(store.SetCurrency(
+          account_id: rules.account_id,
+          character_id: state.character_id,
+          session_epoch: state.saves.session_epoch,
+          currency_type_id:,
+          held:,
+          after: currency.added(
+            held:,
+            paid: drop.count,
+            cap: currency.cap(tables: rules.tables, currency_type_id:),
+          ),
+        )),
+        kind: character_ask.TakingCash(
+          loot_id:,
+          currency_type_id:,
+          held:,
+          looter_unit_id: facts.own_unit_id,
+        ),
+      )
+    }
+    Ok(drop) -> {
+      let taken =
+        vendor_purchase.taking(
+          loot_id:,
+          item2_id: drop.item2_id,
+          count: drop.count,
+          items: state.items,
+          currencies: state.currencies,
+          tables: rules.tables,
+          now_unix_ms: step.unix_milliseconds(now:),
+          logged: state.logged,
+        )
+      let #(state, outs) =
+        purchase_decided(state:, rules:, facts:, seq: None, before: [], taken:)
+      case taken {
+        Ok(vendor_purchase.Refused(..)) -> {
+          let #(state, more) = loot_started(state:, rules:, now:, facts:)
+          #(state, list.append(outs, more))
+        }
+        Ok(vendor_purchase.Asks(..)) | Error(_) -> #(state, outs)
+      }
+    }
+  }
+}
+
+/// The drop of the loot id has left the holder, a take that the store saved: the 0x08A5 that
+/// tells the client the looter took it, and the move of the holder's timer. A drop the holder
+/// no longer held (its corpse ran out while the store was asked) tells the client nothing.
+fn loot_left_holder(
+  state state: State,
+  now now: Now,
+  loot_id loot_id: Int,
+  looter_unit_id looter_unit_id: Int,
+) -> #(State, List(Frame), List(Out)) {
+  case loot_holder.find(holder: state.loot_holder, loot_id:) {
+    Error(Nil) -> #(state, [], [])
+    Ok(drop) -> {
+      let #(holder, moves) =
+        loot_holder.without(
+          holder: state.loot_holder,
+          loot_id:,
+          now_ms: now.monotonic_ms,
+        )
+      #(
+        State(..state, loot_holder: holder),
+        [loot_holder.taken_frame(drop:, looter_unit_id:)],
+        list.map(moves, fn(move) { MovesDeadline(timer: OfLoot, move:) }),
+      )
+    }
+  }
+}
+
+/// The store answered the set of a currency for a take of cash: the total the answer holds, the
+/// client's frames and the answer to the looter, and the drop out of the holder; or the failure
+/// logged once and the drop kept.
+fn cash_taken_answered(
+  state state: State,
+  now now: Now,
+  loot_id loot_id: Int,
+  currency_type_id currency_type_id: Int,
+  held held: Int,
+  looter_unit_id looter_unit_id: Int,
+  answer answer: store.ItemsAnswer,
+) -> #(State, List(Out)) {
+  let what = "the take of the cash of loot " <> int.to_string(loot_id)
+  case answer {
+    store.CurrencySet(amount:) -> {
+      let state =
+        State(
+          ..state,
+          currencies: currency.with_amount(
+            currencies: state.currencies,
+            currency_type_id:,
+            total: amount,
+          ),
+        )
+      let #(state, taken, moves) =
+        loot_left_holder(state:, now:, loot_id:, looter_unit_id:)
+      let #(state, written) =
+        writing(
+          state:,
+          frames: list.append(
+            currency.total_frames(
+              currency_type_id:,
+              before: held,
+              total: amount,
+            ),
+            taken,
+          ),
+        )
+      #(state, list.append(written, moves))
+    }
+    store.ItemsNotSaved -> #(
+      state,
+      trade_effects(effects: [
+        vendor_trade.not_saved_log(what: what <> " was not saved"),
+      ]).0,
+    )
+    store.SaveRefused(constraint:) -> #(
+      state,
+      trade_effects(effects: [
+        vendor_trade.save_refused_log(
+          what: what <> " was not saved",
+          constraint:,
+        ),
+      ]).0,
+    )
+    store.ItemsSaved
+    | store.ItemMade(..)
+    | store.Bought(..)
+    | store.Sold(..)
+    | store.TurnedIn(..) -> #(state, [
+      Ends(
+        level: LogError,
+        text: what <> ": the answer is none a currency set asked for",
+      ),
+    ])
   }
 }
 
@@ -2844,7 +3147,7 @@ fn loot_held(
     state,
     list.flatten([
       written,
-      list.map(moves, fn(move) { MovesLootHolder(move:) }),
+      list.map(moves, fn(move) { MovesDeadline(timer: OfLoot, move:) }),
       next,
     ]),
   )
@@ -4552,7 +4855,7 @@ fn expiring(
 /// is cancelled first (starting a timer that runs ends the connection).
 fn items_restarted(items items: List(HeldItem), now now: Now) -> List(Out) {
   [
-    MovesItemExpiry(move: deadline_timer.CancelDeadlineTimer),
+    MovesDeadline(timer: OfItems, move: deadline_timer.CancelDeadlineTimer),
     ..items_timer(before: [], after: items, now:)
   ]
 }
@@ -4569,7 +4872,7 @@ fn items_timer(
       after:,
       now_unix_ms: step.unix_milliseconds(now:),
     ),
-    fn(move) { MovesItemExpiry(move:) },
+    fn(move) { MovesDeadline(timer: OfItems, move:) },
   )
 }
 
@@ -4958,9 +5261,12 @@ fn move_answered(
         | store.TurnedIn(..)
         | store.CurrencySet(..) -> fn(_) {
           [
-            MovesItemExpiry(move: deadline_timer.StartDeadlineTimer(
-              after_ms: place_save.save_period_ms,
-            )),
+            MovesDeadline(
+              timer: OfItems,
+              move: deadline_timer.StartDeadlineTimer(
+                after_ms: place_save.save_period_ms,
+              ),
+            ),
           ]
         }
       }
@@ -5010,6 +5316,17 @@ fn buy_answered(
       now_unix_ms: step.unix_milliseconds(now:),
     )
   let #(logs, frames) = trade_effects(effects:)
+  // A take the store saved takes the drop out of the holder and tells the looter after the item.
+  let #(state, taken, moves) = case purchase.kind, answer {
+    vendor_purchase.Taking(loot_id:), store.Bought(..) ->
+      loot_left_holder(
+        state:,
+        now:,
+        loot_id:,
+        looter_unit_id: facts.own_unit_id,
+      )
+    _, _ -> #(state, [], [])
+  }
   items_left(
     state:,
     rules:,
@@ -5018,12 +5335,14 @@ fn buy_answered(
     seq:,
     left: ItemsLeft(
       logs:,
-      frames:,
+      frames: list.append(frames, taken),
       items:,
       currencies:,
       buyback:,
       spend_answered: None,
-      timer: fn(held) { items_timer(before: held_before, after: held, now:) },
+      timer: fn(held) {
+        list.append(items_timer(before: held_before, after: held, now:), moves)
+      },
     ),
   )
 }
@@ -5264,7 +5583,7 @@ fn timer_fired(
         state,
         list.append(
           written,
-          list.map(moves, fn(move) { MovesLootHolder(move:) }),
+          list.map(moves, fn(move) { MovesDeadline(timer: OfLoot, move:) }),
         ),
       )
     }

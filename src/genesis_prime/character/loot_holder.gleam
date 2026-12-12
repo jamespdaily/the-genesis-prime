@@ -7,6 +7,7 @@ import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/loot_item.{type LootItem, LootItem}
 import genesis_prime/data/message/loot_notify.{LootNotify}
 import genesis_prime/data/message/loot_remove.{LootRemove}
+import genesis_prime/data/message/loot_taken.{LootTaken}
 import genesis_prime/data/message/unit_create_pinata
 import genesis_prime/data/table/id.{type Item2Id}
 import genesis_prime/data/world/start_place.{type Place}
@@ -135,6 +136,46 @@ pub fn due(holder holder: Holder, now_ms now_ms: Int) -> Held {
       before: None,
       after: next_deadline(holder: after),
       now_ms:,
+    ),
+  )
+}
+
+/// The drop the holder holds under the loot id.
+pub fn find(holder holder: Holder, loot_id loot_id: Int) -> Result(Drop, Nil) {
+  list.find(holder.drops, fn(drop) { drop.loot_id == loot_id })
+}
+
+/// The holder without the drop of the loot id (one the player took), and the timer's move for
+/// the drops left: the earliest deadline may be the one that left.
+pub fn without(
+  holder holder: Holder,
+  loot_id loot_id: Int,
+  now_ms now_ms: Int,
+) -> #(Holder, List(DeadlineTimer)) {
+  let after =
+    Holder(
+      ..holder,
+      drops: list.filter(holder.drops, fn(drop) { drop.loot_id != loot_id }),
+    )
+  #(after, moved(before: holder, after:, now_ms:))
+}
+
+/// The answer to a take (0x08A5): the corpse the loot lay at, the unit that took it and the item
+/// as the loot window held it. The client destroys the pickup unit of the item's loot id
+/// (`opcode.0x8a5`).
+pub fn taken_frame(
+  drop drop: Drop,
+  looter_unit_id looter_unit_id: Int,
+) -> Frame {
+  Frame(
+    message_id: loot_taken.message_id,
+    body: bit_stream.must(
+      LootTaken(
+        owner_unit_id: drop.corpse.unit_id,
+        looter_unit_id:,
+        item: item_of(drop:),
+      ),
+      loot_taken.encode,
     ),
   )
 }

@@ -52,10 +52,5 @@ pub type OwnLife {
 /// way it faces, `start_place.facing`) and the player's own unit id, which the client names as
 /// the looter of an item it took.
 pub type Facts {
-  Facts(
-    units: Dict(Int, Fact),
-    life: OwnLife,
-    place: Place,
-    own_unit_id: Int,
-  )
+  Facts(units: Dict(Int, Fact), life: OwnLife, place: Place, own_unit_id: Int)
 }

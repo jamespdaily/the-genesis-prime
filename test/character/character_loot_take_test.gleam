@@ -73,18 +73,6 @@ const bracer_entropy = <<
   0xFD70A3D7:size(32),
 >>
 
-/// The stack the store made: a stack of the item at the bag's first slot.
-fn made(item2 item2: Int, count count: Int) -> store.HeldItem {
-  item_expiry_support.held(
-    guid: 900,
-    item2:,
-    location: 1,
-    bag_index: 0,
-    count:,
-    expires_at_unix_ms: None,
-  )
-}
-
 /// A player with the novice set and these drops in the holder.
 fn holding(
   drops drops: List(#(Int, Int, Float)),
@@ -119,7 +107,7 @@ pub fn a_take_of_a_held_item_puts_it_in_the_bag_and_tells_the_looter_test() -> N
     as "the entry stays in the holder until the store has answered"
   assert loot.written(outs:) == []
     as "nothing is written before the store has answered"
-  let item = made(item2: stimpack, count: 3)
+  let item = loot.made(item2: stimpack, guid: 900, count: 3)
   let #(done, outs) =
     take_support.input(
       state: asked,
@@ -381,7 +369,7 @@ pub fn a_second_take_of_one_id_changes_nothing_test() -> Nil {
   // Two takes before the store answers: one ask, one answer to the looter.
   let #(asked, first) = take_support.input(state: held, rules:, message:)
   let #(asked, second) = take_support.input(state: asked, rules:, message:)
-  let item = made(item2: stimpack, count: 3)
+  let item = loot.made(item2: stimpack, guid: 900, count: 3)
   let #(done, answer) =
     take_support.input(
       state: asked,
@@ -727,7 +715,7 @@ pub fn a_gear_item_is_taken_with_its_rolled_random_stat_word_test() -> Nil {
       state: asked,
       rules:,
       message: loot.answered(
-        store.Bought(amount: 0, made: [made(item2: bracer, count: 1)]),
+        store.Bought(amount: 0, made: [loot.made(item2: bracer, guid: 900, count: 1)]),
       ),
     )
   assert loot.ids(outs:) == [0x0111, 0x08A5]

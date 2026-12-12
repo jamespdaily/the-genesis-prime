@@ -71,13 +71,17 @@ pub fn answered(answer: store.ItemsAnswer) -> character_message.Message {
   )
 }
 
-pub fn made(item2 item2: Int, guid guid: Int) -> store.HeldItem {
+pub fn made(
+  item2 item2: Int,
+  guid guid: Int,
+  count count: Int,
+) -> store.HeldItem {
   item_expiry_support.held(
     guid:,
     item2:,
     location: 1,
     bag_index: 0,
-    count: 1,
+    count:,
     expires_at_unix_ms: None,
   )
 }

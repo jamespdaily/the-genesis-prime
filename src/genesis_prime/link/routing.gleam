@@ -9,7 +9,7 @@
 //// the frame inside 0x038C                    ─▶ route(stage, InsideWorldMessage, id)
 ////                                                 ─▶ Movement, Camp, Chat, Cast,
 ////                                                    Activation, Binding, Recall, Shortcut, UnitActivation, Targeting, ItemUse, Life, Innate, LevelUp, Dash, DashPress, Sprint, Weapons, LimitedActionSet, Interaction, Quest,
-////                                                    QuestTurnIn, Inventory, VendorPurchase, VendorBuyback, VendorSale, VendorSellJunk, TradeskillLearn, Info, Friendship, PathUnlock, PathChange or Dropped
+////                                                    QuestTurnIn, Inventory, VendorPurchase, VendorBuyback, VendorSale, VendorSellJunk, LootTake, LootVacuum, TradeskillLearn, Info, Friendship, PathUnlock, PathChange or Dropped
 //// a message with no row, or one not taken at the stage ─▶ Error(Nil): the rule logs it as unhandled
 //// ```
 ////
@@ -78,6 +78,7 @@ import genesis_prime/data/message/item_delete
 import genesis_prime/data/message/item_move
 import genesis_prime/data/message/item_split
 import genesis_prime/data/message/item_use
+import genesis_prime/data/message/loot_vacuum
 import genesis_prime/data/message/move_speed_setting
 import genesis_prime/data/message/network_report
 import genesis_prime/data/message/own_auctions_request
@@ -102,6 +103,7 @@ import genesis_prime/data/message/send_whisper
 import genesis_prime/data/message/sprint
 import genesis_prime/data/message/statistic_event
 import genesis_prime/data/message/stuck_recall
+import genesis_prime/data/message/take_loot
 import genesis_prime/data/message/terrain_loaded
 import genesis_prime/data/message/toggle_weapons
 import genesis_prime/data/message/trade_cancel
@@ -197,6 +199,10 @@ pub type Feature {
   /// The player's sale of all junk to the open vendor, 0x0167
   /// (genesis_prime/character/vendor/vendor_sale).
   VendorSellJunk
+  /// The player's take of one held loot entry into the bags, 0x014F (genesis_prime/character/loot_take).
+  LootTake
+  /// The player's vacuum of every held loot entry in reach, 0x01AD (genesis_prime/character/loot_take).
+  LootVacuum
   /// The player's learn of a tradeskill from the open trainer window, 0x0857
   /// (genesis_prime/character/tradeskill/tradeskill_trainer).
   TradeskillLearn
@@ -683,6 +689,22 @@ const table = [
     VendorSellJunk,
     CharacterAfterUnit,
     [PictureFact, LifeFact, PlaceFact],
+    [AtWorld],
+  ),
+  Row(
+    take_loot.message_id,
+    InsideWorldMessage,
+    LootTake,
+    CharacterAfterUnit,
+    [LifeFact, PlaceFact],
+    [AtWorld],
+  ),
+  Row(
+    loot_vacuum.message_id,
+    InsideWorldMessage,
+    LootVacuum,
+    CharacterAfterUnit,
+    [LifeFact, PlaceFact],
     [AtWorld],
   ),
   Row(

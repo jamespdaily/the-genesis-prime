@@ -343,7 +343,6 @@ pub type ServerMessage {
   HousingResult(message: HousingResult)
   LootNotify(message: LootNotify)
   LootRemove(message: LootRemove)
-  /// 0x08A5, one item of loot taken.
   LootTaken(message: LootTaken)
   UnitCreatePinata(message: UnitCreatePinata)
 }

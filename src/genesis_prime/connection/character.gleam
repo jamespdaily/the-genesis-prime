@@ -10,7 +10,7 @@
 ////   ToLink(m)           ─▶ the link rule takes it at once; its writes follow the effects before it
 ////   ToUnit(m)           ─▶ a tell to the unit: Copy, ReportNow, Release, Begin, Place, Leave,
 ////                          Say, Probe, DepartureHeld, BindHeld
-////   MovesItemExpiry     ─▶ the item expiry timer started or cancelled
+////   MovesDeadline       ─▶ the quest deadline, item expiry or loot holder timer started or cancelled
 ////   Breaks              ─▶ the connection ends with the error line and nothing written to the client
 ////   Draw(n)             ─▶ n bytes of the connection's stream ─▶ `Drawn`, which ends the step
 ////   Online(row, realm)  ─▶ the connection waits (`Looking`) while the directory reads whether the row's
@@ -34,8 +34,9 @@
 import genesis_prime/character/character
 import genesis_prime/character/character_ask
 import genesis_prime/character/character_rule.{
-  Ask, Draw, Ends, Log, MovesQuestDeadline, SaveDone, StartsQuestResetTimer,
-  StartsSaveTimer, StopsWaiting, ToLink, ToUnit, WaitsForTheStop,
+  Ask, Draw, Ends, Log, MovesDeadline, OfItems, OfLoot, OfQuests, SaveDone,
+  StartsQuestResetTimer, StartsSaveTimer, StopsWaiting, ToLink, ToUnit,
+  WaitsForTheStop,
 }
 import genesis_prime/character/chat/chat
 import genesis_prime/character/last_message
@@ -631,32 +632,6 @@ fn carried_out(
           )),
         ]),
       )
-    [character_rule.MovesItemExpiry(move:), ..rest] ->
-      carried_out(
-        session:,
-        original:,
-        now:,
-        outs: rest,
-        written: list.append(written, [
-          connection_state.deadline_timer_move(
-            connection_state.item_expiry_timer,
-            move,
-          ),
-        ]),
-      )
-    [character_rule.MovesLootHolder(move:), ..rest] ->
-      carried_out(
-        session:,
-        original:,
-        now:,
-        outs: rest,
-        written: list.append(written, [
-          connection_state.deadline_timer_move(
-            connection_state.loot_holder_timer,
-            move,
-          ),
-        ]),
-      )
     [character_rule.StartsReportDeadline(request:), ..rest] ->
       carried_out(
         session:,
@@ -713,7 +688,7 @@ fn carried_out(
             |> client_connection.prepended(effects: written),
           )
       }
-    [MovesQuestDeadline(move:), ..rest] ->
+    [MovesDeadline(timer:, move:), ..rest] ->
       carried_out(
         session:,
         original:,
@@ -721,7 +696,11 @@ fn carried_out(
         outs: rest,
         written: list.append(written, [
           connection_state.deadline_timer_move(
-            connection_state.quest_deadline_timer,
+            case timer {
+              OfQuests -> connection_state.quest_deadline_timer
+              OfItems -> connection_state.item_expiry_timer
+              OfLoot -> connection_state.loot_holder_timer
+            },
             move,
           ),
         ]),

@@ -1601,7 +1601,8 @@ fn stepped_ms(
 fn deadline_moves(outs outs: List(Out)) -> List(deadline_timer.DeadlineTimer) {
   list.filter_map(outs, fn(out) {
     case out {
-      character_rule.MovesQuestDeadline(move:) -> Ok(move)
+      character_rule.MovesDeadline(timer: character_rule.OfQuests, move:) ->
+        Ok(move)
       _ -> Error(Nil)
     }
   })

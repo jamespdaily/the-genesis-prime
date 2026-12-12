@@ -180,7 +180,7 @@ update creature_drop_list set source = 'retail_record', import_id = 1, rank_gues
       "quest items",
       "groups and tagging",
       "loot rolls",
-      "the take and the vacuum",
+      "the holder's drops",
       "join",
     ],
     fn(gap) {
@@ -269,7 +269,7 @@ pub fn the_coverage_measure_lists_the_loot_gaps_test() -> Nil {
       "quest items",
       "groups and tagging",
       "loot rolls",
-      "the take and the vacuum",
+      "the holder's drops",
       "join",
     ],
     fn(gap) {
@@ -285,15 +285,16 @@ pub fn the_coverage_measure_lists_the_loot_gaps_test() -> Nil {
   let assert [stacks] = about("stack counts")
   assert string.contains(stacks, "loot_stack_count")
     as "stack counts are named as the game number the server chose"
-  // A kill puts a drop in the killer's holder and sends it; the take and the vacuum are missing,
-  // and a drop that meets a full bag stays in the holder.
-  let assert [window] = about("the take and the vacuum")
+  // A kill puts a drop in the killer's holder and sends it; the take and the vacuum move it to
+  // the bags, so the holder's line states what the holder still lacks, and a drop that meets a
+  // full bag stays in the holder.
+  let assert [window] = about("the holder's drops")
   assert string.contains(window, "holder")
     && string.contains(window, "logout, a map change or a camp")
     && string.contains(window, "as long as its corpse")
     && string.contains(window, "roll time")
     && string.contains(window, "master list")
-    as "the window line says what the holder does and what is missing: the take, the vacuum, the loss at leaving, the corpse's lifetime guess, the roll time and the master list"
+    as "the window line says what the holder does and what is missing: the loss at leaving, the corpse's lifetime guess, the roll time and the master list"
   assert !string.contains(window, "straight into the bags")
     as "a kill no longer puts the drop into the bags"
   let assert [full] = about("full bag")

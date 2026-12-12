@@ -19,6 +19,9 @@
 ////                                   ├─ no room ─▶ Refused([one log line]): the drop is lost
 ////                                   └─ Bought(amount, made): 0x17F / 0x111 with the reason 15, nothing else
 ////                                      ItemsNotSaved, SaveRefused: one log line, no 0x106, no system line
+//// a held drop the player takes ─▶ taking(loot_id, item2_id, count, items, currencies) ─▶ the same ask at cost 0 (Kind.Taking)
+////                                   ├─ no room ─▶ Refused([one log line]): the drop stays held
+////                                   └─ Bought(amount, made): as a looted drop; the rule then removes the drop and answers 0x8A5
 //// ```
 ////
 //// - **The client checks neither stock nor cash in code** (`opcode.0xbe`): only the addon
@@ -79,6 +82,10 @@
 ////   shows as "You receive [item]" in the loot channel), no credit frame and no system line is
 ////   written, and a bag with no room, a store that saved nothing or one that refused the row is
 ////   one log line with no 0x106: the drop is lost.
+//// - **Taken items** are the same purchase for a drop the player took from the holder (`taking`):
+////   the same reason and frames, but a bag with no room is one log line and the drop stays held,
+////   and so does one a store did not save or refused; the rule that asked removes the drop only
+////   on `Bought` (genesis_prime/character/character_rule).
 //// - **The roll.** A bought item with random stat entries is made with a word rolled when
 ////   the store is asked (`entropy_needed`, `rolled`, `genesis_prime/character/item/random_stat`), one
 ////   roll for each made stack. A buy back makes no roll: the entry's word returns with the item.
@@ -146,6 +153,10 @@ pub type Kind {
   /// Items a use of a creature gives into the player's bags: a purchase of no cost with no vendor, shown with the Loot reason, whose answer
   /// writes no credit frame and no system line, and whose failures are log lines only.
   Looted
+  /// A drop the player took from the holder (genesis_prime/character/loot_holder), by its loot
+  /// id: the same purchase of no cost as `Looted`, but the drop stays held until the store
+  /// has saved it, and a bag with no room refuses with a log line and keeps it.
+  Taking(loot_id: Int)
 }
 
 /// A buy the rule accepted and the store is asked for: its kind, the unit it was made at, the
@@ -418,7 +429,7 @@ pub fn given(
 }
 
 /// `count` of an Item2 as a purchase of no cost in credits and no vendor, of the kind `kind`
-/// (`Given` or `Looted`): the checks of the inventory, shared by the items a command gives and
+/// (`Given`, `Looted` or `Taking`): the checks of the inventory, shared by the items a command gives and
 /// the items a death drops.
 fn free(
   kind kind: Kind,
@@ -464,6 +475,30 @@ pub fn looted(
 ) -> Result(Taken, Refusal) {
   free(
     kind: Looted,
+    item2_id:,
+    count:,
+    items:,
+    currencies:,
+    tables:,
+    now_unix_ms:,
+    logged:,
+  )
+}
+
+/// The take of a held drop of `count` of an Item2: a purchase of no cost with the checks of the
+/// inventory, whose refusal for a bag with no room is a log line that leaves the drop held.
+pub fn taking(
+  loot_id loot_id: Int,
+  item2_id item2_id: Item2Id,
+  count count: Int,
+  items items: List(HeldItem),
+  currencies currencies: Currencies,
+  tables tables: table_store.Tables,
+  now_unix_ms now_unix_ms: Int,
+  logged logged: Set(String),
+) -> Result(Taken, Refusal) {
+  free(
+    kind: Taking(loot_id:),
     item2_id:,
     count:,
     items:,
@@ -573,7 +608,7 @@ pub fn entropy_needed(
 ) -> Int {
   case purchase.kind {
     BoughtBack(..) -> 0
-    Bought | Given | Looted ->
+    Bought | Given | Looted | Taking(..) ->
       random_stat.stacks_bytes(
         tables:,
         item2_id: { purchase.item2_id }.value,
@@ -590,7 +625,7 @@ pub fn rolled(
 ) -> Purchase {
   case purchase.kind {
     BoughtBack(..) -> purchase
-    Bought | Given | Looted -> {
+    Bought | Given | Looted | Taking(..) -> {
       let #(make, _) =
         random_stat.roll_stacks(
           tables:,
@@ -639,6 +674,19 @@ fn not_placed(
             text: "the drop of "
               <> quantity_text(items_bought:, item2_id:)
               <> " was lost: "
+              <> lost,
+          ),
+        ],
+        logged:,
+      )
+    Taking(..) ->
+      Refused(
+        effects: [
+          Log(
+            level: LogInfo,
+            text: "the take of "
+              <> quantity_text(items_bought:, item2_id:)
+              <> " was refused and the item stays held: "
               <> lost,
           ),
         ],
@@ -700,10 +748,10 @@ pub fn answered(
         Bought -> vendor_reason
         BoughtBack(..) -> buyback_reason
         Given -> cheat_reason
-        Looted -> loot_reason
+        Looted | Taking(..) -> loot_reason
       }
       let #(buyback, removal) = case purchase.kind {
-        Bought | Given | Looted -> #(buyback, [])
+        Bought | Given | Looted | Taking(..) -> #(buyback, [])
         BoughtBack(buyback_id:) -> #(
           Buyback(
             ..buyback,
@@ -724,7 +772,7 @@ pub fn answered(
         buyback,
         list.flatten([
           case purchase.kind {
-            Given | Looted -> []
+            Given | Looted | Taking(..) -> []
             Bought | BoughtBack(..) -> [
               Send(currency.changed_frame(
                 currency_type_id: purchase.currency_type_id,
@@ -753,13 +801,15 @@ pub fn answered(
                 ),
               )),
             ]
-            Bought | BoughtBack(..) | Looted -> []
+            Bought | BoughtBack(..) | Looted | Taking(..) -> []
           },
         ]),
       )
     }
     ItemsNotSaved -> #(items, currencies, buyback, case purchase.kind {
-      Looted -> [vendor_trade.not_saved_log(what: not_bought(purchase:))]
+      Looted | Taking(..) -> [
+        vendor_trade.not_saved_log(what: not_bought(purchase:)),
+      ]
       Given -> [
         vendor_trade.not_saved_log(what: not_bought(purchase:)),
         not_given(purchase:),
@@ -772,7 +822,7 @@ pub fn answered(
       currencies,
       buyback,
       case purchase.kind {
-        Looted -> [
+        Looted | Taking(..) -> [
           vendor_trade.save_refused_log(
             what: not_bought(purchase:),
             constraint:,
@@ -830,6 +880,7 @@ pub fn not_bought(purchase purchase: Purchase) -> String {
       <> priced
     Given -> "the gift of " <> what
     Looted -> "the drop of " <> what
+    Taking(..) -> "the take of " <> what
   }
   <> " was not saved"
 }

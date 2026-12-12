@@ -214,6 +214,10 @@ pub type Owed {
   /// whether the objective is still short. A kill's lies at its corpse; a use's has none and
   /// goes into the bags.
   Given(item2_id: Item2Id, corpse: Option(Corpse))
+  /// The take of the held loot of this id, which the player asked for (a take, or a vacuum,
+  /// which owes one for each drop it takes): the drop stays in the holder until the store
+  /// has saved it.
+  Taking(loot_id: Int)
 }
 
 /// A leave the character has asked the map for: the unit that is leaving, what follows it, and

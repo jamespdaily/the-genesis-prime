@@ -3,6 +3,7 @@
 
 import genesis_prime/character/character_state
 import genesis_prime/character/item/currency
+import genesis_prime/character/loot_take
 import genesis_prime/character/path_gain
 import genesis_prime/character/path_window
 import genesis_prime/character/quest/collect_source
@@ -56,6 +57,8 @@ import gleam/list
 /// - The PathLevel row of each path's highest level (genesis_prime/character/path_gain).
 /// - GameFormula row 2365 and the AccountCurrencyType row of the Service Token, the cost and
 ///   the currency of a path unlock (genesis_prime/character/path_window).
+/// - GameFormula row 326, whose first float is the range of a vacuum of held loot
+///   (genesis_prime/character/loot_take).
 /// - No Spell4CCConditions row asks for a held state: ccStateFlagsRequired is 0
 ///   (genesis_prime/shared/spell/crowd_control).
 /// - A Class row for each playable class and a Spell4 row for each of its two attack spells
@@ -81,5 +84,6 @@ pub fn all() -> List(store.Requirement) {
     rotation_essence_reward.requirements(),
     path_gain.requirements(),
     path_window.requirements(),
+    loot_take.requirements(),
   ])
 }
