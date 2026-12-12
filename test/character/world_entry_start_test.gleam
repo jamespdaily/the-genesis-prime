@@ -17,6 +17,7 @@ import genesis_prime/shared/player/character_address.{CharacterAddress}
 import genesis_prime/shared/unit/copy
 import genesis_prime/unit/start.{ArrivesFromPlay, ArrivesFromWorld, Identity}
 import gleam/dict
+import gleam/list
 import gleam/option.{None, Some}
 import gleam/set
 import gleam/string
@@ -75,8 +76,13 @@ pub fn a_start_built_at_the_join_holds_each_field_the_rows_and_tables_give_test(
   assert start.saved_health == None as "the store holds no saved health"
   assert !start.moving as "a play is not moving"
   assert start.hidden == set.new() as "no visibility row hides the character"
-  assert start.bars == copy.Bars(held_tiers: [], held_amps: [])
-    as "no saved action slot holds a bar"
+  assert start.bars.held_tiers == [] && start.bars.held_amps == []
+    as "no saved action slot holds a tier or an AMP"
+  assert list.map(start.bars.bar, fn(slot) {
+      option.map(slot, fn(base) { base.value }) |> option.unwrap(0)
+    })
+    == limited_action_set_support.own_bar(class_id: character.class_id.value)
+    as "no saved action slot leaves the class's own bar in the active set"
   assert start.quests.view == quest_support.view_of(rows: quests)
     as "the quests as the store loaded them: the login's settle comes with Begin"
   assert start.quests.held_buttons == set.new()
@@ -175,7 +181,14 @@ pub fn the_entry_builds_the_start_at_the_join_for_a_character_with_saved_bars_as
     as "the map's answer puts the character in the world"
   assert start.bars.held_tiers != []
     as "the saved tier above 1 is a bar the unit starts with"
-  assert start.bars == limited_action_set.held_bars(saved: held.action_sets)
+  assert start.bars
+    == limited_action_set.held_bars(
+      saved: held.action_sets,
+      class_bar: limited_action_set_support.class_abilities_of(
+        tables:,
+        class_id: character.class_id.value,
+      ),
+    )
     as "the start at the join holds the bars the character side judged and kept at the answer"
   assert start.bars == joined_start.bars
     as "the start the answer carries is the start at the join"

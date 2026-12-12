@@ -515,7 +515,10 @@ fn start_or_fault(
         hidden:,
         bind_point_id:,
         house_item:,
-        bars: limited_action_set.held_bars(saved: judged.saved),
+        bars: limited_action_set.held_bars(
+          saved: judged.saved,
+          class_bar: loadout.abilities,
+        ),
         quests: character.quests_copy(quests:, buttons: set.new()),
         items:,
         schematics:,
@@ -1388,7 +1391,11 @@ pub fn joined(
               tables:,
               now:,
             )
-          let bars = limited_action_set.held_bars(saved: action_sets)
+          let bars =
+            limited_action_set.held_bars(
+              saved: action_sets,
+              class_bar: loadout.abilities,
+            )
           let quests_copy = character.quests_copy(quests:, buttons:)
           let start =
             unit_start_of(

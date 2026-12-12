@@ -1361,20 +1361,29 @@ pub fn plans_with_server_proxies() -> spell_plan.Plans {
   })
 }
 
+/// The plans of every ability of these tables, later levels' included, with each ability
+/// (Spell4Base id, tier) held at the tier given, as a player who holds the tier casts it
+/// (genesis_prime/shared/spell/held_tier).
+pub fn plans_held(
+  tables tables: table_store.Tables,
+  held held: List(#(Int, Int)),
+) -> spell_plan.Plans {
+  held_tier.plans_of(
+    plans: spell_plan.plans_with_later(tables:),
+    tier_plans: spell_plan.tier_plans(tables),
+    tiers: spell_tier.tiers(tables),
+    held: list.map(held, fn(entry) { #(id.Spell4BaseId(entry.0), entry.1) }),
+  )
+}
+
 /// The plans of the client's rows as a player holding this tier of this Spell4Base casts them
-/// (genesis_prime/shared/spell/held_tier), with the server's Proxy planted.
+/// (`plans_held`), with the server's Proxy planted.
 pub fn plans_with_server_proxies_at(
   base base: Int,
   tier tier: Int,
 ) -> spell_plan.Plans {
-  let tables = fixture_tables.shared()
   server_proxy.planted_into(
-    plans: held_tier.plans_of(
-      plans: spell_plan.plans_with_later(tables:),
-      tier_plans: spell_plan.tier_plans(tables),
-      tiers: spell_tier.tiers(tables),
-      held: [#(id.Spell4BaseId(base), tier)],
-    ),
+    plans: plans_held(tables: fixture_tables.shared(), held: [#(base, tier)]),
     proxies: server_proxies(),
   )
 }

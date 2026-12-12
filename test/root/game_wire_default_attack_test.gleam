@@ -5,8 +5,14 @@
 //// reaches. The tree, the logins and the players come from `game_wire_support`.
 
 import bots/game_client
+import genesis_prime/data/message/cast_result
 import genesis_prime/data/message/client_default_attack
 import genesis_prime/data/message/client_set_target.{ClientSetTarget}
+import genesis_prime/data/table/id.{Spell4Id}
+import genesis_prime/data/table/spell4
+import genesis_prime/shared/spell/spell_plan
+import genesis_prime/unit/cast/state as cast_state
+import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import support/character_tables
@@ -31,6 +37,11 @@ const recorded_sends_ms = [
   602_651, 602_844, 653_659, 653_919, 654_083, 679_049,
 ]
 
+/// The Medic's ability on its bar, Spell4Base 38201, whose first tier 58832 the attack's Proxy
+/// casts as its child while the bar holds it (`cast_default_attack_test`: the Medic's bar of
+/// the class's level-1 abilities, which every Medic holds before it saves another).
+const child_of_the_bar = 58_832
+
 /// The recording's 14 sends of 0xE3 with their bodies and their gaps, sent to a Medic of
 /// the bot world that holds a target, are answered with the class's attack casts: each
 /// cast the caster starts is of one of the class's two attack spells, no press is confirmed
@@ -38,6 +49,14 @@ const recorded_sends_ms = [
 /// client cast id 0. The recorded target changes (a 0x185 for unit 514, then for 510, with a
 /// clear between) are not replayed: the Medic holds one target for all 14, which every
 /// recorded send had.
+/// The Medic's bar holds 38201, so each cast of the primary attack 55533 starts the child
+/// 58832 too, whose global cooldown (kind 0, SpellCoolDown 159) starts at its 0x7ff
+/// (`0x14046afc0`, called by HandleSpellStart). The client's press check (`0x1403b14c0`)
+/// refuses the primary attack, which is kind 2, with result 14 while that cooldown runs, and
+/// queues it (result 317) when `cast_state.queue_window_ms` (abilityQueueMax, 500 ms) or less
+/// is left. So a send is refused when more than 500 ms of the cooldown is left, and the casts
+/// are the sends after it ran out, which the test works out from the recorded times and the
+/// row's time. No recorded send falls in the queue window: the nearest, at 602844 ms, leaves 519.
 pub fn the_recorded_medic_default_attacks_replay_to_casts_test() -> Nil {
   use <- owned_test.run(120_000)
   let time = driven_time.new()
@@ -70,6 +89,31 @@ pub fn the_recorded_medic_default_attacks_replay_to_casts_test() -> Nil {
       let #(more, have) = read_settled(time:, game:, have:)
       #(list.append(read, more), have, Some(sent_at_ms))
     })
+  let tables = character_tables.shared()
+  let assert Ok(child_row) = spell4.get(tables:, id: Spell4Id(child_of_the_bar))
+  let assert Ok(spell_plan.GlobalCooldown(starts_for_ms: Some(cooldown_ms), ..)) =
+    spell_plan.global_cooldown_of(tables:, row: child_row)
+    as "the child 58832 starts a global cooldown"
+  let #(cast_count, refused_count, queued_count, _) =
+    list.fold(recorded_sends_ms, #(0, 0, 0, None), fn(so_far, sent_at_ms) {
+      let #(cast_count, refused_count, queued_count, last_cast_ms) = so_far
+      let left_ms = case last_cast_ms {
+        Some(last) -> int.max(0, last + cooldown_ms - sent_at_ms)
+        None -> 0
+      }
+      case left_ms {
+        0 -> #(cast_count + 1, refused_count, queued_count, Some(sent_at_ms))
+        _ if left_ms > cast_state.queue_window_ms -> #(
+          cast_count,
+          refused_count + 1,
+          queued_count,
+          last_cast_ms,
+        )
+        _ -> #(cast_count, refused_count, queued_count + 1, last_cast_ms)
+      }
+    })
+  assert cast_count == 6 && refused_count == 8 && queued_count == 0
+    as "the recorded gaps against the child's cooldown give 6 casts, 8 sends with more than 500 ms of it left, and none inside the queue window"
   let events = game_client.casts_in(frames: read)
   let started_spells =
     list.filter_map(events, fn(event) {
@@ -91,10 +135,23 @@ pub fn the_recorded_medic_default_attacks_replay_to_casts_test() -> Nil {
     list.contains(medic_attacks, spell)
   })
     as "the casts are the class's primary or unarmed attack (Class 4 spell4IdAttackPrimary00 and spell4IdAttackUnarmed00)"
-  assert started_spells == list.repeat(55_533, 14)
-    as "the Medic wears its weapon, so each of the 14 sends casts the primary attack 55533: kind 2, castTime 0 and no cooldown of its own, so the sends that came 44 to 480 ms after the one before it are cast as the ones that came seconds after"
-  assert refused == []
-    as "no send is refused: the target is held, alive and in range for all 14"
+  assert started_spells == list.repeat(55_533, cast_count)
+    as "the Medic wears its weapon, so each send that finds no global cooldown running casts the primary attack 55533: kind 2, castTime 0 and no cooldown of its own"
+  assert list.count(events, fn(event) {
+      case event {
+        game_client.CastStarted(spell4_id:, parent_spell4_id: 55_533, ..) ->
+          spell4_id == child_of_the_bar
+        _ -> False
+      }
+    })
+    == cast_count
+    as "each cast starts the child 58832 of the Medic's bar, which is what starts the global cooldown"
+  assert refused
+    == list.repeat(
+      #(0, 55_533, cast_result.to_value(cast_result.SpellGlobalCooldown)),
+      refused_count,
+    )
+    as "each send inside the child's cooldown is refused with the global cooldown's result, client cast id 0, and nothing else is refused: the target is held, alive and in range for all 14"
   assert !list.any(events, fn(event) {
     case event {
       game_client.CastConfirmed(..) -> True
