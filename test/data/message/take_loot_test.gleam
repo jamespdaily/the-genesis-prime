@@ -4,8 +4,9 @@
 //// - `opcode.0x14f`: the client registers a writer only (the oracle answers `no_reader` for
 ////   0x14F), so no reader settles the vectors and the writer's widths are their source: the
 ////   writer 0x14039cff0 writes two u32 and one bit (65 bits, nine bytes, the bit in the lowest bit
-////   of the ninth), and the sender 0x1403a64f0 gives the first u32 the owner's unit id and the
-////   second the loot id, the bit saying the take is of the one item the loot window asked for.
+////   of the ninth), and 0x14039cff0 gives the first u32 the owner's unit id (the loot
+////   manager's entry word 4) and the second the loot id, the bit saying the take is of the one
+////   item the loot window asked for.
 //// - `opcode.0x1ad`: the vacuum has no body; a body with a byte in it is more than the client
 ////   writes.
 //// - `opcode.0x8a5`: the client's reader 0x1400a4c30 reads two u32 (the owner's unit id and the

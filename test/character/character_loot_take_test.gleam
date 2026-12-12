@@ -5,13 +5,15 @@
 ////   sends nothing (no item error); a take with the one bit set is refused and listed as a gap;
 ////   no 0x08A1 is sent after the last take; held loot lives in the character's state beside the
 ////   bags, so a take is one pure rule; a take of loot another player holds is refused.
-//// - The take check (0x1403a64f0): the pickup unit must be of type 18, the loot manager must
-////   hold its loot id, can-loot must be set and the explosion word must be 0; a loot of type 2
-////   (cash) is taken with no further check. The take message's first word is the loot's owner
-////   (`opcode.0x14f`), its second the loot id, its bit the loot window's take of one item.
-//// - Ranges: a click or a walk-over uses IsUnitLootableInRange, 5.0 between the two edges
-////   (0x14039d230); the vacuum's list check uses GameFormula 326's datafloat0, 30.0
-////   (`GameFormula.tsv`); cash is taken at any range (`0x1403a64f0` checks no distance for it).
+//// - The vacuum's check, CanTakeLoot (0x1403a64f0, which sets the client's can-vacuum flag): the
+////   pickup unit must be of type 18, the loot manager must hold its loot id, can-loot must be set
+////   and the explosion word must be 0; a loot of type 2 (cash) is then taken at any range, other
+////   loot within GameFormula 326's datafloat0, 30.0 (0x14039d230, `GameFormula.tsv`).
+//// - A click's checks (every sender of 0x014F: 0x14039cff0, 0x14039d0f0 and the walk-over in
+////   0x140459330): the player may act (CanPlayerCollect 0x1403ad600) and IsUnitLootableInRange
+////   (0x1403a6440) holds, 5.0 between the two edges for every loot type, cash too.
+//// - The take message's first word is the loot's owner (`opcode.0x14f`), its second the loot id,
+////   its bit the loot window's take of one item.
 //// - The answer 0x08A5 names the owner, the looter (the player's own unit id) and the item as the
 ////   window knew it (`opcode.0x8a5`); the bag's 0x0111 carries the loot reason 15
 ////   (Item.CodeEnumItemUpdateReason, client-facts "item.update_reason").
@@ -28,13 +30,14 @@ import character/character_loot_support as loot
 import character/character_take_support as take_support
 import genesis_prime/character/character.{type State}
 import genesis_prime/character/character_ask
-import genesis_prime/character/character_rule.{Ask, Draw}
+import genesis_prime/character/character_rule.{Ask, Draw, Ends}
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/item/currency
 import genesis_prime/character/loot_holder
 import genesis_prime/character/message as character_message
 import genesis_prime/data/message/item_added
 import genesis_prime/data/table/id.{Item2Id}
+import genesis_prime/platform/step/step.{LogError}
 import genesis_prime/platform/store/store
 import genesis_prime/shared/creature/creature_drop
 import genesis_prime/shared/unit/unit_id_range
@@ -252,11 +255,11 @@ pub fn a_take_of_a_loot_the_client_would_refuse_changes_nothing_test() -> Nil {
   let rows = [
     #(
       fn(drop: loot_holder.Drop) { loot_holder.Drop(..drop, can_loot: 0) },
-      "a loot with can-loot 0 (0x1403a64f0)",
+      "a loot with can-loot 0 (CanTakeLoot, 0x1403a64f0)",
     ),
     #(
       fn(drop: loot_holder.Drop) { loot_holder.Drop(..drop, explosion: 1) },
-      "a loot with an explosion word not 0 (0x1403a64f0)",
+      "a loot with an explosion word not 0 (CanTakeLoot, 0x1403a64f0)",
     ),
   ]
   list.each(rows, fn(row) {
@@ -625,7 +628,7 @@ pub fn a_vacuum_takes_cash_at_any_range_test() -> Nil {
       currency_type_id: credits,
       amount: 250,
     )
-  let drop = take_support.drop_at(state: held, index: 0)
+  let far_item = take_support.drop_at(state: held, index: 1)
   let before = currency.credits(currencies: held.currencies)
   let #(asked, outs) =
     take_support.input(state: held, rules:, message: take_support.vacuum())
@@ -645,10 +648,8 @@ pub fn a_vacuum_takes_cash_at_any_range_test() -> Nil {
     as "the total, the gain notice and the answer"
   assert !list.any(outs, loot.is_ask) as "the item 500 away is not asked for"
   assert list.map(done.loot_holder.drops, fn(left) { left.loot_id })
-    != [drop.loot_id]
-    as "the cash left the holder"
-  assert list.length(done.loot_holder.drops) == 1
-    as "the item beyond 30.0 stays in the holder"
+    == [far_item.loot_id]
+    as "the cash left the holder and the item beyond 30.0 is the one drop that stays"
 }
 
 pub fn the_stand_in_instant_grant_is_gone_test() -> Nil {
@@ -722,7 +723,7 @@ pub fn a_take_with_a_refused_store_keeps_the_item_in_the_holder_test() -> Nil {
   })
 }
 
-pub fn a_store_that_times_out_does_not_lose_the_item_of_the_take_test() -> Nil {
+pub fn a_store_that_times_out_ends_the_connection_and_sends_nothing_of_the_take_test() -> Nil {
   use <- owned_test.run(10_000)
   let #(asked, rules, drop) = asked_for_the_stimpack()
   let #(after, outs) =
@@ -731,12 +732,12 @@ pub fn a_store_that_times_out_does_not_lose_the_item_of_the_take_test() -> Nil {
       rules:,
       message: character_message.Answered(outcome: character_ask.NoAnswerInTime),
     )
+  let assert [Ends(level: LogError, text:)] = outs
+    as "the connection ends with an error line and sends nothing"
+  assert string.contains(text, "the store gave no answer in time")
+    as "the line says the store gave no answer in time"
   assert after.loot_holder.drops == [drop]
-    as "the item stays in the holder: it is not known whether the store acted"
-  assert loot.written(outs:) == []
-    as "no item frame and no answer to the looter"
-  assert list.length(loot.lines(outs:)) == 1
-    as "one line says the store gave no answer in time"
+    as "the holder is not changed, but the connection ends with it, so the drop is lost with the session"
 }
 
 pub fn a_gear_item_is_taken_with_its_rolled_random_stat_word_test() -> Nil {

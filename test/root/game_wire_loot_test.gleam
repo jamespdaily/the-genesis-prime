@@ -208,7 +208,7 @@ pub fn a_kill_then_a_take_sends_the_bag_update_and_the_0x8a5_in_order_test() -> 
   let added = item_bot.answer_in(frames: taking).added
   assert list.map(added, fn(held) { #(held.item.item_id, held.reason) })
     == [#(stimpack, 15)]
-    as "the stimpack is in the bags with the loot reason 15 (0x1403a64f0 sends the take; Item.CodeEnumItemUpdateReason 15)"
+    as "the stimpack is in the bags with the loot reason 15 (the take is sent by 0x14039cff0, 0x14039d0f0 or 0x140516ae0; Item.CodeEnumItemUpdateReason 15)"
   let assert [taken] =
     bot_frames.decoded(taking, loot_taken.message_id, loot_taken.decode)
   assert taken.owner_unit_id == beast_unit_id
