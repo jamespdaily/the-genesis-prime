@@ -52,6 +52,7 @@ import support/character_rule_driver_support as driver
 import support/character_tables
 import support/collect_placement_support as collect
 import support/facts_support
+import support/pinata_support
 import support/place_support
 import support/quest_support
 import tools/owned_test
@@ -291,8 +292,59 @@ pub fn each_drop_gets_one_pickup_unit_with_the_loot_id_as_unit_id_test() -> Nil 
     && #(second_unit.item_id, second_unit.item_count, second_unit.loot_type)
     == #(stimpack, second.count, 0)
     as "0x140096540: the unit stands for the item and its count, as a loot of type 0 (an item)"
-  assert first_unit.creature_id == 0 && second_unit.creature_id == 0
-    as "open: the pickup unit's creature id: 0 is sent, the client accepts 0 or a row it has"
+  // The stimpack is of type 328, category 48 and family 16. No row is filed under its type or
+  // category; family 16 is filed under row 3 (Creature2 29352), the first of the family's rows
+  // in table order (0x1404422f0).
+  assert first_unit.creature_id == 29_352 && second_unit.creature_id == 29_352
+    as "0x1403da850: a stimpack's chest is the creature of LootPinataInfo row 3, the row filed under its family"
+  assert first_unit.tail.display_info_id
+    == pinata_support.first_display(
+      tables: character_tables.shared(),
+      creature_id: first_unit.creature_id,
+    )
+    && second_unit.tail.display_info_id == first_unit.tail.display_info_id
+    && first_unit.tail.display_info_id != 0
+    as "the toss reads the icon model of the display, which 0 would leave empty (0x14045f080)"
+}
+
+pub fn a_kill_given_quest_item_and_a_rolled_drop_each_send_the_look_the_rule_chooses_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let #(entered, rules) = driver.a_player_with(quests: [])
+  // A rolled drop of Item2 7439: type 237 (LootPinataInfo row 82) names Creature2 29195, whose
+  // display is 26493 (0x1403da850).
+  let rules =
+    Rules(..rules, drops: loot.lists_for(creature: beast, items: [#(7439, 1)]))
+  let #(_, outs) =
+    a_drop_at(
+      state: entered.character,
+      rules:,
+      at_ms: 0,
+      kill: driver.a_kill_of(creature: beast, from: entered.unit.address),
+    )
+  let assert [pickup] = pickups(outs:) as "one pickup unit for the one drop"
+  assert pickup.item_id == 7439 as "the rolled drop is Item2 7439"
+  assert pickup.creature_id == 29_195 && pickup.tail.display_info_id == 26_493
+    as "the pickup unit names the creature and display the chooser gives type 237"
+  // A kill-given quest item: Item2 13391 is of type 170, category 83 and family 24; no row is
+  // filed under its type or category, and family 24 is filed under row 7 (Creature2 29207).
+  let #(entered, rules) = driver.a_player_with(quests: [loot.collecting()])
+  let #(_, outs) =
+    a_collect_at(
+      state: entered.character,
+      rules:,
+      at_ms: 0,
+      kill: driver.a_kill_of(creature: chompy, from: entered.unit.address),
+    )
+  let assert [quest_pickup] = pickups(outs:)
+    as "one pickup unit for the kill's quest item"
+  assert quest_pickup.item_id == collected
+    && quest_pickup.creature_id == 29_207
+    && quest_pickup.tail.display_info_id
+    == pinata_support.first_display(
+      tables: character_tables.shared(),
+      creature_id: 29_207,
+    )
+    as "the quest item's pickup unit names the creature of the row filed under family 24"
 }
 
 pub fn a_drops_loot_record_is_lootable_with_no_roll_explosion_or_master_list_test() -> Nil {
@@ -426,9 +478,12 @@ pub fn a_pickup_unit_stands_at_the_corpse_place_and_names_each_tail_value_test()
       0,
     ),
     #(
-      "open: the display info of a pickup unit: the loot's own model is not traced, so 0",
+      "0x1403da850: the display info of a pickup unit is the first display of the chest creature the chooser names, which the client draws",
       tail.display_info_id,
-      0,
+      pinata_support.first_display(
+        tables: character_tables.shared(),
+        creature_id: unit.creature_id,
+      ),
     ),
     #("open: the outfit of a pickup unit: none, so 0", tail.outfit_info_id, 0),
   ]

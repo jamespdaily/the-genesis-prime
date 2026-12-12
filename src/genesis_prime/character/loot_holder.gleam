@@ -12,6 +12,7 @@ import genesis_prime/data/table/id.{type Item2Id}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/shared/deadline_timer.{type DeadlineTimer}
+import genesis_prime/shared/unit/pinata_look.{type Look}
 import genesis_prime/shared/unit/pinata_unit
 import genesis_prime/shared/unit/unit_frame
 import genesis_prime/shared/unit/unit_id_range
@@ -64,7 +65,7 @@ pub fn count_of(holder holder: Holder, item2_id item2_id: Item2Id) -> Int {
 }
 
 /// A drop of `count` of the item at `corpse`, put in the holder at `now_ms`: the client is sent
-/// the loot notify of the one item, then the pickup unit it names, and the timer moves when the
+/// the loot notify of the one item, then the pickup unit it names, drawn as `look`, and the timer moves when the
 /// drop's corpse ends before the earliest deadline so far. Source: `opcode.0x7f2` (one 0x07F2
 /// registers the items under their loot ids, here each drop's own so the spray is one bit per
 /// drop), `0x1403a64f0` (the pickup unit must be a pinata whose id the loot manager holds).
@@ -73,6 +74,7 @@ pub fn hold(
   corpse corpse: Corpse,
   item2_id item2_id: Item2Id,
   count count: Int,
+  look look: Look,
   now_ms now_ms: Int,
 ) -> Held {
   let loot_id = unit_id_range.loot_id(counter: holder.given)
@@ -81,7 +83,7 @@ pub fn hold(
     Holder(drops: list.append(holder.drops, [drop]), given: holder.given + 1)
   Held(
     holder: held,
-    frames: [notify_frame(drop:), pickup_frame(drop:)],
+    frames: [notify_frame(drop:), pickup_frame(drop:, look:)],
     moves: moved(before: holder, after: held, now_ms:),
   )
 }
@@ -168,7 +170,7 @@ fn notify_frame(drop drop: Drop) -> Frame {
   )
 }
 
-fn pickup_frame(drop drop: Drop) -> Frame {
+fn pickup_frame(drop drop: Drop, look look: Look) -> Frame {
   Frame(
     message_id: unit_create_pinata.message_id,
     body: bit_stream.must(
@@ -177,6 +179,7 @@ fn pickup_frame(drop drop: Drop) -> Frame {
         count: drop.count,
         loot_id: drop.loot_id,
         place: drop.corpse.place,
+        look:,
       ),
       unit_create_pinata.encode,
     ),
