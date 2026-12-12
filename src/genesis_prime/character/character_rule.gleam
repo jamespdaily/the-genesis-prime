@@ -212,6 +212,7 @@ import genesis_prime/shared/unit/copy.{
 }
 import genesis_prime/shared/unit/faction_level
 import genesis_prime/shared/unit/interaction_player
+import genesis_prime/shared/unit/pinata_look
 import genesis_prime/shared/unit/player_faction
 import genesis_prime/shared/unit/unit_facts
 import genesis_prime/shared/unit/unit_report
@@ -2834,6 +2835,10 @@ fn loot_held(
       corpse:,
       item2_id:,
       count:,
+      look: pinata_look.choose(
+        tables: rules.tables,
+        loot: pinata_look.Item(item2_id:),
+      ),
       now_ms: now.monotonic_ms,
     )
   let #(state, written) =

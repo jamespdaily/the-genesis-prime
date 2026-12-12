@@ -2785,3 +2785,9 @@ Spell4	58832	Discharge - tier 1, base 38201 (Proxy 132531 of Medic 55533)	spell_
 Spell4	32078	Relentless Strikes - tier 1, base 18309 (Proxy 132547 of Warrior 55543)	spell_plan_ability_branch_test
 Spell4	61053	Menacing Strike - tier 1, base 39339 (Proxy 132548 of Warrior 55543)	spell_plan_ability_branch_test
 Spell4	43468	Quick Draw - tier 1, base 27638 (Proxy 132830 of Spellslinger 55665)	spell_plan_ability_branch_test
+Item2	7439	a type 237 item whose family 25 rows would give another creature than its type row (LootPinataInfo row 82)	pinata_look_test, character_loot_holder_test
+Item2	3908	an item of type 25 with category 104: the type row wins over the category rows (LootPinataInfo rows 25, 20, 22, 29)	pinata_look_test
+Item2	4685	an item of type 22 with category 104: the type row wins over the category rows (LootPinataInfo rows 22, 20, 25, 29)	pinata_look_test
+Item2	82641	an item of type 527, category 143 and family 27: the category row is searched before the family row	pinata_look_test
+Item2	2109	an item of type 49, category 10 and family 2: only its family has a LootPinataInfo row	pinata_look_test
+Item2	1136	an item of type 298, category 7 and family 15: no LootPinataInfo row names it, so it takes the default creature	pinata_look_test

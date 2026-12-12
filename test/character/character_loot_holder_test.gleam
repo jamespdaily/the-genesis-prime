@@ -52,6 +52,7 @@ import support/character_rule_driver_support as driver
 import support/character_tables
 import support/collect_placement_support as collect
 import support/facts_support
+import support/pinata_support
 import support/place_support
 import support/quest_support
 import tools/owned_test
@@ -291,8 +292,41 @@ pub fn each_drop_gets_one_pickup_unit_with_the_loot_id_as_unit_id_test() -> Nil 
     && #(second_unit.item_id, second_unit.item_count, second_unit.loot_type)
     == #(stimpack, second.count, 0)
     as "0x140096540: the unit stands for the item and its count, as a loot of type 0 (an item)"
-  assert first_unit.creature_id == 0 && second_unit.creature_id == 0
-    as "open: the pickup unit's creature id: 0 is sent, the client accepts 0 or a row it has"
+  // The stimpack (family 16) has several rows the chooser might take (LootPinataInfo row 3
+  // and rows 108 to 114); which one the client takes is not settled here, so the creature is
+  // one of their creatures and the display is the first of its group.
+  let family_16 = [29_352, 29_167, 29_166, 29_164, 29_350, 59_043]
+  assert list.contains(family_16, first_unit.creature_id)
+    && first_unit.creature_id == second_unit.creature_id
+    as "0x1403da850: a stimpack's chest is the creature of a LootPinataInfo row of its family"
+  assert first_unit.tail.display_info_id
+    == pinata_support.first_display(
+      tables: character_tables.shared(),
+      creature_id: first_unit.creature_id,
+    )
+    && second_unit.tail.display_info_id == first_unit.tail.display_info_id
+    && first_unit.tail.display_info_id != 0
+    as "the toss reads the icon model of the display, which 0 would leave empty (0x14045f080)"
+}
+
+pub fn a_kill_given_quest_item_and_a_rolled_drop_each_send_the_look_the_rule_chooses_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let #(entered, rules) = driver.a_player_with(quests: [])
+  // A rolled drop of Item2 7439: type 237 (LootPinataInfo row 82) names Creature2 29195, whose
+  // display is 26493 (0x1403da850).
+  let rules =
+    Rules(..rules, drops: loot.lists_for(creature: beast, items: [#(7439, 1)]))
+  let #(_, outs) =
+    a_drop_at(
+      state: entered.character,
+      rules:,
+      at_ms: 0,
+      kill: driver.a_kill_of(creature: beast, from: entered.unit.address),
+    )
+  let assert [pickup] = pickups(outs:) as "one pickup unit for the one drop"
+  assert pickup.item_id == 7439 as "the rolled drop is Item2 7439"
+  assert pickup.creature_id == 29_195 && pickup.tail.display_info_id == 26_493
+    as "the pickup unit names the creature and display the chooser gives type 237"
 }
 
 pub fn a_drops_loot_record_is_lootable_with_no_roll_explosion_or_master_list_test() -> Nil {
