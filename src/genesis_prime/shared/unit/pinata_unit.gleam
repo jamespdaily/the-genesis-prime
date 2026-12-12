@@ -24,11 +24,11 @@ pub fn create(
   count count: Int,
   loot_id loot_id: Int,
   place place: Place,
-  look _look: Look,
+  look look: Look,
 ) -> UnitCreatePinata {
   UnitCreatePinata(
     unit_id: loot_id,
-    creature_id: 0,
+    creature_id: look.creature_id,
     item_id: item2_id.value,
     item_count: count,
     loot_type: 0,
@@ -43,7 +43,7 @@ pub fn create(
       base_faction_id: 0,
       world_object_id: 0,
       world_socket_id: 0,
-      display_info_id: 0,
+      display_info_id: look.display_info_id,
       outfit_info_id: 0,
       server_time_estimate_start: 0,
     ),

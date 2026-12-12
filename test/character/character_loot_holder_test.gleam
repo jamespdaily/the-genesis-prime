@@ -460,9 +460,12 @@ pub fn a_pickup_unit_stands_at_the_corpse_place_and_names_each_tail_value_test()
       0,
     ),
     #(
-      "open: the display info of a pickup unit: the loot's own model is not traced, so 0",
+      "0x1403da850: the display info of a pickup unit is the first display of the chest creature the chooser names, which the client draws",
       tail.display_info_id,
-      0,
+      pinata_support.first_display(
+        tables: character_tables.shared(),
+        creature_id: unit.creature_id,
+      ),
     ),
     #("open: the outfit of a pickup unit: none, so 0", tail.outfit_info_id, 0),
   ]

@@ -20,6 +20,7 @@ import genesis_prime/shared/item/item_property
 import genesis_prime/shared/player/departures
 import genesis_prime/shared/player/level
 import genesis_prime/shared/spell/crowd_control
+import genesis_prime/shared/unit/pinata_look
 import genesis_prime/unit/spell/class_attack
 import gleam/list
 
@@ -56,6 +57,8 @@ import gleam/list
 /// - The PathLevel row of each path's highest level (genesis_prime/character/path_gain).
 /// - GameFormula row 2365 and the AccountCurrencyType row of the Service Token, the cost and
 ///   the currency of a path unlock (genesis_prime/character/path_window).
+/// - The Creature2 row of each chest creature a LootPinataInfo row names
+///   (genesis_prime/shared/unit/pinata_look).
 /// - No Spell4CCConditions row asks for a held state: ccStateFlagsRequired is 0
 ///   (genesis_prime/shared/spell/crowd_control).
 /// - A Class row for each playable class and a Spell4 row for each of its two attack spells
@@ -77,6 +80,7 @@ pub fn all() -> List(store.Requirement) {
     quest_turn_in.requirements(),
     collect_source.requirements(),
     quest_start_item.requirements(),
+    pinata_look.requirements(),
     bind_creature.requirements(),
     rotation_essence_reward.requirements(),
     path_gain.requirements(),
