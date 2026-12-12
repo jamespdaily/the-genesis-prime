@@ -103,13 +103,13 @@ import genesis_prime/unit/cast/state.{
   DroppedControls, DroppedDespawns, DroppedLeftOut, DroppedSignals,
   DroppedUnitStates, Finish, ForcedMoveStart, GateFails, Go, HeldKey, Hold,
   HoldForCast, Holding, Log, ModifierEnd, ModifierStart, NoInteraction, NodesEnd,
-  NotBuilt, OnCaster, OnPlayer, Passive, PlayerChangeEnd, PressRefused, ProcDue,
-  QuestAdvanceDue, Refuse, RepeatHeld, Resolution, RestrictionEnd, Shortcut,
-  Stage, StartChild, StartHeld, Starts, State, StateEnd, TargetModifierStart,
-  Tick, UnbuiltItemSpell, UnbuiltPlayerTarget, UnbuiltShortcut, UnbuiltSpell,
-  UnbuiltStandingSpell, Unheld, Unpaid, UnreadItemPrerequisite,
-  UnreadLinkPrerequisite, UnreadPrerequisite, UnreadShortcutPick, UnreadSpend,
-  WindowEnd,
+  NotBuilt, OnCaster, OnNamedCreature, OnPlayer, Passive, PlayerChangeEnd,
+  PressRefused, ProcDue, QuestAdvanceDue, Refuse, RepeatHeld, Resolution,
+  RestrictionEnd, Shortcut, Stage, StartChild, StartHeld, Starts, State,
+  StateEnd, TargetModifierStart, Tick, UnbuiltItemSpell, UnbuiltPlayerTarget,
+  UnbuiltShortcut, UnbuiltSpell, UnbuiltStandingSpell, Unheld, Unpaid,
+  UnreadItemPrerequisite, UnreadLinkPrerequisite, UnreadPrerequisite,
+  UnreadShortcutPick, UnreadSpend, WindowEnd,
 } as cast_state
 import genesis_prime/unit/cast/tick as cast_tick
 import genesis_prime/unit/sight/player_state.{type PlayerState}
@@ -659,23 +659,13 @@ pub fn ability_at(
 /// show, and refused 32 when it names the caster unless the spell's mechanics flags let the
 /// caster be its own target. At another player the cast is on that player, and the checks of
 /// the player's state, faction and range are the funnel's (`cast.press_resolved`), since the
-/// client makes them after the caster's own checks. A creature, a spell cast on the ground
-/// and a kind the server does not read keep the caster as the primary target. `target_of`
-/// says what a unit is to the caster's picture.
+/// client makes them after the caster's own checks. At a creature the picture shows the cast is
+/// on that creature, which the client stores as the cast's primary target (`InitCast`
+/// 0x14053d1f0 copies the record's target into `cast+0x158`, `StartLocalCast` 0x1403988d0 puts
+/// the picked target in `param_2[9]`). A spell cast on the ground and a kind the server does
+/// not read keep the caster as the primary target. `target_of` says what a unit is to the
+/// caster's picture.
 pub fn at_a_unit(
-  spell spell: Spell,
-  named named: Int,
-  caster_unit_id caster_unit_id: Int,
-  target_of target_of: fn(Int) -> activate.Target,
-) -> Result(PressTarget, PressRefusal) {
-  case at_a_unit_before(spell:, named:, caster_unit_id:, target_of:) {
-    Ok(_) ->
-      panic as "the press names a creature in sight as the primary target: not built"
-    Error(refusal) -> panic as { "not built: " <> string.inspect(refusal) }
-  }
-}
-
-fn at_a_unit_before(
   spell spell: Spell,
   named named: Int,
   caster_unit_id caster_unit_id: Int,
@@ -700,7 +690,7 @@ fn at_a_unit_before(
         False, False ->
           case target_of(named) {
             activate.Unseen -> Error(PressRefused(result: cast_result.NoTarget))
-            activate.Usable(..) -> Ok(OnCaster)
+            activate.Usable(..) -> Ok(OnNamedCreature(unit_id: named))
             activate.AnotherPlayer -> at_another_player(named:)
           }
       }

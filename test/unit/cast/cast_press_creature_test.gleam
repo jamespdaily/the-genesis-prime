@@ -27,6 +27,7 @@ import genesis_prime/data/table/spell4_telegraph
 import genesis_prime/shared/creature/creature_combat.{Attackable}
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/spell/activate
+import genesis_prime/shared/spell/spell_area.{Once}
 import genesis_prime/shared/spell/spell_plan.{type Plans, type Spell, Spell}
 import genesis_prime/shared/spell/spend
 import genesis_prime/shared/spell/target_mechanic.{Targeted, Targeting}
@@ -46,6 +47,7 @@ import gleam/option.{None, Some}
 import gleam/result
 import gleam/set
 import support/client_tables
+import support/fixture_tables
 import support/spell_tables
 import tools/owned_test
 import unit/cast/cast_support as support
@@ -210,6 +212,20 @@ fn the_go(effects effects: List(Effect)) -> GoAsked {
   asked
 }
 
+/// The area of the punch as the area load builds it for a spell with no area row: no row, the
+/// hit centred on the primary target, and its one Damage row, Spell4Effects 43221.
+fn the_punch_area() -> spell_area.SpellArea {
+  let tables = fixture_tables.shared()
+  let assert Ok(Once(effect:)) =
+    spell_area.damage_row_of(
+      tables:,
+      spell4_id: 26_434,
+      effect: spell_tables.effect_row_in(tables:, id: 43_221),
+    )
+    as "the area reads the punch's damage row 43221"
+  spell_area.SpellArea(..spell_tables.area_alone(26_434), damage: [effect])
+}
+
 /// The units the go selects, in a picture of the creature 1000 five metres ahead of the
 /// attacker.
 fn struck_by(asked asked: GoAsked) -> List(Int) {
@@ -230,7 +246,7 @@ fn struck_by(asked asked: GoAsked) -> List(Int) {
       asked:,
       attacker: strike_support.attacker(),
       picture:,
-      areas: spell_tables.fixture_areas(),
+      areas: dict.from_list([#(asked.spell4_id.value, the_punch_area())]),
       now_ms: 1000,
     )
   list.map(chosen.units, fn(aimed) { aimed.unit_id })
@@ -318,9 +334,19 @@ pub fn a_proxy_on_the_primary_target_starts_its_child_on_the_creature_test() -> 
     parent_pressed(plans: support.plans_with(spell: parent_of_the_punch()))
   assert support.refusal_results(effects: pressed) == []
     as "the press of the parent at the creature is taken"
-  // The parent's go has no one to strike; the Proxy fires when the go is answered.
+  // The parent's go has no one to strike; the Proxy fires when the go is answered, and the
+  // child asks for its own go.
+  let assert [parent_go] = support.goes_asked(effects: pressed)
+    as "the parent has no cast time, so its press asks for its one go"
   let #(_, went) =
-    support.answered_with_no_targets(state:, effects: pressed, at: 1000)
+    support.went(
+      cast: state,
+      caster: support.caster(),
+      now: support.at(ms: 1000),
+      cast_id: parent_go.cast_id,
+      phase: parent_go.phase,
+      struck: [],
+    )
   assert support.started_spell4_ids(effects: went) == [26_434]
     as "the parent's Proxy starts the punch at the go"
   assert list.map(support.started_in(effects: went), fn(start) {

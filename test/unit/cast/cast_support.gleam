@@ -2762,6 +2762,7 @@ pub fn proxies_ticking_on_the_caster(
     caster:,
     primary_target: caster.unit_id,
     named_player: None,
+    named_creature: None,
     phase: 0,
     started_at: area.pose_of(place: caster.place),
     primary_pose: None,
