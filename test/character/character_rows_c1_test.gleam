@@ -78,6 +78,7 @@ import support/facts_support
 import support/fixture_tables
 import support/game_connection_support
 import support/message_support
+import support/place_support
 import support/planted_table
 import support/quest_support
 import tools/owned_test
@@ -1046,6 +1047,8 @@ fn the_last_other_required_objective_completes_the_hidden_one_then_achieves_the_
           creature_id: Creature2Id(73_464),
           faction_id: Faction2Id(0),
           level: 1,
+          place: place_support.live_character_place(),
+          corpse_for_ms: 60_000,
         )),
       ),
     ])

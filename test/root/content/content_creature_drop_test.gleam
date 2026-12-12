@@ -180,8 +180,8 @@ update creature_drop_list set source = 'retail_record', import_id = 1, rank_gues
       "quest items",
       "groups and tagging",
       "loot rolls",
-      "loot window",
-      "pickup",
+      "the take and the vacuum",
+      "kinds 6 to 9",
       "join",
     ],
     fn(gap) {
@@ -270,8 +270,7 @@ pub fn the_coverage_measure_lists_the_loot_gaps_test() -> Nil {
       "quest items",
       "groups and tagging",
       "loot rolls",
-      "loot window",
-      "pickup",
+      "the take and the vacuum",
       "join",
     ],
     fn(gap) {
@@ -287,13 +286,39 @@ pub fn the_coverage_measure_lists_the_loot_gaps_test() -> Nil {
   let assert [stacks] = about("stack counts")
   assert string.contains(stacks, "loot_stack_count")
     as "stack counts are named as the game number the server chose"
-  // Where a drop goes now is a stated stand-in, and what a full bag costs is a gap.
-  let assert [window] = about("loot window")
-  assert string.contains(window, "straight into the bags")
-    as "until the loot window step exists, a kill puts the drop straight into the bags"
+  // A kill puts a drop in the killer's holder and sends it; the take and the vacuum are missing,
+  // and a drop that meets a full bag stays in the holder.
+  let assert [window] = about("the take and the vacuum")
+  assert string.contains(window, "holder")
+    && string.contains(window, "logout, a map change or a camp")
+    && string.contains(window, "as long as its corpse")
+    && string.contains(window, "roll time")
+    && string.contains(window, "master list")
+    as "the window line says what the holder does and what is missing: the take, the vacuum, the loss at leaving, the corpse's lifetime guess, the roll time and the master list"
+  // The pickup unit carries the creature and display the client's chooser gives the item; the
+  // factions, the outfit and the unit for cash stay missing.
+  assert string.contains(window, "the creature and display the client chooses")
+    && string.contains(window, "factions")
+    && string.contains(window, "first entry by id")
+    as "the window line says the pickup unit's creature and display are the chooser's, the first entry by id of a group with several being a guess, and the factions and outfit open"
+  assert !string.contains(
+    window,
+    "which Creature2 id the pickup unit should carry is open",
+  )
+    as "the creature id of the pickup unit is no longer open"
+  let assert [cash] = about("cash")
+  assert string.contains(cash, "pickup unit for cash")
+    as "the cash line says the cash chooser is built but no drop sends a pickup unit for cash"
+  let assert [kinds] = about("kinds 6 to 9")
+  assert string.contains(kinds, "virtual item")
+    && string.contains(kinds, "currency")
+    as "the line for the other loot kinds names them"
+  assert !string.contains(window, "straight into the bags")
+    as "a kill no longer puts the drop into the bags"
   let assert [full] = about("full bag")
-  assert string.contains(full, "lost")
-    as "a drop that finds no room, or is not saved, is lost: no mail, no ground drop"
+  assert string.contains(full, "stays in the holder")
+    as "a drop that meets a full bag stays in the holder"
+  assert !string.contains(full, "lost") as "a full bag no longer loses the drop"
 }
 
 pub fn the_coverage_run_counts_the_withheld_quest_items_per_faction_test() -> Nil {

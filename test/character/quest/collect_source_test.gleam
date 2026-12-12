@@ -33,6 +33,7 @@
 ////   for no client row: they show that the link and the family decide, as each row's control
 ////   changes one of them.
 
+import genesis_prime/character/loot_holder
 import genesis_prime/character/quest/collect_source
 import genesis_prime/character/quest/quest_log
 import genesis_prime/data/table/id.{Creature2DifficultyId, Item2Id}
@@ -89,7 +90,13 @@ fn owed(
   items items: List(HeldItem),
   event event: Event,
 ) -> List(Int) {
-  collect_source.owed(view:, tables: fixture_tables.shared(), items:, event:)
+  collect_source.owed(
+    view:,
+    tables: fixture_tables.shared(),
+    items:,
+    holding: loot_holder.empty(),
+    event:,
+  )
   |> list.map(fn(item) { item.value })
 }
 
@@ -336,13 +343,20 @@ pub fn two_open_objectives_for_one_item_take_their_shortage_once_test() -> Nil {
   let view = quest_log.view(log:)
   let items = held(item2: 81_821, count: 2)
   let kill = kill_of(creature: 13_120)
-  assert collect_source.owed(view:, tables:, items:, event: kill)
+  assert collect_source.owed(
+      view:,
+      tables:,
+      items:,
+      holding: loot_holder.empty(),
+      event: kill,
+    )
     == [Item2Id(81_821)]
     as "one kill owes 1 of the item, not 1 for each of the two objectives"
   assert collect_source.owed(
       view:,
       tables:,
       items: held(item2: 81_821, count: 5),
+      holding: loot_holder.empty(),
       event: kill,
     )
     == []
@@ -382,7 +396,13 @@ fn rollable(
   items items: List(HeldItem),
   item item: Int,
 ) -> Bool {
-  collect_source.rollable(view:, tables:, items:, item: Item2Id(item))
+  collect_source.rollable(
+    view:,
+    tables:,
+    items:,
+    holding: loot_holder.empty(),
+    item: Item2Id(item),
+  )
 }
 
 pub fn a_family_24_item_is_needed_only_while_an_open_objective_is_short_test() -> Nil {

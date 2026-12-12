@@ -1,13 +1,10 @@
-//// A creature's death drops one item from its record into the killer's bags, decided by the
-//// character's rule (`genesis_prime/character/character_rule`). Expected values come from these
+//// A creature's death drops one item from its record into the killer's holder (not the bags),
+//// decided by the character's rule (`genesis_prime/character/character_rule`). Expected values come from these
 //// places.
 //// - Jim's decisions of 2026-12-02: a kill drops one item of the
-////   creature's list, count one, a creature with no list drops nothing, and until the loot
-////   window step exists the item goes straight into the bags.
-//// - `Item.CodeEnumItemUpdateReason` 15 is Loot (`client-facts` "item.update_reason"): a 0x111
-////   with that reason makes the client print "You receive [item]" in the loot channel.
-//// - Item2 14838 stacks to 50 and has no random stat entry; Item2 48169 has three kind-2 entries,
-////   so one roll takes 12 bytes (`vendor_purchase_test`, `random_stat_test`).
+////   creature's list, count one and a creature with no list drops nothing. Where the item
+////   goes is `character_loot_holder_test`'s: a kill's drop is held and sent to the client as the
+////   loot window reads, and nothing is asked of the store.
 //// - A pick takes 4 bytes of entropy, the word 0 giving the first item of the list
 ////   (`creature_drop_test`).
 //// - The shell takes no input during an ask, and answers a `Draw` at once, so a second kill
@@ -40,14 +37,11 @@
 import character/character_loot_support as loot
 import character/quest/quest_turn_in_support
 import genesis_prime/character/character.{type State, State}
-import genesis_prime/character/character_ask
 import genesis_prime/character/character_rule.{
-  type Out, type Rules, Ask, Draw, Ends, Log, Rules,
+  type Out, type Rules, Draw, Ends, Log, Rules,
 }
-import genesis_prime/character/message as character_message
-import genesis_prime/data/message/item_added
 import genesis_prime/data/table/id.{Item2Id}
-import genesis_prime/platform/step/step.{LogError, LogInfo, LogWarning}
+import genesis_prime/platform/step/step.{LogError, LogWarning}
 import genesis_prime/platform/store/store
 import genesis_prime/shared/creature/creature_drop.{type DropLists, Row}
 import gleam/int
@@ -55,23 +49,11 @@ import gleam/list
 import gleam/option.{None, Some}
 import support/character_rule_driver_support as driver
 import support/character_tables
-import support/fixture_tables
 import support/quest_support
 import tools/owned_test
 
 /// The Virtual Battle Beast, the creature the kill tests use.
 const beast = 73_464
-
-/// The loot reason (Item.CodeEnumItemUpdateReason 15).
-const loot_reason = 15
-
-/// The bytes that give Item2 48169's three entries the fractions 0.0, 0.5 and 0.99, which
-/// pick rows 1, 4 and 5 of the item's group: the word 0x0100000000050401 (`vendor_purchase_test`).
-const bracer_entropy = <<
-  0x00000000:size(32),
-  0x80000000:size(32),
-  0xFD70A3D7:size(32),
->>
 
 /// The list of the beast: each item with its weight, its page having recorded 20 kills.
 fn lists_of(items items: List(#(Int, Int))) -> DropLists {
@@ -109,69 +91,22 @@ pub fn a_kill_of_a_creature_with_a_list_draws_and_grants_one_item_test() -> Nil 
     driver.steps(state: other, rules: listed, messages: [loot.end_of_input()])
   assert !list.any(other, loot.is_draw)
     as "a creature that is not on the list drops nothing"
-  // The draw is answered: the store is asked for one item of cost 0, no stack growth.
-  let #(asked, outs) =
-    driver.steps(state: rolling, rules: listed, messages: [loot.drawn(<<0:32>>)])
-  let assert Ok(Ask(
-    request: store.Items(store.BuyFromVendor(
-      item2_id:,
-      cost:,
-      grow:,
-      make: [stack],
-      ..,
-    )),
-    ..,
-  )) = list.last(outs)
-    as "the grant asks the store"
-  assert item2_id == Item2Id(14_838)
-    && cost == 0
-    && grow == []
-    && stack.stack_count == 1
-    as "one Item2 of the list, a stack of the game number's count, for nothing"
-  // The store's answer is one 0x111 with the loot reason, and nothing else.
-  let item = loot.made(item2: 14_838, guid: 900)
+  // The draw is answered: the item is in the holder, sent as a loot notify and a pickup unit,
+  // and the store is not asked.
   let #(done, outs) =
-    driver.steps(state: asked, rules: listed, messages: [
-      loot.answered(store.Bought(amount: 0, made: [item])),
-    ])
-  assert loot.ids(outs:) == [0x0111]
-    as "one 0x111: no 0x919, no system line, as a dropped item has no price and no command"
-  let assert [frame] = loot.written(outs:)
-  let assert Ok(added) = item_added.decode(frame.body)
-  assert added.held_item.reason == loot_reason
-    as "the client's loot reason, 15, not the Cheat reason 4 of a development command's item"
-  assert list.contains(done.items, item) as "the character holds the new stack"
+    driver.steps(state: rolling, rules: listed, messages: [loot.drawn(<<0:32>>)])
+  assert !list.any(outs, loot.is_ask)
+    as "a kill's drop asks nothing of the store"
+  assert loot.ids(outs:) == [0x07F2, 0x0262]
+    as "the loot notify, then the pickup unit, and no 0x111: nothing reached the bags"
+  let assert [drop] = done.loot_holder.drops
+  assert drop.item2_id == Item2Id(14_838) && drop.count == 1
+    as "one Item2 of the list, a count of the game number's count"
+  assert done.items == rolling.items as "the bags are as they were"
   assert done.rolling == None && done.asking == None
 }
 
-pub fn a_gear_item_is_dropped_with_a_rolled_random_stat_word_test() -> Nil {
-  use <- owned_test.run(10_000)
-  let bracer = fixture_tables.root("Item2", 48_169)
-  let #(entered, rules) = driver.a_player_with(quests: [])
-  let listed = Rules(..rules, drops: lists_of(items: [#(bracer, 1)]))
-  let #(rolling, _) =
-    driver.steps(state: entered.character, rules: listed, messages: [
-      driver.a_kill_of(creature: beast, from: entered.unit.address),
-      loot.end_of_input(),
-    ])
-  let #(rolling, outs) =
-    driver.steps(state: rolling, rules: listed, messages: [loot.drawn(<<0:32>>)])
-  assert list.last(outs) == Ok(Draw(count: 12))
-    as "Item2 48169 has three kind-2 entries, so the made stack asks for its roll, 12 bytes"
-  let #(_, outs) =
-    driver.steps(state: rolling, rules: listed, messages: [
-      loot.drawn(bracer_entropy),
-    ])
-  let assert Ok(Ask(
-    request: store.Items(store.BuyFromVendor(make: [stack], cost: 0, ..)),
-    ..,
-  )) = list.last(outs)
-    as "the roll is made and the store asked"
-  assert stack.words.random_stats == 0x0100000000050401
-    as "the word the three fractions pick"
-}
-
-pub fn a_kill_while_a_purchase_waits_for_entropy_is_not_lost_test() -> Nil {
+pub fn a_kill_while_a_draw_waits_for_entropy_is_not_lost_test() -> Nil {
   use <- owned_test.run(10_000)
   let #(entered, rules) = driver.a_player_with(quests: [])
   let listed = Rules(..rules, drops: lists_of(items: [#(14_838, 3)]))
@@ -195,95 +130,22 @@ pub fn a_kill_while_a_purchase_waits_for_entropy_is_not_lost_test() -> Nil {
     as "no second draw is asked while one is out: the host would answer the wrong decision"
   assert both.rolling == waiting.rolling
     as "the decision that waits is not overwritten"
-  // The first draw is answered: the first item is asked for.
-  let #(asked, outs) =
+  // The first draw is answered: the first drop is held, and the second decision starts at once,
+  // as the holder asks nothing that would make it wait.
+  let #(held, outs) =
     driver.steps(state: both, rules: listed, messages: [loot.drawn(<<0:32>>)])
-  assert list.any(outs, loot.is_ask) as "the first decision is carried out"
-  // And while that ask is out, the end of an input starts nothing.
-  let #(asked, during_ask) =
-    driver.steps(state: asked, rules: listed, messages: [loot.end_of_input()])
-  assert !list.any(during_ask, loot.is_draw)
-    && !list.any(during_ask, loot.is_ask)
-    as "the second decision waits behind the ask"
-  // Its answer ends the ask: the end of that input starts the second decision.
-  let #(_, outs) =
-    driver.steps(state: asked, rules: listed, messages: [
-      loot.answered(
-        store.Bought(amount: 0, made: [loot.made(item2: 14_838, guid: 900)]),
-      ),
-      loot.end_of_input(),
-    ])
+  assert list.length(held.loot_holder.drops) == 1
+    as "the first decision is carried out"
   assert list.last(outs) == Ok(Draw(count: 4))
-    as "the second kill's decision is drawn after the first's answer"
-}
-
-fn the_loot_is_lost(
-  before before: State,
-  after after: State,
-  outs outs: List(Out),
-  why why: String,
-) -> Nil {
-  assert after.items == before.items as { why <> ": nothing is held" }
-  assert list.length(loot.lines(outs:)) == 1
-    as { why <> ": exactly one log line" }
-  assert list.all(loot.ids(outs:), fn(id) { id != 0x0919 && id != 0x0111 })
-    as { why <> ": no 0x919 and no item frame" }
-  assert after.rolling == None as { why <> ": nothing is left waiting" }
-}
-
-pub fn a_full_bag_or_a_refused_store_loses_the_drop_with_a_log_line_test() -> Nil {
-  use <- owned_test.run(10_000)
-  // A full bag: nothing is asked.
-  let #(full, rules) = loot.a_player_with_full_bags(quests: [])
-  let listed = Rules(..rules, drops: lists_of(items: [#(14_838, 3)]))
-  let #(killed, _) =
-    driver.steps(state: full.character, rules: listed, messages: [
-      driver.a_kill_of(creature: beast, from: full.unit.address),
-      loot.end_of_input(),
-    ])
-  let #(after, outs) =
-    driver.steps(state: killed, rules: listed, messages: [loot.drawn(<<0:32>>)])
-  assert !list.any(outs, loot.is_ask) as "no room: the store is not asked"
-  the_loot_is_lost(before: killed, after:, outs:, why: "a full bag")
-  assert list.all(outs, fn(out) {
-    case out {
-      Log(level:, ..) -> level == LogInfo || level == LogWarning
-      _ -> True
-    }
-  })
-  // The store's three failures of an ask.
-  let #(entered, rules) = driver.a_player_with(quests: [])
-  let listed = Rules(..rules, drops: lists_of(items: [#(14_838, 3)]))
-  let #(killed, _) =
-    driver.steps(state: entered.character, rules: listed, messages: [
-      driver.a_kill_of(creature: beast, from: entered.unit.address),
-      loot.end_of_input(),
-    ])
-  let #(asked, outs) =
-    driver.steps(state: killed, rules: listed, messages: [loot.drawn(<<0:32>>)])
-  assert list.any(outs, loot.is_ask)
-  list.each(
-    [
-      #("a store that changed nothing", loot.answered(store.ItemsNotSaved)),
-      #(
-        "a store that refused the row",
-        loot.answered(store.SaveRefused(
-          constraint: "character_item_is_in_a_slot",
-        )),
-      ),
-      #(
-        "a store that is unavailable",
-        character_message.Answered(outcome: character_ask.Answered(
-          answer: store.Unavailable,
-        )),
-      ),
-    ],
-    fn(row) {
-      let #(after, outs) =
-        driver.steps(state: asked, rules: listed, messages: [row.1])
-      the_loot_is_lost(before: asked, after:, outs:, why: row.0)
-    },
-  )
+    as "the second kill's decision is drawn right after the first's drop is held"
+  let #(both_held, _) =
+    driver.steps(state: held, rules: listed, messages: [loot.drawn(<<0:32>>)])
+  assert list.length(both_held.loot_holder.drops) == 2
+    as "both kills' drops are held, each with its own loot id"
+  assert list.map(both_held.loot_holder.drops, fn(drop) { drop.loot_id })
+    |> list.unique
+    |> list.length
+    == 2
 }
 
 /// Eldan Scrap, a quest item (Item2Family 24) that quest 6571's objective 10224 names.
@@ -371,7 +233,7 @@ pub fn a_kill_without_the_quest_never_drops_its_quest_item_test() -> Nil {
   // With no quest, no word gives the scrap: the first word, which gives it with the quest, gives
   // the item left.
   list.each(words, fn(word) {
-    let #(after, _, outs) =
+    let #(after, _, _) =
       dropped(
         creature: union_creature,
         items: list,
@@ -379,12 +241,12 @@ pub fn a_kill_without_the_quest_never_drops_its_quest_item_test() -> Nil {
         held: [],
         word:,
       )
-    assert loot.asked_item(outs:) == Ok(14_838)
+    assert loot.held_item(state: after) == Ok(14_838)
       as { "the word " <> int.to_string(word) <> " gives the one item left" }
     assert after.rolling == None
   })
   // A quest that is not 6571 does not make the scrap needed.
-  let #(_, _, outs) =
+  let #(after, _, _) =
     dropped(
       creature: union_creature,
       items: list,
@@ -392,10 +254,10 @@ pub fn a_kill_without_the_quest_never_drops_its_quest_item_test() -> Nil {
       held: [],
       word: 0,
     )
-  assert loot.asked_item(outs:) == Ok(14_838)
+  assert loot.held_item(state: after) == Ok(14_838)
     as "quest 5474 does not need the scrap"
   // The kill owes the scrap to nobody either: with no quest the kill owes no collect item.
-  let #(_, _, outs) =
+  let #(after, _, outs) =
     dropped(
       creature: union_creature,
       items: [#(scrap, 1)],
@@ -403,7 +265,7 @@ pub fn a_kill_without_the_quest_never_drops_its_quest_item_test() -> Nil {
       held: [],
       word: 0,
     )
-  assert loot.asked_item(outs:) == Error(Nil) && loot.ids(outs:) == []
+  assert loot.held_item(state: after) == Error(Nil) && loot.ids(outs:) == []
     as "a list of the scrap alone gives a player with no quest nothing and no frame"
 }
 
@@ -411,7 +273,7 @@ pub fn a_kill_with_the_quest_open_can_drop_its_quest_item_test() -> Nil {
   use <- owned_test.run(10_000)
   let list = [#(scrap, 3), #(14_838, 1)]
   // Quest 6571 open, none held: the first word gives the scrap and the last the other item.
-  let #(_, _, outs) =
+  let #(after, _, _) =
     dropped(
       creature: union_creature,
       items: list,
@@ -419,9 +281,9 @@ pub fn a_kill_with_the_quest_open_can_drop_its_quest_item_test() -> Nil {
       held: [],
       word: 0,
     )
-  assert loot.asked_item(outs:) == Ok(scrap)
+  assert loot.held_item(state: after) == Ok(scrap)
     as "the open objective needs the scrap: the pick is the recorded one"
-  let #(_, _, without) =
+  let #(without, _, _) =
     dropped(
       creature: union_creature,
       items: list,
@@ -429,9 +291,9 @@ pub fn a_kill_with_the_quest_open_can_drop_its_quest_item_test() -> Nil {
       held: [],
       word: 0,
     )
-  assert loot.asked_item(outs: without) != Ok(scrap)
+  assert loot.held_item(state: without) != Ok(scrap)
     as "the same word with no quest does not give it: the quest is what lets it through"
-  let #(_, _, outs) =
+  let #(after, _, _) =
     dropped(
       creature: union_creature,
       items: list,
@@ -439,11 +301,12 @@ pub fn a_kill_with_the_quest_open_can_drop_its_quest_item_test() -> Nil {
       held: [],
       word: 4_294_967_295,
     )
-  assert loot.asked_item(outs:) == Ok(14_838)
+  assert loot.held_item(state: after) == Ok(14_838)
     as "the last word still gives the vendor item: the weights are the record's"
-  // The scrap's answer is one 0x111 with the loot reason, and the objective settles in the same
-  // step: 1 of 1 and the quest Achieved.
-  let #(asked, listed, outs) =
+  // The scrap is held, not in the bags: the loot window sends it and the objective counts it
+  // when the take puts it in the bags. The holder's scrap fills the objective for the drops
+  // that follow, so the kill's own collect item is not given on top of it.
+  let #(held, listed, outs) =
     dropped(
       creature: union_creature,
       items: list,
@@ -451,27 +314,14 @@ pub fn a_kill_with_the_quest_open_can_drop_its_quest_item_test() -> Nil {
       held: [],
       word: 0,
     )
-  assert loot.asked_item(outs:) == Ok(scrap)
+  assert loot.ids(outs:) == [0x07F2, 0x0262]
+    as "the scrap is sent as a loot notify and a pickup unit: no 0x111, and no objective update, as the bags did not change"
+  assert loot.held_item(state: held) == Ok(scrap)
   let #(done, outs) =
-    driver.steps(state: asked, rules: listed, messages: [
-      loot.answered(
-        store.Bought(amount: 0, made: [loot.made(item2: scrap, guid: 900)]),
-      ),
-    ])
-  let assert Ok(frame) =
-    list.find(loot.written(outs:), fn(frame) { frame.message_id == 0x0111 })
-    as "the scrap's 0x111"
-  let assert Ok(added) = item_added.decode(frame.body)
-  assert added.held_item.reason == loot_reason
-  assert list.contains(loot.ids(outs:), 0x0361)
-    && list.contains(loot.ids(outs:), 0x035C)
-    as "objective 10224 counts the item and the quest is Achieved, in the step of the answer"
-  // The kill owed the collect item too, but the scrap filled the objective: the end of the input
-  // asks nothing more.
-  let #(_, outs) =
-    driver.steps(state: done, rules: listed, messages: [loot.end_of_input()])
-  assert loot.asked_item(outs:) == Error(Nil) && !list.any(outs, loot.is_draw)
-    as "the objective is full: the collect item is not given again (the quest's own turn-in is asked)"
+    driver.steps(state: held, rules: listed, messages: [loot.end_of_input()])
+  assert !list.any(outs, loot.is_draw) && loot.ids(outs:) == []
+    as "the objective is full with the scrap held: the collect item is not given again"
+  assert list.length(done.loot_holder.drops) == 1
 }
 
 pub fn a_kill_after_the_objective_is_full_drops_no_more_test() -> Nil {
@@ -480,7 +330,7 @@ pub fn a_kill_after_the_objective_is_full_drops_no_more_test() -> Nil {
   let tooth = [#(13_391, 3), #(14_838, 1)]
   let one_wanted = [quest_support.accepted(quest_id: 5474, progress: [0])]
   list.each(words, fn(word) {
-    let #(_, _, outs) =
+    let #(after, _, _) =
       dropped(
         creature: beast,
         items: tooth,
@@ -488,10 +338,10 @@ pub fn a_kill_after_the_objective_is_full_drops_no_more_test() -> Nil {
         held: holding(item2: 13_391, count: 1),
         word:,
       )
-    assert loot.asked_item(outs:) == Ok(14_838)
+    assert loot.held_item(state: after) == Ok(14_838)
       as { "1 of 1 held, the word " <> int.to_string(word) }
   })
-  let #(_, _, outs) =
+  let #(after, _, _) =
     dropped(
       creature: beast,
       items: tooth,
@@ -499,11 +349,12 @@ pub fn a_kill_after_the_objective_is_full_drops_no_more_test() -> Nil {
       held: [],
       word: 0,
     )
-  assert loot.asked_item(outs:) == Ok(13_391) as "0 of 1 held: it can drop"
+  assert loot.held_item(state: after) == Ok(13_391)
+    as "0 of 1 held: it can drop"
   // Quest 7422 wants 2 of item 20785: with one held, one more can drop. (With two held the
   // quest is complete at the end of the input, before any drop: `collect_source_test` holds
   // the boundary of 2 of 2.)
-  let #(_, _, outs) =
+  let #(after, _, _) =
     dropped(
       creature: beast,
       items: [#(20_785, 3), #(14_838, 1)],
@@ -511,7 +362,7 @@ pub fn a_kill_after_the_objective_is_full_drops_no_more_test() -> Nil {
       held: holding(item2: 20_785, count: 1),
       word: 0,
     )
-  assert loot.asked_item(outs:) == Ok(20_785)
+  assert loot.held_item(state: after) == Ok(20_785)
     as "1 of 2 held: one more can drop"
 }
 
@@ -591,21 +442,21 @@ pub fn the_need_is_judged_when_the_entropy_arrives_not_when_the_kill_happened_te
   // The quest is abandoned after the kill and before the draw is answered: the scrap is not given.
   let #(waiting, listed) = kill_and_draw([scrap_quest()])
   let abandoned = State(..waiting, quests: quest_support.log_of(rows: []))
-  let #(_, outs) =
+  let #(after, _) =
     driver.steps(state: abandoned, rules: listed, messages: [
       loot.drawn(<<0:32>>),
     ])
-  assert loot.asked_item(outs:) == Ok(14_838)
+  assert loot.held_item(state: after) == Ok(14_838)
     as "the quest was abandoned before the word came: the scrap is left out"
   // The quest is accepted after the kill: the scrap is let through.
   let #(waiting, listed) = kill_and_draw([])
   let accepted =
     State(..waiting, quests: quest_support.log_of(rows: [scrap_quest()]))
-  let #(_, outs) =
+  let #(after, _) =
     driver.steps(state: accepted, rules: listed, messages: [
       loot.drawn(<<0:32>>),
     ])
-  assert loot.asked_item(outs:) == Ok(scrap)
+  assert loot.held_item(state: after) == Ok(scrap)
     as "the quest was accepted before the word came: the scrap is let through"
 }
 
@@ -615,9 +466,9 @@ pub fn a_chompy_list_gives_the_tooth_only_to_quest_5474_test() -> Nil {
   let list = [#(13_391, 3), #(14_838, 1)]
   let chompy = 23_428
   let tooth_held = fn(quests, held) {
-    let #(_, _, outs) =
+    let #(after, _, _) =
       dropped(creature: chompy, items: list, quests:, held:, word: 0)
-    loot.asked_item(outs:)
+    loot.held_item(state: after)
   }
   let tooth = fn(quests) { tooth_held(quests, []) }
   assert tooth([quest_support.accepted(quest_id: 5474, progress: [0])])
@@ -672,8 +523,8 @@ fn picked_with(
   rules rules: Rules,
   word word: Int,
 ) -> Result(Int, Nil) {
-  let #(after, outs) = draw_with(waiting:, rules:, word:)
-  loot.picked_item(state: after, outs:)
+  let #(after, _) = draw_with(waiting:, rules:, word:)
+  loot.held_item(state: after)
 }
 
 /// Two lists of one item each, the first of the creature and the second of a beast: the lists
@@ -801,9 +652,9 @@ pub fn a_list_whose_items_are_all_withheld_grants_nothing_and_the_next_owed_drop
     as "the Head is withheld, nothing is granted, no log, and the second starts at once"
   assert after.rolling != None
   // The same list for an Exile player grants the Head.
-  let #(_, _, outs) =
+  let #(exile, _, _) =
     xenobreeder_kill(faction: 167, page: [#(head, 3)], word: 0)
-  assert loot.asked_item(outs:) == Ok(head)
+  assert loot.held_item(state: exile) == Ok(head)
     as "an Exile player is given the Head of the same list"
   // A Dominion player's list of the Head alone, with no second drop, leaves nothing waiting and
   // no error.
@@ -832,8 +683,8 @@ pub fn the_faction_is_judged_at_entropy_time_from_the_loaded_character_test() ->
         ..waiting,
         loaded: store.Character(..waiting.loaded, faction_id: to),
       )
-    let #(_, outs) = draw_with(waiting: changed, rules: listed, word: 0)
-    loot.asked_item(outs:)
+    let #(after, _) = draw_with(waiting: changed, rules: listed, word: 0)
+    loot.held_item(state: after)
   }
   assert kill_then(167, 166) == Ok(14_838)
     as "the character is a Dominion one when the word comes: the Head is left out"

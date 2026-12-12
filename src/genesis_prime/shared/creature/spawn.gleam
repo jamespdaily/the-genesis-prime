@@ -1378,9 +1378,9 @@ pub fn creature_row(
     rotation_x: facing.yaw,
     rotation_y: facing.pitch,
     rotation_z: facing.roll,
-    display_info_id: dict.get(
-      looks.first_displays,
-      creature.creature2_display_group_id,
+    display_info_id: first_display(
+      looks:,
+      group: creature.creature2_display_group_id,
     )
       |> result.unwrap(0),
     outfit_info_id: dict.get(
@@ -1504,6 +1504,11 @@ pub fn looks(tables tables: table_store.Tables) -> Looks {
       },
     ),
   )
+}
+
+/// The display a creature of the display group stands with, when the group has an entry.
+pub fn first_display(looks looks: Looks, group group: Int) -> Result(Int, Nil) {
+  dict.get(looks.first_displays, group)
 }
 
 /// The tables' lookups by something other than an id, built once.

@@ -18,6 +18,7 @@ import genesis_prime/data/message/client_side_interaction_result.{
   ClientSideInteractionResult,
 }
 import genesis_prime/data/message/combat_result
+import genesis_prime/data/message/crowd_control_state.{type CrowdControlState}
 import genesis_prime/data/message/damage_type
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/interaction_result
@@ -418,6 +419,7 @@ pub fn plans_starting_on_each_struck(started started: Spell) -> Plans {
           tag: spend.always,
           target: spell_plan.OnEachStruck,
           spell: started,
+          ability: None,
           gains: [],
         ),
       ],
@@ -578,6 +580,7 @@ pub fn standing_holder(
         tag: spend.always,
         target: spell_plan.OnCaster,
         spell: child(spell4_id: spell4_id + 500, base: spell4_id + 500),
+        ability: None,
         gains: [],
       ),
     ),
@@ -643,6 +646,7 @@ pub fn caster() -> Caster {
       in_duel: False,
       healthy_gaming_state: 0,
       tradeskill_tiers: prerequisite.no_tradeskill_tiers(),
+      bar: None,
       achievements: None,
     ),
     bind_held: True,
@@ -1247,6 +1251,21 @@ pub const creature_in_sight_unit_id = 1000
 
 /// A creature of the picture, which a press of a Targeted spell may name.
 pub fn a_creature() -> activate.Target {
+  a_creature_as(alive: True, held: [], body: creature_body())
+}
+
+/// The body of the creature in sight: at the caster's place, a hit radius of 0.5.
+pub fn creature_body() -> activate.Body {
+  activate.Body(place: caster().place, radius: 0.5)
+}
+
+/// A creature of the picture that lives or not, holds these crowd-control states and stands
+/// as `body` says.
+pub fn a_creature_as(
+  alive alive: Bool,
+  held held: List(CrowdControlState),
+  body body: activate.Body,
+) -> activate.Target {
   activate.Usable(
     spawn_id: SpawnId(1),
     creature_id: 26_462,
@@ -1259,10 +1278,10 @@ pub fn a_creature() -> activate.Target {
     ),
     checklist_index: 0,
     link: activate.NoLink,
-    body: activate.Body(place: caster().place, radius: 0.5),
-    alive: True,
+    body:,
+    alive:,
     in_combat: False,
-    held: [],
+    held:,
     unit_states: [],
     withheld: None,
   )
@@ -2762,6 +2781,7 @@ pub fn proxies_ticking_on_the_caster(
     caster:,
     primary_target: caster.unit_id,
     named_player: None,
+    named_creature: None,
     phase: 0,
     started_at: area.pose_of(place: caster.place),
     primary_pose: None,

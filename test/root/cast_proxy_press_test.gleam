@@ -49,6 +49,7 @@ import gleam/option.{Some}
 import gleam/string
 import support/fixture_tables
 import support/planted_table
+import support/spell_tables
 import tools/owned_test
 import unit/cast/cast_support as support
 
@@ -77,12 +78,7 @@ fn caster_of(in_combat in_combat: Bool) -> Caster {
 
 /// The ability of the client's spell as the plan loads it.
 fn ability_of(tables tables: store.Tables, spell4_id spell4_id: Int) -> Spell {
-  let assert Ok(spell) =
-    spell_plan.ability_alone(
-      tables:,
-      sources: spell_plan.sources_of(tables:),
-      spell4_id:,
-    )
+  let assert Ok(spell) = spell_tables.ability_planned_alone(tables:, spell4_id:)
     as "the spell plans as an ability"
   spell
 }

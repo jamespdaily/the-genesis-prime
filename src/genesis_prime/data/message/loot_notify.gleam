@@ -26,6 +26,10 @@ pub const message_id = 0x07F2
 pub type LootNotify {
   LootNotify(
     owner_unit_id: Int,
+    /// Open: Does the owner's loot spray need a parent unit id (the scale of
+    /// the parent unit)? The client keeps a parent id that is not 0 at the
+    /// owner's 0x36a8 and the saved C shows its use only by the test of 0
+    /// (0x1400a4b20); the server sends 0.
     parent_unit_id: Int,
     explosion: Int,
     items: List(LootItem),

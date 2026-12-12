@@ -41,7 +41,7 @@ pub type Decided {
   StartsSaveTimer
   /// Start or cancel a deadline timer: `quest_deadline_timer` fires when the earliest
   /// running quest's time runs out, `item_expiry_timer` when the earliest held timed item
-  /// runs out.
+  /// runs out, `loot_holder_timer` when the earliest corpse of a drop in the loot holder ends.
   MovesDeadlineTimer(timer: TimerId, move: deadline_timer.DeadlineTimer)
   /// What the chat decided: writes, tells, watches and group joins.
   Chats(effects: List(chat.Effect))

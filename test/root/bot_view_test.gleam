@@ -18,7 +18,7 @@ import genesis_prime/data/message/unit_movement.{UnitMovement}
 import genesis_prime/data/message/unit_position_command.{UnitPositionCommand}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/shared/creature/static_object
-import genesis_prime/unit/sight/frames
+import genesis_prime/shared/unit/unit_frame
 import gleam/dict
 import gleam/list
 import support/message_support
@@ -97,7 +97,10 @@ pub fn the_bots_model_of_another_player_is_created_moved_to_its_last_kind_2_posi
     game_client.observe(others:, frame: created(unit_id: 10, x: 50.0))
   assert dict.size(others) == 2
   let others =
-    game_client.observe(others:, frame: frames.unit_removed_frame(unit_id: 9))
+    game_client.observe(
+      others:,
+      frame: unit_frame.unit_removed_frame(unit_id: 9),
+    )
   assert others == dict.from_list([#(10, #(50.0, 2.0, 3.0))])
     as "0x355 removes the unit and no other"
   let others =

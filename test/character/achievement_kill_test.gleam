@@ -319,6 +319,7 @@ pub fn the_drain_waits_behind_an_open_ask_or_a_roll_or_a_quest_test() -> Nil {
             count: 4,
             waiting: character.WaitingLoot(
               drops: beast_list(),
+              corpse: loot.a_corpse(),
               facts: facts_support.none(),
             ),
           )),

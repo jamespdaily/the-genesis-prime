@@ -29,6 +29,7 @@ import genesis_prime/shared/spell/spell_area
 import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/spell/spell_tier
 import genesis_prime/shared/unit/faction_level
+import genesis_prime/shared/unit/pinata_look
 import genesis_prime/shared/unit/unit_properties
 import genesis_prime/unit/movement/dash
 import genesis_prime/unit/spell/class_attack
@@ -73,6 +74,9 @@ import gleam/set.{type Set}
 /// - The quest-start items: each item that sets Item2 `quest2IdActivation` with the row of its quest,
 ///   which a drop reads for the quest's faction rule, whose missing Quest2 row fails the load
 ///   (genesis_prime/character/quest/quest_start_item).
+/// - The pickup looks: the creature and display the client's chooser gives each loot, whose missing
+///   Creature2DisplayGroupEntry or Creature2DisplayInfo row fails the load
+///   (genesis_prime/shared/unit/pinata_look).
 /// - The passed-in value: the family-33 budget curve at each level 0 to 150, whose missing
 ///   GameFormula rows fail the load (genesis_prime/unit/spell/passed_in_value).
 /// - The naming spells: the Spell4 ids whose description names each quest, the spells of cast
@@ -147,6 +151,7 @@ pub fn all() -> List(store.Derivation) {
     objective_action.derivation(),
     collect_source.derivation(),
     quest_start_item.derivation(),
+    pinata_look.derivation(),
     passed_in_value.derivation(),
     tool_link.derivation(),
     shortcut_spell.derivation(tool_spells: tool_objective.candidate_spells),

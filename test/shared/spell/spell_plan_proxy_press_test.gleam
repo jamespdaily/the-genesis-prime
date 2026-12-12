@@ -16,13 +16,22 @@
 ////   - Spell4 1421: castMethod 6, thresholdTime 0, no Proxy row.
 ////   - Spell4 30646: castMethod 7 (ChargeRelease), thresholdTime 0, one Proxy row, 56164,
 ////     whose caster apply is 0.
+//// - A Proxy whose dataBits08 is 1 names an ability, not a spell: its dataBits00 is a Spell4Base
+////   id (the 11 rows, all in the six class attacks and the spell that starts one; the gate of a
+////   branch holds the same number as its "held" object, and the ability book is keyed by
+////   base, `GetSpellIdForTier` `0x1407a1440`). Its child is the tier 1 Spell4 row of that
+////   base: Spell4 39157 is Whiplash (base 23500) and Spell4 61053 is Menacing Strike (base
+////   39339), where Spell4 23500 is a Yeti test spell of base 10123 and Spell4 39339 is a
+////   deprecated Spellslinger spell of base 23673 (`table_rows -- Spell4 23500 39339 39157
+////   61053`). The client never resolves these Proxies, so the reading is of the data.
 //// - `prerequisite.press_unread_types`: a press gate whose check draws a roll (type 37)
 ////   or reads the unit the press names second (types 50, 60, 108 and 130) is refused at load,
 ////   as an undecoded gate is (`Prerequisite.prerequisiteTypeId`).
 
 import genesis_prime/data/table/id.{Spell4EffectsId, Spell4Id}
 import genesis_prime/data/table/loader/store
-import genesis_prime/shared/spell/spell_plan.{type PlanError, type Spell}
+import genesis_prime/data/table/spell4_effects
+import genesis_prime/shared/spell/spell_plan.{type PlanError}
 import gleam/int
 import gleam/list
 import gleam/result
@@ -30,25 +39,15 @@ import gleam/string
 import support/client_tables
 import support/fixture_tables
 import support/planted_table
+import support/spell_tables
 import tools/owned_test
 import unitest
-
-/// The client's spell `spell4_id` as the plan loads an ability.
-fn ability_of(
-  tables tables: store.Tables,
-  spell4_id spell4_id: Int,
-) -> Result(Spell, PlanError) {
-  spell_plan.ability_alone(
-    tables:,
-    sources: spell_plan.sources_of(tables:),
-    spell4_id:,
-  )
-}
 
 pub fn threshold_spell_with_no_threshold_time_loads_as_a_proxy_press_only_when_a_proxy_is_gated_test() -> Nil {
   use <- owned_test.run(60_000)
   let tables = fixture_tables.shared()
-  let assert Ok(press) = ability_of(tables:, spell4_id: 42_603)
+  let assert Ok(press) =
+    spell_tables.ability_planned_alone(tables:, spell4_id: 42_603)
     as "42603 plans as an ability: its Proxies are gated on the caster"
   assert list.map(press.press_proxies, fn(proxy) {
       #(proxy.effect_id, proxy.spell.spell4_id)
@@ -59,11 +58,13 @@ pub fn threshold_spell_with_no_threshold_time_loads_as_a_proxy_press_only_when_a
       #(Spell4EffectsId(96_993), Spell4Id(42_606)),
     ]
     as "the press holds the three gated Proxies of Spell4Effects 96985, 96992 and 96993 in row order (orderIndex 0, 1 and 2), each with the spell its dataBits00 names (0x1403d3520)"
-  let assert Error(rapid_tap) = ability_of(tables:, spell4_id: 1421)
+  let assert Error(rapid_tap) =
+    spell_tables.ability_planned_alone(tables:, spell4_id: 1421)
     as "1421 holds no Proxy"
   assert rapid_tap == spell_plan.NoThresholdTime(spell4_id: 1421)
     as "a RapidTap spell with thresholdTime 0 and no Proxy is refused as before (0x1403bfd60)"
-  let assert Error(charge_release) = ability_of(tables:, spell4_id: 30_646)
+  let assert Error(charge_release) =
+    spell_tables.ability_planned_alone(tables:, spell4_id: 30_646)
     as "30646 holds only a Proxy with no caster apply"
   assert charge_release == spell_plan.NoThresholdTime(spell4_id: 30_646)
     as "a ChargeRelease spell whose only Proxy has caster apply 0 is refused as before: the press skips that row (0x1403d35c3)"
@@ -79,7 +80,7 @@ pub fn proxy_press_whose_proxy_spell_cannot_be_planned_fails_the_load_test() -> 
     id: 96_992,
     with: [#("dataBits00", planted_table.Integer(missing))],
     body: fn(tables) {
-      assert ability_of(tables:, spell4_id: 42_603)
+      assert spell_tables.ability_planned_alone(tables:, spell4_id: 42_603)
         == Error(spell_plan.NoRow(table: "Spell4", id: missing))
         as "FindSpell 0x1403acd90 fails for a Spell4 id with no row, and the client then casts no Proxy; the load refuses the row so that path cannot be reached at run time"
     },
@@ -96,7 +97,7 @@ pub fn proxy_press_gate_holding_a_condition_type_the_server_does_not_read_is_ref
     id: 16_451,
     with: [#("prerequisiteTypeId0", planted_table.Integer(102))],
     body: fn(tables) {
-      assert ability_of(tables:, spell4_id: 42_603)
+      assert spell_tables.ability_planned_alone(tables:, spell4_id: 42_603)
         == Error(spell_plan.ApplyPrerequisiteNotRead(
           spell4_id: 42_603,
           effect_id: 96_992,
@@ -119,7 +120,8 @@ pub fn proxy_press_gate_that_needs_a_roll_or_the_second_unit_is_refused_at_load_
       id: 16_451,
       with: [#("prerequisiteTypeId0", planted_table.Integer(type_id))],
       body: fn(tables) {
-        let result = ability_of(tables:, spell4_id: 42_603)
+        let result =
+          spell_tables.ability_planned_alone(tables:, spell4_id: 42_603)
         assert result
           == Error(spell_plan.ApplyPrerequisiteNotRead(
             spell4_id: 42_603,
@@ -137,6 +139,186 @@ pub fn proxy_press_gate_that_needs_a_roll_or_the_second_unit_is_refused_at_load_
   })
 }
 
+/// The Spell4 id the child of Proxy row 96992 of the press spell 42603 plans as, or the load's
+/// error.
+fn child_named(tables tables: store.Tables) -> Result(Int, PlanError) {
+  use press <- result.try(spell_tables.ability_planned_alone(
+    tables:,
+    spell4_id: 42_603,
+  ))
+  let assert Ok(proxy) =
+    list.find(press.press_proxies, fn(proxy) {
+      proxy.effect_id == Spell4EffectsId(96_992)
+    })
+    as "42603 holds the Proxy row 96992"
+  Ok(proxy.spell.spell4_id.value)
+}
+
+pub fn a_proxy_that_names_a_base_plans_the_spell4_row_of_that_base_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Kept edit: Spell4Effects 96992, the Proxy of 42603 gated by 16451, made to name the
+  // ability of a Spell4Base (dataBits08 1), the rows of the Stalker's and the Warrior's
+  // class attacks.
+  [#(23_500, 39_157), #(39_339, 61_053)]
+  |> list.each(fn(named) {
+    let #(base, tier_1) = named
+    fixture_tables.changed(
+      table: "Spell4Effects",
+      id: 96_992,
+      with: [
+        #("dataBits00", planted_table.Integer(base)),
+        #("dataBits08", planted_table.Integer(1)),
+      ],
+      body: fn(tables) {
+        assert child_named(tables:) == Ok(tier_1)
+          as {
+            "a Proxy with dataBits08 1 and dataBits00 "
+            <> int.to_string(base)
+            <> " plans the tier 1 Spell4 row of base "
+            <> int.to_string(base)
+            <> ", Spell4 "
+            <> int.to_string(tier_1)
+            <> ", not the Spell4 row numbered "
+            <> int.to_string(base)
+          }
+      },
+    )
+  })
+}
+
+pub fn a_proxy_with_no_base_flag_still_names_a_spell4_id_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = fixture_tables.shared()
+  let row = fn(id) {
+    let assert Ok(row) = spell4_effects.get(tables:, id: Spell4EffectsId(id))
+      as "the fixture holds the Stalker's Proxy rows"
+    row
+  }
+  assert spell_plan.proxy_names_a_base(effect: row(131_698))
+    && !spell_plan.proxy_names_a_base(effect: row(131_699))
+    as "Proxy 131698 (dataBits08 1) names the Spell4Base 23500 and Proxy 131699, the default, has dataBits08 0"
+  // Kept edit: Spell4Effects 96992 made to name 39339 in dataBits00 with dataBits08 0.
+  // 39339 is a Spell4 id (a deprecated Spellslinger spell of base 23673) and a Spell4Base id
+  // (whose tier 1 row is Spell4 61053), so only the flag tells the readings apart.
+  fixture_tables.changed(
+    table: "Spell4Effects",
+    id: 96_992,
+    with: [#("dataBits00", planted_table.Integer(39_339))],
+    body: fn(tables) {
+      let assert Ok(row) =
+        spell4_effects.get(tables:, id: Spell4EffectsId(96_992))
+      assert spell_plan.proxy_named(tables:, effect: row) == 39_339
+        as "a Proxy with dataBits08 0 reads dataBits00 39339 as the Spell4 id, not as the base whose tier 1 row is 61053"
+    },
+  )
+  // Kept edit: Spell4Effects 96992 made to name no Spell4 id in dataBits00 and Spell4 1421,
+  // a row of the table, in dataBits01.
+  fixture_tables.changed(
+    table: "Spell4Effects",
+    id: 96_992,
+    with: [
+      #("dataBits00", planted_table.Integer(0)),
+      #("dataBits01", planted_table.Integer(1421)),
+    ],
+    body: fn(tables) {
+      let assert Ok(row) =
+        spell4_effects.get(tables:, id: Spell4EffectsId(96_992))
+      assert spell_plan.proxy_named(tables:, effect: row) == 1421
+        as "a Proxy with dataBits08 0 and no dataBits00 names the Spell4 row dataBits01 holds, as before"
+    },
+  )
+}
+
+pub fn a_base_with_no_tier_1_row_fails_the_load_naming_the_base_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let base = 400_000
+  // Kept edit: Spell4Effects 96992 made to name, as a Spell4Base, a number no Spell4 row
+  // holds as a base.
+  fixture_tables.changed(
+    table: "Spell4Effects",
+    id: 96_992,
+    with: [
+      #("dataBits00", planted_table.Integer(base)),
+      #("dataBits08", planted_table.Integer(1)),
+    ],
+    body: fn(tables) {
+      assert child_named(tables:)
+        == Error(spell_plan.ProxyBaseHasNoTier1(
+          spell4_id: 42_603,
+          effect_id: 96_992,
+          base:,
+        ))
+        as "a Proxy that names a base with no Spell4 row fails the load, naming the Proxy row and the base, and is not skipped"
+    },
+  )
+  // Kept edit: Spell4 61053, the tier 1 row of base 39339, made tier 2, so the base holds
+  // no tier 1 row.
+  fixture_tables.changes(
+    edits: [
+      #("Spell4Effects", 96_992, [
+        #("dataBits00", planted_table.Integer(39_339)),
+        #("dataBits08", planted_table.Integer(1)),
+      ]),
+      #("Spell4", 61_053, [#("tierIndex", planted_table.Integer(2))]),
+    ],
+    body: fn(tables) {
+      let assert Error(error) = child_named(tables:)
+      assert error
+        == spell_plan.ProxyBaseHasNoTier1(
+          spell4_id: 42_603,
+          effect_id: 96_992,
+          base: 39_339,
+        )
+        as "a base whose only rows are above tier 1 fails the same way"
+      let text = spell_plan.describe(error:)
+      assert string.contains(text, "96992") && string.contains(text, "39339")
+        as "the text names the Proxy row and the base"
+    },
+  )
+}
+
+pub fn a_base_with_two_tier_1_rows_fails_the_load_naming_both_rows_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let base = 400_000
+  // Kept edit: Spell4Effects 96992 made to name, as a Spell4Base, a number no Spell4 row
+  // holds as a base (outside the ability book, whose tiers the table load already refuses to
+  // repeat: `spell_tier`), and Spell4 2656 and 1421 made two tier 1 rows of it.
+  fixture_tables.changes(
+    edits: [
+      #("Spell4Effects", 96_992, [
+        #("dataBits00", planted_table.Integer(base)),
+        #("dataBits08", planted_table.Integer(1)),
+      ]),
+      #("Spell4", 2656, [
+        #("spell4BaseIdBaseSpell", planted_table.Integer(base)),
+        #("tierIndex", planted_table.Integer(1)),
+      ]),
+      #("Spell4", 1421, [
+        #("spell4BaseIdBaseSpell", planted_table.Integer(base)),
+        #("tierIndex", planted_table.Integer(1)),
+      ]),
+    ],
+    body: fn(tables) {
+      let assert Error(error) = child_named(tables:)
+        as "a base with two tier 1 rows does not plan: no row is chosen silently"
+      assert error
+        == spell_plan.ProxyBaseHasSeveralTier1(
+          spell4_id: 42_603,
+          effect_id: 96_992,
+          base:,
+          rows: [1421, 2656],
+        )
+        as "the error names the Proxy row, the base and both tier 1 rows, in id order"
+      let text = spell_plan.describe(error:)
+      assert string.contains(text, "96992")
+        && string.contains(text, "400000")
+        && string.contains(text, "1421")
+        && string.contains(text, "2656")
+        as "the text names the Proxy row, the base and both rows"
+    },
+  )
+}
+
 // Reads the client's own tables, so the test runs alone in the client-suite part of
 // `./check` (tag `client_rows`).
 pub fn every_press_spell_of_the_client_plans_but_the_two_the_plan_cannot_read_test() -> Nil {
@@ -148,7 +330,7 @@ pub fn every_press_spell_of_the_client_plans_but_the_two_the_plan_cannot_read_te
   let #(planned, refused) =
     spell_plan.press_spell_ids(tables:, sources:)
     |> list.map(fn(spell4_id) {
-      ability_of(tables:, spell4_id:)
+      spell_tables.ability_planned_alone(tables:, spell4_id:)
       |> result.map_error(fn(error) { #(spell4_id, error) })
     })
     |> result.partition

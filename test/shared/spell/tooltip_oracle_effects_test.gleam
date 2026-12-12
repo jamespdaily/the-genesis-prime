@@ -1563,8 +1563,12 @@ pub fn every_sc_and_cost_token_matches_the_stack_count_after_cap_plus_one_casts_
   // timed periodic Proxy 178429 that casts Spell4.32822 every second; 32822's Proxy 200548
   // names 41869, whose Proxy 210256 names 77116 (stack group 1770, cap 2), so the tree of
   // base 38012 now holds 77116, compared as under base 19102, and 41869, left out as under it.
-  assert oracle.compared_count(outcomes: stacks) == 25
-  // The spells the drive reads nothing for: twelve whose cast leaves no hold of their group on
+  // One fewer: ability 23173 is Targeted, so the oracle presses it at a creature, which is now
+  // the press's primary target (the client stores the picked target at InitCast 0x14053d1f0
+  // +0x158). Its child Spell4.79220 marks the creature it strikes (`cast_proc_test` shows the
+  // node on the creature), so the cast leaves no hold on the caster and the token is left out.
+  assert oracle.compared_count(outcomes: stacks) == 24
+  // The spells the drive reads nothing for: thirteen whose cast leaves no hold of their group on
   // the caster (some hold another spell's, such as 41869's, which holds 77116's casts of group
   // 1770; 41869 is asked under two bases), and Spell Surge 47273, whose press the plain caster
   // is refused 151 for (Prerequisite 29484 wants 25 Spell Power).
@@ -1592,6 +1596,10 @@ pub fn every_sc_and_cost_token_matches_the_stack_count_after_cap_plus_one_casts_
       ),
       #(
         "spell=38791.sc",
+        "the spell's cast leaves no hold of its stack group on the caster",
+      ),
+      #(
+        "spell=79220.sc",
         "the spell's cast leaves no hold of its stack group on the caster",
       ),
       #(

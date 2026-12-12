@@ -88,6 +88,7 @@ import support/character_tables
 import support/facts_support
 import support/game_connection_support
 import support/message_support
+import support/place_support
 import support/quest_support
 import support/vendor_support
 import support/worn_item_support
@@ -99,7 +100,7 @@ fn frame(id: Int) -> Frame {
 }
 
 fn no_bars() -> copy.Bars {
-  copy.Bars(held_tiers: [], held_amps: [])
+  copy.Bars(held_tiers: [], held_amps: [], bar: [])
 }
 
 fn no_quests() -> copy.Quests {
@@ -113,7 +114,8 @@ fn no_quests() -> copy.Quests {
 
 pub fn a_copy_is_applied_only_above_the_held_revision_for_each_copy_kind_test() -> Nil {
   use <- owned_test.run(10_000)
-  let amps = copy.Bars(held_tiers: [], held_amps: [EldanAugmentationId(220)])
+  let amps =
+    copy.Bars(held_tiers: [], held_amps: [EldanAugmentationId(220)], bar: [])
   let level_change =
     LevelChanged(
       level: 4,
@@ -300,7 +302,8 @@ pub fn a_copy_of_any_kind_is_applied_over_unconfirmed_spends_and_keeps_them_test
       )),
       unconfirmed: [spend],
     )
-  let amps = copy.Bars(held_tiers: [], held_amps: [EldanAugmentationId(220)])
+  let amps =
+    copy.Bars(held_tiers: [], held_amps: [EldanAugmentationId(220)], bar: [])
   // A copy of a kind that carries no items leaves the unspent list as it was and writes no
   // true frame: its own frames tell the client (shape review L4).
   let rows = [
@@ -898,6 +901,8 @@ pub fn the_level_message_carries_the_characters_frames_in_the_clients_order_test
       creature_id: Creature2Id(73_464),
       faction_id: Faction2Id(0),
       level: 1,
+      place: place_support.live_character_place(),
+      corpse_for_ms: 60_000,
     )
   let #(_, outs) =
     character_rule.step(
@@ -2061,6 +2066,8 @@ pub fn a_message_from_an_unattached_address_is_dropped_by_the_character_for_each
       creature_id: Creature2Id(73_464),
       faction_id: Faction2Id(0),
       level: 1,
+      place: place_support.live_character_place(),
+      corpse_for_ms: 60_000,
     )
   let report =
     the_unit_reports(revision: 1, at: entered.unit.entered_at, health: 90)
@@ -2234,6 +2241,12 @@ pub fn an_event_or_a_timer_during_a_character_ask_is_taken_after_the_answer_in_i
     ])
   assert driver.written_ids(outs:) == [] && !list.any(outs, is_ask)
     as "no deadline is due"
+  let #(_, outs) =
+    driver.steps(state: after_a_save, rules:, messages: [
+      character_message.Timer(timer: character_message.LootHolderTimer),
+    ])
+  assert outs == []
+    as "the holder timer with nothing held writes, asks and moves nothing"
   // 4. The quest reset timer starts the next reset's timer.
   let #(_, outs) =
     driver.steps(state: after_a_save, rules:, messages: [
@@ -2297,6 +2310,12 @@ pub fn an_event_or_a_timer_during_a_character_ask_is_taken_after_the_answer_in_i
     ])
   assert driver.written_ids(outs:) == [] && !list.any(outs, is_ask)
     as "no deadline is due after a turn-in's answer"
+  let #(_, outs) =
+    driver.steps(state: after_a_turn_in, rules: dorian_rules, messages: [
+      character_message.Timer(timer: character_message.LootHolderTimer),
+    ])
+  assert outs == []
+    as "the holder timer with nothing held does nothing after a turn-in's answer"
   let #(_, outs) =
     driver.steps(state: after_a_turn_in, rules: dorian_rules, messages: [
       character_message.Timer(timer: character_message.QuestResetTimer),
@@ -3506,6 +3525,8 @@ pub fn the_leave_and_join_rows_test() -> Nil {
       creature_id: Creature2Id(73_464),
       faction_id: Faction2Id(0),
       level: 1,
+      place: place_support.live_character_place(),
+      corpse_for_ms: 60_000,
     )
   let kinds = [
     #("Camped", character_message.Camped(from: unit, report:)),

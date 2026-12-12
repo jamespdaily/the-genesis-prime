@@ -3,11 +3,12 @@
 
 import character/quest/quest_turn_in_support
 import character/world_entry_support
-import genesis_prime/character/character.{type State, Rolling, WaitingPurchase}
+import genesis_prime/character/character.{type State}
 import genesis_prime/character/character_ask
 import genesis_prime/character/character_rule.{
   type Out, Ask, Draw, Ends, Log, ToLink, ToUnit,
 }
+import genesis_prime/character/loot_holder.{type Corpse, Corpse}
 import genesis_prime/character/message as character_message
 import genesis_prime/data/message/achievement_update
 import genesis_prime/link/message as link_message
@@ -17,10 +18,13 @@ import genesis_prime/shared/creature/creature_drop.{type DropLists, Row}
 import genesis_prime/unit/message as unit_message
 import gleam/list
 import gleam/option.{None, Some}
+import gleam/result
 import shared/item/item_expiry_support
 import support/character_rule_driver_support as driver
 import support/character_tables
 import support/facts_support
+import support/place_support
+import support/quest_support
 import unit/cast/cast_support
 
 /// The frames the outs write to the link or put before the unit's copy.
@@ -102,18 +106,12 @@ pub fn asked_item(outs outs: List(Out)) -> Result(Int, Nil) {
   }
 }
 
-/// The item a drop's pick chose: the item the store is asked for, or, for an item whose made
-/// stack rolls its random stats first, the purchase that waits for the roll.
-pub fn picked_item(
-  state state: State,
-  outs outs: List(Out),
-) -> Result(Int, Nil) {
-  case asked_item(outs:), state.rolling {
-    Ok(item), _ -> Ok(item)
-    Error(Nil), Some(Rolling(waiting: WaitingPurchase(purchase:, ..), ..)) ->
-      Ok(purchase.item2_id.value)
-    Error(Nil), _ -> Error(Nil)
-  }
+/// The item of the first drop the character's holder holds: what a kill's pick gave, before the
+/// collect item the same kill may owe behind it. A kill never asks the store, so the holder is
+/// where the pick shows.
+pub fn held_item(state state: State) -> Result(Int, Nil) {
+  list.first(state.loot_holder.drops)
+  |> result.map(fn(drop) { drop.item2_id.value })
 }
 
 /// The log lines among the outs, with the connection's end counted as the line it carries.
@@ -196,3 +194,26 @@ pub const xenobreeder_page = [
   #(50_882, 1),
   #(51_172, 1),
 ]
+
+/// The corpse of the creature a kill of these tests (`driver.a_kill_of`) leaves: its unit, the place
+/// its credit names and the end of its corpse's time on the tests' clock.
+pub fn a_corpse() -> Corpse {
+  Corpse(
+    unit_id: driver.killed_unit_id,
+    place: place_support.live_character_place(),
+    deadline_ms: driver.corpse_for_ms,
+  )
+}
+
+/// Quest 5474 accepted with its one objective at 0 of 1: objective 8080 (item 13391) of the
+/// creature 23428's pane.
+pub fn collecting() -> store.QuestRow {
+  quest_support.active(
+    quest_id: 5474,
+    state: 1,
+    placeholder: 0,
+    tracked: False,
+    done_mask: 0,
+    progress: [0],
+  )
+}

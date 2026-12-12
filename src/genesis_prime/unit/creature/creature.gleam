@@ -1611,7 +1611,7 @@ fn struck(
         ]
         Some(..), None | None, _ -> []
       }
-      let credit = credit_for(state:, tell:, reaction:)
+      let credit = credit_for(state:, tell:, reaction:, now_ms:)
       let state =
         State(
           ..state,
@@ -1687,15 +1687,17 @@ fn struck(
 }
 
 /// The kill credit for the blow that killed the creature: a player's strike that left
-/// a corpse sends its connection the creature's row and level, once. A creature
+/// a corpse sends its connection the creature's row and level, the place the corpse lies at and
+/// how long the corpse lasts, once. A creature
 /// dies once per stay, so no other strike reaches a corpse.
 fn credit_for(
   state state: State,
   tell tell: StrikeTell,
   reaction reaction: creature_life.Reaction,
+  now_ms now_ms: Int,
 ) -> List(Effect(ServiceEffect(Outgoing))) {
   case reaction.corpse_for_ms, strike_tell.player_sender(tell:) {
-    Some(..), Ok(address) -> [
+    Some(corpse_for_ms), Ok(address) -> [
       relayed(
         state:,
         to: address,
@@ -1704,6 +1706,8 @@ fn credit_for(
           creature_id: state.settings.spawn.creature_id,
           faction_id: Faction2Id(state.settings.spawn.faction_id),
           level: state.settings.spawn.level,
+          place: creature_fight.place_at(state: state.fight, now_ms:),
+          corpse_for_ms:,
         )),
       ),
     ]

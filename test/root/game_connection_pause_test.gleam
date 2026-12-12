@@ -1,9 +1,9 @@
 //// The rest's side of the claim made again with the player in the world: the link tells
 //// the character `Pause` when Sessions ends and `Resume` when the claim is answered
 //// (`genesis_prime/connection/world`, `genesis_prime/connection/state`). A table
-//// of `Session -> Handled` rows. Expected values come from these places: the four timers
+//// of `Session -> Handled` rows. Expected values come from these places: the five timers
 //// of the stay are the ones the guard test `the_save_timer_is_cancelled_while_the_connection_
-//// claims_again_and_started_on_the_claim_test` sees cancelled (2, 10, 11 and 13) and
+//// claims_again_and_started_on_the_claim_test` sees cancelled (2, 10, 11, 13 and 17) and
 //// started again (the save timer's period is `place_save.save_period_ms`); with the claim's ask out
 //// the shell takes no send or timer, so they wait in the mailbox for its answer (`ask_test`).
 
@@ -86,8 +86,8 @@ fn not_playing() -> Session {
   game_connection_support.session_in(status: NotPlaying)
 }
 
-/// The four timers of the stay, the save timer first.
-const stay_timers = [2, 10, 11, 13]
+/// The five timers of the stay, the save timer first.
+const stay_timers = [2, 10, 11, 13, 17]
 
 /// A timer of the connection that is no timer of the stay: a cast's, a strike's.
 const another_timer = 1000
@@ -95,7 +95,7 @@ const another_timer = 1000
 pub fn pause_and_resume_change_the_rests_timers_and_holds_test() -> Nil {
   use <- owned_test.run(10_000)
   let now = world_entry_support.now()
-  // Pause: the stay's four timers are cancelled and the character is paused.
+  // Pause: the stay's five timers are cancelled and the character is paused.
   let assert Continue(paused, cancelled) =
     connection_world.paused(session: playing(paused: False), now:)
     as "pausing a player in the world goes on"
@@ -104,7 +104,7 @@ pub fn pause_and_resume_change_the_rests_timers_and_holds_test() -> Nil {
     == list.map(stay_timers, fn(timer) {
       OwnEffect(CancelTimer(TimerId(timer)))
     })
-    as "the save, quest reset, quest deadline and item expiry timers are cancelled"
+    as "the save, quest reset, quest deadline, item expiry and loot holder timers are cancelled"
   // A pause where no player is held has nothing to pause.
   let assert Continue(unchanged, []) =
     connection_world.paused(session: not_playing(), now:)

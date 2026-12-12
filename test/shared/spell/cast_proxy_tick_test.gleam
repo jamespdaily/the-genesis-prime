@@ -109,6 +109,7 @@ fn once(named named: Spell) -> Proxy {
     tag: spend.always,
     target: spell_plan.OnCaster,
     spell: named,
+    ability: None,
     gains: [],
     period: None,
   )

@@ -13,6 +13,7 @@
 ////   check wherever the player stands (`objective_visit_tables_test`); objective 6389
 ////   is type 17 with data 967, a zone the table lacks, and is in no quest.
 
+import genesis_prime/character/loot_holder
 import genesis_prime/character/quest/collect_source
 import genesis_prime/character/quest/quest_log
 import genesis_prime/data/gap
@@ -315,6 +316,7 @@ pub fn a_type_4_objective_with_no_item_row_gives_nothing_and_is_listed_test() ->
           view:,
           tables:,
           items: [],
+          holding: loot_holder.empty(),
           event: objective_event.Used(
             target: quest_support.unit_of(creature: creature.value),
             checklist_index: 0,

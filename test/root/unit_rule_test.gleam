@@ -530,6 +530,8 @@ pub fn the_unit_forwards_each_event_as_a_character_message_test() -> Nil {
       creature_id: Creature2Id(52_900),
       faction_id: Faction2Id(171),
       level: 3,
+      place: place_support.live_character_place(),
+      corpse_for_ms: 60_000,
     )
   let target =
     target_group.Unit(
@@ -989,6 +991,8 @@ pub fn a_send_to_an_earlier_units_address_is_dropped_and_one_to_its_own_is_taken
       creature_id: Creature2Id(52_900),
       faction_id: Faction2Id(171),
       level: 3,
+      place: place_support.live_character_place(),
+      corpse_for_ms: 60_000,
     )
   let sends = [
     // #(send, taken for its own: is anything changed or done, reason)

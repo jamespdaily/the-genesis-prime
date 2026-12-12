@@ -143,7 +143,11 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Default attack",
-      missing: "the Warrior's and the Stalker's armed attacks: the Warrior's spell tree holds a vital modifier of a vital the server does not read, and the Stalker's holds a Proxy effect that names a spell the client's table has no row for, so the server does not plan either and refuses their armed press",
+      missing: "a class attack strikes no creature the player holds: the Areas table has a row only for a spell of a level-1 ability tree, a class attack such as Spell4 26434 is in none, so the strike of its cast at a creature finds no area and hits no one",
+    ),
+    gap.Entry(
+      area: "Default attack",
+      missing: "the child of an ability branch is a guess: the client never resolves a Proxy that names an ability (Spell4Effects dataBits08 1), so the server casts the child at the tier the player holds (`GetSpellIdForTier`, 0x1407a1440) and starts none, with one debug line, for an ability the plans do not hold",
     ),
   ]
 }

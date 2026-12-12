@@ -822,10 +822,11 @@ pub fn a_go_to_another_world_leaves_the_map_then_joins_the_new_one_at_the_place_
           OwnEffect(CancelTimer(TimerId(10))),
           OwnEffect(CancelTimer(TimerId(11))),
           OwnEffect(CancelTimer(TimerId(13))),
+          OwnEffect(CancelTimer(TimerId(17))),
         ],
         fn(left_behind) {
           assert list.contains(effects, left_behind)
-            as "the chat groups are left (WorldZone 1189 is in top zone 483 by parentZoneId: 1530, 495, 1215) and the stay's regeneration, save, quest reset, quest deadline and item expiry timers cancelled"
+            as "the chat groups are left (WorldZone 1189 is in top zone 483 by parentZoneId: 1530, 495, 1215) and the stay's regeneration, save, quest reset, quest deadline, item expiry and loot holder timers cancelled"
         },
       )
       let #(state, joining) = dev_support.left_the_map(state:, leaving:)

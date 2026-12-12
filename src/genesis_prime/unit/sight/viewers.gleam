@@ -1669,7 +1669,7 @@ pub fn unit_removed(
       written: list.append(
         finishes_of_forgotten_casts(entered:, unit_id:, keeping:),
         [
-          out.Write(connection_frames.unit_removed_frame(unit_id:)),
+          out.Write(unit_frame.unit_removed_frame(unit_id:)),
         ],
       ),
       ended:,

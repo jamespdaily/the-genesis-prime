@@ -28,6 +28,8 @@
 ////   current faction (`Prerequisite.prerequisiteTypeId.44`, `0x14049ee40`, `0x1403b4a20`).
 //// - Types 243 and 47 never pass (`Prerequisite.prerequisiteTypeId.243`, `.47`, `0x140001ba0`).
 //// - Type 214: the ability book holds the Spell4Base (`Prerequisite.prerequisiteTypeId.214`).
+//// - Type 221: the player's active action set holds the Spell4Base in slots 0 to 11
+////   (`Prerequisite.prerequisiteTypeId.221`).
 //// - Types 13, 14 and 246: the checker holds the Item2 (`Prerequisite.prerequisiteTypeId.13`).
 //// - Type 143: the checker's world difficulty (`Prerequisite.prerequisiteTypeId.143`).
 //// - Type 118: an event objective's status, always 0 (`Prerequisite.prerequisiteTypeId.118`).
@@ -281,6 +283,10 @@ type Condition {
   /// Type 214: whether the checker's ability book holds the Spell4Base
   /// (`Prerequisite.prerequisiteTypeId.214`, `0x14049d680`).
   SpellKnown(comparison: Comparison, spell4_base_id: Int)
+  /// Type 221: whether the twelve slots of the player's active action set hold the
+  /// Spell4Base (`Prerequisite.prerequisiteTypeId.221`, `0x1404a2100` case 0xdd). The
+  /// class attacks' Proxy rows are gated by it.
+  BarHolds(comparison: Comparison, spell4_base_id: Int)
   /// Types 13, 14 and 246: whether the checker holds the Item2 in the inventory locations
   /// of the mask, bit n for the client's location n (`Prerequisite.prerequisiteTypeId.13`,
   /// `.14`, `.246`, `0x1403ac590`, `0x1403faa60`). The store saves items only in
@@ -465,6 +471,10 @@ pub type Checker {
     /// (`TradeskillTier.tradeSkillId`); a tradeskill with no entry measures 0
     /// (`0x14049f0f0`).
     tradeskill_tiers: Dict(Int, Int),
+    /// The abilities in the twelve slots of the player's active action set, slot 0 first, an
+    /// empty slot `None`: what type 221 reads (`0x1404a2100` case 0xdd). `None` is a check with no copy
+    /// of the bar, whose conditions of type 221 are not read.
+    bar: Option(List(Option(Spell4BaseId))),
     /// The achievement entries the client holds, by Achievement id: what the server sent in
     /// 0x00AE and 0x00AF and nothing else (`achievement_book.view`). `None` is a check with no
     /// copy of them, whose conditions on an achievement are not read.
@@ -824,6 +834,20 @@ const types_without_a_case = [
 /// The highest type the client's condition check has a case for (`0x1404a2100`).
 const highest_type = 295
 
+/// How many slots a bar holds: the client's list of ids is exactly this long (`0x1407580e0`),
+/// and its check of type 221 scans slots 0 to 11 of it (`0x1404a2100` case 0xdd).
+pub const slots_in_a_bar = 12
+
+/// Whether a Spell4Base is in one of the slots of the bar, the scan the client's check of type
+/// 221 makes (`0x1404a2100` case 0xdd): the cast's choice of a class attack's branch
+/// (`unit/cast/press`) reads the bar by it too.
+pub fn bar_holds(
+  bar bar: List(Option(Spell4BaseId)),
+  base base: Spell4BaseId,
+) -> Bool {
+  list.contains(list.take(bar, slots_in_a_bar), Some(base))
+}
+
 /// Whether the client's condition check has no case for a number (`0x1404a2100`): the types it
 /// skips, and every number below 1 or above the highest.
 fn has_no_case(type_id type_id: Int) -> Bool {
@@ -1064,6 +1088,7 @@ pub fn live_cast_of(
     | IsCreature(..)
     | InTargetGroup(..)
     | SpellKnown(..)
+    | BarHolds(..)
     | ItemHeld(..)
     | WorldDifficulty(..)
     | InDuel(..)
@@ -1387,6 +1412,8 @@ fn condition_of(
         comparison: comparison_of(comparison),
         spell4_base_id: object_id,
       )
+    221 ->
+      BarHolds(comparison: comparison_of(comparison), spell4_base_id: object_id)
     13 -> item_held(type_id:, comparison:, value:, locations: 0x1)
     14 -> item_held(type_id:, comparison:, value:, locations: 0x303)
     246 -> item_held(type_id:, comparison:, value:, locations: 0x707)
@@ -1487,6 +1514,7 @@ pub fn is_read(type_id type_id: Int) -> Bool {
     | IsCreature(..)
     | InTargetGroup(..)
     | SpellKnown(..)
+    | BarHolds(..)
     | ItemHeld(..)
     | WorldDifficulty(..)
     | InDuel(..)
@@ -1554,6 +1582,7 @@ pub fn rolls_needed(prerequisite prerequisite: Prerequisite) -> Int {
       | IsCreature(..)
       | InTargetGroup(..)
       | SpellKnown(..)
+      | BarHolds(..)
       | ItemHeld(..)
       | WorldDifficulty(..)
       | InDuel(..)
@@ -1619,6 +1648,7 @@ pub fn objective_links(
       | IsCreature(..)
       | InTargetGroup(..)
       | SpellKnown(..)
+      | BarHolds(..)
       | ItemHeld(..)
       | WorldDifficulty(..)
       | InDuel(..)
@@ -1691,6 +1721,7 @@ pub fn press_unread_types(
       | IsCreature(..)
       | InTargetGroup(..)
       | SpellKnown(..)
+      | BarHolds(..)
       | ItemHeld(..)
       | WorldDifficulty(..)
       | InDuel(..)
@@ -1780,6 +1811,7 @@ fn unread_by(
       | IsCreature(..)
       | InTargetGroup(..)
       | SpellKnown(..)
+      | BarHolds(..)
       | ItemHeld(..)
       | WorldDifficulty(..)
       | InDuel(..)
@@ -1977,6 +2009,7 @@ fn reading_of(condition condition: Condition) -> Reading {
     | NeverMet
     | ServerGated(..)
     | SpellKnown(..)
+    | BarHolds(..)
     | ItemHeld(..)
     | WorldDifficulty(..)
     | InDuel(..)
@@ -2155,6 +2188,7 @@ fn reads_held_state(condition condition: Condition) -> Option(Int) {
     | IsCreature(..)
     | InTargetGroup(..)
     | SpellKnown(..)
+    | BarHolds(..)
     | ItemHeld(..)
     | WorldDifficulty(..)
     | InDuel(..)
@@ -2486,6 +2520,22 @@ fn condition_decided(
             comparison:,
             equal: list.contains(checker.book, Spell4BaseId(spell4_base_id)),
           )
+      },
+    )
+    BarHolds(comparison:, spell4_base_id:) -> #(
+      rolls,
+      case subject.first_unit, subject.checker {
+        // The client returns 0 (the condition fails) for a missing first unit
+        // (`0x1404a2100` case 0xdd); the server reads it as not read, as it does for the other
+        // conditions of a unit (214, 204, 269), which is its own choice.
+        UnknownUnit, _ -> NotRead(prerequisite_type: 221)
+        OtherPlayer, _ | NonPlayer(..), _ -> Fails
+        TheChecker, Some(Checker(bar: Some(bar), ..)) ->
+          equality_verdict(
+            comparison:,
+            equal: bar_holds(bar:, base: Spell4BaseId(spell4_base_id)),
+          )
+        TheChecker, _ -> NotRead(prerequisite_type: 221)
       },
     )
     ItemHeld(prerequisite_type:, comparison:, item2_id:, locations:) -> #(

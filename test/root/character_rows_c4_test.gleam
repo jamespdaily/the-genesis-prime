@@ -445,6 +445,8 @@ fn killed_by(from from: unit_address.UnitAddress) -> character_message.Message {
       creature_id: Creature2Id(73_464),
       faction_id: Faction2Id(0),
       level: 1,
+      place: place_support.live_character_place(),
+      corpse_for_ms: 60_000,
     )),
   )
 }

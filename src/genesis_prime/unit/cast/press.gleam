@@ -80,7 +80,9 @@
 import genesis_prime/data/gap
 import genesis_prime/data/message/cast_result
 import genesis_prime/data/message/crowd_control_state.{type CrowdControlState}
-import genesis_prime/data/table/id.{type Spell4EffectsId, type Spell4Id}
+import genesis_prime/data/table/id.{
+  type Spell4BaseId, type Spell4EffectsId, type Spell4Id,
+}
 import genesis_prime/platform/step/step.{type TimerId, LogDebug, LogWarning}
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/spell/activate
@@ -95,15 +97,16 @@ import genesis_prime/unit/cast/frame as cast_frame
 import genesis_prime/unit/cast/gate as cast_gate
 import genesis_prime/unit/cast/press_target
 import genesis_prime/unit/cast/state.{
-  type AimedPress, type Caster, type Effect, type Interaction, type PressOrigin,
-  type PressRefusal, type PressTarget, type Refusal, type Resolution, type Role,
-  type State, type Threshold, type Unbuilt, type Verdict, Accept, Activation,
-  AnswerSucceeded, AutoAttack, AwaitingAnswer, Base, CancelTimer, CannotTell,
-  ChargeLevel, Child, ClientCast, CooldownModifierEnds, CooldownModifierStarts,
-  DroppedControls, DroppedDespawns, DroppedLeftOut, DroppedSignals,
-  DroppedUnitStates, Finish, ForcedMoveStart, GateFails, Go, HeldKey, Hold,
-  HoldForCast, Holding, Log, ModifierEnd, ModifierStart, NoInteraction, NodesEnd,
-  NotBuilt, OnCaster, OnPlayer, Passive, PlayerChangeEnd, PressRefused, ProcDue,
+  type AimedPress, type Caster, type CreatureSeen, type Effect, type Interaction,
+  type PressOrigin, type PressRefusal, type PressTarget, type Refusal,
+  type Resolution, type Role, type State, type Threshold, type Unbuilt,
+  type Verdict, Accept, Activation, AnswerSucceeded, AutoAttack, AwaitingAnswer,
+  Base, CancelTimer, CannotTell, ChargeLevel, Child, ClientCast,
+  CooldownModifierEnds, CooldownModifierStarts, CreatureSeen, DroppedControls,
+  DroppedDespawns, DroppedLeftOut, DroppedSignals, DroppedUnitStates, Finish,
+  ForcedMoveStart, GateFails, Go, HeldKey, Hold, HoldForCast, Holding, Log,
+  ModifierEnd, ModifierStart, NoInteraction, NodesEnd, NotBuilt, OnCaster,
+  OnNamedCreature, OnPlayer, Passive, PlayerChangeEnd, PressRefused, ProcDue,
   QuestAdvanceDue, Refuse, RepeatHeld, Resolution, RestrictionEnd, Shortcut,
   Stage, StartChild, StartHeld, Starts, State, StateEnd, TargetModifierStart,
   Tick, UnbuiltItemSpell, UnbuiltPlayerTarget, UnbuiltShortcut, UnbuiltSpell,
@@ -136,7 +139,15 @@ pub fn gaps() -> List(gap.Entry) {
     "A spell whose cast condition, caster requirement's waiver or creature pick is of a prerequisite type the server does not read is refused.",
     "A spell the server cannot plan, whose cast method is not built, or whose innate cost is in a vital the server does not hold or is spent by an EMM id it does not read, is refused.",
     "A crowd-control state on another unit that lasts until removed is dropped from a cast, because no rule of the server ends it when its spell ends.",
-    "A press at a creature is not judged for a spell whose valid targets name only players (103), only the caster's party members (286) or not a pet (305), because every ability holding one is cast at the caster and no other press reaches the check.",
+    "A press at a creature is not refused for a spell whose valid targets name only players (103), only the caster's party members (286) or not a pet (305), because the server reads no valid-target bit of a creature.",
+    "A press at a creature is not refused for the spell's target angle (101), because the server does not test the creature's facing against the arc; it tests the creature's life, crowd-control states and range only.",
+    "A press at a creature is not refused for an invulnerable or immune state it holds (96, 92), because only a quest button's press at a creature tests the unit states, and it does so with results the server picked.",
+    "A press at a creature is not refused for the spell's combat condition on the creature (108, 109), because only a quest button's press at a creature tests it.",
+    "A press at a creature is not refused for a cast group or a Creature2 flag that refuses it (89), because a press of an ability does not read the creature's row.",
+    "A press at a creature that is held, queued or released later is judged by the creature's life, states and place as the press that named it saw them, and is not refused 91 once the creature has left sight, because a held press keeps no new picture of the creature.",
+    "A question: a press at a friendly creature, such as a vendor or a quest giver, strikes it. The client tests no creature's disposition, so it lets the press go, and no record says what the server's strike does to it, so the primary target is struck whatever its faction.",
+    "A press at a static object the picture shows as a usable unit names it as a creature, so a Proxy of the press aimed at the primary target starts its child on the object, though the strike drops the object.",
+    "A child a Proxy starts on a creature the cast struck names no creature, so its own Proxy aimed at the primary target starts on the caster.",
     "A press at a creature is not refused for a zone or vital state of its target that the server does not hold.",
     "An activate cast of a Channeled spell whose activate time is not the channel's maximum time is cast as a Normal spell, with one go after the cast time, because the times the client picks for the channel's gos are not settled.",
   ]
@@ -651,6 +662,90 @@ pub fn ability_at(
   })
 }
 
+/// The spell with the child of each of its Proxies that names an ability (`Proxy.ability`) cast
+/// at the tier the player holds: the plan of that ability in `plans` where its Spell4 is not the
+/// one the Proxy planned (tier 1), else the Proxy as planned. A Proxy whose ability the plans
+/// do not hold is left out, and a debug line names it when the caster's bar holds it, since
+/// its gate then passes and the child is not started. The client never resolves these Proxies
+/// (`spell_plan.proxy_named`), so the tier the player holds is the server's choice, a guess.
+/// It serves only the class attacks' branch Proxies, which all target the caster (targetFlags
+/// 1): the swap replaces the Proxy's spell with the ability's plan and does not redo what
+/// `spell_plan.proxy_of` makes of a child it plans (its `struck_by` and the gains lifted onto
+/// the Proxy), which a Proxy on struck units would need.
+pub fn with_held_children(
+  spell spell: Spell,
+  caster caster: Caster,
+  plans plans: Plans,
+) -> #(Spell, List(Effect)) {
+  let proxies = spell_plan.payloads(spell:, as_kind: spell_plan.as_proxy)
+  case list.any(proxies, fn(proxy) { option.is_some(proxy.ability) }) {
+    False -> #(spell, [])
+    True -> {
+      let #(kept, logs) =
+        list.fold(proxies, #([], []), fn(so_far, proxy) {
+          let #(kept, logs) = so_far
+          case proxy.ability {
+            None -> #([proxy, ..kept], logs)
+            Some(base) ->
+              case planned_or_alternate(plans:, base:) {
+                Ok(held) if held.spell4_id == proxy.spell.spell4_id -> #(
+                  [proxy, ..kept],
+                  logs,
+                )
+                Ok(held) -> #(
+                  [spell_plan.Proxy(..proxy, spell: held), ..kept],
+                  logs,
+                )
+                Error(Nil) -> #(kept, case bar_holds(caster:, base:) {
+                  True -> [
+                    Log(
+                      level: LogDebug,
+                      text: "the Proxy effect "
+                        <> int.to_string(proxy.effect_id.value)
+                        <> " names the ability Spell4Base "
+                        <> int.to_string(base.value)
+                        <> ", which the plans do not hold, so it is not started",
+                    ),
+                    ..logs
+                  ]
+                  False -> logs
+                })
+              }
+          }
+        })
+      #(
+        spell_plan.with_proxies(spell:, proxies: list.reverse(kept)),
+        list.reverse(logs),
+      )
+    }
+  }
+}
+
+/// The plan of the ability the Spell4Base names: its own, or the alternate another ability
+/// holds when the plans hold the base only inside that ability (`Spell.alternate`).
+fn planned_or_alternate(
+  plans plans: Plans,
+  base base: Spell4BaseId,
+) -> Result(Spell, Nil) {
+  use _ <- result.try_recover(spell_plan.in_plans(plans:, base:))
+  dict.values(plans)
+  |> list.find_map(fn(spell) {
+    case spell.alternate {
+      Some(alternate) if alternate.spell4_base_id == base -> Ok(alternate)
+      _ -> Error(Nil)
+    }
+  })
+}
+
+/// Whether the caster's bar holds the ability, as the client's check of type 221 reads it
+/// (`prerequisite.bar_holds`); a caster whose bar is not read holds none.
+fn bar_holds(caster caster: Caster, base base: Spell4BaseId) -> Bool {
+  case caster.checker.bar {
+    Some(bar) -> prerequisite.bar_holds(bar:, base:)
+    None -> False
+  }
+}
+
 /// The primary target of a press of `spell` at the unit its message names, judged by the
 /// spell's targeting kind as the client judges it before it sends the press
 /// (`opcode.0x9a`, picker `0x14055bdc0`, `opcode.0x9d.target_checks`), or why the press is
@@ -659,9 +754,12 @@ pub fn ability_at(
 /// show, and refused 32 when it names the caster unless the spell's mechanics flags let the
 /// caster be its own target. At another player the cast is on that player, and the checks of
 /// the player's state, faction and range are the funnel's (`cast.press_resolved`), since the
-/// client makes them after the caster's own checks. A creature, a spell cast on the ground
-/// and a kind the server does not read keep the caster as the primary target. `target_of`
-/// says what a unit is to the caster's picture.
+/// client makes them after the caster's own checks. At a creature the picture shows the cast is
+/// on that creature, which the client stores as the cast's primary target (`InitCast`
+/// 0x14053d1f0 copies the record's target into `cast+0x158`, `StartLocalCast` 0x1403988d0 puts
+/// the picked target in `param_2[9]`). A spell cast on the ground and a kind the server does
+/// not read keep the caster as the primary target. `target_of` says what a unit is to the
+/// caster's picture.
 pub fn at_a_unit(
   spell spell: Spell,
   named named: Int,
@@ -687,7 +785,11 @@ pub fn at_a_unit(
         False, False ->
           case target_of(named) {
             activate.Unseen -> Error(PressRefused(result: cast_result.NoTarget))
-            activate.Usable(..) -> Ok(OnCaster)
+            activate.Usable(alive:, held:, body:, ..) ->
+              Ok(OnNamedCreature(
+                unit_id: named,
+                seen: CreatureSeen(alive:, held:, body:),
+              ))
             activate.AnotherPlayer -> at_another_player(named:)
           }
       }
@@ -1075,9 +1177,10 @@ pub fn verdict(
 }
 
 /// The verdict on a press whose primary target is another player in the caster's picture
-/// (`target`), or the caster itself (none), in the client's order: the faction test of a
-/// press at a player, the caster's own checks, and, when those accept or queue the press, the
-/// target's checks (`press_target.faction_precheck`, `verdict`, `press_target.judge`).
+/// (`target`), a creature the press saw (`creature`), or the caster itself (neither), in the
+/// client's order: the faction test of a press at a player, the caster's own checks, and, when
+/// those accept or queue the press, the target's checks (`press_target.faction_precheck`,
+/// `verdict`, `press_target.judge`, `creature_refusal`).
 pub fn verdict_at(
   cast cast: State,
   caster caster: Caster,
@@ -1085,26 +1188,59 @@ pub fn verdict_at(
   now_ms now_ms: Int,
   is_release is_release: Bool,
   target target: Option(PlayerState),
+  creature creature: Option(CreatureSeen),
 ) -> Verdict {
   let caster_verdict = fn() {
     verdict(cast:, caster:, spell:, now_ms:, is_release:, target_subject: None)
   }
-  case target {
-    None -> caster_verdict()
-    Some(target) ->
+  let then_judged = fn(judge) {
+    let found = caster_verdict()
+    case found {
+      Accept(..) | Hold(..) | HoldForCast -> judge() |> option.unwrap(found)
+      Refuse(..) | NotBuilt(..) -> found
+    }
+  }
+  case target, creature {
+    Some(target), _ ->
       case press_target.faction_precheck(spell:, caster:, target:) {
         Some(refused) -> refused
-        None -> {
-          let found = caster_verdict()
-          case found {
-            Accept(..) | Hold(..) | HoldForCast ->
-              press_target.judge(spell:, caster:, target:)
-              |> option.unwrap(found)
-            Refuse(..) | NotBuilt(..) -> found
-          }
-        }
+        None ->
+          then_judged(fn() { press_target.judge(spell:, caster:, target:) })
       }
+    None, Some(seen) ->
+      then_judged(fn() {
+        creature_refusal(spell:, caster:, seen:)
+        |> option.map(fn(result) { Refuse(result:) })
+      })
+    None, None -> caster_verdict()
   }
+}
+
+/// What the client refuses of a press at a creature it has in sight, in the order of
+/// `0x1403b2240` for the checks the server reads: the target's life and crowd-control states
+/// (`target_state_refusal`), then the range, edge to edge, from the spell's own limits
+/// (`activate.range_of`, as an activate cast tests it). The rest of that function's refusals
+/// are listed in `gaps`.
+pub fn creature_refusal(
+  spell spell: Spell,
+  caster caster: Caster,
+  seen seen: CreatureSeen,
+) -> Option(cast_result.CastResult) {
+  target_state_refusal(spell:, alive: seen.alive, held: seen.held)
+  |> option.lazy_or(fn() {
+    case
+      activate.range_of(
+        limits: spell.target_aim.limits,
+        caster: activate.Body(place: caster.place, radius: caster.hit_radius),
+        target: seen.body,
+      )
+    {
+      activate.Within -> None
+      activate.TooClose -> Some(cast_result.TargetRangeMin)
+      activate.TooFar -> Some(cast_result.TargetRangeMax)
+      activate.TooHigh -> Some(cast_result.TargetRangeVertical)
+    }
+  })
 }
 
 /// The time the caster's current cast has left, in milliseconds, from its start

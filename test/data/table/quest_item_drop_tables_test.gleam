@@ -11,6 +11,7 @@
 //// - A load without Item2Family 24 fails with the derivation's name and the reason.
 //// The real-table check skips where `GENESIS_NO_CLIENT=1`.
 
+import genesis_prime/character/loot_holder
 import genesis_prime/character/quest/collect_source
 import genesis_prime/data/kind/objective_kind
 import genesis_prime/data/table/id.{Item2Id}
@@ -73,6 +74,7 @@ pub fn every_family_24_item_with_a_type_4_link_is_refused_to_a_player_who_does_n
       view: nobody,
       tables:,
       items: none,
+      holding: loot_holder.empty(),
       item: Item2Id(item),
     )
       as {
@@ -94,6 +96,7 @@ pub fn every_family_24_item_with_a_type_4_link_is_refused_to_a_player_who_does_n
       view: nobody,
       tables:,
       items: none,
+      holding: loot_holder.empty(),
       item: Item2Id(item),
     )
   })

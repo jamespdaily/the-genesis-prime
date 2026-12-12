@@ -361,6 +361,7 @@ fn gated_proxy(
     tag: spend.always,
     target: spell_plan.OnCaster,
     spell: support.child(spell4_id: child, base: child),
+    ability: option.None,
     gains: [],
   )
 }

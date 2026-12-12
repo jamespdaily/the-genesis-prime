@@ -1261,8 +1261,8 @@ pub fn a_pressed_spell_whose_hit_row_needs_a_target_or_a_spot_the_press_does_not
       kind: target_mechanic.Targeted,
     ))
   assert string.contains(sentence, "a unit the cast names")
-    && string.contains(sentence, "press does not read its target")
-    as "the sentence names the kind and says the press does not read the target"
+    && string.contains(sentence, "does not know whom the press names")
+    as "the sentence names the kind and says the build does not know whom the press names"
 }
 
 pub fn a_player_hit_row_placed_by_flag_8_is_anchored_at_the_cast_start_and_a_flag_1_row_follows_the_caster_test() -> Nil {

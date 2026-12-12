@@ -631,6 +631,8 @@ pub fn a_killing_strike_sends_the_killer_one_credit_test() -> Nil {
             creature_id: Creature2Id(73_464),
             faction_id: Faction2Id(1441),
             level: 1,
+            place: spawn_support.battle_beast(number: 1, x: 0.0).place,
+            corpse_for_ms: 60_000,
           )),
         ),
       ),
@@ -644,6 +646,35 @@ pub fn a_killing_strike_sends_the_killer_one_credit_test() -> Nil {
     )
   assert credits(taken) == []
     as "a strike on the corpse is refused as dead (Refused(Dead)) and credits nothing"
+}
+
+pub fn a_killing_blow_credits_the_killer_with_the_corpse_place_and_time_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The Beast stands at its spawn, which is where its corpse lies: the credit names the place
+  // the creature stood at the blow (`creature_fight.place_at`), and the time its corpse's
+  // timer starts for, the kind's respawn time (`creature_life` `corpse_for_ms`, the kind's 60000).
+  let spawn = spawn_support.battle_beast(number: 1, x: 0.0)
+  let #(_, taken) =
+    feed(
+      state: watched_by_two(),
+      at_ms: 6100,
+      event: OwnEvent(Told(strike_of(damage: 60, cast_id: 2))),
+    )
+  let assert [
+    #(_, creature.Relay(payload: map_message.KillCredit(credit:), ..)),
+  ] = credits(taken)
+    as "one credit"
+  place_support.assert_place(
+    place: credit.place,
+    world: start_place.world_id(spawn.place),
+    zone: start_place.world_zone_id(spawn.place),
+    x: start_place.x(spawn.place),
+    y: start_place.y(spawn.place),
+    z: start_place.z(spawn.place),
+    reason: "the credit's place is where the creature stood at the blow: its spawn",
+  )
+  assert credit.corpse_for_ms == 60_000
+    as "the credit's corpse time is the kind's respawn time"
 }
 
 pub fn a_creature_that_never_fights_still_dies_of_a_killing_strike_and_sends_the_killer_one_credit_test() -> Nil {

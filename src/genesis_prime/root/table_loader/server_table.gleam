@@ -61,6 +61,7 @@ import genesis_prime/data/table/item_special
 import genesis_prime/data/table/item_stat
 import genesis_prime/data/table/level_differential_attribute
 import genesis_prime/data/table/loader/store
+import genesis_prime/data/table/loot_pinata_info
 import genesis_prime/data/table/path_episode
 import genesis_prime/data/table/path_level
 import genesis_prime/data/table/path_mission
@@ -161,6 +162,8 @@ import genesis_prime/root/table_loader/requirement
 ///   genesis_prime/character/item/equip_requirement).
 /// - ItemDisplay and ItemDisplaySourceEntry: what a worn item is drawn with
 ///   (genesis_prime/shared/item/worn_visual).
+/// - LootPinataInfo, with Creature2: the creature each loot chooses for its pickup unit
+///   (genesis_prime/shared/unit/pinata_look).
 /// - Spell4 and SpellLevel: a class's level-1 abilities (genesis_prime/shared/item/loadout).
 /// - Spline2 and Spline2Node: the routes creatures walk, with each spawn's route
 ///   (genesis_prime/shared/creature/creature_route_book).
@@ -283,6 +286,7 @@ pub fn entries() -> List(store.Entry) {
     item_special.entry(),
     item_stat.entry(),
     level_differential_attribute.entry(),
+    loot_pinata_info.entry(),
     path_episode.entry(),
     path_level.entry(),
     path_mission.entry(),

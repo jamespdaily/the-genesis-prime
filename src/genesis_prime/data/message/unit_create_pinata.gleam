@@ -2,14 +2,14 @@
 //// never edited by hand.
 ////
 //// Message 0x0262 (unit_create_pinata), server to client: creates a unit of
-//// type 18, a loot pinata: the Creature2 id, which is 0 or a row the client
-//// has (else the client refuses the create), the item id and count of the loot
-//// it stands for and the loot type, whose table row names the unit (the
-//// creature's own name only when that row is missing), then the values of a
-//// player's create as a static object's (the stats; the movement commands;
-//// both factions; the world object the unit claims; the display info). Its
-//// fields are listed in `schema.toml` with the client's evidence, and the fact
-//// file's `0x140096540` names the message.
+//// type 18, a loot pinata: the Creature2 id of the chest the client's chooser
+//// gives the loot (0x1403da850), the item id and count of the loot it stands
+//// for and the loot type, whose table row names the unit (the creature's own
+//// name only when that row is missing), then the values of a player's create
+//// as a static object's (the stats; the movement commands; both factions; the
+//// world object the unit claims; the display info). Its fields are listed in
+//// `schema.toml` with the client's evidence, and the fact file's `0x140096540`
+//// names the message.
 
 import genesis_prime/data/message/bit_stream.{type DecodeError, type EncodeError}
 import genesis_prime/data/message/unit_create_tail.{type UnitCreateTail}
@@ -31,6 +31,14 @@ pub type UnitCreatePinata {
     /// not read it (0x140096540).
     item_count: Int,
     loot_type: Int,
+    /// Open: What do an outfit info of 0 and two factions of 0 do for a pickup
+    /// unit? The client applies the message's outfit info (SetUnitOutfitInfo
+    /// 0x14047c320), faction and base faction (SetUnitFaction,
+    /// SetUnitBaseFaction) to every unit type (0x140456960); what a faction of
+    /// 0 does for a pickup unit was not traced, and the creature rows of the
+    /// chest creatures say 219; the server sends 0 for the factions and the
+    /// outfit info. The display info is the first display of the chest creature
+    /// (0x1403da850, pinata_look).
     tail: UnitCreateTail,
   )
 }

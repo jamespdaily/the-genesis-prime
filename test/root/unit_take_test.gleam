@@ -100,6 +100,7 @@ import root/ask_support
 import root/unit_take_support
 import support/connection_rule_support as support
 import support/creature_news_support
+import support/place_support
 import support/route_walk_support as route_support
 import tools/owned_test
 import unit/cast/cast_support
@@ -232,7 +233,7 @@ fn a_bars_copy(
 ) -> #(Int, copy.Change, List(Frame)) {
   #(
     state.copies.revisions.bars + 1,
-    copy.BarsChanged(bars: copy.Bars(held_tiers: [], held_amps: [])),
+    copy.BarsChanged(bars: copy.Bars(held_tiers: [], held_amps: [], bar: [])),
     [marked(message_id: 0x0169, mark: 3)],
   )
 }
@@ -359,6 +360,8 @@ pub fn each_input_kind_reaches_the_leaf_of_its_kind_test() -> Nil {
       creature_id: Creature2Id(52_900),
       faction_id: Faction2Id(171),
       level: 3,
+      place: place_support.live_character_place(),
+      corpse_for_ms: 60_000,
     )
   let moved =
     movement_step.take(
@@ -989,6 +992,8 @@ fn the_matrix() -> List(
       creature_id: Creature2Id(52_900),
       faction_id: Faction2Id(171),
       level: 3,
+      place: place_support.live_character_place(),
+      corpse_for_ms: 60_000,
     )
   let said = Said(speaker: a_speaker(), line: a_line())
   let camp_asked = intent_unit.CampAsked(request: CampRequest(start: 1))
@@ -1599,7 +1604,8 @@ pub fn an_old_characters_copy_is_dropped_before_its_revision_is_read_test() -> N
   use <- owned_test.run(20_000)
   let unit = unit_take_support.entered()
   let held = unit.copies.revisions.bars
-  let change = copy.BarsChanged(bars: copy.Bars(held_tiers: [], held_amps: []))
+  let change =
+    copy.BarsChanged(bars: copy.Bars(held_tiers: [], held_amps: [], bar: []))
   list.each([held - 1, held, held + 1], fn(revision) {
     let #(after, outs) =
       unit_take_support.take(
@@ -1638,7 +1644,7 @@ pub fn the_attached_characters_old_copy_ends_the_unit_process_test() -> Nil {
                 from: unit_take_support.the_character(),
                 revision:,
                 change: copy.BarsChanged(
-                  bars: copy.Bars(held_tiers: [], held_amps: []),
+                  bars: copy.Bars(held_tiers: [], held_amps: [], bar: []),
                 ),
                 before: [],
               ),

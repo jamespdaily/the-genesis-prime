@@ -61,6 +61,7 @@ import map/map_support
 import qcheck
 import root/unit_take_support
 import support/character_tables
+import support/place_support
 import support/quest_support
 import tools/owned_test
 import unit/life/player_life_support
@@ -225,6 +226,8 @@ pub fn a_kill_credit_while_entering_reads_the_loaded_quest_view_and_the_login_do
       creature_id: Creature2Id(1),
       faction_id: Faction2Id(1),
       level: 1,
+      place: place_support.live_character_place(),
+      corpse_for_ms: 60_000,
     )
   // A kill taken while the unit is entering carries the units of the picture only when the view
   // it holds reads them.
