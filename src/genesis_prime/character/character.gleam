@@ -23,6 +23,7 @@ import genesis_prime/character/barrier.{type Barrier}
 import genesis_prime/character/character_ask
 import genesis_prime/character/chat/chat
 import genesis_prime/character/item/currency.{type Currencies}
+import genesis_prime/character/loot_holder.{type Corpse, type Holder}
 import genesis_prime/character/message as character_message
 import genesis_prime/character/quest/objective
 import genesis_prime/character/quest/quest_log.{type QuestLog}
@@ -187,6 +188,11 @@ pub type State {
     /// ask is out and no draw is being answered (`Completing`), so a kill taken while one is
     /// out is not lost and never overwrites the decision that waits.
     loot_owed: List(Owed),
+    /// The drops of the player's kills that lie for the player until their corpses' time runs
+    /// out, which the take (a later step) moves into the bags. A kill puts its drops here and
+    /// never in the bags (genesis_prime/character/loot_holder). Given up without a word when
+    /// the stay ends.
+    loot_holder: Holder,
     /// The kills' creatures the player is owed type 5 achievement credit for, in the order the
     /// kills came, that no ask is out for yet. The end of an input takes them as one batch
     /// when no ask is out and no draw is being answered (`Completing`), after the quests and
@@ -201,11 +207,13 @@ pub type State {
 
 /// An item the player is owed, in the order the events owed it.
 pub type Owed {
-  /// One pick of a creature's drop list, which the host's entropy rolls.
-  Rolled(drops: DropList)
+  /// One pick of a creature's drop list, which the host's entropy rolls, lying at the corpse of
+  /// the creature the kill left.
+  Rolled(drops: DropList, corpse: Corpse)
   /// One of a collect objective's item (`collect_source`): no roll, and the grant asks again
-  /// whether the objective is still short.
-  Given(item2_id: Item2Id)
+  /// whether the objective is still short. A kill's lies at its corpse; a use's has none and
+  /// goes into the bags.
+  Given(item2_id: Item2Id, corpse: Option(Corpse))
 }
 
 /// A leave the character has asked the map for: the unit that is leaving, what follows it, and
@@ -242,7 +250,7 @@ pub type Rolling {
 /// random stats, or the pick of a drop. `seq` is the client's intent that asked it, none for one
 /// the server made (a completed quest, a development command's gift).
 pub type Waiting {
-  WaitingLoot(drops: DropList, facts: unit_facts.Facts)
+  WaitingLoot(drops: DropList, corpse: Corpse, facts: unit_facts.Facts)
   WaitingTurnIn(
     turn_in: quest_turn_in.TurnIn,
     facts: unit_facts.Facts,

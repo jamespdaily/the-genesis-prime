@@ -24,6 +24,14 @@ pub const message_id = 0x0262
 pub type UnitCreatePinata {
   UnitCreatePinata(
     unit_id: Int,
+    /// Open: Which Creature2 id should a pickup unit carry: the killed
+    /// creature's, or 0? The client fails the create for a non-zero id it has
+    /// no creature row for (0x140456960, after its type switch:
+    /// FindCreatureInfo then the 'unknown creatureId' error and 0x80004005) and
+    /// skips the lookup for 0; with a row it takes the creature for the unit
+    /// (SetUnitCreature: the creature's name only when the loot type's row
+    /// names none, and its properties with their defaults); what else a real id
+    /// changes for a pickup unit was not traced, and the server sends 0.
     creature_id: Int,
     item_id: Int,
     /// Open: What does the client do with the pinata's count? The reader keeps
@@ -31,6 +39,14 @@ pub type UnitCreatePinata {
     /// not read it (0x140096540).
     item_count: Int,
     loot_type: Int,
+    /// Open: What do a display info, an outfit info and two factions of 0 do
+    /// for a pickup unit? The client applies the message's display info
+    /// (SetUnitDisplayInfo 0x14047c210), outfit info (SetUnitOutfitInfo
+    /// 0x14047c320), faction and base faction (SetUnitFaction,
+    /// SetUnitBaseFaction) to every unit type (0x140456960); 0 sets no display
+    /// info and no outfit info, but what a pickup unit then shows and what a
+    /// faction of 0 does for it were not traced; the server sends 0 for all
+    /// four.
     tail: UnitCreateTail,
   )
 }

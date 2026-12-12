@@ -1,9 +1,10 @@
-//// The two frames of a unit's entry that a death, a sight and the entry burst all write the
-//// same way: 0x262 for a unit and 0x636 for the control of one.
+//// The frames of a unit that more than one writer builds the same way: 0x262 for a unit, 0x636
+//// for the control of one and 0x355 for its removal.
 
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/client_control_granted.{ClientControlGranted}
 import genesis_prime/data/message/unit_create_player.{type UnitCreatePlayer}
+import genesis_prime/data/message/unit_destroyed.{UnitDestroyed}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 
 /// 0x262 for a unit, as the map built it: the entry burst's own player and
@@ -23,4 +24,15 @@ pub fn control_granted_frame(unit_id unit_id: Int) -> Frame {
       client_control_granted.encode,
     )
   Frame(message_id: client_control_granted.message_id, body:)
+}
+
+/// 0x355 for another player's unit, a creature or a loot pinata, with its one bit 0
+/// (opcode.0x355): the sight's removal, a ghost's end and a drop's end write it the same way.
+pub fn unit_removed_frame(unit_id unit_id: Int) -> Frame {
+  let body =
+    bit_stream.must(
+      UnitDestroyed(unit_id:, chest_world_object_delay: 0),
+      unit_destroyed.encode,
+    )
+  Frame(message_id: unit_destroyed.message_id, body:)
 }

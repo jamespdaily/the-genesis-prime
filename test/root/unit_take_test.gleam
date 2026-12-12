@@ -100,6 +100,7 @@ import root/ask_support
 import root/unit_take_support
 import support/connection_rule_support as support
 import support/creature_news_support
+import support/place_support
 import support/route_walk_support as route_support
 import tools/owned_test
 import unit/cast/cast_support
@@ -359,6 +360,8 @@ pub fn each_input_kind_reaches_the_leaf_of_its_kind_test() -> Nil {
       creature_id: Creature2Id(52_900),
       faction_id: Faction2Id(171),
       level: 3,
+      place: place_support.live_character_place(),
+      corpse_for_ms: 60_000,
     )
   let moved =
     movement_step.take(
@@ -989,6 +992,8 @@ fn the_matrix() -> List(
       creature_id: Creature2Id(52_900),
       faction_id: Faction2Id(171),
       level: 3,
+      place: place_support.live_character_place(),
+      corpse_for_ms: 60_000,
     )
   let said = Said(speaker: a_speaker(), line: a_line())
   let camp_asked = intent_unit.CampAsked(request: CampRequest(start: 1))

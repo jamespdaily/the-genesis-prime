@@ -4393,7 +4393,7 @@ evidence = "0x1400a4b20"
 summary = "the loot list of one unit: the owner unit id, the parent unit id, an explosion bit and a 32-bit count, then one item for each; the client keeps each item in its loot manager under the loot id and shows it by its loot type; a parent id that is not 0 is kept at the owner's 0x36a8, and its use in the owner's loot spray (the scale of the parent unit) is a lead the saved C shows only by the test of 0; with the explosion bit set the client files each item again under an id it makes itself, so a later message that names an item by the server's loot id cannot find it (opcode.0x7f2)"
 fields = [
   { name = "owner_unit_id", kind = "unsigned", bits = 32, evidence = "0x1400a4b20", named_by = "0x1403daf90" },
-  { name = "parent_unit_id", kind = "unsigned", bits = 32, evidence = "0x1400a4b20", named_by = "0x14045f080" },
+  { name = "parent_unit_id", kind = "unsigned", bits = 32, evidence = "0x1400a4b20", open = "Does the owner's loot spray need a parent unit id (the scale of the parent unit)? The client keeps a parent id that is not 0 at the owner's 0x36a8 and the saved C shows its use only by the test of 0 (0x1400a4b20); the server sends 0." },
   { name = "explosion", kind = "unsigned", bits = 1, evidence = "0x1400a4b20", named_by = "0x1403daf90" },
   { name = "items", kind = "array", count_bits = 32, element = "loot_item", evidence = "0x1400a4b20", named_by = "0x1403daf90" },
 ]
@@ -4446,9 +4446,9 @@ summary = "creates a unit of type 18, a loot pinata: the Creature2 id, which is 
 fields = [
   { name = "unit_id", kind = "unsigned", bits = 32, evidence = "0x140096fa0", named_by = "opcode.0x262" },
   { name = "unit_type", kind = "constant", bits = 6, value = 18, evidence = "0x140096fa0", named_by = "opcode.0x262" },
-  { name = "creature_id", kind = "unsigned", bits = 18, evidence = "0x140096540", named_by = "0x140456960" },
+  { name = "creature_id", kind = "unsigned", bits = 18, evidence = "0x140096540", open = "Which Creature2 id should a pickup unit carry: the killed creature's, or 0? The client fails the create for a non-zero id it has no creature row for (0x140456960, after its type switch: FindCreatureInfo then the 'unknown creatureId' error and 0x80004005) and skips the lookup for 0; with a row it takes the creature for the unit (SetUnitCreature: the creature's name only when the loot type's row names none, and its properties with their defaults); what else a real id changes for a pickup unit was not traced, and the server sends 0." },
   { name = "item_id", kind = "unsigned", bits = 32, evidence = "0x140096540", named_by = "0x140456960" },
   { name = "item_count", kind = "unsigned", bits = 32, evidence = "0x140096540", open = "What does the client do with the pinata's count? The reader keeps it at the record's 0x10 and InitUnitFromCreate's case for type 18 does not read it (0x140096540)." },
   { name = "loot_type", kind = "unsigned", bits = 4, evidence = "0x140096540", named_by = "0x140456960" },
-  { name = "tail", kind = "record", record = "unit_create_tail", evidence = "0x140096fa0", named_by = "opcode.0x262" },
+  { name = "tail", kind = "record", record = "unit_create_tail", evidence = "0x140096fa0", open = "What do a display info, an outfit info and two factions of 0 do for a pickup unit? The client applies the message's display info (SetUnitDisplayInfo 0x14047c210), outfit info (SetUnitOutfitInfo 0x14047c320), faction and base faction (SetUnitFaction, SetUnitBaseFaction) to every unit type (0x140456960); 0 sets no display info and no outfit info, but what a pickup unit then shows and what a faction of 0 does for it were not traced; the server sends 0 for all four." },
 ]

@@ -43,11 +43,11 @@ import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/shared/combat/strike_tell
 import genesis_prime/shared/creature/creature_unit
 import genesis_prime/shared/spell/spell_plan
+import genesis_prime/shared/unit/unit_frame
 import genesis_prime/shared/unit/unit_news.{PeerNews, Removed}
 import genesis_prime/unit/exchange.{
   type StaySent, SentByFoe, SentByMap, SentByPeer, SentByTarget,
 }
-import genesis_prime/unit/sight/frames
 import gleam/bool
 import gleam/dict
 import gleam/erlang/process.{type Pid}
@@ -803,7 +803,7 @@ fn creature_created(unit_id unit_id: Int) -> Frame {
 
 /// The 0x355 of `unit_id`.
 fn removed(unit_id unit_id: Int) -> Frame {
-  frames.unit_removed_frame(unit_id:)
+  unit_frame.unit_removed_frame(unit_id:)
 }
 
 /// The 0x937 of `unit_id`.

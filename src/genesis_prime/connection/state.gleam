@@ -291,6 +291,12 @@ pub const quest_deadline_timer = TimerId(11)
 /// player is in the world (genesis_prime/shared/item/item_expiry `next_deadline`).
 pub const item_expiry_timer = TimerId(13)
 
+/// The timer that fires when the earliest moment a drop's corpse in the player's loot holder
+/// runs out comes, while the player is in the world (genesis_prime/character/loot_holder
+/// `next_deadline`). Its number is the next free one after the unit's own timers
+/// (`class_resource` 4 to 7 and 14 to 16, `player_life` 8 and 9), as they share the host's numbers.
+pub const loot_holder_timer = TimerId(17)
+
 /// The first timer number of the report deadlines. A cast family's range (`cast_state.owns`, every
 /// number from its first timer) covers these numbers too, so the host reads a timer as a report deadline
 /// before it asks the unit's families (`connection` `timer_due`).
@@ -317,6 +323,7 @@ const stay_timers = [
   quest_reset_timer,
   quest_deadline_timer,
   item_expiry_timer,
+  loot_holder_timer,
 ]
 
 /// The player and its holder when the character is in the world, `None` for every other
@@ -791,6 +798,7 @@ fn carried_save(
         | character_rule.RunCommand(..)
         | character_rule.Goes(..)
         | character_rule.MovesItemExpiry(..)
+        | character_rule.MovesLootHolder(..)
         | character_rule.Fails(..)
         | character_rule.Breaks(..) ->
           panic as "a save of an end gives a cancel, a deadline, a tell to the unit, a line, then its ask or its end"
