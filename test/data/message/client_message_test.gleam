@@ -67,6 +67,7 @@ import genesis_prime/data/message/item_place.{ItemPlace}
 import genesis_prime/data/message/item_split.{ItemSplit}
 import genesis_prime/data/message/item_use.{ItemUse}
 import genesis_prime/data/message/login_request.{LoginRequest}
+import genesis_prime/data/message/loot_vacuum.{LootVacuum}
 import genesis_prime/data/message/move_speed_setting.{MoveSpeedSetting}
 import genesis_prime/data/message/movement_command
 import genesis_prime/data/message/movement_mode.{MovementMode}
@@ -100,6 +101,7 @@ import genesis_prime/data/message/send_whisper.{SendWhisper}
 import genesis_prime/data/message/sprint.{Sprint}
 import genesis_prime/data/message/statistic_event.{StatisticEvent}
 import genesis_prime/data/message/stuck_recall.{StuckRecall}
+import genesis_prime/data/message/take_loot.{TakeLoot}
 import genesis_prime/data/message/take_me_home_request.{TakeMeHomeRequest}
 import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
 import genesis_prime/data/message/title_show_request.{TitleShowRequest}
@@ -361,6 +363,15 @@ pub fn client_samples() -> List(#(Int, client_message.ClientMessage)) {
       )),
     ),
     #(0x0167, client_message.VendorSellJunk(message: VendorSellJunk)),
+    #(
+      0x014F,
+      client_message.TakeLoot(message: TakeLoot(
+        owner_unit_id: 4001,
+        loot_id: 4002,
+        one_item: 0,
+      )),
+    ),
+    #(0x01AD, client_message.LootVacuum(message: LootVacuum)),
     #(
       0x0857,
       client_message.TradeskillLearn(message: TradeskillLearn(

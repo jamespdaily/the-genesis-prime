@@ -36,6 +36,7 @@ import gleam/list
 import gleam/option.{None, Some}
 import support/character_rule_driver_support as driver
 import support/character_tables
+import support/facts_support
 import support/game_connection_support as connection_support
 import support/tradeskill_learn_support as learning
 import support/trainer_support as trainers
@@ -192,6 +193,7 @@ pub fn the_trainer_window_ends_with_the_clients_close_or_any_other_interaction_t
       picture:,
       life: player_life_support.dead(),
       place: connection_support.entry_place(),
+      own_unit_id: facts_support.own_unit_id,
       now_ms: 0,
     )
   let from = driver.a_medic_at(level: 10).0.unit.address

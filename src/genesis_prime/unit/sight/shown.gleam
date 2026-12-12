@@ -278,17 +278,19 @@ fn fact_of(shown shown: Shown, now_ms now_ms: Int) -> Fact {
 }
 
 /// The facts of every unit of the picture at monotonic time `now_ms`, with the player's own
-/// `life` and `place`.
+/// `life`, `place` and `own_unit_id`.
 pub fn facts(
   picture picture: Picture,
   life life: Life,
   place place: Place,
+  own_unit_id own_unit_id: Int,
   now_ms now_ms: Int,
 ) -> Facts {
   Facts(
     units: dict.map_values(picture, fn(_, shown) { fact_of(shown:, now_ms:) }),
     life: player_life.own(life:),
     place:,
+    own_unit_id:,
   )
 }
 

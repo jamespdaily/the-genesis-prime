@@ -1072,8 +1072,8 @@ const client_movement_owners = [
 
 /// The owners of the loot messages the server sends, each a message or a record of the schema.
 const loot_owners = [
-  "loot_notify", "loot_item", "loot_master_entry", "loot_remove",
-  "unit_create_pinata",
+  "loot_notify", "loot_item", "loot_master_entry", "loot_remove", "take_loot",
+  "loot_vacuum", "loot_taken", "unit_create_pinata",
 ]
 
 /// Every group of owners above, so the schema is read and the fact keys loaded once.

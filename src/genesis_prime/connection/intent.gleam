@@ -250,6 +250,9 @@ fn taken(message message: ClientMessage) -> Taken {
       ByCharacter(character.Inventory(inventory.DeleteRequested(request:)))
     client_message.VendorPurchase(message: buy) ->
       ByCharacter(character.Purchase(buy:))
+    client_message.TakeLoot(message: take) ->
+      ByCharacter(character.LootTake(take:))
+    client_message.LootVacuum(..) -> ByCharacter(character.LootVacuum)
     client_message.VendorBuyback(message: back) ->
       ByCharacter(character.BuyBack(back:))
     client_message.VendorSale(message: request) ->

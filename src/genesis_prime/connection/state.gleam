@@ -792,13 +792,11 @@ fn carried_save(
         | character_rule.CancelsStayTimers
         | character_rule.StartsSaveTimer
         | character_rule.StartsQuestResetTimer(..)
-        | character_rule.MovesQuestDeadline(..)
+        | character_rule.MovesDeadline(..)
         | character_rule.Chatted(..)
         | character_rule.Online(..)
         | character_rule.RunCommand(..)
         | character_rule.Goes(..)
-        | character_rule.MovesItemExpiry(..)
-        | character_rule.MovesLootHolder(..)
         | character_rule.Fails(..)
         | character_rule.Breaks(..) ->
           panic as "a save of an end gives a cancel, a deadline, a tell to the unit, a line, then its ask or its end"
