@@ -20869,7 +20869,7 @@ gap = "Read from Ghidra's decompile and two byte reads; the client uses this to 
 name = "PickPinataCreature"
 
 ["0x1403d8d00"]
-statement = "Finds the LootPinataInfo row for an item: by the item's id, then its type, then its category, then its family; with none it gives the default row."
+statement = "Finds the LootPinataInfo row for an item: by the item's id, then its type, then its category, then its family; with none it finds no row, and the chooser 0x1403da850 uses its own constant creature 17512."
 proof = "Decompiled (saved C, hash 8eb22adb6de47956): looks up the item id map, then item info +0x144, +0x148, +0x140 in the maps that 0x1404422f0 builds from LootPinataInfo at offsets 0x18, 0x1d, 0x22 of its map block. Item 7439 (gleam run -m tools/table_rows -- Item2 7439: type 237, category 94, family 25) matches LootPinataInfo row 82 by type (creature2IdChest 29195) before row 14 by family (17482); gleam run -m tools/table_rows -- LootPinataInfo."
 grade = "fairly sure"
 gap = "The item info offsets (+0x140 family, +0x144 type, +0x148 category) were matched by the map each one indexes, not by reading the item info builder."
@@ -20890,8 +20890,8 @@ gap = "Read from Ghidra's decompile."
 name = "FindCurrencyPinataInfo"
 
 ["0x1404422f0"]
-statement = "Builds the client's LootPinataInfo lookups at load: one by item, virtual item, item type, item category, item family and account currency type, with the all-zero row as the default."
-proof = "Decompiled (saved C, hash 45db9ea8bc8ed260): walks the LootPinataInfo rows and inserts each by its non-zero key column into its map. gleam run -m tools/table_rows -- LootPinataInfo: 163 rows; row 1 has every key 0 and creature2IdChest 17512."
+statement = "Builds the client's LootPinataInfo lookups at load: one by item, virtual item, item type, item category, item family and account currency type, with a row whose keys are all 0 filed in none of them (see 0x1404422f0.loot_pinata_keys)."
+proof = "Decompiled (saved C, hash 45db9ea8bc8ed260): walks the LootPinataInfo rows and inserts each by its first non-zero key column into its map, and skips a row with every key 0. gleam run -m tools/table_rows -- LootPinataInfo: 163 rows; row 1 has every key 0 and creature2IdChest 17512."
 grade = "fairly sure"
 gap = "Read from Ghidra's decompile."
 name = "BuildPinataLookups"
@@ -20920,3 +20920,19 @@ statement = "A loot pinata creature's icon display is its Creature2DisplayGroupE
 proof = "gleam run -m tools/table_rows -- Creature2DisplayGroupEntry creature2DisplayGroupId=28712: one entry, display 26493 (creature 29195). Group 26489 (creatures 17512, 17482): display 23902. Creatures 19830, 19828, 19829, 19831: displays 26461, 26462, 26466, 26463. gleam run -m tools/table_rows -- Creature2DisplayInfo 26493 23902: assetPath Art\\Icon\\Trash\\MetalScraps\\Icon_Trash_MetalScraps_000.m3, scale 1, hitRadius 1. 117 of the 119 pinata creatures have one entry; 58320 and 65527 have 6."
 grade = "fairly sure"
 gap = "The client takes the display only from message 0x262, so the server's choice of the group entry is the rule; for the 2 creatures with 6 entries, which one to send is not settled."
+
+["0x1404422f0.loot_pinata_keys"]
+statement = "At load the client files each LootPinataInfo row under one key only, its most specific non-zero column in the order item, virtual item, item type, item category, item family, account currency type; rows are read in table order and a row whose key is already filed is skipped, so the first row in table order wins a tie. A row with every key 0 is filed nowhere."
+proof = "Decompiled (saved C 0x1404422f0.c, hash 45db9ea8bc8ed260, lines 485 to 640): loops the LootPinataInfo rows by index 0 up (PTR_u_LootPinataInfo_140a6b240); tests row +4 (item2Id), +0x14 (virtualItemId), +8 (item2TypeId), +0xc (item2CategoryId), +0x10 (item2FamilyId), +0x18 (accountCurrencyTypeId) in that order and picks the map at block offsets 0xe, 0x13, 0x18, 0x1d, 0x22, 0x27 for the first non-zero one; with all six 0 it goes to the next row (LAB_140442fce). Each branch first walks the key's hash bucket; a match jumps past the one insert. Disassembly (scratch llvm-objdump listing of WildStar64.exe .text): six found branches at 0x140442dbd, 0x140442e24, 0x140442e8d, 0x140442ef4, 0x140442f5a, 0x140442fb6 each jne 0x140442fc7, past the only insert call 0x140442fc2 call 0x1400bd4a0."
+grade = "sure"
+
+["0x1403da850.default"]
+statement = "The pinata chooser's default creature, 17512, is a constant in the client, not read from LootPinataInfo row 1; rows 1, 2, 16, 17 and 18 (every key 0) are never looked up, and cash uses the client's own amount steps."
+proof = "Decompiled (saved C 0x1403da850.c, hash 8eb22adb6de47956): iVar4 = 0x4468 (line 12) and iVar5 = 0x4468 (line 67); disassembly (scratch llvm-objdump listing) 0x1403da85f mov esi, 0x4468. The builder files no row with every key 0 (0x1404422f0.loot_pinata_keys). gleam run -m tools/table_rows -- LootPinataInfo: rows 1, 2, 16, 17, 18 have every key 0, with creature2IdChest 17512, 19830, 19828, 19829, 19831; the cash creatures are the constants at 0x140c58bc8 (see 0x1403da850)."
+grade = "sure"
+
+["LootPinataInfo.key_ties"]
+statement = "LootPinataInfo has no tie under the key the client files each row by: 0 shared keys for item, virtual item, item type, item category, item family and account currency type. Raw columns do repeat (category 47, 104, 110; family 16, 24, 25, 27, 36), but in each repeat at most one row has that column as its most specific key and the rest are filed under their item type, so the family or category lookup finds one row: family 16 row 3 (29352), family 24 row 7 (29207), family 25 row 14 (17482), family 27 row 8 (18212), family 36 row 153 (29209), category 47 row 107 (29166), category 138 row 118 (19236); category 104 and 110 have no category-filed row."
+proof = "gleam run -m tools/table_rows -- LootPinataInfo: 163 rows in id order. Grouped by each row's most specific non-zero key (the builder's order, 0x1404422f0.loot_pinata_keys): 0 groups larger than 1 in any of the six keys. Grouped by raw column: item2CategoryId 47 (6 rows), 104 (4), 110 (2); item2FamilyId 16 (6), 24 (2), 25 (2), 27 (7), 36 (5); no repeats in item2Id, virtualItemId, item2TypeId, accountCurrencyTypeId. 17 rows set more than one key (20, 22, 23, 24, 25, 29, 106, 108, 109, 110, 112, 114 type+category+family; 118 category+family; 155 to 158 type+family); each is filed under its first."
+grade = "fairly sure"
+gap = "The rows were read with table_rows and grouped by a scratch script, not by a test."
