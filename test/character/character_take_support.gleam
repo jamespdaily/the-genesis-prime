@@ -13,6 +13,7 @@ import genesis_prime/data/message/loot_taken.{type LootTaken}
 import genesis_prime/data/message/take_loot.{TakeLoot}
 import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/data/world/start_place
+import genesis_prime/shared/unit/pinata_look.{Look}
 import genesis_prime/shared/unit/unit_facts
 import genesis_prime/unit/sight/shown
 import gleam/dict
@@ -38,7 +39,8 @@ pub fn east_of_the_player(distance distance: Float) -> start_place.Place {
 }
 
 /// The player's state with each drop put in its holder: the item, the count and how far from the
-/// player its corpse lies. The drops get the loot ids of the holder in order and each lies at a
+/// player its corpse lies. Every pickup unit carries the look of item 7439 (creature 29195, display
+/// 26493), which no take test reads. The drops get the loot ids of the holder in order and each lies at a
 /// corpse of its own.
 pub fn holding(
   state state: State,
@@ -56,6 +58,7 @@ pub fn holding(
         ),
         item2_id: Item2Id(item2),
         count:,
+        look: Look(creature_id: 29_195, display_info_id: 26_493),
         now_ms: 0,
       )
     character.State(..state, loot_holder: held.holder)

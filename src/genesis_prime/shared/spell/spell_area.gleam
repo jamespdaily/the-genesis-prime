@@ -244,9 +244,9 @@ pub type AreaError {
     target_type_flags: Int,
   )
   /// A pressed spell's hit row is placed on the cast's target (`targetTypeFlags` 0 or 2) but
-  /// the spell's target mechanic is not one that names the caster: the press does not read the
-  /// player's target (`kind` is `Targeted`, `Ground` or `Unread`), so the hit would land on the
-  /// caster.
+  /// the spell's target mechanic is not one that names the caster (`kind` is `Targeted`,
+  /// `Ground` or `Unread`): the area build does not know whom the press names, so where the hit
+  /// is centred is not settled.
   TargetingNotBuilt(spell4_id: Int, kind: target_mechanic.Kind)
   /// A hit row placed on the cast's target is not centred on the unit the strike centres on:
   /// the spell is started on a unit that is not its caster (`start`), the strike knows that
@@ -333,7 +333,7 @@ pub fn describe(error error: AreaError) -> String {
         target_mechanic.Unread(target_type:) ->
           "a target of kind " <> int.to_string(target_type)
       }
-      <> ", and the press does not read its target"
+      <> ", and the area build does not know whom the press names"
     HitRowOffTheStrikeCentre(spell4_id:, start:) ->
       "the Spell4 row "
       <> int.to_string(spell4_id)
@@ -631,10 +631,11 @@ fn is_zero(number: Float) -> Bool {
 }
 
 /// The refusal of a pressed spell whose hit row is placed on the cast's target but whose target
-/// mechanic is not cast at the caster. The area build does not know whom a press names, and
-/// a press at a creature or at the caster names the caster as the primary target (`cast`
-/// `press_of`), so a Targeted spell would hit the caster; every such spell is refused. A
-/// spell with no hit row and every other start are built.
+/// mechanic is not cast at the caster. The area build does not know whom a press names: a
+/// press at a player or a creature names that unit as the primary target and a press on the
+/// ground or at the caster names the caster (`cast` `press_of`), so a hit row placed on the
+/// target of a Targeted spell is not settled; every such spell is refused. A spell with no hit
+/// row and every other start are built.
 fn targeting_given(
   area area: SpellArea,
   start start: Start,

@@ -1659,11 +1659,11 @@ pub fn a_bag_press_takes_its_primary_target_by_the_kind_of_its_spell_test() -> N
         Refused(102),
       ),
       Press(
-        "a Targeted spell at a creature the picture shows is unchanged: the primary target stays the caster",
+        "a Targeted spell at a creature the picture shows is cast on the creature: the client stores the picked target as the primary target (InitCast 0x14053d1f0)",
         mind_over_body,
         creature,
         [ally],
-        StartsOn(caster_unit),
+        StartsOn(creature),
       ),
     ],
     fn(row) {

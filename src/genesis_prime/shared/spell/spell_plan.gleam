@@ -1296,6 +1296,11 @@ pub type Proxy {
     /// Which unit the child cast is made on, from the effect's `targetFlags`.
     target: ProxyTarget,
     spell: Spell,
+    /// The Spell4Base the row names when it names an ability (`proxy_names_a_base`): `spell`
+    /// is then the ability planned at tier 1, and a press of the player's own ability swaps in
+    /// the plan of the tier the player holds (genesis_prime/unit/cast/press `with_held_children`).
+    /// None for a row that names a Spell4.
+    ability: Option(Spell4BaseId),
     /// The first phase's gains of a child started at each struck unit, given once
     /// at the go of the parent whose units it struck; none for a child on the
     /// caster and for a periodic Proxy, whose child gives its own at each tick.
@@ -3655,6 +3660,7 @@ pub fn server_proxy(child child: Spell, phase_flags phase_flags: Int) -> Proxy {
     tag: spend.always,
     target: OnCaster,
     spell: child,
+    ability: None,
     gains: [],
     period: None,
   )
@@ -3881,8 +3887,9 @@ pub fn proxy_names_a_base(effect effect: spell4_effects.Spell4Effects) -> Bool {
 /// dataBits00, the lowest id when the base has several (`proxy_child_of` refuses that), or
 /// 0 when it has none. Tier 1 is the server's inference: the client resolves a base and a
 /// tier to a row through `GetSpellIdForTier` (`0x1407a1440`, as `0x1403ba550` does for tier
-/// 1), but never resolves these Proxies, and the tier the player holds is not read. Any
-/// other row names dataBits00, else dataBits01 when dataBits00 is 0 and the Spell4 table
+/// 1), but never resolves these Proxies; the tier this names is tier 1, and a press swaps in
+/// the tier the player holds (`press.with_held_children`, the server's choice). Any other
+/// row names dataBits00, else dataBits01 when dataBits00 is 0 and the Spell4 table
 /// has that row, else 0, which names nothing. The client gives a Proxy no behaviour of its
 /// own, so the rows are the only evidence of the name (`Spell4Effects.effectType.26.periodic`:
 /// 1,701 of the 1,808 rows with dataBits00 0 hold a Spell4 row in dataBits01). Every reader
@@ -4004,6 +4011,10 @@ fn proxy_of(
     tag: tag_of(effect:),
     target:,
     spell: Spell(..child, effects: kept),
+    ability: case proxy_names_a_base(effect:) {
+      True -> Some(Spell4BaseId(effect.data_bits00))
+      False -> None
+    },
     gains: list.filter_map(lifted, fn(planned) { as_gain(kind: planned.kind) }),
     period:,
   )
@@ -7639,7 +7650,8 @@ type Reach {
   /// `prerequisite.checked_by_creature`).
   StruckUnits
   /// The caster and creatures the go struck under one prerequisite, or a unit no strike
-  /// names (the primary target of a press, which is the caster), or a row of a kind that
+  /// names (the primary target of a press, which is the caster, a player or a creature the
+  /// press named), or a row of a kind that
   /// reads its aim from its flags: the cast rule cannot check a prerequisite that reads a
   /// creature's state for these.
   PastTheCaster
@@ -8730,7 +8742,9 @@ pub fn tree(
 /// (`cast` `press_of`, `children`, `proc_started`).
 pub type Start {
   /// By a press: the ability's own spell, a threshold stage and a Proxy the press walks. The
-  /// primary target is the caster, since a press does not read the player's target.
+  /// primary target is the unit a Targeted press names, a player in the caster's sight or a
+  /// creature the picture shows, and the caster for a spell cast at the caster or on the ground
+  /// (`press` `at_a_unit`).
   Pressed
   /// By a Proxy of another spell, on the caster, on each unit that spell struck or on each ally
   /// its area selected: the primary target is the caster for the first, the struck unit for
