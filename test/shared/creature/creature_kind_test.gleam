@@ -700,6 +700,27 @@ pub fn a_guard_spell_is_immune_only_for_type_79_with_data_8_test() -> Nil {
     as "a type 8 effect with data 8 is a Damage, not an immunity"
 }
 
+pub fn an_opening_whose_proxy_names_the_guard_by_its_base_still_puts_it_back_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Synthetic: Spell4Effects 224716, the Proxy of the opening 85472 that names the guard
+  // Spell4 85474, made to name the guard by its Spell4Base 60621 (dataBits08 1), which the
+  // planner reads as the base's tier 1 row, Spell4 85474 (`spell_plan.proxy_named`).
+  use tables <- fixture_tables.changed(
+    table: "Spell4Effects",
+    id: 224_716,
+    with: [#("dataBits00", Integer(60_621)), #("dataBits08", Integer(1))],
+  )
+  let assert Ok(guard) =
+    guard_spells.guard_of(
+      guard_spell4_id: 85_474,
+      opening_spell4_id: 85_472,
+      tables:,
+    )
+    as "a Proxy that names the base of the guard puts the guard back, as one that names its Spell4 id does"
+  assert guard.opening.ends_after_ms == 15_000
+    as "the opening lasts the delay of that Proxy, 15000 ms"
+}
+
 pub fn an_opening_with_an_effect_kind_the_creature_does_not_apply_is_refused_test() -> Nil {
   use <- owned_test.run(60_000)
   let turret_row =
