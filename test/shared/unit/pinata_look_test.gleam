@@ -20,6 +20,12 @@
 ////     category 10.
 ////   - rows 1, 2, 16, 17 and 18 name no key and Creature2 17512, 19830, 19828, 19829 and 19831.
 //// - Item2 1136 (type 298, category 7, family 15) is of no key any row names.
+//// - The client's table builder 0x1404422f0 files each row under one key, its first non-zero
+////   column of item, virtual item, type, category, family and currency, and skips a row whose
+////   key is filed, so the first row in table order keeps a key. The lookups it gives (row,
+////   creature): family 16 row 3 (29352), family 24 row 7 (29207), family 25 row 14 (17482),
+////   family 27 row 8 (18212), family 36 row 153 (29209), category 47 row 107 (29166), category
+////   138 row 118 (19236); categories 104 and 110 file no row.
 //// - The display is the first Creature2DisplayGroupEntry of the creature's group by id, a server
 ////   choice as for a spawned creature (`genesis_prime/shared/creature/spawn` `looks`): the client
 ////   picks by weight only for the units it makes itself (`0x1404846c0`). The two creatures with
@@ -27,8 +33,10 @@
 //// - The displays the fixture's rows give: Creature2 29195 shows 26493, 17512 shows 23902, and
 ////   19830, 19828, 19829 and 19831 show 26461, 26462, 26466 and 26463.
 
-import genesis_prime/data/table/id.{Item2Id}
+import genesis_prime/data/table/id.{Item2Id, LootPinataInfoId}
+import genesis_prime/data/table/loot_pinata_info
 import genesis_prime/shared/unit/pinata_look.{Cash, Item, Look}
+import gleam/int
 import gleam/list
 import support/fixture_tables
 import support/pinata_support
@@ -132,4 +140,57 @@ pub fn a_creature_with_several_display_entries_takes_the_first_by_entry_id_test(
   assert pinata_look.look_of_creature(tables:, creature_id: 65_527)
     == Ok(Look(creature_id: 65_527, display_info_id: 35_026))
     as "Creature2 65527: the first of its six entries by id shows 35026"
+}
+
+/// Item2 1136 (type 298, category 7, family 15) matches no key, so giving it a category and a
+/// family tests exactly the keys given.
+fn lookup(
+  category category: Int,
+  family family: Int,
+  row row: Int,
+  creature creature: Int,
+) -> Nil {
+  fixture_tables.changed(
+    table: "Item2",
+    id: 1136,
+    with: [
+      #("item2CategoryId", planted_table.Integer(category)),
+      #("item2FamilyId", planted_table.Integer(family)),
+    ],
+    body: fn(edited) {
+      let assert Ok(found) =
+        loot_pinata_info.get(tables: edited, id: LootPinataInfoId(row))
+        as "the row is in the tables"
+      assert found.creature2_id_chest == creature
+        as "the row names the creature the client's lookup gives"
+      assert pinata_look.choose(tables: edited, loot: Item(Item2Id(1136)))
+        == pinata_support.look_of(tables: edited, creature_id: creature)
+        as {
+          "an item of category "
+          <> int.to_string(category)
+          <> " and family "
+          <> int.to_string(family)
+          <> " takes LootPinataInfo row "
+          <> int.to_string(row)
+        }
+    },
+  )
+}
+
+pub fn a_row_for_a_category_or_family_several_rows_share_takes_the_row_the_client_picks_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // Family 16 is named by row 3 and by the type-keyed rows 108 to 114, and family 24 by rows 7
+  // and 106: the client files a row under its most specific key only and keeps the first row of
+  // a key, so a type-keyed row does not compete with row 3.
+  lookup(category: 7, family: 16, row: 3, creature: 29_352)
+  lookup(category: 7, family: 24, row: 7, creature: 29_207)
+  lookup(category: 7, family: 25, row: 14, creature: 17_482)
+  lookup(category: 7, family: 27, row: 8, creature: 18_212)
+  lookup(category: 7, family: 36, row: 153, creature: 29_209)
+  lookup(category: 47, family: 15, row: 107, creature: 29_166)
+  // Row 118 also names family 25, which row 14 holds: the row is filed under its category.
+  lookup(category: 138, family: 15, row: 118, creature: 19_236)
+  // No row is filed under categories 104 and 110, so an item of one falls to its family.
+  lookup(category: 104, family: 2, row: 5, creature: 17_514)
+  lookup(category: 110, family: 24, row: 7, creature: 29_207)
 }

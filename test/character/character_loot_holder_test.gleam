@@ -292,13 +292,11 @@ pub fn each_drop_gets_one_pickup_unit_with_the_loot_id_as_unit_id_test() -> Nil 
     && #(second_unit.item_id, second_unit.item_count, second_unit.loot_type)
     == #(stimpack, second.count, 0)
     as "0x140096540: the unit stands for the item and its count, as a loot of type 0 (an item)"
-  // The stimpack (family 16) has several rows the chooser might take (LootPinataInfo row 3
-  // and rows 108 to 114); which one the client takes is not settled here, so the creature is
-  // one of their creatures and the display is the first of its group.
-  let family_16 = [29_352, 29_167, 29_166, 29_164, 29_350, 59_043]
-  assert list.contains(family_16, first_unit.creature_id)
-    && first_unit.creature_id == second_unit.creature_id
-    as "0x1403da850: a stimpack's chest is the creature of a LootPinataInfo row of its family"
+  // The stimpack is of type 328, category 48 and family 16. No row is filed under its type or
+  // category; family 16 is filed under row 3 (Creature2 29352), the first of the family's rows
+  // in table order (0x1404422f0).
+  assert first_unit.creature_id == 29_352 && second_unit.creature_id == 29_352
+    as "0x1403da850: a stimpack's chest is the creature of LootPinataInfo row 3, the row filed under its family"
   assert first_unit.tail.display_info_id
     == pinata_support.first_display(
       tables: character_tables.shared(),
@@ -327,6 +325,26 @@ pub fn a_kill_given_quest_item_and_a_rolled_drop_each_send_the_look_the_rule_cho
   assert pickup.item_id == 7439 as "the rolled drop is Item2 7439"
   assert pickup.creature_id == 29_195 && pickup.tail.display_info_id == 26_493
     as "the pickup unit names the creature and display the chooser gives type 237"
+  // A kill-given quest item: Item2 13391 is of type 170, category 83 and family 24; no row is
+  // filed under its type or category, and family 24 is filed under row 7 (Creature2 29207).
+  let #(entered, rules) = driver.a_player_with(quests: [loot.collecting()])
+  let #(_, outs) =
+    a_collect_at(
+      state: entered.character,
+      rules:,
+      at_ms: 0,
+      kill: driver.a_kill_of(creature: chompy, from: entered.unit.address),
+    )
+  let assert [quest_pickup] = pickups(outs:)
+    as "one pickup unit for the kill's quest item"
+  assert quest_pickup.item_id == collected
+    && quest_pickup.creature_id == 29_207
+    && quest_pickup.tail.display_info_id
+    == pinata_support.first_display(
+      tables: character_tables.shared(),
+      creature_id: 29_207,
+    )
+    as "the quest item's pickup unit names the creature of the row filed under family 24"
 }
 
 pub fn a_drops_loot_record_is_lootable_with_no_roll_explosion_or_master_list_test() -> Nil {

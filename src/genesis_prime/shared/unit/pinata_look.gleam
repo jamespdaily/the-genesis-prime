@@ -10,8 +10,10 @@
 ////   guess: the client's weighted pick runs only for units it creates itself
 ////   (0x1404846c0), and 58320 and 65527 are the only chest creatures whose group has several
 ////   entries.
-//// - Several LootPinataInfo rows may name the same item, type, category or family value; the
-////   last row by id takes it. This is a server guess, until the client's bucket order is read.
+//// - Each LootPinataInfo row is filed under one key only, its first non-zero column of item,
+////   virtual item, item type, category, family and currency, and a row whose key is already
+////   filed is skipped, so the first row in table order keeps it (the client's table builder
+////   0x1404422f0).
 
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/creature2_display_info
@@ -36,6 +38,31 @@ pub type Look {
 pub type Loot {
   Item(item2_id: Item2Id)
   Cash(amount: Int)
+}
+
+/// The column a LootPinataInfo row is filed under.
+type Key {
+  ItemKey
+  VirtualItemKey
+  TypeKey
+  CategoryKey
+  FamilyKey
+  CurrencyKey
+}
+
+/// The one key the client's table builder files a row under (0x1404422f0): the first non-zero
+/// column of item, virtual item, item type, category, family and currency. A row with all of
+/// them 0 is filed nowhere.
+fn filed_under(row: LootPinataInfo) -> Result(#(Key, Int), Nil) {
+  [
+    #(ItemKey, row.item2_id),
+    #(VirtualItemKey, row.virtual_item_id),
+    #(TypeKey, row.item2_type_id),
+    #(CategoryKey, row.item2_category_id),
+    #(FamilyKey, row.item2_family_id),
+    #(CurrencyKey, row.account_currency_type_id),
+  ]
+  |> list.find(fn(column) { column.1 != 0 })
 }
 
 /// The chooser's maps, each key's creature already given its display.
@@ -112,11 +139,15 @@ fn build_chooser(tables tables: table_store.Tables) -> Result(Chooser, NoLook) {
     }),
   )
   let creatures = dict.from_list(creatures)
-  let by_key = fn(key_of: fn(LootPinataInfo) -> Int) {
+  let by_key = fn(kind: Key) {
     list.fold(rows, dict.new(), fn(found, row) {
-      case key_of(row), dict.get(creatures, row.creature2_id_chest) {
-        0, _ | _, Error(Nil) -> found
-        key, Ok(look) -> dict.insert(found, key, look)
+      case filed_under(row), dict.get(creatures, row.creature2_id_chest) {
+        Ok(#(filed, key)), Ok(look) if filed == kind ->
+          case dict.has_key(found, key) {
+            True -> found
+            False -> dict.insert(found, key, look)
+          }
+        _, _ -> found
       }
     })
   }
@@ -128,10 +159,10 @@ fn build_chooser(tables tables: table_store.Tables) -> Result(Chooser, NoLook) {
     }),
   )
   Chooser(
-    by_item: by_key(fn(row) { row.item2_id }),
-    by_type: by_key(fn(row) { row.item2_type_id }),
-    by_category: by_key(fn(row) { row.item2_category_id }),
-    by_family: by_key(fn(row) { row.item2_family_id }),
+    by_item: by_key(ItemKey),
+    by_type: by_key(TypeKey),
+    by_category: by_key(CategoryKey),
+    by_family: by_key(FamilyKey),
     creatures:,
     default:,
     cash_steps:,
