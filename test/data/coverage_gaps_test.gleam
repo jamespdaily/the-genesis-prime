@@ -431,7 +431,7 @@ pub fn the_registry_states_each_clear_and_refusal_of_the_players_target_the_serv
     as "no entry names an issue"
 }
 
-pub fn the_registry_states_what_the_auto_attack_press_does_not_mirror_test() -> Nil {
+pub fn the_default_attack_gap_names_what_is_left_test() -> Nil {
   use <- owned_test.run(5000)
   use <- unitest.tags(["coverage", "gaps"])
   let held =
@@ -448,12 +448,30 @@ pub fn the_registry_states_what_the_auto_attack_press_does_not_mirror_test() -> 
     as "an entry says the unarmed attack while disarmed or subdued is not mirrored, and that Silence never changes the choice"
   assert says(["tradeskill node", "UseItem", "0xE3"])
     as "an entry says a tradeskill node target is not mirrored: the client uses the item and sends no 0xE3"
-  assert says([
-    "the Warrior's and the Stalker's armed attacks", "vital modifier", "Proxy",
-  ])
-    as "an entry says the Warrior's and the Stalker's armed attacks are not built, and why"
+  assert !says(["the Warrior's and the Stalker's armed attacks"])
+    as "no entry says the Warrior's and the Stalker's armed attacks are not built: they plan"
+  assert says(["type 221", "active ability", "no child"])
+    as "an entry says the cast does not read prerequisite type 221 of the active ability bar, so a press starts the parent and no child"
+  assert says(["tier the player holds", "not read", "tier 1", "0x1407a1440"])
+    as "an entry says a Proxy that names an ability branch is planned at tier 1 because the tier the player holds is not read"
+  assert !says(["dataBits06"])
+    as "no entry says the dataBits06 gate is not read: the effect path reads it, and no pressed spell's Proxy holds one"
   assert list.all(held, fn(entry) { !string.contains(entry.missing, "#") })
     as "no entry names an issue"
+}
+
+pub fn the_proxy_child_gap_names_the_rows_read_as_a_spell4_id_test() -> Nil {
+  use <- owned_test.run(5000)
+  use <- unitest.tags(["coverage", "gaps"])
+  let held =
+    list.filter(gaps.registry(), fn(entry) { entry.area == "Proxy children" })
+  assert list.any(held, fn(entry) {
+    list.all(
+      ["dataBits08 0", "Spell4 id", "another spell", "Spell4Base", "6,767"],
+      fn(word) { string.contains(entry.missing, word) },
+    )
+  })
+    as "an entry says a Proxy row with dataBits08 0 is read as a Spell4 id, though 6,767 such rows name a number that is also a Spell4Base id"
 }
 
 pub fn the_registry_states_what_the_buff_cancel_does_not_end_test() -> Nil {

@@ -16,6 +16,7 @@ import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/spell4
 import genesis_prime/data/table/spell4_effects.{type Spell4Effects}
 import genesis_prime/shared/spell/effect_kind
+import genesis_prime/shared/spell/spell_plan
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -100,7 +101,7 @@ pub fn guard_of(
   use proxy <- result.try(
     list.find(rows, fn(effect) {
       effect_kind.kind_of(effect.effect_type) == effect_kind.Proxy
-      && effect.data_bits00 == guard_spell4_id
+      && spell_plan.proxy_named(tables:, effect:) == guard_spell4_id
     })
     |> result.replace_error(NeverEnds(spell4_id: opening_spell4_id)),
   )

@@ -273,7 +273,7 @@ pub fn the_medic_attacks_have_the_cooldown_kinds_the_press_relies_on_test() -> N
     as "26434 reads SpellCoolDown 129, the 1000 ms global cooldown"
 }
 
-pub fn an_armed_warrior_or_stalker_default_attack_is_refused_as_not_built_test() -> Nil {
+pub fn an_armed_warrior_or_stalker_default_attack_starts_its_parent_and_no_child_test() -> Nil {
   use <- owned_test.run(5000)
   list.each([#(1, 55_543), #(5, 55_198)], fn(class_and_spell) {
     let #(class_id, spell4_id) = class_and_spell
@@ -295,9 +295,10 @@ pub fn an_armed_warrior_or_stalker_default_attack_is_refused_as_not_built_test()
         target_of: support.creature_in_sight,
         at: 1000,
       )
-    assert refused_as(effects:) == [#(0, 285)]
-      as "an attack the server cannot build is refused with the result 285 the server picks for every unbuilt spell, with client cast id 0"
-    assert support.started_spell4_ids(effects:) == [] as "and starts nothing"
+    assert refused_as(effects:) == []
+      as "the attack plans, so it is not refused with the result 285 of an unbuilt spell"
+    assert support.started_spell4_ids(effects:) == [spell4_id]
+      as "it starts the parent and no child, as the cast does not yet read the type 221 gate of its Proxies"
   })
 }
 

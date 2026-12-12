@@ -275,7 +275,6 @@ Spell4Base	23409	Class	16
 Spell4Base	23430	Class	15
 Spell4Base	23431	Class	15
 Spell4Base	23432	Class	15
-Spell4Base	23673	Class	15
 Spell4Base	23822	Class	15
 Spell4Base	23826	Class	15
 Spell4Base	23827	Class	15
@@ -329,10 +328,8 @@ Spell4Base	38748	Class	21
 Spell4Base	47783	Class	17
 Spell4Base	47784	Class	17
 Spell4Base	47786	Class	17
-Spell4Effects	44636	Spell4	22930
 Spell4Effects	82387	CCStateAdditionalData	83
 Spell4Effects	88150	Spell4	22930
-Spell4Effects	131697	Spell4	23148
 Spell4Effects	198395	Spell4Base	76506
 Spell4Telegraph	69	TelegraphDamage	87
 Spell4Telegraph	70	TelegraphDamage	88

@@ -2776,3 +2776,12 @@ Item2	45900	quest-start item of quest 9581, Exile only (questPlayerFactionEnum 0
 Item2	45901	quest-start item of quest 9582, Dominion only (questPlayerFactionEnum 1)	quest_start_item_test
 Item2	49483	quest-start item of quest 9760, Exile only (questPlayerFactionEnum 0)	quest_start_item_test
 Item2	49484	quest-start item of quest 9761, Dominion only (questPlayerFactionEnum 1)	quest_start_item_test
+Spell4	41426	Flak Cannon - tier 1, the Spell4 row of base 25623 that Engineer 40510 names (Proxy 129383)	spell_plan_ability_branch_test
+Spell4	32893	Telekinetic Strike - tier 1, base 19102 (Proxy 129402 of Esper 960)	spell_plan_ability_branch_test
+Spell4	36009	Psychic Frenzy - tier 1, base 21613 (Proxy 129403 of Esper 960)	spell_plan_ability_branch_test
+Spell4	38765	Shred - tier 1, base 23148 (Proxy 131697 of Stalker 55198)	spell_plan_ability_branch_test
+Spell4	39157	Whiplash - tier 1, base 23500 (Proxy 131698 of Stalker 55198)	spell_plan_ability_branch_test
+Spell4	58832	Discharge - tier 1, base 38201 (Proxy 132531 of Medic 55533)	spell_plan_ability_branch_test
+Spell4	32078	Relentless Strikes - tier 1, base 18309 (Proxy 132547 of Warrior 55543)	spell_plan_ability_branch_test
+Spell4	61053	Menacing Strike - tier 1, base 39339 (Proxy 132548 of Warrior 55543)	spell_plan_ability_branch_test
+Spell4	43468	Quick Draw - tier 1, base 27638 (Proxy 132830 of Spellslinger 55665)	spell_plan_ability_branch_test

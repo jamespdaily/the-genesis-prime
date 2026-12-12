@@ -2253,6 +2253,17 @@ pub type PlanError {
   /// The Proxy effects of a spell lead back to a spell on the way to it: the
   /// Spell4 ids from the pressed ability to the one that repeats.
   ProxyCycle(chain: List(Int))
+  /// A Proxy effect names an ability by its Spell4Base (`proxy_names_a_base`), and the
+  /// Spell4 table holds no row of that base with tierIndex 1.
+  ProxyBaseHasNoTier1(spell4_id: Int, effect_id: Int, base: Int)
+  /// A Proxy effect names an ability by its Spell4Base, and the Spell4 table holds several
+  /// rows of that base with tierIndex 1 (`rows`, in id order): no one of them is chosen.
+  ProxyBaseHasSeveralTier1(
+    spell4_id: Int,
+    effect_id: Int,
+    base: Int,
+    rows: List(Int),
+  )
   /// A spell's innate cost is of a type whose check the client's code was not
   /// read for (`0x1403b3320`).
   UnreadCost(spell4_id: Int, cost_type: Int)
@@ -2521,6 +2532,17 @@ pub fn describe(error error: PlanError) -> String {
     ProxyCycle(chain:) ->
       "the Proxy effects of an ability lead round a cycle of spells: "
       <> string_of(chain)
+    ProxyBaseHasNoTier1(spell4_id:, effect_id:, base:) ->
+      effect_said(spell4_id:, kind: "Proxy", effect_id:)
+      <> " that names the ability of Spell4Base "
+      <> int.to_string(base)
+      <> ", which has no Spell4 row of tierIndex 1"
+    ProxyBaseHasSeveralTier1(spell4_id:, effect_id:, base:, rows:) ->
+      effect_said(spell4_id:, kind: "Proxy", effect_id:)
+      <> " that names the ability of Spell4Base "
+      <> int.to_string(base)
+      <> ", which has several Spell4 rows of tierIndex 1: "
+      <> string_of(rows)
     ProxyAimNotRead(spell4_id:, effect_id:, target_flags:) ->
       effect_said(spell4_id:, kind: "Proxy", effect_id:)
       <> " aimed by flags "
@@ -3339,6 +3361,8 @@ pub fn refusal_of(error error: PlanError) -> PlanRefusal {
     | AmpUnlocksClassAbility(..)
     | AreaNotBuilt(..) -> PlanRefusal(outcome: LeavesOut, basis: Unbuilt)
     NoRow(..)
+    | ProxyBaseHasNoTier1(..)
+    | ProxyBaseHasSeveralTier1(..)
     | StruckMoveNotRead(error: forced_move.NotAFloat(..), ..)
     | ChannelWithoutPulse(..)
     | NoThresholdTime(..)
@@ -3841,22 +3865,87 @@ pub fn chain_extended(
   }
 }
 
-/// The Spell4 id a Proxy row names as its child: dataBits00, else dataBits01 when
-/// dataBits00 is 0 and the Spell4 table has that row, else 0, which names nothing. The client
-/// gives a Proxy no behaviour of its own, so the rows are the only evidence of the name
-/// (`Spell4Effects.effectType.26.periodic`: 1,701 of the 1,808 rows with dataBits00 0 hold a
-/// Spell4 row in dataBits01). Every reader of a Proxy's child asks this.
+/// Whether a Proxy row's dataBits00 is an ability's Spell4Base id and not a Spell4 id: the
+/// row's dataBits08 is 1. Read from the client's rows (client, fairly sure); no client code
+/// reads a Proxy's dataBits08. It is 1 on 11 of the 16,929 Proxy rows. On 10 of them the
+/// row's gate, a type 221 condition (the player's active ability bar holds the ability,
+/// `0x1404a2100` case 0xdd), holds the same number as its object, and the ability book is
+/// keyed by Spell4Base (`AddAbilityBookEntry` `0x1403ba550`). The 11th, Spell4Effects
+/// 228322, has no gate and names base 27638, as Spell4Effects 132830 does.
+pub fn proxy_names_a_base(effect effect: spell4_effects.Spell4Effects) -> Bool {
+  effect.data_bits08 == 1
+}
+
+/// The Spell4 id a Proxy row names as its child. A row that names an ability
+/// (`proxy_names_a_base`) names the Spell4 row of tierIndex 1 of the Spell4Base in
+/// dataBits00, the lowest id when the base has several (`proxy_child_of` refuses that), or
+/// 0 when it has none. Tier 1 is the server's inference: the client resolves a base and a
+/// tier to a row through `GetSpellIdForTier` (`0x1407a1440`, as `0x1403ba550` does for tier
+/// 1), but never resolves these Proxies, and the tier the player holds is not read. Any
+/// other row names dataBits00, else dataBits01 when dataBits00 is 0 and the Spell4 table
+/// has that row, else 0, which names nothing. The client gives a Proxy no behaviour of its
+/// own, so the rows are the only evidence of the name (`Spell4Effects.effectType.26.periodic`:
+/// 1,701 of the 1,808 rows with dataBits00 0 hold a Spell4 row in dataBits01). Every reader
+/// of a Proxy's child asks this.
 pub fn proxy_named(
   tables tables: table_store.Tables,
   effect effect: spell4_effects.Spell4Effects,
 ) -> Int {
-  case effect.data_bits00 {
-    0 ->
+  case proxy_names_a_base(effect:), effect.data_bits00 {
+    True, base ->
+      case tier_1_rows_of(tables:, base:) {
+        [first, ..] -> first
+        [] -> 0
+      }
+    False, 0 ->
       case spell4.get(tables:, id: Spell4Id(effect.data_bits01)) {
         Ok(_) -> effect.data_bits01
         Error(Nil) -> 0
       }
-    named -> named
+    False, named -> named
+  }
+}
+
+/// The ids of the Spell4 rows of tierIndex 1 of a Spell4Base, lowest first.
+fn tier_1_rows_of(
+  tables tables: table_store.Tables,
+  base base: Int,
+) -> List(Int) {
+  spell4.all(tables)
+  |> list.filter(fn(row) {
+    row.spell4_base_id_base_spell == base && row.tier_index == 1
+  })
+  |> list.map(fn(row) { row.id })
+  |> list.sort(int.compare)
+}
+
+/// `proxy_named`, or `ProxyBaseHasNoTier1` when the row names an ability whose Spell4Base
+/// has no Spell4 row of tierIndex 1, or `ProxyBaseHasSeveralTier1` when it has several: such
+/// a row is not skipped, and no row is chosen silently.
+fn proxy_child_of(
+  tables tables: table_store.Tables,
+  spell4_id spell4_id: Int,
+  effect effect: spell4_effects.Spell4Effects,
+) -> Result(Int, PlanError) {
+  case proxy_names_a_base(effect:) {
+    False -> Ok(proxy_named(tables:, effect:))
+    True ->
+      case tier_1_rows_of(tables:, base: effect.data_bits00) {
+        [only] -> Ok(only)
+        [] ->
+          Error(ProxyBaseHasNoTier1(
+            spell4_id:,
+            effect_id: effect.id,
+            base: effect.data_bits00,
+          ))
+        rows ->
+          Error(ProxyBaseHasSeveralTier1(
+            spell4_id:,
+            effect_id: effect.id,
+            base: effect.data_bits00,
+            rows:,
+          ))
+      }
   }
 }
 
@@ -3874,10 +3963,11 @@ fn proxy_of(
   condition condition: Condition,
   period period: Option(Periodic),
 ) -> Result(Proxy, PlanError) {
+  use named <- result.try(proxy_child_of(tables:, spell4_id:, effect:))
   use child <- result.map(spell_of(
     tables:,
     sources:,
-    spell4_id: proxy_named(tables:, effect:),
+    spell4_id: named,
     chain:,
     threshold_costs: [],
     struck_by: case target {
@@ -7773,7 +7863,7 @@ fn proxy_reading(
   spell4_id spell4_id: Int,
   effect effect: spell4_effects.Spell4Effects,
 ) -> Result(RowReading, PlanError) {
-  let named = proxy_named(tables:, effect:)
+  use named <- result.try(proxy_child_of(tables:, spell4_id:, effect:))
   use <- bool.guard(named == 0, return: Ok(LeftOut(why: ProxyNamesNoSpell)))
   use <- bool.guard(
     when: effect.tick_time == 0
@@ -8818,6 +8908,10 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Summons",
       missing: "a summon effect (type 98) is read by no rule, and a spell that holds one beside a Proc the caster holds is refused with its ability, since the Proc belongs to the summoned unit the server does not build: Spell4 73125 (the Q9396 Probebot, Proc 189684, summon 189689 of Creature2 63677), reached through the Probe Console's activate spell 73275, and Spell4 76365 (Proc 198006, summon 198007 of Creature2 67734), reached by no press; a summon in any other spell is dropped with its row left out and nothing else of the spell changes",
+    ),
+    gap.Entry(
+      area: "Proxy children",
+      missing: "a Proxy row with dataBits08 0 is read as naming the Spell4 id in its dataBits00, though 6,767 such rows (a table test counts them) name a number that is the id of a Spell4 row of another spell and also a Spell4Base id; only a row with dataBits08 1 is read as a Spell4Base id, and no client code reads a Proxy's dataBits08, so what the client does with the other rows is not known",
     ),
     gap.Entry(
       area: "Resource gains",
