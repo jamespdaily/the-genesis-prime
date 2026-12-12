@@ -100,7 +100,7 @@ fn frame(id: Int) -> Frame {
 }
 
 fn no_bars() -> copy.Bars {
-  copy.Bars(held_tiers: [], held_amps: [])
+  copy.Bars(held_tiers: [], held_amps: [], bar: [])
 }
 
 fn no_quests() -> copy.Quests {
@@ -114,7 +114,8 @@ fn no_quests() -> copy.Quests {
 
 pub fn a_copy_is_applied_only_above_the_held_revision_for_each_copy_kind_test() -> Nil {
   use <- owned_test.run(10_000)
-  let amps = copy.Bars(held_tiers: [], held_amps: [EldanAugmentationId(220)])
+  let amps =
+    copy.Bars(held_tiers: [], held_amps: [EldanAugmentationId(220)], bar: [])
   let level_change =
     LevelChanged(
       level: 4,
@@ -301,7 +302,8 @@ pub fn a_copy_of_any_kind_is_applied_over_unconfirmed_spends_and_keeps_them_test
       )),
       unconfirmed: [spend],
     )
-  let amps = copy.Bars(held_tiers: [], held_amps: [EldanAugmentationId(220)])
+  let amps =
+    copy.Bars(held_tiers: [], held_amps: [EldanAugmentationId(220)], bar: [])
   // A copy of a kind that carries no items leaves the unspent list as it was and writes no
   // true frame: its own frames tell the client (shape review L4).
   let rows = [

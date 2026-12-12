@@ -95,6 +95,7 @@ fn proxy(
   target_gate target_gate: prerequisite.Prerequisite,
 ) -> spell_plan.Proxy {
   Proxy(
+    ability: option.None,
     period: option.None,
     effect_id: Spell4EffectsId(effect),
     delay_ms: 0,

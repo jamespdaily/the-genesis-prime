@@ -364,7 +364,10 @@ pub fn the_wanted_list_holds_the_amp_spells_of_set_0_in_id_order_after_the_worn_
       // its copy of the gear.
       copies: copies.Copies(
         ..entered.copies,
-        bars: limited_action_set.held_bars(saved:),
+        bars: limited_action_set.held_bars(
+          saved:,
+          class_bar: limited_support.class_abilities_of(tables:, class_id:),
+        ),
         gear: worn,
       ),
     )
@@ -515,7 +518,10 @@ fn standing_frames(
       // The unit reads the held AMPs from its copy of the bars (part 7a1).
       copies: copies.Copies(
         ..entered.copies,
-        bars: limited_action_set.held_bars(saved:),
+        bars: limited_action_set.held_bars(
+          saved:,
+          class_bar: limited_support.class_abilities_of(tables:, class_id:),
+        ),
       ),
     )
   let wanted =

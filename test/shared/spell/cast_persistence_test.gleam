@@ -302,6 +302,7 @@ pub fn a_target_persistence_on_a_cast_whose_primary_target_is_a_creature_is_not_
     support.with_effects(spell: support.child(spell4_id: 7006, base: 3), kinds: [
       spell_plan.ProxyEffect(
         spell_plan.Proxy(
+          ability: None,
           period: None,
           effect_id: Spell4EffectsId(2),
           delay_ms: 0,
@@ -948,6 +949,7 @@ fn periodic_holder(
       tag: spend.always,
       target: spell_plan.OnCaster,
       spell: support.child(spell4_id: 7030, base: 7030),
+      ability: None,
       gains: [],
       period: Some(spell_plan.Periodic(
         schedule: Schedule(
@@ -1245,6 +1247,7 @@ pub fn augmented_blades_stack_removal_buff_ends_with_its_last_kinetic_rage_stack
         tag: spend.always,
         target: spell_plan.OnCaster,
         spell: rage,
+        ability: None,
         gains: [],
         period: Some(spell_plan.Periodic(
           schedule: Schedule(

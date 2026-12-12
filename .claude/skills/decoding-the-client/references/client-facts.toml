@@ -20800,10 +20800,10 @@ gap = "What the events raised do for the UI was not followed; the removal's effe
 name = "LootManagerRemoveOwner"
 
 ["0x140096540"]
-statement = "Reads the type data of message 0x262 for unit type 18 (PinataLoot): the Creature2 id (18 bits), an item id (32 bits), a 32-bit count and a loot type (4 bits)."
-proof = "Decompiled (saved C 8eb22adb6de47956): ReadBits32 width 0x12 at +0, 0x20 at +4, 0x20 at +8, 4 at +0xc; a null record gives 0x80004005. It is entry 18 of the pointer table at 0x140c1ea30 (see the fact on message 0x262's type data). InitUnitFromCreate 0x140456960, case 0x12: the unit's name is the text of the loot type's table row for the item id (6 VirtualItem, 7 LootSpell, 0 Item, 2 the text 0x20d3f, 8 AccountItem, 9 AccountCurrency), or the creature's own name when the row is missing or the loot type is another; the count is not read. After the switch (0x140456960.c lines 755 to 774) a non-zero Creature2 id with no FindCreatureInfo row reports an error and returns 0x80004005 when the case set the flag, as case 0x12 does (bVar4 = true, line 343), so the create fails; an id of 0 takes the path with no lookup."
+statement = "Reads the type data of message 0x262 for unit type 18 (PinataLoot): the Creature2 id (18 bits), a 32-bit id whose table the loot type names (an Item2 id for loot type 0, a VirtualItem id for 6, a LootSpell id for 7, an AccountItem id for 8, an AccountCurrencyType id for 9; not read for 2, cash), a 32-bit count and a loot type (4 bits)."
+proof = "Decompiled (saved C 8eb22adb6de47956): ReadBits32 width 0x12 at +0, 0x20 at +4, 0x20 at +8, 4 at +0xc; a null record gives 0x80004005. It is entry 18 of the pointer table at 0x140c1ea30 (see the fact on message 0x262's type data). InitUnitFromCreate 0x140456960 (saved C 73a2c399c3faf4ef), case 0x12, lines 277 to 345: the 32-bit id (param_2[3]) is looked up by the loot type (param_2[5]) in VirtualItem 0x140248ac0 (6, name at row +0x14), LootSpell 0x140211b00 (7, row +0x18), Item2 0x1402096e0 (0, row +0xb0), AccountItem 0x1401e8c20 (8, through its item or other row), AccountCurrencyType 0x1401e87e0 (9, row +4); loot type 2 takes the text 0x20d3f ('Cash') and does not read the id; the creature's own name is used when the row is missing or the loot type is another; the count (param_2[4]) is not read in this case. After the switch (0x140456960.c lines 755 to 774) a non-zero Creature2 id with no FindCreatureInfo row reports an error and returns 0x80004005 when the case set the flag, as case 0x12 does (bVar4 = true, line 343), so the create fails; an id of 0 takes the path with no lookup."
 grade = "fairly sure"
-gap = "What the count does is not read: no use of the record's 0x10 in the case for type 18 was found."
+gap = "What the count does is not read: no use of the record's 0x10 in the case for type 18 was found. Whether a cash pinata's 32-bit id should carry the amount is not shown by this reader or case."
 name = "ReadPinataLootTypeData"
 
 ["0x1403a64f0"]
@@ -20839,3 +20839,112 @@ gap = "What 0x1405fdfd0 tests over the loot list is not read through (it walks t
 statement = "Message 0x262's body read by the client for a pinata: unit id 4242, type 18, Creature2 id 262143, item id 1234, count 3, loot type 15, then a tail with no stats, movement commands, properties or item visuals and zero in every other value are the 536 bits 92100000 d2ffffd2 04000003 0000000f 00000000 00000000 00000000 00000000 00000000 00000000 00000000 20000000 00000000 00002000 00000000 00000000 000000 (67 bytes), which the reader takes whole, 535 bits read and 1 bit of padding. With Creature2 id 7 and loot type 0 the bytes are 92100000 d20100d2 04000003 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 20000000 00000000 00002000 00000000 00000000 000000, also taken whole."
 proof = "The client's own reader through scripts/client_oracle.py check 610 on each of the two bodies (2026-12-11): result 'ACCEPTED whole', padding_bits 1, bits_read 535, total_bits 536, id 610. The bytes are the server's codec output (unit_create_pinata.encode) for those values; the layout is that of 0x140096540 and the type table of opcode.0x262; test/data/message/loot_message_vector_test.gleam asserts the first body against the codec, and test/data/message/unit_create_message_test.gleam reads the second as a pinata."
 grade = "sure"
+
+
+# Loot pinata: what the client needs to draw one, the creature and display it chooses
+
+["0x14045f080.pinata_toss"]
+statement = "Starts the toss of a loot pinata unit when its actor is ready: with a loot entry for the unit, the pending-toss flag set and an actor model, it plans an arc to a random point, moves the unit along it, picks the loot quality and plays the toss visual effect on the unit's icon model; it reads the icon model without a null check, so a pinata with no icon model crashes the client."
+proof = "Decompiled (saved C, hash c46bd29540ae9b90): looks up the unit id in the loot entries at game+0x7d90+0x28; continues only when unit+0x3648 != 0 and unit+0x16e8 != 0; RandomFloatInRange for the arc; movement commands 1, 8, 0xb, 0x1b, 0x16; quality from the entry's item row +0x158, else entry[5]+0x1c, else kind 9 gives 7 or 4; visual effect 0x3600 or 0x3c00. Disassembly (scratch llvm-objdump listing of WildStar64.exe .text): 0x14045ff44 mov rcx,[rdi+0x3698]; 0x14045ff52 mov rax,[rcx] (no test before it); then call [rax+0x180]. Called from 0x140467f50 at 0x1404692b9. Seen live: an access violation reading address 0 at WildStar64+0x45ff52, 0.2 s after a type 18 unit create with display id 0 and a LootNotify for that unit id."
+grade = "fairly sure"
+gap = "The quality and effect branches are read from Ghidra's decompile; the null read at 0x14045ff52 is read from the instructions."
+
+["0x140467f50.pinata_model"]
+statement = "When a loot pinata unit's actor finishes loading, the client loads the icon model named by the unit's Creature2DisplayInfo assetPath and attaches it to the actor; a pinata with no display info gets no icon model."
+proof = "Decompiled (saved C, hash 2580df99bb1ce2aa): plVar11 = unit+0x3698 (disassembly 0x14046817f lea rdi,[r14+0x3698]); any old object is released; then if unit type == 0x12 and unit+0xd08 (display row) != 0 and *plVar11 is null, it loads the path at row +8 (string pool 0x140c3fe68) through world+0x7250 slot 0x28 into plVar11, and on success attaches it to the actor at unit+0x16e8 through slot 0x380 with attachment 0xa8. Then calls 0x14045f080 (0x1404692b9). This is the only writer of unit+0x3698 in the scratch disassembly besides the constructor 0x140454380 (zero) and the destructor 0x1404550d0 (release)."
+grade = "fairly sure"
+gap = "The writer search was a text search of a scratch llvm-objdump listing for operand +0x3698, not a query.py request; a write through a computed pointer would not show."
+
+["opcode.0x262.pinata"]
+statement = "A loot pinata unit (type 18) is made only when its Creature2 id is 0 or names a row, and it shows and tosses only when its 17-bit display id names a Creature2DisplayInfo row with an assetPath the client loads; display id 0 with a LootNotify for the unit crashes the client. The loot kind names the unit: 0 item (Item2), 2 cash (text 134463 'Cash'), 6 VirtualItem, 7 LootSpell, 8 AccountItem, 9 AccountCurrencyType; any other kind, or a missing row, uses the Creature2 name."
+proof = "InitUnitFromCreate 0x140456960 (saved C, hash 73a2c399c3faf4ef) case 0x12: name from kind param_2[5] via 0x1402096e0 (Item2, row +0xb0), text 0x20d3f (134463), 0x140248ac0 (VirtualItem, row +0x14), 0x140211b00 (LootSpell, row +0x18), 0x1401e8c20 (AccountItem), 0x1401e87e0 (AccountCurrencyType, row +4), else the creature name; sets unit+0x3648 = 1; a non-zero creature id with no Creature2 row gives ReportError and returns 0x80004005; display from param_2[0x46] through SetUnitDisplayInfo 0x14047c210 only. SetUnitCreature 0x140458a40 sets no display. Icon model: 0x140467f50.pinata_model. Crash: 0x14045f080."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile; the table behind each kind is named by the table pointer in each lookup function, and the meaning of kinds 6 to 9 in game play is not settled."
+
+["0x1403da850"]
+statement = "Picks the Creature2 of a loot pinata from its loot kind, id and amount: an item by the item's LootPinataInfo row, cash by fixed amount steps (1 copper 19830, 100 silver 19828, 10000 gold 19829, 1000000 platinum 19831), a virtual item, loot spell, account item or currency by their own rows; with no match it uses Creature2 17512."
+proof = "Decompiled (saved C, hash 8eb22adb6de47956): kind 0: item info 0x1400b5df0 then 0x1403d8d00; kind 6: 0x140248ac0 then 0x1403d8eb0; kind 7: 0x140211b00 row +0xc; kind 2: thresholds at 0x140af6b18 = [1, 100, 10000, 1000000] (query.py bytes) and creatures at 0x140c58bc8 = [0x4d76, 0x4d74, 0x4d75, 0x4d77] (query.py bytes), searched from index 3 down, below 1 gives 0x4d76; kind 8: 0x1401e8c20 then 0x1403d8d00; kind 9: 0x1403d8f70; the chosen LootPinataInfo row's +0x1c, default 0x4468. Callers 0x1403db050, 0x14045ef50, 0x14047f770. Rows: gleam run -m tools/table_rows -- Creature2 17512 19828 19829 19830 19831 (names Copper, Silver, Gold, Platinum pinatas and the generic white item icon)."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile and two byte reads; the client uses this to choose, but whether the server's creature id in 0x262 must equal this choice is not shown by the client."
+name = "PickPinataCreature"
+
+["0x1403d8d00"]
+statement = "Finds the LootPinataInfo row for an item: by the item's id, then its type, then its category, then its family; with none it finds no row, and the chooser 0x1403da850 uses its own constant creature 17512."
+proof = "Decompiled (saved C, hash 8eb22adb6de47956): looks up the item id map, then item info +0x144, +0x148, +0x140 in the maps that 0x1404422f0 builds from LootPinataInfo at offsets 0x18, 0x1d, 0x22 of its map block. Item 7439 (gleam run -m tools/table_rows -- Item2 7439: type 237, category 94, family 25) matches LootPinataInfo row 82 by type (creature2IdChest 29195) before row 14 by family (17482); gleam run -m tools/table_rows -- LootPinataInfo."
+grade = "fairly sure"
+gap = "The item info offsets (+0x140 family, +0x144 type, +0x148 category) were matched by the map each one indexes, not by reading the item info builder."
+name = "FindItemPinataInfo"
+
+["0x1403d8eb0"]
+statement = "Finds the LootPinataInfo row for a virtual item by its id."
+proof = "Decompiled (saved C, hash 8eb22adb6de47956): looks up the virtual item id in a map built by 0x1404422f0 from LootPinataInfo.virtualItemId."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile."
+name = "FindVirtualItemPinataInfo"
+
+["0x1403d8f70"]
+statement = "Finds the LootPinataInfo row for an account currency type by its id."
+proof = "Decompiled (saved C, hash 8eb22adb6de47956): looks up the currency id in the map at offset 0x27 of the block 0x1404422f0 builds from LootPinataInfo.accountCurrencyTypeId."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile."
+name = "FindCurrencyPinataInfo"
+
+["0x1404422f0"]
+statement = "Builds the client's LootPinataInfo lookups at load: one by item, virtual item, item type, item category, item family and account currency type, with a row whose keys are all 0 filed in none of them (see 0x1404422f0.loot_pinata_keys)."
+proof = "Decompiled (saved C, hash 45db9ea8bc8ed260): walks the LootPinataInfo rows and inserts each by its first non-zero key column into its map, and skips a row with every key 0. gleam run -m tools/table_rows -- LootPinataInfo: 163 rows; row 1 has every key 0 and creature2IdChest 17512."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile."
+name = "BuildPinataLookups"
+
+["0x1403db050"]
+statement = "Handles a loot pinata's loot being taken: picks the pinata creature again, removes the pinata unit and plays its fly-to-player effect."
+proof = "Decompiled (saved C, hash c46bd29540ae9b90): calls 0x1403da850, removes the unit, calls 0x1403dab40."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile; which message triggers it was not traced."
+name = "OnPinataLootTaken"
+
+["0x1403dab40"]
+statement = "Plays a loot pinata's fly-to effect using the unit's icon model, only for a pinata unit that has one."
+proof = "Decompiled (saved C, hash 2580df99bb1ce2aa): reads unit+0x3698 only when the unit type is 0x12 and checks it for null."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile."
+name = "PlayPinataFlyTo"
+
+["LootPinataInfo.creature2IdChest"]
+statement = "The Creature2 shown as the loot pinata for the row's item, item type, category, family, virtual item or currency."
+proof = "Read by 0x1403da850 as row +0x1c. gleam run -m tools/table_rows -- LootPinataInfo: 163 rows; row 1 (all keys 0) 17512, row 2 copper 19830, rows 16, 17, 18 give 19828, 19829, 19831, row 82 (item type 237) 29195. gleam run -m tools/table_rows -- Creature2 29195 17482 17512: names 'Loot Pinata Icon - Trash - Metal Scraps' and 'Loot Pinata White Item (Generic) Icon'; all 119 pinata rows are archetype 29, faction 219."
+grade = "sure"
+
+["Creature2DisplayGroupEntry.pinata"]
+statement = "A loot pinata creature's icon display is its Creature2DisplayGroupEntry display; most pinata creatures have one entry, and the display's assetPath is the icon model."
+proof = "gleam run -m tools/table_rows -- Creature2DisplayGroupEntry creature2DisplayGroupId=28712: one entry, display 26493 (creature 29195). Group 26489 (creatures 17512, 17482): display 23902. Creatures 19830, 19828, 19829, 19831: displays 26461, 26462, 26466, 26463. gleam run -m tools/table_rows -- Creature2DisplayInfo 26493 23902: assetPath Art\\Icon\\Trash\\MetalScraps\\Icon_Trash_MetalScraps_000.m3, scale 1, hitRadius 1. 117 of the 119 pinata creatures have one entry; 58320 and 65527 have 6."
+grade = "fairly sure"
+gap = "The client takes the display only from message 0x262, so the server's choice of the group entry is the rule; for the 2 creatures with 6 entries, which one to send is not settled."
+
+["0x1404422f0.loot_pinata_keys"]
+statement = "At load the client files each LootPinataInfo row under one key only, its most specific non-zero column in the order item, virtual item, item type, item category, item family, account currency type; rows are read in table order and a row whose key is already filed is skipped, so the first row in table order wins a tie. A row with every key 0 is filed nowhere."
+proof = "Decompiled (saved C 0x1404422f0.c, hash 45db9ea8bc8ed260, lines 485 to 640): loops the LootPinataInfo rows by index 0 up (PTR_u_LootPinataInfo_140a6b240); tests row +4 (item2Id), +0x14 (virtualItemId), +8 (item2TypeId), +0xc (item2CategoryId), +0x10 (item2FamilyId), +0x18 (accountCurrencyTypeId) in that order and picks the map at block offsets 0xe, 0x13, 0x18, 0x1d, 0x22, 0x27 for the first non-zero one; with all six 0 it goes to the next row (LAB_140442fce). Each branch first walks the key's hash bucket; a match jumps past the one insert. Disassembly (scratch llvm-objdump listing of WildStar64.exe .text): six found branches at 0x140442dbd, 0x140442e24, 0x140442e8d, 0x140442ef4, 0x140442f5a, 0x140442fb6 each jne 0x140442fc7, past the only insert call 0x140442fc2 call 0x1400bd4a0."
+grade = "sure"
+
+["0x1403da850.default"]
+statement = "The pinata chooser's default creature, 17512, is a constant in the client, not read from LootPinataInfo row 1; rows 1, 2, 16, 17 and 18 (every key 0) are never looked up, and cash uses the client's own amount steps."
+proof = "Decompiled (saved C 0x1403da850.c, hash 8eb22adb6de47956): iVar4 = 0x4468 (line 12) and iVar5 = 0x4468 (line 67); disassembly (scratch llvm-objdump listing) 0x1403da85f mov esi, 0x4468. The builder files no row with every key 0 (0x1404422f0.loot_pinata_keys). gleam run -m tools/table_rows -- LootPinataInfo: rows 1, 2, 16, 17, 18 have every key 0, with creature2IdChest 17512, 19830, 19828, 19829, 19831; the cash creatures are the constants at 0x140c58bc8 (see 0x1403da850)."
+grade = "sure"
+
+["LootPinataInfo.key_ties"]
+statement = "LootPinataInfo has no tie under the key the client files each row by: 0 shared keys for item, virtual item, item type, item category, item family and account currency type. Raw columns do repeat (category 47, 104, 110; family 16, 24, 25, 27, 36), but in each repeat at most one row has that column as its most specific key and the rest are filed under their item type, so the family or category lookup finds one row: family 16 row 3 (29352), family 24 row 7 (29207), family 25 row 14 (17482), family 27 row 8 (18212), family 36 row 153 (29209), category 47 row 107 (29166), category 138 row 118 (19236); category 104 and 110 have no category-filed row."
+proof = "gleam run -m tools/table_rows -- LootPinataInfo: 163 rows in id order. Grouped by each row's most specific non-zero key (the builder's order, 0x1404422f0.loot_pinata_keys): 0 groups larger than 1 in any of the six keys. Grouped by raw column: item2CategoryId 47 (6 rows), 104 (4), 110 (2); item2FamilyId 16 (6), 24 (2), 25 (2), 27 (7), 36 (5); no repeats in item2Id, virtualItemId, item2TypeId, accountCurrencyTypeId. 17 rows set more than one key (20, 22, 23, 24, 25, 29, 106, 108, 109, 110, 112, 114 type+category+family; 118 category+family; 155 to 158 type+family); each is filed under its first."
+grade = "fairly sure"
+gap = "The rows were read with table_rows and grouped by a scratch script, not by a test."
+
+["0x14049d6d0"]
+statement = "Prerequisite type 221's test: whether the player has the ability whose Spell4Base id is the condition's objectId in one of the first 12 slots of the active action set. A first unit that is missing or is not the player fails; comparison 1 passes when the ability is in those slots, 2 when it is not, any other comparison fails. The value is not read."
+proof = "Disassembly (scratch llvm-objdump listing of WildStar64.exe .text): 0x14049d6d6 test rdx, rdx / 0x14049d6db xor eax, eax (no unit gives 0); 0x14049d6e5 cmp rdx, [r9+0x78] (game 0x78, the player) / jne 0 ; 0x14049d6eb mov eax, [r9+0x6dec] (the active set); 0x14049d6f5 to 0x14049d707 set x 0x180 + game 0xac0 (the set's shortcuts, record 0x1403c1ea0 GetLasShortcut: game 0xac0 + (set x 0x30 + slot) x 8); 0x14049d718 cmp [rcx+0x118], r11d (shortcut word 0x118, the Spell4Base id: records 0x14077dfa0 and 0x1403b9fb0) with a null shortcut skipped; 0x14049d728 cmp rdx, 0xc (slots 0 to 11); 0x14049d731 dec r10d / je (comparison 1 gives found); 0x14049d736 dec r10d / jne 0 ; 0x14049d73d sete (comparison 2 gives not found). Saved C 0x14049d6d0.c (hash 8eb22adb6de47956) agrees. Reached from EvaluatePrerequisiteCondition 0x1404a2100 case 0xdd: 0x1404a2e74 mov r9d, [rsi+8] (objectId); 0x1404a2e78 mov r8d, [rsi+4] (comparison); 0x1404a2e7c mov rdx, [rdx] (the first unit); 0x1404a2e82 call [rax+0x190]; the class 0x140b67740's slot 0x190 at 0x140b678d0 holds 0x14049d6d0 (query.py bytes 0x140b678d0 length 16: d0d6494001000000 60d7494001000000, the next being type 227's 0x14049d760)."
+grade = "sure"
+name = "PrerequisiteAbilityOnBar"
+
+["Prerequisite.prerequisiteTypeId.221"]
+statement = "Prerequisite type 221 ('Spell requirement not met', text 481019): the check's first unit is the player and the ability whose Spell4Base id is the objectId is in slots 0 to 11 of the player's active action set; comparison 1 passes when it is, 2 when it is not; any other comparison or a unit that is not the player fails, and the value is not read. Rows: 58 conditions in 48 Prerequisite rows (47 in the first condition, 11 in the second, none in the third); comparison 1 on 43, 2 on 15; 35 distinct objectIds, every one a Spell4Base row; the value is 0 except row 6854 (2), which the client ignores. The test is 0x14049d6d0."
+proof = "Test: 0x14049d6d0 (disassembly and slot bytes there). Rows: `gleam run -m tools/table_rows -- Prerequisite prerequisiteTypeId0=221`, `-- Prerequisite prerequisiteTypeId1=221`, `-- Prerequisite prerequisiteTypeId2=221` (none), counted by a scratch script; `-- Spell4Base` with the 35 objectIds prints 35 rows; `-- PrerequisiteType 221` localizedTextIdError 481019, read with `client_files.py text 481019`."
+grade = "fairly sure"
+gap = "The counts come from a scratch script over table_rows output, not a test. The active set is read as a 32-bit word at game 0x6dec where other readers take the byte; that the upper bytes are 0 is not read."

@@ -233,7 +233,7 @@ fn a_bars_copy(
 ) -> #(Int, copy.Change, List(Frame)) {
   #(
     state.copies.revisions.bars + 1,
-    copy.BarsChanged(bars: copy.Bars(held_tiers: [], held_amps: [])),
+    copy.BarsChanged(bars: copy.Bars(held_tiers: [], held_amps: [], bar: [])),
     [marked(message_id: 0x0169, mark: 3)],
   )
 }
@@ -1604,7 +1604,8 @@ pub fn an_old_characters_copy_is_dropped_before_its_revision_is_read_test() -> N
   use <- owned_test.run(20_000)
   let unit = unit_take_support.entered()
   let held = unit.copies.revisions.bars
-  let change = copy.BarsChanged(bars: copy.Bars(held_tiers: [], held_amps: []))
+  let change =
+    copy.BarsChanged(bars: copy.Bars(held_tiers: [], held_amps: [], bar: []))
   list.each([held - 1, held, held + 1], fn(revision) {
     let #(after, outs) =
       unit_take_support.take(
@@ -1643,7 +1644,7 @@ pub fn the_attached_characters_old_copy_ends_the_unit_process_test() -> Nil {
                 from: unit_take_support.the_character(),
                 revision:,
                 change: copy.BarsChanged(
-                  bars: copy.Bars(held_tiers: [], held_amps: []),
+                  bars: copy.Bars(held_tiers: [], held_amps: [], bar: []),
                 ),
                 before: [],
               ),
