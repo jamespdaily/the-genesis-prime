@@ -21,6 +21,7 @@ import genesis_prime/data/message/character_info_request.{
 import genesis_prime/data/message/path_change_request.{type PathChangeRequest}
 import genesis_prime/data/message/path_unlock_request.{type PathUnlockRequest}
 import genesis_prime/data/message/quest_turn_in.{type QuestTurnIn}
+import genesis_prime/data/message/take_loot.{type TakeLoot}
 import genesis_prime/data/message/vendor_buyback.{type VendorBuyback}
 import genesis_prime/data/message/vendor_purchase.{type VendorPurchase}
 import genesis_prime/data/table/id.{type TradeskillId}
@@ -42,6 +43,10 @@ pub type Intent {
   Inventory(asked: inventory.Asked)
   /// 0x00BE, the buy from the open vendor.
   Purchase(buy: VendorPurchase)
+  /// 0x014F, the take of one loot entry.
+  LootTake(take: TakeLoot)
+  /// 0x01AD, the take of all loot in range.
+  LootVacuum
   /// 0x00BB, the buy back from the open vendor.
   BuyBack(back: VendorBuyback)
   /// 0x0166 or 0x0167, the sale to the open vendor.

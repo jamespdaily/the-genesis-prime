@@ -17,7 +17,11 @@ import bots/game_client
 import bots/item_bot
 import genesis_prime/connection/state as connection_state
 import genesis_prime/data/message/loot_notify
+import genesis_prime/data/message/loot_taken
+import genesis_prime/data/message/take_loot
 import genesis_prime/data/message/unit_create_pinata
+import genesis_prime/data/table/loader/store
+import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/root/server
 import genesis_prime/shared/creature/creature_drop.{Row}
 import gleam/list
@@ -36,11 +40,18 @@ import tools/owned_test
 
 const stimpack = 14_838
 
-pub fn a_kill_sends_loot_notify_and_pickup_units_and_leaves_the_bags_alone_through_the_whole_server_test() -> Nil {
-  use <- owned_test.run(120_000)
-  use tables <- fixture_tables.changes(edits: [
-    without_paralytic_surges_recharge,
-  ])
+/// A Medic of level 1 has killed the planted Beast whose list holds one stimpack, and every frame
+/// is read up to the loot notify and the pickup unit.
+type Killed {
+  Killed(
+    started: login_support.Started,
+    game: game_client.Game,
+    frames: List(Frame),
+    beast_unit_id: Int,
+  )
+}
+
+fn killed_for_a_drop(tables tables: store.Tables) -> Killed {
   let assert Ok(lists) =
     creature_drop.select(
       rows: [
@@ -128,11 +139,25 @@ pub fn a_kill_sends_loot_notify_and_pickup_units_and_leaves_the_bags_alone_throu
       list.contains(ids, loot_notify.message_id)
       && list.contains(ids, unit_create_pinata.message_id)
     })
-  let frames = list.append(fight, more)
+  Killed(
+    started:,
+    game:,
+    frames: list.append(fight, more),
+    beast_unit_id: beast.unit_id,
+  )
+}
+
+pub fn a_kill_sends_loot_notify_and_pickup_units_and_leaves_the_bags_alone_through_the_whole_server_test() -> Nil {
+  use <- owned_test.run(120_000)
+  use tables <- fixture_tables.changes(edits: [
+    without_paralytic_surges_recharge,
+  ])
+  let Killed(started:, game:, frames:, beast_unit_id:) =
+    killed_for_a_drop(tables:)
   let notifies =
     bot_frames.decoded(frames, loot_notify.message_id, loot_notify.decode)
   let assert [notify] = notifies as "one loot notify for the one drop"
-  assert notify.owner_unit_id == beast.unit_id
+  assert notify.owner_unit_id == beast_unit_id
     as "opcode.0x7f2: the loot is of the corpse, the unit the kill left"
   let assert [item] = notify.items as "one item"
   assert #(item.item_id, item.can_loot, item.explosion) == #(stimpack, 1, 0)
@@ -151,6 +176,45 @@ pub fn a_kill_sends_loot_notify_and_pickup_units_and_leaves_the_bags_alone_throu
     as "the pickup unit's id is the loot id (0x1403a64f0), and it stands for the item"
   assert item_bot.answer_in(frames:).added == []
     as "the kill adds no item to the bags: no 0x111, reason 15 or other"
+  game_client.close(game:)
+  login_support.stop(started)
+}
+
+pub fn a_kill_then_a_take_sends_the_bag_update_and_the_0x8a5_in_order_test() -> Nil {
+  use <- owned_test.run(120_000)
+  use tables <- fixture_tables.changes(edits: [
+    without_paralytic_surges_recharge,
+  ])
+  let Killed(started:, game:, frames:, beast_unit_id:) =
+    killed_for_a_drop(tables:)
+  let assert [notify] =
+    bot_frames.decoded(frames, loot_notify.message_id, loot_notify.decode)
+  let assert [item] = notify.items
+  let assert Ok(body) =
+    take_loot.encode(take_loot.TakeLoot(
+      owner_unit_id: notify.owner_unit_id,
+      loot_id: item.loot_id,
+      one_item: 0,
+    ))
+  game_client.send_world(game:, message_id: take_loot.message_id, body:)
+  let #(taking, _) =
+    game_client.read_until(game:, have: <<>>, found: fn(frames) {
+      list.any(frames, fn(frame) { frame.message_id == loot_taken.message_id })
+    })
+  let ids = list.map(taking, fn(frame) { frame.message_id })
+  assert list.filter(ids, fn(id) { id == 0x0111 || id == loot_taken.message_id })
+    == [0x0111, loot_taken.message_id]
+    as "the take writes the bag's item frame, then the answer to the looter, once each"
+  let added = item_bot.answer_in(frames: taking).added
+  assert list.map(added, fn(held) { #(held.item.item_id, held.reason) })
+    == [#(stimpack, 15)]
+    as "the stimpack is in the bags with the loot reason 15 (the take is sent by 0x14039cff0, 0x14039d0f0 or 0x140516ae0; Item.CodeEnumItemUpdateReason 15)"
+  let assert [taken] =
+    bot_frames.decoded(taking, loot_taken.message_id, loot_taken.decode)
+  assert taken.owner_unit_id == beast_unit_id
+    as "the answer names the corpse, the owner the notify named"
+  assert taken.item.loot_id == item.loot_id
+    as "and the loot id of the pickup unit the client destroys on it (0x1403db050)"
   game_client.close(game:)
   login_support.stop(started)
 }

@@ -79,6 +79,7 @@ import genesis_prime/data/message/item_move.{type ItemMove}
 import genesis_prime/data/message/item_split.{type ItemSplit}
 import genesis_prime/data/message/item_use.{type ItemUse}
 import genesis_prime/data/message/login_request.{type LoginRequest}
+import genesis_prime/data/message/loot_vacuum.{type LootVacuum}
 import genesis_prime/data/message/move_speed_setting.{type MoveSpeedSetting}
 import genesis_prime/data/message/network_report.{type NetworkReport}
 import genesis_prime/data/message/own_auctions_request.{type OwnAuctionsRequest}
@@ -108,6 +109,7 @@ import genesis_prime/data/message/send_whisper.{type SendWhisper}
 import genesis_prime/data/message/sprint.{type Sprint}
 import genesis_prime/data/message/statistic_event.{type StatisticEvent}
 import genesis_prime/data/message/stuck_recall.{type StuckRecall}
+import genesis_prime/data/message/take_loot.{type TakeLoot}
 import genesis_prime/data/message/take_me_home_request.{type TakeMeHomeRequest}
 import genesis_prime/data/message/terrain_loaded.{type TerrainLoaded}
 import genesis_prime/data/message/title_show_request.{type TitleShowRequest}
@@ -213,6 +215,8 @@ pub type ClientMessage {
   TitleShowRequest(message: TitleShowRequest)
   CharacterInfoRequest(message: CharacterInfoRequest)
   TakeMeHomeRequest(message: TakeMeHomeRequest)
+  TakeLoot(message: TakeLoot)
+  LootVacuum(message: LootVacuum)
 }
 
 /// Why a body is not a message the client sends.
@@ -422,6 +426,8 @@ pub fn decode(
       )
     0x052E ->
       decoded(body, message_id, take_me_home_request.decode, TakeMeHomeRequest)
+    0x014F -> decoded(body, message_id, take_loot.decode, TakeLoot)
+    0x01AD -> decoded(body, message_id, loot_vacuum.decode, LootVacuum)
     _ -> Error(UnknownMessage(message_id:))
   }
 }
@@ -521,6 +527,8 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     TitleShowRequest(message:) -> title_show_request.encode(message)
     CharacterInfoRequest(message:) -> character_info_request.encode(message)
     TakeMeHomeRequest(message:) -> take_me_home_request.encode(message)
+    TakeLoot(message:) -> take_loot.encode(message)
+    LootVacuum(message:) -> loot_vacuum.encode(message)
   }
 }
 
@@ -615,6 +623,8 @@ pub fn message_id(message: ClientMessage) -> Int {
     TitleShowRequest(..) -> title_show_request.message_id
     CharacterInfoRequest(..) -> character_info_request.message_id
     TakeMeHomeRequest(..) -> take_me_home_request.message_id
+    TakeLoot(..) -> take_loot.message_id
+    LootVacuum(..) -> loot_vacuum.message_id
   }
 }
 
@@ -709,6 +719,8 @@ pub fn name(message: ClientMessage) -> String {
     TitleShowRequest(..) -> "title_show_request"
     CharacterInfoRequest(..) -> "character_info_request"
     TakeMeHomeRequest(..) -> "take_me_home_request"
+    TakeLoot(..) -> "take_loot"
+    LootVacuum(..) -> "loot_vacuum"
   }
 }
 

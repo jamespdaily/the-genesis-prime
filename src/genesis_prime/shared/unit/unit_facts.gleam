@@ -49,7 +49,8 @@ pub type OwnLife {
 
 /// What the rules of the character read of the unit, as it stands at one time: the
 /// units of its picture by unit id, and the player's own life and place (which holds the
-/// way it faces, `start_place.facing`).
+/// way it faces, `start_place.facing`) and the player's own unit id, which the client names as
+/// the looter of an item it took.
 pub type Facts {
-  Facts(units: Dict(Int, Fact), life: OwnLife, place: Place)
+  Facts(units: Dict(Int, Fact), life: OwnLife, place: Place, own_unit_id: Int)
 }

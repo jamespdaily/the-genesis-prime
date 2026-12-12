@@ -206,7 +206,7 @@ pub fn a_linked_creature_used_twice_gives_one_item_and_a_second_spawn_gives_the_
   let #(held, _) =
     driver.steps(state: asked, rules:, messages: [
       loot.answered(
-        store.Bought(amount: 0, made: [loot.made(item2: 20_785, guid: 900)]),
+        store.Bought(amount: 0, made: [loot.made(item2: 20_785, guid: 900, count: 1)]),
       ),
     ])
   // The same object again: 1 held of 2, but the object gave its item already.
@@ -278,7 +278,7 @@ pub fn the_use_of_a_placed_collect_creature_gives_the_item_once_test() -> Nil {
   let #(held, _) =
     driver.steps(state: asked, rules:, messages: [
       loot.answered(
-        store.Bought(amount: 0, made: [loot.made(item2: 6497, guid: 900)]),
+        store.Bought(amount: 0, made: [loot.made(item2: 6497, guid: 900, count: 1)]),
       ),
     ])
   let #(_, outs) =
@@ -375,7 +375,7 @@ pub fn a_collect_objective_with_fewer_creatures_than_its_count_lets_one_object_c
       as "each use of the same spawn asks for the item"
     // The first item makes a stack; each later one grows it, which the ask already says.
     let made = case guid {
-      900 -> [loot.made(item2: 17_646, guid:)]
+      900 -> [loot.made(item2: 17_646, guid:, count: 1)]
       _ -> []
     }
     let #(held, _) =

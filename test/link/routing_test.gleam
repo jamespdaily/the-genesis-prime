@@ -508,6 +508,9 @@ const owners = [
     LifeFact,
     PlaceFact,
   ]),
+  // The take and the vacuum of held loot, which read the life and the place.
+  #(InsideWorldMessage, 0x014F, CharacterAfterUnit, [LifeFact, PlaceFact]),
+  #(InsideWorldMessage, 0x01AD, CharacterAfterUnit, [LifeFact, PlaceFact]),
   // The held items and the ability builder's save, which read the life only.
   #(InsideWorldMessage, 0x0182, CharacterAfterUnit, [LifeFact]),
   #(InsideWorldMessage, 0x017D, CharacterAfterUnit, [LifeFact]),

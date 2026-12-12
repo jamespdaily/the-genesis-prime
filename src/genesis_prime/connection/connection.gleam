@@ -648,6 +648,8 @@ fn character_intent(
     | intent_character.Purchase(..)
     | intent_character.BuyBack(..)
     | intent_character.Sale(..)
+    | intent_character.LootTake(..)
+    | intent_character.LootVacuum
     | intent_character.TradeskillLearn(..) ->
       connection_link_host.taken(
         session:,

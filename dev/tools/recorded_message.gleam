@@ -743,6 +743,8 @@ fn role_of(message: ClientMessage) -> Role {
     | client_message.QuestIgnore(..)
     | client_message.QuestTurnIn(..)
     | client_message.VendorPurchase(..)
+    | client_message.TakeLoot(..)
+    | client_message.LootVacuum(..)
     | client_message.VendorBuyback(..)
     | client_message.VendorSale(..)
     | client_message.VendorSellJunk(..)

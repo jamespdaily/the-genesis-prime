@@ -282,6 +282,7 @@ pub fn facts_of(entered entered: State, now now: Now) -> unit_facts.Facts {
     picture: entered.shown,
     life: entered.life,
     place: movement.place(state: entered.movement),
+    own_unit_id: entered.unit_id,
     now_ms: now.monotonic_ms,
   )
 }
@@ -303,6 +304,7 @@ pub fn event_facts_of(
         units: dict.new(),
         life: player_life.own(life: entered.life),
         place: movement.place(state: entered.movement),
+        own_unit_id: entered.unit_id,
       )
   }
 }
