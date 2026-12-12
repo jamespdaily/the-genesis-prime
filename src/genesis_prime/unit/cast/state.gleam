@@ -618,6 +618,7 @@ pub type Due {
     parent: Spell4Id,
     primary_target: Int,
     named_player: Option(Int),
+    named_creature: Option(Int),
     proxy: Proxy,
     counted_with: AdvanceWith,
     from: Option(PressedFrom),
@@ -889,11 +890,22 @@ pub type Resolution {
 
 /// The primary target of the cast a bag press starts, as its spell's targeting kind
 /// judged the unit the press named (genesis_prime/unit/cast/press `at_a_unit`): the
-/// caster, or another player in the caster's sight (`Caster.players_in_sight`). A cast
-/// at a creature, on the ground or of a kind the server does not read is on the caster.
+/// caster, another player in the caster's sight (`Caster.players_in_sight`), or a creature
+/// the picture shows. A cast on the ground or of a kind the server does not read is on the
+/// caster.
 pub type PressTarget {
   OnCaster
   OnPlayer(unit_id: Int)
+  /// A creature the picture shows, as the press saw it: what the target checks of the
+  /// client's `0x1403b2240` read of it. A press held, queued or released later is judged by
+  /// this sight of it, not a new one.
+  OnNamedCreature(unit_id: Int, seen: CreatureSeen)
+}
+
+/// What the caster's picture showed of a creature when a press named it: whether it lives,
+/// the crowd-control states it held and where it stood.
+pub type CreatureSeen {
+  CreatureSeen(alive: Bool, held: List(CrowdControlState), body: activate.Body)
 }
 
 /// Why a press is refused before it starts a cast: the unit it names, or the spell.
@@ -914,7 +926,8 @@ pub type Role {
   /// that started it, its use or its worn spell (`handed_down`), none otherwise.
   /// `named_player` is the player the child was started on when a bag press named that player
   /// (`Live.named_player`), none for a child on the caster, on a struck unit or started by a
-  /// proc or a tick. `fired` says the cast belongs to a proc's result: the cast a proc fire
+  /// proc or a tick. `named_creature` is the creature the child was started on when a bag press
+  /// named that creature (`Live.named_creature`). `fired` says the cast belongs to a proc's result: the cast a proc fire
   /// starts and every Proxy child, tick child and delayed child below it. A fired cast raises
   /// no event for any proc (`cast_proc` module doc, the reading
   /// `Spell4Effects.effectType.14.chaining`).
@@ -922,6 +935,7 @@ pub type Role {
     counted_with: AdvanceWith,
     from: Option(PressedFrom),
     named_player: Option(Int),
+    named_creature: Option(Int),
     fired: Bool,
   )
   /// The ability's own spell, which opens a threshold when its method has one.
@@ -1056,6 +1070,11 @@ pub type Live {
     /// activation, a passive, a proc's spell) and for a child started on the caster or on a
     /// struck unit: a primary target that stands for the caster is never this player.
     named_player: Option(Int),
+    /// The creature a bag press named as the cast's primary target, and that a child started on
+    /// that creature carries on: a Proxy aimed at the primary target starts its child on this
+    /// creature. None unless a Targeted press named a creature the picture shows, and for a
+    /// child started on the caster, on a player or on a struck unit.
+    named_creature: Option(Int),
     /// The caster's pose when the cast started, which its 0x7fd or 0x7ff carries and the
     /// client stores once (`0x14053a210.held_position`).
     started_at: area.Pose,
@@ -1128,6 +1147,8 @@ pub type Lingering {
     /// What the children of the cast take from the item that pressed it (`handed_down` of its
     /// `Live` cast), so a quest button's is never kept.
     handed_down: Option(PressedFrom),
+    /// The creature the cast's press named, as on its `Live` cast.
+    named_creature: Option(Int),
     /// Whether the cast belongs to a proc's result, as on its `Live` cast.
     fired: Bool,
   )
@@ -1644,6 +1665,9 @@ pub type Holder {
     phase: HolderPhase,
     /// What the children of the cast take from the item that pressed it (`handed_down`).
     handed_down: Option(PressedFrom),
+    /// The creature the cast's press named (`Live.named_creature`), which the children of its
+    /// periodic Proxy aimed at the primary target start on.
+    named_creature: Option(Int),
     /// Whether the cast belongs to a proc's result (`Live.fired`), which its children and
     /// the events of its ticks follow.
     fired: Bool,
@@ -1680,6 +1704,7 @@ pub fn holder_of(
           False -> BeforeFirstGo
         },
         handed_down: handed_down(live:),
+        named_creature: live.named_creature,
         fired: live.fired,
       ))
     Error(Nil), Ok(lingering) ->
@@ -1692,6 +1717,7 @@ pub fn holder_of(
         ticking: lingering.ticking,
         phase: LastGoGone,
         handed_down: lingering.handed_down,
+        named_creature: lingering.named_creature,
         fired: lingering.fired,
       ))
     Error(Nil), Error(Nil) -> Error(Nil)

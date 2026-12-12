@@ -143,6 +143,10 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Default attack",
+      missing: "a class attack strikes no creature the player holds: the Areas table has a row only for a spell of a level-1 ability tree, a class attack such as Spell4 26434 is in none, so the strike of its cast at a creature finds no area and hits no one",
+    ),
+    gap.Entry(
+      area: "Default attack",
       missing: "a Proxy gated by a prerequisite of type 221 (the player's active ability bar holds, or does not hold, an ability): the cast does not read type 221, so a press of the Warrior's or the Stalker's attack starts the parent and no child, as the other four classes' attacks do",
     ),
     gap.Entry(

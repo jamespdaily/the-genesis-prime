@@ -103,9 +103,9 @@ import genesis_prime/unit/cast/state.{
   HoldForCast, Holding, Immune, Item, ItemAtPlace, ItemPress, Lingering, Listed,
   Live, Log, ModifierEnd, ModifierStart, NoClientCastId, NoInteraction,
   NoInteractionWaits, NoItemSpell, NodesEnd, NotBuilt, NotSentByClient, OnCaster,
-  OnPlayer, Passive, Plain, PlayerChangeEnd, PressNotBuilt, PressRefused,
-  PressedAt, ProcDue, QuestAdvanceDue, QuestAdvanced, QuestButton, Reached,
-  Recall, Recalled, Refuse, RepeatHeld, Resolution, ResourceMoved,
+  OnNamedCreature, OnPlayer, Passive, Plain, PlayerChangeEnd, PressNotBuilt,
+  PressRefused, PressedAt, ProcDue, QuestAdvanceDue, QuestAdvanced, QuestButton,
+  Reached, Recall, Recalled, Refuse, RepeatHeld, Resolution, ResourceMoved,
   RestrictionEnd, Send, Shortcut, ShortcutCast, Stage, Standing, StandingKey,
   StartChild, StartHeld, Started, StartedMoving, Starts, State, StateEnd,
   StealthChanged, Strike, TargetModifierStart, Threshold, Tick, UnbuiltItemSpell,
@@ -2622,6 +2622,7 @@ fn proc_started(
     parent: holder_spell4_id,
     primary_target: at,
     named_player:,
+    named_creature: None,
     counted_with: WithNothing,
     from:,
     fired: True,
@@ -2638,7 +2639,8 @@ fn proc_started(
 /// child below a fired cast (`Child.fired`). `named_player` is the player a child of a Proxy
 /// aimed at the primary target is started on (`children`): a player the caster no longer sees
 /// starts no child, and a debug line says so, as the press's own rule refuses a press at a
-/// player out of sight.
+/// player out of sight. `named_creature` is the creature such a child is started on; the
+/// picture of creatures is the connection's, so no sight check is made here.
 fn child_started(
   cast cast: State,
   caster caster: Caster,
@@ -2648,6 +2650,7 @@ fn child_started(
   parent parent: Spell4Id,
   primary_target primary_target: Int,
   named_player named_player: Option(Int),
+  named_creature named_creature: Option(Int),
   counted_with counted_with: AdvanceWith,
   from from: Option(PressedFrom),
   fired fired: Bool,
@@ -2680,7 +2683,13 @@ fn child_started(
         parent: Some(parent),
         primary_target:,
         client_cast_id: None,
-        role: Child(counted_with:, from:, named_player:, fired:),
+        role: Child(
+          counted_with:,
+          from:,
+          named_player:,
+          named_creature:,
+          fired:,
+        ),
         spent: None,
         reserved: [],
       )
@@ -3149,9 +3158,11 @@ fn press_of(
 /// client tests the resolved spell, `0x1403c0144`, fact `cast.proxy_press`), the faction
 /// test of a press at a player (`press_target.faction_precheck`, which the client runs
 /// before the caster's checks), the verdict on the spell, and, when the caster's checks pass
-/// or queue the press, the rest of the target's checks (`press_target.judge`). Every start
+/// or queue the press, the rest of the target's checks (`press_target.judge` for a player,
+/// `cast_press.creature_refusal` for a creature, as the press saw it). Every start
 /// of a bag cast passes here, so a repeat, a queued press and a press released from a wait
-/// are judged by the players in sight of the input that starts them. A Proxy of such a press is cast as the press itself (`Base` of
+/// are judged by the players in sight of the input that starts them, and by the creature as
+/// the press that named it saw it. A Proxy of such a press is cast as the press itself (`Base` of
 /// the Proxy's spell), so a Proxy with a threshold of its own opens it.
 fn press_resolved(
   cast cast: State,
@@ -3176,11 +3187,15 @@ fn press_resolved(
         True -> dict.get(caster.other_players, unit_id) |> option.from_result
         False -> None
       }
-    OnCaster -> None
+    OnCaster | OnNamedCreature(..) -> None
   }
   let target_unseen = case resolution.primary_target {
     OnPlayer(..) -> option.is_none(target_state)
-    OnCaster -> False
+    OnCaster | OnNamedCreature(..) -> False
+  }
+  let creature_seen = case resolution.primary_target {
+    OnNamedCreature(seen:, ..) -> Some(seen)
+    OnCaster | OnPlayer(..) -> None
   }
   let judged = case
     target_unseen,
@@ -3200,11 +3215,12 @@ fn press_resolved(
         now_ms:,
         is_release:,
         target: target_state,
+        creature: creature_seen,
       )
   }
   let primary_target = case resolution.primary_target {
     OnCaster -> caster.unit_id
-    OnPlayer(unit_id:) -> unit_id
+    OnPlayer(unit_id:) | OnNamedCreature(unit_id:, ..) -> unit_id
   }
   case judged {
     Accept(paid:) -> {
@@ -3669,9 +3685,15 @@ fn tick_child_started(
       root: holder.root,
       parent: holder.spell.spell4_id,
       primary_target: unit_id,
-      named_player: case unit_id == caster.unit_id {
+      named_player: case
+        unit_id == caster.unit_id || holder.named_creature == Some(unit_id)
+      {
         True -> None
         False -> Some(unit_id)
+      },
+      named_creature: case holder.named_creature == Some(unit_id) {
+        True -> Some(unit_id)
+        False -> None
       },
       counted_with: WithNothing,
       from: holder.handed_down,
@@ -3708,6 +3730,7 @@ fn fire(
           proxy:,
           primary_target:,
           named_player:,
+          named_creature:,
           counted_with:,
           from:,
           fired:,
@@ -3721,6 +3744,7 @@ fn fire(
             parent:,
             primary_target:,
             named_player:,
+            named_creature:,
             counted_with:,
             from:,
             fired:,
@@ -4171,6 +4195,7 @@ fn proxy_children_found(
       proxy:,
       targets: units,
       players: [],
+      creatures: [],
       root: holder.root,
       parent: holder.spell.spell4_id,
       counted_with: WithNothing,
@@ -4772,6 +4797,7 @@ fn own_cast_started(
       counted_with: WithNothing,
       from: None,
       named_player: None,
+      named_creature: None,
       fired: False,
     ),
     spent: None,
@@ -4981,8 +5007,22 @@ fn start(
       parent:,
       primary_target:,
       named_player: case role {
-        Base(..) if primary_target != caster.unit_id -> Some(primary_target)
+        Base(..) if primary_target != caster.unit_id ->
+          case dict.has_key(caster.players_in_sight, primary_target) {
+            True -> Some(primary_target)
+            False -> None
+          }
         Child(named_player:, ..) -> named_player
+        Base(..) | Stage(..) | Passive(..) | Activation(..) | Shortcut(..) ->
+          None
+      },
+      named_creature: case role {
+        Base(..) if primary_target != caster.unit_id ->
+          case dict.has_key(caster.players_in_sight, primary_target) {
+            True -> None
+            False -> Some(primary_target)
+          }
+        Child(named_creature:, ..) -> named_creature
         Base(..) | Stage(..) | Passive(..) | Activation(..) | Shortcut(..) ->
           None
       },
@@ -5511,6 +5551,7 @@ fn go(
               caster:,
               primary_target: live.primary_target,
               named_player: live.named_player,
+              named_creature: live.named_creature,
               phase:,
               started_at: live.started_at,
               primary_pose: case live.primary_target == caster.unit_id {
@@ -5652,6 +5693,7 @@ fn go(
               proxy:,
               targets: proxy_targets(proxy:, caster:, live:, struck:),
               players: proxy_players(proxy:, live:, struck:),
+              creatures: proxy_creatures(proxy:, live:),
               root: live.root,
               parent: live.spell.spell4_id,
               counted_with: live.counted_with,
@@ -6952,7 +6994,8 @@ fn proxy_targets(
   case proxy.target {
     spell_plan.OnCaster -> [caster.unit_id]
     spell_plan.OnPrimaryTarget -> [
-      option.unwrap(live.named_player, caster.unit_id),
+      option.or(live.named_player, live.named_creature)
+      |> option.unwrap(caster.unit_id),
     ]
     spell_plan.OnEachStruck -> cast_gate.hit_units(struck:)
     spell_plan.OnEachAlly -> cast_gate.hit_players(struck:)
@@ -6979,6 +7022,19 @@ fn proxy_players(
   }
 }
 
+/// The units among `proxy_targets` that are the creature the press named: the creature for a
+/// Proxy aimed at the primary target when no player was named, none for any other aim.
+fn proxy_creatures(proxy proxy: Proxy, live live: Live) -> List(Int) {
+  case proxy.target, live.named_player, live.named_creature {
+    spell_plan.OnPrimaryTarget, None, Some(creature) -> [creature]
+    spell_plan.OnPrimaryTarget, _, _
+    | spell_plan.OnCaster, _, _
+    | spell_plan.OnEachStruck, _, _
+    | spell_plan.OnEachAlly, _, _
+    -> []
+  }
+}
+
 /// The children of a Proxy on the units `targets`, each the named spell as a child cast
 /// of `parent` with `root` as its root, counting its quest rows with `counted_with` and
 /// reading the item's value `from`: a go gives the caster for a Proxy aimed at the caster,
@@ -7000,6 +7056,7 @@ fn children(
   proxy proxy: Proxy,
   targets targets: List(Int),
   players players: List(Int),
+  creatures creatures: List(Int),
   root root: Spell4Id,
   parent parent: Spell4Id,
   counted_with counted_with: AdvanceWith,
@@ -7040,6 +7097,10 @@ fn children(
               True -> Some(primary_target)
               False -> None
             },
+            named_creature: case list.contains(creatures, primary_target) {
+              True -> Some(primary_target)
+              False -> None
+            },
             counted_with:,
             from:,
             fired:,
@@ -7067,6 +7128,7 @@ fn child(
   parent parent: Spell4Id,
   primary_target primary_target: Int,
   named_player named_player: Option(Int),
+  named_creature named_creature: Option(Int),
   counted_with counted_with: AdvanceWith,
   from from: Option(PressedFrom),
   fired fired: Bool,
@@ -7082,6 +7144,7 @@ fn child(
         parent:,
         primary_target:,
         named_player:,
+        named_creature:,
         counted_with:,
         from:,
         fired:,
@@ -7095,6 +7158,7 @@ fn child(
             parent:,
             primary_target:,
             named_player:,
+            named_creature:,
             proxy:,
             counted_with:,
             from:,
@@ -7200,6 +7264,7 @@ fn finish_or_linger(
               nodes: dict.from_list(kept),
               ticking: live.ticking,
               handed_down: cast_state.handed_down(live:),
+              named_creature: live.named_creature,
               fired: live.fired,
             ),
           ),

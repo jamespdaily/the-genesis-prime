@@ -862,8 +862,8 @@ fn node_ended_now(
 
 /// The Proxies of a go that start their child at each tick (`Proxy.period`); the others
 /// start theirs at the go. One aimed at the caster ticks on the caster; one aimed at the
-/// primary target ticks on the player the bag press named, or on the caster when it named
-/// none (`named_player`), as the go starts its child; one aimed at the area ticks on the
+/// primary target ticks on the player or the creature the bag press named, or on the caster
+/// when it named none (`named_player`, `named_creature`), as the go starts its child; one aimed at the area ticks on the
 /// cast's primary target, the unit whose node ends it, and carries the go's `phase`, the pose
 /// the cast started at and the pose the primary target stood in at the go (`primary_pose`,
 /// none for the caster), which the units inside the area are found around at each tick.
@@ -872,6 +872,7 @@ pub fn proxies_ticking(
   caster caster: Caster,
   primary_target primary_target: Int,
   named_player named_player: Option(Int),
+  named_creature named_creature: Option(Int),
   phase phase: Int,
   started_at started_at: area.Pose,
   primary_pose primary_pose: Option(area.Pose),
@@ -883,7 +884,8 @@ pub fn proxies_ticking(
           unit_id: case proxy.target {
             spell_plan.OnCaster -> caster.unit_id
             spell_plan.OnPrimaryTarget ->
-              option.unwrap(named_player, caster.unit_id)
+              option.or(named_player, named_creature)
+              |> option.unwrap(caster.unit_id)
             spell_plan.OnEachStruck | spell_plan.OnEachAlly -> primary_target
           },
           life: 0,

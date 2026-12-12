@@ -7639,7 +7639,8 @@ type Reach {
   /// `prerequisite.checked_by_creature`).
   StruckUnits
   /// The caster and creatures the go struck under one prerequisite, or a unit no strike
-  /// names (the primary target of a press, which is the caster), or a row of a kind that
+  /// names (the primary target of a press, which is the caster, a player or a creature the
+  /// press named), or a row of a kind that
   /// reads its aim from its flags: the cast rule cannot check a prerequisite that reads a
   /// creature's state for these.
   PastTheCaster
@@ -8730,7 +8731,9 @@ pub fn tree(
 /// (`cast` `press_of`, `children`, `proc_started`).
 pub type Start {
   /// By a press: the ability's own spell, a threshold stage and a Proxy the press walks. The
-  /// primary target is the caster, since a press does not read the player's target.
+  /// primary target is the unit a Targeted press names, a player in the caster's sight or a
+  /// creature the picture shows, and the caster for a spell cast at the caster or on the ground
+  /// (`press` `at_a_unit`).
   Pressed
   /// By a Proxy of another spell, on the caster, on each unit that spell struck or on each ally
   /// its area selected: the primary target is the caster for the first, the struck unit for
