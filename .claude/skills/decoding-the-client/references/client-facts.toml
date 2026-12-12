@@ -20839,3 +20839,84 @@ gap = "What 0x1405fdfd0 tests over the loot list is not read through (it walks t
 statement = "Message 0x262's body read by the client for a pinata: unit id 4242, type 18, Creature2 id 262143, item id 1234, count 3, loot type 15, then a tail with no stats, movement commands, properties or item visuals and zero in every other value are the 536 bits 92100000 d2ffffd2 04000003 0000000f 00000000 00000000 00000000 00000000 00000000 00000000 00000000 20000000 00000000 00002000 00000000 00000000 000000 (67 bytes), which the reader takes whole, 535 bits read and 1 bit of padding. With Creature2 id 7 and loot type 0 the bytes are 92100000 d20100d2 04000003 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 20000000 00000000 00002000 00000000 00000000 000000, also taken whole."
 proof = "The client's own reader through scripts/client_oracle.py check 610 on each of the two bodies (2026-12-11): result 'ACCEPTED whole', padding_bits 1, bits_read 535, total_bits 536, id 610. The bytes are the server's codec output (unit_create_pinata.encode) for those values; the layout is that of 0x140096540 and the type table of opcode.0x262; test/data/message/loot_message_vector_test.gleam asserts the first body against the codec, and test/data/message/unit_create_message_test.gleam reads the second as a pinata."
 grade = "sure"
+
+
+# Loot pinata: what the client needs to draw one, the creature and display it chooses
+
+["0x14045f080.pinata_toss"]
+statement = "Starts the toss of a loot pinata unit when its actor is ready: with a loot entry for the unit, the pending-toss flag set and an actor model, it plans an arc to a random point, moves the unit along it, picks the loot quality and plays the toss visual effect on the unit's icon model; it reads the icon model without a null check, so a pinata with no icon model crashes the client."
+proof = "Decompiled (saved C, hash c46bd29540ae9b90): looks up the unit id in the loot entries at game+0x7d90+0x28; continues only when unit+0x3648 != 0 and unit+0x16e8 != 0; RandomFloatInRange for the arc; movement commands 1, 8, 0xb, 0x1b, 0x16; quality from the entry's item row +0x158, else entry[5]+0x1c, else kind 9 gives 7 or 4; visual effect 0x3600 or 0x3c00. Disassembly (scratch llvm-objdump listing of WildStar64.exe .text): 0x14045ff44 mov rcx,[rdi+0x3698]; 0x14045ff52 mov rax,[rcx] (no test before it); then call [rax+0x180]. Called from 0x140467f50 at 0x1404692b9. Seen live: an access violation reading address 0 at WildStar64+0x45ff52, 0.2 s after a type 18 unit create with display id 0 and a LootNotify for that unit id."
+grade = "fairly sure"
+gap = "The quality and effect branches are read from Ghidra's decompile; the null read at 0x14045ff52 is read from the instructions."
+
+["0x140467f50.pinata_model"]
+statement = "When a loot pinata unit's actor finishes loading, the client loads the icon model named by the unit's Creature2DisplayInfo assetPath and attaches it to the actor; a pinata with no display info gets no icon model."
+proof = "Decompiled (saved C, hash 2580df99bb1ce2aa): plVar11 = unit+0x3698 (disassembly 0x14046817f lea rdi,[r14+0x3698]); any old object is released; then if unit type == 0x12 and unit+0xd08 (display row) != 0 and *plVar11 is null, it loads the path at row +8 (string pool 0x140c3fe68) through world+0x7250 slot 0x28 into plVar11, and on success attaches it to the actor at unit+0x16e8 through slot 0x380 with attachment 0xa8. Then calls 0x14045f080 (0x1404692b9). This is the only writer of unit+0x3698 in the scratch disassembly besides the constructor 0x140454380 (zero) and the destructor 0x1404550d0 (release)."
+grade = "fairly sure"
+gap = "The writer search was a text search of a scratch llvm-objdump listing for operand +0x3698, not a query.py request; a write through a computed pointer would not show."
+
+["opcode.0x262.pinata"]
+statement = "A loot pinata unit (type 18) is made only when its Creature2 id is 0 or names a row, and it shows and tosses only when its 17-bit display id names a Creature2DisplayInfo row with an assetPath the client loads; display id 0 with a LootNotify for the unit crashes the client. The loot kind names the unit: 0 item (Item2), 2 cash (text 134463 'Cash'), 6 VirtualItem, 7 LootSpell, 8 AccountItem, 9 AccountCurrencyType; any other kind, or a missing row, uses the Creature2 name."
+proof = "InitUnitFromCreate 0x140456960 (saved C, hash 73a2c399c3faf4ef) case 0x12: name from kind param_2[5] via 0x1402096e0 (Item2, row +0xb0), text 0x20d3f (134463), 0x140248ac0 (VirtualItem, row +0x14), 0x140211b00 (LootSpell, row +0x18), 0x1401e8c20 (AccountItem), 0x1401e87e0 (AccountCurrencyType, row +4), else the creature name; sets unit+0x3648 = 1; a non-zero creature id with no Creature2 row gives ReportError and returns 0x80004005; display from param_2[0x46] through SetUnitDisplayInfo 0x14047c210 only. SetUnitCreature 0x140458a40 sets no display. Icon model: 0x140467f50.pinata_model. Crash: 0x14045f080."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile; the table behind each kind is named by the table pointer in each lookup function, and the meaning of kinds 6 to 9 in game play is not settled."
+
+["0x1403da850"]
+statement = "Picks the Creature2 of a loot pinata from its loot kind, id and amount: an item by the item's LootPinataInfo row, cash by fixed amount steps (1 copper 19830, 100 silver 19828, 10000 gold 19829, 1000000 platinum 19831), a virtual item, loot spell, account item or currency by their own rows; with no match it uses Creature2 17512."
+proof = "Decompiled (saved C, hash 8eb22adb6de47956): kind 0: item info 0x1400b5df0 then 0x1403d8d00; kind 6: 0x140248ac0 then 0x1403d8eb0; kind 7: 0x140211b00 row +0xc; kind 2: thresholds at 0x140af6b18 = [1, 100, 10000, 1000000] (query.py bytes) and creatures at 0x140c58bc8 = [0x4d76, 0x4d74, 0x4d75, 0x4d77] (query.py bytes), searched from index 3 down, below 1 gives 0x4d76; kind 8: 0x1401e8c20 then 0x1403d8d00; kind 9: 0x1403d8f70; the chosen LootPinataInfo row's +0x1c, default 0x4468. Callers 0x1403db050, 0x14045ef50, 0x14047f770. Rows: gleam run -m tools/table_rows -- Creature2 17512 19828 19829 19830 19831 (names Copper, Silver, Gold, Platinum pinatas and the generic white item icon)."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile and two byte reads; the client uses this to choose, but whether the server's creature id in 0x262 must equal this choice is not shown by the client."
+name = "PickPinataCreature"
+
+["0x1403d8d00"]
+statement = "Finds the LootPinataInfo row for an item: by the item's id, then its type, then its category, then its family; with none it gives the default row."
+proof = "Decompiled (saved C, hash 8eb22adb6de47956): looks up the item id map, then item info +0x144, +0x148, +0x140 in the maps that 0x1404422f0 builds from LootPinataInfo at offsets 0x18, 0x1d, 0x22 of its map block. Item 7439 (gleam run -m tools/table_rows -- Item2 7439: type 237, category 94, family 25) matches LootPinataInfo row 82 by type (creature2IdChest 29195) before row 14 by family (17482); gleam run -m tools/table_rows -- LootPinataInfo."
+grade = "fairly sure"
+gap = "The item info offsets (+0x140 family, +0x144 type, +0x148 category) were matched by the map each one indexes, not by reading the item info builder."
+name = "FindItemPinataInfo"
+
+["0x1403d8eb0"]
+statement = "Finds the LootPinataInfo row for a virtual item by its id."
+proof = "Decompiled (saved C, hash 8eb22adb6de47956): looks up the virtual item id in a map built by 0x1404422f0 from LootPinataInfo.virtualItemId."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile."
+name = "FindVirtualItemPinataInfo"
+
+["0x1403d8f70"]
+statement = "Finds the LootPinataInfo row for an account currency type by its id."
+proof = "Decompiled (saved C, hash 8eb22adb6de47956): looks up the currency id in the map at offset 0x27 of the block 0x1404422f0 builds from LootPinataInfo.accountCurrencyTypeId."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile."
+name = "FindCurrencyPinataInfo"
+
+["0x1404422f0"]
+statement = "Builds the client's LootPinataInfo lookups at load: one by item, virtual item, item type, item category, item family and account currency type, with the all-zero row as the default."
+proof = "Decompiled (saved C, hash 45db9ea8bc8ed260): walks the LootPinataInfo rows and inserts each by its non-zero key column into its map. gleam run -m tools/table_rows -- LootPinataInfo: 163 rows; row 1 has every key 0 and creature2IdChest 17512."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile."
+name = "BuildPinataLookups"
+
+["0x1403db050"]
+statement = "Handles a loot pinata's loot being taken: picks the pinata creature again, removes the pinata unit and plays its fly-to-player effect."
+proof = "Decompiled (saved C, hash c46bd29540ae9b90): calls 0x1403da850, removes the unit, calls 0x1403dab40."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile; which message triggers it was not traced."
+name = "OnPinataLootTaken"
+
+["0x1403dab40"]
+statement = "Plays a loot pinata's fly-to effect using the unit's icon model, only for a pinata unit that has one."
+proof = "Decompiled (saved C, hash 2580df99bb1ce2aa): reads unit+0x3698 only when the unit type is 0x12 and checks it for null."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile."
+name = "PlayPinataFlyTo"
+
+["LootPinataInfo.creature2IdChest"]
+statement = "The Creature2 shown as the loot pinata for the row's item, item type, category, family, virtual item or currency."
+proof = "Read by 0x1403da850 as row +0x1c. gleam run -m tools/table_rows -- LootPinataInfo: 163 rows; row 1 (all keys 0) 17512, row 2 copper 19830, rows 16, 17, 18 give 19828, 19829, 19831, row 82 (item type 237) 29195. gleam run -m tools/table_rows -- Creature2 29195 17482 17512: names 'Loot Pinata Icon - Trash - Metal Scraps' and 'Loot Pinata White Item (Generic) Icon'; all 119 pinata rows are archetype 29, faction 219."
+grade = "sure"
+
+["Creature2DisplayGroupEntry.pinata"]
+statement = "A loot pinata creature's icon display is its Creature2DisplayGroupEntry display; most pinata creatures have one entry, and the display's assetPath is the icon model."
+proof = "gleam run -m tools/table_rows -- Creature2DisplayGroupEntry creature2DisplayGroupId=28712: one entry, display 26493 (creature 29195). Group 26489 (creatures 17512, 17482): display 23902. Creatures 19830, 19828, 19829, 19831: displays 26461, 26462, 26466, 26463. gleam run -m tools/table_rows -- Creature2DisplayInfo 26493 23902: assetPath Art\\Icon\\Trash\\MetalScraps\\Icon_Trash_MetalScraps_000.m3, scale 1, hitRadius 1. 117 of the 119 pinata creatures have one entry; 58320 and 65527 have 6."
+grade = "fairly sure"
+gap = "The client takes the display only from message 0x262, so the server's choice of the group entry is the rule; for the 2 creatures with 6 entries, which one to send is not settled."
