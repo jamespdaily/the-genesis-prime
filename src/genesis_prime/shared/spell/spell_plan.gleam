@@ -1296,6 +1296,11 @@ pub type Proxy {
     /// Which unit the child cast is made on, from the effect's `targetFlags`.
     target: ProxyTarget,
     spell: Spell,
+    /// The Spell4Base the row names when it names an ability (`proxy_names_a_base`): `spell`
+    /// is then the ability planned at tier 1, and a press of the player's own ability swaps in
+    /// the plan of the tier the player holds (genesis_prime/unit/cast/press `with_held_children`).
+    /// None for a row that names a Spell4.
+    ability: Option(Spell4BaseId),
     /// The first phase's gains of a child started at each struck unit, given once
     /// at the go of the parent whose units it struck; none for a child on the
     /// caster and for a periodic Proxy, whose child gives its own at each tick.
@@ -3655,6 +3660,7 @@ pub fn server_proxy(child child: Spell, phase_flags phase_flags: Int) -> Proxy {
     tag: spend.always,
     target: OnCaster,
     spell: child,
+    ability: None,
     gains: [],
     period: None,
   )
@@ -4004,6 +4010,10 @@ fn proxy_of(
     tag: tag_of(effect:),
     target:,
     spell: Spell(..child, effects: kept),
+    ability: case proxy_names_a_base(effect:) {
+      True -> Some(Spell4BaseId(effect.data_bits00))
+      False -> None
+    },
     gains: list.filter_map(lifted, fn(planned) { as_gain(kind: planned.kind) }),
     period:,
   )

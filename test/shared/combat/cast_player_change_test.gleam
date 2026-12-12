@@ -1564,6 +1564,7 @@ fn proxy_of(
     tag: spend.always,
     target:,
     spell: child,
+    ability: None,
     gains: [],
   )
 }

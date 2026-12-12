@@ -2653,6 +2653,7 @@ pub fn a_proc_fires_own_cast_raises_no_landing_so_a_landing_row_does_not_chain_b
   let child_in_333 = Spell(..cast_of_proc(spell4_id: 250_401), groups: [333])
   let to_child =
     spell_plan.Proxy(
+      ability: None,
       period: None,
       effect_id: Spell4EffectsId(90_002),
       delay_ms: 0,
@@ -3989,6 +3990,7 @@ fn healed_through_a_child(
       kinds: [
         spell_plan.ProxyEffect(
           spell_plan.Proxy(
+            ability: None,
             period: None,
             effect_id: Spell4EffectsId(90_002),
             delay_ms: 0,
@@ -4873,6 +4875,7 @@ pub fn a_proxy_aimed_at_the_primary_target_of_a_proc_cast_at_another_unit_starts
   let fired =
     spell_plan.with_proxies(spell: cast_of_proc(spell4_id: 250_201), proxies: [
       spell_plan.Proxy(
+        ability: None,
         period: None,
         effect_id: Spell4EffectsId(90_002),
         delay_ms: 0,
@@ -5525,6 +5528,7 @@ pub fn a_spell_a_proc_fired_raises_no_event_that_fires_a_proc_test() -> Nil {
   let with_child =
     spell_plan.with_proxies(spell: hitter(school: 2), proxies: [
       spell_plan.Proxy(
+        ability: None,
         period: None,
         effect_id: Spell4EffectsId(90_002),
         delay_ms: 0,
@@ -6062,6 +6066,7 @@ fn proxy_of(
   period period: option.Option(spell_plan.Periodic),
 ) -> spell_plan.Proxy {
   spell_plan.Proxy(
+    ability: None,
     period:,
     effect_id: Spell4EffectsId(90_002),
     delay_ms:,

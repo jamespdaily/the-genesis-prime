@@ -309,11 +309,25 @@ fn armed(class_id class_id: Int, bar bar: List(Int)) -> Caster {
 }
 
 /// The client's plans of every ability, with these abilities (Spell4Base, tier) held at the tier
-/// given (`held_tier.plans_of`), as `unit_settings.held_plans` makes them.
+/// given (`held_tier.plans_of`), as `unit_settings.held_plans` makes them. The fixture's
+/// SpellLevel rows leave out two branch abilities the client's table holds (Engineer 41426 and
+/// Esper 36009, levels 6 and 10), so they are planted as `plans_with_later` plans them from the
+/// full table.
 fn plans_holding(held held: List(#(Int, Int))) -> Plans {
   let tables = fixture_tables.shared()
+  let sources = spell_plan.sources_of(tables:)
+  let planted =
+    list.fold(
+      [41_426, 36_009],
+      spell_plan.plans_with_later(tables),
+      fn(plans, spell4_id) {
+        let assert Ok(spell) =
+          spell_plan.ability_alone(tables:, sources:, spell4_id:)
+        dict.insert(plans, spell.spell4_base_id.value, spell)
+      },
+    )
   held_tier.plans_of(
-    plans: spell_plan.plans_with_later(tables),
+    plans: planted,
     tier_plans: spell_plan.tier_plans(tables),
     tiers: spell_tier.tiers(tables),
     held: list.map(held, fn(entry) { #(Spell4BaseId(entry.0), entry.1) }),
@@ -339,7 +353,7 @@ fn pressed_in(
       now: support.at(ms:),
     )
     as "a 0xE3 is taken whatever it comes to"
-  support.answered_with_no_targets(state:, effects:, at: ms)
+  support.answered_as(caster:, state:, effects:, at: ms, struck: [], rolls: [])
 }
 
 /// The Spell4 ids one press of the class's armed attack starts, with this bar and these held tiers.
@@ -387,18 +401,19 @@ pub fn an_armed_stalker_and_an_armed_warrior_press_casts_the_default_child_test(
 
 pub fn a_press_with_a_branch_ability_on_the_bar_casts_that_ability_at_its_tier_test() -> Nil {
   use <- owned_test.run(60_000)
-  // Each row: the class, its parent, the branch ability on the bar, the child at tier 1 and the
-  // child at tier 2 (the first Spell4 row of the ability at each tier).
+  // Each row: the class, its parent, the branch ability on the bar, the spells the child starts
+  // at tier 1 and at tier 2 (the first Spell4 row of the ability at each tier, then the spells
+  // its Proxy effects start: the Stalker's 38765 holds one to 38767).
   let rows = [
-    #(warrior, 55_543, 18_309, 32_078, 48_040),
-    #(stalker, 55_198, 23_148, 38_765, 59_229),
+    #(warrior, 55_543, 18_309, [32_078], [48_040]),
+    #(stalker, 55_198, 23_148, [38_765, 38_767], [59_229, 59_245]),
   ]
   list.each(rows, fn(row) {
     let #(class_id, parent, ability, tier_1, tier_2) = row
-    assert started_by(class_id:, bar: [ability], held: []) == [parent, tier_1]
+    assert started_by(class_id:, bar: [ability], held: []) == [parent, ..tier_1]
       as "the child of the ability on the bar is cast, not the default and not the ability's own Spell4 base as a Spell4 id"
     assert started_by(class_id:, bar: [ability], held: [#(ability, 2)])
-      == [parent, tier_2]
+      == [parent, ..tier_2]
       as "a player who holds tier 2 casts the tier's child (the tier rule, an inference from the press path: marked)"
   })
 }
@@ -462,7 +477,7 @@ pub fn a_saved_bar_changes_the_next_press_test() -> Nil {
     == [30_828, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
     as "the second save is accepted: the bar no longer holds Relentless Strikes"
   let #(_, effects) =
-    pressed_in(plans:, caster: caster_with(held(saved)), state:, at: 1500)
+    pressed_in(plans:, caster: caster_with(held(saved)), state:, at: 10_000)
   assert support.started_spell4_ids(effects:) == [55_543, 398]
     as "the next press, after the save, casts the default child (type 221 reads the active set when the check runs)"
 }
@@ -490,28 +505,30 @@ pub fn a_held_ability_the_plans_cannot_cast_starts_no_child_and_logs_it_test() -
 
 pub fn the_four_other_classes_start_their_real_children_test() -> Nil {
   use <- owned_test.run(60_000)
-  // Each row: the class, then (bar, child started) for the default and for each branch. The
-  // default has an empty bar; a child of a class with no default is none.
+  // Each row: the class, then (bar, children started after the parent) for the default and for
+  // each branch. The default has an empty bar; a class with no default starts none. The
+  // Engineer's 25623 branch child 41426 holds a Proxy (Spell4Effects 179208) to 41090, which
+  // holds one to 76143, so those start with it.
   let rows = [
-    #(medic, [#([], Some(42_340)), #([38_201], Some(58_832))]),
+    #(medic, [#([], [42_340]), #([38_201], [58_832])]),
     #(engineer, [
-      #([], Some(55_048)),
-      #([26_468], Some(42_276)),
-      #([25_623], Some(41_426)),
+      #([], [55_048]),
+      #([26_468], [42_276]),
+      #([25_623], [41_426, 41_090, 76_143]),
     ]),
     #(esper, [
-      #([], Some(54_590)),
-      #([19_102], Some(32_893)),
-      #([21_613], Some(36_009)),
+      #([], [54_590]),
+      #([19_102], [32_893]),
+      #([21_613], [36_009]),
     ]),
-    #(spellslinger, [#([], None), #([27_638], Some(43_468))]),
+    #(spellslinger, [#([], []), #([27_638], [43_468])]),
   ]
   list.each(rows, fn(row) {
     let #(class_id, cases) = row
     list.each(cases, fn(case_) {
       let #(bar, child) = case_
       assert started_by(class_id:, bar:, held: [])
-        == list.append([parent_of(class_id:)], option.values([child]))
+        == [parent_of(class_id:), ..child]
         as {
           "class "
           <> int.to_string(class_id)

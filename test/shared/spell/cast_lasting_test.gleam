@@ -2497,6 +2497,7 @@ fn periodic_proxy(schedule schedule: ticking.Schedule) -> spell_plan.Proxy {
     tag: spend.always,
     target: spell_plan.OnCaster,
     spell: support.child(spell4_id: 79_757, base: 79_757),
+    ability: option.None,
     gains: [],
     period: option.Some(spell_plan.Periodic(schedule:, persistence: option.None)),
   )
