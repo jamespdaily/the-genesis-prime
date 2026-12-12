@@ -632,14 +632,15 @@ pub fn a_timed_reward_is_made_with_its_lifetime_and_starts_the_expiry_timer_test
   let outs = answered_turn_in(state: waiting, rules:, unit:, asked:)
   assert list.filter(outs, fn(out) {
       case out {
-        character_rule.MovesItemExpiry(..) -> True
+        character_rule.MovesDeadline(timer: character_rule.OfItems, ..) -> True
         _ -> False
       }
     })
     == [
-      character_rule.MovesItemExpiry(move: deadline_timer.StartDeadlineTimer(
-        after_ms: 60_000,
-      )),
+      character_rule.MovesDeadline(
+        timer: character_rule.OfItems,
+        move: deadline_timer.StartDeadlineTimer(after_ms: 60_000),
+      ),
     ]
     as "the first timed item the reward made starts the timer for its lifetime"
   let times_left =
@@ -1016,7 +1017,8 @@ fn at(
 fn expiry_moves(outs outs: List(Out)) -> List(deadline_timer.DeadlineTimer) {
   list.filter_map(outs, fn(out) {
     case out {
-      character_rule.MovesItemExpiry(move:) -> Ok(move)
+      character_rule.MovesDeadline(timer: character_rule.OfItems, move:) ->
+        Ok(move)
       _ -> Error(Nil)
     }
   })

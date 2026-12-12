@@ -4,9 +4,10 @@
 //// state and the time in, the new holder, the frames and the timer's move out.
 
 import genesis_prime/data/message/bit_stream
-import genesis_prime/data/message/loot_item.{LootItem}
+import genesis_prime/data/message/loot_item.{type LootItem, LootItem}
 import genesis_prime/data/message/loot_notify.{LootNotify}
 import genesis_prime/data/message/loot_remove.{LootRemove}
+import genesis_prime/data/message/loot_taken.{LootTaken}
 import genesis_prime/data/message/unit_create_pinata
 import genesis_prime/data/table/id.{type Item2Id}
 import genesis_prime/data/world/start_place.{type Place}
@@ -26,9 +27,20 @@ pub type Corpse {
 }
 
 /// A drop: the loot id its pickup unit and its window item are known by, the item and its
-/// count, and the corpse it lies at.
+/// count, and the corpse it lies at. `loot_type` is the client's: 0 an item, 2 cash, whose
+/// `item2_id` then holds the currency type id (a vacuum takes a loot of type 2 at any range:
+/// `CanTakeLoot`, `0x1403a64f0`). `can_loot` and `explosion` are the loot record's two flags
+/// `CanTakeLoot` reads: it refuses a drop with `can_loot` 0 or `explosion` other than 0.
 pub type Drop {
-  Drop(loot_id: Int, item2_id: Item2Id, count: Int, corpse: Corpse)
+  Drop(
+    loot_id: Int,
+    item2_id: Item2Id,
+    count: Int,
+    corpse: Corpse,
+    loot_type: Int,
+    can_loot: Int,
+    explosion: Int,
+  )
 }
 
 /// What the holder has: the drops, and the count of loot ids given so far.
@@ -76,7 +88,16 @@ pub fn hold(
   now_ms now_ms: Int,
 ) -> Held {
   let loot_id = unit_id_range.loot_id(counter: holder.given)
-  let drop = Drop(loot_id:, item2_id:, count:, corpse:)
+  let drop =
+    Drop(
+      loot_id:,
+      item2_id:,
+      count:,
+      corpse:,
+      loot_type: 0,
+      can_loot: 1,
+      explosion: 0,
+    )
   let held =
     Holder(drops: list.append(holder.drops, [drop]), given: holder.given + 1)
   Held(
@@ -119,6 +140,46 @@ pub fn due(holder holder: Holder, now_ms now_ms: Int) -> Held {
   )
 }
 
+/// The drop the holder holds under the loot id.
+pub fn find(holder holder: Holder, loot_id loot_id: Int) -> Result(Drop, Nil) {
+  list.find(holder.drops, fn(drop) { drop.loot_id == loot_id })
+}
+
+/// The holder without the drop of the loot id (one the player took), and the timer's move for
+/// the drops left: the earliest deadline may be the one that left.
+pub fn without(
+  holder holder: Holder,
+  loot_id loot_id: Int,
+  now_ms now_ms: Int,
+) -> #(Holder, List(DeadlineTimer)) {
+  let after =
+    Holder(
+      ..holder,
+      drops: list.filter(holder.drops, fn(drop) { drop.loot_id != loot_id }),
+    )
+  #(after, moved(before: holder, after:, now_ms:))
+}
+
+/// The answer to a take (0x08A5): the corpse the loot lay at, the unit that took it and the item
+/// as the loot window held it. The client destroys the pickup unit of the item's loot id
+/// (`opcode.0x8a5`).
+pub fn taken_frame(
+  drop drop: Drop,
+  looter_unit_id looter_unit_id: Int,
+) -> Frame {
+  Frame(
+    message_id: loot_taken.message_id,
+    body: bit_stream.must(
+      LootTaken(
+        owner_unit_id: drop.corpse.unit_id,
+        looter_unit_id:,
+        item: item_of(drop:),
+      ),
+      loot_taken.encode,
+    ),
+  )
+}
+
 /// The holder with its drops given up without a word, for a stay that ends. The count of loot
 /// ids given stays, so an id is not given twice.
 pub fn cleared(holder holder: Holder) -> Holder {
@@ -137,23 +198,27 @@ fn moved(
   )
 }
 
+/// The loot record the client is told of the drop, in a notify and in the take's answer.
+pub fn item_of(drop drop: Drop) -> LootItem {
+  LootItem(
+    loot_id: drop.loot_id,
+    loot_type: drop.loot_type,
+    item_id: drop.item2_id.value,
+    amount: drop.count,
+    can_loot: drop.can_loot,
+    requires_roll: 0,
+    master_only: 0,
+    explosion: drop.explosion,
+    roll_time_ms: 0,
+    circuit_random: 0,
+    glyph_random: 0,
+    item_quality_id: 0,
+    master_list: [],
+  )
+}
+
 fn notify_frame(drop drop: Drop) -> Frame {
-  let item =
-    LootItem(
-      loot_id: drop.loot_id,
-      loot_type: 0,
-      item_id: drop.item2_id.value,
-      amount: drop.count,
-      can_loot: 1,
-      requires_roll: 0,
-      master_only: 0,
-      explosion: 0,
-      roll_time_ms: 0,
-      circuit_random: 0,
-      glyph_random: 0,
-      item_quality_id: 0,
-      master_list: [],
-    )
+  let item = item_of(drop:)
   Frame(
     message_id: loot_notify.message_id,
     body: bit_stream.must(

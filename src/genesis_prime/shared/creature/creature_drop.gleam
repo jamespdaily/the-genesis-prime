@@ -286,11 +286,23 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Loot drops",
-      missing: "the take and the vacuum: a kill puts each drop in the killer's holder and sends it to the client as a loot notify and a pickup unit, but a take by the player's own action, the vacuum and the removal of a unit after a take are missing, so a drop stays in the holder until its corpse ends; a drop lives as long as its corpse (a server guess, no client or retail value is known); the drops are lost without a word at a logout, a map change or a camp (the client removes its units at a world change, so the pickup units go; that it also empties its loot manager then is not read, so the silent clear at a map change, a camp and a logout is a guess; a map change keeps the count of loot ids given, but a camp or a logout followed by a new play starts the ids at the first value again, which would meet an entry the client still holds if the guess is wrong); the roll time is sent as 0 and the master list as empty; whether the client's loot spray needs a parent unit id is open, so the notify's parent unit id is sent as 0, and which Creature2 id the pickup unit should carry is open, so it is sent as 0, and what its display info, outfit info and two factions of 0 do for it is open, so each is sent as 0",
+      missing: "the holder's drops: a drop lives in the holder as long as its corpse (a server guess, no client or retail value is known); the drops are lost without a word at a logout, a map change or a camp (the client removes its units at a world change, so the pickup units go; that it also empties its loot manager then is not read, so the silent clear at a map change, a camp and a logout is a guess; a map change keeps the count of loot ids given, but a camp or a logout followed by a new play starts the ids at the first value again, which would meet an entry the client still holds if the guess is wrong); the roll time is sent as 0 and the master list as empty; whether the client's loot spray needs a parent unit id is open, so the notify's parent unit id is sent as 0, and which Creature2 id the pickup unit should carry is open, so it is sent as 0, and what its display info, outfit info and two factions of 0 do for it is open, so each is sent as 0",
     ),
     gap.Entry(
       area: "Loot drops",
-      missing: "a drop that meets a full bag stays in the holder: what the take does with it is missing",
+      missing: "a take or a vacuum is not refused for a player under crowd control (a state of CCStates with flag 4) or riding a taxi, which the client's CanPlayerCollect (0x1403ad600) refuses before it sends a click's take, because the server holds no crowd-control or ride state for a player; a vacuum is sent under crowd control, as its sender tests none",
+    ),
+    gap.Entry(
+      area: "Loot drops",
+      missing: "a take with the one bit set (the loot window's take of one item) is refused and nothing is taken, since the server builds no loot window and the client's own take of a click sends the bit clear",
+    ),
+    gap.Entry(
+      area: "Loot drops",
+      missing: "the range of a take: a click is held to 5.0 between the edges (IsUnitLootableInRange, 0x1403a6440) and a vacuum to 30.0 (GameFormula 326, CanTakeLoot 0x1403a64f0, which sets the client's can-vacuum flag); the pickup unit's radius is taken as 0.0 and the vacuum's range is counted between the same edges, both guesses; only a vacuum takes a drop of currency at any range, a click holds it to 5.0 too",
+    ),
+    gap.Entry(
+      area: "Loot drops",
+      missing: "a drop that meets a full bag stays in the holder when it is taken, and the take sends nothing, a server choice: the client's own reply to a full bag is not read",
     ),
     gap.Entry(
       area: "Loot drops",

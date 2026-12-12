@@ -995,9 +995,10 @@ pub fn dev_command_rows_2_test() -> Nil {
     as "opcode.0x111.time_left: the new item is sent with its whole lifetime"
   assert list.contains(
     outs,
-    character_rule.MovesItemExpiry(move: deadline_timer.StartDeadlineTimer(
-      after_ms: 1_800_000,
-    )),
+    character_rule.MovesDeadline(
+      timer: character_rule.OfItems,
+      move: deadline_timer.StartDeadlineTimer(after_ms: 1_800_000),
+    ),
   )
     as "the timed item starts the item expiry timer for its lifetime"
   assert list.contains(answered.items, made)
@@ -1115,13 +1116,15 @@ fn a_quest_done_by_command_is_completed_in_the_log_and_told_as_state_3() -> Nil 
         as why
       assert list.filter(outs, fn(out) {
           case out {
-            character_rule.MovesQuestDeadline(..) -> True
+            character_rule.MovesDeadline(timer: character_rule.OfQuests, ..) ->
+              True
             _ -> False
           }
         })
         == case cancels_timer {
           True -> [
-            character_rule.MovesQuestDeadline(
+            character_rule.MovesDeadline(
+              timer: character_rule.OfQuests,
               move: deadline_timer.CancelDeadlineTimer,
             ),
           ]

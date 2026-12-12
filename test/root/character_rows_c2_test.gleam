@@ -1851,6 +1851,7 @@ fn moved_to_x(
             y: -853.8716,
             z: -560.188,
           ),
+          own_unit_id: facts_support.own_unit_id,
           now_ms: 0,
         ),
         event: character_message.Moved,

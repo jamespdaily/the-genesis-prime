@@ -25,6 +25,7 @@ import genesis_prime/data/message/action_set_save.{ActionSetSave}
 import genesis_prime/data/message/action_set_tier_change.{ActionSetTierChange}
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/character_info_request.{CharacterInfoRequest}
+import genesis_prime/data/message/client_message
 import genesis_prime/data/message/dialog_responses_shown.{DialogResponsesShown}
 import genesis_prime/data/message/friendship_add_request.{FriendshipAddRequest}
 import genesis_prime/data/message/friendship_remove_by_identity.{
@@ -38,6 +39,7 @@ import genesis_prime/data/message/item_delete.{ItemDelete}
 import genesis_prime/data/message/item_move.{ItemMove}
 import genesis_prime/data/message/item_place.{ItemPlace}
 import genesis_prime/data/message/item_split.{ItemSplit}
+import genesis_prime/data/message/loot_vacuum.{LootVacuum}
 import genesis_prime/data/message/path_change_request.{PathChangeRequest}
 import genesis_prime/data/message/path_unlock_request.{PathUnlockRequest}
 import genesis_prime/data/message/quest_abandon.{QuestAbandon}
@@ -49,13 +51,15 @@ import genesis_prime/data/message/quest_track.{QuestTrack}
 import genesis_prime/data/message/quest_turn_in.{QuestTurnIn}
 import genesis_prime/data/message/send_chat_line.{SendChatLine}
 import genesis_prime/data/message/send_whisper.{SendWhisper}
+import genesis_prime/data/message/take_loot.{TakeLoot}
 import genesis_prime/data/message/tradeskill_learn.{TradeskillLearn}
 import genesis_prime/data/message/vendor_buyback.{VendorBuyback}
 import genesis_prime/data/message/vendor_purchase.{VendorPurchase}
 import genesis_prime/data/message/vendor_sale.{VendorSale} as vendor_sale_message
 import genesis_prime/data/message/vendor_sell_junk.{VendorSellJunk}
 import genesis_prime/data/table/id.{TradeskillId}
-import genesis_prime/link/routing.{InsideWorldMessage}
+import genesis_prime/link/intent/reader
+import genesis_prime/link/routing.{AtWorld, InsideWorldMessage}
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
@@ -125,7 +129,22 @@ fn rows() -> List(Row) {
     FriendshipRemoveByName(name: "Ab Cd", realm_name: "", friendship_type: 1)
   let unlock = PathUnlockRequest(path: 2)
   let change = PathChangeRequest(path: 3, pays_to_skip_cooldown: 1)
+  let take = TakeLoot(owner_unit_id: 7, loot_id: 0xC000_0001, one_item: 0)
   [
+    Row(
+      0x014F,
+      bit_stream.must(take, take_loot.encode),
+      character.LootTake(take:),
+      Refused,
+      "0x014F, the take of one held loot",
+    ),
+    Row(
+      0x01AD,
+      bit_stream.must(LootVacuum, loot_vacuum.encode),
+      character.LootVacuum,
+      NothingToCut,
+      "0x01AD, the vacuum of the loot in range",
+    ),
     Row(
       0x01C3,
       bit_stream.must(line, send_chat_line.encode),
@@ -416,4 +435,63 @@ pub fn every_row_of_the_routing_table_the_character_owns_decodes_to_its_intent_o
   assert owned
     == list.map(rows(), fn(row) { row.message_id }) |> list.sort(int.compare)
     as "the character's rows of the routing table are the rows of this test"
+}
+
+pub fn take_and_vacuum_routing_and_intent_rows_test() -> Nil {
+  use <- owned_test.run(5000)
+  list.each([0x014F, 0x01AD], fn(message_id) {
+    let named = int.to_base16(message_id)
+    assert routing.route(
+        stage: AtWorld,
+        arrival: InsideWorldMessage,
+        message_id:,
+      )
+      |> result.is_ok
+      as { "0x" <> named <> " is taken in the world, inside 0x038C" }
+    let assert Ok(routed) =
+      routing.placed(arrival: InsideWorldMessage, message_id:)
+      as { "0x" <> named <> " has a row" }
+    assert routed.owner == routing.CharacterAfterUnit
+      as {
+        "0x"
+        <> named
+        <> " is decided by the character after the unit read the facts"
+      }
+    assert list.length(routed.reads) == 2
+      && list.contains(routed.reads, routing.LifeFact)
+      && list.contains(routed.reads, routing.PlaceFact)
+      as {
+        "0x"
+        <> named
+        <> " reads the player's life (dead takes nothing) and its place (the range)"
+      }
+    assert routing.route(
+        stage: routing.AtCharacterSelect,
+        arrival: InsideWorldMessage,
+        message_id:,
+      )
+      == Error(Nil)
+      as { "0x" <> named <> " is not taken at character select" }
+  })
+  let take = TakeLoot(owner_unit_id: 7, loot_id: 0xC000_0001, one_item: 1)
+  assert intent.for_character(
+      message_id: 0x014F,
+      body: bit_stream.must(take, take_loot.encode),
+    )
+    == Ok(character.LootTake(take:))
+    as "0x014F is the take intent with its three values"
+  assert intent.for_character(message_id: 0x01AD, body: <<>>)
+    == Ok(character.LootVacuum)
+    as "0x01AD is the vacuum intent"
+  let assert Error(_) =
+    intent.for_character(message_id: 0x014F, body: <<7, 0, 0, 0, 9, 0, 0>>)
+    as "a take cut inside the loot id is refused"
+  let assert Ok(character_message) =
+    client_message.decode(
+      message_id: 0x014F,
+      body: bit_stream.must(take, take_loot.encode),
+    )
+    as "the message decodes"
+  assert intent.owner_of(message: character_message) == reader.Character
+    as "the take is the character's"
 }

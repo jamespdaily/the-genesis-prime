@@ -620,6 +620,7 @@ pub fn the_unit_forwards_each_event_as_a_character_message_test() -> Nil {
         units: dict.new(),
         life: player_life.own(life: entered.life),
         place: movement.place(entered.movement),
+        own_unit_id: entered.unit_id,
       )
     assert outs
       == [
@@ -714,6 +715,7 @@ pub fn a_client_intent_the_character_decides_is_forwarded_with_the_facts_read_wh
           saved_health: 736,
         ),
         place: entered.entered_at,
+        own_unit_id: entered.unit_id,
       ),
       "alive, standing at its entry",
     ),
@@ -730,6 +732,7 @@ pub fn a_client_intent_the_character_decides_is_forwarded_with_the_facts_read_wh
           saved_health: 736,
         ),
         place: moved_to,
+        own_unit_id: entered.unit_id,
       ),
       "after a move: the place it stands at when taken",
     ),
@@ -739,6 +742,7 @@ pub fn a_client_intent_the_character_decides_is_forwarded_with_the_facts_read_wh
         units: dict.new(),
         life: unit_facts.OwnLife(dead: True, in_combat: False, saved_health: 0),
         place: entered.entered_at,
+        own_unit_id: entered.unit_id,
       ),
       "dead: the save keeps 0",
     ),
@@ -752,6 +756,7 @@ pub fn a_client_intent_the_character_decides_is_forwarded_with_the_facts_read_wh
           saved_health: 736,
         ),
         place: entered.entered_at,
+        own_unit_id: entered.unit_id,
       ),
       "a creature holds it in a fight: the save still keeps the health",
     ),
@@ -765,6 +770,7 @@ pub fn a_client_intent_the_character_decides_is_forwarded_with_the_facts_read_wh
           saved_health: 736,
         ),
         place: entered.entered_at,
+        own_unit_id: entered.unit_id,
       ),
       "a creature of the picture stands where its news put it",
     ),
@@ -809,6 +815,7 @@ pub fn a_client_intent_the_character_decides_is_forwarded_with_the_facts_read_wh
             saved_health: 736,
           ),
           place: entered.entered_at,
+          own_unit_id: entered.unit_id,
         ),
       )),
     ]
@@ -842,6 +849,7 @@ pub fn a_client_intent_the_character_decides_is_forwarded_with_the_facts_read_wh
             saved_health: 736,
           ),
           place: entered.entered_at,
+          own_unit_id: entered.unit_id,
         ),
       )),
     ]

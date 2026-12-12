@@ -2457,7 +2457,10 @@ fn items_during_an_ask() -> Nil {
     as "the gear is what the items left give at the character's level"
   assert list.contains(
     outs,
-    character_rule.MovesItemExpiry(move: deadline_timer.CancelDeadlineTimer),
+    character_rule.MovesDeadline(
+      timer: character_rule.OfItems,
+      move: deadline_timer.CancelDeadlineTimer,
+    ),
   )
     as "the timer that fired is cancelled, and no item is left to run out"
   // 3. The firing that came during the ask, taken after the answer, finds nothing due: the item
@@ -2473,7 +2476,10 @@ fn items_during_an_ask() -> Nil {
     ])
   assert outs
     == [
-      character_rule.MovesItemExpiry(move: deadline_timer.CancelDeadlineTimer),
+      character_rule.MovesDeadline(
+        timer: character_rule.OfItems,
+        move: deadline_timer.CancelDeadlineTimer,
+      ),
     ]
     as "a second firing asks nothing and starts no timer"
   // 4. A client's unequip, then a firing: the move's frames ride in the items copy, the intent
@@ -3583,6 +3589,7 @@ pub fn a_development_command_is_run_by_the_process_that_owns_what_it_changes_tes
       picture: entered.unit.shown,
       life: entered.unit.life,
       place: movement.place(state: entered.unit.movement),
+      own_unit_id: entered.unit.unit_id,
       now_ms: 0,
     )
   let unit = entered.unit.address

@@ -13,8 +13,8 @@
 ////                                     ─▶ WarnsAndGoesOn   a warning, then `then` goes on; for no
 ////                                                answer in time it says whether the place was saved is
 ////                                                unknown, as the store may have committed it
-//// MovingItem, Buying, Selling, Granting, Spending
-////             an answer of the items  ─▶ ReadMovingItem, ReadBuying, ReadSelling, ReadGranting, ReadSpending
+//// MovingItem, Buying, Selling, Granting, TakingCash, Spending
+////             an answer of the items  ─▶ ReadMovingItem, ReadBuying, ReadSelling, ReadGranting, ReadTakingCash, ReadSpending
 ////                                        (the kind's rule: saved, not saved, refused)
 ////             unavailable, not running, ended, no answer in time
 ////                                     ─▶ Lost    reason 8; the connection's end saves the place
@@ -166,6 +166,15 @@ pub type Kind {
   Selling(sale: vendor_sale.Sale, facts: unit_facts.Facts, seq: Int)
   /// The currency total a development command sets, which the store is asked to save.
   Granting(grant: dev_command.Grant)
+  /// The take of the held cash of loot id `loot_id`: the store is asked to set the currency
+  /// `currency_type_id` from the total `held` to the total with the cash added, for the player's
+  /// unit `looter_unit_id`, which the answer to the take names.
+  TakingCash(
+    loot_id: Int,
+    currency_type_id: Int,
+    held: Int,
+    looter_unit_id: Int,
+  )
   /// The spend of `item`, as the character holds it, which the unit predicted as `ref` and the
   /// store is asked to save (`spend`: the lowered count or charges, or the item removed), made
   /// against `facts`, together with the recipes `teaches` its spell teaches, which the same
@@ -290,6 +299,14 @@ pub type Reading {
   )
   /// The answer of the items to a currency set.
   ReadGranting(grant: dev_command.Grant, answer: store.ItemsAnswer)
+  /// The answer of the items to the take of cash.
+  ReadTakingCash(
+    loot_id: Int,
+    currency_type_id: Int,
+    held: Int,
+    looter_unit_id: Int,
+    answer: store.ItemsAnswer,
+  )
   /// The answer of the items to a spend, which the same request made with its recipes.
   ReadSpending(
     ref: Int,
@@ -377,6 +394,7 @@ pub fn saved_then(kind kind: Kind) -> Option(AfterSave) {
     | Buying(..)
     | Selling(..)
     | Granting(..)
+    | TakingCash(..)
     | Spending(..)
     | Learning(..)
     | Tradeskilling(..)
@@ -407,6 +425,7 @@ pub fn end_saves(kind kind: Kind) -> Bool {
     | Buying(..)
     | Selling(..)
     | Granting(..)
+    | TakingCash(..)
     | Spending(..)
     | Learning(..)
     | Tradeskilling(..)
@@ -436,6 +455,7 @@ pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
     | Buying(..)
     | Selling(..)
     | Granting(..)
+    | TakingCash(..)
     | Spending(..)
     | Learning(..)
     | Tradeskilling(..)
@@ -555,6 +575,16 @@ fn expects(kind kind: Kind) -> Expects {
       ExpectsItems(fn(answer) { ReadSelling(sale:, facts:, seq:, answer:) })
     Granting(grant:) ->
       ExpectsItems(fn(answer) { ReadGranting(grant:, answer:) })
+    TakingCash(loot_id:, currency_type_id:, held:, looter_unit_id:) ->
+      ExpectsItems(fn(answer) {
+        ReadTakingCash(
+          loot_id:,
+          currency_type_id:,
+          held:,
+          looter_unit_id:,
+          answer:,
+        )
+      })
     Spending(ref:, item:, spend:, facts:, teaches:) ->
       ExpectsItems(fn(answer) {
         ReadSpending(ref:, item:, spend:, facts:, teaches:, answer:)
@@ -652,6 +682,8 @@ fn what(kind kind: Kind) -> String {
     Buying(purchase:, ..) -> vendor_purchase.not_bought(purchase:)
     Selling(sale:, ..) -> vendor_sale.not_sold(sale:)
     Granting(grant:) -> "dev command " <> dev_command.named(grant:)
+    TakingCash(loot_id:, ..) ->
+      "the take of the cash of loot " <> int.to_string(loot_id)
     Spending(item:, ..) ->
       "the spend of a charge of the item " <> int.to_string(item.item_guid)
     Learning(message:) ->
@@ -715,6 +747,7 @@ fn not_asked(kind kind: Kind) -> Next {
     Buying(..) -> asked_for(kind:, asked: "a buy")
     Selling(..) -> asked_for(kind:, asked: "a sale")
     Granting(..) -> asked_for(kind:, asked: "a currency set")
+    TakingCash(..) -> asked_for(kind:, asked: "a take of cash")
     Spending(..) -> asked_for(kind:, asked: "a spend")
     Learning(..) -> asked_for(kind:, asked: "a learn")
     Tradeskilling(..) -> asked_for(kind:, asked: "a tradeskill save")

@@ -4438,6 +4438,38 @@ fields = [
 ]
 
 [[message]]
+id = 0x014F
+name = "take_loot"
+direction = "client_to_server"
+evidence = "opcode.0x14f"
+summary = "the player takes a loot: the loot's owner unit id, the loot id (the pickup unit's id) and one bit that the loot window sets to ask for one item; the Loot command sends the owner the loot manager holds for the pickup unit and the pickup unit's id, with the bit 0 (opcode.0x14f)"
+fields = [
+  { name = "owner_unit_id", kind = "unsigned", bits = 32, evidence = "opcode.0x14f", named_by = "0x14039cff0" },
+  { name = "loot_id", kind = "unsigned", bits = 32, evidence = "opcode.0x14f", named_by = "0x14039cff0" },
+  { name = "one_item", kind = "unsigned", bits = 1, evidence = "opcode.0x14f", named_by = "opcode.0x14f" },
+]
+
+[[message]]
+id = 0x01AD
+name = "loot_vacuum"
+direction = "client_to_server"
+evidence = "opcode.0x1ad"
+summary = "the player asks to take every loot in reach, with an empty body: the message names no loot and no range (opcode.0x1ad)"
+fields = []
+
+[[message]]
+id = 0x08A5
+name = "loot_taken"
+direction = "server_to_client"
+evidence = "opcode.0x8a5"
+summary = "a unit took a loot: the owner unit id, the looter's unit id and the loot item as the 0x07F2 list holds it; the client destroys the pickup unit of the loot id, raises the UI event of the take and takes the loot out of its loot manager (opcode.0x8a5)"
+fields = [
+  { name = "owner_unit_id", kind = "unsigned", bits = 32, evidence = "opcode.0x8a5", named_by = "opcode.0x8a5" },
+  { name = "looter_unit_id", kind = "unsigned", bits = 32, evidence = "opcode.0x8a5", named_by = "opcode.0x8a5" },
+  { name = "item", kind = "record", record = "loot_item", evidence = "opcode.0x8a5", named_by = "opcode.0x8a5" },
+]
+
+[[message]]
 id = 0x0262
 name = "unit_create_pinata"
 direction = "server_to_client"

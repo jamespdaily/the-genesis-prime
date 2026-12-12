@@ -549,6 +549,7 @@ pub const unit_fact_features = [
   #("character/item/inventory", [0x0182, 0x017D, 0x0149]),
   #("character/vendor/vendor_purchase", [0x00BE, 0x00BB]),
   #("character/vendor/vendor_sale", [0x0166, 0x0167]),
+  #("character/loot_take", [0x014F, 0x01AD]),
   #("character/tradeskill/tradeskill_trainer", [0x0857]),
   #("character/ability/limited_action_set", [0x00B1]),
   #("character/info/info", [0x0597]),
@@ -1051,7 +1052,8 @@ pub fn no_decode_modules(owner owner: routing.Owner) -> List(String) {
       "character/interaction", "character/quest/quest_turn_in",
       "character/vendor/vendor_purchase", "character/vendor/vendor_sale",
       "character/vendor/vendor_trade", "character/item/inventory",
-      "character/ability/limited_action_set", "character/character_rule",
+      "character/ability/limited_action_set", "character/loot_take",
+      "character/character_rule",
     ]
     routing.Unit -> [
       "unit/spell/level_up", "unit/spell/level_up_step",

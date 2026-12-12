@@ -26,7 +26,7 @@ import character/character_loot_support as loot
 import character/world_entry_support
 import genesis_prime/character/character.{type State}
 import genesis_prime/character/character_rule.{
-  type Out, type Rules, CancelsStayTimers, MovesLootHolder, Rules,
+  type Out, type Rules, CancelsStayTimers, MovesDeadline, OfLoot, Rules,
 }
 import genesis_prime/character/loot_holder.{Corpse}
 import genesis_prime/character/message as character_message
@@ -186,7 +186,7 @@ fn destroyed_units(outs outs: List(Out)) -> List(#(Int, Int)) {
 fn moves(outs outs: List(Out)) -> List(deadline_timer.DeadlineTimer) {
   list.filter_map(outs, fn(out) {
     case out {
-      MovesLootHolder(move:) -> Ok(move)
+      MovesDeadline(timer: OfLoot, move:) -> Ok(move)
       _ -> Error(Nil)
     }
   })
