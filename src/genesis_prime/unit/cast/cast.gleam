@@ -149,7 +149,7 @@ pub fn take(
     intent_unit.KeyHeld(hold:) ->
       key_held(cast:, change: hold, caster:, plans:, target_of:, now:)
     intent_unit.DefaultAttack(attack: _) ->
-      Ok(default_attack(cast:, caster:, target_of:, now_ms:))
+      Ok(default_attack(cast:, caster:, plans:, target_of:, now_ms:))
     intent_unit.Cancelled(cancel:) ->
       cancelled(cast:, cancel:, caster:, now:)
       |> result.map(fn(taken) { released(taken:, caster:, now_ms:) })
@@ -2878,6 +2878,7 @@ fn pressed_at(
 fn default_attack(
   cast cast: State,
   caster caster: Caster,
+  plans plans: Plans,
   target_of target_of: fn(Int) -> activate.Target,
   now_ms now_ms: Int,
 ) -> #(State, List(Effect)) {
@@ -2895,7 +2896,9 @@ fn default_attack(
         what: "the auto-attack spell with Spell4 ",
         why: "is not built: " <> spell_plan.describe(error: why),
       )
-    Some(class_attack.Attack(spell4_id:, plan: Ok(spell))) ->
+    Some(class_attack.Attack(spell4_id:, plan: Ok(planned))) -> {
+      let #(spell, logs) =
+        cast_press.with_held_children(spell: planned, caster:, plans:)
       case
         cast_press.resolved(
           cast:,
@@ -2918,9 +2921,13 @@ fn default_attack(
             origin: AutoAttack,
             named: option.unwrap(caster.held_target, 0),
             target_of:,
-            resolution:,
+            resolution: Resolution(
+              ..resolution,
+              logs: list.append(logs, resolution.logs),
+            ),
           )
       }
+    }
   }
 }
 

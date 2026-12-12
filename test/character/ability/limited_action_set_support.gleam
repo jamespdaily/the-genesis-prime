@@ -284,6 +284,22 @@ pub fn judged_with_amps(
   level level: Int,
   amps amps: List(#(Int, Int)),
 ) -> limited_action_set.Judged {
+  judged_with_rows(
+    tables:,
+    class_id:,
+    level:,
+    rows: with_rows(slots: [], tiers: [], amps:),
+  )
+}
+
+/// What the entry of a player of a class at a level makes of these stored rows: the sets it
+/// keeps and the lists it drops.
+pub fn judged_with_rows(
+  tables tables: table_store.Tables,
+  class_id class_id: Int,
+  level level: Int,
+  rows rows: store.ActionSets,
+) -> limited_action_set.Judged {
   let player = player_of(tables:, class_id:, level:)
   let assert Ok(judged) =
     limited_action_set.entering(
@@ -294,9 +310,9 @@ pub fn judged_with_amps(
       points_total: player.points_total,
       level:,
       book: player.book,
-      rows: with_rows(slots: [], tiers: [], amps:),
+      rows:,
     )
-    as "AMP rows of sets 0 to 3 and ids the table holds are rows the entry judges, not refuses"
+    as "rows of sets 0 to 3 and ids the table holds are rows the entry judges, not refuses"
   judged
 }
 

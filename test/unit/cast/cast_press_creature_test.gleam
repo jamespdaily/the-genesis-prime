@@ -315,6 +315,7 @@ fn parent_of_the_punch() -> Spell {
         tag: spend.always,
         target: spell_plan.OnPrimaryTarget,
         spell: punch(),
+        ability: None,
         gains: [],
       ),
     ],
