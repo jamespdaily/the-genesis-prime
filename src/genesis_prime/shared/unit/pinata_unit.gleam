@@ -3,16 +3,20 @@
 //// killed creature's corpse lies (`player_unit.standing`) and its unit id is the drop's loot
 //// id, the id the loot window's item names (`opcode.0x7f2`).
 
-import genesis_prime/data/message/unit_create_pinata.{type UnitCreatePinata, UnitCreatePinata}
+import genesis_prime/data/message/unit_create_pinata.{
+  type UnitCreatePinata, UnitCreatePinata,
+}
 import genesis_prime/data/table/id.{type Item2Id}
 import genesis_prime/data/world/start_place.{type Place}
+import genesis_prime/shared/unit/pinata_look.{type Look}
 import genesis_prime/shared/unit/player_unit
 import genesis_prime/shared/unit/unit_fields
 import gleam/option.{None}
 
-/// Message 0x262 for a pinata of `count` of the item, as unit `loot_id`, at `place`. The tail
+/// Message 0x262 for a pinata of `count` of the item, as unit `loot_id`, at `place`, with the
+/// creature and display `look` names. The tail
 /// has no health, level, stats or properties (the client's type 18 case reads none,
-/// `0x140096540`); the Creature2 id, the factions, the display info and the outfit info are open (the
+/// `0x140096540`); the factions and the outfit info are open (the
 /// schema asks what each should be) and are sent as 0; the world object and socket are 0 and the
 /// server's time estimate is 0, which the reader settles.
 pub fn create(
@@ -20,10 +24,11 @@ pub fn create(
   count count: Int,
   loot_id loot_id: Int,
   place place: Place,
+  look look: Look,
 ) -> UnitCreatePinata {
   UnitCreatePinata(
     unit_id: loot_id,
-    creature_id: 0,
+    creature_id: look.creature_id,
     item_id: item2_id.value,
     item_count: count,
     loot_type: 0,
@@ -38,7 +43,7 @@ pub fn create(
       base_faction_id: 0,
       world_object_id: 0,
       world_socket_id: 0,
-      display_info_id: 0,
+      display_info_id: look.display_info_id,
       outfit_info_id: 0,
       server_time_estimate_start: 0,
     ),

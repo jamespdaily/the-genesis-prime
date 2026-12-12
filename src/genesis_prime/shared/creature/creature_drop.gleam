@@ -258,7 +258,7 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Loot drops",
-      missing: "a kill drops no cash: the retail record of drops holds none",
+      missing: "a kill drops no cash: the retail record of drops holds none, so no drop sends a pickup unit for cash, though the creature the client chooses for an amount of cash is built (genesis_prime/shared/unit/pinata_look)",
     ),
     gap.Entry(
       area: "Loot drops",
@@ -286,7 +286,11 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Loot drops",
-      missing: "the take and the vacuum: a kill puts each drop in the killer's holder and sends it to the client as a loot notify and a pickup unit, but a take by the player's own action, the vacuum and the removal of a unit after a take are missing, so a drop stays in the holder until its corpse ends; a drop lives as long as its corpse (a server guess, no client or retail value is known); the drops are lost without a word at a logout, a map change or a camp (the client removes its units at a world change, so the pickup units go; that it also empties its loot manager then is not read, so the silent clear at a map change, a camp and a logout is a guess; a map change keeps the count of loot ids given, but a camp or a logout followed by a new play starts the ids at the first value again, which would meet an entry the client still holds if the guess is wrong); the roll time is sent as 0 and the master list as empty; whether the client's loot spray needs a parent unit id is open, so the notify's parent unit id is sent as 0, and which Creature2 id the pickup unit should carry is open, so it is sent as 0, and what its display info, outfit info and two factions of 0 do for it is open, so each is sent as 0",
+      missing: "the take and the vacuum: a kill puts each drop in the killer's holder and sends it to the client as a loot notify and a pickup unit, but a take by the player's own action, the vacuum and the removal of a unit after a take are missing, so a drop stays in the holder until its corpse ends; a drop lives as long as its corpse (a server guess, no client or retail value is known); the drops are lost without a word at a logout, a map change or a camp (the client removes its units at a world change, so the pickup units go; that it also empties its loot manager then is not read, so the silent clear at a map change, a camp and a logout is a guess; a map change keeps the count of loot ids given, but a camp or a logout followed by a new play starts the ids at the first value again, which would meet an entry the client still holds if the guess is wrong); the roll time is sent as 0 and the master list as empty; whether the client's loot spray needs a parent unit id is open, so the notify's parent unit id is sent as 0, and the pickup unit carries the creature and display the client chooses for the item (its LootPinataInfo row, else Creature2 17512), the display being the first entry by id of the creature's group, a server guess, since the client's weighted pick runs only for units it creates itself and two chest creatures (58320 and 65527) have six entries; what an outfit info and two factions of 0 do for it is open, so each is sent as 0",
+    ),
+    gap.Entry(
+      area: "Loot drops",
+      missing: "kinds 6 to 9 of the loot the client's chooser names (a virtual item, a loot spell, an account item and an account currency) have no drop: the server rolls item drops only, so no pickup unit is built for them",
     ),
     gap.Entry(
       area: "Loot drops",

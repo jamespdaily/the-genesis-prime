@@ -181,6 +181,7 @@ update creature_drop_list set source = 'retail_record', import_id = 1, rank_gues
       "groups and tagging",
       "loot rolls",
       "the take and the vacuum",
+      "kinds 6 to 9",
       "join",
     ],
     fn(gap) {
@@ -294,6 +295,24 @@ pub fn the_coverage_measure_lists_the_loot_gaps_test() -> Nil {
     && string.contains(window, "roll time")
     && string.contains(window, "master list")
     as "the window line says what the holder does and what is missing: the take, the vacuum, the loss at leaving, the corpse's lifetime guess, the roll time and the master list"
+  // The pickup unit carries the creature and display the client's chooser gives the item; the
+  // factions, the outfit and the unit for cash stay missing.
+  assert string.contains(window, "the creature and display the client chooses")
+    && string.contains(window, "factions")
+    && string.contains(window, "first entry by id")
+    as "the window line says the pickup unit's creature and display are the chooser's, the first entry by id of a group with several being a guess, and the factions and outfit open"
+  assert !string.contains(
+    window,
+    "which Creature2 id the pickup unit should carry is open",
+  )
+    as "the creature id of the pickup unit is no longer open"
+  let assert [cash] = about("cash")
+  assert string.contains(cash, "pickup unit for cash")
+    as "the cash line says the cash chooser is built but no drop sends a pickup unit for cash"
+  let assert [kinds] = about("kinds 6 to 9")
+  assert string.contains(kinds, "virtual item")
+    && string.contains(kinds, "currency")
+    as "the line for the other loot kinds names them"
   assert !string.contains(window, "straight into the bags")
     as "a kill no longer puts the drop into the bags"
   let assert [full] = about("full bag")
