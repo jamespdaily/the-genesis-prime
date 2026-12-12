@@ -29,11 +29,12 @@ import genesis_prime/character/loot_holder.{type Drop, type Holder}
 import genesis_prime/data/message/take_loot.{type TakeLoot}
 import genesis_prime/data/table/game_formula
 import genesis_prime/data/table/id.{GameFormulaId}
-import genesis_prime/data/table/loader/formula_requirement
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/shared/unit/interaction_player
+import gleam/bool
 import gleam/int
 import gleam/list
+import gleam/result
 
 /// The client's loot type of cash: its entry holds a currency type id and an amount.
 pub const cash_loot_type = 2
@@ -84,22 +85,24 @@ pub fn expected(refusal refusal: Refusal) -> Bool {
   }
 }
 
-/// What the tables must hold at load: the GameFormula row of the vacuum's range.
-pub fn requirements() -> List(table_store.Requirement) {
-  [
-    formula_requirement.row_present(
-      from_table: "the range of the vacuum of held loot",
-      id: range_formula,
-    ),
-  ]
+const range_key: table_store.DerivedKey(Float) =
+  table_store.DerivedKey("VacuumRange")
+
+/// The range of a vacuum as a value the tables' load builds once, whose missing GameFormula row
+/// fails the load (genesis_prime/root/table_loader/derivation).
+pub fn derivation() -> table_store.Derivation {
+  table_store.derivation(key: range_key, build: fn(tables) {
+    game_formula.get(tables:, id: GameFormulaId(range_formula))
+    |> result.map(fn(row) { row.datafloat0 })
+    |> result.replace_error(
+      "no GameFormula row 326, the range of a vacuum of held loot",
+    )
+  })
 }
 
 /// The range of a vacuum, between the player's edge and the pickup unit's.
 pub fn vacuum_range(tables tables: table_store.Tables) -> Float {
-  let assert Ok(row) =
-    game_formula.get(tables:, id: GameFormulaId(range_formula))
-    as "the load requires the vacuum's GameFormula row"
-  row.datafloat0
+  table_store.derived(tables:, key: range_key)
 }
 
 /// The drop a click's take names, when the client's checks hold: the player alive, the holder's
@@ -159,10 +162,8 @@ fn must(
   or otherwise: Refusal,
   then then: fn() -> Result(Drop, Refusal),
 ) -> Result(Drop, Refusal) {
-  case that {
-    True -> then()
-    False -> Error(otherwise)
-  }
+  use <- bool.guard(when: !that, return: Error(otherwise))
+  then()
 }
 
 /// Whether the client's take check lets the drop be taken: its can-loot flag set and its explosion

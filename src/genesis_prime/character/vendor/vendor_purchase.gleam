@@ -848,6 +848,28 @@ pub fn answered(
   }
 }
 
+/// The loot id of the drop a saved take took from the holder: the id of a `Taking` purchase the
+/// store answered `Bought`; any other purchase or answer took none.
+pub fn took(
+  purchase purchase: Purchase,
+  answer answer: ItemsAnswer,
+) -> Result(Int, Nil) {
+  case answer {
+    store.Bought(..) ->
+      case purchase.kind {
+        Taking(loot_id:) -> Ok(loot_id)
+        Bought | BoughtBack(..) | Given | Looted -> Error(Nil)
+      }
+    ItemsNotSaved
+    | SaveRefused(..)
+    | store.ItemsSaved
+    | store.ItemMade(..)
+    | store.Sold(..)
+    | store.TurnedIn(..)
+    | store.CurrencySet(..) -> Error(Nil)
+  }
+}
+
 /// The system line that says the items a command gave were not saved.
 fn not_given(purchase purchase: Purchase) -> Effect {
   Send(chat.system_line_frame(

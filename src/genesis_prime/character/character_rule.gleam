@@ -5317,15 +5317,15 @@ fn buy_answered(
     )
   let #(logs, frames) = trade_effects(effects:)
   // A take the store saved takes the drop out of the holder and tells the looter after the item.
-  let #(state, taken, moves) = case purchase.kind, answer {
-    vendor_purchase.Taking(loot_id:), store.Bought(..) ->
+  let #(state, taken, moves) = case vendor_purchase.took(purchase:, answer:) {
+    Ok(loot_id) ->
       loot_left_holder(
         state:,
         now:,
         loot_id:,
         looter_unit_id: facts.own_unit_id,
       )
-    _, _ -> #(state, [], [])
+    Error(Nil) -> #(state, [], [])
   }
   items_left(
     state:,

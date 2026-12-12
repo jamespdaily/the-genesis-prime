@@ -4,6 +4,7 @@
 import genesis_prime/character/ability/limited_action_set
 import genesis_prime/character/achievement_earn
 import genesis_prime/character/experience
+import genesis_prime/character/loot_take
 import genesis_prime/character/quest/collect_source
 import genesis_prime/character/quest/communicator
 import genesis_prime/character/quest/objective_action
@@ -57,6 +58,8 @@ import gleam/set.{type Set}
 ///   (a cycle among them) are left out and listed (genesis_prime/shared/spell/spell_plan `tier_derivation`).
 /// - Spell Surge's spell, GameFormula 913's dataint0, whose missing row fails the load
 ///   (genesis_prime/unit/spell/spell_surge).
+/// - The range of a vacuum, GameFormula 326's datafloat0, whose missing row fails the load
+///   (genesis_prime/character/loot_take).
 /// - The spell areas: what each spell of those trees and of the tier plans strikes
 ///   (genesis_prime/shared/spell/spell_area), built after the trees, which it reads from the built value: the list is in
 ///   build order, and an edit rebuilds the derivations it is given in that order.
@@ -141,6 +144,7 @@ pub fn all() -> List(store.Derivation) {
     spell_plan.tier_derivation(area_checked: spell_area.checker),
     spell_plan.amp_derivation(area_checked: spell_area.checker),
     spell_surge.derivation(),
+    loot_take.derivation(),
     spell_area.derivation(),
     activate.derivation(),
     objective_link.derivation(),
