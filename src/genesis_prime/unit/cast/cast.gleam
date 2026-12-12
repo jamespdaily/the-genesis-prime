@@ -103,9 +103,9 @@ import genesis_prime/unit/cast/state.{
   HoldForCast, Holding, Immune, Item, ItemAtPlace, ItemPress, Lingering, Listed,
   Live, Log, ModifierEnd, ModifierStart, NoClientCastId, NoInteraction,
   NoInteractionWaits, NoItemSpell, NodesEnd, NotBuilt, NotSentByClient, OnCaster,
-  OnPlayer, Passive, Plain, PlayerChangeEnd, PressNotBuilt, PressRefused,
-  PressedAt, ProcDue, QuestAdvanceDue, QuestAdvanced, QuestButton, Reached,
-  Recall, Recalled, Refuse, RepeatHeld, Resolution, ResourceMoved,
+  OnNamedCreature, OnPlayer, Passive, Plain, PlayerChangeEnd, PressNotBuilt,
+  PressRefused, PressedAt, ProcDue, QuestAdvanceDue, QuestAdvanced, QuestButton,
+  Reached, Recall, Recalled, Refuse, RepeatHeld, Resolution, ResourceMoved,
   RestrictionEnd, Send, Shortcut, ShortcutCast, Stage, Standing, StandingKey,
   StartChild, StartHeld, Started, StartedMoving, Starts, State, StateEnd,
   StealthChanged, Strike, TargetModifierStart, Threshold, Tick, UnbuiltItemSpell,
@@ -3176,11 +3176,11 @@ fn press_resolved(
         True -> dict.get(caster.other_players, unit_id) |> option.from_result
         False -> None
       }
-    OnCaster -> None
+    OnCaster | OnNamedCreature(..) -> None
   }
   let target_unseen = case resolution.primary_target {
     OnPlayer(..) -> option.is_none(target_state)
-    OnCaster -> False
+    OnCaster | OnNamedCreature(..) -> False
   }
   let judged = case
     target_unseen,
@@ -3204,7 +3204,7 @@ fn press_resolved(
   }
   let primary_target = case resolution.primary_target {
     OnCaster -> caster.unit_id
-    OnPlayer(unit_id:) -> unit_id
+    OnPlayer(unit_id:) | OnNamedCreature(unit_id:) -> unit_id
   }
   case judged {
     Accept(paid:) -> {

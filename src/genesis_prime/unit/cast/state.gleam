@@ -894,6 +894,7 @@ pub type Resolution {
 pub type PressTarget {
   OnCaster
   OnPlayer(unit_id: Int)
+  OnNamedCreature(unit_id: Int)
 }
 
 /// Why a press is refused before it starts a cast: the unit it names, or the spell.

@@ -668,6 +668,18 @@ pub fn at_a_unit(
   caster_unit_id caster_unit_id: Int,
   target_of target_of: fn(Int) -> activate.Target,
 ) -> Result(PressTarget, PressRefusal) {
+  at_a_unit_before(spell:, named:, caster_unit_id:, target_of:)
+  |> result.try(fn(_) {
+    panic as "the press names a creature in sight as the primary target: not built"
+  })
+}
+
+fn at_a_unit_before(
+  spell spell: Spell,
+  named named: Int,
+  caster_unit_id caster_unit_id: Int,
+  target_of target_of: fn(Int) -> activate.Target,
+) -> Result(PressTarget, PressRefusal) {
   let targeting = spell.targeting
   case targeting.kind {
     target_mechanic.Caster
