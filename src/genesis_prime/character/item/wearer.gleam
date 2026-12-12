@@ -29,7 +29,7 @@ import genesis_prime/shared/item/loadout.{type Loadout}
 import genesis_prime/shared/player/achievement_book
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/spell/ability_book
-import gleam/option.{Some}
+import gleam/option.{None, Some}
 
 /// The wearer of a character with these facts at a world and zone: its faction and level, the
 /// facts the prerequisites read (race and class among them, and the world and the zone with its
@@ -96,6 +96,7 @@ pub fn checker_of(
     in_duel: prerequisite.in_duel,
     healthy_gaming_state: prerequisite.healthy_gaming_state,
     tradeskill_tiers: tradeskill_book.tiers(book: tradeskills, tables:),
+    bar: None,
     achievements: Some(achievement_book.view(tables:, held: achievements)),
   )
 }

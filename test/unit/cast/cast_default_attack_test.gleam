@@ -11,12 +11,17 @@
 //// - The server's choice, from the client's code: one 0xE3 casts one attack whatever its
 ////   bit, and the server repeats and stops nothing.
 
+import character/ability/limited_action_set_support
+import genesis_prime/character/ability/limited_action_set
 import genesis_prime/data/message/cast_result
 import genesis_prime/data/message/client_default_attack.{ClientDefaultAttack}
-import genesis_prime/data/table/id.{Spell4Id}
+import genesis_prime/data/table/id.{Item2Id, Spell4BaseId, Spell4Id}
 import genesis_prime/data/table/spell4
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/spell/activate
+import genesis_prime/shared/spell/held_tier
+import genesis_prime/shared/spell/spell_plan.{type Plans}
+import genesis_prime/shared/spell/spell_tier
 import genesis_prime/shared/unit/faction_level.{Hostile}
 import genesis_prime/unit/cast/cast
 import genesis_prime/unit/cast/press_target
@@ -29,7 +34,9 @@ import gleam/dict
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
+import gleam/string
 import map/map_support
+import shared/quest/prerequisite_support
 import support/fixture_tables
 import support/player_state_support
 import tools/owned_test
@@ -273,33 +280,268 @@ pub fn the_medic_attacks_have_the_cooldown_kinds_the_press_relies_on_test() -> N
     as "26434 reads SpellCoolDown 129, the 1000 ms global cooldown"
 }
 
-pub fn an_armed_warrior_or_stalker_default_attack_starts_its_parent_and_no_child_test() -> Nil {
-  use <- owned_test.run(5000)
-  list.each([#(1, 55_543), #(5, 55_198)], fn(class_and_spell) {
-    let #(class_id, spell4_id) = class_and_spell
-    let scene = at_the_creature()
-    let caster =
-      cast_state.Caster(
-        ..scene,
-        attack: Some(support.attack_of(class_id:, weapon: scene.weapon)),
-        player: prerequisite.Player(..scene.player, class_id:),
-      )
-    assert { support.attack_of(class_id:, weapon: scene.weapon) }.spell4_id.value
-      == spell4_id
+/// The classes' ids and their armed primary attacks.
+const warrior = 1
+
+const engineer = 2
+
+const esper = 3
+
+const medic = 4
+
+const stalker = 5
+
+const spellslinger = 7
+
+/// The armed caster of the class, holding the creature in its sight, whose active bar holds
+/// these Spell4Base ids (0 is an empty slot).
+fn armed(class_id class_id: Int, bar bar: List(Int)) -> Caster {
+  let scene = at_the_creature()
+  cast_state.Caster(
+    ..scene,
+    attack: Some(support.attack_of(class_id:, weapon: scene.weapon)),
+    player: prerequisite.Player(..scene.player, class_id:),
+    checker: prerequisite.Checker(
+      ..scene.checker,
+      bar: Some(prerequisite_support.bar_slots(ids: bar)),
+    ),
+  )
+}
+
+/// The client's plans of every ability, with these abilities (Spell4Base, tier) held at the tier
+/// given (`held_tier.plans_of`), as `unit_settings.held_plans` makes them.
+fn plans_holding(held held: List(#(Int, Int))) -> Plans {
+  let tables = fixture_tables.shared()
+  held_tier.plans_of(
+    plans: spell_plan.plans_with_later(tables),
+    tier_plans: spell_plan.tier_plans(tables),
+    tiers: spell_tier.tiers(tables),
+    held: list.map(held, fn(entry) { #(Spell4BaseId(entry.0), entry.1) }),
+  )
+}
+
+/// The effects of one press of the caster's auto attack on the plans given.
+fn pressed_in(
+  plans plans: Plans,
+  caster caster: Caster,
+  state state: State,
+  at ms: Int,
+) -> #(State, List(Effect)) {
+  let assert Ok(#(state, effects)) =
+    cast.take(
+      target_of: support.creature_in_sight,
+      cast: state,
+      asked: intent_unit.DefaultAttack(attack: ClientDefaultAttack(
+        button_pressed: 0,
+      )),
+      caster:,
+      plans:,
+      now: support.at(ms:),
+    )
+    as "a 0xE3 is taken whatever it comes to"
+  support.answered_with_no_targets(state:, effects:, at: ms)
+}
+
+/// The Spell4 ids one press of the class's armed attack starts, with this bar and these held tiers.
+fn started_by(
+  class_id class_id: Int,
+  bar bar: List(Int),
+  held held: List(#(Int, Int)),
+) -> List(Int) {
+  let #(_, effects) =
+    pressed_in(
+      plans: plans_holding(held:),
+      caster: armed(class_id:, bar:),
+      state: cast_state.new(),
+      at: 1000,
+    )
+  support.started_spell4_ids(effects:)
+}
+
+/// The parent a class's armed press starts.
+fn parent_of(class_id class_id: Int) -> Int {
+  support.attack_of(class_id:, weapon: Some(Item2Id(81_351))).spell4_id.value
+}
+
+pub fn an_armed_stalker_and_an_armed_warrior_press_casts_the_default_child_test() -> Nil {
+  use <- owned_test.run(60_000)
+  list.each([#(warrior, 55_543, 398), #(stalker, 55_198, 2656)], fn(row) {
+    let #(class_id, parent, child) = row
+    assert parent_of(class_id:) == parent
       as "the armed primary attack of the class is the one the Class row names"
     let #(_, effects) =
-      pressed(
+      pressed_in(
+        plans: plans_holding(held: []),
+        caster: armed(class_id:, bar: []),
         state: cast_state.new(),
-        caster:,
-        bit: 0,
-        target_of: support.creature_in_sight,
         at: 1000,
       )
     assert refused_as(effects:) == []
-      as "the attack plans, so it is not refused with the result 285 of an unbuilt spell"
-    assert support.started_spell4_ids(effects:) == [spell4_id]
-      as "it starts the parent and no child, as the cast does not yet read the type 221 gate of its Proxies"
+      as "the attack plans and the press is not refused: no result 285 of an unbuilt spell"
+    assert support.started_spell4_ids(effects:) == [parent, child]
+      as "with no branch ability on the bar the press starts the parent and the class's default child"
+    assert !list.contains(support.written_ids(effects:), 0x07FD)
+      as "the client sends no cast id, so there is no pending cast to confirm"
   })
+}
+
+pub fn a_press_with_a_branch_ability_on_the_bar_casts_that_ability_at_its_tier_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Each row: the class, its parent, the branch ability on the bar, the child at tier 1 and the
+  // child at tier 2 (the first Spell4 row of the ability at each tier).
+  let rows = [
+    #(warrior, 55_543, 18_309, 32_078, 48_040),
+    #(stalker, 55_198, 23_148, 38_765, 59_229),
+  ]
+  list.each(rows, fn(row) {
+    let #(class_id, parent, ability, tier_1, tier_2) = row
+    assert started_by(class_id:, bar: [ability], held: []) == [parent, tier_1]
+      as "the child of the ability on the bar is cast, not the default and not the ability's own Spell4 base as a Spell4 id"
+    assert started_by(class_id:, bar: [ability], held: [#(ability, 2)])
+      == [parent, tier_2]
+      as "a player who holds tier 2 casts the tier's child (the tier rule, an inference from the press path: marked)"
+  })
+}
+
+pub fn a_saved_bar_changes_the_next_press_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = fixture_tables.shared()
+  let class_bar =
+    limited_action_set_support.class_abilities_of(tables:, class_id: warrior)
+  let held = fn(saved) { limited_action_set.held_bars(saved:, class_bar:).bar }
+  let caster_with = fn(bar) {
+    let scene = armed(class_id: warrior, bar: [])
+    cast_state.Caster(
+      ..scene,
+      checker: prerequisite.Checker(..scene.checker, bar: Some(bar)),
+    )
+  }
+  // The player saves a bar with Relentless Strikes on it, then one without.
+  let #(saved, _) =
+    limited_action_set_support.taken_as(
+      class_id: warrior,
+      saved: limited_action_set.none(),
+      level: 50,
+      body: limited_action_set_support.body(
+        ids: [18_309, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+        set: 0,
+      ),
+    )
+  assert limited_action_set_support.held_ids_as(
+      tables:,
+      class_id: warrior,
+      saved:,
+    )
+    == [18_309, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    as "the first save is accepted: the bar holds Relentless Strikes"
+  let plans = plans_holding(held: [])
+  let #(state, effects) =
+    pressed_in(
+      plans:,
+      caster: caster_with(held(saved)),
+      state: cast_state.new(),
+      at: 1000,
+    )
+  assert support.started_spell4_ids(effects:) == [55_543, 32_078]
+    as "with the ability on the bar the press casts its child"
+  let #(saved, _) =
+    limited_action_set_support.taken_as(
+      class_id: warrior,
+      saved:,
+      level: 50,
+      body: limited_action_set_support.body(
+        ids: [20_325, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+        set: 0,
+      ),
+    )
+  assert limited_action_set_support.held_ids_as(
+      tables:,
+      class_id: warrior,
+      saved:,
+    )
+    == [20_325, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    as "the second save is accepted: the bar no longer holds Relentless Strikes"
+  let #(_, effects) =
+    pressed_in(plans:, caster: caster_with(held(saved)), state:, at: 1500)
+  assert support.started_spell4_ids(effects:) == [55_543, 398]
+    as "the next press, after the save, casts the default child (type 221 reads the active set when the check runs)"
+}
+
+pub fn a_held_ability_the_plans_cannot_cast_starts_no_child_and_logs_it_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let plans = dict.delete(plans_holding(held: []), 18_309)
+  assert spell_plan.in_plans(plans:, base: Spell4BaseId(18_309)) == Error(Nil)
+    as "the plans do not hold Relentless Strikes"
+  let #(_, effects) =
+    pressed_in(
+      plans:,
+      caster: armed(class_id: warrior, bar: [18_309]),
+      state: cast_state.new(),
+      at: 1000,
+    )
+  assert support.started_spell4_ids(effects:) == [55_543]
+    as "no child starts: the held ability's plan is not there to cast, and the default's gate fails too (a guess: the server casts no other child)"
+  let lines =
+    list.filter(support.debug_lines(effects:), fn(line) {
+      string.contains(line, "18309")
+    })
+  assert list.length(lines) == 1 as "one debug line names the Spell4Base"
+}
+
+pub fn the_four_other_classes_start_their_real_children_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Each row: the class, then (bar, child started) for the default and for each branch. The
+  // default has an empty bar; a child of a class with no default is none.
+  let rows = [
+    #(medic, [#([], Some(42_340)), #([38_201], Some(58_832))]),
+    #(engineer, [
+      #([], Some(55_048)),
+      #([26_468], Some(42_276)),
+      #([25_623], Some(41_426)),
+    ]),
+    #(esper, [
+      #([], Some(54_590)),
+      #([19_102], Some(32_893)),
+      #([21_613], Some(36_009)),
+    ]),
+    #(spellslinger, [#([], None), #([27_638], Some(43_468))]),
+  ]
+  list.each(rows, fn(row) {
+    let #(class_id, cases) = row
+    list.each(cases, fn(case_) {
+      let #(bar, child) = case_
+      assert started_by(class_id:, bar:, held: [])
+        == list.append([parent_of(class_id:)], option.values([child]))
+        as {
+          "class "
+          <> int.to_string(class_id)
+          <> " with the bar "
+          <> string.inspect(bar)
+          <> " starts its parent and the child of the bar"
+        }
+    })
+  })
+}
+
+pub fn the_warrior_and_stalker_attacks_have_the_cooldown_kinds_the_press_relies_on_test() -> Nil {
+  use <- owned_test.run(5000)
+  let tables = fixture_tables.shared()
+  let assert Ok(warrior_attack) = spell4.get(tables:, id: Spell4Id(55_543))
+    as "the Spell4 row of the armed Warrior attack"
+  let assert Ok(stalker_attack) = spell4.get(tables:, id: Spell4Id(55_198))
+    as "the Spell4 row of the armed Stalker attack"
+  assert warrior_attack.global_cooldown_enum == 2
+    as "55543 has globalCooldownEnum 2: refused while the global cooldown runs, and starts none"
+  assert warrior_attack.spell_cool_down == 0
+    as "55543 has no cooldown of its own"
+  assert warrior_attack.spell_cool_down_id_global == 129
+    as "55543 reads SpellCoolDown 129, the global cooldown"
+  assert stalker_attack.global_cooldown_enum == 2
+    as "55198 has globalCooldownEnum 2: refused while the global cooldown runs, and starts none"
+  assert stalker_attack.spell_cool_down == 0
+    as "55198 has no cooldown of its own"
+  assert stalker_attack.spell_cool_down_id_global == 115
+    as "55198 reads SpellCoolDown 115, the global cooldown"
 }
 
 pub fn two_quick_armed_default_attacks_both_cast_test() -> Nil {

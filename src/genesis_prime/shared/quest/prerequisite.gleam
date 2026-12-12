@@ -465,6 +465,10 @@ pub type Checker {
     /// (`TradeskillTier.tradeSkillId`); a tradeskill with no entry measures 0
     /// (`0x14049f0f0`).
     tradeskill_tiers: Dict(Int, Int),
+    /// The abilities in the twelve slots of the player's active action set, slot 0 first, an
+    /// empty slot `None`: what type 221 reads (`0x1404a2100` case 0xdd). `None` is a check with no copy
+    /// of the bar, whose conditions of type 221 are not read.
+    bar: Option(List(Option(Spell4BaseId))),
     /// The achievement entries the client holds, by Achievement id: what the server sent in
     /// 0x00AE and 0x00AF and nothing else (`achievement_book.view`). `None` is a check with no
     /// copy of them, whose conditions on an achievement are not read.

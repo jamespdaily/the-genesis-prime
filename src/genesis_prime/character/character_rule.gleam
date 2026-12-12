@@ -1513,8 +1513,10 @@ fn bars_saved(
         limited_action_set.Send(..) -> Error(Nil)
       }
     })
-  let bars = limited_action_set.held_bars(saved:)
-  let changed = bars != limited_action_set.held_bars(saved: state.action_sets)
+  let class_bar = rules.loadout.abilities
+  let bars = limited_action_set.held_bars(saved:, class_bar:)
+  let changed =
+    bars != limited_action_set.held_bars(saved: state.action_sets, class_bar:)
   let state = State(..state, action_sets: saved)
   case changed {
     False -> {

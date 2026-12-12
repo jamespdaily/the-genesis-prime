@@ -148,13 +148,18 @@ pub fn held_amps(
   dict.get(saved.amps, set) |> result.unwrap([])
 }
 
-/// What the unit reads of the saved bars: the tiers above 1 and the AMPs of the active set,
-/// as the copy the character sends it (genesis_prime/shared/unit/copy `Bars`).
-pub fn held_bars(saved saved: Saved) -> copy.Bars {
+/// What the unit reads of the saved bars: the tiers above 1, the AMPs and the bar of the active
+/// set, as the copy the character sends it (genesis_prime/shared/unit/copy `Bars`).
+/// `class_bar` is the class's level-1 abilities, the bar a player who saved none holds.
+pub fn held_bars(
+  saved saved: Saved,
+  class_bar class_bar: List(Spell4BaseId),
+) -> copy.Bars {
   let set = first_set().number
   copy.Bars(
     held_tiers: held_tiers(saved:, set:),
     held_amps: held_amps(saved:, set:),
+    bar: slots(bar: bar_of(saved:, set: first_set(), class_bar:)),
   )
 }
 

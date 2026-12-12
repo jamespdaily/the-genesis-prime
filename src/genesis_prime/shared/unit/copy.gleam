@@ -33,6 +33,7 @@ import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store.{type HeldItem}
 import genesis_prime/shared/item/worn_gear.{type Gear}
 import genesis_prime/shared/quest/quest_view.{type QuestView}
+import gleam/option.{type Option}
 import gleam/set.{type Set}
 
 /// The kinds of copy.
@@ -77,13 +78,16 @@ pub type Change {
   )
 }
 
-/// The tiers above 1 and the AMPs the player holds in the active set: what a press reads
-/// (`held_plans_of`) and what the standing spells follow (`amp_wanted`). The other sets and
-/// the slots are the character's; no rule of the unit reads them.
+/// The tiers above 1, the AMPs and the bar the player holds in the active set: what a press reads
+/// (`held_plans_of`, the bar of a type 221 check) and what the standing spells follow (`amp_wanted`).
+/// The other sets are the character's; no rule of the unit reads them.
 pub type Bars {
   Bars(
     held_tiers: List(#(Spell4BaseId, Int)),
     held_amps: List(EldanAugmentationId),
+    /// The twelve slots of the active set, slot 0 first, an empty slot `None`: what a prerequisite
+    /// of type 221 reads (genesis_prime/shared/quest/prerequisite `Checker.bar`).
+    bar: List(Option(Spell4BaseId)),
   )
 }
 
