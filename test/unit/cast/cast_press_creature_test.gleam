@@ -38,8 +38,8 @@ import genesis_prime/shared/unit/unit_news.{CastStarted}
 import genesis_prime/unit/cast/cast
 import genesis_prime/unit/cast/press
 import genesis_prime/unit/cast/state.{
-  type Caster, type Effect, type GoAsked, type State, OnCaster, OnNamedCreature,
-  OnPlayer, PressRefused,
+  type Caster, type Effect, type GoAsked, type State, CreatureSeen, OnCaster,
+  OnNamedCreature, OnPlayer, PressRefused,
 } as cast_state
 import genesis_prime/unit/intent/unit as intent_unit
 import genesis_prime/unit/spell/strike
@@ -113,12 +113,21 @@ fn judged(
   )
 }
 
+/// The primary target a press at the creature in sight names: the creature, as its picture
+/// shows it (alive, holding no state, at the caster's place).
+fn the_creature_named() -> cast_state.PressTarget {
+  OnNamedCreature(
+    unit_id: support.creature_in_sight_unit_id,
+    seen: CreatureSeen(alive: True, held: [], body: support.creature_body()),
+  )
+}
+
 // ---- the press's rule ----
 
 pub fn a_targeted_press_at_a_creature_names_the_creature_test() -> Nil {
   use <- owned_test.run(5000)
   assert judged(spell: punch(), named: support.creature_in_sight_unit_id)
-    == Ok(OnNamedCreature(unit_id: support.creature_in_sight_unit_id))
+    == Ok(the_creature_named())
     as "StartLocalCast stores the picked target in the cast, which InitCast puts at 0x158: a Targeted press at a creature in sight has the creature as primary target"
 }
 
@@ -568,6 +577,7 @@ pub fn a_press_at_a_creature_beyond_the_spells_range_is_refused_with_the_range_r
 
 pub fn a_press_at_a_creature_the_client_refuses_and_the_server_does_not_read_is_listed_as_a_gap_test() -> Nil {
   use <- owned_test.run(5000)
+  use <- unitest.tags(["registry", "coverage", "gaps"])
   list.each(
     [
       #(101, ["press at a creature", "facing"]),
@@ -631,7 +641,7 @@ pub fn every_targeted_no_area_spell_with_a_primary_effect_loads_with_a_plan_that
     as "of those rows, at least 23,910 load as a plan; the rest are refused at load by the plan's own readers (a row it does not read) and are never cast"
   list.each(loaded, fn(spell) {
     assert judged(spell:, named: support.creature_in_sight_unit_id)
-      == Ok(OnNamedCreature(unit_id: support.creature_in_sight_unit_id))
+      == Ok(the_creature_named())
       as {
         "Spell4 "
         <> int.to_string(spell.spell4_id.value)

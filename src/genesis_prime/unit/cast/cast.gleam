@@ -3158,9 +3158,11 @@ fn press_of(
 /// client tests the resolved spell, `0x1403c0144`, fact `cast.proxy_press`), the faction
 /// test of a press at a player (`press_target.faction_precheck`, which the client runs
 /// before the caster's checks), the verdict on the spell, and, when the caster's checks pass
-/// or queue the press, the rest of the target's checks (`press_target.judge`). Every start
+/// or queue the press, the rest of the target's checks (`press_target.judge` for a player,
+/// `cast_press.creature_refusal` for a creature, as the press saw it). Every start
 /// of a bag cast passes here, so a repeat, a queued press and a press released from a wait
-/// are judged by the players in sight of the input that starts them. A Proxy of such a press is cast as the press itself (`Base` of
+/// are judged by the players in sight of the input that starts them, and by the creature as
+/// the press that named it saw it. A Proxy of such a press is cast as the press itself (`Base` of
 /// the Proxy's spell), so a Proxy with a threshold of its own opens it.
 fn press_resolved(
   cast cast: State,
@@ -3191,6 +3193,10 @@ fn press_resolved(
     OnPlayer(..) -> option.is_none(target_state)
     OnCaster | OnNamedCreature(..) -> False
   }
+  let creature_seen = case resolution.primary_target {
+    OnNamedCreature(seen:, ..) -> Some(seen)
+    OnCaster | OnPlayer(..) -> None
+  }
   let judged = case
     target_unseen,
     resolution.stage == None
@@ -3209,11 +3215,12 @@ fn press_resolved(
         now_ms:,
         is_release:,
         target: target_state,
+        creature: creature_seen,
       )
   }
   let primary_target = case resolution.primary_target {
     OnCaster -> caster.unit_id
-    OnPlayer(unit_id:) | OnNamedCreature(unit_id:) -> unit_id
+    OnPlayer(unit_id:) | OnNamedCreature(unit_id:, ..) -> unit_id
   }
   case judged {
     Accept(paid:) -> {

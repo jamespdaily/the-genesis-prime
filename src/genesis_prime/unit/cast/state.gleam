@@ -896,7 +896,16 @@ pub type Resolution {
 pub type PressTarget {
   OnCaster
   OnPlayer(unit_id: Int)
-  OnNamedCreature(unit_id: Int)
+  /// A creature the picture shows, as the press saw it: what the target checks of the
+  /// client's `0x1403b2240` read of it. A press held, queued or released later is judged by
+  /// this sight of it, not a new one.
+  OnNamedCreature(unit_id: Int, seen: CreatureSeen)
+}
+
+/// What the caster's picture showed of a creature when a press named it: whether it lives,
+/// the crowd-control states it held and where it stood.
+pub type CreatureSeen {
+  CreatureSeen(alive: Bool, held: List(CrowdControlState), body: activate.Body)
 }
 
 /// Why a press is refused before it starts a cast: the unit it names, or the spell.
