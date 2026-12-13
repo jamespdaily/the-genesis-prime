@@ -287,7 +287,16 @@ fn auto_attack_outcome(state: State, now_ms: Int) -> Outcome {
     _, Ok(result), _ ->
       Outcome(
         Fail,
-        "a press was refused with " <> int.to_string(result) <> ", no cooldown",
+        "a press was refused with "
+          <> int.to_string(result)
+          <> ", no cooldown"
+          <> case result {
+          // The client's check of the target's range (opcode.0xe3, CheckSpellPress) refuses
+          // out of range before it sends; the bot does not measure the range.
+          105 ->
+            "; the client sends nothing out of range, and the bot does not measure the range, so this press may be one the client would not send"
+          _ -> ""
+        },
       )
     _, _, Ok(sent_ms) if now_ms - sent_ms >= answer_within_ms ->
       Outcome(Fail, "a press had no cast start and no refusal in 2 s")
@@ -328,7 +337,11 @@ fn stop_outcome(state: State, now_ms: Int) -> Outcome {
           )
         False ->
           case now_ms - last >= stop_after_ms {
-            True -> Outcome(Pass, "no cast started in 3 s after the last press")
+            True ->
+              Outcome(
+                Pass,
+                "no second cast started in 3 s after the last press",
+              )
             False ->
               Outcome(NotSeen, "3 s have not passed since the last press")
           }
@@ -366,7 +379,7 @@ fn weapons_outcome(state: State) -> Outcome {
         list.drop_while(reads, fn(read) { read != 0 })
       {
         [] -> False
-        [_, ..later] -> list.contains(later, 1)
+        [_, ..later] -> list.any(later, fn(read) { read != 0 })
       }
       case drawn_then_sheathed, reads, state.closed {
         True, _, _ ->

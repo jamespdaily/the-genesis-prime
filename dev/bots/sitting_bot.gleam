@@ -1371,7 +1371,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Sitting bot hunt",
-      missing: "the bot's walk to the creature: it does not approach, it targets and presses at the lowest-numbered living unit of the Creature2 id it has been shown (the book holds no positions), so a creature out of the press's reach is pressed at every second until the 120 s deadline and the kill check says FAIL",
+      missing: "the bot's walk to the creature: it does not approach, it targets and presses at the lowest-numbered living unit of the Creature2 id it has been shown (the book holds no positions), so a creature out of the press's reach is pressed at every second until the 120 s deadline and the kill check says FAIL; the client sends nothing out of range (its check of the target's range, result 105, refuses before the send) and the bot does not measure the range, so each such press is one the client would not send",
     ),
     gap.Entry(
       area: "Sitting bot hunt",
@@ -2839,7 +2839,9 @@ fn hunt_read(
       list.filter_map(casts, fn(event) {
         case event {
           // A spell a press's spell triggers names its parent; only the press's own start
-          // (parent 0) is a press the checks count: the Medic's one press starts six.
+          // (parent 0) is a press the checks count: the Medic's one press starts six. The client
+          // reads it so: HandleSpellStart copies the parent into the cast and ApplySpellGo takes
+          // a non-zero parent for a triggered cast (client fact opcode.0x7ff.root_parent).
           game_client.CastStarted(
             caster_unit_id:,
             primary_target_unit_id:,
@@ -2865,11 +2867,15 @@ fn hunt_read(
         game_client.sheathed_in(frames: [frame], own_unit_id: own),
         fn(read) { hunt_checks.WeaponsOf(unit_id: read.0, sheathed: read.1) },
       ),
-      case frame.message_id, game_client.created_unit(body: frame.body) {
-        0x0262, Ok(game_client.PlayerCreated(unit:)) -> [
-          hunt_checks.Shown(unit_id: unit.unit_id, name: unit.name),
-        ]
-        _, _ -> []
+      case frame.message_id {
+        0x0262 ->
+          case game_client.created_unit(body: frame.body) {
+            Ok(game_client.PlayerCreated(unit:)) -> [
+              hunt_checks.Shown(unit_id: unit.unit_id, name: unit.name),
+            ]
+            _ -> []
+          }
+        _ -> []
       },
     ])
   let checks =

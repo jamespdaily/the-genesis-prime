@@ -4916,7 +4916,7 @@ pub fn the_hunt_gaps_are_listed_test() -> Nil {
   let stated = [
     #("approach", "the bot's walk to the creature"),
     #(
-      "sends no press out of range",
+      "sends nothing out of range",
       "that the client sends nothing out of range",
     ),
     #("cadence", "the one-second press, a guess"),

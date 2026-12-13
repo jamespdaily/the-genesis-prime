@@ -169,8 +169,8 @@ pub fn the_five_hunt_checks_say_pass_fail_or_not_seen_test() -> Nil {
   assert says(aimed, Stop, 9000, "").0 == NotSeen as "no press sent: NOT SEEN"
   assert says(one, Stop, 3999, "").0 == NotSeen
     as "3 s not yet over after the press"
-  assert says(one, Stop, 4000, "").0 == Pass
-    as "no start in 3 s after the last press: PASS"
+  assert says(one, Stop, 4000, "no second cast started") == #(Pass, True)
+    as "no second start in 3 s after the last press: PASS, and the reason allows the press's own"
   let repeating = one |> started(at_unit: creature_unit, at_ms: 2500)
   assert says(repeating, Stop, 2600, "repeats") == #(Fail, True)
     as "a start after the last press's own: FAIL, the server repeats"
@@ -240,6 +240,14 @@ pub fn the_five_hunt_checks_say_pass_fail_or_not_seen_test() -> Nil {
     ).0
     == Pass
     as "drawn, then sheathed: PASS"
+  assert says(
+      shown |> weapons(7, 0, 20) |> weapons(7, 2, 900),
+      Weapons,
+      1000,
+      "",
+    ).0
+    == Pass
+    as "drawn, then any non-zero value: sheathed, PASS (the client reads any non-zero as sheathed)"
   assert says(shown |> weapons(7, 1, 900), Weapons, 1000, "").0 == Fail
     as "sheathed only: FAIL"
   assert says(shown, Weapons, 1000, "").0 == Fail as "no change at all: FAIL"
