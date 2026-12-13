@@ -2336,10 +2336,10 @@ pub fn a_hunting_bot_draws_targets_auto_attacks_and_kills_a_creature_test() -> N
     as "the bot's character is made a Medic"
   let events = process.new_subject()
   let finished = process.new_subject()
-  // The bot ends when its own time is up, 10 s after it began: the stop check judges that no
-  // press follows the last one for 3 s of the bot's own clock, which only passes in real
-  // time, and the bot's own end is the one wait for it.
-  let _bot =
+  // The hunt is timed by the driven clock the server runs on, as the test moves it: the stop
+  // check judges that no press follows the last one for 3 s of that clock, which the test moves
+  // on after the sheathe, and then asks the bot to stop.
+  let bot =
     process.spawn_unlinked(fn() {
       process.send(
         finished,
@@ -2358,14 +2358,14 @@ pub fn a_hunting_bot_draws_targets_auto_attacks_and_kills_a_creature_test() -> N
                   creature_id: option.Some(24_099),
                   weapons_of: option.None,
                   every_ms: 250,
-                  clock: fn() { runtime.now().monotonic_ms },
+                  clock: fn() { driven_time.now(time:).monotonic_ms },
                 ),
               ),
             ],
           ),
           names: fixture_names(),
           routes: no_routes(),
-          for_ms: 10_000,
+          for_ms: 600_000,
           report: fn(event) { process.send(events, event) },
         ),
       )
@@ -2381,6 +2381,8 @@ pub fn a_hunting_bot_draws_targets_auto_attacks_and_kills_a_creature_test() -> N
         list.contains(hunt_sends_of(list.reverse(seen)), hunt.SheatheWeapons)
       },
     )
+  driven_time.advance(time:, ms: 3500)
+  sitting_bot.request_stop(bot)
   let sends = hunt_sends_of(seen)
   let assert [hunt.DrawWeapons, hunt.SetTarget(unit_id: target), ..after] =
     sends
@@ -4751,12 +4753,8 @@ pub fn the_frames_the_bot_reads_reach_the_hunt_and_its_sends_follow_test() -> Ni
   // in 32 bits, 0xE3 the button bit, 0x177 the sheathe bit.
   let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
   let creature_unit = 0x2001
-  let sitting =
-    seated_to_hunt(
-      peer:,
-      time: driven_time.new(),
-      events: process.new_subject(),
-    )
+  let time = driven_time.new()
+  let sitting = seated_to_hunt(peer:, time:, events: process.new_subject())
   assert sent_bodies(peer:) == []
     as "a bot that has seen no creature sends nothing"
   let sitting =
@@ -4807,6 +4805,7 @@ pub fn the_frames_the_bot_reads_reach_the_hunt_and_its_sends_follow_test() -> Ni
   let sitting = sitting_bot.read(sitting, dead_frame(unit_id: creature_unit))
   assert sent_bodies(peer:) == [#(0x0185, <<0, 0, 0, 0>>), #(0x0177, <<1>>)]
     as "the creature's 0x88C: the target cleared, the weapons sheathed"
+  driven_time.advance(time:, ms: 10_000)
   assert hunt_lines(sitting:)
     |> list.map(string.split(_, ". "))
     |> list.map(list.first)
@@ -4817,7 +4816,7 @@ pub fn the_frames_the_bot_reads_reach_the_hunt_and_its_sends_follow_test() -> Ni
       Ok("hunt stop: PASS"),
       Ok("hunt kill: PASS"),
     ]
-    as "the lines say what the bot read, long after the press: the target and the press answered by the cast, no cast after it, the kill read"
+    as "the lines say what the bot read, 10 s after the press on the hunt's clock: the target and the press answered by the cast, no cast after it, the kill read"
 }
 
 pub fn the_hunts_checks_read_the_clock_the_duty_gives_not_the_wall_clock_test() -> Nil {

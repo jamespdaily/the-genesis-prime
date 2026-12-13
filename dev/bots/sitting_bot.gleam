@@ -2126,6 +2126,7 @@ pub fn sitting_in(
         HuntCheck(duty) ->
           RunningHunt(Hunting(
             duty:,
+            started_ms: duty.clock(),
             own_unit_id: player.unit_id,
             hunt: option.map(duty.creature_id, fn(creature_id) {
               hunt.new(creature_id:, kills_wanted: hunt.kills_wanted)
@@ -2164,10 +2165,12 @@ type Drops {
 }
 
 /// The hunt at a sitting: its duty, the rule that decides what the bot sends (none for a bot that
-/// only watches) and what the checks have read.
+/// only watches) and what the checks have read. `started_ms` is the duty's clock when the hunt
+/// was seated: the hunt and its checks are timed from it.
 type Hunting {
   Hunting(
     duty: HuntDuty,
+    started_ms: Int,
     own_unit_id: Int,
     hunt: Option(hunt.Hunt),
     checks: hunt_checks.State,
@@ -2245,7 +2248,7 @@ fn hunt_stepped(
   case hunting.hunt {
     None -> #(sitting, RunningHunt(hunting))
     Some(running) -> {
-      let at_ms = since_start_ms(sitting:)
+      let at_ms = hunt_ms(hunting:)
       let #(running, sends) =
         hunt.step(hunt: running, creatures: sitting.creatures, at_ms:)
       let sitting = list.fold(sends, sitting, hunt_sent)
@@ -2548,8 +2551,10 @@ fn check_lines(
     RunningEquip(state) ->
       list.map(equip_checks.outcomes(state:, now_ms:), equip_checks.line)
     RunningProbe(state) -> probe_checks.lines(state:, now_ms:)
-    RunningHunt(Hunting(checks:, ..)) ->
-      hunt_checks.lines(state: checks, now_ms:)
+    // The hunt is timed by its own clock, the one its sends and reads were stamped with, so it
+    // is judged at that clock's now, whatever the sitting's `now_ms` is.
+    RunningHunt(hunting) ->
+      hunt_checks.lines(state: hunting.checks, now_ms: hunt_ms(hunting:))
     RunningDrop(Drops(state:, killer:, ..)) -> [
       drop_checks.line(drop_checks.outcome(state:))
       <> case killer {
@@ -2811,7 +2816,7 @@ fn hunt_read(
   hunting hunting: Hunting,
   frame frame: Frame,
 ) -> #(Sitting, RunningCheck) {
-  let at_ms = since_start_ms(sitting:)
+  let at_ms = hunt_ms(hunting:)
   let own = hunting.own_unit_id
   let casts = game_client.casts_in(frames: [frame])
   let deaths =
@@ -3180,6 +3185,11 @@ fn cast_told(
     ),
     checks: cast_checks.took(state: sitting.checks, effect:, tracker:),
   )
+}
+
+/// The time since the hunt was seated on its duty's clock, in milliseconds.
+fn hunt_ms(hunting hunting: Hunting) -> Int {
+  hunting.duty.clock() - hunting.started_ms
 }
 
 /// The time since the sitting began on the bot's clock, in milliseconds.
