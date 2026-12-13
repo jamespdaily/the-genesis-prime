@@ -1526,6 +1526,7 @@ fn learn(creatures: Dict(Int, Int), frame: Frame) -> Dict(Int, Int) {
           |> result.unwrap(or: creatures)
         Ok(game_client.PlayerCreated(..))
         | Ok(game_client.GhostCreated(..))
+        | Ok(game_client.PickupCreated(..))
         | Error(Nil) -> creatures
       }
     _ -> creatures
