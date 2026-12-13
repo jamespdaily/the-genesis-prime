@@ -612,7 +612,7 @@ fn aims_at_the_primary_target_alone(
   && int.bitwise_and(effect.target_flags, 4) == 0
 }
 
-pub fn every_targeted_no_area_spell_with_a_primary_effect_loads_with_a_plan_that_reaches_the_creature_test() -> Nil {
+pub fn a_press_at_a_creature_is_judged_ok_for_each_loaded_targeted_spell_with_a_primary_target_effect_test() -> Nil {
   use <- owned_test.run(600_000)
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())

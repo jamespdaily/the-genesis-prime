@@ -998,6 +998,15 @@ pub fn passed_in_of(live live: Live) -> Option(Float) {
   }
 }
 
+/// The unit a Proxy aimed at the primary target starts its child on: the player the press named,
+/// else the creature it named, none when it named neither (the caster is then the unit).
+pub fn named_unit(
+  player player: Option(Int),
+  creature creature: Option(Int),
+) -> Option(Int) {
+  option.or(player, creature)
+}
+
 /// What a child of this cast takes from what pressed it: an item's use, so the child's
 /// heals read the item's value too; never a quest button, whose objective only the cast
 /// itself counts, nor a recall, which holds no value for a child to read.

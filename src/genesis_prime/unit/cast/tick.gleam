@@ -884,7 +884,10 @@ pub fn proxies_ticking(
           unit_id: case proxy.target {
             spell_plan.OnCaster -> caster.unit_id
             spell_plan.OnPrimaryTarget ->
-              option.or(named_player, named_creature)
+              cast_state.named_unit(
+                player: named_player,
+                creature: named_creature,
+              )
               |> option.unwrap(caster.unit_id)
             spell_plan.OnEachStruck | spell_plan.OnEachAlly -> primary_target
           },
