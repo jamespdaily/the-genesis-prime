@@ -18,6 +18,7 @@ import genesis_prime/data/message/relayed_movement
 import genesis_prime/data/message/unit_create_creature.{
   type UnitCreateCreature, UnitCreateCreature,
 }
+import genesis_prime/data/message/unit_create_pinata.{UnitCreatePinata}
 import genesis_prime/data/message/unit_create_tail.{UnitCreateTail}
 import genesis_prime/data/message/unit_movement.{UnitMovement}
 import genesis_prime/data/message/unit_position_command.{UnitPositionCommand}
@@ -363,6 +364,15 @@ fn unseen(peer peer: Peer) -> List(Frame) {
 
 /// The frames the bytes hold, each world message (0x38C) opened to the message it carries.
 fn frames_of(bytes: BitArray, cipher: Cipher) -> List(Frame) {
+  list.map(kinded_frames_of(bytes, cipher), fn(kinded) { kinded.1 })
+}
+
+/// The frames the bytes hold as `frames_of` opens them, each with the send kind its 0x38C
+/// carried (None for the client's own ping, which no wrapper carries).
+fn kinded_frames_of(
+  bytes: BitArray,
+  cipher: Cipher,
+) -> List(#(Option(Int), Frame)) {
   case frame.take(received: bytes) {
     Ok(Some(#(outer, rest))) -> {
       // The client's own ping (0x0) is the one frame it sends outside a wrapper.
@@ -381,13 +391,41 @@ fn frames_of(bytes: BitArray, cipher: Cipher) -> List(Frame) {
             as "a world message decodes"
           let assert Ok(inner) = frame.parse(whole: carried.inner_frame)
             as "the world message carries a frame"
-          inner
+          #(Some(carried.send_kind), inner)
         }
-        _ -> wrapped
+        _ -> #(None, wrapped)
       }
-      [sent, ..frames_of(rest, cipher)]
+      [sent, ..kinded_frames_of(rest, cipher)]
     }
     Ok(None) -> []
     Error(error) -> panic as frame.describe(error:)
   }
+}
+
+/// The messages the client sent since the last take, in order, each with the send kind of the
+/// 0x38C that carried it (None for the client's own ping).
+pub fn take_sent_kinded(peer peer: Peer) -> List(#(Option(Int), Frame)) {
+  kinded_frames_of(
+    frame_peer.received(peer.connection, peer.socket),
+    game_client.session_cipher(session_key: peer.session_key),
+  )
+}
+
+/// The 0x262 that creates a pickup unit (type 18) with the unit id: the beast's tail and
+/// creature id with the pinata's own item fields.
+pub fn created_pickup(unit_id unit_id: Int) -> Frame {
+  let assert Ok(beast) =
+    unit_create_creature.decode(message_support.hex(beast_vector))
+    as "the vector is a creature's creation"
+  let assert Ok(body) =
+    unit_create_pinata.encode(UnitCreatePinata(
+      unit_id:,
+      creature_id: beast.creature_id,
+      item_id: 1,
+      item_count: 1,
+      loot_type: 0,
+      tail: beast.tail,
+    ))
+    as "the pickup's creation encodes"
+  Frame(message_id: 0x0262, body:)
 }

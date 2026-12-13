@@ -28,7 +28,10 @@ import genesis_prime/character/experience
 import genesis_prime/data/ascii
 import genesis_prime/data/gap
 import genesis_prime/data/table/character_creation
+import genesis_prime/data/table/creature2
+import genesis_prime/data/table/id
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/world/combatant
 import genesis_prime/shared/player/level
 import gleam/float
 import gleam/int
@@ -54,6 +57,10 @@ pub type Refusal {
   NoSuchFaction(faction_id: Int)
   /// The level is below 1, above the highest level, or has no XpPerLevel row.
   NoSuchLevel(level: Int)
+  /// No Creature2 row has the id.
+  NoSuchCreature(creature_id: Int)
+  /// The client refuses a player's target at the creature (its uiFlags have bit 0x4000).
+  NotATarget(creature_id: Int)
 }
 
 /// The place the text names: `world,zone,x,y,z`, or `Error(Nil)` for any other
@@ -174,8 +181,25 @@ pub fn check_level(
   }
 }
 
-/// A sentence that says why the tables do not hold the place, the faction or the
-/// level.
+/// Whether the client's tables allow the creature as the one `--hunt` targets: a Creature2 row
+/// holds the id, and the client does not refuse a player's target at it
+/// (`combatant.refused_as_target`).
+pub fn check_creature(
+  tables tables: table_store.Tables,
+  creature_id creature_id: Int,
+) -> Result(Nil, Refusal) {
+  use creature <- result.try(
+    creature2.get(tables, id.Creature2Id(creature_id))
+    |> result.replace_error(NoSuchCreature(creature_id:)),
+  )
+  case combatant.refused_as_target(creature:) {
+    True -> Error(NotATarget(creature_id:))
+    False -> Ok(Nil)
+  }
+}
+
+/// A sentence that says why the tables do not hold the place, the faction, the
+/// level or the creature.
 pub fn describe(refusal refusal: Refusal) -> String {
   case refusal {
     NoSuchWorld(world_id:) ->
@@ -205,6 +229,14 @@ pub fn describe(refusal refusal: Refusal) -> String {
       "the client has no level "
       <> int.to_string(level)
       <> ": --level names a level from 1 to the highest the client's tables give"
+    NoSuchCreature(creature_id:) ->
+      "the client's Creature2 table has no row "
+      <> int.to_string(creature_id)
+      <> ": --hunt names a creature the client holds"
+    NotATarget(creature_id:) ->
+      "the client refuses a player's target at creature "
+      <> int.to_string(creature_id)
+      <> " (its uiFlags have bit 0x4000): --hunt names a creature the client lets a player target"
   }
 }
 
