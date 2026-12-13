@@ -134,12 +134,21 @@ pub fn a_creature_with_several_display_entries_takes_the_first_by_entry_id_test(
   // A guess (marked in the rule): Creature2 58320 and 65527 each have six display entries; the
   // client's weighted pick runs only for the units it creates itself, so the lowest entry id is
   // this server's choice, the one a spawned creature of the same group is sent with.
-  assert pinata_look.look_of_creature(tables:, creature_id: 58_320)
-    == Ok(Look(creature_id: 58_320, display_info_id: 25_519))
-    as "Creature2 58320: the first of its six entries by id shows 25519"
-  assert pinata_look.look_of_creature(tables:, creature_id: 65_527)
-    == Ok(Look(creature_id: 65_527, display_info_id: 35_026))
+  // Item2 42569 is named by row 120 (Creature2 65527); no Item2 has type 377, which row 106
+  // (Creature2 58320) names, so Item2 1136 is given it.
+  assert pinata_look.choose(tables:, loot: Item(Item2Id(42_569)))
+    == Look(creature_id: 65_527, display_info_id: 35_026)
     as "Creature2 65527: the first of its six entries by id shows 35026"
+  fixture_tables.changed(
+    table: "Item2",
+    id: 1136,
+    with: [#("item2TypeId", planted_table.Integer(377))],
+    body: fn(edited) {
+      assert pinata_look.choose(tables: edited, loot: Item(Item2Id(1136)))
+        == Look(creature_id: 58_320, display_info_id: 25_519)
+        as "Creature2 58320: the first of its six entries by id shows 25519"
+    },
+  )
 }
 
 /// Item2 1136 (type 298, category 7, family 15) matches no key, so giving it a category and a
