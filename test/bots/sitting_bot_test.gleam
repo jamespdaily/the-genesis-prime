@@ -2353,11 +2353,14 @@ pub fn a_hunting_bot_draws_targets_auto_attacks_and_kills_a_creature_test() -> N
             whisper: option.None,
             press: option.None,
             checks: [
-              sitting_bot.HuntCheck(sitting_bot.HuntDuty(
-                creature_id: option.Some(24_099),
-                weapons_of: option.None,
-                every_ms: 250,
-              )),
+              sitting_bot.HuntCheck(
+                sitting_bot.HuntDuty(
+                  creature_id: option.Some(24_099),
+                  weapons_of: option.None,
+                  every_ms: 250,
+                  clock: fn() { runtime.now().monotonic_ms },
+                ),
+              ),
             ],
           ),
           names: fixture_names(),
@@ -4602,9 +4605,10 @@ pub fn the_seat_holds_the_probes_test() -> Nil {
 
 const hunted_creature = 24_099
 
-/// The bot as the hunt of the Battlebot seats it, on the real clock, with the Warrior's bag.
+/// The bot as the hunt of the Battlebot seats it, timed by the driven `time`, with the Warrior's bag.
 fn seated_to_hunt(
   peer peer: tutorial_bot_support.Peer,
+  time time: driven_time.Time,
   events events: process.Subject(sitting_bot.Event),
 ) -> sitting_bot.Sitting {
   seated_on(
@@ -4615,11 +4619,14 @@ fn seated_to_hunt(
     routes: no_routes(),
     level: 1,
     checks: [
-      sitting_bot.HuntCheck(sitting_bot.HuntDuty(
-        creature_id: option.Some(hunted_creature),
-        weapons_of: option.None,
-        every_ms: 250,
-      )),
+      sitting_bot.HuntCheck(
+        sitting_bot.HuntDuty(
+          creature_id: option.Some(hunted_creature),
+          weapons_of: option.None,
+          every_ms: 250,
+          clock: fn() { driven_time.now(time:).monotonic_ms },
+        ),
+      ),
     ],
     items: warrior_bag(),
     report: process.send(events, _),
@@ -4649,7 +4656,11 @@ pub fn a_pickup_unit_0x262_is_read_and_does_not_crash_the_bot_test() -> Nil {
   let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
   let sitting =
     sitting_bot.read(
-      seated_to_hunt(peer:, events: process.new_subject()),
+      seated_to_hunt(
+        peer:,
+        time: driven_time.new(),
+        events: process.new_subject(),
+      ),
       pickup,
     )
   assert hunt_lines(sitting:) != []
@@ -4740,7 +4751,12 @@ pub fn the_frames_the_bot_reads_reach_the_hunt_and_its_sends_follow_test() -> Ni
   // in 32 bits, 0xE3 the button bit, 0x177 the sheathe bit.
   let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
   let creature_unit = 0x2001
-  let sitting = seated_to_hunt(peer:, events: process.new_subject())
+  let sitting =
+    seated_to_hunt(
+      peer:,
+      time: driven_time.new(),
+      events: process.new_subject(),
+    )
   assert sent_bodies(peer:) == []
     as "a bot that has seen no creature sends nothing"
   let sitting =
@@ -4804,6 +4820,67 @@ pub fn the_frames_the_bot_reads_reach_the_hunt_and_its_sends_follow_test() -> Ni
     as "the lines say what the bot read, long after the press: the target and the press answered by the cast, no cast after it, the kill read"
 }
 
+pub fn the_hunts_checks_read_the_clock_the_duty_gives_not_the_wall_clock_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The checks' 2 s answer limit and 3 s stop limit are milliseconds of the hunt's clock. The
+  // test moves a driven clock past both while no wall time passes, and asks for the lines with
+  // the sitting's own `now_ms` at the 0 a run that has just begun reads; a check that read the
+  // wall clock would say it is waiting.
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  let time = driven_time.new()
+  let creature_unit = 0x2001
+  let sitting = seated_to_hunt(peer:, time:, events: process.new_subject())
+  let sitting =
+    sitting_bot.read(
+      sitting,
+      tutorial_bot_support.created_creature(
+        unit_id: creature_unit,
+        creature_id: hunted_creature,
+      ),
+    )
+  let sitting = sitting_bot.check_step(sitting:, index: 0)
+  assert sent_bodies(peer:)
+    == [
+      #(0x0177, <<0>>),
+      #(0x0185, <<0x01, 0x20, 0x00, 0x00>>),
+      #(0x00E3, <<1>>),
+    ]
+    as "the weapons drawn, the unit targeted, the first press"
+  let verdicts = fn(sitting) {
+    sitting_bot.checks_report(sitting:, now_ms: 0)
+    |> list.filter(string.starts_with(_, "hunt "))
+    |> list.map(fn(line) {
+      let assert Ok(#(verdict, _reason)) = string.split_once(line, ". ")
+        as "a check's line is its name and verdict, then its reason"
+      verdict
+    })
+  }
+  driven_time.advance(time:, ms: 1900)
+  assert list.contains(verdicts(sitting), "hunt auto-attack: NOT SEEN")
+    as "1.9 s after the press, with no answer, it still waits"
+  driven_time.advance(time:, ms: 600)
+  assert list.contains(verdicts(sitting), "hunt auto-attack: FAIL")
+    as "2.5 s after the press with no cast start and no refusal, the auto-attack check fails"
+  let sitting =
+    sitting_bot.read(
+      sitting,
+      cast_support.creature_cast_started(
+        cast_id: 1,
+        caster: checked_bot_unit_id,
+        spell4_id: 55_533,
+        target_unit_id: creature_unit,
+        place: frame_place(),
+      ),
+    )
+  assert list.contains(verdicts(sitting), "hunt auto-attack: PASS")
+    as "the cast start answers the press"
+  assert list.contains(verdicts(sitting), "hunt stop: NOT SEEN")
+    as "2.5 s after the press, the 3 s of its stop have not passed"
+  driven_time.advance(time:, ms: 3000)
+  assert list.contains(verdicts(sitting), "hunt stop: PASS")
+    as "3 s on the hunt's clock after the last press, with no second start, the stop check passes"
+}
+
 pub fn a_run_without_hunt_still_prints_the_twelve_lines_and_no_hunt_line_test() -> Nil {
   use <- owned_test.run(5000)
   let plain = seated_for_the_checks()
@@ -4812,7 +4889,12 @@ pub fn a_run_without_hunt_still_prints_the_twelve_lines_and_no_hunt_line_test() 
     as "a run with no --hunt prints the twelve lines"
   assert hunt_lines(sitting: plain) == [] as "and no hunt line"
   let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
-  let hunting = seated_to_hunt(peer:, events: process.new_subject())
+  let hunting =
+    seated_to_hunt(
+      peer:,
+      time: driven_time.new(),
+      events: process.new_subject(),
+    )
   assert list.length(sitting_bot.checks_report(
       sitting: hunting,
       now_ms: long_after_ms,

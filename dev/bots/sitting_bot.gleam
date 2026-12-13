@@ -1249,9 +1249,15 @@ pub type ProbeDuty {
 
 /// The hunt, asked for with `--hunt` (the Creature2 id of the creature to kill) and the player
 /// whose weapons the bot watches, asked for with `--weapons-of`, and how often the bot looks for
-/// its next step, in milliseconds.
+/// its next step, in milliseconds. `clock` reads the monotonic time in milliseconds the hunt and
+/// its checks are timed by: a run reads the node's, a test gives the clock it drives.
 pub type HuntDuty {
-  HuntDuty(creature_id: Option(Int), weapons_of: Option(String), every_ms: Int)
+  HuntDuty(
+    creature_id: Option(Int),
+    weapons_of: Option(String),
+    every_ms: Int,
+    clock: fn() -> Int,
+  )
 }
 
 /// The quest-item drop check, asked for with `--drop`: the Creature2 id of the creature the bot
@@ -3656,7 +3662,14 @@ fn hunt_duty(options options: Options) -> Option(HuntDuty) {
   case options.hunt, options.weapons_of {
     None, None -> None
     creature_id, weapons_of ->
-      Some(HuntDuty(creature_id:, weapons_of:, every_ms: hunt_every_ms))
+      Some(
+        HuntDuty(
+          creature_id:,
+          weapons_of:,
+          every_ms: hunt_every_ms,
+          clock: fn() { runtime.now().monotonic_ms },
+        ),
+      )
   }
 }
 
