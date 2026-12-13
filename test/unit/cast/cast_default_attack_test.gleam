@@ -15,8 +15,11 @@ import character/ability/limited_action_set_support
 import genesis_prime/character/ability/limited_action_set
 import genesis_prime/data/message/cast_result
 import genesis_prime/data/message/client_default_attack.{ClientDefaultAttack}
-import genesis_prime/data/table/id.{Item2Id, Spell4BaseId, Spell4Id}
+import genesis_prime/data/table/id.{
+  Item2Id, Spell4BaseId, Spell4Id, SpellCoolDownId,
+}
 import genesis_prime/data/table/spell4
+import genesis_prime/data/table/spell_cool_down
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/spell/activate
 import genesis_prime/shared/spell/spell_plan.{type Plans}
@@ -545,6 +548,8 @@ pub fn the_warrior_and_stalker_attacks_have_the_cooldown_kinds_the_press_relies_
     as "55198 reads SpellCoolDown 115, the global cooldown"
 }
 
+/// This caster has no bar read (`checker.bar` is None), so no default child starts. A player always
+/// holds a bar; the press of an armed Medic with one is the test of the global cooldown below.
 pub fn two_quick_armed_default_attacks_both_cast_test() -> Nil {
   use <- owned_test.run(5000)
   let caster = at_the_creature()
@@ -571,6 +576,8 @@ pub fn two_quick_armed_default_attacks_both_cast_test() -> Nil {
   assert refused_as(effects:) == [] as "and nothing is refused"
 }
 
+/// This caster has no bar read (`checker.bar` is None), so no default child starts. A player always
+/// holds a bar; the press of an armed Medic with one is the test of the global cooldown below.
 pub fn default_attack_starts_the_global_cooldown_by_kind_test() -> Nil {
   use <- owned_test.run(5000)
   let #(state, effects) =
@@ -597,6 +604,45 @@ pub fn default_attack_starts_the_global_cooldown_by_kind_test() -> Nil {
     as "the unarmed Medic casts 26434"
   assert state.global_cooldown_ends_ms == Some(2000)
     as "Spell4 26434 is kind 0 with SpellCoolDown 129: it starts the global cooldown of 1000 ms"
+}
+
+pub fn an_armed_medic_with_a_bar_is_refused_a_second_press_inside_the_global_cooldown_test() -> Nil {
+  use <- owned_test.run(5000)
+  let tables = fixture_tables.shared()
+  let caster = armed(class_id: medic, bar: [])
+  let #(state, effects) =
+    pressed_in(
+      plans: plans_holding(held: []),
+      caster:,
+      state: cast_state.new(),
+      at: 1000,
+    )
+  // The primary attack is kind 2 and starts no global cooldown; its default child is kind 0
+  // (0x14046afc0) and starts the one its SpellCoolDown row gives (0x1403b14c0).
+  let assert [parent, child] = support.started_spell4_ids(effects:)
+    as "the press starts the class attack and its default child"
+  assert parent == parent_of(class_id: medic)
+    as "the first spell is the Medic's armed class attack"
+  let assert Ok(child_row) = spell4.get(tables:, id: Spell4Id(child))
+    as "the Spell4 row of the default child"
+  assert child_row.global_cooldown_enum == 0
+    as "the child is kind 0: it starts the global cooldown"
+  let assert Ok(cooldown) =
+    spell_cool_down.get(
+      tables:,
+      id: SpellCoolDownId(child_row.spell_cool_down_id_global),
+    )
+    as "the SpellCoolDown row the child reads"
+  assert state.global_cooldown_ends_ms == Some(1000 + cooldown.cooldown_time)
+    as "the child's press starts the global cooldown of its row"
+  assert 1000 + cooldown.cooldown_time - 1200 > 500
+    as "the second press falls more than 500 ms before the cooldown ends, outside the queue window"
+  let #(_, effects) =
+    pressed_in(plans: plans_holding(held: []), caster:, state:, at: 1200)
+  assert list.map(support.refused_in(effects:), fn(refused) { refused.result })
+    == [cast_result.SpellGlobalCooldown]
+    as "a press 200 ms later is refused 14 while the global cooldown runs"
+  assert support.started_spell4_ids(effects:) == [] as "and nothing starts"
 }
 
 pub fn default_attack_while_casting_goes_through_the_press_funnel_test() -> Nil {

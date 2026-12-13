@@ -239,22 +239,35 @@ pub fn quest_reset_due(
   )
 }
 
-/// The quest deadline timer fired: every quest whose time has run out is botched
-/// (genesis_prime/character/quest/quest_log `expire`), the client is told of each with 0x35C
-/// state 4, the timer starts again for the next deadline, and the log is saved so
-/// the botch outlasts the connection. A firing before the earliest deadline only
-/// starts the timer again. The timer runs only while the player is in the world.
-pub fn quest_deadline_due(
+/// A deadline timer of the character fired, and the character decides it as that deadline's own
+/// message while the player is in the world.
+///
+/// - The quest deadline: every quest whose time has run out is botched
+///   (genesis_prime/character/quest/quest_log `expire`), the client is told of each with 0x35C
+///   state 4, the timer starts again for the next deadline, and the log is saved so the botch
+///   outlasts the connection.
+/// - The item expiry: the first held item whose moment has come is deleted as the player's own
+///   delete is, with the reason Expired (genesis_prime/shared/item/item_expiry), and the answer
+///   moves the timer on to the next moment.
+/// - The loot holder: the drops whose corpse's time has run out are taken out of the holder, the
+///   client is told of each (genesis_prime/character/loot_holder `due`), and the timer starts
+///   again for the next deadline.
+///
+/// A firing before the earliest deadline, or after what it was for left, only starts the timer
+/// again.
+pub fn deadline_due(
   session session: Session,
   now now: Now,
+  deadline deadline: character_rule.Deadline,
 ) -> exchange.Handled(Session) {
-  fired_in_the_world(
-    session:,
-    now:,
-    message: character_message.Timer(
-      timer: character_message.QuestDeadlineTimer,
-    ),
-  )
+  fired_in_the_world(session:, now:, message: case deadline {
+    character_rule.OfQuests ->
+      character_message.Timer(timer: character_message.QuestDeadlineTimer)
+    character_rule.OfItems ->
+      character_message.Fired(trigger: character_message.ItemExpiry)
+    character_rule.OfLoot ->
+      character_message.Timer(timer: character_message.LootHolderTimer)
+  })
 }
 
 /// The effects that start the quest deadline timer for the earliest time limit of the log, the
@@ -272,10 +285,7 @@ fn stay_timers_started(
         after: quest_log.next_deadline(log: character.quests),
         now_ms: now.monotonic_ms,
       ),
-      connection_effects.MovesDeadlineTimer(
-        connection_state.quest_deadline_timer,
-        _,
-      ),
+      connection_effects.MovesDeadlineTimer(character_rule.OfQuests, _),
     ),
     item_expiry_started(character:, now:),
     list.map(
@@ -284,10 +294,7 @@ fn stay_timers_started(
         after: loot_holder.next_deadline(holder: character.loot_holder),
         now_ms: now.monotonic_ms,
       ),
-      connection_effects.MovesDeadlineTimer(
-        connection_state.loot_holder_timer,
-        _,
-      ),
+      connection_effects.MovesDeadlineTimer(character_rule.OfLoot, _),
     ),
   ])
 }
@@ -304,37 +311,7 @@ fn item_expiry_started(
       after: character.items,
       now_unix_ms: step.unix_milliseconds(now:),
     ),
-    connection_effects.MovesDeadlineTimer(connection_state.item_expiry_timer, _),
-  )
-}
-
-/// The item expiry timer fired: the first held item whose moment has come is deleted as the
-/// player's own delete is, with the reason Expired (genesis_prime/shared/item/item_expiry), and the
-/// answer moves the timer on to the next moment. A firing before the earliest moment, or after
-/// the item left, only starts the timer again.
-pub fn item_expiry_due(
-  session session: Session,
-  now now: Now,
-) -> exchange.Handled(Session) {
-  fired_in_the_world(
-    session:,
-    now:,
-    message: character_message.Fired(trigger: character_message.ItemExpiry),
-  )
-}
-
-/// The loot holder timer fired: the drops whose corpse's time has run out are taken out of the
-/// holder, the client is told of each (genesis_prime/character/loot_holder `due`), and the timer
-/// starts again for the next deadline. A firing before the earliest deadline only starts the
-/// timer again.
-pub fn loot_holder_due(
-  session session: Session,
-  now now: Now,
-) -> exchange.Handled(Session) {
-  fired_in_the_world(
-    session:,
-    now:,
-    message: character_message.Timer(timer: character_message.LootHolderTimer),
+    connection_effects.MovesDeadlineTimer(character_rule.OfItems, _),
   )
 }
 

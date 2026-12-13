@@ -258,7 +258,7 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Loot drops",
-      missing: "a kill drops no cash: the retail record of drops holds none, so no drop sends a pickup unit for cash, though the creature the client chooses for an amount of cash is built (genesis_prime/shared/unit/pinata_look)",
+      missing: "a kill drops no cash: the retail record of drops holds none, so no drop sends a pickup unit for cash, though the creature the client chooses for an amount of cash is built (genesis_prime/shared/unit/pinata_look); a take of cash and the vacuum of cash have no producer and run only on a drop edited to cash, since the holder makes every drop an item (genesis_prime/character/loot_holder)",
     ),
     gap.Entry(
       area: "Loot drops",
@@ -286,7 +286,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Loot drops",
-      missing: "the holder's drops: a drop lives in the holder as long as its corpse (a server guess, no client or retail value is known); the drops are lost without a word at a logout, a map change or a camp (the client removes its units at a world change, so the pickup units go; that it also empties its loot manager then is not read, so the silent clear at a map change, a camp and a logout is a guess; a map change keeps the count of loot ids given, but a camp or a logout followed by a new play starts the ids at the first value again, which would meet an entry the client still holds if the guess is wrong); the roll time is sent as 0 and the master list as empty; whether the client's loot spray needs a parent unit id is open, so the notify's parent unit id is sent as 0, and the pickup unit carries the creature and display the client chooses for the item (its LootPinataInfo row, else Creature2 17512), the display being the first entry by id of the creature's group, a server guess, since the client's weighted pick runs only for units it creates itself and two chest creatures (58320 and 65527) have six entries; what an outfit info and two factions of 0 do for it is open, so each is sent as 0",
+      missing: "the holder's drops: a drop lives in the holder as long as its corpse (a server guess, no client or retail value is known); the drops are lost without a word at a logout, a map change or a camp (the client removes its units at a world change, so the pickup units go; that it also empties its loot manager then is not read, so the silent clear at a map change, a camp and a logout is a guess; a map change keeps the count of loot ids given, but a camp or a logout followed by a new play starts the ids at the first value again, which would meet an entry the client still holds if the guess is wrong); the roll time is sent as 0 and the master list as empty; whether the client's loot spray needs a parent unit id is open, so the notify's parent unit id is sent as 0, and the pickup unit carries the creature and display the client chooses for the item (its LootPinataInfo row, else Creature2 17512), the display being the first entry by id of the creature's group, a server guess, since the client's weighted pick runs only for units it creates itself and two chest creatures (58320 and 65527) have six entries; the client gives nil for an Item2 row its table load leaves out (0x1404422f0 files only the rows that pass its checks; the item info 0x1400b5df0 gives nil for the rest) and then chooses Creature2 17512, while the server gives the creature of its own Item2 row, and those rows are not counted; what an outfit info and two factions of 0 do for it is open, so each is sent as 0",
     ),
     gap.Entry(
       area: "Loot drops",
@@ -303,6 +303,10 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Loot drops",
       missing: "the range of a take: a click is held to 5.0 between the edges (IsUnitLootableInRange, 0x1403a6440) and a vacuum to 30.0 (GameFormula 326, CanTakeLoot 0x1403a64f0, which sets the client's can-vacuum flag); the pickup unit's radius is taken as 0.0 and the vacuum's range is counted between the same edges, both guesses; only a vacuum takes a drop of currency at any range, a click holds it to 5.0 too",
+    ),
+    gap.Entry(
+      area: "Loot drops",
+      missing: "an owed take is judged on arrival only: a player's death and the range are judged when a take arrives, not judged again when it starts behind earlier takes, so a death or a move while earlier takes are owed does not stop it (the owed entry holds no take kind, so a click's range and a vacuum's cannot be told apart then)",
     ),
     gap.Entry(
       area: "Loot drops",

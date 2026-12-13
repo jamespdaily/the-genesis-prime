@@ -5005,6 +5005,18 @@ fn start(
         Some(QuestButton) | Some(Recall(..)) | None -> 0
       },
     )
+  let #(named_player, named_creature) = case role {
+    Base(..) if primary_target != caster.unit_id ->
+      case dict.has_key(caster.players_in_sight, primary_target) {
+        True -> #(Some(primary_target), None)
+        False -> #(None, Some(primary_target))
+      }
+    Child(named_player:, named_creature:, ..) -> #(named_player, named_creature)
+    Base(..) | Stage(..) | Passive(..) | Activation(..) | Shortcut(..) -> #(
+      None,
+      None,
+    )
+  }
   let live =
     Live(
       spell:,
@@ -5013,26 +5025,8 @@ fn start(
       root:,
       parent:,
       primary_target:,
-      named_player: case role {
-        Base(..) if primary_target != caster.unit_id ->
-          case dict.has_key(caster.players_in_sight, primary_target) {
-            True -> Some(primary_target)
-            False -> None
-          }
-        Child(named_player:, ..) -> named_player
-        Base(..) | Stage(..) | Passive(..) | Activation(..) | Shortcut(..) ->
-          None
-      },
-      named_creature: case role {
-        Base(..) if primary_target != caster.unit_id ->
-          case dict.has_key(caster.players_in_sight, primary_target) {
-            True -> None
-            False -> Some(primary_target)
-          }
-        Child(named_creature:, ..) -> named_creature
-        Base(..) | Stage(..) | Passive(..) | Activation(..) | Shortcut(..) ->
-          None
-      },
+      named_player:,
+      named_creature:,
       started_at: area.pose_of(place: caster.place),
       gone: 0,
       started_ms: now_ms,
@@ -5692,15 +5686,16 @@ fn go(
       let #(cast, children, _) =
         list.fold(starting, #(cast, [], aimed.rolls_left), fn(so_far, proxy) {
           let #(cast, effects, rolls) = so_far
+          let aim = proxy_aim(proxy:, caster:, live:, struck:)
           let #(cast, more, rolls) =
             children(
               cast:,
               caster:,
               now_ms:,
               proxy:,
-              targets: proxy_targets(proxy:, caster:, live:, struck:),
-              players: proxy_players(proxy:, live:, struck:),
-              creatures: proxy_creatures(proxy:, live:),
+              targets: aim.units,
+              players: aim.players,
+              creatures: aim.creatures,
               root: live.root,
               parent: live.spell.spell4_id,
               counted_with: live.counted_with,
@@ -6989,56 +6984,59 @@ fn cooldown_row_started(
   }
 }
 
+/// Where a go starts the children of a Proxy.
+type ProxyAim {
+  ProxyAim(
+    /// The units the children start on.
+    units: List(Int),
+    /// The units among them that are players the caster must see when the child starts.
+    players: List(Int),
+    /// The units among them that are the creature the press named.
+    creatures: List(Int),
+  )
+}
+
 /// The units a go starts the children of a Proxy on: the caster for a Proxy aimed at the
-/// caster, the player the press named for one aimed at the primary target (the caster when no
-/// player was named) and each unit the round Hit for one aimed at the area.
-fn proxy_targets(
+/// caster, the player the press named for one aimed at the primary target (else the creature it
+/// named, else the caster) and each unit the round Hit for one aimed at the area, with the units
+/// among them that are players the caster must see (the player the press named, each ally the
+/// round hit) and the creature the press named.
+fn proxy_aim(
   proxy proxy: Proxy,
   caster caster: Caster,
   live live: Live,
   struck struck: List(Struck),
-) -> List(Int) {
+) -> ProxyAim {
   case proxy.target {
-    spell_plan.OnCaster -> [caster.unit_id]
-    spell_plan.OnPrimaryTarget -> [
-      option.or(live.named_player, live.named_creature)
-      |> option.unwrap(caster.unit_id),
-    ]
-    spell_plan.OnEachStruck -> cast_gate.hit_units(struck:)
-    spell_plan.OnEachAlly -> cast_gate.hit_players(struck:)
-  }
-}
-
-/// The units among `proxy_targets` that are players the caster must see when the child
-/// starts: the player the press named for a Proxy aimed at the primary target, and each ally
-/// the round Hit for one aimed at the area.
-fn proxy_players(
-  proxy proxy: Proxy,
-  live live: Live,
-  struck struck: List(Struck),
-) -> List(Int) {
-  case proxy.target {
+    spell_plan.OnCaster ->
+      ProxyAim(units: [caster.unit_id], players: [], creatures: [])
     spell_plan.OnPrimaryTarget ->
-      case live.named_player {
-        Some(player) -> [player]
-        None -> []
-      }
-    spell_plan.OnCaster -> []
-    spell_plan.OnEachStruck | spell_plan.OnEachAlly ->
-      cast_gate.hit_players(struck:)
-  }
-}
-
-/// The units among `proxy_targets` that are the creature the press named: the creature for a
-/// Proxy aimed at the primary target when no player was named, none for any other aim.
-fn proxy_creatures(proxy proxy: Proxy, live live: Live) -> List(Int) {
-  case proxy.target, live.named_player, live.named_creature {
-    spell_plan.OnPrimaryTarget, None, Some(creature) -> [creature]
-    spell_plan.OnPrimaryTarget, _, _
-    | spell_plan.OnCaster, _, _
-    | spell_plan.OnEachStruck, _, _
-    | spell_plan.OnEachAlly, _, _
-    -> []
+      ProxyAim(
+        units: [
+          cast_state.named_unit(
+            caster: caster.unit_id,
+            player: live.named_player,
+            creature: live.named_creature,
+          ),
+        ],
+        players: option.values([live.named_player]),
+        creatures: case live.named_player {
+          Some(_) -> []
+          None -> option.values([live.named_creature])
+        },
+      )
+    spell_plan.OnEachStruck ->
+      ProxyAim(
+        units: cast_gate.hit_units(struck:),
+        players: cast_gate.hit_players(struck:),
+        creatures: [],
+      )
+    spell_plan.OnEachAlly ->
+      ProxyAim(
+        units: cast_gate.hit_players(struck:),
+        players: cast_gate.hit_players(struck:),
+        creatures: [],
+      )
   }
 }
 

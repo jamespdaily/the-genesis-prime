@@ -17,7 +17,6 @@ import genesis_prime/data/table/creature2_display_info
 import genesis_prime/data/table/id.{Creature2Id}
 import genesis_prime/data/table/loader/store
 import genesis_prime/data/table/loot_pinata_info
-import genesis_prime/shared/unit/pinata_look
 import gleam/list
 import gleam/result
 import gleam/string
@@ -151,16 +150,11 @@ pub fn every_chest_creature_of_the_client_tables_has_a_display_with_an_asset_pat
   assert list.count(entry_counts, fn(count) { count == 6 }) == 2
     as "2 chest creatures (58320 and 65527) have six display entries"
   list.each(creatures, fn(creature_id) {
-    let assert Ok(look) = pinata_look.look_of_creature(tables:, creature_id:)
-      as { "Creature2 " <> string.inspect(creature_id) <> " has a look" }
-    assert look.creature_id == creature_id
-    assert look.display_info_id
-      == pinata_support.first_display(tables:, creature_id:)
-      as "the first entry of the creature's group by id"
+    let display_info_id = pinata_support.first_display(tables:, creature_id:)
     let assert Ok(display) =
       creature2_display_info.get(
         tables:,
-        id: id.Creature2DisplayInfoId(look.display_info_id),
+        id: id.Creature2DisplayInfoId(display_info_id),
       )
       as "the display has a Creature2DisplayInfo row"
     assert display.asset_path != ""

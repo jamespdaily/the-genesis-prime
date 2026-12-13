@@ -67,16 +67,14 @@ fn filed_under(row: LootPinataInfo) -> Result(#(Key, Int), Nil) {
   |> list.find(fn(column) { column.1 != 0 })
 }
 
-/// The chooser's maps, each key's creature already given its display.
+/// The chooser's looks: each filed key's creature with its display, the default and the cash
+/// steps.
 type Chooser {
   Chooser(
-    by_item: Dict(Int, Look),
-    by_type: Dict(Int, Look),
-    by_category: Dict(Int, Look),
-    by_family: Dict(Int, Look),
-    creatures: Dict(Int, Look),
+    filed: Dict(#(Key, Int), Look),
     default: Look,
     cash_steps: List(#(Int, Look)),
+    cash_floor: Look,
   )
 }
 
@@ -86,13 +84,16 @@ const chooser_key: table_store.DerivedKey(Chooser) =
 /// The creature of an item no map names (0x1403da850).
 const default_creature = 17_512
 
+/// The creature of an amount of cash below 1, the creature of the lowest step (0x1403da850).
+const cash_floor_creature = 19_830
+
 /// The cash creatures from the highest step down, as the chooser tests them
 /// (0x1403da850): an amount of 1000000 or more, 10000, 100, and 1.
 const cash_creatures = [
   #(1_000_000, 19_831),
   #(10_000, 19_829),
   #(100, 19_828),
-  #(1, 19_830),
+  #(1, cash_floor_creature),
 ]
 
 /// The chest creature of each LootPinataInfo row must have a Creature2 row, or the load fails.
@@ -125,50 +126,30 @@ pub fn derivation() -> table_store.Derivation {
 }
 
 fn build_chooser(tables tables: table_store.Tables) -> Result(Chooser, NoLook) {
-  let rows = loot_pinata_info.all(tables)
   let displays = spawn.looks(tables:)
-  let creature_ids =
-    list.flatten([
-      [default_creature],
-      list.map(cash_creatures, fn(step) { step.1 }),
-      list.map(rows, fn(row) { row.creature2_id_chest }),
-    ])
-    |> list.unique
-  use creatures <- result.try(
-    list.try_map(creature_ids, fn(creature_id) {
-      use look <- result.map(look_of(tables:, displays:, creature_id:))
-      #(creature_id, look)
-    }),
-  )
-  let creatures = dict.from_list(creatures)
-  let by_key = fn(kind: Key) {
-    list.fold(rows, dict.new(), fn(found, row) {
-      case filed_under(row), dict.get(creatures, row.creature2_id_chest) {
-        Ok(#(filed, key)), Ok(look) if filed == kind ->
-          case dict.has_key(found, key) {
-            True -> found
-            False -> dict.insert(found, key, look)
-          }
-        _, _ -> found
-      }
-    })
-  }
-  use default <- result.try(known(creatures:, creature_id: default_creature))
-  use cash_steps <- result.map(
+  let look = fn(creature_id) { look_of(tables:, displays:, creature_id:) }
+  use default <- result.try(look(default_creature))
+  use cash_floor <- result.try(look(cash_floor_creature))
+  use cash_steps <- result.try(
     list.try_map(cash_creatures, fn(step) {
-      use look <- result.map(known(creatures:, creature_id: step.1))
+      use look <- result.map(look(step.1))
       #(step.0, look)
     }),
   )
-  Chooser(
-    by_item: by_key(ItemKey),
-    by_type: by_key(TypeKey),
-    by_category: by_key(CategoryKey),
-    by_family: by_key(FamilyKey),
-    creatures:,
-    default:,
-    cash_steps:,
+  use filed <- result.map(
+    list.try_fold(loot_pinata_info.all(tables), dict.new(), fn(filed, row) {
+      use look <- result.map(look(row.creature2_id_chest))
+      case filed_under(row) {
+        Ok(key) ->
+          case dict.has_key(filed, key) {
+            True -> filed
+            False -> dict.insert(filed, key, look)
+          }
+        Error(Nil) -> filed
+      }
+    }),
   )
+  Chooser(filed:, default:, cash_steps:, cash_floor:)
 }
 
 /// Why a creature has no look.
@@ -194,14 +175,6 @@ fn describe(no_look: NoLook) -> String {
       <> int.to_string(display_info_id)
       <> ", which has no row"
   }
-}
-
-fn known(
-  creatures creatures: Dict(Int, Look),
-  creature_id creature_id: Int,
-) -> Result(Look, NoLook) {
-  dict.get(creatures, creature_id)
-  |> result.replace_error(NoCreatureRow(creature_id:))
 }
 
 fn look_of(
@@ -235,40 +208,21 @@ pub fn choose(tables tables: table_store.Tables, loot loot: Loot) -> Look {
   let chooser = table_store.derived(tables:, key: chooser_key)
   case loot {
     Cash(amount:) ->
-      case list.find(chooser.cash_steps, fn(step) { amount >= step.0 }) {
-        Ok(#(_, look)) -> look
-        Error(Nil) -> last_step(chooser.cash_steps, chooser.default)
-      }
+      list.find(chooser.cash_steps, fn(step) { amount >= step.0 })
+      |> result.map(fn(step) { step.1 })
+      |> result.unwrap(chooser.cash_floor)
     Item(item2_id:) ->
       case item2.get(tables:, id: item2_id) {
         Error(Nil) -> chooser.default
         Ok(row) ->
           [
-            dict.get(chooser.by_item, item2_id.value),
-            dict.get(chooser.by_type, row.item2_type_id),
-            dict.get(chooser.by_category, row.item2_category_id),
-            dict.get(chooser.by_family, row.item2_family_id),
+            #(ItemKey, item2_id.value),
+            #(TypeKey, row.item2_type_id),
+            #(CategoryKey, row.item2_category_id),
+            #(FamilyKey, row.item2_family_id),
           ]
-          |> list.find_map(fn(found) { found })
+          |> list.find_map(dict.get(chooser.filed, _))
           |> result.unwrap(chooser.default)
       }
   }
-}
-
-fn last_step(steps: List(#(Int, Look)), fallback: Look) -> Look {
-  case list.last(steps) {
-    Ok(#(_, look)) -> look
-    Error(Nil) -> fallback
-  }
-}
-
-/// The look of the chest creature, when the tables hold one.
-pub fn look_of_creature(
-  tables tables: table_store.Tables,
-  creature_id creature_id: Int,
-) -> Result(Look, Nil) {
-  dict.get(
-    table_store.derived(tables:, key: chooser_key).creatures,
-    creature_id,
-  )
 }

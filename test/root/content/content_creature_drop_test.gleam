@@ -322,6 +322,46 @@ pub fn the_coverage_measure_lists_the_loot_gaps_test() -> Nil {
   assert !string.contains(full, "lost") as "a full bag no longer loses the drop"
 }
 
+pub fn the_cash_take_gap_says_it_runs_only_on_an_edited_drop_test() -> Nil {
+  use <- owned_test.run(5000)
+  use <- unitest.tag("gaps")
+  // `loot_holder.hold` makes every drop an item, so no kill gives the cash the take and the
+  // vacuum are written for.
+  let assert [cash] = gap_lines_about("cash") as "one gap line is about cash"
+  list.each(["take", "vacuum", "no producer", "edited"], fn(words) {
+    assert string.contains(cash, words) as { "the cash line names: " <> words }
+  })
+}
+
+pub fn the_owed_take_gap_says_a_take_is_not_judged_again_when_it_starts_test() -> Nil {
+  use <- owned_test.run(5000)
+  use <- unitest.tag("gaps")
+  // `loot_take_asked` judges a take's death and range when it arrives; `loot_take_started`
+  // only finds the drop, so a take owed behind another meets no second judgement.
+  let assert [owed] = gap_lines_about("owed take")
+    as "one gap line is about the owed take"
+  list.each(
+    ["on arrival", "not judged again when it starts", "death", "move"],
+    fn(words) {
+      assert string.contains(owed, words)
+        as { "the owed take line names: " <> words }
+    },
+  )
+}
+
+pub fn the_pickup_look_gap_names_the_item2_rows_the_client_leaves_out_test() -> Nil {
+  use <- owned_test.run(5000)
+  use <- unitest.tag("gaps")
+  // The client's item info (0x1400b5df0) is nil for an Item2 row its load leaves out (0x1404422f0
+  // files only the rows that pass its checks), and its chooser then picks Creature2 17512
+  // (0x1403da850, 0x140416000); the server uses its own row for each.
+  let assert [look] = gap_lines_about("Item2 row")
+    as "one gap line is about the Item2 rows the client leaves out"
+  list.each(["nil", "17512", "not counted"], fn(words) {
+    assert string.contains(look, words) as { "the look line names: " <> words }
+  })
+}
+
 pub fn the_coverage_run_counts_the_withheld_quest_items_per_faction_test() -> Nil {
   use <- owned_test.run(120_000)
   let measured = database_support.new_database(on: database_support.shared())
@@ -418,6 +458,16 @@ insert into creature_drop (list_id, kills, source, item2_id, drops) values ("
     )
     as "the row is measured"
   text
+}
+
+/// The gap lines whose text holds the words.
+fn gap_lines_about(words: String) -> List(String) {
+  list.filter_map(creature_drop.gaps(), fn(entry) {
+    case string.contains(entry.missing, words) {
+      True -> Ok(entry.missing)
+      False -> Error(Nil)
+    }
+  })
 }
 
 /// The one gap entry about quest items.
