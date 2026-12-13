@@ -12366,8 +12366,8 @@ gap = "The branch for types other than 1 and 18 was read only in outline."
 name = "LootUnit"
 
 ["opcode.0x14f"]
-statement = "Message 0x14f (335), client to world server: take loot from a unit. Body: a 32-bit value (the looted unit's id, or a PinataLoot unit's loot entry id), a 32-bit value (the unit id, or the one item's id when a single item is asked for) and 1 bit (1 when the loot window asks for one item, 0 to take all or to collect). The Collect and Loot commands send it, as does the loot window's item request, which also raises the window's LootItemRequested."
-proof = "Registered in 0x14006c290 line 332: 0x14f, a 12-byte record, writer 0x1400887e0. Saved C 0x1400887e0.c (8eb22adb6de47956): WriteBitsSlow word 0 at 0x20 bits, word 1 at 0x20 bits, then (word 2 != 0) at 1 bit. Senders: 0x14039d0f0 (id, id, 0), 0x14039cff0 (entry or id, id, 0), and 0x140516ae0 (8eb22adb6de47956) lines 28 to 31: CONCAT44(param_1 + 0x10, entry + 0x2c), flag 1, then 'LootItemRequested'."
+statement = "Message 0x14f (335), client to world server: take loot from a unit. Body: a 32-bit value (the looted unit's id, or for a PinataLoot unit the owner unit id of the message 0x7f2 that filed its loot, which is the corpse the server named, not the loot id), a 32-bit value (the unit id, which for a PinataLoot unit is the pickup's own unit id, or the one item's id when a single item is asked for) and 1 bit (1 when the loot window asks for one item, 0 to take all or to collect). The Collect and Loot commands send it, as does the loot window's item request, which also raises the window's LootItemRequested."
+proof = "Registered in 0x14006c290 line 332: 0x14f, a 12-byte record, writer 0x1400887e0. Saved C 0x1400887e0.c (8eb22adb6de47956): WriteBitsSlow word 0 at 0x20 bits, word 1 at 0x20 bits, then (word 2 != 0) at 1 bit. Senders: 0x14039d0f0 (id, id, 0), 0x14039cff0 (for unit type 0x12 the loot record's word 4, the owner of the 0x7f2 that filed it, then the unit id, 0; see 0x14039cff0.first_value), and 0x140516ae0 (8eb22adb6de47956) lines 28 to 31: CONCAT44(param_1 + 0x10, entry + 0x2c), flag 1, then 'LootItemRequested'."
 grade = "fairly sure"
 gap = "The meaning of 0x140516ae0's two values (entry 0x2c and param 0x10) rests on the event name; the loot window's Lua was not read. The server's answer the client waits for (a loot list message) was not traced."
 
@@ -13251,10 +13251,10 @@ gap = "The map's entries and what fills it were not read, so whether the doors o
 name = "GetExplorerDoorInteractionKind"
 
 ["0x14077e2c0"]
-statement = "A command shortcut handler: with its argument 0 it clicks the current target (ClickInteraction), unless the target is a friendly player and the player's own class has a spell to cast on them (then it starts that instead, 0x140397ce0)."
-proof = "Saved C 0x14077e2c0.c (hash 6ba38d868f75acff) lines 22 to 44: the target id is word 0x108 of the object at 0x6490; FindUnit; unit type (word 0x80) 0x14, GetUnitDispositionTo == 2 (friendly), a spell found by FindSpell: then 0x140397ce0; otherwise 0x14039d2c0 with the target id. Referenced by the pointer at 0x140b6d550; no function calls it."
+statement = "ActivateTargetCommand: with its argument 0 it clicks the current target (ClickInteraction), unless the target is a friendly player and the player's own class has a spell to cast on them (then 0x140397ce0). It is the slot 0x40 of the command shortcut at 0x140c89d98, which MouseInteract 0x1404d9740, HostileInteract 0x1404d9690 and Select 0x1404d8db0 call after targeting."
+proof = "Saved C 0x14077e2c0.c (hash 6ba38d868f75acff) lines 22 to 44: the target id is word 0x108 of the object at 0x6490; FindUnit; unit type (word 0x80) 0x14, GetUnitDispositionTo == 2 (friendly), a spell found by FindSpell: then 0x140397ce0; otherwise 0x14039d2c0 with the target id. Referenced by the pointer at 0x140b6d550; no function calls it. The slot and its callers: 0x1405b3270.c (73a2c399c3faf4ef) lines 50-59 make the object at 0x140c89d98 with vtable 0x140b6d510, whose slot 0x40 is this function; refs_to 0x140c89d98: reads at 0x1404d9089, 0x1404d9127 (0x1404d8db0), 0x1404d96fa (0x1404d9690), 0x1404d976e (0x1404d9740), the write at 0x1405b3359."
 grade = "fairly sure"
-gap = "Which command the pointer at 0x140b6d550 belongs to (ActivateTarget by the command list's order is a guess) and what 0x140397ce0 does were not read."
+gap = "What 0x140397ce0 does was not read."
 name = "ActivateTargetCommand"
 
 ["0x1404d9450"]
@@ -20766,10 +20766,10 @@ gap = "What 0x14047f210 does with the explosion bit (it starts the spray of the 
 name = "HandleLootNotify"
 
 ["0x1405fe2f0"]
-statement = "The loot manager's insert: copies each item of a loot list into the manager's map keyed by the loot id (the loot type, item id, amount, the can-loot bit at the entry's 0x4c, the roll time plus the client's time base at 0x54), looks the item up by its loot type in the Item, VirtualItem, LootSpell or AccountItem table (types 0, 6, 7 and 8), and puts the loot id into the roll set (the manager's 0x40) when the requires-roll bit is not zero, or takes it out when it is zero, and into the master-loot set (0x60) when the master list is not empty."
-proof = "Saved C 0x1405fe2f0.c (2580df99bb1ce2aa) lines 150-330: iStack_cc = item+4, uStack_d0 = item+8, uStack_94 = item+0xc (stored at the entry's 0x44), uStack_8c = item+0x10 (0x4c), uStack_90 = item+0x1c (0x48), local_88 = item+0x18 (0x50), iStack_84 = item+0x20 + DAT_140c636a8 (0x54); the tables are looked up for types 6 (VirtualItem), 7 (LootSpell) and 8 (AccountItem); the item+0x14 test chooses between a find in the set at +0x48 with an erase from +0x40 and an insert into +0x40; the item+0x38 test between a find in +0x68 with an insert at +0x60 and a copy of the candidates."
+statement = "The loot manager's insert: copies each item of a loot list into the manager's map keyed by the loot id (the loot type, item id, amount, the can-loot bit at the entry's 0x4c, the roll time plus the client's time base at 0x54), looks the item up by its loot type in the Item, VirtualItem, LootSpell or AccountItem table (types 0, 6, 7 and 8), and puts the loot id into the roll set (the manager's 0x40) when the requires-roll bit is not zero, or takes it out when it is zero, and into the master-loot set (0x60) when the master list is not empty. The record it files: The LootNotify (0x7F2) filing: each item with a non-zero loot id becomes a loot record keyed by that id in the manager (game 0x7d90) map at 0x20: word 0 loot id, 4 the message's owner, 8 item id, 0xc loot type, 0x10 Item2 row (type 0), 0x28 VirtualItem (6), 0x30 LootSpell (7), 0x38 AccountItem (8), 0x44 amount, 0x48 the item's explosion bit, 0x4c can_loot, 0x50 master_only, 0x54 roll time + clock. requires_roll 0 removes the id from the pending-roll map 0x48; an empty master list removes it from 0x68."
+proof = "Saved C 0x1405fe2f0.c (2580df99bb1ce2aa) lines 150-330: iStack_cc = item+4, uStack_d0 = item+8, uStack_94 = item+0xc (stored at the entry's 0x44), uStack_8c = item+0x10 (0x4c), uStack_90 = item+0x1c (0x48), local_88 = item+0x18 (0x50), iStack_84 = item+0x20 + DAT_140c636a8 (0x54); the tables are looked up for types 6 (VirtualItem), 7 (LootSpell) and 8 (AccountItem); the item+0x14 test chooses between a find in the set at +0x48 with an erase from +0x40 and an insert into +0x40; the item+0x38 test between a find in +0x68 with an insert at +0x60 and a copy of the candidates. Record layout: Saved C 0x1405fe2f0.c (2580df99bb1ce2aa) lines 140-240 (fields from item + 4, 8, 0xc, 0x10, 0x18, 0x1c, 0x20, 0x28, 0x30, 0x34; FUN_1400b5df0 for type 0; types 2, 6, 7, 8 at lines 169-200). Item reader 0x1400a4920 (8eb22adb6de47956) for the item offsets."
 grade = "fairly sure"
-gap = "The reads of the manager's sets by other code (which function raises the roll window) were not followed."
+gap = "The reads of the manager's sets by other code (which function raises the roll window) were not followed. The roll and master-list insert branches were read only far enough to see that zero values leave the id out of 0x48 and 0x68."
 name = "LootManagerInsert"
 
 ["0x140659190"]
@@ -20948,3 +20948,67 @@ statement = "Prerequisite type 221 ('Spell requirement not met', text 481019): t
 proof = "Test: 0x14049d6d0 (disassembly and slot bytes there). Rows: `gleam run -m tools/table_rows -- Prerequisite prerequisiteTypeId0=221`, `-- Prerequisite prerequisiteTypeId1=221`, `-- Prerequisite prerequisiteTypeId2=221` (none), counted by a scratch script; `-- Spell4Base` with the 35 objectIds prints 35 rows; `-- PrerequisiteType 221` localizedTextIdError 481019, read with `client_files.py text 481019`."
 grade = "fairly sure"
 gap = "The counts come from a scratch script over table_rows output, not a test. The active set is read as a 32-bit word at game 0x6dec where other readers take the byte; that the upper bytes are 0 is not read."
+
+# A click on a loot pickup: which input sends 0x14f, and what the client takes by walking over
+
+["client_file.InputMap_Base.select_interact"]
+statement = "The client's default bindings: a single left click (mouse code 0, Click) is Select; a right click (mouse code 1, Click) or a left double click over an interactive, not hostile unit is MouseInteract; over a hostile unit the same two are HostileInteract; the F key (scan 33) is Interact."
+proof = "client-files UI/InputMap_Base.xml lines 23-36: Input Select = Keyboard 35 Click and Mouse 0 Click; MouseInteract = Mouse 1 Click and Mouse 0 DoubleClick with MouseOverInteractive True, MouseOverHostile False; Interact = Keyboard 33 Raw; HostileInteract = Mouse 1 Click and Mouse 0 DoubleClick with MouseOverInteractive False, MouseOverHostile True. `gleam run -m tools/table_rows -- InputAction 10 11 12 13`: 10 Select, 11 MouseInteract, 12 Interact, 13 HostileInteract."
+grade = "fairly sure"
+gap = "Whether the server's key set (InputKeySet) can replace these defaults was not read."
+
+["0x1404d7a10.click_actions"]
+statement = "The input dispatcher sends InputAction 10 (Select) to 0x1404d8db0 on each event, 11 (MouseInteract) to 0x1404d9740 and 13 (HostileInteract) to 0x1404d9690 on release only, and 12 (Interact) to InteractWithUnit with the key state."
+proof = "Saved C 0x1404d7a10.c (hash 73a2c399c3faf4ef) lines 64-79: case 10 FUN_1404d8db0(param_1); case 0xb if param_4 == 0 FUN_1404d9740; case 0xc InteractWithUnit(param_1, param_4); case 0xd if param_4 == 0 FUN_1404d9690. refs_to 0x1404d8db0, 0x1404d9690, 0x1404d9740: the one call site of each is in 0x1404d7a10 (the other references are .pdata)."
+grade = "fairly sure"
+gap = "Read from the decompile."
+
+["0x1404d8db0"]
+statement = "Select (a single left click) on a unit only targets it: it sends 0x185 through SetPlayerTarget and never reaches ClickInteraction, except when the click-to-move object (game 0x70b0) is on and the clicked unit is already the player's target, which calls InteractWithUnit."
+proof = "Saved C 0x1404d8db0.c (hash 62cf432bb170fc9e) lines 42-119: hovered unit (game 0x64c4) 0 is a ground click (GameClickSky or a move); lines 121-183: only with game 0x70b0 != 0 and 0x64c4 equal to the target (0x6490 + 0x108) is InteractWithUnit(param_1, 1) reached (line 182); line 190: otherwise SetPlayerTarget(param_1, 0x64c4)."
+grade = "fairly sure"
+gap = "Read from the decompile; the branch at lines 130-160 (dead or neutral clicked unit) was not run."
+name = "SelectInputAction"
+
+["0x1404d9740"]
+statement = "MouseInteract (a right click, or a left double click, on an interactive unit), on release: with the player alive and unblocked and a hovered unit, it targets the unit (0x185) and then runs ActivateTargetCommand, which calls ClickInteraction on that target."
+proof = "Saved C 0x1404d9740.c (hash cc54e920d5411539): guard on game 0x78, unit 0x250 and game 0x6748; 0x64c4 == 0 returns; SetPlayerTarget; then slot 0x40 of the object at 0x140c89d98. MakeGameCommandShortcuts 0x1405b3270.c (73a2c399c3faf4ef) lines 50-59 store there an object with vtable 0x140b6d510; bytes at 0x140b6d550 = c0e2774001000000, so slot 0x40 is 0x14077e2c0 ActivateTargetCommand."
+grade = "fairly sure"
+gap = "The guard's other branch (player dead or blocked calls InteractWithUnit) reads inverted in the decompile and was not checked in the listing."
+name = "MouseInteractInputAction"
+
+["0x14039cff0.first_value"]
+statement = "For a PinataLoot unit (type 18), LootUnit's 0x14F carries first the loot record's word 4, which is the owner unit id of the 0x7F2 that filed it (the corpse the server named), not the loot id; the second value is the pinata's own unit id."
+proof = "Saved C 0x14039cff0.c (5177399e24eaa595): unit 0x80 == 0x12: rec = 0x1403967f0(mgr, unit id), first value rec + 4, second param_2. 0x1405fe2f0.c (2580df99bb1ce2aa) lines 66, 160, 236: uStack_d4 = *param_2 (the message's first word), record word 0 = item loot id, word 4 = uStack_d4. 0x1400a4b20 (8eb22adb6de47956): the message's first u32 is the owner."
+grade = "fairly sure"
+gap = "Read from the decompile. Corrects the wording of opcode.0x14f ('a PinataLoot unit's loot entry id')."
+
+["0x140396750"]
+statement = "A loot id is pending (LootUnit raises PendingLootInteract and IsUnitLootableInRange refuses) when it is in the loot manager's pending-roll map (0x48) or master-loot map (0x68)."
+proof = "Saved C 0x140396750.c (8eb22adb6de47956): two std::map finds on mgr + 0x40/0x48 and mgr + 0x60/0x68."
+grade = "fairly sure"
+gap = "Read from the decompile."
+
+["0x140459330.walk_over_loot"]
+statement = "Walking over a pickup takes it (LootUnit) only when the unit is type 18, IsUnitLootableInRange holds, its loot record exists and the record is cash (type 2) or has a LootSpell row whose flag byte 8 lacks bit 4; and the centre distance is within the player's race radius (or scale x model radius) times GameFormula 428 field 0x18. A loot type 0 (Item2) pickup is never taken by walking."
+proof = "Saved C 0x140459330.c UpdateUnit (73a2c399c3faf4ef) lines 178-213: unit 0x80 == 0x12; IsUnitLootableInRange; 0x1403967f0; (rec + 0x30 != 0 and (byte (rec + 0x30) + 8 & 0x10) == 0) or rec + 0xc == 2; the distance test; LootUnit."
+grade = "fairly sure"
+gap = "The radius source (race row against 0xd08 + 0x8c) was not run."
+
+["0x140479560.loot_kind"]
+statement = "UpdateUnitActivationStates marks interaction kind 64 (Loot) on a unit whose id has a loot record with amount (0x44) non-zero, type (0xc) not 2, explosion bit (0x48) 0, and no LootSpell row or one whose flag byte 8 lacks bit 2; it also marks kind 64 for unit type 1 (Chest)."
+proof = "Saved C 0x140479560.c (fbccdde33901a28e): the top block, 0x1403967f0 on the unit id, the four tests, byte 0x2b14 = 1; the unit type 1 block near line 309."
+grade = "fairly sure"
+gap = "Read from the decompile."
+
+["0x140c49350"]
+statement = "Interaction kind 64 (Loot): not active alone, not allowed on a dead or hostile unit, walk-to on (byte 9 = 1), byte 10 = 1, byte 0xd = 0, range 0 (so ClickInteraction uses its default 5.0), handler 0x14039d620, which calls LootUnit(unit, unit id)."
+proof = "query.py bytes 0x140c49350: 40000000 00000000 00010100 00000000 00000000 ... handler pointer at 0x140c49390 = 0x14039d620. Saved C 0x14039d620.c (e9b6b6af37d00314): LootUnit(param_1, *(param_1 + 8))."
+grade = "fairly sure"
+gap = "Bytes 10 and 0xd's meaning beyond ClickInteraction's use of 0xd were not read."
+
+["0x140456960.refresh"]
+statement = "Creating a unit (0x262) ends with RefreshUnitInteraction(unit, 1, 1), so a pickup's Loot kind is chosen at creation from the loot records already filed; a LootNotify that arrives after the 0x262 does not refresh it."
+proof = "Saved C 0x140456960.c InitUnitFromCreate (73a2c399c3faf4ef) line 827. LootNotify handler 0x1403daf90.c (8eb22adb6de47956) sets neither game 0x6f98 nor unit 0x18a8, the two flags the per-frame refresh waits on (SetUnitFaction 0x14045ab70 sets 0x18a8)."
+grade = "fairly sure"
+gap = "Other writers of 0x6f98 that might refresh later were not listed."
