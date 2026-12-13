@@ -7014,10 +7014,10 @@ fn proxy_aim(
       ProxyAim(
         units: [
           cast_state.named_unit(
+            caster: caster.unit_id,
             player: live.named_player,
             creature: live.named_creature,
-          )
-          |> option.unwrap(caster.unit_id),
+          ),
         ],
         players: option.values([live.named_player]),
         creatures: case live.named_player {

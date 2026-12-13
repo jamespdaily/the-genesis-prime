@@ -999,12 +999,13 @@ pub fn passed_in_of(live live: Live) -> Option(Float) {
 }
 
 /// The unit a Proxy aimed at the primary target starts its child on: the player the press named,
-/// else the creature it named, none when it named neither (the caster is then the unit).
+/// else the creature it named, else the caster when it named neither.
 pub fn named_unit(
+  caster caster: Int,
   player player: Option(Int),
   creature creature: Option(Int),
-) -> Option(Int) {
-  option.or(player, creature)
+) -> Int {
+  option.or(player, creature) |> option.unwrap(caster)
 }
 
 /// What a child of this cast takes from what pressed it: an item's use, so the child's
