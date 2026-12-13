@@ -4915,6 +4915,10 @@ pub fn the_hunt_gaps_are_listed_test() -> Nil {
   assert hunt_entries != [] as "the hunt states its gaps"
   let stated = [
     #("approach", "the bot's walk to the creature"),
+    #(
+      "sends no press out of range",
+      "that the client sends nothing out of range",
+    ),
     #("cadence", "the one-second press, a guess"),
     #("120 s", "the deadline, a guess"),
     #("Creature2 id", "a creature named by its Creature2 id only"),

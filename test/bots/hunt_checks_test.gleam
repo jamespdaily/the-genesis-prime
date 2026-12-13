@@ -144,6 +144,24 @@ pub fn the_five_hunt_checks_say_pass_fail_or_not_seen_test() -> Nil {
     )
     == #(Fail, True)
     as "a refusal that is no cooldown: FAIL, naming it"
+  // The client's own check refuses a press out of the spell's range (105) before it sends, and
+  // the bot does not measure the range: the reason says so, and only for that result.
+  assert says(
+      waiting |> refused(result: 105, at_ms: 1100),
+      AutoAttack,
+      1200,
+      "the client sends nothing out of range",
+    )
+    == #(Fail, True)
+    as "a refusal with 105: FAIL, and its reason says the client would have sent nothing"
+  assert says(
+      waiting |> refused(result: 285, at_ms: 1100),
+      AutoAttack,
+      1200,
+      "the client sends nothing",
+    )
+    == #(Fail, False)
+    as "a refusal with 285 says nothing of the client's range check"
   assert says(waiting |> refused(result: 14, at_ms: 1100), AutoAttack, 1200, "").0
     == Fail
     as "only cooldown refusals and no start at all: FAIL"
