@@ -50,6 +50,12 @@ pub type Ending {
 /// How many kills the hunt makes before it ends.
 pub const kills_wanted = 1
 
+/// How many kills a hunt makes: the loot bot kills twice, to take one drop of the first
+/// kill and vacuum the rest after the second, and any other hunt kills once.
+pub fn kills_for(looting _looting: Bool) -> Int {
+  panic as "the hunt says how many kills it makes"
+}
+
 /// How long the hunt waits between two presses of the default attack, in milliseconds.
 pub const attack_every_ms = 1000
 

@@ -256,3 +256,44 @@ pub fn the_hunt_ends_after_its_kills_or_a_deadline_test() -> Nil {
     as "no creature shown by 120 s: it times out"
   assert sent == [] as "with nothing to clear and nothing drawn to sheathe"
 }
+
+pub fn a_hunt_of_two_kills_clears_the_target_after_the_first_and_sheathes_after_the_second_test() -> Nil {
+  use <- owned_test.run(5000)
+  assert hunt.kills_for(looting: True) == 2
+    as "the loot bot kills twice: one drop is taken after the first, the rest vacuumed after the second"
+  let book = book_of(units: [#(11, hunted), #(12, hunted)])
+  let looting =
+    hunt.new(creature_id: hunted, kills_wanted: hunt.kills_for(looting: True))
+  let #(first, sent) = stepped(looting, book, at_ms: 0)
+  assert sent == [DrawWeapons, SetTarget(unit_id: 11)]
+    as "the first creature is targeted"
+  let #(first, sent) =
+    stepped(told(first, [hunt.Died(unit_id: 11)]), book, at_ms: 500)
+  assert sent == [ClearTarget]
+    as "the first kill clears the target and keeps the weapons drawn"
+  assert hunt.ending(hunt: first) == None as "and the hunt goes on"
+  let #(second, sent) = stepped(first, book, at_ms: 600)
+  assert sent == [SetTarget(unit_id: 12)] as "the second creature is targeted"
+  let #(done, sent) =
+    stepped(told(second, [hunt.Died(unit_id: 12)]), book, at_ms: 900)
+  assert sent == [ClearTarget, SheatheWeapons]
+    as "the second kill clears the target and sheathes the weapons"
+  assert hunt.ending(hunt: done) == Some(hunt.Killed) as "and ends the hunt"
+}
+
+pub fn a_hunt_without_the_loot_flag_still_ends_after_one_kill_test() -> Nil {
+  use <- owned_test.run(5000)
+  assert hunt.kills_for(looting: False) == hunt.kills_wanted
+    as "a hunt that is not looting makes the one kill it always made"
+  let book = book_of(units: [#(11, hunted), #(12, hunted)])
+  let plain =
+    hunt.new(creature_id: hunted, kills_wanted: hunt.kills_for(looting: False))
+  let #(running, _) = stepped(plain, book, at_ms: 0)
+  let #(done, sent) =
+    stepped(told(running, [hunt.Died(unit_id: 11)]), book, at_ms: 500)
+  assert sent == [ClearTarget, SheatheWeapons]
+    as "the first kill clears the target and sheathes the weapons"
+  assert hunt.ending(hunt: done) == Some(hunt.Killed) as "and ends the hunt"
+  let #(_, later) = stepped(done, book, at_ms: 600)
+  assert later == [] as "no second creature is targeted"
+}

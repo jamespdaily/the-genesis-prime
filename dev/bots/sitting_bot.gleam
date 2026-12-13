@@ -274,6 +274,7 @@ import bots/sitting_bot/fight_checks
 import bots/sitting_bot/follow.{type Following}
 import bots/sitting_bot/hunt
 import bots/sitting_bot/hunt_checks
+import bots/sitting_bot/loot
 import bots/sitting_bot/probe_checks
 import bots/sitting_bot/probe_picks
 import bots/sitting_bot/seat_rule.{type Place, Place}
@@ -348,6 +349,7 @@ pub type Options {
     equip: Bool,
     drop: Option(Int),
     hunt: Option(Int),
+    loot: Bool,
     weapons_of: Option(String),
     equip_answers: Option(String),
     ports: Ports,
@@ -422,6 +424,8 @@ pub type Usage {
   DropIsForTheFullRun
   NotAHunt(text: String)
   HuntTwice
+  /// `--loot` takes the loot of the creatures `--hunt` kills, so it is given with it.
+  LootNeedsHunt
   WeaponsOfTwice
   /// `--hunt` or `--weapons-of`, named with its dashes, is for the full run.
   HuntIsForTheFullRun(flag: String)
@@ -458,6 +462,7 @@ type Raw {
     equip: Bool,
     drop: Option(Int),
     hunt: Option(Int),
+    loot: Bool,
     weapons_of: Option(String),
     equip_answers: Option(String),
     ports: Option(Ports),
@@ -490,6 +495,7 @@ pub fn parse_arguments(arguments: List(String)) -> Result(Options, Usage) {
       equip: False,
       drop: None,
       hunt: None,
+      loot: False,
       weapons_of: None,
       equip_answers: None,
       ports: None,
@@ -775,13 +781,14 @@ fn finished(raw raw: Raw) -> Result(Options, Usage) {
     equip: raw.equip,
     drop: raw.drop,
     hunt: raw.hunt,
+    loot: raw.loot,
     weapons_of: raw.weapons_of,
     equip_answers: raw.equip_answers,
     ports: option.unwrap(raw.ports, local_ports()),
   )
 }
 
-fn describe_usage(usage: Usage) -> String {
+pub fn describe_usage(usage: Usage) -> String {
   let how =
     "usage: gleam run -m bots/sitting_bot -- --near \"<character name>\" | --place WORLD,ZONE,X,Y,Z [--minutes N] [--walk follow|circle|stand] [--as \"<bot character name>\"] [--press \"<ability name or Spell4Base id>\" --at \"<character name>\" [--press-every SECONDS]] [--faction ID] [--level N] [--trainer] [--equip] [--drop CREATURE2_ID] [--hunt CREATURE2_ID] [--weapons-of \"<character name>\"] [--equip-answers FILE] [--ports STS,AUTH,GAME] [--prepare | --prepared]"
   case usage {
@@ -849,6 +856,9 @@ fn describe_usage(usage: Usage) -> String {
       <> "\"\n"
       <> how
     HuntTwice -> "--hunt is given once\n" <> how
+    LootNeedsHunt ->
+      "--loot takes the loot of what --hunt kills, so --hunt is given with it\n"
+      <> how
     WeaponsOfTwice -> "--weapons-of is given once\n" <> how
     HuntIsForTheFullRun(flag:) ->
       flag
@@ -1255,6 +1265,7 @@ pub type HuntDuty {
   HuntDuty(
     creature_id: Option(Int),
     weapons_of: Option(String),
+    loot: Bool,
     every_ms: Int,
     clock: fn() -> Int,
   )
@@ -1609,6 +1620,8 @@ pub type Event {
   /// A message of the hunt the bot sent: a target, a press of the default attack or a weapon
   /// toggle.
   HuntSent(send: hunt.Send)
+  /// A message of the loot the bot sent: a walk onto a pickup, a take or the vacuum.
+  LootSent(send: loot.Send)
   /// The server ended the connection.
   ServerEnded(reason: String)
   /// A line the bot ends with for one check of the combat sitting: PASS, FAIL or
@@ -1662,6 +1675,7 @@ fn of_unit(event: Event) -> OfUnit {
     | LearnAnswered(..)
     | EquipMoveSent(..)
     | HuntSent(..)
+    | LootSent(..)
     | ServerEnded(..)
     | Checked(..) -> Other
   }
@@ -1727,6 +1741,7 @@ fn note(tally tally: Tally, event event: Event) -> #(Tally, Bool) {
     | LearnAnswered(..)
     | EquipMoveSent(..)
     | HuntSent(..)
+    | LootSent(..)
     | ServerEnded(..)
     | Checked(..) -> #(tally, True)
   }
@@ -1827,6 +1842,7 @@ fn describe(event: Event) -> String {
       <> "/"
       <> int.to_string(to.bag_index)
     HuntSent(send:) -> "sent " <> describe_hunt_send(send:)
+    LootSent(send:) -> "sent " <> describe_loot_send(send:)
     ServerEnded(reason:) -> "the server ended the connection: " <> reason
     Checked(line:) -> line
   }
@@ -1840,6 +1856,25 @@ fn describe_hunt_send(send send: hunt.Send) -> String {
     hunt.ClearTarget -> "target 0x0185: none"
     hunt.Attack -> "default attack 0x00E3"
     hunt.SheatheWeapons -> "weapons toggle 0x0177: sheathe"
+  }
+}
+
+/// What the loot's message says: its message id and what it does.
+fn describe_loot_send(send send: loot.Send) -> String {
+  case send {
+    loot.WalkTo(place: #(x, _y, z)) ->
+      "walk 0x0637 onto the pickup at "
+      <> float.to_string(x)
+      <> ", "
+      <> float.to_string(z)
+    loot.Take(owner_unit_id:, loot_id:) ->
+      "take 0x014F: corpse "
+      <> int.to_string(owner_unit_id)
+      <> ", loot "
+      <> int.to_string(loot_id)
+    loot.Vacuum(loot_ids:) ->
+      "vacuum 0x01AD: loot "
+      <> string.join(list.map(loot_ids, int.to_string), ", ")
   }
 }
 
@@ -3682,6 +3717,7 @@ fn hunt_duty(options options: Options) -> Option(HuntDuty) {
         HuntDuty(
           creature_id:,
           weapons_of:,
+          loot: options.loot,
           every_ms: hunt_every_ms,
           clock: fn() { runtime.now().monotonic_ms },
         ),

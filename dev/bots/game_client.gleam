@@ -32,9 +32,12 @@ import genesis_prime/data/message/client_set_target.{ClientSetTarget}
 import genesis_prime/data/message/combat_result
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/game_hello_reply.{GameHelloReply}
+import genesis_prime/data/message/held_item.{type HeldItem}
 import genesis_prime/data/message/innate_index_set
 import genesis_prime/data/message/interaction_request.{InteractionRequest}
 import genesis_prime/data/message/item_added
+import genesis_prime/data/message/loot_notify.{type LootNotify}
+import genesis_prime/data/message/loot_taken.{type LootTaken}
 import genesis_prime/data/message/movement_command.{type MovementCommand}
 import genesis_prime/data/message/movement_rotation.{MovementRotation}
 import genesis_prime/data/message/movement_state_flags.{MovementStateFlags}
@@ -483,6 +486,21 @@ pub fn toggle_weapons(game game: Game, sheathe sheathe: Bool) -> Nil {
   )
 }
 
+/// Takes one drop as a click on its pickup unit does (opcode.0x14f): the corpse's unit id, the
+/// loot id (the pickup unit's id) and the one-item bit clear.
+pub fn take_loot(
+  game _game: Game,
+  owner_unit_id _owner_unit_id: Int,
+  loot_id _loot_id: Int,
+) -> Nil {
+  panic as "the bot sends the take of a drop"
+}
+
+/// Vacuums the loot in range as the client's vacuum does (opcode.0x1ad): an empty body.
+pub fn loot_vacuum(game _game: Game) -> Nil {
+  panic as "the bot sends the vacuum"
+}
+
 /// Asks for the fanfare of a level, as the client's level-up fanfare and the Level Up
 /// Unlocks window's Replay button do (opcode.0x7a5): the level in 32 bits.
 pub fn replay_level_up(game game: Game, level level: Int) -> Nil {
@@ -863,6 +881,37 @@ pub fn removals_in(frames frames: List(Frame)) -> List(Int) {
     ),
     fn(gone) { gone.unit_id },
   )
+}
+
+/// The loot notices each 0x7f2 among the frames gives, in order (opcode.0x7f2).
+pub fn loot_notices_in(frames _frames: List(Frame)) -> List(LootNotify) {
+  panic as "the bot reads a loot notice"
+}
+
+/// The corpses whose loot each 0x8a1 among the frames removes, in order (opcode.0x8a1).
+pub fn loot_removals_in(frames _frames: List(Frame)) -> List(Int) {
+  panic as "the bot reads a loot removal"
+}
+
+/// The drops each 0x8a5 among the frames reports taken, in order (opcode.0x8a5).
+pub fn loot_taken_in(frames _frames: List(Frame)) -> List(LootTaken) {
+  panic as "the bot reads a loot taken"
+}
+
+/// A pickup unit (type 18) a 0x262 creates: its unit id is the loot id of its drop.
+pub type Pickup {
+  Pickup(loot_id: Int, item_id: Int, place: #(Float, Float, Float))
+}
+
+/// The pickup units the 0x262 among the frames create, in order, each at the place its
+/// tail gives (opcode.0x262).
+pub fn pickups_in(frames _frames: List(Frame)) -> List(Pickup) {
+  panic as "the bot reads a pickup unit"
+}
+
+/// The items each 0x111 among the frames adds, in order, each with the reason it names.
+pub fn held_items_in(frames _frames: List(Frame)) -> List(HeldItem) {
+  panic as "the bot reads the reason of an added item"
 }
 
 /// The unit, its tagger and the tagger's group each 0x93e among the frames names, in order
