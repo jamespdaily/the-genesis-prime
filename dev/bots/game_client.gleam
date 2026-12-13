@@ -448,55 +448,48 @@ pub fn press_ability(
 
 /// Sets the player's target as the client does (opcode.0x185): the unit id alone, 0 for none.
 pub fn set_target(game game: Game, unit_id unit_id: Int) -> Nil {
-  send_encoded(
+  send_world(
     game:,
     message_id: client_set_target.message_id,
-    encoded: client_set_target.encode(ClientSetTarget(unit_id:)),
+    body: bit_stream.must(ClientSetTarget(unit_id:), client_set_target.encode),
   )
 }
 
 /// Presses the default attack as the client does (opcode.0xe3): the button bit 1.
 pub fn default_attack(game game: Game) -> Nil {
-  send_encoded(
+  send_world(
     game:,
     message_id: client_default_attack.message_id,
-    encoded: client_default_attack.encode(ClientDefaultAttack(button_pressed: 1)),
+    body: bit_stream.must(
+      ClientDefaultAttack(button_pressed: 1),
+      client_default_attack.encode,
+    ),
   )
 }
 
 /// Draws the player's weapons (`sheathe` False) or sheathes them (True) as the client does
 /// (opcode.0x177).
 pub fn toggle_weapons(game game: Game, sheathe sheathe: Bool) -> Nil {
-  send_encoded(
+  send_world(
     game:,
     message_id: toggle_weapons.message_id,
-    encoded: toggle_weapons.encode(
+    body: bit_stream.must(
       ToggleWeapons(sheathe: case sheathe {
         True -> 1
         False -> 0
       }),
+      toggle_weapons.encode,
     ),
   )
-}
-
-/// A message whose fields are all numbers that fit their widths, sent: the encoding cannot
-/// fail for the values the callers give, so a failure is a fault of the bot.
-fn send_encoded(
-  game game: Game,
-  message_id message_id: Int,
-  encoded encoded: Result(BitArray, a),
-) -> Nil {
-  let assert Ok(body) = encoded as "the message's fields fit their widths"
-  send_world(game:, message_id:, body:)
 }
 
 /// Asks for the fanfare of a level, as the client's level-up fanfare and the Level Up
 /// Unlocks window's Replay button do (opcode.0x7a5): the level in 32 bits.
 pub fn replay_level_up(game game: Game, level level: Int) -> Nil {
-  send_encoded(
+  send_world(
     game:,
     message_id: replay_level_up.message_id,
-    encoded: replay_level_up.encode(ReplayLevelUp(level:)),
+    body: bit_stream.must(ReplayLevelUp(level:), replay_level_up.encode),
   )
 }
 
