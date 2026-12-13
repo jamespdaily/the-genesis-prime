@@ -817,8 +817,9 @@ fn timer_fired_in_the_stay(
 }
 
 /// A timer of the connection fired and is taken now: the save timer's, the quest
-/// reset's or the quest deadline's, the item expiry's, a cast's, a strike's, the class resource's, the
-/// player's regeneration's, a departures terminal's move's, or the claim's.
+/// reset's, a character deadline's (the quest deadline's, the item expiry's, the loot holder's),
+/// a cast's, a strike's, the class resource's, the player's regeneration's, a departures
+/// terminal's move's, or the claim's.
 fn timer_due(
   session session: Session,
   now now: Now,
@@ -829,21 +830,19 @@ fn timer_due(
       connection_world.save_due(session:, now:)
     _ if timer == connection_state.quest_reset_timer ->
       connection_world.quest_reset_due(session:, now:)
-    _ if timer == connection_state.quest_deadline_timer ->
-      connection_world.quest_deadline_due(session:, now:)
-    _ if timer == connection_state.item_expiry_timer ->
-      connection_world.item_expiry_due(session:, now:)
-    _ if timer == connection_state.loot_holder_timer ->
-      connection_world.loot_holder_due(session:, now:)
     _ ->
-      case connection_state.report_deadline_of(timer:) {
-        Ok(request) ->
-          connection_character.taken(
-            session:,
-            now:,
-            message: character_message.ReportLate(request:),
-          )
-        Error(Nil) -> other_timer_fired(session:, now:, timer:)
+      case connection_state.deadline_of(timer:) {
+        Ok(deadline) -> connection_world.deadline_due(session:, now:, deadline:)
+        Error(Nil) ->
+          case connection_state.report_deadline_of(timer:) {
+            Ok(request) ->
+              connection_character.taken(
+                session:,
+                now:,
+                message: character_message.ReportLate(request:),
+              )
+            Error(Nil) -> other_timer_fired(session:, now:, timer:)
+          }
       }
   }
 }

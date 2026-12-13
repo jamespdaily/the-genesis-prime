@@ -34,9 +34,8 @@
 import genesis_prime/character/character
 import genesis_prime/character/character_ask
 import genesis_prime/character/character_rule.{
-  Ask, Draw, Ends, Log, MovesDeadline, OfItems, OfLoot, OfQuests, SaveDone,
-  StartsQuestResetTimer, StartsSaveTimer, StopsWaiting, ToLink, ToUnit,
-  WaitsForTheStop,
+  Ask, Draw, Ends, Log, MovesDeadline, SaveDone, StartsQuestResetTimer,
+  StartsSaveTimer, StopsWaiting, ToLink, ToUnit, WaitsForTheStop,
 }
 import genesis_prime/character/chat/chat
 import genesis_prime/character/last_message
@@ -696,12 +695,8 @@ fn carried_out(
         outs: rest,
         written: list.append(written, [
           connection_state.deadline_timer_move(
-            case timer {
-              OfQuests -> connection_state.quest_deadline_timer
-              OfItems -> connection_state.item_expiry_timer
-              OfLoot -> connection_state.loot_holder_timer
-            },
-            move,
+            timer: connection_state.timer_of(deadline: timer),
+            move:,
           ),
         ]),
       )

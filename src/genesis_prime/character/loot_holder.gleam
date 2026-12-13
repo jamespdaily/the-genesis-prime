@@ -210,19 +210,30 @@ fn moved(
 pub fn item_of(drop drop: Drop) -> LootItem {
   LootItem(
     loot_id: drop.loot_id,
-    loot_type: 0,
+    loot_type: case drop.loot_type {
+      ItemLoot -> 0
+      CashLoot -> 2
+    },
     item_id: drop.item2_id.value,
     amount: drop.count,
-    can_loot: 1,
+    can_loot: flag_word(drop.can_loot),
     requires_roll: 0,
     master_only: 0,
-    explosion: 0,
+    explosion: flag_word(drop.explosion),
     roll_time_ms: 0,
     circuit_random: 0,
     glyph_random: 0,
     item_quality_id: 0,
     master_list: [],
   )
+}
+
+/// The client's one-bit word of a flag.
+fn flag_word(flag flag: Bool) -> Int {
+  case flag {
+    True -> 1
+    False -> 0
+  }
 }
 
 fn notify_frame(drop drop: Drop) -> Frame {

@@ -824,9 +824,6 @@ pub fn family_rows() -> List(Row) {
       variants: [
         "save_timer",
         "quest_reset_timer",
-        "quest_deadline_timer",
-        "item_expiry_timer",
-        "loot_holder_timer",
       ],
       cover: Independent(not_a_relation_fact),
     ),

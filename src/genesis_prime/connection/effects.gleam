@@ -3,6 +3,7 @@
 //// entry's effects as the rule's own decisions, the leave of a stay in the
 //// world and the save timer.
 
+import genesis_prime/character/character_rule
 import genesis_prime/character/chat/chat
 import genesis_prime/character/message as character_message
 import genesis_prime/character/world_entry
@@ -14,8 +15,8 @@ import genesis_prime/platform/client_connection
 import genesis_prime/platform/socket/exchange.{AskGame, AskStore, Continue} as _
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{
-  type ConnectionEffect, type Effect, type Now, type TimerId, LogWarning,
-  OwnEffect, StartTimer, Watch,
+  type ConnectionEffect, type Effect, type Now, LogWarning, OwnEffect,
+  StartTimer, Watch,
 }
 import genesis_prime/platform/store/store
 import genesis_prime/shared/deadline_timer
@@ -42,7 +43,10 @@ pub type Decided {
   /// Start or cancel a deadline timer: `quest_deadline_timer` fires when the earliest
   /// running quest's time runs out, `item_expiry_timer` when the earliest held timed item
   /// runs out, `loot_holder_timer` when the earliest corpse of a drop in the loot holder ends.
-  MovesDeadlineTimer(timer: TimerId, move: deadline_timer.DeadlineTimer)
+  MovesDeadlineTimer(
+    deadline: character_rule.Deadline,
+    move: deadline_timer.DeadlineTimer,
+  )
   /// What the chat decided: writes, tells, watches and group joins.
   Chats(effects: List(chat.Effect))
   /// The player leaves the world for character select: the save timer is
@@ -103,9 +107,12 @@ pub fn carry_out(
         start_save_timer(),
         ..written
       ])
-    [MovesDeadlineTimer(timer:, move:), ..rest] ->
+    [MovesDeadlineTimer(deadline:, move:), ..rest] ->
       carry_out(session:, now:, effects: rest, written: [
-        connection_state.deadline_timer_move(timer:, move:),
+        connection_state.deadline_timer_move(
+          timer: connection_state.timer_of(deadline:),
+          move:,
+        ),
         ..written
       ])
     [LeavesWorld, ..] ->
