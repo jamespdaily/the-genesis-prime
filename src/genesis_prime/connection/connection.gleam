@@ -665,6 +665,8 @@ fn character_intent(
           own_realm: session.settings.realm_id,
         ),
       )
+    intent_character.RewardRotationAsked(..) ->
+      panic as "the character answers the rotation request"
     intent_character.Friendship(asked:) ->
       connection_character.taken(
         session:,

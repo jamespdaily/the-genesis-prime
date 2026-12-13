@@ -1487,6 +1487,8 @@ fn forwarded(
       panic as "the info request is the character's own and is not forwarded by the unit"
     intent_character.Friendship(..) ->
       panic as "the friendship request is the character's own and is not forwarded by the unit"
+    intent_character.RewardRotationAsked(..) ->
+      panic as "the rotation request is the character's own and is not forwarded by the unit"
     intent_character.PathUnlock(request:) ->
       path_unlock_asked(state:, rules:, seq:, facts:, path: request.path)
     intent_character.PathChange(request:) ->

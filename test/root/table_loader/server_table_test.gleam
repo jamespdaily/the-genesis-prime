@@ -54,6 +54,7 @@ import genesis_prime/platform/store/store.{LookEntry}
 import genesis_prime/root/table_loader/server_table
 import genesis_prime/shared/item/appearance
 import gleam/list
+import gleam/result
 import gleam/string
 import simplifile
 import support/fixture_tables
@@ -268,4 +269,26 @@ pub fn the_servers_load_refuses_a_map_naming_a_missing_parameter_row_test() -> N
       id: parameter_id,
     ))
     as "the server's load fails on a CustomizationParameterMap row that names a CustomizationParameter row the table lacks, naming it"
+}
+
+pub fn a_load_without_a_type_2_rotation_content_row_fails_the_load_naming_the_table_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The client's RewardRotationContent rows 41 to 44 are `contentTypeEnum` 2, the type the
+  // quest reward window asks for (`opcode.0x7cc`), and no other row is. Without them the server
+  // has no content to list a rotation under.
+  let assert Ok(without) =
+    list.try_fold([41, 42, 43, 44], fixture_tables.rows(), fn(rows, id) {
+      fixture_tables.remove(rows:, table: "RewardRotationContent", id:)
+    })
+    |> result.map_error(fixture_tables.describe)
+    as "the fixture holds the RewardRotationContent rows 41 to 44"
+  let assert Error(table_store.DerivationFailed(name:, reason:)) =
+    fixture_tables.load(rows: without)
+    as "a load with no type 2 rotation content fails in the derivation that reads it"
+  assert name == "RotationContents"
+    as "the failed derivation is the one that reads the rotation contents"
+  assert string.contains(reason, "RewardRotationContent")
+    as { "the reason names the table, it is: " <> reason }
+  assert string.contains(reason, "contentTypeEnum 2")
+    as { "the reason names the type, it is: " <> reason }
 }
