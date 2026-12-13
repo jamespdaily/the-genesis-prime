@@ -2934,7 +2934,7 @@ fn loot_take_started(
 ) -> #(State, List(Out)) {
   case loot_holder.find(holder: state.loot_holder, loot_id:) {
     Error(Nil) -> loot_started(state:, rules:, now:, facts:)
-    Ok(drop) if drop.loot_type == loot_take.cash_loot_type -> {
+    Ok(drop) if drop.loot_type == loot_holder.CashLoot -> {
       let currency_type_id = drop.item2_id.value
       let held = currency.held(currencies: state.currencies, currency_type_id:)
       asks_store(

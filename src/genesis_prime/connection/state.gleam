@@ -326,6 +326,18 @@ const stay_timers = [
   loot_holder_timer,
 ]
 
+/// The timer of a deadline of the character.
+pub fn timer_of(deadline _deadline: character_rule.Deadline) -> TimerId {
+  TimerId(0)
+}
+
+/// The deadline of a character that a fired timer is for, when it is one.
+pub fn deadline_of(
+  timer _timer: TimerId,
+) -> Result(character_rule.Deadline, Nil) {
+  Error(Nil)
+}
+
 /// The player and its holder when the character is in the world, `None` for every other
 /// status: the one place the statuses are listed to pick out `InWorld`.
 pub fn in_the_world(

@@ -39,9 +39,6 @@ import gleam/int
 import gleam/list
 import gleam/result
 
-/// The client's loot type of cash: its entry holds a currency type id and an amount.
-pub const cash_loot_type = 2
-
 /// The range of a click's take, between the two edges: `IsUnitLootableInRange` (`0x1403a6440`).
 pub const click_range = 5.0
 
@@ -158,7 +155,7 @@ pub fn vacuumed(
       |> list.filter(fn(drop) {
         lootable(drop:)
         && {
-          drop.loot_type == cash_loot_type
+          drop.loot_type == loot_holder.CashLoot
           || within(drop:, player:, tables:, range:)
         }
       })
@@ -180,7 +177,7 @@ fn must(
 
 /// Whether the drop's can-loot flag is set and its explosion flag clear (`0x1403a64f0`).
 fn lootable(drop drop: Drop) -> Bool {
-  drop.can_loot != 0 && drop.explosion == 0
+  drop.can_loot && !drop.explosion
 }
 
 /// Whether the drop is within `range` of the player, the distance counted between the two edges
