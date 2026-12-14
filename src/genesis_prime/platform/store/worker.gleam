@@ -20,8 +20,15 @@
 ////   `start_child` waits only for the starts queued before it.
 //// - **The store not running or stopping.** `ask` catches only
 ////   `start_child`'s noproc and shutdown exits, as `Error(Nil)`.
+//// - **A unit ends in the database before the asker's deadline.** The job carries
+////   the moment the asker ends the worker; each transaction (`in_unit`) sets
+////   `statement_timeout` to the time left less `margin_ms`, so a statement behind a row
+////   lock held elsewhere is ended by Postgres (57014), where an ended worker would leave
+////   its backend waiting. With no time left the unit takes no connection. Reads wait for
+////   no row lock and run as they are.
 //// - **Failures.** `attempt` maps pog's `ConnectionUnavailable`,
-////   `QueryTimeout` and a pool not running to `Unavailable`; a refused
+////   `QueryTimeout`, Postgres's 57014 (statement timeout) and a pool not running to
+////   `Unavailable`; a refused
 ////   constraint is mapped by the name the schema gave it
 ////   (`mapped_constraints`); any other error crashes the worker: `EndedBeforeAnswer`.
 //// - **A create is one transaction**: the account's row lock, the insert
@@ -108,6 +115,7 @@ import genesis_prime/platform/store/store.{
 }
 import gleam/bool
 import gleam/erlang/process.{type Name}
+import gleam/int
 import gleam/json.{type Json}
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -344,11 +352,26 @@ pub fn ask(
 /// reach the asker. `Error(Nil)` when less than 1 ms is left, since 0 would turn
 /// Postgres's limit off.
 pub fn time_left_ms(
-  ends_at_ms _ends_at_ms: Int,
-  now_ms _now_ms: Int,
-  margin_ms _margin_ms: Int,
+  ends_at_ms ends_at_ms: Int,
+  now_ms now_ms: Int,
+  margin_ms margin_ms: Int,
 ) -> Result(Int, Nil) {
-  Error(Nil)
+  case ends_at_ms - now_ms - margin_ms {
+    left_ms if left_ms >= 1 -> Ok(left_ms)
+    _ -> Error(Nil)
+  }
+}
+
+/// The part of a deadline kept for the answer to reach the asker: a unit's limit ends this
+/// many milliseconds before the asker ends the worker. A server guess: nothing in the
+/// client or a recording says how long an answer takes, and 500 ms is far above the
+/// measured time of a statement.
+pub const margin_ms = 500
+
+/// What a worker runs its units on: the pool, and the moment (the node's monotonic
+/// milliseconds) at which the asker ends the worker.
+type Pool {
+  Pool(connection: pog.Connection, ends_at_ms: Int)
 }
 
 /// Starts a worker for the probe, for the readiness ask
@@ -387,7 +410,8 @@ fn start_worker(job: Job, pool: pog.Connection) -> actor.StartResult(Nil) {
 /// Runs the job on the pool, answers the asker and ends.
 fn run(job: Job, pool: pog.Connection) -> Nil {
   case job {
-    Job(request:, reply:, ..) -> reply(run_request(request, pool))
+    Job(request:, ends_at_ms:, reply:) ->
+      reply(run_request(request, Pool(connection: pool, ends_at_ms:)))
     Probe(reply:) -> reply(probed(pool))
   }
 }
@@ -445,7 +469,7 @@ pub fn describe_query_error(error: pog.QueryError) -> String {
 
 /// Runs the ask's query on the pool. `Error(Nil)` is the database being away,
 /// the failure every request shares, which the asker is told as `Unavailable`.
-fn run_request(request: Request, pool: pog.Connection) -> Answer {
+fn run_request(request: Request, pool: Pool) -> Answer {
   let answer = case request {
     Login(request: FindAccount(login_name:)) ->
       find_account(pool, login_name)
@@ -496,7 +520,7 @@ fn run_request(request: Request, pool: pog.Connection) -> Answer {
 /// `AlreadyStored`, a character another login holds `NotHeld`, and a refusal of the id check
 /// `SchematicRefused`; `Error(Nil)` when the database is away.
 fn schematics(
-  pool: pog.Connection,
+  pool: Pool,
   request: SchematicsRequest,
 ) -> Result(SchematicsAnswer, Nil) {
   let LearnSchematic(
@@ -537,7 +561,7 @@ fn schematics(
 /// `TradeskillsNotHeld`, and a refusal of a check `TradeskillsRefused` (the transaction rolled
 /// back, so no entry of the save is stored); `Error(Nil)` when the database is away.
 fn tradeskills(
-  pool: pog.Connection,
+  pool: Pool,
   request: TradeskillsRequest,
 ) -> Result(TradeskillsAnswer, Nil) {
   let SaveTradeskills(account_id:, character_id:, session_epoch:, changes:) =
@@ -577,7 +601,7 @@ fn tradeskills(
 /// `AchievementsNotHeld`, and a refusal of a check `AchievementsRefused` (the transaction rolled
 /// back, so no entry of the save is stored); `Error(Nil)` when the database is away.
 fn achievements(
-  pool: pog.Connection,
+  pool: Pool,
   request: AchievementsRequest,
 ) -> Result(AchievementsAnswer, Nil) {
   let SaveAchievements(account_id:, character_id:, session_epoch:, changes:) =
@@ -619,7 +643,7 @@ fn achievements(
 /// refusal of a check `TitleRefused` (the transaction rolled back); `Error(Nil)` when the
 /// database is away.
 fn titles(
-  pool: pog.Connection,
+  pool: Pool,
   request: store.TitlesRequest,
 ) -> Result(store.TitlesAnswer, Nil) {
   let store.SaveTitle(account_id:, character_id:, session_epoch:, title_id:) =
@@ -660,13 +684,13 @@ fn titles(
 /// the foreign key on the other character `FriendshipRefused` (the transaction rolled back);
 /// `Error(Nil)` when the database is away.
 fn friendships(
-  pool: pog.Connection,
+  pool: Pool,
   request: FriendshipsRequest,
 ) -> Result(FriendshipsAnswer, Nil) {
   case request {
     FindCharacterByName(folded_name:) -> {
       use rows <- result.map(
-        query(fn() { sql.find_character_by_name(pool, folded_name) }),
+        query(fn() { sql.find_character_by_name(pool.connection, folded_name) }),
       )
       case rows {
         [] -> CharacterNotFound
@@ -802,7 +826,7 @@ fn friendship_changed(
 /// character, the epoch and the sequence. A bind stored is `BindSaved`, one a later login or a
 /// newer write fenced out `BindNotHeld`, and a refusal of the id check `BindRefused`;
 /// `Error(Nil)` when the database is away.
-fn bind(pool: pog.Connection, request: BindRequest) -> Result(BindAnswer, Nil) {
+fn bind(pool: Pool, request: BindRequest) -> Result(BindAnswer, Nil) {
   let SaveBindPoint(
     account_id:,
     character_id:,
@@ -842,7 +866,7 @@ fn bind(pool: pog.Connection, request: BindRequest) -> Result(BindAnswer, Nil) {
 /// the account's) `ResidenceNotHeld`, and a refusal of the property check `ResidenceRefused`;
 /// `Error(Nil)` when the database is away.
 fn residence(
-  pool: pog.Connection,
+  pool: Pool,
   request: store.ResidenceRequest,
 ) -> Result(store.ResidenceAnswer, Nil) {
   let store.SettleCharacter(
@@ -888,7 +912,7 @@ fn residence(
 /// no character's: it is `InfoNotFound` without a query, as is an id no row holds.
 /// `Error(Nil)` when the database is away.
 fn info(
-  pool: pog.Connection,
+  pool: Pool,
   request: store.InfoRequest,
 ) -> Result(store.InfoAnswer, Nil) {
   let ReadInfo(character_id:) = request
@@ -896,7 +920,7 @@ fn info(
   case number < 0 || number > largest_key {
     True -> Ok(InfoNotFound)
     False ->
-      query(fn() { sql.read_character_info(pool, number) })
+      query(fn() { sql.read_character_info(pool.connection, number) })
       |> result.map(fn(rows) {
         case rows {
           [] -> InfoNotFound
@@ -932,10 +956,7 @@ fn info(
 /// each answers `ItemsNotSaved` when it changed nothing and `SaveRefused` when a
 /// check or the unique key of the character_item table refused a place;
 /// `Error(Nil)` when the database is away.
-fn items(
-  pool: pog.Connection,
-  request: ItemsRequest,
-) -> Result(ItemsAnswer, Nil) {
+fn items(pool: Pool, request: ItemsRequest) -> Result(ItemsAnswer, Nil) {
   case request {
     store.ClaimDailyLogin(
       account_id:,
@@ -1201,7 +1222,7 @@ fn items(
 /// included), which rolls the others back; `SaveRefused` when a check or the unique key of a
 /// table refused a row, which rolls the transaction back too.
 fn turn_in_quest(
-  pool pool: pog.Connection,
+  pool pool: Pool,
   account_id account_id: store.AccountId,
   character_id character_id: store.CharacterId,
   session_epoch session_epoch: store.SessionEpoch,
@@ -1255,7 +1276,7 @@ fn turn_in_quest(
     number
   }
   let transaction = fn() {
-    pog.transaction(pool, fn(connection) {
+    in_unit(pool, fn(connection) {
       use _ <- result.try(
         sql.lock_character_for_save(connection, character_id, account_id)
         |> result.map_error(Failed),
@@ -1438,7 +1459,7 @@ type ClaimOutcome {
 /// moved first (`DailyLoginAlreadyClaimed` with that row), anything else (the login is no longer
 /// current, or a stack to raise is no longer as held) is `ItemsNotSaved`.
 fn claim_daily_login(
-  pool pool: pog.Connection,
+  pool pool: Pool,
   account_id account_id: store.AccountId,
   character_id character_id: store.CharacterId,
   session_epoch session_epoch: store.SessionEpoch,
@@ -1544,7 +1565,7 @@ fn claim_daily_login(
 /// after, when it set that currency to `after`, deleted each stack sold whole and lowered
 /// each stack sold in part.
 fn sell_to_vendor(
-  pool pool: pog.Connection,
+  pool pool: Pool,
   account_id account_id: store.AccountId,
   character_id character_id: store.CharacterId,
   session_epoch session_epoch: store.SessionEpoch,
@@ -1592,7 +1613,7 @@ fn sell_to_vendor(
 /// A currency set: set_currency.sql, answered with `CurrencySet` and the amount held of
 /// the currency after, when it set the currency to `after` for the held total.
 fn set_currency(
-  pool pool: pog.Connection,
+  pool pool: Pool,
   account_id account_id: store.AccountId,
   character_id character_id: store.CharacterId,
   session_epoch session_epoch: store.SessionEpoch,
@@ -1633,7 +1654,7 @@ fn currency_set(
 /// total the account holds of the currency after, when it set the currency to `after` for the
 /// held total.
 fn set_account_currency(
-  pool pool: pog.Connection,
+  pool pool: Pool,
   account_id account_id: store.AccountId,
   character_id character_id: store.CharacterId,
   session_epoch session_epoch: store.SessionEpoch,
@@ -1662,7 +1683,7 @@ fn set_account_currency(
 /// and with `ItemsNotSaved` when it changed nothing. A mask the character table's checks refuse
 /// is `SaveRefused` with the check's name, with the tokens kept (`items_answer`).
 fn unlock_path(
-  pool pool: pog.Connection,
+  pool pool: Pool,
   account_id account_id: store.AccountId,
   character_id character_id: store.CharacterId,
   session_epoch session_epoch: store.SessionEpoch,
@@ -1697,7 +1718,7 @@ fn unlock_path(
 /// with the tokens kept (`items_answer`). A time of never is -1 in the statements, which the
 /// table's check keeps from being a time.
 fn change_path(
-  pool pool: pog.Connection,
+  pool pool: Pool,
   account_id account_id: store.AccountId,
   character_id character_id: store.CharacterId,
   session_epoch session_epoch: store.SessionEpoch,
@@ -1757,7 +1778,7 @@ fn change_path(
 /// stack's guid; a taken place that broke the table's unique key is
 /// `SaveRefused`.
 fn split_item(
-  pool pool: pog.Connection,
+  pool pool: Pool,
   account_id account_id: store.AccountId,
   character_id character_id: store.CharacterId,
   session_epoch session_epoch: store.SessionEpoch,
@@ -1793,7 +1814,7 @@ fn split_item(
 /// A merge: merge_character_items.sql, answered with `ItemsSaved` when it
 /// changed both stacks.
 fn merge_items(
-  pool pool: pog.Connection,
+  pool pool: Pool,
   account_id account_id: store.AccountId,
   character_id character_id: store.CharacterId,
   session_epoch session_epoch: store.SessionEpoch,
@@ -1832,7 +1853,7 @@ fn merge_items(
 /// currency and the stacks it made in the order the database made them, when it took the
 /// cost.
 fn buy_from_vendor(
-  pool pool: pog.Connection,
+  pool pool: Pool,
   account_id account_id: store.AccountId,
   character_id character_id: store.CharacterId,
   session_epoch session_epoch: store.SessionEpoch,
@@ -1915,7 +1936,7 @@ fn buy_from_vendor(
 /// deleted the stack, and then, in the same transaction, learn_character_schematics.sql for
 /// the recipes `learn` the use taught (`learning`).
 fn delete_item(
-  pool pool: pog.Connection,
+  pool pool: Pool,
   account_id account_id: store.AccountId,
   character_id character_id: store.CharacterId,
   session_epoch session_epoch: store.SessionEpoch,
@@ -1950,7 +1971,7 @@ fn delete_item(
 /// row, and then, in the same transaction, learn_character_schematics.sql for the recipes
 /// `learn` the use taught (`learning`).
 fn spend_item(
-  pool pool: pog.Connection,
+  pool pool: Pool,
   account_id account_id: store.AccountId,
   character_id character_id: store.CharacterId,
   session_epoch session_epoch: store.SessionEpoch,
@@ -2007,7 +2028,7 @@ fn learning(
 /// A move or swap: move_character_items.sql, answered with `ItemsSaved` when it
 /// moved as many items as the request has moves.
 fn move_items(
-  pool pool: pog.Connection,
+  pool pool: Pool,
   account_id account_id: store.AccountId,
   character_id character_id: store.CharacterId,
   session_epoch session_epoch: store.SessionEpoch,
@@ -2075,7 +2096,7 @@ fn items_answer(
 /// (lock_character_for_save.sql), so two statements on a character never
 /// overlap, and gives the statement's rows or why it gave none.
 fn locked(
-  pool pool: pog.Connection,
+  pool pool: Pool,
   account_id account_id: Int,
   character_id character_id: Int,
   statement statement: fn(pog.Connection) ->
@@ -2094,10 +2115,7 @@ fn locked(
 }
 
 /// Runs one of character select's requests.
-fn select(
-  pool: pog.Connection,
-  request: SelectRequest,
-) -> Result(SelectAnswer, Nil) {
+fn select(pool: Pool, request: SelectRequest) -> Result(SelectAnswer, Nil) {
   case request {
     ListCharacters(account_id:) -> {
       use characters <- result.try(list_characters(pool, account_id))
@@ -2133,10 +2151,12 @@ fn select(
 /// The account with the login name, if there is one; `Error(Nil)` when the
 /// database is away.
 fn find_account(
-  pool: pog.Connection,
+  pool: Pool,
   login_name: String,
 ) -> Result(FindAccountAnswer, Nil) {
-  use rows <- result.map(query(fn() { sql.find_account(pool, login_name) }))
+  use rows <- result.map(
+    query(fn() { sql.find_account(pool.connection, login_name) }),
+  )
   case rows {
     [] -> NoSuchAccount
     [row] -> {
@@ -2156,10 +2176,7 @@ fn find_account(
 }
 
 /// Runs one of world entry's requests.
-fn world(
-  pool: pog.Connection,
-  request: WorldRequest,
-) -> Result(WorldAnswer, Nil) {
+fn world(pool: Pool, request: WorldRequest) -> Result(WorldAnswer, Nil) {
   case request {
     LoadCharacter(account_id:, character_id:, now_unix_ms:) ->
       load_character(pool:, account_id:, character_id:, now_unix_ms:)
@@ -2173,7 +2190,7 @@ fn world(
 /// request has fills and `ChargesFilled(ItemsNotSaved)` when it set none (a stale epoch, a row
 /// that is not the character's or no longer unset: a replay).
 fn fill_charges(
-  pool pool: pog.Connection,
+  pool pool: Pool,
   account_id account_id: store.AccountId,
   character_id character_id: store.CharacterId,
   session_epoch session_epoch: store.SessionEpoch,
@@ -2212,7 +2229,7 @@ fn fill_charges(
 /// check or the unique key of the character_action_slot table refused a slot and `PlaceRefused` when
 /// another check of the table refused the place; `Error(Nil)` when the database
 /// is away.
-fn move(pool: pog.Connection, request: MoveRequest) -> Result(MoveAnswer, Nil) {
+fn move(pool: Pool, request: MoveRequest) -> Result(MoveAnswer, Nil) {
   let SavePlace(account_id: AccountId(account_id), character_id:, ..) = request
   let character_id = store.character_id_number(character_id)
   case
@@ -2338,11 +2355,11 @@ fn save_place(
 /// The account's characters in creation order; an account with none, or no
 /// such account, has an empty list. `Error(Nil)` when the database is away.
 fn list_characters(
-  pool: pog.Connection,
+  pool: Pool,
   account_id: AccountId,
 ) -> Result(List(ListedCharacter), Nil) {
   let AccountId(account_id) = account_id
-  query(fn() { sql.list_characters(pool, account_id) })
+  query(fn() { sql.list_characters(pool.connection, account_id) })
   |> result.map(
     list.map(_, fn(row) {
       ListedCharacter(
@@ -2356,11 +2373,11 @@ fn list_characters(
 /// The account currency totals the account holds now, in ascending id; an account with none,
 /// or no such account, has an empty list. `Error(Nil)` when the database is away.
 fn list_account_currencies(
-  pool: pog.Connection,
+  pool: Pool,
   account_id: AccountId,
 ) -> Result(List(store.HeldAccountCurrency), Nil) {
   let AccountId(account_id) = account_id
-  query(fn() { sql.load_account_currencies(pool, account_id) })
+  query(fn() { sql.load_account_currencies(pool.connection, account_id) })
   |> result.map(list.map(_, held_account_currency))
 }
 
@@ -2397,7 +2414,7 @@ fn of_the_loaded(
 /// of the items it deletes the items that ran out at `now_unix_ms` or earlier
 /// (delete_expired_character_items.sql).
 fn load_character(
-  pool pool: pog.Connection,
+  pool pool: Pool,
   account_id account_id: AccountId,
   character_id character_id: CharacterId,
   now_unix_ms now_unix_ms: Int,
@@ -3077,7 +3094,7 @@ fn naming(needs_rename: Bool) -> Naming {
 /// once the account has its slots. The name's unique index refusing the row is
 /// `NameTaken`, and its rule-0 check refusing it is `NameBreaksRule`.
 fn create_character(
-  pool pool: pog.Connection,
+  pool pool: Pool,
   account_id account_id: AccountId,
   character character: NewCharacter,
   character_slots character_slots: Int,
@@ -3152,16 +3169,67 @@ fn create_character(
 /// the work gives rows and rolls back when it gives an error, which is the
 /// error given.
 fn in_transaction(
-  pool: pog.Connection,
+  pool: Pool,
   work: fn(pog.Connection) -> Result(pog.Returned(row), pog.QueryError),
 ) -> Result(pog.Returned(row), pog.QueryError) {
-  pog.transaction(pool, work)
+  in_unit(pool, work)
   |> result.map_error(fn(error) {
     case error {
       pog.TransactionQueryError(error) | pog.TransactionRolledBack(error) ->
         error
     }
   })
+}
+
+/// What a unit's transaction gives when its limit could not be set or its work failed.
+type Unit(error) {
+  LimitNotSet(error: pog.QueryError)
+  WorkFailed(error: error)
+}
+
+/// Runs the work in a transaction whose first statement limits every statement after it
+/// to the time left to the ask's deadline less `margin_ms` (`set local statement_timeout`),
+/// so a statement that waits for a row lock another transaction holds is ended by Postgres
+/// (error 57014, which `attempt` makes `Unreachable`) before the asker ends the worker.
+/// Without it Postgres leaves the backend waiting after the worker is gone, as it does not
+/// look for a client that has gone while it waits. When no time is left no connection is
+/// taken, and the answer is a query that timed out. Every transaction of a request opens
+/// here.
+fn in_unit(
+  pool: Pool,
+  work: fn(pog.Connection) -> Result(value, error),
+) -> Result(value, pog.TransactionError(error)) {
+  case time_left_ms(pool.ends_at_ms, runtime.monotonic_ms(), margin_ms) {
+    Error(Nil) -> Error(pog.TransactionQueryError(pog.QueryTimeout))
+    Ok(left_ms) ->
+      pog.transaction(pool.connection, fn(connection) {
+        case limit_statements(connection, left_ms) {
+          Ok(Nil) -> result.map_error(work(connection), WorkFailed)
+          Error(error) -> Error(LimitNotSet(error:))
+        }
+      })
+      |> result.map_error(fn(error) {
+        case error {
+          pog.TransactionQueryError(error) -> pog.TransactionQueryError(error)
+          pog.TransactionRolledBack(LimitNotSet(error:)) ->
+            pog.TransactionQueryError(error)
+          pog.TransactionRolledBack(WorkFailed(error:)) ->
+            pog.TransactionRolledBack(error)
+        }
+      })
+  }
+}
+
+/// Ends any statement of the transaction that runs longer than `left_ms`. The number is in
+/// the text, as Postgres takes no parameter in `set`, and is always above 0, which would
+/// turn the limit off.
+fn limit_statements(
+  connection: pog.Connection,
+  left_ms: Int,
+) -> Result(Nil, pog.QueryError) {
+  pog.query("set local statement_timeout = " <> int.to_string(left_ms))
+  |> pog.execute(connection)
+  |> result.replace(Nil)
 }
 
 /// The one row a create's transaction gives: the character it made, or the
@@ -3174,14 +3242,18 @@ type CreateRow {
 /// Deletes the account's character with the id in one statement, which names
 /// the account too; `Error(Nil)` when the database is away.
 fn delete_character(
-  pool pool: pog.Connection,
+  pool pool: Pool,
   account_id account_id: AccountId,
   character_id character_id: CharacterId,
 ) -> Result(DeleteAnswer, Nil) {
   let AccountId(account_id) = account_id
   let character_id = store.character_id_number(character_id)
   use rows <- result.map(
-    query(fn() { sql.delete_character(pool, character_id, account_id) }),
+    query(fn() {
+      in_transaction(pool, fn(connection) {
+        sql.delete_character(connection, character_id, account_id)
+      })
+    }),
   )
   case rows {
     [_] -> CharacterDeleted
@@ -3195,7 +3267,7 @@ fn delete_character(
 /// rule-0 check refusing it is `NewNameBreaksRule`; `Error(Nil)` when the
 /// database is away.
 fn rename_character(
-  pool pool: pog.Connection,
+  pool pool: Pool,
   account_id account_id: AccountId,
   character_id character_id: CharacterId,
   name name: String,
@@ -3203,7 +3275,11 @@ fn rename_character(
   let AccountId(account_id) = account_id
   let character_id = store.character_id_number(character_id)
   case
-    attempt(fn() { sql.rename_character(pool, character_id, account_id, name) })
+    attempt(fn() {
+      in_transaction(pool, fn(connection) {
+        sql.rename_character(connection, character_id, account_id, name)
+      })
+    })
   {
     Ok([row]) -> Ok(CharacterRenamed(name: row.name))
     Ok([]) -> Ok(store.NotRenamable)
@@ -3257,6 +3333,7 @@ fn attempt(
     Error(Nil) -> Error(Unreachable)
     Ok(Error(pog.ConnectionUnavailable)) | Ok(Error(pog.QueryTimeout)) ->
       Error(Unreachable)
+    Ok(Error(pog.PostgresqlError(code: "57014", ..))) -> Error(Unreachable)
     Ok(Ok(pog.Returned(rows:, ..))) -> Ok(rows)
     Ok(Error(pog.ConstraintViolated(constraint:, ..) as error)) ->
       Error(Refused(constraint:, error:))
