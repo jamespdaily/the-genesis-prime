@@ -11,6 +11,12 @@ the status line, the seed, and for a failing run a warning report and a crash re
 before its status line, then the "Failures:" section. The log line
 ends with the GENESIS_TEST_SEED_SALT the stub was given (test/support/fixed_seed.gleam reads it).
 
+The `psql` stub stands in for the one the script asks how many connections the Postgres server has
+free. It keeps one line per question in PLANT_REPEAT/psql.log (the connection variables it was
+given and its arguments) and answers the three numbers the script's query selects, `max_connections`,
+`superuser_reserved_connections` and the client backends in use, as PLANT_PSQL says: "MAX RESERVED
+IN_USE" (default a roomy server) or "fail", which prints psql's own refusal and exits 2.
+
 - PLANT_AT_ONCE=N: each of the first N stubs to start waits until all N have started
   (none leaves before the others have arrived), and fails when they have not within
   PLANT_RENDEZVOUS_POLLS tenths of a second (a guard against a script that never
@@ -21,6 +27,8 @@ ends with the GENESIS_TEST_SEED_SALT the stub was given (test/support/fixed_seed
   so its output has no "Failures:" section;
 - PLANT_HANGS_ON_START=N: the Nth stub never ends (the script's per-run limit kills it, and
   the run counts as failed);
+- PLANT_LINGER=S: each stub stays alive S seconds after it logs its start, so stubs that the
+  script starts at once overlap and the `alive` count of the log shows how many were together;
 - a file named *all_skipped* prints "0 passed, no failures, 3 skipped", as unitest does
   for a file whose tests are all skipped.
 
@@ -28,6 +36,7 @@ Run: python3.13 -I -m unittest discover -s scripts/workflow -p 'test_*.py'
 """
 
 import ast
+import importlib.util
 import re
 import shutil
 import stat
@@ -40,6 +49,15 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 REPOSITORY = HERE.parent.parent
 SCRIPT = HERE / "repeat_tests.py"
+
+
+def load_script():
+    """The script as a module, for the tests of its pure functions."""
+    specification = importlib.util.spec_from_file_location("repeat_tests_under_test", SCRIPT)
+    module = importlib.util.module_from_spec(specification)
+    specification.loader.exec_module(module)
+    return module
+
 
 RUNNABLE = shutil.which("git") is not None and shutil.which("sh") is not None
 
@@ -83,6 +101,7 @@ if [ -n "$PLANT_AT_ONCE" ] && [ "$ticket" -le "$PLANT_AT_ONCE" ]; then
     fi
   done
 fi
+if [ -n "$PLANT_LINGER" ]; then sleep "$PLANT_LINGER"; fi
 rm -f "$dir/alive.$$"
 if [ "$ticket" = "$PLANT_FAILS_ON_START" ]; then
   echo "=WARNING REPORT==== 21-Nov-2026::05:30:02.454814 ==="
@@ -123,6 +142,17 @@ echo "Seed: $seed"
 exit 0
 """
 
+PSQL_STUB = """#!/bin/sh
+printf 'host %s port %s user %s arguments %s\\n' "$PGHOST" "$PGPORT" "$PGUSER" "$*" >>"$PLANT_REPEAT/psql.log"
+answer=${PLANT_PSQL:-1000 3 0}
+if [ "$answer" = fail ]; then
+  echo 'psql: error: connection to server on socket "/tmp/.s.PGSQL.5433" failed: No such file or directory' >&2
+  exit 2
+fi
+set -- $answer
+echo "$1|$2|$3"
+"""
+
 
 def executable(path: Path, text: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -156,6 +186,7 @@ class PlantedRepeatCase(unittest.TestCase):
         ):
             (self.repository / path).write_text("// planted\n")
         executable(self.root / "tools" / "erl", ERL_STUB)
+        executable(self.root / "tools" / "psql", PSQL_STUB)
         self.git("init", "-q", "-b", "main")
         self.git("add", "-A")
         self.git("commit", "-q", "-m", "planted repository")
@@ -395,6 +426,70 @@ class RepeatTestsTest(PlantedRepeatCase):
         self.assertIn("    check WARNING: test planted_test:the_hung_test", output, "the open waits are named")
         self.assertIn("1 of 6 runs failed", output)
         self.assertNotIn("all ", output.splitlines()[-1], "a repeat with a killed run never says all passed")
+
+
+class VmsAtOnceTest(unittest.TestCase):
+    def test_vms_at_once_follow_the_free_connections(self):
+        vms_at_once = load_script().vms_at_once
+        # (ceiling, free connections, connections one VM may hold, VMs at once)
+        rows = [
+            (12, 192, 16, 12),  # free covers the ceiling: the ceiling
+            (12, 192 - 1, 16, 11),  # one connection short of the ceiling's 192: 11 VMs
+            (12, 48, 16, 3),  # free covers 3 VMs: 3
+            (12, 50, 16, 3),  # a part of a VM's connections is not a VM
+            (12, 15, 16, 1),  # free below one VM: still 1, never 0
+            (12, 0, 16, 1),  # nothing free: still 1
+            (12, -4, 16, 1),  # more in use than the server allows: still 1
+            (4, 1000, 16, 4),  # a ceiling below what free covers: the ceiling
+            (1, 1000, 16, 1),
+        ]
+        for ceiling, free, per_vm, expected in rows:
+            with self.subTest(ceiling=ceiling, free=free, per_vm=per_vm):
+                self.assertEqual(vms_at_once(ceiling, free, per_vm), expected)
+
+
+class BusyServerTest(PlantedRepeatCase):
+    def test_a_run_on_a_busy_server_starts_fewer_vms_at_once(self):
+        self.commit("change a test file", change=["test/changed_test.gleam"])
+        # The server allows 100 and keeps 3 for its superuser; 47 are held by others (the
+        # measured 41 to 47 of the ask-flake runs). 50 are free, which is 3 VMs of 16.
+        done = self.run_script(
+            GENESIS_REPEAT_RUNS="12",
+            GENESIS_REPEAT_AT_ONCE="12",
+            PLANT_PSQL="100 3 47",
+            PLANT_AT_ONCE="3",  # the first 3 stubs wait for each other, so a slow start cannot lower the peak
+            PLANT_LINGER="0.3",
+        )
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        rows = self.starts()
+        self.assertEqual(len(rows), 12, "every run still runs, a few at a time")
+        self.assertEqual(
+            max(int(row["alive"]) for row in rows), 3, "no more VMs are alive at once than the budget gives"
+        )
+        self.assertIn("3 VMs at once", done.stdout)
+        self.assertIn("limited from 12", done.stdout, "the output says it was limited and from what")
+        self.assertIn("50 connections free of 100", done.stdout, "and by which free count")
+        self.assertNotIn("check WARNING:", done.stdout, "a read budget is no warning")
+        # The server was asked once, with the connection defaults ./check uses.
+        asked = (self.state / "psql.log").read_text().splitlines()
+        self.assertEqual(len(asked), 1, asked)
+        self.assertTrue(asked[0].startswith("host /tmp port 5433 user postgres arguments "), asked[0])
+
+    def test_a_server_that_cannot_be_asked_starts_the_ceiling_and_says_so(self):
+        self.commit("change a test file", change=["test/changed_test.gleam"])
+        done = self.run_script(
+            GENESIS_REPEAT_RUNS="8",
+            GENESIS_REPEAT_AT_ONCE="4",
+            PLANT_PSQL="fail",
+            PLANT_AT_ONCE="4",
+        )
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertEqual(max(int(row["alive"]) for row in self.starts()), 4, "the ceiling of VMs starts together")
+        warnings = [line for line in done.stdout.splitlines() if line.startswith("check WARNING:")]
+        self.assertEqual(len(warnings), 1, done.stdout)
+        self.assertIn("connection budget", warnings[0])
+        self.assertIn("psql: error: connection to server", warnings[0], "the warning names why the budget was not read")
+        self.assertIn("4 VMs at once", done.stdout)
 
 
 if __name__ == "__main__":
