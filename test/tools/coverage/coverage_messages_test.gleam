@@ -178,12 +178,31 @@ pub fn the_coverage_lists_0x248_and_0x249_as_handled_and_the_other_players_stand
       starting: [],
     )
     as "the routing engine is measured over the ids the client sends"
-  // 79 ids were handled before the two rows (78, then the weapons toggle), 81 on main with the combat log options, 82 with the set-target message, 83 with the auto-attack, 84 with the buff cancel, 86 with the loot take and the vacuum; the client sends 352 ids.
-  assert list.length(types) == 352 as "the client sends 352 ids"
+  // The measure counts what the engine handles and what the client sends: each id the routing
+  // engine reports is a handled line, no other line is handled, and there is one line for each
+  // id the client sends.
+  assert list.length(types) == list.length(sent_message.all())
+    as "the measure has one line for each id the client sends"
+  list.each(handled, fn(id) {
+    let assert Ok(line) = list.find(types, fn(line) { line.type_number == id })
+      as {
+        dropped_support.named(message_id: id) <> " is an id the client sends"
+      }
+    assert measurement.is_handled(line.status)
+      as {
+        dropped_support.named(message_id: id)
+        <> " is reported by the engine, so its line is handled"
+      }
+  })
   let handled_count =
     list.count(types, fn(line) { measurement.is_handled(line.status) })
-  assert handled_count == 86
-    as { "86 of 352 ids are handled, not " <> int.to_string(handled_count) }
+  assert handled_count == list.length(list.unique(handled))
+    as {
+      int.to_string(handled_count)
+      <> " handled lines are not the engine's "
+      <> int.to_string(list.length(list.unique(handled)))
+      <> " ids"
+    }
   let facts = coverage_support.fact_file()
   list.each(combat_log_option_ids, fn(id) {
     let label = dropped_support.named(message_id: id)

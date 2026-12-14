@@ -234,6 +234,7 @@ pub fn the_connections_timers_are_read_from_the_arms_that_tell_them_apart_test()
       "    _ if timer == connection_state.save_timer -> first(session)",
       "    _ if timer == connection_state.expiry_timer -> second(session)",
       "    _ if timer == other.not_named_as_one -> third(session)",
+      "    _ -> connection_world.deadline_due(session, now, deadline)",
       "    _ -> other_timer_fired(session, now, timer)",
       "  }",
       "}",
@@ -257,6 +258,7 @@ pub fn the_connections_timers_are_read_from_the_arms_that_tell_them_apart_test()
     == [
       "save_timer",
       "expiry_timer",
+      "connection_world.deadline_due",
       "unit.taken",
       "life.due",
       "claim_wait_over",

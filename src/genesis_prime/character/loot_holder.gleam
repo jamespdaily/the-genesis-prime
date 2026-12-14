@@ -27,20 +27,26 @@ pub type Corpse {
   Corpse(unit_id: Int, place: Place, deadline_ms: Int)
 }
 
+/// What a drop is, by the client's loot type: an item, or cash, whose `item2_id` then holds the
+/// currency type id (a vacuum takes cash at any range: `CanTakeLoot`, `0x1403a64f0`). The other
+/// kinds the client's chooser names have no drop (`creature_drop.gaps`).
+pub type LootKind {
+  ItemLoot
+  CashLoot
+}
+
 /// A drop: the loot id its pickup unit and its window item are known by, the item and its
-/// count, and the corpse it lies at. `loot_type` is the client's: 0 an item, 2 cash, whose
-/// `item2_id` then holds the currency type id (a vacuum takes a loot of type 2 at any range:
-/// `CanTakeLoot`, `0x1403a64f0`). `can_loot` and `explosion` are the loot record's two flags
-/// `CanTakeLoot` reads: it refuses a drop with `can_loot` 0 or `explosion` other than 0.
+/// count, and the corpse it lies at. `can_loot` and `explosion` are the loot record's two flags
+/// `CanTakeLoot` reads: it refuses a drop with `can_loot` false or `explosion` true.
 pub type Drop {
   Drop(
     loot_id: Int,
     item2_id: Item2Id,
     count: Int,
     corpse: Corpse,
-    loot_type: Int,
-    can_loot: Int,
-    explosion: Int,
+    loot_type: LootKind,
+    can_loot: Bool,
+    explosion: Bool,
   )
 }
 
@@ -96,9 +102,9 @@ pub fn hold(
       item2_id:,
       count:,
       corpse:,
-      loot_type: 0,
-      can_loot: 1,
-      explosion: 0,
+      loot_type: ItemLoot,
+      can_loot: True,
+      explosion: False,
     )
   let held =
     Holder(drops: list.append(holder.drops, [drop]), given: holder.given + 1)
@@ -204,19 +210,30 @@ fn moved(
 pub fn item_of(drop drop: Drop) -> LootItem {
   LootItem(
     loot_id: drop.loot_id,
-    loot_type: drop.loot_type,
+    loot_type: case drop.loot_type {
+      ItemLoot -> 0
+      CashLoot -> 2
+    },
     item_id: drop.item2_id.value,
     amount: drop.count,
-    can_loot: drop.can_loot,
+    can_loot: flag_word(drop.can_loot),
     requires_roll: 0,
     master_only: 0,
-    explosion: drop.explosion,
+    explosion: flag_word(drop.explosion),
     roll_time_ms: 0,
     circuit_random: 0,
     glyph_random: 0,
     item_quality_id: 0,
     master_list: [],
   )
+}
+
+/// The client's one-bit word of a flag.
+fn flag_word(flag flag: Bool) -> Int {
+  case flag {
+    True -> 1
+    False -> 0
+  }
 }
 
 fn notify_frame(drop drop: Drop) -> Frame {

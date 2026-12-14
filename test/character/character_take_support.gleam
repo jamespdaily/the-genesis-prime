@@ -104,7 +104,7 @@ pub fn made_cash(
   changed_drop(state:, index:, change: fn(drop) {
     loot_holder.Drop(
       ..drop,
-      loot_type: 2,
+      loot_type: loot_holder.CashLoot,
       item2_id: Item2Id(currency_type_id),
       count: amount,
     )

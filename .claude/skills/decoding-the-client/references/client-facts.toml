@@ -160,10 +160,10 @@ proof = "0x140001b5e mov rax, rdi (the first argument, saved at 0x140001b4d mov 
 grade = "sure"
 
 ["0x140003fb0"]
-statement = "Handles game messages with ids 2406 to 2432 (0x966 to 0x980) through a 27-case switch on the message id, given the handler object, the connection, the id and the decoded message. It returns 0 when it handled the message and 1 for any other id and for id 2418. Message 2416 raises the UI event AccountOperationResults with two values from the message; message 2432 stores a new value and raises WalletUpdate when it changed; message 2411 merges a list of 64-bit keys into the handler's list. The message receiver at 0x140014f10 calls it with the id it decoded; the second argument is unused."
-proof = "0x140003fba add r8d, -0x966; 0x140003fc7 cmp r8d, 0x1a; 0x140003fcb ja 0x1400043ef; 0x140003fdd mov edx, [rcx+r8*4+0x4400] (rcx = image base); 0x140003fe5 add rdx, rcx; 0x140003fe8 jmp rdx. Decompiled: case 0x970 calls 0x1400ea3e0(ui, 'AccountOperationResults', fmt, msg[0], msg[1]); case 0x980 compares and stores msg[0] then calls 0x1400ea3e0(ui, 'WalletUpdate', ...); case 0x972 and default return 1. Caller: 0x14001527e passes the id's slot to the decoder, 0x1400152a3 mov edi, [rbp+0x68]; 0x1400152ab jmp 0x14001559a; 0x1400155b4 mov r8d, edi; 0x1400155b7 call 0x140003fb0; a negative result is logged with the message's name from 0x140335f10 ('Base Message Id #%d' / name table / 'Invalid or foreign Message Id #%d'). test_jump_tables.py checks the switch shape."
+statement = "Handles game messages with ids 2406 to 2432 (0x966 to 0x980) through a 27-case switch on the message id, given the handler object, the connection, the id and the decoded message. It returns 0 when it handled the message and 1 for any other id and for id 2418. Message 2416 raises the UI event AccountOperationResults with two values from the message; message 2432 stores a new value and raises WalletUpdate when it changed; message 2411 merges a list of 64-bit keys into the handler's list; message 2414 goes to the daily login handler 0x140005540. The message receiver at 0x140014f10 calls it with the id it decoded; the second argument is unused."
+proof = "0x140003fba add r8d, -0x966; 0x140003fc7 cmp r8d, 0x1a; 0x140003fcb ja 0x1400043ef; 0x140003fdd mov edx, [rcx+r8*4+0x4400] (rcx = image base); 0x140003fe5 add rdx, rcx; 0x140003fe8 jmp rdx. Case 0x96e: block 0x1400042bd ends 0x1400042d2 jmp 0x140005540 with the handler and the message. Decompiled: case 0x970 calls 0x1400ea3e0(ui, 'AccountOperationResults', fmt, msg[0], msg[1]); case 0x980 compares and stores msg[0] then calls 0x1400ea3e0(ui, 'WalletUpdate', ...); case 0x972 and default return 1. Caller: 0x14001527e passes the id's slot to the decoder, 0x1400152a3 mov edi, [rbp+0x68]; 0x1400152ab jmp 0x14001559a; 0x1400155b4 mov r8d, edi; 0x1400155b7 call 0x140003fb0; a negative result is logged with the message's name from 0x140335f10 ('Base Message Id #%d' / name table / 'Invalid or foreign Message Id #%d'). test_jump_tables.py checks the switch shape."
 grade = "fairly sure"
-gap = "Only messages 2411, 2416, 2418 and 2432 were read; what the other 23 handlers (0x140004470 .. 0x140007180) do with their messages, and so whether the whole group is account traffic, is unread."
+gap = "Only messages 2411, 2414, 2416, 2418 and 2432 were read; what the other 22 handlers (0x140004470 .. 0x140007180) do with their messages, and so whether the whole group is account traffic, is unread."
 name = "HandleMessages0966To0980"
 
 ["0x140003fe8"]
@@ -7457,10 +7457,36 @@ gap = "Effect type names are the client's enum; what the server does with Forced
 # How a triggered spell is carried
 
 ["Spell4Effects.effectType.26"]
-statement = "A Proxy effect (type 26) names another spell in dataBits00: in 15,084 of the 16,929 Proxy rows it is a Spell4 id, in 1,808 it is 0. The client gives a Proxy effect no behaviour of its own: when a go names one it builds the plain effect object every unlisted type gets. So a triggered spell's effects reach the client only when the server sends that spell's own cast, or names its effect rows in a go: the client looks an effect row up by its id alone, not checking it belongs to the cast's spell."
-proof = "Spell4Effects all rows (`gleam run -m tools/table_rows -- Spell4Effects`, counted by a scratch script): effectType 26 rows by dataBits00: 15,084 Spell4 ids, 1,808 zero, 37 other. Effect object switch 0x140718120 (saved C): cases 3, 4, 8/12/33/138, 10/118, 18, 36, 55 and others get their own class; 26 falls to the default (0x1405d65a0 alone). The effect row lookup 0x1404e1c50 (saved C) searches the player's override map and then 0x1407a1080 by the effect id only."
+statement = "A Proxy effect (type 26) names another spell in dataBits00. Of the 16,929 Proxy rows, 1,808 hold 0 there; 15,084 hold a Spell4 id, and 6,777 of those numbers are also the Spell4Base id of a different spell; 31 hold a number that is only a Spell4Base id; 6 hold a number that is neither. Every client reader of a Proxy's dataBits00 takes it as a Spell4 id (FindSpell), whatever dataBits08 holds, and none takes it as a Spell4Base id: a number with no Spell4 row gives no spell. The client gives a Proxy effect no behaviour of its own: when a go names one it builds the plain effect object every unlisted type gets. So a triggered spell's effects reach the client only when the server sends that spell's own cast, or names its effect rows in a go: the client looks an effect row up by its id alone, not checking it belongs to the cast's spell."
+proof = "Rows: `gleam run -m tools/table_rows -- Spell4Effects effectType=26`, `-- Spell4`, `-- Spell4Base`, counted by the scratch script proxy-scan/classify.py (classes: zero 1,808; Spell4 id only 8,307; Spell4 id that is also another spell's Spell4Base id 6,767 with dataBits08 0 and 10 with dataBits08 1; Spell4Base only 30 with dataBits08 0 and 1 with dataBits08 1; neither 6). Readers: the only two tests of effect type 26 on a spell's effect list in the whole code section are 0x1403d35b4 in ResolveProxyByCasterApply 0x1403d3520 and 0x1405edb4d in LuaSpellGetProxyChannelData 0x1405eda10 (llvm-objdump of the code section, every compare with 0x1a; the other 40 compare other things); both pass dataBits00 to FindSpell 0x1403acd90 (0x1403d3612, 0x1405edb70). Effect object switch 0x140718120 (saved C cabfc399c345589f): 26 falls to the default (0x1405d65a0 then InitSpellEffect 0x1405d6880). The effect row lookup 0x1404e1c50 searches the player's override map and then 0x1407a1080 by the effect id only."
 grade = "fairly sure"
-gap = "The other dataBits of a Proxy (dataBits03 1.0, dataBits04 1 or -1, dataBits05 60 or 1 or 1000) are not read; they look like a chance, a target choice and a time. Whether retail sent a triggered spell as its own 0x7ff, or folded its effects into the parent's go, needs a retail recording."
+gap = "The other dataBits of a Proxy (dataBits03 1.0, dataBits04 1 or -1, dataBits05 60 or 1 or 1000) are not read; they look like a chance, a target choice and a time. Whether retail sent a triggered spell as its own 0x7ff, or folded its effects into the parent's go, needs a retail recording. The class counts come from a scratch script, not a test."
+
+["Spell4Effects.effectType.26.dataBits08"]
+statement = "No client code reads a Proxy effect's dataBits08. It is 1 in 11 Proxy rows and 0 in the other 16,918. The 11 rows sit in the six classes' auto attacks (Engineer 40510, Esper 960, Stalker 55198, Medic 55533, Warrior 55543, Spellslinger 55665) and in 87410, a designers' spell named 'Test Case: Proxy by Base'. Ten of them hold a caster-apply gate of Prerequisite type 221 whose object is the Proxy's own dataBits00; type 221 reads its object as a Spell4Base id. No row with dataBits08 0 holds such a gate in any of its five prerequisite columns or dataBits06. The client's only press-time Proxy reader never reaches the 11 rows: their holders' bases have cast method 0."
+proof = "Search (llvm-objdump of the code section of WildStar64.exe, 107 MB listing, and the saved C): (1) every compare with 0x1a: only 0x1403d35b4 (ResolveProxyByCasterApply 0x1403d3520) and 0x1405edb4d (LuaSpellGetProxyChannelData 0x1405eda10) test an effect copy's type, and neither reads the copy's dataBits08 (listings 0x1403d3520-0x1403d3680 and 0x1405eda10-0x1405edf00: the copy fields read are type and dataBits00 only). (2) The 54 functions that index effect copies by 0xa8 or call the effect lookup 0x1404e1c50: the five reads at +0x60 among them (0x14039abac and 0x14039abea in CastAbilityBagSpell 0x14039a040, the cast object; 0x140467276; 0x1404ce4b7; 0x14055fe9a, a write in BuildSpellTables 0x14055e180; 0x1405d7826 in InitDamageEffect 0x1405d77a0, the effect object) are not an effect copy's dataBits08. (3) Effect objects keep the copy pointer at object 0x16 (InitSpellEffect 0x1405d6880, saved C e9b6b6af37d00314); the scratch script proxy-scan/b0scan.py lists every read at +0x60 of a register loaded from +0xb0 within 25 instructions: only ApplyForcedMoveEffect 0x1405d6c10 (type 3) reads a copy there; the others (0x1400e5d00, 0x140774bf0, 0x140847c10, 0x14084ab10) are not spell code. (4) Raw Spell4Effects rows are read only by CopySpellEffectRow 0x140567950 (copies row dataBits08 to copy word 0x18) and CheckSpellEffectRow 0x140567af0 (saved C cabfc399c345589f), whose type switch has no case 26. Rows: proxy-scan/classify.py over `gleam run -m tools/table_rows -- Spell4Effects effectType=26`, `-- Spell4`, `-- Spell4Base`, `-- Prerequisite`; the gates by `-- Prerequisite 22794` (type 221, comparison 1, objectId0 26468 = the dataBits00 of 129377). Type 221's object read as a Spell4Base: record Prerequisite.prerequisiteTypeId.221 (test 0x14049d6d0)."
+grade = "fairly sure"
+gap = "Not searched: the tooltip formatter's generic reads of an effect's data fields by index (the $(eff=N.dataNN) tokens), and reads through a copy pointer held anywhere other than the spell's effect list and the effect object. The meaning of dataBits08 1 ('name the ability, not the spell') rests on the rows only: the type-221 gates, the test spell's name and the tier-1 rows; a retail recording of one of the six auto attacks firing its Proxy would show which spell retail cast."
+
+["Spell4Effects.effectType.26.base"]
+statement = "The client never reads a Proxy's dataBits00 as a Spell4Base id, and never maps a Proxy through an ability's tiers. Its readers take the number as a Spell4 id; a number that names only a Spell4Base gives no spell (the press keeps its own spell; the Lua list leaves the entry out). The client's own ability-and-tier lookup (GetBaseTierSpell) has no caller that reads a Proxy. Reading a dataBits08 1 row as 'the tier 1 spell of the ability dataBits00' is therefore a reading of the rows, not of client code. Under that reading each of the 11 rows has exactly one tier 1 spell: 129377 to 42276, 129383 to 41426, 129402 to 32893, 129403 to 36009, 131697 to 38765 (Stalker - Shred - Base - Tier 1, base 23148), 131698 to 39157, 132531 to 58832, 132547 to 32078, 132548 to 61053, 132830 and 228322 to 43468. Ten of the 11 numbers are also Spell4 ids of unrelated spells (26468 is 'Primal Air Infusion - Q4579 - Jump Height'), which the client's readers would take if they ever reached these rows."
+proof = "ResolveProxyByCasterApply 0x1403d3520: 0x1403d3609 dataBits00 to 0x1403d3612 call FindSpell 0x1403acd90 (Spell4 id only, record 0x1403acd90); not found keeps the press's own spell. LuaSpellGetProxyChannelData 0x1405eda10: 0x1405edb70 call FindSpell, a miss skips the entry. GetBaseTierSpell 0x1407a1440's 17 callers (client_trace.py 0x1407a1440) are the ability book, action set, shortcut and AbilityBook Lua code; none is one of the two type-26 readers. Rows: proxy-scan/classify.py (the 11 rows with dataBits08 1, their tier-1 rows, no base and tier held by two Spell4 rows); `gleam run -m tools/table_rows -- Spell4 spell4BaseIdBaseSpell=23148` (38765 tierIndex 1, 59229 to 59236 tiers 2 to 9); `-- Spell4 40510 960 55198 55533 55543 55665 87410 26468 42276 23500 39157 27638 43468` for the names. Reach: the 11 holders' Spell4Base rows have castMethod 0, and ResolveProxyByCasterApply only reads spells of cast method 2, 6 or 7 (record 0x1403d3520)."
+grade = "fairly sure"
+gap = "That the 11 rows mean 'tier 1 of the ability' and not 'the tier the player holds' is not settled by any client code or text; the server's choice of tier 1 is a guess from the rows. A retail recording of an auto attack whose Proxy fires (for the Warrior, 55543 naming bases 18309 and 39339) at a tier above 1 would settle it. The search behind 'never' is the one in Spell4Effects.effectType.26.dataBits08."
+
+["0x1405eda10"]
+statement = "Spell:GetProxyChannelData() in Lua: for each Proxy effect of the spell it adds one table {fMaxTime, fInitialDelay, fPulseTime}, in seconds (the channel record's milliseconds times 0.001), for the spell it finds, when that spell has a channel record (cast method Channeled or ChanneledField). By a client bug it looks up, for every Proxy, the dataBits00 of the spell's first effect, not of the Proxy itself, so every entry describes the same spell. The id is taken as a Spell4 id, for the unit the player controls; it reads neither dataBits08 nor any Spell4Base. No UI script calls it: it appears only in the Lua documentation data (method id 8561, marked incomplete)."
+proof = "Lua table entry at 0x140c5a560: name 'GetProxyChannelData' (0x140b22fd8), function 0x1405eda10 (bytes). Saved C 0x1405eda10.c (hash 6ba38d868f75acff) and listing 0x1405eda10-0x1405edf00: the Game.Spell argument's id to FindSpell for the player (0x1405eda7d); loop 0x1405edb40 rcx = spell 0x30 (effect list), 0x1405edb46 imul by 0xa8 into rax, 0x1405edb4d cmp [rax+rcx+0x10], 0x1a, then 0x1405edb5f mov edx, [rcx+0x40] (the first copy's dataBits00, no index) and 0x1405edb69 r8 = game 0x6490 before 0x1405edb70 call FindSpell 0x1403acd90; 0x1405edb81 skips a spell whose 0x50 is null; fields 'fMaxTime' from record +4, 'fInitialDelay' from +0, 'fPulseTime' from +8, each times DAT_140b79d04 (float 0.001, bytes). The channel record's words: BuildSpellTables 0x14055e180 lines 1064-1087 (saved C cabfc399c345589f) copy Spell4 channelInitialDelay, channelMaxTime, channelPulseTime into words 0, 1 and 2. Lua callers: `grep -rl GetProxyChannelData` over the extracted client UI folder (every .lua and .xml) finds only UI/LuaDocData/data.xml, line 7422: Method GetProxyChannelData, Incomplete true, Id 8561."
+grade = "fairly sure"
+gap = "That the spell object's word at 0x50 is the channel record BuildSpellTables builds is read from the matching field order, not from the store of the pointer."
+name = "LuaSpellGetProxyChannelData"
+
+["0x1407a1440"]
+statement = "Gives the Spell4 id of an ability at a tier: given a Spell4Base id and a tier, the Spell4 row of that base whose tierIndex is the tier. Tier 0 gives 0, a base the client holds no rows for gives 0, and a tier above the base's highest gives 0. The table is built at load by BuildSpellTables from every Spell4 row with a tierIndex other than 0, the row's id stored at its tier under its spell4BaseIdBaseSpell; a later row of the same base and tier overwrites an earlier one, so the client never refuses two rows of one tier (no Spell4 row pair has that case). Its callers are the ability book, the action set checks, shortcuts and the AbilityBook Lua functions; no Proxy reader calls it."
+proof = "Saved C 0x1407a1440.c (hash 8eb22adb6de47956): tier byte 0 returns 0; the hash map at registry DAT_140c65b70 + 0x618 keyed by the base; no node or no list returns 0; list count below the tier returns 0; else list[tier - 1]. Builder: BuildSpellTables 0x14055e180 (saved C cabfc399c345589f) lines 1394-1462: when Spell4 row word 5 (tierIndex, offset 20) is not 0, finds or makes the list for row word 4 (spell4BaseIdBaseSpell, offset 16), grows it to the tier with zeros, and stores the row's id at tier - 1 without a check. Column offsets by `gleam run -m tools/table_rows -- Spell4 --columns`. No pair: proxy-scan/classify.py over `-- Spell4` (0 base and tier pairs held by two rows). Callers: client_trace.py 0x1407a1440 (17 functions)."
+grade = "fairly sure"
+gap = "Which Spell4 rows the builder's loop covers (every row, or only those CheckSpellRecord 0x140568260 accepts) is not read; a tier slot with no row reads 0 by the zero fill."
+name = "GetBaseTierSpell"
 
 ["Spell4Effects.effectType.26.dataBits06"]
 statement = "A Proxy effect's dataBits06, when it is not 0, names a Prerequisite id that gates the Proxy, as the apply prerequisite columns do. In the level-1 trees five Proxies hold one, each with no apply prerequisite: 177873 in 53865 (to 60947, dataBits06 24582), 135961 in Mind Burst 32809 (to 57030, 23344), 200542 in 30900 (to 41869, 35913), 212835 in 80382 (to 42569, 33154) and 212838 in 80382 (to 80383, 32921)."
@@ -12366,8 +12392,8 @@ gap = "The branch for types other than 1 and 18 was read only in outline."
 name = "LootUnit"
 
 ["opcode.0x14f"]
-statement = "Message 0x14f (335), client to world server: take loot from a unit. Body: a 32-bit value (the looted unit's id, or a PinataLoot unit's loot entry id), a 32-bit value (the unit id, or the one item's id when a single item is asked for) and 1 bit (1 when the loot window asks for one item, 0 to take all or to collect). The Collect and Loot commands send it, as does the loot window's item request, which also raises the window's LootItemRequested."
-proof = "Registered in 0x14006c290 line 332: 0x14f, a 12-byte record, writer 0x1400887e0. Saved C 0x1400887e0.c (8eb22adb6de47956): WriteBitsSlow word 0 at 0x20 bits, word 1 at 0x20 bits, then (word 2 != 0) at 1 bit. Senders: 0x14039d0f0 (id, id, 0), 0x14039cff0 (entry or id, id, 0), and 0x140516ae0 (8eb22adb6de47956) lines 28 to 31: CONCAT44(param_1 + 0x10, entry + 0x2c), flag 1, then 'LootItemRequested'."
+statement = "Message 0x14f (335), client to world server: take loot from a unit. Body: a 32-bit value (the looted unit's id, or for a PinataLoot unit the owner unit id of the message 0x7f2 that filed its loot, which is the corpse the server named, not the loot id), a 32-bit value (the unit id, which for a PinataLoot unit is the pickup's own unit id, or the one item's id when a single item is asked for) and 1 bit (1 when the loot window asks for one item, 0 to take all or to collect). The Collect and Loot commands send it, as does the loot window's item request, which also raises the window's LootItemRequested."
+proof = "Registered in 0x14006c290 line 332: 0x14f, a 12-byte record, writer 0x1400887e0. Saved C 0x1400887e0.c (8eb22adb6de47956): WriteBitsSlow word 0 at 0x20 bits, word 1 at 0x20 bits, then (word 2 != 0) at 1 bit. Senders: 0x14039d0f0 (id, id, 0), 0x14039cff0 (for unit type 0x12 the loot record's word 4, the owner of the 0x7f2 that filed it, then the unit id, 0; see 0x14039cff0.first_value), and 0x140516ae0 (8eb22adb6de47956) lines 28 to 31: CONCAT44(param_1 + 0x10, entry + 0x2c), flag 1, then 'LootItemRequested'."
 grade = "fairly sure"
 gap = "The meaning of 0x140516ae0's two values (entry 0x2c and param 0x10) rests on the event name; the loot window's Lua was not read. The server's answer the client waits for (a loot list message) was not traced."
 
@@ -13251,10 +13277,10 @@ gap = "The map's entries and what fills it were not read, so whether the doors o
 name = "GetExplorerDoorInteractionKind"
 
 ["0x14077e2c0"]
-statement = "A command shortcut handler: with its argument 0 it clicks the current target (ClickInteraction), unless the target is a friendly player and the player's own class has a spell to cast on them (then it starts that instead, 0x140397ce0)."
-proof = "Saved C 0x14077e2c0.c (hash 6ba38d868f75acff) lines 22 to 44: the target id is word 0x108 of the object at 0x6490; FindUnit; unit type (word 0x80) 0x14, GetUnitDispositionTo == 2 (friendly), a spell found by FindSpell: then 0x140397ce0; otherwise 0x14039d2c0 with the target id. Referenced by the pointer at 0x140b6d550; no function calls it."
+statement = "ActivateTargetCommand: with its argument 0 it clicks the current target (ClickInteraction), unless the target is a friendly player and the player's own class has a spell to cast on them (then 0x140397ce0). It is the slot 0x40 of the command shortcut at 0x140c89d98, which MouseInteract 0x1404d9740, HostileInteract 0x1404d9690 and Select 0x1404d8db0 call after targeting."
+proof = "Saved C 0x14077e2c0.c (hash 6ba38d868f75acff) lines 22 to 44: the target id is word 0x108 of the object at 0x6490; FindUnit; unit type (word 0x80) 0x14, GetUnitDispositionTo == 2 (friendly), a spell found by FindSpell: then 0x140397ce0; otherwise 0x14039d2c0 with the target id. Referenced by the pointer at 0x140b6d550; no function calls it. The slot and its callers: 0x1405b3270.c (73a2c399c3faf4ef) lines 50-59 make the object at 0x140c89d98 with vtable 0x140b6d510, whose slot 0x40 is this function; refs_to 0x140c89d98: reads at 0x1404d9089, 0x1404d9127 (0x1404d8db0), 0x1404d96fa (0x1404d9690), 0x1404d976e (0x1404d9740), the write at 0x1405b3359."
 grade = "fairly sure"
-gap = "Which command the pointer at 0x140b6d550 belongs to (ActivateTarget by the command list's order is a guess) and what 0x140397ce0 does were not read."
+gap = "What 0x140397ce0 does was not read."
 name = "ActivateTargetCommand"
 
 ["0x1404d9450"]
@@ -20766,10 +20792,10 @@ gap = "What 0x14047f210 does with the explosion bit (it starts the spray of the 
 name = "HandleLootNotify"
 
 ["0x1405fe2f0"]
-statement = "The loot manager's insert: copies each item of a loot list into the manager's map keyed by the loot id (the loot type, item id, amount, the can-loot bit at the entry's 0x4c, the roll time plus the client's time base at 0x54), looks the item up by its loot type in the Item, VirtualItem, LootSpell or AccountItem table (types 0, 6, 7 and 8), and puts the loot id into the roll set (the manager's 0x40) when the requires-roll bit is not zero, or takes it out when it is zero, and into the master-loot set (0x60) when the master list is not empty."
-proof = "Saved C 0x1405fe2f0.c (2580df99bb1ce2aa) lines 150-330: iStack_cc = item+4, uStack_d0 = item+8, uStack_94 = item+0xc (stored at the entry's 0x44), uStack_8c = item+0x10 (0x4c), uStack_90 = item+0x1c (0x48), local_88 = item+0x18 (0x50), iStack_84 = item+0x20 + DAT_140c636a8 (0x54); the tables are looked up for types 6 (VirtualItem), 7 (LootSpell) and 8 (AccountItem); the item+0x14 test chooses between a find in the set at +0x48 with an erase from +0x40 and an insert into +0x40; the item+0x38 test between a find in +0x68 with an insert at +0x60 and a copy of the candidates."
+statement = "The loot manager's insert: copies each item of a loot list into the manager's map keyed by the loot id (the loot type, item id, amount, the can-loot bit at the entry's 0x4c, the roll time plus the client's time base at 0x54), looks the item up by its loot type in the Item, VirtualItem, LootSpell or AccountItem table (types 0, 6, 7 and 8), and puts the loot id into the roll set (the manager's 0x40) when the requires-roll bit is not zero, or takes it out when it is zero, and into the master-loot set (0x60) when the master list is not empty. The record it files: The LootNotify (0x7F2) filing: each item with a non-zero loot id becomes a loot record keyed by that id in the manager (game 0x7d90) map at 0x20: word 0 loot id, 4 the message's owner, 8 item id, 0xc loot type, 0x10 Item2 row (type 0), 0x28 VirtualItem (6), 0x30 LootSpell (7), 0x38 AccountItem (8), 0x44 amount, 0x48 the item's explosion bit, 0x4c can_loot, 0x50 master_only, 0x54 roll time + clock. requires_roll 0 removes the id from the pending-roll map 0x48; an empty master list removes it from 0x68."
+proof = "Saved C 0x1405fe2f0.c (2580df99bb1ce2aa) lines 150-330: iStack_cc = item+4, uStack_d0 = item+8, uStack_94 = item+0xc (stored at the entry's 0x44), uStack_8c = item+0x10 (0x4c), uStack_90 = item+0x1c (0x48), local_88 = item+0x18 (0x50), iStack_84 = item+0x20 + DAT_140c636a8 (0x54); the tables are looked up for types 6 (VirtualItem), 7 (LootSpell) and 8 (AccountItem); the item+0x14 test chooses between a find in the set at +0x48 with an erase from +0x40 and an insert into +0x40; the item+0x38 test between a find in +0x68 with an insert at +0x60 and a copy of the candidates. Record layout: Saved C 0x1405fe2f0.c (2580df99bb1ce2aa) lines 140-240 (fields from item + 4, 8, 0xc, 0x10, 0x18, 0x1c, 0x20, 0x28, 0x30, 0x34; FUN_1400b5df0 for type 0; types 2, 6, 7, 8 at lines 169-200). Item reader 0x1400a4920 (8eb22adb6de47956) for the item offsets."
 grade = "fairly sure"
-gap = "The reads of the manager's sets by other code (which function raises the roll window) were not followed."
+gap = "The reads of the manager's sets by other code (which function raises the roll window) were not followed. The roll and master-list insert branches were read only far enough to see that zero values leave the id out of 0x48 and 0x68."
 name = "LootManagerInsert"
 
 ["0x140659190"]
@@ -20948,3 +20974,292 @@ statement = "Prerequisite type 221 ('Spell requirement not met', text 481019): t
 proof = "Test: 0x14049d6d0 (disassembly and slot bytes there). Rows: `gleam run -m tools/table_rows -- Prerequisite prerequisiteTypeId0=221`, `-- Prerequisite prerequisiteTypeId1=221`, `-- Prerequisite prerequisiteTypeId2=221` (none), counted by a scratch script; `-- Spell4Base` with the 35 objectIds prints 35 rows; `-- PrerequisiteType 221` localizedTextIdError 481019, read with `client_files.py text 481019`."
 grade = "fairly sure"
 gap = "The counts come from a scratch script over table_rows output, not a test. The active set is read as a 32-bit word at game 0x6dec where other readers take the byte; that the upper bytes are 0 is not read."
+
+# A click on a loot pickup: which input sends 0x14f, and what the client takes by walking over
+
+["client_file.InputMap_Base.select_interact"]
+statement = "The client's default bindings: a single left click (mouse code 0, Click) is Select; a right click (mouse code 1, Click) or a left double click over an interactive, not hostile unit is MouseInteract; over a hostile unit the same two are HostileInteract; the F key (scan 33) is Interact."
+proof = "client-files UI/InputMap_Base.xml lines 23-36: Input Select = Keyboard 35 Click and Mouse 0 Click; MouseInteract = Mouse 1 Click and Mouse 0 DoubleClick with MouseOverInteractive True, MouseOverHostile False; Interact = Keyboard 33 Raw; HostileInteract = Mouse 1 Click and Mouse 0 DoubleClick with MouseOverInteractive False, MouseOverHostile True. `gleam run -m tools/table_rows -- InputAction 10 11 12 13`: 10 Select, 11 MouseInteract, 12 Interact, 13 HostileInteract."
+grade = "fairly sure"
+gap = "Whether the server's key set (InputKeySet) can replace these defaults was not read."
+
+["0x1404d7a10.click_actions"]
+statement = "The input dispatcher sends InputAction 10 (Select) to 0x1404d8db0 on each event, 11 (MouseInteract) to 0x1404d9740 and 13 (HostileInteract) to 0x1404d9690 on release only, and 12 (Interact) to InteractWithUnit with the key state."
+proof = "Saved C 0x1404d7a10.c (hash 73a2c399c3faf4ef) lines 64-79: case 10 FUN_1404d8db0(param_1); case 0xb if param_4 == 0 FUN_1404d9740; case 0xc InteractWithUnit(param_1, param_4); case 0xd if param_4 == 0 FUN_1404d9690. refs_to 0x1404d8db0, 0x1404d9690, 0x1404d9740: the one call site of each is in 0x1404d7a10 (the other references are .pdata)."
+grade = "fairly sure"
+gap = "Read from the decompile."
+
+["0x1404d8db0"]
+statement = "Select (a single left click) on a unit only targets it: it sends 0x185 through SetPlayerTarget and never reaches ClickInteraction, except when the click-to-move object (game 0x70b0) is on and the clicked unit is already the player's target, which calls InteractWithUnit."
+proof = "Saved C 0x1404d8db0.c (hash 62cf432bb170fc9e) lines 42-119: hovered unit (game 0x64c4) 0 is a ground click (GameClickSky or a move); lines 121-183: only with game 0x70b0 != 0 and 0x64c4 equal to the target (0x6490 + 0x108) is InteractWithUnit(param_1, 1) reached (line 182); line 190: otherwise SetPlayerTarget(param_1, 0x64c4)."
+grade = "fairly sure"
+gap = "Read from the decompile; the branch at lines 130-160 (dead or neutral clicked unit) was not run."
+name = "SelectInputAction"
+
+["0x1404d9740"]
+statement = "MouseInteract (a right click, or a left double click, on an interactive unit), on release: with the player alive and unblocked and a hovered unit, it targets the unit (0x185) and then runs ActivateTargetCommand, which calls ClickInteraction on that target."
+proof = "Saved C 0x1404d9740.c (hash cc54e920d5411539): guard on game 0x78, unit 0x250 and game 0x6748; 0x64c4 == 0 returns; SetPlayerTarget; then slot 0x40 of the object at 0x140c89d98. MakeGameCommandShortcuts 0x1405b3270.c (73a2c399c3faf4ef) lines 50-59 store there an object with vtable 0x140b6d510; bytes at 0x140b6d550 = c0e2774001000000, so slot 0x40 is 0x14077e2c0 ActivateTargetCommand."
+grade = "fairly sure"
+gap = "The guard's other branch (player dead or blocked calls InteractWithUnit) reads inverted in the decompile and was not checked in the listing."
+name = "MouseInteractInputAction"
+
+["0x14039cff0.first_value"]
+statement = "For a PinataLoot unit (type 18), LootUnit's 0x14F carries first the loot record's word 4, which is the owner unit id of the 0x7F2 that filed it (the corpse the server named), not the loot id; the second value is the pinata's own unit id."
+proof = "Saved C 0x14039cff0.c (5177399e24eaa595): unit 0x80 == 0x12: rec = 0x1403967f0(mgr, unit id), first value rec + 4, second param_2. 0x1405fe2f0.c (2580df99bb1ce2aa) lines 66, 160, 236: uStack_d4 = *param_2 (the message's first word), record word 0 = item loot id, word 4 = uStack_d4. 0x1400a4b20 (8eb22adb6de47956): the message's first u32 is the owner."
+grade = "fairly sure"
+gap = "Read from the decompile. Corrects the wording of opcode.0x14f ('a PinataLoot unit's loot entry id')."
+
+["0x140396750"]
+statement = "A loot id is pending (LootUnit raises PendingLootInteract and IsUnitLootableInRange refuses) when it is in the loot manager's pending-roll map (0x48) or master-loot map (0x68)."
+proof = "Saved C 0x140396750.c (8eb22adb6de47956): two std::map finds on mgr + 0x40/0x48 and mgr + 0x60/0x68."
+grade = "fairly sure"
+gap = "Read from the decompile."
+
+["0x140459330.walk_over_loot"]
+statement = "Walking over a pickup takes it (LootUnit) only when the unit is type 18, IsUnitLootableInRange holds, its loot record exists and the record is cash (type 2) or has a LootSpell row whose flag byte 8 lacks bit 4; and the centre distance is within the player's race radius (or scale x model radius) times GameFormula 428 field 0x18. A loot type 0 (Item2) pickup is never taken by walking."
+proof = "Saved C 0x140459330.c UpdateUnit (73a2c399c3faf4ef) lines 178-213: unit 0x80 == 0x12; IsUnitLootableInRange; 0x1403967f0; (rec + 0x30 != 0 and (byte (rec + 0x30) + 8 & 0x10) == 0) or rec + 0xc == 2; the distance test; LootUnit."
+grade = "fairly sure"
+gap = "The radius source (race row against 0xd08 + 0x8c) was not run."
+
+["0x140479560.loot_kind"]
+statement = "UpdateUnitActivationStates marks interaction kind 64 (Loot) on a unit whose id has a loot record with amount (0x44) non-zero, type (0xc) not 2, explosion bit (0x48) 0, and no LootSpell row or one whose flag byte 8 lacks bit 2; it also marks kind 64 for unit type 1 (Chest)."
+proof = "Saved C 0x140479560.c (fbccdde33901a28e): the top block, 0x1403967f0 on the unit id, the four tests, byte 0x2b14 = 1; the unit type 1 block near line 309."
+grade = "fairly sure"
+gap = "Read from the decompile."
+
+["0x140c49350"]
+statement = "Interaction kind 64 (Loot): not active alone, not allowed on a dead or hostile unit, walk-to on (byte 9 = 1), byte 10 = 1, byte 0xd = 0, range 0 (so ClickInteraction uses its default 5.0), handler 0x14039d620, which calls LootUnit(unit, unit id)."
+proof = "query.py bytes 0x140c49350: 40000000 00000000 00010100 00000000 00000000 ... handler pointer at 0x140c49390 = 0x14039d620. Saved C 0x14039d620.c (e9b6b6af37d00314): LootUnit(param_1, *(param_1 + 8))."
+grade = "fairly sure"
+gap = "Bytes 10 and 0xd's meaning beyond ClickInteraction's use of 0xd were not read."
+
+["0x140456960.refresh"]
+statement = "Creating a unit (0x262) ends with RefreshUnitInteraction(unit, 1, 1), so a pickup's Loot kind is chosen at creation from the loot records already filed; a LootNotify that arrives after the 0x262 does not refresh it."
+proof = "Saved C 0x140456960.c InitUnitFromCreate (73a2c399c3faf4ef) line 827. LootNotify handler 0x1403daf90.c (8eb22adb6de47956) sets neither game 0x6f98 nor unit 0x18a8, the two flags the per-frame refresh waits on (SetUnitFaction 0x14045ab70 sets 0x18a8)."
+grade = "fairly sure"
+gap = "Other writers of 0x6f98 that might refresh later were not listed."
+
+["opcode.0x96e"]
+statement = "Message 0x96e (2414), game server to client: the daily login state. Body in read order: login days total (32 bits), a second day count (32 bits), the last login day already rewarded (32 bits), a fourth value no reader was found for (32 bits), milliseconds until the next login day (32 bits), days until the next premium lockbox key (float), and the key status (3 bits, CodeEnumPremiumLockboxKeyStatus). The client stores them on the account object, restarts its day timer and raises DailyLoginUpdate. The client has no writer for it."
+proof = "Registered in RegisterMessages 0x14006c290: 0x14006df30 lea rcx, [0x140080810] (reader); 0x14006df47 lea r8d, [r9+0x1c] (28-byte record); 0x14006df4e mov edx, 0x96e; 0x14006df53 mov qword ptr [rsp+0x20], 0x0 (no writer). HandleMessages0966To0980 0x140003fb0 case 0x96e: 0x1400042d2 jmp 0x140005540. Body: record 0x140080810; stores and timer: record 0x140005540."
+grade = "sure"
+
+["0x140080810"]
+statement = "Reads the daily login state body (message 0x96e): five 32-bit values into record words 0 to 4, a float into word 5, and a 3-bit value into word 6. A missing record gives 0x80004005."
+proof = "0x140080825 mov eax, 0x80004005 (null record); 0x140080835 mov r8d, 0x20 / 0x14008083e call 0x14006c090; 0x14008084b mov r8d, 0x20 / 0x140080854 call 0x14006c090; 0x140080861 mov r8d, 0x20 / 0x14008086a call 0x14006c090; 0x140080877 mov r8d, 0x20 / 0x140080880 call 0x14006c090; 0x14008088d mov r8d, 0x20 / 0x140080896 call 0x14006c090; 0x1400808a6 call 0x14006c1c0 (ReadFloat, into +0x14); 0x1400808af lea rdx, [rbx+0x18] / 0x1400808b3 mov r8d, 0x3 / 0x1400808bc call 0x14006c090."
+grade = "sure"
+name = "ReadDailyLoginStateBody"
+
+["0x140005540"]
+statement = "Handles message 0x96e on the account object. It stops the day timer, then arms it again to fire 0x140006890 after the message's milliseconds. It stores login days total, the second day count, the last rewarded login day and the fourth value; sets the next key time to now plus the message's float in days; stores the key status; then raises DailyLoginUpdate through 0x140006fc0 and returns 0."
+proof = "0x14000555c call 0x140195d70 (stop the timer at handler +0x190); 0x140005561 mov edx, [rsi+0x10] (milliseconds); 0x14000556e lea rax, [0x140006890] (callback); 0x140005590 call 0x140195960 (arm); 0x14000559e msg[0] to +0x180; 0x1400055a7 msg[1] to +0x184; 0x1400055b0 msg[2] to +0x188; 0x1400055b9 msg[3] to +0x18c; 0x1400055c4 movss xmm1, [rsi+0x14] / 0x1400055c9 call 0x1401e82f0 (FileTimeFromDays) into +0x1d8; 0x1400055d4 msg[6] to +0x1e0; 0x1400055da call 0x140006fc0. Decode in scratch trace handlers.lst."
+grade = "sure"
+name = "HandleDailyLoginState"
+
+["0x140006890"]
+statement = "The daily login day timer's callback: adds 1 to login days total and 1 to the second day count, raises DailyLoginUpdate through 0x140006fc0, then arms itself again for 86,400,000 milliseconds (one day). So the client counts a new login day on its own at each day boundary the server named, without a message."
+proof = "0x140006896 inc dword ptr [+0x180]; 0x14000689c inc dword ptr [+0x184]; 0x1400068a5 call 0x140006fc0; 0x1400068ce mov edx, 0x5265c00; 0x1400068dd call 0x140195960."
+grade = "sure"
+name = "OnDailyLoginDayTimer"
+
+["0x140006fc0"]
+statement = "Raises the UI event DailyLoginUpdate with one table built by 0x140003c90. It first calls 0x140431930 on the game manager when the player is in the world, then finds the UI object in the list at 0x140c66da8 (skipping entries of state 5); with none it raises nothing and returns 0."
+proof = "Saved C 0x140006fc0.c (hash 2580df99bb1ce2aa): 0x140006fcd..0x140006fe0 test of the game 0x140c65898 and call 0x140431930 with its GameMgr; the list walk at 0x140c66da8 skipping +0x170 == 5 to the UI object at +0x48; the table from 0x140003c90; 0x1400ea3e0 (RaiseUiEvent) with 'DailyLoginUpdate'. DailyRewards.lua line 43 registers DailyLoginUpdate to OnDailyLoginUpdate."
+grade = "fairly sure"
+gap = "What 0x140431930 does with the game manager is not read."
+name = "RaiseDailyLoginUpdate"
+
+["0x140003c90"]
+statement = "Builds the DailyLoginUpdate table: nLoginDaysTotal is login days total; nRewardsAvailable is the number of rewards 0x1403e0840 selects from the day after the last rewarded day up to login days total; then the premium lockbox key fields from 0x140003d80."
+proof = "Saved C 0x140003c90.c: field 'nLoginDaysTotal' from account +0x180; 'nRewardsAvailable' from the count of 0x1403e0840(+0x188 + 1, +0x180); then a call to 0x140003d80 on the same table. DailyRewards.lua lines 113-126 read nRewardsAvailable and nLoginDaysTotal."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile, not from the instructions."
+name = "BuildDailyLoginEventTable"
+
+["0x140003d80"]
+statement = "Adds the premium lockbox key fields to a Lua table: itemKey, the item of the AccountItem named by GameFormula 2354's dataint0 (AccountItem 2071, item 74335); ePremiumKeyStatus, the key status from message 0x96e; and fSecondsUntilNextKey, the seconds from now to the next key time."
+proof = "0x140003db8 mov ecx, 0x932 / 0x140003dc7 call 0x140200220 (FindGameFormulaRow; dataint0 cached at 0x140c8b188); 0x140003dec call 0x1401e8c20 (AccountItem by id); its item2Id through 0x1400b5df0, added as 'itemKey' when 0x140415c70 succeeds. Saved C 0x140003d80.c (hash 73a2c399c3faf4ef): 'ePremiumKeyStatus' from account +0x1e0; 'fSecondsUntilNextKey' = (+0x1d8 - now) / 10000000. Rows: GameFormula 2354 dataint0 2071; AccountItem 2071 item2Id 74335, flags 0, prerequisiteId 43149 (table_rows)."
+grade = "fairly sure"
+gap = "The field names and the seconds formula are read from Ghidra's decompile; what 0x140415c70 checks before adding the item is not read."
+name = "AddPremiumLockboxKeyInfo"
+
+["0x1401e8c20"]
+statement = "Returns the AccountItem row for an id, or null. It asks the table hook when one is set, otherwise the loaded AccountItem table's lookup. Twenty-three functions call it, among them the daily reward selector 0x1403e0840 and the reward table builder 0x1404e62f0."
+proof = "Saved C 0x1401e8c20.c: a call through (*0x140c63840) with 0x140a690c8 ('AccountItem') and the id, else the lookup through 0x140c652d0. Callers listed by the scan include 0x1403e0840 (0x1403e0943 call 0x1401e8c20), 0x1404e62f0, 0x140003d80, 0x140659190 and 0x140665c80."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile; the lookup's miss path is taken from it, not from the instructions."
+name = "FindAccountItem"
+
+["0x1403e0840"]
+statement = "Selects the daily login rewards for days start to end (unsigned): walks DailyLoginReward rows in file order, skips rows before start, stops at the first row after end, and keeps a row only when its type is 0 (AccountItem) and its rewardObjectValue names an AccountItem row. When start is greater than end it returns an empty list. The walk is correct only because the file holds the rows in loginDay order."
+proof = "0x1403e0863 cmp edx, r8d / 0x1403e0866 jbe (start greater than end gives the empty list at 0x1403e0868); row count: 0x1403e089c lea rcx, [0x140a6a088] ('DailyLoginReward') hook call, else 0x1403e08b4 call 0x1401fbbc0 (loads DB\\DailyLoginReward.tbl into 0x140c63f60) and 0x1403e08cc call [rax+0x28]; per index 0x1403e0928 call [rax+0x20] (record by index); 0x1403e092e mov eax, [rbx+0x4] (loginDay); 0x1403e0931 cmp eax, r14d / 0x1403e0934 jc (skip before start); 0x1403e0936 cmp eax, esi / 0x1403e0938 ja (stop after end); 0x1403e093a cmp dword ptr [rbx+0x8], 0x0 / 0x1403e093e jnz (type); 0x1403e0940 mov ecx, [rbx+0xc] / 0x1403e0943 call 0x1401e8c20 / 0x1403e094b jz; 0x1403e099f cmp edi, r13d / 0x1403e09a2 jc (next index)."
+grade = "sure"
+name = "SelectDailyLoginRewards"
+
+["DailyLoginReward.loginDay"]
+statement = "The login day a DailyLoginReward row is for. The table's 365 rows are stored in loginDay order 1 to 365, each day once, though their ids are not in that order; every row has type 0 (AccountItem). The client's reward walks and GetDailyLoginRewards' keys depend on this file order, so a server that reads the table must keep it, not sort by id."
+proof = "Raw DailyLoginReward.tbl from $GENESIS_TABLE_DIR: record size 20, 365 records; columns id 0, loginDay 4, dailyLoginRewardTypeEnum 8, rewardObjectValue 12, dailyLoginRewardTierEnum 16. In file order the first rows are (id, day) (1, 1), (8, 2), (186, 3), (6, 4), (2, 5); loginDay rises by 1 each row; all 365 types are 0. The walk: 0x1403e092e mov eax, [rbx+0x4] and 0x1403e0938 ja in 0x1403e0840."
+grade = "sure"
+
+["0x1400070f0"]
+statement = "Sends the daily login claim (message 0x78f, empty body) when the account has a reward to claim: when 0x1403e0840 selects at least one reward from the day after the last rewarded day up to login days total, or, with none, when the key status is 4 (Available). It returns 0 after sending and 1 without sending."
+proof = "0x1400070fe and 0x140007104 read +0x188 and +0x180; 0x140007115 call 0x1403e0840; 0x14000711a non-empty list goes to the send; 0x140007122 cmp dword ptr [+0x1e0], 0x4; 0x14000714a return 1; 0x140007163 mov edx, 0x78f; 0x14000716c call 0x140016010 (SendGameMessageKind0B) with a 1-byte record; return 0."
+grade = "sure"
+name = "SendDailyLoginClaim"
+
+["opcode.0x78f"]
+statement = "Message 0x78f (1935), client to game server: claim the daily login rewards. Empty body. The client sends it from RequestDailyLoginRewards when a reward is waiting or the premium key is Available (0x1400070f0). The client has no reader for it."
+proof = "Registered in RegisterMessages 0x14006c290: 0x14006e062 lea rcx, [0x140001ba0] (WriteEmptyBody); 0x14006e071 lea r9, [0x140001b70] (SizeEmptyBody); 0x14006e086 mov edx, 0x78f; record size 1, no reader. Sent at 0x140007163 mov edx, 0x78f / 0x14000716c call 0x140016010."
+grade = "sure"
+
+["opcode.0x79e"]
+statement = "Message 0x79e (1950), client to game server: claim the premium lockbox key. Empty body. The client sends it from RequestPremiumLockboxKey with no check of its own. The client has no reader for it."
+proof = "Registered in RegisterMessages 0x14006c290: 0x14006e099 lea rcx, [0x140001ba0] (WriteEmptyBody); 0x14006e0a8 lea r9, [0x140001b70] (SizeEmptyBody); 0x14006e0bd mov edx, 0x79e; record size 1, no reader. Sent at 0x1404e6ab2 mov edx, 0x79e / 0x1404e6abb call 0x140016010."
+grade = "sure"
+
+["opcode.0x970"]
+statement = "Message 0x970 (2416), game server to client: the result of an account operation. Body: the operation (32 bits, CodeEnumAccountOperation) then the result (32 bits, CodeEnumAccountOperationResult). The client raises AccountOperationResults with both, in the world on the game manager's UI and again on a second UI object when one is set. The daily rewards window does not listen for it; the account inventory window shows the result's error text. The client has no writer for it."
+proof = "Registered in RegisterMessages 0x14006c290: 0x14006de9d lea rcx, [0x14007a040] (ReadTwoUint32Body); 0x14006deb4 lea r8d, [r9+0x8]; 0x14006debb mov edx, 0x970; 0x14006dec0 mov qword ptr [rsp+0x20], 0x0 (no writer). HandleMessages0966To0980 0x140003fb0 case 0x970, block 0x1400041df: 0x14000420f call 0x1400ea3e0 'AccountOperationResults' when the game 0x140c65898 is set; 0x140004247 call 0x1400ea3e0 again on the object at game +0x7fe0, +0x60, when that is set. AccountInventory.lua line 166 OnAccountOperationResults(eOperationType, eResult), lines 167-174 use eResult; DailyRewards.lua lines 43-44 register only DailyLoginUpdate and AccountInventoryUpdate."
+grade = "sure"
+
+["0x1404e62b0"]
+statement = "AccountItemLib.GetLoginDays (Lua): returns the account's login days total as a number."
+proof = "Registered as 'GetLoginDays' in the AccountItemLib name pairs at 0x140b69540..0x140b69580. No .pdata entry; query.py decode: 0x1404e62b4 mov rax, [0x140c635f0]; 0x1404e62be mov rdx, [rax+0x15d0]; 0x1404e62c5 mov eax, [rdx+0x180]; 0x1404e62cb mov dword ptr [r8+0x8], 0x3 (Lua number); 0x1404e62d3 cvtsi2sd xmm0, rax; 0x1404e62d8 mov eax, 0x1 (one result); 0x1404e62e2 add qword ptr [rcx+0x10], 0x10."
+grade = "sure"
+name = "LuaAccountItemLibGetLoginDays"
+
+["0x1404e65a0"]
+statement = "AccountItemLib.GetDailyLoginRewardsAvailable (Lua): returns an array of reward tables (0x1404e62f0) for the rewards 0x1403e0840 selects from the day after the last rewarded day up to login days total."
+proof = "Registered as 'GetDailyLoginRewardsAvailable' in the name pairs at 0x140b69540..0x140b69580. Saved C 0x1404e65a0.c lines 41-42: 0x1403e0840(account +0x188 + 1, account +0x180), each entry through 0x1404e62f0. DailyRewards.lua line 82 calls it."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile."
+name = "LuaAccountItemLibGetDailyLoginRewardsAvailable"
+
+["0x1404e67e0"]
+statement = "AccountItemLib.GetDailyLoginRewards (Lua): returns an array of reward tables (0x1404e62f0) for days start to end, start being argument 1 (default 1) and end argument 2 (default the largest unsigned value), keyed 1, 2, 3 in file order. Called with no arguments it returns all 365 rows, so key n is login day n."
+proof = "0x1404e683d mov edx, 1; 0x1404e6849 mov r8d, edx; call 0x1400f26a0 (argument 1, default 1); 0x1404e6851 or r8d, 0xffffffff; 0x1404e685c lea edx, [r8+3] (argument 2, default -1); the list from 0x1403e0840; entries appended through 0x1400fb1d0 with a counter from 1. DailyRewards.lua line 84 calls it with no arguments and indexes the result by nLoginDays (lines 174-227)."
+grade = "sure"
+name = "LuaAccountItemLibGetDailyLoginRewards"
+
+["0x1404e6a80"]
+statement = "AccountItemLib.RequestDailyLoginRewards (Lua): calls 0x1400070f0 on the account object, which sends message 0x78f when a reward or the key is waiting. Returns no values."
+proof = "Registered as 'RequestDailyLoginRewards' in the name pairs at 0x140b69540..0x140b69580. 0x1404e6a84 mov rcx, [0x140c635f0]; 0x1404e6a8b mov rcx, [rcx+0x15d0]; 0x1404e6a92 call 0x1400070f0; 0x1404e6a9d ret."
+grade = "sure"
+name = "LuaAccountItemLibRequestDailyLoginRewards"
+
+["0x1404e6aa0"]
+statement = "AccountItemLib.RequestPremiumLockboxKey (Lua): sends message 0x79e with an empty body, with no check. Returns no values."
+proof = "Registered as 'RequestPremiumLockboxKey' in the name pairs at 0x140b69540..0x140b69580 and 0x140b69970..; the copy at 0x140b69710 lacks it. 0x1404e6aa4 mov rcx, [0x140c635f0]; 0x1404e6aad lea r8, [rsp+0x38]; 0x1404e6ab2 mov edx, 0x79e; 0x1404e6ab7 mov byte ptr [rsp+0x38], al; 0x1404e6abb call 0x140016010; 0x1404e6ac6 ret."
+grade = "sure"
+name = "LuaAccountItemLibRequestPremiumLockboxKey"
+
+["0x1404e7d00"]
+statement = "AccountItemLib.GetPremiumLockboxKeyInfo (Lua): returns a table with itemKey, ePremiumKeyStatus and fSecondsUntilNextKey, built by 0x140003d80 on the account object."
+proof = "Registered as 'GetPremiumLockboxKeyInfo' at the name pair 0x140b69aa0. Saved C 0x1404e7d00.c: a new table, then 0x140003d80 with the account (0x140c635f0 +0x15d0). DailyRewards.lua line 86 reads its ePremiumKeyStatus."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile."
+name = "LuaAccountItemLibGetPremiumLockboxKeyInfo"
+
+["0x1404e62f0"]
+statement = "Builds one daily login reward's Lua table from a DailyLoginReward row: nLoginDay, eDailyLoginRewardType, eDailyLoginRewardTier, bRewarded (true when the login day is at or before the account's last rewarded day), and for type 0 tReward, the AccountItem's table from 0x1404e34b0."
+proof = "Saved C 0x1404e62f0.c: line 33 nLoginDay from row +4; line 45 eDailyLoginRewardType from row +8; line 58 eDailyLoginRewardTier from row +0x10; lines 63, 73 and 96-97 bRewarded = loginDay <= account +0x188; line 102 type == 0; lines 114-118 tReward = 0x1404e34b0(0x1401e8c20(row +0xc))."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile."
+name = "BuildDailyLoginRewardTable"
+
+["0x1404e34b0"]
+statement = "Builds an AccountItem's Lua table: the item, name, description, entitlement, event, currency, cooldown, multiRedeem (flags bit 1), prereqId, and canClaim. canClaim is true unless the item has a prerequisite that the player in the world fails, or it costs currency 5 under an entitlement 49 check, or a cooldown applies."
+proof = "Saved C 0x1404e34b0.c: lines 41 and 60 multiRedeem = (flags >> 1) & 1; line 73 item from item2Id; line 307 the other fields; line 322 canClaim; lines 247-249 canClaim false when row +0x30 (prerequisiteId) is not 0, the game 0x140c65898 and its player are set, and the check through 0x140c659a0 slot 0x18 returns 0; line 252 on, accountCurrencyEnum (row +0x1c) == 5 with entitlement 0x31; lines 348-356 prereqId from row +0x30."
+grade = "fairly sure"
+gap = "The prerequisite check's arguments are not visible in the decompile, so that it tests prerequisiteId against the player is taken from the other users of 0x140c659a0. The currency 5 and cooldown branches were not read in detail."
+name = "BuildAccountItemTable"
+
+["0x1404e2120"]
+statement = "AccountItemLib.GetPendingAccountItemGroups (Lua): returns the pending account item groups. A group's canGift is true unless one of its items has AccountItem flags bit 0 set, the player is not in the world, the pending item is bound to a character, its state is 6, or entitlement 49 is held. An item's entitlement is looked up in the account's list when its entitlementScopeEnum is 2 and as a character entitlement otherwise."
+proof = "Registered as 'GetPendingAccountItemGroups' at the name pairs 0x140b69488, 0x140b69668 and 0x140b698c8. Saved C 0x1404e2120.c: line 739 canGift starts 1; lines 246-249 (*(byte *)(piVar15 + 1) & 1) != 0 clears it; the null game, item word 5, item +0x4c == 6 and entitlement 0x31 clear it too; line 475 entitlementScopeEnum == 2 reads the account list at +0x98/+0xa0, else 0x1403d2140(game, entitlementId)."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile; that the pending item's word 5 is its character is a reading of the name, not traced."
+name = "LuaAccountItemLibGetPendingAccountItemGroups"
+
+["AccountItem.flags"]
+statement = "AccountItem flags: bit 0, the item cannot be gifted (GetPendingAccountItemGroups clears canGift); bit 1, the item can be redeemed more than once (multiRedeem). No reader of the other bits was found. Counts: 0 on 1,374 rows, 1 on 254, 2 on 410, 3 on 181."
+proof = "Bit 0: saved C 0x1404e2120.c lines 246-249. Bit 1: saved C 0x1404e34b0.c lines 41 and 60. Column at row offset 4 (AccountItem, 88-byte rows, 2,219 rows, raw table). Searched for other readers: the 40 saved C files that look up AccountItem (scratch ai_users.txt)."
+grade = "fairly sure"
+gap = "Both bits are read from Ghidra's decompile; the readers were searched only among saved C files that call the AccountItem lookup."
+
+["AccountItem.entitlementScopeEnum"]
+statement = "Where an AccountItem's entitlement is counted: 2 the account, any other value the character. No reader tells 1 from 0. Counts: 0 on 2,121 rows, 1 on 48 (2 of them with an entitlement), 2 on 50."
+proof = "Saved C 0x1404e2120.c line 475 and 0x1404ed920.c line 256 test == 2 (account list, else 0x1403d2140 for the character). Column at row offset 0x14. Searched the 40 saved C files that look up AccountItem (scratch ai_users.txt) for word 5 and '+ 0x14)' reads: only these two."
+grade = "fairly sure"
+gap = "Scope 1 is open: no reader that tells it from 0 was found among the saved C files that call the AccountItem lookup, which settles nothing about code outside them."
+
+["0x1404a1710"]
+statement = "Prerequisite type 286's check: the account's login days total compared with the condition's value by its comparison. Fails when the unit is missing or is not of class 20 or 23 (a player)."
+proof = "Class 0x140b67740 slot 0x688; type 286 jump table 0x1404a4848 entry 0x1404a449d calls [rax+0x688] with the comparison and value. 0x1404a1718 mov eax, [rdx+0x80]; 0x1404a171e cmp eax, 0x14; 0x1404a1723 cmp eax, 0x17; 0x1404a1728 mov rax, [0x140c635f0]; 0x1404a1732 mov rcx, [rax+0x15d0]; 0x1404a1739 mov r8d, [rcx+0x180]; 0x1404a1740 jmp 0x1404a2090 (ComparePrerequisiteValue)."
+grade = "sure"
+name = "PrerequisiteLoginDaysTotal"
+
+["0x1404a1750"]
+statement = "Prerequisite type 287's check: the account's second day count (message 0x96e's second value, also counted up by the day timer) compared with the condition's value by its comparison. Fails when the unit is missing or is not of class 20 or 23. What the second count means beside login days total is open: the client stores it and the day timer adds 1 to both, and this check is its only reader found."
+proof = "Class 0x140b67740 slot 0x690; type 287 jump table 0x1404a4848 entry 0x1404a44bb calls [rax+0x690]. 0x1404a1758 mov eax, [rdx+0x80]; 0x1404a175e cmp eax, 0x14; 0x1404a1763 cmp eax, 0x17; 0x1404a1768 mov rax, [0x140c635f0]; 0x1404a1772 mov rcx, [rax+0x15d0]; 0x1404a1779 mov r8d, [rcx+0x184]; 0x1404a1780 jmp 0x1404a2090. Readers of the account's +0x184: the 76 saved C files that name +0x15d0 read it only here; writers 0x1400055a7 and 0x14000689c."
+grade = "fairly sure"
+gap = "What the server's second count stands for (for example consecutive days) is open: the client never shows it, and the search covered only saved C files that name the account object. The check itself is read in full."
+name = "PrerequisiteSecondDayCount"
+
+["0x1404a17e0"]
+statement = "Prerequisite type 275's check: whether the item objectId is in the costume-unlocked list (0x1403b91d0), compared by comparison: 1 unlocked, 2 not unlocked, any other fails. Fails when the unit is not of class 20 or 23."
+proof = "Class 0x140b67740 slot 0x6a0; type 275 jump table 0x1404a4848 entry 0x1404a44f7 calls [rax+0x6a0] with comparison (condition +4) and objectId (condition +8). 0x1404a179e mov eax, [rdx+0x80]; 0x1404a17a4 cmp eax, 0x14; 0x1404a17a9 cmp eax, 0x17; 0x1404a17b1 call 0x1403c16e0; saved C 0x1404a17e0.c: r = 0x1403b91d0(objectId), comparison 1 gives r, 2 gives !r."
+grade = "fairly sure"
+gap = "The comparison branch is read from Ghidra's decompile."
+name = "PrerequisiteCostumeItemUnlocked"
+
+["0x1403b91d0"]
+statement = "Whether an item id is in the game's costume-unlocked lists. The item's kind picks the list: kinds 1 to 6 lists 0 to 5, kind 20 list 6, any other list 7; the list is a sorted id list searched by halving. Message 0x25a fills the lists (0x1403cbd10). Its users are type 275, bCostumeUnlocked, bUnlocked and costume SetSlotItem."
+proof = "Saved C 0x1403b91d0.c: the item through 0x1400b5df0, its kind at item +0x17c; binary search of slot k of the game object's list at +0x568 (count +0x570). Filler: HandleWorldMessage case 0x25a, 0x1403edd7b call 0x1403cbd10; 0x25a has a 16-byte record and reader 0x14008eaa0 (a 32-bit count then that many 32-bit item ids). Users: 0x1404a17e0, 0x140671f20 (bCostumeUnlocked), 0x14041c210 (bUnlocked), 0x140740a40 (SetSlotItem)."
+grade = "fairly sure"
+gap = "Which Item2 column the item's kind at +0x17c holds is open; how 0x1403cbd10 splits the message's ids into the eight lists is not read."
+name = "IsCostumeItemUnlocked"
+
+["AccountItemLib.CodeEnumAccountOperationResult"]
+statement = "The Lua enum of account operation results: 0 Ok, 1 GenericFail, 2 DBError, 3 MTXError, 4 InvalidOffer, 5 InvalidPrice, 6 NotEnoughCurrency, 7 NeedTransaction, 8 InvalidAccountItem, 9 InvalidPendingItem, 10 InvalidInventoryItem, 11 NoConnection, 12 NoCharacter, 13 AlreadyClaimed, 14 MaxEntitlementCount, 15 NoRegift, 16 NoGifting, 17 InvalidFriend, 18 InvalidCoupon, 19 CannotReturn, 20 Prereq, 21 CREDDExchangeNotLoaded, 22 NoCREDD, 23 NoMatchingOrder, 24 InvalidCREDDOrder, 25 Cooldown, 26 MissingEntitlement, 27 AlreadyClaimedMultiRedeem, 28 PremiumOnly. Message 0x970 carries it second."
+proof = "AccountItemLib's registrar 0x1404e7f60: 0x1404e8013 lea rdx, [0x140b0bd50] ('CodeEnumAccountOperationResult'), 0x1404e8050 mov esi, 0x1d, 0x1404e805d lea rbx, [0x140c37900], loop passing each 16-byte row (name pointer, value) to 0x1400f06f0. Rows read with scratch pairs.py."
+grade = "sure"
+
+["AccountItemLib.CodeEnumAccountOperation"]
+statement = "The Lua enum of account operations: 0 MTXPurchase, 1 ClaimPending, 2 ReturnPending, 3 TakeItem, 4 GiftItem, 5 RedeemCoupon, 6 GetCREDDExchangeInfo, 7 SellCREDD, 8 BuyCREDD, 9 CancelCREDDOrder, 10 ExpireCREDDOrder, 11 SellCREDDComplete, 12 BuyCREDDComplete, 15 CREDDRedeem, 16 RequestDailyLoginRewards, 17 RequestPremiumLockboxKey. Values 13 and 14 have no name. Message 0x970 carries it first."
+proof = "AccountItemLib's registrar 0x1404e7f60: 0x1404e80b3 lea rdx, [0x140b0bc88] ('CodeEnumAccountOperation'), 0x1404e80f0 mov esi, 0x10, 0x1404e80fd lea rbx, [0x140c37ad0], loop passing each 16-byte row to 0x1400f06f0. Rows read with scratch pairs.py."
+grade = "sure"
+
+["AccountItemLib.CodeEnumDailyLoginRewardTier"]
+statement = "The Lua enum of daily login reward tiers: 0 Normal, 1 Milestone. DailyLoginReward's dailyLoginRewardTierEnum uses it; the window marks Milestone rows with their own icon."
+proof = "AccountItemLib's registrar 0x1404e7f60: 0x1404e8153 lea rdx, [0x140b0bca8] ('CodeEnumDailyLoginRewardTier'), 0x1404e8190 mov esi, 0x2, 0x1404e819d lea rbx, [0x140c318d0], loop to 0x1400f06f0. DailyRewards.lua lines 263-281 test Milestone."
+grade = "fairly sure"
+gap = "A second 'CodeEnumDailyLoginRewardTier' text at 0x140b0bf18, used at 0x1404e8d36 with 'Milestone' (0x140b0bf38) at 0x1404e8dd0, sits in another block of the registrar whose purpose is not read."
+
+["AccountItemLib.CodeEnumDailyLoginRewardType"]
+statement = "The Lua enum of daily login reward types, one value: 0 AccountItem."
+proof = "AccountItemLib's registrar 0x1404e7f60: 0x1404e81f3 lea rdx, [0x140b0bcc8] ('CodeEnumDailyLoginRewardType'); one entry, no loop: 0x1404e823b mov r9d, [0x140c37508] (value 0); 0x1404e8242 mov r8, [0x140c37500] ('AccountItem')."
+grade = "sure"
+
+["AccountItemLib.CodeEnumPremiumLockboxKeyStatus"]
+statement = "The Lua enum of premium lockbox key states: 0 Unknown, 1 PremiumRequired, 2 InAccountInventory, 3 OnCooldown, 4 Available, 5 Disabled. Message 0x96e's last field carries it."
+proof = "AccountItemLib's registrar 0x1404e7f60: 0x1404e9173 lea rdx, [0x140b0c188] ('CodeEnumPremiumLockboxKeyStatus'); count 6 from 0x1404e8d73 mov ebp, 0x6 (unchanged until the loop); 0x1404e91b8 lea rbx, [0x140c2e810]; 0x1404e91d3 dec rbp; each 16-byte row to 0x1400f06f0. Rows read with scratch pairs.py."
+grade = "sure"
+
+["lua.DailyRewards.OnClaimBtn"]
+statement = "The daily rewards window's claim button: when no reward is waiting and the key status is Available, it calls RequestPremiumLockboxKey (message 0x79e); otherwise RequestDailyLoginRewards (message 0x78f), and waits for DailyLoginUpdate to redraw. The button is enabled when a reward is waiting or the key is Available."
+proof = "UI/WelcomeWindow/DailyRewards.lua (client_files extract): lines 417-428 OnClaimBtn, with the comment 'Will get DailyLoginUpdate event once the rewards have been claimed'; lines 174-227 bCanClaimRewardOrKey = bHaveRewards or status == Available."
+grade = "fairly sure"
+gap = "The Lua is read from the client_files extract."
+
+["lua.DailyRewards.OnDailyLoginUpdate"]
+statement = "The daily rewards window's handler of DailyLoginUpdate: re-reads GetDailyLoginRewardsAvailable and GetDailyLoginRewards, then takes ePremiumKeyStatus, has rewards when nRewardsAvailable is above 0, and login days from nLoginDaysTotal, and redraws. It shows the reward of day nLoginDays while that day is not rewarded, else the next day's. A reward shows as claimed when bRewarded, as claimable when its day is at or before nLoginDays, else as a milestone or plain upcoming reward."
+proof = "UI/WelcomeWindow/DailyRewards.lua (client_files extract): line 43 registers DailyLoginUpdate; lines 82-88 InitializeContent; lines 113-126 OnDailyLoginUpdate; lines 174-227 DrawCommonSection (arAllDailyLoginRewards[nLoginDays] or [nLoginDays + 1]); lines 263-281 HelperDrawRewardItem; lines 298-301 and 309-333 the key's states and fSecondsUntilNextKey timer."
+grade = "fairly sure"
+gap = "The Lua is read from the client_files extract."
+
+["0x140005540.unread_fourth_value"]
+statement = "Message 0x96e's fourth value is stored by the client and no reader of it was found, so what the player sees does not depend on it as far as was searched."
+proof = "Writer 0x1400055b9 (to +0x18c). Searched '+ 0x18c)' in the 76 saved C files that name the account object (+0x15d0) and in the handler region 0x14000xxxx: only the writer 0x140005540 and 0x140001d30/0x140001df0, which use a different object."
+grade = "fairly sure"
+gap = "Open: the search covered saved C only, not every function; a reader reached through a pointer would not show."

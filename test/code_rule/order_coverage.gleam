@@ -485,7 +485,8 @@ fn words(text: String) -> List(String) {
 }
 
 /// The timers the connection rule tells apart, read from its source (`connection/connection`): the
-/// `_timer` names `timer_due` compares the fired timer with, and the function each arm of
+/// `_timer` names `timer_due` compares the fired timer with, `connection_world.deadline_due` when it hands
+/// the character deadlines on (one family: `connection_state.deadline_of` names which), and the function each arm of
 /// `other_timer_fired` calls, written `module.function` when it is called through a module. The
 /// arms are the families because the case over the unit's timers has no catch-all: a timer
 /// family added to `unit_timer.of` is a compile error until an arm names it, and the arm shows
@@ -512,7 +513,18 @@ pub fn connection_timers(file file: SourceFile) -> List(String) {
         _ -> Error(Nil)
       }
     })
-  list.flatten([compared, arms(only("other_timer_fired"))])
+  let deadlines =
+    list.filter_map(syntax.references(only("timer_due")), fn(reference) {
+      case reference {
+        syntax.Qualified(
+          qualifier: "connection_world",
+          name: "deadline_due",
+          ..,
+        ) -> Ok("connection_world.deadline_due")
+        _ -> Error(Nil)
+      }
+    })
+  list.flatten([compared, deadlines, arms(only("other_timer_fired"))])
 }
 
 /// The function each arm of the function's last `case` calls, in order: the arm's name, or

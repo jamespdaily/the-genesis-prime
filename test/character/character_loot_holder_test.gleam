@@ -386,6 +386,50 @@ pub fn a_drops_loot_record_is_lootable_with_no_roll_explosion_or_master_list_tes
   })
 }
 
+pub fn a_drops_kind_and_flags_are_written_as_the_clients_words_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // `CanTakeLoot` (0x1403a64f0) reads the loot record's words: loot type 0 is an item and 2 is
+  // cash, can-loot must be 1 and explosion 0 for a take.
+  let lootable =
+    loot_holder.Drop(
+      loot_id: 1,
+      item2_id: Item2Id(stimpack),
+      count: 3,
+      corpse: Corpse(
+        unit_id: 7,
+        place: place_support.live_character_place(),
+        deadline_ms: 0,
+      ),
+      loot_type: loot_holder.ItemLoot,
+      can_loot: True,
+      explosion: False,
+    )
+  let rows = [
+    #("an item drop", lootable, #(0, 1, 0)),
+    #(
+      "a cash drop",
+      loot_holder.Drop(..lootable, loot_type: loot_holder.CashLoot),
+      #(2, 1, 0),
+    ),
+    #(
+      "a drop that cannot be looted",
+      loot_holder.Drop(..lootable, can_loot: False),
+      #(0, 0, 0),
+    ),
+    #(
+      "a drop in an explosion",
+      loot_holder.Drop(..lootable, explosion: True),
+      #(0, 1, 1),
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let #(why, drop, words) = row
+    let item = loot_holder.item_of(drop:)
+    assert #(item.loot_type, item.can_loot, item.explosion) == words
+      as { why <> ": the loot type, can-loot and explosion words" }
+  })
+}
+
 pub fn loot_ids_stay_above_the_ghost_range_below_the_client_made_range_and_never_repeat_test() -> Nil {
   use <- owned_test.run(10_000)
   // Map ids are below 2^20, a ghost's id is 2^20 plus its player's id, below 2^21

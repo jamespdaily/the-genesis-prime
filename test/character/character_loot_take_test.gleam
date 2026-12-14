@@ -254,11 +254,11 @@ pub fn a_take_of_a_loot_the_client_would_refuse_changes_nothing_test() -> Nil {
   use <- owned_test.run(10_000)
   let rows = [
     #(
-      fn(drop: loot_holder.Drop) { loot_holder.Drop(..drop, can_loot: 0) },
+      fn(drop: loot_holder.Drop) { loot_holder.Drop(..drop, can_loot: False) },
       "a loot with can-loot 0 (CanTakeLoot, 0x1403a64f0)",
     ),
     #(
-      fn(drop: loot_holder.Drop) { loot_holder.Drop(..drop, explosion: 1) },
+      fn(drop: loot_holder.Drop) { loot_holder.Drop(..drop, explosion: True) },
       "a loot with an explosion word not 0 (CanTakeLoot, 0x1403a64f0)",
     ),
   ]
