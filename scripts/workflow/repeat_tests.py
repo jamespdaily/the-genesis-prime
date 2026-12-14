@@ -67,6 +67,10 @@ SALT_VARIABLE = "GENESIS_TEST_SEED_SALT"
 # The VM flag scripts/setup/environment.sh puts in ERL_AFLAGS for every VM that runs the tests.
 VM_FLAG = "+hmqd off_heap"
 
+# The connections one test VM may hold at once. The largest peak measured is 14, a lower bound
+# (the ask-flake map), so a few more than that.
+CONNECTIONS_PER_VM = 16
+
 # The variables ./check's gleam_test sets for its first test run (test/genesis_prime_test.gleam
 # reads them), less the literal peak file.
 SKIP_VARIABLES = (
@@ -143,6 +147,11 @@ def built_command(file: str, seed: int) -> list[str]:
         command += ["-pa", str(ebin)]
     command += ["-eval", "genesis_prime@@main:run(genesis_prime_test)", "-noshell", "-extra"]
     return command + [file, "--seed", str(seed), "--no-color"]
+
+
+def vms_at_once(ceiling: int, free: int, per_vm: int) -> int:
+    """STUB: how many VMs to start at once."""
+    return ceiling
 
 
 def describe_status(status: int) -> str:

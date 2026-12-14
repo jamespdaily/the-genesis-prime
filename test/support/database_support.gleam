@@ -111,7 +111,13 @@ pub fn connect_to(
 /// The run's shared state, made by the first caller and the same for every
 /// later one. The template is built from `priv/migrations/*.sql` in name order, recorded.
 pub fn shared() -> Shared {
-  once("shared", fn() { start_for_the_run(create_shared) })
+  once("shared", fn() {
+    case start_for_the_run(create_shared) {
+      Ok(shared) -> shared
+      Error(cause) ->
+        panic as { "the run's shared database state did not start: " <> cause }
+    }
+  })
 }
 
 /// Runs one statement as the administrator, on the `postgres` database.
@@ -367,25 +373,10 @@ pub fn database_exists(on shared: Shared, name name: String) -> Bool {
 }
 
 /// Runs `work` in a process that lives as long as the VM and is linked to
-/// nothing, so a pool the work starts outlives the test that asked. Returns
-/// what the work returned, and panics at once when the work crashes.
-fn start_for_the_run(work: fn() -> a) -> a {
-  let reply = process.new_subject()
-  let worker =
-    process.spawn_unlinked(fn() {
-      process.send(reply, work())
-      process.sleep_forever()
-    })
-  let monitor = process.monitor(worker)
-  let outcome =
-    process.new_selector()
-    |> process.select_map(reply, Ok)
-    |> process.select_specific_monitor(monitor, fn(_down) { Error(Nil) })
-    |> open_wait.selected(what: "the run's shared database state to start")
-  case outcome {
-    Ok(value) -> value
-    Error(Nil) -> panic as "the run's shared database state did not start"
-  }
+/// nothing, so a pool the work starts outlives the test that asked. Gives what
+/// the work returned, or why the process ended when the work crashes.
+pub fn start_for_the_run(_work: fn() -> a) -> Result(a, String) {
+  Error("not built")
 }
 
 /// Runs `create` once per key in this VM; every caller gets the same value.
