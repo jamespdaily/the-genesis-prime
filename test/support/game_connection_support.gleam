@@ -1576,7 +1576,7 @@ pub fn save_asked_keeping(
       level: 1,
       quests: [],
       action_sets: limited_action_set.rows(saved: limited_action_set.none()),
-      daily_login: store.no_daily_login,
+      daily_login: world_entry_support.daily_login_at_entry,
     )),
   )
 }

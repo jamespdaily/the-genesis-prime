@@ -1,15 +1,15 @@
 //// The daily login window on the whole server: a real connection, listener and store play a
 //// character whose first entry of the day counts a login day, the client claims it with 0x78F,
 //// and the next login's state holds the claim. Expected values come from these places.
-//// - `opcode.0x96e`: the entry burst holds one 0x096E; the first entry of an account's day counts
-////   one login day (total 1), none claimed, key status 5 (Disabled).
+//// - `opcode.0x96e`: the entry holds one 0x096E, written after the unit's burst; the first entry
+////   of an account's day counts one login day (total 1), none claimed, key status 5 (Disabled).
 //// - `opcode.0x78f` and `0x1403e0840`: the client sends the claim when a reward waits; the
 ////   server answers with the item it gives (0x0111), the state again with the last rewarded day
 ////   1 (0x096E), then the result (0x0970: operation 16, result 0 Ok), in that order.
 //// - Day 1 of the client's DailyLoginReward table names AccountItem 180, a plain day (flags 1):
 ////   its Item2 83615 goes to the bags (Jim's decision of 2026-12-13).
 //// - A second claim finds nothing waiting: the state again and the result GenericFail (1).
-//// - The claim reaches the next login only when the store saved it: that burst's 0x096E holds
+//// - The claim reaches the next login only when the store saved it: that entry's 0x096E holds
 ////   the last rewarded day 1.
 //// The server's day comes from its clock, which this test does not move: it is the real day, so
 //// a test that crosses UTC midnight between the two logins would see a second day counted.
@@ -52,9 +52,10 @@ pub fn daily_login_claim_walks_the_real_client_flow_test() -> Nil {
       level: 9,
     )
   send_play(game:, character_id: character)
-  let #(burst, have) = game_client.read_entry_kept(game:, have: <<>>)
-  let assert [first] = entry_support.daily_login_updates(frames: burst)
-    as "opcode.0x96e: the burst holds one daily login state"
+  let #(_, entered, have) =
+    game_client.read_entry_and_update_kept(game:, have: <<>>)
+  let assert [first] = entry_support.daily_login_updates(frames: [entered])
+    as "opcode.0x96e: the entry holds one daily login state"
   assert first.login_days_total == 1
     as "the first entry of the day counts one login day"
   assert first.last_rewarded_day == 0 as "none is claimed"
@@ -97,8 +98,9 @@ pub fn daily_login_claim_walks_the_real_client_flow_test() -> Nil {
       account: AccountId(account_of(pool:, character:)),
     )
   send_play(game: next, character_id: character)
-  let #(second, _) = game_client.read_entry_kept(game: next, have: <<>>)
-  let assert [again] = entry_support.daily_login_updates(frames: second)
+  let #(_, second, _have) =
+    game_client.read_entry_and_update_kept(game: next, have: <<>>)
+  let assert [again] = entry_support.daily_login_updates(frames: [second])
   assert again.login_days_total == 1 as "the same day counts nothing more"
   assert again.last_rewarded_day == 1 as "the claim was saved"
   game_client.close(game: next)

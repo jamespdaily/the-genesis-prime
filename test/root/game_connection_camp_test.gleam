@@ -109,6 +109,7 @@ pub fn message_0xc0_cancels_the_save_timer_saves_the_place_asks_the_map_run_to_l
       OwnEffect(CancelTimer(TimerId(11))),
       OwnEffect(CancelTimer(TimerId(13))),
       OwnEffect(CancelTimer(TimerId(17))),
+      OwnEffect(CancelTimer(TimerId(18))),
       OwnEffect(StartTimer(
         connection_state.report_deadline_timer(request: 1),
         game_connection_support.settings().ask_deadline_ms,
@@ -257,7 +258,7 @@ pub fn after_a_camp_a_play_request_enters_the_world_again_as_a_new_unit_with_the
   assert game_client.without_passive_cast(
       ids: game_connection_support.written_ids(taken),
     )
-    == game_client.world_entry_ids
+    == game_client.world_entry_written_ids()
     as "the same messages as at the first entry"
   assert game_connection_support.player_in(taken).unit_id != first_unit
     && game_connection_support.player_in(taken).unit_id == 6

@@ -728,7 +728,10 @@ pub fn the_holocrypt_comes_back_as_wake_here_then_leaves_the_map_and_joins_at_th
   assert game_client.without_passive_cast(
       ids: game_connection_support.written_ids(taken),
     )
-    == game_client.holocrypt_entry_ids()
+    == list.append(
+      game_client.holocrypt_entry_ids(),
+      game_client.world_entry_character_ids,
+    )
     as "the entry burst, 0xAD first: the client removes every unit and loads again (0x1403b6de0); no 0x25E, which the client's same game object already holds (opcode.0x25e.entry_order)"
   let assert [entered] =
     game_connection_support.decoded(
@@ -862,7 +865,10 @@ pub fn what_the_dead_client_sends_during_the_holocrypts_leave_and_join_is_taken_
       assert game_client.without_passive_cast(
           ids: game_connection_support.written_ids(burst),
         )
-        == game_client.holocrypt_entry_ids()
+        == list.append(
+          game_client.holocrypt_entry_ids(),
+          game_client.world_entry_character_ids,
+        )
         && game_connection_support.moves_told(burst) == []
         as {
           order
@@ -1138,7 +1144,7 @@ fn camp_finished(state: game_connection.State) -> ConnectionStep(Request) {
 /// The ids of the burst of an entry that enters the player dead: 0xAD, the
 /// player's 0x262, 0x19B, the reward properties 0x92C, the ability points 0x169, the contract tracks 0x7D3 and 0x252 after the quest log, the loadout with the innate and its 0x19F, 0x6BC, 0x6B4, the ghost's 0x262, 0x1B3, 0x636
 /// for the ghost, 0xF1 and 0x61, then the zone channel (`death.enter_dead`,
-/// `opcode.0x1b3.before_player`: 0x1B3 after 0x19B).
+/// `opcode.0x1b3.before_player`: 0x1B3 after 0x19B), then the daily login window's state.
 const dead_entry_ids = [
   0x00AD,
   0x0262,
@@ -1176,6 +1182,7 @@ const dead_entry_ids = [
   0x0061,
   0x01DA,
   0x01BC,
+  0x096E,
 ]
 
 pub fn an_entry_at_a_saved_health_of_0_creates_the_player_dead_and_its_ghost_and_opens_the_window_in_the_clients_order_test() -> Nil {
@@ -1452,7 +1459,10 @@ pub fn a_player_that_entered_dead_chooses_the_holocrypt_and_joins_there_alive_an
   assert game_client.without_passive_cast(
       ids: game_connection_support.written_ids(taken),
     )
-    == game_client.holocrypt_entry_ids()
+    == list.append(
+      game_client.holocrypt_entry_ids(),
+      game_client.world_entry_character_ids,
+    )
     as "the join at the Holocrypt place is a living entry: no ghost, no 0x1b3, and no second 0x25E"
   assert unit_fields.stat(
       tail: game_connection_support.player_in(taken).tail,
@@ -1506,7 +1516,7 @@ pub fn a_player_dead_at_camp_enters_again_dead_at_the_body_and_a_character_never
   assert game_client.without_passive_cast(
       ids: game_connection_support.written_ids(never_saved),
     )
-    == game_client.world_entry_ids
+    == game_client.world_entry_written_ids()
     as "NULL is nothing saved: alive, no ghost, no 0x1b3"
   assert unit_fields.stat(
       tail: game_connection_support.player_in(never_saved).tail,

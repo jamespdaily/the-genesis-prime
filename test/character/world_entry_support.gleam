@@ -67,6 +67,17 @@ import unit/movement/projector_support
 /// The system time every entry of the tests is made at, as a FILETIME.
 pub const filetime = 133_900_000_000_000_000
 
+/// The daily login row of an account with none, after an entry at `filetime`: the day is UTC day
+/// 20,202 of the Unix epoch, counted as the account's first login day, none claimed
+/// (`genesis_prime/character/daily_login`).
+pub const daily_login_at_entry =
+  store.HeldDailyLogin(
+    login_days: 1,
+    streak: 1,
+    last_login_day: 20_202,
+    claimed_through: 0,
+  )
+
 /// The Spell4Base of each alternate spell the class's abilities at the level name, in bag order:
 /// the ability book holds them (GetAbilityBookSpell `0x1403bad30`), after the bag. Spell4.43468
 /// (Quick Draw) names 76002 of base 52215 and Spell4.34718 (Charged Shot) names 34719 of base

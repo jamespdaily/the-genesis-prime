@@ -19,6 +19,7 @@ import bots/sitting_bot/seat_rule
 import bots/tutorial_bot
 import genesis_prime/character/ability/limited_action_set
 import genesis_prime/character/chat/dev_command
+import genesis_prime/character/daily_login
 import genesis_prime/character/friendship/friendship
 import genesis_prime/character/info/info as character_info
 import genesis_prime/character/interaction
@@ -142,6 +143,7 @@ pub fn registry() -> List(Entry) {
     dropped.gaps(),
     vendor_sale.gaps(),
     world_entry.gaps(),
+    daily_login.gaps(),
     contract_track.gaps(),
     schematic_book.gaps(),
     tradeskill_book.gaps(),

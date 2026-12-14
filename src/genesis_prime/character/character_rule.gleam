@@ -113,6 +113,7 @@ import genesis_prime/character/character_ask
 import genesis_prime/character/character_frame
 import genesis_prime/character/chat/chat
 import genesis_prime/character/chat/dev_command
+import genesis_prime/character/daily_login
 import genesis_prime/character/experience.{
   type Credited, Credited, GainSent, LevelRose, Progress,
 }
@@ -123,6 +124,7 @@ import genesis_prime/character/interaction
 import genesis_prime/character/item/currency
 import genesis_prime/character/item/equip_requirement
 import genesis_prime/character/item/inventory
+import genesis_prime/character/item/item_placement
 import genesis_prime/character/item/wearer
 import genesis_prime/character/loot_holder
 import genesis_prime/character/loot_take
@@ -482,8 +484,10 @@ fn taken(
     character_message.QuestDone(facts:, quest_id:) ->
       quest_done(state:, rules:, now:, facts:, quest_id:)
     character_message.Timer(timer:) -> timer_fired(state:, rules:, now:, timer:)
-    character_message.DailyLoginEntered -> #(state, [])
-    character_message.DailyLoginRequested -> #(state, [])
+    character_message.DailyLoginEntered ->
+      daily_login_entered(state:, rules:, now:)
+    character_message.DailyLoginRequested ->
+      daily_login_requested(state:, rules:, now:)
     character_message.Completing(facts:) ->
       completing(state:, rules:, now:, facts:)
     character_message.Drawn(entropy:) -> drawn(state:, rules:, now:, entropy:)
@@ -948,6 +952,8 @@ fn read_store(
       tradeskill_answered(state:, changes:, seq:, answer:)
     character_ask.ReadUnlocking(unlock:, seq:, answer:) ->
       unlock_answered(state:, unlock:, seq:, answer:)
+    character_ask.ReadClaimingDailyLogin(placed:, answer:) ->
+      daily_login_answered(state:, now:, placed:, answer:)
     character_ask.ReadChanging(change:, seq:, place:, answer:) ->
       change_answered(state:, rules:, change:, seq:, place:, answer:)
     character_ask.ReadSavingAchievements(changes:, answer:) ->
@@ -1213,6 +1219,7 @@ fn read_map(
     | character_ask.Learning(..)
     | character_ask.Tradeskilling(..)
     | character_ask.Unlocking(..)
+    | character_ask.ClaimingDailyLogin(..)
     | character_ask.Changing(..)
     | character_ask.SavingAchievements(..)
     | character_ask.SavingTitle(..)
@@ -4320,6 +4327,255 @@ fn items_answer_ends(
   ])
 }
 
+// ---- the daily login window: the day counted at entry, the timer and the claim ----
+
+/// The account's daily login row at `now`, with the day counted, and the rewards the client
+/// counts (`daily_login.counted`).
+fn login_counted(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+) -> #(State, List(daily_login.Reward)) {
+  let rewards = daily_login.rewards(tables: rules.tables)
+  let held =
+    daily_login.counted(
+      held: state.daily_login,
+      unix_ms: step.unix_milliseconds(now:),
+      last_day: daily_login.last_day(rewards:),
+    )
+  #(State(..state, daily_login: held), rewards)
+}
+
+/// The frame of the account's daily login state as the client's window reads it at `now`.
+fn login_update_frame(state state: State, now now: Now) -> Frame {
+  daily_login.update_frame(update: daily_login.update(
+    held: state.daily_login,
+    unix_ms: step.unix_milliseconds(now:),
+  ))
+}
+
+/// The frames written, then the timer for the next login day.
+fn login_told(
+  state state: State,
+  now now: Now,
+  frames frames: List(Frame),
+) -> #(State, List(Out)) {
+  let #(state, written) = writing(state:, frames:)
+  let #(state, tail, _) = tail_outs(state:, told: quiet)
+  #(
+    state,
+    list.flatten([
+      written,
+      [
+        StartsDailyLoginTimer(
+          after_ms: daily_login.ms_to_next_day(unix_ms: step.unix_milliseconds(
+            now:,
+          )),
+        ),
+      ],
+      tail,
+    ]),
+  )
+}
+
+/// The player entered the world: the day is counted, the state sent and the timer set for the
+/// next UTC midnight. A player the state was already sent to in this stay (a rejoin after the
+/// Holocrypt, a resume) is sent it again only when a day was counted meanwhile; the client keeps
+/// the window's state across the join, so the timer alone starts again.
+fn daily_login_entered(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+) -> #(State, List(Out)) {
+  let held = state.daily_login
+  let #(state, _) = login_counted(state:, rules:, now:)
+  let frames = case state.daily_login_told && state.daily_login == held {
+    True -> []
+    False -> [login_update_frame(state:, now:)]
+  }
+  login_told(state: State(..state, daily_login_told: True), now:, frames:)
+}
+
+/// The day timer fired. Before the entry told the player nothing is counted or written, for the
+/// entry counts the day itself; after it the new day is counted and the state sent again.
+fn daily_login_due(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+) -> #(State, List(Out)) {
+  case state.daily_login_told {
+    False -> #(state, [])
+    True -> {
+      let #(state, _) = login_counted(state:, rules:, now:)
+      login_told(state:, now:, frames: [login_update_frame(state:, now:)])
+    }
+  }
+}
+
+/// The client's 0x78F: the day is counted at the claim's time (the client's own timer may have
+/// counted it first), and every waiting day is claimed. No day waiting is answered with the state
+/// and GenericFail; else the store saves the claim and the answer tells the client.
+fn daily_login_requested(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+) -> #(State, List(Out)) {
+  let #(state, rewards) = login_counted(state:, rules:, now:)
+  case inventory.size(items: state.items, tables: rules.tables) {
+    Ok(size) -> daily_login_claim_asked(state:, rules:, now:, rewards:, size:)
+    Error(refusal) -> #(state, [
+      Ends(
+        level: LogError,
+        text: "the claim of the daily login days, whose bags are not read: "
+          <> inventory.describe(refusal:),
+      ),
+    ])
+  }
+}
+
+/// The claim of the waiting days against the bags of `size` slots.
+fn daily_login_claim_asked(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  rewards rewards: List(daily_login.Reward),
+  size size: Int,
+) -> #(State, List(Out)) {
+  let unix_ms = step.unix_milliseconds(now:)
+  let claim =
+    daily_login.claim(
+      rewards:,
+      held: state.daily_login,
+      bags: state.items,
+      place: fn(bags, item2_id, amount) {
+        item_placement.place(
+          tables: rules.tables,
+          items: bags,
+          size:,
+          item2_id: Item2Id(item2_id),
+          amount:,
+          unix_ms:,
+        )
+        // An item the tables do not read is treated as one that does not fit: its day stays in
+        // the account's inventory.
+        |> result.replace_error(Nil)
+      },
+    )
+  case claim {
+    Error(daily_login.NothingWaiting) -> {
+      let #(state, written) =
+        writing(state:, frames: [
+          login_update_frame(state:, now:),
+          daily_login.result_frame(
+            operation: daily_login.operation_request_rewards,
+            result: daily_login.result_generic_fail,
+          ),
+        ])
+      let #(state, tail, _) = tail_outs(state:, told: quiet)
+      #(state, list.append(written, tail))
+    }
+    Ok(claim) ->
+      asks_store(
+        state:,
+        request: store.Items(store.ClaimDailyLogin(
+          account_id: rules.account_id,
+          character_id: state.character_id,
+          session_epoch: state.saves.session_epoch,
+          expected_claimed_through: state.daily_login.claimed_through,
+          daily_login: claim.daily_login,
+          placed: claim.placed,
+          held_days: claim.held_days,
+        )),
+        kind: character_ask.ClaimingDailyLogin(placed: claim.placed),
+      )
+  }
+}
+
+/// The store answered a daily login claim. Saved: the stacks the claim made and grew join the
+/// bags, and the client is told the items, the row and the result Ok. A claim another sitting
+/// made first leaves the bags alone: the row the store holds (with today counted) is sent with
+/// the result AlreadyClaimed. A claim the store did not save ends the connection, the state kept.
+fn daily_login_answered(
+  state state: State,
+  now now: Now,
+  placed placed: List(store.Placed),
+  answer answer: store.ItemsAnswer,
+) -> #(State, List(Out)) {
+  let unix_ms = step.unix_milliseconds(now:)
+  case answer {
+    store.DailyLoginClaimed(made:, daily_login: held) -> {
+      let before = state.items
+      let items =
+        list.append(
+          inventory.grown(
+            items: before,
+            grow: list.flat_map(placed, fn(one) { one.grow }),
+          ),
+          made,
+        )
+      let state = State(..state, items:, daily_login: held)
+      let #(state, copied) = case items != before {
+        True -> {
+          let #(state, out, _) = items_copied(state:, items:, before: [])
+          #(state, out)
+        }
+        False -> #(state, [])
+      }
+      let #(state, written) =
+        writing(
+          state:,
+          frames: daily_login.claimed_frames(placed:, made:, held:, unix_ms:),
+        )
+      let #(state, tail, _) = tail_outs(state:, told: quiet)
+      #(
+        state,
+        list.flatten([
+          copied,
+          written,
+          tail,
+          items_timer(before:, after: items, now:),
+        ]),
+      )
+    }
+    store.DailyLoginAlreadyClaimed(daily_login: stored) -> {
+      let state =
+        State(
+          ..state,
+          daily_login: daily_login.counted(
+            held: stored,
+            unix_ms:,
+            last_day: state.daily_login.login_days,
+          ),
+        )
+      let #(state, written) =
+        writing(state:, frames: [
+          login_update_frame(state:, now:),
+          daily_login.result_frame(
+            operation: daily_login.operation_request_rewards,
+            result: daily_login.result_already_claimed,
+          ),
+        ])
+      let #(state, tail, _) = tail_outs(state:, told: quiet)
+      #(state, list.append(written, tail))
+    }
+    store.ItemsNotSaved
+    | store.SaveRefused(..)
+    | store.ItemsSaved
+    | store.ItemMade(..)
+    | store.Bought(..)
+    | store.Sold(..)
+    | store.TurnedIn(..)
+    | store.CurrencySet(..) ->
+      items_answer_ends(
+        state:,
+        named: "the claim of the daily login days",
+        answer:,
+        held: "the account's daily login or the bags",
+        asked: "a daily login claim",
+      )
+  }
+}
+
 /// The client's 0x06B2 for a path, decided by `path_window.decide_change` against the combat
 /// fact the unit forwarded with it, the character's path, mask, time of its last change and
 /// Service Token total, at the rule's time. A path the client never asks for is logged and
@@ -5609,7 +5865,7 @@ fn timer_fired(
           )
         }
       }
-    character_message.DailyLoginTimer -> #(state, [])
+    character_message.DailyLoginTimer -> daily_login_due(state:, rules:, now:)
     character_message.LootHolderTimer -> {
       let loot_holder.Held(holder:, frames:, moves:) =
         loot_holder.due(holder: state.loot_holder, now_ms: now.monotonic_ms)
