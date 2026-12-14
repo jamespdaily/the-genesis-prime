@@ -6,6 +6,7 @@ import bots/sitting_bot/effects.{PressConfirmed, PressRefused}
 import bots/spell_sweep/answer.{
   Cast, Confirmed, NoAnswer, NoTargetInReach, Refused, Timed,
 }
+import gleam/list
 import gleam/option.{Some}
 import support/sitting_effect_support
 import tools/owned_test
@@ -44,20 +45,16 @@ fn went(at_ms at_ms: Int, units units: List(Int)) -> answer.Timed {
 }
 
 fn list_of_rows(units units: List(Int)) -> List(#(Int, List(effects.Row))) {
-  case units {
-    [] -> []
-    [unit, ..rest] -> [
-      #(unit, [
-        sitting_effect_support.hit(
-          amount: 10,
-          overkill: 0,
-          absorbed: 0,
-          shield_absorbed: 0,
-        ),
-      ]),
-      ..list_of_rows(units: rest)
-    ]
-  }
+  list.map(units, fn(unit) {
+    #(unit, [
+      sitting_effect_support.hit(
+        amount: 10,
+        overkill: 0,
+        absorbed: 0,
+        shield_absorbed: 0,
+      ),
+    ])
+  })
 }
 
 fn finished(at_ms at_ms: Int) -> answer.Timed {

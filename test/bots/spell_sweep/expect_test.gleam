@@ -2,8 +2,9 @@
 //// test names was read from the client's own tables (`Spell4`, `Spell4TargetMechanics`,
 //// `Spell4Effects`), never from the spell plan.
 
-import bots/sitting_bot/ability.{type Choice, Choice, Known}
+import bots/sitting_bot/ability.{type Choice, Choice}
 import bots/spell_sweep/expect.{type Expected, NoTierOneRow}
+import bots/spell_sweep/gate
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/spell4
 import genesis_prime/data/table/spell4_effects
@@ -11,40 +12,20 @@ import genesis_prime/shared/spell/target_mechanic
 import gleam/int
 import gleam/list
 import support/client_tables
+import support/spell_sweep_support
 import tools/owned_test
 import unitest
-
-/// The classes the sweep seats: the client's Class ids of Warrior, Engineer, Esper, Medic,
-/// Stalker and Spellslinger.
-const classes = [1, 2, 3, 4, 5, 7]
 
 /// The faction the sweep's expectations are made at: the Dominion.
 const faction = 166
 
-fn known(tables tables: table_store.Tables) -> ability.Known {
-  let assert Ok(names) = ability.spell_names_in(tables:)
-    as "the client's language file is extracted on this machine"
-  Known(tables:, language: names.language)
+fn expected_of_class(class_id class_id: Int) -> List(Expected) {
+  spell_sweep_support.expectations(class_id:, faction_id: faction)
 }
 
-fn expected_of_class(
-  tables tables: table_store.Tables,
-  class_id class_id: Int,
-) -> List(Expected) {
-  let choices =
-    ability.class_choices(known: known(tables:), class_id:, faction_id: faction)
-  let assert Ok(rows) = expect.of_choices(tables:, choices:)
-    as "every ability of the class has a tier-1 row and a target mechanic"
-  rows
-}
-
-fn the_ability(
-  tables tables: table_store.Tables,
-  class_id class_id: Int,
-  base base: Int,
-) -> Expected {
+fn the_ability(class_id class_id: Int, base base: Int) -> Expected {
   let assert Ok(found) =
-    list.find(expected_of_class(tables:, class_id:), fn(row) {
+    list.find(expected_of_class(class_id:), fn(row) {
       row.spell4_base_id == base
     })
     as "the class's bag holds the base"
@@ -68,17 +49,17 @@ pub fn expect_cast_time_from_raw_row_test() -> Nil {
   use <- owned_test.run(120_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
-  let esper = the_ability(tables:, class_id: 3, base: 19_030)
+  let esper = the_ability(class_id: 3, base: 19_030)
   assert esper.spell4_id == 32_820
     as "Spell4 32820 is the tier-1 row of base 19030"
   assert esper.cast_time_ms == 1250
     as "Spell4.castTime of 32820 is 1250 (the client's row)"
-  let warrior = the_ability(tables:, class_id: 1, base: 35_468)
+  let warrior = the_ability(class_id: 1, base: 35_468)
   assert warrior.cast_time_ms == 500
     as "Spell4.castTime of base 35468's tier-1 row is 500 (the client's row)"
   // Every ability of every class carries the raw row's cast time, as the client reads it.
-  list.each(classes, fn(class_id) {
-    list.each(expected_of_class(tables:, class_id:), fn(row) {
+  list.each(gate.classes, fn(class_id) {
+    list.each(expected_of_class(class_id:), fn(row) {
       assert row.cast_time_ms
         == raw_row(tables:, base: row.spell4_base_id).cast_time
         as "the expected cast time is Spell4.castTime of the tier-1 row"
@@ -94,9 +75,9 @@ pub fn expect_cooldown_from_raw_row_not_plan_test() -> Nil {
   use <- owned_test.run(120_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
-  assert the_ability(tables:, class_id: 3, base: 19_033).cooldown_ms == 45_000
+  assert the_ability(class_id: 3, base: 19_033).cooldown_ms == 45_000
     as "Spell4.spellCoolDown of 32823 is 45000"
-  assert the_ability(tables:, class_id: 7, base: 16_454).cooldown_ms == 35_000
+  assert the_ability(class_id: 7, base: 16_454).cooldown_ms == 35_000
     as "Spell4.spellCoolDown of 30006 is 35000"
   let in_a_group = fn(row: spell4.Spell4) {
     row.spell_cool_down_id00 != 0
@@ -104,8 +85,8 @@ pub fn expect_cooldown_from_raw_row_not_plan_test() -> Nil {
     || row.spell_cool_down_id02 != 0
   }
   let named =
-    list.fold(classes, 0, fn(count, class_id) {
-      list.fold(expected_of_class(tables:, class_id:), count, fn(count, row) {
+    list.fold(gate.classes, 0, fn(count, class_id) {
+      list.fold(expected_of_class(class_id:), count, fn(count, row) {
         let raw = raw_row(tables:, base: row.spell4_base_id)
         assert row.cooldown_ms == raw.spell_cool_down
           as "the expected cooldown is Spell4.spellCoolDown of the tier-1 row"
@@ -125,7 +106,6 @@ pub fn expect_cooldown_from_raw_row_not_plan_test() -> Nil {
 pub fn expect_target_need_from_target_mechanic_test() -> Nil {
   use <- owned_test.run(120_000)
   use <- unitest.guard(client_tables.present())
-  let tables = client_tables.shared()
   assert list.map([0, 1, 2, 3, 4, 5, 6, 7, 8], fn(target_type) {
       target_mechanic.kind_of(target_type:)
     })
@@ -142,9 +122,7 @@ pub fn expect_target_need_from_target_mechanic_test() -> Nil {
     ]
     as "the client's picker (0x14055bdc0): targeted 1, 3, 5, 8; caster 0, 2, 6, 7; ground 4 (0x9b, 0x14039a040)"
   let all =
-    list.flat_map(classes, fn(class_id) {
-      expected_of_class(tables:, class_id:)
-    })
+    list.flat_map(gate.classes, fn(class_id) { expected_of_class(class_id:) })
   let targeted =
     list.filter(all, fn(row) { row.kind == target_mechanic.Targeted })
     |> list.map(fn(row) { #(row.class_id, row.spell4_base_id) })
@@ -165,13 +143,13 @@ pub fn expect_effect_types_from_raw_rows_test() -> Nil {
   use <- owned_test.run(120_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
-  let kick = the_ability(tables:, class_id: 1, base: 38_017)
+  let kick = the_ability(class_id: 1, base: 38_017)
   assert kick.spell4_id == 58_591
     as "Spell4 58591 is the tier-1 row of base 38017"
   assert kick.effect_types == [4, 8]
     as "Spell4Effects rows of spell 58591 have effectType 4 and 8"
-  list.each(classes, fn(class_id) {
-    list.each(expected_of_class(tables:, class_id:), fn(row) {
+  list.each(gate.classes, fn(class_id) {
+    list.each(expected_of_class(class_id:), fn(row) {
       let raw =
         list.filter(spell4_effects.all(tables), fn(effect) {
           effect.spell_id == row.spell4_id
@@ -191,9 +169,8 @@ pub fn expect_effect_types_from_raw_rows_test() -> Nil {
 pub fn expect_bag_count_per_class_test() -> Nil {
   use <- owned_test.run(120_000)
   use <- unitest.guard(client_tables.present())
-  let tables = client_tables.shared()
-  list.each(classes, fn(class_id) {
-    let abilities = expected_of_class(tables:, class_id:)
+  list.each(gate.classes, fn(class_id) {
+    let abilities = expected_of_class(class_id:)
     assert list.length(abilities) == 28
       as "28 abilities for the class (the level-1 abilities, the innate, and the later unlocks)"
     assert expect.bag_slots(abilities:, level: 50) == 29

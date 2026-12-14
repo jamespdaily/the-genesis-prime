@@ -4,8 +4,8 @@
 //// refused with the kind the table says, a Targeted spell with no target is refused, and an
 //// ability the plans leave out is refused as unknown.
 
-import bots/sitting_bot/ability.{Known}
 import bots/spell_sweep/expect.{type Expected}
+import bots/spell_sweep/gate
 import genesis_prime/data/message/cast_result
 import genesis_prime/data/message/spell_go
 import genesis_prime/data/table/id.{Spell4BaseId}
@@ -23,13 +23,11 @@ import gleam/list
 import gleam/option.{None, Some}
 import gleam/string
 import support/client_tables
+import support/spell_sweep_support
 import tools/owned_test
 import unit/cast/cast_support as support
 import unit/cast/class_resource_support
 import unitest
-
-/// The client's Class ids of Warrior, Engineer, Esper, Medic, Stalker and Spellslinger.
-const classes = [1, 2, 3, 4, 5, 7]
 
 /// The sweep's faction: the Dominion.
 const faction = 166
@@ -84,20 +82,8 @@ fn caster_of(
   #(caster, bag)
 }
 
-fn expectations(
-  tables tables: table_store.Tables,
-  class_id class_id: Int,
-) -> List(Expected) {
-  let assert Ok(names) = ability.spell_names_in(tables:)
-    as "the client's language file is extracted on this machine"
-  let known = Known(tables:, language: names.language)
-  let assert Ok(rows) =
-    expect.of_choices(
-      tables:,
-      choices: ability.class_choices(known:, class_id:, faction_id: faction),
-    )
-    as "every ability of the class has a tier-1 row and a target mechanic"
-  rows
+fn expectations(class_id class_id: Int) -> List(Expected) {
+  spell_sweep_support.expectations(class_id:, faction_id: faction)
 }
 
 fn bag_index_of(bag bag: List(id.Spell4BaseId), row row: Expected) -> Int {
@@ -231,10 +217,9 @@ pub fn every_planned_ability_casts_with_table_times_test() -> Nil {
   let tables = client_tables.shared()
   let plans = spell_plan.plans_with_later(tables:)
   let counted =
-    list.map(classes, fn(class_id) {
+    list.map(gate.classes, fn(class_id) {
       let #(caster, bag) = caster_of(tables:, class_id:)
-      let rows =
-        list.filter(expectations(tables:, class_id:), planned(plans:, row: _))
+      let rows = list.filter(expectations(class_id:), planned(plans:, row: _))
       list.each(rows, cast_checked(plans:, caster:, bag:, row: _))
       list.length(rows)
     })
@@ -253,10 +238,10 @@ pub fn second_press_in_cooldown_refused_with_table_kind_test() -> Nil {
   let tables = client_tables.shared()
   let plans = spell_plan.plans_with_later(tables:)
   let counted =
-    list.map(classes, fn(class_id) {
+    list.map(gate.classes, fn(class_id) {
       let #(caster, bag) = caster_of(tables:, class_id:)
       let rows =
-        list.filter(expectations(tables:, class_id:), fn(row) {
+        list.filter(expectations(class_id:), fn(row) {
           planned(plans:, row:) && option.is_some(row.second_press)
         })
       list.each(rows, fn(row) {
@@ -308,10 +293,10 @@ pub fn targeted_ability_without_target_refused_test() -> Nil {
   let tables = client_tables.shared()
   let plans = spell_plan.plans_with_later(tables:)
   let counted =
-    list.map(classes, fn(class_id) {
+    list.map(gate.classes, fn(class_id) {
       let #(caster, bag) = caster_of(tables:, class_id:)
       let rows =
-        list.filter(expectations(tables:, class_id:), fn(row) {
+        list.filter(expectations(class_id:), fn(row) {
           planned(plans:, row:) && row.kind == target_mechanic.Targeted
         })
       list.each(rows, fn(row) {
@@ -349,12 +334,10 @@ pub fn unplanned_abilities_refused_unknown_spell_test() -> Nil {
     as "the plans load"
   let left_out_ids = list.map(left_out, fn(left) { left.spell4_id })
   let counted =
-    list.map(classes, fn(class_id) {
+    list.map(gate.classes, fn(class_id) {
       let #(caster, bag) = caster_of(tables:, class_id:)
       let rows =
-        list.filter(expectations(tables:, class_id:), fn(row) {
-          !planned(plans:, row:)
-        })
+        list.filter(expectations(class_id:), fn(row) { !planned(plans:, row:) })
       list.each(rows, fn(row) {
         assert list.contains(left_out_ids, row.spell4_id)
           as {
@@ -387,10 +370,9 @@ pub fn press_past_bag_refused_test() -> Nil {
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let plans = spell_plan.plans_with_later(tables:)
-  list.each(classes, fn(class_id) {
+  list.each(gate.classes, fn(class_id) {
     let #(caster, bag) = caster_of(tables:, class_id:)
-    let past =
-      expect.bag_slots(abilities: expectations(tables:, class_id:), level:)
+    let past = expect.bag_slots(abilities: expectations(class_id:), level:)
     assert past == list.length(bag)
       as "the bag the expectation counts is the bag the rule holds"
     let #(_, effects) =

@@ -10,7 +10,7 @@ import bots/spell_sweep/answer.{Cast, Confirmed, NoAnswer, NotPressable, Refused
 import bots/spell_sweep/expect.{type Expected}
 import bots/spell_sweep/gate
 import genesis_prime/data/message/cast_result
-import genesis_prime/data/table/id.{Spell4BaseId}
+import genesis_prime/data/table/id.{Spell4BaseId, Spell4Id}
 import genesis_prime/data/table/spell4
 import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/spell/target_mechanic
@@ -110,23 +110,17 @@ pub fn sweep_caster_spells_answer_inside_window_test() -> Nil {
     )
   assert rows != [] as "the planned abilities include caster-kind ones"
   list.each(rows, fn(row) {
-    assert answered(row.answer) || explained(row:, answer: row.answer)
+    assert answered(row.answer) || explained(row:)
       as {
         name_of(row:) <> " is answered: " <> answer.describe(answer: row.answer)
       }
   })
 }
 
-/// Whether the first press of the ability was refused as its raw rows explain: such an ability
-/// held no cooldown to meet, so it has no second press.
-fn explained_refusal(row row: spell_sweep.Row) -> Bool {
-  explained(row:, answer: row.answer)
-}
-
 /// A refusal the ability's raw rows explain: a condition on the caster, a cast method the
 /// server does not build, or a cost in a resource the fresh character does not hold.
-fn explained(row row: spell_sweep.Row, answer answer: answer.Answer) -> Bool {
-  case answer {
+fn explained(row row: spell_sweep.Row) -> Bool {
+  case row.answer {
     Refused(result:) ->
       list.contains(expect.explained_refusals(row: row.expected), result)
     _ -> False
@@ -158,7 +152,7 @@ pub fn sweep_targeted_spells_answer_at_creature_test() -> Nil {
     == [#(7, 16_454), #(3, 19_030), #(3, 19_031), #(3, 19_033)]
     as "the four Targeted abilities of the Esper and the Spellslinger"
   list.each(rows, fn(row) {
-    assert answered(row.answer) || explained(row:, answer: row.answer)
+    assert answered(row.answer) || explained(row:)
       as { name_of(row:) <> " at the creature" }
     assert row.without_target == Some(Refused(result: 91))
       as { name_of(row:) <> " with no target is refused NoTarget (91)" }
@@ -208,7 +202,7 @@ pub fn sweep_second_press_refused_with_table_cooldown_test() -> Nil {
         planned(row)
         && row.expected.kind != target_mechanic.Targeted
         && option.is_some(row.expected.second_press)
-        && !explained_refusal(row:)
+        && !explained(row:)
       },
     )
   assert rows != [] as "some ability holds a cooldown over the queue window"
@@ -286,10 +280,7 @@ pub fn sweep_waits_come_from_raw_tables_test() -> Nil {
       spell_sweep_support.expectations(class_id:, faction_id: dominion)
     let longest =
       list.fold(abilities, 0, fn(longest, row) {
-        let assert [raw] =
-          list.filter(spell4.all(tables), fn(found) {
-            found.id == row.spell4_id
-          })
+        let assert Ok(raw) = spell4.get(tables:, id: Spell4Id(row.spell4_id))
         int.max(
           longest,
           raw.cast_time

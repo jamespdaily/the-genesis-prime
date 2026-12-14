@@ -2,14 +2,13 @@
 //// the baseline fails, one that does better is a line to re-baseline, and a run that is
 //// not whole (a missing spell, a new one, fewer than six classes) fails.
 
-import bots/sitting_bot/ability.{Known}
-import bots/spell_sweep/expect
 import bots/spell_sweep/gate.{type Line, Line, Run}
 import gleam/int
 import gleam/list
 import gleam/string
 import simplifile
 import support/client_tables
+import support/spell_sweep_support
 import tools/owned_test
 import unitest
 
@@ -133,17 +132,10 @@ pub fn baseline_file_parses_and_holds_every_ability_test() -> Nil {
     as "168 abilities: 28 for each of the 6 classes"
   assert gate.render(lines:) == text
     as "the file is the lines as render writes them"
-  let tables = client_tables.shared()
-  let assert Ok(names) = ability.spell_names_in(tables:)
-  let known = Known(tables:, language: names.language)
   list.each(gate.classes, fn(class_id) {
     let held = list.filter(lines, fn(line) { line.class_id == class_id })
     assert list.length(held) == 28 as "28 lines for the class"
-    let assert Ok(rows) =
-      expect.of_choices(
-        tables:,
-        choices: ability.class_choices(known:, class_id:, faction_id: 166),
-      )
+    let rows = spell_sweep_support.expectations(class_id:, faction_id: 166)
     assert list.sort(
         list.map(held, fn(line) { line.spell4_id }),
         by: int.compare,
