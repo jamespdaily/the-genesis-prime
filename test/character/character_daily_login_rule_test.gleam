@@ -129,7 +129,7 @@ pub fn claim_with_nothing_waiting_is_refused_and_state_resent_test() -> Nil {
         last_rewarded_day: 1,
         field_4: 0,
         ms_until_next_day: ms_to_midnight - 1000,
-        days_until_next_key: 0.0,
+        days_until_next_key: 0,
         key_status: key_disabled,
       ),
     ]
@@ -177,7 +177,7 @@ pub fn a_day_boundary_while_connected_adds_the_day_test() -> Nil {
         last_rewarded_day: 0,
         field_4: 0,
         ms_until_next_day: day_ms,
-        days_until_next_key: 0.0,
+        days_until_next_key: 0,
         key_status: key_disabled,
       ),
     ]

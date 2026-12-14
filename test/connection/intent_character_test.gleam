@@ -26,6 +26,9 @@ import genesis_prime/data/message/action_set_tier_change.{ActionSetTierChange}
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/character_info_request.{CharacterInfoRequest}
 import genesis_prime/data/message/client_message
+import genesis_prime/data/message/daily_login_rewards_request.{
+  DailyLoginRewardsRequest,
+}
 import genesis_prime/data/message/dialog_responses_shown.{DialogResponsesShown}
 import genesis_prime/data/message/friendship_add_request.{FriendshipAddRequest}
 import genesis_prime/data/message/friendship_remove_by_identity.{
@@ -315,6 +318,16 @@ fn rows() -> List(Row) {
       character.Sale(vendor_sale.StackAsked(VendorSale(place:, quantity: 2))),
       Refused,
       "0x0166, sell a stack",
+    ),
+    Row(
+      0x078F,
+      bit_stream.must(
+        DailyLoginRewardsRequest,
+        daily_login_rewards_request.encode,
+      ),
+      character.DailyLogin,
+      NothingToCut,
+      "0x078F, the claim of the daily login rewards: the body is empty",
     ),
     Row(
       0x0167,

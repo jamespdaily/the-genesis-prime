@@ -281,6 +281,8 @@ fn taken(message message: ClientMessage) -> Taken {
       ByCharacter(
         character.Friendship(asked: friendship.RemoveByName(message:)),
       )
+    client_message.DailyLoginRewardsRequest(..) ->
+      ByCharacter(character.DailyLogin)
     client_message.PathUnlockRequest(message:) ->
       ByCharacter(character.PathUnlock(request: message))
     client_message.PathChangeRequest(message:) ->
@@ -294,6 +296,7 @@ fn taken(message message: ClientMessage) -> Taken {
     | client_message.CreateCharacter(..)
     | client_message.ChooseRealm(..)
     | client_message.TitleShowRequest(..)
+    | client_message.PremiumLockboxKeyRequest(..)
     | client_message.TakeMeHomeRequest(..) -> Outside
   }
 }

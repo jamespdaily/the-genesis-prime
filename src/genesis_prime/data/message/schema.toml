@@ -4484,3 +4484,46 @@ fields = [
   { name = "loot_type", kind = "unsigned", bits = 4, evidence = "0x140096540", named_by = "0x140456960" },
   { name = "tail", kind = "record", record = "unit_create_tail", evidence = "0x140096fa0", open = "What do an outfit info of 0 and two factions of 0 do for a pickup unit? The client applies the message's outfit info (SetUnitOutfitInfo 0x14047c320), faction and base faction (SetUnitFaction, SetUnitBaseFaction) to every unit type (0x140456960); what a faction of 0 does for a pickup unit was not traced, and the creature rows of the chest creatures say 219; the server sends 0 for the factions and the outfit info. The display info is the first display of the chest creature (0x1403da850, pinata_look)." },
 ]
+
+[[message]]
+id = 0x096E
+name = "daily_login_update"
+direction = "server_to_client"
+evidence = "opcode.0x96e"
+summary = "the daily login window's state: the login days counted, a second day count, the last day already rewarded, a fourth value nothing reads, the milliseconds until the next login day (the client restarts its day timer with it and adds a day on its own when it runs out), the days until the next premium lockbox key and that key's status (5 is Disabled); the client raises DailyLoginUpdate"
+fields = [
+  { name = "login_days_total", kind = "unsigned", bits = 32, evidence = "0x140080810", named_by = "0x140005540" },
+  { name = "field_2", kind = "unsigned", bits = 32, evidence = "0x140080810", open = "What does the second day count stand for beside the login days total? The client stores it, its day timer adds 1 to both, and only prerequisite type 287 reads it (0x1404a1750); the server sends the count of consecutive UTC login days as its own guess.", safe_by = "0x1404a1750" },
+  { name = "last_rewarded_day", kind = "unsigned", bits = 32, evidence = "0x140080810", named_by = "0x140005540" },
+  { name = "field_4", kind = "unsigned", bits = 32, evidence = "0x140080810", open = "What does the fourth value mean? The client stores it and no reader was found (0x140005540.unread_fourth_value); the server sends 0.", safe_by = "0x140005540.unread_fourth_value" },
+  { name = "ms_until_next_day", kind = "unsigned", bits = 32, evidence = "0x140080810", named_by = "0x140005540" },
+  { name = "days_until_next_key", kind = "float32", evidence = "0x140080810", named_by = "0x140005540" },
+  { name = "key_status", kind = "unsigned", bits = 3, evidence = "0x140080810", named_by = "0x140005540" },
+]
+
+[[message]]
+id = 0x0970
+name = "account_operation_result"
+direction = "server_to_client"
+evidence = "opcode.0x970"
+summary = "the result of an account operation: the operation (16 is RequestDailyLoginRewards, 17 is RequestPremiumLockboxKey) then the result (0 Ok, 1 GenericFail, 13 AlreadyClaimed, 27 AlreadyClaimedMultiRedeem); the client raises AccountOperationResults with both"
+fields = [
+  { name = "operation", kind = "unsigned", bits = 32, evidence = "0x14007a040", named_by = "opcode.0x970" },
+  { name = "result", kind = "unsigned", bits = 32, evidence = "0x14007a040", named_by = "opcode.0x970" },
+]
+
+[[message]]
+id = 0x078F
+name = "daily_login_rewards_request"
+direction = "client_to_server"
+evidence = "opcode.0x78f"
+summary = "the client's claim of the daily login rewards; its body is empty"
+fields = []
+
+[[message]]
+id = 0x079E
+name = "premium_lockbox_key_request"
+direction = "client_to_server"
+evidence = "opcode.0x79e"
+summary = "the client's claim of the premium lockbox key; its body is empty, and the server logs it as unhandled"
+fields = []

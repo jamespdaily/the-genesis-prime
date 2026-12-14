@@ -51,6 +51,9 @@ import genesis_prime/data/message/create_character_carrier.{
 import genesis_prime/data/message/credd_exchange_request.{
   type CreddExchangeRequest,
 }
+import genesis_prime/data/message/daily_login_rewards_request.{
+  type DailyLoginRewardsRequest,
+}
 import genesis_prime/data/message/dash.{type Dash}
 import genesis_prime/data/message/dash_press.{type DashPress}
 import genesis_prime/data/message/delete_character.{type DeleteCharacter}
@@ -93,6 +96,9 @@ import genesis_prime/data/message/play_character.{type PlayCharacter}
 import genesis_prime/data/message/player_movement.{type PlayerMovement}
 import genesis_prime/data/message/pong.{type Pong}
 import genesis_prime/data/message/pre_game_activity.{type PreGameActivity}
+import genesis_prime/data/message/premium_lockbox_key_request.{
+  type PremiumLockboxKeyRequest,
+}
 import genesis_prime/data/message/quest_abandon.{type QuestAbandon}
 import genesis_prime/data/message/quest_accept.{type QuestAccept}
 import genesis_prime/data/message/quest_ignore.{type QuestIgnore}
@@ -217,6 +223,8 @@ pub type ClientMessage {
   TakeMeHomeRequest(message: TakeMeHomeRequest)
   TakeLoot(message: TakeLoot)
   LootVacuum(message: LootVacuum)
+  DailyLoginRewardsRequest(message: DailyLoginRewardsRequest)
+  PremiumLockboxKeyRequest(message: PremiumLockboxKeyRequest)
 }
 
 /// Why a body is not a message the client sends.
@@ -428,6 +436,20 @@ pub fn decode(
       decoded(body, message_id, take_me_home_request.decode, TakeMeHomeRequest)
     0x014F -> decoded(body, message_id, take_loot.decode, TakeLoot)
     0x01AD -> decoded(body, message_id, loot_vacuum.decode, LootVacuum)
+    0x078F ->
+      decoded(
+        body,
+        message_id,
+        daily_login_rewards_request.decode,
+        DailyLoginRewardsRequest,
+      )
+    0x079E ->
+      decoded(
+        body,
+        message_id,
+        premium_lockbox_key_request.decode,
+        PremiumLockboxKeyRequest,
+      )
     _ -> Error(UnknownMessage(message_id:))
   }
 }
@@ -529,6 +551,10 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     TakeMeHomeRequest(message:) -> take_me_home_request.encode(message)
     TakeLoot(message:) -> take_loot.encode(message)
     LootVacuum(message:) -> loot_vacuum.encode(message)
+    DailyLoginRewardsRequest(message:) ->
+      daily_login_rewards_request.encode(message)
+    PremiumLockboxKeyRequest(message:) ->
+      premium_lockbox_key_request.encode(message)
   }
 }
 
@@ -625,6 +651,8 @@ pub fn message_id(message: ClientMessage) -> Int {
     TakeMeHomeRequest(..) -> take_me_home_request.message_id
     TakeLoot(..) -> take_loot.message_id
     LootVacuum(..) -> loot_vacuum.message_id
+    DailyLoginRewardsRequest(..) -> daily_login_rewards_request.message_id
+    PremiumLockboxKeyRequest(..) -> premium_lockbox_key_request.message_id
   }
 }
 
@@ -721,6 +749,8 @@ pub fn name(message: ClientMessage) -> String {
     TakeMeHomeRequest(..) -> "take_me_home_request"
     TakeLoot(..) -> "take_loot"
     LootVacuum(..) -> "loot_vacuum"
+    DailyLoginRewardsRequest(..) -> "daily_login_rewards_request"
+    PremiumLockboxKeyRequest(..) -> "premium_lockbox_key_request"
   }
 }
 

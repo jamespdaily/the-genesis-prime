@@ -408,7 +408,7 @@ pub fn lockbox_key_status_is_disabled_test() -> Nil {
     daily_login.update(held: held(total: 1, claimed: 0), unix_ms: clock)
   assert update.key_status == 5
     as "the update says Disabled, so the client never sends 0x79E"
-  assert update.days_until_next_key == 0.0 as "no key is due, so the float is 0"
+  assert update.days_until_next_key == 0 as "no key is due, so the float is 0"
   let frame = daily_login.update_frame(update:)
   assert frame.message_id == daily_login_update.message_id
     as "the frame is 0x96E"

@@ -517,6 +517,8 @@ const owners = [
   #(InsideWorldMessage, 0x0149, CharacterAfterUnit, [LifeFact]),
   #(InsideWorldMessage, 0x00B1, CharacterAfterUnit, [LifeFact]),
   // The unlock of a path, which reads the life for the combat flag.
+  // The claim of the daily login rewards, which the character takes with no unit fact.
+  #(InsideWorldMessage, 0x078F, Character, []),
   #(InsideWorldMessage, 0x06BD, CharacterAfterUnit, [LifeFact]),
   // The change of the active path, which reads the life for the combat flag and the place for the
   // path log of the zone the player stands in.

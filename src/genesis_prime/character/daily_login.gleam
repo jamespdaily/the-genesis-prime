@@ -105,7 +105,7 @@ pub fn update(
     last_rewarded_day: 0,
     field_4: 0,
     ms_until_next_day: 0,
-    days_until_next_key: 0.0,
+    days_until_next_key: 0,
     key_status: 0,
   )
 }
