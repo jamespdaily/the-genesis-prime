@@ -34,7 +34,7 @@ pub fn after_every_pool_backend_ends_all_twenty_asks_answer_test() -> Nil {
   let store = account_store_support.start_store_in(database:, pool_size: 2)
   assert ask_for_no_account(store) == ForLogin(NoSuchAccount)
     as "the pool answers before its backends end"
-  let ended = backends(shared:, database:)
+  let ended = database_support.backends(on: shared, database:)
   end_backends(shared:, database:)
   await_new_backends(shared:, database:, ended:, count: 2)
   assert unanswered(store, asks_after_the_outage) == 0
@@ -50,7 +50,7 @@ pub fn a_pool_connection_that_never_ran_a_query_is_replaced_too_test() -> Nil {
   // One ask, so at most one of the ten connections has run a query.
   assert ask_for_no_account(store) == ForLogin(NoSuchAccount)
     as "the pool answers before its backends end"
-  let ended = backends(shared:, database:)
+  let ended = database_support.backends(on: shared, database:)
   end_backends(shared:, database:)
   await_new_backends(shared:, database:, ended:, count: 10)
   assert unanswered(store, asks_after_the_outage) == 0
@@ -82,13 +82,13 @@ pub fn asks_answer_once_the_pool_reconnects_after_postgres_was_away_test() -> Ni
   readiness_support.await(tree: store.tree, store: store.name)
   assert ask_for_no_account(store) == ForLogin(NoSuchAccount)
     as "the pool answers through the relay"
-  let ended = backends(shared:, database:)
+  let ended = database_support.backends(on: shared, database:)
   // The relay ends, and with it every connection the pool had; Postgres drops the
   // backends, and a new connection is refused until the relay is back.
   process.kill(first_relay)
   event_wait.until("Postgres to drop the backends the relay held", fn() {
     list.all(ended, fn(backend) {
-      !list.contains(backends(shared:, database:), backend)
+      !list.contains(database_support.backends(on: shared, database:), backend)
     })
   })
   ask_support.let_pass(ms: 3000)
@@ -128,17 +128,6 @@ fn start_relay(through: relay.Relay) -> process.Pid {
   relay_process
 }
 
-/// The Postgres backends open on `database`.
-fn backends(shared shared: Shared, database database: String) -> List(Int) {
-  let assert Ok(pog.Returned(rows:, ..)) =
-    pog.query("select pid from pg_stat_activity where datname = $1")
-    |> pog.parameter(pog.text(database))
-    |> pog.returning(decode.at([0], decode.int))
-    |> pog.execute(shared.admin)
-    as "Postgres lists the backends"
-  rows
-}
-
 /// Ends every backend open on `database`, as Postgres does when it drops its
 /// connections.
 fn end_backends(shared shared: Shared, database database: String) -> Nil {
@@ -166,7 +155,7 @@ fn await_new_backends(
   event_wait.until(
     "the pool to have " <> int.to_string(count) <> " new backends",
     fn() {
-      let open = backends(shared:, database:)
+      let open = database_support.backends(on: shared, database:)
       list.length(open) >= count
       && list.all(ended, fn(backend) { !list.contains(open, backend) })
     },

@@ -87,22 +87,6 @@ fn hold_every_connection(pool: pog.Connection, count count: Int) -> List(Int) {
   list.sort(list.map(held, fn(connection) { connection.0 }), int.compare)
 }
 
-/// The Postgres backends open on `database`, in order.
-fn backends(
-  shared shared: database_support.Shared,
-  database database: String,
-) -> List(Int) {
-  let assert Ok(pog.Returned(rows:, ..)) =
-    pog.query(
-      "select pid from pg_stat_activity where datname = $1 order by pid",
-    )
-    |> pog.parameter(pog.text(database))
-    |> pog.returning(decode.at([0], decode.int))
-    |> pog.execute(shared.admin)
-    as "Postgres lists the backends"
-  rows
-}
-
 /// Waits until the backends open on `database` are exactly `expected`, reading
 /// Postgres's own list every millisecond: Postgres sends the test no event when
 /// a backend closes. The pool's driver opens a short-lived connection of its own
@@ -117,7 +101,7 @@ fn await_backends(
 ) -> Nil {
   event_wait.until(
     reason <> ": the backends open on the database to be " <> numbers(expected),
-    fn() { backends(shared:, database:) == expected },
+    fn() { database_support.backends(on: shared, database:) == expected },
   )
 }
 
