@@ -1,0 +1,14 @@
+name = "pgo"
+version = "0.20.0"
+description = "pgo 0.20.0 from erleans/pgo, the Postgres client under pog, changed in pgo_pool.erl and pgo_connection.erl so the pool drops the connections Postgres ended; each changed place is marked CHANGED."
+licences = ["Apache-2.0"]
+repository = { type = "github", user = "erleans", repo = "pgo" }
+
+[dependencies]
+backoff = ">= 1.1.6 and < 2.0.0"
+pg_types = ">= 0.6.0 and < 0.7.0"
+opentelemetry_api = ">= 1.5.0 and < 2.0.0"
+
+[erlang]
+# pgo's own application file names this module as the one OTP starts.
+application_start_module = "pgo_app"

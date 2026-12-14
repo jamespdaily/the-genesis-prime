@@ -4,6 +4,7 @@
 import code_rule/project_file
 import code_rule/source
 import gleam/list
+import gleam/option
 import gleam/result
 import gleam/string
 import simplifile
@@ -120,14 +121,16 @@ pub fn describe(refusal: Refusal) -> String {
 /// licences read from `<directory>/<name>/gleam.toml` for a Gleam package or
 /// `<directory>/<name>/src/<otp_app>.app.src` for an Erlang one, `otp_app`
 /// being the application name the manifest gives (it differs from the package
-/// name for `hpack_erl`, whose application is `hpack`). A package whose file
-/// is missing has no licences.
+/// name for `hpack_erl`, whose application is `hpack`). A package that is a
+/// copy in this project (`path` in its manifest entry) is read from there.
+/// A package whose file is missing has no licences.
 pub fn installed(
   manifest manifest: String,
   packages_directory packages_directory: String,
 ) -> List(#(String, List(String))) {
   list.map(project_file.manifest_packages(manifest), fn(package) {
-    let directory = packages_directory <> "/" <> package.name
+    let directory =
+      option.unwrap(package.path, packages_directory <> "/" <> package.name)
     let licences = case list.contains(package.build_tools, "gleam") {
       True -> list.map(read(directory <> "/gleam.toml"), gleam_licences)
       False ->
