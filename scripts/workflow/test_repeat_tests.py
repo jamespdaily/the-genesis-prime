@@ -32,8 +32,9 @@ IN_USE" (default a roomy server) or "fail", which prints psql's own refusal and 
 - the stub counts the busy processes the script started (its children whose command holds the spin's
   source, BUSY_SOURCE) and keeps their number as the last field of its log line and their pids in
   PLANT_REPEAT/busy.pids;
-- a file named *load_dependent* fails (as a run with one failing test does) when at least
-  PLANT_CORES busy processes run beside it: the planted stand-in for a test that fails only on a busy
+- a file named *load_dependent* fails (as a run with one failing test does) when, after one second,
+  at least PLANT_CORES busy processes use 20% of a core or more beside it (a process that sleeps
+  does not count): the planted stand-in for a test that fails only on a busy
   machine (a real load average takes a minute to rise and the shared machine's own load moves it);
 - a file named *all_skipped* prints "0 passed, no failures, 3 skipped", as unitest does
   for a file whose tests are all skipped.
@@ -142,7 +143,9 @@ if [ "$ticket" = "$PLANT_HANGS_ON_START" ]; then
 fi
 case "$file" in
   *load_dependent*)
-    if [ "$busy_count" -ge "$PLANT_CORES" ]; then
+    sleep 1
+    spinning=$(ps -o pcpu= -p $(printf '%s,' $busy | sed 's/,$//') 2>/dev/null | awk '$1 >= 20' | grep -c .)
+    if [ "$spinning" -ge "$PLANT_CORES" ]; then
       echo "0 passed, 1 failures"
       echo "Seed: $seed"
       echo
