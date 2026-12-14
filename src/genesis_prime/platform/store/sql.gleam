@@ -3750,7 +3750,12 @@ pub type SavePlaceRow {
 /// of arrays. The log is the whole log, so a row the character no longer has is
 /// deleted and a row that changed is written, both only through the row the fence
 /// above matched, so a save the fence refuses writes no quest row either. A row
-/// that did not change is not written. The objects an objective has counted are two
+/// that did not change is not written, and not locked either: `on conflict do update`
+/// locks the row it finds even when its `where` turns the update away, so the insert
+/// reads only the rows that are new or differ from the held one (a left join against the
+/// held rows, `is distinct from` so a column that goes to or from null counts as changed),
+/// and an unchanged log writes no row lock and so no WAL record for it. The objects an
+/// objective has counted are two
 /// columns of the row (`used_objective` and `used_spawn`, of one length, one entry
 /// for each object), written, left and deleted with it and by the same statements
 /// (`gone` and `put`, both reading `saved`), so a stale save changes and deletes no
@@ -3766,8 +3771,9 @@ pub type SavePlaceRow {
 /// action set the character has saved, whose keys are the columns of
 /// `character_action_slot`; an empty array writes nothing. A slot that changed is
 /// written through the row the fence above matched, so a save the fence refuses
-/// writes no slot either; one that did not change is not written, and no slot is
-/// deleted (a saved set is never un-saved). Two abilities swapped between two
+/// writes no slot either; one that did not change is not written or locked (the
+/// same filter as the quest rows), and no slot is deleted (a saved set is never
+/// un-saved). Two abilities swapped between two
 /// slots in one save are two updates of one statement, which the table's unique
 /// key accepts because it is checked at the statement's end.
 ///
@@ -3777,8 +3783,8 @@ pub type SavePlaceRow {
 /// returned to 1 has no row, and an empty array deletes every one), and a row whose tier
 /// changed is written, both only through the row the fence above matched, so a save the
 /// fence refuses writes and deletes no tier row either. A row that did not change is not
-/// written. The rows deleted are not in the list and the rows written are, so the two
-/// never touch one row. Two objects for one set and ability fail the statement with an
+/// written or locked (the same filter as the quest rows). The rows deleted are not in the
+/// list and the rows written are, so the two never touch one row. Two objects for one set and ability fail the statement with an
 /// error no check names.
 ///
 /// The AMPs are $20, a JSON array with one object for each AMP held in each action set,
@@ -3856,7 +3862,12 @@ pub fn save_place(
 -- of arrays. The log is the whole log, so a row the character no longer has is
 -- deleted and a row that changed is written, both only through the row the fence
 -- above matched, so a save the fence refuses writes no quest row either. A row
--- that did not change is not written. The objects an objective has counted are two
+-- that did not change is not written, and not locked either: `on conflict do update`
+-- locks the row it finds even when its `where` turns the update away, so the insert
+-- reads only the rows that are new or differ from the held one (a left join against the
+-- held rows, `is distinct from` so a column that goes to or from null counts as changed),
+-- and an unchanged log writes no row lock and so no WAL record for it. The objects an
+-- objective has counted are two
 -- columns of the row (`used_objective` and `used_spawn`, of one length, one entry
 -- for each object), written, left and deleted with it and by the same statements
 -- (`gone` and `put`, both reading `saved`), so a stale save changes and deletes no
@@ -3872,8 +3883,9 @@ pub fn save_place(
 -- action set the character has saved, whose keys are the columns of
 -- `character_action_slot`; an empty array writes nothing. A slot that changed is
 -- written through the row the fence above matched, so a save the fence refuses
--- writes no slot either; one that did not change is not written, and no slot is
--- deleted (a saved set is never un-saved). Two abilities swapped between two
+-- writes no slot either; one that did not change is not written or locked (the
+-- same filter as the quest rows), and no slot is deleted (a saved set is never
+-- un-saved). Two abilities swapped between two
 -- slots in one save are two updates of one statement, which the table's unique
 -- key accepts because it is checked at the statement's end.
 --
@@ -3883,8 +3895,8 @@ pub fn save_place(
 -- returned to 1 has no row, and an empty array deletes every one), and a row whose tier
 -- changed is written, both only through the row the fence above matched, so a save the
 -- fence refuses writes and deletes no tier row either. A row that did not change is not
--- written. The rows deleted are not in the list and the rows written are, so the two
--- never touch one row. Two objects for one set and ability fail the statement with an
+-- written or locked (the same filter as the quest rows). The rows deleted are not in the
+-- list and the rows written are, so the two never touch one row. Two objects for one set and ability fail the statement with an
 -- error no check names.
 --
 -- The AMPs are $20, a JSON array with one object for each AMP held in each action set,
@@ -3974,6 +3986,35 @@ put as (
     incoming.used_spawn
   from saved
   cross join incoming
+  left join character_quest as held
+    on held.character_id = saved.character_id
+    and held.quest_id = incoming.quest_id
+  where held.character_id is null
+    or (
+      held.state,
+      held.completed_at,
+      held.placeholder_objective_id,
+      held.tracked,
+      held.done_mask,
+      held.progress,
+      held.quest_ms_left,
+      held.objective_ms_left,
+      held.kill_mask,
+      held.used_objective,
+      held.used_spawn
+    ) is distinct from (
+      incoming.state,
+      to_timestamp(incoming.completed_at),
+      incoming.placeholder_objective_id,
+      incoming.tracked,
+      incoming.done_mask,
+      incoming.progress,
+      incoming.quest_ms_left,
+      incoming.objective_ms_left,
+      incoming.kill_mask,
+      incoming.used_objective,
+      incoming.used_spawn
+    )
   on conflict (character_id, quest_id) do update
   set
     state = excluded.state,
@@ -3987,31 +4028,6 @@ put as (
     kill_mask = excluded.kill_mask,
     used_objective = excluded.used_objective,
     used_spawn = excluded.used_spawn
-  where (
-    character_quest.state,
-    character_quest.completed_at,
-    character_quest.placeholder_objective_id,
-    character_quest.tracked,
-    character_quest.done_mask,
-    character_quest.progress,
-    character_quest.quest_ms_left,
-    character_quest.objective_ms_left,
-    character_quest.kill_mask,
-    character_quest.used_objective,
-    character_quest.used_spawn
-  ) is distinct from (
-    excluded.state,
-    excluded.completed_at,
-    excluded.placeholder_objective_id,
-    excluded.tracked,
-    excluded.done_mask,
-    excluded.progress,
-    excluded.quest_ms_left,
-    excluded.objective_ms_left,
-    excluded.kill_mask,
-    excluded.used_objective,
-    excluded.used_spawn
-  )
 ),
 incoming_slots as (
   select *
@@ -4035,10 +4051,14 @@ put_slots as (
     incoming_slots.spell4_base_id
   from saved
   cross join incoming_slots
+  left join character_action_slot as held
+    on held.character_id = saved.character_id
+    and held.action_set = incoming_slots.action_set
+    and held.slot = incoming_slots.slot
+  where held.character_id is null
+    or held.spell4_base_id is distinct from incoming_slots.spell4_base_id
   on conflict (character_id, action_set, slot) do update
   set spell4_base_id = excluded.spell4_base_id
-  where character_action_slot.spell4_base_id
-    is distinct from excluded.spell4_base_id
 ),
 incoming_tiers as (
   select *
@@ -4073,9 +4093,14 @@ put_tiers as (
     incoming_tiers.tier
   from saved
   cross join incoming_tiers
+  left join character_ability_tier as held
+    on held.character_id = saved.character_id
+    and held.action_set = incoming_tiers.action_set
+    and held.spell4_base_id = incoming_tiers.spell4_base_id
+  where held.character_id is null
+    or held.tier is distinct from incoming_tiers.tier
   on conflict (character_id, action_set, spell4_base_id) do update
   set tier = excluded.tier
-  where character_ability_tier.tier is distinct from excluded.tier
 ),
 incoming_amps as (
   select *
