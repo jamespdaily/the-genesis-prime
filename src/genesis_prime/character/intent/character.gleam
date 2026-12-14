@@ -64,4 +64,6 @@ pub type Intent {
   /// 0x06B2, the change of the active path in the path window (the path is the message's 3 bits,
   /// and the flag is 1 when the player pays to skip the cooldown).
   PathChange(request: PathChangeRequest)
+  /// 0x07CC, the request for the reward rotation of one content type (0 to 6).
+  RewardRotationAsked(content_type: Int)
 }
