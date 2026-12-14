@@ -101,7 +101,8 @@
 #                  world_data is left to the world-data part, the test tagged
 #                  real_start to the real-start part, the test tagged
 #                  bot_measure to the bot-measure part, the tests tagged
-#                  real_tables to the real-tables part, the test tagged
+#                  real_tables to the real-tables part, the tests tagged
+#                  spell_sweep to the spell-sweep part, the test tagged
 #                  client_rows to the client-suite part. A test that returns
 #                  after more than half its deadline prints a `check WARNING: test`
 #                  line (test/tools/owned_test.gleam), which the summary repeats from this
@@ -121,7 +122,7 @@
 #                  `. scripts/setup/environment.sh`, as CI's repeat step does;
 #                  scripts/workflow/repeat_tests.py refuses to start without the flag. The release
 #                  (release/vm.args) and the load runs' peer name `+hmqd off_heap` themselves.
-#                  No tag but serial, world_data, real_start, bot_measure, real_tables and client_rows is
+#                  No tag but serial, world_data, real_start, bot_measure, real_tables, spell_sweep and client_rows is
 #                  skipped, so the first run also runs the tests tagged code_rule
 #                  (the tests of test/code_rule) and registry (each one comparing a
 #                  hand-kept list with a registry of the whole server: the tables
@@ -160,6 +161,13 @@
 #                  that name the tag, as the fast tag parts do, and fails when no file names it
 #                  or no test ran; it needs the committed fixtures only, so no client.
 #                  The summary prints the table the test printed, on every run
+#                                                       (after gleam-build)
+#   spell-sweep    the tests tagged spell_sweep: a bot of each of the six classes casts every
+#                  spell the class can learn on a fresh server and database, and the server's
+#                  answer to each is held to test/fixture/spell_sweep/baseline.tsv (a spell that
+#                  does worse fails; one that does better prints the line to re-baseline). Its
+#                  test prints `spell-sweep wall time: N ms`; skipped where GENESIS_NO_CLIENT=1
+#                  (the tests need the client's tables)
 #                                                       (after gleam-build)
 #   real-tables    the tests tagged real_tables, the tests that read the client's whole
 #                  tables (several minutes of test time), in a VM of its own beside
@@ -247,10 +255,10 @@ cd "$(dirname "${BASH_SOURCE[0]}")" || exit 1
 started=$(date +%s)
 
 # The parts of the full check, in the order it lists them.
-full_parts="format gleam-build glinter generated-tables gleam-test real-start bot-measure real-tables world-data literal-area migrations squirrel client-suite fact-checker"
+full_parts="format gleam-build glinter generated-tables gleam-test real-start bot-measure spell-sweep real-tables world-data literal-area migrations squirrel client-suite fact-checker"
 
 # The parts that start the code gleam-build built (run_built), in the order the chain starts them.
-built_parts="glinter gap-tests code-rule-tests generated-tables squirrel real-start bot-measure real-tables world-data gleam-test"
+built_parts="glinter gap-tests code-rule-tests generated-tables squirrel real-start bot-measure spell-sweep real-tables world-data gleam-test"
 
 # in_list WORD LIST: succeeds when WORD is one of the words of LIST.
 in_list() {
@@ -915,7 +923,8 @@ wait_for_status() {
 # ports), so they run one at a time, in a second run; the first run skips them
 # (GENESIS_TEST_SKIP_SERIAL, read by test/genesis_prime_test.gleam). The test tagged
 # world_data, which takes about a minute alone, is the world-data part's: the first
-# run skips it too (GENESIS_TEST_SKIP_WORLD_DATA); so is the test tagged bot_measure, the
+# run skips it too (GENESIS_TEST_SKIP_WORLD_DATA); so are the tests tagged spell_sweep, the
+# spell-sweep part's (GENESIS_TEST_SKIP_SPELL_SWEEP), and so is the test tagged bot_measure, the
 # bot-measure part's (GENESIS_TEST_SKIP_BOT_MEASURE), and the test tagged real_start,
 # which boots the real server in a node of its own and takes most of a minute, the
 # real-start part's (GENESIS_TEST_SKIP_REAL_START); the tests tagged real_tables, which
@@ -1047,7 +1056,7 @@ ran_a_test() {
 
 gleam_test() {
   local status=0 first_run=(--reporter table --no-color) shard=()
-  local first_settings=(GENESIS_LITERAL_PEAK_FILE="$work/literal-peak" GENESIS_TEST_SKIP_SERIAL=1 GENESIS_TEST_SKIP_WORLD_DATA=1 GENESIS_TEST_SKIP_REAL_START=1 GENESIS_TEST_SKIP_BOT_MEASURE=1 GENESIS_TEST_SKIP_CLIENT_ROWS=1 GENESIS_TEST_SKIP_REAL_TABLES=1)
+  local first_settings=(GENESIS_LITERAL_PEAK_FILE="$work/literal-peak" GENESIS_TEST_SKIP_SERIAL=1 GENESIS_TEST_SKIP_WORLD_DATA=1 GENESIS_TEST_SKIP_REAL_START=1 GENESIS_TEST_SKIP_BOT_MEASURE=1 GENESIS_TEST_SKIP_CLIENT_ROWS=1 GENESIS_TEST_SKIP_REAL_TABLES=1 GENESIS_TEST_SKIP_SPELL_SWEEP=1)
   [ -z "$test_workers" ] || first_run=(--workers "$test_workers" --reporter table --no-color)
   if [ -n "${shard_count:-}" ]; then
     shard_directory "$shard_number" "$shard_count" || return 1
@@ -1073,7 +1082,7 @@ gleam_test() {
 # the allocator's highest carriers size in $work/literal-peak-PART for literal-area to
 # compare; the real-start VM holds the few terms of one test (the server runs in a node
 # of its own), so it keeps none.
-tagged_parts="real-start real-tables world-data"
+tagged_parts="real-start spell-sweep real-tables world-data"
 tagged_parts_with_a_peak="real-tables world-data"
 
 # tagged_part_needs PART: what the part needs to run, as the reason a skip states.
@@ -1289,7 +1298,7 @@ start_built_part() {
       ( step generated-tables run_built tools/table_generator check ) &
       ;;
     squirrel) ( squirrel_after_migrations ) & ;;
-    real-start | real-tables | world-data)
+    real-start | spell-sweep | real-tables | world-data)
       if ! tagged_part_wanted "$1"; then
         skip "$1" "the tests tagged ${1//-/_} need $(tagged_part_needs "$1")"
         return

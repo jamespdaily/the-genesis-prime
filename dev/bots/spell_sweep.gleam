@@ -324,17 +324,16 @@ fn released(
 /// The slot of the ability among the abilities and the innate the entry's 0x0111 messages hold:
 /// the index a press names (opcode.0x9a).
 fn bag_index_of(bot bot: Bot, row row: Expected) -> Int {
-  let held = game_client.loadout_in(frames: bot.seat.entry)
-  let innate = case held.innate {
-    Some(slot) -> [slot]
-    None -> []
+  case
+    game_client.bag_index_of_ability(
+      frames: bot.seat.entry,
+      spell4_base_id: row.spell4_base_id,
+    )
+  {
+    Ok(bag_index) -> bag_index
+    Error(Nil) ->
+      panic as "the entry's ability bag holds each ability of the class"
   }
-  let assert Ok(#(bag_index, _)) =
-    list.find(list.append(held.abilities, innate), fn(slot) {
-      slot.1 == row.spell4_base_id
-    })
-    as "the entry's ability bag holds each ability of the class"
-  bag_index
 }
 
 /// The bot after the wait between presses, in which every cooldown of the class ends.

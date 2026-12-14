@@ -121,6 +121,7 @@ import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
+import gleam/string
 import mug
 import tools/open_wait
 
@@ -583,14 +584,17 @@ pub fn hold_body(
 /// Ends the open threshold of the cast `cast_id` as the client's cancel does (opcode.0x801):
 /// the server's cast id, reason 0 (no reason) and the cancelled bit 0.
 pub fn cancel_threshold(game game: Game, cast_id cast_id: Int) -> Nil {
-  let assert Ok(body) =
+  case
     cancel_cast.encode(cancel_cast.CancelCast(
       cast_id:,
       reason: cast_result.from_value(0),
       cancelled: 0,
     ))
-    as "a cancel fits the message"
-  send_world(game:, message_id: cancel_cast.message_id, body:)
+  {
+    Ok(body) -> send_world(game:, message_id: cancel_cast.message_id, body:)
+    Error(error) ->
+      panic as { "a cancel fits the message: " <> string.inspect(error) }
+  }
 }
 
 /// What the client's reader makes of a cast message of the server's.
@@ -2240,6 +2244,23 @@ pub fn loadout_in(frames frames: List(Frame)) -> Loadout {
     })
     |> list.map(fn(shortcut) { #(shortcut.bag_index, shortcut.object_id) })
   Loadout(weapon:, armor:, abilities:, innate:, bar:)
+}
+
+/// The bag index a press of the ability names (opcode.0x9a): the slot of its Spell4Base id among
+/// the abilities and the innate the frames' 0x0111 messages hold, or nothing when the bag has none.
+pub fn bag_index_of_ability(
+  frames frames: List(Frame),
+  spell4_base_id spell4_base_id: Int,
+) -> Result(Int, Nil) {
+  let held = loadout_in(frames:)
+  let innate = case held.innate {
+    Some(slot) -> [slot]
+    None -> []
+  }
+  list.find(list.append(held.abilities, innate), fn(slot) {
+    slot.1 == spell4_base_id
+  })
+  |> result.map(fn(slot) { slot.0 })
 }
 
 /// The figures the character sheet shows (lua.Character.UpdateAttributes), whole
