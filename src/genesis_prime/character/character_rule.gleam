@@ -953,7 +953,7 @@ fn read_store(
     character_ask.ReadUnlocking(unlock:, seq:, answer:) ->
       unlock_answered(state:, unlock:, seq:, answer:)
     character_ask.ReadClaimingDailyLogin(placed:, answer:) ->
-      daily_login_answered(state:, now:, placed:, answer:)
+      daily_login_answered(state:, rules:, now:, placed:, answer:)
     character_ask.ReadChanging(change:, seq:, place:, answer:) ->
       change_answered(state:, rules:, change:, seq:, place:, answer:)
     character_ask.ReadSavingAchievements(changes:, answer:) ->
@@ -4475,29 +4475,43 @@ fn daily_login_claim_asked(
           amount:,
           unix_ms:,
         )
-        // An item the tables do not read is treated as one that does not fit: its day stays in
-        // the account's inventory.
-        |> result.replace_error(Nil)
       },
     )
   case claim {
     Error(daily_login.NothingWaiting) ->
       login_refused(state:, now:, result: daily_login.result_generic_fail)
-    Ok(claim) ->
-      asks_store(
-        state:,
-        request: store.Items(store.ClaimDailyLogin(
-          account_id: rules.account_id,
-          character_id: state.character_id,
-          session_epoch: state.saves.session_epoch,
-          expected_claimed_through: state.daily_login.claimed_through,
-          daily_login: claim.daily_login,
-          placed: claim.placed,
-          held_days: claim.held_days,
-        )),
-        kind: character_ask.ClaimingDailyLogin(placed: claim.placed),
-      )
+    Ok(claim) -> {
+      let #(state, asked) =
+        asks_store(
+          state:,
+          request: store.Items(store.ClaimDailyLogin(
+            account_id: rules.account_id,
+            character_id: state.character_id,
+            session_epoch: state.saves.session_epoch,
+            expected_claimed_through: state.daily_login.claimed_through,
+            daily_login: claim.daily_login,
+            placed: claim.placed,
+            held_days: claim.held_days,
+          )),
+          kind: character_ask.ClaimingDailyLogin(placed: claim.placed),
+        )
+      // An item the tables do not read keeps its day with the account, and the log says so.
+      #(state, list.append(list.map(claim.unread, unread_day_log), asked))
+    }
   }
+}
+
+/// The error line for a plain login day whose reward item the tables do not read.
+fn unread_day_log(unread: daily_login.UnreadDay) -> Out {
+  Log(
+    level: LogError,
+    text: "the claim of daily login day "
+      <> int.to_string(unread.login_day)
+      <> ", whose reward item "
+      <> int.to_string(unread.item2_id)
+      <> " is not read, so the day stays in the account's inventory: "
+      <> unread.text,
+  )
 }
 
 /// The store answered a daily login claim. Saved: the stacks the claim made and grew join the
@@ -4506,6 +4520,7 @@ fn daily_login_claim_asked(
 /// the result AlreadyClaimed. A claim the store did not save ends the connection, the state kept.
 fn daily_login_answered(
   state state: State,
+  rules rules: Rules,
   now now: Now,
   placed placed: List(store.Placed),
   answer answer: store.ItemsAnswer,
@@ -4544,15 +4559,10 @@ fn daily_login_answered(
       )
     }
     store.DailyLoginAlreadyClaimed(daily_login: stored) -> {
-      let state =
-        State(
-          ..state,
-          daily_login: daily_login.counted(
-            held: stored,
-            unix_ms:,
-            last_day: state.daily_login.login_days,
-          ),
-        )
+      // The stored row is counted for today as the character's own row is, with the cap of the
+      // last reward day, not the character's own count.
+      let #(state, _) =
+        login_counted(state: State(..state, daily_login: stored), rules:, now:)
       login_refused(state:, now:, result: daily_login.result_already_claimed)
     }
     store.ItemsNotSaved

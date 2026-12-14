@@ -15,6 +15,7 @@
 //// day count (field 2 of 0x96E) is the streak of consecutive UTC days. The prerequisite of an
 //// AccountItem row is not checked.
 
+import genesis_prime/character/item/item_placement
 import genesis_prime/data/gap
 import genesis_prime/data/kind/daily_login_reward_kind.{AccountItemReward}
 import genesis_prime/data/message/account_operation_result.{
@@ -65,14 +66,21 @@ pub type Reward {
   Reward(login_day: Int, account_item_id: Int, item2_id: Int, held: Bool)
 }
 
-/// What a claim of the waiting days does: the account's row after it, the stacks the bags take
-/// and the days the account keeps.
+/// What a claim of the waiting days does: the account's row after it, the stacks the bags take,
+/// the days the account keeps and, among those, the days whose item the tables do not read.
 pub type Claim {
   Claim(
     daily_login: store.HeldDailyLogin,
     placed: List(store.Placed),
     held_days: List(store.HeldDailyDay),
+    unread: List(UnreadDay),
   )
+}
+
+/// A plain day whose reward item the tables do not read, so it is kept for the account; `text`
+/// says why it is not read.
+pub type UnreadDay {
+  UnreadDay(login_day: Int, item2_id: Int, text: String)
 }
 
 /// The claim found no day waiting.
@@ -165,59 +173,87 @@ pub fn waiting(
 }
 
 /// The claim of every waiting day. `place` puts `amount` of one Item2 into the bags `bags` stand
-/// for and answers the placement and the bags after it, or `Error(Nil)` when it does not fit.
-/// A plain day whose item is placed goes to the bags; a milestone day, and a plain day that does
-/// not fit, stay with the account. Claimed through moves to the days counted either way.
+/// for and answers the placement and the bags after it, or why it does not place.
+/// A plain day whose item is placed goes to the bags; a milestone day, and a plain day whose item
+/// does not fit or is not read, stay with the account, the unread ones listed in `unread`.
+/// Claimed through moves to the days counted either way.
 pub fn claim(
   rewards rewards: List(Reward),
   held held: store.HeldDailyLogin,
   bags bags: bags,
-  place place: fn(bags, Int, Int) -> Result(#(store.Placed, bags), Nil),
+  place place: fn(bags, Int, Int) ->
+    Result(#(store.Placed, bags), item_placement.Failure),
 ) -> Result(Claim, NothingWaiting) {
   case waiting(held:, rewards:) {
     [] -> Error(NothingWaiting)
     days -> {
-      let #(placed, kept, _) =
-        list.fold(days, #([], [], bags), fn(so_far, reward) {
-          claim_day(reward:, so_far:, place:)
-        })
+      let so_far =
+        list.fold(
+          days,
+          Claiming(placed: [], kept: [], unread: [], bags:),
+          fn(so_far, reward) { claim_day(reward:, so_far:, place:) },
+        )
       Ok(Claim(
         daily_login: store.HeldDailyLogin(
           ..held,
           claimed_through: held.login_days,
         ),
-        placed: list.reverse(placed),
-        held_days: list.reverse(kept),
+        placed: list.reverse(so_far.placed),
+        held_days: list.reverse(so_far.kept),
+        unread: list.reverse(so_far.unread),
       ))
     }
   }
 }
 
-/// One waiting day added to a claim's placements (newest first), kept days (newest first) and
-/// bags: a plain day whose item fits goes to the bags, any other stays with the account.
+/// A claim part way through its days: the placements, kept days and unread days (newest first)
+/// and the bags after them.
+type Claiming(bags) {
+  Claiming(
+    placed: List(store.Placed),
+    kept: List(store.HeldDailyDay),
+    unread: List(UnreadDay),
+    bags: bags,
+  )
+}
+
+/// One waiting day added to a claim: a plain day whose item fits goes to the bags, any other
+/// stays with the account.
 fn claim_day(
   reward reward: Reward,
-  so_far so_far: #(List(store.Placed), List(store.HeldDailyDay), bags),
-  place place: fn(bags, Int, Int) -> Result(#(store.Placed, bags), Nil),
-) -> #(List(store.Placed), List(store.HeldDailyDay), bags) {
-  let #(placed, kept, bags) = so_far
+  so_far so_far: Claiming(bags),
+  place place: fn(bags, Int, Int) ->
+    Result(#(store.Placed, bags), item_placement.Failure),
+) -> Claiming(bags) {
   let placement = case reward.held {
-    True -> Error(Nil)
-    False -> place(bags, reward.item2_id, 1)
+    True -> Error(item_placement.NoRoom)
+    False -> place(so_far.bags, reward.item2_id, 1)
   }
   case placement {
-    Ok(#(one, bags)) -> #([one, ..placed], kept, bags)
-    Error(Nil) -> #(
-      placed,
-      [
-        store.HeldDailyDay(
-          login_day: reward.login_day,
-          account_item_id: reward.account_item_id,
-        ),
-        ..kept
-      ],
-      bags,
-    )
+    Ok(#(one, bags)) ->
+      Claiming(..so_far, placed: [one, ..so_far.placed], bags:)
+    Error(failure) ->
+      Claiming(
+        ..so_far,
+        kept: [
+          store.HeldDailyDay(
+            login_day: reward.login_day,
+            account_item_id: reward.account_item_id,
+          ),
+          ..so_far.kept
+        ],
+        unread: case failure {
+          item_placement.Unread(text:) if !reward.held -> [
+            UnreadDay(
+              login_day: reward.login_day,
+              item2_id: reward.item2_id,
+              text:,
+            ),
+            ..so_far.unread
+          ]
+          item_placement.Unread(..) | item_placement.NoRoom -> so_far.unread
+        },
+      )
   }
 }
 

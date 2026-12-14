@@ -13,7 +13,8 @@
 ////   (`ui_key_status`); the premium key is a later step.
 //// The clock below is 2025-04-24 20:26:40 UTC, 73,600,000 ms into UTC day 20,202.
 
-import genesis_prime/character/daily_login.{type Claim}
+import genesis_prime/character/daily_login.{type Claim, UnreadDay}
+import genesis_prime/character/item/item_placement
 import genesis_prime/data/message/account_operation_result
 import genesis_prime/data/message/daily_login_update
 import genesis_prime/data/table/account_item.{type AccountItem, AccountItem}
@@ -129,7 +130,7 @@ fn fits(
   bags: Nil,
   item2_id: Int,
   amount: Int,
-) -> Result(#(store.Placed, Nil), Nil) {
+) -> Result(#(store.Placed, Nil), item_placement.Failure) {
   Ok(#(
     Placed(item2_id: Item2Id(item2_id), grow: [], make: [
       NewStack(
@@ -147,13 +148,14 @@ fn no_room(
   _bags: Nil,
   _item2_id: Int,
   _amount: Int,
-) -> Result(#(store.Placed, Nil), Nil) {
-  Error(Nil)
+) -> Result(#(store.Placed, Nil), item_placement.Failure) {
+  Error(item_placement.NoRoom)
 }
 
 fn claimed(
   held held: HeldDailyLogin,
-  place place: fn(Nil, Int, Int) -> Result(#(store.Placed, Nil), Nil),
+  place place: fn(Nil, Int, Int) ->
+    Result(#(store.Placed, Nil), item_placement.Failure),
 ) -> Claim {
   let assert Ok(claim) =
     daily_login.claim(rewards: rewards(), held:, bags: Nil, place:)
@@ -398,6 +400,29 @@ pub fn full_bags_keep_the_day_in_the_account_inventory_test() -> Nil {
     as "each plain day whose item does not fit stays in the account inventory"
   assert claim.daily_login.claimed_through == 3
     as "and the days still count as claimed"
+}
+
+/// An item the tables do not read is no item that does not fit: its day is kept for the account
+/// too, but the claim lists it so the rule logs it.
+pub fn an_unread_item_keeps_its_day_and_is_listed_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let unread = fn(_bags, item2_id, _amount) {
+    case item2_id {
+      102 -> Error(item_placement.Unread(text: "Item2Type row 7 is missing"))
+      _ -> Error(item_placement.NoRoom)
+    }
+  }
+  let claim = claimed(held: held(total: 3, claimed: 0), place: unread)
+  assert list.map(claim.held_days, fn(day) { day.login_day }) == [1, 2, 3]
+    as "an unread plain day stays with the account like one that does not fit"
+  assert claim.unread
+    == [
+      UnreadDay(login_day: 2, item2_id: 102, text: "Item2Type row 7 is missing"),
+    ]
+    as "only the day whose item is unread is listed, not the ones that do not fit"
+  let milestone = claimed(held: held(total: 5, claimed: 4), place: unread)
+  assert milestone.unread == []
+    as "a milestone day places nothing, so nothing is read and nothing listed"
 }
 
 pub fn lockbox_key_status_is_disabled_test() -> Nil {
