@@ -232,3 +232,34 @@ pub fn an_erlang_package_is_read_from_the_application_file_its_manifest_entry_na
   assert licence.installed(manifest, folder)
     == [#("hpack_erl", ["MIT"]), #("plain", ["ISC"])]
 }
+
+pub fn a_package_that_is_a_copy_in_the_project_is_read_from_its_own_folder_test() -> Nil {
+  use <- owned_test.run(5000)
+  use <- unitest.tag("code_rule")
+  // A manifest entry with `source = "local"` names the folder of the copy in
+  // `path` and has no `otp_app`; the build keeps no folder of it under
+  // `build/packages`.
+  use folder <- planted_table.with_folder(result.unwrap(
+    envoy.get("TMPDIR"),
+    "/tmp",
+  ))
+  let manifest =
+    string.join(
+      [
+        "packages = [",
+        "  { name = \"planted_copy\", version = \"1.0.0\", build_tools = [\"gleam\"], requirements = [], source = \"local\", path = \""
+          <> folder
+          <> "/copy\" },",
+        "]",
+      ],
+      "\n",
+    )
+  let assert Ok(Nil) = simplifile.create_directory_all(folder <> "/copy")
+  let assert Ok(Nil) =
+    simplifile.write(
+      folder <> "/copy/gleam.toml",
+      "name = \"planted_copy\"\nlicences = [\"Apache-2.0\"]\n",
+    )
+  assert licence.installed(manifest, folder <> "/packages")
+    == [#("planted_copy", ["Apache-2.0"])]
+}

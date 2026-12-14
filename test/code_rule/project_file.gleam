@@ -3,6 +3,7 @@
 //// packages the build holds.
 
 import gleam/list
+import gleam/option.{type Option, None, Some}
 import gleam/string
 import tom
 
@@ -19,11 +20,18 @@ pub fn strings(
   })
 }
 
-/// A package of `manifest.toml`: its name, the build tools it is built with
-/// and the name of its OTP application (`otp_app`), which an Erlang package's
-/// application file is named after.
+/// A package of `manifest.toml`: its name, the build tools it is built with,
+/// the name of its OTP application (`otp_app`), which an Erlang package's
+/// application file is named after, and the folder it is read from when it is
+/// a copy in this project (`path`, a package with `source = "local"`; the
+/// manifest gives such a package no `otp_app`, so it is named as the package).
 pub type ManifestPackage {
-  ManifestPackage(name: String, build_tools: List(String), otp_app: String)
+  ManifestPackage(
+    name: String,
+    build_tools: List(String),
+    otp_app: String,
+    path: Option(String),
+  )
 }
 
 /// Every package in the text of `manifest.toml`.
@@ -38,8 +46,15 @@ pub fn manifest_packages(manifest: String) -> List(ManifestPackage) {
       as "a manifest package has no name"
     let assert Ok(build_tools) = tom.get_array(table, ["build_tools"])
       as "a manifest package has no build tools"
-    let assert Ok(otp_app) = tom.get_string(table, ["otp_app"])
-      as "a manifest package has no otp_app"
+    let path = option.from_result(tom.get_string(table, ["path"]))
+    let otp_app = case path {
+      Some(_) -> name
+      None -> {
+        let assert Ok(otp_app) = tom.get_string(table, ["otp_app"])
+          as "a manifest package has no otp_app"
+        otp_app
+      }
+    }
     ManifestPackage(
       name:,
       build_tools: list.map(build_tools, fn(tool) {
@@ -48,6 +63,7 @@ pub fn manifest_packages(manifest: String) -> List(ManifestPackage) {
         tool
       }),
       otp_app:,
+      path:,
     )
   })
 }
