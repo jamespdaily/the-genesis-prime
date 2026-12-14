@@ -2265,6 +2265,29 @@ type HuntWait {
   SittingEnded
 }
 
+/// Runs the server's clock a second and reads what the bot reported while it ran, again for
+/// as long as it reported something and `done` does not hold: a bot waits for the clock after
+/// it reports, so a test that reads an event without running the clock for it waits for a
+/// bot that waits for the clock. Gives `seen` with what was read, the newest first.
+fn clock_run_until_quiet(
+  events events: process.Subject(sitting_bot.Event),
+  time time: driven_time.Time,
+  seen seen: List(sitting_bot.Event),
+  done done: fn(List(sitting_bot.Event)) -> Bool,
+) -> List(sitting_bot.Event) {
+  driven_time.advance(time:, ms: 1000)
+  let later =
+    already_there.drained(
+      from: events,
+      because: "the test reads what the bot reported while the server's clock ran",
+    )
+  let seen = list.append(list.reverse(later), seen)
+  case later, done(seen) {
+    [], _ | _, True -> seen
+    _, False -> clock_run_until_quiet(events:, time:, seen:, done:)
+  }
+}
+
 /// Every event the bot reports, in order, up to the first for which `done` holds of what has
 /// been seen so far. The server's clock runs a second after each event the bot reports, so
 /// the server answers what the bot has sent; the bot's own events pace the test. The test
@@ -2291,22 +2314,20 @@ fn events_while_time_runs(
         )
       {
         SittingEnded -> panic as "the bot's sitting ended before its hunt did"
-        Reported(event) -> {
-          driven_time.advance(time:, ms: 1000)
-          let later =
-            already_there.drained(
-              from: events,
-              because: "the test reads what the bot reported while the server's clock ran",
-            )
+        Reported(event) ->
           events_while_time_runs(
             events:,
             finished:,
             time:,
-            seen: list.append(list.reverse(later), [event, ..seen]),
+            seen: clock_run_until_quiet(
+              events:,
+              time:,
+              seen: [event, ..seen],
+              done:,
+            ),
             rounds: rounds - 1,
             done:,
           )
-        }
       }
   }
 }
@@ -2504,11 +2525,14 @@ pub fn a_looting_bot_takes_one_drop_then_vacuums_the_rest_through_the_whole_serv
   use <- owned_test.run(120_000)
   let time = driven_time.new()
   // Two Megatech Battlebots (Creature2 24099) near the place the bot is seated at, that do not
-  // respawn inside the test. The bot targets the first it is shown, the near one with 1 health:
-  // one press of the bot's armed attack kills it. The far one has more health: the armed attack
-  // strikes every creature in its reach, so a far one with 1 health dies of the press that
-  // kills the near one, and the bot's hunt would have no second creature to kill. It dies of
-  // the presses that follow.
+  // respawn inside the test. The hunt holds the lowest unit id it has been shown when it
+  // looks, so which of the two it holds first is the order the server shows them in, which
+  // the test does not set. The armed attack strikes every creature in its reach, whichever
+  // the bot holds, and the bot counts the death of the one it holds only. The near one has
+  // 1 health: held first, one press kills it and counts. The far one has more health, so
+  // that the press does not also kill it uncounted; it dies of the presses that follow.
+  // Open: when the server shows the far one first, the bot holds it, the press kills the near
+  // one uncounted, and the hunt has no second kill to make, so the test waits for ever.
   // The creature's drop list holds one item, stimpack 14838, whichever the connection's seed
   // is, as in `game_wire_loot_test`: each kill the bot makes puts one drop at its corpse.
   let battlebot = fn(number, z, health) {
@@ -2619,6 +2643,9 @@ pub fn a_looting_bot_takes_one_drop_then_vacuums_the_rest_through_the_whole_serv
         })
       },
     )
+  // Open: the bot reports no event for the server's answer to the vacuum, which waits for the
+  // store's save of each take, so the test stops the bot without knowing the answer reached it,
+  // and under load the vacuum line says NOT SEEN.
   driven_time.advance(time:, ms: 3500)
   sitting_bot.request_stop(bot)
   let sends =
