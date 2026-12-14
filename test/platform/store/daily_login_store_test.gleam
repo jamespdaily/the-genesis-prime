@@ -92,11 +92,12 @@ fn held_days_of(
   returned.rows
 }
 
-/// The Item2 of each stack the character holds, read straight from the table, in guid order.
+/// The Item2 of each stack of the test's day item 83615 the character holds, read straight from
+/// the table, in guid order (a new character holds its starting gear, which is left out).
 fn stacks_of(store store: Store, character_id character_id: Int) -> List(Int) {
   let assert Ok(returned) =
     pog.query(
-      "select item2_id from character_item where character_id = $1 order by item_guid",
+      "select item2_id from character_item where character_id = $1 and item2_id = 83615 order by item_guid",
     )
     |> pog.parameter(pog.int(character_id))
     |> pog.returning({

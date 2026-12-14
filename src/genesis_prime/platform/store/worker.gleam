@@ -908,7 +908,8 @@ fn info(
 /// a purchase `Bought` with the amount of its currency left and the stacks it made, a
 /// sale `Sold` with the amount of its currency held after it, a turn-in `TurnedIn` with the
 /// credits held after it and the stacks it made, a currency set `CurrencySet` with the
-/// amount held after it;
+/// amount held after it, a daily login claim `DailyLoginClaimed` with the stacks it made and the
+/// row it stored (or `DailyLoginAlreadyClaimed` with the stored row when another claim moved first);
 /// each answers `ItemsNotSaved` when it changed nothing and `SaveRefused` when a
 /// check or the unique key of the character_item table refused a place;
 /// `Error(Nil)` when the database is away.
@@ -917,7 +918,25 @@ fn items(
   request: ItemsRequest,
 ) -> Result(ItemsAnswer, Nil) {
   case request {
-    store.ClaimDailyLogin(..) -> Ok(ItemsNotSaved)
+    store.ClaimDailyLogin(
+      account_id:,
+      character_id:,
+      session_epoch:,
+      expected_claimed_through:,
+      daily_login:,
+      placed:,
+      held_days:,
+    ) ->
+      claim_daily_login(
+        pool:,
+        account_id:,
+        character_id:,
+        session_epoch:,
+        expected_claimed_through:,
+        daily_login:,
+        placed:,
+        held_days:,
+      )
     MoveItems(account_id:, character_id:, session_epoch:, moves:) ->
       move_items(pool:, account_id:, character_id:, session_epoch:, moves:)
     SplitItem(account_id:, character_id:, session_epoch:, source:, count:, to:) ->
@@ -1407,6 +1426,147 @@ type TurnedInRows {
 type TurnInFailure {
   Failed(pog.QueryError)
   Unchanged
+}
+
+/// What the claim's statement leaves: the rows of claim_daily_login.sql when it changed the
+/// account's row, or, when it changed nothing, the row the account holds now (none for an
+/// account with no row).
+type ClaimOutcome {
+  ClaimMade(rows: List(sql.ClaimDailyLoginRow))
+  ClaimRefused(stored: Option(sql.LoadAccountDailyLoginRow))
+}
+
+/// A daily login claim: claim_daily_login.sql, in the character's row lock. When it changed
+/// nothing, load_account_daily_login.sql reads the row the account holds in the same
+/// transaction: a `claimed_through` other than `expected_claimed_through` means another claim
+/// moved first (`DailyLoginAlreadyClaimed` with that row), anything else (the login is no longer
+/// current, or a stack to raise is no longer as held) is `ItemsNotSaved`.
+fn claim_daily_login(
+  pool pool: pog.Connection,
+  account_id account_id: store.AccountId,
+  character_id character_id: store.CharacterId,
+  session_epoch session_epoch: store.SessionEpoch,
+  expected_claimed_through expected_claimed_through: Int,
+  daily_login daily_login: store.HeldDailyLogin,
+  placed placed: List(store.Placed),
+  held_days held_days: List(store.HeldDailyDay),
+) -> Result(ItemsAnswer, Nil) {
+  let AccountId(account_id) = account_id
+  let character_id = store.character_id_number(character_id)
+  let grown =
+    list.flat_map(placed, fn(one) {
+      list.map(one.grow, fn(growth) { #(one.item2_id, growth) })
+    })
+  let made =
+    list.flat_map(placed, fn(one) {
+      list.map(one.make, fn(stack) { #(one.item2_id, stack) })
+    })
+  let item2_number = fn(item2_id: Item2Id) {
+    let Item2Id(number) = item2_id
+    number
+  }
+  let made_words = word_lists(list.map(made, fn(one) { { one.1 }.words }))
+  locked(pool:, account_id:, character_id:, statement: fn(connection) {
+    use claimed <- result.try(sql.claim_daily_login(
+      connection,
+      character_id,
+      account_id,
+      store.session_epoch_number(session_epoch),
+      expected_claimed_through,
+      daily_login.login_days,
+      daily_login.streak,
+      daily_login.last_login_day,
+      daily_login.claimed_through,
+      list.map(grown, fn(one) { { one.1 }.item_guid }),
+      list.map(grown, fn(one) { item2_number(one.0) }),
+      list.map(grown, fn(one) { { one.1 }.held_count }),
+      list.map(grown, fn(one) { { one.1 }.new_count }),
+      list.map(made, fn(one) { item2_number(one.0) }),
+      list.map(made, fn(one) { { one.1 }.location }),
+      list.map(made, fn(one) { { one.1 }.bag_index }),
+      list.map(made, fn(one) { { one.1 }.stack_count }),
+      made_words.random_stats,
+      made_words.charges,
+      made_words.item_flags,
+      made_words.expires_at_unix_ms,
+      list.map(held_days, fn(day) { day.login_day }),
+      list.map(held_days, fn(day) { day.account_item_id }),
+    ))
+    case claimed.rows {
+      [_, ..] ->
+        Ok(pog.Returned(count: 1, rows: [ClaimMade(rows: claimed.rows)]))
+      [] -> {
+        use stored <- result.map(sql.load_account_daily_login(
+          connection,
+          account_id,
+        ))
+        pog.Returned(count: 1, rows: [
+          ClaimRefused(stored: list.first(stored.rows) |> option.from_result),
+        ])
+      }
+    }
+  })
+  |> items_answer(saved: fn(outcomes) {
+    case outcomes {
+      [ClaimMade(rows: [first, ..] as rows)] ->
+        store.DailyLoginClaimed(
+          made: list.filter_map(rows, fn(row) {
+            case
+              row.item_guid,
+              row.item2_id,
+              row.location,
+              row.bag_index,
+              row.stack_count,
+              row.random_stats,
+              row.charges,
+              row.item_flags
+            {
+              Some(item_guid),
+                Some(item2_id),
+                Some(location),
+                Some(bag_index),
+                Some(stack_count),
+                Some(random_stats),
+                Some(charges),
+                Some(item_flags)
+              ->
+                Ok(HeldItem(
+                  item_guid:,
+                  item2_id: Item2Id(item2_id),
+                  location:,
+                  bag_index:,
+                  stack_count:,
+                  words: ItemWords(
+                    random_stats:,
+                    charges:,
+                    item_flags:,
+                    expires_at_unix_ms: row.expires_at_unix_ms,
+                  ),
+                ))
+              _, _, _, _, _, _, _, _ -> Error(Nil)
+            }
+          }),
+          daily_login: store.HeldDailyLogin(
+            login_days: first.login_days,
+            streak: first.streak,
+            last_login_day: first.last_login_day,
+            claimed_through: first.claimed_through,
+          ),
+        )
+      [ClaimRefused(stored: Some(row))] if row.claimed_through
+        != expected_claimed_through
+      ->
+        store.DailyLoginAlreadyClaimed(
+          daily_login: store.HeldDailyLogin(
+            login_days: row.login_days,
+            streak: row.streak,
+            last_login_day: row.last_login_day,
+            claimed_through: row.claimed_through,
+          ),
+        )
+      _ -> ItemsNotSaved
+    }
+  })
 }
 
 /// A sale: sell_to_vendor.sql, answered with `Sold` and the amount held of the currency
@@ -2130,7 +2290,7 @@ fn save_place(
     level:,
     quests:,
     action_sets:,
-    daily_login: _,
+    daily_login:,
   ) = request
   let character_id = store.character_id_number(character_id)
   let facing = start_place.facing(place)
@@ -2140,7 +2300,7 @@ fn save_place(
     Some(health) -> #(health, True)
     None -> #(0, False)
   }
-  sql.save_place(
+  use saved <- result.try(sql.save_place(
     connection,
     character_id,
     account_id,
@@ -2185,7 +2345,23 @@ fn save_place(
     path_experience.settler,
     path_experience.scientist,
     path_experience.explorer,
-  )
+  ))
+  // The day the sitting counted goes with the place save, inside its transaction and
+  // only when the character's row matched, so a fenced save writes nothing.
+  case saved.rows, daily_login.last_login_day > 0 {
+    [_, ..], True ->
+      sql.save_daily_login(
+        connection,
+        character_id,
+        account_id,
+        store.session_epoch_number(session_epoch),
+        daily_login.login_days,
+        daily_login.streak,
+        daily_login.last_login_day,
+      )
+      |> result.replace(saved)
+    _, _ -> Ok(saved)
+  }
 }
 
 /// The account's characters in creation order; an account with none, or no
@@ -2339,9 +2515,14 @@ fn load_character(
           sql.load_character_residence(connection, character_id)
         }),
       )
-      use account_currency_rows <- result.map(
+      use account_currency_rows <- result.try(
         of_the_loaded(characters: loaded.rows, read: fn() {
           sql.load_account_currencies(connection, account_id)
+        }),
+      )
+      use daily_login_rows <- result.map(
+        of_the_loaded(characters: loaded.rows, read: fn() {
+          sql.load_account_daily_login(connection, account_id)
         }),
       )
       pog.Returned(
@@ -2364,6 +2545,7 @@ fn load_character(
             friendships: friendship_rows.rows,
             residences: residence_rows.rows,
             account_currencies: account_currency_rows.rows,
+            daily_logins: daily_login_rows.rows,
           )
         }),
       )
@@ -2389,6 +2571,7 @@ fn load_character(
         friendships: friendship_rows,
         residences: residence_rows,
         account_currencies: account_currency_rows,
+        daily_logins: daily_login_rows,
       ),
     ] -> {
       let assert Ok(epoch) = store.session_epoch(row.session_epoch)
@@ -2419,7 +2602,18 @@ fn load_character(
           naming: naming(row.needs_rename),
         ),
         session_epoch: epoch,
-        daily_login: store.no_daily_login,
+        daily_login: case daily_login_rows {
+          [] -> store.no_daily_login
+          [row] ->
+            store.HeldDailyLogin(
+              login_days: row.login_days,
+              streak: row.streak,
+              last_login_day: row.last_login_day,
+              claimed_through: row.claimed_through,
+            )
+          _ ->
+            panic as "an account's daily login row is unique, so a read returns at most one"
+        },
         saved_health: row.health,
         saved_experience: row.experience,
         items: held.0,
@@ -2527,6 +2721,7 @@ type LoadRow {
     friendships: List(sql.LoadCharacterFriendshipsRow),
     residences: List(sql.LoadCharacterResidenceRow),
     account_currencies: List(sql.LoadAccountCurrenciesRow),
+    daily_logins: List(sql.LoadAccountDailyLoginRow),
   )
 }
 

@@ -615,6 +615,237 @@ from debited, changed;
   |> pog.execute(db)
 }
 
+/// A row you get from running the `claim_daily_login` query
+/// defined in `./src/genesis_prime/platform/store/sql/claim_daily_login.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type ClaimDailyLoginRow {
+  ClaimDailyLoginRow(
+    login_days: Int,
+    streak: Int,
+    last_login_day: Int,
+    claimed_through: Int,
+    item_guid: Option(Int),
+    item2_id: Option(Int),
+    location: Option(Int),
+    bag_index: Option(Int),
+    stack_count: Option(Int),
+    random_stats: Option(Int),
+    charges: Option(Int),
+    item_flags: Option(Int),
+    expires_at_unix_ms: Option(Int),
+  )
+}
+
+/// The daily login rewards of the account `$2` claimed by its character `$1`, all or none, in
+/// one statement. The account's row is set to the login days `$5`, streak `$6`, last login day
+/// `$7` and claimed-through day `$8`, only while the character is still held by the login that
+/// claims (its `session_epoch` is `$3`), the account's `claimed_through` is exactly `$4` (a
+/// missing row reads as 0) and each stack to raise is the character's, of its Item2, with the
+/// count it is held with. The check of `claimed_through` is made again against the row at the
+/// moment of the write, so of two claims that run together the second changes nothing. Each stack
+/// of the lists `$9` to `$12` at the same position (an item's guid, its Item2, the count it is
+/// held with, the count it holds after) is raised, a stack is inserted for each position of the
+/// lists `$13` to `$20` (an Item2, a location, a bag index, a count, the item's random-stat word,
+/// its charges, its flags byte and the Unix milliseconds it runs out, -1 for never), and each
+/// login day of the list `$21` is kept in the account inventory with the account item at the
+/// same position of the list `$22`. It returns one row with the row stored and no stack when none
+/// is made, and none when it changed nothing. A place that holds an item breaks the table's
+/// `character_item_one_per_slot` at the statement's end and the statement changes nothing.
+///
+/// It runs after lock_character_for_save.sql in one transaction, so it waits for a login that
+/// is raising the epoch and then reads the epoch that login stored.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn claim_daily_login(
+  db: pog.Connection,
+  character_id: Int,
+  character_account_id: Int,
+  character_session_epoch: Int,
+  account_daily_login_claimed_through: Int,
+  arg_5: Int,
+  arg_6: Int,
+  arg_7: Int,
+  arg_8: Int,
+  arg_9: List(Int),
+  arg_10: List(Int),
+  arg_11: List(Int),
+  arg_12: List(Int),
+  arg_13: List(Int),
+  arg_14: List(Int),
+  arg_15: List(Int),
+  arg_16: List(Int),
+  arg_17: List(Int),
+  arg_18: List(Int),
+  arg_19: List(Int),
+  arg_20: List(Int),
+  arg_21: List(Int),
+  arg_22: List(Int),
+) -> Result(pog.Returned(ClaimDailyLoginRow), pog.QueryError) {
+  let decoder = {
+    use login_days <- decode.field(0, decode.int)
+    use streak <- decode.field(1, decode.int)
+    use last_login_day <- decode.field(2, decode.int)
+    use claimed_through <- decode.field(3, decode.int)
+    use item_guid <- decode.field(4, decode.optional(decode.int))
+    use item2_id <- decode.field(5, decode.optional(decode.int))
+    use location <- decode.field(6, decode.optional(decode.int))
+    use bag_index <- decode.field(7, decode.optional(decode.int))
+    use stack_count <- decode.field(8, decode.optional(decode.int))
+    use random_stats <- decode.field(9, decode.optional(decode.int))
+    use charges <- decode.field(10, decode.optional(decode.int))
+    use item_flags <- decode.field(11, decode.optional(decode.int))
+    use expires_at_unix_ms <- decode.field(12, decode.optional(decode.int))
+    decode.success(ClaimDailyLoginRow(
+      login_days:,
+      streak:,
+      last_login_day:,
+      claimed_through:,
+      item_guid:,
+      item2_id:,
+      location:,
+      bag_index:,
+      stack_count:,
+      random_stats:,
+      charges:,
+      item_flags:,
+      expires_at_unix_ms:,
+    ))
+  }
+
+  "-- The daily login rewards of the account `$2` claimed by its character `$1`, all or none, in
+-- one statement. The account's row is set to the login days `$5`, streak `$6`, last login day
+-- `$7` and claimed-through day `$8`, only while the character is still held by the login that
+-- claims (its `session_epoch` is `$3`), the account's `claimed_through` is exactly `$4` (a
+-- missing row reads as 0) and each stack to raise is the character's, of its Item2, with the
+-- count it is held with. The check of `claimed_through` is made again against the row at the
+-- moment of the write, so of two claims that run together the second changes nothing. Each stack
+-- of the lists `$9` to `$12` at the same position (an item's guid, its Item2, the count it is
+-- held with, the count it holds after) is raised, a stack is inserted for each position of the
+-- lists `$13` to `$20` (an Item2, a location, a bag index, a count, the item's random-stat word,
+-- its charges, its flags byte and the Unix milliseconds it runs out, -1 for never), and each
+-- login day of the list `$21` is kept in the account inventory with the account item at the
+-- same position of the list `$22`. It returns one row with the row stored and no stack when none
+-- is made, and none when it changed nothing. A place that holds an item breaks the table's
+-- `character_item_one_per_slot` at the statement's end and the statement changes nothing.
+--
+-- It runs after lock_character_for_save.sql in one transaction, so it waits for a login that
+-- is raising the epoch and then reads the epoch that login stored.
+with grown as (
+  select grow.item_guid, grow.item2_id, grow.held_count, grow.new_count
+  from unnest($9::bigint[], $10::int[], $11::int[], $12::int[])
+    as grow (item_guid, item2_id, held_count, new_count)
+),
+allowed as (
+  select character.account_id
+  from character
+  where character.character_id = $1
+    and character.account_id = $2
+    and character.session_epoch = $3
+    and coalesce((
+      select held.claimed_through
+      from account_daily_login as held
+      where held.account_id = character.account_id
+    ), 0) = $4
+    and (
+      select count(*)
+      from grown
+      join character_item as held on held.item_guid = grown.item_guid
+      where held.character_id = $1
+        and held.item2_id = grown.item2_id
+        and held.stack_count = grown.held_count
+    ) = (select count(*) from grown)
+),
+stored as (
+  insert into account_daily_login (account_id, login_days, streak, last_login_day, claimed_through)
+  select allowed.account_id, $5, $6, $7, $8
+  from allowed
+  on conflict (account_id) do update
+    set login_days = greatest(account_daily_login.login_days, excluded.login_days),
+        streak = case
+          when excluded.last_login_day >= account_daily_login.last_login_day then excluded.streak
+          else account_daily_login.streak
+        end,
+        last_login_day = greatest(account_daily_login.last_login_day, excluded.last_login_day),
+        claimed_through = excluded.claimed_through
+    where account_daily_login.claimed_through = $4
+  returning login_days, streak, last_login_day, claimed_through
+),
+raised as (
+  update character_item as held
+  set stack_count = grown.new_count
+  from grown
+  where held.item_guid = grown.item_guid
+    and held.character_id = $1
+    and exists (select 1 from stored)
+  returning held.item_guid
+),
+kept as (
+  insert into account_daily_login_held (account_id, login_day, account_item_id)
+  select $2, day.login_day, day.account_item_id
+  from unnest($21::int[], $22::int[]) as day (login_day, account_item_id)
+  where exists (select 1 from stored)
+  on conflict (account_id, login_day) do nothing
+  returning login_day
+),
+made as (
+  insert into character_item (character_id, item2_id, location, bag_index, stack_count, random_stats, charges, item_flags, expires_at_unix_ms)
+  select $1, new_stack.item2_id, new_stack.location::smallint, new_stack.bag_index, new_stack.stack_count, new_stack.random_stats, new_stack.charges, new_stack.item_flags::smallint, nullif(new_stack.expires_at_unix_ms, -1)
+  from unnest($13::int[], $14::int[], $15::int[], $16::int[], $17::bigint[], $18::int[], $19::int[], $20::bigint[])
+    with ordinality as new_stack (item2_id, location, bag_index, stack_count, random_stats, charges, item_flags, expires_at_unix_ms, position)
+  where exists (select 1 from stored)
+  order by new_stack.position
+  returning item_guid, item2_id, location::int as location, bag_index, stack_count, random_stats, charges, item_flags::int as item_flags, expires_at_unix_ms
+)
+select
+  stored.login_days,
+  stored.streak,
+  stored.last_login_day,
+  stored.claimed_through,
+  made.item_guid,
+  made.item2_id,
+  made.location,
+  made.bag_index,
+  made.stack_count,
+  made.random_stats,
+  made.charges,
+  made.item_flags,
+  made.expires_at_unix_ms
+from stored
+left join made on true
+order by made.item_guid;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(character_id))
+  |> pog.parameter(pog.int(character_account_id))
+  |> pog.parameter(pog.int(character_session_epoch))
+  |> pog.parameter(pog.int(account_daily_login_claimed_through))
+  |> pog.parameter(pog.int(arg_5))
+  |> pog.parameter(pog.int(arg_6))
+  |> pog.parameter(pog.int(arg_7))
+  |> pog.parameter(pog.int(arg_8))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_9))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_10))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_11))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_12))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_13))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_14))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_15))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_16))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_17))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_18))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_19))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_20))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_21))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_22))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `create_character` query
 /// defined in `./src/genesis_prime/platform/store/sql/create_character.sql`.
 ///
@@ -1477,6 +1708,60 @@ order by account_currency_type_id;
 "
   |> pog.query
   |> pog.parameter(pog.int(account_id))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `load_account_daily_login` query
+/// defined in `./src/genesis_prime/platform/store/sql/load_account_daily_login.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type LoadAccountDailyLoginRow {
+  LoadAccountDailyLoginRow(
+    login_days: Int,
+    streak: Int,
+    last_login_day: Int,
+    claimed_through: Int,
+  )
+}
+
+/// The daily login an account holds: the login days counted, the streak, the UTC day number of the
+/// last day counted and the last login day claimed. An account with no row has none.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn load_account_daily_login(
+  db: pog.Connection,
+  arg_1: Int,
+) -> Result(pog.Returned(LoadAccountDailyLoginRow), pog.QueryError) {
+  let decoder = {
+    use login_days <- decode.field(0, decode.int)
+    use streak <- decode.field(1, decode.int)
+    use last_login_day <- decode.field(2, decode.int)
+    use claimed_through <- decode.field(3, decode.int)
+    decode.success(LoadAccountDailyLoginRow(
+      login_days:,
+      streak:,
+      last_login_day:,
+      claimed_through:,
+    ))
+  }
+
+  "-- The daily login an account holds: the login days counted, the streak, the UTC day number of the
+-- last day counted and the last login day claimed. An account with no row has none.
+select
+  login_days,
+  streak,
+  last_login_day,
+  claimed_through
+from account_daily_login
+where account_id = $1;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(arg_1))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }
@@ -3353,6 +3638,72 @@ select
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_4))
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_5))
   |> pog.parameter(pog.array(fn(value) { pog.bool(value) }, arg_6))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `save_daily_login` query
+/// defined in `./src/genesis_prime/platform/store/sql/save_daily_login.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type SaveDailyLoginRow {
+  SaveDailyLoginRow(login_days: Int)
+}
+
+/// Stores the account's counted login day `$6` (a UTC day number) of the character `$1` of the
+/// account `$2`, when the login that counts it still holds the character (its `session_epoch`
+/// `$3` is the stored one): the days counted `$4` and the streak `$5` after it. The row is made
+/// when the account has none, with nothing claimed. A row that already holds that day or a later
+/// one is left as it is, so two characters that count the same day store it once and no save
+/// lowers a count, and `claimed_through` is never touched here. It returns one row when it made
+/// or raised the row and none otherwise.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn save_daily_login(
+  db: pog.Connection,
+  character_id: Int,
+  character_account_id: Int,
+  character_session_epoch: Int,
+  arg_4: Int,
+  arg_5: Int,
+  arg_6: Int,
+) -> Result(pog.Returned(SaveDailyLoginRow), pog.QueryError) {
+  let decoder = {
+    use login_days <- decode.field(0, decode.int)
+    decode.success(SaveDailyLoginRow(login_days:))
+  }
+
+  "-- Stores the account's counted login day `$6` (a UTC day number) of the character `$1` of the
+-- account `$2`, when the login that counts it still holds the character (its `session_epoch`
+-- `$3` is the stored one): the days counted `$4` and the streak `$5` after it. The row is made
+-- when the account has none, with nothing claimed. A row that already holds that day or a later
+-- one is left as it is, so two characters that count the same day store it once and no save
+-- lowers a count, and `claimed_through` is never touched here. It returns one row when it made
+-- or raised the row and none otherwise.
+insert into account_daily_login (account_id, login_days, streak, last_login_day, claimed_through)
+select character.account_id, $4, $5, $6, 0
+from character
+where character.character_id = $1
+  and character.account_id = $2
+  and character.session_epoch = $3
+on conflict (account_id) do update
+  set login_days = excluded.login_days,
+      streak = excluded.streak,
+      last_login_day = excluded.last_login_day
+  where account_daily_login.last_login_day < excluded.last_login_day
+returning login_days;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(character_id))
+  |> pog.parameter(pog.int(character_account_id))
+  |> pog.parameter(pog.int(character_session_epoch))
+  |> pog.parameter(pog.int(arg_4))
+  |> pog.parameter(pog.int(arg_5))
+  |> pog.parameter(pog.int(arg_6))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }
