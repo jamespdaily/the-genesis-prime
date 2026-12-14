@@ -29,10 +29,14 @@ import genesis_prime/data/table/id
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{type Now, Now}
 import genesis_prime/platform/store/store.{
-  type HeldDailyLogin, DailyLoginClaimed, ForItems, HeldDailyLogin,
+  type HeldDailyLogin, DailyLoginAlreadyClaimed, DailyLoginClaimed, ForItems,
+  HeldDailyLogin,
 }
 import gleam/list
+import gleam/string
 import support/character_rule_driver_support
+import support/fixture_tables
+import support/planted_table.{Integer}
 import tools/owned_test
 
 const ms_to_midnight = 12_800_000
@@ -46,6 +50,11 @@ const operation_request_rewards = 16
 const result_ok = 0
 
 const result_generic_fail = 1
+
+const result_already_claimed = 13
+
+/// The test clock's UTC day, 20,202 (2025-04-24).
+const today = 20_202
 
 /// The test clock moved `ms` milliseconds on (a FILETIME tick is 100 nanoseconds).
 fn clock_after(ms ms: Int) -> Now {
@@ -325,4 +334,163 @@ pub fn claim_answers_with_items_then_update_then_result_test() -> Nil {
 
 fn id_of(value: Int) -> id.Item2Id {
   id.Item2Id(value)
+}
+
+/// The claim of `held`'s waiting days at 1,000 ms, asked of the store: the character's state.
+fn claim_asked(player player: #(State, Rules)) -> #(State, Rules) {
+  let #(state, rules) = player
+  let #(state, _) =
+    taking(
+      state:,
+      rules:,
+      at: clock_after(ms: 0),
+      message: character_message.DailyLoginEntered,
+    )
+  let #(state, outs) =
+    taking(
+      state:,
+      rules:,
+      at: clock_after(ms: 1000),
+      message: character_message.DailyLoginRequested,
+    )
+  assert list.any(outs, fn(out) {
+    case out {
+      Ask(..) -> True
+      _ -> False
+    }
+  })
+    as "the claim of the waiting days asks the store"
+  #(state, rules)
+}
+
+fn answered_already_claimed(
+  held held: HeldDailyLogin,
+  stored stored: HeldDailyLogin,
+) -> #(State, List(Out)) {
+  let #(state, rules) = claim_asked(player: player_holding(held:))
+  taking(
+    state:,
+    rules:,
+    at: clock_after(ms: 2000),
+    message: character_message.Answered(
+      outcome: character_ask.Answered(
+        answer: ForItems(answer: DailyLoginAlreadyClaimed(daily_login: stored)),
+      ),
+    ),
+  )
+}
+
+/// The store holds the row a claim of another sitting saved. The character counts today on it
+/// with the rule it counts its own row with: one day more, up to the last reward day (365), when
+/// the row has not counted today (the client's timer adds a day, `0x140005540`). The cap is not
+/// the character's own count.
+pub fn the_row_the_store_holds_is_counted_with_the_same_cap_as_the_character_own_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let waiting =
+    HeldDailyLogin(
+      login_days: 3,
+      streak: 1,
+      last_login_day: today,
+      claimed_through: 0,
+    )
+  let from_yesterday =
+    HeldDailyLogin(
+      login_days: 3,
+      streak: 2,
+      last_login_day: today - 1,
+      claimed_through: 3,
+    )
+  [
+    #(
+      waiting,
+      from_yesterday,
+      4,
+      "the character's own count equals the stored one: today still adds a day",
+    ),
+    #(
+      HeldDailyLogin(..waiting, login_days: 2),
+      from_yesterday,
+      4,
+      "the character's own count is below the stored one: today still adds a day",
+    ),
+    #(
+      HeldDailyLogin(..waiting, login_days: 9),
+      from_yesterday,
+      4,
+      "the character's own count is above the stored one: the stored row counts, not the own",
+    ),
+    #(
+      waiting,
+      HeldDailyLogin(..from_yesterday, last_login_day: today),
+      3,
+      "the stored row counted today already: no second day",
+    ),
+  ]
+  |> list.each(fn(row) {
+    let #(held, stored, total, why) = row
+    let #(state, outs) = answered_already_claimed(held:, stored:)
+    let frames = frames_of(outs:)
+    assert list.map(
+        world_entry_support.daily_login_updates(frames:),
+        fn(update) { update.login_days_total },
+      )
+      == [total]
+      as { "the window's total, when " <> why }
+    assert state.daily_login.login_days == total
+      as { "the character's own row, when " <> why }
+    assert world_entry_support.account_operation_results(frames:)
+      == [
+        AccountOperationResult(
+          operation: operation_request_rewards,
+          result: result_already_claimed,
+        ),
+      ]
+      as { "the result is AlreadyClaimed, when " <> why }
+  })
+}
+
+/// An item the tables do not read cannot be placed. The client's reward is not a thing the
+/// server may drop silently: the log says which day and why, and the day stays with the account
+/// (the day is held, as a day that does not fit is).
+pub fn a_reward_item_the_tables_do_not_read_is_logged_and_its_day_held_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Item2 83615 (day 1's item) names an Item2Type row the tables lack, so its stack limit is
+  // not read (`item_property.stack_limit`: `NoRow`).
+  use tables <- fixture_tables.changed(table: "Item2", id: 83_615, with: [
+    #("item2TypeId", Integer(999_999)),
+  ])
+  let #(player, rules) =
+    character_rule_driver_support.a_player_in(tables:, level: 3, quests: [])
+  let state = State(..player.character, daily_login: store.no_daily_login)
+  let #(state, _) =
+    taking(
+      state:,
+      rules:,
+      at: clock_after(ms: 0),
+      message: character_message.DailyLoginEntered,
+    )
+  let #(_, outs) =
+    taking(
+      state:,
+      rules:,
+      at: clock_after(ms: 1000),
+      message: character_message.DailyLoginRequested,
+    )
+  let assert [
+    Ask(request: store.Items(store.ClaimDailyLogin(held_days:, ..)), ..),
+  ] =
+    list.filter(outs, fn(out) {
+      case out {
+        Ask(..) -> True
+        _ -> False
+      }
+    })
+    as "the claim asks the store"
+  assert list.map(held_days, fn(day) { day.login_day }) == [1]
+    as "day 1's item is not read, so its day stays with the account"
+  let assert [#(level, text)] = character_rule_driver_support.logs(outs:)
+    as "one line is logged: the unread item"
+  assert level == step.LogError as "an unread reward item is an error"
+  assert string.contains(text, "login day 1") as "the line names the day"
+  assert string.contains(text, "83615") as "the line names the Item2"
 }
