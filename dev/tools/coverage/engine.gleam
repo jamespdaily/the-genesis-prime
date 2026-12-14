@@ -267,7 +267,8 @@ const kill_set_gap =
 /// currency the CurrencyType table has a row for) are given by the turn-in
 /// (genesis_prime/character/quest/quest_turn_in). The turn-in saves an account currency (type 7,
 /// every currency the AccountCurrencyType table has a row for) and does not tell the client, and
-/// a rotation essence (type 10) as the amount of the day's one essence of the server's pick.
+/// a rotation essence (type 10) as the amount of the day's one essence of the server's pick, which the rotation of
+/// genesis_prime/character/reward/reward_rotation lists in the reward window.
 fn quest_rewards() -> EngineDeclaration {
   let reward_type = fn(type_number, reason) {
     Missing(type_number:, reason:, fact_key: "Quest2Reward.quest2RewardTypeId")
@@ -292,7 +293,7 @@ fn quest_rewards() -> EngineDeclaration {
       ),
       reward_type(
         10,
-        "the pick of the essence is the server's guess; worldDifficultyFlags is ignored; the reward window lists no essence until the server tells the client its rotation",
+        "the pick of the essence is the server's guess; worldDifficultyFlags is ignored; the reward window lists the essence of the rotation the server tells (genesis_prime/character/reward/reward_rotation), whose entry id, days and pick are the server's guesses",
       ),
     ],
     unread_rows: no_unread_rows,
@@ -600,6 +601,11 @@ fn messages() -> EngineDeclaration {
         type_number: 0x012B,
         reason: "type 1, the shared-challenge preference, is not kept, so the server does not know it",
         fact_key: "opcode.0x12b",
+      ),
+      Missing(
+        type_number: 0x078F,
+        reason: "the claim gives the waiting days: a plain day goes to the bags, one item for each day, and a milestone day is kept for the account, which the player cannot see or take because the account inventory's messages (0x96D, 0x975) are not built; a day that has a prerequisite is kept without the check, the premium lockbox key (0x79E) is not handled, and the update always tells the key status Disabled",
+        fact_key: "opcode.0x78f",
       ),
       Missing(
         type_number: 0x0180,

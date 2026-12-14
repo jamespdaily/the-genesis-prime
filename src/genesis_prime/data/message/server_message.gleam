@@ -17,6 +17,9 @@ import genesis_prime/data/message/account_currency_list.{
 }
 import genesis_prime/data/message/account_currency_set.{type AccountCurrencySet}
 import genesis_prime/data/message/account_entitlements.{type AccountEntitlements}
+import genesis_prime/data/message/account_operation_result.{
+  type AccountOperationResult,
+}
 import genesis_prime/data/message/achievement_list.{type AchievementList}
 import genesis_prime/data/message/achievement_update.{type AchievementUpdate}
 import genesis_prime/data/message/action_set.{type ActionSet}
@@ -52,6 +55,7 @@ import genesis_prime/data/message/create_character_result.{
 }
 import genesis_prime/data/message/currency_changed.{type CurrencyChanged}
 import genesis_prime/data/message/currency_gained.{type CurrencyGained}
+import genesis_prime/data/message/daily_login_update.{type DailyLoginUpdate}
 import genesis_prime/data/message/delete_character_result.{
   type DeleteCharacterResult,
 }
@@ -129,6 +133,7 @@ import genesis_prime/data/message/rename_character_result.{
 import genesis_prime/data/message/reputation_changed.{type ReputationChanged}
 import genesis_prime/data/message/resurrection_window.{type ResurrectionWindow}
 import genesis_prime/data/message/reward_properties.{type RewardProperties}
+import genesis_prime/data/message/reward_rotation.{type RewardRotation}
 import genesis_prime/data/message/reward_tracks_reload.{type RewardTracksReload}
 import genesis_prime/data/message/schematic_learned.{type SchematicLearned}
 import genesis_prime/data/message/server_hello.{type ServerHello}
@@ -334,6 +339,7 @@ pub type ServerMessage {
   OwnedTitleUpdate(message: OwnedTitleUpdate)
   UnitTitle(message: UnitTitle)
   RewardTracksReload(message: RewardTracksReload)
+  RewardRotation(message: RewardRotation)
   GoodContracts(message: GoodContracts)
   CharacterInfoShortAnswer(message: CharacterInfoShortAnswer)
   CharacterInfoFullAnswer(message: CharacterInfoFullAnswer)
@@ -345,6 +351,8 @@ pub type ServerMessage {
   LootRemove(message: LootRemove)
   LootTaken(message: LootTaken)
   UnitCreatePinata(message: UnitCreatePinata)
+  DailyLoginUpdate(message: DailyLoginUpdate)
+  AccountOperationResult(message: AccountOperationResult)
 }
 
 /// Why a body is not a message the server sends.
@@ -698,6 +706,7 @@ pub fn decode(
     0x0189 -> decoded(body, message_id, unit_title.decode, UnitTitle)
     0x07D3 ->
       decoded(body, message_id, reward_tracks_reload.decode, RewardTracksReload)
+    0x07CA -> decoded(body, message_id, reward_rotation.decode, RewardRotation)
     0x0252 -> decoded(body, message_id, good_contracts.decode, GoodContracts)
     0x0598 ->
       decoded(
@@ -721,6 +730,15 @@ pub fn decode(
     0x07F2 -> decoded(body, message_id, loot_notify.decode, LootNotify)
     0x08A1 -> decoded(body, message_id, loot_remove.decode, LootRemove)
     0x08A5 -> decoded(body, message_id, loot_taken.decode, LootTaken)
+    0x096E ->
+      decoded(body, message_id, daily_login_update.decode, DailyLoginUpdate)
+    0x0970 ->
+      decoded(
+        body,
+        message_id,
+        account_operation_result.decode,
+        AccountOperationResult,
+      )
     _ -> Error(UnknownMessage(message_id:))
   }
 }
@@ -858,6 +876,7 @@ pub fn name(message: ServerMessage) -> String {
     OwnedTitleUpdate(..) -> "owned_title_update"
     UnitTitle(..) -> "unit_title"
     RewardTracksReload(..) -> "reward_tracks_reload"
+    RewardRotation(..) -> "reward_rotation"
     GoodContracts(..) -> "good_contracts"
     CharacterInfoShortAnswer(..) -> "character_info_short_answer"
     CharacterInfoFullAnswer(..) -> "character_info_full_answer"
@@ -869,6 +888,8 @@ pub fn name(message: ServerMessage) -> String {
     LootRemove(..) -> "loot_remove"
     LootTaken(..) -> "loot_taken"
     UnitCreatePinata(..) -> "unit_create_pinata"
+    DailyLoginUpdate(..) -> "daily_login_update"
+    AccountOperationResult(..) -> "account_operation_result"
   }
 }
 

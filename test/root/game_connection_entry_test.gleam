@@ -103,6 +103,7 @@ pub fn message_0x07dd_asks_the_store_for_the_character_then_the_map_and_the_answ
             tradeskills: [],
             achievements: [],
             titles: [],
+            daily_login: store.no_daily_login,
             friendships: [],
             residence: None,
             rest_experience: 0,
@@ -147,7 +148,7 @@ pub fn message_0x07dd_asks_the_store_for_the_character_then_the_map_and_the_answ
   assert game_client.without_passive_cast(
       ids: game_connection_support.written_ids(taken),
     )
-    == game_client.world_entry_ids
+    == game_client.world_entry_written_ids()
     as "the order the client needs: 0xAD first; 0x262 before 0x19B; 0x19B before 0x6BC, 0x636 and 0x61 (the client drops 0x6BC until 0x19B has set the player, opcode.0x6bc); 0x6B4 right after 0x6BC (opcode.0x6b4: the client drops it until it has a path); 0xF1 after 0xAD (opcode.0xad, opcode.0x19b, opcode.0x6bc, opcode.0x636, opcode.0x61, opcode.0xf1)"
   let after_the_burst =
     list.filter(support.effects_of(taken), fn(effect) {
@@ -174,6 +175,7 @@ pub fn message_0x07dd_asks_the_store_for_the_character_then_the_map_and_the_answ
       OwnEffect(step.JoinGroup(game_connection_support.zone_group(4961))),
       OwnEffect(StartTimer(TimerId(2), 60_000)),
       OwnEffect(StartTimer(TimerId(10), 48_800_000)),
+      OwnEffect(StartTimer(TimerId(18), 12_800_000)),
     ]
     as "the connection watches the unit of its player before it tells the unit to begin, joins its groups, the save timer starts and the quest reset timer starts for Friday 2025-04-25 10:00 UTC, 48,800,000 ms after the entry"
   assert support.asked(taken) == None
@@ -417,6 +419,7 @@ pub fn an_answer_that_is_none_world_entry_asked_for_is_a_bug_with_reason_8_and_a
               tradeskills: [],
               achievements: [],
               titles: [],
+              daily_login: store.no_daily_login,
               friendships: [],
               residence: None,
               rest_experience: 0,
@@ -514,7 +517,7 @@ pub fn a_watch_the_rule_did_not_open_ending_in_the_world_is_a_bug_with_an_error_
   assert list.length(support.logs_of(step: taken, level: LogError)) == 1
 }
 
-// Kept: the pause cancels the stay's four timers, which is the host's (`connection/world.paused`).
+// Kept: the pause cancels the stay's six timers, which is the host's (`connection/world.paused`).
 pub fn the_end_of_sessions_in_the_world_claims_again_and_the_claim_puts_the_player_back_in_the_world_test() -> Nil {
   use <- owned_test.run(10_000)
   let #(state, taken) =
@@ -530,8 +533,9 @@ pub fn the_end_of_sessions_in_the_world_claims_again_and_the_claim_puts_the_play
       OwnEffect(CancelTimer(TimerId(11))),
       OwnEffect(CancelTimer(TimerId(13))),
       OwnEffect(CancelTimer(TimerId(17))),
+      OwnEffect(CancelTimer(TimerId(18))),
     ]
-    as "Sessions is likely still restarting, so the claim waits a moment, as in character select; the save, quest reset, quest deadline, item expiry and loot holder timers are cancelled meanwhile"
+    as "Sessions is likely still restarting, so the claim waits a moment, as in character select; the save, quest reset, quest deadline, item expiry, loot holder and daily login timers are cancelled meanwhile"
   assert support.writes(taken) == [] as "the client sees nothing"
   let #(state, taken) =
     game_connection_support.feed(state, OwnEvent(TimerFired(TimerId(1))))

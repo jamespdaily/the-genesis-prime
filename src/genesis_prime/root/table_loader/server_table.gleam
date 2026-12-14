@@ -6,6 +6,7 @@
 //// tables load every table (`genesis_prime/root/table_loader/table.load`).
 
 import genesis_prime/data/table/account_currency_type
+import genesis_prime/data/table/account_item
 import genesis_prime/data/table/achievement
 import genesis_prime/data/table/achievement_checklist
 import genesis_prime/data/table/action_slot_prereq
@@ -33,6 +34,7 @@ import genesis_prime/data/table/creature_level
 import genesis_prime/data/table/currency_type
 import genesis_prime/data/table/customization_parameter
 import genesis_prime/data/table/customization_parameter_map
+import genesis_prime/data/table/daily_login_reward
 import genesis_prime/data/table/eldan_augmentation
 import genesis_prime/data/table/eldan_augmentation_category
 import genesis_prime/data/table/episode
@@ -78,6 +80,7 @@ import genesis_prime/data/table/quest_objective
 import genesis_prime/data/table/race
 import genesis_prime/data/table/reward_property
 import genesis_prime/data/table/reward_property_premium_modifier
+import genesis_prime/data/table/reward_rotation_content
 import genesis_prime/data/table/reward_rotation_essence
 import genesis_prime/data/table/reward_track
 import genesis_prime/data/table/reward_track_rewards
@@ -215,6 +218,10 @@ import genesis_prime/root/table_loader/requirement
 /// - Race: a player's hit radius (genesis_prime/shared/combat/hit_radius).
 /// - RewardPropertyPremiumModifier and RewardProperty: the allowances a premium
 ///   tier gives and which of them are integers (genesis_prime/shared/item/reward_property).
+/// - DailyLoginReward and AccountItem: the item each login day gives and whether the account keeps
+///   it (genesis_prime/character/daily_login).
+/// - RewardRotationContent: the contents of type 2 the rotation lists an essence under
+///   (genesis_prime/character/reward/reward_rotation).
 /// - RewardRotationEssence: the account currencies a quest reward of rotation essence may give and
 ///   the level each needs (genesis_prime/character/quest/rotation_essence_reward).
 /// - RewardTrack and RewardTrackRewards, with Prerequisite, PeriodicQuestGroup and Quest2: the
@@ -233,6 +240,7 @@ import genesis_prime/root/table_loader/requirement
 pub fn entries() -> List(store.Entry) {
   [
     account_currency_type.entry(),
+    account_item.entry(),
     achievement.entry(),
     achievement_checklist.entry(),
     action_slot_prereq.entry(),
@@ -259,6 +267,7 @@ pub fn entries() -> List(store.Entry) {
     currency_type.entry(),
     customization_parameter.entry(),
     customization_parameter_map.entry(),
+    daily_login_reward.entry(),
     eldan_augmentation.entry(),
     eldan_augmentation_category.entry(),
     episode.entry(),
@@ -303,6 +312,7 @@ pub fn entries() -> List(store.Entry) {
     race.entry(),
     reward_property.entry(),
     reward_property_premium_modifier.entry(),
+    reward_rotation_content.entry(),
     reward_rotation_essence.entry(),
     reward_track.entry(),
     reward_track_rewards.entry(),

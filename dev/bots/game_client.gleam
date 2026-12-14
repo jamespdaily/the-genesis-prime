@@ -1179,7 +1179,22 @@ pub fn read_entry_kept(
   game game: Game,
   have have: BitArray,
 ) -> #(List(Frame), BitArray) {
-  entry_read(game:, have:, read: [])
+  let #(frames, _update, rest) = read_entry_and_update_kept(game:, have:)
+  #(frames, rest)
+}
+
+/// `read_entry_kept`, and the daily login window's state (0x96E) the character writes right
+/// after the unit's burst at a play entry (`genesis_prime/character/daily_login`), which
+/// `read_entry_kept` takes off the connection and leaves out.
+pub fn read_entry_and_update_kept(
+  game game: Game,
+  have have: BitArray,
+) -> #(List(Frame), Frame, BitArray) {
+  let #(frames, rest) = entry_read(game:, have:, read: [])
+  let #(update, rest) = next(game:, have: rest)
+  assert update.message_id == 0x096E
+    as "the character writes the daily login window's state right after the unit's burst at a play entry"
+  #(frames, update, rest)
 }
 
 fn entry_read(
@@ -1729,6 +1744,16 @@ pub const world_entry_ids = [
   0x01DA,
   0x01BC,
 ]
+
+/// The ids the character writes after the unit's burst at a play entry, which the unit-level
+/// connection tests see after `world_entry_ids` in the order written: the daily login window's
+/// state (0x96E, opcode.0x96e; `genesis_prime/character/daily_login`).
+pub const world_entry_character_ids = [0x096E]
+
+/// The ids of everything the server writes at a play entry, in the order written.
+pub fn world_entry_written_ids() -> List(Int) {
+  list.append(world_entry_ids, world_entry_character_ids)
+}
 
 /// The ids without the messages of the innate passive's cast and the sprint's (0x7FF, 0x7F4 and
 /// 0x7FE): the entry's last effects start them (`world_entry.StartStanding`, `shared/spell/sprint`),

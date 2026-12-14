@@ -113,8 +113,8 @@ pub fn the_messages_in_the_clients_wrapper_are_rows_with_the_stages_that_take_th
 
 pub fn a_message_with_no_row_is_taken_at_no_stage_either_way_test() -> Nil {
   use <- owned_test.run(5000)
-  // 0x082D and 0x07CC are messages the game connection's tests log as unhandled.
-  list.each([0x07CC, 0x082D], fn(id) {
+  // 0x082D is a message the game connection's tests log as unhandled.
+  list.each([0x082D], fn(id) {
     list.each(stages, fn(stage) {
       assert routing.route(stage, OnItsOwn, id) == Error(Nil)
       assert routing.route(stage, InsideWorldMessage, id) == Error(Nil)
@@ -402,6 +402,30 @@ pub fn routing_table_test() -> Nil {
     as "0x06B2 is not taken outside 0x038C"
 }
 
+pub fn the_rotation_request_is_taken_by_the_character_inside_the_world_only_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The recording `2026-12-03-select-gear-session` sends the 14 requests inside the 0x038C
+  // carrier after the world entry (opcode.0x7cc).
+  assert routing.route(AtWorld, InsideWorldMessage, 0x07CC)
+    == Ok(routing.RewardRotation)
+    as "0x07CC is the rotation request row in the world"
+  let assert Ok(routed) =
+    routing.placed(arrival: InsideWorldMessage, message_id: 0x07CC)
+    as "0x07CC has a row inside the carrier"
+  assert routed.owner == Character as "the character answers it"
+  assert routed.reads == [] as "the answer reads no unit fact"
+  assert routing.route(BeforeHelloReply, InsideWorldMessage, 0x07CC)
+    == Error(Nil)
+    as "0x07CC is not taken before the hello reply"
+  assert routing.route(AtCharacterSelect, InsideWorldMessage, 0x07CC)
+    == Error(Nil)
+    as "0x07CC is not taken in character select: the connection logs it as unhandled"
+  list.each(stages, fn(stage) {
+    assert routing.route(stage, OnItsOwn, 0x07CC) == Error(Nil)
+      as "0x07CC is not taken outside 0x038C"
+  })
+}
+
 /// The owner of each message and the unit facts its rule reads, by where the
 /// message arrives.
 const owners = [
@@ -476,6 +500,9 @@ const owners = [
   #(InsideWorldMessage, 0x03B4, Character, []),
   #(InsideWorldMessage, 0x03C1, Character, []),
   #(InsideWorldMessage, 0x03C2, Character, []),
+  // The request for the reward rotation of a content type reads no unit fact: the character's
+  // quest log and tables answer it.
+  #(InsideWorldMessage, 0x07CC, Character, []),
   // The character after the unit, reading the picture and the place: the talk to a
   // unit and the accept and retry of a quest.
   #(InsideWorldMessage, 0x07EA, CharacterAfterUnit, [PictureFact, PlaceFact]),
@@ -517,6 +544,8 @@ const owners = [
   #(InsideWorldMessage, 0x0149, CharacterAfterUnit, [LifeFact]),
   #(InsideWorldMessage, 0x00B1, CharacterAfterUnit, [LifeFact]),
   // The unlock of a path, which reads the life for the combat flag.
+  // The claim of the daily login rewards, which the character takes with no unit fact.
+  #(InsideWorldMessage, 0x078F, Character, []),
   #(InsideWorldMessage, 0x06BD, CharacterAfterUnit, [LifeFact]),
   // The change of the active path, which reads the life for the combat flag and the place for the
   // path log of the zone the player stands in.

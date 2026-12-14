@@ -811,7 +811,7 @@ fn latest_of(latest latest: Resets) -> Int {
 
 /// The milliseconds from `at_ms` to the next daily or weekly reset: an instant at
 /// `at_ms` has passed.
-fn until_next(numbers numbers: GameNumbers, at_ms at_ms: Int) -> Int {
+pub fn until_next(numbers numbers: GameNumbers, at_ms at_ms: Int) -> Int {
   let latest = latest_resets(numbers:, at_ms:)
   int.min(latest.daily + day_ms, latest.weekly + week_ms) - at_ms
 }

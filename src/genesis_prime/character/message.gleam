@@ -161,6 +161,11 @@ pub type Message {
   QuestDone(facts: unit_facts.Facts, quest_id: Int)
   /// A timer of the character fired.
   Timer(timer: Timer)
+  /// The player entered the world: the account's daily login day is counted, and the window's
+  /// state is sent once (genesis_prime/character/daily_login).
+  DailyLoginEntered
+  /// The client asked to claim the days waiting in the daily login window (0x078F).
+  DailyLoginRequested
   /// The end of one input of the connection, which the host sends where
   /// `quest_turn_in.completing` runs today: the next quest the server owes the player
   /// completed is taken and asked for, and with none owed the next drop a kill owes them is
@@ -225,6 +230,9 @@ pub type Message {
   /// in the store and answers 0x0599. `own_realm` is the realm this server serves; a request for
   /// another realm is answered not found with no lookup.
   Informed(asked: CharacterInfoRequest, own_realm: Int)
+  /// The client's request for the reward rotation of one content type (0x07CC), read: the
+  /// character answers with the rotation it tells (0x07CA) or with nothing.
+  RotationAsked(content_type: Int)
   /// The client's request to add (0x03B4) or remove (0x03C1, 0x03C2) an entry about another
   /// character, read: the character checks it, looks the character up in the store when the
   /// request names one and writes the change. `own_realm` is the realm this server serves, which
@@ -267,6 +275,8 @@ pub type Timer {
   QuestDeadlineTimer
   /// The earliest moment a drop's corpse in the loot holder runs out.
   LootHolderTimer
+  /// The next UTC midnight, the start of the next login day.
+  DailyLoginTimer
 }
 
 /// What an end writes and logs, besides the save of the player's place: a log

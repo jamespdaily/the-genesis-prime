@@ -631,6 +631,19 @@ fn carried_out(
           )),
         ]),
       )
+    [character_rule.StartsDailyLoginTimer(after_ms:), ..rest] ->
+      carried_out(
+        session:,
+        original:,
+        now:,
+        outs: rest,
+        written: list.append(written, [
+          OwnEffect(StartTimer(
+            timer: connection_state.daily_login_timer,
+            after_ms:,
+          )),
+        ]),
+      )
     [character_rule.StartsReportDeadline(request:), ..rest] ->
       carried_out(
         session:,

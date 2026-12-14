@@ -1117,6 +1117,7 @@ pub fn a_stored_character_with_world_0_loads_as_no_place_test() -> Nil {
       tradeskills: [],
       achievements: [],
       titles: [],
+      daily_login: store.no_daily_login,
       friendships: [],
       residence: None,
       rest_experience: 0,
@@ -1237,6 +1238,7 @@ pub fn a_load_gives_the_accounts_character_with_its_saved_place_and_not_another_
       tradeskills: [],
       achievements: [],
       titles: [],
+      daily_login: store.no_daily_login,
       friendships: [],
       residence: None,
       rest_experience: 0,
@@ -1537,6 +1539,7 @@ fn save_progress(
       level:,
       quests: [],
       action_sets: limited_action_set.rows(saved: limited_action_set.none()),
+      daily_login: store.no_daily_login,
     )),
   )
 }
@@ -3274,6 +3277,7 @@ fn save_log(
       level: 1,
       quests:,
       action_sets: limited_action_set.rows(saved: limited_action_set.none()),
+      daily_login: store.no_daily_login,
     )),
   )
 }
@@ -7678,6 +7682,7 @@ fn save_sets_and_quests(
       level: 1,
       quests:,
       action_sets:,
+      daily_login: store.no_daily_login,
     )),
   )
 }

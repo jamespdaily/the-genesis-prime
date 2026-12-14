@@ -114,9 +114,11 @@ pub fn a_path_change_on_the_real_socket_sends_the_frames_in_order_and_a_refusal_
   let nothing =
     PathExperience(soldier: 0, settler: 0, scientist: 0, explorer: 0)
   send_play(game:, character_id: character)
+  // The entry ends with the daily login window's state (0x96E), which the character writes after
+  // its chat burst (0x1BC).
   let #(_, have) =
     game_client.read_until(game:, have: <<>>, found: fn(frames) {
-      list.any(frames, fn(frame) { frame.message_id == 0x01BC })
+      list.any(frames, fn(frame) { frame.message_id == 0x096E })
     })
   // No change before: path 3 is free.
   game_client.send_world(

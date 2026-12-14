@@ -48,6 +48,12 @@
 ////                                     ─▶ Lost    reason 8; the connection's end saves the place
 ////                                                (the write may have committed; no frame, the next
 ////                                                login loads the mask and the total the store holds)
+//// ClaimingDailyLogin an answer of the items ─▶ ReadClaimingDailyLogin   (the claim saved, a claim
+////                                        another sitting made first, not saved, refused)
+////             unavailable, not running, ended, no answer in time
+////                                     ─▶ Lost    reason 8; the connection's end saves the place
+////                                                (the write may have committed; no frame, the next
+////                                                login loads the row and the bags the store holds)
 //// Changing    an answer of the items   ─▶ ReadChanging   (the total after or saved, not saved, refused)
 ////             unavailable, not running, ended, no answer in time
 ////                                     ─▶ Lost    reason 8; the connection's end saves the place
@@ -200,6 +206,10 @@ pub type Kind {
   /// `seq`: the frames and the character's mask and snapshot wait for the store's answer, and so
   /// does the intent, so a second request is judged against what this answer leaves.
   Unlocking(unlock: path_window.Unlock, seq: Int)
+  /// The claim of the waiting daily login days the store is asked to save: `placed` are the
+  /// stacks of the plain days the bags take. The frames, the bags and the account's row wait for
+  /// the store's answer.
+  ClaimingDailyLogin(placed: List(store.Placed))
   /// The change of the active path the store is asked to make (`change`: the path, the time of
   /// the change and, for a paid change, the Service Token total, from what the character holds
   /// to what it holds after), for the client's intent `seq`: the frames and the character's path,
@@ -328,6 +338,8 @@ pub type Reading {
   )
   /// The answer of the items to an unlock of a path.
   ReadUnlocking(unlock: path_window.Unlock, seq: Int, answer: store.ItemsAnswer)
+  /// The answer of the items to a claim of the daily login days.
+  ReadClaimingDailyLogin(placed: List(store.Placed), answer: store.ItemsAnswer)
   /// The answer of the items to a change of the active path.
   ReadChanging(
     change: path_window.Change,
@@ -399,6 +411,7 @@ pub fn saved_then(kind kind: Kind) -> Option(AfterSave) {
     | Learning(..)
     | Tradeskilling(..)
     | Unlocking(..)
+    | ClaimingDailyLogin(..)
     | Changing(..)
     | SavingAchievements(..)
     | SavingTitle(..)
@@ -430,6 +443,7 @@ pub fn end_saves(kind kind: Kind) -> Bool {
     | Learning(..)
     | Tradeskilling(..)
     | Unlocking(..)
+    | ClaimingDailyLogin(..)
     | Changing(..)
     | SavingAchievements(..)
     | SavingTitle(..)
@@ -460,6 +474,7 @@ pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
     | Learning(..)
     | Tradeskilling(..)
     | Unlocking(..)
+    | ClaimingDailyLogin(..)
     | Changing(..)
     | SavingAchievements(..)
     | SavingTitle(..)
@@ -598,6 +613,8 @@ fn expects(kind kind: Kind) -> Expects {
       })
     Unlocking(unlock:, seq:) ->
       ExpectsItems(fn(answer) { ReadUnlocking(unlock:, seq:, answer:) })
+    ClaimingDailyLogin(placed:) ->
+      ExpectsItems(fn(answer) { ReadClaimingDailyLogin(placed:, answer:) })
     Changing(change:, seq:, place:) ->
       ExpectsItems(fn(answer) { ReadChanging(change:, seq:, place:, answer:) })
     Binding(bind_point_id:) ->
@@ -694,6 +711,7 @@ fn what(kind kind: Kind) -> String {
     SavingTitle(title_id:) ->
       "the save of the title " <> int.to_string(title_id)
     Unlocking(unlock:, ..) -> path_window.named(unlock:)
+    ClaimingDailyLogin(..) -> "the claim of the daily login days"
     Changing(change:, ..) -> path_window.change_named(change:)
     Binding(bind_point_id:) ->
       "the bind at the bind point " <> int.to_string(bind_point_id)
@@ -752,6 +770,7 @@ fn not_asked(kind kind: Kind) -> Next {
     Learning(..) -> asked_for(kind:, asked: "a learn")
     Tradeskilling(..) -> asked_for(kind:, asked: "a tradeskill save")
     Unlocking(..) -> asked_for(kind:, asked: "a path unlock")
+    ClaimingDailyLogin(..) -> asked_for(kind:, asked: "a daily login claim")
     Changing(..) -> asked_for(kind:, asked: "a path change")
     SavingAchievements(..) -> asked_for(kind:, asked: "an achievement save")
     SavingTitle(..) -> asked_for(kind:, asked: "a title save")

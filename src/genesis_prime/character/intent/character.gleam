@@ -59,9 +59,13 @@ pub type Intent {
   /// 0x03B4, the add of a character to the ignore or rival list by name, and 0x03C1 and 0x03C2,
   /// the removal of an entry by identity and by name.
   Friendship(asked: friendship.Asked)
+  /// 0x078F, the claim of the daily login rewards (its body is empty).
+  DailyLogin
   /// 0x06BD, the unlock of a path in the path window (the path is the message's 3 bits).
   PathUnlock(request: PathUnlockRequest)
   /// 0x06B2, the change of the active path in the path window (the path is the message's 3 bits,
   /// and the flag is 1 when the player pays to skip the cooldown).
   PathChange(request: PathChangeRequest)
+  /// 0x07CC, the request for the reward rotation of one content type (0 to 6).
+  RewardRotationAsked(content_type: Int)
 }

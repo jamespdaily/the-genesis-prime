@@ -41,6 +41,9 @@ import genesis_prime/data/message/create_character_carrier.{
   CreateCharacterCarrier,
 }
 import genesis_prime/data/message/credd_exchange_request.{CreddExchangeRequest}
+import genesis_prime/data/message/daily_login_rewards_request.{
+  DailyLoginRewardsRequest,
+}
 import genesis_prime/data/message/dash.{Dash}
 import genesis_prime/data/message/dash_press.{DashPress}
 import genesis_prime/data/message/delete_character.{DeleteCharacter}
@@ -84,6 +87,9 @@ import genesis_prime/data/message/play_character.{PlayCharacter}
 import genesis_prime/data/message/player_movement.{PlayerMovement}
 import genesis_prime/data/message/pong.{Pong}
 import genesis_prime/data/message/pre_game_activity.{PreGameActivity}
+import genesis_prime/data/message/premium_lockbox_key_request.{
+  PremiumLockboxKeyRequest,
+}
 import genesis_prime/data/message/quest_abandon.{QuestAbandon}
 import genesis_prime/data/message/quest_accept.{QuestAccept}
 import genesis_prime/data/message/quest_ignore.{QuestIgnore}
@@ -95,6 +101,7 @@ import genesis_prime/data/message/realm_select_start.{RealmSelectStart}
 import genesis_prime/data/message/recall_action.{RecallDeath}
 import genesis_prime/data/message/rename_character.{RenameCharacter}
 import genesis_prime/data/message/replay_level_up.{ReplayLevelUp}
+import genesis_prime/data/message/reward_rotation_request.{RewardRotationRequest}
 import genesis_prime/data/message/scanbot_request.{ScanbotRequest}
 import genesis_prime/data/message/send_chat_line.{SendChatLine}
 import genesis_prime/data/message/send_whisper.{SendWhisper}
@@ -326,6 +333,12 @@ pub fn client_samples() -> List(#(Int, client_message.ClientMessage)) {
       client_message.TitleShowRequest(message: TitleShowRequest(title_id: 12)),
     ),
     #(
+      0x07CC,
+      client_message.RewardRotationRequest(message: RewardRotationRequest(
+        content_type: 2,
+      )),
+    ),
+    #(
       0x06B2,
       client_message.PathChangeRequest(message: PathChangeRequest(
         path: 2,
@@ -363,6 +376,14 @@ pub fn client_samples() -> List(#(Int, client_message.ClientMessage)) {
       )),
     ),
     #(0x0167, client_message.VendorSellJunk(message: VendorSellJunk)),
+    #(
+      0x078F,
+      client_message.DailyLoginRewardsRequest(message: DailyLoginRewardsRequest),
+    ),
+    #(
+      0x079E,
+      client_message.PremiumLockboxKeyRequest(message: PremiumLockboxKeyRequest),
+    ),
     #(
       0x014F,
       client_message.TakeLoot(message: TakeLoot(

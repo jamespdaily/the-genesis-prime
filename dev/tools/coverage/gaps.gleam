@@ -19,6 +19,7 @@ import bots/sitting_bot/seat_rule
 import bots/tutorial_bot
 import genesis_prime/character/ability/limited_action_set
 import genesis_prime/character/chat/dev_command
+import genesis_prime/character/daily_login
 import genesis_prime/character/friendship/friendship
 import genesis_prime/character/info/info as character_info
 import genesis_prime/character/interaction
@@ -36,6 +37,7 @@ import genesis_prime/character/quest/rotation_essence_reward
 import genesis_prime/character/quest/tool_objective
 import genesis_prime/character/quest/virtual_pane
 import genesis_prime/character/reward/contract_track
+import genesis_prime/character/reward/reward_rotation
 import genesis_prime/character/title_grant
 import genesis_prime/character/tradeskill/schematic_book
 import genesis_prime/character/tradeskill/tradeskill_book
@@ -120,6 +122,7 @@ pub fn registry() -> List(Entry) {
     quest.gaps(),
     quest_turn_in.gaps(),
     rotation_essence_reward.gaps(),
+    reward_rotation.gaps(),
     currency.gaps(),
     communicator.gaps(),
     objective.gaps(),
@@ -142,6 +145,7 @@ pub fn registry() -> List(Entry) {
     dropped.gaps(),
     vendor_sale.gaps(),
     world_entry.gaps(),
+    daily_login.gaps(),
     contract_track.gaps(),
     schematic_book.gaps(),
     tradeskill_book.gaps(),

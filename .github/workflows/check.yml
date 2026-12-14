@@ -362,7 +362,7 @@ jobs:
         if: steps.files.outputs.any == 'true'
         env:
           BASE_BRANCH: ${{ github.base_ref }}
-        run: . scripts/setup/environment.sh && python3.13 -I scripts/workflow/repeat_tests.py --load "origin/$BASE_BRANCH"
+        run: . scripts/setup/environment.sh && python3.13 -I scripts/workflow/repeat_tests.py "origin/$BASE_BRANCH"
 
   # On a push to main whose check was skipped: the caches a pull request restores
   # are only those saved on main, so this builds and saves what the key says is

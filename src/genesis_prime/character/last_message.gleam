@@ -25,6 +25,8 @@ pub fn from_unit(message message: Message) -> Result(UnitAddress, Nil) {
     | message.CurrencySet(..)
     | message.AccountCurrencySet(..)
     | message.Settle
+    | message.DailyLoginEntered
+    | message.DailyLoginRequested
     | message.PathExperienceAdd(..)
     | message.TitleGranted(..)
     | message.Credited(..)
@@ -49,6 +51,7 @@ pub fn from_unit(message message: Message) -> Result(UnitAddress, Nil) {
     | message.Chatted(..)
     | message.Told(..)
     | message.Informed(..)
+    | message.RotationAsked(..)
     | message.Friended(..)
     | message.Presence(..) -> Error(Nil)
   }
@@ -73,6 +76,8 @@ pub fn carried_of(message message: Message) -> Result(Carried, Nil) {
     | message.CurrencySet(..)
     | message.AccountCurrencySet(..)
     | message.Settle
+    | message.DailyLoginEntered
+    | message.DailyLoginRequested
     | message.PathExperienceAdd(..)
     | message.TitleGranted(..)
     | message.Credited(..)
@@ -97,6 +102,7 @@ pub fn carried_of(message message: Message) -> Result(Carried, Nil) {
     | message.Chatted(..)
     | message.Told(..)
     | message.Informed(..)
+    | message.RotationAsked(..)
     | message.Friended(..)
     | message.Presence(..) -> Error(Nil)
   }

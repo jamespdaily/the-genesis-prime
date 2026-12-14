@@ -503,6 +503,7 @@ pub fn the_whisper_numbers_count_for_the_connections_life_across_a_camp_and_a_ne
             tradeskills: [],
             achievements: [],
             titles: [],
+            daily_login: store.no_daily_login,
             friendships: [],
             residence: None,
             rest_experience: 0,

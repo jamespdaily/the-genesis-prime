@@ -2,9 +2,13 @@ import argv
 import code_rule/repository
 import envoy
 import gleam/bool
+import gleam/int
+import gleam/io
 import gleam/list
 import gleam/result
 import gleam/string
+import gleam/time/duration
+import gleam/time/timestamp
 import shared/creature/spawn_support
 import simplifile
 import support/character_tables
@@ -14,6 +18,7 @@ import support/fixture_tables
 import support/literal_area
 import support/module_preload
 import support/spell_tables
+import tools/owned_test
 import unitest
 
 /// Runs the tests. The tests tagged `serial` share a machine-wide resource (a
@@ -65,6 +70,9 @@ import unitest
 /// literal area is 60% of its region, which the modules' literals would
 /// push toward the limit.
 ///
+/// Each phase of the warm-up prints a line when it ends (`warm_up_phase`), so the
+/// log of a run killed in it names the phase it was in.
+///
 /// With `GENESIS_TEST_DIRECTORY` set to a folder, unitest reads its tests from that
 /// folder instead of `test`: `./check part gleam-test K/N` builds a folder of symlinks
 /// to the files of shard K of N, and the first run and the serial run both read it.
@@ -86,21 +94,35 @@ pub fn main() -> Nil {
     Ok(file) -> literal_area.record_peak(into: file)
     Error(Nil) -> Nil
   }
-  let _plans = spell_tables.fixture_plans()
+  warm_up_phase("fixtures", fn() {
+    let _plans = spell_tables.fixture_plans()
+    Nil
+  })
   case runs_chosen_tests(argv.load().arguments) {
     True -> Nil
     False -> {
-      module_preload.load_project()
-      let _reach = fixture_tables.reach()
-      let _fact_keys = repository.fact_keys()
-      let _sources = repository.sources(under: ["src"])
-      let _fixture = fixture_tables.shared()
-      let _areas = spell_tables.fixture_areas()
-      let _server_proxies = spell_tables.server_proxies()
-      let _planted_plans = spell_tables.plans_with_server_proxies()
-      let _content = character_tables.content_tables()
-      let _beast = spawn_support.loaded_beast()
-      warm_client_tables()
+      warm_up_phase("preload", module_preload.load_project)
+      warm_up_phase("reach", fn() {
+        let _reach = fixture_tables.reach()
+        Nil
+      })
+      warm_up_phase("fact_records", fn() {
+        let _fact_keys = repository.fact_keys()
+        let _sources = repository.sources(under: ["src"])
+        Nil
+      })
+      warm_up_phase("shared", fn() {
+        let _fixture = fixture_tables.shared()
+        Nil
+      })
+      warm_up_phase("tables", fn() {
+        let _areas = spell_tables.fixture_areas()
+        let _server_proxies = spell_tables.server_proxies()
+        let _planted_plans = spell_tables.plans_with_server_proxies()
+        let _content = character_tables.content_tables()
+        let _beast = spawn_support.loaded_beast()
+        warm_client_tables()
+      })
     }
   }
   unitest.run(
@@ -119,6 +141,36 @@ pub fn main() -> Nil {
       ),
     ),
   )
+}
+
+/// The line a run prints when a warm-up phase ends, which the repeat job reads
+/// (`scripts/workflow/repeat_tests.py`, `WARM_UP_MARK`) to name the phase a killed run was in.
+pub fn warm_up_notice(
+  phase phase: String,
+  milliseconds milliseconds: Int,
+) -> String {
+  "warm-up done: " <> phase <> " after " <> int.to_string(milliseconds) <> " ms"
+}
+
+/// Runs one phase of the warm-up and prints its notice when it ends, so the log
+/// of a run killed in the warm-up shows the phase it was in (the notices of the
+/// one-time builds print only the slow ones, and the module preload prints none).
+fn warm_up_phase(phase: String, work: fn() -> Nil) -> Nil {
+  let started = timestamp.system_time()
+  work()
+  let took = timestamp.difference(started, timestamp.system_time())
+  io.println(warm_up_notice(
+    phase:,
+    milliseconds: duration.to_milliseconds(took),
+  ))
+}
+
+/// A warm-up notice names the phase that ended and how long it took.
+pub fn a_warm_up_notice_names_its_phase_and_time_test() -> Nil {
+  // Deadline: a string join, well under 1 ms; 5 s is far more than 3 times that.
+  use <- owned_test.run(5000)
+  assert warm_up_notice(phase: "preload", milliseconds: 3512)
+    == "warm-up done: preload after 3512 ms"
 }
 
 fn warm_client_tables() -> Nil {

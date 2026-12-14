@@ -12,10 +12,11 @@ import genesis_prime/platform/service/service.{ToWorker}
 import genesis_prime/platform/store/sql
 import genesis_prime/platform/store/store.{
   type AccountId, AccountId, BuyFromVendor, ChangePath, CharacterCreated,
-  CharacterLoaded, CreateCharacter, Created, DeleteItem, ForMove, ForSelect,
-  ForWorld, HeldTradeskill, LoadCharacter, LookEntry, MergeItems, Move,
-  MoveItems, NewCharacter, SavePlace, Select, SellToVendor, SetAccountCurrency,
-  SetCurrency, SpendItem, SplitItem, TurnInQuest, UnlockPath, World,
+  CharacterLoaded, ClaimDailyLogin, CreateCharacter, Created, DeleteItem,
+  ForMove, ForSelect, ForWorld, HeldTradeskill, LoadCharacter, LookEntry,
+  MergeItems, Move, MoveItems, NewCharacter, SavePlace, Select, SellToVendor,
+  SetAccountCurrency, SetCurrency, SpendItem, SplitItem, TurnInQuest, UnlockPath,
+  World,
 }
 import genesis_prime/platform/store/worker
 import gleam/dynamic/decode
@@ -299,6 +300,7 @@ pub fn saved_at_a_spot(
         level: 1,
         quests: [],
         action_sets: limited_action_set.rows(saved: limited_action_set.none()),
+        daily_login: store.no_daily_login,
       )),
     )
     as "a save is answered with the answer of the move"
@@ -503,6 +505,8 @@ pub fn own_request(
       UnlockPath(..request, account_id:, character_id:, session_epoch:)
     ChangePath(..) ->
       ChangePath(..request, account_id:, character_id:, session_epoch:)
+    ClaimDailyLogin(..) ->
+      ClaimDailyLogin(..request, account_id:, character_id:, session_epoch:)
   }
 }
 

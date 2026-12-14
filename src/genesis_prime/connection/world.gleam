@@ -132,6 +132,7 @@ fn outside_the_world(
         | option.Some(character_ask.Learning(..))
         | option.Some(character_ask.Tradeskilling(..))
         | option.Some(character_ask.Unlocking(..))
+        | option.Some(character_ask.ClaimingDailyLogin(..))
         | option.Some(character_ask.Changing(..))
         | option.Some(character_ask.SavingAchievements(..))
         | option.Some(character_ask.SavingTitle(..))
@@ -198,12 +199,35 @@ fn reset_decided(
   handled handled: exchange.Handled(Session),
   now now: Now,
 ) -> exchange.Handled(Session) {
-  use session <- client_connection.then(handled)
-  connection_character.taken(
-    session:,
+  decided_by_character(
+    handled:,
     now:,
     message: character_message.Timer(timer: character_message.QuestResetTimer),
   )
+}
+
+/// The daily login window's state, decided by the character as its entry is: the day counted, the
+/// state sent and the day timer started for the next UTC midnight
+/// (genesis_prime/character/daily_login).
+fn daily_login_decided(
+  handled handled: exchange.Handled(Session),
+  now now: Now,
+) -> exchange.Handled(Session) {
+  decided_by_character(
+    handled:,
+    now:,
+    message: character_message.DailyLoginEntered,
+  )
+}
+
+/// What the character decides for `message`, after the effects `handled` carried.
+fn decided_by_character(
+  handled handled: exchange.Handled(Session),
+  now now: Now,
+  message message: character_message.Message,
+) -> exchange.Handled(Session) {
+  use session <- client_connection.then(handled)
+  connection_character.taken(session:, now:, message:)
 }
 
 /// The effects `decided` carried out after what `handled` wrote.
@@ -236,6 +260,20 @@ pub fn quest_reset_due(
     session:,
     now:,
     message: character_message.Timer(timer: character_message.QuestResetTimer),
+  )
+}
+
+/// The daily login timer fired: the character counts the new day and sends the window's state
+/// (genesis_prime/character/daily_login), and the timer starts again for the day after. The
+/// timer runs only while the player is in the world.
+pub fn daily_login_due(
+  session session: Session,
+  now now: Now,
+) -> exchange.Handled(Session) {
+  fired_in_the_world(
+    session:,
+    now:,
+    message: character_message.Timer(timer: character_message.DailyLoginTimer),
   )
 }
 
@@ -518,6 +556,7 @@ fn resumed(
     written: [],
   )
   |> reset_decided(now:)
+  |> daily_login_decided(now:)
   |> then_carried(now:, decided: stay_timers_started(character:, now:))
 }
 
@@ -1032,6 +1071,7 @@ fn in_the_world(
     ]),
   )
   |> reset_decided(now:)
+  |> daily_login_decided(now:)
   |> then_carried(now:, decided: stay_timers_started(character:, now:))
 }
 
