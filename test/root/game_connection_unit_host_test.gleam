@@ -352,8 +352,8 @@ pub fn a_character_frame_before_the_first_entered_is_written_after_it_in_two_pro
       ),
     )
   assert game_connection_support.written_ids(entered)
-    == [0x00AD, 0x01DA, 0x01BC]
-    as "the unit's burst first, then the character's chat burst (opcode.0x1da, opcode.0x1bc) that waited for it"
+    == [0x00AD, 0x01DA, 0x01BC, 0x096E]
+    as "the unit's burst first, then the character's chat burst (opcode.0x1da, opcode.0x1bc) that waited for it, then the daily login window's state (opcode.0x96e)"
   let later = Frame(message_id: 0x0262, body: <<2>>)
   let #(_, wrote) =
     game_connection.step(
@@ -507,16 +507,16 @@ pub fn the_news_the_unit_took_while_entering_is_written_after_the_characters_cha
             list.append(written, game_connection_support.written_ids(hosted)),
           )
         })
-      assert list.drop(written, list.length(written) - 3)
-        == [0x01DA, 0x01BC, 0x0262]
+      assert list.drop(written, list.length(written) - 4)
+        == [0x01DA, 0x01BC, 0x096E, 0x0262]
         as {
-          "the chat burst, then the other unit's creation, with the "
+          "the chat burst and the daily login window's state, then the other unit's creation, with the "
           <> case order {
             NoticeFirst -> "notice before Begin"
             BeginFirst -> "notice after Begin"
           }
         }
-      assert list.contains(list.take(written, list.length(written) - 3), 0x0061)
+      assert list.contains(list.take(written, list.length(written) - 4), 0x0061)
         as "the creation is after the burst's 0x61, and the chat burst is after the burst"
     },
   )
