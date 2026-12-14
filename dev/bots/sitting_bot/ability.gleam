@@ -235,11 +235,13 @@ fn choices(known known: Known, faction_id faction_id: Int) -> List(Choice) {
 /// Every ability the class holds at the faction, in the order the bag gives them: the level-1
 /// abilities, the innate and each later ability at its unlock level.
 pub fn class_choices(
-  known _known: Known,
-  class_id _class_id: Int,
-  faction_id _faction_id: Int,
+  known known: Known,
+  class_id class_id: Int,
+  faction_id faction_id: Int,
 ) -> List(Choice) {
-  panic as "built in a later commit"
+  list.filter(choices(known:, faction_id:), fn(choice) {
+    choice.class_id == class_id
+  })
 }
 
 /// The abilities of one class's loadout: the level-1 abilities and the innate at

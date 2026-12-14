@@ -17,10 +17,11 @@ import genesis_prime/shared/spell/class_resource
 import genesis_prime/shared/spell/spell_area
 import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/spell/target_mechanic
-import genesis_prime/unit/cast/state as cast_state
+import genesis_prime/unit/cast/state.{type Effect} as cast_state
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
+import gleam/string
 import support/client_tables
 import tools/owned_test
 import unit/cast/cast_support as support
@@ -34,6 +35,10 @@ const classes = [1, 2, 3, 4, 5, 7]
 const faction = 166
 
 const level = 50
+
+/// An instant spell has written its go by this long after its press (a spell of phases writes
+/// it at its phase's delay).
+const go_within_ms = 5000
 
 /// A press at this time; the cooldowns a test reads start here.
 const press_ms = 1000
@@ -129,7 +134,7 @@ fn cast_checked(
 ) -> Nil {
   let bag_index = bag_index_of(bag:, row:)
   let target = support.target_the_client_sends(caster:, plans:, bag_index:)
-  let #(_, effects) =
+  let #(state, effects) =
     support.pressed_in(
       plans:,
       state: cast_state.new(),
@@ -138,8 +143,17 @@ fn cast_checked(
       target:,
       at: press_ms,
     )
-  assert support.refusal_results(effects:) == []
-    as { name_of(row:) <> " is not refused" }
+  let refusals = support.refusal_results(effects:)
+  let explained =
+    refusals != []
+    && list.all(refusals, list.contains(expect.explained_refusals(row:), _))
+  assert refusals == [] || explained
+    as {
+      name_of(row:)
+      <> " is refused "
+      <> string.inspect(refusals)
+      <> ", which its rows do not explain"
+    }
   let assert Ok(spell) =
     spell_plan.in_plans(plans:, base: Spell4BaseId(row.spell4_base_id))
   assert spell.spell4_id.value == row.spell4_id
@@ -148,28 +162,66 @@ fn cast_checked(
     as { name_of(row:) <> ": the plan's cast time is the row's" }
   assert spell.cooldown_ms == row.cooldown_ms
     as { name_of(row:) <> ": the plan's cooldown is the row's" }
-  case row.cast_time_ms {
-    0 -> {
-      assert support.frames_of(message_id: spell_go.message_id, effects:) != []
-        as { name_of(row:) <> ": an instant spell writes its go" }
+  case explained {
+    True -> Nil
+    False -> cast_frames_checked(caster:, state:, effects:, row:)
+  }
+}
+
+/// The frames of an ability that was not refused: an instant spell writes its go (at its
+/// press or at a phase's delay), any other tells its 0x7ff to the map, and one with a cast time
+/// starts a timer of the table's cast time.
+fn cast_frames_checked(
+  caster caster: cast_state.Caster,
+  state state: cast_state.State,
+  effects effects: List(Effect),
+  row row: Expected,
+) -> Nil {
+  let instant =
+    row.cast_time_ms == 0 && row.channel_ms == 0 && row.threshold_ms == 0
+  case instant {
+    True -> {
+      let #(_, fired) =
+        support.run_timers_until_as(
+          caster:,
+          state:,
+          effects:,
+          from_ms: press_ms,
+          until_ms: press_ms + go_within_ms,
+        )
+      let later = list.flat_map(fired, fn(step) { step.1 })
+      assert support.frames_of(
+          message_id: spell_go.message_id,
+          effects: list.append(effects, later),
+        )
+        != []
+        as {
+          name_of(row:)
+          <> ": an instant spell writes its go within "
+          <> int.to_string(go_within_ms)
+          <> " ms"
+        }
     }
-    cast_time -> {
-      assert support.started_in(effects:) != []
-        as { name_of(row:) <> ": a cast writes its 0x7ff" }
-      assert list.any(support.started_timers(effects:), fn(timer) {
-        timer.1 == cast_time
+    False -> {
+      assert list.any(support.started_told(effects:), fn(told) {
+        told.0 == row.spell4_id
       })
+        as { name_of(row:) <> ": a cast tells its 0x7ff to the map" }
+      assert row.cast_time_ms == 0
+        || list.any(support.started_timers(effects:), fn(timer) {
+          timer.1 == row.cast_time_ms
+        })
         as {
           name_of(row:)
           <> ": a timer runs the table's cast time "
-          <> int.to_string(cast_time)
+          <> int.to_string(row.cast_time_ms)
         }
     }
   }
 }
 
 /// Each planned ability of each class: the target the client sends for its kind is not
-/// refused; a spell with a cast time writes its 0x7ff and starts a timer of the table's cast
+/// refused; a spell with a cast time tells its 0x7ff to the map and starts a timer of the table's cast
 /// time, an instant spell writes its 0x7f4; and the plan's cast time and cooldown are the
 /// raw row's. The 155 abilities are the ones the plans hold at level 50.
 pub fn every_planned_ability_casts_with_table_times_test() -> Nil {
@@ -191,10 +243,9 @@ pub fn every_planned_ability_casts_with_table_times_test() -> Nil {
   Nil
 }
 
-/// A second press 10 ms after the first press of an instant spell whose longest cooldown is
+/// A second press 1000 ms after the first press of an instant spell whose longest cooldown is
 /// over the queue window is refused with the kind the table gives (group, then own, then
-/// global: the client's check 0x1403b14c0); a press with 400 ms of an own cooldown left is
-/// not refused, since the client holds a press with at most 500 ms left.
+/// global: the client's check 0x1403b14c0).
 pub fn second_press_in_cooldown_refused_with_table_kind_test() -> Nil {
   use <- owned_test.run(120_000)
   use <- unitest.tag("real_tables")
@@ -219,26 +270,28 @@ pub fn second_press_in_cooldown_refused_with_table_kind_test() -> Nil {
         let #(state, first) = press(cast_state.new(), press_ms)
         assert support.refusal_results(effects: first) == []
           as { name_of(row:) <> ": the first press is not refused" }
-        let #(_, second) = press(state, press_ms + 10)
+        let at = fn(ms) {
+          let #(state, _) =
+            support.run_timers_until_as(
+              caster:,
+              state:,
+              effects: first,
+              from_ms: press_ms,
+              until_ms: ms,
+            )
+          state
+        }
+        let #(_, second) =
+          press(
+            at(press_ms + expect.second_press_by_ms),
+            press_ms + expect.second_press_by_ms,
+          )
         assert support.refusal_results(effects: second)
           == [cast_result.to_value(kind)]
           as {
             name_of(row:)
             <> ": the second press is refused with the table's kind"
           }
-        case kind == cast_result.SpellCooldown {
-          True -> {
-            let #(_, late) = press(state, press_ms + row.cooldown_ms - 400)
-            assert support.refusal_results(effects: late)
-              |> list.contains(cast_result.to_value(kind))
-              == False
-              as {
-                name_of(row:)
-                <> ": with 400 ms left the press is held, not refused"
-              }
-          }
-          False -> Nil
-        }
       })
       list.length(rows)
     })

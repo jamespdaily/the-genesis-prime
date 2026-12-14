@@ -1,7 +1,12 @@
 //// What the server answered to one press, read from the frames inside the reply window.
 
+import bots/sitting_bot/cast_checks
 import bots/sitting_bot/effects.{type Effect}
-import gleam/option.{type Option}
+import genesis_prime/data/message/cast_result
+import gleam/int
+import gleam/list
+import gleam/option.{type Option, None, Some}
+import gleam/string
 
 /// A message of the server and the milliseconds, on the bot's clock, at which the bot read it.
 pub type Timed {
@@ -25,32 +30,161 @@ pub type Answer {
 }
 
 /// The answer the frames give to the press `client_cast_id` of the spell `spell4_id` sent at
-/// `sent_ms`.
+/// `sent_ms`: only the frames read inside the reply window count. The press's casts are the
+/// server cast id its 0x7fd gives and any cast the 0x7ff names the spell for (a spell may start
+/// the cast under its own id or as the root of another). A refusal names the press by its client
+/// cast id, so another press's refusal is not this answer.
 pub fn classify(
-  client_cast_id _client_cast_id: Int,
-  spell4_id _spell4_id: Int,
-  sent_ms _sent_ms: Int,
-  seen _seen: List(Timed),
+  client_cast_id client_cast_id: Int,
+  spell4_id spell4_id: Int,
+  sent_ms sent_ms: Int,
+  seen seen: List(Timed),
 ) -> Answer {
-  panic as "the classification is built in a later commit"
+  let inside =
+    list.filter_map(seen, fn(timed) {
+      case cast_checks.inside_window(sent_ms:, at_ms: timed.at_ms) {
+        True -> Ok(timed.effect)
+        False -> Error(Nil)
+      }
+    })
+  let refused =
+    list.find_map(inside, fn(effect) {
+      case effect {
+        effects.PressRefused(client_cast_id: refused, result:, ..)
+          if refused == client_cast_id
+        -> Ok(result)
+        _ -> Error(Nil)
+      }
+    })
+  let confirmed_ids =
+    list.filter_map(inside, fn(effect) {
+      case effect {
+        effects.PressConfirmed(client_cast_id: confirmed, server_cast_id:)
+          if confirmed == client_cast_id
+        -> Ok(server_cast_id)
+        _ -> Error(Nil)
+      }
+    })
+  let started_ids =
+    list.filter_map(inside, fn(effect) {
+      case effect {
+        effects.CastStarted(
+          cast_id:,
+          spell4_id: started,
+          root_spell4_id: root,
+          ..,
+        )
+          if started == spell4_id || root == spell4_id
+        -> Ok(cast_id)
+        _ -> Error(Nil)
+      }
+    })
+  let ours = list.append(confirmed_ids, started_ids)
+  let went =
+    list.find_map(inside, fn(effect) {
+      case effect {
+        effects.CastWent(cast_id:, rows:, ..) ->
+          case list.contains(ours, cast_id) {
+            True -> Ok(list.length(rows))
+            False -> Error(Nil)
+          }
+        _ -> Error(Nil)
+      }
+    })
+    |> option.from_result
+  let finished =
+    list.any(inside, fn(effect) {
+      case effect {
+        effects.CastFinished(cast_id:, ..) -> list.contains(ours, cast_id)
+        _ -> False
+      }
+    })
+  case refused, started_ids, confirmed_ids, went {
+    Ok(result), _, _, _ -> Refused(result:)
+    _, _, _, Some(0) -> NoTargetInReach
+    _, [_, ..], _, _ -> Cast(went_rows: went, finished:)
+    _, [], [_, ..], _ -> Confirmed(went: option.is_some(went))
+    _, [], [], _ -> NoAnswer
+  }
 }
 
 /// How long a cast that started took, from its start to its finish, when both were read.
-pub fn span_ms(seen _seen: List(Timed)) -> Option(Int) {
-  panic as "built in a later commit"
+pub fn span_ms(seen seen: List(Timed)) -> Option(Int) {
+  let start =
+    list.find_map(seen, fn(timed) {
+      case timed.effect {
+        effects.CastStarted(cast_id:, ..) -> Ok(#(cast_id, timed.at_ms))
+        _ -> Error(Nil)
+      }
+    })
+  case start {
+    Error(Nil) -> None
+    Ok(#(cast_id, started_ms)) ->
+      list.find_map(seen, fn(timed) {
+        case timed.effect {
+          effects.CastFinished(cast_id: finished, ..) if finished == cast_id ->
+            Ok(timed.at_ms - started_ms)
+          _ -> Error(Nil)
+        }
+      })
+      |> option.from_result
+  }
 }
 
 /// Whether the frames seen already hold the whole answer, so the bot need not wait out the window.
-pub fn complete(answer _answer: Answer) -> Bool {
-  panic as "built in a later commit"
+pub fn complete(answer answer: Answer) -> Bool {
+  case answer {
+    Cast(went_rows: Some(_), finished: True) -> True
+    Cast(..) -> False
+    Confirmed(went:) -> went
+    Refused(..) | NoTargetInReach | NotPressable -> True
+    NoAnswer -> False
+  }
 }
 
 /// The answer as a person reads it.
-pub fn describe(answer _answer: Answer) -> String {
-  panic as "built in a later commit"
+pub fn describe(answer answer: Answer) -> String {
+  case answer {
+    Cast(went_rows:, finished:) ->
+      string.join(
+        list.flatten([
+          ["cast started"],
+          case went_rows {
+            Some(1) -> ["went (1 row)"]
+            Some(rows) -> ["went (" <> int.to_string(rows) <> " rows)"]
+            None -> []
+          },
+          case finished {
+            True -> ["finished"]
+            False -> []
+          },
+        ]),
+        ", ",
+      )
+    Confirmed(went: True) -> "confirmed, went"
+    Confirmed(went: False) -> "confirmed, no go"
+    Refused(result:) ->
+      "refused with result "
+      <> int.to_string(result)
+      <> " ("
+      <> string.inspect(cast_result.from_value(result))
+      <> ")"
+    NoTargetInReach -> "no target in reach"
+    NoAnswer -> "no answer"
+    NotPressable -> "not pressable, client sends 0x009B"
+  }
 }
 
 /// The answer as the baseline file holds it.
-pub fn word(answer _answer: Answer) -> String {
-  panic as "built in a later commit"
+pub fn word(answer answer: Answer) -> String {
+  case answer {
+    Cast(went_rows: Some(_), ..) -> "cast"
+    Cast(went_rows: None, ..) -> "started"
+    Confirmed(went: True) -> "effect"
+    Confirmed(went: False) -> "confirmed"
+    Refused(result:) -> "refused " <> int.to_string(result)
+    NoTargetInReach -> "no target"
+    NoAnswer -> "none"
+    NotPressable -> "not pressable"
+  }
 }

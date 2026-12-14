@@ -1,4 +1,12 @@
-//// The committed baseline of the sweep and the comparison of a run with it.
+//// How a run of the sweep is held to the committed baseline: a spell that does worse than
+//// the baseline fails, one that does better is a line to re-baseline, and a run that is
+//// not whole (a missing spell, a new one, fewer than six classes) fails.
+
+import gleam/dict
+import gleam/int
+import gleam/list
+import gleam/order
+import gleam/string
 
 /// One line of the baseline: the class, the tier-1 spell, the result word and whether the
 /// real client checks the spell by sight.
@@ -24,17 +32,136 @@ pub type BadLine {
   BadLine(line: String)
 }
 
-/// The lines of a baseline file, or the line that does not parse.
-pub fn parse(text _text: String) -> Result(List(Line), BadLine) {
-  panic as "built in a later commit"
+/// The text of a file that holds a line of the table on each of its lines: the class, the tier-1
+/// Spell4 id, the result word and `sample` when the real client checks the spell, else `-`,
+/// separated by tabs.
+pub fn render(lines lines: List(Line)) -> String {
+  list.map(lines, fn(line) {
+    string.join(
+      [
+        int.to_string(line.class_id),
+        int.to_string(line.spell4_id),
+        line.result,
+        case line.sample {
+          True -> "sample"
+          False -> "-"
+        },
+      ],
+      "\t",
+    )
+    <> "\n"
+  })
+  |> string.concat
 }
 
-/// The lines as a baseline file holds them.
-pub fn render(lines _lines: List(Line)) -> String {
-  panic as "built in a later commit"
+/// The lines of a baseline file, or the first line that does not parse.
+pub fn parse(text text: String) -> Result(List(Line), BadLine) {
+  string.split(text, "\n")
+  |> list.filter(fn(line) { line != "" })
+  |> list.try_map(fn(line) {
+    case string.split(line, "\t") {
+      [class_id, spell4_id, result, sample] ->
+        case int.parse(class_id), int.parse(spell4_id), sample, result {
+          Ok(class_id), Ok(spell4_id), "sample", result if result != "" ->
+            Ok(Line(class_id:, spell4_id:, result:, sample: True))
+          Ok(class_id), Ok(spell4_id), "-", result if result != "" ->
+            Ok(Line(class_id:, spell4_id:, result:, sample: False))
+          _, _, _, _ -> Error(BadLine(line:))
+        }
+      _ -> Error(BadLine(line:))
+    }
+  })
 }
 
-/// A run held to the baseline.
-pub fn compare(baseline _baseline: List(Line), run _run: Run) -> Verdict {
-  panic as "built in a later commit"
+/// How far a result word goes: a refusal, no answer or a spell not pressed is 0, a press that
+/// found no target 1, a cast or an effect 2.
+fn rank(result result: String) -> Int {
+  case result {
+    "cast" | "effect" -> 2
+    "no target" -> 1
+    _ -> 0
+  }
 }
+
+/// A run held to the baseline. A spell that does worse (a lower rank) fails, naming its class,
+/// its Spell4 id and both results; one that does better, or answers with another word of its
+/// rank, is a note that says to re-baseline; a spell the baseline or the run lacks fails, and
+/// so does a run that seated fewer than the six classes. A spell not pressed is compared by
+/// equality.
+pub fn compare(baseline baseline: List(Line), run run: Run) -> Verdict {
+  let seated = list.filter(classes, list.contains(run.seated, _))
+  let not_seated = case list.length(seated) == list.length(classes) {
+    True -> []
+    False -> [
+      int.to_string(list.length(seated))
+      <> " of "
+      <> int.to_string(list.length(classes))
+      <> " classes were seated",
+    ]
+  }
+  let in_run = key_by_spell(run.lines)
+  let in_baseline = key_by_spell(baseline)
+  let from_baseline =
+    list.map(baseline, fn(was) {
+      case dict.get(in_run, #(was.class_id, was.spell4_id)) {
+        Error(Nil) -> Verdict([lacks(was, "the run lacks it")], [])
+        Ok(now) -> judge(was:, now:)
+      }
+    })
+  let new_in_run =
+    list.filter_map(run.lines, fn(now) {
+      case dict.has_key(in_baseline, #(now.class_id, now.spell4_id)) {
+        True -> Error(Nil)
+        False -> Ok(lacks(now, "the baseline lacks it"))
+      }
+    })
+  Verdict(
+    failures: list.flatten([
+      not_seated,
+      list.flat_map(from_baseline, fn(verdict) { verdict.failures }),
+      new_in_run,
+    ]),
+    notes: list.flat_map(from_baseline, fn(verdict) { verdict.notes }),
+  )
+}
+
+fn key_by_spell(lines lines: List(Line)) -> dict.Dict(#(Int, Int), Line) {
+  list.map(lines, fn(line) { #(#(line.class_id, line.spell4_id), line) })
+  |> dict.from_list
+}
+
+fn lacks(line line: Line, why why: String) -> String {
+  "class "
+  <> int.to_string(line.class_id)
+  <> " spell "
+  <> int.to_string(line.spell4_id)
+  <> ": "
+  <> why
+}
+
+fn judge(was was: Line, now now: Line) -> Verdict {
+  let named = fn(what) {
+    lacks(
+      now,
+      what <> " (baseline: " <> was.result <> ", run: " <> now.result <> ")",
+    )
+  }
+  case was.result == now.result {
+    True -> Verdict([], [])
+    False ->
+      case was.result == not_pressable || now.result == not_pressable {
+        True -> Verdict([named("a spell's pressability changed")], [])
+        False ->
+          case int.compare(rank(now.result), rank(was.result)) {
+            order.Lt -> Verdict([named("it does worse")], [])
+            order.Gt | order.Eq ->
+              Verdict([], [
+                named("it answers differently, re-baseline to " <> now.result),
+              ])
+          }
+      }
+  }
+}
+
+/// The word of a spell the bot does not press.
+const not_pressable = "not pressable"

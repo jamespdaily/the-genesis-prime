@@ -5,9 +5,19 @@
 
 import bots/sitting_bot/ability.{type Choice}
 import genesis_prime/data/message/cast_result.{type CastResult}
+import genesis_prime/data/table/id.{Spell4BaseId, SpellCoolDownId}
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/spell4
+import genesis_prime/data/table/spell4_effects
+import genesis_prime/data/table/spell_cool_down
 import genesis_prime/shared/spell/target_mechanic.{type Kind}
-import gleam/option.{type Option}
+import gleam/bool
+import gleam/dict.{type Dict}
+import gleam/int
+import gleam/list
+import gleam/option.{type Option, None, Some}
+import gleam/result
+import gleam/set
 
 /// One ability of a class, as the client's rows give it.
 pub type Expected {
@@ -19,8 +29,20 @@ pub type Expected {
     name: String,
     cast_time_ms: Int,
     cooldown_ms: Int,
+    /// Spell4.channelMaxTime: how long a channeled spell holds the caster (0 for none).
+    channel_ms: Int,
+    /// Spell4.thresholdTime: how long a charge-and-release spell can be held (0 for none).
+    threshold_ms: Int,
     kind: Kind,
     effect_types: List(Int),
+    /// Spell4.prerequisiteIdCasterCast: a condition on the caster the server checks at the press
+    /// (0 for none); a bot that does not meet it is refused 151.
+    caster_prerequisite_id: Int,
+    /// Spell4.prerequisiteIdTargetCast: a condition on the target (0 for none); a target that
+    /// does not meet it is refused 281.
+    target_prerequisite_id: Int,
+    /// Spell4Base.castMethod.
+    cast_method: Int,
     second_press: Option(CastResult),
   )
 }
@@ -31,25 +53,218 @@ pub type Failure {
   NoTargetMechanic(spell4_base_id: Int)
 }
 
+/// The queue window of the client's cooldown check (`0x1403b14c0`): a press with no more than
+/// this left of its longest cooldown is held, not refused.
+const queue_window_ms = 500
+
+/// A second press is judged this long after the first press at the latest: it waits for the
+/// first cast to end (a held press, within the queue window) and then meets the cooldown.
+pub const second_press_by_ms = 1000
+
 /// The expectation of each choice, or the first row the tables lack.
 pub fn of_choices(
-  tables _tables: table_store.Tables,
-  choices _choices: List(Choice),
+  tables tables: table_store.Tables,
+  choices choices: List(Choice),
 ) -> Result(List(Expected), Failure) {
-  panic as "the expectation is built from the raw rows in a later commit"
+  let wanted =
+    set.from_list(list.map(choices, fn(choice) { choice.spell4_base_id }))
+  let tier_one = tier_one_rows(tables:, wanted:)
+  let effects = effect_types_of(tables:, spells: tier_one)
+  list.try_map(choices, fn(choice) {
+    use row <- result.try(
+      dict.get(tier_one, choice.spell4_base_id)
+      |> result.replace_error(NoTierOneRow(
+        spell4_base_id: choice.spell4_base_id,
+      )),
+    )
+    use #(base, mechanics) <- result.map(
+      target_mechanic.rows_of_base(
+        tables:,
+        base_id: Spell4BaseId(choice.spell4_base_id),
+      )
+      |> result.replace_error(NoTargetMechanic(
+        spell4_base_id: choice.spell4_base_id,
+      )),
+    )
+    Expected(
+      class_id: choice.class_id,
+      level: choice.level,
+      spell4_base_id: choice.spell4_base_id,
+      spell4_id: row.id,
+      name: choice.name,
+      cast_time_ms: row.cast_time,
+      cooldown_ms: row.spell_cool_down,
+      channel_ms: row.channel_max_time,
+      threshold_ms: row.threshold_time,
+      kind: target_mechanic.kind_of(target_type: mechanics.target_type),
+      effect_types: dict.get(effects, row.id) |> result.unwrap([]),
+      caster_prerequisite_id: row.prerequisite_id_caster_cast,
+      target_prerequisite_id: row.prerequisite_id_target_cast,
+      cast_method: base.cast_method,
+      second_press: second_press_of(
+        tables:,
+        row:,
+        cast_method: base.cast_method,
+      ),
+    )
+  })
+}
+
+/// The castMethod the server does not cast (`cost.is_built`): its two planned abilities of
+/// the six classes (Defense Grid and Recursive Matrix) are refused 285, a gap the sweep counts.
+pub const unbuilt_cast_method = 10
+
+/// The results a press of the ability may be refused with, and no other, when the bot meets
+/// everything else: 151 for a caster prerequisite the bot's state does not meet, 281 for a
+/// target prerequisite its target does not meet, 285 for the cast method the server does not
+/// build. An ability with none of these is never refused.
+pub fn explained_refusals(row row: Expected) -> List(Int) {
+  list.flatten([
+    case row.caster_prerequisite_id != 0 {
+      True -> [cast_result.to_value(cast_result.PrereqCasterCast)]
+      False -> []
+    },
+    case row.target_prerequisite_id != 0 {
+      True -> [cast_result.to_value(cast_result.PrereqTargetCast)]
+      False -> []
+    },
+    case row.cast_method == unbuilt_cast_method {
+      True -> [cast_result.to_value(cast_result.IllegalSpellCast)]
+      False -> []
+    },
+  ])
+}
+
+/// The tier-1 Spell4 row of each wanted Spell4Base, by the base's id.
+fn tier_one_rows(
+  tables tables: table_store.Tables,
+  wanted wanted: set.Set(Int),
+) -> Dict(Int, spell4.Spell4) {
+  list.fold(spell4.all(tables), dict.new(), fn(found, row) {
+    case
+      row.tier_index == 1 && set.contains(wanted, row.spell4_base_id_base_spell)
+    {
+      True -> dict.insert(found, row.spell4_base_id_base_spell, row)
+      False -> found
+    }
+  })
+}
+
+/// The effectType of each Spell4Effects row of the tier-1 spells, in the order of the rows'
+/// ids, by the spell's id.
+fn effect_types_of(
+  tables tables: table_store.Tables,
+  spells spells: Dict(Int, spell4.Spell4),
+) -> Dict(Int, List(Int)) {
+  let spell_ids =
+    set.from_list(list.map(dict.values(spells), fn(row) { row.id }))
+  spell4_effects.all(tables)
+  |> list.filter(fn(effect) { set.contains(spell_ids, effect.spell_id) })
+  |> list.sort(by: fn(a, b) { int.compare(a.id, b.id) })
+  |> list.fold(dict.new(), fn(found, effect) {
+    dict.upsert(found, effect.spell_id, fn(types) {
+      list.append(option.unwrap(types, []), [effect.effect_type])
+    })
+  })
+}
+
+/// The result a second press made by 1000 ms after the first of an instant spell is refused with,
+/// as the client's check 0x1403b14c0 gives it: when the longest cooldown the first press started
+/// is over the queue window, the group's, else the own, else the global. A spell with a cast time or
+/// a channel or a threshold has no instant second press, and a spell the first press may refuse (a prerequisite, an unbuilt
+/// cast method) starts no cooldown.
+fn second_press_of(
+  tables tables: table_store.Tables,
+  row row: spell4.Spell4,
+  cast_method cast_method: Int,
+) -> Option(CastResult) {
+  let groups = group_times_of(tables:, row:)
+  let global = global_time_of(tables:, row:)
+  let longest = list.fold([row.spell_cool_down, global, ..groups], 0, int.max)
+  case
+    row.cast_time == 0
+    && row.channel_max_time == 0
+    && row.threshold_time == 0
+    && row.prerequisite_id_caster_cast == 0
+    && row.prerequisite_id_target_cast == 0
+    && cast_method != unbuilt_cast_method
+    && longest - second_press_by_ms > queue_window_ms
+  {
+    False -> None
+    True ->
+      Some(
+        case list.any(groups, fn(time) { time > 0 }), row.spell_cool_down > 0 {
+          True, _ -> cast_result.SpellGroupCooldown
+          False, True -> cast_result.SpellCooldown
+          False, False -> cast_result.SpellGlobalCooldown
+        },
+      )
+  }
+}
+
+/// The time each cooldown group of the row runs: the SpellCoolDown row's cooldownTime, and for
+/// a row of 0 on a spell with a tag of 1, 2 or 7, the spell's own cooldown (`0x1404823c0`).
+fn group_times_of(
+  tables tables: table_store.Tables,
+  row row: spell4.Spell4,
+) -> List(Int) {
+  let scaled =
+    list.any(
+      [
+        row.spell4_tag_id00,
+        row.spell4_tag_id01,
+        row.spell4_tag_id02,
+        row.spell4_tag_id03,
+        row.spell4_tag_id04,
+      ],
+      fn(tag) { tag == 1 || tag == 2 || tag == 7 },
+    )
+  [row.spell_cool_down_id00, row.spell_cool_down_id01, row.spell_cool_down_id02]
+  |> list.filter(fn(group) { group != 0 })
+  |> list.map(fn(group) {
+    case spell_cool_down.get(tables:, id: SpellCoolDownId(group)) {
+      Ok(found) ->
+        case found.cooldown_time, scaled {
+          0, True -> row.spell_cool_down
+          time, _ -> time
+        }
+      Error(Nil) -> 0
+    }
+  })
+}
+
+/// The time the global cooldown runs that a refused-while-running spell holds: the SpellCoolDown
+/// row of `spellCoolDownIdGlobal` for a global cooldown kind of 0, which the client refuses
+/// presses during; 0 for any other kind.
+fn global_time_of(
+  tables tables: table_store.Tables,
+  row row: spell4.Spell4,
+) -> Int {
+  use <- bool.guard(
+    when: row.global_cooldown_enum != 0 || row.spell_cool_down_id_global == 0,
+    return: 0,
+  )
+  spell_cool_down.get(
+    tables:,
+    id: SpellCoolDownId(row.spell_cool_down_id_global),
+  )
+  |> result.map(fn(found) { found.cooldown_time })
+  |> result.unwrap(0)
 }
 
 /// How many slots the bag of the abilities at this level holds: each ability the level has
 /// given, and the Recall item.
-pub fn bag_slots(
-  abilities _abilities: List(Expected),
-  level _level: Int,
-) -> Int {
-  panic as "the bag count is built in a later commit"
+pub fn bag_slots(abilities abilities: List(Expected), level level: Int) -> Int {
+  list.count(abilities, fn(row) { row.level <= level }) + 1
 }
 
-/// How long the bot waits after a press before the next: the longest cast time and cooldown
-/// of the class's raw rows, so no cooldown of the class still runs.
-pub fn recovery_ms(abilities _abilities: List(Expected)) -> Int {
-  panic as "the wait is built in a later commit"
+/// How long the bot waits after a press before the next: the longest cast time, channel, threshold
+/// and cooldown of the class's raw rows, so no cooldown of the class still runs.
+pub fn recovery_ms(abilities abilities: List(Expected)) -> Int {
+  list.fold(abilities, 0, fn(longest, row) {
+    int.max(
+      longest,
+      row.cast_time_ms + row.channel_ms + row.threshold_ms + row.cooldown_ms,
+    )
+  })
 }
