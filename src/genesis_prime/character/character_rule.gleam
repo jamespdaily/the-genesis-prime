@@ -141,6 +141,7 @@ import genesis_prime/character/reputation_standing
 import genesis_prime/character/residence/residence_map
 import genesis_prime/character/residence/skyplot_property
 import genesis_prime/character/reward/good_contract
+import genesis_prime/character/reward/reward_rotation
 import genesis_prime/character/title_grant
 import genesis_prime/character/tradeskill/schematic_book
 import genesis_prime/character/tradeskill/tradeskill_book
@@ -419,6 +420,7 @@ fn sent_by(
     | character_message.Chatted(..)
     | character_message.Told(..)
     | character_message.Informed(..)
+    | character_message.RotationAsked(..)
     | character_message.Friended(..)
     | character_message.Presence(..) -> None
   }
@@ -472,7 +474,7 @@ fn taken(
         True -> recall_taken(state:, rules:, action:, health:, alive:, map:)
       }
     character_message.Credited(credited:) ->
-      gained(state:, rules:, credited:, told: None)
+      gained(state:, rules:, now:, credited:, told: None)
     character_message.HeldChanged(facts:) ->
       held_changed(state:, rules:, now:, facts:)
     character_message.QuestDone(facts:, quest_id:) ->
@@ -573,6 +575,8 @@ fn taken(
     }
     character_message.Informed(asked:, own_realm:) ->
       info_asked(state:, asked:, own_realm:)
+    character_message.RotationAsked(content_type:) ->
+      rotation_asked(state:, rules:, now:, content_type:)
     character_message.Friended(asked:, own_realm:) ->
       friendship_asked(state:, rules:, asked:, own_realm:)
     character_message.Presence(row:, realm:, online:) ->
@@ -982,6 +986,29 @@ fn info_asked(
         kind: character_ask.Informing(asked:),
       )
   }
+}
+
+/// The client's request for the rotation of `content_type`: the frame of the rotation it is
+/// told, or nothing (`reward_rotation`).
+fn rotation_asked(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  content_type content_type: Int,
+) -> #(State, List(Out)) {
+  writing(
+    state:,
+    frames: reward_rotation.frames(
+      tables: rules.tables,
+      level: state.loaded.level,
+      told_reset: quest_log.told_reset(log: state.quests),
+      ms_left: quest_log.until_next(
+        numbers: rules.numbers,
+        at_ms: step.unix_milliseconds(now:),
+      ),
+      content_type:,
+    ),
+  )
 }
 
 /// The store's answer of a character's row, read for the info request `asked`. The ask ends here.
@@ -1589,6 +1616,7 @@ fn bars_saved(
 fn gained(
   state state: State,
   rules rules: Rules,
+  now now: Now,
   credited credited: Credited,
   told told: Option(Told),
 ) -> #(State, List(Out)) {
@@ -1647,6 +1675,19 @@ fn gained(
             house_item: state.house_item,
           ),
         )
+      // A rise that first opens the essence pool tells the client the day's rotation, which the
+      // quest reward window lists and the grant pays at once.
+      let rotation =
+        reward_rotation.rise_frames(
+          tables:,
+          from_level:,
+          to_level: progress.level,
+          told_reset: quest_log.told_reset(log: state.quests),
+          ms_left: quest_log.until_next(
+            numbers: rules.numbers,
+            at_ms: step.unix_milliseconds(now:),
+          ),
+        )
       let worn =
         gear.of_items(tables:, items: state.items, level: progress.level)
       let #(counted, revision) =
@@ -1661,7 +1702,7 @@ fn gained(
             level: progress.level,
             gear: worn,
             gear_revision:,
-            after_stat: list.append(after_stat, extra.frames),
+            after_stat: list.flatten([after_stat, rotation, extra.frames]),
           ),
           before: gains,
         )),
@@ -1833,6 +1874,7 @@ fn event_taken(
       gained(
         state:,
         rules:,
+        now:,
         credited: experience.credited(
           progress: Progress(
             experience: state.experience,
@@ -3457,7 +3499,7 @@ fn turn_in_answered(
       let #(reward_logs, reward_frames) = trade_effects(effects: rewards)
       let #(state, rewarded) = writing(state:, frames: reward_frames)
       let #(state, experienced) =
-        gained(state:, rules:, credited: turn_in.credited, told: None)
+        gained(state:, rules:, now:, credited: turn_in.credited, told: None)
       let #(state, geared, gear_waits) = gear_copied(state:, rules:)
       let #(then_logs, then_frames) = trade_effects(effects: then)
       let #(state, after) = writing(state:, frames: then_frames)
@@ -5580,8 +5622,25 @@ fn timer_fired(
               tables: rules.tables,
               reset_time: quest_log.told_reset(log:),
             )
+          // The rotation of the new day follows the Good contracts: the new reset time is its
+          // entry id and the day's pick (`reward_rotation`).
+          let rotation =
+            reward_rotation.frames(
+              tables: rules.tables,
+              level: state.loaded.level,
+              told_reset: quest_log.told_reset(log:),
+              ms_left: quest_log.until_next(
+                numbers: rules.numbers,
+                at_ms: step.unix_milliseconds(now:),
+              ),
+              content_type: reward_rotation.quest_reward_content_type,
+            )
           let #(state, written) =
-            writing(state:, frames: [frame, good_contract.frame(good:)])
+            writing(state:, frames: [
+              frame,
+              good_contract.frame(good:),
+              ..rotation
+            ])
           let #(state, tail, _) = tail_outs(state:, told: quiet)
           #(
             state,

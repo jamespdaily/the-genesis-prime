@@ -225,6 +225,9 @@ pub type Message {
   /// in the store and answers 0x0599. `own_realm` is the realm this server serves; a request for
   /// another realm is answered not found with no lookup.
   Informed(asked: CharacterInfoRequest, own_realm: Int)
+  /// The client's request for the reward rotation of one content type (0x07CC), read: the
+  /// character answers with the rotation it tells (0x07CA) or with nothing.
+  RotationAsked(content_type: Int)
   /// The client's request to add (0x03B4) or remove (0x03C1, 0x03C2) an entry about another
   /// character, read: the character checks it, looks the character up in the store when the
   /// request names one and writes the change. `own_realm` is the realm this server serves, which

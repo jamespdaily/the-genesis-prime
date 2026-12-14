@@ -97,6 +97,7 @@ import genesis_prime/data/message/quest_track
 import genesis_prime/data/message/quest_turn_in as quest_turn_in_message
 import genesis_prime/data/message/rename_character
 import genesis_prime/data/message/replay_level_up
+import genesis_prime/data/message/reward_rotation_request
 import genesis_prime/data/message/scanbot_request
 import genesis_prime/data/message/send_chat_line
 import genesis_prime/data/message/send_whisper
@@ -722,6 +723,14 @@ const table = [
     character_info_request.message_id,
     InsideWorldMessage,
     Info,
+    Character,
+    [],
+    [AtWorld],
+  ),
+  Row(
+    reward_rotation_request.message_id,
+    InsideWorldMessage,
+    RewardRotation,
     Character,
     [],
     [AtWorld],

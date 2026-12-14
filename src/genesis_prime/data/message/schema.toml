@@ -4230,7 +4230,7 @@ evidence = "0x1400a1e20"
 summary = "one entry of message 0x07CA: its own id (the client uses it only to refuse a second entry with the same id in the same content's list of the same kind), the RewardRotationContent id it belongs to (an id with no row drops the entry whole), the days it lasts from now (the client turns them into the end time, and into the content type's expiry), the list kind (1 a RewardRotationItem row, 2 a RewardRotationEssence row, 3 a RewardRotationModifier row; any other is not filed) and the row id of the kind's table"
 fields = [
   { name = "entry_id", kind = "unsigned", bits = 32, evidence = "0x1400a1e20", named_by = "opcode.0x7ca.entry_id" },
-  { name = "content_id", kind = "unsigned", bits = 16, evidence = "0x1400a1e20", named_by = "opcode.0x7ca" },
+  { name = "content_id", kind = "unsigned", bits = 14, evidence = "0x1400a1e20", named_by = "opcode.0x7ca" },
   { name = "days", kind = "float32", evidence = "0x1400a1e20", named_by = "opcode.0x7ca.expiry" },
   { name = "kind", kind = "unsigned", bits = 8, evidence = "0x1400a1e20", named_by = "opcode.0x7ca" },
   { name = "row_id", kind = "unsigned", bits = 32, evidence = "0x1400a1e20", named_by = "opcode.0x7ca.row_id" },
@@ -4253,7 +4253,7 @@ direction = "client_to_server"
 evidence = "opcode.0x7cc"
 summary = "the client asks for the reward rotation of one content type (0 to 6; the MatchMaker window asks for all seven, and a read of an expired rotation asks again at most once a second for each type), which the server answers with message 0x07CA"
 fields = [
-  { name = "content_type", kind = "unsigned_below", bits = 32, limit = 8, evidence = "opcode.0x7cc", named_by = "opcode.0x7cc" },
+  { name = "content_type", kind = "unsigned_below", bits = 32, limit = 7, evidence = "opcode.0x7cc", named_by = "opcode.0x7cc" },
 ]
 
 [[message]]

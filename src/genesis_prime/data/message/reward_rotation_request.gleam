@@ -29,7 +29,7 @@ pub fn encode(message: RewardRotationRequest) -> Result(BitArray, EncodeError) {
     "content_type",
     message.content_type,
     32,
-    8,
+    7,
   )
   |> bit_stream.finish
 }
@@ -41,7 +41,7 @@ pub fn decode(body: BitArray) -> Result(RewardRotationRequest, DecodeError) {
     reader,
     "content_type",
     32,
-    8,
+    7,
   ))
   use Nil <- result.try(bit_stream.finish_reading(reader))
   Ok(RewardRotationRequest(content_type:))

@@ -271,6 +271,10 @@ fn taken(message message: ClientMessage) -> Taken {
       )
     client_message.CharacterInfoRequest(message: asked) ->
       ByCharacter(character.Info(asked:))
+    client_message.RewardRotationRequest(message: asked) ->
+      ByCharacter(character.RewardRotationAsked(
+        content_type: asked.content_type,
+      ))
     client_message.FriendshipAddRequest(message:) ->
       ByCharacter(character.Friendship(asked: friendship.AddByName(message:)))
     client_message.FriendshipRemoveByIdentity(message:) ->
@@ -294,7 +298,6 @@ fn taken(message message: ClientMessage) -> Taken {
     | client_message.CreateCharacter(..)
     | client_message.ChooseRealm(..)
     | client_message.TitleShowRequest(..)
-    | client_message.RewardRotationRequest(..)
     | client_message.TakeMeHomeRequest(..) -> Outside
   }
 }

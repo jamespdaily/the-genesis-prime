@@ -37,7 +37,7 @@ pub fn write(
 ) -> Writer {
   writer
   |> bit_stream.write_unsigned("entry_id", record.entry_id, 32)
-  |> bit_stream.write_unsigned("content_id", record.content_id, 16)
+  |> bit_stream.write_unsigned("content_id", record.content_id, 14)
   |> bit_stream.write_float32_bits("days", record.days)
   |> bit_stream.write_unsigned("kind", record.kind, 8)
   |> bit_stream.write_unsigned("row_id", record.row_id, 32)
@@ -48,7 +48,7 @@ pub fn read(
   reader: Reader,
 ) -> Result(#(RewardRotationEntry, Reader), DecodeError) {
   use #(entry_id, reader) <- result.try(bit_stream.read_unsigned(reader, 32))
-  use #(content_id, reader) <- result.try(bit_stream.read_unsigned(reader, 16))
+  use #(content_id, reader) <- result.try(bit_stream.read_unsigned(reader, 14))
   use #(days, reader) <- result.try(bit_stream.read_float32_bits(reader))
   use #(kind, reader) <- result.try(bit_stream.read_unsigned(reader, 8))
   use #(row_id, reader) <- result.try(bit_stream.read_unsigned(reader, 32))

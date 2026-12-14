@@ -15,6 +15,7 @@ import genesis_prime/character/residence/skyplot_plots
 import genesis_prime/character/residence/skyplot_property
 import genesis_prime/character/reward/contract_track
 import genesis_prime/character/reward/good_contract
+import genesis_prime/character/reward/reward_rotation
 import genesis_prime/data/table/loader/store
 import genesis_prime/shared/combat/focus
 import genesis_prime/shared/combat/rating
@@ -131,6 +132,8 @@ import gleam/set.{type Set}
 ///   Contracts tracks, whose missing rows fail the load (genesis_prime/character/reward/contract_track).
 /// - The Good contract pools: the Quest2 rows of PeriodicQuestGroups 49 and 52, which must each
 ///   hold one (genesis_prime/character/reward/good_contract).
+/// - The rotation contents: the ids of the RewardRotationContent rows of contentTypeEnum 2, which the
+///   rotation lists an entry under, whose absence fails the load (genesis_prime/character/reward/reward_rotation).
 /// - The rested pool: GameFormula row 341's share of a kill's experience and the experience each
 ///   level takes to pass, whose missing rows fail the load (genesis_prime/character/experience).
 /// - The Skyplot property: HousingPropertyInfo 35 with its map and world, which a character's
@@ -177,6 +180,7 @@ pub fn all() -> List(store.Derivation) {
     creature_attack.derivation(),
     contract_track.derivation(),
     good_contract.derivation(),
+    reward_rotation.derivation(),
     experience.derivation(),
     skyplot_property.derivation(),
     skyplot_plots.derivation(),

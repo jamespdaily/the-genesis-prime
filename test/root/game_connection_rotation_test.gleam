@@ -10,6 +10,7 @@
 
 import genesis_prime/connection/connection as game_connection
 import genesis_prime/data/message/reward_rotation
+import genesis_prime/platform/step/step
 import genesis_prime/platform/store/store.{Character}
 import gleam/bit_array
 import gleam/list
@@ -52,12 +53,22 @@ pub fn the_game_connection_answers_a_wrapped_rotation_request_for_type_2_with_on
     as "each entry is a RewardRotationEssence row"
   assert support.unhandled_ids(taken) == []
     as "no request of the burst is logged as an unhandled game message"
-  let #(_, refused) =
+  let #(state, refused) =
     game_connection_support.read(
       state:,
       bytes: game_connection_support.rotation_request(content_type: 7),
     )
-  assert support.stops(refused)
-    as "a type 7 is a value the client's reader refuses, so the connection ends"
+  assert support.writes(refused) == []
+    as "a type 7 is a value the client's reader refuses: nothing is written"
+  assert list.length(support.logs_of(step: refused, level: step.LogError)) == 1
+    as "one error line says what the client did"
+  let #(_, ended) =
+    game_connection_support.answer(
+      state:,
+      taken: refused,
+      outcome: game_connection_support.place_saved(),
+    )
+  assert support.effects_of(ended) == [step.Stop]
+    as "the place is saved as for any refused message, then the connection ends"
   Nil
 }

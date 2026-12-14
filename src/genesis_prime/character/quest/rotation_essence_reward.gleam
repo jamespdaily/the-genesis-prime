@@ -149,10 +149,6 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Quest turn-in",
-      missing: "the reward window's rotation essence: the client lists it only from a rotation the server tells it, and the server tells none, so the window shows no rotation essence reward for a quest while the account is still paid the day's pick; the day's pick moves at the reset time the server told the client, which the client has no schedule for",
-    ),
-    gap.Entry(
-      area: "Quest turn-in",
       missing: "no retail capture of which essence a quest pays was checked",
     ),
   ]
