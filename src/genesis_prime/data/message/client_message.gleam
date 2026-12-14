@@ -109,6 +109,9 @@ import genesis_prime/data/message/quest_turn_in.{type QuestTurnIn}
 import genesis_prime/data/message/realm_select_start.{type RealmSelectStart}
 import genesis_prime/data/message/rename_character.{type RenameCharacter}
 import genesis_prime/data/message/replay_level_up.{type ReplayLevelUp}
+import genesis_prime/data/message/reward_rotation_request.{
+  type RewardRotationRequest,
+}
 import genesis_prime/data/message/scanbot_request.{type ScanbotRequest}
 import genesis_prime/data/message/send_chat_line.{type SendChatLine}
 import genesis_prime/data/message/send_whisper.{type SendWhisper}
@@ -219,6 +222,7 @@ pub type ClientMessage {
   FriendshipRemoveByIdentity(message: FriendshipRemoveByIdentity)
   FriendshipRemoveByName(message: FriendshipRemoveByName)
   TitleShowRequest(message: TitleShowRequest)
+  RewardRotationRequest(message: RewardRotationRequest)
   CharacterInfoRequest(message: CharacterInfoRequest)
   TakeMeHomeRequest(message: TakeMeHomeRequest)
   TakeLoot(message: TakeLoot)
@@ -425,6 +429,13 @@ pub fn decode(
       )
     0x078E ->
       decoded(body, message_id, title_show_request.decode, TitleShowRequest)
+    0x07CC ->
+      decoded(
+        body,
+        message_id,
+        reward_rotation_request.decode,
+        RewardRotationRequest,
+      )
     0x0597 ->
       decoded(
         body,
@@ -547,6 +558,7 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     FriendshipRemoveByName(message:) ->
       friendship_remove_by_name.encode(message)
     TitleShowRequest(message:) -> title_show_request.encode(message)
+    RewardRotationRequest(message:) -> reward_rotation_request.encode(message)
     CharacterInfoRequest(message:) -> character_info_request.encode(message)
     TakeMeHomeRequest(message:) -> take_me_home_request.encode(message)
     TakeLoot(message:) -> take_loot.encode(message)
@@ -647,6 +659,7 @@ pub fn message_id(message: ClientMessage) -> Int {
     FriendshipRemoveByIdentity(..) -> friendship_remove_by_identity.message_id
     FriendshipRemoveByName(..) -> friendship_remove_by_name.message_id
     TitleShowRequest(..) -> title_show_request.message_id
+    RewardRotationRequest(..) -> reward_rotation_request.message_id
     CharacterInfoRequest(..) -> character_info_request.message_id
     TakeMeHomeRequest(..) -> take_me_home_request.message_id
     TakeLoot(..) -> take_loot.message_id
@@ -745,6 +758,7 @@ pub fn name(message: ClientMessage) -> String {
     FriendshipRemoveByIdentity(..) -> "friendship_remove_by_identity"
     FriendshipRemoveByName(..) -> "friendship_remove_by_name"
     TitleShowRequest(..) -> "title_show_request"
+    RewardRotationRequest(..) -> "reward_rotation_request"
     CharacterInfoRequest(..) -> "character_info_request"
     TakeMeHomeRequest(..) -> "take_me_home_request"
     TakeLoot(..) -> "take_loot"

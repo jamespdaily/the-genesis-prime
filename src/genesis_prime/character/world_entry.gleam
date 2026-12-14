@@ -192,6 +192,7 @@ import genesis_prime/character/residence/residence_map
 import genesis_prime/character/residence/skyplot_plots
 import genesis_prime/character/reward/contract_track.{TrackOwner}
 import genesis_prime/character/reward/good_contract
+import genesis_prime/character/reward/reward_rotation
 import genesis_prime/character/title_grant
 import genesis_prime/character/tradeskill/schematic_book
 import genesis_prime/character/tradeskill/tradeskill_book
@@ -1476,7 +1477,14 @@ pub fn joined(
               login_lists_sent(entry:, friendships:, realm_id:),
               professions_sent(entry:, tradeskills:, schematics:, tables:),
               quest_effects,
-              contracts_sent(entry:, tables:, quests:),
+              contracts_sent(
+                entry:,
+                tables:,
+                quests:,
+                level: character.level,
+                numbers:,
+                now:,
+              ),
               items_sent(items:, now_unix_ms: step.unix_milliseconds(now:)),
               loadout_sent(
                 character_number: character_id_number,
@@ -1901,26 +1909,45 @@ fn character_state_sent(entry entry: Entry) -> List(Effect) {
   }
 }
 
-/// 0x07D3 and 0x0252 for a play, and nothing for a join from inside the world: the client
-/// keeps the reward tracks and the Good contracts in its game object, which a play makes new
-/// and the Holocrypt's join keeps (`opcode.0x7d3`, `opcode.0x252`). They follow the quest log,
-/// whose reset time decides the day's Good contracts, so 0x252 is built from the time the log
-/// was told.
+/// 0x07D3, 0x0252 and 0x07CA for a play, and nothing for a join from inside the world: the
+/// client keeps the reward tracks, the Good contracts and the reward rotations in its game
+/// object, which a play makes new and the Holocrypt's join keeps (`opcode.0x7d3`,
+/// `opcode.0x252`, `opcode.0x7ca`). They follow the quest log, whose reset time decides the
+/// day's Good contracts and the day's rotation, so 0x252 and 0x07CA are built from the time the
+/// log was told; the rotation lists what is left of the day (`reward_rotation`) and is empty
+/// below the level that opens the essence pool.
 fn contracts_sent(
   entry entry: Entry,
   tables tables: table_store.Tables,
   quests quests: QuestLog,
+  level level: Int,
+  numbers numbers: GameNumbers,
+  now now: Now,
 ) -> List(Effect) {
   case entry {
-    PlayEntry(reward_tracks:, ..) -> [
-      Send(frame: reward_tracks),
-      Send(
-        frame: good_contract.frame(good: good_contract.good_contracts(
-          tables:,
-          reset_time: quest_log.told_reset(log: quests),
-        )),
-      ),
-    ]
+    PlayEntry(reward_tracks:, ..) ->
+      list.flatten([
+        [
+          Send(frame: reward_tracks),
+          Send(
+            frame: good_contract.frame(good: good_contract.good_contracts(
+              tables:,
+              reset_time: quest_log.told_reset(log: quests),
+            )),
+          ),
+        ],
+        list.map(
+          reward_rotation.frames_at(
+            tables:,
+            numbers:,
+            quests:,
+            level:,
+            at_ms: step.unix_milliseconds(now:),
+            content_type: reward_rotation.quest_reward_content_type,
+          ),
+          fn(frame) { Send(frame:) },
+        ),
+      ])
     InWorldEntry(..) -> []
   }
 }

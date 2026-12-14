@@ -40,6 +40,7 @@ import genesis_prime/data/message/chat_zone_named
 import genesis_prime/data/message/disconnect_reason
 import genesis_prime/data/message/item_move
 import genesis_prime/data/message/item_place
+import genesis_prime/data/message/reward_rotation as reward_rotation_message
 import genesis_prime/data/table/id.{
   Creature2Id, EldanAugmentationId, Faction2Id, Item2Id,
 }
@@ -935,6 +936,100 @@ pub fn the_level_message_carries_the_characters_frames_in_the_clients_order_test
 }
 
 // ---- the ability builder: the answer rides in the copy, an unchanged save settles at once ----
+
+/// The rotations the level copy of `out` carries after the level message.
+fn rotations_after_the_level(
+  out: Out,
+) -> List(reward_rotation_message.RewardRotation) {
+  let assert ToUnit(unit_message.Copy(change: LevelChanged(after_stat:, ..), ..)) =
+    out
+    as "a level copy"
+  list.filter(after_stat, fn(frame) {
+    frame.message_id == reward_rotation_message.message_id
+  })
+  |> list.map(fn(frame) {
+    let assert Ok(told) = reward_rotation_message.decode(frame.body)
+      as "the 0x07CA decodes"
+    told
+  })
+}
+
+pub fn a_level_that_first_opens_the_pool_puts_the_rotation_after_the_level_message_once_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // Every RewardRotationEssence row has minPlayerLevel 50, so the pool opens at level 50 and a
+  // character that held no rotation (the client lists none below it) needs it told then.
+  let rise = fn(from, to) {
+    let #(entered, rules) = driver.a_medic_at(level: from)
+    let #(_, outs) =
+      character_rule.step(
+        state: entered.character,
+        rules:,
+        now: world_entry_support.now(),
+        message: character_message.Credited(
+          credited: Credited(
+            progress: Progress(experience: 3000, level: to, rest_experience: 0),
+            effects: [
+              GainSent(gain: 5, rest: 0, kind: 2, unit_id: 7),
+              LevelRose(level: to),
+            ],
+          ),
+        ),
+      )
+    let assert [copy] = outs as "one message for the rise"
+    rotations_after_the_level(copy)
+  }
+  // The rises, how many rotations each puts after the level message, and why.
+  [
+    #(49, 50, 1, "49 to 50 first opens the pool"),
+    #(47, 52, 1, "a jump from 47 to 52 opens it once"),
+    #(50, 51, 0, "50 to 51: the pool was open, the client holds the rotation"),
+    #(48, 49, 0, "48 to 49: the pool is still empty"),
+  ]
+  |> list.each(fn(row) {
+    let #(from, to, expected, why) = row
+    let told = rise(from, to)
+    assert list.length(told) == expected as why
+    list.each(told, fn(rotation) {
+      assert list.map(rotation.entries, fn(entry) { entry.content_id })
+        == [41, 42, 43, 44]
+        as { why <> ": one entry for each content of type 2" }
+      assert list.all(rotation.entries, fn(entry) { entry.kind == 2 })
+        as { why <> ": each entry is a RewardRotationEssence row" }
+    })
+  })
+}
+
+pub fn a_rise_after_the_told_period_ended_sends_no_rotation_because_the_reset_timer_sends_the_next_day_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let #(entered, rules) = driver.a_medic_at(level: 49)
+  assert quest_log.told_reset(log: entered.character.quests) > 0
+    as "the entry told the quest log, so the reset the rotation names is not 0"
+  let at_entry = world_entry_support.now()
+  // Two days on: the told reset's period has ended, and the reset timer has not yet told the next.
+  let later =
+    step.Now(
+      ..at_entry,
+      filetime: at_entry.filetime + 2 * 86_400 * 10_000_000,
+    )
+  let #(_, outs) =
+    character_rule.step(
+      state: entered.character,
+      rules:,
+      now: later,
+      message: character_message.Credited(
+        credited: Credited(
+          progress: Progress(experience: 3000, level: 50, rest_experience: 0),
+          effects: [
+            GainSent(gain: 5, rest: 0, kind: 2, unit_id: 7),
+            LevelRose(level: 50),
+          ],
+        ),
+      ),
+    )
+  let assert [copy] = outs as "one message for the rise"
+  assert rotations_after_the_level(copy) == []
+    as "the entry id is the told reset, whose period ended, so no time is left and the reset timer's frame is the only one for the new day (no second essence entry)"
+}
 
 pub fn a_save_that_changes_the_bars_sends_a_copy_with_the_answer_and_one_that_does_not_settles_at_once_test() -> Nil {
   use <- owned_test.run(10_000)

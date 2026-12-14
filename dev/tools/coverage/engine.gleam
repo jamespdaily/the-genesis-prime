@@ -267,7 +267,8 @@ const kill_set_gap =
 /// currency the CurrencyType table has a row for) are given by the turn-in
 /// (genesis_prime/character/quest/quest_turn_in). The turn-in saves an account currency (type 7,
 /// every currency the AccountCurrencyType table has a row for) and does not tell the client, and
-/// a rotation essence (type 10) as the amount of the day's one essence of the server's pick.
+/// a rotation essence (type 10) as the amount of the day's one essence of the server's pick, which the rotation of
+/// genesis_prime/character/reward/reward_rotation lists in the reward window.
 fn quest_rewards() -> EngineDeclaration {
   let reward_type = fn(type_number, reason) {
     Missing(type_number:, reason:, fact_key: "Quest2Reward.quest2RewardTypeId")
@@ -292,7 +293,7 @@ fn quest_rewards() -> EngineDeclaration {
       ),
       reward_type(
         10,
-        "the pick of the essence is the server's guess; worldDifficultyFlags is ignored; the reward window lists no essence until the server tells the client its rotation",
+        "the pick of the essence is the server's guess; worldDifficultyFlags is ignored; the reward window lists the essence of the rotation the server tells (genesis_prime/character/reward/reward_rotation), whose entry id, days and pick are the server's guesses",
       ),
     ],
     unread_rows: no_unread_rows,

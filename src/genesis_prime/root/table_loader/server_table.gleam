@@ -80,6 +80,7 @@ import genesis_prime/data/table/quest_objective
 import genesis_prime/data/table/race
 import genesis_prime/data/table/reward_property
 import genesis_prime/data/table/reward_property_premium_modifier
+import genesis_prime/data/table/reward_rotation_content
 import genesis_prime/data/table/reward_rotation_essence
 import genesis_prime/data/table/reward_track
 import genesis_prime/data/table/reward_track_rewards
@@ -219,6 +220,8 @@ import genesis_prime/root/table_loader/requirement
 ///   tier gives and which of them are integers (genesis_prime/shared/item/reward_property).
 /// - DailyLoginReward and AccountItem: the item each login day gives and whether the account keeps
 ///   it (genesis_prime/character/daily_login).
+/// - RewardRotationContent: the contents of type 2 the rotation lists an essence under
+///   (genesis_prime/character/reward/reward_rotation).
 /// - RewardRotationEssence: the account currencies a quest reward of rotation essence may give and
 ///   the level each needs (genesis_prime/character/quest/rotation_essence_reward).
 /// - RewardTrack and RewardTrackRewards, with Prerequisite, PeriodicQuestGroup and Quest2: the
@@ -309,6 +312,7 @@ pub fn entries() -> List(store.Entry) {
     race.entry(),
     reward_property.entry(),
     reward_property_premium_modifier.entry(),
+    reward_rotation_content.entry(),
     reward_rotation_essence.entry(),
     reward_track.entry(),
     reward_track_rewards.entry(),

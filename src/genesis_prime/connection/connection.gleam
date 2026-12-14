@@ -671,6 +671,12 @@ fn character_intent(
         now:,
         message: character_message.DailyLoginRequested,
       )
+    intent_character.RewardRotationAsked(content_type:) ->
+      connection_character.taken(
+        session:,
+        now:,
+        message: character_message.RotationAsked(content_type:),
+      )
     intent_character.Friendship(asked:) ->
       connection_character.taken(
         session:,

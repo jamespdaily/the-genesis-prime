@@ -52,6 +52,7 @@ import genesis_prime/data/message/quest_mention.{QuestMention}
 import genesis_prime/data/message/quest_retry.{QuestRetry}
 import genesis_prime/data/message/quest_track.{QuestTrack}
 import genesis_prime/data/message/quest_turn_in.{QuestTurnIn}
+import genesis_prime/data/message/reward_rotation_request.{RewardRotationRequest}
 import genesis_prime/data/message/send_chat_line.{SendChatLine}
 import genesis_prime/data/message/send_whisper.{SendWhisper}
 import genesis_prime/data/message/take_loot.{TakeLoot}
@@ -133,6 +134,7 @@ fn rows() -> List(Row) {
   let unlock = PathUnlockRequest(path: 2)
   let change = PathChangeRequest(path: 3, pays_to_skip_cooldown: 1)
   let take = TakeLoot(owner_unit_id: 7, loot_id: 0xC000_0001, one_item: 0)
+  let rotation = RewardRotationRequest(content_type: 2)
   [
     Row(
       0x014F,
@@ -395,6 +397,13 @@ fn rows() -> List(Row) {
       Refused,
       "0x06B2, the change to path 3 with the pay flag set",
     ),
+    Row(
+      0x07CC,
+      bit_stream.must(rotation, reward_rotation_request.encode),
+      character.RewardRotationAsked(content_type: 2),
+      Refused,
+      "0x07CC, the request for the rotation of content type 2",
+    ),
   ]
 }
 
@@ -429,6 +438,21 @@ pub fn every_row_of_the_routing_table_the_character_owns_decodes_to_its_intent_o
     )
     == Ok(character.TradeskillLearn(learn: TradeskillId(13), replaced: None))
     as "0x0857 with a dropped id of 0 names no tradeskill to drop"
+  // The client sends the content types 0 to 6 only (opcode.0x7cc).
+  assert intent.for_character(
+      message_id: 0x07CC,
+      body: bit_stream.must(
+        RewardRotationRequest(content_type: 6),
+        reward_rotation_request.encode,
+      ),
+    )
+    == Ok(character.RewardRotationAsked(content_type: 6))
+    as "0x07CC with type 6, the last the client sends, is taken"
+  assert intent_support.refused_as_undecoded(
+    outcome: intent.for_character(message_id: 0x07CC, body: <<7, 0, 0, 0>>),
+    message_id: 0x07CC,
+  )
+    as "0x07CC with type 7 is refused under its own id: the client never sends it"
   // The rows are the table's rows of the character, no more and no fewer.
   let owned =
     routing.message_ids(arrival: InsideWorldMessage)

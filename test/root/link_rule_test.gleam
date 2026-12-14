@@ -1102,7 +1102,7 @@ pub fn the_frames_of_character_select_rows_test() -> Nil {
       select_of(renaming).1,
     ),
     at_select(
-      "a message with no row at select is logged as unhandled",
+      "a message not taken at select is logged as unhandled",
       Frame(0x07CC, <<>>),
       selecting(),
       [Unhandled(0x07CC, LogWarning)],

@@ -556,6 +556,7 @@ pub const unit_fact_features = [
   #("character/friendship/friendship", [0x03B4, 0x03C1, 0x03C2]),
   #("character/path_window", [0x06BD, 0x06B2]),
   #("character/daily_login", [0x078F]),
+  #("character/reward/reward_rotation", [0x07CC]),
 ]
 
 /// The types the map's message module must hold: the map's inbox (`Message`), what it

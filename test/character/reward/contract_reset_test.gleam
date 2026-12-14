@@ -13,13 +13,16 @@ import character/character_loot_support
 import character/world_entry_support
 import genesis_prime/character/character_rule.{StartsQuestResetTimer}
 import genesis_prime/character/message as character_message
+import genesis_prime/data/message/float32
 import genesis_prime/data/message/good_contracts
 import genesis_prime/data/message/quest_periodic_reset
+import genesis_prime/data/message/reward_rotation
 import genesis_prime/data/table/quest2
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{Now}
 import gleam/int
 import gleam/list
+import gleam/result
 import support/character_rule_driver_support as driver
 import support/character_tables
 import tools/owned_test
@@ -97,4 +100,57 @@ pub fn the_reset_sends_a_new_good_contract_with_no_new_deadline_test() -> Nil {
   assert second_good.pve_quest_id
     == next_of(pool_of(52), first_good.pve_quest_id)
     as "the next day's reset gives the next PvE Good contract of group 52"
+}
+
+pub fn the_reset_sends_the_new_days_rotation_after_the_good_contracts_with_a_fresh_id_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = character_tables.shared()
+  let #(entered, rules) = driver.a_player_in(tables:, level: 50, quests: [])
+  let fired = character_message.Timer(timer: character_message.QuestResetTimer)
+  let reset_at = fn(unix_seconds) {
+    character_rule.step(
+      state: entered.character,
+      rules:,
+      now: Now(
+        monotonic_ms: 0,
+        filetime: world_entry_support.now().filetime
+          + after_the_entry(unix_seconds:),
+      ),
+      message: fired,
+    )
+  }
+  let #(_, outs) = reset_at(1_745_661_600)
+  let frames: List(Frame) = character_loot_support.written(outs:)
+  assert list.map(frames, fn(frame) { frame.message_id })
+    == [
+      quest_periodic_reset.message_id,
+      good_contracts.message_id,
+      reward_rotation.message_id,
+    ]
+    as "the reset 0x362, the Good contracts 0x252, then the rotation 0x7CA"
+  let assert [_, _, rotation] = frames
+  let assert Ok(told) = reward_rotation.decode(rotation.body)
+    as "the 0x7CA decodes"
+  assert list.map(told.entries, fn(entry) { entry.content_id })
+    == [41, 42, 43, 44]
+    as "one entry for each content of type 2"
+  assert list.all(told.entries, fn(entry) {
+    entry.entry_id == 1_745_661_600 && entry.kind == 2
+  })
+    as "each entry's id is the new reset's Unix second, a fresh id, and its kind is 2"
+  assert list.all(told.entries, fn(entry) {
+    float32.bits(number: entry.days) |> result.try(float32.value) == Ok(1.0)
+  })
+    as "the day lasts one day from the reset, which is the time to the next reset"
+  assert list.count(outs, fn(out) {
+      case out {
+        StartsQuestResetTimer(..) -> True
+        _ -> False
+      }
+    })
+    == 1
+    as "one deadline: the timer the reset already starts, no second one"
+  let #(_, early) = reset_at(1_745_575_200 - 3600)
+  assert character_loot_support.written(outs: early) == []
+    as "a firing that is not yet due writes nothing"
 }
