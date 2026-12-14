@@ -21200,21 +21200,11 @@ grade = "sure"
 name = "PrerequisiteLoginDaysTotal"
 
 ["0x1404a1750"]
-statement = "Prerequisite type 287's check: the account's second day count (message 0x96e's second value, also counted up by the day timer) compared with the condition's value by its comparison. Fails when the unit is missing or is not of class 20 or 23."
-proof = "Class 0x140b67740 slot 0x690; type 287 jump table 0x1404a4848 entry 0x1404a44bb calls [rax+0x690]. 0x1404a1758 mov eax, [rdx+0x80]; 0x1404a175e cmp eax, 0x14; 0x1404a1763 cmp eax, 0x17; 0x1404a1768 mov rax, [0x140c635f0]; 0x1404a1772 mov rcx, [rax+0x15d0]; 0x1404a1779 mov r8d, [rcx+0x184]; 0x1404a1780 jmp 0x1404a2090."
-grade = "sure"
-name = "PrerequisiteSecondDayCount"
-
-["Prerequisite.prerequisiteTypeId.286"]
-statement = "Prerequisite type 286: the player's account login days total (message 0x96e's first value) compared with value by comparison."
-proof = "Jump table 0x1404a4848 entry for 286 is 0x1404a449d, which calls class 0x140b67740 slot 0x688 = 0x1404a1710 (record 0x1404a1710)."
-grade = "sure"
-
-["Prerequisite.prerequisiteTypeId.287"]
-statement = "Prerequisite type 287: the player's account second day count (message 0x96e's second value) compared with value by comparison. What the second count means beside login days total is open: the client stores it and the day timer adds 1 to both, and type 287 is its only reader found."
-proof = "Jump table 0x1404a4848 entry for 287 is 0x1404a44bb, which calls class 0x140b67740 slot 0x690 = 0x1404a1750 (record 0x1404a1750). Readers of the account's +0x184: the 76 saved C files that name +0x15d0 read it only in 0x1404a1750; writers 0x1400055a7 and 0x14000689c."
+statement = "Prerequisite type 287's check: the account's second day count (message 0x96e's second value, also counted up by the day timer) compared with the condition's value by its comparison. Fails when the unit is missing or is not of class 20 or 23. What the second count means beside login days total is open: the client stores it and the day timer adds 1 to both, and this check is its only reader found."
+proof = "Class 0x140b67740 slot 0x690; type 287 jump table 0x1404a4848 entry 0x1404a44bb calls [rax+0x690]. 0x1404a1758 mov eax, [rdx+0x80]; 0x1404a175e cmp eax, 0x14; 0x1404a1763 cmp eax, 0x17; 0x1404a1768 mov rax, [0x140c635f0]; 0x1404a1772 mov rcx, [rax+0x15d0]; 0x1404a1779 mov r8d, [rcx+0x184]; 0x1404a1780 jmp 0x1404a2090. Readers of the account's +0x184: the 76 saved C files that name +0x15d0 read it only here; writers 0x1400055a7 and 0x14000689c."
 grade = "fairly sure"
-gap = "What the server's second count stands for (for example consecutive days) is open: the client never shows it, and the search covered only saved C files that name the account object."
+gap = "What the server's second count stands for (for example consecutive days) is open: the client never shows it, and the search covered only saved C files that name the account object. The check itself is read in full."
+name = "PrerequisiteSecondDayCount"
 
 ["0x1404a17e0"]
 statement = "Prerequisite type 275's check: whether the item objectId is in the costume-unlocked list (0x1403b91d0), compared by comparison: 1 unlocked, 2 not unlocked, any other fails. Fails when the unit is not of class 20 or 23."
@@ -21229,12 +21219,6 @@ proof = "Saved C 0x1403b91d0.c: the item through 0x1400b5df0, its kind at item +
 grade = "fairly sure"
 gap = "Which Item2 column the item's kind at +0x17c holds is open; how 0x1403cbd10 splits the message's ids into the eight lists is not read."
 name = "IsCostumeItemUnlocked"
-
-["Prerequisite.prerequisiteTypeId.275"]
-statement = "Prerequisite type 275: whether the item objectId is unlocked for costumes (in the list message 0x25a sends), compared by comparison: 1 unlocked, 2 not, any other fails."
-proof = "Jump table 0x1404a4848 entry for 275 is 0x1404a44f7, which calls class 0x140b67740 slot 0x6a0 = 0x1404a17e0 (record 0x1404a17e0)."
-grade = "fairly sure"
-gap = "As in record 0x1403b91d0: the item kind's column is open."
 
 ["AccountItemLib.CodeEnumAccountOperationResult"]
 statement = "The Lua enum of account operation results: 0 Ok, 1 GenericFail, 2 DBError, 3 MTXError, 4 InvalidOffer, 5 InvalidPrice, 6 NotEnoughCurrency, 7 NeedTransaction, 8 InvalidAccountItem, 9 InvalidPendingItem, 10 InvalidInventoryItem, 11 NoConnection, 12 NoCharacter, 13 AlreadyClaimed, 14 MaxEntitlementCount, 15 NoRegift, 16 NoGifting, 17 InvalidFriend, 18 InvalidCoupon, 19 CannotReturn, 20 Prereq, 21 CREDDExchangeNotLoaded, 22 NoCREDD, 23 NoMatchingOrder, 24 InvalidCREDDOrder, 25 Cooldown, 26 MissingEntitlement, 27 AlreadyClaimedMultiRedeem, 28 PremiumOnly. Message 0x970 carries it second."
