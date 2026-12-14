@@ -164,23 +164,57 @@ pub fn answers_within_limit(
 }
 
 /// The condition that the map keeps up over a whole step: its mean queue stays below one
-/// round of moves, one from each of `players`, and it is found running in fewer than half
-/// of its `samples`. `queued` is the sum of the queue of each sample. A map that was never
-/// sampled is not known to keep up.
+/// round of moves, one from each of `players`, and its queue in the last second of the
+/// window the run is judged on (`last_second`, the longest queue any sample showed in it) is
+/// no longer than one round. `queued` is the sum of the queue of each sample. A map's share of
+/// the samples that found it running is printed and not judged: a map that is running often
+/// with its queue short keeps up. A map that was never sampled, or not in the last second, is
+/// not known to keep up.
 pub fn map_keeps_up(
   queued queued: Int,
   samples samples: Int,
-  running running: Int,
+  last_second last_second: Result(Int, Nil),
   players players: Int,
 ) -> Condition {
-  let held = queued < players * samples && running * 2 < samples
-  Condition(held:, said: case samples, held {
-    0, _ -> "the map was never sampled, so it is not known to keep up"
-    _, True ->
-      "the map keeps up: its mean queue stays below one round of moves and it is idle in most samples"
-    _, False ->
-      "the map falls behind: its mean queue reached one round of moves, or it is running in most samples"
-  })
+  case samples, last_second {
+    0, _ ->
+      Condition(
+        held: False,
+        said: "the map was never sampled, so it is not known to keep up",
+      )
+    _, Error(Nil) ->
+      Condition(
+        held: False,
+        said: "the last second was never sampled, so the map is not known to keep up",
+      )
+    _, Ok(longest) -> {
+      let mean_held = queued < players * samples
+      let last_held = longest <= players
+      Condition(held: mean_held && last_held, said: case mean_held, last_held {
+        True, True ->
+          "the map keeps up: its mean queue stays below one round of moves ("
+          <> int.to_string(players)
+          <> ") and its queue in the last second reaches "
+          <> int.to_string(longest)
+          <> ", no more than one round"
+        False, True ->
+          "the map falls behind: its mean queue reached one round of moves ("
+          <> int.to_string(players)
+          <> ")"
+        True, False ->
+          "the map falls behind: its queue in the last second reaches "
+          <> int.to_string(longest)
+          <> ", more than one round of moves ("
+          <> int.to_string(players)
+          <> ")"
+        False, False ->
+          "the map falls behind: its mean queue reached one round of moves ("
+          <> int.to_string(players)
+          <> ") and its queue in the last second reaches "
+          <> int.to_string(longest)
+      })
+    }
+  }
 }
 
 /// How much longer than the paired baseline run's the delay's 99th percentile may be, in

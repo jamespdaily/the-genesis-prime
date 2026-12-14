@@ -1473,7 +1473,11 @@ fn report(
           load_judged.map_keeps_up(
             queued: probe.sum,
             samples: probe.samples,
-            running: probe.running,
+            last_second: load_queue.longest_between(
+              probe:,
+              from_ms: hold_ms - 1000,
+              to_ms: hold_ms,
+            ),
             players: walkers,
           ),
         ],
