@@ -14,6 +14,9 @@
 //// worker by the node's monotonic clock, and then ends the worker as the asker does.
 
 import genesis_prime/character/ability/limited_action_set
+import genesis_prime/character/character_ask.{
+  type Outcome, Answered, EndedBeforeAnswer, NoAnswerInTime,
+}
 import genesis_prime/platform/service/service.{ToWorker}
 import genesis_prime/platform/store/store.{
   type AccountId, type CharacterId, type SessionEpoch, AccountId,
@@ -53,17 +56,24 @@ type Scene {
   )
 }
 
+/// A pool of two connections on the database for a holder, apart from the store's pool.
+fn lock_pool(
+  shared shared: database_support.Shared,
+  database database: String,
+) -> pog.Connection {
+  content_support.connect_with(config: database_support.config(
+    for: shared.settings,
+    database:,
+    pool_name: process.new_name("lock_pool"),
+    pool_size: 2,
+  ))
+}
+
 fn scene() -> Scene {
   let shared = database_support.shared()
   let database = database_support.new_database(on: shared)
   let store = account_store_support.start_store_in(database:, pool_size: 3)
-  let locks =
-    content_support.connect_with(config: database_support.config(
-      for: shared.settings,
-      database:,
-      pool_name: process.new_name("lock_pool"),
-      pool_size: 2,
-    ))
+  let locks = lock_pool(shared:, database:)
   let account =
     account_store_support.insert_account(store:, login_name: "login-1")
   let assert CharacterCreated(character_id:) =
@@ -79,18 +89,10 @@ fn scene() -> Scene {
   Scene(store:, locks:, account:, character_id:, epoch:)
 }
 
-/// What the asker is told, as `character_ask` tells it: the worker's answer, the end of its
-/// time, or the worker's end without one.
-type Asked {
-  Answered(store.Answer)
-  NoAnswerInTime
-  EndedBeforeAnswer
-}
-
 /// What a test sees of an ask: how it ended, how many milliseconds after the ask, and how
 /// many backends of the database waited for a lock when it ended.
 type Observed {
-  Observed(asked: Asked, ended_in_ms: Int, waiting: Int)
+  Observed(asked: Outcome, ended_in_ms: Int, waiting: Int)
 }
 
 /// The asker's wait: the answer or the worker's end if one comes before `deadline_ms` from
@@ -100,7 +102,7 @@ fn asked_within(
   store store: Store,
   request request: store.Request,
   deadline_ms deadline_ms: Int,
-) -> #(Asked, Int) {
+) -> #(Outcome, Int) {
   let started_ms = ask_support.monotonic_ms()
   let replies = process.new_subject()
   let assert Ok(ToWorker(pid)) =
@@ -169,11 +171,6 @@ fn hold_account(scene scene: Scene) -> fn() -> Nil {
   fn() { table_lock_support.release_lock(lock) }
 }
 
-/// How many backends of the database wait for a lock now.
-fn waiting(scene scene: Scene) -> Int {
-  load_wait_lock.waiting(pool: scene.locks)
-}
-
 /// The request asked while `hold` keeps its row, as the asker asks it: the observation is
 /// taken at the end of the ask while the holder still holds, then the holder commits.
 fn asked_behind(
@@ -184,7 +181,7 @@ fn asked_behind(
   let release = hold(scene)
   let #(asked, ended_in_ms) =
     asked_within(store: scene.store, request:, deadline_ms:)
-  let waiting = waiting(scene:)
+  let waiting = load_wait_lock.waiting(pool: scene.locks)
   release()
   Observed(asked:, ended_in_ms:, waiting:)
 }
@@ -227,6 +224,19 @@ fn assert_ended_in_the_database(
     as { path <> ": the rows are unchanged after the holder commits" }
 }
 
+/// A save of the character's place, which a row that is not held lets through.
+fn save_a_place(scene scene: Scene) -> store.Request {
+  account_store_support.save_at_a_spot(
+    account: scene.account,
+    character_id: store.character_id_number(scene.character_id),
+    epoch: scene.epoch,
+    sequence: 1,
+    saved_at_unix_ms: 0,
+    rest_experience: 0,
+    path_experience: character_support.no_path_experience,
+  )
+}
+
 fn learn_a_recipe(scene scene: Scene) -> store.Request {
   Schematics(store.LearnSchematic(
     account_id: scene.account,
@@ -243,15 +253,7 @@ pub fn a_save_behind_a_held_character_ends_in_the_database_before_the_deadline_t
     scene:,
     path: "a place save",
     hold: hold_character,
-    request: account_store_support.save_at_a_spot(
-      account: scene.account,
-      character_id: store.character_id_number(scene.character_id),
-      epoch: scene.epoch,
-      sequence: 1,
-      saved_at_unix_ms: 0,
-      rest_experience: 0,
-      path_experience: character_support.no_path_experience,
-    ),
+    request: save_a_place(scene:),
   )
   account_store_support.stop(scene.store)
 }
@@ -307,7 +309,7 @@ pub fn every_store_write_behind_a_held_row_ends_before_the_deadline_test() -> Ni
       saved_at_unix_ms: 0,
     )),
   )
-  // `rename_character` and `delete_character` are one statement each on the pool.
+  // `rename_character` and `delete_character` are one statement each, in a unit.
   character_support.mark_for_rename(pool: scene.store.pool, name: "Ab Cd")
   assert_ended_in_the_database(
     scene:,
@@ -353,15 +355,7 @@ pub fn an_ask_with_no_time_left_answers_unavailable_without_a_statement_test() -
   let answer =
     account_store_support.ask_within(
       store: scene.store,
-      request: account_store_support.save_at_a_spot(
-        account: scene.account,
-        character_id: store.character_id_number(scene.character_id),
-        epoch: scene.epoch,
-        sequence: 1,
-        saved_at_unix_ms: 0,
-        rest_experience: 0,
-        path_experience: character_support.no_path_experience,
-      ),
+      request: save_a_place(scene:),
       deadline_ms: -1000,
     )
   assert answer == Unavailable
@@ -386,13 +380,7 @@ pub fn a_statement_timeout_answers_unavailable_not_a_crash_test() -> Nil {
     |> pog.connection_parameter("statement_timeout", "300")
   let store = account_store_support.start_store_on(config)
   readiness_support.await(tree: store.tree, store: store.name)
-  let locks =
-    content_support.connect_with(config: database_support.config(
-      for: shared.settings,
-      database:,
-      pool_name: process.new_name("lock_pool"),
-      pool_size: 2,
-    ))
+  let locks = lock_pool(shared:, database:)
   // A table lock makes the login's read of the account wait, until the 300 ms end it.
   let held = table_lock_support.lock_table(pool: locks, table: "account")
   let #(asked, _) =
