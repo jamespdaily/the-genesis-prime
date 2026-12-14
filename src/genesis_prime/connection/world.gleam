@@ -239,6 +239,20 @@ pub fn quest_reset_due(
   )
 }
 
+/// The daily login timer fired: the character counts the new day and sends the window's state
+/// (genesis_prime/character/daily_login), and the timer starts again for the day after. The
+/// timer runs only while the player is in the world.
+pub fn daily_login_due(
+  session session: Session,
+  now now: Now,
+) -> exchange.Handled(Session) {
+  fired_in_the_world(
+    session:,
+    now:,
+    message: character_message.Timer(timer: character_message.DailyLoginTimer),
+  )
+}
+
 /// A deadline timer of the character fired, and the character decides it as that deadline's own
 /// message while the player is in the world.
 ///

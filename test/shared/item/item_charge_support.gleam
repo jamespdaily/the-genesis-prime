@@ -457,7 +457,8 @@ pub fn applied(
     | store.SetAccountCurrency(..)
     | store.UnlockPath(..)
     | store.ChangePath(..)
-    | store.TurnInQuest(..) -> panic as "only a spend or a delete is applied"
+    | store.TurnInQuest(..)
+    | store.ClaimDailyLogin(..) -> panic as "only a spend or a delete is applied"
   }
 }
 

@@ -11,8 +11,10 @@ import genesis_prime/character/character_rule.{
 import genesis_prime/character/quest/objective
 import genesis_prime/character/vendor/vendor
 import genesis_prime/character/world_entry
+import genesis_prime/data/message/account_operation_result
 import genesis_prime/data/message/achievement_list
 import genesis_prime/data/message/achievement_update
+import genesis_prime/data/message/daily_login_update
 import genesis_prime/data/message/friendship_list
 import genesis_prime/data/message/housing_basics
 import genesis_prime/data/message/housing_plots
@@ -552,6 +554,7 @@ fn loaded_after_rest(
         achievements:,
         titles:,
         friendships:,
+        daily_login: store.no_daily_login,
         residence:,
         rest_experience:,
         path_experience:,
@@ -1643,6 +1646,30 @@ pub fn achievement_lists(
     message_id: achievement_list.message_id,
     decode: achievement_list.decode,
     what: "achievement_list",
+  )
+}
+
+/// The `daily_login_update` (0x096E) messages among the frames, decoded, in order.
+pub fn daily_login_updates(
+  frames frames: List(Frame),
+) -> List(daily_login_update.DailyLoginUpdate) {
+  decoded_frames(
+    frames:,
+    message_id: daily_login_update.message_id,
+    decode: daily_login_update.decode,
+    what: "daily_login_update",
+  )
+}
+
+/// The `account_operation_result` (0x0970) messages among the frames, decoded, in order.
+pub fn account_operation_results(
+  frames frames: List(Frame),
+) -> List(account_operation_result.AccountOperationResult) {
+  decoded_frames(
+    frames:,
+    message_id: account_operation_result.message_id,
+    decode: account_operation_result.decode,
+    what: "account_operation_result",
   )
 }
 

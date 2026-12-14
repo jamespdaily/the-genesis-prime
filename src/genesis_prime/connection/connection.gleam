@@ -830,6 +830,8 @@ fn timer_due(
       connection_world.save_due(session:, now:)
     _ if timer == connection_state.quest_reset_timer ->
       connection_world.quest_reset_due(session:, now:)
+    _ if timer == connection_state.daily_login_timer ->
+      connection_world.daily_login_due(session:, now:)
     _ ->
       case connection_state.deadline_of(timer:) {
         Ok(deadline) -> connection_world.deadline_due(session:, now:, deadline:)

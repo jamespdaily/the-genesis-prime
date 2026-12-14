@@ -321,6 +321,8 @@ pub type Out {
   StartsSaveTimer
   /// Start the timer that fires at the next quest reset, in `after_ms`.
   StartsQuestResetTimer(after_ms: Int)
+  /// The daily login timer starts, to fire in `after_ms` milliseconds: the next UTC midnight.
+  StartsDailyLoginTimer(after_ms: Int)
   /// Start or cancel the deadline timer of `timer`: the quests' deadline, the earliest moment a
   /// held item runs out, or the earliest moment a drop's corpse runs out.
   MovesDeadline(timer: Deadline, move: DeadlineTimer)
@@ -405,6 +407,8 @@ fn sent_by(
     | character_message.CurrencySet(..)
     | character_message.AccountCurrencySet(..)
     | character_message.Settle
+    | character_message.DailyLoginEntered
+    | character_message.DailyLoginRequested
     | character_message.PathExperienceAdd(..)
     | character_message.TitleGranted(..)
     | character_message.Credited(..)
@@ -478,6 +482,8 @@ fn taken(
     character_message.QuestDone(facts:, quest_id:) ->
       quest_done(state:, rules:, now:, facts:, quest_id:)
     character_message.Timer(timer:) -> timer_fired(state:, rules:, now:, timer:)
+    character_message.DailyLoginEntered -> #(state, [])
+    character_message.DailyLoginRequested -> #(state, [])
     character_message.Completing(facts:) ->
       completing(state:, rules:, now:, facts:)
     character_message.Drawn(entropy:) -> drawn(state:, rules:, now:, entropy:)
@@ -3076,7 +3082,9 @@ fn cash_taken_answered(
     | store.ItemMade(..)
     | store.Bought(..)
     | store.Sold(..)
-    | store.TurnedIn(..) -> #(state, [
+    | store.TurnedIn(..)
+    | store.DailyLoginClaimed(..)
+    | store.DailyLoginAlreadyClaimed(..) -> #(state, [
       Ends(
         level: LogError,
         text: what <> ": the answer is none a currency set asked for",
@@ -4253,7 +4261,9 @@ fn unlock_answered(
     | store.ItemMade(..)
     | store.Bought(..)
     | store.Sold(..)
-    | store.TurnedIn(..) ->
+    | store.TurnedIn(..)
+    | store.DailyLoginClaimed(..)
+    | store.DailyLoginAlreadyClaimed(..) ->
       items_answer_ends(
         state:,
         named:,
@@ -4297,7 +4307,9 @@ fn items_answer_ends(
       | store.ItemMade(..)
       | store.Bought(..)
       | store.Sold(..)
-      | store.TurnedIn(..) ->
+      | store.TurnedIn(..)
+      | store.DailyLoginClaimed(..)
+      | store.DailyLoginAlreadyClaimed(..) ->
         Ends(
           level: LogError,
           text: named <> ": the answer is none " <> asked <> " asked for",
@@ -4462,7 +4474,9 @@ fn change_answered(
     | store.ItemMade(..)
     | store.Bought(..)
     | store.Sold(..)
-    | store.TurnedIn(..) ->
+    | store.TurnedIn(..)
+    | store.DailyLoginClaimed(..)
+    | store.DailyLoginAlreadyClaimed(..) ->
       items_answer_ends(
         state:,
         named:,
@@ -5118,6 +5132,8 @@ fn spend_answered(
     | store.Bought(..)
     | store.Sold(..)
     | store.TurnedIn(..)
+    | store.DailyLoginClaimed(..)
+    | store.DailyLoginAlreadyClaimed(..)
     | store.CurrencySet(..) -> #(state, [
       Ends(
         level: LogError,
@@ -5272,6 +5288,8 @@ fn move_answered(
         | store.Bought(..)
         | store.Sold(..)
         | store.TurnedIn(..)
+        | store.DailyLoginClaimed(..)
+        | store.DailyLoginAlreadyClaimed(..)
         | store.CurrencySet(..) -> fn(_) {
           [
             MovesDeadline(
@@ -5459,7 +5477,9 @@ fn grant_answered(
     | store.ItemMade(..)
     | store.Bought(..)
     | store.Sold(..)
-    | store.TurnedIn(..) -> #(state, [
+    | store.TurnedIn(..)
+    | store.DailyLoginClaimed(..)
+    | store.DailyLoginAlreadyClaimed(..) -> #(state, [
       Ends(
         level: LogError,
         text: "dev command "
@@ -5587,6 +5607,7 @@ fn timer_fired(
           )
         }
       }
+    character_message.DailyLoginTimer -> #(state, [])
     character_message.LootHolderTimer -> {
       let loot_holder.Held(holder:, frames:, moves:) =
         loot_holder.due(holder: state.loot_holder, now_ms: now.monotonic_ms)
@@ -6030,6 +6051,7 @@ fn save_report(
       level: state.loaded.level,
       quests: quest_log.rows(log: state.quests, now_ms: now.monotonic_ms),
       action_sets: limited_action_set.rows(saved: state.action_sets),
+      daily_login: state.daily_login,
     )
   let kind = character_ask.SavingPlace(then:)
   #(

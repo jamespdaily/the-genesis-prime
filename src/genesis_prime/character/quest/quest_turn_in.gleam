@@ -1401,7 +1401,9 @@ pub fn answered(
     | store.ItemMade(..)
     | store.Bought(..)
     | store.Sold(..)
-    | store.CurrencySet(..) ->
+    | store.CurrencySet(..)
+    | store.DailyLoginClaimed(..)
+    | store.DailyLoginAlreadyClaimed(..) ->
       panic as "the store answers a turn-in with TurnedIn, ItemsNotSaved or SaveRefused"
   }
 }

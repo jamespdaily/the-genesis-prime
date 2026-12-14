@@ -459,6 +459,34 @@ pub type HeldTitle {
   HeldTitle(title_id: Int, revoked: Bool)
 }
 
+/// What an account holds of its daily login (`account_daily_login`): the login days counted
+/// (`login_days`), the days in a row up to the last one counted (`streak`), the UTC day
+/// number of the last day counted (`last_login_day`, days since 1970-01-01; 0 for no day) and
+/// the last login day whose reward was claimed (`claimed_through`). An account with no row
+/// holds `no_daily_login`.
+pub type HeldDailyLogin {
+  HeldDailyLogin(
+    login_days: Int,
+    streak: Int,
+    last_login_day: Int,
+    claimed_through: Int,
+  )
+}
+
+/// The daily login of an account with no row: no day counted, none claimed.
+pub const no_daily_login = HeldDailyLogin(
+  login_days: 0,
+  streak: 0,
+  last_login_day: 0,
+  claimed_through: 0,
+)
+
+/// One login day's reward that stays in the account inventory (`account_daily_login_held`): the
+/// login day and the AccountItem id the day's row names.
+pub type HeldDailyDay {
+  HeldDailyDay(login_day: Int, account_item_id: Int)
+}
+
 /// One entry of a character's entries about other characters (`character_friendship`): the friendship id
 /// (the client's key for the entry, 2^48 or more; below that the client shows "(Temporary)"),
 /// the character it names, the type as the client's FriendshipLib numbers it (0 Friend, 1 Ignore,
@@ -810,6 +838,7 @@ pub type MoveRequest {
     level: Int,
     quests: List(QuestRow),
     action_sets: ActionSets,
+    daily_login: HeldDailyLogin,
   )
 }
 
@@ -1029,6 +1058,23 @@ pub type ItemsRequest {
     reputations: List(HeldReputation),
     account_currencies: List(AccountCurrencyChange),
     achievements: List(HeldAchievement),
+  )
+  /// The daily login rewards claimed, all or none, in one transaction that holds the character's
+  /// row lock: only while the login is the character's current one and the account's
+  /// `claimed_through` is exactly `expected_claimed_through` (a missing row reads as 0), the
+  /// account's daily login row is set to `daily_login`, each stack of `placed` is raised and
+  /// made as `BuyFromVendor` does it, and each day of `held_days` is kept in the account
+  /// inventory. Answered by `DailyLoginClaimed` with the rows made and the row stored, by
+  /// `DailyLoginAlreadyClaimed` with the stored row when another claim moved `claimed_through`
+  /// first (nothing is changed), and by `ItemsNotSaved` when the login is no longer current.
+  ClaimDailyLogin(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    expected_claimed_through: Int,
+    daily_login: HeldDailyLogin,
+    placed: List(Placed),
+    held_days: List(HeldDailyDay),
   )
 }
 
@@ -1318,6 +1364,7 @@ pub type WorldAnswer {
     tradeskills: List(HeldTradeskill),
     achievements: List(HeldAchievement),
     titles: List(HeldTitle),
+    daily_login: HeldDailyLogin,
     friendships: List(HeldFriendship),
     residence: Option(HeldResidence),
     rest_experience: Int,
@@ -1392,6 +1439,12 @@ pub type ItemsAnswer {
     made: List(HeldItem),
     account_currencies: List(HeldAccountCurrency),
   )
+  /// A daily login claim's rows are saved: `made` the new stacks, each with the guid the database
+  /// gave it, and `daily_login` the account's row after the claim.
+  DailyLoginClaimed(made: List(HeldItem), daily_login: HeldDailyLogin)
+  /// A daily login claim found the account's `claimed_through` moved since the request's
+  /// `expected_claimed_through`: nothing was changed, and `daily_login` is the row stored.
+  DailyLoginAlreadyClaimed(daily_login: HeldDailyLogin)
   /// A currency's total is set: `amount` is what the character (`SetCurrency`) or the account
   /// (`SetAccountCurrency`, `UnlockPath`, a paid `ChangePath`) holds of the request's currency after it.
   CurrencySet(amount: Int)

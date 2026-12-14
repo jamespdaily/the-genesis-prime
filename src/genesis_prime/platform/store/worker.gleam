@@ -917,6 +917,7 @@ fn items(
   request: ItemsRequest,
 ) -> Result(ItemsAnswer, Nil) {
   case request {
+    store.ClaimDailyLogin(..) -> Ok(ItemsNotSaved)
     MoveItems(account_id:, character_id:, session_epoch:, moves:) ->
       move_items(pool:, account_id:, character_id:, session_epoch:, moves:)
     SplitItem(account_id:, character_id:, session_epoch:, source:, count:, to:) ->
@@ -1199,6 +1200,7 @@ fn turn_in_quest(
       level:,
       quests:,
       action_sets:,
+      daily_login: store.no_daily_login,
     )
   let AccountId(account_id) = account_id
   let character_id = store.character_id_number(character_id)
@@ -2128,6 +2130,7 @@ fn save_place(
     level:,
     quests:,
     action_sets:,
+    daily_login: _,
   ) = request
   let character_id = store.character_id_number(character_id)
   let facing = start_place.facing(place)
@@ -2416,6 +2419,7 @@ fn load_character(
           naming: naming(row.needs_rename),
         ),
         session_epoch: epoch,
+        daily_login: store.no_daily_login,
         saved_health: row.health,
         saved_experience: row.experience,
         items: held.0,

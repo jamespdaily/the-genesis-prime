@@ -161,6 +161,11 @@ pub type Message {
   QuestDone(facts: unit_facts.Facts, quest_id: Int)
   /// A timer of the character fired.
   Timer(timer: Timer)
+  /// The player entered the world: the account's daily login day is counted, and the window's
+  /// state is sent once (genesis_prime/character/daily_login).
+  DailyLoginEntered
+  /// The client asked to claim the days waiting in the daily login window (0x078F).
+  DailyLoginRequested
   /// The end of one input of the connection, which the host sends where
   /// `quest_turn_in.completing` runs today: the next quest the server owes the player
   /// completed is taken and asked for, and with none owed the next drop a kill owes them is
@@ -267,6 +272,8 @@ pub type Timer {
   QuestDeadlineTimer
   /// The earliest moment a drop's corpse in the loot holder runs out.
   LootHolderTimer
+  /// The next UTC midnight, the start of the next login day.
+  DailyLoginTimer
 }
 
 /// What an end writes and logs, besides the save of the player's place: a log

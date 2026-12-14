@@ -851,7 +851,9 @@ pub fn answered(
     | store.ItemMade(..)
     | store.Sold(..)
     | store.TurnedIn(..)
-    | store.CurrencySet(..) ->
+    | store.CurrencySet(..)
+    | store.DailyLoginClaimed(..)
+    | store.DailyLoginAlreadyClaimed(..) ->
       panic as "the store answers a purchase with Bought, ItemsNotSaved or SaveRefused"
   }
 }
@@ -874,7 +876,9 @@ pub fn took(
     | store.ItemMade(..)
     | store.Sold(..)
     | store.TurnedIn(..)
-    | store.CurrencySet(..) -> Error(Nil)
+    | store.CurrencySet(..)
+    | store.DailyLoginClaimed(..)
+    | store.DailyLoginAlreadyClaimed(..) -> Error(Nil)
   }
 }
 

@@ -314,6 +314,8 @@ pub opaque type State {
     /// The ignored and rival entries the store holds, as it held them, in friendship id order:
     /// the character keeps them whole and a play's 0x3be is built from them.
     friendships: List(store.HeldFriendship),
+    /// The account's daily login row as the store held it at login, as the character keeps it.
+    daily_login: store.HeldDailyLogin,
     /// The residence the store holds, as it held it: the character keeps it whole.
     residence: Option(store.HeldResidence),
     /// The BindPoint id the store holds, as it held it: the join judges it once
@@ -377,6 +379,8 @@ pub opaque type State {
     /// The ignored and rival entries the character holds, as the store held them; a map change
     /// keeps the stay's own.
     friendships: List(store.HeldFriendship),
+    /// The account's daily login row as the store held it at login, as the character keeps it.
+    daily_login: store.HeldDailyLogin,
     /// The residence the character holds, as the store held it; a map change keeps the stay's own.
     residence: Option(store.HeldResidence),
     /// The BindPoint id the character holds and 0x25E told the client, judged at the load
@@ -754,6 +758,7 @@ pub fn loaded(
         achievements:,
         titles:,
         friendships:,
+        daily_login:,
         residence:,
         rest_experience: saved_rest_experience,
         path_experience:,
@@ -820,6 +825,7 @@ pub fn loaded(
                     achievements:,
                     titles:,
                     friendships:,
+                    daily_login:,
                     residence:,
                     bind_point_id:,
                     connection:,
@@ -855,6 +861,7 @@ pub fn loaded(
                     achievements:,
                     titles:,
                     friendships:,
+                    daily_login:,
                     residence:,
                     bind_point_id:,
                     tables:,
@@ -885,6 +892,7 @@ pub fn loaded(
       achievements:,
       titles:,
       friendships:,
+      daily_login:,
       residence:,
       bind_point_id:,
       ..,
@@ -917,6 +925,7 @@ pub fn loaded(
             achievements:,
             titles:,
             friendships:,
+            daily_login:,
             residence:,
             bind_point_id:,
             connection:,
@@ -942,6 +951,8 @@ pub fn loaded(
         | store.Bought(..)
         | store.Sold(..)
         | store.TurnedIn(..)
+        | store.DailyLoginClaimed(..)
+        | store.DailyLoginAlreadyClaimed(..)
         | store.CurrencySet(..) ->
           panic as "the store answers a fill of charges only with ItemsSaved, ItemsNotSaved or SaveRefused"
       })
@@ -997,6 +1008,7 @@ fn charges_asked(
   achievements achievements: List(store.HeldAchievement),
   titles titles: List(store.HeldTitle),
   friendships friendships: List(store.HeldFriendship),
+  daily_login daily_login: store.HeldDailyLogin,
   residence residence: Option(store.HeldResidence),
   bind_point_id bind_point_id: Int,
   tables tables: table_store.Tables,
@@ -1039,6 +1051,7 @@ fn charges_asked(
           achievements:,
           titles:,
           friendships:,
+          daily_login:,
           residence:,
           bind_point_id:,
         ),
@@ -1121,6 +1134,7 @@ fn joining_a_play(
   achievements achievements: List(store.HeldAchievement),
   titles titles: List(store.HeldTitle),
   friendships friendships: List(store.HeldFriendship),
+  daily_login daily_login: store.HeldDailyLogin,
   residence residence: Option(store.HeldResidence),
   bind_point_id stored_bind_point_id: Int,
   connection connection: ConnectionId,
@@ -1212,6 +1226,7 @@ fn joining_a_play(
               achievements:,
               titles:,
               friendships:,
+              daily_login:,
               residence:,
               bind_point_id: bind_point.held,
               buyback: Buyback(next_id: 1, entries: []),
@@ -1317,6 +1332,7 @@ pub fn joined(
       achievements:,
       titles:,
       friendships:,
+      daily_login:,
       residence:,
       bind_point_id:,
       buyback:,
@@ -1514,6 +1530,8 @@ pub fn joined(
               achievements:,
               titles:,
               friendships:,
+              daily_login:,
+              daily_login_told: False,
               residence:,
               bind_point_id:,
               house_item:,
@@ -2065,6 +2083,7 @@ pub fn rejoining(
     achievements: character.achievements,
     titles: character.titles,
     friendships: character.friendships,
+    daily_login: character.daily_login,
     residence: character.residence,
     bind_point_id: character.bind_point_id,
     buyback: character.buyback,
@@ -2104,6 +2123,7 @@ fn joining(
   achievements achievements: List(store.HeldAchievement),
   titles titles: List(store.HeldTitle),
   friendships friendships: List(store.HeldFriendship),
+  daily_login daily_login: store.HeldDailyLogin,
   residence residence: Option(store.HeldResidence),
   bind_point_id bind_point_id: Int,
   buyback buyback: Buyback,
@@ -2148,6 +2168,7 @@ fn joining(
       achievements:,
       titles:,
       friendships:,
+      daily_login:,
       residence:,
       bind_point_id:,
       buyback:,
