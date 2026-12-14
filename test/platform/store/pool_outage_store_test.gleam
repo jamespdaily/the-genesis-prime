@@ -12,6 +12,7 @@
 import genesis_prime/platform/store/store.{
   FindAccount, ForLogin, Login, NoSuchAccount,
 }
+import gleam/bool
 import gleam/dynamic/decode
 import gleam/erlang/process
 import gleam/int
@@ -77,11 +78,19 @@ pub fn asks_answer_once_the_pool_reconnects_after_postgres_was_away_test() -> Ni
       !list.contains(database_support.backends(on: shared, database:), backend)
     })
   })
-  ask_support.let_pass(ms: 3000)
+  // The outage lasts 3 s, then the relay is back. A worker asks every 25 ms through it
+  // and on until the pool has new backends: the load under which a pool that hands out a
+  // dead connection's holder, which queued at its connection's end, answers `closed`.
+  let outage_ends_ms = ask_support.monotonic_ms() + 3000
+  ask_every_25_ms_until(store, fn() {
+    ask_support.monotonic_ms() >= outage_ends_ms
+  })
   let _second_relay = start_relay(through)
-  await_new_backends(shared:, database:, ended:, count: 2)
-  assert unanswered(store, asks_after_the_outage) == 0
-    as "asks after the relay was away 3 s and the pool has two new backends"
+  ask_every_25_ms_until(store, fn() {
+    has_new_backends(shared:, database:, ended:, count: 2)
+  })
+  assert unanswered(store, asks_after_the_outage, pause_ms: 25) == 0
+    as "asks every 25 ms after the relay was away 3 s and the pool has two new backends"
   account_store_support.stop(store)
 }
 
@@ -99,7 +108,7 @@ fn asks_answer_after_the_backends_end(
   let ended = database_support.backends(on: shared, database:)
   end_backends(shared:, database:)
   await_new_backends(shared:, database:, ended:, count: pool_size)
-  assert unanswered(store, asks_after_the_outage) == 0 as reason
+  assert unanswered(store, asks_after_the_outage, pause_ms: 0) == 0 as reason
   account_store_support.stop(store)
 }
 
@@ -108,13 +117,26 @@ fn ask_for_no_account(store: Store) -> store.Answer {
   account_store_support.ask(store:, request: Login(FindAccount("login-none")))
 }
 
-/// How many of `count` asks, one after the other with nothing between them, are
-/// not answered with their value.
-fn unanswered(store: Store, count: Int) -> Int {
+/// How many of `count` asks, one after the other with `pause_ms` between them, are not
+/// answered with their value.
+fn unanswered(store: Store, count: Int, pause_ms pause_ms: Int) -> Int {
   list.repeat(Nil, count)
-  |> list.map(fn(_) { ask_for_no_account(store) })
+  |> list.map(fn(_) {
+    let answer = ask_for_no_account(store)
+    ask_support.let_pass(ms: pause_ms)
+    answer
+  })
   |> list.filter(fn(answer) { answer != ForLogin(NoSuchAccount) })
   |> list.length
+}
+
+/// Asks, then waits 25 ms, again and again, until `done` holds; the answers are not
+/// looked at, because the pool is not expected to answer while it has no connection.
+fn ask_every_25_ms_until(store: Store, done: fn() -> Bool) -> Nil {
+  use <- bool.guard(when: done(), return: Nil)
+  let _answer = ask_for_no_account(store)
+  ask_support.let_pass(ms: 25)
+  ask_every_25_ms_until(store, done)
 }
 
 /// A relay on `through`'s port, running in a process of its own that no test
@@ -147,8 +169,20 @@ fn end_backends(shared shared: Shared, database database: String) -> Nil {
   Nil
 }
 
-/// Waits until none of the backends `ended` is open and `count` others are, which
-/// is the pool's own reconnect: Postgres sends the test no event when a backend
+/// Whether none of the backends `ended` is open and `count` others are, which is the
+/// pool's own reconnect.
+fn has_new_backends(
+  shared shared: Shared,
+  database database: String,
+  ended ended: List(Int),
+  count count: Int,
+) -> Bool {
+  let open = database_support.backends(on: shared, database:)
+  list.length(open) >= count
+  && list.all(ended, fn(backend) { !list.contains(open, backend) })
+}
+
+/// Waits until the pool has reconnected: Postgres sends the test no event when a backend
 /// opens, so its list is read every millisecond (`event_wait`).
 fn await_new_backends(
   shared shared: Shared,
@@ -158,10 +192,6 @@ fn await_new_backends(
 ) -> Nil {
   event_wait.until(
     "the pool to have " <> int.to_string(count) <> " new backends",
-    fn() {
-      let open = database_support.backends(on: shared, database:)
-      list.length(open) >= count
-      && list.all(ended, fn(backend) { !list.contains(open, backend) })
-    },
+    fn() { has_new_backends(shared:, database:, ended:, count:) },
   )
 }
