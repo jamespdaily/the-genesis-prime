@@ -15,20 +15,13 @@ pub type Holder
 /// A holder checked out of the pool, as the worker that asked has it.
 pub type Checkout
 
-/// Whether the process of the connection that made a holder is running.
-pub type Owner {
-  Alive
-  Ended
-}
-
 @external(erlang, "pgo_pool_host_ffi", "start")
 pub fn start() -> Pool
 
-/// Queues a holder made by a connection process that is `owner`, holding `label`, after
-/// those queued before it. Returns once the pool has it and, for an ended owner, the owner
-/// is down.
+/// Queues a holder made by a running connection process, holding `label`, after those
+/// queued before it. Returns once the pool has it.
 @external(erlang, "pgo_pool_host_ffi", "add_holder")
-pub fn add_holder(pool: Pool, owner: Owner, label: Int) -> Holder
+pub fn add_holder(pool: Pool, label: Int) -> Holder
 
 /// The holders in the pool's queue, in the order they are handed out.
 @external(erlang, "pgo_pool_host_ffi", "queued")

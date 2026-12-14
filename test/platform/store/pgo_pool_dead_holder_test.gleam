@@ -5,15 +5,16 @@
 //// `pool_outage_store_test`.
 
 import gleam/list
-import platform/store/pgo_pool_host.{Alive, Ended}
+import platform/store/pgo_pool_host
 import tools/owned_test
 
 pub fn a_dead_holder_is_dropped_at_checkout_and_at_checkin_test() -> Nil {
   use <- owned_test.run(60_000)
   // At checkout: the oldest holder's connection has ended, the next one's is running.
   let pool = pgo_pool_host.start()
-  let dead = pgo_pool_host.add_holder(pool, Ended, 1)
-  let live = pgo_pool_host.add_holder(pool, Alive, 2)
+  let dead = pgo_pool_host.add_holder(pool, 1)
+  let live = pgo_pool_host.add_holder(pool, 2)
+  pgo_pool_host.end_owner(dead)
   assert pgo_pool_host.queued(pool) == [dead, live]
     as "both holders are queued, the dead one first"
   let checkout = pgo_pool_host.checkout(pool)

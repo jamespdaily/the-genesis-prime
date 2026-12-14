@@ -1,5 +1,5 @@
 -module(pgo_pool_host_ffi).
--export([start/0, add_holder/3, queued/1, exists/1, checkout/1, state_of/1, checkin/2,
+-export([start/0, add_holder/2, queued/1, exists/1, checkout/1, state_of/1, checkin/2,
          end_owner/1]).
 
 %% The Gleam side is test/platform/store/pgo_pool_host.gleam. A pool here is
@@ -46,10 +46,10 @@ host(Monitor, State) ->
             host(Monitor, State1)
     end.
 
-%% A holder of a connection whose process is `alive` or `ended`, holding `Label` as its
-%% state. `pgo_connection` makes one with `pgo_pool:update` and the pool queues it. Returns
-%% once the pool has the holder and, for an ended owner, the owner is down.
-add_holder({Pool, _Name, Queue}, Owner, Label) ->
+%% A holder of a connection whose process is running, holding `Label` as its state.
+%% `pgo_connection` makes one with `pgo_pool:update` and the pool queues it. Returns once the
+%% pool has the holder.
+add_holder({Pool, _Name, Queue}, Label) ->
     Test = self(),
     Connection = spawn(fun() ->
         TestDown = erlang:monitor(process, Test),
@@ -58,23 +58,13 @@ add_holder({Pool, _Name, Queue}, Owner, Label) ->
         %% before it reads this.
         Pool ! {held, Test},
         Test ! {holder, self(), Holder},
-        case Owner of
-            alive ->
-                receive
-                    stop -> ok;
-                    {'DOWN', TestDown, process, _, _} -> ok
-                end;
-            ended ->
-                ok
+        receive
+            stop -> ok;
+            {'DOWN', TestDown, process, _, _} -> ok
         end
     end),
-    Monitor = erlang:monitor(process, Connection),
     receive {holder, Connection, Holder} -> ok end,
     receive {held, Pool} -> ok end,
-    case Owner of
-        alive -> erlang:demonitor(Monitor, [flush]);
-        ended -> receive {'DOWN', Monitor, process, Connection, _} -> ok end
-    end,
     await_later(erlang:monotonic_time(1000)),
     Holder.
 
