@@ -1473,7 +1473,7 @@ fn report(
           load_judged.map_keeps_up(
             queued: probe.sum,
             samples: probe.samples,
-            running: probe.running,
+            last_second: Error(Nil),
             players: walkers,
           ),
         ],

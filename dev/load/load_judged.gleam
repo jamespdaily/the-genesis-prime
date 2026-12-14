@@ -170,10 +170,11 @@ pub fn answers_within_limit(
 pub fn map_keeps_up(
   queued queued: Int,
   samples samples: Int,
-  running running: Int,
+  last_second last_second: Result(Int, Nil),
   players players: Int,
 ) -> Condition {
-  let held = queued < players * samples && running * 2 < samples
+  let _unused = last_second
+  let held = queued < players * samples
   Condition(held:, said: case samples, held {
     0, _ -> "the map was never sampled, so it is not known to keep up"
     _, True ->

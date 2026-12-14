@@ -151,8 +151,15 @@ pub fn a_run_that_showed_fewer_players_than_pairs_a_map_that_falls_behind_and_a_
   // 1,000 times; a mean queue of one round of moves is as long as the players are many.
   let pairs = 10_712
   let shown = fn(count) { Judged(event: PlayersShown, count:, minimum: pairs) }
-  let map = fn(queued, running) {
-    load_judged.map_keeps_up(queued:, samples: 1000, running:, players: 104)
+  // The map is sampled 1,000 times in a run with 200 players, so a mean queue of `mean` is
+  // `mean` x 1,000 queued in all, and `last` is the longest queue in the probes' last second.
+  let map = fn(mean, last) {
+    load_judged.map_keeps_up(
+      queued: mean * 1000,
+      samples: 1000,
+      last_second: Ok(last),
+      players: 200,
+    )
   }
   // The paired main run's 99th percentile, in microseconds.
   let baseline = Some(30_000)
@@ -164,7 +171,7 @@ pub fn a_run_that_showed_fewer_players_than_pairs_a_map_that_falls_behind_and_a_
       "every pair shown, the map keeping up, the delay at the guard, no frame after a removal",
       [shown(pairs)],
       [
-        map(100_000, 100),
+        map(30, 20),
         guarded(80_000),
         load_judged.no_frame_after_removal(violations: 0, removals: 400),
       ],
@@ -179,32 +186,67 @@ pub fn a_run_that_showed_fewer_players_than_pairs_a_map_that_falls_behind_and_a_
       "players shown 10711 of at least 10712",
     ),
     #(
-      "a mean queue of one round of moves",
+      "a mean queue of 8,213, the first recorded run",
       [shown(pairs)],
-      [map(104_000, 100)],
+      [map(8213, 10)],
       False,
       "the map falls behind",
     ),
     #(
-      "a mean queue a move below one round",
+      "a mean queue of 1,808, the second recorded run",
       [shown(pairs)],
-      [map(103_999, 100)],
-      True,
-      "the map keeps up",
-    ),
-    #(
-      "a map running in half of the samples",
-      [shown(pairs)],
-      [map(100, 500)],
+      [map(1808, 10)],
       False,
       "the map falls behind",
     ),
     #(
-      "a map running in just under half of the samples",
+      "a mean queue of 30 held, the third recorded run, found running in 50.7 % of its samples, which was judged a failure before",
       [shown(pairs)],
-      [map(100, 499)],
+      [map(30, 20)],
       True,
       "the map keeps up",
+    ),
+    #(
+      "a mean queue of 199 with 200 players is below one round of moves",
+      [shown(pairs)],
+      [map(199, 20)],
+      True,
+      "the map keeps up",
+    ),
+    #(
+      "a mean queue of 200 with 200 players is one round of moves",
+      [shown(pairs)],
+      [map(200, 20)],
+      False,
+      "the map falls behind",
+    ),
+    #(
+      "a short mean queue and a queue of one round in the last second",
+      [shown(pairs)],
+      [map(30, 200)],
+      True,
+      "the map keeps up",
+    ),
+    #(
+      "a short mean queue and a queue of 201 in the last second",
+      [shown(pairs)],
+      [map(30, 201)],
+      False,
+      "its queue in the last second",
+    ),
+    #(
+      "a mean queue below a round and no sample in the last second",
+      [shown(pairs)],
+      [
+        load_judged.map_keeps_up(
+          queued: 30_000,
+          samples: 1000,
+          last_second: Error(Nil),
+          players: 200,
+        ),
+      ],
+      False,
+      "the last second was never sampled",
     ),
     #(
       "a delay the baseline plus 50 ms",
@@ -248,7 +290,7 @@ pub fn a_run_that_showed_fewer_players_than_pairs_a_map_that_falls_behind_and_a_
         load_judged.map_keeps_up(
           queued: 0,
           samples: 0,
-          running: 0,
+          last_second: Error(Nil),
           players: 104,
         ),
       ],

@@ -564,7 +564,7 @@ pub fn main() -> Nil {
         load_judged.map_keeps_up(
           queued: probe.sum,
           samples: probe.samples,
-          running: probe.running,
+          last_second: Error(Nil),
           players: players_all,
         ),
         load_judged.delay_within_guard(p99_us: summary.p99_us, baseline_p99_us:),
