@@ -593,12 +593,14 @@ pub fn directory(
   store store: Option(Name(factory_supervisor.Message(Job, Nil))),
   sent sent: fn(service.Sent) -> Nil,
 ) -> fn(Request, Int, fn(Answer) -> Nil) -> Result(service.Sent, Nil) {
-  fn(request, _deadline_ms, reply) {
+  fn(request, deadline_ms, reply) {
     let reached = case request, store {
       OfGate(message), _ ->
         service.call(gate, message, fn(answer) { reply(FromGate(answer)) })
       OfStore(request), Some(name) ->
-        worker.ask(name, request, fn(answer) { reply(FromStore(answer)) })
+        worker.ask(name, request, deadline_ms, fn(answer) {
+          reply(FromStore(answer))
+        })
       OfStore(_), None -> Error(Nil)
     }
     case reached {

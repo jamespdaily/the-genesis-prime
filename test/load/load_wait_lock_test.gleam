@@ -175,6 +175,7 @@ fn ask_buy(
         ],
         item2_id: Item2Id(14_838),
       )),
+      account_store_support.ask_deadline_ms,
       fn(answer) { process.send(reply, answer) },
     )
     as "the store started a worker"

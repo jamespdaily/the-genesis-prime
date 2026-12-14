@@ -121,10 +121,15 @@ pub fn start(
 ) -> Subject(store.Answer) {
   let replies = process.new_subject()
   let assert Ok(ToWorker(_)) =
-    worker.ask(scene.store.name, request, fn(answer) {
-      process.send(replies, answer)
-      process.send(scene.arrivals, Nil)
-    })
+    worker.ask(
+      scene.store.name,
+      request,
+      account_store_support.ask_deadline_ms,
+      fn(answer) {
+        process.send(replies, answer)
+        process.send(scene.arrivals, Nil)
+      },
+    )
     as "the store started a worker"
   replies
 }

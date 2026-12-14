@@ -26,6 +26,7 @@ import gleam/list
 import gleam/option
 import gleam/string
 import platform/readiness_support
+import platform/store/account_store_support
 import pog
 import root/application_support
 import root/ask_support
@@ -428,6 +429,7 @@ pub fn a_database_that_does_not_answer_gets_a_warning_no_ready_line_and_a_login_
       worker.ask(
         settings.store,
         Login(request: FindAccount(login_name: "jim")),
+        account_store_support.ask_deadline_ms,
         reply,
       )
     })

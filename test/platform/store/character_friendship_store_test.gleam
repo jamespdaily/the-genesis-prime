@@ -479,6 +479,7 @@ pub fn a_failed_friendship_read_fails_the_load_test() -> Nil {
     worker.ask(
       store.name,
       World(LoadCharacter(account, store.character_id(mine), 0)),
+      account_store_support.ask_deadline_ms,
       fn(answer) { process.send(replies, answer) },
     )
     as "the load starts a worker"

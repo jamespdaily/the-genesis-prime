@@ -1,0 +1,415 @@
+//// A store unit ends in Postgres before its asker's deadline: a unit whose statement waits
+//// for a row lock that another transaction holds is cancelled by Postgres itself
+//// (`set local statement_timeout`, from the time left to the deadline less a margin), so the
+//// backend does not stay waiting after the asker has ended the worker. Expected values come
+//// from these places.
+//// - The asker ends a worker at its deadline and answers `NoAnswerInTime`; a worker that
+////   answers `Unavailable` first leaves no backend waiting (`platform/store/worker.gleam`).
+//// - A backend that waits for a lock shows in `pg_stat_activity` with wait_event_type `Lock`
+////   (`load/load_wait_lock` `waiting`); a client that is gone does not end it while the lock
+////   is held (`client_connection_check_interval` is 0).
+//// - The holder's transaction is the test's own, on a pool of its own, so it is none of the
+////   store's.
+//// The asker here is the test: it waits for the answer, or for the deadline it gave the
+//// worker, and then ends the worker as the asker does (`ask_support.let_pass`' rule: the
+//// deadline counts the node's own clock).
+
+import genesis_prime/character/ability/limited_action_set
+import genesis_prime/platform/service/service.{ToWorker}
+import genesis_prime/platform/store/store.{
+  type AccountId, type CharacterId, type SessionEpoch, AccountId,
+  CharacterCreated, CreateCharacter, DeleteCharacter, FindAccount, ForLogin,
+  LoadCharacter, Login, NoSuchAccount, RenameCharacter, Schematics, Select,
+  Unavailable, World,
+}
+import genesis_prime/platform/store/worker
+import gleam/dynamic/decode
+import gleam/erlang/process
+import load/load_wait_lock
+import platform/readiness_support
+import platform/store/account_store_support.{type Store}
+import pog
+import root/ask_support
+import support/already_there
+import support/character_support
+import support/content_support
+import support/database_support
+import support/event_wait
+import support/table_lock_support
+import tools/owned_test
+
+/// The deadline a held ask is given: the worker's limit is this less the margin, which
+/// leaves the margin for the answer to reach the asker.
+const deadline_ms = 2000
+
+/// A store on a database of its own, an account of it holding one character, and a pool of
+/// two connections on the same database for the holder.
+type Scene {
+  Scene(
+    store: Store,
+    locks: pog.Connection,
+    account: AccountId,
+    character_id: CharacterId,
+    epoch: SessionEpoch,
+  )
+}
+
+fn scene() -> Scene {
+  let shared = database_support.shared()
+  let database = database_support.new_database(on: shared)
+  let store = account_store_support.start_store_in(database:, pool_size: 3)
+  let locks =
+    content_support.connect_with(config: database_support.config(
+      for: shared.settings,
+      database:,
+      pool_name: process.new_name("lock_pool"),
+      pool_size: 2,
+    ))
+  let account =
+    account_store_support.insert_account(store:, login_name: "login-1")
+  let assert CharacterCreated(character_id:) =
+    account_store_support.create_holding(
+      store:,
+      account:,
+      name: "Ab Cd",
+      slots: 2,
+      items: [],
+    )
+    as "the character was created"
+  let epoch = account_store_support.login_epoch(store:, account:, character_id:)
+  Scene(store:, locks:, account:, character_id:, epoch:)
+}
+
+/// What the asker is told, as `character_ask` tells it: the worker's answer, the end of its
+/// time, or the worker's end without one.
+type Asked {
+  Answered(store.Answer)
+  NoAnswerInTime
+  EndedBeforeAnswer
+}
+
+/// What a test sees of an ask: how it ended, how many milliseconds after the ask, and how
+/// many backends of the database waited for a lock when it ended.
+type Observed {
+  Observed(asked: Asked, ended_in_ms: Int, waiting: Int)
+}
+
+/// The asker's wait: the answer or the worker's end if one comes before `deadline_ms` from
+/// now has passed, else the end of the time, which ends the worker with `shutdown` as the
+/// asker does. The wait looks at the node's clock every millisecond.
+fn asked_within(
+  store store: Store,
+  request request: store.Request,
+  deadline_ms deadline_ms: Int,
+) -> #(Asked, Int) {
+  let started_ms = ask_support.monotonic_ms()
+  let replies = process.new_subject()
+  let assert Ok(ToWorker(pid)) =
+    worker.ask(store.name, request, deadline_ms, fn(answer) {
+      process.send(replies, answer)
+    })
+    as "the store started a worker"
+  let selector =
+    process.new_selector()
+    |> process.select_map(replies, Answered)
+    |> process.select_specific_monitor(process.monitor(pid), fn(_down) {
+      EndedBeforeAnswer
+    })
+  let outcome = process.new_subject()
+  event_wait.until("the answer, or the end of the asker's time", fn() {
+    case
+      already_there.look_selected(
+        from: selector,
+        because: "the wait looks again every millisecond, so a message that has not arrived yet is found by a later look",
+      )
+    {
+      Ok(asked) -> {
+        process.send(outcome, asked)
+        True
+      }
+      Error(Nil) -> ask_support.monotonic_ms() >= started_ms + deadline_ms
+    }
+  })
+  let ended_in_ms = ask_support.monotonic_ms() - started_ms
+  let asked = case
+    already_there.look(
+      from: outcome,
+      because: "the wait sent what it took from the mailbox before it ended",
+    )
+  {
+    Ok(asked) -> asked
+    Error(Nil) -> {
+      process.send_abnormal_exit(pid, "shutdown")
+      NoAnswerInTime
+    }
+  }
+  #(asked, ended_in_ms)
+}
+
+/// A transaction of the test that holds the row lock of the character, until the release.
+fn hold_character(scene scene: Scene) -> fn() -> Nil {
+  load_wait_lock.hold(pool: scene.locks, character_ids: [
+    store.character_id_number(scene.character_id),
+  ])
+}
+
+/// A transaction of the test that holds the account's row lock, which a create waits for.
+fn hold_account(scene scene: Scene) -> fn() -> Nil {
+  let AccountId(account_number) = scene.account
+  let lock =
+    table_lock_support.hold_open(pool: scene.locks, work: fn(connection) {
+      let assert Ok(_) =
+        pog.query(
+          "select account_id from account where account_id = $1 for update",
+        )
+        |> pog.parameter(pog.int(account_number))
+        |> pog.execute(connection)
+        as "the account's row was locked"
+      Nil
+    })
+  fn() { table_lock_support.release_lock(lock) }
+}
+
+/// How many backends of the database wait for a lock now.
+fn waiting(scene scene: Scene) -> Int {
+  load_wait_lock.waiting(pool: scene.locks)
+}
+
+/// The request asked while `hold` keeps its row, as the asker asks it: the observation is
+/// taken at the end of the ask while the holder still holds, then the holder commits.
+fn asked_behind(
+  scene scene: Scene,
+  hold hold: fn(Scene) -> fn() -> Nil,
+  request request: store.Request,
+) -> Observed {
+  let release = hold(scene)
+  let #(asked, ended_in_ms) =
+    asked_within(store: scene.store, request:, deadline_ms:)
+  let waiting = waiting(scene:)
+  release()
+  Observed(asked:, ended_in_ms:, waiting:)
+}
+
+/// Every character row and account row as text, so a unit that wrote changes it.
+fn rows(scene scene: Scene) -> String {
+  let assert Ok(returned) =
+    pog.query(
+      "select coalesce((select string_agg(to_jsonb(c)::text, ',' order by character_id) from character c), '') || '|' || coalesce((select string_agg(to_jsonb(a)::text, ',' order by account_id) from account a), '')",
+    )
+    |> pog.returning(decode.at([0], decode.string))
+    |> pog.execute(scene.locks)
+    as "the rows were read"
+  let assert [text] = returned.rows as "the read gives one row"
+  text
+}
+
+/// Asserts the three things a unit behind a held row must show: the worker answered
+/// `Unavailable` before the asker's deadline, no backend waited for the lock while the holder
+/// still held it, and the rows are as they were once it committed.
+fn assert_ended_in_the_database(
+  scene scene: Scene,
+  path path: String,
+  hold hold: fn(Scene) -> fn() -> Nil,
+  request request: store.Request,
+) -> Nil {
+  let before = rows(scene:)
+  let observed = asked_behind(scene:, hold:, request:)
+  assert observed.asked == Answered(Unavailable)
+    as {
+      path <> ": the worker answers Unavailable itself at the end of its limit"
+    }
+  assert observed.ended_in_ms < deadline_ms
+    as { path <> ": the answer comes before the asker's deadline" }
+  assert observed.waiting == 0
+    as {
+      path <> ": no backend waits for the lock while the holder still holds it"
+    }
+  assert rows(scene:) == before
+    as { path <> ": the rows are unchanged after the holder commits" }
+}
+
+fn learn_a_recipe(scene scene: Scene) -> store.Request {
+  Schematics(store.LearnSchematic(
+    account_id: scene.account,
+    character_id: scene.character_id,
+    session_epoch: scene.epoch,
+    tradeskill_schematic2_id: 1,
+  ))
+}
+
+pub fn a_save_behind_a_held_character_ends_in_the_database_before_the_deadline_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let scene = scene()
+  assert_ended_in_the_database(
+    scene:,
+    path: "a place save",
+    hold: hold_character,
+    request: account_store_support.save_at_a_spot(
+      account: scene.account,
+      character_id: store.character_id_number(scene.character_id),
+      epoch: scene.epoch,
+      sequence: 1,
+      saved_at_unix_ms: 0,
+      rest_experience: 0,
+      path_experience: character_support.no_path_experience,
+    ),
+  )
+  account_store_support.stop(scene.store)
+}
+
+pub fn every_store_write_behind_a_held_row_ends_before_the_deadline_test() -> Nil {
+  use <- owned_test.run(120_000)
+  let scene = scene()
+  // `locked`: a learned recipe, one statement after the character's row lock.
+  assert_ended_in_the_database(
+    scene:,
+    path: "locked (a learned recipe)",
+    hold: hold_character,
+    request: learn_a_recipe(scene:),
+  )
+  // `turn_in_quest` opens its own transaction.
+  assert_ended_in_the_database(
+    scene:,
+    path: "turn_in_quest",
+    hold: hold_character,
+    request: account_store_support.turn_in_request(
+      account: scene.account,
+      character_id: scene.character_id,
+      epoch: store.session_epoch_number(scene.epoch),
+      sequence: 1,
+      quests: [],
+      action_sets: limited_action_set.rows(saved: limited_action_set.none()),
+      credits_held: 1000,
+      credits_after: 1000,
+      currencies: [],
+      placed: [],
+      reputations: [],
+      account_currencies: [],
+      achievements: [],
+      path_experience: character_support.no_path_experience,
+    ),
+  )
+  // `load_character` raises the epoch under the character's row lock.
+  assert_ended_in_the_database(
+    scene:,
+    path: "load_character",
+    hold: hold_character,
+    request: World(LoadCharacter(scene.account, scene.character_id, 0)),
+  )
+  // `create_character` takes the account's row lock.
+  assert_ended_in_the_database(
+    scene:,
+    path: "create_character (the account held)",
+    hold: hold_account,
+    request: Select(CreateCharacter(
+      account_id: scene.account,
+      character: account_store_support.a_new_character("Cd Ef"),
+      character_slots: 2,
+      saved_at_unix_ms: 0,
+    )),
+  )
+  // `rename_character` and `delete_character` are one statement each on the pool.
+  character_support.mark_for_rename(pool: scene.store.pool, name: "Ab Cd")
+  assert_ended_in_the_database(
+    scene:,
+    path: "rename_character",
+    hold: hold_character,
+    request: Select(RenameCharacter(scene.account, scene.character_id, "Gh Ij")),
+  )
+  assert_ended_in_the_database(
+    scene:,
+    path: "delete_character",
+    hold: hold_character,
+    request: Select(DeleteCharacter(scene.account, scene.character_id)),
+  )
+  account_store_support.stop(scene.store)
+}
+
+pub fn the_time_left_for_a_unit_is_the_deadline_less_the_margin_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // The deadline is the moment the asker ends the worker: 5,000 ms on, 500 ms of margin.
+  assert worker.time_left_ms(ends_at_ms: 10_000, now_ms: 5000, margin_ms: 500)
+    == Ok(4500)
+  assert worker.time_left_ms(ends_at_ms: 10_000, now_ms: 9000, margin_ms: 500)
+    == Ok(500)
+  // One millisecond is the least there is to give.
+  assert worker.time_left_ms(ends_at_ms: 10_000, now_ms: 9499, margin_ms: 500)
+    == Ok(1)
+  // Nothing is left at the margin, and never 0, which would turn the limit off.
+  assert worker.time_left_ms(ends_at_ms: 10_000, now_ms: 9500, margin_ms: 500)
+    == Error(Nil)
+  assert worker.time_left_ms(ends_at_ms: 10_000, now_ms: 9501, margin_ms: 500)
+    == Error(Nil)
+  // A deadline that has passed.
+  assert worker.time_left_ms(ends_at_ms: 10_000, now_ms: 12_000, margin_ms: 500)
+    == Error(Nil)
+}
+
+pub fn an_ask_with_no_time_left_answers_unavailable_without_a_statement_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let scene = scene()
+  let before = rows(scene:)
+  // The deadline passed a second ago. The row is not held, so a statement would save the
+  // place and answer it saved.
+  let answer =
+    account_store_support.ask_within(
+      store: scene.store,
+      request: account_store_support.save_at_a_spot(
+        account: scene.account,
+        character_id: store.character_id_number(scene.character_id),
+        epoch: scene.epoch,
+        sequence: 1,
+        saved_at_unix_ms: 0,
+        rest_experience: 0,
+        path_experience: character_support.no_path_experience,
+      ),
+      deadline_ms: -1000,
+    )
+  assert answer == Unavailable
+    as "an ask whose time has passed is answered Unavailable"
+  assert rows(scene:) == before
+    as "no statement of the save ran: the rows are as they were"
+  account_store_support.stop(scene.store)
+}
+
+pub fn a_statement_timeout_answers_unavailable_not_a_crash_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let shared = database_support.shared()
+  let database = database_support.new_database(on: shared)
+  // Every connection of the pool ends a statement after 300 ms, as a unit's own limit does.
+  let config =
+    database_support.config(
+      for: shared.settings,
+      database:,
+      pool_name: process.new_name("account_pool"),
+      pool_size: 3,
+    )
+    |> pog.connection_parameter("statement_timeout", "300")
+  let store = account_store_support.start_store_on(config)
+  readiness_support.await(tree: store.tree, store: store.name)
+  let locks =
+    content_support.connect_with(config: database_support.config(
+      for: shared.settings,
+      database:,
+      pool_name: process.new_name("lock_pool"),
+      pool_size: 2,
+    ))
+  // A table lock makes the login's read of the account wait, until the 300 ms end it.
+  let held = table_lock_support.lock_table(pool: locks, table: "account")
+  let #(asked, _) =
+    asked_within(
+      store:,
+      request: Login(FindAccount(login_name: "login-none")),
+      deadline_ms: 5000,
+    )
+  table_lock_support.release_lock(held)
+  assert asked == Answered(Unavailable)
+    as "Postgres's statement timeout (57014) is answered Unavailable, and the worker does not crash"
+  assert account_store_support.ask(
+      store:,
+      request: Login(FindAccount(login_name: "login-none")),
+    )
+    == ForLogin(NoSuchAccount)
+    as "the store goes on answering after it"
+  account_store_support.stop(store)
+}

@@ -207,11 +207,26 @@ pub fn stop(store: Store) -> Nil {
   Nil
 }
 
+/// The time the tests give a store ask: the server's own deadline for an ask
+/// (`genesis_prime.gleam` `ask_deadline_ms`).
+pub const ask_deadline_ms = 5000
+
 /// Asks the store and waits for the answer.
 pub fn ask(store store: Store, request request: store.Request) -> store.Answer {
+  ask_within(store:, request:, deadline_ms: ask_deadline_ms)
+}
+
+/// Asks the store with the asker's deadline `deadline_ms` from now, and waits for the answer,
+/// however long it takes: the deadline is the time the store's worker is given, not a wait of
+/// the test's.
+pub fn ask_within(
+  store store: Store,
+  request request: store.Request,
+  deadline_ms deadline_ms: Int,
+) -> store.Answer {
   let #(sent, answer) =
     ask_support.ask_and_wait(send: fn(reply) {
-      worker.ask(store.name, request, reply)
+      worker.ask(store.name, request, deadline_ms, reply)
     })
   let assert ToWorker(_) = sent as "the store started a worker"
   answer
@@ -280,31 +295,52 @@ pub fn saved_at_a_spot(
   let assert ForMove(answer) =
     ask(
       store:,
-      request: Move(SavePlace(
-        account_id: account,
-        character_id: store.character_id(character_id),
-        session_epoch: epoch,
-        save_sequence: sequence,
+      request: save_at_a_spot(
+        account:,
+        character_id:,
+        epoch:,
+        sequence:,
         saved_at_unix_ms:,
-        place: place_support.at(
-          world_id: 3460,
-          world_zone_id: 6009,
-          x: 10.0,
-          y: 20.0,
-          z: 30.0,
-        ),
-        health: None,
-        experience: 0,
         rest_experience:,
         path_experience:,
-        level: 1,
-        quests: [],
-        action_sets: limited_action_set.rows(saved: limited_action_set.none()),
-        daily_login: store.no_daily_login,
-      )),
+      ),
     )
     as "a save is answered with the answer of the move"
   answer
+}
+
+/// The request of `saved_at_a_spot`.
+pub fn save_at_a_spot(
+  account account: AccountId,
+  character_id character_id: Int,
+  epoch epoch: store.SessionEpoch,
+  sequence sequence: Int,
+  saved_at_unix_ms saved_at_unix_ms: Int,
+  rest_experience rest_experience: Int,
+  path_experience path_experience: store.PathExperience,
+) -> store.Request {
+  Move(SavePlace(
+    account_id: account,
+    character_id: store.character_id(character_id),
+    session_epoch: epoch,
+    save_sequence: sequence,
+    saved_at_unix_ms:,
+    place: place_support.at(
+      world_id: 3460,
+      world_zone_id: 6009,
+      x: 10.0,
+      y: 20.0,
+      z: 30.0,
+    ),
+    health: None,
+    experience: 0,
+    rest_experience:,
+    path_experience:,
+    level: 1,
+    quests: [],
+    action_sets: limited_action_set.rows(saved: limited_action_set.none()),
+    daily_login: store.no_daily_login,
+  ))
 }
 
 /// The session epoch of a login of the character, as a value a request takes.

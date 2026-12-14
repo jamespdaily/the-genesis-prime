@@ -67,6 +67,7 @@ import genesis_prime/platform/migration.{
   type Recorded, Migration, NoRecord, Recorded, Unreadable,
 }
 import genesis_prime/platform/service/service.{type Sent, ToWorker}
+import genesis_prime/platform/step/runtime
 import genesis_prime/platform/store/sql
 import genesis_prime/platform/store/store.{
   type AccountId, type AchievementsAnswer, type AchievementsRequest,
@@ -288,7 +289,8 @@ pub fn mapped_constraints() -> List(String) {
 /// What one worker is started with: a rule's ask and how to answer it, or the
 /// probe `main` makes to know the database answers.
 pub type Job {
-  Job(request: Request, reply: fn(Answer) -> Nil)
+  /// `ends_at_ms` is the monotonic time at which the asker ends the worker.
+  Job(request: Request, ends_at_ms: Int, reply: fn(Answer) -> Nil)
   Probe(reply: fn(Probed) -> Nil)
 }
 
@@ -322,14 +324,31 @@ pub fn supervised(
 
 /// Starts a worker for one ask, for an asker's directory: `Error(Nil)` when
 /// the store's supervisor is not running or will not start the worker, else
-/// `ToWorker` with the worker the asker monitors and ends at its deadline.
+/// `ToWorker` with the worker the asker monitors and ends `deadline_ms` from now.
 pub fn ask(
   store store: Name(factory_supervisor.Message(Job, Nil)),
   request request: Request,
+  deadline_ms deadline_ms: Int,
   reply reply: fn(Answer) -> Nil,
 ) -> Result(Sent, Nil) {
-  service.start_child(supervisor: store, argument: Job(request:, reply:))
+  let ends_at_ms = runtime.monotonic_ms() + deadline_ms
+  service.start_child(
+    supervisor: store,
+    argument: Job(request:, ends_at_ms:, reply:),
+  )
   |> service.sent_to_worker
+}
+
+/// The time a unit of work may run in the database: what is left of the time to the
+/// moment its asker ends the worker, less `margin_ms`, which is for the answer to
+/// reach the asker. `Error(Nil)` when less than 1 ms is left, since 0 would turn
+/// Postgres's limit off.
+pub fn time_left_ms(
+  ends_at_ms _ends_at_ms: Int,
+  now_ms _now_ms: Int,
+  margin_ms _margin_ms: Int,
+) -> Result(Int, Nil) {
+  Error(Nil)
 }
 
 /// Starts a worker for the probe, for the readiness ask
@@ -368,7 +387,7 @@ fn start_worker(job: Job, pool: pog.Connection) -> actor.StartResult(Nil) {
 /// Runs the job on the pool, answers the asker and ends.
 fn run(job: Job, pool: pog.Connection) -> Nil {
   case job {
-    Job(request:, reply:) -> reply(run_request(request, pool))
+    Job(request:, reply:, ..) -> reply(run_request(request, pool))
     Probe(reply:) -> reply(probed(pool))
   }
 }
