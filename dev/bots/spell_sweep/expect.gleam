@@ -5,7 +5,8 @@
 
 import bots/sitting_bot/ability.{type Choice}
 import genesis_prime/data/message/cast_result.{type CastResult}
-import genesis_prime/data/table/id.{Spell4BaseId, SpellCoolDownId}
+import genesis_prime/data/table/game_formula
+import genesis_prime/data/table/id.{GameFormulaId, Spell4BaseId, SpellCoolDownId}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/spell4
 import genesis_prime/data/table/spell4_effects
@@ -41,6 +42,13 @@ pub type Expected {
     /// Spell4.prerequisiteIdTargetCast: a condition on the target (0 for none); a target that
     /// does not meet it is refused 281.
     target_prerequisite_id: Int,
+    /// Spell4.innateCostType0 or 1, or casterInnateRequirement0 or 1, is set: a bot that holds
+    /// none of the class's resource is refused the cost's result (50 + the slot, 167 for Focus).
+    resource_gated: Bool,
+    /// The ability's cast gives the caster Spell Surge: a Spell4Effects row of effect type 26 (a
+    /// spell cast) names GameFormula 913's spell, which the client's check `IsSpellSurgeActive`
+    /// (`0x1405e7d10`) looks for. Under it the client swaps each later press to its alternate.
+    surges: Bool,
     /// Spell4Base.castMethod.
     cast_method: Int,
     second_press: Option(CastResult),
@@ -51,7 +59,14 @@ pub type Expected {
 pub type Failure {
   NoTierOneRow(spell4_base_id: Int)
   NoTargetMechanic(spell4_base_id: Int)
+  NoSurgeFormula
 }
+
+/// GameFormula 913, whose dataint0 is the Spell Surge spell (`0x1405e7d10`).
+const surge_formula = 913
+
+/// Spell4Effects.effectType of a spell cast: the effect's dataBits00 is the spell it casts.
+const cast_spell_effect = 26
 
 /// The queue window of the client's cooldown check (`0x1403b14c0`): a press with no more than
 /// this left of its longest cooldown is held, not refused.
@@ -70,6 +85,12 @@ pub fn of_choices(
     set.from_list(list.map(choices, fn(choice) { choice.spell4_base_id }))
   let tier_one = tier_one_rows(tables:, wanted:)
   let effects = effect_types_of(tables:, spells: tier_one)
+  use surge <- result.try(
+    game_formula.get(tables:, id: GameFormulaId(surge_formula))
+    |> result.map(fn(formula) { formula.dataint0 })
+    |> result.replace_error(NoSurgeFormula),
+  )
+  let surgers = casters_of(tables:, spell: surge)
   list.try_map(choices, fn(choice) {
     use row <- result.try(
       dict.get(tier_one, choice.spell4_base_id)
@@ -100,6 +121,11 @@ pub fn of_choices(
       effect_types: dict.get(effects, row.id) |> result.unwrap([]),
       caster_prerequisite_id: row.prerequisite_id_caster_cast,
       target_prerequisite_id: row.prerequisite_id_target_cast,
+      resource_gated: row.innate_cost_type0 != 0
+        || row.innate_cost_type1 != 0
+        || row.caster_innate_requirement0 != 0
+        || row.caster_innate_requirement1 != 0,
+      surges: set.contains(surgers, row.id),
       cast_method: base.cast_method,
       second_press: second_press_of(
         tables:,
@@ -113,6 +139,10 @@ pub fn of_choices(
 /// The castMethod the server does not cast (`cost.is_built`): its two planned abilities of
 /// the six classes (Defense Grid and Recursive Matrix) are refused 285, a gap the sweep counts.
 pub const unbuilt_cast_method = 10
+
+/// The result of a Focus cost the bot cannot pay (`0x1403b3320` case 0xe): the other costs
+/// are refused 50 + the vital slot, 51 to 57.
+const focus_cost_result = 167
 
 /// The results a press of the ability may be refused with, and no other, when the bot meets
 /// everything else: 151 for a caster prerequisite the bot's state does not meet, 281 for a
@@ -132,6 +162,10 @@ pub fn explained_refusals(row row: Expected) -> List(Int) {
       True -> [cast_result.to_value(cast_result.IllegalSpellCast)]
       False -> []
     },
+    case row.resource_gated {
+      True -> [51, 52, 53, 54, 55, 56, 57, focus_cost_result]
+      False -> []
+    },
   ])
 }
 
@@ -148,6 +182,19 @@ fn tier_one_rows(
       False -> found
     }
   })
+}
+
+/// The Spell4 rows with an effect that casts the spell.
+fn casters_of(
+  tables tables: table_store.Tables,
+  spell spell: Int,
+) -> set.Set(Int) {
+  spell4_effects.all(tables)
+  |> list.filter(fn(effect) {
+    effect.effect_type == cast_spell_effect && effect.data_bits00 == spell
+  })
+  |> list.map(fn(effect) { effect.spell_id })
+  |> set.from_list
 }
 
 /// The effectType of each Spell4Effects row of the tier-1 spells, in the order of the rows'

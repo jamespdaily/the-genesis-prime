@@ -6,6 +6,7 @@ import genesis_prime/data/message/cast_result
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
+import gleam/result
 import gleam/string
 
 /// A message of the server and the milliseconds, on the bot's clock, at which the bot read it.
@@ -108,27 +109,81 @@ pub fn classify(
   }
 }
 
-/// How long a cast that started took, from its start to its finish, when both were read.
-pub fn span_ms(seen seen: List(Timed)) -> Option(Int) {
-  let start =
-    list.find_map(seen, fn(timed) {
-      case timed.effect {
-        effects.CastStarted(cast_id:, ..) -> Ok(#(cast_id, timed.at_ms))
-        _ -> Error(Nil)
-      }
-    })
-  case start {
+/// How long the press's cast took, from its start to its last go. The cast starts when the
+/// server confirms the press (0x7fd) and its goes (0x7f4) carry the cast id the confirm gives;
+/// with no confirm (a spell that casts under its own start) it is the 0x7ff that names the
+/// spell, its own or as a root. The finish (0x7fe) is no mark: an effect that lasts after the
+/// last go holds the cast open (a go at 1900 ms finishes at 2900 ms, a damage over time for
+/// much longer), so the cast time shows in the last go.
+pub fn span_ms(
+  seen seen: List(Timed),
+  client_cast_id client_cast_id: Int,
+  spell4_id spell4_id: Int,
+) -> Option(Int) {
+  case start_of(seen:, client_cast_id:, spell4_id:) {
     Error(Nil) -> None
     Ok(#(cast_id, started_ms)) ->
-      list.find_map(seen, fn(timed) {
+      list.filter_map(seen, fn(timed) {
         case timed.effect {
-          effects.CastFinished(cast_id: finished, ..) if finished == cast_id ->
+          effects.CastWent(cast_id: went, ..) if went == cast_id ->
             Ok(timed.at_ms - started_ms)
           _ -> Error(Nil)
         }
       })
+      |> list.reduce(int.max)
       |> option.from_result
   }
+}
+
+/// Whether the press's cast has finished (0x7fe) in the frames seen.
+pub fn finished(
+  seen seen: List(Timed),
+  client_cast_id client_cast_id: Int,
+  spell4_id spell4_id: Int,
+) -> Bool {
+  case start_of(seen:, client_cast_id:, spell4_id:) {
+    Error(Nil) -> False
+    Ok(#(cast_id, _)) ->
+      list.any(seen, fn(timed) {
+        case timed.effect {
+          effects.CastFinished(cast_id: finished, ..) -> finished == cast_id
+          _ -> False
+        }
+      })
+  }
+}
+
+/// The cast the press starts and when the bot read its start: the server's cast id from the
+/// confirm of the press, else the cast the 0x7ff names the spell for.
+fn start_of(
+  seen seen: List(Timed),
+  client_cast_id client_cast_id: Int,
+  spell4_id spell4_id: Int,
+) -> Result(#(Int, Int), Nil) {
+  let confirmed =
+    list.find_map(seen, fn(timed) {
+      case timed.effect {
+        effects.PressConfirmed(client_cast_id: confirmed, server_cast_id:)
+          if confirmed == client_cast_id
+        -> Ok(#(server_cast_id, timed.at_ms))
+        _ -> Error(Nil)
+      }
+    })
+  result.lazy_or(confirmed, fn() {
+    list.find_map(seen, fn(timed) {
+      case timed.effect {
+        effects.CastStarted(
+          cast_id:,
+          spell4_id: named,
+          root_spell4_id: root,
+          ..,
+        )
+          if named == spell4_id || root == spell4_id
+        -> Ok(#(cast_id, timed.at_ms))
+        _ -> Error(Nil)
+      }
+    })
+  })
 }
 
 /// Whether the frames seen already hold the whole answer, so the bot need not wait out the window.

@@ -5,11 +5,18 @@
 //// ```
 
 import bots/game_client
-import bots/spell_sweep/answer.{type Answer}
+import bots/sitting_bot/cast_checks
+import bots/sitting_bot/effects
+import bots/spell_sweep/answer.{type Answer, type Timed, Timed}
 import bots/spell_sweep/expect.{type Expected}
 import bots/spell_sweep/gate
 import genesis_prime/platform/socket/frame.{type Frame}
-import gleam/option.{type Option}
+import genesis_prime/platform/step/runtime
+import genesis_prime/shared/spell/target_mechanic
+import gleam/int
+import gleam/list
+import gleam/option.{type Option, None, Some}
+import gleam/string
 
 /// One ability's result: the answer to its first press, how long its cast took from start to
 /// finish when it started one, the answer to a second press made inside its cooldown, and for
@@ -51,37 +58,460 @@ pub type Sweep {
 }
 
 /// How many bag slots the seat's entry holds: the abilities and the innate.
-pub fn bag_slots(entry _entry: List(Frame)) -> Int {
-  panic as "built in a later commit"
+pub fn bag_slots(entry entry: List(Frame)) -> Int {
+  let held = game_client.loadout_in(frames: entry)
+  list.length(held.abilities)
+  + case held.innate {
+    Some(_) -> 1
+    None -> 0
+  }
 }
 
 /// How long the bot waits after a press before the next, in milliseconds: the longest cast
-/// time and cooldown of the class's raw rows and a margin.
-pub fn wait_ms(abilities _abilities: List(Expected)) -> Int {
-  panic as "built in a later commit"
+/// time, channel, threshold and cooldown of the class's raw rows and a margin.
+pub fn wait_ms(abilities abilities: List(Expected)) -> Int {
+  expect.recovery_ms(abilities:) + wait_margin_ms
+}
+
+/// What the bot knows while it sweeps: the bytes it has read beyond the last frame, what the
+/// server has told it, its clock, the next client cast id and the presses it has sent.
+type Bot {
+  Bot(
+    seat: Seat,
+    have: BitArray,
+    book: effects.Book,
+    now_ms: Int,
+    next_cast_id: Int,
+    pressed: List(Int),
+    wait_ms: Int,
+  )
+}
+
+/// A press and what it gave: the answer, the frames it read, the bot's time when it was sent,
+/// its client cast id and the bot after it.
+type Pressed {
+  Pressed(
+    bot: Bot,
+    answer: Answer,
+    seen: List(Timed),
+    sent_ms: Int,
+    client_cast_id: Int,
+  )
 }
 
 /// Presses each ability of the class once, and the second press of those that hold a cooldown.
+/// The Ground abilities are listed and not pressed. A Targeted ability is pressed last, at the
+/// creature, after a press with no target; an ability that holds a cast open (a threshold) is
+/// pressed after all the others, so what it leaves open refuses no other; an ability that gives
+/// Spell Surge is pressed last of all, so no other press is swapped to its alternate.
 pub fn sweep(
-  seat _seat: Seat,
-  have _have: BitArray,
-  abilities _abilities: List(Expected),
+  seat seat: Seat,
+  have have: BitArray,
+  abilities abilities: List(Expected),
 ) -> Sweep {
-  panic as "built in a later commit"
+  let bot =
+    Bot(
+      seat:,
+      have:,
+      book: effects.new_book(),
+      now_ms: 0,
+      next_cast_id: 1,
+      pressed: [],
+      wait_ms: wait_ms(abilities:),
+    )
+  let numbered = list.index_map(abilities, fn(row, index) { #(index, row) })
+  let #(surging, numbered) =
+    list.partition(numbered, fn(entry) { { entry.1 }.surges })
+  let #(held, free) =
+    list.partition(numbered, fn(entry) { { entry.1 }.threshold_ms > 0 })
+  let #(targeted, others) =
+    list.partition(free, fn(entry) {
+      { entry.1 }.kind == target_mechanic.Targeted
+    })
+  let #(bot, done) =
+    list.fold(
+      list.flatten([others, targeted, held, surging]),
+      #(bot, []),
+      fn(state, entry) {
+        let #(bot, done) = state
+        let #(bot, row) = row_of(bot:, row: entry.1)
+        #(bot, [#(entry.0, row), ..done])
+      },
+    )
+  Sweep(
+    rows: list.sort(done, by: fn(a, b) { int.compare(a.0, b.0) })
+      |> list.map(fn(entry) { entry.1 }),
+    pressed: list.reverse(bot.pressed),
+    have: bot.have,
+  )
 }
 
-/// The rows as the gate reads them.
-pub fn lines(rows _rows: List(Row)) -> List(gate.Line) {
-  panic as "built in a later commit"
+/// One ability pressed as its kind says, with the wait after it.
+fn row_of(bot bot: Bot, row row: Expected) -> #(Bot, Row) {
+  case row.kind {
+    target_mechanic.Ground -> #(
+      bot,
+      Row(
+        expected: row,
+        answer: answer.NotPressable,
+        cast_span_ms: None,
+        second_press: None,
+        without_target: None,
+      ),
+    )
+    target_mechanic.Targeted -> {
+      let bag_index = bag_index_of(bot:, row:)
+      let Pressed(bot:, answer: bare, ..) =
+        press(bot:, row:, bag_index:, target: 0)
+      let bot = waited(bot:)
+      game_client.set_target(game: bot.seat.game, unit_id: bot.seat.creature)
+      let first_press = press(bot:, row:, bag_index:, target: bot.seat.creature)
+      let Pressed(bot:, answer: first, seen:, client_cast_id: sent_cast_id, ..) =
+        first_press
+      let bot =
+        released(
+          bot:,
+          after: first_press,
+          row:,
+          bag_index:,
+          target: bot.seat.creature,
+        )
+      let bot = waited(bot:)
+      #(
+        bot,
+        Row(
+          expected: row,
+          answer: first,
+          cast_span_ms: answer.span_ms(
+            seen:,
+            client_cast_id: sent_cast_id,
+            spell4_id: row.spell4_id,
+          ),
+          second_press: None,
+          without_target: Some(bare),
+        ),
+      )
+    }
+    target_mechanic.Caster | target_mechanic.Unread(..) -> {
+      let bag_index = bag_index_of(bot:, row:)
+      let first_press = press_again_after_a_cooldown(bot:, row:, bag_index:)
+      let Pressed(
+        bot:,
+        answer: first,
+        seen:,
+        sent_ms:,
+        client_cast_id: sent_cast_id,
+      ) = first_press
+      let #(bot, second) =
+        second_press_of(bot:, row:, bag_index:, first:, sent_ms:)
+      let bot = released(bot:, after: first_press, row:, bag_index:, target: 0)
+      let bot = waited(bot:)
+      #(
+        bot,
+        Row(
+          expected: row,
+          answer: first,
+          cast_span_ms: answer.span_ms(
+            seen:,
+            client_cast_id: sent_cast_id,
+            spell4_id: row.spell4_id,
+          ),
+          second_press: second,
+          without_target: None,
+        ),
+      )
+    }
+  }
+}
+
+/// The press, and once more after the wait when a cooldown of an earlier ability refused it
+/// (14, 15, 16) or a cast of an earlier ability was still under way (13).
+fn press_again_after_a_cooldown(
+  bot bot: Bot,
+  row row: Expected,
+  bag_index bag_index: Int,
+) -> Pressed {
+  let first = press(bot:, row:, bag_index:, target: 0)
+  case first.answer {
+    answer.Refused(result: 13)
+    | answer.Refused(result: 14)
+    | answer.Refused(result: 15)
+    | answer.Refused(result: 16) ->
+      press(bot: waited(bot: first.bot), row:, bag_index:, target: 0)
+    _ -> first
+  }
+}
+
+/// The second press of an ability whose table holds a cooldown over the queue window, made
+/// `expect.second_press_by_ms` after the first press (the first read of the answer ends before
+/// that, or the press goes at once).
+fn second_press_of(
+  bot bot: Bot,
+  row row: Expected,
+  bag_index bag_index: Int,
+  first first: Answer,
+  sent_ms sent_ms: Int,
+) -> #(Bot, Option(Answer)) {
+  case row.second_press, first {
+    Some(_), answer.Cast(..)
+    | Some(_), answer.Confirmed(..)
+    | Some(_), answer.NoTargetInReach
+    -> {
+      let bot =
+        ticked(
+          bot:,
+          ms: int.max(0, sent_ms + expect.second_press_by_ms - bot.now_ms),
+        )
+      let Pressed(bot:, answer: second, ..) =
+        press(bot:, row:, bag_index:, target: 0)
+      #(bot, Some(second))
+    }
+    _, _ -> #(bot, None)
+  }
+}
+
+/// The key of a charge-and-release ability comes up, as the client's action bar sends it
+/// (0x4db, held 0): the held cast fires its charged stage and ends, so the next press is not
+/// refused as a cast under way (13). When the server refuses that release (the charged stage
+/// costs a resource the bot does not hold: a 0x7fc with client cast id 0), the threshold stays
+/// open, and the bot ends it as the client's cancel does (0x801, the press's server cast id).
+/// Any other ability is left as it is.
+fn released(
+  bot bot: Bot,
+  after press: Pressed,
+  row row: Expected,
+  bag_index bag_index: Int,
+  target target: Int,
+) -> Bot {
+  case row.threshold_ms > 0 {
+    False -> bot
+    True -> {
+      game_client.hold_ability(
+        game: bot.seat.game,
+        bag_index:,
+        target:,
+        held: 0,
+      )
+      let #(bot, told) = read_now(bot: ticked(bot:, ms: step_ms))
+      let release_refused =
+        list.any(told, fn(timed) {
+          case timed.effect {
+            effects.PressRefused(client_cast_id: 0, ..) -> True
+            _ -> False
+          }
+        })
+      let opened =
+        list.find_map(press.seen, fn(timed) {
+          case timed.effect {
+            effects.PressConfirmed(client_cast_id:, server_cast_id:)
+              if client_cast_id == press.client_cast_id
+            -> Ok(server_cast_id)
+            _ -> Error(Nil)
+          }
+        })
+      case release_refused, opened {
+        True, Ok(cast_id) -> {
+          game_client.cancel_threshold(game: bot.seat.game, cast_id:)
+          let #(bot, _) = read_now(bot: ticked(bot:, ms: step_ms))
+          bot
+        }
+        _, _ -> bot
+      }
+    }
+  }
+}
+
+/// The slot of the ability among the abilities and the innate the entry's 0x0111 messages hold:
+/// the index a press names (opcode.0x9a).
+fn bag_index_of(bot bot: Bot, row row: Expected) -> Int {
+  let held = game_client.loadout_in(frames: bot.seat.entry)
+  let innate = case held.innate {
+    Some(slot) -> [slot]
+    None -> []
+  }
+  let assert Ok(#(bag_index, _)) =
+    list.find(list.append(held.abilities, innate), fn(slot) {
+      slot.1 == row.spell4_base_id
+    })
+    as "the entry's ability bag holds each ability of the class"
+  bag_index
+}
+
+/// The bot after the wait between presses, in which every cooldown of the class ends.
+fn waited(bot bot: Bot) -> Bot {
+  ticked(bot:, ms: bot.wait_ms)
+}
+
+/// The bot after the server's clock moved on by `ms`; what the server wrote meanwhile is read
+/// by the next read.
+fn ticked(bot bot: Bot, ms ms: Int) -> Bot {
+  bot.seat.advance(ms)
+  Bot(..bot, now_ms: bot.now_ms + ms)
+}
+
+/// Sends the press and reads the server in steps of `step_ms` until the answer is whole or the
+/// reply window ends.
+fn press(
+  bot bot: Bot,
+  row row: Expected,
+  bag_index bag_index: Int,
+  target target: Int,
+) -> Pressed {
+  let client_cast_id = bot.next_cast_id
+  game_client.press_ability(
+    game: bot.seat.game,
+    client_cast_id:,
+    bag_index:,
+    target:,
+  )
+  let sent_ms = bot.now_ms
+  let bot =
+    Bot(..bot, next_cast_id: client_cast_id + 1, pressed: [
+      row.spell4_id,
+      ..bot.pressed
+    ])
+  watch(bot:, client_cast_id:, spell4_id: row.spell4_id, sent_ms:, seen: [])
+}
+
+fn watch(
+  bot bot: Bot,
+  client_cast_id client_cast_id: Int,
+  spell4_id spell4_id: Int,
+  sent_ms sent_ms: Int,
+  seen seen: List(Timed),
+) -> Pressed {
+  let #(bot, now) = read_now(bot:)
+  let seen = list.append(seen, now)
+  let heard = answer.classify(client_cast_id:, spell4_id:, sent_ms:, seen:)
+  case
+    answer.complete(answer: heard)
+    || bot.now_ms + step_ms >= cast_checks.window_ends_ms(sent_ms:)
+  {
+    True ->
+      settled(
+        Pressed(bot:, answer: heard, seen:, sent_ms:, client_cast_id:),
+        spell4_id:,
+      )
+    False ->
+      watch(
+        bot: ticked(bot:, ms: step_ms),
+        client_cast_id:,
+        spell4_id:,
+        sent_ms:,
+        seen:,
+      )
+  }
+}
+
+/// The press, read on after a first go until the cast's finish (0x7fe) is read or the reply
+/// window ends: a cast with a cast time goes first at its press and again at its cast time, and
+/// a cast time is measured to the last go.
+fn settled(pressed pressed: Pressed, spell4_id spell4_id: Int) -> Pressed {
+  let went = case pressed.answer {
+    answer.NoTargetInReach | answer.Confirmed(went: True) -> True
+    _ -> False
+  }
+  case
+    went
+    && !answer.finished(
+      seen: pressed.seen,
+      client_cast_id: pressed.client_cast_id,
+      spell4_id:,
+    )
+    && pressed.bot.now_ms + step_ms
+    < cast_checks.window_ends_ms(sent_ms: pressed.sent_ms)
+  {
+    False -> pressed
+    True -> {
+      let #(bot, later) = read_now(bot: ticked(bot: pressed.bot, ms: step_ms))
+      settled(
+        Pressed(..pressed, bot:, seen: list.append(pressed.seen, later)),
+        spell4_id:,
+      )
+    }
+  }
+}
+
+/// What the server has written to the bot now, each message stamped with the bot's clock.
+fn read_now(bot bot: Bot) -> #(Bot, List(Timed)) {
+  let #(frames, have) = bot.seat.read(bot.have)
+  let #(book, told) =
+    list.fold(frames, #(bot.book, []), fn(state, frame) {
+      let #(book, told) = effects.read(book: state.0, frame:)
+      #(book, list.append(state.1, told))
+    })
+  #(
+    Bot(..bot, have:, book:),
+    list.map(told, fn(effect) { Timed(at_ms: bot.now_ms, effect:) }),
+  )
+}
+
+/// The rows as the gate reads them. The real client checks, in each class, the first ability
+/// that cast, the first with a cast time and the first the server refused.
+pub fn lines(rows rows: List(Row)) -> List(gate.Line) {
+  list.map(rows, fn(row) {
+    gate.Line(
+      class_id: row.expected.class_id,
+      spell4_id: row.expected.spell4_id,
+      result: answer.word(answer: row.answer),
+      sample: is_sample(rows:, row:),
+    )
+  })
+}
+
+fn is_sample(rows rows: List(Row), row row: Row) -> Bool {
+  let same_class =
+    list.filter(rows, fn(other) {
+      other.expected.class_id == row.expected.class_id
+    })
+  let first_of = fn(wanted: fn(Row) -> Bool) {
+    list.find(same_class, wanted) == Ok(row)
+  }
+  first_of(fn(other) { answer.word(answer: other.answer) == "cast" })
+  || first_of(fn(other) {
+    other.expected.cast_time_ms > 0
+    && answer.word(answer: other.answer) == "cast"
+  })
+  || first_of(fn(other) {
+    case other.answer {
+      answer.Refused(..) -> True
+      _ -> False
+    }
+  })
 }
 
 /// The rows as the table a person reads.
-pub fn table(rows _rows: List(Row)) -> String {
-  panic as "built in a later commit"
+pub fn table(rows rows: List(Row)) -> String {
+  list.map(rows, fn(row) {
+    string.join(
+      [
+        int.to_string(row.expected.class_id),
+        int.to_string(row.expected.spell4_id),
+        row.expected.name,
+        answer.describe(answer: row.answer),
+        case row.cast_span_ms {
+          Some(span) -> "cast ran " <> int.to_string(span) <> " ms"
+          None -> "-"
+        },
+        case row.second_press {
+          Some(second) -> "second press: " <> answer.describe(answer: second)
+          None -> "-"
+        },
+        case row.without_target {
+          Some(bare) -> "no target: " <> answer.describe(answer: bare)
+          None -> "-"
+        },
+      ],
+      "\t",
+    )
+  })
+  |> string.join("\n")
 }
 
 /// What the work gives and how long it took on the real clock, in milliseconds: the wall time
 /// the check part reports.
-pub fn timed(work _work: fn() -> a) -> #(a, Int) {
-  panic as "built in a later commit"
+pub fn timed(work work: fn() -> a) -> #(a, Int) {
+  let started = runtime.now().monotonic_ms
+  let given = work()
+  #(given, runtime.now().monotonic_ms - started)
 }

@@ -20,6 +20,7 @@ import genesis_prime/data/message/ability_hold
 import genesis_prime/data/message/ability_tiers
 import genesis_prime/data/message/action_set
 import genesis_prime/data/message/bit_stream
+import genesis_prime/data/message/cancel_cast
 import genesis_prime/data/message/cast_ability
 import genesis_prime/data/message/cast_result
 import genesis_prime/data/message/chat_channel_joined
@@ -577,6 +578,19 @@ pub fn hold_body(
     ))
     as "a hold fits the message"
   body
+}
+
+/// Ends the open threshold of the cast `cast_id` as the client's cancel does (opcode.0x801):
+/// the server's cast id, reason 0 (no reason) and the cancelled bit 0.
+pub fn cancel_threshold(game game: Game, cast_id cast_id: Int) -> Nil {
+  let assert Ok(body) =
+    cancel_cast.encode(cancel_cast.CancelCast(
+      cast_id:,
+      reason: cast_result.from_value(0),
+      cancelled: 0,
+    ))
+    as "a cancel fits the message"
+  send_world(game:, message_id: cancel_cast.message_id, body:)
 }
 
 /// What the client's reader makes of a cast message of the server's.
