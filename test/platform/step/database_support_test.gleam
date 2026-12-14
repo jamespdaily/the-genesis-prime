@@ -167,7 +167,7 @@ pub fn a_shared_start_whose_worker_crashes_gives_the_crash_as_its_cause_test() -
       let assert Ok(_) = psql_that_fails(line)
       7
     })
-  let assert Error(cause) = started
+  let assert Error(database_support.StartFailed(cause)) = started
   assert string.contains(cause, line)
     as { "the cause names the psql line the work crashed on: " <> cause }
 }

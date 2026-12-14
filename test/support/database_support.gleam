@@ -51,6 +51,12 @@ pub type CommandFailed {
   CommandFailed(output: String)
 }
 
+/// A shared start that did not end with a value, and why: how its worker ended, as Erlang
+/// writes the exit reason.
+pub type StartFailed {
+  StartFailed(cause: String)
+}
+
 /// Reads the server's address from the environment.
 pub fn settings() -> Settings {
   let host = result.unwrap(envoy.get("PGHOST"), "/tmp")
@@ -114,7 +120,7 @@ pub fn shared() -> Shared {
   once("shared", fn() {
     case start_for_the_run(create_shared) {
       Ok(shared) -> shared
-      Error(cause) ->
+      Error(StartFailed(cause)) ->
         panic as { "the run's shared database state did not start: " <> cause }
     }
   })
@@ -375,7 +381,7 @@ pub fn database_exists(on shared: Shared, name name: String) -> Bool {
 /// Runs `work` in a process that lives as long as the VM and is linked to
 /// nothing, so a pool the work starts outlives the test that asked. Gives what
 /// the work returned, or why the process ended when the work crashes.
-pub fn start_for_the_run(work: fn() -> a) -> Result(a, String) {
+pub fn start_for_the_run(work: fn() -> a) -> Result(a, StartFailed) {
   let reply = process.new_subject()
   let worker =
     process.spawn_unlinked(fn() {
@@ -386,7 +392,7 @@ pub fn start_for_the_run(work: fn() -> a) -> Result(a, String) {
   process.new_selector()
   |> process.select_map(reply, Ok)
   |> process.select_specific_monitor(monitor, fn(down) {
-    Error(runtime.describe_exit(runtime.down_reason(down)))
+    Error(StartFailed(runtime.describe_exit(runtime.down_reason(down))))
   })
   |> open_wait.selected(what: "the run's shared database state to start")
 }
