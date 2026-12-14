@@ -474,12 +474,13 @@ pub type HeldDailyLogin {
 }
 
 /// The daily login of an account with no row: no day counted, none claimed.
-pub const no_daily_login = HeldDailyLogin(
-  login_days: 0,
-  streak: 0,
-  last_login_day: 0,
-  claimed_through: 0,
-)
+pub const no_daily_login =
+  HeldDailyLogin(
+    login_days: 0,
+    streak: 0,
+    last_login_day: 0,
+    claimed_through: 0,
+  )
 
 /// One login day's reward that stays in the account inventory (`account_daily_login_held`): the
 /// login day and the AccountItem id the day's row names.

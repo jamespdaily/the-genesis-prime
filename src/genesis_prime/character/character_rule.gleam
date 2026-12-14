@@ -4354,6 +4354,25 @@ fn login_update_frame(state state: State, now now: Now) -> Frame {
   ))
 }
 
+/// The state of the window and the result `result` of the claim's operation, for a claim that
+/// saved nothing.
+fn login_refused(
+  state state: State,
+  now now: Now,
+  result result: Int,
+) -> #(State, List(Out)) {
+  event_outs(
+    state:,
+    told: Told(..quiet, frames: [
+      login_update_frame(state:, now:),
+      daily_login.result_frame(
+        operation: daily_login.operation_request_rewards,
+        result:,
+      ),
+    ]),
+  )
+}
+
 /// The frames written, then the timer for the next login day.
 fn login_told(
   state state: State,
@@ -4462,18 +4481,8 @@ fn daily_login_claim_asked(
       },
     )
   case claim {
-    Error(daily_login.NothingWaiting) -> {
-      let #(state, written) =
-        writing(state:, frames: [
-          login_update_frame(state:, now:),
-          daily_login.result_frame(
-            operation: daily_login.operation_request_rewards,
-            result: daily_login.result_generic_fail,
-          ),
-        ])
-      let #(state, tail, _) = tail_outs(state:, told: quiet)
-      #(state, list.append(written, tail))
-    }
+    Error(daily_login.NothingWaiting) ->
+      login_refused(state:, now:, result: daily_login.result_generic_fail)
     Ok(claim) ->
       asks_store(
         state:,
@@ -4521,20 +4530,17 @@ fn daily_login_answered(
         }
         False -> #(state, [])
       }
-      let #(state, written) =
-        writing(
+      let #(state, told) =
+        event_outs(
           state:,
-          frames: daily_login.claimed_frames(placed:, made:, held:, unix_ms:),
+          told: Told(
+            ..quiet,
+            frames: daily_login.claimed_frames(placed:, made:, held:, unix_ms:),
+          ),
         )
-      let #(state, tail, _) = tail_outs(state:, told: quiet)
       #(
         state,
-        list.flatten([
-          copied,
-          written,
-          tail,
-          items_timer(before:, after: items, now:),
-        ]),
+        list.flatten([copied, told, items_timer(before:, after: items, now:)]),
       )
     }
     store.DailyLoginAlreadyClaimed(daily_login: stored) -> {
@@ -4547,16 +4553,7 @@ fn daily_login_answered(
             last_day: state.daily_login.login_days,
           ),
         )
-      let #(state, written) =
-        writing(state:, frames: [
-          login_update_frame(state:, now:),
-          daily_login.result_frame(
-            operation: daily_login.operation_request_rewards,
-            result: daily_login.result_already_claimed,
-          ),
-        ])
-      let #(state, tail, _) = tail_outs(state:, told: quiet)
-      #(state, list.append(written, tail))
+      login_refused(state:, now:, result: daily_login.result_already_claimed)
     }
     store.ItemsNotSaved
     | store.SaveRefused(..)

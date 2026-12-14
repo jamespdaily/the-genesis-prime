@@ -1342,40 +1342,17 @@ fn turn_in_quest(
         )
       }),
       made: list.filter_map(rewards, fn(row) {
-        case
-          row.item_guid,
-          row.item2_id,
-          row.location,
-          row.bag_index,
-          row.stack_count,
-          row.random_stats,
-          row.charges,
-          row.item_flags
-        {
-          Some(item_guid),
-            Some(item2_id),
-            Some(location),
-            Some(bag_index),
-            Some(stack_count),
-            Some(random_stats),
-            Some(charges),
-            Some(item_flags)
-          ->
-            Ok(HeldItem(
-              item_guid:,
-              item2_id: Item2Id(item2_id),
-              location:,
-              bag_index:,
-              stack_count:,
-              words: ItemWords(
-                random_stats:,
-                charges:,
-                item_flags:,
-                expires_at_unix_ms: row.expires_at_unix_ms,
-              ),
-            ))
-          _, _, _, _, _, _, _, _ -> Error(Nil)
-        }
+        made_item(
+          item_guid: row.item_guid,
+          item2_id: row.item2_id,
+          location: row.location,
+          bag_index: row.bag_index,
+          stack_count: row.stack_count,
+          random_stats: row.random_stats,
+          charges: row.charges,
+          item_flags: row.item_flags,
+          expires_at_unix_ms: row.expires_at_unix_ms,
+        )
       }),
     )
   })
@@ -1511,40 +1488,17 @@ fn claim_daily_login(
       [ClaimMade(rows: [first, ..] as rows)] ->
         store.DailyLoginClaimed(
           made: list.filter_map(rows, fn(row) {
-            case
-              row.item_guid,
-              row.item2_id,
-              row.location,
-              row.bag_index,
-              row.stack_count,
-              row.random_stats,
-              row.charges,
-              row.item_flags
-            {
-              Some(item_guid),
-                Some(item2_id),
-                Some(location),
-                Some(bag_index),
-                Some(stack_count),
-                Some(random_stats),
-                Some(charges),
-                Some(item_flags)
-              ->
-                Ok(HeldItem(
-                  item_guid:,
-                  item2_id: Item2Id(item2_id),
-                  location:,
-                  bag_index:,
-                  stack_count:,
-                  words: ItemWords(
-                    random_stats:,
-                    charges:,
-                    item_flags:,
-                    expires_at_unix_ms: row.expires_at_unix_ms,
-                  ),
-                ))
-              _, _, _, _, _, _, _, _ -> Error(Nil)
-            }
+            made_item(
+              item_guid: row.item_guid,
+              item2_id: row.item2_id,
+              location: row.location,
+              bag_index: row.bag_index,
+              stack_count: row.stack_count,
+              random_stats: row.random_stats,
+              charges: row.charges,
+              item_flags: row.item_flags,
+              expires_at_unix_ms: row.expires_at_unix_ms,
+            )
           }),
           daily_login: store.HeldDailyLogin(
             login_days: first.login_days,
@@ -1553,17 +1507,15 @@ fn claim_daily_login(
             claimed_through: first.claimed_through,
           ),
         )
-      [ClaimRefused(stored: Some(row))] if row.claimed_through
-        != expected_claimed_through
+      [ClaimRefused(stored: Some(row))]
+        if row.claimed_through != expected_claimed_through
       ->
-        store.DailyLoginAlreadyClaimed(
-          daily_login: store.HeldDailyLogin(
-            login_days: row.login_days,
-            streak: row.streak,
-            last_login_day: row.last_login_day,
-            claimed_through: row.claimed_through,
-          ),
-        )
+        store.DailyLoginAlreadyClaimed(daily_login: store.HeldDailyLogin(
+          login_days: row.login_days,
+          streak: row.streak,
+          last_login_day: row.last_login_day,
+          claimed_through: row.claimed_through,
+        ))
       _ -> ItemsNotSaved
     }
   })
@@ -2957,6 +2909,55 @@ pub fn store_items(
     list.map(items, fn(item) { item.charges }),
   )
   |> result.replace(Nil)
+}
+
+/// The stack a statement made, from the columns it returns (a row of a statement that made none
+/// has them all `None`, and is no stack).
+fn made_item(
+  item_guid item_guid: Option(Int),
+  item2_id item2_id: Option(Int),
+  location location: Option(Int),
+  bag_index bag_index: Option(Int),
+  stack_count stack_count: Option(Int),
+  random_stats random_stats: Option(Int),
+  charges charges: Option(Int),
+  item_flags item_flags: Option(Int),
+  expires_at_unix_ms expires_at_unix_ms: Option(Int),
+) -> Result(HeldItem, Nil) {
+  case
+    item_guid,
+    item2_id,
+    location,
+    bag_index,
+    stack_count,
+    random_stats,
+    charges,
+    item_flags
+  {
+    Some(item_guid),
+      Some(item2_id),
+      Some(location),
+      Some(bag_index),
+      Some(stack_count),
+      Some(random_stats),
+      Some(charges),
+      Some(item_flags)
+    ->
+      Ok(HeldItem(
+        item_guid:,
+        item2_id: Item2Id(item2_id),
+        location:,
+        bag_index:,
+        stack_count:,
+        words: ItemWords(
+          random_stats:,
+          charges:,
+          item_flags:,
+          expires_at_unix_ms:,
+        ),
+      ))
+    _, _, _, _, _, _, _, _ -> Error(Nil)
+  }
 }
 
 /// The words of the stacks a statement makes, as one list for each word in the stacks' order,

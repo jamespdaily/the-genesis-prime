@@ -47,7 +47,6 @@ import genesis_prime/data/message/cast_activate
 import genesis_prime/data/message/cast_bind_point
 import genesis_prime/data/message/cast_objective_ability
 import genesis_prime/data/message/character_info_request
-import genesis_prime/data/message/daily_login_rewards_request
 import genesis_prime/data/message/character_select_start
 import genesis_prime/data/message/choose_resurrection
 import genesis_prime/data/message/client_activate_unit
@@ -60,6 +59,7 @@ import genesis_prime/data/message/combat_log_flag
 import genesis_prime/data/message/combat_log_kinds
 import genesis_prime/data/message/create_character_carrier
 import genesis_prime/data/message/credd_exchange_request
+import genesis_prime/data/message/daily_login_rewards_request
 import genesis_prime/data/message/dash
 import genesis_prime/data/message/dash_press
 import genesis_prime/data/message/delete_character

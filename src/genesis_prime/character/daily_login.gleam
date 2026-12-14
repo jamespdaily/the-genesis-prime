@@ -16,6 +16,7 @@
 //// AccountItem row is not checked.
 
 import genesis_prime/data/gap
+import genesis_prime/data/kind/daily_login_reward_kind.{AccountItemReward}
 import genesis_prime/data/message/account_operation_result.{
   AccountOperationResult,
 }
@@ -124,7 +125,10 @@ pub fn classify(
   item_of item_of: fn(Int) -> Result(AccountItem, Nil),
 ) -> List(Reward) {
   rows
-  |> list.filter(fn(row) { row.daily_login_reward_type_enum == 0 })
+  |> list.filter(fn(row) {
+    daily_login_reward_kind.kind_of(number: row.daily_login_reward_type_enum)
+    == AccountItemReward
+  })
   |> list.filter_map(fn(row) {
     use item <- result.map(item_of(row.reward_object_value))
     Reward(
