@@ -122,7 +122,7 @@ fn sections() -> List(Section) {
 /// one of its spawns, no creature_set row, the stored row of the quest giver scene, and a server_proxy row of a
 /// spell no plan holds.
 fn planted() -> String {
-  let database = database_support.new_database(on: database_support.shared())
+  let database = giver.planted()
   content_support.change(
     database:,
     sql: "insert into creature_drop_list (creature_id, kills, page_url, captured, source) values (73465, 20, 'u', '20170902095552', 'server_choice');
@@ -130,9 +130,6 @@ insert into spawn_route (spawn_id, spline_id, mode, speed, offset_x, offset_y, o
 delete from creature_set;
 insert into server_proxy (spell4_base_id, phase, spell4_id, source) values (999999, 1, 1, 'server_choice');",
   )
-  list.each(giver.inputs().stored, fn(stored) {
-    giver.plant_stored(database:, stored:, world_database_row: Some(910_001))
-  })
   database
 }
 
