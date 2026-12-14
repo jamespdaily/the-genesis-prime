@@ -824,6 +824,7 @@ pub fn family_rows() -> List(Row) {
       variants: [
         "save_timer",
         "quest_reset_timer",
+        "daily_login_timer",
         "connection_world.deadline_due",
       ],
       cover: Independent(not_a_relation_fact),

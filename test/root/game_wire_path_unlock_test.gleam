@@ -53,9 +53,11 @@ pub fn a_path_unlock_on_the_real_socket_sends_the_total_then_the_new_unlocked_pa
     )
     as "the account holds 100 Service Tokens"
   send_play(game:, character_id: character)
+  // The entry ends with the daily login window's state (0x96E), which the character writes after
+  // its chat burst (0x1BC).
   let #(_, have) =
     game_client.read_until(game:, have: <<>>, found: fn(frames) {
-      list.any(frames, fn(frame) { frame.message_id == 0x01BC })
+      list.any(frames, fn(frame) { frame.message_id == 0x096E })
     })
   // The unlock of path 3 pays 60 of the 100.
   game_client.send_world(

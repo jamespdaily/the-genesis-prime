@@ -114,6 +114,7 @@ import genesis_prime/character/interaction
 import genesis_prime/character/item/currency.{type Currencies}
 import genesis_prime/character/item/equip_requirement.{type Wearer}
 import genesis_prime/character/item/inventory
+import genesis_prime/character/item/item_placement
 import genesis_prime/character/item/random_stat
 import genesis_prime/character/quest/communicator
 import genesis_prime/character/quest/quest
@@ -132,8 +133,7 @@ import genesis_prime/data/kind/currency_kind
 import genesis_prime/data/message/quest_turn_in as quest_turn_in_message
 import genesis_prime/data/table/game_formula
 import genesis_prime/data/table/id.{
-  type Item2Id, GameFormulaId, Item2Id, LevelDifferentialAttributeId, Quest2Id,
-  XpPerLevelId,
+  GameFormulaId, Item2Id, LevelDifferentialAttributeId, Quest2Id, XpPerLevelId,
 }
 import genesis_prime/data/table/level_differential_attribute.{
   type LevelDifferentialAttribute,
@@ -148,10 +148,9 @@ import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/step/step.{LogError, LogWarning}
 import genesis_prime/platform/store/store.{
   type AccountId, type CharacterId, type HeldItem, type ItemsAnswer,
-  type SessionEpoch, HeldItem, ItemsNotSaved, SaveRefused,
+  type SessionEpoch, ItemsNotSaved, SaveRefused,
 }
 import genesis_prime/shared/creature/creature_quest
-import genesis_prime/shared/item/item_expiry
 import genesis_prime/shared/item/item_frame
 import genesis_prime/shared/item/item_property
 import genesis_prime/shared/player/achievement_book
@@ -1031,92 +1030,27 @@ fn place_items(
   list.try_fold(wanted, #(asker.checker.items, []), fn(so_far, want) {
     let #(working, placed) = so_far
     let #(item2_id, amount) = want
-    use limit <- result.try(
-      item_property.stack_limit(tables:, item2_id:)
-      |> result.map(option.unwrap(_, 1))
-      |> result.map_error(fn(error) {
-        Declined(
-          key: "item " <> int.to_string(item2_id),
-          text: turning
-            <> ", whose reward item is not read: "
-            <> item_property.describe(error:),
-        )
-      }),
+    item_placement.place(
+      tables:,
+      items: working,
+      size:,
+      item2_id: Item2Id(item2_id),
+      amount:,
+      unix_ms:,
     )
-    use charges <- result.try(
-      item_property.max_charges(tables:, item2_id:)
-      |> result.map_error(fn(error) {
-        Declined(
-          key: "item " <> int.to_string(item2_id),
-          text: turning
-            <> ", whose reward item is not read: "
-            <> item_property.describe(error:),
-        )
-      }),
-    )
-    use expires_at_unix_ms <- result.try(
-      item_expiry.made_at(
-        tables:,
-        item2_id: Item2Id(item2_id),
-        kept: None,
-        now_unix_ms: unix_ms,
-      )
-      |> result.map_error(fn(error) {
-        Declined(
-          key: "item " <> int.to_string(item2_id),
-          text: turning
-            <> ", whose reward item is not read: "
-            <> item_property.describe(error:),
-        )
-      }),
-    )
-    case
-      inventory.placed(
-        items: working,
-        item2_id: Item2Id(item2_id),
-        size:,
-        limit:,
-        wanted: amount,
-        words: store.ItemWords(
-          ..store.plain_words,
-          charges:,
-          expires_at_unix_ms:,
-        ),
-      )
-    {
-      Error(Nil) -> Error(NoRoom)
-      Ok(#(grow, make)) ->
-        Ok(
-          #(after(items: working, item2_id: Item2Id(item2_id), grow:, make:), [
-            store.Placed(item2_id: Item2Id(item2_id), grow:, make:),
-            ..placed
-          ]),
-        )
-    }
+    |> result.map(fn(done) { #(done.1, [done.0, ..placed]) })
+    |> result.map_error(fn(failure) {
+      case failure {
+        item_placement.NoRoom -> NoRoom
+        item_placement.Unread(text:) ->
+          Declined(
+            key: "item " <> int.to_string(item2_id),
+            text: turning <> ", whose reward item is not read: " <> text,
+          )
+      }
+    })
   })
   |> result.map(fn(done) { list.reverse(done.1) })
-}
-
-/// The items after stacks grow and new stacks are made (a made stack has no guid yet, 0).
-fn after(
-  items items: List(HeldItem),
-  item2_id item2_id: Item2Id,
-  grow grow: List(store.StackGrowth),
-  make make: List(store.NewStack),
-) -> List(HeldItem) {
-  list.append(
-    inventory.grown(items:, grow:),
-    list.map(make, fn(stack) {
-      HeldItem(
-        item_guid: 0,
-        item2_id:,
-        location: stack.location,
-        bag_index: stack.bag_index,
-        stack_count: stack.stack_count,
-        words: stack.words,
-      )
-    }),
-  )
 }
 
 /// The reward kinds the quest has that the server does not build, one line for each kind (its
@@ -1401,7 +1335,9 @@ pub fn answered(
     | store.ItemMade(..)
     | store.Bought(..)
     | store.Sold(..)
-    | store.CurrencySet(..) ->
+    | store.CurrencySet(..)
+    | store.DailyLoginClaimed(..)
+    | store.DailyLoginAlreadyClaimed(..) ->
       panic as "the store answers a turn-in with TurnedIn, ItemsNotSaved or SaveRefused"
   }
 }

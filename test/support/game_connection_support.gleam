@@ -818,6 +818,7 @@ pub fn joining_holding_rested(
           tradeskills: [],
           achievements: [],
           titles: [],
+          daily_login: store.no_daily_login,
           friendships:,
           residence: None,
           rest_experience:,
@@ -1375,6 +1376,7 @@ pub fn entered_stocking_with_quests(
             tradeskills: [],
             achievements: [],
             titles: [],
+            daily_login: store.no_daily_login,
             friendships: [],
             residence: None,
             rest_experience: 0,
@@ -1570,6 +1572,7 @@ pub fn save_asked_keeping(
       level: 1,
       quests: [],
       action_sets: limited_action_set.rows(saved: limited_action_set.none()),
+      daily_login: world_entry_support.daily_login_at_entry,
     )),
   )
 }
@@ -2756,6 +2759,7 @@ pub fn entered_with_dev_commands(
             tradeskills: [],
             achievements: [],
             titles: [],
+            daily_login: store.no_daily_login,
             friendships: [],
             residence: None,
             rest_experience: 0,

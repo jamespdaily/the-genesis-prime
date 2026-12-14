@@ -9,7 +9,7 @@
 //// the frame inside 0x038C                    ─▶ route(stage, InsideWorldMessage, id)
 ////                                                 ─▶ Movement, Camp, Chat, Cast,
 ////                                                    Activation, Binding, Recall, Shortcut, UnitActivation, Targeting, ItemUse, Life, Innate, LevelUp, Dash, DashPress, Sprint, Weapons, LimitedActionSet, Interaction, Quest,
-////                                                    QuestTurnIn, Inventory, VendorPurchase, VendorBuyback, VendorSale, VendorSellJunk, LootTake, LootVacuum, TradeskillLearn, Info, Friendship, PathUnlock, PathChange, RewardRotation or Dropped
+////                                                    QuestTurnIn, Inventory, VendorPurchase, VendorBuyback, VendorSale, VendorSellJunk, LootTake, LootVacuum, TradeskillLearn, Info, Friendship, DailyLogin, PathUnlock, PathChange, RewardRotation or Dropped
 //// a message with no row, or one not taken at the stage ─▶ Error(Nil): the rule logs it as unhandled
 //// ```
 ////
@@ -59,6 +59,7 @@ import genesis_prime/data/message/combat_log_flag
 import genesis_prime/data/message/combat_log_kinds
 import genesis_prime/data/message/create_character_carrier
 import genesis_prime/data/message/credd_exchange_request
+import genesis_prime/data/message/daily_login_rewards_request
 import genesis_prime/data/message/dash
 import genesis_prime/data/message/dash_press
 import genesis_prime/data/message/delete_character
@@ -214,6 +215,8 @@ pub type Feature {
   /// to remove one by identity, 0x03C1, or by name, 0x03C2
   /// (genesis_prime/character/friendship/friendship).
   Friendship
+  /// The client's claim of the daily login rewards, 0x078F (genesis_prime/character/daily_login).
+  DailyLogin
   /// The client's request to unlock a path in the path window, 0x06BD
   /// (genesis_prime/character/path_window).
   PathUnlock
@@ -549,6 +552,14 @@ const table = [
     LimitedActionSet,
     CharacterAfterUnit,
     [LifeFact],
+    [AtWorld],
+  ),
+  Row(
+    daily_login_rewards_request.message_id,
+    InsideWorldMessage,
+    DailyLogin,
+    Character,
+    [],
     [AtWorld],
   ),
   Row(

@@ -637,6 +637,7 @@ pub fn select_rows_3_test() -> Nil {
         tradeskills: [],
         achievements: [],
         titles: [],
+        daily_login: store.no_daily_login,
         friendships: [],
         residence: None,
         rest_experience: 0,

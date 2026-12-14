@@ -813,7 +813,9 @@ pub fn answered_within(
     | store.ItemMade(..)
     | store.Bought(..)
     | store.TurnedIn(..)
-    | store.CurrencySet(..) ->
+    | store.CurrencySet(..)
+    | store.DailyLoginClaimed(..)
+    | store.DailyLoginAlreadyClaimed(..) ->
       panic as "the store answers a sale with Sold, ItemsNotSaved or SaveRefused"
   }
 }

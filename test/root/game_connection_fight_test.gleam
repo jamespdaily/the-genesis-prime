@@ -2261,7 +2261,10 @@ pub fn a_player_of_each_class_fights_a_planted_creature_until_one_dies_and_both_
   assert game_client.without_passive_cast(
       ids: game_connection_support.written_ids(burst),
     )
-    == game_client.holocrypt_entry_ids()
+    == list.append(
+      game_client.holocrypt_entry_ids(),
+      game_client.world_entry_character_ids,
+    )
     as "the Spellslinger comes back at the Holocrypt: the entry burst, with no second 0x25E (opcode.0x25e.entry_order)"
 }
 

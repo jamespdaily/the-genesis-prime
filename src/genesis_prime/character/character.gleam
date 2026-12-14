@@ -113,6 +113,13 @@ pub type State {
     /// The ignore and rival entries the character holds, as the store held them at login, by
     /// friendship id; a play's 0x3BE list is built from them and a map change keeps them.
     friendships: List(store.HeldFriendship),
+    /// The account's daily login row: the days counted, the last day counted and the day the
+    /// rewards were claimed through, as the store held them at login and as the rule counted
+    /// them since (genesis_prime/character/daily_login).
+    daily_login: store.HeldDailyLogin,
+    /// Whether the player was told the daily login window's state in this stay; a day timer
+    /// that fires before the entry sends nothing.
+    daily_login_told: Bool,
     /// The residence the character holds, as the store held it at login or as a `!settle` saved
     /// it; `None` before one is settled (the client's `HousingLib.IsResidenceOwner` is true once
     /// the residence id it holds is not 0).
@@ -309,7 +316,9 @@ pub fn next_save(saves saves: Saves) -> #(Saves, Int) {
 /// `experience` and `level` it has and the `quests` rows of the quest log the player
 /// keeps (`quest_log.rows`) and the `action_sets` slots of the bars it has saved, the
 /// ability tiers and the AMPs it holds (`limited_action_set.rows`); the whole lists
-/// replace the stored rows, so a slot, tier or AMP the lists leave out is deleted.
+/// replace the stored rows, so a slot, tier or AMP the lists leave out is deleted; the
+/// account's `daily_login` row counts the login days it holds, and the save raises them
+/// and never lowers them.
 pub fn save(
   saves saves: Saves,
   account_id account_id: AccountId,
@@ -323,6 +332,7 @@ pub fn save(
   level level: Int,
   quests quests: List(QuestRow),
   action_sets action_sets: ActionSets,
+  daily_login daily_login: store.HeldDailyLogin,
 ) -> #(Saves, MoveRequest) {
   let #(saves, save_sequence) = next_save(saves:)
   #(
@@ -341,6 +351,7 @@ pub fn save(
       level:,
       quests:,
       action_sets:,
+      daily_login:,
     ),
   )
 }

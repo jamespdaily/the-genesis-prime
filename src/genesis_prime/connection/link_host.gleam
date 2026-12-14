@@ -150,6 +150,8 @@ fn to_character(
     | character_message.CurrencySet(..)
     | character_message.AccountCurrencySet(..)
     | character_message.Settle
+    | character_message.DailyLoginEntered
+    | character_message.DailyLoginRequested
     | character_message.PathExperienceAdd(..)
     | character_message.TitleGranted(..)
     | character_message.QuestDone(..)

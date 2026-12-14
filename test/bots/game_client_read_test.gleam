@@ -159,7 +159,10 @@ pub fn the_innate_passives_cast_is_dropped_only_after_the_0x61_of_an_entry_test(
     bare(0x01DA),
     bare(0x01BC),
   ]
-  let game = written_in_one_send(frames, after: <<>>)
+  // The character writes the daily login window's state after the unit's burst
+  // (`game_client.world_entry_character_ids`); the entry read takes it off the connection.
+  let game =
+    written_in_one_send(list.append(frames, [bare(0x096E)]), after: <<>>)
   assert game_client.read_entry(game:) == kept
     as "the entry read drops the cast after 0x61 and keeps the same ids before it"
   game_client.close(game:)

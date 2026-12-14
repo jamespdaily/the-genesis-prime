@@ -603,6 +603,11 @@ fn messages() -> EngineDeclaration {
         fact_key: "opcode.0x12b",
       ),
       Missing(
+        type_number: 0x078F,
+        reason: "the claim gives the waiting days: a plain day goes to the bags, one item for each day, and a milestone day is kept for the account, which the player cannot see or take because the account inventory's messages (0x96D, 0x975) are not built; a day that has a prerequisite is kept without the check, the premium lockbox key (0x79E) is not handled, and the update always tells the key status Disabled",
+        fact_key: "opcode.0x78f",
+      ),
+      Missing(
         type_number: 0x0180,
         reason: "the scanbot unit is not made, so no scanbot appears",
         fact_key: "opcode.0x180",

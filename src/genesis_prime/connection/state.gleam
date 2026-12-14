@@ -297,6 +297,11 @@ pub const item_expiry_timer = TimerId(13)
 /// (`class_resource` 4 to 7 and 14 to 16, `player_life` 8 and 9), as they share the host's numbers.
 pub const loot_holder_timer = TimerId(17)
 
+/// The timer that fires at the next UTC midnight, the start of the next daily login day, while
+/// the player is in the world (genesis_prime/character/daily_login `ms_to_next_day`). Its
+/// number is the next free one after `loot_holder_timer`.
+pub const daily_login_timer = TimerId(18)
+
 /// The first timer number of the report deadlines. A cast family's range (`cast_state.owns`, every
 /// number from its first timer) covers these numbers too, so the host reads a timer as a report deadline
 /// before it asks the unit's families (`connection` `timer_due`).
@@ -324,6 +329,7 @@ const stay_timers = [
   quest_deadline_timer,
   item_expiry_timer,
   loot_holder_timer,
+  daily_login_timer,
 ]
 
 /// The timer of a deadline of the character: the one place a deadline is tied to its timer.
@@ -813,6 +819,7 @@ fn carried_save(
         | character_rule.CancelsStayTimers
         | character_rule.StartsSaveTimer
         | character_rule.StartsQuestResetTimer(..)
+        | character_rule.StartsDailyLoginTimer(..)
         | character_rule.MovesDeadline(..)
         | character_rule.Chatted(..)
         | character_rule.Online(..)

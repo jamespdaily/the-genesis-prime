@@ -1224,6 +1224,8 @@ pub fn answered(
       panic as "the store answers a turn-in only to a quest turned in"
     CurrencySet(..) ->
       panic as "the store answers a currency set only to a development command"
+    store.DailyLoginClaimed(..) | store.DailyLoginAlreadyClaimed(..) ->
+      panic as "the store answers a daily login claim only to a daily login claim"
     ItemsNotSaved -> #(
       items,
       refused(

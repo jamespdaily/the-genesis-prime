@@ -823,6 +823,7 @@ pub fn a_go_to_another_world_leaves_the_map_then_joins_the_new_one_at_the_place_
           OwnEffect(CancelTimer(TimerId(11))),
           OwnEffect(CancelTimer(TimerId(13))),
           OwnEffect(CancelTimer(TimerId(17))),
+          OwnEffect(CancelTimer(TimerId(18))),
         ],
         fn(left_behind) {
           assert list.contains(effects, left_behind)
@@ -847,8 +848,8 @@ pub fn a_go_to_another_world_leaves_the_map_then_joins_the_new_one_at_the_place_
         as "nothing is written between the leave's answer and the join's"
       let #(state, joined) = dev_support.joined_world_870(state:, joining:)
       assert game_client.without_passive_cast(ids: support.written_ids(joined))
-        == list.append(join_ids_in_a_zone_with_an_episode(), [0x01C8])
-        as "the entry burst with no 0x25E and no 0x35F, with the zone's path episode, then the chat burst, then the line"
+        == list.append(join_ids_in_a_zone_with_an_episode(), [0x01C8, 0x096E])
+        as "the entry burst with no 0x25E and no 0x35F, with the zone's path episode, then the chat burst, then the line, then the daily login window's state"
       let assert [entered] =
         support.decoded(
           support.written(taken: joined),
