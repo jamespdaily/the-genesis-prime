@@ -79,7 +79,10 @@ pub opaque type Hunt {
     drawn: Bool,
     last_attack_ms: Option(Int),
     dead: Set(Int),
-    kills: Int,
+    /// A press of the default attack was sent.
+    pressed: Bool,
+    /// The units the hunt counts as its kills, in the order it was told they died.
+    killed: List(Int),
     refusals: Dict(Int, Int),
     ending: Option(Ending),
   )
@@ -97,7 +100,8 @@ pub fn new(
     drawn: False,
     last_attack_ms: None,
     dead: set.new(),
-    kills: 0,
+    pressed: False,
+    killed: [],
     refusals: dict.new(),
     ending: None,
   )
@@ -106,7 +110,19 @@ pub fn new(
 /// The hunt after the server told it something.
 pub fn took(hunt hunt: Hunt, heard heard: Heard) -> Hunt {
   case heard {
-    Died(unit_id:) -> Hunt(..hunt, dead: set.insert(hunt.dead, unit_id))
+    Died(unit_id:) ->
+      case set.contains(hunt.dead, unit_id) {
+        True -> hunt
+        False ->
+          Hunt(
+            ..hunt,
+            dead: set.insert(hunt.dead, unit_id),
+            killed: case counts_as_a_kill(hunt, unit_id) {
+              True -> list.append(hunt.killed, [unit_id])
+              False -> hunt.killed
+            },
+          )
+      }
     Revived(unit_id:) -> Hunt(..hunt, dead: set.delete(hunt.dead, unit_id))
     Refused(result:) ->
       Hunt(
@@ -123,6 +139,14 @@ pub fn took(hunt hunt: Hunt, heard heard: Heard) -> Hunt {
   }
 }
 
+/// Whether the death of a unit of the hunted creature is a kill of the hunt's: the unit it
+/// holds, or any that dies after the hunt pressed its attack, which strikes every creature in
+/// its reach, not only the one held. A unit that died before the hunt pressed and is not the
+/// one held is not.
+fn counts_as_a_kill(hunt: Hunt, unit_id: Int) -> Bool {
+  hunt.pressed || hunt.target == Some(unit_id)
+}
+
 /// What the hunt sends at `at_ms` since the sitting began, and the hunt after it. A hunt
 /// that has ended sends nothing; a dead bot sends nothing either.
 pub fn step(
@@ -130,11 +154,13 @@ pub fn step(
   creatures creatures: creature_book.Book,
   at_ms at_ms: Int,
 ) -> #(Hunt, List(Send)) {
-  case hunt.ending, hunt.target {
-    Some(_), _ -> #(hunt, [])
-    None, Some(unit_id) ->
+  let made = kills(hunt:) >= hunt.kills_wanted
+  case hunt.ending, made, hunt.target {
+    Some(_), _, _ -> #(hunt, [])
+    None, True, _ -> finished(hunt)
+    None, False, Some(unit_id) ->
       case set.contains(hunt.dead, unit_id) {
-        True -> made_kill(hunt)
+        True -> #(Hunt(..hunt, target: None), [ClearTarget])
         False ->
           case at_ms >= deadline_ms {
             True -> timed_out(hunt)
@@ -147,7 +173,7 @@ pub fn step(
               }
           }
       }
-    None, None ->
+    None, False, None ->
       case at_ms >= deadline_ms {
         True -> timed_out(hunt)
         False -> look(hunt, creatures)
@@ -155,17 +181,21 @@ pub fn step(
   }
 }
 
-/// The target is dead: it is cleared, and the last kill sheathes the weapons.
-fn made_kill(hunt: Hunt) -> #(Hunt, List(Send)) {
-  let kills = hunt.kills + 1
-  let hunt = Hunt(..hunt, target: None, kills:)
-  case kills >= hunt.kills_wanted {
-    True -> #(Hunt(..hunt, ending: Some(Killed)), [
-      ClearTarget,
-      SheatheWeapons,
-    ])
-    False -> #(hunt, [ClearTarget])
+/// The last kill is made: the target, when one is held, is cleared and the weapons, when
+/// drawn, are sheathed.
+fn finished(hunt: Hunt) -> #(Hunt, List(Send)) {
+  let clear = case hunt.target {
+    Some(_) -> [ClearTarget]
+    None -> []
   }
+  let sheathe = case hunt.drawn {
+    True -> [SheatheWeapons]
+    False -> []
+  }
+  #(
+    Hunt(..hunt, target: None, ending: Some(Killed)),
+    list.append(clear, sheathe),
+  )
 }
 
 /// The deadline came: the target, when one is held, is cleared and the weapons, when
@@ -192,7 +222,9 @@ fn press(hunt: Hunt, at_ms: Int) -> #(Hunt, List(Send)) {
     Some(last) -> at_ms - last >= attack_every_ms
   }
   case due {
-    True -> #(Hunt(..hunt, last_attack_ms: Some(at_ms)), [Attack])
+    True -> #(Hunt(..hunt, last_attack_ms: Some(at_ms), pressed: True), [
+      Attack,
+    ])
     False -> #(hunt, [])
   }
 }
@@ -226,7 +258,12 @@ pub fn refusals(hunt hunt: Hunt) -> List(#(Int, Int)) {
 
 /// How many kills the hunt has made.
 pub fn kills(hunt hunt: Hunt) -> Int {
-  hunt.kills
+  list.length(hunt.killed)
+}
+
+/// The units the hunt counts as killed, in the order it was told they died.
+pub fn killed(hunt hunt: Hunt) -> List(Int) {
+  hunt.killed
 }
 
 /// Why the hunt ended, when it has.
@@ -237,9 +274,4 @@ pub fn ending(hunt hunt: Hunt) -> Option(Ending) {
 /// The unit the hunt holds as its target, when it holds one.
 pub fn target(hunt hunt: Hunt) -> Option(Int) {
   hunt.target
-}
-
-/// The units the hunt counts as killed.
-pub fn killed(hunt _hunt: Hunt) -> List(Int) {
-  []
 }

@@ -2531,11 +2531,10 @@ pub fn a_looting_bot_takes_one_drop_then_vacuums_the_rest_through_the_whole_serv
   // respawn inside the test. The hunt holds the lowest unit id it has been shown when it
   // looks, so which of the two it holds first is the order the server shows them in, which
   // the test does not set. The armed attack strikes every creature in its reach, whichever
-  // the bot holds, and the bot counts the death of the one it holds only. The near one has
-  // 1 health: held first, one press kills it and counts. The far one has more health, so
-  // that the press does not also kill it uncounted; it dies of the presses that follow.
-  // Open: when the server shows the far one first, the bot holds it, the press kills the near
-  // one uncounted, and the hunt has no second kill to make, so the test waits for ever.
+  // the bot holds, and the hunt counts the death of any Battlebot after its first press. The
+  // near one has 1 health: it dies of the first press, whether it is the one held or not. The
+  // far one has more health, so it dies of the presses that follow. Either order of showing
+  // gives two kills, so the test asserts what holds in both: one take, then one vacuum.
   // The creature's drop list holds one item, stimpack 14838, whichever the connection's seed
   // is, as in `game_wire_loot_test`: each kill the bot makes puts one drop at its corpse.
   let battlebot = fn(number, z, health) {
@@ -2637,18 +2636,27 @@ pub fn a_looting_bot_takes_one_drop_then_vacuums_the_rest_through_the_whole_serv
       rounds: 400,
       done: fn(seen) {
         let ordered = list.reverse(seen)
+        let vacuumed =
+          list.flat_map(loot_sends_of(ordered), fn(send) {
+            case send {
+              loot.Vacuum(loot_ids:) -> loot_ids
+              _ -> []
+            }
+          })
+        // The server answers a vacuum with a 0x8a5 for each drop it grants, after the store
+        // saved it; the bot is stopped only when each vacuumed drop's answer reached it.
         list.contains(hunt_sends_of(ordered), hunt.SheatheWeapons)
-        && list.any(loot_sends_of(ordered), fn(send) {
-          case send {
-            loot.Vacuum(..) -> True
-            _ -> False
-          }
+        && vacuumed != []
+        && list.all(vacuumed, fn(loot_id) {
+          list.any(ordered, fn(event) {
+            case event {
+              sitting_bot.LootTaken(loot_id: heard, ..) -> heard == loot_id
+              _ -> False
+            }
+          })
         })
       },
     )
-  // Open: the bot reports no event for the server's answer to the vacuum, which waits for the
-  // store's save of each take, so the test stops the bot without knowing the answer reached it,
-  // and under load the vacuum line says NOT SEEN.
   driven_time.advance(time:, ms: 3500)
   sitting_bot.request_stop(bot)
   let sends =
@@ -2669,26 +2677,15 @@ pub fn a_looting_bot_takes_one_drop_then_vacuums_the_rest_through_the_whole_serv
     sitting_bot.CreatureShown(unit_id: taken_owner, creature_id: 24_099),
   )
     as "the take names the corpse of a Battlebot the server showed the bot"
-  // The hunt waits for the take: the second target is sent after the take, and the hunt ends
-  // with two kills.
-  let hunt_after_take =
-    list.drop_while(seen, fn(event) {
-      event
-      != sitting_bot.LootSent(send: loot.Take(
-        owner_unit_id: taken_owner,
-        loot_id: taken_loot,
-      ))
+  // The hunt ends with its two kills: it clears the target after each kill it held, which is
+  // one or two clears by the order, and it sheathes once.
+  assert list.count(hunt_sends_of(seen), fn(send) {
+      send == hunt.SheatheWeapons
     })
-  assert list.any(hunt_sends_of(hunt_after_take), fn(send) {
-    case send {
-      hunt.SetTarget(..) -> True
-      _ -> False
-    }
-  })
-    as "the second creature is targeted after the take, not before"
-  assert list.count(hunt_sends_of(seen), fn(send) { send == hunt.ClearTarget })
-    == 2
-    as "the hunt made two kills"
+    == 1
+    as "the hunt sheathed its weapons once"
+  assert list.any(hunt_sends_of(seen), fn(send) { send == hunt.ClearTarget })
+    as "and cleared its target"
   let _tally =
     open_wait.received(
       from: finished,

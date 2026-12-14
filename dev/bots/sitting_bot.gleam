@@ -2397,18 +2397,7 @@ fn hunt_decided(
           hunt: Some(after),
           checks: hunt_ended(before: hunting.hunt, after:, checks:, at_ms:),
         )
-      // The unit the hunt held when its kill count rose is the one it killed.
-      case hunt.kills(hunt: after) > hunt.kills(hunt: running) {
-        True ->
-          case hunt.target(hunt: running) {
-            Some(unit_id) -> #(
-              sitting,
-              loot_heard(hunting:, heard: loot.Killed(unit_id:), at_ms:),
-            )
-            None -> #(sitting, hunting)
-          }
-        False -> #(sitting, hunting)
-      }
+      #(sitting, hunting)
     }
   }
 }
@@ -3122,6 +3111,26 @@ fn hunt_read(
     })
   let hunting =
     loot_read(hunting: Hunting(..hunting, checks:), frame:, deaths:, at_ms:)
+  // The server's answer to a take or the vacuum is reported, so a run can wait for it.
+  let sitting = case hunting.loot {
+    None -> sitting
+    Some(_) ->
+      list.fold(
+        game_client.loot_taken_in(frames: [frame]),
+        sitting,
+        fn(sitting, taken) {
+          note_and_report(
+            sitting:,
+            event: LootTaken(
+              owner_unit_id: taken.owner_unit_id,
+              looter_unit_id: taken.looter_unit_id,
+              loot_id: taken.item.loot_id,
+              item_id: taken.item.item_id,
+            ),
+          )
+        },
+      )
+  }
   case hunting.hunt {
     None -> #(sitting, RunningHunt(hunting))
     Some(running) -> {
@@ -3154,16 +3163,24 @@ fn hunt_read(
         list.fold(told, running, fn(running, heard) {
           hunt.took(hunt: running, heard:)
         })
+      // Each unit the hunt counts as killed is a corpse the loot has to look at, the one held
+      // or one the press struck.
       let hunting =
-        Hunting(
-          ..hunting,
-          hunt: Some(after),
-          checks: hunt_ended(
-            before: Some(running),
-            after:,
-            checks: hunting.checks,
-            at_ms:,
+        list.fold(
+          list.drop(hunt.killed(hunt: after), hunt.kills(hunt: running)),
+          Hunting(
+            ..hunting,
+            hunt: Some(after),
+            checks: hunt_ended(
+              before: Some(running),
+              after:,
+              checks: hunting.checks,
+              at_ms:,
+            ),
           ),
+          fn(hunting, unit_id) {
+            loot_heard(hunting:, heard: loot.Killed(unit_id:), at_ms:)
+          },
         )
       case hunt_changes_the_choice(hunting:, frame:, deaths:) {
         True -> hunt_stepped(sitting:, hunting:)
