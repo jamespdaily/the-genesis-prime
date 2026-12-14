@@ -17,6 +17,7 @@ import gleam/list
 import gleam/option.{None, Some}
 import gleam/string
 import support/character_tables
+import support/client_tables
 import support/content_support
 import support/database_support
 import support/retail_giver_support as giver
@@ -27,6 +28,7 @@ import tools/coverage/play_row.{type Pool}
 import tools/coverage/route
 import tools/dev_database
 import tools/owned_test
+import unitest
 
 /// A section of the report that reads the play database: its name, the start of the text it gives for a pool
 /// that failed, a line it gives for the rows `planted` makes, and how it is run on a pool.
@@ -135,6 +137,8 @@ insert into server_proxy (spell4_base_id, phase, spell4_id, source) values (9999
 
 pub fn a_database_section_reads_the_pool_it_is_given_test() -> Nil {
   use <- owned_test.run(120_000)
+  use <- unitest.tags(["coverage", "real_tables"])
+  use <- unitest.guard(client_tables.present())
   let database = planted()
   let tables = character_tables.content_tables()
   let given = Ok(content_support.connect(database:))
@@ -158,6 +162,8 @@ pub fn a_database_section_reads_the_pool_it_is_given_test() -> Nil {
 
 pub fn the_coverage_run_holds_one_pool_test() -> Nil {
   use <- owned_test.run(120_000)
+  use <- unitest.tags(["coverage", "real_tables"])
+  use <- unitest.guard(client_tables.present())
   let database = planted()
   let tables = character_tables.content_tables()
   use <- with_play_database(database)
