@@ -155,6 +155,21 @@ pub fn the_live_spawn_rows_have_an_index_on_world_and_id_test() -> Nil {
   assert string.contains(page_query, "spawn.retired_by_import is null")
     && string.contains(page_query, "order by spawn.world_id, spawn.id")
     as "the page query filters and orders as the index does"
+  // With the other plans switched off, the page after key (21, 48) can only be planned through
+  // the index when the index can serve it. Which plan is the fastest on 80,000 rows is the
+  // measure of the step, not this test's.
+  let plan =
+    database_support.printed(
+      shared:,
+      database:,
+      query: "set enable_seqscan = off; set enable_sort = off; set enable_bitmapscan = off; explain "
+        <> string.replace(page_query, "$1::int", "21")
+      |> string.replace("$2::int", "48")
+      |> string.replace("$3::int", "5000"),
+    )
+  assert string.contains(plan, "Index Scan using spawn_page on spawn")
+    && !string.contains(plan, "Sort")
+    as "the page query reads through spawn_page with no sort"
 }
 
 pub fn spawn_counts_count_rows_per_creature_test() -> Nil {
