@@ -3,9 +3,8 @@
 //// places.
 //// - The routing: the network layer's ping (0x0000) and the client's wrapper
 ////   (0x0244) are taken by every connection, and 0x038C is taken by the game
-////   rule (`coverage/engine.handled_client_message_ids`); no rule names 0x07CC
-////   (the client sends it through SendWorldMessageKind0B 0x1403f4740,
-////   opcode.0x7cc) or 0x0FFF.
+////   rule (`coverage/engine.handled_client_message_ids`); no rule names 0x0FFD,
+////   0x0FFE or 0x0FFF (ids no rule takes).
 //// - 0x082D is the store-catalog request (opcode.0x82d), which no roadmap
 ////   system holds.
 //// - The folder is a planted session of two game connections and one cut
@@ -25,7 +24,7 @@ import tools/unhandled_ranking
 import tools/wire_replay_support as support
 
 /// The ranked lines and the stopped sentences of a planted folder: the first
-/// connection sends 0x07CC twice, once inside a carrier, 0x082D once, 0x0FFF
+/// connection sends 0x0FFD twice, once inside a carrier, 0x082D once, 0x0FFF
 /// once and the network layer's ping three times; the second sends 0x0FFF
 /// twice and 0x0FFE once and the server writes a message; the third ends inside
 /// a frame after one 0x0FFE.
@@ -54,12 +53,12 @@ fn planted_ranking(folder: String) -> #(List(String), List(String)) {
       support.In(
         0,
         support.now_at(4),
-        Read(support.sent(id: 0x07CC, body: <<>>)),
+        Read(support.sent(id: 0x0FFD, body: <<>>)),
       ),
       support.In(
         0,
         support.now_at(5),
-        Read(support.carried(id: 0x07CC, body: <<>>)),
+        Read(support.carried(id: 0x0FFD, body: <<>>)),
       ),
       support.In(
         0,
@@ -112,11 +111,11 @@ pub fn the_ranking_counts_each_unhandled_message_across_the_connections_most_fre
   assert list.map(lines, columns)
     == [
       ["3", "0x0FFF", "no group", "no decoder"],
-      ["2", "0x07CC", "no group", "no decoder"],
+      ["2", "0x0FFD", "no group", "no decoder"],
       ["2", "0x0FFE", "no group", "no decoder"],
       ["1", "0x082D", "the store: no roadmap system", "no decoder"],
     ]
-    as "0x0FFF 3 times, 0x07CC twice (once inside the carrier 0x038C), and 0x0FFE twice, listed by opcode among equals; the ping, the wrapper and the carrier are handled, and the server's write is no message of the client"
+    as "0x0FFF 3 times, 0x0FFD twice (once inside the carrier 0x038C), and 0x0FFE twice, listed by opcode among equals; the ping, the wrapper and the carrier are handled, and the server's write is no message of the client"
 }
 
 pub fn the_counts_of_two_folders_are_added_test() -> Nil {
@@ -129,7 +128,7 @@ pub fn the_counts_of_two_folders_are_added_test() -> Nil {
   assert list.map(ranking.lines, columns)
     == [
       ["6", "0x0FFF", "no group", "no decoder"],
-      ["4", "0x07CC", "no group", "no decoder"],
+      ["4", "0x0FFD", "no group", "no decoder"],
       ["4", "0x0FFE", "no group", "no decoder"],
       ["2", "0x082D", "the store: no roadmap system", "no decoder"],
     ]

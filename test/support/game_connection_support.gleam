@@ -416,17 +416,13 @@ pub fn store_request() -> BitArray {
   )
 }
 
-/// 0x038C carrying 0x07CC, the reward rotation request no feature takes: the
-/// wrapper value 0x0B, then the 32-bit content type (opcode.0x7cc, fact
-/// 0x1403f4740).
-pub fn unhandled_request() -> BitArray {
+/// 0x038C carrying 0x07CC, the reward rotation request for `content_type`, at the kind the client
+/// sends it through: one 32-bit content type (opcode.0x7cc, fact 0x1403f4740).
+pub fn rotation_request(content_type content_type: Int) -> BitArray {
   keyed_message(
     message_id: 0x038C,
-    body: game_client.world_body(kind: 0x0B, message_id: 0x07CC, body: <<
-      0,
-      0,
-      0,
-      0,
+    body: game_client.world_message_body(message_id: 0x07CC, body: <<
+      content_type:size(32)-little,
     >>),
   )
 }

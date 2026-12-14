@@ -114,7 +114,8 @@ import gleam/string
 /// 245 with a hunting bot: a Medic bot that draws its weapons, targets a creature, presses the auto-attack until the creature dies, clears its target and sheathes, with the target, auto-attack, stop and kill lines each judged by what the server writes to the bot's socket. No layer below holds the bot's sends, the server's cast and death frames, and the bot's reading of them together under a listener.
 /// 246 with a looting bot: a Medic bot that kills two creatures planted with a one-item drop list, takes the first kill's drop with its 0x014F, vacuums the second's with its 0x01AD, and prints the notice, pickup, take, vacuum and bag-message lines, each judged by what the server writes to the bot's socket. No layer below holds the bot's walk and sends, the server's holder and its 0x0111 and 0x08A5 frames, and the bot's reading of them together under a listener.
 /// 247 with the stop's arrival under a node clock that lags: the shell counts a stop's deadline back by the real milliseconds between taking the exit and reading the node's time, so the three rows (lag 0, 5 and 50 ms) each stop a listener's connection with an ask in its wait, which only a listener's connection holds. The test of the stop that ends the wait stays beside it, and the stop-arrival check moved out of it.
-pub const ceiling = 247
+/// 248 with a rotation test: a level 50 character's play sends the day's rotation essence 0x07CA after the Good contracts, and seven requests of types 0 to 6 sent together are answered with one more, which only a real connection shows in order after the play's own frames, on the hop from the connection to the character and out to the socket.
+pub const ceiling = 248
 
 /// A function that starts the server's listener or application.
 pub type Starter {

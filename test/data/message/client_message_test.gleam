@@ -95,6 +95,7 @@ import genesis_prime/data/message/realm_select_start.{RealmSelectStart}
 import genesis_prime/data/message/recall_action.{RecallDeath}
 import genesis_prime/data/message/rename_character.{RenameCharacter}
 import genesis_prime/data/message/replay_level_up.{ReplayLevelUp}
+import genesis_prime/data/message/reward_rotation_request.{RewardRotationRequest}
 import genesis_prime/data/message/scanbot_request.{ScanbotRequest}
 import genesis_prime/data/message/send_chat_line.{SendChatLine}
 import genesis_prime/data/message/send_whisper.{SendWhisper}
@@ -324,6 +325,12 @@ pub fn client_samples() -> List(#(Int, client_message.ClientMessage)) {
     #(
       0x078E,
       client_message.TitleShowRequest(message: TitleShowRequest(title_id: 12)),
+    ),
+    #(
+      0x07CC,
+      client_message.RewardRotationRequest(message: RewardRotationRequest(
+        content_type: 2,
+      )),
     ),
     #(
       0x06B2,

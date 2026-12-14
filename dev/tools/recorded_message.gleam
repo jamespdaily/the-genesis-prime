@@ -756,6 +756,7 @@ fn role_of(message: ClientMessage) -> Role {
     | client_message.TitleShowRequest(..)
     | client_message.PathChangeRequest(..)
     | client_message.PathUnlockRequest(..)
+    | client_message.RewardRotationRequest(..)
     | client_message.TakeMeHomeRequest(..) -> Plain
   }
 }
