@@ -383,12 +383,20 @@ pub fn database_exists(on shared: Shared, name name: String) -> Bool {
 /// the work returned, or why the process ended when the work crashes.
 pub fn start_for_the_run(work: fn() -> a) -> Result(a, StartFailed) {
   let reply = process.new_subject()
+  let ready = process.new_subject()
+  // The worker holds its work back until the monitor exists: a monitor set on
+  // a process that already ended reports no process, not the crash.
   let worker =
     process.spawn_unlinked(fn() {
+      let go = process.new_subject()
+      process.send(ready, go)
+      process.receive_forever(go)
       process.send(reply, work())
       process.sleep_forever()
     })
+  let go = process.receive_forever(ready)
   let monitor = process.monitor(worker)
+  process.send(go, Nil)
   process.new_selector()
   |> process.select_map(reply, Ok)
   |> process.select_specific_monitor(monitor, fn(down) {

@@ -457,6 +457,7 @@ class BusyServerTest(PlantedRepeatCase):
             GENESIS_REPEAT_RUNS="12",
             GENESIS_REPEAT_AT_ONCE="12",
             PLANT_PSQL="100 3 47",
+            PLANT_AT_ONCE="3",  # the first 3 stubs wait for each other, so a slow start cannot lower the peak
             PLANT_LINGER="0.3",
         )
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
