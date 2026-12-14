@@ -119,6 +119,9 @@ EXCERPT_LINES = 60
 WARNING_REPORT_MARK = "=WARNING REPORT===="
 ANY_REPORT = re.compile(r"^=[A-Z ]+ REPORT====")
 TAIL_LINES = 20
+# The line test/genesis_prime_test.gleam prints when a warm-up phase ends, and the phases in the order it runs them.
+WARM_UP_MARK = "warm-up done: "
+WARM_UP_PHASES = ("fixtures", "preload", "reach", "fact_records", "shared", "tables")
 
 
 @dataclass(frozen=True)
@@ -313,6 +316,11 @@ def print_excerpt(lines: list[str]) -> None:
     for line in lines:
         print("    " + line)
     sys.stdout.flush()
+
+
+def stalled_phase(log_text: str) -> str | None:
+    """The warm-up phase a killed run was in, or None when its warm-up had ended."""
+    return None
 
 
 def report_timeout(outcome: Outcome) -> None:

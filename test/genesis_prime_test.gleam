@@ -14,6 +14,7 @@ import support/fixture_tables
 import support/literal_area
 import support/module_preload
 import support/spell_tables
+import tools/owned_test
 import unitest
 
 /// Runs the tests. The tests tagged `serial` share a machine-wide resource (a
@@ -119,6 +120,24 @@ pub fn main() -> Nil {
       ),
     ),
   )
+}
+
+/// The line a run prints when a warm-up phase ends, which the repeat job reads
+/// (`scripts/workflow/repeat_tests.py`, `WARM_UP_MARK`) to name the phase a killed run was in.
+pub fn warm_up_notice(
+  phase phase: String,
+  milliseconds milliseconds: Int,
+) -> String {
+  let _stub = #(phase, milliseconds)
+  ""
+}
+
+/// A warm-up notice names the phase that ended and how long it took.
+pub fn a_warm_up_notice_names_its_phase_and_time_test() -> Nil {
+  // Deadline: a string join, well under 1 ms; 5 s is far more than 3 times that.
+  use <- owned_test.run(5000)
+  assert warm_up_notice(phase: "preload", milliseconds: 3512)
+    == "warm-up done: preload after 3512 ms"
 }
 
 fn warm_client_tables() -> Nil {

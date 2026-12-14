@@ -43,7 +43,9 @@ Run: python3.13 -I -m unittest discover -s scripts/workflow -p 'test_*.py'
 """
 
 import ast
+import contextlib
 import importlib.util
+import io
 import os
 import re
 import shutil
@@ -67,6 +69,8 @@ def load_script():
     specification.loader.exec_module(module)
     return module
 
+
+WARM_UP_PHASES = load_script().WARM_UP_PHASES
 
 RUNNABLE = shutil.which("git") is not None and shutil.which("sh") is not None
 
@@ -452,6 +456,47 @@ class RepeatTestsTest(PlantedRepeatCase):
         self.assertNotIn("all ", output.splitlines()[-1], "a repeat with a killed run never says all passed")
 
 
+class WarmUpStallTest(unittest.TestCase):
+    """A killed run is reported by the warm-up phase it was in, which its log's notices show."""
+
+    NOTICES = tuple("warm-up done: %s after 1500 ms\n" % phase for phase in WARM_UP_PHASES)
+
+    def killed_run_report(self, log_text: str) -> str:
+        module = load_script()
+        with tempfile.TemporaryDirectory(prefix="genesis-repeat-stall-") as folder:
+            log = Path(folder) / "run-1.log"
+            log.write_text(log_text)
+            outcome = module.Outcome(module.Run(1, "test/slow_test.gleam", 7), "timed_out", "still going after 300 seconds and was killed", log)
+            output = io.StringIO()
+            with contextlib.redirect_stdout(output):
+                module.report_timeout(outcome)
+        return output.getvalue()
+
+    def test_a_killed_run_is_reported_by_the_warm_up_phase_it_was_in(self):
+        rows = (
+            ("killed in fixtures", "", "warm-up stalled in fixtures"),
+            ("killed in preload", "".join(self.NOTICES[:1]), "warm-up stalled in preload"),
+            ("killed in reach", "".join(self.NOTICES[:2]), "warm-up stalled in reach"),
+            ("killed in fact_records", "".join(self.NOTICES[:3]), "warm-up stalled in fact_records"),
+            ("killed in shared", "".join(self.NOTICES[:4]), "warm-up stalled in shared"),
+            ("killed in tables", "".join(self.NOTICES[:5]), "warm-up stalled in tables"),
+        )
+        for name, notices, expected in rows:
+            with self.subTest(name):
+                report = self.killed_run_report("seed 7\n" + notices)
+                self.assertIn(expected, report)
+                self.assertNotIn("failing tests", report)
+        with self.subTest("killed in tests"):
+            report = self.killed_run_report("seed 7\n" + "".join(self.NOTICES) + "test/slow_test.gleam\n")
+            self.assertIn("failing tests: none, the run never ended", report)
+            self.assertNotIn("warm-up stalled", report)
+
+    def test_the_warm_up_prints_the_notices_the_script_reads(self):
+        text = (REPOSITORY / "test" / "genesis_prime_test.gleam").read_text()
+        self.assertTrue('"%s' % load_script().WARM_UP_MARK in text, "the notice text starts with the mark the script reads")
+        self.assertEqual(re.findall(r'warm_up_phase\("(\w+)"', text), list(WARM_UP_PHASES))
+
+
 class VmsAtOnceTest(unittest.TestCase):
     def test_vms_at_once_follow_the_free_connections(self):
         vms_at_once = load_script().vms_at_once
@@ -595,11 +640,14 @@ class UnderLoadTest(PlantedRepeatCase):
         self.assertIn("planted_test.the_load_dependent_test", under.stdout)
 
     def the_ci_repeat_job_asks_for_the_load_option_test(self):
+        # A busy process per core beside 4 VMs on the 4-core runner starved the VMs' warm-up (runs 49333564869,
+        # 49369865241, 49374468622), so the CI command does not ask for the option.
         text = WORKFLOW.read_text()
         job = text[text.index("\n  repeat:\n") : text.index("\n  warm-caches:\n")]
         step = job[job.index("- name: %s" % REPEAT_STEP) :]
         command = next(line for line in step.splitlines() if line.strip().startswith("run:"))
-        self.assertRegex(command, r"repeat_tests\.py --load ")
+        self.assertRegex(command, r"repeat_tests\.py ")
+        self.assertNotIn("--load", command)
 
 
 def load_tests(loader, tests, pattern):
