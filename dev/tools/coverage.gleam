@@ -122,6 +122,7 @@ import genesis_prime/shared/spell/spell_area
 import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/spell/spell_tier
 import gleam/dict.{type Dict}
+import gleam/dynamic/decode
 import gleam/int
 import gleam/io
 import gleam/list
@@ -178,7 +179,7 @@ pub fn main() -> Nil {
       // its connections open for as long as the run lives, so a pool for each
       // section went past Postgres's connection limit.
       let pool = dev_database.connect()
-      io.println(play_database_line())
+      io.println(play_database_line(pool:))
       io.println("")
       let named = named_by_tooltips(tables:, pool:)
       let spawns = spawn_coverage(tables:, pool:)
@@ -800,14 +801,32 @@ pub fn collect_placement_coverage(
   ))
 }
 
-/// The database the sections read, as the environment names it for `genesis_prime.pool`: a setting the
-/// environment leaves out is the default of Postgres's own.
-fn play_database_line() -> String {
+/// The database the sections read: the name Postgres reports for the connection (so a `PGDATABASE`
+/// the environment leaves out still names the default's database), with the host, port and user the
+/// environment names for `genesis_prime.pool`, or why the connection is missing.
+fn play_database_line(pool pool: play_row.Pool) -> String {
   let setting = fn(name) {
     envoy.get(name) |> result.unwrap("(not set: the default)")
   }
+  let database = case pool {
+    Error(failure) ->
+      "(no connection: "
+      <> dev_database.describe(failure, "name the database")
+      <> ")"
+    Ok(db) ->
+      case
+        pog.query("select current_database()")
+        |> pog.returning(decode.at([0], decode.string))
+        |> pog.execute(db)
+      {
+        Ok(pog.Returned(rows: [name], ..)) -> name
+        Ok(_) -> "(the connection did not name it)"
+        Error(failure) ->
+          "(the query for the name failed: " <> string.inspect(failure) <> ")"
+      }
+  }
   "The play database the sections read: "
-  <> setting("PGDATABASE")
+  <> database
   <> " at "
   <> setting("PGHOST")
   <> ":"
