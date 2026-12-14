@@ -86,7 +86,11 @@ fn added(
   reason reason: Int,
   at_ms at_ms: Int,
 ) -> State {
-  heard(state, loot.ItemAdded(item_id: 14_000 + loot_id, reason:), at_ms)
+  heard(
+    state,
+    loot.ItemAdded(item_id: 14_000 + loot_id, item_guid: 900 + loot_id, reason:),
+    at_ms,
+  )
 }
 
 fn taken(
@@ -293,6 +297,23 @@ pub fn the_bag_message_line_requires_reason_15_before_the_0x8a5_and_no_line_pass
     |> taken(by: own, loot_id: 5, owner: corpse, at_ms: 1200)
   assert says(good, BagMessage, 1300, "").0 == Pass
     as "an item added with reason 15 before the 0x8A5: PASS"
+  // A drop of an item already held grows its stack and sends a 0x17F, not a 0x111.
+  let held =
+    base
+    |> added(loot_id: 6, reason: 15, at_ms: 1100)
+    |> taken(by: own, loot_id: 6, owner: corpse, at_ms: 1100)
+  let stacked =
+    held
+    |> heard(heard: loot.ItemCounted(item_guid: 906, reason: 15), at_ms: 1200)
+    |> taken(by: own, loot_id: 6, owner: corpse, at_ms: 1200)
+  assert says(stacked, BagMessage, 1300, "").0 == Pass
+    as "the stack of the item grown with reason 15 before the 0x8A5: PASS"
+  let stacked_wrong =
+    held
+    |> heard(heard: loot.ItemCounted(item_guid: 906, reason: 3), at_ms: 1200)
+    |> taken(by: own, loot_id: 6, owner: corpse, at_ms: 1200)
+  assert says(stacked_wrong, BagMessage, 1300, "3").0 == Fail
+    as "a stack grown for another reason: FAIL"
   let wrong_reason =
     base
     |> added(loot_id: 5, reason: 3, at_ms: 1200)

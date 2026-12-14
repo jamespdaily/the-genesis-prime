@@ -2503,15 +2503,19 @@ fn loot_sends_of(events events: List(sitting_bot.Event)) -> List(loot.Send) {
 pub fn a_looting_bot_takes_one_drop_then_vacuums_the_rest_through_the_whole_server_test() -> Nil {
   use <- owned_test.run(120_000)
   let time = driven_time.new()
-  // Two Megatech Battlebots (Creature2 24099) with 1 health, near the place the bot is seated
-  // at, that do not respawn inside the test: one press of the bot's armed attack kills each.
+  // Two Megatech Battlebots (Creature2 24099) near the place the bot is seated at, that do not
+  // respawn inside the test. The bot targets the first it is shown, the near one with 1 health:
+  // one press of the bot's armed attack kills it. The far one has more health: the armed attack
+  // strikes every creature in its reach, so a far one with 1 health dies of the press that
+  // kills the near one, and the bot's hunt would have no second creature to kill. It dies of
+  // the presses that follow.
   // The creature's drop list holds one item, stimpack 14838, whichever the connection's seed
   // is, as in `game_wire_loot_test`: each kill the bot makes puts one drop at its corpse.
-  let battlebot = fn(number, z) {
+  let battlebot = fn(number, z, health) {
     creature_spawn.Spawn(
       ..spawn_support.megatech_battlebot(),
       id: spawn_id.SpawnId(number),
-      health: 1,
+      health:,
       place: beast_place(x: 1.5, z:),
     )
   }
@@ -2546,7 +2550,7 @@ pub fn a_looting_bot_takes_one_drop_then_vacuums_the_rest_through_the_whole_serv
           ..settings.world,
           spawns: spawn_support.key_in(
             world_id: 1387,
-            spawns: [battlebot(1, 0.5), battlebot(2, 1.5)],
+            spawns: [battlebot(1, 1.5, 1), battlebot(2, -10.5, 20)],
             respawn_ms: 3_600_000,
           ),
         ),

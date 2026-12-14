@@ -48,7 +48,10 @@ pub type Heard {
   /// 0x08A5: a drop was taken.
   Taken(owner_unit_id: Int, looter_unit_id: Int, loot_id: Int, item_id: Int)
   /// 0x0111: an item was added to the bag for this reason.
-  ItemAdded(item_id: Int, reason: Int)
+  ItemAdded(item_id: Int, item_guid: Int, reason: Int)
+  /// 0x017F: the stack of the held item with this guid changed its count for this reason, as
+  /// a drop of an item already held does instead of a 0x0111.
+  ItemCounted(item_guid: Int, reason: Int)
   /// The bot stands here.
   Placed(place: Place)
   /// The bot's own unit died.
@@ -190,7 +193,7 @@ pub fn took(loot loot: Loot, heard heard: Heard, at_ms at_ms: Int) -> Loot {
         False -> loot
       }
     }
-    ItemAdded(..) -> loot
+    ItemAdded(..) | ItemCounted(..) -> loot
     Placed(place:) ->
       Loot(
         ..loot,

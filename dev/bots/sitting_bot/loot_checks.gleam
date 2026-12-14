@@ -40,7 +40,8 @@ const answer_within_ms = 2000
 
 /// What the server told that a check reads, in the order it came.
 type Told {
-  /// 0x0111: an item was added for this reason.
+  /// 0x0111 for a new stack, or 0x017F for one more of a stack held: an item was added for
+  /// this reason.
   Added(item_id: Int, reason: Int)
   /// 0x08A5: the looter took this drop of this corpse.
   Got(owner_unit_id: Int, looter_unit_id: Int, loot_id: Int, item_id: Int)
@@ -58,6 +59,7 @@ pub opaque type State {
     notices: List(#(Int, List(Int), Int)),
     shown: set.Set(Int),
     told: List(Told),
+    held: List(#(Int, Int)),
     took: Option(#(Int, Int, Int, Int)),
     vacuumed: Option(#(List(Int), Int, Int)),
     closed: Option(String),
@@ -73,6 +75,7 @@ pub fn new(own_unit_id own_unit_id: Int) -> State {
     notices: [],
     shown: set.new(),
     told: [],
+    held: [],
     took: None,
     vacuumed: None,
     closed: None,
@@ -129,11 +132,21 @@ pub fn heard(
           )
         loot.PickupShown(loot_id:, ..) ->
           State(..state, shown: set.insert(state.shown, loot_id))
-        loot.ItemAdded(item_id:, reason:) ->
+        loot.ItemAdded(item_id:, item_guid:, reason:) ->
           State(
             ..state,
             told: list.append(state.told, [Added(item_id:, reason:)]),
+            held: [#(item_guid, item_id), ..state.held],
           )
+        loot.ItemCounted(item_guid:, reason:) ->
+          case list.key_find(state.held, item_guid) {
+            Ok(item_id) ->
+              State(
+                ..state,
+                told: list.append(state.told, [Added(item_id:, reason:)]),
+              )
+            Error(Nil) -> state
+          }
         loot.Taken(owner_unit_id:, looter_unit_id:, loot_id:, item_id:) ->
           State(
             ..state,

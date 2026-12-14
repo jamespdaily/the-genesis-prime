@@ -36,6 +36,7 @@ import genesis_prime/data/message/held_item.{type HeldItem}
 import genesis_prime/data/message/innate_index_set
 import genesis_prime/data/message/interaction_request.{InteractionRequest}
 import genesis_prime/data/message/item_added
+import genesis_prime/data/message/item_count_changed.{type ItemCountChanged}
 import genesis_prime/data/message/loot_notify.{type LootNotify}
 import genesis_prime/data/message/loot_remove
 import genesis_prime/data/message/loot_taken.{type LootTaken}
@@ -955,6 +956,16 @@ pub fn pickups_in(frames frames: List(Frame)) -> List(Pickup) {
       _ -> Error(Nil)
     }
   })
+}
+
+/// The stack changes each 0x17F among the frames makes, in order.
+pub fn count_changes_in(frames frames: List(Frame)) -> List(ItemCountChanged) {
+  decoded_in(
+    frames:,
+    message_id: item_count_changed.message_id,
+    decode: item_count_changed.decode,
+    name: "0x017F",
+  )
 }
 
 /// The items each 0x111 among the frames adds, in order, each with the reason it names.
