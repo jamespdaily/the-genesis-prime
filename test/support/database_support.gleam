@@ -375,8 +375,20 @@ pub fn database_exists(on shared: Shared, name name: String) -> Bool {
 /// Runs `work` in a process that lives as long as the VM and is linked to
 /// nothing, so a pool the work starts outlives the test that asked. Gives what
 /// the work returned, or why the process ended when the work crashes.
-pub fn start_for_the_run(_work: fn() -> a) -> Result(a, String) {
-  Error("not built")
+pub fn start_for_the_run(work: fn() -> a) -> Result(a, String) {
+  let reply = process.new_subject()
+  let worker =
+    process.spawn_unlinked(fn() {
+      process.send(reply, work())
+      process.sleep_forever()
+    })
+  let monitor = process.monitor(worker)
+  process.new_selector()
+  |> process.select_map(reply, Ok)
+  |> process.select_specific_monitor(monitor, fn(down) {
+    Error(runtime.describe_exit(runtime.down_reason(down)))
+  })
+  |> open_wait.selected(what: "the run's shared database state to start")
 }
 
 /// Runs `create` once per key in this VM; every caller gets the same value.
