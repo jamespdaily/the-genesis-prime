@@ -106,9 +106,12 @@ fn asked_within(
   let started_ms = ask_support.monotonic_ms()
   let replies = process.new_subject()
   let assert Ok(ToWorker(pid)) =
-    worker.ask(store.name, request, deadline_ms, fn(answer) {
-      process.send(replies, answer)
-    })
+    worker.ask(
+      store.name,
+      request,
+      account_store_support.ends_in(deadline_ms),
+      fn(answer) { process.send(replies, answer) },
+    )
     as "the store started a worker"
   let selector =
     process.new_selector()
@@ -377,7 +380,7 @@ pub fn an_ask_given_the_deadline_as_the_directory_gives_it_is_answered_by_the_st
       worker.ask(
         scene.store.name,
         save_a_place(scene:),
-        ask_support.monotonic_ms() + 5000,
+        account_store_support.ends_in(5000),
         reply,
       )
     })

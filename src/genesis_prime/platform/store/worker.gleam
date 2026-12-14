@@ -332,14 +332,14 @@ pub fn supervised(
 
 /// Starts a worker for one ask, for an asker's directory: `Error(Nil)` when
 /// the store's supervisor is not running or will not start the worker, else
-/// `ToWorker` with the worker the asker monitors and ends `deadline_ms` from now.
+/// `ToWorker` with the worker the asker monitors and ends at `ends_at_ms`, the ask's deadline
+/// as the directory is given it: a moment on the node's monotonic clock, not a time from now.
 pub fn ask(
   store store: Name(factory_supervisor.Message(Job, Nil)),
   request request: Request,
-  deadline_ms deadline_ms: Int,
+  ends_at_ms ends_at_ms: Int,
   reply reply: fn(Answer) -> Nil,
 ) -> Result(Sent, Nil) {
-  let ends_at_ms = runtime.monotonic_ms() + deadline_ms
   service.start_child(
     supervisor: store,
     argument: Job(request:, ends_at_ms:, reply:),

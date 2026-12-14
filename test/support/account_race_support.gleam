@@ -124,7 +124,7 @@ pub fn start(
     worker.ask(
       scene.store.name,
       request,
-      account_store_support.ask_deadline_ms,
+      account_store_support.ask_ends_at_ms(),
       fn(answer) {
         process.send(replies, answer)
         process.send(scene.arrivals, Nil)

@@ -409,7 +409,7 @@ pub fn an_interrupt_while_waiting_for_the_character_lock_commits_neither_test() 
     worker.ask(
       stored.store.name,
       spend(stored:, epoch:, item:, stack_count: 1, charges: 2, learn: [recipe]),
-      account_store_support.ask_deadline_ms,
+      account_store_support.ask_ends_at_ms(),
       fn(answer) { process.send(replies, answer) },
     )
     as "the store started a worker for the spend"

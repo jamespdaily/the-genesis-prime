@@ -211,6 +211,17 @@ pub fn stop(store: Store) -> Nil {
 /// (`genesis_prime.gleam` `ask_deadline_ms`).
 pub const ask_deadline_ms = 5000
 
+/// The deadline of an ask made now that has `ask_deadline_ms` to run, as the directory is
+/// given it: a moment on the node's monotonic clock.
+pub fn ask_ends_at_ms() -> Int {
+  ends_in(ask_deadline_ms)
+}
+
+/// The moment on the node's monotonic clock that is `time_ms` from now.
+pub fn ends_in(time_ms: Int) -> Int {
+  ask_support.monotonic_ms() + time_ms
+}
+
 /// Asks the store and waits for the answer.
 pub fn ask(store store: Store, request request: store.Request) -> store.Answer {
   ask_within(store:, request:, deadline_ms: ask_deadline_ms)
@@ -226,7 +237,7 @@ pub fn ask_within(
 ) -> store.Answer {
   let #(sent, answer) =
     ask_support.ask_and_wait(send: fn(reply) {
-      worker.ask(store.name, request, deadline_ms, reply)
+      worker.ask(store.name, request, ends_in(deadline_ms), reply)
     })
   let assert ToWorker(_) = sent as "the store started a worker"
   answer
