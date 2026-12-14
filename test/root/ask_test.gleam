@@ -392,6 +392,7 @@ pub fn a_stop_during_an_ask_ends_the_wait_at_once_test() -> Nil {
 const lags_ms = [0, 5, 50]
 
 pub fn a_stop_during_an_ask_counts_its_deadline_from_the_stops_arrival_whatever_the_node_clock_lags_test() -> Nil {
+  use <- owned_test.run(90_000)
   list.each(lags_ms, a_stop_arriving_with_a_lag)
 }
 
@@ -404,7 +405,6 @@ pub fn a_stop_during_an_ask_counts_its_deadline_from_the_stops_arrival_whatever_
 /// makes `lag_ms` more. The ask's own record holds its reading, which the ask's
 /// deadline is counted from.
 fn a_stop_arriving_with_a_lag(lag_ms: Int) -> Nil {
-  use <- owned_test.run(30_000)
   let gate = process.new_name("gate")
   let time = driven_time.new()
   let server =
@@ -438,6 +438,7 @@ fn a_stop_arriving_with_a_lag(lag_ms: Int) -> Nil {
 }
 
 pub fn ticking_readings_rise_by_more_than_any_real_lag_test() -> Nil {
+  use <- owned_test.run(5000)
   let first = reading()
   let second = reading()
   assert second - first >= reading_step
@@ -836,9 +837,11 @@ fn lagging(scripts: Scripts, lag_ms: Int) -> Scripts {
 /// The gap between two readings of `ticking`'s clock, in counts.
 const reading_step = 1_000_000
 
-/// A reading of `ticking`'s clock, later than the last.
+/// A reading of `ticking`'s clock, later than the last by at least
+/// `reading_step`: the shell counts a stop's arrival back by the real
+/// milliseconds it lost, so a reading's spacing must exceed any real lag.
 fn reading() -> Int {
-  recording_support.unique_number()
+  recording_support.unique_number() * reading_step
 }
 
 /// As `start_with`, with the connections recorded on the wire.
