@@ -54,12 +54,20 @@ pub fn a_play_sends_the_rotation_after_the_good_contracts_and_a_join_sends_none_
   })
     as "each entry's id is the told reset, Thursday 10:00 UTC, and its kind is 2"
   let at_ms = step.unix_milliseconds(now: support.now())
+  let assert quest_log.Reset(log: quests_told, ..) =
+    quest_log.reset_due(
+      log: quest_log.empty(),
+      numbers: spawn_support.numbers,
+      now: support.now(),
+    )
+    as "the play's time is past a reset, so the log is told one"
   assert [rotation]
-    == reward_rotation.frames(
+    == reward_rotation.frames_at(
       tables:,
+      numbers: spawn_support.numbers,
+      quests: quests_told,
       level: 50,
-      told_reset: thursday_reset,
-      ms_left: quest_log.until_next(numbers: spawn_support.numbers, at_ms:),
+      at_ms:,
       content_type: 2,
     )
     as "the play's frame is the answer to a type 2 ask at the same instant"

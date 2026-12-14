@@ -20,6 +20,7 @@
 ////   brings a new id (`opcode.0x7ca.entry_id`); the days are the time left to the next reset.
 //// - Other content types and a level with no essence pool get no frame.
 
+import genesis_prime/character/quest/quest_log.{type QuestLog}
 import genesis_prime/character/quest/rotation_essence_reward
 import genesis_prime/data/gap
 import genesis_prime/data/message/bit_stream
@@ -32,6 +33,7 @@ import genesis_prime/data/table/id.{AccountCurrencyTypeId}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/reward_rotation_content
 import genesis_prime/data/table/reward_rotation_essence
+import genesis_prime/data/world/game_number.{type GameNumbers}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import gleam/int
 import gleam/list
@@ -167,24 +169,46 @@ pub fn frames(
   }
 }
 
+/// The frames for a request of `content_type` by a character of `level` at `at_ms` (Unix
+/// milliseconds): `frames` with the reset the quest log was told and the time left to the next
+/// reset.
+pub fn frames_at(
+  tables tables: table_store.Tables,
+  numbers numbers: GameNumbers,
+  quests quests: QuestLog,
+  level level: Int,
+  at_ms at_ms: Int,
+  content_type content_type: Int,
+) -> List(Frame) {
+  frames(
+    tables:,
+    level:,
+    told_reset: quest_log.told_reset(log: quests),
+    ms_left: quest_log.until_next(numbers:, at_ms:),
+    content_type:,
+  )
+}
+
 /// The frames a rise from `from_level` to `to_level` sends: the quest reward window's rotation
 /// when the rise first opens the essence pool (the grant pays at once, so the client is told),
 /// and none for a rise that finds the pool already open or still empty.
 pub fn rise_frames(
   tables tables: table_store.Tables,
+  numbers numbers: GameNumbers,
+  quests quests: QuestLog,
   from_level from_level: Int,
   to_level to_level: Int,
-  told_reset told_reset: Int,
-  ms_left ms_left: Int,
+  at_ms at_ms: Int,
 ) -> List(Frame) {
   case rotation_essence_reward.pool(tables:, level: from_level) {
     Ok(_) -> []
     Error(Nil) ->
-      frames(
+      frames_at(
         tables:,
+        numbers:,
+        quests:,
         level: to_level,
-        told_reset:,
-        ms_left:,
+        at_ms:,
         content_type: quest_reward_content_type,
       )
   }

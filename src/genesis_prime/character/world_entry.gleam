@@ -1919,14 +1919,12 @@ fn contracts_sent(
           ),
         ],
         list.map(
-          reward_rotation.frames(
+          reward_rotation.frames_at(
             tables:,
+            numbers:,
+            quests:,
             level:,
-            told_reset: quest_log.told_reset(log: quests),
-            ms_left: quest_log.until_next(
-              numbers:,
-              at_ms: step.unix_milliseconds(now:),
-            ),
+            at_ms: step.unix_milliseconds(now:),
             content_type: reward_rotation.quest_reward_content_type,
           ),
           fn(frame) { Send(frame:) },

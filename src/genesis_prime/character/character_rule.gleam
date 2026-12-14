@@ -998,14 +998,12 @@ fn rotation_asked(
 ) -> #(State, List(Out)) {
   writing(
     state:,
-    frames: reward_rotation.frames(
+    frames: reward_rotation.frames_at(
       tables: rules.tables,
+      numbers: rules.numbers,
+      quests: state.quests,
       level: state.loaded.level,
-      told_reset: quest_log.told_reset(log: state.quests),
-      ms_left: quest_log.until_next(
-        numbers: rules.numbers,
-        at_ms: step.unix_milliseconds(now:),
-      ),
+      at_ms: step.unix_milliseconds(now:),
       content_type:,
     ),
   )
@@ -1680,13 +1678,11 @@ fn gained(
       let rotation =
         reward_rotation.rise_frames(
           tables:,
+          numbers: rules.numbers,
+          quests: state.quests,
           from_level:,
           to_level: progress.level,
-          told_reset: quest_log.told_reset(log: state.quests),
-          ms_left: quest_log.until_next(
-            numbers: rules.numbers,
-            at_ms: step.unix_milliseconds(now:),
-          ),
+          at_ms: step.unix_milliseconds(now:),
         )
       let worn =
         gear.of_items(tables:, items: state.items, level: progress.level)
@@ -5625,14 +5621,12 @@ fn timer_fired(
           // The rotation of the new day follows the Good contracts: the new reset time is its
           // entry id and the day's pick (`reward_rotation`).
           let rotation =
-            reward_rotation.frames(
+            reward_rotation.frames_at(
               tables: rules.tables,
+              numbers: rules.numbers,
+              quests: state.quests,
               level: state.loaded.level,
-              told_reset: quest_log.told_reset(log:),
-              ms_left: quest_log.until_next(
-                numbers: rules.numbers,
-                at_ms: step.unix_milliseconds(now:),
-              ),
+              at_ms: step.unix_milliseconds(now:),
               content_type: reward_rotation.quest_reward_content_type,
             )
           let #(state, written) =
