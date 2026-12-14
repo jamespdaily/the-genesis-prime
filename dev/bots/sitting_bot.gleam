@@ -435,6 +435,9 @@ pub type Usage {
   HuntTwice
   /// `--loot` takes the loot of the creatures `--hunt` kills, so it is given with it.
   LootNeedsHunt
+  /// `--loot` judges each drop's range from the place the bot stands at, which a following or
+  /// circling bot leaves, so it is given with `--walk stand`.
+  LootNeedsStand
   WeaponsOfTwice
   /// `--hunt` or `--weapons-of`, named with its dashes, is for the full run.
   HuntIsForTheFullRun(flag: String)
@@ -768,6 +771,7 @@ fn finished(raw raw: Raw) -> Result(Options, Usage) {
     ),
   )
   use <- bool.guard(raw.loot && option.is_none(raw.hunt), Error(LootNeedsHunt))
+  use <- bool.guard(raw.loot && walk != Stand, Error(LootNeedsStand))
   use press <- result.map(case raw.ability, raw.at {
     None, None -> Ok(None)
     Some(_), None -> Error(PressNeedsAt)
@@ -869,6 +873,9 @@ pub fn describe_usage(usage: Usage) -> String {
     HuntTwice -> "--hunt is given once\n" <> how
     LootNeedsHunt ->
       "--loot takes the loot of what --hunt kills, so --hunt is given with it\n"
+      <> how
+    LootNeedsStand ->
+      "--loot judges each drop's range from the place the bot stands at, so it is given with --walk stand\n"
       <> how
     WeaponsOfTwice -> "--weapons-of is given once\n" <> how
     HuntIsForTheFullRun(flag:) ->

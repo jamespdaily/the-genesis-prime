@@ -4976,10 +4976,21 @@ pub fn hunt_arguments_are_read_or_refused_test() -> Nil {
     sitting_bot.parse_arguments(arguments)
     |> result.map(fn(options) { options.loot })
   }
-  assert loot_of(with(["--hunt", "24099", "--loot"])) == Ok(True)
-    as "the flag with a hunt turns the loot on"
-  assert loot_of(with(["--loot", "--hunt", "24099"])) == Ok(True)
+  assert loot_of(with(["--hunt", "24099", "--loot", "--walk", "stand"]))
+    == Ok(True)
+    as "the flag with a hunt and a bot that stands turns the loot on"
+  assert loot_of(with(["--loot", "--walk", "stand", "--hunt", "24099"]))
+    == Ok(True)
     as "in either order"
+  assert loot_of(with(["--hunt", "24099", "--loot"]))
+    == Error(sitting_bot.LootNeedsStand)
+    as "a bot beside a character follows it unless told to stand, and loot judges range from one place"
+  assert loot_of(with(["--hunt", "24099", "--loot", "--walk", "follow"]))
+    == Error(sitting_bot.LootNeedsStand)
+    as "a following bot leaves the place its drops are judged from"
+  assert loot_of(with(["--hunt", "24099", "--loot", "--walk", "circle"]))
+    == Error(sitting_bot.LootNeedsStand)
+    as "so does a circling one"
   assert loot_of(with(["--hunt", "24099"])) == Ok(False)
     as "the loot is off unless given"
   assert loot_of(with(["--loot"])) == Error(sitting_bot.LootNeedsHunt)
@@ -5003,6 +5014,11 @@ pub fn hunt_arguments_are_read_or_refused_test() -> Nil {
     "--hunt",
   )
     as "the refusal says the hunt is what is missing"
+  assert string.contains(
+    sitting_bot.describe_usage(sitting_bot.LootNeedsStand),
+    "--walk stand",
+  )
+    as "the refusal says the walk that is needed"
 }
 
 /// The messages the bot sent as (message id, body) pairs.
