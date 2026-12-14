@@ -178,6 +178,8 @@ pub fn main() -> Nil {
       // its connections open for as long as the run lives, so a pool for each
       // section went past Postgres's connection limit.
       let pool = dev_database.connect()
+      io.println(play_database_line())
+      io.println("")
       let named = named_by_tooltips(tables:, pool:)
       let spawns = spawn_coverage(tables:, pool:)
       let collect_placement = collect_placement_coverage(tables:, pool:)
@@ -796,6 +798,22 @@ pub fn collect_placement_coverage(
     tables:,
     stored: rows,
   ))
+}
+
+/// The database the sections read, as the environment names it for `genesis_prime.pool`: a setting the
+/// environment leaves out is the default of Postgres's own.
+fn play_database_line() -> String {
+  let setting = fn(name) {
+    envoy.get(name) |> result.unwrap("(not set: the default)")
+  }
+  "The play database the sections read: "
+  <> setting("PGDATABASE")
+  <> " at "
+  <> setting("PGHOST")
+  <> ":"
+  <> setting("PGPORT")
+  <> " as "
+  <> setting("PGUSER")
 }
 
 /// What the giver measure reads besides the play database: the text and name of Jabbithole's
