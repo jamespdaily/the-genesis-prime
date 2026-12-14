@@ -158,8 +158,8 @@ def changed_test_files(base: str) -> list[str]:
     return sorted(name for name in names.splitlines() if name.endswith("_test.gleam"))
 
 
-def busy_count() -> int:
-    """How many busy processes the load option starts: one per core, as many as VMs may start at once by default."""
+def cores() -> int:
+    """The cores this process may use: the default VMs at once, and the busy processes the load option starts."""
     return os.process_cpu_count() or 1
 
 
@@ -354,7 +354,7 @@ def main(arguments: list[str]) -> int:
     try:
         files = changed_test_files(base)
         total = setting("GENESIS_REPEAT_RUNS", DEFAULT_RUNS)
-        at_once = setting("GENESIS_REPEAT_AT_ONCE", os.process_cpu_count() or 1)
+        at_once = setting("GENESIS_REPEAT_AT_ONCE", cores())
         seconds = setting("GENESIS_REPEAT_RUN_SECONDS", DEFAULT_RUN_SECONDS)
         budget = setting("GENESIS_REPEAT_SECONDS", DEFAULT_BUDGET_SECONDS)
     except Unusable as problem:
@@ -405,7 +405,7 @@ def main(arguments: list[str]) -> int:
     done: Counter[str] = Counter()
     unstarted = False
     deadline = time.monotonic() + budget
-    with under_load(busy_count() if load else 0):
+    with under_load(cores() if load else 0):
         with concurrent.futures.ThreadPoolExecutor(max_workers=at_once) as pool:
             pending = [pool.submit(execute, run, logs, seconds, without_tests, deadline) for run in runs]
             for future in concurrent.futures.as_completed(pending):

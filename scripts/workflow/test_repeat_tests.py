@@ -537,7 +537,7 @@ class UnderLoadTest(PlantedRepeatCase):
         # With 12 cores, 12 busy processes: the proof run's load average was 9 to 19 on 12 cores.
         module = load_script()
         with mock.patch.object(module.os, "process_cpu_count", return_value=12):
-            wanted = module.busy_count()
+            wanted = module.cores()
         self.assertEqual(wanted, 12)
         with mock.patch.object(module, "busy_command", return_value=["sleep", "60"]):
             with module.under_load(wanted) as processes:
