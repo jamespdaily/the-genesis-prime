@@ -3,7 +3,6 @@
 //// when it cannot.
 
 import genesis_prime/platform/store/worker
-import gleam/result
 import pog
 import tools/dev_database
 
@@ -22,7 +21,7 @@ pub fn report(
   tables tables: String,
   row row: fn(pog.Connection) -> Result(String, pog.QueryError),
 ) -> String {
-  case result.try(pool, fn(_) { Error(dev_database.DatabaseDown) }) {
+  case pool {
     Error(failure) ->
       "The "
       <> what

@@ -598,7 +598,7 @@ fn named_find(
     tooltip_token.load() |> result.map_error(TokenListRefused),
   )
   use db <- result.try(
-    result.try(pool, fn(_) { Error(dev_database.DatabaseDown) })
+    pool
     |> result.map_error(DatabaseUnavailable),
   )
   use rows <- result.try(
@@ -754,7 +754,7 @@ fn over_stored_spawns(
   what what: String,
   render render: fn(List(spawn.Row)) -> String,
 ) -> String {
-  case result.try(pool, fn(_) { Error(dev_database.DatabaseDown) }) {
+  case pool {
     Error(failure) ->
       "The "
       <> what
@@ -860,7 +860,7 @@ pub fn giver_standing_coverage(
 ) -> String {
   let measured = {
     use db <- result.try(
-      result.try(pool, fn(_) { Error(dev_database.DatabaseDown) })
+      pool
       |> result.map_error(fn(failure) {
         "needs the play database: "
         <> dev_database.describe(failure, "read the spawns")
@@ -917,7 +917,7 @@ pub fn spawn_coverage(
   tables tables: store.Tables,
   pool pool: play_row.Pool,
 ) -> String {
-  case result.try(pool, fn(_) { Error(dev_database.DatabaseDown) }) {
+  case pool {
     Error(failure) ->
       "The spawn coverage needs the play database: "
       <> dev_database.describe(failure, "read the spawns")
