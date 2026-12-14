@@ -56,7 +56,13 @@ const whole_limit = 65_536
 ///   by number (`level.requirements`, `rating.build`).
 /// - CreatureLevel: the loadout derivation checks a row for each level
 ///   (`loadout.health_rows`).
-const whole_tables: List(String) = ["GameFormula", "CreatureLevel"]
+/// - DailyLoginReward: the rule classifies every login day's row and reads the last day
+///   (`daily_login.rewards`).
+const whole_tables: List(String) = [
+  "GameFormula",
+  "CreatureLevel",
+  "DailyLoginReward",
+]
 
 /// A row a test names.
 pub type Root {
@@ -549,6 +555,14 @@ type UntypedReference {
 }
 
 const untyped_references = [
+  UntypedReference(
+    "DailyLoginReward",
+    [#("dailyLoginRewardTypeEnum", 0)],
+    [],
+    "rewardObjectValue",
+    "AccountItem",
+    "daily_login.rewards (a type 0 reward's rewardObjectValue is the AccountItem it gives)",
+  ),
   UntypedReference(
     "Quest2Reward",
     [#("quest2RewardTypeId", 1)],

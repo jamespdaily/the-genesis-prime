@@ -1,30 +1,56 @@
-//// STUB: the rule of the daily login window, written in the commits after the tests. Every
-//// function answers wrongly, so each test of the step fails by its own assertion.
+//// The rule of the daily login window: which login days an account has counted, which days wait
+//// for a claim, where each claimed day goes and the frames the client's window reads.
+////
+//// What the client does, from its code (the facts are in `client-facts.toml`):
+//// - Its day timer adds 1 to the login day total and to the second day count and re-arms for
+////   86,400,000 ms (`0x140006890`, `0x140005540`).
+//// - A reward is a DailyLoginReward row of type 0 whose AccountItem row exists (`0x1403e0840`);
+////   the days it offers are those after the last rewarded day up to the total (`0x1400070f0`).
+//// - 0x96E holds five words, the key float and the 3-bit key status, whose value 5 is Disabled
+////   (`ui_key_status`); 0x970 answers an operation with a result.
+////
+//// Marked guesses, Jim's decisions of 2026-12-13: a login day starts at UTC midnight, a plain day
+//// puts its one item in the bags, a milestone day (AccountItem.flags bit 1, multiRedeem) stays in
+//// the account's inventory, and so does a plain day whose item does not fit the bags. The second
+//// day count (field 2 of 0x96E) is the streak of consecutive UTC days. The prerequisite of an
+//// AccountItem row is not checked.
 
+import genesis_prime/data/message/account_operation_result.{
+  AccountOperationResult,
+}
+import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/daily_login_update.{type DailyLoginUpdate}
 import genesis_prime/data/table/account_item.{type AccountItem}
 import genesis_prime/data/table/daily_login_reward.{type DailyLoginReward}
+import genesis_prime/data/table/id.{AccountItemId}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/store/store
+import gleam/int
+import gleam/list
+import gleam/result
 
-/// The client's key status 5, Disabled.
-pub const key_status_disabled = 0
+/// The client's key status 5, Disabled: the premium lockbox key is a later step, and the client
+/// never asks for a key while it reads this.
+pub const key_status_disabled = 5
 
 /// The client's operation 16, RequestDailyLoginRewards.
-pub const operation_request_rewards = 0
+pub const operation_request_rewards = 16
 
 /// The client's result 0, Ok.
-pub const result_ok = 99
+pub const result_ok = 0
 
 /// The client's result 1, GenericFail.
-pub const result_generic_fail = 99
+pub const result_generic_fail = 1
 
 /// The client's result 13, AlreadyClaimed.
-pub const result_already_claimed = 99
+pub const result_already_claimed = 13
 
 /// Milliseconds in one UTC day.
-pub const ms_per_day = 0
+pub const ms_per_day = 86_400_000
+
+/// The AccountItem flag bit the client names multiRedeem.
+const multi_redeem_bit = 2
 
 /// One login day's reward the client counts: the day, the AccountItem row it names, that row's
 /// Item2 and whether the account keeps it (the row's multiRedeem flag).
@@ -32,7 +58,8 @@ pub type Reward {
   Reward(login_day: Int, account_item_id: Int, item2_id: Int, held: Bool)
 }
 
-/// What a claim of the waiting days does.
+/// What a claim of the waiting days does: the account's row after it, the stacks the bags take
+/// and the days the account keeps.
 pub type Claim {
   Claim(
     daily_login: store.HeldDailyLogin,
@@ -46,74 +73,176 @@ pub type NothingWaiting {
   NothingWaiting
 }
 
+/// The number of whole UTC days since 1970-01-01 that `unix_ms` is in.
 pub fn day_number(unix_ms unix_ms: Int) -> Int {
-  unix_ms * 0
+  unix_ms / ms_per_day
 }
 
+/// The milliseconds from `unix_ms` to the next UTC midnight.
 pub fn ms_to_next_day(unix_ms unix_ms: Int) -> Int {
-  unix_ms * 0
+  ms_per_day - unix_ms % ms_per_day
 }
 
+/// The account's row after a sitting at `unix_ms`: the first sitting of a UTC day adds one login
+/// day (to the last day row at most) and the streak grows when the day before was counted too,
+/// else starts again at 1. A second sitting of the day, or one on an earlier day than the last
+/// counted, changes nothing. What was claimed stays.
 pub fn counted(
   held held: store.HeldDailyLogin,
-  unix_ms _unix_ms: Int,
-  last_day _last_day: Int,
+  unix_ms unix_ms: Int,
+  last_day last_day: Int,
 ) -> store.HeldDailyLogin {
-  held
+  let today = day_number(unix_ms:)
+  case held.last_login_day >= today {
+    True -> held
+    False ->
+      store.HeldDailyLogin(
+        ..held,
+        login_days: int.min(
+          held.login_days + 1,
+          int.max(last_day, held.login_days),
+        ),
+        streak: case held.last_login_day == today - 1 {
+          True -> held.streak + 1
+          False -> 1
+        },
+        last_login_day: today,
+      )
+  }
 }
 
+/// The rewards the client counts, by login day: a row of type 0 whose AccountItem row `item_of`
+/// finds (`0x1403e0840` skips any other).
 pub fn classify(
-  rows _rows: List(DailyLoginReward),
-  item_of _item_of: fn(Int) -> Result(AccountItem, Nil),
+  rows rows: List(DailyLoginReward),
+  item_of item_of: fn(Int) -> Result(AccountItem, Nil),
 ) -> List(Reward) {
-  []
+  rows
+  |> list.filter(fn(row) { row.daily_login_reward_type_enum == 0 })
+  |> list.filter_map(fn(row) {
+    use item <- result.map(item_of(row.reward_object_value))
+    Reward(
+      login_day: row.login_day,
+      account_item_id: item.id,
+      item2_id: item.item2_id,
+      held: int.bitwise_and(item.flags, multi_redeem_bit) != 0,
+    )
+  })
+  |> list.sort(fn(a, b) { int.compare(a.login_day, b.login_day) })
 }
 
-pub fn rewards(tables _tables: table_store.Tables) -> List(Reward) {
-  []
+/// The rewards of the loaded tables.
+pub fn rewards(tables tables: table_store.Tables) -> List(Reward) {
+  classify(rows: daily_login_reward.all(tables), item_of: fn(id) {
+    account_item.get(tables:, id: AccountItemId(id))
+  })
 }
 
-pub fn last_day(rewards _rewards: List(Reward)) -> Int {
-  0
+/// The last login day that has a reward, 0 when there is none.
+pub fn last_day(rewards rewards: List(Reward)) -> Int {
+  list.fold(rewards, 0, fn(last, reward) { int.max(last, reward.login_day) })
 }
 
+/// The rewards of the days after the last claimed one up to the days counted, in day order.
 pub fn waiting(
-  held _held: store.HeldDailyLogin,
+  held held: store.HeldDailyLogin,
   rewards rewards: List(Reward),
 ) -> List(Reward) {
-  rewards
+  list.filter(rewards, fn(reward) {
+    reward.login_day > held.claimed_through
+    && reward.login_day <= held.login_days
+  })
 }
 
-/// `place` puts `amount` of one Item2 into the bags `bags` stand for and answers the placement
-/// and the bags after it, or `Error(Nil)` when it does not fit.
+/// The claim of every waiting day. `place` puts `amount` of one Item2 into the bags `bags` stand
+/// for and answers the placement and the bags after it, or `Error(Nil)` when it does not fit.
+/// A plain day whose item is placed goes to the bags; a milestone day, and a plain day that does
+/// not fit, stay with the account. Claimed through moves to the days counted either way.
 pub fn claim(
-  rewards _rewards: List(Reward),
-  held _held: store.HeldDailyLogin,
-  bags _bags: bags,
-  place _place: fn(bags, Int, Int) -> Result(#(store.Placed, bags), Nil),
+  rewards rewards: List(Reward),
+  held held: store.HeldDailyLogin,
+  bags bags: bags,
+  place place: fn(bags, Int, Int) -> Result(#(store.Placed, bags), Nil),
 ) -> Result(Claim, NothingWaiting) {
-  Error(NothingWaiting)
+  case waiting(held:, rewards:) {
+    [] -> Error(NothingWaiting)
+    days -> {
+      let #(placed, kept, _) =
+        list.fold(days, #([], [], bags), fn(so_far, reward) {
+          claim_day(reward:, so_far:, place:)
+        })
+      Ok(Claim(
+        daily_login: store.HeldDailyLogin(
+          ..held,
+          claimed_through: held.login_days,
+        ),
+        placed: list.reverse(placed),
+        held_days: list.reverse(kept),
+      ))
+    }
+  }
 }
 
+/// One waiting day added to a claim's placements (newest first), kept days (newest first) and
+/// bags: a plain day whose item fits goes to the bags, any other stays with the account.
+fn claim_day(
+  reward reward: Reward,
+  so_far so_far: #(List(store.Placed), List(store.HeldDailyDay), bags),
+  place place: fn(bags, Int, Int) -> Result(#(store.Placed, bags), Nil),
+) -> #(List(store.Placed), List(store.HeldDailyDay), bags) {
+  let #(placed, kept, bags) = so_far
+  let placement = case reward.held {
+    True -> Error(Nil)
+    False -> place(bags, reward.item2_id, 1)
+  }
+  case placement {
+    Ok(#(one, bags)) -> #([one, ..placed], kept, bags)
+    Error(Nil) -> #(
+      placed,
+      [
+        store.HeldDailyDay(
+          login_day: reward.login_day,
+          account_item_id: reward.account_item_id,
+        ),
+        ..kept
+      ],
+      bags,
+    )
+  }
+}
+
+/// The 0x96E the account's row gives at `unix_ms`. Field 2 is the streak and field 4 is 0, both
+/// marked open in the schema; the key is never due, so its float is 0 and its status Disabled.
 pub fn update(
-  held _held: store.HeldDailyLogin,
-  unix_ms _unix_ms: Int,
+  held held: store.HeldDailyLogin,
+  unix_ms unix_ms: Int,
 ) -> DailyLoginUpdate {
   daily_login_update.DailyLoginUpdate(
-    login_days_total: 0,
-    field_2: 0,
-    last_rewarded_day: 0,
+    login_days_total: held.login_days,
+    field_2: held.streak,
+    last_rewarded_day: held.claimed_through,
     field_4: 0,
-    ms_until_next_day: 0,
+    ms_until_next_day: ms_to_next_day(unix_ms:),
     days_until_next_key: 0,
-    key_status: 0,
+    key_status: key_status_disabled,
   )
 }
 
-pub fn update_frame(update _update: DailyLoginUpdate) -> Frame {
-  Frame(message_id: 0, body: <<>>)
+/// The frame of a 0x96E.
+pub fn update_frame(update update: DailyLoginUpdate) -> Frame {
+  Frame(
+    message_id: daily_login_update.message_id,
+    body: bit_stream.must(update, daily_login_update.encode),
+  )
 }
 
-pub fn result_frame(operation _operation: Int, result _result: Int) -> Frame {
-  Frame(message_id: 0, body: <<>>)
+/// The frame of a 0x970 that answers `operation` with `result`.
+pub fn result_frame(operation operation: Int, result result: Int) -> Frame {
+  Frame(
+    message_id: account_operation_result.message_id,
+    body: bit_stream.must(
+      AccountOperationResult(operation:, result:),
+      account_operation_result.encode,
+    ),
+  )
 }

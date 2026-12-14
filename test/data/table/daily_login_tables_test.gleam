@@ -30,11 +30,13 @@ fn days(first: Int, last: Int) -> List(Int) {
   |> list.reverse
 }
 
-/// The milestone days: every tenth day to 180, every twentieth from 200 to 360, and 365.
+/// The milestone days the client's table marks tier 1: every tenth day to 180, days 200 and 220,
+/// every tenth day from 230 to 360, and 365 (35 days).
 fn milestone_days() -> List(Int) {
   list.flatten([
     days(1, 18) |> list.map(fn(n) { n * 10 }),
-    days(10, 18) |> list.map(fn(n) { n * 20 }),
+    [200, 220],
+    days(23, 36) |> list.map(fn(n) { n * 10 }),
     [365],
   ])
 }
