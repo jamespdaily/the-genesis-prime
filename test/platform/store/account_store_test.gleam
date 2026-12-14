@@ -7683,8 +7683,8 @@ fn save_sets_and_quests(
 }
 
 /// The rows of a table that hangs off `character`, read straight from the database in the
-/// order given, each with the row version it has (`xmin`, which a write of the row changes).
-/// `row` reads the columns `columns` names, from index 1 on: the version is column 0.
+/// order given, each with the row version it has (`xmin`, which a write of the row changes,
+/// and `xmax`, which a row lock sets too). `row` reads the columns `columns` names, from index 1 on: the version is column 0.
 fn versioned(
   store store: Store,
   character_id character_id: Int,
@@ -7695,7 +7695,7 @@ fn versioned(
 ) -> List(#(row, String)) {
   let assert Ok(returned) =
     pog.query(
-      "select xmin::text, "
+      "select xmin::text || '/' || xmax::text, "
       <> columns
       <> " from "
       <> table
@@ -7818,6 +7818,212 @@ fn stored_slots(
       decode.success(ActionSlotRow(action_set:, slot:, spell4_base_id:))
     },
   )
+}
+
+/// The quest rows the table holds for the character, in quest id order, with their versions:
+/// the quest, its state, whether it has a completed time, the time left of the quest and how
+/// many objects it has counted.
+fn stored_quests(
+  store store: Store,
+  character_id character_id: Int,
+) -> List(#(#(Int, Int, Bool, Option(Int), Int), String)) {
+  versioned(
+    store:,
+    character_id:,
+    table: "character_quest",
+    columns: "quest_id, state::int, completed_at is not null, quest_ms_left, cardinality(used_spawn)",
+    order: "quest_id",
+    row: {
+      use quest_id <- decode.field(1, decode.int)
+      use state <- decode.field(2, decode.int)
+      use completed <- decode.field(3, decode.bool)
+      use ms_left <- decode.field(4, decode.optional(decode.int))
+      use used <- decode.field(5, decode.int)
+      decode.success(#(quest_id, state, completed, ms_left, used))
+    },
+  )
+}
+
+/// The rows of `after` whose version is not the one `before` holds for them, rows with no
+/// version before included.
+fn rewritten(
+  before before: List(#(row, String)),
+  after after: List(#(row, String)),
+) -> List(row) {
+  list.filter(after, fn(held) { !list.contains(before, held) })
+  |> list.map(fn(held) { held.0 })
+}
+
+/// A place save of the login naming a quest log, the twelve slots of set 0 and these tiers.
+fn save_everything(
+  store store: Store,
+  account account: AccountId,
+  character_id character_id: Int,
+  epoch epoch: Int,
+  sequence sequence: Int,
+  quests quests: List(QuestRow),
+  ids ids: List(Int),
+  tiers tiers: List(#(Int, Int, Int)),
+) -> store.Answer {
+  save_sets_and_quests(
+    store:,
+    account:,
+    character_id:,
+    epoch:,
+    sequence:,
+    place: place_facing(x: 1.0, y: 2.0, z: 3.0, yaw: 0.0, pitch: 0.0, roll: 0.0),
+    quests:,
+    action_sets: store.ActionSets(
+      ..slots_of(set: 0, ids:),
+      tiers: list.map(tiers, limited_action_set_support.tier_row),
+    ),
+  )
+}
+
+pub fn an_unchanged_place_save_locks_no_quest_slot_or_tier_row_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let store = account_store_support.start_store(pool_size: 2)
+  let #(account, id) = one_character(store:)
+  let epoch = epoch_of_load(store:, account:, character_id: id)
+  let log = [completed_quest(1001), botched_quest(1002), accepted_quest(1003)]
+  let tiers = [#(0, 20_684, 3), #(0, 27_638, 2)]
+  let saved = fn(sequence) {
+    save_everything(
+      store:,
+      account:,
+      character_id: id,
+      epoch:,
+      sequence:,
+      quests: log,
+      ids: limited_action_set_support.ids_a,
+      tiers:,
+    )
+  }
+  assert saved(1) == ForMove(PlaceSaved)
+  let quests = stored_quests(store:, character_id: id)
+  let slots = stored_slots(store:, character_id: id)
+  let held_tiers = stored_tiers(store:, character_id: id)
+  assert list.length(quests) == 3
+  assert list.length(slots) == 12
+  assert list.length(held_tiers) == 2
+  assert saved(2) == ForMove(PlaceSaved)
+  assert stored_sequence(store:, character_id: id) == 2
+    as "the second save was stored: the fence took it"
+  assert stored_quests(store:, character_id: id) == quests
+    as "every quest row keeps its xmin and its xmax: no row was written or locked"
+  assert stored_slots(store:, character_id: id) == slots
+    as "every slot row keeps its xmin and its xmax"
+  assert stored_tiers(store:, character_id: id) == held_tiers
+    as "every tier row keeps its xmin and its xmax"
+  account_store_support.stop(store)
+}
+
+pub fn a_place_save_writes_only_the_changed_quest_slot_and_tier_rows_and_locks_no_other_row_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let store = account_store_support.start_store(pool_size: 2)
+  let #(account, id) = one_character(store:)
+  let epoch = epoch_of_load(store:, account:, character_id: id)
+  let log = fn(progress) {
+    [
+      completed_quest(1001),
+      botched_quest(1002),
+      ActiveRow(
+        quest_id: 1003,
+        state: Accepted,
+        active: ActiveQuest(..accepted_entry(), progress:),
+      ),
+      accepted_quest(1004),
+    ]
+  }
+  let saved = fn(sequence, progress, ids, tiers) {
+    save_everything(
+      store:,
+      account:,
+      character_id: id,
+      epoch:,
+      sequence:,
+      quests: log(progress),
+      ids:,
+      tiers:,
+    )
+  }
+  assert saved(1, [3, 0, 1], limited_action_set_support.ids_a, [
+      #(0, 20_684, 3),
+      #(0, 27_638, 2),
+    ])
+    == ForMove(PlaceSaved)
+  let quests = stored_quests(store:, character_id: id)
+  let slots = stored_slots(store:, character_id: id)
+  let held_tiers = stored_tiers(store:, character_id: id)
+  let other_slots = [27_638, 20_684, 20_325, 0, ..list.repeat(0, 8)]
+  assert saved(2, [4, 0, 1], other_slots, [#(0, 20_684, 4), #(0, 27_638, 2)])
+    == ForMove(PlaceSaved)
+  assert rewritten(
+      before: quests,
+      after: stored_quests(store:, character_id: id),
+    )
+    |> list.map(fn(row) { row.0 })
+    == [1003]
+    as "only the quest whose progress changed has a new version; the others keep xmin and xmax"
+  assert rewritten(before: slots, after: stored_slots(store:, character_id: id))
+    == [ActionSlotRow(action_set: 0, slot: 3, spell4_base_id: None)]
+    as "only the slot that changed has a new version"
+  assert rewritten(
+      before: held_tiers,
+      after: stored_tiers(store:, character_id: id),
+    )
+    == [store.AbilityTierRow(action_set: 0, spell4_base_id: 20_684, tier: 4)]
+    as "only the tier that changed has a new version"
+  account_store_support.stop(store)
+}
+
+pub fn a_quest_field_that_goes_from_empty_to_set_or_back_is_written_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let store = account_store_support.start_store(pool_size: 2)
+  let #(account, id) = one_character(store:)
+  let epoch = epoch_of_load(store:, account:, character_id: id)
+  let saved = fn(sequence, log) {
+    save_log(store:, account:, character_id: id, epoch:, sequence:, quests: log)
+  }
+  assert saved(1, [
+      botched_quest(1001),
+      accepted_quest(1002),
+      accepted_using(1003, []),
+      completed_quest(1004),
+    ])
+    == ForMove(PlaceSaved)
+  let first = stored_quests(store:, character_id: id)
+  assert saved(2, [
+      completed_quest(1001),
+      botched_quest(1002),
+      accepted_using(1003, [#(0, 5)]),
+      completed_quest(1004),
+    ])
+    == ForMove(PlaceSaved)
+  let second = stored_quests(store:, character_id: id)
+  assert list.map(second, fn(held) { held.0 })
+    == [
+      #(1001, 3, True, None, 0),
+      #(1002, 4, False, None, 0),
+      #(1003, 1, False, Some(90_000), 1),
+      #(1004, 3, True, None, 0),
+    ]
+    as "completed_at null to set, quest_ms_left set to null and used_spawn empty to one id were each written"
+  assert rewritten(before: first, after: second)
+    |> list.map(fn(row) { row.0 })
+    == [1001, 1002, 1003]
+    as "the three rows that changed are new versions and the one that did not keeps its own"
+  assert saved(3, [
+      botched_quest(1001),
+      accepted_quest(1002),
+      accepted_using(1003, []),
+      completed_quest(1004),
+    ])
+    == ForMove(PlaceSaved)
+  assert list.map(stored_quests(store:, character_id: id), fn(held) { held.0 })
+    == list.map(first, fn(held) { held.0 })
+    as "completed_at set to null, quest_ms_left null to set and used_spawn one id to empty were each written back"
+  account_store_support.stop(store)
 }
 
 /// The slot rows without their versions.
