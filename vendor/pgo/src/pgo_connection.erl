@@ -89,6 +89,10 @@ disconnected(EventType, _, Data=#data{broker=Broker,
                                                                     ; EventType =:= state_timeout ->
     try pgo_handler:open(Broker, PoolConfig) of
         {ok, Conn} ->
+            %% CHANGED from pgo 0.20.0: the socket is active once from the start, so
+            %% Postgres ending a connection that has run no query reaches this process
+            %% as `tcp_closed` (below); the original read the socket only during a query.
+            _ = pgo_handler:setopts(Conn#conn.socket_module, Conn#conn.socket, [{active, once}]),
             Holder = pgo_pool:update(Pool, QueueTid, ?MODULE, Conn),
             {_, B1} = backoff:succeed(B),
             {next_state, enqueued, Data#data{conn=Conn,
@@ -183,6 +187,14 @@ handle_event(info, {'EXIT', Socket, _Reason}, Data=#data{conn=#conn{socket=Socke
     close_and_reopen(Data);
 %% ignore `EXIT' for a different Socket -- means it is an old message
 handle_event(info, {'EXIT', _, _Reason}, _Data) ->
+    keep_state_and_data;
+%% CHANGED from pgo 0.20.0 (new clause): Postgres ended this connection. The process ends,
+%% so the pool sees its holder's owner dead and drops the holder, and its supervisor starts
+%% a new connection. The original had no clause for `tcp_closed`.
+handle_event(info, {tcp_closed, Socket}, Data=#data{conn=#conn{socket=Socket}}) ->
+    {stop, {shutdown, tcp_closed}, Data};
+%% ignore `tcp_closed' of an old socket
+handle_event(info, {tcp_closed, _}, _Data) ->
     keep_state_and_data;
 %% nothing to do for `ssl_closed' -- it should be handled by the `EXIT' handling
 handle_event(info, {ssl_closed, _}, _Data) ->

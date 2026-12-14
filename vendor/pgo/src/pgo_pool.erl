@@ -125,8 +125,18 @@ handle_info(Checkout={db_connection, From, {checkout, _Now, _MaybeQueue}}, Ready
     {ready, Queue, _Codel} = Ready,
     case ets:first(Queue) of
         Key={_Time, Holder} ->
-            checkout_holder(Holder, From, Queue) andalso ets:delete(Queue, Key),
-            {noreply, Ready};
+            case holder_owner_alive(Holder) of
+                true ->
+                    checkout_holder(Holder, From, Queue) andalso ets:delete(Queue, Key),
+                    {noreply, Ready};
+                false ->
+                    %% CHANGED from pgo 0.20.0: a holder whose connection process has ended
+                    %% belongs to a closed connection; the original handed it out and the
+                    %% query failed with `closed`. Drop it and take the next holder.
+                    ets:delete(Queue, Key),
+                    drop_holder(Holder),
+                    handle_info(Checkout, Ready)
+            end;
         '$end_of_table' ->
             handle_info(Checkout, erlang:setelement(1, Ready, busy))
     end;
@@ -212,11 +222,41 @@ ping(Holder, Queue, Codel) ->
     ets:delete(Holder),
     {noreply, {ready, Queue, Codel}}.
 
-handle_checkin(Holder, Now, {ready, Queue, _} = Data) ->
+handle_checkin(Holder, Now, Data) ->
+    case holder_owner_alive(Holder) of
+        true ->
+            handle_checkin_alive(Holder, Now, Data);
+        false ->
+            %% CHANGED from pgo 0.20.0: a holder whose connection process ended while a
+            %% client held it is not queued; the original queued it and handed it to the
+            %% next client, whose query failed with `closed`.
+            drop_holder(Holder),
+            {noreply, Data}
+    end.
+
+handle_checkin_alive(Holder, Now, {ready, Queue, _} = Data) ->
     ets:insert(Queue, {{Now, Holder}}),
     {noreply, Data};
-handle_checkin(Holder, Now, {busy, Queue, Codel}) ->
+handle_checkin_alive(Holder, Now, {busy, Queue, Codel}) ->
     dequeue(Now, Holder, Queue, Codel).
+
+%% CHANGED from pgo 0.20.0 (new function): whether the process that owns a holder, the
+%% connection process that made it, is alive; a holder whose table is gone is not.
+holder_owner_alive(Holder) ->
+    try ets:lookup_element(Holder, ?HOLDER_KEY, 2) of
+        Owner -> erlang:is_process_alive(Owner)
+    catch
+        error:badarg -> false
+    end.
+
+%% CHANGED from pgo 0.20.0 (new function): delete a holder table the pool owns; one that
+%% is already gone is not an error.
+drop_holder(Holder) ->
+    try
+        ets:delete(Holder)
+    catch
+        error:badarg -> true
+    end.
 
 dequeue(Time, Holder, Queue, Codel) ->
     case Codel of
