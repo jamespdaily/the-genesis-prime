@@ -20,7 +20,9 @@ import gleam/dict
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
+import gleam/string
 import shared/creature/spawn_support
+import simplifile
 import support/content_support
 import support/database_support
 import support/owned_key
@@ -128,6 +130,31 @@ pub fn each_world_is_put_before_the_next_is_judged_and_a_world_with_no_spawn_get
     as "the world's term is what was put"
   assert content_spawn.world(key:, world_id: 22) == spawn.no_spawns()
     as "a world of the World table with no spawn that starts has an empty term"
+}
+
+/// The index that serves the page query (`load_spawn_page.sql`): a page is read in world and id
+/// order after a key, so the index holds those two columns, and it holds only the rows the page
+/// query reads, so its predicate is the query's own filter. No `explain` is asserted: on a
+/// database of a few rows the planner chooses a sequential scan and a sort with or without the
+/// index, so the test reads the schema.
+pub fn the_live_spawn_rows_have_an_index_on_world_and_id_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let shared = database_support.shared()
+  let database = database_support.new_database(on: shared)
+  let matching =
+    database_support.printed(
+      shared:,
+      database:,
+      query: "select count(*) from (select string_agg(a.attname, ',' order by k.ord) as columns, pg_get_expr(i.indpred, i.indrelid) as predicate from pg_index as i cross join lateral unnest(i.indkey::int2[]) with ordinality as k(attnum, ord) join pg_attribute as a on a.attrelid = i.indrelid and a.attnum = k.attnum where i.indrelid = 'spawn'::regclass and k.ord <= i.indnkeyatts group by i.indexrelid, i.indrelid, i.indpred) as indexes where columns = 'world_id,id' and predicate = '(retired_by_import IS NULL)'",
+    )
+  assert matching == "1"
+    as "spawn has one index on (world_id, id) where retired_by_import is null"
+  let assert Ok(page_query) =
+    simplifile.read("src/genesis_prime/root/content/sql/load_spawn_page.sql")
+    as "the page query file was read"
+  assert string.contains(page_query, "spawn.retired_by_import is null")
+    && string.contains(page_query, "order by spawn.world_id, spawn.id")
+    as "the page query filters and orders as the index does"
 }
 
 pub fn spawn_counts_count_rows_per_creature_test() -> Nil {
