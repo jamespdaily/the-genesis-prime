@@ -11,8 +11,7 @@
 //// - The holder's transaction is the test's own, on a pool of its own, so it is none of the
 ////   store's.
 //// The asker here is the test: it waits for the answer, or for the deadline it gave the
-//// worker, and then ends the worker as the asker does (`ask_support.let_pass`' rule: the
-//// deadline counts the node's own clock).
+//// worker by the node's monotonic clock, and then ends the worker as the asker does.
 
 import genesis_prime/character/ability/limited_action_set
 import genesis_prime/platform/service/service.{ToWorker}
