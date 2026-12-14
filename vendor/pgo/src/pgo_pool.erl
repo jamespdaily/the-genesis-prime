@@ -158,12 +158,16 @@ handle_info({'ETS-TRANSFER', Holder, _, {Msg, Queue, Extra}}, {_, Queue, _} = Da
 
 handle_info({timeout, Deadline, {Queue, Holder, _Pid, _Len}}, {_, Queue, _} = Data) ->
     %% Check that timeout refers to current holder (and not previous)
-    case ets:lookup_element(Holder, ?HOLDER_KEY, 3) of
+    %% CHANGED from pgo 0.20.0: a holder whose table is gone, dropped at checkin because its
+    %% connection ended, is not the current holder; the original raised badarg here.
+    try ets:lookup_element(Holder, ?HOLDER_KEY, 3) of
         Deadline ->
             ets:update_element(Holder, ?HOLDER_KEY, {3, undefined}),
             disconnect_holder(Holder, {error, client_timeout});
         _ ->
             ok
+    catch
+        error:badarg -> ok
     end,
     {noreply, Data};
 

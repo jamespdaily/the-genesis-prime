@@ -190,7 +190,8 @@ handle_event(info, {'EXIT', _, _Reason}, _Data) ->
     keep_state_and_data;
 %% CHANGED from pgo 0.20.0 (new clause): Postgres ended this connection. The process ends,
 %% so the pool sees its holder's owner dead and drops the holder, and its supervisor starts
-%% a new connection. The original had no clause for `tcp_closed`.
+%% a new connection. The original had no clause for `tcp_closed`. TCP only; `ssl_closed` is
+%% not handled.
 handle_event(info, {tcp_closed, Socket}, Data=#data{conn=#conn{socket=Socket}}) ->
     {stop, {shutdown, tcp_closed}, Data};
 %% ignore `tcp_closed' of an old socket
