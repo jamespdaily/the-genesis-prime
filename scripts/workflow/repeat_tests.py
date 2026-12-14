@@ -9,6 +9,12 @@ the `test/**/*_test.gleam` files added or changed between `git merge-base BASE H
 is a file at its new path). `--list` prints them one per line and runs nothing. With none, a
 run prints that and exits 0.
 
+GENESIS_REPEAT_AT_ONCE is a ceiling: the script asks the Postgres server once (`psql`, with ./check's
+PGHOST, PGPORT and PGUSER defaults) how many connections it has free, and starts no more VMs at once
+than hold CONNECTIONS_PER_VM each, at least 1, because a whole-server test that cannot connect fails with
+"too many clients already". When the server cannot be asked, the ceiling starts and one `check WARNING:`
+line says why.
+
 GENESIS_REPEAT_RUNS (default 40) is the number of VM starts in all; each file gets
 max(2, GENESIS_REPEAT_RUNS // files) of them, so a pull request with many test files gets
 fewer runs of each. Each run is a VM of its own on the code `gleam build` already built,
@@ -66,6 +72,18 @@ WARNING = "check WARNING:"
 SALT_VARIABLE = "GENESIS_TEST_SEED_SALT"
 # The VM flag scripts/setup/environment.sh puts in ERL_AFLAGS for every VM that runs the tests.
 VM_FLAG = "+hmqd off_heap"
+
+# The connections one test VM may hold at once. The largest peak measured is 14, a lower bound
+# (the ask-flake map), so a few more than that.
+CONNECTIONS_PER_VM = 16
+
+# What the script asks the server, once, before it starts a VM: the connections the server allows,
+# keeps for its superuser and has in use (this query's own included, so the count errs low by one).
+BUDGET_QUERY = (
+    "select current_setting('max_connections')::int, current_setting('superuser_reserved_connections')::int, "
+    "(select count(*) from pg_stat_activity where backend_type = 'client backend')"
+)
+PSQL_SECONDS = 20
 
 # The variables ./check's gleam_test sets for its first test run (test/genesis_prime_test.gleam
 # reads them), less the literal peak file.
@@ -143,6 +161,36 @@ def built_command(file: str, seed: int) -> list[str]:
         command += ["-pa", str(ebin)]
     command += ["-eval", "genesis_prime@@main:run(genesis_prime_test)", "-noshell", "-extra"]
     return command + [file, "--seed", str(seed), "--no-color"]
+
+
+class BudgetUnread(Exception):
+    """The Postgres server could not be asked how many connections it has free."""
+
+
+def free_connections() -> tuple[int, int, int]:
+    """What the server says, read once: `max_connections`, `superuser_reserved_connections` and the client backends in use.
+
+    The connection variables default as ./check's do (a socket in /tmp, port 5433, user postgres)."""
+    environment = {"PGHOST": "/tmp", "PGPORT": "5433", "PGUSER": "postgres", **os.environ}
+    try:
+        done = subprocess.run(
+            ["psql", "-X", "-q", "-A", "-t", "-F", "|", "-d", "postgres", "-c", BUDGET_QUERY],
+            env=environment, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=PSQL_SECONDS,
+        )
+    except (OSError, subprocess.TimeoutExpired) as problem:
+        raise BudgetUnread("psql did not run: %s" % problem)
+    if done.returncode != 0:
+        raise BudgetUnread((done.stderr.strip().splitlines() or ["psql exit status %d" % done.returncode])[0])
+    try:
+        maximum, reserved, in_use = (int(number) for number in done.stdout.strip().split("|"))
+    except ValueError:
+        raise BudgetUnread("psql printed %r, not three numbers" % done.stdout.strip())
+    return maximum, reserved, in_use
+
+
+def vms_at_once(ceiling: int, free: int, per_vm: int) -> int:
+    """How many VMs to start at once: as many as `free` connections hold `per_vm` each, at most `ceiling`, at least 1."""
+    return max(1, min(ceiling, free // per_vm))
 
 
 def describe_status(status: int) -> str:
@@ -284,9 +332,25 @@ def main(arguments: list[str]) -> int:
         return 2
     runs_per_file = max(MINIMUM_RUNS_PER_FILE, total // len(files))
     runs = schedule(files, runs_per_file)
+    ceiling = at_once
+    limit = ""
+    try:
+        maximum, reserved, in_use = free_connections()
+        free = maximum - reserved - in_use
+        at_once = vms_at_once(ceiling, free, CONNECTIONS_PER_VM)
+        if at_once < ceiling:
+            limit = " (limited from %d: the Postgres server has %d connections free of %d, %d for each VM)" % (
+                ceiling, free, maximum, CONNECTIONS_PER_VM,
+            )
+    except BudgetUnread as problem:
+        print(
+            "%s the Postgres connection budget was not read, so %d VMs start at once whatever the server has free: %s"
+            % (WARNING, ceiling, problem),
+            flush=True,
+        )
     print(
-        "repeating %d test file(s) %d times each, %d VMs at once, %d seconds at most per run and %d in all: %s"
-        % (len(files), runs_per_file, at_once, seconds, budget, ", ".join(files)),
+        "repeating %d test file(s) %d times each, %d VMs at once%s, %d seconds at most per run and %d in all: %s"
+        % (len(files), runs_per_file, at_once, limit, seconds, budget, ", ".join(files)),
         flush=True,
     )
     logs = Path(tempfile.mkdtemp(prefix="genesis-repeat-tests-"))
