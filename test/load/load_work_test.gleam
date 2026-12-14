@@ -288,9 +288,10 @@ pub fn a_function_that_takes_time_shows_time_in_the_meter_test() -> Nil {
   let works =
     Target(module: "support@planted_work", function: "works", arity: 1)
   let rounds = 5_000_000
+  let this = process.self()
   let meter =
     load_work.start(targets: [waits, works], find: fn() {
-      Pids(maps: [process.self()], units: [], creatures: [], shells: [])
+      Pids(maps: [this], units: [], creatures: [], shells: [])
     })
   // Each wait is for a process that works the same rounds the test process works once after:
   // the three waits are blocked for about three times the time of the work, and are not traced.

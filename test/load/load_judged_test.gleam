@@ -13,6 +13,7 @@ import load/load_judged.{
   Condition, Fails, Judged, MovesRead, Passes, PlayersShown, RemovalsRead,
   Respawns, StrikeAnswers, StrikeRounds,
 }
+import load/load_queue.{Probe}
 import tools/owned_test
 
 /// The lines of the verdict, tagged by how it came out.
@@ -539,4 +540,25 @@ pub fn the_answers_within_limit_condition_holds_at_the_limit_fails_one_milliseco
       assert string.contains(condition.said, part) as what
     })
   })
+}
+
+pub fn the_longest_queue_in_a_window_is_read_from_the_samples_inside_it_test() -> Nil {
+  use <- owned_test.run(5000)
+  let probe =
+    Probe(
+      longest: 90,
+      sum: 0,
+      samples: 5,
+      running: 0,
+      series: [#(0, 90), #(9000, 30), #(9500, 50), #(10_000, 20), #(10_500, 70)],
+      taken: [],
+      peak_memory_bytes: 0,
+      reductions_series: [],
+    )
+  assert load_queue.longest_between(probe:, from_ms: 9000, to_ms: 10_000)
+    == Ok(50)
+    as "the samples at both ends of the window count, the ones outside do not"
+  assert load_queue.longest_between(probe:, from_ms: 1000, to_ms: 8000)
+    == Error(Nil)
+    as "a window with no sample has no longest queue"
 }
