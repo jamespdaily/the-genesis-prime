@@ -37,6 +37,9 @@ import genesis_prime/data/message/item_move
 import genesis_prime/data/message/item_moved
 import genesis_prime/data/message/item_place.{ItemPlace}
 import genesis_prime/data/message/item_visual.{ItemVisual}
+import genesis_prime/data/message/loot_item.{type LootItem, LootItem}
+import genesis_prime/data/message/loot_notify.{LootNotify}
+import genesis_prime/data/message/loot_taken.{LootTaken}
 import genesis_prime/data/message/movement_command
 import genesis_prime/data/message/movement_rotation.{MovementRotation}
 import genesis_prime/data/message/movement_state_flags
@@ -4873,6 +4876,16 @@ fn seated_to_hunt(
   time time: driven_time.Time,
   events events: process.Subject(sitting_bot.Event),
 ) -> sitting_bot.Sitting {
+  seated_to_hunt_looting(peer:, time:, events:, loot: False)
+}
+
+/// The same bot, with the loot flag of the hunt as `loot` says.
+fn seated_to_hunt_looting(
+  peer peer: tutorial_bot_support.Peer,
+  time time: driven_time.Time,
+  events events: process.Subject(sitting_bot.Event),
+  loot loot: Bool,
+) -> sitting_bot.Sitting {
   seated_on(
     game: peer.game,
     walk: sitting_bot.Stand,
@@ -4885,7 +4898,7 @@ fn seated_to_hunt(
         sitting_bot.HuntDuty(
           creature_id: option.Some(hunted_creature),
           weapons_of: option.None,
-          loot: False,
+          loot:,
           every_ms: 250,
           clock: fn() { driven_time.now(time:).monotonic_ms },
         ),
@@ -5127,6 +5140,118 @@ pub fn the_frames_the_bot_reads_reach_the_hunt_and_its_sends_follow_test() -> Ni
       Ok("hunt kill: PASS"),
     ]
     as "the lines say what the bot read, 10 s after the press on the hunt's clock: the target and the press answered by the cast, no cast after it, the kill read"
+}
+
+/// The notice of the loot of corpse `owner` that holds one stimpack drop with this loot id.
+fn loot_notice_frame(owner owner: Int, loot_id loot_id: Int) -> Frame {
+  let assert Ok(body) =
+    loot_notify.encode(
+      LootNotify(owner_unit_id: owner, parent_unit_id: 0, explosion: 0, items: [
+        stimpack_drop(loot_id:),
+      ]),
+    )
+    as "0x7f2 encodes"
+  Frame(message_id: 0x07F2, body:)
+}
+
+fn stimpack_drop(loot_id loot_id: Int) -> LootItem {
+  LootItem(
+    loot_id:,
+    loot_type: 1,
+    item_id: 14_838,
+    amount: 1,
+    can_loot: 1,
+    requires_roll: 0,
+    master_only: 0,
+    explosion: 0,
+    roll_time_ms: 0,
+    circuit_random: 0,
+    glyph_random: 0,
+    item_quality_id: 0,
+    master_list: [],
+  )
+}
+
+pub fn the_death_of_a_hunted_creature_the_press_struck_is_a_kill_the_loot_takes_from_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The default attack strikes every creature in reach, so the second Battlebot can die while
+  // the hunt holds the first. Its 0x88C is a kill of the hunt's, and the loot takes the drop
+  // of the notice that names its corpse.
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  let held_unit = 0x2001
+  let struck_unit = 0x2002
+  let pickup_unit = 0x2003
+  let events = process.new_subject()
+  let sitting =
+    seated_to_hunt_looting(peer:, time: driven_time.new(), events:, loot: True)
+  let read = fn(sitting, frame) { sitting_bot.read(sitting, frame) }
+  let sitting =
+    read(
+      sitting,
+      tutorial_bot_support.created_creature(
+        unit_id: held_unit,
+        creature_id: hunted_creature,
+      ),
+    )
+  let sitting =
+    read(
+      sitting,
+      tutorial_bot_support.created_creature(
+        unit_id: struck_unit,
+        creature_id: hunted_creature,
+      ),
+    )
+  let sitting = sitting_bot.check_step(sitting:, index: 0)
+  assert list.contains(sent_bodies(peer:), #(0x00E3, <<1>>))
+    as "the hunt holds the first unit and has pressed"
+  let sitting = read(sitting, dead_frame(unit_id: struck_unit))
+  let sitting =
+    read(sitting, loot_notice_frame(owner: struck_unit, loot_id: pickup_unit))
+  let sitting =
+    read(sitting, tutorial_bot_support.created_pickup(unit_id: pickup_unit))
+  // The pickup is far from the bot: the loot walks onto it, and takes on the tick after.
+  let _sitting = sitting_bot.check_step(sitting:, index: 0)
+  let sends =
+    loot_sends_of(already_there.drained(
+      from: events,
+      because: "the bot reports each event as it reads the frame",
+    ))
+  assert list.contains(
+    sends,
+    loot.Take(owner_unit_id: struck_unit, loot_id: pickup_unit),
+  )
+    as "the drop of the struck creature, which is not the held target, is taken"
+}
+
+pub fn the_vacuums_answer_is_reported_when_the_bot_reads_it_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The server answers each drop it grants with a 0x8a5. The bot reports it, so a run can wait
+  // for the answer before it stops the bot.
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  let events = process.new_subject()
+  let sitting =
+    seated_to_hunt_looting(peer:, time: driven_time.new(), events:, loot: True)
+  let assert Ok(body) =
+    loot_taken.encode(LootTaken(
+      owner_unit_id: 0x2002,
+      looter_unit_id: checked_bot_unit_id,
+      item: stimpack_drop(loot_id: 0x2003),
+    ))
+    as "0x8a5 encodes"
+  let _sitting = sitting_bot.read(sitting, Frame(message_id: 0x08A5, body:))
+  assert already_there.drained(
+      from: events,
+      because: "the bot reports each event as it reads the frame",
+    )
+    == [
+      sitting_bot.LootTaken(
+        owner_unit_id: 0x2002,
+        looter_unit_id: checked_bot_unit_id,
+        loot_id: 0x2003,
+        item_id: 14_838,
+      ),
+    ]
+    as "the answer is reported with the corpse, the looter and the drop"
 }
 
 pub fn the_hunts_checks_read_the_clock_the_duty_gives_not_the_wall_clock_test() -> Nil {

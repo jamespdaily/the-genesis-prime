@@ -134,7 +134,7 @@ pub fn step(
     Some(_), _ -> #(hunt, [])
     None, Some(unit_id) ->
       case set.contains(hunt.dead, unit_id) {
-        True -> killed(hunt)
+        True -> made_kill(hunt)
         False ->
           case at_ms >= deadline_ms {
             True -> timed_out(hunt)
@@ -156,7 +156,7 @@ pub fn step(
 }
 
 /// The target is dead: it is cleared, and the last kill sheathes the weapons.
-fn killed(hunt: Hunt) -> #(Hunt, List(Send)) {
+fn made_kill(hunt: Hunt) -> #(Hunt, List(Send)) {
   let kills = hunt.kills + 1
   let hunt = Hunt(..hunt, target: None, kills:)
   case kills >= hunt.kills_wanted {
@@ -237,4 +237,9 @@ pub fn ending(hunt hunt: Hunt) -> Option(Ending) {
 /// The unit the hunt holds as its target, when it holds one.
 pub fn target(hunt hunt: Hunt) -> Option(Int) {
   hunt.target
+}
+
+/// The units the hunt counts as killed.
+pub fn killed(hunt _hunt: Hunt) -> List(Int) {
+  []
 }

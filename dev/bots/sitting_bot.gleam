@@ -1656,6 +1656,8 @@ pub type Event {
   HuntSent(send: hunt.Send)
   /// A message of the loot the bot sent: a walk onto a pickup, a take or the vacuum.
   LootSent(send: loot.Send)
+  /// A 0x08A5 the bot read: the server granted this drop of a corpse to a looter.
+  LootTaken(owner_unit_id: Int, looter_unit_id: Int, loot_id: Int, item_id: Int)
   /// The server ended the connection.
   ServerEnded(reason: String)
   /// A line the bot ends with for one check of the combat sitting: PASS, FAIL or
@@ -1710,6 +1712,7 @@ fn of_unit(event: Event) -> OfUnit {
     | EquipMoveSent(..)
     | HuntSent(..)
     | LootSent(..)
+    | LootTaken(..)
     | ServerEnded(..)
     | Checked(..) -> Other
   }
@@ -1776,6 +1779,7 @@ fn note(tally tally: Tally, event event: Event) -> #(Tally, Bool) {
     | EquipMoveSent(..)
     | HuntSent(..)
     | LootSent(..)
+    | LootTaken(..)
     | ServerEnded(..)
     | Checked(..) -> #(tally, True)
   }
@@ -1877,6 +1881,15 @@ fn describe(event: Event) -> String {
       <> int.to_string(to.bag_index)
     HuntSent(send:) -> "sent " <> describe_hunt_send(send:)
     LootSent(send:) -> "sent " <> describe_loot_send(send:)
+    LootTaken(owner_unit_id:, looter_unit_id:, loot_id:, item_id:) ->
+      "heard the loot "
+      <> int.to_string(loot_id)
+      <> " of item "
+      <> int.to_string(item_id)
+      <> " of unit "
+      <> int.to_string(owner_unit_id)
+      <> " taken by unit "
+      <> int.to_string(looter_unit_id)
     ServerEnded(reason:) -> "the server ended the connection: " <> reason
     Checked(line:) -> line
   }

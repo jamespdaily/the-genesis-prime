@@ -297,3 +297,62 @@ pub fn a_hunt_without_the_loot_flag_still_ends_after_one_kill_test() -> Nil {
   let #(_, later) = stepped(done, book, at_ms: 600)
   assert later == [] as "no second creature is targeted"
 }
+
+pub fn a_hunted_creature_that_dies_after_the_press_is_a_kill_though_it_is_not_the_target_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The default attack strikes every creature in the bot's reach, so a second hunted creature
+  // can die while the hunt holds the first: the death is told by its own message and counts.
+  let book = book_of(units: [#(11, hunted), #(12, hunted)])
+  let looting =
+    hunt.new(creature_id: hunted, kills_wanted: hunt.kills_for(looting: True))
+  let #(running, _) = stepped(looting, book, at_ms: 0)
+  let #(running, sent) = stepped(running, book, at_ms: 0)
+  assert sent == [Attack] as "the hunt holds unit 11 and has pressed"
+  let running = told(running, [hunt.Died(unit_id: 12)])
+  assert hunt.kills(hunt: running) == 1
+    as "the death of unit 12, which is not the target, is one kill"
+  assert hunt.killed(hunt: running) == [12] as "and the unit is named"
+  let #(running, sent) = stepped(running, book, at_ms: 100)
+  assert sent == []
+    as "the target is alive: it is not cleared, and no press is due"
+  assert hunt.target(hunt: running) == Some(11)
+    as "the hunt still holds unit 11"
+  assert hunt.ending(hunt: running) == None
+    as "and it has made one of its two kills"
+  let running = told(running, [hunt.Died(unit_id: 12), hunt.Died(unit_id: 11)])
+  assert hunt.killed(hunt: running) == [12, 11]
+    as "the second news of unit 12 counts no second kill; unit 11 is the second"
+  let #(done, sent) = stepped(running, book, at_ms: 200)
+  assert sent == [ClearTarget, SheatheWeapons]
+    as "the second kill clears the held target and sheathes the weapons"
+  assert hunt.ending(hunt: done) == Some(hunt.Killed) as "and ends the hunt"
+}
+
+pub fn the_last_kill_may_be_a_creature_that_is_not_the_target_test() -> Nil {
+  use <- owned_test.run(5000)
+  // A held target that is still alive when the kills are made is cleared, and the hunt ends.
+  let book = book_of(units: [#(11, hunted), #(12, hunted)])
+  let #(running, _) = stepped(hunting(kills: 1), book, at_ms: 0)
+  let #(running, _) = stepped(running, book, at_ms: 0)
+  let running = told(running, [hunt.Died(unit_id: 12)])
+  let #(done, sent) = stepped(running, book, at_ms: 100)
+  assert sent == [ClearTarget, SheatheWeapons]
+    as "one kill is wanted and made: the live target is cleared and the weapons sheathed"
+  assert hunt.target(hunt: done) == None as "no target is held"
+  assert hunt.ending(hunt: done) == Some(hunt.Killed)
+    as "and the hunt has ended"
+}
+
+pub fn a_hunted_creature_dead_before_the_press_and_not_held_is_no_kill_test() -> Nil {
+  use <- owned_test.run(5000)
+  // A creature shown dead, or killed by another player before the hunt struck, is not the
+  // hunt's kill.
+  let book = book_of(units: [#(11, hunted), #(12, hunted)])
+  let #(running, _) = stepped(hunting(kills: 1), book, at_ms: 0)
+  let running = told(running, [hunt.Died(unit_id: 12)])
+  assert hunt.kills(hunt: running) == 0
+    as "unit 12 died before any press and is not held: no kill"
+  let #(running, sent) = stepped(running, book, at_ms: 100)
+  assert sent == [Attack] as "the hunt presses on at unit 11"
+  assert hunt.ending(hunt: running) == None as "and has not ended"
+}
