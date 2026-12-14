@@ -25,8 +25,9 @@ import tools/coverage/play_row
 import tools/coverage/sql
 
 /// The row of the measure for the play database, or why it cannot be measured.
-pub fn report() -> String {
+pub fn report(pool pool: play_row.Pool) -> String {
   play_row.report(
+    pool:,
     what: "route",
     reads: "read the spawns and the routes",
     tables: "spawn and route tables",
