@@ -134,9 +134,9 @@ pub fn each_world_is_put_before_the_next_is_judged_and_a_world_with_no_spawn_get
 
 /// The index that serves the page query (`load_spawn_page.sql`): a page is read in world and id
 /// order after a key, so the index holds those two columns, and it holds only the rows the page
-/// query reads, so its predicate is the query's own filter. No `explain` is asserted: on a
-/// database of a few rows the planner chooses a sequential scan and a sort with or without the
-/// index, so the test reads the schema.
+/// query reads, so its predicate is the query's own filter. On a database of a few rows the
+/// planner chooses a sequential scan and a sort with or without the index, so the test reads the
+/// schema for the index and plans the page with the other plans off for its use.
 pub fn the_live_spawn_rows_have_an_index_on_world_and_id_test() -> Nil {
   use <- owned_test.run(60_000)
   let shared = database_support.shared()
@@ -152,20 +152,20 @@ pub fn the_live_spawn_rows_have_an_index_on_world_and_id_test() -> Nil {
   let assert Ok(page_query) =
     simplifile.read("src/genesis_prime/root/content/sql/load_spawn_page.sql")
     as "the page query file was read"
-  assert string.contains(page_query, "spawn.retired_by_import is null")
-    && string.contains(page_query, "order by spawn.world_id, spawn.id")
-    as "the page query filters and orders as the index does"
   // With the other plans switched off, the page after key (21, 48) can only be planned through
-  // the index when the index can serve it. Which plan is the fastest on 80,000 rows is the
-  // measure of the step, not this test's.
+  // the index when the index can serve its filter and its order. Which plan is the fastest on
+  // 80,000 rows is the measure of the step, not this test's.
+  let page =
+    page_query
+    |> string.replace("$1::int", "21")
+    |> string.replace("$2::int", "48")
+    |> string.replace("$3::int", "5000")
   let plan =
     database_support.printed(
       shared:,
       database:,
       query: "set enable_seqscan = off; set enable_sort = off; set enable_bitmapscan = off; explain "
-        <> string.replace(page_query, "$1::int", "21")
-      |> string.replace("$2::int", "48")
-      |> string.replace("$3::int", "5000"),
+        <> page,
     )
   assert string.contains(plan, "Index Scan using spawn_page on spawn")
     && !string.contains(plan, "Sort")
