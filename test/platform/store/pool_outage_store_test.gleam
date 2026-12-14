@@ -29,33 +29,19 @@ const asks_after_the_outage = 20
 
 pub fn after_every_pool_backend_ends_all_twenty_asks_answer_test() -> Nil {
   use <- owned_test.run(60_000)
-  let shared = database_support.shared()
-  let database = database_support.new_database(on: shared)
-  let store = account_store_support.start_store_in(database:, pool_size: 2)
-  assert ask_for_no_account(store) == ForLogin(NoSuchAccount)
-    as "the pool answers before its backends end"
-  let ended = database_support.backends(on: shared, database:)
-  end_backends(shared:, database:)
-  await_new_backends(shared:, database:, ended:, count: 2)
-  assert unanswered(store, asks_after_the_outage) == 0
-    as "asks after Postgres ended both backends of the pool and the pool has two new ones"
-  account_store_support.stop(store)
+  asks_answer_after_the_backends_end(
+    pool_size: 2,
+    reason: "asks after Postgres ended both backends of the pool and the pool has two new ones",
+  )
 }
 
 pub fn a_pool_connection_that_never_ran_a_query_is_replaced_too_test() -> Nil {
   use <- owned_test.run(60_000)
-  let shared = database_support.shared()
-  let database = database_support.new_database(on: shared)
-  let store = account_store_support.start_store_in(database:, pool_size: 10)
   // One ask, so at most one of the ten connections has run a query.
-  assert ask_for_no_account(store) == ForLogin(NoSuchAccount)
-    as "the pool answers before its backends end"
-  let ended = database_support.backends(on: shared, database:)
-  end_backends(shared:, database:)
-  await_new_backends(shared:, database:, ended:, count: 10)
-  assert unanswered(store, asks_after_the_outage) == 0
-    as "asks after Postgres ended the ten backends of the pool, nine of which had run no query"
-  account_store_support.stop(store)
+  asks_answer_after_the_backends_end(
+    pool_size: 10,
+    reason: "asks after Postgres ended the ten backends of the pool, nine of which had run no query",
+  )
 }
 
 pub fn asks_answer_once_the_pool_reconnects_after_postgres_was_away_test() -> Nil {
@@ -96,6 +82,24 @@ pub fn asks_answer_once_the_pool_reconnects_after_postgres_was_away_test() -> Ni
   await_new_backends(shared:, database:, ended:, count: 2)
   assert unanswered(store, asks_after_the_outage) == 0
     as "asks after the relay was away 3 s and the pool has two new backends"
+  account_store_support.stop(store)
+}
+
+/// Starts a pool of `pool_size`, ends every backend it holds, waits for as many new ones and
+/// asserts that every ask after that is answered.
+fn asks_answer_after_the_backends_end(
+  pool_size pool_size: Int,
+  reason reason: String,
+) -> Nil {
+  let shared = database_support.shared()
+  let database = database_support.new_database(on: shared)
+  let store = account_store_support.start_store_in(database:, pool_size:)
+  assert ask_for_no_account(store) == ForLogin(NoSuchAccount)
+    as "the pool answers before its backends end"
+  let ended = database_support.backends(on: shared, database:)
+  end_backends(shared:, database:)
+  await_new_backends(shared:, database:, ended:, count: pool_size)
+  assert unanswered(store, asks_after_the_outage) == 0 as reason
   account_store_support.stop(store)
 }
 

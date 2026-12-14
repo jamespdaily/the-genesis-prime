@@ -33,11 +33,8 @@ start() ->
 
 host(Monitor, State) ->
     receive
-        {held, Test} ->
-            Test ! {held, self()},
-            host(Monitor, State);
-        {read, Test} ->
-            Test ! {read, self()},
+        {synced, Test} ->
+            Test ! {synced, self()},
             host(Monitor, State);
         {'DOWN', Monitor, process, _, _} ->
             ok;
@@ -56,7 +53,7 @@ add_holder({Pool, _Name, Queue}, Label) ->
         Holder = pgo_pool:update(Pool, Queue, pgo_connection, Label),
         %% From the process that handed the holder over, so the pool has read the holder
         %% before it reads this.
-        Pool ! {held, Test},
+        Pool ! {synced, Test},
         Test ! {holder, self(), Holder},
         receive
             stop -> ok;
@@ -64,7 +61,7 @@ add_holder({Pool, _Name, Queue}, Label) ->
         end
     end),
     receive {holder, Connection, Holder} -> ok end,
-    receive {held, Pool} -> ok end,
+    receive {synced, Pool} -> ok end,
     await_later(erlang:monotonic_time(1000)),
     Holder.
 
@@ -96,8 +93,8 @@ state_of({_PoolRef, State}) ->
 %% read it.
 checkin({Pool, _Name, _Queue}, {PoolRef, State}) ->
     ok = pgo_pool:checkin(PoolRef, State, []),
-    Pool ! {read, self()},
-    receive {read, Pool} -> nil end.
+    Pool ! {synced, self()},
+    receive {synced, Pool} -> nil end.
 
 %% Ends the process that owns the holder's connection and returns once it is down.
 end_owner(Holder) ->
