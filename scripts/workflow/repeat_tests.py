@@ -331,7 +331,8 @@ def report_timeout(outcome: Outcome) -> None:
     print()
     print("FAILED %s with seed %d (%s)" % (run.file, run.seed, outcome.reason))
     assert outcome.log is not None
-    stalled = stalled_phase(outcome.log.read_text(errors="replace"))
+    text = outcome.log.read_text(errors="replace")
+    stalled = stalled_phase(text)
     if stalled is None:
         print("  failing tests: none, the run never ended")
     else:
@@ -341,7 +342,7 @@ def report_timeout(outcome: Outcome) -> None:
     # A seed and its salt repeat the order and the dice but not the timing of a hang,
     # so the log is the best record of what hung: owned_test's warnings name the waits
     # still open, and output after them can push them out of the tail.
-    lines = outcome.log.read_text(errors="replace").splitlines()
+    lines = text.splitlines()
     warnings = [line for line in lines[:-TAIL_LINES] if line.startswith(WARNING)]
     print_excerpt(warnings[-EXCERPT_LINES:] + lines[-TAIL_LINES:])
 

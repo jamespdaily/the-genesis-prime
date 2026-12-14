@@ -473,18 +473,10 @@ class WarmUpStallTest(unittest.TestCase):
         return output.getvalue()
 
     def test_a_killed_run_is_reported_by_the_warm_up_phase_it_was_in(self):
-        rows = (
-            ("killed in fixtures", "", "warm-up stalled in fixtures"),
-            ("killed in preload", "".join(self.NOTICES[:1]), "warm-up stalled in preload"),
-            ("killed in reach", "".join(self.NOTICES[:2]), "warm-up stalled in reach"),
-            ("killed in fact_records", "".join(self.NOTICES[:3]), "warm-up stalled in fact_records"),
-            ("killed in shared", "".join(self.NOTICES[:4]), "warm-up stalled in shared"),
-            ("killed in tables", "".join(self.NOTICES[:5]), "warm-up stalled in tables"),
-        )
-        for name, notices, expected in rows:
-            with self.subTest(name):
-                report = self.killed_run_report("seed 7\n" + notices)
-                self.assertIn(expected, report)
+        for index, phase in enumerate(WARM_UP_PHASES):
+            with self.subTest("killed in %s" % phase):
+                report = self.killed_run_report("seed 7\n" + "".join(self.NOTICES[:index]))
+                self.assertIn("warm-up stalled in %s" % phase, report)
                 self.assertNotIn("failing tests", report)
         with self.subTest("killed in tests"):
             report = self.killed_run_report("seed 7\n" + "".join(self.NOTICES) + "test/slow_test.gleam\n")
