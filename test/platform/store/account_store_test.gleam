@@ -7854,32 +7854,6 @@ fn rewritten(
   |> list.map(fn(held) { held.0 })
 }
 
-/// A place save of the login naming a quest log, the twelve slots of set 0 and these tiers.
-fn save_everything(
-  store store: Store,
-  account account: AccountId,
-  character_id character_id: Int,
-  epoch epoch: Int,
-  sequence sequence: Int,
-  quests quests: List(QuestRow),
-  ids ids: List(Int),
-  tiers tiers: List(#(Int, Int, Int)),
-) -> store.Answer {
-  save_sets_and_quests(
-    store:,
-    account:,
-    character_id:,
-    epoch:,
-    sequence:,
-    place: place_facing(x: 1.0, y: 2.0, z: 3.0, yaw: 0.0, pitch: 0.0, roll: 0.0),
-    quests:,
-    action_sets: store.ActionSets(
-      ..slots_of(set: 0, ids:),
-      tiers: list.map(tiers, limited_action_set_support.tier_row),
-    ),
-  )
-}
-
 pub fn an_unchanged_place_save_locks_no_quest_slot_or_tier_row_test() -> Nil {
   use <- owned_test.run(60_000)
   let store = account_store_support.start_store(pool_size: 2)
@@ -7888,15 +7862,25 @@ pub fn an_unchanged_place_save_locks_no_quest_slot_or_tier_row_test() -> Nil {
   let log = [completed_quest(1001), botched_quest(1002), accepted_quest(1003)]
   let tiers = [#(0, 20_684, 3), #(0, 27_638, 2)]
   let saved = fn(sequence) {
-    save_everything(
+    save_sets_and_quests(
       store:,
       account:,
       character_id: id,
       epoch:,
       sequence:,
+      place: place_facing(
+        x: 1.0,
+        y: 2.0,
+        z: 3.0,
+        yaw: 0.0,
+        pitch: 0.0,
+        roll: 0.0,
+      ),
       quests: log,
-      ids: limited_action_set_support.ids_a,
-      tiers:,
+      action_sets: store.ActionSets(
+        ..slots_of(set: 0, ids: limited_action_set_support.ids_a),
+        tiers: list.map(tiers, limited_action_set_support.tier_row),
+      ),
     )
   }
   assert saved(1) == ForMove(PlaceSaved)
@@ -7936,15 +7920,25 @@ pub fn a_place_save_writes_only_the_changed_quest_slot_and_tier_rows_and_locks_n
     ]
   }
   let saved = fn(sequence, progress, ids, tiers) {
-    save_everything(
+    save_sets_and_quests(
       store:,
       account:,
       character_id: id,
       epoch:,
       sequence:,
+      place: place_facing(
+        x: 1.0,
+        y: 2.0,
+        z: 3.0,
+        yaw: 0.0,
+        pitch: 0.0,
+        roll: 0.0,
+      ),
       quests: log(progress),
-      ids:,
-      tiers:,
+      action_sets: store.ActionSets(
+        ..slots_of(set: 0, ids:),
+        tiers: list.map(tiers, limited_action_set_support.tier_row),
+      ),
     )
   }
   assert saved(1, [3, 0, 1], limited_action_set_support.ids_a, [
