@@ -49,6 +49,7 @@ why and exits 2, before it starts a run.
 """
 
 import concurrent.futures
+import contextlib
 import os
 import random
 import re
@@ -62,6 +63,10 @@ from dataclasses import dataclass
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent.parent
+
+# What one busy process runs: a spin that never ends, so a core is never idle while the runs go.
+BUSY_SOURCE = "while True: pass"
+BUSY_COMMAND = [sys.executable, "-I", "-c", BUSY_SOURCE]
 
 DEFAULT_RUNS = 40
 MINIMUM_RUNS_PER_FILE = 2
@@ -143,6 +148,18 @@ def changed_test_files(base: str) -> list[str]:
         "-c", "core.quotePath=false", "diff", "--name-only", "--no-renames", "--diff-filter=d", merge_base, "HEAD", "--", "test"
     )
     return sorted(name for name in names.splitlines() if name.endswith("_test.gleam"))
+
+
+def busy_count() -> int:
+    """How many busy processes the load option starts: one per core, as many as VMs may start at once by default."""
+    return os.process_cpu_count() or 1
+
+
+@contextlib.contextmanager
+def under_load(processes: int):
+    """Stub: starts nothing yet."""
+    raise NotImplementedError("under_load")
+    yield []
 
 
 def setting(name: str, default: int) -> int:
@@ -300,11 +317,14 @@ def schedule(files: list[str], runs_per_file: int) -> list[Run]:
 
 
 def main(arguments: list[str]) -> int:
-    list_only = arguments[:1] == ["--list"]
-    if len(arguments) != (2 if list_only else 1):
-        print("usage: python3.13 -I scripts/workflow/repeat_tests.py [--list] BASE")
+    options = [argument for argument in arguments if argument.startswith("--")]
+    names = [argument for argument in arguments if not argument.startswith("--")]
+    list_only = "--list" in options
+    load = "--load" in options
+    if len(names) != 1 or set(options) - {"--list", "--load"}:
+        print("usage: python3.13 -I scripts/workflow/repeat_tests.py [--list] [--load] BASE")
         return 2
-    base = arguments[-1]
+    base = names[0]
     try:
         files = changed_test_files(base)
         total = setting("GENESIS_REPEAT_RUNS", DEFAULT_RUNS)
@@ -359,22 +379,23 @@ def main(arguments: list[str]) -> int:
     done: Counter[str] = Counter()
     unstarted = False
     deadline = time.monotonic() + budget
-    with concurrent.futures.ThreadPoolExecutor(max_workers=at_once) as pool:
-        pending = [pool.submit(execute, run, logs, seconds, without_tests, deadline) for run in runs]
-        for future in concurrent.futures.as_completed(pending):
-            outcome = future.result()
-            if outcome.kind == "not_started":
-                unstarted = True
-            elif outcome.kind != "not_run":
-                done[outcome.run.file] += 1
-            if outcome.kind == "failed":
-                failed += 1
-                report_failure(outcome)
-            elif outcome.kind == "timed_out":
-                failed += 1
-                report_timeout(outcome)
-            elif outcome.kind == "passed":
-                passed += 1
+    with under_load(busy_count() if load else 0):
+        with concurrent.futures.ThreadPoolExecutor(max_workers=at_once) as pool:
+            pending = [pool.submit(execute, run, logs, seconds, without_tests, deadline) for run in runs]
+            for future in concurrent.futures.as_completed(pending):
+                outcome = future.result()
+                if outcome.kind == "not_started":
+                    unstarted = True
+                elif outcome.kind != "not_run":
+                    done[outcome.run.file] += 1
+                if outcome.kind == "failed":
+                    failed += 1
+                    report_failure(outcome)
+                elif outcome.kind == "timed_out":
+                    failed += 1
+                    report_timeout(outcome)
+                elif outcome.kind == "passed":
+                    passed += 1
     print()
     if unstarted:
         print(
