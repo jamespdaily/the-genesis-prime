@@ -301,16 +301,12 @@ fn released(
           }
         })
       let opened =
-        list.find_map(press.seen, fn(timed) {
-          case timed.effect {
-            effects.PressConfirmed(client_cast_id:, server_cast_id:)
-              if client_cast_id == press.client_cast_id
-            -> Ok(server_cast_id)
-            _ -> Error(Nil)
-          }
-        })
+        answer.confirmed_start(
+          seen: press.seen,
+          client_cast_id: press.client_cast_id,
+        )
       case release_refused, opened {
-        True, Ok(cast_id) -> {
+        True, Ok(#(cast_id, _)) -> {
           game_client.cancel_threshold(game: bot.seat.game, cast_id:)
           let #(bot, _) = read_now(bot: ticked(bot:, ms: step_ms))
           bot

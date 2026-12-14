@@ -215,11 +215,11 @@ fn effect_types_of(
   })
 }
 
-/// The result a second press made by 1000 ms after the first of an instant spell is refused with,
-/// as the client's check 0x1403b14c0 gives it: when the longest cooldown the first press started
-/// is over the queue window, the group's, else the own, else the global. A spell with a cast time or
-/// a channel or a threshold has no instant second press, and a spell the first press may refuse (a prerequisite, an unbuilt
-/// cast method) starts no cooldown.
+/// The result a second press made by 1000 ms after the first of an instant spell is refused
+/// with, as the client's check 0x1403b14c0 gives it: when the longest cooldown the first press
+/// started is over the queue window, the group's, else the own, else the global. A spell with a
+/// cast time, a channel or a threshold has no instant second press, and a spell the first press
+/// may refuse (a prerequisite, an unbuilt cast method) starts no cooldown.
 fn second_press_of(
   tables tables: table_store.Tables,
   row row: spell4.Spell4,

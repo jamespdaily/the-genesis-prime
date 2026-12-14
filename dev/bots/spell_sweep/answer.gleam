@@ -160,16 +160,7 @@ fn start_of(
   client_cast_id client_cast_id: Int,
   spell4_id spell4_id: Int,
 ) -> Result(#(Int, Int), Nil) {
-  let confirmed =
-    list.find_map(seen, fn(timed) {
-      case timed.effect {
-        effects.PressConfirmed(client_cast_id: confirmed, server_cast_id:)
-          if confirmed == client_cast_id
-        -> Ok(#(server_cast_id, timed.at_ms))
-        _ -> Error(Nil)
-      }
-    })
-  result.lazy_or(confirmed, fn() {
+  result.lazy_or(confirmed_start(seen:, client_cast_id:), fn() {
     list.find_map(seen, fn(timed) {
       case timed.effect {
         effects.CastStarted(
@@ -183,6 +174,21 @@ fn start_of(
         _ -> Error(Nil)
       }
     })
+  })
+}
+
+/// The server's cast id the confirm (0x7fd) of the press gives and when the bot read the confirm.
+pub fn confirmed_start(
+  seen seen: List(Timed),
+  client_cast_id client_cast_id: Int,
+) -> Result(#(Int, Int), Nil) {
+  list.find_map(seen, fn(timed) {
+    case timed.effect {
+      effects.PressConfirmed(client_cast_id: confirmed, server_cast_id:)
+        if confirmed == client_cast_id
+      -> Ok(#(server_cast_id, timed.at_ms))
+      _ -> Error(Nil)
+    }
   })
 }
 
@@ -230,6 +236,9 @@ pub fn describe(answer answer: Answer) -> String {
   }
 }
 
+/// The word of a spell the bot does not press.
+pub const not_pressable_word = "not pressable"
+
 /// The answer as the baseline file holds it.
 pub fn word(answer answer: Answer) -> String {
   case answer {
@@ -240,6 +249,6 @@ pub fn word(answer answer: Answer) -> String {
     Refused(result:) -> "refused " <> int.to_string(result)
     NoTargetInReach -> "no target"
     NoAnswer -> "none"
-    NotPressable -> "not pressable"
+    NotPressable -> not_pressable_word
   }
 }

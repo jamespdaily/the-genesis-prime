@@ -2,6 +2,7 @@
 //// the baseline fails, one that does better is a line to re-baseline, and a run that is
 //// not whole (a missing spell, a new one, fewer than six classes) fails.
 
+import bots/spell_sweep/answer
 import gleam/dict
 import gleam/int
 import gleam/list
@@ -149,7 +150,10 @@ fn judge(was was: Line, now now: Line) -> Verdict {
   case was.result == now.result {
     True -> Verdict([], [])
     False ->
-      case was.result == not_pressable || now.result == not_pressable {
+      case
+        was.result == answer.not_pressable_word
+        || now.result == answer.not_pressable_word
+      {
         True -> Verdict([named("a spell's pressability changed")], [])
         False ->
           case int.compare(rank(now.result), rank(was.result)) {
@@ -162,6 +166,3 @@ fn judge(was was: Line, now now: Line) -> Verdict {
       }
   }
 }
-
-/// The word of a spell the bot does not press.
-const not_pressable = "not pressable"
