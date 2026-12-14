@@ -399,9 +399,9 @@ fn weapons_outcome(state: State) -> Outcome {
   }
 }
 
-fn line(name: String, outcome: Outcome) -> String {
-  "hunt "
-  <> name
+/// The line a check prints: its name, its verdict, then its reason.
+pub fn line(name name: String, outcome outcome: Outcome) -> String {
+  name
   <> ": "
   <> cast_checks.word(verdict: outcome.verdict)
   <> ". "
@@ -412,15 +412,15 @@ fn line(name: String, outcome: Outcome) -> String {
 /// alone for one that only watches.
 pub fn lines(state state: State, now_ms now_ms: Int) -> List(String) {
   let of = fn(check) { outcome(state:, check:, now_ms:) }
-  let weapons = line("weapons", of(Weapons))
+  let weapons = line("hunt weapons", of(Weapons))
   case state.creature_id {
     None -> [weapons]
     Some(_) -> [
-      line("target", of(Target)),
+      line("hunt target", of(Target)),
       weapons,
-      line("auto-attack", of(AutoAttack)),
-      line("stop", of(Stop)),
-      line("kill", of(Kill)),
+      line("hunt auto-attack", of(AutoAttack)),
+      line("hunt stop", of(Stop)),
+      line("hunt kill", of(Kill)),
     ]
   }
 }

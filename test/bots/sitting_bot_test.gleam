@@ -20,11 +20,13 @@ import bots/sitting_bot/creature_watch
 import bots/sitting_bot/effects
 import bots/sitting_bot/equip_checks
 import bots/sitting_bot/hunt
+import bots/sitting_bot/loot
 import bots/sitting_bot/seat_rule.{type Place, Place}
 import bots/socket_read
 import genesis_prime/character/chat/dev_command
 import genesis_prime/character/experience
 import genesis_prime/character/tradeskill/tradeskill_book
+import genesis_prime/connection/state as connection_state
 import genesis_prime/data/language_file
 import genesis_prime/data/message/cast_ability
 import genesis_prime/data/message/chat_channel_joined.{ChatChannelJoined}
@@ -35,6 +37,9 @@ import genesis_prime/data/message/item_move
 import genesis_prime/data/message/item_moved
 import genesis_prime/data/message/item_place.{ItemPlace}
 import genesis_prime/data/message/item_visual.{ItemVisual}
+import genesis_prime/data/message/loot_item.{type LootItem, LootItem}
+import genesis_prime/data/message/loot_notify.{LootNotify}
+import genesis_prime/data/message/loot_taken.{LootTaken}
 import genesis_prime/data/message/movement_command
 import genesis_prime/data/message/movement_rotation.{MovementRotation}
 import genesis_prime/data/message/movement_state_flags
@@ -53,12 +58,15 @@ import genesis_prime/data/message/unit_property.{UnitProperty}
 import genesis_prime/data/message/unit_tag.{UnitTag}
 import genesis_prime/data/message/unit_target.{UnitTarget}
 import genesis_prime/data/message/unit_threat.{UnitThreat}
+import genesis_prime/data/world/spawn_id
 import genesis_prime/data/world/start_place
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/step/runtime
 import genesis_prime/platform/store/sql as store_sql
 import genesis_prime/platform/store/store.{AccountId}
+import genesis_prime/root/server
 import genesis_prime/shared/combat/hit
+import genesis_prime/shared/creature/creature_drop
 import genesis_prime/shared/creature/creature_spawn
 import genesis_prime/shared/creature/static_object
 import genesis_prime/shared/item/item_property
@@ -82,6 +90,7 @@ import pog
 import shared/creature/spawn_support
 import support/already_there
 import support/character_support
+import support/character_tables
 import support/database_support
 import support/driven_time
 import support/fixture_tables
@@ -1689,6 +1698,7 @@ pub fn the_near_arguments_the_soak_script_passes_parse_as_before_test() -> Nil {
       equip: False,
       drop: option.None,
       hunt: option.None,
+      loot: False,
       weapons_of: option.None,
       equip_answers: option.None,
       ports: soak_ports,
@@ -1711,6 +1721,7 @@ pub fn the_near_arguments_the_soak_script_passes_parse_as_before_test() -> Nil {
       equip: False,
       drop: option.None,
       hunt: option.None,
+      loot: False,
       weapons_of: option.None,
       equip_answers: option.None,
       ports: soak_ports,
@@ -1730,6 +1741,7 @@ pub fn the_near_arguments_the_soak_script_passes_parse_as_before_test() -> Nil {
       equip: False,
       drop: option.None,
       hunt: option.None,
+      loot: False,
       weapons_of: option.None,
       equip_answers: option.None,
       ports: Ports(sts_port: 6600, auth_port: 23_115, game_port: 24_000),
@@ -2256,6 +2268,29 @@ type HuntWait {
   SittingEnded
 }
 
+/// Runs the server's clock a second and reads what the bot reported while it ran, again for
+/// as long as it reported something and `done` does not hold: a bot waits for the clock after
+/// it reports, so a test that reads an event without running the clock for it waits for a
+/// bot that waits for the clock. Gives `seen` with what was read, the newest first.
+fn clock_run_until_quiet(
+  events events: process.Subject(sitting_bot.Event),
+  time time: driven_time.Time,
+  seen seen: List(sitting_bot.Event),
+  done done: fn(List(sitting_bot.Event)) -> Bool,
+) -> List(sitting_bot.Event) {
+  driven_time.advance(time:, ms: 1000)
+  let later =
+    already_there.drained(
+      from: events,
+      because: "the test reads what the bot reported while the server's clock ran",
+    )
+  let seen = list.append(list.reverse(later), seen)
+  case later, done(seen) {
+    [], _ | _, True -> seen
+    _, False -> clock_run_until_quiet(events:, time:, seen:, done:)
+  }
+}
+
 /// Every event the bot reports, in order, up to the first for which `done` holds of what has
 /// been seen so far. The server's clock runs a second after each event the bot reports, so
 /// the server answers what the bot has sent; the bot's own events pace the test. The test
@@ -2282,22 +2317,20 @@ fn events_while_time_runs(
         )
       {
         SittingEnded -> panic as "the bot's sitting ended before its hunt did"
-        Reported(event) -> {
-          driven_time.advance(time:, ms: 1000)
-          let later =
-            already_there.drained(
-              from: events,
-              because: "the test reads what the bot reported while the server's clock ran",
-            )
+        Reported(event) ->
           events_while_time_runs(
             events:,
             finished:,
             time:,
-            seen: list.append(list.reverse(later), [event, ..seen]),
+            seen: clock_run_until_quiet(
+              events:,
+              time:,
+              seen: [event, ..seen],
+              done:,
+            ),
             rounds: rounds - 1,
             done:,
           )
-        }
       }
   }
 }
@@ -2357,6 +2390,7 @@ pub fn a_hunting_bot_draws_targets_auto_attacks_and_kills_a_creature_test() -> N
                 sitting_bot.HuntDuty(
                   creature_id: option.Some(24_099),
                   weapons_of: option.None,
+                  loot: False,
                   every_ms: 250,
                   clock: fn() { driven_time.now(time:).monotonic_ms },
                 ),
@@ -2447,6 +2481,22 @@ pub fn a_hunting_bot_draws_targets_auto_attacks_and_kills_a_creature_test() -> N
         _ -> Error(Nil)
       }
     })
+  assert list.filter(drained, fn(event) {
+      case event {
+        sitting_bot.Checked(line:) -> string.starts_with(line, "loot ")
+        sitting_bot.LootSent(..) -> True
+        _ -> False
+      }
+    })
+    == []
+    as "a hunt without the loot flag prints no loot line and sends no take or vacuum"
+  assert list.all(seen, fn(event) {
+    case event {
+      sitting_bot.LootSent(..) -> False
+      _ -> True
+    }
+  })
+    as "none of its events is a loot send"
   assert list.map(lines, fn(line) {
       let assert Ok(#(verdict, _reason)) = string.split_once(line, ". ")
         as "a check's line is its name and verdict, then its reason"
@@ -2460,6 +2510,216 @@ pub fn a_hunting_bot_draws_targets_auto_attacks_and_kills_a_creature_test() -> N
       "hunt kill: PASS",
     ]
     as "the target, auto-attack, stop and kill lines say PASS, in order, and the weapons line says NOT SEEN, since no second bot watched it"
+  game_client.close(game: zed)
+  login_support.stop(started)
+}
+
+/// What the loot sent, in order, from the events the bot reported.
+fn loot_sends_of(events events: List(sitting_bot.Event)) -> List(loot.Send) {
+  list.filter_map(events, fn(event) {
+    case event {
+      sitting_bot.LootSent(send:) -> Ok(send)
+      _ -> Error(Nil)
+    }
+  })
+}
+
+pub fn a_looting_bot_takes_one_drop_then_vacuums_the_rest_through_the_whole_server_test() -> Nil {
+  use <- owned_test.run(120_000)
+  let time = driven_time.new()
+  // Two Megatech Battlebots (Creature2 24099) near the place the bot is seated at, that do not
+  // respawn inside the test. The hunt holds the lowest unit id it has been shown when it
+  // looks, so which of the two it holds first is the order the server shows them in, which
+  // the test does not set. The armed attack strikes every creature in its reach, whichever
+  // the bot holds, and the hunt counts the death of any Battlebot after its first press. The
+  // near one has 1 health: it dies of the first press, whether it is the one held or not. The
+  // far one has more health, so it dies of the presses that follow. Either order of showing
+  // gives two kills, so the test asserts what holds in both: one take, then one vacuum.
+  // The creature's drop list holds one item, stimpack 14838, whichever the connection's seed
+  // is, as in `game_wire_loot_test`: each kill the bot makes puts one drop at its corpse.
+  let battlebot = fn(number, z, health) {
+    creature_spawn.Spawn(
+      ..spawn_support.megatech_battlebot(),
+      id: spawn_id.SpawnId(number),
+      health:,
+      place: beast_place(x: 1.5, z:),
+    )
+  }
+  let assert Ok(lists) =
+    creature_drop.select(
+      rows: [
+        creature_drop.Row(
+          creature_id: 24_099,
+          list_id: 1,
+          kills: 20,
+          rank_guess: False,
+          item2_id: option.Some(14_838),
+          drops: option.Some(3),
+        ),
+      ],
+      tables: character_tables.shared(),
+    )
+    as "the planted list is of rows the tables hold"
+  let started =
+    login_support.start_with(time:, change: fn(settings) {
+      server.Settings(
+        ..settings,
+        game: server.Served(
+          ..settings.game,
+          settings: connection_state.Settings(
+            ..settings.game.settings,
+            tables: fixture_tables.shared(),
+            drops: lists,
+          ),
+        ),
+        world: server.World(
+          ..settings.world,
+          spawns: spawn_support.key_in(
+            world_id: 1387,
+            spawns: [battlebot(1, 1.5, 1), battlebot(2, -10.5, 20)],
+            respawn_ms: 3_600_000,
+          ),
+        ),
+      )
+    })
+  let #(zed, zed_character) =
+    new_player(started:, number: 1, character_name: "Zed Qu")
+  send_play(game: zed, character_id: zed_character)
+  let #(_burst, _zed_have) = game_client.read_entry_kept(game: zed, have: <<>>)
+  let pool = pog.named_connection(started.settings.pool.pool_name)
+  let assert Ok(seat) = sitting_bot.seat(pool:, near: "Zed Qu")
+    as "the bot is seated near the player"
+  let assert Ok(_) =
+    pog.query("update character set class_id = 4 where name = 'Sitting Bot'")
+    |> pog.execute(pool)
+    as "the bot's character is made a Medic"
+  let events = process.new_subject()
+  let finished = process.new_subject()
+  let bot =
+    process.spawn_unlinked(fn() {
+      process.send(
+        finished,
+        sitting_bot.sit(
+          ports: login_support.ports(started),
+          seat:,
+          where: sitting_bot.Beside(name: "Zed Qu"),
+          schedule: sitting_bot.Schedule(
+            walk: sitting_bot.Stand,
+            chat_every_ms: 300_000,
+            whisper: option.None,
+            press: option.None,
+            checks: [
+              sitting_bot.HuntCheck(
+                sitting_bot.HuntDuty(
+                  creature_id: option.Some(24_099),
+                  weapons_of: option.None,
+                  loot: True,
+                  every_ms: 250,
+                  clock: fn() { driven_time.now(time:).monotonic_ms },
+                ),
+              ),
+            ],
+          ),
+          names: fixture_names(),
+          routes: no_routes(),
+          for_ms: 600_000,
+          report: fn(event) { process.send(events, event) },
+        ),
+      )
+    })
+  let seen =
+    events_while_time_runs(
+      events:,
+      finished:,
+      time:,
+      seen: [],
+      rounds: 400,
+      done: fn(seen) {
+        let ordered = list.reverse(seen)
+        let vacuumed =
+          list.flat_map(loot_sends_of(ordered), fn(send) {
+            case send {
+              loot.Vacuum(loot_ids:) -> loot_ids
+              _ -> []
+            }
+          })
+        // The server answers a vacuum with a 0x8a5 for each drop it grants, after the store
+        // saved it; the bot is stopped only when each vacuumed drop's answer reached it.
+        list.contains(hunt_sends_of(ordered), hunt.SheatheWeapons)
+        && vacuumed != []
+        && list.all(vacuumed, fn(loot_id) {
+          list.any(ordered, fn(event) {
+            case event {
+              sitting_bot.LootTaken(loot_id: heard, ..) -> heard == loot_id
+              _ -> False
+            }
+          })
+        })
+      },
+    )
+  driven_time.advance(time:, ms: 3500)
+  sitting_bot.request_stop(bot)
+  let sends =
+    list.filter(loot_sends_of(seen), fn(send) {
+      case send {
+        loot.WalkTo(..) -> False
+        _ -> True
+      }
+    })
+  let assert [
+    loot.Take(owner_unit_id: taken_owner, loot_id: taken_loot),
+    loot.Vacuum(loot_ids: [vacuumed_loot]),
+  ] = sends
+    as "one take of the first kill's drop, then one vacuum of the second kill's drop"
+  assert taken_loot != vacuumed_loot as "the two drops are two pickup units"
+  assert list.contains(
+    seen,
+    sitting_bot.CreatureShown(unit_id: taken_owner, creature_id: 24_099),
+  )
+    as "the take names the corpse of a Battlebot the server showed the bot"
+  // The hunt ends with its two kills: it clears the target after each kill it held, which is
+  // one or two clears by the order, and it sheathes once.
+  assert list.count(hunt_sends_of(seen), fn(send) {
+      send == hunt.SheatheWeapons
+    })
+    == 1
+    as "the hunt sheathed its weapons once"
+  assert list.any(hunt_sends_of(seen), fn(send) { send == hunt.ClearTarget })
+    as "and cleared its target"
+  let _tally =
+    open_wait.received(
+      from: finished,
+      what: "the bot to end when its time is up",
+    )
+  let drained =
+    already_there.drained(
+      from: events,
+      because: "the bot sent each event before it gave its tally, which the test took",
+    )
+  let lines =
+    list.filter_map(drained, fn(event) {
+      case event {
+        sitting_bot.Checked(line:) ->
+          case string.starts_with(line, "loot ") {
+            True -> Ok(line)
+            False -> Error(Nil)
+          }
+        _ -> Error(Nil)
+      }
+    })
+  assert list.map(lines, fn(line) {
+      let assert Ok(#(verdict, _reason)) = string.split_once(line, ". ")
+        as "a check's line is its name and verdict, then its reason"
+      verdict
+    })
+    == [
+      "loot notify: PASS",
+      "loot pickup units: PASS",
+      "loot take: PASS",
+      "loot vacuum: PASS",
+      "loot bag message: PASS",
+    ]
+    as "the five loot lines say PASS, in order"
   game_client.close(game: zed)
   login_support.stop(started)
 }
@@ -4613,6 +4873,16 @@ fn seated_to_hunt(
   time time: driven_time.Time,
   events events: process.Subject(sitting_bot.Event),
 ) -> sitting_bot.Sitting {
+  seated_to_hunt_looting(peer:, time:, events:, loot: False)
+}
+
+/// The same bot, with the loot flag of the hunt as `loot` says.
+fn seated_to_hunt_looting(
+  peer peer: tutorial_bot_support.Peer,
+  time time: driven_time.Time,
+  events events: process.Subject(sitting_bot.Event),
+  loot loot: Bool,
+) -> sitting_bot.Sitting {
   seated_on(
     game: peer.game,
     walk: sitting_bot.Stand,
@@ -4625,6 +4895,7 @@ fn seated_to_hunt(
         sitting_bot.HuntDuty(
           creature_id: option.Some(hunted_creature),
           weapons_of: option.None,
+          loot:,
           every_ms: 250,
           clock: fn() { driven_time.now(time:).monotonic_ms },
         ),
@@ -4736,6 +5007,55 @@ pub fn hunt_arguments_are_read_or_refused_test() -> Nil {
   assert hunt_of(with(["--weapons-of", "Hunter", "--prepare"]))
     == Error(sitting_bot.HuntIsForTheFullRun(flag: "--weapons-of"))
     as "it is refused with a run that is not the full one"
+  // --loot takes the drops of what --hunt kills, so it is given with --hunt; the sentences are
+  // the tool's own choice.
+  let loot_of = fn(arguments) {
+    sitting_bot.parse_arguments(arguments)
+    |> result.map(fn(options) { options.loot })
+  }
+  assert loot_of(with(["--hunt", "24099", "--loot", "--walk", "stand"]))
+    == Ok(True)
+    as "the flag with a hunt and a bot that stands turns the loot on"
+  assert loot_of(with(["--loot", "--walk", "stand", "--hunt", "24099"]))
+    == Ok(True)
+    as "in either order"
+  assert loot_of(with(["--hunt", "24099", "--loot"]))
+    == Error(sitting_bot.LootNeedsStand)
+    as "a bot beside a character follows it unless told to stand, and loot judges range from one place"
+  assert loot_of(with(["--hunt", "24099", "--loot", "--walk", "follow"]))
+    == Error(sitting_bot.LootNeedsStand)
+    as "a following bot leaves the place its drops are judged from"
+  assert loot_of(with(["--hunt", "24099", "--loot", "--walk", "circle"]))
+    == Error(sitting_bot.LootNeedsStand)
+    as "so does a circling one"
+  assert loot_of(with(["--hunt", "24099"])) == Ok(False)
+    as "the loot is off unless given"
+  assert loot_of(with(["--loot"])) == Error(sitting_bot.LootNeedsHunt)
+    as "the flag without --hunt is refused"
+  assert loot_of(with(["--weapons-of", "Hunter", "--loot"]))
+    == Error(sitting_bot.LootNeedsHunt)
+    as "a witness hunts nothing, so it takes no loot"
+  assert loot_of(with(["--hunt", "24099", "--loot", "--prepare"]))
+    == Error(sitting_bot.HuntIsForTheFullRun(flag: "--hunt"))
+    as "the flag follows the hunt's refusals: the full run only"
+  assert loot_of(with(["--hunt", "24099", "--loot", "--drop", "7"]))
+    == Error(sitting_bot.FlagsExclude(first: "--hunt", second: "--drop"))
+    as "and so does the hunt's exclusion of the drop run"
+  assert string.contains(
+    sitting_bot.describe_usage(sitting_bot.UnknownArgument(text: "--nope")),
+    "[--loot]",
+  )
+    as "the usage text names the flag"
+  assert string.contains(
+    sitting_bot.describe_usage(sitting_bot.LootNeedsHunt),
+    "--hunt",
+  )
+    as "the refusal says the hunt is what is missing"
+  assert string.contains(
+    sitting_bot.describe_usage(sitting_bot.LootNeedsStand),
+    "--walk stand",
+  )
+    as "the refusal says the walk that is needed"
 }
 
 /// The messages the bot sent as (message id, body) pairs.
@@ -4817,6 +5137,118 @@ pub fn the_frames_the_bot_reads_reach_the_hunt_and_its_sends_follow_test() -> Ni
       Ok("hunt kill: PASS"),
     ]
     as "the lines say what the bot read, 10 s after the press on the hunt's clock: the target and the press answered by the cast, no cast after it, the kill read"
+}
+
+/// The notice of the loot of corpse `owner` that holds one stimpack drop with this loot id.
+fn loot_notice_frame(owner owner: Int, loot_id loot_id: Int) -> Frame {
+  let assert Ok(body) =
+    loot_notify.encode(
+      LootNotify(owner_unit_id: owner, parent_unit_id: 0, explosion: 0, items: [
+        stimpack_drop(loot_id:),
+      ]),
+    )
+    as "0x7f2 encodes"
+  Frame(message_id: 0x07F2, body:)
+}
+
+fn stimpack_drop(loot_id loot_id: Int) -> LootItem {
+  LootItem(
+    loot_id:,
+    loot_type: 1,
+    item_id: 14_838,
+    amount: 1,
+    can_loot: 1,
+    requires_roll: 0,
+    master_only: 0,
+    explosion: 0,
+    roll_time_ms: 0,
+    circuit_random: 0,
+    glyph_random: 0,
+    item_quality_id: 0,
+    master_list: [],
+  )
+}
+
+pub fn the_death_of_a_hunted_creature_the_press_struck_is_a_kill_the_loot_takes_from_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The default attack strikes every creature in reach, so the second Battlebot can die while
+  // the hunt holds the first. Its 0x88C is a kill of the hunt's, and the loot takes the drop
+  // of the notice that names its corpse.
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  let held_unit = 0x2001
+  let struck_unit = 0x2002
+  let pickup_unit = 0x2003
+  let events = process.new_subject()
+  let sitting =
+    seated_to_hunt_looting(peer:, time: driven_time.new(), events:, loot: True)
+  let read = fn(sitting, frame) { sitting_bot.read(sitting, frame) }
+  let sitting =
+    read(
+      sitting,
+      tutorial_bot_support.created_creature(
+        unit_id: held_unit,
+        creature_id: hunted_creature,
+      ),
+    )
+  let sitting =
+    read(
+      sitting,
+      tutorial_bot_support.created_creature(
+        unit_id: struck_unit,
+        creature_id: hunted_creature,
+      ),
+    )
+  let sitting = sitting_bot.check_step(sitting:, index: 0)
+  assert list.contains(sent_bodies(peer:), #(0x00E3, <<1>>))
+    as "the hunt holds the first unit and has pressed"
+  let sitting = read(sitting, dead_frame(unit_id: struck_unit))
+  let sitting =
+    read(sitting, loot_notice_frame(owner: struck_unit, loot_id: pickup_unit))
+  let sitting =
+    read(sitting, tutorial_bot_support.created_pickup(unit_id: pickup_unit))
+  // The pickup is far from the bot: the loot walks onto it, and takes on the tick after.
+  let _sitting = sitting_bot.check_step(sitting:, index: 0)
+  let sends =
+    loot_sends_of(already_there.drained(
+      from: events,
+      because: "the bot reports each event as it reads the frame",
+    ))
+  assert list.contains(
+    sends,
+    loot.Take(owner_unit_id: struck_unit, loot_id: pickup_unit),
+  )
+    as "the drop of the struck creature, which is not the held target, is taken"
+}
+
+pub fn the_vacuums_answer_is_reported_when_the_bot_reads_it_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The server answers each drop it grants with a 0x8a5. The bot reports it, so a run can wait
+  // for the answer before it stops the bot.
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  let events = process.new_subject()
+  let sitting =
+    seated_to_hunt_looting(peer:, time: driven_time.new(), events:, loot: True)
+  let assert Ok(body) =
+    loot_taken.encode(LootTaken(
+      owner_unit_id: 0x2002,
+      looter_unit_id: checked_bot_unit_id,
+      item: stimpack_drop(loot_id: 0x2003),
+    ))
+    as "0x8a5 encodes"
+  let _sitting = sitting_bot.read(sitting, Frame(message_id: 0x08A5, body:))
+  assert already_there.drained(
+      from: events,
+      because: "the bot reports each event as it reads the frame",
+    )
+    == [
+      sitting_bot.LootTaken(
+        owner_unit_id: 0x2002,
+        looter_unit_id: checked_bot_unit_id,
+        loot_id: 0x2003,
+        item_id: 14_838,
+      ),
+    ]
+    as "the answer is reported with the corpse, the looter and the drop"
 }
 
 pub fn the_hunts_checks_read_the_clock_the_duty_gives_not_the_wall_clock_test() -> Nil {
@@ -4924,6 +5356,31 @@ pub fn the_hunt_gaps_are_listed_test() -> Nil {
     #("Creature2 id", "a creature named by its Creature2 id only"),
     #("cast it brings", "the target judged only by the cast it brings"),
     #("combat log", "the combat log option the bot does not send"),
+  ]
+  list.each(stated, fn(row) {
+    let #(word, what) = row
+    assert string.contains(text, word) as { "the entry names " <> what }
+  })
+}
+
+pub fn the_loot_gaps_are_listed_test() -> Nil {
+  use <- owned_test.run(5000)
+  use <- unitest.tags(["registry", "coverage", "gaps"])
+  let loot_entries =
+    sitting_bot.gaps()
+    |> list.filter(fn(entry) { entry.area == "Sitting bot loot" })
+    |> list.map(fn(entry) { entry.missing })
+  let text = string.join(loot_entries, "\n")
+  assert loot_entries != [] as "the loot states its gaps"
+  let stated = [
+    #(
+      "drawn",
+      "the pickup's drawn spot, which differs from the server's position",
+    ),
+    #("one-item", "the one-item bit of the take, which the bot never sets"),
+    #("cash", "the cash drop, which the bot does not take"),
+    #("loot spells", "the spells that loot, which the bot does not cast"),
+    #("60 s", "the drop's expiry, which the bot does not wait out"),
   ]
   list.each(stated, fn(row) {
     let #(word, what) = row

@@ -3,7 +3,7 @@
 //// character appear in the same map, move, talk and leave.
 ////
 //// ```
-//// gleam run -m bots/sitting_bot -- --near "<character name>" | --place WORLD,ZONE,X,Y,Z [--minutes N] [--walk follow|circle|stand] [--as "<bot character name>"] [--press "<ability name or Spell4Base id>" --at "<character name>" [--press-every SECONDS]] [--faction ID] [--level N] [--trainer] [--equip] [--drop CREATURE2_ID] [--hunt CREATURE2_ID] [--weapons-of "<character name>"] [--equip-answers FILE] [--ports STS,AUTH,GAME] [--prepare | --prepared]
+//// gleam run -m bots/sitting_bot -- --near "<character name>" | --place WORLD,ZONE,X,Y,Z [--minutes N] [--walk follow|circle|stand] [--as "<bot character name>"] [--press "<ability name or Spell4Base id>" --at "<character name>" [--press-every SECONDS]] [--faction ID] [--level N] [--trainer] [--equip] [--drop CREATURE2_ID] [--hunt CREATURE2_ID [--loot]] [--weapons-of "<character name>"] [--equip-answers FILE] [--ports STS,AUTH,GAME] [--prepare | --prepared]
 //// ```
 ////
 //// ```
@@ -94,6 +94,14 @@
 ////   the client allows as a target, else the run is refused before the bot is touched. It takes
 ////   what `--drop` takes, and is refused with `--prepare`, `--prepared`, `--press`, `--at`,
 ////   `--equip`, `--drop`, `--trainer` and `--equip-answers`.
+//// - `--loot`, given with `--hunt`, makes the hunt kill twice and adds the loot and its five
+////   checks (`bots/sitting_bot/loot`, `bots/sitting_bot/loot_checks`): after the first kill
+////   the bot waits for the loot notice (0x07F2) and its pickup units (0x0262 of type 18), walks
+////   onto the first drop's pickup unit when it is further than the click's range, takes it
+////   (0x014F), then kills the second creature and vacuums (0x01AD) the drops in range. The
+////   lines are `loot notify`, `loot pickup units`, `loot take`, `loot vacuum` and `loot bag
+////   message`, each PASS, FAIL or NOT SEEN; a take the server answers with nothing says NOT SEEN
+////   (a full bag). It needs `--hunt`, and no person has to be at a client.
 //// - `--weapons-of "<character name>"` makes the bot a witness: it reads the weapons state (the stat
 ////   15 of 0x0938) the server tells it of that player, and its one line, `hunt weapons`, says
 ////   PASS when the weapons were drawn and then sheathed. It is for the hunter's run beside it.
@@ -274,6 +282,8 @@ import bots/sitting_bot/fight_checks
 import bots/sitting_bot/follow.{type Following}
 import bots/sitting_bot/hunt
 import bots/sitting_bot/hunt_checks
+import bots/sitting_bot/loot
+import bots/sitting_bot/loot_checks
 import bots/sitting_bot/probe_checks
 import bots/sitting_bot/probe_picks
 import bots/sitting_bot/seat_rule.{type Place, Place}
@@ -348,6 +358,7 @@ pub type Options {
     equip: Bool,
     drop: Option(Int),
     hunt: Option(Int),
+    loot: Bool,
     weapons_of: Option(String),
     equip_answers: Option(String),
     ports: Ports,
@@ -422,6 +433,11 @@ pub type Usage {
   DropIsForTheFullRun
   NotAHunt(text: String)
   HuntTwice
+  /// `--loot` takes the loot of the creatures `--hunt` kills, so it is given with it.
+  LootNeedsHunt
+  /// `--loot` judges each drop's range from the place the bot stands at, which a following or
+  /// circling bot leaves, so it is given with `--walk stand`.
+  LootNeedsStand
   WeaponsOfTwice
   /// `--hunt` or `--weapons-of`, named with its dashes, is for the full run.
   HuntIsForTheFullRun(flag: String)
@@ -458,6 +474,7 @@ type Raw {
     equip: Bool,
     drop: Option(Int),
     hunt: Option(Int),
+    loot: Bool,
     weapons_of: Option(String),
     equip_answers: Option(String),
     ports: Option(Ports),
@@ -490,6 +507,7 @@ pub fn parse_arguments(arguments: List(String)) -> Result(Options, Usage) {
       equip: False,
       drop: None,
       hunt: None,
+      loot: False,
       weapons_of: None,
       equip_answers: None,
       ports: None,
@@ -595,6 +613,7 @@ fn parse(
       parse(arguments: rest, raw: Raw(..raw, hunt: Some(creature_id)))
     }
     ["--hunt"] -> Error(MissingValue(flag: "--hunt"))
+    ["--loot", ..rest] -> parse(arguments: rest, raw: Raw(..raw, loot: True))
     ["--weapons-of", name, ..rest] if name != "" ->
       case raw.weapons_of {
         Some(_) -> Error(WeaponsOfTwice)
@@ -751,6 +770,8 @@ fn finished(raw raw: Raw) -> Result(Options, Usage) {
       }),
     ),
   )
+  use <- bool.guard(raw.loot && option.is_none(raw.hunt), Error(LootNeedsHunt))
+  use <- bool.guard(raw.loot && walk != Stand, Error(LootNeedsStand))
   use press <- result.map(case raw.ability, raw.at {
     None, None -> Ok(None)
     Some(_), None -> Error(PressNeedsAt)
@@ -775,15 +796,16 @@ fn finished(raw raw: Raw) -> Result(Options, Usage) {
     equip: raw.equip,
     drop: raw.drop,
     hunt: raw.hunt,
+    loot: raw.loot,
     weapons_of: raw.weapons_of,
     equip_answers: raw.equip_answers,
     ports: option.unwrap(raw.ports, local_ports()),
   )
 }
 
-fn describe_usage(usage: Usage) -> String {
+pub fn describe_usage(usage: Usage) -> String {
   let how =
-    "usage: gleam run -m bots/sitting_bot -- --near \"<character name>\" | --place WORLD,ZONE,X,Y,Z [--minutes N] [--walk follow|circle|stand] [--as \"<bot character name>\"] [--press \"<ability name or Spell4Base id>\" --at \"<character name>\" [--press-every SECONDS]] [--faction ID] [--level N] [--trainer] [--equip] [--drop CREATURE2_ID] [--hunt CREATURE2_ID] [--weapons-of \"<character name>\"] [--equip-answers FILE] [--ports STS,AUTH,GAME] [--prepare | --prepared]"
+    "usage: gleam run -m bots/sitting_bot -- --near \"<character name>\" | --place WORLD,ZONE,X,Y,Z [--minutes N] [--walk follow|circle|stand] [--as \"<bot character name>\"] [--press \"<ability name or Spell4Base id>\" --at \"<character name>\" [--press-every SECONDS]] [--faction ID] [--level N] [--trainer] [--equip] [--drop CREATURE2_ID] [--hunt CREATURE2_ID [--loot]] [--weapons-of \"<character name>\"] [--equip-answers FILE] [--ports STS,AUTH,GAME] [--prepare | --prepared]"
   case usage {
     MissingNear -> "no character to sit near is named\n" <> how
     NotMinutes(text:) ->
@@ -849,6 +871,12 @@ fn describe_usage(usage: Usage) -> String {
       <> "\"\n"
       <> how
     HuntTwice -> "--hunt is given once\n" <> how
+    LootNeedsHunt ->
+      "--loot takes the loot of what --hunt kills, so --hunt is given with it\n"
+      <> how
+    LootNeedsStand ->
+      "--loot judges each drop's range from the place the bot stands at, so it is given with --walk stand\n"
+      <> how
     WeaponsOfTwice -> "--weapons-of is given once\n" <> how
     HuntIsForTheFullRun(flag:) ->
       flag
@@ -1255,6 +1283,7 @@ pub type HuntDuty {
   HuntDuty(
     creature_id: Option(Int),
     weapons_of: Option(String),
+    loot: Bool,
     every_ms: Int,
     clock: fn() -> Int,
   )
@@ -1309,6 +1338,22 @@ pub fn client_schedule(walk walk: Walk, where where: Where) -> Schedule {
 /// What the sitting bot's schedule leaves undone.
 pub fn gaps() -> List(gap.Entry) {
   [
+    gap.Entry(
+      area: "Sitting bot loot",
+      missing: "the drawn spot of a pickup unit: the client tosses the pickup along an arc, so its drawn spot is 7 to 12 units from the server position the bot reads from the 0x0262 and walks onto, and the bot has no drawn spot, so whether the client's own click range (5.0) holds at the drawn spot is judged by the person",
+    ),
+    gap.Entry(
+      area: "Sitting bot loot",
+      missing: "the one-item bit of the take: the bot always sends it clear, so a take with the bit set, which the server refuses, is not tried",
+    ),
+    gap.Entry(
+      area: "Sitting bot loot",
+      missing: "a cash drop and the loot spells: the vacuum names a cash drop at any range as the client's check does, but the sitting never ran a creature that drops cash, and the bot does not take a drop by walking over it (that takes only cash and loot spells)",
+    ),
+    gap.Entry(
+      area: "Sitting bot loot",
+      missing: "the expiry of a drop: a take the server answers with nothing (a full bag) says NOT SEEN, and the bot does not wait the 60 s after the kill that the live server took before it sent the removal 0x08A1",
+    ),
     gap.Entry(
       area: "Sitting bot place",
       missing: "a quiet bot at a place: it sends one chat line every 10 s, on Say, Yell, Emote and Zone in turn, as a bot beside a character does, and no option turns the lines off",
@@ -1609,6 +1654,10 @@ pub type Event {
   /// A message of the hunt the bot sent: a target, a press of the default attack or a weapon
   /// toggle.
   HuntSent(send: hunt.Send)
+  /// A message of the loot the bot sent: a walk onto a pickup, a take or the vacuum.
+  LootSent(send: loot.Send)
+  /// A 0x08A5 the bot read: the server granted this drop of a corpse to a looter.
+  LootTaken(owner_unit_id: Int, looter_unit_id: Int, loot_id: Int, item_id: Int)
   /// The server ended the connection.
   ServerEnded(reason: String)
   /// A line the bot ends with for one check of the combat sitting: PASS, FAIL or
@@ -1662,6 +1711,8 @@ fn of_unit(event: Event) -> OfUnit {
     | LearnAnswered(..)
     | EquipMoveSent(..)
     | HuntSent(..)
+    | LootSent(..)
+    | LootTaken(..)
     | ServerEnded(..)
     | Checked(..) -> Other
   }
@@ -1727,6 +1778,8 @@ fn note(tally tally: Tally, event event: Event) -> #(Tally, Bool) {
     | LearnAnswered(..)
     | EquipMoveSent(..)
     | HuntSent(..)
+    | LootSent(..)
+    | LootTaken(..)
     | ServerEnded(..)
     | Checked(..) -> #(tally, True)
   }
@@ -1827,6 +1880,16 @@ fn describe(event: Event) -> String {
       <> "/"
       <> int.to_string(to.bag_index)
     HuntSent(send:) -> "sent " <> describe_hunt_send(send:)
+    LootSent(send:) -> "sent " <> describe_loot_send(send:)
+    LootTaken(owner_unit_id:, looter_unit_id:, loot_id:, item_id:) ->
+      "heard the loot "
+      <> int.to_string(loot_id)
+      <> " of item "
+      <> int.to_string(item_id)
+      <> " of unit "
+      <> int.to_string(owner_unit_id)
+      <> " taken by unit "
+      <> int.to_string(looter_unit_id)
     ServerEnded(reason:) -> "the server ended the connection: " <> reason
     Checked(line:) -> line
   }
@@ -1840,6 +1903,25 @@ fn describe_hunt_send(send send: hunt.Send) -> String {
     hunt.ClearTarget -> "target 0x0185: none"
     hunt.Attack -> "default attack 0x00E3"
     hunt.SheatheWeapons -> "weapons toggle 0x0177: sheathe"
+  }
+}
+
+/// What the loot's message says: its message id and what it does.
+fn describe_loot_send(send send: loot.Send) -> String {
+  case send {
+    loot.WalkTo(place: #(x, _y, z)) ->
+      "walk 0x0637 onto the pickup at "
+      <> float.to_string(x)
+      <> ", "
+      <> float.to_string(z)
+    loot.Take(owner_unit_id:, loot_id:) ->
+      "take 0x014F: corpse "
+      <> int.to_string(owner_unit_id)
+      <> ", loot "
+      <> int.to_string(loot_id)
+    loot.Vacuum(loot_ids:) ->
+      "vacuum 0x01AD: loot "
+      <> string.join(list.map(loot_ids, int.to_string), ", ")
   }
 }
 
@@ -2124,19 +2206,38 @@ pub fn sitting_in(
             ready_ms: 0,
           ))
         HuntCheck(duty) ->
-          RunningHunt(Hunting(
-            duty:,
-            started_ms: duty.clock(),
-            own_unit_id: player.unit_id,
-            hunt: option.map(duty.creature_id, fn(creature_id) {
-              hunt.new(creature_id:, kills_wanted: hunt.kills_wanted)
-            }),
-            checks: hunt_checks.new(
+          RunningHunt(
+            Hunting(
+              duty:,
+              started_ms: duty.clock(),
               own_unit_id: player.unit_id,
-              creature_id: duty.creature_id,
-              watching: duty.weapons_of,
+              hunt: option.map(duty.creature_id, fn(creature_id) {
+                hunt.new(
+                  creature_id:,
+                  kills_wanted: hunt.kills_for(looting: duty.loot),
+                )
+              }),
+              checks: hunt_checks.new(
+                own_unit_id: player.unit_id,
+                creature_id: duty.creature_id,
+                watching: duty.weapons_of,
+              ),
+              loot: case duty.loot {
+                True ->
+                  Some(Looting(
+                    rule: loot.took(
+                      loot: loot.new(own_unit_id: player.unit_id),
+                      heard: loot.Placed(place: game_client.placed_at(
+                        unit: player,
+                      )),
+                      at_ms: 0,
+                    ),
+                    checks: loot_checks.new(own_unit_id: player.unit_id),
+                  ))
+                False -> None
+              },
             ),
-          ))
+          )
         ProbeCheck(duty) ->
           RunningProbe(
             probe_checks.new(plan: probe_picks.probes_in(
@@ -2174,7 +2275,14 @@ type Hunting {
     own_unit_id: Int,
     hunt: Option(hunt.Hunt),
     checks: hunt_checks.State,
+    loot: Option(Looting),
   )
+}
+
+/// The loot of a looting hunt: the rule that decides the walk, the take and the vacuum, and
+/// what the checks have read. Both are timed by the hunt's clock.
+type Looting {
+  Looting(rule: loot.Loot, checks: loot_checks.State)
 }
 
 /// A check the sitting runs, with what its rule has read.
@@ -2241,15 +2349,32 @@ fn step(
 
 /// The hunt sends what its rule says is next at the time since the sitting began, reports
 /// each message and hands it to the checks; an ending the rule reached is handed to them too.
+/// A looting hunt then steps its loot, which goes on after the hunt has ended.
 fn hunt_stepped(
   sitting sitting: Sitting,
   hunting hunting: Hunting,
 ) -> #(Sitting, RunningCheck) {
-  case hunting.hunt {
-    None -> #(sitting, RunningHunt(hunting))
-    Some(running) -> {
-      let at_ms = hunt_ms(hunting:)
-      let #(running, sends) =
+  let at_ms = hunt_ms(hunting:)
+  let #(sitting, hunting) = hunt_decided(sitting:, hunting:, at_ms:)
+  let #(sitting, hunting) = loot_stepped(sitting:, hunting:, at_ms:)
+  #(sitting, RunningHunt(hunting))
+}
+
+/// The hunt's own step. A looting hunt that has killed waits for the take of its first drop
+/// before it targets the next creature.
+fn hunt_decided(
+  sitting sitting: Sitting,
+  hunting hunting: Hunting,
+  at_ms at_ms: Int,
+) -> #(Sitting, Hunting) {
+  let waits = case hunting.loot {
+    Some(looting) -> loot.waiting(loot: looting.rule, at_ms:)
+    None -> False
+  }
+  case hunting.hunt, waits {
+    None, _ | _, True -> #(sitting, hunting)
+    Some(running), False -> {
+      let #(after, sends) =
         hunt.step(hunt: running, creatures: sitting.creatures, at_ms:)
       let sitting = list.fold(sends, sitting, hunt_sent)
       let checks =
@@ -2266,23 +2391,109 @@ fn hunt_stepped(
             hunt.DrawWeapons | hunt.ClearTarget | hunt.SheatheWeapons -> checks
           }
         })
-      #(
-        sitting,
-        RunningHunt(
-          Hunting(
-            ..hunting,
-            hunt: Some(running),
-            checks: hunt_ended(
-              before: hunting.hunt,
-              after: running,
-              checks:,
+      let hunting =
+        Hunting(
+          ..hunting,
+          hunt: Some(after),
+          checks: hunt_ended(before: hunting.hunt, after:, checks:, at_ms:),
+        )
+      #(sitting, hunting)
+    }
+  }
+}
+
+/// The loot after the server or the hunt told it something: the rule and the checks read it.
+fn loot_heard(
+  hunting hunting: Hunting,
+  heard heard: loot.Heard,
+  at_ms at_ms: Int,
+) -> Hunting {
+  case hunting.loot {
+    None -> hunting
+    Some(looting) ->
+      Hunting(
+        ..hunting,
+        loot: Some(Looting(
+          rule: loot.took(loot: looting.rule, heard:, at_ms:),
+          checks: loot_checks.heard(state: looting.checks, heard:, at_ms:),
+        )),
+      )
+  }
+}
+
+/// The loot sends what its rule says is next, reports each message and hands it to the checks.
+/// A walk is taken as done: the bot stands at the pickup unit's place from then on.
+fn loot_stepped(
+  sitting sitting: Sitting,
+  hunting hunting: Hunting,
+  at_ms at_ms: Int,
+) -> #(Sitting, Hunting) {
+  case hunting.loot {
+    None -> #(sitting, hunting)
+    Some(looting) -> {
+      let #(rule, sends) = loot.step(loot: looting.rule, at_ms:)
+      let hunting = Hunting(..hunting, loot: Some(Looting(..looting, rule:)))
+      list.fold(sends, #(sitting, hunting), fn(held, send) {
+        let #(sitting, hunting) = held
+        let sitting = loot_sent(sitting:, send:)
+        let hunting = case send {
+          loot.WalkTo(place:) ->
+            loot_heard(hunting:, heard: loot.Placed(place:), at_ms:)
+          loot.Take(owner_unit_id:, loot_id:) ->
+            loot_checks_sent(
+              hunting:,
+              sent: loot_checks.Took(owner_unit_id:, loot_id:),
               at_ms:,
-            ),
+            )
+          loot.Vacuum(loot_ids:) ->
+            loot_checks_sent(
+              hunting:,
+              sent: loot_checks.Vacuumed(loot_ids:),
+              at_ms:,
+            )
+        }
+        #(sitting, hunting)
+      })
+    }
+  }
+}
+
+fn loot_checks_sent(
+  hunting hunting: Hunting,
+  sent sent: loot_checks.Sent,
+  at_ms at_ms: Int,
+) -> Hunting {
+  case hunting.loot {
+    None -> hunting
+    Some(looting) ->
+      Hunting(
+        ..hunting,
+        loot: Some(
+          Looting(
+            ..looting,
+            checks: loot_checks.sent(state: looting.checks, sent:, at_ms:),
           ),
         ),
       )
-    }
   }
+}
+
+/// Sends the loot's message as the client does and reports it.
+fn loot_sent(sitting sitting: Sitting, send send: loot.Send) -> Sitting {
+  case send {
+    loot.WalkTo(place: #(x, y, z)) ->
+      game_client.move_to(
+        game: sitting.game,
+        clock: since_start_ms(sitting:),
+        x:,
+        y:,
+        z:,
+      )
+    loot.Take(owner_unit_id:, loot_id:) ->
+      game_client.take_loot(game: sitting.game, owner_unit_id:, loot_id:)
+    loot.Vacuum(..) -> game_client.loot_vacuum(game: sitting.game)
+  }
+  note_and_report(sitting:, event: LootSent(send:))
 }
 
 /// The checks after the hunt's rule: when its ending is new, they are told it.
@@ -2554,7 +2765,14 @@ fn check_lines(
     // The hunt is timed by its own clock, the one its sends and reads were stamped with, so it
     // is judged at that clock's now, whatever the sitting's `now_ms` is.
     RunningHunt(hunting) ->
-      hunt_checks.lines(state: hunting.checks, now_ms: hunt_ms(hunting:))
+      list.append(
+        hunt_checks.lines(state: hunting.checks, now_ms: hunt_ms(hunting:)),
+        case hunting.loot {
+          Some(looting) ->
+            loot_checks.lines(state: looting.checks, now_ms: hunt_ms(hunting:))
+          None -> []
+        },
+      )
     RunningDrop(Drops(state:, killer:, ..)) -> [
       drop_checks.line(drop_checks.outcome(state:))
       <> case killer {
@@ -2644,6 +2862,15 @@ fn connection_closed(
                 state: hunting.checks,
                 reason: "the server ended the connection: " <> reason,
               ),
+              loot: option.map(hunting.loot, fn(looting) {
+                Looting(
+                  ..looting,
+                  checks: loot_checks.closed(
+                    state: looting.checks,
+                    reason: "the server ended the connection: " <> reason,
+                  ),
+                )
+              }),
             ),
           )
         other -> other
@@ -2882,7 +3109,28 @@ fn hunt_read(
     list.fold(heard, hunting.checks, fn(checks, heard) {
       hunt_checks.heard(state: checks, heard:, at_ms:)
     })
-  let hunting = Hunting(..hunting, checks:)
+  let hunting =
+    loot_read(hunting: Hunting(..hunting, checks:), frame:, deaths:, at_ms:)
+  // The server's answer to a take or the vacuum is reported, so a run can wait for it.
+  let sitting = case hunting.loot {
+    None -> sitting
+    Some(_) ->
+      list.fold(
+        game_client.loot_taken_in(frames: [frame]),
+        sitting,
+        fn(sitting, taken) {
+          note_and_report(
+            sitting:,
+            event: LootTaken(
+              owner_unit_id: taken.owner_unit_id,
+              looter_unit_id: taken.looter_unit_id,
+              loot_id: taken.item.loot_id,
+              item_id: taken.item.item_id,
+            ),
+          )
+        },
+      )
+  }
   case hunting.hunt {
     None -> #(sitting, RunningHunt(hunting))
     Some(running) -> {
@@ -2915,16 +3163,24 @@ fn hunt_read(
         list.fold(told, running, fn(running, heard) {
           hunt.took(hunt: running, heard:)
         })
+      // Each unit the hunt counts as killed is a corpse the loot has to look at, the one held
+      // or one the press struck.
       let hunting =
-        Hunting(
-          ..hunting,
-          hunt: Some(after),
-          checks: hunt_ended(
-            before: Some(running),
-            after:,
-            checks: hunting.checks,
-            at_ms:,
+        list.fold(
+          list.drop(hunt.killed(hunt: after), hunt.kills(hunt: running)),
+          Hunting(
+            ..hunting,
+            hunt: Some(after),
+            checks: hunt_ended(
+              before: Some(running),
+              after:,
+              checks: hunting.checks,
+              at_ms:,
+            ),
           ),
+          fn(hunting, unit_id) {
+            loot_heard(hunting:, heard: loot.Killed(unit_id:), at_ms:)
+          },
         )
       case hunt_changes_the_choice(hunting:, frame:, deaths:) {
         True -> hunt_stepped(sitting:, hunting:)
@@ -2934,14 +3190,87 @@ fn hunt_read(
   }
 }
 
-/// Whether the message is one the hunt steps at once for: a death, a unit removed, or the
-/// hunted creature shown.
+/// The loot after a message of the server: the notices, pickup units, removals, takes and
+/// added items it holds, and the bot's own death.
+fn loot_read(
+  hunting hunting: Hunting,
+  frame frame: Frame,
+  deaths deaths: List(#(Int, Bool)),
+  at_ms at_ms: Int,
+) -> Hunting {
+  let own = hunting.own_unit_id
+  let frames = [frame]
+  let heard =
+    list.flatten([
+      list.map(game_client.loot_notices_in(frames:), fn(notice) {
+        loot.Notified(
+          owner_unit_id: notice.owner_unit_id,
+          parent_unit_id: notice.parent_unit_id,
+          explosion: notice.explosion,
+          items: list.map(notice.items, fn(item) {
+            loot.Item(
+              loot_id: item.loot_id,
+              loot_type: item.loot_type,
+              item_id: item.item_id,
+              can_loot: item.can_loot,
+              explosion: item.explosion,
+            )
+          }),
+        )
+      }),
+      list.map(game_client.pickups_in(frames:), fn(pickup) {
+        loot.PickupShown(
+          loot_id: pickup.loot_id,
+          item_id: pickup.item_id,
+          place: pickup.place,
+        )
+      }),
+      list.map(game_client.removals_in(frames:), fn(loot_id) {
+        loot.PickupGone(loot_id:)
+      }),
+      list.map(game_client.loot_removals_in(frames:), fn(owner_unit_id) {
+        loot.Removed(owner_unit_id:)
+      }),
+      list.map(game_client.loot_taken_in(frames:), fn(taken) {
+        loot.Taken(
+          owner_unit_id: taken.owner_unit_id,
+          looter_unit_id: taken.looter_unit_id,
+          loot_id: taken.item.loot_id,
+          item_id: taken.item.item_id,
+        )
+      }),
+      list.map(game_client.held_items_in(frames:), fn(held) {
+        loot.ItemAdded(
+          item_id: held.item.item_id,
+          item_guid: held.item.item_guid,
+          reason: held.reason,
+        )
+      }),
+      list.map(game_client.count_changes_in(frames:), fn(change) {
+        loot.ItemCounted(item_guid: change.item_guid, reason: change.reason)
+      }),
+      list.filter_map(deaths, fn(death) {
+        case death {
+          #(unit_id, True) if unit_id == own -> Ok(loot.OwnDied)
+          _ -> Error(Nil)
+        }
+      }),
+    ])
+  list.fold(heard, hunting, fn(hunting, heard) {
+    loot_heard(hunting:, heard:, at_ms:)
+  })
+}
+
+/// Whether the message is one the hunt steps at once for: a death, a unit removed, the hunted
+/// creature shown, or, for a looting hunt, a notice, a pickup unit or a take it reads, which
+/// the loot waits for.
 fn hunt_changes_the_choice(
   hunting hunting: Hunting,
   frame frame: Frame,
   deaths deaths: List(#(Int, Bool)),
 ) -> Bool {
-  case frame.message_id {
+  loot_told(hunting:, frame:)
+  || case frame.message_id {
     0x0355 -> True
     0x0262 ->
       list.any(events_of(frame), fn(event) {
@@ -2952,6 +3281,17 @@ fn hunt_changes_the_choice(
         }
       })
     _ -> deaths != []
+  }
+}
+
+/// Whether a looting hunt reads in the message a notice, a pickup unit or a take.
+fn loot_told(hunting hunting: Hunting, frame frame: Frame) -> Bool {
+  let frames = [frame]
+  option.is_some(hunting.loot)
+  && {
+    game_client.loot_notices_in(frames:) != []
+    || game_client.pickups_in(frames:) != []
+    || game_client.loot_taken_in(frames:) != []
   }
 }
 
@@ -3682,6 +4022,7 @@ fn hunt_duty(options options: Options) -> Option(HuntDuty) {
         HuntDuty(
           creature_id:,
           weapons_of:,
+          loot: options.loot,
           every_ms: hunt_every_ms,
           clock: fn() { runtime.now().monotonic_ms },
         ),
