@@ -21,8 +21,8 @@ import genesis_prime/platform/service/service.{ToWorker}
 import genesis_prime/platform/store/store.{
   type AccountId, type CharacterId, type SessionEpoch, AccountId,
   CharacterCreated, CreateCharacter, DeleteCharacter, FindAccount, ForLogin,
-  LoadCharacter, Login, NoSuchAccount, RenameCharacter, Schematics, Select,
-  Unavailable, World,
+  ForMove, LoadCharacter, Login, NoSuchAccount, PlaceSaved, RenameCharacter,
+  Schematics, Select, Unavailable, World,
 }
 import genesis_prime/platform/store/worker
 import gleam/dynamic/decode
@@ -362,6 +362,28 @@ pub fn an_ask_with_no_time_left_answers_unavailable_without_a_statement_test() -
     as "an ask whose time has passed is answered Unavailable"
   assert rows(scene:) == before
     as "no statement of the save ran: the rows are as they were"
+  account_store_support.stop(scene.store)
+}
+
+pub fn an_ask_given_the_deadline_as_the_directory_gives_it_is_answered_by_the_store_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let scene = scene()
+  // The directory (`root/server.gleam` `directory`, called by `step/asking.gleam` `start`)
+  // gives the worker the ask's deadline as a moment on the node's monotonic clock, 5 s from
+  // now here, which is the time `real_deadline_ms` gives a connection's ask. The row is not
+  // held, so the save is stored and answered.
+  let #(sent, answer) =
+    ask_support.ask_and_wait(send: fn(reply) {
+      worker.ask(
+        scene.store.name,
+        save_a_place(scene:),
+        ask_support.monotonic_ms() + 5000,
+        reply,
+      )
+    })
+  let assert ToWorker(_) = sent as "the store started a worker"
+  assert answer == ForMove(PlaceSaved)
+    as "an ask whose deadline is 5 s ahead on the node's clock has time left and is stored"
   account_store_support.stop(scene.store)
 }
 
