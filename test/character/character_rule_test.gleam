@@ -999,6 +999,38 @@ pub fn a_level_that_first_opens_the_pool_puts_the_rotation_after_the_level_messa
   })
 }
 
+pub fn a_rise_after_the_told_period_ended_sends_no_rotation_because_the_reset_timer_sends_the_next_day_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let #(entered, rules) = driver.a_medic_at(level: 49)
+  assert quest_log.told_reset(log: entered.character.quests) > 0
+    as "the entry told the quest log, so the reset the rotation names is not 0"
+  let at_entry = world_entry_support.now()
+  // Two days on: the told reset's period has ended, and the reset timer has not yet told the next.
+  let later =
+    step.Now(
+      ..at_entry,
+      filetime: at_entry.filetime + 2 * 86_400 * 10_000_000,
+    )
+  let #(_, outs) =
+    character_rule.step(
+      state: entered.character,
+      rules:,
+      now: later,
+      message: character_message.Credited(
+        credited: Credited(
+          progress: Progress(experience: 3000, level: 50, rest_experience: 0),
+          effects: [
+            GainSent(gain: 5, rest: 0, kind: 2, unit_id: 7),
+            LevelRose(level: 50),
+          ],
+        ),
+      ),
+    )
+  let assert [copy] = outs as "one message for the rise"
+  assert rotations_after_the_level(copy) == []
+    as "the entry id is the told reset, whose period ended, so no time is left and the reset timer's frame is the only one for the new day (no second essence entry)"
+}
+
 pub fn a_save_that_changes_the_bars_sends_a_copy_with_the_answer_and_one_that_does_not_settles_at_once_test() -> Nil {
   use <- owned_test.run(10_000)
   let #(entered, rules) = a_spellslinger_at(level: 10)

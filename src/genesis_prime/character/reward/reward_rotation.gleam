@@ -170,8 +170,9 @@ pub fn frames(
 }
 
 /// The frames for a request of `content_type` by a character of `level` at `at_ms` (Unix
-/// milliseconds): `frames` with the reset the quest log was told and the time left to the next
-/// reset.
+/// milliseconds): `frames` with the reset the quest log was told and the time left to the end of
+/// that told period, so a frame built after the period ended has none left and sends nothing (the
+/// reset timer's frame tells the new day), not the time left to the clock's next reset.
 pub fn frames_at(
   tables tables: table_store.Tables,
   numbers numbers: GameNumbers,
@@ -180,11 +181,16 @@ pub fn frames_at(
   at_ms at_ms: Int,
   content_type content_type: Int,
 ) -> List(Frame) {
+  let told_reset = quest_log.told_reset(log: quests)
+  let period_end_ms =
+    told_reset
+    * 1000
+    + quest_log.until_next(numbers:, at_ms: told_reset * 1000)
   frames(
     tables:,
     level:,
-    told_reset: quest_log.told_reset(log: quests),
-    ms_left: quest_log.until_next(numbers:, at_ms:),
+    told_reset:,
+    ms_left: period_end_ms - at_ms,
     content_type:,
   )
 }
