@@ -83,3 +83,40 @@ pub fn the_bots_target_attack_and_weapon_sends_are_the_clients_bytes_test() -> N
     ]
     as "target 546, target 0, the default attack, draw and sheathe, each at kind 3"
 }
+
+pub fn the_take_loot_body_carries_owner_loot_id_and_the_one_item_bit_clear_test() -> Nil {
+  use <- owned_test.run(5000)
+  // 0x14F is what the client's click sends (opcode.0x14f): the corpse's unit id in 32 bits (77
+  // is 0x4D), the loot id in 32 bits (5) and the one-item bit, 0 for a click, padded to the ninth byte; the id is in none
+  // of the kind lists, so it rides the 0x38C at kind 3, SendWorldMessage's.
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  game_client.take_loot(game: peer.game, owner_unit_id: 77, loot_id: 5)
+  assert tutorial_bot_support.take_sent_kinded(peer:)
+    == [
+      #(
+        Some(3),
+        Frame(message_id: 0x014F, body: <<
+          0x4D,
+          0x00,
+          0x00,
+          0x00,
+          0x05,
+          0x00,
+          0x00,
+          0x00,
+          0x00,
+        >>),
+      ),
+    ]
+    as "owner 77, loot id 5 and the one-item bit clear, at kind 3"
+}
+
+pub fn the_loot_vacuum_body_is_empty_and_its_id_is_0x1ad_test() -> Nil {
+  use <- owned_test.run(5000)
+  // 0x1AD is the vacuum (opcode.0x1ad) and carries no field; it rides the 0x38C at kind 3.
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  game_client.loot_vacuum(game: peer.game)
+  assert tutorial_bot_support.take_sent_kinded(peer:)
+    == [#(Some(3), Frame(message_id: 0x01AD, body: <<>>))]
+    as "an empty body at kind 3"
+}

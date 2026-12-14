@@ -1,6 +1,6 @@
 """Runs the test files a branch adds or changes many times at once, so a test that depends on timing fails in the pull request that brings it.
 
-    python3.13 -I scripts/workflow/repeat_tests.py BASE
+    python3.13 -I scripts/workflow/repeat_tests.py [--load] BASE
     python3.13 -I scripts/workflow/repeat_tests.py --list BASE
 
 BASE is the branch the pull request goes into (CI passes origin/<base branch>). The files are
@@ -8,6 +8,18 @@ the `test/**/*_test.gleam` files added or changed between `git merge-base BASE H
 (a deleted file, a support module and a file the branch leaves alone are not; a renamed file
 is a file at its new path). `--list` prints them one per line and runs nothing. With none, a
 run prints that and exits 0.
+
+`--load` runs one busy process per core (os.process_cpu_count) beside the test VMs for the length of
+the repeat, so a test that fails or hangs only on a busy machine fails here (a machine's own tests ran at a
+load average of 9 to 19 on 12 cores when a whole-server test hung that this tool had passed 36 times). The busy processes
+are stopped when the repeat ends, however it ends, and end by themselves if this script is killed.
+CI's repeat job passes it; without it no busy process runs, as for a local use.
+
+GENESIS_REPEAT_AT_ONCE is a ceiling: the script asks the Postgres server once (`psql`, with ./check's
+PGHOST, PGPORT and PGUSER defaults) how many connections it has free, and starts no more VMs at once
+than hold CONNECTIONS_PER_VM each, at least 1, because a whole-server test that cannot connect fails with
+"too many clients already". When the server cannot be asked, the ceiling starts and one `check WARNING:`
+line says why.
 
 GENESIS_REPEAT_RUNS (default 40) is the number of VM starts in all; each file gets
 max(2, GENESIS_REPEAT_RUNS // files) of them, so a pull request with many test files gets
@@ -43,6 +55,7 @@ why and exits 2, before it starts a run.
 """
 
 import concurrent.futures
+import contextlib
 import os
 import random
 import re
@@ -57,6 +70,12 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 
+# What one busy process runs: a spin on one core that ends when the process that started it
+# (its first argument) is gone, so a script that is killed leaves no busy process on the machine.
+# One line, so a process listing shows it whole.
+BUSY_SOURCE = "import os,sys;parent=int(sys.argv[1]);all(iter(lambda:os.getppid()==parent,False))"
+BUSY_SECONDS = 5
+
 DEFAULT_RUNS = 40
 MINIMUM_RUNS_PER_FILE = 2
 DEFAULT_RUN_SECONDS = 300
@@ -66,6 +85,18 @@ WARNING = "check WARNING:"
 SALT_VARIABLE = "GENESIS_TEST_SEED_SALT"
 # The VM flag scripts/setup/environment.sh puts in ERL_AFLAGS for every VM that runs the tests.
 VM_FLAG = "+hmqd off_heap"
+
+# The connections one test VM may hold at once. The largest peak measured is 14, a lower bound
+# (the ask-flake map), so a few more than that.
+CONNECTIONS_PER_VM = 16
+
+# What the script asks the server, once, before it starts a VM: the connections the server allows,
+# keeps for its superuser and has in use (this query's own included, so the count errs low by one).
+BUDGET_QUERY = (
+    "select current_setting('max_connections')::int, current_setting('superuser_reserved_connections')::int, "
+    "(select count(*) from pg_stat_activity where backend_type = 'client backend')"
+)
+PSQL_SECONDS = 20
 
 # The variables ./check's gleam_test sets for its first test run (test/genesis_prime_test.gleam
 # reads them), less the literal peak file.
@@ -127,6 +158,36 @@ def changed_test_files(base: str) -> list[str]:
     return sorted(name for name in names.splitlines() if name.endswith("_test.gleam"))
 
 
+def cores() -> int:
+    """The cores this process may use: the default VMs at once, and the busy processes the load option starts."""
+    return os.process_cpu_count() or 1
+
+
+def busy_command() -> list[str]:
+    """What starts one busy process; it watches this process."""
+    return [sys.executable, "-I", "-c", BUSY_SOURCE, str(os.getpid())]
+
+
+@contextlib.contextmanager
+def under_load(processes: int):
+    """Runs `processes` busy processes for the length of the with block and yields them; they are stopped
+    as it ends however it ends (a failing run, an exception, an interrupt)."""
+    started: list[subprocess.Popen] = []
+    try:
+        for _ in range(processes):
+            started.append(subprocess.Popen(busy_command(), stdin=subprocess.DEVNULL))
+        yield started
+    finally:
+        for process in started:
+            process.terminate()
+        for process in started:
+            try:
+                process.wait(timeout=BUSY_SECONDS)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait()
+
+
 def setting(name: str, default: int) -> int:
     text = os.environ.get(name)
     if text is None:
@@ -143,6 +204,36 @@ def built_command(file: str, seed: int) -> list[str]:
         command += ["-pa", str(ebin)]
     command += ["-eval", "genesis_prime@@main:run(genesis_prime_test)", "-noshell", "-extra"]
     return command + [file, "--seed", str(seed), "--no-color"]
+
+
+class BudgetUnread(Exception):
+    """The Postgres server could not be asked how many connections it has free."""
+
+
+def free_connections() -> tuple[int, int, int]:
+    """What the server says, read once: `max_connections`, `superuser_reserved_connections` and the client backends in use.
+
+    The connection variables default as ./check's do (a socket in /tmp, port 5433, user postgres)."""
+    environment = {"PGHOST": "/tmp", "PGPORT": "5433", "PGUSER": "postgres", **os.environ}
+    try:
+        done = subprocess.run(
+            ["psql", "-X", "-q", "-A", "-t", "-F", "|", "-d", "postgres", "-c", BUDGET_QUERY],
+            env=environment, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=PSQL_SECONDS,
+        )
+    except (OSError, subprocess.TimeoutExpired) as problem:
+        raise BudgetUnread("psql did not run: %s" % problem)
+    if done.returncode != 0:
+        raise BudgetUnread((done.stderr.strip().splitlines() or ["psql exit status %d" % done.returncode])[0])
+    try:
+        maximum, reserved, in_use = (int(number) for number in done.stdout.strip().split("|"))
+    except ValueError:
+        raise BudgetUnread("psql printed %r, not three numbers" % done.stdout.strip())
+    return maximum, reserved, in_use
+
+
+def vms_at_once(ceiling: int, free: int, per_vm: int) -> int:
+    """How many VMs to start at once: as many as `free` connections hold `per_vm` each, at most `ceiling`, at least 1."""
+    return max(1, min(ceiling, free // per_vm))
 
 
 def describe_status(status: int) -> str:
@@ -252,15 +343,18 @@ def schedule(files: list[str], runs_per_file: int) -> list[Run]:
 
 
 def main(arguments: list[str]) -> int:
-    list_only = arguments[:1] == ["--list"]
-    if len(arguments) != (2 if list_only else 1):
-        print("usage: python3.13 -I scripts/workflow/repeat_tests.py [--list] BASE")
+    options = [argument for argument in arguments if argument.startswith("--")]
+    names = [argument for argument in arguments if not argument.startswith("--")]
+    list_only = "--list" in options
+    load = "--load" in options
+    if len(names) != 1 or set(options) - {"--list", "--load"}:
+        print("usage: python3.13 -I scripts/workflow/repeat_tests.py [--list] [--load] BASE")
         return 2
-    base = arguments[-1]
+    base = names[0]
     try:
         files = changed_test_files(base)
         total = setting("GENESIS_REPEAT_RUNS", DEFAULT_RUNS)
-        at_once = setting("GENESIS_REPEAT_AT_ONCE", os.process_cpu_count() or 1)
+        at_once = setting("GENESIS_REPEAT_AT_ONCE", cores())
         seconds = setting("GENESIS_REPEAT_RUN_SECONDS", DEFAULT_RUN_SECONDS)
         budget = setting("GENESIS_REPEAT_SECONDS", DEFAULT_BUDGET_SECONDS)
     except Unusable as problem:
@@ -284,9 +378,25 @@ def main(arguments: list[str]) -> int:
         return 2
     runs_per_file = max(MINIMUM_RUNS_PER_FILE, total // len(files))
     runs = schedule(files, runs_per_file)
+    ceiling = at_once
+    limit = ""
+    try:
+        maximum, reserved, in_use = free_connections()
+        free = maximum - reserved - in_use
+        at_once = vms_at_once(ceiling, free, CONNECTIONS_PER_VM)
+        if at_once < ceiling:
+            limit = " (limited from %d: the Postgres server has %d connections free of %d, %d for each VM)" % (
+                ceiling, free, maximum, CONNECTIONS_PER_VM,
+            )
+    except BudgetUnread as problem:
+        print(
+            "%s the Postgres connection budget was not read, so %d VMs start at once whatever the server has free: %s"
+            % (WARNING, ceiling, problem),
+            flush=True,
+        )
     print(
-        "repeating %d test file(s) %d times each, %d VMs at once, %d seconds at most per run and %d in all: %s"
-        % (len(files), runs_per_file, at_once, seconds, budget, ", ".join(files)),
+        "repeating %d test file(s) %d times each, %d VMs at once%s, %d seconds at most per run and %d in all: %s"
+        % (len(files), runs_per_file, at_once, limit, seconds, budget, ", ".join(files)),
         flush=True,
     )
     logs = Path(tempfile.mkdtemp(prefix="genesis-repeat-tests-"))
@@ -295,22 +405,23 @@ def main(arguments: list[str]) -> int:
     done: Counter[str] = Counter()
     unstarted = False
     deadline = time.monotonic() + budget
-    with concurrent.futures.ThreadPoolExecutor(max_workers=at_once) as pool:
-        pending = [pool.submit(execute, run, logs, seconds, without_tests, deadline) for run in runs]
-        for future in concurrent.futures.as_completed(pending):
-            outcome = future.result()
-            if outcome.kind == "not_started":
-                unstarted = True
-            elif outcome.kind != "not_run":
-                done[outcome.run.file] += 1
-            if outcome.kind == "failed":
-                failed += 1
-                report_failure(outcome)
-            elif outcome.kind == "timed_out":
-                failed += 1
-                report_timeout(outcome)
-            elif outcome.kind == "passed":
-                passed += 1
+    with under_load(cores() if load else 0):
+        with concurrent.futures.ThreadPoolExecutor(max_workers=at_once) as pool:
+            pending = [pool.submit(execute, run, logs, seconds, without_tests, deadline) for run in runs]
+            for future in concurrent.futures.as_completed(pending):
+                outcome = future.result()
+                if outcome.kind == "not_started":
+                    unstarted = True
+                elif outcome.kind != "not_run":
+                    done[outcome.run.file] += 1
+                if outcome.kind == "failed":
+                    failed += 1
+                    report_failure(outcome)
+                elif outcome.kind == "timed_out":
+                    failed += 1
+                    report_timeout(outcome)
+                elif outcome.kind == "passed":
+                    passed += 1
     print()
     if unstarted:
         print(

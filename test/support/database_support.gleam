@@ -51,6 +51,12 @@ pub type CommandFailed {
   CommandFailed(output: String)
 }
 
+/// A shared start that did not end with a value, and why: how its worker ended, as Erlang
+/// writes the exit reason.
+pub type StartFailed {
+  StartFailed(cause: String)
+}
+
 /// Reads the server's address from the environment.
 pub fn settings() -> Settings {
   let host = result.unwrap(envoy.get("PGHOST"), "/tmp")
@@ -111,7 +117,13 @@ pub fn connect_to(
 /// The run's shared state, made by the first caller and the same for every
 /// later one. The template is built from `priv/migrations/*.sql` in name order, recorded.
 pub fn shared() -> Shared {
-  once("shared", fn() { start_for_the_run(create_shared) })
+  once("shared", fn() {
+    case start_for_the_run(create_shared) {
+      Ok(shared) -> shared
+      Error(StartFailed(cause)) ->
+        panic as { "the run's shared database state did not start: " <> cause }
+    }
+  })
 }
 
 /// Runs one statement as the administrator, on the `postgres` database.
@@ -367,25 +379,30 @@ pub fn database_exists(on shared: Shared, name name: String) -> Bool {
 }
 
 /// Runs `work` in a process that lives as long as the VM and is linked to
-/// nothing, so a pool the work starts outlives the test that asked. Returns
-/// what the work returned, and panics at once when the work crashes.
-fn start_for_the_run(work: fn() -> a) -> a {
+/// nothing, so a pool the work starts outlives the test that asked. Gives what
+/// the work returned, or why the process ended when the work crashes.
+pub fn start_for_the_run(work: fn() -> a) -> Result(a, StartFailed) {
   let reply = process.new_subject()
+  let ready = process.new_subject()
+  // The worker holds its work back until the monitor exists: a monitor set on
+  // a process that already ended reports no process, not the crash.
   let worker =
     process.spawn_unlinked(fn() {
+      let go = process.new_subject()
+      process.send(ready, go)
+      process.receive_forever(go)
       process.send(reply, work())
       process.sleep_forever()
     })
+  let go = process.receive_forever(ready)
   let monitor = process.monitor(worker)
-  let outcome =
-    process.new_selector()
-    |> process.select_map(reply, Ok)
-    |> process.select_specific_monitor(monitor, fn(_down) { Error(Nil) })
-    |> open_wait.selected(what: "the run's shared database state to start")
-  case outcome {
-    Ok(value) -> value
-    Error(Nil) -> panic as "the run's shared database state did not start"
-  }
+  process.send(go, Nil)
+  process.new_selector()
+  |> process.select_map(reply, Ok)
+  |> process.select_specific_monitor(monitor, fn(down) {
+    Error(StartFailed(runtime.describe_exit(runtime.down_reason(down))))
+  })
+  |> open_wait.selected(what: "the run's shared database state to start")
 }
 
 /// Runs `create` once per key in this VM; every caller gets the same value.

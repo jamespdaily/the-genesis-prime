@@ -271,7 +271,7 @@ pub fn every_gate_line_of_the_load_runs_calls_the_judged_count_test() -> Nil {
     planted.file(path: moves_path, lines: [
       "pub fn report() {",
       "  let judged = load_judged.judge(judged: [], conditions: [",
-      "    load_judged.map_keeps_up(queued: 0, samples: 1, running: 0, players: 1),",
+      "    load_judged.map_keeps_up(queued: 0, samples: 1, last_second: Ok(0), players: 1),",
       "    load_judged.delay_within_guard(p99_us: 0, baseline_p99_us: None),",
       "    load_judged.no_frame_after_removal(violations: 0, removals: 1),",
       "  ])",

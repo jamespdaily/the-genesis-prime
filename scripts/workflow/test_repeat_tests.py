@@ -11,6 +11,12 @@ the status line, the seed, and for a failing run a warning report and a crash re
 before its status line, then the "Failures:" section. The log line
 ends with the GENESIS_TEST_SEED_SALT the stub was given (test/support/fixed_seed.gleam reads it).
 
+The `psql` stub stands in for the one the script asks how many connections the Postgres server has
+free. It keeps one line per question in PLANT_REPEAT/psql.log (the connection variables it was
+given and its arguments) and answers the three numbers the script's query selects, `max_connections`,
+`superuser_reserved_connections` and the client backends in use, as PLANT_PSQL says: "MAX RESERVED
+IN_USE" (default a roomy server) or "fail", which prints psql's own refusal and exits 2.
+
 - PLANT_AT_ONCE=N: each of the first N stubs to start waits until all N have started
   (none leaves before the others have arrived), and fails when they have not within
   PLANT_RENDEZVOUS_POLLS tenths of a second (a guard against a script that never
@@ -21,6 +27,15 @@ ends with the GENESIS_TEST_SEED_SALT the stub was given (test/support/fixed_seed
   so its output has no "Failures:" section;
 - PLANT_HANGS_ON_START=N: the Nth stub never ends (the script's per-run limit kills it, and
   the run counts as failed);
+- PLANT_LINGER=S: each stub stays alive S seconds after it logs its start, so stubs that the
+  script starts at once overlap and the `alive` count of the log shows how many were together;
+- the stub counts the busy processes the script started (its children whose command holds the spin's
+  source, BUSY_SOURCE) and keeps their number as the last field of its log line and their pids in
+  PLANT_REPEAT/busy.pids;
+- a file named *load_dependent* fails (as a run with one failing test does) when, after one second,
+  at least PLANT_CORES busy processes use 20% of a core or more beside it (a process that sleeps
+  does not count): the planted stand-in for a test that fails only on a busy
+  machine (a real load average takes a minute to rise and the shared machine's own load moves it);
 - a file named *all_skipped* prints "0 passed, no failures, 3 skipped", as unitest does
   for a file whose tests are all skipped.
 
@@ -28,6 +43,8 @@ Run: python3.13 -I -m unittest discover -s scripts/workflow -p 'test_*.py'
 """
 
 import ast
+import importlib.util
+import os
 import re
 import shutil
 import stat
@@ -35,11 +52,21 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 REPOSITORY = HERE.parent.parent
 SCRIPT = HERE / "repeat_tests.py"
+
+
+def load_script():
+    """The script as a module, for the tests of its pure functions."""
+    specification = importlib.util.spec_from_file_location("repeat_tests_under_test", SCRIPT)
+    module = importlib.util.module_from_spec(specification)
+    specification.loader.exec_module(module)
+    return module
+
 
 RUNNABLE = shutil.which("git") is not None and shutil.which("sh") is not None
 
@@ -65,10 +92,13 @@ ticket=1
 # the `mkdir` of Ubuntu 26.04's uutils coreutils lets two racing stubs both claim one ticket.
 until (set -C; : >"$dir/ticket.$ticket") 2>/dev/null; do ticket=$((ticket + 1)); done
 touch "$dir/alive.$$"
+busy=$(ps -eo pid=,ppid=,args= | awk -v parent=$PPID -v mark='BUSY_MARK' '$2 == parent && index($0, mark) {print $1}')
+busy_count=$(printf '%s\\n' $busy | grep -c .)
+if [ -n "$busy" ]; then printf '%s\\n' $busy >>"$dir/busy.pids"; fi
 alive() { ls "$dir" | grep -c '^alive\\.'; }
-printf 'start %s seed %s file %s alive %s skip %s%s%s%s%s%s salt %s\\n' "$ticket" "$seed" "$file" "$(alive)" \\
+printf 'start %s seed %s file %s alive %s skip %s%s%s%s%s%s salt %s busy %s\\n' "$ticket" "$seed" "$file" "$(alive)" \\
   "$GENESIS_TEST_SKIP_SERIAL" "$GENESIS_TEST_SKIP_WORLD_DATA" "$GENESIS_TEST_SKIP_REAL_START" \\
-  "$GENESIS_TEST_SKIP_BOT_MEASURE" "$GENESIS_TEST_SKIP_CLIENT_ROWS" "$GENESIS_TEST_SKIP_REAL_TABLES" "$GENESIS_TEST_SEED_SALT" >>"$dir/starts.log"
+  "$GENESIS_TEST_SKIP_BOT_MEASURE" "$GENESIS_TEST_SKIP_CLIENT_ROWS" "$GENESIS_TEST_SKIP_REAL_TABLES" "$GENESIS_TEST_SEED_SALT" "$busy_count" >>"$dir/starts.log"
 if [ -n "$PLANT_AT_ONCE" ] && [ "$ticket" -le "$PLANT_AT_ONCE" ]; then
   touch "$dir/arrived.$ticket"
   arrived() { ls "$dir" | grep -c '^arrived\\.'; }
@@ -83,6 +113,7 @@ if [ -n "$PLANT_AT_ONCE" ] && [ "$ticket" -le "$PLANT_AT_ONCE" ]; then
     fi
   done
 fi
+if [ -n "$PLANT_LINGER" ]; then sleep "$PLANT_LINGER"; fi
 rm -f "$dir/alive.$$"
 if [ "$ticket" = "$PLANT_FAILS_ON_START" ]; then
   echo "=WARNING REPORT==== 21-Nov-2026::05:30:02.454814 ==="
@@ -111,6 +142,18 @@ if [ "$ticket" = "$PLANT_HANGS_ON_START" ]; then
   exec sleep 60
 fi
 case "$file" in
+  *load_dependent*)
+    sleep 1
+    spinning=$(ps -o pcpu= -p $(printf '%s,' $busy | sed 's/,$//') 2>/dev/null | awk '$1 >= 20' | grep -c .)
+    if [ "$spinning" -ge "$PLANT_CORES" ]; then
+      echo "0 passed, 1 failures"
+      echo "Seed: $seed"
+      echo
+      echo "Failures:"
+      echo "1) planted_test.the_load_dependent_test (1ms)"
+      echo "   $file:12"
+      exit 1
+    fi ;;
   *all_skipped*)
     echo "0 passed, no failures, 3 skipped"
     echo "Finished in 0 nanoseconds"
@@ -121,6 +164,17 @@ echo "2 passed, no failures"
 echo "Finished in 3 milliseconds"
 echo "Seed: $seed"
 exit 0
+"""
+
+PSQL_STUB = """#!/bin/sh
+printf 'host %s port %s user %s arguments %s\\n' "$PGHOST" "$PGPORT" "$PGUSER" "$*" >>"$PLANT_REPEAT/psql.log"
+answer=${PLANT_PSQL:-1000 3 0}
+if [ "$answer" = fail ]; then
+  echo 'psql: error: connection to server on socket "/tmp/.s.PGSQL.5433" failed: No such file or directory' >&2
+  exit 2
+fi
+set -- $answer
+echo "$1|$2|$3"
 """
 
 
@@ -155,7 +209,8 @@ class PlantedRepeatCase(unittest.TestCase):
             "src/server.gleam",
         ):
             (self.repository / path).write_text("// planted\n")
-        executable(self.root / "tools" / "erl", ERL_STUB)
+        executable(self.root / "tools" / "erl", ERL_STUB.replace("BUSY_MARK", load_script().BUSY_SOURCE))
+        executable(self.root / "tools" / "psql", PSQL_STUB)
         self.git("init", "-q", "-b", "main")
         self.git("add", "-A")
         self.git("commit", "-q", "-m", "planted repository")
@@ -395,6 +450,164 @@ class RepeatTestsTest(PlantedRepeatCase):
         self.assertIn("    check WARNING: test planted_test:the_hung_test", output, "the open waits are named")
         self.assertIn("1 of 6 runs failed", output)
         self.assertNotIn("all ", output.splitlines()[-1], "a repeat with a killed run never says all passed")
+
+
+class VmsAtOnceTest(unittest.TestCase):
+    def test_vms_at_once_follow_the_free_connections(self):
+        vms_at_once = load_script().vms_at_once
+        # (ceiling, free connections, connections one VM may hold, VMs at once)
+        rows = [
+            (12, 192, 16, 12),  # free covers the ceiling: the ceiling
+            (12, 192 - 1, 16, 11),  # one connection short of the ceiling's 192: 11 VMs
+            (12, 48, 16, 3),  # free covers 3 VMs: 3
+            (12, 50, 16, 3),  # a part of a VM's connections is not a VM
+            (12, 15, 16, 1),  # free below one VM: still 1, never 0
+            (12, 0, 16, 1),  # nothing free: still 1
+            (12, -4, 16, 1),  # more in use than the server allows: still 1
+            (4, 1000, 16, 4),  # a ceiling below what free covers: the ceiling
+            (1, 1000, 16, 1),
+        ]
+        for ceiling, free, per_vm, expected in rows:
+            with self.subTest(ceiling=ceiling, free=free, per_vm=per_vm):
+                self.assertEqual(vms_at_once(ceiling, free, per_vm), expected)
+
+
+class BusyServerTest(PlantedRepeatCase):
+    def test_a_run_on_a_busy_server_starts_fewer_vms_at_once(self):
+        self.commit("change a test file", change=["test/changed_test.gleam"])
+        # The server allows 100 and keeps 3 for its superuser; 47 are held by others (the
+        # measured 41 to 47 of the ask-flake runs). 50 are free, which is 3 VMs of 16.
+        done = self.run_script(
+            GENESIS_REPEAT_RUNS="12",
+            GENESIS_REPEAT_AT_ONCE="12",
+            PLANT_PSQL="100 3 47",
+            PLANT_AT_ONCE="3",  # the first 3 stubs wait for each other, so a slow start cannot lower the peak
+            PLANT_LINGER="0.3",
+        )
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        rows = self.starts()
+        self.assertEqual(len(rows), 12, "every run still runs, a few at a time")
+        self.assertEqual(
+            max(int(row["alive"]) for row in rows), 3, "no more VMs are alive at once than the budget gives"
+        )
+        self.assertIn("3 VMs at once", done.stdout)
+        self.assertIn("limited from 12", done.stdout, "the output says it was limited and from what")
+        self.assertIn("50 connections free of 100", done.stdout, "and by which free count")
+        self.assertNotIn("check WARNING:", done.stdout, "a read budget is no warning")
+        # The server was asked once, with the connection defaults ./check uses.
+        asked = (self.state / "psql.log").read_text().splitlines()
+        self.assertEqual(len(asked), 1, asked)
+        self.assertTrue(asked[0].startswith("host /tmp port 5433 user postgres arguments "), asked[0])
+
+    def test_a_server_that_cannot_be_asked_starts_the_ceiling_and_says_so(self):
+        self.commit("change a test file", change=["test/changed_test.gleam"])
+        done = self.run_script(
+            GENESIS_REPEAT_RUNS="8",
+            GENESIS_REPEAT_AT_ONCE="4",
+            PLANT_PSQL="fail",
+            PLANT_AT_ONCE="4",
+        )
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertEqual(max(int(row["alive"]) for row in self.starts()), 4, "the ceiling of VMs starts together")
+        warnings = [line for line in done.stdout.splitlines() if line.startswith("check WARNING:")]
+        self.assertEqual(len(warnings), 1, done.stdout)
+        self.assertIn("connection budget", warnings[0])
+        self.assertIn("psql: error: connection to server", warnings[0], "the warning names why the budget was not read")
+        self.assertIn("4 VMs at once", done.stdout)
+
+
+REPEAT_STEP = "Repeat the added or changed test files"
+WORKFLOW = REPOSITORY / ".github" / "workflows" / "check.yml"
+
+
+def alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    return True
+
+
+class UnderLoadTest(PlantedRepeatCase):
+    """The tests of the load option. Their names end in _test, as the step's test list gives them, so
+    load_tests below collects them (unittest collects only names that start with test)."""
+
+    def busy_pids(self) -> list[int]:
+        log = self.state / "busy.pids"
+        return [int(line) for line in log.read_text().split()] if log.exists() else []
+
+    def the_load_option_starts_one_busy_process_per_core_test(self):
+        # With 12 cores, 12 busy processes: the proof run's load average was 9 to 19 on 12 cores.
+        module = load_script()
+        with mock.patch.object(module.os, "process_cpu_count", return_value=12):
+            wanted = module.cores()
+        self.assertEqual(wanted, 12)
+        with mock.patch.object(module, "busy_command", return_value=["sleep", "60"]):
+            with module.under_load(wanted) as processes:
+                self.assertEqual(len(processes), 12)
+                self.assertTrue(all(process.poll() is None for process in processes), "all 12 run")
+        # And on the planted run: each VM starts beside as many busy processes as this machine has cores.
+        self.commit("change a test file", change=["test/changed_test.gleam"])
+        done = self.run_script("--load", "main", GENESIS_REPEAT_RUNS="3", GENESIS_REPEAT_AT_ONCE="1")
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        cores = os.process_cpu_count() or 1
+        self.assertEqual({row["busy"] for row in self.starts()}, {str(cores)})
+
+    def every_busy_process_is_stopped_when_the_repeat_ends_test(self):
+        self.commit("change a test file", change=["test/changed_test.gleam"])
+        for label, settings, returncode in (
+            ("a passing run", {}, 0),
+            ("a failing run", {"PLANT_FAILS_ON_START": "2"}, 1),
+        ):
+            with self.subTest(label):
+                for earlier in self.state.iterdir():  # each repeat numbers its starts from 1
+                    earlier.unlink()
+                done = self.run_script("--load", "main", GENESIS_REPEAT_RUNS="3", GENESIS_REPEAT_AT_ONCE="1", **settings)
+                self.assertEqual(done.returncode, returncode, done.stdout + done.stderr)
+                started = self.busy_pids()
+                self.assertGreater(len(started), 0, "the run had busy processes to stop")
+                self.assertEqual([pid for pid in started if alive(pid)], [], "none is left")
+        # An exception in the loop: the busy processes are stopped as it leaves.
+        module = load_script()
+        with mock.patch.object(module, "busy_command", return_value=["sleep", "60"]):
+            with self.assertRaises(RuntimeError):
+                with module.under_load(3) as processes:
+                    self.assertEqual(len(processes), 3)
+                    raise RuntimeError("the loop failed")
+        self.assertTrue(all(process.poll() is not None for process in processes), "none is left")
+
+    def a_run_without_the_load_option_starts_no_busy_process_test(self):
+        self.commit("change a test file", change=["test/changed_test.gleam"])
+        done = self.run_script(GENESIS_REPEAT_RUNS="4", GENESIS_REPEAT_AT_ONCE="2")
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertEqual({row["busy"] for row in self.starts()}, {"0"})
+        self.assertEqual(self.busy_pids(), [])
+
+    def a_planted_test_that_fails_only_under_load_fails_the_repeat_test(self):
+        self.commit("add a test that depends on the load", add=["test/load_dependent_test.gleam"])
+        cores = str(os.process_cpu_count() or 1)
+        settings = {"GENESIS_REPEAT_RUNS": "4", "GENESIS_REPEAT_AT_ONCE": "2", "PLANT_CORES": cores}
+        without = self.run_script("main", **settings)
+        self.assertEqual(without.returncode, 0, without.stdout + without.stderr)
+        under = self.run_script("--load", "main", **settings)
+        self.assertEqual(under.returncode, 1, under.stdout + under.stderr)
+        self.assertIn("FAILED test/load_dependent_test.gleam", under.stdout)
+        self.assertIn("planted_test.the_load_dependent_test", under.stdout)
+
+    def the_ci_repeat_job_asks_for_the_load_option_test(self):
+        text = WORKFLOW.read_text()
+        job = text[text.index("\n  repeat:\n") : text.index("\n  warm-caches:\n")]
+        step = job[job.index("- name: %s" % REPEAT_STEP) :]
+        command = next(line for line in step.splitlines() if line.strip().startswith("run:"))
+        self.assertRegex(command, r"repeat_tests\.py --load ")
+
+
+def load_tests(loader, tests, pattern):
+    """Adds the tests whose names end in _test (unittest collects only the names that start with test)."""
+    for name in dir(UnderLoadTest):
+        if name.endswith("_test"):
+            tests.addTest(UnderLoadTest(name))
+    return tests
 
 
 if __name__ == "__main__":

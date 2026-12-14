@@ -7,6 +7,7 @@
 //// (ms, queue) every 10 ms ─▶ by_second ─▶ the longest queue of each second ─▶ peak
 //// the names of a mailbox's messages ─▶ kinds ─▶ each name and its count, the most first
 //// (ms, reductions) every 10 ms ─▶ reductions_between ─▶ what the map spent in a window
+//// (ms, queue) every 10 ms ─▶ longest_between ─▶ the longest queue in a window
 //// ```
 ////
 //// - A second is the sample's millisecond divided by 1,000, the run's first sample at 0.
@@ -152,6 +153,20 @@ pub fn reductions_between(
     Ok(first), Ok(last) if last.0 > first.0 -> Ok(last.1 - first.1)
     _, _ -> Error(Nil)
   }
+}
+
+/// The longest queue any sample showed from `from_ms` to `to_ms` (ms since the probe
+/// started), or `Error(Nil)` when no sample falls in the window.
+pub fn longest_between(
+  probe probe: Probe,
+  from_ms from_ms: Int,
+  to_ms to_ms: Int,
+) -> Result(Int, Nil) {
+  list.filter(probe.series, fn(sample) {
+    sample.0 >= from_ms && sample.0 <= to_ms
+  })
+  |> list.map(fn(sample) { sample.1 })
+  |> list.reduce(int.max)
 }
 
 /// What a run prints of the map's queue: the longest queue of each second, the step's

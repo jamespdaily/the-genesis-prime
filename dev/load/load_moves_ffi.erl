@@ -1,9 +1,11 @@
 %% What the movement load run needs of the runtime and no Gleam library exposes
 %% (load/load_moves): the message queue of each map and how often its
 %% process was found running, sampled by a process of its own in the server's
-%% node. Nothing is traced, so the probe adds only its own process_info calls to the
+%% node. The probe traces nothing, so it adds only its own process_info calls to the
 %% map's work: a trace of the map's calls or of when it is scheduled in and out would
-%% add to the map's work for every call or switch.
+%% add to the map's work for every call or switch. A run given the word `meter` also counts
+%% the map's handlers (`load_work_ffi`), which adds to the map's work; it reads the
+%% children of a supervisor with `maps/1` too.
 %%
 %% The period is 10 ms. That is often enough that a queue that builds over a
 %% second shows in about a hundred samples, and rare enough that the sampler's
@@ -19,7 +21,7 @@
 %% and COMPOSE_EVERY_MS apart, since copying thousands of messages out of the map costs the
 %% map time.
 -module(load_moves_ffi).
--export([start_probe/1, stop_probe/0]).
+-export([start_probe/1, stop_probe/0, maps/1]).
 
 -define(EVERY_MS, 10).
 -define(ANSWER_MS, 30000).
@@ -145,7 +147,8 @@ names_inside(Inside, Depth) when is_tuple(Inside), tuple_size(Inside) > 0, is_at
 names_inside(_Inside, _Depth) ->
     [].
 
-%% The maps the supervisor runs now: none before the first is started.
+%% The processes the supervisor runs now (the maps of the map supervisor, the units of the
+%% unit supervisor, the creatures of the creature supervisor): none before the first is started.
 maps(Supervisor) ->
     try supervisor:which_children(Supervisor) of
         Children -> [Pid || {_Id, Pid, _Type, _Modules} <- Children, is_pid(Pid)]

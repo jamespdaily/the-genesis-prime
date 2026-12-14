@@ -357,12 +357,62 @@ pub fn a_replied_ask_monitors_its_target_while_it_waits_and_leaves_no_monitor_af
   ask_support.stop(server)
 }
 
-pub fn a_stop_during_an_ask_ends_the_wait_at_once_and_stopping_counts_from_the_stops_arrival_test() -> Nil {
+pub fn a_stop_during_an_ask_ends_the_wait_at_once_test() -> Nil {
   use <- owned_test.run(30_000)
   let gate = process.new_name("gate")
   let time = driven_time.new()
   let server =
-    start_over(gate:, time:, scripts: ticking(ask_support.driven_scripts(time)))
+    start_over(gate:, time:, scripts: ask_support.driven_scripts(time))
+  let client = ask_support.connect(server)
+  ask_support.command(
+    client,
+    asking_rule.await_command,
+    1,
+    wait_ms: ask_support.patient,
+  )
+  let _asked = ask_support.read_record(client)
+  let stopped = ask_support.begin_stop_tree(server.supervisor)
+  let outcome = ask_support.read_record(client)
+  let stopping = ask_support.read_record(client)
+  assert outcome.ask == 1 && outcome.code == asking_rule.code_stopped_waiting
+    as "the stop ended the wait, so the outcome is not a deadline's"
+  assert stopping.letter == asking_rule.stopping
+    as "Stopping is the input after the outcome"
+  assert ask_support.ended(
+      watched: stopped,
+      what: "the server's tree to end after its stop",
+    )
+    == ask_support.shutdown()
+    as "the tree stopped when the rule had stopped"
+}
+
+/// How much the node's clock lags behind the exit's taking, in the rows of the
+/// test of a stop's arrival: the real milliseconds that pass in the shell
+/// between taking the exit and reading the node's time for the stop.
+const lags_ms = [0, 5, 50]
+
+pub fn a_stop_during_an_ask_counts_its_deadline_from_the_stops_arrival_whatever_the_node_clock_lags_test() -> Nil {
+  use <- owned_test.run(90_000)
+  list.each(lags_ms, a_stop_arriving_with_a_lag)
+}
+
+/// Runs one row. The connection counts the stop from its script's clock, and a
+/// stop's deadline is that reading plus the shutdown time less the send
+/// deadline: a listener's connections have a shutdown time of twice, and a send
+/// deadline of once, `beyond_the_test_ms` (`ask_support.driven_settings`). The
+/// shell moves the reading back by the real time between taking the exit and
+/// reading the node's time (`asking.input_time_ms`), which this row's script
+/// makes `lag_ms` more. The ask's own record holds its reading, which the ask's
+/// deadline is counted from.
+fn a_stop_arriving_with_a_lag(lag_ms: Int) -> Nil {
+  let gate = process.new_name("gate")
+  let time = driven_time.new()
+  let server =
+    start_over(
+      gate:,
+      time:,
+      scripts: ticking(lagging(ask_support.driven_scripts(time), lag_ms)),
+    )
   let client = ask_support.connect(server)
   ask_support.command(
     client,
@@ -372,28 +422,27 @@ pub fn a_stop_during_an_ask_ends_the_wait_at_once_and_stopping_counts_from_the_s
   )
   let asked = ask_support.read_record(client)
   let stopped = ask_support.begin_stop_tree(server.supervisor)
-  let outcome = ask_support.read_record(client)
+  let _outcome = ask_support.read_record(client)
   let stopping = ask_support.read_record(client)
-  assert outcome.ask == 1 && outcome.code == asking_rule.code_stopped_waiting
-    as "the stop ended the wait, so the outcome is not a deadline's"
-  assert stopping.letter == asking_rule.stopping
-    as "Stopping is the input after the outcome"
-  // The connection counts the stop from its script's clock, and a stop's
-  // deadline is that reading plus the shutdown time less the send deadline: a
-  // listener's connections have a shutdown time of twice, and a send deadline of
-  // once, `beyond_the_test_ms` (`ask_support.driven_settings`). The ask's own
-  // record holds its reading, which the ask's deadline is counted from.
-  let after_stopping = recording_support.unique_number()
+  let after_stopping = reading()
   let ask_started_at = asked.milliseconds - ask_support.patient
   let stopped_at = stopping.milliseconds - ask_support.beyond_the_test_ms
   assert stopped_at > ask_started_at && stopped_at < after_stopping
-    as "the deadline counts from the stop's arrival, a reading after the ask's start and before the test saw the stop"
-  assert ask_support.ended(
-      watched: stopped,
-      what: "the server's tree to end after its stop",
-    )
-    == ask_support.shutdown()
-    as "the tree stopped when the rule had stopped"
+    as {
+      "the deadline counts from the stop's arrival, a reading after the ask's start and before the test saw the stop, with a lag of "
+      <> int.to_string(lag_ms)
+      <> " ms"
+    }
+  let _ended = ask_support.ended(watched: stopped, what: "the tree to end")
+  Nil
+}
+
+pub fn ticking_readings_rise_by_more_than_any_real_lag_test() -> Nil {
+  use <- owned_test.run(5000)
+  let first = reading()
+  let second = reading()
+  assert second - first >= reading_step
+    as "a reading's spacing dwarfs the real milliseconds a test can lose"
 }
 
 /// How the wait on the store worker goes on once the server's exit is in it.
@@ -763,11 +812,36 @@ fn ticking(scripts: Scripts) -> Scripts {
     Issued(
       ..issued,
       script: Script(..issued.script, clock: fn(_taking) {
-        let reading = recording_support.unique_number()
+        let reading = reading()
         Now(monotonic_ms: reading, filetime: reading)
       }),
     )
   }
+}
+
+/// The scripts as they are, whose node time for an input is the real
+/// time plus `lag_ms`: the real time that passed in the shell since the input
+/// was taken.
+fn lagging(scripts: Scripts, lag_ms: Int) -> Scripts {
+  fn() {
+    use issued <- result.map(scripts())
+    Issued(
+      ..issued,
+      script: Script(..issued.script, node_monotonic_ms: fn(_now) {
+        runtime.monotonic_ms() + lag_ms
+      }),
+    )
+  }
+}
+
+/// The gap between two readings of `ticking`'s clock, in counts.
+const reading_step = 1_000_000
+
+/// A reading of `ticking`'s clock, later than the last by at least
+/// `reading_step`: the shell counts a stop's arrival back by the real
+/// milliseconds it lost, so a reading's spacing must exceed any real lag.
+fn reading() -> Int {
+  recording_support.unique_number() * reading_step
 }
 
 /// As `start_with`, with the connections recorded on the wire.

@@ -32,9 +32,15 @@ import genesis_prime/data/message/client_set_target.{ClientSetTarget}
 import genesis_prime/data/message/combat_result
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/game_hello_reply.{GameHelloReply}
+import genesis_prime/data/message/held_item.{type HeldItem}
 import genesis_prime/data/message/innate_index_set
 import genesis_prime/data/message/interaction_request.{InteractionRequest}
 import genesis_prime/data/message/item_added
+import genesis_prime/data/message/item_count_changed.{type ItemCountChanged}
+import genesis_prime/data/message/loot_notify.{type LootNotify}
+import genesis_prime/data/message/loot_remove
+import genesis_prime/data/message/loot_taken.{type LootTaken}
+import genesis_prime/data/message/loot_vacuum.{LootVacuum}
 import genesis_prime/data/message/movement_command.{type MovementCommand}
 import genesis_prime/data/message/movement_rotation.{MovementRotation}
 import genesis_prime/data/message/movement_state_flags.{MovementStateFlags}
@@ -64,6 +70,7 @@ import genesis_prime/data/message/spell_threshold_index
 import genesis_prime/data/message/spell_threshold_opened
 import genesis_prime/data/message/start_movement
 import genesis_prime/data/message/static_unit_type
+import genesis_prime/data/message/take_loot.{TakeLoot}
 import genesis_prime/data/message/toggle_weapons.{ToggleWeapons}
 import genesis_prime/data/message/unit_combat_state
 import genesis_prime/data/message/unit_create_bind_point
@@ -483,6 +490,32 @@ pub fn toggle_weapons(game game: Game, sheathe sheathe: Bool) -> Nil {
   )
 }
 
+/// Takes one drop as a click on its pickup unit does (opcode.0x14f): the corpse's unit id, the
+/// loot id (the pickup unit's id) and the one-item bit clear.
+pub fn take_loot(
+  game game: Game,
+  owner_unit_id owner_unit_id: Int,
+  loot_id loot_id: Int,
+) -> Nil {
+  send_world(
+    game:,
+    message_id: take_loot.message_id,
+    body: bit_stream.must(
+      TakeLoot(owner_unit_id:, loot_id:, one_item: 0),
+      take_loot.encode,
+    ),
+  )
+}
+
+/// Vacuums the loot in range as the client's vacuum does (opcode.0x1ad): an empty body.
+pub fn loot_vacuum(game game: Game) -> Nil {
+  send_world(
+    game:,
+    message_id: loot_vacuum.message_id,
+    body: bit_stream.must(LootVacuum, loot_vacuum.encode),
+  )
+}
+
 /// Asks for the fanfare of a level, as the client's level-up fanfare and the Level Up
 /// Unlocks window's Replay button do (opcode.0x7a5): the level in 32 bits.
 pub fn replay_level_up(game game: Game, level level: Int) -> Nil {
@@ -863,6 +896,87 @@ pub fn removals_in(frames frames: List(Frame)) -> List(Int) {
     ),
     fn(gone) { gone.unit_id },
   )
+}
+
+/// The loot notices each 0x7f2 among the frames gives, in order (opcode.0x7f2).
+pub fn loot_notices_in(frames frames: List(Frame)) -> List(LootNotify) {
+  decoded_in(
+    frames:,
+    message_id: loot_notify.message_id,
+    decode: loot_notify.decode,
+    name: "0x7f2",
+  )
+}
+
+/// The corpses whose loot each 0x8a1 among the frames removes, in order (opcode.0x8a1).
+pub fn loot_removals_in(frames frames: List(Frame)) -> List(Int) {
+  decoded_in(
+    frames:,
+    message_id: loot_remove.message_id,
+    decode: loot_remove.decode,
+    name: "0x8a1",
+  )
+  |> list.map(fn(removed) { removed.owner_unit_id })
+}
+
+/// The drops each 0x8a5 among the frames reports taken, in order (opcode.0x8a5).
+pub fn loot_taken_in(frames frames: List(Frame)) -> List(LootTaken) {
+  decoded_in(
+    frames:,
+    message_id: loot_taken.message_id,
+    decode: loot_taken.decode,
+    name: "0x8a5",
+  )
+}
+
+/// A pickup unit (type 18) a 0x262 creates: its unit id is the loot id of its drop.
+pub type Pickup {
+  Pickup(loot_id: Int, item_id: Int, place: #(Float, Float, Float))
+}
+
+/// The pickup units the 0x262 among the frames create, in order, each at the place its
+/// tail gives (opcode.0x262).
+pub fn pickups_in(frames frames: List(Frame)) -> List(Pickup) {
+  list.filter_map(frames, fn(frame) {
+    case frame.message_id {
+      0x0262 ->
+        case created_unit(body: frame.body) {
+          Ok(PickupCreated(unit:)) ->
+            Ok(Pickup(
+              loot_id: unit.unit_id,
+              item_id: unit.item_id,
+              place: placed_by_tail(tail: unit.tail),
+            ))
+          Ok(PlayerCreated(..))
+          | Ok(GhostCreated(..))
+          | Ok(CreatureCreated(..))
+          | Ok(ObjectCreated(..))
+          | Error(Nil) -> Error(Nil)
+        }
+      _ -> Error(Nil)
+    }
+  })
+}
+
+/// The stack changes each 0x17F among the frames makes, in order.
+pub fn count_changes_in(frames frames: List(Frame)) -> List(ItemCountChanged) {
+  decoded_in(
+    frames:,
+    message_id: item_count_changed.message_id,
+    decode: item_count_changed.decode,
+    name: "0x017F",
+  )
+}
+
+/// The items each 0x111 among the frames adds, in order, each with the reason it names.
+pub fn held_items_in(frames frames: List(Frame)) -> List(HeldItem) {
+  decoded_in(
+    frames:,
+    message_id: item_added.message_id,
+    decode: item_added.decode,
+    name: "0x0111",
+  )
+  |> list.map(fn(added) { added.held_item })
 }
 
 /// The unit, its tagger and the tagger's group each 0x93e among the frames names, in order
@@ -2019,13 +2133,7 @@ pub type Loadout {
 
 /// The items the 0x0111 messages among the frames add, in order, each with the place it is held at.
 pub fn items_in(frames frames: List(Frame)) -> List(SharedItem) {
-  decoded_in(
-    frames:,
-    message_id: item_added.message_id,
-    decode: item_added.decode,
-    name: "0x0111",
-  )
-  |> list.map(fn(added) { added.held_item.item })
+  held_items_in(frames:) |> list.map(fn(held) { held.item })
 }
 
 /// The loadout the messages of an entry give (opcode.0x111.ability_bag: an item

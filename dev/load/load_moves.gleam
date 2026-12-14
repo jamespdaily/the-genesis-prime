@@ -9,6 +9,7 @@
 //// gleam run -m load/load_moves -- 200 unread       200 players that open no frame
 //// gleam run -m load/load_moves -- 200 sampler      200 players, the health report's sampler on
 //// gleam run -m load/load_moves -- 200 look 34.7    200 players, the sampler and the looker on
+//// gleam run -m load/load_moves -- 200 meter        200 players, the map's handlers counted
 //// ```
 ////
 //// The environment, the two nodes and the step are the load run's
@@ -28,8 +29,15 @@
 //// lines the server logged), followed by what the map showed: the longest and
 //// the mean of its message queue, and the share of the samples that found its
 //// process running (`load_moves_ffi`), and the reductions it spent while the probes read per
-//// move sent in that window. Nothing is traced, so the probe adds only its own reads to the
+//// move sent in that window. The probe traces nothing, so it adds only its own reads to the
 //// map's work.
+////
+//// With the word `meter`, the run also counts the map's handlers (`load/load_work`): the
+//// calls and the running time of the handler of each kind of message, in the processes of the
+//// maps, read every 500 ms, and the reductions a frame sent that each class of process
+//// spends. Counting adds to the map's work, so a run with the word is read for where the time
+//// goes and not for how much of it there is: the judged conditions are the same, and a run
+//// without the word sets no trace.
 ////
 //// With the word `casting`, the walkers are Espers that press their level-1 ability with a cast
 //// time (Telekinetic Strike, `load_player.pressed_spell4_base_id`, cast time 1,250 ms) at
@@ -75,17 +83,19 @@
 //// given on the command line by 50 ms, or when a frame was read after its unit's removal or
 //// no removal was read at all: each is judged by `load/load_judged`.
 ////
-//// The map falls behind when its queue grows with the hold instead of staying
-//// near zero, or when the share of samples that find its process running
-//// approaches all of them.
+//// The map falls behind when its mean queue reaches one round of moves, one from each
+//// player, or its queue in the last second of the probes' window is longer than one round
+//// (`load_judged.map_keeps_up`); the share of samples that find its process running is
+//// printed and not judged.
 
 import argv
 import genesis_prime
 import genesis_prime/platform/health/look
 import genesis_prime/platform/health/report
 import genesis_prime/platform/step/runtime
+import genesis_prime/root/server.{type Settings}
 import gleam/dict
-import gleam/erlang/process
+import gleam/erlang/process.{type Pid}
 import gleam/float
 import gleam/int
 import gleam/io
@@ -101,6 +111,7 @@ import load/load_run
 import load/load_sample
 import load/load_sight
 import load/load_step
+import load/load_work
 import pog
 import simplifile
 
@@ -140,6 +151,21 @@ pub fn start_probe(supervisor: process_name) -> Nil
 @external(erlang, "load_moves_ffi", "stop_probe")
 pub fn stop_probe() -> Probe
 
+/// The processes a supervisor runs now.
+@external(erlang, "load_moves_ffi", "maps")
+fn children_of(supervisor: process_name) -> List(Pid)
+
+/// What the meter reads of the server now: the maps, units and creatures the three
+/// supervisors run, and the connections' shells.
+fn pids_of(settings settings: Settings) -> load_work.Pids {
+  load_work.Pids(
+    maps: children_of(settings.world.map_supervisor),
+    units: children_of(settings.world.unit_supervisor),
+    creatures: children_of(settings.world.creature_supervisor),
+    shells: load_sample.connection_processes(settings.game.listener),
+  )
+}
+
 /// The folder the health report writes into when the run asks for it, emptied at its start.
 const health_folder = "build/load_moves/health"
 
@@ -152,6 +178,7 @@ type Run {
     casting: Bool,
     reading: load_player.Reading,
     health: load_run.Health,
+    metering: Bool,
     baseline_p99_us: Option(Int),
   )
 }
@@ -174,6 +201,7 @@ fn run_of(arguments: List(String)) -> Run {
         casting: False,
         reading: load_player.ReadFrames,
         health: load_run.NoHealth,
+        metering: False,
         baseline_p99_us: None,
       )
     [number, ..words] -> {
@@ -188,11 +216,15 @@ fn run_of(arguments: List(String)) -> Run {
             False -> load_player.ReadFrames
           },
           health: health_of_words(words),
+          metering: list.contains(words, "meter"),
           baseline_p99_us: None,
         )
       case
         list.filter(words, fn(word) {
-          !list.contains(["casting", "unread", "sampler", "look"], word)
+          !list.contains(
+            ["casting", "unread", "sampler", "look", "meter"],
+            word,
+          )
         })
       {
         [] -> run
@@ -207,7 +239,7 @@ fn run_of(arguments: List(String)) -> Run {
             )),
           )
         [_, ..] ->
-          panic as "the run takes a number, `casting`, `unread`, `sampler` or `look` and a baseline"
+          panic as "the run takes a number, `casting`, `unread`, `sampler`, `look` or `meter` and a baseline"
       }
     }
   }
@@ -280,8 +312,105 @@ fn judge_health_files(
   }
 }
 
+/// What a `meter` run prints: the readings and what the counting cost, the handlers' calls
+/// against the moves sent over the whole run, and for the window of the probes (snapped to the
+/// readings, which come every 500 ms) each kind's calls and time, the share of a core, and the
+/// reductions a frame sent that each class of process spent. Times of the clients' sends
+/// (`sent_ms`) and of the window are on the clients' clock; a reading's `at_ms` is since the
+/// meter started, so the first reading is later than `meter_started_ms` by the time the
+/// meter took to start.
+fn meter_lines(
+  metered metered: load_work.Metered,
+  meter_started_ms meter_started_ms: Int,
+  window_begins_ms window_begins_ms: Int,
+  window_ends_ms window_ends_ms: Int,
+  sent_ms sent_ms: List(Int),
+) -> List(String) {
+  let header =
+    "the meter read "
+    <> int.to_string(list.length(metered.readings))
+    <> " times; its tracer was sent "
+    <> int.to_string(metered.trace_messages)
+    <> " trace messages; "
+    <> int.to_string(metered.ended)
+    <> " traced processes were found gone"
+  let whole_run = case list.last(metered.readings) {
+    Ok(last) ->
+      "over the whole run the map's moved handler was called "
+      <> int.to_string(load_work.calls_of(
+        counted: last.counted,
+        function: "moved",
+      ))
+      <> " times and the clients sent "
+      <> int.to_string(list.length(sent_ms))
+      <> " moves"
+    Error(Nil) -> "the meter read nothing"
+  }
+  let window = case
+    load_work.first_from(
+      readings: metered.readings,
+      from_ms: window_begins_ms - meter_started_ms,
+    ),
+    load_work.last_until(
+      readings: metered.readings,
+      to_ms: window_ends_ms - meter_started_ms,
+    )
+  {
+    Ok(first), Ok(last) ->
+      case load_work.is_window(first:, last:) {
+        True -> {
+          let moves_sent =
+            list.count(sent_ms, fn(sent) {
+              sent >= meter_started_ms + first.at_ms
+              && sent <= meter_started_ms + last.at_ms
+            })
+          let timed =
+            load_work.timed(counted: load_work.counted_between(first:, last:))
+          let frames = load_work.frames_between(first:, last:)
+          let frame_line = fn(class, from, to) {
+            load_work.frame_line(class:, first: from, last: to, frames:)
+          }
+          list.flatten([
+            [
+              "where the map's time went, from "
+              <> int.to_string(first.at_ms)
+              <> " to "
+              <> int.to_string(last.at_ms)
+              <> " ms of the meter, with "
+              <> int.to_string(moves_sent)
+              <> " moves sent by the clients and "
+              <> int.to_string(frames)
+              <> " frames sent by the connections in it:",
+            ],
+            load_work.lines(timed:, moves_sent:),
+            [
+              load_work.share_line(
+                timed:,
+                window_ms: last.at_ms - first.at_ms,
+                reductions: load_work.between(
+                  first: first.maps,
+                  last: last.maps,
+                ).reductions,
+              ),
+              frame_line("units", first.units, last.units),
+              frame_line("shells", first.shells, last.shells),
+              frame_line("creatures", first.creatures, last.creatures),
+              frame_line("map", first.maps, last.maps),
+            ],
+          ])
+        }
+        False -> [no_window]
+      }
+    _, _ -> [no_window]
+  }
+  [header, whole_run, ..window]
+}
+
+const no_window =
+  "the meter holds no two readings in the window of the probes, so no time is shown"
+
 pub fn main() -> Nil {
-  let Run(players:, casting:, reading:, health:, baseline_p99_us:) =
+  let Run(players:, casting:, reading:, health:, metering:, baseline_p99_us:) =
     run_of(argv.load().arguments)
   load_run.start_clients()
   let peer = load_run.start_peer()
@@ -308,6 +437,18 @@ pub fn main() -> Nil {
   load_player.seed(pool: started.data, accounts: probe_accounts)
   let probe_started_ms = runtime.now().monotonic_ms
   load_run.in_peer(peer, fn() { start_probe(settings.world.map_supervisor) })
+  let meter_started_ms = runtime.now().monotonic_ms
+  let meter = case metering {
+    True ->
+      Some(
+        load_run.in_peer(peer, fn() {
+          load_work.start(targets: load_work.targets(), find: fn() {
+            pids_of(settings:)
+          })
+        }),
+      )
+    False -> None
+  }
   let ports = load_run.in_peer(peer, fn() { load_run.ports_of(settings) })
   let begin_ms = runtime.now().monotonic_ms
   let probed = process.new_subject()
@@ -344,6 +485,10 @@ pub fn main() -> Nil {
       },
     )
   let probe = load_run.in_peer(peer, stop_probe)
+  let metered =
+    option.map(meter, fn(meter) {
+      load_run.in_peer(peer, fn() { load_work.stop(meter:) })
+    })
   load_run.stop_peer(peer)
   let files_judged = judge_health_files(health:, players:)
   let step_verdict = load_step.judge(outcome.observation)
@@ -432,6 +577,27 @@ pub fn main() -> Nil {
         "the map's reductions while the probes read are not known: the window holds no two samples"
     },
   )
+  case metered {
+    Some(metered) ->
+      list.each(
+        meter_lines(
+          metered:,
+          meter_started_ms:,
+          window_begins_ms:,
+          window_ends_ms:,
+          sent_ms: list.append(
+            list.flat_map(outcome.walked, fn(walked) { walked.moved_ms }),
+            list.flat_map(reports, fn(report) {
+              list.map(dict.values(report.probed.sent_us), fn(sent_us) {
+                sent_us / 1000
+              })
+            }),
+          ),
+        ),
+        io.println,
+      )
+    None -> Nil
+  }
   let shown_after_us =
     list.filter_map(reports, fn(report) {
       option.to_result(report.sight.last_create_us, Nil)
@@ -564,7 +730,11 @@ pub fn main() -> Nil {
         load_judged.map_keeps_up(
           queued: probe.sum,
           samples: probe.samples,
-          running: probe.running,
+          last_second: load_queue.longest_between(
+            probe:,
+            from_ms: window_ends_ms - 1000 - probe_started_ms,
+            to_ms: window_ends_ms - probe_started_ms,
+          ),
           players: players_all,
         ),
         load_judged.delay_within_guard(p99_us: summary.p99_us, baseline_p99_us:),

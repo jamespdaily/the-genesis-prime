@@ -8,6 +8,9 @@
 import bots/game_client.{type Game}
 import bots/login_client
 import bots/socket_read
+import genesis_prime/data/message/bit_stream
+import genesis_prime/data/message/loot_item.{LootItem}
+import genesis_prime/data/message/loot_taken.{LootTaken}
 import genesis_prime/data/message/unit_stat_change
 import genesis_prime/data/message/unit_stat_changed.{UnitStatChanged}
 import genesis_prime/data/message/unit_stat_sheathed.{UnitStatSheathed}
@@ -20,6 +23,9 @@ import gleam/list
 import root/ask_support
 import support/event_wait
 import support/frame_peer
+import support/loadout_support
+import support/message_support
+import support/tutorial_bot_support
 import tools/owned_test
 
 /// A connection to a peer that writes `messages` inside 0x03DC, then the bare
@@ -245,4 +251,83 @@ pub fn a_stat_15_of_another_players_unit_reaches_the_bot_as_its_weapons_state_te
     as "unit 9's two states in order, the bot's own unit 77 ignored, a non-stat frame ignored"
   assert game_client.sheathed_in(frames:, own_unit_id: 9) == [#(77, 0)]
     as "another own unit ignores that unit's states"
+}
+
+/// The body of the loot notice the client's own reader took whole (`vector.opcode.0x7f2.body`):
+/// the corpse 77, the parent 12, the explosion bit set and two items, loot ids 5 and 6.
+const notice_vector =
+  "4d0000000c000000050000000a00000000000000da0700000a00000016a60e00a0a279eb00000000000065cdbd09000000000000c000000040000000c07d0000a00000006061ea00002a9ab70e000000000050d6dc9b00000004000000feffffffffffffffffff00600c00000000000000"
+
+pub fn the_bot_reads_a_loot_notify_into_owner_parent_explosion_and_items_test() -> Nil {
+  use <- owned_test.run(5000)
+  let frames = [
+    tutorial_bot_support.created_beast(unit_id: 1),
+    Frame(message_id: 0x07F2, body: message_support.hex(notice_vector)),
+  ]
+  let assert [notice] = game_client.loot_notices_in(frames:)
+    as "the one 0x07F2 among the frames is read, the 0x0262 beside it left"
+  assert notice.owner_unit_id == 77 as "the corpse's unit id"
+  assert notice.parent_unit_id == 12 as "the parent unit id"
+  assert notice.explosion == 1 as "the message's explosion bit"
+  assert list.map(notice.items, fn(item) { item.loot_id }) == [5, 6]
+    as "the loot ids of its items, in order"
+  assert game_client.loot_notices_in(frames: [
+      Frame(message_id: 0x0355, body: <<>>),
+    ])
+    == []
+    as "a frame of another message holds no notice"
+}
+
+pub fn the_bot_reads_a_loot_remove_and_a_loot_taken_test() -> Nil {
+  use <- owned_test.run(5000)
+  assert game_client.loot_removals_in(frames: [
+      Frame(message_id: 0x08A1, body: message_support.hex("4d000000")),
+    ])
+    == [77]
+    as "0x08A1 gives the corpse whose loot is gone"
+  let item =
+    LootItem(
+      loot_id: 5,
+      loot_type: 1,
+      item_id: 14_838,
+      amount: 1,
+      can_loot: 1,
+      requires_roll: 0,
+      master_only: 0,
+      explosion: 0,
+      roll_time_ms: 0,
+      circuit_random: 0,
+      glyph_random: 0,
+      item_quality_id: 0,
+      master_list: [],
+    )
+  let taken = LootTaken(owner_unit_id: 77, looter_unit_id: 0x3001, item:)
+  assert game_client.loot_taken_in(frames: [
+      Frame(message_id: 0x08A5, body: bit_stream.must(taken, loot_taken.encode)),
+    ])
+    == [taken]
+    as "0x08A5 gives the corpse, the looter and the drop"
+  let added =
+    loadout_support.added_for(
+      item: loadout_support.item(location: 1, index: 3, id: 14_838),
+      reason: 15,
+    )
+  let assert [held] = game_client.held_items_in(frames: [added])
+    as "0x0111 gives its item"
+  assert held.reason == 15 && held.item.item_id == 14_838
+    as "with the reason it was added for"
+}
+
+pub fn the_bot_reads_a_type_18_unit_into_a_pickup_with_its_loot_id_and_server_position_test() -> Nil {
+  use <- owned_test.run(5000)
+  let beast = tutorial_bot_support.created_beast(unit_id: 3)
+  let assert [creature] = game_client.creatures_created_in(frames: [beast])
+    as "the beast's creation is a creature's"
+  let place = game_client.placed_by_tail(tail: creature.tail)
+  assert game_client.pickups_in(frames: [
+      beast,
+      tutorial_bot_support.created_pickup(unit_id: 4242),
+    ])
+    == [game_client.Pickup(loot_id: 4242, item_id: 1, place:)]
+    as "the pickup unit's id is its loot id and its place is the tail's first position command; a creature is no pickup"
 }

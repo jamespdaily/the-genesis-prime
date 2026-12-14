@@ -155,6 +155,50 @@ pub fn a_retried_once_build_says_so_test() -> Nil {
     as "a key whose first build worked is not logged"
 }
 
+/// A shared start whose work crashes gives the crash as its cause, so a start that fails on
+/// the server's connection limit says so instead of "did not start". Evidence: the ask-flake
+/// runs 5, 6 and 9, whose test output said only that the shared state did not start while the
+/// worker's exit held `FATAL:  sorry, too many clients already`.
+pub fn a_shared_start_whose_worker_crashes_gives_the_crash_as_its_cause_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let line = "psql: FATAL:  sorry, too many clients already"
+  let started =
+    database_support.start_for_the_run(fn() {
+      let assert Ok(_) = psql_that_fails(line)
+      7
+    })
+  let assert Error(database_support.StartFailed(cause)) = started
+  assert string.contains(cause, line)
+    as { "the cause names the psql line the work crashed on: " <> cause }
+}
+
+/// What `psql` gives when the server refuses it; a function, so the compiler does not see that
+/// the pattern `Ok(_)` it is matched against can never match.
+fn psql_that_fails(
+  line: String,
+) -> Result(String, database_support.CommandFailed) {
+  Error(database_support.CommandFailed(line))
+}
+
+/// A shared start whose work returns gives its value, and the worker stays alive after it,
+/// because it holds the pool the work started. Evidence: the function's own doc comment.
+pub fn a_shared_start_that_returns_gives_its_value_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let started = process.new_subject()
+  let result =
+    database_support.start_for_the_run(fn() {
+      process.send(started, process.self())
+      7
+    })
+  assert result == Ok(7)
+  let worker =
+    open_wait.received(
+      from: started,
+      what: "the work to say which process ran it",
+    )
+  assert process.is_alive(worker) as "the worker that holds the pool is alive"
+}
+
 /// The processes waiting for the lock on `key`.
 @external(erlang, "database_support_ffi", "lock_waiters")
 fn lock_waiters(key: String) -> List(Pid)

@@ -227,8 +227,12 @@ fn numbers(of: List(Int)) -> String {
 }
 
 /// The row of the measure for the play database, or why it cannot be measured.
-pub fn measure(tables tables: store.Tables) -> String {
+pub fn measure(
+  tables tables: store.Tables,
+  pool pool: play_row.Pool,
+) -> String {
   play_row.report(
+    pool:,
     what: "creature set",
     reads: "read the creature_set table",
     tables: "creature_set table",
