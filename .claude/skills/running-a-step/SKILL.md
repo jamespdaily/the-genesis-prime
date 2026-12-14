@@ -17,12 +17,12 @@ The coordinator (the main session) owns a step to its merge; other roles are fre
 
 Test list (with a Design and its review when needed), shape (when processes change), one builder, hand-back check, one result review, fix round if needed, green, merge.
 - No builder starts until the approved list is posted in the issue body under a "Test list" heading; `scripts/workflow/test_list_check.py --existing BASE N` exits 2 when none is.
-- Ask Jim every decision the step needs in one batch while the list is drafted.
+- Ask Jim the decisions CLAUDE.md (Steps) lists, in one batch while the list is drafted; decide the rest and say what was chosen.
 - Merge with `scripts/workflow/merge_when_green.sh P`, one at a time (it moves each closed issue's card to Done); the merge line carries `step_measure.py N`.
 - After each merge, say in one line what can start now (a step whose blockers are all merged, or that stacks on a named base branch, and that changes no function a running builder changes; the sharing rules above still decide); then remove the step's worktree from the main checkout (`git -C <main checkout> worktree remove`, never from inside it, which leaves the shell in a folder that no longer exists) and stop each agent that has finished.
 - Name every agent after its step and role (`bot-step-builder`, `loot-investigator`), so Jim can follow who does what and a message can reach one by name.
-- When work runs and Jim has sent no message for 10 minutes, send one line saying what is running, then at most one more every 30 minutes; when he writes again after a gap, open with where the work stands (done, in progress, waiting on him) before anything else. Seen: Jim asked for a status 110 times in 30 sessions.
-- Every message to Jim follows his plain-words rule: the answer first, no issue number without its title, numbers with their unit. Seen: 81 messages he could not follow in 24 sessions, 39 of 81 with bare issue numbers.
+- When work runs and Jim has sent no message for 10 minutes, send one line saying what is running, then at most one more every 30 minutes; when he writes again after a gap, open with where the work stands (done, in progress, waiting on him) before anything else.
+- Every message to Jim follows his plain-words rule: the answer first, no issue number without its title, numbers with their unit.
 
 ## Design and test list
 
@@ -81,7 +81,7 @@ When the client sees or sends something new, a goal's steps share one sitting af
 
 - A milestone has a parent issue with a measured end condition; its sub-issues are the steps, ordered by blocked-by links (`scripts/workflow/card.sh block`). File every issue with `scripts/workflow/card.sh file`.
 - Next step: biggest impact first (`gleam run -m tools/coverage`, `tools/unhandled_ranking`); a step handles a type for every row using it. The tutorial goal is last.
-- Each step's map names what Eldan (`the-eldan-experiment`) and bezgelor do for the mechanic as leads, each marked with its source (CLAUDE.md, Authority). Seen: Jim had to ask for it in 19 sessions (43 times).
+- Each step's map names what Eldan (`the-eldan-experiment`) and bezgelor do for the mechanic as leads, each marked with its source (CLAUDE.md, Authority).
 - A new issue states its proof (a failing test, a measurement, a client fact or Jim's ask), else it is a line on the parent. It ends with `Done when:` (one sentence) and, when no list exists yet, `Test list: not drafted`.
 - After each merge, post "Where it stands" from `scripts/workflow/where_it_stands.py PARENT`, and run it with `--body`.
 - At a milestone's close, post the coverage measure and cost per type (`scripts/workflow/step_measure.py --milestone`); a cost that did not fall goes to Jim.
