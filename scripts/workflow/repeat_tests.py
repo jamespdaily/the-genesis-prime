@@ -13,7 +13,8 @@ run prints that and exits 0.
 the repeat, so a test that fails or hangs only on a busy machine fails here (a machine's own tests ran at a
 load average of 9 to 19 on 12 cores when a whole-server test hung that this tool had passed 36 times). The busy processes
 are stopped when the repeat ends, however it ends, and end by themselves if this script is killed.
-CI's repeat job passes it; without it no busy process runs, as for a local use.
+CI's repeat job does not pass it: on its 4-core runner, one busy process per core beside 4 VMs starved the VMs' warm-up
+(module loading) for minutes, and runs were killed there (runs 49333564869, 49369865241, 49374468622).
 
 GENESIS_REPEAT_AT_ONCE is a ceiling: the script asks the Postgres server once (`psql`, with ./check's
 PGHOST, PGPORT and PGUSER defaults) how many connections it has free, and starts no more VMs at once
@@ -40,7 +41,8 @@ all the runs together: once it has passed, runs not yet started do not start, an
 (a budget that ran out fails nothing). The default is the 15-minute job less about 90 seconds
 of setup less the 300 seconds a run already going at the budget may still take. A run still
 going after GENESIS_REPEAT_RUN_SECONDS (default 300) is killed so the job ends, and is
-reported as a failed run. A file whose every test is skipped (or that has none) runs 0 tests;
+reported as a failed run; one whose log has not yet the warm-up notice of every phase (test/genesis_prime_test.gleam
+prints "warm-up done: PHASE after N ms" as each ends) is reported as a warm-up stall in that phase, not as a test that never ended. A file whose every test is skipped (or that has none) runs 0 tests;
 it is reported as "not repeated", never as passed, and its later runs do not start.
 
 Each failing run is printed as soon as it ends: its file, seed, why it failed (failing
@@ -319,21 +321,26 @@ def print_excerpt(lines: list[str]) -> None:
 
 
 def stalled_phase(log_text: str) -> str | None:
-    """The warm-up phase a killed run was in, or None when its warm-up had ended."""
-    return None
+    """The warm-up phase a killed run was in (the first the log has no notice for), or None when its warm-up had ended."""
+    ended = set(re.findall(r"^%s(\w+) " % re.escape(WARM_UP_MARK), log_text, re.MULTILINE))
+    return next((phase for phase in WARM_UP_PHASES if phase not in ended), None)
 
 
 def report_timeout(outcome: Outcome) -> None:
     run = outcome.run
     print()
     print("FAILED %s with seed %d (%s)" % (run.file, run.seed, outcome.reason))
-    print("  failing tests: none, the run never ended")
+    assert outcome.log is not None
+    stalled = stalled_phase(outcome.log.read_text(errors="replace"))
+    if stalled is None:
+        print("  failing tests: none, the run never ended")
+    else:
+        print("  warm-up stalled in %s: the run was killed before its tests started, so no test hung" % stalled)
     print("  repeat it: %s" % repeat_command(run))
     print("  output: %s" % outcome.log)
     # A seed and its salt repeat the order and the dice but not the timing of a hang,
     # so the log is the best record of what hung: owned_test's warnings name the waits
     # still open, and output after them can push them out of the tail.
-    assert outcome.log is not None
     lines = outcome.log.read_text(errors="replace").splitlines()
     warnings = [line for line in lines[:-TAIL_LINES] if line.startswith(WARNING)]
     print_excerpt(warnings[-EXCERPT_LINES:] + lines[-TAIL_LINES:])
