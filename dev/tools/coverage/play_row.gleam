@@ -1,20 +1,28 @@
 //// The common shape of a coverage row that reads the play database (`PGHOST`, `PGPORT`, `PGUSER`,
-//// `PGPASSWORD` and `PGDATABASE`): connect, run the row's query, and say why when it cannot.
+//// `PGPASSWORD` and `PGDATABASE`): run the row's query on the pool the run opened once, and say why
+//// when it cannot.
 
 import genesis_prime/platform/store/worker
+import gleam/result
 import pog
 import tools/dev_database
 
-/// The row for the play database, or the sentence that says why it cannot be measured: `what` names the row
-/// ("loot"), `reads` what the connection is for ("read the spawns and the drop lists") and `tables` the tables
-/// the row needs.
+/// The play database's pool as the run opened it, once for every row that reads the database
+/// (`dev_database.connect`), or why it could not: a row whose pool failed says so in its own text.
+pub type Pool =
+  Result(pog.Connection, dev_database.Failure)
+
+/// The row for the play database, or the sentence that says why it cannot be measured: `pool` is the
+/// run's pool, `what` names the row ("loot"), `reads` what the connection is for ("read the spawns and
+/// the drop lists") and `tables` the tables the row needs.
 pub fn report(
+  pool pool: Pool,
   what what: String,
   reads reads: String,
   tables tables: String,
   row row: fn(pog.Connection) -> Result(String, pog.QueryError),
 ) -> String {
-  case dev_database.connect() {
+  case result.try(pool, fn(_) { Error(dev_database.DatabaseDown) }) {
     Error(failure) ->
       "The "
       <> what

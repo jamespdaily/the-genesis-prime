@@ -142,6 +142,7 @@ import tools/coverage/item_use
 import tools/coverage/loot
 import tools/coverage/measurement.{type Measurement, Measured}
 import tools/coverage/named_unreached
+import tools/coverage/play_row
 import tools/coverage/receiver_class
 import tools/coverage/route
 import tools/coverage/standing_root
@@ -173,12 +174,17 @@ pub fn main() -> Nil {
           measurement.measure(declared, tables)
         })
       let left_out = left_out_report(tables:)
-      let named = named_by_tooltips(tables:)
-      let spawns = spawn_coverage(tables:)
-      let collect_placement = collect_placement_coverage(tables:)
-      let receiver_placement = receiver_placement_coverage(tables:)
-      let virtual_coverage = virtual_pane_coverage(tables:)
-      let giver_standing = giver_standing_coverage(tables:)
+      // One pool for every section that reads the play database: each pool holds
+      // its connections open for as long as the run lives, so a pool for each
+      // section went past Postgres's connection limit.
+      let pool = dev_database.connect()
+      let named = named_by_tooltips(tables:, pool:)
+      let spawns = spawn_coverage(tables:, pool:)
+      let collect_placement = collect_placement_coverage(tables:, pool:)
+      let receiver_placement = receiver_placement_coverage(tables:, pool:)
+      let virtual_coverage = virtual_pane_coverage(tables:, pool:)
+      let giver_standing =
+        giver_standing_coverage(pool:, record: fn() { giver_record(tables:) })
       io.println(checklist.totals(measurements))
       io.println("")
       io.println(case named {
@@ -221,11 +227,11 @@ pub fn main() -> Nil {
       io.println("")
       io.println(spawns)
       io.println("")
-      io.println(loot.report(tables:))
+      io.println(loot.report(tables:, pool:))
       io.println("")
-      io.println(route.report())
+      io.println(route.report(pool:))
       io.println("")
-      io.println(creature_set_reach.measure(tables:))
+      io.println(creature_set_reach.measure(tables:, pool:))
       let found = case named {
         Ok(_) -> breaches(measurements)
         Error(why) ->
@@ -541,7 +547,7 @@ fn press_report(tables tables: store.Tables) -> String {
 }
 
 /// Why the list of tooltip-named spells cannot be made.
-type NamedFailure {
+pub type NamedFailure {
   TokenListRefused(tooltip_token.ListError)
   DatabaseUnavailable(dev_database.Failure)
   ProxyTableUnreadable(pog.QueryError)
@@ -549,7 +555,7 @@ type NamedFailure {
   RowsMissing(List(starting_ability.MissingRow))
 }
 
-fn describe_named_failure(failure: NamedFailure) -> String {
+pub fn describe_named_failure(failure: NamedFailure) -> String {
   case failure {
     TokenListRefused(error) -> tooltip_token.describe_error(error)
     DatabaseUnavailable(failure) ->
@@ -571,10 +577,11 @@ fn describe_named_failure(failure: NamedFailure) -> String {
 /// reaches, or why they cannot be made: the play database, its Proxy rows, the token list
 /// or the walk. The reached spells are those of the trees with the server's Proxies
 /// planted, as the server's load plants them.
-fn named_by_tooltips(
+pub fn named_by_tooltips(
   tables tables: store.Tables,
+  pool pool: play_row.Pool,
 ) -> Result(#(String, String), NamedFailure) {
-  named_find(tables:)
+  named_find(tables:, pool:)
   |> result.map(fn(named) {
     #(
       named_unreached.count_line(named:),
@@ -585,12 +592,14 @@ fn named_by_tooltips(
 
 fn named_find(
   tables tables: store.Tables,
+  pool pool: play_row.Pool,
 ) -> Result(named_unreached.Named, NamedFailure) {
   use tokens <- result.try(
     tooltip_token.load() |> result.map_error(TokenListRefused),
   )
   use db <- result.try(
-    dev_database.connect() |> result.map_error(DatabaseUnavailable),
+    result.try(pool, fn(_) { Error(dev_database.DatabaseDown) })
+    |> result.map_error(DatabaseUnavailable),
   )
   use rows <- result.try(
     content_server_proxy.rows(db) |> result.map_error(ProxyTableUnreadable),
@@ -741,10 +750,11 @@ pub fn kinds_of_rows(
 /// The text `render` makes of the play database's stored spawn rows, or why `what` cannot be
 /// measured.
 fn over_stored_spawns(
+  pool pool: play_row.Pool,
   what what: String,
   render render: fn(List(spawn.Row)) -> String,
 ) -> String {
-  case dev_database.connect() {
+  case result.try(pool, fn(_) { Error(dev_database.DatabaseDown) }) {
     Error(failure) ->
       "The "
       <> what
@@ -764,8 +774,11 @@ fn over_stored_spawns(
 
 /// What the placement does for the receivers of the quests, over the play database's spawns,
 /// or why it cannot be measured.
-fn receiver_placement_coverage(tables tables: store.Tables) -> String {
-  use rows <- over_stored_spawns(what: "receiver placement")
+pub fn receiver_placement_coverage(
+  tables tables: store.Tables,
+  pool pool: play_row.Pool,
+) -> String {
+  use rows <- over_stored_spawns(pool:, what: "receiver placement")
   receiver_class.render_placement(placement: receiver_class.placement(
     tables:,
     stored: rows,
@@ -774,53 +787,95 @@ fn receiver_placement_coverage(tables tables: store.Tables) -> String {
 
 /// What the placement does for the collect objectives a creature row links, over the play
 /// database's spawns, or why it cannot be measured.
-fn collect_placement_coverage(tables tables: store.Tables) -> String {
-  use rows <- over_stored_spawns(what: "collect placement")
+pub fn collect_placement_coverage(
+  tables tables: store.Tables,
+  pool pool: play_row.Pool,
+) -> String {
+  use rows <- over_stored_spawns(pool:, what: "collect placement")
   collect_class.render_placement(placement: collect_class.placement(
     tables:,
     stored: rows,
   ))
 }
 
+/// What the giver measure reads besides the play database: the text and name of Jabbithole's
+/// `npcs.jsonl`, the reader of its size and the client's context for the import's rule.
+pub type GiverRecord {
+  GiverRecord(
+    text: String,
+    file: String,
+    file_size: fn(String) -> Result(Int, simplifile.FileError),
+    context: retail_giver_import.Context,
+  )
+}
+
+/// Why the giver measure's record could not be read.
+pub type GiverRecordFailure {
+  NoJabbitholeDir
+  RecordUnreadable(file: String, error: simplifile.FileError)
+  ContextUnreadable(reason: String)
+}
+
+fn describe_record_failure(failure: GiverRecordFailure) -> String {
+  case failure {
+    NoJabbitholeDir ->
+      "needs GENESIS_JABBITHOLE_DIR, the folder of Jabbithole's npcs.jsonl"
+    RecordUnreadable(file:, error:) ->
+      "could not read " <> file <> ": " <> simplifile.describe_error(error)
+    ContextUnreadable(reason:) -> "could not run: " <> reason
+  }
+}
+
+/// The record in `$GENESIS_JABBITHOLE_DIR` and the context over the client's tables, or what could
+/// not be read.
+pub fn giver_record(
+  tables tables: store.Tables,
+) -> Result(GiverRecord, GiverRecordFailure) {
+  use folder <- result.try(
+    envoy.get("GENESIS_JABBITHOLE_DIR")
+    |> result.replace_error(NoJabbitholeDir),
+  )
+  let file = folder <> "/npcs.jsonl"
+  use text <- result.try(
+    simplifile.read(file)
+    |> result.map_error(RecordUnreadable(file:, error: _)),
+  )
+  use context <- result.map(
+    retail_giver_import.read_context(
+      tables:,
+      language_file: table_folder.language_path(),
+      folder: table_folder.terrain_path(),
+    )
+    |> result.map_error(fn(failure) { ContextUnreadable(failure.reason) }),
+  )
+  GiverRecord(text:, file:, file_size: retail_giver_import.size_of, context:)
+}
+
 /// What the retail giver import's rule does for each quest a creature gives that no stored spawn
-/// row serves: the counts of a dry run over the play database and the record in
-/// `$GENESIS_JABBITHOLE_DIR`, or why it cannot be measured.
-fn giver_standing_coverage(tables tables: store.Tables) -> String {
+/// row serves: the counts of a dry run over the play database and the record `record` reads, or
+/// why it cannot be measured. The record is read only when the pool is there.
+pub fn giver_standing_coverage(
+  pool pool: play_row.Pool,
+  record record: fn() -> Result(GiverRecord, GiverRecordFailure),
+) -> String {
   let measured = {
-    use folder <- result.try(
-      envoy.get("GENESIS_JABBITHOLE_DIR")
-      |> result.replace_error(
-        "needs GENESIS_JABBITHOLE_DIR, the folder of Jabbithole's npcs.jsonl",
-      ),
-    )
-    let file = folder <> "/npcs.jsonl"
-    use text <- result.try(
-      simplifile.read(file)
-      |> result.map_error(fn(error) {
-        "could not read " <> file <> ": " <> simplifile.describe_error(error)
-      }),
-    )
     use db <- result.try(
-      dev_database.connect()
+      result.try(pool, fn(_) { Error(dev_database.DatabaseDown) })
       |> result.map_error(fn(failure) {
         "needs the play database: "
         <> dev_database.describe(failure, "read the spawns")
       }),
     )
-    use context <- result.try(
-      retail_giver_import.read_context(
-        tables:,
-        language_file: table_folder.language_path(),
-        folder: table_folder.terrain_path(),
-      )
-      |> result.map_error(fn(failure) { "could not run: " <> failure.reason }),
+    use record <- result.try(
+      record() |> result.map_error(describe_record_failure),
     )
+    let GiverRecord(text:, file:, file_size:, context:) = record
     use done <- result.map(
       retail_giver_import.run(
         db:,
         text:,
         file:,
-        file_size: retail_giver_import.size_of,
+        file_size:,
         context:,
         mode: DryRun,
       )
@@ -844,8 +899,11 @@ fn giver_standing_coverage(tables tables: store.Tables) -> String {
 
 /// What the server counts of the type 32 objectives no creature links, over the creatures that
 /// have a stored spawn row in the play database, or why it cannot be measured.
-fn virtual_pane_coverage(tables tables: store.Tables) -> String {
-  use rows <- over_stored_spawns(what: "virtual-item measure")
+pub fn virtual_pane_coverage(
+  tables tables: store.Tables,
+  pool pool: play_row.Pool,
+) -> String {
+  use rows <- over_stored_spawns(pool:, what: "virtual-item measure")
   virtual_class.render(slots: virtual_pane.counted(
     tables:,
     standing: content_spawn.standing(rows),
@@ -855,8 +913,11 @@ fn virtual_pane_coverage(tables tables: store.Tables) -> String {
 /// The coverage of the play database's spawns, a line for each world, or why it
 /// cannot be measured, from the client's tables, which hold every table the
 /// selection reads.
-fn spawn_coverage(tables tables: store.Tables) -> String {
-  case dev_database.connect() {
+pub fn spawn_coverage(
+  tables tables: store.Tables,
+  pool pool: play_row.Pool,
+) -> String {
+  case result.try(pool, fn(_) { Error(dev_database.DatabaseDown) }) {
     Error(failure) ->
       "The spawn coverage needs the play database: "
       <> dev_database.describe(failure, "read the spawns")
