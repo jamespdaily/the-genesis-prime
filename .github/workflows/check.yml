@@ -302,7 +302,7 @@ jobs:
           NEEDS: ${{ toJSON(needs) }}
         run: python3 -I scripts/workflow/ci_gate.py "$(git rev-parse 'HEAD^{tree}')"
 
-  # The test files a pull request adds or changes, run many times at once (see
+  # The test files a pull request adds or changes, run many times at once under CPU load (see
   # scripts/workflow/repeat_tests.py), so a test that depends on timing fails in the pull request
   # that brings it. It runs beside check on the same toolchain and build cache,
   # builds the code itself and saves no cache (check does). A pull request's checkout
@@ -362,7 +362,7 @@ jobs:
         if: steps.files.outputs.any == 'true'
         env:
           BASE_BRANCH: ${{ github.base_ref }}
-        run: . scripts/setup/environment.sh && python3.13 -I scripts/workflow/repeat_tests.py "origin/$BASE_BRANCH"
+        run: . scripts/setup/environment.sh && python3.13 -I scripts/workflow/repeat_tests.py --load "origin/$BASE_BRANCH"
 
   # On a push to main whose check was skipped: the caches a pull request restores
   # are only those saved on main, so this builds and saves what the key says is
