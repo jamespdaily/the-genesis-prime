@@ -539,7 +539,7 @@ class UnderLoadTest(PlantedRepeatCase):
         with mock.patch.object(module.os, "process_cpu_count", return_value=12):
             wanted = module.busy_count()
         self.assertEqual(wanted, 12)
-        with mock.patch.object(module, "BUSY_COMMAND", ["sleep", "60"]):
+        with mock.patch.object(module, "busy_command", return_value=["sleep", "60"]):
             with module.under_load(wanted) as processes:
                 self.assertEqual(len(processes), 12)
                 self.assertTrue(all(process.poll() is None for process in processes), "all 12 run")
@@ -557,7 +557,8 @@ class UnderLoadTest(PlantedRepeatCase):
             ("a failing run", {"PLANT_FAILS_ON_START": "2"}, 1),
         ):
             with self.subTest(label):
-                (self.state / "busy.pids").unlink(missing_ok=True)
+                for earlier in self.state.iterdir():  # each repeat numbers its starts from 1
+                    earlier.unlink()
                 done = self.run_script("--load", "main", GENESIS_REPEAT_RUNS="3", GENESIS_REPEAT_AT_ONCE="1", **settings)
                 self.assertEqual(done.returncode, returncode, done.stdout + done.stderr)
                 started = self.busy_pids()
@@ -565,7 +566,7 @@ class UnderLoadTest(PlantedRepeatCase):
                 self.assertEqual([pid for pid in started if alive(pid)], [], "none is left")
         # An exception in the loop: the busy processes are stopped as it leaves.
         module = load_script()
-        with mock.patch.object(module, "BUSY_COMMAND", ["sleep", "60"]):
+        with mock.patch.object(module, "busy_command", return_value=["sleep", "60"]):
             with self.assertRaises(RuntimeError):
                 with module.under_load(3) as processes:
                     self.assertEqual(len(processes), 3)
