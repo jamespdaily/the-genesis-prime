@@ -1,6 +1,6 @@
 -module(pgo_pool_host_ffi).
 -export([start/0, add_holder/2, queued/1, exists/1, checkout/1, state_of/1, checkin/2,
-         end_owner/1]).
+         end_owner/1, send_deadline/2, answers/1]).
 
 %% The Gleam side is test/platform/store/pgo_pool_host.gleam. A pool here is
 %% `{Pid, Name, Queue}`: a process that runs pgo_pool's own `handle_info` on each message it
@@ -102,3 +102,21 @@ end_owner(Holder) ->
     Monitor = erlang:monitor(process, Owner),
     Owner ! stop,
     receive {'DOWN', Monitor, process, Owner, _} -> nil end.
+
+%% The message a checkout's deadline timer sends the pool when it runs out, as
+%% `pgo_pool:checkout` starts it: `{timeout, Deadline, {Queue, Holder, Pid, Len}}`.
+send_deadline({Pool, _Name, Queue}, Holder) ->
+    Pool ! {timeout, make_ref(), {Queue, Holder, self(), 0}},
+    nil.
+
+%% Whether the pool process has read everything sent to it and is still running.
+answers({Pool, _Name, _Queue}) ->
+    Monitor = erlang:monitor(process, Pool),
+    Pool ! {synced, self()},
+    receive
+        {synced, Pool} ->
+            erlang:demonitor(Monitor, [flush]),
+            true;
+        {'DOWN', Monitor, process, Pool, _} ->
+            false
+    end.

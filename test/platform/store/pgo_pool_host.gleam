@@ -47,3 +47,12 @@ pub fn checkin(pool: Pool, checkout: Checkout) -> Nil
 /// Ends the process of the connection that made the holder and returns once it is down.
 @external(erlang, "pgo_pool_host_ffi", "end_owner")
 pub fn end_owner(holder: Holder) -> Nil
+
+/// Sends the pool the message a checkout's deadline timer sends when it runs out, for this
+/// holder, as `pgo_pool:checkout` starts the timer.
+@external(erlang, "pgo_pool_host_ffi", "send_deadline")
+pub fn send_deadline(pool: Pool, holder: Holder) -> Nil
+
+/// Whether the pool process has read everything sent to it and is still running.
+@external(erlang, "pgo_pool_host_ffi", "answers")
+pub fn answers(pool: Pool) -> Bool
