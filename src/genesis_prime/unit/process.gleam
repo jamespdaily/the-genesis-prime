@@ -10,7 +10,8 @@
 ////  Started:  Watch(map's run), Watch(the player's connection), StartServiceTimer(entry deadline)
 ////  Told / TellStamped(mail)   ─▶ take(Input of the mail) ─▶ settled ─▶ effects
 ////  ServiceTimerFired(timer)   ─▶ entry deadline, or take(TimerFired(family of the timer))
-////  WatchEnded(map's run)      ─▶ take(MapLost)          WatchEnded(connection) ─▶ take(CharacterEnded)
+////  WatchEnded(map's run)      ─▶ StartServiceTimer(map-loss grace); its firing ─▶ take(MapLost)
+////  WatchEnded(connection)     ─▶ take(CharacterEnded)
 ////  Stopping                   ─▶ take(MapEnded), then Stop: the supervisor's stop is the world's end
 //// outs ─▶ Write*  ─▶ Send(Connection(link), ToLink(stamp, Wrote | Entered))   one message per run
 ////         ToCharacter ─▶ Send(Connection(link), ToCharacter(stamp, m))
@@ -47,6 +48,13 @@
 ////   the world's own end, and the connection ends with reason 8. A unit that has not begun
 ////   (`Entering`) sends neither: it stops silent, its host takes the end of its watch as `UnitLost`,
 ////   and the connection ends with reason 8, as it has no report to save and no unit to leave.
+//// - **A map's end is told apart from the world's by a grace**: a watch's end carries no reason,
+////   and a world subtree restart stops the map supervisor before the unit supervisor, so the
+////   unit sees its map end first and `Stopping` after. An `Entered` unit whose map's run ends starts
+////   the map-loss timer (`map_loss_grace_ms`, 500 ms, this project's guess: the time the two stops
+////   of one restart are apart) and goes on taking inputs; `Stopping` before the timer fires ends it as
+////   `MapEnded`, and the timer's firing ends it as `MapLost`. A `Leave` taken in the grace ends it as
+////   `UnitEnded` and the firing after is dropped (stage `Stopped`).
 //// - **Time** is the shell's: each step's `Now` is the clock's, or for a `TellStamped` the
 ////   player's script's reading of the stamp. The unit's draws come from `UnitStart.seed`, so
 ////   no reading of the script's seed is here.

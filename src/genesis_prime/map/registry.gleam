@@ -52,12 +52,17 @@
 ////   uses it, so watching a map that is not running ends the watch at once, and
 ////   so does `ask_run`.
 //// - **A map ends.** Maps' monitor drops it, so the next find starts it
-////   again, empty. Its players' connections watch it and end.
+////   again, empty. A find that reaches Maps before its monitor's DOWN holds a process that is
+////   no longer alive: it is dropped (`is_alive`) and the map started in its place, so a
+////   player's join after its map crashed never reaches the dead run. The dropped run's monitor
+////   is the only one its DOWN matches, so a DOWN that arrives late never forgets the
+////   replacement. Its players' units end with `MapLost` and their connections join the new run.
 //// - **Maps restarts.** It is the second child under `rest_for_one`, so the
 ////   creature supervisor and the map supervisor restart with it and every
 ////   creature and map ends: a registry that lost its list must not start a
-////   second copy of a running map. Every player's connection ends, and its client
-////   logs in again.
+////   second copy of a running map. Every unit ends with `MapEnded` or with no last message (a
+////   map's end seen first waits the map-loss grace of genesis_prime/unit/process for the unit's
+////   `Stopping`), so every player's connection ends, and its client logs in again.
 //// - **A map starts its creatures while Maps waits.** Maps holds the call that
 ////   starts a map until the map has started, and the map starts its creatures as
 ////   it starts (genesis_prime/unit/creature/creature_supervisor), so a creature

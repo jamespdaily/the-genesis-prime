@@ -25,9 +25,18 @@
 ////   ends before its answer, gives none in time, or whose unit does not start ends the
 ////   connection with reason 8, as every other join does; the place is saved already. A unit that
 ////   ended with no last message (`UnitLost`) and the world's own end (`MapEnded`) end the
-////   connection with reason 8. A map that crashes again after the join is one more `MapLost`
-////   and one more rejoin. The map watches the connection, so a connection that ends leaves its
-////   map. A takeover ends it with reason 19, as in character select.
+////   connection with reason 8. The map watches the connection, so a connection that ends leaves
+////   its map. A takeover ends it with reason 19, as in character select.
+//// - **A leave that has started wins over `MapLost`**, in either order of the two messages: a
+////   character with a leave out (`State.leaving`) takes `MapLost` as the old unit's end
+////   (`leave_progressed`) and keeps the destination or the exit it asked for, and one with a pull
+////   out for a camp or an end answers it with the report `MapLost` carries and goes on to that camp
+////   or end, so no recovery starts and no logout continuation is lost. Only a character that
+////   still means to play, or whose pull is a periodic save, recovers.
+//// - **A recovery is bounded**: the character state, which lives in the connection process and so
+////   outlives each map, counts the recoveries: at most 3, and the count restarts when 60 s have
+////   passed since the last recovery began (both numbers this project's guesses). A `MapLost` past
+////   the budget ends the connection with reason 8, as a world's end does, the report saved.
 //// - **A 0xC0 leaves the world in this order** (the character's rule, `character_rule` `pull`
 ////   and `after_save`): its chat groups left, its timers cancelled and its unit's casts and
 ////   strikes left (the 0x355 of its unit is sent to each viewer), the watch on the map dropped,

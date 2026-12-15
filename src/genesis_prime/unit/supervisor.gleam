@@ -29,7 +29,8 @@
 //// - **It sits after the creature supervisor and before the map supervisor** under
 ////   `rest_for_one`: its restart ends every map, whose units end with them, and the unit
 ////   registry's or Maps' restart ends it and its units. A host that lost its unit takes the
-////   end of its watch (`UnitLost`), saves the last report it holds and ends with reason 8.
+////   end of its watch (`UnitLost`), saves the last report it holds and ends with reason 8. A unit
+////   whose map alone ended sends `MapLost` first, and its connection joins the rebuilt map.
 //// - **Each unit is temporary.** A unit that ends is never restarted: its host rebuilds
 ////   nothing and the client logs in again. The restart limit (`service.temporary_factory`) is
 ////   stated and never reached; a unit has `shutdown_ms` to give its last report once the
