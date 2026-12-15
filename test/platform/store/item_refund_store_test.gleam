@@ -135,8 +135,8 @@ fn result_to_check(
   }
 }
 
-pub fn the_refund_columns_are_all_null_or_all_set_and_refuse_a_price_below_one_test() -> Nil {
-  use <- owned_test.run(60_000)
+/// A started store holding the one stack a purchase made.
+fn a_bought_stack() -> #(Store, store.HeldItem) {
   let store = account_store_support.start_store(pool_size: 2)
   let #(account, character_id, epoch) = character(store:)
   let assert ForItems(Bought(made: [stack], ..)) =
@@ -148,6 +148,12 @@ pub fn the_refund_columns_are_all_null_or_all_set_and_refuse_a_price_below_one_t
       make: made_stacks(stacks: [#(1, None)], count: 5),
     )
     as "a purchase makes one stack"
+  #(store, stack)
+}
+
+pub fn the_refund_columns_are_all_null_or_all_set_and_refuse_a_price_below_one_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(store, stack) = a_bought_stack()
   let put = fn(until, price, currency) {
     set_refund(store:, guid: stack.item_guid, until:, price:, currency:)
   }
@@ -173,17 +179,7 @@ pub fn the_refund_columns_are_all_null_or_all_set_and_refuse_a_price_below_one_t
 
 pub fn a_refund_currency_type_outside_1_to_14_is_refused_by_the_store_test() -> Nil {
   use <- owned_test.run(60_000)
-  let store = account_store_support.start_store(pool_size: 2)
-  let #(account, character_id, epoch) = character(store:)
-  let assert ForItems(Bought(made: [stack], ..)) =
-    buy(
-      store:,
-      account:,
-      character_id:,
-      epoch:,
-      make: made_stacks(stacks: [#(1, None)], count: 5),
-    )
-    as "a purchase makes one stack"
+  let #(store, stack) = a_bought_stack()
   let put = fn(currency) {
     set_refund(
       store:,

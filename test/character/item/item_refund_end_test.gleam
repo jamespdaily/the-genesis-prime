@@ -43,17 +43,14 @@ fn with_refund(
   after_ms after_ms: Int,
   item_flags item_flags: Int,
 ) -> store.HeldItem {
+  let refunding =
+    item_flags_support.refunding(item:, until: now_unix_ms() + after_ms)
   store.HeldItem(
-    ..item,
+    ..refunding,
     words: store.ItemWords(
-      ..item.words,
+      ..refunding.words,
       item_flags:,
       expires_at_unix_ms: None,
-      refund: Some(store.Refund(
-        until_unix_ms: now_unix_ms() + after_ms,
-        unit_price: 67,
-        currency_type_id: 1,
-      )),
     ),
   )
 }
