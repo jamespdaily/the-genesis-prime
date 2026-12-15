@@ -315,3 +315,28 @@ fn ended_pid() -> String {
     as "a program did not run"
   string.trim(output)
 }
+
+/// What the database's settings are, `name=value` each, in order, as Postgres's catalog keeps
+/// them.
+fn settings_of(shared: database_support.Shared, database: String) -> String {
+  database_support.printed(
+    shared:,
+    database: "postgres",
+    query: "select coalesce(string_agg(setting, ';' order by setting), '') from (select unnest(setconfig) as setting from pg_db_role_setting s join pg_database d on d.oid = s.setdatabase where d.datname = '"
+      <> database
+      <> "' and s.setrole = 0) as settings",
+  )
+}
+
+/// `CREATE DATABASE ... TEMPLATE` copies the tables and not the database's settings (the
+/// Postgres documentation, CREATE DATABASE), and the tables are found through the setting.
+pub fn a_test_database_copy_has_its_templates_settings_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let shared = database_support.shared()
+  let template = settings_of(shared, shared.template)
+  assert string.contains(template, "search_path=")
+    as "the migrated template carries a search_path"
+  assert settings_of(shared, database_support.new_database(on: shared))
+    == template
+    as "a database a test makes from it has the same settings"
+}

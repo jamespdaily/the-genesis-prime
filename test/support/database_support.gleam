@@ -234,6 +234,31 @@ pub fn migration_files() -> List(#(String, String)) {
   })
 }
 
+/// A database of its own that holds every migration file before the one whose name ends
+/// `_<called>.sql`, applied and recorded as the script does, and none from it on: the state a
+/// database is in when the next file is applied. `migrate` then applies that file and the rest.
+/// Panics when no file has that name.
+pub fn database_before_migration(
+  on shared: Shared,
+  called called: String,
+) -> String {
+  let files = migration_files()
+  let assert Ok(#(first, _)) =
+    list.find(files, fn(file) {
+      string.ends_with(file.0, "_" <> called <> ".sql")
+    })
+    as "a migration file with that name"
+  let database = new_empty_database(on: shared, options: "")
+  let assert Ok(_) =
+    migrate_over(
+      shared:,
+      database:,
+      extra: list.take_while(files, fn(file) { file.0 != first }),
+    )
+    as "the files before it applied"
+  database
+}
+
 /// Runs a copy of the script on `database` beside a folder of migration files: the real first
 /// one, which makes `schema_migration`, and `extra`, each a path under the folder and the
 /// file's text. The script reads `priv/migrations` from the folder two levels above it, so the

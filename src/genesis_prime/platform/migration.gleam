@@ -33,6 +33,10 @@ pub type Recorded {
   /// The database answered, and reading its `schema_migration` failed with
   /// this error (a permission refused, a table of another shape).
   Unreadable(reason: String)
+  /// The record exists in the `migration` schema, but this connection's
+  /// `search_path` does not name it: the database is a copy made without its
+  /// settings.
+  NotOnSearchPath
 }
 
 /// Why a database is not the one the files describe.
@@ -44,6 +48,9 @@ pub type Refusal {
   NotApplied(name: String)
   /// The database's `schema_migration` could not be read, for the reason given.
   RecordUnreadable(reason: String)
+  /// The database's `search_path` setting is missing, so no table is found by
+  /// its plain name.
+  RecordNotOnSearchPath
   /// A migration whose file's hash differs from the one recorded when it ran.
   Edited(name: String)
   /// A recorded migration with no file in the folder.
@@ -60,6 +67,7 @@ pub fn check(
   case recorded {
     NoRecord -> Error(DatabasePredatesRecords)
     Unreadable(reason:) -> Error(RecordUnreadable(reason:))
+    NotOnSearchPath -> Error(DatabasePredatesRecords)
     Recorded(migrations: applied) -> {
       let in_files = hashes(files)
       let in_database = hashes(applied)
@@ -99,6 +107,7 @@ pub fn describe(refusal: Refusal) -> String {
       "the database predates migration records: it has no schema_migration table; run scripts/data/apply_migrations.sh --adopt on it once if it already ran the first four migrations"
     RecordUnreadable(reason:) ->
       "the database's schema_migration could not be read: " <> reason
+    RecordNotOnSearchPath -> ""
     NotApplied(name:) ->
       "the database has not run the migration "
       <> name
