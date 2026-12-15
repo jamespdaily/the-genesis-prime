@@ -81,6 +81,7 @@ import support/fixture_tables
 import support/place_support
 import support/planted_table.{Float, Integer}
 import support/vendor_support
+import support/whole_data
 import tools/owned_test
 import unitest
 
@@ -3139,8 +3140,8 @@ pub fn a_creature_with_ui_flags_0x4000_keeps_its_area_pick_and_attackable_answer
 
 pub fn every_creature2_row_with_ui_flags_0x4000_stays_out_of_fights_test() -> Nil {
   use <- owned_test.run(120_000)
-  use <- unitest.tag("real_tables")
-  use <- unitest.guard(client_tables.present())
+  use <- unitest.tag("world_data")
+  use <- whole_data.sweep(needs: [whole_data.client_tables()])
   let tables = client_tables.shared()
   let kill_named =
     combatant.kill_named(

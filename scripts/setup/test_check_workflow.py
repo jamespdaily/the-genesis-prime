@@ -219,6 +219,21 @@ WHOLE_DATA_TESTS = {
     "test/root/content/content_load_test.gleam": 2,
     "test/shared/creature/creature_route_data_test.gleam": 3,
     "test/root/creature_ground_path_real_test.gleam": 4,
+    "test/character/quest/quest_advance_tables_test.gleam": 4,
+    "test/shared/creature/creature_special_test.gleam": 3,
+    "test/shared/creature/creature_attack_test.gleam": 1,
+    "test/tools/coverage/creature_set_reach_test.gleam": 1,
+    "test/tools/coverage_test.gleam": 1,
+    "test/unit/cast/cast_press_creature_test.gleam": 1,
+    "test/root/spell_sweep_wire_test.gleam": 9,
+    "test/tools/coverage/coverage_pool_test.gleam": 2,
+    "test/shared/creature/creature_attack_guess_tables_test.gleam": 1,
+    "test/shared/creature/spawn_test.gleam": 1,
+    "test/character/item/equip_digit_test.gleam": 1,
+    "test/root/content/content_creature_drop_test.gleam": 1,
+    "test/root/game_connection_cast_viewers_test.gleam": 1,
+    "test/character/quest/creature_set_objectives_test.gleam": 2,
+    "test/data/table/collect_source_tables_test.gleam": 1,
 }
 
 

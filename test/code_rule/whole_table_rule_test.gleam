@@ -70,10 +70,13 @@ pub fn the_rule_refuses_a_whole_table_load_in_a_tagged_test_unless_listed_or_swe
   ]
   assert lines_of(untagged, []) == []
     as "a test without the tag is not in the part"
+  // Written in two pieces so the check workflow's scan for real sweeps does not count this planted one.
+  let sweep_line =
+    "  use <- whole_data." <> "sweep(needs: [whole_data.client_tables()])"
   let swept = [
     "pub fn a_test() {",
     "  use <- unitest.tag(\"real_tables\")",
-    "  use <- whole_data.sweep(needs: [whole_data.client_tables()])",
+    sweep_line,
     "  client_tables.shared()",
     "}",
   ]
@@ -83,7 +86,7 @@ pub fn the_rule_refuses_a_whole_table_load_in_a_tagged_test_unless_listed_or_swe
     "pub fn a_test() {",
     "  use <- unitest.tag(\"real_tables\")",
     "  client_tables.shared()",
-    "  use <- whole_data.sweep(needs: [whole_data.client_tables()])",
+    sweep_line,
     "}",
   ]
   assert lines_of(before_sweep, []) == [8]

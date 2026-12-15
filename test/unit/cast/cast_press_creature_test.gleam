@@ -53,6 +53,7 @@ import gleam/string
 import support/client_tables
 import support/fixture_tables
 import support/spell_tables
+import support/whole_data
 import tools/owned_test
 import unit/cast/cast_support as support
 import unit/spell/strike_support
@@ -614,8 +615,8 @@ fn aims_at_the_primary_target_alone(
 
 pub fn a_press_at_a_creature_is_judged_ok_for_each_loaded_targeted_spell_with_a_primary_target_effect_test() -> Nil {
   use <- owned_test.run(600_000)
-  use <- unitest.tag("real_tables")
-  use <- unitest.guard(client_tables.present())
+  use <- unitest.tag("world_data")
+  use <- whole_data.sweep(needs: [whole_data.client_tables()])
   let tables = client_tables.shared()
   let sources = spell_plan.sources_of(tables:)
   let effects = spell_plan.effects_by_spell(tables:)

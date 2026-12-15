@@ -98,7 +98,7 @@ fn first_row(
 
 pub fn the_server_digit_of_a_slotted_row_test() -> Nil {
   use <- owned_test.run(60_000)
-  use <- unitest.tag("real_tables")
+  use <- unitest.tag("world_data")
   use <- whole_data.sweep(needs: [whole_data.client_tables()])
   digits_of_slotted_rows(tables: client_tables.shared())
 }

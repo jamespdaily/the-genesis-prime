@@ -466,6 +466,7 @@ fn armor_viewers() -> Nil {
 pub fn the_viewers_decisions_give_the_frames_the_caster_wrote_for_a_go_a_restriction_and_an_ally_start_test() -> Nil {
   use <- owned_test.run(120_000)
   use <- unitest.tag("real_tables")
+  use <- unitest.tag("world_data")
   armor_viewers()
   use <- whole_data.sweep(needs: [whole_data.client_tables()])
   let #(early, late) =

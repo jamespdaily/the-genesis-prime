@@ -536,7 +536,7 @@ join (values
 
 pub fn loaded_drops_hold_no_stand_in_test() -> Nil {
   use <- owned_test.run(300_000)
-  use <- unitest.tag("real_tables")
+  use <- unitest.tag("world_data")
   use <- whole_data.sweep(needs: [whole_data.client_tables()])
   loaded_drops_hold_no_stand_in(tables: client_tables.with_content_tables())
 }

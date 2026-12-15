@@ -35,7 +35,11 @@ const tag = "real_tables"
 
 const loader_module = "support/client_tables"
 
-const whole_table_loaders = ["shared", "every_table", "with_content_tables"]
+/// The loads of a whole table, and `present`, the guard of a test that needs the client's
+/// tables, which a test whose helper (in a support module) loads them also writes.
+const whole_table_loaders = [
+  "shared", "every_table", "with_content_tables", "present",
+]
 
 const sweep_module = "support/whole_data"
 
