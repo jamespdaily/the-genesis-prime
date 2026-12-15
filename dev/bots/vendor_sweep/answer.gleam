@@ -16,8 +16,8 @@ pub type Answer {
   Bought(spent: Int)
   /// The sale gave this many credits and put the stack in the Buyback list.
   Sold(gained: Int)
-  /// The credits that moved are not what they should have been: `paid` moved, `shown` was due.
-  Mismatch(paid: Int, shown: Int)
+  /// The credits that moved are not what they should have been: `paid` moved, `due` was due.
+  Mismatch(paid: Int, due: Int)
   /// A generic error (0x106) with this code refused it.
   Refused(code: Int)
   /// The window did not open: a generic error with this code answered the request.
@@ -28,6 +28,13 @@ pub type Answer {
   NotOffered
   /// The bot did not try: no stack was bought to sell.
   NotTried
+}
+
+/// The answer to the opening of a window that gave no list: a generic error refuses it, no
+/// message at all is no answer.
+pub fn window_refusal(answer answer: item_bot.Answer) -> Answer {
+  let _ = answer
+  WindowRefused(code: 0)
 }
 
 /// The credits' kind the client's wallet calls credits (`CurrencyChanged.kind` 0, as
@@ -41,7 +48,7 @@ const credits_kind = 0
 pub fn buy(
   answer answer: item_bot.Answer,
   credits_before credits_before: Int,
-  shown shown: Int,
+  due due: Int,
 ) -> Answer {
   case answer.generic_errors {
     [error, ..] -> Refused(code: error.code)
@@ -50,8 +57,8 @@ pub fn buy(
       let item_came = answer.added != [] || answer.count_changed != []
       case paid, item_came {
         0, False -> NoAnswer
-        paid, True if paid == shown -> Bought(spent: paid)
-        paid, _ -> Mismatch(paid:, shown:)
+        paid, True if paid == due -> Bought(spent: paid)
+        paid, _ -> Mismatch(paid:, due:)
       }
     }
   }
@@ -73,8 +80,8 @@ pub fn sale(
       case entered {
         [amount] if amount == gained -> Sold(gained:)
         [] if gained == 0 -> NoAnswer
-        [amount, ..] -> Mismatch(paid: gained, shown: amount)
-        [] -> Mismatch(paid: gained, shown: 0)
+        [amount, ..] -> Mismatch(paid: gained, due: amount)
+        [] -> Mismatch(paid: gained, due: 0)
       }
     }
   }

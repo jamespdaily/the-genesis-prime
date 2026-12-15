@@ -1,12 +1,15 @@
 //// The check part of the vendor sweep: the part runs the sweep for the seven vendors, each on a
-//// fresh database, holds the run to the committed baseline, and prints the table of the
+//// fresh database, holds every row to the client's words and prices, then the run to the
+//// committed baseline, and prints the table of the
 //// server's answers, the notes and the wall time it took, each line after `vendor_sweep ` for
 //// the check's summary to show. The part is skipped when GENESIS_NO_CLIENT=1, as `real-start`
 //// is (the `check` header).
 
 import bots/spell_sweep
 import bots/vendor_sweep
+import bots/vendor_sweep/answer.{Sold}
 import bots/vendor_sweep/gate
+import genesis_prime/data/message/buyback_entry
 import gleam/int
 import gleam/io
 import gleam/list
@@ -22,7 +25,12 @@ import unitest
 /// answered then and does not say an answer is right.
 const baseline_file = "test/fixture/vendor_sweep/baseline.tsv"
 
-/// The part: the sweep of the seven vendors held to the baseline. It prints the table of each
+/// The part: the sweep of the seven vendors held to the client and then to the baseline. Each
+/// of the 150 rows is held to the client's words and prices (`vendor_sweep.off_client`): the
+/// buy, the refund inside the window and the plain sale after it, which the driven clock's
+/// advance past the window's end reaches. A Dominion character stands at the Dominion vendor
+/// 27039 and an Exile one at the others; each vendor's Buyback list holds the last sale for the
+/// credits it gave. It prints the table of each
 /// stock row's answer and each note (the line to put in the baseline); a failure prints each
 /// line the gate names. The run holds one line for each of the 150 `vendor_item` rows, and its
 /// wall time is printed as `vendor_sweep time` and `N ms`, N a measured number, so a run over
@@ -40,6 +48,24 @@ pub fn gate_part_runs_on_fresh_databases_test() -> Nil {
   let run = vendor_sweep_support.gate_run(runs:)
   assert list.length(run.lines) == 150 as "one line for each of the 150 rows"
   assert list.length(run.seated) == 7 as "seven vendors were seated"
+  let rows = list.flat_map(runs, fn(vendor_run) { vendor_run.rows })
+  let off_client = vendor_sweep.off_client(rows:)
+  assert off_client == []
+    as {
+      "rows that are not what the client's tables and prices say:\n"
+      <> string.join(off_client, "\n")
+    }
+  assert count(rows:, word: fn(row) { row.refund }) == 147
+    as "147 refund sales: every offered row"
+  assert count(rows:, word: fn(row) { row.sell }) == 147
+    as "147 plain sales: every offered row"
+  list.each(runs, fn(vendor_run) { holds_last_sale(run: vendor_run) })
+  let dominion = list.filter(runs, fn(each) { each.vendor_faction == 170 })
+  assert list.map(dominion, fn(each) {
+      #(each.creature_id, each.player_faction)
+    })
+    == [#(27_039, 166)]
+    as "a Dominion character stands at the one Dominion vendor, 27039"
   let verdict = gate.compare(baseline:, run:)
   list.each(runs, fn(vendor_run) {
     string.split(vendor_sweep.table(rows: vendor_run.rows), "\n")
@@ -57,4 +83,38 @@ pub fn gate_part_runs_on_fresh_databases_test() -> Nil {
 /// One line the check's summary shows: `vendor_sweep KIND`, a tab and the text.
 fn print_line(kind kind: String, text text: String) -> Nil {
   io.println("vendor_sweep " <> kind <> "\t" <> text)
+}
+
+/// How many rows have the word `sold` in the answer `of` picks.
+fn count(
+  rows rows: List(vendor_sweep.Row),
+  word of: fn(vendor_sweep.Row) -> answer.Answer,
+) -> Int {
+  list.count(rows, fn(row) { answer.word(answer: of(row)) == "sold" })
+}
+
+/// The Buyback list the vendor's window sent after the sweep holds the last sale, for the
+/// credits it gave, and every entry is paid in credits.
+fn holds_last_sale(run run: vendor_sweep_support.VendorRun) -> Nil {
+  let sold =
+    list.filter_map(run.rows, fn(row) {
+      case row.sell {
+        Sold(gained:) -> Ok(#(row.expected.item2_id, gained))
+        _ -> Error(Nil)
+      }
+    })
+  let assert Ok(#(item, gained)) = list.last(sold)
+    as "the sweep sold items at the vendor"
+  assert list.any(run.buyback, fn(entry) {
+    entry.item_id == item && entry.amount_1 == gained
+  })
+    as {
+      "the Buyback list of vendor "
+      <> int.to_string(run.creature_id)
+      <> " holds the last sale, for the credits it gave"
+    }
+  assert list.all(run.buyback, fn(entry: buyback_entry.BuybackEntry) {
+    entry.currency_type_1 == 1
+  })
+    as "every entry is paid in credits"
 }

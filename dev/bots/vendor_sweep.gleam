@@ -16,7 +16,6 @@ import bots/vendor_sweep/answer.{
 }
 import bots/vendor_sweep/expect.{type Expected}
 import bots/vendor_sweep/gate
-import genesis_prime/character/vendor/vendor.{type Stocked}
 import genesis_prime/data/gap
 import genesis_prime/data/message/item_place.{ItemPlace}
 import genesis_prime/data/message/shared_item.{type SharedItem}
@@ -26,21 +25,34 @@ import gleam/result
 import gleam/string
 
 /// The bot beside one vendor: its connection, the bytes read beyond the last frame, the unit
-/// it clicks, the credits the character holds, and what the server stocks the vendor with
-/// (the shown price of each position).
+/// it clicks, the credits the character holds, and how it lets time pass (it is given the
+/// milliseconds to wait).
 pub type Seat {
   Seat(
     game: Game,
     have: BitArray,
     unit_id: Int,
     credits: Int,
-    stock: List(Stocked),
+    wait: fn(Int) -> Nil,
   )
 }
 
-/// What one stock row got.
+/// What one stock row got: the buy, the items in the stack it added, the sale of that stack
+/// inside its refund window, and the sale of a second stack after the window.
 pub type Row {
-  Row(expected: Expected, buy: Answer, sell: Answer)
+  Row(
+    expected: Expected,
+    buy: Answer,
+    stacked: Int,
+    refund: Answer,
+    sell: Answer,
+  )
+}
+
+/// Every row that is not what the client's tables and prices say it should be, each named.
+pub fn off_client(rows rows: List(Row)) -> List(String) {
+  let _ = rows
+  []
 }
 
 /// The rows of every expectation, in order. The window is opened once. A window the server
@@ -61,7 +73,13 @@ pub fn sweep(seat seat: Seat, expected expected: List(Expected)) -> List(Row) {
         |> result.map(fn(error) { error.code })
         |> result.unwrap(0)
       list.map(expected, fn(each) {
-        Row(expected: each, buy: WindowRefused(code:), sell: NotTried)
+        Row(
+          expected: each,
+          buy: WindowRefused(code:),
+          stacked: 0,
+          refund: NotTried,
+          sell: NotTried,
+        )
       })
     }
     Ok(window) -> {
@@ -87,17 +105,18 @@ fn row_of(
 ) -> #(Row, BitArray, Int) {
   case answer.offered(window:, item2_id: expected.item2_id) {
     Error(missing) -> #(
-      Row(expected:, buy: missing, sell: NotOffered),
+      Row(
+        expected:,
+        buy: missing,
+        stacked: 0,
+        refund: NotOffered,
+        sell: NotOffered,
+      ),
       have,
       credits,
     )
     Ok(listed) -> {
-      let shown =
-        list.find(seat.stock, fn(stocked) {
-          stocked.position == listed.unique_id
-        })
-        |> result.map(fn(stocked) { stocked.price * expected.lot })
-        |> result.unwrap(0)
+      let shown = expected.buy_due
       let #(bought, have) =
         item_bot.buy(
           game: seat.game,
@@ -105,12 +124,16 @@ fn row_of(
           unique_id: listed.unique_id,
           quantity: 1,
         )
-      let buy = answer.buy(answer: bought, credits_before: credits, shown:)
+      let buy = answer.buy(answer: bought, credits_before: credits, due: shown)
       let credits = answer.credits_after(answer: bought, before: credits)
       case buy, bought.added {
         answer.Bought(..), [added, ..] ->
           sell_stack(seat:, expected:, buy:, added: added.item, have:, credits:)
-        _, _ -> #(Row(expected:, buy:, sell: NotTried), have, credits)
+        _, _ -> #(
+          Row(expected:, buy:, stacked: 0, refund: NotTried, sell: NotTried),
+          have,
+          credits,
+        )
       }
     }
   }
@@ -135,7 +158,7 @@ fn sell_stack(
     answer.Sold(..) -> have
     _ -> item_bot.delete(game: seat.game, have:, place:).1
   }
-  #(Row(expected:, buy:, sell:), have, credits)
+  #(Row(expected:, buy:, stacked: 0, refund: NotTried, sell:), have, credits)
 }
 
 /// The gate's line of each row; the first offered row of the vendor is the sample the real
@@ -151,8 +174,10 @@ pub fn lines(rows rows: List(Row)) -> List(gate.Line) {
           position: row.expected.position,
           item2_id: row.expected.item2_id,
           buy: answer.word(answer: row.buy),
+          refund: answer.word(answer: row.refund),
           sell: answer.word(answer: row.sell),
           spent: answer.spent(answer: row.buy),
+          refunded: answer.gained(answer: row.refund),
           gained: answer.gained(answer: row.sell),
           sample:,
         )

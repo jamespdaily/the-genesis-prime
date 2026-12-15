@@ -11,15 +11,15 @@ import bots/vendor_sweep/expect.{type Expected}
 import bots/vendor_sweep/gate
 import genesis_prime/character/character_frame
 import genesis_prime/character/item/currency
-import genesis_prime/character/vendor/vendor.{type ItemRow, type Stocked}
+import genesis_prime/character/vendor/vendor.{type ItemRow}
 import genesis_prime/character/vendor/vendor_sale
 import genesis_prime/connection/state as connection_state
 import genesis_prime/data/message/buyback_added
 import genesis_prime/data/message/buyback_entry.{type BuybackEntry}
 import genesis_prime/data/message/buyback_list
+import genesis_prime/data/message/item_action_failed
 import genesis_prime/data/message/shared_item
 import genesis_prime/data/table/creature2
-import genesis_prime/data/table/creature2_outfit_group_entry
 import genesis_prime/data/table/id.{Creature2Id, Item2Id}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/store/store
@@ -56,7 +56,6 @@ pub type VendorRun {
     player_faction: Int,
     credits: Int,
     expected: List(Expected),
-    stock: List(Stocked),
     rows: List(vendor_sweep.Row),
     /// The Buyback list (0xBC) the window sent when it was opened again after the sweep.
     buyback: List(BuybackEntry),
@@ -86,7 +85,11 @@ pub fn item_rows() -> List(ItemRow) {
 /// The expectation of every `vendor_item` row, from the client's raw rows.
 pub fn expectations() -> List(Expected) {
   let assert Ok(rows) =
-    expect.of_rows(tables: client_tables.shared(), rows: item_rows())
+    expect.of_rows(
+      tables: client_tables.shared(),
+      vendors: stored().0,
+      rows: item_rows(),
+    )
     as "every stock row names rows the client's tables hold"
   rows
 }
@@ -111,14 +114,6 @@ fn creature_row(creature_id creature_id: Int) -> creature2.Creature2 {
   row
 }
 
-/// The first outfit of a group, as the first display is: the entry of the lowest id.
-fn first_outfit(group group: Int) -> Int {
-  creature2_outfit_group_entry.all(character_tables.shared())
-  |> list.find(fn(entry) { entry.creature2_outfit_group_id == group })
-  |> result.map(fn(entry) { entry.creature2_outfit_info_id })
-  |> result.unwrap(0)
-}
-
 /// The spawn of the vendor beside the player: its row's own faction, display and outfit as
 /// the Creature2 row gives them.
 fn spawn_of(
@@ -135,7 +130,11 @@ fn spawn_of(
           group: creature.creature2_display_group_id,
         )
         |> result.unwrap(0),
-      outfit_info_id: first_outfit(group: creature.creature2_outfit_group_id),
+      outfit_info_id: spawn.first_outfit(
+          looks:,
+          group: creature.creature2_outfit_group_id,
+        )
+        |> result.unwrap(0),
       faction_id: creature.faction_id,
       base_faction_id: creature.faction_id,
     ),
@@ -241,9 +240,6 @@ fn sweep_vendor(
     game_client.creatures_created_in(frames: entry)
     |> list.find(fn(unit) { unit.creature_id == creature_id })
     as "the vendor is in sight"
-  let assert Ok(vendor_entry) =
-    vendor.get(vendors:, creature_id: Creature2Id(creature_id))
-    as "the vendor is selected"
   let expected =
     list.filter(expectations(), fn(row) { row.creature_id == creature_id })
   let rows =
@@ -253,7 +249,7 @@ fn sweep_vendor(
         have:,
         unit_id: unit.unit_id,
         credits:,
-        stock: vendor_entry.items,
+        wait: fn(ms) { driven_time.advance(time:, ms:) },
       ),
       expected:,
     )
@@ -274,7 +270,6 @@ fn sweep_vendor(
     player_faction:,
     credits:,
     expected:,
-    stock: vendor_entry.items,
     rows:,
     buyback:,
   )
@@ -313,6 +308,17 @@ pub fn credits_frame(total total: Int) -> Frame {
 /// A 0x106 with the code.
 pub fn error_frame(code code: Int) -> Frame {
   character_frame.generic_error_frame(code:)
+}
+
+/// A 0x56A that refuses an item action with the code.
+pub fn item_refused_frame(code code: Int) -> Frame {
+  let assert Ok(body) =
+    item_action_failed.encode(item_action_failed.ItemActionFailed(
+      unread_1: 0,
+      code:,
+    ))
+    as "0x56A encodes"
+  Frame(message_id: item_action_failed.message_id, body:)
 }
 
 /// A 0x111 that adds a stack of the item in the first bag slot, as a vendor's sale of it does.

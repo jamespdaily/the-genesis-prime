@@ -23,8 +23,10 @@ pub type Line {
     position: Int,
     item2_id: Int,
     buy: String,
+    refund: String,
     sell: String,
     spent: Int,
+    refunded: Int,
     gained: Int,
     sample: Bool,
   )
@@ -103,8 +105,10 @@ fn parse_line(line line: String) -> Result(Line, BadLine) {
         position:,
         item2_id:,
         buy:,
+        refund: "",
         sell:,
         spent:,
+        refunded: 0,
         gained:,
         sample:,
       ))

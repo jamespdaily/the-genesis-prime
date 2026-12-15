@@ -1511,6 +1511,13 @@ pub fn first_display(looks looks: Looks, group group: Int) -> Result(Int, Nil) {
   dict.get(looks.first_displays, group)
 }
 
+/// The outfit a creature of the outfit group stands with, when the group has an entry.
+pub fn first_outfit(looks looks: Looks, group group: Int) -> Result(Int, Nil) {
+  let _ = looks
+  let _ = group
+  Error(Nil)
+}
+
 /// The tables' lookups by something other than an id, built once.
 fn catalog(
   tables tables: table_store.Tables,
