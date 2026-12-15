@@ -1620,8 +1620,8 @@ pub fn a_quest_the_server_cannot_check_logs_what_it_does_not_read_and_no_issue_t
 /// Each kind of `quest.Gap` has one sentence with no id in it, which is an entry of
 /// `quest.gaps()` and which the log's `describe_gap` contains. The `case` names every
 /// variant, so a new kind does not compile until its sentence is written here. The list
-/// holds the kinds' entries and the two static ones: the supply satchel's count and the
-/// locations 8 and 9 (`held_count_counts_locations_8_and_9_and_names_them_a_gap_test`).
+/// holds the kinds' entries and the static one for the locations 8 and 9
+/// (`held_count_counts_locations_8_and_9_and_names_them_a_gap_test`).
 pub fn every_quest_gap_kind_has_its_static_sentence_in_the_quest_gaps_test() -> Nil {
   use <- owned_test.run(5000)
   use <- unitest.tag("gaps")
@@ -1659,8 +1659,8 @@ pub fn every_quest_gap_kind_has_its_static_sentence_in_the_quest_gaps_test() -> 
   assert list.map(entries, fn(entry) { entry.missing })
     |> list.contains(locations_8_and_9)
     as "the entry for the item locations 8 and 9"
-  assert list.length(entries) == 5
-    as "the three kinds, the satchel's count and the locations 8 and 9"
+  assert list.length(entries) == 4
+    as "the three kinds and the locations 8 and 9"
   assert quest.gap_kind(gap: quest.PrerequisiteType(prerequisite_type: 118))
     == quest.gap_kind(gap: quest.PrerequisiteType(prerequisite_type: 7))
     as "the sentence of a kind is the same for every id"

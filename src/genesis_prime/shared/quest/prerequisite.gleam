@@ -290,7 +290,8 @@ type Condition {
   /// Types 13, 14 and 246: whether the checker holds the Item2 in the inventory locations
   /// of the mask, bit n for the client's location n (`Prerequisite.prerequisiteTypeId.13`,
   /// `.14`, `.246`, `0x1403ac590`, `0x1403faa60`). The store saves items only in
-  /// locations 0, 1 and 2, so the other bits read as holding nothing.
+  /// locations 0, 1 and 2, so the other bits read as holding nothing; the supply satchel the
+  /// client also reads for bits 1 and 2 is not read here.
   ItemHeld(
     prerequisite_type: Int,
     comparison: Comparison,
@@ -3056,7 +3057,11 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Prerequisites",
-      missing: "an item in the checker's satchel and in the item locations 5, 8, 9 and 10 (types 13, 14 and 246): the server saves items only in locations 0, 1 and 2, so an item there reads as not held",
+      missing: "an item held only in the supply satchel (types 14 and 246, whose masks hold bit 1; `0x1403ac590` reads the satchel's count for bits 1 and 2): the checker's satchel counts are not read, so the condition reads the item as not held, where a collect objective's count (`quest.held_count`) does count the satchel",
+    ),
+    gap.Entry(
+      area: "Prerequisites",
+      missing: "an item in the item locations 5, 8, 9 and 10 (types 13, 14 and 246): the server saves items only in locations 0, 1 and 2, so an item there reads as not held",
     ),
     gap.Entry(
       area: "Prerequisites",

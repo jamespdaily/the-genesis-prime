@@ -5677,6 +5677,16 @@ fn buy_answered(
       now_unix_ms: step.unix_milliseconds(now:),
     )
   let #(logs, frames) = trade_effects(effects:)
+  // A purchase the store saved holds the counts it changed in the supply satchel.
+  let state =
+    State(
+      ..state,
+      materials: vendor_purchase.satchel_after(
+        purchase:,
+        answer:,
+        held: state.materials,
+      ),
+    )
   // A take the store saved takes the drop out of the holder and tells the looter after the item.
   let #(state, taken, moves) = case vendor_purchase.took(purchase:, answer:) {
     Ok(loot_id) ->

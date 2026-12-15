@@ -208,10 +208,7 @@ pub fn gaps() -> List(gap.Entry) {
       float_form,
     ),
     list.map(
-      [
-        "CircleMembershipUnlimited", "TradeskillMatStackLimit", "CharacterSlots",
-        "WorldPvpPrestigeCap",
-      ],
+      ["CircleMembershipUnlimited", "CharacterSlots", "WorldPvpPrestigeCap"],
       unread,
     ),
     [
