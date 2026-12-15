@@ -101,8 +101,10 @@ fn saved(
   let assert Ok(saved) =
     bit_array.slice(
       bytes,
-      string.byte_size(key_digest) + 1,
-      bit_array.byte_size(bytes) - string.byte_size(key_digest) - 1,
+      bit_array.byte_size(bit_array.from_string(key_digest)) + 1,
+      bit_array.byte_size(bytes)
+        - bit_array.byte_size(bit_array.from_string(key_digest))
+        - 1,
     )
     as "the file is longer than its key line"
   use saved <- result.map(decode(saved))

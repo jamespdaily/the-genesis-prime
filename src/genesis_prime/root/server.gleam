@@ -427,7 +427,9 @@ fn directory(settings: Settings) -> Directory {
   fn(request: Request, deadline_ms: Int, reply: fn(Answer) -> Nil) {
     case request {
       AskStore(request:) ->
-        worker.ask(store, request, fn(answer) { reply(FromStore(answer)) })
+        worker.ask(store, request, deadline_ms, fn(answer) {
+          reply(FromStore(answer))
+        })
       AskHandOff(message:) ->
         service.call(hand_off, message, fn(answer) {
           reply(FromHandOff(answer))

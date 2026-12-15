@@ -2789,15 +2789,11 @@ fn check_lines(
 /// slot a press names (opcode.0x9a), found by the ability's Spell4Base id among
 /// the abilities and the innate.
 fn bag_index_of(burst burst: List(Frame), press press: Press) -> Int {
-  let held = game_client.loadout_in(frames: burst)
-  let innate = case held.innate {
-    Some(slot) -> [slot]
-    None -> []
-  }
-  let assert Ok(#(bag_index, _)) =
-    list.find(list.append(held.abilities, innate), fn(slot) {
-      slot.1 == press.spell4_base_id
-    })
+  let assert Ok(bag_index) =
+    game_client.bag_index_of_ability(
+      frames: burst,
+      spell4_base_id: press.spell4_base_id,
+    )
     as "the entry's ability bag holds the ability the bot was seated to press"
   bag_index
 }

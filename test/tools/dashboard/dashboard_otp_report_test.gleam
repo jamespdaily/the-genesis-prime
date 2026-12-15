@@ -204,7 +204,10 @@ fn assert_a_long_report_is_cut_once_and_the_next_one_is_whole() -> Nil {
     |> list.append(["", key_line])
     |> string.join("\n")
   let padding =
-    string.repeat("p", report_cap - string.byte_size(without_padding))
+    string.repeat(
+      "p",
+      report_cap - bit_array.byte_size(bit_array.from_string(without_padding)),
+    )
   let at_the_cap_lines =
     list.flatten([
       [header_of("ERROR")],
