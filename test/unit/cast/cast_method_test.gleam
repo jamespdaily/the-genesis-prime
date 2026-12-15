@@ -1312,25 +1312,27 @@ fn assert_charge_closed(
   assert state.current == None as why
 }
 
-/// Surge Sustain charged by a caster holding 80 Focus (80 - 55 = 25 is short of the 34 on
-/// Spell4Thresholds 418) with its first level reached at 1900, then released at 2500 and
-/// refused 167: the scene, the state and the caster after the release, the steps so far and
-/// the release's effects.
-fn surge_release_refused() -> #(
+/// Surge Sustain charged by `scene`'s press at 1000 with its first level reached at
+/// `level_at`, then released at `release_ms`: the scene, the state and the caster after
+/// the release, the steps (the press first, the release last) and the release's effects.
+fn surge_release(
+  scene scene: channel_support.Scene,
+  level_at level_at: Option(Int),
+  release_ms release_ms: Int,
+) -> #(
   channel_support.Scene,
   cast_state.State,
   cast_state.Caster,
   List(Step),
   List(cast_state.Effect),
 ) {
-  let scene = surge_scene_holding(focus: 80.0)
   let #(state, caster, steps) =
     charged(
       plans: scene.plans,
       caster: scene.caster,
       bag_index: 0,
       target: 0,
-      level_at: Some(1900),
+      level_at:,
     )
   let #(state, release) =
     support.pressed_in(
@@ -1339,44 +1341,37 @@ fn surge_release_refused() -> #(
       caster:,
       bag_index: 0,
       target: 0,
-      at: 2500,
-    )
-  #(scene, state, caster, list.append(steps, [#(2500, release)]), release)
-}
-
-/// What the release of Surge Sustain charged by `surge_scene`'s press at 1000 gives, the first
-/// level reached at `level_at` and the release at `release_ms`: the press's effects, the
-/// caster after paying the press, and the release's effects.
-fn surge_released(
-  level_at level_at: Option(Int),
-  release_ms release_ms: Int,
-) -> #(List(cast_state.Effect), cast_state.Caster, List(cast_state.Effect)) {
-  let scene = lifted_surge_scene()
-  let #(state, paid, steps) =
-    charged(
-      plans: scene.plans,
-      caster: scene.caster,
-      bag_index: 0,
-      target: 0,
-      level_at:,
-    )
-  let #(_, release) =
-    support.pressed_in(
-      plans: scene.plans,
-      state:,
-      caster: paid,
-      bag_index: 0,
-      target: 0,
       at: release_ms,
     )
-  let assert [#(_, pressed), ..] = steps as "the press is the first step"
-  #(pressed, paid, release)
+  #(scene, state, caster, list.append(steps, [#(release_ms, release)]), release)
+}
+
+/// Surge Sustain charged by a caster holding 80 Focus (80 - 55 = 25 is short of the 34 on
+/// Spell4Thresholds 418) with its first level reached at 1900, then released at 2500 and
+/// refused 167.
+fn surge_release_refused() -> #(
+  channel_support.Scene,
+  cast_state.State,
+  cast_state.Caster,
+  List(Step),
+  List(cast_state.Effect),
+) {
+  surge_release(
+    scene: surge_scene_holding(focus: 80.0),
+    level_at: Some(1900),
+    release_ms: 2500,
+  )
 }
 
 pub fn surge_sustain_charged_900_ms_releases_and_pays_34_focus_test() -> Nil {
   use <- owned_test.run(20_000)
-  let #(pressed, paid, release) =
-    surge_released(level_at: Some(1900), release_ms: 2500)
+  let #(_, _, paid, steps, release) =
+    surge_release(
+      scene: lifted_surge_scene(),
+      level_at: Some(1900),
+      release_ms: 2500,
+    )
+  let assert [#(_, pressed), ..] = steps as "the press is the first step"
   assert list.sort(support.payments(effects: pressed), fn(a, b) {
       int.compare(a.slot, b.slot)
     })
@@ -1387,7 +1382,6 @@ pub fn surge_sustain_charged_900_ms_releases_and_pays_34_focus_test() -> Nil {
     as "Spell4 43398 costs 55 Focus and Spell4Thresholds 417 costs 25 of vital 19 (slot 4 of class 7), both paid by the press"
   assert support.refusal_results(effects: release) == []
     as "Spell4Thresholds 418 costs 34 Focus and the caster holds 45: CheckThresholdRowCosts 0x1403c0620 passes"
-  let steps = [#(1000, pressed), #(2500, release)]
   let released = lines(trace: trace(steps:))
   assert list.contains(released, "7fd k2")
     && list.contains(released, "7f4 k2 p0")
@@ -1408,12 +1402,11 @@ pub fn surge_sustain_charged_900_ms_releases_and_pays_34_focus_test() -> Nil {
 
 pub fn a_release_before_the_first_level_pays_no_focus_on_the_row_test() -> Nil {
   use <- owned_test.run(20_000)
-  let #(pressed, paid, release) =
-    surge_released(level_at: None, release_ms: 1500)
+  let #(_, _, paid, steps, release) =
+    surge_release(scene: lifted_surge_scene(), level_at: None, release_ms: 1500)
   assert support.refusal_results(effects: release) == []
     as "stage 43400 (Spell4Thresholds 417, 0 ms) is released"
-  let released =
-    lines(trace: trace(steps: [#(1000, pressed), #(1500, release)]))
+  let released = lines(trace: trace(steps:))
   assert list.contains(released, "7f4 k2 p0")
     && list.contains(released, "7fd k2")
     as "the first stage is cast"

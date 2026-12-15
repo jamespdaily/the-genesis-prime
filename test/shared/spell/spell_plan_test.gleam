@@ -823,20 +823,61 @@ pub fn a_focus_cost_on_a_threshold_row_plans_as_a_row_cost_of_vital_15_test() ->
     as "the first stage's row cost moves to the press, before the spell's own innate Focus 55 (Spell4 43398)"
 }
 
-/// Charged Shot's first stage (Spell4Thresholds 125) with its first cost column set to
-/// this type and amount; the client's row holds a cost of 0.
-fn charged_shot_with_a_first_row_cost(cost cost: #(Int, Int)) -> Spell {
+pub fn a_first_stages_focus_row_is_lifted_to_the_press_like_a_class_row_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let shot =
+    charged_shot_with_row(
+      id: 125,
+      to_cast: 34_720,
+      order: 0,
+      duration: 0,
+      cost: #(15, 7),
+    )
+  assert list.first(shot.costs)
+    == Ok(spell_plan.RowClassCost(vital: 15, amount: 7))
+    as "a ChargeRelease pays its first stage's row cost at the press (the project's decision, as for a class row), ahead of the ability's own"
+  let assert [stage, ..] = shot.stages as "Charged Shot's charge has stages"
+  assert stage.spell.costs == []
+    as "and the stage it casts at release pays no more"
+  let class_row =
+    charged_shot_with_row(
+      id: 125,
+      to_cast: 34_720,
+      order: 0,
+      duration: 0,
+      cost: #(19, 7),
+    )
+  assert list.first(class_row.costs)
+    == Ok(spell_plan.RowClassCost(vital: 19, amount: 7))
+    as "a class vital's row cost is lifted the same way"
+}
+
+/// The costs of Charged Shot's third stage (Spell4Thresholds 124) with its first cost
+/// column set to this type and amount; the client's row holds a cost of 0.
+fn last_stage_costs(cost cost: #(Int, Int)) -> List(spell_plan.Cost) {
+  stage_costs(to_cast: 36_691, cost:)
+}
+
+/// The fixture Charged Shot with its threshold row `id` planted as this stage of it
+/// (the client's rows hold a cost of 0): the plan the tables build.
+fn charged_shot_with_row(
+  id id: Int,
+  to_cast to_cast: Int,
+  order order: Int,
+  duration duration: Int,
+  cost cost: #(Int, Int),
+) -> Spell {
   let rows = spell_tables.fixture_rows()
   let costly =
     list.map(rows.spell4_thresholds, fn(row) {
       case row {
-        [planted_table.Integer(125), ..] ->
+        [planted_table.Integer(row_id), ..] if row_id == id ->
           spell_tables.threshold_row(
-            id: 125,
+            id:,
             parent: 34_718,
-            to_cast: 34_720,
-            order: 0,
-            duration: 0,
+            to_cast:,
+            order:,
+            duration:,
             cost:,
           )
         _ -> row
@@ -854,58 +895,14 @@ fn charged_shot_with_a_first_row_cost(cost cost: #(Int, Int)) -> Spell {
   charged_shot
 }
 
-pub fn a_first_stages_focus_row_is_lifted_to_the_press_like_a_class_row_test() -> Nil {
-  use <- owned_test.run(60_000)
-  let shot = charged_shot_with_a_first_row_cost(cost: #(15, 7))
-  assert list.first(shot.costs)
-    == Ok(spell_plan.RowClassCost(vital: 15, amount: 7))
-    as "a ChargeRelease pays its first stage's row cost at the press (the project's decision, as for a class row), ahead of the ability's own"
-  let assert [stage, ..] = shot.stages as "Charged Shot's charge has stages"
-  assert stage.spell.costs == []
-    as "and the stage it casts at release pays no more"
-  let class_row = charged_shot_with_a_first_row_cost(cost: #(19, 7))
-  assert list.first(class_row.costs)
-    == Ok(spell_plan.RowClassCost(vital: 19, amount: 7))
-    as "a class vital's row cost is lifted the same way"
-}
-
-/// The costs of Charged Shot's third stage (Spell4Thresholds 124) with its first cost
-/// column set to this type and amount; the client's row holds a cost of 0.
-fn last_stage_costs(cost cost: #(Int, Int)) -> List(spell_plan.Cost) {
-  stage_costs(to_cast: 36_691, cost:)
-}
-
 /// The same stage casting this spell: its costs are the spell's own innate costs and
 /// the row's.
 fn stage_costs(
   to_cast to_cast: Int,
   cost cost: #(Int, Int),
 ) -> List(spell_plan.Cost) {
-  let rows = spell_tables.fixture_rows()
-  let costly =
-    list.map(rows.spell4_thresholds, fn(row) {
-      case row {
-        [planted_table.Integer(124), ..] ->
-          spell_tables.threshold_row(
-            id: 124,
-            parent: 34_718,
-            to_cast:,
-            order: 2,
-            duration: 1400,
-            cost:,
-          )
-        _ -> row
-      }
-    })
-  let assert Ok(plans) =
-    spell_tables.with_loaded(
-      reaching: [#("SpellLevel", 1036)],
-      rows: spell_tables.Rows(..rows, spell4_thresholds: costly),
-      body: fn(tables) { spell_plan.build(tables:) },
-    )
-    as "the planted rows build"
-  let assert Ok(charged_shot) =
-    spell_plan.in_plans(plans:, base: Spell4BaseId(20_684))
+  let charged_shot =
+    charged_shot_with_row(id: 124, to_cast:, order: 2, duration: 1400, cost:)
   let assert Ok(last) = spell_plan.stage_at(spell: charged_shot, index: 2)
   last.costs
 }
