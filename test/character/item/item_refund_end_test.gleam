@@ -12,16 +12,17 @@
 ////   Novice set is held; the item that carries the refund is the first of it, given the
 ////   refund the case needs.
 
+import character/item/item_flags_support
 import character/world_entry_support
 import genesis_prime/character/character
 import genesis_prime/character/character_rule
 import genesis_prime/character/message as character_message
-import genesis_prime/data/message/item_flags_changed.{ItemFlagsChanged}
 import genesis_prime/platform/socket/frame
 import genesis_prime/platform/store/store
 import genesis_prime/shared/item/item_refund
 import genesis_prime/shared/unit/copy
 import genesis_prime/unit/message as unit_message
+import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import shared/item/item_charge_support
@@ -35,6 +36,25 @@ fn now_unix_ms() -> Int {
   world_entry_support.saved_at_entry()
 }
 
+/// The item given a refund that ends `after_ms` after the firing, and the flags byte
+/// `item_flags`.
+fn with_refund(
+  item item: store.HeldItem,
+  after_ms after_ms: Int,
+  item_flags item_flags: Int,
+) -> store.HeldItem {
+  let refunding =
+    item_flags_support.refunding(item:, until: now_unix_ms() + after_ms)
+  store.HeldItem(
+    ..refunding,
+    words: store.ItemWords(
+      ..refunding.words,
+      item_flags:,
+      expires_at_unix_ms: None,
+    ),
+  )
+}
+
 /// The player's state with its first item holding a refund that ends `after_ms` after the
 /// firing, and the flags byte `item_flags`.
 fn refunding(
@@ -43,42 +63,22 @@ fn refunding(
   item_flags item_flags: Int,
 ) -> #(character.State, store.HeldItem) {
   let assert [first, ..rest] = state.items as "the Novice set is held"
-  let item =
-    store.HeldItem(
-      ..first,
-      words: store.ItemWords(
-        ..first.words,
-        item_flags:,
-        expires_at_unix_ms: None,
-        refund: Some(store.Refund(
-          until_unix_ms: now_unix_ms() + after_ms,
-          unit_price: 67,
-          currency_type_id: 1,
-        )),
-      ),
-    )
+  let item = with_refund(item: first, after_ms:, item_flags:)
   #(character.State(..state, items: [item, ..rest]), item)
 }
 
-/// What a firing of the item timer sent the unit: the items copy's frames written first, as
-/// (message id, body), and the items it carries.
+/// What a firing of the item timer sent the unit: the items copy's frames written first, and
+/// the items it carries.
 fn copies(
   outs outs: List(character_rule.Out),
-) -> List(#(List(#(Int, BitArray)), List(store.HeldItem))) {
+) -> List(#(List(frame.Frame), List(store.HeldItem))) {
   list.filter_map(outs, fn(out) {
     case out {
       character_rule.ToUnit(unit_message.Copy(
         change: copy.ItemsChanged(items:, ..),
         before:,
         ..,
-      )) ->
-        Ok(#(
-          list.map(before, fn(each) {
-            let frame.Frame(message_id:, body:) = each
-            #(message_id, body)
-          }),
-          items,
-        ))
+      )) -> Ok(#(before, items))
       _ -> Error(Nil)
     }
   })
@@ -115,13 +115,12 @@ pub fn a_due_refund_end_sends_0x567_with_bit_3_and_writes_nothing_test() -> Nil 
         why <> ": nothing is written, the end moment is what the sale reads"
       }
     assert list.map(copies(outs:), fn(sent) {
-        list.map(sent.0, fn(each) { each.0 })
+        list.map(sent.0, fn(each) { each.message_id })
       })
       == [[0x0567]]
       as { why <> ": the items copy writes one 0x567 first" }
-    let assert [#([#(_, body)], items)] = copies(outs:)
-    assert item_flags_changed.decode(body)
-      == Ok(ItemFlagsChanged(item_guid: item.item_guid, item_flags: sent))
+    let assert [#(frames, items)] = copies(outs:)
+    assert item_flags_support.flags_in(frames:) == [#(item.item_guid, sent)]
       as { why <> ": the 0x567 carries the whole byte with bit 3" }
     let assert Ok(after) =
       list.find(ended.items, fn(each) { each.item_guid == item.item_guid })
@@ -150,6 +149,61 @@ pub fn a_due_refund_end_sends_0x567_with_bit_3_and_writes_nothing_test() -> Nil 
     as "a refund that ends a millisecond ahead sends nothing yet"
   assert still.items == waiting.items && item.words.refund != None
     as "and changes no item"
+}
+
+pub fn a_refund_end_sends_the_0x567_of_each_closed_stack_in_guid_order_and_leaves_the_others_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let #(player, rules) = driver.a_player_with(quests: [])
+  let facts = facts_support.none()
+  // Four stacks: the highest and the lowest guid close together, held with the lowest first so
+  // that only the sort puts them in guid order; the second is still inside its window, the
+  // third was forfeited (bit 3 set) before.
+  let assert [one, two, three, four, ..rest] =
+    list.sort(player.character.items, fn(first, second) {
+      int.compare(second.item_guid, first.item_guid)
+    })
+    as "the Novice set holds at least four items"
+  let closing_first = with_refund(item: one, after_ms: 0, item_flags: 0)
+  let waiting = with_refund(item: two, after_ms: 60_000, item_flags: 0)
+  let forfeited = with_refund(item: three, after_ms: 0, item_flags: 8)
+  let closing_last = with_refund(item: four, after_ms: 0, item_flags: 1)
+  let state =
+    character.State(..player.character, items: [
+      closing_last,
+      waiting,
+      forfeited,
+      closing_first,
+      ..rest
+    ])
+  let #(ended, outs) =
+    driver.steps(state:, rules:, messages: [
+      character_message.Expiring(facts:),
+    ])
+  let assert [#(frames, items)] = copies(outs:)
+  assert list.map(frames, fn(each) { each.message_id }) == [0x0567, 0x0567]
+    as "the items copy writes one 0x567 for each stack that closed"
+  assert item_flags_support.flags_in(frames:)
+    == [
+      #(closing_last.item_guid, 9),
+      #(closing_first.item_guid, 8),
+    ]
+    as "one 0x567 for each stack that closed, the lowest guid first, and none for the others"
+  assert items == ended.items as "the unit is given the items held"
+  assert ended.items
+    == [
+      store.HeldItem(
+        ..closing_last,
+        words: store.ItemWords(..closing_last.words, item_flags: 9),
+      ),
+      waiting,
+      forfeited,
+      store.HeldItem(
+        ..closing_first,
+        words: store.ItemWords(..closing_first.words, item_flags: 8),
+      ),
+      ..rest
+    ]
+    as "the two that closed hold bit 3, in their places; the open and the forfeited are as they were"
 }
 
 pub fn a_refund_end_for_a_stack_already_sold_or_moved_sends_nothing_test() -> Nil {

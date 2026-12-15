@@ -13,7 +13,6 @@
 import character/item/item_flags_support
 import genesis_prime/character/item/inventory
 import genesis_prime/character/item/item_flags
-import genesis_prime/data/message/item_flags_changed.{ItemFlagsChanged}
 import genesis_prime/platform/store/store.{ItemMove, ItemPlace}
 import genesis_prime/shared/item/item_property
 import gleam/list
@@ -190,9 +189,8 @@ pub fn equipping_a_refundable_stack_sets_bit_3_and_sends_0x567_test() -> Nil {
     as "the held item holds the bit"
   assert item_flags_support.frame_ids(effects) == [0x0569, 0x0567]
     as "opcode.0x569 then the 0x567 that closes the refund"
-  let assert [_, flags] = item_flags_support.sent(effects)
-  assert item_flags_changed.decode(flags.body)
-    == Ok(ItemFlagsChanged(item_guid: 8, item_flags: 8))
+  assert item_flags_support.flags_in(frames: item_flags_support.sent(effects))
+    == [#(8, 8)]
     as "opcode.0x567 carries the whole byte"
   let kept =
     item_flags_support.asking(items:, tables:, from: #(1, 0), to: #(1, 5))
