@@ -1528,7 +1528,7 @@ pub fn a_release_refused_for_any_reason_closes_the_threshold_and_ends_the_base_c
     ),
     Release(
       ..fixture_release(
-        reason: "planted: a target the release names that the caster does not see (table row: base 32825 is Targeted)",
+        reason: "planted: a release that names no unit for a Targeted ability (table row: base 32825 is Targeted)",
         plans: support.plans_with(
           spell: Spell(
             ..support.ability(base: 20_684),
@@ -1655,6 +1655,57 @@ pub fn a_release_that_waits_for_a_cooldown_keeps_the_charge_open_test() -> Nil {
   let #(state, fired) = support.fired(state:, timer: waiting, at: 1700)
   assert list.contains(support.written_ids(effects: fired), 0x0814)
     as "the waiting release is cast when its cooldown ends, and the charge closes then"
+  assert dict.is_empty(state.thresholds)
+}
+
+pub fn a_second_release_the_rule_refuses_while_a_first_release_waits_keeps_the_charge_open_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let plans = support.plans()
+  let #(state, _, steps) =
+    charged(
+      plans:,
+      caster: support.caster(),
+      bag_index: support.charged_shot,
+      target: 0,
+      level_at: None,
+    )
+  let state =
+    cooling(
+      state:,
+      spell: first_stage_of(plans:),
+      cooldown_ms: 700,
+      from_ms: 1000,
+    )
+  let #(state, first) = press(state:, bag_index: support.charged_shot, at: 1500)
+  assert is_held(effects: first)
+    as "the stage's cooldown ends at 1700, within the 500 ms queue window: the first release waits"
+  let assert [#(waiting, _)] = support.started_timers(effects: first)
+  let #(state, second) =
+    support.pressed_in(
+      plans:,
+      state:,
+      caster: support.dead_caster(),
+      bag_index: support.charged_shot,
+      target: 0,
+      at: 1600,
+    )
+  assert support.refusal_results(effects: second) == [57]
+    as "a second release by a caster who died is refused 57, a refusal other than the 13 of a held release"
+  assert support.written_ids(effects: second) == [0x07FC]
+    as "the refusal writes no 0x814 and no 0x7fe: the waiting release still holds the charge open"
+  assert dict.size(state.thresholds) == 1
+  let #(state, fired) = support.fired(state:, timer: waiting, at: 1700)
+  assert lines(trace: trace(steps: list.append(steps, [#(1700, fired)])))
+    == [
+      "7fd k1",
+      "816 34718 34718 0 k1",
+      "7fd k2",
+      "7f4 k2 p0",
+      "7fe k2",
+      "814 34718 0",
+      "7fe k1",
+    ]
+    as "the waiting release is cast as a release of the open charge, and the charge closes after its stage"
   assert dict.is_empty(state.thresholds)
 }
 
