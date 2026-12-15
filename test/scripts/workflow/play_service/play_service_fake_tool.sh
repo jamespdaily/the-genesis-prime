@@ -23,6 +23,8 @@
 # (run --rm --entrypoint /bin/sh), connections (lsof), token (gh auth ...: what `gh auth token --user
 # LOGIN` prints) and checks (every other gh call). Each gh call also adds a line to $FAKE_DIR/gh.tokens,
 # `TOKEN ARGUMENTS`, where TOKEN is the GH_TOKEN the call was given (`unset` when none).
+# A psql call that reads its statements from standard input (`-f -`) also appends them to
+# $FAKE_DIR/psql.statements.
 # A `server` call also writes its environment to $FAKE_DIR/server.env.
 # Each call also adds a line to $FAKE_DIR/holds, `held` or `free`, for whether the play service's
 # hold file ($GENESIS_HOME/play-service/held) stood when the call was made: line n answers line n
@@ -31,7 +33,7 @@
 # ($GENESIS_HOME/play-service/update.lock) stood, and $FAKE_DIR/owners for the process id its owner
 # file held, or `none`.
 # The soak launcher's tools (test/scripts/workflow/soak/soak_support.gleam copies this script
-# under their names too): createdb, dropdb and launchctl answer to their own name, erl to server (the environment it
+# under their names too): createdb, dropdb, psql and launchctl answer to their own name, erl to server (the environment it
 # started with is written to server.env as for podman's server); the
 # migration script answers to migrate; git answers to git.SUBCOMMAND (after any -C DIR); gleam
 # answers to build, alarms (run -m soak/soak_alarm), prepare.N (the sitting bot's --prepare
@@ -49,6 +51,8 @@ if [ -d "${GENESIS_HOME:-/nonexistent}/play-service/update.lock" ]; then echo lo
 owner=$(cat "${GENESIS_HOME:-/nonexistent}/play-service/update.lock/owner" 2>/dev/null) || owner=
 echo "${owner:-none}" >>"$fakes/owners"
 
+if [ "$tool" = psql ] && [[ " $* " == *" -f - "* ]]; then cat >>"$fakes/psql.statements"; fi
+
 key=unplanned
 if [ "$tool" = lsof ]; then
   key=connections
@@ -57,7 +61,7 @@ elif [ "$tool" = gh ]; then
   if [ "$1" = auth ]; then key=token; else key=checks; fi
 elif [ "$tool" = erl ]; then
   key=server
-elif [ "$tool" = createdb ] || [ "$tool" = dropdb ] || [ "$tool" = launchctl ] || [ "$tool" = migrate ]; then
+elif [ "$tool" = createdb ] || [ "$tool" = dropdb ] || [ "$tool" = launchctl ] || [ "$tool" = migrate ] || [ "$tool" = psql ]; then
   key=$tool
 elif [ "$tool" = git ]; then
   if [ "$1" = -C ]; then key=git.$3; else key=git.$1; fi
