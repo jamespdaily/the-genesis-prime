@@ -696,6 +696,8 @@ pub fn the_socket_shell_gives_a_watch_ended_input_the_end_kind_of_the_down_test(
       )
     let _client = ask_support.connect(server)
     let _shell = accepted_shell(taken)
+    // `Accepted` is taken before the shell carries out the rule's watch.
+    watched_end_support.until_watched(target, way)
     end()
     assert the_end_taken(taken) == expected
       as { "the end of a watched process, " <> string.inspect(way) }

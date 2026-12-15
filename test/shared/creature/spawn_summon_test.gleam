@@ -46,6 +46,7 @@ import support/fixture_tables
 import support/literal_area
 import support/map_spawn_support
 import support/planted_table.{Float, Integer}
+import support/whole_data
 import tools/owned_test
 import unitest
 
@@ -485,8 +486,8 @@ pub fn summon_checks_without_the_content_only_tables_are_smaller_by_their_size_t
 
 pub fn every_creature2_row_summons_the_same_after_the_drop_test() -> Nil {
   use <- owned_test.run(264_000)
-  use <- unitest.tag("real_tables")
-  use <- unitest.guard(client_tables.present())
+  use <- unitest.tag("world_data")
+  use <- whole_data.sweep(needs: [whole_data.client_tables()])
   let tables = client_tables.with_content_tables()
   let checks =
     spawn.summon_checks(

@@ -1000,13 +1000,6 @@ pub fn long_tests() -> List(LongTest) {
       "the vendor gate on fresh databases, the part's whole job (run 49608692889)",
     ),
     LongTest(
-      "test/shared/creature/spawn_summon_test.gleam",
-      "every_creature2_row_summons_the_same_after_the_drop_test",
-      "real-tables",
-      88_000,
-      "a whole-table sweep of every Creature2 row, not a measure; it moves to a pure test in #2279 and #2281 (run 49593137589)",
-    ),
-    LongTest(
       "test/tools/fixture_tables_test.gleam",
       "the_committed_files_are_what_the_generator_makes_from_the_client_test",
       "client-suite",
@@ -1047,6 +1040,13 @@ pub fn long_tests() -> List(LongTest) {
       "world-data",
       61_500,
       "imports the world database's spawns and builds the content tables on a cold run: 61.4 s on CI (run 49663773325); it moves to a pure test with the other world-data files",
+    ),
+    LongTest(
+      "test/shared/creature/spawn_summon_test.gleam",
+      "every_creature2_row_summons_the_same_after_the_drop_test",
+      "world-data",
+      88_000,
+      "a whole-table sweep of every Creature2 row, not a measure: 88 s on CI in the real-tables part (run 49593137589), where the whole-table rule refuses a load, so it runs after whole_data.sweep in the nightly world-data run",
     ),
   ]
 }

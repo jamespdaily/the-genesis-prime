@@ -1871,11 +1871,6 @@ pub fn a_test_over_the_limit_is_named_with_its_part_its_ci_time_and_its_reason_t
       ),
       #("gate_part_runs_on_fresh_databases_test", "vendor-sweep", True),
       #(
-        "every_creature2_row_summons_the_same_after_the_drop_test",
-        "real-tables",
-        True,
-      ),
-      #(
         "the_committed_files_are_what_the_generator_makes_from_the_client_test",
         "client-suite",
         True,
@@ -1897,6 +1892,11 @@ pub fn a_test_over_the_limit_is_named_with_its_part_its_ci_time_and_its_reason_t
         True,
       ),
       #("every_bind_place_names_a_world_row_test", "world-data", True),
+      #(
+        "every_creature2_row_summons_the_same_after_the_drop_test",
+        "world-data",
+        True,
+      ),
     ]
     as "the nine tests over the runner's limit are listed, each in its part, with a CI time over it"
   assert list.all(real, fn(row) { row.reason != "" })
@@ -1906,7 +1906,6 @@ pub fn a_test_over_the_limit_is_named_with_its_part_its_ci_time_and_its_reason_t
     == [
       "bot-measure",
       "vendor-sweep",
-      "real-tables",
       "client-suite",
       "world-data",
     ]
