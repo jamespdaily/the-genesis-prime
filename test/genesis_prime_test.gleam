@@ -11,6 +11,7 @@ import gleam/time/timestamp
 import shared/creature/spawn_support
 import support/character_tables
 import support/client_tables
+import support/fixed_seed
 import support/fixture_tables
 import support/item_sweep_support
 import support/literal_area
@@ -166,6 +167,13 @@ fn run_ahead_phase(phase: String) -> Nil {
     "item_sweep" ->
       warm_up_phase(phase, fn() {
         use <- bool.guard(when: !client_tables.present(), return: Nil)
+        // The run's connections take seeds named after a test body; this build
+        // has none, so the calling process is the body of the run's own name.
+        fixed_seed.enter(
+          name: "item_sweep_run",
+          salt: fixed_seed.salt(),
+          log: fixed_seed.new_log(),
+        )
         let _run = item_sweep_support.run_of_all()
         Nil
       })
