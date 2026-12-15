@@ -82,6 +82,7 @@ import shared/spell/crowd_control_support
 import support/client_tables
 import support/place_support
 import support/spell_tables
+import support/whole_data
 import tools/owned_test
 import unit/cast/cast_support as support
 import unitest
@@ -6522,8 +6523,8 @@ fn real_row_fires(row row: ProcRow) -> Int {
 pub fn real_rows_of_the_six_chaining_kinds_fire_once_for_one_event_test() -> Nil {
   // deadline: 4 s measured on a quiet machine, 60 s for a loaded one: it holds every Proc row of six kinds the plan reads (several hundred), each run for 60 s of driven clock
   use <- owned_test.run(60_000)
-  use <- unitest.tag("real_tables")
-  use <- unitest.guard(client_tables.present())
+  use <- unitest.tag("world_data")
+  use <- whole_data.sweep(needs: [whole_data.client_tables()])
   // Every Proc row of kinds 12, 13, 1, 20, 145 and 147 (a hit, a melee hit, a kill, a heal, a
   // critical, a critical heal) that the plan holds as an ability's, those whose fired spell's
   // tree could chain (a damage or heal row the row's filter passes) among them, with the fired

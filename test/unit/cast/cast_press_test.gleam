@@ -34,6 +34,8 @@ import gleam/option.{None, Some}
 import gleam/string
 import shared/spell/ability_book_support
 import support/client_tables
+import support/fixture_tables
+import support/planted_table.{Integer}
 import support/spell_tables
 import tools/owned_test
 import unit/cast/cast_support as support
@@ -230,9 +232,19 @@ fn level_10_esper(
 
 pub fn a_press_of_telekinetic_storm_on_the_level_10_espers_bag_is_cast_and_its_damage_ticks_test() -> Nil {
   use <- owned_test.run(120_000)
-  use <- unitest.tag("real_tables")
-  use <- unitest.guard(client_tables.present())
-  let tables = client_tables.shared()
+  // The fixture's Esper holds no Mind Over Body (SpellLevel 767, level 6, Spell4 32820) and no
+  // Phantasmal Armor (773, level 6, Spell4 32823), which sit before Telekinetic Storm in the bag;
+  // the tests that press them add each row as it is.
+  let added = fn(rows, id, spell4_id) {
+    let assert Ok(rows) =
+      fixture_tables.add(rows:, table: "SpellLevel", copy_of: 647, id:, with: [
+        #("characterLevel", Integer(6)),
+        #("spell4Id", Integer(spell4_id)),
+      ])
+    rows
+  }
+  let rows = added(added(fixture_tables.rows(), 767, 32_820), 773, 32_823)
+  use tables <- fixture_tables.on_rows(rows:, reaching: [])
   let plans = spell_plan.plans_with_later(tables:)
   let #(caster, bag_index) = level_10_esper(tables:)
   assert bag_index == 12
