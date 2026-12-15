@@ -554,7 +554,6 @@ fn checked(
   ))
   case paying, item.location {
     None, _ -> Ok(stopped(code: wont_buy, logged:))
-    Some(price), _ if price.amount == 0 -> Ok(stopped(code: wont_buy, logged:))
     Some(_), location
       if location != worn_location && location != inventory_location
     ->
@@ -583,7 +582,7 @@ fn checked(
 }
 
 /// What the vendor pays for one of the item, in the currency of its price, or `None` when it
-/// will not buy it: an item with an open refund is sold back at its refund's unit price whatever
+/// will not buy it or pays nothing for it: an item with an open refund is sold back at its refund's unit price whatever
 /// its row says (the client's CheckItemSellable returns before it reads the row's price,
 /// `0x1403d6a10`, and `0x14041bcc0` takes the item's own price while bit 3 is clear and the price
 /// holds an amount); any other item is bought only when its row is sellable, at the row's price.
@@ -615,8 +614,12 @@ fn each_pays(
         |> result.replace_error(no_row)
     },
   )
-  option.map(price, fn(price) {
-    item_price.paid(price:, multiplier: stock.sell_multiplier)
+  option.then(price, fn(price) {
+    let paid = item_price.paid(price:, multiplier: stock.sell_multiplier)
+    case paid.amount {
+      0 -> None
+      _ -> Some(paid)
+    }
   })
 }
 
@@ -661,7 +664,7 @@ fn junk_stack(
   ))
   let credited =
     option.then(paying, fn(price) {
-      case item_price.is_credit_price(price:) && price.amount != 0 {
+      case item_price.is_credit_price(price:) {
         True -> Some(price)
         False -> None
       }
