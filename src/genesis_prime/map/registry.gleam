@@ -60,7 +60,7 @@
 ////   is the only one its DOWN matches, so a DOWN that arrives late never forgets the
 ////   replacement. Its players' units end with `MapLost` and their connections join the new run.
 //// - **Maps restarts.** It is the third child under `rest_for_one`, so the
-////   creature, unit and map supervisors restart with it and every creature,
+////   creature, map and unit supervisors restart with it and every creature,
 ////   unit and map ends: a registry that lost its list must not start a
 ////   second copy of a running map. The unit supervisor is after the map supervisor, so it stops first and
 ////   every unit ends with `MapEnded` while its map stands, or with no last message when it had not

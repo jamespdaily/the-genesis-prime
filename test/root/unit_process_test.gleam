@@ -59,6 +59,7 @@ import genesis_prime/unit/start.{type UnitLaunch, UnitLaunch}
 import genesis_prime/unit/supervisor as unit_supervisor
 import genesis_prime/unit/take
 import gleam/dynamic.{type Dynamic}
+import gleam/erlang/atom
 import gleam/erlang/process.{type Subject}
 import gleam/int
 import gleam/list
@@ -330,14 +331,7 @@ pub fn an_entered_unit_whose_map_crashed_sends_map_lost_and_stops_at_once_test()
 
 pub fn a_unit_takes_a_map_end_by_its_stage_and_end_kind_test() -> Nil {
   use <- owned_test.run(20_000)
-  let left =
-    Told(
-      mail.FromHost(
-        unit_message.FromCharacterTold(
-          unit_message.Leave(from: unit_take_support.the_character()),
-        ),
-      ),
-    )
+  let left = Told(unit_take_support.leave_mail())
   let #(entering, _) = taken(state: state(), event: Started)
   let #(ended, _) = taken(state: begun(), event: left)
   let #(stopped, _) =
@@ -415,14 +409,7 @@ pub fn a_host_leave_sent_with_the_maps_end_gives_the_leave_and_no_rejoin_test() 
   // The host's leave and the map's end meet in either order. The unit gives the character one
   // last message, and the character, which keeps a leave it has started when the map's loss
   // arrives, does not join again; a connection that ended before the map's end is not joined.
-  let left =
-    Told(
-      mail.FromHost(
-        unit_message.FromCharacterTold(
-          unit_message.Leave(from: unit_take_support.the_character()),
-        ),
-      ),
-    )
+  let left = Told(unit_take_support.leave_mail())
   let map_crashed = WatchEnded(unit_process.map_watch, step.Crashed)
   // Order 1: the map's end first. The unit reports the map lost and stops; the leave that comes
   // after it reaches no unit and sends nothing, so the leave is the character's own.
@@ -1230,12 +1217,7 @@ pub fn a_left_that_reaches_the_unit_before_the_hosts_leave_still_ends_the_camp_w
   // come first. The unit's end performs the cleanup once, whichever it is, so the frames it
   // writes and the last message it sends are the same, and the queued `Leave` and the pull after
   // it find the unit ended. The camp's order the client reads (0xC0, then 0x594) is the host's.
-  let leave =
-    mail.FromHost(
-      unit_message.FromCharacterTold(
-        unit_message.Leave(from: unit_take_support.the_character()),
-      ),
-    )
+  let leave = unit_take_support.leave_mail()
   let pull =
     mail.FromHost(
       unit_message.FromCharacterTold(unit_message.ReportNow(
@@ -1970,12 +1952,17 @@ pub fn a_killed_map_run_gives_its_unit_map_lost_with_no_wait_test() -> Nil {
   let assert mail.ToLink(mail: exchange.Entered(..), ..) = entered
     as "the burst reaches the host first"
   let unit_ended = process.monitor(unit)
-  let run_ended = process.monitor(run)
-  process.kill(run)
-  let _reason =
-    ask_support.ended(watched: run_ended, what: "the map's run to end")
-  // The unit takes the DOWN of its map's run with no wait: what it was sent before is taken once
-  // it settles, having stopped, and its last message is in the host's sink.
+  // The unit is held while the run is killed, until its mailbox holds the DOWN of the run (the
+  // DOWN sent to the test is no proof of that: signals are ordered only between two processes).
+  // Once it runs again it takes the DOWN with no wait: it settles, having stopped, and its last
+  // message is in the host's sink.
+  ask_support.while_suspended(process: unit, body: fn() {
+    process.kill(run)
+    event_wait.until(
+      "the DOWN of the map's run to be in the unit's mailbox",
+      fn() { mailbox_support.tagged(unit, atom.create("DOWN")) == 1 },
+    )
+  })
   let _unit = mailbox_support.settled(unit)
   assert !process.is_alive(unit)
     as "the unit took the DOWN and stopped in the same step, with no timer to wait out"

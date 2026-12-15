@@ -12,8 +12,8 @@
 ////  ServiceTimerFired(timer)   ─▶ entry deadline, or take(TimerFired(family of the timer))
 ////  WatchEnded(map's run, end) ─▶ Crashed: take(MapLost); Stopped: take(MapEnded)
 ////  WatchEnded(connection)     ─▶ take(CharacterEnded)
-////  Stopping                   ─▶ take(MapEnded), then Stop: the supervisor's stop is the world's end
-////                                (the world stops its units before its maps)
+////  Stopping                   ─▶ take(MapEnded), then Stop; the unit supervisor's stop is the world's
+////                                end, or its own restart (the world stops its units before its maps)
 //// outs ─▶ Write*  ─▶ Send(Connection(link), ToLink(stamp, Wrote | Entered))   one message per run
 ////         ToCharacter ─▶ Send(Connection(link), ToCharacter(stamp, m))
 ////         TellMap ─▶ Send(Map(map, incarnation), ToMap(m))    TellMove ─▶ Send(Unit(to), ToUnit(move))
@@ -61,13 +61,11 @@
 ////   player's script's reading of the stamp. The unit's draws come from `UnitStart.seed`, so
 ////   no reading of the script's seed is here.
 //// - **Gaps**: the `TellMap` of a request that is no tell of the map is an error line, and nothing
-////   is sent. Three ends are not told apart by the reason: a map the map supervisor alone kills after
-////   its shutdown budget, with the world standing, ends as `killed`, so its players are lost to the
-////   map and join again; a world supervisor that is itself killed ends its maps as `killed` too; and
-////   a map that crashes in the moment the world stops is `Crashed` or `Stopped` by which end its unit
-////   sees first. A map supervisor that ends alone, its maps `Stopped`, ends its units' players with
-////   reason 8, as a world's end does.
+////   is sent. The three ends the DOWN reason cannot tell apart are in `gaps()`. A map supervisor
+////   that ends alone, its maps `Stopped`, ends its units' players with reason 8, as a world's end
+////   does.
 
+import genesis_prime/data/gap
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/platform/socket/frame
 import genesis_prime/platform/step/step.{
@@ -535,4 +533,22 @@ fn logged(
       map: Some(unit.map),
     ),
   ))
+}
+
+/// What the unit leaves undone, for the coverage measure.
+pub fn gaps() -> List(gap.Entry) {
+  [
+    gap.Entry(
+      area: "Server stop",
+      missing: "a map that the map supervisor alone kills after its shutdown budget, with the world standing, ends as killed and is read as a crash: the unit tells its host the map was lost, the host makes one attempt to join the player to a map again, and if that join fails the connection ends with reason 8; the server never crashes",
+    ),
+    gap.Entry(
+      area: "Server stop",
+      missing: "a world supervisor that is itself killed ends its maps as killed, and each is read as a crash: the unit tells its host the map was lost, the host makes one attempt to join the player to a map again, and if that join fails the connection ends with reason 8; the server never crashes",
+    ),
+    gap.Entry(
+      area: "Server stop",
+      missing: "a map that crashes in the moment the world stops is read as a crash or as a stop by which end its unit sees first: a crash sends the host one attempt to join the player to a map again, which ends with reason 8 if it fails, and a stop ends the connection with reason 8 at once; the server never crashes",
+    ),
+  ]
 }

@@ -888,8 +888,8 @@ fn a_begun_unit_in_a_world_that_reports() -> #(
   let sink = process.new_subject()
   let world =
     start_world_sending(
-      time: service_shell.real_time(),
-      maps_call_ms: 1000,
+      time: driven_time.service_time(driven_time.new()),
+      maps_call_ms: ask_support.beyond_the_test_ms,
       sink: Some(sink),
     )
   let run = started(world, ship)
@@ -916,8 +916,8 @@ pub fn a_map_killed_by_its_shutdown_timeout_ends_its_unit_with_map_ended_test() 
   use <- owned_test.run(30_000)
   // The map run does not answer its supervisor's shutdown, so the supervisor kills it after its
   // budget and the run's end is `killed`, the same as an outside kill. The unit supervisor stops
-  // first, so the unit has ended, with the end of its map, while the run is still alive: no loss
-  // of the map is reported and nothing asks to join again.
+  // first, so the unit ends, with the end of its map, before the run does: no loss of the map is
+  // reported and nothing asks to join again.
   let #(world, run, sink, unit) = a_begun_unit_in_a_world_that_reports()
   let assert Ok(maps_pid) = process.named(world.maps) as "Maps is registered"
   let assert True = ask_support.suspend_process(run.pid)
@@ -925,13 +925,20 @@ pub fn a_map_killed_by_its_shutdown_timeout_ends_its_unit_with_map_ended_test() 
   let map_ended = process.monitor(run.pid)
   let unit_ended = process.monitor(unit)
   process.kill(maps_pid)
-  let _reason =
-    ask_support.ended(
-      watched: unit_ended,
-      what: "the unit to end with the world's stop",
-    )
-  assert process.is_alive(run.pid)
-    as "the unit ended while its map's run, which does not answer its stop, still stood"
+  // The test's mailbox keeps the two DOWNs in the order they were sent, so the first one taken
+  // from it is the end that came first, whenever the test reads it: the supervisor kills the run
+  // only after its budget, and only once the unit supervisor has ended the unit.
+  let first_end =
+    open_wait.named("the first end of the unit or the map's run", fn() {
+      process.new_selector()
+      |> process.select_specific_monitor(unit_ended, fn(_down) { "the unit" })
+      |> process.select_specific_monitor(map_ended, fn(_down) {
+        "the map's run"
+      })
+      |> process.selector_receive_forever
+    })
+  assert first_end == "the unit"
+    as "the unit ended with the world's stop before its map's run, which does not answer its stop"
   let assert mail.ToCharacter(message: character_message.MapEnded(..), ..) =
     unit_take_support.last_message_in(sink:)
     as "the unit's last message is the end of the map, not its loss"

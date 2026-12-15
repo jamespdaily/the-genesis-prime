@@ -386,6 +386,8 @@ pub fn the_service_shell_gives_a_watch_ended_input_the_end_kind_of_the_down_test
     end()
     assert the_end_seen(observed) == expected
       as { "the end of a watched process, " <> string.inspect(way) }
+    // An unheld target is a process that runs on: it ends with the test's answer.
+    process.kill(target)
     let _reason = ask_support.stop_tree(tree)
     Nil
   })

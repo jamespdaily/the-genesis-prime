@@ -110,6 +110,7 @@ import genesis_prime/unit/life/landing as connection_landing
 import genesis_prime/unit/movement/dash
 import genesis_prime/unit/movement/movement
 import genesis_prime/unit/player/weapons
+import genesis_prime/unit/process as unit_process
 import genesis_prime/unit/sight/held_target
 import genesis_prime/unit/spell/class_attack
 import genesis_prime/unit/spell/item_use
@@ -214,6 +215,7 @@ pub fn registry() -> List(Entry) {
     look_record.gaps(),
     looker.gaps(),
     socket_shell.gaps(),
+    unit_process.gaps(),
     creature_book.gaps(),
     tutorial_bot.gaps(),
     seat_rule.gaps(),
