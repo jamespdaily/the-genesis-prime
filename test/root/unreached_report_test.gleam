@@ -51,11 +51,11 @@ fn last_lines_section(report: String) -> String {
   lines
 }
 
-/// `count` output lines, `line 1` to `line count`.
-fn numbered_lines(count: Int) -> List(String) {
+/// `count` lines, each `prefix` and its number, from 1.
+fn numbered_lines(count: Int, prefix prefix: String) -> List(String) {
   int.range(from: 1, to: count + 1, with: [], run: list.prepend)
   |> list.reverse
-  |> list.map(fn(number) { "line " <> int.to_string(number) })
+  |> list.map(fn(number) { prefix <> int.to_string(number) })
 }
 
 pub fn the_report_names_the_exit_status_and_quotes_the_text_the_node_never_printed_test() -> Nil {
@@ -98,11 +98,6 @@ pub fn the_report_gives_the_last_quest_step_only_and_an_empty_list_when_there_is
 
 pub fn the_report_gives_the_last_three_waits_and_fewer_when_the_bot_named_fewer_test() -> Nil {
   use <- owned_test.run(10_000)
-  let waits = fn(count) {
-    int.range(from: 1, to: count + 1, with: [], run: list.prepend)
-    |> list.reverse
-    |> list.map(fn(number) { "step: wait " <> int.to_string(number) })
-  }
   let rows = [
     #(2, ["step: wait 1", "step: wait 2"]),
     #(3, ["step: wait 1", "step: wait 2", "step: wait 3"]),
@@ -113,7 +108,7 @@ pub fn the_report_gives_the_last_three_waits_and_fewer_when_the_bot_named_fewer_
     let report =
       unreached_report.of(
         status: 1,
-        output: string.join(waits(count), "\n"),
+        output: string.join(numbered_lines(count, prefix: "step: wait "), "\n"),
         wanted: "w",
       )
     assert waits_section(report) == string.join(shown, "\n")
@@ -133,11 +128,13 @@ pub fn the_report_ends_with_the_last_25_lines_of_the_output_test() -> Nil {
     let report =
       unreached_report.of(
         status: 1,
-        output: string.join(numbered_lines(count), "\n"),
+        output: string.join(numbered_lines(count, prefix: "line "), "\n"),
         wanted: "w",
       )
     let shown =
-      numbered_lines(count) |> list.drop(first_shown - 1) |> string.join("\n")
+      numbered_lines(count, prefix: "line ")
+      |> list.drop(first_shown - 1)
+      |> string.join("\n")
     assert last_lines_section(report) == shown
       as { int.to_string(count) <> " lines: " <> report }
   })
