@@ -622,7 +622,7 @@ fn asked(
     Error(Nil) ->
       Ok(not_placed(
         kind:,
-        items_bought: routed.returned,
+        items_bought:,
         item2_id:,
         logged:,
         code: inventory_full,
