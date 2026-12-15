@@ -62,8 +62,9 @@ drop_tables(Names, {Tables, Derived}) -> {maps:without(Names, Tables), Derived}.
 %% process that holds it.
 -spec keep(term(), term()) -> nil.
 keep(Key, Value) ->
-    case persistent_term:get(Key, none) of
-        none ->
+    Missing = make_ref(),
+    case persistent_term:get(Key, Missing) of
+        Missing ->
             persistent_term:put(Key, Value),
             nil;
         _ ->
