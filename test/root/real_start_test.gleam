@@ -15,17 +15,15 @@
 //// - A table folder with no table ends the node with status 1 before its ready line
 ////   (`genesis_prime.load_tables`), the client's file named; this one needs no
 ////   client.
-//// - A bot that cannot go on ends the node with status 1, and the report the test
-////   fails with names the last wait the bot was in.
+//// - The report a test fails with when the node ends before a line it waits for
+////   (`root/unreached_report`) is tested on its own.
 //// A node needs the client's tables, so the tests that play it skip where
 //// `GENESIS_NO_CLIENT=1` (a fork's CI).
 //// The boot test, which takes most of a minute, is tagged `real_start`: `./check`
 //// runs it in a part of its own beside the other tests.
 
 import data/world/terrain_support
-import envoy
 import genesis_prime
-import genesis_prime/data/ascii
 import genesis_prime/data/table/loader/store
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place
@@ -54,6 +52,7 @@ import pog
 import root/ask_support
 import root/real_start_node
 import root/serving_node.{type Node}
+import root/unreached_report
 import shared/creature/spawn_support
 import simplifile
 import support/already_there
@@ -62,7 +61,6 @@ import support/content_support
 import support/database_support
 import support/driven_time
 import support/event_wait
-import support/fixed_seed
 import support/login_support
 import support/recording_support
 import support/world_support
@@ -170,50 +168,14 @@ fn with_terrain(
   }
 }
 
-/// What a failed test says of a node that ended before it printed `wanted`: its exit
-/// status, the last quest step its bot started (a step named by its quest number, as
-/// `tutorial_bot` names them), the last three waits it named (the innermost is a frame
-/// read, the ones before it say what the read was for), and its last lines. The node
-/// has ended, so the exit status is read at once.
+/// What a failed test says of a node that ended before it printed `wanted`
+/// (`unreached_report`). The node has ended, so the exit status is read at once.
 fn unreached_report(node node: Node, wanted wanted: String) -> String {
-  let status = serving_node.await_exit(node)
-  let lines = string.split(serving_node.output(node), "\n")
-  let waits =
-    list.filter(lines, fn(line) { string.starts_with(line, "step: ") })
-  let quest_steps = list.filter(waits, is_a_quest_step)
-  let seeds = list.filter(lines, string.starts_with(_, "seed "))
-  "the node ended with status "
-  <> int.to_string(status)
-  <> " before it printed \""
-  <> wanted
-  <> "\"; the last quest step the bot started:\n"
-  <> string.join(list.drop(quest_steps, list.length(quest_steps) - 1), "\n")
-  <> "\nthe last waits the bot named:\n"
-  <> string.join(list.drop(waits, list.length(waits) - 3), "\n")
-  <> "\nthe seeds the node's listeners issued under "
-  <> fixed_seed.salt_variable
-  <> ": "
-  <> fixed_seed.salt_shown(fixed_seed.test_salt())
-  <> " (repeat it: "
-  <> fixed_seed.repeat_command(
-    name: fixed_seed.test_name(),
-    salt: fixed_seed.test_salt(),
+  unreached_report.of(
+    status: serving_node.await_exit(node),
+    output: serving_node.output(node),
+    wanted:,
   )
-  <> "):\n"
-  <> string.join(seeds, "\n")
-  <> "\nits last lines:\n"
-  <> string.join(list.drop(lines, list.length(lines) - 25), "\n")
-}
-
-/// Whether a `step: ` line of the bot names a quest (`step: 10527: hoverboard ...`),
-/// not a frame read or the entry.
-fn is_a_quest_step(line: String) -> Bool {
-  case
-    string.split_once(string.drop_start(line, string.length("step: ")), ": ")
-  {
-    Ok(#(first, _)) -> result.is_ok(int.parse(first))
-    Error(Nil) -> False
-  }
 }
 
 /// Waits for the node to print `text`, and fails the test with the node's report when it
@@ -321,52 +283,6 @@ pub fn a_folder_with_no_tables_ends_the_node_before_its_ready_line_test() -> Nil
   let assert [first, ..] = server_table.entries()
   assert string.contains(report, store.file(first) <> ".tbl could not be read")
     as "the report holds the node's last lines, naming the first table file"
-}
-
-pub fn a_bot_that_cannot_go_on_names_its_last_step_test() -> Nil {
-  use <- owned_test.run(120_000)
-  use <- unitest.guard(client_tables.present())
-  use node <- with_node(
-    tables: client_tables.folder(),
-    spawns: False,
-    environment: not_recording,
-  )
-  expect_output(node:, text: ready_line())
-  assert !serving_node.await_output(node, "scenario passed")
-    as "the bot cannot finish the opening on a database with no spawns"
-  let report = unreached_report(node:, wanted: "scenario passed")
-  assert string.contains(report, "the node ended with status 1")
-    as "the report names the exit status"
-  assert string.contains(
-    report,
-    "the last quest step the bot started:\nstep: 10527: press 73419, slot 2\n",
-  )
-    as report
-  assert string.contains(report, "step: 0x262 of a unit of Creature2 73419")
-    as report
-  let salt_shown = case envoy.get("GENESIS_TEST_SEED_SALT") {
-    Ok(value) if value != "" -> value
-    Ok(_) | Error(Nil) -> "unset"
-  }
-  assert string.contains(
-    report,
-    "\nthe seeds the node's listeners issued under GENESIS_TEST_SEED_SALT: "
-      <> salt_shown
-      <> " (repeat it: ",
-  )
-    as report
-  assert string.contains(
-    report,
-    "gleam test -- test/root/real_start_test.gleam)",
-  )
-    as report
-  let assert Ok(#(_before, after_label)) =
-    string.split_once(report, "\nseed connection 1 of the game listener: ")
-    as report
-  let digits = string.slice(after_label, 0, 64)
-  assert string.length(digits) == 64
-    && list.all(string.to_graphemes(digits), ascii.is_uppercase_hex_digit)
-    as "the report holds the node's seed for its game connection, 64 hex digits"
 }
 
 /// Source: `src/genesis_prime.gleam` (`run` fills `health` in and `start` installs the handler
