@@ -546,26 +546,18 @@ fn checked(
       logged:,
     )),
   )
-  use sellable <- result.try(
-    item_property.sellable(tables:, item2_id: raw_id)
-    |> result.replace_error(no_row),
-  )
-  // An item with an open refund is sold back whatever its row says: the client's
-  // CheckItemSellable returns before it reads the row's price (`0x1403d6a10`).
-  let refunding = item_refund.is_open(words: item.words, now_unix_ms:)
-  use <- bool.guard(
-    !sellable && !refunding,
-    Ok(stopped(code: wont_buy, logged:)),
-  )
-  use price <- result.try(each_pays(
+  use paying <- result.try(each_pays(
     item:,
     vendor: stock,
     tables:,
     now_unix_ms:,
   ))
-  case item.location {
-    _ if price.amount == 0 -> Ok(stopped(code: wont_buy, logged:))
-    location if location != worn_location && location != inventory_location ->
+  case paying, item.location {
+    None, _ -> Ok(stopped(code: wont_buy, logged:))
+    Some(price), _ if price.amount == 0 -> Ok(stopped(code: wont_buy, logged:))
+    Some(_), location
+      if location != worn_location && location != inventory_location
+    ->
       Ok(Withheld(
         reason: "unknown location",
         text: label
@@ -574,7 +566,7 @@ fn checked(
           <> ", which the client's checks do not name and the server holds no item at, so the server answers "
           <> int.to_string(wont_buy),
       ))
-    location ->
+    Some(price), location ->
       Ok(
         Picked(currency_type_id: price.currency_type_id, stacks: [
           SoldItem(
@@ -590,26 +582,40 @@ fn checked(
   }
 }
 
-/// What the vendor pays for one of the item, in the currency of its price: the unit price of
-/// its open refund when it has one, else its row's (`0x14041bcc0`: the item's own price
-/// replaces the row's while bit 3 is clear and the price holds an amount).
+/// What the vendor pays for one of the item, in the currency of its price, or `None` when it
+/// will not buy it: an item with an open refund is sold back at its refund's unit price whatever
+/// its row says (the client's CheckItemSellable returns before it reads the row's price,
+/// `0x1403d6a10`, and `0x14041bcc0` takes the item's own price while bit 3 is clear and the price
+/// holds an amount); any other item is bought only when its row is sellable, at the row's price.
 fn each_pays(
   item item: HeldItem,
   vendor stock: vendor.Vendor,
   tables tables: table_store.Tables,
   now_unix_ms now_unix_ms: Int,
-) -> Result(item_price.SellPrice, Refusal) {
-  case item_refund.open(words: item.words, now_unix_ms:) {
-    Some(refund) ->
-      Ok(item_price.SellPrice(
-        currency_type_id: refund.currency_type_id,
-        amount: refund.unit_price,
-      ))
-    None ->
-      item_price.sell_price(tables:, item2_id: item.item2_id)
-      |> result.replace_error(NoItemRow(item2_id: item.item2_id))
-  }
-  |> result.map(fn(price) {
+) -> Result(Option(item_price.SellPrice), Refusal) {
+  let Item2Id(raw_id) = item.item2_id
+  let no_row = NoItemRow(item2_id: item.item2_id)
+  use sellable <- result.try(
+    item_property.sellable(tables:, item2_id: raw_id)
+    |> result.replace_error(no_row),
+  )
+  use price <- result.map(
+    case item_refund.open(words: item.words, now_unix_ms:), sellable {
+      Some(refund), _ ->
+        Ok(
+          Some(item_price.SellPrice(
+            currency_type_id: refund.currency_type_id,
+            amount: refund.unit_price,
+          )),
+        )
+      None, False -> Ok(None)
+      None, True ->
+        item_price.sell_price(tables:, item2_id: item.item2_id)
+        |> result.map(Some)
+        |> result.replace_error(no_row)
+    },
+  )
+  option.map(price, fn(price) {
     item_price.paid(price:, multiplier: stock.sell_multiplier)
   })
 }
@@ -642,38 +648,36 @@ fn junk_stack(
   tables tables: table_store.Tables,
   now_unix_ms now_unix_ms: Int,
 ) -> Result(Option(SoldItem), Refusal) {
-  let Item2Id(raw_id) = item.item2_id
   let no_row = NoItemRow(item2_id: item.item2_id)
   use row <- result.try(
     item2.get(tables:, id: item.item2_id) |> result.replace_error(no_row),
   )
   use <- bool.guard(row.item2_category_id != junk_category, Ok(None))
-  use sellable <- result.try(
-    item_property.sellable(tables:, item2_id: raw_id)
-    |> result.replace_error(no_row),
-  )
-  let refunding = item_refund.is_open(words: item.words, now_unix_ms:)
-  use <- bool.guard(!sellable && !refunding, Ok(None))
-  use price <- result.try(each_pays(
+  use paying <- result.try(each_pays(
     item:,
     vendor: stock,
     tables:,
     now_unix_ms:,
   ))
-  use <- bool.guard(
-    !item_price.is_credit_price(price:) || price.amount == 0,
-    Ok(None),
-  )
+  let credited =
+    option.then(paying, fn(price) {
+      case item_price.is_credit_price(price:) && price.amount != 0 {
+        True -> Some(price)
+        False -> None
+      }
+    })
   let count = int.max(1, item.stack_count)
   Ok(
-    Some(SoldItem(
-      item_guid: item.item_guid,
-      item2_id: item.item2_id,
-      location: item.location,
-      held_count: item.stack_count,
-      sold_count: count,
-      paid: price.amount * count,
-    )),
+    option.map(credited, fn(price) {
+      SoldItem(
+        item_guid: item.item_guid,
+        item2_id: item.item2_id,
+        location: item.location,
+        held_count: item.stack_count,
+        sold_count: count,
+        paid: price.amount * count,
+      )
+    }),
   )
 }
 

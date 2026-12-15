@@ -48,7 +48,6 @@ import genesis_prime/data/message/item_action_failed.{ItemActionFailed}
 import genesis_prime/data/message/item_added
 import genesis_prime/data/message/item_count_changed.{ItemCountChanged}
 import genesis_prime/data/message/item_delete.{ItemDelete}
-import genesis_prime/data/message/item_flags_changed.{ItemFlagsChanged}
 import genesis_prime/data/message/item_move
 import genesis_prime/data/message/item_moved.{ItemMoved}
 import genesis_prime/data/message/item_place
@@ -2060,17 +2059,7 @@ fn chest_scene(worn worn: Option(Int), spare spare: Int) -> List(HeldItem) {
 
 /// The flags byte of each 0x567 the effects write, with the guid it names.
 fn flags_changed_in(effects: List(Effect)) -> List(#(Int, Int)) {
-  list.filter_map(item_flags_support.sent(effects), fn(frame) {
-    case frame.message_id == item_flags_changed.message_id {
-      False -> Error(Nil)
-      True -> {
-        let assert Ok(ItemFlagsChanged(item_guid:, item_flags:)) =
-          item_flags_changed.decode(frame.body)
-          as "0x567 decodes"
-        Ok(#(item_guid, item_flags))
-      }
-    }
-  })
+  item_flags_support.flags_in(frames: item_flags_support.sent(effects))
 }
 
 /// A move binds what the client's own equip check asks to confirm: a bind-on-equip item that

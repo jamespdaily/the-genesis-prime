@@ -12,11 +12,11 @@
 ////   Novice set is held; the item that carries the refund is the first of it, given the
 ////   refund the case needs.
 
+import character/item/item_flags_support
 import character/world_entry_support
 import genesis_prime/character/character
 import genesis_prime/character/character_rule
 import genesis_prime/character/message as character_message
-import genesis_prime/data/message/item_flags_changed.{ItemFlagsChanged}
 import genesis_prime/platform/socket/frame
 import genesis_prime/platform/store/store
 import genesis_prime/shared/item/item_refund
@@ -70,25 +70,18 @@ fn refunding(
   #(character.State(..state, items: [item, ..rest]), item)
 }
 
-/// What a firing of the item timer sent the unit: the items copy's frames written first, as
-/// (message id, body), and the items it carries.
+/// What a firing of the item timer sent the unit: the items copy's frames written first, and
+/// the items it carries.
 fn copies(
   outs outs: List(character_rule.Out),
-) -> List(#(List(#(Int, BitArray)), List(store.HeldItem))) {
+) -> List(#(List(frame.Frame), List(store.HeldItem))) {
   list.filter_map(outs, fn(out) {
     case out {
       character_rule.ToUnit(unit_message.Copy(
         change: copy.ItemsChanged(items:, ..),
         before:,
         ..,
-      )) ->
-        Ok(#(
-          list.map(before, fn(each) {
-            let frame.Frame(message_id:, body:) = each
-            #(message_id, body)
-          }),
-          items,
-        ))
+      )) -> Ok(#(before, items))
       _ -> Error(Nil)
     }
   })
@@ -125,13 +118,12 @@ pub fn a_due_refund_end_sends_0x567_with_bit_3_and_writes_nothing_test() -> Nil 
         why <> ": nothing is written, the end moment is what the sale reads"
       }
     assert list.map(copies(outs:), fn(sent) {
-        list.map(sent.0, fn(each) { each.0 })
+        list.map(sent.0, fn(each) { each.message_id })
       })
       == [[0x0567]]
       as { why <> ": the items copy writes one 0x567 first" }
-    let assert [#([#(_, body)], items)] = copies(outs:)
-    assert item_flags_changed.decode(body)
-      == Ok(ItemFlagsChanged(item_guid: item.item_guid, item_flags: sent))
+    let assert [#(frames, items)] = copies(outs:)
+    assert item_flags_support.flags_in(frames:) == [#(item.item_guid, sent)]
       as { why <> ": the 0x567 carries the whole byte with bit 3" }
     let assert Ok(after) =
       list.find(ended.items, fn(each) { each.item_guid == item.item_guid })
@@ -190,19 +182,12 @@ pub fn a_refund_end_sends_the_0x567_of_each_closed_stack_in_guid_order_and_leave
       character_message.Expiring(facts:),
     ])
   let assert [#(frames, items)] = copies(outs:)
-  assert list.map(frames, fn(each) {
-      let assert Ok(flags) = item_flags_changed.decode(each.1)
-      #(each.0, flags)
-    })
+  assert list.map(frames, fn(each) { each.message_id }) == [0x0567, 0x0567]
+    as "the items copy writes one 0x567 for each stack that closed"
+  assert item_flags_support.flags_in(frames:)
     == [
-      #(
-        0x0567,
-        ItemFlagsChanged(item_guid: closing_last.item_guid, item_flags: 9),
-      ),
-      #(
-        0x0567,
-        ItemFlagsChanged(item_guid: closing_first.item_guid, item_flags: 8),
-      ),
+      #(closing_last.item_guid, 9),
+      #(closing_first.item_guid, 8),
     ]
     as "one 0x567 for each stack that closed, the lowest guid first, and none for the others"
   assert items == ended.items as "the unit is given the items held"
