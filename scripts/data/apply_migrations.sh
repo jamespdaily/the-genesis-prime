@@ -14,7 +14,11 @@
 # stops at the first file that fails. A recorded file is skipped by name, even
 # when its bytes have changed since: the server at start catches that
 # (genesis_prime/platform/readiness). It refuses a database that has tables and no
-# schema_migration table, and says to adopt it.
+# schema_migration table, and says to adopt it (a table in any schema counts, not only public's).
+# Once 0086_named_schemas ran, the record is migration.schema_migration and the database's
+# search_path setting names the schemas, so a plain table name finds it; a database that has the
+# record and no setting (a copy made with CREATE DATABASE ... TEMPLATE, which does not copy the
+# setting) is refused with the setting named, not built over a second time in public.
 #
 # The files are the *.sql files directly in priv/migrations, the set the server
 # reads at start (genesis_prime.load_migrations). Before any file runs, the
@@ -92,7 +96,21 @@ for name in ${names[@]+"${names[@]}"}; do
   fi
 done
 
-has_record=$(sql -c "select to_regclass('schema_migration') is not null") || exit 1
+# find_record: sets has_record from the two places the record has been (public's schema_migration
+# before 0086_named_schemas, migration's after it), asked by explicit name so the answer does not
+# depend on the setting; refuses a database whose record the connection cannot find by its plain
+# name, which is a database whose search_path setting is missing.
+find_record() {
+  has_record=$(sql -c "select to_regclass('migration.schema_migration') is not null or to_regclass('public.schema_migration') is not null") || exit 1
+  if [ "$has_record" = t ]; then
+    lost=$(sql -c "select to_regclass('schema_migration') is null") || exit 1
+    if [ "$lost" = t ]; then
+      echo "apply_migrations: $database has its migration record but no search_path setting, so no table is found by its plain name (CREATE DATABASE ... TEMPLATE does not copy a database's settings); set it from the source database: scripts/data/database_settings.sh SOURCE \"$database\" prints the alter database statements for it, to pipe into psql" >&2
+      exit 1
+    fi
+  fi
+}
+find_record
 
 if [ "$adopting" = yes ]; then
   if [ "$has_record" = t ]; then
@@ -114,7 +132,7 @@ if [ "$adopting" = yes ]; then
 fi
 
 if [ "$has_record" != t ]; then
-  tables=$(sql -c "select count(*) from information_schema.tables where table_schema = 'public'") || exit 1
+  tables=$(sql -c "select count(*) from information_schema.tables where table_schema not in ('pg_catalog', 'information_schema')") || exit 1
   if [ "$tables" != 0 ]; then
     echo "apply_migrations: $database has tables and no schema_migration; run scripts/data/apply_migrations.sh --adopt $database once" >&2
     exit 1
@@ -131,5 +149,6 @@ for name in ${names[@]+"${names[@]}"}; do
   fi
   echo "applying $name"
   sql --single-transaction -f "$folder/$name.sql" -c "$(insert_of "$name")" || exit 1
-  has_record=$(sql -c "select to_regclass('schema_migration') is not null") || exit 1
+  # The record exists from the first file on; it is looked for again only until then.
+  [ "$has_record" = t ] || find_record
 done

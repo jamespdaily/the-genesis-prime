@@ -807,7 +807,7 @@ pub fn column_default_of(
 ) -> #(String, String) {
   let assert Ok(returned) =
     pog.query(
-      "select column_default, is_nullable from information_schema.columns where table_schema = current_schema() and table_name = 'character' and column_name = $1",
+      "select column_default, is_nullable from information_schema.columns where table_schema = 'character' and table_name = 'character' and column_name = $1",
     )
     |> pog.parameter(pog.text(column))
     |> pog.returning({

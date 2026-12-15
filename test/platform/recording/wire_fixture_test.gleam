@@ -193,7 +193,7 @@ pub fn the_fixtures_columns_are_the_tables_columns_but_the_time_of_creation_test
       assert list.sort(string.split(columns, ", "), string.compare)
         == query_texts(
           source,
-          "select column_name::text from information_schema.columns where table_schema = 'public' and table_name = '"
+          "select column_name::text from information_schema.columns where table_schema in ('account', 'character') and table_name = '"
             <> table
             <> "' and column_name <> 'created_at' order by column_name",
         )

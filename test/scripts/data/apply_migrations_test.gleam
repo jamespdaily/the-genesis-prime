@@ -284,6 +284,85 @@ pub fn a_database_made_before_the_record_is_refused_until_it_is_adopted_test() -
     )
   assert string.contains(output, "--adopt")
     as "the script says to adopt the database, and applied nothing to it"
+  let named = database_support.new_empty_database(on: shared, options: "")
+  let assert Ok(_) =
+    database_support.psql(with: shared.settings, database: named, arguments: [
+      "-c",
+      "create schema made_before; create table made_before.a_table (a int)",
+    ])
+    as "a table in a schema of its own"
+  assert string.contains(
+    failed_output(
+      database_support.migrate(
+        with: shared.settings,
+        database: named,
+        arguments: [],
+      ),
+    ),
+    "--adopt",
+  )
+    as "tables in a schema other than public count: the database is refused, not built over"
+}
+
+pub fn the_move_is_recorded_in_the_transaction_that_runs_it_test() -> Nil {
+  use <- owned_test.run(120_000)
+  let shared = database_support.shared()
+  let database =
+    database_support.database_before_migration(
+      on: shared,
+      called: "named_schemas",
+    )
+  let assert Ok(printed) =
+    database_support.migrate(with: shared.settings, database:, arguments: [])
+    as "the move applies"
+  assert string.contains(printed, "_named_schemas")
+    as "the script applied the move"
+  assert database_support.printed(
+      shared:,
+      database:,
+      query: "select count(*) from migration.schema_migration where name like '%\\_named\\_schemas'",
+    )
+    == "1"
+    as "its row is in the table the move put in the schema migration, written in the move's own transaction"
+  assert migration.check(
+      files: files(),
+      recorded: Recorded(recorded(shared, database)),
+    )
+    == Ok(Nil)
+    as "the record is whole: every file, with its hash"
+  let assert Ok(again) =
+    database_support.migrate(with: shared.settings, database:, arguments: [])
+    as "applying again succeeds"
+  assert !string.contains(again, "applying") as "a second run applies nothing"
+}
+
+pub fn a_copy_that_lost_its_settings_is_refused_not_migrated_again_test() -> Nil {
+  use <- owned_test.run(120_000)
+  let shared = database_support.shared()
+  // A copy made with CREATE DATABASE ... TEMPLATE does not take the template's settings.
+  let copy =
+    database_support.new_empty_database(
+      on: shared,
+      options: "template \"" <> shared.template <> "\"",
+    )
+  let output =
+    failed_output(
+      database_support.migrate(
+        with: shared.settings,
+        database: copy,
+        arguments: [],
+      ),
+    )
+  assert string.contains(output, "search_path")
+    as "the script names the setting the copy lost"
+  assert !string.contains(output, "applying") as "and applied nothing"
+  assert database_support.printed(
+      shared:,
+      database: copy,
+      query: "select count(*) from information_schema.tables where table_schema = 'public'",
+    )
+    == "0"
+    as "no second set of tables was built in public"
 }
 
 pub fn adopting_marks_the_first_four_migrations_applied_once_and_the_rest_apply_after_test() -> Nil {
@@ -390,7 +469,7 @@ pub fn a_nullable_column_has_no_default_test() -> Nil {
     database_support.psql(with: shared.settings, database:, arguments: [
       "-At",
       "-c",
-      "select table_name || '.' || column_name from information_schema.columns where table_schema = 'public' and is_nullable = 'YES' and column_default is not null order by 1",
+      "select table_name || '.' || column_name from information_schema.columns where table_schema in ('account', 'character', 'content', 'migration') and is_nullable = 'YES' and column_default is not null order by 1",
     ])
     as "the catalogue reads"
   assert string.trim(printed) == ""
