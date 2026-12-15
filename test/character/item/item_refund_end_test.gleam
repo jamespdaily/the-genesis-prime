@@ -155,8 +155,9 @@ pub fn a_refund_end_sends_the_0x567_of_each_closed_stack_in_guid_order_and_leave
   use <- owned_test.run(20_000)
   let #(player, rules) = driver.a_player_with(quests: [])
   let facts = facts_support.none()
-  // Four stacks held with the highest guid first: the first and the last close together,
-  // the second is still inside its window, the third was forfeited (bit 3 set) before.
+  // Four stacks: the highest and the lowest guid close together, held with the lowest first so
+  // that only the sort puts them in guid order; the second is still inside its window, the
+  // third was forfeited (bit 3 set) before.
   let assert [one, two, three, four, ..rest] =
     list.sort(player.character.items, fn(first, second) {
       int.compare(second.item_guid, first.item_guid)
@@ -168,10 +169,10 @@ pub fn a_refund_end_sends_the_0x567_of_each_closed_stack_in_guid_order_and_leave
   let closing_last = with_refund(item: four, after_ms: 0, item_flags: 1)
   let state =
     character.State(..player.character, items: [
-      closing_first,
+      closing_last,
       waiting,
       forfeited,
-      closing_last,
+      closing_first,
       ..rest
     ])
   let #(ended, outs) =
@@ -191,14 +192,14 @@ pub fn a_refund_end_sends_the_0x567_of_each_closed_stack_in_guid_order_and_leave
   assert ended.items
     == [
       store.HeldItem(
-        ..closing_first,
-        words: store.ItemWords(..closing_first.words, item_flags: 8),
+        ..closing_last,
+        words: store.ItemWords(..closing_last.words, item_flags: 9),
       ),
       waiting,
       forfeited,
       store.HeldItem(
-        ..closing_last,
-        words: store.ItemWords(..closing_last.words, item_flags: 9),
+        ..closing_first,
+        words: store.ItemWords(..closing_first.words, item_flags: 8),
       ),
       ..rest
     ]
