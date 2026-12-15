@@ -525,14 +525,14 @@ pub fn a_buy_that_needs_more_slots_than_are_free_answers_27_without_joining_test
         credits: vendor_support.credits(total: 1_000_000),
       )
     // [27] for the refusal, [] for a buy that asks the store with no stack growing.
-    let outcome = case taken(scene:) {
-      Ok(Refused(effects:, ..)) -> vendor_support.codes(effects:)
-      Ok(Asks(purchase:, ..)) ->
+    let assert Ok(decision) = taken(scene:) as { why <> ": the buy is decided" }
+    let outcome = case decision {
+      Refused(effects:, ..) -> vendor_support.codes(effects:)
+      Asks(purchase:, ..) ->
         case purchase.grow {
           [] -> []
           _ -> [-1]
         }
-      Error(_) -> [-2]
     }
     assert outcome
       == case full {

@@ -526,6 +526,7 @@ pub fn generated_codecs_are_current_and_the_0x1aa_entry_cites_fact_records_test(
 
 pub fn every_refund_field_of_the_item_record_is_named_and_traced_test() -> Nil {
   use <- owned_test.run(10_000)
+  use <- unitest.tag("gaps")
   // The record's whole codec is the generator's output. Its other open fields carry their own
   // questions, so only the refund fields are checked for their records below.
   assert file_named(committed(), "shared_item.gleam")

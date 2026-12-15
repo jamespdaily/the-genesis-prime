@@ -15,6 +15,7 @@
 //// - The moments are Unix milliseconds the tests pass.
 
 import genesis_prime/data/message/item_added
+import genesis_prime/data/message/shared_item.{type SharedItem}
 import genesis_prime/data/table/currency_type
 import genesis_prime/data/table/game_formula
 import genesis_prime/data/table/id.{CurrencyTypeId, GameFormulaId, Item2Id}
@@ -53,7 +54,7 @@ fn refund_until(until_unix_ms: Int) -> option.Option(store.Refund) {
 }
 
 /// The decoded 0x111 of a frame.
-fn shared_item_of(frame: Frame) {
+fn shared_item_of(frame: Frame) -> SharedItem {
   let assert Ok(added) = item_added.decode(frame.body) as "the 0x111 decodes"
   added.held_item.item
 }
@@ -132,10 +133,9 @@ pub fn refund_records_match_the_client_test() -> Nil {
 }
 
 fn result_description(row: Result(currency_type.CurrencyType, e)) -> String {
-  case row {
-    Ok(row) -> row.description
-    Error(_) -> "no row"
-  }
+  row
+  |> result.map(fn(row) { row.description })
+  |> result.unwrap(or: "no row")
 }
 
 pub fn a_refund_window_gives_a_deadline_from_the_purchase_time_test() -> Nil {

@@ -21,9 +21,7 @@ import genesis_prime/platform/store/store.{
 import gleam/dynamic/decode
 import gleam/list
 import gleam/option.{type Option, None, Some}
-import platform/store/account_store_support.{
-  type Store, bought_state, holding_stacks, item_in_bag, stackable_item2,
-}
+import platform/store/account_store_support.{type Store}
 import pog
 import support/character_support
 import tools/owned_test
@@ -75,14 +73,15 @@ fn buy(
       cost: 0,
       grow: [],
       make:,
-      item2_id: Item2Id(stackable_item2),
+      item2_id: Item2Id(account_store_support.stackable_item2),
     )),
   )
 }
 
 /// A character holding nothing but its Novice set, on a store of its own, logged in.
 fn character(store store: Store) -> #(store.AccountId, store.CharacterId, Int) {
-  let #(account, character_id, _) = holding_stacks(store:, stacks: [])
+  let #(account, character_id, _) =
+    account_store_support.holding_stacks(store:, stacks: [])
   let #(epoch, _) = account_store_support.login(store:, account:, character_id:)
   #(account, character_id, epoch)
 }
@@ -92,7 +91,13 @@ fn refund_in(
   items items: List(HeldItem),
   index index: Int,
 ) -> Option(store.Refund) {
-  item_in_bag(items:, index:).words.refund
+  account_store_support.item_in_bag(items:, index:).words.refund
+}
+
+/// Why an update was refused: by the named check constraint, or by something else.
+type Refusal {
+  Constraint(name: String)
+  NotAConstraint
 }
 
 /// An update of the refund columns of an item, with the values given, answering the name of the
@@ -103,7 +108,7 @@ fn set_refund(
   until until: Option(Int),
   price price: Option(Int),
   currency currency: Option(Int),
-) -> Result(Nil, String) {
+) -> Result(Nil, Refusal) {
   pog.query(
     "update character_item set refund_until_unix_ms = $2, refund_unit_price = $3, refund_currency_type_id = $4 where item_guid = $1",
   )
@@ -118,11 +123,12 @@ fn set_refund(
 
 fn result_to_check(
   result: Result(pog.Returned(Nil), pog.QueryError),
-) -> Result(Nil, String) {
+) -> Result(Nil, Refusal) {
   case result {
     Ok(_) -> Ok(Nil)
-    Error(pog.ConstraintViolated(constraint:, ..)) -> Error(constraint)
-    Error(_) -> Error("not a constraint")
+    Error(pog.ConstraintViolated(constraint:, ..)) ->
+      Error(Constraint(constraint))
+    Error(_) -> Error(NotAConstraint)
   }
 }
 
@@ -148,16 +154,16 @@ pub fn the_refund_columns_are_all_null_or_all_set_and_refuse_a_price_below_one_t
     as "all three set is accepted"
   assert put(None, None, None) == Ok(Nil) as "all three empty is accepted"
   let whole = "character_item_refund_is_whole"
-  assert put(Some(5000), None, None) == Error(whole)
+  assert put(Some(5000), None, None) == Error(Constraint(whole))
     as "an end with no price is refused"
-  assert put(None, Some(67), Some(1)) == Error(whole)
+  assert put(None, Some(67), Some(1)) == Error(Constraint(whole))
     as "a price with no end is refused"
-  assert put(Some(5000), Some(67), None) == Error(whole)
+  assert put(Some(5000), Some(67), None) == Error(Constraint(whole))
     as "a price with no currency is refused"
   let positive = "character_item_refund_price_is_positive"
-  assert put(Some(5000), Some(0), Some(1)) == Error(positive)
+  assert put(Some(5000), Some(0), Some(1)) == Error(Constraint(positive))
     as "a price of 0 is refused"
-  assert put(Some(5000), Some(-3), Some(1)) == Error(positive)
+  assert put(Some(5000), Some(-3), Some(1)) == Error(Constraint(positive))
     as "a negative price is refused"
   account_store_support.stop(store)
 }
@@ -182,7 +188,8 @@ pub fn buy_from_vendor_writes_the_refund_of_each_new_stack_test() -> Nil {
     as "a purchase of three stacks is saved"
   assert list.map(made, fn(item) { item.words.refund }) == [first, second, None]
     as "the answer carries the refund of each stack it made, in the order of the request"
-  let #(_, items) = bought_state(store:, account:, character_id:)
+  let #(_, items) =
+    account_store_support.bought_state(store:, account:, character_id:)
   assert refund_in(items:, index: 1) == first
   assert refund_in(items:, index: 2) == second
     as "each stack was written with its own end and price"
@@ -262,8 +269,8 @@ pub fn a_merge_keeps_the_refund_only_when_both_stacks_carry_the_same_one_test() 
     account_store_support.login(store:, account:, character_id:)
   list.index_map(rows, fn(row, n) {
     let #(why, _, _, _) = row
-    let source = item_in_bag(items:, index: 2 * n)
-    let target = item_in_bag(items:, index: 2 * n + 1)
+    let source = account_store_support.item_in_bag(items:, index: 2 * n)
+    let target = account_store_support.item_in_bag(items:, index: 2 * n + 1)
     assert account_store_support.ask(
         store:,
         request: Items(MergeItems(
@@ -282,7 +289,8 @@ pub fn a_merge_keeps_the_refund_only_when_both_stacks_carry_the_same_one_test() 
   let #(_, after) = account_store_support.login(store:, account:, character_id:)
   list.index_map(rows, fn(row, n) {
     let #(why, _, _, kept) = row
-    let target = item_in_bag(items: after, index: 2 * n + 1)
+    let target =
+      account_store_support.item_in_bag(items: after, index: 2 * n + 1)
     assert target.stack_count == 6 as { why <> ": the target holds the sum" }
     assert target.words.refund == kept
       as {
@@ -309,8 +317,8 @@ pub fn sell_to_vendor_returns_the_refund_in_the_sold_words_test() -> Nil {
     as "a purchase of two stacks is saved"
   let #(epoch, items) =
     account_store_support.login(store:, account:, character_id:)
-  let refunded = item_in_bag(items:, index: 1)
-  let plain = item_in_bag(items:, index: 2)
+  let refunded = account_store_support.item_in_bag(items:, index: 1)
+  let plain = account_store_support.item_in_bag(items:, index: 2)
   assert sell(store:, account:, character_id:, epoch:, sold: [
       store.SoldStack(
         item_guid: refunded.item_guid,
@@ -338,7 +346,8 @@ pub fn sell_to_vendor_returns_the_refund_in_the_sold_words_test() -> Nil {
       ]),
     )
     as "the answer gives the words of each stack sold, the refund of the first among them, which the buyback entry keeps"
-  let #(_, after) = bought_state(store:, account:, character_id:)
+  let #(_, after) =
+    account_store_support.bought_state(store:, account:, character_id:)
   assert refund_in(items: after, index: 1) == open
     as "the part of the stack left keeps its refund"
   account_store_support.stop(store)
@@ -360,7 +369,7 @@ pub fn a_second_sale_of_the_same_stack_answers_as_a_missing_item_test() -> Nil {
     as "a purchase of a stack is saved"
   let #(epoch, items) =
     account_store_support.login(store:, account:, character_id:)
-  let stack = item_in_bag(items:, index: 1)
+  let stack = account_store_support.item_in_bag(items:, index: 1)
   let send = fn(after) {
     sell(store:, account:, character_id:, epoch:, sold: [
       store.SoldStack(
@@ -386,7 +395,8 @@ pub fn a_second_sale_of_the_same_stack_answers_as_a_missing_item_test() -> Nil {
   let #(second, _) = send(1100)
   assert second == ForItems(ItemsNotSaved)
     as "the second names a stack that is gone, so it is answered as a missing item and the credits are paid once"
-  let #(credits, after) = bought_state(store:, account:, character_id:)
+  let #(credits, after) =
+    account_store_support.bought_state(store:, account:, character_id:)
   assert credits == 1100
   assert list.any(after, fn(item) { item.item_guid == stack.item_guid })
     == False
