@@ -4,7 +4,7 @@
 //// fails. Rank: cast and effect 2, no target 1, the rest 0.
 
 import bots/item_sweep/gate.{type Line, Line, Run}
-import bots/spell_sweep/gate.{type Verdict, BadLine, Verdict} as spell_gate
+import bots/sweep_gate.{type Verdict, BadLine, Verdict}
 import gleam/list
 import gleam/string
 import tools/owned_test
@@ -170,7 +170,7 @@ pub fn the_gate_passes_the_same_and_fails_a_fall_a_changed_detail_or_a_missing_l
     as "a line of four columns is named"
   let bad_number = "one\t365\tcast\tremoved\t-"
   assert gate.parse(text: bad_number <> "\n")
-    == Error(spell_gate.BadLine(line: bad_number))
+    == Error(BadLine(line: bad_number))
     as "a column that is no number is named"
 }
 

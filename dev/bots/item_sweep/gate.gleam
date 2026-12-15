@@ -10,8 +10,8 @@
 //// a line of it to the client: it holds the server to what it answered then, so a change of
 //// answer is seen, and does not say that an answer is right.
 
-import bots/spell_sweep/gate.{type BadLine, type Verdict, BadLine, Verdict} as spell_gate
-import gleam/dict
+import bots/spell_sweep/gate as spell_gate
+import bots/sweep_gate.{type BadLine, type Verdict, BadLine, Verdict}
 import gleam/int
 import gleam/list
 import gleam/order
@@ -89,38 +89,19 @@ pub fn parse(text text: String) -> Result(List(Line), BadLine) {
 
 /// A run held to the baseline.
 pub fn compare(baseline baseline: List(Line), run run: Run) -> Verdict {
-  let in_run = keyed(run.lines)
-  let in_baseline = keyed(baseline)
-  let from_baseline =
-    list.map(baseline, fn(was) {
-      case dict.get(in_run, was.item2_id) {
-        Ok(now) -> judge(was:, now:)
-        Error(Nil) ->
-          Verdict(failures: [name(was) <> ": the run lacks it"], notes: [])
-      }
-    })
-  let new_in_run =
-    list.filter_map(run.lines, fn(now) {
-      case dict.has_key(in_baseline, now.item2_id) {
-        True -> Error(Nil)
-        False -> Ok(name(now) <> ": the baseline lacks it")
-      }
-    })
-  Verdict(
-    failures: list.flatten([
-      case run.seated {
-        True -> []
-        False -> ["the bot was not seated in the world: no item was used"]
-      },
-      list.flat_map(from_baseline, fn(verdict) { verdict.failures }),
-      new_in_run,
-    ]),
-    notes: list.flat_map(from_baseline, fn(verdict) { verdict.notes }),
+  sweep_gate.compare(
+    baseline:,
+    run: run.lines,
+    whole: case run.seated {
+      True -> []
+      False -> ["the bot was not seated in the world: no item was used"]
+    },
+    key: fn(line: Line) { line.item2_id },
+    compared: fn(_) { True },
+    judge: fn(was, now) { judge(was:, now:) },
+    run_lacks: fn(was) { name(was) <> ": the run lacks it" },
+    baseline_lacks: fn(now) { name(now) <> ": the baseline lacks it" },
   )
-}
-
-fn keyed(lines lines: List(Line)) -> dict.Dict(Int, Line) {
-  list.map(lines, fn(line) { #(line.item2_id, line) }) |> dict.from_list
 }
 
 fn name(line line: Line) -> String {

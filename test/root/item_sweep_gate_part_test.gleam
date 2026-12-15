@@ -7,12 +7,12 @@
 import bots/item_sweep
 import bots/item_sweep/gate
 import gleam/int
-import gleam/io
 import gleam/list
 import gleam/string
 import simplifile
 import support/client_tables
 import support/item_sweep_support
+import support/sweep_part_support
 import tools/owned_test
 import unitest
 
@@ -39,17 +39,24 @@ pub fn the_run_lists_one_line_per_item_and_equals_the_baseline_test() -> Nil {
     as "one line for each item of the client's list"
   let verdict = gate.compare(baseline:, run: seen)
   string.split(item_sweep.table(rows: run.sweep.rows), "\n")
-  |> list.each(fn(line) { print_line(kind: "table", text: line) })
-  list.each(verdict.notes, fn(note) { print_line(kind: "note", text: note) })
-  print_line(kind: "time", text: int.to_string(run.took_ms) <> " ms")
+  |> list.each(fn(line) {
+    sweep_part_support.print_line(
+      sweep: "item_sweep",
+      kind: "table",
+      text: line,
+    )
+  })
+  list.each(verdict.notes, fn(note) {
+    sweep_part_support.print_line(sweep: "item_sweep", kind: "note", text: note)
+  })
+  sweep_part_support.print_line(
+    sweep: "item_sweep",
+    kind: "time",
+    text: int.to_string(run.took_ms) <> " ms",
+  )
   assert verdict.failures == []
     as {
       "the sweep did worse than the baseline:\n"
       <> string.join(verdict.failures, "\n")
     }
-}
-
-/// One line the check's summary shows: `item_sweep KIND`, a tab and the text.
-fn print_line(kind kind: String, text text: String) -> Nil {
-  io.println("item_sweep " <> kind <> "\t" <> text)
 }
