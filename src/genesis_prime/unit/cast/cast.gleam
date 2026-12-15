@@ -2863,6 +2863,7 @@ fn pressed_at(
         spell: resolution.ability,
         ability: resolution.ability,
         refusal:,
+        release_at: release_at(resolution:, now_ms:),
       )
   }
 }
@@ -2995,7 +2996,14 @@ fn key_down_at(
   {
     Ok(target) -> cast_press.key_down(cast:, ability:, target:)
     Error(refusal) ->
-      refused_press(cast:, origin: HeldKey, spell: swapped, ability:, refusal:)
+      refused_press(
+        cast:,
+        origin: HeldKey,
+        spell: swapped,
+        ability:,
+        refusal:,
+        release_at: None,
+      )
   }
 }
 
@@ -3290,6 +3298,7 @@ fn press_resolved(
         spell:,
         ability: resolution.ability,
         refusal: PressRefused(result:),
+        release_at: release_at(resolution:, now_ms:),
       )
     NotBuilt(result:, why:) ->
       refused_press(
@@ -3298,6 +3307,7 @@ fn press_resolved(
         spell:,
         ability: resolution.ability,
         refusal: PressNotBuilt(result:, why:),
+        release_at: release_at(resolution:, now_ms:),
       )
     Hold(..) | HoldForCast if is_release && held -> #(cast, [
       refusal(cast_result.SpellAlreadyCasting),
@@ -3331,18 +3341,32 @@ fn press_resolved(
   }
 }
 
+/// The time a refused press closes its charge at: that of a release of a charge, else none.
+fn release_at(
+  resolution resolution: Resolution,
+  now_ms now_ms: Int,
+) -> Option(Int) {
+  case cast_press.is_release(resolution:) {
+    True -> Some(now_ms)
+    False -> None
+  }
+}
+
 /// A press refused before it starts a cast, written as the client's 0x7fc for the client's
 /// cast id (0 for a held key's or the auto attack's) and, for a press the server does not
-/// build, logged once for the spell. A refused repeat of a held key ends the hold.
+/// build, logged once for the spell. A refused repeat of a held key ends the hold. A refused
+/// release of a charge (`release_at`, the time) closes its threshold after the refusal: the client sends
+/// nothing for it, so only the server's 0x814 and 0x7fe end the charge (the project's rule).
 fn refused_press(
   cast cast: State,
   origin origin: PressOrigin,
   spell spell: Spell,
   ability ability: Spell,
   refusal refusal: PressRefusal,
+  release_at release_at: Option(Int),
 ) -> #(State, List(Effect)) {
   let client_cast_id = cast_state.refusal_cast_id(origin:)
-  case refusal {
+  let #(cast, refused) = case refusal {
     PressRefused(result:) ->
       cast_press.refused_hold(cast:, origin:, ability:, effects: [
         cast_frame.refused(
@@ -3363,6 +3387,13 @@ fn refused_press(
           why:,
         )
       cast_press.refused_hold(cast:, origin:, ability:, effects:)
+    }
+  }
+  case release_at {
+    None -> #(cast, refused)
+    Some(now_ms) -> {
+      let #(cast, closed) = close_threshold(cast:, ability:, now_ms:)
+      #(cast, list.append(refused, closed))
     }
   }
 }
