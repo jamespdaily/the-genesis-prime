@@ -349,14 +349,26 @@ fn running_maps(state: State) -> List(RunningMap) {
   |> list.map(fn(held) { RunningMap(map: held.0, process: held.1.0) })
 }
 
-/// The running map, or, for `FindOrStart`, the map just started.
+/// The running map, or, for `FindOrStart`, the map just started. A held run that is no longer
+/// alive is dropped first, with its monitor, as its DOWN has not reached Maps yet.
 fn find_in(
   state state: State,
   map map: MapId,
   lookup lookup: Lookup,
 ) -> #(State, Result(MapProcess, Nil)) {
   case dict.get(state.maps, map) {
-    Ok(#(running, _monitor)) -> #(state, Ok(running))
+    Ok(#(running, monitor)) ->
+      case process.is_alive(running.pid) {
+        True -> #(state, Ok(running))
+        False -> {
+          process.demonitor_process(monitor)
+          find_in(
+            state: State(..state, maps: dict.delete(state.maps, map)),
+            map:,
+            lookup:,
+          )
+        }
+      }
     Error(Nil) ->
       case lookup {
         FindOrStart -> start_map(state:, map:)

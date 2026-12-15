@@ -53,6 +53,7 @@ import genesis_prime/platform/socket/frame.{Frame}
 import genesis_prime/platform/store/store.{type AccountId, AccountId}
 import genesis_prime/root/server
 import genesis_prime/shared/unit/unit_fields
+import genesis_prime/unit/process as unit_process
 import gleam/dynamic/decode
 import gleam/erlang/atom
 import gleam/erlang/process
@@ -312,9 +313,21 @@ pub fn map_crash_whole_server_test() -> Nil {
     })
     as "the map is running, started by the play"
   process.kill(found.pid)
+  // The unit waits out its grace for the world's stop before it tells the character the map
+  // was lost, on the driven clock.
+  event_wait.until("the unit to start its map-loss grace", fn() {
+    list.any(driven_time.participants(time:), fn(pid) {
+      list.contains(
+        driven_time.pending_of(time:, owner: pid),
+        unit_process.map_loss_timer,
+      )
+    })
+  })
+  driven_time.advance(time:, ms: unit_process.map_loss_grace_ms)
   let again = game_client.read_entry(game:)
-  assert list.length(again) == burst_length()
-    as "the client is sent the whole world-entry burst again, which its reader takes as it took the first"
+  assert list.map(again, fn(frame) { frame.message_id })
+    == game_client.holocrypt_entry_ids()
+    as "the client is sent the burst of a join inside the world again: the entry's messages but those that its game object keeps, as a move to a place gives"
   let assert [Frame(body: world, ..), ..] = first
   let assert [Frame(body: world_again, ..), ..] = again
   let assert Ok(entered) = enter_world.decode(world)

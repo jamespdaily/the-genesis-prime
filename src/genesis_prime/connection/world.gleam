@@ -33,8 +33,8 @@
 ////   out for a camp or an end answers it with the report `MapLost` carries and goes on to that camp
 ////   or end, so no recovery starts and no logout continuation is lost. Only a character that
 ////   still means to play, or whose pull is a periodic save, recovers.
-//// - **A recovery is bounded**: the character state, which lives in the connection process and so
-////   outlives each map, counts the recoveries: at most 3, and the count restarts when 60 s have
+//// - **A recovery is bounded**: the connection's session, which lives in the connection process and so
+////   outlives each map and each character state, counts the recoveries: at most 3, and the count restarts when 60 s have
 ////   passed since the last recovery began (both numbers this project's guesses). A `MapLost` past
 ////   the budget ends the connection with reason 8, as a world's end does, the report saved.
 //// - **A 0xC0 leaves the world in this order** (the character's rule, `character_rule` `pull`
@@ -610,10 +610,48 @@ pub fn save_answered(
         Leaving(notice:) -> connection_state.left(session:, lines:, notice:)
         Camped ->
           panic as "a camp's save goes on to the map's leave inside the character"
-        Rejoining(..) ->
-          panic as "not built: the save of a map's loss goes on to the join"
+        Rejoining(place:, health:) ->
+          recovered(session:, now:, holder:, lines:, place:, health:)
       }
     connection_exchange.Asking(..) as ended | Done(..) as ended -> ended
+  }
+}
+
+/// The save of a map's loss is answered: the player joins `place` again in a new map, unless
+/// the connection has made all the recoveries its budget allows (`recovery_begun`), when it ends
+/// with reason 8 as a world's end does, the place saved already.
+fn recovered(
+  session session: Session,
+  now now: Now,
+  holder holder: Holder,
+  lines lines: List(Effect(ConnectionEffect(Request))),
+  place place: Place,
+  health health: Option(Int),
+) -> exchange.Handled(Session) {
+  case connection_state.recovery_begun(recoveries: session.recoveries, now:) {
+    Error(Nil) ->
+      connection_state.left(
+        session:,
+        lines:,
+        notice: option.Some(LostUserServer),
+      )
+    Ok(recoveries) ->
+      case connection_state.character_of(session.status) {
+        option.Some(character) ->
+          rejoin(
+            session: Session(..session, recoveries:),
+            now:,
+            holder:,
+            character:,
+            carried: session.carried,
+            place:,
+            health:,
+            told: option.None,
+            written: lines,
+          )
+        option.None ->
+          panic as "the player is in the world while its ask is answered"
+      }
   }
 }
 

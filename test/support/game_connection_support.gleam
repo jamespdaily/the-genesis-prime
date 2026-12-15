@@ -4535,6 +4535,7 @@ pub fn session_in(
     plays: 0,
     paused: False,
     ending_by_ms: None,
+    recoveries: connection_state.Recoveries(count: 0, began_ms: 0),
     status:,
   )
 }

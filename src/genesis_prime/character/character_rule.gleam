@@ -398,10 +398,10 @@ fn sent_by(
     | character_message.Reported(from:, ..)
     | character_message.Camped(from:, ..)
     | character_message.MapEnded(from:, ..)
-    | character_message.MapLost(from:, ..)
     | character_message.Faced(from:, ..)
     | character_message.MapChange(from:, ..) -> Some(from)
     character_message.UnitEnded(..)
+    | character_message.MapLost(..)
     | character_message.UnitFailed(..)
     | character_message.UnitLost(..)
     | character_message.Fired(..)
@@ -518,8 +518,7 @@ fn taken(
         then: after_save.Camped,
         warning: None,
       )
-    character_message.MapEnded(from:, report:)
-    | character_message.MapLost(from:, report:, ..) ->
+    character_message.MapEnded(from:, report:) ->
       case unit_end_wanted(state:, from:) {
         False -> dropped(state:, what: "an end")
         True ->
@@ -538,6 +537,20 @@ fn taken(
               )
             },
           )
+      }
+    character_message.MapLost(from:, report:, ..) ->
+      case unit_end_wanted(state:, from:) {
+        False -> dropped(state:, what: "a map's loss")
+        True -> {
+          let pulling = state.pulling
+          last_report_taken(
+            state: State(..state, unit_ended: True),
+            report: Some(report),
+            then: fn(state) {
+              map_lost(state:, rules:, now:, from:, report:, pulling:)
+            },
+          )
+        }
       }
     character_message.UnitEnded(from:, report:, ..) ->
       case unit_end_wanted(state:, from:) {
@@ -781,7 +794,7 @@ fn map_change_taken(
   health health: Option(Int),
   told told: Option(String),
 ) -> #(State, List(Out)) {
-  let #(state, left_behind) = left_behind(state:)
+  let #(state, left_behind) = left_behind(state:, unit_told: True)
   let #(state, asked) =
     leave_asked(state:, then: character_ask.JoinAt(place:, health:, told:))
   #(state, list.append(left_behind, asked))
@@ -789,16 +802,23 @@ fn map_change_taken(
 
 /// What the character gives up as the stay ends, in the order main's `world_left` gave it: its
 /// chat groups, whispers and zone channel (`chat.left`), the drops in its holder, its five timers,
-/// and the unit's own leave (its viewers, casts, strikes and regeneration, the host's `ToUnit(Leave)`).
-fn left_behind(state state: State) -> #(State, List(Out)) {
+/// and the unit's own leave (its viewers, casts, strikes and regeneration, the host's
+/// `ToUnit(Leave)`), which a unit that has ended is not told (`unit_told`).
+fn left_behind(
+  state state: State,
+  unit_told unit_told: Bool,
+) -> #(State, List(Out)) {
   let #(state, chat_outs) =
     chat_decided(state:, chat: state.chat, effects: chat.left(state.chat))
   #(
     State(..state, loot_holder: loot_holder.cleared(holder: state.loot_holder)),
-    list.append(chat_outs, [
-      ToUnit(unit_message.Leave(from: state.address)),
-      CancelsStayTimers,
-    ]),
+    list.append(chat_outs, case unit_told {
+      True -> [
+        ToUnit(unit_message.Leave(from: state.address)),
+        CancelsStayTimers,
+      ]
+      False -> [CancelsStayTimers]
+    }),
   )
 }
 
@@ -817,7 +837,7 @@ fn leave_asked(
         unit: state.unit,
         then:,
         left: False,
-        ended: False,
+        ended: state.unit_ended,
       )),
     ),
     [AskMap(message: map_message.Leave(unit: state.unit), kind:)],
@@ -6029,7 +6049,7 @@ fn pull(
       // A camp gives up the stay before it saves, as main's `LeavesWorld` did: the report is the
       // unit's after its casts ended, and a stop or a lost save still leaves the creatures told.
       let #(state, before) = case then {
-        after_save.Camped -> left_behind(state:)
+        after_save.Camped -> left_behind(state:, unit_told: True)
         // A logout ends the connection, and the drops in the holder end with it.
         after_save.Leaving(..) -> #(
           State(
@@ -6073,6 +6093,60 @@ fn unit_end_wanted(
   from from: unit_address.UnitAddress,
 ) -> Bool {
   from == state.unit && !state.unit_ended
+}
+
+/// The unit's map crashed while the world stands, and the unit's last message `MapLost` is taken
+/// (its report held). The unit has ended, so it is told nothing, and what the character was doing
+/// goes on from there:
+/// - a leave already started is the old unit's end, and goes on to where it was going;
+/// - a camp's or a logout's pull that is out is answered by the report, and its continuation is
+///   kept;
+/// - any other stay gives up its timers, chat groups and drops as a map change does, saves the
+///   report's place, and then asks the host to join the same place again (`Rejoining`).
+fn map_lost(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  from from: unit_address.UnitAddress,
+  report report: unit_report.Report,
+  pulling pulling: Option(character.Pulling),
+) -> #(State, List(Out)) {
+  case state.leaving, pulling {
+    Some(leaving), _ if leaving.unit == from ->
+      leave_progressed(
+        state:,
+        leaving: character.Leaving(..leaving, ended: True),
+      )
+    _, Some(character.Pulling(then: after_save.Camped as then, ..))
+    | _, Some(character.Pulling(then: after_save.Leaving(..) as then, ..))
+    ->
+      final(
+        state:,
+        rules:,
+        now:,
+        from:,
+        report: state.report,
+        then:,
+        warning: None,
+      )
+    _, Some(character.Pulling(then: after_save.Playing, ..))
+    | _, Some(character.Pulling(then: after_save.Rejoining(..), ..))
+    | _, None
+    -> {
+      let #(state, behind) = left_behind(state:, unit_told: False)
+      let held = option.unwrap(state.report, report)
+      let #(state, saved) =
+        saved_or_skipped(
+          state:,
+          rules:,
+          now:,
+          report: Some(held),
+          then: after_save.Rejoining(place: held.place, health: held.health),
+          warning: "the unit's map was lost",
+        )
+      #(state, list.append(behind, saved))
+    }
+  }
 }
 
 /// The unit's last message is taken with its `report`: an outstanding pull is answered by it (its

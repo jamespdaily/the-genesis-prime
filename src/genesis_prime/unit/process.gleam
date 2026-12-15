@@ -178,7 +178,7 @@ pub fn step(
       timer_fired(state:, now:, timer:)
     step.WatchEnded(watch:) ->
       case watch == map_watch, watch == character_watch {
-        True, _ -> taking(state:, now:, input: unit_input.MapEnded)
+        True, _ -> map_watch_ended(state:, now:)
         False, True -> taking(state:, now:, input: unit_input.CharacterEnded)
         False, False ->
           panic as "a unit watches only its map and its character: a watch that ended is neither"
@@ -195,6 +195,25 @@ pub fn step(
       panic as "a unit makes no ask and starts nothing, so none of these comes to it"
   }
   #(next, Effects(effects))
+}
+
+/// The map's run ended. An `Entered` unit waits `map_loss_grace_ms` for its own stop, which
+/// the world's restart sends and which makes the end the world's; a unit in any other stage ends
+/// as it does when the map ends.
+fn map_watch_ended(
+  state state: State,
+  now now: Now,
+) -> #(State, List(Effect(step.ServiceEffect(Outgoing)))) {
+  case state.unit.stage {
+    Entered -> #(state, [
+      OwnEffect(step.StartServiceTimer(
+        timer: map_loss_timer,
+        after_ms: map_loss_grace_ms,
+      )),
+    ])
+    Entering(..) | stage.Ended | stage.Stopped ->
+      taking(state:, now:, input: unit_input.MapEnded)
+  }
 }
 
 fn started(state state: State) -> List(Effect(step.ServiceEffect(Outgoing))) {
@@ -222,15 +241,25 @@ fn timer_fired(
   now now: Now,
   timer timer: step.TimerId,
 ) -> #(State, List(Effect(step.ServiceEffect(Outgoing)))) {
-  case timer == entry_deadline_timer, state.unit.stage {
-    True, Entering(..) ->
+  case
+    timer == map_loss_timer,
+    timer == entry_deadline_timer,
+    state.unit.stage
+  {
+    True, _, Entered -> taking(state:, now:, input: unit_input.MapLost)
+    True, _, Entering(..) | True, _, stage.Ended | True, _, stage.Stopped ->
+      taking(state:, now:, input: unit_input.MapEnded)
+    False, True, Entering(..) ->
       failing(
         state:,
         now:,
         text: "the unit was not begun within its entry deadline",
       )
-    True, Entered | True, stage.Ended | True, stage.Stopped -> #(state, [])
-    False, _ ->
+    False, True, Entered
+    | False, True, stage.Ended
+    | False, True, stage.Stopped
+    -> #(state, [])
+    False, False, _ ->
       case unit_timer.of(timer:) {
         Ok(family) ->
           taking(state:, now:, input: unit_input.TimerFired(timer: family))
