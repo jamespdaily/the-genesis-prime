@@ -32,6 +32,7 @@ import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/store/store.{type HeldItem}
 import genesis_prime/shared/deadline_timer.{type DeadlineTimer}
 import genesis_prime/shared/item/item_property
+import genesis_prime/shared/item/item_refund
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -74,10 +75,6 @@ pub fn made_at(
   }
 }
 
-/// The most milliseconds a time left can be for the client's tooltip to read it: its
-/// difference is a signed 32-bit number (`opcode.0x111.time_left`).
-const longest_time_left_ms = 2_147_483_647
-
 /// The time left the client is sent with an item: 0 for an item that does not run out, else
 /// the milliseconds to its moment, never below 1, since the client reads 0 as no countdown, and
 /// never above what its tooltip reads, which a clock set back far could otherwise pass.
@@ -87,8 +84,7 @@ pub fn time_left_ms(
 ) -> Int {
   case expires_at_unix_ms {
     None -> 0
-    Some(moment) ->
-      int.max(1, moment - now_unix_ms) |> int.min(longest_time_left_ms)
+    Some(moment) -> item_refund.left_ms(moment:, now_unix_ms:)
   }
 }
 
@@ -105,11 +101,12 @@ pub fn earlier(
   }
 }
 
-/// The earliest moment any of the items runs out, none when no item does: the moment the
-/// connection's timer is set for.
+/// The earliest moment any of the items runs out or its refund window ends (while bit 3 of its
+/// flags byte is clear), none when no item does: the moment the connection's timer is set for.
 pub fn next_deadline(items: List(HeldItem)) -> Option(Int) {
   list.fold(items, None, fn(earliest, item) {
     earlier(first: earliest, second: item.words.expires_at_unix_ms)
+    |> earlier(second: item_refund.ends_at(words: item.words))
   })
 }
 

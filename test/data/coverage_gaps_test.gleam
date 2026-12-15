@@ -122,15 +122,11 @@ pub fn the_registry_holds_the_spell_plans_and_the_creatures_entries_test() -> Ni
   })
 }
 
-pub fn the_registry_holds_the_item_refund_and_the_kind_4_point_count_entries_test() -> Nil {
+pub fn the_registry_holds_the_kind_4_point_count_entry_test() -> Nil {
   use <- owned_test.run(5000)
   use <- unitest.tags(["registry", "coverage", "gaps"])
   let entries = gaps.registry()
   let known = [
-    Entry(
-      area: "Item records",
-      missing: "the length of the refund window a bought item gets and the message that asks for a refund: the server writes a refund window of 0 and no refund price, so no item can be refunded",
-    ),
     Entry(
       area: "Movement paths",
       missing: "that a kind 4 command read from the client holds the number of points its path type needs: the codec does not check the count",
@@ -472,11 +468,14 @@ pub fn the_proxy_child_gap_names_the_rows_read_as_a_spell4_id_test() -> Nil {
     list.filter(gaps.registry(), fn(entry) { entry.area == "Proxy children" })
   assert list.any(held, fn(entry) {
     list.all(
-      ["dataBits08 0", "Spell4 id", "another spell", "Spell4Base", "6,767"],
+      [
+        "dataBits08 0", "Spell4 id", "another spell", "Spell4Base",
+        "coverage run",
+      ],
       fn(word) { string.contains(entry.missing, word) },
     )
   })
-    as "an entry says a Proxy row with dataBits08 0 is read as a Spell4 id, though 6,767 such rows name a number that is also a Spell4Base id"
+    as "an entry says a Proxy row with dataBits08 0 is read as a Spell4 id, though its number may be a Spell4Base id of another spell, and that the coverage run counts the rows"
 }
 
 pub fn the_registry_states_what_the_buff_cancel_does_not_end_test() -> Nil {

@@ -960,6 +960,7 @@ pub fn dev_command_rows_2_test() -> Nil {
           charges: 1,
           item_flags: 0,
           expires_at_unix_ms: expires,
+          refund: None,
         ),
       ),
     ]

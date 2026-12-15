@@ -7,8 +7,10 @@
 //// ```
 //// world supervisor (rest_for_one, 3 restarts in 10 s)       permanent
 ////  ├─ creature registry: OTP's pg scope, named               permanent
+////  ├─ unit registry: OTP's pg scope, named                   permanent
 ////  ├─ Maps: this actor, named                               permanent
 ////  ├─ creature supervisor: factory supervisor, named         permanent
+////  ├─ unit supervisor: factory supervisor, named             permanent
 ////  └─ map supervisor: factory supervisor, named              permanent
 ////       └─ one map per MapId: service shell + map rule, unnamed  temporary
 //// ```
@@ -58,8 +60,8 @@
 ////   is the only one its DOWN matches, so a DOWN that arrives late never forgets the
 ////   replacement. Its players' units end with `MapLost` and their connections join the new run.
 //// - **Maps restarts.** It is the third child under `rest_for_one`, so the
-////   creature supervisor and the map supervisor restart with it and every
-////   creature and map ends: a registry that lost its list must not start a
+////   creature, unit and map supervisors restart with it and every creature,
+////   unit and map ends: a registry that lost its list must not start a
 ////   second copy of a running map. Every unit ends with `MapEnded` or with no last message (a
 ////   map's end seen first waits the map-loss grace of genesis_prime/unit/process for the unit's
 ////   `Stopping`; a map that takes longer to stop than the grace ends its unit with `MapLost`), so every player's connection ends or joins a rebuilt map, and its client logs in again.

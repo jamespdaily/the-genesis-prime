@@ -44,6 +44,10 @@
 //// spells they reach), a line for the press spells' other rows, which are never applied,
 //// by effect type, and each press spell the plan refuses.
 ////
+//// It then counts the Proxy rows by what their dataBits00 names (tools/coverage/proxy_child):
+//// zero, a Spell4 id, a Spell4Base id only, neither, and lists the rows the plan refuses for
+//// a number no Spell4 row holds.
+////
 //// It then counts the items' uses (tools/coverage/item_use): the Item2 rows whose spell
 //// is played when the item is used and, for the rest, the reason with the row's id left
 //// out, apart from the proxy items (Item2.flags 0x4000), which the client never sends a use for, and the spells the passed-in value (parameter type 18) opened to the plan.
@@ -144,6 +148,7 @@ import tools/coverage/loot
 import tools/coverage/measurement.{type Measurement, Measured}
 import tools/coverage/named_unreached
 import tools/coverage/play_row
+import tools/coverage/proxy_child
 import tools/coverage/receiver_class
 import tools/coverage/route
 import tools/coverage/standing_root
@@ -210,6 +215,8 @@ pub fn main() -> Nil {
       io.println(gaps.report())
       io.println("")
       io.println(press_report(tables:))
+      io.println("")
+      io.println(proxy_child.report(tables:))
       io.println("")
       io.println(item_use.render(report: item_use.measure(tables:)))
       io.println("")
