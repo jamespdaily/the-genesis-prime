@@ -258,12 +258,13 @@ pub fn a_row_class_cost_passes_at_its_amount_is_refused_54_below_and_175_at_0_te
 pub fn a_row_focus_cost_is_checked_raw_by_whole_points_refused_167_and_paid_raw_test() -> Nil {
   use <- owned_test.run(5000)
   let focus = fn(held) { support.holding_focus(class_id: 7, focus: held) }
-  let discounted =
+  let discounted = fn(held) {
     class_resource_support.resources_with(
       class_id: 7,
-      changes: [#(5, 34.0), #(135, 0.5)],
+      changes: [#(5, held), #(135, 0.5)],
       level: 1,
     )
+  }
   let paid = #([], [Payment(slot: class_resource.focus_slot, amount: 34)])
   let rows = [
     #(
@@ -292,8 +293,13 @@ pub fn a_row_focus_cost_is_checked_raw_by_whole_points_refused_167_and_paid_raw_
       #([167], []),
     ),
     #(
-      "a Focus cost modifier of 0.5 does not lower the check (the client reads the raw 34) and the payment is raw too (the project's marked guess)",
-      discounted,
+      "a Focus cost modifier of 0.5 does not lower the check: holding 20 covers the discounted 17 but is short of the raw 34 the client reads, so it is refused 167 and nothing is paid",
+      discounted(20.0),
+      #([167], []),
+    ),
+    #(
+      "a Focus cost modifier of 0.5 does not lower the payment: holding 40 pays the raw 34, not 17 (the project's marked guess)",
+      discounted(40.0),
       paid,
     ),
   ]
