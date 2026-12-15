@@ -172,9 +172,9 @@ pub type State {
     /// carry) and what follows the save. None unless a step is between its `ReportNow` and the
     /// answer.
     pulling: Option(Pulling),
-    /// The place save that got no answer and is asked again when the connection's save retry
-    /// timer fires (genesis_prime/shared/player/save_retry). None unless one waits; every other
-    /// save cancels it first and takes a higher number.
+    /// The place save asked and not yet decided: out (`asking`) or waiting to be asked again
+    /// when the connection's save retry timer fires (genesis_prime/shared/player/save_retry).
+    /// None otherwise; every other save cancels a waiting one first and takes a higher number.
     retry: Option(Retry),
     /// The number of the last pull the character sent (0 before the first): each pull takes the
     /// next, so a late report or deadline of a pull that was superseded is told by its number
@@ -258,11 +258,18 @@ pub type Pulling {
   Pulling(request: Int, then: after_save.AfterSave)
 }
 
-/// A place save to ask again: the request as it was asked (the same epoch and save sequence, so
-/// a request that committed answers `NothingSaved`), what follows it, and the asks made of it
-/// so far.
+/// The place save last asked, held from its first ask until its answer is decided, so that an
+/// answer that leaves the place unsaved can be asked again: the request as it was asked (the
+/// same epoch and save sequence, so a request that committed answers `NothingSaved`), what
+/// follows it, the asks made of it so far, and whether an ask of it that got no answer may have
+/// committed it. While no ask is out, it is a save waiting for its retry timer.
 pub type Retry {
-  Retry(request: store.Request, then: after_save.AfterSave, tries: Int)
+  Retry(
+    request: store.Request,
+    then: after_save.AfterSave,
+    tries: Int,
+    saved: character_ask.Saved,
+  )
 }
 
 /// A probe the character sent the unit for `trigger`, numbered `probe`.

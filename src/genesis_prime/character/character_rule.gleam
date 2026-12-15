@@ -209,6 +209,7 @@ import genesis_prime/shared/player/achievement_book
 import genesis_prime/shared/player/after_save
 import genesis_prime/shared/player/path_log
 import genesis_prime/shared/player/place_save
+import genesis_prime/shared/player/save_retry
 import genesis_prime/shared/player/top_zone
 import genesis_prime/shared/quest/objective_event
 import genesis_prime/shared/quest/prerequisite.{Factions}
@@ -661,7 +662,19 @@ fn taken(
             warning: Some("the unit stopped with no last message"),
           )
       }
-    character_message.Pause -> #(State(..state, paused: True), [])
+    character_message.Pause ->
+      case state.retry, state.asking {
+        // A periodic save waiting to be asked again is dropped with the stay: its claim begins
+        // a new one. An end's is kept, for its notice waits for it.
+        Some(_), None ->
+          case end_save_held(state:) {
+            True -> #(State(..state, paused: True), [])
+            False -> #(State(..state, paused: True, retry: None), [
+              CancelsSaveRetry,
+            ])
+          }
+        Some(_), Some(_) | None, _ -> #(State(..state, paused: True), [])
+      }
     character_message.Resume -> #(State(..state, paused: False), [])
     character_message.Start(..) | character_message.Stop(..) ->
       panic as "link_host.to_character takes Start and Stop; the character takes neither"
@@ -926,12 +939,18 @@ fn answered(
         character_ask.ReadMap(answer:) -> read_map(state:, kind:, answer:)
         character_ask.NoMapHolds -> left_answered(state:)
         character_ask.NotAnswered(text:) -> not_summoned(state:, text:)
-        character_ask.WarnsAndGoesOn(..) as next
-        | character_ask.Lost(..) as next
+        character_ask.SaveUnanswered(outcome:, saved:) ->
+          save_unanswered(state:, rules:, now:, kind:, outcome:, saved:)
+        character_ask.Lost(..) as next
         | character_ask.Unanswered(..) as next
         | character_ask.Stopped as next
-        | character_ask.NotAsked(..) as next ->
-          ended_without_reading(state:, kind:, next:)
+        | character_ask.NotAsked(..) as next -> #(
+          case character_ask.saved_then(kind:) {
+            Some(_) -> State(..state, retry: None)
+            None -> state
+          },
+          ended_without_a_save(kind:, next:),
+        )
       }
     }
   }
@@ -985,16 +1004,7 @@ fn read_store(
         answer:,
       )
     character_ask.ReadSave(then:, answer:) ->
-      after_save(
-        state:,
-        then:,
-        lines: list.map(character_ask.saved(answer:), fn(effect) {
-          case effect {
-            character_ask.Fault(text:) -> Log(level: LogError, text:)
-            character_ask.Note(text:) -> Log(level: LogInfo, text:)
-          }
-        }),
-      )
+      save_answered(state:, rules:, now:, then:, answer:)
     character_ask.ReadLearning(message:, answer:) ->
       learn_answered(state:, rules:, message:, answer:)
     character_ask.ReadTradeskilling(changes:, seq:, answer:) ->
@@ -1330,50 +1340,225 @@ fn after_save(
   }
 }
 
-/// What an ask that ended with no answer for its own rule to read leaves for the host.
-fn ended_without_reading(
+/// The store's answer to a save of the player's place. An end's or a periodic save's answer is
+/// decided by `save_retry.decide` (`decided`); a camp's and a rejoin's is as it ever was: what
+/// the answer says is logged, and the save is over.
+fn save_answered(
   state state: State,
-  kind kind: character_ask.Kind,
-  next next: character_ask.Next,
+  rules rules: Rules,
+  now now: Now,
+  then then: after_save.AfterSave,
+  answer answer: store.MoveAnswer,
 ) -> #(State, List(Out)) {
-  case next {
-    character_ask.WarnsAndGoesOn(level:, text:) ->
-      case character_ask.saved_then(kind:) {
-        Some(then) -> after_save(state:, then:, lines: [Log(level:, text:)])
-        None ->
-          panic as "only a save goes on with a warning when it has no answer"
+  let lines =
+    list.map(character_ask.saved(answer:), fn(effect) {
+      case effect {
+        character_ask.Fault(text:) -> Log(level: LogError, text:)
+        character_ask.Note(text:) -> Log(level: LogInfo, text:)
       }
-    character_ask.Stopped
-    | character_ask.Lost(..)
-    | character_ask.Unanswered(..)
-    | character_ask.NotAsked(..)
-    | character_ask.ReadStore(..)
-    | character_ask.ReadWorld(..)
-    | character_ask.ReadMap(..)
-    | character_ask.NoMapHolds
-    | character_ask.NotAnswered(..) -> #(
-      state,
-      ended_without_a_save(kind:, next:),
-    )
+    })
+  let outcome = character_ask.save_outcome(answer:)
+  case then {
+    after_save.Playing ->
+      decided(
+        state:,
+        rules:,
+        now:,
+        why: save_retry.Periodic,
+        then:,
+        outcome:,
+        saved: character_ask.NotSaved,
+        lines:,
+      )
+    after_save.Leaving(..) ->
+      decided(
+        state:,
+        rules:,
+        now:,
+        why: save_retry.End,
+        then:,
+        outcome:,
+        saved: character_ask.NotSaved,
+        lines:,
+      )
+    after_save.Camped | after_save.Rejoining(..) ->
+      after_save(state: State(..state, retry: None), then:, lines:)
   }
 }
 
+/// A save of the player's place that got no answer. An end's or a periodic save is decided by
+/// `save_retry.decide`; a camp's or a rejoin's is warned of and goes on, or waits for the stop.
+fn save_unanswered(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  kind kind: character_ask.Kind,
+  outcome outcome: save_retry.Outcome,
+  saved saved: character_ask.Saved,
+) -> #(State, List(Out)) {
+  case character_ask.saved_then(kind:) {
+    Some(after_save.Playing as then) ->
+      decided(
+        state:,
+        rules:,
+        now:,
+        why: save_retry.Periodic,
+        then:,
+        outcome:,
+        saved:,
+        lines: [],
+      )
+    Some(after_save.Leaving(..) as then) ->
+      decided(
+        state:,
+        rules:,
+        now:,
+        why: save_retry.End,
+        then:,
+        outcome:,
+        saved:,
+        lines: [],
+      )
+    Some(after_save.Camped as then) ->
+      case stopped_waiting(outcome:) {
+        True -> #(State(..state, retry: None), [StopsWaiting])
+        False -> unretried_warning(state:, then:, outcome:, saved:)
+      }
+    Some(after_save.Rejoining(..) as then) ->
+      case stopped_waiting(outcome:) {
+        True -> #(State(..state, retry: None), [WaitsForTheStop])
+        False -> unretried_warning(state:, then:, outcome:, saved:)
+      }
+    None -> panic as "only a save is decided by the retry rule"
+  }
+}
+
+/// Whether the save's wait ended because the stop's bound came.
+fn stopped_waiting(outcome outcome: save_retry.Outcome) -> Bool {
+  case outcome {
+    save_retry.StoppedWaiting -> True
+    save_retry.Unavailable
+    | save_retry.NotRunning
+    | save_retry.EndedBeforeAnswer
+    | save_retry.NoAnswerInTime
+    | save_retry.Saved
+    | save_retry.NothingSaved
+    | save_retry.PlaceRefused
+    | save_retry.QuestLogRefused
+    | save_retry.ActionSetRefused
+    | save_retry.HealthRefused
+    | save_retry.ExperienceRefused -> False
+  }
+}
+
+/// A camp's or a rejoin's save that got no answer is warned of and goes on, not asked again.
+fn unretried_warning(
+  state state: State,
+  then then: after_save.AfterSave,
+  outcome outcome: save_retry.Outcome,
+  saved saved: character_ask.Saved,
+) -> #(State, List(Out)) {
+  after_save(state: State(..state, retry: None), then:, lines: [
+    Log(
+      level: LogWarning,
+      text: character_ask.unsaved_line(
+        saved:,
+        reason: save_retry.reason(outcome:),
+      ),
+    ),
+  ])
+}
+
+/// What an end's or a periodic save does at `outcome`, as `save_retry.decide` says: asked again
+/// after a wait (the request stays in `retry` and the connection's retry timer is started, after
+/// a cancel, since a started timer id that is running ends the connection), over with its
+/// `lines`, or given up with a warning that says whether the place was saved. A periodic save
+/// the server's stop interrupted is over and the player goes on until the stop comes, which saves
+/// fresh. A paused character asks nothing again: its claim begins a new stay.
+fn decided(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  why why: save_retry.Why,
+  then then: after_save.AfterSave,
+  outcome outcome: save_retry.Outcome,
+  saved saved: character_ask.Saved,
+  lines lines: List(Out),
+) -> #(State, List(Out)) {
+  let held = state.retry
+  let state = State(..state, retry: None)
+  let tries = case held {
+    Some(character.Retry(tries:, ..)) -> tries
+    None -> 1
+  }
+  let gives_up = fn(reason) {
+    after_save(
+      state:,
+      then:,
+      lines: list.append(lines, [
+        Log(
+          level: LogWarning,
+          text: character_ask.unsaved_line(saved:, reason:),
+        ),
+      ]),
+    )
+  }
+  case
+    save_retry.decide(
+      why:,
+      outcome:,
+      time_left_ms: time_left_ms(rules:, now:),
+      tries:,
+    ),
+    held
+  {
+    save_retry.Done, _ ->
+      case outcome == save_retry.StoppedWaiting {
+        True -> #(state, [WaitsForTheStop])
+        False -> after_save(state:, then:, lines:)
+      }
+    save_retry.Retry(after_ms:), Some(character.Retry(request:, ..)) ->
+      case state.paused && why == save_retry.Periodic {
+        True -> gives_up(save_retry.reason(outcome:))
+        False -> #(
+          State(
+            ..state,
+            retry: Some(character.Retry(request:, then:, tries:, saved:)),
+          ),
+          list.append(lines, [CancelsSaveRetry, StartsSaveRetry(after_ms:)]),
+        )
+      }
+    save_retry.Retry(..), None -> gives_up(save_retry.reason(outcome:))
+    save_retry.GiveUp(reason:), _ -> gives_up(reason)
+  }
+}
+
+/// The time an end has left, in milliseconds: none for a save no end of the connection began (a
+/// unit's last message saves for the end it brings).
+fn time_left_ms(rules rules: Rules, now now: Now) -> Int {
+  case rules.ending_by_ms {
+    Some(by_ms) -> by_ms - now.monotonic_ms
+    None -> 0
+  }
+}
+
+/// Whether an end's save is held: asked, or waiting to be asked again. Nothing else saves the
+/// place then, for a save of any other kind takes a higher number and supersedes the request
+/// the end's notice waits for.
+fn end_save_held(state state: State) -> Bool {
+  case state.retry {
+    Some(character.Retry(then: after_save.Leaving(..), ..)) -> True
+    Some(_) | None -> False
+  }
+}
+
+/// What an ask that ended with no answer for its own rule to read leaves for the host.
 fn ended_without_a_save(
   kind kind: character_ask.Kind,
   next next: character_ask.Next,
 ) -> List(Out) {
   case next {
-    character_ask.Stopped ->
-      case character_ask.saved_then(kind:) {
-        Some(then) ->
-          case then {
-            // The stop that follows saves; the player goes on in the world until it comes.
-            after_save.Playing | after_save.Rejoining(..) -> [WaitsForTheStop]
-            after_save.Camped -> [StopsWaiting]
-            after_save.Leaving(..) -> [SaveDone(then:)]
-          }
-        None -> [StopsWaiting]
-      }
+    character_ask.Stopped -> [StopsWaiting]
     character_ask.Lost(text:) -> [Ends(level: LogError, text:)]
     character_ask.Unanswered(text:) -> [Ends(level: LogWarning, text:)]
     character_ask.NotAsked(text:) ->
@@ -1390,13 +1575,13 @@ fn ended_without_a_save(
           }
         None -> [Ends(level: LogError, text:)]
       }
-    character_ask.WarnsAndGoesOn(..)
+    character_ask.SaveUnanswered(..)
     | character_ask.ReadStore(..)
     | character_ask.ReadWorld(..)
     | character_ask.ReadMap(..)
     | character_ask.NoMapHolds
     | character_ask.NotAnswered(..) ->
-      panic as "an answer for the ask's own rule is read, and a warning goes on with its save"
+      panic as "an answer for the ask's own rule is read, and a save that got none is decided by its own rule"
   }
 }
 
@@ -6185,6 +6370,9 @@ fn pull(
   now now: Now,
   then then: after_save.AfterSave,
 ) -> #(State, List(Out)) {
+  // Nothing saves the place while an end's save is held: a new save takes a higher number and
+  // supersedes the request the end's notice waits for.
+  use <- bool.guard(when: end_save_held(state:), return: #(state, []))
   use <- bool.lazy_guard(when: state.unit_ended, return: fn() {
     final(
       state:,
@@ -6200,11 +6388,21 @@ fn pull(
     after_save.Rejoining(..), _ ->
       panic as "a recovery is made by the unit's last message, never asked of the unit"
     after_save.Playing, Some(_) -> #(state, [])
+    // A second end while the first end's pull is out asks the unit nothing more.
+    after_save.Leaving(..),
+      Some(character.Pulling(then: after_save.Leaving(..), ..))
+    -> #(state, [])
     after_save.Playing, None
     | after_save.Camped, _
     | after_save.Leaving(..), _
     -> {
       let request = state.pull_counter + 1
+      // A new save supersedes a periodic save that waits to be asked again.
+      let cancelled_wait = case state.retry {
+        Some(_) -> [CancelsSaveRetry]
+        None -> []
+      }
+      let state = State(..state, retry: None)
       // A camp gives up the stay before it saves, as main's `LeavesWorld` did: the report is the
       // unit's after its casts ended, and a stop or a lost save still leaves the creatures told.
       let #(state, before) = case then {
@@ -6232,6 +6430,7 @@ fn pull(
           pulling: Some(character.Pulling(request:, then:)),
         ),
         list.flatten([
+          cancelled_wait,
           superseded,
           before,
           [
@@ -6610,8 +6809,51 @@ fn retry_due(
   rules rules: Rules,
   now now: Now,
 ) -> #(State, List(Out)) {
-  let _unused = #(rules, now)
-  dropped(state:, what: "a save retry")
+  case state.retry, state.asking {
+    Some(character.Retry(request:, then:, tries:, saved:)), None ->
+      case then, time_left_ms(rules:, now:) <= 0 {
+        after_save.Leaving(..), True ->
+          after_save(state: State(..state, retry: None), then:, lines: [
+            Log(
+              level: LogWarning,
+              text: character_ask.unsaved_line(
+                saved:,
+                reason: "no time was left to ask again",
+              ),
+            ),
+          ])
+        after_save.Leaving(..), False
+        | after_save.Playing, _
+        | after_save.Camped, _
+        | after_save.Rejoining(..), _
+        -> {
+          let kind = character_ask.SavingPlace(then:)
+          #(
+            State(
+              ..state,
+              retry: Some(character.Retry(
+                request:,
+                then:,
+                tries: tries + 1,
+                saved:,
+              )),
+              asking: Some(kind),
+            ),
+            [Ask(request:, kind:)],
+          )
+        }
+      }
+    // A firing after its wait was cancelled asks nothing.
+    None, _ -> dropped(state:, what: "a save retry")
+    // A firing while another ask is out asks nothing, and a periodic save's request is dropped
+    // with it: the next save tick saves the place afresh.
+    Some(_), Some(_) ->
+      case end_save_held(state:) {
+        True -> dropped(state:, what: "a save retry")
+        False ->
+          dropped(state: State(..state, retry: None), what: "a save retry")
+      }
+  }
 }
 
 /// One statement saves the report's place and health with the character's own columns, the
@@ -6624,6 +6866,9 @@ fn save_report(
   then then: after_save.AfterSave,
   before before: List(Out),
 ) -> #(State, List(Out)) {
+  // The place is not saved again while an end's save is held: the held request is the one the
+  // end's notice waits for.
+  use <- bool.guard(when: end_save_held(state:), return: #(state, before))
   let #(saves, request) =
     character.save(
       saves: state.saves,
@@ -6641,6 +6886,10 @@ fn save_report(
       daily_login: state.daily_login,
     )
   let kind = character_ask.SavingPlace(then:)
+  let cancelled_wait = case state.retry {
+    Some(_) -> [CancelsSaveRetry]
+    None -> []
+  }
   #(
     State(
       ..state,
@@ -6648,8 +6897,18 @@ fn save_report(
       report: Some(report),
       pulling: None,
       asking: Some(kind),
+      retry: Some(character.Retry(
+        request: store.Move(request:),
+        then:,
+        tries: 1,
+        saved: character_ask.NotSaved,
+      )),
     ),
-    list.append(before, [Ask(request: store.Move(request:), kind:)]),
+    list.flatten([
+      cancelled_wait,
+      before,
+      [Ask(request: store.Move(request:), kind:)],
+    ]),
   )
 }
 

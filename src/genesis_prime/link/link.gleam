@@ -553,8 +553,9 @@ fn stopped(state state: State) -> #(State, List(Out)) {
 
 /// The one end of the connection, for every cause. While the character holds the player
 /// the character is told to stop, with `within_ms` to save the player's place, and the
-/// link waits for its `Ended`. At any other stage, and at `Ending`, where the save is
-/// already out, the link ends the connection at once: the log line, the notice and the stop.
+/// link waits for its `Ended`. At `Ending` a second cause is told to the character the same way,
+/// which keeps the first end's notice and the earlier deadline and starts no second save. At any
+/// other stage the link ends the connection at once: the log line, the notice and the stop.
 fn ended(
   state state: State,
   ending ending: character_message.Ending,
@@ -567,12 +568,14 @@ fn ended(
       State(..state, stage: Ending(holder:)),
       [ToCharacter(character_message.Stop(ending:, within_ms:))],
     )
+    Ending(..) -> #(state, [
+      ToCharacter(character_message.Stop(ending:, within_ms:)),
+    ])
     AwaitingHelloReply
     | TakingSessionKey(..)
     | ClaimingSession(..)
     | WaitingToClaim(..)
-    | InCharacterSelect(..)
-    | Ending(..) -> #(
+    | InCharacterSelect(..) -> #(
       state,
       list.flatten([
         case ending.log {

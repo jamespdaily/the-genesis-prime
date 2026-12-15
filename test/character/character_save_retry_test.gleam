@@ -20,6 +20,7 @@ import genesis_prime/shared/player/after_save
 import genesis_prime/shared/spell/sprint as sprint_rule
 import genesis_prime/shared/unit/unit_carried
 import genesis_prime/shared/unit/unit_report
+import genesis_prime/unit/message as unit_message
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/set
@@ -58,7 +59,7 @@ fn asks(outs outs: List(Out)) -> List(Out) {
 fn pulls(outs outs: List(Out)) -> List(Out) {
   list.filter(outs, fn(out) {
     case out {
-      character_rule.ToUnit(..) -> True
+      character_rule.ToUnit(unit_message.ReportNow(..)) -> True
       _ -> False
     }
   })
@@ -77,9 +78,12 @@ fn cancels_the_wait(outs outs: List(Out)) -> Bool {
   list.contains(outs, character_rule.CancelsSaveRetry)
 }
 
-fn the_report(player player: driver.Player) -> unit_report.Report {
+fn the_report(
+  player player: driver.Player,
+  revision revision: Int,
+) -> unit_report.Report {
   unit_report.Report(
-    revision: 1,
+    revision:,
     place: player.unit.entered_at,
     health: Some(100),
   )
@@ -115,7 +119,7 @@ fn periodic_wait(
       character_message.Reported(
         from: player.unit.address,
         request:,
-        report: the_report(player:),
+        report: the_report(player:, revision: 1),
       ),
     ])
   let asked = asked_request(outs:)
@@ -141,7 +145,7 @@ fn end_wait(
       character_message.Reported(
         from: player.unit.address,
         request:,
-        report: the_report(player:),
+        report: the_report(player:, revision: 1),
       ),
     ])
   let asked = asked_request(outs:)
@@ -177,7 +181,7 @@ pub fn a_save_tick_a_quest_botch_a_camp_a_lost_map_and_the_units_last_message_st
     ])
   let #(waiting, rules, request) = end_wait(player:, rules:)
   let unit = player.unit.address
-  let report = the_report(player:)
+  let report = the_report(player:, revision: 1)
   let rows = [
     #(
       "a save tick",
@@ -281,7 +285,7 @@ pub fn a_new_save_of_any_kind_cancels_the_pending_periodic_retry_and_takes_a_hig
         character_message.Reported(
           from: player.unit.address,
           request: pulled,
-          report: the_report(player:),
+          report: the_report(player:, revision: 2),
         ),
       ])
     assert number_of(asked_request(outs:)) > number_of(request)

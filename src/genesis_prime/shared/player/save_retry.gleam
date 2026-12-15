@@ -89,6 +89,53 @@ pub fn decide(
   time_left_ms time_left_ms: Int,
   tries tries: Int,
 ) -> Decision {
-  let _unused = #(why, outcome, time_left_ms, tries)
-  Done
+  case outcome {
+    Saved | NothingSaved -> Done
+    PlaceRefused
+    | QuestLogRefused
+    | ActionSetRefused
+    | HealthRefused
+    | ExperienceRefused -> GiveUp(reason: reason(outcome:))
+    Unavailable | NotRunning | EndedBeforeAnswer | NoAnswerInTime ->
+      asked_again(why:, time_left_ms:, tries:, outcome:)
+    StoppedWaiting ->
+      case why {
+        Periodic -> Done
+        End -> asked_again(why:, time_left_ms:, tries:, outcome:)
+      }
+  }
+}
+
+fn asked_again(
+  why why: Why,
+  time_left_ms time_left_ms: Int,
+  tries tries: Int,
+  outcome outcome: Outcome,
+) -> Decision {
+  let more = case why {
+    End -> time_left_ms > retry_wait_ms
+    Periodic -> tries < periodic_tries
+  }
+  case more {
+    True -> Retry(after_ms: retry_wait_ms)
+    False -> GiveUp(reason: reason(outcome:))
+  }
+}
+
+/// What a warning says of an outcome that left the place unsaved.
+pub fn reason(outcome outcome: Outcome) -> String {
+  case outcome {
+    Saved -> "the place was written"
+    NothingSaved -> "the store held a save of this number or a newer one"
+    PlaceRefused -> "the store refused the place"
+    QuestLogRefused -> "the store refused the quest log"
+    ActionSetRefused -> "the store refused the action set"
+    HealthRefused -> "the store refused the health"
+    ExperienceRefused -> "the store refused the experience"
+    Unavailable -> "the store is unavailable"
+    NotRunning -> "the store was not running"
+    EndedBeforeAnswer -> "the store ended before it answered"
+    NoAnswerInTime -> "the store gave no answer in time"
+    StoppedWaiting -> "the server's stop was noted before the ask"
+  }
 }

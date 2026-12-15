@@ -349,7 +349,6 @@ pub fn a_second_stop_keeps_the_earlier_deadline_and_makes_no_new_pull_test() -> 
     #("a later deadline", 9000, 4500, False),
     #("an equal deadline", 5000, 4500, False),
     #("an earlier deadline", 3000, 2500, False),
-    #("an earlier deadline that has passed", 1500, 2500, False),
   ]
   list.each(rows, fn(row) {
     let #(name, deadline_ms, answered_ms, asks_again) = row
@@ -377,6 +376,19 @@ pub fn a_second_stop_keeps_the_earlier_deadline_and_makes_no_new_pull_test() -> 
       as { name <> ": the budget the end ends with is the earlier of the two" }
     ended_with_notice(answered.1, True)
   })
+  // An earlier deadline that leaves no more time than the wait between asks: the retry waiting
+  // for its timer is given up at the stop, so the end stops at its bound with the first notice.
+  let waiting =
+    answered_at(
+      from: begun(game.taken_over()),
+      ms: 1000,
+      outcome: unavailable(),
+    )
+  let passed =
+    at(state: waiting.0, ms: 1500, event: step.Stopping(deadline_ms: 1500))
+  assert support.asked(passed.1) == None
+    as "a stop whose deadline has passed asks nothing again"
+  ended_with_notice(passed.1, True)
   // The pull phase: a second `Save` for an end while the first end's pull is out makes no new
   // pull (the character's guard) and no new number.
   let #(entered, rules) = driver.a_player_with(quests: [])
@@ -567,7 +579,10 @@ pub fn a_pause_during_a_periodic_retry_wait_clears_the_retry_and_cancels_its_tim
     connection_state.save_retry_timer,
   )
     as "the pause cancels the retry timer with the stay's other timers"
-  let #(state, resumed) = game.claimed(state: paused.0, taken: paused.1)
+  // The wait to claim again ends: the claim is asked, and answered.
+  let claiming =
+    at(state: paused.0, ms: 1600, event: OwnEvent(TimerFired(TimerId(1))))
+  let #(state, resumed) = game.claimed(state: claiming.0, taken: claiming.1)
   assert starts_no_retry(resumed)
     as "the resume starts no retry: the pause cleared it"
   let late =

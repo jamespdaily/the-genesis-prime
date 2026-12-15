@@ -38,6 +38,7 @@ import genesis_prime/shared/creature/creature_drop.{type DropLists}
 import genesis_prime/shared/creature/creature_set.{type Sets}
 import genesis_prime/shared/deadline_timer
 import genesis_prime/shared/player/after_save.{type AfterSave}
+import genesis_prime/shared/player/save_retry
 import genesis_prime/shared/player/zone_welcome.{type ZoneWelcomes}
 import genesis_prime/shared/quest/prerequisite.{type Prerequisite}
 import genesis_prime/shared/spell/class_resource
@@ -552,6 +553,16 @@ pub fn after_save(character character: character.State) -> AfterSave {
   }
 }
 
+/// Whether the character's save of the place got no answer and waits to be asked again when its
+/// retry timer fires (`character_rule.StartsSaveRetry`): its ask is not out, and it holds the
+/// request.
+pub fn waits_to_ask_again(session session: Session) -> Bool {
+  case character_of(session.status) {
+    Some(character.State(retry: Some(_), asking: None, ..)) -> True
+    Some(_) | None -> False
+  }
+}
+
 /// Whether `timer` is one of the stay's timers firing while the character is paused: the
 /// pause cancelled them, so it never fires.
 pub fn stay_timer_fired_paused(
@@ -815,6 +826,8 @@ fn carried_save(
       case out {
         character_rule.CancelsReportDeadline(request:) ->
           carry(OwnEffect(CancelTimer(timer: report_deadline_timer(request:))))
+        character_rule.CancelsSaveRetry ->
+          carry(OwnEffect(CancelTimer(timer: save_retry_timer)))
         character_rule.StartsReportDeadline(request:) ->
           carry(
             OwnEffect(StartTimer(
@@ -863,7 +876,6 @@ fn carried_save(
         | character_rule.CancelsStayTimers
         | character_rule.StartsSaveTimer
         | character_rule.StartsSaveRetry(..)
-        | character_rule.CancelsSaveRetry
         | character_rule.StartsQuestResetTimer(..)
         | character_rule.StartsDailyLoginTimer(..)
         | character_rule.MovesDeadline(..)
@@ -917,21 +929,42 @@ pub fn end_with(
     Some(#(level, text)) -> [log(session:, level:, text:)]
     None -> []
   }
-  case holds_a_player(session.status) {
-    None -> left(session:, lines: reason_line, notice: ending.notice)
-    Some(_) if within_ms <= 0 ->
+  case session.ending_by_ms, holds_a_player(session.status) {
+    // A second cause while an end is begun: the first end's notice and save stand, the earlier
+    // deadline of the two bounds the end, and this cause only says its line. An end whose
+    // save is out cannot have its ask's deadline moved, so a cause with an earlier deadline
+    // ends the connection at once, as the store's worker is left to the stop's budget.
+    Some(by_ms), _ ->
+      case session.status, now.monotonic_ms + within_ms < by_ms {
+        Waiting(..), True ->
+          left(session:, lines: reason_line, notice: ending.notice)
+        Waiting(..), False | InWorld(..), _ | NotPlaying, _ ->
+          Continue(
+            Session(
+              ..session,
+              ending_by_ms: Some(int.min(by_ms, now.monotonic_ms + within_ms)),
+            ),
+            reason_line,
+          )
+      }
+    None, None -> left(session:, lines: reason_line, notice: ending.notice)
+    None, Some(#(_, character, _)) if within_ms <= 0 ->
       left(
         session:,
-        lines: list.append(reason_line, [
-          log(
-            session:,
-            level: LogWarning,
-            text: "the end made no save of the place: no time was left before the stop's deadline",
-          ),
+        lines: list.flatten([
+          reason_line,
+          [
+            log(
+              session:,
+              level: LogWarning,
+              text: "the end made no save of the place: no time was left before the stop's deadline",
+            ),
+          ],
+          unknown_before_the_end(session:, character:),
         ]),
         notice: ending.notice,
       )
-    Some(#(holder, character, entered)) ->
+    None, Some(#(holder, character, entered)) ->
       saving(
         session: Session(
           ..session,
@@ -945,6 +978,47 @@ pub fn end_with(
         before: reason_line,
         within_ms:,
       )
+  }
+}
+
+/// Whether an end's save waits to be asked again and the end's deadline leaves no more than the
+/// wait between asks: the retry is given up now, for its timer would fire too late.
+pub fn end_retry_out_of_time(session session: Session, now now: Now) -> Bool {
+  case session.ending_by_ms, character_of(session.status) {
+    Some(by_ms),
+      Some(character.State(
+        retry: Some(character.Retry(then: after_save.Leaving(..), ..)),
+        asking: None,
+        ..,
+      ))
+    -> by_ms - now.monotonic_ms <= save_retry.retry_wait_ms
+    None, _ | Some(_), Some(_) | Some(_), None -> False
+  }
+}
+
+/// The warning of a periodic save whose ask got no answer in time and is waiting to be asked
+/// again, when the end that begins makes no save: the store may have committed it, so the line
+/// says it is unknown whether the place was saved.
+fn unknown_before_the_end(
+  session session: Session,
+  character character: character.State,
+) -> List(Effect(ConnectionEffect(Request))) {
+  case character.retry {
+    Some(character.Retry(
+      saved: character_ask.MaybeSaved,
+      then: after_save.Playing,
+      ..,
+    )) -> [
+      log(
+        session:,
+        level: LogWarning,
+        text: character_ask.unsaved_line(
+          saved: character_ask.MaybeSaved,
+          reason: "the store gave no answer in time",
+        ),
+      ),
+    ]
+    Some(_) | None -> []
   }
 }
 

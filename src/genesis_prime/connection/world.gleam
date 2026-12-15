@@ -608,13 +608,55 @@ pub fn save_answered(
             Session(..session, status: in_world_status(session:, holder:)),
             lines,
           )
-        Leaving(notice:) -> connection_state.left(session:, lines:, notice:)
+        Leaving(notice:) ->
+          case connection_state.waits_to_ask_again(session:) {
+            // The end's save got no answer and is asked again when its timer fires: the notice
+            // waits for the answer of that ask.
+            True ->
+              Continue(
+                Session(..session, status: in_world_status(session:, holder:)),
+                lines,
+              )
+            False -> connection_state.left(session:, lines:, notice:)
+          }
         Camped ->
           panic as "a camp's save goes on to the map's leave inside the character"
         Rejoining(place:, health:) ->
           recovered(session:, now:, holder:, lines:, place:, health:)
       }
     connection_exchange.Asking(..) as ended | Done(..) as ended -> ended
+  }
+}
+
+/// The save retry timer fired: the character asks the held save again, or, when an end's save
+/// has no time left, gives it up, and then the connection ends with the notice the end held.
+pub fn save_retry_due(
+  session session: Session,
+  now now: Now,
+) -> exchange.Handled(Session) {
+  let held_end = case connection_state.character_of(session.status) {
+    option.Some(character.State(
+      retry: option.Some(character.Retry(then: Leaving(notice:), ..)),
+      asking: option.None,
+      ..,
+    )) -> option.Some(notice)
+    option.Some(_) | option.None -> option.None
+  }
+  case
+    connection_character.taken(
+      session:,
+      now:,
+      message: character_message.SaveRetry,
+    )
+  {
+    Continue(session, lines) ->
+      case held_end, connection_state.waits_to_ask_again(session:) {
+        option.Some(notice), False ->
+          connection_state.left(session:, lines:, notice:)
+        option.Some(_), True | option.None, _ -> Continue(session, lines)
+      }
+    connection_exchange.Asking(..) as asking -> asking
+    Done(..) as done -> done
   }
 }
 
@@ -1021,7 +1063,7 @@ fn entry_not_answered(
     | character_ask.ReadMap(..)
     | character_ask.NoMapHolds
     | character_ask.NotAnswered(..)
-    | character_ask.WarnsAndGoesOn(..)
+    | character_ask.SaveUnanswered(..)
     | character_ask.Lost(..) ->
       panic as "world entry's ask has no other ending in the table"
   }

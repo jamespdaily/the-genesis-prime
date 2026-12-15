@@ -64,6 +64,7 @@ import genesis_prime/shared/item/gear
 import genesis_prime/shared/item/item_charge
 import genesis_prime/shared/item/worn_gear
 import genesis_prime/shared/player/after_save
+import genesis_prime/shared/player/save_retry
 import genesis_prime/shared/spell/sprint as sprint_rule
 import genesis_prime/shared/unit/copy.{
   type Kind, type Revisions, BarsChanged, BarsKind, GearKind, ItemsKind,
@@ -1448,6 +1449,15 @@ pub fn a_save_answered_after_a_stop_ends_each_kind_cleanly_test() -> Nil {
           }
         })
       let rest = list.filter(outs, fn(out) { !is_log(out) })
+      // A refusal of a periodic or an end save also says the place was not saved
+      // (`save_retry.decide` gives up); a camp's save goes on to the map's leave and says
+      // only the fault.
+      let lines = case answer, then {
+        store.PlaceRefused(..), after_save.Playing
+        | store.PlaceRefused(..), after_save.Leaving(..)
+        -> list.append(lines, [LogWarning])
+        _, _ -> lines
+      }
       assert levels == lines as { name <> ": the lines the answer says" }
       assert rest == [ending] as { name <> ": one end, and nothing after it" }
       assert !list.any(outs, is_ask)
@@ -1699,17 +1709,11 @@ pub fn each_character_ask_ends_by_its_row_for_each_outcome_test() -> Nil {
   let lost = fn(why) {
     character_ask.Lost(text: "the turn-in of quest 10520: " <> why)
   }
-  let warns = fn(why) {
-    character_ask.WarnsAndGoesOn(
-      level: LogWarning,
-      text: "the place was not saved: " <> why,
-    )
+  let warns = fn(outcome) {
+    character_ask.SaveUnanswered(outcome:, saved: character_ask.NotSaved)
   }
-  let unknown = fn(why) {
-    character_ask.WarnsAndGoesOn(
-      level: LogWarning,
-      text: "whether the place was saved is unknown: " <> why,
-    )
+  let unknown = fn(outcome) {
+    character_ask.SaveUnanswered(outcome:, saved: character_ask.MaybeSaved)
   }
   let leaving =
     after_save.Leaving(notice: Some(disconnect_reason.LostUserServer))
@@ -1796,31 +1800,31 @@ pub fn each_character_ask_ends_by_its_row_for_each_outcome_test() -> Nil {
       "a save with the store unavailable goes on",
       saving(after_save.Playing),
       character_ask.Answered(answer: store.Unavailable),
-      warns("the store is unavailable"),
+      warns(save_retry.Unavailable),
     ),
     #(
       "a save with no answer in time goes on, and says it may have been kept",
       saving(after_save.Playing),
       character_ask.NoAnswerInTime,
-      unknown("the store gave no answer in time"),
+      unknown(save_retry.NoAnswerInTime),
     ),
     #(
       "a save whose store was not running goes on",
       saving(leaving),
       character_ask.NotRunning,
-      warns("the store was not running"),
+      warns(save_retry.NotRunning),
     ),
     #(
       "a camp's save whose store ended goes on",
       saving(after_save.Camped),
       character_ask.EndedBeforeAnswer,
-      warns("the store ended before it answered"),
+      warns(save_retry.EndedBeforeAnswer),
     ),
     #(
       "a save met by the server stopping",
       saving(after_save.Playing),
       character_ask.StoppedWaiting,
-      character_ask.Stopped,
+      warns(save_retry.StoppedWaiting),
     ),
     #(
       "a save answered with an item answer",

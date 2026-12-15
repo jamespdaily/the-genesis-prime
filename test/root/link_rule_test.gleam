@@ -1698,11 +1698,11 @@ pub fn a_link_that_has_told_the_character_to_stop_takes_no_client_frame_test() -
       ],
       fn(frame) {
         Row(
-          "a frame " <> frame.0 <> " while ending ends the connection",
+          "a frame " <> frame.0 <> " while ending is told to the character as a stop",
           ending,
           ClientSent(frame.1),
           ending,
-          ended_for("a frame was taken while an ask was out"),
+          stop_for("a frame was taken while an ask was out"),
         )
       },
     ),

@@ -323,13 +323,25 @@ pub fn lookup_flood_past_held_limit_ends_the_connection_test() -> Nil {
   let per_read = frame.read_limit / size
   let #(state, reads) = flood(state:, frames: fit, per_read:, one:)
   assert reads > 1 as "the flood is more than one read"
-  let #(_, past) = game_connection_support.read(state, one)
-  assert support.stops(past) && support.asked(past) == None
-    as "one frame past the held limit ends the connection and asks nothing, the lookup still out"
-  assert support.writes(past) == []
-    as "nothing is written to a client that is no client"
+  let #(state, past) = game_connection_support.read(state, one)
+  assert game_connection_support.ask_request(past)
+    == game_connection_support.save_asked(
+      1,
+      game_connection_support.entry_place(),
+    )
+    as "one frame past the held limit ends the connection, and the place is saved first, the lookup still out"
+  assert support.writes(past) == [] && !support.stops(past)
+    as "nothing is written to a client that is no client, and the connection stays until the save is answered"
   assert list.length(support.logs_of(step: past, level: LogError)) == 1
     as "and one error line says what the client did"
+  let #(_, saved) =
+    game_connection_support.answer(
+      state:,
+      taken: past,
+      outcome: game_connection_support.place_saved(),
+    )
+  assert support.stops(saved)
+    as "once the place is saved, the connection stops"
 }
 
 /// The connection after `frames` of `one` are read, `per_read` in each read, none of which may
