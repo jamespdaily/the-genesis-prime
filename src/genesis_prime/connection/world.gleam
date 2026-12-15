@@ -1,7 +1,8 @@
 //// The player's stay in the world on the game connection
 //// (genesis_prime/connection/connection): world entry's answers, the camp, the saves
 //// of the player's place and their answers, leaving the map, and joining again
-//// at another place (the Holocrypt, a departures landing, a `!go`).
+//// at another place (the Holocrypt, a departures landing, a `!go`) or at the same one
+//// after the map's crash.
 ////
 //// - **Entering the world** is world entry's own feature
 ////   (genesis_prime/character/world_entry), as character select is: it asks the
@@ -10,11 +11,23 @@
 ////   the map when it is not running (genesis_prime/map/registry); a map
 ////   that cannot be reached, ends before its answer or gives none in time
 ////   ends the connection with reason 8, as the store does.
-//// - **In the world** the connection watches its map (watch 2): the map's
-////   end, a crash or a restart of Maps, ends the connection with 0x036A
-////   reason 8, since the player is gone from the world. The map watches the
-////   connection, so a connection that ends leaves its map. A takeover ends
-////   it with reason 19, as in character select.
+//// - **In the world** the unit watches its map, and the connection watches its unit. The
+////   map's crash reaches the connection as the unit's last message `MapLost` (with the unit's
+////   last report, as `UnitEnded` has), and the connection stays. The character takes the
+////   unit's end as `unit_end_wanted` and `last_report_taken` do, leaves the stay as a map change
+////   does (chat groups, loot, its timers) without a leave to the unit, and saves the report's
+////   place and health with `after_save.Rejoining`. The answer of that save, whatever it is
+////   (a warning when there is none), goes to `rejoin` with that place and health and no
+////   `told`, which is a move to the place the player already holds: world entry's `rejoining`
+////   builds the in-world burst, Maps starts the map again empty and its Join answers with a new
+////   unit. The client is sent a new 0xAD, which makes it remove every unit and load the world
+////   again (0x1403b6de0), then the burst of any entry. A map that cannot be reached, that
+////   ends before its answer, gives none in time, or whose unit does not start ends the
+////   connection with reason 8, as every other join does; the place is saved already. A unit that
+////   ended with no last message (`UnitLost`) and the world's own end (`MapEnded`) end the
+////   connection with reason 8. A map that crashes again after the join is one more `MapLost`
+////   and one more rejoin. The map watches the connection, so a connection that ends leaves its
+////   map. A takeover ends it with reason 19, as in character select.
 //// - **A 0xC0 leaves the world in this order** (the character's rule, `character_rule` `pull`
 ////   and `after_save`): its chat groups left, its timers cancelled and its unit's casts and
 ////   strikes left (the 0x355 of its unit is sent to each viewer), the watch on the map dropped,

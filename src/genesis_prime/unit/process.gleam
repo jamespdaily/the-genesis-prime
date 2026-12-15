@@ -10,7 +10,7 @@
 ////  Started:  Watch(map's run), Watch(the player's connection), StartServiceTimer(entry deadline)
 ////  Told / TellStamped(mail)   ─▶ take(Input of the mail) ─▶ settled ─▶ effects
 ////  ServiceTimerFired(timer)   ─▶ entry deadline, or take(TimerFired(family of the timer))
-////  WatchEnded(map's run)      ─▶ take(MapEnded)         WatchEnded(connection) ─▶ take(CharacterEnded)
+////  WatchEnded(map's run)      ─▶ take(MapLost)          WatchEnded(connection) ─▶ take(CharacterEnded)
 ////  Stopping                   ─▶ take(MapEnded), then Stop: the supervisor's stop is the world's end
 //// outs ─▶ Write*  ─▶ Send(Connection(link), ToLink(stamp, Wrote | Entered))   one message per run
 ////         ToCharacter ─▶ Send(Connection(link), ToCharacter(stamp, m))
@@ -32,14 +32,21 @@
 ////   casts hold on it, the sight is rechecked (`take` `settled`), in that order. A unit still
 ////   `Entering` holds the writes they make for after its burst.
 //// - **A unit's last message is the last thing it sends**: the taker's terminal message
-////   (`UnitEnded`, `MapEnded`, `UnitFailed`) is followed by `Stop`, once, and only by a unit that
+////   (`UnitEnded`, `MapEnded`, `MapLost`, `UnitFailed`) is followed by `Stop`, once, and only by a unit that
 ////   has begun. A unit that has not begun stops silent, and its host takes the end of its watch
 ////   as the unit's loss. Every input after the last message is dropped (stage `Stopped`).
 //// - **A deadline passes**: a unit still `Entering` when the entry deadline fires logs an error
 ////   and stops silent; the deadline is cancelled by the `Begin` that leaves `Entering`.
 //// - **A timer no family owns** (`unit_timer.of`) is a bug: the unit ends as an `Out.End` does.
-//// - **A process dies**: the map's run ends ─▶ `MapEnded`; the player's connection ends ─▶
+//// - **A process dies**: the map's run ends ─▶ `MapLost`; the player's connection ends ─▶
 ////   `CharacterEnded`; the supervisor's stop ─▶ `MapEnded` and `Stop`, inside `shutdown_ms`.
+//// - **`MapLost` and `MapEnded` differ in what the connection does**: both carry the unit's
+////   last report. `MapLost` is a map that died while the world stands, and the connection stays: it
+////   saves the report's place and joins that place again (genesis_prime/connection/world
+////   `save_answered`, `Rejoining`), so a new unit of a new map takes the player in. `MapEnded` is
+////   the world's own end, and the connection ends with reason 8. A unit that has not begun
+////   (`Entering`) sends neither: it stops silent, its host takes the end of its watch as `UnitLost`,
+////   and the connection ends with reason 8, as it has no report to save and no unit to leave.
 //// - **Time** is the shell's: each step's `Now` is the clock's, or for a `TellStamped` the
 ////   player's script's reading of the stamp. The unit's draws come from `UnitStart.seed`, so
 ////   no reading of the script's seed is here.
