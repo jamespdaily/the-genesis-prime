@@ -3,6 +3,7 @@
 //// (`genesis_prime/shared/creature/creature_route_book`).
 
 import character/world_entry_support
+import data/world/terrain_support
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/movement_float_vector.{
   type MovementFloatVector,
@@ -42,7 +43,7 @@ import gleam/dict
 import gleam/float
 import gleam/int
 import gleam/list
-import gleam/option.{type Option}
+import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/string
 import map/map_support
@@ -200,6 +201,53 @@ pub fn walked_place(key key: RouteKey) -> fn(Int) -> creature_route.Vector {
       )
     #(start_place.x(place), start_place.y(place), start_place.z(place))
   }
+}
+
+/// The sampled walk of a route: 64 places along each leg, the nodes and their pauses included, offset applied.
+pub fn sampled_walk(
+  route route: creature_route.Route,
+) -> List(creature_route.Vector) {
+  let legs = list.length(creature_route.travelled(route:)) - 1
+  list.flat_map(terrain_support.span(from: 1, to: legs), fn(node) {
+    list.map(terrain_support.span(from: 0, to: 64), fn(step) {
+      creature_route.drawn(
+        route:,
+        located: creature_route.Located(
+          node:,
+          t: int.to_float(step) /. 64.0,
+          walked: creature_route.Walked(q: 0.0, sign: 1.0, ended: False),
+        ),
+      )
+    })
+  })
+}
+
+/// The biggest step of the route's own continuous motion and of the creature's place over two periods of the route
+/// under `key`, the creature created on its spawn's node and both sampled from its start, a step 10 ms long and longer
+/// for a route of a long period so that none is sampled more than 2,000 times a period.
+pub fn biggest_steps(key key: RouteKey) -> #(Float, Float) {
+  let #(route, _) = creature_route_book.found(key:)
+  let span = case
+    creature_route.period_ms(route:),
+    creature_route.cycle_ms(route:)
+  {
+    Some(period), _ -> period
+    None, Some(pass) -> pass
+    None, None -> panic as "the route has neither a period nor a pass"
+  }
+  let step_ms = int.max(10, float.truncate(span /. 2000.0))
+  let start_ms = float.round(creature_route_book.start_elapsed_ms(key:))
+  let until_ms = float.truncate(2.0 *. span)
+  #(
+    biggest_step(
+      place_at: fn(ms) {
+        creature_route.drawn_at(route:, elapsed_ms: start_ms + ms)
+      },
+      step_ms:,
+      until_ms:,
+    ),
+    biggest_step(place_at: walked_place(key:), step_ms:, until_ms:),
+  )
 }
 
 /// The largest distance between consecutive places `place_at` gives, taken `step_ms` apart from time 0 to `until_ms`.

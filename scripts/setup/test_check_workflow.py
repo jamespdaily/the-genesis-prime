@@ -16,7 +16,9 @@ from pathlib import Path
 
 REPOSITORY = Path(__file__).resolve().parent.parent.parent
 WORKFLOW = REPOSITORY / ".github" / "workflows" / "check.yml"
+NIGHTLY = REPOSITORY / ".github" / "workflows" / "nightly.yml"
 TOOLCHAIN = REPOSITORY / ".github" / "actions" / "toolchain" / "action.yml"
+DATA_SETUP = REPOSITORY / ".github" / "actions" / "data-setup" / "action.yml"
 CHECK = REPOSITORY / "check"
 
 # What every step of a leg that a light change skips carries (see LIGHT below).
@@ -27,11 +29,11 @@ def without_comments(text: str) -> str:
     return "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
 
 
-def job(name: str) -> str:
-    """The text of the job `name`, comments left out."""
-    text = without_comments(WORKFLOW.read_text())
+def job(name: str, workflow: Path = WORKFLOW) -> str:
+    """The text of the job `name` of the workflow, comments left out."""
+    text = without_comments(workflow.read_text())
     found = re.search(r"(?ms)^  %s:\n(.*?)(?=^  [A-Za-z][A-Za-z-]*:\n|\Z)" % re.escape(name), text)
-    assert found, "check.yml has no job %s" % name
+    assert found, "%s has no job %s" % (workflow.name, name)
     return found.group(1)
 
 
@@ -165,13 +167,16 @@ class CheckWorkflowTest(unittest.TestCase):
         condition = field(firsts[0], "if")
         for part in ("env.GENESIS_NO_CLIENT != '1'", "matrix.name == 'client-suite'", LIGHT):
             self.assertIn(part, condition)
-        # The line of the unpack step that marks a leg, run for each leg's name: the client-suite leg is not marked.
-        unpack = step_named(every_step, "Unpack the client's data")
+        # The leg tells the setup action whether it builds the venv, and the action's unpack step marks the others.
+        setup = step_named(every_step, "Set up the database and the client's data")
+        self.assertEqual(field(setup, "oracle"), "${{ matrix.name == 'client-suite' }}")
+        unpack = step_named(setup_steps(), "Unpack the client's data")
         marks = [line.strip() for line in unpack.splitlines() if "GENESIS_NO_ORACLE=1" in line]
         self.assertEqual(len(marks), 1, marks)
         for name, _ in legs():
             with self.subTest(name):
-                done = subprocess.run(["sh", "-c", marks[0].replace("${{ matrix.name }}", name)], capture_output=True, text=True, check=True)
+                oracle = "true" if name == "client-suite" else "false"
+                done = subprocess.run(["sh", "-c", marks[0].replace("${{ inputs.oracle }}", oracle)], capture_output=True, text=True, check=True)
                 self.assertEqual(done.stdout.split(), [] if name == "client-suite" else ["GENESIS_NO_ORACLE=1"])
 
     def test_each_network_setup_step_is_retried_once(self):
@@ -179,10 +184,9 @@ class CheckWorkflowTest(unittest.TestCase):
         # failure fails the job: the retry has no continue-on-error.
         leg_steps = steps(job("part"))
         toolchain = steps(without_comments(TOOLCHAIN.read_text()), indent=4)
+        data_setup = setup_steps()
         rows = [
-            (leg_steps, step_named(leg_steps, "Start Postgres"), "the Postgres image pull"),
-            (leg_steps, step_named(leg_steps, "Fetch the client's data"), "the client data fetch over ssh"),
-            (leg_steps, step_named(leg_steps, "Install llvm-objdump"), "apt for llvm-objdump"),
+            (data_setup, step_named(data_setup, "Fetch the client's data"), "the client data fetch over ssh"),
             (leg_steps, step_named(leg_steps, "Build the oracle's Python venv"), "pip's download of the oracle's wheel"),
             (toolchain, next(step for step in toolchain if field(step, "id") == "beam"), "the toolchain's release downloads"),
         ]
@@ -197,6 +201,99 @@ class CheckWorkflowTest(unittest.TestCase):
                 self.assertEqual(len(retries), 1, "one retry that does the same")
                 self.assertEqual(field(retries[0], "continue-on-error"), "", "a second failure fails the job")
                 self.assertGreater(step_list.index(retries[0]), step_list.index(first))
+
+    def test_the_postgres_start_and_the_llvm_install_run_their_function_a_second_time_where_the_first_fails(self):
+        for name, function in (("Start Postgres", "start_postgres"), ("Install llvm-objdump", "install_llvm")):
+            with self.subTest(name):
+                step = step_named(setup_steps(), name)
+                self.assertRegex(field_block(step, "run"), r"(?m)^\s*%s \|\| %s$" % (function, function))
+                self.assertEqual(field(step, "continue-on-error"), "", "a second failure fails the job")
+
+
+# The tests tagged `world_data` that read every row of the world database run only where
+# GENESIS_WHOLE_DATA is 1: the nightly job. Each file holds exactly this many of them, so a guard added to
+# a test that runs on a pull request, or taken off a sweep, is a deliberate edit of this table.
+WHOLE_DATA_TESTS = {
+    "test/root/terrain_real_test.gleam": 8,
+    "test/map/objective_spawn_test.gleam": 9,
+    "test/root/content/content_load_test.gleam": 2,
+    "test/shared/creature/creature_route_data_test.gleam": 3,
+    "test/root/creature_ground_path_real_test.gleam": 4,
+}
+
+
+def whole_data_tests(path: Path) -> list[str]:
+    """The text of each test function of a Gleam file that is guarded by `whole_data.sweep`."""
+    functions = re.split(r"(?m)^(?=pub fn )", path.read_text())
+    return [text for text in functions if "whole_data.sweep(" in text]
+
+
+class NightlyWorkflowTest(unittest.TestCase):
+    def test_the_nightly_runs_on_a_schedule_and_by_hand_and_on_no_pull_request_or_push(self):
+        text = without_comments(NIGHTLY.read_text())
+        triggers = re.search(r"(?ms)^on:\n(.*?)(?=^\S)", text)
+        self.assertTrue(triggers, "the file has an `on:` block")
+        self.assertRegex(triggers.group(1), r"(?m)^  schedule:\n    - cron: ")
+        self.assertRegex(triggers.group(1), r"(?m)^  workflow_dispatch:")
+        self.assertNotRegex(triggers.group(1), r"(?m)^  (pull_request|push):")
+
+    def test_the_nightly_runs_the_world_data_part_with_the_whole_data_switch_and_no_other_part(self):
+        nightly = job("world-data", NIGHTLY)
+        self.assertNotIn("matrix", nightly, "one job, no leg of the pull request gate's matrix")
+        runs = [field(step, "run") for step in steps(nightly) if "./check" in field(step, "run")]
+        self.assertEqual(runs, ["./check part world-data"])
+        step = next(step for step in steps(nightly) if field(step, "run") == "./check part world-data")
+        self.assertEqual(field(step, "GENESIS_WHOLE_DATA"), '"1"')
+        self.assertEqual(len(re.findall(r"(?m)^  [A-Za-z][A-Za-z-]*:$", job_names(NIGHTLY))), 1, "the nightly is one job")
+
+    def test_no_pull_request_leg_sets_the_whole_data_switch(self):
+        self.assertNotIn("GENESIS_WHOLE_DATA", WORKFLOW.read_text())
+        self.assertNotIn("GENESIS_WHOLE_DATA", CHECK.read_text())
+
+    def test_the_nightly_and_every_leg_set_up_the_database_and_the_client_through_one_action_and_repeat_none_of_its_steps(self):
+        for workflow, jobs in ((NIGHTLY, job("world-data", NIGHTLY)), (WORKFLOW, job("part"))):
+            with self.subTest(workflow.name):
+                setup = step_named(steps(jobs), "Set up the database and the client's data")
+                self.assertEqual(field(setup, "uses"), "./.github/actions/data-setup")
+                self.assertEqual(field(setup, "client-data-key"), "${{ secrets.CLIENT_DATA_KEY }}")
+                for name in ("Start Postgres", "Fetch the client's data", "Unpack the client's data", "Install llvm-objdump"):
+                    self.assertNotIn("- name: %s\n" % name, without_comments(workflow.read_text()))
+        nightly = step_named(steps(job("world-data", NIGHTLY)), "Set up the database and the client's data")
+        self.assertEqual(field(nightly, "oracle"), "", "no leg of the nightly builds the oracle, so its check is marked to skip")
+
+    def test_the_nightly_fails_where_the_client_data_secret_is_missing(self):
+        guard = [step for step in steps(job("world-data", NIGHTLY)) if "CLIENT_DATA_KEY" in step and "exit 1" in step]
+        self.assertEqual(len(guard), 1, "a run with no secret must fail, not skip every sweep and pass")
+
+    def test_the_tests_that_use_the_whole_data_switch_carry_the_world_data_tag(self):
+        for name, least in WHOLE_DATA_TESTS.items():
+            with self.subTest(name):
+                tests = whole_data_tests(REPOSITORY / name)
+                self.assertEqual(len(tests), least)
+                for text in tests:
+                    self.assertIn('unitest.tag("world_data")', text, text.splitlines()[0])
+        for path in (REPOSITORY / "test").rglob("*_test.gleam"):
+            for text in whole_data_tests(path):
+                with self.subTest(str(path)):
+                    self.assertIn('unitest.tag("world_data")', text, text.splitlines()[0])
+
+
+def setup_steps() -> list[str]:
+    """The steps of the action that sets up the database and the client's data."""
+    return steps(without_comments(DATA_SETUP.read_text()), indent=4)
+
+
+def field_block(step: str, key: str) -> str:
+    """The lines of a block scalar field (`run: |`), from the line after the key on."""
+    found = re.search(r"(?m)^\s*%s: \|\n((?:\s{2,}.*\n?)*)" % re.escape(key), step)
+    return found.group(1) if found else ""
+
+
+def job_names(workflow: Path) -> str:
+    """The job keys of the workflow, one per line."""
+    found = re.search(r"(?ms)^jobs:\n(.*)\Z", without_comments(workflow.read_text()))
+    assert found, "%s has no jobs" % workflow.name
+    return "\n".join(re.findall(r"(?m)^  [A-Za-z][A-Za-z-]*:$", found.group(1)))
 
 
 if __name__ == "__main__":

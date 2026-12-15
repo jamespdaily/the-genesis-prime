@@ -1,0 +1,56 @@
+name: nightly
+
+# The whole-data sweeps of the world-data part: each reads a whole file of the world
+# database or the ground (every spawn, every route, every quest objective) and needs
+# several GiB of literals in one VM. A pull request's world-data leg skips them
+# (GENESIS_WHOLE_DATA unset); this run starts them. It is red when one fails, and the
+# run is the report: nothing writes an issue. Run it by hand from the Actions tab.
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  world-data:
+    runs-on: ubuntu-24.04
+    # The check stops a part at its wall cap of 1500 s (below), so 30 minutes covers the
+    # cold setup, that cap and the steps after it.
+    timeout-minutes: 30
+    env:
+      GENESIS_CHECK_BUDGET_SECONDS: "1200"
+      GENESIS_CHECK_WALL_CAP_SECONDS: "1500"
+      PGHOST: localhost
+      PGPORT: "5432"
+      PGUSER: postgres
+    steps:
+      # A run without the secret would find no client and skip every sweep, then pass:
+      # it fails instead.
+      - name: Fail without the client's data key
+        env:
+          CLIENT_DATA_KEY: ${{ secrets.CLIENT_DATA_KEY }}
+        run: |
+          if [ -z "$CLIENT_DATA_KEY" ]; then
+            echo "CLIENT_DATA_KEY is not set: the nightly has no client data to sweep"
+            exit 1
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - id: toolchain
+        uses: ./.github/actions/toolchain
+      # The database the part reads, the client's data and llvm-objdump, as check.yml sets them up; no
+      # Ghidra here, so the check of the client oracle is marked to skip.
+      - name: Set up the database and the client's data
+        uses: ./.github/actions/data-setup
+        with:
+          client-data-key: ${{ secrets.CLIENT_DATA_KEY }}
+      - name: Check the part
+        env:
+          GENESIS_WHOLE_DATA: "1"
+        run: ./check part world-data

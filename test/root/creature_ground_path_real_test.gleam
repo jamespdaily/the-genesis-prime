@@ -1,8 +1,8 @@
 //// A creature's walk over the real ground (scripts/data/terrain_extract.py's folder), as
 //// `genesis_prime/shared/creature/creature_ground_path` makes it: the one walk the
 //// retail data showed crossing the air, and the retail creatures' own places. They run where
-//// the client, the world data and the folder are present (tag `world_data`), and pass beside
-//// the other world-data tests.
+//// the client, the world data and the folder are present (tag `world_data`). The sweeps over every
+//// retail creature run only with `GENESIS_WHOLE_DATA=1` (the nightly).
 
 import data/world/terrain_support
 import envoy
@@ -30,6 +30,7 @@ import shared/creature/creature_path_support
 import support/client_tables
 import support/content_support
 import support/database_support
+import support/whole_data
 import support/world_content_support
 import tools/import_world_data
 import tools/owned_test
@@ -77,9 +78,11 @@ pub fn the_world_426_example_walk_stays_within_one_unit_of_the_ground_test() -> 
 pub fn over_retail_non_routed_spawns_55_unit_chords_at_six_angles_stay_within_two_test() -> Nil {
   use <- owned_test.run(600_000)
   use <- unitest.tag("world_data")
-  use <- unitest.guard(client_tables.present())
-  use <- unitest.guard(envoy.get("GENESIS_WORLD_DATA") != Error(Nil))
-  use <- unitest.guard(terrain_support.real_folder_present())
+  use <- whole_data.sweep(needs: [
+    whole_data.client_tables(),
+    whole_data.world_database(),
+    whole_data.real_ground(),
+  ])
   let assert Ok(world_data) = envoy.get("GENESIS_WORLD_DATA")
     as "the guard saw the variable"
   let database = database_support.new_database(on: database_support.shared())
@@ -352,8 +355,10 @@ pub fn every_stored_creature_within_two_of_its_ground_starts_on_the_ground_test(
   // deadline: the import and the load of the whole world, shared with the tests that read it
   use <- owned_test.run(600_000)
   use <- unitest.tag("world_data")
-  use <- unitest.guard(client_tables.present())
-  use <- unitest.guard(world_content_support.present())
+  use <- whole_data.sweep(needs: [
+    whole_data.client_tables(),
+    whole_data.world_content(),
+  ])
   let real = real()
   let cells = unit_cells(real:)
   let checked =
@@ -403,8 +408,10 @@ pub fn grounding_a_stored_creature_changes_only_its_y_test() -> Nil {
   // deadline: the import and the load of the whole world, shared with the tests that read it
   use <- owned_test.run(600_000)
   use <- unitest.tag("world_data")
-  use <- unitest.guard(client_tables.present())
-  use <- unitest.guard(world_content_support.present())
+  use <- whole_data.sweep(needs: [
+    whole_data.client_tables(),
+    whole_data.world_content(),
+  ])
   let real = real()
   let other_than_y =
     list.filter(real.started, fn(started) {
@@ -458,14 +465,13 @@ pub fn the_creatures_the_ground_rule_leaves_in_the_air_or_under_it_are_counted_t
   // deadline: the import and the load of the whole world, shared with the tests that read it
   use <- owned_test.run(600_000)
   use <- unitest.tag("world_data")
-  use <- unitest.guard(client_tables.present())
-  use <- unitest.guard(world_content_support.present())
-  // The counts were made over the spawn.tsv the pin names; a republished file skips this test until
+  // The counts were made over the spawn.tsv the pin names; a republished file fails this test until
   // the pin and the counts are redone together.
-  use <- unitest.guard(
-    world_content_support.spawn_file_sha256()
-    == world_content_support.pinned_spawn_sha256,
-  )
+  use <- whole_data.sweep(needs: [
+    whole_data.client_tables(),
+    whole_data.world_content(),
+    whole_data.spawn_file_pin(),
+  ])
   let real = real()
   let units =
     dict.map_values(

@@ -195,9 +195,10 @@
 #                  part does; skipped where GENESIS_NO_CLIENT=1 (the tests need the
 #                  client's tables)
 #                                                       (after gleam-build)
-#   world-data     the tests tagged world_data, the whole world database's
-#                  spawn counts, in a VM of its own beside gleam-test (about a
-#                  minute alone, and the content load over the real ground); skipped where the test cannot run:
+#   world-data     the tests tagged world_data, in a VM of its own beside gleam-test
+#                  (about a minute alone, and the content load over the real ground);
+#                  the whole-data sweeps among them run only in the nightly workflow
+#                  (test/support/whole_data); skipped where the test cannot run:
 #                  GENESIS_NO_CLIENT=1 or GENESIS_WORLD_DATA unset
 #                                                       (after gleam-build)
 #   literal-area   the test run's room for persistent terms: the highest carriers
@@ -940,21 +941,21 @@ wait_for_status() {
   [ "$(cat "$work/$name.status" 2>/dev/null)" = 0 ]
 }
 
-# The tests tagged serial share a machine-wide resource (a child node's epmd and
-# ports), so they run one at a time, in a second run; the first run skips them
-# (GENESIS_TEST_SKIP_SERIAL, read by test/genesis_prime_test.gleam). The test tagged
-# world_data, which takes about a minute alone, is the world-data part's: the first
-# run skips it too (GENESIS_TEST_SKIP_WORLD_DATA); so are the tests tagged spell_sweep, the
-# spell-sweep part's (GENESIS_TEST_SKIP_SPELL_SWEEP), so are the tests tagged vendor_sweep, the
-# vendor-sweep part's (GENESIS_TEST_SKIP_VENDOR_SWEEP), so are the tests tagged item_sweep, the
-# item-sweep part's (GENESIS_TEST_SKIP_ITEM_SWEEP), and so is the test tagged bot_measure, the
-# bot-measure part's (GENESIS_TEST_SKIP_BOT_MEASURE), and the test tagged real_start,
-# which boots the real server in a node of its own and takes most of a minute, the
-# real-start part's (GENESIS_TEST_SKIP_REAL_START); the tests tagged real_tables, which
-# read the client's whole tables and take minutes together, are the real-tables part's
-# (GENESIS_TEST_SKIP_REAL_TABLES); and the test tagged client_rows, which reads the
-# client's committed rows against the client's tables, is the client-suite part's
-# (GENESIS_TEST_SKIP_CLIENT_ROWS).
+# The tests tagged serial share a machine-wide resource (a child node's epmd and ports), so they run
+# one at a time, in a second run; the first run skips them (GENESIS_TEST_SKIP_SERIAL, read by
+# test/genesis_prime_test.gleam). The test tagged world_data is the world-data part's: the first run
+# skips it too (GENESIS_TEST_SKIP_WORLD_DATA); so are the tests tagged spell_sweep, the spell-sweep
+# part's (GENESIS_TEST_SKIP_SPELL_SWEEP), so are the tests tagged vendor_sweep, the vendor-sweep
+# part's (GENESIS_TEST_SKIP_VENDOR_SWEEP), so are the tests tagged item_sweep, the item-sweep part's
+# (GENESIS_TEST_SKIP_ITEM_SWEEP), and so is the test tagged bot_measure, the bot-measure part's
+# (GENESIS_TEST_SKIP_BOT_MEASURE), and the test tagged real_start, which boots the real server in a
+# node of its own and takes most of a minute, the real-start part's (GENESIS_TEST_SKIP_REAL_START);
+# the tests tagged real_tables, which read the client's whole tables and take minutes together, are
+# the real-tables part's (GENESIS_TEST_SKIP_REAL_TABLES); and the test tagged client_rows, which reads
+# the client's committed rows against the client's tables, is the client-suite part's
+# (GENESIS_TEST_SKIP_CLIENT_ROWS). The world-data part's whole-data sweeps (each reads a whole file of
+# the world database or the ground) also skip unless the whole-data switch (test/support/whole_data)
+# is set, which only the nightly workflow does.
 #
 # Both runs print unitest's table of each test's duration (--reporter table, without
 # colour), which test_module_times adds up per module for the summary.
