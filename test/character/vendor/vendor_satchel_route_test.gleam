@@ -14,6 +14,8 @@
 import genesis_prime/character/character_frame
 import genesis_prime/character/vendor/vendor_purchase.{Asks, Refused}
 import genesis_prime/character/vendor/vendor_trade.{type Effect, Log, Send}
+import genesis_prime/data/message/bit_stream
+import genesis_prime/data/message/chat_line
 import genesis_prime/data/message/item_count_changed
 import genesis_prime/data/table/id.{type Item2Id, Item2Id}
 import genesis_prime/platform/step/step.{LogInfo}
@@ -24,6 +26,7 @@ import genesis_prime/platform/store/store.{
 import genesis_prime/shared/item/buyback.{Buyback}
 import gleam/list
 import gleam/set
+import gleam/string
 import support/character_tables
 import support/vendor_support
 import tools/owned_test
@@ -169,6 +172,45 @@ pub fn a_taken_material_with_no_room_in_satchel_or_bags_leaves_the_drop_held_tes
     )
     as "a drop the satchel holds whole needs no bag room"
   assert purchase.make == [] && purchase.satchel != []
+}
+
+pub fn a_drop_split_between_the_satchel_and_full_bags_is_lost_whole_and_the_log_names_the_whole_count_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // The satchel has room for 2 of the 5, the bags for none of the 3 left: all 5 are lost, so the
+  // line names 5, not the bags' 3.
+  let held = omniplasm_in_the_satchel(count: limit - 2)
+  let assert Ok(Refused(effects: lost, ..)) =
+    vendor_purchase.looted(
+      item2_id: Item2Id(omniplasm),
+      count: 5,
+      materials: held,
+      items: vendor_support.full_bag(item2_id: stimpack),
+      currencies: vendor_support.credits(total: 0),
+      tables: character_tables.shared(),
+      now_unix_ms: 0,
+      logged: set.new(),
+    )
+    as "a drop only partly placed is refused whole"
+  let assert [Log(level: LogInfo, text:)] = lost
+    as "the lost drop is one log line"
+  assert string.contains(text, "the drop of 5 x Item2 14781 was lost")
+    as "the whole drop is named, not the bags' part"
+  let assert Ok(Refused(effects: [Send(frame:)], ..)) =
+    vendor_purchase.given(
+      item2_id: Item2Id(omniplasm),
+      count: 5,
+      materials: held,
+      items: vendor_support.full_bag(item2_id: stimpack),
+      currencies: vendor_support.credits(total: 0),
+      tables: character_tables.shared(),
+      now_unix_ms: 0,
+      logged: set.new(),
+    )
+    as "a given item only partly placed is refused whole, with one system line"
+  let assert Ok(line) = chat_line.decode(frame.body)
+  assert line.text
+    == bit_stream.utf16_units("bag full: no room for 5 x Item2 14781")
+    as "the line names the whole count"
 }
 
 /// The purchase a rule's answer asks the store for.
