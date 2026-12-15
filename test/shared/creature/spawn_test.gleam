@@ -32,6 +32,7 @@ import genesis_prime/character/quest/kill_objective
 import genesis_prime/character/vendor/vendor
 import genesis_prime/data/content/refusal.{Refusal}
 import genesis_prime/data/table/creature2
+import genesis_prime/data/table/creature2_outfit_group_entry
 import genesis_prime/data/table/id.{
   Creature2Id, Spell4EffectsId, Spell4Id, UnitProperty2Id,
 }
@@ -3965,4 +3966,39 @@ pub fn a_static_object_row_keeps_its_stored_height_test() -> Nil {
     as "the creature row beside it, 1 above the ground, starts on it"
   assert object_y(world:, number: 2) == ground_y +. 1.0
     as "a static object keeps the height its row stores"
+}
+
+/// The outfit a group gives is the first entry of the group in the table's order, as the
+/// display is (the server's choice; the client's weighted pick runs only for units it creates
+/// itself, `0x1404846c0`): a group with several entries gives the first, and a group with none
+/// gives nothing.
+pub fn first_outfit_is_the_first_entry_of_the_group_like_the_first_display_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.guard(client_tables.present())
+  let tables = character_tables.content_tables()
+  let looks = spawn.looks(tables:)
+  let entries = creature2_outfit_group_entry.all(tables)
+  let assert Ok(several) =
+    list.find(entries, fn(entry) {
+      list.count(entries, fn(other) {
+        other.creature2_outfit_group_id == entry.creature2_outfit_group_id
+      })
+      > 1
+    })
+    as "the tables hold an outfit group of several entries"
+  let assert Ok(first) =
+    list.find(entries, fn(entry) {
+      entry.creature2_outfit_group_id == several.creature2_outfit_group_id
+    })
+    as "the group has a first entry"
+  assert spawn.first_outfit(looks:, group: several.creature2_outfit_group_id)
+    == Ok(first.creature2_outfit_info_id)
+    as "a group with several entries gives its first"
+  let beyond =
+    list.fold(entries, 0, fn(most, entry) {
+      int.max(most, entry.creature2_outfit_group_id)
+    })
+    + 1
+  assert spawn.first_outfit(looks:, group: beyond) == Error(Nil)
+    as "a group no entry names gives no outfit"
 }

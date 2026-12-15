@@ -41,7 +41,8 @@
 -- (`gone` and `put`, both reading `saved`), so a stale save changes and deletes no
 -- entry, and a quest row the log leaves out takes its entries with it; a row's
 -- entries are the whole set, so a save with fewer replaces the stored ones. A row
--- that holds none (a quest not active) has two empty arrays. The statement runs after
+-- that is not active has NULL in both, and an active row has two arrays, empty while it has
+-- counted none (`character_quest_active_has_its_used_objects`). The statement runs after
 -- lock_character_for_save.sql in one transaction: a statement takes its snapshot
 -- before it waits for a row another save holds, so without the lock a save that
 -- waited would delete or keep quest rows by the log the earlier save had not yet
