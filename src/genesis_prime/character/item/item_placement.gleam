@@ -20,6 +20,16 @@ pub type Failure {
   Unread(text: String)
 }
 
+/// The most of the Item2 one stack holds: 1 when the tables give no limit.
+pub fn stack_limit(
+  tables tables: table_store.Tables,
+  item2_id item2_id: Item2Id,
+) -> Result(Int, Failure) {
+  item_property.stack_limit(tables:, item2_id: item2_id.value)
+  |> result.map(option.unwrap(_, 1))
+  |> result.map_error(fn(error) { Unread(text: item_property.describe(error:)) })
+}
+
 /// `amount` of the Item2 placed in the bags of `size` slots that `items` fill, and the items
 /// after the placement (a made stack has no guid yet, 0).
 pub fn place(
@@ -31,11 +41,7 @@ pub fn place(
   unix_ms unix_ms: Int,
 ) -> Result(#(store.Placed, List(HeldItem)), Failure) {
   let unread = fn(error) { Unread(text: item_property.describe(error:)) }
-  use limit <- result.try(
-    item_property.stack_limit(tables:, item2_id: item2_id.value)
-    |> result.map(option.unwrap(_, 1))
-    |> result.map_error(unread),
-  )
+  use limit <- result.try(stack_limit(tables:, item2_id:))
   use charges <- result.try(
     item_property.max_charges(tables:, item2_id: item2_id.value)
     |> result.map_error(unread),

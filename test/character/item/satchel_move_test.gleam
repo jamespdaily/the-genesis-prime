@@ -386,7 +386,7 @@ pub fn a_move_out_of_an_id_without_a_material_row_or_from_512_up_is_refused_test
   })
 }
 
-pub fn a_move_out_to_location_300_places_in_the_bags_by_the_buy_rule_test() -> Nil {
+pub fn a_move_out_to_location_300_grows_a_held_stack_of_the_same_item_before_making_one_test() -> Nil {
   use <- owned_test.run(10_000)
   // Index 0 holds another item, so the new stack is made at the lowest empty slot, 1.
   let items = [
@@ -457,6 +457,31 @@ pub fn a_move_out_to_location_300_places_in_the_bags_by_the_buy_rule_test() -> N
       ]),
     )
     as "the made stack's item, then the satchel's new count"
+  // A held stack of the same Item2 with room, at index 2 while index 1 is empty: the server's own
+  // placement (`joins: True`) grows it, where a vendor's buy would make a new stack at index 1.
+  let held_same = [
+    vendor_support.in_bag(guid: 1, item2_id: not_a_material, index: 0, count: 5),
+    vendor_support.in_bag(guid: 2, item2_id: omni_plasm, index: 2, count: 60),
+  ]
+  let joined =
+    accepted(
+      items: held_same,
+      materials:,
+      asked: moving_out(
+        material_id: 11,
+        count: 30,
+        location: 300,
+        index: 0xffffffff,
+      ),
+    )
+  assert joined.change
+    == Out(
+      material: MaterialChange(material_id: 11, held: 100, after: 70),
+      item2_id: Item2Id(omni_plasm),
+      grow: [StackGrowth(item_guid: 2, held_count: 60, new_count: 90)],
+      make: [],
+    )
+    as "the held stack of the same item grows"
 }
 
 pub fn a_move_out_onto_a_bag_stack_of_the_same_item_stacks_there_test() -> Nil {

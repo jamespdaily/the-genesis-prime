@@ -57,6 +57,18 @@ pub fn material_of(
   dict.get(table_store.derived(tables:, key: materials_key), item2_id.value)
 }
 
+/// The item of a material id, which is the item the satchel gives back for it; no item names the
+/// id when the result is an error. (A scan with no sort: a move out asks for one id.)
+pub fn item_of(
+  tables tables: table_store.Tables,
+  material_id material_id: Int,
+) -> Result(Item2Id, Nil) {
+  table_store.derived(tables:, key: materials_key)
+  |> dict.to_list
+  |> list.find(fn(entry) { entry.1 == material_id })
+  |> result.map(fn(entry) { Item2Id(entry.0) })
+}
+
 /// Every material the satchel takes: its id and its item, in id order.
 pub fn materials(tables tables: table_store.Tables) -> List(#(Int, Item2Id)) {
   table_store.derived(tables:, key: materials_key)

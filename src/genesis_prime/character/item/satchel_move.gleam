@@ -30,7 +30,6 @@ import genesis_prime/platform/store/store.{
   StackGrowth,
 }
 import genesis_prime/shared/item/item_frame
-import genesis_prime/shared/item/item_property
 import genesis_prime/shared/item/item_refund
 import gleam/bool
 import gleam/int
@@ -89,10 +88,13 @@ pub type Taken {
 ///
 /// A move in takes as much of the count as the item holds and the satchel has room for, and the
 /// rest stays in the bags; a move in that moves nothing is refused (a guess). A move out is made
-/// whole or refused. Where it puts the material: the stack at the bag slot the place names when
-/// that holds the same Item2 and has room, which grows first; then, for the rest, the places the
-/// server picks as a vendor's buy does (`inventory.placed`); the place 300 and index 0xffffffff
-/// (`0x14041a050`) and the place 0, 0 (`0x1406d50f0`) name no slot (a guess).
+/// whole or refused. Where it puts the material is the server's guess (the stock window's own
+/// choice is not in the client's data): the stack at the bag slot the place names when that holds
+/// the same Item2 and has room, which grows first; then, for the rest, a held stack of the same
+/// Item2 that has room grows before a new stack is made, as the server's own placement does
+/// (`item_placement.place`, `joins: True`, which a vendor's buy does not do), else the places the
+/// server picks; the place 300 and index 0xffffffff (`0x14041a050`) and the place 0, 0
+/// (`0x1406d50f0`) name no slot.
 pub fn take(
   items items: List(HeldItem),
   materials materials: List(HeldMaterial),
@@ -166,7 +168,7 @@ fn take_out(
   request request: SupplySatchelMoveOut,
 ) -> Result(Taken, inventory.Refusal) {
   let refused = Ok(params_refusal(guid: 0))
-  case list.key_find(supply_satchel.materials(tables:), request.material_id) {
+  case supply_satchel.item_of(tables:, material_id: request.material_id) {
     Error(Nil) -> refused
     Ok(item2_id) -> {
       let held =
@@ -293,13 +295,7 @@ fn onto_named(
   case target {
     Error(Nil) -> Ok(None)
     Ok(target) -> {
-      use limit <- result.map(
-        item_property.stack_limit(tables:, item2_id: item2_id.value)
-        |> result.map(option.unwrap(_, 1))
-        |> result.map_error(fn(error) {
-          item_placement.Unread(text: item_property.describe(error:))
-        }),
-      )
+      use limit <- result.map(item_placement.stack_limit(tables:, item2_id:))
       let room = limit - target.stack_count
       case
         room > 0
@@ -489,7 +485,11 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Supply satchel moves",
-      missing: "a move in takes as much as the satchel holds and the rest stays in the bags, a move in that moves nothing is refused with code 1 (Params), and a move out onto a bag slot of the same Item2 stacks there, else is placed as a vendor's buy places it, the place 0, 0 meaning the server picks: all three are the server's guesses, since the client sends no refusal and reads none of them",
+      missing: "a move in takes as much as the satchel holds and the rest stays in the bags, a move in that moves nothing is refused with code 1 (Params), and a move out onto a bag slot of the same Item2 stacks there, else grows a held stack of the same item that has room first and makes new stacks for the rest (the server's own placement, which a vendor's buy does not use), the place 0, 0 and the place 300 meaning the server picks: all three are the server's guesses, since the client sends no refusal and reads none of them and the stock window's own placement is not in the client's data",
+    ),
+    gap.Entry(
+      area: "Supply satchel moves",
+      missing: "a move out that fits the bags only in part is refused whole with code 1 (Params) and nothing moves, while a move in takes what fits; the stock satchel window sends the satchel's whole count on a double-click (`SupplySatchel.lua:363`), so a player with room for part of it gets nothing moved: this is the server's guess",
     ),
     gap.Entry(
       area: "Supply satchel moves",
