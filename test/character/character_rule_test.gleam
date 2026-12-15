@@ -5080,18 +5080,20 @@ pub fn an_unchanged_place_save_is_not_asked_until_the_last_write_is_old_test() -
   })
 }
 
-/// The fields of a save by name, as text. The pattern holds every field of `SavePlace` with none
-/// left to `..`, so a field added to the store's request fails to compile here until it is listed
-/// and given a row.
-fn the_fields_of_a_save(
-  request request: store.MoveRequest,
-) -> List(#(String, String)) {
+/// Each input field of a save by name, with whether it differs between the two saves: the fields
+/// that name the write (who asks, the epoch, the number and the time) are no input and are left
+/// out. The pattern holds every field of `SavePlace` with none left to `..`, so a field added to
+/// the store's request fails to compile here until it is listed.
+fn the_input_fields(
+  one one: store.MoveRequest,
+  other other: store.MoveRequest,
+) -> List(#(String, Bool)) {
   let store.SavePlace(
-    account_id:,
-    character_id:,
-    session_epoch:,
-    save_sequence:,
-    saved_at_unix_ms:,
+    account_id: _,
+    character_id: _,
+    session_epoch: _,
+    save_sequence: _,
+    saved_at_unix_ms: _,
     place:,
     health:,
     experience:,
@@ -5101,46 +5103,28 @@ fn the_fields_of_a_save(
     quests:,
     action_sets:,
     daily_login:,
-  ) = request
+  ) = one
   [
-    #("account_id", string.inspect(account_id)),
-    #("character_id", string.inspect(character_id)),
-    #("session_epoch", string.inspect(session_epoch)),
-    #("save_sequence", string.inspect(save_sequence)),
-    #("saved_at_unix_ms", string.inspect(saved_at_unix_ms)),
-    #("place", string.inspect(place)),
-    #("health", string.inspect(health)),
-    #("experience", string.inspect(experience)),
-    #("rest_experience", string.inspect(rest_experience)),
-    #("path_experience", string.inspect(path_experience)),
-    #("level", string.inspect(level)),
-    #("quests", string.inspect(quests)),
-    #("action_sets", string.inspect(action_sets)),
-    #("daily_login", string.inspect(daily_login)),
+    #("place", place != other.place),
+    #("health", health != other.health),
+    #("experience", experience != other.experience),
+    #("rest_experience", rest_experience != other.rest_experience),
+    #("path_experience", path_experience != other.path_experience),
+    #("level", level != other.level),
+    #("quests", quests != other.quests),
+    #("action_sets", action_sets != other.action_sets),
+    #("daily_login", daily_login != other.daily_login),
   ]
 }
-
-/// The fields of a save that are no input the character holds: who asks and which write it is.
-const the_save_fields_that_name_the_write = [
-  "account_id", "character_id", "session_epoch", "save_sequence",
-  "saved_at_unix_ms",
-]
 
 /// The input fields in which two saves differ.
 fn the_fields_that_differ(
   one one: store.MoveRequest,
   other other: store.MoveRequest,
 ) -> List(String) {
-  list.zip(
-    the_fields_of_a_save(request: one),
-    the_fields_of_a_save(request: other),
-  )
-  |> list.filter_map(fn(pair) {
-    let #(#(name, held), #(_, now)) = pair
-    case
-      held != now && !list.contains(the_save_fields_that_name_the_write, name)
-    {
-      True -> Ok(name)
+  list.filter_map(the_input_fields(one:, other:), fn(field) {
+    case field.1 {
+      True -> Ok(field.0)
       False -> Error(Nil)
     }
   })
@@ -5322,14 +5306,12 @@ pub fn a_place_save_differing_in_any_one_field_is_asked_test() -> Nil {
       as { change.why <> ": the changed save is asked" }
     assert the_fields_that_differ(one: held, other: asked) == [change.field]
       as { change.why <> ": it differs from the held save in this field alone" }
-    list.map(the_fields_of_a_save(request: held), fn(field) { field.0 })
+    list.map(the_input_fields(one: held, other: asked), fn(field) { field.0 })
   }
   let the_fields =
     list.map(changes, fn(change) {
       the_differing_save(change, entered, rules, True)
     })
-    |> list.flatten
-    |> list.unique
   // A running timed quest's time left falls with the clock: nothing else differs.
   use tables <- quest_support.with_time_limits(limits: [#(1872, 60_000)])
   let #(timed, timed_rules) =
@@ -5342,18 +5324,16 @@ pub fn a_place_save_differing_in_any_one_field_is_asked_test() -> Nil {
       health: 90,
     )
   // Its time left falls with the clock, so even with nothing changed the second save differs.
-  let _ = the_differing_save(running, timed, timed_rules, False)
+  let the_fields =
+    list.flatten([
+      the_differing_save(running, timed, timed_rules, False),
+      ..the_fields
+    ])
   let fields_with_a_row =
     list.map([running, ..changes], fn(change) { change.field })
-  assert list.sort(
-      list.unique(list.append(
-        the_save_fields_that_name_the_write,
-        fields_with_a_row,
-      )),
-      string.compare,
-    )
-    == list.sort(the_fields, string.compare)
-    as "every field of the save is a row or names the write: a new field has no row until it is given one"
+  assert list.sort(list.unique(fields_with_a_row), string.compare)
+    == list.sort(list.unique(the_fields), string.compare)
+    as "every input field of the save has a row: a new field has none until it is given one"
 }
 
 /// The request a pull out of `state` waits on.

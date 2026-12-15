@@ -39,7 +39,7 @@ import genesis_prime/unit/movement/movement
 import gleam/dynamic/decode
 import gleam/int
 import gleam/list
-import gleam/option.{type Option, Some}
+import gleam/option.{type Option, None, Some}
 import gleam/result
 import pog
 import root/ask_support
@@ -506,7 +506,12 @@ pub fn entered() -> movement.State {
 
 /// The saves of the login whose epoch is 3, none asked yet.
 pub fn saves() -> character.Saves {
-  character.Saves(session_epoch: epoch(number: 3), save_sequence: 0)
+  character.Saves(
+    session_epoch: epoch(number: 3),
+    save_sequence: 0,
+    asked: None,
+    acknowledged: None,
+  )
 }
 
 /// A character that has earned nothing on any path: what a new character holds.

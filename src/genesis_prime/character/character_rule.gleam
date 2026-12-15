@@ -974,7 +974,19 @@ fn read_store(
       )
     character_ask.ReadSave(then:, answer:) ->
       after_save(
-        state:,
+        state: case answer {
+          store.PlaceSaved ->
+            State(
+              ..state,
+              saves: character.acknowledge_asked(saves: state.saves),
+            )
+          store.NothingSaved
+          | store.PlaceRefused(..)
+          | store.QuestLogRefused(..)
+          | store.ActionSetRefused(..)
+          | store.HealthRefused
+          | store.ExperienceRefused -> state
+        },
         then:,
         lines: list.map(character_ask.saved(answer:), fn(effect) {
           case effect {
@@ -3400,6 +3412,7 @@ fn ask_turn_in(
   let earned = achievements_earned(state:, rules:, now:, turn_in:, facts:)
   let turn_in = quest_turn_in.TurnIn(..turn_in, achievements: earned.changes)
   let #(saves, save_sequence) = character.next_save(saves: state.saves)
+  let saves = character.forget_acknowledged(saves:)
   let health = Some(facts.life.saved_health)
   let request =
     quest_turn_in.request(
@@ -6478,10 +6491,41 @@ fn reported(
             text: "a report was dropped: it is not above the newest the character holds",
           )
         True, True ->
-          save_report(state:, rules:, now:, report:, then:, before: [
-            CancelsReportDeadline(request:),
-          ])
+          report_taken(state:, rules:, now:, request:, report:, then:)
       }
+  }
+}
+
+/// The report the pull waited for is the newest: it is saved, unless the store already holds
+/// this very save (the report is then taken, the pull ends and the number the save would have
+/// had stays unused).
+fn report_taken(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  request request: Int,
+  report report: unit_report.Report,
+  then then: after_save.AfterSave,
+) -> #(State, List(Out)) {
+  let #(saves, save) = report_save(state:, rules:, now:, report:)
+  let before = [CancelsReportDeadline(request:)]
+  let repeated = case then {
+    after_save.Playing ->
+      character.repeats_acknowledged(saves: state.saves, request: save)
+    after_save.Camped | after_save.Leaving(..) | after_save.Rejoining(..) ->
+      False
+  }
+  case repeated {
+    True -> {
+      let #(state, outs) =
+        after_save(
+          state: State(..state, report: Some(report), pulling: None),
+          then:,
+          lines: [],
+        )
+      #(state, list.append(before, outs))
+    }
+    False -> ask_report_save(state:, saves:, save:, report:, then:, before:)
   }
 }
 
@@ -6599,32 +6643,54 @@ fn save_report(
   then then: after_save.AfterSave,
   before before: List(Out),
 ) -> #(State, List(Out)) {
-  let #(saves, request) =
-    character.save(
-      saves: state.saves,
-      account_id: rules.account_id,
-      character_id: state.character_id,
-      saved_at_unix_ms: step.unix_milliseconds(now:),
-      place: report.place,
-      health: report.health,
-      experience: state.experience,
-      rest_experience: state.rest_experience,
-      path_experience: state.path_experience,
-      level: state.loaded.level,
-      quests: quest_log.rows(log: state.quests, now_ms: now.monotonic_ms),
-      action_sets: limited_action_set.rows(saved: state.action_sets),
-      daily_login: state.daily_login,
-    )
+  let #(saves, save) = report_save(state:, rules:, now:, report:)
+  ask_report_save(state:, saves:, save:, report:, then:, before:)
+}
+
+/// The ask of `save`, the report's save made with `saves`.
+fn ask_report_save(
+  state state: State,
+  saves saves: character.Saves,
+  save save: store.MoveRequest,
+  report report: unit_report.Report,
+  then then: after_save.AfterSave,
+  before before: List(Out),
+) -> #(State, List(Out)) {
   let kind = character_ask.SavingPlace(then:)
   #(
     State(
       ..state,
-      saves:,
+      saves: character.asking_save(saves:, request: save),
       report: Some(report),
       pulling: None,
       asking: Some(kind),
     ),
-    list.append(before, [Ask(request: store.Move(request:), kind:)]),
+    list.append(before, [Ask(request: store.Move(request: save), kind:)]),
+  )
+}
+
+/// The save of the report's place with what the character holds, and the saves that hold its
+/// number.
+fn report_save(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  report report: unit_report.Report,
+) -> #(character.Saves, store.MoveRequest) {
+  character.save(
+    saves: state.saves,
+    account_id: rules.account_id,
+    character_id: state.character_id,
+    saved_at_unix_ms: step.unix_milliseconds(now:),
+    place: report.place,
+    health: report.health,
+    experience: state.experience,
+    rest_experience: state.rest_experience,
+    path_experience: state.path_experience,
+    level: state.loaded.level,
+    quests: quest_log.rows(log: state.quests, now_ms: now.monotonic_ms),
+    action_sets: limited_action_set.rows(saved: state.action_sets),
+    daily_login: state.daily_login,
   )
 }
 
