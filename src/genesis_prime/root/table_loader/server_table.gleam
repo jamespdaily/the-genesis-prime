@@ -42,6 +42,8 @@ import genesis_prime/data/table/episode_quest
 import genesis_prime/data/table/faction2
 import genesis_prime/data/table/faction2_relationship
 import genesis_prime/data/table/game_formula
+import genesis_prime/data/table/generic_unlock_entry
+import genesis_prime/data/table/generic_unlock_set
 import genesis_prime/data/table/housing_build
 import genesis_prime/data/table/housing_map_info
 import genesis_prime/data/table/housing_neighborhood_info
@@ -220,6 +222,8 @@ import genesis_prime/root/table_loader/requirement
 ///   tier gives and which of them are integers (genesis_prime/shared/item/reward_property).
 /// - DailyLoginReward and AccountItem: the item each login day gives and whether the account keeps
 ///   it (genesis_prime/character/daily_login).
+/// - GenericUnlockSet and GenericUnlockEntry, with Item2: the entries an item's set gives the
+///   account when the item is used (genesis_prime/character/generic_unlock).
 /// - RewardRotationContent: the contents of type 2 the rotation lists an essence under
 ///   (genesis_prime/character/reward/reward_rotation).
 /// - RewardRotationEssence: the account currencies a quest reward of rotation essence may give and
@@ -275,6 +279,8 @@ pub fn entries() -> List(store.Entry) {
     faction2.entry(),
     faction2_relationship.entry(),
     game_formula.entry(),
+    generic_unlock_entry.entry(),
+    generic_unlock_set.entry(),
     housing_build.entry(),
     housing_map_info.entry(),
     housing_neighborhood_info.entry(),

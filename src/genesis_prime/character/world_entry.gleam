@@ -181,6 +181,7 @@ import genesis_prime/character/character_state
 import genesis_prime/character/chat/chat
 import genesis_prime/character/experience
 import genesis_prime/character/friendship/friendship
+import genesis_prime/character/generic_unlock
 import genesis_prime/character/item/currency.{type Currencies}
 import genesis_prime/character/loot_holder.{type Holder}
 import genesis_prime/character/path_window
@@ -317,6 +318,9 @@ pub opaque type State {
     friendships: List(store.HeldFriendship),
     /// The account's daily login row as the store held it at login, as the character keeps it.
     daily_login: store.HeldDailyLogin,
+    /// The GenericUnlockEntry ids the account holds as the store held them, in id order: the
+    /// character keeps them and a play's 0x981 is built from them.
+    generic_unlocks: List(Int),
     /// The residence the store holds, as it held it: the character keeps it whole.
     residence: Option(store.HeldResidence),
     /// The BindPoint id the store holds, as it held it: the join judges it once
@@ -382,6 +386,9 @@ pub opaque type State {
     friendships: List(store.HeldFriendship),
     /// The account's daily login row as the store held it at login, as the character keeps it.
     daily_login: store.HeldDailyLogin,
+    /// The GenericUnlockEntry ids the account holds as the store held them, in id order: the
+    /// character keeps them and a play's 0x981 is built from them.
+    generic_unlocks: List(Int),
     /// The residence the character holds, as the store held it; a map change keeps the stay's own.
     residence: Option(store.HeldResidence),
     /// The BindPoint id the character holds and 0x25E told the client, judged at the load
@@ -760,6 +767,7 @@ pub fn loaded(
         titles:,
         friendships:,
         daily_login:,
+        generic_unlocks:,
         residence:,
         rest_experience: saved_rest_experience,
         path_experience:,
@@ -827,6 +835,7 @@ pub fn loaded(
                     titles:,
                     friendships:,
                     daily_login:,
+                    generic_unlocks:,
                     residence:,
                     bind_point_id:,
                     connection:,
@@ -863,6 +872,7 @@ pub fn loaded(
                     titles:,
                     friendships:,
                     daily_login:,
+                    generic_unlocks:,
                     residence:,
                     bind_point_id:,
                     tables:,
@@ -894,6 +904,7 @@ pub fn loaded(
       titles:,
       friendships:,
       daily_login:,
+      generic_unlocks:,
       residence:,
       bind_point_id:,
       ..,
@@ -927,6 +938,7 @@ pub fn loaded(
             titles:,
             friendships:,
             daily_login:,
+            generic_unlocks:,
             residence:,
             bind_point_id:,
             connection:,
@@ -1010,6 +1022,7 @@ fn charges_asked(
   titles titles: List(store.HeldTitle),
   friendships friendships: List(store.HeldFriendship),
   daily_login daily_login: store.HeldDailyLogin,
+  generic_unlocks generic_unlocks: List(Int),
   residence residence: Option(store.HeldResidence),
   bind_point_id bind_point_id: Int,
   tables tables: table_store.Tables,
@@ -1053,6 +1066,7 @@ fn charges_asked(
           titles:,
           friendships:,
           daily_login:,
+          generic_unlocks:,
           residence:,
           bind_point_id:,
         ),
@@ -1136,6 +1150,7 @@ fn joining_a_play(
   titles titles: List(store.HeldTitle),
   friendships friendships: List(store.HeldFriendship),
   daily_login daily_login: store.HeldDailyLogin,
+  generic_unlocks generic_unlocks: List(Int),
   residence residence: Option(store.HeldResidence),
   bind_point_id stored_bind_point_id: Int,
   connection connection: ConnectionId,
@@ -1228,6 +1243,7 @@ fn joining_a_play(
               titles:,
               friendships:,
               daily_login:,
+              generic_unlocks:,
               residence:,
               bind_point_id: bind_point.held,
               buyback: Buyback(next_id: 1, entries: []),
@@ -1334,6 +1350,7 @@ pub fn joined(
       titles:,
       friendships:,
       daily_login:,
+      generic_unlocks:,
       residence:,
       bind_point_id:,
       buyback:,
@@ -1474,6 +1491,7 @@ pub fn joined(
               character_state_sent(entry:),
               achievements_sent(entry:, achievements:, tables:),
               titles_sent(entry:, entries: title_entries.sent),
+              generic_unlocks_sent(entry:, entries: generic_unlocks),
               login_lists_sent(entry:, friendships:, realm_id:),
               professions_sent(entry:, tradeskills:, schematics:, tables:),
               quest_effects,
@@ -1539,6 +1557,7 @@ pub fn joined(
               titles:,
               friendships:,
               daily_login:,
+              generic_unlocks:,
               daily_login_told: False,
               residence:,
               bind_point_id:,
@@ -2033,6 +2052,20 @@ fn titles_sent(
   }
 }
 
+/// 0x0981 for a play, the entries of the account's generic unlocks (`opcode.0x981`): the client
+/// marks each as held, and an empty list changes nothing, so an account with none is sent none. A
+/// join from inside the world sends none.
+fn generic_unlocks_sent(
+  entry entry: Entry,
+  entries entries: List(Int),
+) -> List(Effect) {
+  use <- at_a_play(entry)
+  case entries {
+    [] -> []
+    _ -> [Send(generic_unlock.list_frame(entries:))]
+  }
+}
+
 /// One warning for each title a play leaves out of its 0x18B, with the reason, and none at a
 /// join from inside the world, which sends no list.
 fn titles_left_out_warned(
@@ -2111,6 +2144,7 @@ pub fn rejoining(
     titles: character.titles,
     friendships: character.friendships,
     daily_login: character.daily_login,
+    generic_unlocks: character.generic_unlocks,
     residence: character.residence,
     bind_point_id: character.bind_point_id,
     buyback: character.buyback,
@@ -2151,6 +2185,7 @@ fn joining(
   titles titles: List(store.HeldTitle),
   friendships friendships: List(store.HeldFriendship),
   daily_login daily_login: store.HeldDailyLogin,
+  generic_unlocks generic_unlocks: List(Int),
   residence residence: Option(store.HeldResidence),
   bind_point_id bind_point_id: Int,
   buyback buyback: Buyback,
@@ -2196,6 +2231,7 @@ fn joining(
       titles:,
       friendships:,
       daily_login:,
+      generic_unlocks:,
       residence:,
       bind_point_id:,
       buyback:,

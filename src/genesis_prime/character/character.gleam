@@ -117,6 +117,10 @@ pub type State {
     /// rewards were claimed through, as the store held them at login and as the rule counted
     /// them since (genesis_prime/character/daily_login).
     daily_login: store.HeldDailyLogin,
+    /// The GenericUnlockEntry ids the account holds, in id order, as the store held them at login
+    /// and as an unlock saved them since; a play's 0x981 is built from them and an item whose set
+    /// gives only entries listed here is already acquired (genesis_prime/character/generic_unlock).
+    generic_unlocks: List(Int),
     /// Whether the player was told the daily login window's state in this stay; a day timer
     /// that fires before the entry sends nothing.
     daily_login_told: Bool,

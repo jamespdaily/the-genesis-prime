@@ -671,6 +671,12 @@ fn character_intent(
         now:,
         message: character_message.DailyLoginRequested,
       )
+    intent_character.GenericUnlock(request:) ->
+      connection_character.taken(
+        session:,
+        now:,
+        message: character_message.GenericUnlockRequested(request:),
+      )
     intent_character.RewardRotationAsked(content_type:) ->
       connection_character.taken(
         session:,

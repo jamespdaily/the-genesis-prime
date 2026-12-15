@@ -503,6 +503,9 @@ const owners = [
   // The request for the reward rotation of a content type reads no unit fact: the character's
   // quest log and tables answer it.
   #(InsideWorldMessage, 0x07CC, Character, []),
+  // The unlock request of the item at a place reads no unit fact: the character's bags and
+  // the account's unlocks answer it.
+  #(InsideWorldMessage, 0x0400, Character, []),
   // The character after the unit, reading the picture and the place: the talk to a
   // unit and the accept and retry of a quest.
   #(InsideWorldMessage, 0x07EA, CharacterAfterUnit, [PictureFact, PlaceFact]),
