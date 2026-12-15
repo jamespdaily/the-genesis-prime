@@ -2808,3 +2808,17 @@ Spell4	57248	Savage Strike (Spell4Base 36860, Spell4Effects 210674)	game_connect
 Spell4Base	36860	Savage Strike	game_connection_cast_viewers_test
 Spell4Effects	210674	(the Grounded state Savage Strike gives its caster)	game_connection_cast_viewers_test
 SpellLevel	948	Warrior ability after level 1 (Savage Strike at level 9)	game_connection_cast_viewers_test
+Spell4Effects	228626	Proc row, landing kind, group 491, 10 s	spell_plan_proc_test
+Spell4Effects	174297	Proc row, landing kind, group 492, tech damage	spell_plan_proc_test
+Spell4Effects	228564	Proc row, landing a spell, group 747, 90 in 250 ms	spell_plan_proc_test
+Spell4Effects	217391	Proc row, landing a spell of base 25531	spell_plan_proc_test
+Spell4Effects	62036	Telekinetic Storm's damage row (ticks until its aura ends)	cast_tick_test, cast_press_test
+Spell4	32828	Telekinetic Storm's child, the aura of row 62036	cast_tick_test, cast_press_test
+Item2	74914	requires class 3 and a prerequisite of a type the server does not read	equip_digit_test
+SpellLevel	648	Esper ability, level 4 (the bag of the level 10 Esper)	cast_press_test
+SpellLevel	771	Esper ability, level 8, Telekinetic Storm (the bag of the level 10 Esper)	cast_press_test
+SpellLevel	772	Esper ability, level 7 (the bag of the level 10 Esper)	cast_press_test
+SpellLevel	1047	Esper ability, level 6 (the bag of the level 10 Esper)	cast_press_test
+SpellLevel	1058	Esper ability, level 5 (the bag of the level 10 Esper)	cast_press_test
+SpellLevel	1082	Esper ability, level 7 (the bag of the level 10 Esper)	cast_press_test
+Spell4GroupList	1298	the row that holds spell group 491, which Proc row 228626 names as its filter	spell_plan_proc_test

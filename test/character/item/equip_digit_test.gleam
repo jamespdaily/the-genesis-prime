@@ -250,9 +250,7 @@ pub fn a_slotted_row_with_no_slot_flags_has_digit_0_test() -> Nil {
 
 pub fn an_id_with_no_row_has_digit_x_test() -> Nil {
   use <- owned_test.run(60_000)
-  use <- unitest.tag("real_tables")
-  use <- unitest.guard(client_tables.present())
-  let tables = client_tables.shared()
+  let tables = fixture_tables.shared()
   let wearer = engineer_at(level: 100)
   let last = equip_string.last_id(tables)
   let without_row =
@@ -269,9 +267,7 @@ pub fn an_id_with_no_row_has_digit_x_test() -> Nil {
 
 pub fn a_prerequisite_row_has_digit_unread_test() -> Nil {
   use <- owned_test.run(60_000)
-  use <- unitest.tag("real_tables")
-  use <- unitest.guard(client_tables.present())
-  let tables = client_tables.shared()
+  let tables = fixture_tables.shared()
   // Item 74914 requires class 3 (class mask 4) and level 1, then prerequisite 39260.
   let esper =
     equip_requirement_support.of_class(engineer_at(level: 100), class_id: 3)
@@ -281,9 +277,7 @@ pub fn a_prerequisite_row_has_digit_unread_test() -> Nil {
 
 pub fn a_profile_defines_its_character_test() -> Nil {
   use <- owned_test.run(60_000)
-  use <- unitest.tag("real_tables")
-  use <- unitest.guard(client_tables.present())
-  let tables = client_tables.shared()
+  let tables = fixture_tables.shared()
   let assert Ok(engineer) =
     equip_string.wearer_of(
       tables:,

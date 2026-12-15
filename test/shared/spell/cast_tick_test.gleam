@@ -53,11 +53,10 @@ import gleam/order
 import gleam/set
 import gleam/string
 import shared/quest/prerequisite_support as prerequisites
-import support/client_tables
+import support/fixture_tables
 import support/spell_tables
 import tools/owned_test
 import unit/cast/cast_support as support
-import unitest
 
 /// The planted base 3 is bag index 11 (`cast_support.abilities`).
 const bag_of_base_3 = 11
@@ -588,7 +587,7 @@ pub fn ticks_stop_at_the_node_life_of_a_spell_whose_life_is_its_longer_time_test
 fn open_damage_ticking(
   delay_ms delay_ms: Int,
 ) -> List(spell_area.TickingDamage) {
-  let tables = client_tables.shared()
+  let tables = fixture_tables.shared()
   let assert Ok(spell_area.Periodic(effect: read)) =
     spell_area.damage_row_of(
       tables:,
@@ -620,8 +619,6 @@ fn open_damage_run(delay_ms delay_ms: Int, until_ms until_ms: Int) -> Run {
 
 pub fn an_until_removed_damage_row_in_an_aura_ticks_to_the_auras_end_and_the_node_end_follows_the_last_tick_test() -> Nil {
   use <- owned_test.run(60_000)
-  use <- unitest.tag("real_tables")
-  use <- unitest.guard(client_tables.present())
   // The tick times are the server's marked guess (ticking.gaps): tick k lands delay plus k
   // times tickTime after the go, and a tick at the aura's end millisecond is kept.
   let storm = open_damage_run(delay_ms: 1000, until_ms: 20_000)
