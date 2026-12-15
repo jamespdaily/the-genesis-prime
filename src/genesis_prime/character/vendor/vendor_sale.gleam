@@ -552,8 +552,7 @@ fn checked(
   )
   // An item with an open refund is sold back whatever its row says: the client's
   // CheckItemSellable returns before it reads the row's price (`0x1403d6a10`).
-  let refunding =
-    option.is_some(item_refund.open(words: item.words, now_unix_ms:))
+  let refunding = item_refund.is_open(words: item.words, now_unix_ms:)
   use <- bool.guard(
     !sellable && !refunding,
     Ok(stopped(code: wont_buy, logged:)),
@@ -653,8 +652,7 @@ fn junk_stack(
     item_property.sellable(tables:, item2_id: raw_id)
     |> result.replace_error(no_row),
   )
-  let refunding =
-    option.is_some(item_refund.open(words: item.words, now_unix_ms:))
+  let refunding = item_refund.is_open(words: item.words, now_unix_ms:)
   use <- bool.guard(!sellable && !refunding, Ok(None))
   use price <- result.try(each_pays(
     item:,

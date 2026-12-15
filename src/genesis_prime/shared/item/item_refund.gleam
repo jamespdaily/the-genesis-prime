@@ -82,6 +82,11 @@ pub fn open(
   }
 }
 
+/// Whether the words hold an open refund (`open`).
+pub fn is_open(words words: ItemWords, now_unix_ms now_unix_ms: Int) -> Bool {
+  option.is_some(open(words:, now_unix_ms:))
+}
+
 /// The most milliseconds a window or a time left can be for the client to read it: the
 /// difference of its clock and its deadline is a signed 32-bit number (`0x140569d30`).
 const longest_left_ms = 2_147_483_647

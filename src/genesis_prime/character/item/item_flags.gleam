@@ -19,7 +19,6 @@ import genesis_prime/shared/item/item_property.{type ItemPropertyError}
 import genesis_prime/shared/item/item_refund
 import gleam/int
 import gleam/list
-import gleam/option.{Some}
 import gleam/result
 
 /// Bit 0: the item is bound to its owner (`opcode.0x111.shared_item_unnamed`).
@@ -51,11 +50,11 @@ pub fn set_by_move(
   now_unix_ms now_unix_ms: Int,
 ) -> Result(Int, ItemPropertyError) {
   let forfeit = case
-    list.contains(confirming_locations, to.location),
-    item_refund.open(words: item.words, now_unix_ms:)
+    list.contains(confirming_locations, to.location)
+    && item_refund.is_open(words: item.words, now_unix_ms:)
   {
-    True, Some(_) -> item_refund.no_refund_bit
-    _, _ -> 0
+    True -> item_refund.no_refund_bit
+    False -> 0
   }
   case to.location == equipped_location {
     False -> Ok(forfeit)

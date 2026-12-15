@@ -526,9 +526,9 @@ fn stopped(
 /// stacks and has room under the Item2's maxStackCount: as much of the moved
 /// stack as fits goes onto it (the drop handler 0x1406d50f0 sends such a drop
 /// as a 0x182, and a drop on any other occupied slot as the same message, which
-/// swaps). `None` for a move that swaps, also when the stacks hold different refunds while one is
-/// open (`item_refund.joinable`): a stack has the one window and price of its items. An item with no row in the tables is
-/// no answer at all.
+/// swaps). `None` for a move that swaps, also when the stacks hold different refunds while
+/// one is open (`item_refund.joinable`): a stack has the one window and price of its items.
+/// An item with no row in the tables is no answer at all.
 fn merge(
   items items: List(HeldItem),
   tables tables: table_store.Tables,

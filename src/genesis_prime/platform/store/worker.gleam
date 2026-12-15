@@ -3048,25 +3048,24 @@ fn word_lists(words: List(ItemWords)) -> WordLists {
     expires_at_unix_ms: list.map(words, fn(word) {
       option.unwrap(word.expires_at_unix_ms, -1)
     }),
-    refund_until_unix_ms: list.map(words, fn(word) {
-      case word.refund {
-        Some(refund) -> refund.until_unix_ms
-        None -> -1
-      }
+    refund_until_unix_ms: refund_column(words, fn(refund) {
+      refund.until_unix_ms
     }),
-    refund_unit_price: list.map(words, fn(word) {
-      case word.refund {
-        Some(refund) -> refund.unit_price
-        None -> -1
-      }
-    }),
-    refund_currency_type_id: list.map(words, fn(word) {
-      case word.refund {
-        Some(refund) -> refund.currency_type_id
-        None -> -1
-      }
+    refund_unit_price: refund_column(words, fn(refund) { refund.unit_price }),
+    refund_currency_type_id: refund_column(words, fn(refund) {
+      refund.currency_type_id
     }),
   )
+}
+
+/// One column of the refunds of `words`, -1 for a stack with none.
+fn refund_column(
+  words: List(ItemWords),
+  column: fn(store.Refund) -> Int,
+) -> List(Int) {
+  list.map(words, fn(word) {
+    word.refund |> option.map(column) |> option.unwrap(-1)
+  })
 }
 
 /// The refund a row holds: the three columns are all set or all empty (the table's
