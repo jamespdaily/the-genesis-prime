@@ -42,6 +42,10 @@ import unitest
 /// item the window lists, and the server's answers are held to the committed baseline) are
 /// skipped the same way with `GENESIS_TEST_SKIP_VENDOR_SWEEP=1`, and `./check` runs them in its
 /// vendor-sweep part (`gleam test -- --tag vendor_sweep`).
+/// The tests tagged `item_sweep` (a bot gives itself each item the client gives a spell, uses it,
+/// and the server's answers are held to the committed baseline) are skipped the same way with
+/// `GENESIS_TEST_SKIP_ITEM_SWEEP=1`, and `./check` runs them in its item-sweep part
+/// (`gleam test -- --tag item_sweep`).
 /// The test tagged `client_rows` (the committed client rows against the client's
 /// own tables) is skipped the same way with `GENESIS_TEST_SKIP_CLIENT_ROWS=1`, and
 /// `./check` runs it in its client-suite part (`gleam test -- --tag client_rows`).
@@ -217,6 +221,7 @@ const skip_settings = [
   #("GENESIS_TEST_SKIP_REAL_TABLES", "real_tables"),
   #("GENESIS_TEST_SKIP_SPELL_SWEEP", "spell_sweep"),
   #("GENESIS_TEST_SKIP_VENDOR_SWEEP", "vendor_sweep"),
+  #("GENESIS_TEST_SKIP_ITEM_SWEEP", "item_sweep"),
 ]
 
 pub fn the_skip_settings_still_skip_their_tags_in_the_first_run_and_not_under_a_tag_run_test() -> Nil {
@@ -230,6 +235,7 @@ pub fn the_skip_settings_still_skip_their_tags_in_the_first_run_and_not_under_a_
     #("GENESIS_TEST_SKIP_REAL_TABLES", "real_tables"),
     #("GENESIS_TEST_SKIP_SPELL_SWEEP", "spell_sweep"),
     #("GENESIS_TEST_SKIP_VENDOR_SWEEP", "vendor_sweep"),
+    #("GENESIS_TEST_SKIP_ITEM_SWEEP", "item_sweep"),
   ]
   let all_set = fn(_variable) { Ok("1") }
   let none_set = fn(_variable) { Error(Nil) }

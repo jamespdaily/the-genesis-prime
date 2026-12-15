@@ -19,6 +19,7 @@ import genesis_prime/character/friendship/friendship
 import genesis_prime/character/intent/character
 import genesis_prime/character/interaction
 import genesis_prime/character/item/inventory
+import genesis_prime/character/item/satchel_move
 import genesis_prime/character/quest/quest
 import genesis_prime/character/vendor/vendor_sale
 import genesis_prime/data/message/client_message.{type ClientMessage}
@@ -248,6 +249,10 @@ fn taken(message message: ClientMessage) -> Taken {
       ByCharacter(character.Inventory(inventory.SplitRequested(request:)))
     client_message.ItemDelete(message: request) ->
       ByCharacter(character.Inventory(inventory.DeleteRequested(request:)))
+    client_message.SupplySatchelMoveIn(message: request) ->
+      ByCharacter(character.SatchelMove(satchel_move.MoveInAsked(request:)))
+    client_message.SupplySatchelMoveOut(message: request) ->
+      ByCharacter(character.SatchelMove(satchel_move.MoveOutAsked(request:)))
     client_message.VendorPurchase(message: buy) ->
       ByCharacter(character.Purchase(buy:))
     client_message.TakeLoot(message: take) ->

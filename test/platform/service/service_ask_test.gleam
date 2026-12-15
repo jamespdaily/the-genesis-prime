@@ -538,7 +538,9 @@ pub fn what_reaches_a_service_during_an_ask_is_taken_after_its_outcome_in_arriva
       during: fn(_service, target, _time) { process.kill(target) },
       waits_in_the_mailbox: True,
       taken_first: None,
-      matches: fn(event) { event == WatchEnded(watch: WatchId(7)) },
+      matches: fn(event) {
+        event == WatchEnded(watch: WatchId(7), end: step.Crashed)
+      },
     ),
     During(
       what: "a creature that did not start",

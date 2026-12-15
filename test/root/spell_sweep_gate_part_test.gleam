@@ -7,12 +7,12 @@
 import bots/spell_sweep
 import bots/spell_sweep/gate
 import gleam/int
-import gleam/io
 import gleam/list
 import gleam/string
 import simplifile
 import support/client_tables
 import support/spell_sweep_support
+import support/sweep_part_support
 import tools/owned_test
 import unitest
 
@@ -38,19 +38,26 @@ pub fn gate_part_runs_on_fresh_database_and_skips_without_client_test() -> Nil {
   let verdict = gate.compare(baseline:, run:)
   list.each(runs, fn(run) {
     string.split(spell_sweep.table(rows: run.sweep.rows), "\n")
-    |> list.each(fn(line) { print_line(kind: "table", text: line) })
+    |> list.each(fn(line) {
+      sweep_part_support.print_line(
+        sweep: "spell_sweep",
+        kind: "table",
+        text: line,
+      )
+    })
   })
-  list.each(verdict.notes, fn(note) { print_line(kind: "note", text: note) })
+  list.each(verdict.notes, fn(note) {
+    sweep_part_support.print_line(
+      sweep: "spell_sweep",
+      kind: "note",
+      text: note,
+    )
+  })
   assert verdict.failures == []
     as {
       "the sweep did worse than the baseline:\n"
       <> string.join(verdict.failures, "\n")
     }
-}
-
-/// One line the check's summary shows: `spell_sweep KIND`, a tab and the text.
-fn print_line(kind kind: String, text text: String) -> Nil {
-  io.println("spell_sweep " <> kind <> "\t" <> text)
 }
 
 /// The first run posts its wall time before the part joins CI: the part prints
@@ -71,5 +78,9 @@ pub fn gate_part_wall_time_is_measured_test() -> Nil {
     })
   assert list.length(runs) == 6 as "the six classes ran"
   assert took_ms > 0 as "the clock moved while the six classes ran"
-  print_line(kind: "time", text: int.to_string(took_ms) <> " ms")
+  sweep_part_support.print_line(
+    sweep: "spell_sweep",
+    kind: "time",
+    text: int.to_string(took_ms) <> " ms",
+  )
 }

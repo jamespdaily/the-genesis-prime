@@ -218,7 +218,7 @@ fn ends(
   map_spawn_support.feed(
     state: state,
     at_ms: started_at_ms + elapsed_ms,
-    event: WatchEnded(WatchId(connection)),
+    event: WatchEnded(WatchId(connection), step.Crashed),
   )
 }
 

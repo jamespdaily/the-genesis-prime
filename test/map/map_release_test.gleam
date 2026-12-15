@@ -192,7 +192,7 @@ pub fn a_released_creature_is_gone_for_every_viewer_and_starts_again_after_the_r
   assert spawns.player_sends(taken) == [] && spawns.timers(taken) == []
     as "no client loses the unit before the creature has stopped"
   let #(state, taken) =
-    spawns.feed(state:, at_ms: 7100, event: WatchEnded(watch))
+    spawns.feed(state:, at_ms: 7100, event: WatchEnded(watch, step.Crashed))
   assert spawns.player_sends(taken)
     == [
       #(1, "Gone " <> int.to_string(trap)),
@@ -223,11 +223,19 @@ pub fn a_released_creature_takes_the_creature_at_its_x_and_z_with_it_test() -> N
     == [#(trap, "Retire"), #(mordesh, "Retire")]
     as "the Mordesh, 0.07 m above the trap, is told to stop with it"
   let #(state, taken) =
-    spawns.feed(state:, at_ms: 7100, event: WatchEnded(trap_watch))
+    spawns.feed(
+      state:,
+      at_ms: 7100,
+      event: WatchEnded(trap_watch, step.Crashed),
+    )
   assert spawns.player_sends(taken) == [#(1, "Gone " <> int.to_string(trap))]
   assert spawns.timers(taken) == [#(1, release_ms)]
   let #(state, taken) =
-    spawns.feed(state:, at_ms: 7150, event: WatchEnded(mordesh_watch))
+    spawns.feed(
+      state:,
+      at_ms: 7150,
+      event: WatchEnded(mordesh_watch, step.Crashed),
+    )
   assert spawns.player_sends(taken) == [#(1, "Gone " <> int.to_string(mordesh))]
   assert spawns.timers(taken) == [#(2, release_ms)]
     as "the captive waits the same release time under its own spawn's timer"
@@ -274,9 +282,17 @@ pub fn a_second_release_of_the_same_unit_does_nothing_test() -> Nil {
   assert support.effects_of(taken) == []
     as "a second player's credit of the same unit, while it stops, does nothing"
   let #(state, _) =
-    spawns.feed(state:, at_ms: 7100, event: WatchEnded(trap_watch))
+    spawns.feed(
+      state:,
+      at_ms: 7100,
+      event: WatchEnded(trap_watch, step.Crashed),
+    )
   let #(state, _) =
-    spawns.feed(state:, at_ms: 7150, event: WatchEnded(mordesh_watch))
+    spawns.feed(
+      state:,
+      at_ms: 7150,
+      event: WatchEnded(mordesh_watch, step.Crashed),
+    )
   let #(_, taken) = spawns.released(state:, at_ms: 8000, unit_id: trap)
   assert support.effects_of(taken) == []
     as "and so does one after the unit was given up: no second Gone, no second timer"
@@ -295,11 +311,16 @@ pub fn a_released_creature_that_respawns_uses_its_kinds_respawn_time_after_a_lat
   let #(state, taken) = spawns.join(state:, at_ms: 6000, connection: 1, x: 0.0)
   let assert [#(watch, trap)] = started_units(taken)
   let #(state, _) = spawns.released(state:, at_ms: 7000, unit_id: trap)
-  let #(state, _) = spawns.feed(state:, at_ms: 7100, event: WatchEnded(watch))
+  let #(state, _) =
+    spawns.feed(state:, at_ms: 7100, event: WatchEnded(watch, step.Crashed))
   let #(state, taken) = timer_fired(state:, at_ms: 37_100, spawn: 1)
   let assert [#(second_watch, _)] = started_units(taken)
   let #(_, taken) =
-    spawns.feed(state:, at_ms: 40_000, event: WatchEnded(second_watch))
+    spawns.feed(
+      state:,
+      at_ms: 40_000,
+      event: WatchEnded(second_watch, step.Crashed),
+    )
   assert spawns.timers(taken) == [#(1, map_support.respawn_ms)]
     as "the release time was spent with the one restart: a later crash waits the kind's respawn time"
 }
@@ -325,7 +346,7 @@ pub fn a_released_creature_that_was_already_dead_ends_at_its_corpse_timer_and_th
   let #(state, taken) = spawns.released(state:, at_ms: 7000, unit_id: trap)
   assert spawns.creature_sends(taken) == [#(trap, "Retire")]
   let #(state, taken) =
-    spawns.feed(state:, at_ms: 27_000, event: WatchEnded(watch))
+    spawns.feed(state:, at_ms: 27_000, event: WatchEnded(watch, step.Crashed))
   let ended_at_corpse_timer = taken
   assert spawns.player_sends(taken) == [#(1, "Gone " <> int.to_string(trap))]
     as "the unit is gone when the corpse timer ends the creature"
@@ -365,7 +386,8 @@ pub fn a_released_creature_that_was_already_dead_ends_at_its_corpse_timer_and_th
     as "the released spawn waits the release time at the creature's end, with no relation to keep"
   assert spawns.creature_sends(taken) == []
     as "the creature is stopping already: it is not told to retire"
-  let #(_, ended) = spawns.feed(state:, at_ms: 27_000, event: WatchEnded(watch))
+  let #(_, ended) =
+    spawns.feed(state:, at_ms: 27_000, event: WatchEnded(watch, step.Crashed))
   assert frames_at_the_end(taken: ended) == released_first
     as "the same frames at the creature's end in both orders: Gone to every player and the release time, no restart"
 
@@ -389,7 +411,11 @@ pub fn a_released_creature_that_was_already_dead_ends_at_its_corpse_timer_and_th
     ))
     as "and waits the release time at its end, with no relation to keep"
   let #(_, ended) =
-    spawns.feed(state:, at_ms: 7100, event: WatchEnded(mordesh_watch))
+    spawns.feed(
+      state:,
+      at_ms: 7100,
+      event: WatchEnded(mordesh_watch, step.Crashed),
+    )
   assert spawns.player_sends(ended) == [#(1, "Gone " <> int.to_string(mordesh))]
     && spawns.timers(ended) == [#(2, release_ms)]
     && spawns.starts(ended) == []
@@ -427,7 +453,8 @@ pub fn a_use_that_lands_while_its_creature_is_retiring_changes_nothing_test() ->
   let #(state, taken) = spawns.released(state:, at_ms: 75_060, unit_id: trap)
   assert support.effects_of(taken) == []
     as "the creature already stops: the release adds nothing to it"
-  let #(_, taken) = spawns.feed(state:, at_ms: 75_100, event: WatchEnded(watch))
+  let #(_, taken) =
+    spawns.feed(state:, at_ms: 75_100, event: WatchEnded(watch, step.Crashed))
   let assert [#(_, again)] = started_units(taken)
   assert again == trap
     && spawns.player_sends(taken) == []
@@ -751,7 +778,7 @@ pub fn a_creature_captive_of_a_released_static_object_is_released_with_it_test()
     as "the object is unseen at once"
   assert spawns.timers(taken) == [#(101, release_ms)]
   let #(state, taken) =
-    spawns.feed(state:, at_ms: 7100, event: WatchEnded(watch))
+    spawns.feed(state:, at_ms: 7100, event: WatchEnded(watch, step.Crashed))
   assert spawns.player_sends(taken) == [#(1, "Gone " <> int.to_string(mordesh))]
   assert spawns.timers(taken) == [#(1, release_ms)]
     as "the Mordesh's end sends Gone and waits the release time"
@@ -805,7 +832,11 @@ pub fn a_captive_creature_that_is_waiting_failed_or_dormant_when_its_object_is_r
     #(
       "waiting for its restart",
       fn(state, mordesh_watch) {
-        spawns.feed(state:, at_ms: 6100, event: WatchEnded(mordesh_watch)).0
+        spawns.feed(
+          state:,
+          at_ms: 6100,
+          event: WatchEnded(mordesh_watch, step.Crashed),
+        ).0
       },
       fn(state) { timer_fired(state:, at_ms: 8000, spawn: 2).1 },
       1,
@@ -816,7 +847,11 @@ pub fn a_captive_creature_that_is_waiting_failed_or_dormant_when_its_object_is_r
       "failed",
       fn(state, mordesh_watch) {
         let #(state, _) =
-          spawns.feed(state:, at_ms: 6100, event: WatchEnded(mordesh_watch))
+          spawns.feed(
+            state:,
+            at_ms: 6100,
+            event: WatchEnded(mordesh_watch, step.Crashed),
+          )
         let #(state, restarted) = timer_fired(state:, at_ms: 6200, spawn: 2)
         let assert [#(next_watch, _)] = spawns.starts(restarted)
           as "the timer starts the captive again"
@@ -840,7 +875,11 @@ pub fn a_captive_creature_that_is_waiting_failed_or_dormant_when_its_object_is_r
       "dormant",
       fn(state, mordesh_watch) {
         let #(state, _) =
-          spawns.feed(state:, at_ms: 6100, event: WatchEnded(mordesh_watch))
+          spawns.feed(
+            state:,
+            at_ms: 6100,
+            event: WatchEnded(mordesh_watch, step.Crashed),
+          )
         let #(state, _) =
           spawns.move(state:, at_ms: 6150, connection: 1, x: spawns.far)
         timer_fired(state:, at_ms: 6200, spawn: 2).0

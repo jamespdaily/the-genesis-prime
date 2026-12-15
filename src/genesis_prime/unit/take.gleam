@@ -154,7 +154,7 @@ type End {
   LeftByMap
   /// The map's run ended, or the world's restart stopped the unit.
   MapEnd
-  /// The map's run ended and the unit was not stopped within its grace: the map crashed.
+  /// The map's run crashed: its DOWN reason was no stop a supervisor asks for.
   MapLoss
   /// The character's connection ended.
   CharacterEnd

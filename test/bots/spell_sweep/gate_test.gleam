@@ -3,6 +3,7 @@
 //// that is not whole (a missing spell, a new one, fewer than six classes) fails.
 
 import bots/spell_sweep/gate.{type Line, Line, Run}
+import bots/sweep_gate
 import gleam/int
 import gleam/list
 import gleam/string
@@ -38,7 +39,7 @@ pub fn gate_equal_run_passes_test() -> Nil {
   let lines = whole_run(result: "cast")
   let verdict =
     gate.compare(baseline: lines, run: Run(seated: gate.classes, lines:))
-  assert verdict == gate.Verdict(failures: [], notes: [])
+  assert verdict == sweep_gate.Verdict(failures: [], notes: [])
     as "nothing changed, so nothing fails and nothing is noted"
 }
 
@@ -82,7 +83,7 @@ pub fn gate_refused_to_cast_passes_with_rebaseline_line_test() -> Nil {
 
 /// The baseline with the spell 3000 of class 3 answering `was`, and the run with it answering
 /// `now`: the verdict of the gate on that one change.
-fn one_spell_changes(was was: String, now now: String) -> gate.Verdict {
+fn one_spell_changes(was was: String, now now: String) -> sweep_gate.Verdict {
   let baseline =
     list.map(whole_run(result: "cast"), fn(line) {
       case line.spell4_id == 3000 {

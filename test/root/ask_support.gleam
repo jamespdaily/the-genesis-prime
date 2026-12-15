@@ -570,7 +570,26 @@ pub fn observed_gate(
   ),
   time time: driven_time.Time,
 ) -> ChildSpecification(Nil) {
-  let settings = gate_settings(shutdown_ms:, reach: reaching_nothing(), time:)
+  observed_reaching(
+    name:,
+    shutdown_ms:,
+    reach: reaching_nothing(),
+    into:,
+    time:,
+  )
+}
+
+/// `observed_gate` that finds and sends to the processes `reach` gives.
+pub fn observed_reaching(
+  name name: Name(service.Call(gate_rule.Message, gate_rule.Answer)),
+  shutdown_ms shutdown_ms: Int,
+  reach reach: service.Reach(gate_rule.Answer),
+  into into: Subject(
+    step.Event(step.ServiceEvent(gate_rule.Message, step.NoAnswer)),
+  ),
+  time time: driven_time.Time,
+) -> ChildSpecification(Nil) {
+  let settings = gate_settings(shutdown_ms:, reach:, time:)
   service_shell.supervised(
     name:,
     settings: service_shell.Settings(
