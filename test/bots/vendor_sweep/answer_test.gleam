@@ -6,11 +6,13 @@ import bots/item_bot
 import bots/vendor_sweep/answer.{
   Bought, Mismatch, NoAnswer, NotOffered, Refused, Sold,
 }
-import genesis_prime/data/message/float32
-import genesis_prime/data/message/vendor_item.{type VendorItem, VendorItem}
-import genesis_prime/data/message/vendor_items.{type VendorItems, VendorItems}
-import genesis_prime/data/message/vendor_price_slot.{VendorPriceSlot}
+import genesis_prime/character/character_frame
+import genesis_prime/character/vendor/vendor.{Stocked, Vendor}
+import genesis_prime/data/message/vendor_item.{type VendorItem}
+import genesis_prime/data/message/vendor_items.{type VendorItems}
+import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/platform/socket/frame.{type Frame}
+import gleam/list
 import support/vendor_sweep_support as support
 import tools/owned_test
 
@@ -24,23 +26,29 @@ fn reply(frames frames: List(Frame)) -> item_bot.Answer {
   item_bot.answer_in(frames:)
 }
 
-/// A row of the window as the server writes it: named by its position, price slots of kind 0.
-fn a_window_row(item2_id item2_id: Int) -> VendorItem {
-  VendorItem(
-    unique_id: 1,
-    kind: 0,
-    entry_id: item2_id,
-    currency_type_id: 0,
-    stock_count: 0,
-    prerequisite_id: 0,
-    amount: 0,
-    tab_id: 0,
-    flags: 0,
-    field_10: 0,
-    field_11: 0,
-    price_slot_1: VendorPriceSlot(kind: 0, amount: 0, currency_id: 0),
-    price_slot_2: VendorPriceSlot(kind: 0, amount: 0, currency_id: 0),
-  )
+/// The window the server writes for a vendor stocking these items from position 1, read as
+/// the client reads it.
+fn window_of(items items: List(Int)) -> VendorItems {
+  let frame =
+    character_frame.vendor_items_frame(
+      unit_id: 1,
+      vendor: Vendor(
+        buy_multiplier: 1.0,
+        sell_multiplier: 1.0,
+        items: list.index_map(items, fn(item_id, index) {
+          Stocked(position: index + 1, item_id: Item2Id(item_id), price: 0)
+        }),
+      ),
+    )
+  let assert Ok(window) = vendor_items.decode(frame.body)
+    as "the server's 0x90B is one the client's reader reads"
+  window
+}
+
+/// The only row of a one-item window.
+fn row_of(window window: VendorItems) -> VendorItem {
+  let assert [row] = window.items as "the window lists one item"
+  row
 }
 
 /// A buy the server answers with the credits' new total and the item added is `bought`, and
@@ -124,12 +132,10 @@ pub fn sale_with_error_23_is_refused_23_test() -> Nil {
 /// its row.
 pub fn an_item_absent_from_the_window_is_not_offered_test() -> Nil {
   use <- owned_test.run(10_000)
-  let window =
-    VendorItems(..vendor_items_empty(), items: [a_window_row(item2_id: item)])
+  let window = window_of(items: [item])
   assert answer.offered(window:, item2_id: 12_078) == Error(NotOffered)
     as "no row of the window holds Item2 12078"
-  assert answer.offered(window:, item2_id: item)
-    == Ok(a_window_row(item2_id: item))
+  assert answer.offered(window:, item2_id: item) == Ok(row_of(window:))
   assert answer.word(answer: NotOffered) == "not offered"
 }
 
@@ -148,17 +154,4 @@ pub fn credits_that_differ_from_the_shown_price_are_a_mismatch_test() -> Nil {
   assert answer.word(answer: result) == "mismatch"
   assert answer.spent(answer: result) == 0
     as "only a bought answer holds credits spent"
-}
-
-fn vendor_items_empty() -> VendorItems {
-  VendorItems(
-    unit_id: 1,
-    tabs: [],
-    items: [],
-    buy_multiplier: float32.to_bits(1.0),
-    sell_multiplier: float32.to_bits(1.0),
-    open: 1,
-    full_list: 1,
-    refuse: 0,
-  )
 }

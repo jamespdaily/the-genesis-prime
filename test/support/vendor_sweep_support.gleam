@@ -10,13 +10,13 @@ import bots/vendor_sweep
 import bots/vendor_sweep/expect.{type Expected}
 import bots/vendor_sweep/gate
 import genesis_prime/character/character_frame
+import genesis_prime/character/item/currency
 import genesis_prime/character/vendor/vendor.{type ItemRow, type Stocked}
 import genesis_prime/character/vendor/vendor_sale
 import genesis_prime/connection/state as connection_state
 import genesis_prime/data/message/buyback_added
 import genesis_prime/data/message/buyback_entry.{type BuybackEntry}
 import genesis_prime/data/message/buyback_list
-import genesis_prime/data/message/currency_changed
 import genesis_prime/data/message/shared_item
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/creature2_outfit_group_entry
@@ -286,15 +286,7 @@ pub fn gate_run(runs runs: List(VendorRun)) -> gate.Run {
 
 /// A 0x919 that sets the credits to `total`.
 pub fn credits_frame(total total: Int) -> Frame {
-  let assert Ok(body) =
-    currency_changed.encode(currency_changed.CurrencyChanged(
-      kind: 0,
-      total:,
-      field_3: 0,
-      field_4: 0,
-    ))
-    as "0x919 encodes"
-  Frame(message_id: currency_changed.message_id, body:)
+  currency.changed_frame(currency_type_id: 1, total:)
 }
 
 /// A 0x106 with the code.
