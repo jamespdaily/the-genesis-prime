@@ -47,6 +47,7 @@ import support/client_tables
 import support/fixture_tables
 import support/planted_table.{type Cell, Float, Integer}
 import support/spell_tables
+import support/whole_data
 import tools/owned_test
 import unitest
 
@@ -956,8 +957,8 @@ fn proxy_targets_of(
 
 pub fn the_abilities_that_hold_a_proxy_at_a_friendly_area_start_their_child_on_each_ally_and_the_four_it_frees_are_planned_test() -> Nil {
   use <- owned_test.run(60_000)
-  use <- unitest.tag("real_tables")
-  use <- unitest.guard(client_tables.present())
+  use <- unitest.tag("world_data")
+  use <- whole_data.sweep(needs: [whole_data.client_tables()])
   let tables = client_tables.shared()
   let assert Ok(left_out) =
     spell_plan.unplanned(tables:, area_checked: spell_area.checker)

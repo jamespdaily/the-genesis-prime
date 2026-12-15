@@ -70,6 +70,7 @@ import support/attacker_support
 import support/client_tables
 import support/player_state_support
 import support/spell_tables
+import support/whole_data
 import tools/owned_test
 import unit/cast/cast_support as support
 import unitest
@@ -3266,8 +3267,8 @@ fn plan_restricts_its_caster(spell spell: Spell) -> Bool {
 pub fn no_spell_that_lands_a_change_on_another_player_and_restricts_its_caster_has_a_second_go_test() -> Nil {
   // deadline: measured about 4 s here, 60 s (the runner's limit) for a loaded machine: it plans every Spell4 row of the client's tables
   use <- owned_test.run(60_000)
-  use <- unitest.tag("real_tables")
-  use <- unitest.guard(client_tables.present())
+  use <- unitest.tag("world_data")
+  use <- whole_data.sweep(needs: [whole_data.client_tables()])
   let tables = client_tables.shared()
   let sources = spell_plan.sources_of(tables:)
   let both =
