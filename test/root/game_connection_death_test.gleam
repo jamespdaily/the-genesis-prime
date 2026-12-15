@@ -984,7 +984,7 @@ pub fn the_map_ending_while_the_player_is_dead_saves_where_the_body_lies_and_end
   use <- owned_test.run(10_000)
   let #(state, _) = game_connection_support.dead_in_world()
   let #(state, taken) =
-    game_connection_support.feed(state, WatchEnded(WatchId(2)))
+    game_connection_support.feed(state, WatchEnded(WatchId(2), step.Crashed))
   assert game_connection_support.ask_request(taken)
     == game_connection_support.save_asked_keeping(
       sequence: 1,

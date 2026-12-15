@@ -28,7 +28,7 @@ import genesis_prime/map/registry as world_map_registry
 import genesis_prime/platform/address/map_id.{MapId}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/store/store.{
-  type AccountId, type NewCharacter, type NewItem, AccountId, NewItem,
+  type AccountId, type NewCharacter, type NewItem, AccountId, NewItem, NewStack,
 }
 import genesis_prime/root/server
 import genesis_prime/shared/item/appearance
@@ -288,6 +288,16 @@ pub fn row_466_items() -> List(NewItem) {
     NewItem(Item2Id(8534), 0, 15, 1, 0),
     NewItem(Item2Id(81_346), 0, 16, 1, 0),
   ]
+}
+
+/// A new stack of `count` at the bag slot `index` (location 1), with the words of a plain item.
+pub fn plain_stack(index index: Int, count count: Int) -> store.NewStack {
+  NewStack(
+    location: 1,
+    bag_index: index,
+    stack_count: count,
+    words: store.plain_words,
+  )
 }
 
 /// A create request for CharacterCreation row 466 (class 1, race 1, sex 1,

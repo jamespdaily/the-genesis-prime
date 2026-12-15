@@ -516,7 +516,7 @@ pub fn a_viewer_that_arrives_mid_cast_holds_the_live_casts_from_its_create_and_o
       scene.settle(scene: scene.map_is_told(
         scene: scene.settle(scene: done),
         from: scene.FromConnection(1),
-        event: step.WatchEnded(step.WatchId(1)),
+        event: step.WatchEnded(step.WatchId(1), step.Crashed),
         name: "C's connection ends",
       ))
     let listed =
@@ -768,7 +768,7 @@ pub fn a_snapshot_built_before_a_casters_disappearance_lists_its_held_cast_and_o
     scene.map_is_told(
       scene: world,
       from: scene.FromConnection(1),
-      event: step.WatchEnded(step.WatchId(1)),
+      event: step.WatchEnded(step.WatchId(1), step.Crashed),
       name: "C's connection ends",
     )
   }

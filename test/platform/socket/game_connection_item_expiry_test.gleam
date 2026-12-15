@@ -158,7 +158,7 @@ pub fn the_timer_is_cancelled_while_the_connection_waits_to_claim_and_started_ag
     item_expiry_support.at(
       state: entered,
       after_ms: 4000,
-      event: step.WatchEnded(step.WatchId(1)),
+      event: step.WatchEnded(step.WatchId(1), step.Crashed),
     )
   assert item_expiry_support.timers(taken:) == [#("cancel", 0)]
     as "the wait to claim cancels the item expiry timer"

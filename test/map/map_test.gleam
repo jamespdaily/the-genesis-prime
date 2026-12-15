@@ -255,8 +255,10 @@ pub fn a_unit_id_is_never_given_twice_across_leaves_and_rejoins_test() -> Nil {
       let #(state, joined_too) =
         join(state:, connection: 2, caller: 4 * round + 2)
       let first_watch = 2 * round + 1
-      let #(state, _) = feed(state, WatchEnded(WatchId(first_watch)))
-      let #(state, _) = feed(state, WatchEnded(WatchId(first_watch + 1)))
+      let #(state, _) =
+        feed(state, WatchEnded(WatchId(first_watch), step.Crashed))
+      let #(state, _) =
+        feed(state, WatchEnded(WatchId(first_watch + 1), step.Crashed))
       #(state, [
         unit_of(joined_too, 4 * round + 2),
         unit_of(joined, 4 * round + 1),
@@ -320,7 +322,7 @@ pub fn a_map_that_has_given_every_unit_id_crashes_naming_the_limit_test() -> Nil
 pub fn a_players_connection_ending_removes_the_player_so_its_next_join_is_a_new_unit_test() -> Nil {
   use <- owned_test.run(5000)
   let #(state, first) = join(state: started(), connection: 7, caller: 1)
-  let #(state, ended) = feed(state, WatchEnded(WatchId(1)))
+  let #(state, ended) = feed(state, WatchEnded(WatchId(1), step.Crashed))
   assert ended == Effects([])
     as "the unit's end removes the player, as a connection's end did; nothing is sent to the unit that ended and no other player saw it"
   let #(_, again) = join(state:, connection: 7, caller: 2)
@@ -382,7 +384,7 @@ pub fn a_character_whose_class_and_faction_have_no_novice_set_is_refused_and_tak
 pub fn a_watch_that_names_no_player_is_an_error_and_changes_nothing_test() -> Nil {
   use <- owned_test.run(5000)
   let #(state, first) = join(state: started(), connection: 7, caller: 1)
-  let #(state, taken) = feed(state, WatchEnded(WatchId(9)))
+  let #(state, taken) = feed(state, WatchEnded(WatchId(9), step.Crashed))
   let assert [line] = support.logs_of(step: taken, level: LogError)
     as "a watch the rule never opened is a bug"
   assert line.about

@@ -373,7 +373,8 @@ pub fn a_creature_stops_when_its_run_ends_and_when_the_server_stops_test() -> Ni
   use <- owned_test.run(5000)
   let #(state, _) =
     feed(state: creature(), at_ms: 5000, event: OwnEvent(Started))
-  let #(_, taken) = feed(state:, at_ms: 6000, event: WatchEnded(WatchId(1)))
+  let #(_, taken) =
+    feed(state:, at_ms: 6000, event: WatchEnded(WatchId(1), step.Crashed))
   assert support.stops(taken) as "the end of its run ends the creature"
   let #(_, taken) =
     feed(state:, at_ms: 6000, event: step.Stopping(deadline_ms: 11_000))
@@ -1371,11 +1372,13 @@ pub fn run_watch_end_still_stops_creature_test() -> Nil {
       modifier: sprint(),
       at_ms: 6000,
     )
-  let #(_, run_ended) = feed(state:, at_ms: 7000, event: WatchEnded(WatchId(1)))
+  let #(_, run_ended) =
+    feed(state:, at_ms: 7000, event: WatchEnded(WatchId(1), step.Crashed))
   assert support.stops(run_ended) as "the run's end ends the creature"
   let assert process.Abnormal(crash) =
     ask_support.ended_running(fn() {
-      let _stepped = feed(state:, at_ms: 7000, event: WatchEnded(WatchId(2)))
+      let _stepped =
+        feed(state:, at_ms: 7000, event: WatchEnded(WatchId(2), step.Crashed))
       Nil
     })
     as "a watch that is not the run's crashes the creature"

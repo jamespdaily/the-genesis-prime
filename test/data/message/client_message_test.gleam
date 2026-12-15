@@ -109,6 +109,8 @@ import genesis_prime/data/message/send_whisper.{SendWhisper}
 import genesis_prime/data/message/sprint.{Sprint}
 import genesis_prime/data/message/statistic_event.{StatisticEvent}
 import genesis_prime/data/message/stuck_recall.{StuckRecall}
+import genesis_prime/data/message/supply_satchel_move_in.{SupplySatchelMoveIn}
+import genesis_prime/data/message/supply_satchel_move_out.{SupplySatchelMoveOut}
 import genesis_prime/data/message/take_loot.{TakeLoot}
 import genesis_prime/data/message/take_me_home_request.{TakeMeHomeRequest}
 import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
@@ -601,6 +603,21 @@ pub fn client_samples() -> List(#(Int, client_message.ClientMessage)) {
       client_message.ItemDelete(
         message: ItemDelete(place: ItemPlace(location: 1, bag_index: 4)),
       ),
+    ),
+    #(
+      0x012A,
+      client_message.SupplySatchelMoveIn(message: SupplySatchelMoveIn(
+        item_guid: 0x1_0000_0001,
+        count: 40,
+      )),
+    ),
+    #(
+      0x0184,
+      client_message.SupplySatchelMoveOut(message: SupplySatchelMoveOut(
+        material_id: 11,
+        count: 25,
+        place: ItemPlace(location: 300, bag_index: 0xffffffff),
+      )),
     ),
     #(
       0x0400,

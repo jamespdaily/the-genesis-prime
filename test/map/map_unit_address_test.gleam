@@ -78,7 +78,11 @@ fn issued(ops ops: List(Op)) -> List(UnitAddress) {
           case dict.get(watches, connection) {
             Ok(watch) -> {
               let #(state, _) =
-                spawns.feed(state:, at_ms:, event: WatchEnded(watch))
+                spawns.feed(
+                  state:,
+                  at_ms:,
+                  event: WatchEnded(watch, step.Crashed),
+                )
               #(state, dict.delete(watches, connection), addresses)
             }
             Error(Nil) -> #(state, watches, addresses)

@@ -1,30 +1,33 @@
-//// How a run of the sweep is held to the committed baseline: a line whose words fall in rank or
-//// change to another word of the same rank fails, so does one whose credits differ; a word that
-//// rises is a note to re-baseline; a run that is not whole (a missing line, a new one, a vendor
-//// not seated) fails.
+//// How a run of the sweep is held to the committed baseline: a line whose words (buy, refund sale
+//// and plain sale each) fall in rank or change to another word of the same rank fails, so does
+//// one whose credits differ; a word that rises is a note to re-baseline; a run that is not whole
+//// (a missing line, a new one, a vendor not seated) fails.
 ////
 //// The baseline records this server's own answers at the commit that wrote it. Nothing traces
 //// a line of it to the client: it holds the server to what it answered then, so a change of
 //// answer is seen, and does not say that an answer is right.
 
+import bots/sweep_gate.{type BadLine, type Verdict, BadLine, Verdict}
 import gleam/bool
-import gleam/dict
 import gleam/int
 import gleam/list
 import gleam/order
 import gleam/result
 import gleam/string
 
-/// One line of the baseline: one `vendor_item` row, the words of its buy and its sale, the
-/// credits each moved, and whether the real client checks the item by sight.
+/// One line of the baseline: one `vendor_item` row, the words of its buy, its refund sale (inside
+/// the window) and its plain sale (after it), the credits each moved, and whether the real
+/// client checks the item by sight.
 pub type Line {
   Line(
     creature_id: Int,
     position: Int,
     item2_id: Int,
     buy: String,
+    refund: String,
     sell: String,
     spent: Int,
+    refunded: Int,
     gained: Int,
     sample: Bool,
   )
@@ -35,19 +38,10 @@ pub type Run {
   Run(seated: List(Int), lines: List(Line))
 }
 
-/// What the comparison says: failures end the gate, notes are printed.
-pub type Verdict {
-  Verdict(failures: List(String), notes: List(String))
-}
-
-/// A line of a baseline file that is not a line of the table.
-pub type BadLine {
-  BadLine(line: String)
-}
-
-/// The text of a file that holds one line of the table on each of its lines, its eight columns
-/// separated by tabs: the creature, the position, the Item2 id, the buy word, the sale word,
-/// the credits spent, the credits gained, and `sample` or `-`.
+/// The text of a file that holds one line of the table on each of its lines, its ten columns
+/// separated by tabs: the creature, the position, the Item2 id, the buy word, the refund word,
+/// the credits spent, the credits refunded, the plain sale word, the credits gained, and
+/// `sample` or `-`.
 pub fn render(lines lines: List(Line)) -> String {
   list.map(lines, fn(line) { render_line(line:) <> "\n" })
   |> string.concat
@@ -60,8 +54,10 @@ fn render_line(line line: Line) -> String {
       int.to_string(line.position),
       int.to_string(line.item2_id),
       line.buy,
-      line.sell,
+      line.refund,
       int.to_string(line.spent),
+      int.to_string(line.refunded),
+      line.sell,
       int.to_string(line.gained),
       case line.sample {
         True -> "sample"
@@ -87,11 +83,23 @@ pub fn parse(text text: String) -> Result(List(Line), BadLine) {
 fn parse_line(line line: String) -> Result(Line, BadLine) {
   let bad = BadLine(line:)
   case string.split(line, "\t") {
-    [creature, position, item, buy, sell, spent, gained, sample] -> {
+    [
+      creature,
+      position,
+      item,
+      buy,
+      refund,
+      spent,
+      refunded,
+      sell,
+      gained,
+      sample,
+    ] -> {
       use creature_id <- result.try(number(creature, bad))
       use position <- result.try(number(position, bad))
       use item2_id <- result.try(number(item, bad))
       use spent <- result.try(number(spent, bad))
+      use refunded <- result.try(number(refunded, bad))
       use gained <- result.try(number(gained, bad))
       use sample <- result.try(case sample {
         "sample" -> Ok(True)
@@ -103,8 +111,10 @@ fn parse_line(line line: String) -> Result(Line, BadLine) {
         position:,
         item2_id:,
         buy:,
+        refund:,
         sell:,
         spent:,
+        refunded:,
         gained:,
         sample:,
       ))
@@ -140,45 +150,20 @@ pub fn compare(baseline baseline: List(Line), run run: Run) -> Verdict {
       <> int.to_string(creature_id)
       <> " is in the baseline and was not seated in the run"
     })
-  let in_run = keyed(run.lines)
-  let in_baseline = keyed(baseline)
-  let verdicts =
-    list.filter(baseline, fn(line) {
-      !list.contains(unseated, line.creature_id)
-    })
-    |> list.map(fn(was) {
-      case dict.get(in_run, row_key(was)) {
-        Ok(now) -> line_verdict(was:, now:)
-        Error(Nil) ->
-          Verdict(
-            failures: [name(was) <> " is missing from the run"],
-            notes: [],
-          )
-      }
-    })
-  let new_failures =
-    list.filter_map(run.lines, fn(now) {
-      case dict.has_key(in_baseline, row_key(now)) {
-        True -> Error(Nil)
-        False -> Ok(name(now) <> " is not in the baseline")
-      }
-    })
-  Verdict(
-    failures: list.flatten([
-      unseated_failures,
-      list.flat_map(verdicts, fn(verdict) { verdict.failures }),
-      new_failures,
-    ]),
-    notes: list.flat_map(verdicts, fn(verdict) { verdict.notes }),
+  sweep_gate.compare(
+    baseline:,
+    run: run.lines,
+    whole: unseated_failures,
+    key: row_key,
+    compared: fn(line: Line) { !list.contains(unseated, line.creature_id) },
+    judge: fn(was, now) { line_verdict(was:, now:) },
+    run_lacks: fn(was) { name(was) <> " is missing from the run" },
+    baseline_lacks: fn(now) { name(now) <> " is not in the baseline" },
   )
 }
 
 fn row_key(line line: Line) -> #(Int, Int, Int) {
   #(line.creature_id, line.position, line.item2_id)
-}
-
-fn keyed(lines lines: List(Line)) -> dict.Dict(#(Int, Int, Int), Line) {
-  list.map(lines, fn(line) { #(row_key(line), line) }) |> dict.from_list
 }
 
 fn name(line line: Line) -> String {
@@ -195,6 +180,7 @@ fn name(line line: Line) -> String {
 /// reasons); a word that rose and nothing worse is a note to re-baseline.
 fn line_verdict(was was: Line, now now: Line) -> Verdict {
   let buy = word_change(what: "buy", was: was.buy, now: now.buy)
+  let refund = word_change(what: "refund", was: was.refund, now: now.refund)
   let sell = word_change(what: "sale", was: was.sell, now: now.sell)
   let spent =
     credits_change(
@@ -202,6 +188,13 @@ fn line_verdict(was was: Line, now now: Line) -> Verdict {
       same_word: was.buy == now.buy,
       was: was.spent,
       now: now.spent,
+    )
+  let refunded =
+    credits_change(
+      what: "refunded",
+      same_word: was.refund == now.refund,
+      was: was.refunded,
+      now: now.refunded,
     )
   let gained =
     credits_change(
@@ -216,18 +209,19 @@ fn line_verdict(was was: Line, now now: Line) -> Verdict {
   }
   let failures =
     list.flatten([
-      list.filter_map([buy, sell], fn(change) {
+      list.filter_map([buy, refund, sell], fn(change) {
         case change {
           Fell(text) -> Ok(text)
           _ -> Error(Nil)
         }
       }),
       spent,
+      refunded,
       gained,
       sample,
     ])
   let rises =
-    list.filter_map([buy, sell], fn(change) {
+    list.filter_map([buy, refund, sell], fn(change) {
       case change {
         Rose(text) -> Ok(text)
         _ -> Error(Nil)

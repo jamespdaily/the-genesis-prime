@@ -98,7 +98,7 @@ pub fn the_deadline_timer_is_cancelled_while_the_connection_waits_to_claim_and_s
   let #(waiting, taken) =
     game_connection_support.step(
       entered,
-      support.input_at_ms(ms: 5000, event: WatchEnded(WatchId(1))),
+      support.input_at_ms(ms: 5000, event: WatchEnded(WatchId(1), step.Crashed)),
     )
   assert timer_effects(taken:) == [OwnEffect(CancelTimer(deadline_timer))]
     as "the wait to claim cancels the deadline timer"

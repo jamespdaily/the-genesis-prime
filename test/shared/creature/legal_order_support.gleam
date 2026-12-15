@@ -617,7 +617,7 @@ fn creature_ended(life life: Int) -> Mail {
   order_explorer.Mail(
     to: MapProcess,
     from: FromCreature,
-    input: ToMap(step.WatchEnded(step.WatchId(life))),
+    input: ToMap(step.WatchEnded(step.WatchId(life), step.Crashed)),
     name: "Creature ended",
   )
 }

@@ -657,15 +657,16 @@ pub type QuestsOfCharactersOfAccountsNamedRow {
     quest_ms_left: Option(Int),
     objective_ms_left: Option(List(Int)),
     kill_mask: Option(List(Int)),
-    used_objective: List(Int),
-    used_spawn: List(Int),
+    used_objective: Option(List(Int)),
+    used_spawn: Option(List(Int)),
   )
 }
 
 /// The quests recorded for the characters of the accounts with these login names,
 /// in the order of their characters and quest ids, with every column the fixture
 /// of a recorded session keeps (genesis_prime/platform/recording/fixture). A row of a
-/// state but 1 and 2 has no active entry, so its active columns are NULL. Only a
+/// state but 1 and 2 has no active entry, so its active columns and its two arrays of objects
+/// counted are NULL. Only a
 /// completed row (state 3) has a time (`character_quest_completed_has_a_time`):
 /// `completed_at_microseconds` is its Unix time in whole microseconds, the
 /// column's own precision, and 0 for a row of another state, since squirrel cannot
@@ -693,8 +694,11 @@ pub fn quests_of_characters_of_accounts_named(
       decode.optional(decode.list(decode.int)),
     )
     use kill_mask <- decode.field(10, decode.optional(decode.list(decode.int)))
-    use used_objective <- decode.field(11, decode.list(decode.int))
-    use used_spawn <- decode.field(12, decode.list(decode.int))
+    use used_objective <- decode.field(
+      11,
+      decode.optional(decode.list(decode.int)),
+    )
+    use used_spawn <- decode.field(12, decode.optional(decode.list(decode.int)))
     decode.success(QuestsOfCharactersOfAccountsNamedRow(
       character_id:,
       quest_id:,
@@ -715,7 +719,8 @@ pub fn quests_of_characters_of_accounts_named(
   "-- The quests recorded for the characters of the accounts with these login names,
 -- in the order of their characters and quest ids, with every column the fixture
 -- of a recorded session keeps (genesis_prime/platform/recording/fixture). A row of a
--- state but 1 and 2 has no active entry, so its active columns are NULL. Only a
+-- state but 1 and 2 has no active entry, so its active columns and its two arrays of objects
+-- counted are NULL. Only a
 -- completed row (state 3) has a time (`character_quest_completed_has_a_time`):
 -- `completed_at_microseconds` is its Unix time in whole microseconds, the
 -- column's own precision, and 0 for a row of another state, since squirrel cannot
