@@ -52,6 +52,8 @@ pub fn place(
       limit:,
       wanted: amount,
       words: store.ItemWords(..store.plain_words, charges:, expires_at_unix_ms:),
+      now_unix_ms: unix_ms,
+      joins: True,
     )
   {
     Error(Nil) -> Error(NoRoom)

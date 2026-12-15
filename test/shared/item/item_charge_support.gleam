@@ -10,6 +10,7 @@ import genesis_prime/character/world_entry
 import genesis_prime/connection/connection as game_connection
 import genesis_prime/data/message/item_place.{type ItemPlace, ItemPlace}
 import genesis_prime/data/message/item_use.{ItemUse}
+import genesis_prime/data/message/shared_item.{type SharedItem}
 import genesis_prime/data/table/id.{Creature2Id, Item2Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/map/message.{ObjectsSeen}
@@ -88,6 +89,7 @@ pub fn held(
       charges:,
       item_flags: 0,
       expires_at_unix_ms: None,
+      refund: None,
     ),
   )
 }
@@ -109,6 +111,7 @@ pub fn unset(
     random_stats: 0,
     item_flags: 0,
     expires_at_unix_ms: None,
+    refund: None,
   )
 }
 
@@ -116,6 +119,23 @@ pub fn unset(
 /// the fill), the items the player enters with, and the 0x111 frames of the entry.
 pub type Entry {
   Entry(asked: List(WorldRequest), items: List(HeldItem), frames: List(Frame))
+}
+
+/// The item record of each 0x111 a class 4, faction 167 character's entry sends for the Novice
+/// set and these `items` (guids 8 to 999 are the ones given), sorted by guid.
+pub fn sent_items(items items: List(HeldItem)) -> List(SharedItem) {
+  let character =
+    world_entry_support.character(class: 4, faction: 167, level: 1)
+  let entry =
+    entry_of(
+      tables: fixture_tables.shared(),
+      held: list.append(world_entry_support.novice_items(character:), items),
+      unset: [],
+    )
+  world_entry_support.items_added(frames: entry.frames)
+  |> list.map(fn(added) { added.held_item.item })
+  |> list.sort(fn(a, b) { int.compare(a.item_guid, b.item_guid) })
+  |> list.filter(fn(sent) { sent.item_guid > 7 && sent.item_guid < 1000 })
 }
 
 /// The entry of a character on these tables whose load holds the items `held` (with their

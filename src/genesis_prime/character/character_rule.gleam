@@ -202,6 +202,7 @@ import genesis_prime/shared/item/item_charge
 import genesis_prime/shared/item/item_expiry
 import genesis_prime/shared/item/item_lookup
 import genesis_prime/shared/item/item_property
+import genesis_prime/shared/item/item_refund
 import genesis_prime/shared/item/loadout.{type Loadout}
 import genesis_prime/shared/item/reward_property
 import genesis_prime/shared/player/achievement_book
@@ -1517,7 +1518,7 @@ fn forwarded(
     intent_character.QuestTurnedIn(turn_in:) ->
       turn_in_asked(state:, rules:, now:, seq:, facts:, message: turn_in)
     intent_character.Inventory(asked:) ->
-      moved(state:, rules:, seq:, facts:, asked:)
+      moved(state:, rules:, now:, seq:, facts:, asked:)
     intent_character.Purchase(buy:) ->
       bought(state:, rules:, now:, seq:, facts:, buy:)
     intent_character.LootTake(take:) ->
@@ -1526,7 +1527,8 @@ fn forwarded(
       loot_vacuum_asked(state:, rules:, seq:, facts:)
     intent_character.BuyBack(back:) ->
       bought_back(state:, rules:, now:, seq:, facts:, back:)
-    intent_character.Sale(asked:) -> sold(state:, rules:, seq:, facts:, asked:)
+    intent_character.Sale(asked:) ->
+      sold(state:, rules:, now:, seq:, facts:, asked:)
     intent_character.TradeskillLearn(learn:, replaced:) ->
       tradeskill_taken(state:, rules:, seq:, learn:, replaced:)
     intent_character.Chat(..) ->
@@ -3678,6 +3680,7 @@ fn inventory_effects(
 fn moved(
   state state: State,
   rules rules: Rules,
+  now now: Now,
   seq seq: Int,
   facts facts: unit_facts.Facts,
   asked asked: inventory.Asked,
@@ -3695,6 +3698,7 @@ fn moved(
         system: reward_property.hybrid_system,
         tier: reward_property.signature_tier,
       ),
+      now_unix_ms: step.unix_milliseconds(now:),
       asked:,
     )
   {
@@ -3750,6 +3754,7 @@ fn bought(
       tables: rules.tables,
       vendors: rules.quests.vendors,
       now_unix_ms: step.unix_milliseconds(now:),
+      refund_window_ms: rules.numbers.refund_window_ms,
       logged: state.logged,
     ),
   )
@@ -3889,6 +3894,7 @@ fn ask_purchase(
 fn sold(
   state state: State,
   rules rules: Rules,
+  now now: Now,
   seq seq: Int,
   facts facts: unit_facts.Facts,
   asked asked: vendor_sale.Asked,
@@ -3904,6 +3910,7 @@ fn sold(
       facts:,
       tables: rules.tables,
       vendors: rules.quests.vendors,
+      now_unix_ms: step.unix_milliseconds(now:),
       logged: state.logged,
     )
   {
@@ -5177,7 +5184,7 @@ fn expiring(
       now_unix_ms: step.unix_milliseconds(now:),
     )
   {
-    [] -> #(state, items_restarted(items: state.items, now:))
+    [] -> refunds_closed(state:, now:)
     [item, ..] -> {
       let moving = inventory.expiring(items: state.items, item:)
       asks_store(
@@ -5190,6 +5197,42 @@ fn expiring(
         ),
         kind: character_ask.MovingItem(moving:, facts:, seq: None),
       )
+    }
+  }
+}
+
+/// The item timer fired with no item run out: each stack whose refund window has ended and
+/// whose bit 3 is clear gets bit 3, held in memory only, and the unit is given the items with
+/// one 0x567 for each (`item_refund.closed_at`); nothing is written, since the sale and the
+/// load read the end moment. A firing that finds none only starts the timer again.
+fn refunds_closed(state state: State, now now: Now) -> #(State, List(Out)) {
+  case
+    item_refund.closed_at(
+      items: state.items,
+      now_unix_ms: step.unix_milliseconds(now:),
+    )
+  {
+    [] -> #(state, items_restarted(items: state.items, now:))
+    closed -> {
+      let items =
+        list.map(state.items, fn(item) {
+          case list.find(closed, fn(each) { each.item_guid == item.item_guid }) {
+            Ok(each) -> each
+            Error(Nil) -> item
+          }
+        })
+      let #(state, copied, _) =
+        items_copied(
+          state: State(..state, items:),
+          items:,
+          before: list.map(closed, fn(item) {
+            inventory.item_flags_changed_frame(
+              guid: item.item_guid,
+              item_flags: item.words.item_flags,
+            )
+          }),
+        )
+      #(state, list.append(copied, items_restarted(items:, now:)))
     }
   }
 }
