@@ -51,6 +51,7 @@
 
 import genesis_prime/character/interaction
 import genesis_prime/character/item/equip_requirement
+import genesis_prime/character/item/supply_satchel
 import genesis_prime/character/quest/quest_log.{type QuestLog}
 import genesis_prime/character/reputation_standing
 import genesis_prime/data/gap
@@ -74,7 +75,7 @@ import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/periodic_quest_group
 import genesis_prime/data/table/quest2.{type Quest2}
 import genesis_prime/platform/step/step.{type LogLevel}
-import genesis_prime/platform/store/store.{type HeldItem}
+import genesis_prime/platform/store/store.{type HeldItem, type HeldMaterial}
 import genesis_prime/shared/creature/creature_quest
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/quest/quest_row
@@ -291,7 +292,7 @@ pub fn can_accept(
     #(0x42, fn() { level_and_quests(quest:, asker:, mask:) }),
     #(0x80, fn() { exclusions(quest:, asker:) }),
     #(0x10, fn() { reputation(tables:, quest:, asker:) }),
-    #(0x20, fn() { prerequisite_item(quest:, asker:) }),
+    #(0x20, fn() { prerequisite_item(tables:, quest:, asker:) }),
     #(0x400, fn() { prerequisite_met(tables:, quest:, asker:) }),
     #(0x800, fn() { path(quest:, asker:) }),
     #(0x2000, fn() { log_has_room(tables:, quest:, asker:) }),
@@ -746,39 +747,55 @@ fn reputation(
 /// `0x140552550`).
 const counted_locations = [0, 1, 8, 9]
 
+/// The mask check 7 passes to `0x1403ac840`; it holds bit 1, so the supply satchel's count counts.
+const counted_mask = 0x303
+
 /// How many of the Item2 the player holds in the counted locations: the sum of the
 /// stacks there (a stack's `stack_count`), which a collect objective takes as its
-/// progress. The client also adds the supply satchel's count of the Item2
-/// (`0x1403ac840`); the server holds no satchel items, so none is counted here. Locations 8
-/// and 9 are counted as the client counts them. The server places no item there and refuses
-/// a move there (the inventory's 3 to 99 guard), so the count is 0 there on both sides; no
-/// client text names what 8 and 9 are (InventoryConstructor `0x1403faa60` builds them): a
-/// gap, listed in `gaps()`.
+/// progress, plus the supply satchel's count of the Item2's material, which the client adds
+/// when the mask holds bit 1 (`0x1403ac840`, `genesis_prime/character/item/supply_satchel`).
+/// Locations 8 and 9 are counted as the client counts them. The server places no item there
+/// and refuses a move there (the inventory's 3 to 99 guard), so the count is 0 there on both
+/// sides; no client text names what 8 and 9 are (InventoryConstructor `0x1403faa60` builds
+/// them): a gap, listed in `gaps()`.
 pub fn held_count(
+  tables tables: table_store.Tables,
   items items: List(HeldItem),
+  materials materials: List(HeldMaterial),
   item2_id item2_id: Item2Id,
 ) -> Int {
-  list.fold(items, 0, fn(total, item) {
-    case
-      item.item2_id == item2_id
-      && list.contains(counted_locations, item.location)
-    {
-      True -> total + item.stack_count
-      False -> total
-    }
-  })
+  let in_items =
+    list.fold(items, 0, fn(total, item) {
+      case
+        item.item2_id == item2_id
+        && list.contains(counted_locations, item.location)
+      {
+        True -> total + item.stack_count
+        False -> total
+      }
+    })
+  in_items
+  + supply_satchel.counted(
+    tables:,
+    held: materials,
+    item2_id:,
+    mask: counted_mask,
+  )
 }
 
 /// Check 7: the item the quest needs, 0 for none, held in one of the counted locations
 /// (`0x140552550` refuses a count of 0, and a stack holds at least one).
 fn prerequisite_item(
+  tables tables: table_store.Tables,
   quest quest: Quest2,
   asker asker: Asker,
 ) -> Result(Nil, Stop) {
   refuse_when(
     when: quest.preq_item != 0
       && held_count(
+      tables:,
       items: asker.checker.items,
+      materials: asker.checker.materials,
       item2_id: Item2Id(quest.preq_item),
     )
       == 0,
@@ -1019,10 +1036,6 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Quest acceptance",
       missing: "item locations 8 and 9, which the client counts for a quest's prerequisite item, are not named by any client text: the server places no item there and refuses a move there (the inventory's 3 to 99 guard), so its count there is 0 as the client's is",
-    ),
-    gap.Entry(
-      area: "Quest objectives",
-      missing: "the count of an item in the supply satchel, which the client adds to what a collect objective counts: the server holds no satchel items",
     ),
   ])
 }

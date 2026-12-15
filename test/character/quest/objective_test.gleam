@@ -112,7 +112,9 @@ import genesis_prime/data/table/quest2
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place
 import genesis_prime/data/world/target_group
-import genesis_prime/platform/store/store.{ActiveQuest, ActiveRow, HeldItem}
+import genesis_prime/platform/store/store.{
+  ActiveQuest, ActiveRow, HeldItem, HeldMaterial,
+}
 import genesis_prime/shared/quest/objective_event.{
   Cast, CastTarget, Killed, SpawnedUnit, TalkedTo, Used,
 }
@@ -1064,6 +1066,7 @@ fn settled(
     log:,
     tables:,
     items:,
+    materials: [],
     zones:,
     place: place_support.live_character_place(),
   )
@@ -1073,6 +1076,7 @@ fn settled_at(
   log log: quest_log.QuestLog,
   tables tables: table_store.Tables,
   items items: List(store.HeldItem),
+  materials materials: List(store.HeldMaterial),
   zones zones: List(Int),
   place place: start_place.Place,
 ) -> objective.Advanced {
@@ -1089,6 +1093,7 @@ fn settled_at(
     held_objectives: set.new(),
     unix_ms: settled_at_ms,
     scripts: objective.no_rows(),
+    materials:,
   )
 }
 
@@ -2071,7 +2076,14 @@ pub fn a_place_arrival_opens_a_finish_objective_that_counts_in_the_same_pass_tes
     )
   assert settled(log:, tables:, items: [], zones: []).effects == []
     as "away from the marker the place objective is not done, so the finish objective behind it (flags 3) is not open"
-  assert settled_at(log:, tables:, items: [], zones: [], place: at_the_marker).effects
+  assert settled_at(
+      log:,
+      tables:,
+      items: [],
+      materials: [],
+      zones: [],
+      place: at_the_marker,
+    ).effects
     == [
       SendProgress(quest_id: 9492, objective_index: 0, progress: 1),
       SendProgress(quest_id: 9492, objective_index: 1, progress: 1),
@@ -4366,4 +4378,54 @@ pub fn the_scripted_objective_stand_ins_have_an_entry_test() -> Nil {
     string.contains(entry.missing, "as a guess")
   })
     as "the stand-in completion of a required objective with no script is reported as a guess"
+}
+
+pub fn a_collect_objective_counts_the_satchel_and_the_bags_together_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use tables <- quest_support.with_objectives(edits: [])
+  // Quest 9077's third objective, 16380 (type 4, Omni-Plasm 14781, count 5). The client counts the item
+  // over the locations 0x303 names and adds the satchel's count of its material when the mask
+  // holds bit 1 or bit 6 (`0x1403ac840`); material 11 is the item's (TradeskillMaterial row 11).
+  let log =
+    quest_support.log_of(rows: [
+      quest_support.accepted(quest_id: 9077, progress: [0, 0, 0]),
+    ])
+  // The quest's other objectives (16378 kill, 16379 go to) are not the item's; only the third is
+  // read here.
+  let counted = fn(items, materials) {
+    list.filter(
+      settled_at(
+        log:,
+        tables:,
+        items:,
+        materials:,
+        zones: [],
+        place: place_support.live_character_place(),
+      ).effects,
+      fn(effect) {
+        case effect {
+          SendProgress(objective_index: 2, ..) -> True
+          _ -> False
+        }
+      },
+    )
+  }
+  let in_the_bags = [held(item: 14_781, at: 1, slot: 0, stack: 2)]
+  let in_the_satchel = [HeldMaterial(material_id: 11, count: 2)]
+  assert counted(in_the_bags, [])
+    == [SendProgress(quest_id: 9077, objective_index: 2, progress: 2)]
+    as "the bags alone"
+  assert counted([], in_the_satchel)
+    == [SendProgress(quest_id: 9077, objective_index: 2, progress: 2)]
+    as "the satchel alone: 0x1403ac840 adds its u16"
+  assert counted(in_the_bags, in_the_satchel)
+    == [SendProgress(quest_id: 9077, objective_index: 2, progress: 4)]
+    as "both are one count, the value the 0x0361 carries"
+  assert counted([held(item: 14_781, at: 1, slot: 0, stack: 3)], [
+      HeldMaterial(material_id: 11, count: 4),
+    ])
+    == [
+      SendProgress(quest_id: 9077, objective_index: 2, progress: 5),
+    ]
+    as "7 held are capped at the objective's 5"
 }

@@ -1122,6 +1122,7 @@ pub fn a_stored_character_with_world_0_loads_as_no_place_test() -> Nil {
       tradeskills: [],
       achievements: [],
       titles: [],
+      materials: [],
       daily_login: store.no_daily_login,
       generic_unlocks: [],
       friendships: [],
@@ -1245,6 +1246,7 @@ pub fn a_load_gives_the_accounts_character_with_its_saved_place_and_not_another_
       tradeskills: [],
       achievements: [],
       titles: [],
+      materials: [],
       daily_login: store.no_daily_login,
       generic_unlocks: [],
       friendships: [],
@@ -4241,17 +4243,20 @@ fn buy_item(
 ) -> store.Answer {
   account_store_support.ask(
     store:,
-    request: Items(store.BuyFromVendor(
-      account_id: account,
-      character_id:,
-      session_epoch: character_support.epoch(epoch),
-      currency_type_id:,
-      held:,
-      cost:,
-      grow:,
-      make:,
-      item2_id: Item2Id(item2_id),
-    )),
+    request: Items(
+      store.BuyFromVendor(
+        account_id: account,
+        character_id:,
+        session_epoch: character_support.epoch(epoch),
+        currency_type_id:,
+        held:,
+        cost:,
+        grow:,
+        make:,
+        item2_id: Item2Id(item2_id),
+        satchel: [],
+      ),
+    ),
   )
 }
 

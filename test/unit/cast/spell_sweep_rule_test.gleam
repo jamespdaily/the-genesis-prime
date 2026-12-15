@@ -77,6 +77,7 @@ fn caster_of(
         tradeskill_tiers: prerequisite.no_tradeskill_tiers(),
         bar: None,
         achievements: None,
+        materials: [],
       ),
     )
   #(caster, bag)

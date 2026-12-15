@@ -64,17 +64,20 @@ fn buy(
 ) -> store.Answer {
   account_store_support.ask(
     store:,
-    request: Items(store.BuyFromVendor(
-      account_id: account,
-      character_id:,
-      session_epoch: character_support.epoch(epoch),
-      currency_type_id: 1,
-      held: 1000,
-      cost: 0,
-      grow: [],
-      make:,
-      item2_id: Item2Id(account_store_support.stackable_item2),
-    )),
+    request: Items(
+      store.BuyFromVendor(
+        account_id: account,
+        character_id:,
+        session_epoch: character_support.epoch(epoch),
+        currency_type_id: 1,
+        held: 1000,
+        cost: 0,
+        grow: [],
+        make:,
+        item2_id: Item2Id(account_store_support.stackable_item2),
+        satchel: [],
+      ),
+    ),
   )
 }
 

@@ -15,18 +15,22 @@ import bots/bot_frames
 import bots/fight_bot
 import bots/game_client
 import bots/item_bot
+import genesis_prime/character/character_frame
 import genesis_prime/connection/state as connection_state
 import genesis_prime/data/message/loot_notify
 import genesis_prime/data/message/loot_taken
+import genesis_prime/data/message/quest_objective_progress
 import genesis_prime/data/message/take_loot
 import genesis_prime/data/message/unit_create_pinata
 import genesis_prime/data/table/loader/store
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/root/server
 import genesis_prime/shared/creature/creature_drop.{Row}
+import gleam/int
 import gleam/list
 import gleam/option.{Some}
 import gleam/result
+import pog
 import shared/creature/spawn_support
 import support/character_tables
 import support/driven_time
@@ -40,6 +44,10 @@ import tools/owned_test
 
 const stimpack = 14_838
 
+/// Omni-Plasm, the item of TradeskillMaterial row 11 and of the type 4 objective 16380 of quest
+/// 9077 (count 5).
+const omni_plasm = 14_781
+
 /// A Medic of level 1 has killed the planted Beast whose list holds one stimpack, and every frame
 /// is read up to the loot notify and the pickup unit.
 type Killed {
@@ -51,7 +59,13 @@ type Killed {
   )
 }
 
-fn killed_for_a_drop(tables tables: store.Tables) -> Killed {
+/// The kill of the planted Beast whose list holds one `item2_id`, for a character the rows of
+/// `planted` (given the pool and the character's id, before the play) are written for.
+fn killed_for_a_drop(
+  tables tables: store.Tables,
+  item2_id item2_id: Int,
+  planted planted: fn(pog.Connection, Int) -> Nil,
+) -> Killed {
   let assert Ok(lists) =
     creature_drop.select(
       rows: [
@@ -60,7 +74,7 @@ fn killed_for_a_drop(tables tables: store.Tables) -> Killed {
           list_id: 1,
           kills: 20,
           rank_guess: False,
-          item2_id: Some(stimpack),
+          item2_id: Some(item2_id),
           drops: Some(3),
         ),
       ],
@@ -103,6 +117,7 @@ fn killed_for_a_drop(tables tables: store.Tables) -> Killed {
       class_id: 4,
       level: 1,
     )
+  planted(pog.named_connection(started.settings.pool.pool_name), character)
   send_play(game:, character_id: character)
   let #(entry, have) =
     game_client.read_until(game:, have: <<>>, found: fn(frames) {
@@ -153,7 +168,7 @@ pub fn a_kill_sends_loot_notify_and_pickup_units_and_leaves_the_bags_alone_throu
     without_paralytic_surges_recharge,
   ])
   let Killed(started:, game:, frames:, beast_unit_id:) =
-    killed_for_a_drop(tables:)
+    killed_for_a_drop(tables:, item2_id: stimpack, planted: fn(_, _) { Nil })
   let notifies =
     bot_frames.decoded(frames, loot_notify.message_id, loot_notify.decode)
   let assert [notify] = notifies as "one loot notify for the one drop"
@@ -186,7 +201,7 @@ pub fn a_kill_then_a_take_sends_the_bag_update_and_the_0x8a5_in_order_test() -> 
     without_paralytic_surges_recharge,
   ])
   let Killed(started:, game:, frames:, beast_unit_id:) =
-    killed_for_a_drop(tables:)
+    killed_for_a_drop(tables:, item2_id: stimpack, planted: fn(_, _) { Nil })
   let assert [notify] =
     bot_frames.decoded(frames, loot_notify.message_id, loot_notify.decode)
   let assert [item] = notify.items
@@ -215,6 +230,80 @@ pub fn a_kill_then_a_take_sends_the_bag_update_and_the_0x8a5_in_order_test() -> 
     as "the answer names the corpse, the owner the notify named"
   assert taken.item.loot_id == item.loot_id
     as "and the loot id of the pickup unit the client destroys on it (0x1403db050)"
+  game_client.close(game:)
+  login_support.stop(started)
+}
+
+/// Quest 9077 accepted with its objective 16380 (Omni-Plasm, count 5) at 0.
+fn the_collect_quest_is_accepted(
+  pool: pog.Connection,
+  character_id: Int,
+) -> Nil {
+  let assert Ok(_) =
+    pog.query(
+      "insert into character_quest (character_id, quest_id, state, completed_at, placeholder_objective_id, tracked, done_mask, progress, quest_ms_left, objective_ms_left, kill_mask, used_objective, used_spawn) values ($1, 9077, 1, null, 0, false, 0, '{0,0,0}', 0, '{0,0,0}', '{0,0,0,0,0,0}', '{}', '{}')",
+    )
+    |> pog.parameter(pog.int(character_id))
+    |> pog.execute(pool)
+    as "the quest row is inserted"
+  Nil
+}
+
+pub fn a_taken_material_raises_the_satchel_count_and_the_collect_objective_test() -> Nil {
+  use <- owned_test.run(120_000)
+  // A Medic with quest 9077 accepted kills the Beast whose list holds Omni-Plasm, material 11,
+  // and takes the drop: the client is written the satchel's 0x0199 (`opcode.0x199`) and the
+  // objective's 0x0361 with the count the satchel holds (`0x1403ac840` adds the satchel to the
+  // count of the objective's item), and no 0x017F or 0x0111 for the material: the client raises
+  // its own toast from the rise of the count.
+  use tables <- fixture_tables.changes(edits: [
+    without_paralytic_surges_recharge,
+  ])
+  let Killed(started:, game:, frames:, ..) =
+    killed_for_a_drop(
+      tables:,
+      item2_id: omni_plasm,
+      planted: the_collect_quest_is_accepted,
+    )
+  let assert [notify] =
+    bot_frames.decoded(frames, loot_notify.message_id, loot_notify.decode)
+  let assert [item] = notify.items as "one item"
+  assert item.item_id == omni_plasm
+  let assert Ok(body) =
+    take_loot.encode(take_loot.TakeLoot(
+      owner_unit_id: notify.owner_unit_id,
+      loot_id: item.loot_id,
+      one_item: 0,
+    ))
+  game_client.send_world(game:, message_id: take_loot.message_id, body:)
+  let #(taking, _) =
+    game_client.read_until(game:, have: <<>>, found: fn(frames) {
+      list.any(frames, fn(frame) { frame.message_id == loot_taken.message_id })
+    })
+  let ids = list.map(taking, fn(frame) { frame.message_id })
+  let updates = list.filter(taking, fn(frame) { frame.message_id == 0x0199 })
+  assert updates
+    == [
+      character_frame.supply_satchel_update_frame(
+        material_id: 11,
+        stack_count: item.amount,
+      ),
+    ]
+    as "opcode.0x199: one update for the one material the take changed, the count it holds now"
+  assert !list.contains(ids, 0x017F) && !list.contains(ids, 0x0111)
+    as "no item frame for a material the satchel took"
+  let progress =
+    bot_frames.decoded(
+      taking,
+      quest_objective_progress.message_id,
+      quest_objective_progress.decode,
+    )
+  assert list.any(progress, fn(message) {
+    message.quest_id == 9077
+    && message.objective_index == 2
+    && message.progress == int.min(item.amount, 5)
+  })
+    as "the objective counts the satchel's count, up to its 5"
   game_client.close(game:)
   login_support.stop(started)
 }

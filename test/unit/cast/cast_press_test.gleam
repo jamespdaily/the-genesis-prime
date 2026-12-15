@@ -148,6 +148,7 @@ pub fn the_abilities_a_hit_row_placement_held_back_are_accepted_by_a_press_test(
             tradeskill_tiers: prerequisite.no_tradeskill_tiers(),
             bar: None,
             achievements: None,
+            materials: [],
           ),
         )
       let assert Ok(resolution) =
@@ -217,6 +218,7 @@ fn level_10_esper(
         tradeskill_tiers: prerequisite.no_tradeskill_tiers(),
         bar: None,
         achievements: None,
+        materials: [],
       ),
     )
   let assert Ok(index) =

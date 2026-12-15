@@ -51,6 +51,7 @@ fn looted(
     vendor_purchase.looted(
       item2_id: Item2Id(item2),
       count: 1,
+      materials: [],
       items: held,
       currencies: currency.from_held(held: []),
       tables:,

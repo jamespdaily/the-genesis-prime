@@ -64,16 +64,18 @@ fn spend(
   charges charges: Int,
   learn learn: List(Int),
 ) -> store.Request {
-  store.Items(SpendItem(
-    account_id: stored.account,
-    character_id: stored.character_id,
-    session_epoch: epoch,
-    item:,
-    stack_count:,
-    charges:,
-    learn:,
-    unlock: [],
-  ))
+  store.Items(
+    SpendItem(
+      account_id: stored.account,
+      character_id: stored.character_id,
+      session_epoch: epoch,
+      item:,
+      stack_count:,
+      charges:,
+      learn:,
+      unlock: [],
+    ),
+  )
 }
 
 fn delete(
@@ -82,14 +84,16 @@ fn delete(
   item item: HeldItem,
   learn learn: List(Int),
 ) -> store.Request {
-  store.Items(DeleteItem(
-    account_id: stored.account,
-    character_id: stored.character_id,
-    session_epoch: epoch,
-    item:,
-    learn:,
-    unlock: [],
-  ))
+  store.Items(
+    DeleteItem(
+      account_id: stored.account,
+      character_id: stored.character_id,
+      session_epoch: epoch,
+      item:,
+      learn:,
+      unlock: [],
+    ),
+  )
 }
 
 /// The recipe rows the character holds, in id order.

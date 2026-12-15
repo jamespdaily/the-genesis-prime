@@ -33,6 +33,7 @@ pub fn engineer() -> Wearer {
       tradeskill_tiers: prerequisite.no_tradeskill_tiers(),
       bar: option.None,
       achievements: option.None,
+      materials: [],
     ),
   )
 }

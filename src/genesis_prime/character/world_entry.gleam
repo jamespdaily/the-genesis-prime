@@ -313,6 +313,9 @@ pub opaque type State {
     /// The titles the store holds, as it held them, in title id order: the character keeps them
     /// whole (an id the CharacterTitle table lacks included) and a play's 0x18B is built from them.
     titles: List(store.HeldTitle),
+    /// The crafting materials the supply satchel holds, as the store held them, in material id
+    /// order: the character keeps them whole and a play's 0x25E counts are built from them.
+    materials: List(store.HeldMaterial),
     /// The ignored and rival entries the store holds, as it held them, in friendship id order:
     /// the character keeps them whole and a play's 0x3be is built from them.
     friendships: List(store.HeldFriendship),
@@ -381,6 +384,8 @@ pub opaque type State {
     achievements: List(store.HeldAchievement),
     /// The titles the character holds, as the store held them; a map change keeps the stay's own.
     titles: List(store.HeldTitle),
+    /// The supply satchel's counts as the store held them; a map change keeps the stay's own.
+    materials: List(store.HeldMaterial),
     /// The ignored and rival entries the character holds, as the store held them; a map change
     /// keeps the stay's own.
     friendships: List(store.HeldFriendship),
@@ -765,6 +770,7 @@ pub fn loaded(
         tradeskills:,
         achievements:,
         titles:,
+        materials:,
         friendships:,
         daily_login:,
         generic_unlocks:,
@@ -833,6 +839,7 @@ pub fn loaded(
                     tradeskills:,
                     achievements:,
                     titles:,
+                    materials:,
                     friendships:,
                     daily_login:,
                     generic_unlocks:,
@@ -870,6 +877,7 @@ pub fn loaded(
                     tradeskills:,
                     achievements:,
                     titles:,
+                    materials:,
                     friendships:,
                     daily_login:,
                     generic_unlocks:,
@@ -902,6 +910,7 @@ pub fn loaded(
       tradeskills:,
       achievements:,
       titles:,
+      materials:,
       friendships:,
       daily_login:,
       generic_unlocks:,
@@ -936,6 +945,7 @@ pub fn loaded(
             tradeskills:,
             achievements:,
             titles:,
+            materials:,
             friendships:,
             daily_login:,
             generic_unlocks:,
@@ -1020,6 +1030,7 @@ fn charges_asked(
   tradeskills tradeskills: List(store.HeldTradeskill),
   achievements achievements: List(store.HeldAchievement),
   titles titles: List(store.HeldTitle),
+  materials materials: List(store.HeldMaterial),
   friendships friendships: List(store.HeldFriendship),
   daily_login daily_login: store.HeldDailyLogin,
   generic_unlocks generic_unlocks: List(Int),
@@ -1064,6 +1075,7 @@ fn charges_asked(
           tradeskills:,
           achievements:,
           titles:,
+          materials:,
           friendships:,
           daily_login:,
           generic_unlocks:,
@@ -1148,6 +1160,7 @@ fn joining_a_play(
   tradeskills tradeskills: List(store.HeldTradeskill),
   achievements achievements: List(store.HeldAchievement),
   titles titles: List(store.HeldTitle),
+  materials materials: List(store.HeldMaterial),
   friendships friendships: List(store.HeldFriendship),
   daily_login daily_login: store.HeldDailyLogin,
   generic_unlocks generic_unlocks: List(Int),
@@ -1194,6 +1207,7 @@ fn joining_a_play(
           rest_experience:,
           currencies:,
           standings:,
+          materials:,
           bind_point: bind_point.held,
         )
       case
@@ -1241,6 +1255,7 @@ fn joining_a_play(
               tradeskills:,
               achievements:,
               titles:,
+              materials:,
               friendships:,
               daily_login:,
               generic_unlocks:,
@@ -1348,6 +1363,7 @@ pub fn joined(
       tradeskills:,
       achievements:,
       titles:,
+      materials:,
       friendships:,
       daily_login:,
       generic_unlocks:,
@@ -1422,6 +1438,7 @@ pub fn joined(
               faction_id: character.faction_id,
               quests:,
               items:,
+              materials:,
               place:,
               numbers:,
               arrival_objectives:,
@@ -1559,6 +1576,7 @@ pub fn joined(
               tradeskills:,
               achievements:,
               titles:,
+              materials:,
               friendships:,
               daily_login:,
               generic_unlocks:,
@@ -1828,6 +1846,7 @@ fn quest_log_sent(
   faction_id faction_id: Int,
   quests quests: QuestLog,
   items items: List(store.HeldItem),
+  materials materials: List(store.HeldMaterial),
   place place: Place,
   numbers numbers: GameNumbers,
   arrival_objectives arrival_objectives: Set(Int),
@@ -1843,6 +1862,7 @@ fn quest_log_sent(
           log:,
           tables:,
           items:,
+          materials:,
           zones: [],
           place:,
           standing: fn() { [] },
@@ -2149,6 +2169,7 @@ pub fn rejoining(
     tradeskills: character.tradeskills,
     achievements: character.achievements,
     titles: character.titles,
+    materials: character.materials,
     friendships: character.friendships,
     daily_login: character.daily_login,
     generic_unlocks: character.generic_unlocks,
@@ -2190,6 +2211,7 @@ fn joining(
   tradeskills tradeskills: List(store.HeldTradeskill),
   achievements achievements: List(store.HeldAchievement),
   titles titles: List(store.HeldTitle),
+  materials materials: List(store.HeldMaterial),
   friendships friendships: List(store.HeldFriendship),
   daily_login daily_login: store.HeldDailyLogin,
   generic_unlocks generic_unlocks: List(Int),
@@ -2236,6 +2258,7 @@ fn joining(
       tradeskills:,
       achievements:,
       titles:,
+      materials:,
       friendships:,
       daily_login:,
       generic_unlocks:,

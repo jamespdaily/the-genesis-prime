@@ -24,6 +24,13 @@
 ////                                   └─ Bought(amount, made): as a looted drop; the rule then removes the drop and answers 0x8A5
 //// ```
 ////
+//// - **A crafting material of a drop, a take or a gift goes to the supply satchel first**
+////   (`genesis_prime/character/item/supply_satchel`): up to the satchel's limit, the rest to the
+////   bags by the choice below, and the whole item is refused when the bags cannot take the rest.
+////   A buy and a buy back never route. The purchase then carries the satchel's changes
+////   (`Purchase.satchel`), which the store saves with the items; the answer `Bought` sends a
+////   0x199 per changed material before the item frames, and a drop the satchel took whole sends
+////   no 0x17F, as the client raises its own toast for the satchel's rise (`opcode.0x199`).
 //// - **The client checks neither stock nor cash in code** (`opcode.0xbe`): only the addon
 ////   does, so every check here is the server's, and each answers with the code the addon
 ////   shows. The sender sends nothing for a dead player or with no vendor interaction open.
@@ -100,11 +107,13 @@
 //// | the store changes nothing or refuses a place | 0x106 5, a warning, items and credits as before |
 //// | the connection ends while the store works | the store finishes or rolls back; the next login loads whichever |
 
+import genesis_prime/character/character_frame
 import genesis_prime/character/chat/chat
 import genesis_prime/character/interaction
 import genesis_prime/character/item/currency.{type Currencies}
 import genesis_prime/character/item/inventory
 import genesis_prime/character/item/random_stat
+import genesis_prime/character/item/supply_satchel
 import genesis_prime/character/vendor/vendor.{type Vendors}
 import genesis_prime/character/vendor/vendor_sale
 import genesis_prime/character/vendor/vendor_trade.{
@@ -175,6 +184,7 @@ pub type Purchase {
     held: Int,
     grow: List(store.StackGrowth),
     make: List(store.NewStack),
+    satchel: List(store.MaterialChange),
   )
 }
 
@@ -353,6 +363,7 @@ pub fn take_back(
             cost: entry.amount,
             currency_type_id: entry.currency_type_id,
             words: entry.words,
+            materials: [],
             items:,
             currencies:,
             tables:,
@@ -417,6 +428,7 @@ fn buy_from(
         currency_type_id: currency.credits_type,
       ),
     ),
+    materials: [],
     items:,
     currencies:,
     tables:,
@@ -431,6 +443,7 @@ fn buy_from(
 pub fn given(
   item2_id item2_id: Item2Id,
   count count: Int,
+  materials materials: List(store.HeldMaterial),
   items items: List(HeldItem),
   currencies currencies: Currencies,
   tables tables: table_store.Tables,
@@ -441,6 +454,7 @@ pub fn given(
     kind: Given,
     item2_id:,
     count:,
+    materials:,
     items:,
     currencies:,
     tables:,
@@ -456,6 +470,7 @@ fn free(
   kind kind: Kind,
   item2_id item2_id: Item2Id,
   count count: Int,
+  materials materials: List(store.HeldMaterial),
   items items: List(HeldItem),
   currencies currencies: Currencies,
   tables tables: table_store.Tables,
@@ -474,6 +489,7 @@ fn free(
     cost: 0,
     currency_type_id: currency.credits_type,
     words: store.ItemWords(..store.plain_words, charges:),
+    materials:,
     items:,
     currencies:,
     tables:,
@@ -488,6 +504,7 @@ fn free(
 pub fn looted(
   item2_id item2_id: Item2Id,
   count count: Int,
+  materials materials: List(store.HeldMaterial),
   items items: List(HeldItem),
   currencies currencies: Currencies,
   tables tables: table_store.Tables,
@@ -498,6 +515,7 @@ pub fn looted(
     kind: Looted,
     item2_id:,
     count:,
+    materials:,
     items:,
     currencies:,
     tables:,
@@ -512,6 +530,7 @@ pub fn taking(
   loot_id loot_id: Int,
   item2_id item2_id: Item2Id,
   count count: Int,
+  materials materials: List(store.HeldMaterial),
   items items: List(HeldItem),
   currencies currencies: Currencies,
   tables tables: table_store.Tables,
@@ -522,6 +541,7 @@ pub fn taking(
     kind: Taking(loot_id:),
     item2_id:,
     count:,
+    materials:,
     items:,
     currencies:,
     tables:,
@@ -541,6 +561,7 @@ fn asked(
   cost cost: Int,
   currency_type_id currency_type_id: Int,
   words words: store.ItemWords,
+  materials materials: List(store.HeldMaterial),
   items items: List(HeldItem),
   currencies currencies: Currencies,
   tables tables: table_store.Tables,
@@ -581,18 +602,23 @@ fn asked(
     )
     |> result.replace_error(NoItemRow(item2_id:)),
   )
-  case
-    inventory.placed(
-      items:,
-      item2_id:,
-      size:,
-      limit:,
-      wanted: items_bought,
-      words: store.ItemWords(..words, expires_at_unix_ms:),
-      now_unix_ms:,
-      joins: kind != Bought,
-    )
-  {
+  let routed =
+    routed(kind:, tables:, materials:, item2_id:, count: items_bought)
+  let placed = case routed.returned {
+    0 -> Ok(#([], []))
+    returned ->
+      inventory.placed(
+        items:,
+        item2_id:,
+        size:,
+        limit:,
+        wanted: returned,
+        words: store.ItemWords(..words, expires_at_unix_ms:),
+        now_unix_ms:,
+        joins: kind != Bought,
+      )
+  }
+  case placed {
     Error(Nil) ->
       Ok(not_placed(
         kind:,
@@ -615,10 +641,29 @@ fn asked(
           held:,
           grow:,
           make:,
+          satchel: routed.changes,
         ),
         logged:,
       ))
     }
+  }
+}
+
+/// Where `count` of an item goes in the satchel: a drop or a given item of a crafting material
+/// goes to the satchel first, up to its limit, and the rest to the bags. A bought or bought back
+/// item goes to the bags whole.
+fn routed(
+  kind kind: Kind,
+  tables tables: table_store.Tables,
+  materials materials: List(store.HeldMaterial),
+  item2_id item2_id: Item2Id,
+  count count: Int,
+) -> supply_satchel.Routed {
+  case kind {
+    Looted | Taking(..) | Given ->
+      supply_satchel.route(tables:, held: materials, item2_id:, count:)
+    Bought | BoughtBack(..) ->
+      supply_satchel.Routed(changes: [], returned: count)
   }
 }
 
@@ -751,6 +796,7 @@ pub fn request(
     cost: purchase.cost,
     grow: purchase.grow,
     make: purchase.make,
+    satchel: purchase.satchel,
     item2_id: purchase.item2_id,
   ))
 }
@@ -803,6 +849,10 @@ pub fn answered(
               )),
             ]
           },
+          list.map(
+            character_frame.supply_satchel_frames(changes: purchase.satchel),
+            Send,
+          ),
           list.map(purchase.grow, fn(growth) {
             Send(item_frame.count_changed_frame(
               guid: growth.item_guid,
@@ -941,5 +991,30 @@ pub fn gaps() -> List(gap.Entry) {
       area: "Vendor purchases",
       missing: "the refusals for the vendor's control states (60, 61), a stock row's prerequisite (15), Item_Unique (30) and sold out (13)",
     ),
+    gap.Entry(
+      area: "Vendor purchases",
+      missing: "a crafting material bought from a vendor or given as a quest reward goes to the bags, not the supply satchel: only a drop, a take and a gift route to the satchel, and no client code that chooses the place for a bought or rewarded item was found",
+    ),
   ]
+}
+
+/// The satchel after a purchase the store answered: the counts the purchase changed when the
+/// answer is `Bought`, else the counts as they were.
+pub fn satchel_after(
+  purchase purchase: Purchase,
+  answer answer: ItemsAnswer,
+  held held: List(store.HeldMaterial),
+) -> List(store.HeldMaterial) {
+  case answer {
+    store.Bought(..) -> supply_satchel.after(held:, changes: purchase.satchel)
+    ItemsNotSaved
+    | SaveRefused(..)
+    | store.ItemsSaved
+    | store.ItemMade(..)
+    | store.Sold(..)
+    | store.TurnedIn(..)
+    | store.CurrencySet(..)
+    | store.DailyLoginClaimed(..)
+    | store.DailyLoginAlreadyClaimed(..) -> held
+  }
 }

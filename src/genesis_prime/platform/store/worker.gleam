@@ -270,6 +270,15 @@ const residence_property_id_is_positive = "residence_property_id_is_positive"
 /// of the client's title id, which a title save refused answers `TitleRefused` with.
 const character_title_id_fits_14_bits = "character_title_id_fits_14_bits"
 
+/// The checks of the character_supply_satchel table (migration 0084) that a count fits the 16
+/// bits of the client's count and a material is one of its 512, which a purchase or a take of a
+/// drop that breaks one is answered `SaveRefused` with.
+const character_supply_satchel_count_fits_16_bits =
+  "character_supply_satchel_count_fits_16_bits"
+
+const character_supply_satchel_material_below_512 =
+  "character_supply_satchel_material_below_512"
+
 /// The check of the character table (migration 0085) that the shown title's id fits the 14 bits
 /// of the client's title id, which a shown title save refused answers `TitleRefused` with.
 const character_shown_title_id_fits_14_bits =
@@ -301,6 +310,8 @@ pub fn mapped_constraints() -> List(String) {
     character_bind_point_id_is_16_bits,
     residence_property_id_is_positive,
     character_title_id_fits_14_bits,
+    character_supply_satchel_count_fits_16_bits,
+    character_supply_satchel_material_below_512,
     character_shown_title_id_fits_14_bits,
     ..list.append(quest_checks, action_set_checks)
   ]
@@ -1131,6 +1142,7 @@ fn items(pool: Pool, request: ItemsRequest) -> Result(ItemsAnswer, Nil) {
       cost:,
       grow:,
       make:,
+      satchel:,
       item2_id:,
     ) ->
       buy_from_vendor(
@@ -1143,6 +1155,7 @@ fn items(pool: Pool, request: ItemsRequest) -> Result(ItemsAnswer, Nil) {
         cost:,
         grow:,
         make:,
+        satchel:,
         item2_id:,
       )
     SellToVendor(
@@ -1955,6 +1968,7 @@ fn buy_from_vendor(
   cost cost: Int,
   grow grow: List(store.StackGrowth),
   make make: List(store.NewStack),
+  satchel satchel: List(store.MaterialChange),
   item2_id item2_id: Item2Id,
 ) -> Result(ItemsAnswer, Nil) {
   let AccountId(account_id) = account_id
@@ -1984,6 +1998,9 @@ fn buy_from_vendor(
       made_words.refund_until_unix_ms,
       made_words.refund_unit_price,
       made_words.refund_currency_type_id,
+      list.map(satchel, fn(change) { change.material_id }),
+      list.map(satchel, fn(change) { change.held }),
+      list.map(satchel, fn(change) { change.after }),
     )
   })
   |> items_answer(saved: fn(rows) {
@@ -2610,6 +2627,11 @@ fn load_character(
           sql.load_character_titles(connection, character_id)
         }),
       )
+      use satchel_rows <- result.try(
+        of_the_loaded(characters: loaded.rows, read: fn() {
+          sql.load_character_supply_satchel(connection, character_id)
+        }),
+      )
       use friendship_rows <- result.try(
         of_the_loaded(characters: loaded.rows, read: fn() {
           sql.load_character_friendships(connection, character_id)
@@ -2652,6 +2674,7 @@ fn load_character(
             tradeskills: tradeskill_rows.rows,
             achievements: achievement_rows.rows,
             titles: title_rows.rows,
+            satchel: satchel_rows.rows,
             friendships: friendship_rows.rows,
             residences: residence_rows.rows,
             account_currencies: account_currency_rows.rows,
@@ -2679,6 +2702,7 @@ fn load_character(
         tradeskills: tradeskill_rows,
         achievements: achievement_rows,
         titles: title_rows,
+        satchel: satchel_rows,
         friendships: friendship_rows,
         residences: residence_rows,
         account_currencies: account_currency_rows,
@@ -2779,6 +2803,9 @@ fn load_character(
             completed_filetime: row.completed_filetime,
           )
         }),
+        materials: list.map(satchel_rows, fn(row) {
+          store.HeldMaterial(material_id: row.material_id, count: row.count)
+        }),
         titles: list.map(title_rows, fn(row) {
           store.HeldTitle(title_id: row.title_id, revoked: row.revoked)
         }),
@@ -2834,6 +2861,7 @@ type LoadRow {
     tradeskills: List(sql.LoadCharacterTradeskillsRow),
     achievements: List(sql.LoadCharacterAchievementsRow),
     titles: List(sql.LoadCharacterTitlesRow),
+    satchel: List(sql.LoadCharacterSupplySatchelRow),
     friendships: List(sql.LoadCharacterFriendshipsRow),
     residences: List(sql.LoadCharacterResidenceRow),
     account_currencies: List(sql.LoadAccountCurrenciesRow),

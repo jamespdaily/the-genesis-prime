@@ -4179,6 +4179,17 @@ fields = [
 ]
 
 [[message]]
+id = 0x0199
+name = "supply_satchel_update"
+direction = "server_to_client"
+evidence = "opcode.0x199"
+summary = "one supply satchel count: the client stores the count under the material id, and on a rise raises its own loot line for the rise (opcode.0x199)"
+fields = [
+  { name = "material_id", kind = "unsigned", bits = 14, evidence = "opcode.0x199", named_by = "opcode.0x199" },
+  { name = "stack_count", kind = "unsigned", bits = 16, evidence = "opcode.0x199", named_by = "opcode.0x199" },
+]
+
+[[message]]
 id = 0x0189
 name = "unit_title"
 direction = "server_to_client"

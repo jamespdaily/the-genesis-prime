@@ -11,6 +11,13 @@
 -- currency holds 0 of it, so it passes only at a `$6` of 0, and then the statement makes the
 -- row at 0. The account's id is in the statement, as for a load.
 --
+-- The supply satchel's counts change the same way: each material of the lists `$21` to `$23`
+-- at the same position (a material id, the count the satchel holds of it, the count it holds
+-- after) is written as a row of character_supply_satchel, only while the satchel holds the
+-- count named for each of them (no row is 0), so a request made over a count that is no longer
+-- the satchel's changes nothing. A count or a material the table's checks refuse breaks them at the
+-- statement's end and the statement changes nothing.
+--
 -- The rows it returns are one for each stack made, each with the amount left and the word, charges, flags byte, moment it
 -- runs out and refund it was made with; one row with
 -- no stack when none is made. A place that holds an item breaks the table's
@@ -23,6 +30,11 @@ with grown as (
   select grow.item_guid, grow.held_count, grow.new_count
   from unnest($8::bigint[], $9::int[], $10::int[])
     as grow (item_guid, held_count, new_count)
+),
+satchel_changes as (
+  select change.material_id, change.held_count, change.new_count
+  from unnest($21::int[], $22::int[], $23::int[])
+    as change (material_id, held_count, new_count)
 ),
 allowed as (
   select character.character_id
@@ -46,6 +58,16 @@ allowed as (
         and held.item2_id = $7
         and held.stack_count = grown.held_count
     ) = (select count(*) from grown)
+    and not exists (
+      select 1
+      from satchel_changes
+      where coalesce((
+        select held.count
+        from character_supply_satchel as held
+        where held.character_id = $1
+          and held.material_id = satchel_changes.material_id
+      ), 0) <> satchel_changes.held_count
+    )
 ),
 spent as (
   insert into character_currency (character_id, currency_type_id, amount)
@@ -63,6 +85,15 @@ raised as (
     and held.character_id = $1
     and exists (select 1 from allowed)
   returning held.item_guid
+),
+satchel as (
+  insert into character_supply_satchel (character_id, material_id, count)
+  select $1, satchel_changes.material_id, satchel_changes.new_count
+  from satchel_changes
+  where exists (select 1 from allowed)
+  on conflict (character_id, material_id) do update
+    set count = excluded.count
+  returning material_id
 ),
 made as (
   insert into character_item (character_id, item2_id, location, bag_index, stack_count, random_stats, charges, item_flags, expires_at_unix_ms, refund_until_unix_ms, refund_unit_price, refund_currency_type_id)

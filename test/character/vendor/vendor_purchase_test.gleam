@@ -281,6 +281,7 @@ pub fn a_buy_at_the_shown_price_asks_the_store_to_take_the_price_and_add_the_ite
   assert asked(scene:)
     == Purchase(
       kind: vendor_purchase.Bought,
+      satchel: [],
       unit_id: vendor_support.walker_unit,
       item2_id: Item2Id(14_838),
       items_bought: 1,
@@ -314,34 +315,37 @@ pub fn a_buy_at_the_shown_price_asks_the_store_to_take_the_price_and_add_the_ite
       character_id: store.character_id(42),
       session_epoch: character_support.epoch(1),
     )
-    == store.Items(store.BuyFromVendor(
-      account_id: AccountId(7),
-      character_id: store.character_id(42),
-      session_epoch: character_support.epoch(1),
-      currency_type_id: 1,
-      held: 100,
-      cost: 67,
-      grow: [],
-      make: [
-        NewStack(
-          location: 1,
-          bag_index: 0,
-          stack_count: 1,
-          words: store.ItemWords(
-            random_stats: 0,
-            charges: 1,
-            item_flags: 0,
-            expires_at_unix_ms: None,
-            refund: Some(store.Refund(
-              until_unix_ms: two_hours_ms,
-              unit_price: 67,
-              currency_type_id: 1,
-            )),
+    == store.Items(
+      store.BuyFromVendor(
+        account_id: AccountId(7),
+        character_id: store.character_id(42),
+        session_epoch: character_support.epoch(1),
+        currency_type_id: 1,
+        held: 100,
+        cost: 67,
+        grow: [],
+        make: [
+          NewStack(
+            location: 1,
+            bag_index: 0,
+            stack_count: 1,
+            words: store.ItemWords(
+              random_stats: 0,
+              charges: 1,
+              item_flags: 0,
+              expires_at_unix_ms: None,
+              refund: Some(store.Refund(
+                until_unix_ms: two_hours_ms,
+                unit_price: 67,
+                currency_type_id: 1,
+              )),
+            ),
           ),
-        ),
-      ],
-      item2_id: Item2Id(14_838),
-    ))
+        ],
+        item2_id: Item2Id(14_838),
+        satchel: [],
+      ),
+    )
     as "the store is asked to take the price off the total held and add the item, fenced by the login's epoch"
 }
 
@@ -564,6 +568,7 @@ pub fn a_bought_back_given_looted_and_taken_item_still_joins_a_held_stack_test()
       currencies: credits,
       tables:,
       now_unix_ms: now,
+      materials: [],
       logged: set.new(),
     )
     as "the drop fits"
@@ -577,6 +582,7 @@ pub fn a_bought_back_given_looted_and_taken_item_still_joins_a_held_stack_test()
       currencies: credits,
       tables:,
       now_unix_ms: now,
+      materials: [],
       logged: set.new(),
     )
     as "the take fits"
@@ -948,6 +954,7 @@ pub fn a_buy_back_takes_the_entry_price_and_returns_its_items_test() -> Nil {
   assert purchase
     == Purchase(
       kind: vendor_purchase.BoughtBack(buyback_id: 2),
+      satchel: [],
       unit_id: vendor_support.walker_unit,
       item2_id: Item2Id(14_838),
       items_bought: 3,
@@ -977,30 +984,33 @@ pub fn a_buy_back_takes_the_entry_price_and_returns_its_items_test() -> Nil {
       character_id: store.character_id(42),
       session_epoch: character_support.epoch(1),
     )
-    == store.Items(store.BuyFromVendor(
-      account_id: AccountId(7),
-      character_id: store.character_id(42),
-      session_epoch: character_support.epoch(1),
-      currency_type_id: 1,
-      held: 100,
-      cost: 40,
-      grow: [StackGrowth(item_guid: 12, held_count: 48, new_count: 50)],
-      make: [
-        NewStack(
-          location: 1,
-          bag_index: 0,
-          stack_count: 1,
-          words: store.ItemWords(
-            random_stats: 0,
-            charges: 0,
-            item_flags: 0,
-            expires_at_unix_ms: None,
-            refund: None,
+    == store.Items(
+      store.BuyFromVendor(
+        account_id: AccountId(7),
+        character_id: store.character_id(42),
+        session_epoch: character_support.epoch(1),
+        currency_type_id: 1,
+        held: 100,
+        cost: 40,
+        grow: [StackGrowth(item_guid: 12, held_count: 48, new_count: 50)],
+        make: [
+          NewStack(
+            location: 1,
+            bag_index: 0,
+            stack_count: 1,
+            words: store.ItemWords(
+              random_stats: 0,
+              charges: 0,
+              item_flags: 0,
+              expires_at_unix_ms: None,
+              refund: None,
+            ),
           ),
-        ),
-      ],
-      item2_id: Item2Id(14_838),
-    ))
+        ],
+        item2_id: Item2Id(14_838),
+        satchel: [],
+      ),
+    )
     as "the store is asked as for a buy: the entry's price off the total, the items added"
   // The store's answer: the new total, the grown stack's 0x17F, the new stack's 0x111, both
   // with the reason 16 (Item.CodeEnumItemUpdateReason Buyback), then the 0xBD naming the entry.
@@ -1472,6 +1482,7 @@ pub fn a_buy_back_of_an_entry_sold_for_glory_takes_glory_and_sends_its_total_tes
   assert purchase
     == Purchase(
       kind: vendor_purchase.BoughtBack(buyback_id: 5),
+      satchel: [],
       unit_id: vendor_support.walker_unit,
       item2_id: Item2Id(16_053),
       items_bought: 1,
@@ -1501,30 +1512,33 @@ pub fn a_buy_back_of_an_entry_sold_for_glory_takes_glory_and_sends_its_total_tes
       character_id: store.character_id(42),
       session_epoch: character_support.epoch(1),
     )
-    == store.Items(store.BuyFromVendor(
-      account_id: AccountId(7),
-      character_id: store.character_id(42),
-      session_epoch: character_support.epoch(1),
-      currency_type_id: 7,
-      held: 80,
-      cost: 60,
-      grow: [],
-      make: [
-        NewStack(
-          location: 1,
-          bag_index: 0,
-          stack_count: 1,
-          words: store.ItemWords(
-            random_stats: 0,
-            charges: 0,
-            item_flags: 0,
-            expires_at_unix_ms: None,
-            refund: None,
+    == store.Items(
+      store.BuyFromVendor(
+        account_id: AccountId(7),
+        character_id: store.character_id(42),
+        session_epoch: character_support.epoch(1),
+        currency_type_id: 7,
+        held: 80,
+        cost: 60,
+        grow: [],
+        make: [
+          NewStack(
+            location: 1,
+            bag_index: 0,
+            stack_count: 1,
+            words: store.ItemWords(
+              random_stats: 0,
+              charges: 0,
+              item_flags: 0,
+              expires_at_unix_ms: None,
+              refund: None,
+            ),
           ),
-        ),
-      ],
-      item2_id: Item2Id(16_053),
-    ))
+        ],
+        item2_id: Item2Id(16_053),
+        satchel: [],
+      ),
+    )
     as "the store is asked to take the 60 off the 80 Glory held"
   let made =
     vendor_support.in_bag(guid: 500, item2_id: 16_053, index: 0, count: 1)
@@ -1949,13 +1963,6 @@ fn made_stack(
   )
 }
 
-/// A bag with every one of the 16 slots held by a full stack of Item2 14838.
-fn full_bag() -> List(HeldItem) {
-  list.index_map(list.repeat(Nil, 16), fn(_, index) {
-    vendor_support.in_bag(guid: index + 1, item2_id: 14_838, index:, count: 50)
-  })
-}
-
 /// The rule's answer to a command that gives `count` of `item2_id`: the purchase it asks the
 /// store for, or the text of the one system line that refuses it.
 fn given_as(
@@ -1973,6 +1980,7 @@ fn given_as(
       currencies: credits,
       tables: character_tables.shared(),
       now_unix_ms:,
+      materials: [],
       logged: set.new(),
     )
     as "the Item2 rows are in the tables"
@@ -1997,6 +2005,7 @@ fn given_purchase(
 ) -> vendor_purchase.Purchase {
   Purchase(
     kind: vendor_purchase.Given,
+    satchel: [],
     unit_id: 0,
     item2_id: Item2Id(item2_id),
     items_bought: count,
@@ -2110,7 +2119,7 @@ pub fn a_given_item_is_a_purchase_of_no_cost_that_places_like_a_buy_test() -> Ni
         given_as(
           item2_id: 90_021,
           count: 1,
-          items: full_bag(),
+          items: vendor_support.full_bag(item2_id: 14_838),
           credits: no_credits,
           now_unix_ms: 0,
         ),
@@ -2283,6 +2292,7 @@ pub fn buying_stand_in_refused_test() -> Nil {
       currencies: vendor_support.credits(total: 0),
       tables:,
       now_unix_ms: 0,
+      materials: [],
       logged: set.new(),
     )
     as "a drop of the deprecated item is refused, nothing is asked of the store"

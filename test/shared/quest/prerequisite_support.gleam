@@ -466,6 +466,7 @@ pub fn checker(
     tradeskill_tiers: dict.new(),
     bar: None,
     achievements: None,
+    materials: [],
   )
 }
 

@@ -51,6 +51,7 @@ fn wearing(
     tradeskills: [],
     achievements: [],
     loadout: ability_book_support.loadout_of(tables:, class_id:),
+    materials: [],
   )
 }
 
@@ -131,6 +132,7 @@ pub fn the_checker_holds_what_the_character_holds_test() -> Nil {
       tradeskills:,
       achievements:,
       loadout: engineer,
+      materials: [],
     )
   }
   let held =

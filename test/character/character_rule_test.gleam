@@ -1527,6 +1527,7 @@ fn item_asks() -> List(#(String, character_ask.Kind)) {
         held: 100,
         grow: [],
         make: [],
+        satchel: [],
       ),
       facts: facts_support.none(),
       seq: Some(4),

@@ -173,6 +173,7 @@ pub fn the_servers_tables_are_those_its_rules_read_test() -> Nil {
       "TargetGroup",
       "TelegraphDamage",
       "Tradeskill",
+      "TradeskillMaterial",
       "TradeskillSchematic2",
       "TradeskillTier",
       "UnitProperty2",

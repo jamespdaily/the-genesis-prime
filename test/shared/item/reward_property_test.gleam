@@ -254,12 +254,13 @@ pub fn coverage_lists_the_reward_property_gaps_test() -> Nil {
     assert list.count(printed, string.contains(_, name)) == 1
       as { name <> " (float form) is one gap with its reason" }
   })
-  // The four sent properties no client code reads from the player map.
+  // TradeskillMatStackLimit is read by the supply satchel's window (`0x14065d2f0`), so it is
+  // no gap.
+  assert list.count(printed, string.contains(_, "TradeskillMatStackLimit")) == 0
+    as "TradeskillMatStackLimit has a client reader and is no gap"
+  // The three sent properties no client code reads from the player map.
   list.each(
-    [
-      "CircleMembershipUnlimited", "TradeskillMatStackLimit", "CharacterSlots",
-      "WorldPvpPrestigeCap",
-    ],
+    ["CircleMembershipUnlimited", "CharacterSlots", "WorldPvpPrestigeCap"],
     fn(name) {
       assert list.count(printed, string.contains(_, name)) == 1
         as {

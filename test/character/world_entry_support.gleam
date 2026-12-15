@@ -207,6 +207,7 @@ pub fn loaded_seeing(
     tradeskills: [],
     achievements: [],
     titles: [],
+    materials: [],
     friendships: [],
   )
 }
@@ -241,6 +242,7 @@ pub fn loaded_with_spawns(
     tradeskills: [],
     achievements: [],
     titles: [],
+    materials: [],
     friendships: [],
   )
 }
@@ -354,6 +356,7 @@ pub fn loaded_with_tradeskills(
     tradeskills:,
     achievements: [],
     titles: [],
+    materials: [],
     friendships: [],
   )
 }
@@ -377,6 +380,7 @@ pub fn loaded_with_unset_and_schematics(
     tradeskills: [],
     achievements: [],
     titles: [],
+    materials: [],
     friendships: [],
   )
 }
@@ -392,6 +396,7 @@ fn loaded_with_unset_schematics_and_tradeskills(
   tradeskills tradeskills: List(store.HeldTradeskill),
   achievements achievements: List(store.HeldAchievement),
   titles titles: List(store.HeldTitle),
+  materials materials: List(store.HeldMaterial),
   friendships friendships: List(store.HeldFriendship),
 ) -> #(world_entry.State, world_entry.Loaded) {
   loaded_answer(
@@ -414,6 +419,7 @@ fn loaded_with_unset_schematics_and_tradeskills(
     tradeskills:,
     achievements:,
     titles:,
+    materials:,
     friendships:,
   )
 }
@@ -446,6 +452,7 @@ pub fn loaded_with_action_sets(
     tradeskills: [],
     achievements: [],
     titles: [],
+    materials: [],
     friendships: [],
   )
 }
@@ -482,6 +489,7 @@ fn loaded_answer(
   tradeskills tradeskills: List(store.HeldTradeskill),
   achievements achievements: List(store.HeldAchievement),
   titles titles: List(store.HeldTitle),
+  materials materials: List(store.HeldMaterial),
   friendships friendships: List(store.HeldFriendship),
 ) -> #(world_entry.State, world_entry.Loaded) {
   loaded_after_rest(
@@ -504,6 +512,7 @@ fn loaded_answer(
     tradeskills:,
     achievements:,
     titles:,
+    materials:,
     friendships:,
     residence: None,
     rest_experience: 0,
@@ -535,6 +544,7 @@ fn loaded_after_rest(
   tradeskills tradeskills: List(store.HeldTradeskill),
   achievements achievements: List(store.HeldAchievement),
   titles titles: List(store.HeldTitle),
+  materials materials: List(store.HeldMaterial),
   friendships friendships: List(store.HeldFriendship),
   residence residence: Option(store.HeldResidence),
   rest_experience rest_experience: Int,
@@ -564,6 +574,7 @@ fn loaded_after_rest(
         tradeskills:,
         achievements:,
         titles:,
+        materials:,
         friendships:,
         daily_login: store.no_daily_login,
         generic_unlocks: [],
@@ -835,6 +846,7 @@ pub fn loaded_residing(
     tradeskills: [],
     achievements: [],
     titles: [],
+    materials: [],
     friendships: [],
     residence:,
     rest_experience: 0,
@@ -978,6 +990,7 @@ pub fn entry_with_tradeskills(
       schematics:,
       achievements: [],
       titles: [],
+      materials: [],
       friendships: [],
       realm_id: 1,
     )
@@ -998,6 +1011,7 @@ pub fn entry_with_achievements(
     schematics: [],
     achievements:,
     titles: [],
+    materials: [],
     friendships: [],
     realm_id: 1,
   )
@@ -1017,6 +1031,27 @@ pub fn entry_with_titles(
     schematics: [],
     achievements: [],
     titles:,
+    materials: [],
+    friendships: [],
+    realm_id: 1,
+  )
+}
+
+/// The play of a character the store holds these supply satchel rows for: the entry's effects, in
+/// order, the character the entry builds and the unit it starts.
+pub fn entry_with_materials(
+  tables tables: table_store.Tables,
+  character character: Character,
+  materials materials: List(store.HeldMaterial),
+) -> #(List(world_entry.Effect), character.State, unit_state.State) {
+  entry_with_stored_rows(
+    tables:,
+    character:,
+    tradeskills: [],
+    schematics: [],
+    achievements: [],
+    titles: [],
+    materials:,
     friendships: [],
     realm_id: 1,
   )
@@ -1057,6 +1092,7 @@ pub fn entry_with_friendships(
     schematics: [],
     achievements: [],
     titles: [],
+    materials: [],
     friendships:,
     realm_id:,
   )
@@ -1072,6 +1108,7 @@ fn entry_with_stored_rows(
   schematics schematics: List(Int),
   achievements achievements: List(store.HeldAchievement),
   titles titles: List(store.HeldTitle),
+  materials materials: List(store.HeldMaterial),
   friendships friendships: List(store.HeldFriendship),
   realm_id realm_id: Int,
 ) -> #(List(world_entry.Effect), character.State, unit_state.State) {
@@ -1085,6 +1122,7 @@ fn entry_with_stored_rows(
       tradeskills:,
       achievements:,
       titles:,
+      materials:,
       friendships:,
     )
   let Played(character: played, unit:, effects:, ..) =
@@ -1145,6 +1183,7 @@ fn loaded_after_pools(
     tradeskills: [],
     achievements: [],
     titles: [],
+    materials: [],
     friendships: [],
     residence: None,
     rest_experience:,
@@ -1361,6 +1400,7 @@ fn answered_holding_warned(
       tradeskills: [],
       achievements: [],
       titles: [],
+      materials: [],
       friendships: [],
     )
     as "the store holds the character, its place and its level's row"

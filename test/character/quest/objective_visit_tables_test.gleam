@@ -90,6 +90,7 @@ fn visit(
       held_objectives: set.new(),
       unix_ms: 0,
       scripts: rule.no_rows(),
+      materials: [],
     )
   Visit(
     done: quest_view.objective_done(

@@ -276,9 +276,10 @@ pub fn every_quest_runs_the_accept_check_and_counts_its_gaps_test() -> Nil {
 }
 
 /// `0x1403ac840` adds the supply satchel's count of an Item2 only when it is a TradeskillMaterial
-/// row's item (mask & 0x42 of `0x140552550` is set); the server holds no satchel items. So the
-/// server's count equals the client's for a quest whose item is none of them: 165 Quest2 rows
-/// name a prerequisite item, 151 distinct Item2 ids.
+/// row's item (mask & 0x42 of `0x140552550` is set). So a character who holds no item in the
+/// bags is refused by check 7 for each of these quests whatever the satchel holds, as no
+/// prerequisite item is a material: 165 Quest2 rows name a prerequisite item, 151 distinct Item2
+/// ids.
 pub fn no_prerequisite_item_is_a_tradeskill_material_test() -> Nil {
   use <- owned_test.run(600_000)
   use <- unitest.guard(client_tables.present())

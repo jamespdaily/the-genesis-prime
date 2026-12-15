@@ -19,7 +19,9 @@
 
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/loot_item.{type LootItem, LootItem}
-import genesis_prime/data/message/loot_master_entry.{type LootMasterEntry, LootMasterEntry}
+import genesis_prime/data/message/loot_master_entry.{
+  type LootMasterEntry, LootMasterEntry,
+}
 import genesis_prime/data/message/loot_notify.{LootNotify}
 import genesis_prime/data/message/loot_remove.{LootRemove}
 import genesis_prime/data/message/unit_create_pinata.{UnitCreatePinata}

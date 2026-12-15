@@ -648,6 +648,7 @@ pub fn caster() -> Caster {
       tradeskill_tiers: prerequisite.no_tradeskill_tiers(),
       bar: None,
       achievements: None,
+      materials: [],
     ),
     bind_held: True,
   )
