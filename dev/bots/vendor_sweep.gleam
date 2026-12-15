@@ -174,6 +174,10 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Vendor sweep",
+      missing: "a buy and a sale are held to a price and a word taken from the client's tables only for the 44 stock rows of vendors 28739 and 27039; for the other 106 rows (5 vendors) the sweep holds the server to its own price table and the baseline to its own earlier answers, so a price the client would show differently is not seen there",
+    ),
+    gap.Entry(
+      area: "Vendor sweep",
       missing: "no row is priced in a currency other than credits, so a purchase paid in another currency is not read, and the only cash probe is the run of a character with no credits; a character with some credits but fewer than a lot costs is not read",
     ),
   ]

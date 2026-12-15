@@ -56,6 +56,7 @@ const prices = [
 /// are the client's shown price of the lot, and each sale gave the client's sell price.
 pub fn ingavak_sells_and_buys_each_of_his_21_items_test() -> Nil {
   use <- owned_test.run(300_000)
+  use <- unitest.tag("vendor_sweep")
   use <- unitest.guard(client_tables.present())
   let run =
     support.run_vendor(
@@ -102,6 +103,7 @@ pub fn ingavak_sells_and_buys_each_of_his_21_items_test() -> Nil {
 /// not offered stays so.
 pub fn a_character_without_credits_is_refused_every_buy_test() -> Nil {
   use <- owned_test.run(300_000)
+  use <- unitest.tag("vendor_sweep")
   use <- unitest.guard(client_tables.present())
   let run =
     support.run_vendor(creature_id: ingavak, player_faction: exile, credits: 0)
@@ -119,6 +121,7 @@ pub fn a_character_without_credits_is_refused_every_buy_test() -> Nil {
 /// deprecated item not offered.
 pub fn a_dominion_character_at_a_dominion_vendor_gets_the_rows_answers_test() -> Nil {
   use <- owned_test.run(300_000)
+  use <- unitest.tag("vendor_sweep")
   use <- unitest.guard(client_tables.present())
   let run =
     support.run_vendor(
@@ -144,6 +147,7 @@ pub fn a_dominion_character_at_a_dominion_vendor_gets_the_rows_answers_test() ->
 /// sweep records that as a line of every row, and the sale is not tried.
 pub fn a_character_of_the_other_faction_is_refused_the_window_test() -> Nil {
   use <- owned_test.run(300_000)
+  use <- unitest.tag("vendor_sweep")
   use <- unitest.guard(client_tables.present())
   let run =
     support.run_vendor(
@@ -165,6 +169,7 @@ pub fn a_character_of_the_other_faction_is_refused_the_window_test() -> Nil {
 /// again holds the last sale's entry.
 pub fn a_sale_pays_what_its_buyback_entry_says_and_the_list_holds_it_test() -> Nil {
   use <- owned_test.run(300_000)
+  use <- unitest.tag("vendor_sweep")
   use <- unitest.guard(client_tables.present())
   let run =
     support.run_vendor(

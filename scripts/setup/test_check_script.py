@@ -2164,19 +2164,15 @@ class TaggedPartTest(unittest.TestCase):
         self.assertEqual(failed_line(self, no_file.output), "check FAILED: bot-measure")
         self.assertIn("no test file names the tag bot_measure", no_file.output)
 
-    def test_the_summary_shows_the_lines_the_spell_sweep_part_printed_though_the_part_passed(self):
-        run = part_run_of(("spell-sweep",), True)
-        self.assertEqual(run.done.returncode, 0, run.output)
-        self.assertIn("\nspell_sweep table\tplanted row\n", run.output, "the summary shows the table the sweep's test printed")
-        no_client = part_run_of(("spell-sweep",), False)
-        self.assertNotIn("spell_sweep table", no_client.output, "a part that did not run shows no line")
-
-    def test_the_summary_shows_the_lines_the_vendor_sweep_part_printed_though_the_part_passed(self):
-        run = part_run_of(("vendor-sweep",), True)
-        self.assertEqual(run.done.returncode, 0, run.output)
-        self.assertIn("\nvendor_sweep table\tplanted row\n", run.output, "the summary shows the table the sweep's test printed")
-        no_client = part_run_of(("vendor-sweep",), False)
-        self.assertNotIn("vendor_sweep table", no_client.output, "a part that did not run shows no line")
+    def test_the_summary_shows_the_lines_a_sweep_part_printed_though_the_part_passed(self):
+        for part in ("spell-sweep", "vendor-sweep"):
+            with self.subTest(part=part):
+                prefix = part.replace("-", "_")
+                run = part_run_of((part,), True)
+                self.assertEqual(run.done.returncode, 0, run.output)
+                self.assertIn(f"\n{prefix} table\tplanted row\n", run.output, "the summary shows the table the sweep's test printed")
+                no_client = part_run_of((part,), False)
+                self.assertNotIn(f"{prefix} table", no_client.output, "a part that did not run shows no line")
 
     def test_every_tagged_part_is_a_part_of_the_full_check(self):
         for part, _ in tagged_parts():

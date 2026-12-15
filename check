@@ -1475,25 +1475,16 @@ for part in gleam-test $fast_tag_parts $full_tag_parts $tagged_parts; do
     grep -ho 'check WARNING: test .*' "$work/$part.log"
   fi
 done
-# The table the bot-measure part's test prints, one line each after `bot_measure `, shown
-# whether the part passed or not. The line follows the dots the reporter printed, so it is
-# cut out of the line as the warnings above are.
-for part in $full_tag_parts; do
+# The lines a sweep part's tests print, each after the part's name with `_` for `-` (the
+# bot-measure part prints a table; the spell-sweep and vendor-sweep parts print `table`, the
+# server's answer to each spell or stock row, `note`, a line to re-baseline, and `time`, the
+# wall time), shown whether the part passed or not. The line follows the dots the reporter
+# printed, so it is cut out of the line as the warnings above are.
+for part in $full_tag_parts spell-sweep vendor-sweep; do
   if [ -f "$work/$part.log" ]; then
-    grep -ho 'bot_measure .*' "$work/$part.log"
+    grep -ho "${part//-/_} .*" "$work/$part.log"
   fi
 done
-# The lines the spell-sweep part's tests print, each after `spell_sweep ` (`table`, the server's
-# answer to each spell; `note`, a line to re-baseline; `time`, the wall time), shown whether the
-# part passed or not and cut out of the line as above.
-if [ -f "$work/spell-sweep.log" ]; then
-  grep -ho 'spell_sweep .*' "$work/spell-sweep.log"
-fi
-# The lines the vendor-sweep part's tests print, each after `vendor_sweep ` (`table`, the server's
-# answer to each stock row; `note`, a line to re-baseline; `time`, the wall time), shown as above.
-if [ -f "$work/vendor-sweep.log" ]; then
-  grep -ho 'vendor_sweep .*' "$work/vendor-sweep.log"
-fi
 # A rule that only warns (the code rules of rule_report, format, glinter's style group, the
 # fact checker's form checks) prints its warning in its part's log.
 for part in $parts; do
